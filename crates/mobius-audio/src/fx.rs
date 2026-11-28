@@ -464,6 +464,8 @@ enum Kind {
     Repeat(Box<Repeat>),
     /// Auto Pan-Tremolo (29.3); its amount, rate and shape rest in `rest`.
     AutoPan(Box<AutoPan>),
+    /// Drum Buss (29.12); its drive, transients and boom rest in `rest`.
+    Buss(Box<crate::buss::Buss>),
 }
 
 /// Where a cable goes: a part's sound in (its first or second input), or one of its settings.
@@ -927,6 +929,10 @@ impl Device {
                     *seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
                     Kind::AutoPan(Box::new(AutoPan::new(p, seconds_per_beat, rate, *seed)))
                 }
+                "buss" => {
+                    rest = [num(p, "drive", 0.2).clamp(0.0, 1.0), num(p, "transients", 0.0).clamp(-1.0, 1.0), num(p, "boom", 0.0).clamp(0.0, 1.0)];
+                    Kind::Buss(Box::new(crate::buss::Buss::new(p, rate)))
+                }
                 _ => return None,
             };
             ids.push(id);
@@ -989,7 +995,7 @@ impl Device {
             }
             for p in &mut parts {
                 // A compressor always sends two channels on, as browsers make it.
-                if matches!(p.kind, Kind::Reverb(_) | Kind::Pan { .. } | Kind::Compressor(_) | Kind::Gate(_) | Kind::Limiter(_) | Kind::AutoPan(_)) {
+                if matches!(p.kind, Kind::Reverb(_) | Kind::Pan { .. } | Kind::Compressor(_) | Kind::Gate(_) | Kind::Limiter(_) | Kind::AutoPan(_) | Kind::Buss(_)) {
                     p.stereo = true;
                 }
             }
@@ -1284,6 +1290,13 @@ impl Device {
                     out[1][i] = b;
                 }
             }
+            Kind::Buss(buss) => {
+                for i in 0..n {
+                    let (a, b) = buss.process((ins[0][0][i], ins[0][1][i]), [param(0, i), param(1, i), param(2, i)]);
+                    out[0][i] = a;
+                    out[1][i] = b;
+                }
+            }
             Kind::Mix { amount } => {
                 // A crossfade: all dry at 0, all wet at 1 (as Live's Dry/Wet).
                 let (dry, wet) = ((1.0 - *amount) as f32, *amount as f32);
@@ -1445,6 +1458,25 @@ fn builtin(e: &Value) -> Option<Value> {
             (
                 vec![part("in", "input", serde_json::json!({})), part("pan", "autopan", settings), part("out", "output", serde_json::json!({}))],
                 vec![["in", "pan"], ["pan", "out"]],
+            )
+        }
+        // Live 12's Drum Buss (29.12): Trim, the drum processing, Output, then Dry/Wet with what came in.
+        "drumbuss" => {
+            let mut settings = e.clone();
+            if let Some(o) = settings.as_object_mut() {
+                o.remove("id");
+                o.remove("kind");
+            }
+            (
+                vec![
+                    part("in", "input", serde_json::json!({})),
+                    part("trim", "gain", serde_json::json!({ "gain": 10f64.powf(n("trim", 0.0).clamp(-24.0, 0.0) / 20.0) })),
+                    part("buss", "buss", settings),
+                    part("output", "gain", serde_json::json!({ "gain": 10f64.powf(n("output", 0.0) / 20.0) })),
+                    part("mix", "mix", serde_json::json!({ "amount": n("mix", 1.0) })),
+                    part("out", "output", serde_json::json!({})),
+                ],
+                vec![["in", "mix.dry"], ["in", "trim"], ["trim", "buss"], ["buss", "output"], ["output", "mix.wet"], ["mix", "out"]],
             )
         }
         _ => return None,
@@ -1823,6 +1855,9 @@ impl Chain {
                 ("beatrepeat", "chance" | "decay") => ("repeat", setting, Scale::Same),
                 ("beatrepeat", "volume") => ("repeat", "volume", Scale::Db),
                 ("autopan", "amount" | "rate" | "shape") => ("pan", setting, Scale::Same),
+                ("drumbuss", "drive" | "transients" | "boom") => ("buss", setting, Scale::Same),
+                ("drumbuss", "output") => ("output", "gain", Scale::Db),
+                ("drumbuss", "mix") => ("mix", "amount", Scale::Same),
                 _ => return None,
             },
         };
@@ -1836,6 +1871,9 @@ impl Chain {
             (Kind::Repeat(_), "chance") => Slot::Rest(0),
             (Kind::Repeat(_), "decay") => Slot::Rest(1),
             (Kind::Repeat(_), "volume") => Slot::Rest(2),
+            (Kind::Buss(_), "drive") => Slot::Rest(0),
+            (Kind::Buss(_), "transients") => Slot::Rest(1),
+            (Kind::Buss(_), "boom") => Slot::Rest(2),
             (Kind::AutoPan(_), "amount") => Slot::Rest(0),
             (Kind::AutoPan(_), "rate") => Slot::Rest(1),
             (Kind::AutoPan(_), "shape") => Slot::Rest(2),
@@ -2328,6 +2366,24 @@ mod tests {
         for (kind, setting) in [("saturator", "drive"), ("saturator", "shape"), ("saturator", "output"), ("autofilter", "cutoff"), ("autofilter", "depth"), ("chorus", "rate"), ("phaser", "mix"), ("limiter", "gain")] {
             let fx = [json!({ "id": "x", "kind": kind })];
             assert!(Chain::new(&fx, RATE, 0.5, false).unwrap().aim(&fx, "x", setting, 0.5).is_some(), "{kind} {setting}");
+        }
+    }
+
+    #[test]
+    fn drum_buss_drives_the_sound_passes_it_at_mix_0_and_its_settings_can_be_moved() {
+        let input = sine(80.0, 48_000);
+        let (dry, _) = run(json!([{ "id": "b", "kind": "drumbuss", "mix": 0 }]), &input);
+        assert!(dry.iter().zip(&input).all(|(a, b)| (a - b).abs() < 1e-6));
+        let (wet, _) = run(json!([{ "id": "b", "kind": "drumbuss", "drive": 0.8, "type": "hard", "boom": 0.5, "comp": true }]), &input);
+        assert!(wet.iter().zip(&input).any(|(a, b)| (a - b).abs() > 1e-2));
+        assert!(wet.iter().all(|x| x.is_finite()) && peak(&wet) < 4.0);
+        // Trim and Output turn it down.
+        let (quiet, _) = run(json!([{ "id": "b", "kind": "drumbuss", "output": -12 }]), &input);
+        let (loud, _) = run(json!([{ "id": "b", "kind": "drumbuss" }]), &input);
+        assert!(rms(&quiet) < 0.4 * rms(&loud));
+        for setting in ["drive", "transients", "boom", "output", "mix"] {
+            let fx = [json!({ "id": "b", "kind": "drumbuss" })];
+            assert!(Chain::new(&fx, RATE, 0.5, false).unwrap().aim(&fx, "b", setting, 0.5).is_some(), "{setting}");
         }
     }
 

@@ -307,11 +307,15 @@ const EFFECT_CELLS: { [K in EffectKind]: readonly { k: string; name: string; ste
   // high-pass is a switch and its frequency, drawn beside the mode.
   chorus: [{ k: 'delay', name: 'Delay', step: 0.0005 }, { k: 'rate', name: 'Rate', step: 0.01, log: true }, { k: 'depth', name: 'Amount', step: 0.0001 }, { k: 'feedback', name: 'Feedback', step: 0.01 }, { k: 'mix', name: 'Dry/Wet', step: 0.01 }],
   phaser: [{ k: 'center', name: 'Frequency', step: 1, log: true }, { k: 'rate', name: 'Rate', step: 0.01, log: true }, { k: 'depth', name: 'Amount', step: 1 }, { k: 'mix', name: 'Dry/Wet', step: 0.01 }],
+  // Live 12's Drum Buss (29.12): the distortion's type and the Comp and Force To Note switches sit above the knobs.
+  drumbuss: [{ k: 'trim', name: 'Trim', step: 0.5, origin: 0 }, { k: 'drive', name: 'Drive', step: 0.01 }, { k: 'crunch', name: 'Crunch', step: 0.01 }, { k: 'damp', name: 'Damp', step: 10, log: true },
+    { k: 'transients', name: 'Transients', step: 0.01, origin: 0 }, { k: 'boom', name: 'Boom', step: 0.01 }, { k: 'freq', name: 'Freq', step: 0.5 }, { k: 'decay', name: 'Decay', step: 0.01 },
+    { k: 'output', name: 'Output', step: 0.5, origin: 0 }, { k: 'mix', name: 'Dry/Wet', step: 0.01 }],
   // Interval and Grid are chosen from note values above the knobs, as Live 12's Beat Repeat (29.5) has them.
   beatrepeat: [{ k: 'offset', name: 'Offset', step: 1 }, { k: 'chance', name: 'Chance', step: 0.01 }, { k: 'gate', name: 'Gate', step: 1 }, { k: 'volume', name: 'Volume', step: 0.5, origin: 0 }, { k: 'decay', name: 'Decay', step: 0.01 }],
 };
 /** The words an effect's choices read as. */
-const WORD_NAMES: Record<string, string> = { filter: 'Filter', shape: 'Shape', lowpass: 'Low-pass', highpass: 'High-pass', bandpass: 'Band-pass', notch: 'Notch', sine: 'Sine', triangle: 'Triangle', square: 'Square', sawtooth: 'Saw' };
+const WORD_NAMES: Record<string, string> = { filter: 'Filter', shape: 'Shape', lowpass: 'Low-pass', highpass: 'High-pass', bandpass: 'Band-pass', notch: 'Notch', sine: 'Sine', triangle: 'Triangle', square: 'Square', sawtooth: 'Saw', type: 'Drive type', soft: 'Soft', medium: 'Medium', hard: 'Hard' };
 /** Which EQ setting each band's handle moves, low to high: what Mobius changed shows on the band it belongs to. */
 const EQ_FIELDS: readonly Partial<Record<'freq' | 'gain' | 'q', string>>[] = [
   { freq: 'lowFreq', gain: 'low' }, { freq: 'midFreq', gain: 'mid', q: 'midQ' }, { freq: 'highFreq', gain: 'high' },
@@ -329,6 +333,7 @@ const EFFECT_DETAILS: { [K in EffectKind]: string } = {
   chorus: 'Thickens with a slightly detuned copy, or wobbles in pitch',
   phaser: 'A sweeping, swirling notch',
   beatrepeat: 'Stutters: repeats a slice of the beat',
+  drumbuss: 'Glues drums together: drive, punch and a tuned low boom',
 };
 /** Beat Repeat's Interval (how often it takes a slice) and Grid (how long the slice is), in sixteenths (Live 12, 29.5). */
 const REPEAT_INTERVALS = [{ value: '0.5', label: '1/32' }, { value: '1', label: '1/16' }, { value: '2', label: '1/8' }, { value: '4', label: '1/4' }, { value: '8', label: '1/2' }, { value: '16', label: '1 Bar' }, { value: '32', label: '2 Bars' }, { value: '64', label: '4 Bars' }];
@@ -660,6 +665,12 @@ function EffectBlock({ effect, at, onChange, onRemove, onOpen, folded, onFold, p
             onChange={(v) => onChange((e) => { (e as Chorus).highpass = Math.round(v); }, 'fx:highpass')} />
         )}
       </ParamGrid>}
+      {effect.kind === 'drumbuss' && (
+        <div className="studio-fx-switches">
+          <Switch label="Comp" checked={effect.comp} onChange={(on) => onChange((e) => { (e as Extract<Effect, { kind: 'drumbuss' }>).comp = on; }, 'fx:comp')} />
+          <Switch label="Force To Note" checked={effect.force} onChange={(on) => onChange((e) => { (e as Extract<Effect, { kind: 'drumbuss' }>).force = on; }, 'fx:force')} />
+        </div>
+      )}
       {effect.kind === 'chorus' && (
         <div className="studio-fx-switches">
           <Switch label="High-pass filter" checked={effect.highpass >= CHORUS_HIGHPASS.lo} onChange={(on) => onChange((e) => { (e as Chorus).highpass = on ? CHORUS_HIGHPASS.on : 0; }, 'fx:highpass')} />

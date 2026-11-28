@@ -193,6 +193,10 @@ export function nextColour(tracks: readonly { color: TrackColour }[]): TrackColo
  * - `beatrepeat` (Live 12's Beat Repeat, 29.5): every `interval` sixteenths, `offset` sixteenths in and by `chance`
  *   (0 to 1), it takes a `grid` of what comes in and repeats it for `gate` sixteenths, each repeat quieter by `decay`
  *   (0 to 1), at `volume` dB, with the input (`mix` "mix"), in its place ("insert") or alone ("gate").
+ * - `drumbuss` (Live 12's Drum Buss, 29.12): `trim` dB in, an optional fixed compressor (`comp`), `drive` (0 to 1) into
+ *   a `type` of distortion (soft, medium or hard), `crunch` on the mid-highs, a low-pass at `damp` Hz, `transients` above
+ *   100 Hz (-1 to 1), and the low end: `boom` (0 to 1) of a resonance at `freq` Hz (to the nearest note with `force`),
+ *   the lows' `decay` (0 to 1), then `output` dB and `mix` with what came in.
  */
 export type Effect =
   | { id: string; kind: 'eq'; on: boolean; low: number; lowFreq: number; mid: number; midFreq: number; midQ: number; high: number; highFreq: number }
@@ -205,6 +209,7 @@ export type Effect =
   | { id: string; kind: 'autofilter'; on: boolean; filter: AutoFilterType; shape: LfoShape; cutoff: number; resonance: number; rate: number; depth: number }
   | { id: string; kind: 'chorus'; on: boolean; mode: ChorusMode; delay: number; rate: number; depth: number; feedback: number; invert: boolean; highpass: number; mix: number }
   | { id: string; kind: 'phaser'; on: boolean; center: number; rate: number; depth: number; mix: number }
+  | { id: string; kind: 'drumbuss'; on: boolean; trim: number; comp: boolean; type: BussDrive; drive: number; crunch: number; damp: number; transients: number; boom: number; freq: number; force: boolean; decay: number; output: number; mix: number }
   | { id: string; kind: 'beatrepeat'; on: boolean; interval: number; offset: number; gate: number; grid: number; chance: number; decay: number; volume: number; mix: BeatRepeatMix }
   | { id: string; kind: 'device'; on: boolean; device: Device; sidechain?: Sidechain }
   | StackEffect;
@@ -298,8 +303,8 @@ export function readSidechain(v: unknown): Sidechain | undefined {
 /** The four built-in effects; a song's own devices (`kind: "device"`) are the rest. */
 export type EffectKind = Exclude<Effect['kind'], 'device' | 'stack'>;
 export type BuiltinEffect = Extract<Effect, { kind: EffectKind }>;
-export const EFFECT_KINDS: EffectKind[] = ['eq', 'compressor', 'gate', 'limiter', 'saturator', 'autofilter', 'chorus', 'phaser', 'beatrepeat', 'delay', 'reverb'];
-export const EFFECT_NAMES: Record<EffectKind, string> = { eq: 'EQ', compressor: 'Compressor', gate: 'Gate', limiter: 'Limiter', saturator: 'Saturator', autofilter: 'Auto Filter', chorus: 'Chorus-Ensemble', phaser: 'Phaser', beatrepeat: 'Beat Repeat', delay: 'Delay', reverb: 'Reverb' };
+export const EFFECT_KINDS: EffectKind[] = ['eq', 'compressor', 'gate', 'limiter', 'saturator', 'drumbuss', 'autofilter', 'chorus', 'phaser', 'beatrepeat', 'delay', 'reverb'];
+export const EFFECT_NAMES: Record<EffectKind, string> = { eq: 'EQ', compressor: 'Compressor', gate: 'Gate', limiter: 'Limiter', saturator: 'Saturator', drumbuss: 'Drum Buss', autofilter: 'Auto Filter', chorus: 'Chorus-Ensemble', phaser: 'Phaser', beatrepeat: 'Beat Repeat', delay: 'Delay', reverb: 'Reverb' };
 /** An auto filter's filter types and LFO shapes, as a device's filter and LFO parts take them. */
 export const AUTO_FILTER_TYPES = ['lowpass', 'highpass', 'bandpass', 'notch'] as const;
 export type AutoFilterType = (typeof AUTO_FILTER_TYPES)[number];
@@ -312,14 +317,18 @@ export const VIBRATO_START = { delay: 0.005, rate: 5, depth: 0.002 } as const;
 /** Beat Repeat's mix modes (Live 12, 29.5): its repeats with the input, in its place, or alone. */
 export const BEAT_REPEAT_MIXES = ['mix', 'insert', 'gate'] as const;
 export type BeatRepeatMix = (typeof BEAT_REPEAT_MIXES)[number];
+/** Drum Buss's distortions (Live 12, 29.12): waveshaping, limiting, or clipping with a bass boost. */
+export const BUSS_DRIVES = ['soft', 'medium', 'hard'] as const;
+export type BussDrive = (typeof BUSS_DRIVES)[number];
 /** Effects whose settings are words, not numbers, and where they start. */
 export const EFFECT_WORDS: Partial<Record<EffectKind, Record<string, { choices: readonly string[]; start: string }>>> = {
   autofilter: { filter: { choices: AUTO_FILTER_TYPES, start: 'lowpass' }, shape: { choices: LFO_SHAPES, start: 'sine' } },
   beatrepeat: { mix: { choices: BEAT_REPEAT_MIXES, start: 'mix' } },
+  drumbuss: { type: { choices: BUSS_DRIVES, start: 'soft' } },
   chorus: { mode: { choices: CHORUS_MODES, start: 'chorus' } },
 };
 /** Effects with settings that are on or off, and where they start. */
-export const EFFECT_FLAGS: Partial<Record<EffectKind, Record<string, boolean>>> = { chorus: { invert: false } };
+export const EFFECT_FLAGS: Partial<Record<EffectKind, Record<string, boolean>>> = { chorus: { invert: false }, drumbuss: { comp: false, force: false } };
 /** The effects another track can key (Live 12, 29.9.1). */
 export const KEYED_KINDS: readonly EffectKind[] = ['compressor', 'gate'];
 /** Each effect's settings: range, and where a new one starts. */
@@ -339,6 +348,12 @@ export const EFFECT_PARAMS: { [K in EffectKind]: Record<string, { lo: number; hi
   // `highpass` 0 is off; the engine filters the voice from 20 Hz to 2 kHz, as Live's High-Pass Frequency.
   chorus: { delay: { lo: 0.001, hi: 0.05, start: 0.012 }, rate: { lo: 0.01, hi: 10, start: 0.8 }, depth: { lo: 0, hi: 0.01, start: 0.003 }, feedback: { lo: 0, hi: 0.95, start: 0 }, highpass: { lo: 0, hi: 2000, start: 0 }, mix: { lo: 0, hi: 1, start: 0.5 } },
   phaser: { center: { lo: 50, hi: 10000, start: 800 }, rate: { lo: 0.01, hi: 10, start: 0.5 }, depth: { lo: 0, hi: 5000, start: 600 }, mix: { lo: 0, hi: 1, start: 0.5 } },
+  // As the engine keeps them (mobius-audio buss.rs); Damp at its top is open.
+  drumbuss: {
+    trim: { lo: -24, hi: 0, start: 0 }, drive: { lo: 0, hi: 1, start: 0.2 }, crunch: { lo: 0, hi: 1, start: 0 }, damp: { lo: 500, hi: 20000, start: 20000 },
+    transients: { lo: -1, hi: 1, start: 0 }, boom: { lo: 0, hi: 1, start: 0 }, freq: { lo: 30, hi: 90, start: 55 }, decay: { lo: 0, hi: 1, start: 0.5 },
+    output: { lo: -24, hi: 12, start: 0 }, mix: { lo: 0, hi: 1, start: 1 },
+  },
   // In sixteenths, as the engine takes them (mobius-audio fx.rs `Repeat`): a 1/32 interval or grid is half of one.
   beatrepeat: {
     interval: { lo: 0.5, hi: 64, start: 16 }, offset: { lo: 0, hi: 15, start: 0 }, gate: { lo: 1, hi: 64, start: 8 }, grid: { lo: 0.5, hi: 16, start: 2 },
