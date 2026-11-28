@@ -133,6 +133,8 @@
 .studio-dev-col { flex: none; width: calc(var(--sp-8) * 5); }
 .studio-dev-col[data-graph] { width: calc(var(--sp-8) * 9); }
 .studio-dev-col[data-wide] { width: calc(var(--sp-8) * 10); }
+/* A pad's voice: its choosers two to a row, so its knobs fit under them. */
+.studio-dev-selects { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-2) var(--sp-3); }
 .studio-pads { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--sp-3); align-items: start; }
 .studio-dev-dot { flex: none; display: inline-block; width: var(--sp-2); height: var(--sp-2); border-radius: var(--radius-pill); background: var(--tc); }
 .studio-dev-head { margin: 0; font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--muted); }

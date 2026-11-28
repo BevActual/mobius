@@ -726,9 +726,59 @@ export const kitOf = (t: Track): KitSound | null => (t.instrument === 'drums' ? 
  * One drum's own settings on top of the kit: `tune` in semitones (-12 to 12), `decay` as a multiple (0.25 to 4),
  * `level` (0 to 1) and `pan` (-1 left to 1 right). Kept per drum pitch in `pads`; a drum at its defaults is left out.
  */
-export interface DrumPad { tune: number; decay: number; level: number; pan: number; /** A sample the pad plays in place of its drum (Live 12, 25.6.1), at its own pitch moved by the kit's and pad's tune. */ sample?: SamplerSound }
+export interface DrumPad { tune: number; decay: number; level: number; pan: number; /** A sample the pad plays in place of its drum (Live 12, 25.6.1), at its own pitch moved by the kit's and pad's tune. */ sample?: SamplerSound; /** A Drum Synth it plays in place of its kit drum (Live 12, 33.1). */ synth?: DrumSynth; /** Its choke group, 1 to 16 (Live 12, 25.6): playing it silences the others in the group. */ choke?: number }
+/** The Drum Synths (Live 12 manual, 33.1.1 to 33.1.8; crates/mobius-audio/src/ds.rs). */
+export const DS_TYPES = ['kick', 'snare', 'clap', 'hat', 'tom', 'cymbal', 'fm', 'clang'] as const;
+export type DsType = (typeof DS_TYPES)[number];
+export const DS_NAMES: Record<DsType, string> = { kick: 'DS Kick', snare: 'DS Snare', clap: 'DS Clap', hat: 'DS HH', tom: 'DS Tom', cymbal: 'DS Cymbal', fm: 'DS FM', clang: 'DS Clang' };
+/** A Drum Synth: its type, then its own controls by name (`DS_KNOBS` and `DS_SWITCHES`). */
+export type DrumSynth = { type: DsType } & Record<string, number | string | boolean>;
+export type DsUnit = 'hz' | 'st' | 's' | 'pct';
+export interface DsKnob { k: string; name: string; lo: number; hi: number; def: number; unit: DsUnit }
+export interface DsSwitch { k: string; name: string; values: readonly { value: string | boolean; label: string }[]; def: string | boolean }
+const level = (def = 0.8): DsKnob => ({ k: 'volume', name: 'Volume', lo: 0, hi: 1, def, unit: 'pct' });
+const pc = (k: string, name: string, def: number): DsKnob => ({ k, name, lo: 0, hi: 1, def, unit: 'pct' });
+const st = (k: string, name: string): DsKnob => ({ k, name, lo: -24, hi: 24, def: 0, unit: 'st' });
+const dec = (lo: number, hi: number, def: number): DsKnob => ({ k: 'decay', name: 'Decay', lo, hi, def, unit: 's' });
+/** Each Drum Synth's knobs, with their ranges and defaults (as ds.rs keeps them). */
+export const DS_KNOBS: Record<DsType, readonly DsKnob[]> = {
+  kick: [{ k: 'pitch', name: 'Pitch', lo: 30, hi: 150, def: 50, unit: 'hz' }, pc('env', 'Env', 0.5), pc('drive', 'Drive', 0.1), pc('ot', 'OT', 0), pc('attack', 'Attack', 0.1), dec(0.05, 3, 0.6), level()],
+  snare: [st('tune', 'Tune'), pc('color', 'Color', 0.5), pc('tone', 'Tone', 0.6), dec(0.05, 2, 0.3), level()],
+  clap: [st('tune', 'Tune'), pc('sloppy', 'Sloppy', 0.4), pc('tail', 'Tail', 0.5), pc('spread', 'Spread', 0.3), pc('tone', 'Tone', 0.5), dec(0.05, 2, 0.3), level()],
+  hat: [st('pitch', 'Pitch'), pc('tone', 'Tone', 0.5), pc('attack', 'Attack', 0), dec(0.02, 2, 0.12), level()],
+  tom: [{ k: 'pitch', name: 'Pitch', lo: 50, hi: 400, def: 110, unit: 'hz' }, pc('color', 'Color', 0.5), pc('tone', 'Tone', 0.4), pc('bend', 'Bend', 0.4), dec(0.05, 3, 0.5), level()],
+  cymbal: [st('pitch', 'Pitch'), pc('tone', 'Tone', 0.5), dec(0.1, 6, 1.5), level()],
+  fm: [{ k: 'pitch', name: 'Pitch', lo: 30, hi: 2000, def: 200, unit: 'hz' }, pc('tone', 'Tone', 0.7), pc('feedback', 'Feedb.', 0.2), pc('amount', 'Amnt', 0.5), pc('mod', 'Mod', 0.3), dec(0.02, 3, 0.4), level()],
+  clang: [{ k: 'pitch', name: 'Pitch', lo: 200, hi: 2000, def: 560, unit: 'hz' }, pc('toneA', 'Tone A', 0.8), pc('toneB', 'Tone B', 0.6), pc('filter', 'Filter', 0.5), pc('noise', 'Noise', 0.1), pc('repeat', 'Repeat', 0), dec(0.02, 2, 0.25), level()],
+};
+const onOff = [{ value: false, label: 'Off' }, { value: true, label: 'On' }] as const;
+/** Each Drum Synth's switches. */
+export const DS_SWITCHES: Record<DsType, readonly DsSwitch[]> = {
+  kick: [{ k: 'click', name: 'Click', values: onOff, def: true }],
+  snare: [{ k: 'filter', name: 'Noise filter', values: [{ value: 'low', label: 'Low-pass' }, { value: 'high', label: 'High-pass' }, { value: 'band', label: 'Band-pass' }], def: 'high' }],
+  clap: [], tom: [], cymbal: [], fm: [],
+  hat: [{ k: 'pink', name: 'Noise', values: [{ value: false, label: 'White' }, { value: true, label: 'Pink' }], def: false }],
+  clang: [{ k: 'clave', name: 'Clave', values: onOff, def: false }],
+};
+/** A Drum Synth of `type` at its defaults. */
+export function newDrumSynth(type: DsType): DrumSynth {
+  const out: DrumSynth = { type };
+  for (const n of DS_KNOBS[type]) out[n.k] = n.def;
+  for (const w of DS_SWITCHES[type]) out[w.k] = w.def;
+  return out;
+}
+/** A song file's Drum Synth, each control in range; none when it is not one there is. */
+export function readDrumSynth(v: unknown): DrumSynth | null {
+  const o = (v && typeof v === 'object' && !Array.isArray(v) ? v : {}) as Record<string, unknown>;
+  if (!(DS_TYPES as readonly unknown[]).includes(o.type)) return null;
+  const out = newDrumSynth(o.type as DsType);
+  for (const n of DS_KNOBS[out.type]) if (typeof o[n.k] === 'number' && Number.isFinite(o[n.k])) out[n.k] = Math.min(n.hi, Math.max(n.lo, o[n.k] as number));
+  for (const w of DS_SWITCHES[out.type]) if (w.values.some((x) => x.value === o[w.k])) out[w.k] = o[w.k] as string | boolean;
+  return out;
+}
+export const MAX_CHOKE = 16;
 /** A pad's settings that are numbers. */
-export type PadSetting = Exclude<keyof DrumPad, 'sample'>;
+export type PadSetting = Exclude<keyof DrumPad, 'sample' | 'synth' | 'choke'>;
 export const PAD_RANGE: Record<PadSetting, { lo: number; hi: number }> = { tune: { lo: -12, hi: 12 }, decay: { lo: 0.25, hi: 4 }, level: { lo: 0, hi: 1 }, pan: { lo: -1, hi: 1 } };
 export const PAD_DEFAULTS: DrumPad = { tune: 0, decay: 1, level: 1, pan: 0 };
 /** A drum's own settings, or its defaults. */
@@ -861,6 +911,9 @@ export function parseSong(text: string): { song: Song } | { error: string } {
         const pad = Object.fromEntries((Object.keys(PAD_RANGE) as PadSetting[]).map((k) => [k, num(o[k], PAD_DEFAULTS[k], PAD_RANGE[k].lo, PAD_RANGE[k].hi)])) as unknown as DrumPad;
         const sample = readSampler(o.sample);
         if (sample) pad.sample = sample;
+        const synth = readDrumSynth(o.synth);
+        if (synth) pad.synth = synth;
+        if (typeof o.choke === 'number' && Number.isInteger(o.choke) && o.choke >= 1 && o.choke <= MAX_CHOKE) pad.choke = o.choke;
         pads[d.pitch] = pad;
       }
       if (Object.keys(pads).length > 0) track.pads = pads;
@@ -1057,7 +1110,7 @@ export function writeSong(song: Song): string {
     if (t.frozen) head.frozen = t.frozen;
     if (t.kit && t.instrument === 'drums') head.kit = t.kit;
     if (t.pads && t.instrument === 'drums') {
-      const pads = Object.fromEntries(Object.entries(t.pads).filter(([, p]) => p.sample || (Object.keys(PAD_RANGE) as PadSetting[]).some((k) => p[k] !== PAD_DEFAULTS[k])));
+      const pads = Object.fromEntries(Object.entries(t.pads).filter(([, p]) => p.sample || p.synth || p.choke || (Object.keys(PAD_RANGE) as PadSetting[]).some((k) => p[k] !== PAD_DEFAULTS[k])));
       if (Object.keys(pads).length > 0) head.pads = pads;
     }
     if (t.fx && t.fx.length > 0) head.fx = t.fx;

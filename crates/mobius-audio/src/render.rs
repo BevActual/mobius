@@ -502,6 +502,18 @@ impl Lane {
     fn start(&mut self, note: &Note, offset: usize, frames: usize, spb: f64, rate: f64) {
         let drums = self.instrument == Instrument::Drums && self.samplers.track.is_none();
         let pad = self.pads.iter().find(|(p, _)| drums && *p == note.pitch).map(|(_, pad)| pad);
+        // A pad in a choke group silences the others in it, hits and samples alike (Live 12 manual, 25.6).
+        if let Some(group) = pad.and_then(Pad::choke_group) {
+            for hit in self.hits.iter_mut().filter(|h| h.choke_group() == group) {
+                hit.choke_at(offset, rate);
+            }
+            let pads = &self.pads;
+            for (v, _, key) in &mut self.sample_voices {
+                if pads.iter().any(|(p, other)| p == key && other.choke_group() == Some(group)) {
+                    v.choke();
+                }
+            }
+        }
         // A sampler track's note, or a pad's own sound.
         if let Some(voice) = self.samplers.note(note.pitch, note.velocity, note.length * spb, self.kit.tune, pad) {
             if self.samplers.monophonic(note.pitch) {
@@ -519,7 +531,7 @@ impl Lane {
             return;
         }
         if drums {
-            const NO_PAD: Pad = Pad { tune: 0.0, decay: 1.0, level: 1.0, pan: 0.0, sample: None };
+            const NO_PAD: Pad = Pad { tune: 0.0, decay: 1.0, level: 1.0, pan: 0.0, sample: None, synth: None, choke: 0 };
             let pad = pad.unwrap_or(&NO_PAD);
             self.seed = self.seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
             if self.hits.len() >= MAX_VOICES {
@@ -2158,6 +2170,23 @@ mod tests {
         assert!(rms(&x[2_000..20_000]) > 0.02, "{}", rms(&x[2_000..20_000]));
         assert!(x.len() < 40_000 || rms(&x[36_000..40_000]) < rms(&x[2_000..20_000]) * 0.05);
         assert!(x.iter().all(|v| v.is_finite() && v.abs() <= 1.0));
+    }
+
+    #[test]
+    fn a_closed_hat_chokes_the_open_one_in_its_group_and_a_pad_plays_its_drum_synth() {
+        let rms = |x: &[f32]| (x.iter().map(|v| f64::from(*v).powi(2)).sum::<f64>() / x.len() as f64).sqrt();
+        // An open hat, then a closed one an eighth later (a quarter second at 120 bpm is 12,000 samples).
+        let hats = |choke: u8| render_song(&song(&format!(r#"{{"id":"t","instrument":"drums","pads":{{"46":{{"tune":0,"decay":2,"level":1,"pan":0,"choke":{choke}}},"42":{{"tune":0,"decay":0.25,"level":1,"pan":0,"choke":{choke}}}}},"notes":[{{"pitch":46,"start":0,"length":0.5,"velocity":1}},{{"pitch":42,"start":0.5,"length":0.5,"velocity":1}}]}}"#)), 48_000).0;
+        let (free, choked) = (hats(0), hats(1));
+        // The closed hat is short: after it, only the open one rings, unless the closed one choked it.
+        let after = 12_000 + 2_400..12_000 + 6_000;
+        assert!(rms(&free[after.clone()]) > 0.005, "{}", rms(&free[after.clone()]));
+        assert!(rms(&choked[after.clone()]) < rms(&free[after]) * 0.05);
+        let ds = render_song(&song(r#"{"id":"t","instrument":"drums","pads":{"36":{"tune":0,"decay":1,"level":1,"pan":0,"synth":{"type":"kick","pitch":45,"decay":0.4}},"38":{"tune":0,"decay":1,"level":1,"pan":0,"synth":{"type":"nothing"}}},"notes":[{"pitch":36,"start":0,"length":0.5,"velocity":1},{"pitch":38,"start":1,"length":0.5,"velocity":1}]}"#), 48_000).0;
+        assert!(rms(&ds[..4_800]) > 0.05);
+        // A synth it can't read leaves the pad's kit snare.
+        assert!(rms(&ds[24_000..26_400]) > 0.01);
+        assert!(ds.iter().all(|v| v.is_finite() && v.abs() <= 1.0));
     }
 
     #[test]

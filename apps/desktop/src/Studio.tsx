@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent a
 import { newItemIn, type SidebarWords } from './NotesSidebar';
 import { EmptyState } from './EmptyState';
 import { controlRange, controlValue } from './device-format';
-import { FOLLOW_ACTIONS, FOLLOW_DEFAULT, FOLLOW_NAMES, type Follow, MAIN_VOLUME, heard as isHeard, type GroupTrack, barBeats, meterOf, SIGNATURE_UNITS, isSynth, stringOf, STRING_DEFAULTS, STRING_RANGE, type Exciter, type StringSound, malletOf, MALLET_DEFAULTS, MALLET_RANGE, type MalletSound, type Resonator, electricOf, ELECTRIC_DEFAULTS, ELECTRIC_RANGE, type ElectricSound, type Fork, wavetableOf, WAVETABLE_DEFAULTS, WAVETABLE_RANGE, type WavetableSound, type WavetableKnob, TABLES, TABLE_NAMES, MAX_UNLINKED, builtinDevice, EFFECT_WORDS, VIBRATO_START, type ChorusMode, BEATS_PER_BAR, CLIP_BARS, MAX_SCENES, METRONOME_VOLUME, sceneCount, sceneName, type Clip, COLOUR_NAMES, DRUMS, INSTRUMENTS, INSTRUMENT_NAMES, KEYS, KIT_DEFAULTS, EFFECT_KINDS, EFFECT_NAMES, EFFECT_PARAMS, freshEffectId, newEffect, type Effect, type EffectKind, KIT_RANGE, kitOf, PAD_DEFAULTS, PAD_RANGE, padOf, type DrumPad, type PadSetting, type SamplerSound, type StackEffect, type StackChain, type InstrumentStack, type InstrumentChain, MAX_STACK, newStack, type Modulator, MOD_RANGE, type ReturnTrack, ownLength, type Sidechain, type SideEq, SIDE_EQ_RANGE, SIDECHAIN_GAIN, TRACK_COLOURS, nextColour, SOUND_DEFAULTS, SOUND_RANGE, changedTracks, freshTrackId, keyPitches, noteName, parseSong, putNotes, playedNotes, firstPass, soundOf, trackNotes, writeSong, type ArrangeClip, type ClipAudio, type Instrument, type Song, type SongNote, type KitSound, type Sound, type Track, type TrackColour } from './song-format';
+import { FOLLOW_ACTIONS, FOLLOW_DEFAULT, FOLLOW_NAMES, type Follow, MAIN_VOLUME, heard as isHeard, type GroupTrack, barBeats, meterOf, SIGNATURE_UNITS, isSynth, stringOf, STRING_DEFAULTS, STRING_RANGE, type Exciter, type StringSound, malletOf, MALLET_DEFAULTS, MALLET_RANGE, type MalletSound, type Resonator, electricOf, ELECTRIC_DEFAULTS, ELECTRIC_RANGE, type ElectricSound, type Fork, wavetableOf, WAVETABLE_DEFAULTS, WAVETABLE_RANGE, type WavetableSound, type WavetableKnob, TABLES, TABLE_NAMES, MAX_UNLINKED, builtinDevice, EFFECT_WORDS, VIBRATO_START, type ChorusMode, BEATS_PER_BAR, CLIP_BARS, MAX_SCENES, METRONOME_VOLUME, sceneCount, sceneName, type Clip, COLOUR_NAMES, DRUMS, INSTRUMENTS, INSTRUMENT_NAMES, KEYS, KIT_DEFAULTS, EFFECT_KINDS, EFFECT_NAMES, EFFECT_PARAMS, freshEffectId, newEffect, type Effect, type EffectKind, KIT_RANGE, kitOf, PAD_DEFAULTS, PAD_RANGE, padOf, DS_TYPES, DS_NAMES, DS_KNOBS, DS_SWITCHES, MAX_CHOKE, newDrumSynth, type DsType, type DsUnit, type DrumPad, type PadSetting, type SamplerSound, type StackEffect, type StackChain, type InstrumentStack, type InstrumentChain, MAX_STACK, newStack, type Modulator, MOD_RANGE, type ReturnTrack, ownLength, type Sidechain, type SideEq, SIDE_EQ_RANGE, SIDECHAIN_GAIN, TRACK_COLOURS, nextColour, SOUND_DEFAULTS, SOUND_RANGE, changedTracks, freshTrackId, keyPitches, noteName, parseSong, putNotes, playedNotes, firstPass, soundOf, trackNotes, writeSong, type ArrangeClip, type ClipAudio, type Instrument, type Song, type SongNote, type KitSound, type Sound, type Track, type TrackColour } from './song-format';
 import type { CSSProperties } from 'react';
 import { ClipWave, loadPeaks } from './studio-wave';
 import { AudioClipDetail } from './studio-audio-clip';
@@ -713,6 +713,19 @@ const DRUMS_UP = [...DRUMS].reverse();
 const COUNT_IN_KEY = 'mobius.music.countIn';
 /** The keys that play the pads while the grid has focus, laid out as the pads are: two rows of three. */
 const PAD_KEYS = ['Q', 'W', 'E', 'A', 'S', 'D'];
+const DS_NOTES: Record<DsType, string> = {
+  kick: 'A sine swept down by Env, with Drive, OT overtones, a softer Attack and a Click.',
+  snare: 'A pitched body (Color) and filtered noise (Tone).',
+  clap: 'Bursts of noise, Sloppy apart and Spread left and right, then a Tail.',
+  hat: 'Noise and a metallic tone through a high-pass at Tone.',
+  tom: 'A body bent down by Bend, with membrane resonances (Tone) and a filter (Color).',
+  cymbal: 'Square waves and noise through a high-pass at Tone.',
+  fm: 'A sine modulated by another (Amnt) with feedback, Mod setting the modulator’s ratio, through a low-pass at Tone.',
+  clang: 'Two cowbell tones, noise and a filter; with Clave on, a clave with Repeats.',
+};
+const DS_CHOICES = [{ value: 'kit', label: 'Kit drum' }, ...DS_TYPES.map((t) => ({ value: t, label: DS_NAMES[t] }))];
+const CHOKE_CHOICES = [{ value: '0', label: 'None' }, ...Array.from({ length: MAX_CHOKE }, (_, i) => ({ value: String(i + 1), label: String(i + 1) }))];
+const dsText = (unit: DsUnit, v: number) => (unit === 'hz' ? `${Math.round(v)} Hz` : unit === 'st' ? `${v > 0 ? '+' : ''}${Math.round(v)} st` : unit === 's' ? (v < 1 ? `${Math.round(v * 1000)} ms` : `${v.toFixed(2)} s`) : `${Math.round(v * 100)}%`);
 const STEP_ROWS = DRUMS.map((d) => ({ id: String(d.pitch), name: d.name }));
 const PAD_CELLS: readonly { k: PadSetting; name: string; step: number; log?: boolean; format: (v: number) => string }[] = [
   { k: 'tune', name: 'Tune', step: 1, format: (v) => kitText('tune', v) },
@@ -1005,6 +1018,40 @@ export function StudioDevice({ track, onTrack, onOpen, proposed, songPath = '', 
                   <SampleSlot label={`${drum.name} sample`} songPath={songPath} sample={own.sample}
                     onSample={(next) => onTrack((t) => { const p = { ...padOf(t, drum.pitch) }; if (next) p.sample = next; else delete p.sample; t.pads = { ...(t.pads ?? {}), [drum.pitch]: p }; })} />
                 </div>
+              </section>
+            );
+          })()}
+          {/* The chosen pad's voice (Live 12's Drum Synths, 33.1) and its choke group (25.6). */}
+          {kit && (() => {
+            const drum = DRUMS_UP[Math.min(pad, DRUMS_UP.length - 1)]!;
+            const own = padOf(track, drum.pitch);
+            const synth = own.synth;
+            const setOwn = (fn: (p: DrumPad) => void, tag: string) => onTrack((t) => { const p = { ...padOf(t, drum.pitch) }; fn(p); t.pads = { ...(t.pads ?? {}), [drum.pitch]: p }; }, `pad:${drum.pitch}:${tag}`);
+            return (
+              <section className="studio-dev-section studio-dev-col" data-wide aria-label="Drum Synth">
+                <h4 className="studio-dev-head">{`${drum.name} voice`}</h4>
+                <div className="studio-dev-selects">
+                <Select label="Voice" value={synth?.type ?? 'kit'} choices={DS_CHOICES}
+                  onChange={(v) => setOwn((p) => { if (v === 'kit') delete p.synth; else if (p.synth?.type !== v) p.synth = newDrumSynth(v as DsType); }, 'synth')} />
+                <Select label="Choke" value={String(own.choke ?? 0)} choices={CHOKE_CHOICES}
+                  onChange={(v) => setOwn((p) => { const n = Number(v); if (n >= 1) p.choke = n; else delete p.choke; }, 'choke')} />
+                {synth && DS_SWITCHES[synth.type].map((w) => (
+                  <Select key={w.k} label={w.name} value={String(synth[w.k] ?? w.def)} choices={w.values.map((x) => ({ value: String(x.value), label: x.label }))}
+                    onChange={(v) => setOwn((p) => { const x = w.values.find((c) => String(c.value) === v); if (p.synth && x) p.synth = { ...p.synth, [w.k]: x.value }; }, `synth:${w.k}`)} />
+                ))}
+                </div>
+                {synth && (
+                  <ParamGrid label={DS_NAMES[synth.type]} columns={4}>
+                    {DS_KNOBS[synth.type].map((n) => {
+                      const v = typeof synth[n.k] === 'number' ? (synth[n.k] as number) : n.def;
+                      return (
+                        <Knob key={n.k} label={n.name} value={v} min={n.lo} max={n.hi} step={n.unit === 'hz' || n.unit === 'st' ? 1 : 0.01} scale={n.unit === 's' || (n.unit === 'hz' && n.hi / n.lo > 4) ? 'log' : 'linear'} origin={n.def} reset={n.def} format={(x) => dsText(n.unit, x)}
+                          proposed={proposed?.has(`pad:${drum.pitch}:synth:${n.k}`)} onChange={(x) => setOwn((p) => { if (p.synth) p.synth = { ...p.synth, [n.k]: x }; }, `synth:${n.k}`)} />
+                      );
+                    })}
+                  </ParamGrid>
+                )}
+                <p className="studio-dev-note">{synth ? DS_NOTES[synth.type] : 'The kit’s own drum. Choose a Drum Synth to build this pad’s sound from oscillators and noise.'}</p>
               </section>
             );
           })()}

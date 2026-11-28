@@ -10,13 +10,18 @@ use std::f64::consts::TAU;
 /// How long the window's noise lasts: a hit longer than this goes quiet when its noise runs out.
 const NOISE_SECONDS: f64 = 0.5;
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 enum Body {
     /// A sine, its frequency swept by a value.
     Sine { phase: f64 },
     /// Noise through a two-pole filter, the Web Audio way: high-pass (Q 1 in dB) or band-pass (Q 1).
     Noise { high: bool, freq: f64, seed: u32, x1: f64, x2: f64, y1: f64, y2: f64 },
+    /// The pad's Drum Synth (ds.rs), in stereo.
+    Synth(Box<crate::ds::Voice>),
 }
+
+/// How long a choked hit takes to fade out, in seconds.
+const CHOKE_FADE: f64 = 0.004;
 
 #[derive(Debug, Clone)]
 pub struct Hit {
@@ -29,6 +34,9 @@ pub struct Hit {
     time: f64,
     /// Samples into the block it starts in: it starts there the first time it is played.
     wait: usize,
+    /// Its pad's choke group (0 none), and when another in the group cut it off, in its own seconds.
+    choke: u8,
+    cut: Option<f64>,
 }
 
 impl Hit {
@@ -40,12 +48,18 @@ impl Hit {
         let bright = 2f64.powf((kit.tone - 0.5) * 2.0);
         let velocity = velocity.clamp(0.0, 1.0) * pad.level;
         let sides = pan_gains(pad.pan);
+        let choke = pad.choke_group().unwrap_or(0);
+        if let Some(synth) = &pad.synth {
+            let voice = crate::ds::Voice::new(synth, velocity, tune, decay, seed);
+            let end = voice.end;
+            return Hit { body: Body::Synth(Box::new(voice)), freq: Param::new(0.0), gain: Param::new(1.0), sides, end, time: 0.0, wait: 0, choke, cut: None };
+        }
         if pitch == 36 || pitch == 45 {
             let kick = pitch == 36;
             let ring = 0.35 * decay;
             let freq = Param::new((if kick { 140.0 } else { 220.0 }) * tune).set((if kick { 140.0 } else { 220.0 }) * tune, 0.0).exponential((if kick { 45.0 } else { 90.0 }) * tune, 0.15 * decay);
             let gain = Param::new(velocity).set(velocity, 0.0).exponential(0.001, ring);
-            return Hit { body: Body::Sine { phase: 0.0 }, freq, gain, sides, end: ring + 0.05, time: 0.0, wait: 0 };
+            return Hit { body: Body::Sine { phase: 0.0 }, freq, gain, sides, end: ring + 0.05, time: 0.0, wait: 0, choke, cut: None };
         }
         let open = pitch == 46;
         let hat = pitch == 42 || open;
@@ -54,7 +68,7 @@ impl Hit {
         let level = velocity * if hat { 0.35 } else { 0.7 };
         let gain = Param::new(level).set(level, 0.0).exponential(0.001, len);
         let body = Body::Noise { high: hat, freq: (base * tune * bright).min(16_000.0), seed: seed | 1, x1: 0.0, x2: 0.0, y1: 0.0, y2: 0.0 };
-        Hit { body, freq: Param::new(0.0), gain, sides, end: (len + 0.05).min(NOISE_SECONDS), time: 0.0, wait: 0 }
+        Hit { body, freq: Param::new(0.0), gain, sides, end: (len + 0.05).min(NOISE_SECONDS), time: 0.0, wait: 0, choke, cut: None }
     }
 
     /// The same hit, starting `samples` into the block it is next played in.
@@ -76,6 +90,22 @@ impl Hit {
         std::mem::take(&mut self.wait)
     }
 
+    /// Its choke group, 0 for none.
+    #[must_use]
+    pub fn choke_group(&self) -> u8 {
+        self.choke
+    }
+
+    /// Cut off by another hit in its choke group starting `offset` samples into the block this one plays next (Live 12
+    /// manual, 25.6): it fades out quickly from there.
+    pub fn choke_at(&mut self, offset: usize, rate: f64) {
+        let at = self.time + offset.saturating_sub(self.wait) as f64 / rate;
+        if self.cut.is_none_or(|c| at < c) {
+            self.cut = Some(at);
+            self.end = self.end.min(at + CHOKE_FADE);
+        }
+    }
+
     #[must_use]
     pub fn done(&self) -> bool {
         self.time >= self.end
@@ -85,19 +115,20 @@ impl Hit {
     pub fn add_to(&mut self, left: &mut [f32], right: &mut [f32], rate: f64) {
         let dt = 1.0 / rate;
         // The filter does not move during a hit: its coefficients are worked out once a block.
-        let coefficients = match self.body {
-            Body::Noise { high, freq, .. } => Some(filter(high, freq, rate)),
-            Body::Sine { .. } => None,
+        let coefficients = match &self.body {
+            Body::Noise { high, freq, .. } => Some(filter(*high, *freq, rate)),
+            Body::Sine { .. } | Body::Synth(_) => None,
         };
         for (l, r) in left.iter_mut().zip(right.iter_mut()) {
             if self.done() {
                 return;
             }
-            let x = match &mut self.body {
+            let (x, xr) = match &mut self.body {
+                Body::Synth(v) => v.next(rate),
                 Body::Sine { phase } => {
                     let y = (TAU * *phase).sin();
                     *phase = (*phase + self.freq.at(self.time) * dt).fract();
-                    y
+                    (y, y)
                 }
                 Body::Noise { seed, x1, x2, y1, y2, .. } => {
                     // xorshift: white noise from -1 to 1, as the window's random buffer is.
@@ -108,12 +139,13 @@ impl Hit {
                     let [b0, b1, b2, a1, a2] = coefficients.unwrap_or_default();
                     let y = b0 * x + b1 * *x1 + b2 * *x2 - a1 * *y1 - a2 * *y2;
                     (*x2, *x1, *y2, *y1) = (*x1, x, *y1, y);
-                    y
+                    (y, y)
                 }
             };
-            let y = x * self.gain.at(self.time);
-            *l += (y * self.sides.0) as f32;
-            *r += (y * self.sides.1) as f32;
+            let fade = self.cut.map_or(1.0, |c| (1.0 - (self.time - c) / CHOKE_FADE).clamp(0.0, 1.0));
+            let g = self.gain.at(self.time) * fade;
+            *l += (x * g * self.sides.0) as f32;
+            *r += (xr * g * self.sides.1) as f32;
             self.time += dt;
         }
     }
@@ -164,6 +196,21 @@ mod tests {
         let pad = Pad { pan: -1.0, ..Pad::default() };
         let (l, r) = run(Hit::new(38, 1.0, Kit::default(), &pad, 7), 0.2);
         assert!(rms(&l) > 0.01 && rms(&r) < 1e-6);
+    }
+
+    #[test]
+    fn a_pad_with_a_drum_synth_plays_it_and_a_choked_hit_fades_out_at_once() {
+        let pad = Pad { synth: Some(crate::ds::DrumSynth::Clang(crate::ds::Clang::default())), ..Pad::default() };
+        let (synth, _) = run(Hit::new(36, 1.0, Kit::default(), &pad, 5), 0.1);
+        let (kick, _) = run(Hit::new(36, 1.0, Kit::default(), &Pad::default(), 5), 0.1);
+        assert!(rms(&synth) > 0.01 && synth != kick);
+        let open = Pad { choke: 1, ..Pad::default() };
+        let mut hat = Hit::new(46, 1.0, Kit::default(), &open, 7);
+        assert_eq!(hat.choke_group(), 1);
+        hat.choke_at(480, 48_000.0);
+        let (l, _) = run(hat, 0.2);
+        assert!(rms(&l[..400]) > 0.01);
+        assert!(l[480 + 200..].iter().all(|x| *x == 0.0), "silent once the fade is through");
     }
 
     #[test]

@@ -570,6 +570,38 @@ test('a drum kit has a pad per drum with its own settings, and its notes can be 
   await expect.poll(() => saved().tracks[0]!.notes.find((n) => n.pitch === 38)).toMatchObject({ start: 1, length: 0.25 });
 });
 
+test('a pad plays a Drum Synth in place of its kit drum, and pads in a choke group silence each other (Live 12, 33.1 and 25.6)', async () => {
+  fs.writeFileSync(file(), JSON.stringify({ ...SONG, tracks: [{ id: 't1', name: 'Drums', instrument: 'drums', volume: 0.8, notes: [{ pitch: 36, start: 0, length: 0.25, velocity: 0.8 }] }] }));
+  await start([], 'Drums');
+  const device = await openDevice('Drums');
+  type Pads = Record<string, { synth?: Record<string, unknown>; choke?: number }>;
+  const pads = () => (saved().tracks[0] as { pads?: Pads }).pads ?? {};
+  await device.getByRole('group', { name: 'Drum pads' }).getByRole('button', { name: 'Tom', exact: true }).click();
+  const voice = device.getByRole('region', { name: 'Drum Synth' });
+  await expect(voice.getByRole('heading', { name: 'Tom voice' })).toBeVisible();
+  await voice.getByRole('combobox', { name: 'Voice' }).click();
+  await shell().getByRole('option', { name: 'DS Clang' }).click();
+  await expect.poll(() => pads()['45']?.synth?.type).toBe('clang');
+  await expect(voice.getByRole('slider', { name: 'Pitch' })).toHaveAttribute('aria-valuetext', '560 Hz');
+  await voice.getByRole('combobox', { name: 'Clave' }).click();
+  await shell().getByRole('option', { name: 'On' }).click();
+  await voice.getByRole('slider', { name: 'Repeat' }).focus();
+  await shell().keyboard.press('ArrowUp');
+  await expect.poll(() => pads()['45']?.synth).toMatchObject({ type: 'clang', clave: true, repeat: 0.01 });
+  // The open and closed hats in choke group 1.
+  for (const name of ['Open hat', 'Closed hat']) {
+    await device.getByRole('group', { name: 'Drum pads' }).getByRole('button', { name, exact: true }).click();
+    await voice.getByRole('combobox', { name: 'Choke' }).click();
+    await shell().getByRole('option', { name: '1', exact: true }).click();
+  }
+  await expect.poll(() => [pads()['46']?.choke, pads()['42']?.choke]).toEqual([1, 1]);
+  // Back to the kit drum leaves no synth on the pad.
+  await device.getByRole('group', { name: 'Drum pads' }).getByRole('button', { name: 'Tom', exact: true }).click();
+  await voice.getByRole('combobox', { name: 'Voice' }).click();
+  await shell().getByRole('option', { name: 'Kit drum' }).click();
+  await expect.poll(() => pads()['45']?.synth).toBeUndefined();
+});
+
 test('Follow Actions play the next clip once one has played, as set in the Clip bar (Live 12, 16.7)', async () => {
   await start();
   await shell().getByRole('radio', { name: 'Session' }).click();
