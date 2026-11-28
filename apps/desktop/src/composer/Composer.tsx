@@ -1,13 +1,14 @@
 import { KeyCaps } from '../ui/Tooltip';
 import { ChoiceMenu } from '../ui/Popover';
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type RefObject } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { ActionRow } from '../ActionsSlot';
 import { MobiusMark } from '../MobiusMark';
-import { withSteps, MAX_CONTEXT_ITEMS, MAX_CONTEXT_ITEM_CHARS, MAX_CONTEXT_TOTAL_CHARS, MAX_TYPED_CHARS, type AgentSettings, type ContextItem, type EffortChoice, type ModelCatalog, type ModelGroup } from '@mobius/shared';
+import { withSteps, MAX_CONTEXT_ITEMS, MAX_CONTEXT_ITEM_CHARS, MAX_CONTEXT_TOTAL_CHARS, MAX_TYPED_CHARS, type AgentSettings, type ContextItem, type SkillInfo, type EffortChoice, type ModelCatalog, type ModelGroup } from '@mobius/shared';
 import { usePreferences } from '../usePreferences';
 import { asCatalog, filterCatalog } from './model-catalog';
 import { PopMenu } from './PopMenu';
+import { slashMatches, slashQuery, withSlash } from './slash';
 import type { Activity } from '../activity';
 import { CameraDialog } from './CameraDialog';
 import { MAX_PICTURES, pictureFromFile, pictureFromUrl, pictureOfWindow } from '../picture';
@@ -145,6 +146,32 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
     queueMicrotask(() => fieldRef.current?.focus());
   });
   const listening = dictation.state !== 'idle';
+
+  // The "/" picker (slash.ts): a / at the start of the box lists the Abilities, narrowed as the name is typed; Enter or
+  // Tab puts the chosen /name in the box, and the message then asks for it. Esc puts it away until the box changes.
+  const [caret, setCaret] = useState(0);
+  const [abilities, setAbilities] = useState<SkillInfo[] | null>(null);
+  const [slashAt, setSlashAt] = useState(0);
+  const [slashShut, setSlashShut] = useState<string | null>(null);
+  const slashId = useId();
+  const typedSlash = canType && !listening && draft !== slashShut && window.mobius.skills ? slashQuery(draft, caret) : null;
+  useEffect(() => {
+    if (typedSlash === null || abilities !== null) return;
+    let live = true;
+    void window.mobius.skills?.list().then((r) => { if (live) setAbilities(Array.isArray(r) ? r : []); }).catch(() => { if (live) setAbilities([]); });
+    return () => { live = false; };
+  }, [typedSlash, abilities]);
+  // A skill added, changed or removed anywhere is read again the next time the picker opens.
+  useEffect(() => window.mobius.skills?.onChanged(() => setAbilities(null)), []);
+  const slashShown = typedSlash !== null && abilities ? slashMatches(abilities, typedSlash) : [];
+  const slashOpen = typedSlash !== null && abilities !== null;
+  useEffect(() => { setSlashAt(0); }, [typedSlash]);
+  const pickSlash = (name: string) => {
+    const next = withSlash(draft, name);
+    onDraft(next);
+    setCaret(next.length);
+    queueMicrotask(() => { const f = fieldRef.current; if (f) { f.focus(); f.setSelectionRange(next.length, next.length); } });
+  };
   const shownProblem = problem ?? dictation.problem;
   const canSend = canType && !busy && !listening && !adding && draft.trim().length > 0;
   const canQueue = canType && busy && !listening && !adding && draft.trim().length > 0 && onQueue !== undefined;
@@ -258,6 +285,25 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
     setPictures([]);
   };
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (slashOpen && !event.nativeEvent.isComposing) {
+      if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && slashShown.length > 0) {
+        event.preventDefault();
+        const n = slashShown.length;
+        setSlashAt((at) => (event.key === 'ArrowDown' ? (at + 1) % n : (at - 1 + n) % n));
+        return;
+      }
+      if ((event.key === 'Enter' || event.key === 'Tab') && !event.shiftKey && slashShown.length > 0) {
+        event.preventDefault();
+        pickSlash(slashShown[Math.min(slashAt, slashShown.length - 1)]!.name);
+        return;
+      }
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        setSlashShut(draft);
+        return;
+      }
+    }
     if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
       event.preventDefault();
       // Alt+Enter (Option on a Mac): in the background.
@@ -510,6 +556,30 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
           ))}
         </ul>
       )}
+      {slashOpen && (
+        <div className="slash-list" id={slashId} role="listbox" aria-label="Abilities">
+          {slashShown.map((s, i) => (
+            <div
+              key={s.name}
+              id={`${slashId}-${i}`}
+              role="option"
+              aria-selected={i === Math.min(slashAt, slashShown.length - 1)}
+              className="slash-item"
+              onPointerDown={(event) => event.preventDefault()}
+              onPointerMove={() => setSlashAt(i)}
+              onClick={() => pickSlash(s.name)}
+            >
+              <span className="slash-name">/{s.name}</span>
+              {s.description && <span className="slash-hint">{s.description}</span>}
+            </div>
+          ))}
+          {slashShown.length === 0 && (
+            <p className="slash-empty">
+              {abilities?.length ? `No Ability is called “${typedSlash}”.` : 'No Abilities yet. Save a job as one from its Inbox row, or add one in Abilities.'}
+            </p>
+          )}
+        </div>
+      )}
       <textarea
         ref={fieldRef}
         aria-label="Message Mobius"
@@ -519,8 +589,13 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
         disabled={!canType}
         autoFocus={takeFocus}
         placeholder={canType ? (onAnswer ? 'Or type your own answer…' : busy && onQueue ? 'Queue a message for when Mobius finishes' : hint ?? 'Message Mobius') : configured ? 'Starting up…' : coreReady ? 'Connect a model to start' : 'Starting up…'}
-        onChange={(event) => onDraft(event.target.value)}
+        onChange={(event) => { onDraft(event.target.value); setCaret(event.target.selectionStart ?? event.target.value.length); }}
+        onSelect={(event) => setCaret(event.currentTarget.selectionStart ?? 0)}
         onKeyDown={onKeyDown}
+        // Stays a textbox while the picker is open (it is still where the message is typed); the picker's rows are its
+        // list, and the one Enter would choose is its active row.
+        aria-controls={slashOpen ? slashId : undefined}
+        aria-activedescendant={slashOpen && slashShown.length > 0 ? `${slashId}-${Math.min(slashAt, slashShown.length - 1)}` : undefined}
         onPaste={(event) => {
           const files = [...event.clipboardData.items].filter((i) => i.kind === 'file' && i.type.startsWith('image/')).map((i) => i.getAsFile()).filter((f): f is File => f !== null);
           if (files.length > 0) { event.preventDefault(); void addPictures(files); }
