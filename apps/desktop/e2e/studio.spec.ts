@@ -403,6 +403,27 @@ test('Beat Repeat: its Interval and Grid as note values, its mix mode and Chance
   expect(fx()).toMatchObject({ interval: 4, grid: 1, mix: 'insert' });
 });
 
+test('Drum Buss: its drive type, Comp and Force To Note, Boom and Transients, kept in the song (Live 12, 29.12)', async () => {
+  await start();
+  const device = await openDevice('Keys');
+  await device.getByRole('button', { name: 'Add effect' }).click();
+  await shell().getByRole('menuitem', { name: 'Drum Buss', exact: true }).click();
+  const fx = () => ((saved().tracks[0] as { fx?: Record<string, unknown>[] }).fx ?? [])[0];
+  await expect.poll(fx).toMatchObject({ kind: 'drumbuss', type: 'soft', comp: false, force: false, drive: 0.2, boom: 0, freq: 55, damp: 20000, mix: 1 });
+  const knobs = device.getByRole('group', { name: 'Drum Buss settings' });
+  await expect(knobs.getByRole('slider', { name: 'Damp' })).toHaveAttribute('aria-valuetext', 'Off');
+  await device.getByRole('combobox', { name: 'Drive type' }).click();
+  await shell().getByRole('option', { name: 'Hard', exact: true }).click();
+  await device.getByRole('switch', { name: 'Comp' }).click();
+  await device.getByRole('switch', { name: 'Force To Note' }).click();
+  await knobs.getByRole('slider', { name: 'Boom' }).focus();
+  await shell().keyboard.press('ArrowUp');
+  await knobs.getByRole('slider', { name: 'Transients' }).focus();
+  await shell().keyboard.press('ArrowDown');
+  await expect(knobs.getByRole('slider', { name: 'Transients' })).toHaveAttribute('aria-valuetext', '−1%');
+  await expect.poll(fx).toMatchObject({ type: 'hard', comp: true, force: true, boom: 0.01, transients: -0.01 });
+});
+
 test('Chorus-Ensemble: Vibrato mode, the high-pass and inverted feedback, kept in the song', async () => {
   await start();
   const device = await openDevice('Keys');

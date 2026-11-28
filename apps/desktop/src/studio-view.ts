@@ -270,6 +270,12 @@ export function effectText(kind: EffectKind, k: string, v: number): string {
     return secs(v);
   }
   if (kind === 'saturator' && (k === 'drive' || k === 'output')) return db(v);
+  if (kind === 'drumbuss') {
+    if (k === 'trim' || k === 'output') return db(v);
+    if (k === 'freq') return `${Math.round(v)} Hz`;
+    if (k === 'damp') return v >= 19999 ? 'Off' : hz(v);
+    if (k === 'transients') return `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.round(Math.abs(v) * 100)}%`;
+  }
   if (kind === 'beatrepeat') {
     if (k === 'volume') return db(v);
     // Offset and Gate in sixteenths, as Live shows them; a whole bar or more as bars.
