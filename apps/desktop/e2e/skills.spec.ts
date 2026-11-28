@@ -64,6 +64,32 @@ test('a skill is plain steps kept as SKILL.md, and every change keeps the versio
   await expect(versions.getByRole('button', { name: /^Restore version/ })).toHaveCount(before + 1);
 });
 
+test('typing / at the start of the message lists the Abilities, and Enter puts the chosen one in the box', async () => {
+  fs.mkdirSync(path.dirname(file('compare-stays')), { recursive: true });
+  fs.writeFileSync(file('compare-stays'), SKILL);
+  await start();
+  const composer = shell().getByRole('textbox', { name: 'Message Mobius' });
+  await composer.click();
+  await composer.pressSequentially('/com');
+  const picker = shell().getByRole('listbox', { name: 'Abilities' });
+  const row = picker.getByRole('option', { name: /\/compare-stays/ });
+  await expect(row).toBeVisible();
+  await expect(row).toHaveAttribute('aria-selected', 'true');
+  await expect(row).toContainText('compare places side by side');
+  await composer.press('Enter');
+  // Chosen, not sent: the box holds the /name for the rest of the ask.
+  await expect(composer).toHaveValue('/compare-stays ');
+  await expect(picker).toBeHidden();
+  await expect(shell().getByRole('log', { name: 'Conversation' }).getByText('/compare-stays')).toHaveCount(0);
+  // A name nothing is called says so; Esc puts the picker away until the box changes.
+  await composer.fill('');
+  await composer.pressSequentially('/zz');
+  await expect(picker).toContainText('No Ability is called “zz”.');
+  await composer.press('Escape');
+  await expect(picker).toBeHidden();
+  await expect(composer).toHaveValue('/zz');
+});
+
 test('/name asks for a skill, Mobius is told what skills there are, and its improvement is kept or discarded', async () => {
   fs.mkdirSync(path.dirname(file('compare-stays')), { recursive: true });
   fs.writeFileSync(file('compare-stays'), SKILL);

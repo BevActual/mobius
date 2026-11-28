@@ -316,6 +316,33 @@ test('a job that took several steps offers Save as Ability in the Inbox, which w
   expect(model!.requests.length).toBe(7);
 });
 
+test('an Ability opened in its chat to look at first leaves its job no longer offering Save as Ability', async () => {
+  fs.mkdirSync(path.join(userData, 'workspace', 'tasks'), { recursive: true });
+  fs.writeFileSync(path.join(userData, 'workspace', 'tasks', 'Home.md'), '# Home\n\n- [ ] Fix the tap\n');
+  const skill = '---\nname: find-a-tradesperson\ndescription: When something at home needs fixing\n---\n\n1. Read the task.\n2. Look for local tradespeople.\n3. Say who to call.\n';
+  await start([
+    callsTool('tasks-list'), callsTool('notes-search', { query: 'plumber' }), callsTool('files-list', { path: 'notes' }), says(['Call the plumber on Friday.']),
+    callsTool('skills-list'), callsTool('files-write', { path: 'skills/find-a-tradesperson/SKILL.md', content: skill }), says(['Saved it as find-a-tradesperson.']),
+  ]);
+  await shell().evaluate(() => window.mobius.preferences.set({ approvalMode: 'propose' }));
+  await openApp('Tasks');
+  await shell().getByRole('navigation', { name: 'Lists' }).getByRole('button', { name: /^Home/ }).click();
+  await shell().locator('.tasks-page').getByRole('button', { name: 'Fix the tap', exact: true }).click({ button: 'right' });
+  await shell().getByRole('menuitem', { name: 'Assign to Mobius' }).click();
+  await openApp('Agent');
+  const inbox = shell().getByRole('region', { name: 'Desk' }).getByRole('group', { name: 'Inbox' });
+  await inbox.getByRole('button', { name: 'Save Fix the tap as an Ability' }).click({ timeout: 15_000 });
+  const ability = inbox.getByRole('button', { name: 'Open Ability from Fix the tap: Finished in the background · 1 change to keep' });
+  await ability.click({ timeout: 15_000 });
+  // Its row is gone to its chat, where the Ability waits for Keep.
+  await expect(shell().getByRole('region', { name: 'Agent conversation' })).toContainText('as an Ability');
+  // Back on the Desk (a new chat), the job it came from still offers nothing.
+  await shell().getByRole('region', { name: 'Chats' }).getByRole('button', { name: 'New chat' }).click();
+  await expect(ability).toHaveCount(0);
+  await expect(inbox.getByRole('button', { name: /^Open Fix the tap/ })).toBeVisible();
+  await expect(inbox.getByRole('button', { name: 'Save Fix the tap as an Ability' })).toHaveCount(0);
+});
+
 test('an Ability that could not be written leaves its job offering Save as Ability again', async () => {
   fs.mkdirSync(path.join(userData, 'workspace', 'tasks'), { recursive: true });
   fs.writeFileSync(path.join(userData, 'workspace', 'tasks', 'Home.md'), '# Home\n\n- [ ] Clean the gutters\n');

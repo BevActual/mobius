@@ -2309,7 +2309,12 @@ export function App() {
                 background={{
                   items: handoffs.done,
                   by: (run) => { const on = botOfConversation(run.conversation, botIds); return on === MAIN_BOT_ID ? undefined : bots.bots.find((b) => b.id === on)?.name; },
-                  onOpen: (run) => { handoffs.drop(run.conversation); conversation.select(run.conversation); openRight(); setFocusToken((n) => n + 1); },
+                  onOpen: (run) => {
+                    // An Ability's run opened in its chat: the new Ability waits there for Keep, and its row is gone, so the
+                    // job it came from counts as saved; otherwise that job's row would offer Save again meanwhile.
+                    if (run.item?.startsWith(ABILITY_ITEM) && !run.failed && !run.stopped) markSaved(run.item.slice(ABILITY_ITEM.length));
+                    handoffs.drop(run.conversation); conversation.select(run.conversation); openRight(); setFocusToken((n) => n + 1);
+                  },
                   // Keeping an Ability's run is what saves its job: from then on, that job offers it no more.
                   onKeep: (run) => { if (run.item?.startsWith(ABILITY_ITEM)) markSaved(run.item.slice(ABILITY_ITEM.length)); handoffs.keep(run); },
                   // Save as Ability: Mobius writes it from the job's own steps, in a chat of its own; the new Ability
