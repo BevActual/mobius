@@ -16,6 +16,7 @@
 pub mod clock;
 pub mod conv;
 pub mod drum;
+pub mod ds;
 pub mod engine;
 pub mod fx;
 pub mod groove;

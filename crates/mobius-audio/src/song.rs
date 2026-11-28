@@ -335,11 +335,25 @@ pub struct Pad {
     pub pan: f64,
     #[serde(default)]
     pub sample: Option<crate::sampler::SamplerSound>,
+    /// A Drum Synth it plays in place of its kit drum (Live 12 manual, 33.1); one it can't read is left out.
+    #[serde(default, deserialize_with = "crate::ds::lenient")]
+    pub synth: Option<crate::ds::DrumSynth>,
+    /// Its choke group, 1 to 16 (Live 12 manual, 25.6: a pad in a group silences the others in it when it plays); 0 none.
+    #[serde(default)]
+    pub choke: u8,
 }
 
 impl Default for Pad {
     fn default() -> Pad {
-        Pad { tune: 0.0, decay: 1.0, level: 1.0, pan: 0.0, sample: None }
+        Pad { tune: 0.0, decay: 1.0, level: 1.0, pan: 0.0, sample: None, synth: None, choke: 0 }
+    }
+}
+
+impl Pad {
+    /// Its choke group, if it has one.
+    #[must_use]
+    pub fn choke_group(&self) -> Option<u8> {
+        (1..=16).contains(&self.choke).then_some(self.choke)
     }
 }
 

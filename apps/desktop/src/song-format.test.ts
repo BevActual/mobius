@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { readSampler, putNotes, trackNotes, SOUND_RANGE, autoValueAt, bend, readAuto, writeSong as writeSongForAuto, sceneCount, sceneName, audible, PAD_DEFAULTS, drumKit, EFFECT_PARAMS, freshEffectId, newEffect, newStack, nextColour, TRACK_COLOURS, changedTracks, freshTrackId, keyPitches, noteName, parseSong, songSeconds, writeSong, ownAt, firstPass, type Song, soundOf, stringOf, STRING_DEFAULTS, malletOf, MALLET_DEFAULTS, electricOf, ELECTRIC_DEFAULTS, wavetableOf, WAVETABLE_DEFAULTS, barBeats, meterOf } from './song-format';
+import { readSampler, putNotes, trackNotes, SOUND_RANGE, autoValueAt, bend, readAuto, writeSong as writeSongForAuto, sceneCount, sceneName, audible, PAD_DEFAULTS, drumKit, EFFECT_PARAMS, freshEffectId, newEffect, newStack, nextColour, TRACK_COLOURS, changedTracks, freshTrackId, keyPitches, noteName, parseSong, songSeconds, writeSong, ownAt, firstPass, type Song, soundOf, stringOf, STRING_DEFAULTS, malletOf, MALLET_DEFAULTS, electricOf, ELECTRIC_DEFAULTS, wavetableOf, WAVETABLE_DEFAULTS, newDrumSynth, readDrumSynth, DS_TYPES, DS_KNOBS, barBeats, meterOf } from './song-format';
 
 const FILE = JSON.stringify({
   tempo: 112, key: 'A minor', bars: 4,
@@ -611,6 +611,25 @@ describe('a wavetable synth track', () => {
     expect(plain.song.tracks[0]!.wavetable).toBeUndefined();
     expect(wavetableOf(plain.song.tracks[0]!)).toEqual(WAVETABLE_DEFAULTS);
     expect(wavetableOf({ instrument: 'lead' })).toBeNull();
+  });
+});
+
+describe('a drum pad’s Drum Synth and choke group', () => {
+  it('keeps each control in range, leaves out a synth it does not know, and writes them back', () => {
+    expect(readDrumSynth({ type: 'kick', pitch: 9, click: false, env: 'lots', extra: 1 })).toEqual({ ...newDrumSynth('kick'), pitch: 30, click: false });
+    expect(readDrumSynth({ type: 'snare', filter: 'notch' })).toEqual(newDrumSynth('snare'));
+    expect(readDrumSynth({ type: 'cowbell' })).toBeNull();
+    for (const t of DS_TYPES) for (const n of DS_KNOBS[t]) expect(n.def >= n.lo && n.def <= n.hi).toBe(true);
+    const read = parseSong(JSON.stringify({ version: 2, tempo: 120, key: 'C major', bars: 4, tracks: [{ id: 't1', instrument: 'drums', clips: [], pads: {
+      46: { tune: 0, decay: 1, level: 1, pan: 0, choke: 1 }, 42: { tune: 0, decay: 1, level: 1, pan: 0, choke: 17 }, 39: { tune: 0, decay: 1, level: 1, pan: 0, synth: { type: 'clang', clave: true, repeat: 0.5 } }, 38: { tune: 0, decay: 1, level: 1, pan: 0, synth: { type: 'nothing' } } } }] }));
+    if (!('song' in read)) throw new Error(read.error);
+    const pads = read.song.tracks[0]!.pads!;
+    expect(pads[46]!.choke).toBe(1);
+    expect(pads[42]!.choke).toBeUndefined();
+    expect(pads[39]!.synth).toEqual({ ...newDrumSynth('clang'), clave: true, repeat: 0.5 });
+    expect(pads[38]!.synth).toBeUndefined();
+    // A pad with only a choke group or a synth is kept; one at its defaults is not.
+    expect(Object.keys(JSON.parse(writeSong(read.song)).tracks[0].pads).sort()).toEqual(['39', '46']);
   });
 });
 
