@@ -136,6 +136,11 @@ const MAIN = { id: MAIN_BOT_ID, name: MAIN_BOT_NAME, instructions: '', model: ''
 export function createTauriBridge(): MobiusBridge {
   // What the last turn changed: asked by every app on screen at once as a turn ends, so they share calls.
   const lastTurn = coalesced((conversation: string) => call('changes', 'lastTurn', [conversation], () => ({ checkpoint: null, files: [] })));
+  // So are a turn's steps and the list of turns (the panel's step Undo, every review bar's ask, the review strip): each
+  // read snapshots the workspace under the host's checkpoint lock, so a pile of them held the next turn's own checkpoint
+  // back for 13 s on a slow runner (studio.spec's demo ask, docs/developers/testing.md).
+  const steps = coalesced((conversation: string) => call('changes', 'steps', [conversation], () => ({ ok: true as const, steps: [] })));
+  const turns = coalesced((conversation: string) => call('changes', 'turns', [conversation], () => ({ ok: true as const, turns: [] })));
   return {
     platform: navigator.userAgent.includes('Windows') ? 'win32' : navigator.userAgent.includes('Mac') ? 'darwin' : 'linux',
     window: {
@@ -155,10 +160,10 @@ export function createTauriBridge(): MobiusBridge {
       undo: (conversation) => call('changes', 'undo', [conversation], () => refused),
       undoFile: (conversation, path) => call('changes', 'undoFile', [conversation, path], () => refused),
       undoFiles: (conversation, paths) => call('changes', 'undoFiles', [conversation, paths], () => refused),
-      steps: (conversation) => call('changes', 'steps', [conversation], () => ({ ok: true as const, steps: [] })),
+      steps,
       undoStep: (conversation, callId, tool, nth) => call('changes', 'undoStep', [conversation, callId, tool, nth], () => refused),
       before: (conversation, path) => call('changes', 'before', [conversation, path], () => refused),
-      turns: (conversation) => call('changes', 'turns', [conversation], () => ({ ok: true as const, turns: [] })),
+      turns,
       turnBefore: (conversation, start, path) => call('changes', 'turnBefore', [conversation, start, path], () => refused),
       undoTurnFile: (conversation, start, path, force) => call('changes', 'undoTurnFile', [conversation, start, path, force === true], () => refused),
       rewindPreview: (conversation, start) => call('changes', 'rewindPreview', [conversation, start], () => refused),
