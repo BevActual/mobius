@@ -36,5 +36,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          curl -sSfL -H "Authorization: Bearer $GH_TOKEN" https://api.github.com/repos/ggml-org/llama.cpp/releases/latest \
-            | jq -r '"llama.cpp " + .tag_name, (.assets[] | select(.name | test("^cudart-llama-bin-win-cuda-12\\.4-x64\\.zip$")) | "\(.browser_download_url)  \(.size)  \(.digest)")'
+          # The newest releases that carry it: "latest" can be a release without the Windows builds.
+          curl -sSfL -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/ggml-org/llama.cpp/releases?per_page=30" \
+            | jq -r '[.[] | select(any(.assets[]; .name | test("^cudart-llama-bin-win-cuda-12\\.4-x64\\.zip$")))][0:3][]
+                | ("llama.cpp " + .tag_name), (.assets[] | select(.name | test("^cudart-")) | "\(.browser_download_url)  \(.size)  \(.digest)")'
