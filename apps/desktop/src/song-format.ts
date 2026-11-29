@@ -229,19 +229,22 @@ export type Effect = AbState & (
   | { id: string; kind: 'device'; on: boolean; device: Device; sidechain?: Sidechain }
   | StackEffect);
 /**
- * A stack of effects (Live 12 manual, 22 "Instrument, Drum and Effect Racks"; Live's Audio Effect Rack): `chains` side
+ * A stack of effects (Live 12 manual, 25 "Instrument, Drum and Effect Racks"; Live's Audio Effect Rack): `chains` side
  * by side, each hearing what comes in through its own effects, `volume` (gain, 1 when left out) and `pan`, added
  * together; and `macros`, each moving settings of effects in its chains (`fx:<inner id>:<setting>`) from `min` with the
  * macro at 0 to `max` at 1. Up to 16 of each; a stack holds no stacks. Automation and modulators reach a macro as
  * `fx:<stack id>:macro1` to `macro16`, and an effect in a chain by its own id.
  */
-export interface StackEffect { id: string; kind: 'stack'; on: boolean; chains: StackChain[]; macros: StackMacro[] }
+export interface StackEffect { id: string; kind: 'stack'; on: boolean; chains: StackChain[]; macros: StackMacro[]; /** How many macros show, 1 to 16 (Live 12 manual, 25.7); left out, all it has. */ shown?: number; /** Stored macro states (25.7.3 "Macro Control Variations"). */ variations?: MacroVariation[] }
 export interface StackChain { name?: string; fx: Effect[]; volume?: number; pan?: number; muted?: true }
-export interface StackMacro { name?: string; value: number; maps: MacroMap[] }
+export interface StackMacro { name?: string; value: number; maps: MacroMap[]; /** Left alone by Rand (25.7.2) and by launching a variation (25.7.3). */ noRand?: true; noVary?: true }
+/** A stored state of a stack's macros: a value for each, by place. */
+export interface MacroVariation { name: string; values: number[] }
+export const MAX_VARIATIONS = 32;
 export interface MacroMap { target: string; min: number; max: number }
 export const MAX_STACK = 16;
 /**
- * A track's instrument stack (Live 12 manual, 22 "Instrument, Drum and Effect Racks"; Live's Instrument Rack): each
+ * A track's instrument stack (Live 12 manual, 25 "Instrument, Drum and Effect Racks"; Live's Instrument Rack): each
  * chain whose key zone (`keys`, MIDI notes 0 to 127) and velocity zone (`velocities`, 1 to 127) hold a note plays it
  * on its own `instrument` and `sound`, through its `volume` (gain, 1 when left out) and `pan`, in place of the track's
  * own instrument. No zone plays every note; a drums chain plays nothing; no chain plays the track's own. Up to 16.
@@ -1125,9 +1128,19 @@ function readFx(list: unknown, where: string, refuse: (why: string) => void, nes
           return [{ target: xo.target, min: fin(xo.min, 0), max: fin(xo.max, 1) }];
         }) };
         if (typeof mo.name === 'string' && mo.name) macro.name = mo.name.slice(0, 40);
+        if (mo.noRand === true) macro.noRand = true;
+        if (mo.noVary === true) macro.noVary = true;
         return macro;
       });
-      return [{ id: fxId, kind: 'stack', on: eo.on !== false, chains, macros }];
+      const stack: StackEffect = { id: fxId, kind: 'stack', on: eo.on !== false, chains, macros };
+      if (typeof eo.shown === 'number' && Number.isFinite(eo.shown)) stack.shown = Math.round(Math.max(1, Math.min(MAX_STACK, eo.shown)));
+      const variations = (Array.isArray(eo.variations) ? eo.variations : []).slice(0, MAX_VARIATIONS).flatMap((v, i): MacroVariation[] => {
+        const vo = obj(v);
+        if (!Array.isArray(vo.values)) return [];
+        return [{ name: typeof vo.name === 'string' && vo.name ? vo.name.slice(0, 40) : `Variation ${i + 1}`, values: vo.values.slice(0, MAX_STACK).map((x) => num(x, 0, 0, 1)) }];
+      });
+      if (variations.length) stack.variations = variations;
+      return [stack];
     }
     if (eo.kind === 'device') {
       const read = parseDevice(eo.device);
