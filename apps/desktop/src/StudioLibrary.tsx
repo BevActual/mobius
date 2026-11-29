@@ -3,6 +3,7 @@ import { Button, CONTENT_COLORS, Dot, FilterBar, Menu, PreviewStrip, SidebarSear
 import { CATEGORIES, collect, LIBRARY, previewShape, search, TAG_GROUPS, type Collections, type LibraryCategory, type LibraryItem } from './studio-library';
 import { previewSound } from './studio-engine';
 import { SAMPLE_DRAG, sampleName } from './StudioSample';
+import { LIBRARY_DRAG } from './studio-device-drops';
 
 /** Collections' seven colours, as in Live; keys 1 to 7 put the chosen item in one. */
 const COLLECTION_COLORS = CONTENT_COLORS.slice(0, 7);
@@ -181,7 +182,8 @@ export function StudioLibrary({ songKey, target, onUse, songs, songPath = '', on
               {results.length === 0 && <li className="side-empty" role="presentation">Nothing matches.</li>}
               {results.map((it) => (
                 <li key={it.id} data-id={it.id} role="option" aria-selected={it.id === chosen} tabIndex={it.id === (item?.id ?? results[0]?.id) ? 0 : -1}
-                  className="studio-library-row" title={`${useTitle(it)} (Enter). 1 to 7 put it in a collection, 0 clears.`}
+                  className="studio-library-row" title={`${useTitle(it)} (Enter), or drag it onto a track or after the tracks. 1 to 7 put it in a collection, 0 clears.`} draggable
+                  onDragStart={(e) => { e.dataTransfer.setData(LIBRARY_DRAG, it.id); e.dataTransfer.effectAllowed = 'copy'; }}
                   onClick={() => choose(it, preview.on)} onDoubleClick={() => onUse(it)} onKeyDown={(e) => onKey(e, it)}>
                   <span className="studio-library-name">{it.name}</span>
                   <span className="studio-library-dots">{(collections[it.id] ?? []).slice(0, 3).map((k) => <Dot key={k} color={COLLECTION_COLORS[k - 1]!} />)}</span>

@@ -1280,6 +1280,53 @@ test('the Mixer opens beside the Detail with a strip per track: the fader and Mu
   await expect.poll(() => (saved().tracks[0] as { muted?: boolean }).muted).toBe(true);
 });
 
+test('Devices and the Mixer are panels of their own; Browser items and devices drag onto tracks (Live 12, 23.2 and 18.2)', async () => {
+  fs.writeFileSync(file(), JSON.stringify({ ...SONG, tracks: [...SONG.tracks, BASS] }));
+  await start();
+  const device = await openDevice('Keys');
+  await device.getByRole('button', { name: 'Add effect' }).click();
+  await shell().getByRole('menuitem', { name: 'Delay', exact: true }).click();
+  // The Mixer opens beside the Devices, not as a tab behind them (18.1).
+  await shell().getByRole('button', { name: 'Mixer', exact: true }).click();
+  await expect(shell().getByRole('region', { name: 'Mixer' })).toBeVisible();
+  await expect(device).toBeVisible();
+  const fx = (n: number) => (saved().tracks[n] as { fx?: { id: string; kind: string }[] }).fx?.map((e) => e.kind);
+  const drag = () => shell().evaluateHandle(() => new DataTransfer());
+  // A Browser effect dropped on Bass's title goes on the end of its chain.
+  const lib = shell().getByRole('listbox', { name: 'Results' });
+  const head = (name: string) => tracks().getByRole('listitem', { name }).locator('.studio-track-head');
+  let data = await drag();
+  await shell().getByRole('region', { name: 'Library' }).getByRole('button', { name: 'Audio Effects', exact: true }).click();
+  await lib.getByRole('option', { name: /^Reverb/ }).dispatchEvent('dragstart', { dataTransfer: data });
+  await head('Bass').dispatchEvent('dragover', { dataTransfer: data });
+  await head('Bass').dispatchEvent('drop', { dataTransfer: data });
+  await expect.poll(() => fx(1)).toEqual(['reverb']);
+  // A device dragged by its title from Keys's Devices onto Bass moves there; with Ctrl it is copied.
+  // The drop chose Bass, so its chain shows; Keys's comes back with a double-click on its number.
+  await expect(device.getByRole('listitem', { name: 'Reverb' })).toBeVisible();
+  await openDevice('Keys');
+  data = await drag();
+  await device.locator('.ui-device-title', { hasText: 'Delay' }).dispatchEvent('dragstart', { dataTransfer: data });
+  await head('Bass').dispatchEvent('drop', { dataTransfer: data });
+  await expect.poll(() => fx(1)).toEqual(['reverb', 'delay']);
+  expect(fx(0)).toBeUndefined();
+  // An instrument dropped after the tracks makes a new track for it.
+  data = await drag();
+  await shell().getByRole('region', { name: 'Library' }).getByRole('button', { name: 'Instruments', exact: true }).click();
+  await lib.getByRole('option', { name: /^Pad/ }).dispatchEvent('dragstart', { dataTransfer: data });
+  await shell().locator('.studio-add-row').dispatchEvent('drop', { dataTransfer: data });
+  await expect.poll(() => saved().tracks.map((t) => t.instrument)).toEqual(['piano', 'bass', 'pad']);
+  // Each drop is one Undo.
+  await shell().locator('.studio-page').focus();
+  await shell().keyboard.press('Control+z');
+  await expect.poll(() => saved().tracks).toHaveLength(2);
+  // Ctrl+Alt+4 and Ctrl+Alt+3 open the Device and Clip Views (23.1).
+  await shell().keyboard.press('Control+Alt+3');
+  await expect(shell().getByRole('radiogroup', { name: 'Show' }).getByRole('radio', { name: 'Notes' })).toHaveAttribute('aria-checked', 'true');
+  await shell().keyboard.press('Control+Alt+4');
+  await expect(shell().getByRole('radiogroup', { name: 'Show' }).getByRole('radio', { name: 'Devices' })).toHaveAttribute('aria-checked', 'true');
+});
+
 test('a return track gets a Send knob on every track, and Main has its own fader (Live\'s Mixer)', async () => {
   await start();
   await shell().getByRole('button', { name: 'Mixer', exact: true }).click();

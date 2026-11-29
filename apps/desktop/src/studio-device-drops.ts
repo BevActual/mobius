@@ -1,0 +1,121 @@
+import { INSTRUMENT_NAMES, KIT_DEFAULTS, EFFECT_NAMES, allEffects, freshEffectId, freshTrackId, newEffect, nextColour, type Effect, type Song, type Track } from './song-format';
+import { LIBRARY, type LibraryItem } from './studio-library';
+
+/**
+ * Dragging devices about, as Live does (Live 12 manual, 23.2 "Using Devices", and 18.2 "Audio and MIDI Tracks"):
+ * - from the Browser onto a track (its title bar or its Device View) adds an effect to the end of its chain, or puts the
+ *   instrument or sound on it in place of the one it has;
+ * - from the Browser into the space after the tracks makes a new track for it;
+ * - a device dragged by its title bar from the Device View onto another track moves it there (Ctrl copies, as it does
+ *   for clips), or into the space after the tracks onto a new track.
+ * Each is one change to the song, so one Undo.
+ */
+
+/** The data type a Browser item carries while dragged: its id. */
+export const LIBRARY_DRAG = 'application/x-mobius-library-item';
+/** The data type a device carries while dragged from the Device View: `trackId` and `effectId`, as JSON. */
+export const DEVICE_DRAG = 'application/x-mobius-device';
+
+export const libraryItem = (id: string): LibraryItem | undefined => LIBRARY.find((it) => it.id === id);
+
+/** A dragged device's data, or null when it is not one. */
+export function readDeviceDrag(raw: string): { trackId: string; effectId: string } | null {
+  try {
+    const v = JSON.parse(raw) as { trackId?: unknown; effectId?: unknown };
+    return typeof v.trackId === 'string' && typeof v.effectId === 'string' ? { trackId: v.trackId, effectId: v.effectId } : null;
+  } catch { return null; }
+}
+
+/** Whether an instrument can go on this track: not on an audio track (it plays sounds, not notes), nor a frozen one. */
+const takesInstrument = (t: Track) => !t.kind && !t.frozen;
+
+function newTrack(song: Song, name: string, over: Partial<Track> = {}): Track {
+  const t: Track = { id: freshTrackId(song), name: name.slice(0, 60), instrument: 'piano', volume: 0.8, pan: 0, muted: false, solo: false, color: nextColour(song.tracks), clips: [], ...over };
+  song.tracks.push(t);
+  return t;
+}
+
+/** Puts an instrument or sound from the Browser on a track, in place of what it played (its notes stay). */
+function putInstrument(t: Track, it: LibraryItem) {
+  const instrument = it.instrument!;
+  t.instrument = instrument;
+  if (it.sound) t.sound = { ...it.sound }; else delete t.sound;
+  if (it.kit) t.kit = { ...it.kit }; else if (instrument === 'drums') t.kit = t.kit ?? { ...KIT_DEFAULTS }; else delete t.kit;
+  if (instrument !== 'drums') delete t.pads;
+  delete t.stack;
+  delete t.instrumentOn;
+}
+
+/**
+ * Drops a Browser item on track `trackId`, or after the tracks (null) for a new one. An instrument dropped on an audio
+ * track makes a new track instead, as it can't play there. Returns the track it went on, or null when nothing changed.
+ */
+export function dropLibraryItem(song: Song, it: LibraryItem, trackId: string | null): string | null {
+  const at = trackId ? song.tracks.find((t) => t.id === trackId) : undefined;
+  if (trackId && !at) return null;
+  if (it.effect) {
+    // An effect after the tracks gets an audio track of its own (Live: "tracks of the appropriate type").
+    const t = at ?? newTrack(song, EFFECT_NAMES[it.effect], { kind: 'audio' });
+    if (t.frozen) return null;
+    t.fx = [...(t.fx ?? []), newEffect(it.effect, freshEffectId(t))];
+    return t.id;
+  }
+  if (!it.instrument) return null;
+  const t = at && takesInstrument(at) ? at : newTrack(song, it.category === 'instruments' ? INSTRUMENT_NAMES[it.instrument] : it.name);
+  putInstrument(t, it);
+  return t.id;
+}
+
+/** A device's name, as its title bar shows it. */
+const deviceName = (e: Effect) => (e.kind === 'stack' ? 'Stack' : e.kind === 'device' ? e.device.name : EFFECT_NAMES[e.kind]);
+
+/** A copy of `effect` (a stack with its chains) with ids not yet on `onto`, and what each id became. */
+function adopt(effect: Effect, onto: Track): { effect: Effect; ids: Map<string, string> } {
+  const copy = structuredClone(effect);
+  const ids = new Map<string, string>();
+  const scratch: { fx: Effect[] } = { fx: [...(onto.fx ?? [])] };
+  for (const e of allEffects([copy])) {
+    const id = freshEffectId(scratch);
+    ids.set(e.id, id);
+    e.id = id;
+    scratch.fx.push({ ...e, kind: 'eq' } as Effect);
+  }
+  return { effect: copy, ids };
+}
+
+/**
+ * Moves (or with `copy`, copies) a device from one track to another (`to`, or null for a new audio track after the
+ * others), at the end of its chain or before index `before`. Its automation goes with it, so it sounds as it did.
+ * Dropped back on its own track, a move does nothing; a copy goes in after it. Returns the track it went to, or null.
+ */
+export function moveDevice(song: Song, from: { trackId: string; effectId: string }, to: string | null, copy: boolean, before?: number): string | null {
+  const src = song.tracks.find((t) => t.id === from.trackId);
+  const at = src?.fx?.findIndex((e) => e.id === from.effectId) ?? -1;
+  if (!src || at < 0 || src.frozen) return null;
+  if (to === src.id && !copy) return null;
+  const dest = to ? song.tracks.find((t) => t.id === to) : newTrack(song, deviceName(src.fx![at]!), { kind: 'audio' });
+  if (!dest || dest.frozen) return null;
+  const effect = src.fx![at]!;
+  const { effect: placed, ids } = adopt(effect, dest);
+  // Automation lines and hand overrides of the device, renamed for its new ids.
+  const rename = (name: string) => { const m = /^fx:([^:]+):(.*)$/.exec(name); const id = m && ids.get(m[1]!); return id ? `fx:${id}:${m![2]}` : null; };
+  for (const [name, points] of Object.entries(src.auto ?? {})) {
+    const next = rename(name);
+    if (next && points) dest.auto = { ...(dest.auto ?? {}), [next]: structuredClone(points) };
+  }
+  const offs = (src.autoOff ?? []).map(rename).filter((n): n is string => !!n);
+  if (offs.length) dest.autoOff = [...(dest.autoOff ?? []), ...offs];
+  const list = dest.fx ?? [];
+  const where = dest === src ? at + 1 : before === undefined ? list.length : Math.max(0, Math.min(list.length, before));
+  list.splice(where, 0, placed);
+  dest.fx = list;
+  if (!copy) {
+    src.fx = src.fx!.filter((e) => e !== effect);
+    if (src.fx.length === 0) delete src.fx;
+    const gone = new Set(allEffects([effect]).map((e) => e.id));
+    const mine = (name: string) => { const m = /^fx:([^:]+):/.exec(name); return !!m && gone.has(m[1]!); };
+    if (src.auto) { for (const name of Object.keys(src.auto)) if (mine(name)) delete src.auto[name]; if (Object.keys(src.auto).length === 0) delete src.auto; }
+    if (src.autoOff) { src.autoOff = src.autoOff.filter((n) => !mine(n)); if (src.autoOff.length === 0) delete src.autoOff; }
+  }
+  return dest.id;
+}

@@ -102,7 +102,7 @@ and XL needs a new foundation first (named under "Shaping Music" below).
 | Meters on every track and the master | None | `LevelMeter` in the library (have) | S to M |
 | Master track with its own effects | The engine plays `main` (effects, then level; 0.8 when unset) | Main in the format and the Mixer | M (format) |
 | Return tracks and sends | The engine plays `returns` (up to 12) and each track's post-fader `sends` | Returns and sends in the format and the Mixer | M (format) |
-| A mixer view | None | Mixer, in Session and as a panel in Arrange | M (library `Mixer` exists) |
+| A mixer view | The Mixer panel, apart from the Clip and Devices panel so both show at once (Live 12 manual, 18.1) | A mixer section under Session's grid | M (library `Mixer` exists) |
 | Freeze and flatten | Freeze in the engine: a track's instrument, clips and effects rendered to Samples/Processed/Freeze and played in their place in Arrange, and each Session clip two times round (`<track> Freeze Clip <n>.wav`, kept as `frozen.slots` by slot) played in its place in Session, its volume, pan and sends still live (Live 12 manual, 38.1.4 "Track Freeze") | The window's Freeze/Unfreeze keeping `frozen.slots`; flatten | S |
 | Latency compensation, track delay | Not needed yet | Comes with the engine | — |
 
@@ -168,8 +168,13 @@ How Live lays it out, and what Music takes from it:
   a volume control.
 - Enter or a double-click puts a sound on the chosen track when the kinds match, else on a new track, and adds an
   effect to the chosen track.
+- Drag (Live 12 manual, 23.2 "Using Devices", 18.2 "Audio and MIDI Tracks"): a result dragged onto a track's title,
+  its Session column or its Device View adds an effect to the end of its chain or puts the instrument or sound on it;
+  dropped after the tracks (under Arrange's, or beside Session's) it makes a new track, an audio track for an effect.
+  A device dragged by its title from the Device View onto another track moves there with its automation, or with Ctrl
+  is copied (Ctrl as for clips; the manual names no key for this); after the tracks it gets a track of its own.
 
-**Still to come from the plan below:** drag onto a track, Q from the Devices tab, Ctrl+[ and Ctrl+], workspace folders as
+**Still to come from the plan below:** dropping a device between two others in a chain, Q from the Devices tab, Ctrl+[ and Ctrl+], workspace folders as
 Places, Clips, and the side-by-side layout when the dock is wide.
 
 **First cut as planned:**
@@ -267,8 +272,10 @@ owns its panels, and Mobius stays docked on the right.
   (elsewhere Tab still moves the focus). Alt+1 and Alt+2 always switch. In Session, a mixer strip under the grid is
   part of the content.
 - **Bottom: Detail** has two tabs. **Clip** shows the notes of a MIDI clip or the waveform (with warp markers) of an
-  audio clip. **Devices** shows the chain. Shift+Tab switches between them. **Mixer** is a third tab in the same dock,
-  with its own key.
+  audio clip. **Devices** shows the chain. Shift+Tab switches between them. **Mixer** is a panel of its own (Live 12
+  manual, 18.1: the mixer is a section of the views, apart from the Clip and Device Views), so it shows beside the
+  Clip or Devices panel rather than as a tab behind it, with its own key (Ctrl+Alt+M). Ctrl+Alt+3 and Ctrl+Alt+4 open
+  the Clip and Device Views (23.1).
 - **Foot: the info bar** (`infoBar: true`). It shows key hints, and what a control does while the pointer is over it.
 - **Top bar.** The tools start right after the title, in this order: the Session/Arrange switch, play, stop and
   record, tempo with tap, and metre. When the bar is narrow, count-in, follow, loop and the metronome fold into ⋯
