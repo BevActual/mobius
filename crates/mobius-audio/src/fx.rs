@@ -1544,8 +1544,9 @@ pub struct Chain {
     stereo_out: bool,
     /// The tracks keying its effects' compressors (by id), each once.
     sources: Vec<String>,
-    /// Its stacks, and the order its devices and stacks run in.
+    /// Its stacks, its plug-ins, and the order its devices, stacks and plug-ins run in.
     stacks: Vec<Stack>,
+    plugins: Vec<crate::plugin::Unit>,
     order: Vec<Unit>,
     /// While the song plays, the beat at the next block's first sample and the beats a sample ([`Chain::set_clock`]).
     clock: Option<(f64, f64)>,
@@ -1560,6 +1561,7 @@ pub struct Chain {
 enum Unit {
     Device(usize),
     Stack(usize),
+    Plugin(usize),
 }
 
 /// The most chains and macros a stack has, as Live's racks (16 macros in Live 12).
@@ -1694,8 +1696,18 @@ impl Chain {
         let mut stereo = stereo_in;
         let mut devices = Vec::new();
         let mut sources: Vec<String> = Vec::new();
+        let mut plugins = Vec::new();
         for e in fx.iter().take(16) {
             if e.get("on").and_then(Value::as_bool) == Some(false) {
+                continue;
+            }
+            // A plug-in effect, when its plug-in is running here; otherwise the sound passes straight on.
+            if e.get("kind").and_then(Value::as_str) == Some("plugin") {
+                if let Some(unit) = crate::plugin::Unit::new(e, fx_key(e.get("id").and_then(Value::as_str).unwrap_or_default())) {
+                    order.push(Unit::Plugin(plugins.len()));
+                    plugins.push(unit);
+                    stereo = true;
+                }
                 continue;
             }
             if e.get("kind").and_then(Value::as_str) == Some("stack") {
@@ -1754,7 +1766,7 @@ impl Chain {
             }
         }
         let taps = vec![0.0; order.len() + 1];
-        (!order.is_empty()).then_some(Chain { devices, stereo_out: stereo, sources, stacks, order, clock: None, metered: false, taps })
+        (!order.is_empty()).then_some(Chain { devices, stereo_out: stereo, sources, stacks, plugins, order, clock: None, metered: false, taps })
     }
 
     /// Whether what comes out has two channels (so the track's pan moves it as a stereo sound).
@@ -1809,6 +1821,7 @@ impl Chain {
                 None => None,
                 Some(Unit::Device(d)) => Some(self.devices[*d].key),
                 Some(Unit::Stack(k)) => Some(self.stacks[*k].key),
+                Some(Unit::Plugin(k)) => Some(self.plugins[*k].key),
             };
             tap(key, *peak);
             *peak = 0.0;
@@ -1859,6 +1872,7 @@ impl Chain {
                         d.process(l, r, rate, key, at);
                     }
                     Unit::Stack(i) => self.stacks[i].process(l, r, rate, at),
+                    Unit::Plugin(i) => self.plugins[i].process(l, r),
                 }
                 if self.metered {
                     self.taps[u + 1] = self.taps[u + 1].max(loudest(l, r));
@@ -1891,6 +1905,8 @@ enum Slot {
     Rate,
     /// A stack's macro (its stack's chain is not used).
     Macro(usize),
+    /// A plug-in's parameter, by its place among the ones the song sets (`device` is the plug-in's place).
+    Param(usize),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -1914,6 +1930,11 @@ impl Chain {
         if let Some(s) = self.stacks.iter().position(|s| s.key == key) {
             let k = setting.strip_prefix("macro")?.parse::<usize>().ok()?.checked_sub(1)?;
             return (k < self.stacks[s].macros.len()).then_some(Aim { stack: Some((s, 0)), device: 0, part: 0, slot: Slot::Macro(k), scale: Scale::Same });
+        }
+        // A plug-in's parameter: "p<param id>".
+        if let Some(p) = self.plugins.iter().position(|u| u.key == key) {
+            let k = self.plugins[p].param(setting.strip_prefix('p')?.parse().ok()?)?;
+            return Some(Aim { stack: None, device: p, part: 0, slot: Slot::Param(k), scale: Scale::Same });
         }
         let Some(device) = self.devices.iter().position(|d| d.key == key) else {
             return self.stacks.iter().enumerate().find_map(|(s, stack)| {
@@ -1989,6 +2010,9 @@ impl Chain {
                 _ => stack.chains.get(c).and_then(|c| c.chain.as_ref()).map_or(0.0, |chain| chain.get(Aim { stack: None, ..aim })),
             };
         }
+        if let Slot::Param(k) = aim.slot {
+            return self.plugins.get(aim.device).map_or(0.0, |u| u.get(k));
+        }
         let Some(part) = self.devices.get(aim.device).and_then(|d| d.parts.get(aim.part)) else { return 0.0 };
         let value = match (aim.slot, &part.kind) {
             (Slot::Rest(k), _) => part.rest[k],
@@ -2017,6 +2041,12 @@ impl Chain {
             }
             return;
         }
+        if let Slot::Param(k) = aim.slot {
+            if let Some(u) = self.plugins.get_mut(aim.device) {
+                u.set(k, value);
+            }
+            return;
+        }
         let Some(part) = self.devices.get_mut(aim.device).and_then(|d| d.parts.get_mut(aim.part)) else { return };
         let value = match aim.scale {
             Scale::Same => value,
@@ -2035,7 +2065,7 @@ impl Chain {
     /// Puts the setting `aim` names back as `from` (a chain made from the same effects) has it: how a chain kept
     /// ringing through a change of song lets go of automation the song no longer has.
     pub fn copy_setting(&mut self, from: &Chain, aim: Aim) {
-        if aim.stack.is_some() {
+        if aim.stack.is_some() || matches!(aim.slot, Slot::Param(_)) {
             self.set(aim, from.get(aim));
             return;
         }

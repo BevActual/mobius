@@ -14,6 +14,7 @@ mobius-store = { path = "../mobius-store" }
 mobius-browser = { path = "../mobius-browser" }
 mobius-workspace = { path = "../mobius-workspace" }
 mobius-audio = { path = "../mobius-audio" }
+mobius-plugin-link = { path = "../mobius-plugin-link" }
 mobius-mcp = { path = "../mobius-mcp" }
 mobius-claude = { path = "../mobius-claude" }
 mobius-agent = { path = "../mobius-agent" }

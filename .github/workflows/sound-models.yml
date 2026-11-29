@@ -1,0 +1,42 @@
+# The model files Mobius downloads for making sounds (docs/design/sample-generation.md, step 3), read from Hugging
+# Face: the revision, and each file's size and SHA-256 as the Hub records them. Mobius pins those
+# (crates/mobius-host/src/sound_local.rs) and fetches each file at that revision, so a file changed upstream is never
+# used. MOSS-SoundEffect v2.0 is OpenMOSS's (Apache-2.0); these GGUFs are the conversion openmoss's README links to.
+# It runs when this file changes, or by hand, and only lists: nothing is downloaded or published.
+name: Sound models
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/sound-models.yml
+
+permissions:
+  contents: read
+
+jobs:
+  list:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      REPOS: ilintar/moss-soundeffect-gguf
+    steps:
+      - name: List each repository's files with their sizes and SHA-256s
+        run: |
+          for repo in $REPOS; do
+            info=$(curl -sSfL "https://huggingface.co/api/models/$repo")
+            rev=$(jq -r .sha <<<"$info")
+            echo "== $repo at revision $rev, licence $(jq -r '.cardData.license // "not stated"' <<<"$info")"
+            curl -sSfL "https://huggingface.co/api/models/$repo/tree/$rev?recursive=true" \
+              | jq -r '.[] | select(.type == "file") | "\(.path)  \(.size)  \(.lfs.oid // "not in LFS")"'
+          done
+      # The CUDA 12.4 runtime the CUDA build runs with: llama.cpp's own cudart zip, the one Mobius already fetches for
+      # llama.cpp. Pinned from one release by its size and SHA-256 (GitHub's digest).
+      - name: List llama.cpp's CUDA 12.4 runtime
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # The newest releases that carry it: "latest" can be a release without the Windows builds.
+          curl -sSfL -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/ggml-org/llama.cpp/releases?per_page=30" \
+            | jq -r '[.[] | select(any(.assets[]; .name | test("^cudart-llama-bin-win-cuda-12\\.4-x64\\.zip$")))][0:3][]
+                | ("llama.cpp " + .tag_name), (.assets[] | select(.name | test("^cudart-")) | "\(.browser_download_url)  \(.size)  \(.digest)")'

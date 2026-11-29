@@ -227,7 +227,21 @@ export type Effect = AbState & (
   | { id: string; kind: 'drumbuss'; on: boolean; trim: number; comp: boolean; type: BussDrive; drive: number; crunch: number; damp: number; transients: number; boom: number; freq: number; force: boolean; decay: number; output: number; mix: number }
   | { id: string; kind: 'beatrepeat'; on: boolean; interval: number; offset: number; gate: number; grid: number; chance: number; decay: number; volume: number; mix: BeatRepeatMix }
   | { id: string; kind: 'device'; on: boolean; device: Device; sidechain?: Sidechain }
+  | PluginEffect
   | StackEffect);
+/**
+ * A plug-in effect (docs/design/plugins.md): a CLAP plug-in from `plugin.file`, run in a program of its own. `params`
+ * holds its parameters as the song sets them, by the plug-in's own ids, in its own ranges; automation, macros and the
+ * MIDI map reach one as `fx:<effect id>:p<param id>`. `state` is the plug-in's own saved state (base64), kept even when
+ * the plug-in isn't installed on this computer.
+ */
+export interface PluginEffect { id: string; kind: 'plugin'; on: boolean; plugin: PluginRef; params: Record<string, number>; /** Its parameters as the plug-in last described them, so lanes and knobs keep their names while it isn't running. */ info: PluginParam[] }
+export interface PluginParam { id: number; name: string; min: number; max: number; /** Where it starts (the plug-in's default). */ start: number; stepped?: true }
+export interface PluginRef { file: string; id: string; name: string; vendor: string; state?: string }
+/** The most parameters a song keeps for one plug-in. */
+export const MAX_PLUGIN_PARAMS = 256;
+/** The longest saved plug-in state kept in a song (base64 characters, about 6 MB of state). */
+export const MAX_PLUGIN_STATE = 8 * 1024 * 1024;
 /**
  * A stack of effects (Live 12 manual, 25 "Instrument, Drum and Effect Racks"; Live's Audio Effect Rack): `chains` side
  * by side, each hearing what comes in through its own effects, `volume` (gain, 1 when left out) and `pan`, added
@@ -319,7 +333,7 @@ export function readSidechain(v: unknown): Sidechain | undefined {
   return side.track !== undefined || side.eq ? side : undefined;
 }
 /** The four built-in effects; a song's own devices (`kind: "device"`) are the rest. */
-export type EffectKind = Exclude<Effect['kind'], 'device' | 'stack'>;
+export type EffectKind = Exclude<Effect['kind'], 'device' | 'stack' | 'plugin'>;
 export type BuiltinEffect = Extract<Effect, { kind: EffectKind }>;
 export const EFFECT_KINDS: EffectKind[] = ['eq', 'compressor', 'gate', 'limiter', 'saturator', 'drumbuss', 'autofilter', 'chorus', 'phaser', 'beatrepeat', 'delay', 'echo', 'reverb'];
 export const EFFECT_NAMES: Record<EffectKind, string> = { eq: 'EQ', compressor: 'Compressor', gate: 'Gate', limiter: 'Limiter', saturator: 'Saturator', drumbuss: 'Drum Buss', autofilter: 'Auto Filter', chorus: 'Chorus-Ensemble', phaser: 'Phaser', beatrepeat: 'Beat Repeat', delay: 'Delay', echo: 'Echo', reverb: 'Reverb' };
@@ -1178,6 +1192,21 @@ function readFx(list: unknown, where: string, refuse: (why: string) => void, nes
       });
       if (variations.length) stack.variations = variations;
       return [stack];
+    }
+    if (eo.kind === 'plugin') {
+      const po = obj(eo.plugin);
+      const text = (v: unknown, max: number) => (typeof v === 'string' ? v.slice(0, max) : '');
+      const plugin: PluginRef = { file: text(po.file, 1024), id: text(po.id, 256), name: text(po.name, 80), vendor: text(po.vendor, 80) };
+      if (!plugin.file || !plugin.id) { refuse(`${where}, effect ${fxId}: a plug-in effect needs its file and id`); return []; }
+      if (typeof po.state === 'string' && po.state.length <= MAX_PLUGIN_STATE && /^[A-Za-z0-9+/]*={0,2}$/.test(po.state)) plugin.state = po.state;
+      const params = Object.fromEntries(Object.entries(obj(eo.params)).filter(([k, v]) => /^\d{1,10}$/.test(k) && typeof v === 'number' && Number.isFinite(v)).slice(0, MAX_PLUGIN_PARAMS)) as Record<string, number>;
+      const info = (Array.isArray(eo.info) ? eo.info : []).slice(0, MAX_PLUGIN_PARAMS).flatMap((i): PluginParam[] => {
+        const io = obj(i);
+        const ok = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+        if (!ok(io.id) || !Number.isInteger(io.id) || io.id < 0 || !ok(io.min) || !ok(io.max) || io.max < io.min) return [];
+        return [{ id: io.id, name: text(io.name, 80) || `Parameter ${io.id}`, min: io.min, max: io.max, start: ok(io.start) ? Math.min(io.max, Math.max(io.min, io.start)) : io.min, ...(io.stepped === true ? { stepped: true as const } : {}) }];
+      });
+      return [{ id: fxId, kind: 'plugin', on: eo.on !== false, plugin, params, info }];
     }
     if (eo.kind === 'device') {
       const read = parseDevice(eo.device);

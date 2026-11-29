@@ -39,6 +39,8 @@ export function setSetting(track: Track, name: string, value: number): void {
   if (!e) return;
   const macro = /^macro(\d+)$/.exec(key);
   if (e.kind === 'stack' && macro) { const m = e.macros[Number(macro[1]) - 1]; if (m) m.value = value; return; }
+  // A plug-in's parameter: `p<param id>`.
+  if (e.kind === 'plugin') { if (/^p\d+$/.test(key)) e.params[key.slice(1)] = value; return; }
   if (e.kind !== 'stack' && e.kind !== 'device') (e as unknown as Record<string, number>)[key] = value;
 }
 

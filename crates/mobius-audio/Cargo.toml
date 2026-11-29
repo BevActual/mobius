@@ -16,6 +16,8 @@ rtrb = "0.3"
 realfft = "3.5"
 # FLAC for export (Apache-2.0, pure Rust).
 flacenc = { version = "0.5", default-features = false }
+# Plug-ins, each in a process of its own (docs/design/plugins.md).
+mobius-plugin-link = { path = "../mobius-plugin-link" }
 
 # Sound out through WASAPI on Windows and Core Audio on macOS; elsewhere the engine reports no output and Music keeps
 # its Web Audio version.

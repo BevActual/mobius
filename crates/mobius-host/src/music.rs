@@ -38,6 +38,8 @@ pub struct Music {
     /// Set while a thread is sending the position, so only one does.
     reporting: Arc<AtomicBool>,
     emit: crate::bridge::Emit,
+    /// Plug-in effects' programs, and the plug-ins found on this computer.
+    plugins: crate::plugins::Plugins,
 }
 
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -59,7 +61,7 @@ pub fn song_of(value: &Value) -> Result<Song, String> {
 
 impl Music {
     pub fn new(emit: crate::bridge::Emit) -> Music {
-        Music { engine: Mutex::new(None), samples: mobius_audio::sample::Samples::new(), folder: Mutex::new(None), input_device: Mutex::new(None), recording: Mutex::new(None), song: Mutex::new(None), start: Mutex::new(0.0), how: Mutex::new(Playing::default()), armed: Mutex::new(None), reporting: Arc::new(AtomicBool::new(false)), emit }
+        Music { engine: Mutex::new(None), samples: mobius_audio::sample::Samples::new(), folder: Mutex::new(None), input_device: Mutex::new(None), recording: Mutex::new(None), song: Mutex::new(None), start: Mutex::new(0.0), how: Mutex::new(Playing::default()), armed: Mutex::new(None), reporting: Arc::new(AtomicBool::new(false)), emit, plugins: crate::plugins::Plugins::default() }
     }
 
     /// The engine, opening the sound output the first time.
@@ -136,6 +138,24 @@ impl Music {
                 }
                 _ => Err("a channel (0 to 15), a controller and a value (0 to 127) are needed".to_owned()),
             },
+            // Plug-ins (docs/design/plugins.md): the ones on this computer, and each plug-in effect's program.
+            "plugins" => self.plugins.list(arg(0).as_bool() == Some(true)),
+            "pluginStart" => match (arg(0).as_str(), arg(1).as_str(), arg(2).as_str()) {
+                (Some(fx), Some(file), Some(id)) => self.plugin_start(fx, file, id, arg(3).as_str()),
+                _ => Err("an effect, a file and a plug-in id are needed".to_owned()),
+            },
+            "pluginSave" => match arg(0).as_str() {
+                Some(fx) => self.plugins.save(fx),
+                None => Err("an effect is needed".to_owned()),
+            },
+            "pluginStop" => match arg(0).as_str() {
+                Some(fx) => {
+                    self.plugins.stop(fx);
+                    Ok(json!({ "ok": true }))
+                }
+                None => Err("an effect is needed".to_owned()),
+            },
+            "pluginStatus" => Ok(self.plugins.status(&arg(0).as_array().into_iter().flatten().filter_map(|v| v.as_str().map(str::to_owned)).collect::<Vec<_>>())),
             "stop" => self.stop(),
             "record" => self.record(arg(0).as_bool().unwrap_or(false)),
             "inputs" => Ok(json!({
@@ -189,6 +209,16 @@ impl Music {
     /// Take the song the window has open, with its audio clips' sounds from its folder when the window says which
     /// song it is (`path`). If it is playing, it goes on from where it is with the change. A sound that cannot be read
     /// is named in `missing`, and its clip is silent.
+    /// Starts a plug-in effect's program at the engine's rate, then plays the song on with the effect in its chain.
+    fn plugin_start(&self, fx: &str, file: &str, id: &str, state: Option<&str>) -> Result<Value, String> {
+        let engine = self.engine()?;
+        let started = self.plugins.start(fx, std::path::Path::new(file), id, state, f64::from(engine.sample_rate()))?;
+        if let Some(song) = lock(&self.song).as_ref() {
+            engine.update(song)?;
+        }
+        Ok(started)
+    }
+
     fn load(&self, value: &Value, path: Option<&str>, songs: &mobius_workspace::notes::Notes) -> Result<Value, String> {
         let mut song = song_of(value)?;
         if let Some(path) = path {
