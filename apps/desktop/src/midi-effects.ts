@@ -8,7 +8,7 @@
  *   notes in; `steps` (0 to 8) plays the pattern again `distance` semitones (±48) further each time; `repeats` (0: on
  *   and on, to 16) plays it that many times; `retrigger` starts it again on a new note or every `interval` beats; with
  *   `velocity`, each run moves to `target` (0 to 127) over `decay` ms (0 to 60000), again on each retrigger with
- *   `velRetrigger`. Keys played live pass through it as played.
+ *   `velRetrigger`. Keys played live go to it too: the engine plays its steps from when the first key goes down (midifx.rs `LiveArp`).
  * - `chord` (30.3): up to six `shifts` (±36 semitones, each at a share of the note's velocity, 0.01 to 2), strummed
  *   `strum` ms apart (±400: up from the note, or down when negative), with a `crescendo` (-1 to 1) along the strum.
  * - `noteEcho` (Live 12 manual 33.3.5, Note Echo): each note repeated `steps` sixteenths (1 to 16) apart with `sync`,

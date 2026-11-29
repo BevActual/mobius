@@ -458,6 +458,140 @@ fn arp(a: &Arp, notes: &[Note], seconds_per_beat: f64, span: f64) -> Vec<Note> {
     out
 }
 
+/// How far (beats) a key still held runs on, as the Arpeggiator works out its steps: the steps are worked out again
+/// when it is lifted.
+const RUN_ON: f64 = 4096.0;
+
+/// What the Arpeggiator played live sounds next: a pitch on at a velocity, or one off.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum ArpEvent {
+    On(u8, f64),
+    Off(u8),
+}
+
+/// The Arpeggiator played from a keyboard (Live 12 manual, 30.1): the keys come and go as they are pressed and lifted,
+/// and its steps are worked out as [`apply`] works them out for a clip, from when the first key of a run went down,
+/// each sounded at its time. With Hold on, the last keys go on after they are lifted, until a key is pressed again with
+/// none held. Times are in seconds on the caller's clock.
+#[derive(Debug, Clone, Default)]
+pub struct LiveArp {
+    /// When the run began (seconds), while there is one.
+    origin: Option<f64>,
+    /// The keys of this run, from the run's start in beats; a key still held runs on.
+    keys: Vec<Note>,
+    /// The keys held now.
+    down: Vec<u8>,
+    /// The steps worked out, and the beat of the last one sounded.
+    steps: Vec<Note>,
+    last: f64,
+    /// The pitches sounding, and when (seconds) each goes off.
+    sounding: Vec<(u8, f64)>,
+    /// How many steps have been sounded.
+    played: usize,
+}
+
+impl LiveArp {
+    fn beat(&self, now: f64, seconds_per_beat: f64) -> f64 {
+        self.origin.map_or(0.0, |o| (now - o) / seconds_per_beat)
+    }
+
+    /// A key pressed `now`: with none held, a new run starts from it.
+    pub fn press(&mut self, a: &Arp, pitch: u8, velocity: f64, now: f64, seconds_per_beat: f64) {
+        if self.down.is_empty() {
+            self.origin = Some(now);
+            self.keys.clear();
+            self.last = f64::NEG_INFINITY;
+        }
+        let b = self.beat(now, seconds_per_beat);
+        self.keys.retain(|k| k.pitch != pitch || k.start + k.length <= b);
+        self.keys.push(Note { pitch, start: b, length: RUN_ON - b, velocity, chance: 1.0, repeat: 0, from: None });
+        self.down.retain(|p| *p != pitch);
+        self.down.push(pitch);
+        self.work(a, seconds_per_beat);
+    }
+
+    /// A key lifted `now`: it stops being played, unless Hold keeps it.
+    pub fn lift(&mut self, a: &Arp, pitch: u8, now: f64, seconds_per_beat: f64) {
+        self.down.retain(|p| *p != pitch);
+        if a.hold {
+            return;
+        }
+        let b = self.beat(now, seconds_per_beat);
+        for k in self.keys.iter_mut().filter(|k| k.pitch == pitch && k.start + k.length > b) {
+            k.length = (b - k.start).max(1e-6);
+        }
+        self.work(a, seconds_per_beat);
+    }
+
+    fn work(&mut self, a: &Arp, seconds_per_beat: f64) {
+        self.steps = arp(a, &self.keys, seconds_per_beat, f64::INFINITY);
+    }
+
+    /// What sounds up to `now`, in time order, each with its time: steps due, and notes due off.
+    pub fn due(&mut self, a: &Arp, now: f64, seconds_per_beat: f64) -> Vec<(f64, ArpEvent)> {
+        let mut out: Vec<(f64, ArpEvent)> = Vec::new();
+        if let Some(origin) = self.origin {
+            let from = self.last;
+            let due: Vec<Note> = self.steps.iter().filter(|s| s.start > from + 1e-9 && origin + s.start * seconds_per_beat <= now).copied().collect();
+            for s in due {
+                let at = origin + s.start * seconds_per_beat;
+                // A pitch still sounding is lifted first, so it strikes again.
+                if let Some(k) = self.sounding.iter().position(|(p, _)| *p == s.pitch) {
+                    self.sounding.remove(k);
+                    out.push((at, ArpEvent::Off(s.pitch)));
+                }
+                out.push((at, ArpEvent::On(s.pitch, s.velocity)));
+                self.sounding.push((s.pitch, at + s.length * seconds_per_beat));
+                self.last = s.start;
+                self.played += 1;
+            }
+        }
+        self.sounding.retain(|&(p, off)| {
+            let gone = off <= now;
+            if gone {
+                out.push((off, ArpEvent::Off(p)));
+            }
+            !gone
+        });
+        out.sort_by(|x, y| x.0.total_cmp(&y.0));
+        // Every key lifted (and not held) and the last step played: the run is over.
+        if self.down.is_empty() && !a.hold && self.origin.is_some() && !self.steps.iter().any(|s| s.start > self.last + 1e-9) {
+            self.origin = None;
+            self.keys.clear();
+            self.steps.clear();
+        }
+        out
+    }
+
+    /// Whether nothing is running or sounding.
+    #[must_use]
+    pub fn idle(&self) -> bool {
+        self.origin.is_none() && self.sounding.is_empty()
+    }
+
+    /// How many steps it has sounded.
+    #[must_use]
+    pub fn played(&self) -> usize {
+        self.played
+    }
+
+    /// Ends it at once (the track disarmed, or its Arpeggiator gone): the pitches to lift.
+    pub fn stop(&mut self) -> Vec<u8> {
+        let lifted = self.sounding.drain(..).map(|(p, _)| p).collect();
+        *self = Self { played: self.played, ..Self::default() };
+        lifted
+    }
+}
+
+/// Where a track's own Arpeggiator is in its MIDI effects, when it has one switched on.
+#[must_use]
+pub fn arp_at(fx: &[MidiFx]) -> Option<(usize, &Arp)> {
+    fx.iter().enumerate().find_map(|(i, f)| match f {
+        MidiFx::Arp(a) if a.on => Some((i, a)),
+        _ => None,
+    })
+}
+
 /// Note Echo (Live 12 manual, 33.3.5): each note repeated after a delay, `steps` sixteenths (1 to 16) with `sync`,
 /// else `ms` (1 to 2000), stretched by `swing` (0.5 to 1.5) on every other echo; each echo `pitch` semitones (±24)
 /// on from the one before, at `velocity` (0 to 1) of the note's, and `feedback` (0 to 0.95) of the echo before's
@@ -699,7 +833,7 @@ pub fn apply(fx: &[MidiFx], notes: &[Note], seconds_per_beat: f64, span: f64) ->
 }
 
 /// A key pressed live through the effects: the pitches and velocities to sound. A strum plays at once, and Note
-/// Length leaves it held until it is lifted, and the Arpeggiator passes it as played. `count` is how many keys came before, for Random's turns.
+/// Length leaves it held until it is lifted. (The Arpeggiator plays keys live through [`LiveArp`]; here it passes them as played.) `count` is how many keys came before, for Random's turns.
 #[must_use]
 pub fn live(fx: &[MidiFx], pitch: u8, velocity: f64, count: usize) -> Vec<(u8, f64)> {
     let start = count as f64 * 0.37;
@@ -886,4 +1020,50 @@ mod tests {
         assert!(s.len() > 20 && s.len() <= 33);
         assert_eq!(live(&fx(r#"[{"kind":"noteEcho","mute":true}]"#), 60, 0.8, 0), vec![(60, 0.8)]);
     }
+
+    fn ons(events: &[(f64, ArpEvent)]) -> Vec<(u8, u32)> {
+        events.iter().filter_map(|(t, e)| match e { ArpEvent::On(p, _) => Some((*p, (t * 1000.0).round() as u32)), ArpEvent::Off(_) => None }).collect()
+    }
+    fn the_arp(json: &str) -> Arp {
+        match fx(json).remove(0) { MidiFx::Arp(a) => a, _ => unreachable!() }
+    }
+
+    #[test]
+    fn a_live_arpeggiator_steps_through_the_keys_held_from_the_first_and_stops_when_they_are_lifted() {
+        // Up in sixteenths at 120 bpm: a step every 125 ms.
+        let a = the_arp(r#"[{"kind":"arp","style":"up"}]"#);
+        let mut live = LiveArp::default();
+        live.press(&a, 64, 0.8, 0.0, 0.5);
+        assert_eq!(ons(&live.due(&a, 0.0, 0.5)), vec![(64, 0)]);
+        live.press(&a, 60, 0.7, 0.01, 0.5);
+        // The next steps take both keys, lowest first, on from where the run is.
+        assert_eq!(ons(&live.due(&a, 0.3, 0.5)), vec![(64, 125), (60, 250)]);
+        assert_eq!(live.played(), 3);
+        live.lift(&a, 60, 0.31, 0.5);
+        live.lift(&a, 64, 0.32, 0.5);
+        let rest = live.due(&a, 2.0, 0.5);
+        assert!(ons(&rest).is_empty(), "{rest:?}");
+        assert!(rest.iter().any(|(_, e)| matches!(e, ArpEvent::Off(60))), "{rest:?}");
+        assert!(live.idle());
+    }
+
+    #[test]
+    fn a_live_arpeggiator_holds_its_keys_after_they_are_lifted_until_a_new_chord() {
+        let a = the_arp(r#"[{"kind":"arp","style":"up","hold":true,"rate":0.5}]"#);
+        let mut live = LiveArp::default();
+        live.press(&a, 60, 0.8, 0.0, 0.5);
+        live.press(&a, 67, 0.8, 0.0, 0.5);
+        live.lift(&a, 60, 0.1, 0.5);
+        live.lift(&a, 67, 0.1, 0.5);
+        // Eighths, 250 ms apart: it plays on with nothing held.
+        assert_eq!(ons(&live.due(&a, 0.8, 0.5)), vec![(60, 0), (67, 250), (60, 500), (67, 750)]);
+        assert!(!live.idle());
+        // A key pressed with none held starts a new run of it alone.
+        live.press(&a, 72, 0.8, 1.0, 0.5);
+        assert_eq!(ons(&live.due(&a, 1.3, 0.5)), vec![(72, 1000), (72, 1250)]);
+        // Stopped, what sounds is lifted.
+        assert_eq!(live.stop(), vec![72]);
+        assert!(live.idle());
+    }
 }
+
