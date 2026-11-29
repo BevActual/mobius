@@ -197,6 +197,14 @@ export function nextColour(tracks: readonly { color: TrackColour }[]): TrackColo
  *   a `type` of distortion (soft, medium or hard), `crunch` on the mid-highs, a low-pass at `damp` Hz, `transients` above
  *   100 Hz (-1 to 1), and the low end: `boom` (0 to 1) of a resonance at `freq` Hz (to the nearest note with `force`),
  *   the lows' `decay` (0 to 1), then `output` dB and `mix` with what came in.
+ * - `echo` (Live 12's Echo, 29.14): two delay lines in a `mode` (stereo, pingpong, midside), `left` and `right`
+ *   sixteenths when `sync`, else `leftMs` and `rightMs`, each moved by its offset (-0.33 to 0.33); `right` follows
+ *   `left` with `link`. `input` dB (with `distort`), `feedback` 0 to 1 (`invert`ed), a `filter` of `hp` and `lp` Hz with
+ *   their resonance; an LFO of `wave` at `freq` Hz (or a cycle of `rate` sixteenths with `modSync`), `phase` degrees
+ *   between the sides, moving the delay times by `modDelay` (`x4` deeper) and the filter by `modFilter`, blended with the
+ *   input's envelope by `envMix`; `gate` and `duck` with their threshold dB and release s; `noise` and `wobble` with their
+ *   morph; `repitch`; `reverb` 0 to 1 at `reverbAt` (pre, post, feedback) with its `decay`; `stereo` width 0 to 2;
+ *   `output` dB and `mix`.
  */
 export type Effect =
   | { id: string; kind: 'eq'; on: boolean; low: number; lowFreq: number; mid: number; midFreq: number; midQ: number; high: number; highFreq: number }
@@ -209,6 +217,7 @@ export type Effect =
   | { id: string; kind: 'autofilter'; on: boolean; filter: AutoFilterType; shape: LfoShape; cutoff: number; resonance: number; rate: number; depth: number }
   | { id: string; kind: 'chorus'; on: boolean; mode: ChorusMode; delay: number; rate: number; depth: number; feedback: number; invert: boolean; highpass: number; mix: number }
   | { id: string; kind: 'phaser'; on: boolean; center: number; rate: number; depth: number; mix: number }
+  | ({ id: string; kind: 'echo'; on: boolean; mode: EchoMode; wave: EchoWave; reverbAt: EchoReverbAt } & Record<EchoNumber, number> & Record<EchoFlag, boolean>)
   | { id: string; kind: 'drumbuss'; on: boolean; trim: number; comp: boolean; type: BussDrive; drive: number; crunch: number; damp: number; transients: number; boom: number; freq: number; force: boolean; decay: number; output: number; mix: number }
   | { id: string; kind: 'beatrepeat'; on: boolean; interval: number; offset: number; gate: number; grid: number; chance: number; decay: number; volume: number; mix: BeatRepeatMix }
   | { id: string; kind: 'device'; on: boolean; device: Device; sidechain?: Sidechain }
@@ -303,8 +312,8 @@ export function readSidechain(v: unknown): Sidechain | undefined {
 /** The four built-in effects; a song's own devices (`kind: "device"`) are the rest. */
 export type EffectKind = Exclude<Effect['kind'], 'device' | 'stack'>;
 export type BuiltinEffect = Extract<Effect, { kind: EffectKind }>;
-export const EFFECT_KINDS: EffectKind[] = ['eq', 'compressor', 'gate', 'limiter', 'saturator', 'drumbuss', 'autofilter', 'chorus', 'phaser', 'beatrepeat', 'delay', 'reverb'];
-export const EFFECT_NAMES: Record<EffectKind, string> = { eq: 'EQ', compressor: 'Compressor', gate: 'Gate', limiter: 'Limiter', saturator: 'Saturator', drumbuss: 'Drum Buss', autofilter: 'Auto Filter', chorus: 'Chorus-Ensemble', phaser: 'Phaser', beatrepeat: 'Beat Repeat', delay: 'Delay', reverb: 'Reverb' };
+export const EFFECT_KINDS: EffectKind[] = ['eq', 'compressor', 'gate', 'limiter', 'saturator', 'drumbuss', 'autofilter', 'chorus', 'phaser', 'beatrepeat', 'delay', 'echo', 'reverb'];
+export const EFFECT_NAMES: Record<EffectKind, string> = { eq: 'EQ', compressor: 'Compressor', gate: 'Gate', limiter: 'Limiter', saturator: 'Saturator', drumbuss: 'Drum Buss', autofilter: 'Auto Filter', chorus: 'Chorus-Ensemble', phaser: 'Phaser', beatrepeat: 'Beat Repeat', delay: 'Delay', echo: 'Echo', reverb: 'Reverb' };
 /** An auto filter's filter types and LFO shapes, as a device's filter and LFO parts take them. */
 export const AUTO_FILTER_TYPES = ['lowpass', 'highpass', 'bandpass', 'notch'] as const;
 export type AutoFilterType = (typeof AUTO_FILTER_TYPES)[number];
@@ -320,15 +329,27 @@ export type BeatRepeatMix = (typeof BEAT_REPEAT_MIXES)[number];
 /** Drum Buss's distortions (Live 12, 29.12): waveshaping, limiting, or clipping with a bass boost. */
 export const BUSS_DRIVES = ['soft', 'medium', 'hard'] as const;
 export type BussDrive = (typeof BUSS_DRIVES)[number];
+/** Echo's channel modes, LFO waves and where its reverb sits (Live 12, 29.14). */
+export const ECHO_MODES = ['stereo', 'pingpong', 'midside'] as const;
+export type EchoMode = (typeof ECHO_MODES)[number];
+export const ECHO_WAVES = ['sine', 'triangle', 'sawup', 'sawdown', 'square', 'noise'] as const;
+export type EchoWave = (typeof ECHO_WAVES)[number];
+export const ECHO_REVERB_AT = ['pre', 'post', 'feedback'] as const;
+export type EchoReverbAt = (typeof ECHO_REVERB_AT)[number];
+export type EchoFlag = 'link' | 'sync' | 'distort' | 'invert' | 'filter' | 'modSync' | 'x4' | 'gate' | 'duck' | 'repitch';
+export type EchoNumber = 'left' | 'right' | 'leftMs' | 'rightMs' | 'leftOffset' | 'rightOffset' | 'input' | 'feedback' | 'hp' | 'hpRes' | 'lp' | 'lpRes' | 'rate' | 'freq' | 'phase' | 'modDelay' | 'modFilter' | 'envMix'
+  | 'gateThreshold' | 'gateRelease' | 'duckThreshold' | 'duckRelease' | 'noise' | 'noiseMorph' | 'wobble' | 'wobbleMorph' | 'reverb' | 'decay' | 'stereo' | 'output' | 'mix';
 /** Effects whose settings are words, not numbers, and where they start. */
 export const EFFECT_WORDS: Partial<Record<EffectKind, Record<string, { choices: readonly string[]; start: string }>>> = {
   autofilter: { filter: { choices: AUTO_FILTER_TYPES, start: 'lowpass' }, shape: { choices: LFO_SHAPES, start: 'sine' } },
   beatrepeat: { mix: { choices: BEAT_REPEAT_MIXES, start: 'mix' } },
   drumbuss: { type: { choices: BUSS_DRIVES, start: 'soft' } },
+  echo: { mode: { choices: ECHO_MODES, start: 'stereo' }, wave: { choices: ECHO_WAVES, start: 'sine' }, reverbAt: { choices: ECHO_REVERB_AT, start: 'post' } },
   chorus: { mode: { choices: CHORUS_MODES, start: 'chorus' } },
 };
 /** Effects with settings that are on or off, and where they start. */
-export const EFFECT_FLAGS: Partial<Record<EffectKind, Record<string, boolean>>> = { chorus: { invert: false }, drumbuss: { comp: false, force: false } };
+export const EFFECT_FLAGS: Partial<Record<EffectKind, Record<string, boolean>>> = { chorus: { invert: false }, drumbuss: { comp: false, force: false },
+  echo: { link: true, sync: true, distort: false, invert: false, filter: true, modSync: false, x4: false, gate: false, duck: false, repitch: false } };
 /** The effects another track can key (Live 12, 29.9.1). */
 export const KEYED_KINDS: readonly EffectKind[] = ['compressor', 'gate'];
 /** Each effect's settings: range, and where a new one starts. */
@@ -353,6 +374,16 @@ export const EFFECT_PARAMS: { [K in EffectKind]: Record<string, { lo: number; hi
     trim: { lo: -24, hi: 0, start: 0 }, drive: { lo: 0, hi: 1, start: 0.2 }, crunch: { lo: 0, hi: 1, start: 0 }, damp: { lo: 500, hi: 20000, start: 20000 },
     transients: { lo: -1, hi: 1, start: 0 }, boom: { lo: 0, hi: 1, start: 0 }, freq: { lo: 30, hi: 90, start: 55 }, decay: { lo: 0, hi: 1, start: 0.5 },
     output: { lo: -24, hi: 12, start: 0 }, mix: { lo: 0, hi: 1, start: 1 },
+  },
+  // Times in sixteenths (`left`, `right`, `rate`) or milliseconds, as the engine takes them (mobius-audio echo.rs).
+  echo: {
+    left: { lo: 0.5, hi: 32, start: 4 }, right: { lo: 0.5, hi: 32, start: 4 }, leftMs: { lo: 1, hi: 5000, start: 250 }, rightMs: { lo: 1, hi: 5000, start: 250 },
+    leftOffset: { lo: -0.33, hi: 0.33, start: 0 }, rightOffset: { lo: -0.33, hi: 0.33, start: 0 }, input: { lo: -24, hi: 12, start: 0 }, feedback: { lo: 0, hi: 1, start: 0.5 },
+    hp: { lo: 20, hi: 20000, start: 100 }, hpRes: { lo: 0, hi: 1, start: 0 }, lp: { lo: 20, hi: 20000, start: 8000 }, lpRes: { lo: 0, hi: 1, start: 0 },
+    rate: { lo: 0.25, hi: 128, start: 16 }, freq: { lo: 0.01, hi: 40, start: 0.5 }, phase: { lo: 0, hi: 360, start: 0 }, modDelay: { lo: 0, hi: 1, start: 0 }, modFilter: { lo: 0, hi: 1, start: 0 }, envMix: { lo: 0, hi: 1, start: 0 },
+    gateThreshold: { lo: -80, hi: 0, start: -40 }, gateRelease: { lo: 0.001, hi: 2, start: 0.1 }, duckThreshold: { lo: -80, hi: 0, start: -30 }, duckRelease: { lo: 0.001, hi: 2, start: 0.2 },
+    noise: { lo: 0, hi: 1, start: 0 }, noiseMorph: { lo: 0, hi: 1, start: 0.5 }, wobble: { lo: 0, hi: 1, start: 0 }, wobbleMorph: { lo: 0, hi: 1, start: 0.5 },
+    reverb: { lo: 0, hi: 1, start: 0 }, decay: { lo: 0, hi: 1, start: 0.5 }, stereo: { lo: 0, hi: 2, start: 1 }, output: { lo: -24, hi: 12, start: 0 }, mix: { lo: 0, hi: 1, start: 0.5 },
   },
   // In sixteenths, as the engine takes them (mobius-audio fx.rs `Repeat`): a 1/32 interval or grid is half of one.
   beatrepeat: {

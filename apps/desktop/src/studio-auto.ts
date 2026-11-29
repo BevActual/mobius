@@ -20,9 +20,10 @@ export const AUTOMATABLE: { [K in EffectKind]: readonly string[] } = {
   phaser: ['rate', 'depth', 'mix'],
   beatrepeat: ['chance', 'decay', 'volume'],
   drumbuss: ['drive', 'transients', 'boom', 'output', 'mix'],
+  echo: ['feedback', 'reverb', 'modDelay', 'output', 'mix'],
 };
 /** A setting's name where an effect's knob calls it something else (Live's Dry/Wet). */
-const KIND_SETTING_NAMES: Partial<Record<EffectKind, Record<string, string>>> = { saturator: { mix: 'Dry/Wet' }, drumbuss: { mix: 'Dry/Wet' }, chorus: { mix: 'Dry/Wet' }, phaser: { mix: 'Dry/Wet' } };
+const KIND_SETTING_NAMES: Partial<Record<EffectKind, Record<string, string>>> = { saturator: { mix: 'Dry/Wet' }, drumbuss: { mix: 'Dry/Wet' }, echo: { mix: 'Dry/Wet', modDelay: 'Mod Delay' }, chorus: { mix: 'Dry/Wet' }, phaser: { mix: 'Dry/Wet' } };
 const SETTING_NAMES: Record<string, string> = { low: 'Low', lowFreq: 'Low freq', mid: 'Mid', midFreq: 'Mid freq', midQ: 'Mid Q', high: 'High', highFreq: 'High freq', makeup: 'Makeup', time: 'Time', feedback: 'Feedback', mix: 'Mix', gain: 'Gain', drive: 'Drive', shape: 'Shape', output: 'Output', cutoff: 'Frequency', resonance: 'Resonance', rate: 'Rate', depth: 'Amount', chance: 'Chance', decay: 'Decay', volume: 'Volume' };
 
 /** The settings a track's lane can show: Volume, Pan, a send per return track, then each built-in effect's settings. */

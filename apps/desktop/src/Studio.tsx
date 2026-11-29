@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent as Re
 import { newItemIn, type SidebarWords } from './NotesSidebar';
 import { EmptyState } from './EmptyState';
 import { controlRange, controlValue } from './device-format';
-import { FOLLOW_ACTIONS, FOLLOW_DEFAULT, FOLLOW_NAMES, type Follow, MAIN_VOLUME, heard as isHeard, type GroupTrack, barBeats, meterOf, SIGNATURE_UNITS, isSynth, stringOf, STRING_DEFAULTS, STRING_RANGE, type Exciter, type StringSound, malletOf, MALLET_DEFAULTS, MALLET_RANGE, type MalletSound, type Resonator, electricOf, ELECTRIC_DEFAULTS, ELECTRIC_RANGE, type ElectricSound, type Fork, wavetableOf, WAVETABLE_DEFAULTS, WAVETABLE_RANGE, type WavetableSound, type WavetableKnob, TABLES, TABLE_NAMES, MAX_UNLINKED, builtinDevice, EFFECT_WORDS, VIBRATO_START, type ChorusMode, BEATS_PER_BAR, CLIP_BARS, MAX_SCENES, METRONOME_VOLUME, sceneCount, sceneName, type Clip, COLOUR_NAMES, DRUMS, INSTRUMENTS, INSTRUMENT_NAMES, KEYS, KIT_DEFAULTS, EFFECT_KINDS, EFFECT_NAMES, EFFECT_PARAMS, freshEffectId, newEffect, type Effect, type EffectKind, KIT_RANGE, kitOf, PAD_DEFAULTS, PAD_RANGE, padOf, DS_TYPES, DS_NAMES, DS_KNOBS, DS_SWITCHES, MAX_CHOKE, newDrumSynth, type DsType, type DsUnit, type DrumPad, type PadSetting, type SamplerSound, type StackEffect, type StackChain, type InstrumentStack, type InstrumentChain, MAX_STACK, newStack, type Modulator, MOD_RANGE, type ReturnTrack, ownLength, type Sidechain, type SideEq, SIDE_EQ_RANGE, SIDECHAIN_GAIN, TRACK_COLOURS, nextColour, SOUND_DEFAULTS, SOUND_RANGE, changedTracks, freshTrackId, keyPitches, noteName, parseSong, putNotes, playedNotes, firstPass, soundOf, trackNotes, writeSong, type ArrangeClip, type ClipAudio, type Instrument, type Song, type SongNote, type KitSound, type Sound, type Track, type TrackColour } from './song-format';
+import { FOLLOW_ACTIONS, FOLLOW_DEFAULT, FOLLOW_NAMES, type Follow, MAIN_VOLUME, heard as isHeard, type GroupTrack, barBeats, meterOf, SIGNATURE_UNITS, isSynth, stringOf, STRING_DEFAULTS, STRING_RANGE, type Exciter, type StringSound, malletOf, MALLET_DEFAULTS, MALLET_RANGE, type MalletSound, type Resonator, electricOf, ELECTRIC_DEFAULTS, ELECTRIC_RANGE, type ElectricSound, type Fork, wavetableOf, WAVETABLE_DEFAULTS, WAVETABLE_RANGE, type WavetableSound, type WavetableKnob, TABLES, TABLE_NAMES, MAX_UNLINKED, builtinDevice, EFFECT_WORDS, VIBRATO_START, type ChorusMode, type EchoFlag, BEATS_PER_BAR, CLIP_BARS, MAX_SCENES, METRONOME_VOLUME, sceneCount, sceneName, type Clip, COLOUR_NAMES, DRUMS, INSTRUMENTS, INSTRUMENT_NAMES, KEYS, KIT_DEFAULTS, EFFECT_KINDS, EFFECT_NAMES, EFFECT_PARAMS, freshEffectId, newEffect, type Effect, type EffectKind, KIT_RANGE, kitOf, PAD_DEFAULTS, PAD_RANGE, padOf, DS_TYPES, DS_NAMES, DS_KNOBS, DS_SWITCHES, MAX_CHOKE, newDrumSynth, type DsType, type DsUnit, type DrumPad, type PadSetting, type SamplerSound, type StackEffect, type StackChain, type InstrumentStack, type InstrumentChain, MAX_STACK, newStack, type Modulator, MOD_RANGE, type ReturnTrack, ownLength, type Sidechain, type SideEq, SIDE_EQ_RANGE, SIDECHAIN_GAIN, TRACK_COLOURS, nextColour, SOUND_DEFAULTS, SOUND_RANGE, changedTracks, freshTrackId, keyPitches, noteName, parseSong, putNotes, playedNotes, firstPass, soundOf, trackNotes, writeSong, type ArrangeClip, type ClipAudio, type Instrument, type Song, type SongNote, type KitSound, type Sound, type Track, type TrackColour } from './song-format';
 import type { CSSProperties } from 'react';
 import { ClipWave, loadPeaks } from './studio-wave';
 import { AudioClipDetail } from './studio-audio-clip';
@@ -312,11 +312,21 @@ const EFFECT_CELLS: { [K in EffectKind]: readonly { k: string; name: string; ste
   drumbuss: [{ k: 'trim', name: 'Trim', step: 0.5, origin: 0 }, { k: 'drive', name: 'Drive', step: 0.01 }, { k: 'crunch', name: 'Crunch', step: 0.01 }, { k: 'damp', name: 'Damp', step: 10, log: true },
     { k: 'transients', name: 'Transients', step: 0.01, origin: 0 }, { k: 'boom', name: 'Boom', step: 0.01 }, { k: 'freq', name: 'Freq', step: 0.5 }, { k: 'decay', name: 'Decay', step: 0.01 },
     { k: 'output', name: 'Output', step: 0.5, origin: 0 }, { k: 'mix', name: 'Dry/Wet', step: 0.01 }],
+  // Live 12's Echo (29.14): its times are chosen from note values (or set in ms with Sync off) above the knobs; the
+  // switches (Link, Sync, Filter, Gate, Ducking and the rest) sit under them, and knobs a switch leaves idle are dimmed.
+  echo: [{ k: 'leftMs', name: 'Left ms', step: 1, log: true }, { k: 'rightMs', name: 'Right ms', step: 1, log: true }, { k: 'leftOffset', name: 'L Offset', step: 0.01, origin: 0 }, { k: 'rightOffset', name: 'R Offset', step: 0.01, origin: 0 },
+    { k: 'input', name: 'Input', step: 0.5, origin: 0 }, { k: 'feedback', name: 'Feedback', step: 0.01 }, { k: 'hp', name: 'HP', step: 1, log: true }, { k: 'hpRes', name: 'HP Res', step: 0.01 },
+    { k: 'lp', name: 'LP', step: 1, log: true }, { k: 'lpRes', name: 'LP Res', step: 0.01 }, { k: 'freq', name: 'Freq', step: 0.01, log: true }, { k: 'rate', name: 'Rate', step: 0.25, log: true },
+    { k: 'phase', name: 'Phase', step: 1 }, { k: 'modDelay', name: 'Mod Delay', step: 0.01 }, { k: 'modFilter', name: 'Mod Filter', step: 0.01 }, { k: 'envMix', name: 'Env Mix', step: 0.01 },
+    { k: 'gateThreshold', name: 'Gate Thr', step: 1, origin: 0 }, { k: 'gateRelease', name: 'Gate Rel', step: 0.001, log: true }, { k: 'duckThreshold', name: 'Duck Thr', step: 1, origin: 0 }, { k: 'duckRelease', name: 'Duck Rel', step: 0.001, log: true },
+    { k: 'noise', name: 'Noise', step: 0.01 }, { k: 'noiseMorph', name: 'Noise Morph', step: 0.01 }, { k: 'wobble', name: 'Wobble', step: 0.01 }, { k: 'wobbleMorph', name: 'Wobble Morph', step: 0.01 },
+    { k: 'reverb', name: 'Reverb', step: 0.01 }, { k: 'decay', name: 'Decay', step: 0.01 }, { k: 'stereo', name: 'Stereo', step: 0.01, origin: 1 }, { k: 'output', name: 'Output', step: 0.5, origin: 0 },
+    { k: 'mix', name: 'Dry/Wet', step: 0.01 }],
   // Interval and Grid are chosen from note values above the knobs, as Live 12's Beat Repeat (29.5) has them.
   beatrepeat: [{ k: 'offset', name: 'Offset', step: 1 }, { k: 'chance', name: 'Chance', step: 0.01 }, { k: 'gate', name: 'Gate', step: 1 }, { k: 'volume', name: 'Volume', step: 0.5, origin: 0 }, { k: 'decay', name: 'Decay', step: 0.01 }],
 };
 /** The words an effect's choices read as. */
-const WORD_NAMES: Record<string, string> = { filter: 'Filter', shape: 'Shape', lowpass: 'Low-pass', highpass: 'High-pass', bandpass: 'Band-pass', notch: 'Notch', sine: 'Sine', triangle: 'Triangle', square: 'Square', sawtooth: 'Saw', type: 'Drive type', soft: 'Soft', medium: 'Medium', hard: 'Hard' };
+const WORD_NAMES: Record<string, string> = { filter: 'Filter', shape: 'Shape', lowpass: 'Low-pass', highpass: 'High-pass', bandpass: 'Band-pass', notch: 'Notch', sine: 'Sine', triangle: 'Triangle', square: 'Square', sawtooth: 'Saw', type: 'Drive type', soft: 'Soft', medium: 'Medium', hard: 'Hard', mode: 'Channels', stereo: 'Stereo', pingpong: 'Ping Pong', midside: 'Mid/Side', wave: 'Waveform', sawup: 'Saw up', sawdown: 'Saw down', noise: 'Noise', reverbAt: 'Reverb', pre: 'Pre', post: 'Post', feedback: 'Feedback' };
 /** Which EQ setting each band's handle moves, low to high: what Mobius changed shows on the band it belongs to. */
 const EQ_FIELDS: readonly Partial<Record<'freq' | 'gain' | 'q', string>>[] = [
   { freq: 'lowFreq', gain: 'low' }, { freq: 'midFreq', gain: 'mid', q: 'midQ' }, { freq: 'highFreq', gain: 'high' },
@@ -335,6 +345,7 @@ const EFFECT_DETAILS: { [K in EffectKind]: string } = {
   phaser: 'A sweeping, swirling notch',
   beatrepeat: 'Stutters: repeats a slice of the beat',
   drumbuss: 'Glues drums together: drive, punch and a tuned low boom',
+  echo: 'Two echoes, ping-pong or wide, with filters, wobble and a room',
 };
 /** Beat Repeat's Interval (how often it takes a slice) and Grid (how long the slice is), in sixteenths (Live 12, 29.5). */
 const REPEAT_INTERVALS = [{ value: '0.5', label: '1/32' }, { value: '1', label: '1/16' }, { value: '2', label: '1/8' }, { value: '4', label: '1/4' }, { value: '8', label: '1/2' }, { value: '16', label: '1 Bar' }, { value: '32', label: '2 Bars' }, { value: '64', label: '4 Bars' }];
@@ -349,7 +360,28 @@ const CHORUS_MODES_SHOWN = [{ value: 'chorus', label: 'Chorus' }, { value: 'vibr
 /** The high-pass a Chorus-Ensemble's switch turns on at, and its frequency knob's range (Live 12, 29.8: 20 Hz to 2 kHz). */
 const CHORUS_HIGHPASS = { on: 200, lo: 20, hi: 2000 } as const;
 /** Settings that do nothing in a mode, drawn dimmed as Live draws them: Vibrato has no Feedback or Dry/Wet. */
-const idleIn = (e: Effect, k: string) => e.kind === 'chorus' && e.mode === 'vibrato' && (k === 'feedback' || k === 'mix');
+const idleIn = (e: Effect, k: string) => (e.kind === 'chorus' && e.mode === 'vibrato' && (k === 'feedback' || k === 'mix')) || (e.kind === 'echo' && echoIdle(e, k));
+/** Echo's knobs that a switch leaves idle: the ms times when synced, the right side's when linked, the filter's when it is off, and so on. */
+function echoIdle(e: Extract<Effect, { kind: 'echo' }>, k: string): boolean {
+  if (k === 'leftMs' || k === 'rightMs') return e.sync || (k === 'rightMs' && e.link);
+  if (k === 'hp' || k === 'hpRes' || k === 'lp' || k === 'lpRes') return !e.filter;
+  if (k === 'freq') return e.modSync;
+  if (k === 'rate') return !e.modSync;
+  if (k === 'gateThreshold' || k === 'gateRelease') return !e.gate;
+  if (k === 'duckThreshold' || k === 'duckRelease') return !e.duck;
+  if (k === 'decay') return e.reverb <= 0;
+  return false;
+}
+/** Echo's synced times as note values, in sixteenths: straight, dotted and triplet (Live 12's Notes, Dotted, Triplet). */
+const ECHO_TIMES = [
+  { value: '0.5', label: '1/32' }, { value: String(2 / 3), label: '1/16 T' }, { value: '0.75', label: '1/32 D' }, { value: '1', label: '1/16' }, { value: String(4 / 3), label: '1/8 T' }, { value: '1.5', label: '1/16 D' },
+  { value: '2', label: '1/8' }, { value: String(8 / 3), label: '1/4 T' }, { value: '3', label: '1/8 D' }, { value: '4', label: '1/4' }, { value: String(16 / 3), label: '1/2 T' }, { value: '6', label: '1/4 D' },
+  { value: '8', label: '1/2' }, { value: '12', label: '1/2 D' }, { value: '16', label: '1 Bar' }, { value: '32', label: '2 Bars' },
+];
+const ECHO_SWITCHES: readonly { k: EchoFlag; name: string }[] = [
+  { k: 'sync', name: 'Sync' }, { k: 'link', name: 'Link' }, { k: 'distort', name: 'Input drive' }, { k: 'invert', name: 'Invert feedback' }, { k: 'filter', name: 'Filter' },
+  { k: 'modSync', name: 'Mod sync' }, { k: 'x4', name: 'Mod ×4' }, { k: 'gate', name: 'Gate' }, { k: 'duck', name: 'Ducking' }, { k: 'repitch', name: 'Repitch' },
+];
 type Chorus = Extract<Effect, { kind: 'chorus' }>;
 /** A mode change; a Chorus still where it started moves to where a Vibrato starts, and back, as Live's modes do. */
 function setChorusMode(e: Chorus, mode: ChorusMode) {
@@ -666,10 +698,23 @@ function EffectBlock({ effect, at, onChange, onRemove, onOpen, folded, onFold, p
             onChange={(v) => onChange((e) => { (e as Chorus).highpass = Math.round(v); }, 'fx:highpass')} />
         )}
       </ParamGrid>}
+      {effect.kind === 'echo' && (() => {
+        type Echo = Extract<Effect, { kind: 'echo' }>;
+        const left = sixteenthChoices(ECHO_TIMES, effect.left), right = sixteenthChoices(ECHO_TIMES, effect.right);
+        return <>
+          <Select label="Left" value={left.value} choices={left.choices} disabled={!effect.sync} onChange={(v) => onChange((e) => { (e as Echo).left = Number(v); }, 'fx:left')} />
+          <Select label="Right" value={right.value} choices={right.choices} disabled={!effect.sync || effect.link} onChange={(v) => onChange((e) => { (e as Echo).right = Number(v); }, 'fx:right')} />
+        </>;
+      })()}
       {effect.kind === 'drumbuss' && (
         <div className="studio-fx-switches">
           <Switch label="Comp" checked={effect.comp} onChange={(on) => onChange((e) => { (e as Extract<Effect, { kind: 'drumbuss' }>).comp = on; }, 'fx:comp')} />
           <Switch label="Force To Note" checked={effect.force} onChange={(on) => onChange((e) => { (e as Extract<Effect, { kind: 'drumbuss' }>).force = on; }, 'fx:force')} />
+        </div>
+      )}
+      {effect.kind === 'echo' && (
+        <div className="studio-fx-switches">
+          {ECHO_SWITCHES.map(({ k, name: label }) => <Switch key={k} label={label} checked={effect[k]} onChange={(on) => onChange((e) => { (e as Extract<Effect, { kind: 'echo' }>)[k] = on; }, `fx:${k}`)} />)}
         </div>
       )}
       {effect.kind === 'chorus' && (
