@@ -136,7 +136,7 @@ export function instrumentPresets(instrument: Instrument): Preset[] {
 
 /** An instrument's settings, as its presets keep them. */
 export function instrumentSettings(t: Track): Settings | null {
-  if (t.kind === 'sampler' || t.kind === 'audio') return null;
+  if (t.kind === 'sampler' || t.kind === 'audio' || t.kind === 'plugin') return null;
   if (isSynth(t.instrument)) return { ...SOUND_DEFAULTS[t.instrument], ...t.sound };
   if (t.instrument === 'string') return { ...STRING_DEFAULTS, ...t.string };
   if (t.instrument === 'mallet') return { ...MALLET_DEFAULTS, ...t.mallet };

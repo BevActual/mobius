@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
-import { allEffects, type Effect, type PluginEffect, type PluginParam, type Song } from './song-format';
+import { allEffects, type Effect, type PluginEffect, type PluginInstrument, type PluginParam, type PluginRef, type Song, type Track } from './song-format';
 import { Button, DeviceFrame, type DeviceEdit, IconButton, Knob, ParamGrid } from './ui';
 
 const Icon = ({ d }: { d: string }) => <svg viewBox="0 0 20 20" aria-hidden="true"><path d={d} /></svg>;
 
 /**
- * Plug-in effects in a chain (docs/design/plugins.md, step 2). Each runs in a program of its own: started here when
- * the song has it, ended when the song no longer does. Its device shows the plug-in's parameters as knobs, and says
- * when the plug-in stopped working or isn't installed on this computer.
+ * Plug-in effects in a chain, and plug-in instruments on tracks (docs/design/plugins.md, step 2). Each runs in a
+ * program of its own: started here when the song has it, ended when the song no longer does. Its device shows the
+ * plug-in's parameters as knobs, and says when the plug-in stopped working or isn't installed on this computer.
  */
 
 /** The most knobs a plug-in device shows; the rest are still reached through automation and the MIDI map. */
@@ -19,6 +19,15 @@ type Status = 'absent' | 'running' | 'late' | 'stopped' | 'missing' | 'failed';
 export function pluginEffects(song: Song): PluginEffect[] {
   const lists: (readonly Effect[] | undefined)[] = [...song.tracks.map((t) => t.fx), ...(song.returns ?? []).map((r) => r.fx), ...(song.groups ?? []).map((g) => g.fx), song.main?.fx];
   return lists.flatMap((fx) => allEffects(fx ?? [])).filter((e): e is PluginEffect => e.kind === 'plugin');
+}
+
+/** The engine's name for track `track`'s plug-in instrument (a plug-in effect's is its effect id). */
+export const instrumentKey = (track: string) => `${track}:instrument`;
+
+/** Every plug-in the song runs, effects and instruments, by the name the engine knows it by. */
+function running(song: Song): { id: string; plugin: PluginRef; info: PluginParam[] }[] {
+  const instruments = song.tracks.flatMap((t) => (t.kind === 'plugin' && t.plugin ? [{ id: instrumentKey(t.id), plugin: t.plugin.plugin, info: t.plugin.info }] : []));
+  return [...pluginEffects(song).map((e) => ({ id: e.id, plugin: e.plugin, info: e.info })), ...instruments];
 }
 
 /** What the plug-in said about its parameters, as the song keeps it. */
@@ -34,8 +43,9 @@ const listeners = new Set<() => void>();
 const told = () => listeners.forEach((f) => f());
 
 /**
- * Starts each plug-in effect's program once, and ends the ones the song has dropped. `onStarted` gets what the plug-in
- * said about its parameters, so the song keeps their names (the first time, and when the plug-in changed them).
+ * Starts each plug-in's program once, and ends the ones the song has dropped. `onStarted` gets what the plug-in said
+ * about its parameters, by effect id or [`instrumentKey`], so the song keeps their names (the first time, and when the
+ * plug-in changed them).
  */
 export function usePlugins(song: Song | null, onStarted: (fx: string, info: PluginParam[]) => void): void {
   const report = useRef(onStarted);
@@ -43,7 +53,7 @@ export function usePlugins(song: Song | null, onStarted: (fx: string, info: Plug
   useEffect(() => {
     const music = window.mobius?.music;
     if (!song || !music?.pluginStart) return;
-    const now = pluginEffects(song);
+    const now = running(song);
     const ids = new Set(now.map((e) => e.id));
     for (const id of [...started]) {
       if (!ids.has(id)) { started.delete(id); failures.delete(id); void music.pluginStop?.(id); }
@@ -51,7 +61,7 @@ export function usePlugins(song: Song | null, onStarted: (fx: string, info: Plug
     for (const e of now) {
       if (started.has(e.id)) continue;
       started.add(e.id);
-      void startPlugin(e).then((res) => { if (res && JSON.stringify(res.info) !== JSON.stringify(e.info)) report.current(e.id, res.info); });
+      void startPlugin(e.id, e.plugin).then((res) => { if (res && JSON.stringify(res.info) !== JSON.stringify(e.info)) report.current(e.id, res.info); });
     }
   }, [song]);
   // The song closed: its plug-ins end.
@@ -70,44 +80,75 @@ export function freshPluginId(song: Song): string {
 /** One plug-in found on this computer. */
 export interface FoundPlugin { file: string; id: string; name: string; vendor: string; features: string[] }
 
-/** The plug-ins on this computer, read once a window has Music open (and again with `rescan`). */
-export function usePluginList(): { found: FoundPlugin[]; message: string | null; rescan: () => void } {
-  const [found, setFound] = useState<FoundPlugin[]>([]);
+/** The plug-ins on this computer, effects and instruments apart, read once a window has Music open (and again with
+ *  `rescan`). */
+export function usePluginList(): { found: FoundPlugin[]; instruments: FoundPlugin[]; message: string | null; rescan: () => void } {
+  const [all, setAll] = useState<FoundPlugin[]>([]);
   const [message, setMessage] = useState<string | null>(null);
   const read = (fresh: boolean) => {
     const music = window.mobius?.music;
     if (!music?.plugins) return;
     void music.plugins(fresh).then((res) => {
-      if (res.ok) { setFound(res.plugins.filter((p) => !p.features.includes('instrument'))); setMessage(null); } else setMessage(res.message);
+      if (res.ok) { setAll(res.plugins); setMessage(null); } else setMessage(res.message);
     });
   };
   useEffect(() => read(false), []);
-  return { found, message, rescan: () => read(true) };
+  const byMaker = (a: FoundPlugin, b: FoundPlugin) => a.vendor.localeCompare(b.vendor) || a.name.localeCompare(b.name);
+  return { found: all.filter((p) => !isInstrument(p)).sort(byMaker), instruments: all.filter(isInstrument).sort(byMaker), message, rescan: () => read(true) };
+}
+
+/** Whether a found plug-in plays notes (CLAP's "instrument" feature). */
+export const isInstrument = (p: FoundPlugin) => p.features.includes('instrument');
+
+/** Starts `found` as `key` and reads its parameters and state, for the song to keep; or why not. */
+async function startNew(key: string, found: FoundPlugin): Promise<PluginInstrument | string> {
+  const music = window.mobius?.music;
+  if (!music?.pluginStart) return 'Plug-ins need Mobius’s own window.';
+  const res = await music.pluginStart(key, found.file, found.id);
+  if (!res.ok) return res.message;
+  started.add(key);
+  failures.delete(key);
+  told();
+  const saved = await music.pluginSave?.(key);
+  const params = Object.fromEntries(res.params.map((p) => [String(p.id), p.value]));
+  return { plugin: { file: found.file, id: found.id, name: (res.name || found.name).slice(0, 80), vendor: found.vendor.slice(0, 80), ...(saved?.ok && saved.state ? { state: saved.state } : {}) }, params, info: infoOf(res.params) };
+}
+
+/** Track `track`'s new plug-in instrument `found`, its program started; or why not. */
+export function newPluginInstrument(track: string, found: FoundPlugin): Promise<PluginInstrument | string> {
+  return startNew(instrumentKey(track), found);
+}
+
+/** Puts `instrument` on `t` in place of its own: its notes now play the plug-in. */
+export function putPluginInstrument(t: Track, instrument: PluginInstrument): void {
+  t.kind = 'plugin';
+  t.plugin = instrument;
+  delete t.stack; delete t.sound; delete t.kit; delete t.pads; delete t.string; delete t.mallet; delete t.electric; delete t.wavetable; delete t.sampler;
+}
+
+/** Takes a plug-in instrument off `t`: it plays its own instrument again. */
+export function dropPluginInstrument(t: Track): void {
+  if (t.kind === 'plugin') delete t.kind;
+  delete t.plugin;
 }
 
 /** A new plug-in effect `fx` for `found`, its program started and its parameters and state read; or why not. */
 export async function newPluginEffect(fx: string, found: FoundPlugin): Promise<PluginEffect | string> {
-  const music = window.mobius?.music;
-  if (!music?.pluginStart) return 'Plug-ins need Mobius’s own window.';
-  const res = await music.pluginStart(fx, found.file, found.id);
-  if (!res.ok) return res.message;
-  started.add(fx);
-  const saved = await music.pluginSave?.(fx);
-  const params = Object.fromEntries(res.params.map((p) => [String(p.id), p.value]));
-  return { id: fx, kind: 'plugin', on: true, plugin: { file: found.file, id: found.id, name: (res.name || found.name).slice(0, 80), vendor: found.vendor.slice(0, 80), ...(saved?.ok && saved.state ? { state: saved.state } : {}) }, params, info: infoOf(res.params) };
+  const made = await startNew(fx, found);
+  return typeof made === 'string' ? made : { id: fx, kind: 'plugin', on: true, ...made };
 }
 
-/** Starts (or restarts) one plug-in effect; what it said, or null when it couldn't start. */
-async function startPlugin(e: PluginEffect): Promise<{ info: PluginParam[] } | null> {
+/** Starts (or restarts) one plug-in as `id`; what it said, or null when it couldn't start. */
+async function startPlugin(id: string, plugin: PluginRef): Promise<{ info: PluginParam[] } | null> {
   const music = window.mobius?.music;
   if (!music?.pluginStart) return null;
-  const res = await music.pluginStart(e.id, e.plugin.file, e.plugin.id, e.plugin.state);
+  const res = await music.pluginStart(id, plugin.file, plugin.id, plugin.state);
   if (!res.ok) {
-    failures.set(e.id, res.missing ? 'missing' : res.message);
+    failures.set(id, res.missing ? 'missing' : res.message);
     told();
     return null;
   }
-  failures.delete(e.id);
+  failures.delete(id);
   told();
   return { info: infoOf(res.params) };
 }
@@ -149,37 +190,56 @@ export function PluginBlock({ effect, at, folded, onFold, onChange, onRemove, on
   onEdit?: (action: DeviceEdit) => void;
   proposed?: ReadonlySet<string>;
 }) {
-  const status = usePluginStatus(effect.id);
   const name = effect.plugin.name || effect.plugin.id;
-  const set = (id: number, v: number) => onChange((e) => { if (e.kind === 'plugin') e.params[String(id)] = v; }, `fx:p${id}`);
-  const reload = async () => {
-    await window.mobius?.music?.pluginStop?.(effect.id);
-    failures.delete(effect.id);
-    await startPlugin(effect);
-  };
-  const knobs = effect.info.slice(0, SHOWN_PARAMS);
-  const note = NOTES[status];
   return (
     <DeviceFrame className="studio-fx studio-fx-plugin" title={name} index={at} onRemove={onRemove} onEdit={onEdit} on={effect.on} proposed={proposed?.has(`fx:${effect.id}`)}
       onToggle={(on) => onChange((e) => { e.on = on; })} collapsed={folded} onCollapse={onFold}
       actions={<span className="studio-dev-more"><IconButton label={`Remove ${name}`} icon={<Icon d="M6 6l8 8M14 6l-8 8" />} onClick={onRemove} /></span>}>
       <div className="studio-fx-body">
-        {effect.plugin.vendor && <p className="studio-plugin-vendor">{effect.plugin.vendor}</p>}
-        {note && (
-          <div className="studio-plugin-note" role="status">
-            <span>{note}</span>
-            {(status === 'stopped' || status === 'failed') && <Button kind="quiet" onClick={() => void reload()}>Reload</Button>}
-          </div>
-        )}
-        {knobs.length > 0 && <ParamGrid label={`${name} settings`} columns={4}>
-          {knobs.map((p) => {
-            const v = effect.params[String(p.id)] ?? p.start;
-            return <Knob key={p.id} label={p.name} value={Math.min(p.max, Math.max(p.min, v))} min={p.min} max={p.max} step={p.stepped ? 1 : (p.max - p.min) / 1000} reset={p.start}
-              format={(x) => shown(p, x)} proposed={proposed?.has(`fx:${effect.id}:p${p.id}`)} onChange={(x) => set(p.id, p.stepped ? Math.round(x) : x)} />;
-          })}
-        </ParamGrid>}
-        {effect.info.length > SHOWN_PARAMS && <p className="studio-plugin-vendor">{effect.info.length - SHOWN_PARAMS} more settings reach automation and the MIDI map.</p>}
+        <PluginBody id={effect.id} plugin={effect.plugin} params={effect.params} info={effect.info} proposed={proposed} aim={(p) => `fx:${effect.id}:p${p}`}
+          onSet={(id, v) => onChange((e) => { if (e.kind === 'plugin') e.params[String(id)] = v; }, `fx:p${id}`)} />
       </div>
     </DeviceFrame>
+  );
+}
+
+/**
+ * What a plug-in device shows, an effect's or an instrument's (`id` is the engine's name for it): its maker, how it is
+ * doing, and its first parameters as knobs. `aim` names a parameter as proposals mark it.
+ */
+export function PluginBody({ id, plugin, params, info, proposed, aim, onSet, effect = true }: {
+  id: string; plugin: PluginRef; params: Record<string, number>; info: readonly PluginParam[];
+  /** An effect's settings reach automation and the MIDI map; an instrument's, for now, only its knobs. */
+  effect?: boolean;
+  proposed?: ReadonlySet<string>; aim: (param: number) => string;
+  onSet: (param: number, value: number) => void;
+}) {
+  const status = usePluginStatus(id);
+  const name = plugin.name || plugin.id;
+  const reload = async () => {
+    await window.mobius?.music?.pluginStop?.(id);
+    failures.delete(id);
+    await startPlugin(id, plugin);
+  };
+  const knobs = info.slice(0, SHOWN_PARAMS);
+  const note = NOTES[status];
+  return (
+    <>
+      {plugin.vendor && <p className="studio-plugin-vendor">{plugin.vendor}</p>}
+      {note && (
+        <div className="studio-plugin-note" role="status">
+          <span>{note}</span>
+          {(status === 'stopped' || status === 'failed') && <Button kind="quiet" onClick={() => void reload()}>Reload</Button>}
+        </div>
+      )}
+      {knobs.length > 0 && <ParamGrid label={`${name} settings`} columns={4}>
+        {knobs.map((p) => {
+          const v = params[String(p.id)] ?? p.start;
+          return <Knob key={p.id} label={p.name} value={Math.min(p.max, Math.max(p.min, v))} min={p.min} max={p.max} step={p.stepped ? 1 : (p.max - p.min) / 1000} reset={p.start}
+            format={(x) => shown(p, x)} proposed={proposed?.has(aim(p.id))} onChange={(x) => onSet(p.id, p.stepped ? Math.round(x) : x)} />;
+        })}
+      </ParamGrid>}
+      {info.length > SHOWN_PARAMS && <p className="studio-plugin-vendor">{info.length - SHOWN_PARAMS} more settings {effect ? 'reach automation and the MIDI map' : 'aren’t shown here'}.</p>}
+    </>
   );
 }

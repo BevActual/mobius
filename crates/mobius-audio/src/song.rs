@@ -166,6 +166,10 @@ pub struct Track {
     /// A sampler track's sound (36.8 "Working with Samples").
     #[serde(default)]
     pub sampler: Option<crate::sampler::SamplerSound>,
+    /// A `"plugin"` track's plug-in instrument, as the window keeps it: `{ "plugin": { "file", "id", "name",
+    /// "vendor", "state" }, "params": { "<param id>": value }, "info": [..] }` (docs/design/plugins.md).
+    #[serde(default)]
+    pub plugin: Option<serde_json::Value>,
     /// An audio track's input, by its place in the sound input's channels (chapter 19.1 "Choosing what to record").
     #[serde(default)]
     pub input: Option<u32>,
@@ -908,6 +912,12 @@ impl Song {
     #[must_use]
     pub fn main_auto_of(&self, name: &str) -> Vec<AutoPoint> {
         points_of(&self.main.auto, &self.main.auto_off, name, &[])
+    }
+
+    /// The plug-in instrument a track plays its notes on, if it is a plug-in track.
+    #[must_use]
+    pub fn plugin_of(track: &Track) -> Option<&serde_json::Value> {
+        track.plugin.as_ref().filter(|_| track.kind.as_deref() == Some("plugin"))
     }
 
     /// The sampler a track plays its notes on, if it is a sampler track.

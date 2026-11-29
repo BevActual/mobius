@@ -2475,7 +2475,7 @@ test('MIDI Map learns a control for a setting, then the control moves it through
   await expect.poll(() => (saved() as unknown as { midiMap?: unknown[] }).midiMap).toBeUndefined();
 });
 
-/** Builds mobius-plugins and the test plug-in (crates/mobius-plugins), and puts the plug-in alone in a folder of its own. */
+/** Builds mobius-plugins and the test plug-ins (crates/mobius-plugins), and puts the plug-ins alone in a folder of their own. */
 function testPlugin(): { exe: string; folder: string } {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'crates', 'mobius-plugins');
   execFileSync('cargo', ['build', '-q', '--manifest-path', path.join(root, 'Cargo.toml'), '--workspace'], { stdio: 'inherit' });
@@ -2483,6 +2483,7 @@ function testPlugin(): { exe: string; folder: string } {
   const lib = process.platform === 'win32' ? 'mobius_test_plugin.dll' : process.platform === 'darwin' ? 'libmobius_test_plugin.dylib' : 'libmobius_test_plugin.so';
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'mobius-clap-'));
   fs.copyFileSync(path.join(built, lib), path.join(folder, 'Mobius Test Gain.clap'));
+  fs.copyFileSync(path.join(built, lib.replace('test_plugin', 'test_synth')), path.join(folder, 'Mobius Test Synth.clap'));
   return { exe: path.join(built, process.platform === 'win32' ? 'mobius-plugins.exe' : 'mobius-plugins'), folder };
 }
 
@@ -2526,5 +2527,37 @@ test('a plug-in on this computer goes in a chain as a device with its parameters
   await expect(again.locator('.studio-plugin-note')).toContainText('Not installed here');
   await expect(again.getByRole('slider', { name: 'Volume' })).toBeVisible();
   expect(fx()!.params['1']).toBe(kept.params['1']);
+  fs.rmSync(folder, { recursive: true, force: true });
+});
+
+test('a plug-in instrument on this computer plays a track in place of its own, and swaps back', async () => {
+  test.setTimeout(600_000);
+  const { exe, folder } = testPlugin();
+  moreEnv = { MOBIUS_PLUGINS_EXE: exe, CLAP_PATH: folder };
+  await start();
+  const device = await openDevice('Keys');
+  // Instruments aren't offered as effects.
+  await device.getByRole('button', { name: 'Add effect' }).click();
+  await expect(shell().getByRole('menuitem', { name: /^Mobius Test Gain/ })).toBeVisible();
+  await expect(shell().getByRole('menuitem', { name: /^Mobius Test Synth/ })).toHaveCount(0);
+  await shell().keyboard.press('Escape');
+  await device.getByRole('button', { name: 'Swap instrument' }).click();
+  await shell().getByRole('menuitemcheckbox', { name: /^Mobius Test Synth/ }).click();
+  type Saved = { kind?: string; instrument: string; plugin?: { plugin: { id: string; name: string }; info: unknown[] } };
+  const track = () => saved().tracks[0] as unknown as Saved;
+  await expect.poll(() => track().kind).toBe('plugin');
+  expect(track().plugin!.plugin.id).toBe('com.mobiusworkspace.test-synth');
+  const instrument = device.locator('.studio-instrument');
+  await expect(instrument).toContainText('Mobius Test Synth');
+  await expect(instrument.locator('.studio-plugin-instrument')).toBeVisible();
+  // Running: no note under its maker; the track's own piano settings are gone.
+  await expect(instrument.locator('.studio-plugin-note')).toHaveCount(0);
+  await expect(device.getByRole('listitem').filter({ hasText: 'Mobius Test Synth' }).first()).toBeVisible();
+  // Swapped back, the track plays its own instrument again.
+  await device.getByRole('button', { name: 'Swap instrument' }).click();
+  await shell().getByRole('menuitemcheckbox', { name: 'Pad', exact: true }).click();
+  await expect.poll(() => track().kind).toBeUndefined();
+  expect(track().instrument).toBe('pad');
+  expect(track().plugin).toBeUndefined();
   fs.rmSync(folder, { recursive: true, force: true });
 });

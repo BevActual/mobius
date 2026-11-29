@@ -1,5 +1,5 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-//! End to end: the test plug-in (test-plugin/) hosted by this program through mobius-plugin-link, as the engine will
+//! End to end: the test plug-ins (test-plugin/, test-synth/) hosted by this program through mobius-plugin-link, as the engine will
 //! host every plug-in. Covered: scanning, processing with sample-timed parameter changes, state save and restore, a
 //! crash (the caller plays on, and the device reads as stopped) and a slow block (silence, not a stall).
 
@@ -15,25 +15,33 @@ fn program() -> &'static Path {
     Path::new(env!("CARGO_BIN_EXE_mobius-plugins"))
 }
 
-/// Builds the test plug-in once and copies it to a `.clap` file of its own.
+/// Builds test plug-in crate `package` and copies its library to `<file>.clap` in a folder of its own.
+fn built(package: &str, file: &str) -> PathBuf {
+    let status = std::process::Command::new(env!("CARGO"))
+        .args(["build", "-q", "-p", package])
+        .current_dir(env!("CARGO_MANIFEST_DIR"))
+        .status()
+        .expect("cargo runs");
+    assert!(status.success(), "{package} builds");
+    let dir = program().parent().expect("the program is in a target folder");
+    let name = format!("{}{}{}", std::env::consts::DLL_PREFIX, package.replace('-', "_"), std::env::consts::DLL_SUFFIX);
+    let folder = dir.join("test-clap");
+    std::fs::create_dir_all(&folder).expect("a folder for it");
+    let clap = folder.join(format!("{file}.clap"));
+    std::fs::copy(dir.join(name), &clap).expect("the test plug-in was built");
+    clap
+}
+
+/// The test effect, built once.
 fn test_plugin() -> &'static Path {
     static PATH: OnceLock<PathBuf> = OnceLock::new();
-    PATH.get_or_init(|| {
-        let status = std::process::Command::new(env!("CARGO"))
-            .args(["build", "-q", "-p", "mobius-test-plugin"])
-            .current_dir(env!("CARGO_MANIFEST_DIR"))
-            .status()
-            .expect("cargo runs");
-        assert!(status.success(), "the test plug-in builds");
-        let dir = program().parent().expect("the program is in a target folder");
-        let name = format!("{}mobius_test_plugin{}", std::env::consts::DLL_PREFIX, std::env::consts::DLL_SUFFIX);
-        let built = dir.join(name);
-        let folder = dir.join("test-clap");
-        std::fs::create_dir_all(&folder).expect("a folder for it");
-        let clap = folder.join("Mobius Test Gain.clap");
-        std::fs::copy(&built, &clap).expect("the test plug-in was built");
-        clap
-    })
+    PATH.get_or_init(|| built("mobius-test-plugin", "Mobius Test Gain"))
+}
+
+/// The test instrument, built once.
+fn test_synth() -> &'static Path {
+    static PATH: OnceLock<PathBuf> = OnceLock::new();
+    PATH.get_or_init(|| built("mobius-test-synth", "Mobius Test Synth"))
 }
 
 fn start() -> Plugin {
@@ -149,4 +157,23 @@ fn a_slow_block_becomes_silence_not_a_stall() {
     assert!(started.elapsed() < Duration::from_millis(5));
     assert!(plugin.late_blocks() >= 2);
     assert!(plugin.running(), "slow is not stopped");
+}
+
+#[test]
+fn an_instrument_plays_the_notes_it_is_sent_and_stops_on_their_note_offs() {
+    let found = scan_file(program(), test_synth(), Duration::from_secs(20)).expect("it scans");
+    assert!(found[0].features.iter().any(|f| f == "instrument"));
+    let mut plugin = Plugin::start(program(), test_synth(), "com.mobiusworkspace.test-synth", RATE, 256).expect("the test synth starts");
+    let mut audio = plugin.take_audio().unwrap();
+    let (outcome, left, _) = run(&mut audio, 0.0, 128, &[]);
+    assert_eq!(outcome, Outcome::Done);
+    assert!(left.iter().all(|&s| s == 0.0), "silent with no notes");
+    let on = Event::NoteOn { time: 64, channel: 0, key: 69, velocity: 1.0 };
+    let (_, left, right) = run(&mut audio, 0.0, 128, &[on]);
+    assert!(left[..64].iter().all(|&s| s == 0.0), "the note starts on its sample");
+    assert!(left[64..].iter().any(|&s| s.abs() > 0.01));
+    assert_eq!(left, right);
+    let off = Event::NoteOff { time: 0, channel: 0, key: 69, velocity: 0.0 };
+    let (_, left, _) = run(&mut audio, 0.0, 128, &[off]);
+    assert!(left.iter().all(|&s| s == 0.0), "the note off ends it");
 }

@@ -96,6 +96,9 @@ struct Lane {
     /// Sampler notes sounding, each with how far into the block it starts the first time (as a hit waits) and the
     /// note that started it.
     sample_voices: Vec<(SampleVoice, usize, u8)>,
+    /// A plug-in track plays its notes on its plug-in instrument alone (none when that isn't running here: silent).
+    plugin_track: bool,
+    plugin: Option<crate::plugin::Instrument>,
 }
 
 /// A track's send to a return: how much, or how that moves along the song and its level at each sample of a block.
@@ -500,6 +503,12 @@ impl Lane {
     /// Starts a note `offset` samples into this block. A voice sounds into the scratch from there at once; a drum
     /// hit waits for the second pass, as it can be panned.
     fn start(&mut self, note: &Note, offset: usize, frames: usize, spb: f64, rate: f64) {
+        if self.plugin_track {
+            if let Some(plugin) = self.plugin.as_mut() {
+                plugin.note(note.pitch, note.velocity, offset.min(frames), (note.length * spb * rate).max(1.0) as u64);
+            }
+            return;
+        }
         let drums = self.instrument == Instrument::Drums && self.samplers.track.is_none();
         let pad = self.pads.iter().find(|(p, _)| drums && *p == note.pitch).map(|(_, pad)| pad);
         // A pad in a choke group silences the others in it, hits and samples alike (Live 12 manual, 25.6).
@@ -1075,7 +1084,8 @@ impl Renderer {
                     crate::wavetable::warm(&t.wavetable.unwrap_or_default().clamped());
                 }
                 // An audio track's sound comes in with two channels, as a sampler's does.
-                let stereo = is_frozen || Song::is_audio(t) || Song::sampler_of(t).is_some() || !samplers.pads.is_empty() || (t.instrument == Instrument::Drums && t.pads.values().any(|p| p.pan.abs() > 1e-9)) || t.chains().iter().any(|c| c.pan.abs() > 1e-9);
+                let plugin = if is_frozen { None } else { Song::plugin_of(t) };
+                let stereo = is_frozen || plugin.is_some() || Song::is_audio(t) || Song::sampler_of(t).is_some() || !samplers.pads.is_empty() || (t.instrument == Instrument::Drums && t.pads.values().any(|p| p.pan.abs() > 1e-9)) || t.chains().iter().any(|c| c.pan.abs() > 1e-9);
                 let chain = if is_frozen { None } else { Chain::new(&t.fx, sample_rate, 60.0 / song.tempo, stereo) };
                 // Clip envelopes: what they move gets a level for each sample, as automation does.
                 let enveloped: std::collections::BTreeSet<&str> = t.clips.iter().map(|c| &c.envelopes).chain(t.slots.iter().flatten().map(|c| &c.envelopes)).flat_map(|e| e.keys().map(String::as_str)).collect();
@@ -1156,6 +1166,8 @@ impl Renderer {
                     samplers,
                     sample_voices: Vec::with_capacity(MAX_VOICES),
                     stem: (Vec::new(), Vec::new()),
+                    plugin_track: plugin.is_some(),
+                    plugin: plugin.and_then(|p| crate::plugin::Instrument::new(&crate::plugin::instrument_key(&t.id), Some(p))),
                 }
             })
             .collect();
@@ -1386,6 +1398,9 @@ impl Renderer {
                 std::mem::swap(&mut lane.hits, &mut was.hits);
                 std::mem::swap(&mut lane.sample_voices, &mut was.sample_voices);
                 std::mem::swap(&mut lane.stacked, &mut was.stacked);
+                if let (Some(new), Some(old)) = (lane.plugin.as_mut(), was.plugin.as_mut()) {
+                    new.adopt(old);
+                }
                 // Effects that are just as they were keep their echoes and rooms ringing.
                 if lane.fx_key == was.fx_key && lane.chain.is_some() {
                     std::mem::swap(&mut lane.chain, &mut was.chain);
@@ -1557,6 +1572,9 @@ impl Renderer {
                 Some((*length, notes, start, audio.as_ref(), slot))
             });
             lane.scratch[..frames].fill(0.0);
+            if let Some(plugin) = lane.plugin.as_mut() {
+                plugin.begin(from);
+            }
             // Voices already sounding, for the whole block.
             for voice in &mut lane.voices {
                 voice.add_to(&mut lane.scratch[..frames], rate);
@@ -1613,6 +1631,9 @@ impl Renderer {
             let scratch = &mut lane.scratch[..frames];
             let right_scratch = &mut lane.scratch_right[..frames];
             right_scratch.copy_from_slice(scratch);
+            if let Some(plugin) = lane.plugin.as_mut() {
+                plugin.render(scratch, right_scratch);
+            }
             for hit in &mut lane.hits {
                 let offset = hit.take_wait().min(frames);
                 hit.add_to(&mut scratch[offset..], &mut right_scratch[offset..], rate);
@@ -1993,6 +2014,22 @@ mod tests {
             odd.render(a, b);
         }
         assert_eq!(l, whole);
+    }
+
+    #[test]
+    fn a_plugin_track_plays_its_notes_on_its_plugin_and_is_silent_without_it() {
+        let track = r#"{"id":"plugtrack","kind":"plugin","instrument":"lead","plugin":{"plugin":{"file":"x.clap","id":"x"},"params":{}},"notes":[{"pitch":60,"start":1,"length":0.5,"velocity":0.5}]}"#;
+        let (l, r) = render_song(&song(track), 48_000);
+        assert!(l.iter().chain(&r).all(|&s| s == 0.0), "not running here: silent, not the track's own lead");
+        crate::plugin::tests::synth(&crate::plugin::instrument_key("plugtrack"));
+        let (l, r) = render_song(&song(track), 48_000);
+        // A beat at 120 is 24,000 samples: the note sounds from 24,000 to 36,000, at Main's 0.8 and the pan's middle.
+        let first = onset(&l, 1e-6).unwrap();
+        assert_eq!(first, 24_000);
+        let last = l.iter().rposition(|s| s.abs() > 1e-6).unwrap();
+        assert_eq!(last, 35_999);
+        assert_eq!(l, r);
+        crate::plugin::remove(&crate::plugin::instrument_key("plugtrack"));
     }
 
     #[test]

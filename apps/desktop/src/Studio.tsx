@@ -40,7 +40,7 @@ import { applyEffectPreset, applyInstrumentPreset, effectDevice, FX_PRESETS, ins
 import { PresetPicker } from './StudioPresets';
 import { AppSidebar, Button, Confirm, PadGrid, StepGrid, DeviceChain, DeviceFrame, Knob, EqGraph, EnvelopeGraph, FilterGraph, IconButton, Menu, NumberField, Segmented, Swatches, Switch, PanelLayout, PanelTab, ParamCell, Readout, ParamGrid, Select, SidebarRow, SidebarSearch, SidebarSection, Slider, TapTempo, TOOL_ICONS, ToolbarControls, ToolbarItem, Transport, UndoToast, useKeyboardClaim, AutomationLane, ViewSwitch, type MenuEntry, type PanelSpec, type DeviceEdit } from './ui';
 import { SideNew } from './SideNew';
-import { freshPluginId, newPluginEffect, PluginBlock, pluginEffects, type FoundPlugin, usePluginList, usePlugins } from './StudioPlugin';
+import { dropPluginInstrument, freshPluginId, instrumentKey, newPluginEffect, newPluginInstrument, PluginBlock, PluginBody, pluginEffects, putPluginInstrument, type FoundPlugin, usePluginList, usePlugins } from './StudioPlugin';
 import { statusText } from './notes-state';
 import { dayLabel, timeLabel, weekdayLabel } from './dates';
 import { useFileReview } from './useFileReview';
@@ -995,11 +995,14 @@ function SamplerSection({ track, songPath, onTrack }: { track: Track; songPath: 
  * The chosen track's devices, in the bottom area beside its notes (Shift+Tab switches): the track's own colour and
  * level first, then its instrument, then its effects, left to right in the order the sound goes.
  */
-export function StudioDevice({ track, onTrack, onOpen, proposed, songPath = '', songKey = 'C major', sources = [], returns = [], levelOf, playing = false, plugins = [], onAddPlugin }: {
+export function StudioDevice({ track, onTrack, onOpen, proposed, songPath = '', songKey = 'C major', sources = [], returns = [], levelOf, playing = false, plugins = [], onAddPlugin, instruments = [], onPluginInstrument }: {
   track: Track | null;
   /** The plug-in effects found on this computer, and adding one to the track: why not, or null once added. */
   plugins?: readonly FoundPlugin[];
   onAddPlugin?: (found: FoundPlugin) => Promise<string | null>;
+  /** The plug-in instruments found on this computer, and playing the track on one: why not, or null once it does. */
+  instruments?: readonly FoundPlugin[];
+  onPluginInstrument?: (found: FoundPlugin) => Promise<string | null>;
   /** The peak between this track's devices while playing, in dB: `'@in'` out of the instrument, else after an effect by its id. */
   levelOf?: (key: string) => number | null;
   playing?: boolean;
@@ -1019,21 +1022,25 @@ export function StudioDevice({ track, onTrack, onOpen, proposed, songPath = '', 
 }) {
   // Why the plug-in just picked couldn't be added (it failed to start), shown under Add effect.
   const [pluginNote, setPluginNote] = useState<string | null>(null);
-  const sound = track ? soundOf(track) : null;
-  const base = track && isSynth(track.instrument) ? SOUND_DEFAULTS[track.instrument] : null;
-  const strung = track ? stringOf(track) : null;
+  // The same for a plug-in instrument picked in Swap instrument, shown in the instrument's device.
+  const [swapNote, setSwapNote] = useState<string | null>(null);
+  // A plug-in track plays its plug-in: its own instrument's settings don't show.
+  const own = track && track.kind !== 'plugin' ? track : null;
+  const sound = own ? soundOf(own) : null;
+  const base = own && isSynth(own.instrument) ? SOUND_DEFAULTS[own.instrument] : null;
+  const strung = own ? stringOf(own) : null;
   const setString = (patch: Partial<StringSound>, tag: string) => onTrack((t) => { if (t.instrument !== 'string') return; t.string = { ...STRING_DEFAULTS, ...t.string, ...patch }; }, `string:${tag}`);
-  const struck = track ? malletOf(track) : null;
+  const struck = own ? malletOf(own) : null;
   const setMallet = (patch: Partial<MalletSound>, tag: string) => onTrack((t) => { if (t.instrument !== 'mallet') return; t.mallet = { ...MALLET_DEFAULTS, ...t.mallet, ...patch }; }, `mallet:${tag}`);
-  const keyed = track ? electricOf(track) : null;
+  const keyed = own ? electricOf(own) : null;
   const setElectric = (patch: Partial<ElectricSound>, tag: string) => onTrack((t) => { if (t.instrument !== 'electric') return; t.electric = { ...ELECTRIC_DEFAULTS, ...t.electric, ...patch }; }, `electric:${tag}`);
-  const waved = track ? wavetableOf(track) : null;
+  const waved = own ? wavetableOf(own) : null;
   const setWavetable = (patch: Partial<WavetableSound>, tag: string) => onTrack((t) => { if (t.instrument !== 'wavetable') return; t.wavetable = { ...WAVETABLE_DEFAULTS, ...t.wavetable, ...patch }; }, `wavetable:${tag}`);
   const waveKnob = ({ k, name, log, format }: WaveCell) => (
     <Knob key={k} label={name} value={waved![k]} min={WAVETABLE_RANGE[k].lo} max={WAVETABLE_RANGE[k].hi} step={WAVETABLE_RANGE[k].whole ? 1 : 0.01} scale={log ? 'log' : 'linear'} origin={k === 'envPosition' ? 0 : WAVETABLE_DEFAULTS[k]} reset={WAVETABLE_DEFAULTS[k]} format={format}
       proposed={proposed?.has(`wavetable:${k}`)} onChange={(v) => setWavetable({ [k]: WAVETABLE_RANGE[k].whole ? Math.round(v) : v }, k)} />
   );
-  const kit = track ? kitOf(track) : null;
+  const kit = own ? kitOf(own) : null;
   const set = (k: keyof Sound, v: number) => onTrack((t) => { if (!isSynth(t.instrument)) return; t.sound = { ...(t.sound ?? SOUND_DEFAULTS[t.instrument]), [k]: v }; }, `sound:${k}`);
   const setMany = (patch: Partial<Sound>, tag: string) => onTrack((t) => { if (!isSynth(t.instrument)) return; t.sound = { ...(t.sound ?? SOUND_DEFAULTS[t.instrument]), ...patch }; }, `sound:${tag}`);
   const [pad, setPad] = useState(0);
@@ -1046,7 +1053,8 @@ export function StudioDevice({ track, onTrack, onOpen, proposed, songPath = '', 
   const clipped = useSyncExternalStore(deviceClipboard.subscribe, deviceClipboard.get, deviceClipboard.get);
   if (!track) return <div className="studio-device" aria-label="Device chain" role="region"><p className="studio-dev-note">Add a track from Sounds, on the left, to set how it sounds.</p></div>;
   const fx = track.fx ?? [];
-  const instrumentName = track.kind === 'sampler' ? 'Sampler' : INSTRUMENT_NAMES[track.instrument];
+  const plugged = track.kind === 'plugin' ? track.plugin : undefined;
+  const instrumentName = track.kind === 'sampler' ? 'Sampler' : plugged ? plugged.plugin.name || plugged.plugin.id : INSTRUMENT_NAMES[track.instrument];
   // Every device in the order shown, with the key it folds by, for the overview above the chain.
   const listed: (OverviewDevice & { key: string })[] = [
     ...(track.kind !== 'audio' ? (track.midiFx ?? []).map((e, i) => ({ name: MIDI_EFFECT_NAMES[e.kind], on: e.on, group: 'midi' as const, key: `${track.id}:midi${i}` })) : []),
@@ -1081,7 +1089,10 @@ export function StudioDevice({ track, onTrack, onOpen, proposed, songPath = '', 
         collapsed={folded.has(`${track.id}:instrument`)} onCollapse={fold(`${track.id}:instrument`)}
         lead={track.kind === 'sampler' ? undefined : (
           // Hot-swap (Live 12, 23.2.4): another instrument in its place, right by its name.
-          <Menu label="Swap instrument" entries={INSTRUMENT_CHOICES.map((c): MenuEntry => ({ label: c.label, checked: c.value === track.instrument, run: () => onTrack((t) => { if (t.instrument === c.value) return; t.instrument = c.value; delete t.sound; delete t.kit; delete t.pads; delete t.string; delete t.mallet; delete t.electric; delete t.wavetable; }) }))}
+          <Menu label="Swap instrument" entries={[...INSTRUMENT_CHOICES.map((c): MenuEntry => ({ label: c.label, checked: !plugged && c.value === track.instrument, run: () => onTrack((t) => { if (t.kind !== 'plugin' && t.instrument === c.value) return; dropPluginInstrument(t); t.instrument = c.value; delete t.sound; delete t.kit; delete t.pads; delete t.string; delete t.mallet; delete t.electric; delete t.wavetable; }) })),
+            // Plug-in instruments found on this computer (docs/design/plugins.md), by maker.
+            ...(onPluginInstrument ? instruments.map((p, i): MenuEntry => ({ label: p.name, detail: p.vendor ? `Plug-in by ${p.vendor}` : 'Plug-in', separated: i === 0, checked: plugged?.plugin.file === p.file && plugged.plugin.id === p.id,
+              run: () => { setSwapNote(null); void onPluginInstrument(p).then(setSwapNote); } })) : [])]}
             trigger={<IconButton label="Swap instrument" icon={<Icon d="M5 7h10l-3-3M15 13H5l3 3" />} />} />
         )}
         actions={track.kind === 'sampler' ? undefined : <>
@@ -1093,6 +1104,13 @@ export function StudioDevice({ track, onTrack, onOpen, proposed, songPath = '', 
             onClick={() => onTrack((t) => { if (!isSynth(t.instrument)) return; t.stack = { chains: [{ instrument: t.instrument, ...(t.sound ? { sound: { ...t.sound } } : {}) }] }; })} />}
         </>}>
         <div className="studio-dev-cols">
+          {swapNote && <p className="studio-plugin-note" role="status">{swapNote}</p>}
+          {plugged && (
+            <section className="studio-dev-section studio-dev-col studio-plugin-instrument" aria-label={instrumentName}>
+              <PluginBody id={instrumentKey(track.id)} plugin={plugged.plugin} params={plugged.params} info={plugged.info} proposed={proposed} aim={(p) => `plugin:p${p}`} effect={false}
+                onSet={(id, v) => onTrack((t) => { if (t.plugin) t.plugin.params[String(id)] = v; }, `plugin:p${id}`)} />
+            </section>
+          )}
           {track.kind === 'sampler' && <SamplerSection track={track} songPath={songPath} onTrack={onTrack} />}
           {sound && base && SOUND_GROUPS.filter((g) => track.kind !== 'sampler' || g.name === 'Envelope').map((g) => (
             <section key={g.name} className="studio-dev-section studio-dev-col" data-graph={g.name === 'Filter' || g.name === 'Envelope' || undefined} aria-label={g.name}>
@@ -1510,7 +1528,10 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
   // Plug-in effects (docs/design/plugins.md): each one's program runs while the song has it; a plug-in that now names
   // its parameters differently has the song's names brought up to date.
   const pluginList = usePluginList();
-  usePlugins(song, (fx, info) => change((s) => { for (const e of pluginEffects(s)) if (e.id === fx) e.info = info; }, 'plugin:info'));
+  usePlugins(song, (fx, info) => change((s) => {
+    for (const e of pluginEffects(s)) if (e.id === fx) e.info = info;
+    for (const t of s.tracks) if (t.plugin && instrumentKey(t.id) === fx) t.plugin.info = info;
+  }, 'plugin:info'));
   const undo = useCallback(() => {
     const was = steps.undo.pop();
     if (was === undefined) return;
@@ -2784,6 +2805,12 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
         if (typeof made === 'string') return made;
         setTrack(track.id, (t) => { t.fx = [...(t.fx ?? []), made]; }, 'plugin:add');
         return null;
+      }}
+      instruments={pluginList.instruments} onPluginInstrument={async (found) => {
+        const made = await newPluginInstrument(track.id, found);
+        if (typeof made === 'string') return made;
+        setTrack(track.id, (t) => { putPluginInstrument(t, made); }, 'plugin:instrument');
+        return null;
       }} onTrack={(fn, tag) => setTrack(track.id, fn, tag ? `${tag}:${track.id}` : '')} />
   ) : arrClip?.audio ? (
     <AudioClipDetail clip={arrClip as ArrangeClip & { audio: ClipAudio }} track={track} returns={song.returns ?? []} tempo={song.tempo} songKey={song.key} songPath={songs.page?.path ?? ''}
@@ -3146,6 +3173,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
                   {!t.kind && t.name !== INSTRUMENT_NAMES[t.instrument] && <span className="studio-track-sub">{INSTRUMENT_NAMES[t.instrument]}</span>}
                   {t.frozen && <span className="studio-track-frozen" title="Frozen: it plays its render. Unfreeze it from its menu to edit">Frozen</span>}
                   {t.kind === 'sampler' && <span className="studio-track-sub" title={t.sampler?.file}>{t.sampler ? sampleName(t.sampler.file) : 'No sample'}</span>}
+                  {t.kind === 'plugin' && t.plugin && <span className="studio-track-sub" title={t.plugin.plugin.vendor}>{t.plugin.plugin.name || t.plugin.plugin.id}</span>}
                   {t.kind === 'audio' && armed?.track === t.id && (armed.input !== null
                     ? <button type="button" className="studio-track-sub studio-track-input" title="The sound input this track records: choose another" onClick={(e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); void inputMenu(t, r.left, r.bottom); }}>{armed.input}</button>
                     : <button type="button" className="studio-track-sub studio-track-input" data-problem title={`${armed.problem ?? 'No sound input'}. Choose an input`} onClick={(e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); void inputMenu(t, r.left, r.bottom); }}>No input</button>)}

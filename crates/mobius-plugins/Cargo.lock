@@ -158,6 +158,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "mobius-test-synth"
+version = "0.1.0"
+dependencies = [
+ "clack-extensions",
+ "clack-plugin",
+]
+
+[[package]]
 name = "objc2"
 version = "0.6.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"

@@ -1,0 +1,16 @@
+# A plug-in instrument for testing the host, never shipped: written on clack's gain example (MIT or Apache-2.0, by
+# Adrien Prokopowicz). Each held note plays a sine at its pitch, so the tests can check that notes go in and sound
+# comes out.
+[package]
+name = "mobius-test-synth"
+version = "0.1.0"
+edition = "2024"
+publish = false
+license = "MIT OR Apache-2.0"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+clack-plugin = "0.2"
+clack-extensions = { version = "0.2", features = ["clack-plugin", "audio-ports", "note-ports"] }
