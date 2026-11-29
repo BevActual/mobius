@@ -380,3 +380,35 @@ test('a project update says its health, Mobius can draft one, and the next says 
   await updates.getByRole('alertdialog', { name: 'Delete this update?' }).getByRole('button', { name: 'Delete' }).click();
   await expect.poll(() => saved().updates.length).toBe(1);
 });
+
+test('a project keeps the pieces beside it, and opening it brings them back', async () => {
+  await start();
+  // A list beside the work.
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Tasks');
+  await shell().keyboard.press('Enter');
+  await shell().getByRole('button', { name: 'More for Inbox' }).click();
+  await shell().getByRole('menuitem', { name: 'Show beside' }).click();
+  const piece = shell().getByRole('region', { name: 'Inbox, from Tasks' });
+  await expect(piece).toBeVisible();
+  await openProjects();
+  await newProject('Harbour');
+  await openMenu();
+  await shell().getByRole('menuitem', { name: 'Keep what’s beside with this project' }).click();
+  // Put away, it comes back when the project is opened again.
+  await piece.getByRole('button', { name: 'Put away Inbox' }).click();
+  await expect(piece).toHaveCount(0);
+  await newProject('Quay');
+  await expect(piece).toHaveCount(0);
+  await shell().getByRole('navigation', { name: 'Projects' }).getByRole('button', { name: 'Harbour' }).click();
+  await expect(shell().getByRole('region', { name: 'Harbour' })).toBeVisible();
+  await expect(piece).toBeVisible();
+  // Forgotten, it stays away.
+  await piece.getByRole('button', { name: 'Put away Inbox' }).click();
+  await openMenu();
+  await shell().getByRole('menuitem', { name: 'Forget its piece' }).click();
+  await shell().getByRole('navigation', { name: 'Projects' }).getByRole('button', { name: 'Quay' }).click();
+  await shell().getByRole('navigation', { name: 'Projects' }).getByRole('button', { name: 'Harbour' }).click();
+  await expect(shell().getByRole('region', { name: 'Harbour' })).toBeVisible();
+  await expect(piece).toHaveCount(0);
+});
