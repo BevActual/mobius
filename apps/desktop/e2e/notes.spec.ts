@@ -770,3 +770,22 @@ test('a page shown beside stays as a piece in other apps: it reads as it does, a
   await piece.getByRole('button', { name: 'Put away Groceries' }).click();
   await expect(piece).toHaveCount(0);
 });
+
+test('asked to, Mobius shows a page of notes beside the work, and it stays as the person\'s', async () => {
+  fs.mkdirSync(file('Personal'), { recursive: true });
+  fs.writeFileSync(file('Personal', 'Groceries.md'), '# Groceries\n\n- Milk\n- Bread\n');
+  await start([callsTool('show-note', { path: 'notes/Personal/Groceries.md' }), says(['Groceries is beside you now.'])]);
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Tasks');
+  await shell().keyboard.press('Enter');
+  const composer = shell().getByRole('textbox', { name: 'Message Mobius' });
+  await composer.fill('Show me my groceries note beside this');
+  await composer.press('Enter');
+  // Showing reads the page, so it asks as reading Notes does in this mode.
+  await expect(shell().getByText('Mobius wants to show a page of your notes beside your work')).toBeVisible();
+  await shell().getByRole('button', { name: 'Allow once' }).click();
+  const piece = shell().getByRole('region', { name: 'Groceries, from Notes' });
+  await expect(piece.getByText('Bread')).toBeVisible();
+  await expect(shell().getByRole('log', { name: 'Conversation' }).locator('.msg.assistant')).toHaveText('Groceries is beside you now.', { timeout: 15_000 });
+  await expect(piece).not.toHaveAttribute('data-mobius', /.*/);
+});

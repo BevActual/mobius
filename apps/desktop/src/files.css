@@ -178,3 +178,9 @@
 /* Places: the Trash on its own at the foot; a group's + stays in sight while the group has no places yet. */
 .files-side-trash { margin-top: var(--sp-2); }
 .ui-dock[data-dock="left"] .ui-side-section:has(> .ui-side-list:empty) .side-head .side-actions { opacity: 1; }
+
+/* A file beside any app (pieces round 7): what Space shows of it, fitted to the dock. */
+.file-piece { min-height: 0; max-height: 100%; overflow: auto; padding: var(--sp-2) var(--sp-3); overflow-wrap: anywhere; }
+.file-piece img { display: block; max-width: 100%; height: auto; margin: 0 auto; border-radius: var(--radius-small); }
+.file-piece .files-peek-md { font-size: var(--fs-md); line-height: 1.5; }
+.file-piece .files-peek-none { margin-top: var(--sp-2); }

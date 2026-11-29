@@ -189,6 +189,9 @@ test('Air Traffic Control: a site set to open in a space sends its new tabs ther
   const name = shell().getByRole('textbox', { name: 'Space name' });
   await name.fill('Work');
   await name.press('Enter');
+  // The space's new tab comes a moment after the name is kept and takes the address: typed sooner, it was cleared.
+  await expect(titles()).toHaveText(['New tab']);
+  await expect(address()).toBeFocused();
   await address().fill(fixture.origin + '/second');
   await address().press('Enter');
   await expect(titles()).toHaveText(['Second page']);
