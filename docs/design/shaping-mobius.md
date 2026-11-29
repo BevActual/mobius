@@ -290,8 +290,11 @@ links, then checked against this repo.
 3. **Project rules for code.** Hermes reads AGENTS.md, CLAUDE.md and .cursorrules from the project it works in, and
    scans them for injected instructions first.
    ([context files](https://hermes-agent.nousresearch.com/docs/user-guide/features/context-files))
-   - Mobius's Code app reads none of them.
-   - This is small, and makes Mobius useful on any repository out of the box.
+   - Built (29 November 2026, `crates/mobius-host/src/project_rules.rs`): a message sent from Code with a project open
+     carries the project's name, and the core adds its `AGENTS.md`, `CLAUDE.md` and `.cursorrules` to the turn's
+     instructions (8,000 characters each, 12,000 in all; a link is never followed). Each is scanned first: a file with
+     characters a person cannot see, or words that try to override Mobius's instructions, is left out, and Mobius is
+     told it was. The rules never change what needs the person's approval.
 4. **Bringing Abilities in.** Hermes installs skills from GitHub repositories and hubs, scans each one, and imports
    from Claude Code, Codex and others.
    - Take: "Add from a repository" in the Store, scanned and shown before it is kept.

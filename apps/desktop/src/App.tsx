@@ -330,6 +330,7 @@ export function App() {
   const skills = useSkills();
   const sheets = useSheets(used('sheets'));
   const code = useCode(used('code'));
+  conversation.codeOpen.current = code.project ?? undefined;
   const mail = useMail();
   const chat = useMessages(used('messages'));
   // Messages: while the rail's Mobius space is chosen and none of its channels is open, the page is the space's set-up.
