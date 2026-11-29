@@ -222,6 +222,11 @@ Round 6: **A Notes page.** Show beside on a page in Notes, or Show here on a pag
 app (`NotePiece.tsx`): the page as it reads, kept current, and a line at its foot that goes onto the page's end. Editing
 the page itself stays in Notes, so the same words are never changed in two places at once.
 
+Round 7: **A file from Files.** Show beside on a file in Files keeps it beside any app (`FilePiece` in Files.tsx), as
+Space shows it there: Markdown drawn, other text as it is, a picture fitted. It is read again after each step of a turn
+that changes it and when the window comes back to the front. It is read only; Open in Files goes to its folder, narrowed
+to its name, and it opens in its own app from there.
+
 Not yet: a piece remembered by project.
 
 ## First rounds
@@ -241,7 +246,7 @@ Not yet: a piece remembered by project.
 4. **Ctrl+K › Show here** and **Show beside** in item menus.
 5. **Tests:** e2e for bringing up and putting away, focus that never moves, Esc, Reduce Motion, and a narrow window.
 
-Later rounds: Docs page and Files preview pieces (the Notes page is round 6); projects that remember their pieces; and a piece in the
+Later rounds: a Docs page piece (the Notes page is round 6, a file from Files round 7); projects that remember their pieces; and a piece in the
 Mobius panel's Result slot.
 
 ## Decisions for Andrew

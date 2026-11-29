@@ -1,14 +1,15 @@
 //! Mobius showing something beside the person's work on purpose ("Show me today beside this"): a task list, a day of
-//! the calendar or a mail conversation, as a piece (docs/design/pieces.md). It changes nothing, so each needs only
+//! the calendar, a mail conversation or a page of Notes, as a piece (docs/design/pieces.md). It changes nothing, so each needs only
 //! the reading capability of its app: the person's access level for that app decides it, as for reading it.
 use serde_json::{Value, json};
 
 pub const LIST: &str = "show.list";
 pub const DAY: &str = "show.day";
 pub const THREAD: &str = "show.thread";
+pub const NOTE: &str = "show.note";
 
 pub fn is_show_tool(name: &str) -> bool {
-    matches!(name, LIST | DAY | THREAD)
+    matches!(name, LIST | DAY | THREAD | NOTE)
 }
 
 pub fn tool_descriptions() -> Vec<Value> {
@@ -23,6 +24,9 @@ pub fn tool_descriptions() -> Vec<Value> {
         json!({ "name": THREAD, "capability": "mail.read",
             "description": format!("Show one mail conversation beside the person's work, as a small live panel they can reply from. {tail}"),
             "input_schema": { "type": "object", "properties": { "id": { "type": "string", "description": "The message's id, as mail.list gives it." } }, "required": ["id"] } }),
+        json!({ "name": NOTE, "capability": "notes.read",
+            "description": format!("Show one page of the person's notes beside their work, as a small live panel they can read and add a line to. {tail}"),
+            "input_schema": { "type": "object", "properties": { "path": { "type": "string", "description": "The page's path, as notes.search gives it (notes/<notebook>/<page>.md)." } }, "required": ["path"] } }),
     ]
 }
 
@@ -33,6 +37,19 @@ pub fn day(date: &str) -> Option<String> {
         return Some("today".into());
     }
     chrono::NaiveDate::parse_from_str(date, "%Y-%m-%d").ok().map(|d| d.format("%Y-%m-%d").to_string())
+}
+
+/// A page as Notes names it: its path inside `notes/`, from the path the agent was given (with or without `notes/`).
+pub fn note_path(path: &str) -> Option<String> {
+    let path = path.trim().replace('\\', "/");
+    let path = path.trim_start_matches("./").trim_start_matches('/');
+    let inside = path.strip_prefix("notes/").unwrap_or(path);
+    (inside.ends_with(".md") && inside.contains('/') && !inside.split('/').any(|part| part.is_empty() || part == "..")).then(|| inside.to_owned())
+}
+
+/// A page's title: its first `# ` heading, else its file's name.
+pub fn note_title(path: &str, content: &str) -> String {
+    content.lines().find_map(|l| l.strip_prefix("# ")).map(str::trim).filter(|t| !t.is_empty()).map_or_else(|| path.rsplit('/').next().unwrap_or(path).trim_end_matches(".md").to_owned(), str::to_owned)
 }
 
 #[cfg(test)]
@@ -46,5 +63,16 @@ mod tests {
         assert_eq!(day("2026-02-30"), None);
         assert_eq!(day("tomorrow"), None);
         assert!(tool_descriptions().iter().all(|t| is_show_tool(t["name"].as_str().unwrap())));
+    }
+
+    #[test]
+    fn a_note_is_a_page_inside_notes_with_its_title() {
+        assert_eq!(note_path("notes/Personal/Groceries.md").as_deref(), Some("Personal/Groceries.md"));
+        assert_eq!(note_path(" Personal/Groceries.md ").as_deref(), Some("Personal/Groceries.md"));
+        assert_eq!(note_path("notes/../secrets.md"), None);
+        assert_eq!(note_path("Groceries.md"), None);
+        assert_eq!(note_path("notes/Personal/Groceries.txt"), None);
+        assert_eq!(note_title("Personal/Groceries.md", "---\nx: 1\n---\n# Shopping\n\n- milk\n"), "Shopping");
+        assert_eq!(note_title("Personal/Groceries.md", "- milk\n"), "Groceries");
     }
 }
