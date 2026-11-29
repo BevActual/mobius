@@ -16,6 +16,7 @@ import './projects.css';
 import type { WikiIncoming } from './Wiki';
 import { changeTarget } from './actions';
 import { EmptyState } from './EmptyState';
+import { bringPiecesOf, forgetPiecesOf, keepPiecesWith, projectPieces, usePieces } from './pieces';
 
 /** The empty page's New project opens the sidebar's naming field. */
 const NEW_PROJECT = 'mobius-projects-new';
@@ -108,7 +109,7 @@ export function useProjects() {
     const r = await api?.remove(id).catch(() => null);
     const why = r ? failed(r) : 'Projects are not available here.';
     setProblem(why);
-    if (!why) { setOpenId(null); setAsking(null); }
+    if (!why) { setOpenId(null); setAsking(null); forgetPiecesOf(id); }
     await load();
     return why === null;
   };
@@ -335,6 +336,9 @@ function ProjectHead({ projects, project, summary, lists, onNewThread, onOpenFil
   const asking = projects.asking?.id === project.id ? projects.asking.kind : null;
   const [naming, setNaming] = useState(project.name);
   useEffect(() => { if (asking === 'rename') setNaming(project.name); }, [asking, project.name]);
+  // Pieces kept with the project (pieces.ts): the menu says how many, and offers to forget them.
+  const beside = usePieces().filter((p) => p.by === 'you').length;
+  const [kept, setKept] = useState(() => projectPieces(project.id).length);
   const tools = (
     <>
       <ToolbarControls label="Project">
@@ -344,6 +348,8 @@ function ProjectHead({ projects, project, summary, lists, onNewThread, onOpenFil
         { label: 'Rename…', icon: <ActionIcon action="rename" />, keys: RENAME_KEYS, run: () => projects.ask(project.id, 'rename') },
         { label: 'Show the folder in Files', icon: <ActionIcon action="reveal" />, run: onOpenFiles },
         { label: 'Open memory in Knowledge', icon: <ActionIcon action="open" />, run: onOpenMemory },
+        { label: 'Keep what’s beside with this project', separated: true, disabled: beside === 0, run: () => setKept(keepPiecesWith(project.id)) },
+        ...(kept > 0 ? [{ label: kept === 1 ? 'Forget its piece' : `Forget its ${kept} pieces`, run: () => { forgetPiecesOf(project.id); setKept(0); } }] : []),
         { label: 'Delete project…', icon: <ActionIcon action="delete" />, keys: DELETE_KEYS, danger: true, separated: true, run: () => projects.ask(project.id, 'delete') },
       ]} />
     </>
@@ -708,6 +714,8 @@ function OpenProject({ projects, project: p, conversations, incoming, onOpenThre
   const waiting = threads.filter((t) => (t.info?.waiting ?? 0) > 0);
   const sides = p.sides ?? [];
   const [threadMenu, setThreadMenu] = useState<{ x: number; y: number; id: string; title: string } | null>(null);
+  // Opening the project brings back the pieces kept with it (keyed by project, so once each time it is opened).
+  useEffect(() => { bringPiecesOf(p.id); }, [p.id]);
   return (
     <section className="skills-page project-page" aria-label={p.name}>
       <ProjectHead projects={projects} project={p} lists={lists} summary={projectSummary(p, conversations, made?.length ?? 0, now)}

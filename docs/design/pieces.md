@@ -234,7 +234,10 @@ care, in Docs. Open in Docs goes to it, and the piece is not shown again beside 
 Mobius can show a document too, when asked: `show.doc` takes its path in `docs/` and needs what reading `docs/` needs
 (Docs has no reading tool of its own, so `files.read` on `docs/*`).
 
-Not yet: a piece remembered by project.
+Round 9: **A project remembers its pieces.** In an open project, the Project menu's **Keep what's beside with this
+project** keeps the person's pieces with it (Mobius's own are not kept: they came for one turn), and opening the project
+again brings them back beside the work, with any already there. **Forget its pieces** lets them go; deleting the project
+does too. They are kept in this window's storage, as the open pieces are.
 
 ## First rounds
 
@@ -253,7 +256,7 @@ Not yet: a piece remembered by project.
 4. **Ctrl+K › Show here** and **Show beside** in item menus.
 5. **Tests:** e2e for bringing up and putting away, focus that never moves, Esc, Reduce Motion, and a narrow window.
 
-Later rounds: projects that remember their pieces; and a piece in the
+Later rounds: a piece in the
 Mobius panel's Result slot.
 
 ## Decisions for Andrew

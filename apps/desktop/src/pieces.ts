@@ -105,6 +105,31 @@ export function showPiece(kind: PieceKind, item: string, by: OpenPiece['by'] = '
   const shown = kind === 'calendar.day' && item === isoToday() ? 'today' : item;
   set(withPiece(pieces, { kind, item: shown, by, ...(title ? { title } : {}) }));
 }
+/**
+ * A project remembers the pieces beside it (docs/design/pieces.md, How you use pieces): the person keeps what is
+ * beside them with the project, and opening the project brings those back. Mobius's own pieces are not kept: they
+ * were brought for one turn's work.
+ */
+const projectKey = (id: string) => `mobius.pieces.project.${id}`;
+export function projectPieces(id: string): OpenPiece[] {
+  try { return parsePieces(localStorage.getItem(projectKey(id))); } catch { return []; }
+}
+/** What is beside the person now, kept with the project; how many. */
+export function keepPiecesWith(id: string): number {
+  const mine = pieces.filter((p) => p.by === 'you');
+  try { localStorage.setItem(projectKey(id), JSON.stringify(mine)); } catch { /* Not kept. */ }
+  return mine.length;
+}
+export function forgetPiecesOf(id: string): void {
+  try { localStorage.removeItem(projectKey(id)); } catch { /* Nothing kept. */ }
+}
+/** Opening the project: its pieces come beside the work, with any already there (the oldest go past the limit). */
+export function bringPiecesOf(id: string): void {
+  const kept = projectPieces(id);
+  if (kept.length === 0) return;
+  set(kept.reduce((open, p) => withPiece(open, { ...p, by: 'you' }), pieces));
+}
+
 export function putAway(kind: PieceKind, item: string): void {
   set(pieces.filter((o) => pieceKey(o) !== pieceKey({ kind, item })));
 }
