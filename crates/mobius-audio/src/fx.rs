@@ -466,6 +466,8 @@ enum Kind {
     AutoPan(Box<AutoPan>),
     /// Drum Buss (29.12); its drive, transients and boom rest in `rest`.
     Buss(Box<crate::buss::Buss>),
+    /// Echo (29.14); its feedback, reverb and mod delay rest in `rest`.
+    Echo(Box<crate::echo::Echo>),
 }
 
 /// Where a cable goes: a part's sound in (its first or second input), or one of its settings.
@@ -933,6 +935,11 @@ impl Device {
                     rest = [num(p, "drive", 0.2).clamp(0.0, 1.0), num(p, "transients", 0.0).clamp(-1.0, 1.0), num(p, "boom", 0.0).clamp(0.0, 1.0)];
                     Kind::Buss(Box::new(crate::buss::Buss::new(p, rate)))
                 }
+                "echo" => {
+                    rest = [num(p, "feedback", 0.5).clamp(0.0, 1.0), num(p, "reverb", 0.0).clamp(0.0, 1.0), num(p, "modDelay", 0.0).clamp(0.0, 1.0)];
+                    *seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                    Kind::Echo(Box::new(crate::echo::Echo::new(p, seconds_per_beat, rate, *seed)))
+                }
                 _ => return None,
             };
             ids.push(id);
@@ -995,7 +1002,7 @@ impl Device {
             }
             for p in &mut parts {
                 // A compressor always sends two channels on, as browsers make it.
-                if matches!(p.kind, Kind::Reverb(_) | Kind::Pan { .. } | Kind::Compressor(_) | Kind::Gate(_) | Kind::Limiter(_) | Kind::AutoPan(_) | Kind::Buss(_)) {
+                if matches!(p.kind, Kind::Reverb(_) | Kind::Pan { .. } | Kind::Compressor(_) | Kind::Gate(_) | Kind::Limiter(_) | Kind::AutoPan(_) | Kind::Buss(_) | Kind::Echo(_)) {
                     p.stereo = true;
                 }
             }
@@ -1290,6 +1297,13 @@ impl Device {
                     out[1][i] = b;
                 }
             }
+            Kind::Echo(echo) => {
+                for i in 0..n {
+                    let (a, b) = echo.process((ins[0][0][i], ins[0][1][i]), [param(0, i), param(1, i), param(2, i)], rate);
+                    out[0][i] = a;
+                    out[1][i] = b;
+                }
+            }
             Kind::Buss(buss) => {
                 for i in 0..n {
                     let (a, b) = buss.process((ins[0][0][i], ins[0][1][i]), [param(0, i), param(1, i), param(2, i)]);
@@ -1458,6 +1472,25 @@ fn builtin(e: &Value) -> Option<Value> {
             (
                 vec![part("in", "input", serde_json::json!({})), part("pan", "autopan", settings), part("out", "output", serde_json::json!({}))],
                 vec![["in", "pan"], ["pan", "out"]],
+            )
+        }
+        // Live 12's Echo (29.14): Input, the echoes, Output, then Dry/Wet with what came in.
+        "echo" => {
+            let mut settings = e.clone();
+            if let Some(o) = settings.as_object_mut() {
+                o.remove("id");
+                o.remove("kind");
+            }
+            (
+                vec![
+                    part("in", "input", serde_json::json!({})),
+                    part("input", "gain", serde_json::json!({ "gain": 10f64.powf(n("input", 0.0).clamp(-24.0, 12.0) / 20.0) })),
+                    part("echo", "echo", settings),
+                    part("output", "gain", serde_json::json!({ "gain": 10f64.powf(n("output", 0.0) / 20.0) })),
+                    part("mix", "mix", serde_json::json!({ "amount": n("mix", 0.5) })),
+                    part("out", "output", serde_json::json!({})),
+                ],
+                vec![["in", "mix.dry"], ["in", "input"], ["input", "echo"], ["echo", "output"], ["output", "mix.wet"], ["mix", "out"]],
             )
         }
         // Live 12's Drum Buss (29.12): Trim, the drum processing, Output, then Dry/Wet with what came in.
@@ -1856,7 +1889,9 @@ impl Chain {
                 ("beatrepeat", "volume") => ("repeat", "volume", Scale::Db),
                 ("autopan", "amount" | "rate" | "shape") => ("pan", setting, Scale::Same),
                 ("drumbuss", "drive" | "transients" | "boom") => ("buss", setting, Scale::Same),
-                ("drumbuss", "output") => ("output", "gain", Scale::Db),
+                ("drumbuss" | "echo", "output") => ("output", "gain", Scale::Db),
+                ("echo", "feedback" | "reverb" | "modDelay") => ("echo", setting, Scale::Same),
+                ("echo", "mix") => ("mix", "amount", Scale::Same),
                 ("drumbuss", "mix") => ("mix", "amount", Scale::Same),
                 _ => return None,
             },
@@ -1871,6 +1906,9 @@ impl Chain {
             (Kind::Repeat(_), "chance") => Slot::Rest(0),
             (Kind::Repeat(_), "decay") => Slot::Rest(1),
             (Kind::Repeat(_), "volume") => Slot::Rest(2),
+            (Kind::Echo(_), "feedback") => Slot::Rest(0),
+            (Kind::Echo(_), "reverb") => Slot::Rest(1),
+            (Kind::Echo(_), "modDelay") => Slot::Rest(2),
             (Kind::Buss(_), "drive") => Slot::Rest(0),
             (Kind::Buss(_), "transients") => Slot::Rest(1),
             (Kind::Buss(_), "boom") => Slot::Rest(2),
@@ -2367,6 +2405,67 @@ mod tests {
             let fx = [json!({ "id": "x", "kind": kind })];
             assert!(Chain::new(&fx, RATE, 0.5, false).unwrap().aim(&fx, "x", setting, 0.5).is_some(), "{kind} {setting}");
         }
+    }
+
+    #[test]
+    fn echo_repeats_at_its_times_ping_pongs_and_its_settings_can_be_moved() {
+        // A click, then silence: at 120 bpm (0.5 s a beat) a 1/8 echo (2 sixteenths) comes 0.25 s later.
+        let mut input = vec![0.0f32; 48_000];
+        input[0] = 1.0;
+        let echo = |fx: Value| {
+            let mut chain = Chain::new(std::slice::from_ref(&fx), RATE, 0.5, false).unwrap();
+            let (mut l, mut r) = (input.clone(), input.clone());
+            chain.process(&mut l, &mut r, f64::from(RATE));
+            (l, r)
+        };
+        let peak_at = |x: &[f32], from: usize, to: usize| (from..to).max_by(|a, b| x[*a].abs().total_cmp(&x[*b].abs())).unwrap();
+        let (l, _) = echo(json!({ "id": "e", "kind": "echo", "left": 2, "filter": false, "feedback": 0.5, "mix": 1 }));
+        let first = peak_at(&l, 100, 18_000);
+        assert!((first as i64 - 12_000).abs() < 50, "{first}");
+        // The next repeat half as loud, again 0.25 s on.
+        let second = peak_at(&l, 18_000, 30_000);
+        assert!((second as i64 - 24_000).abs() < 80 && l[second].abs() < l[first].abs() * 0.7, "{second}");
+        // Free time in milliseconds.
+        let (l, _) = echo(json!({ "id": "e", "kind": "echo", "sync": false, "leftMs": 100, "filter": false, "mix": 1 }));
+        assert!((peak_at(&l, 100, 9_000) as i64 - 4_800).abs() < 50);
+        // Ping Pong: the first echo on the left, the next on the right.
+        let (l, r) = echo(json!({ "id": "e", "kind": "echo", "mode": "pingpong", "left": 2, "filter": false, "feedback": 0.8, "mix": 1 }));
+        let a = 11_900..12_100;
+        let b = 23_900..24_100;
+        let level = |x: &[f32], w: std::ops::Range<usize>| x[w].iter().fold(0.0f32, |m, v| m.max(v.abs()));
+        assert!(level(&l, a.clone()) > 5.0 * level(&r, a.clone()));
+        assert!(level(&r, b.clone()) > 5.0 * level(&l, b));
+        assert!(l.iter().chain(&r).all(|v| v.is_finite()));
+        // Full feedback with reverb, noise and wobble stays bounded.
+        let (l, _) = echo(json!({ "id": "e", "kind": "echo", "feedback": 1, "reverb": 1, "reverbAt": "feedback", "noise": 1, "wobble": 1, "modDelay": 1, "x4": true, "mix": 1 }));
+        assert!(l.iter().all(|v| v.is_finite() && v.abs() < 8.0));
+        // Below full feedback the echoes die away, even ping-ponging through resonant filters with a room in the loop.
+        let tone: Vec<f32> = (0..48_000 * 6).map(|i| if i < 24_000 { ((TAU * 330.0 * f64::from(i) / f64::from(RATE)).sin() * 0.5) as f32 } else { 0.0 }).collect();
+        let mut chain = Chain::new(&[json!({ "id": "e", "kind": "echo", "mode": "pingpong", "left": 3, "feedback": 0.6, "hp": 200, "lp": 5000, "hpRes": 0.5, "lpRes": 0.5, "reverb": 0.5, "reverbAt": "feedback", "mix": 1 })], RATE, 0.5, false).unwrap();
+        let (mut l, mut r) = (tone.clone(), tone);
+        chain.process(&mut l, &mut r, f64::from(RATE));
+        assert!(rms(&l[48_000 * 5..]) < 0.25 * rms(&l[24_000..48_000]), "{} {}", rms(&l[48_000 * 5..]), rms(&l[24_000..48_000]));
+        for setting in ["feedback", "reverb", "modDelay", "output", "mix"] {
+            let fx = [json!({ "id": "e", "kind": "echo" })];
+            assert!(Chain::new(&fx, RATE, 0.5, false).unwrap().aim(&fx, "e", setting, 0.5).is_some(), "{setting}");
+        }
+    }
+
+    #[test]
+    fn echo_ducks_under_its_input_and_its_gate_keeps_quiet_sound_out() {
+        let tone: Vec<f32> = (0..48_000).map(|i| ((TAU * 220.0 * f64::from(i) / f64::from(RATE)).sin() * 0.5) as f32).collect();
+        let run = |fx: Value, input: &[f32]| {
+            let mut chain = Chain::new(std::slice::from_ref(&fx), RATE, 0.5, false).unwrap();
+            let (mut l, mut r) = (input.to_vec(), input.to_vec());
+            chain.process(&mut l, &mut r, f64::from(RATE));
+            l
+        };
+        let open = run(json!({ "id": "e", "kind": "echo", "left": 2, "mix": 1 }), &tone);
+        let ducked = run(json!({ "id": "e", "kind": "echo", "left": 2, "mix": 1, "duck": true, "duckThreshold": -40 }), &tone);
+        assert!(rms(&ducked[24_000..]) < 0.5 * rms(&open[24_000..]));
+        let quiet: Vec<f32> = tone.iter().map(|v| v * 0.01).collect();
+        let gated = run(json!({ "id": "e", "kind": "echo", "left": 2, "mix": 1, "gate": true, "gateThreshold": -20 }), &quiet);
+        assert!(rms(&gated[24_000..]) < 1e-4);
     }
 
     #[test]
