@@ -3690,11 +3690,20 @@ impl Bridge {
                 _ => Err("a skill and a version are needed".to_owned()),
             },
             "remove" => text(0).ok_or_else(|| "a skill is needed".to_owned()).and_then(|n| s.remove(n)),
+            // Skills other agents keep on this computer (Claude Code, Codex, Hermes), and bringing one in.
+            "found" => {
+                let have: Vec<String> = s.list().ok().and_then(|v| v.as_array().cloned()).unwrap_or_default().iter().filter_map(|k| k["name"].as_str().map(str::to_owned)).collect();
+                Ok(crate::skills_found::home().map_or_else(|| json!([]), |home| crate::skills_found::found(&home, &have)))
+            }
+            "bringIn" => match (text(0), text(1), crate::skills_found::home()) {
+                (Some(from), Some(folder), Some(home)) => crate::skills_found::take(&home, from, folder).and_then(|t| s.install(&t)),
+                _ => Err("that skill is not there".to_owned()),
+            },
             _ => return json!({ "ok": false, "message": "unknown" }),
         };
         match result {
             Ok(value) => {
-                if matches!(method, "save" | "create" | "install" | "restore" | "remove") {
+                if matches!(method, "save" | "create" | "install" | "restore" | "remove" | "bringIn") {
                     (self.emit)("mobius:skills-changed", json!({ "name": value.get("name").or_else(|| value.get("removed")), "by": "person" }));
                 }
                 value

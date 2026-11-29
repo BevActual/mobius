@@ -1359,6 +1359,10 @@ export interface MobiusBridge {
     install(text: string): Promise<{ name: string; text: string; modified: number } | NotesFailure>;
     restore(name: string, version: number): Promise<{ name: string; modified: number } | NotesFailure>;
     remove(name: string): Promise<{ removed: string } | NotesFailure>;
+    /** Skills other agents keep on this computer (Claude Code, Codex, Hermes), with why any cannot be brought in. */
+    found?(): Promise<FoundSkill[] | NotesFailure>;
+    /** Brings one of those in as an Ability, by where it is from and its folder there. */
+    bringIn?(from: string, folder: string): Promise<{ name: string; text: string; modified: number } | NotesFailure>;
     onChanged(listener: (change: { name: string | null; by: string }) => void): () => void;
   };
   /** The Photo app: albums in `photos/`, each photo's edits beside it as `<photo>.edits.json`. Only the Tauri shell has it. */
@@ -2339,3 +2343,16 @@ export interface ProjectUpdateText { health: ProjectHealth; text: string; done?:
 export interface ProjectDetails { status?: ProjectStatus | ''; target?: string; list?: string }
 /** A bot asked from a project thread to do something in a side thread of its own, and what it reported back. */
 export interface ProjectSide { conversation: string; parent: string; bot: string; botName: string; ask: string; report?: string | null }
+
+/** A skill another agent keeps on this computer. */
+export interface FoundSkill {
+  /** Claude Code, Codex or Hermes. */
+  from: string;
+  folder: string;
+  name: string;
+  description: string;
+  /** One by this name is already in Abilities. */
+  here: boolean;
+  /** Why it cannot be brought in (it tries to steer Mobius, or has no name or description). */
+  problem?: string;
+}

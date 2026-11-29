@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { ConnectorStatus } from '@mobius/shared';
-import { InstallDialog } from './Skills';
+import { BringInDialog, InstallDialog } from './Skills';
 import type { SkillsState } from './useSkills';
 import { APPS, CORE_APPS, isInstalled, isListed, withApp, type AppId, type AppInfo } from './apps';
 import { APP_ICONS } from './Rail';
@@ -229,9 +229,11 @@ export function SkillList({ skills }: { skills: SkillsState }) {
   );
 }
 
-/** The toolbar's controls while Skills shows: New skill, Install a skill, and for an open skill Run and Delete. */
+/** The toolbar's controls while Skills shows: New skill, Install a skill, From other agents, and for an open skill Run
+ * and Delete. */
 export function SkillsToolbar({ skills, onRun }: { skills: SkillsState; onRun: (name: string) => void }) {
   const [shared, setShared] = useState<string | null>(null);
+  const [bringing, setBringing] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
   const pick = () => picker.current?.click();
 
@@ -244,6 +246,8 @@ export function SkillsToolbar({ skills, onRun }: { skills: SkillsState; onRun: (
       <button type="button" className="strip-btn abl-tool" onClick={pick} disabled={!skills.available} title="Install a skill from a file"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v8M6.5 8.5 10 12l3.5-3.5M4.5 13.5v2h11v-2" /></svg><span>Install a skill…</span></button>
       <input ref={picker} type="file" accept=".md,text/markdown,text/plain" hidden aria-label="Choose a SKILL.md" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void f.text().then(setShared); }} />
       {shared !== null && <InstallDialog text={shared} skills={skills} onClose={() => setShared(null)} />}
+      {window.mobius.skills?.found && <button type="button" className="strip-btn abl-tool" onClick={() => setBringing(true)} disabled={!skills.available} title="Bring in skills from Claude Code, Codex or Hermes on this computer"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 6.5h5l1.5 1.5h6.5v7.5h-13z" /><path d="M10 9.5v4M8 11.5h4" /></svg><span>From other agents…</span></button>}
+      {bringing && <BringInDialog onClose={() => setBringing(false)} />}
     </ToolbarControls>
   );
 }

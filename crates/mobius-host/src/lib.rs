@@ -17,6 +17,7 @@ pub mod memory;
 pub mod wiki;
 pub mod project_rules;
 pub mod projects;
+pub mod skills_found;
 pub mod code_preview;
 pub mod code_tests;
 pub mod code_watch;
