@@ -4,7 +4,7 @@
 #   - moss-tts-server from openmoss (Apache-2.0), for MOSS-SoundEffect v2 one-shots and foley.
 # Both run on GGML (MIT); openmoss hosts its text encoder through llama.cpp (MIT). No Python anywhere.
 #
-# A pull request that changes this workflow builds everything: the CPU build on Linux, which starts both servers once,
+# A pull request that changes this workflow builds everything: the CPU build on Linux, which runs both servers once,
 # and the CUDA and Vulkan builds on Windows. Run it by hand (Actions > Sound > Run workflow) to sign the Windows
 # builds and publish them as a prerelease that is never Latest. Each publish waits for Andrew's word, as voice-x.y.z
 # does. The CUDA build uses CUDA 12.4, so it runs with the cudart-llama-bin-win-cuda-12.4 runtime that Mobius already
@@ -52,15 +52,14 @@ jobs:
           # moss-tts-server says how it is used (on stderr) and exits cleanly.
           moss/build/moss-tts-server --help > moss-help.txt 2>&1
           grep -q -- '--model' moss-help.txt
-          # ace-server starts with no models and answers /health.
+          # ace-server runs, looks in its models folder and says plainly that there is nothing there. Starting it with
+          # a model and making a take is step 3's, once the models are downloaded (docs/design/sample-generation.md).
           mkdir -p empty
-          ace/build/ace-server --models "$PWD/empty" --host 127.0.0.1 --port 18321 > ace.log 2>&1 &
-          for _ in $(seq 1 60); do
-            if curl -sf http://127.0.0.1:18321/health; then kill %1; exit 0; fi
-            sleep 1
-          done
+          if ace/build/ace-server --models "$PWD/empty" --host 127.0.0.1 --port 18321 > ace.log 2>&1; then
+            cat ace.log; echo "ace-server started with no models"; exit 1
+          fi
           cat ace.log
-          exit 1
+          grep -q 'no GGUF models found' ace.log
 
   windows:
     strategy:
