@@ -519,6 +519,15 @@ export function soundChanges(was: Track | undefined, now: Track): SoundChange[] 
       if (JSON.stringify(o) !== JSON.stringify(e)) out.push({ key: `fx:${e.id}`, text: `changed ${name}` });
       continue;
     }
+    if (e.kind === 'plugin' || o.kind === 'plugin') {
+      if (e.kind === 'plugin' && o.kind === 'plugin') {
+        for (const p of e.info) {
+          const was = o.params[String(p.id)], now = e.params[String(p.id)];
+          if (was !== now) out.push({ key: `fx:${e.id}:p${p.id}`, text: `${e.plugin.name} ${p.name} ${was ?? '–'} → ${now ?? '–'}` });
+        }
+      }
+      continue;
+    }
     if (e.kind === 'device' || o.kind === 'device') {
       if (e.kind === 'device' && o.kind === 'device') out.push(...deviceChanges(e.id, o.device, e.device));
       continue;
@@ -534,7 +543,7 @@ export function soundChanges(was: Track | undefined, now: Track): SoundChange[] 
 }
 
 /** An effect's name: a built-in's, or a device's own. */
-export const effectName = (e: Effect): string => (e.kind === 'device' ? e.device.name : e.kind === 'stack' ? 'Stack' : EFFECT_NAMES[e.kind]);
+export const effectName = (e: Effect): string => (e.kind === 'device' ? e.device.name : e.kind === 'stack' ? 'Stack' : e.kind === 'plugin' ? e.plugin.name : EFFECT_NAMES[e.kind]);
 
 /** A device setting as it reads on its knob, from its unit: 2.4 kHz, −6.0 dB, 0.75 beats, 120 ms, or a share. */
 export function deviceSettingText(range: { lo: number; hi: number; unit?: string }, v: number): string {

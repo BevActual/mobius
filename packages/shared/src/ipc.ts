@@ -1479,6 +1479,16 @@ export interface MobiusBridge {
      *  `Exports/<name> stems` (Live's All Individual Tracks). Silent tracks have no file. */
     /** Music's Make place: `takes` sounds made from words by the sound server (`soundUrl`), saved as WAVs in the song's
      *  `Samples/Made` folder. `setup` says no server answered, so the window can offer the address. */
+    /** Plug-ins found on this computer (docs/design/plugins.md): each file's plug-ins, and files that couldn't be read.
+     *  `fresh` reads every file again. */
+    plugins?(fresh?: boolean): Promise<{ ok: true; plugins: { file: string; id: string; name: string; vendor: string; version: string; features: string[] }[]; broken: { file: string; message: string }[] } | { ok: false; message: string }>;
+    /** Starts plug-in effect `fx`'s program, restoring `state` (base64). `missing`: its file isn't on this computer. */
+    pluginStart?(fx: string, file: string, id: string, state?: string): Promise<{ ok: true; name: string; params: { id: number; name: string; module: string; min: number; max: number; default: number; value: number; stepped: boolean; automatable: boolean }[]; latency: number } | { ok: false; message: string; missing?: boolean }>;
+    /** Plug-in effect `fx`'s own state, as base64 for the song. */
+    pluginSave?(fx: string): Promise<{ ok: true; state: string } | { ok: false; message: string }>;
+    pluginStop?(fx: string): Promise<{ ok: true } | { ok: false; message: string }>;
+    /** How each effect's plug-in is doing. */
+    pluginStatus?(fx: string[]): Promise<{ ok: true; status: Record<string, 'absent' | 'running' | 'late' | 'stopped'> } | { ok: false; message: string }>;
     makeSound?(path: string, ask: { prompt: string; seconds: number; takes: number; seed: number }): Promise<{ ok: true; files: string[] } | { ok: false; message: string; setup?: boolean; files?: string[] }>;
     renderStems?(path: string, name: string, song?: unknown, format?: string): Promise<{ ok: true; path: string; saved: string; files: { file: string; peakDb: number; over: boolean; clipped?: boolean }[] } | NotesFailure>;
     /** Where playback is, about 30 times a second while playing: each track's level and `master`'s, in dB. */

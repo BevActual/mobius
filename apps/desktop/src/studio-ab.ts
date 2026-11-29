@@ -6,9 +6,9 @@ import { EFFECT_FLAGS, EFFECT_PARAMS, EFFECT_WORDS, newEffect, type Effect, type
  * values). Switching swaps them; Copy puts the shown state into the other.
  */
 
-type Builtin = Exclude<Effect, { kind: 'device' } | { kind: 'stack' }>;
+type Builtin = Exclude<Effect, { kind: 'device' } | { kind: 'stack' } | { kind: 'plugin' }>;
 
-export const hasAb = (e: Effect): e is Builtin => e.kind !== 'device' && e.kind !== 'stack';
+export const hasAb = (e: Effect): e is Builtin => e.kind !== 'device' && e.kind !== 'stack' && e.kind !== 'plugin';
 
 /** The settings A/B swaps: an effect's numbers, words and switches (not its id, on/off or sidechain). */
 const keysOf = (kind: EffectKind) => [...Object.keys(EFFECT_PARAMS[kind]), ...Object.keys(EFFECT_WORDS[kind] ?? {}), ...Object.keys(EFFECT_FLAGS[kind] ?? {})];
