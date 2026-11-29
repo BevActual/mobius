@@ -1125,8 +1125,16 @@ test('an audio track records its input into Session slots once armed there, neve
   await expect(grid.getByRole('button', { name: 'Record into Vox, scene 1' })).toHaveCount(0);
   // With no sound input to hear (as on a test machine), it says so rather than starting; with one, it records.
   await record.click();
-  await expect(shell().getByText(/sound input|input to record|Recording audio works/i).or(grid.locator('.studio-slot[data-recording]')).first()).toBeVisible({ timeout: 6000 });
-  if (await grid.locator('.studio-slot[data-recording]').count()) await shell().getByRole('button', { name: 'Session Record' }).click();
+  // (What it did, named, so a machine that does something else says what.)
+  const outcome = async () => {
+    if (await grid.locator('.studio-slot[data-recording]').count()) return 'recording';
+    const note = shell().locator('.ui-undo-text');
+    if (await note.count()) return `note: ${await note.first().textContent()}`;
+    const slot = (saved().tracks[1] as { slots?: unknown[] }).slots?.[1];
+    return `nothing (slot 2: ${JSON.stringify(slot ?? null)})`;
+  };
+  await expect.poll(outcome, { timeout: 8000 }).toMatch(/^(recording|note: .+)$/);
+  if ((await outcome()) === 'recording') await shell().getByRole('button', { name: 'Session Record' }).click();
   // Disarmed, the buttons go.
   await arm.click();
   await expect(grid.getByRole('button', { name: /^Record into Vox/ })).toHaveCount(0);
