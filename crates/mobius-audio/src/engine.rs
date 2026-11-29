@@ -431,7 +431,13 @@ pub(crate) struct Keys {
     armed: Arc<Mutex<Option<(crate::song::Track, crate::sampler::Samplers)>>>,
     /// Told when a key is pressed (off the audio thread), so whoever reports the position starts while stopped.
     pressed: Arc<Mutex<Option<Pressed>>>,
+    /// The pitches each key held is sounding through the armed track's MIDI effects (30), so lifting it lifts them,
+    /// and how many keys have been pressed, for Random's turns.
+    held: Arc<Mutex<Held>>,
 }
+
+/// Each key held and the pitches it sounds, and how many keys have been pressed.
+type Held = (std::collections::HashMap<u8, Vec<u8>>, usize);
 
 /// Called when a keyboard's key is pressed.
 pub type Pressed = Arc<dyn Fn() + Send + Sync>;
@@ -443,17 +449,31 @@ impl Keys {
 
     /// `pitch` pressed `at` on the armed track (nothing when none is armed).
     pub(crate) fn press(&self, pitch: u8, velocity: f64, at: std::time::Instant) -> Result<(), String> {
-        let note = match lock(&self.armed).as_ref() {
-            Some((track, samplers)) => note_of(track, samplers, pitch, velocity.clamp(0.0, 1.0), crate::voice::HELD_SECONDS),
-            None => return Ok(()),
+        let notes = {
+            let armed = lock(&self.armed);
+            let Some((track, samplers)) = armed.as_ref() else { return Ok(()) };
+            // Through the track's MIDI effects first, as its notes go (a chord sounds every key of it).
+            let fx = crate::midifx::read(&track.midi_fx);
+            let keys = if fx.is_empty() {
+                vec![(pitch, velocity.clamp(0.0, 1.0))]
+            } else {
+                let mut held = lock(&self.held);
+                let out = crate::midifx::live(&fx, pitch, velocity.clamp(0.0, 1.0), held.1);
+                held.1 += 1;
+                held.0.insert(pitch, out.iter().map(|(p, _)| *p).collect());
+                out
+            };
+            keys.into_iter().map(|(p, v)| (p, note_of(track, samplers, p, v, crate::voice::HELD_SECONDS))).collect::<Vec<_>>()
         };
-        let shots = match note {
-            Note::Hit(hit, gains) => vec![Oneshot::Hit(hit, gains)],
-            Note::Voices(voices) => voices.into_iter().enumerate().map(|(k, (voice, gains))| Oneshot::Press { key: pitch, voice, gains, wait: 0, layer: k > 0 }).collect(),
-            Note::Sample(voice, gains, cuts) => vec![Oneshot::Sample { key: pitch, voice, gains, wait: 0, cuts }],
-        };
-        for shot in shots {
-            self.send(Command::Played(shot, at))?;
+        for (key, note) in notes {
+            let shots = match note {
+                Note::Hit(hit, gains) => vec![Oneshot::Hit(hit, gains)],
+                Note::Voices(voices) => voices.into_iter().enumerate().map(|(k, (voice, gains))| Oneshot::Press { key, voice, gains, wait: 0, layer: k > 0 }).collect(),
+                Note::Sample(voice, gains, cuts) => vec![Oneshot::Sample { key, voice, gains, wait: 0, cuts }],
+            };
+            for shot in shots {
+                self.send(Command::Played(shot, at))?;
+            }
         }
         let told = lock(&self.pressed).clone();
         if let Some(told) = told {
@@ -464,7 +484,11 @@ impl Keys {
 
     /// `pitch` lifted `at`.
     pub(crate) fn lift(&self, pitch: u8, at: std::time::Instant) -> Result<(), String> {
-        self.send(Command::Played(Oneshot::Lift { key: pitch, wait: 0 }, at))
+        let keys = lock(&self.held).0.remove(&pitch).unwrap_or_else(|| vec![pitch]);
+        for key in keys {
+            self.send(Command::Played(Oneshot::Lift { key, wait: 0 }, at))?;
+        }
+        Ok(())
     }
 }
 
@@ -562,7 +586,7 @@ impl Engine {
         let (trash_in, trash) = rtrb::RingBuffer::new(64);
         let shared = Arc::new(Shared::new());
         let audio = AudioSide { commands: consumer, trash: trash_in, shared: Arc::clone(&shared), playing: None, oneshots: Oneshots::default(), rate: f64::from(sample_rate), watch_turn: 0, left: vec![0.0; MAX_BLOCK], right: vec![0.0; MAX_BLOCK], input: None, in_left: vec![0.0; MAX_BLOCK], in_right: vec![0.0; MAX_BLOCK], monitor: None, take: None, take_started: false, held: vec![(0.0, 0.0, 0.0); MAX_METERS + 1] };
-        let keys = Keys { commands: Arc::new(Mutex::new(commands)), armed: Arc::new(Mutex::new(None)), pressed: Arc::new(Mutex::new(None)) };
+        let keys = Keys { commands: Arc::new(Mutex::new(commands)), armed: Arc::new(Mutex::new(None)), pressed: Arc::new(Mutex::new(None)), held: Arc::new(Mutex::new((std::collections::HashMap::new(), 0))) };
         let engine = Engine { keys, midi: Mutex::new(None), trash: Mutex::new(trash), shared, tracks: Mutex::new(Vec::new()), session: Mutex::new(Vec::new()), how: Mutex::new(Playing::default()), watching: Mutex::new(None), heard: Mutex::new(None), sample_rate, device, _stream: None, input: Mutex::new(None), take: Mutex::new(None) };
         (engine, audio)
     }

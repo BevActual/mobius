@@ -326,6 +326,36 @@ test('effects are added to a track, switched off and moved, kept in the song', a
   await expect(device.getByRole('region', { name: 'Oscillator' })).toBeVisible();
 });
 
+test('MIDI effects go before the instrument: Chord and Scale added, set, dragged from the Browser and removed, kept in the song (Live 12, 30)', async () => {
+  fs.writeFileSync(file(), JSON.stringify({ ...SONG, tracks: [...SONG.tracks, BASS] }));
+  await start();
+  const device = await openDevice('Keys');
+  const midi = device.getByRole('region', { name: 'MIDI effects' });
+  const fx = (n = 0) => (saved().tracks[n] as { midiFx?: { kind: string; shifts?: { shift: number }[]; base?: number; notes?: number[]; on?: boolean }[] }).midiFx;
+  await midi.getByRole('button', { name: 'Add MIDI effect' }).click();
+  await shell().getByRole('menuitem', { name: /^Chord/ }).click();
+  // A new Chord plays a major triad: a third and a fifth over each note.
+  await expect.poll(() => fx()?.[0]?.shifts).toEqual([{ shift: 4, velocity: 1 }, { shift: 7, velocity: 1 }]);
+  await midi.getByRole('slider', { name: 'Shift 3' }).focus();
+  for (let i = 0; i < 12; i++) await shell().keyboard.press('ArrowUp');
+  await expect.poll(() => fx()?.[0]?.shifts?.map((x) => x.shift)).toEqual([4, 7, 12]);
+  // A Scale from the Browser's MIDI Effects, dropped on the track, starts in the song's key (A minor).
+  await shell().getByRole('region', { name: 'Library' }).getByRole('button', { name: 'MIDI Effects', exact: true }).click();
+  const data = await shell().evaluateHandle(() => new DataTransfer());
+  await shell().getByRole('listbox', { name: 'Results' }).getByRole('option', { name: /^Scale/ }).dispatchEvent('dragstart', { dataTransfer: data });
+  await tracks().getByRole('listitem', { name: 'Keys' }).locator('.studio-track-head').dispatchEvent('drop', { dataTransfer: data });
+  await expect.poll(() => fx()?.map((e) => e.kind)).toEqual(['chord', 'scale']);
+  expect(fx()?.[1]).toMatchObject({ base: 9, notes: [0, 2, 3, 5, 7, 8, 10] });
+  await expect(midi.getByRole('combobox', { name: 'Base' })).toContainText('A');
+  // Its switch passes the notes by; Remove takes the Chord away.
+  await midi.getByRole('switch', { name: 'Chord on' }).click();
+  await expect.poll(() => fx()?.[0]?.on).toBe(false);
+  await midi.getByRole('button', { name: 'Remove Chord' }).click();
+  await expect.poll(() => fx()?.map((e) => e.kind)).toEqual(['scale']);
+  // Bass, the other track, has none of its own.
+  expect(fx(1)).toBeUndefined();
+});
+
 test('an LFO and an envelope follower move a track setting, by a share of its range, kept in the song', async () => {
   fs.writeFileSync(file(), JSON.stringify(SONG));
   await start();

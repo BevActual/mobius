@@ -10,7 +10,7 @@ const COLLECTION_COLORS = CONTENT_COLORS.slice(0, 7);
 /** Key names as the song's key is written (song-format's KEYS). */
 const ROOTS = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
 /** What a row is, shown in grey when several kinds are listed together (as Live's icons do under All). */
-const KIND: Record<LibraryItem['category'], string> = { sounds: 'Sound', drums: 'Kit', instruments: 'Instrument', effects: 'Effect' };
+const KIND: Record<LibraryItem['category'], string> = { sounds: 'Sound', drums: 'Kit', instruments: 'Instrument', midi: 'MIDI Effect', effects: 'Effect' };
 /** Collections by name: the first is Favourites, as in Live; the rest go by their colour. */
 const collectionName = (i: number) => (i === 0 ? 'Favourites' : `${COLLECTION_COLORS[i]![0]!.toUpperCase()}${COLLECTION_COLORS[i]!.slice(1)}`);
 const STORE = 'mobius.music.collections';
@@ -127,7 +127,7 @@ export function StudioLibrary({ songKey, target, onUse, songs, songPath = '', on
       {label}{count ? <span className="studio-browser-count">{count}</span> : null}
     </button></li>
   );
-  const useTitle = (it: LibraryItem) => (it.effect ? (target ? `Add to ${target.name}` : 'Add a track first') : target && (it.instrument === 'drums') === target.drums ? `Put on ${target.name}` : 'Add as a new track');
+  const useTitle = (it: LibraryItem) => (it.effect || it.midiEffect ? (target ? `Add to ${target.name}` : 'Add a track first') : target && (it.instrument === 'drums') === target.drums ? `Put on ${target.name}` : 'Add as a new track');
   return (
     <div className="studio-library" role="region" aria-label="Library"
       onKeyDown={(e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') { e.preventDefault(); if (place === 'songs') setPlace('all'); e.currentTarget.querySelector<HTMLInputElement>('.studio-library-search input, .studio-library-search')?.focus(); } }}>
@@ -197,7 +197,7 @@ export function StudioLibrary({ songKey, target, onUse, songs, songPath = '', on
       <div className="studio-browser-foot">
         <PreviewStrip compact on={preview.on} onToggle={(on) => setPreview((p) => ({ ...p, on }))} raw={preview.raw} onRaw={(raw) => setPreview((p) => ({ ...p, raw }))}
           name={item?.name} {...(shape ? { peaks: shape.peaks, time: `0:${String(seconds).padStart(2, '0')}` } : {})} volume={preview.db} onVolume={(db) => setPreview((p) => ({ ...p, db }))} />
-        <Button disabled={!item || item.category === 'effects'} title={item ? `Sounds like ${item.name}: the same kind, with the same tags` : 'Choose a sound first'} onClick={() => { if (item) similar(item); }}>Similar sounds</Button>
+        <Button disabled={!item || item.category === 'effects' || item.category === 'midi'} title={item ? `Sounds like ${item.name}: the same kind, with the same tags` : 'Choose a sound first'} onClick={() => { if (item) similar(item); }}>Similar sounds</Button>
       </div>
     </div>
   );

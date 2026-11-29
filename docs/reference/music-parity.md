@@ -61,6 +61,7 @@ and XL needs a new foundation first (named under "Shaping Music" below).
 | Scene tempo and meter | Scene tempo and time signature (Live 12 manual, 7.2.1 "Editing Scene Tempo and Time Signature Values"; `song.sceneSettings`, by scene): hidden until shown from the Scenes header, as Live keeps them; each scene's tempo (30 to 300) and signature, dim until set, cleared with Return to Default; a scene with either has its launch button filled in and says them in its name; launching it gives the song its tempo and signature, and a scene with none leaves them | The Scene View panel (7.2.2); tempo past 300 BPM (Live goes to 999); the change landing on the launch's bar rather than at the click; tempo and signature in scene names (7.5) | S |
 | Stop buttons, a mixer section under the grid | Stop squares; no mixer | Mixer strip in Session | M |
 | Recording into Session slots, overdub | The armed (chosen) MIDI track's empty slots carry Clip Record buttons; a take records from its slot's launch with the computer keyboard, and its Launch button goes straight into loop playback, keeping the bars recorded made up to 1, 2, 4, 8 or 16 (Live 12 manual, 19.3.2 "Recording Into Session Slots"). Session Record records into the chosen or first empty slot of the armed track, or overdubs the clip it plays, notes landing where they were heard in the loop; pressed again, back to playback (19.3.3). Each take is one Undo (`studio-session-record.ts`) | Audio tracks recording into slots; several armed tracks at once; Start Recording on Scene Launch; Record Quantization (19.5) and the count-in (19.6) for Session takes | M |
+| MIDI effects | Chord, Note Length (Note On mode), Pitch, Random, Scale and Velocity (Live 12 manual, 30.3 to 30.8; `midi-effects.ts`, `crates/mobius-audio/src/midifx.rs`, song `track.midiFx`): a chain before the instrument in the Device View, with switches, grips, Remove and Add MIDI effect, and in the Browser's MIDI Effects to drag or double-click onto a track. The engine plays a track's notes through them as the song loads (the notes as written stay, as with grooves; Random rolls the same each time round), and keys played through them (a chord sounds; a strum and a length need time, so not live) | Arpeggiator (30.1, next), CC Control (30.2), Note Length's Note Off mode and Latch, Chord's Learn and Chance, Pitch's Step buttons, Scale's note matrix and Fold, Velocity's curve display and Rel. Vel., Use Current Scale | L |
 | Capture what was played without recording | None | Capture | M |
 
 ### Notes and MIDI
@@ -197,7 +198,7 @@ Places, Clips, and the side-by-side layout when the dock is wide.
 - Samples and Raw preview, once audio clips play (phase 3).
 - Similar-sound search, from the same tags first and from analysis once the engine reads audio.
 - Saved views as labels, a tag editor, and auto-tags on the user's own samples.
-- MIDI Effects, once Music has them.
+- MIDI Effects: Chord, Note Length, Pitch, Random, Scale and Velocity (30.3 to 30.8).
 
 Sources: [The Live 12 Browser (help)](https://help.ableton.com/hc/en-us/articles/12927340213660-The-Live-12-Browser),
 [Live 12 manual, 4. Working with the Browser](https://www.ableton.com/en/live-manual/12/working-with-the-browser/),

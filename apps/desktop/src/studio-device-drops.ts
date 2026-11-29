@@ -1,5 +1,6 @@
 import { INSTRUMENT_NAMES, KIT_DEFAULTS, EFFECT_NAMES, allEffects, freshEffectId, freshTrackId, newEffect, nextColour, type Effect, type Song, type Track } from './song-format';
 import { LIBRARY, type LibraryItem } from './studio-library';
+import { MAX_MIDI_EFFECTS, MIDI_EFFECT_NAMES, newMidiEffect } from './midi-effects';
 
 /**
  * Dragging devices about, as Live does (Live 12 manual, 23.2 "Using Devices", and 18.2 "Audio and MIDI Tracks"):
@@ -58,6 +59,13 @@ export function dropLibraryItem(song: Song, it: LibraryItem, trackId: string | n
     const t = at ?? newTrack(song, EFFECT_NAMES[it.effect], { kind: 'audio' });
     if (t.frozen) return null;
     t.fx = [...(t.fx ?? []), newEffect(it.effect, freshEffectId(t))];
+    return t.id;
+  }
+  if (it.midiEffect) {
+    // A MIDI effect goes before the instrument of a track that plays notes; anywhere else, on a new one (18.2).
+    const t = at && takesInstrument(at) ? at : newTrack(song, MIDI_EFFECT_NAMES[it.midiEffect]);
+    if ((t.midiFx?.length ?? 0) >= MAX_MIDI_EFFECTS) return null;
+    t.midiFx = [...(t.midiFx ?? []), newMidiEffect(it.midiEffect, song.key)];
     return t.id;
   }
   if (!it.instrument) return null;

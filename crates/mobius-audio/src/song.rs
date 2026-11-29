@@ -235,6 +235,10 @@ pub struct Track {
     /// Its effects in order, as the file has them (read by [`crate::fx::Chain`]).
     #[serde(default)]
     pub fx: Vec<serde_json::Value>,
+    /// Its MIDI effects in order (Live 12 manual, 30), as the file has them (read by [`crate::midifx::read`]): the notes
+    /// go through them before the instrument.
+    #[serde(default)]
+    pub midi_fx: Vec<serde_json::Value>,
     /// How much it sends to each return (by the return's id, 0 to 1), after its volume and pan. A send to a return the
     /// song does not have is left out.
     #[serde(default)]
@@ -733,7 +737,29 @@ impl Song {
             return Err("The song's tempo is out of range.".to_owned());
         }
         song.apply_grooves();
+        song.apply_midi_fx();
         Ok(song)
+    }
+
+    /// Plays each track's notes through its MIDI effects (30), in Arrange and Session alike; the notes as written stay
+    /// in the file, as a groove's do.
+    pub fn apply_midi_fx(&mut self) {
+        let spb = 60.0 / self.tempo;
+        for track in &mut self.tracks {
+            let fx = crate::midifx::read(&track.midi_fx);
+            if fx.is_empty() || track.kind.as_deref() == Some("audio") {
+                continue;
+            }
+            for clip in &mut track.clips {
+                clip.notes = crate::midifx::apply(&fx, &clip.notes, spb);
+            }
+            for slot in track.slots.iter_mut().flatten() {
+                slot.notes = crate::midifx::apply(&fx, &slot.notes, spb);
+            }
+            if !track.notes.is_empty() {
+                track.notes = crate::midifx::apply(&fx, &track.notes, spb);
+            }
+        }
     }
 
     /// The tracks heard: the soloed ones if any are, else every one not muted (song-format.ts `audible`).
