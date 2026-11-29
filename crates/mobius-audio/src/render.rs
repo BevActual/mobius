@@ -585,7 +585,17 @@ pub struct Oneshots {
     mono: Vec<f32>,
     left: Vec<f32>,
     right: Vec<f32>,
+    /// The plug-in instrument keys and previews play while the song doesn't, at its track's volume and pan; the
+    /// sample it has reached; and how long since it last held a key, so its notes ring out and then it rests.
+    live: Option<(Box<crate::plugin::Instrument>, Gains)>,
+    live_at: u64,
+    live_quiet: usize,
+    /// The song is playing that plug-in: it is heard through its track, and keys go there instead.
+    pub live_elsewhere: bool,
 }
+
+/// How long a plug-in instrument played apart from the song goes on after its last key is let go, for its release.
+const LIVE_TAIL: usize = 48_000 * 4;
 
 /// The left and right gains a note is heard at: its track's volume and pan.
 pub type Gains = (f32, f32);
@@ -629,6 +639,9 @@ pub enum Oneshot {
     Press { key: u8, voice: Voice, gains: Gains, wait: usize, layer: bool },
     /// A key lifted, `wait` samples into the next block.
     Lift { key: u8, wait: usize },
+    /// A note on the plug-in instrument being played apart from the song (see `Oneshots::play_on`), from `wait`
+    /// samples into the next block: held until `key` is lifted, or for `seconds`.
+    PluginNote { key: u8, velocity: f64, wait: usize, seconds: Option<f64> },
     /// A sampler's note (or a drum pad's sound), from `wait` samples into the next block, let go when `key` is lifted
     /// if it has not ended first. It cuts off the notes before it as `cuts` says (One-Shot is monophonic).
     Sample { key: u8, voice: SampleVoice, gains: Gains, wait: usize, cuts: Cuts },
@@ -669,14 +682,48 @@ const ONESHOTS: usize = 32;
 
 impl Default for Oneshots {
     fn default() -> Oneshots {
-        Oneshots { voices: Vec::with_capacity(ONESHOTS), held: Vec::with_capacity(ONESHOTS), hits: Vec::with_capacity(ONESHOTS), samples: Vec::with_capacity(ONESHOTS), ticks: Vec::with_capacity(ONESHOTS), main: 1.0, metronome: 0.8, mono: vec![0.0; MAX_BLOCK], left: vec![0.0; MAX_BLOCK], right: vec![0.0; MAX_BLOCK] }
+        Oneshots { voices: Vec::with_capacity(ONESHOTS), held: Vec::with_capacity(ONESHOTS), hits: Vec::with_capacity(ONESHOTS), samples: Vec::with_capacity(ONESHOTS), ticks: Vec::with_capacity(ONESHOTS), main: 1.0, metronome: 0.8, mono: vec![0.0; MAX_BLOCK], left: vec![0.0; MAX_BLOCK], right: vec![0.0; MAX_BLOCK], live: None, live_at: 0, live_quiet: 0, live_elsewhere: false }
     }
 }
 
 impl Oneshots {
+    /// Plays keys and previews on plug-in instrument `live` at `gains`, in place of the one before (which ends here,
+    /// letting its memory go: rare, as it changes only with the track played). The same running plug-in keeps what
+    /// it holds.
+    pub(crate) fn play_on(&mut self, live: Option<Box<crate::plugin::Instrument>>, gains: Gains) {
+        match (live, self.live.as_mut()) {
+            (Some(new), Some((old, g))) if new.same(old) => {
+                *g = gains;
+                drop(new);
+            }
+            (live, _) => {
+                self.live = live.map(|l| (l, gains));
+                self.live_quiet = 0;
+            }
+        }
+    }
+
+    /// The live plug-in's track volume and pan.
+    pub(crate) fn live_gains(&mut self, gains: Gains) {
+        if let Some((_, g)) = self.live.as_mut() {
+            *g = gains;
+        }
+    }
+
+    /// The plug-in instrument keys play apart from the song, if any.
+    pub(crate) fn live(&mut self) -> Option<&mut crate::plugin::Instrument> {
+        self.live.as_mut().map(|(l, _)| l.as_mut())
+    }
+
     /// Starts `shot` at the next block; past the room there is, the oldest of its kind gives way.
     pub fn start(&mut self, shot: Oneshot, rate: f64) {
         match shot {
+            Oneshot::PluginNote { key, velocity, wait, seconds } => {
+                if let Some((live, _)) = self.live.as_mut() {
+                    live.press(key, velocity, wait, seconds.map(|s| (s * rate).max(1.0) as u64));
+                    self.live_quiet = 0;
+                }
+            }
             Oneshot::Voice(v, gains) => {
                 if self.voices.len() >= ONESHOTS {
                     self.voices.remove(0);
@@ -712,7 +759,12 @@ impl Oneshots {
                 }
                 self.held.push(Held { key, voice, gains, wait, lift: None });
             }
-            Oneshot::Lift { key, wait } => self.lift(key, wait),
+            Oneshot::Lift { key, wait } => {
+                self.lift(key, wait);
+                if let Some((live, _)) = self.live.as_mut() {
+                    live.lift(key, wait);
+                }
+            }
             Oneshot::Sample { key, voice, gains, wait, cuts } => {
                 for held in &mut self.samples {
                     if cuts == Cuts::All || (cuts == Cuts::SameKey && held.key == key) {
@@ -740,7 +792,22 @@ impl Oneshots {
     /// Whether anything is sounding or waiting to.
     #[must_use]
     pub fn busy(&self) -> bool {
-        !(self.voices.is_empty() && self.held.is_empty() && self.hits.is_empty() && self.samples.is_empty() && self.ticks.is_empty())
+        self.live_sounding() || !(self.voices.is_empty() && self.held.is_empty() && self.hits.is_empty() && self.samples.is_empty() && self.ticks.is_empty())
+    }
+
+    /// The song stopped playing the live plug-in (or started): what it held there is gone.
+    pub(crate) fn live_moved(&mut self, elsewhere: bool) {
+        if self.live_elsewhere && !elsewhere {
+            if let Some((live, _)) = self.live.as_mut() {
+                live.reset();
+            }
+            self.live_quiet = LIVE_TAIL;
+        }
+        self.live_elsewhere = elsewhere;
+    }
+
+    fn live_sounding(&self) -> bool {
+        !self.live_elsewhere && self.live.as_ref().is_some_and(|(l, _)| l.holding() || self.live_quiet < LIVE_TAIL)
     }
 
     /// Adds what is sounding into `left` and `right`.
@@ -748,6 +815,22 @@ impl Oneshots {
         let main = self.main;
         for (l, r) in left.chunks_mut(MAX_BLOCK).zip(right.chunks_mut(MAX_BLOCK)) {
             let n = l.len();
+            if self.live_sounding() {
+                if let Some((live, (gl, gr))) = self.live.as_mut() {
+                    let (hl, hr) = (&mut self.left[..n], &mut self.right[..n]);
+                    hl.fill(0.0);
+                    hr.fill(0.0);
+                    live.begin(self.live_at);
+                    live.render(hl, hr);
+                    self.live_at += n as u64;
+                    self.live_quiet = if live.holding() { 0 } else { self.live_quiet.saturating_add(n) };
+                    let (gl, gr) = (*gl * main, *gr * main);
+                    for (((a, b), x), y) in l.iter_mut().zip(r.iter_mut()).zip(hl.iter()).zip(hr.iter()) {
+                        *a += *x * gl;
+                        *b += *y * gr;
+                    }
+                }
+            }
             let mono = &mut self.mono[..n];
             for (v, (gl, gr)) in &mut self.voices {
                 mono.fill(0.0);
@@ -1387,6 +1470,11 @@ impl Renderer {
             track.playing = next.map(|s| (s, at));
             track.follow_at = track.follow_from(at);
         }
+    }
+
+    /// The track's plug-in instrument playing the same running plug-in as `live`, if the song has one.
+    pub(crate) fn plugin_like(&mut self, live: &crate::plugin::Instrument) -> Option<&mut crate::plugin::Instrument> {
+        self.lanes.iter_mut().filter_map(|l| l.plugin.as_mut()).find(|p| p.same(live))
     }
 
     /// Takes over the notes still sounding in `old`, track by track, so a song changed while it plays does not cut
