@@ -689,7 +689,42 @@ export function autoValueAt(points: readonly AutoPoint[], beat: number, empty: n
 export interface ArrangeClip { id: string; start: number; length: number; name?: string; muted?: boolean; loop?: { start: number; end: number }; offset?: number; notes: SongNote[]; /** The groove in the Groove Pool it plays with (Live 12, 14); left out, as written. */ groove?: string; /** On an audio track: the sound it plays. */ audio?: ClipAudio; /** Its clip envelopes (Live 12, 27), in its own beats, going round its loop: see `readEnvelopes`. */ envelopes?: Automation; /** Envelopes with a loop of their own: see `readEnvelopes`. */ unlinked?: Unlinked }
 
 export interface Track { id: string; name: string; /** "audio" for an audio track (it plays its clips' sounds, not notes); left out, a MIDI track. */ kind?: 'audio' | 'sampler'; /** A sampler track's sound: its notes play it (none until a sample is dropped on it). */ sampler?: SamplerSound; /** Frozen (Live 12, 38.1.4): this render plays in Arrange in place of its notes, clips and effects, which can't be edited until it is unfrozen. */ frozen?: { file: string }; /** An audio track's input, by channel of the sound input (Live 12, 19.1). */ input?: number; instrument: Instrument; volume: number; pan: number; muted: boolean; solo: boolean; color: TrackColour; /** False when the instrument is switched off (bypassed); the track's effects stay as they are. */ instrumentOn?: false; /** The Arrange view's clips, in time order. */ clips: ArrangeClip[]; sound?: Sound; /** A string track's settings (`instrument` "string"). */ string?: StringSound; /** A mallet track's settings (`instrument` "mallet"). */ mallet?: MalletSound; /** An electric piano track's settings (`instrument` "electric"). */ electric?: ElectricSound; /** A wavetable synth track's settings (`instrument` "wavetable"). */ wavetable?: WavetableSound; /** An instrument stack (Live 12's Instrument Rack): see `InstrumentStack`. */ stack?: InstrumentStack; kit?: KitSound; pads?: Record<number, DrumPad>; fx?: Effect[]; /** How the track's settings move along the song, by name ("volume", "pan", "send:<return id>"); none keeps each where it is set. A pre-`auto` file's `volumeAuto` is read as `auto.volume`. */ auto?: Automation; /** Automated settings moved by hand, playing their own value until automation is re-enabled (Live 12, 25.4). */ autoOff?: string[]; /** LFOs and envelope followers moving its settings (Live 12's LFO and Envelope Follower devices). */ mods?: Modulator[]; /** Its MIDI effects (Live 12, 30), in order: its notes go through them before the instrument. */ midiFx?: MidiEffect[]; /** The Session view's clips, one slot per scene; an empty slot is null. */ slots?: (Clip | null)[]; /** How much goes to each return track (0 to 1), after the fader, by the return's id. */ sends?: Record<string, number>; /** The group track it plays into (Live 12, 18.3), by the group's id; left out, Main. */ group?: string; /** Step rows with a length of their own (Live 13's step sequencer), in steps, by pitch; a row left out runs the whole clip. */ stepRows?: Record<string, number> }
-export interface Song { version: 2; tempo: number; key: string; bars: number; tracks: Track[]; /** The Session view's scene names, top to bottom; a scene with no name is numbered. */ scenes?: string[]; /** Each scene's own tempo and time signature (Live 12, 7.2.1), by scene; the song takes them when the scene is launched. A scene with none is null. */ sceneSettings?: (SceneSettings | null)[]; /** The Main track (Live 12's name for the master): its volume and effects. Left out, it is at 0.8 with none. */ main?: MainTrack; /** Return tracks, fed by each track's `sends`; at most 12, as in Live. */ returns?: ReturnTrack[]; /** The metronome's and count-in's level (0 to 1), apart from Main; left out, 0.8. */ metronome?: { volume: number }; /** Locators (Live 12's markers in the Arrangement's scrub area): named places in the song to jump to, in time order. */ locators?: Locator[]; /** The time signature (Live 12's control bar); left out, 4/4. */ signature?: Signature; /** Group tracks (Live 12, 18.3), each summing the tracks and groups in it. */ groups?: GroupTrack[]; /** The Groove Pool (Live 12, 14.1): the grooves its clips can play with. */ grooves?: Groove[]; /** Global Amount (14.1.1), 0 to 1.3: how much of every groove's Timing, Random and Velocity is heard; left out, 1. */ grooveAmount?: number }
+/** A controller's knob, fader or button mapped to a track's setting (studio-midimap.ts). */
+export interface MidiMapping {
+  /** The control change: its channel (0 to 15) and controller number (0 to 127). */
+  channel: number;
+  number: number;
+  /** The setting it moves: a track's id and the setting's automation name ("volume", "pan", "send:r1", "fx:e1:mix",
+   *  "fx:s1:macro2"). */
+  track: string;
+  name: string;
+  /** Where the control's lowest and highest values put the setting, 0 to 1 of its range; min above max turns it the
+   *  other way. */
+  min: number;
+  max: number;
+}
+
+/** At most this many mappings in a song. */
+export const MAX_MAPPINGS = 128;
+
+/** The song's MIDI mappings from its file, each checked; ones that repeat a control and setting are kept once. */
+export function readMidiMap(v: unknown): MidiMapping[] {
+  if (!Array.isArray(v)) return [];
+  const out: MidiMapping[] = [];
+  const whole = (x: unknown, hi: number) => (typeof x === 'number' && Number.isInteger(x) && x >= 0 && x <= hi ? x : null);
+  const unit = (x: unknown, d: number) => (typeof x === 'number' && Number.isFinite(x) ? Math.min(1, Math.max(0, x)) : d);
+  for (const m of v.slice(0, MAX_MAPPINGS)) {
+    if (!m || typeof m !== 'object') continue;
+    const o = m as Record<string, unknown>;
+    const channel = whole(o.channel, 15), number = whole(o.number, 127);
+    if (channel === null || number === null || typeof o.track !== 'string' || typeof o.name !== 'string' || !o.track || !o.name) continue;
+    if (out.some((x) => x.channel === channel && x.number === number && x.track === o.track && x.name === o.name)) continue;
+    out.push({ channel, number, track: o.track, name: o.name, min: unit(o.min, 0), max: unit(o.max, 1) });
+  }
+  return out;
+}
+
+export interface Song { version: 2; tempo: number; key: string; bars: number; tracks: Track[]; /** The Session view's scene names, top to bottom; a scene with no name is numbered. */ scenes?: string[]; /** Each scene's own tempo and time signature (Live 12, 7.2.1), by scene; the song takes them when the scene is launched. A scene with none is null. */ sceneSettings?: (SceneSettings | null)[]; /** The Main track (Live 12's name for the master): its volume and effects. Left out, it is at 0.8 with none. */ main?: MainTrack; /** Return tracks, fed by each track's `sends`; at most 12, as in Live. */ returns?: ReturnTrack[]; /** The metronome's and count-in's level (0 to 1), apart from Main; left out, 0.8. */ metronome?: { volume: number }; /** Locators (Live 12's markers in the Arrangement's scrub area): named places in the song to jump to, in time order. */ locators?: Locator[]; /** The time signature (Live 12's control bar); left out, 4/4. */ signature?: Signature; /** Group tracks (Live 12, 18.3), each summing the tracks and groups in it. */ groups?: GroupTrack[]; /** The Groove Pool (Live 12, 14.1): the grooves its clips can play with. */ grooves?: Groove[]; /** Global Amount (14.1.1), 0 to 1.3: how much of every groove's Timing, Random and Velocity is heard; left out, 1. */ grooveAmount?: number; /** MIDI mappings (Live 12's MIDI Map Mode): which controller moves which setting. */ midiMap?: MidiMapping[] }
 
 /**
  * A groove in the Groove Pool (Live 12 manual, 14 "Using Grooves"): its notes (`hits`, in its own beats, going round
@@ -1061,6 +1096,8 @@ export function parseSong(text: string): { song: Song } | { error: string } {
   const grooves = readGrooves(o.grooves);
   if (grooves.length > 0) song.grooves = grooves;
   if (typeof o.grooveAmount === 'number' && Number.isFinite(o.grooveAmount) && o.grooveAmount !== 1) song.grooveAmount = num(o.grooveAmount, 1, 0, MAX_GROOVE_AMOUNT);
+  const midiMap = readMidiMap(o.midiMap);
+  if (midiMap.length > 0) song.midiMap = midiMap;
   const grooveIds = new Set(grooves.map((g) => g.id));
   for (const t of tracks) {
     for (const c of t.clips) if (c.groove && !grooveIds.has(c.groove)) delete c.groove;
@@ -1182,6 +1219,7 @@ export function writeSong(song: Song): string {
     ...(song.groups && song.groups.length > 0 ? ['  "groups": [', ...song.groups.map((g, i) => `    ${JSON.stringify(g)}${i < song.groups!.length - 1 ? ',' : ''}`), '  ],'] : []),
     ...(song.grooves && song.grooves.length > 0 ? ['  "grooves": [', ...song.grooves.map((g, i) => `    ${JSON.stringify(g)}${i < song.grooves!.length - 1 ? ',' : ''}`), '  ],'] : []),
     ...(song.grooveAmount !== undefined && song.grooveAmount !== 1 ? [`  "grooveAmount": ${song.grooveAmount},`] : []),
+    ...(song.midiMap && song.midiMap.length > 0 ? [`  "midiMap": ${JSON.stringify(song.midiMap)},`] : []),
     ...(song.returns && song.returns.length > 0 ? ['  "returns": [', ...song.returns.map((r, i) => `    ${JSON.stringify(r)}${i < song.returns!.length - 1 ? ',' : ''}`), '  ],'] : []),
     '  "tracks": ['];
   song.tracks.forEach((t, i) => {

@@ -458,6 +458,8 @@ pub(crate) struct Keys {
     armed: Arc<Mutex<Option<(crate::song::Track, crate::sampler::Samplers)>>>,
     /// Told when a key is pressed (off the audio thread), so whoever reports the position starts while stopped.
     pressed: Arc<Mutex<Option<Pressed>>>,
+    /// Told of each control change (a knob, fader or button on the controller), for the window's MIDI map.
+    controlled: Arc<Mutex<Option<Controlled>>>,
     /// The pitches each key held is sounding through the armed track's MIDI effects (30), so lifting it lifts them,
     /// and how many keys have been pressed, for Random's turns.
     held: Arc<Mutex<Held>>,
@@ -476,8 +478,18 @@ type Held = (std::collections::HashMap<u8, Vec<u8>>, usize);
 
 /// Called when a keyboard's key is pressed.
 pub type Pressed = Arc<dyn Fn() + Send + Sync>;
+/// Called with a control change: its channel (0 to 15), controller number and value (each 0 to 127).
+pub type Controlled = Arc<dyn Fn(u8, u8, u8) + Send + Sync>;
 
 impl Keys {
+    /// A control change from the keyboard, passed on to whoever maps it; nothing is played.
+    pub(crate) fn control(&self, channel: u8, number: u8, value: u8) {
+        let told = lock(&self.controlled).clone();
+        if let Some(told) = told {
+            told(channel, number, value);
+        }
+    }
+
     fn send(&self, command: Command) -> Result<(), String> {
         lock(&self.commands).push(command).map_err(|_| "The sound engine is not answering.".to_owned())
     }
@@ -748,7 +760,7 @@ impl Engine {
         let (trash_in, trash) = rtrb::RingBuffer::new(64);
         let shared = Arc::new(Shared::new());
         let audio = AudioSide { commands: consumer, trash: trash_in, shared: Arc::clone(&shared), playing: None, oneshots: Oneshots::default(), rate: f64::from(sample_rate), watch_turn: 0, left: vec![0.0; MAX_BLOCK], right: vec![0.0; MAX_BLOCK], input: None, in_left: vec![0.0; MAX_BLOCK], in_right: vec![0.0; MAX_BLOCK], monitor: None, take: None, take_started: false, held: vec![(0.0, 0.0, 0.0); MAX_METERS + 1] };
-        let keys = Keys { commands: Arc::new(Mutex::new(commands)), armed: Arc::new(Mutex::new(None)), pressed: Arc::new(Mutex::new(None)), held: Arc::new(Mutex::new((std::collections::HashMap::new(), 0))), arp: Arc::new(Mutex::new(crate::midifx::LiveArp::default())), arp_keys: Arc::new(Mutex::new(std::collections::HashMap::new())), arp_running: Arc::new(std::sync::atomic::AtomicBool::new(false)), epoch: std::time::Instant::now(), tempo: Arc::new(AtomicU64::new(120f64.to_bits())) };
+        let keys = Keys { commands: Arc::new(Mutex::new(commands)), armed: Arc::new(Mutex::new(None)), pressed: Arc::new(Mutex::new(None)), controlled: Arc::new(Mutex::new(None)), held: Arc::new(Mutex::new((std::collections::HashMap::new(), 0))), arp: Arc::new(Mutex::new(crate::midifx::LiveArp::default())), arp_keys: Arc::new(Mutex::new(std::collections::HashMap::new())), arp_running: Arc::new(std::sync::atomic::AtomicBool::new(false)), epoch: std::time::Instant::now(), tempo: Arc::new(AtomicU64::new(120f64.to_bits())) };
         let engine = Engine { keys, midi: Mutex::new(None), trash: Mutex::new(trash), shared, tracks: Mutex::new(Vec::new()), session: Mutex::new(Vec::new()), how: Mutex::new(Playing::default()), watching: Mutex::new(None), metering: Mutex::new(None), heard: Mutex::new(None), sample_rate, device, _stream: None, input: Mutex::new(None), take: Mutex::new(None) };
         (engine, audio)
     }
@@ -889,6 +901,16 @@ impl Engine {
     /// `pressed` is called each time a key is pressed, from a MIDI keyboard or [`Engine::press`].
     pub fn on_key(&self, pressed: Pressed) {
         *lock(&self.keys.pressed) = Some(pressed);
+    }
+
+    /// `controlled` is called with each control change the keyboard listened to sends, or [`Engine::control`].
+    pub fn on_control(&self, controlled: Controlled) {
+        *lock(&self.keys.controlled) = Some(controlled);
+    }
+
+    /// A control change as if the keyboard sent it: for the window's own controls and for tests.
+    pub fn control(&self, channel: u8, number: u8, value: u8) {
+        self.keys.control(channel & 0x0F, number & 0x7F, value & 0x7F);
     }
 
     /// Opens the sound input called `device` (as [`inputs`] names them), or the computer's default, keeping its
