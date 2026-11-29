@@ -241,7 +241,7 @@ what Live does, which pages were read, and what Music copies, adapts or skips, a
 ### Not for Mobius (for now)
 
 - Max for Live. Workbench devices are Music's answer: devices as files that Mobius can draft.
-- VST3, AU and CLAP plug-ins. The native engine makes them possible; revisit once it is stable.
+- VST3, AU and CLAP plug-ins: planned in `docs/design/plugins.md` (CLAP first through clack-host, each plug-in in a process of its own).
 - Ableton Link, CV and hardware sync. Possible with the native engine; later, as they are rare for people new to Music.
 - Push-style hardware integration. Generic MIDI mapping covers the common case.
 

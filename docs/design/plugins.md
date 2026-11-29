@@ -1,0 +1,60 @@
+# Plug-ins in Music
+
+This is queue item 7. Music hosts the instruments and effects people already own, alongside its own devices. This
+page picks the formats, the libraries and how a plug-in runs, and sets the order to build in. Licences were read
+from each project's own page on 2026-11-29.
+
+## Formats
+
+| Format | Library | Licence | State |
+| --- | --- | --- | --- |
+| **CLAP** first | **clack-host** 0.2 (prokopyl/clack, on clap-sys): load an entry, list its plug-ins, make an instance, activate, process | MIT or Apache-2.0 | "Feature-complete", APIs may still change. Safe Rust; the audio processor is `Send` and the main-thread instance is not. |
+| **VST3** second | The VST 3 SDK, now MIT ("Since version 3.8, VST 3 is licensed under MIT license"; GPLv3 and the proprietary licence are gone), through a thin Rust binding of our own or the `vst3` crate | MIT | The "VST" name and logo are optional; if used, they follow Steinberg's guidelines. |
+| AU (macOS) | Later, after VST3 | Apple's own | |
+| VST2 | Never | | Its API is not under the VST 3 licence and is no longer licensed to new hosts. |
+
+`rack` (MIT/Apache) wraps VST3, AU and CLAP behind one trait. Its own README says VST3 is "untested on Windows/Linux
+(no CI yet)", CLAP is only "planned", and crash isolation and sandboxing are not done. That leaves Windows, which is
+Andrew's computer, untested, so we don't build on it. Its scanner may be worth reading.
+
+## How a plug-in runs: in a process of its own
+
+A plug-in is someone else's native code running inside Music's audio. When one crashes, it must not take the song
+or the app down with it. So plug-ins run in **`mobius-plugins`**, a small program the engine starts. It is built the
+way `mobius-voice` is, in its own workspace, signed, and kept with the app rather than downloaded:
+
+- **One host process for each plug-in** at first. This is the simplest form of isolation: a crash ends one device,
+  which the chain shows as "Stopped working. Reload", and the song plays on without it. Grouping several plug-ins into
+  one process can come later, to save memory.
+- **Audio crosses through shared memory**, a block at a time. The engine writes the block in, signals, and waits a
+  bounded time for the block out. A late or missing block is replaced with silence (or the dry signal for an
+  effect), and the device shows it, so the audio thread never blocks. This costs no added latency beyond the
+  plug-in's own, which it reports. The engine then compensates every plug-in's delay; this is the parity row
+  "Devices' delays are compensated automatically", which becomes needed here.
+- **Notes and automation** go in with each block as CLAP events, timed to the sample, the same as our own devices
+  get them. Parameters show in our device frame as knobs, with automation lanes and the MIDI map (#1057), through
+  the same `autoChoices` names (`plugin:<id>:<param>`).
+- **The plug-in's own window** (its editor) opens from the device's title as a separate OS window owned by the host
+  process. Its state is saved into the song as base64 with the plug-in's id and version. A missing plug-in keeps its
+  state and shows as "Not installed here".
+- **Scanning** reads the standard folders, `%COMMONPROGRAMFILES%\CLAP` and `…\VST3` on Windows, and
+  `~/Library/Audio/Plug-Ins/CLAP` and `…/VST3` on macOS. Each file is scanned in its own short-lived process, so a
+  broken one is named and skipped, and the result is cached by path and modified time. Plug-ins appear in the
+  Browser under Plug-ins, by maker.
+
+## Testing without installing anything on Andrew's PC
+
+- CI builds a **test plug-in** from clack's examples (a gain and a polyphonic synth, MIT/Apache) and hosts it end to
+  end on Linux and Windows. Covered: load, process, parameters, state save and restore, a deliberate crash (the song
+  plays on), and a slow block (silence, not a stall).
+- Real plug-ins on Andrew's PC (for example the free Surge XT or Dexed, GPL programs he would install
+  himself and we never ship) are his call, and come only once the test plug-in passes everything.
+
+## Order to build
+
+1. **`mobius-plugins` with CLAP**: scan, load, process through shared memory, the crash and lateness rules, and the
+   test plug-in in CI.
+2. **Plug-in devices in the chain**: knobs, automation, MIDI map, state in the song, Browser entries.
+3. **Delay compensation** across tracks and returns.
+4. **Editor windows.**
+5. **VST3**, then AU.
