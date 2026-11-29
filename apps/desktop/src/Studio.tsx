@@ -61,7 +61,19 @@ const askToAddTrack = (instrument: Instrument | 'audio' | 'sampler') => window.d
 /** The engine's Freeze, once it has one (music.freeze). */
 type FreezeTrack = (path: string, trackId: string, song?: unknown) => Promise<{ ok: true; file: string } | { ok: false; message: string }>;
 /** The engine's stems export, once it has one (music.renderStems). */
-type RenderStems = (path: string, name: string, song?: unknown) => Promise<{ ok: true; saved: string; path: string; files: { file: string; peakDb: number; over: boolean }[] } | { ok: false; message: string }>;
+/** What an export is written as (mobius_audio::export): 32-bit float WAV as Music renders, or 24/16-bit WAV or FLAC,
+ *  dithered once on the way down. Kept per computer. */
+type ExportFormat = 'wav32' | 'wav24' | 'wav16' | 'flac24' | 'flac16';
+const EXPORT_FORMATS: { id: ExportFormat; label: string; ext: 'wav' | 'flac'; word: string }[] = [
+  { id: 'wav32', label: 'WAV, 32-bit float', ext: 'wav', word: 'WAV' }, { id: 'wav24', label: 'WAV, 24-bit', ext: 'wav', word: 'WAV' },
+  { id: 'wav16', label: 'WAV, 16-bit', ext: 'wav', word: 'WAV' }, { id: 'flac24', label: 'FLAC, 24-bit', ext: 'flac', word: 'FLAC' },
+  { id: 'flac16', label: 'FLAC, 16-bit', ext: 'flac', word: 'FLAC' },
+];
+const EXPORT_FORMAT = 'mobius.music.export-format';
+function savedExportFormat(): ExportFormat {
+  try { const v = window.localStorage.getItem(EXPORT_FORMAT); return EXPORT_FORMATS.some((f) => f.id === v) ? (v as ExportFormat) : 'wav32'; } catch { return 'wav32'; }
+}
+type RenderStems = (path: string, name: string, song?: unknown, format?: ExportFormat) => Promise<{ ok: true; saved: string; path: string; files: { file: string; peakDb: number; over: boolean }[] } | { ok: false; message: string }>;
 /** The order the sidebar lists sounds in: drums first, as most songs start with a beat. */
 const SOUNDS: Instrument[] = ['drums', 'bass', 'piano', 'pad', 'lead', 'string', 'mallet', 'electric', 'wavetable'];
 
@@ -1320,6 +1332,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
   const [stepBar, setStepBar] = useState(0);
   const [drawLength, setDrawLength] = useState(1);
   // Draw mode (B): a press or a drag on the roll writes notes a grid step long; on a note, it takes notes out.
+  const [exportFormat, setExportFormat] = useState<ExportFormat>(savedExportFormat);
   const [draw, setDraw] = useState(false);
   // The Generate panel (Live 12's generative tools, studio-generate.ts), open over the notes editor.
   const [generating, setGenerating] = useState(false);
@@ -2457,34 +2470,38 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
     const name = songs.page.title.replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'Song';
     setExported({ text: `Exporting the tracks of “${name}”…`, kind: 'busy', progress: 0 });
     try {
-      const done = await engine.renderStems(songs.page.path, name, song);
+      const done = await engine.renderStems(songs.page.path, name, song, exportFormat);
       if (!done.ok) { setExported({ text: `Couldn’t export: ${done.message}`, kind: 'note' }); return; }
       const over = done.files.filter((f) => f.over).length;
-      const loud = over ? ` ${over === 1 ? 'One peaks' : `${over} peak`} over 0 dB, so ${over === 1 ? 'it' : 'they'} will clip if made 16 or 24-bit.` : '';
+      const loud = !over ? '' : exportFormat === 'wav32' ? ` ${over === 1 ? 'One peaks' : `${over} peak`} over 0 dB, so ${over === 1 ? 'it' : 'they'} will clip if made 16 or 24-bit.` : ` ${over === 1 ? 'One went' : `${over} went`} over 0 dB and clipped: turn ${over === 1 ? 'it' : 'them'} down, or export as 32-bit float.`;
       setExported({ text: `Exported ${done.files.length} ${done.files.length === 1 ? 'track' : 'tracks'} to ${done.saved}.${loud}`, kind: 'done' });
     } catch (err) {
       setExported({ text: `Couldn’t export: ${err instanceof Error ? err.message : String(err)}`, kind: 'note' });
     } finally { setExporting(false); }
   };
+  const format = EXPORT_FORMATS.find((f) => f.id === exportFormat)!;
   const exportEntries: MenuEntry[] = [
-    { label: 'Export Main as WAV', keys: 'Ctrl+Shift+E', disabled: exporting || song.tracks.length === 0, run: () => void exportWav() },
-    { label: 'Export All Tracks as WAVs (stems)', disabled: exporting || song.tracks.length === 0, run: () => void exportStems() },
+    { label: `Export Main as ${format.word}`, keys: 'Ctrl+Shift+E', disabled: exporting || song.tracks.length === 0, run: () => void exportWav() },
+    { label: `Export All Tracks as ${format.word}s (stems)`, disabled: exporting || song.tracks.length === 0, run: () => void exportStems() },
+    ...EXPORT_FORMATS.map((f, i) => ({ label: f.label, checked: f.id === exportFormat, separated: i === 0, run: () => { setExportFormat(f.id); try { window.localStorage.setItem(EXPORT_FORMAT, f.id); } catch { /* not kept */ } } })),
   ];
   const exportWav = async () => {
     if (exporting || !songs.page) return;
     const engine = (await engineReady()) ? window.mobius?.music : undefined;
     if (!engine) { setExported({ text: 'Export needs the Mobius desktop app.', kind: 'note' }); return; }
     setExporting(true);
-    const name = `${songs.page.title.replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'Song'}.wav`;
+    const name = `${songs.page.title.replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'Song'}.${format.ext}`;
     setExported({ text: `Exporting “${name}”…`, kind: 'busy', progress: 0 });
     const stop = new AbortController();
     exportStop.current = stop;
     try {
       // The engine renders and saves in one step, at 32-bit float (as Live renders).
-      const done = await engine.render(songs.page.path, name, song);
+      const done = await engine.render(songs.page.path, name, song, exportFormat);
       if (stop.signal.aborted) throw new Error('stopped');
-      // A 32-bit float file keeps anything over 0 dB; say so, as it clips once made into 16 or 24-bit.
-      const loud = done && 'saved' in done && (done.over ?? 0) > 0 ? ` It peaks at +${(done.peakDb ?? 0).toFixed(1)} dB, so it will clip if made 16 or 24-bit.` : '';
+      // A 32-bit float file keeps anything over 0 dB; say so, as it clips once made into 16 or 24-bit. A 16 or 24-bit
+      // file has clipped already.
+      const peak = done && 'saved' in done && (done.over ?? 0) > 0 ? (done.peakDb ?? 0).toFixed(1) : null;
+      const loud = peak === null ? '' : exportFormat === 'wav32' ? ` It peaks at +${peak} dB, so it will clip if made 16 or 24-bit.` : ` It peaked at +${peak} dB and clipped: turn it down, or export as 32-bit float.`;
       if (done && 'saved' in done) setExported({ text: `Exported “${done.name}” to ${done.saved.split('/')[0]}.${loud}`, kind: 'done' });
       else setExported({ text: done && 'message' in done ? `Couldn’t export: ${done.message}` : 'Couldn’t export the song.', kind: 'note' });
     } catch (err) {
@@ -2976,7 +2993,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
         {/* Export is the first to drop into the ⋯ menu, where it keeps its shortcut. */}
         <ToolbarItem priority="low" menu={exportEntries}>
           {/* Export, as Live's Rendered Track: Main (every track mixed down) or each track on its own. */}
-          <Menu label="Export" entries={exportEntries} trigger={<IconButton label="Export" disabled={exporting || song.tracks.length === 0} title={exporting ? 'Exporting…' : 'Export as WAV: Main, or every track on its own'} icon={TOOL_ICONS.export} />} />
+          <Menu label="Export" entries={exportEntries} trigger={<IconButton label="Export" disabled={exporting || song.tracks.length === 0} title={exporting ? 'Exporting…' : `Export as ${format.label}: Main, or every track on its own`} icon={TOOL_ICONS.export} />} />
         </ToolbarItem>
       </ToolbarControls>
       <PanelLayout app="studio" panels={[libraryPanel, ...(detailPanel ? [detailPanel] : []), mixerPanel, groovePanel]}>

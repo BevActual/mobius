@@ -20,6 +20,7 @@ pub mod drum;
 pub mod echo;
 pub mod ds;
 pub mod engine;
+pub mod export;
 pub mod fx;
 pub mod groove;
 pub mod electric;
