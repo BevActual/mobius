@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_PIECES, NO_WORK, pieceOfTarget, parsePieces, pieceKey, withPiece, workOpenIn, workToShow, type MobiusWork, type OpenPiece } from './pieces';
+import { MAX_PIECES, NO_WORK, pieceName, pieceOfTarget, parsePieces, pieceKey, withPiece, workOpenIn, workToShow, type MobiusWork, type OpenPiece } from './pieces';
 
 describe('pieces', () => {
   it('reads only well-formed pieces, once each', () => {
@@ -60,5 +60,12 @@ describe('Show here', () => {
     expect(pieceOfTarget({ app: 'calendar', date: '2026-12-01' })).toEqual({ kind: 'calendar.day', item: '2026-12-01' });
     expect(pieceOfTarget({ app: 'calendar' })).toEqual({ kind: 'calendar.day', item: 'today' });
     expect(pieceOfTarget({ app: 'notes' })).toBeNull();
+  });
+});
+
+describe('a file beside', () => {
+  it('is named by its file and kept across restarts', () => {
+    expect(pieceName({ kind: 'files.file', item: 'projects/Trip/photo.png' })).toBe('photo.png');
+    expect(parsePieces(JSON.stringify([{ kind: 'files.file', item: 'readme.txt', by: 'you' }]))).toEqual([{ kind: 'files.file', item: 'readme.txt', by: 'you' }]);
   });
 });
