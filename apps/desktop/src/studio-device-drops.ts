@@ -1,6 +1,8 @@
-import { INSTRUMENT_NAMES, KIT_DEFAULTS, EFFECT_NAMES, allEffects, freshEffectId, freshTrackId, newEffect, nextColour, type Effect, type Song, type Track } from './song-format';
+import { INSTRUMENT_NAMES, KIT_DEFAULTS, EFFECT_NAMES, allEffects, barBeats, freshEffectId, freshTrackId, newEffect, nextColour, type Effect, type Song, type Track } from './song-format';
 import { LIBRARY, type LibraryItem } from './studio-library';
 import { MAX_MIDI_EFFECTS, MIDI_EFFECT_NAMES, newMidiEffect } from './midi-effects';
+import { starterNotes } from './studio-clips';
+import { placeInArrange } from './studio-moves';
 
 /**
  * Dragging devices about, as Live does (Live 12 manual, 23.2 "Using Devices", and 18.2 "Audio and MIDI Tracks"):
@@ -68,10 +70,34 @@ export function dropLibraryItem(song: Song, it: LibraryItem, trackId: string | n
     t.midiFx = [...(t.midiFx ?? []), newMidiEffect(it.midiEffect, song.key)];
     return t.id;
   }
+  if (it.clip) return dropStarterClip(song, it, at);
   if (!it.instrument) return null;
   const t = at && takesInstrument(at) ? at : newTrack(song, it.category === 'instruments' ? INSTRUMENT_NAMES[it.instrument] : it.name);
   putInstrument(t, it);
   return t.id;
+}
+
+/**
+ * A starter clip from the Browser, made in the song's key: on `at` when it plays that kind (a beat on a drums track,
+ * notes on any other that plays notes), else on a new track with the clip's instrument and sound. It goes after the
+ * track's last clip, in whole bars, so what is there stays.
+ */
+function dropStarterClip(song: Song, it: LibraryItem, at: Track | undefined): string | null {
+  const c = it.clip!;
+  const drums = c.instrument === 'drums';
+  const fits = at && takesInstrument(at) && (at.instrument === 'drums') === drums;
+  let t = fits ? at : undefined;
+  if (!t) {
+    t = newTrack(song, it.name, { instrument: c.instrument });
+    const sound = c.sound ? libraryItem(c.sound) : undefined;
+    if (sound) putInstrument(t, sound);
+    else if (drums) t.kit = { ...KIT_DEFAULTS };
+  }
+  const perBar = barBeats(song);
+  const end = Math.max(0, ...t.clips.map((x) => x.start + x.length));
+  const start = Math.ceil(end / perBar - 1e-9) * perBar;
+  const bars = Math.max(1, Math.ceil((c.bars * 4) / perBar - 1e-9));
+  return placeInArrange(song, t.id, { name: it.name, bars, notes: starterNotes(c.id, song.key) }, start) ? t.id : null;
 }
 
 /** A device's name, as its title bar shows it. */

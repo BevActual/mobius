@@ -1524,10 +1524,11 @@ test('the Library finds a sound by words and tags, puts it on the chosen track o
   await places.getByRole('button', { name: 'All', exact: true }).click();
   const search = lib.getByRole('searchbox', { name: 'Search the library' });
   // Every word must match; #word matches tags only.
+  // Starter clips carry tags too: chords are Keys, arpeggios Pluck.
   await search.fill('keys soft');
-  await expect(lib.locator('.studio-library-name')).toHaveText(['Electric Keys', 'Felt Keys']);
+  await expect(lib.locator('.studio-library-name')).toHaveText(['Circle Progression', 'Electric Keys', 'Felt Keys', 'Slow Lift']);
   await search.fill('#pluck');
-  await expect(lib.locator('.studio-library-name')).toHaveText(['Mallet', 'Pluck']);
+  await expect(lib.locator('.studio-library-name')).toHaveText(['Falling Arp', 'Mallet', 'Pluck', 'Rising Arp']);
   // A sound onto the chosen melodic track replaces its sound (hot-swap), as one Undo step.
   await search.fill('felt');
   await lib.getByRole('option', { name: 'Felt Keys' }).click();
@@ -1544,6 +1545,31 @@ test('the Library finds a sound by words and tags, puts it on the chosen track o
   await search.fill('');
   await places.getByRole('button', { name: /\(collection 3\)$/ }).click();
   await expect(lib.locator('.studio-library-name')).toHaveText(['Reverb']);
+});
+
+test('the Browser’s Clips put a starter clip in the song’s key after the chosen track’s clips, or on a new track', async () => {
+  await start();
+  const lib = shell().locator('.studio-library');
+  await lib.getByRole('navigation', { name: 'Places' }).getByRole('button', { name: 'Clips', exact: true }).click();
+  await expect(lib.getByRole('option', { name: /^Four Chords/ })).toBeVisible();
+  // Chords go on Keys, after its clip, in A minor: A, E, F, D.
+  await lib.getByRole('option', { name: /^Four Chords/ }).click();
+  await shell().keyboard.press('Enter');
+  type Clips = { clips: { start: number; length: number; name?: string; notes: { pitch: number; start: number }[] }[] };
+  await expect.poll(() => (saved().tracks[0] as unknown as Partial<Clips>).clips?.map((c) => c.name ?? '')).toContain('Four Chords');
+  const chords = (saved().tracks[0] as unknown as Clips).clips.find((c) => c.name === 'Four Chords')!;
+  // Keys's own clip ends at beat 4, so the chords start on bar 2.
+  expect(chords.start).toBe(4);
+  expect([0, 4, 8, 12].map((bar) => Math.min(...chords.notes.filter((n) => n.start === bar).map((n) => n.pitch)) % 12)).toEqual([9, 4, 5, 2]);
+  // A beat can't go on Keys, so it gets a drums track of its own.
+  await lib.getByRole('option', { name: /^Backbeat/ }).click();
+  await shell().keyboard.press('Enter');
+  await expect.poll(() => saved().tracks.map((t) => t.instrument)).toEqual(['piano', 'drums']);
+  expect((saved().tracks[1] as unknown as Clips).clips[0]!.start).toBe(0);
+  // Each is one Undo.
+  await shell().locator('.studio-page').focus();
+  await shell().keyboard.press('Control+z');
+  await expect.poll(() => saved().tracks).toHaveLength(1);
 });
 
 test('the Mixer opens beside the Detail with a strip per track: the fader and Mute change the track in the song', async () => {
