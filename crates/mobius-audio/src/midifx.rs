@@ -1,0 +1,494 @@
+//! MIDI effects (Live 12 manual, 30 "Live MIDI Effect Reference"): what a track's notes go through before its
+//! instrument. Each changes the notes, not the sound: Chord (30.3) adds notes above or below each one, Note Length
+//! (30.4) sets how long they last, Pitch (30.5) moves them and keeps them in a range, Random (30.6) moves some by
+//! chance, Scale (30.7) puts them in a scale, and Velocity (30.8) reshapes how hard they play.
+//!
+//! They are applied to the notes when a song is loaded, as grooves are: the notes as written stay in the file. A
+//! note's random roll is the same each time it comes round ([`crate::groove::roll`]). Keys played live go through the
+//! same effects ([`live`]), but for the effects that need time (a strum, a length).
+
+use serde::Deserialize;
+
+use crate::song::Note;
+
+/// The most MIDI effects a track plays.
+pub const MAX_MIDI_FX: usize = 8;
+
+/// One MIDI effect, as the file has it (song-format.ts `MidiEffect`).
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(tag = "kind", rename_all = "lowercase")]
+pub enum MidiFx {
+    Chord(Chord),
+    Length(Length),
+    Pitch(Pitch),
+    Random(Random),
+    Scale(Scale),
+    Velocity(Velocity),
+}
+
+fn on() -> bool {
+    true
+}
+
+/// A note added for each one played (30.3): `shift` semitones (±36) from it, at `velocity` of its velocity (0.01 to 2).
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+pub struct Shift {
+    pub shift: i32,
+    #[serde(default = "full")]
+    pub velocity: f64,
+}
+
+fn full() -> f64 {
+    1.0
+}
+
+/// Chord (30.3): up to six shifts; `strum` (ms, ±400) plays them one after another, up from the note played
+/// (down, reversed, when negative); `crescendo` (-1 to 1) ramps their velocity along the strum.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Chord {
+    #[serde(default = "on")]
+    pub on: bool,
+    #[serde(default)]
+    pub shifts: Vec<Shift>,
+    #[serde(default)]
+    pub strum: f64,
+    #[serde(default)]
+    pub crescendo: f64,
+}
+
+/// Note Length (30.4, Note On mode): every note `length` beats long, times `gate` (0.01 to 2); `key_scale` (-1 to 1)
+/// makes notes below C3 (MIDI 60) longer and above shorter (the other way when negative).
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Length {
+    #[serde(default = "on")]
+    pub on: bool,
+    #[serde(default = "quarter")]
+    pub length: f64,
+    #[serde(default = "full")]
+    pub gate: f64,
+    #[serde(default)]
+    pub key_scale: f64,
+}
+
+fn quarter() -> f64 {
+    1.0
+}
+
+/// What happens to a note outside a range (30.5): taken out, moved by octaves into it, or moved to its nearest end.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum RangeMode {
+    #[default]
+    Block,
+    Fold,
+    Limit,
+}
+
+/// Pitch (30.5): every note moved `pitch` semitones (±128), then kept in `lowest` to `lowest + range` by `mode`.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Pitch {
+    #[serde(default = "on")]
+    pub on: bool,
+    #[serde(default)]
+    pub pitch: i32,
+    #[serde(default)]
+    pub lowest: i32,
+    #[serde(default = "all_keys")]
+    pub range: i32,
+    #[serde(default)]
+    pub mode: RangeMode,
+}
+
+fn all_keys() -> i32 {
+    127
+}
+
+/// Which way Random moves a note (30.6): up, down, or either.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum Sign {
+    #[default]
+    Add,
+    Sub,
+    Bi,
+}
+
+/// Random (30.6): with `chance` (0 to 1) a note is moved by one of `choices` (1 to 24) steps of `interval` semitones
+/// (1 to 24), up, down or either by `sign`. `alt` takes the steps in turn rather than by chance of which.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Random {
+    #[serde(default = "on")]
+    pub on: bool,
+    #[serde(default)]
+    pub chance: f64,
+    #[serde(default = "one_u")]
+    pub choices: u32,
+    #[serde(default = "twelve")]
+    pub interval: u32,
+    #[serde(default)]
+    pub sign: Sign,
+    #[serde(default)]
+    pub alt: bool,
+}
+
+fn one_u() -> u32 {
+    1
+}
+fn twelve() -> u32 {
+    12
+}
+
+/// Scale (30.7): each note moved to the scale's note at or below it, the scale on `base` (0 C to 11 B); `notes` is
+/// the scale's steps from its base (song-format.ts `SCALES`), then `transpose` semitones (±36). Only notes in
+/// `lowest` to `lowest + range` are moved.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Scale {
+    #[serde(default = "on")]
+    pub on: bool,
+    #[serde(default)]
+    pub base: i32,
+    #[serde(default = "major")]
+    pub notes: Vec<i32>,
+    #[serde(default)]
+    pub transpose: i32,
+    #[serde(default)]
+    pub lowest: i32,
+    #[serde(default = "all_keys")]
+    pub range: i32,
+}
+
+fn major() -> Vec<i32> {
+    vec![0, 2, 4, 5, 7, 9, 11]
+}
+
+/// What Velocity does with velocities outside its range (30.8): kept at its ends, taken out, or every note played at
+/// `out_hi`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum VelMode {
+    #[default]
+    Clip,
+    Gate,
+    Fixed,
+}
+
+/// Velocity (30.8), on the 1 to 127 scale: velocities in `lowest` to `lowest + range` are bent by `drive` (-1 to 1:
+/// most notes louder, or softer) and `compand` (-1 to 1: out toward the ends, or in toward the middle), mapped onto
+/// `out_lo` to `out_hi`, then moved by up to `random` (0 to 64) and kept in that output range.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Velocity {
+    #[serde(default = "on")]
+    pub on: bool,
+    #[serde(default)]
+    pub drive: f64,
+    #[serde(default)]
+    pub compand: f64,
+    #[serde(default = "one_vel")]
+    pub lowest: f64,
+    #[serde(default = "vel_range")]
+    pub range: f64,
+    #[serde(default = "one_vel")]
+    pub out_lo: f64,
+    #[serde(default = "top_vel")]
+    pub out_hi: f64,
+    #[serde(default)]
+    pub random: f64,
+    #[serde(default)]
+    pub mode: VelMode,
+}
+
+fn one_vel() -> f64 {
+    1.0
+}
+fn vel_range() -> f64 {
+    126.0
+}
+fn top_vel() -> f64 {
+    127.0
+}
+
+/// A track's MIDI effects from the file: the ones Music knows, in order, at most [`MAX_MIDI_FX`]; one it can't read is
+/// left out rather than failing the song.
+#[must_use]
+pub fn read(values: &[serde_json::Value]) -> Vec<MidiFx> {
+    values.iter().filter_map(|v| serde_json::from_value::<MidiFx>(v.clone()).ok()).take(MAX_MIDI_FX).collect()
+}
+
+impl MidiFx {
+    fn on(&self) -> bool {
+        match self {
+            MidiFx::Chord(c) => c.on,
+            MidiFx::Length(l) => l.on,
+            MidiFx::Pitch(p) => p.on,
+            MidiFx::Random(r) => r.on,
+            MidiFx::Scale(s) => s.on,
+            MidiFx::Velocity(v) => v.on,
+        }
+    }
+}
+
+/// One note through one effect: the notes that come out (none, one, or a chord). `seconds_per_beat` times a strum.
+fn one(fx: &MidiFx, n: &Note, seconds_per_beat: f64, nth: usize) -> Vec<Note> {
+    match fx {
+        MidiFx::Chord(c) => chord(c, n, seconds_per_beat),
+        MidiFx::Length(l) => {
+            let scale = 2f64.powf(-l.key_scale.clamp(-1.0, 1.0) * (f64::from(n.pitch) - 60.0) / 24.0);
+            vec![Note { length: (l.length.clamp(1.0 / 64.0, 64.0) * l.gate.clamp(0.01, 2.0) * scale).max(1.0 / 64.0), ..*n }]
+        }
+        MidiFx::Pitch(p) => in_range(i32::from(n.pitch) + p.pitch.clamp(-128, 128), p.lowest, p.range, p.mode).map(|pitch| Note { pitch, ..*n }).into_iter().collect(),
+        MidiFx::Random(r) => vec![Note { pitch: random(r, n, nth), ..*n }],
+        MidiFx::Scale(s) => vec![Note { pitch: scaled(s, n.pitch), ..*n }],
+        MidiFx::Velocity(v) => velocity(v, n).map(|velocity| Note { velocity, ..*n }).into_iter().collect(),
+    }
+}
+
+fn chord(c: &Chord, n: &Note, seconds_per_beat: f64) -> Vec<Note> {
+    // The same pitch twice plays once (30.3: a shift that repeats another is turned off).
+    let mut shifts: Vec<Shift> = Vec::new();
+    for s in c.shifts.iter().take(6) {
+        let s = Shift { shift: s.shift.clamp(-36, 36), velocity: s.velocity.clamp(0.01, 2.0) };
+        if s.shift != 0 && !shifts.iter().any(|t| t.shift == s.shift) {
+            shifts.push(s);
+        }
+    }
+    let step = (c.strum.clamp(-400.0, 400.0) / 1000.0) / seconds_per_beat.max(1e-6);
+    let count = shifts.len() + 1;
+    let mut out = Vec::with_capacity(count);
+    for k in 0..count {
+        let (pitch, vel) = if k == 0 { (i32::from(n.pitch), 1.0) } else { (i32::from(n.pitch) + shifts[k - 1].shift, shifts[k - 1].velocity) };
+        if !(0..=127).contains(&pitch) {
+            continue;
+        }
+        // Strummed up from the note played, or down from the last shift when negative.
+        let place = if step >= 0.0 { k } else { count - 1 - k } as f64;
+        let ramp = if count > 1 { 1.0 + c.crescendo.clamp(-1.0, 1.0) * (place / (count - 1) as f64 - 0.5) } else { 1.0 };
+        let delay = step.abs() * place;
+        out.push(Note {
+            pitch: pitch as u8,
+            start: n.start + delay,
+            length: (n.length - delay).max(1.0 / 64.0),
+            velocity: (n.velocity * vel * ramp).clamp(0.0, 1.0),
+            from: Some(n.from.unwrap_or(n.start)),
+            ..*n
+        });
+    }
+    out
+}
+
+/// `pitch` kept in `lowest` to `lowest + range` (both within 0 to 127) by `mode`; None when Block takes it out.
+fn in_range(pitch: i32, lowest: i32, range: i32, mode: RangeMode) -> Option<u8> {
+    let lo = lowest.clamp(0, 127);
+    let hi = (lo + range.clamp(0, 127)).min(127);
+    let out = if (lo..=hi).contains(&pitch) {
+        pitch
+    } else {
+        match mode {
+            RangeMode::Block => return None,
+            RangeMode::Limit => pitch.clamp(lo, hi),
+            RangeMode::Fold => {
+                // By octaves into the range; a range under an octave takes the nearest end.
+                let mut p = pitch;
+                while p > hi && p - 12 >= lo {
+                    p -= 12;
+                }
+                while p < lo && p + 12 <= hi {
+                    p += 12;
+                }
+                p.clamp(lo, hi)
+            }
+        }
+    };
+    (0..=127).contains(&out).then_some(out as u8)
+}
+
+fn random(r: &Random, n: &Note, nth: usize) -> u8 {
+    let roll = crate::groove::roll(n.pitch, n.from.unwrap_or(n.start));
+    let choices = r.choices.clamp(1, 24);
+    // Alt (30.6): in turn, each note the next step, every time the chance comes up.
+    if roll >= r.chance.clamp(0.0, 1.0) && !(r.alt && r.chance >= 1.0) {
+        return n.pitch;
+    }
+    let pick = if r.alt { nth as u32 % choices } else { (crate::groove::roll(n.pitch.wrapping_add(1), n.start + 0.5) * f64::from(choices)) as u32 % choices };
+    let steps = i32::try_from(pick + 1).unwrap_or(1) * i32::try_from(r.interval.clamp(1, 24)).unwrap_or(12);
+    let down = match r.sign {
+        Sign::Add => false,
+        Sign::Sub => true,
+        Sign::Bi => crate::groove::roll(n.pitch.wrapping_add(2), n.start + 0.25) < 0.5,
+    };
+    (i32::from(n.pitch) + if down { -steps } else { steps }).clamp(0, 127) as u8
+}
+
+fn scaled(s: &Scale, pitch: u8) -> u8 {
+    let p = i32::from(pitch);
+    let lo = s.lowest.clamp(0, 127);
+    if p < lo || p > (lo + s.range.clamp(0, 127)).min(127) {
+        return pitch;
+    }
+    let base = s.base.rem_euclid(12);
+    let steps: Vec<i32> = s.notes.iter().map(|n| n.rem_euclid(12)).collect();
+    let at = (p - base).rem_euclid(12);
+    // The scale's note at or below it (a scale with no notes leaves it as it is).
+    let down = (0..12).find(|d| steps.contains(&(at - d).rem_euclid(12))).unwrap_or(0);
+    (p - down + s.transpose.clamp(-36, 36)).clamp(0, 127) as u8
+}
+
+/// A velocity (0 to 1) through Velocity, or None when Gate takes the note out.
+fn velocity(v: &Velocity, n: &Note) -> Option<f64> {
+    let x = (n.velocity * 127.0).clamp(1.0, 127.0);
+    let lo = v.lowest.clamp(1.0, 127.0);
+    let hi = (lo + v.range.clamp(0.0, 126.0)).min(127.0);
+    let (out_lo, out_hi) = (v.out_lo.clamp(1.0, 127.0), v.out_hi.clamp(1.0, 127.0));
+    if v.mode == VelMode::Fixed {
+        return Some(out_hi / 127.0);
+    }
+    if !(lo..=hi).contains(&x) && v.mode == VelMode::Gate {
+        return None;
+    }
+    let mut t = if hi > lo { ((x.clamp(lo, hi) - lo) / (hi - lo)).clamp(0.0, 1.0) } else { 1.0 };
+    // Drive pushes most notes up (or down): a power curve. Compand pushes them out to the ends (or in to the middle).
+    let d = v.drive.clamp(-1.0, 1.0);
+    t = t.powf(if d >= 0.0 { 1.0 / (1.0 + 3.0 * d) } else { 1.0 - 3.0 * d });
+    let c = v.compand.clamp(-1.0, 1.0);
+    let s = t - 0.5;
+    t = 0.5 + s.signum() * (2.0 * s.abs()).powf(if c >= 0.0 { 1.0 / (1.0 + 3.0 * c) } else { 1.0 - 3.0 * c }) / 2.0;
+    let mut out = out_lo + t * (out_hi - out_lo);
+    let random = v.random.clamp(0.0, 64.0);
+    if random > 0.0 {
+        out += (crate::groove::roll(n.pitch.wrapping_add(3), n.start + 0.75) * 2.0 - 1.0) * random;
+    }
+    let (a, b) = (out_lo.min(out_hi), out_lo.max(out_hi));
+    Some(out.clamp(a, b).clamp(1.0, 127.0) / 127.0)
+}
+
+/// Notes through a track's MIDI effects in order, each effect taking what the one before let out; sorted by start.
+#[must_use]
+pub fn apply(fx: &[MidiFx], notes: &[Note], seconds_per_beat: f64) -> Vec<Note> {
+    let mut out: Vec<Note> = notes.to_vec();
+    for f in fx.iter().filter(|f| f.on()) {
+        let mut sorted = out;
+        sorted.sort_by(|a, b| a.start.total_cmp(&b.start).then(a.pitch.cmp(&b.pitch)));
+        out = sorted.iter().enumerate().flat_map(|(i, n)| one(f, n, seconds_per_beat, i)).collect();
+    }
+    out.sort_by(|a, b| a.start.total_cmp(&b.start).then(a.pitch.cmp(&b.pitch)));
+    out
+}
+
+/// A key pressed live through the effects: the pitches and velocities to sound. A strum plays at once, and Note
+/// Length leaves it held until it is lifted. `count` is how many keys came before, for Random's turns.
+#[must_use]
+pub fn live(fx: &[MidiFx], pitch: u8, velocity: f64, count: usize) -> Vec<(u8, f64)> {
+    let start = count as f64 * 0.37;
+    let mut notes = vec![Note { pitch, start, length: 1.0, velocity, chance: 1.0, repeat: 0, from: None }];
+    for f in fx.iter().filter(|f| f.on()) {
+        notes = notes.iter().enumerate().flat_map(|(i, n)| one(f, n, f64::INFINITY, count + i)).collect();
+    }
+    let mut out: Vec<(u8, f64)> = Vec::new();
+    for n in notes {
+        if !out.iter().any(|(p, _)| *p == n.pitch) {
+            out.push((n.pitch, n.velocity));
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    fn note(pitch: u8, start: f64, velocity: f64) -> Note {
+        Note { pitch, start, length: 1.0, velocity, chance: 1.0, repeat: 0, from: None }
+    }
+    fn fx(json: &str) -> Vec<MidiFx> {
+        read(&serde_json::from_str::<Vec<serde_json::Value>>(json).unwrap())
+    }
+    fn pitches(notes: &[Note]) -> Vec<u8> {
+        notes.iter().map(|n| n.pitch).collect()
+    }
+
+    #[test]
+    fn chord_adds_its_shifts_once_each_and_strums_them_up_or_down() {
+        let c = fx(r#"[{"kind":"chord","shifts":[{"shift":4},{"shift":7,"velocity":0.5},{"shift":4}]}]"#);
+        let out = apply(&c, &[note(60, 0.0, 0.8)], 0.5);
+        assert_eq!(pitches(&out), vec![60, 64, 67]);
+        assert!((out[2].velocity - 0.4).abs() < 1e-9);
+        assert!(out.iter().all(|n| n.start == 0.0));
+        // 100 ms apart at 120 bpm is a fifth of a beat; negative strums from the top down.
+        let up = apply(&fx(r#"[{"kind":"chord","shifts":[{"shift":4},{"shift":7}],"strum":100}]"#), &[note(60, 0.0, 0.8)], 0.5);
+        assert_eq!(up.iter().map(|n| (n.pitch, (n.start * 10.0).round() / 10.0)).collect::<Vec<_>>(), vec![(60, 0.0), (64, 0.2), (67, 0.4)]);
+        let down = apply(&fx(r#"[{"kind":"chord","shifts":[{"shift":4},{"shift":7}],"strum":-100}]"#), &[note(60, 0.0, 0.8)], 0.5);
+        assert_eq!(down.iter().map(|n| (n.pitch, (n.start * 10.0).round() / 10.0)).collect::<Vec<_>>(), vec![(67, 0.0), (64, 0.2), (60, 0.4)]);
+    }
+
+    #[test]
+    fn pitch_moves_notes_and_blocks_folds_or_limits_them_to_its_range() {
+        let notes = [note(48, 0.0, 0.8), note(60, 1.0, 0.8), note(84, 2.0, 0.8)];
+        let at = |mode: &str| pitches(&apply(&fx(&format!(r#"[{{"kind":"pitch","pitch":2,"lowest":48,"range":24,"mode":"{mode}"}}]"#)), &notes, 0.5));
+        assert_eq!(at("block"), vec![50, 62]);
+        assert_eq!(at("fold"), vec![50, 62, 62]);
+        assert_eq!(at("limit"), vec![50, 62, 72]);
+    }
+
+    #[test]
+    fn scale_puts_notes_on_the_scale_note_at_or_below_them_and_transposes() {
+        // A minor: C# goes to C, F# to F, G# to G.
+        let a_minor = fx(r#"[{"kind":"scale","base":9,"notes":[0,2,3,5,7,8,10]}]"#);
+        assert_eq!(pitches(&apply(&a_minor, &[note(61, 0.0, 0.8), note(66, 1.0, 0.8), note(68, 2.0, 0.8), note(69, 3.0, 0.8)], 0.5)), vec![60, 65, 67, 69]);
+        let up = fx(r#"[{"kind":"scale","base":0,"transpose":7,"lowest":60,"range":12}]"#);
+        assert_eq!(pitches(&apply(&up, &[note(59, 0.0, 0.8), note(61, 1.0, 0.8)], 0.5)), vec![59, 67]);
+    }
+
+    #[test]
+    fn velocity_reshapes_gates_and_fixes_how_hard_notes_play() {
+        let notes = [note(60, 0.0, 20.0 / 127.0), note(62, 1.0, 64.0 / 127.0), note(64, 2.0, 1.0)];
+        let vel = |json: &str| apply(&fx(json), &notes, 0.5).iter().map(|n| (n.velocity * 127.0).round()).collect::<Vec<_>>();
+        assert_eq!(vel(r#"[{"kind":"velocity","outLo":40,"outHi":100}]"#), vec![49.0, 70.0, 100.0]);
+        assert_eq!(vel(r#"[{"kind":"velocity","lowest":40,"range":87,"mode":"gate"}]"#), vec![36.0, 127.0]);
+        assert_eq!(vel(r#"[{"kind":"velocity","mode":"fixed","outHi":90}]"#), vec![90.0, 90.0, 90.0]);
+        // Drive pushes the middle up; Compand pushes it out toward the ends.
+        let driven = vel(r#"[{"kind":"velocity","drive":1}]"#);
+        assert!(driven[1] > 100.0);
+        let companded = vel(r#"[{"kind":"velocity","compand":1}]"#);
+        assert!((companded[1] - 64.0).abs() < 2.0 && companded[0] < 20.0);
+    }
+
+    #[test]
+    fn random_moves_notes_by_chance_the_same_each_time_round_and_length_sets_lengths() {
+        let notes: Vec<Note> = (0..64).map(|k| note(60, f64::from(k) * 0.5, 0.8)).collect();
+        let r = fx(r#"[{"kind":"random","chance":0.5,"choices":2,"interval":12,"sign":"add"}]"#);
+        let a = apply(&r, &notes, 0.5);
+        assert_eq!(pitches(&a), pitches(&apply(&r, &notes, 0.5)));
+        let moved = a.iter().filter(|n| n.pitch != 60).count();
+        assert!((16..=48).contains(&moved), "{moved}");
+        assert!(a.iter().all(|n| [60, 72, 84].contains(&n.pitch)));
+        assert!(pitches(&apply(&fx(r#"[{"kind":"random","chance":1,"interval":7,"sign":"sub"}]"#), &notes[..4], 0.5)).iter().all(|&p| p == 53));
+        let alt = apply(&fx(r#"[{"kind":"random","chance":1,"choices":3,"interval":2,"alt":true}]"#), &notes[..4], 0.5);
+        assert_eq!(pitches(&alt), vec![62, 64, 66, 62]);
+        let len = apply(&fx(r#"[{"kind":"length","length":0.5,"gate":0.5}]"#), &notes[..1], 0.5);
+        assert!((len[0].length - 0.25).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_song_plays_its_tracks_notes_through_their_midi_effects_in_arrange_and_session() {
+        let song = crate::song::Song::parse(r#"{"version":2,"tempo":120,"bars":4,"tracks":[{"id":"t1","instrument":"piano","midiFx":[{"kind":"chord","shifts":[{"shift":7}]}],
+            "clips":[{"start":0,"length":4,"notes":[{"pitch":60,"start":0,"length":1,"velocity":0.8}]}],
+            "slots":[{"bars":1,"notes":[{"pitch":62,"start":0,"length":1,"velocity":0.8}]}]}]}"#).unwrap();
+        let t = &song.tracks[0];
+        assert_eq!(pitches(&t.clips[0].notes), vec![60, 67]);
+        assert_eq!(pitches(&t.slots[0].as_ref().unwrap().notes), vec![62, 69]);
+    }
+
+    #[test]
+    fn effects_run_in_order_skip_when_off_and_play_live_keys() {
+        let chain = fx(r#"[{"kind":"chord","shifts":[{"shift":7}]},{"kind":"pitch","pitch":12,"on":false},{"kind":"pitch","pitch":-12},{"kind":"unknown"}]"#);
+        assert_eq!(chain.len(), 3);
+        assert_eq!(pitches(&apply(&chain, &[note(60, 0.0, 0.8)], 0.5)), vec![48, 55]);
+        assert_eq!(live(&chain, 60, 0.8, 0), vec![(48, 0.8), (55, 0.8)]);
+    }
+}

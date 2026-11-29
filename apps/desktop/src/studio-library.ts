@@ -1,14 +1,15 @@
 import { EFFECT_KINDS, EFFECT_NAMES, INSTRUMENT_NAMES, KIT_DEFAULTS, SOUND_DEFAULTS, type EffectKind, type Instrument, type SynthInstrument, type KitSound, type Sound } from './song-format';
 import type { TagPicks } from './ui';
+import { MIDI_EFFECT_KINDS, MIDI_EFFECT_NAMES, type MidiEffectKind } from './midi-effects';
 
 /**
  * Music's Library: what can be put on a track, modelled on Live 12's Browser (docs/reference/music-parity.md, "The
  * Library panel"). Kept apart from the screen so search, tags and collections can be tested.
  */
-export type LibraryCategory = 'all' | 'sounds' | 'drums' | 'instruments' | 'effects';
+export type LibraryCategory = 'all' | 'sounds' | 'drums' | 'instruments' | 'midi' | 'effects';
 export const CATEGORIES: { id: LibraryCategory; name: string }[] = [
   { id: 'all', name: 'All' }, { id: 'sounds', name: 'Sounds' }, { id: 'drums', name: 'Drums' },
-  { id: 'instruments', name: 'Instruments' }, { id: 'effects', name: 'Audio Effects' },
+  { id: 'instruments', name: 'Instruments' }, { id: 'midi', name: 'MIDI Effects' }, { id: 'effects', name: 'Audio Effects' },
 ];
 
 export interface LibraryItem {
@@ -20,6 +21,8 @@ export interface LibraryItem {
   sound?: Sound;
   kit?: KitSound;
   effect?: EffectKind;
+  /** A MIDI effect (Live 12, 30): it goes before the track's instrument. */
+  midiEffect?: MidiEffectKind;
   /** Tags by group id (see TAG_GROUPS). */
   tags: Record<string, string[]>;
 }
@@ -55,6 +58,7 @@ export const LIBRARY: readonly LibraryItem[] = [
   kit('tight', 'Tight Kit', { decay: 0.6, tone: 0.7 }, ['Bright', 'Hard']),
   kit('deep', 'Deep Kit', { tune: -4, decay: 1.6, tone: 0.3 }, ['Dark']),
   ...(Object.keys(INSTRUMENT_NAMES) as Instrument[]).map((i): LibraryItem => ({ id: `instrument:${i}`, name: INSTRUMENT_NAMES[i], category: 'instruments', instrument: i, tags: { type: [i === 'piano' ? 'Keys' : INSTRUMENT_NAMES[i]] } })),
+  ...MIDI_EFFECT_KINDS.map((e): LibraryItem => ({ id: `midi:${e}`, name: MIDI_EFFECT_NAMES[e], category: 'midi', midiEffect: e, tags: {} })),
   ...EFFECT_KINDS.map((e): LibraryItem => ({ id: `effect:${e}`, name: EFFECT_NAMES[e], category: 'effects', effect: e, tags: {} })),
 ];
 

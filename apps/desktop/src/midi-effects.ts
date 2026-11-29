@@ -1,0 +1,128 @@
+/**
+ * MIDI effects (Live 12 manual, 30 "Live MIDI Effect Reference"): what a track's notes go through before its
+ * instrument, in order. The engine applies them as the song loads (crates/mobius-audio/src/midifx.rs), so the notes as
+ * written stay in the song; keys played on the track go through them too.
+ *
+ * - `chord` (30.3): up to six `shifts` (±36 semitones, each at a share of the note's velocity, 0.01 to 2), strummed
+ *   `strum` ms apart (±400: up from the note, or down when negative), with a `crescendo` (-1 to 1) along the strum.
+ * - `length` (30.4, Note On mode): every note `length` beats times `gate` (0.01 to 2); `keyScale` (-1 to 1) makes
+ *   notes below C3 longer and above shorter.
+ * - `pitch` (30.5): every note moved `pitch` semitones (±48 here), then kept in `lowest` to `lowest + range` by `mode`:
+ *   `block` takes out the rest, `fold` moves them by octaves into it, `limit` to its nearest end.
+ * - `random` (30.6): with `chance` (0 to 1) a note is moved by one of `choices` (1 to 24) steps of `interval`
+ *   semitones (1 to 24), `sign` up (`add`), down (`sub`) or either (`bi`); `alt` takes the steps in turn.
+ * - `scale` (30.7): each note to the scale's note at or below it, the scale `notes` (steps from its `base`, 0 C to 11
+ *   B), then `transpose` (±36); only notes in `lowest` to `lowest + range`.
+ * - `velocity` (30.8), on 1 to 127: velocities in `lowest` to `lowest + range` bent by `drive` and `compand` (-1 to 1)
+ *   onto `outLo` to `outHi`, moved by up to `random` (0 to 64); `mode` `clip` keeps the rest at the range's ends,
+ *   `gate` takes them out, `fixed` plays every note at `outHi`.
+ * Each has `on` (false: passed by).
+ */
+
+export type MidiEffectKind = 'chord' | 'length' | 'pitch' | 'random' | 'scale' | 'velocity';
+export const MIDI_EFFECT_KINDS: readonly MidiEffectKind[] = ['chord', 'length', 'pitch', 'random', 'scale', 'velocity'];
+export const MIDI_EFFECT_NAMES: Record<MidiEffectKind, string> = { chord: 'Chord', length: 'Note Length', pitch: 'Pitch', random: 'Random', scale: 'Scale', velocity: 'Velocity' };
+export const MIDI_EFFECT_DETAILS: Record<MidiEffectKind, string> = {
+  chord: 'Plays up to six more notes with each one, strummed or together',
+  length: 'Sets how long every note lasts',
+  pitch: 'Moves notes up or down, and keeps them in a range',
+  random: 'Moves some notes by chance, the same way each time round',
+  scale: 'Puts every note in a scale',
+  velocity: 'Reshapes how hard the notes play',
+};
+/** The most MIDI effects a track has (the engine plays this many). */
+export const MAX_MIDI_EFFECTS = 8;
+
+export type RangeMode = 'block' | 'fold' | 'limit';
+export type RandomSign = 'add' | 'sub' | 'bi';
+export type VelocityMode = 'clip' | 'gate' | 'fixed';
+export interface ChordShift { shift: number; velocity: number }
+
+export type MidiEffect =
+  | { kind: 'chord'; on: boolean; shifts: ChordShift[]; strum: number; crescendo: number }
+  | { kind: 'length'; on: boolean; length: number; gate: number; keyScale: number }
+  | { kind: 'pitch'; on: boolean; pitch: number; lowest: number; range: number; mode: RangeMode }
+  | { kind: 'random'; on: boolean; chance: number; choices: number; interval: number; sign: RandomSign; alt: boolean }
+  | { kind: 'scale'; on: boolean; base: number; notes: number[]; transpose: number; lowest: number; range: number }
+  | { kind: 'velocity'; on: boolean; drive: number; compand: number; lowest: number; range: number; outLo: number; outHi: number; random: number; mode: VelocityMode };
+
+/** Scales for the Scale effect (Live 12's Scale Name chooser lists its scales; these are the common ones), as steps from the base. */
+export const SCALES: Record<string, { name: string; notes: number[] }> = {
+  major: { name: 'Major', notes: [0, 2, 4, 5, 7, 9, 11] },
+  minor: { name: 'Minor', notes: [0, 2, 3, 5, 7, 8, 10] },
+  dorian: { name: 'Dorian', notes: [0, 2, 3, 5, 7, 9, 10] },
+  phrygian: { name: 'Phrygian', notes: [0, 1, 3, 5, 7, 8, 10] },
+  lydian: { name: 'Lydian', notes: [0, 2, 4, 6, 7, 9, 11] },
+  mixolydian: { name: 'Mixolydian', notes: [0, 2, 4, 5, 7, 9, 10] },
+  locrian: { name: 'Locrian', notes: [0, 1, 3, 5, 6, 8, 10] },
+  harmonic: { name: 'Harmonic Minor', notes: [0, 2, 3, 5, 7, 8, 11] },
+  melodic: { name: 'Melodic Minor', notes: [0, 2, 3, 5, 7, 9, 11] },
+  pentatonic: { name: 'Major Pentatonic', notes: [0, 2, 4, 7, 9] },
+  minorPentatonic: { name: 'Minor Pentatonic', notes: [0, 3, 5, 7, 10] },
+  blues: { name: 'Blues', notes: [0, 3, 5, 6, 7, 10] },
+};
+/** The scale an effect's notes are, by name, or null for its own. */
+export const scaleNameOf = (notes: readonly number[]): string | null =>
+  Object.entries(SCALES).find(([, s]) => s.notes.length === notes.length && s.notes.every((n, i) => n === notes[i]))?.[0] ?? null;
+
+const PITCH_CLASSES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+export const pitchClassName = (n: number) => PITCH_CLASSES[((n % 12) + 12) % 12]!;
+/** A song key ("A minor", "Eb major") as a base and scale, for a new Scale effect. */
+export function keyScale(key: string): { base: number; notes: number[] } {
+  const [name, mode] = key.split(' ');
+  const flats: Record<string, string> = { Db: 'C#', Eb: 'D#', Gb: 'F#', Ab: 'G#', Bb: 'A#' };
+  const base = Math.max(0, PITCH_CLASSES.indexOf(flats[name ?? ''] ?? name ?? 'C'));
+  return { base, notes: [...(mode === 'minor' ? SCALES.minor! : SCALES.major!).notes] };
+}
+
+/** A new MIDI effect of a kind, as it starts: a major triad, quarter notes, an octave up, and so on. `key` sets a Scale's. */
+export function newMidiEffect(kind: MidiEffectKind, key = 'C major'): MidiEffect {
+  switch (kind) {
+    case 'chord': return { kind, on: true, shifts: [{ shift: 4, velocity: 1 }, { shift: 7, velocity: 1 }], strum: 0, crescendo: 0 };
+    case 'length': return { kind, on: true, length: 0.5, gate: 1, keyScale: 0 };
+    case 'pitch': return { kind, on: true, pitch: 12, lowest: 0, range: 127, mode: 'block' };
+    case 'random': return { kind, on: true, chance: 0.5, choices: 1, interval: 12, sign: 'add', alt: false };
+    case 'scale': return { kind, on: true, ...keyScale(key), transpose: 0, lowest: 0, range: 127 };
+    case 'velocity': return { kind, on: true, drive: 0, compand: 0, lowest: 1, range: 126, outLo: 1, outHi: 127, random: 0, mode: 'clip' };
+  }
+}
+
+const num = (v: unknown, lo: number, hi: number, fallback: number, whole = false) => {
+  if (typeof v !== 'number' || !Number.isFinite(v)) return fallback;
+  const x = Math.min(hi, Math.max(lo, v));
+  return whole ? Math.round(x) : x;
+};
+const pick = <T extends string>(v: unknown, from: readonly T[], fallback: T): T => (from.includes(v as T) ? (v as T) : fallback);
+
+/** A track's MIDI effects from a file: the ones Music knows, each setting kept in its range; none gives undefined. */
+export function readMidiEffects(v: unknown): MidiEffect[] | undefined {
+  if (!Array.isArray(v)) return undefined;
+  const out = v.slice(0, MAX_MIDI_EFFECTS).flatMap((raw): MidiEffect[] => {
+    if (!raw || typeof raw !== 'object') return [];
+    const e = raw as Record<string, unknown>;
+    const kind = e.kind as MidiEffectKind;
+    if (!MIDI_EFFECT_KINDS.includes(kind)) return [];
+    const d = newMidiEffect(kind) as Record<string, unknown>;
+    const on = e.on !== false;
+    const n = (k: string, lo: number, hi: number, whole = false) => num(e[k], lo, hi, d[k] as number, whole);
+    switch (kind) {
+      case 'chord': {
+        const shifts = (Array.isArray(e.shifts) ? e.shifts : []).slice(0, 6).flatMap((s): ChordShift[] => {
+          if (!s || typeof s !== 'object') return [];
+          const x = s as Record<string, unknown>;
+          return [{ shift: num(x.shift, -36, 36, 0, true), velocity: num(x.velocity, 0.01, 2, 1) }];
+        });
+        return [{ kind, on, shifts, strum: n('strum', -400, 400), crescendo: n('crescendo', -1, 1) }];
+      }
+      case 'length': return [{ kind, on, length: n('length', 1 / 64, 64), gate: n('gate', 0.01, 2), keyScale: n('keyScale', -1, 1) }];
+      case 'pitch': return [{ kind, on, pitch: n('pitch', -48, 48, true), lowest: n('lowest', 0, 127, true), range: n('range', 0, 127, true), mode: pick(e.mode, ['block', 'fold', 'limit'], 'block') }];
+      case 'random': return [{ kind, on, chance: n('chance', 0, 1), choices: n('choices', 1, 24, true), interval: n('interval', 1, 24, true), sign: pick(e.sign, ['add', 'sub', 'bi'], 'add'), alt: e.alt === true }];
+      case 'scale': {
+        const notes = Array.isArray(e.notes) ? [...new Set(e.notes.filter((x): x is number => typeof x === 'number' && Number.isInteger(x) && x >= 0 && x < 12))].sort((a, b) => a - b) : [];
+        return [{ kind, on, base: n('base', 0, 11, true), notes: notes.length > 0 ? notes : [...SCALES.major!.notes], transpose: n('transpose', -36, 36, true), lowest: n('lowest', 0, 127, true), range: n('range', 0, 127, true) }];
+      }
+      case 'velocity': return [{ kind, on, drive: n('drive', -1, 1), compand: n('compand', -1, 1), lowest: n('lowest', 1, 127, true), range: n('range', 0, 126, true), outLo: n('outLo', 1, 127, true), outHi: n('outHi', 1, 127, true), random: n('random', 0, 64, true), mode: pick(e.mode, ['clip', 'gate', 'fixed'], 'clip') }];
+    }
+  });
+  return out.length > 0 ? out : undefined;
+}
