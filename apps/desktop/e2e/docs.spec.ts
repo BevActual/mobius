@@ -356,3 +356,22 @@ test('Page setup sets the paper and margins the page is as wide as and prints on
   await expect.poll(() => fs.existsSync(file('Work/Untitled.md'))).toBe(true);
   await expect(editor()).toHaveAttribute('style', /--doc-text-w: 698px/);
 });
+
+test('a document shown beside stays as a piece in other apps, to read, and Open in Docs goes back to it', async () => {
+  fs.mkdirSync(path.dirname(file('Work/Offsite brief.md')), { recursive: true });
+  fs.writeFileSync(file('Work/Offsite brief.md'), BRIEF);
+  await start();
+  await shell().getByRole('complementary', { name: 'Documents' }).getByRole('button', { name: 'Offsite brief', exact: true }).click({ button: 'right' });
+  await shell().getByRole('menuitem', { name: 'Show beside' }).click();
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Tasks');
+  await shell().keyboard.press('Enter');
+  const piece = shell().getByRole('region', { name: 'Offsite brief, from Docs' });
+  await expect(piece.getByText('Arrive on the 12th')).toBeVisible();
+  // To read only: a document is written in Docs.
+  await expect(piece.getByRole('textbox')).toHaveCount(0);
+  // Open in Docs goes to it, and the piece is not shown twice beside it.
+  await piece.getByRole('button', { name: 'Open in Docs' }).click();
+  await expect(page()).toContainText('Arrive on the 12th');
+  await expect(piece).toHaveCount(0);
+});

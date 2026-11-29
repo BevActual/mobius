@@ -8,21 +8,22 @@
  */
 import { useSyncExternalStore } from 'react';
 
-export type PieceKind = 'tasks.list' | 'calendar.day' | 'mail.thread' | 'notes.page' | 'files.file';
+export type PieceKind = 'tasks.list' | 'calendar.day' | 'mail.thread' | 'notes.page' | 'docs.page' | 'files.file';
 
 /** The apps the pieces come from, for "Open in …". */
-export const PIECE_APP: Record<PieceKind, { app: 'tasks' | 'calendar' | 'mail' | 'notes' | 'files'; name: string }> = {
+export const PIECE_APP: Record<PieceKind, { app: 'tasks' | 'calendar' | 'mail' | 'notes' | 'docs' | 'files'; name: string }> = {
   'tasks.list': { app: 'tasks', name: 'Tasks' },
   'calendar.day': { app: 'calendar', name: 'Calendar' },
   'mail.thread': { app: 'mail', name: 'Mail' },
   'notes.page': { app: 'notes', name: 'Notes' },
+  'docs.page': { app: 'docs', name: 'Docs' },
   'files.file': { app: 'files', name: 'Files' },
 };
 
 /** The piece's name in its header: the list's name; "Today", or the day; a page's title, else its file's name. */
 export function pieceName(p: { kind: PieceKind; item: string; title?: string | undefined }): string {
   if (p.title) return p.title;
-  if (p.kind === 'notes.page') return (p.item.split('/').pop() ?? p.item).replace(/\.md$/i, '');
+  if (p.kind === 'notes.page' || p.kind === 'docs.page') return (p.item.split('/').pop() ?? p.item).replace(/\.md$/i, '');
   if (p.kind === 'files.file') return p.item.split('/').pop() ?? p.item;
   if (p.kind !== 'calendar.day') return p.item;
   if (p.item === 'today') return 'Today';
@@ -32,7 +33,7 @@ export function pieceName(p: { kind: PieceKind; item: string; title?: string | u
 
 export interface OpenPiece {
   kind: PieceKind;
-  /** The thing it shows: a list's name; "today" or a day as YYYY-MM-DD; a message's id; a page's path in Notes; a file's path in Files. */
+  /** The thing it shows: a list's name; "today" or a day as YYYY-MM-DD; a message's id; a page's path in Notes or Docs; a file's path in Files. */
   item: string;
   /** Mobius's until the person uses it; Mobius's carry the dashed edge and go when its work is kept or discarded. */
   by: 'mobius' | 'you';
@@ -152,6 +153,7 @@ export function pieceOfTarget(target: { app: string; list?: string; id?: string;
   if (target.app === 'tasks' && target.list) return { kind: 'tasks.list', item: target.list };
   if (target.app === 'mail' && target.id) return { kind: 'mail.thread', item: target.id, ...(title ? { title } : {}) };
   if (target.app === 'notes' && target.path) return { kind: 'notes.page', item: target.path, ...(title ? { title } : {}) };
+  if (target.app === 'docs' && target.path) return { kind: 'docs.page', item: target.path, ...(title ? { title } : {}) };
   if (target.app === 'calendar') return { kind: 'calendar.day', item: target.date && /^\d{4}-\d{2}-\d{2}$/.test(target.date) ? target.date : 'today' };
   return null;
 }
