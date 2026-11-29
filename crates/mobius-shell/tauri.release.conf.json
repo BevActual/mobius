@@ -2,7 +2,8 @@
   "bundle": {
     "externalBin": [
       "binaries/mobius-cored",
-      "binaries/mobius-inert-mcp"
+      "binaries/mobius-inert-mcp",
+      "binaries/mobius-plugins"
     ],
     "createUpdaterArtifacts": true
   }

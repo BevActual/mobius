@@ -21,7 +21,8 @@ Andrew's computer, untested, so we don't build on it. Its scanner may be worth r
 
 A plug-in is someone else's native code running inside Music's audio. When one crashes, it must not take the song
 or the app down with it. So plug-ins run in **`mobius-plugins`**, a small program the engine starts. It is built the
-way `mobius-voice` is, in its own workspace, signed, and kept with the app rather than downloaded:
+way `mobius-voice` is, in its own workspace, signed, and kept with the app rather than downloaded. The release
+builds it (`scripts/package.mjs`), signs it with the core, and installs it beside `mobius-shell.exe`:
 
 - **One host process for each plug-in** at first. This is the simplest form of isolation: a crash ends one device,
   which the chain shows as "Stopped working. Reload", and the song plays on without it. Grouping several plug-ins into
