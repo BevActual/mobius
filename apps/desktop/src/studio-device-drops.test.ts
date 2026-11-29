@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { newEffect, newStack, type Song, type Track } from './song-format';
-import { dropLibraryItem, libraryItem, moveDevice, readDeviceDrag } from './studio-device-drops';
+import { deviceClipboard, dropLibraryItem, libraryItem, moveDevice, pasteEffect, readDeviceDrag } from './studio-device-drops';
 
 const track = (id: string, over: Partial<Track> = {}): Track => ({ id, name: id.toUpperCase(), instrument: 'bass', volume: 0.8, pan: 0, muted: false, solo: false, color: 'blue', clips: [], ...over });
 const song = (tracks: Track[]): Song => ({ version: 2, tempo: 120, key: 'C major', bars: 8, tracks });
@@ -81,5 +81,26 @@ describe('moveDevice', () => {
     expect(readDeviceDrag('{"trackId":"a","effectId":"fx1"}')).toEqual({ trackId: 'a', effectId: 'fx1' });
     expect(readDeviceDrag('{"trackId":1}')).toBeNull();
     expect(readDeviceDrag('nope')).toBeNull();
+  });
+});
+
+describe('pasteEffect', () => {
+  it('puts a copy after the chosen device with ids of its own, a stack’s chains included', () => {
+    const t = { id: 't', fx: [newEffect('eq', 'fx1'), newEffect('delay', 'fx2')] } as Track;
+    const stack = newStack('fx9');
+    stack.chains[0]!.fx.push(newEffect('reverb', 'fx10'));
+    deviceClipboard.set(stack);
+    stack.chains = [];
+    const id = pasteEffect(t, deviceClipboard.get()!, 0);
+    expect(t.fx!.map((e) => e.kind)).toEqual(['eq', 'stack', 'delay']);
+    const ids = new Set([t.fx![0]!.id, t.fx![2]!.id]);
+    const pasted = t.fx![1]!;
+    expect(pasted.id).toBe(id);
+    expect(ids.has(id)).toBe(false);
+    expect(pasted.kind === 'stack' && pasted.chains[0]!.fx[0]!.id).not.toBe(id);
+    // Pasted at the end when no device is chosen; the clipboard keeps its own copy.
+    pasteEffect(t, deviceClipboard.get()!);
+    expect(t.fx!.map((e) => e.kind)).toEqual(['eq', 'stack', 'delay', 'stack']);
+    expect(new Set(t.fx!.map((e) => e.id)).size).toBe(4);
   });
 });
