@@ -51,6 +51,7 @@ code.stop
 show.list
 show.day
 show.thread
+show.note
 db.list
 db.query
 db.execute
