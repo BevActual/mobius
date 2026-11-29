@@ -629,19 +629,33 @@ pub struct Tune {
     pub end: f64,
     /// How far it is moved, in semitones (hundredths as cents), -24 to 24.
     pub shift: f64,
+    /// How much of its drift and vibrato is taken out, toward its own pitch: 0 (as sung) to 1 (held steady).
+    #[serde(default)]
+    pub drift: f64,
+}
+
+impl Tune {
+    /// Whether it changes anything.
+    #[must_use]
+    pub fn moves(&self) -> bool {
+        self.end > self.start && (self.shift != 0.0 || self.drift > 0.0)
+    }
 }
 
 impl Audio {
     /// The key its sound is kept under in the song's sounds: the file, or the file with its notes moved.
     #[must_use]
     pub fn sound_key(&self) -> String {
-        let tune: Vec<&Tune> = self.tune.iter().filter(|t| t.shift != 0.0 && t.end > t.start).collect();
+        let tune: Vec<&Tune> = self.tune.iter().filter(|t| t.moves()).collect();
         if tune.is_empty() {
             return self.file.clone();
         }
         let mut key = format!("{}#tune", self.file);
         for t in tune {
             key.push_str(&format!(":{:.4},{:.4},{:.3}", t.start, t.end, t.shift));
+            if t.drift > 0.0 {
+                key.push_str(&format!(",{:.2}", t.drift));
+            }
         }
         key
     }

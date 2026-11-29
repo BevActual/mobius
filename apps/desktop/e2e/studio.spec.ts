@@ -1717,6 +1717,18 @@ test('an audio clip shows the notes in it, each moved up or down, corrected, or 
   await expect.poll(() => tune()?.length).toBeGreaterThanOrEqual(2);
   await expect(blobs.nth(0)).toHaveAttribute('aria-label', /^B3, /);
   await expect(blobs.nth(2)).toHaveAttribute('aria-label', /^E4, .*moved −0\.\d+ semitones/);
+  // A chosen note's drift: from as sung to held steady, kept with its move; Delete puts it all back.
+  await blobs.nth(1).focus();
+  const drift = detail.getByRole('slider', { name: 'Drift of C4' });
+  await expect(drift).toHaveValue('100');
+  await expect(drift).toHaveAttribute('aria-valuetext', 'As sung');
+  await drift.focus();
+  await shell().keyboard.press('Home');
+  const second = () => tune()?.find((u) => u.start > 0.4 && u.start < 0.6) as { shift: number; drift?: number } | undefined;
+  await expect.poll(() => second()?.drift).toBe(1);
+  await blobs.nth(1).focus();
+  await shell().keyboard.press('Delete');
+  await expect.poll(second).toBeUndefined();
   // Back to the waveform.
   await detail.getByRole('radio', { name: 'Wave' }).click();
   await expect(found).toHaveCount(0);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blobBox, centsOff, correctAll, correctShift, curvePath, notesIn, pitchRange, pitchWords, shiftOf, withShift, type PitchAnalysis } from './studio-pitch';
+import { blobBox, centsOff, correctAll, correctShift, curvePath, notesIn, pitchRange, pitchWords, shiftOf, withShift, withMove, driftOf, movedCurve, type PitchAnalysis } from './studio-pitch';
 
 const a: PitchAnalysis = {
   hop: 0.5,
@@ -42,5 +42,24 @@ describe('moving notes', () => {
     expect(correctShift(n, 0)).toBe(-0.2);
     expect(correctShift(n, 2)).toBe(1.8);
     expect(correctAll(undefined, [n, m])).toEqual([{ start: 0.5, end: 1.5, shift: -0.05 }, { start: 2, end: 3.5, shift: -0.2 }]);
+  });
+});
+
+describe('pitch drift', () => {
+  const n = { start: 2, end: 3.5, pitch: 64.2, level: -10 };
+  it('takes out a share of a note’s drift, kept with its move, and a note back as sung is left out', () => {
+    let tune = withMove(undefined, n, { drift: 0.756 });
+    expect(tune).toEqual([{ start: 2, end: 3.5, shift: 0, drift: 0.76 }]);
+    tune = withShift(tune, n, 1);
+    expect(tune).toEqual([{ start: 2, end: 3.5, shift: 1, drift: 0.76 }]);
+    expect(driftOf({ tune }, n)).toBe(0.76);
+    expect(withMove(withShift(tune, n, 0), n, { drift: 0 })).toBeUndefined();
+  });
+});
+
+describe('the pitch line of moved notes', () => {
+  it('moves with its note and draws in toward its pitch as drift is taken out', () => {
+    const a = { hop: 1, curve: [60.4, 59.6, 60.2, null, 62], notes: [] };
+    expect(movedCurve(a, [{ start: 0, end: 3, shift: 1, drift: 0.5 }]).curve.map((p) => (p === null ? p : Math.round(p * 100) / 100))).toEqual([61.3, 60.9, 61.2, null, 62]);
   });
 });

@@ -462,7 +462,8 @@ export interface Clip { name: string; bars: number; notes: SongNote[]; /** The g
  * semitones, hundredths as cents (8.4.7 "Clip Gain and Pitch"), -48 to 48: only a warped clip in a mode that keeps pitch.
  */
 export interface ClipAudio { file: string; gainDb?: number; transpose?: number; offset?: number; warp?: boolean; mode?: string; bpm?: number; markers?: { sample: number; beat: number }[]; /** Notes moved in the pitch editor (crates/mobius-audio/src/pitch.rs `retune`): stretches of the file, in seconds, and how far each is moved, in semitones (hundredths as cents), −24 to 24. */ tune?: Tune[] }
-export interface Tune { start: number; end: number; shift: number }
+/** `drift`: how much of its drift and vibrato is taken out, 0 (as sung, left out) to 1 (held steady). */
+export interface Tune { start: number; end: number; shift: number; drift?: number }
 /** The most notes a clip keeps moved. */
 export const MAX_TUNE = 4000;
 
@@ -503,8 +504,9 @@ export function readAudio(v: unknown): ClipAudio | undefined {
     const tune = a.tune.flatMap((u): Tune[] => {
       const o = obj(u);
       const ok = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
-      if (!ok(o.start) || !ok(o.end) || !ok(o.shift) || o.start < 0 || o.end <= o.start || o.shift === 0) return [];
-      return [{ start: Math.min(o.start, 24 * 3600), end: Math.min(o.end, 24 * 3600), shift: Math.round(Math.max(-24, Math.min(24, o.shift)) * 100) / 100 }];
+      const drift = ok(o.drift) ? Math.round(Math.max(0, Math.min(1, o.drift)) * 100) / 100 : 0;
+      if (!ok(o.start) || !ok(o.end) || !ok(o.shift) || o.start < 0 || o.end <= o.start || (o.shift === 0 && !drift)) return [];
+      return [{ start: Math.min(o.start, 24 * 3600), end: Math.min(o.end, 24 * 3600), shift: Math.round(Math.max(-24, Math.min(24, o.shift)) * 100) / 100, ...(drift ? { drift } : {}) }];
     }).slice(0, MAX_TUNE);
     if (tune.length) audio.tune = tune;
   }

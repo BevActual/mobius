@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react';
-import { Button } from './ui';
+import { Button, Slider } from './ui';
 import { noteName, type Tune } from './song-format';
-import { blobBox, correctAll, correctShift, curvePath, loadPitch, movedCurve, notesIn, pitchRange, pitchWords, shiftOf, withShift, type PitchAnalysis, type PitchNote } from './studio-pitch';
+import { blobBox, correctAll, correctShift, curvePath, driftOf, loadPitch, movedCurve, notesIn, pitchRange, pitchWords, shiftOf, withMove, withShift, type PitchAnalysis, type PitchNote } from './studio-pitch';
 
 const isBlack = (p: number) => [1, 3, 6, 8, 10].includes(((p % 12) + 12) % 12);
 const signed = (v: number) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v)}`;
@@ -48,7 +48,7 @@ export function PitchView({ songPath, file, offset, seconds, width, tune, onTune
     const step = e.altKey ? 0.1 : 1;
     if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); move(i, Math.round((s + (e.key === 'ArrowUp' ? step : -step)) * 100) / 100); }
     else if (e.key === 'Enter') { e.preventDefault(); move(i, correctShift(whole[i]!, s), `tune-fix:${whole[i]!.start}`); }
-    else if (e.key === 'Delete' || e.key === 'Backspace' || e.key === '0') { e.preventDefault(); move(i, 0, `tune-reset:${whole[i]!.start}`); }
+    else if (e.key === 'Delete' || e.key === 'Backspace' || e.key === '0') { e.preventDefault(); onTune(withMove(tune, whole[i]!, { shift: 0, drift: 0 }), `tune-reset:${whole[i]!.start}`); }
   };
   const down = (i: number) => (e: PointerEvent<HTMLButtonElement>) => {
     if (e.button !== 0) return;
@@ -63,14 +63,20 @@ export function PitchView({ songPath, file, offset, seconds, width, tune, onTune
     const next = e.altKey ? Math.round((d.shift + rowsMoved) * 100) / 100 : d.shift + Math.round(rowsMoved);
     if (next !== (shifts[d.i] ?? 0)) move(d.i, next, `tune-drag:${whole[d.i]!.start}:${d.y}`);
   };
-  const moved = shifts.filter(Boolean).length;
+  const moved = whole.filter((n, i) => shifts[i] || driftOf({ tune: tune ? [...tune] : undefined }, n)).length;
   return (
     <div className="studio-pitch" style={{ '--rows': rows.length } as CSSProperties}>
       <ol className="studio-pitch-keys" aria-hidden="true">
         {rows.map((p) => <li key={p} data-black={isBlack(p) || undefined}>{p % 12 === 0 || notes.some((n, i) => Math.round(n.pitch + (shifts[i] ?? 0)) === p) ? noteName(p) : ''}</li>)}
       </ol>
       <div className="studio-pitch-tools" role="toolbar" aria-label="Pitch editor">
-        <span className="studio-dev-note">{moved ? `${moved} of ${notes.length} notes moved` : 'Drag a note up or down, or choose it and use the arrow keys'}</span>
+        {chosen !== null && whole[chosen] ? (() => {
+          // The chosen note's drift and vibrato (as a pitch-modulation control): 100% as sung, 0% held steady.
+          const n = whole[chosen]!;
+          const name = noteName(Math.round(n.pitch + (shifts[chosen] ?? 0)));
+          return <Slider className="studio-pitch-drift" label={`Drift of ${name}`} value={Math.round((1 - driftOf({ tune: tune ? [...tune] : undefined }, n)) * 100)} min={0} max={100} step={5} reset={100}
+            format={(v) => (v === 100 ? 'As sung' : v === 0 ? 'Steady' : `${v}%`)} onChange={(v) => onTune(withMove(tune, n, { drift: 1 - v / 100 }), `tune-drift:${n.start}`)} />;
+        })() : <span className="studio-dev-note">{moved ? `${moved} of ${notes.length} notes moved` : 'Drag a note up or down, or choose it and use the arrow keys'}</span>}
         <Button kind="quiet" onClick={() => onTune(correctAll(tune ? [...tune] : undefined, whole), 'tune-fix-all')}>Correct Pitch</Button>
       </div>
       <div className="studio-pitch-grid" ref={grid}>
@@ -86,7 +92,7 @@ export function PitchView({ songPath, file, offset, seconds, width, tune, onTune
             return (
               <li key={i} aria-label={words}>
                 {s !== 0 && <span className="studio-pitch-was" style={at(was)} aria-hidden="true" />}
-                <button type="button" className="studio-pitch-blob" style={at(b)} aria-label={words} aria-pressed={chosen === i} data-moved={s ? true : undefined}
+                <button type="button" className="studio-pitch-blob" style={at(b)} aria-label={words} aria-pressed={chosen === i} data-moved={s || driftOf({ tune: tune ? [...tune] : undefined }, whole[i]!) ? true : undefined}
                   title={`${words}. Drag up or down (Alt: in cents), arrows move it, Enter or double-click corrects it, Delete puts it back`}
                   onFocus={() => setChosen(i)} onKeyDown={key(i)} onPointerDown={down(i)} onPointerMove={moving}
                   onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }}
