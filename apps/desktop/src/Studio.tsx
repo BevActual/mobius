@@ -1,5 +1,5 @@
 import { createPortal } from 'react-dom';
-import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent as ReactDragEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type DragEvent as ReactDragEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { newItemIn, type SidebarWords } from './NotesSidebar';
 import { EmptyState } from './EmptyState';
 import { controlRange, controlValue } from './device-format';
@@ -12,7 +12,7 @@ import { pressKey, soundInputs, chooseInput, armKeys, countIn, engineOn, engineR
 import { SessionGrid } from './StudioSession';
 import { MidiEffectsChain } from './StudioMidiEffects';
 import { finishSessionTake, recordsNotes, sessionRecordTarget, startSessionTake, takeNote, type SessionTake } from './studio-session-record';
-import { DEVICE_DRAG, LIBRARY_DRAG, dropLibraryItem, libraryItem, moveDevice, readDeviceDrag } from './studio-device-drops';
+import { DEVICE_DRAG, LIBRARY_DRAG, deviceClipboard, dropLibraryItem, libraryItem, moveDevice, pasteEffect, readDeviceDrag } from './studio-device-drops';
 import { addLocator, locatorName, loopToNext, moveLocator, nextLocator, previousLocator, removeLocator, renameLocator } from './studio-locators';
 import { CLIP_DRAG, consolidateToScene, copyToSession, hearJam, moveSlot, placeInArrange, startJam, writeJam, type Jam } from './studio-moves';
 import { StudioLibrary } from './StudioLibrary';
@@ -30,8 +30,10 @@ import { type AutoChoice, stackTargets, autoChoices, envelopeChoices, fromLane, 
 import { MIDI_EFFECT_NAMES } from './midi-effects';
 import { DeviceOverview, type OverviewDevice } from './StudioDeviceOverview';
 import { useChainMeters } from './StudioChainMeters';
-import { copyAb, switchAb } from './studio-ab';
-import { AppSidebar, Button, Confirm, PadGrid, StepGrid, DeviceChain, DeviceFrame, Knob, EqGraph, EnvelopeGraph, FilterGraph, IconButton, Menu, NumberField, Segmented, Swatches, Switch, PanelLayout, PanelTab, ParamCell, Readout, ParamGrid, Select, SidebarRow, SidebarSearch, SidebarSection, Slider, TapTempo, TOOL_ICONS, ToolbarControls, ToolbarItem, Transport, UndoToast, useKeyboardClaim, AutomationLane, ViewSwitch, type MenuEntry, type PanelSpec } from './ui';
+import { copyAb, settingsOf, switchAb } from './studio-ab';
+import { applyEffectPreset, applyInstrumentPreset, effectDevice, FX_PRESETS, instrumentDevice, instrumentPresets, instrumentSettings } from './studio-presets';
+import { PresetPicker } from './StudioPresets';
+import { AppSidebar, Button, Confirm, PadGrid, StepGrid, DeviceChain, DeviceFrame, Knob, EqGraph, EnvelopeGraph, FilterGraph, IconButton, Menu, NumberField, Segmented, Swatches, Switch, PanelLayout, PanelTab, ParamCell, Readout, ParamGrid, Select, SidebarRow, SidebarSearch, SidebarSection, Slider, TapTempo, TOOL_ICONS, ToolbarControls, ToolbarItem, Transport, UndoToast, useKeyboardClaim, AutomationLane, ViewSwitch, type MenuEntry, type PanelSpec, type DeviceEdit } from './ui';
 import { SideNew } from './SideNew';
 import { statusText } from './notes-state';
 import { dayLabel, timeLabel, weekdayLabel } from './dates';
@@ -569,7 +571,8 @@ function InstrumentStackBlock({ stack, at, on, onToggle, onChange, onRemove, fol
   );
 }
 
-function StackBlock({ effect, at, onChange, onRemove, folded, onFold }: {
+function StackBlock({ effect, at, onChange, onRemove, onEdit, folded, onFold }: {
+  onEdit?: (action: DeviceEdit) => void;
   effect: StackEffect; at: number;
   folded: boolean; onFold: (folded: boolean) => void;
   onChange: (fn: (e: StackEffect) => void, tag?: string) => void;
@@ -584,7 +587,7 @@ function StackBlock({ effect, at, onChange, onRemove, folded, onFold }: {
   }, `stack-map:${k}`);
   const setChain = (ci: number, fn: (c: StackChain) => void, tag = '') => onChange((s) => { const c = s.chains[ci]; if (c) fn(c); }, tag);
   return (
-    <DeviceFrame className="studio-fx studio-fx-stack" title="Stack" index={at} onRemove={onRemove} on={effect.on} onToggle={(on) => onChange((e) => { e.on = on; })} collapsed={folded} onCollapse={onFold}
+    <DeviceFrame className="studio-fx studio-fx-stack" title="Stack" index={at} onRemove={onRemove} onEdit={onEdit} on={effect.on} onToggle={(on) => onChange((e) => { e.on = on; })} collapsed={folded} onCollapse={onFold}
       actions={<IconButton label="Remove Stack" icon={<Icon d="M6 6l8 8M14 6l-8 8" />} onClick={onRemove} />}>
       <div className="studio-fx-body">
         <ParamGrid label="Stack macros" columns={4}>
@@ -647,21 +650,15 @@ function StackBlock({ effect, at, onChange, onRemove, folded, onFold }: {
 }
 
 /**
- * A device's A/B states (Live 12, 23.2.2): the letter shown switches to the other (P on a chosen title does too), and
- * its menu copies the shown state into the other.
+ * A device's A/B states (Live 12, 23.2.2): the letter shown switches to the other (P on a chosen title does too). Copying
+ * the shown state into the other is in the device's presets.
  */
-function AbSwitch({ name, b, onSwitch, onCopy }: { name: string; b: boolean; onSwitch: () => void; onCopy: () => void }) {
+function AbSwitch({ name, b, onSwitch }: { name: string; b: boolean; onSwitch: () => void }) {
   const [shown, other] = b ? ['B', 'A'] : ['A', 'B'];
-  return (
-    <span className="studio-ab" role="group" aria-label={`${name} A/B`}>
-      <button type="button" className="studio-ab-switch" aria-label={`${name}: showing ${shown}, switch to ${other}`} title={`Switch to ${other} (P)`} data-b={b || undefined} onClick={onSwitch}>{shown}</button>
-      <Menu label={`${name} A/B options`} entries={[{ label: `Copy ${shown} to ${other}`, run: onCopy }]}
-        trigger={<button type="button" className="studio-ab-more" aria-label={`${name} A/B options`}><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5 6 7.5l3-3" /></svg></button>} />
-    </span>
-  );
+  return <button type="button" className="studio-ab-switch" aria-label={`${name}: showing ${shown}, switch to ${other}`} title={`Switch to ${other} (P)`} data-b={b || undefined} onClick={onSwitch}>{shown}</button>;
 }
 
-function EffectBlock({ effect, at, onChange, onRemove, onOpen, folded, onFold, proposed, sources = [] }: {
+function EffectBlock({ effect, at, onChange, onRemove, onEdit, onOpen, folded, onFold, proposed, sources = [] }: {
   effect: Effect; at: number;
   /** The tracks that can key its compressors (sidechain). */
   sources?: readonly SideSource[];
@@ -672,15 +669,19 @@ function EffectBlock({ effect, at, onChange, onRemove, onOpen, folded, onFold, p
   folded: boolean; onFold: (folded: boolean) => void;
   onChange: (fn: (e: Effect) => void, tag?: string) => void;
   onRemove: () => void;
+  onEdit?: (action: DeviceEdit) => void;
 }) {
-  if (effect.kind === 'stack') return <StackBlock effect={effect} at={at} folded={folded} onFold={onFold} onRemove={onRemove} onChange={(fn, tag) => onChange((e) => { if (e.kind === 'stack') fn(e); }, tag)} />;
-  if (effect.kind === 'device') return <DeviceBlock effect={effect} at={at} sources={sources} onChange={onChange} onRemove={onRemove} onOpen={onOpen} folded={folded} onFold={onFold} proposed={proposed} />;
+  if (effect.kind === 'stack') return <StackBlock effect={effect} at={at} folded={folded} onFold={onFold} onRemove={onRemove} onEdit={onEdit} onChange={(fn, tag) => onChange((e) => { if (e.kind === 'stack') fn(e); }, tag)} />;
+  if (effect.kind === 'device') return <DeviceBlock effect={effect} at={at} sources={sources} onChange={onChange} onRemove={onRemove} onEdit={onEdit} onOpen={onOpen} folded={folded} onFold={onFold} proposed={proposed} />;
   const name = EFFECT_NAMES[effect.kind];
   const values = effect as unknown as Record<string, number>;
   return (
-    <DeviceFrame className={`studio-fx studio-fx-${effect.kind}`} title={name} index={at} onRemove={onRemove} on={effect.on} proposed={proposed?.has(`fx:${effect.id}`)} onToggle={(on) => onChange((e) => { e.on = on; })} collapsed={folded} onCollapse={onFold}
+    <DeviceFrame className={`studio-fx studio-fx-${effect.kind}`} title={name} index={at} onRemove={onRemove} onEdit={onEdit} on={effect.on} proposed={proposed?.has(`fx:${effect.id}`)} onToggle={(on) => onChange((e) => { e.on = on; })} collapsed={folded} onCollapse={onFold}
       onCompare={() => onChange(switchAb, 'ab')}
-      actions={<><AbSwitch name={name} b={!!effect.b} onSwitch={() => onChange(switchAb, 'ab')} onCopy={() => onChange(copyAb, 'ab-copy')} />{onOpen && <BenchButton name={name} onOpen={onOpen} />}<IconButton label={`Remove ${name}`} icon={<Icon d="M6 6l8 8M14 6l-8 8" />} onClick={onRemove} /></>}>
+      actions={<><AbSwitch name={name} b={!!effect.b} onSwitch={() => onChange(switchAb, 'ab')} />
+        <PresetPicker name={name} device={effectDevice(effect.kind)} factory={FX_PRESETS[effect.kind]} current={settingsOf(effect)} onApply={(p) => onChange((e) => applyEffectPreset(e, p.settings), 'preset')}>
+          <button type="button" className="ui-popover-link" onClick={() => onChange(copyAb, 'ab-copy')}><span>Copy {effect.b ? 'B to A' : 'A to B'}</span></button>
+        </PresetPicker>{onOpen && <BenchButton name={name} onOpen={onOpen} />}<span className="studio-dev-more"><IconButton label={`Remove ${name}`} icon={<Icon d="M6 6l8 8M14 6l-8 8" />} onClick={onRemove} /></span></>}>
       <div className="studio-fx-body">
       {effect.kind === 'delay' && (
         <Segmented label="Time" wide value={String(effect.time) as (typeof DELAY_TIMES)[number]['value']} choices={DELAY_TIMES} onChange={(v) => onChange((e) => { (e as Extract<Effect, { kind: 'delay' }>).time = Number(v); }, 'fx:time')} />
@@ -752,16 +753,17 @@ function EffectBlock({ effect, at, onChange, onRemove, onOpen, folded, onFold, p
 }
 
 /** A song's own device on the track: its name, what it is for, and the knobs its file names as controls. */
-function DeviceBlock({ effect, at, onChange, onRemove, onOpen, folded, onFold, proposed, sources = [] }: {
+function DeviceBlock({ effect, at, onChange, onRemove, onEdit, onOpen, folded, onFold, proposed, sources = [] }: {
   effect: Extract<Effect, { kind: 'device' }>; at: number; proposed?: ReadonlySet<string>; sources?: readonly SideSource[];
   onOpen?: () => void;
   folded: boolean; onFold: (folded: boolean) => void;
   onChange: (fn: (e: Effect) => void, tag?: string) => void;
   onRemove: () => void;
+  onEdit?: (action: DeviceEdit) => void;
 }) {
   const { device } = effect;
   return (
-    <DeviceFrame className="studio-fx studio-fx-device" title={device.name} index={at} onRemove={onRemove} on={effect.on} proposed={proposed?.has(`fx:${effect.id}`)} onToggle={(on) => onChange((e) => { e.on = on; })} collapsed={folded} onCollapse={onFold}
+    <DeviceFrame className="studio-fx studio-fx-device" title={device.name} index={at} onRemove={onRemove} onEdit={onEdit} on={effect.on} proposed={proposed?.has(`fx:${effect.id}`)} onToggle={(on) => onChange((e) => { e.on = on; })} collapsed={folded} onCollapse={onFold}
       actions={<>{onOpen && <BenchButton name={device.name} onOpen={onOpen} />}<IconButton label={`Remove ${device.name}`} icon={<Icon d="M6 6l8 8M14 6l-8 8" />} onClick={onRemove} /></>}>
       <div className="studio-fx-body">
         {device.about && <p className="studio-fx-about">{device.about}</p>}
@@ -973,6 +975,7 @@ export function StudioDevice({ track, onTrack, onOpen, proposed, songPath = '', 
   const setKit = (k: keyof KitSound, v: number) => onTrack((t) => { if (t.instrument !== 'drums') return; t.kit = { ...(t.kit ?? KIT_DEFAULTS), [k]: v }; }, `kit:${k}`);
   const row = useRef<HTMLDivElement>(null);
   const meter = useChainMeters(levelOf ?? (() => null), playing && !!levelOf);
+  const clipped = useSyncExternalStore(deviceClipboard.subscribe, deviceClipboard.get, deviceClipboard.get);
   if (!track) return <div className="studio-device" aria-label="Device chain" role="region"><p className="studio-dev-note">Add a track from Sounds, on the left, to set how it sounds.</p></div>;
   const fx = track.fx ?? [];
   const instrumentName = track.kind === 'sampler' ? 'Sampler' : INSTRUMENT_NAMES[track.instrument];
@@ -1014,6 +1017,10 @@ export function StudioDevice({ track, onTrack, onOpen, proposed, songPath = '', 
             trigger={<IconButton label="Swap instrument" icon={<Icon d="M5 7h10l-3-3M15 13H5l3 3" />} />} />
         )}
         actions={track.kind === 'sampler' ? undefined : <>
+          {!track.stack && instrumentSettings(track) && instrumentPresets(track.instrument).length > 0 && (
+            <PresetPicker name={instrumentName} device={instrumentDevice(track.instrument)} factory={instrumentPresets(track.instrument)} current={instrumentSettings(track)!}
+              onApply={(p) => onTrack((t) => applyInstrumentPreset(t, p.settings), 'preset')} />
+          )}
           {!track.kind && !track.stack && isSynth(track.instrument) && <IconButton label="Stack instruments" icon={<Icon d="M4 6h12M4 10h12M4 14h12" />}
             onClick={() => onTrack((t) => { if (!isSynth(t.instrument)) return; t.stack = { chains: [{ instrument: t.instrument, ...(t.sound ? { sound: { ...t.sound } } : {}) }] }; })} />}
         </>}>
@@ -1176,11 +1183,18 @@ export function StudioDevice({ track, onTrack, onOpen, proposed, songPath = '', 
             {fx.map((e, i) => (
               <EffectBlock key={e.id} effect={e} at={i} sources={sources} proposed={proposed} onOpen={e.kind === 'device' || (e.kind !== 'stack' && builtinDevice(e)) ? () => onOpen?.(e.id) : undefined} folded={folded.has(`${track.id}:${e.id}`)} onFold={fold(`${track.id}:${e.id}`)}
                 onChange={(fn, tag) => onTrack((t) => { const x = t.fx?.find((f) => f.id === e.id); if (x) { const before = { ...x }; fn(x); overrideEffect(t, before, x); } }, tag ? `${tag}:${e.id}` : undefined)}
-                onRemove={() => onTrack((t) => { t.fx = (t.fx ?? []).filter((f) => f.id !== e.id); if (t.fx.length === 0) delete t.fx; })} />
+                onRemove={() => onTrack((t) => { t.fx = (t.fx ?? []).filter((f) => f.id !== e.id); if (t.fx.length === 0) delete t.fx; })}
+                onEdit={(action) => {
+                  // Cut, copy, paste and duplicate (Live 12, 23.2): a paste goes in after the chosen device.
+                  if (action === 'copy' || action === 'cut') deviceClipboard.set(e);
+                  if (action === 'cut') onTrack((t) => { t.fx = (t.fx ?? []).filter((f) => f.id !== e.id); if (t.fx.length === 0) delete t.fx; });
+                  else if (action === 'paste') { const c = deviceClipboard.get(); if (c) onTrack((t) => { pasteEffect(t, c, (t.fx ?? []).findIndex((f) => f.id === e.id)); }); }
+                  else if (action === 'duplicate') onTrack((t) => { const at = (t.fx ?? []).findIndex((f) => f.id === e.id); if (at >= 0) pasteEffect(t, t.fx![at]!, at); });
+                }} />
             ))}
           </DeviceChain>
         )}
-        <Menu label="Add effect" entries={[...EFFECT_KINDS.map((k): MenuEntry => ({ label: EFFECT_NAMES[k], detail: EFFECT_DETAILS[k], run: () => onTrack((t) => { t.fx = [...(t.fx ?? []), newEffect(k, freshEffectId(t))]; }) })),
+        <Menu label="Add effect" entries={[...(clipped ? [{ label: `Paste ${clipped.kind === 'stack' ? 'Stack' : clipped.kind === 'device' ? clipped.device.name : EFFECT_NAMES[clipped.kind]}`, run: () => onTrack((t) => { pasteEffect(t, clipped); }) } satisfies MenuEntry] : []), ...EFFECT_KINDS.map((k, i): MenuEntry => ({ label: EFFECT_NAMES[k], detail: EFFECT_DETAILS[k], separated: !!clipped && i === 0, run: () => onTrack((t) => { t.fx = [...(t.fx ?? []), newEffect(k, freshEffectId(t))]; }) })),
           { label: 'Stack', detail: 'Chains of effects side by side, with macros', separated: true, run: () => onTrack((t) => { t.fx = [...(t.fx ?? []), newStack(freshEffectId(t))]; }) }]}
           trigger={<Button kind="quiet" icon={<Icon d="M10 4.5v11M4.5 10h11" />}>Add effect</Button>} />
       </section>

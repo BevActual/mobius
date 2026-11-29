@@ -16,11 +16,12 @@ export function withLine(content: string, line: string): string {
 }
 
 /**
- * A note beside any app (docs/design/pieces.md, a later round): the page as it reads, kept current as it changes
- * anywhere, and a line at its foot to jot something onto its end without leaving the app you are in. Editing the page
- * itself stays in Notes ("Open in Notes"), so the same words are never being changed in two places at once.
+ * A note beside any app (docs/design/pieces.md, round 6): the page as it reads, kept current as it changes anywhere,
+ * and a line at its foot to jot something onto its end without leaving the app you are in. Editing the page itself
+ * stays in Notes ("Open in Notes"), so the same words are never being changed in two places at once. A document from
+ * Docs (round 8) is shown the same way, to read only: a document is written with care, in Docs.
  */
-export function NotePiece({ path, onGone }: { path: string; /** The page is no longer there: the piece goes. */ onGone?: () => void }) {
+export function NotePiece({ path, onGone, store = 'notes' }: { path: string; /** The page is no longer there: the piece goes. */ onGone?: () => void; store?: 'notes' | 'docs' }) {
   const [page, setPage] = useState<NoteContent | null | 'gone'>(null);
   const [line, setLine] = useState('');
   const [problem, setProblem] = useState<string | null>(null);
@@ -30,7 +31,7 @@ export function NotePiece({ path, onGone }: { path: string; /** The page is no l
   const reads = useRef(0);
   const read = async (): Promise<NoteContent | null> => {
     const n = ++reads.current;
-    const got = await window.mobius.notes?.read(path).catch(() => null);
+    const got = await window.mobius[store]?.read(path).catch(() => null);
     if (n !== reads.current) return null;
     if (!got || isNotesFailure(got)) { setPage('gone'); gone.current?.(); return null; }
     setPage(got);
@@ -38,9 +39,9 @@ export function NotePiece({ path, onGone }: { path: string; /** The page is no l
   };
   useEffect(() => {
     void read();
-    return window.mobius.notes?.onChanged((c) => { if (c.path === null || c.path === path) void read(); });
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- read follows `path`.
-  }, [path]);
+    return window.mobius[store]?.onChanged((c) => { if (c.path === null || c.path === path) void read(); });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- read follows `path` and `store`.
+  }, [path, store]);
   const add = async (event: FormEvent) => {
     event.preventDefault();
     const text = line.trim();
@@ -68,10 +69,10 @@ export function NotePiece({ path, onGone }: { path: string; /** The page is no l
   const body = pageBody(page.content);
   return (
     <div className="note-piece">
-      <div className="note-piece-text">{body ? <RichText text={body} /> : <p className="note-piece-empty">Nothing on this page yet.</p>}</div>
-      <form className="note-piece-add" onSubmit={(e) => void add(e)}>
+      <div className="note-piece-text">{body ? <RichText text={body} /> : <p className="note-piece-empty">{store === 'docs' ? 'Nothing in this document yet.' : 'Nothing on this page yet.'}</p>}</div>
+      {store === 'notes' && <form className="note-piece-add" onSubmit={(e) => void add(e)}>
         <input type="text" data-bare aria-label="Add to this note" placeholder="Add a line…" value={line} disabled={saving} onChange={(e) => { setLine(e.target.value); setProblem(null); }} />
-      </form>
+      </form>}
       {problem && <p className="field-error" role="alert">{problem}</p>}
     </div>
   );

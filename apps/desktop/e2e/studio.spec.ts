@@ -673,7 +673,7 @@ test('a device keeps two states, A and B, to compare: switched with its letter o
   await start();
   const device = await openDevice('Keys');
   const delay = () => (saved().tracks[0] as { fx?: Record<string, unknown>[] }).fx?.[0];
-  const ab = device.getByRole('group', { name: 'Delay A/B' });
+  const ab = device.getByRole('listitem', { name: 'Delay' });
   // B starts on the Delay's own defaults; A waits with what was set.
   await ab.getByRole('button', { name: /showing A/ }).click();
   await expect.poll(delay).toMatchObject({ b: true, mix: 0.25, other: { mix: 0.9 } });
@@ -684,9 +684,64 @@ test('a device keeps two states, A and B, to compare: switched with its letter o
   await expect.poll(() => delay()?.b).toBeUndefined();
   await expect.poll(() => delay()?.mix).toBe(0.9);
   // Copy A to B: both are the same now.
-  await ab.getByRole('button', { name: 'Delay A/B options' }).click();
-  await shell().getByRole('menuitem', { name: 'Copy A to B' }).click();
+  await ab.getByRole('button', { name: 'Delay presets' }).click();
+  await shell().getByRole('button', { name: 'Copy A to B' }).click();
   await expect.poll(() => (delay()?.other as { mix?: number } | undefined)?.mix).toBe(0.9);
+});
+
+test('a device has factory presets and keeps yours: the matching one ticked, saved under a name, on an effect or an instrument (Live 12, 5.1, 23.2)', async () => {
+  const keys = { ...SONG.tracks[0], instrument: 'mallet', fx: [{ id: 'fx1', kind: 'reverb' }] };
+  fs.writeFileSync(file(), JSON.stringify({ ...SONG, tracks: [keys] }));
+  await start();
+  const device = await openDevice('Keys');
+  const reverb = () => (saved().tracks[0] as { fx?: Record<string, unknown>[] }).fx?.[0];
+  await device.getByRole('listitem', { name: 'Reverb' }).getByRole('button', { name: 'Reverb presets' }).click();
+  const presets = shell().getByRole('dialog', { name: 'Reverb presets' });
+  await presets.getByRole('button', { name: 'Hall' }).click();
+  await expect.poll(reverb).toMatchObject({ size: 3.5, damp: 0.4, mix: 0.3 });
+  // Opened again, Hall is ticked; the settings are saved as one of yours, which goes on another Reverb too.
+  await device.getByRole('listitem', { name: 'Reverb' }).getByRole('button', { name: 'Reverb presets' }).click();
+  await expect(presets.getByRole('button', { name: 'Hall' })).toHaveAttribute('aria-pressed', 'true');
+  await presets.getByRole('textbox', { name: 'Save these settings as' }).fill('My Hall');
+  await presets.getByRole('button', { name: 'Save' }).click();
+  await expect(presets.getByRole('list', { name: 'Your Reverb presets' }).getByRole('button', { name: 'My Hall', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await presets.getByRole('button', { name: 'Plate' }).click();
+  await expect.poll(() => reverb()?.size).toBe(1.6);
+  await device.getByRole('listitem', { name: 'Reverb' }).getByRole('button', { name: 'Reverb presets' }).click();
+  await presets.getByRole('button', { name: 'My Hall', exact: true }).click();
+  await expect.poll(() => reverb()?.size).toBe(3.5);
+  // The instrument has its own, from the head too.
+  await device.locator('.studio-instrument').getByRole('button', { name: 'Mallet presets' }).click();
+  await shell().getByRole('dialog', { name: 'Mallet presets' }).getByRole('button', { name: 'Glass Bell' }).click();
+  await expect.poll(() => (saved().tracks[0] as { mallet?: unknown }).mallet).toMatchObject({ resonator: 'bell', decay: 6 });
+});
+
+test('devices cut, copy, paste and duplicate from a chosen title, and paste onto another track (Live 12, 23.2)', async () => {
+  const keys = { ...SONG.tracks[0], fx: [{ id: 'fx1', kind: 'eq' }, { id: 'fx2', kind: 'reverb', size: 6 }] };
+  fs.writeFileSync(file(), JSON.stringify({ ...SONG, tracks: [keys, BASS] }));
+  await start();
+  let device = await openDevice('Keys');
+  const kinds = (i: number) => (saved().tracks[i] as { fx?: { kind: string; size?: number }[] }).fx?.map((e) => e.kind);
+  const title = (name: string) => device.getByRole('listitem', { name }).first().locator('.ui-device-title');
+  // Ctrl+D duplicates the Reverb after itself, settings and all.
+  await title('Reverb').focus();
+  await shell().keyboard.press('Control+d');
+  await expect.poll(() => kinds(0)).toEqual(['eq', 'reverb', 'reverb']);
+  expect((saved().tracks[0] as unknown as { fx: { size?: number }[] }).fx[2]!.size).toBe(6);
+  // Ctrl+X takes the EQ out; Ctrl+V on the first Reverb puts it in after it.
+  await title('EQ').focus();
+  await shell().keyboard.press('Control+x');
+  await expect.poll(() => kinds(0)).toEqual(['reverb', 'reverb']);
+  await title('Reverb').focus();
+  await shell().keyboard.press('Control+v');
+  await expect.poll(() => kinds(0)).toEqual(['reverb', 'eq', 'reverb']);
+  // Copied, it pastes onto another track from its Add effect menu.
+  await title('Reverb').focus();
+  await shell().keyboard.press('Control+c');
+  device = await openDevice('Bass');
+  await device.getByRole('button', { name: 'Add effect' }).click();
+  await shell().getByRole('menuitem', { name: 'Paste Reverb' }).click();
+  await expect.poll(() => (saved().tracks[1] as { fx?: { kind: string; size?: number }[] }).fx).toMatchObject([{ kind: 'reverb', size: 6 }]);
 });
 
 test('meters between devices show the level out of the instrument and each effect while the song plays (Live 12, 23.2)', async () => {

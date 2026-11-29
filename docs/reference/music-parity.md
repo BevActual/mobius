@@ -180,8 +180,12 @@ How Live lays it out, and what Music takes from it:
   the track's devices as chips in signal order (MIDI effects, instrument, effects, modulators; dimmed when off), a chip
   bringing its device into view and choosing its title, with Fold all and Show all. A double-click on a title folds it
   (Enter on a chosen title too), Delete or Backspace on a chosen title removes the device, and the instrument is named
-  for what plays (Lead, Piano...) with a hot-swap button beside it to swap in another. Not yet: meters between devices,
-  presets (save, hot-swap browse), A/B compare, cut/copy/paste of devices.
+  for what plays (Lead, Piano...) with a hot-swap button beside it to swap in another. Meters between devices show the
+  level out of the instrument and each effect while playing; each effect keeps A and B states (23.2.2; its letter or P
+  switches, Copy in its presets); every effect and instrument has factory presets and saves your own (`studio-presets.ts`,
+  kept on this computer); Ctrl+C, Ctrl+X, Ctrl+V and Ctrl+D on a chosen effect's title copy, cut, paste after it and
+  duplicate, and a copied device pastes onto another track from Add effect. Not yet: presets of MIDI effects, a preset
+  shown by name in the head, copying the instrument or MIDI effects, Paste carrying automation.
 
 **Still to come from the plan below:** dropping a device between two others in a chain, Q from the Devices tab, Ctrl+[ and Ctrl+], workspace folders as
 Places, Clips, and the side-by-side layout when the dock is wide.

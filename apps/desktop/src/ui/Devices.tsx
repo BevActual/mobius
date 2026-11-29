@@ -50,7 +50,10 @@ export function DeviceChain({ label, count, onMove, onDragOut, meter, orientatio
  * 23.2), a double-click on the title folds or opens it, and with `onRemove` the title can be chosen (clicked or
  * tabbed to) and Delete or Backspace takes the device out.
  */
-export function DeviceFrame({ title, index, on, onToggle, collapsed, onCollapse, onRemove, onCompare, lead, actions, meter, proposed, children, className }: {
+export type DeviceEdit = 'copy' | 'cut' | 'paste' | 'duplicate';
+const EDIT_KEYS: Record<string, DeviceEdit | undefined> = { c: 'copy', x: 'cut', v: 'paste', d: 'duplicate' };
+
+export function DeviceFrame({ title, index, on, onToggle, collapsed, onCollapse, onRemove, onCompare, onEdit, lead, actions, meter, proposed, children, className }: {
   title: string;
   /** Where it is in its chain, from 0. */
   index: number;
@@ -62,6 +65,8 @@ export function DeviceFrame({ title, index, on, onToggle, collapsed, onCollapse,
   onRemove?: () => void;
   /** Switches its A/B state: P on its chosen title (Live 12, 23.2.2). */
   onCompare?: () => void;
+  /** Ctrl+C, Ctrl+X, Ctrl+V and Ctrl+D on the chosen title: copy, cut, paste after it, duplicate. */
+  onEdit?: (action: DeviceEdit) => void;
   /** A level meter just after it, in the gap to the next device (its chain's `meter` when it has none). */
   meter?: ReactNode;
   /** A control right after the title, such as the quiet Select that changes an instrument, so it stays in view on a wide device. */
@@ -143,11 +148,12 @@ export function DeviceFrame({ title, index, on, onToggle, collapsed, onCollapse,
           className="ui-device-title"
           {...(chain?.dragOut ? { draggable: true, 'data-draggable': true, onDragStart: (e: DragEvent<HTMLHeadingElement>) => chain.dragOut?.(index, e) } : {})}
           {...(onRemove || onCollapse ? { tabIndex: 0 } : {})}
-          title={[chain?.dragOut && `Drag ${title} by its title onto another track to move it there (Ctrl copies)`, onCollapse && 'Double-click to fold', onRemove && 'Delete to remove'].filter(Boolean).join('. ') || undefined}
+          title={[chain?.dragOut && `Drag ${title} by its title onto another track to move it there (Ctrl copies)`, onCollapse && 'Double-click to fold', onRemove && 'Delete to remove', onEdit && 'Ctrl+C copies, Ctrl+X cuts, Ctrl+V pastes after it, Ctrl+D duplicates'].filter(Boolean).join('. ') || undefined}
           onDoubleClick={onCollapse ? () => onCollapse(!collapsed) : undefined}
           onKeyDown={(e) => {
             if (onRemove && (e.key === 'Delete' || e.key === 'Backspace') && !e.repeat) { e.preventDefault(); onRemove(); }
             else if (onCollapse && e.key === 'Enter') { e.preventDefault(); onCollapse(!collapsed); }
+            else if (onEdit && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && EDIT_KEYS[e.key.toLowerCase()]) { e.preventDefault(); e.stopPropagation(); onEdit(EDIT_KEYS[e.key.toLowerCase()]!); }
             else if (onCompare && (e.key === 'p' || e.key === 'P') && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); e.stopPropagation(); onCompare(); }
           }}
         >{title}</h3>
