@@ -70,6 +70,25 @@ test('How I work is what Mobius remembers: what it learned is dashed until Keep,
   await expect(page.getByRole('listitem', { name: 'Answers mail in the morning', exact: true })).toBeFocused();
 });
 
+test('what Mobius learned waits in the Inbox as one row; Look opens How I work, and once kept the row is gone', async () => {
+  await start();
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Agent');
+  await shell().keyboard.press('Enter');
+  await shell().locator('.app-side-new').click();
+  const desk = shell().getByRole('region', { name: 'Agent conversation' }).getByRole('region', { name: 'Desk' });
+  const row = desk.getByRole('group', { name: 'Inbox' }).getByRole('button', { name: 'Mobius learned 1 thing about you: “Answers mail in the morning” · Keep it or say Not true' });
+  await expect(row).toBeVisible();
+  await row.click();
+  const page = shell().getByRole('region', { name: 'How I work' });
+  await page.getByRole('listitem', { name: 'Answers mail in the morning, Mobius learned this' }).getByRole('button', { name: 'Keep' }).click();
+  await expect.poll(() => fs.readFileSync(memory(), 'utf8')).toContain('· kept -->');
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Agent');
+  await shell().keyboard.press('Enter');
+  await expect(row).toHaveCount(0);
+});
+
 test('a line shared from How I work waits in Shared with this wiki: Edit first, Keep, Decline, and Undo', async () => {
   await start();
   await openWiki();
