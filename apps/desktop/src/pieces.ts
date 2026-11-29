@@ -187,3 +187,10 @@ export function showTarget(target: { app: string; list?: string; id?: string; da
   const p = pieceOfTarget(target, title);
   return p ? () => showPiece(p.kind, p.item, 'you', p.title) : undefined;
 }
+
+/** The room the page needs beside the Mobius panel before a piece Mobius brings goes in the right dock too: below it,
+ *  the piece is drawn in the Mobius panel instead, under the reply (its Result slot), so a narrow window is not squeezed
+ *  into three columns. */
+export const PIECE_ROOM = 860;
+/** Whether a piece Mobius brings fits beside the page, given how wide the page is now (the window less the Mobius dock). */
+export const pieceFitsBeside = (pageWidth: number): boolean => pageWidth >= PIECE_ROOM;
