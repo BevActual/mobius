@@ -253,7 +253,7 @@
 
 /* ---------- Effects: each a block in the chain, its head a row of on/off, name and moves ---------- */
 .studio-fx-chain { flex: none; display: flex; align-items: flex-start; gap: var(--sp-2); }
-.studio-fx-chain .ui-device { width: calc(var(--sp-8) * 8); }
+.studio-fx-chain .ui-device { width: calc(var(--sp-8) * 9); }
 .studio-fx-chain .studio-fx-eq { width: calc(var(--sp-8) * 12); }
 .studio-fx-body { display: grid; gap: var(--sp-3); }
 /* A compressor's Sidechain section (Live 12, 29.9.1), under its own settings, set off by a hairline. */
@@ -579,3 +579,16 @@
 .studio-chain-meter[data-level='on'] .studio-chain-meter-fill { background: var(--ink); }
 .ui-device[data-collapsed] > .studio-chain-meter { top: var(--sp-1); }
 .studio-chain-meter[data-level='hot'] .studio-chain-meter-fill { background: var(--red); }
+
+/* A device's A/B states (Live 12, 23.2.2): the letter shown, quiet on A, inked on B so a changed state is seen. */
+.studio-ab { display: inline-flex; flex: none; align-items: center; margin-inline-end: var(--sp-1); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-small); }
+.studio-ab-switch, .studio-ab-more { display: grid; place-items: center; height: calc(var(--hit-min) - var(--sp-3)); padding: 0 var(--sp-1); border: 0; background: transparent; color: var(--muted); font: inherit; font-size: var(--fs-sm); font-weight: var(--fw-semibold); cursor: default; }
+.studio-ab-switch { min-width: calc(var(--hit-min) / 2); border-radius: var(--radius-small) 0 0 var(--radius-small); }
+.studio-ab-more { border-radius: 0 var(--radius-small) var(--radius-small) 0; }
+.studio-ab-more svg { width: 10px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.studio-ab-switch[data-b] { background: var(--ink); color: var(--on-ink); }
+.studio-ab-switch:hover:not([data-b]), .studio-ab-more:hover { background: var(--sel); color: var(--ink); }
+.studio-ab-switch:focus-visible, .studio-ab-more:focus-visible { outline: var(--focus-w) solid var(--ink); outline-offset: calc(var(--focus-w) * -1); }
+/* The A/B menu shows when the head is pointed at or focused, so narrow devices keep room for their names. */
+.ui-device-head:not(:hover, :focus-within) .studio-ab-more { width: 0; padding: 0; overflow: hidden; }
+.ui-device-head:not(:hover, :focus-within) .studio-ab-switch { border-radius: var(--radius-small); }

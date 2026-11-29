@@ -30,6 +30,7 @@ import { type AutoChoice, stackTargets, autoChoices, envelopeChoices, fromLane, 
 import { MIDI_EFFECT_NAMES } from './midi-effects';
 import { DeviceOverview, type OverviewDevice } from './StudioDeviceOverview';
 import { useChainMeters } from './StudioChainMeters';
+import { copyAb, switchAb } from './studio-ab';
 import { AppSidebar, Button, Confirm, PadGrid, StepGrid, DeviceChain, DeviceFrame, Knob, EqGraph, EnvelopeGraph, FilterGraph, IconButton, Menu, NumberField, Segmented, Swatches, Switch, PanelLayout, PanelTab, ParamCell, Readout, ParamGrid, Select, SidebarRow, SidebarSearch, SidebarSection, Slider, TapTempo, TOOL_ICONS, ToolbarControls, ToolbarItem, Transport, UndoToast, useKeyboardClaim, AutomationLane, ViewSwitch, type MenuEntry, type PanelSpec } from './ui';
 import { SideNew } from './SideNew';
 import { statusText } from './notes-state';
@@ -645,6 +646,21 @@ function StackBlock({ effect, at, onChange, onRemove, folded, onFold }: {
   );
 }
 
+/**
+ * A device's A/B states (Live 12, 23.2.2): the letter shown switches to the other (P on a chosen title does too), and
+ * its menu copies the shown state into the other.
+ */
+function AbSwitch({ name, b, onSwitch, onCopy }: { name: string; b: boolean; onSwitch: () => void; onCopy: () => void }) {
+  const [shown, other] = b ? ['B', 'A'] : ['A', 'B'];
+  return (
+    <span className="studio-ab" role="group" aria-label={`${name} A/B`}>
+      <button type="button" className="studio-ab-switch" aria-label={`${name}: showing ${shown}, switch to ${other}`} title={`Switch to ${other} (P)`} data-b={b || undefined} onClick={onSwitch}>{shown}</button>
+      <Menu label={`${name} A/B options`} entries={[{ label: `Copy ${shown} to ${other}`, run: onCopy }]}
+        trigger={<button type="button" className="studio-ab-more" aria-label={`${name} A/B options`}><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5 6 7.5l3-3" /></svg></button>} />
+    </span>
+  );
+}
+
 function EffectBlock({ effect, at, onChange, onRemove, onOpen, folded, onFold, proposed, sources = [] }: {
   effect: Effect; at: number;
   /** The tracks that can key its compressors (sidechain). */
@@ -663,7 +679,8 @@ function EffectBlock({ effect, at, onChange, onRemove, onOpen, folded, onFold, p
   const values = effect as unknown as Record<string, number>;
   return (
     <DeviceFrame className={`studio-fx studio-fx-${effect.kind}`} title={name} index={at} onRemove={onRemove} on={effect.on} proposed={proposed?.has(`fx:${effect.id}`)} onToggle={(on) => onChange((e) => { e.on = on; })} collapsed={folded} onCollapse={onFold}
-      actions={<>{onOpen && <BenchButton name={name} onOpen={onOpen} />}<IconButton label={`Remove ${name}`} icon={<Icon d="M6 6l8 8M14 6l-8 8" />} onClick={onRemove} /></>}>
+      onCompare={() => onChange(switchAb, 'ab')}
+      actions={<><AbSwitch name={name} b={!!effect.b} onSwitch={() => onChange(switchAb, 'ab')} onCopy={() => onChange(copyAb, 'ab-copy')} />{onOpen && <BenchButton name={name} onOpen={onOpen} />}<IconButton label={`Remove ${name}`} icon={<Icon d="M6 6l8 8M14 6l-8 8" />} onClick={onRemove} /></>}>
       <div className="studio-fx-body">
       {effect.kind === 'delay' && (
         <Segmented label="Time" wide value={String(effect.time) as (typeof DELAY_TIMES)[number]['value']} choices={DELAY_TIMES} onChange={(v) => onChange((e) => { (e as Extract<Effect, { kind: 'delay' }>).time = Number(v); }, 'fx:time')} />

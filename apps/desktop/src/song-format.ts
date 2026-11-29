@@ -207,7 +207,12 @@ export function nextColour(tracks: readonly { color: TrackColour }[]): TrackColo
  *   morph; `repitch`; `reverb` 0 to 1 at `reverbAt` (pre, post, feedback) with its `decay`; `stereo` width 0 to 2;
  *   `output` dB and `mix`.
  */
-export type Effect =
+/**
+ * A built-in effect's A/B states (Live 12 manual, 23.2.2 "Device A/B Comparison"): `other` holds the settings of the
+ * state not shown, `b` marks that B is the one shown (A when left out). Switching swaps them.
+ */
+export interface AbState { other?: Record<string, number | string | boolean>; b?: true }
+export type Effect = AbState & (
   | { id: string; kind: 'eq'; on: boolean; low: number; lowFreq: number; mid: number; midFreq: number; midQ: number; high: number; highFreq: number }
   | { id: string; kind: 'compressor'; on: boolean; threshold: number; ratio: number; attack: number; release: number; makeup: number; sidechain?: Sidechain }
   | { id: string; kind: 'delay'; on: boolean; time: number; feedback: number; mix: number }
@@ -222,7 +227,7 @@ export type Effect =
   | { id: string; kind: 'drumbuss'; on: boolean; trim: number; comp: boolean; type: BussDrive; drive: number; crunch: number; damp: number; transients: number; boom: number; freq: number; force: boolean; decay: number; output: number; mix: number }
   | { id: string; kind: 'beatrepeat'; on: boolean; interval: number; offset: number; gate: number; grid: number; chance: number; decay: number; volume: number; mix: BeatRepeatMix }
   | { id: string; kind: 'device'; on: boolean; device: Device; sidechain?: Sidechain }
-  | StackEffect;
+  | StackEffect);
 /**
  * A stack of effects (Live 12 manual, 22 "Instrument, Drum and Effect Racks"; Live's Audio Effect Rack): `chains` side
  * by side, each hearing what comes in through its own effects, `volume` (gain, 1 when left out) and `pan`, added
@@ -1120,7 +1125,14 @@ function readFx(list: unknown, where: string, refuse: (why: string) => void, nes
     // A Vibrato left without its own delay, rate or depth starts where the engine's Vibrato does, not a Chorus's.
     if (kind === 'chorus' && words.mode === 'vibrato') for (const [k, v] of Object.entries(VIBRATO_START)) if (typeof eo[k] !== 'number') params[k] = v;
     const side = KEYED_KINDS.includes(kind) ? readSidechain(eo.sidechain) : undefined;
-    return [{ id: fxId, kind, on: eo.on !== false, ...params, ...words, ...flags, ...(side ? { sidechain: side } : {}) } as Effect];
+    // The A/B state not shown, its settings read as the shown ones are.
+    const oo = typeof eo.other === 'object' && eo.other !== null ? obj(eo.other) : null;
+    const other = oo && {
+      ...Object.fromEntries(Object.entries(EFFECT_PARAMS[kind]).map(([k, r]) => [k, typeof oo[k] === 'number' && Number.isFinite(oo[k]) ? Math.min(r.hi, Math.max(r.lo, Math.round((oo[k] as number) * 1e6) / 1e6)) : r.start])),
+      ...Object.fromEntries(Object.entries(EFFECT_WORDS[kind] ?? {}).map(([k, w]) => [k, typeof oo[k] === 'string' && w.choices.includes(oo[k] as string) ? oo[k] as string : w.start])),
+      ...Object.fromEntries(Object.entries(EFFECT_FLAGS[kind] ?? {}).map(([k, start]) => [k, typeof oo[k] === 'boolean' ? oo[k] as boolean : start])),
+    };
+    return [{ id: fxId, kind, on: eo.on !== false, ...params, ...words, ...flags, ...(side ? { sidechain: side } : {}), ...(other ? { other } : {}), ...(eo.b === true && other ? { b: true } : {}) } as Effect];
   });
 }
 
