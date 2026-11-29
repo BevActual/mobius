@@ -231,6 +231,9 @@ Round 8: **A document from Docs.** Show beside on a document in Docs, or Show he
 beside any app the way a Notes page is (`NotePiece` with `store="docs"`), but to read only: a document is written with
 care, in Docs. Open in Docs goes to it, and the piece is not shown again beside the same document open there.
 
+Mobius can show a document too, when asked: `show.doc` takes its path in `docs/` and needs what reading `docs/` needs
+(Docs has no reading tool of its own, so `files.read` on `docs/*`).
+
 Not yet: a piece remembered by project.
 
 ## First rounds
