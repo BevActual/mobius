@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blobBox, centsOff, correctAll, correctShift, curvePath, notesIn, pitchRange, pitchWords, shiftOf, withShift, withMove, driftOf, movedCurve, heard, quantizeAll, roomFor, sourceAt, timeMap, timeOf, type PitchAnalysis } from './studio-pitch';
+import { blobBox, centsOff, correctAll, correctShift, curvePath, notesIn, pitchRange, pitchWords, shiftOf, withShift, withMove, driftOf, movedCurve, heard, quantizeAll, roomFor, sourceAt, timeMap, timeOf, formantOf, nearestIn, stepIn, type PitchAnalysis } from './studio-pitch';
 
 const a: PitchAnalysis = {
   hop: 0.5,
@@ -104,5 +104,36 @@ describe('moving notes in time', () => {
     const moved = movedCurve(line, [{ start: 1.2, end: 1.6, shift: 1, time: 0.1 }]).curve;
     expect(moved.findIndex((p) => p !== null)).toBe(13);
     expect(moved[13]).toBe(61);
+  });
+});
+
+describe('formants and the song’s key', () => {
+  const n = { start: 2, end: 3.5, pitch: 64.2, level: -10 };
+  const aMinor = new Set([9, 11, 0, 2, 4, 5, 7]);
+  it('keeps a note’s formant move, to tenths, −12 to 12, with its other moves', () => {
+    let tune = withMove(undefined, n, { formant: 3.14 });
+    expect(tune).toEqual([{ start: 2, end: 3.5, shift: 0, formant: 3.1 }]);
+    tune = withShift(tune, n, 1);
+    expect(formantOf({ tune }, n)).toBe(3.1);
+    expect(withMove(undefined, n, { formant: -40 })![0]!.formant).toBe(-12);
+    expect(withMove(withShift(tune, n, 0), n, { formant: 0 })).toBeUndefined();
+  });
+  it('finds the nearest note in the key, leaning the way the pitch leans, and steps through the key', () => {
+    expect(nearestIn(61.2)).toBe(61);
+    expect(nearestIn(60.9, aMinor)).toBe(60);
+    expect(nearestIn(61.2, aMinor)).toBe(62);
+    expect(nearestIn(65.9, aMinor)).toBe(65);
+    expect(nearestIn(66.1, aMinor)).toBe(67);
+    expect(stepIn(64.2, 1, aMinor)).toBe(65);
+    expect(stepIn(65, 1, aMinor)).toBe(67);
+    expect(stepIn(64.2, -1, aMinor)).toBe(64);
+    expect(stepIn(64, -1, aMinor)).toBe(62);
+    expect(stepIn(64, 1)).toBe(65);
+  });
+  it('corrects into the key when one is given', () => {
+    const sharp = { ...n, pitch: 61.2 };
+    expect(correctShift(sharp, 0)).toBe(-0.2);
+    expect(correctShift(sharp, 0, aMinor)).toBe(0.8);
+    expect(correctAll(undefined, [{ ...n, pitch: 60.9 }], aMinor)).toEqual([{ start: 2, end: 3.5, shift: -0.9 }]);
   });
 });

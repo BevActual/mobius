@@ -636,13 +636,17 @@ pub struct Tune {
     /// the sound either side of it is stretched or squeezed to meet it.
     #[serde(default)]
     pub time: f64,
+    /// How far its formants (the voice's character: throat and mouth, apart from the note) are moved, in semitones,
+    /// -12 to 12: up sounds smaller and brighter, down bigger and darker.
+    #[serde(default)]
+    pub formant: f64,
 }
 
 impl Tune {
     /// Whether it changes anything.
     #[must_use]
     pub fn moves(&self) -> bool {
-        self.end > self.start && (self.shift != 0.0 || self.drift > 0.0 || self.time != 0.0)
+        self.end > self.start && (self.shift != 0.0 || self.drift > 0.0 || self.time != 0.0 || self.formant != 0.0)
     }
 }
 
@@ -657,11 +661,11 @@ impl Audio {
         let mut key = format!("{}#tune", self.file);
         for t in tune {
             key.push_str(&format!(":{:.4},{:.4},{:.3}", t.start, t.end, t.shift));
-            if t.drift > 0.0 || t.time != 0.0 {
-                key.push_str(&format!(",{:.2}", t.drift));
+            if t.drift > 0.0 || t.time != 0.0 || t.formant != 0.0 {
+                key.push_str(&format!(",{:.2},{:.3}", t.drift, t.time));
             }
-            if t.time != 0.0 {
-                key.push_str(&format!(",{:.3}", t.time));
+            if t.formant != 0.0 {
+                key.push_str(&format!(",{:.2}", t.formant));
             }
         }
         key

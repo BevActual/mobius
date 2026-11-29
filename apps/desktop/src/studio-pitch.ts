@@ -96,16 +96,22 @@ export function timeOf(a: Pick<ClipAudio, 'tune'>, n: PitchNote): number {
   return a.tune?.find((u) => sameNote(u, n))?.time ?? 0;
 }
 
+/** How far a note's formants are moved, in semitones (0 when they are not). */
+export function formantOf(a: Pick<ClipAudio, 'tune'>, n: PitchNote): number {
+  return a.tune?.find((u) => sameNote(u, n))?.formant ?? 0;
+}
+
 /** The clip's moved notes with one note changed: moved to `shift` semitones, to hundredths, −24 to 24; with `drift` of
- *  its drift taken out; and/or moved `time` seconds, to thousandths (each kept as it was when left out). A note back as
- *  sung is left out. */
-export function withMove(tune: readonly Tune[] | undefined, n: PitchNote, change: { shift?: number; drift?: number; time?: number }): Tune[] | undefined {
+ *  its drift taken out; moved `time` seconds, to thousandths; and/or its formants moved `formant` semitones, to tenths,
+ *  −12 to 12 (each kept as it was when left out). A note back as sung is left out. */
+export function withMove(tune: readonly Tune[] | undefined, n: PitchNote, change: { shift?: number; drift?: number; time?: number; formant?: number }): Tune[] | undefined {
   const was = { tune: tune ? [...tune] : undefined };
   const s = Math.round(Math.max(-24, Math.min(24, change.shift ?? shiftOf(was, n))) * 100) / 100;
   const d = Math.round(Math.max(0, Math.min(1, change.drift ?? driftOf(was, n))) * 100) / 100;
   const t = Math.round(Math.max(-10, Math.min(10, change.time ?? timeOf(was, n))) * 1000) / 1000;
+  const f = Math.round(Math.max(-12, Math.min(12, change.formant ?? formantOf(was, n))) * 10) / 10;
   const rest = (tune ?? []).filter((u) => !sameNote(u, n));
-  const next = s || d || t ? [...rest, { start: n.start, end: n.end, shift: s, ...(d ? { drift: d } : {}), ...(t ? { time: t } : {}) }].sort((x, y) => x.start - y.start) : rest;
+  const next = s || d || t || f ? [...rest, { start: n.start, end: n.end, shift: s, ...(d ? { drift: d } : {}), ...(t ? { time: t } : {}), ...(f ? { formant: f } : {}) }].sort((x, y) => x.start - y.start) : rest;
   return next.length ? next : undefined;
 }
 
@@ -177,16 +183,37 @@ export function sourceAt(map: readonly [number, number][], t: number): number {
 /** The clip's moved notes with one note moved to `shift` semitones (0 puts its pitch back), keeping its drift. */
 export const withShift = (tune: readonly Tune[] | undefined, n: PitchNote, shift: number) => withMove(tune, n, { shift });
 
-/** The shift that puts a note right on its nearest note (Correct Pitch), from where it now sounds. */
-export function correctShift(n: PitchNote, shift: number): number {
-  const now = n.pitch + shift;
-  return Math.round((Math.round(now) - n.pitch) * 100) / 100;
+/** The nearest whole note to `pitch` in `key` (pitch classes, 0 for C), or any whole note with no key. */
+export function nearestIn(pitch: number, key?: ReadonlySet<number>): number {
+  const near = Math.round(pitch);
+  if (!key?.size) return near;
+  for (let d = 0; d < 12; d++) {
+    // Nearer first; of two as near, the one the pitch leans toward.
+    const order = pitch >= near ? [near + d, near - d] : [near - d, near + d];
+    const hit = order.filter((p) => key.has(((p % 12) + 12) % 12)).sort((x, y) => Math.abs(x - pitch) - Math.abs(y - pitch))[0];
+    if (hit !== undefined) return hit;
+  }
+  return near;
 }
 
-/** Every note in `notes` corrected to its nearest note, keeping how far each was moved in whole notes. */
-export function correctAll(tune: readonly Tune[] | undefined, notes: readonly PitchNote[]): Tune[] | undefined {
+/** The next whole note up (`by` 1) or down (−1) from `pitch` in `key` (any with no key). */
+export function stepIn(pitch: number, by: 1 | -1, key?: ReadonlySet<number>): number {
+  let p = by > 0 ? Math.floor(pitch + 1e-6) + 1 : Math.ceil(pitch - 1e-6) - 1;
+  for (let k = 0; k < 12 && key?.size && !key.has(((p % 12) + 12) % 12); k++) p += by;
+  return p;
+}
+
+/** The shift that puts a note right on its nearest note (Correct Pitch), from where it now sounds: in `key` when one is
+ *  given (snapped to the song's scale). */
+export function correctShift(n: PitchNote, shift: number, key?: ReadonlySet<number>): number {
+  const now = n.pitch + shift;
+  return Math.round((nearestIn(now, key) - n.pitch) * 100) / 100;
+}
+
+/** Every note in `notes` corrected to its nearest note (in `key` when given), keeping how far each was moved. */
+export function correctAll(tune: readonly Tune[] | undefined, notes: readonly PitchNote[], key?: ReadonlySet<number>): Tune[] | undefined {
   let next = tune ? [...tune] : undefined;
-  for (const n of notes) next = withShift(next, n, correctShift(n, shiftOf({ tune: next }, n)));
+  for (const n of notes) next = withShift(next, n, correctShift(n, shiftOf({ tune: next }, n), key));
   return next;
 }
 

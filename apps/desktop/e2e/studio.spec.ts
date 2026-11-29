@@ -1669,7 +1669,7 @@ function melodyWav(notes: [number, number][]): Buffer {
   return b;
 }
 
-test('an audio clip shows the notes in it, each moved up or down or in time, corrected, or put back (pitch editor)', async () => {
+test('an audio clip shows the notes in it, each moved in pitch, time or formant, corrected (in key too), or put back (pitch editor)', async () => {
   const samples = path.join(path.dirname(file()), 'Samples');
   fs.mkdirSync(samples, { recursive: true });
   // A3, C4, E4 a little sharp, then A4: 2 s at 112 bpm is under 4 beats.
@@ -1751,6 +1751,27 @@ test('an audio clip shows the notes in it, each moved up or down or in time, cor
   await blobs.nth(1).focus();
   await shell().keyboard.press('Delete');
   await expect.poll(second).toBeUndefined();
+  // Its formants: up to +12 semitones with End, and back with Delete.
+  await blobs.nth(1).focus();
+  const formant = detail.getByRole('slider', { name: 'Formant of C4' });
+  await expect(formant).toHaveAttribute('aria-valuetext', 'As sung');
+  await formant.focus();
+  await shell().keyboard.press('End');
+  await expect.poll(() => (second() as { formant?: number } | undefined)?.formant).toBe(12);
+  await blobs.nth(1).focus();
+  await shell().keyboard.press('Delete');
+  await expect.poll(second).toBeUndefined();
+  // In key (the song is in A minor): the rows out of the key are shaded, and up from E4 is F4, right on it.
+  const inKey = detail.getByRole('switch', { name: 'In A minor' });
+  await inKey.click();
+  await expect(detail.locator('.studio-pitch-row[data-off]').first()).toBeAttached();
+  await blobs.nth(2).focus();
+  await shell().keyboard.press('ArrowUp');
+  await expect(blobs.nth(2)).toHaveAttribute('aria-label', /^F4, /);
+  await shell().keyboard.press('ArrowUp');
+  await expect(blobs.nth(2)).toHaveAttribute('aria-label', /^G4, /);
+  await inKey.click();
+  await expect(detail.locator('.studio-pitch-row[data-off]')).toHaveCount(0);
   // Back to the waveform.
   await detail.getByRole('radio', { name: 'Wave' }).click();
   await expect(found).toHaveCount(0);
