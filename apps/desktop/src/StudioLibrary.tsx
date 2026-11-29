@@ -3,6 +3,7 @@ import { Button, CONTENT_COLORS, Dot, FilterBar, Menu, PreviewStrip, SidebarSear
 import { CATEGORIES, collect, LIBRARY, previewShape, search, TAG_GROUPS, type Collections, type LibraryCategory, type LibraryItem } from './studio-library';
 import { previewSound } from './studio-engine';
 import { SAMPLE_DRAG, sampleName } from './StudioSample';
+import { StudioMake } from './StudioMake';
 import { LIBRARY_DRAG } from './studio-device-drops';
 import { starterNotes } from './studio-clips';
 import { KIT_DEFAULTS } from './song-format';
@@ -45,7 +46,7 @@ function audition(item: LibraryItem, key: string, db: number) {
 }
 
 /** Where the Browser is: a Library category, a collection (by its key, 1 to 7), or the Songs place. */
-type Place = LibraryCategory | `c${number}` | 'songs' | 'samples';
+type Place = LibraryCategory | `c${number}` | 'songs' | 'samples' | 'make';
 
 /**
  * Music's Browser, after Live 12's (docs/reference/music-parity.md, "The Library panel"; Live 12 manual, Working with
@@ -67,13 +68,15 @@ export function StudioLibrary({ songKey, target, onUse, songs, songPath = '', on
   songs?: ReactNode;
 }) {
   const [place, setPlace] = useState<Place>(() => load<Place>(PLACE, 'all'));
-  const category: LibraryCategory | `c${number}` = place === 'songs' || place === 'samples' ? 'all' : place;
+  const category: LibraryCategory | `c${number}` = place === 'songs' || place === 'samples' || place === 'make' ? 'all' : place;
   // The song's own samples (its Samples folder, takes included), asked of the engine when the place opens.
   const [samples, setSamples] = useState<string[] | null>(null);
   const [sampleAt, setSampleAt] = useState<string | null>(null);
   const [samplesProblem, setSamplesProblem] = useState<string | null>(null);
+  // Asked again after Make saves takes.
+  const [madeCount, setMadeCount] = useState(0);
   useEffect(() => {
-    if (place !== 'samples') return;
+    if (place !== 'samples' && place !== 'make') return;
     let live = true;
     setSamples(null);
     setSamplesProblem(null);
@@ -83,7 +86,7 @@ export function StudioLibrary({ songKey, target, onUse, songs, songPath = '', on
     const list = m.samples;
     void Promise.resolve().then(() => list(songPath)).then((r) => { if (!live) return; setSamples(r.ok ? r.files : []); if (!r.ok) setSamplesProblem(r.message); }, (err) => { if (!live) return; setSamples([]); setSamplesProblem(err instanceof Error ? err.message : String(err)); });
     return () => { live = false; };
-  }, [place, songPath]);
+  }, [place, songPath, madeCount]);
   const [query, setQuery] = useState('');
   // After the search it filters by (read during render, so it must be declared first).
   const shownSamples = (samples ?? []).filter((f) => !query.trim() || f.toLowerCase().includes(query.trim().toLowerCase()));
@@ -160,6 +163,7 @@ export function StudioLibrary({ songKey, target, onUse, songs, songPath = '', on
           <ul>
             {songs && row('songs', <span>Songs</span>, 'Songs')}
             {row('samples', <span>Samples</span>, 'Samples in this song')}
+            {row('make', <span>Make</span>, 'Make a sound from words')}
           </ul>
         </nav>
         {place === 'samples' ? (
@@ -185,6 +189,9 @@ export function StudioLibrary({ songKey, target, onUse, songs, songPath = '', on
               ))}
             </ul>
           </div>
+        ) : place === 'make' ? (
+          <StudioMake songPath={songPath} made={(samples ?? []).filter((f) => f.startsWith('Samples/Made/'))} targetName={target?.name ?? null}
+            onMade={() => setMadeCount((n) => n + 1)} onUseSample={onUseSample} />
         ) : place === 'songs' && songs ? <div className="studio-browser-songs">{songs}</div> : (
           <div className="studio-browser-main">
             <FilterBar groups={TAG_GROUPS.map((g) => ({ id: g.id, name: g.name, tags: g.tags }))} value={picks} onChange={setPicks} onClear={() => setQuery('')} />

@@ -825,6 +825,15 @@ impl Bridge {
                 }
                 Err(e) => json!({ "ok": false, "message": e }),
             }),
+            // Music's Make place: takes from a sound server, saved in the song's Samples/Made (sound_make.rs).
+            ("music", "makeSound") => Ok(match args.first().and_then(Value::as_str).map(|p| self.songs.folder_of(p)) {
+                Some(Ok(folder)) => match crate::sound_make::Ask::of(args.get(1).unwrap_or(&Value::Null)) {
+                    Ok(ask) => crate::sound_make::make(&crate::sound_make::address(lock(&self.preferences).get()["soundUrl"].as_str().unwrap_or("")), &folder, &ask),
+                    Err(e) => failed(e),
+                },
+                Some(Err(e)) => failed(e),
+                None => failed("a song is needed"),
+            }),
             ("music", _) => Ok(self.music.call(method, args, &self.songs)),
             ("space", _) => self.homeserver.call(method).map_err(BridgeError::Invalid),
             ("songs", _) => Ok(self.notes_call(&self.songs, "mobius:songs-changed", method, args)),
