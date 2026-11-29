@@ -642,6 +642,43 @@ test('a stack runs chains of effects side by side, with a macro mapped to a sett
   await expect.poll(() => fx()?.chains.length).toBe(2);
 });
 
+test('a stack’s macros take Rand, variations and a count of 1 to 16, and Ctrl+G groups a device into a stack (Live 12, 25.2 and 25.7)', async () => {
+  const reverb = { id: 'fx1-1', kind: 'reverb', on: true, size: 2, damp: 0.4, mix: 0.25 };
+  const stackFx = { id: 'fx1', kind: 'stack', on: true, chains: [{ fx: [reverb] }], macros: [{ value: 0, maps: [{ target: 'fx:fx1-1:mix', min: 0, max: 1 }] }, ...Array.from({ length: 7 }, () => ({ value: 0, maps: [] }))] };
+  const delay = { id: 'fx2', kind: 'delay', on: true, time: 0.75, feedback: 0.3, mix: 0.3 };
+  fs.writeFileSync(file(), JSON.stringify({ ...SONG, tracks: [{ ...SONG.tracks[0], fx: [stackFx, delay] }] }));
+  await start();
+  const device = await openDevice('Keys');
+  type Saved = { kind: string; shown?: number; macros: { value: number }[]; variations?: { name: string; values: number[] }[]; chains: { fx: { id: string }[] }[] };
+  const fx = () => (saved().tracks[0] as unknown as { fx?: Saved[] }).fx ?? [];
+  const macro1 = () => fx()[0]?.macros[0]?.value ?? 0;
+  // Rand moves the mapped macro.
+  await device.getByRole('button', { name: 'Rand' }).click();
+  await expect.poll(macro1).toBeGreaterThan(0);
+  // A variation keeps the macros; launching it brings them back.
+  await device.getByRole('button', { name: 'Macro variations' }).click();
+  await device.getByRole('button', { name: 'New', exact: true }).click();
+  await expect.poll(() => fx()[0]?.variations?.map((v) => v.name)).toEqual(['Variation 1']);
+  const kept = macro1();
+  await device.getByRole('slider', { name: 'Macro 1' }).focus();
+  await shell().keyboard.press('Home');
+  await expect.poll(macro1).toBe(0);
+  await device.getByRole('button', { name: 'Variation 1', exact: true }).click();
+  await expect.poll(macro1).toBe(kept);
+  // One more macro shows.
+  await device.getByRole('button', { name: 'Show more macros' }).click();
+  await expect(device.getByRole('slider', { name: 'Macro 9' })).toBeVisible();
+  await expect.poll(() => fx()[0]?.shown).toBe(9);
+  // Ctrl+G on the Delay's title puts it in a stack of its own; Ctrl+Shift+G takes it out again.
+  await device.locator('.ui-device-title', { hasText: /^Delay$/ }).focus();
+  await shell().keyboard.press('Control+g');
+  await expect.poll(() => fx().map((e) => e.kind)).toEqual(['stack', 'stack']);
+  expect(fx()[1]!.chains[0]!.fx.map((e) => e.id)).toEqual(['fx2']);
+  await device.locator('.ui-device-title', { hasText: /^Stack$/ }).nth(1).focus();
+  await shell().keyboard.press('Control+Shift+g');
+  await expect.poll(() => fx().map((e) => e.kind)).toEqual(['stack', 'delay']);
+});
+
 test('a song’s own device plays on the track with the knobs its file names, kept in the song', async () => {
   const TONE = { name: 'Dark Echo', about: 'Echoes that get darker each time round', parts: [
     { id: 'in', kind: 'input' }, { id: 'echo', kind: 'delay', time: 0.75 }, { id: 'tone', kind: 'filter', type: 'lowpass', cutoff: 3000 },

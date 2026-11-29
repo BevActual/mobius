@@ -18,6 +18,7 @@ pub mod wiki;
 pub mod project_rules;
 pub mod projects;
 pub mod skills_found;
+pub mod skills_repo;
 pub mod code_preview;
 pub mod code_tests;
 pub mod code_watch;

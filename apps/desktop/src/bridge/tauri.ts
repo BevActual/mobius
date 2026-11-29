@@ -481,6 +481,8 @@ export function createTauriBridge(): MobiusBridge {
       remove: (name) => call('skills', 'remove', [name], () => ({ ok: false as const, message: 'Skills is not available.' })),
       found: () => call('skills', 'found', [], () => []),
       bringIn: (from, folder) => call('skills', 'bringIn', [from, folder], () => ({ ok: false as const, message: 'Skills is not available.' })),
+      fromRepo: (repo) => call('skills', 'fromRepo', [repo], () => ({ ok: false as const, message: 'Skills is not available.' })),
+      bringInRepo: (repo, ref, folder) => call('skills', 'bringInRepo', [repo, ref, folder], () => ({ ok: false as const, message: 'Skills is not available.' })),
       onChanged: (listener) => on<{ name: string | null; by: string }>('mobius:skills-changed', listener),
     },
     photos: {

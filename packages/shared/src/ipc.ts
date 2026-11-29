@@ -1363,6 +1363,10 @@ export interface MobiusBridge {
     found?(): Promise<FoundSkill[] | NotesFailure>;
     /** Brings one of those in as an Ability, by where it is from and its folder there. */
     bringIn?(from: string, folder: string): Promise<{ name: string; text: string; modified: number } | NotesFailure>;
+    /** The skills in a GitHub repository (`owner/name` or a link to it, or to a folder in it), read and scanned. */
+    fromRepo?(repo: string): Promise<RepoSkills | NotesFailure>;
+    /** Brings one of those in as an Ability: the repository, its branch, and the skill's folder in it. */
+    bringInRepo?(repo: string, ref: string, folder: string): Promise<{ name: string; text: string; modified: number } | NotesFailure>;
     onChanged(listener: (change: { name: string | null; by: string }) => void): () => void;
   };
   /** The Photo app: albums in `photos/`, each photo's edits beside it as `<photo>.edits.json`. Only the Tauri shell has it. */
@@ -2345,8 +2349,15 @@ export interface ProjectDetails { status?: ProjectStatus | ''; target?: string; 
 export interface ProjectSide { conversation: string; parent: string; bot: string; botName: string; ask: string; report?: string | null }
 
 /** A skill another agent keeps on this computer. */
+/** The skills found in a GitHub repository: `from` on each is the repository, `folder` its folder there. */
+export interface RepoSkills {
+  repo: string;
+  ref: string;
+  skills: FoundSkill[];
+}
+
 export interface FoundSkill {
-  /** Claude Code, Codex or Hermes. */
+  /** Claude Code, Codex or Hermes; or a repository, `owner/name`. */
   from: string;
   folder: string;
   name: string;

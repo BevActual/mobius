@@ -506,6 +506,14 @@
 .studio-fx-chain .studio-fx-stack { min-width: calc(var(--sp-8) * 14); }
 .studio-macro { display: grid; justify-items: center; gap: var(--sp-1); }
 .studio-macro-map { font-size: var(--fs-xs); }
+/* A macro Rand or variations leave alone: its knob a little quieter. */
+.studio-macro[data-left-out] .ui-knob { opacity: 0.75; }
+.studio-macro-name { width: calc(var(--sp-8) * 3); font: inherit; font-size: var(--fs-sm); }
+.studio-macro-rand { font-size: var(--fs-xs); }
+/* Macro variations (Live 12, 25.7.3): New, then each one's Overwrite, its name to launch it, and its options. */
+.studio-variations { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-3); padding-block-end: var(--sp-2); border-bottom: var(--hairline-w) solid var(--line); }
+.studio-variation { display: flex; align-items: center; gap: var(--sp-1); }
+.studio-variation-launch { font-variant-numeric: tabular-nums; }
 .studio-macro-maps { display: grid; gap: var(--sp-1); margin: 0; padding: 0; list-style: none; font-size: var(--fs-sm); }
 .studio-macro-maps li { display: flex; align-items: center; gap: var(--sp-2); }
 .studio-macro-maps li > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
