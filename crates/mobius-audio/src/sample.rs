@@ -16,12 +16,16 @@ use crate::wav::Sound;
 
 /// Each file read, with when it last changed and its sound.
 type Kept = HashMap<PathBuf, (Option<SystemTime>, Arc<Sound>)>;
+/// Retuned sounds by key, each with the sound it was made from.
+type Tuned = HashMap<String, (Arc<Sound>, Arc<Sound>)>;
 
 /// The sounds read so far, by file, with when the file last changed, so a song changed while it plays does not read
 /// its files again.
 #[derive(Default)]
 pub struct Samples {
     kept: Mutex<Kept>,
+    /// Retuned sounds by key (see `Audio::sound_key`), with the sound each was made from.
+    tuned: Mutex<Tuned>,
 }
 
 impl Samples {
@@ -42,12 +46,14 @@ impl Samples {
     /// Reads every sound the song's audio clips, samplers and drum pads name, from `folder`, into the song's `sounds`. A file outside the
     /// folder, missing or not a WAV it reads is left out, so its clip is silent; what went wrong with each is returned.
     pub fn attach(&self, song: &mut Song, folder: &Path) -> Vec<String> {
-        let clips = song
+        let audios: Vec<crate::song::Audio> = song
             .tracks
             .iter()
             .filter(|t| Song::is_audio(t))
             .flat_map(|t| t.clips.iter().filter_map(|c| c.audio.as_ref()).chain(t.slots.iter().flatten().filter_map(|c| c.audio.as_ref())))
-            .map(|a| a.file.clone());
+            .cloned()
+            .collect();
+        let clips = audios.iter().map(|a| a.file.clone());
         // And what its samplers and drum pads play.
         let samplers = song.tracks.iter().flat_map(|t| {
             let pads = t.pads.values().filter(move |_| t.instrument == crate::song::Instrument::Drums).filter_map(|p| p.sample.as_ref());
@@ -72,6 +78,27 @@ impl Samples {
                 Err(why) => problems.push(format!("{file}: {why}")),
             }
         }
+        // Clips with notes moved in the pitch editor play their file retuned, worked out once and kept.
+        let mut tuned = self.tuned.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut keys = Vec::new();
+        for a in &audios {
+            let key = a.sound_key();
+            if key == a.file || song.sounds.contains_key(&key) {
+                continue;
+            }
+            let Some(base) = song.sounds.get(&a.file).cloned() else { continue };
+            let sound = match tuned.get(&key) {
+                Some((was, sound)) if Arc::ptr_eq(was, &base) => sound.clone(),
+                _ => {
+                    let sound = Arc::new(crate::pitch::retune(&base, &a.tune));
+                    tuned.insert(key.clone(), (base, sound.clone()));
+                    sound
+                }
+            };
+            keys.push(key.clone());
+            song.sounds.insert(key, sound);
+        }
+        tuned.retain(|key, _| keys.contains(key));
         // Only the song's own sounds stay kept.
         kept.retain(|path, _| used.contains(path));
         problems
@@ -522,6 +549,32 @@ mod tests {
         let first = song.sounds["Samples/take.wav"].clone();
         samples.attach(&mut song, &dir);
         assert!(Arc::ptr_eq(&first, &song.sounds["Samples/take.wav"]));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_clip_with_notes_moved_plays_its_file_retuned_worked_out_once() {
+        let dir = std::env::temp_dir().join(format!("mobius-tune-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("Samples")).unwrap();
+        let tone: Vec<f32> = (0..24_000).map(|i| (2.0 * std::f32::consts::PI * 220.0 * i as f32 / 48_000.0).sin() * 0.3).collect();
+        let mut bytes = Vec::new();
+        crate::wav::write(&mut bytes, &tone, &tone, 48_000).unwrap();
+        std::fs::write(dir.join("Samples/vox.wav"), &bytes).unwrap();
+        let mut song = Song::parse(
+            r#"{"tempo":120,"bars":1,"tracks":[{"id":"v","kind":"audio","clips":[
+            {"start":0,"length":2,"audio":{"file":"Samples/vox.wav"}},{"start":2,"length":2,"audio":{"file":"Samples/vox.wav","tune":[{"start":0,"end":0.5,"shift":3}]}}]}]}"#,
+        )
+        .unwrap();
+        let samples = Samples::new();
+        assert!(samples.attach(&mut song, &dir).is_empty());
+        let key = "Samples/vox.wav#tune:0.0000,0.5000,3.000";
+        assert_eq!(song.sounds.len(), 2);
+        let moved = crate::pitch::analyze(&song.sounds[key]);
+        assert!(moved.notes.iter().all(|n| (n.pitch - 60.0).abs() < 0.2), "{:?}", moved.notes);
+        // Loaded again, the retuned sound is the one kept.
+        let first = song.sounds[key].clone();
+        samples.attach(&mut song, &dir);
+        assert!(Arc::ptr_eq(&first, &song.sounds[key]));
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

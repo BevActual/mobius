@@ -1669,7 +1669,7 @@ function melodyWav(notes: [number, number][]): Buffer {
   return b;
 }
 
-test('an audio clip shows the notes in it: one blob a note on its pitch, named, with the pitch line (pitch editor)', async () => {
+test('an audio clip shows the notes in it, each moved up or down, corrected, or put back (pitch editor)', async () => {
   const samples = path.join(path.dirname(file()), 'Samples');
   fs.mkdirSync(samples, { recursive: true });
   // A3, C4, E4 a little sharp, then A4: 2 s at 112 bpm is under 4 beats.
@@ -1689,10 +1689,34 @@ test('an audio clip shows the notes in it: one blob a note on its pitch, named, 
   expect(names.map((n) => (n ?? '').split(' ')[0]!)).toEqual(['A3', 'C4', 'E4', 'A4']);
   expect(names[2]).toMatch(/^E4 \+(1\d|2\d) cents$/);
   // Higher notes sit higher; the pitch line is drawn.
-  const tops = await found.getByRole('listitem').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().top));
+  const blobs = found.locator('.studio-pitch-blob');
+  const tops = await blobs.evaluateAll((els) => els.map((e) => e.getBoundingClientRect().top));
   expect(tops[0]!).toBeGreaterThan(tops[1]!);
   expect(tops[2]!).toBeGreaterThan(tops[3]!);
   await expect(detail.locator('.studio-pitch-line path')).toHaveAttribute('d', /^M.+L/);
+  // Moving notes: the arrow keys move a chosen one a semitone, Enter puts it right on its note, Delete puts it back.
+  const tune = () => ((saved().tracks[1] as unknown as { clips: { audio: { tune?: { start: number; shift: number }[] } }[] }).clips[0]!.audio.tune);
+  await blobs.nth(2).focus();
+  await shell().keyboard.press('ArrowUp');
+  await expect.poll(() => tune()?.map((u) => u.shift)).toEqual([1]);
+  await expect(blobs.nth(2)).toHaveAttribute('aria-label', /^F4 \+\d+ cents, .*moved \+1 semitones/);
+  await shell().keyboard.press('Enter');
+  await expect.poll(() => tune()![0]!.shift).toBeLessThan(1);
+  await expect(blobs.nth(2)).toHaveAttribute('aria-label', /^F4, /);
+  await shell().keyboard.press('Delete');
+  await expect.poll(tune).toBeUndefined();
+  // Dragged up two rows, the first note moves up a whole tone; Correct Pitch puts every note right on its own.
+  const box = (await blobs.nth(0).boundingBox())!;
+  await shell().mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await shell().mouse.down();
+  await shell().mouse.move(box.x + box.width / 2, box.y + box.height / 2 - box.height * 2.1, { steps: 6 });
+  await shell().mouse.up();
+  await expect.poll(() => tune()?.map((u) => u.shift)).toEqual([2]);
+  await detail.getByRole('button', { name: 'Correct Pitch' }).click();
+  // (A note already on its note to the cent stays as it is.)
+  await expect.poll(() => tune()?.length).toBeGreaterThanOrEqual(2);
+  await expect(blobs.nth(0)).toHaveAttribute('aria-label', /^B3, /);
+  await expect(blobs.nth(2)).toHaveAttribute('aria-label', /^E4, .*moved −0\.\d+ semitones/);
   // Back to the waveform.
   await detail.getByRole('radio', { name: 'Wave' }).click();
   await expect(found).toHaveCount(0);
