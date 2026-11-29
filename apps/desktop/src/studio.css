@@ -655,3 +655,16 @@
 .studio-generate-params > * { flex: 0 0 auto; }
 .studio-generate-chords { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--sp-2); }
 .studio-generate-voices { display: grid; grid-template-columns: repeat(4, max-content); align-items: center; gap: var(--sp-1) var(--sp-3); }
+
+/* The MIDI Map panel (StudioMidiMap.tsx): learn a control for a setting, then each mapping's range. */
+.studio-midimap { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); min-height: 0; overflow-y: auto; }
+.studio-midimap-learn { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--sp-2); }
+.studio-midimap-learn > .ui-field { flex: 1 1 12em; }
+.studio-midimap-note { margin: 0; font-size: var(--fs-sm); color: var(--muted); }
+.studio-midimap-rows { display: flex; flex-direction: column; gap: var(--sp-1); }
+.studio-midimap-row { display: grid; grid-template-columns: 7.5em minmax(0, 1fr) 5em 5em auto; align-items: center; gap: var(--sp-2); font-size: var(--fs-sm); }
+.studio-midimap-row > [role="cell"] { min-width: 0; white-space: nowrap; }
+.studio-midimap-row .ui-number, .studio-midimap-row .ui-number-box { width: 100%; min-width: 0; }
+.studio-midimap-head { color: var(--muted); font-size: var(--fs-xs); }
+.studio-midimap-setting { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.studio-midimap-row[data-gone] .studio-midimap-setting { color: var(--muted); }

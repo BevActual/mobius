@@ -1483,6 +1483,10 @@ export interface MobiusBridge {
     renderStems?(path: string, name: string, song?: unknown, format?: string): Promise<{ ok: true; path: string; saved: string; files: { file: string; peakDb: number; over: boolean; clipped?: boolean }[] } | NotesFailure>;
     /** Where playback is, about 30 times a second while playing: each track's level and `master`'s, in dB. */
     onPosition(listener: (position: MusicPosition) => void): () => void;
+    /** A control change as if the MIDI keyboard sent it (channel 0 to 15, controller and value 0 to 127). */
+    control?(channel: number, number: number, value: number): Promise<{ ok: true } | NotesFailure>;
+    /** Each control change (knob, fader, button) from the MIDI keyboard listened to, for the MIDI map. */
+    onControl?(listener: (change: { channel: number; number: number; value: number }) => void): () => void;
   };
   /** The local Mobius space's homeserver (Messages): fetched from Mobius's releases the first time it opens, checked
    *  against a pinned SHA-256, and run on 127.0.0.1 only. Only the Tauri shell has it. */

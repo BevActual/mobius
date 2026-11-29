@@ -68,7 +68,7 @@ and XL needs a new foundation first (named under "Shaping Music" below).
 
 | Live does | Music today | Gap | Size |
 | --- | --- | --- | --- |
-| A MIDI keyboard and controllers | Computer keyboard | MIDI in through the engine (midir), then mapping | M |
+| A MIDI keyboard and controllers | Computer keyboard; a MIDI keyboard through the engine (midir), playing the chosen track; MIDI mapping (Live's MIDI Map Mode and Mappings browser): the MIDI Map panel (Ctrl+Alt+7) learns a control (a control change: channel and controller) for one of the chosen track's settings (Volume, Pan, sends, built-in effect settings, stack macros: the settings automation can reach), with Min and Max per mapping (swapped to turn it the other way), kept in the song as `midiMap` (`studio-midimap.ts`) | Clicking a control on screen to map it; notes and Program Change as controls; takeover modes; Key mapping | S |
 | Count-in and an arm button per track | No count-in, no arm | Both | S |
 | Scale awareness everywhere: fold to scale, highlight, devices follow the key | Key and out-of-key shown | Fold to scale, devices follow the key | M |
 | Transform tools (arpeggiate, chop, strum, ornament, connect, recombine, quantize, humanize) | A Transform menu: quantize, arpeggiate, strum, fit to key, chop, connect, reverse, humanize | Settings per tool, ornament, recombine | M |
