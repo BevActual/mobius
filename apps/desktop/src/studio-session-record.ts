@@ -1,11 +1,12 @@
-import { CLIP_BARS, MAX_SCENES, barBeats, type Song, type SongNote } from './song-format';
+import { CLIP_BARS, MAX_SCENES, barBeats, type Clip, type Song, type SongNote } from './song-format';
 
 /**
  * Recording into Session slots, as Live does (Live 12 manual, 19.3.2 "Recording Into Session Slots" and 19.3.3
  * "Overdub Recording MIDI Patterns"): an armed track's empty slot gets a Clip Record button; recording runs until the
  * clip's Launch button is pressed, when it goes straight into loop playback. Session Record records into a slot of the
  * armed track, or, on a clip it is playing, overdubs: what is played is added into the looping clip, and pressing it
- * again goes back to playback.
+ * again goes back to playback. An armed audio track records its input into a slot the same way (19.3.2): the take
+ * becomes an audio clip there, warped at the song's tempo, and loops from when its slot was launched.
  */
 
 /** A take going into a Session slot: a new clip growing as it records, or notes added into a playing clip. */
@@ -18,6 +19,10 @@ const r4 = (v: number) => Math.round(v * 1e4) / 1e4;
 
 /** Whether a track can record notes into its slots: a MIDI track that is not frozen. */
 export const recordsNotes = (t: { kind?: string; frozen?: unknown } | undefined): boolean => !!t && !t.kind && !t.frozen;
+/** Whether a track records its sound input into its slots: an audio track that is not frozen. */
+export const recordsAudio = (t: { kind?: string; frozen?: unknown } | undefined): boolean => !!t && t.kind === 'audio' && !t.frozen;
+/** Whether a track can record into its slots at all. */
+export const recordsIntoSlots = (t: { kind?: string; frozen?: unknown } | undefined): boolean => recordsNotes(t) || recordsAudio(t);
 
 /**
  * Puts a new clip in an empty slot for a take: empty, as long as the longest clip while it records. Returns false when
@@ -25,7 +30,7 @@ export const recordsNotes = (t: { kind?: string; frozen?: unknown } | undefined)
  */
 export function startSessionTake(song: Song, trackId: string, slot: number): boolean {
   const t = song.tracks.find((x) => x.id === trackId);
-  if (!recordsNotes(t) || slot < 0) return false;
+  if (!recordsIntoSlots(t) || slot < 0) return false;
   const slots = t!.slots ?? [];
   if (slots[slot]) return false;
   while (slots.length <= slot) slots.push(null);
@@ -71,9 +76,30 @@ export function finishSessionTake(song: Song, take: SessionTake, played: number)
  */
 export function sessionRecordTarget(song: Song, trackId: string, playingSlot: number | null, chosen: number | null, scenes: number): { slot: number; overdub: boolean } | null {
   const t = song.tracks.find((x) => x.id === trackId);
-  if (!recordsNotes(t)) return null;
-  if (playingSlot !== null && t!.slots?.[playingSlot]) return { slot: playingSlot, overdub: true };
+  if (!recordsIntoSlots(t)) return null;
+  // Audio is never overdubbed (19.3.3 is for MIDI): it goes into an empty slot.
+  if (recordsNotes(t) && playingSlot !== null && t!.slots?.[playingSlot]) return { slot: playingSlot, overdub: true };
   if (chosen !== null && chosen < scenes && !t!.slots?.[chosen]) return { slot: chosen, overdub: false };
   for (let i = 0; i < scenes; i++) if (!t!.slots?.[i]) return { slot: i, overdub: false };
   return scenes < MAX_SCENES ? { slot: scenes, overdub: false } : null;
+}
+
+/** A take of an audio track's input as the engine saved it: the file, the beat it started at, how far into the file
+ *  that beat is (seconds), and how long it is (seconds). */
+export interface InputTake { file: string; start: number; offset: number; seconds: number }
+
+/**
+ * The clip an audio take makes in its slot (19.3.2): it plays the file from the beat its slot was launched (`launch`, on
+ * the Session's clock), for whole bars made up to the next clip length there is (1, 2, 4, 8 or 16 bars), warped at the
+ * song's tempo (Beats, Live's mode for rhythm and most recordings, 9.3.1) so it keeps time if the tempo changes. Null
+ * when nothing was recorded after the launch.
+ */
+export function audioTakeClip(take: InputTake, launch: number, tempo: number, perBar: number, name: string): Clip | null {
+  if (!(tempo > 0) || !(perBar > 0)) return null;
+  const offset = take.offset + Math.max(0, launch - take.start) * (60 / tempo);
+  const heard = take.offset + take.seconds - offset;
+  if (!(heard > 0.01)) return null;
+  const want = Math.max(1, Math.ceil((heard * tempo) / 60 / perBar - 1e-6));
+  const bars = CLIP_BARS.find((b) => b >= want) ?? RECORD_BARS;
+  return { name: name.slice(0, 60), bars, notes: [], audio: { file: take.file, ...(offset > 1e-4 ? { offset: Math.round(offset * 1e4) / 1e4 } : {}), warp: true, mode: 'beats', bpm: tempo } };
 }

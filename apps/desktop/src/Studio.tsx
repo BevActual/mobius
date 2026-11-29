@@ -11,7 +11,7 @@ import { SAMPLE_DRAG, SampleSlot, sampleName, withFile } from './StudioSample';
 import { pressKey, soundInputs, chooseInput, armKeys, countIn, engineOn, engineReady, loadSong, onTake, play, recordInput, takeClip, type ArmHeard, playSession, previewOn, watchDevice, meterChain, type Player, type SessionPlayer, type SessionPlaying, type SessionQueued } from './studio-engine';
 import { SessionGrid } from './StudioSession';
 import { MidiEffectsChain } from './StudioMidiEffects';
-import { finishSessionTake, recordsNotes, sessionRecordTarget, startSessionTake, takeNote, type SessionTake } from './studio-session-record';
+import { audioTakeClip, finishSessionTake, recordsAudio, recordsIntoSlots, recordsNotes, sessionRecordTarget, startSessionTake, takeNote, type SessionTake } from './studio-session-record';
 import { DEVICE_DRAG, LIBRARY_DRAG, deviceClipboard, dropLibraryItem, libraryItem, moveDevice, pasteEffect, readDeviceDrag } from './studio-device-drops';
 import { addLocator, locatorName, loopToNext, moveLocator, nextLocator, previousLocator, removeLocator, renameLocator } from './studio-locators';
 import { CLIP_DRAG, consolidateToScene, copyToSession, hearJam, moveSlot, placeInArrange, startJam, writeJam, type Jam } from './studio-moves';
@@ -1443,7 +1443,9 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
   const endJam = useRef<() => void>(() => {});
   // A take going into a Session slot (Live 12, 19.3.2 and 19.3.3): a new clip recording, or an overdub of a playing one.
   const [sessionTake, setSessionTake] = useState<(SessionTake & { tag: string }) | null>(null);
-  const takeNow = useRef<(SessionTake & { tag: string }) | null>(null);
+  const takeNow = useRef<(SessionTake & { tag: string; audio?: true }) | null>(null);
+  // An audio take ended in a Session slot, waiting for the engine to save it.
+  const slotTake = useRef<{ trackId: string; slot: number; launch: number; tag: string } | null>(null);
   const endTake = useRef<() => void>(() => {});
   /** The scene launched last whose follow action is waiting (Live 12, 16.7): its slot, and the beat to ask for it. */
   const sceneRun = useRef<{ slot: number; ask: number } | null>(null);
@@ -1505,7 +1507,12 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
   /** Starts a take into slot `slot` of the armed track: a new clip there, launched (with the Session's clock started if
    *  need be), or an overdub of the clip it plays. The computer keyboard comes on to play it. */
   const beginTake = (slot: number, overdub: boolean) => {
-    if (!song || !track || !recordsNotes(track)) return;
+    if (!song || !track || !recordsIntoSlots(track)) return;
+    // An audio track records its input (19.3.2), which it must be armed for and have; it never overdubs.
+    const audio = recordsAudio(track);
+    if (audio && armTarget !== track.id) { setExported({ text: `Arm ${track.name} to record its input.`, kind: 'note' }); return; }
+    if (audio && armed?.track === track.id && armed.input === null) { setExported({ text: armed.problem ?? 'There is no sound input to record from.', kind: 'note' }); return; }
+    if (audio && overdub) return;
     endTake.current();
     const tag = `record:session:${Date.now()}`;
     if (!overdub) {
@@ -1515,11 +1522,12 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
       if (session.current) { session.current.update(next); session.current.launch(track.id, slot); }
       else startSession({ [track.id]: slot }, next);
     }
-    const take = { trackId: track.id, slot, overdub, tag };
+    const take: SessionTake & { tag: string; audio?: true } = { trackId: track.id, slot, overdub, tag, ...(audio ? { audio: true as const } : {}) };
     takeNow.current = take;
     setSessionTake(take);
     setClipAt(slot);
-    setKeyboard(true);
+    if (audio) recordInput(true);
+    else setKeyboard(true);
     page.current?.focus();
   };
   endTake.current = () => {
@@ -1529,6 +1537,13 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
     setSessionTake(null);
     const on = session.current?.playing()[take.trackId];
     const now = session.current?.beat() ?? 0;
+    if (take.audio) {
+      // The engine saves the take and says where it is (below, where takes arrive): it fills the slot from the beat
+      // the slot was launched, in the same undo step as the slot held for it.
+      slotTake.current = { trackId: take.trackId, slot: take.slot, launch: on && on.slot === take.slot ? on.start : now, tag: take.tag };
+      recordInput(false);
+      return;
+    }
     const played = on && on.slot === take.slot ? Math.max(0, now - on.start) : 0;
     // Keys still held go in as they are now, in the same change as the clip's length.
     const held = [...takeKeys.current.values()];
@@ -1544,7 +1559,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
   const sessionRecord = () => {
     if (takeNow.current) { endTake.current(); return; }
     if (!song) return;
-    if (!track || !recordsNotes(track)) { setExported({ text: track ? `${track.name} can’t record notes: choose a MIDI track to record into.` : 'Choose a MIDI track to record into.', kind: 'note' }); return; }
+    if (!track || !recordsIntoSlots(track)) { setExported({ text: track ? `${track.name} can’t record into its slots: choose a MIDI or audio track to record into.` : 'Choose a MIDI or audio track to record into.', kind: 'note' }); return; }
     const on = session.current?.playing()[track.id];
     const at = sessionRecordTarget(song, track.id, on ? on.slot : null, selected === track.id ? clipAt : null, sceneCount(song));
     if (!at) { setExported({ text: `Every scene on ${track.name} has a clip.`, kind: 'note' }); return; }
@@ -1610,6 +1625,19 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
   const changeNow = useRef(change);
   changeNow.current = change;
   useEffect(() => onTake((take) => {
+    // A take recorded into a Session slot fills that slot (19.3.2); one that recorded nothing leaves it empty.
+    const into = slotTake.current;
+    if (into && into.trackId === take.track) {
+      slotTake.current = null;
+      changeNow.current((s) => {
+        const t = s.tracks.find((x) => x.id === take.track);
+        if (!t?.slots || !t.slots[into.slot]) return;
+        const clip = audioTakeClip(take, into.launch, s.tempo, barBeats(s), t.slots[into.slot]!.name);
+        t.slots[into.slot] = clip;
+      }, into.tag);
+      if (take.lost) setExported({ text: 'The disk fell behind while recording, so the take has gaps.', kind: 'note' });
+      return;
+    }
     changeNow.current((s) => {
       const t = s.tracks.find((x) => x.id === take.track);
       if (!t) return;
@@ -2916,7 +2944,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
               onSelect={(id) => { setSelected(id); setClipAt(null); }} onChoose={chooseClip} onCreate={createClip} onLaunch={launch} onLaunchScene={launchScene} sceneTempo={sceneTempo} onSceneTempo={setSceneTempo} onSceneSetting={(slot, c) => change((s) => { setSceneSetting(s, slot, c); }, `scene-set:${slot}`)}
               onStopAll={stopAll} onSceneName={setSceneName} onAddScene={addScene} onClipMenu={clipMenu}
               onDropClip={(from, to, copy) => change((s) => { moveSlot(s, from, to, copy); })}
-              armed={track && recordsNotes(track) ? track.id : null} take={sessionTake} onRecord={(_, slot) => beginTake(slot, false)} dropDevice={deviceDrop} />
+              armed={track && (recordsNotes(track) || (recordsAudio(track) && armTarget === track.id)) ? track.id : null} armedInput={audioArm && audioArm === selected ? audioArm : null} onArm={(id, on) => { setAudioArm(on ? id : null); if (on) { setSelected(id); setClipAt(null); } }} take={sessionTake} onRecord={(_, slot) => beginTake(slot, false)} dropDevice={deviceDrop} />
             {proposal && <div className="studio-float">{proposal}</div>}
           </>) : <>
           <div className="studio-ruler-row" data-locators={song.locators?.length ? true : undefined}>

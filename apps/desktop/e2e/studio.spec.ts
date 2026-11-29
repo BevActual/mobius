@@ -1105,6 +1105,33 @@ test('Record in Session lays what is launched into Arrange, each clip going roun
   await expect.poll(() => (saved().tracks[1]!.clips ?? []).some((c) => c.name === 'Riff')).toBe(false);
 });
 
+test('an audio track records its input into Session slots once armed there, never overdubbing (Live 12, 19.3.2)', async () => {
+  const VOX = { id: 't2', name: 'Vox', kind: 'audio', instrument: 'piano', volume: 0.8, pan: 0, muted: false, solo: false, color: 'teal', clips: [],
+    slots: [{ name: 'Verse', bars: 1, notes: [], audio: { file: 'Samples/verse.wav' } }] };
+  fs.writeFileSync(file(), JSON.stringify({ ...SONG, tracks: [...SONG.tracks, VOX] }));
+  await start();
+  await resizeWindow(mobius!.app, 1600, 900);
+  await shell().getByRole('radio', { name: 'Session' }).click();
+  const grid = shell().getByRole('grid', { name: 'Clips' });
+  // Chosen but not armed: no Clip Record buttons. Its Arm button in the Session's head arms it (and chooses it).
+  await grid.getByRole('columnheader', { name: /Vox/ }).getByRole('button', { name: 'Vox', exact: true }).click();
+  await expect(grid.getByRole('button', { name: /^Record into Vox/ })).toHaveCount(0);
+  const arm = grid.getByRole('button', { name: 'Arm Vox' });
+  await arm.click();
+  await expect(arm).toHaveAttribute('aria-pressed', 'true');
+  // Its empty slots now carry Clip Record buttons for its input; the one with a clip does not.
+  const record = grid.getByRole('button', { name: 'Record into Vox, scene 2' });
+  await expect(record).toHaveAttribute('title', /Record its input/);
+  await expect(grid.getByRole('button', { name: 'Record into Vox, scene 1' })).toHaveCount(0);
+  // With no sound input to hear (as on a test machine), it says so rather than starting; with one, it records.
+  await record.click();
+  await expect(shell().getByText(/sound input|input to record|Recording audio works/i).or(grid.locator('.studio-slot[data-recording]')).first()).toBeVisible({ timeout: 6000 });
+  if (await grid.locator('.studio-slot[data-recording]').count()) await shell().getByRole('button', { name: 'Session Record' }).click();
+  // Disarmed, the buttons go.
+  await arm.click();
+  await expect(grid.getByRole('button', { name: /^Record into Vox/ })).toHaveCount(0);
+});
+
 test('Recording into Session slots: a Clip Record button, its Launch button loops the take, and Session Record overdubs (Live 12, 19.3.2 and 19.3.3)', async () => {
   fs.writeFileSync(file(), JSON.stringify({ ...SONG, tracks: [...SONG.tracks, BASS] }));
   await start();

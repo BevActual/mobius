@@ -19,7 +19,7 @@ const TEMPO = <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7.5 16.5h5l-
 const CLEAR = <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 6l8 8M14 6l-8 8" /></svg>;
 const UNITS = SIGNATURE_UNITS.map((u) => ({ value: String(u), label: String(u) }));
 
-export function SessionGrid({ song, selected, chosen, playing, queued, beat, onSelect, onChoose, onCreate, onLaunch, onLaunchScene, onStopAll, onSceneName, onAddScene, onClipMenu, onDropClip, dropDevice, armed = null, take = null, onRecord, sceneTempo = false, onSceneTempo, onSceneSetting }: {
+export function SessionGrid({ song, selected, chosen, playing, queued, beat, onSelect, onChoose, onCreate, onLaunch, onLaunchScene, onStopAll, onSceneName, onAddScene, onClipMenu, onDropClip, dropDevice, armed = null, take = null, onRecord, armedInput = null, onArm, sceneTempo = false, onSceneTempo, onSceneSetting }: {
   song: Song;
   selected: string | null;
   /** The chosen clip's slot on the selected track, shown in the bottom area. */
@@ -39,7 +39,10 @@ export function SessionGrid({ song, selected, chosen, playing, queued, beat, onS
   onClipMenu: (trackId: string, slot: number, x: number, y: number) => void;
   /** A clip dragged onto a slot: moved there, or copied with Ctrl held (Live 12, 7.4). */
   onDropClip: (from: { trackId: string; slot: number }, to: { trackId: string; slot: number }, copy: boolean) => void;
-  /** The armed track (a MIDI track chosen): its empty slots get a Clip Record button (Live 12, 19.3.2). */
+  /** The armed track (a MIDI track chosen, or an audio track armed): its empty slots get a Clip Record button (Live 12, 19.3.2). */
+  /** The audio track armed to record its input, and arming one (its Arm button, 19.1): an audio track's head has one. */
+  armedInput?: string | null;
+  onArm?: (trackId: string, on: boolean) => void;
   armed?: string | null;
   /** The slot a take is going into, shown recording. */
   take?: { trackId: string; slot: number; overdub: boolean } | null;
@@ -74,6 +77,8 @@ export function SessionGrid({ song, selected, chosen, playing, queued, beat, onS
             <button type="button" className="studio-session-name" onClick={() => onSelect(t.id)}>
               <span className="studio-track-no" aria-hidden="true">{String(n + 1).padStart(2, '0')}</span>{t.name}
             </button>
+            {t.kind === 'audio' && onArm && <button type="button" className="studio-ms studio-arm" aria-label={`Arm ${t.name}`} title="Arm to record its input" aria-pressed={armedInput === t.id}
+              onClick={() => onArm(t.id, armedInput !== t.id)}><svg viewBox="0 0 10 10" width="8" height="8" aria-hidden="true"><circle cx="5" cy="5" r="4" fill="currentColor" /></svg></button>}
           </div>
         ))}
         <div role="columnheader" className="studio-scene-head">
@@ -93,7 +98,7 @@ export function SessionGrid({ song, selected, chosen, playing, queued, beat, onS
             if (!clip) {
               return (
                 <div key={t.id} role="gridcell" className="studio-slot" style={style} {...dropOn(t.id, i)}>
-                  {armed === t.id && onRecord && <IconButton className="studio-clip-launch studio-clip-record" label={`Record into ${t.name}, scene ${sceneName(song, i)}`} title="Record a new clip here: play it with the computer keyboard, then press its Launch button to loop it" icon={RECORD} onClick={() => onRecord(t.id, i)} />}
+                  {armed === t.id && onRecord && <IconButton className="studio-clip-launch studio-clip-record" label={`Record into ${t.name}, scene ${sceneName(song, i)}`} title={t.kind === 'audio' ? 'Record its input into a new clip here, then press its Launch button to loop it' : 'Record a new clip here: play it with the computer keyboard, then press its Launch button to loop it'} icon={RECORD} onClick={() => onRecord(t.id, i)} />}
                   <button type="button" className="studio-slot-empty" aria-label={`New clip on ${t.name}, scene ${sceneName(song, i)}`} title="New clip" onClick={() => onCreate(t.id, i)} />
                 </div>
               );

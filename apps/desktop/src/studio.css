@@ -273,6 +273,7 @@
 .studio-session-head { display: flex; align-items: center; min-width: 0; padding: 0 var(--sp-1); border-right: var(--hairline-w) solid var(--line); }
 .studio-session-head[aria-current] { background: var(--sel); }
 .studio-session-head[data-muted] { opacity: 0.55; }
+.studio-session-head .studio-arm { flex: none; margin-inline-start: var(--sp-1); }
 .studio-session-name { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; width: 100%; height: 100%; padding: 0 var(--sp-1); border: 0; background: none; color: var(--ink); font: inherit; font-weight: var(--fw-semibold); text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: default; }
 .studio-scene-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-1); padding: 0 var(--sp-1) 0 var(--sp-2); color: var(--muted); font-size: var(--fs-sm); font-weight: var(--fw-semibold); }
 /* Scene tempo and time signature (Live 12, 7.2.1): the scene column widens to show them. */
