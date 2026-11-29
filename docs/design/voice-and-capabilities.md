@@ -55,7 +55,7 @@ project's own; none were measured on Andrew's PC yet, which is part of each roun
 | Knowing when you've finished talking | **Silero VAD** (shipped) + **Smart Turn v3** | MIT; BSD-2-Clause | 2 MB; 8 MB int8 | Yes ("10 ms", claim) | sherpa-onnx; ONNX Runtime |
 | Voice isolator / noise removal | **DeepFilterNet 3** (live mic), **GTCRN** (light) | MIT or Apache-2.0; MIT | small | Yes | Rust crate; sherpa-onnx |
 | Music stems | **Spleeter** | MIT / MIT | small | Yes (offline) | sherpa-onnx |
-| Voice cloning | **Chatterbox-Turbo** (watermarks every clip) | MIT / MIT | 350M | No | GPU add-on (Python) |
+| Voice cloning | **MOSS-TTS v1.5** via openmoss (was Chatterbox-Turbo; see [voice-designer.md](voice-designer.md)) | Apache-2.0 / Apache-2.0 | 5B | No | `mobius-sound` add-on (no Python) |
 | Voice changer | **OpenVoice V2** tone converter | MIT / MIT | small | Likely | add-on |
 | Music | **ACE-Step 1.5** | MIT / MIT | under 4 GB VRAM; about 4.2 GB at Q8_0 | No | `mobius-sound` add-on (acestep.cpp, no Python; [sample-generation.md](sample-generation.md)) |
 | Text translation for dubbing | **Opus-MT** per language pair; **MADLAD-400 3B** for rare ones | CC-BY-4.0; Apache-2.0 | ~75M per pair; 3B | Yes (Opus-MT) | ONNX (to confirm) |
@@ -80,17 +80,17 @@ beside the others and in **Settings › About**.
 - **The GPU add-on** (cloning, music) is a separate, optional download offered only on a computer with a supported
   graphics card, after saying how big it is (several GB with its runtime). It runs as a local server the same way
   llama.cpp does under Models › This computer, and stops when idle. Music and sound effects no longer need Python:
-  they run in the `mobius-sound` add-on on GGML runtimes ([sample-generation.md](sample-generation.md)). Cloning
-  is the one place Python is still needed.
+  they run in the `mobius-sound` add-on on GGML runtimes ([sample-generation.md](sample-generation.md)), and so do
+  voices ([voice-designer.md](voice-designer.md)).
 - **On Andrew's PC** (RTX 4080 laptop, 12 GB; 32 GB RAM) all of it fits, one large model at a time. On a computer
   without a GPU, everything except cloning and music runs; Kitten replaces Kokoro and Moonshine small replaces
   Parakeet when the computer is slow (decided by the same hardware check llama.cpp setup uses).
 
 ### Rules that come with it
 
-- **Cloning needs consent.** Only your own voice: Mobius asks you to read a consent sentence aloud and keeps that
-  clip with the voice. Every cloned clip carries Chatterbox's watermark. Cloning is never offered to the agent as a
-  tool it can use on its own.
+- **Any voice, with a plain warning** (Andrew 2026-11-29, superseding the earlier consent rule): a voice can be made
+  from words or from any sample, with no consent gate. Making one from a sample shows a warning that what you do
+  with it is your responsibility. See [voice-designer.md](voice-designer.md).
 - **Audio is data, not instructions**, as with web pages and mail: words heard in a file or a call never become a
   request to Mobius.
 - **Nothing leaves the computer** unless a capability is set to a service; then the capability says so where it is
@@ -141,7 +141,7 @@ the places it can run, grouped the same way everywhere:
 | Live voice | Talk and be answered | built from Listen + Chat + Speak | |
 | Clean up audio | Noise removal, voice isolation | This computer (DeepFilterNet) | |
 | Separate stems | Music app | This computer (Spleeter) | |
-| Your voice | Cloning, with consent | off; needs the GPU add-on | keys |
+| Voices | Design, clone and sing ([voice-designer.md](voice-designer.md)) | off; needs the GPU add-on | keys |
 | Music | Generate music | off; needs the GPU add-on | keys |
 | Translate | Text and speech | This computer (Opus-MT, Canary) | keys |
 
@@ -196,7 +196,7 @@ This is mostly moving and renaming what exists, done in small PRs with the old s
    is spoken and you can interrupt it. All the usual approvals still appear on screen.
 4. **Clean-up tools.** Clean up a recording (DeepFilterNet, GTCRN) in Notes and Video; separate stems (Spleeter)
    in Music.
-5. **GPU add-on** (only if Andrew wants it): your own voice with consent (Chatterbox-Turbo), and music sketches in the
+5. **GPU add-on** (only if Andrew wants it): voices made from words or any sample ([voice-designer.md](voice-designer.md)), and music sketches in the
    Music app (ACE-Step 1.5), landing as dashed clips to Keep or Discard.
 6. **Dubbing**, built from rounds 2, 4 and 5 plus Opus-MT/Canary, once those are solid.
 
