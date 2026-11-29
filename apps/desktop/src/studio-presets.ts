@@ -1,0 +1,260 @@
+import { LIBRARY } from './studio-library';
+import {
+  EFFECT_FLAGS, EFFECT_PARAMS, EFFECT_WORDS, ELECTRIC_DEFAULTS, ELECTRIC_RANGE, FORKS, MALLET_DEFAULTS, MALLET_RANGE, RESONATORS,
+  SOUND_DEFAULTS, SOUND_RANGE, STRING_DEFAULTS, STRING_RANGE, EXCITERS, TABLES, WAVETABLE_DEFAULTS, WAVETABLE_RANGE, isSynth, newEffect,
+  type Effect, type EffectKind, type Instrument, type Track,
+} from './song-format';
+import { hasAb, settingsOf } from './studio-ab';
+
+/**
+ * Device presets (Live 12 manual, 5.1 "Using the Browser" and 23.2 "Using the Device View": a device's presets are
+ * listed under it in the Browser, and "Save Preset" keeps its settings under a name). Every built-in effect and
+ * instrument comes with factory presets made for Mobius; your own are kept on this computer, by device.
+ */
+
+export type Settings = Record<string, number | string | boolean>;
+export interface Preset { name: string; settings: Settings; own?: true }
+
+const fx = (name: string, settings: Settings): Preset => ({ name, settings });
+
+/** Each effect's factory presets: settings left out stay at the effect's defaults. */
+export const FX_PRESETS: { [K in EffectKind]: Preset[] } = {
+  eq: [
+    fx('Warm Lift', { low: 3, lowFreq: 110, mid: -2, midFreq: 400, midQ: 0.8, high: 2, highFreq: 9000 }),
+    fx('Vocal Presence', { low: -4, lowFreq: 150, mid: 3, midFreq: 3000, midQ: 1.2, high: 2.5, highFreq: 10000 }),
+    fx('Clear the Mud', { low: -2, lowFreq: 90, mid: -4, midFreq: 300, midQ: 1.4 }),
+    fx('Air', { high: 5, highFreq: 12000 }),
+    fx('Telephone', { low: -18, lowFreq: 400, mid: 6, midFreq: 1500, midQ: 1.5, high: -18, highFreq: 3500 }),
+  ],
+  compressor: [
+    fx('Gentle Glue', { threshold: -14, ratio: 2, attack: 0.03, release: 0.3, makeup: 2 }),
+    fx('Vocal Level', { threshold: -22, ratio: 4, attack: 0.005, release: 0.12, makeup: 5 }),
+    fx('Punchy Drums', { threshold: -20, ratio: 4, attack: 0.03, release: 0.08, makeup: 4 }),
+    fx('Bass Even', { threshold: -24, ratio: 6, attack: 0.01, release: 0.15, makeup: 6 }),
+    fx('Squash', { threshold: -36, ratio: 20, attack: 0.001, release: 0.05, makeup: 14 }),
+  ],
+  gate: [
+    fx('Tight Drums', { threshold: -30, return: 4, attack: 0.0005, hold: 0.02, release: 0.06, floor: -90 }),
+    fx('Noise Floor', { threshold: -55, return: 3, attack: 0.002, hold: 0.05, release: 0.25, floor: -30 }),
+    fx('Chopped', { threshold: -20, return: 2, attack: 0.0001, hold: 0.001, release: 0.01, floor: -90 }),
+  ],
+  limiter: [
+    fx('Safety', { gain: 0, ceiling: -1, release: 0.1 }),
+    fx('Loud', { gain: 6, ceiling: -0.3, release: 0.05 }),
+    fx('Brick Wall', { gain: 10, ceiling: -0.1, release: 0.01 }),
+  ],
+  saturator: [
+    fx('Tape Warmth', { drive: 4, shape: 0.2, output: -2, mix: 1 }),
+    fx('Crunch', { drive: 14, shape: 0.6, output: -8, mix: 1 }),
+    fx('Parallel Grit', { drive: 20, shape: 0.8, output: -10, mix: 0.35 }),
+    fx('Fuzz', { drive: 30, shape: 1, output: -14, mix: 1 }),
+  ],
+  drumbuss: [
+    fx('Glue Kit', { drive: 0.25, type: 'soft', comp: true, transients: 0.2, mix: 1 }),
+    fx('Big Boom', { drive: 0.3, boom: 0.6, freq: 50, decay: 0.6, transients: 0.1 }),
+    fx('Crunchy Breaks', { drive: 0.6, type: 'hard', crunch: 0.5, damp: 9000, transients: 0.4 }),
+    fx('Soft Room', { drive: 0.1, transients: -0.4, damp: 6000, mix: 0.7 }),
+  ],
+  autofilter: [
+    fx('Slow Sweep', { filter: 'lowpass', cutoff: 800, resonance: 4, rate: 0.12, depth: 2500, shape: 'sine' }),
+    fx('Wah', { filter: 'bandpass', cutoff: 900, resonance: 8, rate: 2, depth: 1500, shape: 'triangle' }),
+    fx('Thin Out', { filter: 'highpass', cutoff: 400, resonance: 1, rate: 0.5, depth: 0 }),
+    fx('Dark', { filter: 'lowpass', cutoff: 500, resonance: 1.5, rate: 0.5, depth: 0 }),
+  ],
+  chorus: [
+    fx('Wide Chorus', { mode: 'chorus', delay: 0.015, rate: 0.6, depth: 0.004, mix: 0.5 }),
+    fx('Subtle Double', { mode: 'chorus', delay: 0.02, rate: 0.3, depth: 0.0015, mix: 0.35 }),
+    fx('Flange', { mode: 'chorus', delay: 0.002, rate: 0.25, depth: 0.0018, feedback: 0.7, mix: 0.5 }),
+    fx('Vibrato', { mode: 'vibrato', rate: 5.5, depth: 0.002, mix: 1 }),
+  ],
+  phaser: [
+    fx('Slow Phase', { center: 900, rate: 0.2, depth: 700, mix: 0.5 }),
+    fx('Fast Swirl', { center: 1500, rate: 3, depth: 1200, mix: 0.6 }),
+    fx('Gentle Motion', { center: 600, rate: 0.5, depth: 300, mix: 0.3 }),
+  ],
+  beatrepeat: [
+    fx('Stutter', { interval: 16, gate: 4, grid: 1, chance: 0.5, decay: 0.2, mix: 'insert' }),
+    fx('Fill', { interval: 64, offset: 12, gate: 4, grid: 0.5, chance: 1, decay: 0.4, mix: 'insert' }),
+    fx('Glitch Layer', { interval: 8, gate: 2, grid: 0.5, chance: 0.3, mix: 'mix' }),
+  ],
+  delay: [
+    fx('Slapback', { time: 0.25, feedback: 0.1, mix: 0.3 }),
+    fx('Eighths', { time: 0.5, feedback: 0.35, mix: 0.25 }),
+    fx('Dotted Eighth', { time: 0.75, feedback: 0.45, mix: 0.3 }),
+    fx('Long Tail', { time: 2, feedback: 0.7, mix: 0.2 }),
+  ],
+  echo: [
+    fx('Tape Echo', { mode: 'stereo', left: 3, right: 3, feedback: 0.55, lp: 4500, hp: 150, wobble: 0.3, noise: 0.15, mix: 0.35 }),
+    fx('Ping Pong', { mode: 'pingpong', left: 2, right: 2, feedback: 0.5, mix: 0.3 }),
+    fx('Dub Space', { mode: 'stereo', left: 6, right: 4, feedback: 0.75, lp: 2500, hp: 300, reverb: 0.3, mix: 0.4 }),
+    fx('Ducked Echo', { left: 4, right: 4, feedback: 0.5, duck: true, duckThreshold: -30, mix: 0.35 }),
+  ],
+  reverb: [
+    fx('Small Room', { size: 0.6, damp: 0.5, mix: 0.2 }),
+    fx('Plate', { size: 1.6, damp: 0.25, mix: 0.25 }),
+    fx('Hall', { size: 3.5, damp: 0.4, mix: 0.3 }),
+    fx('Huge Space', { size: 8, damp: 0.3, mix: 0.45 }),
+    fx('Dark Wash', { size: 5, damp: 0.85, mix: 0.5 }),
+  ],
+};
+
+/** Each modelled instrument's factory presets; a synth's are the Library's sounds made with it. */
+const MODELLED_PRESETS: Partial<Record<Instrument, Preset[]>> = {
+  string: [
+    fx('Nylon Guitar', { exciter: 'pluck', decay: 2.5, damping: 0.55, position: 0.15, tone: 0.45 }),
+    fx('Steel Guitar', { exciter: 'pluck', decay: 4, damping: 0.25, position: 0.12, tone: 0.8 }),
+    fx('Dulcimer', { exciter: 'hammer', decay: 5, damping: 0.3, position: 0.1, tone: 0.7 }),
+    fx('Bowed Cello', { exciter: 'bow', decay: 6, damping: 0.5, position: 0.12, tone: 0.5 }),
+  ],
+  mallet: [
+    fx('Marimba', { resonator: 'marimba', decay: 1.2, material: 0.7, hardness: 0.45, position: 0.2 }),
+    fx('Vibes', { resonator: 'beam', decay: 3, material: 0.15, hardness: 0.5, position: 0.25 }),
+    fx('Tuned Drum', { resonator: 'membrane', decay: 0.8, material: 0.8, hardness: 0.3, position: 0.3 }),
+    fx('Glass Bell', { resonator: 'bell', decay: 6, material: 0, hardness: 0.8, position: 0.15 }),
+    fx('Steel Plate', { resonator: 'plate', decay: 4, material: 0.1, hardness: 0.7, position: 0.35 }),
+  ],
+  electric: [
+    fx('Classic Tine', { fork: 'tine', decay: 4, hardness: 0.5, bell: 0.45, drive: 0.35 }),
+    fx('Bark', { fork: 'tine', decay: 3.5, hardness: 0.85, bell: 0.3, drive: 0.8 }),
+    fx('Mellow', { fork: 'tine', decay: 5, hardness: 0.2, bell: 0.15, drive: 0.15 }),
+    fx('Reed Keys', { fork: 'reed', decay: 3, hardness: 0.6, bell: 0.3, drive: 0.5 }),
+  ],
+  wavetable: [
+    fx('Supersaw', { table1: 'basic', position1: 0.66, unison: 7, spread: 0.6, cutoff: 9000, attack: 0.01, release: 0.4 }),
+    fx('Glass Pad', { table1: 'harmonics', position1: 0.6, level2: 0.4, table2: 'formant', position2: 0.4, attack: 0.8, release: 1.6, lfoPosition: 0.3, lfoRate: 0.2, cutoff: 7000 }),
+    fx('Sync Lead', { table1: 'sync', position1: 0.3, envPosition: 0.6, modDecay: 0.4, cutoff: 10000, resonance: 0.2 }),
+    fx('Sub Bass', { table1: 'basic', position1: 0, sub: 0.8, cutoff: 600, decay: 0.3, sustain: 0.9, release: 0.1 }),
+    fx('Fold Pluck', { table1: 'fold', position1: 0.2, envPosition: 0.8, modDecay: 0.25, attack: 0.002, decay: 0.35, sustain: 0, release: 0.3, cutoff: 6000, filterEnv: 0.4 }),
+  ],
+};
+
+/** The factory presets for a track's instrument (none for drums or a sampler). */
+export function instrumentPresets(instrument: Instrument): Preset[] {
+  if (isSynth(instrument)) return LIBRARY.filter((it) => it.category === 'sounds' && it.instrument === instrument && it.sound).map((it) => ({ name: it.name, settings: { ...it.sound! } }));
+  return MODELLED_PRESETS[instrument] ?? [];
+}
+
+/** An instrument's settings, as its presets keep them. */
+export function instrumentSettings(t: Track): Settings | null {
+  if (t.kind === 'sampler' || t.kind === 'audio') return null;
+  if (isSynth(t.instrument)) return { ...SOUND_DEFAULTS[t.instrument], ...t.sound };
+  if (t.instrument === 'string') return { ...STRING_DEFAULTS, ...t.string };
+  if (t.instrument === 'mallet') return { ...MALLET_DEFAULTS, ...t.mallet };
+  if (t.instrument === 'electric') return { ...ELECTRIC_DEFAULTS, ...t.electric };
+  if (t.instrument === 'wavetable') return { ...WAVETABLE_DEFAULTS, ...t.wavetable };
+  return null;
+}
+
+type Shape = Record<string, { lo: number; hi: number } | readonly string[] | 'flag'>;
+const range = (r: Record<string, { lo: number; hi: number }>, words: Record<string, readonly string[]> = {}): Shape => ({ ...r, ...words });
+const SOUND_SHAPE: Shape = { ...SOUND_RANGE };
+const INSTRUMENT_SHAPES: Partial<Record<Instrument, Shape>> = {
+  string: range(STRING_RANGE, { exciter: EXCITERS }),
+  mallet: range(MALLET_RANGE, { resonator: RESONATORS }),
+  electric: range(ELECTRIC_RANGE, { fork: FORKS }),
+  wavetable: { ...range(WAVETABLE_RANGE, { table1: TABLES, table2: TABLES }), subOctave: { lo: -2, hi: -1 } },
+};
+
+/** What a device's settings may be: each number's range, each word's choices, and its switches. */
+export function shapeOf(device: string): Shape | null {
+  if (device.startsWith('fx:')) {
+    const kind = device.slice(3) as EffectKind;
+    if (!(kind in EFFECT_PARAMS)) return null;
+    return { ...EFFECT_PARAMS[kind], ...Object.fromEntries(Object.entries(EFFECT_WORDS[kind] ?? {}).map(([k, w]) => [k, w.choices])), ...Object.fromEntries(Object.keys(EFFECT_FLAGS[kind] ?? {}).map((k) => [k, 'flag' as const])) };
+  }
+  if (device.startsWith('instrument:')) {
+    const inst = device.slice(11) as Instrument;
+    return isSynth(inst) ? SOUND_SHAPE : INSTRUMENT_SHAPES[inst] ?? null;
+  }
+  return null;
+}
+
+/** A preset's settings kept to what the device takes, each in range; unknown ones are left out. */
+export function readSettings(device: string, v: unknown): Settings {
+  const shape = shapeOf(device);
+  const at = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>;
+  const out: Settings = {};
+  if (!shape) return out;
+  for (const [k, s] of Object.entries(shape)) {
+    const x = at[k];
+    if (s === 'flag') { if (typeof x === 'boolean') out[k] = x; }
+    else if (Array.isArray(s)) { if (typeof x === 'string' && s.includes(x)) out[k] = x; }
+    else if (typeof x === 'number' && Number.isFinite(x)) { const r = s as { lo: number; hi: number }; out[k] = Math.min(r.hi, Math.max(r.lo, x)); }
+  }
+  return out;
+}
+
+/** The device key presets are kept by: `fx:<kind>` or `instrument:<instrument>`. */
+export const effectDevice = (kind: EffectKind) => `fx:${kind}`;
+export const instrumentDevice = (instrument: Instrument) => `instrument:${instrument}`;
+
+/** Puts a preset on an effect: it starts from the effect's defaults, so a preset sounds the same on any copy of it. */
+export function applyEffectPreset(e: Effect, settings: Settings): void {
+  if (!hasAb(e)) return;
+  Object.assign(e, defaultsOf(effectDevice(e.kind)), readSettings(effectDevice(e.kind), settings));
+}
+
+/** Puts a preset on a track's instrument, from its defaults. */
+export function applyInstrumentPreset(t: Track, settings: Settings): void {
+  const read = readSettings(instrumentDevice(t.instrument), settings);
+  if (isSynth(t.instrument)) t.sound = { ...SOUND_DEFAULTS[t.instrument], ...read };
+  else if (t.instrument === 'string') t.string = { ...STRING_DEFAULTS, ...read };
+  else if (t.instrument === 'mallet') t.mallet = { ...MALLET_DEFAULTS, ...read };
+  else if (t.instrument === 'electric') t.electric = { ...ELECTRIC_DEFAULTS, ...read };
+  else if (t.instrument === 'wavetable') t.wavetable = { ...WAVETABLE_DEFAULTS, ...read };
+}
+
+/** Whether a device's settings are a preset's: every setting the preset names, and the rest at the device's defaults. */
+export function matches(current: Settings, preset: Preset, defaults: Settings): boolean {
+  const close = (a: unknown, b: unknown) => (typeof a === 'number' && typeof b === 'number' ? Math.abs(a - b) <= Math.max(1e-6, Math.abs(b) * 1e-4) : a === b);
+  return Object.keys(current).every((k) => close(current[k], k in preset.settings ? preset.settings[k] : defaults[k]));
+}
+
+/** The default settings of an effect or instrument, to compare presets with. */
+export function defaultsOf(device: string): Settings {
+  if (device.startsWith('fx:')) {
+    const e = newEffect(device.slice(3) as EffectKind, 'x');
+    return hasAb(e) ? settingsOf(e) : {};
+  }
+  const inst = device.slice(11) as Instrument;
+  if (isSynth(inst)) return { ...SOUND_DEFAULTS[inst] };
+  const modelled: Partial<Record<Instrument, object>> = { string: STRING_DEFAULTS, mallet: MALLET_DEFAULTS, electric: ELECTRIC_DEFAULTS, wavetable: WAVETABLE_DEFAULTS };
+  return { ...(modelled[inst] as Settings | undefined) };
+}
+
+/* ------------------------------------------------------------------------------------------------- Your own presets */
+
+/** Your presets by device key, kept on this computer (as the Library's collections are). */
+export type OwnPresets = Record<string, Preset[]>;
+export const OWN_PRESETS_KEY = 'mobius.music.presets';
+const MAX_OWN = 200;
+
+/** Your presets from storage, each kept to what its device takes. */
+export function readOwnPresets(v: unknown): OwnPresets {
+  const out: OwnPresets = {};
+  if (!v || typeof v !== 'object') return out;
+  for (const [device, list] of Object.entries(v as Record<string, unknown>)) {
+    if (!shapeOf(device) || !Array.isArray(list)) continue;
+    const kept = list.flatMap((p): Preset[] => {
+      const name = p && typeof p === 'object' && typeof (p as Preset).name === 'string' ? (p as Preset).name.trim().slice(0, 60) : '';
+      return name ? [{ name, settings: readSettings(device, (p as Preset).settings), own: true }] : [];
+    }).slice(0, MAX_OWN);
+    if (kept.length) out[device] = kept;
+  }
+  return out;
+}
+
+/** Keeps the settings as a preset of yours under a name; the same name again replaces it. */
+export function saveOwnPreset(own: OwnPresets, device: string, name: string, settings: Settings): OwnPresets {
+  const n = name.trim().slice(0, 60);
+  if (!n || !shapeOf(device)) return own;
+  const list = (own[device] ?? []).filter((p) => p.name.toLowerCase() !== n.toLowerCase());
+  return { ...own, [device]: [...list, { name: n, settings: readSettings(device, settings), own: true as const }].slice(-MAX_OWN) };
+}
+
+export function deleteOwnPreset(own: OwnPresets, device: string, name: string): OwnPresets {
+  const list = (own[device] ?? []).filter((p) => p.name !== name);
+  const next = { ...own };
+  if (list.length) next[device] = list; else delete next[device];
+  return next;
+}
