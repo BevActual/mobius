@@ -1,0 +1,38 @@
+# mobius-plugins: hosts one CLAP plug-in in a process of its own, so a plug-in that crashes ends one device and never
+# the song or the app (docs/design/plugins.md). The engine starts it through `mobius-plugin-link`, which also holds
+# the shared audio block both sides map. It is its own workspace, like mobius-voice, so clack and the plug-ins it
+# loads stay out of the app's build; it is built, signed and kept with the app.
+[package]
+name = "mobius-plugins"
+version = "0.1.0"
+edition = "2024"
+publish = false
+license = "MIT"
+repository = "https://github.com/BevActual/mobius"
+rust-version = "1.85"
+
+[workspace]
+members = [".", "test-plugin"]
+
+[dependencies]
+mobius-plugin-link = { path = "../mobius-plugin-link" }
+# CLAP hosting in safe Rust (MIT or Apache-2.0, checked 2026-11-29).
+clack-host = "0.2"
+clack-extensions = { version = "0.2", features = ["clack-host", "audio-ports", "note-ports", "params", "state", "latency", "log"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+base64 = "0.23"
+
+[lints.rust]
+# Loading a plug-in file cannot be done without it: allowed in `load` (main.rs) alone.
+unsafe_code = "deny"
+
+[lints.clippy]
+unwrap_used = "warn"
+expect_used = "warn"
+panic = "warn"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true

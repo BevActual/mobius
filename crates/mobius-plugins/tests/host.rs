@@ -1,0 +1,152 @@
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+//! End to end: the test plug-in (test-plugin/) hosted by this program through mobius-plugin-link, as the engine will
+//! host every plug-in. Covered: scanning, processing with sample-timed parameter changes, state save and restore, a
+//! crash (the caller plays on, and the device reads as stopped) and a slow block (silence, not a stall).
+
+use mobius_plugin_link::{scan_all, scan_file, Event, Outcome, Plugin};
+use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
+use std::time::{Duration, Instant};
+
+const ID: &str = "com.mobiusworkspace.test-gain";
+const RATE: f64 = 48_000.0;
+
+fn program() -> &'static Path {
+    Path::new(env!("CARGO_BIN_EXE_mobius-plugins"))
+}
+
+/// Builds the test plug-in once and copies it to a `.clap` file of its own.
+fn test_plugin() -> &'static Path {
+    static PATH: OnceLock<PathBuf> = OnceLock::new();
+    PATH.get_or_init(|| {
+        let status = std::process::Command::new(env!("CARGO"))
+            .args(["build", "-q", "-p", "mobius-test-plugin"])
+            .current_dir(env!("CARGO_MANIFEST_DIR"))
+            .status()
+            .expect("cargo runs");
+        assert!(status.success(), "the test plug-in builds");
+        let dir = program().parent().expect("the program is in a target folder");
+        let name = format!("{}mobius_test_plugin{}", std::env::consts::DLL_PREFIX, std::env::consts::DLL_SUFFIX);
+        let built = dir.join(name);
+        let folder = dir.join("test-clap");
+        std::fs::create_dir_all(&folder).expect("a folder for it");
+        let clap = folder.join("Mobius Test Gain.clap");
+        std::fs::copy(&built, &clap).expect("the test plug-in was built");
+        clap
+    })
+}
+
+fn start() -> Plugin {
+    Plugin::start(program(), test_plugin(), ID, RATE, 256).expect("the test plug-in starts")
+}
+
+fn run(audio: &mut mobius_plugin_link::Audio, input: f32, frames: usize, events: &[Event]) -> (Outcome, Vec<f32>, Vec<f32>) {
+    let inp = vec![input; frames];
+    let (mut left, mut right) = (vec![9.0; frames], vec![9.0; frames]);
+    let outcome = audio.process([&inp, &inp], [&mut left, &mut right], events, true);
+    (outcome, left, right)
+}
+
+#[test]
+fn the_test_plugin_is_found_with_its_name_and_maker() {
+    let found = scan_file(program(), test_plugin(), Duration::from_secs(20)).expect("it scans");
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].id, ID);
+    assert_eq!(found[0].name, "Mobius Test Gain");
+    assert_eq!(found[0].vendor, "Mobius");
+    assert!(found[0].features.iter().any(|f| f == "audio-effect"));
+
+    let folder = test_plugin().parent().unwrap().to_path_buf();
+    let all = scan_all(program(), &[folder], &[], Duration::from_secs(20));
+    assert!(all.iter().any(|s| s.error.is_none() && s.plugins.iter().any(|p| p.id == ID)));
+}
+
+#[test]
+fn a_file_that_is_not_a_plugin_is_named_and_skipped() {
+    let dir = std::env::temp_dir().join(format!("mobius-not-a-plugin-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("Broken.clap");
+    std::fs::write(&file, b"not a library").unwrap();
+    assert!(scan_file(program(), &file, Duration::from_secs(20)).is_err());
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn audio_goes_through_and_parameters_land_on_their_sample() {
+    let mut plugin = start();
+    assert_eq!(plugin.hello.name, "Mobius Test Gain");
+    let names: Vec<_> = plugin.hello.params.iter().map(|p| p.name.as_str()).collect();
+    assert_eq!(names, ["Volume", "Misbehave"]);
+    assert_eq!(plugin.hello.latency, 0);
+    let mut audio = plugin.take_audio().unwrap();
+    audio.wait = Duration::from_secs(2);
+
+    let (outcome, left, right) = run(&mut audio, 0.5, 128, &[]);
+    assert_eq!(outcome, Outcome::Done);
+    assert!(left.iter().chain(&right).all(|&s| (s - 0.5).abs() < 1e-6), "Volume starts at 1");
+
+    let (outcome, left, _) = run(&mut audio, 0.5, 128, &[Event::Param { time: 64, id: 1, value: 0.5 }]);
+    assert_eq!(outcome, Outcome::Done);
+    assert!((left[63] - 0.5).abs() < 1e-6, "before the change: {}", left[63]);
+    assert!((left[64] - 0.25).abs() < 1e-6, "from the change on: {}", left[64]);
+}
+
+#[test]
+fn state_is_saved_and_restored() {
+    let mut plugin = start();
+    let mut audio = plugin.take_audio().unwrap();
+    audio.wait = Duration::from_secs(2);
+    run(&mut audio, 1.0, 32, &[Event::Param { time: 0, id: 1, value: 0.25 }]);
+    let state = plugin.save().expect("it saves");
+    assert!(!state.is_empty());
+
+    let mut other = start();
+    let mut other_audio = other.take_audio().unwrap();
+    other_audio.wait = Duration::from_secs(2);
+    other.load(&state).expect("it loads");
+    let (_, left, _) = run(&mut other_audio, 1.0, 32, &[]);
+    assert!((left[0] - 0.25).abs() < 1e-6, "restored Volume: {}", left[0]);
+}
+
+#[test]
+fn a_crash_stops_one_device_and_the_caller_plays_on() {
+    let mut plugin = start();
+    let mut audio = plugin.take_audio().unwrap();
+    audio.wait = Duration::from_millis(500);
+    let (outcome, left, _) = run(&mut audio, 0.5, 64, &[Event::Param { time: 0, id: 2, value: 1.0 }]);
+    assert_ne!(outcome, Outcome::Done);
+    assert!(left.iter().all(|&s| (s - 0.5).abs() < 1e-6), "an effect passes the dry signal");
+
+    let until = Instant::now() + Duration::from_secs(5);
+    while plugin.running() && Instant::now() < until {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(!plugin.running(), "the program has ended");
+    let started = Instant::now();
+    let (outcome, _, _) = run(&mut audio, 0.5, 64, &[]);
+    assert_eq!(outcome, Outcome::Stopped);
+    assert!(started.elapsed() < Duration::from_millis(50), "a stopped device costs nothing");
+    assert!(plugin.save().is_err());
+}
+
+#[test]
+fn a_slow_block_becomes_silence_not_a_stall() {
+    let mut plugin = start();
+    let mut audio = plugin.take_audio().unwrap();
+    audio.wait = Duration::from_millis(20);
+    let inp = vec![0.5f32; 64];
+    let (mut left, mut right) = (vec![9.0f32; 64], vec![9.0f32; 64]);
+    let started = Instant::now();
+    let outcome = audio.process([&inp, &inp], [&mut left, &mut right], &[Event::Param { time: 0, id: 2, value: 2.0 }], false);
+    assert_eq!(outcome, Outcome::Late);
+    assert!(started.elapsed() < Duration::from_millis(150), "the wait is bounded: {:?}", started.elapsed());
+    assert!(left.iter().chain(&right).all(|&s| s == 0.0), "an instrument goes silent");
+
+    // While the slow block is still out, the next one is skipped at once rather than waited for.
+    let started = Instant::now();
+    let (outcome, _, _) = run(&mut audio, 0.5, 64, &[]);
+    assert_eq!(outcome, Outcome::Late);
+    assert!(started.elapsed() < Duration::from_millis(5));
+    assert!(plugin.late_blocks() >= 2);
+    assert!(plugin.running(), "slow is not stopped");
+}

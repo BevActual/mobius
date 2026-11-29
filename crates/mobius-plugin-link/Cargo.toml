@@ -1,0 +1,30 @@
+[package]
+name = "mobius-plugin-link"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The engine's side of a plug-in running in mobius-plugins: the shared audio block, the control line, scanning."
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+# The audio block both processes map (MIT or Apache-2.0).
+memmap2 = "0.9"
+# Plug-in state travels as base64 in the song and on the control line (MIT or Apache-2.0).
+base64 = "0.23"
+
+[dev-dependencies]
+tempfile = "3"
+
+# The workspace forbids unsafe code. This crate maps memory shared with another process, which cannot be done
+# without it, so here it is denied rather than forbidden and allowed in `block.rs` alone, with each use explained.
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+unwrap_used = "warn"
+expect_used = "warn"
+panic = "warn"

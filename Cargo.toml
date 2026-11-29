@@ -1,8 +1,8 @@
 [workspace]
 resolver = "3"
-members = ["crates/mobius-core", "crates/mobius-cored", "crates/mobius-agent", "crates/mobius-runtime", "crates/mobius-host", "crates/mobius-store", "crates/mobius-browser", "crates/mobius-shell", "crates/mobius-workspace", "crates/mobius-mcp", "crates/mobius-claude", "crates/mobius-audio"]
-# Its own workspace: see crates/mobius-voice/Cargo.toml.
-exclude = ["crates/mobius-voice"]
+members = ["crates/mobius-core", "crates/mobius-cored", "crates/mobius-agent", "crates/mobius-runtime", "crates/mobius-host", "crates/mobius-store", "crates/mobius-browser", "crates/mobius-shell", "crates/mobius-workspace", "crates/mobius-mcp", "crates/mobius-claude", "crates/mobius-audio", "crates/mobius-plugin-link"]
+# Programs in workspaces of their own: see crates/mobius-voice/Cargo.toml and crates/mobius-plugins/Cargo.toml.
+exclude = ["crates/mobius-voice", "crates/mobius-plugins"]
 
 [workspace.package]
 version = "0.0.0"

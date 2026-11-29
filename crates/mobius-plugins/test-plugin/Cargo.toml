@@ -1,0 +1,15 @@
+# A plug-in for testing the host, never shipped: clack's gain example (MIT or Apache-2.0, by Adrien Prokopowicz)
+# with a Misbehave parameter that crashes it or makes it slow, so the tests can check that the song plays on.
+[package]
+name = "mobius-test-plugin"
+version = "0.1.0"
+edition = "2024"
+publish = false
+license = "MIT OR Apache-2.0"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+clack-plugin = "0.2"
+clack-extensions = { version = "0.2", features = ["clack-plugin", "audio-ports", "params", "state"] }
