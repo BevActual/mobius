@@ -531,7 +531,13 @@
 .studio-pitch-keys { position: absolute; inset: 0 auto 0 0; z-index: 2; display: grid; grid-template-rows: repeat(var(--rows), 1fr); margin: 0; padding: 0 var(--sp-1); list-style: none; pointer-events: none; }
 .studio-pitch-keys li { display: flex; align-items: center; font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--muted); line-height: 1; }
 .studio-pitch-notes { position: absolute; inset: 0; margin: 0; padding: 0; list-style: none; }
-.studio-pitch-blob { position: absolute; box-sizing: border-box; min-width: 2px; border: var(--hairline-w) solid var(--tc); border-radius: var(--radius-pill); background: color-mix(in srgb, var(--tc) 35%, transparent); }
+.studio-pitch-blob { position: absolute; box-sizing: border-box; min-width: 2px; padding: 0; cursor: ns-resize; touch-action: none; border: var(--hairline-w) solid var(--tc); border-radius: var(--radius-pill); background: color-mix(in srgb, var(--tc) 35%, transparent); }
+.studio-pitch-blob[data-moved] { background: color-mix(in srgb, var(--tc) 60%, transparent); }
+.studio-pitch-blob[aria-pressed='true'] { border-width: calc(var(--hairline-w) * 2); border-color: var(--ink); }
+.studio-pitch-blob:focus-visible { outline: var(--focus-w) solid var(--ink); outline-offset: var(--hairline-w); }
+.studio-pitch-was { position: absolute; box-sizing: border-box; border: var(--hairline-w) dashed var(--tc); border-radius: var(--radius-pill); opacity: 0.6; pointer-events: none; }
+.studio-pitch-tools { position: absolute; top: var(--sp-1); right: var(--sp-2); z-index: 3; display: flex; align-items: center; gap: var(--sp-2); padding: 0 var(--sp-1); border-radius: var(--radius-small); background: var(--paper); color: var(--ink); }
+.studio-pitch-tools .studio-dev-note { margin: 0; }
 .studio-pitch-line { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
 .studio-pitch-line path { fill: none; stroke: var(--ink); stroke-width: 1.25; stroke-linejoin: round; opacity: 0.7; }
 .studio-pitch-note { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; }
@@ -617,3 +623,4 @@
 .studio-dev-more { display: inline-flex; align-items: center; gap: var(--sp-1); }
 .ui-device-head:not(:hover, :focus-within) .studio-dev-more { width: 0; overflow: hidden; }
 .studio-audio-wave[data-shown='pitch'] { min-height: calc(var(--sp-8) * 5); }
+.studio-pitch-drift { min-width: calc(var(--sp-8) * 6); }

@@ -3,7 +3,7 @@
  * (crates/mobius-audio/src/pitch.rs), laid out as blobs on a pitch grid with the line the pitch drifts along. Kept apart
  * from the screen so the layout can be tested.
  */
-import { noteName } from './song-format';
+import { noteName, type ClipAudio, type Tune } from './song-format';
 
 export interface PitchNote { start: number; end: number; pitch: number; level: number }
 export interface PitchAnalysis { hop: number; curve: (number | null)[]; notes: PitchNote[] }
@@ -73,4 +73,64 @@ export function curvePath(a: PitchAnalysis, offset: number, seconds: number, ran
     pen = true;
   }
   return d;
+}
+
+/* ------------------------------------------------------------------------------------------------ Moving notes */
+
+
+/** Whether a moved stretch is a note's: they cover the same part of the file (to 20 ms). */
+const sameNote = (u: Tune, n: PitchNote) => Math.abs(u.start - n.start) < 0.02 && Math.abs(u.end - n.end) < 0.02;
+
+/** How far a note found in the file is moved, in semitones (0 when it is not). */
+export function shiftOf(a: Pick<ClipAudio, 'tune'>, n: PitchNote): number {
+  return a.tune?.find((u) => sameNote(u, n))?.shift ?? 0;
+}
+
+/** How much of a note's drift and vibrato is taken out: 0 (as sung) to 1 (held steady). */
+export function driftOf(a: Pick<ClipAudio, 'tune'>, n: PitchNote): number {
+  return a.tune?.find((u) => sameNote(u, n))?.drift ?? 0;
+}
+
+/** The clip's moved notes with one note changed: moved to `shift` semitones, to hundredths, −24 to 24, and/or with
+ *  `drift` of its drift taken out (each kept as it was when left out). A note back as sung is left out. */
+export function withMove(tune: readonly Tune[] | undefined, n: PitchNote, change: { shift?: number; drift?: number }): Tune[] | undefined {
+  const s = Math.round(Math.max(-24, Math.min(24, change.shift ?? shiftOf({ tune: tune ? [...tune] : undefined }, n))) * 100) / 100;
+  const d = Math.round(Math.max(0, Math.min(1, change.drift ?? driftOf({ tune: tune ? [...tune] : undefined }, n))) * 100) / 100;
+  const rest = (tune ?? []).filter((u) => !sameNote(u, n));
+  const next = s || d ? [...rest, { start: n.start, end: n.end, shift: s, ...(d ? { drift: d } : {}) }].sort((x, y) => x.start - y.start) : rest;
+  return next.length ? next : undefined;
+}
+
+/** The clip's moved notes with one note moved to `shift` semitones (0 puts its pitch back), keeping its drift. */
+export const withShift = (tune: readonly Tune[] | undefined, n: PitchNote, shift: number) => withMove(tune, n, { shift });
+
+/** The shift that puts a note right on its nearest note (Correct Pitch), from where it now sounds. */
+export function correctShift(n: PitchNote, shift: number): number {
+  const now = n.pitch + shift;
+  return Math.round((Math.round(now) - n.pitch) * 100) / 100;
+}
+
+/** Every note in `notes` corrected to its nearest note, keeping how far each was moved in whole notes. */
+export function correctAll(tune: readonly Tune[] | undefined, notes: readonly PitchNote[]): Tune[] | undefined {
+  let next = tune ? [...tune] : undefined;
+  for (const n of notes) next = withShift(next, n, correctShift(n, shiftOf({ tune: next }, n)));
+  return next;
+}
+
+/** The pitch line with the moved notes' stretches moved with them. */
+export function movedCurve(a: PitchAnalysis, tune: readonly Tune[] | undefined): PitchAnalysis {
+  if (!tune?.length) return a;
+  // Each stretch's own pitch (the middle of its readings), which its drift is drawn in toward.
+  const centers = tune.map((u) => {
+    const v = a.curve.slice(Math.floor(u.start / a.hop), Math.ceil(u.end / a.hop)).filter((p): p is number => p !== null).sort((x, y) => x - y);
+    return v.length ? v[Math.floor(v.length / 2)]! : null;
+  });
+  return { ...a, curve: a.curve.map((p, i) => {
+    if (p === null) return p;
+    const t = i * a.hop;
+    const k = tune.findIndex((x) => t >= x.start && t < x.end);
+    if (k < 0) return p;
+    const u = tune[k]!, c = centers[k];
+    return (c === null || c === undefined ? p : c + (p - c) * (1 - (u.drift ?? 0))) + u.shift;
+  }) };
 }

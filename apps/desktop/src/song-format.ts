@@ -461,7 +461,11 @@ export interface Clip { name: string; bars: number; notes: SongNote[]; /** The g
  * of the clip, as WaveformView's WarpMarker). `mode` is the warp mode, "repitch" first. `transpose` is its pitch in
  * semitones, hundredths as cents (8.4.7 "Clip Gain and Pitch"), -48 to 48: only a warped clip in a mode that keeps pitch.
  */
-export interface ClipAudio { file: string; gainDb?: number; transpose?: number; offset?: number; warp?: boolean; mode?: string; bpm?: number; markers?: { sample: number; beat: number }[] }
+export interface ClipAudio { file: string; gainDb?: number; transpose?: number; offset?: number; warp?: boolean; mode?: string; bpm?: number; markers?: { sample: number; beat: number }[]; /** Notes moved in the pitch editor (crates/mobius-audio/src/pitch.rs `retune`): stretches of the file, in seconds, and how far each is moved, in semitones (hundredths as cents), −24 to 24. */ tune?: Tune[] }
+/** `drift`: how much of its drift and vibrato is taken out, 0 (as sung, left out) to 1 (held steady). */
+export interface Tune { start: number; end: number; shift: number; drift?: number }
+/** The most notes a clip keeps moved. */
+export const MAX_TUNE = 4000;
 
 /**
  * A sampler's sound (Live 12 manual, 36.8 "Working with Samples"), as the engine reads it (mobius-audio sampler.rs
@@ -496,6 +500,16 @@ export function readAudio(v: unknown): ClipAudio | undefined {
   if (typeof a.transpose === 'number' && Number.isFinite(a.transpose) && a.transpose !== 0) audio.transpose = num(a.transpose, 0, -48, 48);
   if (typeof a.offset === 'number' && Number.isFinite(a.offset) && a.offset > 0) audio.offset = num(a.offset, 0, 0, 24 * 3600);
   if (a.warp === true) audio.warp = true;
+  if (Array.isArray(a.tune)) {
+    const tune = a.tune.flatMap((u): Tune[] => {
+      const o = obj(u);
+      const ok = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
+      const drift = ok(o.drift) ? Math.round(Math.max(0, Math.min(1, o.drift)) * 100) / 100 : 0;
+      if (!ok(o.start) || !ok(o.end) || !ok(o.shift) || o.start < 0 || o.end <= o.start || (o.shift === 0 && !drift)) return [];
+      return [{ start: Math.min(o.start, 24 * 3600), end: Math.min(o.end, 24 * 3600), shift: Math.round(Math.max(-24, Math.min(24, o.shift)) * 100) / 100, ...(drift ? { drift } : {}) }];
+    }).slice(0, MAX_TUNE);
+    if (tune.length) audio.tune = tune;
+  }
   if (typeof a.mode === 'string' && a.mode) audio.mode = a.mode.slice(0, 20);
   if (typeof a.bpm === 'number' && Number.isFinite(a.bpm) && a.bpm > 0) audio.bpm = num(a.bpm, 120, 20, 999);
   const markers = (Array.isArray(a.markers) ? a.markers : []).flatMap((m) => {

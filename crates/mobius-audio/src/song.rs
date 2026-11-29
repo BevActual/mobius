@@ -616,6 +616,49 @@ pub struct Audio {
     /// warped clip in a mode that keeps pitch is transposed: Re-Pitch deactivates it (9.3.4).
     #[serde(default)]
     pub transpose: f64,
+    /// Notes moved in the pitch editor: each a stretch of the file (seconds) and how far it is moved (semitones).
+    #[serde(default)]
+    pub tune: Vec<Tune>,
+}
+
+/// A stretch of an audio file moved in pitch in the pitch editor (`clip.audio.tune` in a song file).
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+pub struct Tune {
+    /// Seconds into the file where it starts and ends.
+    pub start: f64,
+    pub end: f64,
+    /// How far it is moved, in semitones (hundredths as cents), -24 to 24.
+    pub shift: f64,
+    /// How much of its drift and vibrato is taken out, toward its own pitch: 0 (as sung) to 1 (held steady).
+    #[serde(default)]
+    pub drift: f64,
+}
+
+impl Tune {
+    /// Whether it changes anything.
+    #[must_use]
+    pub fn moves(&self) -> bool {
+        self.end > self.start && (self.shift != 0.0 || self.drift > 0.0)
+    }
+}
+
+impl Audio {
+    /// The key its sound is kept under in the song's sounds: the file, or the file with its notes moved.
+    #[must_use]
+    pub fn sound_key(&self) -> String {
+        let tune: Vec<&Tune> = self.tune.iter().filter(|t| t.moves()).collect();
+        if tune.is_empty() {
+            return self.file.clone();
+        }
+        let mut key = format!("{}#tune", self.file);
+        for t in tune {
+            key.push_str(&format!(":{:.4},{:.4},{:.3}", t.start, t.end, t.shift));
+            if t.drift > 0.0 {
+                key.push_str(&format!(",{:.2}", t.drift));
+            }
+        }
+        key
+    }
 }
 
 /// A warp marker (ui/Waveform.tsx `WarpMarker`): the file's `sample` frame lands on the clip's `beat`.
