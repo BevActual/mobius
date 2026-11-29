@@ -17,6 +17,7 @@ pub mod buss;
 pub mod clock;
 pub mod conv;
 pub mod drum;
+pub mod echo;
 pub mod ds;
 pub mod engine;
 pub mod fx;

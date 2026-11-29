@@ -424,6 +424,31 @@ test('Drum Buss: its drive type, Comp and Force To Note, Boom and Transients, ke
   await expect.poll(fx).toMatchObject({ type: 'hard', comp: true, force: true, boom: 0.01, transients: -0.01 });
 });
 
+test('Echo: Ping Pong, a dotted time, Sync and Link, the filter and Ducking, kept in the song (Live 12, 29.14)', async () => {
+  await start();
+  const device = await openDevice('Keys');
+  await device.getByRole('button', { name: 'Add effect' }).click();
+  await shell().getByRole('menuitem', { name: 'Echo', exact: true }).click();
+  const fx = () => ((saved().tracks[0] as { fx?: Record<string, unknown>[] }).fx ?? [])[0];
+  await expect.poll(fx).toMatchObject({ kind: 'echo', mode: 'stereo', sync: true, link: true, left: 4, feedback: 0.5, filter: true, duck: false, mix: 0.5 });
+  const knobs = device.getByRole('group', { name: 'Echo settings' });
+  // Synced and linked: the ms times and the right side's time are idle.
+  await expect(knobs.getByRole('slider', { name: 'Left ms' })).toHaveAttribute('aria-disabled', 'true');
+  await expect(device.getByRole('combobox', { name: 'Right' })).toBeDisabled();
+  await device.getByRole('combobox', { name: 'Channels' }).click();
+  await shell().getByRole('option', { name: 'Ping Pong', exact: true }).click();
+  await device.getByRole('combobox', { name: 'Left' }).click();
+  await shell().getByRole('option', { name: '1/8 D', exact: true }).click();
+  await device.getByRole('switch', { name: 'Ducking' }).click();
+  await knobs.getByRole('slider', { name: 'Feedback' }).focus();
+  await shell().keyboard.press('ArrowUp');
+  await expect.poll(fx).toMatchObject({ mode: 'pingpong', left: 3, duck: true, feedback: 0.51 });
+  // Sync off: the time is in milliseconds.
+  await device.getByRole('switch', { name: 'Sync', exact: true }).click();
+  await expect(knobs.getByRole('slider', { name: 'Left ms' })).not.toHaveAttribute('aria-disabled', 'true');
+  await expect.poll(() => fx()?.sync).toBe(false);
+});
+
 test('Chorus-Ensemble: Vibrato mode, the high-pass and inverted feedback, kept in the song', async () => {
   await start();
   const device = await openDevice('Keys');
