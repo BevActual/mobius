@@ -127,3 +127,25 @@ export function moveDevice(song: Song, from: { trackId: string; effectId: string
   }
   return dest.id;
 }
+
+/**
+ * Puts a copy of `effect` (from the device clipboard, or one being duplicated) on track `t` after index `after` (at the
+ * end when left out), with ids of its own there (Live 12, 23.2: devices cut, copied, pasted and duplicated as other
+ * things are). Returns the new device's id.
+ */
+export function pasteEffect(t: Track, effect: Effect, after?: number): string {
+  const { effect: placed } = adopt(effect, t);
+  const list = t.fx ?? [];
+  list.splice(after === undefined ? list.length : Math.max(0, Math.min(list.length, after + 1)), 0, placed);
+  t.fx = list;
+  return placed.id;
+}
+
+/** The device clipboard: the last device copied or cut, for pasting onto any track's chain. */
+let clipped: Effect | null = null;
+const watchers = new Set<() => void>();
+export const deviceClipboard = {
+  get: (): Effect | null => clipped,
+  set(e: Effect | null) { clipped = e && structuredClone(e); for (const w of watchers) w(); },
+  subscribe(w: () => void) { watchers.add(w); return () => { watchers.delete(w); }; },
+};

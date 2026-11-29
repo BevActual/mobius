@@ -716,6 +716,34 @@ test('a device has factory presets and keeps yours: the matching one ticked, sav
   await expect.poll(() => (saved().tracks[0] as { mallet?: unknown }).mallet).toMatchObject({ resonator: 'bell', decay: 6 });
 });
 
+test('devices cut, copy, paste and duplicate from a chosen title, and paste onto another track (Live 12, 23.2)', async () => {
+  const keys = { ...SONG.tracks[0], fx: [{ id: 'fx1', kind: 'eq' }, { id: 'fx2', kind: 'reverb', size: 6 }] };
+  fs.writeFileSync(file(), JSON.stringify({ ...SONG, tracks: [keys, BASS] }));
+  await start();
+  let device = await openDevice('Keys');
+  const kinds = (i: number) => (saved().tracks[i] as { fx?: { kind: string; size?: number }[] }).fx?.map((e) => e.kind);
+  const title = (name: string) => device.getByRole('listitem', { name }).first().locator('.ui-device-title');
+  // Ctrl+D duplicates the Reverb after itself, settings and all.
+  await title('Reverb').focus();
+  await shell().keyboard.press('Control+d');
+  await expect.poll(() => kinds(0)).toEqual(['eq', 'reverb', 'reverb']);
+  expect((saved().tracks[0] as unknown as { fx: { size?: number }[] }).fx[2]!.size).toBe(6);
+  // Ctrl+X takes the EQ out; Ctrl+V on the first Reverb puts it in after it.
+  await title('EQ').focus();
+  await shell().keyboard.press('Control+x');
+  await expect.poll(() => kinds(0)).toEqual(['reverb', 'reverb']);
+  await title('Reverb').focus();
+  await shell().keyboard.press('Control+v');
+  await expect.poll(() => kinds(0)).toEqual(['reverb', 'eq', 'reverb']);
+  // Copied, it pastes onto another track from its Add effect menu.
+  await title('Reverb').focus();
+  await shell().keyboard.press('Control+c');
+  device = await openDevice('Bass');
+  await device.getByRole('button', { name: 'Add effect' }).click();
+  await shell().getByRole('menuitem', { name: 'Paste Reverb' }).click();
+  await expect.poll(() => (saved().tracks[1] as { fx?: { kind: string; size?: number }[] }).fx).toMatchObject([{ kind: 'reverb', size: 6 }]);
+});
+
 test('meters between devices show the level out of the instrument and each effect while the song plays (Live 12, 23.2)', async () => {
   const keys = { ...SONG.tracks[0], fx: [{ id: 'fx1', kind: 'eq', low: 0, mid: 0, high: 0 }, { id: 'fx2', kind: 'reverb' }] };
   fs.writeFileSync(file(), JSON.stringify({ ...SONG, tracks: [keys] }));
