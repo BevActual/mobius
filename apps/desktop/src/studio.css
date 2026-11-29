@@ -641,6 +641,12 @@
 .studio-pitch-tools { white-space: nowrap; }
 .studio-pitch-ctl { color: var(--muted); }
 
+/* The Browser's Make place (StudioMake.tsx): words, length and takes over the takes made. */
+.studio-make-form { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); border-bottom: var(--hairline-w) solid var(--line); }
+.studio-make-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--sp-2); }
+.studio-make-row > .ui-field { flex: 1 1 12em; }
+.studio-make-note { margin: 0; font-size: var(--fs-sm); color: var(--muted); }
+.studio-make-setup { display: flex; flex-direction: column; gap: var(--sp-2); }
 /* The Generate panel (StudioGenerate.tsx): a generator's settings over the notes editor, writing notes as they move. */
 .studio-generate { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); border-bottom: var(--hairline-w) solid var(--line); background: var(--paper); }
 .studio-generate-head { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }

@@ -157,6 +157,11 @@ How Live lays it out, and what Music takes from it:
   Up and Down pick, Enter or double-click loads, Q or Esc leaves.
 - **Use.** Drag onto a track, or below the last track to make a new one; a preset dropped on a device replaces it.
   Double-click adds to the chosen track, or makes a track when none is chosen.
+- **Make (only Mobius).** A Make place makes sounds from words on this computer (`StudioMake.tsx`,
+  `crates/mobius-host/src/sound_make.rs`; plan in `docs/design/sample-generation.md`). You set the words, a length up to
+  30 s, 1 to 4 takes and a seed. A sound server (openmoss's `moss-tts-server` with MOSS-SoundEffect v2.0, Apache-2.0)
+  makes each take, and it is saved in the song's `Samples/Made` with its words and seed beside it. A take is used like
+  any of the song's samples. Until Mobius's own add-on runs the server, the address is set in the place itself.
 - **Keys.** Ctrl+F goes to All and the search field; Down moves into results; Esc clears search and tags; Ctrl+[ and
   Ctrl+] go back and forward.
 - **Clips (built).** Mobius's own starter clips (`studio-clips.ts`) are listed under Clips: beats, bass lines, chord

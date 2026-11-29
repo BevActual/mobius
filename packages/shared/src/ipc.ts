@@ -1477,6 +1477,9 @@ export interface MobiusBridge {
     freeze?(path: string, trackId: string, song?: unknown): Promise<{ ok: true; file: string } | NotesFailure>;
     /** Each heard track, each return and Main as its own 32-bit float WAV, the same length, in a new folder
      *  `Exports/<name> stems` (Live's All Individual Tracks). Silent tracks have no file. */
+    /** Music's Make place: `takes` sounds made from words by the sound server (`soundUrl`), saved as WAVs in the song's
+     *  `Samples/Made` folder. `setup` says no server answered, so the window can offer the address. */
+    makeSound?(path: string, ask: { prompt: string; seconds: number; takes: number; seed: number }): Promise<{ ok: true; files: string[] } | { ok: false; message: string; setup?: boolean; files?: string[] }>;
     renderStems?(path: string, name: string, song?: unknown, format?: string): Promise<{ ok: true; path: string; saved: string; files: { file: string; peakDb: number; over: boolean; clipped?: boolean }[] } | NotesFailure>;
     /** Where playback is, about 30 times a second while playing: each track's level and `master`'s, in dB. */
     onPosition(listener: (position: MusicPosition) => void): () => void;
@@ -2200,6 +2203,8 @@ export interface PreferencesSettings {
   speakFallback: SpeakWith;
   /** The speech server on this computer, in OpenAI's audio format (Kokoro and the like). */
   speakUrl: string;
+  /** Music's Make place: a sound server on this computer (openmoss with MOSS-SoundEffect), until Mobius runs its own. */
+  soundUrl: string;
   speakModel: string;
   /** The voice to speak with; empty for the server's own. */
   speakVoice: string;
@@ -2254,7 +2259,7 @@ export function parseContextSize(value: unknown): number | undefined | null {
   if (value === undefined) return undefined;
   return typeof value === 'number' && CONTEXT_SIZES.includes(value) ? value : null;
 }
-export const DEFAULT_PREFERENCES: PreferencesSettings = { notifyNeedsYou: true, notifyFinished: true, notifyDownloads: true, muteSounds: false, keepAwake: false, minimizeToTray: false, language: DEFAULT_LANGUAGE, localContext: DEFAULT_CONTEXT, agentPrivateUrls: false, approvalMode: 'propose', keybindings: DEFAULT_KEYBINDINGS, reasoningEffort: '', dictationModel: DEFAULT_DICTATION_MODEL, listenWith: 'chat', listenFallback: 'off', listenModel: 'base.en', listenUrl: 'http://127.0.0.1:8000/v1', speakWith: 'off', speakFallback: 'off', speakUrl: 'http://127.0.0.1:8880/v1', speakModel: 'kokoro', speakVoice: '', autoUpdate: true, readAloud: false, morningBrief: true, checkInApps: true, appAccess: DEFAULT_APP_ACCESS, quickModel: '', imageModel: '', installedApps: null, mailSignatures: {} };
+export const DEFAULT_PREFERENCES: PreferencesSettings = { notifyNeedsYou: true, notifyFinished: true, notifyDownloads: true, muteSounds: false, keepAwake: false, minimizeToTray: false, language: DEFAULT_LANGUAGE, localContext: DEFAULT_CONTEXT, agentPrivateUrls: false, approvalMode: 'propose', keybindings: DEFAULT_KEYBINDINGS, reasoningEffort: '', dictationModel: DEFAULT_DICTATION_MODEL, listenWith: 'chat', listenFallback: 'off', listenModel: 'base.en', listenUrl: 'http://127.0.0.1:8000/v1', speakWith: 'off', speakFallback: 'off', speakUrl: 'http://127.0.0.1:8880/v1', speakModel: 'kokoro', speakVoice: '', soundUrl: 'http://127.0.0.1:8080', autoUpdate: true, readAloud: false, morningBrief: true, checkInApps: true, appAccess: DEFAULT_APP_ACCESS, quickModel: '', imageModel: '', installedApps: null, mailSignatures: {} };
 const isFlag = (v: unknown): v is boolean => typeof v === 'boolean';
 export const PREFERENCES_CHECKS: { [K in keyof PreferencesSettings]: (v: unknown) => v is PreferencesSettings[K] } = {
   notifyNeedsYou: isFlag,
@@ -2277,6 +2282,7 @@ export const PREFERENCES_CHECKS: { [K in keyof PreferencesSettings]: (v: unknown
   speakWith: oneOf<SpeakWith>(...SPEAK_WITH),
   speakFallback: oneOf<SpeakWith>(...SPEAK_WITH),
   speakUrl: (v): v is string => isVoiceUrl(v),
+  soundUrl: (v): v is string => isVoiceUrl(v),
   speakModel: (v): v is string => isModelName(v),
   autoUpdate: (v): v is boolean => typeof v === 'boolean',
   readAloud: (v): v is boolean => typeof v === 'boolean',

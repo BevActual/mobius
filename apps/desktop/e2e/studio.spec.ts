@@ -1,5 +1,6 @@
 import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
+import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { launch, resizeWindow, startFixture, type Fixture, type Launched, removeTestData } from './harness';
@@ -12,6 +13,8 @@ let fixture: Fixture;
 let model: ModelFixture | undefined;
 let mobius: Launched | undefined;
 let userData: string;
+/** More for the app's environment on the next start(), as a test needs (a stand-in sound server). */
+let moreEnv: Record<string, string> = {};
 test.beforeEach(async () => {
   fixture = await startFixture();
   userData = fs.mkdtempSync(path.join(os.tmpdir(), 'mobius-studio-'));
@@ -25,6 +28,7 @@ test.afterEach(async () => {
   model = undefined;
   await fixture.close();
   removeTestData(userData);
+  moreEnv = {};
 });
 
 const shell = () => mobius!.shell;
@@ -82,7 +86,7 @@ async function openDevice(name: string): Promise<Locator> {
 /** Starts Mobius on Music's Night Drive, with the notes of `track` open. */
 async function start(replies: ModelReply[] = [], track = 'Keys'): Promise<void> {
   model = await startModel(replies);
-  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model', ...moreEnv } });
   await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
   await shell().keyboard.press('Control+k');
   await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Music');
@@ -2384,6 +2388,61 @@ test('the Library lists the song’s samples, and one put on the song becomes a 
   await row.click();
   await shell().keyboard.press('Enter');
   await expect.poll(() => (saved().tracks as unknown as { kind?: string; name: string; sampler?: { file: string } }[]).find((t) => t.kind === 'sampler')).toMatchObject({ name: 'Pluck', sampler: { file: 'Samples/Pluck.wav' } });
+});
+
+test('Make asks the sound server for takes from words, keeps them in the song’s Samples, and puts one on a track', async () => {
+  // A stand-in for openmoss's moss-tts-server: POST /sfx with { prompt, seconds, seed } answers with a WAV.
+  const asked: { prompt: string; seconds: number; seed: number }[] = [];
+  const server = http.createServer((req, res) => {
+    let body = '';
+    req.on('data', (c) => { body += c; });
+    req.on('end', () => {
+      if (req.method !== 'POST' || req.url !== '/sfx') { res.writeHead(404).end('no'); return; }
+      const ask = JSON.parse(body) as { prompt: string; seconds: number; seed: number };
+      asked.push(ask);
+      res.writeHead(200, { 'Content-Type': 'audio/wav' }).end(wav(ask.seconds));
+    });
+  });
+  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+  moreEnv = { MOBIUS_SOUND_URL: `http://127.0.0.1:${(server.address() as { port: number }).port}` };
+  try {
+    await start();
+    const lib = shell().locator('.studio-library');
+    await lib.getByRole('navigation', { name: 'Places' }).getByRole('button', { name: 'Make a sound from words' }).click();
+    const form = lib.getByRole('form', { name: 'Make a sound' });
+    await form.getByRole('textbox', { name: 'Describe the sound' }).fill('soft rain on a tin roof');
+    await form.getByRole('button', { name: 'Make' }).click();
+    const made = lib.getByRole('listbox', { name: 'Made' });
+    await expect(made.getByRole('option')).toHaveCount(2);
+    expect(asked.map((a) => [a.prompt, a.seed])).toEqual([['soft rain on a tin roof', 1], ['soft rain on a tin roof', 2]]);
+    const folder = path.join(path.dirname(file()), 'Samples', 'Made');
+    expect(fs.readdirSync(folder).filter((f) => f.endsWith('.wav')).sort()).toEqual(['soft rain on a tin roof 2.wav', 'soft rain on a tin roof.wav']);
+    // The next press makes new takes rather than the same ones.
+    await form.getByRole('button', { name: 'Make' }).click();
+    await expect(made.getByRole('option')).toHaveCount(4);
+    expect(asked.map((a) => a.seed)).toEqual([1, 2, 3, 4]);
+    // A take is a sample like any other: Enter puts it on the song as a Sampler track.
+    await made.getByRole('option').first().focus();
+    await shell().keyboard.press('Enter');
+    await expect.poll(() => (saved().tracks as unknown as { kind?: string; sampler?: { file: string } }[]).find((t) => t.kind === 'sampler')?.sampler?.file).toBe('Samples/Made/soft rain on a tin roof 4.wav');
+  } finally {
+    server.close();
+  }
+});
+
+test('Make says when no sound server answers, and keeps the address given for one', async () => {
+  moreEnv = { MOBIUS_SOUND_URL: 'http://127.0.0.1:9' };
+  await start();
+  const lib = shell().locator('.studio-library');
+  await lib.getByRole('navigation', { name: 'Places' }).getByRole('button', { name: 'Make a sound from words' }).click();
+  const form = lib.getByRole('form', { name: 'Make a sound' });
+  await form.getByRole('textbox', { name: 'Describe the sound' }).fill('a door creak');
+  await form.getByRole('button', { name: 'Make' }).click();
+  await expect(form.getByRole('status')).toHaveText('No sound server answered at http://127.0.0.1:9.');
+  const address = form.getByRole('textbox', { name: 'Sound server address' });
+  await address.fill('http://127.0.0.1:8090');
+  await form.getByRole('button', { name: 'Save' }).click();
+  await expect.poll(() => shell().evaluate(() => (window as unknown as { mobius: { preferences: { get: () => Promise<{ soundUrl: string }> } } }).mobius.preferences.get().then((p) => p.soundUrl))).toBe('http://127.0.0.1:8090');
 });
 
 test('MIDI Map learns a control for a setting, then the control moves it through Min and Max', async () => {

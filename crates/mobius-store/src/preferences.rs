@@ -74,7 +74,7 @@ fn is_signatures(v: &Value) -> bool {
     v.as_object().is_some_and(|m| m.len() <= 20 && m.iter().all(|(k, s)| !k.is_empty() && k.len() <= 200 && s.as_str().is_some_and(|s| s.chars().count() <= 2000 && !s.contains('\0'))))
 }
 
-static FIELDS: [Field; 31] = [
+static FIELDS: [Field; 32] = [
     Field { name: "notifyNeedsYou", default: || json!(true), check: is_flag },
     Field { name: "notifyFinished", default: || json!(true), check: is_flag },
     Field { name: "notifyDownloads", default: || json!(true), check: is_flag },
@@ -101,6 +101,9 @@ static FIELDS: [Field; 31] = [
     Field { name: "speakUrl", default: || json!("http://127.0.0.1:8880/v1"), check: is_voice_url },
     Field { name: "speakModel", default: || json!("kokoro"), check: is_model_name },
     Field { name: "speakVoice", default: || json!(""), check: is_voice_name },
+    // Music's Make place: a sound server on this computer (openmoss's moss-tts-server with MOSS-SoundEffect), until
+    // Mobius's own add-on runs one (docs/design/sample-generation.md).
+    Field { name: "soundUrl", default: || json!("http://127.0.0.1:8080"), check: is_voice_url },
     // Install updates on their own, at the next quit, once they are downloaded. Checking and downloading always happen.
     Field { name: "autoUpdate", default: || json!(true), check: is_flag },
     // Read new replies aloud with the service chosen for speaking. Off until chosen.
