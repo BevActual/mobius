@@ -1,190 +1,170 @@
-# Creative apps: what Mobius could add next
+# Apps to add, and what to build into the apps we have
 
-Andrew asked (29 November 2026) which creative apps Mobius should add down the line. This page surveys the creative
-categories beyond what Mobius has, tests each one against the app-or-feature rule, and ends with an order to build
-them in. It is a plan only: nothing here is built, and Andrew decides each new app.
+Andrew asked (29 November 2026) which apps Mobius should add down the line, what each is, why Mobius needs it, what
+it competes against, and what should be built into the apps Mobius already has instead. His decision the same day:
+**focus on the apps we have; new apps are explored later, and none is approved.** So this page leads with what to
+build into each existing app, then keeps the candidate new apps for later. It is a plan only.
 
-## Where Mobius stands
+## How each idea is judged
 
-The Create group today is Slides, Design, Photo, Music, Video, Code and Canvas (`apps/desktop/src/apps.ts`). The rule
-from [shaping-mobius.md](shaping-mobius.md#the-rule-app-or-feature) decides each idea below. A thing is an **app**
-when it has its own kind of thing, needs its own main view, is opened on purpose for that work, and no other app's
-view would do the job as well. Anything else is a **feature** of the app whose things it works on, or of the shell.
+- **App or feature** follows [shaping-mobius.md](shaping-mobius.md#the-rule-app-or-feature). A thing is an app when
+  it has its own kind of thing, needs its own main view, is opened on purpose for that work, and no other app's view
+  would do the job as well. Anything else is a feature of the app whose things it works on, or of the shell.
+- **Licences** follow [licences.md](../reference/licences.md): embed only permissive code (MIT, Apache-2.0, BSD, ISC,
+  Zlib, MPL-2.0, 0BSD and the like); never bundle GPL, LGPL or AGPL. Running a program the person installed, or a part
+  of Windows, is not embedding. Licences here were checked on 29 November 2026 from crates.io and npm records (each
+  project's declared licence) and the projects' own licence pages.
+- **Nothing that costs money, and no Mobius server.** Ideas that need a paid API or a hosted service say so.
+- **References** link to official pages; each round reads them in full and cites them, as every app round does.
+- **Sizes** are rough: S is one round, M two or three, L four to eight, XL more than eight.
 
-Licences follow [licences.md](../reference/licences.md): Mobius embeds only permissive code (MIT, Apache-2.0, BSD,
-ISC, Zlib, MPL-2.0, 0BSD and the like) and never bundles GPL, LGPL or AGPL code. Running a separate program the
-person installed themselves, or a part of Windows, is not embedding.
+## Part 1. Build into the apps we have (the focus now)
 
-Licences below were checked on 29 November 2026 from the crates.io and npm registry records (which carry each
-project's declared licence) and the projects' own licence pages. Reference products are linked to their official
-pages; each app's first round reads those pages in full and cites them, as every app round does.
+One app at a time, as now. Items marked *queued* are already on a lead's list; the rest are new.
 
-## The shortlist at a glance
+| App | Build first | Competes with | Size |
+|---|---|---|---|
+| **Music** | *Queued:* MIDI effects and modulators, then CLAP and VST3 plugins. Then audio clean-up on audio clips (noise, hum, loudness, a spectral view) and a Score view of a track as sheet music (OpenSheetMusicDisplay BSD-3 or VexFlow MIT; Verovio is LGPL and out). DJ decks later. | Ableton Live, [Audition](https://www.adobe.com/products/audition.html), Dorico, rekordbox | M each |
+| **Video** | Edit by transcript: delete words to cut, "remove the ums" as a dashed edit, captions from the same text (`whisper-rs`, Unlicense). Screen recording into a project (`windows-capture`, MIT; OBS is GPL). This covers podcasts, so no podcast app. | Premiere, [Descript](https://www.descript.com/), [Loom](https://www.loom.com/) | M, S |
+| **Photo** | Layers, masks and retouching, with generative fill through the Images model, dashed. Then a library: ratings, flags, keywords, faces, and raw files through Windows' codecs ([WIC](https://learn.microsoft.com/en-us/windows/win32/wic/native-wic-codecs) and Microsoft's free [Raw Image Extension](https://apps.microsoft.com/detail/9nctdw2w1bh8)), because every raw decoder found is copyleft: rawloader and quickraw (LGPL-2.1), imagepipe (LGPL-3.0), LibRaw (LGPL-2.1 or CDDL, [its licence page](https://www.libraw.org/node/1350)). | Photoshop, [Lightroom](https://www.adobe.com/products/photoshop-lightroom.html), Apple Photos | L, M |
+| **Design** | Vector drawing: pen and curve editing, booleans, gradients, SVG in and out, icon sets (`kurbo`, `lyon`, `resvg`, all MIT or Apache-2.0). Then prototypes: links between frames and a play mode. | Figma, [Illustrator](https://www.adobe.com/products/illustrator.html), Sketch | M, S |
+| **Code** | *Queued:* Mobius checks the preview itself. Then a notebook view for `.ipynb`: cells, outputs, charts, run on the person's own Python or a Rust kernel (`evcxr_jupyter`, MIT or Apache-2.0); `@jupyterlab/services` is BSD-3 if the Jupyter protocol is wanted. | VS Code, Cursor, JupyterLab | M |
+| **Canvas** | Diagrams: flowcharts, sequence and mind maps that lay themselves out, Mermaid text in and out (`mermaid`, `dagre`, MIT; elkjs is EPL-2.0 or GPL-3.0 and out). | [Miro](https://miro.com/), draw.io, Excalidraw | M |
+| **Slides** | Export to PDF and PowerPoint, video and Motion-style builds on a slide, start a deck from a Design frame. | Keynote, PowerPoint, Google Slides | M |
+| **Docs** | Screenplay mode in the open [Fountain](https://fountain.io/) format; long writing split into parts; citations from Research. | Word, Google Docs, Final Draft, Scrivener | S each |
+| **Notes** | Journal: a page a day, prompts, "on this day", mood and places. A web clipper from Browser. | Apple Notes, Notion, [Day One](https://dayoneapp.com/) | S, S |
+| **Tasks** | Habits: a repeat with a streak and a gentle check-in. A board view. A timer that records time against a task. | Things, Todoist, Streaks, [Toggl Track](https://toggl.com/) | S each |
+| **Projects** | Time from Tasks rolled up per project, a timeline of target days, and a "bill this" export for Money later. | Linear, Asana, Harvest | M |
+| **Calendar** | Places on a map with travel time, trips as a day-by-day itinerary from booking mails, and free-time suggestions. MapLibre (BSD-3) draws maps; the OpenStreetMap tile servers forbid heavy use ([policy](https://operations.osmfoundation.org/policies/tiles/)), so tiles come from an offline PMTiles file (`pmtiles`, MIT or BSD-3) or a key the person brings. | Google Calendar, Fantastical, TripIt | M |
+| **Sheets** | Pivot tables and charts in the sheet, bank CSV import with columns recognised, a budget template. | Excel, Google Sheets, Numbers | M |
+| **Database** | Forms to add rows (for the person's own entry; sharing a form needs a server, so that waits), and board and gallery views. | [Airtable](https://www.airtable.com/), Google Forms, Notion databases | M |
+| **Knowledge** | Flashcards made from pages, reviewed on a schedule (FSRS: `fsrs` BSD-3, `ts-fsrs` MIT). Anki decks can be imported as a format, but Anki's code is AGPL ([its licence](https://github.com/ankitects/anki/blob/main/LICENSE)). | Obsidian, Notion, Anki | M |
+| **Browser** | Passwords and passkeys filled from a vault (with the Passwords idea below), translate a page, and send a page to Notes as a clipping. | Chrome, Arc, Safari | M |
+| **Mail** | *Known gap:* forwarding attachments. Then snippets, one-click unsubscribe, and a send-later queue view. | [Superhuman](https://superhuman.com/), Gmail | S each |
+| **Messages** | Voice and video calls later (LiveKit is Apache-2.0; Element Call is AGPL and out). | Slack, Element, Teams | L |
+| **Files** | 3D viewing for glTF, STL and 3MF (three.js MIT, `gltf` MIT or Apache-2.0), scan a paper with OCR (`tesseract.js`, Apache-2.0), PDF preview. | Explorer, Finder, Google Drive | S each |
+| **Reader** | PDF mark-up, forms, signing and page reordering (`pdfjs-dist` Apache-2.0, `pdf-lib` MIT); EPUB books (`epubjs`, BSD-2). | [Acrobat](https://www.adobe.com/acrobat.html), Apple Books, Readwise Reader | M |
+| **Shell** | Generated media from the person's models (pictures, clips, sounds, voices) dashed in the app that asked; screenshot and mark-up; clipboard history and snippets in the launcher. | Firefly, CleanShot, Raycast | S each |
 
-| Idea | For | Reference | App or feature | Size |
-|---|---|---|---|---|
-| **Publish** | Print and PDF layout: magazines, books, flyers, CVs | InDesign, Affinity Publisher | New app | M |
-| **Motion** | Animated titles, explainers, logo stings, 2D animation | After Effects, Apple Motion, Rive | New app | L |
-| **Model** | CAD for parts: sketch, extrude, fillet, export to print | Fusion, Shapr3D, Onshape | New app | XL |
-| Type | Making fonts and icon fonts | Glyphs, FontLab | New app, later | L |
-| Play | Small games and interactive pieces | Godot, GDevelop | Not now | XL |
-| Painting and layers | Brushes, layers, masks on a picture | Photoshop, Procreate, Krita | Feature of Photo | L |
-| Raw and library | Raw files, ratings, flags, keywords | Lightroom | Feature of Photo | M |
-| Vector drawing | Pen tool, booleans, SVG, icon export | Illustrator, Affinity Designer | Feature of Design | M |
-| Edit by transcript | Cut talk and podcasts by editing the words | Descript, Premiere text editing | Feature of Video | M |
-| Screen recording | Record the screen and voice into a Video project | Loom, OBS | Feature of Video (and the shell) | S |
-| Audio clean-up | Repair, noise removal, loudness for voice | Audition | Feature of Music's audio clips | M |
-| Sheet music | See and edit a part as notation | Dorico, Sibelius | Mode of Music | M |
-| DJ decks | Mix tracks live, beat-matched | rekordbox, Serato | Mode of Music, later | M |
-| Screenplay and manuscript | Scripts in Fountain, long books in parts | Final Draft, Scrivener | Mode of Docs | S |
-| PDF editing | Mark up, fill, sign and reorder PDFs | Acrobat | Feature of Reader/Docs | M |
-| 3D viewing | Open glTF, STL, 3MF in Files | Windows 3D Viewer | Feature of Files | S |
-| Generated media | Pictures, clips, sounds and voices from a model | Firefly, ElevenLabs | Feature of the shell and each app | S each |
+## Part 2. Candidate new apps (later, none approved)
 
-Sizes are rough: S is one round, M two or three, L four to eight, XL more than eight.
+### Paint
 
-## New apps
+- **What:** drawing and painting from a blank page: brushes with pressure, layers, pixel art, animation frames later.
+- **Why:** people draw on tablets and pen laptops; Photo edits pictures that exist, and Design draws shapes, not strokes.
+- **Competes with:** [Procreate](https://procreate.com/), Krita, Clip Studio Paint, Photoshop's painting.
+- **App or feature:** passes as an app: its own thing (a painting), its own view (a brush canvas), opened on purpose,
+  and Photo's view (a library and adjustments) would not do as well. It shares Photo's layer engine, which is why
+  layers come to Photo first (Part 1).
+- **Mobius adds:** reference boards from a prompt, colour palettes, a dashed underpainting or flats to paint over.
+- **Licence:** Krita is GPL ([its licence page](https://krita.org/en/about/license/)), so reference only; Aseprite is
+  not open source. Size L.
 
-### Publish (page layout)
+### Publish
 
-- **For:** documents whose look on the page matters as much as the words: a zine, a brochure, a book, a CV, a
-  report to print. Fixed pages, frames for text and pictures that text flows between, master pages, a baseline grid,
-  styles, and a print-ready PDF.
-- **Reference:** [Adobe InDesign](https://www.adobe.com/products/indesign.html),
-  [Affinity Publisher](https://affinity.serif.com/publisher/).
-- **Why an app:** its own thing (a publication of fixed pages), its own view (spreads with frames), opened on purpose.
-  Docs' view is flowing text without pages to place things on, so it would not do the job as well. Docs keeps simple
-  documents; a doc can be sent to Publish to lay out.
-- **What Mobius adds:** "Lay this out as a four-page brochure" from a doc, notes or a project's files, as dashed pages
-  to keep or discard; fit copy to a frame by rewriting a sentence rather than shrinking the type; check a publication
-  before print (missing pictures, low resolution, text that runs over, widows).
-- **Build on:** [Typst](https://typst.app/) (`typst` and `typst-pdf` crates, Apache-2.0) for type setting and PDF,
-  so line breaking, hyphenation and PDF are not ours to write. The view is our own frames on Typst's layout.
-- **Avoid embedding:** Scribus (GPL).
-- **Size:** M for frames, pages, styles and PDF; more for master pages and threads of text frames.
+- **What:** page layout for print and PDF: frames that text flows between, master pages, styles, a print-ready PDF.
+- **Why:** a brochure, zine, book or CV whose look on the page matters; Docs' view is flowing text without pages to
+  place things on.
+- **Competes with:** [InDesign](https://www.adobe.com/products/indesign.html),
+  [Affinity Publisher](https://affinity.serif.com/publisher/), Canva print.
+- **App or feature:** an app (a publication of fixed pages, a spread view).
+- **Mobius adds:** "lay this doc out as a four-page brochure" as dashed pages; fit copy by rewriting, not shrinking;
+  a pre-print check.
+- **Licence:** build on [Typst](https://typst.app/) (`typst`, `typst-pdf`, Apache-2.0). Scribus is GPL. Size M.
 
-### Motion (motion graphics and 2D animation)
+### Motion
 
-- **For:** animated titles and lower thirds for Video, a logo that animates, an explainer, an animated icon for a
-  site, frame-by-frame or keyframed 2D animation.
-- **Reference:** [Adobe After Effects](https://www.adobe.com/products/aftereffects.html),
+- **What:** motion graphics and 2D animation: layers moving over a keyframe timeline with curves.
+- **Why:** animated titles for Video, logo stings, explainers, animated icons for the web.
+- **Competes with:** [After Effects](https://www.adobe.com/products/aftereffects.html),
   [Apple Motion](https://www.apple.com/final-cut-pro/motion/), [Rive](https://rive.app/).
-- **Why an app:** its own thing (a composition of layers moving over time), its own view (a canvas over a keyframe
-  timeline with curves), opened on purpose. Video's view is a row of shots, not layers with keyframes, so it would not
-  do the job as well. This holds for the products too: After Effects and Premiere are separate apps.
-- **What Mobius adds:** "Make this title slide in and settle" as dashed keyframes; ease curves named in words; turn a
-  Design frame or a Slides slide into a composition; render to Video's timeline, a video file, or a Lottie file for
-  the web.
-- **Build on:** Design's layers (shared shapes and text), [Lottie](https://lottiefiles.github.io/lottie-docs/) as the
-  open file format to export; `velato` (Apache-2.0 or MIT) and `lottie-web` (MIT) can play Lottie files; the Rive
-  web runtime (`@rive-app/canvas`, MIT) only if Rive files are wanted.
-- **Size:** L.
+- **App or feature:** an app; Video's view is a row of shots, not layers with keyframes (After Effects and Premiere
+  are separate for the same reason).
+- **Mobius adds:** "make this title slide in and settle" as dashed keyframes; ease described in words; a Design frame
+  or a slide turned into a composition.
+- **Licence:** export [Lottie](https://lottiefiles.github.io/lottie-docs/); `velato` (Apache-2.0 or MIT) and
+  `lottie-web` (MIT) play it; `@rive-app/canvas` (MIT) for Rive files. Size L.
 
-### Model (CAD)
+### Model
 
-- **For:** designing parts to 3D print or make: sketch with constraints, extrude, revolve, fillet, holes, a history
-  you can go back and change, and export to STL, 3MF and STEP.
-- **Reference:** [Autodesk Fusion](https://www.autodesk.com/products/fusion-360/overview),
-  [Shapr3D](https://www.shapr3d.com/), [Onshape](https://www.onshape.com/).
-- **Why an app:** its own thing (a part or assembly), its own 3D view, opened on purpose; no other app has a 3D view.
-- **What Mobius adds:** "A bracket for a 20 mm pipe with two M4 holes" as a dashed part with a feature history you can
-  edit; change a dimension in words ("make the wall 3 mm"); check a part for printing (thin walls, overhangs).
-- **Build on:** a solid modelling kernel is the hard part. Permissive choices are
-  [truck](https://github.com/ricosjp/truck) (Rust B-rep, Apache-2.0, with `truck-stepio` for STEP),
-  [Fornjot](https://github.com/hannobraun/fornjot) (Rust, 0BSD, early) and Manifold (`manifold3d` crate, Apache-2.0
-  or MIT) for fast mesh booleans; `threemf` (0BSD) for 3MF; three.js (MIT) or our own WebGPU view to draw it.
-- **Avoid embedding:** Open CASCADE (LGPL-2.1 with an exception,
-  [its licence page](https://dev.opencascade.org/doc/occt-7.7.0/overview/html/occt_public_license.html)), which also
-  rules out the MIT `replicad` because it needs `opencascade.js` (LGPL-2.1); FreeCAD (LGPL). PrusaSlicer is AGPL
-  ([its repository](https://github.com/prusa3d/prusaslicer)): Model hands a 3MF to the person's own slicer instead of
-  slicing.
-- **Left out:** Blender-style sculpting, scenes and rendering (Blender is GPL, and a second 3D app is not needed yet).
-- **Size:** XL, and the kernel is a risk: truck and Fornjot are less mature than Open CASCADE, so fillets on hard
-  edges may fail. The first round should be a spike that proves sketch, extrude, fillet and STEP on truck.
+- **What:** CAD for parts: constrained sketches, extrude, revolve, fillet, an editable history, STL, 3MF and STEP.
+- **Why:** 3D printing and making things; no Mobius app has a 3D view.
+- **Competes with:** [Autodesk Fusion](https://www.autodesk.com/products/fusion-360/overview),
+  [Shapr3D](https://www.shapr3d.com/), [Onshape](https://www.onshape.com/), FreeCAD.
+- **App or feature:** an app.
+- **Mobius adds:** "a bracket for a 20 mm pipe with two M4 holes" as a dashed part with history; "make the wall 3 mm";
+  a print check (thin walls, overhangs).
+- **Licence:** the kernel is the risk. Permissive: truck (Apache-2.0, `truck-stepio` for STEP), Fornjot (0BSD,
+  early), Manifold (`manifold3d`, Apache-2.0 or MIT), `threemf` (0BSD). Open CASCADE is LGPL
+  ([its licence page](https://dev.opencascade.org/doc/occt-7.7.0/overview/html/occt_public_license.html)), which also
+  rules out `replicad`; PrusaSlicer is AGPL ([repository](https://github.com/prusa3d/prusaslicer)), so Model hands a
+  3MF to the person's own slicer. Blender-style sculpting is left out. Size XL, starting with a truck spike.
 
-### Later: Type (fonts)
+### Money
 
-- **For:** drawing a typeface or an icon font, kerning, and exporting OTF, TTF and WOFF2.
-- **Reference:** [Glyphs](https://glyphsapp.com/), [FontLab](https://www.fontlab.com/).
-- **Why an app:** its own thing (a font), its own view (glyph grid and outline editor). Niche, so later.
-- **Build on:** `norad` (UFO sources, MIT or Apache-2.0), `write-fonts` and `skrifa` (Google's fontations, MIT or
-  Apache-2.0). Avoid FontForge (GPL).
-- **Size:** L.
+- **What:** accounts, budgets, spending by category, and invoices to send, from bank exports.
+- **Why:** a workspace that holds mail, tasks and projects is where bills, receipts and invoices already arrive.
+- **Competes with:** [YNAB](https://www.ynab.com/), [Monarch](https://www.monarchmoney.com/),
+  [Actual Budget](https://actualbudget.org/), QuickBooks and FreeAgent for invoices.
+- **App or feature:** an app: its own things (accounts and transactions), its own views (a ledger and a budget), opened
+  on purpose. A budget alone could be a Sheets template, which is why that ships first (Part 1); the app is for when
+  invoices and accounts are wanted.
+- **Mobius adds:** categorises spending as dashed rows; finds receipts in Mail and attaches them; drafts an invoice from
+  a project's tracked time; "can I afford this" answered with the numbers it used.
+- **Licence:** OFX and QIF parsing (`ofx-rs`, `qif_parser`, MIT); Actual Budget is MIT and could be studied or
+  reused. hledger and Beancount are GPL. Live bank links (Plaid and the like) cost money, so files first. Size L.
 
-### Not now: Play (games)
+### Media
 
-A game maker passes the rule (a game, a scene view, opened on purpose), and [Godot](https://godotengine.org/) is MIT
-([its licence page](https://docs.godotengine.org/en/stable/about/complying_with_licenses.html)), so embedding is
-allowed. But a game engine is a product the size of Mobius. Small interactive pieces are covered sooner by Design
-prototypes, Motion with Rive-style states, and Code with a game template (Bevy, MIT or Apache-2.0). Revisit later.
+- **What:** a player and library for the person's music, films, shows and podcasts, with podcast subscriptions.
+- **Why:** Files can play a file, but nothing keeps a queue, remembers where you stopped, or follows a podcast.
+- **Competes with:** Apple Music and TV, Spotify (local files), [Pocket Casts](https://pocketcasts.com/), Plex and
+  Jellyfin.
+- **App or feature:** passes as an app (a library and its queue, a now-playing view). Books go to Reader, not here.
+- **Mobius adds:** "something for a 40-minute run", podcast summaries with a jump to the moment, chapters found in
+  long recordings.
+- **Licence:** `symphonia` (MPL-2.0) decodes audio; Jellyfin is GPL. Size M.
 
-## Features of apps that exist
+### Passwords
 
-### Photo
+- **What:** a local vault for passwords, passkeys and two-factor codes, filled into Browser and Mail sign-ins.
+- **Why:** a workspace with its own browser needs a safe place for sign-ins; an agent nearby must never read them.
+- **Competes with:** [1Password](https://1password.com/), [Bitwarden](https://bitwarden.com/),
+  [KeePassXC](https://keepassxc.org/), Apple Passwords.
+- **App or feature:** an app, opened rarely, like Store, but it holds its own things. It could live under Settings;
+  Andrew's call when it comes.
+- **Mobius adds:** almost nothing on purpose: Mobius sees that a sign-in exists, never its secret. It can point out
+  reused or leaked passwords from hashes, as dashed suggestions.
+- **Licence:** KeePass's KDBX format through the `keepass` crate (MIT); KeePassXC is GPL. Security review before any
+  build. Size L.
 
-- **Painting and layers** (Photoshop, [Procreate](https://procreate.com/), Krita): layers, masks, brushes with
-  pressure, selections, and a Paint mode for drawing from a blank page. It works on a picture, so it is Photo's,
-  not a new app. Generative fill and remove go through the Images model, dashed. Krita is GPL
-  ([its licence page](https://krita.org/en/about/license/)), so its code is a reference only. Size L.
-- **Raw and library** ([Lightroom](https://www.adobe.com/products/photoshop-lightroom.html)): ratings, flags,
-  keywords, faces, search by what is in the picture, and raw files. Every raw decoder found is copyleft: rawloader and
-  quickraw (LGPL-2.1), imagepipe (LGPL-3.0), and LibRaw (LGPL-2.1 or CDDL,
-  [its licence page](https://www.libraw.org/node/1350)), whose MIT Rust wrappers still pull it in. So Photo reads raw
-  through Windows' own codecs ([WIC](https://learn.microsoft.com/en-us/windows/win32/wic/native-wic-codecs)), with
-  Microsoft's free [Raw Image Extension](https://apps.microsoft.com/detail/9nctdw2w1bh8) where the camera needs it.
-  Size M.
+### Type
 
-### Design
+- **What:** making fonts and icon fonts: a glyph grid, an outline editor, kerning, OTF, TTF and WOFF2.
+- **Competes with:** [Glyphs](https://glyphsapp.com/), [FontLab](https://www.fontlab.com/).
+- **App or feature:** an app, but niche. Builds on `norad`, `write-fonts`, `skrifa` (MIT or Apache-2.0); FontForge is
+  GPL. Size L.
 
-- **Vector drawing** ([Illustrator](https://www.adobe.com/products/illustrator.html)): pen and curve editing,
-  booleans, gradients, SVG import and export, icon sets (ICO, PNG sizes). Build on `kurbo` and `lyon` (MIT or
-  Apache-2.0) for curves and `resvg` (Apache-2.0 or MIT) for SVG. Size M.
-- **Prototypes** (the part of Adobe XD people used): links between frames and a play mode. Size S.
+### Tested and not apps
 
-### Video
-
-- **Edit by transcript** ([Descript](https://www.descript.com/)): a transcript beside the timeline; deleting words
-  cuts the footage, "remove the ums" is a dashed edit, captions come from the same text. Speech to text runs on the
-  PC with `whisper-rs` (Unlicense) or through the voice gateway. This is how podcasts and talking videos get edited,
-  so no separate podcast app. Size M.
-- **Screen recording** ([Loom](https://www.loom.com/)): record the screen, a window and the microphone straight into
-  a Video project, through Windows Graphics Capture (`windows-capture` crate, MIT). OBS is GPL and is not embedded.
-  Size S.
-- **Titles from Motion** and colour correction (Premiere, DaVinci Resolve) follow once Motion exists.
-
-### Music
-
-- **Audio clean-up** ([Audition](https://www.adobe.com/products/audition.html)): noise and hum removal, de-click,
-  loudness to a target, a spectral view of an audio clip. Size M.
-- **Sheet music**: a Score view of a track's notes, as Dorico or Sibelius show them, with MusicXML in and out.
-  OpenSheetMusicDisplay (BSD-3-Clause) and VexFlow (MIT) can draw notation; Verovio (LGPL-3.0) and MuseScore (GPL)
-  are out. It shows a song's notes, so it is a mode of Music. Size M.
-- **DJ decks** ([rekordbox](https://rekordbox.com/)): two decks, beat-matched, with cue points, from a crate of
-  tracks. A mode of Music beside Session and Arrange, later. Mixxx is GPL and is not embedded. Size M.
-
-### Docs, Reader, Files, the shell
-
-- **Screenplay and manuscript** (Docs): a script mode that writes the open
-  [Fountain](https://fountain.io/) format, and long writing split into parts. Size S.
-- **PDF editing** ([Acrobat](https://www.adobe.com/acrobat.html)): mark up, fill forms, sign, reorder and merge
-  pages; `pdfjs-dist` (Apache-2.0) draws them. Size M.
-- **3D viewing** (Files): open glTF, STL and 3MF to look at, with three.js (MIT) and `gltf` (MIT or Apache-2.0). Ships
-  before Model and is reused by it. Size S.
-- **Generated media**: pictures, video clips, sounds and voices from the person's chosen models, as dashed results in
-  the app that asked. It acts on other apps' things, so it is a shell feature, never an app.
+- **Notebook (Jupyter-style):** fails the fourth test. Code's editor can show a notebook as VS Code does, so it is a
+  view in Code (Part 1).
+- **Podcast editor:** Video's edit by transcript does it (Part 1).
+- **DJ:** a mode of Music beside Session and Arrange.
+- **Forms, diagrams, journal, habits, time tracking, flashcards, maps and trips:** each acts on another app's things,
+  so each is a feature (Part 1).
+- **Play (games):** passes the rule, and [Godot](https://godotengine.org/) is MIT
+  ([licence page](https://docs.godotengine.org/en/stable/about/complying_with_licenses.html)), but an engine is as big
+  as Mobius. Not now.
 
 ## Recommended order
 
-1. **Features first, one app at a time, in apps people already open:** vector drawing in Design, edit by transcript
-   and screen recording in Video, layers and painting in Photo. They make the seven Create apps feel complete before
-   the list grows.
-2. **Publish.** The cheapest new app because Typst does the hard part, and it turns Docs, Design and Photo work into
-   something printed.
-3. **Motion.** Builds on Design's layers and feeds Video, so it lands after both have grown.
-4. **Model.** The biggest and riskiest; start with a truck spike, and ship 3D viewing in Files first.
-5. **Later:** Type, sheet music, DJ decks, PDF editing, raw library. **Not now:** Play.
+1. **Part 1, one app at a time**, starting with what people open most and what gives the most joy per round:
+   Video's edit by transcript, Design's vector drawing, Photo's layers, Canvas diagrams, Tasks habits and timer,
+   Notes journal, then the rest. Music keeps its own queue.
+2. **When new apps are explored:** Publish (cheapest, thanks to Typst), Paint (once Photo has layers), Motion (once
+   Design and Video have grown), Money, Media, then Model (biggest and riskiest). Passwords and Type only on demand.
 
-## Decision for Andrew
+## Decision for Andrew, when he wants it
 
-Which new apps to approve, and in this order: Publish, then Motion, then Model (names are placeholders). The features
-above go to the Apps lead's queue one app at a time unless Andrew says otherwise.
+Which Part 1 items go first. New apps stay unapproved until he asks to explore them.
