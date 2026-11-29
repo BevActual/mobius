@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { newItemIn, type SidebarWords } from './NotesSidebar';
 import { EmptyState } from './EmptyState';
 import { controlRange, controlValue } from './device-format';
-import { FOLLOW_ACTIONS, FOLLOW_DEFAULT, FOLLOW_NAMES, type Follow, MAIN_VOLUME, heard as isHeard, type GroupTrack, barBeats, meterOf, SIGNATURE_UNITS, isSynth, stringOf, STRING_DEFAULTS, STRING_RANGE, type Exciter, type StringSound, malletOf, MALLET_DEFAULTS, MALLET_RANGE, type MalletSound, type Resonator, electricOf, ELECTRIC_DEFAULTS, ELECTRIC_RANGE, type ElectricSound, type Fork, wavetableOf, WAVETABLE_DEFAULTS, WAVETABLE_RANGE, type WavetableSound, type WavetableKnob, TABLES, TABLE_NAMES, MAX_UNLINKED, builtinDevice, EFFECT_WORDS, VIBRATO_START, type ChorusMode, type EchoFlag, BEATS_PER_BAR, CLIP_BARS, MAX_SCENES, METRONOME_VOLUME, sceneCount, sceneName, type Clip, COLOUR_NAMES, DRUMS, INSTRUMENTS, INSTRUMENT_NAMES, KEYS, KIT_DEFAULTS, EFFECT_KINDS, EFFECT_NAMES, EFFECT_PARAMS, freshEffectId, newEffect, type Effect, type EffectKind, KIT_RANGE, kitOf, PAD_DEFAULTS, PAD_RANGE, padOf, DS_TYPES, DS_NAMES, DS_KNOBS, DS_SWITCHES, MAX_CHOKE, newDrumSynth, type DsType, type DsUnit, type DrumPad, type PadSetting, type SamplerSound, type StackEffect, type StackChain, type InstrumentStack, type InstrumentChain, MAX_STACK, newStack, type Modulator, MOD_RANGE, type ReturnTrack, ownLength, type Sidechain, type SideEq, SIDE_EQ_RANGE, SIDECHAIN_GAIN, TRACK_COLOURS, nextColour, SOUND_DEFAULTS, SOUND_RANGE, changedTracks, freshTrackId, keyPitches, noteName, parseSong, putNotes, playedNotes, firstPass, soundOf, trackNotes, writeSong, type ArrangeClip, type ClipAudio, type Instrument, type Song, type SongNote, type KitSound, type Sound, type Track, type TrackColour } from './song-format';
+import { FOLLOW_ACTIONS, FOLLOW_DEFAULT, FOLLOW_NAMES, type Follow, MAIN_VOLUME, heard as isHeard, type GroupTrack, barBeats, meterOf, SIGNATURE_UNITS, isSynth, stringOf, STRING_DEFAULTS, STRING_RANGE, type Exciter, type StringSound, malletOf, MALLET_DEFAULTS, MALLET_RANGE, type MalletSound, type Resonator, electricOf, ELECTRIC_DEFAULTS, ELECTRIC_RANGE, type ElectricSound, type Fork, wavetableOf, WAVETABLE_DEFAULTS, WAVETABLE_RANGE, type WavetableSound, type WavetableKnob, TABLES, TABLE_NAMES, MAX_UNLINKED, builtinDevice, EFFECT_WORDS, VIBRATO_START, type ChorusMode, type EchoFlag, BEATS_PER_BAR, CLIP_BARS, MAX_SCENES, METRONOME_VOLUME, sceneCount, sceneName, type Clip, COLOUR_NAMES, DRUMS, INSTRUMENTS, INSTRUMENT_NAMES, KEYS, KIT_DEFAULTS, EFFECT_KINDS, EFFECT_NAMES, EFFECT_PARAMS, freshEffectId, newEffect, type Effect, type EffectKind, KIT_RANGE, kitOf, PAD_DEFAULTS, PAD_RANGE, padOf, DS_TYPES, DS_NAMES, DS_KNOBS, DS_SWITCHES, MAX_CHOKE, newDrumSynth, type DsType, type DsUnit, type DrumPad, type PadSetting, type SamplerSound, type StackEffect, type StackChain, type InstrumentStack, type InstrumentChain, MAX_STACK, MAX_VARIATIONS, newStack, type Modulator, MOD_RANGE, type ReturnTrack, ownLength, type Sidechain, type SideEq, SIDE_EQ_RANGE, SIDECHAIN_GAIN, TRACK_COLOURS, nextColour, SOUND_DEFAULTS, SOUND_RANGE, changedTracks, freshTrackId, keyPitches, noteName, parseSong, putNotes, playedNotes, firstPass, soundOf, trackNotes, writeSong, type ArrangeClip, type ClipAudio, type Instrument, type Song, type SongNote, type KitSound, type Sound, type Track, type TrackColour } from './song-format';
 import type { CSSProperties } from 'react';
 import { ClipWave, loadPeaks } from './studio-wave';
 import { AudioClipDetail } from './studio-audio-clip';
@@ -22,6 +22,7 @@ import { addGroove, commitGroove, extractGroove } from './studio-groove';
 import { applyScene, sceneFollowAsk, sceneFollowTarget, sceneSettingsOf, setSceneSetting } from './studio-scenes';
 import { deleteGroup, groupRows, groupTracks, leaveGroup, soloInside, tracksIn, ungroup } from './studio-groups';
 import type { LibraryItem } from './studio-library';
+import { canRandomize, deleteVariation, duplicateVariation, groupIntoStack, invertMap, launchVariation, overwriteVariation, randomizeMacros, renameMacro, renameVariation, showMacros, shownMacros, storeVariation, ungroupStack } from './studio-macros';
 import { arpeggiate, chop, connect, fitKey, humanize, reverse, strum } from './note-transform';
 import { StudioWorkbench } from './StudioBench';
 import { recordOver, duplicateClip as duplicateArrange, followScroll, moveClip, resizeClip, toggleClipLoop, setClipLoop, scaleClipLoop, GRIDS, deviceSettingText, notesDiffer, soundChanges, recordedNote, joinNotes, splitNotes, keyboardDrum, keyboardPitch, nudgeKeyVelocity, spellIn, scaleRows, stepOctave, addNote, clipsOf, setStep, stepCells, effectText, eqBands, eqFromBand, type EqEffect, cycleOf, duplicateNotes, nudgeVelocity, isBlack, moveNotes, notesIn, pasteNotes, position, quantizeNotes, removeNotes, setVelocity, setChance, setStepExtra, setRowStep, setRowStepExtra, setRowLength, ROW_LENGTH_MIN, stepsPerBar, stepMark, stepNotes, snap, soundText, kitText, panText, stretchNotes, type Cycle, type Picked } from './studio-view';
@@ -513,11 +514,11 @@ const freshInnerId = (s: StackEffect): string => { const used = new Set(s.chains
 const dbText = (g: number) => (g <= 0.0001 ? '−∞ dB' : `${20 * Math.log10(g) > 0 ? '+' : ''}${(20 * Math.log10(g)).toFixed(1)} dB`);
 
 /**
- * A stack of effects (Live 12's Audio Effect Rack, manual 22): its macros as knobs, each mapped to settings in its
+ * A stack of effects (Live 12's Audio Effect Rack, manual 25): its macros as knobs, each mapped to settings in its
  * chains between two ends, then its chains side by side, each with its own volume, pan, mute and effects.
  */
 /**
- * A track's instrument stack (Live 12 manual, 22; Live's Instrument Rack): chains side by side, each an instrument of
+ * A track's instrument stack (Live 12 manual, 25; Live's Instrument Rack): chains side by side, each an instrument of
  * its own that plays the notes in its key and velocity zones, through its own volume and pan, in place of the track's.
  */
 function InstrumentStackBlock({ stack, at, on, onToggle, onChange, onRemove, folded, onFold }: {
@@ -586,16 +587,58 @@ function StackBlock({ effect, at, onChange, onRemove, onEdit, folded, onFold }: 
     m.maps = m.maps.some((x) => x.target === t.target) ? m.maps.filter((x) => x.target !== t.target) : [...m.maps, { target: t.target, min: t.lo, max: t.hi }];
   }, `stack-map:${k}`);
   const setChain = (ci: number, fn: (c: StackChain) => void, tag = '') => onChange((s) => { const c = s.chains[ci]; if (c) fn(c); }, tag);
+  // A macro or variation being renamed in place, and whether the variations show (25.7.3).
+  const [naming, setNaming] = useState<{ what: 'macro' | 'variation'; i: number } | null>(null);
+  const [variationsShown, setVariationsShown] = useState(() => !!effect.variations?.length);
+  const shown = shownMacros(effect);
+  const macroName = (k: number) => effect.macros[k]?.name ?? `Macro ${k + 1}`;
+  const nameField = (label: string, was: string, done: (v: string) => void) => (
+    <input className="studio-macro-name" aria-label={label} defaultValue={was} maxLength={40} autoFocus
+      onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') e.currentTarget.blur(); else if (e.key === 'Escape') { e.currentTarget.value = was; e.currentTarget.blur(); } }}
+      onBlur={(e) => { const v = e.currentTarget.value; setNaming(null); if (v.trim() && v.trim() !== was) done(v); }} />
+  );
   return (
     <DeviceFrame className="studio-fx studio-fx-stack" title="Stack" index={at} onRemove={onRemove} onEdit={onEdit} on={effect.on} onToggle={(on) => onChange((e) => { e.on = on; })} collapsed={folded} onCollapse={onFold}
-      actions={<IconButton label="Remove Stack" icon={<Icon d="M6 6l8 8M14 6l-8 8" />} onClick={onRemove} />}>
+      actions={<>
+        <Button kind="quiet" className="studio-macro-rand" disabled={!canRandomize(effect)} title={canRandomize(effect) ? 'Rand: every mapped macro to a random value, except those left out of it' : 'Rand moves mapped macros: map one first'} onClick={() => onChange((s) => { randomizeMacros(s); })}>Rand</Button>
+        <IconButton label="Macro variations" pressed={variationsShown} icon={<Icon d="M4 5h12M4 10h12M4 15h7" />} onClick={() => setVariationsShown((v) => !v)} />
+        <IconButton label="Show fewer macros" disabled={shown <= 1} icon={<Icon d="M5 10h10" />} onClick={() => onChange((s) => { showMacros(s, shownMacros(s) - 1); }, 'stack-shown')} />
+        <IconButton label="Show more macros" disabled={shown >= MAX_STACK} icon={<Icon d="M10 5v10M5 10h10" />} onClick={() => onChange((s) => { showMacros(s, shownMacros(s) + 1); }, 'stack-shown')} />
+        <IconButton label="Remove Stack" icon={<Icon d="M6 6l8 8M14 6l-8 8" />} onClick={onRemove} />
+      </>}>
       <div className="studio-fx-body">
+        {variationsShown && (
+          <div className="studio-variations" role="list" aria-label="Macro variations">
+            <Button kind="quiet" icon={<Icon d="M10 4.5v11M4.5 10h11" />} disabled={(effect.variations?.length ?? 0) >= MAX_VARIATIONS} title="Keep the macros as they are now as a new variation" onClick={() => onChange((s) => { storeVariation(s); })}>New</Button>
+            {(effect.variations ?? []).map((v, i) => (
+              <div key={i} className="studio-variation" role="listitem" aria-label={v.name}>
+                <IconButton label={`Overwrite ${v.name}`} title={`Overwrite ${v.name} with the macros as they are now`} icon={<Icon d="M10 4v8M6.5 8.5L10 12l3.5-3.5M5 15.5h10" />} onClick={() => onChange((s) => { overwriteVariation(s, i); })} />
+                {naming?.what === 'variation' && naming.i === i
+                  ? nameField('Variation name', v.name, (name) => onChange((s) => { renameVariation(s, i, name); }))
+                  : <Button kind="quiet" className="studio-variation-launch" title={`Launch ${v.name}: its macros, except those left out of variations`} onClick={() => onChange((s) => { launchVariation(s, i); })}>{v.name}</Button>}
+                <Menu label={`${v.name} options`} entries={[
+                  { label: 'Rename', keys: 'F2', run: () => setNaming({ what: 'variation', i }) },
+                  { label: 'Duplicate', disabled: (effect.variations?.length ?? 0) >= MAX_VARIATIONS, run: () => onChange((s) => { duplicateVariation(s, i); }) },
+                  { label: 'Delete', separated: true, run: () => onChange((s) => { deleteVariation(s, i); }) },
+                ]} trigger={<button type="button" className="ui-icon-button" aria-label={`${v.name} options`}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8h.01M8 8h.01M12.5 8h.01" /></svg></button>} />
+              </div>
+            ))}
+            {!effect.variations?.length && <span className="studio-none">New keeps the macros as they are, to come back to.</span>}
+          </div>
+        )}
         <ParamGrid label="Stack macros" columns={4}>
-          {effect.macros.map((m, k) => (
-            <div key={k} className="studio-macro">
-              <Knob label={m.name ?? `Macro ${k + 1}`} value={m.value} min={0} max={1} step={0.01} reset={0} format={(v) => `${Math.round(v * 100)}%`}
-                onChange={(v) => onChange((s) => { const x = s.macros[k]; if (x) x.value = Math.round(v * 1000) / 1000; }, `stack-macro:${k}`)} />
-              <Menu label={`Map ${m.name ?? `Macro ${k + 1}`}`} entries={targets.length ? targets.map((t) => ({ label: t.label, checked: m.maps.some((x) => x.target === t.target), run: () => toggleMap(k, t) })) : [{ label: 'Add an effect to a chain first', disabled: true, run: () => {} }]}
+          {effect.macros.slice(0, shown).map((m, k) => (
+            <div key={k} className="studio-macro" data-left-out={m.noRand || m.noVary || undefined}>
+              {naming?.what === 'macro' && naming.i === k
+                ? nameField('Macro name', macroName(k), (name) => onChange((s) => { renameMacro(s, k, name); }))
+                : <Knob label={macroName(k)} value={m.value} min={0} max={1} step={0.01} reset={0} format={(v) => `${Math.round(v * 100)}%`}
+                  onChange={(v) => onChange((s) => { const x = s.macros[k]; if (x) x.value = Math.round(v * 1000) / 1000; }, `stack-macro:${k}`)} />}
+              <Menu label={`Map ${macroName(k)}`} entries={[
+                ...(targets.length ? targets.map((t) => ({ label: t.label, checked: m.maps.some((x) => x.target === t.target), run: () => toggleMap(k, t) })) : [{ label: 'Add an effect to a chain first', disabled: true, run: () => {} }]),
+                { label: 'Rename', separated: true, run: () => setNaming({ what: 'macro', i: k }) },
+                { label: 'Exclude from Rand', checked: !!m.noRand, run: () => onChange((s) => { const x = s.macros[k]; if (!x) return; if (x.noRand) delete x.noRand; else x.noRand = true; }) },
+                { label: 'Exclude from Variations', checked: !!m.noVary, run: () => onChange((s) => { const x = s.macros[k]; if (!x) return; if (x.noVary) delete x.noVary; else x.noVary = true; }) },
+              ]}
                 trigger={<Button kind="quiet" className="studio-macro-map">{m.maps.length ? `${m.maps.length} mapped` : 'Map'}</Button>} />
             </div>
           ))}
@@ -607,6 +650,7 @@ function StackBlock({ effect, at, onChange, onRemove, onEdit, folded, onFold }: 
                 <span>{m.name ?? `Macro ${k + 1}`} → {labelOf(x.target)}</span>
                 <NumberField label="From" value={x.min} min={-1e6} max={1e6} step={0.01} decimals={2} width={5} onChange={(v) => onChange((s) => { const y = s.macros[k]?.maps[j]; if (y) y.min = v; }, `stack-min:${k}:${j}`)} />
                 <NumberField label="To" value={x.max} min={-1e6} max={1e6} step={0.01} decimals={2} width={5} onChange={(v) => onChange((s) => { const y = s.macros[k]?.maps[j]; if (y) y.max = v; }, `stack-max:${k}:${j}`)} />
+                <IconButton label={`Invert range of ${labelOf(x.target)}`} pressed={x.min > x.max} icon={<Icon d="M6 4v12M6 16l-2.5-2.5M6 16l2.5-2.5M14 16V4M14 4l-2.5 2.5M14 4l2.5 2.5" />} onClick={() => onChange((s) => { invertMap(s, k, j); })} />
                 <IconButton label={`Unmap ${labelOf(x.target)}`} icon={<Icon d="M6 6l8 8M14 6l-8 8" />} onClick={() => onChange((s) => { const y = s.macros[k]; if (y) y.maps = y.maps.filter((_, n) => n !== j); })} />
               </li>
             )))}
@@ -1190,6 +1234,9 @@ export function StudioDevice({ track, onTrack, onOpen, proposed, songPath = '', 
                   if (action === 'cut') onTrack((t) => { t.fx = (t.fx ?? []).filter((f) => f.id !== e.id); if (t.fx.length === 0) delete t.fx; });
                   else if (action === 'paste') { const c = deviceClipboard.get(); if (c) onTrack((t) => { pasteEffect(t, c, (t.fx ?? []).findIndex((f) => f.id === e.id)); }); }
                   else if (action === 'duplicate') onTrack((t) => { const at = (t.fx ?? []).findIndex((f) => f.id === e.id); if (at >= 0) pasteEffect(t, t.fx![at]!, at); });
+                  // Group into a stack of its own, and Ungroup a stack of one chain (Live 12, 25.2).
+                  else if (action === 'group') onTrack((t) => { groupIntoStack(t, e.id); });
+                  else if (action === 'ungroup') onTrack((t) => { ungroupStack(t, e.id); });
                 }} />
             ))}
           </DeviceChain>

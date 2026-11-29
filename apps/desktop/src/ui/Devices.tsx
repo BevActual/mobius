@@ -50,8 +50,8 @@ export function DeviceChain({ label, count, onMove, onDragOut, meter, orientatio
  * 23.2), a double-click on the title folds or opens it, and with `onRemove` the title can be chosen (clicked or
  * tabbed to) and Delete or Backspace takes the device out.
  */
-export type DeviceEdit = 'copy' | 'cut' | 'paste' | 'duplicate';
-const EDIT_KEYS: Record<string, DeviceEdit | undefined> = { c: 'copy', x: 'cut', v: 'paste', d: 'duplicate' };
+export type DeviceEdit = 'copy' | 'cut' | 'paste' | 'duplicate' | 'group' | 'ungroup';
+const EDIT_KEYS: Record<string, DeviceEdit | undefined> = { c: 'copy', x: 'cut', v: 'paste', d: 'duplicate', g: 'group' };
 
 export function DeviceFrame({ title, index, on, onToggle, collapsed, onCollapse, onRemove, onCompare, onEdit, lead, actions, meter, proposed, children, className }: {
   title: string;
@@ -65,7 +65,8 @@ export function DeviceFrame({ title, index, on, onToggle, collapsed, onCollapse,
   onRemove?: () => void;
   /** Switches its A/B state: P on its chosen title (Live 12, 23.2.2). */
   onCompare?: () => void;
-  /** Ctrl+C, Ctrl+X, Ctrl+V and Ctrl+D on the chosen title: copy, cut, paste after it, duplicate. */
+  /** Ctrl+C, Ctrl+X, Ctrl+V and Ctrl+D on the chosen title: copy, cut, paste after it, duplicate; Ctrl+G groups it into a
+   *  stack and Ctrl+Shift+G ungroups one (Live 12 manual, 25.2). */
   onEdit?: (action: DeviceEdit) => void;
   /** A level meter just after it, in the gap to the next device (its chain's `meter` when it has none). */
   meter?: ReactNode;
@@ -153,6 +154,7 @@ export function DeviceFrame({ title, index, on, onToggle, collapsed, onCollapse,
           onKeyDown={(e) => {
             if (onRemove && (e.key === 'Delete' || e.key === 'Backspace') && !e.repeat) { e.preventDefault(); onRemove(); }
             else if (onCollapse && e.key === 'Enter') { e.preventDefault(); onCollapse(!collapsed); }
+            else if (onEdit && (e.ctrlKey || e.metaKey) && !e.altKey && e.shiftKey && e.key.toLowerCase() === 'g') { e.preventDefault(); e.stopPropagation(); onEdit('ungroup'); }
             else if (onEdit && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && EDIT_KEYS[e.key.toLowerCase()]) { e.preventDefault(); e.stopPropagation(); onEdit(EDIT_KEYS[e.key.toLowerCase()]!); }
             else if (onCompare && (e.key === 'p' || e.key === 'P') && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); e.stopPropagation(); onCompare(); }
           }}
