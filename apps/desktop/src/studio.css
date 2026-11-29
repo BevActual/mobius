@@ -668,3 +668,7 @@
 .studio-midimap-head { color: var(--muted); font-size: var(--fs-xs); }
 .studio-midimap-setting { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .studio-midimap-row[data-gone] .studio-midimap-setting { color: var(--muted); }
+
+/* A plug-in effect's device (StudioPlugin.tsx): its maker, and a line when it isn't running (with Reload). */
+.studio-plugin-vendor { margin: 0; font-size: var(--fs-sm); color: var(--muted); }
+.studio-plugin-note { display: flex; align-items: center; gap: var(--sp-2); margin: 0; font-size: var(--fs-sm); color: var(--muted); }

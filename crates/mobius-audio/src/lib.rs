@@ -30,6 +30,7 @@ pub mod midi;
 pub mod midifx;
 pub mod param;
 pub mod pitch;
+pub mod plugin;
 pub mod record;
 pub mod render;
 pub mod sample;

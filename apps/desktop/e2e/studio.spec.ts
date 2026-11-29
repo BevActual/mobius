@@ -1,8 +1,10 @@
 import { expect, test, type Locator } from '@playwright/test';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { launch, resizeWindow, startFixture, type Fixture, type Launched, removeTestData } from './harness';
 import { callsTool, says, startModel, type ModelFixture, type ModelReply } from './model-fixture';
 
@@ -2471,4 +2473,58 @@ test('MIDI Map learns a control for a setting, then the control moves it through
   await expect.poll(() => saved().tracks[0]!.volume).toBe(0.5);
   await panel.getByRole('button', { name: /^Remove CC 7/ }).click();
   await expect.poll(() => (saved() as unknown as { midiMap?: unknown[] }).midiMap).toBeUndefined();
+});
+
+/** Builds mobius-plugins and the test plug-in (crates/mobius-plugins), and puts the plug-in alone in a folder of its own. */
+function testPlugin(): { exe: string; folder: string } {
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'crates', 'mobius-plugins');
+  execFileSync('cargo', ['build', '-q', '--manifest-path', path.join(root, 'Cargo.toml'), '--workspace'], { stdio: 'inherit' });
+  const built = path.join(root, 'target', 'debug');
+  const lib = process.platform === 'win32' ? 'mobius_test_plugin.dll' : process.platform === 'darwin' ? 'libmobius_test_plugin.dylib' : 'libmobius_test_plugin.so';
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'mobius-clap-'));
+  fs.copyFileSync(path.join(built, lib), path.join(folder, 'Mobius Test Gain.clap'));
+  return { exe: path.join(built, process.platform === 'win32' ? 'mobius-plugins.exe' : 'mobius-plugins'), folder };
+}
+
+test('a plug-in on this computer goes in a chain as a device with its parameters as knobs, kept in the song', async () => {
+  test.setTimeout(600_000);
+  const { exe, folder } = testPlugin();
+  moreEnv = { MOBIUS_PLUGINS_EXE: exe, CLAP_PATH: folder };
+  await start();
+  const device = await openDevice('Keys');
+  await device.getByRole('button', { name: 'Add effect' }).click();
+  await shell().getByRole('menuitem', { name: /^Mobius Test Gain/ }).click();
+  const block = device.locator('.studio-fx-plugin');
+  await expect(block).toBeVisible();
+  await expect(block.getByText('Mobius', { exact: true })).toBeVisible();
+  const volume = block.getByRole('slider', { name: 'Volume' });
+  await expect(volume).toBeVisible();
+  await expect(block.getByRole('slider', { name: 'Misbehave' })).toBeVisible();
+  // Running: no note under its maker.
+  await expect(block.locator('.studio-plugin-note')).toHaveCount(0);
+  type Saved = { kind: string; id: string; plugin: { id: string; file: string; state?: string }; params: Record<string, number>; info: { name: string }[] };
+  const fx = () => (saved().tracks[0] as unknown as { fx?: Saved[] }).fx?.find((e) => e.kind === 'plugin');
+  await expect.poll(() => fx()?.plugin.id).toBe('com.mobiusworkspace.test-gain');
+  expect(fx()!.info.map((i) => i.name)).toEqual(['Volume', 'Misbehave']);
+  expect(fx()!.plugin.state).toBeTruthy();
+  expect(fx()!.params['1']).toBe(1);
+  // A knob moves the plug-in's own parameter.
+  await volume.focus();
+  await shell().keyboard.press('PageDown');
+  await expect.poll(() => fx()!.params['1']).toBeLessThan(1);
+
+  // Opened again with its file gone, it keeps its settings and says it isn't installed here.
+  await mobius!.close({ keepUserData: true });
+  mobius = undefined;
+  const song = JSON.parse(fs.readFileSync(file(), 'utf8')) as { tracks: { fx?: Saved[] }[] };
+  const kept = song.tracks[0]!.fx!.find((e) => e.kind === 'plugin')!;
+  kept.plugin.file = path.join(folder, 'Gone.clap');
+  fs.writeFileSync(file(), JSON.stringify(song));
+  await model?.close();
+  await start();
+  const again = (await openDevice('Keys')).locator('.studio-fx-plugin');
+  await expect(again.locator('.studio-plugin-note')).toContainText('Not installed here');
+  await expect(again.getByRole('slider', { name: 'Volume' })).toBeVisible();
+  expect(fx()!.params['1']).toBe(kept.params['1']);
+  fs.rmSync(folder, { recursive: true, force: true });
 });

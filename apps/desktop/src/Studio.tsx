@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { newItemIn, type SidebarWords } from './NotesSidebar';
 import { EmptyState } from './EmptyState';
 import { controlRange, controlValue } from './device-format';
-import { FOLLOW_ACTIONS, FOLLOW_DEFAULT, FOLLOW_NAMES, type Follow, MAIN_VOLUME, heard as isHeard, type GroupTrack, barBeats, meterOf, SIGNATURE_UNITS, isSynth, stringOf, STRING_DEFAULTS, STRING_RANGE, type Exciter, type StringSound, malletOf, MALLET_DEFAULTS, MALLET_RANGE, type MalletSound, type Resonator, electricOf, ELECTRIC_DEFAULTS, ELECTRIC_RANGE, type ElectricSound, type Fork, wavetableOf, WAVETABLE_DEFAULTS, WAVETABLE_RANGE, type WavetableSound, type WavetableKnob, TABLES, TABLE_NAMES, MAX_UNLINKED, builtinDevice, EFFECT_WORDS, VIBRATO_START, type ChorusMode, type EchoFlag, BEATS_PER_BAR, CLIP_BARS, MAX_SCENES, METRONOME_VOLUME, sceneCount, sceneName, type Clip, COLOUR_NAMES, DRUMS, INSTRUMENTS, INSTRUMENT_NAMES, KEYS, KIT_DEFAULTS, EFFECT_KINDS, EFFECT_NAMES, EFFECT_PARAMS, freshEffectId, newEffect, type Effect, type EffectKind, KIT_RANGE, kitOf, PAD_DEFAULTS, PAD_RANGE, padOf, DS_TYPES, DS_NAMES, DS_KNOBS, DS_SWITCHES, MAX_CHOKE, newDrumSynth, type DsType, type DsUnit, type DrumPad, type PadSetting, type SamplerSound, type StackEffect, type StackChain, type InstrumentStack, type InstrumentChain, MAX_STACK, MAX_VARIATIONS, newStack, type Modulator, MOD_RANGE, type ReturnTrack, ownLength, type Sidechain, type SideEq, SIDE_EQ_RANGE, SIDECHAIN_GAIN, TRACK_COLOURS, nextColour, SOUND_DEFAULTS, SOUND_RANGE, changedTracks, freshTrackId, keyPitches, noteName, parseSong, putNotes, playedNotes, firstPass, soundOf, trackNotes, writeSong, type ArrangeClip, type ClipAudio, type Instrument, type Song, type SongNote, type KitSound, type Sound, type Track, type TrackColour } from './song-format';
+import { FOLLOW_ACTIONS, FOLLOW_DEFAULT, FOLLOW_NAMES, type Follow, MAIN_VOLUME, heard as isHeard, type GroupTrack, barBeats, meterOf, SIGNATURE_UNITS, isSynth, stringOf, STRING_DEFAULTS, STRING_RANGE, type Exciter, type StringSound, malletOf, MALLET_DEFAULTS, MALLET_RANGE, type MalletSound, type Resonator, electricOf, ELECTRIC_DEFAULTS, ELECTRIC_RANGE, type ElectricSound, type Fork, wavetableOf, WAVETABLE_DEFAULTS, WAVETABLE_RANGE, type WavetableSound, type WavetableKnob, TABLES, TABLE_NAMES, MAX_UNLINKED, builtinDevice, EFFECT_WORDS, VIBRATO_START, type ChorusMode, type EchoFlag, BEATS_PER_BAR, CLIP_BARS, MAX_SCENES, METRONOME_VOLUME, sceneCount, sceneName, type Clip, COLOUR_NAMES, DRUMS, INSTRUMENTS, INSTRUMENT_NAMES, KEYS, KIT_DEFAULTS, EFFECT_KINDS, EFFECT_NAMES, EFFECT_PARAMS, freshEffectId, newEffect, type Effect, type EffectKind, KIT_RANGE, kitOf, PAD_DEFAULTS, PAD_RANGE, padOf, DS_TYPES, DS_NAMES, DS_KNOBS, DS_SWITCHES, MAX_CHOKE, newDrumSynth, type DsType, type DsUnit, type DrumPad, type PadSetting, type SamplerSound, type StackEffect, type PluginEffect, type StackChain, type InstrumentStack, type InstrumentChain, MAX_STACK, MAX_VARIATIONS, newStack, type Modulator, MOD_RANGE, type ReturnTrack, ownLength, type Sidechain, type SideEq, SIDE_EQ_RANGE, SIDECHAIN_GAIN, TRACK_COLOURS, nextColour, SOUND_DEFAULTS, SOUND_RANGE, changedTracks, freshTrackId, keyPitches, noteName, parseSong, putNotes, playedNotes, firstPass, soundOf, trackNotes, writeSong, type ArrangeClip, type ClipAudio, type Instrument, type Song, type SongNote, type KitSound, type Sound, type Track, type TrackColour } from './song-format';
 import type { CSSProperties } from 'react';
 import { ClipWave, loadPeaks } from './studio-wave';
 import { AudioClipDetail } from './studio-audio-clip';
@@ -29,7 +29,7 @@ import { TEMPLATES, applyTemplate } from './studio-templates';
 import { canRandomize, deleteVariation, duplicateVariation, groupIntoStack, invertMap, launchVariation, overwriteVariation, randomizeMacros, renameMacro, renameVariation, showMacros, shownMacros, storeVariation, ungroupStack } from './studio-macros';
 import { arpeggiate, chop, connect, fitKey, humanize, reverse, strum } from './note-transform';
 import { StudioWorkbench } from './StudioBench';
-import { recordOver, duplicateClip as duplicateArrange, followScroll, moveClip, resizeClip, toggleClipLoop, setClipLoop, scaleClipLoop, GRIDS, deviceSettingText, notesDiffer, soundChanges, recordedNote, joinNotes, splitNotes, keyboardDrum, keyboardPitch, nudgeKeyVelocity, spellIn, scaleRows, stepOctave, addNote, clipsOf, setStep, stepCells, effectText, eqBands, eqFromBand, type EqEffect, cycleOf, duplicateNotes, nudgeVelocity, isBlack, moveNotes, notesIn, pasteNotes, position, quantizeNotes, removeNotes, setVelocity, setChance, setStepExtra, setRowStep, setRowStepExtra, setRowLength, ROW_LENGTH_MIN, stepsPerBar, stepMark, stepNotes, snap, soundText, kitText, panText, stretchNotes, type Cycle, type Picked } from './studio-view';
+import { effectName, recordOver, duplicateClip as duplicateArrange, followScroll, moveClip, resizeClip, toggleClipLoop, setClipLoop, scaleClipLoop, GRIDS, deviceSettingText, notesDiffer, soundChanges, recordedNote, joinNotes, splitNotes, keyboardDrum, keyboardPitch, nudgeKeyVelocity, spellIn, scaleRows, stepOctave, addNote, clipsOf, setStep, stepCells, effectText, eqBands, eqFromBand, type EqEffect, cycleOf, duplicateNotes, nudgeVelocity, isBlack, moveNotes, notesIn, pasteNotes, position, quantizeNotes, removeNotes, setVelocity, setChance, setStepExtra, setRowStep, setRowStepExtra, setRowLength, ROW_LENGTH_MIN, stepsPerBar, stepMark, stepNotes, snap, soundText, kitText, panText, stretchNotes, type Cycle, type Picked } from './studio-view';
 import { secondsAt, setTempoLine, tempoAt, tempoChanges, tempoLine, TEMPO_MAX, TEMPO_MIN } from './studio-tempo';
 import { type AutoChoice, stackTargets, autoChoices, envelopeChoices, fromLane, laneEmpty, overrideEffect, reEnable, setAuto, setEnvelope, setUnlinked, toLane } from './studio-auto';
 import { MIDI_EFFECT_NAMES } from './midi-effects';
@@ -40,6 +40,7 @@ import { applyEffectPreset, applyInstrumentPreset, effectDevice, FX_PRESETS, ins
 import { PresetPicker } from './StudioPresets';
 import { AppSidebar, Button, Confirm, PadGrid, StepGrid, DeviceChain, DeviceFrame, Knob, EqGraph, EnvelopeGraph, FilterGraph, IconButton, Menu, NumberField, Segmented, Swatches, Switch, PanelLayout, PanelTab, ParamCell, Readout, ParamGrid, Select, SidebarRow, SidebarSearch, SidebarSection, Slider, TapTempo, TOOL_ICONS, ToolbarControls, ToolbarItem, Transport, UndoToast, useKeyboardClaim, AutomationLane, ViewSwitch, type MenuEntry, type PanelSpec, type DeviceEdit } from './ui';
 import { SideNew } from './SideNew';
+import { freshPluginId, newPluginEffect, PluginBlock, pluginEffects, type FoundPlugin, usePluginList, usePlugins } from './StudioPlugin';
 import { statusText } from './notes-state';
 import { dayLabel, timeLabel, weekdayLabel } from './dates';
 import { useFileReview } from './useFileReview';
@@ -733,6 +734,7 @@ function EffectBlock({ effect, at, onChange, onRemove, onEdit, onOpen, folded, o
   onEdit?: (action: DeviceEdit) => void;
 }) {
   if (effect.kind === 'stack') return <StackBlock effect={effect} at={at} folded={folded} onFold={onFold} onRemove={onRemove} onEdit={onEdit} onChange={(fn, tag) => onChange((e) => { if (e.kind === 'stack') fn(e); }, tag)} />;
+  if (effect.kind === 'plugin') return <PluginBlock effect={effect} at={at} folded={folded} onFold={onFold} onChange={onChange} onRemove={onRemove} onEdit={onEdit} proposed={proposed} />;
   if (effect.kind === 'device') return <DeviceBlock effect={effect} at={at} sources={sources} onChange={onChange} onRemove={onRemove} onEdit={onEdit} onOpen={onOpen} folded={folded} onFold={onFold} proposed={proposed} />;
   const name = EFFECT_NAMES[effect.kind];
   const values = effect as unknown as Record<string, number>;
@@ -993,8 +995,11 @@ function SamplerSection({ track, songPath, onTrack }: { track: Track; songPath: 
  * The chosen track's devices, in the bottom area beside its notes (Shift+Tab switches): the track's own colour and
  * level first, then its instrument, then its effects, left to right in the order the sound goes.
  */
-export function StudioDevice({ track, onTrack, onOpen, proposed, songPath = '', songKey = 'C major', sources = [], returns = [], levelOf, playing = false }: {
+export function StudioDevice({ track, onTrack, onOpen, proposed, songPath = '', songKey = 'C major', sources = [], returns = [], levelOf, playing = false, plugins = [], onAddPlugin }: {
   track: Track | null;
+  /** The plug-in effects found on this computer, and adding one to the track: why not, or null once added. */
+  plugins?: readonly FoundPlugin[];
+  onAddPlugin?: (found: FoundPlugin) => Promise<string | null>;
   /** The peak between this track's devices while playing, in dB: `'@in'` out of the instrument, else after an effect by its id. */
   levelOf?: (key: string) => number | null;
   playing?: boolean;
@@ -1012,6 +1017,8 @@ export function StudioDevice({ track, onTrack, onOpen, proposed, songPath = '', 
   proposed?: ReadonlySet<string>;
   onTrack: (fn: (t: Track) => void, tag?: string) => void;
 }) {
+  // Why the plug-in just picked couldn't be added (it failed to start), shown under Add effect.
+  const [pluginNote, setPluginNote] = useState<string | null>(null);
   const sound = track ? soundOf(track) : null;
   const base = track && isSynth(track.instrument) ? SOUND_DEFAULTS[track.instrument] : null;
   const strung = track ? stringOf(track) : null;
@@ -1045,7 +1052,7 @@ export function StudioDevice({ track, onTrack, onOpen, proposed, songPath = '', 
     ...(track.kind !== 'audio' ? (track.midiFx ?? []).map((e, i) => ({ name: MIDI_EFFECT_NAMES[e.kind], on: e.on, group: 'midi' as const, key: `${track.id}:midi${i}` })) : []),
     ...(track.kind === 'audio' ? [] : [{ name: instrumentName, on: track.instrumentOn !== false, group: 'instrument' as const, key: `${track.id}:instrument` }]),
     ...(track.stack ? [{ name: 'Instrument Stack', on: track.instrumentOn !== false, group: 'instrument' as const, key: `${track.id}:stack` }] : []),
-    ...fx.map((e) => ({ name: e.kind === 'stack' ? 'Stack' : e.kind === 'device' ? e.device.name : EFFECT_NAMES[e.kind], on: e.on, group: 'audio' as const, key: `${track.id}:${e.id}` })),
+    ...fx.map((e) => ({ name: effectName(e), on: e.on, group: 'audio' as const, key: `${track.id}:${e.id}` })),
     ...(track.mods ?? []).map((m, i) => ({ name: MOD_NAMES[m.kind], on: m.on !== false, group: 'mod' as const, key: `${track.id}:mod${i}` })),
   ];
   const foldable = listed.filter((d) => d.group !== 'mod');
@@ -1242,7 +1249,7 @@ export function StudioDevice({ track, onTrack, onOpen, proposed, songPath = '', 
             onDragOut={(i, e) => { const at = fx[i]; if (!at) return; e.dataTransfer.setData(DEVICE_DRAG, JSON.stringify({ trackId: track.id, effectId: at.id })); e.dataTransfer.effectAllowed = 'copyMove'; }}
             onMove={(from, to) => onTrack((t) => { const list = t.fx ?? []; const [moved] = list.splice(from, 1); if (moved) list.splice(to, 0, moved); })}>
             {fx.map((e, i) => (
-              <EffectBlock key={e.id} effect={e} at={i} sources={sources} proposed={proposed} onOpen={e.kind === 'device' || (e.kind !== 'stack' && builtinDevice(e)) ? () => onOpen?.(e.id) : undefined} folded={folded.has(`${track.id}:${e.id}`)} onFold={fold(`${track.id}:${e.id}`)}
+              <EffectBlock key={e.id} effect={e} at={i} sources={sources} proposed={proposed} onOpen={e.kind === 'device' || (e.kind !== 'stack' && e.kind !== 'plugin' && builtinDevice(e)) ? () => onOpen?.(e.id) : undefined} folded={folded.has(`${track.id}:${e.id}`)} onFold={fold(`${track.id}:${e.id}`)}
                 onChange={(fn, tag) => onTrack((t) => { const x = t.fx?.find((f) => f.id === e.id); if (x) { const before = { ...x }; fn(x); overrideEffect(t, before, x); } }, tag ? `${tag}:${e.id}` : undefined)}
                 onRemove={() => onTrack((t) => { t.fx = (t.fx ?? []).filter((f) => f.id !== e.id); if (t.fx.length === 0) delete t.fx; })}
                 onEdit={(action) => {
@@ -1258,9 +1265,13 @@ export function StudioDevice({ track, onTrack, onOpen, proposed, songPath = '', 
             ))}
           </DeviceChain>
         )}
-        <Menu label="Add effect" entries={[...(clipped ? [{ label: `Paste ${clipped.kind === 'stack' ? 'Stack' : clipped.kind === 'device' ? clipped.device.name : EFFECT_NAMES[clipped.kind]}`, run: () => onTrack((t) => { pasteEffect(t, clipped); }) } satisfies MenuEntry] : []), ...EFFECT_KINDS.map((k, i): MenuEntry => ({ label: EFFECT_NAMES[k], detail: EFFECT_DETAILS[k], separated: !!clipped && i === 0, run: () => onTrack((t) => { t.fx = [...(t.fx ?? []), newEffect(k, freshEffectId(t))]; }) })),
-          { label: 'Stack', detail: 'Chains of effects side by side, with macros', separated: true, run: () => onTrack((t) => { t.fx = [...(t.fx ?? []), newStack(freshEffectId(t))]; }) }]}
+        <Menu label="Add effect" entries={[...(clipped ? [{ label: `Paste ${effectName(clipped)}`, run: () => onTrack((t) => { pasteEffect(t, clipped); }) } satisfies MenuEntry] : []), ...EFFECT_KINDS.map((k, i): MenuEntry => ({ label: EFFECT_NAMES[k], detail: EFFECT_DETAILS[k], separated: !!clipped && i === 0, run: () => onTrack((t) => { t.fx = [...(t.fx ?? []), newEffect(k, freshEffectId(t))]; }) })),
+          { label: 'Stack', detail: 'Chains of effects side by side, with macros', separated: true, run: () => onTrack((t) => { t.fx = [...(t.fx ?? []), newStack(freshEffectId(t))]; }) },
+          // Plug-ins found on this computer (docs/design/plugins.md), by maker.
+          ...(onAddPlugin ? [...plugins].sort((a, b) => a.vendor.localeCompare(b.vendor) || a.name.localeCompare(b.name)).map((p, i): MenuEntry => ({ label: p.name, detail: p.vendor ? `Plug-in by ${p.vendor}` : 'Plug-in', separated: i === 0,
+            run: () => { setPluginNote(null); void onAddPlugin(p).then(setPluginNote); } })) : [])]}
           trigger={<Button kind="quiet" icon={<Icon d="M10 4.5v11M4.5 10h11" />}>Add effect</Button>} />
+        {pluginNote && <p className="studio-plugin-note" role="status">{pluginNote}</p>}
       </section>
       {/* Then what moves its settings: LFOs and envelope followers, each mapped to one setting. */}
       <section className="studio-fx-chain studio-mods" aria-label="Modulators">
@@ -1496,6 +1507,10 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
     if (song?.midiMap?.some((m) => m.channel === c.channel && m.number === c.number)) change((s) => { applyControl(s, c.channel, c.number, c.value); }, `midi:${c.channel}:${c.number}`);
   };
   useEffect(() => window.mobius?.music?.onControl?.((c) => controlRef.current(c)), []);
+  // Plug-in effects (docs/design/plugins.md): each one's program runs while the song has it; a plug-in that now names
+  // its parameters differently has the song's names brought up to date.
+  const pluginList = usePluginList();
+  usePlugins(song, (fx, info) => change((s) => { for (const e of pluginEffects(s)) if (e.id === fx) e.info = info; }, 'plugin:info'));
   const undo = useCallback(() => {
     const was = steps.undo.pop();
     if (was === undefined) return;
@@ -1849,7 +1864,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
   /** A new time signature: lengths in beats stay as they are, so notes keep their places; 4/4 is written as none. */
   const setSignature = (beats: number, unit: number) => change((s) => { if (beats === 4 && unit === 4) delete s.signature; else s.signature = [beats, unit]; }, 'signature');
   // The Workbench shows its effect while that track stays chosen and the effect is still on it.
-  const benchFx = bench && track && bench.track === track.id ? track.fx?.find((e): e is Exclude<Effect, StackEffect> => e.id === bench.fx && e.kind !== 'stack') ?? null : null;
+  const benchFx = bench && track && bench.track === track.id ? track.fx?.find((e): e is Exclude<Effect, StackEffect | PluginEffect> => e.id === bench.fx && e.kind !== 'stack' && e.kind !== 'plugin') ?? null : null;
   // The device the Workbench draws: the song's own, or the parts a built-in effect is made of (none for those it can't draw yet).
   const benchDevice = benchFx ? (benchFx.kind === 'device' ? benchFx.device : builtinDevice(benchFx)) : null;
   // In the Session view the bottom area edits the chosen clip, which goes round on its own length.
@@ -2763,7 +2778,13 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
     <StudioWorkbench device={benchDevice} builtIn={benchFx.kind !== 'device'} on={benchFx.on} color={track.color}
       levelOf={(part) => (session.current ?? player.current)?.level?.(track.id, benchFx.id, part) ?? null} onClose={() => setBench(null)} />
   ) : detail === 'device' ? (
-    <StudioDevice track={track} levelOf={(k) => mixSource()?.level?.(track.id, '@chain', k) ?? null} playing={playing} returns={song.returns ?? []} sources={song.tracks.filter((x) => x.id !== track.id).map((x) => ({ id: x.id, name: x.name }))} songPath={songs.page?.path ?? ''} songKey={song.key} proposed={proposedKeys} onOpen={(fx) => setBench({ track: track.id, fx })} onTrack={(fn, tag) => setTrack(track.id, fn, tag ? `${tag}:${track.id}` : '')} />
+    <StudioDevice track={track} levelOf={(k) => mixSource()?.level?.(track.id, '@chain', k) ?? null} playing={playing} returns={song.returns ?? []} sources={song.tracks.filter((x) => x.id !== track.id).map((x) => ({ id: x.id, name: x.name }))} songPath={songs.page?.path ?? ''} songKey={song.key} proposed={proposedKeys} onOpen={(fx) => setBench({ track: track.id, fx })}
+      plugins={pluginList.found} onAddPlugin={async (found) => {
+        const made = await newPluginEffect(freshPluginId(song), found);
+        if (typeof made === 'string') return made;
+        setTrack(track.id, (t) => { t.fx = [...(t.fx ?? []), made]; }, 'plugin:add');
+        return null;
+      }} onTrack={(fn, tag) => setTrack(track.id, fn, tag ? `${tag}:${track.id}` : '')} />
   ) : arrClip?.audio ? (
     <AudioClipDetail clip={arrClip as ArrangeClip & { audio: ClipAudio }} track={track} returns={song.returns ?? []} tempo={song.tempo} songKey={song.key} songPath={songs.page?.path ?? ''}
       onClip={(fn, tag) => editClips(track.id, (cs) => cs.map((x) => { if (x.id !== arrClip.id) return x; const y = { ...x }; fn(y); return y; }), tag)} />

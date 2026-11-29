@@ -37,6 +37,11 @@ export function autoChoices(track: Track, returns: readonly ReturnTrack[] = []):
   const builtins = (list: readonly Effect[], prefix: string) => {
     const counts = new Map<string, number>();
     for (const e of list) {
+      if (e.kind === 'plugin') {
+        // A plug-in's parameters, by the names it gave them: `fx:<effect id>:p<param id>`.
+        for (const p of e.info) out.push({ name: `fx:${e.id}:p${p.id}`, label: `${prefix}${e.plugin.name} ${p.name}`, lo: p.min, hi: p.max, own: e.params[String(p.id)] ?? p.start });
+        continue;
+      }
       if (e.kind === 'device' || e.kind === 'stack') continue;
       const n = (counts.get(e.kind) ?? 0) + 1;
       counts.set(e.kind, n);
@@ -132,6 +137,7 @@ export function setUnlinked(clip: { unlinked?: Unlinked }, name: string, loop: {
 /** The settings a stack's macros can move: each built-in effect's in its chains, by chain, with their ranges. */
 export function stackTargets(stack: { chains: readonly { name?: string; fx: readonly Effect[] }[] }): { target: string; label: string; lo: number; hi: number }[] {
   return stack.chains.flatMap((c, ci) => c.fx.flatMap((e) => {
+    if (e.kind === 'plugin') return e.info.map((p) => ({ target: `fx:${e.id}:p${p.id}`, label: `${c.name ?? `Chain ${ci + 1}`} ${e.plugin.name} ${p.name}`, lo: p.min, hi: p.max }));
     if (e.kind === 'device' || e.kind === 'stack') return [];
     return AUTOMATABLE[e.kind].map((k) => ({ target: `fx:${e.id}:${k}`, label: `${c.name ?? `Chain ${ci + 1}`} ${EFFECT_NAMES[e.kind]} ${KIND_SETTING_NAMES[e.kind]?.[k] ?? SETTING_NAMES[k] ?? k}`, lo: EFFECT_PARAMS[e.kind][k]!.lo, hi: EFFECT_PARAMS[e.kind][k]!.hi }));
   }));

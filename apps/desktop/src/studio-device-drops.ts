@@ -101,7 +101,7 @@ function dropStarterClip(song: Song, it: LibraryItem, at: Track | undefined): st
 }
 
 /** A device's name, as its title bar shows it. */
-const deviceName = (e: Effect) => (e.kind === 'stack' ? 'Stack' : e.kind === 'device' ? e.device.name : EFFECT_NAMES[e.kind]);
+const deviceName = (e: Effect) => (e.kind === 'stack' ? 'Stack' : e.kind === 'device' ? e.device.name : e.kind === 'plugin' ? e.plugin.name : EFFECT_NAMES[e.kind]);
 
 /** A copy of `effect` (a stack with its chains) with ids not yet on `onto`, and what each id became. */
 function adopt(effect: Effect, onto: Track): { effect: Effect; ids: Map<string, string> } {

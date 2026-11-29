@@ -1388,6 +1388,8 @@ mod device {
             .build_output_stream(
                 &config,
                 move |data: &mut [f32], info: &cpal::OutputCallbackInfo| {
+                    // Plug-ins on this thread never hold the block up (crate::plugin).
+                    crate::plugin::mark_realtime();
                     // How far ahead of the speakers this block is: what the device says, and at least the block itself
                     // (some devices give the same time for both).
                     let t = info.timestamp();
