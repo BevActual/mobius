@@ -124,10 +124,11 @@ export function MidiEffectsChain({ track, songKey, onTrack, folded, onFold }: {
           onMove={(from, to) => onTrack((t) => { const l = t.midiFx ?? []; const [moved] = l.splice(from, 1); if (moved) l.splice(to, 0, moved); })}>
           {list.map((e, i) => {
             const name = MIDI_EFFECT_NAMES[e.kind];
+            const remove = () => onTrack((t) => { t.midiFx = (t.midiFx ?? []).filter((_, k) => k !== i); if (t.midiFx.length === 0) delete t.midiFx; });
             return (
               <DeviceFrame key={i} className={`studio-midi studio-midi-${e.kind}`} title={name} index={i} on={e.on} onToggle={(on) => edit(i)((x) => { x.on = on; }, 'on')}
-                collapsed={folded.has(`${track.id}:midi${i}`)} onCollapse={onFold(`${track.id}:midi${i}`)}
-                actions={<IconButton label={`Remove ${name}`} icon={X} onClick={() => onTrack((t) => { t.midiFx = (t.midiFx ?? []).filter((_, k) => k !== i); if (t.midiFx.length === 0) delete t.midiFx; })} />}>
+                collapsed={folded.has(`${track.id}:midi${i}`)} onCollapse={onFold(`${track.id}:midi${i}`)} onRemove={remove}
+                actions={<IconButton label={`Remove ${name}`} icon={X} onClick={remove} />}>
                 <div className="studio-fx-body"><Controls effect={e} set={edit(i)} /></div>
               </DeviceFrame>
             );
@@ -136,7 +137,8 @@ export function MidiEffectsChain({ track, songKey, onTrack, folded, onFold }: {
       )}
       {list.length < MAX_MIDI_EFFECTS && (
         <Menu label="Add MIDI effect" entries={MIDI_EFFECT_KINDS.map((k) => ({ label: MIDI_EFFECT_NAMES[k], detail: MIDI_EFFECT_DETAILS[k], run: () => onTrack((t) => { t.midiFx = [...(t.midiFx ?? []), newMidiEffect(k, songKey)]; }) }))}
-          trigger={<Button kind="quiet" icon={PLUS}>Add MIDI effect</Button>} />
+          // With none yet, a small + keeps the instrument near the start of the row.
+          trigger={list.length === 0 ? <IconButton label="Add MIDI effect" icon={PLUS} /> : <Button kind="quiet" icon={PLUS}>Add MIDI effect</Button>} />
       )}
     </section>
   );

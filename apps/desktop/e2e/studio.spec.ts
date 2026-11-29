@@ -316,13 +316,14 @@ test('effects are added to a track, switched off and moved, kept in the song', a
   await device.getByRole('button', { name: 'Remove Delay' }).click();
   await expect.poll(() => (saved().tracks[0] as { fx?: { kind: string }[] }).fx?.map((e) => e.kind)).toEqual(['eq']);
   // The instrument has its own switch too: it bypasses the instrument alone, and leaves the track unmuted.
-  await device.getByRole('switch', { name: 'Instrument on' }).click();
+  const instrument = device.locator('.studio-instrument');
+  await instrument.getByRole('switch').first().click();
   await expect.poll(() => (saved().tracks[0] as { instrumentOn?: boolean }).instrumentOn).toBe(false);
   expect((saved().tracks[0] as { muted?: boolean }).muted).toBeUndefined();
   // A device folds to its head, and opens again.
-  await device.getByRole('button', { name: 'Fold Instrument' }).click();
+  await instrument.getByRole('button', { name: /^Fold / }).click();
   await expect(device.getByRole('region', { name: 'Oscillator' })).toHaveCount(0);
-  await device.getByRole('button', { name: 'Show Instrument' }).click();
+  await instrument.getByRole('button', { name: /^Show / }).click();
   await expect(device.getByRole('region', { name: 'Oscillator' })).toBeVisible();
 });
 
@@ -354,6 +355,41 @@ test('MIDI effects go before the instrument: Chord and Scale added, set, dragged
   await expect.poll(() => fx()?.map((e) => e.kind)).toEqual(['scale']);
   // Bass, the other track, has none of its own.
   expect(fx(1)).toBeUndefined();
+});
+
+test('the Device View lists a track\'s devices to go to, folds them all, and a chosen title folds on a double-click and goes with Delete (Live 12, 23.1, 23.2, 25.3)', async () => {
+  const keys = { ...SONG.tracks[0], instrument: 'lead', midiFx: [{ kind: 'chord', shifts: [{ shift: 7 }] }], fx: [{ id: 'fx1', kind: 'delay' }, { id: 'fx2', kind: 'reverb' }] };
+  fs.writeFileSync(file(), JSON.stringify({ ...SONG, tracks: [keys] }));
+  await start();
+  const device = await openDevice('Keys');
+  const overview = device.getByRole('navigation', { name: 'Devices on this track' });
+  // In the order the notes and sound go: the MIDI effect, the instrument, then the effects.
+  await expect(overview.getByRole('listitem')).toHaveText(['Chord', 'Lead', 'Delay', 'Reverb']);
+  await overview.getByRole('button', { name: /Reverb/ }).click();
+  const reverb = device.getByRole('listitem', { name: 'Reverb' });
+  await expect(reverb.locator('.ui-device-title')).toBeFocused();
+  await expect(reverb).toBeInViewport();
+  // A double-click on a title folds the device; Enter opens it again.
+  await reverb.locator('.ui-device-title').dblclick();
+  await expect(reverb).toHaveAttribute('data-collapsed', 'true');
+  await reverb.locator('.ui-device-title').press('Enter');
+  await expect(reverb).not.toHaveAttribute('data-collapsed');
+  // Fold all, then Show all.
+  await overview.getByRole('button', { name: 'Fold all' }).click();
+  await expect(device.locator('.ui-device[data-collapsed]')).toHaveCount(4);
+  await overview.getByRole('button', { name: 'Show all' }).click();
+  await expect(device.locator('.ui-device[data-collapsed]')).toHaveCount(0);
+  // Delete on a chosen title takes that device out.
+  await overview.getByRole('button', { name: /Delay/ }).click();
+  await shell().keyboard.press('Delete');
+  await expect.poll(() => (saved().tracks[0] as { fx?: { kind: string }[] }).fx?.map((e) => e.kind)).toEqual(['reverb']);
+  await expect(overview.getByRole('listitem')).toHaveText(['Chord', 'Lead', 'Reverb']);
+  // The instrument swaps from beside its name (hot-swap, 23.2.4); an off device's chip says so.
+  await device.getByRole('button', { name: 'Swap instrument' }).click();
+  await shell().getByRole('menuitemcheckbox', { name: 'Pad', exact: true }).click();
+  await expect.poll(() => saved().tracks[0]!.instrument).toBe('pad');
+  await device.getByRole('switch', { name: 'Reverb on' }).click();
+  await expect(overview.getByRole('button', { name: /Reverb/ })).toHaveAttribute('data-off', 'true');
 });
 
 test('an LFO and an envelope follower move a track setting, by a share of its range, kept in the song', async () => {
@@ -995,8 +1031,8 @@ test('a String track is a modelled string: plucked, struck or bowed, with its de
   await shell().keyboard.press('ArrowUp');
   await expect.poll(() => (saved().tracks[1] as { string?: unknown }).string).toEqual({ exciter: 'bow', decay: 3, damping: 0.41, position: 0.2, tone: 0.6 });
   // Another instrument chosen for the track leaves no string settings behind.
-  await device.getByRole('combobox', { name: 'Instrument' }).click();
-  await shell().getByRole('option', { name: 'Bass' }).click();
+  await device.getByRole('button', { name: 'Swap instrument' }).click();
+  await shell().getByRole('menuitemcheckbox', { name: 'Bass', exact: true }).click();
   await expect.poll(() => (saved().tracks[1] as { string?: unknown }).string).toBeUndefined();
 });
 
@@ -1017,8 +1053,8 @@ test('a Mallet track is a struck resonator: what is struck, its decay, material,
   await shell().keyboard.press('ArrowUp');
   await expect.poll(() => (saved().tracks[1] as { mallet?: unknown }).mallet).toEqual({ resonator: 'bell', decay: 1.2, material: 0.6, hardness: 0.51, position: 0.2 });
   // Another instrument chosen for the track leaves no mallet settings behind.
-  await device.getByRole('combobox', { name: 'Instrument' }).click();
-  await shell().getByRole('option', { name: 'Pad' }).click();
+  await device.getByRole('button', { name: 'Swap instrument' }).click();
+  await shell().getByRole('menuitemcheckbox', { name: 'Pad', exact: true }).click();
   await expect.poll(() => (saved().tracks[1] as { mallet?: unknown }).mallet).toBeUndefined();
 });
 
@@ -1088,8 +1124,8 @@ test('an Electric track is a modelled electric piano: tine or reed, its decay, h
   await shell().keyboard.press('ArrowUp');
   await expect.poll(() => (saved().tracks[1] as { electric?: unknown }).electric).toEqual({ fork: 'reed', decay: 4, hardness: 0.5, bell: 0.4, drive: 0.36 });
   // Another instrument chosen for the track leaves no piano settings behind.
-  await device.getByRole('combobox', { name: 'Instrument' }).click();
-  await shell().getByRole('option', { name: 'Lead' }).click();
+  await device.getByRole('button', { name: 'Swap instrument' }).click();
+  await shell().getByRole('menuitemcheckbox', { name: 'Lead', exact: true }).click();
   await expect.poll(() => (saved().tracks[1] as { electric?: unknown }).electric).toBeUndefined();
 });
 
@@ -1119,8 +1155,8 @@ test('a Wavetable track is a wavetable synth: two oscillators on their tables, t
   await expect.poll(() => wave()?.subOctave).toBe(-2);
   await expect(device.getByRole('region', { name: 'Modulation' }).getByRole('slider', { name: 'LFO Rate' })).toHaveAttribute('aria-valuetext', '0.50 Hz');
   // Another instrument chosen for the track leaves no wavetable settings behind.
-  await device.getByRole('combobox', { name: 'Instrument' }).click();
-  await shell().getByRole('option', { name: 'Lead' }).click();
+  await device.getByRole('button', { name: 'Swap instrument' }).click();
+  await shell().getByRole('menuitemcheckbox', { name: 'Lead', exact: true }).click();
   await expect.poll(wave).toBeUndefined();
 });
 
