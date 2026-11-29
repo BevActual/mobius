@@ -465,7 +465,8 @@ export interface ClipAudio { file: string; gainDb?: number; transpose?: number; 
 /** `drift`: how much of its drift and vibrato is taken out, 0 (as sung, left out) to 1 (held steady). */
 /** `time`: how far it is moved in time, in seconds (earlier below 0, left out at 0); it keeps its length, and the sound
  *  out to the notes either side is stretched or squeezed to meet it. */
-export interface Tune { start: number; end: number; shift: number; drift?: number; time?: number }
+/** `formant`: how far its formants (the voice's character, apart from its note) are moved, in semitones, −12 to 12. */
+export interface Tune { start: number; end: number; shift: number; drift?: number; time?: number; formant?: number }
 /** The most notes a clip keeps moved. */
 export const MAX_TUNE = 4000;
 
@@ -507,9 +508,10 @@ export function readAudio(v: unknown): ClipAudio | undefined {
       const o = obj(u);
       const ok = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
       const drift = ok(o.drift) ? Math.round(Math.max(0, Math.min(1, o.drift)) * 100) / 100 : 0;
+      const formant = ok(o.formant) ? Math.round(Math.max(-12, Math.min(12, o.formant)) * 10) / 10 : 0;
       const time = ok(o.time) ? Math.round(Math.max(-10, Math.min(10, o.time)) * 1000) / 1000 : 0;
-      if (!ok(o.start) || !ok(o.end) || !ok(o.shift) || o.start < 0 || o.end <= o.start || (o.shift === 0 && !drift && !time)) return [];
-      return [{ start: Math.min(o.start, 24 * 3600), end: Math.min(o.end, 24 * 3600), shift: Math.round(Math.max(-24, Math.min(24, o.shift)) * 100) / 100, ...(drift ? { drift } : {}), ...(time ? { time } : {}) }];
+      if (!ok(o.start) || !ok(o.end) || !ok(o.shift) || o.start < 0 || o.end <= o.start || (o.shift === 0 && !drift && !time && !formant)) return [];
+      return [{ start: Math.min(o.start, 24 * 3600), end: Math.min(o.end, 24 * 3600), shift: Math.round(Math.max(-24, Math.min(24, o.shift)) * 100) / 100, ...(drift ? { drift } : {}), ...(time ? { time } : {}), ...(formant ? { formant } : {}) }];
     }).slice(0, MAX_TUNE);
     if (tune.length) audio.tune = tune;
   }
