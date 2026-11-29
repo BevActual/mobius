@@ -49,8 +49,8 @@ jobs:
       - name: Start each once
         working-directory: ${{ runner.temp }}/src
         run: |
-          # moss-tts-server says how it is used and exits cleanly.
-          moss/build/moss-tts-server --help > moss-help.txt
+          # moss-tts-server says how it is used (on stderr) and exits cleanly.
+          moss/build/moss-tts-server --help > moss-help.txt 2>&1
           grep -q -- '--model' moss-help.txt
           # ace-server starts with no models and answers /health.
           mkdir -p empty
