@@ -3,6 +3,12 @@
  * instrument, in order. The engine applies them as the song loads (crates/mobius-audio/src/midifx.rs), so the notes as
  * written stay in the song; keys played on the track go through them too.
  *
+ * - `arp` (30.1): the notes held played one after another every `rate` beats (1/64 to 4) in `style` order, each `gate`
+ *   (0.01 to 2) of a step long; `hold` keeps the last ones going until new ones come; `offset` (0 to 16) starts that many
+ *   notes in; `steps` (0 to 8) plays the pattern again `distance` semitones (±48) further each time; `repeats` (0: on
+ *   and on, to 16) plays it that many times; `retrigger` starts it again on a new note or every `interval` beats; with
+ *   `velocity`, each run moves to `target` (0 to 127) over `decay` ms (0 to 60000), again on each retrigger with
+ *   `velRetrigger`. Keys played live pass through it as played.
  * - `chord` (30.3): up to six `shifts` (±36 semitones, each at a share of the note's velocity, 0.01 to 2), strummed
  *   `strum` ms apart (±400: up from the note, or down when negative), with a `crescendo` (-1 to 1) along the strum.
  * - `length` (30.4, Note On mode): every note `length` beats times `gate` (0.01 to 2); `keyScale` (-1 to 1) makes
@@ -19,10 +25,11 @@
  * Each has `on` (false: passed by).
  */
 
-export type MidiEffectKind = 'chord' | 'length' | 'pitch' | 'random' | 'scale' | 'velocity';
-export const MIDI_EFFECT_KINDS: readonly MidiEffectKind[] = ['chord', 'length', 'pitch', 'random', 'scale', 'velocity'];
-export const MIDI_EFFECT_NAMES: Record<MidiEffectKind, string> = { chord: 'Chord', length: 'Note Length', pitch: 'Pitch', random: 'Random', scale: 'Scale', velocity: 'Velocity' };
+export type MidiEffectKind = 'arp' | 'chord' | 'length' | 'pitch' | 'random' | 'scale' | 'velocity';
+export const MIDI_EFFECT_KINDS: readonly MidiEffectKind[] = ['arp', 'chord', 'length', 'pitch', 'random', 'scale', 'velocity'];
+export const MIDI_EFFECT_NAMES: Record<MidiEffectKind, string> = { arp: 'Arpeggiator', chord: 'Chord', length: 'Note Length', pitch: 'Pitch', random: 'Random', scale: 'Scale', velocity: 'Velocity' };
 export const MIDI_EFFECT_DETAILS: Record<MidiEffectKind, string> = {
+  arp: 'Plays the notes held one after another, in a pattern',
   chord: 'Plays up to six more notes with each one, strummed or together',
   length: 'Sets how long every note lasts',
   pitch: 'Moves notes up or down, and keeps them in a range',
@@ -36,9 +43,17 @@ export const MAX_MIDI_EFFECTS = 8;
 export type RangeMode = 'block' | 'fold' | 'limit';
 export type RandomSign = 'add' | 'sub' | 'bi';
 export type VelocityMode = 'clip' | 'gate' | 'fixed';
+export type ArpStyle = 'up' | 'down' | 'upDown' | 'downUp' | 'converge' | 'diverge' | 'pinkyUp' | 'thumbUp' | 'playOrder' | 'chordTrigger' | 'random' | 'randomOther' | 'randomOnce';
+export const ARP_STYLES: readonly ArpStyle[] = ['up', 'down', 'upDown', 'downUp', 'converge', 'diverge', 'pinkyUp', 'thumbUp', 'playOrder', 'chordTrigger', 'random', 'randomOther', 'randomOnce'];
+export const ARP_STYLE_NAMES: Record<ArpStyle, string> = {
+  up: 'Up', down: 'Down', upDown: 'UpDown', downUp: 'DownUp', converge: 'Converge', diverge: 'Diverge', pinkyUp: 'Pinky Up', thumbUp: 'Thumb Up',
+  playOrder: 'Play Order', chordTrigger: 'Chord Trigger', random: 'Random', randomOther: 'Random Other', randomOnce: 'Random Once',
+};
+export type ArpRetrigger = 'off' | 'note' | 'beat';
 export interface ChordShift { shift: number; velocity: number }
 
 export type MidiEffect =
+  | { kind: 'arp'; on: boolean; style: ArpStyle; rate: number; gate: number; hold: boolean; offset: number; steps: number; distance: number; repeats: number; retrigger: ArpRetrigger; interval: number; velocity: boolean; decay: number; target: number; velRetrigger: boolean }
   | { kind: 'chord'; on: boolean; shifts: ChordShift[]; strum: number; crescendo: number }
   | { kind: 'length'; on: boolean; length: number; gate: number; keyScale: number }
   | { kind: 'pitch'; on: boolean; pitch: number; lowest: number; range: number; mode: RangeMode }
@@ -78,6 +93,7 @@ export function keyScale(key: string): { base: number; notes: number[] } {
 /** A new MIDI effect of a kind, as it starts: a major triad, quarter notes, an octave up, and so on. `key` sets a Scale's. */
 export function newMidiEffect(kind: MidiEffectKind, key = 'C major'): MidiEffect {
   switch (kind) {
+    case 'arp': return { kind, on: true, style: 'up', rate: 0.25, gate: 1, hold: false, offset: 0, steps: 0, distance: 12, repeats: 0, retrigger: 'off', interval: 4, velocity: false, decay: 1000, target: 0, velRetrigger: false };
     case 'chord': return { kind, on: true, shifts: [{ shift: 4, velocity: 1 }, { shift: 7, velocity: 1 }], strum: 0, crescendo: 0 };
     case 'length': return { kind, on: true, length: 0.5, gate: 1, keyScale: 0 };
     case 'pitch': return { kind, on: true, pitch: 12, lowest: 0, range: 127, mode: 'block' };
@@ -106,6 +122,11 @@ export function readMidiEffects(v: unknown): MidiEffect[] | undefined {
     const on = e.on !== false;
     const n = (k: string, lo: number, hi: number, whole = false) => num(e[k], lo, hi, d[k] as number, whole);
     switch (kind) {
+      case 'arp': return [{
+        kind, on, style: pick(e.style, ARP_STYLES, 'up'), rate: n('rate', 1 / 64, 4), gate: n('gate', 0.01, 2), hold: e.hold === true, offset: n('offset', 0, 16, true),
+        steps: n('steps', 0, 8, true), distance: n('distance', -48, 48, true), repeats: n('repeats', 0, 16, true), retrigger: pick(e.retrigger, ['off', 'note', 'beat'], 'off'),
+        interval: n('interval', 1 / 16, 64), velocity: e.velocity === true, decay: n('decay', 0, 60000), target: n('target', 0, 127, true), velRetrigger: e.velRetrigger === true,
+      }];
       case 'chord': {
         const shifts = (Array.isArray(e.shifts) ? e.shifts : []).slice(0, 6).flatMap((s): ChordShift[] => {
           if (!s || typeof s !== 'object') return [];

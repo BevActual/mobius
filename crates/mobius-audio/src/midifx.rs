@@ -1,7 +1,8 @@
 //! MIDI effects (Live 12 manual, 30 "Live MIDI Effect Reference"): what a track's notes go through before its
-//! instrument. Each changes the notes, not the sound: Chord (30.3) adds notes above or below each one, Note Length
-//! (30.4) sets how long they last, Pitch (30.5) moves them and keeps them in a range, Random (30.6) moves some by
-//! chance, Scale (30.7) puts them in a scale, and Velocity (30.8) reshapes how hard they play.
+//! instrument. Each changes the notes, not the sound: Arpeggiator (30.1) plays held notes one at a time, Chord (30.3)
+//! adds notes above or below each one, Note Length (30.4) sets how long they last, Pitch (30.5) moves them and keeps
+//! them in a range, Random (30.6) moves some by chance, Scale (30.7) puts them in a scale, and Velocity (30.8) reshapes
+//! how hard they play.
 //!
 //! They are applied to the notes when a song is loaded, as grooves are: the notes as written stay in the file. A
 //! note's random roll is the same each time it comes round ([`crate::groove::roll`]). Keys played live go through the
@@ -18,6 +19,7 @@ pub const MAX_MIDI_FX: usize = 8;
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum MidiFx {
+    Arp(Arp),
     Chord(Chord),
     Length(Length),
     Pitch(Pitch),
@@ -213,6 +215,247 @@ fn top_vel() -> f64 {
     127.0
 }
 
+/// The order an Arpeggiator plays the held notes in (30.1 Style).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum ArpStyle {
+    /// Lowest to highest.
+    #[default]
+    Up,
+    /// Highest to lowest.
+    Down,
+    /// Up then down, the ends once.
+    UpDown,
+    /// Down then up, the ends once.
+    DownUp,
+    /// From the outside in: lowest, highest, second lowest, second highest...
+    Converge,
+    /// From the middle out.
+    Diverge,
+    /// Each note up from the lowest, with the highest between them.
+    PinkyUp,
+    /// Each note up from the second lowest, with the lowest between them.
+    ThumbUp,
+    /// In the order they were played.
+    PlayOrder,
+    /// All of them at once, as a chord, on every step.
+    ChordTrigger,
+    /// One at random on each step.
+    Random,
+    /// At random, but none twice before all the others have played.
+    RandomOther,
+    /// One random order, kept until the notes held change.
+    RandomOnce,
+}
+
+/// When an Arpeggiator starts its pattern again (30.1 Retrigger): never, on each new note, or every `interval` beats.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum Retrigger {
+    #[default]
+    Off,
+    Note,
+    Beat,
+}
+
+/// Arpeggiator (30.1): the notes held, played one after another every `rate` beats in `style` order, each `gate`
+/// (0.01 to 2) of a step long. `hold` keeps the last notes playing after they end until new ones come; `offset` starts
+/// the pattern that many notes in; `steps` (0 to 8) plays it again `distance` semitones (±48) further each time;
+/// `repeats` plays the whole pattern that many times (0: on and on) until it is retriggered. With `velocity` on, each
+/// run moves from the note's velocity to `target` (0 to 127) over `decay` ms, and `vel_retrigger` starts that again on
+/// each retrigger.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Arp {
+    #[serde(default = "on")]
+    pub on: bool,
+    #[serde(default)]
+    pub style: ArpStyle,
+    #[serde(default = "sixteenth")]
+    pub rate: f64,
+    #[serde(default = "full")]
+    pub gate: f64,
+    #[serde(default)]
+    pub hold: bool,
+    #[serde(default)]
+    pub offset: u32,
+    #[serde(default)]
+    pub steps: u32,
+    #[serde(default = "octave")]
+    pub distance: i32,
+    #[serde(default)]
+    pub repeats: u32,
+    #[serde(default)]
+    pub retrigger: Retrigger,
+    #[serde(default = "bar")]
+    pub interval: f64,
+    #[serde(default)]
+    pub velocity: bool,
+    #[serde(default = "second")]
+    pub decay: f64,
+    #[serde(default)]
+    pub target: f64,
+    #[serde(default)]
+    pub vel_retrigger: bool,
+}
+
+fn sixteenth() -> f64 {
+    0.25
+}
+fn octave() -> i32 {
+    12
+}
+fn bar() -> f64 {
+    4.0
+}
+fn second() -> f64 {
+    1000.0
+}
+
+/// The most steps an Arpeggiator plays in one clip.
+const MAX_ARP_STEPS: usize = 16_384;
+
+/// The held notes (by pitch, low to high, or as played for Play Order) in a style's order; `seed` picks a random order.
+fn arp_order(style: ArpStyle, held: &[Note], seed: f64) -> Vec<Note> {
+    let mut low: Vec<Note> = held.to_vec();
+    low.sort_by_key(|n| n.pitch);
+    let n = low.len();
+    let shuffled = |seed: f64| {
+        let mut v = low.clone();
+        v.sort_by(|a, b| crate::groove::roll(a.pitch, seed).total_cmp(&crate::groove::roll(b.pitch, seed)));
+        v
+    };
+    match style {
+        ArpStyle::Up | ArpStyle::ChordTrigger | ArpStyle::Random => low,
+        ArpStyle::Down => low.into_iter().rev().collect(),
+        ArpStyle::UpDown => low.iter().chain(low.iter().rev().skip(1).take(n.saturating_sub(2))).copied().collect(),
+        ArpStyle::DownUp => low.iter().rev().chain(low.iter().skip(1).take(n.saturating_sub(2))).copied().collect(),
+        ArpStyle::Converge | ArpStyle::Diverge => {
+            let mut out = Vec::with_capacity(n);
+            let (mut a, mut b) = (0usize, n);
+            while a < b {
+                out.push(low[a]);
+                a += 1;
+                if a < b {
+                    b -= 1;
+                    out.push(low[b]);
+                }
+            }
+            if style == ArpStyle::Diverge {
+                out.reverse();
+            }
+            out
+        }
+        ArpStyle::PinkyUp => match low.split_last() {
+            Some((top, rest)) if !rest.is_empty() => rest.iter().flat_map(|x| [*x, *top]).collect(),
+            _ => low,
+        },
+        ArpStyle::ThumbUp => match low.split_first() {
+            Some((bottom, rest)) if !rest.is_empty() => rest.iter().flat_map(|x| [*x, *bottom]).collect(),
+            _ => low,
+        },
+        ArpStyle::PlayOrder => {
+            let mut v = held.to_vec();
+            v.sort_by(|a, b| a.start.total_cmp(&b.start).then(a.pitch.cmp(&b.pitch)));
+            v
+        }
+        ArpStyle::RandomOther | ArpStyle::RandomOnce => shuffled(seed),
+    }
+}
+
+/// Notes through an Arpeggiator (30.1): on each step of its rate, the notes held then (with Hold, the last ones held
+/// until new ones come), one at a time in its style's order, transposed by its steps.
+fn arp(a: &Arp, notes: &[Note], seconds_per_beat: f64, span: f64) -> Vec<Note> {
+    let rate = a.rate.clamp(1.0 / 64.0, 4.0);
+    let gate = a.gate.clamp(0.01, 2.0);
+    let steps = a.steps.min(8) as usize + 1;
+    let distance = a.distance.clamp(-48, 48);
+    let last = notes.iter().map(|n| n.start + n.length).fold(0.0, f64::max);
+    let end = if a.hold && span.is_finite() { span.max(last) } else { last };
+    let mut out = Vec::new();
+    let (mut idx, mut run_start, mut vel_start) = (0usize, 0.0, 0.0);
+    let mut was: Vec<(u8, u64)> = Vec::new();
+    let mut kept: Vec<Note> = Vec::new();
+    let mut last_step = f64::NEG_INFINITY;
+    for k in 0..MAX_ARP_STEPS {
+        let t = k as f64 * rate;
+        if t >= end - 1e-9 {
+            break;
+        }
+        let sounding: Vec<Note> = notes.iter().filter(|n| n.start <= t + 1e-9 && t < n.start + n.length - 1e-9).copied().collect();
+        let held = if !sounding.is_empty() {
+            kept.clone_from(&sounding);
+            sounding
+        } else if a.hold {
+            kept.clone()
+        } else {
+            Vec::new()
+        };
+        if held.is_empty() {
+            was.clear();
+            idx = 0;
+            last_step = t;
+            continue;
+        }
+        let key: Vec<(u8, u64)> = held.iter().map(|n| (n.pitch, n.start.to_bits())).collect();
+        let fresh = held.iter().any(|n| n.start > last_step + 1e-9);
+        let changed = key != was;
+        let beat = a.retrigger == Retrigger::Beat && {
+            let i = a.interval.clamp(1.0 / 16.0, 64.0);
+            let r = t / i;
+            (r - r.round()).abs() < 1e-6
+        };
+        let started = was.is_empty();
+        let retrigger = started || (a.retrigger == Retrigger::Note && fresh) || beat;
+        if retrigger {
+            idx = 0;
+            run_start = t;
+            if started || a.vel_retrigger {
+                vel_start = t;
+            }
+        }
+        if changed {
+            run_start = if a.style == ArpStyle::RandomOnce { t } else { run_start };
+        }
+        was = key;
+        last_step = t;
+        let order = arp_order(a.style, &held, if a.style == ArpStyle::RandomOnce { run_start } else { t });
+        let n = order.len();
+        let whole = n * steps;
+        let at = idx + a.offset as usize;
+        idx += 1;
+        if a.repeats > 0 && at - a.offset as usize >= whole * a.repeats as usize {
+            continue;
+        }
+        let pos = at % whole;
+        let lift = distance * (pos / n) as i32;
+        let picked: Vec<Note> = match a.style {
+            ArpStyle::ChordTrigger => order.clone(),
+            ArpStyle::Random => vec![order[((crate::groove::roll(n as u8, t) * n as f64) as usize).min(n - 1)]],
+            ArpStyle::RandomOther => arp_order(a.style, &held, (at / n) as f64 + run_start).get(pos % n).copied().into_iter().collect(),
+            _ => vec![order[pos % n]],
+        };
+        for src in picked {
+            let pitch = i32::from(src.pitch) + lift;
+            if !(0..=127).contains(&pitch) {
+                continue;
+            }
+            let velocity = if a.velocity {
+                let ms = (t - vel_start) * seconds_per_beat * 1000.0;
+                let frac = if a.decay <= 0.0 { 1.0 } else { (ms / a.decay.clamp(0.0, 60_000.0)).min(1.0) };
+                src.velocity + (a.target.clamp(0.0, 127.0) / 127.0 - src.velocity) * frac
+            } else {
+                src.velocity
+            };
+            if velocity < 0.5 / 127.0 {
+                continue;
+            }
+            out.push(Note { pitch: pitch as u8, start: t, length: rate * gate, velocity: velocity.min(1.0), chance: src.chance, repeat: 0, from: None });
+        }
+    }
+    out
+}
+
 /// A track's MIDI effects from the file: the ones Music knows, in order, at most [`MAX_MIDI_FX`]; one it can't read is
 /// left out rather than failing the song.
 #[must_use]
@@ -223,6 +466,7 @@ pub fn read(values: &[serde_json::Value]) -> Vec<MidiFx> {
 impl MidiFx {
     fn on(&self) -> bool {
         match self {
+            MidiFx::Arp(a) => a.on,
             MidiFx::Chord(c) => c.on,
             MidiFx::Length(l) => l.on,
             MidiFx::Pitch(p) => p.on,
@@ -236,6 +480,8 @@ impl MidiFx {
 /// One note through one effect: the notes that come out (none, one, or a chord). `seconds_per_beat` times a strum.
 fn one(fx: &MidiFx, n: &Note, seconds_per_beat: f64, nth: usize) -> Vec<Note> {
     match fx {
+        // The Arpeggiator plays held notes over time ([`arp`]); one at a time, a note passes.
+        MidiFx::Arp(_) => vec![*n],
         MidiFx::Chord(c) => chord(c, n, seconds_per_beat),
         MidiFx::Length(l) => {
             let scale = 2f64.powf(-l.key_scale.clamp(-1.0, 1.0) * (f64::from(n.pitch) - 60.0) / 24.0);
@@ -367,20 +613,24 @@ fn velocity(v: &Velocity, n: &Note) -> Option<f64> {
 }
 
 /// Notes through a track's MIDI effects in order, each effect taking what the one before let out; sorted by start.
+/// `span` is how many beats the notes go round in (a clip's length), where a held Arpeggiator stops.
 #[must_use]
-pub fn apply(fx: &[MidiFx], notes: &[Note], seconds_per_beat: f64) -> Vec<Note> {
+pub fn apply(fx: &[MidiFx], notes: &[Note], seconds_per_beat: f64, span: f64) -> Vec<Note> {
     let mut out: Vec<Note> = notes.to_vec();
     for f in fx.iter().filter(|f| f.on()) {
         let mut sorted = out;
         sorted.sort_by(|a, b| a.start.total_cmp(&b.start).then(a.pitch.cmp(&b.pitch)));
-        out = sorted.iter().enumerate().flat_map(|(i, n)| one(f, n, seconds_per_beat, i)).collect();
+        out = match f {
+            MidiFx::Arp(a) => arp(a, &sorted, seconds_per_beat, span),
+            _ => sorted.iter().enumerate().flat_map(|(i, n)| one(f, n, seconds_per_beat, i)).collect(),
+        };
     }
     out.sort_by(|a, b| a.start.total_cmp(&b.start).then(a.pitch.cmp(&b.pitch)));
     out
 }
 
 /// A key pressed live through the effects: the pitches and velocities to sound. A strum plays at once, and Note
-/// Length leaves it held until it is lifted. `count` is how many keys came before, for Random's turns.
+/// Length leaves it held until it is lifted, and the Arpeggiator passes it as played. `count` is how many keys came before, for Random's turns.
 #[must_use]
 pub fn live(fx: &[MidiFx], pitch: u8, velocity: f64, count: usize) -> Vec<(u8, f64)> {
     let start = count as f64 * 0.37;
@@ -415,21 +665,21 @@ mod tests {
     #[test]
     fn chord_adds_its_shifts_once_each_and_strums_them_up_or_down() {
         let c = fx(r#"[{"kind":"chord","shifts":[{"shift":4},{"shift":7,"velocity":0.5},{"shift":4}]}]"#);
-        let out = apply(&c, &[note(60, 0.0, 0.8)], 0.5);
+        let out = apply(&c, &[note(60, 0.0, 0.8)], 0.5, 16.0);
         assert_eq!(pitches(&out), vec![60, 64, 67]);
         assert!((out[2].velocity - 0.4).abs() < 1e-9);
         assert!(out.iter().all(|n| n.start == 0.0));
         // 100 ms apart at 120 bpm is a fifth of a beat; negative strums from the top down.
-        let up = apply(&fx(r#"[{"kind":"chord","shifts":[{"shift":4},{"shift":7}],"strum":100}]"#), &[note(60, 0.0, 0.8)], 0.5);
+        let up = apply(&fx(r#"[{"kind":"chord","shifts":[{"shift":4},{"shift":7}],"strum":100}]"#), &[note(60, 0.0, 0.8)], 0.5, 16.0);
         assert_eq!(up.iter().map(|n| (n.pitch, (n.start * 10.0).round() / 10.0)).collect::<Vec<_>>(), vec![(60, 0.0), (64, 0.2), (67, 0.4)]);
-        let down = apply(&fx(r#"[{"kind":"chord","shifts":[{"shift":4},{"shift":7}],"strum":-100}]"#), &[note(60, 0.0, 0.8)], 0.5);
+        let down = apply(&fx(r#"[{"kind":"chord","shifts":[{"shift":4},{"shift":7}],"strum":-100}]"#), &[note(60, 0.0, 0.8)], 0.5, 16.0);
         assert_eq!(down.iter().map(|n| (n.pitch, (n.start * 10.0).round() / 10.0)).collect::<Vec<_>>(), vec![(67, 0.0), (64, 0.2), (60, 0.4)]);
     }
 
     #[test]
     fn pitch_moves_notes_and_blocks_folds_or_limits_them_to_its_range() {
         let notes = [note(48, 0.0, 0.8), note(60, 1.0, 0.8), note(84, 2.0, 0.8)];
-        let at = |mode: &str| pitches(&apply(&fx(&format!(r#"[{{"kind":"pitch","pitch":2,"lowest":48,"range":24,"mode":"{mode}"}}]"#)), &notes, 0.5));
+        let at = |mode: &str| pitches(&apply(&fx(&format!(r#"[{{"kind":"pitch","pitch":2,"lowest":48,"range":24,"mode":"{mode}"}}]"#)), &notes, 0.5, 16.0));
         assert_eq!(at("block"), vec![50, 62]);
         assert_eq!(at("fold"), vec![50, 62, 62]);
         assert_eq!(at("limit"), vec![50, 62, 72]);
@@ -439,15 +689,15 @@ mod tests {
     fn scale_puts_notes_on_the_scale_note_at_or_below_them_and_transposes() {
         // A minor: C# goes to C, F# to F, G# to G.
         let a_minor = fx(r#"[{"kind":"scale","base":9,"notes":[0,2,3,5,7,8,10]}]"#);
-        assert_eq!(pitches(&apply(&a_minor, &[note(61, 0.0, 0.8), note(66, 1.0, 0.8), note(68, 2.0, 0.8), note(69, 3.0, 0.8)], 0.5)), vec![60, 65, 67, 69]);
+        assert_eq!(pitches(&apply(&a_minor, &[note(61, 0.0, 0.8), note(66, 1.0, 0.8), note(68, 2.0, 0.8), note(69, 3.0, 0.8)], 0.5, 16.0)), vec![60, 65, 67, 69]);
         let up = fx(r#"[{"kind":"scale","base":0,"transpose":7,"lowest":60,"range":12}]"#);
-        assert_eq!(pitches(&apply(&up, &[note(59, 0.0, 0.8), note(61, 1.0, 0.8)], 0.5)), vec![59, 67]);
+        assert_eq!(pitches(&apply(&up, &[note(59, 0.0, 0.8), note(61, 1.0, 0.8)], 0.5, 16.0)), vec![59, 67]);
     }
 
     #[test]
     fn velocity_reshapes_gates_and_fixes_how_hard_notes_play() {
         let notes = [note(60, 0.0, 20.0 / 127.0), note(62, 1.0, 64.0 / 127.0), note(64, 2.0, 1.0)];
-        let vel = |json: &str| apply(&fx(json), &notes, 0.5).iter().map(|n| (n.velocity * 127.0).round()).collect::<Vec<_>>();
+        let vel = |json: &str| apply(&fx(json), &notes, 0.5, 16.0).iter().map(|n| (n.velocity * 127.0).round()).collect::<Vec<_>>();
         assert_eq!(vel(r#"[{"kind":"velocity","outLo":40,"outHi":100}]"#), vec![49.0, 70.0, 100.0]);
         assert_eq!(vel(r#"[{"kind":"velocity","lowest":40,"range":87,"mode":"gate"}]"#), vec![36.0, 127.0]);
         assert_eq!(vel(r#"[{"kind":"velocity","mode":"fixed","outHi":90}]"#), vec![90.0, 90.0, 90.0]);
@@ -462,15 +712,15 @@ mod tests {
     fn random_moves_notes_by_chance_the_same_each_time_round_and_length_sets_lengths() {
         let notes: Vec<Note> = (0..64).map(|k| note(60, f64::from(k) * 0.5, 0.8)).collect();
         let r = fx(r#"[{"kind":"random","chance":0.5,"choices":2,"interval":12,"sign":"add"}]"#);
-        let a = apply(&r, &notes, 0.5);
-        assert_eq!(pitches(&a), pitches(&apply(&r, &notes, 0.5)));
+        let a = apply(&r, &notes, 0.5, 16.0);
+        assert_eq!(pitches(&a), pitches(&apply(&r, &notes, 0.5, 16.0)));
         let moved = a.iter().filter(|n| n.pitch != 60).count();
         assert!((16..=48).contains(&moved), "{moved}");
         assert!(a.iter().all(|n| [60, 72, 84].contains(&n.pitch)));
-        assert!(pitches(&apply(&fx(r#"[{"kind":"random","chance":1,"interval":7,"sign":"sub"}]"#), &notes[..4], 0.5)).iter().all(|&p| p == 53));
-        let alt = apply(&fx(r#"[{"kind":"random","chance":1,"choices":3,"interval":2,"alt":true}]"#), &notes[..4], 0.5);
+        assert!(pitches(&apply(&fx(r#"[{"kind":"random","chance":1,"interval":7,"sign":"sub"}]"#), &notes[..4], 0.5, 16.0)).iter().all(|&p| p == 53));
+        let alt = apply(&fx(r#"[{"kind":"random","chance":1,"choices":3,"interval":2,"alt":true}]"#), &notes[..4], 0.5, 16.0);
         assert_eq!(pitches(&alt), vec![62, 64, 66, 62]);
-        let len = apply(&fx(r#"[{"kind":"length","length":0.5,"gate":0.5}]"#), &notes[..1], 0.5);
+        let len = apply(&fx(r#"[{"kind":"length","length":0.5,"gate":0.5}]"#), &notes[..1], 0.5, 16.0);
         assert!((len[0].length - 0.25).abs() < 1e-9);
     }
 
@@ -488,7 +738,67 @@ mod tests {
     fn effects_run_in_order_skip_when_off_and_play_live_keys() {
         let chain = fx(r#"[{"kind":"chord","shifts":[{"shift":7}]},{"kind":"pitch","pitch":12,"on":false},{"kind":"pitch","pitch":-12},{"kind":"unknown"}]"#);
         assert_eq!(chain.len(), 3);
-        assert_eq!(pitches(&apply(&chain, &[note(60, 0.0, 0.8)], 0.5)), vec![48, 55]);
+        assert_eq!(pitches(&apply(&chain, &[note(60, 0.0, 0.8)], 0.5, 4.0)), vec![48, 55]);
         assert_eq!(live(&chain, 60, 0.8, 0), vec![(48, 0.8), (55, 0.8)]);
+    }
+    fn held(pitches: &[u8], start: f64, length: f64) -> Vec<Note> {
+        pitches.iter().map(|&p| Note { length, ..note(p, start, 0.8) }).collect()
+    }
+
+    #[test]
+    fn arpeggiator_plays_held_notes_one_by_one_in_its_style_order() {
+        let chord = held(&[64, 60, 67], 0.0, 1.0);
+        let style = |s: &str| pitches(&apply(&fx(&format!(r#"[{{"kind":"arp","style":"{s}"}}]"#)), &chord, 0.5, 4.0));
+        assert_eq!(style("up"), vec![60, 64, 67, 60]);
+        assert_eq!(style("down"), vec![67, 64, 60, 67]);
+        assert_eq!(style("upDown"), vec![60, 64, 67, 64]);
+        assert_eq!(style("converge"), vec![60, 67, 64, 60]);
+        assert_eq!(style("diverge"), vec![64, 67, 60, 64]);
+        assert_eq!(style("pinkyUp"), vec![60, 67, 64, 67]);
+        assert_eq!(style("thumbUp"), vec![64, 60, 67, 60]);
+        assert_eq!(style("chordTrigger").len(), 12);
+        let played = vec![Note { length: 1.0, ..note(67, 0.0, 0.8) }, Note { length: 0.9, ..note(60, 0.1, 0.8) }];
+        assert_eq!(pitches(&apply(&fx(r#"[{"kind":"arp","style":"playOrder","rate":0.5}]"#), &played, 0.5, 4.0)), vec![67, 60]);
+        // Each step is a rate long times the gate, on the beat grid.
+        let a = apply(&fx(r#"[{"kind":"arp","rate":0.5,"gate":0.5}]"#), &chord, 0.5, 4.0);
+        assert_eq!(a.iter().map(|n| (n.start, n.length)).collect::<Vec<_>>(), vec![(0.0, 0.25), (0.5, 0.25)]);
+        // Random Other plays every note once before any again.
+        let r = pitches(&apply(&fx(r#"[{"kind":"arp","style":"randomOther"}]"#), &held(&[60, 62, 64, 65], 0.0, 1.0), 0.5, 4.0));
+        let mut first = r.clone();
+        first.sort_unstable();
+        assert_eq!(first, vec![60, 62, 64, 65]);
+        let once = |s: &str| pitches(&apply(&fx(&format!(r#"[{{"kind":"arp","style":"{s}"}}]"#)), &held(&[60, 62, 64, 65], 0.0, 2.0), 0.5, 4.0));
+        assert_eq!(once("randomOnce")[..4], once("randomOnce")[4..]);
+        assert!(once("random").iter().all(|p| [60, 62, 64, 65].contains(p)));
+    }
+
+    #[test]
+    fn arpeggiator_transposes_repeats_offsets_holds_and_retriggers() {
+        let two = held(&[60, 64], 0.0, 2.0);
+        let run = |json: &str, notes: &[Note]| pitches(&apply(&fx(json), notes, 0.5, 4.0));
+        assert_eq!(run(r#"[{"kind":"arp","steps":2,"distance":12}]"#, &two), vec![60, 64, 72, 76, 84, 88, 60, 64]);
+        assert_eq!(run(r#"[{"kind":"arp","steps":1,"distance":-12,"offset":1}]"#, &two), vec![64, 48, 52, 60, 64, 48, 52, 60]);
+        assert_eq!(run(r#"[{"kind":"arp","repeats":1}]"#, &two), vec![60, 64]);
+        // Hold keeps the last notes going to the clip's end; without it they stop when let go.
+        let short = held(&[60, 64], 0.0, 0.5);
+        assert_eq!(run(r#"[{"kind":"arp"}]"#, &short).len(), 2);
+        assert_eq!(run(r#"[{"kind":"arp","hold":true}]"#, &short).len(), 16);
+        // A new note starts the pattern again with Note retrigger; Beat starts it every interval.
+        let mut more = held(&[60, 64], 0.0, 2.0);
+        more.push(Note { length: 1.25, ..note(67, 0.75, 0.8) });
+        assert_eq!(run(r#"[{"kind":"arp","retrigger":"note"}]"#, &more)[..5], [60, 64, 60, 60, 64]);
+        assert_eq!(run(r#"[{"kind":"arp","retrigger":"beat","interval":0.5}]"#, &held(&[60, 62, 64], 0.0, 1.0)), vec![60, 62, 60, 62]);
+    }
+
+    #[test]
+    fn arpeggiator_velocity_moves_to_its_target_and_then_later_effects_take_its_notes() {
+        let notes = held(&[60], 0.0, 4.0);
+        // 120 bpm: a sixteenth is 125 ms, so 500 ms decay reaches the target at the fifth step.
+        let v = apply(&fx(r#"[{"kind":"arp","velocity":true,"decay":500,"target":0}]"#), &notes, 0.5, 4.0);
+        assert_eq!(v.len(), 4);
+        assert!(v.windows(2).all(|w| w[1].velocity < w[0].velocity));
+        let chain = fx(r#"[{"kind":"arp","rate":1},{"kind":"pitch","pitch":12}]"#);
+        assert_eq!(pitches(&apply(&chain, &notes, 0.5, 4.0)), vec![72, 72, 72, 72]);
+        assert_eq!(live(&chain, 60, 0.8, 0), vec![(72, 0.8)]);
     }
 }
