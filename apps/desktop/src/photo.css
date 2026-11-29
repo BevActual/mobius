@@ -87,6 +87,13 @@
 .photo-page .photo-area[data-kind="below"] { border-top: 1.5px dashed white; }
 .photo-page .photo-area[data-kind="above"] { border-bottom: 1.5px dashed white; }
 .photo-page .photo-area[data-kind="ellipse"] { border: 1.5px dashed white; border-radius: 50%; }
+/* Retouch: the photo takes clicks; each spot filled is a white ring, the patch it came from a fainter dashed one. */
+.photo-page .photo-retouch { position: absolute; inset: 0; cursor: crosshair; touch-action: none; }
+.photo-page .photo-spot-at, .photo-page .photo-spot-from { position: absolute; border-radius: 50%; pointer-events: none; }
+.photo-page .photo-spot-at { border: 1.5px solid white; box-shadow: 0 0 0 1px color-mix(in srgb, black 35%, transparent); }
+.photo-page .photo-spot-from { border: 1px dashed color-mix(in srgb, white 70%, transparent); }
+.photo-page .photo-hint { margin: 0; color: var(--muted); font-size: var(--fs-sm); }
+
 /* The foot of the content: the photo's name and size, and whether it is edited (the original is always kept). */
 .photo-page .photo-info { position: absolute; left: 0; right: 0; bottom: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); margin: 0; height: var(--row-h); padding: 0 var(--sp-4); border-top: var(--hairline-w) solid var(--line); background: var(--paper); color: var(--muted); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .photo-page .photo-info span { overflow: hidden; text-overflow: ellipsis; }

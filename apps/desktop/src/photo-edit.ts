@@ -16,13 +16,25 @@
  *
  * `turns` are quarter turns to the left, `straighten` is degrees (-45 to 45), and `crop` is the part kept, from 0 to 1
  * across and down the turned and straightened picture. Areas are measured on the cropped picture.
+ *
+ * Optional `retouch` cleans up spots (dust, blemishes) first, before the geometry, as Photos' Retouch and Lightroom's
+ * Heal do: each spot is filled from a patch nearby, its colour matched to what is around the spot.
+ *
+ *     "retouch": [{ "x": 0.25, "y": 0.23, "r": 0.012, "sx": 0.28, "sy": 0.23 }]
+ *
+ * `x`, `y` (the spot) and `sx`, `sy` (the patch it is filled from) run from 0 to 1 across and down the photo as it
+ * came; `r` is the spot's radius as a share of the photo's longer side. Turning or cropping later leaves them on the
+ * same place in the picture.
  */
 export type AreaKind = 'all' | 'below' | 'above' | 'ellipse';
 export interface Area { kind: AreaKind; at: number; soft: number; cx: number; cy: number; rx: number; ry: number }
 export interface Adjustment { id: string; name: string; exposure: number; highlights: number; shadows: number; contrast: number; saturation: number; warmth: number; tint: number; vignette: number; hidden: boolean; area: Area }
 export interface Crop { x: number; y: number; w: number; h: number }
 export interface Geometry { turns: 0 | 1 | 2 | 3; flip: boolean; straighten: number; crop: Crop }
-export interface PhotoEdits { version: 1; adjustments: Adjustment[]; geometry?: Geometry }
+export interface Spot { x: number; y: number; r: number; sx: number; sy: number }
+export interface PhotoEdits { version: 1; adjustments: Adjustment[]; geometry?: Geometry; retouch?: Spot[] }
+/** The most spots one photo keeps. */
+export const MAX_SPOTS = 200;
 
 export const AMOUNTS = ['exposure', 'highlights', 'shadows', 'contrast', 'saturation', 'warmth', 'tint', 'vignette'] as const;
 export type Amount = (typeof AMOUNTS)[number];
@@ -76,8 +88,17 @@ export function parseEdits(text: string | null): PhotoEdits {
     };
   });
   const geometry = parseGeometry(obj(raw).geometry);
-  return geometry ? { version: 1, adjustments, geometry } : { version: 1, adjustments };
+  const spots = (Array.isArray(obj(raw).retouch) ? (obj(raw).retouch as unknown[]) : []).slice(0, MAX_SPOTS).flatMap((v): Spot[] => {
+    const o = obj(v);
+    if (typeof o.x !== 'number' || typeof o.y !== 'number') return [];
+    const x = num(o.x, 0.5, 0, 1), y = num(o.y, 0.5, 0, 1);
+    return [{ x, y, r: num(o.r, 0.02, 0.001, 0.25), sx: num(o.sx, x, 0, 1), sy: num(o.sy, y, 0, 1) }];
+  });
+  return { version: 1, adjustments, ...(geometry ? { geometry } : {}), ...(spots.length > 0 ? { retouch: spots } : {}) };
 }
+
+/** Whether the photo has no edits at all. */
+export const unedited = (e: PhotoEdits): boolean => e.adjustments.length === 0 && isPlain(e.geometry) && !e.retouch?.length;
 
 /** Written with each adjustment on one line, its area only when it is not all of the photo. */
 export function writeEdits(edits: PhotoEdits): string {
@@ -92,7 +113,8 @@ export function writeEdits(edits: PhotoEdits): string {
   const body = edits.adjustments.map((a) => `    ${line(a)}`).join(',\n');
   const g = edits.geometry;
   const geo = g && !isPlain(g) ? `,\n  "geometry": ${JSON.stringify({ turns: g.turns, flip: g.flip, straighten: g.straighten, crop: g.crop })}` : '';
-  return `{\n  "version": 1,\n  "adjustments": [${body ? `\n${body}\n  ` : ''}]${geo}\n}\n`;
+  const spots = edits.retouch?.length ? `,\n  "retouch": [\n${edits.retouch.map((p) => `    ${JSON.stringify({ x: p.x, y: p.y, r: p.r, sx: p.sx, sy: p.sy })}`).join(',\n')}\n  ]` : '';
+  return `{\n  "version": 1,\n  "adjustments": [${body ? `\n${body}\n  ` : ''}]${geo}${spots}\n}\n`;
 }
 
 const smooth = (e0: number, e1: number, x: number) => { if (e1 <= e0) return x >= e1 ? 1 : 0; const t = clamp((x - e0) / (e1 - e0), 0, 1); return t * t * (3 - 2 * t); };
@@ -239,3 +261,124 @@ export function withFilter(edits: PhotoEdits, filter: FilterId | null): PhotoEdi
 }
 export const filterOf = (edits: PhotoEdits): FilterId | null =>
   FILTERS.find((f) => edits.adjustments.some((a) => a.id === FILTER_ID && a.name === f.name))?.id ?? null;
+
+// Retouch: where a point on the edited picture is on the photo as it came, and back, and filling a spot.
+
+/** Turns (x, y) by `a` radians, as a canvas's rotate does. */
+const turn = (x: number, y: number, a: number): [number, number] => [x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a)];
+
+/**
+ * Where a point of the edited picture (`u`, `v` from 0 to 1 across and down it, cropped) is on the photo as it came
+ * (`width` × `height`), from 0 to 1 across and down: undoing the crop, straightening, flip and turns.
+ */
+export function toSource(g: Geometry, width: number, height: number, u: number, v: number): [number, number] {
+  const [fw, fh] = turnedSize(width, height, g.turns);
+  const s = coverScale(fw, fh, g.straighten);
+  let x = (g.crop.x + u * g.crop.w) * fw - fw / 2, y = (g.crop.y + v * g.crop.h) * fh - fh / 2;
+  [x, y] = turn(x, y, (-g.straighten * Math.PI) / 180);
+  x /= g.flip ? -s : s; y /= s;
+  [x, y] = turn(x, y, (g.turns * Math.PI) / 2);
+  return [(x + width / 2) / width, (y + height / 2) / height];
+}
+
+/** Where a point of the photo as it came is on the edited picture: the other way from `toSource`. */
+export function fromSource(g: Geometry, width: number, height: number, x: number, y: number): [number, number] {
+  const [fw, fh] = turnedSize(width, height, g.turns);
+  const s = coverScale(fw, fh, g.straighten);
+  let px = x * width - width / 2, py = y * height - height / 2;
+  [px, py] = turn(px, py, (-g.turns * Math.PI) / 2);
+  px *= g.flip ? -s : s; py *= s;
+  [px, py] = turn(px, py, (g.straighten * Math.PI) / 180);
+  return [((px + fw / 2) / fw - g.crop.x) / g.crop.w, ((py + fh / 2) / fh - g.crop.y) / g.crop.h];
+}
+
+/** The mean colour of the ring from `r` to `1.5 r` around (cx, cy), in pixels, and how many pixels it took. */
+function ringMean(data: Uint8ClampedArray, width: number, height: number, cx: number, cy: number, r: number): [number, number, number, number] {
+  let sr = 0, sg = 0, sb = 0, n = 0;
+  const outer = r * 1.5, step = Math.max(1, Math.floor(r / 6));
+  for (let y = Math.floor(cy - outer); y <= cy + outer; y += step) {
+    for (let x = Math.floor(cx - outer); x <= cx + outer; x += step) {
+      const d = Math.hypot(x - cx, y - cy);
+      if (d < r || d > outer || x < 0 || y < 0 || x >= width || y >= height) continue;
+      const i = (y * width + x) * 4;
+      sr += data[i]!; sg += data[i + 1]!; sb += data[i + 2]!; n++;
+    }
+  }
+  return n ? [sr / n, sg / n, sb / n, n] : [0, 0, 0, 0];
+}
+
+/** How unlike the patch around (ax, ay) is to the one around (bx, by), pixel by pixel over a disc of `r`. */
+function unlike(data: Uint8ClampedArray, width: number, height: number, ax: number, ay: number, bx: number, by: number, r: number): number {
+  let sum = 0, n = 0;
+  const step = Math.max(1, Math.floor(r / 5));
+  for (let dy = -r * 1.5; dy <= r * 1.5; dy += step) {
+    for (let dx = -r * 1.5; dx <= r * 1.5; dx += step) {
+      const d = Math.hypot(dx, dy);
+      // Only around the spot: the spot itself is what is being got rid of.
+      if (d < r || d > r * 1.5) continue;
+      const a = (Math.round(ay + dy) * width + Math.round(ax + dx)) * 4, b = (Math.round(by + dy) * width + Math.round(bx + dx)) * 4;
+      if (ax + dx < 0 || ay + dy < 0 || ax + dx >= width || ay + dy >= height) continue;
+      for (let c = 0; c < 3; c++) sum += (data[a + c]! - data[b + c]!) ** 2;
+      n++;
+    }
+  }
+  return n ? sum / n : Infinity;
+}
+
+/**
+ * The patch to fill a spot at (x, y) of radius `r` (all in pixels) from: of the places around it, a spot's width or
+ * two away and wholly inside the picture, the one whose surroundings look most like the spot's.
+ */
+export function pickSource(data: Uint8ClampedArray, width: number, height: number, x: number, y: number, r: number): [number, number] {
+  let best: [number, number] = [x, y], score = Infinity;
+  for (const k of [2.4, 3.4]) {
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * Math.PI * 2;
+      const sx = x + Math.cos(a) * r * k, sy = y + Math.sin(a) * r * k;
+      if (sx - r * 1.5 < 0 || sy - r * 1.5 < 0 || sx + r * 1.5 >= width || sy + r * 1.5 >= height) continue;
+      const u = unlike(data, width, height, x, y, sx, sy, r);
+      if (u < score) { score = u; best = [sx, sy]; }
+    }
+  }
+  return best;
+}
+
+/**
+ * Fills each spot of `spots` (as the edits keep them) in RGBA pixels of the photo as it came (`width` × `height`), in
+ * place: the patch is copied over, its colour moved to match what is around the spot, and blended in at its edge.
+ */
+export function heal(data: Uint8ClampedArray, width: number, height: number, spots: readonly Spot[]): void {
+  const long = Math.max(width, height);
+  for (const p of spots) {
+    const r = Math.max(1, p.r * long);
+    const cx = p.x * (width - 1), cy = p.y * (height - 1), sx = p.sx * (width - 1), sy = p.sy * (height - 1);
+    const [tr, tg, tb, tn] = ringMean(data, width, height, cx, cy, r);
+    const [qr, qg, qb, qn] = ringMean(data, width, height, sx, sy, r);
+    const shift = tn && qn ? [tr - qr, tg - qg, tb - qb] : [0, 0, 0];
+    const outer = r * 1.3;
+    const x0 = Math.max(0, Math.floor(cx - outer)), x1 = Math.min(width - 1, Math.ceil(cx + outer));
+    const y0 = Math.max(0, Math.floor(cy - outer)), y1 = Math.min(height - 1, Math.ceil(cy + outer));
+    // The patch read into a copy first, so a patch that overlaps its own spot doesn't copy what it has just written.
+    const side = x1 - x0 + 1, rows = y1 - y0 + 1, dx = Math.round(sx - cx), dy = Math.round(sy - cy);
+    const from = new Float32Array(side * rows * 3).fill(-1);
+    for (let y = 0; y < rows; y++) {
+      for (let x = 0; x < side; x++) {
+        const fx = x0 + x + dx, fy = y0 + y + dy;
+        if (fx < 0 || fy < 0 || fx >= width || fy >= height) continue;
+        const j = (fy * width + fx) * 4, o = (y * side + x) * 3;
+        from[o] = data[j]!; from[o + 1] = data[j + 1]!; from[o + 2] = data[j + 2]!;
+      }
+    }
+    for (let y = y0; y <= y1; y++) {
+      for (let x = x0; x <= x1; x++) {
+        const d = Math.hypot(x - cx, y - cy);
+        if (d > outer) continue;
+        const k = 1 - smooth(r * 0.75, outer, d);
+        const o = ((y - y0) * side + (x - x0)) * 3;
+        if (from[o]! < 0) continue;
+        const i = (y * width + x) * 4;
+        for (let c = 0; c < 3; c++) data[i + c] = data[i + c]! + (from[o + c]! + shift[c]! - data[i + c]!) * k;
+      }
+    }
+  }
+}
