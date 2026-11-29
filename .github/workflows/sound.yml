@@ -86,7 +86,10 @@ jobs:
           if ($p.ExitCode -ne 0) { throw "The CUDA installer exited with $($p.ExitCode)" }
           $cuda = "C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v$mm"
           if (-not (Test-Path "$cuda\bin\nvcc.exe")) { throw "nvcc is not in $cuda" }
+          # MSBuild's CUDA targets look for CUDA_PATH_V12_4 (as the full installer sets), and CMake is told the toolset.
           "CUDA_PATH=$cuda" >> $env:GITHUB_ENV
+          "CUDA_PATH_V$($mm -replace '\.', '_')=$cuda" >> $env:GITHUB_ENV
+          "CUDA_TOOLSET=cuda=$cuda" >> $env:GITHUB_ENV
           "$cuda\bin" >> $env:GITHUB_PATH
       - name: Install the Vulkan SDK ${{ env.VULKAN_VERSION }}
         if: ${{ matrix.backend == 'vulkan' }}
@@ -106,7 +109,7 @@ jobs:
         run: |
           if [ "${{ matrix.backend }}" = cuda ]; then
             # CUDA 12.4 predates the runner's newest MSVC; the compiler is told it may use it.
-            flags=(-DGGML_CUDA=ON "-DCMAKE_CUDA_FLAGS=-allow-unsupported-compiler")
+            flags=(-T "$CUDA_TOOLSET" -DGGML_CUDA=ON "-DCMAKE_CUDA_FLAGS=-allow-unsupported-compiler")
           else
             flags=(-DGGML_VULKAN=ON)
           fi
