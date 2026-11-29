@@ -1528,6 +1528,10 @@ pub struct Chain {
     order: Vec<Unit>,
     /// While the song plays, the beat at the next block's first sample and the beats a sample ([`Chain::set_clock`]).
     clock: Option<(f64, f64)>,
+    /// While its track's devices are shown (Live 12 manual, 23.2: meters between devices): the loudest sample coming
+    /// in, then after each of its devices and stacks in order, since last read ([`Chain::taps`]).
+    metered: bool,
+    taps: Vec<f32>,
 }
 
 /// A device or a stack of a chain, by its place in the chain's list of them.
@@ -1728,7 +1732,8 @@ impl Chain {
                 devices.push(d);
             }
         }
-        (!order.is_empty()).then_some(Chain { devices, stereo_out: stereo, sources, stacks, order, clock: None })
+        let taps = vec![0.0; order.len() + 1];
+        (!order.is_empty()).then_some(Chain { devices, stereo_out: stereo, sources, stacks, order, clock: None, metered: false, taps })
     }
 
     /// Whether what comes out has two channels (so the track's pan moves it as a stereo sound).
@@ -1764,6 +1769,31 @@ impl Chain {
         }
     }
 
+    /// Measures the level between its devices (or stops), for meters between them ([`Chain::taps`]).
+    pub fn meter(&mut self, on: bool) {
+        if self.metered != on {
+            self.metered = on;
+            self.taps.fill(0.0);
+        }
+    }
+
+    /// While metered, the loudest sample since last asked: coming in (`None`), then after each device or stack (by
+    /// its effect's [`fx_key`]) in the order they run; each starts again from silence.
+    pub fn taps(&mut self, mut tap: impl FnMut(Option<u64>, f32)) {
+        if !self.metered {
+            return;
+        }
+        for (i, peak) in self.taps.iter_mut().enumerate() {
+            let key = match i.checked_sub(1).and_then(|u| self.order.get(u)) {
+                None => None,
+                Some(Unit::Device(d)) => Some(self.devices[*d].key),
+                Some(Unit::Stack(k)) => Some(self.stacks[*k].key),
+            };
+            tap(key, *peak);
+            *peak = 0.0;
+        }
+    }
+
     /// The tracks keying its compressors (by id): [`Chain::process_keyed`] takes their levels in this order.
     #[must_use]
     pub fn sources(&self) -> &[String] {
@@ -1792,7 +1822,11 @@ impl Chain {
         while done < n {
             let m = (n - done).min(QUANTUM);
             let at = clock.map(|(beat, per)| (beat + done as f64 * per, per));
-            for &unit in &self.order {
+            let loudest = |l: &[f32], r: &[f32]| l.iter().chain(r).fold(0.0f32, |p, x| p.max(x.abs()));
+            if self.metered {
+                self.taps[0] = self.taps[0].max(loudest(&left[done..done + m], &right[done..done + m]));
+            }
+            for (u, &unit) in self.order.iter().enumerate() {
                 let (l, r) = (&mut left[done..done + m], &mut right[done..done + m]);
                 match unit {
                     Unit::Device(i) => {
@@ -1804,6 +1838,9 @@ impl Chain {
                         d.process(l, r, rate, key, at);
                     }
                     Unit::Stack(i) => self.stacks[i].process(l, r, rate, at),
+                }
+                if self.metered {
+                    self.taps[u + 1] = self.taps[u + 1].max(loudest(l, r));
                 }
             }
             done += m;

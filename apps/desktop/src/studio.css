@@ -564,3 +564,18 @@
 .studio-slot[data-recording] > .studio-clip-launch, .studio-slot[data-recording][data-playing] > .studio-clip-launch { background: var(--red); border-color: var(--red); color: var(--paper); }
 .studio-session-record svg circle { fill: currentColor; stroke: none; }
 .studio-session-record[aria-pressed="true"] { color: var(--red); }
+
+/* Meters between devices (Live 12, 23.2): a thin bar in the gap after the instrument and each effect, filled from the
+   bottom to the peak coming out of it while the song plays. Ink, as the Mixer's meters, never a colour of its own. */
+.studio-device .ui-device { position: relative; }
+.studio-device .ui-chain { padding-inline-end: var(--sp-2); }
+.studio-chain-meter {
+  position: absolute; top: calc(var(--device-head-h) + var(--sp-1)); bottom: var(--sp-2); right: calc(var(--sp-2) / -2 - 1.5px); width: 3px;
+  border-radius: 2px; background: var(--line-soft); overflow: hidden; pointer-events: none;
+}
+.studio-chain-meter-fill {
+  position: absolute; inset: 0; transform-origin: bottom; transform: scaleY(var(--level, 0)); background: var(--muted);
+}
+.studio-chain-meter[data-level='on'] .studio-chain-meter-fill { background: var(--ink); }
+.ui-device[data-collapsed] > .studio-chain-meter { top: var(--sp-1); }
+.studio-chain-meter[data-level='hot'] .studio-chain-meter-fill { background: var(--red); }

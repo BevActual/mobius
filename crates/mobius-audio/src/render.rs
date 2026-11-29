@@ -1270,6 +1270,22 @@ impl Renderer {
         }
     }
 
+    /// Measures the levels between the devices of the lane at `lane` (and of no other), or of none.
+    pub fn meter_chain(&mut self, lane: Option<usize>) {
+        for (i, l) in self.lanes.iter_mut().enumerate() {
+            if let Some(chain) = &mut l.chain {
+                chain.meter(lane == Some(i));
+            }
+        }
+    }
+
+    /// The levels between the devices of the lane at `lane` since last asked ([`crate::fx::Chain::taps`]).
+    pub fn chain_taps(&mut self, lane: usize, tap: impl FnMut(Option<u64>, f32)) {
+        if let Some(chain) = self.lanes.get_mut(lane).and_then(|l| l.chain.as_mut()) {
+            chain.taps(tap);
+        }
+    }
+
     /// The levels of the parts listened to on the lane at `lane` since last asked (see [`crate::fx::Chain::levels`]).
     pub fn part_levels(&mut self, lane: usize, level: impl FnMut(usize, f64)) {
         if let Some(chain) = self.lanes.get_mut(lane).and_then(|l| l.chain.as_mut()) {

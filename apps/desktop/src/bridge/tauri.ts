@@ -858,6 +858,7 @@ export function createTauriBridge(): MobiusBridge {
       onTake: (listener) => on<MusicTake>('mobius:music-take', listener),
       press: (pitch, velocity) => call('music', 'press', [pitch, velocity], () => ({ ok: false as const, message: 'Music\'s engine is not available.' })),
       watch: (trackId, fxId) => call('music', 'watch', [trackId, fxId], () => ({ ok: false as const, message: 'Music\'s engine is not available.' })),
+      meterChain: (trackId) => call('music', 'meterChain', [trackId], () => ({ ok: false as const, message: 'Music\'s engine is not available.' })),
       stop: () => call('music', 'stop', [], () => ({ ok: false as const, message: 'Music\'s engine is not available.' })),
       seek: (beat) => call('music', 'seek', [beat], () => ({ ok: false as const, message: 'Music\'s engine is not available.' })),
       render: (path, name, song) => call('music', 'render', [path, name, song ?? null], () => ({ ok: false as const, message: 'Music\'s engine is not available.' })),

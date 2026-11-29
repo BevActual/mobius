@@ -177,6 +177,17 @@ export function watchDevice(trackId: string | null, fxId: string | null): void {
   send(() => m.watch!(trackId, fxId));
 }
 
+/**
+ * The track whose devices are shown (its Device View is open), whose levels between devices the engine then reports
+ * while playing: `level(track, '@chain', '@in')` coming in, `level(track, '@chain', fxId)` after each effect. Null
+ * for none.
+ */
+export function meterChain(trackId: string | null): void {
+  const m = music();
+  if (!engineOn() || !m?.meterChain) return;
+  send(() => m.meterChain!(trackId));
+}
+
 let listening: string | null = null;
 /**
  * The chosen track plays from a MIDI keyboard, as selecting a track arms it in Live: through the engine only (the
