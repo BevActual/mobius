@@ -10,7 +10,7 @@ list, and how much memory it holds after long use. Every pull request measures t
 | --- | --- |
 | first start | From starting the program to its window drawn with the Go button and shortcuts ready, on a new data folder (the web view makes its profile) |
 | start | The same, on the second start with that folder: the start a person has every day |
-| open a long list | Opening Notes with a 2,000-page notebook: from the Enter in the launcher to the first frame with the Notebooks panel drawn |
+| open a long list | Opening Notes with a 2,000-page notebook: from the Enter in the launcher to the first frame with the Notebooks panel drawn, scaled by start time as the slowest switch is |
 | switch to an app, first visit | Median of the first switch into Tasks, Calendar, Mail, Docs and Files |
 | switch apps | Median of 120 switches between six apps already visited (20 rounds) |
 | switch apps, slowest tenth | The 90th percentile of those 120 |
@@ -102,3 +102,8 @@ It stays an option, to revisit if Andrew or a polish pass feels the switch.
 The switch budget is 200 ms. The runners vary about twofold: on 19 November 2026 the same code measured a 74 ms
 median on one runner and 163 ms on another, which failed a budget of 150 ms. 200 ms sits above the slowest runner yet
 below what a real regression (twice the work) gives on it.
+
+On 29 November 2026 the long list failed its 550 ms budget twice in a day on slow runners (618 ms with start 3,784 ms,
+on main; 589 ms with start 3,838 ms), while fast runners (start about 1.5 s) open it in 190 to 220 ms. It is now scaled
+by start time like the slowest switch. Scaled, ten runs came to 142 to 245 ms, and the budget is 350 ms (about one and a
+half times the highest).

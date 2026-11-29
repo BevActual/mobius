@@ -197,8 +197,11 @@ test('start, switching apps, a long list and memory after long use stay within t
   measured('start', started, 'ms');
   const shell = mobius!.shell;
 
-  // A long list: Notes opens with the 2,000-page notebook in its panel.
-  measured('open a long list', await switchTo(shell, 'Notes', 'Notebooks'), 'ms');
+  // A long list: Notes opens with the 2,000-page notebook in its panel. Scaled as the slowest switch is (below): CI's
+  // machines differ about twofold, and unscaled this failed on main on a slow one (618 ms, start 3,784 ms).
+  const longList = await switchTo(shell, 'Notes', 'Notebooks');
+  console.log(`[speed] open a long list, as measured: ${Math.round(longList)} ms (start ${Math.round(started)} ms)`);
+  measured('open a long list', longList * Math.min(1, START_ON_A_FAST_MACHINE / started), 'ms');
   // It draws the first pages, and more as the list is scrolled to its end.
   const archive = shell.getByRole('complementary', { name: 'Notebooks' }).getByRole('region', { name: 'Archive' });
   await expect(archive.getByRole('listitem')).toHaveCount(100);
