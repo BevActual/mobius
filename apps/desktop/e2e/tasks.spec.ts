@@ -487,6 +487,53 @@ test('a piece Mobius brought goes when its change is discarded', async () => {
   await expect(piece).toHaveCount(0);
 });
 
+test('in a narrow window the piece Mobius brings comes under its reply, and Show beside makes it the person\'s', async () => {
+  fs.mkdirSync(path.dirname(file('Errands')), { recursive: true });
+  fs.writeFileSync(file('Errands'), '# Errands\n\n- [ ] Post the parcel\n');
+  await start([callsTool('tasks-add', { list: 'Errands', text: 'Buy stamps' }), says(['Added it to Errands.'])]);
+  await resizeWindow(mobius!.app, 1100, 900);
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Notes');
+  await shell().keyboard.press('Enter');
+  const composer = shell().getByRole('textbox', { name: 'Message Mobius' });
+  await composer.fill('Remind me to buy stamps');
+  await composer.press('Enter');
+  await shell().getByRole('button', { name: 'Allow once' }).click();
+  const log = shell().getByRole('log', { name: 'Conversation' });
+  await expect(log.locator('.msg.assistant')).toHaveText('Added it to Errands.');
+  // No third column: the list is under the reply, live, with the new task in it.
+  const card = log.getByRole('region', { name: 'Errands, from Tasks' });
+  await expect(card.getByRole('checkbox', { name: 'Buy stamps' })).toBeVisible();
+  const docked = shell().locator('section[data-panel="piece:tasks.list:Errands"]');
+  await expect(docked).toHaveCount(0);
+  // Show beside moves it into the dock as the person's: it stays once the change is kept.
+  await card.getByRole('button', { name: 'Show beside' }).click();
+  await expect(card).toHaveCount(0);
+  await expect(docked.getByRole('checkbox', { name: 'Buy stamps' })).toBeVisible();
+  await expect(docked).not.toHaveAttribute('data-mobius', /.*/);
+  await shell().getByRole('region', { name: 'Changes from the last turn' }).getByRole('button', { name: /^Keep all changes/ }).click();
+  await expect(docked).toBeVisible();
+});
+
+test('in a narrow window the piece under the reply goes once its change is kept', async () => {
+  fs.mkdirSync(path.dirname(file('Errands')), { recursive: true });
+  fs.writeFileSync(file('Errands'), '# Errands\n\n- [ ] Post the parcel\n');
+  await start([callsTool('tasks-add', { list: 'Errands', text: 'Buy stamps' }), says(['Added it to Errands.'])]);
+  await resizeWindow(mobius!.app, 1100, 900);
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Notes');
+  await shell().keyboard.press('Enter');
+  const composer = shell().getByRole('textbox', { name: 'Message Mobius' });
+  await composer.fill('Remind me to buy stamps');
+  await composer.press('Enter');
+  await shell().getByRole('button', { name: 'Allow once' }).click();
+  const card = shell().getByRole('log', { name: 'Conversation' }).getByRole('region', { name: 'Errands, from Tasks' });
+  await expect(card.getByRole('checkbox', { name: 'Buy stamps' })).toBeVisible();
+  await shell().getByRole('region', { name: 'Changes from the last turn' }).getByRole('button', { name: /^Keep all changes/ }).click();
+  await expect(card).toHaveCount(0);
+  expect(await shell().evaluate(() => localStorage.getItem('mobius.pieces'))).toBe('[]');
+});
+
 test('a piece Mobius brought stays once the person uses it, and Esc puts away only Mobius\'s', async () => {
   fs.mkdirSync(path.dirname(file('Errands')), { recursive: true });
   fs.writeFileSync(file('Errands'), '# Errands\n\n- [ ] Post the parcel\n');

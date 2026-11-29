@@ -2678,6 +2678,14 @@ body { font-variant-numeric: tabular-nums; }
 .result-body { min-width: 0; }
 .result-buttons { display: flex; align-items: center; gap: var(--sp-1); margin: 0 -6px -6px; }
 .result-keep { margin-left: auto; }
+/* A piece drawn under the reply (PieceResult.tsx): its body scrolls inside the card, so a long thread never pushes the
+   reply out of view. */
+.piece-result-head { display: flex; align-items: baseline; gap: var(--sp-2); min-width: 0; }
+.piece-result-head .result-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.piece-result-from { font-weight: var(--fw-regular); }
+.piece-result-open { flex: none; padding: 0; border: 0; background: none; font: inherit; font-size: var(--fs-xs); color: var(--muted); cursor: pointer; }
+.piece-result-open:hover { color: var(--ink); }
+.piece-result-body { max-height: 320px; overflow-y: auto; margin: 0 -4px; padding: 0 4px; }
 /* The app's actions after a finished turn: only when the app has some. */
 .actions-after:not(:has(.action-row)) { display: none; }
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_PIECES, NO_WORK, pieceName, pieceOfTarget, parsePieces, pieceKey, withPiece, workOpenIn, workToShow, type MobiusWork, type OpenPiece } from './pieces';
+import { MAX_PIECES, NO_WORK, PIECE_ROOM, pieceFitsBeside, pieceName, pieceOfTarget, parsePieces, pieceKey, withPiece, workOpenIn, workToShow, type MobiusWork, type OpenPiece } from './pieces';
 
 describe('pieces', () => {
   it('reads only well-formed pieces, once each', () => {
@@ -68,5 +68,13 @@ describe('a file beside', () => {
   it('is named by its file and kept across restarts', () => {
     expect(pieceName({ kind: 'files.file', item: 'projects/Trip/photo.png' })).toBe('photo.png');
     expect(parsePieces(JSON.stringify([{ kind: 'files.file', item: 'readme.txt', by: 'you' }]))).toEqual([{ kind: 'files.file', item: 'readme.txt', by: 'you' }]);
+  });
+});
+
+describe('pieceFitsBeside', () => {
+  it('keeps a piece beside a page with the room for it, and sends it under the reply when the page is narrow', () => {
+    expect(pieceFitsBeside(1440 - 52 - 380)).toBe(true);
+    expect(pieceFitsBeside(PIECE_ROOM)).toBe(true);
+    expect(pieceFitsBeside(1100 - 52 - 380)).toBe(false);
   });
 });
