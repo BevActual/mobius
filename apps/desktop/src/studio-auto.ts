@@ -33,6 +33,11 @@ export function autoChoices(track: Track, returns: readonly ReturnTrack[] = []):
     { name: 'pan', label: 'Pan', lo: -1, hi: 1, own: track.pan },
     ...returns.map((r, i) => ({ name: `send:${r.id}`, label: `Send ${returnName(r, i)}`, lo: 0, hi: 1, own: track.sends?.[r.id] ?? 0 })),
   ];
+  // A plug-in instrument's parameters, by the names it gave them: `plugin:p<param id>`.
+  if (track.kind === 'plugin' && track.plugin) {
+    const ins = track.plugin;
+    for (const p of ins.info) out.push({ name: `plugin:p${p.id}`, label: `${ins.plugin.name || 'Plug-in'} ${p.name}`, lo: p.min, hi: p.max, own: ins.params[String(p.id)] ?? p.start });
+  }
   // Each built-in effect's settings, numbered when there are two of a kind; a stack's macros, then its chains' effects.
   const builtins = (list: readonly Effect[], prefix: string) => {
     const counts = new Map<string, number>();
