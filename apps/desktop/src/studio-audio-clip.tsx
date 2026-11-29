@@ -92,7 +92,7 @@ export function AudioClipDetail({ clip, track, returns, tempo, songPath, onClip 
       </div>
       <div className="studio-audio-wave" ref={measure} data-shown={shown}>
         {shown === 'pitch'
-          ? <PitchView songPath={songPath} file={a.file} offset={a.offset ?? 0} seconds={seconds} width={width} tune={a.tune}
+          ? <PitchView songPath={songPath} file={a.file} offset={a.offset ?? 0} seconds={seconds} beat={seconds / beats} width={width} tune={a.tune}
               onTune={(tune, tag) => onClip((c) => { if (!c.audio) return; const next = { ...c.audio }; if (tune) next.tune = tune; else delete next.tune; c.audio = next; }, `${tag}:${clip.id}`)} />
           : <ClipWave songPath={songPath} file={a.file} offset={a.offset ?? 0} seconds={seconds} width={width} />}
       </div>

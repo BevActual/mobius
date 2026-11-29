@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blobBox, centsOff, correctAll, correctShift, curvePath, notesIn, pitchRange, pitchWords, shiftOf, withShift, withMove, driftOf, movedCurve, type PitchAnalysis } from './studio-pitch';
+import { blobBox, centsOff, correctAll, correctShift, curvePath, notesIn, pitchRange, pitchWords, shiftOf, withShift, withMove, driftOf, movedCurve, heard, quantizeAll, roomFor, sourceAt, timeMap, timeOf, type PitchAnalysis } from './studio-pitch';
 
 const a: PitchAnalysis = {
   hop: 0.5,
@@ -61,5 +61,48 @@ describe('the pitch line of moved notes', () => {
   it('moves with its note and draws in toward its pitch as drift is taken out', () => {
     const a = { hop: 1, curve: [60.4, 59.6, 60.2, null, 62], notes: [] };
     expect(movedCurve(a, [{ start: 0, end: 3, shift: 1, drift: 0.5 }]).curve.map((p) => (p === null ? p : Math.round(p * 100) / 100))).toEqual([61.3, 60.9, 61.2, null, 62]);
+  });
+});
+
+describe('moving notes in time', () => {
+  const notes = [
+    { start: 0.5, end: 1, pitch: 57, level: -12 },
+    { start: 1.2, end: 1.6, pitch: 60, level: -12 },
+    { start: 2, end: 2.4, pitch: 64, level: -12 },
+  ];
+  const bounds = { start: 0, end: 3 };
+  it('keeps a note’s move in time with its move in pitch, and plays it from there', () => {
+    let tune = withMove(undefined, notes[1]!, { time: 0.12345 });
+    expect(tune).toEqual([{ start: 1.2, end: 1.6, shift: 0, time: 0.123 }]);
+    tune = withShift(tune, notes[1]!, 2);
+    expect(timeOf({ tune }, notes[1]!)).toBe(0.123);
+    expect(heard(tune, notes[1]!)).toMatchObject({ start: 1.323, end: 1.723 });
+    expect(withMove(withShift(tune, notes[1]!, 0), notes[1]!, { time: 0 })).toBeUndefined();
+  });
+  it('stops a note 20 ms short of its neighbours where they now play, and of the clip’s ends', () => {
+    expect(roomFor(undefined, notes, 1, 0.5, bounds)).toBe(0.38);
+    expect(roomFor(undefined, notes, 1, -0.5, bounds)).toBe(-0.18);
+    const tune = withMove(undefined, notes[2]!, { time: -0.3 });
+    expect(roomFor(tune, notes, 1, 0.5, bounds)).toBe(0.08);
+    expect(roomFor(undefined, notes, 0, -1, bounds)).toBe(-0.5);
+    expect(roomFor(undefined, notes, 2, 1, bounds)).toBe(0.6);
+  });
+  it('quantizes each note’s start to its nearest grid line where there is room', () => {
+    const tune = quantizeAll(undefined, notes, { zero: 0, step: 0.25 }, bounds);
+    // 0.5 is on a line; 1.2 goes to 1.25; 2 is on a line.
+    expect(tune).toEqual([{ start: 1.2, end: 1.6, shift: 0, time: 0.05 }]);
+    expect(quantizeAll(tune, notes, { zero: 0.1, step: 0.5 }, bounds)!.map((u) => [u.start, u.time])).toEqual([[0.5, 0.1], [1.2, -0.08], [2, 0.1]]);
+    // (The second stops 20 ms after the first, moved later.)
+  });
+  it('maps time as the engine does: only the gaps to the notes either side stretch', () => {
+    const map = timeMap([{ start: 1.2, end: 1.6, shift: 0, time: 0.1 }], notes, 3);
+    expect(map.map(([h, f]) => [Math.round(h * 1000) / 1000, f])).toEqual([[0, 0], [1, 1], [1.3, 1.2], [1.7, 1.6], [2, 2], [3, 3]]);
+    expect(sourceAt(map, 1.5)).toBeCloseTo(1.4);
+    expect(sourceAt(map, 0.7)).toBeCloseTo(0.7);
+    expect(sourceAt(map, 1.15)).toBeCloseTo(1.1);
+    const line = { hop: 0.1, curve: Array.from({ length: 30 }, (_, i) => (i >= 12 && i < 16 ? 60 : null)), notes };
+    const moved = movedCurve(line, [{ start: 1.2, end: 1.6, shift: 1, time: 0.1 }]).curve;
+    expect(moved.findIndex((p) => p !== null)).toBe(13);
+    expect(moved[13]).toBe(61);
   });
 });

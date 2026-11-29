@@ -91,14 +91,87 @@ export function driftOf(a: Pick<ClipAudio, 'tune'>, n: PitchNote): number {
   return a.tune?.find((u) => sameNote(u, n))?.drift ?? 0;
 }
 
-/** The clip's moved notes with one note changed: moved to `shift` semitones, to hundredths, −24 to 24, and/or with
- *  `drift` of its drift taken out (each kept as it was when left out). A note back as sung is left out. */
-export function withMove(tune: readonly Tune[] | undefined, n: PitchNote, change: { shift?: number; drift?: number }): Tune[] | undefined {
-  const s = Math.round(Math.max(-24, Math.min(24, change.shift ?? shiftOf({ tune: tune ? [...tune] : undefined }, n))) * 100) / 100;
-  const d = Math.round(Math.max(0, Math.min(1, change.drift ?? driftOf({ tune: tune ? [...tune] : undefined }, n))) * 100) / 100;
+/** How far a note is moved in time, in seconds (0 when it is not). */
+export function timeOf(a: Pick<ClipAudio, 'tune'>, n: PitchNote): number {
+  return a.tune?.find((u) => sameNote(u, n))?.time ?? 0;
+}
+
+/** The clip's moved notes with one note changed: moved to `shift` semitones, to hundredths, −24 to 24; with `drift` of
+ *  its drift taken out; and/or moved `time` seconds, to thousandths (each kept as it was when left out). A note back as
+ *  sung is left out. */
+export function withMove(tune: readonly Tune[] | undefined, n: PitchNote, change: { shift?: number; drift?: number; time?: number }): Tune[] | undefined {
+  const was = { tune: tune ? [...tune] : undefined };
+  const s = Math.round(Math.max(-24, Math.min(24, change.shift ?? shiftOf(was, n))) * 100) / 100;
+  const d = Math.round(Math.max(0, Math.min(1, change.drift ?? driftOf(was, n))) * 100) / 100;
+  const t = Math.round(Math.max(-10, Math.min(10, change.time ?? timeOf(was, n))) * 1000) / 1000;
   const rest = (tune ?? []).filter((u) => !sameNote(u, n));
-  const next = s || d ? [...rest, { start: n.start, end: n.end, shift: s, ...(d ? { drift: d } : {}) }].sort((x, y) => x.start - y.start) : rest;
+  const next = s || d || t ? [...rest, { start: n.start, end: n.end, shift: s, ...(d ? { drift: d } : {}), ...(t ? { time: t } : {}) }].sort((x, y) => x.start - y.start) : rest;
   return next.length ? next : undefined;
+}
+
+/** A note where it now plays in the file: moved by its time. */
+export function heard(tune: readonly Tune[] | undefined, n: PitchNote): PitchNote {
+  const t = timeOf({ tune: tune ? [...tune] : undefined }, n);
+  return t ? { ...n, start: n.start + t, end: n.end + t } : n;
+}
+
+/** The nearest time a note (`i` of `notes`, in order) may be moved by: no nearer than 20 ms to the notes either side
+ *  where they now play, nor past `bounds` (the part of the file the clip plays). */
+export function roomFor(tune: readonly Tune[] | undefined, notes: readonly PitchNote[], i: number, time: number, bounds: { start: number; end: number }): number {
+  const n = notes[i]!;
+  const lo = Math.max(bounds.start, i > 0 ? heard(tune, notes[i - 1]!).end + 0.02 : -Infinity) - n.start;
+  const hi = Math.min(bounds.end, i + 1 < notes.length ? heard(tune, notes[i + 1]!).start - 0.02 : Infinity) - n.end;
+  if (lo > hi) return timeOf({ tune: tune ? [...tune] : undefined }, n);
+  return Math.round(Math.max(lo, Math.min(hi, time)) * 1000) / 1000;
+}
+
+/** Every note in `notes` (in order) moved to start on its nearest line of a grid (`step` seconds apart, one line at
+ *  `zero`), where there is room (Quantize Time). */
+export function quantizeAll(tune: readonly Tune[] | undefined, notes: readonly PitchNote[], grid: { zero: number; step: number }, bounds: { start: number; end: number }): Tune[] | undefined {
+  let next = tune ? [...tune] : undefined;
+  if (!(grid.step > 0)) return next;
+  notes.forEach((n, i) => {
+    const line = grid.zero + Math.round((n.start - grid.zero) / grid.step) * grid.step;
+    next = withMove(next, n, { time: roomFor(next, notes, i, line - n.start, bounds) });
+  });
+  return next;
+}
+
+/* The engine's time map (pitch.rs `time_map`), for drawing: where the sound heard at a moment comes from in the file. */
+export function timeMap(tune: readonly Tune[] | undefined, found: readonly { start: number; end: number }[], seconds: number): [number, number][] {
+  const moved = (tune ?? []).filter((u) => u.end > u.start && u.time).sort((x, y) => x.start - y.start);
+  const map: [number, number][] = [[0, 0]];
+  const kept: Tune[] = [];
+  for (const u of moved) {
+    const [heardAt, from] = map[map.length - 1]!;
+    const t = u.time!;
+    if (u.start + t > heardAt + 0.01 && u.start > from + 0.01 && u.end + t < seconds - 0.01 && u.end < seconds) {
+      map.push([u.start + t, u.start], [u.end + t, u.end]);
+      kept.push(u);
+    }
+  }
+  map.push([seconds, seconds]);
+  const fixed: number[] = [];
+  for (const u of kept) {
+    const others = found.filter((n) => Math.abs(n.start - u.start) > 0.02 || Math.abs(n.end - u.end) > 0.02);
+    const before = others.filter((n) => n.end <= u.start + 0.02).sort((x, y) => y.end - x.end)[0];
+    if (before) fixed.push(u.start - before.end > 0.03 ? before.end : before.start);
+    const after = others.filter((n) => n.start >= u.end - 0.02).sort((x, y) => x.start - y.start)[0];
+    if (after) fixed.push(after.start - u.end > 0.03 ? after.start : after.end);
+  }
+  for (const f of fixed) {
+    const k = map.findIndex((m) => m[1] >= f);
+    const a = map[k - 1], b = map[k];
+    if (a && b && f > a[1] + 0.01 && f > a[0] + 0.01 && f < b[1] - 0.01 && f < b[0] - 0.01) map.splice(k, 0, [f, f]);
+  }
+  return map;
+}
+export function sourceAt(map: readonly [number, number][], t: number): number {
+  let k = 0;
+  while (k < map.length && map[k]![0] <= t) k++;
+  const a = map[k - 1], b = map[k];
+  if (a && b && b[0] > a[0]) return a[1] + ((t - a[0]) * (b[1] - a[1])) / (b[0] - a[0]);
+  return a ? a[1] + (t - a[0]) : t;
 }
 
 /** The clip's moved notes with one note moved to `shift` semitones (0 puts its pitch back), keeping its drift. */
@@ -117,7 +190,7 @@ export function correctAll(tune: readonly Tune[] | undefined, notes: readonly Pi
   return next;
 }
 
-/** The pitch line with the moved notes' stretches moved with them. */
+/** The pitch line with the moved notes' stretches moved with them, in pitch and in time. */
 export function movedCurve(a: PitchAnalysis, tune: readonly Tune[] | undefined): PitchAnalysis {
   if (!tune?.length) return a;
   // Each stretch's own pitch (the middle of its readings), which its drift is drawn in toward.
@@ -125,12 +198,15 @@ export function movedCurve(a: PitchAnalysis, tune: readonly Tune[] | undefined):
     const v = a.curve.slice(Math.floor(u.start / a.hop), Math.ceil(u.end / a.hop)).filter((p): p is number => p !== null).sort((x, y) => x - y);
     return v.length ? v[Math.floor(v.length / 2)]! : null;
   });
-  return { ...a, curve: a.curve.map((p, i) => {
-    if (p === null) return p;
-    const t = i * a.hop;
+  const at = (j: number) => {
+    const p = a.curve[j];
+    if (p === null || p === undefined) return null;
+    const t = j * a.hop;
     const k = tune.findIndex((x) => t >= x.start && t < x.end);
     if (k < 0) return p;
     const u = tune[k]!, c = centers[k];
     return (c === null || c === undefined ? p : c + (p - c) * (1 - (u.drift ?? 0))) + u.shift;
-  }) };
+  };
+  const map = tune.some((u) => u.time) ? timeMap(tune, a.notes, a.curve.length * a.hop) : null;
+  return { ...a, curve: a.curve.map((_, i) => at(map ? Math.round(sourceAt(map, i * a.hop) / a.hop) : i)) };
 }

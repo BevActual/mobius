@@ -1669,7 +1669,7 @@ function melodyWav(notes: [number, number][]): Buffer {
   return b;
 }
 
-test('an audio clip shows the notes in it, each moved up or down, corrected, or put back (pitch editor)', async () => {
+test('an audio clip shows the notes in it, each moved up or down or in time, corrected, or put back (pitch editor)', async () => {
   const samples = path.join(path.dirname(file()), 'Samples');
   fs.mkdirSync(samples, { recursive: true });
   // A3, C4, E4 a little sharp, then A4: 2 s at 112 bpm is under 4 beats.
@@ -1726,6 +1726,28 @@ test('an audio clip shows the notes in it, each moved up or down, corrected, or 
   await shell().keyboard.press('Home');
   const second = () => tune()?.find((u) => u.start > 0.4 && u.start < 0.6) as { shift: number; drift?: number } | undefined;
   await expect.poll(() => second()?.drift).toBe(1);
+  await blobs.nth(1).focus();
+  await shell().keyboard.press('Delete');
+  await expect.poll(second).toBeUndefined();
+  // In time: Right moves a chosen note on to the next sixteenth (here 134 ms apart at 112 bpm), Alt+Left back 10 ms,
+  // Quantize Time puts every note on its nearest sixteenth; Delete puts it back.
+  const timed = () => second() as { time?: number } | undefined;
+  await blobs.nth(1).focus();
+  await shell().keyboard.press('ArrowRight');
+  await expect.poll(() => timed()?.time ?? 0).toBeGreaterThan(0.01);
+  const late = timed()!.time!;
+  await expect(blobs.nth(1)).toHaveAttribute('aria-label', /^C4, .* ms later/);
+  const before = (await blobs.nth(1).boundingBox())!.x;
+  await shell().keyboard.press('Alt+ArrowLeft');
+  await expect.poll(() => timed()?.time).toBeCloseTo(late - 0.01, 3);
+  expect((await blobs.nth(1).boundingBox())!.x).toBeLessThan(before);
+  await detail.getByRole('button', { name: 'Quantize Time' }).click();
+  await expect.poll(() => (tune() as { start: number; time?: number }[] | undefined)?.filter((u) => u.time).length ?? 0).toBeGreaterThanOrEqual(2);
+  for (const u of tune() as { start: number; time?: number }[]) {
+    const step = 60 / 112 / 4;
+    const at = (u.start + (u.time ?? 0)) / step;
+    expect(Math.abs(at - Math.round(at)), JSON.stringify(u)).toBeLessThan(0.02);
+  }
   await blobs.nth(1).focus();
   await shell().keyboard.press('Delete');
   await expect.poll(second).toBeUndefined();
