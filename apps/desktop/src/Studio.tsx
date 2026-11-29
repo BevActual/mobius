@@ -18,6 +18,8 @@ import { CLIP_DRAG, consolidateToScene, copyToSession, hearJam, moveSlot, placeI
 import { StudioLibrary } from './StudioLibrary';
 import { StudioMixer } from './StudioMixer';
 import { StudioGrooves } from './StudioGrooves';
+import { StudioMidiMap } from './StudioMidiMap';
+import { addMapping, applyControl } from './studio-midimap';
 import { StudioGenerate } from './StudioGenerate';
 import { addGroove, commitGroove, extractGroove } from './studio-groove';
 import { applyScene, sceneFollowAsk, sceneFollowTarget, sceneSettingsOf, setSceneSetting } from './studio-scenes';
@@ -1465,6 +1467,21 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
     setTick((t) => t + 1);
     songs.edit(text);
   }, [song, songs, steps]);
+  // MIDI mapping (studio-midimap.ts): each control change from the keyboard moves the settings mapped to it, or, while
+  // a setting is learning, becomes its control. Read through refs so one listener serves every render.
+  const [midiLearning, setMidiLearning] = useState<{ track: string; name: string } | null>(null);
+  const [lastControl, setLastControl] = useState<{ channel: number; number: number; value: number } | null>(null);
+  const controlRef = useRef<(c: { channel: number; number: number; value: number }) => void>(() => {});
+  controlRef.current = (c) => {
+    setLastControl(c);
+    if (midiLearning) {
+      change((s) => { addMapping(s, { channel: c.channel, number: c.number, ...midiLearning }); });
+      setMidiLearning(null);
+      return;
+    }
+    if (song?.midiMap?.some((m) => m.channel === c.channel && m.number === c.number)) change((s) => { applyControl(s, c.channel, c.number, c.value); }, `midi:${c.channel}:${c.number}`);
+  };
+  useEffect(() => window.mobius?.music?.onControl?.((c) => controlRef.current(c)), []);
   const undo = useCallback(() => {
     const was = steps.undo.pop();
     if (was === undefined) return;
@@ -2617,6 +2634,9 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
   const groovePanel: PanelSpec = { id: 'grooves', name: 'Groove Pool', dock: 'left', keys: 'mod+alt+6', reveal: grooveReveal, render: () => (
     <StudioGrooves song={song} setSong={change} />
   ) };
+  const midiMapPanel: PanelSpec = { id: 'midimap', name: 'MIDI Map', dock: 'left', keys: 'mod+alt+7', render: () => (
+    <StudioMidiMap song={song} setSong={change} track={track} learning={midiLearning} onLearn={setMidiLearning} last={lastControl} />
+  ) };
   // The Browser (Live 12's): the Library, Collections and Places in one panel; the songs list is its Songs place.
   const songsList = listPanels[0];
   const libraryPanel: PanelSpec = { id: 'library', name: 'Browser', dock: 'left', shown: true, size: 420, keys: 'mod+alt+b', render: () => (
@@ -2978,7 +2998,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
           <Menu label="Export" entries={exportEntries} trigger={<IconButton label="Export" disabled={exporting || song.tracks.length === 0} title={exporting ? 'Exporting…' : 'Export as WAV: Main, or every track on its own'} icon={TOOL_ICONS.export} />} />
         </ToolbarItem>
       </ToolbarControls>
-      <PanelLayout app="studio" panels={[libraryPanel, ...(detailPanel ? [detailPanel] : []), mixerPanel, groovePanel]}>
+      <PanelLayout app="studio" panels={[libraryPanel, ...(detailPanel ? [detailPanel] : []), mixerPanel, groovePanel, midiMapPanel]}>
       <div className="studio-main">
         {view === 'arrange' && song.tracks.length > 0 && (
           <header className="studio-arrange-head">

@@ -1,26 +1,30 @@
-//! MIDI keyboards in: each one the computer has, and the notes of the one listened to, played on the armed track.
+//! MIDI keyboards in: each one the computer has, and the notes of the one listened to, played on the armed track; its
+//! knobs, faders and buttons (control changes) are passed on for the window's MIDI map.
 //!
 //! A note comes in on the MIDI driver's own thread. There it is made into a voice (or a drum hit) and handed to the
 //! audio thread with the moment it arrived, so the audio thread only places it: see [`crate::engine::Engine::listen`].
 //! On Windows through its MIDI driver (WinMM) and on macOS through Core MIDI; elsewhere there are no keyboards yet.
 
-/// What a MIDI message asks for: a key pressed (pitch, velocity 0 to 1) or lifted. Anything else is not a note.
+/// What a MIDI message asks for: a key pressed (pitch, velocity 0 to 1) or lifted, or a control moved (channel 0 to
+/// 15, controller number, value 0 to 127). Anything else is ignored.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Message {
     Press(u8, f64),
     Lift(u8),
+    Control(u8, u8, u8),
 }
 
 /// Reads a MIDI message on any channel. A note on at velocity 0 is a note off, as keyboards send them.
 #[must_use]
 pub fn message(bytes: &[u8]) -> Option<Message> {
-    let (status, pitch, velocity) = match bytes {
-        [s, p, v, ..] => (s & 0xF0, *p & 0x7F, *v & 0x7F),
+    let (status, channel, pitch, velocity) = match bytes {
+        [s, p, v, ..] => (s & 0xF0, s & 0x0F, *p & 0x7F, *v & 0x7F),
         _ => return None,
     };
     match status {
         0x90 if velocity > 0 => Some(Message::Press(pitch, f64::from(velocity) / 127.0)),
         0x80 | 0x90 => Some(Message::Lift(pitch)),
+        0xB0 => Some(Message::Control(channel, pitch, velocity)),
         _ => None,
     }
 }
@@ -32,6 +36,10 @@ fn play(keys: &crate::engine::Keys, bytes: &[u8], at: std::time::Instant) {
     let _ = match message(bytes) {
         Some(Message::Press(pitch, velocity)) => keys.press(pitch, velocity, at),
         Some(Message::Lift(pitch)) => keys.lift(pitch, at),
+        Some(Message::Control(channel, number, value)) => {
+            keys.control(channel, number, value);
+            Ok(())
+        }
         None => Ok(()),
     };
 }
@@ -112,8 +120,20 @@ mod tests {
         assert_eq!(message(&[0x90, 60, 127]), Some(Message::Press(60, 1.0)));
         assert_eq!(message(&[0x9F, 61, 0]), Some(Message::Lift(61)));
         assert_eq!(message(&[0x83, 62, 40]), Some(Message::Lift(62)));
-        assert_eq!(message(&[0xB0, 64, 127]), None);
+        assert_eq!(message(&[0xB3, 74, 127]), Some(Message::Control(3, 74, 127)));
+        assert_eq!(message(&[0xE0, 0, 64]), None);
         assert_eq!(message(&[0x90, 60]), None);
+    }
+
+    #[test]
+    fn a_control_change_is_passed_on_and_plays_nothing() {
+        let engine = Engine::silent();
+        let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let into = seen.clone();
+        engine.on_control(std::sync::Arc::new(move |c, n, v| into.lock().unwrap().push((c, n, v))));
+        play(&engine.keys(), &[0xB1, 7, 100], Instant::now());
+        engine.control(0, 74, 12);
+        assert_eq!(*seen.lock().unwrap(), [(1, 7, 100), (0, 74, 12)]);
     }
 
     /// Where a run of samples first gets louder than `level`.

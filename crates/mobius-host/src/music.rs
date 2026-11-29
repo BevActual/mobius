@@ -80,6 +80,11 @@ impl Music {
                 report(&reporting, &emit, engine);
             }
         }));
+        // A knob, fader or button on the keyboard: sent to the window, whose MIDI map decides what it moves.
+        let told = self.emit.clone();
+        opened.on_control(Arc::new(move |channel, number, value| {
+            told("mobius:music-control", json!({ "channel": channel, "number": number, "value": value }));
+        }));
         // A song loaded before the engine opened: its Main level is what notes played while stopped go through.
         if let Some(song) = lock(&self.song).as_ref() {
             opened.update(song)?;
@@ -123,6 +128,14 @@ impl Music {
                 None => Err("a pitch is needed".to_owned()),
             },
             "countIn" => self.count_in(arg(0).as_u64().and_then(|b| usize::try_from(b).ok()), arg(1).as_f64()),
+            // A control change as if the keyboard sent it (on-screen controls, and tests without a keyboard).
+            "control" => match (arg(0).as_u64(), arg(1).as_u64(), arg(2).as_u64()) {
+                (Some(channel), Some(number), Some(value)) if channel < 16 && number < 128 && value < 128 => {
+                    #[allow(clippy::cast_possible_truncation)]
+                    self.engine().map(|e| e.control(channel as u8, number as u8, value as u8)).map(|()| json!({ "ok": true }))
+                }
+                _ => Err("a channel (0 to 15), a controller and a value (0 to 127) are needed".to_owned()),
+            },
             "stop" => self.stop(),
             "record" => self.record(arg(0).as_bool().unwrap_or(false)),
             "inputs" => Ok(json!({

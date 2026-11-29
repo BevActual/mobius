@@ -2333,3 +2333,31 @@ test('the Library lists the song’s samples, and one put on the song becomes a 
   await shell().keyboard.press('Enter');
   await expect.poll(() => (saved().tracks as unknown as { kind?: string; name: string; sampler?: { file: string } }[]).find((t) => t.kind === 'sampler')).toMatchObject({ name: 'Pluck', sampler: { file: 'Samples/Pluck.wav' } });
 });
+
+test('MIDI Map learns a control for a setting, then the control moves it through Min and Max', async () => {
+  await start();
+  await resizeWindow(mobius!.app, 1600, 900);
+  // A control change as the keyboard would send it (no MIDI keyboard on the test computer).
+  const turn = (channel: number, number: number, value: number) => shell().evaluate(([c, n, v]) => (window as unknown as { mobius: { music: { control: (c: number, n: number, v: number) => Promise<unknown> } } }).mobius.music.control(c, n, v), [channel, number, value] as const);
+  await shell().locator('.studio-page').focus();
+  await shell().keyboard.press('Control+Alt+7');
+  const panel = shell().locator('.studio-midimap');
+  await expect(panel).toBeVisible();
+  await expect(panel.getByRole('combobox', { name: 'Setting of Keys' })).toContainText('Volume');
+  await panel.getByRole('button', { name: 'Learn' }).click();
+  await turn(0, 7, 64);
+  const rows = panel.getByRole('table', { name: 'Mappings' }).getByRole('row');
+  await expect(rows.filter({ hasText: 'CC 7' })).toContainText('Keys: Volume');
+  await expect(panel.getByRole('status')).toHaveText('Heard CC 7 at 64.');
+  await expect.poll(() => (saved() as unknown as { midiMap?: unknown[] }).midiMap).toEqual([{ channel: 0, number: 7, track: 't1', name: 'volume', min: 0, max: 1 }]);
+  // From now on it moves the track's volume; a Max of 50% stops it halfway.
+  await turn(0, 7, 127);
+  await expect.poll(() => saved().tracks[0]!.volume).toBe(1);
+  await panel.getByRole('spinbutton', { name: 'Max of CC 7' }).focus();
+  await shell().keyboard.type('50');
+  await shell().keyboard.press('Enter');
+  await turn(0, 7, 127);
+  await expect.poll(() => saved().tracks[0]!.volume).toBe(0.5);
+  await panel.getByRole('button', { name: /^Remove CC 7/ }).click();
+  await expect.poll(() => (saved() as unknown as { midiMap?: unknown[] }).midiMap).toBeUndefined();
+});
