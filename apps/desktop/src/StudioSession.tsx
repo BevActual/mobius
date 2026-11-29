@@ -18,7 +18,7 @@ const TEMPO = <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7.5 16.5h5l-
 const CLEAR = <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 6l8 8M14 6l-8 8" /></svg>;
 const UNITS = SIGNATURE_UNITS.map((u) => ({ value: String(u), label: String(u) }));
 
-export function SessionGrid({ song, selected, chosen, playing, queued, beat, onSelect, onChoose, onCreate, onLaunch, onLaunchScene, onStopAll, onSceneName, onAddScene, onClipMenu, onDropClip, sceneTempo = false, onSceneTempo, onSceneSetting }: {
+export function SessionGrid({ song, selected, chosen, playing, queued, beat, onSelect, onChoose, onCreate, onLaunch, onLaunchScene, onStopAll, onSceneName, onAddScene, onClipMenu, onDropClip, dropDevice, sceneTempo = false, onSceneTempo, onSceneSetting }: {
   song: Song;
   selected: string | null;
   /** The chosen clip's slot on the selected track, shown in the bottom area. */
@@ -38,6 +38,8 @@ export function SessionGrid({ song, selected, chosen, playing, queued, beat, onS
   onClipMenu: (trackId: string, slot: number, x: number, y: number) => void;
   /** A clip dragged onto a slot: moved there, or copied with Ctrl held (Live 12, 7.4). */
   onDropClip: (from: { trackId: string; slot: number }, to: { trackId: string; slot: number }, copy: boolean) => void;
+  /** Where a Browser item or a device can be dropped: on a track's column, or (null) in the space after the tracks for a new one (Live 12, 18.2). */
+  dropDevice?: (trackId: string | null) => { onDragOver: (e: DragEvent<HTMLElement>) => void; onDrop: (e: DragEvent<HTMLElement>) => void };
   /** Whether the scenes show their tempo and time signature controls (Live 12, 7.2.1: hidden until revealed). */
   sceneTempo?: boolean;
   onSceneTempo?: (shown: boolean) => void;
@@ -45,11 +47,12 @@ export function SessionGrid({ song, selected, chosen, playing, queued, beat, onS
   onSceneSetting?: (slot: number, change: { tempo?: number | null; signature?: Signature | null; follow?: Follow | null }) => void;
 }) {
   // A slot takes a Session clip dragged onto it; the drop reads which one from the drag's data.
+  // A device or Browser item dropped on a slot goes on its track.
   const dropOn = (trackId: string, slot: number) => ({
-    onDragOver: (e: DragEvent<HTMLDivElement>) => { if (Array.from(e.dataTransfer.types).includes(CLIP_DRAG)) { e.preventDefault(); e.dataTransfer.dropEffect = e.ctrlKey || e.metaKey ? 'copy' : 'move'; } },
+    onDragOver: (e: DragEvent<HTMLDivElement>) => { if (Array.from(e.dataTransfer.types).includes(CLIP_DRAG)) { e.preventDefault(); e.dataTransfer.dropEffect = e.ctrlKey || e.metaKey ? 'copy' : 'move'; } else dropDevice?.(trackId).onDragOver(e); },
     onDrop: (e: DragEvent<HTMLDivElement>) => {
       const raw = e.dataTransfer.getData(CLIP_DRAG);
-      if (!raw) return;
+      if (!raw) { dropDevice?.(trackId).onDrop(e); return; }
       e.preventDefault();
       try { const from = JSON.parse(raw) as { trackId: string; slot: number }; onDropClip(from, { trackId, slot }, e.ctrlKey || e.metaKey); } catch { /* not a clip */ }
     },
@@ -57,11 +60,11 @@ export function SessionGrid({ song, selected, chosen, playing, queued, beat, onS
   const scenes = sceneCount(song);
   const soloed = song.tracks.some((t) => t.solo);
   return (
-    <div className="studio-session" role="grid" aria-label="Clips" data-scene-tempo={sceneTempo || undefined} style={{ ['--cols' as string]: song.tracks.length }}>
+    <div className="studio-session" role="grid" aria-label="Clips" data-scene-tempo={sceneTempo || undefined} style={{ ['--cols' as string]: song.tracks.length }} {...dropDevice?.(null)}>
       <div className="studio-session-row studio-session-heads" role="row">
         {song.tracks.map((t, n) => (
           <div key={t.id} role="columnheader" className="studio-session-head" style={{ '--tc': `var(--c-${t.color})` } as CSSProperties}
-            aria-current={selected === t.id || undefined} data-muted={(t.muted || (soloed && !t.solo)) || undefined}>
+            aria-current={selected === t.id || undefined} data-muted={(t.muted || (soloed && !t.solo)) || undefined} {...dropDevice?.(t.id)}>
             <button type="button" className="studio-session-name" onClick={() => onSelect(t.id)}>
               <span className="studio-track-no" aria-hidden="true">{String(n + 1).padStart(2, '0')}</span>{t.name}
             </button>

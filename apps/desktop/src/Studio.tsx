@@ -1,5 +1,5 @@
 import { createPortal } from 'react-dom';
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent as ReactDragEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { newItemIn, type SidebarWords } from './NotesSidebar';
 import { EmptyState } from './EmptyState';
 import { controlRange, controlValue } from './device-format';
@@ -10,6 +10,7 @@ import { AudioClipDetail } from './studio-audio-clip';
 import { SAMPLE_DRAG, SampleSlot, sampleName, withFile } from './StudioSample';
 import { pressKey, soundInputs, chooseInput, armKeys, countIn, engineOn, engineReady, loadSong, onTake, play, recordInput, takeClip, type ArmHeard, playSession, previewOn, watchDevice, type Player, type SessionPlayer, type SessionPlaying, type SessionQueued } from './studio-engine';
 import { SessionGrid } from './StudioSession';
+import { DEVICE_DRAG, LIBRARY_DRAG, dropLibraryItem, libraryItem, moveDevice, readDeviceDrag } from './studio-device-drops';
 import { addLocator, locatorName, loopToNext, moveLocator, nextLocator, previousLocator, removeLocator, renameLocator } from './studio-locators';
 import { CLIP_DRAG, consolidateToScene, copyToSession, hearJam, moveSlot, placeInArrange, startJam, writeJam, type Jam } from './studio-moves';
 import { StudioLibrary } from './StudioLibrary';
@@ -1076,6 +1077,7 @@ export function StudioDevice({ track, onTrack, onOpen, proposed, songPath = '', 
       <section className="studio-fx-chain" aria-label="Effects">
         {fx.length > 0 && (
           <DeviceChain label={`${track.name} effects`} count={fx.length}
+            onDragOut={(i, e) => { const at = fx[i]; if (!at) return; e.dataTransfer.setData(DEVICE_DRAG, JSON.stringify({ trackId: track.id, effectId: at.id })); e.dataTransfer.effectAllowed = 'copyMove'; }}
             onMove={(from, to) => onTrack((t) => { const list = t.fx ?? []; const [moved] = list.splice(from, 1); if (moved) list.splice(to, 0, moved); })}>
             {fx.map((e, i) => (
               <EffectBlock key={e.id} effect={e} at={i} sources={sources} proposed={proposed} onOpen={e.kind === 'device' || (e.kind !== 'stack' && builtinDevice(e)) ? () => onOpen?.(e.id) : undefined} folded={folded.has(`${track.id}:${e.id}`)} onFold={fold(`${track.id}:${e.id}`)}
@@ -2242,6 +2244,8 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
     if (!mod && !e.altKey && k === 'k') { setClick((c) => !c); return true; }
     // Alt+1 and Alt+2 switch between Session and Arrange from anywhere; Tab does too while the focus is on the page or
     // the timeline itself, not on a clip or a control (where Tab moves on as usual).
+    // Clip View and Device View (Live 12, 23.1: Ctrl+Alt+3 and Ctrl+Alt+4), for the selected track.
+    if (mod && e.altKey && !e.shiftKey && (e.code === 'Digit3' || e.code === 'Digit4') && track) { setEditing(true); setDetail(e.code === 'Digit3' ? 'notes' : 'device'); return true; }
     if (e.altKey && !mod && !e.shiftKey && (e.key === '1' || e.key === '2')) { setView(e.key === '1' ? 'session' : 'arrange'); return true; }
     if (e.key === 'Tab' && !e.shiftKey && !mod && !e.altKey && (t === page.current || t.classList.contains('studio-arrange'))) { setView((v) => (v === 'session' ? 'arrange' : 'session')); return true; }
     // Shift+Tab switches the bottom area between the chosen track's notes and its devices, opening it if it's shut.
@@ -2327,7 +2331,28 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
       setSelected(t.id);
     });
   };
-  const mixerPanel: PanelSpec = { id: 'mixer', name: 'Mixer', dock: 'bottom', group: 'bottom', keys: 'mod+alt+m', size: 300, reveal: mixerReveal, render: () => (
+  /** Where a Browser item or a dragged device can land (Live 12, 23.2 and 18.2): on track `trackId`, or (null) after the
+   *  tracks, for a new one. A device moves there, or with Ctrl is copied. */
+  const deviceDrop = (trackId: string | null) => ({
+    onDragOver: (e: ReactDragEvent<HTMLElement>) => {
+      const types = Array.from(e.dataTransfer.types);
+      const device = types.includes(DEVICE_DRAG);
+      if (!device && !types.includes(LIBRARY_DRAG)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      e.dataTransfer.dropEffect = device && !(e.ctrlKey || e.metaKey) ? 'move' : 'copy';
+    },
+    onDrop: (e: ReactDragEvent<HTMLElement>) => {
+      const it = libraryItem(e.dataTransfer.getData(LIBRARY_DRAG));
+      const from = readDeviceDrag(e.dataTransfer.getData(DEVICE_DRAG));
+      if (!it && !from) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const copy = e.ctrlKey || e.metaKey;
+      change((s) => { const id = it ? dropLibraryItem(s, it, trackId) : moveDevice(s, from!, trackId, copy); if (id) setSelected(id); });
+    },
+  });
+  const mixerPanel: PanelSpec = { id: 'mixer', name: 'Mixer', dock: 'bottom', keys: 'mod+alt+m', size: 300, reveal: mixerReveal, render: () => (
     <StudioMixer song={song} selected={track?.id ?? null} onSelect={setSelected} setTrack={setTrack} setSong={change} source={mixSource} playing={playing} />
   ) };
   const groovePanel: PanelSpec = { id: 'grooves', name: 'Groove Pool', dock: 'left', keys: 'mod+alt+6', reveal: grooveReveal, render: () => (
@@ -2339,7 +2364,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
     <StudioLibrary songKey={song.key} target={track ? { name: track.name, drums: track.instrument === 'drums' } : null} onUse={applyLibraryItem} songs={songsList?.render()} songPath={songs.page?.path ?? ''} onUseSample={applySample} />
   ) };
   const detailPanel: PanelSpec | null = editing && track ? { id: 'detail', name: detail === 'notes' ? 'Clip' : 'Devices', dock: 'bottom', group: 'bottom', shown: true, size: 340, reveal: detailReveal, onHide: () => setEditing(false), render: () => (
-    <div ref={setEditorEl} className="studio-editor" data-instrument={track.instrument} style={{ '--tc': `var(--c-${track.color})` } as CSSProperties}>
+    <div ref={setEditorEl} className="studio-editor" data-instrument={track.instrument} style={{ '--tc': `var(--c-${track.color})` } as CSSProperties} {...deviceDrop(track.id)}>
       <div className="studio-roll-bar" role="toolbar" aria-label={detail === 'notes' ? 'Notes' : 'Devices'}>
         <span className="studio-roll-title"><span className="studio-dev-dot" aria-hidden="true" />{track.name}</span>
         {clip && clipAt !== null && detail === 'notes' && <>
@@ -2702,7 +2727,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
             <SessionGrid song={song} selected={track?.id ?? null} chosen={clipAt} playing={sessionNow.playing} queued={sessionNow.queued} beat={beat}
               onSelect={(id) => { setSelected(id); setClipAt(null); }} onChoose={chooseClip} onCreate={createClip} onLaunch={launch} onLaunchScene={launchScene} sceneTempo={sceneTempo} onSceneTempo={setSceneTempo} onSceneSetting={(slot, c) => change((s) => { setSceneSetting(s, slot, c); }, `scene-set:${slot}`)}
               onStopAll={stopAll} onSceneName={setSceneName} onAddScene={addScene} onClipMenu={clipMenu}
-              onDropClip={(from, to, copy) => change((s) => { moveSlot(s, from, to, copy); })} />
+              onDropClip={(from, to, copy) => change((s) => { moveSlot(s, from, to, copy); })} dropDevice={deviceDrop} />
             {proposal && <div className="studio-float">{proposal}</div>}
           </>) : <>
           <div className="studio-ruler-row" data-locators={song.locators?.length ? true : undefined}>
@@ -2782,7 +2807,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
             )}
             {groupRows(song).map((row) => row.hidden ? null : row.kind === 'group' ? groupRow(row.group, row.depth) : (() => { const t = row.track; const n = song.tracks.indexOf(t); return (
               <div key={t.id} role="listitem" aria-label={t.name} tabIndex={-1} className="studio-track" style={{ '--tc': `var(--c-${t.color})`, '--depth': row.depth } as CSSProperties} aria-current={track?.id === t.id || undefined} data-picked={(chosenRows.size > 1 && chosenRows.has(t.id)) || undefined} data-instrument={t.instrument} data-muted={!isHeard(song, t) || undefined} onClick={(e) => { setSelected(t.id); chooseRow(t.id, e); }}>
-                <div className="studio-track-head" onContextMenu={(e) => { e.preventDefault(); setSelected(t.id); trackMenu(t, e.clientX, e.clientY); }} onDoubleClick={(e) => { if ((e.target as HTMLElement).tagName !== 'INPUT') openDevice(t.id); }}>
+                <div className="studio-track-head" {...deviceDrop(t.id)} onContextMenu={(e) => { e.preventDefault(); setSelected(t.id); trackMenu(t, e.clientX, e.clientY); }} onDoubleClick={(e) => { if ((e.target as HTMLElement).tagName !== 'INPUT') openDevice(t.id); }}>
                   <span className="studio-track-no" aria-hidden="true">{String(n + 1).padStart(2, '0')}</span>
                   <input className="studio-track-name" aria-label="Track name" value={t.name} maxLength={60} onChange={(e) => setTrack(t.id, (x) => { x.name = e.target.value; }, `name:${t.id}`)} />
                   {!t.kind && t.name !== INSTRUMENT_NAMES[t.instrument] && <span className="studio-track-sub">{INSTRUMENT_NAMES[t.instrument]}</span>}
@@ -2837,7 +2862,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
                 })()}
               </div>
             ); })())}
-            <div className="studio-add-row">
+            <div className="studio-add-row" {...deviceDrop(null)} title="Drop an instrument, sound or effect here for a new track">
               <Button kind="quiet" className="studio-add" icon={<Icon d="M10 4.5v11M4.5 10h11" />} onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); soundsMenu(r.left, r.bottom); }}>Add track</Button>
               {song.tracks.length === 0 && <span className="studio-none">No tracks yet.</span>}
             </div>

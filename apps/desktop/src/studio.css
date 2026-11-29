@@ -524,3 +524,7 @@
 /* The Song Tempo lane (Main's tempo line), above the tracks while their lines are shown. */
 .studio-page .studio-tempo-track { background: var(--paper); }
 .studio-page .studio-tempo-name { cursor: default; color: var(--ink); }
+
+/* The Mixer beside the Clip or Devices panel (Live 12, 18.1: apart from them): only as wide as its strips need, up to
+   half the dock, so the device chain keeps the rest. */
+.ui-panels[data-app="studio"] .ui-dock[data-dock="bottom"] > .ui-panel + .ui-panel[data-panel="mixer"] { flex: 0 1 auto; max-width: 50%; }
