@@ -463,7 +463,9 @@ export interface Clip { name: string; bars: number; notes: SongNote[]; /** The g
  */
 export interface ClipAudio { file: string; gainDb?: number; transpose?: number; offset?: number; warp?: boolean; mode?: string; bpm?: number; markers?: { sample: number; beat: number }[]; /** Notes moved in the pitch editor (crates/mobius-audio/src/pitch.rs `retune`): stretches of the file, in seconds, and how far each is moved, in semitones (hundredths as cents), −24 to 24. */ tune?: Tune[] }
 /** `drift`: how much of its drift and vibrato is taken out, 0 (as sung, left out) to 1 (held steady). */
-export interface Tune { start: number; end: number; shift: number; drift?: number }
+/** `time`: how far it is moved in time, in seconds (earlier below 0, left out at 0); it keeps its length, and the sound
+ *  out to the notes either side is stretched or squeezed to meet it. */
+export interface Tune { start: number; end: number; shift: number; drift?: number; time?: number }
 /** The most notes a clip keeps moved. */
 export const MAX_TUNE = 4000;
 
@@ -505,8 +507,9 @@ export function readAudio(v: unknown): ClipAudio | undefined {
       const o = obj(u);
       const ok = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
       const drift = ok(o.drift) ? Math.round(Math.max(0, Math.min(1, o.drift)) * 100) / 100 : 0;
-      if (!ok(o.start) || !ok(o.end) || !ok(o.shift) || o.start < 0 || o.end <= o.start || (o.shift === 0 && !drift)) return [];
-      return [{ start: Math.min(o.start, 24 * 3600), end: Math.min(o.end, 24 * 3600), shift: Math.round(Math.max(-24, Math.min(24, o.shift)) * 100) / 100, ...(drift ? { drift } : {}) }];
+      const time = ok(o.time) ? Math.round(Math.max(-10, Math.min(10, o.time)) * 1000) / 1000 : 0;
+      if (!ok(o.start) || !ok(o.end) || !ok(o.shift) || o.start < 0 || o.end <= o.start || (o.shift === 0 && !drift && !time)) return [];
+      return [{ start: Math.min(o.start, 24 * 3600), end: Math.min(o.end, 24 * 3600), shift: Math.round(Math.max(-24, Math.min(24, o.shift)) * 100) / 100, ...(drift ? { drift } : {}), ...(time ? { time } : {}) }];
     }).slice(0, MAX_TUNE);
     if (tune.length) audio.tune = tune;
   }

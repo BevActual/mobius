@@ -632,13 +632,17 @@ pub struct Tune {
     /// How much of its drift and vibrato is taken out, toward its own pitch: 0 (as sung) to 1 (held steady).
     #[serde(default)]
     pub drift: f64,
+    /// How far it is moved in time, in seconds (earlier below 0): it plays from `start + time`, as long as it was, and
+    /// the sound either side of it is stretched or squeezed to meet it.
+    #[serde(default)]
+    pub time: f64,
 }
 
 impl Tune {
     /// Whether it changes anything.
     #[must_use]
     pub fn moves(&self) -> bool {
-        self.end > self.start && (self.shift != 0.0 || self.drift > 0.0)
+        self.end > self.start && (self.shift != 0.0 || self.drift > 0.0 || self.time != 0.0)
     }
 }
 
@@ -653,8 +657,11 @@ impl Audio {
         let mut key = format!("{}#tune", self.file);
         for t in tune {
             key.push_str(&format!(":{:.4},{:.4},{:.3}", t.start, t.end, t.shift));
-            if t.drift > 0.0 {
+            if t.drift > 0.0 || t.time != 0.0 {
                 key.push_str(&format!(",{:.2}", t.drift));
+            }
+            if t.time != 0.0 {
+                key.push_str(&format!(",{:.3}", t.time));
             }
         }
         key
