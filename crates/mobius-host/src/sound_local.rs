@@ -28,8 +28,13 @@ const RELEASE: &str = "https://github.com/BevActual/mobius/releases/download/sou
 /// Each build and its size and SHA-256, from the Sound workflow's signed run. Empty until sound-0.1.0 is published:
 /// until then making sounds on this computer says it isn't available yet.
 const PROGRAMS: &[(Backend, &str, u64, &str)] = &[];
-/// llama.cpp's CUDA 12.4 runtime (NVIDIA's redistributable libraries), pinned from one llama.cpp release.
-const CUDA_RUNTIME: Option<(&str, u64, &str)> = None;
+/// llama.cpp's CUDA 12.4 runtime (NVIDIA's redistributable libraries), pinned from llama.cpp b12846 by its size and
+/// GitHub's digest (`.github/workflows/sound-models.yml`).
+const CUDA_RUNTIME: Option<(&str, u64, &str)> = Some((
+    "https://github.com/ggml-org/llama.cpp/releases/download/b12846/cudart-llama-bin-win-cuda-12.4-x64.zip",
+    391_443_627,
+    "8c79a9b226de4b3cacfd1f83d24f962d0773be79f1e7b75c6af4ded7e32ae1d6",
+));
 /// MOSS-SoundEffect v2.0 as GGUF: the backbone (a Qwen3-1.7B text encoder, kept BF16 as openmoss says) and its
 /// sidecar (the DiT, the VAE and the scheduler). Sizes and SHA-256s from Hugging Face at revision
 /// b5556f201d6287d8cf1a18452d24f285903b82b8 (`.github/workflows/sound-models.yml`).
