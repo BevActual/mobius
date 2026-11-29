@@ -1,0 +1,48 @@
+# mobius-plugins: the process that hosts one CLAP plug-in (docs/design/plugins.md). It is its own workspace, like
+# mobius-voice, so the main checks do not build it. A pull request that changes it, or the link it shares with the
+# engine, is linted and tested here on Linux and Windows: the tests build a plug-in of their own and play it end to end.
+# Building and signing it with the app comes with the plug-ins UI (step 2).
+name: Plug-ins
+
+on:
+  pull_request:
+    paths:
+      - crates/mobius-plugins/**
+      - crates/mobius-plugin-link/**
+      - .github/workflows/plugins.yml
+  push:
+    branches: [main]
+    paths:
+      - crates/mobius-plugins/**
+      - crates/mobius-plugin-link/**
+      - .github/workflows/plugins.yml
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: crates/mobius-plugins
+      - name: Lint
+        run: cargo clippy --locked --manifest-path crates/mobius-plugins/Cargo.toml --workspace --all-targets -- -D warnings
+      - name: Test, playing a plug-in end to end
+        run: cargo test --locked --manifest-path crates/mobius-plugins/Cargo.toml
