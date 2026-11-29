@@ -461,6 +461,14 @@ pub(crate) struct Keys {
     /// The pitches each key held is sounding through the armed track's MIDI effects (30), so lifting it lifts them,
     /// and how many keys have been pressed, for Random's turns.
     held: Arc<Mutex<Held>>,
+    /// The armed track's Arpeggiator played from the keys (30.1): its run, the pitches each key feeds it (after the
+    /// effects before it), whether its clock is going, and the clock's start.
+    arp: Arc<Mutex<crate::midifx::LiveArp>>,
+    arp_keys: Arc<Mutex<std::collections::HashMap<u8, Vec<u8>>>>,
+    arp_running: Arc<std::sync::atomic::AtomicBool>,
+    epoch: std::time::Instant,
+    /// The song's tempo (bits of an f64), for the Arpeggiator's steps.
+    tempo: Arc<AtomicU64>,
 }
 
 /// Each key held and the pitches it sounds, and how many keys have been pressed.
@@ -481,6 +489,32 @@ impl Keys {
             let Some((track, samplers)) = armed.as_ref() else { return Ok(()) };
             // Through the track's MIDI effects first, as its notes go (a chord sounds every key of it).
             let fx = crate::midifx::read(&track.midi_fx);
+            // With an Arpeggiator, the keys (through the effects before it) go to it, and it plays them in steps.
+            if let Some((k, a)) = crate::midifx::arp_at(&fx) {
+                let before = &fx[..k];
+                let fed = {
+                    let mut held = lock(&self.held);
+                    let fed = if before.is_empty() { vec![(pitch, velocity.clamp(0.0, 1.0))] } else { crate::midifx::live(before, pitch, velocity.clamp(0.0, 1.0), held.1) };
+                    held.1 += 1;
+                    fed
+                };
+                let now = at.saturating_duration_since(self.epoch).as_secs_f64();
+                let spb = self.seconds_per_beat();
+                {
+                    let mut live = lock(&self.arp);
+                    for &(p, v) in &fed {
+                        live.press(a, p, v, now, spb);
+                    }
+                }
+                lock(&self.arp_keys).insert(pitch, fed.iter().map(|(p, _)| *p).collect());
+                drop(armed);
+                self.run_arp();
+                let told = lock(&self.pressed).clone();
+                if let Some(told) = told {
+                    told();
+                }
+                return Ok(());
+            }
             let keys = if fx.is_empty() {
                 vec![(pitch, velocity.clamp(0.0, 1.0))]
             } else {
@@ -511,11 +545,109 @@ impl Keys {
 
     /// `pitch` lifted `at`.
     pub(crate) fn lift(&self, pitch: u8, at: std::time::Instant) -> Result<(), String> {
+        if let Some(fed) = lock(&self.arp_keys).remove(&pitch) {
+            let fx = lock(&self.armed).as_ref().map(|(t, _)| crate::midifx::read(&t.midi_fx)).unwrap_or_default();
+            if let Some((_, a)) = crate::midifx::arp_at(&fx) {
+                let now = at.saturating_duration_since(self.epoch).as_secs_f64();
+                let spb = self.seconds_per_beat();
+                let mut live = lock(&self.arp);
+                for p in fed {
+                    live.lift(a, p, now, spb);
+                }
+            }
+            return Ok(());
+        }
         let keys = lock(&self.held).0.remove(&pitch).unwrap_or_else(|| vec![pitch]);
         for key in keys {
             self.send(Command::Played(Oneshot::Lift { key, wait: 0 }, at))?;
         }
         Ok(())
+    }
+
+    fn seconds_per_beat(&self) -> f64 {
+        let tempo = f64::from_bits(self.tempo.load(Ordering::Relaxed));
+        60.0 / if tempo.is_finite() && tempo > 0.0 { tempo.clamp(20.0, 999.0) } else { 120.0 }
+    }
+
+    /// Starts the Arpeggiator's clock, unless it is going: every couple of milliseconds it sounds the steps due, through
+    /// the effects after it, on the armed track, until its run is over and nothing it played still sounds.
+    fn run_arp(&self) {
+        if self.arp_running.swap(true, Ordering::AcqRel) {
+            return;
+        }
+        let keys = self.clone();
+        let started = std::thread::Builder::new().name("mobius-arp".into()).spawn(move || loop {
+            std::thread::sleep(std::time::Duration::from_millis(2));
+            let now = keys.epoch.elapsed().as_secs_f64();
+            let (events, idle) = {
+                let armed = lock(&keys.armed);
+                let fx = armed.as_ref().map(|(t, _)| crate::midifx::read(&t.midi_fx)).unwrap_or_default();
+                let mut live = lock(&keys.arp);
+                match crate::midifx::arp_at(&fx) {
+                    Some((_, a)) => {
+                        let events = live.due(a, now, keys.seconds_per_beat());
+                        (events, live.idle())
+                    }
+                    // Disarmed, or its Arpeggiator gone: what it played stops.
+                    None => (live.stop().into_iter().map(|p| (now, crate::midifx::ArpEvent::Off(p))).collect(), true),
+                }
+            };
+            for (t, e) in events {
+                let at = keys.epoch + std::time::Duration::from_secs_f64(t.max(0.0));
+                let _ = keys.arp_sound(e, at);
+            }
+            if idle {
+                keys.arp_running.store(false, Ordering::Release);
+                // A key pressed just as it stopped starts it again.
+                if lock(&keys.arp).idle() || keys.arp_running.swap(true, Ordering::AcqRel) {
+                    return;
+                }
+            }
+        });
+        if started.is_err() {
+            self.arp_running.store(false, Ordering::Release);
+        }
+    }
+
+    /// One of the Arpeggiator's steps sounded (through the effects after it) or lifted, `at`.
+    fn arp_sound(&self, event: crate::midifx::ArpEvent, at: std::time::Instant) -> Result<(), String> {
+        match event {
+            crate::midifx::ArpEvent::Off(p) => {
+                let keys = lock(&self.held).0.remove(&(p | 0x80)).unwrap_or_else(|| vec![p]);
+                for key in keys {
+                    self.send(Command::Played(Oneshot::Lift { key, wait: 0 }, at))?;
+                }
+                Ok(())
+            }
+            crate::midifx::ArpEvent::On(p, v) => {
+                let notes = {
+                    let armed = lock(&self.armed);
+                    let Some((track, samplers)) = armed.as_ref() else { return Ok(()) };
+                    let fx = crate::midifx::read(&track.midi_fx);
+                    let after = crate::midifx::arp_at(&fx).map_or(&fx[..0], |(k, _)| &fx[k + 1..]);
+                    let out = if after.is_empty() { vec![(p, v)] } else {
+                        let mut held = lock(&self.held);
+                        let out = crate::midifx::live(after, p, v, held.1);
+                        held.1 += 1;
+                        // What it sounds, kept apart from the keys (high bit set) so its Off lifts them.
+                        held.0.insert(p | 0x80, out.iter().map(|(q, _)| *q).collect());
+                        out
+                    };
+                    out.into_iter().map(|(q, v)| (q, note_of(track, samplers, q, v, crate::voice::HELD_SECONDS))).collect::<Vec<_>>()
+                };
+                for (key, note) in notes {
+                    let shots = match note {
+                        Note::Hit(hit, gains) => vec![Oneshot::Hit(hit, gains)],
+                        Note::Voices(voices) => voices.into_iter().enumerate().map(|(k, (voice, gains))| Oneshot::Press { key, voice, gains, wait: 0, layer: k > 0 }).collect(),
+                        Note::Sample(voice, gains, cuts) => vec![Oneshot::Sample { key, voice, gains, wait: 0, cuts }],
+                    };
+                    for shot in shots {
+                        self.send(Command::Played(shot, at))?;
+                    }
+                }
+                Ok(())
+            }
+        }
     }
 }
 
@@ -616,7 +748,7 @@ impl Engine {
         let (trash_in, trash) = rtrb::RingBuffer::new(64);
         let shared = Arc::new(Shared::new());
         let audio = AudioSide { commands: consumer, trash: trash_in, shared: Arc::clone(&shared), playing: None, oneshots: Oneshots::default(), rate: f64::from(sample_rate), watch_turn: 0, left: vec![0.0; MAX_BLOCK], right: vec![0.0; MAX_BLOCK], input: None, in_left: vec![0.0; MAX_BLOCK], in_right: vec![0.0; MAX_BLOCK], monitor: None, take: None, take_started: false, held: vec![(0.0, 0.0, 0.0); MAX_METERS + 1] };
-        let keys = Keys { commands: Arc::new(Mutex::new(commands)), armed: Arc::new(Mutex::new(None)), pressed: Arc::new(Mutex::new(None)), held: Arc::new(Mutex::new((std::collections::HashMap::new(), 0))) };
+        let keys = Keys { commands: Arc::new(Mutex::new(commands)), armed: Arc::new(Mutex::new(None)), pressed: Arc::new(Mutex::new(None)), held: Arc::new(Mutex::new((std::collections::HashMap::new(), 0))), arp: Arc::new(Mutex::new(crate::midifx::LiveArp::default())), arp_keys: Arc::new(Mutex::new(std::collections::HashMap::new())), arp_running: Arc::new(std::sync::atomic::AtomicBool::new(false)), epoch: std::time::Instant::now(), tempo: Arc::new(AtomicU64::new(120f64.to_bits())) };
         let engine = Engine { keys, midi: Mutex::new(None), trash: Mutex::new(trash), shared, tracks: Mutex::new(Vec::new()), session: Mutex::new(Vec::new()), how: Mutex::new(Playing::default()), watching: Mutex::new(None), metering: Mutex::new(None), heard: Mutex::new(None), sample_rate, device, _stream: None, input: Mutex::new(None), take: Mutex::new(None) };
         (engine, audio)
     }
@@ -696,6 +828,7 @@ impl Engine {
     /// # Errors
     /// When the audio thread has not taken the last commands (it has stopped running).
     pub fn play(&self, song: &Song, how: Playing) -> Result<(), String> {
+        self.keys.tempo.store(song.tempo.to_bits(), Ordering::Relaxed);
         self.empty_trash();
         *lock(&self.how) = how;
         let renderer = Box::new(Renderer::playing(song, self.sample_rate, how));
@@ -861,6 +994,16 @@ impl Engine {
     /// Plays a keyboard on `track` (its instrument and sound, or its samples from the song's `sounds`, at its volume
     /// and pan), or on none.
     pub fn arm(&self, track: Option<&crate::song::Track>, sounds: &crate::song::Sounds) {
+        // Another track: the keys held on the last one, and what its Arpeggiator plays, are let go.
+        let other = lock(&self.keys.armed).as_ref().map(|(t, _)| t.id.clone()) != track.map(|t| t.id.clone());
+        if other {
+            lock(&self.keys.arp_keys).clear();
+            let lifted = lock(&self.keys.arp).stop();
+            let now = std::time::Instant::now();
+            for key in lifted {
+                let _ = self.keys.send(Command::Played(Oneshot::Lift { key, wait: 0 }, now));
+            }
+        }
         *lock(&self.keys.armed) = track.map(|t| (t.clone(), crate::sampler::Samplers::of(t, sounds)));
         *lock(&self.heard) = track.map(|t| t.id.clone());
     }
@@ -927,6 +1070,7 @@ impl Engine {
     /// # Errors
     /// As [`Engine::play`].
     pub fn update(&self, song: &Song) -> Result<(), String> {
+        self.keys.tempo.store(song.tempo.to_bits(), Ordering::Relaxed);
         self.send(levels(song))?;
         let at = self.position();
         let how = Playing { from: at.beat, ..*lock(&self.how) };
@@ -1364,6 +1508,34 @@ mod tests {
         engine.count_in(120.0, None).unwrap();
         audio.fill(&mut out, 2);
         assert!(out.iter().all(|s| *s == 0.0));
+    }
+
+    #[test]
+    fn keys_held_on_a_track_with_an_arpeggiator_play_in_its_steps_until_lifted() {
+        use std::time::Duration;
+        let (engine, mut audio) = Engine::pair(48_000, "test".into());
+        // Up in sixteenths at 240 bpm: a step every 62.5 ms.
+        let song = Song::parse(r#"{"version":2,"tempo":240,"bars":1,"tracks":[{"id":"k","instrument":"bass","midiFx":[{"kind":"arp","style":"up"}]}]}"#).unwrap();
+        engine.update(&song).unwrap();
+        engine.arm(Some(&song.tracks[0]), &song.sounds);
+        engine.press(60, 0.9).unwrap();
+        engine.press(64, 0.9).unwrap();
+        let mut block = vec![0f32; 480 * 2];
+        for _ in 0..30 {
+            std::thread::sleep(Duration::from_millis(10));
+            audio.fill(&mut block, 2);
+        }
+        let played = lock(&engine.keys.arp).played();
+        assert!((3..=7).contains(&played), "{played}");
+        assert!(engine.position().sounding);
+        // Lifted, the run ends and its clock stops.
+        engine.lift(60).unwrap();
+        engine.lift(64).unwrap();
+        std::thread::sleep(Duration::from_millis(150));
+        let after = lock(&engine.keys.arp).played();
+        std::thread::sleep(Duration::from_millis(150));
+        assert_eq!(lock(&engine.keys.arp).played(), after);
+        assert!(lock(&engine.keys.arp).idle() && !engine.keys.arp_running.load(Ordering::Acquire));
     }
 
     #[test]
