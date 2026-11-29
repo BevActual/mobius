@@ -158,6 +158,12 @@ How Live lays it out, and what Music takes from it:
   Double-click adds to the chosen track, or makes a track when none is chosen.
 - **Keys.** Ctrl+F goes to All and the search field; Down moves into results; Esc clears search and tags; Ctrl+[ and
   Ctrl+] go back and forward.
+- **Clips (built).** Mobius's own starter clips (`studio-clips.ts`) are listed under Clips: beats, bass lines, chord
+  progressions, arpeggios and hooks. Every clip except a beat is written in scale steps and made in the song's key when
+  it is used, so a progression keeps its shape in any key. The preview plays its first bar. Enter, a double-click or a
+  drag puts it after the chosen track's last clip, in whole bars of the song's signature. A track of the other kind (a
+  beat on a melodic track, notes on drums or audio) gets a new track with the clip's instrument and Library sound
+  instead. Not yet: dropping a clip into a Session slot or at a point in time, and your own clips saved to the Library.
 
 **Shipped in the first cut:**
 - The Browser is one panel in the left dock (Ctrl+Alt+B), as in Live 12 ([Working with the Browser](https://www.ableton.com/en/live-manual/12/working-with-the-browser/)): search on top, then the sidebar (Collections, Library, Places) beside the results, and the preview strip with Similar sounds at the foot. Songs is a Place there, holding the songs list (the panel look, docs/design/panel-look.md); the place the person picks is remembered. Similar sounds lists the same kind with the same tags.

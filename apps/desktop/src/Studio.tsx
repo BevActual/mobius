@@ -2519,7 +2519,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
     });
   };
   const applyLibraryItem = (it: LibraryItem) => {
-    if (it.midiEffect) { change((s) => { const id = dropLibraryItem(s, it, track?.id ?? null); if (id) setSelected(id); }); return; }
+    if (it.midiEffect || it.clip) { change((s) => { const id = dropLibraryItem(s, it, track?.id ?? null); if (id) setSelected(id); }); return; }
     if (it.effect) {
       if (!track) return;
       change((s) => { const t = s.tracks.find((x) => x.id === track.id); if (t) t.fx = [...(t.fx ?? []), newEffect(it.effect!, freshEffectId(t))]; });

@@ -1,15 +1,16 @@
 import { EFFECT_KINDS, EFFECT_NAMES, INSTRUMENT_NAMES, KIT_DEFAULTS, SOUND_DEFAULTS, type EffectKind, type Instrument, type SynthInstrument, type KitSound, type Sound } from './song-format';
 import type { TagPicks } from './ui';
 import { MIDI_EFFECT_KINDS, MIDI_EFFECT_NAMES, type MidiEffectKind } from './midi-effects';
+import { STARTER_CLIPS, STARTER_TYPE, starterNotes, type StarterClip } from './studio-clips';
 
 /**
  * Music's Library: what can be put on a track, modelled on Live 12's Browser (docs/reference/music-parity.md, "The
  * Library panel"). Kept apart from the screen so search, tags and collections can be tested.
  */
-export type LibraryCategory = 'all' | 'sounds' | 'drums' | 'instruments' | 'midi' | 'effects';
+export type LibraryCategory = 'all' | 'sounds' | 'drums' | 'instruments' | 'clips' | 'midi' | 'effects';
 export const CATEGORIES: { id: LibraryCategory; name: string }[] = [
   { id: 'all', name: 'All' }, { id: 'sounds', name: 'Sounds' }, { id: 'drums', name: 'Drums' },
-  { id: 'instruments', name: 'Instruments' }, { id: 'midi', name: 'MIDI Effects' }, { id: 'effects', name: 'Audio Effects' },
+  { id: 'instruments', name: 'Instruments' }, { id: 'clips', name: 'Clips' }, { id: 'midi', name: 'MIDI Effects' }, { id: 'effects', name: 'Audio Effects' },
 ];
 
 export interface LibraryItem {
@@ -21,6 +22,8 @@ export interface LibraryItem {
   sound?: Sound;
   kit?: KitSound;
   effect?: EffectKind;
+  /** A starter clip (studio-clips.ts): its notes, made in the song's key, go on a track that plays them. */
+  clip?: StarterClip;
   /** A MIDI effect (Live 12, 30): it goes before the track's instrument. */
   midiEffect?: MidiEffectKind;
   /** Tags by group id (see TAG_GROUPS). */
@@ -58,6 +61,7 @@ export const LIBRARY: readonly LibraryItem[] = [
   kit('tight', 'Tight Kit', { decay: 0.6, tone: 0.7 }, ['Bright', 'Hard']),
   kit('deep', 'Deep Kit', { tune: -4, decay: 1.6, tone: 0.3 }, ['Dark']),
   ...(Object.keys(INSTRUMENT_NAMES) as Instrument[]).map((i): LibraryItem => ({ id: `instrument:${i}`, name: INSTRUMENT_NAMES[i], category: 'instruments', instrument: i, tags: { type: [i === 'piano' ? 'Keys' : INSTRUMENT_NAMES[i]] } })),
+  ...STARTER_CLIPS.map((c): LibraryItem => ({ id: `clip:${c.id}`, name: c.name, category: 'clips', clip: c, tags: { type: [STARTER_TYPE[c.kind]], character: c.character } })),
   ...MIDI_EFFECT_KINDS.map((e): LibraryItem => ({ id: `midi:${e}`, name: MIDI_EFFECT_NAMES[e], category: 'midi', midiEffect: e, tags: {} })),
   ...EFFECT_KINDS.map((e): LibraryItem => ({ id: `effect:${e}`, name: EFFECT_NAMES[e], category: 'effects', effect: e, tags: {} })),
 ];
@@ -99,6 +103,16 @@ export function collect(all: Collections, id: string, key: number): Collections 
  * envelope as peaks for the preview strip, with its length in seconds. Nothing for an effect.
  */
 export function previewShape(item: LibraryItem, slices = 64): { peaks: number[]; seconds: number } | null {
+  if (item.clip) {
+    // A clip's first bar at 120 (two seconds): a peak where each note starts, louder for more at once.
+    const notes = starterNotes(item.clip.id, 'C major').filter((n) => n.start < 4);
+    const peaks = Array.from({ length: slices }, (_, i) => {
+      const beat = (i / slices) * 4;
+      const sum = notes.reduce((a, n) => a + (beat >= n.start && beat < n.start + Math.max(0.1, Math.min(n.length, 0.5)) ? n.velocity * (1 - (beat - n.start) / Math.max(0.1, Math.min(n.length, 0.5)) * 0.6) : 0), 0);
+      return Math.min(1, sum * 0.6);
+    });
+    return { peaks, seconds: 2 };
+  }
   if (!item.instrument) return null;
   const drums = item.instrument === 'drums';
   const gap = 0.18;

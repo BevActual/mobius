@@ -4,13 +4,15 @@ import { CATEGORIES, collect, LIBRARY, previewShape, search, TAG_GROUPS, type Co
 import { previewSound } from './studio-engine';
 import { SAMPLE_DRAG, sampleName } from './StudioSample';
 import { LIBRARY_DRAG } from './studio-device-drops';
+import { starterNotes } from './studio-clips';
+import { KIT_DEFAULTS } from './song-format';
 
 /** Collections' seven colours, as in Live; keys 1 to 7 put the chosen item in one. */
 const COLLECTION_COLORS = CONTENT_COLORS.slice(0, 7);
 /** Key names as the song's key is written (song-format's KEYS). */
 const ROOTS = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
 /** What a row is, shown in grey when several kinds are listed together (as Live's icons do under All). */
-const KIND: Record<LibraryItem['category'], string> = { sounds: 'Sound', drums: 'Kit', instruments: 'Instrument', midi: 'MIDI Effect', effects: 'Effect' };
+const KIND: Record<LibraryItem['category'], string> = { sounds: 'Sound', drums: 'Kit', instruments: 'Instrument', clips: 'Clip', midi: 'MIDI Effect', effects: 'Effect' };
 /** Collections by name: the first is Favourites, as in Live; the rest go by their colour. */
 const collectionName = (i: number) => (i === 0 ? 'Favourites' : `${COLLECTION_COLORS[i]![0]!.toUpperCase()}${COLLECTION_COLORS[i]!.slice(1)}`);
 const STORE = 'mobius.music.collections';
@@ -26,8 +28,17 @@ function keep(key: string, value: unknown) {
 
 /** A short phrase in the song's key on the item's sound: the root, the fifth and the octave (a kit plays a beat). */
 function audition(item: LibraryItem, key: string, db: number) {
-  if (!item.instrument) return;
   const gain = Math.min(1, 0.8 * 10 ** (db / 20));
+  if (item.clip) {
+    // A clip plays its first bar, in the song's key, at 120 on its own sound.
+    const sound = item.clip.sound ? LIBRARY.find((it) => it.id === item.clip!.sound) : undefined;
+    const voice = { instrument: item.clip.instrument, sound: sound?.sound, kit: item.clip.instrument === 'drums' ? KIT_DEFAULTS : undefined };
+    for (const n of starterNotes(item.clip.id, key).filter((n) => n.start < 4)) {
+      window.setTimeout(() => previewSound(voice, n.pitch, gain * n.velocity, Math.min(n.length, 4 - n.start) * 0.5), n.start * 500);
+    }
+    return;
+  }
+  if (!item.instrument) return;
   const root = 48 + Math.max(0, ROOTS.indexOf(key.split(' ')[0] ?? 'C'));
   const notes = item.instrument === 'drums' ? [36, 42, 38, 42] : item.instrument === 'bass' ? [root - 12, root - 5, root] : [root, root + 7, root + 12];
   notes.forEach((p, i) => window.setTimeout(() => previewSound({ instrument: item.instrument!, sound: item.sound, kit: item.kit }, p, gain, item.instrument === 'pad' ? 0.6 : 0.3), i * 180));
@@ -127,7 +138,7 @@ export function StudioLibrary({ songKey, target, onUse, songs, songPath = '', on
       {label}{count ? <span className="studio-browser-count">{count}</span> : null}
     </button></li>
   );
-  const useTitle = (it: LibraryItem) => (it.effect || it.midiEffect ? (target ? `Add to ${target.name}` : 'Add a track first') : target && (it.instrument === 'drums') === target.drums ? `Put on ${target.name}` : 'Add as a new track');
+  const useTitle = (it: LibraryItem) => (it.clip ? (target && (it.clip.instrument === 'drums') === target.drums ? `Add to ${target.name}, after its clips` : 'Add on a new track') : it.effect || it.midiEffect ? (target ? `Add to ${target.name}` : 'Add a track first') : target && (it.instrument === 'drums') === target.drums ? `Put on ${target.name}` : 'Add as a new track');
   return (
     <div className="studio-library" role="region" aria-label="Library"
       onKeyDown={(e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') { e.preventDefault(); if (place === 'songs') setPlace('all'); e.currentTarget.querySelector<HTMLInputElement>('.studio-library-search input, .studio-library-search')?.focus(); } }}>
