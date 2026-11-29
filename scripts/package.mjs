@@ -44,6 +44,11 @@ if (stage !== 'bundle') {
   for (const bin of ['mobius-cored', 'mobius-inert-mcp']) {
     fs.copyFileSync(path.join(root, 'target', 'release', `${bin}${exe}`), path.join(shell, 'binaries', `${bin}-${host}${exe}`));
   }
+  // The plug-in host (docs/design/plugins.md): its own workspace, so it builds into its own target folder.
+  console.log('› the plug-in host, which runs each plug-in in a process of its own');
+  const plugins = path.join(root, 'crates', 'mobius-plugins');
+  run('cargo', ['build', '--release', '--locked', '--manifest-path', path.join(plugins, 'Cargo.toml'), '--bin', 'mobius-plugins']);
+  fs.copyFileSync(path.join(plugins, 'target', 'release', `mobius-plugins${exe}`), path.join(shell, 'binaries', `mobius-plugins-${host}${exe}`));
 }
 
 console.log(stage === 'build' ? '› the shell' : stage === 'bundle' ? '› the installer' : '› the shell and the installer');
@@ -70,7 +75,7 @@ fs.writeFileSync(overridesFile, JSON.stringify(overrides));
 const configs = ['--config', path.join(shell, 'tauri.release.conf.json'), '--config', overridesFile];
 const bundles = process.platform === 'win32' ? ['--bundles', 'nsis'] : process.platform === 'darwin' ? ['--bundles', 'app,dmg'] : ['--bundles', 'appimage,deb'];
 if (stage === 'all') run('npx', ['tauri', 'build', ...configs, ...bundles], shell, env);
-// The shell's program alone; the core and mobius-inert-mcp are already in binaries/, where the bundler takes them from.
+// The shell's program alone; the core, mobius-inert-mcp and mobius-plugins are already in binaries/, where the bundler takes them from.
 if (stage === 'build') run('npx', ['tauri', 'build', '--no-bundle', ...configs], shell, env);
 if (stage === 'bundle') run('npx', ['tauri', 'bundle', ...configs, ...bundles], shell, env);
 
