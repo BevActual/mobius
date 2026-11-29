@@ -3,6 +3,7 @@ import { listen } from '@tauri-apps/api/event';
 import type { ClipboardEntry, CodePreviewReport, DeviceVoiceStatus, LauncherAnswer, MeetingEvent, MailFollowUp, SystemApp, SystemCommand, SystemFile, UpdateInfo, WindowState } from '@mobius/shared';
 import { parseLauncherAnswer } from '@mobius/shared';
 import { toListeningWav } from './wav';
+import { coalesced } from './coalesce';
 import {
   DEFAULT_APPEARANCE,
   DEFAULT_PREFERENCES,
@@ -133,6 +134,8 @@ const EMPTY_BROWSER: BrowserState = { tabs: [], activeId: null };
 const MAIN = { id: MAIN_BOT_ID, name: MAIN_BOT_NAME, instructions: '', model: '', createdMs: 0 };
 
 export function createTauriBridge(): MobiusBridge {
+  // What the last turn changed: asked by every app on screen at once as a turn ends, so they share calls.
+  const lastTurn = coalesced((conversation: string) => call('changes', 'lastTurn', [conversation], () => ({ checkpoint: null, files: [] })));
   return {
     platform: navigator.userAgent.includes('Windows') ? 'win32' : navigator.userAgent.includes('Mac') ? 'darwin' : 'linux',
     window: {
@@ -148,7 +151,7 @@ export function createTauriBridge(): MobiusBridge {
     },
     surface: { setBounds: (bounds) => fire('surface', 'setBounds', [bounds]), setBesideBounds: (bounds) => fire('surface', 'setBesideBounds', [bounds]), setPeekBounds: (bounds) => fire('surface', 'setPeekBounds', [bounds]) },
     changes: {
-      lastTurn: (conversation) => call('changes', 'lastTurn', [conversation], () => ({ checkpoint: null, files: [] })),
+      lastTurn,
       undo: (conversation) => call('changes', 'undo', [conversation], () => refused),
       undoFile: (conversation, path) => call('changes', 'undoFile', [conversation, path], () => refused),
       undoFiles: (conversation, paths) => call('changes', 'undoFiles', [conversation, paths], () => refused),

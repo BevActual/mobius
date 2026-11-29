@@ -1,5 +1,5 @@
-import { Button, DeviceChain, DeviceFrame, IconButton, Knob, Menu, ParamGrid, Select } from './ui';
-import { MAX_MIDI_EFFECTS, MIDI_EFFECT_DETAILS, MIDI_EFFECT_KINDS, MIDI_EFFECT_NAMES, SCALES, newMidiEffect, pitchClassName, scaleNameOf, type MidiEffect } from './midi-effects';
+import { Button, DeviceChain, DeviceFrame, IconButton, Knob, Menu, ParamGrid, Select, Switch } from './ui';
+import { ARP_STYLE_NAMES, ARP_STYLES, MAX_MIDI_EFFECTS, MIDI_EFFECT_DETAILS, MIDI_EFFECT_KINDS, MIDI_EFFECT_NAMES, SCALES, newMidiEffect, pitchClassName, scaleNameOf, type MidiEffect } from './midi-effects';
 import { noteName, type Track } from './song-format';
 
 /**
@@ -15,6 +15,15 @@ const signed = (v: number) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.round(M
 const note = (v: number) => noteName(Math.round(v));
 /** Note values for Note Length, in beats. */
 const LENGTHS = [[0.125, '1/32'], [0.25, '1/16'], [0.5, '1/8'], [1, '1/4'], [2, '1/2'], [4, '1 bar'], [8, '2 bars'], [16, '4 bars']] as const;
+/** Arpeggiator rates and retrigger intervals, in beats. */
+const RATES = [[1 / 32, '1/128'], [1 / 16, '1/64'], [1 / 8, '1/32'], [1 / 6, '1/16T'], [0.25, '1/16'], [1 / 3, '1/8T'], [0.5, '1/8'], [2 / 3, '1/4T'], [1, '1/4'], [2, '1/2'], [4, '1 bar']] as const;
+const INTERVALS = [[1, '1/4'], [2, '1/2'], [4, '1 bar'], [8, '2 bars'], [16, '4 bars']] as const;
+const ARP_STYLE_CHOICES = ARP_STYLES.map((value) => ({ value, label: ARP_STYLE_NAMES[value] }));
+const RETRIGGERS = [{ value: 'off', label: 'Off' }, { value: 'note', label: 'Note' }, { value: 'beat', label: 'Beat' }];
+const choicesOf = (list: readonly (readonly [number, string])[], v: number) => {
+  const all = list.map(([x, label]) => ({ value: String(x), label }));
+  return all.some((c) => c.value === String(v)) ? all : [...all, { value: String(v), label: `${Math.round(v * 1000) / 1000} beats` }];
+};
 const RANGE_MODES = [{ value: 'block', label: 'Block' }, { value: 'fold', label: 'Fold' }, { value: 'limit', label: 'Limit' }];
 const SIGNS = [{ value: 'add', label: 'Add' }, { value: 'sub', label: 'Sub' }, { value: 'bi', label: 'Bi' }];
 const RANDOM_MODES = [{ value: 'random', label: 'Random' }, { value: 'alt', label: 'Alt' }];
@@ -25,6 +34,31 @@ const SCALE_CHOICES = Object.entries(SCALES).map(([value, s]) => ({ value, label
 function Controls({ effect, set }: { effect: MidiEffect; set: (fn: (e: MidiEffect) => void, tag: string) => void }) {
   const name = MIDI_EFFECT_NAMES[effect.kind];
   switch (effect.kind) {
+    case 'arp': {
+      const a = (fn: (e: Extract<MidiEffect, { kind: 'arp' }>) => void, tag: string) => set((e) => { if (e.kind === 'arp') fn(e); }, tag);
+      return <>
+        <div className="studio-dev-selects">
+          <Select label="Style" value={effect.style} choices={ARP_STYLE_CHOICES} onChange={(v) => a((e) => { e.style = v as typeof e.style; }, 'style')} />
+          <Select label="Rate" value={String(effect.rate)} choices={choicesOf(RATES, effect.rate)} onChange={(v) => a((e) => { e.rate = Number(v); }, 'rate')} />
+          <Select label="Retrigger" value={effect.retrigger} choices={RETRIGGERS} onChange={(v) => a((e) => { e.retrigger = v as typeof e.retrigger; }, 'retrigger')} />
+          {effect.retrigger === 'beat' && <Select label="Interval" value={String(effect.interval)} choices={choicesOf(INTERVALS, effect.interval)} onChange={(v) => a((e) => { e.interval = Number(v); }, 'interval')} />}
+        </div>
+        <div className="studio-dev-selects">
+          <Switch label="Hold" checked={effect.hold} onChange={(on) => a((e) => { e.hold = on; }, 'hold')} />
+          <Switch label="Velocity" checked={effect.velocity} onChange={(on) => a((e) => { e.velocity = on; }, 'velocity')} />
+          {effect.velocity && <Switch label="Velocity Retrigger" checked={effect.velRetrigger} onChange={(on) => a((e) => { e.velRetrigger = on; }, 'velRetrigger')} />}
+        </div>
+        <ParamGrid label={name} columns={4}>
+          <Knob label="Gate" value={effect.gate} min={0.01} max={2} step={0.01} reset={1} format={pct} onChange={(x) => a((e) => { e.gate = x; }, 'gate')} />
+          <Knob label="Offset" value={effect.offset} min={0} max={16} step={1} reset={0} format={(x) => String(Math.round(x))} onChange={(x) => a((e) => { e.offset = Math.round(x); }, 'offset')} />
+          <Knob label="Repeats" value={effect.repeats} min={0} max={16} step={1} reset={0} format={(x) => (Math.round(x) === 0 ? '∞' : String(Math.round(x)))} onChange={(x) => a((e) => { e.repeats = Math.round(x); }, 'repeats')} />
+          <Knob label="Steps" value={effect.steps} min={0} max={8} step={1} reset={0} format={(x) => String(Math.round(x))} onChange={(x) => a((e) => { e.steps = Math.round(x); }, 'steps')} />
+          <Knob label="Distance" value={effect.distance} min={-48} max={48} step={1} origin={0} reset={12} format={(x) => st(Math.round(x))} onChange={(x) => a((e) => { e.distance = Math.round(x); }, 'distance')} />
+          {effect.velocity && <Knob label="Decay" value={effect.decay} min={0} max={10000} step={10} reset={1000} format={(x) => `${Math.round(x)} ms`} onChange={(x) => a((e) => { e.decay = Math.round(x); }, 'decay')} />}
+          {effect.velocity && <Knob label="Target" value={effect.target} min={0} max={127} step={1} reset={0} format={(x) => String(Math.round(x))} onChange={(x) => a((e) => { e.target = Math.round(x); }, 'target')} />}
+        </ParamGrid>
+      </>;
+    }
     case 'chord': {
       const shifts = Array.from({ length: 6 }, (_, i) => effect.shifts[i]?.shift ?? 0);
       const setShift = (i: number, v: number) => set((e) => {

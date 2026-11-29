@@ -10,16 +10,17 @@ describe('MIDI effects', () => {
     const read = readMidiEffects([
       { kind: 'chord', shifts: [{ shift: 4 }, { shift: 99, velocity: 9 }], strum: 900 },
       { kind: 'pitch', pitch: -100, mode: 'fold', on: false },
-      { kind: 'arp' },
+      { kind: 'arp', style: 'pinkyUp', rate: 99, retrigger: 'beat', hold: 1 },
       { kind: 'scale', notes: [11, 0, 0, 4, 13] },
       { kind: 'velocity', mode: 'nope', outHi: 300 },
       'junk',
     ])!;
-    expect(read.map((e) => e.kind)).toEqual(['chord', 'pitch', 'scale', 'velocity']);
+    expect(read.map((e) => e.kind)).toEqual(['chord', 'pitch', 'arp', 'scale', 'velocity']);
     expect(read[0]).toEqual({ kind: 'chord', on: true, shifts: [{ shift: 4, velocity: 1 }, { shift: 36, velocity: 2 }], strum: 400, crescendo: 0 });
     expect(read[1]).toMatchObject({ pitch: -48, mode: 'fold', on: false });
-    expect(read[2]).toMatchObject({ notes: [0, 4, 11] });
-    expect(read[3]).toMatchObject({ mode: 'clip', outHi: 127 });
+    expect(read[2]).toMatchObject({ style: 'pinkyUp', rate: 4, retrigger: 'beat', hold: false, steps: 0, distance: 12 });
+    expect(read[3]).toMatchObject({ notes: [0, 4, 11] });
+    expect(read[4]).toMatchObject({ mode: 'clip', outHi: 127 });
     expect(readMidiEffects([])).toBeUndefined();
   });
   it('starts a Scale on the song’s key and names a known scale', () => {
