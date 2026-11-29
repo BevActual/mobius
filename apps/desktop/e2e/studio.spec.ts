@@ -356,6 +356,30 @@ test('MIDI effects go before the instrument: Chord and Scale added, set, dragged
   expect(fx(1)).toBeUndefined();
 });
 
+test('an Arpeggiator plays the notes held in a pattern: style, rate, transpose and hold set, kept in the song (Live 12, 30.1)', async () => {
+  await start();
+  const device = await openDevice('Keys');
+  const midi = device.getByRole('region', { name: 'MIDI effects' });
+  const arp = () => (saved().tracks[0] as { midiFx?: Record<string, unknown>[] }).midiFx?.[0];
+  await midi.getByRole('button', { name: 'Add MIDI effect' }).click();
+  await shell().getByRole('menuitem', { name: /^Arpeggiator/ }).click();
+  // A new one plays up the notes held in sixteenths.
+  await expect.poll(arp).toMatchObject({ kind: 'arp', style: 'up', rate: 0.25, steps: 0, hold: false });
+  await midi.getByRole('combobox', { name: 'Style' }).click();
+  await shell().getByRole('option', { name: 'Pinky Up', exact: true }).click();
+  await midi.getByRole('combobox', { name: 'Rate' }).click();
+  await shell().getByRole('option', { name: '1/8', exact: true }).click();
+  await midi.getByRole('slider', { name: 'Steps' }).focus();
+  await shell().keyboard.press('ArrowUp');
+  await midi.getByRole('switch', { name: 'Hold' }).click();
+  await expect.poll(arp).toMatchObject({ style: 'pinkyUp', rate: 0.5, steps: 1, distance: 12, hold: true });
+  // Velocity shows its Decay and Target once it is on.
+  await expect(midi.getByRole('slider', { name: 'Target' })).toHaveCount(0);
+  await midi.getByRole('switch', { name: 'Velocity', exact: true }).click();
+  await expect(midi.getByRole('slider', { name: 'Target' })).toBeVisible();
+  await expect.poll(arp).toMatchObject({ velocity: true, decay: 1000, target: 0 });
+});
+
 test('an LFO and an envelope follower move a track setting, by a share of its range, kept in the song', async () => {
   fs.writeFileSync(file(), JSON.stringify(SONG));
   await start();

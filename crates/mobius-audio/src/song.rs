@@ -745,19 +745,21 @@ impl Song {
     /// in the file, as a groove's do.
     pub fn apply_midi_fx(&mut self) {
         let spb = 60.0 / self.tempo;
+        let bar = self.bar_beats();
+        let song_beats = f64::from(self.bars) * bar;
         for track in &mut self.tracks {
             let fx = crate::midifx::read(&track.midi_fx);
             if fx.is_empty() || track.kind.as_deref() == Some("audio") {
                 continue;
             }
             for clip in &mut track.clips {
-                clip.notes = crate::midifx::apply(&fx, &clip.notes, spb);
+                clip.notes = crate::midifx::apply(&fx, &clip.notes, spb, clip.cycle.as_ref().map_or(clip.length + clip.offset, |c| c.end));
             }
             for slot in track.slots.iter_mut().flatten() {
-                slot.notes = crate::midifx::apply(&fx, &slot.notes, spb);
+                slot.notes = crate::midifx::apply(&fx, &slot.notes, spb, slot.bars * bar);
             }
             if !track.notes.is_empty() {
-                track.notes = crate::midifx::apply(&fx, &track.notes, spb);
+                track.notes = crate::midifx::apply(&fx, &track.notes, spb, song_beats);
             }
         }
     }
