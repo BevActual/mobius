@@ -1500,6 +1500,31 @@ test('the Transform menu arpeggiates a chord and strums it, each undone', async 
   await expect.poll(() => saved().tracks[0]!.notes.map((n) => [n.pitch, n.start > 0, n.start + n.length])).toEqual([[57, false, 4], [60, true, 4]]);
 });
 
+test('Generate writes notes with a generator as its settings move, Cancel puts them back, Apply keeps them', async () => {
+  await start();
+  const notes = () => saved().tracks[0]!.notes.map((n) => `${n.pitch}@${n.start}+${n.length}`).sort();
+  await shell().getByRole('toolbar', { name: 'Notes' }).getByRole('button', { name: 'Generate' }).click();
+  const panel = shell().getByRole('region', { name: 'Generate' });
+  // Rhythm: hits on the key's root, spread over the clip; the chord already there stays, as nothing of its pitch overlaps it.
+  await panel.getByRole('combobox', { name: 'Generator' }).click();
+  await shell().getByRole('option', { name: 'Rhythm', exact: true }).click();
+  await expect.poll(() => saved().tracks[0]!.notes.length).toBeGreaterThan(2);
+  expect(notes()).toEqual(expect.arrayContaining(['57@0+4', '60@0+4']));
+  // Cancel puts the two notes back and closes the panel.
+  await panel.getByRole('button', { name: 'Cancel' }).click();
+  await expect(panel).toBeHidden();
+  await expect.poll(notes).toEqual(['57@0+4', '60@0+4']);
+  // Euclidean: Apply keeps hits spread evenly over the clip.
+  await shell().getByRole('toolbar', { name: 'Notes' }).getByRole('button', { name: 'Generate' }).click();
+  await panel.getByRole('combobox', { name: 'Generator' }).click();
+  await shell().getByRole('option', { name: 'Euclidean', exact: true }).click();
+  await expect.poll(() => saved().tracks[0]!.notes.length).toBeGreaterThan(4);
+  const made = saved().tracks[0]!.notes.length;
+  await panel.getByRole('button', { name: 'Apply' }).click();
+  await expect(panel).toBeHidden();
+  expect(saved().tracks[0]!.notes.length).toBe(made);
+});
+
 test('the view switch leads the toolbar: Alt+1 and Alt+2 pick Session or Arrange, Tab on the page swaps them, and Tap sets the tempo', async () => {
   await start();
   const view = (name: string) => shell().getByRole('radiogroup', { name: 'View' }).getByRole('radio', { name });

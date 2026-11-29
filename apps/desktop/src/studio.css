@@ -627,3 +627,12 @@
 .studio-pitch-drift { min-width: calc(var(--sp-8) * 4); }
 .studio-pitch-tools { white-space: nowrap; }
 .studio-pitch-ctl { color: var(--muted); }
+
+/* The Generate panel (StudioGenerate.tsx): a generator's settings over the notes editor, writing notes as they move. */
+.studio-generate { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); border-bottom: var(--hairline-w) solid var(--line); background: var(--paper); }
+.studio-generate-head { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
+.studio-generate-head .studio-none { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sm); color: var(--muted); }
+.studio-generate-params { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--sp-2) var(--sp-4); max-height: calc(var(--row-h) * 6); overflow-y: auto; }
+.studio-generate-params > * { flex: 0 0 auto; }
+.studio-generate-chords { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--sp-2); }
+.studio-generate-voices { display: grid; grid-template-columns: repeat(4, max-content); align-items: center; gap: var(--sp-1) var(--sp-3); }
