@@ -57,8 +57,9 @@ builds it (`scripts/package.mjs`), signs it with the core, and installs it besid
    test plug-in in CI.
 2. **Plug-in devices in the chain**: knobs, automation, MIDI map, state in the song, Browser entries. Plug-in
    instruments come in from a track's Swap instrument menu: the track's notes go to the plug-in on their own sample
-   and its sound is the track's (running as `<track id>:instrument`). Playing one from the keyboard, and automating
-   its parameters, follow.
+   and its sound is the track's (running as `<track id>:instrument`). Keys and note previews play it too: while the
+   song plays that track they go through the song's own player (and the track's effects), otherwise through a
+   player of their own at the track's volume and pan. Automating its parameters follows.
 3. **Delay compensation** across tracks and returns.
 4. **Editor windows.**
 5. **VST3**, then AU.

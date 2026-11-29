@@ -212,7 +212,16 @@ pub(crate) struct Instrument {
     silent: [f32; QUANTUM],
     out: [[f32; QUANTUM]; 2],
     chunk: Vec<Event>,
+    /// Keys pressed and lifted on a keyboard, not yet placed: how many samples from the next piece's start, the key,
+    /// and its velocity and how long it lasts in samples (none until lifted), or none for a lift.
+    played: Vec<(usize, u8, Option<Press>)>,
 }
+
+/// A key pressed: its velocity, and how long it lasts in samples (none until lifted).
+type Press = (f64, Option<u64>);
+
+/// The longest a held key lasts before it is let go anyway (an hour at 48 kHz), so nothing hangs forever.
+const HELD_SAMPLES: u64 = 48_000 * 3600;
 
 impl Instrument {
     /// The instrument for a track whose plug-in is `value` (`{ "plugin": {..}, "params": {..} }`) running as `key`;
@@ -237,6 +246,7 @@ impl Instrument {
             silent: [0.0; QUANTUM],
             out: [[0.0; QUANTUM]; 2],
             chunk: Vec::with_capacity(mobius_plugin_link::MAX_EVENTS),
+            played: Vec::with_capacity(64),
         })
     }
 
@@ -250,6 +260,41 @@ impl Instrument {
             for p in &mut self.params {
                 p.2 = old.params.iter().find(|o| o.0 == p.0).map_or(f64::NAN, |o| o.2);
             }
+        }
+    }
+
+    /// Whether `other` plays the same running plug-in.
+    pub(crate) fn same(&self, other: &Instrument) -> bool {
+        Arc::ptr_eq(&self.slot, &other.slot)
+    }
+
+    /// Something else played the plug-in since: what this held is gone, and its next block clears any note left.
+    pub(crate) fn reset(&mut self) {
+        self.held.clear();
+        self.played.clear();
+        self.fresh = true;
+        for p in &mut self.params {
+            p.2 = f64::NAN;
+        }
+    }
+
+    /// Whether a key is held or waiting to be placed.
+    pub(crate) fn holding(&self) -> bool {
+        !self.held.is_empty() || !self.played.is_empty()
+    }
+
+    /// A key pressed `wait` samples into the next piece, held for `samples` (or until lifted); past the room there
+    /// is, it isn't played.
+    pub(crate) fn press(&mut self, pitch: u8, velocity: f64, wait: usize, samples: Option<u64>) {
+        if self.played.len() < self.played.capacity() {
+            self.played.push((wait, pitch, Some((velocity, samples))));
+        }
+    }
+
+    /// A key lifted `wait` samples into the next piece.
+    pub(crate) fn lift(&mut self, pitch: u8, wait: usize) {
+        if self.played.len() < self.played.capacity() {
+            self.played.push((wait, pitch, None));
         }
     }
 
@@ -283,6 +328,25 @@ impl Instrument {
     pub(crate) fn render(&mut self, left: &mut [f32], right: &mut [f32]) {
         let frames = left.len().min(right.len());
         let (from, to) = (self.from, self.from + frames as u64);
+        // Keys played on a keyboard that fall in this piece.
+        let mut k = 0;
+        while k < self.played.len() {
+            let (wait, pitch, press) = self.played[k];
+            if wait >= frames {
+                self.played[k].0 = wait - frames;
+                k += 1;
+                continue;
+            }
+            self.played.remove(k);
+            match press {
+                Some((velocity, samples)) => self.note(pitch, velocity, wait, samples.unwrap_or(HELD_SAMPLES)),
+                None => {
+                    let key = u16::from(pitch.min(127));
+                    self.held.retain(|h| h.0 != key);
+                    self.push(Event::NoteOff { time: wait as u32, channel: 0, key, velocity: 0.0 });
+                }
+            }
+        }
         if std::mem::take(&mut self.fresh) {
             for key in 0..128u16 {
                 self.push(Event::NoteOff { time: 0, channel: 0, key, velocity: 0.0 });
