@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fromSource, heal, pickSource, toSource, unedited, adjustPixel, applyEdits, autoAmounts, blankAdjustment, coverScale, filterOf, histogram, parseEdits, plainGeometry, turnedSize, weightAt, withFilter, writeEdits, describePixels } from './photo-edit';
+import { brushMask, fromSource, heal, pickSource, toSource, unedited, adjustPixel, applyEdits, autoAmounts, blankAdjustment, coverScale, filterOf, histogram, parseEdits, plainGeometry, turnedSize, weightAt, withFilter, writeEdits, describePixels } from './photo-edit';
 
 describe('photo edits', () => {
   it('read and write adjustments, with defaults and limits', () => {
@@ -20,6 +20,39 @@ describe('photo edits', () => {
     const ellipse = { ...below, kind: 'ellipse' as const, cx: 0.5, cy: 0.5, rx: 0.2, ry: 0.2, soft: 0 };
     expect(weightAt(ellipse, 0.5, 0.5)).toBe(1);
     expect(weightAt(ellipse, 0.95, 0.5)).toBe(0);
+  });
+
+  it('paint a brush area, which erasing takes back and which survives being written and read', () => {
+    const stroke = { r: 0.1, soft: 0, amount: 1, points: [0.2, 0.5, 0.8, 0.5] };
+    const m = brushMask([stroke], 100, 50);
+    expect(m[25 * 100 + 50]).toBe(1);
+    expect(m[25 * 100 + 20]).toBe(1);
+    expect(m[2 * 100 + 50]).toBe(0);
+    expect(m[25 * 100 + 95]).toBe(0);
+    // Dabs along one stroke never build past its strength.
+    const half = brushMask([{ ...stroke, amount: 0.5 }], 100, 50);
+    expect(half[25 * 100 + 50]).toBeCloseTo(0.5);
+    const soft = brushMask([{ ...stroke, soft: 1, points: [0.5, 0.5] }], 100, 50);
+    expect(soft[25 * 100 + 50]).toBeGreaterThan(0.9);
+    expect(soft[25 * 100 + 57]).toBeGreaterThan(0);
+    expect(soft[25 * 100 + 57]).toBeLessThan(0.6);
+    const erased = brushMask([stroke, { r: 0.05, soft: 0, amount: 1, erase: true, points: [0.5, 0.5] }], 100, 50);
+    expect(erased[25 * 100 + 50]).toBe(0);
+    expect(erased[25 * 100 + 25]).toBe(1);
+
+    const a = { ...blankAdjustment('b', 'Sky'), exposure: -50, area: { ...blankAdjustment('x').area, kind: 'brush' as const, strokes: [stroke, { ...stroke, erase: true as const }] } };
+    const back = parseEdits(writeEdits({ version: 1, adjustments: [a] }));
+    expect(back.adjustments[0]!.area.kind).toBe('brush');
+    expect(back.adjustments[0]!.area.strokes).toEqual([stroke, { ...stroke, erase: true }]);
+    // Only the painted part changes.
+    const px = new Uint8ClampedArray(100 * 50 * 4).fill(200);
+    applyEdits(px, 100, 50, { version: 1, adjustments: [{ ...a, area: { ...a.area, strokes: [stroke] } }] });
+    expect(px[(25 * 100 + 50) * 4]).toBeLessThan(150);
+    expect(px[(2 * 100 + 50) * 4]).toBe(200);
+    // Bad strokes are dropped; the area keeps no strokes once it is not a brush.
+    const odd = parseEdits(JSON.stringify({ adjustments: [{ area: { kind: 'brush', strokes: [{ points: [] }, { r: 9, points: [0.1, 'x', 0.2, 0.3] }, 'no'] } }, { area: { kind: 'all', strokes: [stroke] } }] }));
+    expect(odd.adjustments[0]!.area.strokes).toEqual([{ r: 0.5, soft: 0.5, amount: 1, points: [0.2, 0.3] }]);
+    expect(odd.adjustments[1]!.area.strokes).toEqual([]);
   });
 
   it('change pixels the way the sliders say', () => {

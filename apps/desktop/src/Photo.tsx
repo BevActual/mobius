@@ -8,7 +8,7 @@ import { KEPT_EVENT, keepTurn, keptTurns, turnId } from './ReviewStrip';
 import { readBefore } from './readBefore';
 import {
   AMOUNT_GROUPS, AMOUNT_NAMES, FILTERS, FILTER_ID, MAX_SPOTS, applyEdits, autoAmounts, blankAdjustment, coverScale, describePixels, editsPathFor, filterOf, fromSource, heal, histogram, isPlain, parseEdits, pickSource, plainGeometry, toSource, turnedSize, unedited, withFilter,
-  type Adjustment, type AreaKind, type FilterId, type Geometry, type PhotoEdits, type Spot,
+  type Adjustment, type AreaKind, type Stroke, MAX_POINTS, MAX_STROKES, brushMask, type FilterId, type Geometry, type PhotoEdits, type Spot,
 } from './photo-edit';
 import { ASPECTS, GRID_SIZES, HANDLES, aspectRatio, dragCrop, fitAspect, flippedCrop, groupChanged, resetGroup, stepTo, turnedCrop, zoomStep, type AspectId, type Handle } from './photo-view';
 import { RECENTLY_DELETED, type PhotosState } from './usePhotos';
@@ -370,7 +370,7 @@ function Section({ name, open, changed, onToggle, onReset, children }: { name: s
   );
 }
 
-const AREA_NAMES: Record<AreaKind, string> = { all: 'All of the photo', below: 'Below a line', above: 'Above a line', ellipse: 'Inside an ellipse' };
+const AREA_NAMES: Record<AreaKind, string> = { all: 'All of the photo', below: 'Below a line', above: 'Above a line', ellipse: 'Inside an ellipse', brush: 'Where you paint' };
 type Tab = 'adjust' | 'filters' | 'crop' | 'retouch';
 const TABS: readonly { id: Tab; name: string }[] = [{ id: 'adjust', name: 'Adjust' }, { id: 'filters', name: 'Filters' }, { id: 'crop', name: 'Crop' }, { id: 'retouch', name: 'Retouch' }];
 
@@ -444,6 +444,9 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
   const retouching = tab === 'retouch';
   // The Retouch brush's size: its radius as a thousandth of the photo's longer side.
   const [brush, setBrush] = useState(20);
+  // The adjustment brush: its radius (thousandths of the picture's longer side), softness and strength (percent),
+  // whether it erases, and whether the painted part is shown tinted over the photo.
+  const [paint, setPaint] = useState({ size: 40, soft: 50, amount: 100, erase: false, show: true });
 
   // The picture, read once per photo.
   useEffect(() => {
@@ -549,6 +552,71 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
     if (a) fn(a);
     photos.change(next, `${tag}:${sel.id}`);
   };
+  // Painting a brush area: the stroke being drawn is kept here, so each move adds to it even before the edits it
+  // made last have come back.
+  const painting = sel?.area.kind === 'brush' && tab === 'adjust' && !before;
+  const stroke = useRef<{ at: number; id: string; s: Stroke; x: number; y: number } | null>(null);
+  const brushRing = useRef<HTMLSpanElement>(null);
+  const maskCanvas = useRef<HTMLCanvasElement>(null);
+  const strokesKey = painting && paint.show ? JSON.stringify(sel!.area.strokes) : '';
+  useEffect(() => {
+    const c = maskCanvas.current;
+    const pic = shown.current;
+    if (!c || !pic || !strokesKey || !sel) return;
+    const id = requestAnimationFrame(() => {
+      const k = Math.min(1, 600 / Math.max(1, pic.width, pic.height));
+      const w = Math.max(1, Math.round(pic.width * k)), h = Math.max(1, Math.round(pic.height * k));
+      c.width = w; c.height = h;
+      const mask = brushMask(sel.area.strokes, w, h);
+      const ctx = c.getContext('2d')!;
+      const out = ctx.createImageData(w, h);
+      const tone = getComputedStyle(c).color.match(/\d+(\.\d+)?/g)?.map(Number) ?? [220, 60, 60];
+      for (let i = 0; i < mask.length; i++) {
+        out.data[i * 4] = tone[0]!; out.data[i * 4 + 1] = tone[1]!; out.data[i * 4 + 2] = tone[2]!;
+        out.data[i * 4 + 3] = Math.round(mask[i]! * 115);
+      }
+      ctx.putImageData(out, 0, 0);
+    });
+    return () => cancelAnimationFrame(id);
+  }, [strokesKey, img, geometry.crop.w, geometry.crop.h, geometry.turns]); // eslint-disable-line react-hooks/exhaustive-deps
+  const brushAt = (e: ReactPointerEvent) => {
+    const box = e.currentTarget.getBoundingClientRect();
+    const u = (e.clientX - box.left) / box.width, v = (e.clientY - box.top) / box.height;
+    const ring = brushRing.current;
+    if (ring) {
+      const d = (paint.size / 1000) * Math.max(box.width, box.height) * 2;
+      Object.assign(ring.style, { left: `${e.clientX - box.left - d / 2}px`, top: `${e.clientY - box.top - d / 2}px`, width: `${d}px`, height: `${d}px`, display: 'block' });
+    }
+    return { u: Math.min(1.5, Math.max(-0.5, u)), v: Math.min(1.5, Math.max(-0.5, v)), long: Math.max(box.width, box.height), box };
+  };
+  const round4 = (n: number) => Math.round(n * 10000) / 10000;
+  const putStroke = () => {
+    const d = stroke.current;
+    if (!d) return;
+    set(`brush:${d.at}`, (a) => { a.area.strokes[d.at] = { ...d.s, points: [...d.s.points] }; });
+  };
+  const brushDown = (e: ReactPointerEvent) => {
+    if (e.button !== 0 || !sel || sel.area.strokes.length >= MAX_STROKES) return;
+    e.preventDefault();
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    const { u, v, box } = brushAt(e);
+    const erase = paint.erase !== e.altKey;
+    const s: Stroke = { r: paint.size / 1000, soft: paint.soft / 100, amount: paint.amount / 100, ...(erase ? { erase: true as const } : {}), points: [round4(u), round4(v)] };
+    stroke.current = { at: sel.area.strokes.length, id: sel.id, s, x: u * box.width, y: v * box.height };
+    putStroke();
+  };
+  const brushMove = (e: ReactPointerEvent) => {
+    const { u, v, long, box } = brushAt(e);
+    const d = stroke.current;
+    if (!d || d.id !== sel?.id || d.s.points.length >= MAX_POINTS * 2) return;
+    // A point each time the brush has moved a quarter of its radius, so a stroke stays small on disk.
+    const x = u * box.width, y = v * box.height;
+    if (Math.hypot(x - d.x, y - d.y) < Math.max(1, (d.s.r * long) / 4)) return;
+    d.x = x; d.y = y;
+    d.s.points.push(round4(u), round4(v));
+    putStroke();
+  };
+  const brushUp = () => { stroke.current = null; };
   const setGeometry = (next: Geometry, tag = '') => photos.change({ ...edits, geometry: isPlain(next) ? undefined : next }, tag);
   const rotate = () => setGeometry({ ...geometry, turns: ((geometry.turns + 1) % 4) as Geometry['turns'], crop: turnedCrop(geometry.crop) });
   const add = () => {
@@ -653,6 +721,8 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
       else if (e.key === 'Enter' && !(e.target instanceof HTMLButtonElement)) { e.preventDefault(); setTab('adjust'); }
       return;
     }
+    // While painting, [ and ] make the brush smaller and bigger, as in Lightroom and Photoshop.
+    if (painting && (e.key === '[' || e.key === ']')) { e.preventDefault(); setPaint((p) => ({ ...p, size: Math.min(200, Math.max(2, Math.round(p.size * (e.key === ']' ? 1.25 : 0.8)))) })); return; }
     if (e.key === 'ArrowLeft') { e.preventDefault(); go(-1); }
     else if (e.key === 'ArrowRight') { e.preventDefault(); go(1); }
     else if (e.key === 'z' || e.key === 'Z') setZoomed((z) => !z);
@@ -746,7 +816,7 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
           </p>
           <div className="photo-frame" ref={frame} onDoubleClick={() => { if (!cropping && !retouching) setZoomed((z) => !z); }}>
             <BeforeAfter showing={before}><canvas ref={shown} className="photo-canvas" role="img" aria-label={before ? 'The photo before edits' : 'The photo with edits'} /></BeforeAfter>
-            {sel && area && area.kind !== 'all' && !before && !cropping && (
+            {sel && area && area.kind !== 'all' && area.kind !== 'brush' && !before && !cropping && (
               <div
                 className="photo-area"
                 data-kind={area.kind}
@@ -755,6 +825,14 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
                   ? { left: `${(area.cx - area.rx) * 100}%`, top: `${(area.cy - area.ry) * 100}%`, width: `${area.rx * 200}%`, height: `${area.ry * 200}%` }
                   : area.kind === 'below' ? { left: 0, right: 0, top: `${area.at * 100}%`, bottom: 0 } : { left: 0, right: 0, top: 0, height: `${area.at * 100}%` }}
               />
+            )}
+            {painting && (
+              <div className="photo-brush" role="group" aria-label="Paint where the adjustment applies" title="Paint where it applies; hold Alt to erase"
+                onPointerDown={brushDown} onPointerMove={brushMove} onPointerUp={brushUp} onPointerCancel={brushUp}
+                onPointerLeave={() => { if (brushRing.current) brushRing.current.style.display = 'none'; }}>
+                {paint.show && <canvas ref={maskCanvas} className="photo-brush-mask" aria-hidden="true" />}
+                <span ref={brushRing} className="photo-brush-ring" data-erase={paint.erase || undefined} aria-hidden="true" />
+              </div>
             )}
             {retouching && !before && (
               <div className="photo-retouch" role="group" aria-label="Spots to clean up" title="Click a spot to clean it up"
@@ -847,7 +925,25 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
                         <Slider label="Height" min={1} max={100} value={Math.round(sel.area.ry * 100)} onChange={(v) => set('slider:ry', (a) => { a.area.ry = v / 100; })} />
                       </>
                     )}
-                    {sel.area.kind !== 'all' && <Slider label="Softness" min={0} max={100} value={Math.round(sel.area.soft * 100)} onChange={(v) => set('slider:soft', (a) => { a.area.soft = v / 100; })} />}
+                    {sel.area.kind === 'brush' && (
+                      <>
+                        <div className="photo-row" role="group" aria-label="Brush">
+                          <button type="button" className="photo-chip" aria-pressed={!paint.erase} title="Paint where it applies" onClick={() => setPaint({ ...paint, erase: false })}>Paint</button>
+                          <button type="button" className="photo-chip" aria-pressed={paint.erase} title="Erase what was painted (or hold Alt)" onClick={() => setPaint({ ...paint, erase: true })}>Erase</button>
+                          <span className="spacer" />
+                          <label className="photo-check"><input type="checkbox" checked={paint.show} onChange={(e) => setPaint({ ...paint, show: e.target.checked })} />Show</label>
+                        </div>
+                        <Slider label="Size" min={2} max={200} value={paint.size} onChange={(v) => setPaint({ ...paint, size: v })} />
+                        <Slider label="Softness" min={0} max={100} value={paint.soft} onChange={(v) => setPaint({ ...paint, soft: v })} />
+                        <Slider label="Strength" min={1} max={100} value={paint.amount} onChange={(v) => setPaint({ ...paint, amount: v })} />
+                        <span className="photo-meta" role="status">{sel.area.strokes.length === 0 ? 'Paint on the photo; hold Alt to erase' : sel.area.strokes.length === 1 ? '1 stroke' : `${sel.area.strokes.length} strokes`}</span>
+                        <div className="photo-row">
+                          <button type="button" className="photo-chip" disabled={sel.area.strokes.length === 0} onClick={() => set('brush:undo', (a) => { a.area.strokes.pop(); })}>Remove last</button>
+                          <button type="button" className="photo-chip" disabled={sel.area.strokes.length === 0} onClick={() => set('brush:clear', (a) => { a.area.strokes = []; })}>Clear</button>
+                        </div>
+                      </>
+                    )}
+                    {sel.area.kind !== 'all' && sel.area.kind !== 'brush' && <Slider label="Softness" min={0} max={100} value={Math.round(sel.area.soft * 100)} onChange={(v) => set('slider:soft', (a) => { a.area.soft = v / 100; })} />}
                   </Section>
                   <button type="button" className="photo-delete" onClick={() => remove(sel.id)}>Delete adjustment</button>
                 </div>

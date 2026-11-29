@@ -138,7 +138,13 @@ fn with_adjustment(existing: Option<&str>, given: &Value) -> Res<String> {
     match list.iter().position(|a| a.get("name").and_then(Value::as_str) == Some(name)) {
         Some(i) => {
             let id = list[i].get("id").and_then(Value::as_str).unwrap_or("m1").to_owned();
-            list[i] = adjustment_line(&id, given)?;
+            // An area painted with Photo's brush stays when the new look names no area: it cannot be described here.
+            let painted = list[i].get("area").filter(|a| a.get("kind").and_then(Value::as_str) == Some("brush")).cloned();
+            let mut line = adjustment_line(&id, given)?;
+            if let (Some(area), None, Some(obj)) = (painted, given.get("area"), line.as_object_mut()) {
+                obj.insert("area".into(), area);
+            }
+            list[i] = line;
         }
         None => {
             if list.len() >= 50 {
@@ -153,7 +159,8 @@ fn with_adjustment(existing: Option<&str>, given: &Value) -> Res<String> {
     let body: Vec<String> = list.iter().map(|a| format!("    {a}")).collect();
     let lines = if body.is_empty() { String::new() } else { format!("\n{}\n  ", body.join(",\n")) };
     let geometry = raw.get("geometry").filter(|g| g.is_object()).map(|g| format!(",\n  \"geometry\": {g}")).unwrap_or_default();
-    Ok(format!("{{\n  \"version\": 1,\n  \"adjustments\": [{lines}]{geometry}\n}}\n"))
+    let retouch = raw.get("retouch").and_then(Value::as_array).filter(|s| !s.is_empty()).map(|s| format!(",\n  \"retouch\": [\n{}\n  ]", s.iter().map(|p| format!("    {p}")).collect::<Vec<_>>().join(",\n"))).unwrap_or_default();
+    Ok(format!("{{\n  \"version\": 1,\n  \"adjustments\": [{lines}]{geometry}{retouch}\n}}\n"))
 }
 
 pub struct Photos {
@@ -561,6 +568,17 @@ mod tests {
         assert_eq!(fs::read_to_string(album.join("c.png.edits.json")).unwrap(), before);
         assert!(photos.run("photos.edit", &json!({ "album": "Nowhere", "adjustment": { "name": "x" } })).is_err());
         assert!(photos.run("photos.edit", &json!({ "album": "Coast", "adjustment": { "warmth": 5 } })).is_err(), "it needs a name");
+    }
+
+    #[test]
+    fn a_new_look_keeps_retouched_spots_and_a_painted_area() {
+        let before = r#"{"version":1,"adjustments":[{"id":"a1","name":"Sky","exposure":-20,"area":{"kind":"brush","strokes":[{"r":0.04,"soft":0.5,"amount":1,"points":[0.2,0.3]}]}}],"retouch":[{"x":0.25,"y":0.23,"r":0.012,"sx":0.28,"sy":0.23}]}"#;
+        let out: Value = serde_json::from_str(&with_adjustment(Some(before), &json!({ "name": "Sky", "exposure": -30 })).unwrap()).unwrap();
+        assert_eq!(out["retouch"][0]["x"], 0.25, "the spots stay");
+        assert_eq!(out["adjustments"][0]["exposure"], -30.0);
+        assert_eq!(out["adjustments"][0]["area"]["kind"], "brush", "the painted area stays when no area is named");
+        let out: Value = serde_json::from_str(&with_adjustment(Some(before), &json!({ "name": "Sky", "area": { "kind": "above", "at": 0.4 } })).unwrap()).unwrap();
+        assert_eq!(out["adjustments"][0]["area"]["kind"], "above", "a named area replaces it");
     }
 
     #[test]
