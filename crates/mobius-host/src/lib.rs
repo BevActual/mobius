@@ -15,6 +15,7 @@ pub mod peek;
 pub mod agent;
 pub mod memory;
 pub mod wiki;
+pub mod project_rules;
 pub mod projects;
 pub mod code_preview;
 pub mod code_tests;

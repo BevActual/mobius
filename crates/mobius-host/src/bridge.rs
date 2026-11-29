@@ -3662,6 +3662,16 @@ impl Bridge {
         format!("{usual}\n\n{note}")
     }
 
+    /// A turn's instructions: the conversation's, and when it was sent from Code with a project open, that project's
+    /// own rule files (AGENTS.md, CLAUDE.md, .cursorrules), scanned first.
+    fn instructions_with_code(&self, r: &crate::agent::SendRequest) -> String {
+        let usual = self.instructions_for(&r.conversation);
+        let Some(project) = r.code_project.as_deref().filter(|_| r.app.as_deref() == Some("code")) else { return usual };
+        let Ok(dir) = self.code.project_dir(project) else { return usual };
+        let rules = crate::project_rules::rules(&dir, project);
+        if rules.is_empty() { usual } else { format!("{usual}\n\n{rules}") }
+    }
+
     /// The Skills app.
     fn skills_call(&self, method: &str, args: &[Value]) -> Value {
         let text = |i: usize| args.get(i).and_then(Value::as_str);
@@ -5126,6 +5136,10 @@ impl Bridge {
                     lock(&self.sent_from).insert(c.to_owned(), app.to_owned());
                     request["app"] = json!(app);
                 }
+                // { codeProject: "site" }: the project open in Code, whose own rule files count for the turn.
+                if let Some(project) = arg(3).get("codeProject") {
+                    request["codeProject"] = project.clone();
+                }
                 // and { images: [data URLs] } attaches pictures, for models that read them.
                 if let Some(images) = arg(3).get("images") {
                     request["images"] = images.clone();
@@ -5168,7 +5182,7 @@ impl Bridge {
                             done.notify_all();
                         });
                         let bot = self.bot_for(&r.conversation);
-                        self.agent.send_remembering(&r, bot.as_ref().map(|b| (b.instructions.as_str(), b.model.as_str())), &self.instructions_for(&r.conversation))
+                        self.agent.send_remembering(&r, bot.as_ref().map(|b| (b.instructions.as_str(), b.model.as_str())), &self.instructions_with_code(&r))
                     }
                     None => failed("That message cannot be sent."),
                 }
