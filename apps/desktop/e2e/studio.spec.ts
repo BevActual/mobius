@@ -624,6 +624,22 @@ test('a song’s own device plays on the track with the knobs its file names, ke
   await expect.poll(() => (saved().tracks[0] as { fx?: { on: boolean }[] }).fx?.[0]?.on).toBe(false);
 });
 
+test('meters between devices show the level out of the instrument and each effect while the song plays (Live 12, 23.2)', async () => {
+  const keys = { ...SONG.tracks[0], fx: [{ id: 'fx1', kind: 'eq', low: 0, mid: 0, high: 0 }, { id: 'fx2', kind: 'reverb' }] };
+  fs.writeFileSync(file(), JSON.stringify({ ...SONG, tracks: [keys] }));
+  await start();
+  const device = await openDevice('Keys');
+  const meters = device.locator('.studio-chain-meter');
+  // One after the instrument, one after each effect.
+  await expect(meters).toHaveCount(3);
+  await expect(device.locator('.studio-instrument .studio-chain-meter')).toHaveAttribute('data-meter', '@in');
+  await expect(device.locator('.studio-chain-meter[data-level="on"]')).toHaveCount(0);
+  await shell().getByRole('button', { name: 'Play' }).click();
+  await expect.poll(() => device.locator('.studio-chain-meter[data-level="on"]').count(), { timeout: 10_000 }).toBe(3);
+  await shell().getByRole('button', { name: 'Stop' }).click();
+  await expect(device.locator('.studio-chain-meter[data-level="on"]')).toHaveCount(0);
+});
+
 test('the Workbench opens an effect up as its parts and cables, with the level on each cable while the song plays', async () => {
   await start();
   const device = await openDevice('Keys');

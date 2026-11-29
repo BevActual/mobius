@@ -15,7 +15,7 @@ import { afterPaint } from './frame';
 
 /* ---------------------------------------------------------------------------------------------------- Device chain */
 
-const Chain = createContext<{ move: (from: number, to: number) => void; count: number; row: () => HTMLElement | null; vertical: boolean; dragOut?: (index: number, e: DragEvent<HTMLElement>) => void } | null>(null);
+const Chain = createContext<{ move: (from: number, to: number) => void; count: number; row: () => HTMLElement | null; vertical: boolean; dragOut?: (index: number, e: DragEvent<HTMLElement>) => void; meter?: (index: number) => ReactNode } | null>(null);
 
 /**
  * A device chain: devices in the order sound passes through them, left to right, or top to bottom with
@@ -23,7 +23,7 @@ const Chain = createContext<{ move: (from: number, to: number) => void; count: n
  * the row, and scrolls along its length when the devices don't fit. With `onDragOut`, each device's title can be dragged
  * out of the chain (to another track, say): it is called on the drag's start to put the device's data on it.
  */
-export function DeviceChain({ label, count, onMove, onDragOut, orientation = 'horizontal', children, className }: {
+export function DeviceChain({ label, count, onMove, onDragOut, meter, orientation = 'horizontal', children, className }: {
   label: string;
   /** Sideways (default) or stacked, for a panel too narrow for devices side by side. */
   orientation?: 'horizontal' | 'vertical';
@@ -31,12 +31,14 @@ export function DeviceChain({ label, count, onMove, onDragOut, orientation = 'ho
   count: number;
   onMove: (from: number, to: number) => void;
   onDragOut?: (index: number, e: DragEvent<HTMLElement>) => void;
+  /** A level meter after each device, by its place (Live 12, 23.2: meters between devices). */
+  meter?: (index: number) => ReactNode;
   children: ReactNode;
   className?: string;
 }) {
   const row = useRef<HTMLDivElement>(null);
   return (
-    <Chain.Provider value={{ move: onMove, count, row: () => row.current, vertical: orientation === 'vertical', ...(onDragOut ? { dragOut: onDragOut } : {}) }}>
+    <Chain.Provider value={{ move: onMove, count, row: () => row.current, vertical: orientation === 'vertical', ...(onDragOut ? { dragOut: onDragOut } : {}), ...(meter ? { meter } : {}) }}>
       <div ref={row} className={className ? `ui-chain ${className}` : 'ui-chain'} role="list" aria-label={label} data-orientation={orientation === 'vertical' ? 'vertical' : undefined}>{children}</div>
     </Chain.Provider>
   );
@@ -48,7 +50,7 @@ export function DeviceChain({ label, count, onMove, onDragOut, orientation = 'ho
  * 23.2), a double-click on the title folds or opens it, and with `onRemove` the title can be chosen (clicked or
  * tabbed to) and Delete or Backspace takes the device out.
  */
-export function DeviceFrame({ title, index, on, onToggle, collapsed, onCollapse, onRemove, lead, actions, proposed, children, className }: {
+export function DeviceFrame({ title, index, on, onToggle, collapsed, onCollapse, onRemove, lead, actions, meter, proposed, children, className }: {
   title: string;
   /** Where it is in its chain, from 0. */
   index: number;
@@ -58,6 +60,8 @@ export function DeviceFrame({ title, index, on, onToggle, collapsed, onCollapse,
   onCollapse?: (collapsed: boolean) => void;
   /** Takes the device out of its chain: Delete or Backspace on its chosen title. */
   onRemove?: () => void;
+  /** A level meter just after it, in the gap to the next device (its chain's `meter` when it has none). */
+  meter?: ReactNode;
   /** A control right after the title, such as the quiet Select that changes an instrument, so it stays in view on a wide device. */
   lead?: ReactNode;
   /** Small controls at the head's end (a preset menu, a ⋯). */
@@ -153,6 +157,7 @@ export function DeviceFrame({ title, index, on, onToggle, collapsed, onCollapse,
         )}
       </header>
       {!collapsed && <div className="ui-device-body">{children}</div>}
+      {meter ?? chain?.meter?.(index)}
     </section>
   );
 }

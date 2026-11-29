@@ -8,7 +8,7 @@ import type { CSSProperties } from 'react';
 import { ClipWave, loadPeaks } from './studio-wave';
 import { AudioClipDetail } from './studio-audio-clip';
 import { SAMPLE_DRAG, SampleSlot, sampleName, withFile } from './StudioSample';
-import { pressKey, soundInputs, chooseInput, armKeys, countIn, engineOn, engineReady, loadSong, onTake, play, recordInput, takeClip, type ArmHeard, playSession, previewOn, watchDevice, type Player, type SessionPlayer, type SessionPlaying, type SessionQueued } from './studio-engine';
+import { pressKey, soundInputs, chooseInput, armKeys, countIn, engineOn, engineReady, loadSong, onTake, play, recordInput, takeClip, type ArmHeard, playSession, previewOn, watchDevice, meterChain, type Player, type SessionPlayer, type SessionPlaying, type SessionQueued } from './studio-engine';
 import { SessionGrid } from './StudioSession';
 import { MidiEffectsChain } from './StudioMidiEffects';
 import { finishSessionTake, recordsNotes, sessionRecordTarget, startSessionTake, takeNote, type SessionTake } from './studio-session-record';
@@ -29,6 +29,7 @@ import { secondsAt, setTempoLine, tempoAt, tempoChanges, tempoLine, TEMPO_MAX, T
 import { type AutoChoice, stackTargets, autoChoices, envelopeChoices, fromLane, laneEmpty, overrideEffect, reEnable, setAuto, setEnvelope, setUnlinked, toLane } from './studio-auto';
 import { MIDI_EFFECT_NAMES } from './midi-effects';
 import { DeviceOverview, type OverviewDevice } from './StudioDeviceOverview';
+import { useChainMeters } from './StudioChainMeters';
 import { AppSidebar, Button, Confirm, PadGrid, StepGrid, DeviceChain, DeviceFrame, Knob, EqGraph, EnvelopeGraph, FilterGraph, IconButton, Menu, NumberField, Segmented, Swatches, Switch, PanelLayout, PanelTab, ParamCell, Readout, ParamGrid, Select, SidebarRow, SidebarSearch, SidebarSection, Slider, TapTempo, TOOL_ICONS, ToolbarControls, ToolbarItem, Transport, UndoToast, useKeyboardClaim, AutomationLane, ViewSwitch, type MenuEntry, type PanelSpec } from './ui';
 import { SideNew } from './SideNew';
 import { statusText } from './notes-state';
@@ -912,8 +913,11 @@ function SamplerSection({ track, songPath, onTrack }: { track: Track; songPath: 
  * The chosen track's devices, in the bottom area beside its notes (Shift+Tab switches): the track's own colour and
  * level first, then its instrument, then its effects, left to right in the order the sound goes.
  */
-export function StudioDevice({ track, onTrack, onOpen, proposed, songPath = '', songKey = 'C major', sources = [], returns = [] }: {
+export function StudioDevice({ track, onTrack, onOpen, proposed, songPath = '', songKey = 'C major', sources = [], returns = [], levelOf, playing = false }: {
   track: Track | null;
+  /** The peak between this track's devices while playing, in dB: `'@in'` out of the instrument, else after an effect by its id. */
+  levelOf?: (key: string) => number | null;
+  playing?: boolean;
   /** The song's key, for a new Scale MIDI effect. */
   songKey?: string;
   /** The song's return tracks, whose sends a modulator can move. */
@@ -951,6 +955,7 @@ export function StudioDevice({ track, onTrack, onOpen, proposed, songPath = '', 
   const fold = (key: string) => (on: boolean) => setFolded((f) => { const next = new Set(f); if (on) next.add(key); else next.delete(key); return next; });
   const setKit = (k: keyof KitSound, v: number) => onTrack((t) => { if (t.instrument !== 'drums') return; t.kit = { ...(t.kit ?? KIT_DEFAULTS), [k]: v }; }, `kit:${k}`);
   const row = useRef<HTMLDivElement>(null);
+  const meter = useChainMeters(levelOf ?? (() => null), playing && !!levelOf);
   if (!track) return <div className="studio-device" aria-label="Device chain" role="region"><p className="studio-dev-note">Add a track from Sounds, on the left, to set how it sounds.</p></div>;
   const fx = track.fx ?? [];
   const instrumentName = track.kind === 'sampler' ? 'Sampler' : INSTRUMENT_NAMES[track.instrument];
@@ -984,7 +989,7 @@ export function StudioDevice({ track, onTrack, onOpen, proposed, songPath = '', 
       {/* Its MIDI effects first, as the notes go through them before the instrument (Live 12, 30). */}
       {track.kind !== 'audio' && <MidiEffectsChain track={track} songKey={songKey} onTrack={onTrack} folded={folded} onFold={fold} />}
       {/* Then the instrument, as sound flows: its switch bypasses it alone, as each effect's does (M mutes the track). */}
-      <DeviceFrame className="studio-instrument" title={instrumentName} index={0} on={track.instrumentOn !== false} onToggle={(on) => onTrack((t) => { if (on) delete t.instrumentOn; else t.instrumentOn = false; })}
+      <DeviceFrame className="studio-instrument" title={instrumentName} index={0} meter={levelOf && fx.length > 0 && !track.stack ? meter('@in') : undefined} on={track.instrumentOn !== false} onToggle={(on) => onTrack((t) => { if (on) delete t.instrumentOn; else t.instrumentOn = false; })}
         collapsed={folded.has(`${track.id}:instrument`)} onCollapse={fold(`${track.id}:instrument`)}
         lead={track.kind === 'sampler' ? undefined : (
           // Hot-swap (Live 12, 23.2.4): another instrument in its place, right by its name.
@@ -1148,7 +1153,7 @@ export function StudioDevice({ track, onTrack, onOpen, proposed, songPath = '', 
       {/* Then the effects, left to right in the order the sound goes through them. */}
       <section className="studio-fx-chain" aria-label="Effects">
         {fx.length > 0 && (
-          <DeviceChain label={`${track.name} effects`} count={fx.length}
+          <DeviceChain label={`${track.name} effects`} count={fx.length} meter={levelOf ? (i) => (fx[i] ? meter(fx[i]!.id) : null) : undefined}
             onDragOut={(i, e) => { const at = fx[i]; if (!at) return; e.dataTransfer.setData(DEVICE_DRAG, JSON.stringify({ trackId: track.id, effectId: at.id })); e.dataTransfer.effectAllowed = 'copyMove'; }}
             onMove={(from, to) => onTrack((t) => { const list = t.fx ?? []; const [moved] = list.splice(from, 1); if (moved) list.splice(to, 0, moved); })}>
             {fx.map((e, i) => (
@@ -1559,6 +1564,9 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
   // The engine reports the levels of the device open in the Workbench, for its cables.
   const watched = bench && editing && detail === 'device' ? bench : null;
   useEffect(() => { void engineReady().then(() => watchDevice(watched?.track ?? null, watched?.fx ?? null)); }, [watched?.track, watched?.fx]);
+  // The track whose devices are shown: the engine measures the level between them (meters between devices).
+  const metered = editing && detail === 'device' && !watched ? selected : null;
+  useEffect(() => { void engineReady().then(() => meterChain(metered)); }, [metered]);
   const chosenAudio = song?.tracks.find((t) => t.id === selected)?.kind === 'audio';
   const armTarget = chosenAudio ? (audioArm === selected ? selected : null) : selected;
   useEffect(() => {
@@ -2601,7 +2609,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
     <StudioWorkbench device={benchDevice} builtIn={benchFx.kind !== 'device'} on={benchFx.on} color={track.color}
       levelOf={(part) => (session.current ?? player.current)?.level?.(track.id, benchFx.id, part) ?? null} onClose={() => setBench(null)} />
   ) : detail === 'device' ? (
-    <StudioDevice track={track} returns={song.returns ?? []} sources={song.tracks.filter((x) => x.id !== track.id).map((x) => ({ id: x.id, name: x.name }))} songPath={songs.page?.path ?? ''} songKey={song.key} proposed={proposedKeys} onOpen={(fx) => setBench({ track: track.id, fx })} onTrack={(fn, tag) => setTrack(track.id, fn, tag ? `${tag}:${track.id}` : '')} />
+    <StudioDevice track={track} levelOf={(k) => mixSource()?.level?.(track.id, '@chain', k) ?? null} playing={playing} returns={song.returns ?? []} sources={song.tracks.filter((x) => x.id !== track.id).map((x) => ({ id: x.id, name: x.name }))} songPath={songs.page?.path ?? ''} songKey={song.key} proposed={proposedKeys} onOpen={(fx) => setBench({ track: track.id, fx })} onTrack={(fn, tag) => setTrack(track.id, fn, tag ? `${tag}:${track.id}` : '')} />
   ) : arrClip?.audio ? (
     <AudioClipDetail clip={arrClip as ArrangeClip & { audio: ClipAudio }} track={track} returns={song.returns ?? []} tempo={song.tempo} songPath={songs.page?.path ?? ''}
       onClip={(fn, tag) => editClips(track.id, (cs) => cs.map((x) => { if (x.id !== arrClip.id) return x; const y = { ...x }; fn(y); return y; }), tag)} />

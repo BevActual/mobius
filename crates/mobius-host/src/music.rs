@@ -110,6 +110,11 @@ impl Music {
                 (Value::String(track), Value::String(fx)) => self.watch(Some((track, fx))),
                 _ => Err("a track and an effect, or null, are needed".to_owned()),
             },
+            "meterChain" => match arg(0) {
+                Value::Null => self.meter_chain(None),
+                Value::String(track) => self.meter_chain(Some(track)),
+                _ => Err("a track, or null, is needed".to_owned()),
+            },
             "midiInputs" => Ok(json!({ "ok": true, "inputs": mobius_audio::midi::inputs(), "listening": lock(&self.engine).as_ref().and_then(|e| e.listening()) })),
             "listen" => self.listen(arg(0).as_str()),
             "arm" => self.arm(arg(0).as_str()),
@@ -352,6 +357,18 @@ impl Music {
         match song.as_ref() {
             Some(song) => engine.watch(song, target),
             None if target.is_none() => {}
+            None => return Err("load a song first".to_owned()),
+        }
+        Ok(json!({ "ok": true }))
+    }
+
+    /// Measure the levels between one track's devices (its Device View is open) while playing, or no track's.
+    fn meter_chain(&self, track: Option<&str>) -> Result<Value, String> {
+        let engine = self.engine()?;
+        let song = lock(&self.song);
+        match song.as_ref() {
+            Some(song) => engine.meter_chain(song, track),
+            None if track.is_none() => {}
             None => return Err("load a song first".to_owned()),
         }
         Ok(json!({ "ok": true }))

@@ -15,6 +15,12 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 /// The most tracks whose levels are reported; the master's comes after them.
 pub const MAX_METERS: usize = 128;
+/// The most levels between devices measured: coming in, then after each device or stack of a chain.
+const MAX_TAPS: usize = 48;
+/// The key of the level coming into a chain, before its devices.
+const TAP_IN: u64 = u64::MAX;
+/// The track whose devices are metered, and its effects' ids by their [`crate::fx::fx_key`].
+type Metering = (String, Vec<(u64, String)>);
 
 // Carried by value through a fixed ring: boxing the big variant would free memory on the audio thread.
 #[allow(clippy::large_enum_variant)]
@@ -62,6 +68,11 @@ pub(crate) struct Shared {
     watch_key: AtomicU64,
     watch_turn: AtomicU32,
     parts: Vec<AtomicU64>,
+    /// The track whose devices are shown, its lane (-1 for none): the loudest sample between its devices in the last
+    /// block, as f32 bits, each by its effect's key ([`TAP_IN`] coming in), and how many of `taps` hold one.
+    meter_lane: AtomicI32,
+    taps: Vec<(AtomicU64, AtomicU32)>,
+    tap_count: AtomicU32,
     /// The beat a take's first frame was played at (f64 bits, NaN before it has one), and whether the writer fell
     /// behind and frames were lost.
     take_beat: AtomicU64,
@@ -91,6 +102,9 @@ impl Shared {
             watch_key: AtomicU64::new(0),
             watch_turn: AtomicU32::new(0),
             parts: (0..MAX_PARTS).map(|_| AtomicU64::new(f64::NAN.to_bits())).collect(),
+            meter_lane: AtomicI32::new(-1),
+            taps: (0..MAX_TAPS).map(|_| (AtomicU64::new(0), AtomicU32::new(0))).collect(),
+            tap_count: AtomicU32::new(0),
             take_beat: AtomicU64::new(f64::NAN.to_bits()),
             take_lost: AtomicBool::new(false),
             input_latency_us: AtomicU64::new(0),
@@ -206,8 +220,10 @@ impl AudioSide {
         }
         let (mut peak_l, mut peak_r) = (0.0f32, 0.0f32);
         let watch = self.watching();
+        let metered = usize::try_from(self.shared.meter_lane.load(Ordering::Acquire)).ok();
         if let Some(renderer) = self.playing.as_mut() {
             renderer.watch(watch);
+            renderer.meter_chain(metered);
         }
         for frames in data.chunks_mut(MAX_BLOCK * channels) {
             let n = frames.len() / channels;
@@ -286,6 +302,17 @@ impl AudioSide {
                     slot.store(db.to_bits(), Ordering::Relaxed);
                 }
             });
+        }
+        if let Some(lane) = metered {
+            let mut n = 0usize;
+            renderer.chain_taps(lane, |key, peak| {
+                if let Some((k, p)) = shared.taps.get(n) {
+                    k.store(key.unwrap_or(TAP_IN), Ordering::Relaxed);
+                    p.store(peak.to_bits(), Ordering::Relaxed);
+                    n += 1;
+                }
+            });
+            shared.tap_count.store(u32::try_from(n).unwrap_or(0), Ordering::Release);
         }
         for (slot, (_, state)) in shared.session.iter().zip(renderer.session()) {
             let as_i32 = |n: usize| i32::try_from(n).unwrap_or(i32::MAX);
@@ -515,6 +542,9 @@ pub struct Engine {
     how: Mutex<Playing>,
     /// The effect the Workbench has open: its track's id, its own id, and its parts' ids.
     watching: Mutex<Option<(String, String, Vec<String>)>>,
+    /// The track whose devices are shown, for the levels between them ([`Engine::meter_chain`]): its id, and its
+    /// effects' ids by their keys.
+    metering: Mutex<Option<Metering>>,
     /// The track whose notes sound while stopped (the armed one, or the last previewed): the master's level is its own.
     heard: Mutex<Option<String>>,
     sample_rate: u32,
@@ -587,7 +617,7 @@ impl Engine {
         let shared = Arc::new(Shared::new());
         let audio = AudioSide { commands: consumer, trash: trash_in, shared: Arc::clone(&shared), playing: None, oneshots: Oneshots::default(), rate: f64::from(sample_rate), watch_turn: 0, left: vec![0.0; MAX_BLOCK], right: vec![0.0; MAX_BLOCK], input: None, in_left: vec![0.0; MAX_BLOCK], in_right: vec![0.0; MAX_BLOCK], monitor: None, take: None, take_started: false, held: vec![(0.0, 0.0, 0.0); MAX_METERS + 1] };
         let keys = Keys { commands: Arc::new(Mutex::new(commands)), armed: Arc::new(Mutex::new(None)), pressed: Arc::new(Mutex::new(None)), held: Arc::new(Mutex::new((std::collections::HashMap::new(), 0))) };
-        let engine = Engine { keys, midi: Mutex::new(None), trash: Mutex::new(trash), shared, tracks: Mutex::new(Vec::new()), session: Mutex::new(Vec::new()), how: Mutex::new(Playing::default()), watching: Mutex::new(None), heard: Mutex::new(None), sample_rate, device, _stream: None, input: Mutex::new(None), take: Mutex::new(None) };
+        let engine = Engine { keys, midi: Mutex::new(None), trash: Mutex::new(trash), shared, tracks: Mutex::new(Vec::new()), session: Mutex::new(Vec::new()), how: Mutex::new(Playing::default()), watching: Mutex::new(None), metering: Mutex::new(None), heard: Mutex::new(None), sample_rate, device, _stream: None, input: Mutex::new(None), take: Mutex::new(None) };
         (engine, audio)
     }
 
@@ -911,6 +941,14 @@ impl Engine {
         self.aim(Some(song));
     }
 
+    /// Measures the level between the devices of one track (by its id in `song`) while it plays, as Live's meters
+    /// between devices (12 manual, 23.2): [`Position::levels`] gives `track/@chain/@in` (coming into its effects)
+    /// and `track/@chain/<fx id>` (after each). `None` stops. It carries on through `play` and changes to the song.
+    pub fn meter_chain(&self, song: &Song, track: Option<&str>) {
+        *lock(&self.metering) = track.map(|t| (t.to_owned(), Vec::new()));
+        self.aim(Some(song));
+    }
+
     /// Points the audio thread at the effect being listened to, in the lanes it has now; with `song`, its parts'
     /// ids are read again (they may have changed).
     fn aim(&self, song: Option<&Song>) {
@@ -924,6 +962,17 @@ impl Engine {
             Some((lane, crate::fx::fx_key(fx)))
         });
         let shared = &self.shared;
+        let mut metering = lock(&self.metering);
+        let meter_lane = metering.as_mut().and_then(|(track, ids)| {
+            if let Some(song) = song {
+                let t = song.tracks.iter().find(|t| t.id == *track);
+                *ids = t.map(|t| t.fx.iter().filter_map(|e| e.get("id").and_then(serde_json::Value::as_str)).map(|id| (crate::fx::fx_key(id), id.to_owned())).collect()).unwrap_or_default();
+            }
+            lock(&self.tracks).iter().position(|t| t == track)
+        });
+        shared.meter_lane.store(meter_lane.and_then(|l| i32::try_from(l).ok()).unwrap_or(-1), Ordering::Release);
+        shared.tap_count.store(0, Ordering::Release);
+        drop(metering);
         let (lane, key) = lane.map_or((-1, 0), |(l, k)| (i32::try_from(l).unwrap_or(-1), k));
         shared.watch_key.store(key, Ordering::Release);
         shared.watch_lane.store(lane, Ordering::Release);
@@ -987,6 +1036,19 @@ impl Engine {
                     .collect()
             })
             .unwrap_or_default();
+        let mut levels: Vec<(String, f64)> = levels;
+        if playing {
+            if let Some((track, ids)) = lock(&self.metering).as_ref() {
+                let count = (shared.tap_count.load(Ordering::Acquire) as usize).min(MAX_TAPS);
+                for (k, p) in shared.taps.iter().take(count) {
+                    let key = k.load(Ordering::Relaxed);
+                    let name = if key == TAP_IN { Some("@in") } else { ids.iter().find(|(x, _)| *x == key).map(|(_, id)| id.as_str()) };
+                    if let Some(name) = name {
+                        levels.push((format!("{track}/@chain/{name}"), db(f32::from_bits(p.load(Ordering::Relaxed)))));
+                    }
+                }
+            }
+        }
         Position { playing, sounding, beat, meters, session, levels }
     }
 
@@ -1405,6 +1467,34 @@ mod tests {
         let (drum, _) = peaks(3, 36);
         let loud = { let mut s = song.clone(); s.tracks[3].volume = 1.0; let (engine, mut audio) = Engine::pair(48_000, "test".into()); engine.preview(&s.tracks[3], &s.sounds, 36, 0.8, 0.35).unwrap(); let mut b = vec![0f32; 4_800 * 2]; audio.fill(&mut b, 2); b.iter().step_by(2).fold(0f32, |m, x| m.max(x.abs())) };
         assert!((drum / loud - 0.1).abs() < 0.01, "{drum} {loud}");
+    }
+
+    #[test]
+    fn the_shown_tracks_devices_report_the_level_between_them_while_playing() {
+        let (engine, mut audio) = Engine::pair(48_000, "test".into());
+        let song = Song::parse(r#"{"version":2,"tempo":120,"bars":2,"tracks":[{"id":"keys","instrument":"lead","notes":[{"pitch":72,"start":0,"length":2,"velocity":1}],
+            "fx":[{"id":"quiet","kind":"eq","low":-18,"mid":-18,"high":-18},{"id":"off","kind":"reverb","on":false},{"id":"eq1","kind":"eq","low":0,"mid":0,"high":0}]},
+            {"id":"bass","instrument":"bass","notes":[{"pitch":36,"start":0,"length":2,"velocity":1}],"fx":[{"id":"b1","kind":"eq"}]}]}"#).unwrap();
+        let mut buffer = vec![0f32; 960 * 2];
+        engine.meter_chain(&song, Some("keys"));
+        audio.fill(&mut buffer, 2);
+        assert!(engine.position().levels.is_empty(), "stopped, nothing");
+        engine.play(&song, Playing::default()).unwrap();
+        audio.fill(&mut buffer, 2);
+        let levels = engine.position().levels;
+        let names: Vec<&str> = levels.iter().map(|(n, _)| n.as_str()).collect();
+        // Coming in, then after each device that runs (one switched off is passed by), on the shown track only.
+        assert_eq!(names, ["keys/@chain/@in", "keys/@chain/quiet", "keys/@chain/eq1"], "{levels:?}");
+        let level = |name: &str| levels.iter().find(|(n, _)| n == name).unwrap().1;
+        assert!(level("keys/@chain/@in") > -30.0, "{levels:?}");
+        assert!(level("keys/@chain/quiet") < level("keys/@chain/@in") - 6.0, "{levels:?}");
+        engine.meter_chain(&song, Some("bass"));
+        audio.fill(&mut buffer, 2);
+        let names: Vec<String> = engine.position().levels.into_iter().map(|(n, _)| n).collect();
+        assert_eq!(names, ["bass/@chain/@in", "bass/@chain/b1"]);
+        engine.meter_chain(&song, None);
+        audio.fill(&mut buffer, 2);
+        assert!(engine.position().levels.is_empty());
     }
 
     #[test]

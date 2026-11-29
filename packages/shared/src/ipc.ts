@@ -189,7 +189,8 @@ export interface MusicPosition {
   beat: number;
   meters: Record<string, [number, number]>;
   /** While `watch` has an effect open and it plays: each of its parts' level in dB (RMS, silence at -90), keyed
-   * `track/fx/part`. An LFO's and the output's are left out. Missing from older shells. */
+   * `track/fx/part`. An LFO's and the output's are left out. While `meterChain` has a track: the peak between its
+   * devices in dB, `track/@chain/@in` coming into its effects and `track/@chain/<fx id>` after each. Missing from older shells. */
   levels?: Record<string, number>;
   /** In the Session view: each track's slot playing (null for none) since `start`, and the launch waiting for the next bar. */
   session?: Record<string, { slot: number | null; start: number | null; queued: number | 'stop' | null }>;
@@ -1448,6 +1449,8 @@ export interface MobiusBridge {
     press?(pitch: number, velocity: number): Promise<{ ok: true } | NotesFailure>;
     /** Listen to one effect's parts while playing, for the Workbench's cables (position `levels`), or to none. */
     watch?(trackId: string | null, fxId: string | null): Promise<{ ok: true } | NotesFailure>;
+    /** Measure the level between one track's devices while playing (position `levels`), or no track's. */
+    meterChain?(trackId: string | null): Promise<{ ok: true } | NotesFailure>;
     stop(): Promise<{ ok: true } | NotesFailure>;
     /** Move the playhead: playing goes on from there, stopped starts there next. */
     seek(beat: number): Promise<{ ok: true; beat: number } | NotesFailure>;
