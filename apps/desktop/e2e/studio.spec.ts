@@ -380,6 +380,25 @@ test('an Arpeggiator plays the notes held in a pattern: style, rate, transpose a
   await expect.poll(arp).toMatchObject({ velocity: true, decay: 1000, target: 0 });
 });
 
+test('a Note Echo repeats each note: synced time, free milliseconds, input and pitch set, kept in the song (Live 12, 33.3.5)', async () => {
+  await start();
+  const device = await openDevice('Keys');
+  const midi = device.getByRole('region', { name: 'MIDI effects' });
+  const echo = () => (saved().tracks[0] as { midiFx?: Record<string, unknown>[] }).midiFx?.[0];
+  await midi.getByRole('button', { name: 'Add MIDI effect' }).click();
+  await shell().getByRole('menuitem', { name: /^Note Echo/ }).click();
+  await expect.poll(echo).toMatchObject({ kind: 'noteEcho', sync: true, steps: 3, feedback: 0.5 });
+  await expect(midi.getByRole('slider', { name: 'Time' })).toHaveAttribute('aria-valuetext', '3/16');
+  // Off the beat grid, Time is in milliseconds.
+  await midi.getByRole('switch', { name: 'Sync' }).click();
+  await expect(midi.getByRole('slider', { name: 'Time' })).toHaveAttribute('aria-valuetext', '250 ms');
+  await midi.getByRole('slider', { name: 'Pitch' }).focus();
+  for (let i = 0; i < 7; i++) await shell().keyboard.press('ArrowUp');
+  await midi.getByRole('combobox', { name: 'Input' }).click();
+  await shell().getByRole('option', { name: 'Mute', exact: true }).click();
+  await expect.poll(echo).toMatchObject({ sync: false, ms: 250, pitch: 7, mute: true });
+});
+
 test('an LFO and an envelope follower move a track setting, by a share of its range, kept in the song', async () => {
   fs.writeFileSync(file(), JSON.stringify(SONG));
   await start();

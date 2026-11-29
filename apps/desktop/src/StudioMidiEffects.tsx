@@ -24,6 +24,7 @@ const choicesOf = (list: readonly (readonly [number, string])[], v: number) => {
   const all = list.map(([x, label]) => ({ value: String(x), label }));
   return all.some((c) => c.value === String(v)) ? all : [...all, { value: String(v), label: `${Math.round(v * 1000) / 1000} beats` }];
 };
+const ECHO_INPUTS = [{ value: 'thru', label: 'Thru' }, { value: 'mute', label: 'Mute' }];
 const RANGE_MODES = [{ value: 'block', label: 'Block' }, { value: 'fold', label: 'Fold' }, { value: 'limit', label: 'Limit' }];
 const SIGNS = [{ value: 'add', label: 'Add' }, { value: 'sub', label: 'Sub' }, { value: 'bi', label: 'Bi' }];
 const RANDOM_MODES = [{ value: 'random', label: 'Random' }, { value: 'alt', label: 'Alt' }];
@@ -56,6 +57,24 @@ function Controls({ effect, set }: { effect: MidiEffect; set: (fn: (e: MidiEffec
           <Knob label="Distance" value={effect.distance} min={-48} max={48} step={1} origin={0} reset={12} format={(x) => st(Math.round(x))} onChange={(x) => a((e) => { e.distance = Math.round(x); }, 'distance')} />
           {effect.velocity && <Knob label="Decay" value={effect.decay} min={0} max={10000} step={10} reset={1000} format={(x) => `${Math.round(x)} ms`} onChange={(x) => a((e) => { e.decay = Math.round(x); }, 'decay')} />}
           {effect.velocity && <Knob label="Target" value={effect.target} min={0} max={127} step={1} reset={0} format={(x) => String(Math.round(x))} onChange={(x) => a((e) => { e.target = Math.round(x); }, 'target')} />}
+        </ParamGrid>
+      </>;
+    }
+    case 'noteEcho': {
+      const a = (fn: (e: Extract<MidiEffect, { kind: 'noteEcho' }>) => void, tag: string) => set((e) => { if (e.kind === 'noteEcho') fn(e); }, tag);
+      return <>
+        <div className="studio-dev-selects">
+          <Switch label="Sync" checked={effect.sync} onChange={(on) => a((e) => { e.sync = on; }, 'sync')} />
+          <Select label="Input" value={effect.mute ? 'mute' : 'thru'} choices={ECHO_INPUTS} onChange={(v) => a((e) => { e.mute = v === 'mute'; }, 'mute')} />
+        </div>
+        <ParamGrid label={name} columns={3}>
+          {effect.sync
+            ? <Knob label="Time" value={effect.steps} min={1} max={16} step={1} reset={3} format={(x) => `${Math.round(x)}/16`} onChange={(x) => a((e) => { e.steps = Math.round(x); }, 'steps')} />
+            : <Knob label="Time" value={effect.ms} min={1} max={2000} step={1} reset={250} format={(x) => `${Math.round(x)} ms`} onChange={(x) => a((e) => { e.ms = Math.round(x); }, 'ms')} />}
+          <Knob label="Swing" value={effect.swing} min={0.5} max={1.5} step={0.01} origin={1} reset={1} format={pct} onChange={(x) => a((e) => { e.swing = x; }, 'swing')} />
+          <Knob label="Pitch" value={effect.pitch} min={-24} max={24} step={1} origin={0} reset={0} format={(x) => st(Math.round(x))} onChange={(x) => a((e) => { e.pitch = Math.round(x); }, 'pitch')} />
+          <Knob label="Velocity" value={effect.velocity} min={0} max={1} step={0.01} reset={1} format={pct} onChange={(x) => a((e) => { e.velocity = x; }, 'velocity')} />
+          <Knob label="Feedback" value={effect.feedback} min={0} max={0.95} step={0.01} reset={0.5} format={pct} onChange={(x) => a((e) => { e.feedback = x; }, 'feedback')} />
         </ParamGrid>
       </>;
     }
