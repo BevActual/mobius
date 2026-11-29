@@ -367,6 +367,8 @@ pub struct Bridge {
     homeserver: Arc<crate::homeserver::Homeserver>,
     /// Listening on this computer with Whisper, downloaded the first time it is set up in Settings, Models.
     device_voice: Arc<crate::voice_local::DeviceVoice>,
+    /// Making sounds on this computer: the sound program and model, downloaded on request (sound_local.rs).
+    device_sound: Arc<crate::sound_local::DeviceSound>,
     /// A meeting heard from the microphone, in parts the window has written down.
     meetings: crate::meeting::Meetings,
     photos: mobius_workspace::photos::Photos,
@@ -597,6 +599,7 @@ impl Bridge {
             music: crate::music::Music::new(emit.clone()),
             homeserver: Arc::new(crate::homeserver::Homeserver::new(data_dir.join("homeserver"), emit.clone())),
             device_voice: Arc::new(crate::voice_local::DeviceVoice::new(data_dir.join("voice"), emit.clone())),
+            device_sound: Arc::new(crate::sound_local::DeviceSound::new(data_dir.join("sound"), emit.clone())),
             meetings: crate::meeting::Meetings::new(data_dir.join("meeting"), emit.clone(), std::env::var_os("MOBIUS_TEST").is_some()),
             songs: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "studio").of_files("json", mobius_workspace::notes::song_starter),
             designs: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "designs").of_files("json", mobius_workspace::notes::design_starter).with_files(),
@@ -828,7 +831,17 @@ impl Bridge {
             // Music's Make place: takes from a sound server, saved in the song's Samples/Made (sound_make.rs).
             ("music", "makeSound") => Ok(match args.first().and_then(Value::as_str).map(|p| self.songs.folder_of(p)) {
                 Some(Ok(folder)) => match crate::sound_make::Ask::of(args.get(1).unwrap_or(&Value::Null)) {
-                    Ok(ask) => crate::sound_make::make(&crate::sound_make::address(lock(&self.preferences).get()["soundUrl"].as_str().unwrap_or("")), &folder, &ask),
+                    Ok(ask) => {
+                        let preference = lock(&self.preferences).get()["soundUrl"].as_str().unwrap_or("").to_owned();
+                        match crate::sound_local::address(&self.device_sound, &preference) {
+                            Ok(url) => {
+                                let done = crate::sound_make::make(&url, &folder, &ask);
+                                self.device_sound.touch();
+                                done
+                            }
+                            Err(e) => failed(e),
+                        }
+                    }
                     Err(e) => failed(e),
                 },
                 Some(Err(e)) => failed(e),
@@ -953,6 +966,11 @@ impl Bridge {
             ("voice", "local") => Ok(self.voice_local(arg(0).as_str().unwrap_or(""))),
             // Settings, Models, This computer (free): the program and the chosen model, downloaded and checked against
             // their pinned SHA-256s. Remove takes them all off again.
+            // Making sounds on this computer (sound_local.rs): set up from Music's Make place.
+            ("sound", "status") => Ok(self.device_sound.status()),
+            ("sound", "setup") => Ok(self.device_sound.setup()),
+            ("sound", "cancel") => Ok(self.device_sound.cancel()),
+            ("sound", "remove") => Ok(self.device_sound.remove()),
             ("voice", "deviceStatus") => Ok(self.device_voice.status(&self.listen_model(arg(0).as_str()))),
             ("voice", "deviceSetup") => Ok(self.device_voice.setup(&self.listen_model(arg(0).as_str()))),
             ("voice", "deviceRemove") => Ok(self.device_voice.remove(&self.listen_model(arg(0).as_str()))),
@@ -1135,6 +1153,7 @@ impl Bridge {
     pub fn stop_core(&self) {
         self.homeserver.stop();
         self.device_voice.stop();
+        self.device_sound.stop();
         self.meetings.shut();
         self.core.stop_shared();
     }

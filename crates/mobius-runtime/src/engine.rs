@@ -292,6 +292,12 @@ fn fetch(agent: &ureq::Agent, asset: &Asset, to: &Path, progress: &Progress, can
     Ok(())
 }
 
+/// One pinned file into `to`, fetched and checked as the engine's own files are: for another add-on that pins its
+/// files in its own build (the host's `sound_local`). Adds to `progress` as it goes.
+pub fn fetch_pinned(asset: &Asset, to: &Path, progress: &Progress, cancel: &AtomicBool) -> Result<(), EngineError> {
+    fetch(&download_agent(asset.url.starts_with("https://")), asset, to, progress, cancel)
+}
+
 /// Unpack a zip into `into`. Every entry must stay inside the folder; links and oversized archives are refused.
 pub fn unpack(zip_path: &Path, into: &Path) -> Result<(), EngineError> {
     let bad = |m: &str| EngineError::Corrupt(m.to_owned());

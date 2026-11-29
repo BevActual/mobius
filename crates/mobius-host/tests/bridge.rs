@@ -2250,3 +2250,17 @@ fn a_new_install_listens_and_speaks_on_this_computer_where_it_can() {
     assert!(elsewhere.get("speakWith").is_none() && elsewhere.get("listenWith").is_none());
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn making_sounds_on_this_computer_says_what_it_would_download_and_make_still_asks_for_a_server() {
+    let (b, _c, _events, _dir) = bridge_in(tempfile::tempdir().unwrap());
+    let status = call(&b, "sound", "status", json!([]));
+    assert_eq!(status["state"], "absent", "{status}");
+    assert!(status["bytes"].as_u64().unwrap() > 7_000_000_000, "the model alone is about 7 GB: {status}");
+    assert!(status["needs"].as_str().unwrap().contains("8 GB"));
+    // No build is published for this computer here, so setting up says so and Make still offers the address.
+    if status["available"] == false {
+        assert_eq!(call(&b, "sound", "setup", json!([]))["ok"], false);
+    }
+    assert_eq!(call(&b, "sound", "remove", json!([]))["ok"], true, "removing what isn't there is fine");
+}

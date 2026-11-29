@@ -52,6 +52,8 @@ dev-bridge = []
 
 [dev-dependencies]
 tempfile = "3"
+# Building a stand-in sound program release in the local sound tests.
+zip = { version = "2", default-features = false, features = ["deflate"] }
 mobius-browser = { path = "../mobius-browser", features = ["fake"] }
 
 [[bin]]
