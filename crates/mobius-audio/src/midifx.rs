@@ -1,6 +1,6 @@
 //! MIDI effects (Live 12 manual, 30 "Live MIDI Effect Reference"): what a track's notes go through before its
 //! instrument. Each changes the notes, not the sound: Arpeggiator (30.1) plays held notes one at a time, Chord (30.3)
-//! adds notes above or below each one, Note Length (30.4) sets how long they last, Pitch (30.5) moves them and keeps
+//! adds notes above or below each one, Note Echo (33.3.5) repeats each one, Note Length (30.4) sets how long they last, Pitch (30.5) moves them and keeps
 //! them in a range, Random (30.6) moves some by chance, Scale (30.7) puts them in a scale, and Velocity (30.8) reshapes
 //! how hard they play.
 //!
@@ -21,6 +21,8 @@ pub const MAX_MIDI_FX: usize = 8;
 pub enum MidiFx {
     Arp(Arp),
     Chord(Chord),
+    #[serde(rename = "noteEcho")]
+    NoteEcho(NoteEcho),
     Length(Length),
     Pitch(Pitch),
     Random(Random),
@@ -456,6 +458,71 @@ fn arp(a: &Arp, notes: &[Note], seconds_per_beat: f64, span: f64) -> Vec<Note> {
     out
 }
 
+/// Note Echo (Live 12 manual, 33.3.5): each note repeated after a delay, `steps` sixteenths (1 to 16) with `sync`,
+/// else `ms` (1 to 2000), stretched by `swing` (0.5 to 1.5) on every other echo; each echo `pitch` semitones (±24)
+/// on from the one before, at `velocity` (0 to 1) of the note's, and `feedback` (0 to 0.95) of the echo before's
+/// after that, until too quiet to hear (at most 32). `mute` plays only the echoes (Input Mute).
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NoteEcho {
+    #[serde(default = "on")]
+    pub on: bool,
+    #[serde(default = "on")]
+    pub sync: bool,
+    #[serde(default = "three")]
+    pub steps: u32,
+    #[serde(default = "echo_ms")]
+    pub ms: f64,
+    #[serde(default = "full")]
+    pub swing: f64,
+    #[serde(default)]
+    pub mute: bool,
+    #[serde(default)]
+    pub pitch: i32,
+    #[serde(default = "full")]
+    pub velocity: f64,
+    #[serde(default = "half")]
+    pub feedback: f64,
+}
+
+fn three() -> u32 {
+    3
+}
+fn echo_ms() -> f64 {
+    250.0
+}
+fn half() -> f64 {
+    0.5
+}
+
+/// The most echoes of one note.
+const MAX_ECHOES: usize = 32;
+
+fn note_echo(e: &NoteEcho, n: &Note, seconds_per_beat: f64) -> Vec<Note> {
+    let mut out = if e.mute { Vec::new() } else { vec![*n] };
+    if !seconds_per_beat.is_finite() {
+        // A key played live: no time to echo in, so it sounds as played.
+        return vec![*n];
+    }
+    let gap = if e.sync { f64::from(e.steps.clamp(1, 16)) * 0.25 } else { e.ms.clamp(1.0, 2000.0) / 1000.0 / seconds_per_beat.max(1e-6) };
+    let swing = e.swing.clamp(0.5, 1.5);
+    let (mut at, mut velocity, mut pitch) = (n.start, n.velocity * e.velocity.clamp(0.0, 1.0), i32::from(n.pitch));
+    for k in 0..MAX_ECHOES {
+        if velocity < 1.0 / 127.0 {
+            break;
+        }
+        // Every other echo is moved by the swing; the pairs keep the time.
+        at += if k % 2 == 0 { gap * swing } else { gap * (2.0 - swing) };
+        pitch += e.pitch.clamp(-24, 24);
+        if !(0..=127).contains(&pitch) {
+            break;
+        }
+        out.push(Note { pitch: pitch as u8, start: at, velocity, repeat: 0, from: None, ..*n });
+        velocity *= e.feedback.clamp(0.0, 0.95);
+    }
+    out
+}
+
 /// A track's MIDI effects from the file: the ones Music knows, in order, at most [`MAX_MIDI_FX`]; one it can't read is
 /// left out rather than failing the song.
 #[must_use]
@@ -468,6 +535,7 @@ impl MidiFx {
         match self {
             MidiFx::Arp(a) => a.on,
             MidiFx::Chord(c) => c.on,
+            MidiFx::NoteEcho(e) => e.on,
             MidiFx::Length(l) => l.on,
             MidiFx::Pitch(p) => p.on,
             MidiFx::Random(r) => r.on,
@@ -483,6 +551,7 @@ fn one(fx: &MidiFx, n: &Note, seconds_per_beat: f64, nth: usize) -> Vec<Note> {
         // The Arpeggiator plays held notes over time ([`arp`]); one at a time, a note passes.
         MidiFx::Arp(_) => vec![*n],
         MidiFx::Chord(c) => chord(c, n, seconds_per_beat),
+        MidiFx::NoteEcho(e) => note_echo(e, n, seconds_per_beat),
         MidiFx::Length(l) => {
             let scale = 2f64.powf(-l.key_scale.clamp(-1.0, 1.0) * (f64::from(n.pitch) - 60.0) / 24.0);
             vec![Note { length: (l.length.clamp(1.0 / 64.0, 64.0) * l.gate.clamp(0.01, 2.0) * scale).max(1.0 / 64.0), ..*n }]
@@ -800,5 +869,21 @@ mod tests {
         let chain = fx(r#"[{"kind":"arp","rate":1},{"kind":"pitch","pitch":12}]"#);
         assert_eq!(pitches(&apply(&chain, &notes, 0.5, 4.0)), vec![72, 72, 72, 72]);
         assert_eq!(live(&chain, 60, 0.8, 0), vec![(72, 0.8)]);
+    }
+    #[test]
+    fn note_echo_repeats_each_note_quieter_and_moved_until_too_quiet() {
+        let notes = [note(60, 0.0, 0.8)];
+        let e = apply(&fx(r#"[{"kind":"noteEcho","steps":2,"pitch":12,"velocity":0.5,"feedback":0.5}]"#), &notes, 0.5, 16.0);
+        assert_eq!(pitches(&e)[..4], [60, 72, 84, 96]);
+        assert_eq!(e.iter().map(|n| n.start).take(3).collect::<Vec<_>>(), vec![0.0, 0.5, 1.0]);
+        assert!((e[1].velocity - 0.4).abs() < 1e-9 && (e[2].velocity - 0.2).abs() < 1e-9);
+        // Muted input plays only the echoes; milliseconds at 120 bpm (0.5 s a beat): 250 ms is half a beat.
+        let m = apply(&fx(r#"[{"kind":"noteEcho","sync":false,"ms":250,"mute":true,"feedback":0}]"#), &notes, 0.5, 16.0);
+        assert_eq!(m.iter().map(|n| (n.pitch, n.start)).collect::<Vec<_>>(), vec![(60, 0.5)]);
+        // Swing moves every other echo; no feedback still echoes once; live keys sound as played.
+        let s = apply(&fx(r#"[{"kind":"noteEcho","steps":4,"swing":1.25,"feedback":0.9}]"#), &notes, 0.5, 16.0);
+        assert_eq!(s.iter().map(|n| n.start).take(4).collect::<Vec<_>>(), vec![0.0, 1.25, 2.0, 3.25]);
+        assert!(s.len() > 20 && s.len() <= 33);
+        assert_eq!(live(&fx(r#"[{"kind":"noteEcho","mute":true}]"#), 60, 0.8, 0), vec![(60, 0.8)]);
     }
 }

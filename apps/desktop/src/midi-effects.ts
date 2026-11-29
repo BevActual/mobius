@@ -11,6 +11,9 @@
  *   `velRetrigger`. Keys played live pass through it as played.
  * - `chord` (30.3): up to six `shifts` (±36 semitones, each at a share of the note's velocity, 0.01 to 2), strummed
  *   `strum` ms apart (±400: up from the note, or down when negative), with a `crescendo` (-1 to 1) along the strum.
+ * - `noteEcho` (Live 12 manual 33.3.5, Note Echo): each note repeated `steps` sixteenths (1 to 16) apart with `sync`,
+ *   else `ms` (1 to 2000), every other echo stretched by `swing` (0.5 to 1.5); each echo `pitch` (±24) on from the one
+ *   before, at `velocity` (0 to 1) of the note's then `feedback` (0 to 0.95) of the last; `mute` plays only the echoes.
  * - `length` (30.4, Note On mode): every note `length` beats times `gate` (0.01 to 2); `keyScale` (-1 to 1) makes
  *   notes below C3 longer and above shorter.
  * - `pitch` (30.5): every note moved `pitch` semitones (±48 here), then kept in `lowest` to `lowest + range` by `mode`:
@@ -25,13 +28,14 @@
  * Each has `on` (false: passed by).
  */
 
-export type MidiEffectKind = 'arp' | 'chord' | 'length' | 'pitch' | 'random' | 'scale' | 'velocity';
-export const MIDI_EFFECT_KINDS: readonly MidiEffectKind[] = ['arp', 'chord', 'length', 'pitch', 'random', 'scale', 'velocity'];
-export const MIDI_EFFECT_NAMES: Record<MidiEffectKind, string> = { arp: 'Arpeggiator', chord: 'Chord', length: 'Note Length', pitch: 'Pitch', random: 'Random', scale: 'Scale', velocity: 'Velocity' };
+export type MidiEffectKind = 'arp' | 'chord' | 'noteEcho' | 'length' | 'pitch' | 'random' | 'scale' | 'velocity';
+export const MIDI_EFFECT_KINDS: readonly MidiEffectKind[] = ['arp', 'chord', 'length', 'noteEcho', 'pitch', 'random', 'scale', 'velocity'];
+export const MIDI_EFFECT_NAMES: Record<MidiEffectKind, string> = { arp: 'Arpeggiator', chord: 'Chord', length: 'Note Length', noteEcho: 'Note Echo', pitch: 'Pitch', random: 'Random', scale: 'Scale', velocity: 'Velocity' };
 export const MIDI_EFFECT_DETAILS: Record<MidiEffectKind, string> = {
   arp: 'Plays the notes held one after another, in a pattern',
   chord: 'Plays up to six more notes with each one, strummed or together',
   length: 'Sets how long every note lasts',
+  noteEcho: 'Repeats each note, quieter each time',
   pitch: 'Moves notes up or down, and keeps them in a range',
   random: 'Moves some notes by chance, the same way each time round',
   scale: 'Puts every note in a scale',
@@ -55,6 +59,7 @@ export interface ChordShift { shift: number; velocity: number }
 export type MidiEffect =
   | { kind: 'arp'; on: boolean; style: ArpStyle; rate: number; gate: number; hold: boolean; offset: number; steps: number; distance: number; repeats: number; retrigger: ArpRetrigger; interval: number; velocity: boolean; decay: number; target: number; velRetrigger: boolean }
   | { kind: 'chord'; on: boolean; shifts: ChordShift[]; strum: number; crescendo: number }
+  | { kind: 'noteEcho'; on: boolean; sync: boolean; steps: number; ms: number; swing: number; mute: boolean; pitch: number; velocity: number; feedback: number }
   | { kind: 'length'; on: boolean; length: number; gate: number; keyScale: number }
   | { kind: 'pitch'; on: boolean; pitch: number; lowest: number; range: number; mode: RangeMode }
   | { kind: 'random'; on: boolean; chance: number; choices: number; interval: number; sign: RandomSign; alt: boolean }
@@ -95,6 +100,7 @@ export function newMidiEffect(kind: MidiEffectKind, key = 'C major'): MidiEffect
   switch (kind) {
     case 'arp': return { kind, on: true, style: 'up', rate: 0.25, gate: 1, hold: false, offset: 0, steps: 0, distance: 12, repeats: 0, retrigger: 'off', interval: 4, velocity: false, decay: 1000, target: 0, velRetrigger: false };
     case 'chord': return { kind, on: true, shifts: [{ shift: 4, velocity: 1 }, { shift: 7, velocity: 1 }], strum: 0, crescendo: 0 };
+    case 'noteEcho': return { kind, on: true, sync: true, steps: 3, ms: 250, swing: 1, mute: false, pitch: 0, velocity: 1, feedback: 0.5 };
     case 'length': return { kind, on: true, length: 0.5, gate: 1, keyScale: 0 };
     case 'pitch': return { kind, on: true, pitch: 12, lowest: 0, range: 127, mode: 'block' };
     case 'random': return { kind, on: true, chance: 0.5, choices: 1, interval: 12, sign: 'add', alt: false };
@@ -135,6 +141,7 @@ export function readMidiEffects(v: unknown): MidiEffect[] | undefined {
         });
         return [{ kind, on, shifts, strum: n('strum', -400, 400), crescendo: n('crescendo', -1, 1) }];
       }
+      case 'noteEcho': return [{ kind, on, sync: e.sync !== false, steps: n('steps', 1, 16, true), ms: n('ms', 1, 2000), swing: n('swing', 0.5, 1.5), mute: e.mute === true, pitch: n('pitch', -24, 24, true), velocity: n('velocity', 0, 1), feedback: n('feedback', 0, 0.95) }];
       case 'length': return [{ kind, on, length: n('length', 1 / 64, 64), gate: n('gate', 0.01, 2), keyScale: n('keyScale', -1, 1) }];
       case 'pitch': return [{ kind, on, pitch: n('pitch', -48, 48, true), lowest: n('lowest', 0, 127, true), range: n('range', 0, 127, true), mode: pick(e.mode, ['block', 'fold', 'limit'], 'block') }];
       case 'random': return [{ kind, on, chance: n('chance', 0, 1), choices: n('choices', 1, 24, true), interval: n('interval', 1, 24, true), sign: pick(e.sign, ['add', 'sub', 'bi'], 'add'), alt: e.alt === true }];

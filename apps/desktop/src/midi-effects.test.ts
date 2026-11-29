@@ -13,9 +13,11 @@ describe('MIDI effects', () => {
       { kind: 'arp', style: 'pinkyUp', rate: 99, retrigger: 'beat', hold: 1 },
       { kind: 'scale', notes: [11, 0, 0, 4, 13] },
       { kind: 'velocity', mode: 'nope', outHi: 300 },
+      { kind: 'noteEcho', steps: 40, feedback: 2, mute: true },
       'junk',
     ])!;
-    expect(read.map((e) => e.kind)).toEqual(['chord', 'pitch', 'arp', 'scale', 'velocity']);
+    expect(read.map((e) => e.kind)).toEqual(['chord', 'pitch', 'arp', 'scale', 'velocity', 'noteEcho']);
+    expect(read[5]).toMatchObject({ steps: 16, feedback: 0.95, mute: true, sync: true, pitch: 0 });
     expect(read[0]).toEqual({ kind: 'chord', on: true, shifts: [{ shift: 4, velocity: 1 }, { shift: 36, velocity: 2 }], strum: 400, crescendo: 0 });
     expect(read[1]).toMatchObject({ pitch: -48, mode: 'fold', on: false });
     expect(read[2]).toMatchObject({ style: 'pinkyUp', rate: 4, retrigger: 'beat', hold: false, steps: 0, distance: 12 });
