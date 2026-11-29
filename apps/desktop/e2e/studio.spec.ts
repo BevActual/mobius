@@ -646,6 +646,43 @@ test('a stack runs chains of effects side by side, with a macro mapped to a sett
   await expect.poll(() => fx()?.chains.length).toBe(2);
 });
 
+test('a stack’s macros take Rand, variations and a count of 1 to 16, and Ctrl+G groups a device into a stack (Live 12, 25.2 and 25.7)', async () => {
+  const reverb = { id: 'fx1-1', kind: 'reverb', on: true, size: 2, damp: 0.4, mix: 0.25 };
+  const stackFx = { id: 'fx1', kind: 'stack', on: true, chains: [{ fx: [reverb] }], macros: [{ value: 0, maps: [{ target: 'fx:fx1-1:mix', min: 0, max: 1 }] }, ...Array.from({ length: 7 }, () => ({ value: 0, maps: [] }))] };
+  const delay = { id: 'fx2', kind: 'delay', on: true, time: 0.75, feedback: 0.3, mix: 0.3 };
+  fs.writeFileSync(file(), JSON.stringify({ ...SONG, tracks: [{ ...SONG.tracks[0], fx: [stackFx, delay] }] }));
+  await start();
+  const device = await openDevice('Keys');
+  type Saved = { kind: string; shown?: number; macros: { value: number }[]; variations?: { name: string; values: number[] }[]; chains: { fx: { id: string }[] }[] };
+  const fx = () => (saved().tracks[0] as unknown as { fx?: Saved[] }).fx ?? [];
+  const macro1 = () => fx()[0]?.macros[0]?.value ?? 0;
+  // Rand moves the mapped macro.
+  await device.getByRole('button', { name: 'Rand' }).click();
+  await expect.poll(macro1).toBeGreaterThan(0);
+  // A variation keeps the macros; launching it brings them back.
+  await device.getByRole('button', { name: 'Macro variations' }).click();
+  await device.getByRole('button', { name: 'New', exact: true }).click();
+  await expect.poll(() => fx()[0]?.variations?.map((v) => v.name)).toEqual(['Variation 1']);
+  const kept = macro1();
+  await device.getByRole('slider', { name: 'Macro 1' }).focus();
+  await shell().keyboard.press('Home');
+  await expect.poll(macro1).toBe(0);
+  await device.getByRole('button', { name: 'Variation 1', exact: true }).click();
+  await expect.poll(macro1).toBe(kept);
+  // One more macro shows.
+  await device.getByRole('button', { name: 'Show more macros' }).click();
+  await expect(device.getByRole('slider', { name: 'Macro 9' })).toBeVisible();
+  await expect.poll(() => fx()[0]?.shown).toBe(9);
+  // Ctrl+G on the Delay's title puts it in a stack of its own; Ctrl+Shift+G takes it out again.
+  await device.locator('.ui-device-title', { hasText: /^Delay$/ }).focus();
+  await shell().keyboard.press('Control+g');
+  await expect.poll(() => fx().map((e) => e.kind)).toEqual(['stack', 'stack']);
+  expect(fx()[1]!.chains[0]!.fx.map((e) => e.id)).toEqual(['fx2']);
+  await device.locator('.ui-device-title', { hasText: /^Stack$/ }).nth(1).focus();
+  await shell().keyboard.press('Control+Shift+g');
+  await expect.poll(() => fx().map((e) => e.kind)).toEqual(['stack', 'delay']);
+});
+
 test('a song’s own device plays on the track with the knobs its file names, kept in the song', async () => {
   const TONE = { name: 'Dark Echo', about: 'Echoes that get darker each time round', parts: [
     { id: 'in', kind: 'input' }, { id: 'echo', kind: 'delay', time: 0.75 }, { id: 'tone', kind: 'filter', type: 'lowpass', cutoff: 3000 },
@@ -1504,6 +1541,31 @@ test('the Transform menu arpeggiates a chord and strums it, each undone', async 
   await expect.poll(() => saved().tracks[0]!.notes.map((n) => [n.pitch, n.start > 0, n.start + n.length])).toEqual([[57, false, 4], [60, true, 4]]);
 });
 
+test('Generate writes notes with a generator as its settings move, Cancel puts them back, Apply keeps them', async () => {
+  await start();
+  const notes = () => saved().tracks[0]!.notes.map((n) => `${n.pitch}@${n.start}+${n.length}`).sort();
+  await shell().getByRole('toolbar', { name: 'Notes' }).getByRole('button', { name: 'Generate' }).click();
+  const panel = shell().getByRole('region', { name: 'Generate' });
+  // Rhythm: hits on the key's root, spread over the clip; the chord already there stays, as nothing of its pitch overlaps it.
+  await panel.getByRole('combobox', { name: 'Generator' }).click();
+  await shell().getByRole('option', { name: 'Rhythm', exact: true }).click();
+  await expect.poll(() => saved().tracks[0]!.notes.length).toBeGreaterThan(2);
+  expect(notes()).toEqual(expect.arrayContaining(['57@0+4', '60@0+4']));
+  // Cancel puts the two notes back and closes the panel.
+  await panel.getByRole('button', { name: 'Cancel' }).click();
+  await expect(panel).toBeHidden();
+  await expect.poll(notes).toEqual(['57@0+4', '60@0+4']);
+  // Euclidean: Apply keeps hits spread evenly over the clip.
+  await shell().getByRole('toolbar', { name: 'Notes' }).getByRole('button', { name: 'Generate' }).click();
+  await panel.getByRole('combobox', { name: 'Generator' }).click();
+  await shell().getByRole('option', { name: 'Euclidean', exact: true }).click();
+  await expect.poll(() => saved().tracks[0]!.notes.length).toBeGreaterThan(4);
+  const made = saved().tracks[0]!.notes.length;
+  await panel.getByRole('button', { name: 'Apply' }).click();
+  await expect(panel).toBeHidden();
+  expect(saved().tracks[0]!.notes.length).toBe(made);
+});
+
 test('the view switch leads the toolbar: Alt+1 and Alt+2 pick Session or Arrange, Tab on the page swaps them, and Tap sets the tempo', async () => {
   await start();
   const view = (name: string) => shell().getByRole('radiogroup', { name: 'View' }).getByRole('radio', { name });
@@ -1574,6 +1636,33 @@ test('the Browser’s Clips put a starter clip in the song’s key after the cho
   await shell().locator('.studio-page').focus();
   await shell().keyboard.press('Control+z');
   await expect.poll(() => saved().tracks).toHaveLength(1);
+});
+
+test('an empty song offers templates that fill eight bars from the starter clips, in its key, as one Undo', async () => {
+  fs.writeFileSync(file(), JSON.stringify({ version: 2, tempo: 120, key: 'E minor', bars: 4, tracks: [] }));
+  model = await startModel([]);
+  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Music');
+  await shell().keyboard.press('Enter');
+  await openSong('Night Drive');
+  const templates = shell().getByRole('group', { name: 'Start from a template' });
+  await expect(templates.getByRole('button')).toHaveText(['Band', 'Beat', 'Dance', 'Ambient']);
+  await templates.getByRole('button', { name: 'Band' }).click();
+  await expect(tracks().getByRole('listitem', { name: 'Walking Bass' })).toBeVisible();
+  type Saved = { tempo: number; bars: number; tracks: { name: string; clips?: { length: number; notes: { pitch: number }[] }[] }[] };
+  await expect.poll(() => (saved() as unknown as Saved).tracks.map((t) => t.name)).toEqual(['Backbeat', 'Walking Bass', 'Four Chords', 'Hook']);
+  const song = saved() as unknown as Saved;
+  expect([song.tempo, song.bars]).toEqual([108, 8]);
+  expect(song.tracks.map((t) => t.clips![0]!.length)).toEqual([32, 32, 32, 32]);
+  // The bass walks from E.
+  expect(song.tracks[1]!.clips![0]!.notes[0]!.pitch % 12).toBe(4);
+  await expect(templates).toHaveCount(0);
+  await shell().locator('.studio-page').focus();
+  await shell().keyboard.press('Control+z');
+  await expect.poll(() => (saved() as unknown as Saved).tracks).toHaveLength(0);
+  await expect(templates).toBeVisible();
 });
 
 test('the Mixer opens beside the Detail with a strip per track: the fader and Mute change the track in the song', async () => {
@@ -2035,6 +2124,31 @@ test('Export as WAV renders the song and saves it in the Exports folder', async 
   await shell().locator('.studio-page').focus();
   await shell().keyboard.press('Control+Shift+E');
   await expect(shell().getByRole('status').filter({ hasText: 'Exported “Night Drive 2.wav” to Exports' })).toBeVisible({ timeout: 30_000 });
+});
+
+test('Export can write 16-bit WAV or FLAC instead of 32-bit float, remembered for the next export', async () => {
+  await start();
+  await resizeWindow(mobius!.app, 1600, 900);
+  const exportMenu = () => shell().getByRole('menu', { name: 'Export' });
+  await shell().getByRole('button', { name: 'Export' }).click();
+  await exportMenu().getByRole('menuitemcheckbox', { name: 'FLAC, 16-bit' }).click();
+  await shell().getByRole('button', { name: 'Export' }).click();
+  await exportMenu().getByRole('menuitem', { name: /^Export Main as FLAC/ }).click();
+  await expect(shell().getByRole('status').filter({ hasText: 'Exported “Night Drive.flac” to Exports' })).toBeVisible({ timeout: 30_000 });
+  const flac = fs.readFileSync(path.join(userData, 'workspace', 'Exports', 'Night Drive.flac'));
+  expect(flac.subarray(0, 4).toString('latin1')).toBe('fLaC');
+  // 16-bit WAV: PCM, two bytes a sample, the same length as the float render.
+  await shell().getByRole('status').filter({ hasText: 'Exported' }).getByRole('button', { name: 'Dismiss' }).click();
+  await shell().getByRole('button', { name: 'Export' }).click();
+  await exportMenu().getByRole('menuitemcheckbox', { name: 'WAV, 16-bit' }).click();
+  await shell().locator('.studio-page').focus();
+  await shell().keyboard.press('Control+Shift+E');
+  await expect(shell().getByRole('status').filter({ hasText: 'Exported “Night Drive.wav” to Exports' })).toBeVisible({ timeout: 30_000 });
+  const wav = fs.readFileSync(path.join(userData, 'workspace', 'Exports', 'Night Drive.wav'));
+  expect([wav.readUInt16LE(20), wav.readUInt16LE(34)]).toEqual([1, 16]);
+  expect(wav.length).toBe(44 + Math.ceil((16 * 60 / 112 + 2) * 44100) * 4);
+  await shell().getByRole('button', { name: 'Export' }).click();
+  await expect(exportMenu().getByRole('menuitemcheckbox', { name: 'WAV, 16-bit' })).toBeChecked();
 });
 
 test('Export can render every track on its own, the same length, into a stems folder', async () => {

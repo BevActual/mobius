@@ -63,6 +63,18 @@ pub fn problem(text: &str) -> Option<String> {
     None
 }
 
+/// One skill's row: where from, its folder, name and description, whether one by that name is already in Abilities
+/// (`here`), and why it cannot be brought in, if it cannot. The name is "" when its front matter has none.
+pub fn describe(from: &str, folder: &str, text: &str, have: &[String]) -> Value {
+    let name = name_of(text);
+    let here = !name.is_empty() && have.contains(&mobius_workspace::skills::name_for(&name));
+    let mut row = json!({ "from": from, "folder": folder, "name": name, "description": mobius_workspace::skills::description_of(text), "here": here });
+    if let Some(why) = problem(text) {
+        row["problem"] = json!(why);
+    }
+    row
+}
+
 /// Every skill found, by place: where from, its folder, name and description, whether one by that name is already in
 /// Abilities (`here`), and why it cannot be brought in, if it cannot.
 pub fn found(home: &Path, have: &[String]) -> Value {
@@ -74,13 +86,9 @@ pub fn found(home: &Path, have: &[String]) -> Value {
         for folder in folders.into_iter().take(MAX_EACH) {
             let Some(file) = skill_file(home, from, &folder) else { continue };
             let Ok(text) = std::fs::read_to_string(&file) else { continue };
-            let text = text.replace("\r\n", "\n");
-            let name = name_of(&text);
-            let name = if name.is_empty() { folder.clone() } else { name };
-            let here = have.contains(&mobius_workspace::skills::name_for(&name));
-            let mut row = json!({ "from": from, "folder": folder, "name": name, "description": mobius_workspace::skills::description_of(&text), "here": here });
-            if let Some(why) = problem(&text) {
-                row["problem"] = json!(why);
+            let mut row = describe(from, &folder, &text.replace("\r\n", "\n"), have);
+            if row["name"] == "" {
+                row["name"] = json!(folder);
             }
             out.push(row);
         }

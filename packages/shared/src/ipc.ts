@@ -1363,6 +1363,10 @@ export interface MobiusBridge {
     found?(): Promise<FoundSkill[] | NotesFailure>;
     /** Brings one of those in as an Ability, by where it is from and its folder there. */
     bringIn?(from: string, folder: string): Promise<{ name: string; text: string; modified: number } | NotesFailure>;
+    /** The skills in a GitHub repository (`owner/name` or a link to it, or to a folder in it), read and scanned. */
+    fromRepo?(repo: string): Promise<RepoSkills | NotesFailure>;
+    /** Brings one of those in as an Ability: the repository, its branch, and the skill's folder in it. */
+    bringInRepo?(repo: string, ref: string, folder: string): Promise<{ name: string; text: string; modified: number } | NotesFailure>;
     onChanged(listener: (change: { name: string | null; by: string }) => void): () => void;
   };
   /** The Photo app: albums in `photos/`, each photo's edits beside it as `<photo>.edits.json`. Only the Tauri shell has it. */
@@ -1466,7 +1470,8 @@ export interface MobiusBridge {
     seek(beat: number): Promise<{ ok: true; beat: number } | NotesFailure>;
     /** Render a song (or the loaded one) to WAV in `Exports`, as `songs.saveExport` saves. The file is 32-bit float, so
      *  nothing is clipped; `peakDb` is its loudest sample and `over` how many samples pass 0 dBFS. */
-    render(path: string, name: string, song?: unknown): Promise<{ path: string; saved: string; name: string; peakDb?: number; over?: number } | NotesFailure>;
+    /** `format`: `wav32` (the default), `wav24`, `wav16`, `flac24` or `flac16`; 16 and 24-bit are dithered once. */
+    render(path: string, name: string, song?: unknown, format?: string): Promise<{ path: string; saved: string; name: string; peakDb?: number; over?: number; clipped?: boolean } | NotesFailure>;
     /** Freezes a track (Live 12 manual, 38.1.4): renders its instrument, clips and effects into the song's
      *  Samples/Processed/Freeze folder; set the track's `frozen: { file }` to play that in their place. */
     freeze?(path: string, trackId: string, song?: unknown): Promise<{ ok: true; file: string } | NotesFailure>;
@@ -1475,7 +1480,7 @@ export interface MobiusBridge {
     /** Music's Make place: `takes` sounds made from words by the sound server (`soundUrl`), saved as WAVs in the song's
      *  `Samples/Made` folder. `setup` says no server answered, so the window can offer the address. */
     makeSound?(path: string, ask: { prompt: string; seconds: number; takes: number; seed: number }): Promise<{ ok: true; files: string[] } | { ok: false; message: string; setup?: boolean; files?: string[] }>;
-    renderStems?(path: string, name: string, song?: unknown): Promise<{ ok: true; path: string; saved: string; files: { file: string; peakDb: number; over: boolean }[] } | NotesFailure>;
+    renderStems?(path: string, name: string, song?: unknown, format?: string): Promise<{ ok: true; path: string; saved: string; files: { file: string; peakDb: number; over: boolean; clipped?: boolean }[] } | NotesFailure>;
     /** Where playback is, about 30 times a second while playing: each track's level and `master`'s, in dB. */
     onPosition(listener: (position: MusicPosition) => void): () => void;
   };
@@ -2351,8 +2356,15 @@ export interface ProjectDetails { status?: ProjectStatus | ''; target?: string; 
 export interface ProjectSide { conversation: string; parent: string; bot: string; botName: string; ask: string; report?: string | null }
 
 /** A skill another agent keeps on this computer. */
+/** The skills found in a GitHub repository: `from` on each is the repository, `folder` its folder there. */
+export interface RepoSkills {
+  repo: string;
+  ref: string;
+  skills: FoundSkill[];
+}
+
 export interface FoundSkill {
-  /** Claude Code, Codex or Hermes. */
+  /** Claude Code, Codex or Hermes; or a repository, `owner/name`. */
   from: string;
   folder: string;
   name: string;

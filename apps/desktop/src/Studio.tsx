@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { newItemIn, type SidebarWords } from './NotesSidebar';
 import { EmptyState } from './EmptyState';
 import { controlRange, controlValue } from './device-format';
-import { FOLLOW_ACTIONS, FOLLOW_DEFAULT, FOLLOW_NAMES, type Follow, MAIN_VOLUME, heard as isHeard, type GroupTrack, barBeats, meterOf, SIGNATURE_UNITS, isSynth, stringOf, STRING_DEFAULTS, STRING_RANGE, type Exciter, type StringSound, malletOf, MALLET_DEFAULTS, MALLET_RANGE, type MalletSound, type Resonator, electricOf, ELECTRIC_DEFAULTS, ELECTRIC_RANGE, type ElectricSound, type Fork, wavetableOf, WAVETABLE_DEFAULTS, WAVETABLE_RANGE, type WavetableSound, type WavetableKnob, TABLES, TABLE_NAMES, MAX_UNLINKED, builtinDevice, EFFECT_WORDS, VIBRATO_START, type ChorusMode, type EchoFlag, BEATS_PER_BAR, CLIP_BARS, MAX_SCENES, METRONOME_VOLUME, sceneCount, sceneName, type Clip, COLOUR_NAMES, DRUMS, INSTRUMENTS, INSTRUMENT_NAMES, KEYS, KIT_DEFAULTS, EFFECT_KINDS, EFFECT_NAMES, EFFECT_PARAMS, freshEffectId, newEffect, type Effect, type EffectKind, KIT_RANGE, kitOf, PAD_DEFAULTS, PAD_RANGE, padOf, DS_TYPES, DS_NAMES, DS_KNOBS, DS_SWITCHES, MAX_CHOKE, newDrumSynth, type DsType, type DsUnit, type DrumPad, type PadSetting, type SamplerSound, type StackEffect, type StackChain, type InstrumentStack, type InstrumentChain, MAX_STACK, newStack, type Modulator, MOD_RANGE, type ReturnTrack, ownLength, type Sidechain, type SideEq, SIDE_EQ_RANGE, SIDECHAIN_GAIN, TRACK_COLOURS, nextColour, SOUND_DEFAULTS, SOUND_RANGE, changedTracks, freshTrackId, keyPitches, noteName, parseSong, putNotes, playedNotes, firstPass, soundOf, trackNotes, writeSong, type ArrangeClip, type ClipAudio, type Instrument, type Song, type SongNote, type KitSound, type Sound, type Track, type TrackColour } from './song-format';
+import { FOLLOW_ACTIONS, FOLLOW_DEFAULT, FOLLOW_NAMES, type Follow, MAIN_VOLUME, heard as isHeard, type GroupTrack, barBeats, meterOf, SIGNATURE_UNITS, isSynth, stringOf, STRING_DEFAULTS, STRING_RANGE, type Exciter, type StringSound, malletOf, MALLET_DEFAULTS, MALLET_RANGE, type MalletSound, type Resonator, electricOf, ELECTRIC_DEFAULTS, ELECTRIC_RANGE, type ElectricSound, type Fork, wavetableOf, WAVETABLE_DEFAULTS, WAVETABLE_RANGE, type WavetableSound, type WavetableKnob, TABLES, TABLE_NAMES, MAX_UNLINKED, builtinDevice, EFFECT_WORDS, VIBRATO_START, type ChorusMode, type EchoFlag, BEATS_PER_BAR, CLIP_BARS, MAX_SCENES, METRONOME_VOLUME, sceneCount, sceneName, type Clip, COLOUR_NAMES, DRUMS, INSTRUMENTS, INSTRUMENT_NAMES, KEYS, KIT_DEFAULTS, EFFECT_KINDS, EFFECT_NAMES, EFFECT_PARAMS, freshEffectId, newEffect, type Effect, type EffectKind, KIT_RANGE, kitOf, PAD_DEFAULTS, PAD_RANGE, padOf, DS_TYPES, DS_NAMES, DS_KNOBS, DS_SWITCHES, MAX_CHOKE, newDrumSynth, type DsType, type DsUnit, type DrumPad, type PadSetting, type SamplerSound, type StackEffect, type StackChain, type InstrumentStack, type InstrumentChain, MAX_STACK, MAX_VARIATIONS, newStack, type Modulator, MOD_RANGE, type ReturnTrack, ownLength, type Sidechain, type SideEq, SIDE_EQ_RANGE, SIDECHAIN_GAIN, TRACK_COLOURS, nextColour, SOUND_DEFAULTS, SOUND_RANGE, changedTracks, freshTrackId, keyPitches, noteName, parseSong, putNotes, playedNotes, firstPass, soundOf, trackNotes, writeSong, type ArrangeClip, type ClipAudio, type Instrument, type Song, type SongNote, type KitSound, type Sound, type Track, type TrackColour } from './song-format';
 import type { CSSProperties } from 'react';
 import { ClipWave, loadPeaks } from './studio-wave';
 import { AudioClipDetail } from './studio-audio-clip';
@@ -18,10 +18,13 @@ import { CLIP_DRAG, consolidateToScene, copyToSession, hearJam, moveSlot, placeI
 import { StudioLibrary } from './StudioLibrary';
 import { StudioMixer } from './StudioMixer';
 import { StudioGrooves } from './StudioGrooves';
+import { StudioGenerate } from './StudioGenerate';
 import { addGroove, commitGroove, extractGroove } from './studio-groove';
 import { applyScene, sceneFollowAsk, sceneFollowTarget, sceneSettingsOf, setSceneSetting } from './studio-scenes';
 import { deleteGroup, groupRows, groupTracks, leaveGroup, soloInside, tracksIn, ungroup } from './studio-groups';
 import type { LibraryItem } from './studio-library';
+import { TEMPLATES, applyTemplate } from './studio-templates';
+import { canRandomize, deleteVariation, duplicateVariation, groupIntoStack, invertMap, launchVariation, overwriteVariation, randomizeMacros, renameMacro, renameVariation, showMacros, shownMacros, storeVariation, ungroupStack } from './studio-macros';
 import { arpeggiate, chop, connect, fitKey, humanize, reverse, strum } from './note-transform';
 import { StudioWorkbench } from './StudioBench';
 import { recordOver, duplicateClip as duplicateArrange, followScroll, moveClip, resizeClip, toggleClipLoop, setClipLoop, scaleClipLoop, GRIDS, deviceSettingText, notesDiffer, soundChanges, recordedNote, joinNotes, splitNotes, keyboardDrum, keyboardPitch, nudgeKeyVelocity, spellIn, scaleRows, stepOctave, addNote, clipsOf, setStep, stepCells, effectText, eqBands, eqFromBand, type EqEffect, cycleOf, duplicateNotes, nudgeVelocity, isBlack, moveNotes, notesIn, pasteNotes, position, quantizeNotes, removeNotes, setVelocity, setChance, setStepExtra, setRowStep, setRowStepExtra, setRowLength, ROW_LENGTH_MIN, stepsPerBar, stepMark, stepNotes, snap, soundText, kitText, panText, stretchNotes, type Cycle, type Picked } from './studio-view';
@@ -58,7 +61,19 @@ const askToAddTrack = (instrument: Instrument | 'audio' | 'sampler') => window.d
 /** The engine's Freeze, once it has one (music.freeze). */
 type FreezeTrack = (path: string, trackId: string, song?: unknown) => Promise<{ ok: true; file: string } | { ok: false; message: string }>;
 /** The engine's stems export, once it has one (music.renderStems). */
-type RenderStems = (path: string, name: string, song?: unknown) => Promise<{ ok: true; saved: string; path: string; files: { file: string; peakDb: number; over: boolean }[] } | { ok: false; message: string }>;
+/** What an export is written as (mobius_audio::export): 32-bit float WAV as Music renders, or 24/16-bit WAV or FLAC,
+ *  dithered once on the way down. Kept per computer. */
+type ExportFormat = 'wav32' | 'wav24' | 'wav16' | 'flac24' | 'flac16';
+const EXPORT_FORMATS: { id: ExportFormat; label: string; ext: 'wav' | 'flac'; word: string }[] = [
+  { id: 'wav32', label: 'WAV, 32-bit float', ext: 'wav', word: 'WAV' }, { id: 'wav24', label: 'WAV, 24-bit', ext: 'wav', word: 'WAV' },
+  { id: 'wav16', label: 'WAV, 16-bit', ext: 'wav', word: 'WAV' }, { id: 'flac24', label: 'FLAC, 24-bit', ext: 'flac', word: 'FLAC' },
+  { id: 'flac16', label: 'FLAC, 16-bit', ext: 'flac', word: 'FLAC' },
+];
+const EXPORT_FORMAT = 'mobius.music.export-format';
+function savedExportFormat(): ExportFormat {
+  try { const v = window.localStorage.getItem(EXPORT_FORMAT); return EXPORT_FORMATS.some((f) => f.id === v) ? (v as ExportFormat) : 'wav32'; } catch { return 'wav32'; }
+}
+type RenderStems = (path: string, name: string, song?: unknown, format?: ExportFormat) => Promise<{ ok: true; saved: string; path: string; files: { file: string; peakDb: number; over: boolean }[] } | { ok: false; message: string }>;
 /** The order the sidebar lists sounds in: drums first, as most songs start with a beat. */
 const SOUNDS: Instrument[] = ['drums', 'bass', 'piano', 'pad', 'lead', 'string', 'mallet', 'electric', 'wavetable'];
 
@@ -155,6 +170,7 @@ const ICONS = {
   keys: 'M3.5 5.5h13v9h-13zM7.5 5.5v5M10 10.5v4M12.5 5.5v5',
   mixer: 'M5 4v12M10 4v12M15 4v12M3.5 12h3M8.5 7h3M13.5 10h3',
   transform: 'M4 16 12 8M12 3.5v2.5M15.5 5 14 6.5M16.5 9H14',
+  generate: 'M4.5 4.5h11v11h-11zM8 8h.01M12 12h.01M12 8h.01M8 12h.01',
   draw: 'M12.5 4.5l3 3-8 8H4.5v-3zM10.5 6.5l3 3',
   auto: 'M3.5 14.5l4-6 4 3 5-7',
   export: 'M10 3.5v9M6.5 9l3.5 3.5L13.5 9M4 14.5v2h12v-2',
@@ -513,11 +529,11 @@ const freshInnerId = (s: StackEffect): string => { const used = new Set(s.chains
 const dbText = (g: number) => (g <= 0.0001 ? '−∞ dB' : `${20 * Math.log10(g) > 0 ? '+' : ''}${(20 * Math.log10(g)).toFixed(1)} dB`);
 
 /**
- * A stack of effects (Live 12's Audio Effect Rack, manual 22): its macros as knobs, each mapped to settings in its
+ * A stack of effects (Live 12's Audio Effect Rack, manual 25): its macros as knobs, each mapped to settings in its
  * chains between two ends, then its chains side by side, each with its own volume, pan, mute and effects.
  */
 /**
- * A track's instrument stack (Live 12 manual, 22; Live's Instrument Rack): chains side by side, each an instrument of
+ * A track's instrument stack (Live 12 manual, 25; Live's Instrument Rack): chains side by side, each an instrument of
  * its own that plays the notes in its key and velocity zones, through its own volume and pan, in place of the track's.
  */
 function InstrumentStackBlock({ stack, at, on, onToggle, onChange, onRemove, folded, onFold }: {
@@ -586,16 +602,58 @@ function StackBlock({ effect, at, onChange, onRemove, onEdit, folded, onFold }: 
     m.maps = m.maps.some((x) => x.target === t.target) ? m.maps.filter((x) => x.target !== t.target) : [...m.maps, { target: t.target, min: t.lo, max: t.hi }];
   }, `stack-map:${k}`);
   const setChain = (ci: number, fn: (c: StackChain) => void, tag = '') => onChange((s) => { const c = s.chains[ci]; if (c) fn(c); }, tag);
+  // A macro or variation being renamed in place, and whether the variations show (25.7.3).
+  const [naming, setNaming] = useState<{ what: 'macro' | 'variation'; i: number } | null>(null);
+  const [variationsShown, setVariationsShown] = useState(() => !!effect.variations?.length);
+  const shown = shownMacros(effect);
+  const macroName = (k: number) => effect.macros[k]?.name ?? `Macro ${k + 1}`;
+  const nameField = (label: string, was: string, done: (v: string) => void) => (
+    <input className="studio-macro-name" aria-label={label} defaultValue={was} maxLength={40} autoFocus
+      onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') e.currentTarget.blur(); else if (e.key === 'Escape') { e.currentTarget.value = was; e.currentTarget.blur(); } }}
+      onBlur={(e) => { const v = e.currentTarget.value; setNaming(null); if (v.trim() && v.trim() !== was) done(v); }} />
+  );
   return (
     <DeviceFrame className="studio-fx studio-fx-stack" title="Stack" index={at} onRemove={onRemove} onEdit={onEdit} on={effect.on} onToggle={(on) => onChange((e) => { e.on = on; })} collapsed={folded} onCollapse={onFold}
-      actions={<IconButton label="Remove Stack" icon={<Icon d="M6 6l8 8M14 6l-8 8" />} onClick={onRemove} />}>
+      actions={<>
+        <Button kind="quiet" className="studio-macro-rand" disabled={!canRandomize(effect)} title={canRandomize(effect) ? 'Rand: every mapped macro to a random value, except those left out of it' : 'Rand moves mapped macros: map one first'} onClick={() => onChange((s) => { randomizeMacros(s); })}>Rand</Button>
+        <IconButton label="Macro variations" pressed={variationsShown} icon={<Icon d="M4 5h12M4 10h12M4 15h7" />} onClick={() => setVariationsShown((v) => !v)} />
+        <IconButton label="Show fewer macros" disabled={shown <= 1} icon={<Icon d="M5 10h10" />} onClick={() => onChange((s) => { showMacros(s, shownMacros(s) - 1); }, 'stack-shown')} />
+        <IconButton label="Show more macros" disabled={shown >= MAX_STACK} icon={<Icon d="M10 5v10M5 10h10" />} onClick={() => onChange((s) => { showMacros(s, shownMacros(s) + 1); }, 'stack-shown')} />
+        <IconButton label="Remove Stack" icon={<Icon d="M6 6l8 8M14 6l-8 8" />} onClick={onRemove} />
+      </>}>
       <div className="studio-fx-body">
+        {variationsShown && (
+          <div className="studio-variations" role="list" aria-label="Macro variations">
+            <Button kind="quiet" icon={<Icon d="M10 4.5v11M4.5 10h11" />} disabled={(effect.variations?.length ?? 0) >= MAX_VARIATIONS} title="Keep the macros as they are now as a new variation" onClick={() => onChange((s) => { storeVariation(s); })}>New</Button>
+            {(effect.variations ?? []).map((v, i) => (
+              <div key={i} className="studio-variation" role="listitem" aria-label={v.name}>
+                <IconButton label={`Overwrite ${v.name}`} title={`Overwrite ${v.name} with the macros as they are now`} icon={<Icon d="M10 4v8M6.5 8.5L10 12l3.5-3.5M5 15.5h10" />} onClick={() => onChange((s) => { overwriteVariation(s, i); })} />
+                {naming?.what === 'variation' && naming.i === i
+                  ? nameField('Variation name', v.name, (name) => onChange((s) => { renameVariation(s, i, name); }))
+                  : <Button kind="quiet" className="studio-variation-launch" title={`Launch ${v.name}: its macros, except those left out of variations`} onClick={() => onChange((s) => { launchVariation(s, i); })}>{v.name}</Button>}
+                <Menu label={`${v.name} options`} entries={[
+                  { label: 'Rename', keys: 'F2', run: () => setNaming({ what: 'variation', i }) },
+                  { label: 'Duplicate', disabled: (effect.variations?.length ?? 0) >= MAX_VARIATIONS, run: () => onChange((s) => { duplicateVariation(s, i); }) },
+                  { label: 'Delete', separated: true, run: () => onChange((s) => { deleteVariation(s, i); }) },
+                ]} trigger={<button type="button" className="ui-icon-button" aria-label={`${v.name} options`}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8h.01M8 8h.01M12.5 8h.01" /></svg></button>} />
+              </div>
+            ))}
+            {!effect.variations?.length && <span className="studio-none">New keeps the macros as they are, to come back to.</span>}
+          </div>
+        )}
         <ParamGrid label="Stack macros" columns={4}>
-          {effect.macros.map((m, k) => (
-            <div key={k} className="studio-macro">
-              <Knob label={m.name ?? `Macro ${k + 1}`} value={m.value} min={0} max={1} step={0.01} reset={0} format={(v) => `${Math.round(v * 100)}%`}
-                onChange={(v) => onChange((s) => { const x = s.macros[k]; if (x) x.value = Math.round(v * 1000) / 1000; }, `stack-macro:${k}`)} />
-              <Menu label={`Map ${m.name ?? `Macro ${k + 1}`}`} entries={targets.length ? targets.map((t) => ({ label: t.label, checked: m.maps.some((x) => x.target === t.target), run: () => toggleMap(k, t) })) : [{ label: 'Add an effect to a chain first', disabled: true, run: () => {} }]}
+          {effect.macros.slice(0, shown).map((m, k) => (
+            <div key={k} className="studio-macro" data-left-out={m.noRand || m.noVary || undefined}>
+              {naming?.what === 'macro' && naming.i === k
+                ? nameField('Macro name', macroName(k), (name) => onChange((s) => { renameMacro(s, k, name); }))
+                : <Knob label={macroName(k)} value={m.value} min={0} max={1} step={0.01} reset={0} format={(v) => `${Math.round(v * 100)}%`}
+                  onChange={(v) => onChange((s) => { const x = s.macros[k]; if (x) x.value = Math.round(v * 1000) / 1000; }, `stack-macro:${k}`)} />}
+              <Menu label={`Map ${macroName(k)}`} entries={[
+                ...(targets.length ? targets.map((t) => ({ label: t.label, checked: m.maps.some((x) => x.target === t.target), run: () => toggleMap(k, t) })) : [{ label: 'Add an effect to a chain first', disabled: true, run: () => {} }]),
+                { label: 'Rename', separated: true, run: () => setNaming({ what: 'macro', i: k }) },
+                { label: 'Exclude from Rand', checked: !!m.noRand, run: () => onChange((s) => { const x = s.macros[k]; if (!x) return; if (x.noRand) delete x.noRand; else x.noRand = true; }) },
+                { label: 'Exclude from Variations', checked: !!m.noVary, run: () => onChange((s) => { const x = s.macros[k]; if (!x) return; if (x.noVary) delete x.noVary; else x.noVary = true; }) },
+              ]}
                 trigger={<Button kind="quiet" className="studio-macro-map">{m.maps.length ? `${m.maps.length} mapped` : 'Map'}</Button>} />
             </div>
           ))}
@@ -607,6 +665,7 @@ function StackBlock({ effect, at, onChange, onRemove, onEdit, folded, onFold }: 
                 <span>{m.name ?? `Macro ${k + 1}`} → {labelOf(x.target)}</span>
                 <NumberField label="From" value={x.min} min={-1e6} max={1e6} step={0.01} decimals={2} width={5} onChange={(v) => onChange((s) => { const y = s.macros[k]?.maps[j]; if (y) y.min = v; }, `stack-min:${k}:${j}`)} />
                 <NumberField label="To" value={x.max} min={-1e6} max={1e6} step={0.01} decimals={2} width={5} onChange={(v) => onChange((s) => { const y = s.macros[k]?.maps[j]; if (y) y.max = v; }, `stack-max:${k}:${j}`)} />
+                <IconButton label={`Invert range of ${labelOf(x.target)}`} pressed={x.min > x.max} icon={<Icon d="M6 4v12M6 16l-2.5-2.5M6 16l2.5-2.5M14 16V4M14 4l-2.5 2.5M14 4l2.5 2.5" />} onClick={() => onChange((s) => { invertMap(s, k, j); })} />
                 <IconButton label={`Unmap ${labelOf(x.target)}`} icon={<Icon d="M6 6l8 8M14 6l-8 8" />} onClick={() => onChange((s) => { const y = s.macros[k]; if (y) y.maps = y.maps.filter((_, n) => n !== j); })} />
               </li>
             )))}
@@ -1190,6 +1249,9 @@ export function StudioDevice({ track, onTrack, onOpen, proposed, songPath = '', 
                   if (action === 'cut') onTrack((t) => { t.fx = (t.fx ?? []).filter((f) => f.id !== e.id); if (t.fx.length === 0) delete t.fx; });
                   else if (action === 'paste') { const c = deviceClipboard.get(); if (c) onTrack((t) => { pasteEffect(t, c, (t.fx ?? []).findIndex((f) => f.id === e.id)); }); }
                   else if (action === 'duplicate') onTrack((t) => { const at = (t.fx ?? []).findIndex((f) => f.id === e.id); if (at >= 0) pasteEffect(t, t.fx![at]!, at); });
+                  // Group into a stack of its own, and Ungroup a stack of one chain (Live 12, 25.2).
+                  else if (action === 'group') onTrack((t) => { groupIntoStack(t, e.id); });
+                  else if (action === 'ungroup') onTrack((t) => { ungroupStack(t, e.id); });
                 }} />
             ))}
           </DeviceChain>
@@ -1270,7 +1332,10 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
   const [stepBar, setStepBar] = useState(0);
   const [drawLength, setDrawLength] = useState(1);
   // Draw mode (B): a press or a drag on the roll writes notes a grid step long; on a note, it takes notes out.
+  const [exportFormat, setExportFormat] = useState<ExportFormat>(savedExportFormat);
   const [draw, setDraw] = useState(false);
+  // The Generate panel (Live 12's generative tools, studio-generate.ts), open over the notes editor.
+  const [generating, setGenerating] = useState(false);
   // Automation (A): a line under each track in the Arrange view, drawn with points.
   const [showAuto, setShowAuto] = useState(false);
   // The setting each track's automation lane shows, by track id (Volume when not chosen).
@@ -2405,34 +2470,38 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
     const name = songs.page.title.replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'Song';
     setExported({ text: `Exporting the tracks of “${name}”…`, kind: 'busy', progress: 0 });
     try {
-      const done = await engine.renderStems(songs.page.path, name, song);
+      const done = await engine.renderStems(songs.page.path, name, song, exportFormat);
       if (!done.ok) { setExported({ text: `Couldn’t export: ${done.message}`, kind: 'note' }); return; }
       const over = done.files.filter((f) => f.over).length;
-      const loud = over ? ` ${over === 1 ? 'One peaks' : `${over} peak`} over 0 dB, so ${over === 1 ? 'it' : 'they'} will clip if made 16 or 24-bit.` : '';
+      const loud = !over ? '' : exportFormat === 'wav32' ? ` ${over === 1 ? 'One peaks' : `${over} peak`} over 0 dB, so ${over === 1 ? 'it' : 'they'} will clip if made 16 or 24-bit.` : ` ${over === 1 ? 'One went' : `${over} went`} over 0 dB and clipped: turn ${over === 1 ? 'it' : 'them'} down, or export as 32-bit float.`;
       setExported({ text: `Exported ${done.files.length} ${done.files.length === 1 ? 'track' : 'tracks'} to ${done.saved}.${loud}`, kind: 'done' });
     } catch (err) {
       setExported({ text: `Couldn’t export: ${err instanceof Error ? err.message : String(err)}`, kind: 'note' });
     } finally { setExporting(false); }
   };
+  const format = EXPORT_FORMATS.find((f) => f.id === exportFormat)!;
   const exportEntries: MenuEntry[] = [
-    { label: 'Export Main as WAV', keys: 'Ctrl+Shift+E', disabled: exporting || song.tracks.length === 0, run: () => void exportWav() },
-    { label: 'Export All Tracks as WAVs (stems)', disabled: exporting || song.tracks.length === 0, run: () => void exportStems() },
+    { label: `Export Main as ${format.word}`, keys: 'Ctrl+Shift+E', disabled: exporting || song.tracks.length === 0, run: () => void exportWav() },
+    { label: `Export All Tracks as ${format.word}s (stems)`, disabled: exporting || song.tracks.length === 0, run: () => void exportStems() },
+    ...EXPORT_FORMATS.map((f, i) => ({ label: f.label, checked: f.id === exportFormat, separated: i === 0, run: () => { setExportFormat(f.id); try { window.localStorage.setItem(EXPORT_FORMAT, f.id); } catch { /* not kept */ } } })),
   ];
   const exportWav = async () => {
     if (exporting || !songs.page) return;
     const engine = (await engineReady()) ? window.mobius?.music : undefined;
     if (!engine) { setExported({ text: 'Export needs the Mobius desktop app.', kind: 'note' }); return; }
     setExporting(true);
-    const name = `${songs.page.title.replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'Song'}.wav`;
+    const name = `${songs.page.title.replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'Song'}.${format.ext}`;
     setExported({ text: `Exporting “${name}”…`, kind: 'busy', progress: 0 });
     const stop = new AbortController();
     exportStop.current = stop;
     try {
       // The engine renders and saves in one step, at 32-bit float (as Live renders).
-      const done = await engine.render(songs.page.path, name, song);
+      const done = await engine.render(songs.page.path, name, song, exportFormat);
       if (stop.signal.aborted) throw new Error('stopped');
-      // A 32-bit float file keeps anything over 0 dB; say so, as it clips once made into 16 or 24-bit.
-      const loud = done && 'saved' in done && (done.over ?? 0) > 0 ? ` It peaks at +${(done.peakDb ?? 0).toFixed(1)} dB, so it will clip if made 16 or 24-bit.` : '';
+      // A 32-bit float file keeps anything over 0 dB; say so, as it clips once made into 16 or 24-bit. A 16 or 24-bit
+      // file has clipped already.
+      const peak = done && 'saved' in done && (done.over ?? 0) > 0 ? (done.peakDb ?? 0).toFixed(1) : null;
+      const loud = peak === null ? '' : exportFormat === 'wav32' ? ` It peaks at +${peak} dB, so it will clip if made 16 or 24-bit.` : ` It peaked at +${peak} dB and clipped: turn it down, or export as 32-bit float.`;
       if (done && 'saved' in done) setExported({ text: `Exported “${done.name}” to ${done.saved.split('/')[0]}.${loud}`, kind: 'done' });
       else setExported({ text: done && 'message' in done ? `Couldn’t export: ${done.message}` : 'Couldn’t export the song.', kind: 'note' });
     } catch (err) {
@@ -2648,6 +2717,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
         {!drums && <Select inline label="Note length" value={String(drawLength)} choices={GRID_CHOICES} onChange={(g) => setDrawLength(Number(g))} />}
         {!(drumView === 'steps') && <IconButton label="Draw" keys="B" pressed={draw} title={draw ? 'Draw mode: drag to write notes a grid step long, or drag over notes to take them out' : 'Draw mode'} icon={<Icon d={ICONS.draw} />} onClick={() => setDraw((d) => !d)} />}
         {!(drumView === 'steps') && <Menu label="Transform" trigger={<Button kind="quiet" title={picked.size ? 'Change the picked notes' : 'Change all the notes'} icon={<Icon d={ICONS.transform} />}>Transform</Button>} entries={transformEntries(drums, (fn) => setNotes((n) => fn(n, picked)), grid, span, song.key)} />}
+        {!(drumView === 'steps') && <Button kind="quiet" pressed={generating} title="Write notes with a generator: Rhythm, Seed, Shape, Stacks or Euclidean" icon={<Icon d={ICONS.generate} />} onClick={() => setGenerating((g) => !g)}>Generate</Button>}
         <span className="studio-gap" />
         {velocity !== null && !(drumView === 'steps') ? (
           <span className="studio-picked-group">
@@ -2664,6 +2734,11 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
         ) : null}
         </>}
       </div>
+  {generating && detail === 'notes' && drumView !== 'steps' && (view === 'arrange' || clip) && !arrClip?.audio && (
+    <StudioGenerate key={`${track.id}:${clipAt ?? ''}:${arrClip?.id ?? ''}`} notes={notes} from={arrClip ? arrClip.start : 0}
+      span={arrClip ? firstPass(arrClip).to - firstPass(arrClip).from : span} songKey={song.key} drums={drums}
+      onSet={(n) => setNotes(() => n, 'generate')} onClose={() => setGenerating(false)} />
+  )}
   {detail === 'device' && benchFx && benchDevice ? (
     <StudioWorkbench device={benchDevice} builtIn={benchFx.kind !== 'device'} on={benchFx.on} color={track.color}
       levelOf={(part) => (session.current ?? player.current)?.level?.(track.id, benchFx.id, part) ?? null} onClose={() => setBench(null)} />
@@ -2918,7 +2993,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
         {/* Export is the first to drop into the ⋯ menu, where it keeps its shortcut. */}
         <ToolbarItem priority="low" menu={exportEntries}>
           {/* Export, as Live's Rendered Track: Main (every track mixed down) or each track on its own. */}
-          <Menu label="Export" entries={exportEntries} trigger={<IconButton label="Export" disabled={exporting || song.tracks.length === 0} title={exporting ? 'Exporting…' : 'Export as WAV: Main, or every track on its own'} icon={TOOL_ICONS.export} />} />
+          <Menu label="Export" entries={exportEntries} trigger={<IconButton label="Export" disabled={exporting || song.tracks.length === 0} title={exporting ? 'Exporting…' : `Export as ${format.label}: Main, or every track on its own`} icon={TOOL_ICONS.export} />} />
         </ToolbarItem>
       </ToolbarControls>
       <PanelLayout app="studio" panels={[libraryPanel, ...(detailPanel ? [detailPanel] : []), mixerPanel, groovePanel]}>
@@ -3083,6 +3158,14 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
               <Button kind="quiet" className="studio-add" icon={<Icon d="M10 4.5v11M4.5 10h11" />} onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); soundsMenu(r.left, r.bottom); }}>Add track</Button>
               {song.tracks.length === 0 && <span className="studio-none">No tracks yet.</span>}
             </div>
+            {song.tracks.length === 0 && (
+              <div className="studio-start" role="group" aria-label="Start from a template">
+                <p className="studio-none">Or start from a template, in {song.key}:</p>
+                <div className="studio-templates">
+                  {TEMPLATES.map((t) => <Button key={t.id} title={`${t.line}, in ${song.key}`} onClick={() => change((s) => { applyTemplate(s, t.id); })}>{t.name}</Button>)}
+                </div>
+              </div>
+            )}
             {/* Under the tracks, centred on what is in view however far the arrangement scrolls. */}
             <span className="studio-playhead" style={{ left: HEAD_W + beat * bw }} aria-hidden="true" />
           </div>

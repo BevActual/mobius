@@ -57,9 +57,9 @@ project's own; none were measured on Andrew's PC yet, which is part of each roun
 | Music stems | **Spleeter** | MIT / MIT | small | Yes (offline) | sherpa-onnx |
 | Voice cloning | **Chatterbox-Turbo** (watermarks every clip) | MIT / MIT | 350M | No | GPU add-on (Python) |
 | Voice changer | **OpenVoice V2** tone converter | MIT / MIT | small | Likely | add-on |
-| Music | **ACE-Step 1.5** | MIT / MIT | under 4 GB VRAM | No | GPU add-on (Python) |
+| Music | **ACE-Step 1.5** | MIT / MIT | under 4 GB VRAM; about 4.2 GB at Q8_0 | No | `mobius-sound` add-on (acestep.cpp, no Python; [sample-generation.md](sample-generation.md)) |
 | Text translation for dubbing | **Opus-MT** per language pair; **MADLAD-400 3B** for rare ones | CC-BY-4.0; Apache-2.0 | ~75M per pair; 3B | Yes (Opus-MT) | ONNX (to confirm) |
-| Sound effects | none we can ship | | | | |
+| Sound effects | **MOSS-SoundEffect v2.0** | Apache-2.0 / Apache-2.0 | 1.3B DiT + Qwen3-1.7B encoder | No (~) | `mobius-sound` add-on (openmoss, no Python; [sample-generation.md](sample-generation.md)) |
 
 **Not shippable** (non-commercial, GPL/AGPL, gated, or unclear): F5-TTS (weights CC-BY-NC), Coqui XTTS-v2 (Coqui Public
 Model License), Orpheus (gated, Llama base), Seed-VC (GPL-3.0), Piper's engine (now GPL-3.0 in OHF-Voice/piper1-gpl;
@@ -79,8 +79,9 @@ beside the others and in **Settings › About**.
   (`speak`, `diarize`, `denoise`, `separate`, `stream`); nothing new is installed for the person.
 - **The GPU add-on** (cloning, music) is a separate, optional download offered only on a computer with a supported
   graphics card, after saying how big it is (several GB with its runtime). It runs as a local server the same way
-  llama.cpp does under Models › This computer, and stops when idle. It is the one place Python is needed; if we later
-  find ONNX builds of Chatterbox and ACE-Step, it folds into `mobius-voice`.
+  llama.cpp does under Models › This computer, and stops when idle. Music and sound effects no longer need Python:
+  they run in the `mobius-sound` add-on on GGML runtimes ([sample-generation.md](sample-generation.md)). Cloning
+  is the one place Python is still needed.
 - **On Andrew's PC** (RTX 4080 laptop, 12 GB; 32 GB RAM) all of it fits, one large model at a time. On a computer
   without a GPU, everything except cloning and music runs; Kitten replaces Kokoro and Moonshine small replaces
   Parakeet when the computer is slow (decided by the same hardware check llama.cpp setup uses).

@@ -481,6 +481,8 @@ export function createTauriBridge(): MobiusBridge {
       remove: (name) => call('skills', 'remove', [name], () => ({ ok: false as const, message: 'Skills is not available.' })),
       found: () => call('skills', 'found', [], () => []),
       bringIn: (from, folder) => call('skills', 'bringIn', [from, folder], () => ({ ok: false as const, message: 'Skills is not available.' })),
+      fromRepo: (repo) => call('skills', 'fromRepo', [repo], () => ({ ok: false as const, message: 'Skills is not available.' })),
+      bringInRepo: (repo, ref, folder) => call('skills', 'bringInRepo', [repo, ref, folder], () => ({ ok: false as const, message: 'Skills is not available.' })),
       onChanged: (listener) => on<{ name: string | null; by: string }>('mobius:skills-changed', listener),
     },
     photos: {
@@ -869,10 +871,10 @@ export function createTauriBridge(): MobiusBridge {
       meterChain: (trackId) => call('music', 'meterChain', [trackId], () => ({ ok: false as const, message: 'Music\'s engine is not available.' })),
       stop: () => call('music', 'stop', [], () => ({ ok: false as const, message: 'Music\'s engine is not available.' })),
       seek: (beat) => call('music', 'seek', [beat], () => ({ ok: false as const, message: 'Music\'s engine is not available.' })),
-      render: (path, name, song) => call('music', 'render', [path, name, song ?? null], () => ({ ok: false as const, message: 'Music\'s engine is not available.' })),
+      render: (path, name, song, format) => call('music', 'render', [path, name, song ?? null, format ?? 'wav32'], () => ({ ok: false as const, message: 'Music\'s engine is not available.' })),
       freeze: (path, trackId, song) => call('music', 'freeze', [path, trackId, song ?? null], () => ({ ok: false as const, message: 'Music\'s engine is not available.' })),
       makeSound: (path, ask) => call('music', 'makeSound', [path, ask], () => ({ ok: false as const, message: 'Music\'s engine is not available.' })),
-      renderStems: (path, name, song) => call('music', 'renderStems', [path, name, song ?? null], () => ({ ok: false as const, message: 'Music\'s engine is not available.' })),
+      renderStems: (path, name, song, format) => call('music', 'renderStems', [path, name, song ?? null, format ?? 'wav32'], () => ({ ok: false as const, message: 'Music\'s engine is not available.' })),
       onPosition: (listener) => on<MusicPosition>('mobius:music-position', listener),
     },
     space: {
