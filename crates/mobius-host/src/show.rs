@@ -1,5 +1,5 @@
 //! Mobius showing something beside the person's work on purpose ("Show me today beside this"): a task list, a day of
-//! the calendar, a mail conversation or a page of Notes, as a piece (docs/design/pieces.md). It changes nothing, so each needs only
+//! the calendar, a mail conversation, a page of Notes or a document of Docs, as a piece (docs/design/pieces.md). It changes nothing, so each needs only
 //! the reading capability of its app: the person's access level for that app decides it, as for reading it.
 use serde_json::{Value, json};
 
@@ -7,9 +7,10 @@ pub const LIST: &str = "show.list";
 pub const DAY: &str = "show.day";
 pub const THREAD: &str = "show.thread";
 pub const NOTE: &str = "show.note";
+pub const DOC: &str = "show.doc";
 
 pub fn is_show_tool(name: &str) -> bool {
-    matches!(name, LIST | DAY | THREAD | NOTE)
+    matches!(name, LIST | DAY | THREAD | NOTE | DOC)
 }
 
 pub fn tool_descriptions() -> Vec<Value> {
@@ -27,6 +28,10 @@ pub fn tool_descriptions() -> Vec<Value> {
         json!({ "name": NOTE, "capability": "notes.read",
             "description": format!("Show one page of the person's notes beside their work, as a small live panel they can read and add a line to. {tail}"),
             "input_schema": { "type": "object", "properties": { "path": { "type": "string", "description": "The page's path, as notes.search gives it (notes/<notebook>/<page>.md)." } }, "required": ["path"] } }),
+        // Docs has no reading tool of its own: reading a document is files.read on docs/, so showing one is too.
+        json!({ "name": DOC, "capability": "files.read", "resource_arg": "path",
+            "description": format!("Show one document from Docs beside the person's work, as a small live panel to read. {tail}"),
+            "input_schema": { "type": "object", "properties": { "path": { "type": "string", "description": "The document's path in the workspace: docs/<folder>/<document>.md." } }, "required": ["path"] } }),
     ]
 }
 
@@ -44,6 +49,13 @@ pub fn note_path(path: &str) -> Option<String> {
     let path = path.trim().replace('\\', "/");
     let path = path.trim_start_matches("./").trim_start_matches('/');
     let inside = path.strip_prefix("notes/").unwrap_or(path);
+    (inside.ends_with(".md") && inside.contains('/') && !inside.split('/').any(|part| part.is_empty() || part == "..")).then(|| inside.to_owned())
+}
+
+/// A document as Docs names it: its path inside `docs/`. The `docs/` is needed, as it is what the access level reads.
+pub fn doc_path(path: &str) -> Option<String> {
+    let path = path.trim().replace('\\', "/");
+    let inside = path.trim_start_matches("./").strip_prefix("docs/")?;
     (inside.ends_with(".md") && inside.contains('/') && !inside.split('/').any(|part| part.is_empty() || part == "..")).then(|| inside.to_owned())
 }
 
@@ -74,5 +86,14 @@ mod tests {
         assert_eq!(note_path("notes/Personal/Groceries.txt"), None);
         assert_eq!(note_title("Personal/Groceries.md", "---\nx: 1\n---\n# Shopping\n\n- milk\n"), "Shopping");
         assert_eq!(note_title("Personal/Groceries.md", "- milk\n"), "Groceries");
+    }
+
+    #[test]
+    fn a_document_is_inside_docs() {
+        assert_eq!(doc_path("docs/Work/Offsite brief.md").as_deref(), Some("Work/Offsite brief.md"));
+        assert_eq!(doc_path("Work/Offsite brief.md"), None, "without docs/ the access level could not read it");
+        assert_eq!(doc_path("docs/../notes/x.md"), None);
+        assert_eq!(doc_path("docs/Brief.md"), None);
+        assert_eq!(doc_path("docs/Work/Brief.txt"), None);
     }
 }

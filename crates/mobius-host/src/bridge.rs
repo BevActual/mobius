@@ -2522,7 +2522,7 @@ impl Bridge {
         })
     }
 
-    /// Show a list, a day, a mail conversation or a page of Notes beside the person's work: the window brings the piece up, for the
+    /// Show a list, a day, a mail conversation, a page of Notes or a document beside the person's work: the window brings the piece up, for the
     /// conversation it is open on only (background work never brings pieces).
     fn show(&self, tool: &str, args: &Value, conversation: &str) -> Result<String, String> {
         let arg = |k: &str| args.get(k).and_then(Value::as_str).map(str::trim).unwrap_or("");
@@ -2542,6 +2542,12 @@ impl Bridge {
                 let page = self.notes.read(&path).map_err(|_| format!("There is no page at notes/{path}. notes.search gives their paths."))?;
                 let title = crate::show::note_title(&path, page["content"].as_str().unwrap_or(""));
                 (json!({ "kind": "notes.page", "item": path, "title": title }), format!("Showing the page \"{title}\" beside the person's work."))
+            }
+            crate::show::DOC => {
+                let path = crate::show::doc_path(arg("path")).ok_or("path must be a document of Docs: docs/<folder>/<document>.md")?;
+                let doc = self.docs.read(&path).map_err(|_| format!("There is no document at docs/{path}. files.list on docs/ gives their paths."))?;
+                let title = crate::show::note_title(&path, doc["content"].as_str().unwrap_or(""));
+                (json!({ "kind": "docs.page", "item": path, "title": title }), format!("Showing the document \"{title}\" beside the person's work."))
             }
             _ => {
                 let id = arg("id");
