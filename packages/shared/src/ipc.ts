@@ -1490,6 +1490,13 @@ export interface MobiusBridge {
     /** How each effect's plug-in is doing. */
     pluginStatus?(fx: string[]): Promise<{ ok: true; status: Record<string, 'absent' | 'running' | 'late' | 'stopped'> } | { ok: false; message: string }>;
     makeSound?(path: string, ask: { prompt: string; seconds: number; takes: number; seed: number }): Promise<{ ok: true; files: string[] } | { ok: false; message: string; setup?: boolean; files?: string[] }>;
+    /** Making sounds on this computer: whether the sound program and model are here, and their download. */
+    soundStatus?(): Promise<DeviceSoundStatus | { ok: false; message: string }>;
+    /** Downloads the sound program and model, checked against their pinned SHA-256s; progress comes through `onSound`. */
+    soundSetup?(): Promise<DeviceSoundStatus | { ok: false; message: string }>;
+    soundCancel?(): Promise<{ ok: boolean; message?: string }>;
+    soundRemove?(): Promise<{ ok: boolean; message?: string }>;
+    onSound?(listener: (status: DeviceSoundStatus) => void): () => void;
     renderStems?(path: string, name: string, song?: unknown, format?: string): Promise<{ ok: true; path: string; saved: string; files: { file: string; peakDb: number; over: boolean; clipped?: boolean }[] } | NotesFailure>;
     /** Where playback is, about 30 times a second while playing: each track's level and `master`'s, in dB. */
     onPosition(listener: (position: MusicPosition) => void): () => void;
@@ -2114,6 +2121,22 @@ export interface DeviceVoiceStatus {
   available: boolean;
   /** What the model takes on disk. */
   bytes: number;
+  done?: number;
+  total?: number;
+  message?: string;
+  offline?: boolean;
+}
+/** The sound add-on for Music's Make place (crates/mobius-host/src/sound_local.rs). */
+export interface DeviceSoundStatus {
+  state: 'absent' | 'downloading' | 'ready' | 'failed';
+  /** Whether a build of the sound program is published for this computer. */
+  available: boolean;
+  /** What the program and model take to download. */
+  bytes: number;
+  /** The graphics card it needs, said before the download. */
+  needs: string;
+  /** The build chosen for this computer's graphics card. */
+  backend: string;
   done?: number;
   total?: number;
   message?: string;

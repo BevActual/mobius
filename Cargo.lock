@@ -3914,6 +3914,7 @@ dependencies = [
  "ureq",
  "url",
  "webpki-roots",
+ "zip 2.6.1",
 ]
 
 [[package]]

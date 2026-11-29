@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import type { DeviceSoundStatus } from '@mobius/shared';
 import { Button, NumberField, TextField } from './ui';
 import { SAMPLE_DRAG, sampleName } from './StudioSample';
 
@@ -17,6 +18,49 @@ export function newestFirst(files: readonly string[]): string[] {
   return [...files].sort((a, b) => { const x = key(a), y = key(b); return x.stem === y.stem ? y.n - x.n : x.stem < y.stem ? -1 : 1; });
 }
 const isUrl = (s: string) => /^https?:\/\/\S{3,}$/.test(s.trim());
+const gigabytes = (bytes: number) => `${Math.max(0.1, Math.round(bytes / 100_000_000) / 10)} GB`;
+
+/** Mobius's own sound add-on (crates/mobius-host/src/sound_local.rs): a one-time download of the sound program and
+ *  model, its progress, and Stop. Says nothing when this computer has no build of it. */
+function SoundSetup({ onReady }: { onReady: () => void }) {
+  const [status, setStatus] = useState<DeviceSoundStatus | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const music = window.mobius?.music;
+  useEffect(() => {
+    let live = true;
+    const fetch = () => void music?.soundStatus?.().then((r) => { if (live && r && 'state' in r) setStatus(r); }, () => {});
+    fetch();
+    const stop = music?.onSound?.((next) => { if (live) setStatus(next); });
+    // The download says how far it is when asked, so it is asked each second while on its way.
+    const tick = window.setInterval(() => { if (live) fetch(); }, 1000);
+    return () => { live = false; stop?.(); window.clearInterval(tick); };
+  }, [music]);
+  useEffect(() => { if (status?.state === 'ready') onReady(); }, [status?.state, onReady]);
+  if (!status?.available) return null;
+  const answer = (r: DeviceSoundStatus | { ok: false; message: string } | undefined) => {
+    if (r && 'state' in r) setStatus(r);
+    else if (r) setProblem(r.message);
+  };
+  const failed = status.state === 'failed';
+  return (
+    <div className="studio-make-device" data-testid="sound-device">
+      {status.state === 'downloading' && <progress max={status.total || 1} value={status.done ?? 0} aria-label="Downloading the sound add-on" />}
+      <p className={failed ? 'field-error' : 'studio-make-note'} role={failed ? 'alert' : undefined} aria-live="polite">
+        {status.state === 'downloading' ? `${gigabytes(status.done ?? 0)} of ${gigabytes(status.total ?? status.bytes)}`
+          : status.state === 'ready' ? 'Making sounds is set up on this computer.'
+          : failed ? (status.message ?? 'Setting up failed.')
+          : `Make sounds on this computer: a one-time download, and it needs ${status.needs}.`}
+      </p>
+      {problem && <p className="field-error" role="alert">{problem}</p>}
+      <div className="studio-make-row">
+        {(status.state === 'absent' || failed) && (
+          <Button onClick={() => { setProblem(null); void music?.soundSetup?.().then(answer, () => {}); }}>{failed ? 'Try again' : `Set up (${gigabytes(status.bytes)})`}</Button>
+        )}
+        {status.state === 'downloading' && <Button kind="quiet" onClick={() => void music?.soundCancel?.()}>Stop</Button>}
+      </div>
+    </div>
+  );
+}
 
 /**
  * The Browser's Make place (docs/design/sample-generation.md): a sound from words, made on this computer by a sound
@@ -63,6 +107,7 @@ export function StudioMake({ songPath, made, targetName, onMade, onUseSample }: 
       setNote(err instanceof Error ? err.message : String(err));
     } finally { setBusy(false); }
   };
+  const ready = useCallback(() => { setSetup(false); setNote('Ready. Press Make.'); }, []);
   const saveAddress = async () => {
     if (!isUrl(address)) return;
     await window.mobius?.preferences?.set({ soundUrl: address.trim() });
@@ -85,7 +130,8 @@ export function StudioMake({ songPath, made, targetName, onMade, onUseSample }: 
         {note && <p className="studio-make-note" role="status">{note}</p>}
         {setup && (
           <div className="studio-make-setup">
-            <p className="studio-make-note">Mobius’s own sound add-on isn’t here yet. Until it is, run openmoss’s <span className="studio-mono">moss-tts-server</span> with MOSS-SoundEffect on this computer and give its address.</p>
+            <SoundSetup onReady={ready} />
+            <p className="studio-make-note">Or run openmoss’s <span className="studio-mono">moss-tts-server</span> with MOSS-SoundEffect yourself and give its address.</p>
             <div className="studio-make-row">
               <TextField label="Sound server address" value={address} onChange={setAddress} error={address && !isUrl(address) ? 'An address starts with http:// or https://.' : undefined} />
               <Button kind="quiet" disabled={!isUrl(address)} onClick={() => void saveAddress()}>Save</Button>

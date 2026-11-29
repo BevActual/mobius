@@ -29,7 +29,7 @@ WebGPU-only today, so the GGML route is the one to build on.
   acestep.cpp says its Windows builds are temporary "until CI is set up", and ours get our signature. There is one
   build per backend: CUDA for NVIDIA and Vulkan for everything else. The CPU build is only for tests.
 - **Offered, never pushed.** Music's Browser gains a **Make** place. The first time it is used, it states the size of
-  the download and what it needs ("about 4 GB, a graphics card with 6 GB or more"). The program and the models then
+  the download and what it needs ("about 8 GB, a graphics card with 8 GB or more"). The program and the models then
   download into Mobius's own data folder, pinned by SHA-256. Nothing goes into Program Files or onto the PATH, and
   Remove deletes it all.
 - **Runs only while it's needed.** Mobius starts the server on a free local port when you press Make and stops it
@@ -59,6 +59,13 @@ WebGPU-only today, so the GGML route is the one to build on.
    smallest model. This is a new workflow, so it is Builder's.
 3. **Download and run.** The hardware check reuses llama.cpp setup's. It handles the download with size, pinning and
    resume, then start, idle stop and Remove.
+   Built in `crates/mobius-host/src/sound_local.rs`. When Make finds no server, it offers **Set up**, which states
+   the size and "a graphics card with 8 GB or more". It then fetches the signed `mobius-sound` zip for this card
+   (CUDA 12.4, with llama.cpp's pinned CUDA runtime, or Vulkan) and MOSS-SoundEffect 2.0 as GGUF
+   (`ilintar/moss-soundeffect-gguf`, about 7 GB, Apache-2.0). Everything is checked against pinned SHA-256s and
+   saved in Mobius's data folder under `sound/`. Make starts `moss-tts-server` on a free local port and stops it
+   after five idle minutes. `MOBIUS_SOUND_URL` and the address in Preferences still work for a server you run
+   yourself. Setup is offered only once `sound-0.1.0` is published and its zips are pinned in `PROGRAMS`.
 4. **Loops in time.** Tempo, key and bars go into ACE-Step's request, and the take is warped on arrival.
 5. **Parts, Repaint and Extend**, then the Ask Mobius tools.
 

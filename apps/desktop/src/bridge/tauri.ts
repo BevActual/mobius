@@ -1,6 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import type { ClipboardEntry, CodePreviewReport, DeviceVoiceStatus, LauncherAnswer, MeetingEvent, MailFollowUp, SystemApp, SystemCommand, SystemFile, UpdateInfo, WindowState } from '@mobius/shared';
+import type { ClipboardEntry, CodePreviewReport, DeviceSoundStatus, DeviceVoiceStatus, LauncherAnswer, MeetingEvent, MailFollowUp, SystemApp, SystemCommand, SystemFile, UpdateInfo, WindowState } from '@mobius/shared';
 import { parseLauncherAnswer } from '@mobius/shared';
 import { toListeningWav } from './wav';
 import { coalesced } from './coalesce';
@@ -879,6 +879,11 @@ export function createTauriBridge(): MobiusBridge {
       pluginStop: (fx) => call('music', 'pluginStop', [fx], () => ({ ok: false as const, message: 'Music\'s engine is not available.' })),
       pluginStatus: (fx) => call('music', 'pluginStatus', [fx], () => ({ ok: false as const, message: 'Music\'s engine is not available.' })),
       makeSound: (path, ask) => call('music', 'makeSound', [path, ask], () => ({ ok: false as const, message: 'Music\'s engine is not available.' })),
+      soundStatus: () => call('sound', 'status', [], () => ({ ok: false as const, message: 'Making sounds needs the Mobius desktop app.' })),
+      soundSetup: () => call('sound', 'setup', [], () => ({ ok: false as const, message: 'Making sounds needs the Mobius desktop app.' })),
+      soundCancel: () => call('sound', 'cancel', [], () => ({ ok: false as const, message: 'Making sounds needs the Mobius desktop app.' })),
+      soundRemove: () => call('sound', 'remove', [], () => ({ ok: false as const, message: 'Making sounds needs the Mobius desktop app.' })),
+      onSound: (listener) => on<DeviceSoundStatus>('mobius:sound-device', listener),
       renderStems: (path, name, song, format) => call('music', 'renderStems', [path, name, song ?? null, format ?? 'wav32'], () => ({ ok: false as const, message: 'Music\'s engine is not available.' })),
       onPosition: (listener) => on<MusicPosition>('mobius:music-position', listener),
       control: (channel, number, value) => call('music', 'control', [channel, number, value], () => ({ ok: false as const, message: 'Music\'s engine is not available.' })),

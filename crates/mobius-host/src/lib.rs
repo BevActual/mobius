@@ -57,6 +57,7 @@ pub mod sync_pairs;
 pub mod bass;
 pub mod music;
 pub mod plugins;
+pub mod sound_local;
 pub mod sound_make;
 pub mod day;
 pub mod mail;
