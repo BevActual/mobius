@@ -451,7 +451,8 @@ enum Kind {
     Output,
     Gain,
     Filter { kind: FilterType, state: [[f64; 4]; 2], cached: Option<([f64; 3], Coefficients)> },
-    Delay { ring: Vec<(f32, f32)>, at: usize, feedback: bool },
+    /// `synced` when its time is in beats (it follows the tempo), not in `seconds`.
+    Delay { ring: Vec<(f32, f32)>, at: usize, feedback: bool, synced: bool },
     Lfo { rate: f64, wave: Wave, phase: f64 },
     Drive { amount: f64 },
     Compressor(Box<Compressor>),
@@ -789,6 +790,18 @@ struct Part {
 }
 
 /// One device, ready to run.
+/// How much longer a beat lasts now than at the tempo a chain was built for (`seconds_per_beat`), from the block's
+/// clock (the beats a sample moves); 1 when the song isn't playing or keeps its tempo.
+fn pace(clock: Option<(f64, f64)>, rate: f64, seconds_per_beat: f64) -> f64 {
+    let Some((_, per)) = clock else { return 1.0 };
+    let pace = 1.0 / (per * rate * seconds_per_beat);
+    if !pace.is_finite() || (pace - 1.0).abs() < 1e-6 {
+        1.0
+    } else {
+        pace.clamp(0.1, 10.0)
+    }
+}
+
 struct Device {
     parts: Vec<Part>,
     cables: Vec<(usize, usize, End)>,
@@ -810,6 +823,8 @@ struct Device {
     watched: bool,
     energy: Vec<f64>,
     samples: usize,
+    /// Seconds a beat lasts at the tempo it was built for, so times in beats follow the tempo as it changes.
+    seconds_per_beat: f64,
 }
 
 /// An effect's id as a number the audio thread can compare without its text (FNV-1a).
@@ -887,7 +902,8 @@ impl Device {
                 "delay" => {
                     // In beats, or in `seconds` when it has them (a chorus's few milliseconds, whatever the tempo).
                     rest[0] = p.get("seconds").and_then(Value::as_f64).filter(|s| s.is_finite()).unwrap_or_else(|| num(p, "time", 0.75) * seconds_per_beat).clamp(0.0, MAX_DELAY);
-                    Kind::Delay { ring: vec![(0.0, 0.0); (MAX_DELAY * rate) as usize + 2 * QUANTUM + 2], at: 0, feedback: false }
+                    let synced = !p.get("seconds").and_then(Value::as_f64).is_some_and(f64::is_finite);
+                    Kind::Delay { ring: vec![(0.0, 0.0); (MAX_DELAY * rate) as usize + 2 * QUANTUM + 2], at: 0, feedback: false, synced }
                 }
                 "lfo" => {
                     let wave = match p.get("shape").and_then(Value::as_str).unwrap_or("sine") {
@@ -1035,7 +1051,7 @@ impl Device {
             })
             .collect();
         let energy = vec![0.0; parts.len()];
-        Some(Device { parts, cables, late, order, input, output: into_out.then_some(out_part), limit, key: 0, side: None, watched: false, energy, samples: 0 })
+        Some(Device { parts, cables, late, order, input, output: into_out.then_some(out_part), limit, key: 0, side: None, watched: false, energy, samples: 0, seconds_per_beat })
     }
 
     fn stereo_out(&self) -> bool {
@@ -1048,6 +1064,7 @@ impl Device {
     fn process(&mut self, l: &mut [f32], r: &mut [f32], rate: f64, key: &[f32], clock: Option<(f64, f64)>) {
         let n = l.len().min(r.len()).min(QUANTUM);
         let input = self.input;
+        let pace = pace(clock, rate, self.seconds_per_beat);
         self.parts[input].out[0][..n].copy_from_slice(&l[..n]);
         self.parts[input].out[1][..n].copy_from_slice(&r[..n]);
         for step in 0..self.order.len() {
@@ -1062,7 +1079,7 @@ impl Device {
             } else {
                 self.gather(p, n);
             }
-            self.run(p, n, rate, feedback_delay, key, clock);
+            self.run(p, n, rate, feedback_delay, key, clock, pace);
         }
         // Feedback delays take what has come in now that the piece is made.
         for step in 0..self.order.len() {
@@ -1163,7 +1180,8 @@ impl Device {
         }
     }
 
-    fn run(&mut self, p: usize, n: usize, rate: f64, feedback_delay: bool, key: &[f32], clock: Option<(f64, f64)>) {
+    #[allow(clippy::too_many_arguments)]
+    fn run(&mut self, p: usize, n: usize, rate: f64, feedback_delay: bool, key: &[f32], clock: Option<(f64, f64)>, pace: f64) {
         let part = &mut self.parts[p];
         let Part { kind, ins, out, moved, has_cable, rest, .. } = part;
         let param = |k: usize, i: usize| if has_cable[k] { f64::from(moved[k][i]) } else { rest[k] };
@@ -1203,14 +1221,16 @@ impl Device {
                     }
                 }
             }
-            Kind::Delay { ring, at, feedback } => {
+            Kind::Delay { ring, at, feedback, synced } => {
                 let len = ring.len();
                 let least = if *feedback { QUANTUM as f64 } else { 0.0 };
+                // A time in beats lasts as long as those beats take at the tempo now.
+                let pace = if *synced { pace } else { 1.0 };
                 for i in 0..n {
                     if !*feedback {
                         ring[(*at + i) % len] = (ins[0][0][i], ins[0][1][i]);
                     }
-                    let back = (param(0, i).clamp(0.0, MAX_DELAY) * rate).max(least);
+                    let back = ((param(0, i) * pace).clamp(0.0, MAX_DELAY) * rate).max(least);
                     let whole = back.floor();
                     let frac = (back - whole) as f32;
                     let now = *at + i + len;
@@ -1298,6 +1318,7 @@ impl Device {
                 }
             }
             Kind::Echo(echo) => {
+                echo.set_pace(pace);
                 for i in 0..n {
                     let (a, b) = echo.process((ins[0][0][i], ins[0][1][i]), [param(0, i), param(1, i), param(2, i)], rate);
                     out[0][i] = a;
@@ -2550,6 +2571,45 @@ mod tests {
         assert!(l[1..24_000].iter().all(|x| x.abs() < 1e-9));
         let off = json!([{ "id": "fx1", "kind": "delay", "on": false, "time": 1, "feedback": 0.5, "mix": 1 }]);
         assert!(Chain::new(off.as_array().unwrap(), RATE, 0.5, false).is_none());
+    }
+
+    #[test]
+    fn delays_and_echoes_in_beats_follow_the_tempo_as_it_plays_and_in_seconds_they_dont() {
+        // Built for 120 (half a second a beat), played where the song is at 60 or 240.
+        let mut click = vec![0.0f32; 60_000];
+        click[0] = 1.0;
+        let at_tempo = |fx: Value, bpm: f64| {
+            let mut chain = Chain::new(std::slice::from_ref(&fx), RATE, 0.5, false).unwrap();
+            let (mut l, mut r) = (click.clone(), click.clone());
+            let per = bpm / 60.0 / f64::from(RATE);
+            let mut done = 0;
+            while done < l.len() {
+                let m = (l.len() - done).min(1024);
+                chain.set_clock(done as f64 * per, per);
+                chain.process(&mut l[done..done + m], &mut r[done..done + m], f64::from(RATE));
+                done += m;
+            }
+            l
+        };
+        let peak = |x: &[f32], from: usize| (from..x.len()).max_by(|a, b| x[*a].abs().total_cmp(&x[*b].abs())).unwrap();
+        // A beat's delay: a second at 60, a quarter of one at 240; a delay in seconds stays where it is.
+        let beat = json!({ "id": "d", "kind": "delay", "time": 1, "feedback": 0, "mix": 1 });
+        assert_eq!(peak(&at_tempo(beat.clone(), 60.0), 100), 48_000);
+        assert_eq!(peak(&at_tempo(beat.clone(), 240.0)[..30_000], 100), 12_000);
+        assert_eq!(peak(&at_tempo(beat, 120.0)[..30_000], 100), 24_000);
+        // A chorus's few milliseconds are in seconds: the same at any tempo.
+        let chorus = json!({ "id": "c", "kind": "chorus", "mode": "vibrato", "depth": 0, "mix": 1 });
+        assert_eq!(at_tempo(chorus.clone(), 240.0), at_tempo(chorus, 120.0));
+        // Echo's synced eighth: 0.25 s at 120, 0.125 s at 240 (once it has glided there); free in ms, 0.1 s whatever the tempo.
+        let eighth = json!({ "id": "e", "kind": "echo", "left": 2, "filter": false, "feedback": 0, "mix": 1 });
+        let near = |got: usize, want: i64| (got as i64 - want).abs() < 60;
+        let fast = peak(&at_tempo(eighth.clone(), 240.0)[..10_000], 100);
+        assert!(near(fast, 6_000), "{fast}");
+        let fast = peak(&at_tempo(eighth, 120.0)[..20_000], 100);
+        assert!(near(fast, 12_000), "{fast}");
+        let ms = json!({ "id": "e", "kind": "echo", "sync": false, "leftMs": 100, "filter": false, "feedback": 0, "mix": 1 });
+        let free = peak(&at_tempo(ms, 240.0)[..10_000], 100);
+        assert!(near(free, 4_800), "{free}");
     }
 
     #[test]

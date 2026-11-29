@@ -1641,10 +1641,14 @@ impl Renderer {
                 let slot_transpose = slot_audio.and_then(|(_, _, _, slot)| lane.slot_envs.get(slot)?.as_ref()).map(|e| &e.transpose).filter(|e| !e.is_empty());
                 for i in 0..frames {
                     let beat = clock.beat(from + i as u64);
+                    let tempo = clock.tempo_at(beat);
                     for c in &mut lane.audio {
-                        if let Some((own, fade)) = c.own_beat(beat, 60.0 / clock.tempo_at(beat)) {
+                        if let Some((own, fade)) = c.own_beat(beat, 60.0 / tempo) {
                             let more = if c.transpose.is_empty() { 0.0 } else { c.transpose.at(own, beat - c.start) };
-                            let (l, r) = c.placed.at_transposed(own, &mut c.stretch, more);
+                            // Along a tempo line a warped clip keeps to the beats (and its pitch); an unwarped one, a
+                            // frozen track's among them, plays on in time from where it starts.
+                            let own = if clock.changes() && !c.placed.warped() && c.cycle.is_none() { c.offset + c.placed.beat_in_time(clock.seconds_between(c.start, beat)) } else { own };
+                            let (l, r) = c.placed.at_tempo(own, &mut c.stretch, more, tempo);
                             scratch[i] += l * fade;
                             right_scratch[i] += r * fade;
                         }
@@ -2796,6 +2800,20 @@ mod tests {
         assert!((left[24_096] - 0.25).abs() < 1e-3);
         assert!((left[72_000 - 96] - 0.25).abs() < 1e-2);
         assert_eq!(left[72_000], 0.0);
+    }
+
+    #[test]
+    fn along_a_tempo_line_an_unwarped_clip_plays_on_in_time() {
+        // A two-second ramp (frame n is n / 96 000), unwarped, while the song slows from 120 to 60 over two beats.
+        let mut song = audio_song(r#"{"start":0,"length":4,"audio":{"file":"ramp.wav","gainDb":0}}"#, "");
+        let ramp: Vec<f32> = (0..96_000).map(|n| n as f32 / 96_000.0).collect();
+        song.sounds.insert("ramp.wav".into(), std::sync::Arc::new(crate::wav::Sound { rate: 48_000.0, right: ramp.clone(), left: ramp }));
+        song.main.auto.insert("tempo".into(), vec![AutoPoint { beat: 0.0, value: 120.0, curve: 0.0 }, AutoPoint { beat: 2.0, value: 60.0, curve: 0.0 }]);
+        let (left, _) = render_song(&song, 48_000);
+        // Each moment of the song plays that moment of the file, however the beats have moved.
+        for at in [12_000usize, 36_000, 60_000, 84_000] {
+            assert!((left[at] - at as f32 / 96_000.0).abs() < 1e-4, "{at}: {}", left[at]);
+        }
     }
 
     #[test]

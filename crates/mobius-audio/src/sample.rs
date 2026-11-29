@@ -184,6 +184,9 @@ pub struct Placed {
     frames_per_beat: f64,
     /// Its own transposition, in semitones (kept at its pitch only).
     transpose: f64,
+    /// The song's tempo it was placed at, and whether it is warped (its beats follow the song's) or plays in time.
+    tempo: f64,
+    warped: bool,
 }
 
 impl Placed {
@@ -218,7 +221,20 @@ impl Placed {
             Some(_) => Some(0.06 / seconds_per_beat),
         };
         let transpose = if audio.transpose.is_finite() { audio.transpose.clamp(-MAX_TRANSPOSE, MAX_TRANSPOSE) } else { 0.0 };
-        Placed { sound, gain: 10f64.powf(audio.gain_db.clamp(-70.0, 24.0) / 20.0) as f32, map, grain, frames_per_beat: seconds_per_beat * rate, transpose }
+        Placed { sound, gain: 10f64.powf(audio.gain_db.clamp(-70.0, 24.0) / 20.0) as f32, map, grain, frames_per_beat: seconds_per_beat * rate, transpose, tempo, warped: audio.warp }
+    }
+
+    /// Whether its beats follow the song's (warped), or it plays in time at its own speed whatever the tempo.
+    #[must_use]
+    pub fn warped(&self) -> bool {
+        self.warped
+    }
+
+    /// The beat of the clip, at the tempo it was placed at, that `seconds` of it have played to: where an unwarped
+    /// clip is after that long, however the tempo has moved meanwhile.
+    #[must_use]
+    pub fn beat_in_time(&self, seconds: f64) -> f64 {
+        seconds * self.tempo / 60.0
     }
 
     /// The file's frame at a beat of the clip.
@@ -241,9 +257,18 @@ impl Placed {
     /// its Transpose: 27.2.2), all of it kept within ±48. Each grain reads the file faster or slower from where the
     /// warp puts it, so the clip keeps its timing and changes its pitch; a grain keeps the speed it started with.
     pub fn at_transposed(&self, beat: f64, stretch: &mut Stretch, more: f64) -> (f32, f32) {
+        self.at_tempo(beat, stretch, more, self.tempo)
+    }
+
+    /// As [`Placed::at_transposed`], where the song's tempo is now `tempo` (along a tempo line). A mode that keeps
+    /// pitch reads each grain at the file's own speed in seconds, so a faster song plays the clip sooner without
+    /// raising it; Re-Pitch reads it as its beats go, so it rises and falls with the tempo, as Live 12's does (9.3).
+    pub fn at_tempo(&self, beat: f64, stretch: &mut Stretch, more: f64, tempo: f64) -> (f32, f32) {
         let Some(grain) = self.grain else { return self.at_frame(self.frame(beat)) };
         let more = if more.is_finite() { more } else { 0.0 };
-        let speed = 2f64.powf((self.transpose + more).clamp(-MAX_TRANSPOSE, MAX_TRANSPOSE) / 12.0);
+        // A beat lasts `pace` times as long as at the tempo it was placed at.
+        let pace = if tempo.is_finite() && tempo > 0.0 && (tempo - self.tempo).abs() > 1e-9 { (self.tempo / tempo).clamp(0.1, 10.0) } else { 1.0 };
+        let speed = 2f64.powf((self.transpose + more).clamp(-MAX_TRANSPOSE, MAX_TRANSPOSE) / 12.0) * pace;
         // The two grains sounding at this beat, half a grain apart, each under a Hann window (the two windows always
         // add up to one). A new grain starts near where the warp puts it, lined up with the one before; after a jump
         // (a seek, or round a loop) both start where the warp puts them.
@@ -431,6 +456,33 @@ mod tests {
         let mid = &s[s.len() / 5..s.len() * 4 / 5];
         let ups: Vec<usize> = mid.windows(2).enumerate().filter(|(_, w)| w[0] < 0.0 && w[1] >= 0.0).map(|(i, _)| i).collect();
         (ups.len() - 1) as f64 * 48_000.0 / (ups[ups.len() - 1] - ups[0]) as f64
+    }
+
+    #[test]
+    fn along_a_tempo_line_a_kept_pitch_stays_and_re_pitch_follows() {
+        let cents = |hz: f64, want: f64| (1200.0 * (hz / want).log2()).abs();
+        // Placed at 120 and played where the song has sped up to 180 or slowed to 80: the beats go by faster or slower.
+        let heard = |mode: &str, bpm: f64| {
+            let p = Placed::new(&audio(&format!(r#"{{"file":"a.wav","warp":true,"mode":"{mode}","bpm":120}}"#)), tone(), 120.0);
+            let mut st = Stretch::default();
+            let per = bpm / 60.0 / 48_000.0;
+            let s: Vec<f32> = (0..24_000).map(|i| p.at_tempo(i as f64 * per, &mut st, 0.0, bpm).0).collect();
+            pitch(&s)
+        };
+        for mode in ["beats", "tones", "texture", "complex"] {
+            for bpm in [180.0, 80.0] {
+                assert!(cents(heard(mode, bpm), 440.0) < 8.0, "{mode} at {bpm}: {} Hz", heard(mode, bpm));
+            }
+        }
+        // Re-Pitch plays faster and higher (9.3.4).
+        assert!(cents(heard("repitch", 180.0), 660.0) < 2.0);
+        // At the tempo it was placed at, the same as before, to the sample.
+        let p = Placed::new(&audio(r#"{"file":"a.wav","warp":true,"mode":"complex","bpm":100}"#), tone(), 120.0);
+        let (mut a, mut b) = (Stretch::default(), Stretch::default());
+        assert!((0..20_000).all(|i| p.at_tempo(i as f64 / 24_000.0, &mut a, 0.0, 120.0) == p.at(i as f64 / 24_000.0, &mut b)));
+        // Unwarped, it plays in time: a second in, a second of the file, at the tempo it was placed at.
+        let u = Placed::new(&audio(r#"{"file":"a.wav"}"#), ramp(), 120.0);
+        assert!(!u.warped() && (u.beat_in_time(1.0) - 2.0).abs() < 1e-12);
     }
 
     #[test]
