@@ -1437,6 +1437,12 @@ export interface MobiusBridge {
     useInput?(name: string | null): Promise<{ ok: true; input?: string | null; inputProblem?: string } | NotesFailure>;
     /** An audio file's waveform (`file` relative to the folder of the song at page `path`): the lowest and highest
      *  sample over each `per` frames (default 256; more when the file would give over 100,000 points). */
+    /**
+     * The notes sung or played in an audio file of the song at `path`, one at a time (the pitch editor): each note's start
+     * and end in seconds of the file, its pitch as a MIDI note with fractions and its level in dBFS, and the pitch line
+     * (a reading every `hop` seconds, null where nothing sounds).
+     */
+    pitchNotes?(path: string, file: string): Promise<{ ok: true; hop: number; curve: (number | null)[]; notes: { start: number; end: number; pitch: number; level: number }[] } | NotesFailure>;
     peaks?(path: string, file: string, per?: number): Promise<{ ok: true; rate: number; frames: number; per: number; peaks: [number, number][] } | NotesFailure>;
     /** Saves a sound brought to the song at `path` (a WAV, as base64) in its Samples folder, under `name` made safe
      *  and numbered if taken; `file` is relative to the song's folder, for a sampler or pad to name. */

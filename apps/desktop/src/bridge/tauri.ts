@@ -852,6 +852,7 @@ export function createTauriBridge(): MobiusBridge {
       record: (on) => call('music', 'record', [on], () => ({ ok: false as const, message: 'Music\'s engine is not available.' })),
       inputs: () => call('music', 'inputs', [], () => ({ ok: false as const, message: 'Music\'s engine is not available.' })),
       useInput: (name) => call('music', 'useInput', [name], () => ({ ok: false as const, message: 'Music\'s engine is not available.' })),
+      pitchNotes: (path, file) => call('music', 'pitchNotes', [path, file], () => ({ ok: false as const, message: 'Music\'s engine is not available.' })),
       peaks: (path, file, per) => call('music', 'peaks', [path, file, per ?? 256], () => ({ ok: false as const, message: 'Music\'s engine is not available.' })),
       importSample: (path, name, base64) => call('music', 'importSample', [path, name, base64], () => ({ ok: false as const, message: 'Music\'s engine is not available.' })),
       samples: (path) => call('music', 'samples', [path], () => ({ ok: false as const, message: 'Music\'s engine is not available.' })),

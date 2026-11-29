@@ -1648,6 +1648,56 @@ test('an audio clip in the Detail panel: Warp, its mode, and a Pitch heard only 
   await expect(shell().getByRole('option', { name: 'Transposition', exact: true })).toBeVisible();
 });
 
+/** A WAV (16-bit mono, 48 kHz) of a sung-like melody: each note (MIDI pitch, seconds) a tone with a few harmonics, a short gap after. */
+function melodyWav(notes: [number, number][]): Buffer {
+  const rate = 48_000;
+  const samples: number[] = [];
+  for (const [pitch, secs] of notes) {
+    const hz = 440 * 2 ** ((pitch - 69) / 12);
+    const n = Math.round(secs * rate);
+    for (let i = 0; i < n; i++) {
+      const t = i / rate, env = Math.min(1, i / 480, (n - i) / 480);
+      samples.push(env * [1, 2, 3].reduce((v, h) => v + Math.sin(2 * Math.PI * hz * h * t) / h, 0) * 0.3);
+    }
+    for (let i = 0; i < rate * 0.1; i++) samples.push(0);
+  }
+  const b = Buffer.alloc(44 + samples.length * 2);
+  b.write('RIFF', 0); b.writeUInt32LE(36 + samples.length * 2, 4); b.write('WAVE', 8); b.write('fmt ', 12);
+  b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22); b.writeUInt32LE(rate, 24); b.writeUInt32LE(rate * 2, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34);
+  b.write('data', 36); b.writeUInt32LE(samples.length * 2, 40);
+  samples.forEach((v, i) => b.writeInt16LE(Math.round(v * 32767), 44 + i * 2));
+  return b;
+}
+
+test('an audio clip shows the notes in it: one blob a note on its pitch, named, with the pitch line (pitch editor)', async () => {
+  const samples = path.join(path.dirname(file()), 'Samples');
+  fs.mkdirSync(samples, { recursive: true });
+  // A3, C4, E4 a little sharp, then A4: 2 s at 112 bpm is under 4 beats.
+  fs.writeFileSync(path.join(samples, 'tune.wav'), melodyWav([[57, 0.4], [60, 0.3], [64.2, 0.5], [69, 0.4]]));
+  const take = { id: 'a1', start: 0, length: 4, name: 'Tune', notes: [], audio: { file: 'Samples/tune.wav' } };
+  const VOX = { id: 't2', name: 'Vox', kind: 'audio', instrument: 'piano', volume: 0.8, pan: 0, muted: false, solo: false, color: 'teal', clips: [take] };
+  fs.writeFileSync(file(), JSON.stringify({ ...SONG, tracks: [...SONG.tracks, VOX] }));
+  await start();
+  await tracks().getByRole('listitem', { name: 'Vox' }).getByRole('button', { name: /^Tune, .*audio/ }).dblclick();
+  const detail = shell().getByRole('group', { name: 'Audio clip Tune' });
+  await detail.getByRole('radio', { name: 'Notes' }).click();
+  const found = detail.getByRole('list', { name: /^Notes found/ });
+  await expect(found).toHaveAttribute('aria-label', 'Notes found, 4', { timeout: 15_000 });
+  await expect(found.getByRole('listitem')).toHaveCount(4);
+  const names = await found.getByRole('listitem').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')!.split(',')[0]));
+  // Each on its note, the E4 sung about 20 cents sharp.
+  expect(names.map((n) => (n ?? '').split(' ')[0]!)).toEqual(['A3', 'C4', 'E4', 'A4']);
+  expect(names[2]).toMatch(/^E4 \+(1\d|2\d) cents$/);
+  // Higher notes sit higher; the pitch line is drawn.
+  const tops = await found.getByRole('listitem').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().top));
+  expect(tops[0]!).toBeGreaterThan(tops[1]!);
+  expect(tops[2]!).toBeGreaterThan(tops[3]!);
+  await expect(detail.locator('.studio-pitch-line path')).toHaveAttribute('d', /^M.+L/);
+  // Back to the waveform.
+  await detail.getByRole('radio', { name: 'Wave' }).click();
+  await expect(found).toHaveCount(0);
+});
+
 test('an audio track arms with its Arm button, not by being chosen, and Record asks for it first', async () => {
   const VOX = { id: 't2', name: 'Vox', kind: 'audio', instrument: 'piano', volume: 0.8, pan: 0, muted: false, solo: false, color: 'teal', notes: [], clips: [] };
   fs.writeFileSync(file(), JSON.stringify({ ...SONG, tracks: [...SONG.tracks, VOX] }));

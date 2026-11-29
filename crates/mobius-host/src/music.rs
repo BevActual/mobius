@@ -144,6 +144,10 @@ impl Music {
                 (Some(path), Some(file)) => self.peaks(path, file, arg(2).as_u64().unwrap_or(256), songs),
                 _ => Err("a song and a file are needed".to_owned()),
             },
+            "pitchNotes" => match (arg(0).as_str(), arg(1).as_str()) {
+                (Some(path), Some(file)) => self.pitch_notes(path, file, songs),
+                _ => Err("a song and a file are needed".to_owned()),
+            },
             "seek" => match arg(0).as_f64() {
                 Some(beat) if beat.is_finite() => self.seek(beat.max(0.0)),
                 _ => Err("a beat is needed".to_owned()),
@@ -193,6 +197,13 @@ impl Music {
         let sound = self.samples.sound(&songs.folder_of(path)?, file)?;
         let (per, points) = mobius_audio::sample::peaks(&sound, usize::try_from(per).unwrap_or(usize::MAX));
         Ok(json!({ "ok": true, "rate": sound.rate, "frames": sound.left.len(), "per": per, "peaks": points }))
+    }
+
+    /// The notes sung or played in an audio file of the song, one at a time, and the line its pitch takes (the pitch editor).
+    fn pitch_notes(&self, path: &str, file: &str, songs: &mobius_workspace::notes::Notes) -> Result<Value, String> {
+        let sound = self.samples.sound(&songs.folder_of(path)?, file)?;
+        let a = mobius_audio::pitch::analyze(&sound);
+        Ok(json!({ "ok": true, "hop": a.hop, "curve": a.curve, "notes": a.notes }))
     }
 
     fn import_sample(&self, path: &str, name: &str, data: &str, songs: &mobius_workspace::notes::Notes) -> Result<Value, String> {
