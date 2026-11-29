@@ -1,0 +1,32 @@
+# The model files Mobius downloads for making sounds (docs/design/sample-generation.md, step 3), read from Hugging
+# Face: the revision, and each file's size and SHA-256 as the Hub records them. Mobius pins those
+# (crates/mobius-host/src/sound_local.rs) and fetches each file at that revision, so a file changed upstream is never
+# used. MOSS-SoundEffect v2.0 is OpenMOSS's (Apache-2.0); these GGUFs are the conversion openmoss's README links to.
+# It runs when this file changes, or by hand, and only lists: nothing is downloaded or published.
+name: Sound models
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/sound-models.yml
+
+permissions:
+  contents: read
+
+jobs:
+  list:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      REPOS: ilintar/moss-soundeffect-gguf
+    steps:
+      - name: List each repository's files with their sizes and SHA-256s
+        run: |
+          for repo in $REPOS; do
+            info=$(curl -sSfL "https://huggingface.co/api/models/$repo")
+            rev=$(jq -r .sha <<<"$info")
+            echo "== $repo at revision $rev, licence $(jq -r '.cardData.license // "not stated"' <<<"$info")"
+            curl -sSfL "https://huggingface.co/api/models/$repo/tree/$rev?recursive=true" \
+              | jq -r '.[] | select(.type == "file") | "\(.path)  \(.size)  \(.lfs.oid // "not in LFS")"'
+          done
