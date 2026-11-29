@@ -22,6 +22,7 @@ import { addGroove, commitGroove, extractGroove } from './studio-groove';
 import { applyScene, sceneFollowAsk, sceneFollowTarget, sceneSettingsOf, setSceneSetting } from './studio-scenes';
 import { deleteGroup, groupRows, groupTracks, leaveGroup, soloInside, tracksIn, ungroup } from './studio-groups';
 import type { LibraryItem } from './studio-library';
+import { TEMPLATES, applyTemplate } from './studio-templates';
 import { arpeggiate, chop, connect, fitKey, humanize, reverse, strum } from './note-transform';
 import { StudioWorkbench } from './StudioBench';
 import { recordOver, duplicateClip as duplicateArrange, followScroll, moveClip, resizeClip, toggleClipLoop, setClipLoop, scaleClipLoop, GRIDS, deviceSettingText, notesDiffer, soundChanges, recordedNote, joinNotes, splitNotes, keyboardDrum, keyboardPitch, nudgeKeyVelocity, spellIn, scaleRows, stepOctave, addNote, clipsOf, setStep, stepCells, effectText, eqBands, eqFromBand, type EqEffect, cycleOf, duplicateNotes, nudgeVelocity, isBlack, moveNotes, notesIn, pasteNotes, position, quantizeNotes, removeNotes, setVelocity, setChance, setStepExtra, setRowStep, setRowStepExtra, setRowLength, ROW_LENGTH_MIN, stepsPerBar, stepMark, stepNotes, snap, soundText, kitText, panText, stretchNotes, type Cycle, type Picked } from './studio-view';
@@ -3083,6 +3084,14 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
               <Button kind="quiet" className="studio-add" icon={<Icon d="M10 4.5v11M4.5 10h11" />} onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); soundsMenu(r.left, r.bottom); }}>Add track</Button>
               {song.tracks.length === 0 && <span className="studio-none">No tracks yet.</span>}
             </div>
+            {song.tracks.length === 0 && (
+              <div className="studio-start" role="group" aria-label="Start from a template">
+                <p className="studio-none">Or start from a template, in {song.key}:</p>
+                <div className="studio-templates">
+                  {TEMPLATES.map((t) => <Button key={t.id} title={`${t.line}, in ${song.key}`} onClick={() => change((s) => { applyTemplate(s, t.id); })}>{t.name}</Button>)}
+                </div>
+              </div>
+            )}
             {/* Under the tracks, centred on what is in view however far the arrangement scrolls. */}
             <span className="studio-playhead" style={{ left: HEAD_W + beat * bw }} aria-hidden="true" />
           </div>

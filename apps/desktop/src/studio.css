@@ -98,6 +98,11 @@
 /* After the last track: Add track, so a short song never ends in a blank field. */
 .studio-add-row { position: sticky; left: 0; display: flex; align-items: center; gap: var(--sp-3); width: var(--head); height: var(--row-list); padding: 0 var(--sp-2); border-right: var(--hairline-w) solid var(--line); box-sizing: border-box; }
 .studio-none { color: var(--muted); font-size: var(--fs-sm); white-space: nowrap; }
+.studio-start { position: sticky; left: 0; display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-2) var(--sp-4); }
+.studio-start p { margin: 0; }
+.studio-templates { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+/* With no tracks there is nothing for the playhead to cross, and it would cut through the words. */
+.studio-arrange[data-empty] .studio-playhead { display: none; }
 .studio-arrange[data-empty] .studio-add-row { width: auto; border-right: 0; }
 
 /* The lane: bar lines every few bars, then the clips. */
