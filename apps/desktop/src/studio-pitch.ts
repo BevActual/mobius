@@ -86,13 +86,23 @@ export function shiftOf(a: Pick<ClipAudio, 'tune'>, n: PitchNote): number {
   return a.tune?.find((u) => sameNote(u, n))?.shift ?? 0;
 }
 
-/** The clip's moved notes with one note moved to `shift` semitones (0 puts it back), to hundredths, −24 to 24. */
-export function withShift(tune: readonly Tune[] | undefined, n: PitchNote, shift: number): Tune[] | undefined {
-  const s = Math.round(Math.max(-24, Math.min(24, shift)) * 100) / 100;
+/** How much of a note's drift and vibrato is taken out: 0 (as sung) to 1 (held steady). */
+export function driftOf(a: Pick<ClipAudio, 'tune'>, n: PitchNote): number {
+  return a.tune?.find((u) => sameNote(u, n))?.drift ?? 0;
+}
+
+/** The clip's moved notes with one note changed: moved to `shift` semitones, to hundredths, −24 to 24, and/or with
+ *  `drift` of its drift taken out (each kept as it was when left out). A note back as sung is left out. */
+export function withMove(tune: readonly Tune[] | undefined, n: PitchNote, change: { shift?: number; drift?: number }): Tune[] | undefined {
+  const s = Math.round(Math.max(-24, Math.min(24, change.shift ?? shiftOf({ tune: tune ? [...tune] : undefined }, n))) * 100) / 100;
+  const d = Math.round(Math.max(0, Math.min(1, change.drift ?? driftOf({ tune: tune ? [...tune] : undefined }, n))) * 100) / 100;
   const rest = (tune ?? []).filter((u) => !sameNote(u, n));
-  const next = s ? [...rest, { start: n.start, end: n.end, shift: s }].sort((x, y) => x.start - y.start) : rest;
+  const next = s || d ? [...rest, { start: n.start, end: n.end, shift: s, ...(d ? { drift: d } : {}) }].sort((x, y) => x.start - y.start) : rest;
   return next.length ? next : undefined;
 }
+
+/** The clip's moved notes with one note moved to `shift` semitones (0 puts its pitch back), keeping its drift. */
+export const withShift = (tune: readonly Tune[] | undefined, n: PitchNote, shift: number) => withMove(tune, n, { shift });
 
 /** The shift that puts a note right on its nearest note (Correct Pitch), from where it now sounds. */
 export function correctShift(n: PitchNote, shift: number): number {
@@ -110,5 +120,17 @@ export function correctAll(tune: readonly Tune[] | undefined, notes: readonly Pi
 /** The pitch line with the moved notes' stretches moved with them. */
 export function movedCurve(a: PitchAnalysis, tune: readonly Tune[] | undefined): PitchAnalysis {
   if (!tune?.length) return a;
-  return { ...a, curve: a.curve.map((p, i) => { if (p === null) return p; const t = i * a.hop; const u = tune.find((x) => t >= x.start && t < x.end); return u ? p + u.shift : p; }) };
+  // Each stretch's own pitch (the middle of its readings), which its drift is drawn in toward.
+  const centers = tune.map((u) => {
+    const v = a.curve.slice(Math.floor(u.start / a.hop), Math.ceil(u.end / a.hop)).filter((p): p is number => p !== null).sort((x, y) => x - y);
+    return v.length ? v[Math.floor(v.length / 2)]! : null;
+  });
+  return { ...a, curve: a.curve.map((p, i) => {
+    if (p === null) return p;
+    const t = i * a.hop;
+    const k = tune.findIndex((x) => t >= x.start && t < x.end);
+    if (k < 0) return p;
+    const u = tune[k]!, c = centers[k];
+    return (c === null || c === undefined ? p : c + (p - c) * (1 - (u.drift ?? 0))) + u.shift;
+  }) };
 }

@@ -623,3 +623,4 @@
 .studio-dev-more { display: inline-flex; align-items: center; gap: var(--sp-1); }
 .ui-device-head:not(:hover, :focus-within) .studio-dev-more { width: 0; overflow: hidden; }
 .studio-audio-wave[data-shown='pitch'] { min-height: calc(var(--sp-8) * 5); }
+.studio-pitch-drift { min-width: calc(var(--sp-8) * 6); }
