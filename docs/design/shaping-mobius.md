@@ -312,6 +312,9 @@ links, then checked against this repo.
    It also scans each entry for injected instructions.
    - Mobius's `memory.md` has no cap and no scan.
    - Take both, quietly.
+   - Built (29 November 2026): memory was already capped (100 facts of 300 characters, `memory.rs`). Now a fact that
+     reads like an attempt to steer Mobius (the same check as a code project's rules) is not remembered, and a line
+     like that written into `memory.md` by other means is left out of what Mobius is told.
 
 **Gaps to skip, or leave for later:**
 
