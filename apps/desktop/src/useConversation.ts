@@ -48,12 +48,16 @@ export interface Conversation {
   refresh(): Promise<void>;
   /** The app showing, set as it changes: a message counts its tokens there (Settings, Usage). */
   sentFrom: { current: string | undefined };
+  /** The project open in Code, sent with a message from Code so its own rule files count for the turn. */
+  codeOpen: { current: string | undefined };
 }
 
 export function useConversation(coreStatus: CoreStatus, knownBots: readonly string[] = [MAIN_BOT_ID]): Conversation {
   const knownRef = useRef(knownBots);
   knownRef.current = knownBots;
   const appRef = useRef<string | undefined>(undefined);
+  // The code project open in Code: a message sent from there carries it, so the core adds that project's own rules.
+  const codeRef = useRef<string | undefined>(undefined);
   const botRef = useRef<string>(MAIN_BOT_ID);
   const [id, setId] = useState<string>(() => {
     const stored = window.localStorage.getItem(STORAGE_KEY);
@@ -151,7 +155,7 @@ export function useConversation(coreStatus: CoreStatus, knownBots: readonly stri
       const id = active.current;
       sending.current = id;
       ownTurn.current = id;
-      const extra = { ...(options.plan ? { plan: true } : {}), ...(options.ask ? { ask: true } : {}), ...(options.quick ? { quick: true } : {}), ...(options.mode ? { mode: options.mode } : {}), ...(images.length > 0 ? { images } : {}), ...(options.reads && options.reads.length > 0 ? { reads: options.reads } : {}), ...(options.finish ? { finish: true } : {}), ...(options.tools && options.tools.length > 0 ? { tools: options.tools } : {}), ...(options.effort ? { effort: options.effort } : {}), ...(appRef.current ? { app: appRef.current } : {}) };
+      const extra = { ...(options.plan ? { plan: true } : {}), ...(options.ask ? { ask: true } : {}), ...(options.quick ? { quick: true } : {}), ...(options.mode ? { mode: options.mode } : {}), ...(images.length > 0 ? { images } : {}), ...(options.reads && options.reads.length > 0 ? { reads: options.reads } : {}), ...(options.finish ? { finish: true } : {}), ...(options.tools && options.tools.length > 0 ? { tools: options.tools } : {}), ...(options.effort ? { effort: options.effort } : {}), ...(appRef.current ? { app: appRef.current } : {}), ...(appRef.current === 'code' && codeRef.current ? { codeProject: codeRef.current } : {}) };
       // A choice made just before sending (the effort, say) reaches the core first.
       await preferencesSettled();
       const result = await window.mobius.agent.send(id, text, context, Object.keys(extra).length > 0 ? extra : undefined);
@@ -268,5 +272,5 @@ export function useConversation(coreStatus: CoreStatus, knownBots: readonly stri
     [],
   );
 
-  return { state, id, list, send, stop, takeOver, handBack, answer, reply, retry, edit, toolDetails, newConversation, startFresh, assign, select, remove, refresh, sentFrom: appRef };
+  return { state, id, list, send, stop, takeOver, handBack, answer, reply, retry, edit, toolDetails, newConversation, startFresh, assign, select, remove, refresh, sentFrom: appRef, codeOpen: codeRef };
 }

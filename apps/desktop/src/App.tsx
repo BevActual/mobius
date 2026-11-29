@@ -41,7 +41,7 @@ import { NotesSidebar } from './NotesSidebar';
 import { TasksGlance, TasksListPiece, TasksPage, TasksSidebar } from './Tasks';
 import { CalendarDayPiece } from './Calendar';
 import { NotePiece } from './NotePiece';
-import { PIECE_APP, pieceKey, showTarget, pieceName, piecePanelId, putAway, putAwayMobius, showPiece, usePieces, workOpenIn, workToShow, type MobiusWork, type OpenPiece } from './pieces';
+import { PIECE_APP, pieceFitsBeside, pieceKey, showTarget, pieceName, piecePanelId, putAway, putAwayMobius, showPiece, usePieces, workOpenIn, workToShow, type MobiusWork, type OpenPiece } from './pieces';
 import { CalendarGlance, CalendarPage, CalendarSidebar } from './Calendar';
 import { setLanguage } from './i18n';
 import { DEFAULT_FOLDER, DocEditor, DocsSidebar, type WritingTool } from './Docs';
@@ -105,7 +105,7 @@ import { hereOf } from './surface';
 import { itemChatFor, useItemChats } from './itemChats';
 import type { SendOptions } from './composer/Composer';
 import { inboxItems } from './inbox';
-import { fitDocks } from './dock-fit';
+import { EDGE_W, fitDocks } from './dock-fit';
 import { deskAppRows } from './desk-apps';
 import { agoLabel } from './desk-view';
 import { APP_ICONS, type OwnApp } from './Rail';
@@ -113,6 +113,7 @@ import { useMobiusStepAside } from './ui/PanelTabs';
 import { SidebarHead } from './SidebarHead';
 import { WEB_LINK_EVENT, sameUrl, type WebLink } from './web-link';
 import { BESIDE_EVENT, besideUrlOk, type Beside } from './beside';
+import { PieceResults } from './PieceResult';
 import { PanelsListed, ShellPanelsContext, pressIs } from './ui/PanelLayout';
 import { calendarDay, meetingKey, meetingStarting, OFFER_SHOWN_MS } from './meeting-start';
 import { alertDue, alertSaid } from './calendar-alerts';
@@ -329,6 +330,7 @@ export function App() {
   const skills = useSkills();
   const sheets = useSheets(used('sheets'));
   const code = useCode(used('code'));
+  conversation.codeOpen.current = code.project ?? undefined;
   const mail = useMail();
   const chat = useMessages(used('messages'));
   // Messages: while the rail's Mobius space is chosen and none of its channels is open, the page is the space's set-up.
@@ -1454,14 +1456,22 @@ export function App() {
   // Nor the page open in Notes on screen.
   const notesOnScreen = app === 'notes' || (split && panes.includes('notes'));
   const docsOnScreen = app === 'docs' || (split && panes.includes('docs'));
+  // How wide the page is beside the Mobius dock decides where a piece Mobius brings goes (pieces.ts, PIECE_ROOM).
+  const piecesAsCards = !pieceFitsBeside(windowWidth - EDGE_W - (rightOpen && !rightFloating ? rightWidth : 0));
   const shownPieces = useMemo(() => {
     const same = new Set<string>();
     if (mailOnScreen && mail.open) same.add(piecePanelId({ kind: 'mail.thread', item: mail.open.id }));
     if (tasksOnScreen && tasks.view.kind === 'list') same.add(piecePanelId({ kind: 'tasks.list', item: tasks.view.name }));
     if (notesOnScreen && notes.page) same.add(piecePanelId({ kind: 'notes.page', item: notes.page.path }));
     if (docsOnScreen && docs.page) same.add(piecePanelId({ kind: 'docs.page', item: docs.page.path }));
+    // A narrow window has no room for a piece beside the page and Mobius: the ones Mobius brought go under its reply.
+    if (piecesAsCards) for (const p of piecePanels) if (p.mobius) same.add(p.id);
     return same.size === 0 ? piecePanels : piecePanels.filter((p) => !same.has(p.id));
-  }, [piecePanels, mailOnScreen, mail.open, tasksOnScreen, tasks.view, notesOnScreen, notes.page, docsOnScreen, docs.page]);
+  }, [piecePanels, mailOnScreen, mail.open, tasksOnScreen, tasks.view, notesOnScreen, notes.page, docsOnScreen, docs.page, piecesAsCards]);
+  const pieceCards = piecesAsCards ? (
+    <PieceResults pieces={openPieces.filter((p) => p.by === 'mobius')} body={(p) => pieceBodyRef.current(p)}
+      onOpen={(p) => openPieceRef.current(p)} onBeside={(p) => showPiece(p.kind, p.item, 'you', p.title)} onPutAway={(p) => putAway(p.kind, p.item)} />
+  ) : null;
   // Mobius brings up the piece it works in (docs/design/pieces.md, round 3): the first list, day or conversation a turn
   // changes comes beside the work, once a turn, unless its app is on screen. The pill says so first. A piece Mobius
   // brought goes when its work is kept or discarded, unless the person used it; Esc puts Mobius's pieces away.
@@ -1477,6 +1487,8 @@ export function App() {
   const [bringing, setBringing] = useState<string | null>(null);
   const turnBusy = conversation.state.busy;
   useEffect(() => { if (turnBusy) turnWork.current = { before: workNow.current, brought: false }; }, [turnBusy, conversation.state.conversation]);
+  const piecesAsCardsRef = useRef(piecesAsCards);
+  piecesAsCardsRef.current = piecesAsCards;
   const onScreenRef = useRef<(a: AppId) => boolean>(() => false);
   onScreenRef.current = (a) => app === a || (split && panes.includes(a));
   useEffect(() => {
@@ -1489,7 +1501,8 @@ export function App() {
     if (onScreenRef.current(from.app)) return;
     if (!openPieces.some((p) => pieceKey(p) === pieceKey(next) && p.by === 'you')) broughtPieces.current.add(pieceKey(next));
     showPiece(next.kind, next.item, 'mobius', next.title);
-    setBringing(`Showing ${pieceName(next)}, from ${from.name}`);
+    // Under the reply it needs no notice: it comes where the person is already looking.
+    if (!piecesAsCardsRef.current) setBringing(`Showing ${pieceName(next)}, from ${from.name}`);
   }, [mobiusWork]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!bringing) return undefined;
@@ -2358,7 +2371,7 @@ export function App() {
             onDrive={driveTasks}
             onStop={conversation.stop}
             onTakeOver={conversation.takeOver}
-            appCard={<>{app === 'sheets' && <SheetsGlance />}{app === 'tasks' && <TasksGlance tasks={tasks} />}{app === 'calendar' && <CalendarGlance calendar={calendar} />}{app === 'code' && <CodeGlance tests={code.tests} onDebug={debugTest} />}{inMail ? <MailActions open={mail.open} unread={mail.messages.filter((m) => !m.seen).length} onTriage={triageMail} onChanged={() => void mail.refresh()} /> : <SideThreads projects={projects} conversation={conversation.state.conversation} bots={bots.bots} onOpen={(id) => { conversation.select(id); openApp('agent'); }} />}</>}
+            appCard={<>{pieceCards}{app === 'sheets' && <SheetsGlance />}{app === 'tasks' && <TasksGlance tasks={tasks} />}{app === 'calendar' && <CalendarGlance calendar={calendar} />}{app === 'code' && <CodeGlance tests={code.tests} onDebug={debugTest} />}{inMail ? <MailActions open={mail.open} unread={mail.messages.filter((m) => !m.seen).length} onTriage={triageMail} onChanged={() => void mail.refresh()} /> : <SideThreads projects={projects} conversation={conversation.state.conversation} bots={bots.bots} onOpen={(id) => { conversation.select(id); openApp('agent'); }} />}</>}
             onOpenMail={(id) => { openApp('mail'); void mail.read(id); }}
             onHandBack={handBack}
             onAnswer={conversation.answer}
@@ -2406,7 +2419,7 @@ export function App() {
             onDrive={driveTasks}
             onStop={conversation.stop}
             onTakeOver={conversation.takeOver}
-            appCard={<>{app === 'sheets' && <SheetsGlance />}{app === 'tasks' && <TasksGlance tasks={tasks} />}{app === 'calendar' && <CalendarGlance calendar={calendar} />}{app === 'code' && <CodeGlance tests={code.tests} onDebug={debugTest} />}{inMail ? <MailActions open={mail.open} unread={mail.messages.filter((m) => !m.seen).length} onTriage={triageMail} onChanged={() => void mail.refresh()} /> : <SideThreads projects={projects} conversation={conversation.state.conversation} bots={bots.bots} onOpen={(id) => { conversation.select(id); openApp('agent'); }} />}</>}
+            appCard={<>{pieceCards}{app === 'sheets' && <SheetsGlance />}{app === 'tasks' && <TasksGlance tasks={tasks} />}{app === 'calendar' && <CalendarGlance calendar={calendar} />}{app === 'code' && <CodeGlance tests={code.tests} onDebug={debugTest} />}{inMail ? <MailActions open={mail.open} unread={mail.messages.filter((m) => !m.seen).length} onTriage={triageMail} onChanged={() => void mail.refresh()} /> : <SideThreads projects={projects} conversation={conversation.state.conversation} bots={bots.bots} onOpen={(id) => { conversation.select(id); openApp('agent'); }} />}</>}
             onOpenMail={(id) => { openApp('mail'); void mail.read(id); }}
             onHandBack={handBack}
             onAnswer={conversation.answer}

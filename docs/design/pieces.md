@@ -256,8 +256,12 @@ does too. They are kept in this window's storage, as the open pieces are.
 4. **Ctrl+K › Show here** and **Show beside** in item menus.
 5. **Tests:** e2e for bringing up and putting away, focus that never moves, Esc, Reduce Motion, and a narrow window.
 
-Later rounds: a piece in the
-Mobius panel's Result slot.
+Round 10: **A piece under the reply.** In a narrow window (the page beside the Mobius panel under 860px,
+`PIECE_ROOM` in pieces.ts), a piece Mobius brings is not squeezed in as a third column: once the turn is done it is drawn
+in the Mobius panel's Result slot, under the reply (`PieceResult.tsx`), live as it is in the dock, with its own Keep or
+Discard. Its header has Open in …; its foot has **Put away** and **Show beside**, which moves it into the dock as the
+person's. It goes when its change is kept or discarded, as in the dock, and needs no "Showing …" notice, as it comes
+where the person is already looking. A wider window puts it back in the dock.
 
 ## Decisions for Andrew
 
