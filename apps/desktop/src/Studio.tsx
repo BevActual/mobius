@@ -27,6 +27,8 @@ import { StudioWorkbench } from './StudioBench';
 import { recordOver, duplicateClip as duplicateArrange, followScroll, moveClip, resizeClip, toggleClipLoop, setClipLoop, scaleClipLoop, GRIDS, deviceSettingText, notesDiffer, soundChanges, recordedNote, joinNotes, splitNotes, keyboardDrum, keyboardPitch, nudgeKeyVelocity, spellIn, scaleRows, stepOctave, addNote, clipsOf, setStep, stepCells, effectText, eqBands, eqFromBand, type EqEffect, cycleOf, duplicateNotes, nudgeVelocity, isBlack, moveNotes, notesIn, pasteNotes, position, quantizeNotes, removeNotes, setVelocity, setChance, setStepExtra, setRowStep, setRowStepExtra, setRowLength, ROW_LENGTH_MIN, stepsPerBar, stepMark, stepNotes, snap, soundText, kitText, panText, stretchNotes, type Cycle, type Picked } from './studio-view';
 import { secondsAt, setTempoLine, tempoAt, tempoChanges, tempoLine, TEMPO_MAX, TEMPO_MIN } from './studio-tempo';
 import { type AutoChoice, stackTargets, autoChoices, envelopeChoices, fromLane, laneEmpty, overrideEffect, reEnable, setAuto, setEnvelope, setUnlinked, toLane } from './studio-auto';
+import { MIDI_EFFECT_NAMES } from './midi-effects';
+import { DeviceOverview, type OverviewDevice } from './StudioDeviceOverview';
 import { AppSidebar, Button, Confirm, PadGrid, StepGrid, DeviceChain, DeviceFrame, Knob, EqGraph, EnvelopeGraph, FilterGraph, IconButton, Menu, NumberField, Segmented, Swatches, Switch, PanelLayout, PanelTab, ParamCell, Readout, ParamGrid, Select, SidebarRow, SidebarSearch, SidebarSection, Slider, TapTempo, TOOL_ICONS, ToolbarControls, ToolbarItem, Transport, UndoToast, useKeyboardClaim, AutomationLane, ViewSwitch, type MenuEntry, type PanelSpec } from './ui';
 import { SideNew } from './SideNew';
 import { statusText } from './notes-state';
@@ -422,7 +424,7 @@ function ModBlock({ mod, at, choices, onChange, onRemove }: { mod: Modulator; at
   const pct = (v: number) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(Math.round(v * 100))}%`;
   const syncs = mod.sync === undefined || SYNC_CHOICES.some((c) => c.value === String(mod.sync)) ? SYNC_CHOICES : [...SYNC_CHOICES, { value: String(mod.sync), label: `${mod.sync} beats` }];
   return (
-    <DeviceFrame className="studio-mod" title={name} index={at} on={mod.on !== false} onToggle={(on) => onChange((m) => { if (on) delete m.on; else m.on = false; })}
+    <DeviceFrame className="studio-mod" title={name} index={at} onRemove={onRemove} on={mod.on !== false} onToggle={(on) => onChange((m) => { if (on) delete m.on; else m.on = false; })}
       actions={<IconButton label={`Remove ${name}`} icon={<Icon d="M6 6l8 8M14 6l-8 8" />} onClick={onRemove} />}>
       <div className="studio-fx-body">
         <Select label="Moves" value={target ? mod.target : MISSING_TARGET} choices={targets}
@@ -529,7 +531,7 @@ function InstrumentStackBlock({ stack, at, on, onToggle, onChange, onRemove, fol
     if (z.low === lo && z.high === hi) delete c[which]; else c[which] = z;
   }, `istack-${which}-${end}:${ci}`);
   return (
-    <DeviceFrame className="studio-instrument-stack" title="Instrument Stack" index={at} on={on} onToggle={onToggle} collapsed={folded} onCollapse={onFold}
+    <DeviceFrame className="studio-instrument-stack" title="Instrument Stack" index={at} onRemove={onRemove} on={on} onToggle={onToggle} collapsed={folded} onCollapse={onFold}
       actions={<IconButton label="Remove Instrument Stack" icon={<Icon d="M6 6l8 8M14 6l-8 8" />} onClick={onRemove} />}>
       <div className="studio-fx-body">
         <p className="studio-fx-about">Each note plays on every chain whose keys and velocities hold it, in place of the track&rsquo;s instrument.</p>
@@ -580,7 +582,7 @@ function StackBlock({ effect, at, onChange, onRemove, folded, onFold }: {
   }, `stack-map:${k}`);
   const setChain = (ci: number, fn: (c: StackChain) => void, tag = '') => onChange((s) => { const c = s.chains[ci]; if (c) fn(c); }, tag);
   return (
-    <DeviceFrame className="studio-fx studio-fx-stack" title="Stack" index={at} on={effect.on} onToggle={(on) => onChange((e) => { e.on = on; })} collapsed={folded} onCollapse={onFold}
+    <DeviceFrame className="studio-fx studio-fx-stack" title="Stack" index={at} onRemove={onRemove} on={effect.on} onToggle={(on) => onChange((e) => { e.on = on; })} collapsed={folded} onCollapse={onFold}
       actions={<IconButton label="Remove Stack" icon={<Icon d="M6 6l8 8M14 6l-8 8" />} onClick={onRemove} />}>
       <div className="studio-fx-body">
         <ParamGrid label="Stack macros" columns={4}>
@@ -659,7 +661,7 @@ function EffectBlock({ effect, at, onChange, onRemove, onOpen, folded, onFold, p
   const name = EFFECT_NAMES[effect.kind];
   const values = effect as unknown as Record<string, number>;
   return (
-    <DeviceFrame className={`studio-fx studio-fx-${effect.kind}`} title={name} index={at} on={effect.on} proposed={proposed?.has(`fx:${effect.id}`)} onToggle={(on) => onChange((e) => { e.on = on; })} collapsed={folded} onCollapse={onFold}
+    <DeviceFrame className={`studio-fx studio-fx-${effect.kind}`} title={name} index={at} onRemove={onRemove} on={effect.on} proposed={proposed?.has(`fx:${effect.id}`)} onToggle={(on) => onChange((e) => { e.on = on; })} collapsed={folded} onCollapse={onFold}
       actions={<>{onOpen && <BenchButton name={name} onOpen={onOpen} />}<IconButton label={`Remove ${name}`} icon={<Icon d="M6 6l8 8M14 6l-8 8" />} onClick={onRemove} /></>}>
       <div className="studio-fx-body">
       {effect.kind === 'delay' && (
@@ -741,7 +743,7 @@ function DeviceBlock({ effect, at, onChange, onRemove, onOpen, folded, onFold, p
 }) {
   const { device } = effect;
   return (
-    <DeviceFrame className="studio-fx studio-fx-device" title={device.name} index={at} on={effect.on} proposed={proposed?.has(`fx:${effect.id}`)} onToggle={(on) => onChange((e) => { e.on = on; })} collapsed={folded} onCollapse={onFold}
+    <DeviceFrame className="studio-fx studio-fx-device" title={device.name} index={at} onRemove={onRemove} on={effect.on} proposed={proposed?.has(`fx:${effect.id}`)} onToggle={(on) => onChange((e) => { e.on = on; })} collapsed={folded} onCollapse={onFold}
       actions={<>{onOpen && <BenchButton name={device.name} onOpen={onOpen} />}<IconButton label={`Remove ${device.name}`} icon={<Icon d="M6 6l8 8M14 6l-8 8" />} onClick={onRemove} /></>}>
       <div className="studio-fx-body">
         {device.about && <p className="studio-fx-about">{device.about}</p>}
@@ -948,10 +950,25 @@ export function StudioDevice({ track, onTrack, onOpen, proposed, songPath = '', 
   const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
   const fold = (key: string) => (on: boolean) => setFolded((f) => { const next = new Set(f); if (on) next.add(key); else next.delete(key); return next; });
   const setKit = (k: keyof KitSound, v: number) => onTrack((t) => { if (t.instrument !== 'drums') return; t.kit = { ...(t.kit ?? KIT_DEFAULTS), [k]: v }; }, `kit:${k}`);
+  const row = useRef<HTMLDivElement>(null);
   if (!track) return <div className="studio-device" aria-label="Device chain" role="region"><p className="studio-dev-note">Add a track from Sounds, on the left, to set how it sounds.</p></div>;
   const fx = track.fx ?? [];
+  const instrumentName = track.kind === 'sampler' ? 'Sampler' : INSTRUMENT_NAMES[track.instrument];
+  // Every device in the order shown, with the key it folds by, for the overview above the chain.
+  const listed: (OverviewDevice & { key: string })[] = [
+    ...(track.kind !== 'audio' ? (track.midiFx ?? []).map((e, i) => ({ name: MIDI_EFFECT_NAMES[e.kind], on: e.on, group: 'midi' as const, key: `${track.id}:midi${i}` })) : []),
+    ...(track.kind === 'audio' ? [] : [{ name: instrumentName, on: track.instrumentOn !== false, group: 'instrument' as const, key: `${track.id}:instrument` }]),
+    ...(track.stack ? [{ name: 'Instrument Stack', on: track.instrumentOn !== false, group: 'instrument' as const, key: `${track.id}:stack` }] : []),
+    ...fx.map((e) => ({ name: e.kind === 'stack' ? 'Stack' : e.kind === 'device' ? e.device.name : EFFECT_NAMES[e.kind], on: e.on, group: 'audio' as const, key: `${track.id}:${e.id}` })),
+    ...(track.mods ?? []).map((m, i) => ({ name: MOD_NAMES[m.kind], on: m.on !== false, group: 'mod' as const, key: `${track.id}:mod${i}` })),
+  ];
+  const foldable = listed.filter((d) => d.group !== 'mod');
+  const allFolded = foldable.length > 0 && foldable.every((d) => folded.has(d.key));
   return (
-    <div className="studio-device" aria-label="Device chain" role="region" style={{ '--tc': `var(--c-${track.color})` } as CSSProperties}>
+    <div className="studio-device-view" style={{ '--tc': `var(--c-${track.color})` } as CSSProperties}>
+    <DeviceOverview devices={listed} row={row} folded={allFolded}
+      onFoldAll={(on) => setFolded((f) => { const next = new Set(f); for (const d of foldable) { if (on) next.add(d.key); else next.delete(d.key); } return next; })} />
+    <div ref={row} className="studio-device" aria-label="Device chain" role="region" style={{ '--tc': `var(--c-${track.color})` } as CSSProperties}>
       {/* The track's own settings lead the row: they belong to the track, whatever plays it. */}
       <section className="studio-dev-section studio-track-strip" aria-label="Track">
         <h4 className="studio-dev-head">Track</h4>
@@ -967,10 +984,14 @@ export function StudioDevice({ track, onTrack, onOpen, proposed, songPath = '', 
       {/* Its MIDI effects first, as the notes go through them before the instrument (Live 12, 30). */}
       {track.kind !== 'audio' && <MidiEffectsChain track={track} songKey={songKey} onTrack={onTrack} folded={folded} onFold={fold} />}
       {/* Then the instrument, as sound flows: its switch bypasses it alone, as each effect's does (M mutes the track). */}
-      <DeviceFrame className="studio-instrument" title={track.kind === 'sampler' ? 'Sampler' : 'Instrument'} index={0} on={track.instrumentOn !== false} onToggle={(on) => onTrack((t) => { if (on) delete t.instrumentOn; else t.instrumentOn = false; })}
+      <DeviceFrame className="studio-instrument" title={instrumentName} index={0} on={track.instrumentOn !== false} onToggle={(on) => onTrack((t) => { if (on) delete t.instrumentOn; else t.instrumentOn = false; })}
         collapsed={folded.has(`${track.id}:instrument`)} onCollapse={fold(`${track.id}:instrument`)}
+        lead={track.kind === 'sampler' ? undefined : (
+          // Hot-swap (Live 12, 23.2.4): another instrument in its place, right by its name.
+          <Menu label="Swap instrument" entries={INSTRUMENT_CHOICES.map((c): MenuEntry => ({ label: c.label, checked: c.value === track.instrument, run: () => onTrack((t) => { if (t.instrument === c.value) return; t.instrument = c.value; delete t.sound; delete t.kit; delete t.pads; delete t.string; delete t.mallet; delete t.electric; delete t.wavetable; }) }))}
+            trigger={<IconButton label="Swap instrument" icon={<Icon d="M5 7h10l-3-3M15 13H5l3 3" />} />} />
+        )}
         actions={track.kind === 'sampler' ? undefined : <>
-          <Select inline quiet hideLabel label="Instrument" value={track.instrument} choices={INSTRUMENT_CHOICES} onChange={(i) => onTrack((t) => { t.instrument = i; delete t.sound; delete t.kit; delete t.pads; delete t.string; delete t.mallet; delete t.electric; delete t.wavetable; })} />
           {!track.kind && !track.stack && isSynth(track.instrument) && <IconButton label="Stack instruments" icon={<Icon d="M4 6h12M4 10h12M4 14h12" />}
             onClick={() => onTrack((t) => { if (!isSynth(t.instrument)) return; t.stack = { chains: [{ instrument: t.instrument, ...(t.sound ? { sound: { ...t.sound } } : {}) }] }; })} />}
         </>}>
@@ -1152,6 +1173,7 @@ export function StudioDevice({ track, onTrack, onOpen, proposed, songPath = '', 
           trigger={<Button kind="quiet" icon={<Icon d="M10 4.5v11M4.5 10h11" />}>Add modulator</Button>} />}
       </section>
       </div>
+    </div>
     </div>
   );
 }
