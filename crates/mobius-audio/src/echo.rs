@@ -160,6 +160,10 @@ pub struct Echo {
     lines: [Line; 2],
     seed: u32,
     noise_held: f64,
+    /// Synced in sixteenths: its times, and its LFO when that is synced, follow the tempo by [`Echo::set_pace`].
+    sync: bool,
+    mod_sync: bool,
+    pace: f64,
 }
 
 fn db(v: f64) -> f64 {
@@ -235,6 +239,9 @@ impl Echo {
             lines: [line(times[0]), line(times[1])],
             seed: seed | 1,
             noise_held: 0.0,
+            sync,
+            mod_sync: flag("modSync", false),
+            pace: 1.0,
         }
     }
 
@@ -255,6 +262,17 @@ impl Echo {
             Wave::SawDown => 1.0 - 2.0 * p,
             Wave::Square => if p < 0.5 { 1.0 } else { -1.0 },
             Wave::Noise => self.noise_held,
+        }
+    }
+
+    /// How much longer a beat lasts now than at the tempo it was made for: synced times stretch with it (and glide
+    /// there, as they do when set), as does a synced LFO's cycle.
+    pub fn set_pace(&mut self, pace: f64) {
+        if pace.is_finite() && pace > 0.0 && (pace - self.pace).abs() > 1e-12 {
+            if self.mod_sync {
+                self.hz *= self.pace / pace;
+            }
+            self.pace = pace;
         }
     }
 
@@ -309,7 +327,8 @@ impl Echo {
         // What each line reads now, at its (modulated) time; a change of time glides or crossfades.
         let mut heard = [0.0; 2];
         for ch in 0..2 {
-            let target = self.times[ch] * (1.0 + m[ch] * depth + w);
+            let base = if self.sync { (self.times[ch] * self.pace).min(MAX_SECONDS - 0.05) } else { self.times[ch] };
+            let target = base * (1.0 + m[ch] * depth + w);
             let line = &mut self.lines[ch];
             heard[ch] = if self.repitch || (target - line.time).abs() < 0.002 * line.time.max(0.01) && line.next.is_none() {
                 // A glide: the read point moves smoothly (a pitch bend while it does).

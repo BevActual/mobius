@@ -9,7 +9,7 @@ import type { HubTarget } from './search-hub';
  * list. Each item can be opened, set aside until later (Later, as Linear's snooze), or cleared (Done). Done does what
  * the item asks where it can (a task is ticked off); otherwise it clears the item until it comes up again.
  */
-export type InboxKind = 'task' | 'update' | 'suggested' | 'reply' | 'invite';
+export type InboxKind = 'task' | 'update' | 'suggested' | 'learned' | 'reply' | 'invite';
 
 export interface InboxItem {
   /** Stays the same while the item does, so Done and Later stick to it; a new round of the same thing has a new key. */
@@ -35,6 +35,8 @@ export interface InboxSources {
   projects: readonly ProjectInfo[];
   /** Lines offered to Knowledge pages, waiting to be kept. */
   suggested: readonly WikiChange[];
+  /** What Mobius learned about the person and they have not kept yet (How I work shows it dashed). Optional: older callers pass none. */
+  learned?: readonly { text: string }[];
   mail: readonly MailMessage[];
   events: readonly CalendarEvent[];
   /** The person's own addresses (their mail accounts), to find the invitations they have not answered. */
@@ -43,7 +45,7 @@ export interface InboxSources {
 
 const day = (iso: string) => { const [y, m, d] = iso.split('-').map(Number) as [number, number, number]; return new Date(y, m - 1, d).getTime(); };
 
-/** What waits, newest kinds first: tasks due, invitations, mail to answer, project updates due, then suggested changes. */
+/** What waits, newest kinds first: tasks due, invitations, mail to answer, project updates due, then suggested changes, then what Mobius learned. */
 export function inboxItems(s: InboxSources, now: Date): InboxItem[] {
   const out: InboxItem[] = [];
   const today = day(`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`);
@@ -74,6 +76,13 @@ export function inboxItems(s: InboxSources, now: Date): InboxItem[] {
   if (s.suggested.length > 0) {
     const n = s.suggested.length;
     out.push({ key: `suggested:${s.suggested.map((c) => c.id).sort().join(',')}`, kind: 'suggested', app: 'wiki', name: n === 1 ? '1 suggested change' : `${n} suggested changes`, text: 'Waiting to be kept in Knowledge', go: 'Look', at: Math.max(...s.suggested.map((c) => c.whenMs)) });
+  }
+  const learned = s.learned ?? [];
+  if (learned.length > 0) {
+    // One row for all of them, as for suggested changes: a new line learned is a new round (a new key), so Later and Done
+    // on the last round do not hide it. "Remember this?" is asked here, not in the middle of the conversation.
+    const n = learned.length;
+    out.push({ key: `learned:${learned.map((m) => m.text).sort().join('\n')}`, kind: 'learned', app: 'wiki', name: n === 1 ? 'Mobius learned 1 thing about you' : `Mobius learned ${n} things about you`, text: n === 1 ? `“${learned[0]!.text}” · Keep it or say Not true` : 'Keep them or say Not true in How I work', go: 'Look', at: 0 });
   }
   return out;
 }

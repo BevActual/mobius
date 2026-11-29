@@ -285,6 +285,9 @@ links, then checked against this repo.
    - Mobius has `memory.remember`, but nothing that looks back after a job.
    - Take: "Save this as an Ability" (already agreed), and "Remember this?" as Inbox rows that wait for Keep.
    - Show what was learned as a list in Knowledge's How I work page.
+   - Built: "Remember this?" is one Inbox row on Home for everything Mobius learned and you have not kept
+     ("Mobius learned 2 things about you"). Look opens How I work, where each line is kept or forgotten; once none
+     wait, the row is gone. A new line learned is a new round, so Later or Done on the last one does not hide it.
 2. **Starting on events.** Hermes runs on webhooks. This is already agreed for mail and tasks; a local webhook (a
    URL only this computer can call) can come later.
 3. **Project rules for code.** Hermes reads AGENTS.md, CLAUDE.md and .cursorrules from the project it works in, and
@@ -312,6 +315,9 @@ links, then checked against this repo.
    It also scans each entry for injected instructions.
    - Mobius's `memory.md` has no cap and no scan.
    - Take both, quietly.
+   - Built (29 November 2026): memory was already capped (100 facts of 300 characters, `memory.rs`). Now a fact that
+     reads like an attempt to steer Mobius (the same check as a code project's rules) is not remembered, and a line
+     like that written into `memory.md` by other means is left out of what Mobius is told.
 
 **Gaps to skip, or leave for later:**
 

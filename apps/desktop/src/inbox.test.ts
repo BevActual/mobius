@@ -39,3 +39,18 @@ describe('the Inbox across apps', () => {
     expect(new Date(laterUntil('week', now))).toEqual(new Date(2026, 10, 30, 8, 0));
   });
 });
+
+describe('what Mobius learned, in the Inbox', () => {
+  it('asks once for everything learned, and a new line learned is a new round', () => {
+    expect(inboxItems({ ...empty, learned: [] }, now)).toEqual([]);
+    const one = inboxItems({ ...empty, learned: [{ text: 'Prefers short replies' }] }, now);
+    expect(one.map((i) => [i.kind, i.app, i.name, i.text, i.go])).toEqual([
+      ['learned', 'wiki', 'Mobius learned 1 thing about you', '“Prefers short replies” · Keep it or say Not true', 'Look'],
+    ]);
+    const two = inboxItems({ ...empty, learned: [{ text: 'Prefers short replies' }, { text: 'Works late' }] }, now);
+    expect(two[0]!.name).toBe('Mobius learned 2 things about you');
+    expect(two[0]!.key).not.toBe(one[0]!.key);
+    // The same lines in another order are the same round, so Later and Done stick.
+    expect(inboxItems({ ...empty, learned: [{ text: 'Works late' }, { text: 'Prefers short replies' }] }, now)[0]!.key).toBe(two[0]!.key);
+  });
+});

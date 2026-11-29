@@ -82,7 +82,7 @@ import { pairFor } from './sync-view';
 import { setChatMode } from './chat-mode';
 import { MailActions } from './MailPlan';
 import { memoryPage, ProjectPage, ProjectsSidebar, SideThreads, useProjects } from './Projects';
-import { HowIWork, SharedQueue, WikiPage, WikiSidebar, useWikiIncoming, type WikiPlace } from './Wiki';
+import { HowIWork, SharedQueue, WikiPage, WikiSidebar, useLearnedMemory, useWikiIncoming, type WikiPlace } from './Wiki';
 import { useSkills } from './useSkills';
 import { expandSlash } from './skill-format';
 import { useVideo } from './useVideo';
@@ -314,6 +314,7 @@ export function App() {
   useEffect(() => { rememberTitles('reading', reading.notebooks); }, [reading.notebooks]);
   const wiki = useNotes('wiki');
   const wikiIncoming = useWikiIncoming();
+  const learnedMemory = useLearnedMemory();
   const projects = useProjects();
   const [wikiPlace, setWikiPlace] = useState<WikiPlace>({ kind: 'mine' });
   const databases = useDatabases(used('database') || used('views'));
@@ -2323,11 +2324,12 @@ export function App() {
                 suggested={{ count: mail.counts.suggested, onOpen: () => { openApp('mail'); mail.setView({ kind: 'drafts', only: 'mobius' }); } }}
                 pinned={homeView && <PinnedView path={homeView} apps={viewApps} onOpen={openViewTarget} onOpenView={(path, title) => { openApp('views'); void views.open(path, title); }} />}
                 inbox={{
-                  items: inboxItems({ dueToday: smartView('today', tasks.all, new Date()), projects: projects.list, suggested: wikiIncoming.waiting, mail: mail.messages, events: ahead.filter((e) => !calendar.hidden.has(e.calendar)), me: myAddresses }, new Date()),
+                  items: inboxItems({ dueToday: smartView('today', tasks.all, new Date()), projects: projects.list, suggested: wikiIncoming.waiting, learned: learnedMemory, mail: mail.messages, events: ahead.filter((e) => !calendar.hidden.has(e.calendar)), me: myAddresses }, new Date()),
                   onOpen: (item) => {
                     if (item.target) openTarget(item.target);
                     else if (item.project) { projects.setOpenId(item.project); openApp('projects'); }
                     else if (item.kind === 'suggested') { setWikiPlace({ kind: 'shared' }); openApp('wiki'); }
+                    else if (item.kind === 'learned') { setWikiPlace({ kind: 'mine' }); openApp('wiki'); }
                   },
                   onDone: async (item) => (item.task ? tasks.complete(item.task.list, item.task.task) : true),
                 }}

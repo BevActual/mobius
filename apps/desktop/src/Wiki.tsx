@@ -47,6 +47,19 @@ export function useWikiIncoming() {
 }
 export type WikiIncoming = ReturnType<typeof useWikiIncoming>;
 
+/** What Mobius learned about the person and they have not kept yet, for the Inbox on Home ("Remember this?"). */
+export function useLearnedMemory(): MemoryItem[] {
+  const api = window.mobius.memory;
+  const [learned, setLearned] = useState<MemoryItem[]>([]);
+  const load = useCallback(async () => {
+    const got = await api?.items().catch(() => null);
+    setLearned(Array.isArray(got) ? got.filter((m) => m.learned) : []);
+  }, [api]);
+  useEffect(() => { void load(); }, [load]);
+  useEffect(() => api?.onChange(() => void load()), [api, load]);
+  return learned;
+}
+
 export function WikiSidebar({ wiki, place, onPlace, incoming, pin }: { wiki: NotesState; place: WikiPlace; onPlace: (p: WikiPlace) => void; incoming: WikiIncoming; pin?: ReactNode }) {
   const [naming, setNaming] = useState(false);
   const [title, setTitle] = useState('');
