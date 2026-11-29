@@ -524,3 +524,17 @@
 /* The Song Tempo lane (Main's tempo line), above the tracks while their lines are shown. */
 .studio-page .studio-tempo-track { background: var(--paper); }
 .studio-page .studio-tempo-name { cursor: default; color: var(--ink); }
+
+/* Recording into Session slots (Live 12, 19.3.2): an armed track's empty slots carry a Clip Record button, and the
+   clip being recorded has a red Launch button, as Live shows it. */
+.studio-slot > .studio-clip-record { color: var(--muted); box-shadow: none; }
+.studio-slot > .studio-clip-record:hover, .studio-slot > .studio-clip-record:focus-visible { color: var(--red); }
+.studio-slot[data-recording] > .studio-clip-launch, .studio-slot[data-recording][data-playing] > .studio-clip-launch { background: var(--red); border-color: var(--red); color: var(--paper); }
+
+/* Recording into Session slots (Live 12, 19.3.2): an armed track's empty slots carry a Clip Record button, and the
+   clip being recorded has a red Launch button, as Live shows it. */
+.studio-slot > .studio-clip-record { color: var(--muted); box-shadow: none; }
+.studio-slot > .studio-clip-record:hover, .studio-slot > .studio-clip-record:focus-visible { color: var(--red); }
+.studio-slot[data-recording] > .studio-clip-launch, .studio-slot[data-recording][data-playing] > .studio-clip-launch { background: var(--red); border-color: var(--red); color: var(--paper); }
+.studio-session-record svg circle { fill: currentColor; stroke: none; }
+.studio-session-record[aria-pressed="true"] { color: var(--red); }
