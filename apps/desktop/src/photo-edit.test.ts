@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { adjustPixel, applyEdits, autoAmounts, blankAdjustment, coverScale, filterOf, histogram, parseEdits, plainGeometry, turnedSize, weightAt, withFilter, writeEdits, describePixels } from './photo-edit';
+import { fromSource, heal, pickSource, toSource, unedited, adjustPixel, applyEdits, autoAmounts, blankAdjustment, coverScale, filterOf, histogram, parseEdits, plainGeometry, turnedSize, weightAt, withFilter, writeEdits, describePixels } from './photo-edit';
 
 describe('photo edits', () => {
   it('read and write adjustments, with defaults and limits', () => {
@@ -81,5 +81,50 @@ describe('photo geometry, filters and Auto', () => {
     expect(Math.max(...h)).toBe(1);
     expect(h.slice(0, 2)).toContain(1);
     expect(h.slice(2).every((n) => n === 0)).toBe(true);
+  });
+});
+
+describe('retouch', () => {
+  it('keeps spots beside the photo, in range, and counts as an edit', () => {
+    const edits = parseEdits('{"adjustments":[],"retouch":[{"x":0.25,"y":0.5,"r":0.02,"sx":0.3,"sy":0.5},{"x":2,"y":-1,"r":9},{"y":0.5}]}');
+    expect(edits.retouch).toEqual([{ x: 0.25, y: 0.5, r: 0.02, sx: 0.3, sy: 0.5 }, { x: 1, y: 0, r: 0.25, sx: 1, sy: 0 }]);
+    expect(parseEdits(writeEdits(edits))).toEqual(edits);
+    expect(unedited(edits)).toBe(false);
+    expect(unedited(parseEdits('{"adjustments":[]}'))).toBe(true);
+    expect(parseEdits('{"adjustments":[]}').retouch).toBeUndefined();
+  });
+
+  it('finds a point of the edited picture on the photo as it came, through turns, flips, straightening and crops', () => {
+    expect(toSource(plainGeometry(), 400, 300, 0.25, 0.75)).toEqual([0.25, 0.75]);
+    const turned = { ...plainGeometry(), turns: 1 as const };
+    // A quarter turn to the left: the photo's top right corner is the picture's top left.
+    const [x, y] = toSource(turned, 400, 300, 0, 0);
+    expect(x).toBeCloseTo(1);
+    expect(y).toBeCloseTo(0);
+    for (const g of [turned, { ...plainGeometry(), flip: true, straighten: 7.5, crop: { x: 0.1, y: 0.2, w: 0.6, h: 0.5 } }, { turns: 3 as const, flip: true, straighten: -12, crop: { x: 0.3, y: 0, w: 0.5, h: 0.9 } }]) {
+      const [sx, sy] = toSource(g, 400, 300, 0.3, 0.6);
+      const [u, v] = fromSource(g, 400, 300, sx, sy);
+      expect(u).toBeCloseTo(0.3);
+      expect(v).toBeCloseTo(0.6);
+    }
+  });
+
+  it('fills a spot from a patch nearby that looks like its surroundings, matching its colour', () => {
+    const w = 80, h = 60;
+    const data = new Uint8ClampedArray(w * h * 4);
+    // Sky on top, grass below; a dark speck in the sky.
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const i = (y * w + x) * 4;
+      data.set(y < 30 ? [120, 170, 230, 255] : [60, 100, 50, 255], i);
+    }
+    for (let y = 12; y <= 16; y++) for (let x = 40; x <= 44; x++) data.set([30, 30, 30, 255], (y * w + x) * 4);
+    const [sx, sy] = pickSource(data, w, h, 42, 14, 4);
+    expect(sy).toBeLessThan(30 - 6);
+    expect(Math.hypot(sx - 42, sy - 14)).toBeGreaterThan(8);
+    heal(data, w, h, [{ x: 42 / (w - 1), y: 14 / (h - 1), r: 4 / w, sx: sx / (w - 1), sy: sy / (h - 1) }]);
+    const at = (x: number, y: number) => [...data.subarray((y * w + x) * 4, (y * w + x) * 4 + 3)];
+    expect(at(42, 14)).toEqual([120, 170, 230]);
+    expect(at(40, 12)).toEqual([120, 170, 230]);
+    expect(at(10, 50)).toEqual([60, 100, 50]);
   });
 });

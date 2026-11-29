@@ -7,8 +7,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type
 import { KEPT_EVENT, keepTurn, keptTurns, turnId } from './ReviewStrip';
 import { readBefore } from './readBefore';
 import {
-  AMOUNT_GROUPS, AMOUNT_NAMES, FILTERS, FILTER_ID, applyEdits, autoAmounts, blankAdjustment, coverScale, describePixels, editsPathFor, filterOf, histogram, isPlain, parseEdits, plainGeometry, turnedSize, withFilter,
-  type Adjustment, type AreaKind, type FilterId, type Geometry, type PhotoEdits,
+  AMOUNT_GROUPS, AMOUNT_NAMES, FILTERS, FILTER_ID, MAX_SPOTS, applyEdits, autoAmounts, blankAdjustment, coverScale, describePixels, editsPathFor, filterOf, fromSource, heal, histogram, isPlain, parseEdits, pickSource, plainGeometry, toSource, turnedSize, unedited, withFilter,
+  type Adjustment, type AreaKind, type FilterId, type Geometry, type PhotoEdits, type Spot,
 } from './photo-edit';
 import { ASPECTS, GRID_SIZES, HANDLES, aspectRatio, dragCrop, fitAspect, flippedCrop, groupChanged, resetGroup, stepTo, turnedCrop, zoomStep, type AspectId, type Handle } from './photo-view';
 import { RECENTLY_DELETED, type PhotosState } from './usePhotos';
@@ -147,7 +147,7 @@ function render(img: HTMLImageElement, max: number, edits: PhotoEdits | null, un
   ctx.scale(g.flip ? -s : s, s);
   ctx.rotate((-g.turns * Math.PI) / 2);
   const iw = img.naturalWidth * scale, ih = img.naturalHeight * scale;
-  ctx.drawImage(img, -iw / 2, -ih / 2, iw, ih);
+  ctx.drawImage(retouched(img, iw, ih, edits?.retouch), -iw / 2, -ih / 2, iw, ih);
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   if (edits && edits.adjustments.length > 0) {
     const data = ctx.getImageData(0, 0, c.width, c.height);
@@ -156,6 +156,23 @@ function render(img: HTMLImageElement, max: number, edits: PhotoEdits | null, un
   }
   return c;
 }
+
+/** The photo as it came at `width` × `height`, its spots filled (Retouch); the photo itself when it has none. */
+function retouched(img: HTMLImageElement, width: number, height: number, spots: readonly Spot[] | undefined): CanvasImageSource {
+  if (!spots?.length) return img;
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(width));
+  c.height = Math.max(1, Math.round(height));
+  const ctx = c.getContext('2d', { willReadFrequently: true })!;
+  ctx.drawImage(img, 0, 0, c.width, c.height);
+  const data = ctx.getImageData(0, 0, c.width, c.height);
+  heal(data.data, c.width, c.height, spots);
+  ctx.putImageData(data, 0, 0);
+  return c;
+}
+
+/** How many edits the photo has: its adjustments, and its spots and its crop as one each. */
+const editCount = (e: PhotoEdits) => e.adjustments.length + (e.retouch?.length ? 1 : 0) + (isPlain(e.geometry) ? 0 : 1);
 
 /** The picture's size in pixels as it will export: turned and cropped. */
 function shownSize(img: HTMLImageElement, g: Geometry): string {
@@ -354,8 +371,8 @@ function Section({ name, open, changed, onToggle, onReset, children }: { name: s
 }
 
 const AREA_NAMES: Record<AreaKind, string> = { all: 'All of the photo', below: 'Below a line', above: 'Above a line', ellipse: 'Inside an ellipse' };
-type Tab = 'adjust' | 'filters' | 'crop';
-const TABS: readonly { id: Tab; name: string }[] = [{ id: 'adjust', name: 'Adjust' }, { id: 'filters', name: 'Filters' }, { id: 'crop', name: 'Crop' }];
+type Tab = 'adjust' | 'filters' | 'crop' | 'retouch';
+const TABS: readonly { id: Tab; name: string }[] = [{ id: 'adjust', name: 'Adjust' }, { id: 'filters', name: 'Filters' }, { id: 'crop', name: 'Crop' }, { id: 'retouch', name: 'Retouch' }];
 
 /** The open photo: the album's grid, or one photo with Adjust, Filters and Crop beside it, and Mobius's change to keep. */
 /** `working`: Mobius's turn is still running, so its change shows as it lands and Keep and Discard wait for the end. */
@@ -424,6 +441,9 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
   const { open, edits } = photos;
   const geometry = edits.geometry ?? plainGeometry();
   const cropping = tab === 'crop';
+  const retouching = tab === 'retouch';
+  // The Retouch brush's size: its radius as a thousandth of the photo's longer side.
+  const [brush, setBrush] = useState(20);
 
   // The picture, read once per photo.
   useEffect(() => {
@@ -505,6 +525,7 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
     const out = new Set(edits.adjustments.filter((a) => old.get(a.id) !== JSON.stringify(a)).map((a) => a.id));
     if (was.adjustments.some((a) => !edits.adjustments.some((b) => b.id === a.id))) out.add('(removed)');
     if (JSON.stringify(was.geometry ?? null) !== JSON.stringify(edits.geometry ?? null)) out.add('(crop)');
+    if (JSON.stringify(was.retouch ?? null) !== JSON.stringify(edits.retouch ?? null)) out.add('(retouch)');
     return out;
   }, [was, edits]);
   const keep = async () => {
@@ -564,6 +585,34 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
     a[k] = v;
     photos.change(next, `slider:${k}:basic`);
   };
+  // Retouch: a click on the photo fills the spot under it from a patch nearby that Photo picks.
+  const spots = edits.retouch ?? [];
+  const addSpot = (u: number, v: number) => {
+    if (!img || spots.length >= MAX_SPOTS) return;
+    const [x, y] = toSource(geometry, img.naturalWidth, img.naturalHeight, u, v);
+    if (x < 0 || y < 0 || x > 1 || y > 1) return;
+    // The patch is found on a copy no bigger than the preview, with the spots so far already filled.
+    const k = Math.min(1, PREVIEW_MAX / Math.max(img.naturalWidth, img.naturalHeight));
+    const w = Math.max(1, Math.round(img.naturalWidth * k)), h = Math.max(1, Math.round(img.naturalHeight * k));
+    const src = retouched(img, w, h, spots);
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    const ctx = c.getContext('2d', { willReadFrequently: true })!;
+    ctx.drawImage(src, 0, 0, w, h);
+    const r = brush / 1000;
+    const [sx, sy] = pickSource(ctx.getImageData(0, 0, w, h).data, w, h, x * (w - 1), y * (h - 1), Math.max(1, r * Math.max(w, h)));
+    const round = (n: number) => Math.round(n * 10000) / 10000;
+    photos.change({ ...edits, retouch: [...spots, { x: round(x), y: round(y), r, sx: round(sx / Math.max(1, w - 1)), sy: round(sy / Math.max(1, h - 1)) }] });
+  };
+  const setSpots = (next: Spot[]) => { const { retouch: _gone, ...rest } = edits; photos.change(next.length > 0 ? { ...rest, retouch: next } : rest); };
+  // Where each spot and its patch are on the picture as it is shown, as shares of its width and height.
+  const shownSpots = img ? spots.map((p) => {
+    const [u, v] = fromSource(geometry, img.naturalWidth, img.naturalHeight, p.x, p.y);
+    const [su, sv] = fromSource(geometry, img.naturalWidth, img.naturalHeight, p.sx, p.sy);
+    const [fw, fh] = turnedSize(img.naturalWidth, img.naturalHeight, geometry.turns);
+    const long = Math.max(img.naturalWidth, img.naturalHeight) * p.r * coverScale(fw, fh, geometry.straighten);
+    return { u, v, su, sv, rw: long / (fw * geometry.crop.w), rh: long / (fh * geometry.crop.h) };
+  }) : [];
   const revert = () => { photos.change({ version: 1, adjustments: [] }); photos.setSelected(null); };
   const exportIt = async () => {
     if (!img) return;
@@ -598,7 +647,7 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
     if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); photos.redo(); return; }
     if (mod) return;
     if (e.key === 'm' || e.key === 'M') return;
-    if (e.key === 'Escape') { e.preventDefault(); if (cropping) setTab('adjust'); else back(); return; }
+    if (e.key === 'Escape') { e.preventDefault(); if (cropping || retouching) setTab('adjust'); else back(); return; }
     if (cropping) {
       if ((e.key === 'r' || e.key === 'R') && !e.repeat) { e.preventDefault(); rotate(); }
       else if (e.key === 'Enter' && !(e.target instanceof HTMLButtonElement)) { e.preventDefault(); setTab('adjust'); }
@@ -654,6 +703,7 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
   const showReview = changed.size > 0;
   const named = [...changed].filter((c) => !c.startsWith('(')).map((id) => edits.adjustments.find((a) => a.id === id)?.name ?? id);
   if (changed.has('(crop)')) named.push('the crop');
+  if (changed.has('(retouch)')) named.push('the retouched spots');
   const filter = filterOf(edits);
   const c = geometry.crop;
   return (
@@ -678,7 +728,7 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
         {/* Holding M still shows the original when this button has moved into the ⋯ menu, where a row cannot be held. */}
         <ToolbarItem priority="low" menu={[]}><HoldButton hold={hold} /></ToolbarItem>
         <ToolbarItem>
-          <button type="button" className="strip-btn photo-tb photo-revert" disabled={edits.adjustments.length === 0 && isPlain(edits.geometry)} aria-label="Revert" title="Revert all edits" onClick={revert}><Icon d="M7.5 5 4 8.5 7.5 12M4 8.5h7.5a4.5 4.5 0 0 1 0 9H9" /><span>Revert</span></button>
+          <button type="button" className="strip-btn photo-tb photo-revert" disabled={unedited(edits)} aria-label="Revert" title="Revert all edits" onClick={revert}><Icon d="M7.5 5 4 8.5 7.5 12M4 8.5h7.5a4.5 4.5 0 0 1 0 9H9" /><span>Revert</span></button>
         </ToolbarItem>
         <ToolbarItem>
           <button type="button" className="photo-export" disabled={!img} aria-label="Export" title="Export a copy with the edits" onClick={() => void exportIt()}><Icon d="M10 3v9M6.5 6.5 10 3l3.5 3.5M4.5 11v4.5h11V11" /><span>Export</span></button>
@@ -687,14 +737,14 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
       {photos.message && <p className="tasks-message" role="alert">{photos.message}</p>}
       <div className="photo-body">
         <div className="photo-stage" data-zoomed={zoomed || undefined} data-cropping={cropping || undefined}>
-          {!cropping && at > 0 && <button type="button" className="photo-step prev glass-clear" aria-label="Previous photo" title="Previous photo (←)" onClick={() => go(-1)}><Icon d="M12.5 4.5L7 10l5.5 5.5" /></button>}
-          {!cropping && at >= 0 && at < order.length - 1 && <button type="button" className="photo-step next glass-clear" aria-label="Next photo" title="Next photo (→)" onClick={() => go(1)}><Icon d="M7.5 4.5L13 10l-5.5 5.5" /></button>}
+          {!cropping && !retouching && at > 0 && <button type="button" className="photo-step prev glass-clear" aria-label="Previous photo" title="Previous photo (←)" onClick={() => go(-1)}><Icon d="M12.5 4.5L7 10l5.5 5.5" /></button>}
+          {!cropping && !retouching && at >= 0 && at < order.length - 1 && <button type="button" className="photo-step next glass-clear" aria-label="Next photo" title="Next photo (→)" onClick={() => go(1)}><Icon d="M7.5 4.5L13 10l-5.5 5.5" /></button>}
           {/* The photo's facts along the foot of the content, as the mock has them: its name and size as it will export. */}
           <p className="photo-info" role="status">
             <span>{open.path.split('/').pop()}{img ? ` · ${shownSize(img, geometry)}` : ''}</span>
-            <span>{busy || (photos.saved ? (edits.adjustments.length === 0 && isPlain(edits.geometry) ? 'No edits' : `${edits.adjustments.length === 1 ? '1 edit' : `${edits.adjustments.length} edits`} · Original kept`) : 'Saving…')}</span>
+            <span>{busy || (photos.saved ? (unedited(edits) ? 'No edits' : `${editCount(edits) === 1 ? '1 edit' : `${editCount(edits)} edits`} · Original kept`) : 'Saving…')}</span>
           </p>
-          <div className="photo-frame" ref={frame} onDoubleClick={() => { if (!cropping) setZoomed((z) => !z); }}>
+          <div className="photo-frame" ref={frame} onDoubleClick={() => { if (!cropping && !retouching) setZoomed((z) => !z); }}>
             <BeforeAfter showing={before}><canvas ref={shown} className="photo-canvas" role="img" aria-label={before ? 'The photo before edits' : 'The photo with edits'} /></BeforeAfter>
             {sel && area && area.kind !== 'all' && !before && !cropping && (
               <div
@@ -705,6 +755,17 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
                   ? { left: `${(area.cx - area.rx) * 100}%`, top: `${(area.cy - area.ry) * 100}%`, width: `${area.rx * 200}%`, height: `${area.ry * 200}%` }
                   : area.kind === 'below' ? { left: 0, right: 0, top: `${area.at * 100}%`, bottom: 0 } : { left: 0, right: 0, top: 0, height: `${area.at * 100}%` }}
               />
+            )}
+            {retouching && !before && (
+              <div className="photo-retouch" role="group" aria-label="Spots to clean up" title="Click a spot to clean it up"
+                onPointerDown={(e) => { if (e.button !== 0) return; const box = e.currentTarget.getBoundingClientRect(); addSpot((e.clientX - box.left) / box.width, (e.clientY - box.top) / box.height); }}>
+                {shownSpots.map((p, i) => (
+                  <span key={i} className="photo-spot" aria-hidden="true">
+                    <span className="photo-spot-from" style={{ left: `${(p.su - p.rw) * 100}%`, top: `${(p.sv - p.rh) * 100}%`, width: `${p.rw * 200}%`, height: `${p.rh * 200}%` }} />
+                    <span className="photo-spot-at" style={{ left: `${(p.u - p.rw) * 100}%`, top: `${(p.v - p.rh) * 100}%`, width: `${p.rw * 200}%`, height: `${p.rh * 200}%` }} />
+                  </span>
+                ))}
+              </div>
             )}
             {cropping && !before && (
               <div
@@ -722,7 +783,7 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
             .photo-page so the panel's styles follow it out of the page. */}
         <PanelTab id="adjust" name="Adjust">
         <div className="photo-page photo-dock">
-        <aside className="photo-panel" id="photo-tabpanel" role="tabpanel" aria-label={tab === 'adjust' ? 'Adjustments' : tab === 'filters' ? 'Filters' : 'Crop'}>
+        <aside className="photo-panel" id="photo-tabpanel" role="tabpanel" aria-label={tab === 'adjust' ? 'Adjustments' : tab === 'filters' ? 'Filters' : tab === 'crop' ? 'Crop' : 'Retouch'}>
           {/* What Mobius changed, once, at the top of the panel: dashed Mobius until it is kept or discarded. */}
           {showReview && (
             <div className="photo-proposal" role="group" aria-label="Mobius's change">
@@ -808,6 +869,19 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
                   </button>
                 );
               })}
+            </div>
+          )}
+          {tab === 'retouch' && (
+            <div className="photo-cropper photo-retoucher">
+              <p className="photo-hint">Click a spot on the photo to clean it up. Photo fills it from a patch nearby that looks like what is around it.</p>
+              <Slider label="Size" min={2} max={100} value={brush} onChange={setBrush} />
+              <span className="photo-meta" role="status">{spots.length === 0 ? 'No spots yet' : spots.length === 1 ? '1 spot' : `${spots.length} spots`}</span>
+              <div className="photo-row">
+                <button type="button" className="photo-chip" disabled={spots.length === 0} onClick={() => setSpots(spots.slice(0, -1))}>Remove last</button>
+                <button type="button" className="photo-chip" disabled={spots.length === 0} onClick={() => setSpots([])}>Clear all</button>
+                <span className="spacer" />
+                <button type="button" className="photo-export" title="Done (Esc)" onClick={() => setTab('adjust')}>Done</button>
+              </div>
             </div>
           )}
           {tab === 'crop' && (

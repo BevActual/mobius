@@ -184,3 +184,40 @@ test('Mobius\'s change to the open photo shows as it lands, and its Keep comes w
   await expect(change).toHaveCount(0);
   expect(JSON.parse(fs.readFileSync(editsFile(), 'utf8')).adjustments[0].name).toBe('Warm the hills');
 });
+
+// A 64 × 48 picture: sky over grass, with a dark speck in the sky at (22, 14).
+const SPECK = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAEAAAAAwCAIAAAAuKetIAAAAf0lEQVR4nO3XoQ2AMBBAUUo6FEMwAXMgGII5EIyARjBJ58BW98TPJf+5E03u51TLcbcps5leIMoAmgE0A2gG0Ayg1cjja1/6cTu/2DIj0l/AAFr6gOKHBmYAzQCaATQDaAbQ0gfU91npHULSX8AAmgE0A2gG0AygGUAzgGYA7QcDRgk9026rlgAAAABJRU5ErkJggg==', 'base64');
+
+test('Retouch fills a spot clicked on the photo from a patch nearby, kept with the edits', async () => {
+  fs.writeFileSync(path.join(album(), 'coastline.png'), SPECK);
+  await start();
+  await shell().getByRole('tab', { name: 'Retouch', exact: true }).first().click();
+  const tools = shell().getByRole('tabpanel', { name: 'Retouch' });
+  await expect(tools.locator('.photo-meta')).toHaveText('No spots yet');
+  await tools.getByRole('slider', { name: 'Size' }).fill('60');
+  // The speck's colour on the picture as shown, before and after.
+  const speck = () => shell().getByRole('img', { name: 'The photo with edits' }).evaluate((c: HTMLCanvasElement) => {
+    const x = Math.round((22 / 63) * (c.width - 1)), y = Math.round((14 / 47) * (c.height - 1));
+    return [...c.getContext('2d')!.getImageData(x, y, 1, 1).data.slice(0, 3)];
+  });
+  // Drawn: the sky shows round the speck, and the speck is dark.
+  const sky = () => shell().getByRole('img', { name: 'The photo with edits' }).evaluate((c: HTMLCanvasElement) => (c.width > 1 ? c.getContext('2d')!.getImageData(2, 2, 1, 1).data[2]! : 0));
+  await expect.poll(sky).toBeGreaterThan(200);
+  expect((await speck())[2]).toBeLessThan(80);
+  const spots = shell().getByRole('group', { name: 'Spots to clean up' });
+  const box = (await spots.boundingBox())!;
+  await shell().mouse.click(box.x + box.width * (22.5 / 64), box.y + box.height * (14.5 / 48));
+  await expect(tools.locator('.photo-meta')).toHaveText('1 spot');
+  await expect.poll(() => fs.existsSync(editsFile()) && JSON.parse(fs.readFileSync(editsFile(), 'utf8')).retouch?.length).toBe(1);
+  const spot = JSON.parse(fs.readFileSync(editsFile(), 'utf8')).retouch[0] as { x: number; y: number; sy: number };
+  expect(spot.x).toBeCloseTo(22 / 63, 1);
+  expect(spot.sy).toBeLessThan(30 / 47);
+  await expect.poll(async () => (await speck())[2]).toBeGreaterThan(180);
+  expect(fs.readFileSync(path.join(album(), 'coastline.png'))).toEqual(SPECK);
+  await expect(shell().getByRole('status').filter({ hasText: '1 edit · Original kept' })).toBeVisible();
+  // Taken back, the speck is there again.
+  await tools.getByRole('button', { name: 'Remove last' }).click();
+  await expect.poll(() => JSON.parse(fs.readFileSync(editsFile(), 'utf8')).retouch).toBeUndefined();
+  await expect.poll(async () => (await speck())[2]).toBeLessThan(80);
+});
+
