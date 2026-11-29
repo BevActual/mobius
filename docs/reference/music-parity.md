@@ -165,6 +165,10 @@ How Live lays it out, and what Music takes from it:
   drag puts it after the chosen track's last clip, in whole bars of the song's signature. A track of the other kind (a
   beat on a melodic track, notes on drums or audio) gets a new track with the clip's instrument and Library sound
   instead. Not yet: dropping a clip into a Session slot or at a point in time, and your own clips saved to the Library.
+- **Templates (built).** An empty song offers four starting points (`studio-templates.ts`): Band, Beat, Dance and
+  Ambient. Each one is built from the starter clips and Library sounds in the song's own key and signature, at its own
+  tempo. It fills eight bars with its parts going round, with a few effects, as one Undo. Not yet: templates in the
+  Browser, and saving your own song as a template.
 
 **Shipped in the first cut:**
 - The Browser is one panel in the left dock (Ctrl+Alt+B), as in Live 12 ([Working with the Browser](https://www.ableton.com/en/live-manual/12/working-with-the-browser/)): search on top, then the sidebar (Collections, Library, Places) beside the results, and the preview strip with Similar sounds at the foot. Songs is a Place there, holding the songs list (the panel look, docs/design/panel-look.md); the place the person picks is remembered. Similar sounds lists the same kind with the same tags.

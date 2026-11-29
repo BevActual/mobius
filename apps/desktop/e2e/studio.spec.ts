@@ -1634,6 +1634,33 @@ test('the Browser’s Clips put a starter clip in the song’s key after the cho
   await expect.poll(() => saved().tracks).toHaveLength(1);
 });
 
+test('an empty song offers templates that fill eight bars from the starter clips, in its key, as one Undo', async () => {
+  fs.writeFileSync(file(), JSON.stringify({ version: 2, tempo: 120, key: 'E minor', bars: 4, tracks: [] }));
+  model = await startModel([]);
+  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Music');
+  await shell().keyboard.press('Enter');
+  await openSong('Night Drive');
+  const templates = shell().getByRole('group', { name: 'Start from a template' });
+  await expect(templates.getByRole('button')).toHaveText(['Band', 'Beat', 'Dance', 'Ambient']);
+  await templates.getByRole('button', { name: 'Band' }).click();
+  await expect(tracks().getByRole('listitem', { name: 'Walking Bass' })).toBeVisible();
+  type Saved = { tempo: number; bars: number; tracks: { name: string; clips?: { length: number; notes: { pitch: number }[] }[] }[] };
+  await expect.poll(() => (saved() as unknown as Saved).tracks.map((t) => t.name)).toEqual(['Backbeat', 'Walking Bass', 'Four Chords', 'Hook']);
+  const song = saved() as unknown as Saved;
+  expect([song.tempo, song.bars]).toEqual([108, 8]);
+  expect(song.tracks.map((t) => t.clips![0]!.length)).toEqual([32, 32, 32, 32]);
+  // The bass walks from E.
+  expect(song.tracks[1]!.clips![0]!.notes[0]!.pitch % 12).toBe(4);
+  await expect(templates).toHaveCount(0);
+  await shell().locator('.studio-page').focus();
+  await shell().keyboard.press('Control+z');
+  await expect.poll(() => (saved() as unknown as Saved).tracks).toHaveLength(0);
+  await expect(templates).toBeVisible();
+});
+
 test('the Mixer opens beside the Detail with a strip per track: the fader and Mute change the track in the song', async () => {
   await start();
   await shell().getByRole('button', { name: 'Mixer', exact: true }).click();
