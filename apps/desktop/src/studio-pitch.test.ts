@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blobBox, centsOff, curvePath, notesIn, pitchRange, pitchWords, type PitchAnalysis } from './studio-pitch';
+import { blobBox, centsOff, correctAll, correctShift, curvePath, notesIn, pitchRange, pitchWords, shiftOf, withShift, type PitchAnalysis } from './studio-pitch';
 
 const a: PitchAnalysis = {
   hop: 0.5,
@@ -23,5 +23,24 @@ describe('pitch editor layout', () => {
     expect(pitchWords(a.notes[1]!)).toBe('E4 +20 cents, 2.00 to 3.50 s');
     expect(pitchWords({ start: 0, end: 1, pitch: 60, level: 0 })).toBe('C4, 0.00 to 1.00 s');
     expect(curvePath(a, 0, 3.5, { lo: 55, hi: 67 }, 7)).toBe('M1.0 10.400L2.0 10.500M4.0 3.300L5.0 3.500L6.0 3.500');
+  });
+});
+
+describe('moving notes', () => {
+  const n = { start: 2, end: 3.5, pitch: 64.2, level: -10 };
+  const m = { start: 0.5, end: 1.5, pitch: 57.05, level: -12 };
+  it('keeps each moved note by its stretch of the file, and puts one back at 0', () => {
+    let tune = withShift(undefined, n, 2.004);
+    expect(tune).toEqual([{ start: 2, end: 3.5, shift: 2 }]);
+    tune = withShift(tune, m, -1);
+    expect(tune!.map((u) => u.start)).toEqual([0.5, 2]);
+    expect(shiftOf({ tune }, { ...n, start: 2.01 })).toBe(2);
+    expect(withShift(withShift(tune, m, 0), n, 0)).toBeUndefined();
+    expect(withShift(undefined, n, 99)![0]!.shift).toBe(24);
+  });
+  it('corrects a note to its nearest note from where it sounds, one or all', () => {
+    expect(correctShift(n, 0)).toBe(-0.2);
+    expect(correctShift(n, 2)).toBe(1.8);
+    expect(correctAll(undefined, [n, m])).toEqual([{ start: 0.5, end: 1.5, shift: -0.05 }, { start: 2, end: 3.5, shift: -0.2 }]);
   });
 });

@@ -1813,7 +1813,7 @@ fn frozen_slots(t: &crate::song::Track) -> Option<&[Option<String>]> {
 
 /// A frozen file placed on the song's beats: unwarped, as it was rendered at the song's tempo.
 fn frozen_sound(sound: &std::sync::Arc<crate::wav::Sound>, tempo: f64) -> Placed {
-    Placed::new(&crate::song::Audio { file: String::new(), gain_db: 0.0, offset: 0.0, warp: false, mode: None, bpm: None, transpose: 0.0, markers: Vec::new() }, sound.clone(), tempo)
+    Placed::new(&crate::song::Audio { file: String::new(), gain_db: 0.0, offset: 0.0, warp: false, mode: None, bpm: None, transpose: 0.0, markers: Vec::new(), tune: Vec::new() }, sound.clone(), tempo)
 }
 
 /// Session slot `slot` of the song's first track as it is frozen (38.1.4): launched at the start and rendered two times
@@ -1835,7 +1835,7 @@ pub fn render_slot(song: &Song, slot: usize, sample_rate: u32) -> (Vec<f32>, Vec
 /// An audio clip's sound placed on its beats, when it is on an audio track and its file was read.
 fn placed(song: &Song, audio_track: bool, audio: Option<&crate::song::Audio>) -> Option<Placed> {
     let audio = audio.filter(|_| audio_track)?;
-    Some(Placed::new(audio, song.sounds.get(&audio.file)?.clone(), song.tempo))
+    Some(Placed::new(audio, song.sounds.get(&audio.sound_key())?.clone(), song.tempo))
 }
 
 /// How many frames a render of the whole song makes: to its end and its tail.
