@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { isNotesFailure, type DeletedNote, type NoteHit, type Notebook } from '@mobius/shared';
 import { liveTitle, nearestPage, onPageChanged, type SaveStatus } from './notes-state';
+import { NOTE_ADDED_EVENT } from './pieces';
 import { saveBeforeQuit, saveTypedOnHandBack } from './saveBeforeQuit';
 
 const SAVE_DELAY_MS = 500;
@@ -358,6 +359,18 @@ export function useNotes(kind: NotesKind = 'notes', active = true) {
       if (action === 'ask') setStatus('conflict');
     });
   }, [active, api, refresh, readTrash, load, remembered, remember, kind]);
+
+  // A line jotted onto the open page from its piece (NotePiece.tsx): read it again while nothing here is unsaved. With
+  // typing still to save, Notes' own save meets the newer page and asks, as for any change made elsewhere.
+  useEffect(() => {
+    const added = (e: Event) => {
+      const { page: p, status: s } = live.current;
+      if (!p || (e as CustomEvent<string>).detail !== p.path || s !== 'saved') return;
+      void load(p.path, p.title).then(() => setReloads((n) => n + 1));
+    };
+    window.addEventListener(NOTE_ADDED_EVENT, added);
+    return () => window.removeEventListener(NOTE_ADDED_EVENT, added);
+  }, [load]);
 
   // Nothing typed is lost when the window goes away.
   useEffect(() => () => { void keepBeforeGoing(); }, [keepBeforeGoing]);

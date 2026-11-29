@@ -737,3 +737,36 @@ test('keys typed straight after clicking into a note from the message box all la
   await shell().keyboard.type('xz');
   await expect(text()).toContainText('xz');
 });
+
+test('a page shown beside stays as a piece in other apps: it reads as it does, a line jotted there goes on its end', async () => {
+  fs.mkdirSync(file('Personal'), { recursive: true });
+  fs.writeFileSync(file('Personal', 'Groceries.md'), '# Groceries\n\n- Milk\n- Bread\n');
+  fs.writeFileSync(file('Personal', 'Ideas.md'), '# Ideas\n\nA shed for the bikes\n');
+  await start();
+  await side().getByRole('button', { name: 'Groceries', exact: true }).click({ button: 'right' });
+  await shell().getByRole('menuitem', { name: 'Show beside' }).click();
+  // Another app: the page is beside it, as it reads.
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Tasks');
+  await shell().keyboard.press('Enter');
+  const piece = shell().getByRole('region', { name: 'Groceries, from Notes' });
+  await expect(piece.getByText('Bread')).toBeVisible();
+  // A line jotted at its foot goes on the page's end, and shows there.
+  const add = piece.getByRole('textbox', { name: 'Add to this note' });
+  await add.fill('Eggs for Sunday');
+  await add.press('Enter');
+  await expect.poll(() => onDisk('Personal', 'Groceries.md')).toBe('# Groceries\n\n- Milk\n- Bread\n\nEggs for Sunday\n');
+  await expect(piece.getByText('Eggs for Sunday')).toBeVisible();
+  await expect(add).toHaveValue('');
+  // Open in Notes goes to the page; with it on screen there, the piece beside it is not shown twice.
+  await piece.getByRole('button', { name: 'Open in Notes' }).click();
+  await expect(text()).toContainText('Eggs for Sunday');
+  await expect(piece).toHaveCount(0);
+  // Back in another app it is there again, until it is put away.
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Tasks');
+  await shell().keyboard.press('Enter');
+  await expect(piece).toBeVisible();
+  await piece.getByRole('button', { name: 'Put away Groceries' }).click();
+  await expect(piece).toHaveCount(0);
+});

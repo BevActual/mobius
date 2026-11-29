@@ -8,18 +8,20 @@
  */
 import { useSyncExternalStore } from 'react';
 
-export type PieceKind = 'tasks.list' | 'calendar.day' | 'mail.thread';
+export type PieceKind = 'tasks.list' | 'calendar.day' | 'mail.thread' | 'notes.page';
 
 /** The apps the pieces come from, for "Open in …". */
-export const PIECE_APP: Record<PieceKind, { app: 'tasks' | 'calendar' | 'mail'; name: string }> = {
+export const PIECE_APP: Record<PieceKind, { app: 'tasks' | 'calendar' | 'mail' | 'notes'; name: string }> = {
   'tasks.list': { app: 'tasks', name: 'Tasks' },
   'calendar.day': { app: 'calendar', name: 'Calendar' },
   'mail.thread': { app: 'mail', name: 'Mail' },
+  'notes.page': { app: 'notes', name: 'Notes' },
 };
 
-/** The piece's name in its header: the list's name; "Today", or the day. */
+/** The piece's name in its header: the list's name; "Today", or the day; a page's title, else its file's name. */
 export function pieceName(p: { kind: PieceKind; item: string; title?: string | undefined }): string {
   if (p.title) return p.title;
+  if (p.kind === 'notes.page') return (p.item.split('/').pop() ?? p.item).replace(/\.md$/i, '');
   if (p.kind !== 'calendar.day') return p.item;
   if (p.item === 'today') return 'Today';
   const d = new Date(`${p.item}T12:00:00`);
@@ -28,7 +30,7 @@ export function pieceName(p: { kind: PieceKind; item: string; title?: string | u
 
 export interface OpenPiece {
   kind: PieceKind;
-  /** The thing it shows: a list's name; "today" or a day as YYYY-MM-DD. */
+  /** The thing it shows: a list's name; "today" or a day as YYYY-MM-DD; a message's id; a page's path in Notes. */
   item: string;
   /** Mobius's until the person uses it; Mobius's carry the dashed edge and go when its work is kept or discarded. */
   by: 'mobius' | 'you';
@@ -87,6 +89,12 @@ function set(next: OpenPiece[]): void {
 const subscribe = (l: () => void) => { listeners.add(l); return () => listeners.delete(l); };
 export const usePieces = (): readonly OpenPiece[] => useSyncExternalStore(subscribe, () => pieces, () => pieces);
 
+/**
+ * A line was jotted onto a page from its piece. The save comes from this window, so the core reports it as the
+ * person's own; Notes, holding that page open and saved, reads it again rather than keep the page as it was.
+ */
+export const NOTE_ADDED_EVENT = 'mobius:note-added-beside';
+
 /** Today's date as YYYY-MM-DD, here. */
 const isoToday = (): string => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 export function showPiece(kind: PieceKind, item: string, by: OpenPiece['by'] = 'you', title?: string): void {
@@ -137,15 +145,16 @@ export function putAwayMobius(only?: (p: OpenPiece) => boolean): void {
   if (next.length !== pieces.length) set(next);
 }
 
-/** The piece a found thing shows as (Ctrl+K's Show here): a task list, a day, a mail conversation; none for the rest. */
-export function pieceOfTarget(target: { app: string; list?: string; id?: string; date?: string }, title?: string): { kind: PieceKind; item: string; title?: string } | null {
+/** The piece a found thing shows as (Ctrl+K's Show here): a task list, a day, a mail conversation, a note; none for the rest. */
+export function pieceOfTarget(target: { app: string; list?: string; id?: string; date?: string; path?: string }, title?: string): { kind: PieceKind; item: string; title?: string } | null {
   if (target.app === 'tasks' && target.list) return { kind: 'tasks.list', item: target.list };
   if (target.app === 'mail' && target.id) return { kind: 'mail.thread', item: target.id, ...(title ? { title } : {}) };
+  if (target.app === 'notes' && target.path) return { kind: 'notes.page', item: target.path, ...(title ? { title } : {}) };
   if (target.app === 'calendar') return { kind: 'calendar.day', item: target.date && /^\d{4}-\d{2}-\d{2}$/.test(target.date) ? target.date : 'today' };
   return null;
 }
 /** Show here, for a found thing that has a piece. */
-export function showTarget(target: { app: string; list?: string; id?: string; date?: string }, title?: string): (() => void) | undefined {
+export function showTarget(target: { app: string; list?: string; id?: string; date?: string; path?: string }, title?: string): (() => void) | undefined {
   const p = pieceOfTarget(target, title);
   return p ? () => showPiece(p.kind, p.item, 'you', p.title) : undefined;
 }
