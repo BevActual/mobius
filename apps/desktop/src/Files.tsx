@@ -12,6 +12,7 @@ import { appName, type AppId } from './apps';
 import { fileKind, sortEntries, type FilesSort } from './files-view';
 import { relativeTime } from './relative-time';
 import { EmptyState } from './EmptyState';
+import { showPiece } from './pieces';
 import { MobiusMark } from './MobiusMark';
 import { FileIcon, GLYPH, placeIcon, size } from './file-icons';
 import { AddDrivePage, DriveBars, DrivePage, isPlace, useDrives, type DrivePlace } from './Drives';
@@ -74,6 +75,13 @@ export function useFiles(conversation: string, busy: boolean) {
     const folderOf = parentOf(path);
     if (place.kind === 'folder' && place.path === folderOf) setQuery(conflictStem(path));
     else { nextQuery.current = conflictStem(path); setPlace({ kind: 'folder', path: folderOf }); }
+  };
+  /** Its folder, narrowed to its name: where a file shown beside lives (its piece's Open in Files). */
+  const reveal = (path: string) => {
+    const folderOf = parentOf(path);
+    const name = path.slice(path.lastIndexOf('/') + 1);
+    if (place.kind === 'folder' && place.path === folderOf) setQuery(name);
+    else { nextQuery.current = name; setPlace({ kind: 'folder', path: folderOf }); }
   };
   useEffect(() => { if (!busy) { void loadMade(); void list(); void listRoots(); } }, [busy, loadMade, list, listRoots]);
   // While a turn runs, each call that changes files lists the folder again and marks what Mobius changed, so its
@@ -263,7 +271,7 @@ export function useFiles(conversation: string, busy: boolean) {
     working: busy,
     place, setPlace, back, forward, canBack: trail.at > 0, canForward: trail.at < trail.places.length - 1,
     entries, roots, problem, made, conversation, keep, discard, sort, setSort, query, setQuery,
-    drives, sync, syncDialog, setSyncDialog, compare,
+    drives, sync, syncDialog, setSyncDialog, compare, reveal,
     newFolder, rename, trash, putBack, show, trashed, moved, moveTo, moveAll, undoMove, dismissMoved: () => setMoved(null), copied, copyAll, undoCopy, dismissCopied: () => setCopied(null), drag, drop, dragging, clip, setClip, paste, trashItems, putBackItem, emptyTrash, seen, loading, dismissTrashed: () => setTrashed(null), notice, dismissNotice: () => setNotice(null), can,
     available: window.mobius.files !== undefined,
   };
@@ -467,16 +475,48 @@ function FilePeekView({ path, onClose, onOpen }: { path: string; onClose: () => 
           <Button kind="quiet" onClick={onOpen}>Open</Button>
           <IconButton label="Close preview" icon={<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5 5 15" /></svg>} onClick={onClose} />
         </header>
-        <div className="files-peek-body">
-          {peek === null ? null
-            : peek.kind === 'image' ? <img src={peek.src} alt={name} />
-            : peek.kind === 'text' ? (peek.markdown ? <div className="files-peek-md"><RichText text={peek.text} /></div> : <pre className="files-peek-text">{peek.text}</pre>)
-            : <p className="files-peek-none">{peek.reason}</p>}
-          {peek?.kind === 'text' && peek.cut && <p className="files-peek-none">The rest is in the file. Press Enter to open it.</p>}
-        </div>
+        <div className="files-peek-body"><PeekBody peek={peek} name={name} rest="The rest is in the file. Press Enter to open it." /></div>
       </div>
     </div>
   );
+}
+
+/** A file as Space shows it: Markdown drawn, other text as it is, a picture fitted, or why there is nothing to show. */
+function PeekBody({ peek, name, rest }: { peek: FilePeek | null; name: string; rest: string }) {
+  if (peek === null) return null;
+  return (
+    <>
+      {peek.kind === 'image' ? <img src={peek.src} alt={name} />
+        : peek.kind === 'text' ? (peek.markdown ? <div className="files-peek-md"><RichText text={peek.text} /></div> : <pre className="files-peek-text">{peek.text}</pre>)
+        : <p className="files-peek-none">{peek.reason}</p>}
+      {peek.kind === 'text' && peek.cut && <p className="files-peek-none">{rest}</p>}
+    </>
+  );
+}
+
+/**
+ * A file beside any app (docs/design/pieces.md, round 7): what Space shows of it in Files, read again after each step
+ * of a turn that changes files and when the window comes back to the front. Read only; it opens in its app from the
+ * piece's header.
+ */
+export function FilePiece({ path }: { path: string }) {
+  const [peek, setPeek] = useState<FilePeek | null>(null);
+  useEffect(() => {
+    let live = true;
+    let n = 0;
+    const read = () => {
+      const mine = ++n;
+      void window.mobius.files?.peek?.(path).then((got) => { if (live && mine === n) setPeek(got); }).catch(() => undefined);
+    };
+    read();
+    const changed = (e: Event) => { if ((e as CustomEvent<TurnFiles>).detail.files.includes(path)) read(); };
+    window.addEventListener(TURN_FILES_EVENT, changed);
+    window.addEventListener(KEPT_EVENT, read);
+    window.addEventListener('focus', read);
+    return () => { live = false; window.removeEventListener(TURN_FILES_EVENT, changed); window.removeEventListener(KEPT_EVENT, read); window.removeEventListener('focus', read); };
+  }, [path]);
+  if (peek === null) return <ul className="notes-loading" aria-hidden="true"><li /><li /></ul>;
+  return <div className="file-piece"><PeekBody peek={peek} name={path.slice(path.lastIndexOf('/') + 1)} rest="The rest is in the file: open it to read on." /></div>;
 }
 
 function FileInfo({ entry, here, count, onOpen, onCopyPath }: { entry: (FileEntry & { path: string }) | null; here: string; count: number; onOpen?: () => void; onCopyPath: (path: string) => void }) {
@@ -632,6 +672,7 @@ export function FilesPage({ files, onOpenFile, onAsk }: { files: FilesState; onO
     ...(files.can.copy ? [{ label: 'Duplicate', keys: 'Ctrl+D', run: () => duplicate(all) }] : []),
     ...(!many && type === 'folder' && files.clip && files.clip.paths.some((c) => files.clip!.mode === 'copy' || canMoveInto(c, path)) ? [{ label: `${files.clip.mode === 'cut' ? 'Move' : 'Paste'} ${clipName} Here`, run: () => void files.paste(path) }] : []),
     ...(many ? [] : [{ label: 'Copy path', keys: 'Ctrl+Shift+C', run: () => copyPath(path) }]),
+    ...(!many && type === 'file' && files.place.kind === 'folder' && window.mobius.files?.peek ? [{ label: 'Show beside', run: () => showPiece('files.file', path) }] : []),
     // A copy of a drive's file goes back over it, as long as no one has changed it there since.
     ...(!many && type !== 'folder' && files.drives.canSaveBack && linkOf(path) ? [{ label: `Save Back to ${files.drives.nameOfDrive(linkOf(path)!.drive)}`, run: () => void files.drives.saveBack(path) }] : []),
     ...(!many && files.can.show ? [{ label: SHOW_IN, run: () => files.show(path) }] : []),
