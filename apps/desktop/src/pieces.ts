@@ -8,20 +8,22 @@
  */
 import { useSyncExternalStore } from 'react';
 
-export type PieceKind = 'tasks.list' | 'calendar.day' | 'mail.thread' | 'notes.page';
+export type PieceKind = 'tasks.list' | 'calendar.day' | 'mail.thread' | 'notes.page' | 'files.file';
 
 /** The apps the pieces come from, for "Open in …". */
-export const PIECE_APP: Record<PieceKind, { app: 'tasks' | 'calendar' | 'mail' | 'notes'; name: string }> = {
+export const PIECE_APP: Record<PieceKind, { app: 'tasks' | 'calendar' | 'mail' | 'notes' | 'files'; name: string }> = {
   'tasks.list': { app: 'tasks', name: 'Tasks' },
   'calendar.day': { app: 'calendar', name: 'Calendar' },
   'mail.thread': { app: 'mail', name: 'Mail' },
   'notes.page': { app: 'notes', name: 'Notes' },
+  'files.file': { app: 'files', name: 'Files' },
 };
 
 /** The piece's name in its header: the list's name; "Today", or the day; a page's title, else its file's name. */
 export function pieceName(p: { kind: PieceKind; item: string; title?: string | undefined }): string {
   if (p.title) return p.title;
   if (p.kind === 'notes.page') return (p.item.split('/').pop() ?? p.item).replace(/\.md$/i, '');
+  if (p.kind === 'files.file') return p.item.split('/').pop() ?? p.item;
   if (p.kind !== 'calendar.day') return p.item;
   if (p.item === 'today') return 'Today';
   const d = new Date(`${p.item}T12:00:00`);
@@ -30,7 +32,7 @@ export function pieceName(p: { kind: PieceKind; item: string; title?: string | u
 
 export interface OpenPiece {
   kind: PieceKind;
-  /** The thing it shows: a list's name; "today" or a day as YYYY-MM-DD; a message's id; a page's path in Notes. */
+  /** The thing it shows: a list's name; "today" or a day as YYYY-MM-DD; a message's id; a page's path in Notes; a file's path in Files. */
   item: string;
   /** Mobius's until the person uses it; Mobius's carry the dashed edge and go when its work is kept or discarded. */
   by: 'mobius' | 'you';

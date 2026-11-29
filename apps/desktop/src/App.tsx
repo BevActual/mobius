@@ -76,7 +76,7 @@ import { VideoEditor, VideoSidebar } from './Video';
 import { SkillEditor } from './Skills';
 // Abilities (marked): the toolbar's title, grey line and controls, the skills list, and New skill.
 import { AbilitiesSub, abilitiesTitle, ExtensionsPage, ExtensionsSidebar, openStoreItem, requestNewSkill, SkillList, SkillsToolbar, useStoreItem, type ExtensionPlace } from './Extensions';
-import { FilesCrumbs, FilesPage, FilesSidebar, filesSub, filesTitle, useFiles } from './Files';
+import { FilePiece, FilesCrumbs, FilesPage, FilesSidebar, filesSub, filesTitle, useFiles } from './Files';
 import { SyncGlyph } from './Sync';
 import { pairFor } from './sync-view';
 import { setChatMode } from './chat-mode';
@@ -1409,7 +1409,8 @@ export function App() {
   const pieceBody = (p: OpenPiece): ReactNode => (p.kind === 'tasks.list' ? <TasksListPiece tasks={tasks} list={p.item} />
     : p.kind === 'calendar.day' ? <CalendarDayPiece calendar={calendar} day={p.item} onDay={(day) => showPiece('calendar.day', day, p.by)} onOpen={(date, event) => openCalendarAt(date, event)} />
     : p.kind === 'mail.thread' ? <MailThreadPiece mail={mail} id={p.item} onGone={() => putAway(p.kind, p.item)} />
-    : p.kind === 'notes.page' ? <NotePiece path={p.item} onGone={() => putAway(p.kind, p.item)} /> : null);
+    : p.kind === 'notes.page' ? <NotePiece path={p.item} onGone={() => putAway(p.kind, p.item)} />
+    : p.kind === 'files.file' ? <FilePiece path={p.item} /> : null);
   const pieceBodyRef = useRef(pieceBody);
   pieceBodyRef.current = pieceBody;
   const openPieceInApp = (p: OpenPiece) => {
@@ -1417,6 +1418,7 @@ export function App() {
     if (p.kind === 'tasks.list') tasks.setView({ kind: 'list', name: p.item });
     if (p.kind === 'mail.thread') void mail.read(p.item);
     if (p.kind === 'notes.page') void notes.open(p.item, p.title);
+    if (p.kind === 'files.file') files.reveal(p.item);
     if (p.kind === 'calendar.day') calendar.showDay(p.item === 'today' ? new Date() : new Date(`${p.item}T12:00:00`));
   };
   const openPieceRef = useRef(openPieceInApp);

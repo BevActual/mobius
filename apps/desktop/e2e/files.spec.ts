@@ -80,6 +80,31 @@ test('Files shows the workspace as a drive, folder by folder, and a file opens i
   await expect(shell().getByRole('region', { name: 'Note: Plan' })).toBeVisible();
 });
 
+test('a file shown beside stays as a piece in other apps, as Space shows it, and Open in Files finds it', async () => {
+  fs.writeFileSync(path.join(userData, 'workspace', 'notes', 'Work', 'Plan.md'), '# Plan\n\nBook the ferry\n');
+  await start();
+  await openFiles();
+  const page = shell().getByRole('region', { name: 'Files', exact: true });
+  await page.getByRole('row', { name: 'Notes', exact: true }).dblclick();
+  await page.getByRole('row', { name: 'Work', exact: true }).dblclick();
+  await page.getByRole('row', { name: 'Plan.md', exact: true }).click({ button: 'right' });
+  await shell().getByRole('menuitem', { name: 'Show beside' }).click();
+  // Another app: the file is beside it, drawn as Space draws it.
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Tasks');
+  await shell().keyboard.press('Enter');
+  const piece = shell().getByRole('region', { name: 'Plan.md, from Files' });
+  await expect(piece.getByText('Book the ferry')).toBeVisible();
+  await expect(piece.getByRole('heading', { name: 'Plan', exact: true })).toBeVisible();
+  // Open in Files goes to its folder, narrowed to it.
+  await piece.getByRole('button', { name: 'Open in Files' }).click();
+  await expect(title()).toHaveText('Work');
+  await expect(shell().getByRole('searchbox', { name: 'Search this folder' })).toHaveValue('Plan.md');
+  await expect(page.getByRole('row', { name: 'Plan.md', exact: true })).toBeVisible();
+  await piece.getByRole('button', { name: 'Put away Plan.md' }).click();
+  await expect(piece).toHaveCount(0);
+});
+
 test('the keyboard stays on the list going into and out of folders, and Ctrl+F searches the folder', async () => {
   fs.mkdirSync(path.join(userData, 'workspace', 'notes', 'Home'), { recursive: true });
   await start();
