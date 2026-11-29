@@ -387,6 +387,10 @@ enum Note {
 fn note_of(track: &crate::song::Track, samplers: &crate::sampler::Samplers, pitch: u8, velocity: f64, seconds: f64) -> Note {
     // Heard at the track's volume and pan, as its notes are when it plays.
     let gains = crate::render::track_gains(track);
+    // A plug-in instrument plays only what the song sends it, for now: not the track's own voices in its place.
+    if crate::song::Song::plugin_of(track).is_some() {
+        return Note::Voices(Vec::new());
+    }
     let drums = track.instrument == crate::song::Instrument::Drums && samplers.track.is_none();
     let pad = track.pads.get(&pitch.to_string()).filter(|_| drums);
     if let Some(voice) = samplers.note(pitch, velocity, seconds, track.kit.unwrap_or_default().tune, pad) {

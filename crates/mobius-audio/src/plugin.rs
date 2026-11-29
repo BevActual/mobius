@@ -192,6 +192,179 @@ impl Unit {
     }
 }
 
+/// The registry key of track `track`'s plug-in instrument.
+pub fn instrument_key(track: &str) -> String {
+    format!("{track}:instrument")
+}
+
+/// A plug-in instrument on a track (docs/design/plugins.md): the track's notes go in as note events on their own
+/// sample, and the plug-in's sound is the track's. Its parameters are set from the song as an effect's are.
+pub(crate) struct Instrument {
+    slot: Arc<Slot>,
+    params: Vec<(u32, f64, f64)>,
+    /// This piece's events, timed from its first sample, and the notes held with the sample each ends on.
+    events: Vec<Event>,
+    held: Vec<(u16, u64)>,
+    /// The piece's first sample.
+    from: u64,
+    /// Not yet played: the first block clears any note an earlier player left held.
+    fresh: bool,
+    silent: [f32; QUANTUM],
+    out: [[f32; QUANTUM]; 2],
+    chunk: Vec<Event>,
+}
+
+impl Instrument {
+    /// The instrument for a track whose plug-in is `value` (`{ "plugin": {..}, "params": {..} }`) running as `key`;
+    /// None when it isn't running here (the track is then silent, and its device says why).
+    pub(crate) fn new(key: &str, value: Option<&Value>) -> Option<Instrument> {
+        let slot = slot(key)?;
+        let mut params: Vec<(u32, f64, f64)> = value
+            .and_then(|v| v.get("params"))
+            .and_then(Value::as_object)
+            .into_iter()
+            .flatten()
+            .filter_map(|(id, v)| Some((id.parse().ok()?, v.as_f64()?, f64::NAN)))
+            .collect();
+        params.sort_by_key(|p| p.0);
+        Some(Instrument {
+            slot,
+            params,
+            events: Vec::with_capacity(mobius_plugin_link::MAX_EVENTS),
+            held: Vec::with_capacity(128),
+            from: 0,
+            fresh: true,
+            silent: [0.0; QUANTUM],
+            out: [[0.0; QUANTUM]; 2],
+            chunk: Vec::with_capacity(mobius_plugin_link::MAX_EVENTS),
+        })
+    }
+
+    /// Takes over what `old` was holding when it plays the same running plug-in, so a song changed while it plays
+    /// doesn't cut its notes.
+    pub(crate) fn adopt(&mut self, old: &mut Instrument) {
+        if Arc::ptr_eq(&self.slot, &old.slot) {
+            std::mem::swap(&mut self.held, &mut old.held);
+            self.fresh = old.fresh;
+            old.fresh = true;
+            for p in &mut self.params {
+                p.2 = old.params.iter().find(|o| o.0 == p.0).map_or(f64::NAN, |o| o.2);
+            }
+        }
+    }
+
+    /// A new piece starting at sample `from`.
+    pub(crate) fn begin(&mut self, from: u64) {
+        self.from = from;
+        self.events.clear();
+    }
+
+    /// A note of `pitch` at `velocity` (0 to 1) starting `offset` samples into this piece, lasting `samples`.
+    pub(crate) fn note(&mut self, pitch: u8, velocity: f64, offset: usize, samples: u64) {
+        let key = u16::from(pitch.min(127));
+        let at = self.from + offset as u64;
+        // The same key again ends the one held first.
+        if let Some(k) = self.held.iter().position(|h| h.0 == key) {
+            self.held.swap_remove(k);
+            self.push(Event::NoteOff { time: offset as u32, channel: 0, key, velocity: 0.0 });
+        }
+        self.push(Event::NoteOn { time: offset as u32, channel: 0, key, velocity: velocity.clamp(0.0, 1.0) });
+        self.held.push((key, at + samples.max(1)));
+    }
+
+    fn push(&mut self, e: Event) {
+        if self.events.len() < mobius_plugin_link::MAX_EVENTS {
+            self.events.push(e);
+        }
+    }
+
+    /// The plug-in's sound for this piece, added into `left` and `right`: notes that end in it are let go on their
+    /// sample, settings that moved go in at its start. A busy, late or stopped plug-in adds nothing.
+    pub(crate) fn render(&mut self, left: &mut [f32], right: &mut [f32]) {
+        let frames = left.len().min(right.len());
+        let (from, to) = (self.from, self.from + frames as u64);
+        if std::mem::take(&mut self.fresh) {
+            for key in 0..128u16 {
+                self.push(Event::NoteOff { time: 0, channel: 0, key, velocity: 0.0 });
+            }
+        }
+        let mut k = 0;
+        while k < self.held.len() {
+            let (key, end) = self.held[k];
+            if end < to {
+                self.held.swap_remove(k);
+                self.push(Event::NoteOff { time: end.saturating_sub(from) as u32, channel: 0, key, velocity: 0.0 });
+            } else {
+                k += 1;
+            }
+        }
+        for k in 0..self.params.len() {
+            let (id, value, sent) = self.params[k];
+            if value.to_bits() != sent.to_bits() {
+                self.push(Event::Param { time: 0, id, value });
+            }
+        }
+        // In time order; at one sample settings first, then note offs, then note ons, so a note played again
+        // restarts. (Unstable sorting doesn't allocate.)
+        self.events.sort_unstable_by_key(|e| (e.time(), rank(e)));
+        let offline = !REALTIME.with(std::cell::Cell::get);
+        let mut ok = true;
+        let (mut at, mut next) = (0, 0);
+        while at < frames {
+            let n = (frames - at).min(QUANTUM);
+            self.chunk.clear();
+            while let Some(e) = self.events.get(next) {
+                let Some(time) = (e.time() as usize).checked_sub(at).filter(|&t| t < n) else { break };
+                self.chunk.push(retimed(e, time as u32));
+                next += 1;
+            }
+            let hosted = if offline { self.slot.hosted.lock().ok() } else { self.slot.hosted.try_lock().ok() };
+            let outcome = hosted.map(|mut h| {
+                let [ol, or] = &mut self.out;
+                h.process([&self.silent[..n], &self.silent[..n]], [&mut ol[..n], &mut or[..n]], &self.chunk, offline)
+            });
+            if let Some(outcome) = outcome {
+                self.slot.report(outcome);
+            }
+            if outcome == Some(Outcome::Done) {
+                let [ol, or] = &self.out;
+                for (o, i) in left[at..at + n].iter_mut().zip(&ol[..n]) {
+                    *o += *i;
+                }
+                for (o, i) in right[at..at + n].iter_mut().zip(&or[..n]) {
+                    *o += *i;
+                }
+            } else {
+                ok = false;
+            }
+            at += n;
+        }
+        // Settings are sent again until a block takes them.
+        for p in &mut self.params {
+            p.2 = if ok { p.1 } else { f64::NAN };
+        }
+        self.events.clear();
+    }
+}
+
+/// Where an event goes among those on one sample.
+fn rank(e: &Event) -> u8 {
+    match e {
+        Event::Param { .. } => 0,
+        Event::NoteOff { .. } => 1,
+        Event::NoteOn { .. } => 2,
+    }
+}
+
+/// `e` at `time` in a block of its own.
+fn retimed(e: &Event, time: u32) -> Event {
+    match *e {
+        Event::NoteOn { channel, key, velocity, .. } => Event::NoteOn { time, channel, key, velocity },
+        Event::NoteOff { channel, key, velocity, .. } => Event::NoteOff { time, channel, key, velocity },
+        Event::Param { id, value, .. } => Event::Param { time, id, value },
+    }
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 pub(crate) mod tests {
@@ -231,6 +404,92 @@ pub(crate) mod tests {
         let (late, stopped) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(false)));
         insert(id, Box::new(Gain { volume: 1.0, late: late.clone(), stopped: stopped.clone() }));
         (late, stopped)
+    }
+
+    /// Plays 1 for each note held (times its velocity, times parameter 1 when set), from the note's sample on.
+    pub(crate) struct Synth {
+        held: Vec<(u16, f64)>,
+        level: f64,
+        pub(crate) seen: Arc<Mutex<Vec<Event>>>,
+    }
+
+    impl Hosted for Synth {
+        fn process(&mut self, _input: [&[f32]; 2], output: [&mut [f32]; 2], events: &[Event], _offline: bool) -> Outcome {
+            let [l, r] = output;
+            let mut e = events.iter().peekable();
+            for i in 0..l.len() {
+                while let Some(ev) = e.next_if(|ev| ev.time() as usize <= i) {
+                    self.seen.lock().unwrap().push(*ev);
+                    match *ev {
+                        Event::NoteOn { key, velocity, .. } => self.held.push((key, velocity)),
+                        Event::NoteOff { key, .. } => self.held.retain(|h| h.0 != key),
+                        Event::Param { id: 1, value, .. } => self.level = value,
+                        Event::Param { .. } => {}
+                    }
+                }
+                let v = (self.held.iter().map(|h| h.1).sum::<f64>() * self.level) as f32;
+                l[i] = v;
+                r[i] = v;
+            }
+            Outcome::Done
+        }
+    }
+
+    pub(crate) fn synth(key: &str) -> Arc<Mutex<Vec<Event>>> {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        insert(key, Box::new(Synth { held: Vec::new(), level: 1.0, seen: seen.clone() }));
+        seen
+    }
+
+    #[test]
+    fn an_instrument_plays_each_note_from_its_sample_to_its_end_across_blocks() {
+        let seen = synth("plugin-test-synth");
+        let value = serde_json::json!({ "params": { "1": 0.5 } });
+        let mut inst = Instrument::new("plugin-test-synth", Some(&value)).unwrap();
+        let (mut l, mut r) = (vec![0.0f32; 300], vec![0.0f32; 300]);
+        inst.begin(0);
+        inst.note(60, 1.0, 10, 400);
+        inst.render(&mut l, &mut r);
+        assert!(l[..10].iter().all(|&s| s == 0.0));
+        assert!(l[10..].iter().all(|&s| s == 0.5), "on its sample, at the song's setting");
+        assert_eq!(l, r);
+        let first = seen.lock().unwrap().clone();
+        assert_eq!(first.iter().filter(|e| matches!(e, Event::NoteOff { .. })).count(), 128, "a fresh player clears held notes");
+        assert!(matches!(first[0], Event::Param { id: 1, .. }));
+        let (mut l, mut r) = (vec![0.0f32; 300], vec![0.0f32; 300]);
+        inst.begin(300);
+        inst.render(&mut l, &mut r);
+        // 10 + 400 = sample 410, 110 into this piece.
+        assert!(l[..110].iter().all(|&s| s == 0.5) && l[110..].iter().all(|&s| s == 0.0), "let go on its sample");
+        assert!(inst.held.is_empty());
+        seen.lock().unwrap().clear();
+        let (mut l, mut r) = (vec![0.0f32; 64], vec![0.0f32; 64]);
+        inst.begin(600);
+        inst.render(&mut l, &mut r);
+        assert!(seen.lock().unwrap().is_empty(), "nothing moved, nothing sent");
+        remove("plugin-test-synth");
+        assert!(Instrument::new("plugin-test-synth", Some(&value)).is_none(), "not running here: no player");
+    }
+
+    #[test]
+    fn a_key_played_again_restarts_and_a_new_player_takes_over_held_notes() {
+        let seen = synth("plugin-test-again");
+        let mut inst = Instrument::new("plugin-test-again", None).unwrap();
+        let (mut l, mut r) = (vec![0.0f32; 100], vec![0.0f32; 100]);
+        inst.begin(0);
+        inst.note(60, 1.0, 0, 1000);
+        inst.note(60, 1.0, 50, 1000);
+        inst.render(&mut l, &mut r);
+        assert!(l.iter().all(|&s| s == 1.0), "one note of that key at a time");
+        assert_eq!(inst.held.len(), 1);
+        let mut next = Instrument::new("plugin-test-again", None).unwrap();
+        next.adopt(&mut inst);
+        seen.lock().unwrap().clear();
+        next.begin(100);
+        next.render(&mut l, &mut r);
+        assert!(seen.lock().unwrap().is_empty(), "taken over: no clearing, the note rings on");
+        assert_eq!(next.held.len(), 1);
+        remove("plugin-test-again");
     }
 
     #[test]

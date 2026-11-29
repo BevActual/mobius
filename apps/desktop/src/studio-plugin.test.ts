@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { parseSong, writeSong, type PluginEffect, type Song } from './song-format';
 import { autoChoices, stackTargets } from './studio-auto';
 import { applyControl, addMapping } from './studio-midimap';
-import { freshPluginId, infoOf, pluginEffects } from './StudioPlugin';
+import { dropPluginInstrument, freshPluginId, infoOf, instrumentKey, pluginEffects, putPluginInstrument } from './StudioPlugin';
+import { instrumentSettings } from './studio-presets';
 
 const parse = (text: string): Song => { const r = parseSong(text); if ('error' in r) throw new Error(r.error); return r.song; };
 const gain = (id: string): PluginEffect => ({
@@ -58,5 +59,33 @@ describe('plug-in effects', () => {
       { id: 4, name: '', min: 0, max: 10, default: 20, stepped: true },
       { id: 5, name: 'Bad', min: 1, max: 0, default: 0, stepped: false },
     ])).toEqual([{ id: 4, name: 'Parameter 4', min: 0, max: 10, start: 10, stepped: true }]);
+  });
+});
+
+describe('plug-in instruments', () => {
+  const synth = { plugin: { file: '/clap/Synth.clap', id: 'com.example.synth', name: 'Synth', vendor: 'Example', state: 'AAEC' }, params: { '3': 0.25 }, info: [{ id: 3, name: 'Cutoff', min: 0, max: 1, start: 0.5 }] };
+
+  it('play a track in place of its own instrument, and are kept in the song', () => {
+    const s = song();
+    const t = s.tracks[0]!;
+    putPluginInstrument(t, synth);
+    expect(t.kind).toBe('plugin');
+    expect(instrumentSettings(t)).toBeNull();
+    const back = parse(writeSong(s)).tracks[0]!;
+    expect(back.kind).toBe('plugin');
+    expect(back.plugin).toEqual(synth);
+    expect(back.fx).toEqual([gain('plug1')]);
+    expect(instrumentKey(t.id)).toBe('t1:instrument');
+    dropPluginInstrument(t);
+    expect(t.kind).toBeUndefined();
+    expect(t.plugin).toBeUndefined();
+  });
+
+  it('without a file or id leave the track on its own instrument', () => {
+    const text = JSON.stringify({ version: 2, tempo: 120, key: 'C major', bars: 4, tracks: [{ id: 't1', name: 'K', kind: 'plugin', plugin: { plugin: { id: 'a.b' } }, instrument: 'piano', volume: 0.8, clips: [] }] });
+    const t = parse(text).tracks[0]!;
+    expect(t.kind).toBeUndefined();
+    expect(t.plugin).toBeUndefined();
+    expect(t.instrument).toBe('piano');
   });
 });

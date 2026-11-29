@@ -238,6 +238,9 @@ export type Effect = AbState & (
 export interface PluginEffect { id: string; kind: 'plugin'; on: boolean; plugin: PluginRef; params: Record<string, number>; /** Its parameters as the plug-in last described them, so lanes and knobs keep their names while it isn't running. */ info: PluginParam[] }
 export interface PluginParam { id: number; name: string; min: number; max: number; /** Where it starts (the plug-in's default). */ start: number; stepped?: true }
 export interface PluginRef { file: string; id: string; name: string; vendor: string; state?: string }
+/** A plug-in instrument (a `"plugin"` track's): its notes go to the plug-in and its sound is the track's. Its
+ *  parameters are kept as a plug-in effect's are. */
+export interface PluginInstrument { plugin: PluginRef; params: Record<string, number>; info: PluginParam[] }
 /** The most parameters a song keeps for one plug-in. */
 export const MAX_PLUGIN_PARAMS = 256;
 /** The longest saved plug-in state kept in a song (base64 characters, about 6 MB of state). */
@@ -702,7 +705,7 @@ export function autoValueAt(points: readonly AutoPoint[], beat: number, empty: n
  */
 export interface ArrangeClip { id: string; start: number; length: number; name?: string; muted?: boolean; loop?: { start: number; end: number }; offset?: number; notes: SongNote[]; /** The groove in the Groove Pool it plays with (Live 12, 14); left out, as written. */ groove?: string; /** On an audio track: the sound it plays. */ audio?: ClipAudio; /** Its clip envelopes (Live 12, 27), in its own beats, going round its loop: see `readEnvelopes`. */ envelopes?: Automation; /** Envelopes with a loop of their own: see `readEnvelopes`. */ unlinked?: Unlinked }
 
-export interface Track { id: string; name: string; /** "audio" for an audio track (it plays its clips' sounds, not notes); left out, a MIDI track. */ kind?: 'audio' | 'sampler'; /** A sampler track's sound: its notes play it (none until a sample is dropped on it). */ sampler?: SamplerSound; /** Frozen (Live 12, 38.1.4): this render plays in Arrange in place of its notes, clips and effects, which can't be edited until it is unfrozen. */ frozen?: { file: string }; /** An audio track's input, by channel of the sound input (Live 12, 19.1). */ input?: number; instrument: Instrument; volume: number; pan: number; muted: boolean; solo: boolean; color: TrackColour; /** False when the instrument is switched off (bypassed); the track's effects stay as they are. */ instrumentOn?: false; /** The Arrange view's clips, in time order. */ clips: ArrangeClip[]; sound?: Sound; /** A string track's settings (`instrument` "string"). */ string?: StringSound; /** A mallet track's settings (`instrument` "mallet"). */ mallet?: MalletSound; /** An electric piano track's settings (`instrument` "electric"). */ electric?: ElectricSound; /** A wavetable synth track's settings (`instrument` "wavetable"). */ wavetable?: WavetableSound; /** An instrument stack (Live 12's Instrument Rack): see `InstrumentStack`. */ stack?: InstrumentStack; kit?: KitSound; pads?: Record<number, DrumPad>; fx?: Effect[]; /** How the track's settings move along the song, by name ("volume", "pan", "send:<return id>"); none keeps each where it is set. A pre-`auto` file's `volumeAuto` is read as `auto.volume`. */ auto?: Automation; /** Automated settings moved by hand, playing their own value until automation is re-enabled (Live 12, 25.4). */ autoOff?: string[]; /** LFOs and envelope followers moving its settings (Live 12's LFO and Envelope Follower devices). */ mods?: Modulator[]; /** Its MIDI effects (Live 12, 30), in order: its notes go through them before the instrument. */ midiFx?: MidiEffect[]; /** The Session view's clips, one slot per scene; an empty slot is null. */ slots?: (Clip | null)[]; /** How much goes to each return track (0 to 1), after the fader, by the return's id. */ sends?: Record<string, number>; /** The group track it plays into (Live 12, 18.3), by the group's id; left out, Main. */ group?: string; /** Step rows with a length of their own (Live 13's step sequencer), in steps, by pitch; a row left out runs the whole clip. */ stepRows?: Record<string, number> }
+export interface Track { id: string; name: string; /** "audio" for an audio track (it plays its clips' sounds, not notes); left out, a MIDI track. */ kind?: 'audio' | 'sampler' | 'plugin'; /** A sampler track's sound: its notes play it (none until a sample is dropped on it). */ sampler?: SamplerSound; /** A plug-in track's instrument (`kind` "plugin"): its notes play the plug-in. */ plugin?: PluginInstrument; /** Frozen (Live 12, 38.1.4): this render plays in Arrange in place of its notes, clips and effects, which can't be edited until it is unfrozen. */ frozen?: { file: string }; /** An audio track's input, by channel of the sound input (Live 12, 19.1). */ input?: number; instrument: Instrument; volume: number; pan: number; muted: boolean; solo: boolean; color: TrackColour; /** False when the instrument is switched off (bypassed); the track's effects stay as they are. */ instrumentOn?: false; /** The Arrange view's clips, in time order. */ clips: ArrangeClip[]; sound?: Sound; /** A string track's settings (`instrument` "string"). */ string?: StringSound; /** A mallet track's settings (`instrument` "mallet"). */ mallet?: MalletSound; /** An electric piano track's settings (`instrument` "electric"). */ electric?: ElectricSound; /** A wavetable synth track's settings (`instrument` "wavetable"). */ wavetable?: WavetableSound; /** An instrument stack (Live 12's Instrument Rack): see `InstrumentStack`. */ stack?: InstrumentStack; kit?: KitSound; pads?: Record<number, DrumPad>; fx?: Effect[]; /** How the track's settings move along the song, by name ("volume", "pan", "send:<return id>"); none keeps each where it is set. A pre-`auto` file's `volumeAuto` is read as `auto.volume`. */ auto?: Automation; /** Automated settings moved by hand, playing their own value until automation is re-enabled (Live 12, 25.4). */ autoOff?: string[]; /** LFOs and envelope followers moving its settings (Live 12's LFO and Envelope Follower devices). */ mods?: Modulator[]; /** Its MIDI effects (Live 12, 30), in order: its notes go through them before the instrument. */ midiFx?: MidiEffect[]; /** The Session view's clips, one slot per scene; an empty slot is null. */ slots?: (Clip | null)[]; /** How much goes to each return track (0 to 1), after the fader, by the return's id. */ sends?: Record<string, number>; /** The group track it plays into (Live 12, 18.3), by the group's id; left out, Main. */ group?: string; /** Step rows with a length of their own (Live 13's step sequencer), in steps, by pitch; a row left out runs the whole clip. */ stepRows?: Record<string, number> }
 /** A controller's knob, fader or button mapped to a track's setting (studio-midimap.ts). */
 export interface MidiMapping {
   /** The control change: its channel (0 to 15) and controller number (0 to 127). */
@@ -975,6 +978,10 @@ export function parseSong(text: string): { song: Song } | { error: string } {
       const sampler = readSampler(to.sampler);
       if (sampler) track.sampler = sampler;
     }
+    if (to.kind === 'plugin') {
+      const read = readPlugin(obj(to.plugin));
+      if (read) { track.kind = 'plugin'; track.plugin = read; }
+    }
     if (typeof to.input === 'number' && Number.isInteger(to.input) && to.input >= 0 && to.input < 64) track.input = to.input;
     const so = obj(to.sound);
     if (isSynth(instrument) && Object.keys(so).length > 0) track.sound = readSound(so, instrument);
@@ -1153,6 +1160,24 @@ export function parseSong(text: string): { song: Song } | { error: string } {
   return { song };
 }
 
+/** A plug-in's file, id, state, parameter values and parameter list, as a plug-in effect or instrument keeps them;
+ *  null without a file and id. */
+function readPlugin(eo: Record<string, unknown>): PluginInstrument | null {
+  const po = obj(eo.plugin);
+  const text = (v: unknown, max: number) => (typeof v === 'string' ? v.slice(0, max) : '');
+  const plugin: PluginRef = { file: text(po.file, 1024), id: text(po.id, 256), name: text(po.name, 80), vendor: text(po.vendor, 80) };
+  if (!plugin.file || !plugin.id) return null;
+  if (typeof po.state === 'string' && po.state.length <= MAX_PLUGIN_STATE && /^[A-Za-z0-9+/]*={0,2}$/.test(po.state)) plugin.state = po.state;
+  const params = Object.fromEntries(Object.entries(obj(eo.params)).filter(([k, v]) => /^\d{1,10}$/.test(k) && typeof v === 'number' && Number.isFinite(v)).slice(0, MAX_PLUGIN_PARAMS)) as Record<string, number>;
+  const info = (Array.isArray(eo.info) ? eo.info : []).slice(0, MAX_PLUGIN_PARAMS).flatMap((i): PluginParam[] => {
+    const io = obj(i);
+    const ok = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+    if (!ok(io.id) || !Number.isInteger(io.id) || io.id < 0 || !ok(io.min) || !ok(io.max) || io.max < io.min) return [];
+    return [{ id: io.id, name: text(io.name, 80) || `Parameter ${io.id}`, min: io.min, max: io.max, start: ok(io.start) ? Math.min(io.max, Math.max(io.min, io.start)) : io.min, ...(io.stepped === true ? { stepped: true as const } : {}) }];
+  });
+  return { plugin, params, info };
+}
+
 /** A chain of effects from a file: built-in ones with their settings, and devices, which must be able to play. */
 function readFx(list: unknown, where: string, refuse: (why: string) => void, nested = false, prefix = 'fx'): Effect[] {
   return (Array.isArray(list) ? list : []).slice(0, 8).flatMap((e, j): Effect[] => {
@@ -1194,19 +1219,9 @@ function readFx(list: unknown, where: string, refuse: (why: string) => void, nes
       return [stack];
     }
     if (eo.kind === 'plugin') {
-      const po = obj(eo.plugin);
-      const text = (v: unknown, max: number) => (typeof v === 'string' ? v.slice(0, max) : '');
-      const plugin: PluginRef = { file: text(po.file, 1024), id: text(po.id, 256), name: text(po.name, 80), vendor: text(po.vendor, 80) };
-      if (!plugin.file || !plugin.id) { refuse(`${where}, effect ${fxId}: a plug-in effect needs its file and id`); return []; }
-      if (typeof po.state === 'string' && po.state.length <= MAX_PLUGIN_STATE && /^[A-Za-z0-9+/]*={0,2}$/.test(po.state)) plugin.state = po.state;
-      const params = Object.fromEntries(Object.entries(obj(eo.params)).filter(([k, v]) => /^\d{1,10}$/.test(k) && typeof v === 'number' && Number.isFinite(v)).slice(0, MAX_PLUGIN_PARAMS)) as Record<string, number>;
-      const info = (Array.isArray(eo.info) ? eo.info : []).slice(0, MAX_PLUGIN_PARAMS).flatMap((i): PluginParam[] => {
-        const io = obj(i);
-        const ok = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
-        if (!ok(io.id) || !Number.isInteger(io.id) || io.id < 0 || !ok(io.min) || !ok(io.max) || io.max < io.min) return [];
-        return [{ id: io.id, name: text(io.name, 80) || `Parameter ${io.id}`, min: io.min, max: io.max, start: ok(io.start) ? Math.min(io.max, Math.max(io.min, io.start)) : io.min, ...(io.stepped === true ? { stepped: true as const } : {}) }];
-      });
-      return [{ id: fxId, kind: 'plugin', on: eo.on !== false, plugin, params, info }];
+      const read = readPlugin(eo);
+      if (!read) { refuse(`${where}, effect ${fxId}: a plug-in effect needs its file and id`); return []; }
+      return [{ id: fxId, kind: 'plugin', on: eo.on !== false, ...read }];
     }
     if (eo.kind === 'device') {
       const read = parseDevice(eo.device);
@@ -1266,6 +1281,7 @@ export function writeSong(song: Song): string {
     if (t.electric && t.instrument === 'electric') head.electric = t.electric;
     if (t.wavetable && t.instrument === 'wavetable') head.wavetable = t.wavetable;
     if (t.kind === 'sampler' && t.sampler) head.sampler = t.sampler;
+    if (t.kind === 'plugin' && t.plugin) head.plugin = t.plugin;
     if (t.stack && t.stack.chains.length > 0) head.stack = t.stack;
     if (t.frozen) head.frozen = t.frozen;
     if (t.kit && t.instrument === 'drums') head.kit = t.kit;

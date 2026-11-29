@@ -12,7 +12,7 @@ repository = "https://github.com/BevActual/mobius"
 rust-version = "1.85"
 
 [workspace]
-members = [".", "test-plugin"]
+members = [".", "test-plugin", "test-synth"]
 
 [dependencies]
 mobius-plugin-link = { path = "../mobius-plugin-link" }

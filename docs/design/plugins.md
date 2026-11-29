@@ -54,7 +54,10 @@ way `mobius-voice` is, in its own workspace, signed, and kept with the app rathe
 
 1. **`mobius-plugins` with CLAP**: scan, load, process through shared memory, the crash and lateness rules, and the
    test plug-in in CI.
-2. **Plug-in devices in the chain**: knobs, automation, MIDI map, state in the song, Browser entries.
+2. **Plug-in devices in the chain**: knobs, automation, MIDI map, state in the song, Browser entries. Plug-in
+   instruments come in from a track's Swap instrument menu: the track's notes go to the plug-in on their own sample
+   and its sound is the track's (running as `<track id>:instrument`). Playing one from the keyboard, and automating
+   its parameters, follow.
 3. **Delay compensation** across tracks and returns.
 4. **Editor windows.**
 5. **VST3**, then AU.
