@@ -2522,7 +2522,7 @@ impl Bridge {
         })
     }
 
-    /// Show a list, a day or a mail conversation beside the person's work: the window brings the piece up, for the
+    /// Show a list, a day, a mail conversation or a page of Notes beside the person's work: the window brings the piece up, for the
     /// conversation it is open on only (background work never brings pieces).
     fn show(&self, tool: &str, args: &Value, conversation: &str) -> Result<String, String> {
         let arg = |k: &str| args.get(k).and_then(Value::as_str).map(str::trim).unwrap_or("");
@@ -2536,6 +2536,12 @@ impl Bridge {
             crate::show::DAY => {
                 let day = crate::show::day(arg("date")).ok_or("date must be \"today\" or a day written YYYY-MM-DD")?;
                 (json!({ "kind": "calendar.day", "item": day }), format!("Showing {day} beside the person's work."))
+            }
+            crate::show::NOTE => {
+                let path = crate::show::note_path(arg("path")).ok_or("path must be a page of Notes, as notes.search gives it: notes/<notebook>/<page>.md")?;
+                let page = self.notes.read(&path).map_err(|_| format!("There is no page at notes/{path}. notes.search gives their paths."))?;
+                let title = crate::show::note_title(&path, page["content"].as_str().unwrap_or(""));
+                (json!({ "kind": "notes.page", "item": path, "title": title }), format!("Showing the page \"{title}\" beside the person's work."))
             }
             _ => {
                 let id = arg("id");

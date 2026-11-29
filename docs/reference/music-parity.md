@@ -175,6 +175,13 @@ How Live lays it out, and what Music takes from it:
   dropped after the tracks (under Arrange's, or beside Session's) it makes a new track, an audio track for an effect.
   A device dragged by its title from the Device View onto another track moves there with its automation, or with Ctrl
   is copied (Ctrl as for clips; the manual names no key for this); after the tracks it gets a track of its own.
+- Device View (Live 12 manual, 23.1, 23.2, 23.2.4, 25.3; `StudioDeviceOverview.tsx`, `ui/Devices.tsx`): every device
+  is the panel's height on a darker ground, a device with more than fits scrolls inside itself. An overview above lists
+  the track's devices as chips in signal order (MIDI effects, instrument, effects, modulators; dimmed when off), a chip
+  bringing its device into view and choosing its title, with Fold all and Show all. A double-click on a title folds it
+  (Enter on a chosen title too), Delete or Backspace on a chosen title removes the device, and the instrument is named
+  for what plays (Lead, Piano...) with a hot-swap button beside it to swap in another. Not yet: meters between devices,
+  presets (save, hot-swap browse), A/B compare, cut/copy/paste of devices.
 
 **Still to come from the plan below:** dropping a device between two others in a chain, Q from the Devices tab, Ctrl+[ and Ctrl+], workspace folders as
 Places, Clips, and the side-by-side layout when the dock is wide.

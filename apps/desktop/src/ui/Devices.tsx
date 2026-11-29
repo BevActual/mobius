@@ -44,9 +44,11 @@ export function DeviceChain({ label, count, onMove, onDragOut, orientation = 'ho
 
 /**
  * One device: its head (grip, on/off, name, collapse, then any `actions`) over its controls. Off dims the controls but
- * keeps them editable, as a bypassed device does. Collapsed shows the head alone.
+ * keeps them editable, as a bypassed device does. Collapsed shows the head alone. As in Live (12 manual, 23.1 and
+ * 23.2), a double-click on the title folds or opens it, and with `onRemove` the title can be chosen (clicked or
+ * tabbed to) and Delete or Backspace takes the device out.
  */
-export function DeviceFrame({ title, index, on, onToggle, collapsed, onCollapse, lead, actions, proposed, children, className }: {
+export function DeviceFrame({ title, index, on, onToggle, collapsed, onCollapse, onRemove, lead, actions, proposed, children, className }: {
   title: string;
   /** Where it is in its chain, from 0. */
   index: number;
@@ -54,6 +56,8 @@ export function DeviceFrame({ title, index, on, onToggle, collapsed, onCollapse,
   onToggle: (on: boolean) => void;
   collapsed?: boolean;
   onCollapse?: (collapsed: boolean) => void;
+  /** Takes the device out of its chain: Delete or Backspace on its chosen title. */
+  onRemove?: () => void;
   /** A control right after the title, such as the quiet Select that changes an instrument, so it stays in view on a wide device. */
   lead?: ReactNode;
   /** Small controls at the head's end (a preset menu, a ⋯). */
@@ -129,9 +133,17 @@ export function DeviceFrame({ title, index, on, onToggle, collapsed, onCollapse,
           </button>
         )}
         <Switch label={`${title} on`} hideLabel checked={on} onChange={onToggle} />
-        {chain?.dragOut
-          ? <h3 className="ui-device-title" draggable data-draggable title={`Drag ${title} by its title onto another track to move it there (Ctrl copies)`} onDragStart={(e) => chain.dragOut?.(index, e)}>{title}</h3>
-          : <h3 className="ui-device-title">{title}</h3>}
+        <h3
+          className="ui-device-title"
+          {...(chain?.dragOut ? { draggable: true, 'data-draggable': true, onDragStart: (e: DragEvent<HTMLHeadingElement>) => chain.dragOut?.(index, e) } : {})}
+          {...(onRemove || onCollapse ? { tabIndex: 0 } : {})}
+          title={[chain?.dragOut && `Drag ${title} by its title onto another track to move it there (Ctrl copies)`, onCollapse && 'Double-click to fold', onRemove && 'Delete to remove'].filter(Boolean).join('. ') || undefined}
+          onDoubleClick={onCollapse ? () => onCollapse(!collapsed) : undefined}
+          onKeyDown={(e) => {
+            if (onRemove && (e.key === 'Delete' || e.key === 'Backspace') && !e.repeat) { e.preventDefault(); onRemove(); }
+            else if (onCollapse && e.key === 'Enter') { e.preventDefault(); onCollapse(!collapsed); }
+          }}
+        >{title}</h3>
         {lead && <span className="ui-device-lead">{lead}</span>}
         {actions && <span className="ui-device-actions">{actions}</span>}
         {onCollapse && (

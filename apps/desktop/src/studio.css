@@ -125,8 +125,36 @@
 /* ---------- Device ---------- */
 /* The chosen track's devices, in the bottom area: the instrument, then the effects, left to right in the order the sound
    goes. The row scrolls sideways when it's wider than the window. */
-.studio-device { flex: 1 1 0; min-height: 0; display: flex; align-items: flex-start; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); overflow: auto; font-size: var(--fs-md); background: var(--paper); }
+/* As in Live (12 manual, 23.1), every device is the panel's height, a strip of blocks on the darker ground of the view;
+   a device with more than fits scrolls inside itself. The overview above lists them to go to. */
+.studio-device-view { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; background: var(--frame); }
+.studio-device { flex: 1 1 0; min-height: 0; display: flex; align-items: stretch; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); overflow: auto hidden; font-size: var(--fs-md); background: var(--frame); scroll-padding-inline: var(--sp-3); }
 .studio-device > .ui-device { flex: none; }
+.studio-device .ui-device { background: var(--paper); }
+.studio-dev-lock > .ui-device, .studio-dev-lock > .studio-fx-chain > .ui-chain > .ui-device:not([data-collapsed]), .studio-dev-lock > .studio-mods > .ui-device { align-self: stretch; min-height: 0; }
+.studio-dev-lock > .studio-fx-chain, .studio-dev-lock > .studio-fx-chain > .ui-chain { align-self: stretch; align-items: stretch; min-height: 0; padding-bottom: 0; }
+.studio-device .ui-device-body { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; }
+.studio-fx-chain > :not(.ui-chain):not(.ui-device) { align-self: flex-start; }
+/* The chosen device (its title clicked or tabbed to): its head lit, so Delete is seen to act on it. */
+.studio-device .ui-device-title:focus { outline: none; }
+.studio-device .ui-device:has(> .ui-device-head .ui-device-title:focus) { border-color: var(--ink); }
+.studio-device .ui-device:has(> .ui-device-head .ui-device-title:focus) > .ui-device-head { background: var(--sel); }
+.studio-device .ui-device-title[tabindex] { cursor: default; }
+/* The overview: the track's devices as chips in signal order, groups set apart by a chevron. */
+.studio-dev-overview { flex: none; display: flex; align-items: center; gap: var(--sp-2); min-height: var(--hit-min); padding: 0 var(--sp-3); border-bottom: var(--hairline-w) solid var(--line-soft); background: var(--paper); }
+.studio-dev-overview-list { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--sp-1); margin: 0; padding: 0; list-style: none; overflow-x: auto; scrollbar-width: none; }
+.studio-dev-overview-list > li { flex: none; display: flex; align-items: center; gap: var(--sp-1); }
+.studio-dev-overview-list > li[data-first]:not(:first-child)::before { content: '›'; padding: 0 var(--sp-1); color: var(--faint); }
+.studio-dev-chip {
+  display: inline-flex; align-items: center; gap: var(--sp-1); height: calc(var(--hit-min) - var(--sp-2)); padding: 0 var(--sp-2); border: 0; border-radius: var(--radius-small);
+  background: transparent; color: var(--body); font: inherit; font-size: var(--fs-sm); white-space: nowrap; cursor: default;
+}
+.studio-dev-chip:hover { background: var(--sel); color: var(--ink); }
+.studio-dev-chip:focus-visible { outline: var(--focus-w) solid var(--ink); outline-offset: calc(var(--focus-w) * -1); }
+.studio-dev-chip-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--tc, var(--ink)); }
+.studio-dev-overview-list > li[data-group='mod'] .studio-dev-chip-dot { border-radius: 1px; }
+.studio-dev-chip[data-off] { color: var(--muted); }
+.studio-dev-chip[data-off] .studio-dev-chip-dot { background: transparent; box-shadow: inset 0 0 0 1px var(--faint); }
 /* The track's own colour and level, a small strip ahead of the instrument. */
 .studio-track-strip { flex: none; align-self: stretch; align-content: start; width: calc(var(--sp-8) * 5); padding: var(--sp-2) var(--sp-3) var(--sp-2) 0; border-right: var(--hairline-w) solid var(--line); }
 .studio-dev-cols { display: flex; align-items: flex-start; gap: var(--sp-5); }
