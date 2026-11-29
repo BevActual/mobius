@@ -581,14 +581,24 @@
 .studio-chain-meter[data-level='hot'] .studio-chain-meter-fill { background: var(--red); }
 
 /* A device's A/B states (Live 12, 23.2.2): the letter shown, quiet on A, inked on B so a changed state is seen. */
-.studio-ab { display: inline-flex; flex: none; align-items: center; margin-inline-end: var(--sp-1); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-small); }
-.studio-ab-switch, .studio-ab-more { display: grid; place-items: center; height: calc(var(--hit-min) - var(--sp-3)); padding: 0 var(--sp-1); border: 0; background: transparent; color: var(--muted); font: inherit; font-size: var(--fs-sm); font-weight: var(--fw-semibold); cursor: default; }
-.studio-ab-switch { min-width: calc(var(--hit-min) / 2); border-radius: var(--radius-small) 0 0 var(--radius-small); }
-.studio-ab-more { border-radius: 0 var(--radius-small) var(--radius-small) 0; }
-.studio-ab-more svg { width: 10px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-.studio-ab-switch[data-b] { background: var(--ink); color: var(--on-ink); }
-.studio-ab-switch:hover:not([data-b]), .studio-ab-more:hover { background: var(--sel); color: var(--ink); }
-.studio-ab-switch:focus-visible, .studio-ab-more:focus-visible { outline: var(--focus-w) solid var(--ink); outline-offset: calc(var(--focus-w) * -1); }
-/* The A/B menu shows when the head is pointed at or focused, so narrow devices keep room for their names. */
-.ui-device-head:not(:hover, :focus-within) .studio-ab-more { width: 0; padding: 0; overflow: hidden; }
-.ui-device-head:not(:hover, :focus-within) .studio-ab-switch { border-radius: var(--radius-small); }
+
+/* A device's A/B letter (Live 12, 23.2.2): B shown is filled. */
+.studio-ab-switch { display: grid; flex: none; place-items: center; min-width: calc(var(--hit-min) / 2); height: calc(var(--hit-min) - var(--sp-3)); padding: 0 var(--sp-1); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-small); background: transparent; color: var(--muted); font: inherit; font-size: var(--fs-sm); font-weight: var(--fw-semibold); cursor: default; }
+.studio-ab-switch[data-b] { border-color: var(--ink); background: var(--ink); color: var(--on-ink); }
+.studio-ab-switch:hover:not([data-b]) { background: var(--sel); color: var(--ink); }
+.studio-ab-switch:focus-visible { outline: var(--focus-w) solid var(--ink); outline-offset: var(--hairline-w); }
+
+/* A device's presets: factory, then yours, the matching one ticked; a name to save the settings shown under. */
+.studio-presets { width: calc(var(--card-w) - var(--sp-4)); max-height: min(70vh, var(--available-height, 70vh)); overflow-y: auto; }
+.studio-preset-list { display: grid; margin: 0; padding: 0; list-style: none; }
+.studio-preset { display: flex; align-items: center; gap: var(--sp-1); }
+.studio-preset-pick { display: flex; flex: 1; align-items: center; gap: var(--sp-2); min-width: 0; height: var(--menu-row-h); margin-inline: calc(var(--sp-2) * -1); padding: 0 var(--sp-2); border: 0; border-radius: var(--radius-small); background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: default; }
+.studio-preset-pick:hover, .studio-preset-pick:focus-visible { background: var(--sel); outline: 0; }
+.studio-preset-pick[data-on] { font-weight: var(--fw-medium); }
+.studio-preset-mark { display: inline-grid; flex: none; place-items: center; width: var(--sp-4); height: var(--sp-4); }
+.studio-preset-mark svg { width: var(--sp-4); height: var(--sp-4); fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.studio-preset-save { display: flex; align-items: flex-end; gap: var(--sp-2); margin-top: var(--sp-2); padding-top: var(--sp-2); border-top: var(--hairline-w) solid var(--line-soft); }
+.studio-preset-save .ui-field { flex: 1; min-width: 0; }
+/* An effect's Remove button shows when its head is pointed at or focused, so its name has room. */
+.studio-dev-more { display: inline-flex; align-items: center; gap: var(--sp-1); }
+.ui-device-head:not(:hover, :focus-within) .studio-dev-more { width: 0; overflow: hidden; }
