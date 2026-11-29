@@ -306,6 +306,10 @@ links, then checked against this repo.
      lists the skills in Claude Code's, Codex's and Hermes's folders, each with what it is for and **Bring in**. Links are
      never followed, and each is scanned as a code project's rules are: one that tries to steer Mobius, or has no name
      or description, says why and cannot come in. Nothing in one runs until Mobius is asked for it.
+   - Built (29 November 2026, `crates/mobius-host/src/skills_repo.rs`): the same dialog takes a GitHub repository
+     (`owner/name`, or a link to it or to a folder in it) and lists every `SKILL.md` in it, scanned the same way, each
+     with **Bring in**. It reads only GitHub's file list and each SKILL.md, with no sign-in; Bring in reads the skill
+     again and scans it again before it is kept. Up to 40 skills from one repository.
 5. **Specialists working in parallel.** Hermes's `delegate_task` runs up to ten child agents, each with its own tools
    and a depth limit. ([delegation](https://hermes-agent.nousresearch.com/docs/user-guide/features/delegation))
    - Mobius has none yet.

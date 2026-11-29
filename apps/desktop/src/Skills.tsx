@@ -7,7 +7,7 @@ import { lineDiff } from './code-view';
 import { parseSkill, writeSkill, type Skill } from './skill-format';
 import { useFileReview } from './useFileReview';
 import type { SkillsState } from './useSkills';
-import type { FoundSkill } from '@mobius/shared';
+import type { FoundSkill, RepoSkills } from '@mobius/shared';
 import { ReviewActions, WhyThis } from './ReviewBar';
 
 /**
@@ -53,23 +53,56 @@ export function InstallDialog({ text, skills, onClose }: { text: string; skills:
 
 /**
  * Skills other agents keep on this computer (Claude Code, Codex, Hermes), in the same SKILL.md shape: each with what it
- * is for and Bring in. One that tries to steer Mobius, or does not say what it is, says why and cannot come in. Nothing
- * runs when one comes in; Mobius follows it only when asked.
+ * is for and Bring in. A GitHub repository can be pasted too, and its skills are listed the same way. One that tries to
+ * steer Mobius, or does not say what it is, says why and cannot come in. Nothing runs when one comes in; Mobius follows
+ * it only when asked.
  */
 export function BringInDialog({ onClose }: { onClose: () => void }) {
   const [found, setFound] = useState<FoundSkill[] | null>(null);
   const [brought, setBrought] = useState<ReadonlySet<string>>(new Set());
   const [problem, setProblem] = useState<string | null>(null);
+  const [repo, setRepo] = useState('');
+  const [fromRepo, setFromRepo] = useState<RepoSkills | null>(null);
+  const [looking, setLooking] = useState(false);
   useEffect(() => {
     void window.mobius.skills?.found?.().then((r) => setFound(Array.isArray(r) ? r : [])).catch(() => setFound([]));
   }, []);
   const key = (f: FoundSkill) => `${f.from}/${f.folder}`;
-  const bring = async (f: FoundSkill) => {
-    const made = await window.mobius.skills?.bringIn?.(f.from, f.folder);
+  const bring = async (f: FoundSkill, repoRef?: string) => {
+    const made = repoRef !== undefined ? await window.mobius.skills?.bringInRepo?.(f.from, repoRef, f.folder) : await window.mobius.skills?.bringIn?.(f.from, f.folder);
     if (!made || 'ok' in made) { setProblem(made && 'message' in made ? made.message : 'That skill could not be brought in.'); return; }
     setProblem(null);
     setBrought((was) => new Set([...was, key(f)]));
   };
+  const look = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!repo.trim() || looking) return;
+    setLooking(true);
+    const got = await window.mobius.skills?.fromRepo?.(repo.trim()).catch(() => null);
+    setLooking(false);
+    if (!got || 'ok' in got) { setFromRepo(null); setProblem(got && 'message' in got ? got.message : 'That repository could not be read.'); return; }
+    setProblem(null);
+    setFromRepo(got);
+  };
+  const rows = (list: FoundSkill[], label: string, repoRef?: string) => (
+    <ul role="list" className="skill-bring-list" aria-label={label}>
+      {list.map((f) => {
+        const done = brought.has(key(f));
+        const where = repoRef !== undefined ? (f.folder || f.from) : f.from;
+        return (
+          <li key={key(f)} className="skill-bring-row" aria-label={`${f.name}, from ${where}`}>
+            <span className="skill-bring-text">
+              <span className="skill-bring-name">/{f.name} <span className="skill-bring-from">· {where}</span></span>
+              <span className="skill-bring-sub">{f.problem ? `Can't bring in: ${f.problem}.` : f.description}</span>
+            </span>
+            {f.problem ? null : done ? <span className="skill-bring-state">Brought in</span> : f.here ? <span className="skill-bring-state">In Abilities</span> : (
+              <button type="button" className="btn" onClick={() => void bring(f, repoRef)}>Bring in</button>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
   return createPortal(
     <div className="cal-modal-layer skill-install-layer" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div className="camera-dialog skill-bring" role="dialog" aria-modal="true" aria-label="Skills on this computer">
@@ -77,24 +110,18 @@ export function BringInDialog({ onClose }: { onClose: () => void }) {
         <p className="camera-note">Other agents keep skills in the same shape. Bring one in to make it an Ability; nothing in it runs until you ask Mobius for it.</p>
         {found === null ? <p className="camera-note">Looking…</p> : found.length === 0 ? (
           <p className="camera-note">No skills found from Claude Code, Codex or Hermes.</p>
-        ) : (
-          <ul role="list" className="skill-bring-list" aria-label="Skills found">
-            {found.map((f) => {
-              const done = brought.has(key(f));
-              return (
-                <li key={key(f)} className="skill-bring-row" aria-label={`${f.name}, from ${f.from}`}>
-                  <span className="skill-bring-text">
-                    <span className="skill-bring-name">/{f.name} <span className="skill-bring-from">· {f.from}</span></span>
-                    <span className="skill-bring-sub">{f.problem ? `Can't bring in: ${f.problem}.` : f.description}</span>
-                  </span>
-                  {f.problem ? null : done ? <span className="skill-bring-state">Brought in</span> : f.here ? <span className="skill-bring-state">In Abilities</span> : (
-                    <button type="button" className="btn" onClick={() => void bring(f)}>Bring in</button>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
+        ) : rows(found, 'Skills found')}
+        {window.mobius.skills?.fromRepo && (
+          <form className="skill-bring-repo" onSubmit={(e) => void look(e)}>
+            <label className="skill-field"><span>From a GitHub repository</span>
+              <input value={repo} onChange={(e) => setRepo(e.target.value)} placeholder="owner/name, or a link to a folder in one" spellCheck={false} />
+            </label>
+            <button type="submit" className="btn" disabled={!repo.trim() || looking}>{looking ? 'Looking…' : 'Look'}</button>
+          </form>
         )}
+        {fromRepo && (fromRepo.skills.length === 0
+          ? <p className="camera-note">No skills in {fromRepo.repo}.</p>
+          : rows(fromRepo.skills, `Skills in ${fromRepo.repo}`, fromRepo.ref))}
         {problem && <p className="tasks-message" role="alert">{problem}</p>}
         <div className="camera-actions">
           <button type="button" className="btn primary" onClick={onClose}>Done</button>
