@@ -218,6 +218,10 @@ app's reading capability (`tasks.read`, `calendar.read`, `mail.read`), so the pe
 it, and the window shows it only for the conversation open there. As the person asked for it, the piece is theirs: no
 dashed edge, and it stays after the turn.
 
+Round 6: **A Notes page.** Show beside on a page in Notes, or Show here on a page found with Ctrl+K, brings it beside any
+app (`NotePiece.tsx`): the page as it reads, kept current, and a line at its foot that goes onto the page's end. Editing
+the page itself stays in Notes, so the same words are never changed in two places at once.
+
 Not yet: a piece remembered by project.
 
 ## First rounds
@@ -237,7 +241,7 @@ Not yet: a piece remembered by project.
 4. **Ctrl+K › Show here** and **Show beside** in item menus.
 5. **Tests:** e2e for bringing up and putting away, focus that never moves, Esc, Reduce Motion, and a narrow window.
 
-Later rounds: Docs page, Notes note and Files preview pieces; projects that remember their pieces; and a piece in the
+Later rounds: Docs page and Files preview pieces (the Notes page is round 6); projects that remember their pieces; and a piece in the
 Mobius panel's Result slot.
 
 ## Decisions for Andrew
