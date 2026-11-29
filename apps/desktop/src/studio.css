@@ -521,6 +521,20 @@
 .studio-audio-why { margin: 0; }
 .studio-audio-wave { flex: 1 1 0; min-height: 48px; position: relative; }
 .studio-audio-wave .studio-clip-wave { inset: var(--sp-2) 0; }
+/* The pitch editor's view of the clip (StudioPitch.tsx): a row a semitone (black keys darker), each note a blob on its
+   row with the pitch line over it, the note names over the left edge so time lines up with the envelope below. */
+.studio-audio-show { margin-inline-start: auto; }
+.studio-pitch { position: absolute; inset: 0; display: flex; overflow: hidden; }
+.studio-pitch-grid { position: relative; flex: 1; display: grid; grid-template-rows: repeat(var(--rows), 1fr); }
+.studio-pitch-row { border-bottom: var(--hairline-w) solid var(--line-soft); }
+.studio-pitch-row[data-black] { background: var(--frame); }
+.studio-pitch-keys { position: absolute; inset: 0 auto 0 0; z-index: 2; display: grid; grid-template-rows: repeat(var(--rows), 1fr); margin: 0; padding: 0 var(--sp-1); list-style: none; pointer-events: none; }
+.studio-pitch-keys li { display: flex; align-items: center; font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--muted); line-height: 1; }
+.studio-pitch-notes { position: absolute; inset: 0; margin: 0; padding: 0; list-style: none; }
+.studio-pitch-blob { position: absolute; box-sizing: border-box; min-width: 2px; border: var(--hairline-w) solid var(--tc); border-radius: var(--radius-pill); background: color-mix(in srgb, var(--tc) 35%, transparent); }
+.studio-pitch-line { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.studio-pitch-line path { fill: none; stroke: var(--ink); stroke-width: 1.25; stroke-linejoin: round; opacity: 0.7; }
+.studio-pitch-note { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; }
 .studio-audio-env { flex: none; display: flex; flex-direction: column; gap: var(--sp-1); padding: var(--sp-1) 0 0; border-top: var(--hairline-w) solid var(--line); color: var(--ink); }
 .studio-audio-env > .ui-select, .studio-audio-env > label { margin-inline: var(--sp-3); align-self: flex-start; }
 .studio-audio-lane { height: 72px; }
@@ -592,3 +606,4 @@
 /* The A/B menu shows when the head is pointed at or focused, so narrow devices keep room for their names. */
 .ui-device-head:not(:hover, :focus-within) .studio-ab-more { width: 0; padding: 0; overflow: hidden; }
 .ui-device-head:not(:hover, :focus-within) .studio-ab-switch { border-radius: var(--radius-small); }
+.studio-audio-wave[data-shown='pitch'] { min-height: calc(var(--sp-8) * 5); }

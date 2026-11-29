@@ -28,6 +28,7 @@ pub mod meeting;
 pub mod midi;
 pub mod midifx;
 pub mod param;
+pub mod pitch;
 pub mod record;
 pub mod render;
 pub mod sample;

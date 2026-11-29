@@ -2,7 +2,8 @@
 // and warp mode (8.4.1, 9.3), its Gain and Pitch (8.4.7 "Clip Gain and Pitch"), its waveform, and its clip envelopes
 // (27), Transposition among them (27.2.2).
 import { useEffect, useState } from 'react';
-import { AutomationLane, Knob, NumberField, Select, Switch } from './ui';
+import { AutomationLane, Knob, NumberField, Segmented, Select, Switch } from './ui';
+import { PitchView } from './StudioPitch';
 import { envelopeChoices, fromLane, laneEmpty, setEnvelope, toLane } from './studio-auto';
 import { panText } from './studio-view';
 import { ClipWave } from './studio-wave';
@@ -70,6 +71,8 @@ export function AudioClipDetail({ clip, track, returns, tempo, songPath, onClip 
   const [laneName, setLaneName] = useState('volume');
   const lane = choices.find((c) => c.name === laneName) ?? choices[0]!;
   const was = clip.envelopes?.[lane.name] ?? [];
+  // Its sound as a waveform, or as the notes in it (the pitch editor).
+  const [shown, setShown] = useState<'wave' | 'pitch'>('wave');
   const [measure, measured] = useWidth();
   const width = measured || 1200;
   return (
@@ -85,9 +88,12 @@ export function AudioClipDetail({ clip, track, returns, tempo, songPath, onClip 
             onChange={(v) => put({ transpose: withPitch(pitch.semitones, v) }, 'pitch')} />
         </span>
         {why && <p className="studio-dev-note studio-audio-why">{why}.</p>}
+        <Segmented label="Show" className="studio-audio-show" value={shown} onChange={setShown} choices={[{ value: 'wave', label: 'Wave' }, { value: 'pitch', label: 'Notes' }]} />
       </div>
-      <div className="studio-audio-wave" ref={measure}>
-        <ClipWave songPath={songPath} file={a.file} offset={a.offset ?? 0} seconds={seconds} width={width} />
+      <div className="studio-audio-wave" ref={measure} data-shown={shown}>
+        {shown === 'pitch'
+          ? <PitchView songPath={songPath} file={a.file} offset={a.offset ?? 0} seconds={seconds} width={width} />
+          : <ClipWave songPath={songPath} file={a.file} offset={a.offset ?? 0} seconds={seconds} width={width} />}
       </div>
       <div className="studio-audio-env" role="group" aria-label={`Envelopes of ${clip.name ?? track.name}`}>
         <Select inline label="Envelope" value={lane.name} choices={choices.map((c) => ({ value: c.name, label: `${c.label}${clip.envelopes?.[c.name]?.length ? ' •' : ''}` }))} onChange={setLaneName} />
