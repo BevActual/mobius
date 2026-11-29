@@ -90,7 +90,7 @@ and XL needs a new foundation first (named under "Shaping Music" below).
 
 | Live does | Music today | Gap | Size |
 | --- | --- | --- | --- |
-| About 40 audio effects | 14 built-in in the engine (EQ, compressor, delay, reverb, gate, limiter, saturator, auto filter, chorus, phaser, stack, Beat Repeat, Auto Pan-Tremolo, Drum Buss), plus Workbench; Drum Buss as Live 12's (29.12, `buss.rs`) with Trim, Comp, Soft/Medium/Hard drive, Crunch, Damp, Transients, Boom, Freq, Force To Note, Decay, Output and Dry/Wet, in the window too (no Bass Meter or Boom Audition yet); the chorus as Live 12's Chorus-Ensemble (29.8) in Chorus and Vibrato `mode`, with `highpass` (Hz), `feedback` (0..0.95) and `invert`; the window has all but Auto Pan-Tremolo, Chorus-Ensemble with its Chorus/Vibrato modes, Feedback, Invert feedback and the high-pass (switch and frequency), Feedback and Dry/Wet resting in Vibrato as Live's do. Beat Repeat (29.5 "Beat Repeat"): `{ kind: "beatrepeat", interval, offset, gate, grid (sixteenths), chance, decay (0..1), volume (dB), mix: "mix" \| "insert" \| "gate" }`, on the song's beat; chance, decay and volume automate; in the window, Interval and Grid as note values and Mix, Insert or Gate. Auto Pan-Tremolo (29.3 "Auto Pan-Tremolo"): `{ kind: "autopan", mode: "panning" \| "tremolo", wave: "sine" \| "triangle" \| "sharktooth" \| "sawup" \| "sawdown" \| "square" \| "random" \| "wander" \| "sh", amount (0..1), rate (Hz) or sync (a cycle in sixteenths) with offset (degrees), phase (degrees, 180 by default) or spin (0..1), shape (-1..1), invert, harmonic, vintage }`; amount, rate and shape automate | Auto Pan-Tremolo in the window; Auto Pan-Tremolo's Attack Time and Dynamic Frequency Modulation; Chorus-Ensemble's Ensemble mode, width and warmth; Beat Repeat's variation, pitch and filter; flanger, multiband, utility, vocoder, shifter | M each |
+| About 40 audio effects | 15 built-in in the engine (EQ, compressor, delay, reverb, gate, limiter, saturator, auto filter, chorus, phaser, stack, Beat Repeat, Auto Pan-Tremolo, Drum Buss, Echo), plus Workbench; Echo as Live 12's (29.14, `echo.rs`): Stereo, Ping Pong or Mid/Side, synced times as note values (straight, dotted, triplet) or ms, offsets, Link, Input with drive, Feedback with invert, HP/LP with resonance, an LFO (six waves, Hz or synced, phase) or the input's envelope moving the times (x4) and filter, Gate, Ducking, Noise and Wobble with Morph, Repitch, Reverb pre/post/in the feedback with Decay, Stereo width, Output and Dry/Wet (no tunnel display or eight-second auto-off yet); Drum Buss as Live 12's (29.12, `buss.rs`) with Trim, Comp, Soft/Medium/Hard drive, Crunch, Damp, Transients, Boom, Freq, Force To Note, Decay, Output and Dry/Wet, in the window too (no Bass Meter or Boom Audition yet); the chorus as Live 12's Chorus-Ensemble (29.8) in Chorus and Vibrato `mode`, with `highpass` (Hz), `feedback` (0..0.95) and `invert`; the window has all but Auto Pan-Tremolo, Chorus-Ensemble with its Chorus/Vibrato modes, Feedback, Invert feedback and the high-pass (switch and frequency), Feedback and Dry/Wet resting in Vibrato as Live's do. Beat Repeat (29.5 "Beat Repeat"): `{ kind: "beatrepeat", interval, offset, gate, grid (sixteenths), chance, decay (0..1), volume (dB), mix: "mix" \| "insert" \| "gate" }`, on the song's beat; chance, decay and volume automate; in the window, Interval and Grid as note values and Mix, Insert or Gate. Auto Pan-Tremolo (29.3 "Auto Pan-Tremolo"): `{ kind: "autopan", mode: "panning" \| "tremolo", wave: "sine" \| "triangle" \| "sharktooth" \| "sawup" \| "sawdown" \| "square" \| "random" \| "wander" \| "sh", amount (0..1), rate (Hz) or sync (a cycle in sixteenths) with offset (degrees), phase (degrees, 180 by default) or spin (0..1), shape (-1..1), invert, harmonic, vintage }`; amount, rate and shape automate | Auto Pan-Tremolo in the window; Auto Pan-Tremolo's Attack Time and Dynamic Frequency Modulation; Chorus-Ensemble's Ensemble mode, width and warmth; Beat Repeat's variation, pitch and filter; flanger, multiband, utility, vocoder, shifter | M each |
 | Sidechain on compressor and gate | Compressor and gate: in the engine, an effect's `sidechain: { track, gain?, mix? }` (dB, 0..1) keys it by that track after its volume and effects; `sidechain.eq: { type, freq, q?, gain?, on? }` has only that band trigger it, with or without a track | Sidechain input and EQ in the window | M |
 | LFO, envelope follower, shaper on any parameter | LFOs inside Workbench devices; in the engine, a track's `mods` (LFO, shaper and envelope follower) on its volume, pan, sends and effect settings; a shaper draws one round as `points: [{ beat (0..1), value (-1..1), curve? }]`, up to 64, going round from the last to the first | Modulators on any setting | L |
 | Automation of every parameter, clip envelopes | In the engine: Arrangement automation of volume, pan, sends, Main and effect settings (curves, overrides); clip envelopes of volume, pan, sends, effect settings (`fx:<effect id>:<setting>`, the setting itself while the clip plays, over its automation) and an audio clip's transposition (`transpose`, added to its own transpose, 27.2.2); unlinked envelopes (`unlinked: { <name>: { start, end } }`, each round its own loop from the clip's start). The window draws an audio clip's envelopes under its waveform, Transposition among them | Unlinking an audio clip's envelope in the window | M |
@@ -103,7 +103,7 @@ and XL needs a new foundation first (named under "Shaping Music" below).
 | Meters on every track and the master | None | `LevelMeter` in the library (have) | S to M |
 | Master track with its own effects | The engine plays `main` (effects, then level; 0.8 when unset) | Main in the format and the Mixer | M (format) |
 | Return tracks and sends | The engine plays `returns` (up to 12) and each track's post-fader `sends` | Returns and sends in the format and the Mixer | M (format) |
-| A mixer view | None | Mixer, in Session and as a panel in Arrange | M (library `Mixer` exists) |
+| A mixer view | The Mixer panel, apart from the Clip and Devices panel so both show at once (Live 12 manual, 18.1) | A mixer section under Session's grid | M (library `Mixer` exists) |
 | Freeze and flatten | Freeze in the engine: a track's instrument, clips and effects rendered to Samples/Processed/Freeze and played in their place in Arrange, and each Session clip two times round (`<track> Freeze Clip <n>.wav`, kept as `frozen.slots` by slot) played in its place in Session, its volume, pan and sends still live (Live 12 manual, 38.1.4 "Track Freeze") | The window's Freeze/Unfreeze keeping `frozen.slots`; flatten | S |
 | Latency compensation, track delay | Not needed yet | Comes with the engine | — |
 
@@ -169,8 +169,13 @@ How Live lays it out, and what Music takes from it:
   a volume control.
 - Enter or a double-click puts a sound on the chosen track when the kinds match, else on a new track, and adds an
   effect to the chosen track.
+- Drag (Live 12 manual, 23.2 "Using Devices", 18.2 "Audio and MIDI Tracks"): a result dragged onto a track's title,
+  its Session column or its Device View adds an effect to the end of its chain or puts the instrument or sound on it;
+  dropped after the tracks (under Arrange's, or beside Session's) it makes a new track, an audio track for an effect.
+  A device dragged by its title from the Device View onto another track moves there with its automation, or with Ctrl
+  is copied (Ctrl as for clips; the manual names no key for this); after the tracks it gets a track of its own.
 
-**Still to come from the plan below:** drag onto a track, Q from the Devices tab, Ctrl+[ and Ctrl+], workspace folders as
+**Still to come from the plan below:** dropping a device between two others in a chain, Q from the Devices tab, Ctrl+[ and Ctrl+], workspace folders as
 Places, Clips, and the side-by-side layout when the dock is wide.
 
 **First cut as planned:**
@@ -268,8 +273,10 @@ owns its panels, and Mobius stays docked on the right.
   (elsewhere Tab still moves the focus). Alt+1 and Alt+2 always switch. In Session, a mixer strip under the grid is
   part of the content.
 - **Bottom: Detail** has two tabs. **Clip** shows the notes of a MIDI clip or the waveform (with warp markers) of an
-  audio clip. **Devices** shows the chain. Shift+Tab switches between them. **Mixer** is a third tab in the same dock,
-  with its own key.
+  audio clip. **Devices** shows the chain. Shift+Tab switches between them. **Mixer** is a panel of its own (Live 12
+  manual, 18.1: the mixer is a section of the views, apart from the Clip and Device Views), so it shows beside the
+  Clip or Devices panel rather than as a tab behind it, with its own key (Ctrl+Alt+M). Ctrl+Alt+3 and Ctrl+Alt+4 open
+  the Clip and Device Views (23.1).
 - **Foot: the info bar** (`infoBar: true`). It shows key hints, and what a control does while the pointer is over it.
 - **Top bar.** The tools start right after the title, in this order: the Session/Arrange switch, play, stop and
   record, tempo with tap, and metre. When the bar is narrow, count-in, follow, loop and the metronome fold into ⋯

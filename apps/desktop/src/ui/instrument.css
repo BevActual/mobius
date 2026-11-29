@@ -122,6 +122,9 @@
   font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--ink);
 }
 .ui-device-head:has(.ui-device-lead) .ui-device-title { flex: 0 1 auto; }
+/* A title that can be dragged out of its chain (to another track): it shows it can be picked up. */
+.ui-device-title[data-draggable] { cursor: grab; }
+.ui-device-title[data-draggable]:active { cursor: grabbing; }
 .ui-device-lead { display: inline-flex; flex: 1; align-items: center; min-width: 0; }
 .ui-device-actions { display: inline-flex; align-items: center; gap: var(--sp-1); }
 .ui-device-head .ui-device-grip, .ui-device-head .ui-device-fold {

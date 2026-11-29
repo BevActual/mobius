@@ -270,6 +270,17 @@ export function effectText(kind: EffectKind, k: string, v: number): string {
     return secs(v);
   }
   if (kind === 'saturator' && (k === 'drive' || k === 'output')) return db(v);
+  if (kind === 'echo') {
+    if (k === 'input' || k === 'output') return db(v);
+    if (k === 'gateThreshold' || k === 'duckThreshold') return `${v < 0 ? '−' : ''}${Math.abs(Math.round(v))} dB`;
+    if (k === 'gateRelease' || k === 'duckRelease') return secs(v);
+    if (k === 'leftMs' || k === 'rightMs') return v >= 1000 ? `${(v / 1000).toFixed(2)} s` : `${Math.round(v)} ms`;
+    if (k === 'hp' || k === 'lp') return hz(v);
+    if (k === 'freq') return `${v < 10 ? v.toFixed(2) : v.toFixed(1)} Hz`;
+    if (k === 'rate') return v >= 16 && v % 16 === 0 ? `${v / 16} ${v === 16 ? 'bar' : 'bars'}` : `${Number(v.toFixed(2))}/16`;
+    if (k === 'phase') return `${Math.round(v)}°`;
+    if (k === 'leftOffset' || k === 'rightOffset') return `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.round(Math.abs(v) * 100)}%`;
+  }
   if (kind === 'drumbuss') {
     if (k === 'trim' || k === 'output') return db(v);
     if (k === 'freq') return `${Math.round(v)} Hz`;

@@ -1,4 +1,4 @@
-import { createContext, useContext, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode, type WheelEvent } from 'react';
+import { createContext, useContext, useRef, useState, type DragEvent, type KeyboardEvent, type PointerEvent, type ReactNode, type WheelEvent } from 'react';
 import { Switch } from './Switch';
 import { fromPosition, logNudge, toPosition, useGlideMany } from './Slider';
 import { ARROW, HandleDot, clamp, hertzLabel, useGraphDrag, type Handle } from './Instrument';
@@ -15,26 +15,28 @@ import { afterPaint } from './frame';
 
 /* ---------------------------------------------------------------------------------------------------- Device chain */
 
-const Chain = createContext<{ move: (from: number, to: number) => void; count: number; row: () => HTMLElement | null; vertical: boolean } | null>(null);
+const Chain = createContext<{ move: (from: number, to: number) => void; count: number; row: () => HTMLElement | null; vertical: boolean; dragOut?: (index: number, e: DragEvent<HTMLElement>) => void } | null>(null);
 
 /**
  * A device chain: devices in the order sound passes through them, left to right, or top to bottom with
  * `orientation="vertical"` (a narrow side panel). `onMove(from, to)` reorders; the chain draws nothing of its own beyond
- * the row, and scrolls along its length when the devices don't fit.
+ * the row, and scrolls along its length when the devices don't fit. With `onDragOut`, each device's title can be dragged
+ * out of the chain (to another track, say): it is called on the drag's start to put the device's data on it.
  */
-export function DeviceChain({ label, count, onMove, orientation = 'horizontal', children, className }: {
+export function DeviceChain({ label, count, onMove, onDragOut, orientation = 'horizontal', children, className }: {
   label: string;
   /** Sideways (default) or stacked, for a panel too narrow for devices side by side. */
   orientation?: 'horizontal' | 'vertical';
   /** How many devices are in it (for the grips' keys and names). */
   count: number;
   onMove: (from: number, to: number) => void;
+  onDragOut?: (index: number, e: DragEvent<HTMLElement>) => void;
   children: ReactNode;
   className?: string;
 }) {
   const row = useRef<HTMLDivElement>(null);
   return (
-    <Chain.Provider value={{ move: onMove, count, row: () => row.current, vertical: orientation === 'vertical' }}>
+    <Chain.Provider value={{ move: onMove, count, row: () => row.current, vertical: orientation === 'vertical', ...(onDragOut ? { dragOut: onDragOut } : {}) }}>
       <div ref={row} className={className ? `ui-chain ${className}` : 'ui-chain'} role="list" aria-label={label} data-orientation={orientation === 'vertical' ? 'vertical' : undefined}>{children}</div>
     </Chain.Provider>
   );
@@ -127,7 +129,9 @@ export function DeviceFrame({ title, index, on, onToggle, collapsed, onCollapse,
           </button>
         )}
         <Switch label={`${title} on`} hideLabel checked={on} onChange={onToggle} />
-        <h3 className="ui-device-title">{title}</h3>
+        {chain?.dragOut
+          ? <h3 className="ui-device-title" draggable data-draggable title={`Drag ${title} by its title onto another track to move it there (Ctrl copies)`} onDragStart={(e) => chain.dragOut?.(index, e)}>{title}</h3>
+          : <h3 className="ui-device-title">{title}</h3>}
         {lead && <span className="ui-device-lead">{lead}</span>}
         {actions && <span className="ui-device-actions">{actions}</span>}
         {onCollapse && (
