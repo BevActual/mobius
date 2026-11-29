@@ -299,6 +299,10 @@ links, then checked against this repo.
    from Claude Code, Codex and others.
    - Take: "Add from a repository" in the Store, scanned and shown before it is kept.
    - Take: an import of Abilities from `~/.claude/skills` and `~/.hermes/skills`, all on this computer.
+   - Built (29 November 2026, `crates/mobius-host/src/skills_found.rs`): Abilities › Skills › **From other agents…**
+     lists the skills in Claude Code's, Codex's and Hermes's folders, each with what it is for and **Bring in**. Links are
+     never followed, and each is scanned as a code project's rules are: one that tries to steer Mobius, or has no name
+     or description, says why and cannot come in. Nothing in one runs until Mobius is asked for it.
 5. **Specialists working in parallel.** Hermes's `delegate_task` runs up to ten child agents, each with its own tools
    and a depth limit. ([delegation](https://hermes-agent.nousresearch.com/docs/user-guide/features/delegation))
    - Mobius has none yet.

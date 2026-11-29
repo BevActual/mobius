@@ -479,6 +479,8 @@ export function createTauriBridge(): MobiusBridge {
       install: (text) => call('skills', 'install', [text], () => ({ ok: false as const, message: 'Skills is not available.' })),
       restore: (name, version) => call('skills', 'restore', [name, version], () => ({ ok: false as const, message: 'Skills is not available.' })),
       remove: (name) => call('skills', 'remove', [name], () => ({ ok: false as const, message: 'Skills is not available.' })),
+      found: () => call('skills', 'found', [], () => []),
+      bringIn: (from, folder) => call('skills', 'bringIn', [from, folder], () => ({ ok: false as const, message: 'Skills is not available.' })),
       onChanged: (listener) => on<{ name: string | null; by: string }>('mobius:skills-changed', listener),
     },
     photos: {

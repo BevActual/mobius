@@ -7,6 +7,7 @@ import { lineDiff } from './code-view';
 import { parseSkill, writeSkill, type Skill } from './skill-format';
 import { useFileReview } from './useFileReview';
 import type { SkillsState } from './useSkills';
+import type { FoundSkill } from '@mobius/shared';
 import { ReviewActions, WhyThis } from './ReviewBar';
 
 /**
@@ -43,6 +44,60 @@ export function InstallDialog({ text, skills, onClose }: { text: string; skills:
         <div className="camera-actions">
           <button type="button" className="btn" onClick={onClose}>Cancel</button>
           {valid && <button type="button" className="btn primary" onClick={() => void install()}>Install</button>}
+        </div>
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
+/**
+ * Skills other agents keep on this computer (Claude Code, Codex, Hermes), in the same SKILL.md shape: each with what it
+ * is for and Bring in. One that tries to steer Mobius, or does not say what it is, says why and cannot come in. Nothing
+ * runs when one comes in; Mobius follows it only when asked.
+ */
+export function BringInDialog({ onClose }: { onClose: () => void }) {
+  const [found, setFound] = useState<FoundSkill[] | null>(null);
+  const [brought, setBrought] = useState<ReadonlySet<string>>(new Set());
+  const [problem, setProblem] = useState<string | null>(null);
+  useEffect(() => {
+    void window.mobius.skills?.found?.().then((r) => setFound(Array.isArray(r) ? r : [])).catch(() => setFound([]));
+  }, []);
+  const key = (f: FoundSkill) => `${f.from}/${f.folder}`;
+  const bring = async (f: FoundSkill) => {
+    const made = await window.mobius.skills?.bringIn?.(f.from, f.folder);
+    if (!made || 'ok' in made) { setProblem(made && 'message' in made ? made.message : 'That skill could not be brought in.'); return; }
+    setProblem(null);
+    setBrought((was) => new Set([...was, key(f)]));
+  };
+  return createPortal(
+    <div className="cal-modal-layer skill-install-layer" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="camera-dialog skill-bring" role="dialog" aria-modal="true" aria-label="Skills on this computer">
+        <h2>Skills on this computer</h2>
+        <p className="camera-note">Other agents keep skills in the same shape. Bring one in to make it an Ability; nothing in it runs until you ask Mobius for it.</p>
+        {found === null ? <p className="camera-note">Looking…</p> : found.length === 0 ? (
+          <p className="camera-note">No skills found from Claude Code, Codex or Hermes.</p>
+        ) : (
+          <ul role="list" className="skill-bring-list" aria-label="Skills found">
+            {found.map((f) => {
+              const done = brought.has(key(f));
+              return (
+                <li key={key(f)} className="skill-bring-row" aria-label={`${f.name}, from ${f.from}`}>
+                  <span className="skill-bring-text">
+                    <span className="skill-bring-name">/{f.name} <span className="skill-bring-from">· {f.from}</span></span>
+                    <span className="skill-bring-sub">{f.problem ? `Can't bring in: ${f.problem}.` : f.description}</span>
+                  </span>
+                  {f.problem ? null : done ? <span className="skill-bring-state">Brought in</span> : f.here ? <span className="skill-bring-state">In Abilities</span> : (
+                    <button type="button" className="btn" onClick={() => void bring(f)}>Bring in</button>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        {problem && <p className="tasks-message" role="alert">{problem}</p>}
+        <div className="camera-actions">
+          <button type="button" className="btn primary" onClick={onClose}>Done</button>
         </div>
       </div>
     </div>,
