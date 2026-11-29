@@ -1,0 +1,243 @@
+# mobius-sound: making sounds and loops on this computer (docs/design/sample-generation.md, step 2). Two servers,
+# built here from pinned source and never from their authors' prebuilt binaries:
+#   - ace-server from acestep.cpp (MIT), for ACE-Step 1.5 loops, parts and songs;
+#   - moss-tts-server from openmoss (Apache-2.0), for MOSS-SoundEffect v2 one-shots and foley.
+# Both run on GGML (MIT); openmoss hosts its text encoder through llama.cpp (MIT). No Python anywhere.
+#
+# A pull request that changes this workflow builds everything: the CPU build on Linux, which runs both servers once,
+# and the CUDA and Vulkan builds on Windows. Run it by hand (Actions > Sound > Run workflow) to sign the Windows
+# builds and publish them as a prerelease that is never Latest. Each publish waits for Andrew's word, as voice-x.y.z
+# does. The CUDA build uses CUDA 12.4, so it runs with the cudart-llama-bin-win-cuda-12.4 runtime that Mobius already
+# downloads for llama.cpp (crates/mobius-runtime/src/engine.rs). NVIDIA's libraries are not redistributed here.
+name: Sound
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/sound.yml
+      - scripts/sound-sources.sh
+
+permissions:
+  contents: read
+
+env:
+  SOUND_VERSION: 0.1.0
+  # Pinned source commits (read 2026-11-29). Moving one is a change to this file, so it builds again on its pull request.
+  ACESTEP_REPO: ServeurpersoCom/acestep.cpp
+  ACESTEP_SHA: 973517be024ff8b6bbd50e0adc9e308ab2ed71b3
+  OPENMOSS_REPO: pwilkin/openmoss
+  OPENMOSS_SHA: bfb1f465e0a86fb5a52bbf93e67ceba4b7d0b4e1
+  CUDA_VERSION: 12.4.1
+  VULKAN_VERSION: 1.4.313.2
+
+jobs:
+  cpu:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - name: Fetch the pinned sources
+        run: bash scripts/sound-sources.sh "$RUNNER_TEMP/src"
+      - name: Build both on the CPU
+        working-directory: ${{ runner.temp }}/src
+        run: |
+          cmake -S ace -B ace/build -DCMAKE_BUILD_TYPE=Release -DGGML_NATIVE=OFF
+          cmake --build ace/build -j "$(nproc)" --target ace-server
+          cmake -S moss -B moss/build -DCMAKE_BUILD_TYPE=Release -DGGML_NATIVE=OFF
+          cmake --build moss/build -j "$(nproc)" --target moss-tts-server
+      - name: Start each once
+        working-directory: ${{ runner.temp }}/src
+        run: |
+          # moss-tts-server says how it is used (on stderr) and exits cleanly.
+          moss/build/moss-tts-server --help > moss-help.txt 2>&1
+          grep -q -- '--model' moss-help.txt
+          # ace-server runs, looks in its models folder and says plainly that there is nothing there. Starting it with
+          # a model and making a take is step 3's, once the models are downloaded (docs/design/sample-generation.md).
+          mkdir -p empty
+          if ace/build/ace-server --models "$PWD/empty" --host 127.0.0.1 --port 18321 > ace.log 2>&1; then
+            cat ace.log; echo "ace-server started with no models"; exit 1
+          fi
+          cat ace.log
+          grep -q 'no GGUF models found' ace.log
+
+  windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        backend: [cuda, vulkan]
+    runs-on: windows-2022
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v5
+      - name: Fetch the pinned sources
+        shell: bash
+        run: bash scripts/sound-sources.sh "$RUNNER_TEMP/src"
+
+      - name: Install CUDA ${{ env.CUDA_VERSION }}
+        if: ${{ matrix.backend == 'cuda' }}
+        shell: pwsh
+        run: |
+          $v = $env:CUDA_VERSION; $mm = ($v -split '\.')[0..1] -join '.'
+          $installer = "$env:RUNNER_TEMP\cuda.exe"
+          curl.exe -sSfL -o $installer "https://developer.download.nvidia.com/compute/cuda/$v/network_installers/cuda_${v}_windows_network.exe"
+          $parts = 'nvcc', 'cudart', 'cublas', 'cublas_dev', 'thrust', 'visual_studio_integration' | ForEach-Object { "${_}_$mm" }
+          $p = Start-Process -FilePath $installer -ArgumentList (@('-s') + $parts) -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "The CUDA installer exited with $($p.ExitCode)" }
+          $cuda = "C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v$mm"
+          if (-not (Test-Path "$cuda\bin\nvcc.exe")) { throw "nvcc is not in $cuda" }
+          # MSBuild's CUDA targets look for CUDA_PATH_V12_4 (as the full installer sets), and CMake is told the toolset.
+          "CUDA_PATH=$cuda" >> $env:GITHUB_ENV
+          "CUDA_PATH_V$($mm -replace '\.', '_')=$cuda" >> $env:GITHUB_ENV
+          "CUDA_TOOLSET=cuda=$cuda" >> $env:GITHUB_ENV
+          "$cuda\bin" >> $env:GITHUB_PATH
+      - name: Install the Vulkan SDK ${{ env.VULKAN_VERSION }}
+        if: ${{ matrix.backend == 'vulkan' }}
+        shell: pwsh
+        run: |
+          $v = $env:VULKAN_VERSION
+          $installer = "$env:RUNNER_TEMP\vulkan.exe"
+          curl.exe -sSfL -o $installer "https://sdk.lunarg.com/sdk/download/$v/windows/vulkansdk-windows-X64-$v.exe"
+          & $installer --root "C:\VulkanSDK\$v" --accept-licenses --default-answer --confirm-command install
+          if (-not (Test-Path "C:\VulkanSDK\$v\Bin\glslc.exe")) { throw "glslc is not in C:\VulkanSDK\$v\Bin" }
+          "VULKAN_SDK=C:\VulkanSDK\$v" >> $env:GITHUB_ENV
+          "C:\VulkanSDK\$v\Bin" >> $env:GITHUB_PATH
+
+      - name: Build both
+        shell: bash
+        working-directory: ${{ runner.temp }}/src
+        run: |
+          if [ "${{ matrix.backend }}" = cuda ]; then
+            # CUDA 12.4 predates the runner's newest MSVC; the compiler is told it may use it.
+            flags=(-T "$CUDA_TOOLSET" -DGGML_CUDA=ON "-DCMAKE_CUDA_FLAGS=-allow-unsupported-compiler")
+          else
+            flags=(-DGGML_VULKAN=ON)
+          fi
+          cmake -S ace -B ace/build -DGGML_NATIVE=OFF "${flags[@]}"
+          cmake --build ace/build --config Release -j 4 --target ace-server
+          cmake -S moss -B moss/build -DGGML_NATIVE=OFF "${flags[@]}"
+          cmake --build moss/build --config Release -j 4 --target moss-tts-server
+
+      # Each server with the libraries it was built against, in a folder of its own (each has its own ggml), and the
+      # licences of everything in it.
+      - name: Gather it
+        shell: bash
+        working-directory: ${{ runner.temp }}/src
+        run: |
+          out="$RUNNER_TEMP/pack"
+          mkdir -p "$out/ace" "$out/moss"
+          find ace/build -path '*Release*' \( -name 'ace-server.exe' -o -name '*.dll' \) -exec cp {} "$out/ace/" \;
+          find moss/build -path '*Release*' \( -name 'moss-tts-server.exe' -o -name '*.dll' \) -exec cp {} "$out/moss/" \;
+          test -f "$out/ace/ace-server.exe" && test -f "$out/moss/moss-tts-server.exe"
+          cp ace/LICENSE "$out/LICENSE-acestep.cpp.txt"
+          cp ace/ggml/LICENSE "$out/LICENSE-ggml.txt"
+          cp ace/vendor/cpp-httplib/LICENSE "$out/LICENSE-cpp-httplib.txt"
+          cp moss/LICENSE "$out/LICENSE-openmoss.txt"
+          cp moss/third_party/llama.cpp/LICENSE "$out/LICENSE-llama.cpp.txt"
+          printf 'acestep.cpp %s\nopenmoss %s\nbackend %s\n' "$ACESTEP_SHA" "$OPENMOSS_SHA" "${{ matrix.backend }}" > "$out/SOURCES.txt"
+          ls -laR "$out"
+      - uses: actions/upload-artifact@v5
+        with:
+          name: sound-windows-${{ matrix.backend }}
+          path: ${{ runner.temp }}/pack
+          retention-days: 7
+
+  sign:
+    if: ${{ github.event_name == 'workflow_dispatch' }}
+    needs: [cpu, windows]
+    strategy:
+      fail-fast: true
+      matrix:
+        backend: [cuda, vulkan]
+    runs-on: windows-2022
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      # Signing in to Azure through OpenID Connect.
+      id-token: write
+    # Azure trusts this environment for signing (as the release and voice workflows).
+    environment: release
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          name: sound-windows-${{ matrix.backend }}
+          path: pack
+      - name: Find the programs and libraries
+        id: programs
+        shell: pwsh
+        run: |
+          $files = @(Get-ChildItem pack -Recurse -Include '*.exe', '*.dll' | ForEach-Object FullName)
+          if ($files.Count -lt 4) { throw "Expected both servers and their libraries, found: $($files -join ', ')" }
+          "files=$($files -join ',')" >> $env:GITHUB_OUTPUT
+      - name: Sign in to Azure
+        if: ${{ vars.AZURE_SIGNING_ACCOUNT != '' }}
+        uses: azure/login@v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Sign them
+        if: ${{ vars.AZURE_SIGNING_ACCOUNT != '' }}
+        uses: azure/artifact-signing-action@v2
+        with:
+          endpoint: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.AZURE_CERTIFICATE_PROFILE }}
+          files: ${{ steps.programs.outputs.files }}
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+          description: Mobius
+          description-url: https://github.com/${{ github.repository }}
+      - name: Check the signatures
+        if: ${{ vars.AZURE_SIGNING_ACCOUNT != '' }}
+        shell: pwsh
+        env:
+          FILES: ${{ steps.programs.outputs.files }}
+        run: |
+          foreach ($file in $env:FILES -split ',') {
+            $check = Get-AuthenticodeSignature $file
+            if ($check.Status -ne 'Valid') { throw "$file does not verify: $($check.Status) $($check.StatusMessage)" }
+            Write-Host "$(Split-Path $file -Leaf): signed by $($check.SignerCertificate.Subject)"
+          }
+      - name: Pack it
+        id: pack
+        shell: pwsh
+        run: |
+          $name = "mobius-sound-$env:SOUND_VERSION-windows-x64-${{ matrix.backend }}.zip"
+          Compress-Archive -Path pack\* -DestinationPath $name
+          Write-Host "SHA-256 ${name}: $((Get-FileHash $name -Algorithm SHA256).Hash.ToLower())"
+          "name=$name" >> $env:GITHUB_OUTPUT
+      - uses: actions/upload-artifact@v5
+        with:
+          name: ${{ steps.pack.outputs.name }}
+          path: ${{ steps.pack.outputs.name }}
+          retention-days: 7
+
+  publish:
+    needs: sign
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          pattern: mobius-sound-*
+          path: out
+          merge-multiple: true
+      - name: Publish as a prerelease that is never Latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="sound-$SOUND_VERSION"
+          cd out
+          sha256sum *
+          notes="mobius-sound $SOUND_VERSION: making sounds and loops on this computer. ace-server from acestep.cpp (MIT, https://github.com/$ACESTEP_REPO, commit $ACESTEP_SHA) for ACE-Step 1.5, and moss-tts-server from openmoss (Apache-2.0, https://github.com/$OPENMOSS_REPO, commit $OPENMOSS_SHA) for MOSS-SoundEffect v2, both on GGML (MIT) with llama.cpp (MIT) and cpp-httplib (MIT). Built from those commits by this repository's Sound workflow and signed by Mobius. The CUDA build needs NVIDIA's CUDA 12.4 runtime, which Mobius fetches as it does for llama.cpp. Models are not included. Each licence is inside, as LICENSE-*.txt. Mobius checks each file against the SHA-256 pinned in its own build.
+
+          $(sha256sum *)"
+          if gh release view "$tag" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release upload "$tag" -R "$GITHUB_REPOSITORY" --clobber *
+            gh release edit "$tag" -R "$GITHUB_REPOSITORY" --prerelease --latest=false --notes "$notes"
+          else
+            gh release create "$tag" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false --title "Sound: mobius-sound $SOUND_VERSION" --notes "$notes" *
+          fi
