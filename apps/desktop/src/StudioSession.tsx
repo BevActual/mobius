@@ -14,11 +14,12 @@ import { CLIP_DRAG } from './studio-moves';
 const PLAY = <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 5l8 5-8 5z" /></svg>;
 const ADD = <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4.5v11M4.5 10h11" /></svg>;
 const STOP = <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="6" y="6" width="8" height="8" rx="1" /></svg>;
+const RECORD = <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="4.5" /></svg>;
 const TEMPO = <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7.5 16.5h5l-1.8-12h-1.4zM10 12.5l3.5-6" /></svg>;
 const CLEAR = <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 6l8 8M14 6l-8 8" /></svg>;
 const UNITS = SIGNATURE_UNITS.map((u) => ({ value: String(u), label: String(u) }));
 
-export function SessionGrid({ song, selected, chosen, playing, queued, beat, onSelect, onChoose, onCreate, onLaunch, onLaunchScene, onStopAll, onSceneName, onAddScene, onClipMenu, onDropClip, dropDevice, sceneTempo = false, onSceneTempo, onSceneSetting }: {
+export function SessionGrid({ song, selected, chosen, playing, queued, beat, onSelect, onChoose, onCreate, onLaunch, onLaunchScene, onStopAll, onSceneName, onAddScene, onClipMenu, onDropClip, dropDevice, armed = null, take = null, onRecord, sceneTempo = false, onSceneTempo, onSceneSetting }: {
   song: Song;
   selected: string | null;
   /** The chosen clip's slot on the selected track, shown in the bottom area. */
@@ -38,6 +39,11 @@ export function SessionGrid({ song, selected, chosen, playing, queued, beat, onS
   onClipMenu: (trackId: string, slot: number, x: number, y: number) => void;
   /** A clip dragged onto a slot: moved there, or copied with Ctrl held (Live 12, 7.4). */
   onDropClip: (from: { trackId: string; slot: number }, to: { trackId: string; slot: number }, copy: boolean) => void;
+  /** The armed track (a MIDI track chosen): its empty slots get a Clip Record button (Live 12, 19.3.2). */
+  armed?: string | null;
+  /** The slot a take is going into, shown recording. */
+  take?: { trackId: string; slot: number; overdub: boolean } | null;
+  onRecord?: (trackId: string, slot: number) => void;
   /** Where a Browser item or a device can be dropped: on a track's column, or (null) in the space after the tracks for a new one (Live 12, 18.2). */
   dropDevice?: (trackId: string | null) => { onDragOver: (e: DragEvent<HTMLElement>) => void; onDrop: (e: DragEvent<HTMLElement>) => void };
   /** Whether the scenes show their tempo and time signature controls (Live 12, 7.2.1: hidden until revealed). */
@@ -87,6 +93,7 @@ export function SessionGrid({ song, selected, chosen, playing, queued, beat, onS
             if (!clip) {
               return (
                 <div key={t.id} role="gridcell" className="studio-slot" style={style} {...dropOn(t.id, i)}>
+                  {armed === t.id && onRecord && <IconButton className="studio-clip-launch studio-clip-record" label={`Record into ${t.name}, scene ${sceneName(song, i)}`} title="Record a new clip here: play it with the computer keyboard, then press its Launch button to loop it" icon={RECORD} onClick={() => onRecord(t.id, i)} />}
                   <button type="button" className="studio-slot-empty" aria-label={`New clip on ${t.name}, scene ${sceneName(song, i)}`} title="New clip" onClick={() => onCreate(t.id, i)} />
                 </div>
               );
@@ -94,10 +101,11 @@ export function SessionGrid({ song, selected, chosen, playing, queued, beat, onS
             const length = clip.bars * barBeats(song);
             const round = on && now ? (((beat - now.start) % length) + length) % length / length : 0;
             const isChosen = selected === t.id && chosen === i;
+            const taking = take?.trackId === t.id && take.slot === i;
             return (
-              <div key={t.id} role="gridcell" className="studio-slot" style={style} data-playing={on || undefined} data-queued={waiting || undefined} aria-selected={isChosen} {...dropOn(t.id, i)}
+              <div key={t.id} role="gridcell" className="studio-slot" style={style} data-playing={on || undefined} data-recording={taking || undefined} data-queued={waiting || undefined} aria-selected={isChosen} {...dropOn(t.id, i)}
                 onContextMenu={(e: ReactMouseEvent) => { e.preventDefault(); onClipMenu(t.id, i, e.clientX, e.clientY); }}>
-                <IconButton className="studio-clip-launch" label={`Launch ${clip.name}, scene ${sceneName(song, i)}`} pressed={on} title={on ? 'Playing: launch again to start it over' : 'Launch: starts on the next bar'} icon={PLAY} onClick={() => onLaunch(t.id, i)} />
+                <IconButton className="studio-clip-launch" label={`Launch ${clip.name}, scene ${sceneName(song, i)}`} pressed={on} title={taking ? (take!.overdub ? 'Overdubbing: what you play goes into the loop. Press Session Record to stop' : 'Recording: press to stop and loop what you played') : on ? 'Playing: launch again to start it over' : 'Launch: starts on the next bar'} icon={PLAY} onClick={() => onLaunch(t.id, i)} />
                 <button type="button" className="studio-clip-body" aria-label={`${clip.name}, ${clip.bars} ${clip.bars === 1 ? 'bar' : 'bars'}${clip.follow ? `, then ${FOLLOW_NAMES[clip.follow.a]}` : ''}`} aria-pressed={isChosen} onClick={() => onChoose(t.id, i)}
                   draggable onDragStart={(e) => { e.dataTransfer.setData(CLIP_DRAG, JSON.stringify({ trackId: t.id, slot: i })); e.dataTransfer.effectAllowed = 'copyMove'; }}>
                   <span className="studio-clip-name">{clip.name}</span>

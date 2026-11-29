@@ -10,6 +10,7 @@ import { AudioClipDetail } from './studio-audio-clip';
 import { SAMPLE_DRAG, SampleSlot, sampleName, withFile } from './StudioSample';
 import { pressKey, soundInputs, chooseInput, armKeys, countIn, engineOn, engineReady, loadSong, onTake, play, recordInput, takeClip, type ArmHeard, playSession, previewOn, watchDevice, type Player, type SessionPlayer, type SessionPlaying, type SessionQueued } from './studio-engine';
 import { SessionGrid } from './StudioSession';
+import { finishSessionTake, recordsNotes, sessionRecordTarget, startSessionTake, takeNote, type SessionTake } from './studio-session-record';
 import { DEVICE_DRAG, LIBRARY_DRAG, dropLibraryItem, libraryItem, moveDevice, readDeviceDrag } from './studio-device-drops';
 import { addLocator, locatorName, loopToNext, moveLocator, nextLocator, previousLocator, removeLocator, renameLocator } from './studio-locators';
 import { CLIP_DRAG, consolidateToScene, copyToSession, hearJam, moveSlot, placeInArrange, startJam, writeJam, type Jam } from './studio-moves';
@@ -1377,6 +1378,10 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
   const jam = useRef<Jam | null>(null);
   const [jamming, setJamming] = useState(false);
   const endJam = useRef<() => void>(() => {});
+  // A take going into a Session slot (Live 12, 19.3.2 and 19.3.3): a new clip recording, or an overdub of a playing one.
+  const [sessionTake, setSessionTake] = useState<(SessionTake & { tag: string }) | null>(null);
+  const takeNow = useRef<(SessionTake & { tag: string }) | null>(null);
+  const endTake = useRef<() => void>(() => {});
   /** The scene launched last whose follow action is waiting (Live 12, 16.7): its slot, and the beat to ask for it. */
   const sceneRun = useRef<{ slot: number; ask: number } | null>(null);
   const fireScene = useRef<(slot: number) => void>(() => {});
@@ -1389,6 +1394,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
   }, [beat]);
   const stop = useCallback(() => {
     endJam.current();
+    endTake.current();
     counting.current?.stop(); counting.current = null;
     finishAll.current?.();
     setRecording(false);
@@ -1399,11 +1405,11 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
     setPlaying(false);
   }, []);
   /** Starts the Session view's clock, with any clips to launch on its first beat. */
-  const startSession = useCallback((launches: SessionQueued = {}) => {
-    if (!song) return;
+  const startSession = useCallback((launches: SessionQueued = {}, from: Song | null = song) => {
+    if (!from) return;
     player.current?.stop(); player.current = null;
     session.current?.stop();
-    session.current = playSession(song, click, launches);
+    session.current = playSession(from, click, launches);
     setBeat(0);
     setPlaying(true);
   }, [song, click]);
@@ -1432,6 +1438,54 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
     const at = session.current?.beat() ?? beat;
     hearJam(j, song, session.current?.playing() ?? {}, at);
     change((s) => { writeJam(s, j, at); });
+  };
+  /** Starts a take into slot `slot` of the armed track: a new clip there, launched (with the Session's clock started if
+   *  need be), or an overdub of the clip it plays. The computer keyboard comes on to play it. */
+  const beginTake = (slot: number, overdub: boolean) => {
+    if (!song || !track || !recordsNotes(track)) return;
+    endTake.current();
+    const tag = `record:session:${Date.now()}`;
+    if (!overdub) {
+      const next = structuredClone(song);
+      if (!startSessionTake(next, track.id, slot)) return;
+      change((s) => { startSessionTake(s, track.id, slot); }, tag);
+      if (session.current) { session.current.update(next); session.current.launch(track.id, slot); }
+      else startSession({ [track.id]: slot }, next);
+    }
+    const take = { trackId: track.id, slot, overdub, tag };
+    takeNow.current = take;
+    setSessionTake(take);
+    setClipAt(slot);
+    setKeyboard(true);
+    page.current?.focus();
+  };
+  endTake.current = () => {
+    const take = takeNow.current;
+    if (!take) return;
+    takeNow.current = null;
+    setSessionTake(null);
+    const on = session.current?.playing()[take.trackId];
+    const now = session.current?.beat() ?? 0;
+    const played = on && on.slot === take.slot ? Math.max(0, now - on.start) : 0;
+    // Keys still held go in as they are now, in the same change as the clip's length.
+    const held = [...takeKeys.current.values()];
+    takeKeys.current.clear();
+    change((s) => {
+      const c = s.tracks.find((t) => t.id === take.trackId)?.slots?.[take.slot];
+      if (c && on && on.slot === take.slot) for (const h of held) { const n = takeNote(h, now, on.start, c.bars * barBeats(s), take.overdub); if (n) c.notes.push(n); }
+      c?.notes.sort((a, b) => a.start - b.start || a.pitch - b.pitch);
+      finishSessionTake(s, take, played);
+    }, take.tag);
+  };
+  /** Session Record (19.3.2, 19.3.3): records into a slot of the armed track, or overdubs the clip it plays; pressed again, back to playback. */
+  const sessionRecord = () => {
+    if (takeNow.current) { endTake.current(); return; }
+    if (!song) return;
+    if (!track || !recordsNotes(track)) { setExported({ text: track ? `${track.name} can’t record notes: choose a MIDI track to record into.` : 'Choose a MIDI track to record into.', kind: 'note' }); return; }
+    const on = session.current?.playing()[track.id];
+    const at = sessionRecordTarget(song, track.id, on ? on.slot : null, selected === track.id ? clipAt : null, sceneCount(song));
+    if (!at) { setExported({ text: `Every scene on ${track.name} has a clip.`, kind: 'note' }); return; }
+    beginTake(at.slot, at.overdub);
   };
   /** Arrangement Record in Session (F9): starts the Session's clock if need be, and lays what is launched into Arrange. */
   const recordJam = () => {
@@ -1762,6 +1816,9 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
   };
   const setClip = (id: string, slot: number, fn: (c: Clip) => void, tag = '') => setTrack(id, (t) => { const c = t.slots?.[slot]; if (c) fn(c); }, tag);
   const launch = (id: string, slot: number | null) => {
+    // The recording clip's Launch button goes from recording straight into loop playback (19.3.2).
+    const take = takeNow.current;
+    if (take && take.trackId === id) { endTake.current(); if (slot === take.slot) return; }
     if (session.current) session.current.launch(id, slot);
     else if (slot !== null) startSession({ [id]: slot });
   };
@@ -2199,6 +2256,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
       else previewOn(track, pitch, keyVelocity / 127, 0.45, track.pads?.[pitch]);
       setHeld((h) => new Map(h).set(k, pitch));
       if (recording && player.current) takeKeys.current.set(k, { pitch, start: player.current.beat(), velocity: keyVelocity / 127 });
+      else if (takeNow.current?.trackId === track.id && session.current) takeKeys.current.set(k, { pitch, start: session.current.beat(), velocity: keyVelocity / 127 });
     }
     return true;
   };
@@ -2206,6 +2264,16 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
     const held = takeKeys.current.get(k);
     if (!held) return;
     takeKeys.current.delete(k);
+    const into = takeNow.current;
+    if (into && session.current && song) {
+      // Into the Session clip: from where it started, round its loop when overdubbing.
+      const on = session.current.playing()[into.trackId];
+      const c = song.tracks.find((t) => t.id === into.trackId)?.slots?.[into.slot];
+      if (!on || on.slot !== into.slot || !c) return;
+      const note = takeNote(held, session.current.beat(), on.start, c.bars * barBeats(song), into.overdub);
+      if (note) setClip(into.trackId, into.slot, (x) => { x.notes = [...x.notes, note].sort((a, b) => a.start - b.start || a.pitch - b.pitch); }, into.tag);
+      return;
+    }
     const p = player.current;
     if (!p || !song) return;
     const note = recordedNote(held, p.beat(), cycleFor(song), song.bars * perBar);
@@ -2710,6 +2778,14 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
             loop={loop} onLoop={() => setLoop((l) => !l)} metronome={click} onMetronome={() => setClick((c) => !c)}
             keys={{ play: 'Space', stop: 'Enter', record: 'F9', loop: 'L', metronome: 'K' }} />
         </ToolbarItem>
+        {/* Session Record (Live 12, 19.3.2 and 19.3.3): into a slot of the armed track, or overdubbing the clip it plays. */}
+        {view === 'session' && (
+          <ToolbarItem priority="keep">
+            <IconButton className="studio-session-record" label="Session Record" pressed={!!sessionTake}
+              title={sessionTake ? (sessionTake.overdub ? 'Overdubbing: press to go back to playback' : 'Recording a new clip: press to loop what you played') : 'Session Record: record a new clip on the chosen track, or play over the clip it plays'}
+              icon={<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3.5" y="3.5" width="13" height="13" rx="2.5" /><circle cx="10" cy="10" r="3" /></svg>} onClick={sessionRecord} />
+          </ToolbarItem>
+        )}
         <span className="studio-sep" aria-hidden="true" />
         {/* One mono readout, as Live's control bar reads: position · tempo · metre · key. */}
         <ToolbarItem priority="keep">
@@ -2772,7 +2848,8 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
             <SessionGrid song={song} selected={track?.id ?? null} chosen={clipAt} playing={sessionNow.playing} queued={sessionNow.queued} beat={beat}
               onSelect={(id) => { setSelected(id); setClipAt(null); }} onChoose={chooseClip} onCreate={createClip} onLaunch={launch} onLaunchScene={launchScene} sceneTempo={sceneTempo} onSceneTempo={setSceneTempo} onSceneSetting={(slot, c) => change((s) => { setSceneSetting(s, slot, c); }, `scene-set:${slot}`)}
               onStopAll={stopAll} onSceneName={setSceneName} onAddScene={addScene} onClipMenu={clipMenu}
-              onDropClip={(from, to, copy) => change((s) => { moveSlot(s, from, to, copy); })} dropDevice={deviceDrop} />
+              onDropClip={(from, to, copy) => change((s) => { moveSlot(s, from, to, copy); })}
+              armed={track && recordsNotes(track) ? track.id : null} take={sessionTake} onRecord={(_, slot) => beginTake(slot, false)} dropDevice={deviceDrop} />
             {proposal && <div className="studio-float">{proposal}</div>}
           </>) : <>
           <div className="studio-ruler-row" data-locators={song.locators?.length ? true : undefined}>

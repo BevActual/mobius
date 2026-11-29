@@ -884,7 +884,7 @@ test('Record in Session lays what is launched into Arrange, each clip going roun
   await shell().getByRole('radio', { name: 'Session' }).click();
   const grid = shell().getByRole('grid', { name: 'Clips' });
   // Record starts the Session's clock; a clip launched then is heard into Arrange (Live 12, 7.5).
-  const rec = shell().getByRole('group', { name: 'Transport' }).getByRole('button', { name: 'Record' });
+  const rec = shell().getByRole('group', { name: 'Transport' }).getByRole('button', { name: 'Record', exact: true });
   await rec.click();
   await expect(rec).toHaveAttribute('aria-pressed', 'true');
   await grid.getByRole('button', { name: 'Launch Riff, scene 1' }).click();
@@ -901,6 +901,51 @@ test('Record in Session lays what is launched into Arrange, each clip going roun
   await shell().getByRole('radio', { name: 'Arrange' }).click();
   await shell().getByRole('slider', { name: 'Playhead' }).press('Control+z');
   await expect.poll(() => (saved().tracks[1]!.clips ?? []).some((c) => c.name === 'Riff')).toBe(false);
+});
+
+test('Recording into Session slots: a Clip Record button, its Launch button loops the take, and Session Record overdubs (Live 12, 19.3.2 and 19.3.3)', async () => {
+  fs.writeFileSync(file(), JSON.stringify({ ...SONG, tracks: [...SONG.tracks, BASS] }));
+  await start();
+  await resizeWindow(mobius!.app, 1600, 900);
+  await shell().getByRole('radio', { name: 'Session' }).click();
+  const grid = shell().getByRole('grid', { name: 'Clips' });
+  const slots = () => (saved().tracks[0] as { slots?: ({ bars: number; notes: { pitch: number; start: number }[] } | null)[] }).slots ?? [];
+  // The chosen MIDI track is armed: its empty slots carry Clip Record buttons; another track's do not.
+  await grid.getByRole('columnheader', { name: /Keys/ }).getByRole('button').click();
+  await expect(grid.getByRole('button', { name: 'Record into Bass, scene 1' })).toHaveCount(0);
+  await grid.getByRole('button', { name: 'Record into Keys, scene 2' }).click();
+  // The clip records at once, its Launch button red, and the computer keyboard plays it.
+  const launch = grid.getByRole('button', { name: 'Launch Keys, scene 2' });
+  await expect(launch).toHaveAttribute('aria-pressed', 'true', { timeout: 6000 });
+  await expect(grid.locator('.studio-slot[data-recording]')).toHaveCount(1);
+  await expect(shell().getByRole('button', { name: 'Session Record' })).toHaveAttribute('aria-pressed', 'true');
+  await shell().waitForTimeout(300);
+  await shell().keyboard.down('a');
+  await shell().waitForTimeout(250);
+  await shell().keyboard.up('a');
+  // Its Launch button goes from recording into loop playback: the clip keeps the bar it recorded, and plays on.
+  await launch.click();
+  await expect(grid.locator('.studio-slot[data-recording]')).toHaveCount(0);
+  await expect.poll(() => slots()[1]?.bars).toBe(1);
+  expect(slots()[1]!.notes.map((n) => n.pitch)).toEqual([60]);
+  await expect(launch).toHaveAttribute('aria-pressed', 'true');
+  // Session Record on the playing clip overdubs it: a note played goes into the loop; pressed again, back to playback.
+  const sessionRec = shell().getByRole('button', { name: 'Session Record' });
+  await sessionRec.click();
+  await expect(sessionRec).toHaveAttribute('aria-pressed', 'true');
+  await shell().keyboard.down('h');
+  await shell().waitForTimeout(250);
+  await shell().keyboard.up('h');
+  await sessionRec.click();
+  await expect(sessionRec).toHaveAttribute('aria-pressed', 'false');
+  await expect.poll(() => slots()[1]!.notes.map((n) => n.pitch).sort()).toEqual([60, 69]);
+  expect(slots()[1]!.bars).toBe(1);
+  expect(slots()[1]!.notes.every((n) => n.start >= 0 && n.start < 4)).toBe(true);
+  // Each take is one Undo.
+  await shell().getByRole('button', { name: 'Stop', exact: true }).click();
+  await shell().locator('.studio-page').focus();
+  await shell().keyboard.press('Control+z');
+  await expect.poll(() => slots()[1]!.notes.map((n) => n.pitch)).toEqual([60]);
 });
 
 test('a String track is a modelled string: plucked, struck or bowed, with its decay, damping, position and tone kept in the song', async () => {

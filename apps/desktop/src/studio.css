@@ -528,3 +528,11 @@
 /* The Mixer beside the Clip or Devices panel (Live 12, 18.1: apart from them): only as wide as its strips need, up to
    half the dock, so the device chain keeps the rest. */
 .ui-panels[data-app="studio"] .ui-dock[data-dock="bottom"] > .ui-panel + .ui-panel[data-panel="mixer"] { flex: 0 1 auto; max-width: 50%; }
+
+/* Recording into Session slots (Live 12, 19.3.2): an armed track's empty slots carry a Clip Record button, and the
+   clip being recorded has a red Launch button, as Live shows it. */
+.studio-slot > .studio-clip-record { color: var(--muted); box-shadow: none; }
+.studio-slot > .studio-clip-record:hover, .studio-slot > .studio-clip-record:focus-visible { color: var(--red); }
+.studio-slot[data-recording] > .studio-clip-launch, .studio-slot[data-recording][data-playing] > .studio-clip-launch { background: var(--red); border-color: var(--red); color: var(--paper); }
+.studio-session-record svg circle { fill: currentColor; stroke: none; }
+.studio-session-record[aria-pressed="true"] { color: var(--red); }
