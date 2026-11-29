@@ -375,3 +375,22 @@ test('a document shown beside stays as a piece in other apps, to read, and Open 
   await expect(page()).toContainText('Arrive on the 12th');
   await expect(piece).toHaveCount(0);
 });
+
+test('asked to, Mobius shows a document beside the work, and it stays as the person\'s', async () => {
+  fs.mkdirSync(path.dirname(file('Work/Offsite brief.md')), { recursive: true });
+  fs.writeFileSync(file('Work/Offsite brief.md'), BRIEF);
+  await start([callsTool('show-doc', { path: 'docs/Work/Offsite brief.md' }), says(['The brief is beside you now.'])]);
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Tasks');
+  await shell().keyboard.press('Enter');
+  const composer = shell().getByRole('textbox', { name: 'Message Mobius' });
+  await composer.fill('Show me the offsite brief beside this');
+  await composer.press('Enter');
+  // Showing reads the document, so it asks as reading Docs does in this mode.
+  await expect(shell().getByText('Mobius wants to show a document beside your work')).toBeVisible();
+  await shell().getByRole('button', { name: 'Allow once' }).click();
+  const piece = shell().getByRole('region', { name: 'Offsite brief, from Docs' });
+  await expect(piece.getByText('Arrive on the 12th')).toBeVisible();
+  await expect(shell().getByRole('log', { name: 'Conversation' }).locator('.msg.assistant')).toHaveText('The brief is beside you now.', { timeout: 15_000 });
+  await expect(piece).not.toHaveAttribute('data-mobius', /.*/);
+});

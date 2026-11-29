@@ -85,6 +85,7 @@ export function describeAction(name: string, args: unknown): string | null {
     case 'show.day': return `show ${s('date') === 'today' || !s('date') ? 'today' : s('date')} beside your work`;
     case 'show.thread': return 'show a mail conversation beside your work';
     case 'show.note': return 'show a page of your notes beside your work';
+    case 'show.doc': return 'show a document beside your work';
     case 'tasks.list': return s('list') ? `read your ${quote(s('list'))} tasks` : 'read your task lists';
     case 'tasks.add': return extra > 0 ? `add ${extra + 1} tasks to ${s('list') || 'Inbox'} in Tasks` : s('text') ? `add ${quote(s('text'))} to ${s('list') || 'Inbox'} in Tasks` : 'add a task';
     case 'tasks.update': return extra > 0 ? `change ${extra + 1} tasks${s('list') ? ` in ${s('list')}` : ''}` : s('task') || s('text') ? `change the task ${quote(s('task') || s('text'))}` : 'change a task';

@@ -52,6 +52,7 @@ show.list
 show.day
 show.thread
 show.note
+show.doc
 db.list
 db.query
 db.execute
