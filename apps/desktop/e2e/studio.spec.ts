@@ -2070,6 +2070,31 @@ test('Export as WAV renders the song and saves it in the Exports folder', async 
   await expect(shell().getByRole('status').filter({ hasText: 'Exported “Night Drive 2.wav” to Exports' })).toBeVisible({ timeout: 30_000 });
 });
 
+test('Export can write 16-bit WAV or FLAC instead of 32-bit float, remembered for the next export', async () => {
+  await start();
+  await resizeWindow(mobius!.app, 1600, 900);
+  const exportMenu = () => shell().getByRole('menu', { name: 'Export' });
+  await shell().getByRole('button', { name: 'Export' }).click();
+  await exportMenu().getByRole('menuitemcheckbox', { name: 'FLAC, 16-bit' }).click();
+  await shell().getByRole('button', { name: 'Export' }).click();
+  await exportMenu().getByRole('menuitem', { name: /^Export Main as FLAC/ }).click();
+  await expect(shell().getByRole('status').filter({ hasText: 'Exported “Night Drive.flac” to Exports' })).toBeVisible({ timeout: 30_000 });
+  const flac = fs.readFileSync(path.join(userData, 'workspace', 'Exports', 'Night Drive.flac'));
+  expect(flac.subarray(0, 4).toString('latin1')).toBe('fLaC');
+  // 16-bit WAV: PCM, two bytes a sample, the same length as the float render.
+  await shell().getByRole('status').filter({ hasText: 'Exported' }).getByRole('button', { name: 'Dismiss' }).click();
+  await shell().getByRole('button', { name: 'Export' }).click();
+  await exportMenu().getByRole('menuitemcheckbox', { name: 'WAV, 16-bit' }).click();
+  await shell().locator('.studio-page').focus();
+  await shell().keyboard.press('Control+Shift+E');
+  await expect(shell().getByRole('status').filter({ hasText: 'Exported “Night Drive.wav” to Exports' })).toBeVisible({ timeout: 30_000 });
+  const wav = fs.readFileSync(path.join(userData, 'workspace', 'Exports', 'Night Drive.wav'));
+  expect([wav.readUInt16LE(20), wav.readUInt16LE(34)]).toEqual([1, 16]);
+  expect(wav.length).toBe(44 + Math.ceil((16 * 60 / 112 + 2) * 44100) * 4);
+  await shell().getByRole('button', { name: 'Export' }).click();
+  await expect(exportMenu().getByRole('menuitemcheckbox', { name: 'WAV, 16-bit' })).toBeChecked();
+});
+
 test('Export can render every track on its own, the same length, into a stems folder', async () => {
   await start();
   await resizeWindow(mobius!.app, 1600, 900);

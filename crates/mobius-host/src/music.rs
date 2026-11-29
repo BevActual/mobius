@@ -155,7 +155,7 @@ impl Music {
             "position" => Ok(self.position()),
             // Each track, return and Main as its own WAV (Live's All Individual Tracks), in a folder in Exports.
             "renderStems" => match (arg(0).as_str(), arg(1).as_str()) {
-                (Some(path), Some(name)) => self.render_stems(arg(2), path, name, songs),
+                (Some(path), Some(name)) => self.render_stems(arg(2), path, name, mobius_audio::export::Format::of(arg(3).as_str().unwrap_or("")), songs),
                 _ => Err("a song and a name are needed".to_owned()),
             },
             // Freezes a track (Live 12 manual, 38.1.4): renders it into the song's Samples/Processed/Freeze folder.
@@ -163,8 +163,9 @@ impl Music {
                 (Some(path), Some(track)) => self.freeze(arg(2), path, track, songs),
                 _ => Err("a song and a track are needed".to_owned()),
             },
+            // The song as one file: 32-bit float WAV, or 24/16-bit WAV or FLAC (`arg(3)`, mobius_audio::export).
             "render" => match (arg(0).as_str(), arg(1).as_str()) {
-                (Some(path), Some(name)) => self.render(arg(2), path, name, songs),
+                (Some(path), Some(name)) => self.render(arg(2), path, name, mobius_audio::export::Format::of(arg(3).as_str().unwrap_or("")), songs),
                 _ => Err("a song, a name and the sound are needed".to_owned()),
             },
             _ => Err(format!("Music's engine has no \"{method}\"")),
@@ -472,7 +473,7 @@ impl Music {
     /// The song's stems (Live 12 manual, 5.1.3.1 "Selection Options", All Individual Tracks): each heard track's and
     /// each return's post-fader sound, and Main, as 32-bit float WAVs of the same length in a new folder
     /// `Exports/<name> stems`. A track that makes no sound has no file, as in Live.
-    fn render_stems(&self, value: &Value, path: &str, name: &str, songs: &mobius_workspace::notes::Notes) -> Result<Value, String> {
+    fn render_stems(&self, value: &Value, path: &str, name: &str, format: mobius_audio::export::Format, songs: &mobius_workspace::notes::Notes) -> Result<Value, String> {
         use mobius_audio::render::{song_frames, Renderer, MAX_BLOCK};
         let song = match value {
             Value::Null => lock(&self.song).clone().ok_or("load a song first")?,
@@ -484,7 +485,7 @@ impl Music {
         };
         songs.folder_of(path)?;
         let exports = songs.exports()?;
-        let stem = mobius_audio::record::file_stem(name.strip_suffix(".wav").unwrap_or(name), "Untitled");
+        let stem = mobius_audio::record::file_stem(name.strip_suffix(".wav").or_else(|| name.strip_suffix(".flac")).unwrap_or(name), "Untitled");
         // A folder of its own, never over one there.
         let (folder_name, folder) = (1u32..)
             .map(|n| if n == 1 { format!("{stem} stems") } else { format!("{stem} stems {n}") })
@@ -505,19 +506,28 @@ impl Music {
                     format!("Return {}", char::from(b'A' + (returns - 1) % 26))
                 }
             };
-            let mut file = format!("{}.wav", mobius_audio::record::file_stem(&label, "Track"));
+            let ext = format.extension();
+            let mut file = format!("{}.{ext}", mobius_audio::record::file_stem(&label, "Track"));
             let mut n = 2;
-            while names.contains(&file) || file == "Main.wav" {
-                file = format!("{} {n}.wav", mobius_audio::record::file_stem(&label, "Track"));
+            while names.contains(&file) || file == format!("Main.{ext}") {
+                file = format!("{} {n}.{ext}", mobius_audio::record::file_stem(&label, "Track"));
                 n += 1;
             }
             names.push(file);
         }
-        names.push("Main.wav".to_owned());
+        let main = format!("Main.{}", format.extension());
+        names.push(main.clone());
+        // 32-bit float is written as it renders; 16/24-bit WAV and FLAC are dithered and encoded once each stem is whole.
+        let float = format == mobius_audio::export::Format::Float;
         let mut writers = Vec::with_capacity(names.len());
+        let mut held: Vec<(Vec<f32>, Vec<f32>)> = Vec::new();
         for file in &names {
             let out = std::fs::OpenOptions::new().write(true).create_new(true).open(folder.join(file)).map_err(|e| format!("A stem could not be saved: {e}"))?;
-            writers.push(mobius_audio::wav::Writer::new(std::io::BufWriter::new(out), RENDER_RATE).map_err(|e| e.to_string())?);
+            if float {
+                writers.push(mobius_audio::wav::Writer::new(std::io::BufWriter::new(out), RENDER_RATE).map_err(|e| e.to_string())?);
+            } else {
+                held.push((Vec::new(), Vec::new()));
+            }
         }
         let mut peaks = vec![0f32; names.len()];
         let (mut left, mut right, mut both) = (vec![0f32; MAX_BLOCK], vec![0f32; MAX_BLOCK], vec![0f32; MAX_BLOCK * 2]);
@@ -533,18 +543,31 @@ impl Music {
                     both[i * 2 + 1] = r[i];
                     peaks[k] = peaks[k].max(l[i].abs()).max(r[i].abs());
                 }
-                writers[k].write(&both[..n * 2]).map_err(|e| e.to_string())?;
+                if float {
+                    writers[k].write(&both[..n * 2]).map_err(|e| e.to_string())?;
+                } else {
+                    held[k].0.extend_from_slice(l);
+                    held[k].1.extend_from_slice(r);
+                }
             }
             done += n;
         }
-        let mut files = Vec::new();
-        for ((writer, file), peak) in writers.into_iter().zip(&names).zip(&peaks) {
+        for writer in writers {
             writer.finish().map_err(|e| e.to_string())?;
-            if *peak == 0.0 && file != "Main.wav" {
+        }
+        for (k, (l, r)) in held.into_iter().enumerate() {
+            if peaks[k] > 0.0 || names[k] == main {
+                let seed = u32::try_from(k).unwrap_or(0) + 1;
+                std::fs::write(folder.join(&names[k]), mobius_audio::export::encode(&l, &r, RENDER_RATE, format, seed)?).map_err(|e| format!("A stem could not be saved: {e}"))?;
+            }
+        }
+        let mut files = Vec::new();
+        for (file, peak) in names.iter().zip(&peaks) {
+            if *peak == 0.0 && *file != main {
                 // Made just now, by this render: a silent track has no stem.
                 let _ = std::fs::remove_file(folder.join(file));
             } else {
-                files.push(json!({ "file": file, "peakDb": db_of(*peak), "over": *peak > 1.0 }));
+                files.push(json!({ "file": file, "peakDb": db_of(*peak), "over": *peak > 1.0, "clipped": format.clips() && *peak > 1.0 }));
             }
         }
         Ok(json!({ "ok": true, "path": path, "saved": format!("{}/{folder_name}", mobius_workspace::notes::EXPORTS), "files": files }))
@@ -579,7 +602,7 @@ impl Music {
         Ok(json!({ "ok": true, "file": format!("Samples/Processed/Freeze/{file}"), "slots": slots }))
     }
 
-    fn render(&self, value: &Value, path: &str, name: &str, songs: &mobius_workspace::notes::Notes) -> Result<Value, String> {
+    fn render(&self, value: &Value, path: &str, name: &str, format: mobius_audio::export::Format, songs: &mobius_workspace::notes::Notes) -> Result<Value, String> {
         let song = match value {
             Value::Null => lock(&self.song).clone().ok_or("load a song first")?,
             v => {
@@ -589,14 +612,15 @@ impl Music {
             }
         };
         let (left, right) = mobius_audio::render::render_song(&song, RENDER_RATE);
-        let mut bytes = Vec::with_capacity(left.len() * 8 + 64);
-        mobius_audio::wav::write(&mut bytes, &left, &right, RENDER_RATE).map_err(|e| e.to_string())?;
-        let mut saved = songs.save_sound_bytes(path, name, &bytes)?;
-        // The file is 32-bit float, so nothing over 0 dB is clipped or wrapped; the window is told how loud it got,
-        // so it can say when a file will clip once it is made into 16 or 24-bit.
+        let bytes = mobius_audio::export::encode(&left, &right, RENDER_RATE, format, 1)?;
+        let stem = name.rsplit_once('.').map_or(name, |(s, _)| s);
+        let mut saved = songs.save_sound_bytes(path, &format!("{stem}.{}", format.extension()), &bytes)?;
+        // The window is told how loud it got: a 32-bit float file keeps anything over 0 dB, so it can say when the
+        // file will clip once made 16 or 24-bit; a 16 or 24-bit one has clipped (`clipped`).
         let (peak, over) = peak_of(&left, &right);
         saved["peakDb"] = json!(peak);
         saved["over"] = json!(over);
+        saved["clipped"] = json!(format.clips() && over > 0);
         Ok(saved)
     }
 }
@@ -795,7 +819,20 @@ mod tests {
         assert_eq!(lead.left.len(), main.left.len());
         assert!(lead.left.iter().any(|s| s.abs() > 0.01));
         // Again, into a new folder rather than over the first.
-        assert_eq!(m.call("renderStems", &[json!("Songs/Song.md"), json!("Song.wav"), song], &songs)["saved"], "Exports/Song stems 2");
+        assert_eq!(m.call("renderStems", &[json!("Songs/Song.md"), json!("Song.wav"), song.clone()], &songs)["saved"], "Exports/Song stems 2");
+        // As FLAC: the same stems, each a FLAC file, the silent one still left out.
+        let flac = m.call("renderStems", &[json!("Songs/Song.md"), json!("Song.wav"), song.clone(), json!("flac16")], &songs);
+        let files: Vec<&str> = flac["files"].as_array().unwrap().iter().map(|f| f["file"].as_str().unwrap()).collect();
+        assert_eq!(files, ["Lead.flac", "Lead 2.flac", "Return A.flac", "Main.flac"]);
+        let main = std::fs::read(dir.path().join("w/Exports/Song stems 3/Main.flac")).unwrap();
+        assert_eq!(&main[..4], b"fLaC");
+        assert!(!dir.path().join("w/Exports/Song stems 3/Quiet.flac").exists());
+        // The whole song as 24-bit WAV and as FLAC, named for their format.
+        let wav = m.call("render", &[json!("Songs/Song.md"), json!("Song.wav"), song.clone(), json!("wav24")], &songs);
+        assert_eq!(wav["saved"], "Exports/Song.wav", "{wav}");
+        assert_eq!(mobius_audio::wav::read(&std::fs::read(dir.path().join("w/Exports/Song.wav")).unwrap()).unwrap().left.len(), lead.left.len());
+        let flac = m.call("render", &[json!("Songs/Song.md"), json!("Song.wav"), song, json!("flac24")], &songs);
+        assert_eq!(flac["saved"], "Exports/Song.flac", "{flac}");
     }
 
     #[test]

@@ -117,7 +117,7 @@ and XL needs a new foundation first (named under "Shaping Music" below).
 | Recording audio from an input | The engine records the armed audio track's input while the song plays, to `Samples/Recorded/<track> <n>.wav` (32-bit float), taking off the round-trip latency; an armed audio track hears its input (Auto monitoring, straight out at the track's volume and pan) | Monitoring through the track's effects; the window's record button and take clips | XL (engine) |
 | Warping: stretch to tempo, warp markers, modes | The engine warps clips by the file's tempo or its warp markers: Re-Pitch like a turntable, the other modes keeping pitch with a granular stretcher (Beats on a sixteenth-note grid, Tones short grains, Texture long ones), transposed by the clip's own transpose in semitones and cents (8.4.7). The window opens an Arrange audio clip in Detail with its Warp switch, warp mode, Gain and Pitch (semitones and cents, off unless warped in a mode that keeps pitch, 9.3.4) | Editing warp markers in Detail; Beats' transient detection, Texture's Flux, and a phase-vocoder Complex and Complex Pro for full mixes | L |
 | Stem separation, audio to MIDI | None | Later, local models | L |
-| Export stems, MP3 and FLAC | WAV of the whole song; stems in the engine: each heard track, return and Main post-fader, the same length, silent tracks left out (Live 12 manual, 5.1.3.1 "Selection Options") | The window's stems option; MP3 and FLAC; "Include Return and Main Effects" | S |
+| Export stems, MP3 and FLAC | WAV of the whole song; stems in the engine: each heard track, return and Main post-fader, the same length, silent tracks left out (Live 12 manual, 5.1.3.1 "Selection Options"); either as 32-bit float WAV, 24 or 16-bit WAV, or 24 or 16-bit FLAC (`mobius_audio::export`, FLAC through `flacenc`, Apache-2.0), dithered once with TPDF noise on the way down, the choice kept in the Export menu | MP3 (no encoder yet whose licence fits MIT: LAME and shine are LGPL); "Include Return and Main Effects" | S |
 
 ### Browser and workflow
 
@@ -270,7 +270,7 @@ host, written in Rust. The window becomes the UI only.
 | --- | --- |
 | 32-bit float inside; a track can go over 0 dB without clipping, only the main output and export clip | The same: float all the way, clipped only by the output |
 | Volume automation is applied every sample | The same for every track's volume, pan and sends and for Main's volume, curves included (phase 4); the Session view plays none |
-| Export matches playback when nothing non-neutral is applied; render at 32 bits, dither once at the end | Playback and export are the same code; WAV export is 32-bit float |
+| Export matches playback when nothing non-neutral is applied; render at 32 bits, dither once at the end | Playback and export are the same code; export renders at 32-bit float and dithers once at the end when written as 16 or 24-bit |
 | Constant-power pan: 0 dB in the middle, +3 dB hard to one side | The same: constant power, 0 dB in the middle and +3 dB hard over (22 November); a stereo sound's pan keeps each side to its own channel, as a balance, for tracks, returns and stack chains (23 November) |
 | A device's Dry/Wet: all dry at 0%, all wet at 100% | The same for delay, reverb and Workbench mix parts (23 November; before, the dry was only halved at 100%) |
 | Devices' delays are compensated automatically | Every device today has no delay (the reverb is zero-latency), so nothing to compensate yet; needed with plug-ins or lookahead |
