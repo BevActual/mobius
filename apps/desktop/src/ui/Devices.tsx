@@ -50,7 +50,7 @@ export function DeviceChain({ label, count, onMove, onDragOut, meter, orientatio
  * 23.2), a double-click on the title folds or opens it, and with `onRemove` the title can be chosen (clicked or
  * tabbed to) and Delete or Backspace takes the device out.
  */
-export function DeviceFrame({ title, index, on, onToggle, collapsed, onCollapse, onRemove, lead, actions, meter, proposed, children, className }: {
+export function DeviceFrame({ title, index, on, onToggle, collapsed, onCollapse, onRemove, onCompare, lead, actions, meter, proposed, children, className }: {
   title: string;
   /** Where it is in its chain, from 0. */
   index: number;
@@ -60,6 +60,8 @@ export function DeviceFrame({ title, index, on, onToggle, collapsed, onCollapse,
   onCollapse?: (collapsed: boolean) => void;
   /** Takes the device out of its chain: Delete or Backspace on its chosen title. */
   onRemove?: () => void;
+  /** Switches its A/B state: P on its chosen title (Live 12, 23.2.2). */
+  onCompare?: () => void;
   /** A level meter just after it, in the gap to the next device (its chain's `meter` when it has none). */
   meter?: ReactNode;
   /** A control right after the title, such as the quiet Select that changes an instrument, so it stays in view on a wide device. */
@@ -146,6 +148,7 @@ export function DeviceFrame({ title, index, on, onToggle, collapsed, onCollapse,
           onKeyDown={(e) => {
             if (onRemove && (e.key === 'Delete' || e.key === 'Backspace') && !e.repeat) { e.preventDefault(); onRemove(); }
             else if (onCollapse && e.key === 'Enter') { e.preventDefault(); onCollapse(!collapsed); }
+            else if (onCompare && (e.key === 'p' || e.key === 'P') && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); e.stopPropagation(); onCompare(); }
           }}
         >{title}</h3>
         {lead && <span className="ui-device-lead">{lead}</span>}

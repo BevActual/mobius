@@ -667,6 +667,28 @@ test('a song’s own device plays on the track with the knobs its file names, ke
   await expect.poll(() => (saved().tracks[0] as { fx?: { on: boolean }[] }).fx?.[0]?.on).toBe(false);
 });
 
+test('a device keeps two states, A and B, to compare: switched with its letter or P, copied, kept in the song (Live 12, 23.2.2)', async () => {
+  const keys = { ...SONG.tracks[0], fx: [{ id: 'fx1', kind: 'delay', mix: 0.9 }] };
+  fs.writeFileSync(file(), JSON.stringify({ ...SONG, tracks: [keys] }));
+  await start();
+  const device = await openDevice('Keys');
+  const delay = () => (saved().tracks[0] as { fx?: Record<string, unknown>[] }).fx?.[0];
+  const ab = device.getByRole('group', { name: 'Delay A/B' });
+  // B starts on the Delay's own defaults; A waits with what was set.
+  await ab.getByRole('button', { name: /showing A/ }).click();
+  await expect.poll(delay).toMatchObject({ b: true, mix: 0.25, other: { mix: 0.9 } });
+  await expect(ab.getByRole('button', { name: /showing B/ })).toBeVisible();
+  // P on the chosen title switches back.
+  await device.getByRole('listitem', { name: 'Delay' }).locator('.ui-device-title').focus();
+  await shell().keyboard.press('p');
+  await expect.poll(() => delay()?.b).toBeUndefined();
+  await expect.poll(() => delay()?.mix).toBe(0.9);
+  // Copy A to B: both are the same now.
+  await ab.getByRole('button', { name: 'Delay A/B options' }).click();
+  await shell().getByRole('menuitem', { name: 'Copy A to B' }).click();
+  await expect.poll(() => (delay()?.other as { mix?: number } | undefined)?.mix).toBe(0.9);
+});
+
 test('meters between devices show the level out of the instrument and each effect while the song plays (Live 12, 23.2)', async () => {
   const keys = { ...SONG.tracks[0], fx: [{ id: 'fx1', kind: 'eq', low: 0, mid: 0, high: 0 }, { id: 'fx2', kind: 'reverb' }] };
   fs.writeFileSync(file(), JSON.stringify({ ...SONG, tracks: [keys] }));
