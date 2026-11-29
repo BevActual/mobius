@@ -60,6 +60,7 @@ describe('Show here', () => {
     expect(pieceOfTarget({ app: 'calendar', date: '2026-12-01' })).toEqual({ kind: 'calendar.day', item: '2026-12-01' });
     expect(pieceOfTarget({ app: 'calendar' })).toEqual({ kind: 'calendar.day', item: 'today' });
     expect(pieceOfTarget({ app: 'notes' })).toBeNull();
+    expect(pieceOfTarget({ app: 'docs', path: 'Work/Brief.md' }, 'Brief')).toEqual({ kind: 'docs.page', item: 'Work/Brief.md', title: 'Brief' });
   });
 });
 

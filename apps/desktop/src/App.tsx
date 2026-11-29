@@ -1410,6 +1410,7 @@ export function App() {
     : p.kind === 'calendar.day' ? <CalendarDayPiece calendar={calendar} day={p.item} onDay={(day) => showPiece('calendar.day', day, p.by)} onOpen={(date, event) => openCalendarAt(date, event)} />
     : p.kind === 'mail.thread' ? <MailThreadPiece mail={mail} id={p.item} onGone={() => putAway(p.kind, p.item)} />
     : p.kind === 'notes.page' ? <NotePiece path={p.item} onGone={() => putAway(p.kind, p.item)} />
+    : p.kind === 'docs.page' ? <NotePiece store="docs" path={p.item} onGone={() => putAway(p.kind, p.item)} />
     : p.kind === 'files.file' ? <FilePiece path={p.item} /> : null);
   const pieceBodyRef = useRef(pieceBody);
   pieceBodyRef.current = pieceBody;
@@ -1418,6 +1419,7 @@ export function App() {
     if (p.kind === 'tasks.list') tasks.setView({ kind: 'list', name: p.item });
     if (p.kind === 'mail.thread') void mail.read(p.item);
     if (p.kind === 'notes.page') void notes.open(p.item, p.title);
+    if (p.kind === 'docs.page') void docs.open(p.item, p.title);
     if (p.kind === 'files.file') files.reveal(p.item);
     if (p.kind === 'calendar.day') calendar.showDay(p.item === 'today' ? new Date() : new Date(`${p.item}T12:00:00`));
   };
@@ -1451,13 +1453,15 @@ export function App() {
   const tasksOnScreen = app === 'tasks' || (split && panes.includes('tasks'));
   // Nor the page open in Notes on screen.
   const notesOnScreen = app === 'notes' || (split && panes.includes('notes'));
+  const docsOnScreen = app === 'docs' || (split && panes.includes('docs'));
   const shownPieces = useMemo(() => {
     const same = new Set<string>();
     if (mailOnScreen && mail.open) same.add(piecePanelId({ kind: 'mail.thread', item: mail.open.id }));
     if (tasksOnScreen && tasks.view.kind === 'list') same.add(piecePanelId({ kind: 'tasks.list', item: tasks.view.name }));
     if (notesOnScreen && notes.page) same.add(piecePanelId({ kind: 'notes.page', item: notes.page.path }));
+    if (docsOnScreen && docs.page) same.add(piecePanelId({ kind: 'docs.page', item: docs.page.path }));
     return same.size === 0 ? piecePanels : piecePanels.filter((p) => !same.has(p.id));
-  }, [piecePanels, mailOnScreen, mail.open, tasksOnScreen, tasks.view, notesOnScreen, notes.page]);
+  }, [piecePanels, mailOnScreen, mail.open, tasksOnScreen, tasks.view, notesOnScreen, notes.page, docsOnScreen, docs.page]);
   // Mobius brings up the piece it works in (docs/design/pieces.md, round 3): the first list, day or conversation a turn
   // changes comes beside the work, once a turn, unless its app is on screen. The pill says so first. A piece Mobius
   // brought goes when its work is kept or discarded, unless the person used it; Esc puts Mobius's pieces away.

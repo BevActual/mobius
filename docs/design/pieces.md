@@ -227,6 +227,10 @@ Space shows it there: Markdown drawn, other text as it is, a picture fitted. It 
 that changes it and when the window comes back to the front. It is read only; Open in Files goes to its folder, narrowed
 to its name, and it opens in its own app from there.
 
+Round 8: **A document from Docs.** Show beside on a document in Docs, or Show here on one found with Ctrl+K, keeps it
+beside any app the way a Notes page is (`NotePiece` with `store="docs"`), but to read only: a document is written with
+care, in Docs. Open in Docs goes to it, and the piece is not shown again beside the same document open there.
+
 Not yet: a piece remembered by project.
 
 ## First rounds
@@ -246,7 +250,7 @@ Not yet: a piece remembered by project.
 4. **Ctrl+K › Show here** and **Show beside** in item menus.
 5. **Tests:** e2e for bringing up and putting away, focus that never moves, Esc, Reduce Motion, and a narrow window.
 
-Later rounds: a Docs page piece (the Notes page is round 6, a file from Files round 7); projects that remember their pieces; and a piece in the
+Later rounds: projects that remember their pieces; and a piece in the
 Mobius panel's Result slot.
 
 ## Decisions for Andrew
