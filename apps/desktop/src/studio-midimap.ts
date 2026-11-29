@@ -33,6 +33,8 @@ export function setSetting(track: Track, name: string, value: number): void {
   if (name === 'volume') { track.volume = value; return; }
   if (name === 'pan') { track.pan = value; return; }
   if (name.startsWith('send:')) { track.sends = { ...track.sends, [name.slice(5)]: value }; return; }
+  // A plug-in instrument's parameter.
+  if (name.startsWith('plugin:p')) { if (track.plugin && /^\d+$/.test(name.slice(8))) track.plugin.params[name.slice(8)] = value; return; }
   const [, id, key] = name.split(':');
   if (!id || !key) return;
   const e = effectOf(track.fx ?? [], id);

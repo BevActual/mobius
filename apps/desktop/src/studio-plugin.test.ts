@@ -81,6 +81,16 @@ describe('plug-in instruments', () => {
     expect(t.plugin).toBeUndefined();
   });
 
+  it('give automation, modulators and the MIDI map their parameters by name', () => {
+    const s = song();
+    const t = s.tracks[0]!;
+    putPluginInstrument(t, structuredClone(synth));
+    expect(autoChoices(t).find((c) => c.name === 'plugin:p3')).toEqual({ name: 'plugin:p3', label: 'Synth Cutoff', lo: 0, hi: 1, own: 0.25 });
+    addMapping(s, { channel: 0, number: 21, track: 't1', name: 'plugin:p3' });
+    applyControl(s, 0, 21, 127);
+    expect(t.plugin!.params['3']).toBe(1);
+  });
+
   it('without a file or id leave the track on its own instrument', () => {
     const text = JSON.stringify({ version: 2, tempo: 120, key: 'C major', bars: 4, tracks: [{ id: 't1', name: 'K', kind: 'plugin', plugin: { plugin: { id: 'a.b' } }, instrument: 'piano', volume: 0.8, clips: [] }] });
     const t = parse(text).tracks[0]!;

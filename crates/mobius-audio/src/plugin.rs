@@ -326,6 +326,22 @@ impl Instrument {
     /// The plug-in's sound for this piece, added into `left` and `right`: notes that end in it are let go on their
     /// sample, settings that moved go in at its start. A busy, late or stopped plug-in adds nothing.
     pub(crate) fn render(&mut self, left: &mut [f32], right: &mut [f32]) {
+        self.render_moving(left, right, |_, _| {});
+    }
+
+    /// The place of parameter `id` among the ones the song sets, for automation to aim at.
+    pub(crate) fn param(&self, id: u32) -> Option<usize> {
+        self.params.iter().position(|p| p.0 == id)
+    }
+
+    /// Where parameter `k` rests, as the song sets it.
+    pub(crate) fn get(&self, k: usize) -> f64 {
+        self.params.get(k).map_or(0.0, |p| p.1)
+    }
+
+    /// As [`Instrument::render`], with `moved` setting parameters (by their place: id, value, value sent) at the start
+    /// of each 128-sample chunk, given how far into the piece it is.
+    pub(crate) fn render_moving(&mut self, left: &mut [f32], right: &mut [f32], mut moved: impl FnMut(usize, &mut [(u32, f64, f64)])) {
         let frames = left.len().min(right.len());
         let (from, to) = (self.from, self.from + frames as u64);
         // Keys played on a keyboard that fall in this piece.
@@ -362,21 +378,21 @@ impl Instrument {
                 k += 1;
             }
         }
-        for k in 0..self.params.len() {
-            let (id, value, sent) = self.params[k];
-            if value.to_bits() != sent.to_bits() {
-                self.push(Event::Param { time: 0, id, value });
-            }
-        }
         // In time order; at one sample settings first, then note offs, then note ons, so a note played again
         // restarts. (Unstable sorting doesn't allocate.)
         self.events.sort_unstable_by_key(|e| (e.time(), rank(e)));
         let offline = !REALTIME.with(std::cell::Cell::get);
-        let mut ok = true;
         let (mut at, mut next) = (0, 0);
         while at < frames {
             let n = (frames - at).min(QUANTUM);
             self.chunk.clear();
+            // Settings where automation has them at this chunk's start, sent when they moved (first, at its start).
+            moved(at, &mut self.params);
+            for &(id, value, sent) in &self.params {
+                if value.to_bits() != sent.to_bits() && self.chunk.len() < mobius_plugin_link::MAX_EVENTS / 2 {
+                    self.chunk.push(Event::Param { time: 0, id, value });
+                }
+            }
             while let Some(e) = self.events.get(next) {
                 let Some(time) = (e.time() as usize).checked_sub(at).filter(|&t| t < n) else { break };
                 self.chunk.push(retimed(e, time as u32));
@@ -391,6 +407,9 @@ impl Instrument {
                 self.slot.report(outcome);
             }
             if outcome == Some(Outcome::Done) {
+                for p in &mut self.params {
+                    p.2 = p.1;
+                }
                 let [ol, or] = &self.out;
                 for (o, i) in left[at..at + n].iter_mut().zip(&ol[..n]) {
                     *o += *i;
@@ -398,14 +417,8 @@ impl Instrument {
                 for (o, i) in right[at..at + n].iter_mut().zip(&or[..n]) {
                     *o += *i;
                 }
-            } else {
-                ok = false;
             }
             at += n;
-        }
-        // Settings are sent again until a block takes them.
-        for p in &mut self.params {
-            p.2 = if ok { p.1 } else { f64::NAN };
         }
         self.events.clear();
     }

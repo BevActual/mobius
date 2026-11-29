@@ -207,10 +207,9 @@ export function PluginBlock({ effect, at, folded, onFold, onChange, onRemove, on
  * What a plug-in device shows, an effect's or an instrument's (`id` is the engine's name for it): its maker, how it is
  * doing, and its first parameters as knobs. `aim` names a parameter as proposals mark it.
  */
-export function PluginBody({ id, plugin, params, info, proposed, aim, onSet, effect = true }: {
+export function PluginBody({ id, plugin, params, info, proposed, aim, onSet }: {
   id: string; plugin: PluginRef; params: Record<string, number>; info: readonly PluginParam[];
-  /** An effect's settings reach automation and the MIDI map; an instrument's, for now, only its knobs. */
-  effect?: boolean;
+
   proposed?: ReadonlySet<string>; aim: (param: number) => string;
   onSet: (param: number, value: number) => void;
 }) {
@@ -239,7 +238,7 @@ export function PluginBody({ id, plugin, params, info, proposed, aim, onSet, eff
             format={(x) => shown(p, x)} proposed={proposed?.has(aim(p.id))} onChange={(x) => onSet(p.id, p.stepped ? Math.round(x) : x)} />;
         })}
       </ParamGrid>}
-      {info.length > SHOWN_PARAMS && <p className="studio-plugin-vendor">{info.length - SHOWN_PARAMS} more settings {effect ? 'reach automation and the MIDI map' : 'aren’t shown here'}.</p>}
+      {info.length > SHOWN_PARAMS && <p className="studio-plugin-vendor">{info.length - SHOWN_PARAMS} more settings reach automation and the MIDI map.</p>}
     </>
   );
 }

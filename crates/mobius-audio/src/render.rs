@@ -99,6 +99,17 @@ struct Lane {
     /// A plug-in track plays its notes on its plug-in instrument alone (none when that isn't running here: silent).
     plugin_track: bool,
     plugin: Option<crate::plugin::Instrument>,
+    /// Its plug-in instrument's parameters that move (`"plugin:p<param id>"`): by automation or a modulator.
+    plugin_auto: Vec<ParamMove>,
+}
+
+/// A plug-in instrument's parameter that moves: its place among the instrument's, where it rests, its automation and
+/// the modulators on it.
+struct ParamMove {
+    k: usize,
+    rest: f64,
+    points: Vec<AutoPoint>,
+    mods: Vec<usize>,
 }
 
 /// A track's send to a return: how much, or how that moves along the song and its level at each sample of a block.
@@ -1168,6 +1179,7 @@ impl Renderer {
                 }
                 // An audio track's sound comes in with two channels, as a sampler's does.
                 let plugin = if is_frozen { None } else { Song::plugin_of(t) };
+                let instrument = plugin.and_then(|p| crate::plugin::Instrument::new(&crate::plugin::instrument_key(&t.id), Some(p)));
                 let stereo = is_frozen || plugin.is_some() || Song::is_audio(t) || Song::sampler_of(t).is_some() || !samplers.pads.is_empty() || (t.instrument == Instrument::Drums && t.pads.values().any(|p| p.pan.abs() > 1e-9)) || t.chains().iter().any(|c| c.pan.abs() > 1e-9);
                 let chain = if is_frozen { None } else { Chain::new(&t.fx, sample_rate, 60.0 / song.tempo, stereo) };
                 // Clip envelopes: what they move gets a level for each sample, as automation does.
@@ -1250,7 +1262,8 @@ impl Renderer {
                     sample_voices: Vec::with_capacity(MAX_VOICES),
                     stem: (Vec::new(), Vec::new()),
                     plugin_track: plugin.is_some(),
-                    plugin: plugin.and_then(|p| crate::plugin::Instrument::new(&crate::plugin::instrument_key(&t.id), Some(p))),
+                    plugin_auto: instrument.as_ref().map(|i| plugin_moves(i, t.auto.keys().chain(mods.iter().map(|(_, m)| &m.target)), |name| arranged(name), modding)).unwrap_or_default(),
+                    plugin: instrument,
                 }
             })
             .collect();
@@ -1720,7 +1733,18 @@ impl Renderer {
             let right_scratch = &mut lane.scratch_right[..frames];
             right_scratch.copy_from_slice(scratch);
             if let Some(plugin) = lane.plugin.as_mut() {
-                plugin.render(scratch, right_scratch);
+                let (autos, mods) = (&lane.plugin_auto, &lane.mods);
+                // Modulators run on the track's sound, after this: they move its parameters a piece late.
+                plugin.render_moving(scratch, right_scratch, |at, params| {
+                    let beat = beat_of(at);
+                    for m in autos {
+                        let value = if m.points.is_empty() { m.rest } else { auto_value_at(&m.points, beat, m.rest) };
+                        let moved: f64 = m.mods.iter().filter_map(|&k| mods.get(k)).map(|k| k.amount * f64::from(k.values.get(at).copied().unwrap_or(0.0))).sum();
+                        if let Some(p) = params.get_mut(m.k) {
+                            p.1 = value + moved;
+                        }
+                    }
+                });
             }
             for hit in &mut lane.hits {
                 let offset = hit.take_wait().min(frames);
@@ -1989,6 +2013,20 @@ fn fx_moves<'a>(chain: Option<&Chain>, fx: &[serde_json::Value], names: impl Ite
         .collect()
 }
 
+/// A plug-in instrument's parameters that move, among `names` (`"plugin:p<param id>"`), each with where it rests, its
+/// automation (`points`) and its modulators (`mods`); one the song doesn't set is left out.
+fn plugin_moves<'a>(instrument: &crate::plugin::Instrument, names: impl Iterator<Item = &'a String>, points: impl Fn(&str) -> Vec<AutoPoint>, mods: impl Fn(&str) -> Vec<usize>) -> Vec<ParamMove> {
+    let mut seen = std::collections::BTreeSet::new();
+    names
+        .filter(|name| seen.insert(name.as_str()))
+        .filter_map(|name| {
+            let k = instrument.param(name.strip_prefix("plugin:p")?.parse().ok()?)?;
+            let (points, mods) = (points(name), mods(name));
+            (!points.is_empty() || !mods.is_empty()).then(|| ParamMove { k, rest: instrument.get(k), points, mods })
+        })
+        .collect()
+}
+
 /// Runs a block through `chain`, moving its automated settings at the start of each 128-sample piece (where its
 /// devices take their settings, as Web Audio's do).
 #[allow(clippy::too_many_arguments)]
@@ -2118,6 +2156,24 @@ mod tests {
         assert_eq!(last, 35_999);
         assert_eq!(l, r);
         crate::plugin::remove(&crate::plugin::instrument_key("plugtrack"));
+    }
+
+    #[test]
+    fn a_plugin_instruments_parameter_follows_its_automation() {
+        crate::plugin::tests::synth(&crate::plugin::instrument_key("plugauto"));
+        // Level (parameter 1) rests at 1; its automation takes it from 0 at the start to 1 at beat 2.
+        let track = r#"{"id":"plugauto","kind":"plugin","instrument":"lead","plugin":{"plugin":{"file":"x.clap","id":"x"},"params":{"1":1}},"notes":[{"pitch":60,"start":0,"length":4,"velocity":1}],"auto":{"plugin:p1":[{"beat":0,"value":0},{"beat":2,"value":1}]}}"#;
+        let (l, _) = render_song(&song(track), 48_000);
+        // Beat 1 is sample 24,000: half way up; beat 3 on is past the last point, at 1.
+        let at = |i: usize| l[i];
+        assert!(at(200).abs() < 0.01, "{}", at(200));
+        assert!(at(24_064) > at(200) && at(24_064) < at(60_000) * 0.6, "{} {}", at(24_064), at(60_000));
+        assert!((at(72_000) - at(60_000)).abs() < 1e-6);
+        // Without automation it rests where the song sets it.
+        let plain = r#"{"id":"plugauto","kind":"plugin","instrument":"lead","plugin":{"plugin":{"file":"x.clap","id":"x"},"params":{"1":1}},"notes":[{"pitch":60,"start":0,"length":4,"velocity":1}]}"#;
+        let (p, _) = render_song(&song(plain), 48_000);
+        assert!((p[200] - at(60_000)).abs() < 1e-6);
+        crate::plugin::remove(&crate::plugin::instrument_key("plugauto"));
     }
 
     #[test]

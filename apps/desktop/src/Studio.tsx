@@ -31,7 +31,7 @@ import { arpeggiate, chop, connect, fitKey, humanize, reverse, strum } from './n
 import { StudioWorkbench } from './StudioBench';
 import { effectName, recordOver, duplicateClip as duplicateArrange, followScroll, moveClip, resizeClip, toggleClipLoop, setClipLoop, scaleClipLoop, GRIDS, deviceSettingText, notesDiffer, soundChanges, recordedNote, joinNotes, splitNotes, keyboardDrum, keyboardPitch, nudgeKeyVelocity, spellIn, scaleRows, stepOctave, addNote, clipsOf, setStep, stepCells, effectText, eqBands, eqFromBand, type EqEffect, cycleOf, duplicateNotes, nudgeVelocity, isBlack, moveNotes, notesIn, pasteNotes, position, quantizeNotes, removeNotes, setVelocity, setChance, setStepExtra, setRowStep, setRowStepExtra, setRowLength, ROW_LENGTH_MIN, stepsPerBar, stepMark, stepNotes, snap, soundText, kitText, panText, stretchNotes, type Cycle, type Picked } from './studio-view';
 import { secondsAt, setTempoLine, tempoAt, tempoChanges, tempoLine, TEMPO_MAX, TEMPO_MIN } from './studio-tempo';
-import { type AutoChoice, stackTargets, autoChoices, envelopeChoices, fromLane, laneEmpty, overrideEffect, reEnable, setAuto, setEnvelope, setUnlinked, toLane } from './studio-auto';
+import { type AutoChoice, stackTargets, autoChoices, envelopeChoices, fromLane, laneEmpty, override, overrideEffect, reEnable, setAuto, setEnvelope, setUnlinked, toLane } from './studio-auto';
 import { MIDI_EFFECT_NAMES } from './midi-effects';
 import { DeviceOverview, type OverviewDevice } from './StudioDeviceOverview';
 import { useChainMeters } from './StudioChainMeters';
@@ -1107,8 +1107,8 @@ export function StudioDevice({ track, onTrack, onOpen, proposed, songPath = '', 
           {swapNote && <p className="studio-plugin-note" role="status">{swapNote}</p>}
           {plugged && (
             <section className="studio-dev-section studio-dev-col studio-plugin-instrument" aria-label={instrumentName}>
-              <PluginBody id={instrumentKey(track.id)} plugin={plugged.plugin} params={plugged.params} info={plugged.info} proposed={proposed} aim={(p) => `plugin:p${p}`} effect={false}
-                onSet={(id, v) => onTrack((t) => { if (t.plugin) t.plugin.params[String(id)] = v; }, `plugin:p${id}`)} />
+              <PluginBody id={instrumentKey(track.id)} plugin={plugged.plugin} params={plugged.params} info={plugged.info} proposed={proposed} aim={(p) => `plugin:p${p}`}
+                onSet={(id, v) => onTrack((t) => { if (t.plugin) { t.plugin.params[String(id)] = v; override(t, `plugin:p${id}`); } }, `plugin:p${id}`)} />
             </section>
           )}
           {track.kind === 'sampler' && <SamplerSection track={track} songPath={songPath} onTrack={onTrack} />}
