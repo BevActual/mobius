@@ -257,3 +257,46 @@ test('an adjustment painted with the brush reaches only where it was painted, an
   await expect.poll(() => sky(0.05)).toBeLessThan(150);
   expect(fs.readFileSync(path.join(album(), 'coastline.png'))).toEqual(SPECK);
 });
+
+const RED = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEUlEQVR4nGO4IyKCFTEMLQkAmD9BAZzFjLYAAAAASUVORK5CYII=', 'base64');
+
+test('another picture from the album is placed over the photo, moved, faded and blended, and neither picture changes', async () => {
+  fs.writeFileSync(path.join(album(), 'coastline.png'), SPECK);
+  fs.writeFileSync(path.join(album(), 'stamp.png'), RED);
+  await start();
+  await shell().getByRole('tab', { name: 'Adjust', exact: true }).first().click();
+  const at = (u: number, v: number) => shell().getByRole('img', { name: 'The photo with edits' }).evaluate((c: HTMLCanvasElement, [x, y]) => (c.width > 1 ? [...c.getContext('2d')!.getImageData(Math.round(x! * (c.width - 1)), Math.round(y! * (c.height - 1)), 1, 1).data.slice(0, 3)] : [0, 0, 0]), [u, v]);
+  await expect.poll(async () => (await at(0.5, 0.1))[2]).toBeGreaterThan(200);
+  await panel().getByRole('button', { name: 'Place a picture' }).click();
+  await shell().getByRole('menuitem', { name: 'stamp.png' }).click();
+  await expect(panel().getByRole('option', { name: /stamp/ })).toHaveAttribute('aria-selected', 'true');
+  // In the middle of the photo, red; the sky at the top is as it was.
+  await expect.poll(async () => (await at(0.5, 0.5))[0]).toBeGreaterThan(200);
+  expect((await at(0.5, 0.05))[2]).toBeGreaterThan(200);
+  await expect.poll(() => (fs.existsSync(editsFile()) ? JSON.parse(fs.readFileSync(editsFile(), 'utf8')).images?.[0]?.file : null)).toBe('stamp.png');
+  // Dragged up and left, it leaves the middle.
+  const box = (await shell().getByRole('group', { name: 'Move stamp' }).boundingBox())!;
+  const frameBox = (await shell().locator('.photo-frame').boundingBox())!;
+  // Taken by its top left: on this small photo its corner handle covers the rest of it.
+  await shell().mouse.move(box.x + 3, box.y + 3);
+  await shell().mouse.down();
+  await shell().mouse.move(box.x + 3 - frameBox.width * 0.3, box.y + 3 - frameBox.height * 0.25, { steps: 6 });
+  await shell().mouse.up();
+  await expect.poll(() => JSON.parse(fs.readFileSync(editsFile(), 'utf8')).images[0].x).toBeLessThan(0.3);
+  await expect.poll(async () => (await at(0.5, 0.5))[0]).toBeLessThan(150);
+  // Faded out, it is gone; Multiply over the sky darkens it instead.
+  await panel().getByRole('slider', { name: 'Opacity' }).fill('0');
+  await expect.poll(async () => (await at(0.2, 0.25))[2]).toBeGreaterThan(200);
+  await panel().getByRole('slider', { name: 'Opacity' }).fill('100');
+  await panel().getByRole('combobox', { name: 'Blend' }).click();
+  await shell().getByRole('option', { name: 'Multiply' }).click();
+  await expect.poll(() => JSON.parse(fs.readFileSync(editsFile(), 'utf8')).images[0]).toMatchObject({ blend: 'multiply', opacity: 1 });
+  await expect.poll(async () => (await at(0.2, 0.25))[2]).toBeLessThan(80);
+  // Export carries it; Delete takes it away.
+  await shell().getByRole('button', { name: 'Export' }).click();
+  await expect(shell().getByRole('status').filter({ hasText: 'Saved as coastline edited.jpg' })).toBeVisible();
+  await panel().getByRole('button', { name: 'Delete picture' }).click();
+  await expect.poll(() => JSON.parse(fs.readFileSync(editsFile(), 'utf8')).images).toBeUndefined();
+  expect(fs.readFileSync(path.join(album(), 'coastline.png'))).toEqual(SPECK);
+  expect(fs.readFileSync(path.join(album(), 'stamp.png'))).toEqual(RED);
+});

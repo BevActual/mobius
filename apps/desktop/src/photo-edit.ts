@@ -32,6 +32,16 @@
  * `x`, `y` (the spot) and `sx`, `sy` (the patch it is filled from) run from 0 to 1 across and down the photo as it
  * came; `r` is the spot's radius as a share of the photo's longer side. Turning or cropping later leaves them on the
  * same place in the picture.
+ *
+ * Optional `images` are other pictures placed over the photo, after the adjustments, first drawn first, as layers are
+ * in Pixelmator and Affinity Photo:
+ *
+ *     "images": [{ "id": "i1", "name": "Logo", "file": "logo.png", "x": 0.85, "y": 0.9, "w": 0.2, "turn": 0,
+ *                  "opacity": 0.8, "blend": "screen" }]
+ *
+ * `file` is another picture in the same album, never changed; `x`, `y` are its middle across and down the cropped
+ * picture (0 to 1), `w` its width as a share of the picture's width (its height follows its own shape), `turn` degrees
+ * clockwise, `opacity` 0 to 1, and `blend` how it mixes with what is under it.
  */
 export type AreaKind = 'all' | 'below' | 'above' | 'ellipse' | 'brush';
 export interface Stroke { r: number; soft: number; amount: number; erase?: true; points: number[] }
@@ -43,7 +53,23 @@ export interface Adjustment { id: string; name: string; exposure: number; highli
 export interface Crop { x: number; y: number; w: number; h: number }
 export interface Geometry { turns: 0 | 1 | 2 | 3; flip: boolean; straighten: number; crop: Crop }
 export interface Spot { x: number; y: number; r: number; sx: number; sy: number }
-export interface PhotoEdits { version: 1; adjustments: Adjustment[]; geometry?: Geometry; retouch?: Spot[] }
+export const BLENDS = ['normal', 'multiply', 'screen', 'overlay', 'soft-light', 'darken', 'lighten', 'color', 'luminosity'] as const;
+export type Blend = (typeof BLENDS)[number];
+export const BLEND_NAMES: Record<Blend, string> = { normal: 'Normal', multiply: 'Multiply', screen: 'Screen', overlay: 'Overlay', 'soft-light': 'Soft light', darken: 'Darken', lighten: 'Lighten', color: 'Color', luminosity: 'Luminosity' };
+export interface Placed { id: string; name: string; file: string; x: number; y: number; w: number; turn: number; opacity: number; blend: Blend; hidden: boolean }
+/** The most pictures one photo has placed over it. */
+export const MAX_IMAGES = 20;
+export interface PhotoEdits { version: 1; adjustments: Adjustment[]; geometry?: Geometry; retouch?: Spot[]; images?: Placed[] }
+/** Whether `file` names a picture beside the photo in its album: a plain file name. */
+export const placeableFile = (file: string): boolean => /^[^/\\]+\.(jpe?g|png|webp|gif)$/i.test(file) && !file.startsWith('.');
+/** A placed picture's width and height in pixels on a `width` × `height` picture, from its own `iw` × `ih`. */
+export function placedSize(p: Placed, width: number, height: number, iw: number, ih: number): [number, number] {
+  const w = p.w * width;
+  return [w, iw > 0 ? (w * ih) / iw : w];
+}
+export function newPlaced(id: string, file: string): Placed {
+  return { id, name: file.replace(/\.[^.]+$/, '').slice(0, 80) || 'Picture', file, x: 0.5, y: 0.5, w: 0.4, turn: 0, opacity: 1, blend: 'normal', hidden: false };
+}
 /** The most spots one photo keeps. */
 export const MAX_SPOTS = 200;
 
@@ -119,11 +145,20 @@ export function parseEdits(text: string | null): PhotoEdits {
     const x = num(o.x, 0.5, 0, 1), y = num(o.y, 0.5, 0, 1);
     return [{ x, y, r: num(o.r, 0.02, 0.001, 0.25), sx: num(o.sx, x, 0, 1), sy: num(o.sy, y, 0, 1) }];
   });
-  return { version: 1, adjustments, ...(geometry ? { geometry } : {}), ...(spots.length > 0 ? { retouch: spots } : {}) };
+  const images = (Array.isArray(obj(raw).images) ? (obj(raw).images as unknown[]) : []).slice(0, MAX_IMAGES).flatMap((v, i): Placed[] => {
+    const o = obj(v);
+    if (typeof o.file !== 'string' || !placeableFile(o.file)) return [];
+    let id = typeof o.id === 'string' && o.id ? o.id.slice(0, 40) : `i${i + 1}`;
+    while (taken.has(id)) id = `${id}-${i}`;
+    taken.add(id);
+    const blend = BLENDS.includes(o.blend as Blend) ? (o.blend as Blend) : 'normal';
+    return [{ id, name: typeof o.name === 'string' && o.name ? o.name.slice(0, 80) : 'Picture', file: o.file, x: num(o.x, 0.5, -1, 2), y: num(o.y, 0.5, -1, 2), w: num(o.w, 0.4, 0.01, 4), turn: num(o.turn, 0, -180, 180), opacity: num(o.opacity, 1, 0, 1), blend, hidden: o.hidden === true }];
+  });
+  return { version: 1, adjustments, ...(geometry ? { geometry } : {}), ...(spots.length > 0 ? { retouch: spots } : {}), ...(images.length > 0 ? { images } : {}) };
 }
 
 /** Whether the photo has no edits at all. */
-export const unedited = (e: PhotoEdits): boolean => e.adjustments.length === 0 && isPlain(e.geometry) && !e.retouch?.length;
+export const unedited = (e: PhotoEdits): boolean => e.adjustments.length === 0 && isPlain(e.geometry) && !e.retouch?.length && !e.images?.length;
 
 /** Written with each adjustment on one line, its area only when it is not all of the photo. */
 export function writeEdits(edits: PhotoEdits): string {
@@ -140,7 +175,8 @@ export function writeEdits(edits: PhotoEdits): string {
   const g = edits.geometry;
   const geo = g && !isPlain(g) ? `,\n  "geometry": ${JSON.stringify({ turns: g.turns, flip: g.flip, straighten: g.straighten, crop: g.crop })}` : '';
   const spots = edits.retouch?.length ? `,\n  "retouch": [\n${edits.retouch.map((p) => `    ${JSON.stringify({ x: p.x, y: p.y, r: p.r, sx: p.sx, sy: p.sy })}`).join(',\n')}\n  ]` : '';
-  return `{\n  "version": 1,\n  "adjustments": [${body ? `\n${body}\n  ` : ''}]${geo}${spots}\n}\n`;
+  const placed = edits.images?.length ? `,\n  "images": [\n${edits.images.map((p) => `    ${JSON.stringify({ id: p.id, name: p.name, file: p.file, x: p.x, y: p.y, w: p.w, turn: p.turn, opacity: p.opacity, blend: p.blend, ...(p.hidden ? { hidden: true } : {}) })}`).join(',\n')}\n  ]` : '';
+  return `{\n  "version": 1,\n  "adjustments": [${body ? `\n${body}\n  ` : ''}]${geo}${spots}${placed}\n}\n`;
 }
 
 const smooth = (e0: number, e1: number, x: number) => { if (e1 <= e0) return x >= e1 ? 1 : 0; const t = clamp((x - e0) / (e1 - e0), 0, 1); return t * t * (3 - 2 * t); };

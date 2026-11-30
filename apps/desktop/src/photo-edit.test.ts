@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { brushMask, fromSource, heal, pickSource, toSource, unedited, adjustPixel, applyEdits, autoAmounts, blankAdjustment, coverScale, filterOf, histogram, parseEdits, plainGeometry, turnedSize, weightAt, withFilter, writeEdits, describePixels } from './photo-edit';
+import { newPlaced, placedSize, placeableFile, brushMask, fromSource, heal, pickSource, toSource, unedited, adjustPixel, applyEdits, autoAmounts, blankAdjustment, coverScale, filterOf, histogram, parseEdits, plainGeometry, turnedSize, weightAt, withFilter, writeEdits, describePixels } from './photo-edit';
 
 describe('photo edits', () => {
   it('read and write adjustments, with defaults and limits', () => {
@@ -53,6 +53,21 @@ describe('photo edits', () => {
     const odd = parseEdits(JSON.stringify({ adjustments: [{ area: { kind: 'brush', strokes: [{ points: [] }, { r: 9, points: [0.1, 'x', 0.2, 0.3] }, 'no'] } }, { area: { kind: 'all', strokes: [stroke] } }] }));
     expect(odd.adjustments[0]!.area.strokes).toEqual([{ r: 0.5, soft: 0.5, amount: 1, points: [0.2, 0.3] }]);
     expect(odd.adjustments[1]!.area.strokes).toEqual([]);
+  });
+
+  it('keep pictures placed over the photo, only from the same album, within bounds', () => {
+    const logo = { ...newPlaced('i1', 'logo.png'), x: 0.8, y: 0.9, w: 0.2, turn: 15, opacity: 0.5, blend: 'screen' as const };
+    expect(newPlaced('i2', 'Sunset.JPG').name).toBe('Sunset');
+    const back = parseEdits(writeEdits({ version: 1, adjustments: [], images: [logo] }));
+    expect(back.images).toEqual([logo]);
+    expect(unedited(back)).toBe(false);
+    expect(placeableFile('a.png')).toBe(true);
+    for (const bad of ['../a.png', 'x/a.png', 'a\\b.png', '.hidden.png', 'notes.txt']) expect(placeableFile(bad)).toBe(false);
+    const odd = parseEdits(JSON.stringify({ images: [{ file: '../x.png' }, { id: 'i1', file: 'b.png', w: 99, opacity: 3, blend: 'nope', turn: 999 }, { id: 'i1', file: 'c.png' }] }));
+    expect(odd.images!.map((p) => [p.id, p.file, p.w, p.opacity, p.blend, p.turn])).toEqual([['i1', 'b.png', 4, 1, 'normal', 180], ['i1-2', 'c.png', 0.4, 1, 'normal', 0]]);
+    expect(parseEdits('{}').images).toBeUndefined();
+    // Its height follows its own shape.
+    expect(placedSize(logo, 1000, 500, 400, 100)).toEqual([200, 50]);
   });
 
   it('change pixels the way the sliders say', () => {

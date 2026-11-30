@@ -160,7 +160,8 @@ fn with_adjustment(existing: Option<&str>, given: &Value) -> Res<String> {
     let lines = if body.is_empty() { String::new() } else { format!("\n{}\n  ", body.join(",\n")) };
     let geometry = raw.get("geometry").filter(|g| g.is_object()).map(|g| format!(",\n  \"geometry\": {g}")).unwrap_or_default();
     let retouch = raw.get("retouch").and_then(Value::as_array).filter(|s| !s.is_empty()).map(|s| format!(",\n  \"retouch\": [\n{}\n  ]", s.iter().map(|p| format!("    {p}")).collect::<Vec<_>>().join(",\n"))).unwrap_or_default();
-    Ok(format!("{{\n  \"version\": 1,\n  \"adjustments\": [{lines}]{geometry}{retouch}\n}}\n"))
+    let images = raw.get("images").and_then(Value::as_array).filter(|s| !s.is_empty()).map(|s| format!(",\n  \"images\": [\n{}\n  ]", s.iter().map(|p| format!("    {p}")).collect::<Vec<_>>().join(",\n"))).unwrap_or_default();
+    Ok(format!("{{\n  \"version\": 1,\n  \"adjustments\": [{lines}]{geometry}{retouch}{images}\n}}\n"))
 }
 
 pub struct Photos {
@@ -571,10 +572,11 @@ mod tests {
     }
 
     #[test]
-    fn a_new_look_keeps_retouched_spots_and_a_painted_area() {
-        let before = r#"{"version":1,"adjustments":[{"id":"a1","name":"Sky","exposure":-20,"area":{"kind":"brush","strokes":[{"r":0.04,"soft":0.5,"amount":1,"points":[0.2,0.3]}]}}],"retouch":[{"x":0.25,"y":0.23,"r":0.012,"sx":0.28,"sy":0.23}]}"#;
+    fn a_new_look_keeps_retouched_spots_placed_pictures_and_a_painted_area() {
+        let before = r#"{"version":1,"adjustments":[{"id":"a1","name":"Sky","exposure":-20,"area":{"kind":"brush","strokes":[{"r":0.04,"soft":0.5,"amount":1,"points":[0.2,0.3]}]}}],"retouch":[{"x":0.25,"y":0.23,"r":0.012,"sx":0.28,"sy":0.23}],"images":[{"id":"i1","name":"Logo","file":"logo.png","x":0.8,"y":0.9,"w":0.2}]}"#;
         let out: Value = serde_json::from_str(&with_adjustment(Some(before), &json!({ "name": "Sky", "exposure": -30 })).unwrap()).unwrap();
         assert_eq!(out["retouch"][0]["x"], 0.25, "the spots stay");
+        assert_eq!(out["images"][0]["file"], "logo.png", "the placed pictures stay");
         assert_eq!(out["adjustments"][0]["exposure"], -30.0);
         assert_eq!(out["adjustments"][0]["area"]["kind"], "brush", "the painted area stays when no area is named");
         let out: Value = serde_json::from_str(&with_adjustment(Some(before), &json!({ "name": "Sky", "area": { "kind": "above", "at": 0.4 } })).unwrap()).unwrap();
