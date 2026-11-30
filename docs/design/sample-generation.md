@@ -65,7 +65,8 @@ WebGPU-only today, so the GGML route is the one to build on.
    (`ilintar/moss-soundeffect-gguf`, about 7 GB, Apache-2.0). Everything is checked against pinned SHA-256s and
    saved in Mobius's data folder under `sound/`. Make starts `moss-tts-server` on a free local port and stops it
    after five idle minutes. `MOBIUS_SOUND_URL` and the address in Preferences still work for a server you run
-   yourself. Setup is offered only once `sound-0.1.0` is published and its zips are pinned in `PROGRAMS`.
+   yourself. `sound-0.1.0` is published (signed, a prerelease that is never Latest) and its zips are pinned in
+   `PROGRAMS`: about 0.4 GB for CUDA plus 0.4 GB of its runtime, or 31 MB for Vulkan, plus the 7 GB model.
 4. **Loops in time.** Tempo, key and bars go into ACE-Step's request, and the take is warped on arrival.
 5. **Parts, Repaint and Extend**, then the Ask Mobius tools.
 
