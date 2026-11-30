@@ -2588,5 +2588,8 @@ test('the Browser lists the plug-ins on this computer and puts one on the chosen
   await expect.poll(() => keys().kind).toBe('plugin');
   expect(keys().plugin!.plugin.id).toBe('com.mobiusworkspace.test-synth');
   await expect(lib.getByRole('status')).toContainText('Keys plays Mobius Test Synth');
+  // Windows keeps a loaded plug-in's file locked: the folder goes once Mobius, and its plug-in host, have stopped.
+  await mobius!.close({ keepUserData: true });
+  mobius = undefined;
   fs.rmSync(folder, { recursive: true, force: true });
 });
