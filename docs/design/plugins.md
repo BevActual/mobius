@@ -61,6 +61,9 @@ builds it (`scripts/package.mjs`), signs it with the core, and installs it besid
    song plays that track they go through the song's own player (and the track's effects), otherwise through a
    player of their own at the track's volume and pan. Its parameters are automated, modulated and MIDI-mapped as
    `plugin:p<param id>`.
-3. **Delay compensation** across tracks and returns.
+3. **Delay compensation**: each plug-in says how many samples late its sound comes out (CLAP latency, read when it
+   starts). A track's lateness is its plug-in instrument's plus its chain's plug-in effects'; every other track waits
+   (a delay line made with the song, so nothing is allocated while playing) to line up with the latest one. Plug-ins
+   inside stacks, on returns and on groups are not counted yet; a change of latency counts from the next song change.
 4. **Editor windows.**
 5. **VST3**, then AU.

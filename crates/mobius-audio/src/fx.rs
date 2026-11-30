@@ -1834,6 +1834,12 @@ impl Chain {
         &self.sources
     }
 
+    /// How many samples late its plug-ins make its sound, together (plug-in delay compensation).
+    #[must_use]
+    pub fn latency(&self) -> u32 {
+        self.plugins.iter().map(crate::plugin::Unit::latency).sum()
+    }
+
     /// Tells it, before the next block, the beat at that block's first sample and how many beats a sample moves, so
     /// effects that follow the beat (Beat Repeat) do. Only for that block: one with no clock is one where the song
     /// isn't playing.

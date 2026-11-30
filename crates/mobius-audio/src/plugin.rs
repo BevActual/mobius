@@ -64,6 +64,8 @@ pub struct Slot {
     hosted: Mutex<Box<dyn Hosted>>,
     status: AtomicU8,
     late: AtomicU32,
+    /// How many samples late its sound comes out (CLAP's latency), which the other tracks wait for.
+    latency: u32,
 }
 
 impl Slot {
@@ -102,7 +104,13 @@ fn registry() -> &'static Mutex<HashMap<String, Arc<Slot>>> {
 /// Keeps `hosted` as the running plug-in of effect `id`, replacing (and so ending) any before it. Chains made after
 /// this find it; a chain made before keeps the old one until the song next changes.
 pub fn insert(id: &str, hosted: Box<dyn Hosted>) {
-    let slot = Arc::new(Slot { hosted: Mutex::new(hosted), status: AtomicU8::new(1), late: AtomicU32::new(0) });
+    insert_late(id, hosted, 0);
+}
+
+/// [`insert`] for a plug-in whose sound comes out `latency` samples late (its hello says so); a song made after
+/// this delays its other tracks to match (plug-in delay compensation).
+pub fn insert_late(id: &str, hosted: Box<dyn Hosted>, latency: u32) {
+    let slot = Arc::new(Slot { hosted: Mutex::new(hosted), status: AtomicU8::new(1), late: AtomicU32::new(0), latency });
     if let Ok(mut map) = registry().lock() {
         map.insert(id.to_owned(), slot);
     }
@@ -154,6 +162,11 @@ impl Unit {
     /// The place of parameter `id` among the ones the song sets, for aiming at it.
     pub(crate) fn param(&self, id: u32) -> Option<usize> {
         self.params.iter().position(|p| p.0 == id)
+    }
+
+    /// How many samples late its sound comes out.
+    pub(crate) fn latency(&self) -> u32 {
+        self.slot.latency
     }
 
     pub(crate) fn get(&self, k: usize) -> f64 {
@@ -334,6 +347,11 @@ impl Instrument {
         self.params.iter().position(|p| p.0 == id)
     }
 
+    /// How many samples late its sound comes out.
+    pub(crate) fn latency(&self) -> u32 {
+        self.slot.latency
+    }
+
     /// Where parameter `k` rests, as the song sets it.
     pub(crate) fn get(&self, k: usize) -> f64 {
         self.params.get(k).map_or(0.0, |p| p.1)
@@ -481,6 +499,28 @@ pub(crate) mod tests {
         let (late, stopped) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(false)));
         insert(id, Box::new(Gain { volume: 1.0, late: late.clone(), stopped: stopped.clone() }));
         (late, stopped)
+    }
+
+    /// Puts its sound out `n` samples late, as a look-ahead limiter does, and says so.
+    pub(crate) struct Late {
+        held: std::collections::VecDeque<(f32, f32)>,
+    }
+
+    impl Hosted for Late {
+        fn process(&mut self, input: [&[f32]; 2], output: [&mut [f32]; 2], _events: &[Event], _offline: bool) -> Outcome {
+            let [ol, or] = output;
+            for i in 0..input[0].len() {
+                self.held.push_back((input[0][i], input[1][i]));
+                let (a, b) = self.held.pop_front().unwrap();
+                ol[i] = a;
+                or[i] = b;
+            }
+            Outcome::Done
+        }
+    }
+
+    pub(crate) fn late(id: &str, n: u32) {
+        insert_late(id, Box::new(Late { held: std::iter::repeat_n((0.0, 0.0), n as usize).collect() }), n);
     }
 
     /// Plays 1 for each note held (times its velocity, times parameter 1 when set), from the note's sample on.
