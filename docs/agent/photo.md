@@ -1,0 +1,17 @@
+# Photo: a photo's edits
+
+A photo's edits are `photos/<album>/<photo>.edits.json`, beside it. Change only that file, never the picture. For the same look on many photos, use `photos.edit`. Keep every id you leave alone, and give new things new ids.
+
+```json
+{ "version": 1,
+  "adjustments": [{ "id": "a1", "name": "Warm the hills", "warmth": 25, "area": { "kind": "below", "at": 0.55, "soft": 0.1 } }],
+  "geometry": { "turns": 0, "flip": false, "straighten": 0, "crop": { "x": 0, "y": 0, "w": 1, "h": 1 } },
+  "retouch": [{ "x": 0.25, "y": 0.23, "r": 0.012, "sx": 0.28, "sy": 0.23 }],
+  "images": [{ "id": "i1", "name": "Title", "file": "title.png", "x": 0.75, "y": 0.85, "w": 0.3, "turn": 0, "opacity": 1, "blend": "normal" }] }
+```
+
+- **adjustments** apply in order. Amounts are exposure, highlights, shadows, contrast, saturation, warmth, tint and vignette, each -100 to 100 (leave out 0). `hidden: true` turns one off.
+- **area** (left out: all of the photo): `below` or `above` a line (`at` 0 top to 1 bottom, `soft`), `ellipse` (`cx`, `cy`, `rx`, `ry`, `soft`), or `brush`, painted by the person in Photo: keep its `strokes` exactly as they are. Areas are measured on the cropped picture.
+- **geometry** (optional): quarter `turns` to the left (0 to 3), `flip`, `straighten` in degrees (-45 to 45), `crop` from 0 to 1.
+- **retouch** (optional): spots cleaned up in Photo, in the photo's own coordinates. Keep them as they are.
+- **images** (optional): other pictures of the same album placed over the photo, first drawn first. `file` is a plain file name in that album; `x`, `y` is its middle on the cropped picture (0 to 1); `w` its width as a share of the picture's width; `turn` degrees clockwise; `opacity` 0 to 1; `blend` one of normal, multiply, screen, overlay, soft-light, darken, lighten, color, luminosity.
