@@ -7,6 +7,7 @@ import { StudioMake } from './StudioMake';
 import { LIBRARY_DRAG } from './studio-device-drops';
 import { starterNotes } from './studio-clips';
 import { KIT_DEFAULTS } from './song-format';
+import { isInstrument, PLUGIN_DRAG, type FoundPlugin } from './StudioPlugin';
 
 /** Collections' seven colours, as in Live; keys 1 to 7 put the chosen item in one. */
 const COLLECTION_COLORS = CONTENT_COLORS.slice(0, 7);
@@ -46,7 +47,7 @@ function audition(item: LibraryItem, key: string, db: number) {
 }
 
 /** Where the Browser is: a Library category, a collection (by its key, 1 to 7), or the Songs place. */
-type Place = LibraryCategory | `c${number}` | 'songs' | 'samples' | 'make';
+type Place = LibraryCategory | `c${number}` | 'songs' | 'samples' | 'make' | 'plugins';
 
 /**
  * Music's Browser, after Live 12's (docs/reference/music-parity.md, "The Library panel"; Live 12 manual, Working with
@@ -55,7 +56,12 @@ type Place = LibraryCategory | `c${number}` | 'songs' | 'samples' | 'make';
  * Enter or a double-click puts the chosen item on the chosen track (a sound replaces its sound, an effect is added), or
  * on a new track when the kinds don't match.
  */
-export function StudioLibrary({ songKey, target, onUse, songs, songPath = '', onUseSample }: {
+export function StudioLibrary({ songKey, target, onUse, songs, songPath = '', onUseSample, plugins, onUsePlugin }: {
+  /** The plug-ins on this computer, listed by the Plug-ins place, with why they couldn't be read and a way to look again. */
+  plugins?: { all: FoundPlugin[]; message: string | null; rescan: () => void };
+  /** A plug-in put on the chosen track (an instrument in place of its own, an effect at the end of its chain); why not,
+   *  or null. */
+  onUsePlugin?: (found: FoundPlugin) => Promise<string | null>;
   songKey: string;
   /** The open song's page, whose Samples folder the Samples place lists. */
   songPath?: string;
@@ -68,7 +74,10 @@ export function StudioLibrary({ songKey, target, onUse, songs, songPath = '', on
   songs?: ReactNode;
 }) {
   const [place, setPlace] = useState<Place>(() => load<Place>(PLACE, 'all'));
-  const category: LibraryCategory | `c${number}` = place === 'songs' || place === 'samples' || place === 'make' ? 'all' : place;
+  const category: LibraryCategory | `c${number}` = place === 'songs' || place === 'samples' || place === 'make' || place === 'plugins' ? 'all' : place;
+  // The Plug-ins place: the one chosen, and what happened when one was put on a track.
+  const [pluginAt, setPluginAt] = useState<string | null>(null);
+  const [pluginNote, setPluginNote] = useState<string | null>(null);
   // The song's own samples (its Samples folder, takes included), asked of the engine when the place opens.
   const [samples, setSamples] = useState<string[] | null>(null);
   const [sampleAt, setSampleAt] = useState<string | null>(null);
@@ -90,6 +99,13 @@ export function StudioLibrary({ songKey, target, onUse, songs, songPath = '', on
   const [query, setQuery] = useState('');
   // After the search it filters by (read during render, so it must be declared first).
   const shownSamples = (samples ?? []).filter((f) => !query.trim() || f.toLowerCase().includes(query.trim().toLowerCase()));
+  const shownPlugins = pluginMatches(plugins?.all ?? [], query);
+  const pluginKey = (p: FoundPlugin) => `${p.file}#${p.id}`;
+  const usePlugin = (p: FoundPlugin) => {
+    if (!onUsePlugin) return;
+    setPluginNote(`Starting ${p.name}…`);
+    void onUsePlugin(p).then((why) => setPluginNote(why ?? (isInstrument(p) ? `${target && !target.drums ? target.name : 'A new track'} plays ${p.name}` : `Added to ${target?.name ?? 'the track'}`)));
+  };
   const [picks, setPicks] = useState<TagPicks>({});
   const [collections, setCollections] = useState<Collections>(() => load(STORE, {}));
   const [chosen, setChosen] = useState<string | null>(null);
@@ -164,9 +180,41 @@ export function StudioLibrary({ songKey, target, onUse, songs, songPath = '', on
             {songs && row('songs', <span>Songs</span>, 'Songs')}
             {row('samples', <span>Samples</span>, 'Samples in this song')}
             {row('make', <span>Make</span>, 'Make a sound from words')}
+            {plugins && row('plugins', <span>Plug-ins</span>, 'Plug-ins on this computer', plugins.all.length)}
           </ul>
         </nav>
-        {place === 'samples' ? (
+        {place === 'plugins' && plugins ? (
+          <div className="studio-browser-main">
+            <div className="studio-library-cols" aria-hidden="true"><span>Name</span><span>Type</span></div>
+            <ul className="studio-library-results" role="listbox" aria-label="Plug-ins">
+              {shownPlugins.length === 0 && <li className="side-empty" role="presentation">{plugins.message ? `Couldn’t look for plug-ins: ${plugins.message}` : plugins.all.length === 0 ? 'No CLAP plug-ins found on this computer.' : 'Nothing matches.'}</li>}
+              {shownPlugins.map((p, i) => {
+                const k = pluginKey(p);
+                const instrument = isInstrument(p);
+                const where = instrument ? (target && !target.drums ? `Play ${target.name} with it` : 'Add as a new track') : target ? `Add to ${target.name}` : 'Add a track first';
+                return (
+                  <li key={k} data-id={k} role="option" aria-selected={k === pluginAt} tabIndex={k === (pluginAt ?? pluginKey(shownPlugins[0]!)) || (!pluginAt && i === 0) ? 0 : -1} draggable
+                    className="studio-library-row" title={`${p.name}${p.vendor ? ` by ${p.vendor}` : ''}. ${where} (Enter), or drag it onto a track or after the tracks.`}
+                    onDragStart={(e) => { e.dataTransfer.setData(PLUGIN_DRAG, JSON.stringify(p)); e.dataTransfer.effectAllowed = 'copy'; }}
+                    onClick={() => setPluginAt(k)} onDoubleClick={() => usePlugin(p)}
+                    onKeyDown={(e) => {
+                      const at = shownPlugins.indexOf(p);
+                      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const next = shownPlugins[Math.max(0, Math.min(shownPlugins.length - 1, at + (e.key === 'ArrowDown' ? 1 : -1)))]; if (next) { setPluginAt(pluginKey(next)); window.requestAnimationFrame(() => (e.currentTarget.parentElement?.querySelector<HTMLElement>(`[data-id="${CSS.escape(pluginKey(next))}"]`))?.focus()); } }
+                      else if (e.key === 'Enter') { e.preventDefault(); usePlugin(p); }
+                    }}>
+                    <span className="studio-library-name">{p.name}{p.vendor && <span className="studio-library-maker"> {p.vendor}</span>}</span>
+                    <span className="studio-library-dots" />
+                    <span className="studio-library-kind">{instrument ? 'Instrument' : 'Effect'}</span>
+                  </li>
+                );
+              })}
+            </ul>
+            <div className="studio-browser-pluginfoot">
+              <span className="studio-browser-note" role="status">{pluginNote ?? ''}</span>
+              <Button title="Look for plug-ins again, after installing one" onClick={() => { setPluginNote(null); plugins.rescan(); }}>Look again</Button>
+            </div>
+          </div>
+        ) : place === 'samples' ? (
           <div className="studio-browser-main">
             <div className="studio-library-cols" aria-hidden="true"><span>Name</span><span>Folder</span></div>
             <ul className="studio-library-results" role="listbox" aria-label="Samples">
@@ -219,4 +267,12 @@ export function StudioLibrary({ songKey, target, onUse, songs, songPath = '', on
       </div>
     </div>
   );
+}
+
+/** The plug-ins a search finds: by name, maker or kind, every word somewhere; instruments first, then by maker. */
+export function pluginMatches(all: readonly FoundPlugin[], query: string): FoundPlugin[] {
+  const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const hay = (p: FoundPlugin) => `${p.name} ${p.vendor} ${isInstrument(p) ? 'instrument' : 'effect'} ${p.features.join(' ')}`.toLowerCase();
+  return all.filter((p) => words.every((w) => hay(p).includes(w)))
+    .sort((a, b) => Number(isInstrument(b)) - Number(isInstrument(a)) || a.vendor.localeCompare(b.vendor) || a.name.localeCompare(b.name));
 }
