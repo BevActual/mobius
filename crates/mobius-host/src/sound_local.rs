@@ -25,9 +25,11 @@ use std::time::{Duration, Instant};
 /// The version of the add-on: a new one is a new folder, so an old build is never run by mistake.
 pub const VERSION: &str = "0.1.0";
 const RELEASE: &str = "https://github.com/BevActual/mobius/releases/download/sound-0.1.0/";
-/// Each build and its size and SHA-256, from the Sound workflow's signed run. Empty until sound-0.1.0 is published:
-/// until then making sounds on this computer says it isn't available yet.
-const PROGRAMS: &[(Backend, &str, u64, &str)] = &[];
+/// Each build and its size and SHA-256, from the Sound workflow's signed run (46315347754) as published in sound-0.1.0.
+const PROGRAMS: &[(Backend, &str, u64, &str)] = &[
+    (Backend::Cuda12, "mobius-sound-0.1.0-windows-x64-cuda.zip", 430_918_035, "f61e9be18412db65fbc32772a8152b84a73ff77e84eaea92addf9a021ea393bd"),
+    (Backend::Vulkan, "mobius-sound-0.1.0-windows-x64-vulkan.zip", 30_929_719, "97dd7548a5bb5ddcf9696760d673bbbb64643cc58167ee9a4e91d0110cd6054f"),
+];
 /// llama.cpp's CUDA 12.4 runtime (NVIDIA's redistributable libraries), pinned from llama.cpp b12846 by its size and
 /// GitHub's digest (`.github/workflows/sound-models.yml`).
 const CUDA_RUNTIME: Option<(&str, u64, &str)> = Some((
@@ -470,6 +472,21 @@ mod tests {
 
     fn quiet() -> crate::bridge::Emit {
         Arc::new(|_: &str, _: Value| {})
+    }
+
+    #[test]
+    fn the_pinned_builds_are_this_version_and_every_card_gets_one() {
+        assert!(RELEASE.ends_with(&format!("sound-{VERSION}/")));
+        for (_, name, size, sha) in PROGRAMS {
+            assert!(name.starts_with(&format!("mobius-sound-{VERSION}-windows-x64-")), "{name}");
+            assert!(*size > 0 && sha.len() == 64);
+        }
+        // Whatever pick_backend chooses (CUDA 13 folds into the one CUDA build), there is a build and, for NVIDIA,
+        // its runtime.
+        for backend in [Backend::Cuda12, Backend::Vulkan] {
+            assert!(PROGRAMS.iter().any(|(b, ..)| *b == backend), "{backend:?}");
+        }
+        assert!(CUDA_RUNTIME.is_some());
     }
 
     #[test]
