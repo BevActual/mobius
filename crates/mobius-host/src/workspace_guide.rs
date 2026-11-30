@@ -11,11 +11,11 @@ pub const GUIDE: &str = r#"Where apps keep things (workspace paths; folders made
 - Views (dashboards): views/<folder>/<view>.json = {"version":1,"tiles":[{"id","kind":"mobius|tasks|calendar|mail|notes|next","size":"small|wide","title","show" (tasks: today|scheduled|flagged|all; calendar: today|week),"notebook"}]}; tiles show live data, never copy it.
 - Music songs: studio/<folder>/<song>.json, tracks of clips of notes. Read skills.read app:music before writing one.
 - Video: video/<project>/cut.json = {"version":1,"shots":[{"id","clip","in","out","title"}]}; never change the clips. Exported films: <project>/Exports/.
-- Photo edits: photos/<album>/<photo>.edits.json = {"version":1,"adjustments":[{"id","name","exposure","highlights","shadows","contrast","saturation","warmth","tint","vignette" (each -100 to 100),"area":{"kind":"all|below|above|ellipse|brush",...} (a brush area is painted in Photo: keep its strokes as they are)}],"geometry" (optional):{"turns" (0-3),"flip","straighten" (-45 to 45),"crop":{"x","y","w","h"} (0 to 1)}}; that crops and straightens. Never change the pictures.
+- Photo edits: photos/<album>/<photo>.edits.json beside each photo (never change the pictures); photos.edit gives many photos one look. Read skills.read app:photo before writing one.
 When changing one, keep the ids of what you leave alone; new things get new ids."#;
 
 /// Longer guides to one app's files (`docs/agent/<app>.md`), read only when needed: `skills.read` with `app:<app>`.
-pub const APP_GUIDES: [(&str, &str); 1] = [("music", include_str!("../../../docs/agent/music.md"))];
+pub const APP_GUIDES: [(&str, &str); 2] = [("music", include_str!("../../../docs/agent/music.md")), ("photo", include_str!("../../../docs/agent/photo.md"))];
 
 /// The guide `skills.read` asked for by `app:<name>`, if that is what it asked for.
 #[must_use]
@@ -34,6 +34,7 @@ mod tests {
     #[test]
     fn an_app_guide_is_read_by_its_reserved_name() {
         assert!(super::app_guide("app:music").is_some_and(|t| t.contains("studio/")));
+        assert!(super::app_guide("app:photo").is_some_and(|t| t.contains("edits.json")));
         assert!(super::app_guide("music").is_none(), "a skill of that name is the person's own");
         assert!(super::app_guide("app:nope").is_none());
     }

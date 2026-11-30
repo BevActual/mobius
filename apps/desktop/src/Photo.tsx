@@ -8,14 +8,14 @@ import { KEPT_EVENT, keepTurn, keptTurns, turnId } from './ReviewStrip';
 import { readBefore } from './readBefore';
 import {
   AMOUNT_GROUPS, AMOUNT_NAMES, FILTERS, FILTER_ID, MAX_SPOTS, applyEdits, autoAmounts, blankAdjustment, coverScale, describePixels, editsPathFor, filterOf, fromSource, heal, histogram, isPlain, parseEdits, pickSource, plainGeometry, toSource, turnedSize, unedited, withFilter,
-  type Adjustment, type AreaKind, type Stroke, MAX_POINTS, MAX_STROKES, brushMask, type FilterId, type Geometry, type PhotoEdits, type Spot,
+  type Adjustment, type AreaKind, type Stroke, BLENDS, BLEND_NAMES, MAX_IMAGES, newPlaced, placeableFile, placedSize, type Blend, type Placed, MAX_POINTS, MAX_STROKES, brushMask, type FilterId, type Geometry, type PhotoEdits, type Spot,
 } from './photo-edit';
 import { ASPECTS, GRID_SIZES, HANDLES, aspectRatio, dragCrop, fitAspect, flippedCrop, groupChanged, resetGroup, stepTo, turnedCrop, zoomStep, type AspectId, type Handle } from './photo-view';
 import { RECENTLY_DELETED, type PhotosState } from './usePhotos';
 import { ReviewActions, WhyThis } from './ReviewBar';
 import { useTurnFileChanged } from './liveMarks';
 import { onCommand } from './commands';
-import { AppSidebar, BeforeAfter, HoldButton, PanelLayout, PanelTab, Select, SidebarSearch, SidebarSection, Slider as UiSlider, ToolbarControls, ToolbarItem, useHold, useShowPanelTab, type PanelSpec } from './ui';
+import { AppSidebar, BeforeAfter, HoldButton, Menu, PanelLayout, PanelTab, Select, SidebarSearch, SidebarSection, Slider as UiSlider, ToolbarControls, ToolbarItem, useHold, useShowPanelTab, type PanelSpec } from './ui';
 
 import './photo.css';
 
@@ -129,7 +129,7 @@ export function PhotoSidebar({ photos, pin, changed }: { photos: PhotosState; pi
 }
 
 /** Draws a picture turned, flipped, straightened and cropped (unless `uncropped`), then adjusted, no bigger than `max`. */
-function render(img: HTMLImageElement, max: number, edits: PhotoEdits | null, uncropped = false): HTMLCanvasElement {
+function render(img: HTMLImageElement, max: number, edits: PhotoEdits | null, uncropped = false, placed?: Placed_): HTMLCanvasElement {
   const g: Geometry = edits?.geometry ?? plainGeometry();
   const crop = uncropped ? { x: 0, y: 0, w: 1, h: 1 } : g.crop;
   const [fw, fh] = turnedSize(img.naturalWidth, img.naturalHeight, g.turns);
@@ -154,7 +154,41 @@ function render(img: HTMLImageElement, max: number, edits: PhotoEdits | null, un
     applyEdits(data.data, c.width, c.height, edits);
     ctx.putImageData(data, 0, 0);
   }
+  // Pictures placed over it, on the cropped picture only (while cropping, the whole one shows without them).
+  if (edits?.images?.length && placed && !uncropped) {
+    for (const p of edits.images) {
+      const pic = placed.get(p.file);
+      if (p.hidden || !pic || p.opacity <= 0) continue;
+      const [w, h] = placedSize(p, c.width, c.height, pic.naturalWidth, pic.naturalHeight);
+      ctx.save();
+      ctx.globalAlpha = p.opacity;
+      ctx.globalCompositeOperation = p.blend === 'normal' ? 'source-over' : p.blend;
+      ctx.translate(p.x * c.width, p.y * c.height);
+      ctx.rotate((p.turn * Math.PI) / 180);
+      ctx.drawImage(pic, -w / 2, -h / 2, w, h);
+      ctx.restore();
+    }
+  }
   return c;
+}
+
+/** Pictures placed over photos, by album and file, read once while the app is open. */
+type Placed_ = ReadonlyMap<string, HTMLImageElement>;
+const PLACED = new Map<string, Promise<HTMLImageElement | null>>();
+/** The pictures `edits` places over a photo in `album`, by file name; any that can't be read are left out. */
+async function placedFor(edits: PhotoEdits | null, album: string, read: PhotosState['read']): Promise<Map<string, HTMLImageElement>> {
+  const out = new Map<string, HTMLImageElement>();
+  for (const file of new Set((edits?.images ?? []).map((p) => p.file))) {
+    const key = `${album}/${file}`;
+    let got = PLACED.get(key);
+    if (!got) {
+      got = Promise.resolve().then(() => read(key)).then((r) => (r && 'dataUrl' in r ? loadImage(r.dataUrl) : null)).catch(() => null);
+      PLACED.set(key, got);
+    }
+    const pic = await got;
+    if (pic) out.set(file, pic); else PLACED.delete(key);
+  }
+  return out;
 }
 
 /** The photo as it came at `width` × `height`, its spots filled (Retouch); the photo itself when it has none. */
@@ -172,7 +206,7 @@ function retouched(img: HTMLImageElement, width: number, height: number, spots: 
 }
 
 /** How many edits the photo has: its adjustments, and its spots and its crop as one each. */
-const editCount = (e: PhotoEdits) => e.adjustments.length + (e.retouch?.length ? 1 : 0) + (isPlain(e.geometry) ? 0 : 1);
+const editCount = (e: PhotoEdits) => e.adjustments.length + (e.images?.length ?? 0) + (e.retouch?.length ? 1 : 0) + (isPlain(e.geometry) ? 0 : 1);
 
 /** The picture's size in pixels as it will export: turned and cropped. */
 function shownSize(img: HTMLImageElement, g: Geometry): string {
@@ -202,7 +236,10 @@ function useThumbs(read: PhotosState['read'], paths: readonly { path: string; mo
         if (!got || !('dataUrl' in got)) continue;
         const img = await loadImage(got.dataUrl).catch(() => null);
         if (!img || !live) continue;
-        THUMBS.set(key, render(img, THUMB_MAX, parseEdits(got.edits)).toDataURL('image/jpeg', 0.85));
+        const edits = parseEdits(got.edits);
+        const placed = edits.images ? await placedFor(edits, p.path.split('/')[0] ?? '', read) : undefined;
+        if (!live) return;
+        THUMBS.set(key, render(img, THUMB_MAX, edits, false, placed).toDataURL('image/jpeg', 0.85));
         setStamp((n) => n + 1);
       }
     })();
@@ -231,7 +268,9 @@ function PhotoGrid({ photos, onDrop, changed }: { photos: PhotosState; onDrop: (
     if (!got || !('dataUrl' in got)) return;
     const img = await loadImage(got.dataUrl).catch(() => null);
     if (!img) { photos.setMessage('This picture could not be opened.'); return; }
-    const data = render(img, EXPORT_MAX, parseEdits(got.edits)).toDataURL('image/jpeg', 0.92).replace(/^data:[^,]*,/, '');
+    const edits = parseEdits(got.edits);
+    const placed = await placedFor(edits, p.path.split('/')[0] ?? '', photos.read);
+    const data = render(img, EXPORT_MAX, edits, false, placed).toDataURL('image/jpeg', 0.92).replace(/^data:[^,]*,/, '');
     const where = await photos.exportPicture(data, p.path);
     if (where) photos.setMessage(`Saved as ${where.split('/').pop()}`);
   };
@@ -419,6 +458,7 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
   const shown = useRef<HTMLCanvasElement>(null);
   const frame = useRef<HTMLDivElement>(null);
   const [img, setImg] = useState<HTMLImageElement | null>(null);
+  const [placed, setPlaced] = useState<ReadonlyMap<string, HTMLImageElement>>(new Map());
   // Show original: held from the toolbar or with M; it lets go on blur and when the window hides, so it never sticks.
   const hold = useHold('m', true, HOLD_ALSO);
   const before = hold.held;
@@ -440,6 +480,15 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
   });
   const { open, edits } = photos;
   const geometry = edits.geometry ?? plainGeometry();
+  const albumName = open?.path.split('/')[0] ?? '';
+  // The pictures placed over this photo, read from its album as they are added.
+  const placedFiles = [...new Set((edits.images ?? []).map((p) => p.file))].sort().join('|');
+  useEffect(() => {
+    let live = true;
+    if (!placedFiles) { setPlaced(new Map()); return; }
+    void placedFor(edits, albumName, photos.read).then((m) => { if (live) setPlaced(m); });
+    return () => { live = false; };
+  }, [placedFiles, albumName]); // eslint-disable-line react-hooks/exhaustive-deps
   const cropping = tab === 'crop';
   const retouching = tab === 'retouch';
   // The Retouch brush's size: its radius as a thousandth of the photo's longer side.
@@ -467,7 +516,7 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
   useEffect(() => {
     if (!img || !shown.current) return;
     const id = requestAnimationFrame(() => {
-      const c = render(img, PREVIEW_MAX, before ? null : edits, cropping);
+      const c = render(img, PREVIEW_MAX, before ? null : edits, cropping, placed);
       const target = shown.current;
       if (!target) return;
       target.width = c.width;
@@ -483,7 +532,7 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
       }
     });
     return () => cancelAnimationFrame(id);
-  }, [img, edits, before, cropping]);
+  }, [img, edits, before, cropping, placed]);
 
   // The filters, each shown on a small copy of the photo as it is now.
   useEffect(() => {
@@ -529,6 +578,9 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
     if (was.adjustments.some((a) => !edits.adjustments.some((b) => b.id === a.id))) out.add('(removed)');
     if (JSON.stringify(was.geometry ?? null) !== JSON.stringify(edits.geometry ?? null)) out.add('(crop)');
     if (JSON.stringify(was.retouch ?? null) !== JSON.stringify(edits.retouch ?? null)) out.add('(retouch)');
+    const oldImages = new Map((was.images ?? []).map((p) => [p.id, JSON.stringify(p)]));
+    for (const p of edits.images ?? []) if (oldImages.get(p.id) !== JSON.stringify(p)) out.add(p.id);
+    if ((was.images ?? []).some((p) => !edits.images?.some((q) => q.id === p.id))) out.add('(removed)');
     return out;
   }, [was, edits]);
   const keep = async () => {
@@ -545,6 +597,67 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
   };
 
   const sel = edits.adjustments.find((a) => a.id === photos.selected) ?? null;
+  // Pictures placed over the photo: the one picked, changed the way adjustments are.
+  const images = edits.images ?? [];
+  const pick = images.find((p) => p.id === photos.selected) ?? null;
+  const setPicked = (tag: string, fn: (p: Placed) => void) => {
+    if (!pick) return;
+    const next = structuredClone(edits);
+    const p = next.images?.find((x) => x.id === pick.id);
+    if (p) fn(p);
+    photos.change(next, `${tag}:${pick.id}`);
+  };
+  const addPicture = (file: string) => {
+    if (!placeableFile(file) || images.length >= MAX_IMAGES) return;
+    const used = new Set([...edits.adjustments.map((a) => a.id), ...images.map((p) => p.id)]);
+    let n = images.length + 1;
+    while (used.has(`i${n}`)) n++;
+    const p = newPlaced(`i${n}`, file);
+    photos.change({ ...edits, images: [...images, p] });
+    photos.setSelected(p.id);
+  };
+  const removePicture = (id: string) => {
+    const { images: _all, ...rest } = edits;
+    const left = images.filter((p) => p.id !== id);
+    photos.change(left.length > 0 ? { ...rest, images: left } : rest);
+    if (photos.selected === id) photos.setSelected(left[left.length - 1]?.id ?? null);
+  };
+  // The other pictures in the album, which can be placed over this one.
+  const others = (photos.albums.find((a) => a.name === albumName)?.photos ?? []).filter((p) => p.path !== open?.path && placeableFile(p.name));
+  // Where the picked picture sits on the photo as shown, as shares of its width and height.
+  const pictureAspect = img ? (() => { const [fw, fh] = turnedSize(img.naturalWidth, img.naturalHeight, geometry.turns); return (fw * geometry.crop.w) / (fh * geometry.crop.h); })() : 1;
+  const pickBox = pick ? (() => {
+    const pic = placed.get(pick.file);
+    const [w, h] = placedSize(pick, 1, 1 / pictureAspect, pic?.naturalWidth ?? 1, pic?.naturalHeight ?? 1);
+    return { w, h: h * pictureAspect };
+  })() : null;
+  const moving = useRef<{ how: 'move' | 'size'; x: number; y: number; start: Placed; w: number; h: number } | null>(null);
+  const placeDown = (how: 'move' | 'size') => (e: ReactPointerEvent) => {
+    if (e.button !== 0 || !pick) return;
+    e.preventDefault();
+    e.stopPropagation();
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    const box = frame.current?.getBoundingClientRect();
+    moving.current = { how, x: e.clientX, y: e.clientY, start: { ...pick }, w: box?.width ?? 1, h: box?.height ?? 1 };
+  };
+  const placeMove = (e: ReactPointerEvent) => {
+    const m = moving.current;
+    if (!m) return;
+    const dx = (e.clientX - m.x) / m.w, dy = (e.clientY - m.y) / m.h;
+    const r4 = (n: number) => Math.round(n * 10000) / 10000;
+    if (m.how === 'move') setPicked(`place:${m.x}:${m.y}`, (p) => { p.x = r4(Math.min(2, Math.max(-1, m.start.x + dx))); p.y = r4(Math.min(2, Math.max(-1, m.start.y + dy))); });
+    else setPicked(`size:${m.x}:${m.y}`, (p) => { p.w = r4(Math.min(4, Math.max(0.01, m.start.w + dx * 2))); });
+  };
+  const placeUp = () => { moving.current = null; };
+  const nudgePicture = (e: ReactKeyboardEvent) => {
+    const step = e.shiftKey ? 0.05 : 0.01;
+    const d = e.key === 'ArrowLeft' ? [-step, 0] : e.key === 'ArrowRight' ? [step, 0] : e.key === 'ArrowUp' ? [0, -step] : e.key === 'ArrowDown' ? [0, step] : null;
+    if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); e.stopPropagation(); if (pick) removePicture(pick.id); return; }
+    if (!d) return;
+    e.preventDefault();
+    e.stopPropagation();
+    setPicked('place:keys', (p) => { p.x = Math.round((p.x + d[0]!) * 1000) / 1000; p.y = Math.round((p.y + d[1]!) * 1000) / 1000; });
+  };
   const set = (tag: string, fn: (a: Adjustment) => void) => {
     if (!sel) return;
     const next = structuredClone(edits);
@@ -686,7 +799,7 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
     if (!img) return;
     setBusy('Exporting…');
     await new Promise((r) => setTimeout(r, 30));
-    const c = render(img, EXPORT_MAX, edits);
+    const c = render(img, EXPORT_MAX, edits, false, await placedFor(edits, albumName, photos.read));
     const data = c.toDataURL('image/jpeg', 0.92).replace(/^data:[^,]*,/, '');
     const where = await photos.exportPicture(data);
     setBusy(where ? `Saved as ${where.split('/').pop()}` : '');
@@ -771,9 +884,10 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
   if (!open) return null;
   const area = sel?.area;
   const showReview = changed.size > 0;
-  const named = [...changed].filter((c) => !c.startsWith('(')).map((id) => edits.adjustments.find((a) => a.id === id)?.name ?? id);
+  const named = [...changed].filter((c) => !c.startsWith('(') && !images.some((p) => p.id === c)).map((id) => edits.adjustments.find((a) => a.id === id)?.name ?? id);
   if (changed.has('(crop)')) named.push('the crop');
   if (changed.has('(retouch)')) named.push('the retouched spots');
+  for (const p of images) if (changed.has(p.id)) named.push(p.name);
   const filter = filterOf(edits);
   const c = geometry.crop;
   return (
@@ -825,6 +939,13 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
                   ? { left: `${(area.cx - area.rx) * 100}%`, top: `${(area.cy - area.ry) * 100}%`, width: `${area.rx * 200}%`, height: `${area.ry * 200}%` }
                   : area.kind === 'below' ? { left: 0, right: 0, top: `${area.at * 100}%`, bottom: 0 } : { left: 0, right: 0, top: 0, height: `${area.at * 100}%` }}
               />
+            )}
+            {pick && pickBox && tab === 'adjust' && !before && (
+              <div className="photo-placed" role="group" aria-label={`Move ${pick.name}`} tabIndex={0} title="Drag to move it, its corner to size it; arrow keys nudge it"
+                style={{ left: `${(pick.x - pickBox.w / 2) * 100}%`, top: `${(pick.y - pickBox.h / 2) * 100}%`, width: `${pickBox.w * 100}%`, height: `${pickBox.h * 100}%`, transform: pick.turn ? `rotate(${pick.turn}deg)` : undefined }}
+                onPointerDown={placeDown('move')} onPointerMove={placeMove} onPointerUp={placeUp} onPointerCancel={placeUp} onKeyDown={nudgePicture}>
+                <span className="photo-crop-handle" data-h="se" aria-hidden="true" onPointerDown={placeDown('size')} onPointerMove={placeMove} onPointerUp={placeUp} onPointerCancel={placeUp} />
+              </div>
             )}
             {painting && (
               <div className="photo-brush" role="group" aria-label="Paint where the adjustment applies" title="Paint where it applies; hold Alt to erase"
@@ -879,17 +1000,32 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
                 <span className="photo-panel-title">Layers</span>
                 <button type="button" className="photo-chip" aria-pressed={auto !== undefined} title="Let Photo set the light and colour" onClick={toggleAuto}>Auto
                 </button>
+                <Menu label="Place a picture" entries={others.length > 0 && images.length < MAX_IMAGES
+                  ? others.slice(0, 40).map((p) => ({ label: p.name, run: () => addPicture(p.name) }))
+                  : [{ label: images.length >= MAX_IMAGES ? `At most ${MAX_IMAGES} pictures` : 'No other pictures in this album', disabled: true, run: () => {} }]}
+                  trigger={<button type="button" className="strip-btn" aria-label="Place a picture" title="Place another picture from this album over the photo"><Icon d="M4 5.5h12v9H4zM4 12.5l3.5-3.5 3 3 2-2 3.5 3.5M12.5 8.2h.01" /></button>} />
                 <button type="button" className="strip-btn" aria-label="Add adjustment" title="Add adjustment" onClick={add}><Icon d={PLUS} /></button>
               </div>
               <ul
                 className="photo-layers" role="listbox" aria-label="Adjustment layers" tabIndex={0}
                 onKeyDown={(e) => {
-                  const list = [...edits.adjustments].reverse();
+                  const list = [...images, ...edits.adjustments].reverse();
                   const i = list.findIndex((a) => a.id === photos.selected);
                   if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); e.stopPropagation(); const to = list[Math.max(0, Math.min(list.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1)))]; if (to) photos.setSelected(to.id); }
                   else if ((e.key === 'Delete' || e.key === 'Backspace') && sel) { e.preventDefault(); remove(sel.id); }
+                  else if ((e.key === 'Delete' || e.key === 'Backspace') && pick) { e.preventDefault(); removePicture(pick.id); }
                 }}
               >
+                {[...images].reverse().map((p) => (
+                  <li key={p.id} role="option" aria-selected={photos.selected === p.id} className="photo-layer" data-proposed={changed.has(p.id) || undefined} data-hidden={p.hidden || undefined} onClick={() => photos.setSelected(p.id)}>
+                    <button type="button" tabIndex={-1} className="photo-eye" aria-label={p.hidden ? `Show ${p.name}` : `Hide ${p.name}`} title={p.hidden ? `Show ${p.name}` : `Hide ${p.name}`} onClick={(e) => { e.stopPropagation(); photos.change({ ...edits, images: images.map((x) => (x.id === p.id ? { ...x, hidden: !x.hidden } : x)) }); }}>
+                      {p.hidden ? <Icon d="M3 10c1.8-3.3 4.2-5 7-5s5.2 1.7 7 5c-1.8 3.3-4.2 5-7 5s-5.2-1.7-7-5zM4 4l12 12" /> : <Icon d="M3 10c1.8-3.3 4.2-5 7-5s5.2 1.7 7 5c-1.8 3.3-4.2 5-7 5s-5.2-1.7-7-5zM10 12.3a2.3 2.3 0 100-4.6 2.3 2.3 0 000 4.6z" />}
+                    </button>
+                    {placed.get(p.file) ? <img className="photo-layer-thumb" src={placed.get(p.file)!.src} alt="" draggable={false} /> : <span className="photo-layer-thumb" aria-hidden="true" />}
+                    <span className="photo-layer-name">{p.name}</span>
+                    <span className="photo-layer-area">{p.blend === 'normal' ? 'picture' : BLEND_NAMES[p.blend].toLowerCase()}</span>
+                  </li>
+                ))}
                 {[...edits.adjustments].reverse().map((a) => (
                   <li key={a.id} role="option" aria-selected={photos.selected === a.id} className="photo-layer" data-proposed={changed.has(a.id) || undefined} data-hidden={a.hidden || undefined} onClick={() => photos.setSelected(a.id)}>
                     <button type="button" tabIndex={-1} className="photo-eye" aria-label={a.hidden ? `Show ${a.name}` : `Hide ${a.name}`} title={a.hidden ? `Show ${a.name}` : `Hide ${a.name}`} onClick={(e) => { e.stopPropagation(); photos.change({ ...edits, adjustments: edits.adjustments.map((x) => (x.id === a.id ? { ...x, hidden: !x.hidden } : x)) }); }}>
@@ -905,7 +1041,18 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
                   <span className="photo-layer-lock" aria-label="Locked"><Icon d="M6.5 9V7a3.5 3.5 0 0 1 7 0v2M5.5 9h9v6.5h-9z" /></span>
                 </li>
               </ul>
-              {sel ? (
+              {pick ? (
+                <div className="photo-adjust" role="group" aria-label={`Picture ${pick.name}`}>
+                  <label className="photo-field"><span>Name</span><input aria-label="Picture name" value={pick.name} maxLength={80} onChange={(e) => setPicked('name', (p) => { p.name = e.target.value; })} /></label>
+                  <p className="photo-hint">{pick.file}{placed.get(pick.file) ? '' : ' · not found in this album'}</p>
+                  <Slider label="Opacity" min={0} max={100} value={Math.round(pick.opacity * 100)} onChange={(v) => setPicked('slider:opacity', (p) => { p.opacity = v / 100; })} />
+                  <Select className="photo-select" label="Blend" value={pick.blend} onChange={(b: Blend) => setPicked('blend', (p) => { p.blend = b; })}
+                    choices={BLENDS.map((b) => ({ value: b, label: BLEND_NAMES[b] }))} />
+                  <Slider label="Size" min={1} max={200} value={Math.round(pick.w * 100)} onChange={(v) => setPicked('slider:w', (p) => { p.w = v / 100; })} />
+                  <Slider label="Turn" min={-180} max={180} value={Math.round(pick.turn)} onChange={(v) => setPicked('slider:turn', (p) => { p.turn = v; })} />
+                  <button type="button" className="photo-delete" onClick={() => removePicture(pick.id)}>Delete picture</button>
+                </div>
+              ) : sel ? (
                 <div className="photo-adjust" role="group" aria-label={`Adjustment ${sel.name}`}>
                   <label className="photo-field"><span>Name</span><input aria-label="Adjustment name" value={sel.name} maxLength={80} onChange={(e) => set('name', (a) => { a.name = e.target.value; })} /></label>
                   {AMOUNT_GROUPS.map((g) => (
