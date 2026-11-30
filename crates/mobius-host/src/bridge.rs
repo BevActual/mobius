@@ -1762,29 +1762,50 @@ impl Bridge {
         list.push(StepMark { turn, call: call.to_owned(), tool: tool.to_owned(), nth, after, undone: false, put_back: Vec::new() });
     }
 
-    /// The last turn's steps (begun at `turn`) that took a checkpoint, with the checkpoint before each.
-    /// The person takes over (`theirs`) or hands back: the checkpoint there opens or closes their stretch of the turn.
-    fn mark_control(&self, conversation: &str, theirs: bool) {
-        let Some(turn) = lock(&self.turn_marks).get(conversation).cloned() else { return };
-        let at = match self.workspace.mark(if theirs { "the person took over" } else { "the person handed back" }) {
-            Ok(Some(at)) => at,
-            Ok(None) => return,
+    /// How many of the last turn's steps took a checkpoint so far.
+    fn steps_taken(&self, conversation: &str) -> usize {
+        lock(&self.turn_marks).get(conversation).cloned().map_or(0, |turn| self.steps_of(conversation, &turn).len())
+    }
+
+    /// The checkpoint as the person takes over (`theirs`) or hands back, when the conversation has a turn: it opens or
+    /// closes their stretch of the turn.
+    fn control_mark(&self, conversation: &str, theirs: bool) -> Option<String> {
+        lock(&self.turn_marks).get(conversation)?;
+        match self.workspace.mark(if theirs { "the person took over" } else { "the person handed back" }) {
+            Ok(at) => at,
             Err(error) => {
                 eprintln!("[changes] no mark as control changed: {error}");
-                return;
+                None
             }
-        };
-        let steps = self.steps_of(conversation, &turn).len();
+        }
+    }
+
+    fn open_yours(&self, conversation: &str, at: String) {
+        self.control_window(conversation, at, None);
+    }
+
+    /// Closes the person's stretch at `at`, after `steps` of Mobius's steps.
+    fn close_yours(&self, conversation: &str, at: String, steps: usize) {
+        self.control_window(conversation, at, Some(steps));
+    }
+
+    fn control_window(&self, conversation: &str, at: String, back_after: Option<usize>) {
+        let Some(turn) = lock(&self.turn_marks).get(conversation).cloned() else { return };
         let mut all = lock(&self.yours);
         let list = all.entry(conversation.to_owned()).or_default();
         list.retain(|y| y.turn == turn);
-        if theirs {
-            if !list.iter().any(|y| y.to.is_none()) {
-                list.push(Yours { turn, from: at, to: None, steps_before_back: 0 });
+        match back_after {
+            None => {
+                if !list.iter().any(|y| y.to.is_none()) {
+                    list.push(Yours { turn, from: at, to: None, steps_before_back: 0 });
+                }
             }
-        } else if let Some(open) = list.iter_mut().find(|y| y.to.is_none()) {
-            open.to = Some(at);
-            open.steps_before_back = steps;
+            Some(steps) => {
+                if let Some(open) = list.iter_mut().find(|y| y.to.is_none()) {
+                    open.to = Some(at);
+                    open.steps_before_back = steps;
+                }
+            }
         }
     }
 
@@ -1820,6 +1841,7 @@ impl Bridge {
         theirs
     }
 
+    /// The last turn's steps (begun at `turn`) that took a checkpoint, with the checkpoint before each.
     fn steps_of(&self, conversation: &str, turn: &str) -> Vec<(StepMark, String, String)> {
         let steps = lock(&self.step_marks);
         let mut before = turn.to_owned();
@@ -5256,10 +5278,21 @@ impl Bridge {
                 || json!({ "ok": false, "error": "No such conversation." }),
                 |c| {
                     let theirs = method == "takeOver";
+                    // Handing back, the checkpoint that closes the person's stretch is taken before Mobius carries on:
+                    // taken after, its first step could land in it and be counted as the person's.
+                    let back = if theirs { None } else { self.control_mark(c, false).map(|at| (at, self.steps_taken(c))) };
                     let result = self.agent.control(c, theirs, arg(1).as_str());
                     if result["ok"] == true {
                         self.hand_tabs(c, if theirs { TabChange::TakeOver } else { TabChange::HandBack });
-                        self.mark_control(c, theirs);
+                        match back {
+                            Some((at, steps)) => self.close_yours(c, at, steps),
+                            None if theirs => {
+                                if let Some(at) = self.control_mark(c, true) {
+                                    self.open_yours(c, at);
+                                }
+                            }
+                            None => {}
+                        }
                     }
                     result
                 },
