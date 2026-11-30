@@ -260,12 +260,16 @@ test('the demo ask: a bass line and a warmer pad come in while the song plays, a
   const log = shell().getByRole('log', { name: 'Conversation' });
   const allow = log.getByRole('group', { name: 'Approval needed: files.edit' }).getByRole('button', { name: 'Allow once' });
   const change = shell().getByRole('group', { name: 'A change Mobius made' });
-  // Both edits are allowed (one at a time, as they come), then the bar says what each did.
+  // Both edits are allowed (one at a time, as they come), then the bar says what each did. On the Windows runner the
+  // turn alone takes 9 to 10 s (a checkpoint before it and after each edit, git steps of 0.3 to 1.6 s each), and the
+  // review's reads take 2 to 3 s more behind them, so the bar can come in after 15 s (eight times by 2026-11-29). The
+  // wait is 30 s; the test as a whole gets two of them.
+  test.setTimeout(120_000);
   const allowBoth = (bass: RegExp) => expect(async () => {
     if (await allow.count()) await allow.first().click();
     await expect(change).toContainText(bass, { timeout: 500 });
     await expect(change).toContainText('Pad: shape 100% → 60%, drive 0% → 10%, cutoff 4.2 kHz → 1.9 kHz', { timeout: 500 });
-  }).toPass({ timeout: 15_000 });
+  }).toPass({ timeout: 30_000 });
   await allowBoth(/Bass, bars 1 to 4/);
   await expect(tracks().getByRole('listitem', { name: 'Bass' }).getByRole('button', { name: 'Bass, bars 1 to 4, proposed by Mobius' })).toHaveAttribute('data-proposed', 'true');
   // Only the pad's sound changed, so its clip is not dashed.
