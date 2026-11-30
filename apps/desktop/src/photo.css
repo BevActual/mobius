@@ -87,6 +87,13 @@
 .photo-page .photo-area[data-kind="below"] { border-top: 1.5px dashed white; }
 .photo-page .photo-area[data-kind="above"] { border-bottom: 1.5px dashed white; }
 .photo-page .photo-area[data-kind="ellipse"] { border: 1.5px dashed white; border-radius: 50%; }
+/* The adjustment brush: the photo takes strokes; what is painted shows tinted, and a ring follows the pointer at the
+   brush's size (dashed while erasing). */
+.photo-page .photo-brush { position: absolute; inset: 0; cursor: none; touch-action: none; overflow: hidden; }
+.photo-page .photo-brush-mask { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; color: var(--danger); }
+.photo-page .photo-brush-ring { position: absolute; display: none; border-radius: 50%; border: 1.5px solid white; box-shadow: 0 0 0 1px color-mix(in srgb, black 35%, transparent); pointer-events: none; }
+.photo-page .photo-brush-ring[data-erase] { border-style: dashed; }
+.photo-page .photo-check { display: inline-flex; align-items: center; gap: var(--sp-1); color: var(--muted); font-size: var(--fs-sm); }
 /* Retouch: the photo takes clicks; each spot filled is a white ring, the patch it came from a fainter dashed one. */
 .photo-page .photo-retouch { position: absolute; inset: 0; cursor: crosshair; touch-action: none; }
 .photo-page .photo-spot-at, .photo-page .photo-spot-from { position: absolute; border-radius: 50%; pointer-events: none; }

@@ -11,7 +11,7 @@ pub const GUIDE: &str = r#"Where apps keep things (workspace paths; folders made
 - Views (dashboards): views/<folder>/<view>.json = {"version":1,"tiles":[{"id","kind":"mobius|tasks|calendar|mail|notes|next","size":"small|wide","title","show" (tasks: today|scheduled|flagged|all; calendar: today|week),"notebook"}]}; tiles show live data, never copy it.
 - Music songs: studio/<folder>/<song>.json, tracks of clips of notes. Read skills.read app:music before writing one.
 - Video: video/<project>/cut.json = {"version":1,"shots":[{"id","clip","in","out","title"}]}; never change the clips. Exported films: <project>/Exports/.
-- Photo edits: photos/<album>/<photo>.edits.json = {"version":1,"adjustments":[{"id","name","exposure","highlights","shadows","contrast","saturation","warmth","tint","vignette" (each -100 to 100),"area":{"kind":"all|below|above|ellipse",...}}],"geometry" (optional):{"turns" (0-3),"flip","straighten" (-45 to 45),"crop":{"x","y","w","h"} (0 to 1)}}; that crops and straightens. Never change the pictures.
+- Photo edits: photos/<album>/<photo>.edits.json = {"version":1,"adjustments":[{"id","name","exposure","highlights","shadows","contrast","saturation","warmth","tint","vignette" (each -100 to 100),"area":{"kind":"all|below|above|ellipse|brush",...} (a brush area is painted in Photo: keep its strokes as they are)}],"geometry" (optional):{"turns" (0-3),"flip","straighten" (-45 to 45),"crop":{"x","y","w","h"} (0 to 1)}}; that crops and straightens. Never change the pictures.
 When changing one, keep the ids of what you leave alone; new things get new ids."#;
 
 /// Longer guides to one app's files (`docs/agent/<app>.md`), read only when needed: `skills.read` with `app:<app>`.

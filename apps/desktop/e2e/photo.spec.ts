@@ -221,3 +221,39 @@ test('Retouch fills a spot clicked on the photo from a patch nearby, kept with t
   await expect.poll(async () => (await speck())[2]).toBeLessThan(80);
 });
 
+
+test('an adjustment painted with the brush reaches only where it was painted, and erasing takes it back', async () => {
+  fs.writeFileSync(path.join(album(), 'coastline.png'), SPECK);
+  await start();
+  await shell().getByRole('tab', { name: 'Adjust', exact: true }).first().click();
+  await panel().getByRole('button', { name: 'Add adjustment' }).click();
+  await panel().getByRole('slider', { name: 'Exposure' }).fill('-100');
+  await panel().getByRole('combobox', { name: 'Applies to' }).click();
+  await shell().getByRole('option', { name: 'Where you paint' }).click();
+  await expect(panel().locator('.photo-meta')).toHaveText('Paint on the photo; hold Alt to erase');
+  // Nothing painted yet: the sky in the top corner is as it was.
+  const sky = (x: number) => shell().getByRole('img', { name: 'The photo with edits' }).evaluate((c: HTMLCanvasElement, at) => (c.width > 1 ? c.getContext('2d')!.getImageData(Math.round(at * (c.width - 1)), 2, 1, 1).data[2]! : 0), x);
+  await expect.poll(() => sky(0.05)).toBeGreaterThan(200);
+  await panel().getByRole('slider', { name: 'Size', exact: true }).fill('60');
+  const canvas = shell().getByRole('group', { name: 'Paint where the adjustment applies' });
+  const box = (await canvas.boundingBox())!;
+  const drag = async (from: number, to: number) => {
+    await shell().mouse.move(box.x + box.width * from, box.y + 4);
+    await shell().mouse.down();
+    for (let i = 1; i <= 8; i++) await shell().mouse.move(box.x + box.width * (from + ((to - from) * i) / 8), box.y + 4);
+    await shell().mouse.up();
+  };
+  await drag(0.02, 0.3);
+  await expect(panel().locator('.photo-meta')).toHaveText('1 stroke');
+  await expect.poll(() => (fs.existsSync(editsFile()) ? JSON.parse(fs.readFileSync(editsFile(), 'utf8')).adjustments[0]?.area?.strokes?.[0]?.points.length ?? 0 : 0)).toBeGreaterThan(4);
+  await expect.poll(() => sky(0.05)).toBeLessThan(150);
+  expect(await sky(0.9)).toBeGreaterThan(200);
+  // Erasing over the same place takes the adjustment away there; Remove last brings it back.
+  await panel().getByRole('button', { name: 'Erase', exact: true }).click();
+  await drag(0.0, 0.2);
+  await expect(panel().locator('.photo-meta')).toHaveText('2 strokes');
+  await expect.poll(() => sky(0.05)).toBeGreaterThan(200);
+  await panel().getByRole('button', { name: 'Remove last' }).click();
+  await expect.poll(() => sky(0.05)).toBeLessThan(150);
+  expect(fs.readFileSync(path.join(album(), 'coastline.png'))).toEqual(SPECK);
+});

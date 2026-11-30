@@ -17,6 +17,13 @@
  * `turns` are quarter turns to the left, `straighten` is degrees (-45 to 45), and `crop` is the part kept, from 0 to 1
  * across and down the turned and straightened picture. Areas are measured on the cropped picture.
  *
+ * A `brush` area is painted, as Lightroom's Brush mask is: strokes, each a line of points (x, y pairs from 0 to 1
+ * across and down the cropped picture) with its radius `r` (a share of the picture's longer side), its softness
+ * `soft` (0 a hard edge, 1 fading from the middle), its `amount` (how much of the adjustment it lets through) and
+ * `erase` when it takes away what earlier strokes painted:
+ *
+ *     "area": { "kind": "brush", "strokes": [{ "r": 0.04, "soft": 0.5, "amount": 1, "points": [0.2, 0.3, 0.25, 0.32] }] }
+ *
  * Optional `retouch` cleans up spots (dust, blemishes) first, before the geometry, as Photos' Retouch and Lightroom's
  * Heal do: each spot is filled from a patch nearby, its colour matched to what is around the spot.
  *
@@ -26,8 +33,12 @@
  * came; `r` is the spot's radius as a share of the photo's longer side. Turning or cropping later leaves them on the
  * same place in the picture.
  */
-export type AreaKind = 'all' | 'below' | 'above' | 'ellipse';
-export interface Area { kind: AreaKind; at: number; soft: number; cx: number; cy: number; rx: number; ry: number }
+export type AreaKind = 'all' | 'below' | 'above' | 'ellipse' | 'brush';
+export interface Stroke { r: number; soft: number; amount: number; erase?: true; points: number[] }
+export interface Area { kind: AreaKind; at: number; soft: number; cx: number; cy: number; rx: number; ry: number; strokes: Stroke[] }
+/** The most strokes one brush area keeps, and points one stroke keeps. */
+export const MAX_STROKES = 200;
+export const MAX_POINTS = 2000;
 export interface Adjustment { id: string; name: string; exposure: number; highlights: number; shadows: number; contrast: number; saturation: number; warmth: number; tint: number; vignette: number; hidden: boolean; area: Area }
 export interface Crop { x: number; y: number; w: number; h: number }
 export interface Geometry { turns: 0 | 1 | 2 | 3; flip: boolean; straighten: number; crop: Crop }
@@ -50,7 +61,21 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v
 const num = (v: unknown, fallback: number, lo: number, hi: number) => (typeof v === 'number' && Number.isFinite(v) ? clamp(Math.round(v * 1000) / 1000, lo, hi) : fallback);
 const obj = (v: unknown): Record<string, unknown> => (typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
 
-export const wholeArea = (): Area => ({ kind: 'all', at: 0.5, soft: 0.1, cx: 0.5, cy: 0.5, rx: 0.3, ry: 0.3 });
+export const wholeArea = (): Area => ({ kind: 'all', at: 0.5, soft: 0.1, cx: 0.5, cy: 0.5, rx: 0.3, ry: 0.3, strokes: [] });
+
+function parseStrokes(v: unknown): Stroke[] {
+  return (Array.isArray(v) ? v : []).slice(0, MAX_STROKES).flatMap((s): Stroke[] => {
+    const o = obj(s);
+    const raw = Array.isArray(o.points) ? (o.points as unknown[]).slice(0, MAX_POINTS * 2) : [];
+    const points: number[] = [];
+    for (let i = 0; i + 1 < raw.length; i += 2) {
+      if (typeof raw[i] !== 'number' || typeof raw[i + 1] !== 'number') continue;
+      points.push(num(raw[i], 0, -0.5, 1.5), num(raw[i + 1], 0, -0.5, 1.5));
+    }
+    if (points.length === 0) return [];
+    return [{ r: num(o.r, 0.04, 0.002, 0.5), soft: num(o.soft, 0.5, 0, 1), amount: num(o.amount, 1, 0, 1), ...(o.erase === true ? { erase: true as const } : {}), points }];
+  });
+}
 export function blankAdjustment(id: string, name = 'Adjustment'): Adjustment {
   return { id, name, exposure: 0, highlights: 0, shadows: 0, contrast: 0, saturation: 0, warmth: 0, tint: 0, vignette: 0, hidden: false, area: wholeArea() };
 }
@@ -79,12 +104,12 @@ export function parseEdits(text: string | null): PhotoEdits {
     while (taken.has(id)) id = `${id}-${i}`;
     taken.add(id);
     const a = obj(o.area);
-    const kind: AreaKind = a.kind === 'below' || a.kind === 'above' || a.kind === 'ellipse' ? a.kind : 'all';
+    const kind: AreaKind = a.kind === 'below' || a.kind === 'above' || a.kind === 'ellipse' || a.kind === 'brush' ? a.kind : 'all';
     return {
       id, name: typeof o.name === 'string' && o.name ? o.name.slice(0, 80) : 'Adjustment',
       exposure: num(o.exposure, 0, -100, 100), highlights: num(o.highlights, 0, -100, 100), shadows: num(o.shadows, 0, -100, 100), contrast: num(o.contrast, 0, -100, 100), saturation: num(o.saturation, 0, -100, 100), warmth: num(o.warmth, 0, -100, 100), tint: num(o.tint, 0, -100, 100), vignette: num(o.vignette, 0, -100, 100),
       hidden: o.hidden === true,
-      area: { kind, at: num(a.at, 0.5, 0, 1), soft: num(a.soft, 0.1, 0, 1), cx: num(a.cx, 0.5, 0, 1), cy: num(a.cy, 0.5, 0, 1), rx: num(a.rx, 0.3, 0.01, 2), ry: num(a.ry, 0.3, 0.01, 2) },
+      area: { kind, at: num(a.at, 0.5, 0, 1), soft: num(a.soft, 0.1, 0, 1), cx: num(a.cx, 0.5, 0, 1), cy: num(a.cy, 0.5, 0, 1), rx: num(a.rx, 0.3, 0.01, 2), ry: num(a.ry, 0.3, 0.01, 2), strokes: kind === 'brush' ? parseStrokes(a.strokes) : [] },
     };
   });
   const geometry = parseGeometry(obj(raw).geometry);
@@ -108,6 +133,7 @@ export function writeEdits(edits: PhotoEdits): string {
     if (a.hidden) out.hidden = true;
     if (a.area.kind === 'below' || a.area.kind === 'above') out.area = { kind: a.area.kind, at: a.area.at, soft: a.area.soft };
     else if (a.area.kind === 'ellipse') out.area = { kind: 'ellipse', cx: a.area.cx, cy: a.area.cy, rx: a.area.rx, ry: a.area.ry, soft: a.area.soft };
+    else if (a.area.kind === 'brush') out.area = { kind: 'brush', strokes: a.area.strokes.map((s) => ({ r: s.r, soft: s.soft, amount: s.amount, ...(s.erase ? { erase: true } : {}), points: s.points })) };
     return JSON.stringify(out);
   };
   const body = edits.adjustments.map((a) => `    ${line(a)}`).join(',\n');
@@ -119,11 +145,67 @@ export function writeEdits(edits: PhotoEdits): string {
 
 const smooth = (e0: number, e1: number, x: number) => { if (e1 <= e0) return x >= e1 ? 1 : 0; const t = clamp((x - e0) / (e1 - e0), 0, 1); return t * t * (3 - 2 * t); };
 
-/** How much of an adjustment reaches a point (u, v from 0 to 1 across and down the photo): 0 to 1. */
+/**
+ * How much of a brush area reaches each pixel of a `width` × `height` picture, 0 to 1, row by row. Each stroke is laid
+ * down as round dabs along its points; within one stroke the dabs do not build up, so a stroke is as strong as its
+ * `amount` wherever it went. Painting keeps the stronger of what is there and the stroke; erasing lowers it.
+ */
+export function brushMask(strokes: readonly Stroke[], width: number, height: number): Float32Array {
+  const mask = new Float32Array(width * height);
+  const long = Math.max(width, height);
+  const sx = width > 1 ? width - 1 : 0, sy = height > 1 ? height - 1 : 0;
+  const reach = new Float32Array(width * height);
+  for (const s of strokes) {
+    const rad = Math.max(0.5, s.r * long);
+    const step = Math.max(0.5, rad / 4);
+    reach.fill(0);
+    let x0 = 0, y0 = 0;
+    let minX = width, minY = height, maxX = -1, maxY = -1;
+    const dab = (cx: number, cy: number) => {
+      const lx = Math.max(0, Math.floor(cx - rad)), hx = Math.min(width - 1, Math.ceil(cx + rad));
+      const ly = Math.max(0, Math.floor(cy - rad)), hy = Math.min(height - 1, Math.ceil(cy + rad));
+      if (lx > hx || ly > hy) return;
+      if (lx < minX) minX = lx; if (hx > maxX) maxX = hx; if (ly < minY) minY = ly; if (hy > maxY) maxY = hy;
+      for (let y = ly; y <= hy; y++) {
+        const dy = (y - cy) / rad;
+        for (let x = lx; x <= hx; x++) {
+          const dx = (x - cx) / rad;
+          const d = Math.sqrt(dx * dx + dy * dy);
+          if (d >= 1) continue;
+          const w = 1 - smooth(1 - s.soft, 1, d);
+          const i = y * width + x;
+          if (w > reach[i]!) reach[i] = w;
+        }
+      }
+    };
+    for (let p = 0; p + 1 < s.points.length; p += 2) {
+      const x = s.points[p]! * sx, y = s.points[p + 1]! * sy;
+      if (p === 0) dab(x, y);
+      else {
+        const n = Math.ceil(Math.hypot(x - x0, y - y0) / step);
+        for (let k = 1; k <= n; k++) dab(x0 + ((x - x0) * k) / n, y0 + ((y - y0) * k) / n);
+      }
+      x0 = x; y0 = y;
+    }
+    for (let y = minY; y <= maxY; y++) {
+      for (let x = minX; x <= maxX; x++) {
+        const i = y * width + x;
+        const w = reach[i]! * s.amount;
+        if (w <= 0) continue;
+        mask[i] = s.erase ? Math.min(mask[i]!, 1 - w) : Math.max(mask[i]!, w);
+      }
+    }
+  }
+  return mask;
+}
+
+/** How much of an adjustment reaches a point (u, v from 0 to 1 across and down the photo): 0 to 1. A brush area is
+ * painted rather than worked out, so it is read from `brushMask`. */
 export function weightAt(area: Area, u: number, v: number): number {
   const half = area.soft / 2;
   switch (area.kind) {
     case 'all': return 1;
+    case 'brush': return 0;
     case 'below': return smooth(area.at - half, area.at + half, v);
     case 'above': return 1 - smooth(area.at - half, area.at + half, v);
     case 'ellipse': {
@@ -162,14 +244,17 @@ export function applyEdits(data: Uint8ClampedArray, width: number, height: numbe
   const live = edits.adjustments.filter((a) => !a.hidden && AMOUNTS.some((k) => a[k] !== 0));
   const diag = Math.SQRT1_2;
   if (live.length === 0) return;
+  const masks = live.map((a) => (a.area.kind === 'brush' ? brushMask(a.area.strokes, width, height) : null));
   for (let y = 0; y < height; y++) {
     const v = height > 1 ? y / (height - 1) : 0;
     for (let x = 0; x < width; x++) {
       const u = width > 1 ? x / (width - 1) : 0;
       const i = (y * width + x) * 4;
       let r = data[i]!, g = data[i + 1]!, b = data[i + 2]!;
-      for (const a of live) {
-        const w = weightAt(a.area, u, v);
+      for (let n = 0; n < live.length; n++) {
+        const a = live[n]!;
+        const mask = masks[n];
+        const w = mask ? mask[y * width + x]! : weightAt(a.area, u, v);
         if (w <= 0) continue;
         let [nr, ng, nb] = adjustPixel(r, g, b, a);
         if (a.vignette !== 0) {
