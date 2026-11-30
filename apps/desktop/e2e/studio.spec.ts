@@ -2561,3 +2561,35 @@ test('a plug-in instrument on this computer plays a track in place of its own, a
   expect(track().plugin).toBeUndefined();
   fs.rmSync(folder, { recursive: true, force: true });
 });
+
+test('the Browser lists the plug-ins on this computer and puts one on the chosen track', async () => {
+  test.setTimeout(600_000);
+  const { exe, folder } = testPlugin();
+  moreEnv = { MOBIUS_PLUGINS_EXE: exe, CLAP_PATH: folder };
+  await start();
+  const lib = shell().locator('.studio-library');
+  await lib.getByRole('navigation', { name: 'Places' }).getByRole('button', { name: 'Plug-ins on this computer' }).click();
+  const list = lib.getByRole('listbox', { name: 'Plug-ins' });
+  // Instruments first, each with its kind.
+  await expect(list.getByRole('option')).toHaveCount(2);
+  await expect(list.locator('.studio-library-kind')).toHaveText(['Instrument', 'Effect']);
+  await lib.getByRole('searchbox', { name: 'Search the library' }).fill('effect');
+  await expect(list.getByRole('option')).toHaveCount(1);
+  // Enter puts the effect at the end of the chosen track's chain.
+  await list.getByRole('option', { name: /Mobius Test Gain/ }).click();
+  await shell().keyboard.press('Enter');
+  type Saved = { kind?: string; fx?: { kind: string; plugin: { id: string } }[]; plugin?: { plugin: { id: string } } };
+  const keys = () => saved().tracks[0] as unknown as Saved;
+  await expect.poll(() => keys().fx?.find((e) => e.kind === 'plugin')?.plugin.id).toBe('com.mobiusworkspace.test-gain');
+  await expect(lib.getByRole('status')).toContainText('Added to Keys');
+  // A double-click on the instrument plays the chosen track with it.
+  await lib.getByRole('searchbox', { name: 'Search the library' }).fill('');
+  await list.getByRole('option', { name: /Mobius Test Synth/ }).dblclick();
+  await expect.poll(() => keys().kind).toBe('plugin');
+  expect(keys().plugin!.plugin.id).toBe('com.mobiusworkspace.test-synth');
+  await expect(lib.getByRole('status')).toContainText('Keys plays Mobius Test Synth');
+  // Windows keeps a loaded plug-in's file locked: the folder goes once Mobius, and its plug-in host, have stopped.
+  await mobius!.close({ keepUserData: true });
+  mobius = undefined;
+  fs.rmSync(folder, { recursive: true, force: true });
+});

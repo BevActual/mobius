@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { parseSong, writeSong, type PluginEffect, type Song } from './song-format';
 import { autoChoices, stackTargets } from './studio-auto';
 import { applyControl, addMapping } from './studio-midimap';
-import { dropPluginInstrument, freshPluginId, infoOf, instrumentKey, pluginEffects, putPluginInstrument } from './StudioPlugin';
+import { draggedPlugin, dropPluginInstrument, freshPluginId, infoOf, instrumentKey, pluginEffects, putPluginInstrument } from './StudioPlugin';
+import { pluginMatches } from './StudioLibrary';
 import { instrumentSettings } from './studio-presets';
 
 const parse = (text: string): Song => { const r = parseSong(text); if ('error' in r) throw new Error(r.error); return r.song; };
@@ -97,5 +98,23 @@ describe('plug-in instruments', () => {
     expect(t.kind).toBeUndefined();
     expect(t.plugin).toBeUndefined();
     expect(t.instrument).toBe('piano');
+  });
+});
+
+describe('the Browser\'s Plug-ins place', () => {
+  const synth = { file: '/c/Synth.clap', id: 'a.synth', name: 'Big Synth', vendor: 'Acme', features: ['instrument', 'synthesizer'] };
+  const gain = { file: '/c/Gain.clap', id: 'b.gain', name: 'Gain', vendor: 'Acme', features: ['audio-effect'] };
+  const verb = { file: '/c/Verb.clap', id: 'c.verb', name: 'Room', vendor: 'Other', features: ['audio-effect', 'reverb'] };
+  it('finds plug-ins by name, maker or kind, instruments first', () => {
+    expect(pluginMatches([verb, gain, synth], '').map((p) => p.id)).toEqual(['a.synth', 'b.gain', 'c.verb']);
+    expect(pluginMatches([verb, gain, synth], 'acme effect').map((p) => p.id)).toEqual(['b.gain']);
+    expect(pluginMatches([verb, gain, synth], 'reverb').map((p) => p.id)).toEqual(['c.verb']);
+    expect(pluginMatches([verb, gain, synth], 'nope')).toEqual([]);
+  });
+  it('reads a dragged plug-in back, and nothing from anything else', () => {
+    expect(draggedPlugin(JSON.stringify(synth))).toEqual(synth);
+    expect(draggedPlugin(JSON.stringify({ file: 1, id: 'x', name: 'y' }))).toBeNull();
+    expect(draggedPlugin('')).toBeNull();
+    expect(draggedPlugin(JSON.stringify({ ...gain, vendor: 3, features: ['x', 2] }))).toEqual({ ...gain, vendor: '', features: ['x'] });
   });
 });

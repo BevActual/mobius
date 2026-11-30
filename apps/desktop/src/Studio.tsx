@@ -40,7 +40,7 @@ import { applyEffectPreset, applyInstrumentPreset, effectDevice, FX_PRESETS, ins
 import { PresetPicker } from './StudioPresets';
 import { AppSidebar, Button, Confirm, PadGrid, StepGrid, DeviceChain, DeviceFrame, Knob, EqGraph, EnvelopeGraph, FilterGraph, IconButton, Menu, NumberField, Segmented, Swatches, Switch, PanelLayout, PanelTab, ParamCell, Readout, ParamGrid, Select, SidebarRow, SidebarSearch, SidebarSection, Slider, TapTempo, TOOL_ICONS, ToolbarControls, ToolbarItem, Transport, UndoToast, useKeyboardClaim, AutomationLane, ViewSwitch, type MenuEntry, type PanelSpec, type DeviceEdit } from './ui';
 import { SideNew } from './SideNew';
-import { dropPluginInstrument, freshPluginId, instrumentKey, newPluginEffect, newPluginInstrument, PluginBlock, PluginBody, pluginEffects, putPluginInstrument, type FoundPlugin, usePluginList, usePlugins } from './StudioPlugin';
+import { draggedPlugin, isInstrument, PLUGIN_DRAG, dropPluginInstrument, freshPluginId, instrumentKey, newPluginEffect, newPluginInstrument, PluginBlock, PluginBody, pluginEffects, putPluginInstrument, type FoundPlugin, usePluginList, usePlugins } from './StudioPlugin';
 import { statusText } from './notes-state';
 import { dayLabel, timeLabel, weekdayLabel } from './dates';
 import { useFileReview } from './useFileReview';
@@ -2661,18 +2661,47 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
       setSelected(t.id);
     });
   };
+  /** A plug-in from the Browser on track `trackId` (an instrument in place of its own, an effect at the end of its
+   *  chain), or on a new track (an instrument with no track, or a drum track, chosen); why not, or null. */
+  const applyPlugin = async (found: FoundPlugin, trackId: string | null): Promise<string | null> => {
+    const on = trackId ? song.tracks.find((t) => t.id === trackId) : undefined;
+    if (!isInstrument(found)) {
+      if (!on) return 'Add a track first, then put the effect on it.';
+      const made = await newPluginEffect(freshPluginId(song), found);
+      if (typeof made === 'string') return made;
+      setTrack(on.id, (t) => { t.fx = [...(t.fx ?? []), made]; }, 'plugin:add');
+      setSelected(on.id);
+      return null;
+    }
+    const swap = on && on.instrument !== 'drums' ? on.id : null;
+    const id = swap ?? freshTrackId(song);
+    const made = await newPluginInstrument(id, found);
+    if (typeof made === 'string') return made;
+    change((s) => {
+      let t = s.tracks.find((x) => x.id === id);
+      if (!t) {
+        t = { id, name: found.name.slice(0, 60), instrument: 'piano', volume: 0.8, pan: 0, muted: false, solo: false, color: nextColour(s.tracks), clips: [] };
+        s.tracks.push(t);
+      }
+      putPluginInstrument(t, made);
+    });
+    setSelected(id);
+    return null;
+  };
   /** Where a Browser item or a dragged device can land (Live 12, 23.2 and 18.2): on track `trackId`, or (null) after the
    *  tracks, for a new one. A device moves there, or with Ctrl is copied. */
   const deviceDrop = (trackId: string | null) => ({
     onDragOver: (e: ReactDragEvent<HTMLElement>) => {
       const types = Array.from(e.dataTransfer.types);
       const device = types.includes(DEVICE_DRAG);
-      if (!device && !types.includes(LIBRARY_DRAG)) return;
+      if (!device && !types.includes(LIBRARY_DRAG) && !types.includes(PLUGIN_DRAG)) return;
       e.preventDefault();
       e.stopPropagation();
       e.dataTransfer.dropEffect = device && !(e.ctrlKey || e.metaKey) ? 'move' : 'copy';
     },
     onDrop: (e: ReactDragEvent<HTMLElement>) => {
+      const plugin = draggedPlugin(e.dataTransfer.getData(PLUGIN_DRAG));
+      if (plugin) { e.preventDefault(); e.stopPropagation(); void applyPlugin(plugin, trackId); return; }
       const it = libraryItem(e.dataTransfer.getData(LIBRARY_DRAG));
       const from = readDeviceDrag(e.dataTransfer.getData(DEVICE_DRAG));
       if (!it && !from) return;
@@ -2694,7 +2723,8 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
   // The Browser (Live 12's): the Library, Collections and Places in one panel; the songs list is its Songs place.
   const songsList = listPanels[0];
   const libraryPanel: PanelSpec = { id: 'library', name: 'Browser', dock: 'left', shown: true, size: 420, keys: 'mod+alt+b', render: () => (
-    <StudioLibrary songKey={song.key} target={track ? { name: track.name, drums: track.instrument === 'drums' } : null} onUse={applyLibraryItem} songs={songsList?.render()} songPath={songs.page?.path ?? ''} onUseSample={applySample} />
+    <StudioLibrary songKey={song.key} target={track ? { name: track.name, drums: track.instrument === 'drums' } : null} onUse={applyLibraryItem} songs={songsList?.render()} songPath={songs.page?.path ?? ''} onUseSample={applySample}
+      plugins={{ all: pluginList.all, message: pluginList.message, rescan: pluginList.rescan }} onUsePlugin={(found) => applyPlugin(found, track?.id ?? null)} />
   ) };
   const detailPanel: PanelSpec | null = editing && track ? { id: 'detail', name: detail === 'notes' ? 'Clip' : 'Devices', dock: 'bottom', group: 'bottom', shown: true, size: 340, reveal: detailReveal, onHide: () => setEditing(false), render: () => (
     <div ref={setEditorEl} className="studio-editor" data-instrument={track.instrument} style={{ '--tc': `var(--c-${track.color})` } as CSSProperties} {...deviceDrop(track.id)}>

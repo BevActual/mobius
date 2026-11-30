@@ -77,12 +77,22 @@ export function freshPluginId(song: Song): string {
   return `plug${n}`;
 }
 
+/** What a plug-in dragged from the Browser's Plug-ins place carries: the FoundPlugin, as JSON. */
+export const PLUGIN_DRAG = 'application/x-mobius-plugin';
+/** The plug-in a drag carries, or null. */
+export function draggedPlugin(text: string): FoundPlugin | null {
+  try {
+    const p = JSON.parse(text) as Partial<FoundPlugin>;
+    return typeof p.file === 'string' && typeof p.id === 'string' && typeof p.name === 'string' ? { file: p.file, id: p.id, name: p.name, vendor: typeof p.vendor === 'string' ? p.vendor : '', features: Array.isArray(p.features) ? p.features.filter((f): f is string => typeof f === 'string') : [] } : null;
+  } catch { return null; }
+}
+
 /** One plug-in found on this computer. */
 export interface FoundPlugin { file: string; id: string; name: string; vendor: string; features: string[] }
 
 /** The plug-ins on this computer, effects and instruments apart, read once a window has Music open (and again with
  *  `rescan`). */
-export function usePluginList(): { found: FoundPlugin[]; instruments: FoundPlugin[]; message: string | null; rescan: () => void } {
+export function usePluginList(): { all: FoundPlugin[]; found: FoundPlugin[]; instruments: FoundPlugin[]; message: string | null; rescan: () => void } {
   const [all, setAll] = useState<FoundPlugin[]>([]);
   const [message, setMessage] = useState<string | null>(null);
   const read = (fresh: boolean) => {
@@ -94,7 +104,7 @@ export function usePluginList(): { found: FoundPlugin[]; instruments: FoundPlugi
   };
   useEffect(() => read(false), []);
   const byMaker = (a: FoundPlugin, b: FoundPlugin) => a.vendor.localeCompare(b.vendor) || a.name.localeCompare(b.name);
-  return { found: all.filter((p) => !isInstrument(p)).sort(byMaker), instruments: all.filter(isInstrument).sort(byMaker), message, rescan: () => read(true) };
+  return { all, found: all.filter((p) => !isInstrument(p)).sort(byMaker), instruments: all.filter(isInstrument).sort(byMaker), message, rescan: () => read(true) };
 }
 
 /** Whether a found plug-in plays notes (CLAP's "instrument" feature). */
