@@ -99,6 +99,9 @@ struct Lane {
     /// A plug-in track plays its notes on its plug-in instrument alone (none when that isn't running here: silent).
     plugin_track: bool,
     plugin: Option<crate::plugin::Instrument>,
+    /// Plug-in delay compensation: how long its sound waits so that it lines up with the track whose plug-ins make
+    /// it latest.
+    delay: Delay,
     /// Its plug-in instrument's parameters that move (`"plugin:p<param id>"`): by automation or a modulator.
     plugin_auto: Vec<ParamMove>,
 }
@@ -456,6 +459,38 @@ impl AudioClip {
 /// A return track as it plays: what the tracks send it, through its effects, volume and pan, into Main.
 /// A group track playing: what its tracks and groups put in it, through its effects, volume and pan, into the group
 /// it is in or Main.
+/// A wait of a set number of samples on both sides, for plug-in delay compensation; made once, so playing it
+/// allocates nothing.
+#[derive(Default)]
+struct Delay {
+    left: Vec<f32>,
+    right: Vec<f32>,
+    at: usize,
+}
+
+impl Delay {
+    fn new(samples: usize) -> Delay {
+        Delay { left: vec![0.0; samples], right: vec![0.0; samples], at: 0 }
+    }
+
+    fn len(&self) -> usize {
+        self.left.len()
+    }
+
+    /// Each sample of `l` and `r` comes out `len` samples later.
+    fn run(&mut self, l: &mut [f32], r: &mut [f32]) {
+        let n = self.left.len();
+        if n == 0 {
+            return;
+        }
+        for (a, b) in l.iter_mut().zip(r.iter_mut()) {
+            std::mem::swap(a, &mut self.left[self.at]);
+            std::mem::swap(b, &mut self.right[self.at]);
+            self.at = (self.at + 1) % n;
+        }
+    }
+}
+
 struct GroupLane {
     id: String,
     /// The group lane it plays into, or none for Main.
@@ -1264,10 +1299,18 @@ impl Renderer {
                     plugin_track: plugin.is_some(),
                     plugin_auto: instrument.as_ref().map(|i| plugin_moves(i, t.auto.keys().chain(mods.iter().map(|(_, m)| &m.target)), |name| arranged(name), modding)).unwrap_or_default(),
                     plugin: instrument,
+                    delay: Delay::default(),
                 }
             })
             .collect();
         let mut lanes = lanes;
+        // Plug-in delay compensation (Live 12 manual, "Delay Compensation"): each track's plug-ins (its instrument
+        // and its effects) make its sound late; every other track waits for the latest one, so all line up.
+        let late = |l: &Lane| l.plugin.as_ref().map_or(0, crate::plugin::Instrument::latency) + l.chain.as_ref().map_or(0, Chain::latency);
+        let latest = lanes.iter().map(late).max().unwrap_or(0);
+        for lane in &mut lanes {
+            lane.delay = Delay::new((latest - late(lane)) as usize);
+        }
         let mut returns = returns;
         // Group tracks (18.3): each lane into its group, each group into the one it is in; a group in a loop of groups
         // goes to Main.
@@ -1506,6 +1549,10 @@ impl Renderer {
                 if lane.fx_key == was.fx_key && lane.chain.is_some() {
                     std::mem::swap(&mut lane.chain, &mut was.chain);
                     let_go(lane.chain.as_mut(), was.chain.as_ref(), &was.fx_auto);
+                }
+                // A wait just as long keeps what it holds, so nothing drops out as the song changes.
+                if lane.delay.len() == was.delay.len() {
+                    std::mem::swap(&mut lane.delay, &mut was.delay);
                 }
             }
         }
@@ -1816,6 +1863,7 @@ impl Renderer {
                     env.settings.get(k).filter(|e| !e.is_empty()).map(|e| e.at(own, played))
                 };
                 run_chain(chain, &lane.fx_auto, &lane.mods, scratch, right_scratch, rate, beat_of, &key_slices(&self.keys, &lane.key_from, frames), setting);
+                lane.delay.run(&mut scratch[..frames], &mut right_scratch[..frames]);
                 let key = &mut self.keys[index];
                 for i in 0..frames {
                     let (a, b) = (f64::from(scratch[i]), f64::from(right_scratch[i]));
@@ -1829,6 +1877,7 @@ impl Renderer {
                 }
                 continue;
             }
+            lane.delay.run(&mut scratch[..frames], &mut right_scratch[..frames]);
             for i in 0..frames {
                 let (a, b) = (f64::from(scratch[i]), f64::from(right_scratch[i]));
                 let volume = if lane.volumes.is_empty() { lane.volume } else { f64::from(lane.volumes[i]) };
@@ -2156,6 +2205,27 @@ mod tests {
         assert_eq!(last, 35_999);
         assert_eq!(l, r);
         crate::plugin::remove(&crate::plugin::instrument_key("plugtrack"));
+    }
+
+    #[test]
+    fn tracks_wait_for_the_track_whose_plugin_makes_it_late() {
+        let note = r#""instrument":"lead","notes":[{"pitch":60,"start":1,"length":0.5,"velocity":0.5}]"#;
+        let plain = format!(r#"{{"id":"plain",{note}}}"#);
+        let delayed = format!(r#"{{"id":"delayed",{note},"fx":[{{"id":"pdc-test","kind":"plugin","params":{{}}}}]}}"#);
+        // Alone, a track starts on its beat (24,000 samples at 120; its first sample is silent).
+        let start = onset(&render_song(&song(&plain), 48_000).0, 1e-6).unwrap();
+        assert!((24_000..24_002).contains(&start), "{start}");
+        crate::plugin::tests::late("pdc-test", 100);
+        // With a track whose plug-in puts its sound out 100 samples late, it waits as long, so both start together:
+        // played as one, they are the same as one of them twice as loud.
+        let both = render_song(&song(&format!("{plain},{delayed}")), 48_000).0;
+        assert_eq!(onset(&both, 1e-6), Some(start + 100));
+        let alone = render_song(&song(&delayed), 48_000).0;
+        assert_eq!(onset(&alone, 1e-6), Some(start + 100));
+        for (b, a) in both.iter().zip(&alone) {
+            assert!((b - 2.0 * a).abs() < 1e-5, "{b} {a}");
+        }
+        crate::plugin::remove("pdc-test");
     }
 
     #[test]

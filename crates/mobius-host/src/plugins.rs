@@ -64,7 +64,7 @@ impl Plugins {
             plugin.load(state)?;
         }
         let audio = plugin.take_audio().ok_or("The plug-in has no audio.")?;
-        mobius_audio::plugin::insert(fx, Box::new(audio));
+        mobius_audio::plugin::insert_late(fx, Box::new(audio), plugin.hello.latency);
         let hello = json!({ "ok": true, "name": plugin.hello.name, "params": plugin.hello.params, "latency": plugin.hello.latency });
         lock(&self.running).insert(fx.to_owned(), plugin);
         Ok(hello)
