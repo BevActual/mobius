@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readKeywords, typedKeywords, MAX_KEYWORDS, withMarks, newPlaced, placedSize, placeableFile, brushMask, fromSource, heal, pickSource, toSource, unedited, adjustPixel, applyEdits, autoAmounts, blankAdjustment, coverScale, filterOf, histogram, parseEdits, plainGeometry, turnedSize, weightAt, withFilter, writeEdits, describePixels } from './photo-edit';
+import { copyEdits, pasteEdits, copiedWords, readKeywords, typedKeywords, MAX_KEYWORDS, withMarks, newPlaced, placedSize, placeableFile, brushMask, fromSource, heal, pickSource, toSource, unedited, adjustPixel, applyEdits, autoAmounts, blankAdjustment, coverScale, filterOf, histogram, parseEdits, plainGeometry, turnedSize, weightAt, withFilter, writeEdits, describePixels } from './photo-edit';
 
 describe('photo edits', () => {
   it('read and write adjustments, with defaults and limits', () => {
@@ -201,3 +201,34 @@ describe('retouch', () => {
     expect(at(10, 50)).toEqual([60, 100, 50]);
   });
 });
+
+describe('copy and paste edits', () => {
+  const warm = { ...blankAdjustment('a1', 'Warm'), warmth: 30 };
+  const from = { version: 1 as const, adjustments: [warm], geometry: { turns: 1 as const, flip: false, straighten: 2, crop: { x: 0.1, y: 0, w: 0.8, h: 1 } }, retouch: [{ x: 0.2, y: 0.2, r: 0.01, sx: 0.3, sy: 0.2 }], rating: 5 };
+  const to = { version: 1 as const, adjustments: [{ ...blankAdjustment('m1', 'Cool'), warmth: -20 }], retouch: [{ x: 0.5, y: 0.5, r: 0.02, sx: 0.6, sy: 0.5 }], rating: 2, keywords: ['tram'] };
+
+  it('pastes only the parts copied, in place of the photo’s own, and keeps its marks', () => {
+    const c = copyEdits(from, ['adjustments']);
+    expect(copiedWords(c)).toBe('1 adjustment');
+    const out = pasteEdits(to, c);
+    expect(out.adjustments).toEqual([warm]);
+    expect(out.adjustments[0]).not.toBe(warm);
+    expect(out).toMatchObject({ retouch: to.retouch, rating: 2, keywords: ['tram'] });
+    expect(out.geometry).toBeUndefined();
+  });
+
+  it('pastes the crop and spots when copied, and takes them off when the photo copied had none', () => {
+    const all = copyEdits(from, ['spots', 'crop', 'adjustments']);
+    expect(all.parts).toEqual(['adjustments', 'crop', 'spots']);
+    expect(copiedWords(all)).toBe('1 adjustment, the crop and 1 spot');
+    const out = pasteEdits(to, all);
+    expect(out.geometry).toEqual(from.geometry);
+    expect(out.retouch).toEqual(from.retouch);
+    const plain = copyEdits({ version: 1, adjustments: [] }, ['crop', 'spots']);
+    expect(pasteEdits(out, plain)).toMatchObject({ adjustments: [warm] });
+    expect(pasteEdits(out, plain).geometry).toBeUndefined();
+    expect(pasteEdits(out, plain).retouch).toBeUndefined();
+    expect(copiedWords(plain)).toBe('no crop and no spots');
+  });
+});
+

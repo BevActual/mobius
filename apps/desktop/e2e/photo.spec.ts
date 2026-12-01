@@ -338,6 +338,41 @@ test('stars and flags mark photos with Lightroom\'s keys, are kept beside them, 
   expect(fs.readFileSync(path.join(album(), 'harbour.png'))).toEqual(PNG);
 });
 
+test('edits copy from one photo and paste on others, from the photo and the grid, the parts chosen only, its marks kept (Copy Settings)', async () => {
+  fs.writeFileSync(path.join(album(), 'coastline.png.edits.json'), JSON.stringify({ version: 1, adjustments: [{ id: 'a1', name: 'Warm', warmth: 30 }], geometry: { turns: 0, flip: true, straighten: 0, crop: { x: 0.1, y: 0, w: 0.8, h: 1 } }, rating: 5 }));
+  fs.writeFileSync(path.join(album(), 'harbour.png'), PNG);
+  fs.writeFileSync(path.join(album(), 'tower.png'), PNG);
+  fs.writeFileSync(path.join(album(), 'tower.png.edits.json'), JSON.stringify({ version: 1, adjustments: [], keywords: ['tram'] }));
+  await start();
+  type Edits = { adjustments: { name: string; warmth?: number }[]; geometry?: { flip?: boolean }; rating?: number; keywords?: string[] };
+  const read = (name: string) => { const f = path.join(album(), `${name}.edits.json`); return fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) as Edits : null; };
+  await expect(shell().getByRole('button', { name: 'Paste edits' })).toBeDisabled();
+  // Copy, with the crop too.
+  await shell().getByRole('button', { name: 'Copy edits' }).click();
+  const box = shell().getByRole('dialog', { name: 'Copy edits' });
+  await expect(box.getByRole('checkbox', { name: 'Adjustments and filters' })).toBeChecked();
+  await box.getByRole('checkbox', { name: 'Crop, turn and straighten' }).click();
+  await box.getByRole('button', { name: 'Copy', exact: true }).click();
+  await expect(shell().getByRole('button', { name: 'Paste edits' })).toHaveAttribute('title', /^Paste 1 adjustment and the crop/);
+  // On the next photo, Paste puts them on; its stars are its own.
+  await shell().getByRole('button', { name: 'Next photo' }).click();
+  await shell().getByRole('button', { name: 'Paste edits' }).click();
+  await expect.poll(() => read('harbour.png')?.adjustments.map((a) => a.warmth)).toEqual([30]);
+  expect(read('harbour.png')!.geometry?.flip).toBe(true);
+  expect(read('harbour.png')!.rating).toBeUndefined();
+  // Undo takes the paste off again.
+  await shell().keyboard.press('Control+z');
+  await expect.poll(() => read('harbour.png')?.adjustments.length ?? 0).toBe(0);
+  // In the grid, a photo's menu pastes too, keeping its keywords.
+  await shell().keyboard.press('Escape');
+  const grid = shell().getByRole('list', { name: 'Photos in Lisbon' });
+  await grid.getByRole('button', { name: /^tower\.png/ }).click({ button: 'right' });
+  await shell().getByRole('menuitem', { name: /^Paste edits/ }).click();
+  await expect.poll(() => read('tower.png')?.adjustments.map((a) => a.name)).toEqual(['Warm']);
+  expect(read('tower.png')!.keywords).toEqual(['tram']);
+  expect(fs.readFileSync(path.join(album(), 'tower.png'))).toEqual(PNG);
+});
+
 test('keywords say what is in a photo: added and taken off from its foot, suggested from other photos, kept beside it, and choose what the album shows', async () => {
   fs.writeFileSync(path.join(album(), 'harbour.png'), PNG);
   fs.writeFileSync(path.join(album(), 'harbour.png.edits.json'), JSON.stringify({ version: 1, adjustments: [], keywords: ['tram'] }));

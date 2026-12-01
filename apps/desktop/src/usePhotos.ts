@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { isNotesFailure, type PhotoAlbum, type PhotoInfo } from '@mobius/shared';
-import { parseEdits, readKeywords, withMarks, writeEdits, type Marks, type PhotoEdits } from './photo-edit';
+import { parseEdits, pasteEdits, readKeywords, withMarks, writeEdits, type CopiedEdits, type Marks, type PhotoEdits } from './photo-edit';
 import { emptyHistory, recorded, redone, undone, type History } from './photo-view';
 
 const LAST_KEY = 'mobius.photos.last';
@@ -27,6 +27,8 @@ export function usePhotos(active = true) {
   /** Undo for each photo's edits, kept while the app is open. */
   const histories = useRef(new Map<string, History<PhotoEdits>>());
   const [, setStamp] = useState(0);
+  // Edits copied from a photo, to paste on others (kept while Mobius is open, as Lightroom keeps them for the session).
+  const [copied, setCopied] = useState<CopiedEdits | null>(null);
   const live = useRef({ open, edits, saved, albums });
   live.current = { open, edits, saved, albums };
   const timer = useRef<number | undefined>(undefined);
@@ -267,6 +269,18 @@ export function usePhotos(active = true) {
     await refresh();
   }, [api, change, refresh]);
 
-  return { available: api !== undefined, albums, album: album ?? albums[0]?.name ?? null, browsing, showAlbum, setBrowsing, undo: () => step(true), redo: () => step(false), canUndo: (here?.past.length ?? 0) > 0, canRedo: (here?.future.length ?? 0) > 0, read: (path: string) => api?.read(path), open, edits, change, saved, message, setMessage, selected, setSelected, described, setDescribed, openPhoto, reload: () => (live.current.open ? load(live.current.open.path, true) : Promise.resolve(false)), createAlbum, addFiles, exportPicture, refresh, deleted, refreshDeleted, readDeleted, renamePhoto, movePhoto, deletePhoto, recoverPhoto, emptyDeleted, renameAlbum, deleteAlbum, mark };
+  /** Pastes the copied edits on photo `path`: the open one as one undoable change, any other straight into its file. */
+  const paste = useCallback(async (path: string, c: CopiedEdits) => {
+    if (live.current.open?.path === path) { change(pasteEdits(live.current.edits, c), `paste:${Date.now()}`); return true; }
+    if (!api) return false;
+    const got = await api.read(path);
+    if (isNotesFailure(got)) { setMessage(got.message); return false; }
+    const done = await api.saveEdits(path, writeEdits(pasteEdits(parseEdits(got.edits), c)), got.editsModified);
+    if (isNotesFailure(done)) { setMessage(done.message); return false; }
+    await refresh();
+    return true;
+  }, [api, change, refresh]);
+
+  return { copied, setCopied, paste, available: api !== undefined, albums, album: album ?? albums[0]?.name ?? null, browsing, showAlbum, setBrowsing, undo: () => step(true), redo: () => step(false), canUndo: (here?.past.length ?? 0) > 0, canRedo: (here?.future.length ?? 0) > 0, read: (path: string) => api?.read(path), open, edits, change, saved, message, setMessage, selected, setSelected, described, setDescribed, openPhoto, reload: () => (live.current.open ? load(live.current.open.path, true) : Promise.resolve(false)), createAlbum, addFiles, exportPicture, refresh, deleted, refreshDeleted, readDeleted, renamePhoto, movePhoto, deletePhoto, recoverPhoto, emptyDeleted, renameAlbum, deleteAlbum, mark };
 }
 export type PhotosState = ReturnType<typeof usePhotos>;
