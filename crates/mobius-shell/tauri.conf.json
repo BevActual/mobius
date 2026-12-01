@@ -27,6 +27,12 @@
       "icons/icon.png"
     ],
     "publisher": "Mobius",
+    "resources": {
+      "../../LICENSE": "licences/LICENSE.txt",
+      "../../THIRD_PARTY_NOTICES.md": "licences/THIRD_PARTY_NOTICES.md",
+      "../mobius-audio/models/basic-pitch/LICENSE": "licences/basic-pitch/LICENSE.txt",
+      "../mobius-audio/models/basic-pitch/NOTICE": "licences/basic-pitch/NOTICE.txt"
+    },
     "shortDescription": "Mobius",
     "windows": {
       "nsis": {
