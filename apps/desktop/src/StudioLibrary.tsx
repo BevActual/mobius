@@ -1,7 +1,9 @@
 import type { MakeArrange } from './studio-make';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { Button, CONTENT_COLORS, Dot, FilterBar, Menu, PreviewStrip, SidebarSearch, type TagPicks } from './ui';
-import { CATEGORIES, collect, LIBRARY, previewShape, search, TAG_GROUPS, type Collections, type LibraryCategory, type LibraryItem } from './studio-library';
+import { createPortal } from 'react-dom';
+import { Button, Confirm, CONTENT_COLORS, Dot, FilterBar, Menu, PreviewStrip, SidebarSearch, type TagPicks } from './ui';
+import { ContextMenu } from './ContextMenu';
+import { CATEGORIES, collect, DEVICE_KIND, DEVICES_CHANGED, LIBRARY, loadSavedDevices, previewShape, savedDevices, search, TAG_GROUPS, type Collections, type LibraryCategory, type LibraryItem } from './studio-library';
 import { previewSound } from './studio-engine';
 import { SAMPLE_DRAG, sampleName } from './StudioSample';
 import { StudioMake } from './StudioMake';
@@ -15,7 +17,7 @@ const COLLECTION_COLORS = CONTENT_COLORS.slice(0, 7);
 /** Key names as the song's key is written (song-format's KEYS). */
 const ROOTS = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
 /** What a row is, shown in grey when several kinds are listed together (as Live's icons do under All). */
-const KIND: Record<LibraryItem['category'], string> = { sounds: 'Sound', drums: 'Kit', instruments: 'Instrument', clips: 'Clip', midi: 'MIDI Effect', effects: 'Effect' };
+const KIND: Record<LibraryItem['category'], string> = { sounds: 'Sound', drums: 'Kit', instruments: 'Instrument', clips: 'Clip', midi: 'MIDI Effect', effects: 'Effect', devices: 'Device' };
 /** Collections by name: the first is Favourites, as in Live; the rest go by their colour. */
 const collectionName = (i: number) => (i === 0 ? 'Favourites' : `${COLLECTION_COLORS[i]![0]!.toUpperCase()}${COLLECTION_COLORS[i]!.slice(1)}`);
 const STORE = 'mobius.music.collections';
@@ -120,11 +122,28 @@ export function StudioLibrary({ songKey, songTime, target, onUse, songs, songPat
   useEffect(() => keep(PREVIEW, preview), [preview]);
   useEffect(() => keep(PLACE, place), [place]);
 
+  // Devices saved from the Workbench, read again when one is saved.
+  const [saved, setSaved] = useState<readonly LibraryItem[]>(savedDevices);
+  useEffect(() => {
+    let live = true;
+    const read = () => { void loadSavedDevices().then((items) => { if (live) setSaved(items); }, () => undefined); };
+    read();
+    window.addEventListener(DEVICES_CHANGED, read);
+    return () => { live = false; window.removeEventListener(DEVICES_CHANGED, read); };
+  }, []);
+  // A saved device's menu (Remove from Library), and the one waiting on Remove being confirmed.
+  const [deviceMenu, setDeviceMenu] = useState<{ x: number; y: number; it: LibraryItem } | null>(null);
+  const [removing, setRemoving] = useState<LibraryItem | null>(null);
+  const removeDevice = async (it: LibraryItem) => {
+    const api = window.mobius?.songs;
+    if (it.file && api?.removeDevice) await api.removeDevice(it.file);
+    window.dispatchEvent(new Event(DEVICES_CHANGED));
+  };
   const inCollection = category.startsWith('c') ? Number(category.slice(1)) : 0;
   const results = useMemo(() => {
-    const found = search(LIBRARY, inCollection ? 'all' : (category as LibraryCategory), query, picks);
+    const found = search([...LIBRARY, ...saved], inCollection ? 'all' : (category as LibraryCategory), query, picks);
     return inCollection ? found.filter((it) => collections[it.id]?.includes(inCollection)) : found;
-  }, [category, inCollection, query, picks, collections]);
+  }, [category, inCollection, query, picks, collections, saved]);
   const item = results.find((it) => it.id === chosen) ?? null;
   const shape = useMemo(() => (item ? previewShape(item) : null), [item]);
   const seconds = shape ? Math.max(1, Math.round(shape.seconds)) : 0;
@@ -162,7 +181,7 @@ export function StudioLibrary({ songKey, songTime, target, onUse, songs, songPat
       {label}{count ? <span className="studio-browser-count">{count}</span> : null}
     </button></li>
   );
-  const useTitle = (it: LibraryItem) => (it.clip ? (target && (it.clip.instrument === 'drums') === target.drums ? `Add to ${target.name}, after its clips` : 'Add on a new track') : it.effect || it.midiEffect ? (target ? `Add to ${target.name}` : 'Add a track first') : target && (it.instrument === 'drums') === target.drums ? `Put on ${target.name}` : 'Add as a new track');
+  const useTitle = (it: LibraryItem) => (it.device ? (it.device.for === 'instrument' ? (target ? `Play ${target.name} with it` : 'Add as a new track') : target ? `Add to ${target.name}` : 'Add on a new track') : it.clip ? (target && (it.clip.instrument === 'drums') === target.drums ? `Add to ${target.name}, after its clips` : 'Add on a new track') : it.effect || it.midiEffect ? (target ? `Add to ${target.name}` : 'Add a track first') : target && (it.instrument === 'drums') === target.drums ? `Put on ${target.name}` : 'Add as a new track');
   return (
     <div className="studio-library" role="region" aria-label="Library"
       onKeyDown={(e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') { e.preventDefault(); if (place === 'songs') setPlace('all'); e.currentTarget.querySelector<HTMLInputElement>('.studio-library-search input, .studio-library-search')?.focus(); } }}>
@@ -250,25 +269,29 @@ export function StudioLibrary({ songKey, songTime, target, onUse, songs, songPat
             <FilterBar groups={TAG_GROUPS.map((g) => ({ id: g.id, name: g.name, tags: g.tags }))} value={picks} onChange={setPicks} onClear={() => setQuery('')} />
             <div className="studio-library-cols" aria-hidden="true"><span>Name</span><span>Type</span></div>
             <ul ref={list} className="studio-library-results" role="listbox" aria-label="Results">
-              {results.length === 0 && <li className="side-empty" role="presentation">Nothing matches.</li>}
+              {results.length === 0 && <li className="side-empty" role="presentation">{category === 'devices' && !query && saved.length === 0 ? 'No devices saved yet. Open a device in the Workbench and choose Save to library.' : 'Nothing matches.'}</li>}
               {results.map((it) => (
                 <li key={it.id} data-id={it.id} role="option" aria-selected={it.id === chosen} tabIndex={it.id === (item?.id ?? results[0]?.id) ? 0 : -1}
                   className="studio-library-row" title={`${useTitle(it)} (Enter), or drag it onto a track or after the tracks. 1 to 7 put it in a collection, 0 clears.`} draggable
                   onDragStart={(e) => { e.dataTransfer.setData(LIBRARY_DRAG, it.id); e.dataTransfer.effectAllowed = 'copy'; }}
-                  onClick={() => choose(it, preview.on)} onDoubleClick={() => onUse(it)} onKeyDown={(e) => onKey(e, it)}>
+                  onClick={() => choose(it, preview.on)} onDoubleClick={() => onUse(it)} onKeyDown={(e) => onKey(e, it)}
+                  onContextMenu={it.device ? (e) => { e.preventDefault(); setDeviceMenu({ x: e.clientX, y: e.clientY, it }); } : undefined}>
                   <span className="studio-library-name">{it.name}</span>
                   <span className="studio-library-dots">{(collections[it.id] ?? []).slice(0, 3).map((k) => <Dot key={k} color={COLLECTION_COLORS[k - 1]!} />)}</span>
-                  <span className="studio-library-kind">{KIND[it.category]}</span>
+                  <span className="studio-library-kind">{it.device ? DEVICE_KIND(it.device) : KIND[it.category]}</span>
                 </li>
               ))}
             </ul>
           </div>
         )}
       </div>
+      {deviceMenu && createPortal(<ContextMenu x={deviceMenu.x} y={deviceMenu.y} label={deviceMenu.it.name} items={[{ action: 'delete', label: 'Remove from Library', danger: true, run: () => setRemoving(deviceMenu.it) }]} onClose={() => setDeviceMenu(null)} />, document.body)}
+      <Confirm open={removing !== null} title={`Remove “${removing?.name ?? ''}” from the library?`} description="Its file goes from Devices. Songs that use it keep their own copy." action="Remove"
+        onConfirm={() => { const it = removing; setRemoving(null); if (it) void removeDevice(it); }} onCancel={() => setRemoving(null)} />
       <div className="studio-browser-foot">
         <PreviewStrip compact on={preview.on} onToggle={(on) => setPreview((p) => ({ ...p, on }))} raw={preview.raw} onRaw={(raw) => setPreview((p) => ({ ...p, raw }))}
           name={item?.name} {...(shape ? { peaks: shape.peaks, time: `0:${String(seconds).padStart(2, '0')}` } : {})} volume={preview.db} onVolume={(db) => setPreview((p) => ({ ...p, db }))} />
-        <Button disabled={!item || item.category === 'effects' || item.category === 'midi'} title={item ? `Sounds like ${item.name}: the same kind, with the same tags` : 'Choose a sound first'} onClick={() => { if (item) similar(item); }}>Similar sounds</Button>
+        <Button disabled={!item || item.category === 'effects' || item.category === 'midi' || item.category === 'devices'} title={item ? `Sounds like ${item.name}: the same kind, with the same tags` : 'Choose a sound first'} onClick={() => { if (item) similar(item); }}>Similar sounds</Button>
       </div>
     </div>
   );

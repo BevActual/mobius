@@ -845,6 +845,9 @@ export function createTauriBridge(): MobiusBridge {
       search: (query) => call('songs', 'search', [query], () => []),
       saveExport: (path, name, data) => call('songs', 'saveExport', [path, name, data], () => ({ ok: false as const, message: 'Music is not available.' })),
       showExports: () => call('songs', 'showExports', [], () => ({ ok: false as const, message: 'Music is not available.' })),
+      devices: () => call('songs', 'devices', [], () => ({ ok: false as const, message: 'Music is not available.' })),
+      saveDevice: (text) => call('songs', 'saveDevice', [text], () => ({ ok: false as const, message: 'Music is not available.' })),
+      removeDevice: (file) => call('songs', 'removeDevice', [file], () => ({ ok: false as const, message: 'Music is not available.' })),
       onChanged: (listener) => on<NotesChange>('mobius:songs-changed', listener),
     },
     music: {

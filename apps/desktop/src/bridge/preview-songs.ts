@@ -49,4 +49,15 @@ export const PREVIEW_SONGS: Record<string, (...args: never[]) => unknown> = {
   }) as never,
   'songs.showExports': () => ({ ok: true }),
   'songs.remove': ((path: string) => { delete TEXT[path]; return { path }; }) as never,
+  // The library's devices, in memory, as Devices/<name>.json would hold them.
+  'songs.devices': () => ({ ok: true, devices: Object.entries(DEVICES).map(([file, d]) => ({ file, modified: d.modified, device: JSON.parse(d.text) as unknown })).sort((a, b) => b.modified - a.modified) }),
+  'songs.saveDevice': ((text: string) => {
+    const name = String((JSON.parse(text) as { name?: unknown }).name ?? 'Device').replace(/[<>:"/\\|?*]/g, ' ').trim() || 'Device';
+    let file = `${name}.json`;
+    for (let n = 2; file in DEVICES; n++) file = `${name} ${n}.json`;
+    DEVICES[file] = { text, modified: Date.now() };
+    return { ok: true, file, saved: `Devices/${file}` };
+  }) as never,
+  'songs.removeDevice': ((file: string) => { delete DEVICES[file]; return { ok: true }; }) as never,
 };
+const DEVICES: Record<string, { text: string; modified: number }> = {};

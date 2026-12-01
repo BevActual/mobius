@@ -1025,6 +1025,30 @@ test('an instrument device is built in the Workbench in place of the instrument:
   await expect.poll(() => track().device?.parts.find((p) => p.id === 'tone')?.cutoff).toBeLessThan(900);
 });
 
+test('a device saved to the library from the Workbench is kept in Devices and goes on a new track from the Browser', async () => {
+  await start();
+  const device = await openDevice('Keys');
+  await device.getByRole('button', { name: 'Swap instrument' }).click();
+  await shell().getByRole('menuitemcheckbox', { name: 'Instrument Device' }).click();
+  const bench = shell().getByRole('region', { name: 'Workbench: Instrument Device' });
+  await bench.getByRole('button', { name: 'Save to library' }).click();
+  await expect(bench.getByRole('status').filter({ hasText: 'Saved' })).toHaveText('Saved to the library as Instrument Device');
+  const kept = path.join(userData, 'workspace', 'studio', 'Devices', 'Instrument Device.json');
+  await expect.poll(() => fs.existsSync(kept)).toBe(true);
+  expect(JSON.parse(fs.readFileSync(kept, 'utf8'))).toMatchObject({ name: 'Instrument Device', for: 'instrument' });
+  const lib = shell().getByRole('region', { name: 'Library' });
+  await lib.getByRole('button', { name: 'Devices', exact: true }).click();
+  const row = lib.getByRole('listbox', { name: 'Results' }).getByRole('option', { name: /^Instrument Device/ });
+  await expect(row).toContainText('Instrument Device');
+  // Dropped after the tracks, it makes a track of its own that plays a copy.
+  const data = await shell().evaluateHandle(() => new DataTransfer());
+  await row.dispatchEvent('dragstart', { dataTransfer: data });
+  await shell().locator('.studio-add-row').dispatchEvent('drop', { dataTransfer: data });
+  type T = { name: string; instrument: string; device?: { for?: string } };
+  await expect.poll(() => (saved().tracks as T[]).map((t) => t.instrument)).toEqual(['device', 'device']);
+  expect((saved().tracks as T[])[1]).toMatchObject({ name: 'Instrument Device', device: { for: 'instrument' } });
+});
+
 test('a song with a device that breaks a rule says which, and is left as it is', async () => {
   const text = JSON.stringify({ ...SONG, tracks: [{ ...SONG.tracks[0], fx: [{ id: 'fx1', kind: 'device', device: { name: 'Loop', parts: [{ id: 'in', kind: 'input' }, { id: 'a', kind: 'gain' }, { id: 'b', kind: 'gain' }, { id: 'out', kind: 'output' }], cables: [['in', 'a'], ['a', 'b'], ['b', 'a'], ['b', 'out']] } }] }] });
   fs.writeFileSync(file(), text);
