@@ -8,6 +8,7 @@ import type { CSSProperties } from 'react';
 import { ClipWave, loadPeaks } from './studio-wave';
 import { AudioClipDetail } from './studio-audio-clip';
 import { layerTrack, type LayerKind } from './studio-pitch';
+import { CONVERSIONS, converted, type Conversion } from './studio-convert';
 import type { Tune } from './song-format';
 import { SAMPLE_DRAG, SampleSlot, sampleName, withFile } from './StudioSample';
 import { pressKey, soundInputs, chooseInput, armKeys, countIn, engineOn, engineReady, loadSong, onTake, play, recordInput, takeClip, type ArmHeard, playSession, previewOn, watchDevice, meterChain, type Player, type SessionPlayer, type SessionPlaying, type SessionQueued } from './studio-engine';
@@ -2180,6 +2181,29 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
     s.tracks.splice(i + 1, 0, t);
     setSelected(t.id);
   });
+  /** Convert Harmony / Melody to New MIDI Track (Live 12 manual, ch. 13): the notes heard in an audio clip, on a new
+   *  piano or lead track after it, in a MIDI clip where the audio clip is. */
+  const convertClip = async (trackId: string, clipId: string, kind: Conversion) => {
+    const clip = song.tracks.find((t) => t.id === trackId)?.clips.find((c) => c.id === clipId);
+    if (!songs.page || !clip?.audio || freezing) return;
+    const how = CONVERSIONS.find((c) => c.kind === kind)!;
+    const engine = (await engineReady()) ? window.mobius?.music : undefined;
+    if (!engine?.heardNotes) { setExported({ text: engine ? 'Converting audio to MIDI needs a newer Mobius desktop app.' : 'Converting audio to MIDI needs the Mobius desktop app.', kind: 'note' }); return; }
+    const name = clip.name ?? 'clip';
+    setFreezing(trackId);
+    setExported({ text: `Listening to “${name}” for its notes…`, kind: 'busy' });
+    try {
+      const got = await engine.heardNotes(songs.page.path, clip.audio.file);
+      if (!got.ok) { setExported({ text: `Couldn’t convert “${name}”: ${got.message}`, kind: 'note' }); return; }
+      const beat = 60 / (clip.audio.warp && clip.audio.bpm ? clip.audio.bpm : song.tempo);
+      const notes = converted(kind, got.notes, clip.audio.offset ?? 0, beat, ownLength(clip));
+      if (notes.length === 0) { setExported({ text: `No notes were heard in “${name}”.`, kind: 'note' }); return; }
+      addMelodyTrack(trackId, clipId, how.instrument, notes);
+      setExported(null);
+    } catch (err) {
+      setExported({ text: `Couldn’t convert “${name}”: ${err instanceof Error ? err.message : String(err)}`, kind: 'note' });
+    } finally { setFreezing(null); }
+  };
   const deleteTrack = (id: string) => {
     const name = song.tracks.find((x) => x.id === id)?.name ?? 'track';
     change((s) => { s.tracks = s.tracks.filter((x) => x.id !== id); if (selected === id) setSelected(null); });
@@ -2318,6 +2342,8 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
         { label: c.loop ? 'Stop Looping' : 'Loop', run: () => editClips(trackId, (cs) => toggleClipLoop(cs, id), '') },
         // Extract Groove (Live 12, 14.2.1): its timing and accents as a groove in the Groove Pool.
         { label: 'Extract Groove', disabled: !!c.audio || c.notes.length === 0, run: () => extract(c.name ?? frozenTrack?.name ?? 'Clip', c.notes, c.loop ? c.loop.end : ownLength(c)) },
+        // Live 12 manual, ch. 13: an audio clip's notes on a new MIDI track.
+        ...(c.audio ? CONVERSIONS.map((k, i) => ({ label: k.label, separated: i === 0, disabled: !!freezing, run: () => { void convertClip(trackId, id, k.kind); } })) : []),
         { label: 'Copy to Session', separated: true, run: () => change((s) => { copyToSession(s, trackId, id); }) },
         { label: 'Delete', keys: 'Delete', run: () => arrangeClip(trackId, id, 'delete') },
       ] });

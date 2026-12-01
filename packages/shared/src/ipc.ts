@@ -1462,6 +1462,8 @@ export interface MobiusBridge {
      * (a reading every `hop` seconds, null where nothing sounds).
      */
     pitchNotes?(path: string, file: string): Promise<{ ok: true; hop: number; curve: (number | null)[]; notes: { start: number; end: number; pitch: number; level: number }[] } | NotesFailure>;
+    /** The notes heard in a sound, chords included (Basic Pitch): seconds into the file, MIDI pitch, loudness 0 to 1. */
+    heardNotes?(path: string, file: string): Promise<{ ok: true; notes: { start: number; end: number; pitch: number; velocity: number }[] } | NotesFailure>;
     peaks?(path: string, file: string, per?: number): Promise<{ ok: true; rate: number; frames: number; per: number; peaks: [number, number][] } | NotesFailure>;
     /** Saves a sound brought to the song at `path` (a WAV, as base64) in its Samples folder, under `name` made safe
      *  and numbered if taken; `file` is relative to the song's folder, for a sampler or pad to name. */

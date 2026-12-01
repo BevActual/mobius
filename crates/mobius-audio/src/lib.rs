@@ -40,6 +40,7 @@ pub mod sample;
 pub mod sampler;
 pub mod song;
 pub mod string;
+pub mod transcribe;
 pub mod voice;
 pub mod wavetable;
 pub mod wav;
