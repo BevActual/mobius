@@ -12,8 +12,9 @@ use std::io::Read;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-/// The most bars and takes asked for at once.
+/// The most bars and takes asked for at once: a loop, and a part (a stretch of the arrangement, made once through).
 pub const MAX_BARS: u64 = 16;
+pub const MAX_PART_BARS: u64 = 64;
 pub const MAX_TAKES: u64 = 4;
 /// ACE-Step makes at least 10 seconds and at most 10 minutes.
 const SHORTEST: f64 = 10.0;
@@ -33,6 +34,8 @@ pub struct LoopAsk {
     pub bars: u64,
     pub takes: u64,
     pub seed: u64,
+    /// A part for the arrangement: made once through at its length rather than as a loop played over.
+    pub part: bool,
 }
 
 impl LoopAsk {
@@ -51,10 +54,11 @@ impl LoopAsk {
         let key = v["key"].as_str().map(str::trim).filter(|k| is_key(k)).unwrap_or("").to_owned();
         let num = v["signature"][0].as_u64().unwrap_or(4).clamp(1, 16);
         let unit = v["signature"][1].as_u64().filter(|u| [2, 4, 8, 16].contains(u)).unwrap_or(4);
-        let bars = v["bars"].as_u64().unwrap_or(4).clamp(1, MAX_BARS);
+        let part = v["part"].as_bool().unwrap_or(false);
+        let bars = v["bars"].as_u64().unwrap_or(4).clamp(1, if part { MAX_PART_BARS } else { MAX_BARS });
         let takes = v["takes"].as_u64().unwrap_or(1).clamp(1, MAX_TAKES);
         let seed = v["seed"].as_u64().unwrap_or(1);
-        Ok(Self { prompt: prompt.to_owned(), tempo, key, signature: (num, unit), bars, takes, seed })
+        Ok(Self { prompt: prompt.to_owned(), tempo, key, signature: (num, unit), bars, takes, seed, part })
     }
 
     /// How long the loop is: its bars of beats at the song's tempo (a beat is a quarter note, so 6/8 is three).
@@ -69,6 +73,10 @@ impl LoopAsk {
     #[must_use]
     pub fn asked_seconds(&self) -> f64 {
         let once = self.seconds();
+        if self.part {
+            // A part is made once through, at least as long as ACE-Step makes, and cut to its bars.
+            return once.clamp(SHORTEST, LONGEST);
+        }
         (once * (SHORTEST / once).ceil().max(1.0)).min(LONGEST)
     }
 }
@@ -98,10 +106,15 @@ fn failed(message: impl Into<String>) -> Failed {
 
 /// One ace-server job: submitted, waited for, and its result with its content type.
 fn job(http: &ureq::Agent, url: &str, path: &str, body: &Value) -> Result<(String, Vec<u8>), Failed> {
+    job_of(http, url, path, "application/json", body.to_string().into_bytes())
+}
+
+/// A job whose body is sent as given, such as a multipart form with the source audio.
+fn job_of(http: &ureq::Agent, url: &str, path: &str, kind: &str, body: Vec<u8>) -> Result<(String, Vec<u8>), Failed> {
     let mut answer = http
         .post(&format!("{url}{path}"))
-        .header("Content-Type", "application/json")
-        .send(body.to_string())
+        .header("Content-Type", kind)
+        .send(body)
         .map_err(|_| Failed { message: format!("No loop server answered at {url}."), setup: true })?;
     let status = answer.status().as_u16();
     let text = answer.body_mut().read_to_string().unwrap_or_default();
@@ -199,13 +212,13 @@ pub fn make(url: &str, folder: &Path, ask: &LoopAsk) -> Value {
         .build()
         .into();
     let dir = folder.join("Samples").join("Made");
-    let stem = mobius_audio::record::file_stem(&crate::sound_make::stem_of(&ask.prompt), "Loop");
+    let stem = mobius_audio::record::file_stem(&crate::sound_make::stem_of(&ask.prompt), if ask.part { "Part" } else { "Loop" });
     let mut files: Vec<String> = Vec::new();
     for k in 0..ask.takes {
         let seed = ask.seed.wrapping_add(k);
         match take(&http, url, ask, seed) {
             Ok(wav) => {
-                let about = json!({ "prompt": ask.prompt, "tempo": ask.tempo, "key": ask.key, "signature": [ask.signature.0, ask.signature.1], "bars": ask.bars, "seed": seed, "model": "ACE-Step 1.5" });
+                let about = json!({ "prompt": ask.prompt, "tempo": ask.tempo, "key": ask.key, "signature": [ask.signature.0, ask.signature.1], "bars": ask.bars, "seed": seed, "part": ask.part, "model": "ACE-Step 1.5" });
                 match crate::sound_make::save(&dir, &stem, &wav, &about) {
                     Ok(file) => files.push(format!("Samples/Made/{file}")),
                     Err(e) => return json!({ "ok": false, "files": files, "message": e }),
@@ -247,6 +260,123 @@ fn take(http: &ureq::Agent, url: &str, ask: &LoopAsk, seed: u64) -> Result<Vec<u
     cut(&wav, ask.seconds()).map_err(|why| failed(format!("The loop server did not send a WAV ({why}).")))
 }
 
+/// A stretch of a clip's sound made again from words (ACE-Step's repaint), or its sound carried on past its end (the
+/// same, with the stretch running past the end, which ace-server fills after the source: its docs/ARCHITECTURE.md,
+/// "Repaint"). `file` is the clip's WAV in the song's folder; `from` and `to` are seconds of that file.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ReworkAsk {
+    pub prompt: String,
+    pub tempo: u64,
+    pub key: String,
+    pub signature: (u64, u64),
+    pub file: String,
+    pub from: f64,
+    pub to: f64,
+    pub seed: u64,
+}
+
+impl ReworkAsk {
+    /// Reads `{ prompt, tempo, key, signature, file, from, to, seed }`. The file must be a WAV inside the song's folder.
+    pub fn of(v: &Value) -> Result<Self, String> {
+        let time = LoopAsk::of(&json!({ "prompt": v["prompt"], "tempo": v["tempo"], "key": v["key"], "signature": v["signature"] }))
+            .map_err(|e| if e.starts_with("Say") { "Say what the new music is.".to_owned() } else { e })?;
+        let file = v["file"].as_str().unwrap_or("").replace('\\', "/");
+        let inside = !file.is_empty()
+            && !file.starts_with('/')
+            && !file.contains(':')
+            && file.split('/').all(|p| !p.is_empty() && p != "." && p != "..")
+            && file.to_ascii_lowercase().ends_with(".wav");
+        if !inside {
+            return Err("Choose an audio clip whose sound is in the song's folder.".into());
+        }
+        let from = v["from"].as_f64().filter(|x| x.is_finite()).unwrap_or(-1.0);
+        let to = v["to"].as_f64().filter(|x| x.is_finite()).unwrap_or(-1.0);
+        if from < 0.0 || to <= from + 0.05 {
+            return Err("Choose a stretch of the clip to make again.".into());
+        }
+        if to > LONGEST {
+            return Err("The clip can be made again up to 10 minutes in.".into());
+        }
+        Ok(Self { prompt: time.prompt, tempo: time.tempo, key: time.key, signature: time.signature, file, from, to, seed: v["seed"].as_u64().unwrap_or(1) })
+    }
+}
+
+/// A form with the request and the source audio, as ace-server's `/synth` takes them (parts `request` and `audio`).
+fn form(request: &Value, audio: &[u8]) -> (String, Vec<u8>) {
+    let boundary = "mobius-sound-form-7f3a9c";
+    let mut body = Vec::with_capacity(audio.len() + 1024);
+    body.extend(format!("--{boundary}\r\nContent-Disposition: form-data; name=\"request\"\r\nContent-Type: application/json\r\n\r\n").as_bytes());
+    body.extend(request.to_string().as_bytes());
+    body.extend(format!("\r\n--{boundary}\r\nContent-Disposition: form-data; name=\"audio\"; filename=\"source.wav\"\r\nContent-Type: audio/wav\r\n\r\n").as_bytes());
+    body.extend(audio);
+    body.extend(format!("\r\n--{boundary}--\r\n").as_bytes());
+    (format!("multipart/form-data; boundary={boundary}"), body)
+}
+
+/// Makes the stretch again and saves the whole sound, the rest as it was, beside the other takes in Samples/Made
+/// ("<name> repainted", or "<name> extended" when it runs past the end). Answers `{ ok, file, seconds, extended }`, or
+/// `{ ok: false, message, setup }` as `make` does.
+pub fn rework(url: &str, folder: &Path, ask: &ReworkAsk) -> Value {
+    if url.is_empty() {
+        return json!({ "ok": false, "setup": true, "message": "No loop server is set up yet." });
+    }
+    let source = folder.join(&ask.file);
+    let bytes = match std::fs::metadata(&source) {
+        Ok(m) if m.len() as usize <= mobius_audio::wav::MAX_READ => std::fs::read(&source).map_err(|e| e.to_string()),
+        Ok(_) => Err("The clip's sound is too long to send.".into()),
+        Err(_) => Err(format!("{} is not in the song's folder.", ask.file)),
+    };
+    let bytes = match bytes {
+        Ok(b) => b,
+        Err(e) => return json!({ "ok": false, "message": e }),
+    };
+    let sound = match mobius_audio::wav::read(&bytes) {
+        Ok(s) => s,
+        Err(e) => return json!({ "ok": false, "message": format!("The clip's sound could not be read ({e}).") }),
+    };
+    let length = sound.left.len() as f64 / sound.rate;
+    // Past the end, the new music starts where the sound stops, never after a gap.
+    let from = ask.from.min(length);
+    let extended = ask.to > length + 0.01;
+    let request = json!({
+        "task_type": "repaint",
+        "caption": ask.prompt,
+        "lyrics": "[Instrumental]",
+        "bpm": ask.tempo,
+        "keyscale": ask.key,
+        "timesignature": ask.signature.0.to_string(),
+        "repainting_start": from,
+        "repainting_end": ask.to,
+        "seed": ask.seed,
+        "output_format": "wav16",
+    });
+    let http: ureq::Agent = ureq::Agent::config_builder()
+        .max_redirects(0)
+        .http_status_as_error(false)
+        .timeout_connect(Some(Duration::from_secs(4)))
+        .timeout_global(Some(Duration::from_secs(120)))
+        .build()
+        .into();
+    let (kind, body) = form(&request, &bytes);
+    let made = job_of(&http, url, "/synth", &kind, body).and_then(|(kind, bytes)| {
+        let wav = audio_of(&kind, &bytes).ok_or_else(|| failed("The loop server sent no audio."))?;
+        // The whole sound: as long as it was, or to the new end when carried on.
+        cut(&wav, length.max(ask.to)).map_err(|why| failed(format!("The loop server did not send a WAV ({why}).")))
+    });
+    let wav = match made {
+        Ok(w) => w,
+        Err(f) => return json!({ "ok": false, "setup": f.setup, "message": f.message }),
+    };
+    let name = ask.file.rsplit('/').next().unwrap_or("Clip");
+    let name = name.get(..name.len().saturating_sub(4)).unwrap_or(name);
+    let stem = mobius_audio::record::file_stem(&format!("{name} {}", if extended { "extended" } else { "repainted" }), "Clip");
+    let about = json!({ "prompt": ask.prompt, "source": ask.file, "from": from, "to": ask.to, "tempo": ask.tempo, "key": ask.key, "seed": ask.seed, "task": if extended { "extend" } else { "repaint" }, "model": "ACE-Step 1.5" });
+    match crate::sound_make::save(&folder.join("Samples").join("Made"), &stem, &wav, &about) {
+        Ok(file) => json!({ "ok": true, "file": format!("Samples/Made/{file}"), "seconds": length.max(ask.to), "extended": extended }),
+        Err(e) => json!({ "ok": false, "message": e }),
+    }
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
@@ -277,7 +407,8 @@ mod tests {
                 }
                 let mut body = vec![0; length];
                 reader.read_exact(&mut body).unwrap();
-                let body: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
+                // A form (the source audio) is kept as its text, so a test can look for its parts.
+                let body: Value = serde_json::from_slice(&body).unwrap_or_else(|_| Value::String(String::from_utf8_lossy(&body).into_owned()));
                 let call = first.split(' ').take(2).collect::<Vec<_>>().join(" ");
                 let (status, kind, out) = answer(&call, &body);
                 let _ = tx.send((call, body));
@@ -320,7 +451,7 @@ mod tests {
     #[test]
     fn reads_the_ask_within_what_the_model_makes() {
         let a = LoopAsk::of(&json!({ "prompt": " dusty breakbeat ", "tempo": 92.4, "key": "F# minor", "signature": [6, 8], "bars": 40, "takes": 9 })).unwrap();
-        assert_eq!(a, LoopAsk { prompt: "dusty breakbeat".into(), tempo: 92, key: "F# minor".into(), signature: (6, 8), bars: MAX_BARS, takes: MAX_TAKES, seed: 1 });
+        assert_eq!(a, LoopAsk { prompt: "dusty breakbeat".into(), tempo: 92, key: "F# minor".into(), signature: (6, 8), bars: MAX_BARS, takes: MAX_TAKES, seed: 1, part: false });
         assert_eq!(LoopAsk::of(&json!({ "prompt": "x", "key": "H dorian", "signature": [4, 3] })).unwrap().key, "");
         assert_eq!(LoopAsk::of(&json!({ "prompt": "x", "signature": [4, 3] })).unwrap().signature, (4, 4));
         assert!(LoopAsk::of(&json!({ "prompt": "" })).is_err());
@@ -328,7 +459,7 @@ mod tests {
 
     #[test]
     fn a_loop_is_asked_for_in_whole_loops_of_at_least_ten_seconds() {
-        let ask = |tempo: u64, bars: u64, signature: (u64, u64)| LoopAsk { prompt: "x".into(), tempo, key: String::new(), signature, bars, takes: 1, seed: 1 };
+        let ask = |tempo: u64, bars: u64, signature: (u64, u64)| LoopAsk { prompt: "x".into(), tempo, key: String::new(), signature, bars, takes: 1, seed: 1, part: false };
         // Four bars of 4/4 at 120 is 8 seconds: asked for twice over.
         assert!((ask(120, 4, (4, 4)).seconds() - 8.0).abs() < 1e-9);
         assert!((ask(120, 4, (4, 4)).asked_seconds() - 16.0).abs() < 1e-9);
@@ -342,7 +473,7 @@ mod tests {
     fn makes_each_take_in_the_songs_time_and_cuts_it_to_the_loop() {
         let (url, sent) = serve(ace);
         let dir = tempfile::tempdir().unwrap();
-        let ask = LoopAsk { prompt: "warm rhodes chords".into(), tempo: 120, key: "C minor".into(), signature: (4, 4), bars: 2, takes: 2, seed: 5 };
+        let ask = LoopAsk { prompt: "warm rhodes chords".into(), tempo: 120, key: "C minor".into(), signature: (4, 4), bars: 2, takes: 2, seed: 5, part: false };
         let done = make(&url, dir.path(), &ask);
         assert_eq!(done["ok"], true, "{done}");
         assert_eq!(done["files"], json!(["Samples/Made/warm rhodes chords.wav", "Samples/Made/warm rhodes chords 2.wav"]));
@@ -367,7 +498,7 @@ mod tests {
     #[test]
     fn says_what_went_wrong() {
         let dir = tempfile::tempdir().unwrap();
-        let ask = LoopAsk { prompt: "drums".into(), tempo: 120, key: String::new(), signature: (4, 4), bars: 1, takes: 1, seed: 1 };
+        let ask = LoopAsk { prompt: "drums".into(), tempo: 120, key: String::new(), signature: (4, 4), bars: 1, takes: 1, seed: 1, part: false };
         assert_eq!(make("", dir.path(), &ask)["setup"], true);
         let closed = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap();
         let none = make(&format!("http://{closed}"), dir.path(), &ask);
@@ -391,5 +522,79 @@ mod tests {
         assert_eq!(audio_of("multipart/mixed; boundary=\"x\"", &mixed), Some(wav.clone()));
         assert_eq!(audio_of("audio/wav", &wav), Some(wav));
         assert_eq!(audio_of("multipart/mixed; boundary=x", b"--x\r\nContent-Type: text/plain\r\n\r\nhi\r\n--x--"), None);
+    }
+
+    #[test]
+    fn a_part_is_made_once_through_and_cut_to_its_bars() {
+        let a = LoopAsk::of(&json!({ "prompt": "string swell", "part": true, "bars": 40 })).unwrap();
+        assert_eq!((a.part, a.bars), (true, 40));
+        assert_eq!(LoopAsk::of(&json!({ "prompt": "x", "part": true, "bars": 400 })).unwrap().bars, MAX_PART_BARS);
+        // Eight bars at 120 is 16 seconds: asked for once; two bars is 4 seconds, asked for as 10 and cut.
+        let part = |bars| LoopAsk { prompt: "x".into(), tempo: 120, key: String::new(), signature: (4, 4), bars, takes: 1, seed: 1, part: true };
+        assert!((part(8).asked_seconds() - 16.0).abs() < 1e-9);
+        assert!((part(2).asked_seconds() - 10.0).abs() < 1e-9);
+        let (url, _) = serve(ace);
+        let dir = tempfile::tempdir().unwrap();
+        let done = make(&url, dir.path(), &part(2));
+        assert_eq!(done["files"], json!(["Samples/Made/x.wav"]), "{done}");
+        let take = mobius_audio::wav::read(&std::fs::read(dir.path().join("Samples/Made/x.wav")).unwrap()).unwrap();
+        assert_eq!(take.left.len(), 4 * 48_000);
+    }
+
+    #[test]
+    fn reads_a_rework_only_for_a_wav_in_the_songs_folder() {
+        let ok = ReworkAsk::of(&json!({ "prompt": "a brighter chorus", "tempo": 100, "file": "Samples/Made/pad.wav", "from": 2.0, "to": 4.0 })).unwrap();
+        assert_eq!((ok.file.as_str(), ok.from, ok.to, ok.tempo), ("Samples/Made/pad.wav", 2.0, 4.0, 100));
+        for file in ["../out.wav", "/etc/x.wav", "C:/x.wav", "Samples/x.mp3", "", "a//b.wav"] {
+            assert!(ReworkAsk::of(&json!({ "prompt": "x", "file": file, "from": 0.0, "to": 1.0 })).is_err(), "{file}");
+        }
+        assert!(ReworkAsk::of(&json!({ "prompt": "x", "file": "a.wav", "from": 3.0, "to": 2.0 })).is_err());
+        assert!(ReworkAsk::of(&json!({ "prompt": "", "file": "a.wav", "from": 0.0, "to": 2.0 })).is_err());
+    }
+
+    /// As ace-server answers a repaint: the whole sound back, as long as the stretch asked for reaches.
+    fn painter(call: &str, body: &Value) -> Answer {
+        match call {
+            "POST /synth" => {
+                let text = body.as_str().unwrap_or("");
+                let end = text.split("\"repainting_end\":").nth(1).and_then(|r| r.split([',', '}']).next()).and_then(|n| n.parse::<f64>().ok()).unwrap_or(0.0);
+                SEEN.lock().unwrap().replace(end);
+                (200, "application/json", br#"{"id":"7"}"#.to_vec())
+            }
+            c if c.starts_with("GET /job?id=7&result=1") => {
+                let end = SEEN.lock().unwrap().unwrap_or(0.0);
+                (200, "audio/wav", tone(end.max(3.0)))
+            }
+            c if c.starts_with("GET /job") => (200, "application/json", br#"{"status":"done"}"#.to_vec()),
+            _ => (404, "application/json", b"{}".to_vec()),
+        }
+    }
+    static SEEN: std::sync::Mutex<Option<f64>> = std::sync::Mutex::new(None);
+
+    #[test]
+    fn repaints_a_stretch_or_carries_the_sound_on() {
+        let (url, sent) = serve(painter);
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join("Samples")).unwrap();
+        std::fs::write(dir.path().join("Samples/pad.wav"), tone(3.0)).unwrap();
+        let ask = |from: f64, to: f64| ReworkAsk { prompt: "airy strings".into(), tempo: 120, key: "C minor".into(), signature: (4, 4), file: "Samples/pad.wav".into(), from, to, seed: 9 };
+        let done = rework(&url, dir.path(), &ask(1.0, 2.0));
+        assert_eq!((done["ok"].as_bool(), done["file"].as_str(), done["extended"].as_bool()), (Some(true), Some("Samples/Made/pad repainted.wav"), Some(false)), "{done}");
+        let (_, form) = sent.try_iter().find(|(c, _)| c == "POST /synth").unwrap();
+        let form = form.as_str().unwrap();
+        assert!(form.contains("name=\"request\"") && form.contains("name=\"audio\"; filename=\"source.wav\"") && form.contains("RIFF"));
+        assert!(form.contains("\"task_type\":\"repaint\"") && form.contains("\"repainting_start\":1.0") && form.contains("\"caption\":\"airy strings\""));
+        // Repainted, the sound keeps its length.
+        let back = mobius_audio::wav::read(&std::fs::read(dir.path().join("Samples/Made/pad repainted.wav")).unwrap()).unwrap();
+        assert_eq!(back.left.len(), 3 * 48_000);
+        // Carried on two seconds past its end: from its end, never after a gap, and two seconds longer.
+        let more = rework(&url, dir.path(), &ask(4.0, 5.0));
+        assert_eq!((more["file"].as_str(), more["extended"].as_bool(), more["seconds"].as_f64()), (Some("Samples/Made/pad extended.wav"), Some(true), Some(5.0)), "{more}");
+        let (_, form) = sent.try_iter().find(|(c, _)| c == "POST /synth").unwrap();
+        assert!(form.as_str().unwrap().contains("\"repainting_start\":3.0"));
+        let long = mobius_audio::wav::read(&std::fs::read(dir.path().join("Samples/Made/pad extended.wav")).unwrap()).unwrap();
+        assert_eq!(long.left.len(), 5 * 48_000);
+        // A file that isn't there is said plainly.
+        assert_eq!(rework(&url, dir.path(), &ReworkAsk { file: "Samples/none.wav".into(), ..ask(0.0, 1.0) })["message"], "Samples/none.wav is not in the song's folder.");
     }
 }

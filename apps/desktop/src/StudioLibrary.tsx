@@ -1,3 +1,4 @@
+import type { MakeArrange } from './studio-make';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Button, CONTENT_COLORS, Dot, FilterBar, Menu, PreviewStrip, SidebarSearch, type TagPicks } from './ui';
 import { CATEGORIES, collect, LIBRARY, previewShape, search, TAG_GROUPS, type Collections, type LibraryCategory, type LibraryItem } from './studio-library';
@@ -56,7 +57,9 @@ type Place = LibraryCategory | `c${number}` | 'songs' | 'samples' | 'make' | 'pl
  * Enter or a double-click puts the chosen item on the chosen track (a sound replaces its sound, an effect is added), or
  * on a new track when the kinds don't match.
  */
-export function StudioLibrary({ songKey, songTime, target, onUse, songs, songPath = '', onUseSample, plugins, onUsePlugin }: {
+export function StudioLibrary({ songKey, songTime, target, onUse, songs, songPath = '', onUseSample, plugins, onUsePlugin, arrange }: {
+  /** What Make can do in the arrangement: a part for the time selection, the open audio clip made again or longer. */
+  arrange?: MakeArrange;
   /** The plug-ins on this computer, listed by the Plug-ins place, with why they couldn't be read and a way to look again. */
   plugins?: { all: FoundPlugin[]; message: string | null; rescan: () => void };
   /** A plug-in put on the chosen track (an instrument in place of its own, an effect at the end of its chain); why not,
@@ -241,7 +244,7 @@ export function StudioLibrary({ songKey, songTime, target, onUse, songs, songPat
           </div>
         ) : place === 'make' ? (
           <StudioMake songPath={songPath} songTime={{ tempo: songTime?.tempo ?? 120, key: songKey, signature: songTime?.signature ?? [4, 4] }} made={(samples ?? []).filter((f) => f.startsWith('Samples/Made/'))} targetName={target?.name ?? null}
-            onMade={() => setMadeCount((n) => n + 1)} onUseSample={onUseSample} />
+            onMade={() => setMadeCount((n) => n + 1)} onUseSample={onUseSample} arrange={arrange} />
         ) : place === 'songs' && songs ? <div className="studio-browser-songs">{songs}</div> : (
           <div className="studio-browser-main">
             <FilterBar groups={TAG_GROUPS.map((g) => ({ id: g.id, name: g.name, tags: g.tags }))} value={picks} onChange={setPicks} onClear={() => setQuery('')} />

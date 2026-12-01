@@ -865,6 +865,18 @@ impl Bridge {
                 Some(Err(e)) => failed(e),
                 None => failed("a song is needed"),
             }),
+            // Make, on a clip: a stretch of its sound made again, or carried on past its end (sound_loop.rs `rework`).
+            ("music", "reworkClip") => Ok(match args.first().and_then(Value::as_str).map(|p| self.songs.folder_of(p)) {
+                Some(Ok(folder)) => match crate::sound_loop::ReworkAsk::of(args.get(1).unwrap_or(&Value::Null)) {
+                    Ok(ask) => {
+                        let preference = lock(&self.preferences).get()["loopUrl"].as_str().unwrap_or("").to_owned();
+                        crate::sound_loop::rework(&crate::sound_loop::address(&preference), &folder, &ask)
+                    }
+                    Err(e) => failed(e),
+                },
+                Some(Err(e)) => failed(e),
+                None => failed("a song is needed"),
+            }),
             ("music", _) => Ok(self.music.call(method, args, &self.songs)),
             ("space", _) => self.homeserver.call(method).map_err(BridgeError::Invalid),
             ("songs", _) => Ok(self.notes_call(&self.songs, "mobius:songs-changed", method, args)),
