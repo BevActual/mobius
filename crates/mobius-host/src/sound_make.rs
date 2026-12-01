@@ -95,7 +95,7 @@ pub fn make(url: &str, folder: &Path, ask: &Ask) -> Value {
 }
 
 /// A file name from the words: as many whole words as fit in 40 characters.
-fn stem_of(prompt: &str) -> String {
+pub(crate) fn stem_of(prompt: &str) -> String {
     let mut stem = String::new();
     for word in prompt.split_whitespace() {
         let longer = if stem.is_empty() { word.to_owned() } else { format!("{stem} {word}") };
@@ -108,7 +108,7 @@ fn stem_of(prompt: &str) -> String {
 }
 
 /// Writes `<stem>.wav`, or `<stem> 2.wav` and on, never over a file there, with what made it in `<file>.json`.
-fn save(dir: &Path, stem: &str, bytes: &[u8], about: &Value) -> Result<String, String> {
+pub(crate) fn save(dir: &Path, stem: &str, bytes: &[u8], about: &Value) -> Result<String, String> {
     std::fs::create_dir_all(dir).map_err(|e| format!("The Made folder could not be made: {e}"))?;
     for n in 1u32.. {
         let file = if n == 1 { format!("{stem}.wav") } else { format!("{stem} {n}.wav") };

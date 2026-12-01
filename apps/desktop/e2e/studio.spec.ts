@@ -1807,6 +1807,50 @@ test('Record plays from the playhead and writes what is played on the computer k
   await expect.poll(() => saved().tracks[0]!.notes).toHaveLength(2);
 });
 
+test('Capture turns what was just played, without recording, into a clip: in Arrange at the playhead, in Session into a slot', async () => {
+  await start();
+  await resizeWindow(mobius!.app, 1600, 900);
+  const capture = shell().getByRole('button', { name: 'Capture', exact: true });
+  // Nothing played yet on the chosen track: nothing to capture.
+  await expect(capture).toBeDisabled();
+  await shell().getByRole('button', { name: 'Computer keyboard' }).click();
+  await shell().locator('.studio-page').focus();
+  // A plays C4 and H plays A4, a moment apart, with the song stopped.
+  await shell().keyboard.down('a');
+  await shell().waitForTimeout(200);
+  await shell().keyboard.up('a');
+  await shell().waitForTimeout(200);
+  await shell().keyboard.down('h');
+  await shell().waitForTimeout(200);
+  await shell().keyboard.up('h');
+  await expect(capture).toBeEnabled();
+  await capture.click();
+  type Clip = { start: number; length: number; notes: { pitch: number; start: number; length: number }[] };
+  const clips = () => (saved().tracks[0] as unknown as { clips?: Clip[] }).clips ?? [];
+  // Stopped, the first note starts the clip at the playhead's bar; the song's tempo places the rest.
+  await expect.poll(() => clips().find((c) => c.start === 0 && c.notes.some((n) => n.pitch === 69))?.notes.map((n) => n.pitch)).toEqual([60, 69]);
+  const got = clips().find((c) => c.start === 0)!;
+  expect(got.length).toBe(4);
+  expect(got.notes[0]!.start).toBe(0);
+  expect(got.notes[1]!.start).toBeGreaterThan(0.3);
+  // What was captured is used up.
+  await expect(capture).toBeDisabled();
+  // A MIDI keyboard's notes are heard too (sent as the engine would send them); in Session the clip goes into a slot.
+  await shell().getByRole('radio', { name: 'Session' }).click();
+  const keyboardNote = (pitch: number, velocity: number) => shell().evaluate(([p, v]) => (window as unknown as { mobius: { music: { keyboardNote: (p: number, v: number) => Promise<unknown> } } }).mobius.music.keyboardNote(p, v), [pitch, velocity] as const);
+  await keyboardNote(64, 100);
+  await shell().waitForTimeout(150);
+  await keyboardNote(64, 0);
+  await expect(capture).toBeEnabled();
+  await shell().locator('.studio-page').focus();
+  await shell().keyboard.press('Shift+F9');
+  await expect.poll(() => (saved().tracks[0] as unknown as { slots?: ({ bars: number; notes: { pitch: number }[] } | null)[] }).slots?.find((c) => c?.notes.some((n) => n.pitch === 64))?.bars).toBe(1);
+  // One Undo takes it back.
+  await shell().locator('.studio-page').focus();
+  await shell().keyboard.press('Control+z');
+  await expect.poll(() => (saved().tracks[0] as unknown as { slots?: ({ notes: { pitch: number }[] } | null)[] }).slots?.some((c) => c?.notes.some((n) => n.pitch === 64)) ?? false).toBe(false);
+});
+
 test('an audio clip in the Detail panel: Warp, its mode, and a Pitch heard only in a mode that keeps pitch', async () => {
   const take = { id: 'a1', start: 0, length: 4, name: 'Take', notes: [], audio: { file: 'Samples/take.wav' } };
   const VOX = { id: 't2', name: 'Vox', kind: 'audio', instrument: 'piano', volume: 0.8, pan: 0, muted: false, solo: false, color: 'teal', clips: [take] };
@@ -2564,6 +2608,58 @@ test('Make says when no sound server answers, and keeps the address given for on
   await address.fill('http://127.0.0.1:8090');
   await form.getByRole('button', { name: 'Save' }).click();
   await expect.poll(() => shell().evaluate(() => (window as unknown as { mobius: { preferences: { get: () => Promise<{ soundUrl: string }> } } }).mobius.preferences.get().then((p) => p.soundUrl))).toBe('http://127.0.0.1:8090');
+});
+
+test('Make makes a loop in the song’s tempo, key and signature, cut to exactly its bars', async () => {
+  // A stand-in for acestep.cpp's ace-server: /lm and /synth start jobs, /job says they're done and gives the result
+  // (the plan as JSON; the take as multipart/mixed, audio then latent).
+  const planned: Record<string, unknown>[] = [];
+  const rendered: Record<string, unknown>[] = [];
+  const server = http.createServer((req, res) => {
+    let body = '';
+    req.on('data', (c) => { body += c; });
+    req.on('end', () => {
+      const url = req.url ?? '';
+      if (req.method === 'POST' && url === '/lm') { planned.push(JSON.parse(body) as Record<string, unknown>); res.writeHead(200, { 'Content-Type': 'application/json' }).end(`{"id":"l${planned.length}"}`); return; }
+      if (req.method === 'POST' && url === '/synth') { rendered.push(JSON.parse(body) as Record<string, unknown>); res.writeHead(200, { 'Content-Type': 'application/json' }).end(`{"id":"s${rendered.length}"}`); return; }
+      if (url.startsWith('/job?id=l') && url.endsWith('&result=1')) { res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify([{ ...planned.at(-1), audio_codes: '1,2,3' }])); return; }
+      if (url.startsWith('/job?id=s') && url.endsWith('&result=1')) {
+        const audio = wav(Number(rendered.at(-1)?.duration ?? 10));
+        res.writeHead(200, { 'Content-Type': 'multipart/mixed; boundary=b0' }).end(Buffer.concat([Buffer.from('--b0\r\nContent-Type: audio/wav\r\n\r\n'), audio, Buffer.from('\r\n--b0\r\nContent-Type: application/octet-stream\r\n\r\nLATENT\r\n--b0--\r\n')]));
+        return;
+      }
+      if (url.startsWith('/job?id=')) { res.writeHead(200, { 'Content-Type': 'application/json' }).end('{"status":"done"}'); return; }
+      res.writeHead(404).end('no');
+    });
+  });
+  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+  moreEnv = { MOBIUS_LOOP_URL: `http://127.0.0.1:${(server.address() as { port: number }).port}` };
+  try {
+    await start();
+    const song = saved() as unknown as { tempo: number; key: string };
+    const lib = shell().locator('.studio-library');
+    await lib.getByRole('navigation', { name: 'Places' }).getByRole('button', { name: 'Make a sound from words' }).click();
+    await lib.getByRole('radiogroup', { name: 'Make' }).getByRole('radio', { name: 'Loop' }).click();
+    const form = lib.getByRole('form', { name: 'Make a loop' });
+    await expect(form.getByTestId('make-time')).toContainText(`${song.tempo} BPM, ${song.key}, 4/4`);
+    await form.getByRole('textbox', { name: 'Describe the loop' }).fill('warm rhodes chords');
+    await form.getByRole('spinbutton', { name: 'Bars' }).press('ArrowDown');
+    await form.getByRole('spinbutton', { name: 'Bars' }).press('ArrowDown');
+    await expect(form.getByTestId('make-time')).toContainText('cut to exactly 2 bars');
+    await form.getByRole('button', { name: 'Make' }).click();
+    const made = lib.getByRole('listbox', { name: 'Made' });
+    await expect(made.getByRole('option')).toHaveCount(2);
+    expect(planned.map((p) => [p.caption, p.bpm, p.keyscale, p.timesignature, p.lyrics, p.seed])).toEqual([
+      ['warm rhodes chords', song.tempo, song.key, '4', '[Instrumental]', 1], ['warm rhodes chords', song.tempo, song.key, '4', '[Instrumental]', 2]]);
+    expect(rendered.map((r) => r.audio_codes)).toEqual(['1,2,3', '1,2,3']);
+    // Each take is exactly two bars at the song's tempo.
+    const folder = path.join(path.dirname(file()), 'Samples', 'Made');
+    const take = fs.readFileSync(path.join(folder, 'warm rhodes chords.wav'));
+    const frames = take.readUInt32LE(40) / 8;
+    expect(Math.abs(frames - Math.round((2 * 4 * 60 / song.tempo) * 48_000))).toBeLessThanOrEqual(1);
+  } finally {
+    server.close();
+  }
 });
 
 test('MIDI Map learns a control for a setting, then the control moves it through Min and Max', async () => {

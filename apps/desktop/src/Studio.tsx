@@ -14,6 +14,7 @@ import { pressKey, soundInputs, chooseInput, armKeys, countIn, engineOn, engineR
 import { SessionGrid } from './StudioSession';
 import { MidiEffectsChain } from './StudioMidiEffects';
 import { SliceControls } from './StudioSlices';
+import { Heard, PHRASE_GAP_BARS, capturedClip, lastPhrase } from './studio-capture';
 import { audioTakeClip, finishSessionTake, recordsAudio, recordsIntoSlots, recordsNotes, sessionRecordTarget, startSessionTake, takeNote, type SessionTake } from './studio-session-record';
 import { DEVICE_DRAG, LIBRARY_DRAG, deviceClipboard, dropLibraryItem, libraryItem, moveDevice, pasteEffect, readDeviceDrag } from './studio-device-drops';
 import { addLocator, locatorName, loopToNext, moveLocator, nextLocator, previousLocator, removeLocator, renameLocator } from './studio-locators';
@@ -1362,6 +1363,25 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
   const following = useRef(true);
   const beatW = useRef(0);
   const takeKeys = useRef<Map<string, { pitch: number; start: number; velocity: number }>>(new Map());
+  // Capture (Live 12, 19.10): every note played on the chosen track, recording or not, by the computer keys or a MIDI
+  // keyboard, and the computer keys held (each lifts the note it pressed). `heardCount` redraws Capture's button.
+  const heardNotes = useRef(new Heard());
+  const heardKeys = useRef(new Map<string, { track: string; pitch: number }>());
+  const [heardCount, setHeardCount] = useState(0);
+  // Where the song is now, in beats, while it plays (Session's clock in Session); null while stopped.
+  const playingBeat = useRef<() => number | null>(() => null);
+  const chosenTrack = useRef<string | null>(null);
+  const hear = useCallback((track: string, pitch: number, velocity: number) => {
+    heardNotes.current.press({ track, pitch, velocity, at: performance.now() / 1000, beat: playingBeat.current() });
+    setHeardCount((n) => n + 1);
+  }, []);
+  const unhear = useCallback((track: string, pitch: number) => { heardNotes.current.lift(track, pitch, performance.now() / 1000, playingBeat.current()); }, []);
+  // A MIDI keyboard plays the chosen (armed) track: what it plays is heard there.
+  useEffect(() => window.mobius?.music?.onNote?.((n) => {
+    const t = chosenTrack.current;
+    if (!t) return;
+    if (n.velocity > 0) hear(t, n.pitch, n.velocity); else unhear(t, n.pitch);
+  }), [hear, unhear]);
   const take = useRef('');
   const finishKey = useRef<((key: string) => void) | null>(null);
   const finishAll = useRef<(() => void) | null>(null);
@@ -1725,6 +1745,52 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
     }
     setExported({ text: `Added a clip playing the ${notes.length} slices in order.`, kind: 'note' });
   };
+  /**
+   * Capture (Live 12, 19.10 "Capturing MIDI"; Shift+F9): the last phrase played on the chosen track, recording or not,
+   * becomes a clip. In Session it goes into the chosen slot when empty, else the track's first empty one; in Arrange it
+   * lands where it was played (from the playhead's bar when the song was stopped), over what is there, as a take does.
+   */
+  const capture = () => {
+    if (!song) return;
+    if (!track || !recordsNotes(track)) { setExported({ text: 'Choose a MIDI track to capture what was played on it.', kind: 'note' }); return; }
+    const per = barBeats(song);
+    const now = performance.now() / 1000;
+    const phrase = lastPhrase(heardNotes.current.on(track.id), (PHRASE_GAP_BARS * per * 60) / song.tempo, now);
+    const got = capturedClip(phrase, song.tempo, per, now, playingBeat.current());
+    if (!got || got.notes.length === 0) { setExported({ text: `Nothing played on ${track.name} to capture yet.`, kind: 'note' }); return; }
+    const count = `${got.notes.length} ${got.notes.length === 1 ? 'note' : 'notes'}`;
+    if (view === 'session') {
+      const at = sessionRecordTarget(song, track.id, null, selected === track.id ? clipAt : null, sceneCount(song));
+      if (!at) { setExported({ text: `Every scene on ${track.name} has a clip.`, kind: 'note' }); return; }
+      change((s) => {
+        const t = s.tracks.find((x) => x.id === track.id);
+        if (!t) return;
+        const slots = t.slots ?? [];
+        while (slots.length <= at.slot) slots.push(null);
+        slots[at.slot] = { name: t.name.slice(0, 60), bars: got.bars, notes: got.notes };
+        t.slots = slots;
+      }, `capture:${Date.now()}`);
+      setClipAt(at.slot);
+      setExported({ text: `Captured ${count} into ${track.name}, scene ${at.slot + 1}.`, kind: 'note' });
+    } else {
+      const from = got.start ?? Math.floor(arrangeBeat.current / per + 1e-9) * per;
+      const length = got.bars * per;
+      change((s) => {
+        const t = s.tracks.find((x) => x.id === track.id);
+        if (!t) return;
+        const taken = new Set(t.clips.map((c) => c.id));
+        let n = t.clips.length + 1;
+        const nextId = () => { while (taken.has(`c${n}`)) n++; taken.add(`c${n}`); return `c${n}`; };
+        const clip = { id: nextId(), start: from, length, name: t.name.slice(0, 60), notes: got.notes };
+        t.clips = [...recordOver(t.clips, from, from + length, s.tempo, nextId), clip].sort((a, b) => a.start - b.start);
+        const end = Math.ceil((from + length) / per - 1e-9);
+        if (end > s.bars) s.bars = end;
+      }, `capture:${Date.now()}`);
+      setExported({ text: `Captured ${count} into ${track.name} at bar ${Math.round(from / per) + 1}.`, kind: 'note' });
+    }
+    heardNotes.current.forget(track.id);
+    setHeardCount((c) => c + 1);
+  };
   /** Arrangement Record in Session (F9): starts the Session's clock if need be, and lays what is launched into Arrange. */
   const recordJam = () => {
     if (jam.current) { endJam.current(); return; }
@@ -1890,12 +1956,15 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
   const pressed = useRef(new Map<string, number>());
   useEffect(() => {
     const lift = (k: string) => { const pitch = pressed.current.get(k); if (pitch === undefined) return; pressed.current.delete(k); pressKey(pitch, 0); };
-    const up = (e: KeyboardEvent) => { lift(e.key.toLowerCase()); finishKey.current?.(e.key.toLowerCase()); setHeld((h) => { if (!h.has(e.key.toLowerCase())) return h; const next = new Map(h); next.delete(e.key.toLowerCase()); return next; }); };
-    const clear = () => { for (const k of [...pressed.current.keys()]) lift(k); finishAll.current?.(); setHeld(new Map()); };
+    const up = (e: KeyboardEvent) => {
+      const was = heardKeys.current.get(e.key.toLowerCase());
+      if (was) { heardKeys.current.delete(e.key.toLowerCase()); unhear(was.track, was.pitch); }
+      lift(e.key.toLowerCase()); finishKey.current?.(e.key.toLowerCase()); setHeld((h) => { if (!h.has(e.key.toLowerCase())) return h; const next = new Map(h); next.delete(e.key.toLowerCase()); return next; }); };
+    const clear = () => { for (const [k, was] of heardKeys.current) { heardKeys.current.delete(k); unhear(was.track, was.pitch); } for (const k of [...pressed.current.keys()]) lift(k); finishAll.current?.(); setHeld(new Map()); };
     window.addEventListener('keyup', up);
     window.addEventListener('blur', clear);
     return () => { window.removeEventListener('keyup', up); window.removeEventListener('blur', clear); };
-  }, []);
+  }, [unhear]);
   // A short while for the last song to open before the page says none is open.
   const [settled, setSettled] = useState(false);
   useEffect(() => { const id = window.setTimeout(() => setSettled(true), 1500); return () => window.clearTimeout(id); }, []);
@@ -2522,6 +2591,9 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
       onKeep={keep} onDiscard={discard} />
   ) : null;
   const stopOrRewind = () => { if (playing || counting.current) stop(); else seek(0); };
+  // Capture hears notes on the chosen track, placed by the clock that is playing.
+  chosenTrack.current = track?.id ?? null;
+  playingBeat.current = () => (session.current ? session.current.beat() : playing && player.current ? player.current.beat() : null);
   // With the computer keyboard on, its keys play the chosen track, ahead of the page's letter keys.
   playKeys.current = (e) => {
     const k = e.key.toLowerCase();
@@ -2535,6 +2607,8 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
       if (track.id === selected && pressKey(pitch, keyVelocity / 127)) pressed.current.set(k, pitch);
       else previewOn(track, pitch, keyVelocity / 127, 0.45, track.pads?.[pitch]);
       setHeld((h) => new Map(h).set(k, pitch));
+      heardKeys.current.set(k, { track: track.id, pitch });
+      hear(track.id, pitch, keyVelocity / 127);
       if (recording && player.current) takeKeys.current.set(k, { pitch, start: player.current.beat(), velocity: keyVelocity / 127 });
       else if (takeNow.current?.trackId === track.id && session.current) takeKeys.current.set(k, { pitch, start: session.current.beat(), velocity: keyVelocity / 127 });
     }
@@ -2633,6 +2707,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
   pageKeys.current = (e, t) => {
     const mod = e.ctrlKey || e.metaKey;
     const k = e.key.toLowerCase();
+    if (!mod && !e.altKey && e.shiftKey && e.key === 'F9') { capture(); return true; }
     if (mod && e.shiftKey && !e.altKey && k === 'e') { void exportWav(); return true; }
     if (!mod && !e.altKey && e.key === 'F9') { if (view === 'session') recordJam(); else record(); return true; }
     if (!mod && !e.altKey && k === 'a' && view === 'arrange') { setShowAuto((a) => !a); return true; }
@@ -2791,7 +2866,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
   // The Browser (Live 12's): the Library, Collections and Places in one panel; the songs list is its Songs place.
   const songsList = listPanels[0];
   const libraryPanel: PanelSpec = { id: 'library', name: 'Browser', dock: 'left', shown: true, size: 420, keys: 'mod+alt+b', render: () => (
-    <StudioLibrary songKey={song.key} target={track ? { name: track.name, drums: track.instrument === 'drums' } : null} onUse={applyLibraryItem} songs={songsList?.render()} songPath={songs.page?.path ?? ''} onUseSample={applySample}
+    <StudioLibrary songKey={song.key} songTime={{ tempo: song.tempo, signature: meterOf(song) }} target={track ? { name: track.name, drums: track.instrument === 'drums' } : null} onUse={applyLibraryItem} songs={songsList?.render()} songPath={songs.page?.path ?? ''} onUseSample={applySample}
       plugins={{ all: pluginList.all, message: pluginList.message, rescan: pluginList.rescan }} onUsePlugin={(found) => applyPlugin(found, track?.id ?? null)} />
   ) };
   const detailPanel: PanelSpec | null = editing && track ? { id: 'detail', name: detail === 'notes' ? 'Clip' : 'Devices', dock: 'bottom', group: 'bottom', shown: true, size: 340, reveal: detailReveal, onHide: () => setEditing(false), render: () => (
@@ -3115,6 +3190,12 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
             recording={view === 'session' ? jamming : recording} onRecord={view === 'session' ? recordJam : track ? record : undefined}
             loop={loop} onLoop={() => setLoop((l) => !l)} metronome={click} onMetronome={() => setClick((c) => !c)}
             keys={{ play: 'Space', stop: 'Enter', record: 'F9', loop: 'L', metronome: 'K' }} />
+        </ToolbarItem>
+        {/* Capture (Live 12, 19.10): what was just played on the chosen track, as a clip. */}
+        <ToolbarItem priority="keep">
+          <IconButton className="studio-capture" label="Capture" disabled={!track || !heardNotes.current.has(track.id)} data-heard={heardCount}
+            title="Capture (Shift+F9): turn what you just played on the chosen track into a clip, even if you weren’t recording"
+            icon={<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 7V5a1 1 0 0 1 1-1h2M13 4h2a1 1 0 0 1 1 1v2M16 13v2a1 1 0 0 1-1 1h-2M7 16H5a1 1 0 0 1-1-1v-2" /><path d="M7.5 12.5v-3M10 12.5v-5M12.5 12.5v-2" /></svg>} onClick={capture} />
         </ToolbarItem>
         {/* Session Record (Live 12, 19.3.2 and 19.3.3): into a slot of the armed track, or overdubbing the clip it plays. */}
         {view === 'session' && (
