@@ -684,6 +684,8 @@
 
 /* A plug-in effect's device (StudioPlugin.tsx): its maker, and a line when it isn't running (with Reload). */
 .studio-plugin-vendor { margin: 0; font-size: var(--fs-sm); color: var(--muted); }
+.studio-plugin-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); min-height: 0; }
+.studio-plugin-head:empty { display: none; }
 .studio-plugin-note { display: flex; align-items: center; gap: var(--sp-2); margin: 0; font-size: var(--fs-sm); color: var(--muted); }
 
 /* Multi-clip editing (Live 12, 10.8): a bar per track shown, in its colour, and the other tracks' notes in the roll. */

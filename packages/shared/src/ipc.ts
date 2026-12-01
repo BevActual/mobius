@@ -6,6 +6,10 @@ import { DEFAULT_KEYBINDINGS, isKeyBindings, type KeyBindings } from './keys';
 import { DEFAULT_LANGUAGE, isLanguage, type LanguageId } from './language';
 
 /** Everything that crosses the renderer -> main boundary is validated here. The renderer is untrusted input. */
+
+/** What a plug-in's own window tells the device (docs/design/plugins.md, step 4). */
+export type PluginWindowNote = { fx: string; event: 'param'; id: number; value: number } | { fx: string; event: 'dirty' | 'closed' };
+
 export interface Bounds { x: number; y: number; width: number; height: number }
 
 export interface BrowserTabState {
@@ -1489,6 +1493,10 @@ export interface MobiusBridge {
     pluginSave?(fx: string): Promise<{ ok: true; state: string } | { ok: false; message: string }>;
     pluginStop?(fx: string): Promise<{ ok: true } | { ok: false; message: string }>;
     /** How each effect's plug-in is doing. */
+    /** Opens plug-in `fx`'s own window titled `title` (or brings it to the front), or closes it. */
+    pluginWindow?(fx: string, open: boolean, title: string): Promise<{ ok: true } | { ok: false; message: string }>;
+    /** What happens in a plug-in's own window: a parameter turned there, its state changed, or the window closed. */
+    onPlugin?(listener: (note: PluginWindowNote) => void): () => void;
     pluginStatus?(fx: string[]): Promise<{ ok: true; status: Record<string, 'absent' | 'running' | 'late' | 'stopped'> } | { ok: false; message: string }>;
     makeSound?(path: string, ask: { prompt: string; seconds: number; takes: number; seed: number }): Promise<{ ok: true; files: string[] } | { ok: false; message: string; setup?: boolean; files?: string[] }>;
     /** Music's Make place, loops: `takes` loops of `bars` in the song's tempo, key and signature from the loop server

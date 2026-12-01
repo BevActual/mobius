@@ -1,8 +1,9 @@
 //! `mobius-plugins run`: hosts one plug-in. The main thread owns the plug-in instance and answers the control line
-//! (save, load, quit); the audio thread waits on the shared block, turns its events into CLAP events and processes.
+//! (save, load, show and hide its window, quit) and serves the plug-in's window; the audio thread waits on the shared block, turns its events into CLAP events and processes.
 
 use base64::Engine as _;
 use clack_extensions::audio_ports::{HostAudioPorts, HostAudioPortsImpl, PluginAudioPorts, AudioPortRescanFlags};
+use clack_extensions::gui::{GuiSize, HostGui, HostGuiImpl, PluginGui};
 use clack_extensions::latency::{HostLatency, HostLatencyImpl, PluginLatency};
 use clack_extensions::log::{HostLog, HostLogImpl, LogSeverity};
 use clack_extensions::note_ports::{HostNotePorts, HostNotePortsImpl, NoteDialects, NotePortRescanFlags};
@@ -11,15 +12,18 @@ use clack_extensions::params::{
     PluginParams,
 };
 use clack_extensions::state::{HostState, HostStateImpl, PluginState};
+use clack_host::events::spaces::CoreEventSpace;
 use clack_host::events::Match;
 use clack_host::events::event_types::{NoteOffEvent, NoteOnEvent, ParamValueEvent};
 use clack_host::prelude::*;
 use mobius_plugin_link::block::Block;
-use mobius_plugin_link::{Control, Event, Hello, Param, Reply, CHANNELS};
+use mobius_plugin_link::{Control, Event, Hello, Note, Param, Reply, CHANNELS};
+use std::cell::Cell;
 use std::ffi::CString;
 use std::io::{BufRead, Write};
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};
+use std::sync::Arc;
 use std::sync::mpsc::RecvTimeoutError;
 use std::time::Duration;
 
@@ -37,13 +41,38 @@ impl HostHandlers for Host {
             .register::<HostState>()
             .register::<HostLatency>()
             .register::<HostAudioPorts>()
-            .register::<HostNotePorts>();
+            .register::<HostNotePorts>()
+            .register::<HostGui>();
     }
 }
 
+#[derive(Default)]
 struct Shared {
     /// The plug-in asked for a call on the main thread.
     callback: AtomicBool,
+    /// A size its window asked for (a packed [`GuiSize`]), 0 when none.
+    resize: AtomicU64,
+    /// Its window was closed: 1 hidden, 2 destroyed.
+    closed: AtomicU8,
+    /// The plug-in has parameter changes to hand over (made in its window) while no block is coming.
+    flush: Arc<AtomicBool>,
+}
+
+impl HostGuiImpl for Shared {
+    fn resize_hints_changed(&self) {}
+    fn request_resize(&self, new_size: GuiSize) -> Result<(), HostError> {
+        self.resize.store(new_size.pack_to_u64().max(1), Ordering::Release);
+        Ok(())
+    }
+    fn request_show(&self) -> Result<(), HostError> {
+        Err(HostError::Message("Mobius opens the window from the device."))
+    }
+    fn request_hide(&self) -> Result<(), HostError> {
+        Err(HostError::Message("Mobius closes the window from the device."))
+    }
+    fn closed(&self, was_destroyed: bool) {
+        self.closed.store(if was_destroyed { 2 } else { 1 }, Ordering::Release);
+    }
 }
 
 impl SharedHandler<'_> for Shared {
@@ -63,10 +92,16 @@ impl HostLogImpl for Shared {
 }
 
 impl HostParamsImplShared for Shared {
-    fn request_flush(&self) {}
+    fn request_flush(&self) {
+        self.flush.store(true, Ordering::Release);
+    }
 }
 
-struct MainThread;
+#[derive(Default)]
+struct MainThread {
+    /// The plug-in's state changed outside its parameters.
+    dirty: Cell<bool>,
+}
 
 impl MainThreadHandler<'_> for MainThread {}
 
@@ -76,7 +111,9 @@ impl HostParamsImplMainThread for MainThread {
 }
 
 impl HostStateImpl for MainThread {
-    fn mark_dirty(&self) {}
+    fn mark_dirty(&self) {
+        self.dirty.set(true);
+    }
 }
 
 impl HostLatencyImpl for MainThread {
@@ -119,6 +156,25 @@ fn fail(message: String) -> String {
     message
 }
 
+fn tell(note: &Note) {
+    let mut out = std::io::stdout().lock();
+    if let Ok(line) = serde_json::to_string(note) {
+        let _ = writeln!(out, "{line}");
+        let _ = out.flush();
+    }
+}
+
+fn answer(result: Result<(), String>) -> Reply {
+    match result {
+        Ok(()) => Reply { ok: true, message: None, hello: None, state: None },
+        Err(message) => Reply { ok: false, message: Some(message), hello: None, state: None },
+    }
+}
+
+/// Parameter changes made in the plug-in's window, from the audio thread to the main thread. Bounded, so the audio
+/// thread never allocates or waits: a change that doesn't fit is dropped, and a later one carries the value on.
+const WINDOW_CHANGES: usize = 256;
+
 /// The plug-in's parameters as it describes them now.
 fn params(instance: &mut PluginInstance<Host>) -> Vec<Param> {
     let Some(ext) = instance.plugin_shared_handle().get_extension::<PluginParams>() else { return Vec::new() };
@@ -150,9 +206,10 @@ pub fn run(bundle: &Path, id: &str, block_path: &Path, rate: f64) -> Result<(), 
     let max_frames = block.max_frames();
     let entry = crate::load(bundle).map_err(fail)?;
     let id_c = CString::new(id).map_err(|_| fail("That plug-in id isn't valid.".into()))?;
+    let flush_wanted = Arc::new(AtomicBool::new(false));
     let mut instance = PluginInstance::<Host>::new(
-        |_| Shared { callback: AtomicBool::new(false) },
-        |_| MainThread,
+        |_| Shared { flush: flush_wanted.clone(), ..Shared::default() },
+        |_| MainThread::default(),
         &entry,
         &id_c,
         &host_info().map_err(fail)?,
@@ -163,6 +220,9 @@ pub fn run(bundle: &Path, id: &str, block_path: &Path, rate: f64) -> Result<(), 
     let has_input = shared.get_extension::<PluginAudioPorts>().is_none_or(|ports| ports.count(&instance.plugin_handle(), true) > 0);
     let latency_ext = instance.plugin_shared_handle().get_extension::<PluginLatency>();
     let state_ext = instance.plugin_shared_handle().get_extension::<PluginState>();
+    let params_ext = instance.plugin_shared_handle().get_extension::<PluginParams>();
+    let mut editor = crate::editor::Editor::new(instance.plugin_shared_handle().get_extension::<PluginGui>());
+    let (changed, changes) = std::sync::mpsc::sync_channel::<(u32, f64)>(WINDOW_CHANGES);
     let name = entry
         .get_plugin_factory()
         .and_then(|f| f.plugin_descriptors().find(|d| d.id() == Some(id_c.as_c_str())).and_then(|d| d.name().map(|n| n.to_string_lossy().into_owned())))
@@ -217,6 +277,12 @@ pub fn run(bundle: &Path, id: &str, block_path: &Path, rate: f64) -> Result<(), 
             while !quit.load(Ordering::Acquire) {
                 let seq = block.seq_in();
                 if seq == last {
+                    // No block is coming: changes made in the plug-in's window are handed over by a flush.
+                    if let Some(params) = params_ext.filter(|_| flush_wanted.swap(false, Ordering::AcqRel)) {
+                        out_events.clear();
+                        params.flush_active(&mut processor.plugin_handle(), &InputEvents::empty(), &mut OutputEvents::from_buffer(&mut out_events));
+                        hand_over(&out_events, &changed);
+                    }
                     idle = idle.saturating_add(1);
                     if idle < 2000 {
                         std::hint::spin_loop();
@@ -275,6 +341,7 @@ pub fn run(bundle: &Path, id: &str, block_path: &Path, rate: f64) -> Result<(), 
                     out_l[..frames].fill(0.0);
                     out_r[..frames].fill(0.0);
                 }
+                hand_over(&out_events, &changed);
                 block.write_output(0, &out_l[..frames]);
                 block.write_output(1, &out_r[..frames]);
                 block.done(seq);
@@ -289,7 +356,10 @@ pub fn run(bundle: &Path, id: &str, block_path: &Path, rate: f64) -> Result<(), 
             if quit.load(Ordering::Acquire) {
                 break;
             }
-            match commands.recv_timeout(Duration::from_millis(15)) {
+            serve_window(&mut instance, &mut editor, &changes);
+            // Served often while the window is open, so it stays smooth.
+            let wait = if editor.open() { Duration::from_millis(4) } else { Duration::from_millis(15) };
+            match commands.recv_timeout(wait) {
                 Ok(Some(Control::Quit)) | Ok(None) | Err(RecvTimeoutError::Disconnected) => break,
                 Err(RecvTimeoutError::Timeout) => {}
                 Ok(Some(Control::Save)) => {
@@ -306,6 +376,11 @@ pub fn run(bundle: &Path, id: &str, block_path: &Path, rate: f64) -> Result<(), 
                     };
                     say(&reply);
                 }
+                Ok(Some(Control::Show { title })) => say(&answer(editor.show(&mut instance.plugin_handle(), &title))),
+                Ok(Some(Control::Hide)) => {
+                    editor.close(&mut instance.plugin_handle());
+                    say(&answer(Ok(())));
+                }
                 Ok(Some(Control::Load { state })) => {
                     let reply = match (state_ext, base64::engine::general_purpose::STANDARD.decode(state.as_bytes())) {
                         (_, Err(_)) => Reply { ok: false, message: Some("That state isn't base64.".into()), hello: None, state: None },
@@ -319,10 +394,52 @@ pub fn run(bundle: &Path, id: &str, block_path: &Path, rate: f64) -> Result<(), 
                 }
             }
         }
+        editor.close(&mut instance.plugin_handle());
         quit.store(true, Ordering::Release);
         if let Ok(Some(stopped)) = audio.join() {
             instance.deactivate(stopped);
         }
     });
     Ok(())
+}
+
+/// Serves the plug-in's window between commands: its messages, a size it asked for, its closing, and what was changed
+/// in it, which goes to the engine as [`Note`]s.
+fn serve_window(instance: &mut PluginInstance<Host>, editor: &mut crate::editor::Editor, changes: &std::sync::mpsc::Receiver<(u32, f64)>) {
+    let seen = editor.serve(&mut instance.plugin_handle());
+    let (size, closed) = instance.access_shared_handler(|s| (s.resize.swap(0, Ordering::AcqRel), s.closed.swap(0, Ordering::AcqRel)));
+    if size != 0 {
+        editor.resize(GuiSize::unpack_from_u64(size));
+    }
+    if closed != 0 {
+        editor.closed(&mut instance.plugin_handle(), closed == 2);
+    }
+    if seen.closed || closed != 0 {
+        tell(&Note::Closed);
+    }
+    // The last value of each parameter in this batch.
+    let mut last: Vec<(u32, f64)> = Vec::new();
+    for (id, value) in changes.try_iter() {
+        match last.iter_mut().find(|(known, _)| *known == id) {
+            Some(entry) => entry.1 = value,
+            None => last.push((id, value)),
+        }
+    }
+    for (id, value) in last {
+        tell(&Note::Param { id, value });
+    }
+    if instance.access_handler(|h| h.dirty.take()) {
+        tell(&Note::Dirty);
+    }
+}
+
+/// Passes the parameter changes among a plug-in's output events to the main thread, without waiting.
+fn hand_over(events: &EventBuffer, changed: &std::sync::mpsc::SyncSender<(u32, f64)>) {
+    for event in events {
+        if let Some(CoreEventSpace::ParamValue(event)) = event.as_core_event()
+            && let Some(id) = event.param_id()
+        {
+            let _ = changed.try_send((id.get(), event.value()));
+        }
+    }
 }
