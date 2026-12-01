@@ -59,6 +59,7 @@ pub mod bass;
 pub mod music;
 pub mod plugins;
 pub mod sound_local;
+pub mod stems;
 pub mod sound_loop;
 pub mod sound_make;
 pub mod day;

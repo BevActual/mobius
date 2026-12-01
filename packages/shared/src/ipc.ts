@@ -1523,6 +1523,16 @@ export interface MobiusBridge {
     loopCancel?(): Promise<{ ok: boolean; message?: string }>;
     loopRemove?(): Promise<{ ok: boolean; message?: string }>;
     onLoop?(listener: (status: DeviceSoundStatus) => void): () => void;
+    /** The same for stems: the add-on's stem splitter (mobius-demucs) and Demucs's weights, through `onStems`. */
+    stemsStatus?(): Promise<DeviceSoundStatus | { ok: false; message: string }>;
+    stemsSetup?(): Promise<DeviceSoundStatus | { ok: false; message: string }>;
+    stemsCancel?(): Promise<{ ok: boolean; message?: string }>;
+    stemsRemove?(): Promise<{ ok: boolean; message?: string }>;
+    onStems?(listener: (status: DeviceSoundStatus) => void): () => void;
+    /** Separate Stems to New Audio Tracks (Live 12, ch. 22): seconds `start` to `start + seconds` of the song's `file`,
+     *  split into Vocals, Drums, Bass and Others in Samples/Processed/Stems/<name>. Progress through `onStemsProgress`. */
+    separateStems?(path: string, ask: { file: string; start: number; seconds: number; name: string }): Promise<{ ok: true; stems: { stem: 'vocals' | 'drums' | 'bass' | 'other'; name: string; file: string }[] } | { ok: false; message: string }>;
+    onStemsProgress?(listener: (progress: { done: number }) => void): () => void;
     renderStems?(path: string, name: string, song?: unknown, format?: string): Promise<{ ok: true; path: string; saved: string; files: { file: string; peakDb: number; over: boolean; clipped?: boolean }[] } | NotesFailure>;
     /** Where playback is, about 30 times a second while playing: each track's level and `master`'s, in dB. */
     onPosition(listener: (position: MusicPosition) => void): () => void;
