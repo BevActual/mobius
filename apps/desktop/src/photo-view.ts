@@ -157,3 +157,32 @@ export function keywordsIn(photos: readonly { keywords?: readonly string[] }[]):
 }
 /** Whether a photo has a keyword, whatever its case. */
 export const hasKeyword = (p: { keywords?: readonly string[] }, keyword: string): boolean => (p.keywords ?? []).some((k) => k.toLowerCase() === keyword.toLowerCase());
+
+/**
+ * How a photo is exported (Lightroom Classic's Export dialog, File Settings and Image Sizing): its format, the longest
+ * side in pixels (`size` 0: as big as the picture is, up to Photo's largest), and for JPEG and WebP its quality.
+ */
+export type ExportFormat = 'jpg' | 'png' | 'webp';
+export interface ExportSettings { format: ExportFormat; size: number; quality: number }
+export const EXPORT_DEFAULTS: ExportSettings = { format: 'jpg', size: 0, quality: 92 };
+export const EXPORT_FORMATS: readonly { value: ExportFormat; label: string; type: string }[] = [
+  { value: 'jpg', label: 'JPEG', type: 'image/jpeg' }, { value: 'png', label: 'PNG', type: 'image/png' }, { value: 'webp', label: 'WebP', type: 'image/webp' },
+];
+export const EXPORT_SIZES: readonly { value: number; label: string }[] = [
+  { value: 0, label: 'Full size' }, { value: 3840, label: '3840 px (4K)' }, { value: 2048, label: '2048 px' }, { value: 1600, label: '1600 px' }, { value: 1080, label: '1080 px' },
+];
+/** Export settings from storage, each kept to what Photo offers. */
+export function readExportSettings(v: unknown): ExportSettings {
+  const o = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>;
+  const format = EXPORT_FORMATS.some((f) => f.value === o.format) ? (o.format as ExportFormat) : EXPORT_DEFAULTS.format;
+  const size = EXPORT_SIZES.some((s) => s.value === o.size) ? (o.size as number) : EXPORT_DEFAULTS.size;
+  const quality = typeof o.quality === 'number' && Number.isFinite(o.quality) ? Math.round(Math.min(100, Math.max(40, o.quality))) : EXPORT_DEFAULTS.quality;
+  return { format, size, quality };
+}
+/** The longest side to draw an export at: the size chosen, never more than Photo's largest. */
+export const exportMax = (s: ExportSettings, largest: number): number => (s.size > 0 ? Math.min(s.size, largest) : largest);
+/** The settings in words, for the Export button's tooltip ("JPEG, 2048 px, quality 92"). */
+export function exportWords(s: ExportSettings): string {
+  const f = EXPORT_FORMATS.find((x) => x.value === s.format)!;
+  return [f.label, EXPORT_SIZES.find((x) => x.value === s.size)?.label.replace(/ \(.*\)$/, '') ?? 'Full size', ...(s.format === 'png' ? [] : [`quality ${s.quality}`])].join(', ');
+}

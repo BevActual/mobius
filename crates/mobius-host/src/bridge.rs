@@ -3899,7 +3899,7 @@ impl Bridge {
                 _ => Err("an album, a name and a picture are needed".to_owned()),
             },
             "export" => match (text(0), text(1)) {
-                (Some(f), Some(data)) => p.export(f, data),
+                (Some(f), Some(data)) => p.export(f, data, text(2)),
                 _ => Err("a photo and a picture are needed".to_owned()),
             },
             // Photo app: managing the library (Photo thread).

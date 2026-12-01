@@ -66,7 +66,7 @@ test('adjustments are kept beside the photo, which never changes, and Export sav
   await expect(panel().getByRole('slider', { name: 'Warmth' })).toHaveCount(0);
   await panel().getByRole('button', { name: 'Color', exact: true }).click();
 
-  await shell().getByRole('button', { name: 'Export' }).click();
+  await shell().getByRole('button', { name: 'Export', exact: true }).click();
   await expect(shell().getByRole('status').filter({ hasText: 'Saved as coastline edited.jpg' })).toBeVisible();
   expect(fs.readFileSync(path.join(album(), 'coastline edited.jpg')).subarray(0, 2)).toEqual(Buffer.from([0xff, 0xd8]));
   // Escape goes back to the album, which now has the exported picture in it.
@@ -293,7 +293,7 @@ test('another picture from the album is placed over the photo, moved, faded and 
   await expect.poll(() => JSON.parse(fs.readFileSync(editsFile(), 'utf8')).images[0]).toMatchObject({ blend: 'multiply', opacity: 1 });
   await expect.poll(async () => (await at(0.2, 0.25))[2]).toBeLessThan(80);
   // Export carries it; Delete takes it away.
-  await shell().getByRole('button', { name: 'Export' }).click();
+  await shell().getByRole('button', { name: 'Export', exact: true }).click();
   await expect(shell().getByRole('status').filter({ hasText: 'Saved as coastline edited.jpg' })).toBeVisible();
   await panel().getByRole('button', { name: 'Delete picture' }).click();
   await expect.poll(() => JSON.parse(fs.readFileSync(editsFile(), 'utf8')).images).toBeUndefined();
@@ -371,6 +371,30 @@ test('edits copy from one photo and paste on others, from the photo and the grid
   await expect.poll(() => read('tower.png')?.adjustments.map((a) => a.name)).toEqual(['Warm']);
   expect(read('tower.png')!.keywords).toEqual(['tram']);
   expect(fs.readFileSync(path.join(album(), 'tower.png'))).toEqual(PNG);
+});
+
+test('export settings choose the format and size, and the album exports every photo shown at once', async () => {
+  fs.writeFileSync(path.join(album(), 'harbour.png'), PNG);
+  await start();
+  // On the photo: PNG at 1080 px.
+  await shell().getByRole('button', { name: 'Export settings' }).click();
+  const box = shell().getByRole('dialog', { name: 'Export settings' });
+  await box.getByRole('combobox', { name: 'Format' }).click();
+  await shell().getByRole('option', { name: 'PNG', exact: true }).click();
+  await expect(box.getByRole('slider', { name: 'Quality' })).toHaveCount(0);
+  await box.getByRole('combobox', { name: 'Size' }).click();
+  await shell().getByRole('option', { name: '1080 px' }).click();
+  await box.getByRole('button', { name: 'Export', exact: true }).click();
+  const made = path.join(album(), 'coastline edited.png');
+  await expect.poll(() => fs.existsSync(made)).toBe(true);
+  expect(fs.readFileSync(made).subarray(1, 4).toString()).toBe('PNG');
+  await expect(shell().getByRole('button', { name: 'Export', exact: true })).toHaveAttribute('title', /PNG, 1080 px$/);
+  // In the album, Export saves every photo shown, with the same settings.
+  await shell().keyboard.press('Escape');
+  await shell().getByRole('button', { name: 'Export the 3 photos shown' }).click();
+  await expect(shell().getByText('Exported 3 photos')).toBeVisible();
+  for (const f of ['coastline edited 2.png', 'harbour edited.png', 'coastline edited edited.png']) expect(fs.existsSync(path.join(album(), f)), f).toBe(true);
+  expect(fs.readFileSync(path.join(album(), 'harbour.png'))).toEqual(PNG);
 });
 
 test('keywords say what is in a photo: added and taken off from its foot, suggested from other photos, kept beside it, and choose what the album shows', async () => {

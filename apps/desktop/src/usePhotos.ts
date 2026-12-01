@@ -150,13 +150,14 @@ export function usePhotos(active = true) {
     if (last) await openPhoto(last);
   }, [api, refresh, openPhoto]);
 
-  /** Saves a new picture beside the open photo, or beside `path` when it is exported from the album's grid. */
-  const exportPicture = useCallback(async (jpegBase64: string, path?: string) => {
+  /** Saves a new picture beside the open photo, or beside `path` when it is exported from the album's grid; `quiet`
+   *  leaves the album as listed (a run of exports refreshes it once at the end). */
+  const exportPicture = useCallback(async (base64: string, path?: string, ext?: 'jpg' | 'png' | 'webp', quiet = false) => {
     const from = path ?? live.current.open?.path;
     if (!api || !from) return null;
-    const done = await api.export(from, jpegBase64);
+    const done = await api.export(from, base64, ext);
     if (isNotesFailure(done)) { setMessage(done.message); return null; }
-    await refresh();
+    if (!quiet) await refresh();
     return done.path;
   }, [api, refresh]);
 

@@ -11,7 +11,7 @@ import {
   MAX_KEYWORDS, typedKeywords, withMarks, COPY_PARTS, copyEdits, copiedWords, type CopiedEdits, type CopyPart,
   type Adjustment, type AreaKind, type Stroke, BLENDS, BLEND_NAMES, MAX_IMAGES, newPlaced, placeableFile, placedSize, type Blend, type Placed, MAX_POINTS, MAX_STROKES, brushMask, type FilterId, type Geometry, type PhotoEdits, type Spot,
 } from './photo-edit';
-import { SHOWING, hasKeyword, keywordsIn, markKey, shows, type Showing, ASPECTS, GRID_SIZES, HANDLES, aspectRatio, dragCrop, fitAspect, flippedCrop, groupChanged, resetGroup, stepTo, turnedCrop, zoomStep, type AspectId, type Handle } from './photo-view';
+import { EXPORT_FORMATS, EXPORT_SIZES, exportMax, exportWords, readExportSettings, type ExportSettings, SHOWING, hasKeyword, keywordsIn, markKey, shows, type Showing, ASPECTS, GRID_SIZES, HANDLES, aspectRatio, dragCrop, fitAspect, flippedCrop, groupChanged, resetGroup, stepTo, turnedCrop, zoomStep, type AspectId, type Handle } from './photo-view';
 import { RECENTLY_DELETED, type PhotosState } from './usePhotos';
 import { ReviewActions, WhyThis } from './ReviewBar';
 import { useTurnFileChanged } from './liveMarks';
@@ -114,6 +114,34 @@ function CopyEdits({ onCopy }: { onCopy: (parts: CopyPart[]) => void }) {
       </div>
       <p className="photo-copy-note">Pictures placed over the photo, its stars, flag and keywords stay with it.</p>
       <Button kind="primary" disabled={parts.length === 0} onClick={() => { onCopy(parts); setOpen(false); }}>Copy</Button>
+    </Popover>
+  );
+}
+/** How photos are exported, kept on this computer. */
+const EXPORT_KEY = 'mobius.photos.export';
+function useExportSettings(): [ExportSettings, (s: ExportSettings) => void] {
+  const [s, setS] = useState<ExportSettings>(() => { try { return readExportSettings(JSON.parse(window.localStorage.getItem(EXPORT_KEY) ?? '{}')); } catch { return readExportSettings({}); } });
+  return [s, (next) => { setS(next); try { window.localStorage.setItem(EXPORT_KEY, JSON.stringify(next)); } catch { /* not kept */ } }];
+}
+/** A drawn photo as the export settings say: its file's data (base64) and extension. */
+function encode(c: HTMLCanvasElement, s: ExportSettings): { data: string; ext: ExportSettings['format'] } {
+  const type = EXPORT_FORMATS.find((f) => f.value === s.format)!.type;
+  return { data: c.toDataURL(type, s.quality / 100).replace(/^data:[^,]*,/, ''), ext: s.format };
+}
+
+/** Export settings, from beside the Export button: format, size and quality (Lightroom Classic's Export dialog). */
+function ExportOptions({ settings, onChange, onExport, count }: { settings: ExportSettings; onChange: (s: ExportSettings) => void; onExport?: () => void; /** Photos an Export here saves. */ count?: number }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Popover label="Export settings" open={open} onOpenChange={setOpen} align="end" className="photo-export-options"
+      trigger={<button type="button" className="strip-btn photo-tb photo-export-more" aria-label="Export settings" title={`Export settings: ${exportWords(settings)}`}><Icon d="M6 8.5l4 4 4-4" /></button>}>
+      <PopoverTitle>Export settings</PopoverTitle>
+      <div className="photo-export-fields">
+        <Select label="Format" value={settings.format} choices={EXPORT_FORMATS.map((f) => ({ value: f.value, label: f.label }))} onChange={(v: string) => onChange({ ...settings, format: v as ExportSettings['format'] })} />
+        <Select label="Size" value={String(settings.size)} choices={EXPORT_SIZES.map((x) => ({ value: String(x.value), label: x.label }))} onChange={(v: string) => onChange({ ...settings, size: Number(v) })} />
+        {settings.format !== 'png' && <UiSlider label="Quality" value={settings.quality} min={40} max={100} step={1} onChange={(v) => onChange({ ...settings, quality: v })} />}
+      </div>
+      {onExport && <Button kind="primary" onClick={() => { setOpen(false); onExport(); }}>{count && count > 1 ? `Export ${count} photos` : 'Export'}</Button>}
     </Popover>
   );
 }
@@ -368,16 +396,31 @@ function PhotoGrid({ photos, onDrop, changed }: { photos: PhotosState; onDrop: (
     const got = await photos.read(path)?.catch(() => null);
     if (got && 'edits' in got) photos.setCopied(copyEdits(parseEdits(got.edits), copyParts()));
   };
-  const exportFrom = async (p: { path: string; name: string }) => {
+  const [exportSettings, setExportSettings] = useExportSettings();
+  /** Saves one photo with its edits beside it, as the export settings say; `quiet` for one of a run. */
+  const exportFrom = async (p: { path: string; name: string }, quiet = false) => {
     const got = await photos.read(p.path)?.catch(() => null);
-    if (!got || !('dataUrl' in got)) return;
+    if (!got || !('dataUrl' in got)) return null;
     const img = await loadImage(got.dataUrl).catch(() => null);
-    if (!img) { photos.setMessage('This picture could not be opened.'); return; }
+    if (!img) { photos.setMessage('This picture could not be opened.'); return null; }
     const edits = parseEdits(got.edits);
     const placed = await placedFor(edits, p.path.split('/')[0] ?? '', photos.read);
-    const data = render(img, EXPORT_MAX, edits, false, placed).toDataURL('image/jpeg', 0.92).replace(/^data:[^,]*,/, '');
-    const where = await photos.exportPicture(data, p.path);
-    if (where) photos.setMessage(`Saved as ${where.split('/').pop()}`);
+    const { data, ext } = encode(render(img, exportMax(exportSettings, EXPORT_MAX), edits, false, placed), exportSettings);
+    const where = await photos.exportPicture(data, p.path, ext, quiet);
+    if (where && !quiet) photos.setMessage(`Saved as ${where.split('/').pop()}`);
+    return where;
+  };
+  const [exporting, setExporting] = useState(false);
+  /** Saves every photo shown, one after another, then lists the album once. */
+  const exportShown = async () => {
+    const run = [...list];
+    if (exporting || run.length === 0) return;
+    setExporting(true);
+    let done = 0;
+    for (const p of run) { photos.setMessage(`Exporting ${done + 1} of ${run.length}…`); if (await exportFrom(p, true)) done += 1; }
+    await photos.refresh();
+    photos.setMessage(done === run.length ? `Exported ${done === 1 ? '1 photo' : `${done} photos`}` : `Exported ${done} of ${run.length} photos`);
+    setExporting(false);
   };
   // The photo just left keeps the focus, so the keyboard carries on from there.
   useEffect(() => {
@@ -442,6 +485,12 @@ function PhotoGrid({ photos, onDrop, changed }: { photos: PhotosState; onDrop: (
           </ToolbarItem>
         )}
         {album && <input ref={picker} type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple hidden aria-hidden="true" onChange={(e) => { const files = [...(e.target.files ?? [])]; e.target.value = ''; if (files.length) void photos.addFiles(album.name, files); }} />}
+        {album && list.length > 0 && (
+          <ToolbarItem priority="low" menu={[{ label: list.length === 1 ? 'Export 1 photo' : `Export ${list.length} photos`, disabled: exporting, run: () => void exportShown() }]}>
+            <button type="button" className="strip-btn photo-tb" disabled={exporting} aria-label={`Export the ${list.length === 1 ? 'photo' : `${list.length} photos`} shown`} title={`Export the photos shown, with their edits: ${exportWords(exportSettings)}`} onClick={() => void exportShown()}><Icon d="M10 3v9M6.5 6.5 10 3l3.5 3.5M4.5 11v4.5h11V11" /><span>Export</span></button>
+            <ExportOptions settings={exportSettings} onChange={setExportSettings} />
+          </ToolbarItem>
+        )}
         {album && <ToolbarItem priority="keep"><button type="button" className="strip-btn photo-tb" onClick={() => picker.current?.click()}><Icon d={PLUS} /><span>Add photos</span></button></ToolbarItem>}
         {bin && list.length > 0 && (
           <ToolbarItem>
@@ -930,13 +979,14 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
   const pasteNow = () => { if (open && photos.copied) void photos.paste(open.path, photos.copied); };
   // Revert takes off every edit; the photo's stars and flag stay, as they never changed the picture.
   const revert = () => { photos.change(withMarks({ version: 1, adjustments: [] }, { rating: edits.rating, flag: edits.flag, keywords: edits.keywords })); photos.setSelected(null); };
+  const [exportSettings, setExportSettings] = useExportSettings();
   const exportIt = async () => {
     if (!img) return;
     setBusy('Exporting…');
     await new Promise((r) => setTimeout(r, 30));
-    const c = render(img, EXPORT_MAX, edits, false, await placedFor(edits, albumName, photos.read));
-    const data = c.toDataURL('image/jpeg', 0.92).replace(/^data:[^,]*,/, '');
-    const where = await photos.exportPicture(data);
+    const c = render(img, exportMax(exportSettings, EXPORT_MAX), edits, false, await placedFor(edits, albumName, photos.read));
+    const { data, ext } = encode(c, exportSettings);
+    const where = await photos.exportPicture(data, undefined, ext);
     setBusy(where ? `Saved as ${where.split('/').pop()}` : '');
   };
 
@@ -1062,7 +1112,8 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
           <button type="button" className="strip-btn photo-tb photo-revert" disabled={unedited(edits)} aria-label="Revert" title="Revert all edits" onClick={revert}><Icon d="M7.5 5 4 8.5 7.5 12M4 8.5h7.5a4.5 4.5 0 0 1 0 9H9" /><span>Revert</span></button>
         </ToolbarItem>
         <ToolbarItem>
-          <button type="button" className="photo-export" disabled={!img} aria-label="Export" title="Export a copy with the edits" onClick={() => void exportIt()}><Icon d="M10 3v9M6.5 6.5 10 3l3.5 3.5M4.5 11v4.5h11V11" /><span>Export</span></button>
+          <button type="button" className="photo-export" disabled={!img} aria-label="Export" title={`Export a copy with the edits: ${exportWords(exportSettings)}`} onClick={() => void exportIt()}><Icon d="M10 3v9M6.5 6.5 10 3l3.5 3.5M4.5 11v4.5h11V11" /><span>Export</span></button>
+          <ExportOptions settings={exportSettings} onChange={setExportSettings} onExport={() => void exportIt()} />
         </ToolbarItem>
       </ToolbarControls>
       {photos.message && <p className="tasks-message" role="alert">{photos.message}</p>}

@@ -1379,7 +1379,8 @@ export interface MobiusBridge {
     /** `data` is the picture as base64. */
     add(album: string, name: string, data: string): Promise<{ path: string } | NotesFailure>;
     /** Writes the edited picture (JPEG, base64) next to the photo; says where. */
-    export(path: string, data: string): Promise<{ path: string } | NotesFailure>;
+    /** Saves a picture made from photo `path` beside it as `<name> edited.<ext>` (`ext` jpg, the default, png or webp). */
+    export(path: string, data: string, ext?: 'jpg' | 'png' | 'webp'): Promise<{ path: string } | NotesFailure>;
     /** Renames a photo in its album (its edits go with it); a name already taken gets a number. */
     rename(path: string, name: string): Promise<{ path: string } | NotesFailure>;
     /** Moves a photo and its edits into another album. */

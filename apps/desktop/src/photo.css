@@ -271,3 +271,9 @@
 .photo-copy { width: calc(var(--sp-4) * 16); }
 .photo-copy-parts { display: grid; gap: var(--sp-2); margin-bottom: var(--sp-2); }
 .photo-copy-note { margin: 0 0 var(--sp-3); color: var(--muted); font-size: var(--fs-sm); }
+
+/* Export settings, beside Export: format, size, quality. */
+.photo-page .photo-export-more { width: 24px; padding: 0; justify-content: center; }
+.photo-export-options { width: calc(var(--sp-4) * 15); }
+.photo-export-fields { display: grid; gap: var(--sp-3); margin-bottom: var(--sp-3); }
+.photo-export-options .ui-button { width: 100%; justify-content: center; }
