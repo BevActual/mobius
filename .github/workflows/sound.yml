@@ -1,7 +1,9 @@
 # mobius-sound: making sounds and loops on this computer (docs/design/sample-generation.md, step 2). Two servers,
 # built here from pinned source and never from their authors' prebuilt binaries:
 #   - ace-server from acestep.cpp (MIT), for ACE-Step 1.5 loops, parts and songs;
-#   - moss-tts-server from openmoss (Apache-2.0), for MOSS-SoundEffect v2 one-shots and foley.
+#   - moss-tts-server from openmoss (Apache-2.0), for MOSS-SoundEffect v2 one-shots and foley;
+#   - mobius-demucs, Mobius's own program around demucs.cpp (MIT) with Eigen (MPL-2.0), for splitting a song into stems
+#     with Demucs v4 (scripts/demucs). It runs on the CPU, so both Windows builds carry the same one.
 # Both run on GGML (MIT); openmoss hosts its text encoder through llama.cpp (MIT). No Python anywhere.
 #
 # A pull request that changes this workflow builds everything: the CPU build on Linux, which runs both servers once,
@@ -17,17 +19,23 @@ on:
     paths:
       - .github/workflows/sound.yml
       - scripts/sound-sources.sh
+      - scripts/demucs/**
 
 permissions:
   contents: read
 
 env:
-  SOUND_VERSION: 0.1.0
+  SOUND_VERSION: 0.2.0
   # Pinned source commits (read 2026-11-29). Moving one is a change to this file, so it builds again on its pull request.
   ACESTEP_REPO: ServeurpersoCom/acestep.cpp
   ACESTEP_SHA: 973517be024ff8b6bbd50e0adc9e308ab2ed71b3
   OPENMOSS_REPO: pwilkin/openmoss
   OPENMOSS_SHA: bfb1f465e0a86fb5a52bbf93e67ceba4b7d0b4e1
+  # Read 2026-12-01.
+  DEMUCS_REPO: sevagh/demucs.cpp
+  DEMUCS_SHA: 4edae497a114de1ccb17ac9b4a2b8fc0144714d7
+  # Demucs v4's four-source weights as demucs.cpp's GGML file, for the check below (sound-models.yml lists them).
+  DEMUCS_MODEL: https://huggingface.co/datasets/Retrobear/demucs.cpp/resolve/main/ggml-model-htdemucs-4s-f16.bin
   CUDA_VERSION: 12.4.1
   VULKAN_VERSION: 1.4.313.2
 
@@ -46,6 +54,37 @@ jobs:
           cmake --build ace/build -j "$(nproc)" --target ace-server
           cmake -S moss -B moss/build -DCMAKE_BUILD_TYPE=Release -DGGML_NATIVE=OFF
           cmake --build moss/build -j "$(nproc)" --target moss-tts-server
+          cmake -S "$GITHUB_WORKSPACE/scripts/demucs" -B demucs/build -DCMAKE_BUILD_TYPE=Release -DDEMUCS_DIR="$PWD/demucs"
+          cmake --build demucs/build -j "$(nproc)"
+      # mobius-demucs splits ten seconds of a bass line, a beat and a tone into four stems, each as long as the input.
+      - name: Split a sound into stems
+        working-directory: ${{ runner.temp }}/src
+        run: |
+          curl -sSfL -o demucs-4s.bin "$DEMUCS_MODEL"
+          python3 - <<'PY'
+          import math, struct
+          rate, n = 44100, 441000
+          frames = []
+          for i in range(n):
+              t = i / rate
+              beat = math.exp(-30 * (t % 0.5)) * math.sin(2 * math.pi * 60 * t)
+              bass = 0.3 * math.sin(2 * math.pi * 55 * t)
+              tone = 0.2 * math.sin(2 * math.pi * 660 * t)
+              v = 0.5 * (beat + bass + tone)
+              frames.append(struct.pack('<ff', v, v))
+          data = b''.join(frames)
+          head = b'RIFF' + struct.pack('<I', 36 + len(data)) + b'WAVEfmt ' + struct.pack('<IHHIIHH', 16, 3, 2, rate, rate * 8, 8, 32)
+          open('mix.wav', 'wb').write(head + b'data' + struct.pack('<I', len(data)) + data)
+          PY
+          time demucs/build/mobius-demucs demucs-4s.bin mix.wav stems "$(nproc)" > demucs.log
+          tail -2 demucs.log
+          for stem in drums bass other vocals; do
+            test "$(stat -c %s "stems/$stem.wav")" = "$(stat -c %s mix.wav)"
+          done
+          # A wrong input is refused in one line, not crashed on.
+          head -c 44 mix.wav > short.wav
+          if demucs/build/mobius-demucs demucs-4s.bin short.wav none 1 2> refused.txt; then exit 1; fi
+          cat refused.txt
       - name: Start each once
         working-directory: ${{ runner.temp }}/src
         run: |
@@ -117,6 +156,9 @@ jobs:
           cmake --build ace/build --config Release -j 4 --target ace-server
           cmake -S moss -B moss/build -DGGML_NATIVE=OFF "${flags[@]}"
           cmake --build moss/build --config Release -j 4 --target moss-tts-server
+          # The stem splitter runs on the CPU: the same build for both.
+          cmake -S "$GITHUB_WORKSPACE/scripts/demucs" -B demucs/build -DDEMUCS_DIR="$PWD/demucs"
+          cmake --build demucs/build --config Release -j 4
 
       # Each server with the libraries it was built against, in a folder of its own (each has its own ggml), and the
       # licences of everything in it.
@@ -125,16 +167,22 @@ jobs:
         working-directory: ${{ runner.temp }}/src
         run: |
           out="$RUNNER_TEMP/pack"
-          mkdir -p "$out/ace" "$out/moss"
+          mkdir -p "$out/ace" "$out/moss" "$out/demucs"
           find ace/build -path '*Release*' \( -name 'ace-server.exe' -o -name '*.dll' \) -exec cp {} "$out/ace/" \;
           find moss/build -path '*Release*' \( -name 'moss-tts-server.exe' -o -name '*.dll' \) -exec cp {} "$out/moss/" \;
-          test -f "$out/ace/ace-server.exe" && test -f "$out/moss/moss-tts-server.exe"
+          find demucs/build -path '*Release*' -name 'mobius-demucs.exe' -exec cp {} "$out/demucs/" \;
+          # MSVC's OpenMP runtime, which Microsoft lets programs carry (its Visual C++ redistributable files).
+          vcomp=$(ls "/c/Program Files/Microsoft Visual Studio/2022/"*/VC/Redist/MSVC/*/x64/Microsoft.VC*.OpenMP/vcomp140.dll | tail -1)
+          test -n "$vcomp" && cp "$vcomp" "$out/demucs/"
+          test -f "$out/ace/ace-server.exe" && test -f "$out/moss/moss-tts-server.exe" && test -f "$out/demucs/mobius-demucs.exe"
           cp ace/LICENSE "$out/LICENSE-acestep.cpp.txt"
           cp ace/ggml/LICENSE "$out/LICENSE-ggml.txt"
           cp ace/vendor/cpp-httplib/LICENSE "$out/LICENSE-cpp-httplib.txt"
           cp moss/LICENSE "$out/LICENSE-openmoss.txt"
           cp moss/third_party/llama.cpp/LICENSE "$out/LICENSE-llama.cpp.txt"
-          printf 'acestep.cpp %s\nopenmoss %s\nbackend %s\n' "$ACESTEP_SHA" "$OPENMOSS_SHA" "${{ matrix.backend }}" > "$out/SOURCES.txt"
+          cp demucs/LICENSE "$out/LICENSE-demucs.cpp.txt"
+          cp demucs/vendor/eigen/COPYING.MPL2 "$out/LICENSE-eigen.txt"
+          printf 'acestep.cpp %s\nopenmoss %s\ndemucs.cpp %s\nbackend %s\n' "$ACESTEP_SHA" "$OPENMOSS_SHA" "$DEMUCS_SHA" "${{ matrix.backend }}" > "$out/SOURCES.txt"
           ls -laR "$out"
       - uses: actions/upload-artifact@v5
         with:
@@ -232,7 +280,7 @@ jobs:
           tag="sound-$SOUND_VERSION"
           cd out
           sha256sum *
-          notes="mobius-sound $SOUND_VERSION: making sounds and loops on this computer. ace-server from acestep.cpp (MIT, https://github.com/$ACESTEP_REPO, commit $ACESTEP_SHA) for ACE-Step 1.5, and moss-tts-server from openmoss (Apache-2.0, https://github.com/$OPENMOSS_REPO, commit $OPENMOSS_SHA) for MOSS-SoundEffect v2, both on GGML (MIT) with llama.cpp (MIT) and cpp-httplib (MIT). Built from those commits by this repository's Sound workflow and signed by Mobius. The CUDA build needs NVIDIA's CUDA 12.4 runtime, which Mobius fetches as it does for llama.cpp. Models are not included. Each licence is inside, as LICENSE-*.txt. Mobius checks each file against the SHA-256 pinned in its own build.
+          notes="mobius-sound $SOUND_VERSION: making sounds and loops on this computer. ace-server from acestep.cpp (MIT, https://github.com/$ACESTEP_REPO, commit $ACESTEP_SHA) for ACE-Step 1.5, and moss-tts-server from openmoss (Apache-2.0, https://github.com/$OPENMOSS_REPO, commit $OPENMOSS_SHA) for MOSS-SoundEffect v2, both on GGML (MIT), and mobius-demucs (Mobius's own, MIT) around demucs.cpp (MIT, https://github.com/$DEMUCS_REPO, commit $DEMUCS_SHA) with Eigen (MPL-2.0) for stems, with llama.cpp (MIT) and cpp-httplib (MIT). Built from those commits by this repository's Sound workflow and signed by Mobius. The CUDA build needs NVIDIA's CUDA 12.4 runtime, which Mobius fetches as it does for llama.cpp. Models are not included. Each licence is inside, as LICENSE-*.txt. Mobius checks each file against the SHA-256 pinned in its own build.
 
           $(sha256sum *)"
           if gh release view "$tag" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1; then

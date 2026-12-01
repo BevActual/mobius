@@ -2,7 +2,8 @@
 # Face: the revision, and each file's size and SHA-256 as the Hub records them. Mobius pins those
 # (crates/mobius-host/src/sound_local.rs) and fetches each file at that revision, so a file changed upstream is never
 # used. MOSS-SoundEffect v2.0 is OpenMOSS's (Apache-2.0); these GGUFs are the conversion openmoss's README links to.
-# ACE-Step 1.5 (MIT) for loops: the GGUFs acestep.cpp's own author publishes, which ace-server reads.
+# ACE-Step 1.5 (MIT) for loops: the GGUFs acestep.cpp's own author publishes, which ace-server reads. Demucs v4 (MIT)
+# for stems: the GGML files demucs.cpp's README links to.
 # It runs when this file changes, or by hand, and only lists: nothing is downloaded or published.
 name: Sound models
 
@@ -31,6 +32,15 @@ jobs:
             curl -sSfL "https://huggingface.co/api/models/$repo/tree/$rev?recursive=true" \
               | jq -r '.[] | select(.type == "file") | "\(.path)  \(.size)  \(.lfs.oid // "not in LFS")"'
           done
+      # Demucs v4 for stems (Meta's Demucs, MIT) as demucs.cpp's GGML files, which its README links to: a dataset.
+      - name: List the Demucs weights for demucs.cpp
+        run: |
+          repo=Retrobear/demucs.cpp
+          info=$(curl -sSfL "https://huggingface.co/api/datasets/$repo")
+          rev=$(jq -r .sha <<<"$info")
+          echo "== $repo at revision $rev, licence $(jq -r '.cardData.license // "not stated"' <<<"$info")"
+          curl -sSfL "https://huggingface.co/api/datasets/$repo/tree/$rev?recursive=true" \
+            | jq -r '.[] | select(.type == "file") | "\(.path)  \(.size)  \(.lfs.oid // "not in LFS")"'
       # The CUDA 12.4 runtime the CUDA build runs with: llama.cpp's own cudart zip, the one Mobius already fetches for
       # llama.cpp. Pinned from one release by its size and SHA-256 (GitHub's digest).
       - name: List llama.cpp's CUDA 12.4 runtime
