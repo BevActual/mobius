@@ -2292,7 +2292,8 @@ mod tests {
 
     #[test]
     fn tracks_outside_a_late_group_and_its_sends_wait_for_it() {
-        // Live 12 manual, 19.2 "Delay Compensation": every track, group and return is lined up with the latest one.
+        // Live 12 manual, "Working with Instruments and Effects", Plug-In Delay Compensation: every track, group and
+        // return is lined up with the latest one.
         let note = r#""instrument":"lead","notes":[{"pitch":60,"start":1,"length":0.5,"velocity":0.5}]"#;
         let with = |groups: &str, tracks: &str| {
             Song::parse(&format!(r#"{{"version":2,"tempo":120,"bars":1,"returns":[{{"id":"a","volume":0}}],"groups":[{groups}],"tracks":[{tracks}]}}"#)).unwrap()
