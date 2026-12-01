@@ -2,7 +2,7 @@ import { createPortal } from 'react-dom';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type DragEvent as ReactDragEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { newItemIn, type SidebarWords } from './NotesSidebar';
 import { EmptyState } from './EmptyState';
-import { controlRange, controlValue, newControlDevice } from './device-format';
+import { controlRange, controlValue, newControlDevice, newInstrumentDevice } from './device-format';
 import { FOLLOW_ACTIONS, FOLLOW_DEFAULT, FOLLOW_NAMES, type Follow, MAIN_VOLUME, heard as isHeard, type GroupTrack, barBeats, meterOf, SIGNATURE_UNITS, isSynth, stringOf, STRING_DEFAULTS, STRING_RANGE, type Exciter, type StringSound, malletOf, MALLET_DEFAULTS, MALLET_RANGE, type MalletSound, type Resonator, electricOf, ELECTRIC_DEFAULTS, ELECTRIC_RANGE, type ElectricSound, type Fork, wavetableOf, WAVETABLE_DEFAULTS, WAVETABLE_RANGE, type WavetableSound, type WavetableKnob, TABLES, TABLE_NAMES, MAX_UNLINKED, builtinDevice, EFFECT_WORDS, VIBRATO_START, type ChorusMode, type EchoFlag, BEATS_PER_BAR, CLIP_BARS, MAX_SCENES, METRONOME_VOLUME, sceneCount, sceneName, type Clip, COLOUR_NAMES, DRUMS, INSTRUMENTS, INSTRUMENT_NAMES, KEYS, KIT_DEFAULTS, EFFECT_KINDS, EFFECT_NAMES, EFFECT_PARAMS, freshEffectId, newEffect, type Effect, type EffectKind, KIT_RANGE, kitOf, PAD_DEFAULTS, PAD_RANGE, padOf, DS_TYPES, DS_NAMES, DS_KNOBS, DS_SWITCHES, MAX_CHOKE, newDrumSynth, type DsType, type DsUnit, type DrumPad, type PadSetting, type SamplerSound, type StackEffect, type PluginEffect, type StackChain, type InstrumentStack, type InstrumentChain, MAX_STACK, MAX_VARIATIONS, newStack, type Modulator, type BuiltinModulator, type DeviceModulator, MOD_RANGE, type ReturnTrack, ownLength, type Sidechain, type SideEq, SIDE_EQ_RANGE, SIDECHAIN_GAIN, TRACK_COLOURS, nextColour, SOUND_DEFAULTS, SOUND_RANGE, changedTracks, freshTrackId, keyPitches, noteName, parseSong, putNotes, playedNotes, firstPass, soundOf, trackNotes, writeSong, type ArrangeClip, type ClipAudio, type Instrument, type Song, type SongNote, type KitSound, type Sound, type Track, type TrackColour } from './song-format';
 import type { CSSProperties } from 'react';
 import { ClipWave, loadPeaks } from './studio-wave';
@@ -86,7 +86,7 @@ function savedExportFormat(): ExportFormat {
 }
 type RenderStems = (path: string, name: string, song?: unknown, format?: ExportFormat) => Promise<{ ok: true; saved: string; path: string; files: { file: string; peakDb: number; over: boolean }[] } | { ok: false; message: string }>;
 /** The order the sidebar lists sounds in: drums first, as most songs start with a beat. */
-const SOUNDS: Instrument[] = ['drums', 'bass', 'piano', 'pad', 'lead', 'string', 'mallet', 'electric', 'wavetable'];
+const SOUNDS: Instrument[] = ['drums', 'bass', 'piano', 'pad', 'lead', 'string', 'mallet', 'electric', 'wavetable', 'device'];
 
 /** When a song was last changed, short: the time today, the weekday this week, else the date ("3 Nov"). */
 function whenShort(at: number, now: number): string {
@@ -1062,6 +1062,7 @@ export function StudioDevice({ track, tempo = 120, onNotesInOrder, onTrack, onOp
   const keyed = own ? electricOf(own) : null;
   const setElectric = (patch: Partial<ElectricSound>, tag: string) => onTrack((t) => { if (t.instrument !== 'electric') return; t.electric = { ...ELECTRIC_DEFAULTS, ...t.electric, ...patch }; }, `electric:${tag}`);
   const waved = own ? wavetableOf(own) : null;
+  const built = own && own.instrument === 'device' ? own.device ?? null : null;
   const setWavetable = (patch: Partial<WavetableSound>, tag: string) => onTrack((t) => { if (t.instrument !== 'wavetable') return; t.wavetable = { ...WAVETABLE_DEFAULTS, ...t.wavetable, ...patch }; }, `wavetable:${tag}`);
   const waveKnob = ({ k, name, log, format }: WaveCell) => (
     <Knob key={k} label={name} value={waved![k]} min={WAVETABLE_RANGE[k].lo} max={WAVETABLE_RANGE[k].hi} step={WAVETABLE_RANGE[k].whole ? 1 : 0.01} scale={log ? 'log' : 'linear'} origin={k === 'envPosition' ? 0 : WAVETABLE_DEFAULTS[k]} reset={WAVETABLE_DEFAULTS[k]} format={format}
@@ -1116,13 +1117,14 @@ export function StudioDevice({ track, tempo = 120, onNotesInOrder, onTrack, onOp
         collapsed={folded.has(`${track.id}:instrument`)} onCollapse={fold(`${track.id}:instrument`)}
         lead={track.kind === 'sampler' ? undefined : (
           // Hot-swap (Live 12, 23.2.4): another instrument in its place, right by its name.
-          <Menu label="Swap instrument" entries={[...INSTRUMENT_CHOICES.map((c): MenuEntry => ({ label: c.label, checked: !plugged && c.value === track.instrument, run: () => onTrack((t) => { if (t.kind !== 'plugin' && t.instrument === c.value) return; dropPluginInstrument(t); t.instrument = c.value; delete t.sound; delete t.kit; delete t.pads; delete t.string; delete t.mallet; delete t.electric; delete t.wavetable; }) })),
+          <Menu label="Swap instrument" entries={[...INSTRUMENT_CHOICES.map((c): MenuEntry => ({ label: c.label, checked: !plugged && c.value === track.instrument, run: () => { onTrack((t) => { if (t.kind !== 'plugin' && t.instrument === c.value) return; dropPluginInstrument(t); t.instrument = c.value; delete t.sound; delete t.kit; delete t.pads; delete t.string; delete t.mallet; delete t.electric; delete t.wavetable; delete t.device; if (c.value === 'device') t.device = newInstrumentDevice(); }); if (c.value === 'device' && track.instrument !== 'device') onOpen?.('instrument'); } })),
             // Plug-in instruments found on this computer (docs/design/plugins.md), by maker.
             ...(onPluginInstrument ? instruments.map((p, i): MenuEntry => ({ label: p.name, detail: p.vendor ? `Plug-in by ${p.vendor}` : 'Plug-in', separated: i === 0, checked: plugged?.plugin.file === p.file && plugged.plugin.id === p.id,
               run: () => { setSwapNote(null); void onPluginInstrument(p).then(setSwapNote); } })) : [])]}
             trigger={<IconButton label="Swap instrument" icon={<Icon d="M5 7h10l-3-3M15 13H5l3 3" />} />} />
         )}
         actions={track.kind === 'sampler' ? undefined : <>
+          {built && onOpen && <BenchButton name={built.name} onOpen={() => onOpen('instrument')} />}
           {!track.stack && instrumentSettings(track) && instrumentPresets(track.instrument).length > 0 && (
             <PresetPicker name={instrumentName} device={instrumentDevice(track.instrument)} factory={instrumentPresets(track.instrument)} current={instrumentSettings(track)!}
               onApply={(p) => onTrack((t) => applyInstrumentPreset(t, p.settings), 'preset')} />
@@ -1199,6 +1201,12 @@ export function StudioDevice({ track, tempo = 120, onNotesInOrder, onTrack, onOp
                 ))}
               </ParamGrid>
               <p className="studio-dev-note">{FORK_NOTES[keyed.fork]}</p>
+            </section>
+          )}
+          {/* An instrument device (Live's Max Instrument): its knobs here, its parts and cables in the Workbench. */}
+          {built && (
+            <section className="studio-dev-section studio-dev-col" aria-label={built.name}>
+              <DeviceKnobs device={built} columns={3} onSet={(part, param, v) => onTrack((t) => { const p = t.instrument === 'device' ? t.device?.parts.find((q) => q.id === part) : undefined; if (p) p[param] = v; }, `device:${part}.${param}`)} />
             </section>
           )}
           {/* A wavetable synth (Live 12's Wavetable): two oscillators sweeping their tables, then what shapes them. */}
@@ -1981,7 +1989,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
         if (asked === 'audio') s.tracks.push({ id, name: 'Audio', kind: 'audio', instrument: 'piano', volume: 0.8, pan: 0, muted: false, solo: false, color: nextColour(s.tracks), clips: [] });
         // A Sampler track too: its sample comes once one is dropped on it; its envelope is the track's sound.
         else if (asked === 'sampler') s.tracks.push({ id, name: 'Sampler', kind: 'sampler', instrument: 'piano', volume: 0.8, pan: 0, muted: false, solo: false, color: nextColour(s.tracks), clips: [] });
-        else s.tracks.push({ id, name: INSTRUMENT_NAMES[asked], instrument: asked, volume: 0.8, pan: 0, muted: false, solo: false, color: nextColour(s.tracks), clips: [] });
+        else s.tracks.push({ id, name: INSTRUMENT_NAMES[asked], instrument: asked, volume: 0.8, pan: 0, muted: false, solo: false, color: nextColour(s.tracks), clips: [], ...(asked === 'device' ? { device: newInstrumentDevice() } : {}) });
         setSelected(id);
       });
     };
@@ -2049,6 +2057,8 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
     const e = where === 'midi' ? track.midiFx?.[at] : where === 'mod' ? track.mods?.[at] : undefined;
     return e?.kind === 'device' ? { at, where: where as 'midi' | 'mod', effect: e } : null;
   })();
+  // The track's instrument device, opened as `instrument`.
+  const benchInstrument = bench && track && bench.track === track.id && bench.fx === 'instrument' && track.instrument === 'device' && track.kind !== 'plugin' ? track.device ?? null : null;
   // The device the Workbench draws: the song's own, or the parts a built-in effect is made of (none for those it can't draw yet).
   const benchDevice = benchFx ? (benchFx.kind === 'device' ? benchFx.device : builtinDevice(benchFx)) : null;
   // In the Session view the bottom area edits the chosen clip, which goes round on its own length.
@@ -3077,7 +3087,10 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
       span={arrClip ? firstPass(arrClip).to - firstPass(arrClip).from : span} songKey={song.key} drums={drums}
       onSet={(n) => setNotes(() => n, 'generate')} onClose={() => setGenerating(false)} />
   )}
-  {detail === 'device' && benchMidi ? (
+  {detail === 'device' && benchInstrument ? (
+    <StudioWorkbench device={benchInstrument} builtIn={false} on={track.instrumentOn !== false} color={track.color} levelOf={() => null} onClose={() => setBench(null)}
+      onChange={(next) => setTrack(track.id, (t) => { if (t.instrument === 'device') t.device = next; }, 'bench:instrument')} />
+  ) : detail === 'device' && benchMidi ? (
     <StudioWorkbench device={benchMidi.effect.device} builtIn={false} on={benchMidi.effect.on !== false} color={track.color} levelOf={() => null} onClose={() => setBench(null)}
       targets={benchMidi.where === 'mod' ? autoChoices(track, song.returns ?? []) : undefined}
       onChange={(next) => setTrack(track.id, (t) => { const e = benchMidi.where === 'midi' ? t.midiFx?.[benchMidi.at] : t.mods?.[benchMidi.at]; if (e?.kind === 'device') e.device = next; }, `bench:${benchMidi.where}${benchMidi.at}`)} />

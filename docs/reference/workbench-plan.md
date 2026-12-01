@@ -123,11 +123,15 @@ One Music PR at a time, as always.
    settings, up to eight at once. The engine turns each map into a modulator of its own
    (`crates/mobius-audio/src/control.rs`). Built from Add modulator, Control Device.
 
-Later, not planned yet: instruments built in Workbench (a part per note, which needs voice handling), sharing devices
+7. **Instrument devices.** A device `"for": "instrument"` is a track's instrument (`instrument` `"device"`). Each note
+   runs its parts on its own (`crates/mobius-audio/src/patch.rs`): oscillators (with FM between them) and noise,
+   envelopes and LFOs moving settings, and the sound parts shaping it on to the output. Built from Swap instrument,
+   Instrument Device, or the Sounds list.
+
+Later, not planned yet: sharing devices
 through Abilities, and Agents taking up the canvas for its steps.
 
 ## Open questions
 
-- Whether instruments come into Workbench in round 3 or wait. They need the parts to run once per note.
 - Whether the library copy and the song copy should stay linked (change one, offer to change the other), or stay
   separate as planned here.

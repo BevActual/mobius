@@ -15,7 +15,8 @@ describe('device presets', () => {
       expect(FX_PRESETS[kind].length, kind).toBeGreaterThanOrEqual(3);
       for (const p of FX_PRESETS[kind]) expect(readSettings(effectDevice(kind), p.settings), `${kind} ${p.name}`).toEqual(p.settings);
     }
-    for (const inst of INSTRUMENTS.filter((i) => i !== 'drums')) {
+    // An instrument device is a patch of its own, with no factory presets.
+    for (const inst of INSTRUMENTS.filter((i) => i !== 'drums' && i !== 'device')) {
       expect(instrumentPresets(inst).length, inst).toBeGreaterThanOrEqual(3);
       for (const p of instrumentPresets(inst)) expect(readSettings(instrumentDevice(inst), p.settings), `${inst} ${p.name}`).toEqual(p.settings);
     }

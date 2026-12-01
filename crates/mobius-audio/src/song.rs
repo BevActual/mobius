@@ -146,6 +146,8 @@ pub enum Instrument {
     Electric,
     /// A wavetable synth (Live 12's Wavetable): its `wavetable` settings.
     Wavetable,
+    /// An instrument device built in the Workbench (Live's Max Instrument): its `device`.
+    Device,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -207,6 +209,11 @@ pub struct Track {
     /// A wavetable track's settings (`instrument` "wavetable"); none plays its own.
     #[serde(default)]
     pub wavetable: Option<crate::wavetable::WavetableSound>,
+    /// An instrument device's file (`instrument` "device"), and the device read from it when the song is.
+    #[serde(default)]
+    pub device: Option<serde_json::Value>,
+    #[serde(skip)]
+    pub patch: Option<std::sync::Arc<crate::patch::PatchSynth>>,
     /// An instrument stack (Live 12's Instrument Rack): its chains play each note in their key and velocity zones in
     /// place of the track's own instrument. None, or no chain, plays the track's own.
     #[serde(default)]
@@ -788,7 +795,7 @@ impl Sound {
             Instrument::Bass => Some(s(1.0, 0.0, 700.0, 0.1, 0.3, 1.0, 0.005, 0.08)),
             Instrument::Pad => Some(s(1.0, 14.0, 1800.0, 0.1, 0.3, 1.0, 0.25, 0.5)),
             Instrument::Lead => Some(s(0.7, 0.0, 5000.0, 0.1, 0.3, 1.0, 0.005, 0.08)),
-            Instrument::Drums | Instrument::String | Instrument::Mallet | Instrument::Electric | Instrument::Wavetable => None,
+            Instrument::Drums | Instrument::String | Instrument::Mallet | Instrument::Electric | Instrument::Wavetable | Instrument::Device => None,
         }
     }
 }
@@ -807,6 +814,9 @@ impl Song {
         song.apply_midi_fx();
         for track in &mut song.tracks {
             track.mods = crate::control::expand(std::mem::take(&mut track.mods));
+            if track.instrument == Instrument::Device {
+                track.patch = track.device.as_ref().and_then(crate::patch::PatchSynth::read).map(std::sync::Arc::new);
+            }
         }
         Ok(song)
     }

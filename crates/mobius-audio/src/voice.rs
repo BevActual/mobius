@@ -8,7 +8,9 @@ use crate::electric::{ElectricSound, Tines};
 use crate::wavetable::{Wavetable, WavetableSound};
 use crate::mallet::{MalletSound, Modes};
 use crate::string::{Exciter, Strand, StringSound};
+use crate::patch::{PatchSynth, PatchVoice};
 use std::f64::consts::{PI, SQRT_2, TAU};
+use std::sync::Arc;
 
 /// How loud a note at full velocity peaks, by instrument (as the window has it).
 #[must_use]
@@ -21,7 +23,7 @@ pub fn peak_of(instrument: Instrument) -> f64 {
         Instrument::String => 0.5,
         Instrument::Mallet => 0.4,
         Instrument::Electric => 0.45,
-        Instrument::Wavetable => 0.3,
+        Instrument::Wavetable | Instrument::Device => 0.3,
     }
 }
 
@@ -32,6 +34,7 @@ pub struct Models<'a> {
     pub mallet: Option<&'a MalletSound>,
     pub electric: Option<&'a ElectricSound>,
     pub wavetable: Option<&'a WavetableSound>,
+    pub patch: Option<&'a Arc<PatchSynth>>,
 }
 
 /// How long a held note is made to last: far longer than any key is held, so only letting it go ends it.
@@ -115,6 +118,18 @@ pub struct Voice {
     electric: Option<ElectricNote>,
     /// A wavetable synth's oscillators in place of the plain ones: its settings, and its tables once read.
     wavetable: Option<WavetableNote>,
+    /// An instrument device in place of the oscillators: the device, its parts once made, and when the key lifts.
+    patch: Option<PatchNote>,
+}
+
+/// A note on an instrument device: the device, what its parts hold once made (at the output's rate), when the key is
+/// let go, and a seed for its noise.
+#[derive(Debug, Clone)]
+struct PatchNote {
+    synth: Arc<PatchSynth>,
+    state: Option<Box<PatchVoice>>,
+    off: f64,
+    seed: u32,
 }
 
 /// A note on the wavetable synth: its settings, and its oscillators once made (at the output's rate).
@@ -217,6 +232,7 @@ impl Voice {
             mallet: None,
             electric: None,
             wavetable: None,
+            patch: None,
         }
     }
 
@@ -229,6 +245,10 @@ impl Voice {
             (Instrument::Mallet, _) => Voice::mallet(&models.mallet.copied().unwrap_or_default(), pitch, seconds, velocity),
             (Instrument::Electric, _) => Voice::electric(&models.electric.copied().unwrap_or_default(), pitch, seconds, velocity),
             (Instrument::Wavetable, _) => Voice::wavetable(&models.wavetable.copied().unwrap_or_default(), pitch, seconds, velocity),
+            (Instrument::Device, _) => match models.patch {
+                Some(synth) => Voice::patch(synth, pitch, seconds, velocity),
+                None => Voice::legacy(Instrument::Lead, pitch, seconds, velocity),
+            },
             (_, Some(sound)) => Voice::new(instrument, sound, pitch, seconds, velocity),
             (_, None) => Voice::legacy(instrument, pitch, seconds, velocity),
         }
@@ -257,7 +277,7 @@ impl Voice {
             Instrument::Bass => &[osc(Wave::Saw, 1.0, 0.0)],
             Instrument::Pad => &[osc(Wave::Saw, 1.0, -7.0), osc(Wave::Saw, 1.0, 7.0)],
             Instrument::Lead => &[osc(Wave::Square, 1.0, 0.0)],
-            Instrument::Piano | Instrument::Drums | Instrument::String | Instrument::Mallet | Instrument::Electric | Instrument::Wavetable => &[osc(Wave::Triangle, 1.0, 0.0), osc(Wave::Sine, 2.0, 0.0)],
+            Instrument::Piano | Instrument::Drums | Instrument::String | Instrument::Mallet | Instrument::Electric | Instrument::Wavetable | Instrument::Device => &[osc(Wave::Triangle, 1.0, 0.0), osc(Wave::Sine, 2.0, 0.0)],
         };
         oscs[..list.len()].copy_from_slice(list);
         let cutoff = match instrument {
@@ -286,6 +306,7 @@ impl Voice {
             mallet: None,
             electric: None,
             wavetable: None,
+            patch: None,
         }
     }
 
@@ -320,6 +341,7 @@ impl Voice {
             mallet: None,
             electric: None,
             wavetable: None,
+            patch: None,
         }
     }
 
@@ -352,6 +374,7 @@ impl Voice {
             mallet: Some(MalletNote { sound: s, velocity: velocity.clamp(0.0, 1.0), modes: None }),
             electric: None,
             wavetable: None,
+            patch: None,
         }
     }
 
@@ -390,6 +413,7 @@ impl Voice {
             mallet: None,
             electric: None,
             wavetable: Some(WavetableNote { sound: s, oscs: None }),
+            patch: None,
         }
     }
 
@@ -422,6 +446,37 @@ impl Voice {
             mallet: None,
             electric: Some(ElectricNote { sound: s, velocity: velocity.clamp(0.0, 1.0), tines: None }),
             wavetable: None,
+            patch: None,
+        }
+    }
+
+    /// A note on an instrument device (Live's Max Instrument): the device's parts make it, its envelopes shape it, and
+    /// it rings on for its longest envelope's release once let go.
+    #[must_use]
+    pub fn patch(synth: &Arc<PatchSynth>, pitch: u8, seconds: f64, velocity: f64) -> Voice {
+        let held = seconds.max(0.001);
+        let peak = velocity.clamp(0.0, 1.0) * peak_of(Instrument::Device);
+        Voice {
+            oscs: [SILENT; 5],
+            count: 0,
+            base: hz(f64::from(pitch)),
+            gain: Param::new(peak).set(peak, 0.0),
+            cutoff: Param::new(18_000.0),
+            q_db: 0.0,
+            drive: 0.0,
+            vibrato: 0.0,
+            rate: 5.0,
+            lfo: 0.0,
+            filter: LowPass::default(),
+            end: held + synth.release + 0.05,
+            time: 0.0,
+            release: synth.release,
+            fade: None,
+            string: None,
+            mallet: None,
+            electric: None,
+            wavetable: None,
+            patch: Some(PatchNote { synth: Arc::clone(synth), state: None, off: held, seed: u32::from(pitch).wrapping_mul(2_654_435_761) }),
         }
     }
 
@@ -430,6 +485,14 @@ impl Voice {
     pub fn release(&mut self) {
         if let Some(strand) = self.string.as_mut().and_then(|n| n.strand.as_mut()) {
             strand.lift();
+        }
+        // An instrument device's envelopes let go on their own.
+        if let Some(note) = &mut self.patch {
+            if self.time < note.off {
+                note.off = self.time;
+                self.end = self.end.min(self.time + self.release + 0.05);
+            }
+            return;
         }
         if self.fade.is_none() && self.time < self.end {
             self.fade = Some((self.time, self.gain.at(self.time)));
@@ -471,6 +534,15 @@ impl Voice {
                 let (sound, base) = (note.sound, self.base);
                 x = note.oscs.get_or_insert_with(|| Box::new(Wavetable::new(sound, base, rate))).sample();
             }
+            if let Some(note) = &mut self.patch {
+                let (synth, seed, off) = (&note.synth, note.seed, note.off);
+                let made = note.state.get_or_insert_with(|| Box::new(PatchVoice::new(Arc::clone(synth), rate, seed)));
+                // The last few milliseconds fade out, so a sound the device leaves ringing never ends in a click.
+                let tail = ((self.end - self.time) / 0.005).clamp(0.0, 1.0);
+                *sample += (made.sample(self.time, off, self.base) * self.gain.at(self.time) * tail) as f32;
+                self.time += dt;
+                continue;
+            }
             let wobble = if self.vibrato > 0.0 { self.vibrato * (TAU * self.lfo).sin() } else { 0.0 };
             self.lfo = (self.lfo + self.rate * dt).fract();
             for osc in &mut self.oscs[..self.count] {
@@ -501,7 +573,7 @@ impl Voice {
 
 /// Web Audio scales its saw and square so their band-limited peak (the Gibbs overshoot, 1.179) is 1: they come out
 /// this much quieter than a plain one.
-const GIBBS: f64 = 1.0 / 1.178_979_744;
+pub(crate) const GIBBS: f64 = 1.0 / 1.178_979_744;
 
 const SILENT: Osc = Osc { phase: 0.0, cents: 0.0, ratio: 1.0, wave: Wave::Sine, level: 0.0 };
 
@@ -519,13 +591,13 @@ fn blep(phase: f64, step: f64) -> f64 {
 }
 
 /// A band-limited square, +1 for the first half of each cycle (as Web Audio's starts).
-fn square(phase: f64, step: f64) -> f64 {
+pub(crate) fn square(phase: f64, step: f64) -> f64 {
     let y = if phase < 0.5 { 1.0 } else { -1.0 };
     y + blep(phase, step) - blep((phase + 0.5).fract(), step)
 }
 
 /// A triangle from 0 up to 1 at a quarter cycle (as Web Audio's starts). Its harmonics fall fast enough not to alias.
-fn triangle(phase: f64) -> f64 {
+pub(crate) fn triangle(phase: f64) -> f64 {
     if phase < 0.25 {
         4.0 * phase
     } else if phase < 0.75 {
@@ -536,7 +608,7 @@ fn triangle(phase: f64) -> f64 {
 }
 
 /// A band-limited saw from -1 to 1 (PolyBLEP), so high notes do not alias: the Web Audio saw is band-limited too.
-fn saw(phase: f64, step: f64) -> f64 {
+pub(crate) fn saw(phase: f64, step: f64) -> f64 {
     let mut y = 2.0 * phase - 1.0;
     if phase < step {
         let t = phase / step;

@@ -45,11 +45,11 @@ function FollowKey({ effect, songKey, set }: { effect: MidiEffect; songKey: stri
 }
 
 /** A Workbench device's knobs: the settings it shows on the track, as chosen in the Workbench. */
-export function DeviceKnobs({ device, onSet }: { device: Device; onSet: (part: string, param: string, value: number) => void }) {
+export function DeviceKnobs({ device, onSet, columns = 4 }: { device: Device; onSet: (part: string, param: string, value: number) => void; /** Knobs to a row: fewer where the device sits in a narrow column. */ columns?: 1 | 2 | 3 | 4 }) {
   return <>
     {device.about && <p className="studio-fx-about">{device.about}</p>}
     {device.controls.length > 0 ? (
-      <ParamGrid label={`${device.name} controls`} columns={4}>
+      <ParamGrid label={`${device.name} controls`} columns={columns}>
         {device.controls.map((c) => {
           const r = controlRange(device, c);
           if (!r) return null;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_PARTS, parseDevice, type Device } from './device-format';
+import { MAX_PARTS, newInstrumentDevice, parseDevice, type Device } from './device-format';
 import { builtinDevice, EFFECT_KINDS, newEffect, parseSong, writeSong, type BuiltinEffect } from './song-format';
 import { soundChanges } from './studio-view';
 
@@ -161,5 +161,41 @@ describe('control devices', () => {
     const again = parseSong(writeSong(r.song));
     expect('song' in again && again.song.tracks[0]!.mods).toEqual(mods);
     expect(parseSong(modSong([{ kind: 'device', device: { ...SWAY, parts: SWAY.parts.slice(0, 2), cables: [] } }]))).toEqual({ error: 'Track “Keys”, modulator 1: Sway needs a map part, to say which setting it moves' });
+  });
+});
+
+describe('instrument devices', () => {
+  const BELL = {
+    name: 'Bell', for: 'instrument',
+    parts: [
+      { id: 'mod', kind: 'osc', wave: 'sine', octave: 2, level: 1 }, { id: 'car', kind: 'osc', wave: 'sine', fm: 3 },
+      { id: 'amp', kind: 'gain', gain: 0 }, { id: 'shape', kind: 'env', attack: 0, decay: 1.5, sustain: 0, release: 1 }, { id: 'out', kind: 'output' },
+    ],
+    cables: [['mod', 'car'], ['car', 'amp'], ['shape', 'amp.gain'], ['amp', 'out']],
+    controls: [],
+  };
+  const devSong = (track: Record<string, unknown>) => JSON.stringify({ version: 1, tempo: 100, key: 'A minor', bars: 1, tracks: [{ id: 't1', name: 'Keys', instrument: 'device', notes: [], ...track }] });
+  it('make their own sound: an output and no input, oscillators and envelopes, and no loops', () => {
+    const r = parseDevice(BELL);
+    if (!('device' in r)) throw new Error(r.error);
+    expect(r.device.parts[0]).toMatchObject({ kind: 'osc', wave: 'sine', octave: 2, pitch: 0, detune: 0, level: 1, fm: 1 });
+    expect(r.device.parts[3]).toMatchObject({ kind: 'env', attack: 0, decay: 1.5, sustain: 0, release: 1, depth: 1 });
+    expect(parseDevice({ ...BELL, parts: [...BELL.parts, { id: 'in', kind: 'input' }] })).toMatchObject({ error: expect.stringContaining('not a kind of part for an instrument') });
+    expect(parseDevice({ ...BELL, parts: BELL.parts.slice(0, 4) })).toMatchObject({ error: 'Bell needs one output part, where its sound goes to the track' });
+    expect(parseDevice({ ...BELL, cables: [...BELL.cables, ['shape', 'amp']] })).toMatchObject({ error: expect.stringContaining('the envelope “shape” goes to a setting') });
+    expect(parseDevice({ ...BELL, cables: [...BELL.cables, ['car', 'mod']] })).toMatchObject({ error: expect.stringContaining('each note’s sound can’t go round') });
+    // An oscillator is only for instruments: a sound device can't hold one.
+    expect(parseDevice({ ...TAPE, parts: [...TAPE.parts, { id: 'o', kind: 'osc' }] })).toMatchObject({ error: expect.stringContaining('not a kind of part') });
+    expect(parseDevice(newInstrumentDevice())).toEqual({ device: newInstrumentDevice() });
+  });
+  it('play a device track, written back as read; none is a new one, and one that breaks a rule refuses the song', () => {
+    const r = parseSong(devSong({ device: BELL }));
+    if (!('song' in r)) throw new Error(r.error);
+    expect(r.song.tracks[0]!.device).toMatchObject({ name: 'Bell', for: 'instrument' });
+    const again = parseSong(writeSong(r.song));
+    expect('song' in again && again.song.tracks[0]!.device).toEqual(r.song.tracks[0]!.device);
+    const plain = parseSong(devSong({}));
+    expect('song' in plain && plain.song.tracks[0]!.device).toEqual(newInstrumentDevice());
+    expect(parseSong(devSong({ device: { ...BELL, parts: BELL.parts.slice(0, 4) } }))).toEqual({ error: 'Track “Keys”, instrument: Bell needs one output part, where its sound goes to the track' });
   });
 });
