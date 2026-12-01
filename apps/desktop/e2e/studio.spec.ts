@@ -1807,6 +1807,50 @@ test('Record plays from the playhead and writes what is played on the computer k
   await expect.poll(() => saved().tracks[0]!.notes).toHaveLength(2);
 });
 
+test('Capture turns what was just played, without recording, into a clip: in Arrange at the playhead, in Session into a slot', async () => {
+  await start();
+  await resizeWindow(mobius!.app, 1600, 900);
+  const capture = shell().getByRole('button', { name: 'Capture', exact: true });
+  // Nothing played yet on the chosen track: nothing to capture.
+  await expect(capture).toBeDisabled();
+  await shell().getByRole('button', { name: 'Computer keyboard' }).click();
+  await shell().locator('.studio-page').focus();
+  // A plays C4 and H plays A4, a moment apart, with the song stopped.
+  await shell().keyboard.down('a');
+  await shell().waitForTimeout(200);
+  await shell().keyboard.up('a');
+  await shell().waitForTimeout(200);
+  await shell().keyboard.down('h');
+  await shell().waitForTimeout(200);
+  await shell().keyboard.up('h');
+  await expect(capture).toBeEnabled();
+  await capture.click();
+  type Clip = { start: number; length: number; notes: { pitch: number; start: number; length: number }[] };
+  const clips = () => (saved().tracks[0] as unknown as { clips?: Clip[] }).clips ?? [];
+  // Stopped, the first note starts the clip at the playhead's bar; the song's tempo places the rest.
+  await expect.poll(() => clips().find((c) => c.start === 0 && c.notes.some((n) => n.pitch === 69))?.notes.map((n) => n.pitch)).toEqual([60, 69]);
+  const got = clips().find((c) => c.start === 0)!;
+  expect(got.length).toBe(4);
+  expect(got.notes[0]!.start).toBe(0);
+  expect(got.notes[1]!.start).toBeGreaterThan(0.3);
+  // What was captured is used up.
+  await expect(capture).toBeDisabled();
+  // A MIDI keyboard's notes are heard too (sent as the engine would send them); in Session the clip goes into a slot.
+  await shell().getByRole('radio', { name: 'Session' }).click();
+  const keyboardNote = (pitch: number, velocity: number) => shell().evaluate(([p, v]) => (window as unknown as { mobius: { music: { keyboardNote: (p: number, v: number) => Promise<unknown> } } }).mobius.music.keyboardNote(p, v), [pitch, velocity] as const);
+  await keyboardNote(64, 100);
+  await shell().waitForTimeout(150);
+  await keyboardNote(64, 0);
+  await expect(capture).toBeEnabled();
+  await shell().locator('.studio-page').focus();
+  await shell().keyboard.press('Shift+F9');
+  await expect.poll(() => (saved().tracks[0] as unknown as { slots?: ({ bars: number; notes: { pitch: number }[] } | null)[] }).slots?.find((c) => c?.notes.some((n) => n.pitch === 64))?.bars).toBe(1);
+  // One Undo takes it back.
+  await shell().locator('.studio-page').focus();
+  await shell().keyboard.press('Control+z');
+  await expect.poll(() => (saved().tracks[0] as unknown as { slots?: ({ notes: { pitch: number }[] } | null)[] }).slots?.some((c) => c?.notes.some((n) => n.pitch === 64)) ?? false).toBe(false);
+});
+
 test('an audio clip in the Detail panel: Warp, its mode, and a Pitch heard only in a mode that keeps pitch', async () => {
   const take = { id: 'a1', start: 0, length: 4, name: 'Take', notes: [], audio: { file: 'Samples/take.wav' } };
   const VOX = { id: 't2', name: 'Vox', kind: 'audio', instrument: 'piano', volume: 0.8, pan: 0, muted: false, solo: false, color: 'teal', clips: [take] };

@@ -887,7 +887,9 @@ export function createTauriBridge(): MobiusBridge {
       renderStems: (path, name, song, format) => call('music', 'renderStems', [path, name, song ?? null, format ?? 'wav32'], () => ({ ok: false as const, message: 'Music\'s engine is not available.' })),
       onPosition: (listener) => on<MusicPosition>('mobius:music-position', listener),
       control: (channel, number, value) => call('music', 'control', [channel, number, value], () => ({ ok: false as const, message: 'Music\'s engine is not available.' })),
+      keyboardNote: (pitch, velocity) => call('music', 'keyboardNote', [pitch, velocity], () => ({ ok: false as const, message: 'Music\'s engine is not available.' })),
       onControl: (listener) => on<{ channel: number; number: number; value: number }>('mobius:music-control', listener),
+      onNote: (listener) => on<{ pitch: number; velocity: number }>('mobius:music-note', listener),
     },
     space: {
       status: () => call('space', 'status', [], () => ({ state: 'failed' as const, message: 'The Mobius space is not available.', offline: false })),
