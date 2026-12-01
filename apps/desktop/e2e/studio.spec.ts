@@ -2224,6 +2224,41 @@ test('an audio clip\'s notes go on a new MIDI track: Convert Harmony keeps its c
   await expect(tracks().getByRole('listitem', { name: 'Room lead' })).toBeVisible();
 });
 
+test('an audio clip separates into stems on new audio tracks in a group, the clip itself muted (Live 12, ch. 22)', async () => {
+  const samples = path.join(path.dirname(file()), 'Samples');
+  fs.mkdirSync(samples, { recursive: true });
+  fs.writeFileSync(path.join(samples, 'band.wav'), chordsWav([[[45, 57, 64], 1], [[69], 0.6]]));
+  // A stand-in for the stem splitter, run by Node: each stem a copy of what it is given, its progress said as demucs.cpp says it.
+  const splitter = path.join(userData, 'split.js');
+  fs.writeFileSync(splitter, `const fs = require('fs'), path = require('path');
+const [input, out] = process.argv.slice(2);
+console.log('[THREAD 0] ( 50.000%) half');
+for (const s of ['vocals', 'drums', 'bass', 'other']) fs.copyFileSync(input, path.join(out, s + '.wav'));`);
+  moreEnv = { MOBIUS_STEMS_PROGRAM: process.execPath, MOBIUS_STEMS_MODEL: splitter };
+  const clip = { id: 'a1', start: 4, length: 4, name: 'Band take', notes: [], audio: { file: 'Samples/band.wav' } };
+  const BAND = { id: 't2', name: 'Band', kind: 'audio', instrument: 'piano', volume: 0.8, pan: 0, muted: false, solo: false, color: 'teal', clips: [clip] };
+  fs.writeFileSync(file(), JSON.stringify({ ...SONG, tracks: [...SONG.tracks, BAND] }));
+  await start();
+  await tracks().getByRole('listitem', { name: 'Band' }).getByRole('button', { name: /^Band take, .*audio/ }).click({ button: 'right' });
+  await shell().getByRole('menu', { name: 'Band take' }).getByRole('menuitem', { name: 'Separate Stems to New Audio Tracks' }).click();
+  const dialog = shell().getByRole('dialog', { name: 'Separate Stems to New Audio Tracks' });
+  // Others is left out: it is still kept in the Stems folder, only not put on a track.
+  await dialog.getByRole('checkbox', { name: 'Others' }).click();
+  await dialog.getByRole('button', { name: 'Separate' }).click();
+  await expect(dialog).toBeHidden({ timeout: 30_000 });
+  type Made = { name: string; kind?: string; group?: string; color: string; clips: { start: number; length: number; muted?: boolean; audio?: { file: string } }[] };
+  const now = () => saved().tracks as unknown as Made[];
+  await expect.poll(() => now().map((t) => t.name)).toEqual(['Keys', 'Band', 'Vocals', 'Drums', 'Bass']);
+  const vocals = now()[2]!;
+  expect([vocals.kind, vocals.color, vocals.clips[0]!.start, vocals.clips[0]!.length]).toEqual(['audio', 'teal', 4, 4]);
+  expect(vocals.clips[0]!.audio!.file).toBe('Samples/Processed/Stems/Band take/vocals.wav');
+  expect(now()[1]!.clips[0]!.muted).toBe(true);
+  const groups = (saved() as unknown as { groups?: { id: string; name: string }[] }).groups ?? [];
+  expect(groups.map((g) => g.name)).toEqual(['Band take Stems']);
+  expect(now().slice(2).every((t) => t.group === groups[0]!.id)).toBe(true);
+  expect(fs.existsSync(path.join(samples, 'Processed', 'Stems', 'Band take', 'other.wav'))).toBe(true);
+});
+
 test('a voice layer makes a harmony from one take: a copy of the clip on a track of its own, each note moved a third up the song’s scale', async () => {
   const samples = path.join(path.dirname(file()), 'Samples');
   fs.mkdirSync(samples, { recursive: true });
