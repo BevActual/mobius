@@ -3,7 +3,9 @@
 #   - ace-server from acestep.cpp (MIT), for ACE-Step 1.5 loops, parts and songs;
 #   - moss-tts-server from openmoss (Apache-2.0), for MOSS-SoundEffect v2 one-shots and foley;
 #   - mobius-demucs, Mobius's own program around demucs.cpp (MIT) with Eigen (MPL-2.0), for splitting a song into stems
-#     with Demucs v4 (scripts/demucs). It runs on the CPU, so both Windows builds carry the same one.
+#     with Demucs v4 (scripts/demucs). It runs on the CPU, so both Windows builds carry the same one;
+#   - audiocpp_cli from audio.cpp (Apache-2.0), built with only its SoulX-Singer family, for singing from notes and for
+#     changing the voice of a sung take (docs/design/voice-designer.md).
 # Both run on GGML (MIT); openmoss hosts its text encoder through llama.cpp (MIT). No Python anywhere.
 #
 # A pull request that changes this workflow builds everything: the CPU build on Linux, which runs both servers once,
@@ -20,6 +22,7 @@ on:
       - .github/workflows/sound.yml
       - scripts/sound-sources.sh
       - scripts/demucs/**
+      - scripts/check-singer.py
 
 permissions:
   contents: read
@@ -36,13 +39,18 @@ env:
   DEMUCS_SHA: 4edae497a114de1ccb17ac9b4a2b8fc0144714d7
   # Demucs v4's four-source weights as demucs.cpp's GGML file, for the check below (sound-models.yml lists them).
   DEMUCS_MODEL: https://huggingface.co/datasets/Retrobear/demucs.cpp/resolve/8f58ac0491bbea657275bcd3e38af1ab3a27bfc9/ggml-model-htdemucs-4s-f16.bin
+  # Read 2026-12-01. Only its soulx_singer family is built, with the model specs compiled in.
+  AUDIOCPP_REPO: 0xShug0/audio.cpp
+  AUDIOCPP_SHA: 86f338d65efe2469c831805c8686896defad509f
+  # SoulX-Singer's voice conversion as audio.cpp's GGUF (sound-models.yml lists the files to pin).
+  SINGER_SVC_MODEL: https://huggingface.co/audio-cpp/SoulX-Singer-GGUF/resolve/main/SoulX-Singer-SVC-GGUF/soulx-singer-svc-q8_0.gguf
   CUDA_VERSION: 12.4.1
   VULKAN_VERSION: 1.4.313.2
 
 jobs:
   cpu:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v5
       - name: Fetch the pinned sources
@@ -56,6 +64,9 @@ jobs:
           cmake --build moss/build -j "$(nproc)" --target moss-tts-server
           cmake -S "$GITHUB_WORKSPACE/scripts/demucs" -B demucs/build -DCMAKE_BUILD_TYPE=Release -DDEMUCS_DIR="$PWD/demucs"
           cmake --build demucs/build -j "$(nproc)"
+          cmake -S voice -B voice/build -DCMAKE_BUILD_TYPE=Release -DAUDIOCPP_MODEL_SET=custom -DAUDIOCPP_MODELS=soulx_singer \
+            -DAUDIOCPP_DEPLOYMENT_BUILD=ON -DENGINE_ENABLE_NATIVE_CPU=OFF -DENGINE_ENABLE_CUDA=OFF -DENGINE_ENABLE_VULKAN=OFF
+          cmake --build voice/build -j "$(nproc)" --target audiocpp_cli
       # mobius-demucs splits ten seconds of a bass line, a beat and a tone into four stems, each as long as the input.
       - name: Split a sound into stems
         working-directory: ${{ runner.temp }}/src
@@ -85,6 +96,17 @@ jobs:
           head -c 44 mix.wav > short.wav
           if demucs/build/mobius-demucs demucs-4s.bin short.wav none 1 2> refused.txt; then exit 1; fi
           cat refused.txt
+      # audiocpp_cli turns four seconds of a sung line into another voice, on the CPU: a 24 kHz file as long as the take.
+      - name: Change the voice of a take
+        working-directory: ${{ runner.temp }}/src
+        run: |
+          curl -sSfL -o svc.gguf "$SINGER_SVC_MODEL"
+          sha256sum svc.gguf; stat -c 'size %s' svc.gguf
+          python3 -I "$GITHUB_WORKSPACE/scripts/check-singer.py" make take.wav voice.wav
+          time voice/build/bin/audiocpp_cli --task svc --family soulx_singer --model svc.gguf --backend cpu \
+            --threads "$(nproc)" --audio take.wav --voice-ref voice.wav --request-option num_steps=8 \
+            --request-option seed=1 --out changed.wav --log 2>&1 | tail -20
+          python3 -I "$GITHUB_WORKSPACE/scripts/check-singer.py" check changed.wav 24000 4
       - name: Start each once
         working-directory: ${{ runner.temp }}/src
         run: |
@@ -106,7 +128,7 @@ jobs:
       matrix:
         backend: [cuda, vulkan]
     runs-on: windows-2022
-    timeout-minutes: 150
+    timeout-minutes: 240
     steps:
       - uses: actions/checkout@v5
       - name: Fetch the pinned sources
@@ -159,6 +181,14 @@ jobs:
           # The stem splitter runs on the CPU: the same build for both.
           cmake -S "$GITHUB_WORKSPACE/scripts/demucs" -B demucs/build -DDEMUCS_DIR="$PWD/demucs"
           cmake --build demucs/build --config Release -j 4
+          # audio.cpp names its own switches; CUDA kernels only for the cards ggml's prebuilt builds cover most.
+          if [ "${{ matrix.backend }}" = cuda ]; then
+            voice=(-T "$CUDA_TOOLSET" -DENGINE_ENABLE_CUDA=ON "-DCMAKE_CUDA_FLAGS=-allow-unsupported-compiler" "-DCMAKE_CUDA_ARCHITECTURES=75-virtual;80-virtual;86-real;89-real")
+          else
+            voice=(-DENGINE_ENABLE_VULKAN=ON)
+          fi
+          cmake -S voice -B voice/build -DAUDIOCPP_MODEL_SET=custom -DAUDIOCPP_MODELS=soulx_singer -DAUDIOCPP_DEPLOYMENT_BUILD=ON -DENGINE_ENABLE_NATIVE_CPU=OFF "${voice[@]}"
+          cmake --build voice/build --config Release -j 4 --target audiocpp_cli
 
       # Each server with the libraries it was built against, in a folder of its own (each has its own ggml), and the
       # licences of everything in it.
@@ -167,14 +197,16 @@ jobs:
         working-directory: ${{ runner.temp }}/src
         run: |
           out="$RUNNER_TEMP/pack"
-          mkdir -p "$out/ace" "$out/moss" "$out/demucs"
+          mkdir -p "$out/ace" "$out/moss" "$out/demucs" "$out/voice"
           find ace/build -path '*Release*' \( -name 'ace-server.exe' -o -name '*.dll' \) -exec cp {} "$out/ace/" \;
           find moss/build -path '*Release*' \( -name 'moss-tts-server.exe' -o -name '*.dll' \) -exec cp {} "$out/moss/" \;
           find demucs/build -path '*Release*' -name 'mobius-demucs.exe' -exec cp {} "$out/demucs/" \;
+          find voice/build -path '*Release*' \( -name 'audiocpp_cli.exe' -o -name '*.dll' \) -exec cp {} "$out/voice/" \;
           # MSVC's OpenMP runtime, which Microsoft lets programs carry (its Visual C++ redistributable files).
           vcomp=$(ls "/c/Program Files/Microsoft Visual Studio/2022/"*/VC/Redist/MSVC/*/x64/Microsoft.VC*.OpenMP/vcomp140.dll | tail -1)
-          test -n "$vcomp" && cp "$vcomp" "$out/demucs/"
+          test -n "$vcomp" && cp "$vcomp" "$out/demucs/" && cp "$vcomp" "$out/voice/"
           test -f "$out/ace/ace-server.exe" && test -f "$out/moss/moss-tts-server.exe" && test -f "$out/demucs/mobius-demucs.exe"
+          test -f "$out/voice/audiocpp_cli.exe"
           cp ace/LICENSE "$out/LICENSE-acestep.cpp.txt"
           cp ace/ggml/LICENSE "$out/LICENSE-ggml.txt"
           cp ace/vendor/cpp-httplib/LICENSE "$out/LICENSE-cpp-httplib.txt"
@@ -182,7 +214,13 @@ jobs:
           cp moss/third_party/llama.cpp/LICENSE "$out/LICENSE-llama.cpp.txt"
           cp demucs/LICENSE "$out/LICENSE-demucs.cpp.txt"
           cp demucs/vendor/eigen/COPYING.MPL2 "$out/LICENSE-eigen.txt"
-          printf 'acestep.cpp %s\nopenmoss %s\ndemucs.cpp %s\nbackend %s\n' "$ACESTEP_SHA" "$OPENMOSS_SHA" "$DEMUCS_SHA" "${{ matrix.backend }}" > "$out/SOURCES.txt"
+          cp voice/LICENSE "$out/LICENSE-audio.cpp.txt"
+          cp voice/external/cJSON/LICENSE "$out/LICENSE-cJSON.txt"
+          cp voice/external/libyaml/License "$out/LICENSE-libyaml.txt"
+          cp voice/external/lz4/LICENSE "$out/LICENSE-lz4.txt"
+          cp voice/external/sentencepiece/LICENSE "$out/LICENSE-sentencepiece.txt"
+          cp voice/external/utf8proc/LICENSE.md "$out/LICENSE-utf8proc.txt"
+          printf 'acestep.cpp %s\nopenmoss %s\ndemucs.cpp %s\naudio.cpp %s\nbackend %s\n' "$ACESTEP_SHA" "$OPENMOSS_SHA" "$DEMUCS_SHA" "$AUDIOCPP_SHA" "${{ matrix.backend }}" > "$out/SOURCES.txt"
           ls -laR "$out"
       - uses: actions/upload-artifact@v5
         with:
@@ -300,7 +338,7 @@ jobs:
           tag="sound-$SOUND_VERSION"
           cd out
           sha256sum *
-          notes="mobius-sound $SOUND_VERSION: making sounds and loops on this computer. ace-server from acestep.cpp (MIT, https://github.com/$ACESTEP_REPO, commit $ACESTEP_SHA) for ACE-Step 1.5, and moss-tts-server from openmoss (Apache-2.0, https://github.com/$OPENMOSS_REPO, commit $OPENMOSS_SHA) for MOSS-SoundEffect v2, both on GGML (MIT), and mobius-demucs (Mobius's own, MIT) around demucs.cpp (MIT, https://github.com/$DEMUCS_REPO, commit $DEMUCS_SHA) with Eigen (MPL-2.0) for stems (also alone, as mobius-stems-*.zip), with llama.cpp (MIT) and cpp-httplib (MIT). Built from those commits by this repository's Sound workflow and signed by Mobius. The CUDA build needs NVIDIA's CUDA 12.4 runtime, which Mobius fetches as it does for llama.cpp. Models are not included. Each licence is inside, as LICENSE-*.txt. Mobius checks each file against the SHA-256 pinned in its own build.
+          notes="mobius-sound $SOUND_VERSION: making sounds and loops on this computer. ace-server from acestep.cpp (MIT, https://github.com/$ACESTEP_REPO, commit $ACESTEP_SHA) for ACE-Step 1.5, and moss-tts-server from openmoss (Apache-2.0, https://github.com/$OPENMOSS_REPO, commit $OPENMOSS_SHA) for MOSS-SoundEffect v2, both on GGML (MIT), and mobius-demucs (Mobius's own, MIT) around demucs.cpp (MIT, https://github.com/$DEMUCS_REPO, commit $DEMUCS_SHA) with Eigen (MPL-2.0) for stems (also alone, as mobius-stems-*.zip), and audiocpp_cli from audio.cpp (Apache-2.0, https://github.com/$AUDIOCPP_REPO, commit $AUDIOCPP_SHA), built with only SoulX-Singer, for singing and changing a voice, with cJSON, libyaml, utf8proc (MIT), lz4 (BSD-2-Clause) and sentencepiece (Apache-2.0), with llama.cpp (MIT) and cpp-httplib (MIT). Built from those commits by this repository's Sound workflow and signed by Mobius. The CUDA build needs NVIDIA's CUDA 12.4 runtime, which Mobius fetches as it does for llama.cpp. Models are not included. Each licence is inside, as LICENSE-*.txt. Mobius checks each file against the SHA-256 pinned in its own build.
 
           $(sha256sum *)"
           if gh release view "$tag" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
