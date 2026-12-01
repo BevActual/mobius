@@ -34,8 +34,18 @@ const VEL_MODES = [{ value: 'clip', label: 'Clip' }, { value: 'gate', label: 'Ga
 const BASES = Array.from({ length: 12 }, (_, i) => ({ value: String(i), label: pitchClassName(i) }));
 const SCALE_CHOICES = Object.entries(SCALES).map(([value, s]) => ({ value, label: s.name }));
 
-function Controls({ effect, set }: { effect: MidiEffect; set: (fn: (e: MidiEffect) => void, tag: string) => void }) {
+/** Live 12's "Use Current Scale": the effect takes the song's key, and moves notes in steps of its scale. */
+function FollowKey({ effect, songKey, set }: { effect: MidiEffect; songKey: string; set: (fn: (e: MidiEffect) => void, tag: string) => void }) {
+  if (effect.kind !== 'pitch' && effect.kind !== 'random' && effect.kind !== 'scale') return null;
+  return <Switch label="Follow key" detail={effect.follow ? songKey : undefined} checked={!!effect.follow}
+    onChange={(on) => set((e) => { if (e.kind === 'pitch' || e.kind === 'random' || e.kind === 'scale') { if (on) e.follow = true; else delete e.follow; } }, 'follow')} />;
+}
+
+function Controls({ effect, songKey, set }: { effect: MidiEffect; songKey: string; set: (fn: (e: MidiEffect) => void, tag: string) => void }) {
   const name = MIDI_EFFECT_NAMES[effect.kind];
+  const follow = <FollowKey effect={effect} songKey={songKey} set={set} />;
+  // Following the key, Pitch and Random count steps of its scale rather than semitones.
+  const steps = (x: number, signed: boolean) => { const n = Math.round(x); return `${signed && n > 0 ? '+' : ''}${n} ${Math.abs(n) === 1 ? 'step' : 'steps'}`; };
   switch (effect.kind) {
     case 'arp': {
       const a = (fn: (e: Extract<MidiEffect, { kind: 'arp' }>) => void, tag: string) => set((e) => { if (e.kind === 'arp') fn(e); }, tag);
@@ -108,15 +118,17 @@ function Controls({ effect, set }: { effect: MidiEffect; set: (fn: (e: MidiEffec
       </>;
     case 'pitch':
       return <>
+        {follow}
         <Select label="Mode" value={effect.mode} choices={RANGE_MODES} onChange={(v) => set((e) => { if (e.kind === 'pitch') e.mode = v as typeof e.mode; }, 'mode')} />
         <ParamGrid label={name} columns={3}>
-          <Knob label="Pitch" value={effect.pitch} min={-48} max={48} step={1} origin={0} reset={0} format={(x) => st(Math.round(x))} onChange={(x) => set((e) => { if (e.kind === 'pitch') e.pitch = Math.round(x); }, 'pitch')} />
+          <Knob label="Pitch" value={effect.pitch} min={-48} max={48} step={1} origin={0} reset={0} format={(x) => (effect.follow ? steps(x, true) : st(Math.round(x)))} onChange={(x) => set((e) => { if (e.kind === 'pitch') e.pitch = Math.round(x); }, 'pitch')} />
           <Knob label="Lowest" value={effect.lowest} min={0} max={127} step={1} reset={0} format={note} onChange={(x) => set((e) => { if (e.kind === 'pitch') e.lowest = Math.round(x); }, 'lowest')} />
           <Knob label="Range" value={effect.range} min={0} max={127} step={1} reset={127} format={(x) => `${Math.round(x)} st`} onChange={(x) => set((e) => { if (e.kind === 'pitch') e.range = Math.round(x); }, 'range')} />
         </ParamGrid>
       </>;
     case 'random':
       return <>
+        {follow}
         <div className="studio-dev-selects">
           <Select label="Sign" value={effect.sign} choices={SIGNS} onChange={(v) => set((e) => { if (e.kind === 'random') e.sign = v as typeof e.sign; }, 'sign')} />
           <Select label="Mode" value={effect.alt ? 'alt' : 'random'} choices={RANDOM_MODES} onChange={(v) => set((e) => { if (e.kind === 'random') e.alt = v === 'alt'; }, 'alt')} />
@@ -124,15 +136,16 @@ function Controls({ effect, set }: { effect: MidiEffect; set: (fn: (e: MidiEffec
         <ParamGrid label={name} columns={3}>
           <Knob label="Chance" value={effect.chance} min={0} max={1} step={0.01} reset={0.5} format={pct} onChange={(x) => set((e) => { if (e.kind === 'random') e.chance = x; }, 'chance')} />
           <Knob label="Choices" value={effect.choices} min={1} max={24} step={1} reset={1} format={(x) => String(Math.round(x))} onChange={(x) => set((e) => { if (e.kind === 'random') e.choices = Math.round(x); }, 'choices')} />
-          <Knob label="Interval" value={effect.interval} min={1} max={24} step={1} reset={12} format={(x) => `${Math.round(x)} st`} onChange={(x) => set((e) => { if (e.kind === 'random') e.interval = Math.round(x); }, 'interval')} />
+          <Knob label="Interval" value={effect.interval} min={1} max={24} step={1} reset={12} format={(x) => (effect.follow ? steps(x, false) : `${Math.round(x)} st`)} onChange={(x) => set((e) => { if (e.kind === 'random') e.interval = Math.round(x); }, 'interval')} />
         </ParamGrid>
       </>;
     case 'scale': {
       const named = scaleNameOf(effect.notes);
       return <>
+        {follow}
         <div className="studio-dev-selects">
-          <Select label="Base" value={String(effect.base)} choices={BASES} onChange={(v) => set((e) => { if (e.kind === 'scale') e.base = Number(v); }, 'base')} />
-          <Select label="Scale" value={named ?? 'own'} choices={named ? SCALE_CHOICES : [...SCALE_CHOICES, { value: 'own', label: 'Its own' }]} onChange={(v) => set((e) => { const s = SCALES[v]; if (e.kind === 'scale' && s) e.notes = [...s.notes]; }, 'notes')} />
+          <Select label="Base" value={String(effect.base)} choices={BASES} disabled={!!effect.follow} onChange={(v) => set((e) => { if (e.kind === 'scale') e.base = Number(v); }, 'base')} />
+          <Select label="Scale" value={named ?? 'own'} disabled={!!effect.follow} choices={named ? SCALE_CHOICES : [...SCALE_CHOICES, { value: 'own', label: 'Its own' }]} onChange={(v) => set((e) => { const s = SCALES[v]; if (e.kind === 'scale' && s) e.notes = [...s.notes]; }, 'notes')} />
         </div>
         <ParamGrid label={name} columns={3}>
           <Knob label="Transpose" value={effect.transpose} min={-36} max={36} step={1} origin={0} reset={0} format={(x) => st(Math.round(x))} onChange={(x) => set((e) => { if (e.kind === 'scale') e.transpose = Math.round(x); }, 'transpose')} />
@@ -187,7 +200,7 @@ export function MidiEffectsChain({ track, songKey, onTrack, folded, onFold }: {
                   <PresetPicker name={name} device={midiDevice(e.kind)} factory={MIDI_PRESETS[e.kind]} current={midiSettings(e)} onApply={(p) => edit(i)((x) => applyMidiPreset(x, p.settings), 'preset')} />
                   <IconButton label={`Remove ${name}`} icon={X} onClick={remove} />
                 </>}>
-                <div className="studio-fx-body"><Controls effect={e} set={edit(i)} /></div>
+                <div className="studio-fx-body"><Controls effect={e} songKey={songKey} set={edit(i)} /></div>
               </DeviceFrame>
             );
           })}

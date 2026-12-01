@@ -73,9 +73,15 @@ WebGPU-only today, so the GGML route is the one to build on.
    /synth` renders the plan, each a job polled at `GET /job?id=N` and fetched with `&result=1` (the take arrives as
    multipart/mixed, audio then latent). ACE-Step makes 10 s at the least, so the loop is asked for played over in
    whole loops past 10 s, and the first loop is cut out at exactly its bars, so it loops in time. The address is
-   `loopUrl` in Preferences (default `http://127.0.0.1:8085`), with `MOBIUS_LOOP_URL` for tests. Still to do here:
-   Mobius's own set-up for loops (ACE-Step's models, about 4.2 GB, run by `mobius-sound`'s `ace-server`), and true
-   beat warping for a take whose tempo drifts.
+   `loopUrl` in Preferences (default `http://127.0.0.1:8085`), with `MOBIUS_LOOP_URL` for tests. Mobius's own set-up
+   for loops is the same one-time download, apart from sounds (`DeviceSound::loops` in `sound_local.rs`): Make's
+   Loop mode offers **Set up** when no loop server answers. It shares the `mobius-sound` program (its `ace/ace-server`,
+   fetched only when sounds haven't already), and adds ACE-Step 1.5 from `Serveurperso/ACE-Step-1.5-GGUF` (MIT, by
+   acestep.cpp's author), pinned at revision 666ac702 by size and SHA-256 as `sound-models.yml` lists them: the turbo
+   DiT, the 0.6B planner and the Qwen3-Embedding-0.6B text encoder at Q8_0, and the VAE, 4.4 GB in all, for "a
+   graphics card with 6 GB or more". Make starts `ace-server --models` on a free local port (the CUDA runtime beside
+   `moss-tts-server` is on its path) and stops it after five idle minutes. Remove takes loops' models alone; the
+   program goes with the last part. Still to do: true beat warping for a take whose tempo drifts.
 5. **Parts, Repaint and Extend**, then the Ask Mobius tools.
 
 Launch listens to step 3 on Andrew's PC once it is merged. Nothing is installed there before he says so.
