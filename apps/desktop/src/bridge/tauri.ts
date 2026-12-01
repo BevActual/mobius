@@ -1,6 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import type { ClipboardEntry, CodePreviewReport, DeviceSoundStatus, DeviceVoiceStatus, LauncherAnswer, MeetingEvent, MailFollowUp, SystemApp, SystemCommand, SystemFile, UpdateInfo, WindowState } from '@mobius/shared';
+import type { ClipboardEntry, CodePreviewReport, DeviceSoundStatus, DeviceVoiceStatus, PluginWindowNote, LauncherAnswer, MeetingEvent, MailFollowUp, SystemApp, SystemCommand, SystemFile, UpdateInfo, WindowState } from '@mobius/shared';
 import { parseLauncherAnswer } from '@mobius/shared';
 import { toListeningWav } from './wav';
 import { coalesced } from './coalesce';
@@ -877,9 +877,12 @@ export function createTauriBridge(): MobiusBridge {
       pluginStart: (fx, file, id, state) => call('music', 'pluginStart', [fx, file, id, state ?? null], () => ({ ok: false as const, message: 'Music\'s engine is not available.' })),
       pluginSave: (fx) => call('music', 'pluginSave', [fx], () => ({ ok: false as const, message: 'Music\'s engine is not available.' })),
       pluginStop: (fx) => call('music', 'pluginStop', [fx], () => ({ ok: false as const, message: 'Music\'s engine is not available.' })),
+      pluginWindow: (fx, open, title) => call('music', 'pluginWindow', [fx, open, title], () => ({ ok: false as const, message: 'Music\'s engine is not available.' })),
+      onPlugin: (listener) => on<PluginWindowNote>('mobius:music-plugin', listener),
       pluginStatus: (fx) => call('music', 'pluginStatus', [fx], () => ({ ok: false as const, message: 'Music\'s engine is not available.' })),
       makeSound: (path, ask) => call('music', 'makeSound', [path, ask], () => ({ ok: false as const, message: 'Music\'s engine is not available.' })),
       makeLoop: (path, ask) => call('music', 'makeLoop', [path, ask], () => ({ ok: false as const, message: 'Music\'s engine is not available.' })),
+      reworkClip: (path, ask) => call('music', 'reworkClip', [path, ask], () => ({ ok: false as const, message: 'Music\'s engine is not available.' })),
       soundStatus: () => call('sound', 'status', [], () => ({ ok: false as const, message: 'Making sounds needs the Mobius desktop app.' })),
       soundSetup: () => call('sound', 'setup', [], () => ({ ok: false as const, message: 'Making sounds needs the Mobius desktop app.' })),
       soundCancel: () => call('sound', 'cancel', [], () => ({ ok: false as const, message: 'Making sounds needs the Mobius desktop app.' })),

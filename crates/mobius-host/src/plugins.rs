@@ -2,7 +2,7 @@
 //! program. The engine runs the audio half ([`mobius_audio::plugin`]); this keeps the control half, for saving and
 //! loading its state, and ends the program when the effect goes.
 
-use mobius_plugin_link::{scan_all, standard_folders, Plugin, Scanned};
+use mobius_plugin_link::{scan_all, standard_folders, Note, Plugin, Scanned};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -55,7 +55,7 @@ impl Plugins {
     /// Starts effect `fx`'s plug-in `id` from `file` at `rate`, restoring `state` (base64) when given, and hands its
     /// audio to the engine. Says `missing` when the file isn't on this computer, so the device keeps its state and
     /// reads "Not installed here".
-    pub fn start(&self, fx: &str, file: &Path, id: &str, state: Option<&str>, rate: f64) -> Result<Value, String> {
+    pub fn start(&self, fx: &str, file: &Path, id: &str, state: Option<&str>, rate: f64, emit: &crate::bridge::Emit) -> Result<Value, String> {
         if !file.exists() {
             return Ok(json!({ "ok": false, "missing": true, "message": "Not installed here." }));
         }
@@ -64,6 +64,9 @@ impl Plugins {
             plugin.load(state)?;
         }
         let audio = plugin.take_audio().ok_or("The plug-in has no audio.")?;
+        // What happens in the plug-in's own window goes to the window that shows the device.
+        let (emit, key) = (emit.clone(), fx.to_owned());
+        plugin.listen(move |note| emit("mobius:music-plugin", note_json(&key, &note)));
         mobius_audio::plugin::insert_late(fx, Box::new(audio), plugin.hello.latency);
         let hello = json!({ "ok": true, "name": plugin.hello.name, "params": plugin.hello.params, "latency": plugin.hello.latency });
         lock(&self.running).insert(fx.to_owned(), plugin);
@@ -75,6 +78,14 @@ impl Plugins {
         let mut running = lock(&self.running);
         let plugin = running.get_mut(fx).ok_or("That plug-in isn't running.")?;
         Ok(json!({ "ok": true, "state": plugin.save()? }))
+    }
+
+    /// Opens effect `fx`'s plug-in's own window titled `title` (or brings it to the front), or closes it.
+    pub fn window(&self, fx: &str, open: bool, title: &str) -> Result<Value, String> {
+        let mut running = lock(&self.running);
+        let plugin = running.get_mut(fx).ok_or("That plug-in isn't running.")?;
+        if open { plugin.show(title)? } else { plugin.hide()? }
+        Ok(json!({ "ok": true }))
     }
 
     /// Ends effect `fx`'s plug-in (removed from the song, or the song closed).
@@ -99,5 +110,25 @@ impl Plugins {
             })
             .collect();
         json!({ "ok": true, "status": map })
+    }
+}
+
+/// A note from effect `fx`'s plug-in window, as the page reads it.
+fn note_json(fx: &str, note: &Note) -> Value {
+    match note {
+        Note::Param { id, value } => json!({ "fx": fx, "event": "param", "id": id, "value": value }),
+        Note::Dirty => json!({ "fx": fx, "event": "dirty" }),
+        Note::Closed => json!({ "fx": fx, "event": "closed" }),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_window_note_names_its_effect() {
+        assert_eq!(note_json("t1:fx2", &Note::Param { id: 3, value: 0.5 }), json!({ "fx": "t1:fx2", "event": "param", "id": 3, "value": 0.5 }));
+        assert_eq!(note_json("t1:fx2", &Note::Closed)["event"], "closed");
     }
 }

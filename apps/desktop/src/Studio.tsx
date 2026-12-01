@@ -32,9 +32,11 @@ import { deleteGroup, groupRows, groupTracks, leaveGroup, soloInside, tracksIn, 
 import type { LibraryItem } from './studio-library';
 import { TEMPLATES, applyTemplate } from './studio-templates';
 import { canRandomize, deleteVariation, duplicateVariation, groupIntoStack, invertMap, launchVariation, overwriteVariation, randomizeMacros, renameMacro, renameVariation, showMacros, shownMacros, storeVariation, ungroupStack } from './studio-macros';
-import { arpeggiate, chop, connect, fitKey, humanize, reverse, strum } from './note-transform';
+import { runTransform, type ArpStyle, type TransformId, type TransformSettings } from './note-transform';
+import { StudioTransform, loadTransformSettings } from './StudioTransform';
+import { makeClipOf, putPart, putRework, type MakeArrange } from './studio-make';
 import { StudioWorkbench } from './StudioBench';
-import { effectName, recordOver, duplicateClip as duplicateArrange, followScroll, moveClip, resizeClip, toggleClipLoop, setClipLoop, scaleClipLoop, GRIDS, deviceSettingText, notesDiffer, soundChanges, recordedNote, joinNotes, splitNotes, keyboardDrum, keyboardPitch, nudgeKeyVelocity, spellIn, scaleRows, stepOctave, addNote, clipsOf, setStep, stepCells, effectText, eqBands, eqFromBand, type EqEffect, cycleOf, duplicateNotes, nudgeVelocity, isBlack, moveNotes, notesIn, pasteNotes, position, quantizeNotes, removeNotes, setVelocity, setChance, setStepExtra, setRowStep, setRowStepExtra, setRowLength, ROW_LENGTH_MIN, stepsPerBar, stepMark, stepNotes, snap, soundText, kitText, panText, stretchNotes, type Cycle, type Picked } from './studio-view';
+import { effectName, recordOver, duplicateClip as duplicateArrange, followScroll, moveClip, resizeClip, toggleClipLoop, setClipLoop, scaleClipLoop, GRIDS, deviceSettingText, notesDiffer, soundChanges, recordedNote, joinNotes, splitNotes, keyboardDrum, keyboardPitch, nudgeKeyVelocity, spellIn, scaleRows, stepOctave, addNote, clipsOf, setStep, stepCells, effectText, eqBands, eqFromBand, type EqEffect, cycleOf, duplicateNotes, nudgeVelocity, isBlack, moveNotes, notesIn, pasteNotes, position, removeNotes, setVelocity, setChance, setStepExtra, setRowStep, setRowStepExtra, setRowLength, ROW_LENGTH_MIN, stepsPerBar, stepMark, stepNotes, snap, soundText, kitText, panText, stretchNotes, type Cycle, type Picked } from './studio-view';
 import { secondsAt, setTempoLine, tempoAt, tempoChanges, tempoLine, TEMPO_MAX, TEMPO_MIN } from './studio-tempo';
 import { type AutoChoice, stackTargets, autoChoices, envelopeChoices, fromLane, laneEmpty, override, overrideEffect, reEnable, setAuto, setEnvelope, setUnlinked, toLane } from './studio-auto';
 import { MIDI_EFFECT_NAMES, followKey } from './midi-effects';
@@ -189,21 +191,33 @@ const ICONS = {
   follow: 'M4 6.5h8.5M10 4l2.5 2.5L10 9M16 13.5H7.5M10 11l-2.5 2.5L10 16',
 };
 
-/** The notes editor's Transform menu, Quantize first: each row changes the picked notes, or all of them when none are picked. */
-function transformEntries(drums: boolean, apply: (fn: (n: SongNote[], picked: ReadonlySet<number>) => { notes: SongNote[]; picked: Set<number> }) => void, grid: number, span: number, key: string): MenuEntry[] {
+/**
+ * The notes editor's Transform menu, Quantize first: each row changes the picked notes, or all of them when none are
+ * picked, with the settings last set in the Transform panel (StudioTransform.tsx), which the last row opens.
+ */
+function transformEntries(drums: boolean, apply: (fn: (n: SongNote[], picked: ReadonlySet<number>) => { notes: SongNote[]; picked: Set<number> }) => void, grid: number, span: number, key: string, edges: readonly number[], openPanel: () => void): MenuEntry[] {
+  const place = { grid, total: span, key, drums, edges };
+  const go = (id: TransformId, also?: (s: TransformSettings) => TransformSettings) => () => {
+    const { all } = loadTransformSettings();
+    apply((n, p) => runTransform(id, also ? also(all) : all, n, p, place, Date.now() % 9973 + 1));
+  };
+  const arp = (style: ArpStyle) => go('arpeggiate', (s) => ({ ...s, arpeggiate: { ...s.arpeggiate, style } }));
   return [
-    { label: 'Quantize', detail: 'Notes lined up to the grid', keys: 'Q', run: () => apply((n, p) => quantizeNotes(n, p, grid, span)) },
+    { label: 'Quantize', detail: 'Notes pulled to the grid', keys: 'Q', run: go('quantize') },
     ...(drums ? [] : [
-      { label: 'Arpeggiate up', detail: 'Each chord a note at a time, low to high', separated: true, run: () => apply((n, p) => arpeggiate(n, p, grid, 'up')) },
-      { label: 'Arpeggiate down', detail: 'High to low', run: () => apply((n, p) => arpeggiate(n, p, grid, 'down')) },
-      { label: 'Arpeggiate up and down', detail: 'Low to high and back', run: () => apply((n, p) => arpeggiate(n, p, grid, 'updown')) },
-      { label: 'Strum', detail: 'Each chord spread from the lowest note', separated: true, run: () => apply((n, p) => strum(n, p, Math.min(0.0625, grid / 4))) },
-      { label: 'Fit to key', detail: `Notes outside ${key} moved to the nearest in it`, run: () => apply((n, p) => fitKey(n, p, key)) },
+      { label: 'Arpeggiate up', detail: 'Each chord a note at a time, low to high', separated: true, run: arp('up') },
+      { label: 'Arpeggiate down', detail: 'High to low', run: arp('down') },
+      { label: 'Arpeggiate up and down', detail: 'Low to high and back', run: arp('updown') },
+      { label: 'Strum', detail: 'Each chord spread out like a guitar', separated: true, run: go('strum') },
+      { label: 'Fit to key', detail: `Notes outside ${key} moved to the nearest in it`, run: go('fit-key') },
     ]),
-    { label: 'Chop', detail: 'Long notes cut into grid steps', separated: !drums, run: () => apply((n, p) => chop(n, p, grid)) },
-    { label: 'Connect', detail: 'Each note held until the next', run: () => apply((n, p) => connect(n, p)) },
-    { label: 'Reverse', detail: 'Played backwards', run: () => apply((n, p) => reverse(n, p)) },
-    { label: 'Humanize', detail: 'Timing and velocity loosened a little', separated: true, run: () => apply((n, p) => humanize(n, p, span, Date.now())) },
+    { label: 'Chop', detail: 'Long notes cut into shorter ones', separated: !drums, run: go('chop') },
+    { label: 'Connect', detail: 'Each note held until the next', run: go('connect') },
+    { label: 'Reverse', detail: 'Played backwards', run: go('reverse') },
+    { label: 'Ornament', detail: drums ? 'A flam before each hit' : 'Flams or grace notes before each note', separated: true, run: go('ornament') },
+    { label: 'Recombine', detail: 'Pitches, lengths or velocities handed round', run: go('recombine') },
+    { label: 'Humanize', detail: 'Timing and velocity loosened a little', run: go('humanize') },
+    { label: 'Transform settings…', detail: 'Each tool with its settings, heard as you change them', separated: true, run: openPanel },
   ];
 }
 
@@ -1403,6 +1417,8 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
   const [draw, setDraw] = useState(false);
   // The Generate panel (Live 12's generative tools, studio-generate.ts), open over the notes editor.
   const [generating, setGenerating] = useState(false);
+  const [transforming, setTransforming] = useState(false);
+  const [made, setMade] = useState<{ before: string; who: string; tracks: string[] } | null>(null);
   // Automation (A): a line under each track in the Arrange view, drawn with points.
   const [showAuto, setShowAuto] = useState(false);
   // The setting each track's automation lane shows, by track id (Volume when not chosen).
@@ -1571,7 +1587,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
   usePlugins(song, (fx, info) => change((s) => {
     for (const e of pluginEffects(s)) if (e.id === fx) e.info = info;
     for (const t of s.tracks) if (t.plugin && instrumentKey(t.id) === fx) t.plugin.info = info;
-  }, 'plugin:info'));
+  }, 'plugin:info'), change);
   const undo = useCallback(() => {
     const was = steps.undo.pop();
     if (was === undefined) return;
@@ -1890,7 +1906,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
   }), []);
   // Waits for the engine to open, so a song read before it is ready still reaches it.
   useEffect(() => { if (!song) return; const now = song, path = songs.page?.path ?? null; void engineReady().then(() => loadSong(now, path)); }, [songs.text]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { stop(); setBeat(0); setSelected(null); setShownWith([]); setPicked(new Set()); setRows(new Set()); setRange(null); setClipAt(null); }, [songs.page?.path, stop]);
+  useEffect(() => { stop(); setBeat(0); setSelected(null); setShownWith([]); setPicked(new Set()); setRows(new Set()); setRange(null); setClipAt(null); setMade(null); }, [songs.page?.path, stop]);
   // Each view plays its own way, so switching stops what is playing.
   useEffect(() => { stop(); setBeat(0); setClipAt(null); setPicked(new Set()); }, [view, stop]);
   useEffect(() => { setPicked(new Set()); }, [selected]);
@@ -2571,7 +2587,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
       const dir = k === 'ArrowUp' ? -1 : 1;
       if (drums) moveByRows(0, dir);
       else setNotes((n) => moveNotes(n, picked, 0, -dir * (e.shiftKey ? 12 : 1), span));
-    } else if (mod && k.toLowerCase() === 'a') { setPicked(new Set(notes.map((_, i) => i))); } else if (mod && k.toLowerCase() === 'd') { setNotes((n) => duplicateNotes(n, picked, span, perBar)); } else if (mod && k.toLowerCase() === 'c') { copied.current = pickedNotes; } else if (mod && k.toLowerCase() === 'x') { copied.current = pickedNotes; setNotes((n) => removeNotes(n, picked)); setPicked(new Set()); } else if (mod && k.toLowerCase() === 'v') { const from = snap(beat, grid); setNotes((n) => pasteNotes(n, copied.current, from, span)); } else if (!mod && k.toLowerCase() === 'q') { setNotes((n) => quantizeNotes(n, picked, grid, span)); } else if (mod && k.toLowerCase() === 'e' && picked.size) { setNotes((n) => splitNotes(n, picked, clip ? -1 : beat, grid)); } else if (mod && k.toLowerCase() === 'j' && picked.size > 1) { setNotes((n) => joinNotes(n, picked)); } else if (mod && k.toLowerCase() === 'l' && picked.size && !clip) {
+    } else if (mod && k.toLowerCase() === 'a') { setPicked(new Set(notes.map((_, i) => i))); } else if (mod && k.toLowerCase() === 'd') { setNotes((n) => duplicateNotes(n, picked, span, perBar)); } else if (mod && k.toLowerCase() === 'c') { copied.current = pickedNotes; } else if (mod && k.toLowerCase() === 'x') { copied.current = pickedNotes; setNotes((n) => removeNotes(n, picked)); setPicked(new Set()); } else if (mod && k.toLowerCase() === 'v') { const from = snap(beat, grid); setNotes((n) => pasteNotes(n, copied.current, from, span)); } else if (!mod && k.toLowerCase() === 'q') { const { all } = loadTransformSettings(); setNotes((n) => runTransform('quantize', all, n, picked, { grid, total: span, key: song.key, drums })); } else if (mod && k.toLowerCase() === 'e' && picked.size) { setNotes((n) => splitNotes(n, picked, clip ? -1 : beat, grid)); } else if (mod && k.toLowerCase() === 'j' && picked.size > 1) { setNotes((n) => joinNotes(n, picked)); } else if (mod && k.toLowerCase() === 'l' && picked.size && !clip) {
       // Loop the bars the picked notes are in.
       const first = Math.min(...pickedNotes.map((x) => x.start));
       const last = Math.max(...pickedNotes.map((x) => x.start + x.length));
@@ -2614,6 +2630,18 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
       why={<>{review && <WhyThis conversation={review.conversation} file={file ?? undefined} />} <span>Notes, never audio: each is yours to edit.</span></>}
       onKeep={keep} onDiscard={discard} />
   ) : null;
+  // What Make put in the arrangement (studio-make.ts): dashed with Keep and Discard, as Mobius's changes are, until one
+  // is chosen. Discard puts the tracks back as they were before the first of them.
+  const madeBar = made && !proposal ? (
+    <ChangeBar floating who={`Mobius made ${made.who}`} why={<span>Made on this computer with ACE-Step from your words; the take is kept in the song’s Samples, under Made.</span>}
+      onKeep={() => setMade(null)}
+      onDiscard={() => {
+        const was = parseSong(made.before);
+        if ('song' in was) change((s) => { s.tracks = was.song.tracks; s.bars = was.song.bars; }, 'make:discard');
+        setMade(null);
+      }} />
+  ) : null;
+  const floatBar = proposal ?? madeBar;
   const stopOrRewind = () => { if (playing || counting.current) stop(); else seek(0); };
   // Capture hears notes on the chosen track, placed by the clock that is playing.
   chosenTrack.current = track?.id ?? null;
@@ -2797,6 +2825,28 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
       if (end > s.bars) s.bars = end;
     }, `sample:${file}`);
   };
+  /** Make in the arrangement: a part for the time selection, and the open audio clip made again or carried on. */
+  const tryMade = (who: string, fn: (s: Song) => string | null) => {
+    const before = made?.before ?? songs.text;
+    let id: string | null = null;
+    change((s) => { id = fn(s); }, `make:${Date.now()}`);
+    if (id) setMade((m) => ({ before, who: m ? `${m.who}; ${who}` : who, tracks: [...(m?.tracks ?? []), id!] }));
+  };
+  const makeClip = track ? makeClipOf(track.id, arrClip ?? undefined, song.tempo) : null;
+  const makeArrange: MakeArrange = {
+    range: range && view === 'arrange' ? range : null,
+    clip: typeof makeClip === 'object' ? makeClip : null,
+    clipProblem: typeof makeClip === 'string' ? makeClip : undefined,
+    perBar,
+    at: beat,
+    onPart: (file, start, bars) => tryMade(`a part, bars ${start / perBar + 1} to ${start / perBar + bars}`, (s) => {
+      const id = freshTrackId(s);
+      putPart(s, file, start, bars, sampleName(file), id, nextColour(s.tracks));
+      setSelected(id);
+      return id;
+    }),
+    onRework: (c, file, seconds) => tryMade(`${c.name} ${/ extended/.test(file) ? 'longer' : 'again'}`, (s) => (putRework(s, c, file, seconds) ? c.track : null)),
+  };
   /** A sample from the Library's Samples place on the chosen track: a sampler plays it, an audio track gets it as a clip at
    *  the playhead; any other track (or none) gets a new Sampler track for it. */
   const applySample = (file: string) => {
@@ -2891,7 +2941,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
   // The Browser (Live 12's): the Library, Collections and Places in one panel; the songs list is its Songs place.
   const songsList = listPanels[0];
   const libraryPanel: PanelSpec = { id: 'library', name: 'Browser', dock: 'left', shown: true, size: 420, keys: 'mod+alt+b', render: () => (
-    <StudioLibrary songKey={song.key} songTime={{ tempo: song.tempo, signature: meterOf(song) }} target={track ? { name: track.name, drums: track.instrument === 'drums' } : null} onUse={applyLibraryItem} songs={songsList?.render()} songPath={songs.page?.path ?? ''} onUseSample={applySample}
+    <StudioLibrary songKey={song.key} songTime={{ tempo: song.tempo, signature: meterOf(song) }} target={track ? { name: track.name, drums: track.instrument === 'drums' } : null} onUse={applyLibraryItem} songs={songsList?.render()} songPath={songs.page?.path ?? ''} onUseSample={applySample} arrange={makeArrange}
       plugins={{ all: pluginList.all, message: pluginList.message, rescan: pluginList.rescan }} onUsePlugin={(found) => applyPlugin(found, track?.id ?? null)} />
   ) };
   const detailPanel: PanelSpec | null = editing && track ? { id: 'detail', name: detail === 'notes' ? 'Clip' : 'Devices', dock: 'bottom', group: 'bottom', shown: true, size: 340, reveal: detailReveal, onHide: () => setEditing(false), render: () => (
@@ -2972,12 +3022,12 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
         {!(drumView === 'steps') && <IconButton label="Draw" keys="B" pressed={draw} title={draw ? 'Draw mode: drag to write notes a grid step long, or drag over notes to take them out' : 'Draw mode'} icon={<Icon d={ICONS.draw} />} onClick={() => setDraw((d) => !d)} />}
         {!drums && <Menu label="Fold" trigger={<Button kind="quiet" title="Which keys the notes editor shows" aria-pressed={fold !== 'off'}>{fold === 'off' ? 'Fold' : fold === 'scale' ? 'Folded to scale' : 'Folded to notes'}</Button>}
           entries={ROLL_FOLDS.map((f) => ({ label: f.label, detail: f.detail, checked: fold === f.value, run: () => setFold(f.value) }))} />}
-        {!(drumView === 'steps') && <Menu label="Transform" trigger={<Button kind="quiet" title={picked.size ? 'Change the picked notes' : 'Change all the notes'} icon={<Icon d={ICONS.transform} />}>Transform</Button>} entries={transformEntries(drums, (fn) => setNotes((n) => fn(n, picked)), grid, span, song.key)} />}
+        {!(drumView === 'steps') && <Menu label="Transform" trigger={<Button kind="quiet" title={picked.size ? 'Change the picked notes' : 'Change all the notes'} icon={<Icon d={ICONS.transform} />}>Transform</Button>} entries={transformEntries(drums, (fn) => setNotes((n) => fn(n, picked)), grid, span, song.key, clip ? [] : track.clips.map((c) => c.start), () => { setGenerating(false); setTransforming(true); })} />}
         {!(drumView === 'steps') && song.tracks.some((t) => t.id !== track.id && t.kind !== 'audio') && (
           <Menu label="Show tracks" trigger={<Button kind="quiet" pressed={others.length > 0} title="Show other tracks’ notes here too, to edit them side by side (up to eight)">Tracks</Button>}
             entries={song.tracks.filter((t) => t.id !== track.id && t.kind !== 'audio').map((t) => ({ label: t.name, checked: others.some((o) => o.track.id === t.id), run: () => setShownWith((s) => toggleShown(s.filter((x) => x !== track.id), t.id, track.id)) }))} />
         )}
-        {!(drumView === 'steps') && <Button kind="quiet" pressed={generating} title="Write notes with a generator: Rhythm, Seed, Shape, Stacks or Euclidean" icon={<Icon d={ICONS.generate} />} onClick={() => setGenerating((g) => !g)}>Generate</Button>}
+        {!(drumView === 'steps') && <Button kind="quiet" pressed={generating} title="Write notes with a generator: Rhythm, Seed, Shape, Stacks or Euclidean" icon={<Icon d={ICONS.generate} />} onClick={() => { setTransforming(false); setGenerating((g) => !g); }}>Generate</Button>}
         <span className="studio-gap" />
         {velocity !== null && !(drumView === 'steps') ? (
           <span className="studio-picked-group">
@@ -2994,6 +3044,10 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
         ) : null}
         </>}
       </div>
+  {transforming && detail === 'notes' && drumView !== 'steps' && (view === 'arrange' || clip) && !arrClip?.audio && (
+    <StudioTransform key={`${track.id}:${clipAt ?? ''}:${arrClip?.id ?? ''}`} notes={notes} picked={picked} place={{ grid, total: span, key: song.key, drums, edges: clip ? [] : track.clips.map((c) => c.start) }}
+      onSet={(out) => setNotes(() => out, 'transform')} onClose={() => setTransforming(false)} />
+  )}
   {generating && detail === 'notes' && drumView !== 'steps' && (view === 'arrange' || clip) && !arrClip?.audio && (
     <StudioGenerate key={`${track.id}:${clipAt ?? ''}:${arrClip?.id ?? ''}`} notes={notes} from={arrClip ? arrClip.start : 0}
       span={arrClip ? firstPass(arrClip).to - firstPass(arrClip).from : span} songKey={song.key} drums={drums}
@@ -3328,7 +3382,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
               onStopAll={stopAll} onSceneName={setSceneName} onAddScene={addScene} onClipMenu={clipMenu}
               onDropClip={(from, to, copy) => change((s) => { moveSlot(s, from, to, copy); })}
               armed={track && (recordsNotes(track) || (recordsAudio(track) && armTarget === track.id)) ? track.id : null} armedInput={audioArm && audioArm === selected ? audioArm : null} onArm={(id, on) => { setAudioArm(on ? id : null); if (on) { setSelected(id); setClipAt(null); } }} take={sessionTake} onRecord={(_, slot) => beginTake(slot, false)} dropDevice={deviceDrop} />
-            {proposal && <div className="studio-float">{proposal}</div>}
+            {floatBar && <div className="studio-float">{floatBar}</div>}
           </>) : <>
           <div className="studio-ruler-row" data-locators={song.locators?.length ? true : undefined}>
             <div className="studio-ruler-head" />
@@ -3443,7 +3497,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
                     const at = Math.max(0, Math.floor((e.clientX - e.currentTarget.getBoundingClientRect().left) / bw));
                     void placeSample(t.id, file, at);
                   }}>
-                  <Clips track={t} proposed={changed.has(t.id) && notesDiffer(wasSong?.tracks.find((w) => w.id === t.id), t)} bw={bw} perBar={perBar} songPath={songs.page?.path ?? ''} tempo={song.tempo} onOpen={(from, id) => openNotes(t.id, from, id)} actions={clipActions(t.id)} />
+                  <Clips track={t} proposed={(changed.has(t.id) && notesDiffer(wasSong?.tracks.find((w) => w.id === t.id), t)) || !!made?.tracks.includes(t.id)} bw={bw} perBar={perBar} songPath={songs.page?.path ?? ''} tempo={song.tempo} onOpen={(from, id) => openNotes(t.id, from, id)} actions={clipActions(t.id)} />
                 </div>
                 {showAuto && (() => {
                   const choices = autoChoices(t, song.returns);
@@ -3479,7 +3533,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
             <span className="studio-playhead" style={{ left: HEAD_W + beat * bw }} aria-hidden="true" />
           </div>
           {/* Under the tracks, outside them so the playhead never crosses it, centred on what is in view. */}
-          {proposal && <div className="studio-float" style={{ width: laneW + HEAD_W }}>{proposal}</div>}
+          {floatBar && <div className="studio-float" style={{ width: laneW + HEAD_W }}>{floatBar}</div>}
           </>}
         </div>
       </div>

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import type { PluginWindowNote } from '@mobius/shared';
 import { allEffects, type Effect, type PluginEffect, type PluginInstrument, type PluginParam, type PluginRef, type Song, type Track } from './song-format';
 import { Button, DeviceFrame, type DeviceEdit, IconButton, Knob, ParamGrid } from './ui';
 
@@ -36,7 +37,31 @@ export function infoOf(params: readonly { id: number; name: string; min: number;
     .map((p) => ({ id: p.id, name: p.name.slice(0, 80) || `Parameter ${p.id}`, min: p.min, max: p.max, start: Math.min(p.max, Math.max(p.min, Number.isFinite(p.default) ? p.default : p.min)), ...(p.stepped ? { stepped: true as const } : {}) }));
 }
 
+/**
+ * Where plug-in `fx` (an effect id or [`instrumentKey`]) keeps its parameters and state in `song`: its effect, or its
+ * track's instrument. Null when the song no longer has it.
+ */
+export function pluginHome(song: Song, fx: string): { plugin: PluginRef; params: Record<string, number>; info: PluginParam[] } | null {
+  const effect = pluginEffects(song).find((e) => e.id === fx);
+  if (effect) return effect;
+  return song.tracks.find((t) => t.plugin && instrumentKey(t.id) === fx)?.plugin ?? null;
+}
+
+/** A parameter turned in plug-in `fx`'s own window, kept in `song` within its range. Says whether it was kept. */
+export function applyWindowParam(song: Song, fx: string, id: number, value: number): boolean {
+  const home = pluginHome(song, fx);
+  const p = home?.info.find((i) => i.id === id);
+  if (!home || !p || !Number.isFinite(value)) return false;
+  const v = Math.min(p.max, Math.max(p.min, value));
+  home.params[String(id)] = p.stepped ? Math.round(v) : v;
+  return true;
+}
+
 const failures = new Map<string, string>();
+/** Plug-ins whose own window is open. */
+const windows = new Set<string>();
+const windowListeners = new Set<() => void>();
+const windowsChanged = () => windowListeners.forEach((f) => f());
 /** Effects whose program has been started from this window (by adding them, or by the song having them). */
 const started = new Set<string>();
 const listeners = new Set<() => void>();
@@ -47,16 +72,31 @@ const told = () => listeners.forEach((f) => f());
  * about its parameters, by effect id or [`instrumentKey`], so the song keeps their names (the first time, and when the
  * plug-in changed them).
  */
-export function usePlugins(song: Song | null, onStarted: (fx: string, info: PluginParam[]) => void): void {
+export function usePlugins(song: Song | null, onStarted: (fx: string, info: PluginParam[]) => void, onEdit: (fn: (s: Song) => void, tag: string) => void): void {
   const report = useRef(onStarted);
   report.current = onStarted;
+  const edit = useRef(onEdit);
+  edit.current = onEdit;
+  // What is done in a plug-in's own window comes back to the song: a parameter turned there moves its knob (one
+  // undo step for one turn), and a change to its state, or the window closing, keeps its state again.
+  useEffect(() => window.mobius?.music?.onPlugin?.((note: PluginWindowNote) => {
+    if (!started.has(note.fx)) return;
+    if (note.event === 'param') {
+      edit.current((s) => { applyWindowParam(s, note.fx, note.id, note.value); }, `plugin:window:${note.fx}:${note.id}`);
+      return;
+    }
+    if (note.event === 'closed') { windows.delete(note.fx); windowsChanged(); }
+    void window.mobius?.music?.pluginSave?.(note.fx).then((res) => {
+      if (res?.ok && res.state) edit.current((s) => { const home = pluginHome(s, note.fx); if (home) home.plugin.state = res.state; }, `plugin:state:${note.fx}`);
+    });
+  }), []);
   useEffect(() => {
     const music = window.mobius?.music;
     if (!song || !music?.pluginStart) return;
     const now = running(song);
     const ids = new Set(now.map((e) => e.id));
     for (const id of [...started]) {
-      if (!ids.has(id)) { started.delete(id); failures.delete(id); void music.pluginStop?.(id); }
+      if (!ids.has(id)) { started.delete(id); failures.delete(id); windows.delete(id); void music.pluginStop?.(id); }
     }
     for (const e of now) {
       if (started.has(e.id)) continue;
@@ -65,7 +105,7 @@ export function usePlugins(song: Song | null, onStarted: (fx: string, info: Plug
     }
   }, [song]);
   // The song closed: its plug-ins end.
-  useEffect(() => () => { for (const id of started) void window.mobius?.music?.pluginStop?.(id); started.clear(); failures.clear(); }, []);
+  useEffect(() => () => { for (const id of started) void window.mobius?.music?.pluginStop?.(id); started.clear(); failures.clear(); windows.clear(); windowsChanged(); }, []);
 }
 
 /** An id for a new plug-in effect, apart from every other plug-in effect in the song (the engine finds a running
@@ -163,6 +203,29 @@ async function startPlugin(id: string, plugin: PluginRef): Promise<{ info: Plugi
   return { info: infoOf(res.params) };
 }
 
+/** Whether plug-in `id`'s own window is open, and a way to open or close it (or why it couldn't). */
+function usePluginWindow(id: string, title: string): { open: boolean; problem: string | null; toggle: () => void } {
+  const [open, setOpen] = useState(() => windows.has(id));
+  const [problem, setProblem] = useState<string | null>(null);
+  useEffect(() => {
+    const seen = () => setOpen(windows.has(id));
+    seen();
+    windowListeners.add(seen);
+    return () => { windowListeners.delete(seen); };
+  }, [id]);
+  const toggle = () => {
+    const want = !windows.has(id);
+    setProblem(null);
+    void window.mobius?.music?.pluginWindow?.(id, want, title).then((res) => {
+      if (!res) return;
+      if (!res.ok) { setProblem(res.message); return; }
+      if (want) windows.add(id); else windows.delete(id);
+      windowsChanged();
+    });
+  };
+  return { open, problem, toggle };
+}
+
 /** How effect `id`'s plug-in is doing, asked again every second while shown. */
 function usePluginStatus(id: string): Status {
   const [status, setStatus] = useState<Status>('absent');
@@ -232,9 +295,19 @@ export function PluginBody({ id, plugin, params, info, proposed, aim, onSet }: {
   };
   const knobs = info.slice(0, SHOWN_PARAMS);
   const note = NOTES[status];
+  const own = usePluginWindow(id, name);
+  const live = status === 'running' || status === 'late';
   return (
     <>
-      {plugin.vendor && <p className="studio-plugin-vendor">{plugin.vendor}</p>}
+      <div className="studio-plugin-head">
+        {plugin.vendor && <p className="studio-plugin-vendor">{plugin.vendor}</p>}
+        {(live || own.open) && window.mobius?.music?.pluginWindow && (
+          <Button kind="quiet" aria-pressed={own.open} title={own.open ? `Close ${name}'s own window` : `Open ${name}'s own window`} onClick={own.toggle}>
+            {own.open ? 'Close window' : 'Open window'}
+          </Button>
+        )}
+      </div>
+      {own.problem && <p className="studio-plugin-note" role="status">{own.problem}</p>}
       {note && (
         <div className="studio-plugin-note" role="status">
           <span>{note}</span>
