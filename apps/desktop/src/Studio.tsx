@@ -1976,6 +1976,18 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
     s.tracks.splice(i + 1, 0, layer);
     setSelected(layer.id);
   });
+  /** Notes to an instrument (studio-pitch.ts `melodyNotes`): a new track of `instrument` after the take, with a MIDI clip
+   *  where the take's clip is, holding its notes. */
+  const addMelodyTrack = (id: string, clipId: string, instrument: Instrument, notes: SongNote[]) => change((s) => {
+    const i = s.tracks.findIndex((x) => x.id === id);
+    const take = s.tracks[i];
+    const clip = take?.clips.find((c) => c.id === clipId);
+    if (!take || !clip) return;
+    const t: Track = { id: freshTrackId(s), name: `${take.name} ${INSTRUMENT_NAMES[instrument].toLowerCase()}`.slice(0, 60), instrument, volume: 0.8, pan: 0, muted: false, solo: false, color: nextColour(s.tracks),
+      clips: [{ id: 'c1', start: clip.start, length: clip.length, name: `${clip.name ?? take.name} notes`.slice(0, 60), notes }] };
+    s.tracks.splice(i + 1, 0, t);
+    setSelected(t.id);
+  });
   const deleteTrack = (id: string) => {
     const name = song.tracks.find((x) => x.id === id)?.name ?? 'track';
     change((s) => { s.tracks = s.tracks.filter((x) => x.id !== id); if (selected === id) setSelected(null); });
@@ -2861,7 +2873,8 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
   ) : arrClip?.audio ? (
     <AudioClipDetail clip={arrClip as ArrangeClip & { audio: ClipAudio }} track={track} returns={song.returns ?? []} tempo={song.tempo} songKey={song.key} songPath={songs.page?.path ?? ''}
       onClip={(fn, tag) => editClips(track.id, (cs) => cs.map((x) => { if (x.id !== arrClip.id) return x; const y = { ...x }; fn(y); return y; }), tag)}
-      onLayer={(kind, tune) => addVoiceLayer(track.id, arrClip.id, kind, tune)} />
+      onLayer={(kind, tune) => addVoiceLayer(track.id, arrClip.id, kind, tune)}
+      onMelody={(instrument, notes) => addMelodyTrack(track.id, arrClip.id, instrument, notes)} />
   ) : view === 'session' && !clip ? (
     <p className="studio-dev-note studio-pick-clip">Pick a clip to see its notes, or click an empty slot to make one.</p>
   ) : drumView === 'steps' ? (() => {

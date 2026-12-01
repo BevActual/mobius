@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blobBox, centsOff, correctAll, correctShift, curvePath, notesIn, pitchRange, pitchWords, shiftOf, withShift, withMove, driftOf, movedCurve, heard, quantizeAll, roomFor, sourceAt, timeMap, timeOf, formantOf, nearestIn, stepIn, layerTune, layerTrack, scaleStep, LAYERS, type PitchAnalysis } from './studio-pitch';
+import { blobBox, centsOff, correctAll, correctShift, curvePath, notesIn, pitchRange, pitchWords, shiftOf, withShift, withMove, driftOf, movedCurve, heard, quantizeAll, roomFor, sourceAt, timeMap, timeOf, formantOf, nearestIn, stepIn, layerTune, layerTrack, scaleStep, LAYERS, melodyNotes, type PitchAnalysis } from './studio-pitch';
 import { keyPitches } from './song-format';
 
 const a: PitchAnalysis = {
@@ -177,3 +177,25 @@ describe('voice layers', () => {
     expect(LAYERS.map((l) => l.kind)).toContain('octaveDown');
   });
 });
+
+describe('notes to an instrument', () => {
+  const sung = [{ start: 0.5, end: 1, pitch: 57.2, level: -10 }, { start: 1.25, end: 2.5, pitch: 63.6, level: -60 }, { start: 3.9, end: 5, pitch: 60, level: 0 }];
+
+  it('puts each note where it plays, in the clip’s beats, at its nearest note, harder when louder, cut to the clip', () => {
+    // Half a second a beat, the clip from 0.5 s into the file, 6 beats long.
+    // Half a second a beat, the clip from 0.5 s into the file, 6 beats long: the last note starts past its end.
+    expect(melodyNotes(sung, undefined, 0.5, 0.5, 6)).toEqual([
+      { pitch: 57, start: 0, length: 1, velocity: 0.86 },
+      { pitch: 64, start: 1.5, length: 2.5, velocity: 0.3 },
+    ]);
+    // A longer clip keeps it, its start on a 64th of a beat and its end cut to the clip.
+    expect(melodyNotes(sung, undefined, 0.5, 0.5, 8)[2]).toEqual({ pitch: 60, start: 435 / 64, length: 8 - 435 / 64, velocity: 1 });
+  });
+
+  it('keeps the pitch editor’s moves: a note moved up and later plays moved', () => {
+    const tune = withMove(undefined, sung[0]!, { shift: 2, time: 0.25 });
+    expect(melodyNotes(sung, tune, 0.5, 0.5, 8)[0]).toEqual({ pitch: 59, start: 0.5, length: 1, velocity: 0.86 });
+    expect(melodyNotes(sung, undefined, 0, 0, 8)).toEqual([]);
+  });
+});
+

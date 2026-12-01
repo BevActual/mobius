@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react';
 import { Button, Menu, Slider, Switch } from './ui';
-import { keyPitches, noteName, type Tune } from './song-format';
-import { blobBox, correctAll, correctShift, curvePath, driftOf, formantOf, heard, layerTune, LAYERS, nearestIn, stepIn, loadPitch, movedCurve, notesIn, pitchRange, pitchWords, quantizeAll, roomFor, shiftOf, timeOf, withMove, withShift, type LayerKind, type PitchAnalysis, type PitchNote } from './studio-pitch';
+import { INSTRUMENT_NAMES, INSTRUMENTS, keyPitches, noteName, type Instrument, type SongNote, type Tune } from './song-format';
+import { blobBox, correctAll, correctShift, curvePath, driftOf, formantOf, heard, layerTune, LAYERS, melodyNotes, nearestIn, stepIn, loadPitch, movedCurve, notesIn, pitchRange, pitchWords, quantizeAll, roomFor, shiftOf, timeOf, withMove, withShift, type LayerKind, type PitchAnalysis, type PitchNote } from './studio-pitch';
 
 /** Whether In key is on, kept on this computer. */
 const IN_KEY = 'mobius.music.pitchInKey';
@@ -17,9 +17,10 @@ const signed = (v: number) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v)}
  * start on its nearest sixteenth. Moved notes play moved: the engine retunes their stretch of the file and moves it,
  * stretching the sound out to the notes either side to meet it. A chosen note's Drift and Formant (its character, apart
  * from its note) show at the top; with In key on, Correct Pitch, the arrows and drags land only on the song's key.
- * Voice layer makes another part from the take on a track of its own: a double, or a harmony in the song's key.
+ * Voice layer makes another part from the take on a track of its own: a double, or a harmony in the song's key. Play on
+ * puts its notes in a MIDI clip on a new instrument's track, so a hummed line plays on a piano, a bass or a synth.
  */
-export function PitchView({ songPath, file, offset, seconds, beat, songKey, width, tune, onTune, onLayer }: {
+export function PitchView({ songPath, file, offset, seconds, beat, songKey, width, tune, onTune, onLayer, onMelody }: {
   /** The song's key ("A minor"), for In key. */
   songKey: string;
   songPath: string; file: string; offset: number; seconds: number; width: number;
@@ -30,6 +31,8 @@ export function PitchView({ songPath, file, offset, seconds, beat, songKey, widt
   onTune: (next: Tune[] | undefined, tag: string) => void;
   /** Puts a copy of the clip, its notes moved for a layer, on a new track after this one. */
   onLayer?: (kind: LayerKind, tune: Tune[] | undefined) => void;
+  /** Puts the notes, as MIDI notes in the clip's beats, on a new track of an instrument after this one. */
+  onMelody?: (instrument: Instrument, notes: SongNote[]) => void;
 }) {
   const [found, setFound] = useState<PitchAnalysis | null | 'reading'>('reading');
   const [chosen, setChosen] = useState<number | null>(null);
@@ -142,6 +145,10 @@ export function PitchView({ songPath, file, offset, seconds, beat, songKey, widt
         {onLayer && (
           <Menu label="Voice layer" entries={LAYERS.map((l) => ({ label: l.name, detail: l.kind === 'double' || l.kind.startsWith('octave') ? l.detail : `${l.detail}, in ${songKey}`, run: () => onLayer(l.kind, layerTune(tune, whole, l.kind, keyPitches(songKey), bounds)) }))}
             trigger={<Button kind="quiet" title="Makes another part from this take, on a track of its own">Voice layer</Button>} />
+        )}
+        {onMelody && (
+          <Menu label="Play on" entries={INSTRUMENTS.filter((i) => i !== 'drums').map((i) => ({ label: INSTRUMENT_NAMES[i], run: () => onMelody(i, melodyNotes(whole, tune, offset, beat, seconds / beat)) }))}
+            trigger={<Button kind="quiet" title="Plays these notes on an instrument: a MIDI clip on a new track">Play on</Button>} />
         )}
       </div>
       <div className="studio-pitch-grid" ref={grid}>
