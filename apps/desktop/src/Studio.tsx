@@ -3055,7 +3055,15 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
   )}
   {detail === 'device' && benchFx && benchDevice ? (
     <StudioWorkbench device={benchDevice} builtIn={benchFx.kind !== 'device'} on={benchFx.on} color={track.color}
-      levelOf={(part) => (session.current ?? player.current)?.level?.(track.id, benchFx.id, part) ?? null} onClose={() => setBench(null)} />
+      levelOf={(part) => (session.current ?? player.current)?.level?.(track.id, benchFx.id, part) ?? null} onClose={() => setBench(null)}
+      onChange={benchFx.kind === 'device' ? (next) => setTrack(track.id, (t) => { const e = t.fx?.find((x) => x.id === benchFx.id); if (e?.kind === 'device') e.device = next; }, `bench:${benchFx.id}`) : undefined}
+      onCopy={() => setTrack(track.id, (t) => {
+        const at = t.fx?.findIndex((x) => x.id === benchFx.id) ?? -1;
+        const made = benchFx.kind === 'device' ? null : builtinDevice(benchFx);
+        if (at < 0 || !made || !t.fx) return;
+        const side = 'sidechain' in benchFx ? benchFx.sidechain : undefined;
+        t.fx[at] = { id: benchFx.id, kind: 'device', on: benchFx.on, device: made, ...(side ? { sidechain: side } : {}) };
+      })} />
   ) : detail === 'device' ? (
     <StudioDevice track={track} tempo={song.tempo} onNotesInOrder={(notes) => slicesClip(track.id, notes)} levelOf={(k) => mixSource()?.level?.(track.id, '@chain', k) ?? null} playing={playing} returns={song.returns ?? []} sources={song.tracks.filter((x) => x.id !== track.id).map((x) => ({ id: x.id, name: x.name }))} songPath={songs.page?.path ?? ''} songKey={song.key} proposed={proposedKeys} onOpen={(fx) => setBench({ track: track.id, fx })}
       plugins={pluginList.found} onAddPlugin={async (found) => {
