@@ -680,6 +680,8 @@
 .studio-generate-params > * { flex: 0 0 auto; }
 .studio-generate-chords { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--sp-2); }
 .studio-generate-voices { display: grid; grid-template-columns: repeat(4, max-content); align-items: center; gap: var(--sp-1) var(--sp-3); }
+.studio-transform-row { flex-wrap: wrap; row-gap: var(--sp-1); }
+.studio-transform-row .studio-generate-params { flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-3); max-height: none; overflow: visible; margin-left: var(--sp-2); }
 
 /* The MIDI Map panel (StudioMidiMap.tsx): learn a control for a setting, then each mapping's range. */
 .studio-midimap { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); min-height: 0; overflow-y: auto; }
@@ -696,6 +698,8 @@
 
 /* A plug-in effect's device (StudioPlugin.tsx): its maker, and a line when it isn't running (with Reload). */
 .studio-plugin-vendor { margin: 0; font-size: var(--fs-sm); color: var(--muted); }
+.studio-plugin-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); min-height: 0; }
+.studio-plugin-head:empty { display: none; }
 .studio-plugin-note { display: flex; align-items: center; gap: var(--sp-2); margin: 0; font-size: var(--fs-sm); color: var(--muted); }
 
 /* Multi-clip editing (Live 12, 10.8): a bar per track shown, in its colour, and the other tracks' notes in the roll. */
