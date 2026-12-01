@@ -37,20 +37,27 @@ const isUrl = (s: string) => /^https?:\/\/\S{3,}$/.test(s.trim());
 const gigabytes = (bytes: number) => `${Math.max(0.1, Math.round(bytes / 100_000_000) / 10)} GB`;
 
 /** Mobius's own sound add-on (crates/mobius-host/src/sound_local.rs): a one-time download of the sound program and
- *  model, its progress, and Stop. Says nothing when this computer has no build of it. */
-function SoundSetup({ onReady }: { onReady: () => void }) {
+ *  model (or, for loops, ACE-Step's models beside the same program), its progress, and Stop. Says nothing when this
+ *  computer has no build of it. */
+function SoundSetup({ kind, onReady }: { kind: MakeKind; onReady: () => void }) {
   const [status, setStatus] = useState<DeviceSoundStatus | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const music = window.mobius?.music;
+  const api = kind === 'loop'
+    ? { status: music?.loopStatus, setup: music?.loopSetup, cancel: music?.loopCancel, on: music?.onLoop }
+    : { status: music?.soundStatus, setup: music?.soundSetup, cancel: music?.soundCancel, on: music?.onSound };
+  const what = kind === 'loop' ? 'loops' : 'sounds';
   useEffect(() => {
     let live = true;
-    const fetch = () => void music?.soundStatus?.().then((r) => { if (live && r && 'state' in r) setStatus(r); }, () => {});
+    setStatus(null);
+    const fetch = () => void api.status?.().then((r) => { if (live && r && 'state' in r) setStatus(r); }, () => {});
     fetch();
-    const stop = music?.onSound?.((next) => { if (live) setStatus(next); });
+    const stop = api.on?.((next) => { if (live) setStatus(next); });
     // The download says how far it is when asked, so it is asked each second while on its way.
     const tick = window.setInterval(() => { if (live) fetch(); }, 1000);
     return () => { live = false; stop?.(); window.clearInterval(tick); };
-  }, [music]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the calls follow `kind`.
+  }, [music, kind]);
   useEffect(() => { if (status?.state === 'ready') onReady(); }, [status?.state, onReady]);
   if (!status?.available) return null;
   const answer = (r: DeviceSoundStatus | { ok: false; message: string } | undefined) => {
@@ -59,20 +66,20 @@ function SoundSetup({ onReady }: { onReady: () => void }) {
   };
   const failed = status.state === 'failed';
   return (
-    <div className="studio-make-device" data-testid="sound-device">
-      {status.state === 'downloading' && <progress max={status.total || 1} value={status.done ?? 0} aria-label="Downloading the sound add-on" />}
+    <div className="studio-make-device" data-testid={`${kind}-device`}>
+      {status.state === 'downloading' && <progress max={status.total || 1} value={status.done ?? 0} aria-label={`Downloading what makes ${what}`} />}
       <p className={failed ? 'field-error' : 'studio-make-note'} role={failed ? 'alert' : undefined} aria-live="polite">
         {status.state === 'downloading' ? `${gigabytes(status.done ?? 0)} of ${gigabytes(status.total ?? status.bytes)}`
-          : status.state === 'ready' ? 'Making sounds is set up on this computer.'
+          : status.state === 'ready' ? `Making ${what} is set up on this computer.`
           : failed ? (status.message ?? 'Setting up failed.')
-          : `Make sounds on this computer: a one-time download, and it needs ${status.needs}.`}
+          : `Make ${what} on this computer: a one-time download, and it needs ${status.needs}.`}
       </p>
       {problem && <p className="field-error" role="alert">{problem}</p>}
       <div className="studio-make-row">
         {(status.state === 'absent' || failed) && (
-          <Button onClick={() => { setProblem(null); void music?.soundSetup?.().then(answer, () => {}); }}>{failed ? 'Try again' : `Set up (${gigabytes(status.bytes)})`}</Button>
+          <Button onClick={() => { setProblem(null); void api.setup?.().then(answer, () => {}); }}>{failed ? 'Try again' : `Set up (${gigabytes(status.bytes)})`}</Button>
         )}
-        {status.state === 'downloading' && <Button kind="quiet" onClick={() => void music?.soundCancel?.()}>Stop</Button>}
+        {status.state === 'downloading' && <Button kind="quiet" onClick={() => void api.cancel?.()}>Stop</Button>}
       </div>
     </div>
   );
@@ -209,12 +216,10 @@ export function StudioMake({ songPath, songTime, made, targetName, onMade, onUse
         {note && <p className="studio-make-note" role="status">{note}</p>}
         {setup && (
           <div className="studio-make-setup">
+            <SoundSetup key={loop ? 'loop' : 'sound'} kind={loop ? 'loop' : 'sound'} onReady={ready} />
             {loop
-              ? <p className="studio-make-note">Run acestep.cpp’s <span className="studio-mono">ace-server</span> with ACE-Step 1.5 on this computer and give its address. Mobius’s own set-up for loops comes next.</p>
-              : <>
-                <SoundSetup onReady={ready} />
-                <p className="studio-make-note">Or run openmoss’s <span className="studio-mono">moss-tts-server</span> with MOSS-SoundEffect yourself and give its address.</p>
-              </>}
+              ? <p className="studio-make-note">Or run acestep.cpp’s <span className="studio-mono">ace-server</span> with ACE-Step 1.5 yourself and give its address.</p>
+              : <p className="studio-make-note">Or run openmoss’s <span className="studio-mono">moss-tts-server</span> with MOSS-SoundEffect yourself and give its address.</p>}
             <div className="studio-make-row">
               <TextField label={loop ? 'Loop server address' : 'Sound server address'} value={address} onChange={setAddress} error={address && !isUrl(address) ? 'An address starts with http:// or https://.' : undefined} />
               <Button kind="quiet" disabled={!isUrl(address)} onClick={() => void saveAddress()}>Save</Button>

@@ -367,6 +367,45 @@ test('MIDI effects go before the instrument: Chord and Scale added, set, dragged
   expect(fx(1)).toBeUndefined();
 });
 
+test('Scale and Pitch follow the song key, and the notes editor folds to the notes or to the scale (scale awareness)', async () => {
+  await start();
+  const device = await openDevice('Keys');
+  const midi = device.getByRole('region', { name: 'MIDI effects' });
+  type Fx = { kind: string; base?: number; notes?: number[]; follow?: boolean; scale?: { base: number; notes: number[] } };
+  const fx = () => (saved().tracks[0] as { midiFx?: Fx[] }).midiFx;
+  for (const name of [/^Scale/, /^Pitch/]) {
+    await midi.getByRole('button', { name: 'Add MIDI effect' }).click();
+    await shell().getByRole('menuitem', { name }).click();
+  }
+  await expect.poll(() => fx()?.map((e) => e.kind)).toEqual(['scale', 'pitch']);
+  // Following the key: Scale's own Base and Scale are the key's, and Pitch counts steps of the key's scale.
+  for (const box of await midi.getByRole('switch', { name: 'Follow key' }).all()) await box.click();
+  await expect.poll(() => fx()?.[1]?.scale).toEqual({ base: 9, notes: [0, 2, 3, 5, 7, 8, 10] });
+  await expect(midi.getByRole('combobox', { name: 'Base' })).toBeDisabled();
+  await expect(midi.getByRole('slider', { name: 'Pitch' })).toHaveAttribute('aria-valuetext', /step/);
+  // The song moves to D major; both follow.
+  await shell().getByRole('combobox', { name: 'Key' }).click();
+  await shell().getByRole('option', { name: 'D major', exact: true }).click();
+  await expect.poll(() => fx()?.[0]).toMatchObject({ base: 2, notes: [0, 2, 4, 5, 7, 9, 11], follow: true });
+  await expect.poll(() => fx()?.[1]?.scale?.base).toBe(2);
+  // Following no more, Pitch moves in semitones again.
+  await midi.getByRole('switch', { name: 'Follow key' }).nth(1).click();
+  await expect.poll(() => fx()?.[1]?.scale).toBeUndefined();
+
+  // Fold: Keys has notes on A3 and C4. Folded to notes, those two rows; to the scale (D major), its notes in every octave.
+  await shell().getByRole('radio', { name: 'Notes', exact: true }).click();
+  const roll = shell().getByRole('grid', { name: 'Notes of Keys' });
+  const rows = roll.getByRole('row');
+  await expect(rows).toHaveCount(49);
+  await shell().getByRole('button', { name: 'Fold', exact: true }).click();
+  await shell().getByRole('menuitemcheckbox', { name: /^Fold to notes/ }).click();
+  await expect(rows).toHaveCount(2);
+  await shell().getByRole('button', { name: 'Folded to notes' }).click();
+  await shell().getByRole('menuitemcheckbox', { name: /^Fold to scale/ }).click();
+  // D major from C2 to C6: seven notes in each of four octaves (C6 is not one), and C4, out of the key, stays.
+  await expect(rows).toHaveCount(28 + 1);
+});
+
 test('an Arpeggiator plays the notes held in a pattern: style, rate, transpose and hold set, kept in the song (Live 12, 30.1)', async () => {
   await start();
   const device = await openDevice('Keys');
@@ -1876,6 +1915,36 @@ test('Capture turns what was just played, without recording, into a clip: in Arr
   await expect.poll(() => (saved().tracks[0] as unknown as { slots?: ({ notes: { pitch: number }[] } | null)[] }).slots?.some((c) => c?.notes.some((n) => n.pitch === 64)) ?? false).toBe(false);
 });
 
+test('the notes editor shows another track’s notes beside the chosen one’s, and a press on one edits that track (multi-clip editing)', async () => {
+  fs.writeFileSync(file(), JSON.stringify({ ...SONG, tracks: [...SONG.tracks, BASS] }));
+  await start();
+  await resizeWindow(mobius!.app, 1600, 900);
+  await shell().getByRole('button', { name: 'Tracks', exact: true }).click();
+  await shell().getByRole('menuitemcheckbox', { name: 'Bass' }).or(shell().getByRole('menuitem', { name: 'Bass' })).click();
+  const roll = shell().getByRole('grid', { name: 'Notes of Keys' });
+  const bassNotes = roll.getByRole('button', { name: /^Bass: A2 at beat/ });
+  await expect(bassNotes).toHaveCount(4);
+  // Focus greys them; N turns it off, so they show in Bass's colour.
+  await expect(roll).toHaveAttribute('data-focus', 'true');
+  await roll.focus();
+  await shell().keyboard.press('n');
+  await expect(roll).not.toHaveAttribute('data-focus', 'true');
+  // The Keys notes are still the ones edited: their own notes, not Bass's.
+  await expect(roll.getByRole('button', { name: /^A3 at beat 1/ })).toHaveCount(1);
+  // A press on a Bass note edits Bass; Keys stays in view.
+  await bassNotes.first().dispatchEvent('pointerdown');
+  const bass = shell().getByRole('grid', { name: 'Notes of Bass' });
+  await expect(bass).toBeVisible();
+  await expect(bass.getByRole('button', { name: /^Keys: / })).toHaveCount(2);
+  const bar = shell().getByRole('group', { name: 'Tracks shown' });
+  await expect(bar.getByRole('button', { name: 'Keys', exact: true })).toBeVisible();
+  // Its bar goes back to Keys; × stops showing a track.
+  await bar.getByRole('button', { name: 'Keys', exact: true }).click();
+  await expect(shell().getByRole('grid', { name: 'Notes of Keys' })).toBeVisible();
+  await shell().getByRole('group', { name: 'Tracks shown' }).getByRole('button', { name: 'Stop showing Bass' }).click();
+  await expect(shell().getByRole('group', { name: 'Tracks shown' })).toHaveCount(0);
+});
+
 test('an audio clip in the Detail panel: Warp, its mode, and a Pitch heard only in a mode that keeps pitch', async () => {
   const take = { id: 'a1', start: 0, length: 4, name: 'Take', notes: [], audio: { file: 'Samples/take.wav' } };
   const VOX = { id: 't2', name: 'Vox', kind: 'audio', instrument: 'piano', volume: 0.8, pan: 0, muted: false, solo: false, color: 'teal', clips: [take] };
@@ -2633,6 +2702,24 @@ test('Make says when no sound server answers, and keeps the address given for on
   await address.fill('http://127.0.0.1:8090');
   await form.getByRole('button', { name: 'Save' }).click();
   await expect.poll(() => shell().evaluate(() => (window as unknown as { mobius: { preferences: { get: () => Promise<{ soundUrl: string }> } } }).mobius.preferences.get().then((p) => p.soundUrl))).toBe('http://127.0.0.1:8090');
+});
+
+test('Make says when no loop server answers, offers Mobius’s own set-up or an address, and keeps the address', async () => {
+  moreEnv = { MOBIUS_LOOP_URL: 'http://127.0.0.1:9' };
+  await start();
+  const lib = shell().locator('.studio-library');
+  await lib.getByRole('navigation', { name: 'Places' }).getByRole('button', { name: 'Make a sound from words' }).click();
+  await lib.getByRole('radiogroup', { name: 'Make' }).getByRole('radio', { name: 'Loop' }).click();
+  const form = lib.getByRole('form', { name: 'Make a loop' });
+  await form.getByRole('textbox', { name: 'Describe the loop' }).fill('warm rhodes chords');
+  await form.getByRole('button', { name: 'Make' }).click();
+  await expect(form.getByRole('status')).toHaveText('No loop server answered at http://127.0.0.1:9.');
+  // The loop add-on is asked how it is (on this test machine no build is published, so it offers none).
+  await expect.poll(() => shell().evaluate(() => (window as unknown as { mobius: { music: { loopStatus: () => Promise<{ needs: string }> } } }).mobius.music.loopStatus().then((s) => s.needs))).toBe('a graphics card with 6 GB or more');
+  await expect(form).toContainText('Or run acestep.cpp’s ace-server with ACE-Step 1.5 yourself');
+  await form.getByRole('textbox', { name: 'Loop server address' }).fill('http://127.0.0.1:8095');
+  await form.getByRole('button', { name: 'Save' }).click();
+  await expect.poll(() => shell().evaluate(() => (window as unknown as { mobius: { preferences: { get: () => Promise<{ loopUrl: string }> } } }).mobius.preferences.get().then((p) => p.loopUrl))).toBe('http://127.0.0.1:8095');
 });
 
 test('Make makes a loop in the song’s tempo, key and signature, cut to exactly its bars', async () => {

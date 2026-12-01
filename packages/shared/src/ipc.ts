@@ -1503,6 +1503,12 @@ export interface MobiusBridge {
     soundCancel?(): Promise<{ ok: boolean; message?: string }>;
     soundRemove?(): Promise<{ ok: boolean; message?: string }>;
     onSound?(listener: (status: DeviceSoundStatus) => void): () => void;
+    /** The same for loops: ACE-Step's models beside the sound add-on's program (its ace-server), through `onLoop`. */
+    loopStatus?(): Promise<DeviceSoundStatus | { ok: false; message: string }>;
+    loopSetup?(): Promise<DeviceSoundStatus | { ok: false; message: string }>;
+    loopCancel?(): Promise<{ ok: boolean; message?: string }>;
+    loopRemove?(): Promise<{ ok: boolean; message?: string }>;
+    onLoop?(listener: (status: DeviceSoundStatus) => void): () => void;
     renderStems?(path: string, name: string, song?: unknown, format?: string): Promise<{ ok: true; path: string; saved: string; files: { file: string; peakDb: number; over: boolean; clipped?: boolean }[] } | NotesFailure>;
     /** Where playback is, about 30 times a second while playing: each track's level and `master`'s, in dB. */
     onPosition(listener: (position: MusicPosition) => void): () => void;

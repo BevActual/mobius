@@ -90,7 +90,36 @@ pub enum RangeMode {
     Limit,
 }
 
-/// Pitch (30.5): every note moved `pitch` semitones (±128), then kept in `lowest` to `lowest + range` by `mode`.
+/// The song's scale a device follows (Live 12's "Use Current Scale"): its base (0 C to 11 B) and steps from it.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct KeyScale {
+    #[serde(default)]
+    pub base: i32,
+    #[serde(default = "major")]
+    pub notes: Vec<i32>,
+}
+
+/// `pitch` moved `degrees` steps along `scale`, from the scale's note at or below it.
+fn by_degrees(pitch: i32, degrees: i32, scale: &KeyScale) -> i32 {
+    let mut steps: Vec<i32> = scale.notes.iter().map(|n| n.rem_euclid(12)).collect();
+    steps.sort_unstable();
+    steps.dedup();
+    if steps.is_empty() {
+        return pitch + degrees;
+    }
+    let len = steps.len() as i32;
+    let base = scale.base.rem_euclid(12);
+    let (octave, at) = ((pitch - base).div_euclid(12), (pitch - base).rem_euclid(12));
+    let (octave, index) = match steps.iter().rposition(|&s| s <= at) {
+        Some(i) => (octave, i as i32),
+        None => (octave - 1, len - 1),
+    };
+    let target = octave * len + index + degrees;
+    base + target.div_euclid(len) * 12 + steps[target.rem_euclid(len) as usize]
+}
+
+/// Pitch (30.5): every note moved `pitch` semitones (±128), or, following the song's `scale`, `pitch` steps of it;
+/// then kept in `lowest` to `lowest + range` by `mode`.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Pitch {
@@ -104,6 +133,9 @@ pub struct Pitch {
     pub range: i32,
     #[serde(default)]
     pub mode: RangeMode,
+    /// Set when it follows the song's key: `pitch` counts steps of this scale.
+    #[serde(default)]
+    pub scale: Option<KeyScale>,
 }
 
 fn all_keys() -> i32 {
@@ -121,7 +153,8 @@ pub enum Sign {
 }
 
 /// Random (30.6): with `chance` (0 to 1) a note is moved by one of `choices` (1 to 24) steps of `interval` semitones
-/// (1 to 24), up, down or either by `sign`. `alt` takes the steps in turn rather than by chance of which.
+/// (1 to 24), up, down or either by `sign`. `alt` takes the steps in turn rather than by chance of which. Following
+/// the song's `scale`, `interval` counts steps of the scale, so every note it plays is in key.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Random {
@@ -137,6 +170,8 @@ pub struct Random {
     pub sign: Sign,
     #[serde(default)]
     pub alt: bool,
+    #[serde(default)]
+    pub scale: Option<KeyScale>,
 }
 
 fn one_u() -> u32 {
@@ -690,7 +725,13 @@ fn one(fx: &MidiFx, n: &Note, seconds_per_beat: f64, nth: usize) -> Vec<Note> {
             let scale = 2f64.powf(-l.key_scale.clamp(-1.0, 1.0) * (f64::from(n.pitch) - 60.0) / 24.0);
             vec![Note { length: (l.length.clamp(1.0 / 64.0, 64.0) * l.gate.clamp(0.01, 2.0) * scale).max(1.0 / 64.0), ..*n }]
         }
-        MidiFx::Pitch(p) => in_range(i32::from(n.pitch) + p.pitch.clamp(-128, 128), p.lowest, p.range, p.mode).map(|pitch| Note { pitch, ..*n }).into_iter().collect(),
+        MidiFx::Pitch(p) => {
+            let moved = match &p.scale {
+                Some(scale) => by_degrees(i32::from(n.pitch), p.pitch.clamp(-128, 128), scale),
+                None => i32::from(n.pitch) + p.pitch.clamp(-128, 128),
+            };
+            in_range(moved, p.lowest, p.range, p.mode).map(|pitch| Note { pitch, ..*n }).into_iter().collect()
+        }
         MidiFx::Random(r) => vec![Note { pitch: random(r, n, nth), ..*n }],
         MidiFx::Scale(s) => vec![Note { pitch: scaled(s, n.pitch), ..*n }],
         MidiFx::Velocity(v) => velocity(v, n).map(|velocity| Note { velocity, ..*n }).into_iter().collect(),
@@ -770,7 +811,12 @@ fn random(r: &Random, n: &Note, nth: usize) -> u8 {
         Sign::Sub => true,
         Sign::Bi => crate::groove::roll(n.pitch.wrapping_add(2), n.start + 0.25) < 0.5,
     };
-    (i32::from(n.pitch) + if down { -steps } else { steps }).clamp(0, 127) as u8
+    let steps = if down { -steps } else { steps };
+    match &r.scale {
+        Some(scale) => by_degrees(i32::from(n.pitch), steps, scale),
+        None => i32::from(n.pitch) + steps,
+    }
+    .clamp(0, 127) as u8
 }
 
 fn scaled(s: &Scale, pitch: u8) -> u8 {
@@ -895,6 +941,26 @@ mod tests {
         assert_eq!(pitches(&apply(&a_minor, &[note(61, 0.0, 0.8), note(66, 1.0, 0.8), note(68, 2.0, 0.8), note(69, 3.0, 0.8)], 0.5, 16.0)), vec![60, 65, 67, 69]);
         let up = fx(r#"[{"kind":"scale","base":0,"transpose":7,"lowest":60,"range":12}]"#);
         assert_eq!(pitches(&apply(&up, &[note(59, 0.0, 0.8), note(61, 1.0, 0.8)], 0.5, 16.0)), vec![59, 67]);
+    }
+
+    #[test]
+    fn pitch_and_random_following_the_songs_key_move_notes_in_steps_of_its_scale() {
+        // C major: two steps up from C is E, from B is D; down one from C is B; an F# is taken as F first.
+        let c = KeyScale { base: 0, notes: vec![0, 2, 4, 5, 7, 9, 11] };
+        assert_eq!(by_degrees(60, 2, &c), 64);
+        assert_eq!(by_degrees(71, 2, &c), 74);
+        assert_eq!(by_degrees(60, -1, &c), 59);
+        assert_eq!(by_degrees(66, 1, &c), 67);
+        // A minor's base is A: a seventh step from A is the G above, then the octave.
+        let a_minor = KeyScale { base: 9, notes: vec![0, 2, 3, 5, 7, 8, 10] };
+        assert_eq!(by_degrees(57, 6, &a_minor), 67);
+        assert_eq!(by_degrees(57, 7, &a_minor), 69);
+        let up = fx(r#"[{"kind":"pitch","pitch":2,"scale":{"base":0,"notes":[0,2,4,5,7,9,11]}}]"#);
+        assert_eq!(pitches(&apply(&up, &[note(60, 0.0, 0.8), note(64, 1.0, 0.8), note(71, 2.0, 0.8)], 0.5, 16.0)), vec![64, 67, 74]);
+        // Random in key: every note it plays is in C major.
+        let notes: Vec<Note> = (0..32).map(|k| note(60, f64::from(k) * 0.5, 0.8)).collect();
+        let r = fx(r#"[{"kind":"random","chance":1,"choices":4,"interval":1,"sign":"bi","scale":{"base":0,"notes":[0,2,4,5,7,9,11]}}]"#);
+        assert!(apply(&r, &notes, 0.5, 16.0).iter().all(|n| [0, 2, 4, 5, 7, 9, 11].contains(&(n.pitch % 12))));
     }
 
     #[test]
