@@ -178,6 +178,14 @@ fn put_model(s: &Setup, name: &str, bytes: usize) -> String {
 fn reachable(port: u16) -> bool {
     TcpStream::connect_timeout(&format!("127.0.0.1:{port}").parse().unwrap(), Duration::from_millis(300)).is_ok()
 }
+/// Whether the port stops answering within five seconds. A stopped server's port takes a moment to close, longer on a
+/// busy runner, so a fixed short wait is not enough.
+fn closes(port: u16) -> bool {
+    (0..50).any(|_| {
+        std::thread::sleep(Duration::from_millis(100));
+        !reachable(port)
+    })
+}
 fn port_of(base_url: &str) -> u16 {
     base_url.rsplit(':').next().unwrap().trim_end_matches("/v1").parse().unwrap()
 }
@@ -312,12 +320,11 @@ fn starting_another_model_replaces_the_one_running() {
     d.wait_status(2, "ready");
     let second = port_of(d.call(3, "models.start", json!({ "id": b }))["result"]["base_url"].as_str().unwrap());
     d.wait_status(4, "ready");
-    std::thread::sleep(Duration::from_millis(300));
-    assert!(!reachable(first), "the old one was stopped");
+    assert_ne!(first, second, "each server has a port of its own");
+    assert!(closes(first), "the old one was stopped");
     assert!(reachable(second));
     d.finish();
-    std::thread::sleep(Duration::from_millis(300));
-    assert!(!reachable(second), "and closing the daemon stops the last one");
+    assert!(closes(second), "and closing the daemon stops the last one");
 }
 
 #[test]
@@ -347,13 +354,8 @@ fn a_server_left_behind_by_a_killed_daemon_is_cleaned_up_by_the_next_one() {
     assert!(reachable(port), "killing the daemon leaves the server running: that is the problem");
     let mut second = Daemon::start(&args(&s, "http://127.0.0.1:1"));
     second.call(3, "core.ping", json!({}));
-    // The new daemon kills it as it starts; the system takes a moment to end it and free its port, longer on a busy
-    // runner, so this waits up to five seconds rather than a fixed 400 ms (which CI once missed).
-    let gone = (0..50).any(|_| {
-        std::thread::sleep(Duration::from_millis(100));
-        !reachable(port)
-    });
-    assert!(gone, "the new daemon stopped it");
+    // The new daemon kills it as it starts; the system takes a moment to end it and free its port.
+    assert!(closes(port), "the new daemon stopped it");
     second.finish();
     let _ = Path::new(&s.dir);
 }
