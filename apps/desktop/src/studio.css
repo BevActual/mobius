@@ -626,6 +626,12 @@
 .studio-ab-switch:focus-visible { outline: var(--focus-w) solid var(--ink); outline-offset: var(--hairline-w); }
 
 /* A device's presets: factory, then yours, the matching one ticked; a name to save the settings shown under. */
+/* The preset a device is on, in its head: the device's name keeps its room (up to half), the preset's name gives way first. */
+.ui-device-head:has(.studio-preset-trigger) .ui-device-title { flex: 0 0 auto; max-width: 50%; }
+.ui-device-actions:has(.studio-preset-trigger) { flex: 1 1 auto; justify-content: flex-end; min-width: 0; }
+.ui-device-actions:has(.studio-preset-trigger) > * { flex: none; }
+.ui-device-actions > .studio-preset-trigger { flex: 0 1 auto; min-width: 0; max-width: calc(var(--sp-4) * 9); padding-inline: var(--sp-1) var(--sp-2); color: var(--muted); font-size: var(--fs-sm); }
+.studio-preset-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .studio-presets { width: calc(var(--card-w) - var(--sp-4)); max-height: min(70vh, var(--available-height, 70vh)); overflow-y: auto; }
 .studio-preset-list { display: grid; margin: 0; padding: 0; list-style: none; }
 .studio-preset { display: flex; align-items: center; gap: var(--sp-1); }

@@ -1,10 +1,12 @@
 import { Button, DeviceChain, DeviceFrame, IconButton, Knob, Menu, ParamGrid, Select, Switch } from './ui';
 import { ARP_STYLE_NAMES, ARP_STYLES, MAX_MIDI_EFFECTS, MIDI_EFFECT_DETAILS, MIDI_EFFECT_KINDS, MIDI_EFFECT_NAMES, SCALES, newMidiEffect, pitchClassName, scaleNameOf, type MidiEffect } from './midi-effects';
 import { noteName, type Track } from './song-format';
+import { PresetPicker } from './StudioPresets';
+import { applyMidiPreset, midiDevice, midiSettings, MIDI_PRESETS } from './studio-presets';
 
 /**
  * A track's MIDI effects in its Device View (Live 12 manual, 30), before its instrument as the notes go: each a device
- * with its switch, grip and Remove, and Add MIDI effect after them.
+ * with its switch, grip, presets and Remove, and Add MIDI effect after them.
  */
 
 const X = <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 6l8 8M14 6l-8 8" /></svg>;
@@ -181,7 +183,10 @@ export function MidiEffectsChain({ track, songKey, onTrack, folded, onFold }: {
             return (
               <DeviceFrame key={i} className={`studio-midi studio-midi-${e.kind}`} title={name} index={i} on={e.on} onToggle={(on) => edit(i)((x) => { x.on = on; }, 'on')}
                 collapsed={folded.has(`${track.id}:midi${i}`)} onCollapse={onFold(`${track.id}:midi${i}`)} onRemove={remove}
-                actions={<IconButton label={`Remove ${name}`} icon={X} onClick={remove} />}>
+                actions={<>
+                  <PresetPicker name={name} device={midiDevice(e.kind)} factory={MIDI_PRESETS[e.kind]} current={midiSettings(e)} onApply={(p) => edit(i)((x) => applyMidiPreset(x, p.settings), 'preset')} />
+                  <IconButton label={`Remove ${name}`} icon={X} onClick={remove} />
+                </>}>
                 <div className="studio-fx-body"><Controls effect={e} set={edit(i)} /></div>
               </DeviceFrame>
             );

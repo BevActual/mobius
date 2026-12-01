@@ -746,6 +746,8 @@ test('a device has factory presets and keeps yours: the matching one ticked, sav
   const presets = shell().getByRole('dialog', { name: 'Reverb presets' });
   await presets.getByRole('button', { name: 'Hall' }).click();
   await expect.poll(reverb).toMatchObject({ size: 3.5, damp: 0.4, mix: 0.3 });
+  // The device's head shows the preset it is on.
+  await expect(device.getByRole('listitem', { name: 'Reverb' }).getByRole('button', { name: 'Reverb presets: Hall' })).toContainText('Hall');
   // Opened again, Hall is ticked; the settings are saved as one of yours, which goes on another Reverb too.
   await device.getByRole('listitem', { name: 'Reverb' }).getByRole('button', { name: 'Reverb presets' }).click();
   await expect(presets.getByRole('button', { name: 'Hall' })).toHaveAttribute('aria-pressed', 'true');
@@ -761,6 +763,28 @@ test('a device has factory presets and keeps yours: the matching one ticked, sav
   await device.locator('.studio-instrument').getByRole('button', { name: 'Mallet presets' }).click();
   await shell().getByRole('dialog', { name: 'Mallet presets' }).getByRole('button', { name: 'Glass Bell' }).click();
   await expect.poll(() => (saved().tracks[0] as { mallet?: unknown }).mallet).toMatchObject({ resonator: 'bell', decay: 6 });
+});
+
+test('a MIDI effect has presets too: a Chord set to a Minor Seventh by name, its head showing it until a setting changes (Live 12, 30)', async () => {
+  await start();
+  const device = await openDevice('Keys');
+  const midi = device.getByRole('region', { name: 'MIDI effects' });
+  const chord = () => (saved().tracks[0] as { midiFx?: { shifts?: { shift: number }[]; strum?: number }[] }).midiFx?.[0];
+  await midi.getByRole('button', { name: 'Add MIDI effect' }).click();
+  await shell().getByRole('menuitem', { name: /^Chord/ }).click();
+  // A new Chord is a major triad, and its head says so.
+  const head = midi.getByRole('listitem', { name: 'Chord' });
+  await expect(head.getByRole('button', { name: 'Chord presets: Major Triad' })).toBeVisible();
+  await head.getByRole('button', { name: 'Chord presets' }).click();
+  const presets = shell().getByRole('dialog', { name: 'Chord presets' });
+  await presets.getByRole('button', { name: 'Minor Seventh' }).click();
+  await expect.poll(() => chord()?.shifts?.map((x) => x.shift)).toEqual([3, 7, 10]);
+  await expect(head.getByRole('button', { name: 'Chord presets: Minor Seventh' })).toBeVisible();
+  // Changed, it is no preset's: the head shows only the presets button.
+  await midi.getByRole('slider', { name: 'Strum' }).focus();
+  await shell().keyboard.press('ArrowUp');
+  await expect.poll(() => chord()?.strum).not.toBe(0);
+  await expect(head.getByRole('button', { name: 'Chord presets', exact: true })).toBeVisible();
 });
 
 test('devices cut, copy, paste and duplicate from a chosen title, and paste onto another track (Live 12, 23.2)', async () => {

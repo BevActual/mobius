@@ -23,12 +23,13 @@ const CHECK = <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 
 
 /**
  * A device's presets (Live 12, 5.1 and 23.2): its factory presets and yours, the one its settings match ticked, and the
- * settings shown saved under a name. Opens from the preset button in the device's head.
+ * settings shown saved under a name. Opens from the preset button in the device's head, which shows the name of the
+ * preset the settings match (as Live's device title bar does), and only the icon once they are changed.
  */
 export function PresetPicker({ name, device, factory, current, onApply, children }: {
   /** The device's name ("Reverb"). */
   name: string;
-  /** Its preset key: `fx:<kind>` or `instrument:<instrument>`. */
+  /** Its preset key: `fx:<kind>`, `instrument:<instrument>` or `midi:<kind>`. */
   device: string;
   factory: readonly Preset[];
   /** Its settings now, to tick the preset they match and to save. */
@@ -41,6 +42,8 @@ export function PresetPicker({ name, device, factory, current, onApply, children
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState('');
   const defaults = defaultsOf(device);
+  const chosen = [...factory, ...mine].find((p) => matches(current, p, defaults));
+  const icon = <svg viewBox="0 0 20 20" aria-hidden="true"><path d={PRESET_ICON} /></svg>;
   const row = (p: Preset) => {
     const on = matches(current, p, defaults);
     return (
@@ -59,7 +62,9 @@ export function PresetPicker({ name, device, factory, current, onApply, children
   };
   return (
     <Popover label={`${name} presets`} open={open} onOpenChange={setOpen} align="end" className="studio-presets"
-      trigger={<IconButton label={`${name} presets`} icon={<svg viewBox="0 0 20 20" aria-hidden="true"><path d={PRESET_ICON} /></svg>} />}>
+      trigger={chosen
+        ? <Button kind="quiet" className="studio-preset-trigger" icon={icon} aria-label={`${name} presets: ${chosen.name}`} title={`${name} presets: ${chosen.name}`}><span className="studio-preset-name">{chosen.name}</span></Button>
+        : <IconButton label={`${name} presets`} icon={icon} />}>
       <PopoverTitle>{name} presets</PopoverTitle>
       <ul className="studio-preset-list" aria-label={`${name} factory presets`}>{factory.map(row)}</ul>
       {mine.length > 0 && <>
