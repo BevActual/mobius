@@ -240,7 +240,7 @@ what Live does, which pages were read, and what Music copies, adapts or skips, a
 
 ### Not for Mobius (for now)
 
-- Max for Live. Workbench devices are Music's answer: devices as files that Mobius can draft, and that can be edited in the Workbench itself (add parts, cable them, rename them, set them, choose which settings show as knobs on the track; a built-in effect is edited as a copy).
+- Max for Live. Workbench devices are Music's answer: devices as files that Mobius can draft, and that can be edited in the Workbench itself (add parts, cable them, rename them, set them, choose which settings show as knobs on the track; a built-in effect is edited as a copy). Notes devices do the same for MIDI effects: transpose, velocity, length, later, echo, chance, keep, scale, random and a wave, wired in the Workbench.
 - VST3, AU and CLAP plug-ins: planned in `docs/design/plugins.md` (CLAP first through clack-host, each plug-in in a process of its own).
 - Ableton Link, CV and hardware sync. Possible with the native engine; later, as they are rare for people new to Music.
 - Push-style hardware integration. Generic MIDI mapping covers the common case.

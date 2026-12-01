@@ -5,7 +5,7 @@ import {
   type Effect, type EffectKind, type Instrument, type Track,
 } from './song-format';
 import { hasAb, settingsOf } from './studio-ab';
-import { MIDI_EFFECT_KINDS, SCALES, newMidiEffect, readMidiEffects, type MidiEffect, type MidiEffectKind } from './midi-effects';
+import { MIDI_EFFECT_KINDS, SCALES, newMidiEffect, readMidiEffects, type BuiltinMidiEffect, type MidiEffect, type MidiEffectKind } from './midi-effects';
 
 /**
  * Device presets (Live 12 manual, 5.1 "Using the Browser" and 23.2 "Using the Device View": a device's presets are
@@ -206,12 +206,12 @@ const midiKind = (device: string): MidiEffectKind | null => {
 export const midiDevice = (kind: MidiEffectKind) => `midi:${kind}`;
 
 /** A MIDI effect's settings, as its presets keep them. */
-export function midiSettings(e: MidiEffect): Settings {
+export function midiSettings(e: BuiltinMidiEffect): Settings {
   return Object.fromEntries(Object.entries(e).filter(([k]) => !midiKept(e.kind, k)).map(([k, v]) => [k, Array.isArray(v) ? v.map((x: unknown) => (x && typeof x === 'object' ? { ...x } : x)) : v])) as Settings;
 }
 
 /** Puts a preset on a MIDI effect, from its defaults; its switch (and a Scale's base note) stay. */
-export function applyMidiPreset(e: MidiEffect, settings: Settings): void {
+export function applyMidiPreset(e: BuiltinMidiEffect, settings: Settings): void {
   Object.assign(e, defaultsOf(midiDevice(e.kind)), readSettings(midiDevice(e.kind), settings));
 }
 
@@ -260,7 +260,7 @@ export function readSettings(device: string, v: unknown): Settings {
   if (kind) {
     // A MIDI effect reads its settings as a song file does (midi-effects.ts), then keeps the ones the preset names.
     const read = readMidiEffects([{ ...at, kind }])?.[0];
-    return read ? Object.fromEntries(Object.entries(midiSettings(read)).filter(([k]) => k in at)) : {};
+    return read && read.kind !== 'device' ? Object.fromEntries(Object.entries(midiSettings(read)).filter(([k]) => k in at)) : {};
   }
   const shape = shapeOf(device);
   const out: Settings = {};

@@ -102,3 +102,35 @@ describe('a device in a song', () => {
     expect(soundChanges(was, now)).toEqual([{ key: 'fx:fx2', text: 'changed Tape Delay’s parts' }]);
   });
 });
+
+describe('notes devices', () => {
+  const FIFTHS = {
+    name: 'Fifths', for: 'notes',
+    parts: [{ id: 'in', kind: 'input' }, { id: 'up', kind: 'transpose', shift: 7 }, { id: 'w', kind: 'wave', depth: 2 }, { id: 'out', kind: 'output' }],
+    cables: [['in', 'out'], ['in', 'up'], ['up', 'out'], ['w', 'up.shift']],
+    controls: [{ label: 'Shift', part: 'up', param: 'shift' }],
+  };
+  const notesSong = (midiFx: unknown[]) => JSON.stringify({ version: 1, tempo: 100, key: 'A minor', bars: 1, tracks: [{ id: 't1', name: 'Keys', instrument: 'piano', notes: [], midiFx }] });
+  it('take only the parts for notes, and a sound device only the parts for sound', () => {
+    const r = parseDevice(FIFTHS);
+    if (!('device' in r)) throw new Error(r.error);
+    expect(r.device.for).toBe('notes');
+    expect(r.device.parts[2]).toMatchObject({ kind: 'wave', rate: 4, depth: 2, shape: 'sine' });
+    expect(parseDevice({ ...FIFTHS, parts: [...FIFTHS.parts, { id: 'f', kind: 'filter' }] })).toMatchObject({ error: expect.stringContaining('“filter”, which is not a kind of part for notes') });
+    expect(parseDevice({ ...FIFTHS, for: undefined })).toMatchObject({ error: expect.stringContaining('“transpose”, which is not a kind of part') });
+  });
+  it('refuse a loop, even through a later part, and a wave cabled into notes', () => {
+    const loop = { ...FIFTHS, parts: [...FIFTHS.parts, { id: 'l', kind: 'later' }], cables: [['in', 'up'], ['up', 'l'], ['l', 'up'], ['up', 'out']] };
+    expect(parseDevice(loop)).toEqual({ error: 'Fifths has a loop (up → l → up); notes can’t go round, so use an echo part to repeat them' });
+    expect(parseDevice({ ...FIFTHS, cables: [['in', 'out'], ['w', 'up']] })).toMatchObject({ error: expect.stringContaining('the wave “w” goes to a setting') });
+  });
+  it('sit in a track’s MIDI effects, written back as read; one that breaks a rule refuses the song', () => {
+    const r = parseSong(notesSong([{ kind: 'scale', base: 9 }, { kind: 'device', device: FIFTHS }]));
+    if (!('song' in r)) throw new Error(r.error);
+    const fx = r.song.tracks[0]!.midiFx!;
+    expect(fx[1]).toMatchObject({ kind: 'device', on: true, device: { name: 'Fifths', for: 'notes' } });
+    const again = parseSong(writeSong(r.song));
+    expect('song' in again && again.song.tracks[0]!.midiFx).toEqual(fx);
+    expect(parseSong(notesSong([{ kind: 'device', device: { ...FIFTHS, cables: [['in', 'nowhere']] } }]))).toEqual({ error: 'Track “Keys”, MIDI effect 1: Fifths: a cable goes to “nowhere”, which is not a part' });
+  });
+});

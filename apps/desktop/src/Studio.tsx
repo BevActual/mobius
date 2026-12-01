@@ -37,7 +37,7 @@ import { StudioWorkbench } from './StudioBench';
 import { effectName, recordOver, duplicateClip as duplicateArrange, followScroll, moveClip, resizeClip, toggleClipLoop, setClipLoop, scaleClipLoop, GRIDS, deviceSettingText, notesDiffer, soundChanges, recordedNote, joinNotes, splitNotes, keyboardDrum, keyboardPitch, nudgeKeyVelocity, spellIn, scaleRows, stepOctave, addNote, clipsOf, setStep, stepCells, effectText, eqBands, eqFromBand, type EqEffect, cycleOf, duplicateNotes, nudgeVelocity, isBlack, moveNotes, notesIn, pasteNotes, position, quantizeNotes, removeNotes, setVelocity, setChance, setStepExtra, setRowStep, setRowStepExtra, setRowLength, ROW_LENGTH_MIN, stepsPerBar, stepMark, stepNotes, snap, soundText, kitText, panText, stretchNotes, type Cycle, type Picked } from './studio-view';
 import { secondsAt, setTempoLine, tempoAt, tempoChanges, tempoLine, TEMPO_MAX, TEMPO_MIN } from './studio-tempo';
 import { type AutoChoice, stackTargets, autoChoices, envelopeChoices, fromLane, laneEmpty, override, overrideEffect, reEnable, setAuto, setEnvelope, setUnlinked, toLane } from './studio-auto';
-import { MIDI_EFFECT_NAMES, followKey } from './midi-effects';
+import { MIDI_EFFECT_NAMES, followKey, midiEffectName } from './midi-effects';
 import { ROLL_FOLDS, foldedRows, type RollFold } from './studio-fold';
 import { DeviceOverview, type OverviewDevice } from './StudioDeviceOverview';
 import { useChainMeters } from './StudioChainMeters';
@@ -1070,7 +1070,7 @@ export function StudioDevice({ track, tempo = 120, onNotesInOrder, onTrack, onOp
   const instrumentName = track.kind === 'sampler' ? 'Sampler' : plugged ? plugged.plugin.name || plugged.plugin.id : INSTRUMENT_NAMES[track.instrument];
   // Every device in the order shown, with the key it folds by, for the overview above the chain.
   const listed: (OverviewDevice & { key: string })[] = [
-    ...(track.kind !== 'audio' ? (track.midiFx ?? []).map((e, i) => ({ name: MIDI_EFFECT_NAMES[e.kind], on: e.on, group: 'midi' as const, key: `${track.id}:midi${i}` })) : []),
+    ...(track.kind !== 'audio' ? (track.midiFx ?? []).map((e, i) => ({ name: midiEffectName(e), on: e.on, group: 'midi' as const, key: `${track.id}:midi${i}` })) : []),
     ...(track.kind === 'audio' ? [] : [{ name: instrumentName, on: track.instrumentOn !== false, group: 'instrument' as const, key: `${track.id}:instrument` }]),
     ...(track.stack ? [{ name: 'Instrument Stack', on: track.instrumentOn !== false, group: 'instrument' as const, key: `${track.id}:stack` }] : []),
     ...fx.map((e) => ({ name: effectName(e), on: e.on, group: 'audio' as const, key: `${track.id}:${e.id}` })),
@@ -1096,7 +1096,7 @@ export function StudioDevice({ track, tempo = 120, onNotesInOrder, onTrack, onOp
       {track.frozen && <p className="studio-dev-note studio-dev-frozen" role="status">Frozen: this track plays its render. Unfreeze it from its menu to change its sound.</p>}
       <div className="studio-dev-lock" inert={!!track.frozen} data-frozen={track.frozen ? true : undefined}>
       {/* Its MIDI effects first, as the notes go through them before the instrument (Live 12, 30). */}
-      {track.kind !== 'audio' && <MidiEffectsChain track={track} songKey={songKey} onTrack={onTrack} folded={folded} onFold={fold} />}
+      {track.kind !== 'audio' && <MidiEffectsChain track={track} songKey={songKey} onTrack={onTrack} folded={folded} onFold={fold} onOpen={onOpen ? (i) => onOpen(`midi:${i}`) : undefined} openButton={(name, open) => <BenchButton name={name} onOpen={open} />} />}
       {/* Then the instrument, as sound flows: its switch bypasses it alone, as each effect's does (M mutes the track). */}
       <DeviceFrame className="studio-instrument" title={instrumentName} index={0} meter={levelOf && fx.length > 0 && !track.stack ? meter('@in') : undefined} on={track.instrumentOn !== false} onToggle={(on) => onTrack((t) => { if (on) delete t.instrumentOn; else t.instrumentOn = false; })}
         collapsed={folded.has(`${track.id}:instrument`)} onCollapse={fold(`${track.id}:instrument`)}
@@ -2009,6 +2009,13 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
   const setSignature = (beats: number, unit: number) => change((s) => { if (beats === 4 && unit === 4) delete s.signature; else s.signature = [beats, unit]; }, 'signature');
   // The Workbench shows its effect while that track stays chosen and the effect is still on it.
   const benchFx = bench && track && bench.track === track.id ? track.fx?.find((e): e is Exclude<Effect, StackEffect | PluginEffect> => e.id === bench.fx && e.kind !== 'stack' && e.kind !== 'plugin') ?? null : null;
+  // A notes device in the track's MIDI effects, opened as `midi:<place in the chain>`.
+  const benchMidi = (() => {
+    if (!bench || !track || bench.track !== track.id || !bench.fx.startsWith('midi:')) return null;
+    const at = Number(bench.fx.slice(5));
+    const e = track.midiFx?.[at];
+    return e?.kind === 'device' ? { at, effect: e } : null;
+  })();
   // The device the Workbench draws: the song's own, or the parts a built-in effect is made of (none for those it can't draw yet).
   const benchDevice = benchFx ? (benchFx.kind === 'device' ? benchFx.device : builtinDevice(benchFx)) : null;
   // In the Session view the bottom area edits the chosen clip, which goes round on its own length.
@@ -2999,7 +3006,10 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
       span={arrClip ? firstPass(arrClip).to - firstPass(arrClip).from : span} songKey={song.key} drums={drums}
       onSet={(n) => setNotes(() => n, 'generate')} onClose={() => setGenerating(false)} />
   )}
-  {detail === 'device' && benchFx && benchDevice ? (
+  {detail === 'device' && benchMidi ? (
+    <StudioWorkbench device={benchMidi.effect.device} builtIn={false} on={benchMidi.effect.on} color={track.color} levelOf={() => null} onClose={() => setBench(null)}
+      onChange={(next) => setTrack(track.id, (t) => { const e = t.midiFx?.[benchMidi.at]; if (e?.kind === 'device') e.device = next; }, `bench:midi${benchMidi.at}`)} />
+  ) : detail === 'device' && benchFx && benchDevice ? (
     <StudioWorkbench device={benchDevice} builtIn={benchFx.kind !== 'device'} on={benchFx.on} color={track.color}
       levelOf={(part) => (session.current ?? player.current)?.level?.(track.id, benchFx.id, part) ?? null} onClose={() => setBench(null)}
       onChange={benchFx.kind === 'device' ? (next) => setTrack(track.id, (t) => { const e = t.fx?.find((x) => x.id === benchFx.id); if (e?.kind === 'device') e.device = next; }, `bench:${benchFx.id}`) : undefined}

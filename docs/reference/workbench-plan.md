@@ -113,6 +113,11 @@ One Music PR at a time, as always.
    sidebar.
 4. **Mobius drafts devices.** Dashed parts with reasons, Try another, and the demo moment.
 
+5. **Notes devices.** A device `"for": "notes"` sits in a track's MIDI effects and its parts take notes in and send
+   notes on (transpose, velocity, length, later, echo, chance, keep, scale, random, and a wave that moves their
+   settings along the song). The engine works it out as the song loads (`crates/mobius-audio/src/notedev.rs`), one note
+   at a time, so the notes as written stay in the song. Built from Add MIDI effect, Notes Device.
+
 Later, not planned yet: instruments built in Workbench (a part per note, which needs voice handling), sharing devices
 through Abilities, and Agents taking up the canvas for its steps.
 
