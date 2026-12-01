@@ -497,7 +497,16 @@ export const MAX_TUNE = 4000;
  * attack/decay/sustain/release, and goes round from `loopStart` when `loop`; One-Shot plays it through (or until the key
  * lifts, with `gate`), faded in and out by `fadeIn` and `fadeOut` seconds. A sampler track's sound, or a drum pad's.
  */
-export interface SamplerSound { file: string; mode?: 'classic' | 'oneshot'; root?: number; gainDb?: number; start?: number; end?: number; loop?: boolean; loopStart?: number; gate?: boolean; fadeIn?: number; fadeOut?: number }
+/** How a slicing sampler's slices were placed (Live 12, 36.8.3 Slice By): at hits, beat divisions, equal parts, or by hand. */
+export type SliceBy = 'transient' | 'beat' | 'region' | 'manual';
+export type SlicePlayback = 'mono' | 'poly' | 'thru';
+export interface SamplerSound { file: string; mode?: 'classic' | 'oneshot' | 'slice'; /** Slicing: where each slice starts, seconds of the file, in order; slice n plays from note 36 + n (C1 up). */ slices?: number[]; sliceBy?: SliceBy; /** Slice By Transient: 0 to 1, more slices higher. */ sensitivity?: number; /** Slice By Beat: the division in beats (0.25 a sixteenth). */ division?: number; /** Slice By Region: how many equal parts. */ regions?: number; playback?: SlicePlayback; root?: number; gainDb?: number; start?: number; end?: number; loop?: boolean; loopStart?: number; gate?: boolean; fadeIn?: number; fadeOut?: number }
+
+/** The most slices a sampler has, as Simpler's 64 pads; the first plays from C1 (MIDI 36). */
+export const MAX_SLICES = 64;
+export const FIRST_SLICE = 36;
+/** Slice By Beat's divisions, in beats: a 1/32 note to four bars of 4/4. */
+export const SLICE_DIVISIONS: readonly number[] = [0.125, 0.25, 0.5, 1, 2, 4, 8, 16];
 
 /** A sampler's sound from a file, or undefined when it names none. */
 export function readSampler(v: unknown): SamplerSound | undefined {
@@ -505,7 +514,15 @@ export function readSampler(v: unknown): SamplerSound | undefined {
   if (typeof a.file !== 'string' || !a.file.trim()) return undefined;
   const out: SamplerSound = { file: a.file.slice(0, 400) };
   const secs = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) && x >= 0 ? Math.min(x, 24 * 3600) : undefined);
-  if (a.mode === 'oneshot') out.mode = 'oneshot';
+  if (a.mode === 'oneshot' || a.mode === 'slice') out.mode = a.mode;
+  if (out.mode === 'slice') {
+    if (Array.isArray(a.slices)) out.slices = [...new Set(a.slices.filter((x): x is number => typeof x === 'number' && Number.isFinite(x) && x >= 0).map((x) => Math.round(Math.min(x, 24 * 3600) * 1e5) / 1e5))].sort((x, y) => x - y).slice(0, MAX_SLICES);
+    if (a.sliceBy === 'transient' || a.sliceBy === 'beat' || a.sliceBy === 'region' || a.sliceBy === 'manual') out.sliceBy = a.sliceBy;
+    if (typeof a.sensitivity === 'number' && Number.isFinite(a.sensitivity)) out.sensitivity = num(a.sensitivity, 0.5, 0, 1);
+    if (typeof a.division === 'number' && SLICE_DIVISIONS.includes(a.division)) out.division = a.division;
+    if (typeof a.regions === 'number' && Number.isFinite(a.regions)) out.regions = Math.round(num(a.regions, 8, 1, MAX_SLICES));
+    if (a.playback === 'poly' || a.playback === 'thru') out.playback = a.playback;
+  }
   if (typeof a.root === 'number' && Number.isFinite(a.root) && Math.round(a.root) !== 60) out.root = Math.round(num(a.root, 60, 0, 127));
   if (typeof a.gainDb === 'number' && Number.isFinite(a.gainDb) && a.gainDb !== 0) out.gainDb = num(a.gainDb, 0, -70, 24);
   for (const k of ['start', 'end', 'loopStart', 'fadeIn', 'fadeOut'] as const) { const t = secs(a[k]); if (t !== undefined && (t > 0 || k === 'end')) out[k] = t; }

@@ -2458,6 +2458,43 @@ function wav(seconds: number): Buffer {
   return b;
 }
 
+test('a Sampler in Slicing mode cuts its sample at its hits or into parts, and a clip plays the slices back in order', async () => {
+  // Two seconds of a drum hit every quarter second (16-bit mono at 48 kHz): eight hits.
+  const rate = 48_000, n = 2 * rate;
+  const beat = Buffer.alloc(44 + n * 2);
+  beat.write('RIFF', 0); beat.writeUInt32LE(36 + n * 2, 4); beat.write('WAVE', 8); beat.write('fmt ', 12);
+  beat.writeUInt32LE(16, 16); beat.writeUInt16LE(1, 20); beat.writeUInt16LE(1, 22); beat.writeUInt32LE(rate, 24); beat.writeUInt32LE(rate * 2, 28); beat.writeUInt16LE(2, 32); beat.writeUInt16LE(16, 34);
+  beat.write('data', 36); beat.writeUInt32LE(n * 2, 40);
+  for (let i = 0; i < n; i++) { const since = (i % (rate / 4)) / rate; beat.writeInt16LE(Math.round(Math.sin(i * 0.3) * 28_000 * Math.exp(-since * 30)), 44 + i * 2); }
+  const samples = path.join(path.dirname(file()), 'Samples');
+  fs.mkdirSync(samples, { recursive: true });
+  fs.writeFileSync(path.join(samples, 'Beat.wav'), beat);
+  const LOOP = { id: 't2', name: 'Loop', kind: 'sampler', instrument: 'piano', volume: 0.8, pan: 0, muted: false, solo: false, color: 'teal', clips: [], sampler: { file: 'Samples/Beat.wav' } };
+  fs.writeFileSync(file(), JSON.stringify({ ...SONG, tracks: [...SONG.tracks, LOOP] }));
+  await start();
+  await resizeWindow(mobius!.app, 1600, 900);
+  const device = await openDevice('Loop');
+  await device.getByRole('radiogroup', { name: 'Playback' }).getByRole('radio', { name: 'Slicing' }).click();
+  type Sampler = { mode?: string; slices?: number[]; sliceBy?: string; regions?: number; playback?: string };
+  const sampler = () => (saved().tracks as unknown as { id: string; sampler?: Sampler; clips: { notes: { pitch: number; start: number }[] }[] }[]).find((t) => t.id === 't2')!;
+  // By its hits: a slice at each, from C2 (MIDI 36) up.
+  const strip = device.getByTestId('slice-strip');
+  await expect(strip).toHaveAttribute('aria-label', '8 slices, C2 to G2');
+  await expect.poll(() => sampler().sampler?.slices?.length).toBe(8);
+  expect(sampler().sampler!.slices!.every((t, k) => Math.abs(t - k * 0.25) < 0.02)).toBe(true);
+  // Into equal parts: 8 by default, one fewer with the arrow.
+  await device.getByRole('radiogroup', { name: 'Slice by' }).getByRole('radio', { name: 'Parts' }).click();
+  await device.getByRole('spinbutton', { name: 'Parts' }).press('ArrowDown');
+  await expect.poll(() => sampler().sampler).toMatchObject({ mode: 'slice', sliceBy: 'region', regions: 7 });
+  expect(sampler().sampler!.slices).toHaveLength(7);
+  // Thru plays on through the rest of the sample.
+  await device.getByRole('radiogroup', { name: 'Slice playback' }).getByRole('radio', { name: 'Thru' }).click();
+  await expect.poll(() => sampler().sampler?.playback).toBe('thru');
+  // Notes in order: a clip playing each slice where it falls, at the song's tempo.
+  await device.getByRole('button', { name: 'Notes in order' }).click();
+  await expect.poll(() => sampler().clips[0]?.notes.map((x) => x.pitch)).toEqual([36, 37, 38, 39, 40, 41, 42]);
+});
+
 test('the Library lists the song’s samples, and one put on the song becomes a Sampler track that plays it', async () => {
   const samples = path.join(path.dirname(file()), 'Samples');
   fs.mkdirSync(samples, { recursive: true });

@@ -13,6 +13,7 @@ import { SAMPLE_DRAG, SampleSlot, sampleName, withFile } from './StudioSample';
 import { pressKey, soundInputs, chooseInput, armKeys, countIn, engineOn, engineReady, loadSong, onTake, play, recordInput, takeClip, type ArmHeard, playSession, previewOn, watchDevice, meterChain, type Player, type SessionPlayer, type SessionPlaying, type SessionQueued } from './studio-engine';
 import { SessionGrid } from './StudioSession';
 import { MidiEffectsChain } from './StudioMidiEffects';
+import { SliceControls } from './StudioSlices';
 import { audioTakeClip, finishSessionTake, recordsAudio, recordsIntoSlots, recordsNotes, sessionRecordTarget, startSessionTake, takeNote, type SessionTake } from './studio-session-record';
 import { DEVICE_DRAG, LIBRARY_DRAG, deviceClipboard, dropLibraryItem, libraryItem, moveDevice, pasteEffect, readDeviceDrag } from './studio-device-drops';
 import { addLocator, locatorName, loopToNext, moveLocator, nextLocator, previousLocator, removeLocator, renameLocator } from './studio-locators';
@@ -960,23 +961,25 @@ const KEY_CHOICES = KEYS.map((k) => ({ value: k, label: k }));
 const FOLLOW_CHOICES = FOLLOW_ACTIONS.map((a) => ({ value: a, label: FOLLOW_NAMES[a] }));
 const GRID_CHOICES = GRIDS.map((g) => ({ value: String(g.beats), label: g.label }));
 
-const SAMPLER_MODES = [{ value: 'classic', label: 'Classic' }, { value: 'oneshot', label: 'One-Shot' }] as const;
+const SAMPLER_MODES = [{ value: 'classic', label: 'Classic' }, { value: 'oneshot', label: 'One-Shot' }, { value: 'slice', label: 'Slicing' }] as const;
 
 /**
  * A Sampler track's sample and how it plays (Live 12 manual, 36.8 "Working with Samples"): the file, Classic (held
  * keys, the track's envelope, an optional loop) or One-Shot (played through, or gated, with fades), the note it plays at
  * its own pitch on, and its gain.
  */
-function SamplerSection({ track, songPath, onTrack }: { track: Track; songPath: string; onTrack: (fn: (t: Track) => void, tag?: string) => void }) {
+function SamplerSection({ track, songPath, tempo, onTrack, onNotesInOrder }: { track: Track; songPath: string; tempo: number; onTrack: (fn: (t: Track) => void, tag?: string) => void; onNotesInOrder?: (notes: SongNote[]) => void }) {
   const s = track.sampler;
   const put = (patch: Partial<SamplerSound>, tag: string) => onTrack((t) => { if (!t.sampler) return; t.sampler = { ...t.sampler, ...patch }; for (const [k, v] of Object.entries(patch)) if (v === undefined) delete (t.sampler as unknown as Record<string, unknown>)[k]; }, `sampler:${tag}`);
   const oneShot = s?.mode === 'oneshot';
+  const slicing = s?.mode === 'slice';
   return (
     <section className="studio-dev-section studio-dev-col" data-wide aria-label="Sample">
       <h4 className="studio-dev-head">Sample</h4>
       <SampleSlot label="Sample" songPath={songPath} sample={s} onSample={(next) => onTrack((t) => { if (next) t.sampler = next; else delete t.sampler; })} />
       {s && <>
-        <Segmented label="Playback" value={oneShot ? 'oneshot' : 'classic'} choices={SAMPLER_MODES} onChange={(m) => put({ mode: m === 'oneshot' ? 'oneshot' : undefined }, 'mode')} />
+        <Segmented label="Playback" value={s.mode ?? 'classic'} choices={SAMPLER_MODES} onChange={(m) => put({ mode: m === 'classic' ? undefined : m }, 'mode')} />
+        {slicing ? <SliceControls sampler={s} songPath={songPath} tempo={tempo} put={put} onNotesInOrder={onNotesInOrder} /> : <>
         <ParamGrid label="Sample settings" columns={oneShot ? 4 : 3}>
           <Knob label="Root" value={s.root ?? 60} min={0} max={127} step={1} origin={60} reset={60} format={(v) => noteName(Math.round(v))} onChange={(v) => put({ root: Math.round(v) === 60 ? undefined : Math.round(v) }, 'root')} />
           <Knob label="Gain" value={s.gainDb ?? 0} min={-70} max={24} step={0.1} origin={0} reset={0} format={(v) => `${v > 0 ? '+' : ''}${v.toFixed(1)} dB`} onChange={(v) => put({ gainDb: v === 0 ? undefined : v }, 'gain')} />
@@ -988,6 +991,7 @@ function SamplerSection({ track, songPath, onTrack }: { track: Track; songPath: 
         {oneShot
           ? <Switch label="Gate: stop when the key lifts" checked={s.gate === true} onChange={(on) => put({ gate: on || undefined }, 'gate')} />
           : <Switch label="Loop while held" checked={s.loop === true} onChange={(on) => put({ loop: on || undefined }, 'loop')} />}
+        </>}
       </>}
     </section>
   );
@@ -997,8 +1001,12 @@ function SamplerSection({ track, songPath, onTrack }: { track: Track; songPath: 
  * The chosen track's devices, in the bottom area beside its notes (Shift+Tab switches): the track's own colour and
  * level first, then its instrument, then its effects, left to right in the order the sound goes.
  */
-export function StudioDevice({ track, onTrack, onOpen, proposed, songPath = '', songKey = 'C major', sources = [], returns = [], levelOf, playing = false, plugins = [], onAddPlugin, instruments = [], onPluginInstrument }: {
+export function StudioDevice({ track, tempo = 120, onNotesInOrder, onTrack, onOpen, proposed, songPath = '', songKey = 'C major', sources = [], returns = [], levelOf, playing = false, plugins = [], onAddPlugin, instruments = [], onPluginInstrument }: {
   track: Track | null;
+  /** The song's tempo, which a sampler slices at by Beat and plays its slices back at in order. */
+  tempo?: number;
+  /** A clip on the track playing a slicing sampler's slices back in order. */
+  onNotesInOrder?: (notes: SongNote[]) => void;
   /** The plug-in effects found on this computer, and adding one to the track: why not, or null once added. */
   plugins?: readonly FoundPlugin[];
   onAddPlugin?: (found: FoundPlugin) => Promise<string | null>;
@@ -1113,7 +1121,7 @@ export function StudioDevice({ track, onTrack, onOpen, proposed, songPath = '', 
                 onSet={(id, v) => onTrack((t) => { if (t.plugin) { t.plugin.params[String(id)] = v; override(t, `plugin:p${id}`); } }, `plugin:p${id}`)} />
             </section>
           )}
-          {track.kind === 'sampler' && <SamplerSection track={track} songPath={songPath} onTrack={onTrack} />}
+          {track.kind === 'sampler' && <SamplerSection track={track} songPath={songPath} tempo={tempo} onTrack={onTrack} onNotesInOrder={onNotesInOrder} />}
           {sound && base && SOUND_GROUPS.filter((g) => track.kind !== 'sampler' || g.name === 'Envelope').map((g) => (
             <section key={g.name} className="studio-dev-section studio-dev-col" data-graph={g.name === 'Filter' || g.name === 'Envelope' || undefined} aria-label={g.name}>
               <h4 className="studio-dev-head">{g.name}</h4>
@@ -1684,6 +1692,38 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
     const at = sessionRecordTarget(song, track.id, on ? on.slot : null, selected === track.id ? clipAt : null, sceneCount(song));
     if (!at) { setExported({ text: `Every scene on ${track.name} has a clip.`, kind: 'note' }); return; }
     beginTake(at.slot, at.overdub);
+  };
+  /**
+   * A slicing sampler's slices played back in order (Live's Slice to New MIDI Track, kept on the same track): a new clip
+   * after the track's last one in Arrange, whole bars long; in Session, in the track's first empty slot.
+   */
+  const slicesClip = (trackId: string, notes: SongNote[]) => {
+    if (!song || notes.length === 0) return;
+    const per = barBeats(song);
+    const reach = notes.reduce((m, n) => Math.max(m, n.start + n.length), 0);
+    const bars = Math.max(1, Math.ceil(reach / per - 1e-6));
+    const name = 'Slices';
+    if (view === 'session') {
+      const at = sessionRecordTarget(song, trackId, null, null, sceneCount(song));
+      const fit = CLIP_BARS.find((b) => b >= bars);
+      if (!at || !fit) { setExported({ text: !at ? 'Every scene on this track has a clip.' : 'The slices are longer than a Session clip can be.', kind: 'note' }); return; }
+      change((s) => { const t = s.tracks.find((x) => x.id === trackId); if (!t) return; const slots = t.slots ?? []; while (slots.length <= at.slot) slots.push(null); slots[at.slot] = { name, bars: fit, notes }; t.slots = slots; }, `slices:${Date.now()}`);
+      setClipAt(at.slot);
+    } else {
+      change((s) => {
+        const t = s.tracks.find((x) => x.id === trackId);
+        if (!t) return;
+        const after = t.clips.reduce((m, c) => Math.max(m, c.start + c.length), 0);
+        const start = Math.ceil(after / per - 1e-9) * per;
+        const taken = new Set(t.clips.map((c) => c.id));
+        let n = t.clips.length + 1;
+        while (taken.has(`c${n}`)) n++;
+        t.clips = [...t.clips, { id: `c${n}`, start, length: bars * per, name, notes }];
+        const end = Math.ceil((start + bars * per) / per - 1e-9);
+        if (end > s.bars) s.bars = end;
+      }, `slices:${Date.now()}`);
+    }
+    setExported({ text: `Added a clip playing the ${notes.length} slices in order.`, kind: 'note' });
   };
   /** Arrangement Record in Session (F9): starts the Session's clock if need be, and lays what is launched into Arrange. */
   const recordJam = () => {
@@ -2857,7 +2897,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
     <StudioWorkbench device={benchDevice} builtIn={benchFx.kind !== 'device'} on={benchFx.on} color={track.color}
       levelOf={(part) => (session.current ?? player.current)?.level?.(track.id, benchFx.id, part) ?? null} onClose={() => setBench(null)} />
   ) : detail === 'device' ? (
-    <StudioDevice track={track} levelOf={(k) => mixSource()?.level?.(track.id, '@chain', k) ?? null} playing={playing} returns={song.returns ?? []} sources={song.tracks.filter((x) => x.id !== track.id).map((x) => ({ id: x.id, name: x.name }))} songPath={songs.page?.path ?? ''} songKey={song.key} proposed={proposedKeys} onOpen={(fx) => setBench({ track: track.id, fx })}
+    <StudioDevice track={track} tempo={song.tempo} onNotesInOrder={(notes) => slicesClip(track.id, notes)} levelOf={(k) => mixSource()?.level?.(track.id, '@chain', k) ?? null} playing={playing} returns={song.returns ?? []} sources={song.tracks.filter((x) => x.id !== track.id).map((x) => ({ id: x.id, name: x.name }))} songPath={songs.page?.path ?? ''} songKey={song.key} proposed={proposedKeys} onOpen={(fx) => setBench({ track: track.id, fx })}
       plugins={pluginList.found} onAddPlugin={async (found) => {
         const made = await newPluginEffect(freshPluginId(song), found);
         if (typeof made === 'string') return made;
