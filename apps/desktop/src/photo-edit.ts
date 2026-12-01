@@ -44,7 +44,8 @@
  * clockwise, `opacity` 0 to 1, and `blend` how it mixes with what is under it.
  *
  * Optional `rating` (1 to 5 stars) and `flag` ("pick" or "reject") mark the photo in its album, as Lightroom's Library
- * does. They are not edits: they never change the picture, and Revert leaves them.
+ * does, and optional `keywords` (words or short phrases, in the order they were added) say what is in it, as Lightroom's
+ * Keywording panel does. They are not edits: they never change the picture, and Revert leaves them.
  */
 export type AreaKind = 'all' | 'below' | 'above' | 'ellipse' | 'brush';
 export interface Stroke { r: number; soft: number; amount: number; erase?: true; points: number[] }
@@ -63,14 +64,39 @@ export interface Placed { id: string; name: string; file: string; x: number; y: 
 /** The most pictures one photo has placed over it. */
 export const MAX_IMAGES = 20;
 export type Flag = 'pick' | 'reject';
-export interface PhotoEdits { version: 1; adjustments: Adjustment[]; geometry?: Geometry; retouch?: Spot[]; images?: Placed[]; rating?: number; flag?: Flag }
-/** The edits with the photo's stars and flag set (0 stars or a null flag takes them off). */
-export function withMarks(e: PhotoEdits, marks: { rating?: number; flag?: Flag | null }): PhotoEdits {
-  const { rating: _r, flag: _f, ...rest } = e;
+export interface PhotoEdits { version: 1; adjustments: Adjustment[]; geometry?: Geometry; retouch?: Spot[]; images?: Placed[]; rating?: number; flag?: Flag; keywords?: string[] }
+/** What marks a photo in its album without changing it: stars, a flag and keywords. */
+export interface Marks { rating?: number; flag?: Flag | null; keywords?: readonly string[] }
+/** The edits with the photo's stars, flag or keywords set (0 stars, a null flag or no keywords takes them off). */
+export function withMarks(e: PhotoEdits, marks: Marks): PhotoEdits {
+  const { rating: _r, flag: _f, keywords: _k, ...rest } = e;
   const rating = marks.rating === undefined ? e.rating : Math.round(clamp(marks.rating, 0, 5));
   const flag = marks.flag === undefined ? e.flag : marks.flag ?? undefined;
-  return { ...rest, ...(rating ? { rating } : {}), ...(flag ? { flag } : {}) };
+  const keywords = marks.keywords === undefined ? e.keywords : readKeywords(marks.keywords);
+  return { ...rest, ...(rating ? { rating } : {}), ...(flag ? { flag } : {}), ...(keywords?.length ? { keywords } : {}) };
 }
+
+/** The most keywords a photo keeps, and the longest one. */
+export const MAX_KEYWORDS = 50;
+export const MAX_KEYWORD_LENGTH = 40;
+/** A keyword as typed, kept: spaces trimmed and joined, at most 40 characters; empty when nothing is left. */
+export const cleanKeyword = (k: string): string => k.replace(/\s+/g, ' ').trim().slice(0, MAX_KEYWORD_LENGTH).trim();
+/** Keywords from a file or typed: each cleaned, the same word only once (whatever its case), at most 50. */
+export function readKeywords(v: unknown): string[] {
+  if (!Array.isArray(v)) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const x of v) {
+    const k = typeof x === 'string' ? cleanKeyword(x) : '';
+    if (!k || seen.has(k.toLowerCase())) continue;
+    seen.add(k.toLowerCase());
+    out.push(k);
+    if (out.length >= MAX_KEYWORDS) break;
+  }
+  return out;
+}
+/** Words typed into the keyword box, split at commas as Lightroom's is. */
+export const typedKeywords = (text: string): string[] => readKeywords(text.split(','));
 /** Whether `file` names a picture beside the photo in its album: a plain file name. */
 export const placeableFile = (file: string): boolean => /^[^/\\]+\.(jpe?g|png|webp|gif)$/i.test(file) && !file.startsWith('.');
 /** A placed picture's width and height in pixels on a `width` × `height` picture, from its own `iw` × `ih`. */
@@ -169,7 +195,8 @@ export function parseEdits(text: string | null): PhotoEdits {
   const rating = typeof r === 'number' && Number.isFinite(r) ? Math.round(clamp(r, 0, 5)) : 0;
   const f = obj(raw).flag;
   const flag: Flag | undefined = f === 'pick' || f === 'reject' ? f : undefined;
-  return { version: 1, adjustments, ...(geometry ? { geometry } : {}), ...(spots.length > 0 ? { retouch: spots } : {}), ...(images.length > 0 ? { images } : {}), ...(rating ? { rating } : {}), ...(flag ? { flag } : {}) };
+  const keywords = readKeywords(obj(raw).keywords);
+  return { version: 1, adjustments, ...(geometry ? { geometry } : {}), ...(spots.length > 0 ? { retouch: spots } : {}), ...(images.length > 0 ? { images } : {}), ...(rating ? { rating } : {}), ...(flag ? { flag } : {}), ...(keywords.length > 0 ? { keywords } : {}) };
 }
 
 /** Whether the photo has no edits at all. */
@@ -191,7 +218,7 @@ export function writeEdits(edits: PhotoEdits): string {
   const geo = g && !isPlain(g) ? `,\n  "geometry": ${JSON.stringify({ turns: g.turns, flip: g.flip, straighten: g.straighten, crop: g.crop })}` : '';
   const spots = edits.retouch?.length ? `,\n  "retouch": [\n${edits.retouch.map((p) => `    ${JSON.stringify({ x: p.x, y: p.y, r: p.r, sx: p.sx, sy: p.sy })}`).join(',\n')}\n  ]` : '';
   const placed = edits.images?.length ? `,\n  "images": [\n${edits.images.map((p) => `    ${JSON.stringify({ id: p.id, name: p.name, file: p.file, x: p.x, y: p.y, w: p.w, turn: p.turn, opacity: p.opacity, blend: p.blend, ...(p.hidden ? { hidden: true } : {}) })}`).join(',\n')}\n  ]` : '';
-  const marks = `${edits.rating ? `,\n  "rating": ${edits.rating}` : ''}${edits.flag ? `,\n  "flag": "${edits.flag}"` : ''}`;
+  const marks = `${edits.rating ? `,\n  "rating": ${edits.rating}` : ''}${edits.flag ? `,\n  "flag": "${edits.flag}"` : ''}${edits.keywords?.length ? `,\n  "keywords": ${JSON.stringify(edits.keywords)}` : ''}`;
   return `{\n  "version": 1,\n  "adjustments": [${body ? `\n${body}\n  ` : ''}]${geo}${spots}${placed}${marks}\n}\n`;
 }
 

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { isNotesFailure, type PhotoAlbum, type PhotoInfo } from '@mobius/shared';
-import { parseEdits, withMarks, writeEdits, type Flag, type PhotoEdits } from './photo-edit';
+import { parseEdits, readKeywords, withMarks, writeEdits, type Marks, type PhotoEdits } from './photo-edit';
 import { emptyHistory, recorded, redone, undone, type History } from './photo-view';
 
 const LAST_KEY = 'mobius.photos.last';
@@ -66,7 +66,7 @@ export function usePhotos(active = true) {
     if (live.current.edits === e) setSaved(true);
     // Stars or a flag set on the open photo show on its tile once they are kept.
     const listed = live.current.albums.flatMap((a) => a.photos).find((p) => p.path === o.path);
-    if (listed && ((listed.rating ?? 0) !== (e.rating ?? 0) || listed.flag !== e.flag)) void refresh();
+    if (listed && ((listed.rating ?? 0) !== (e.rating ?? 0) || listed.flag !== e.flag || (listed.keywords ?? []).join('\n') !== (e.keywords ?? []).join('\n'))) void refresh();
     return true;
   }, [api]);
 
@@ -247,14 +247,15 @@ export function usePhotos(active = true) {
     return true;
   }, [api, refresh, refreshDeleted, save]); // eslint-disable-line react-hooks/exhaustive-deps
   const readDeleted = (path: string) => api?.readDeleted?.(path);
-  /** Sets photo `path`'s stars or flag (Lightroom's 0 to 5, P, X and U): on the open photo as one undoable change, on
-   *  any other straight into its edits file. The grid shows it at once. */
-  const mark = useCallback(async (path: string, marks: { rating?: number; flag?: Flag | null }) => {
+  /** Sets photo `path`'s stars, flag (Lightroom's 0 to 5, P, X and U) or keywords: on the open photo as one undoable
+   *  change, on any other straight into its edits file. The grid shows it at once. */
+  const mark = useCallback(async (path: string, marks: Marks) => {
     setAlbums((list) => list.map((a) => ({ ...a, photos: a.photos.map((p) => {
       if (p.path !== path) return p;
       const next = { ...p };
       if (marks.rating !== undefined) { if (marks.rating > 0) next.rating = marks.rating; else delete next.rating; }
       if (marks.flag !== undefined) { if (marks.flag) next.flag = marks.flag; else delete next.flag; }
+      if (marks.keywords !== undefined) { const k = readKeywords(marks.keywords); if (k.length) next.keywords = k; else delete next.keywords; }
       return next;
     }) })));
     if (live.current.open?.path === path) { change(withMarks(live.current.edits, marks)); return; }

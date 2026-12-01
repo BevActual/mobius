@@ -8,14 +8,15 @@ import { KEPT_EVENT, keepTurn, keptTurns, turnId } from './ReviewStrip';
 import { readBefore } from './readBefore';
 import {
   AMOUNT_GROUPS, AMOUNT_NAMES, FILTERS, FILTER_ID, MAX_SPOTS, applyEdits, autoAmounts, blankAdjustment, coverScale, describePixels, editsPathFor, filterOf, fromSource, heal, histogram, isPlain, parseEdits, pickSource, plainGeometry, toSource, turnedSize, unedited, withFilter,
+  MAX_KEYWORDS, typedKeywords, withMarks,
   type Adjustment, type AreaKind, type Stroke, BLENDS, BLEND_NAMES, MAX_IMAGES, newPlaced, placeableFile, placedSize, type Blend, type Placed, MAX_POINTS, MAX_STROKES, brushMask, type FilterId, type Geometry, type PhotoEdits, type Spot,
 } from './photo-edit';
-import { SHOWING, markKey, shows, type Showing, ASPECTS, GRID_SIZES, HANDLES, aspectRatio, dragCrop, fitAspect, flippedCrop, groupChanged, resetGroup, stepTo, turnedCrop, zoomStep, type AspectId, type Handle } from './photo-view';
+import { SHOWING, hasKeyword, keywordsIn, markKey, shows, type Showing, ASPECTS, GRID_SIZES, HANDLES, aspectRatio, dragCrop, fitAspect, flippedCrop, groupChanged, resetGroup, stepTo, turnedCrop, zoomStep, type AspectId, type Handle } from './photo-view';
 import { RECENTLY_DELETED, type PhotosState } from './usePhotos';
 import { ReviewActions, WhyThis } from './ReviewBar';
 import { useTurnFileChanged } from './liveMarks';
 import { onCommand } from './commands';
-import { AppSidebar, BeforeAfter, HoldButton, Menu, PanelLayout, PanelTab, Select, SidebarSearch, SidebarSection, Slider as UiSlider, ToolbarControls, ToolbarItem, useHold, useShowPanelTab, type PanelSpec } from './ui';
+import { AppSidebar, BeforeAfter, Button, HoldButton, Menu, PanelLayout, Popover, PopoverTitle, TextField, PanelTab, Select, SidebarSearch, SidebarSection, Slider as UiSlider, ToolbarControls, ToolbarItem, useHold, useShowPanelTab, type PanelSpec } from './ui';
 
 import './photo.css';
 
@@ -40,6 +41,51 @@ function Marks({ rating, flag, onMark }: { rating: number; flag: 'pick' | 'rejec
         <button key={n} type="button" className="photo-star" aria-pressed={rating >= n} aria-label={`${n} ${n === 1 ? 'star' : 'stars'}`} title={`${n} ${n === 1 ? 'star' : 'stars'} (${n}); 0 takes them off`} onClick={() => onMark({ rating: rating === n ? 0 : n })}>★</button>
       ))}
     </span>
+  );
+}
+const TAG = 'M3.5 4.5v5l7 7 6-6-7-7h-5zM7 7.5h.01';
+
+/**
+ * The open photo's keywords (Lightroom's Keywording panel), from the foot of the content: each one with its x, a box that
+ * takes words split at commas, and the library's other keywords to add with a click.
+ */
+function Keywords({ keywords, known, onChange }: { keywords: readonly string[]; /** Keywords on other photos, to suggest. */ known: readonly string[]; onChange: (next: string[]) => void }) {
+  const [typed, setTyped] = useState('');
+  const have = new Set(keywords.map((k) => k.toLowerCase()));
+  const suggested = known.filter((k) => !have.has(k.toLowerCase())).slice(0, 12);
+  const full = keywords.length >= MAX_KEYWORDS;
+  const add = (words: string[]) => onChange([...keywords, ...words]);
+  return (
+    <Popover label="Keywords" align="center" side="top" className="photo-keywords"
+      trigger={(
+        <button type="button" className="photo-keywords-open" aria-label={keywords.length ? `Keywords: ${keywords.join(', ')}` : 'Keywords'} title={keywords.length ? keywords.join(', ') : 'Add keywords'}>
+          <Icon d={TAG} /><span>{keywords.length === 0 ? 'Keywords' : keywords.length === 1 ? keywords[0] : `${keywords.length} keywords`}</span>
+        </button>
+      )}>
+      <PopoverTitle>Keywords</PopoverTitle>
+      {keywords.length > 0 ? (
+        <ul className="photo-keyword-list" aria-label="This photo's keywords">
+          {keywords.map((k) => (
+            <li key={k} className="photo-keyword">
+              <span>{k}</span>
+              <button type="button" aria-label={`Remove ${k}`} title={`Remove ${k}`} onClick={() => onChange(keywords.filter((x) => x !== k))}><Icon d="M6.5 6.5l7 7M13.5 6.5l-7 7" /></button>
+            </li>
+          ))}
+        </ul>
+      ) : <p className="photo-keyword-none">None yet. Keywords say what is in the photo, to find it again.</p>}
+      <form className="photo-keyword-add" onSubmit={(e) => { e.preventDefault(); const words = typedKeywords(typed); if (words.length) { add(words); setTyped(''); } }}>
+        <TextField label="Add keywords" placeholder={full ? `${MAX_KEYWORDS} at most` : 'beach, family'} value={typed} maxLength={200} disabled={full} onChange={setTyped} />
+        <Button type="submit" kind="quiet" disabled={full || typedKeywords(typed).length === 0}>Add</Button>
+      </form>
+      {suggested.length > 0 && !full && (
+        <>
+          <PopoverTitle>From your other photos</PopoverTitle>
+          <ul className="photo-keyword-list" aria-label="Keywords to add">
+            {suggested.map((k) => <li key={k}><button type="button" className="photo-keyword-suggest" onClick={() => add([k])}>{k}</button></li>)}
+          </ul>
+        </>
+      )}
+    </Popover>
   );
 }
 const GROUPS_KEY = 'mobius.photos.closed';
@@ -274,7 +320,11 @@ function PhotoGrid({ photos, onDrop, changed }: { photos: PhotosState; onDrop: (
   // What the grid shows: every photo, or only picks, rejects or photos with so many stars (Lightroom's Library Filter).
   const [showing, setShowingState] = useState<Showing>(() => { try { const v = window.localStorage.getItem(SHOW_KEY); return SHOWING.find((s) => String(s.id) === v)?.id ?? 'all'; } catch { return 'all'; } });
   const setShowing = (v: Showing) => { setShowingState(v); try { window.localStorage.setItem(SHOW_KEY, String(v)); } catch { /* Not kept. */ } };
-  const list = bin ? all : all.filter((p) => shows(showing, p));
+  // And only photos with one keyword, when one is chosen (Lightroom's Library Filter, Metadata by keyword).
+  const albumKeywords = useMemo(() => (bin ? [] : keywordsIn(all)), [all, bin]);
+  const [keywordState, setKeyword] = useState<string | null>(null);
+  const keyword = keywordState && albumKeywords.some((k) => k.keyword.toLowerCase() === keywordState.toLowerCase()) ? keywordState : null;
+  const list = bin ? all : all.filter((p) => shows(showing, p) && (!keyword || hasKeyword(p, keyword)));
   const thumb = useThumbs(bin ? (path) => photos.readDeleted(path) : photos.read, list, bin ? 'bin:' : '');
   const [renaming, setRenaming] = useState<string | null>(null);
   const [emptying, setEmptying] = useState(false);
@@ -337,6 +387,12 @@ function PhotoGrid({ photos, onDrop, changed }: { photos: PhotosState; onDrop: (
               choices={SHOWING.map((o) => ({ value: String(o.id), label: o.label }))} />
           </ToolbarItem>
         )}
+        {albumKeywords.length > 0 && (
+          <ToolbarItem priority="low" menu={[{ label: 'Any keyword', checked: !keyword, run: () => setKeyword(null) }, ...albumKeywords.map((k) => ({ label: k.keyword, detail: String(k.count), checked: keyword === k.keyword, run: () => setKeyword(k.keyword) }))]}>
+            <Select hideLabel quiet className="photo-showing" label="Keyword" value={keyword ?? '*'} onChange={(v: string) => setKeyword(v === '*' ? null : v)}
+              choices={[{ value: '*', label: 'Any keyword' }, ...albumKeywords.map((k) => ({ value: k.keyword, label: `${k.keyword} (${k.count})` }))]} />
+          </ToolbarItem>
+        )}
         {list.length > 0 && (
           <ToolbarItem priority="low" menu={[
             { label: 'Smaller photos', keys: '−', disabled: zoom <= 0, run: () => setZoom(zoomStep(zoom, -1)) },
@@ -361,7 +417,7 @@ function PhotoGrid({ photos, onDrop, changed }: { photos: PhotosState; onDrop: (
       </ToolbarControls>
       {photos.message && <p className="tasks-message" role="alert">{photos.message}</p>}
       {list.length === 0 && all.length > 0 ? (
-        <EmptyState app="photo" title="No photos to show" line="None of this album's photos match what is shown. Pick All photos to see them all." action={{ label: 'Show all photos', run: () => setShowing('all') }} />
+        <EmptyState app="photo" title="No photos to show" line="None of this album's photos match what is shown. Pick All photos to see them all." action={{ label: 'Show all photos', run: () => { setShowing('all'); setKeyword(null); } }} />
       ) : list.length === 0 ? (
         bin
           ? <EmptyState app="photo" title="Nothing in Recently Deleted" line="Photos you delete wait here, with their edits, until you empty it." />
@@ -374,7 +430,7 @@ function PhotoGrid({ photos, onDrop, changed }: { photos: PhotosState; onDrop: (
             return (
               <li key={p.path} data-renaming={renaming === p.path || undefined}>
                 <button
-                  type="button" className="photo-tile" data-proposed={changed?.has(p.path) || undefined} data-rejected={p.flag === 'reject' || undefined} aria-label={`${p.name}${from}${!bin && (p.rating || p.flag) ? `, ${markLabel(p)}` : ''}`} aria-current={!bin && photos.open?.path === p.path ? 'true' : undefined} title={bin ? `${p.name}${from}. Right-click to put it back.` : p.name}
+                  type="button" className="photo-tile" data-proposed={changed?.has(p.path) || undefined} data-rejected={p.flag === 'reject' || undefined} aria-label={`${p.name}${from}${!bin && (p.rating || p.flag) ? `, ${markLabel(p)}` : ''}`} aria-current={!bin && photos.open?.path === p.path ? 'true' : undefined} title={bin ? `${p.name}${from}. Right-click to put it back.` : p.keywords?.length ? `${p.name} · ${p.keywords.join(', ')}` : p.name}
                   draggable={!bin}
                   onDragStart={(e) => { e.dataTransfer.setData(DRAG_TYPE, p.path); e.dataTransfer.effectAllowed = 'move'; }}
                   onClick={() => { if (!bin) void photos.openPhoto(p.path); }}
@@ -605,6 +661,8 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
     if (!review || kept || !file) { setWas(undefined); return; }
     return readBefore(review.conversation, file, (text) => setWas(parseEdits(text)));
   }, [review?.conversation, kept, file, open?.base, asked]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Keywords on the library's photos, to suggest for this one.
+  const libraryKeywords = useMemo(() => keywordsIn(photos.albums.flatMap((a) => a.photos)).sort((a, b) => b.count - a.count).map((k) => k.keyword), [photos.albums]);
   // The base layer's thumbnail: the photo as it came, which no edit changes.
   const baseThumb = useMemo(() => (img ? render(img, 48, null).toDataURL('image/jpeg', 0.8) : null), [img]);
   const changed = useMemo(() => {
@@ -831,7 +889,7 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
     return { u, v, su, sv, rw: long / (fw * geometry.crop.w), rh: long / (fh * geometry.crop.h) };
   }) : [];
   // Revert takes off every edit; the photo's stars and flag stay, as they never changed the picture.
-  const revert = () => { photos.change({ version: 1, adjustments: [], ...(edits.rating ? { rating: edits.rating } : {}), ...(edits.flag ? { flag: edits.flag } : {}) }); photos.setSelected(null); };
+  const revert = () => { photos.change(withMarks({ version: 1, adjustments: [] }, { rating: edits.rating, flag: edits.flag, keywords: edits.keywords })); photos.setSelected(null); };
   const exportIt = async () => {
     if (!img) return;
     setBusy('Exporting…');
@@ -966,6 +1024,7 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
           <p className="photo-info" role="status">
             <span>{open.path.split('/').pop()}{img ? ` · ${shownSize(img, geometry)}` : ''}</span>
             <Marks rating={edits.rating ?? 0} flag={edits.flag} onMark={(m) => void photos.mark(open.path, m)} />
+            <Keywords keywords={edits.keywords ?? []} known={libraryKeywords} onChange={(keywords) => void photos.mark(open.path, { keywords })} />
             <span>{busy || (photos.saved ? (unedited(edits) ? 'No edits' : `${editCount(edits) === 1 ? '1 edit' : `${editCount(edits)} edits`} · Original kept`) : 'Saving…')}</span>
           </p>
           <div className="photo-frame" ref={frame} onDoubleClick={() => { if (!cropping && !retouching) setZoomed((z) => !z); }}>

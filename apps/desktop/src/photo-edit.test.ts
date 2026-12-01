@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { withMarks, newPlaced, placedSize, placeableFile, brushMask, fromSource, heal, pickSource, toSource, unedited, adjustPixel, applyEdits, autoAmounts, blankAdjustment, coverScale, filterOf, histogram, parseEdits, plainGeometry, turnedSize, weightAt, withFilter, writeEdits, describePixels } from './photo-edit';
+import { readKeywords, typedKeywords, MAX_KEYWORDS, withMarks, newPlaced, placedSize, placeableFile, brushMask, fromSource, heal, pickSource, toSource, unedited, adjustPixel, applyEdits, autoAmounts, blankAdjustment, coverScale, filterOf, histogram, parseEdits, plainGeometry, turnedSize, weightAt, withFilter, writeEdits, describePixels } from './photo-edit';
 
 describe('photo edits', () => {
   it('read and write adjustments, with defaults and limits', () => {
@@ -79,6 +79,20 @@ describe('photo edits', () => {
     expect(withMarks(e, { flag: null })).toEqual({ version: 1, adjustments: [], rating: 4 });
     expect(withMarks(e, { rating: 9 }).rating).toBe(5);
     expect(parseEdits(JSON.stringify({ rating: 'x', flag: 'maybe' }))).toEqual({ version: 1, adjustments: [] });
+  });
+
+  it('keep keywords beside the photo: cleaned, each once, not edits, and kept by Revert’s marks', () => {
+    const e = withMarks({ version: 1, adjustments: [], rating: 2 }, { keywords: ['  Beach ', 'golden   hour', 'beach', ''] });
+    expect(e).toEqual({ version: 1, adjustments: [], rating: 2, keywords: ['Beach', 'golden hour'] });
+    expect(unedited(e)).toBe(true);
+    expect(parseEdits(writeEdits(e))).toEqual(e);
+    expect(writeEdits(e)).toContain('"keywords": ["Beach","golden hour"]');
+    expect(withMarks(e, { keywords: [] })).toEqual({ version: 1, adjustments: [], rating: 2 });
+    expect(withMarks(e, { rating: 5 }).keywords).toEqual(['Beach', 'golden hour']);
+    expect(readKeywords(['x'.repeat(60), 3, null])).toEqual(['x'.repeat(40)]);
+    expect(readKeywords(Array.from({ length: 80 }, (_, i) => `k${i}`))).toHaveLength(MAX_KEYWORDS);
+    expect(readKeywords('beach')).toEqual([]);
+    expect(typedKeywords('sea, Sea ,  sand dunes,,')).toEqual(['sea', 'sand dunes']);
   });
 
   it('change pixels the way the sliders say', () => {

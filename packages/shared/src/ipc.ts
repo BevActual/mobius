@@ -276,7 +276,7 @@ export interface WorkbookInfo { name: string; sheets: string[] }
 export interface SheetsChanged { workbook: string | null; by: 'person' | 'assistant' | 'another app' | 'undo' }
 /** A Code project's file or folder, as a path inside the project, folders first. */
 /** A photo in an album: `path` is `album/name`; `edited` when it has edits beside it. */
-export interface PhotoInfo { path: string; name: string; modified: number; edited: boolean; /** Stars, 1 to 5, when it has any. */ rating?: number; flag?: 'pick' | 'reject' }
+export interface PhotoInfo { path: string; name: string; modified: number; edited: boolean; /** Stars, 1 to 5, when it has any. */ rating?: number; flag?: 'pick' | 'reject'; /** Its keywords, when it has any. */ keywords?: string[] }
 export interface PhotoAlbum { name: string; photos: PhotoInfo[] }
 export interface PhotoContent { path: string; dataUrl: string; edits: string | null; modified: number; editsModified: number | null }
 export interface PhotosChanged { path: string | null; by: 'person' | 'assistant' | 'another app' | 'undo' }

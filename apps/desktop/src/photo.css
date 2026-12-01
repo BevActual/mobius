@@ -251,3 +251,18 @@
 .photo-page .photo-marks button[data-reject][aria-pressed="true"] { color: var(--danger); }
 .photo-page .photo-marks svg { width: 14px; height: 14px; }
 .photo-page .photo-mark-flag + .photo-star { margin-left: var(--sp-2); }
+/* Keywords, beside the stars: the button names them, the popover adds and takes them off (portalled, so not under .photo-page). */
+.photo-page .photo-keywords-open { display: inline-flex; flex: none; align-items: center; gap: var(--sp-1); min-width: 0; max-width: calc(var(--sp-4) * 12); height: 22px; padding: 0 var(--sp-2) 0 var(--sp-1); border: 0; border-radius: var(--radius-small); background: none; color: var(--muted); font: inherit; cursor: pointer; }
+.photo-page .photo-keywords-open:hover { background: var(--sel); color: var(--ink); }
+.photo-page .photo-keywords-open svg { flex: none; width: 14px; height: 14px; }
+.photo-keywords { width: calc(var(--sp-4) * 18); }
+.photo-keywords svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
+.photo-keyword-list { display: flex; flex-wrap: wrap; gap: var(--sp-1); margin: 0 0 var(--sp-2); padding: 0; list-style: none; }
+.photo-keyword { display: inline-flex; align-items: center; gap: 2px; height: 24px; padding: 0 2px 0 var(--sp-2); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-small); color: var(--ink); font-size: var(--fs-sm); }
+.photo-keyword button { display: inline-grid; place-items: center; width: 18px; height: 18px; padding: 0; border: 0; border-radius: var(--radius-small); background: none; color: var(--muted); cursor: pointer; }
+.photo-keyword button:hover { background: var(--sel); color: var(--ink); }
+.photo-keyword-suggest { height: 24px; padding: 0 var(--sp-2); border: var(--hairline-w) solid var(--line-soft); border-radius: var(--radius-small); background: none; color: var(--muted); font: inherit; font-size: var(--fs-sm); cursor: pointer; }
+.photo-keyword-suggest:hover { background: var(--sel); color: var(--ink); }
+.photo-keyword-none { margin: 0 0 var(--sp-2); color: var(--muted); font-size: var(--fs-sm); }
+.photo-keyword-add { display: flex; align-items: flex-end; gap: var(--sp-2); margin-bottom: var(--sp-2); }
+.photo-keyword-add .ui-field { flex: 1; min-width: 0; }
