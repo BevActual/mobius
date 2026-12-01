@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { blobBox, centsOff, correctAll, correctShift, curvePath, notesIn, pitchRange, pitchWords, shiftOf, withShift, withMove, driftOf, movedCurve, heard, quantizeAll, roomFor, sourceAt, timeMap, timeOf, formantOf, nearestIn, stepIn, type PitchAnalysis } from './studio-pitch';
+import { blobBox, centsOff, correctAll, correctShift, curvePath, notesIn, pitchRange, pitchWords, shiftOf, withShift, withMove, driftOf, movedCurve, heard, quantizeAll, roomFor, sourceAt, timeMap, timeOf, formantOf, nearestIn, stepIn, layerTune, layerTrack, scaleStep, LAYERS, type PitchAnalysis } from './studio-pitch';
+import { keyPitches } from './song-format';
 
 const a: PitchAnalysis = {
   hop: 0.5,
@@ -135,5 +136,44 @@ describe('formants and the song’s key', () => {
     expect(correctShift(sharp, 0)).toBe(-0.2);
     expect(correctShift(sharp, 0, aMinor)).toBe(0.8);
     expect(correctAll(undefined, [{ ...n, pitch: 60.9 }], aMinor)).toEqual([{ start: 2, end: 3.5, shift: -0.9 }]);
+  });
+});
+
+describe('voice layers', () => {
+  const take = [{ start: 0.5, end: 1, pitch: 57.1, level: -12 }, { start: 1.2, end: 1.8, pitch: 58.9, level: -12 }, { start: 2, end: 3, pitch: 64, level: -10 }];
+  const aMinor = keyPitches('A minor');
+  const bounds = { start: 0, end: 4 };
+  const sung = (tune: ReturnType<typeof layerTune>) => take.map((n) => Math.round((n.pitch + shiftOf({ tune }, n)) * 100) / 100);
+
+  it('a harmony moves each note along the song’s scale from the note as corrected', () => {
+    expect(scaleStep(57, 2, aMinor)).toBe(60);
+    expect(scaleStep(64, -5, aMinor)).toBe(55);
+    // A, B, E sung (a little off): a third above in A minor is C, D, G.
+    expect(sung(layerTune(undefined, take, 'thirdUp', aMinor, bounds))).toEqual([60, 62, 67]);
+    expect(sung(layerTune(undefined, take, 'thirdDown', aMinor, bounds))).toEqual([53, 55, 60]);
+    expect(sung(layerTune(undefined, take, 'fifthUp', aMinor, bounds))).toEqual([64, 65, 71]);
+    // An octave keeps the take's own tuning; a note already moved is layered from where it now sounds.
+    expect(sung(layerTune(undefined, take, 'octaveUp', aMinor, bounds))).toEqual([69.1, 70.9, 76]);
+    const moved = withShift(undefined, take[2]!, 1);
+    expect(sung(layerTune(moved, take, 'thirdUp', aMinor, bounds))[2]).toBe(69);
+  });
+
+  it('a double is the same notes a few cents and milliseconds apart, the same each time, and stays in the clip', () => {
+    const d = layerTune(undefined, take, 'double', aMinor, bounds);
+    expect(layerTune(undefined, take, 'double', aMinor, bounds)).toEqual(d);
+    for (const n of take) {
+      expect(Math.abs(shiftOf({ tune: d }, n))).toBeGreaterThanOrEqual(0.05);
+      expect(Math.abs(shiftOf({ tune: d }, n))).toBeLessThanOrEqual(0.12);
+      expect(Math.abs(timeOf({ tune: d }, n))).toBeLessThanOrEqual(0.025);
+      expect(driftOf({ tune: d }, n)).toBeGreaterThanOrEqual(0.15);
+    }
+    const tight = layerTune(undefined, [{ start: 0, end: 4, pitch: 60, level: -10 }], 'double', aMinor, bounds);
+    expect(timeOf({ tune: tight }, { start: 0, end: 4, pitch: 60, level: -10 })).toBe(0);
+  });
+
+  it('names the layer’s track after the take, a double panned away from it and quieter', () => {
+    expect(layerTrack('Vocal', 'double', { volume: 0.8, pan: 0 })).toEqual({ name: 'Vocal double', volume: 0.64, pan: 0.4 });
+    expect(layerTrack('Vocal', 'thirdUp', { volume: 1, pan: -0.2 })).toEqual({ name: 'Vocal third above', volume: 0.7, pan: -0.2 });
+    expect(LAYERS.map((l) => l.kind)).toContain('octaveDown');
   });
 });

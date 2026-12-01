@@ -7,6 +7,8 @@ import { FOLLOW_ACTIONS, FOLLOW_DEFAULT, FOLLOW_NAMES, type Follow, MAIN_VOLUME,
 import type { CSSProperties } from 'react';
 import { ClipWave, loadPeaks } from './studio-wave';
 import { AudioClipDetail } from './studio-audio-clip';
+import { layerTrack, type LayerKind } from './studio-pitch';
+import type { Tune } from './song-format';
 import { SAMPLE_DRAG, SampleSlot, sampleName, withFile } from './StudioSample';
 import { pressKey, soundInputs, chooseInput, armKeys, countIn, engineOn, engineReady, loadSong, onTake, play, recordInput, takeClip, type ArmHeard, playSession, previewOn, watchDevice, meterChain, type Player, type SessionPlayer, type SessionPlaying, type SessionQueued } from './studio-engine';
 import { SessionGrid } from './StudioSession';
@@ -1960,6 +1962,20 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
     s.tracks.splice(i + 1, 0, copy);
     setSelected(copy.id);
   });
+  /** A voice layer (studio-pitch.ts): a copy of the track with only this clip, its notes moved for the layer, after it. */
+  const addVoiceLayer = (id: string, clipId: string, kind: LayerKind, tune: Tune[] | undefined) => change((s) => {
+    const i = s.tracks.findIndex((x) => x.id === id);
+    const take = s.tracks[i];
+    const clip = take?.clips.find((c) => c.id === clipId);
+    if (!take || !clip?.audio) return;
+    const layer = { ...structuredClone(take), id: freshTrackId(s), ...layerTrack(take.name, kind, take), color: take.color, solo: false, muted: false, clips: [{ ...structuredClone(clip), audio: { ...structuredClone(clip.audio), ...(tune ? { tune } : {}) } }] };
+    if (!tune) delete layer.clips[0]!.audio!.tune;
+    delete layer.slots;
+    delete layer.auto;
+    delete layer.frozen;
+    s.tracks.splice(i + 1, 0, layer);
+    setSelected(layer.id);
+  });
   const deleteTrack = (id: string) => {
     const name = song.tracks.find((x) => x.id === id)?.name ?? 'track';
     change((s) => { s.tracks = s.tracks.filter((x) => x.id !== id); if (selected === id) setSelected(null); });
@@ -2844,7 +2860,8 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
       }} onTrack={(fn, tag) => setTrack(track.id, fn, tag ? `${tag}:${track.id}` : '')} />
   ) : arrClip?.audio ? (
     <AudioClipDetail clip={arrClip as ArrangeClip & { audio: ClipAudio }} track={track} returns={song.returns ?? []} tempo={song.tempo} songKey={song.key} songPath={songs.page?.path ?? ''}
-      onClip={(fn, tag) => editClips(track.id, (cs) => cs.map((x) => { if (x.id !== arrClip.id) return x; const y = { ...x }; fn(y); return y; }), tag)} />
+      onClip={(fn, tag) => editClips(track.id, (cs) => cs.map((x) => { if (x.id !== arrClip.id) return x; const y = { ...x }; fn(y); return y; }), tag)}
+      onLayer={(kind, tune) => addVoiceLayer(track.id, arrClip.id, kind, tune)} />
   ) : view === 'session' && !clip ? (
     <p className="studio-dev-note studio-pick-clip">Pick a clip to see its notes, or click an empty slot to make one.</p>
   ) : drumView === 'steps' ? (() => {

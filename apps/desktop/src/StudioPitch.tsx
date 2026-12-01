@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react';
-import { Button, Slider, Switch } from './ui';
+import { Button, Menu, Slider, Switch } from './ui';
 import { keyPitches, noteName, type Tune } from './song-format';
-import { blobBox, correctAll, correctShift, curvePath, driftOf, formantOf, heard, nearestIn, stepIn, loadPitch, movedCurve, notesIn, pitchRange, pitchWords, quantizeAll, roomFor, shiftOf, timeOf, withMove, withShift, type PitchAnalysis, type PitchNote } from './studio-pitch';
+import { blobBox, correctAll, correctShift, curvePath, driftOf, formantOf, heard, layerTune, LAYERS, nearestIn, stepIn, loadPitch, movedCurve, notesIn, pitchRange, pitchWords, quantizeAll, roomFor, shiftOf, timeOf, withMove, withShift, type LayerKind, type PitchAnalysis, type PitchNote } from './studio-pitch';
 
 /** Whether In key is on, kept on this computer. */
 const IN_KEY = 'mobius.music.pitchInKey';
@@ -17,8 +17,9 @@ const signed = (v: number) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v)}
  * start on its nearest sixteenth. Moved notes play moved: the engine retunes their stretch of the file and moves it,
  * stretching the sound out to the notes either side to meet it. A chosen note's Drift and Formant (its character, apart
  * from its note) show at the top; with In key on, Correct Pitch, the arrows and drags land only on the song's key.
+ * Voice layer makes another part from the take on a track of its own: a double, or a harmony in the song's key.
  */
-export function PitchView({ songPath, file, offset, seconds, beat, songKey, width, tune, onTune }: {
+export function PitchView({ songPath, file, offset, seconds, beat, songKey, width, tune, onTune, onLayer }: {
   /** The song's key ("A minor"), for In key. */
   songKey: string;
   songPath: string; file: string; offset: number; seconds: number; width: number;
@@ -27,6 +28,8 @@ export function PitchView({ songPath, file, offset, seconds, beat, songKey, widt
   tune: readonly Tune[] | undefined;
   /** Sets the clip's moved notes; `tag` merges a drag's or a run of keys' changes into one undo step. */
   onTune: (next: Tune[] | undefined, tag: string) => void;
+  /** Puts a copy of the clip, its notes moved for a layer, on a new track after this one. */
+  onLayer?: (kind: LayerKind, tune: Tune[] | undefined) => void;
 }) {
   const [found, setFound] = useState<PitchAnalysis | null | 'reading'>('reading');
   const [chosen, setChosen] = useState<number | null>(null);
@@ -136,6 +139,10 @@ export function PitchView({ songPath, file, offset, seconds, beat, songKey, widt
         <Switch label={`In ${songKey}`} checked={inKey} onChange={keepInKey} />
         <Button kind="quiet" onClick={() => onTune(correctAll(tune ? [...tune] : undefined, whole, scale), 'tune-fix-all')}>Correct Pitch</Button>
         <Button kind="quiet" title="Moves every note's start to its nearest sixteenth of the clip" onClick={() => onTune(quantizeAll(tune, whole, { zero: offset, step: sixteenth }, bounds), 'tune-quantize')}>Quantize Time</Button>
+        {onLayer && (
+          <Menu label="Voice layer" entries={LAYERS.map((l) => ({ label: l.name, detail: l.kind === 'double' || l.kind.startsWith('octave') ? l.detail : `${l.detail}, in ${songKey}`, run: () => onLayer(l.kind, layerTune(tune, whole, l.kind, keyPitches(songKey), bounds)) }))}
+            trigger={<Button kind="quiet" title="Makes another part from this take, on a track of its own">Voice layer</Button>} />
+        )}
       </div>
       <div className="studio-pitch-grid" ref={grid}>
         {rows.map((p) => <span key={p} className="studio-pitch-row" data-black={shaded(p) || undefined} data-off={(scale && shaded(p)) || undefined} aria-hidden="true" />)}
