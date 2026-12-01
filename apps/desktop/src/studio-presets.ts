@@ -5,14 +5,17 @@ import {
   type Effect, type EffectKind, type Instrument, type Track,
 } from './song-format';
 import { hasAb, settingsOf } from './studio-ab';
+import { MIDI_EFFECT_KINDS, SCALES, newMidiEffect, readMidiEffects, type MidiEffect, type MidiEffectKind } from './midi-effects';
 
 /**
  * Device presets (Live 12 manual, 5.1 "Using the Browser" and 23.2 "Using the Device View": a device's presets are
  * listed under it in the Browser, and "Save Preset" keeps its settings under a name). Every built-in effect and
- * instrument comes with factory presets made for Mobius; your own are kept on this computer, by device.
+ * instrument comes with factory presets made for Mobius, and so does every MIDI effect (Live 12 manual, 30: its MIDI
+ * effects have presets in the Browser too); your own are kept on this computer, by device.
  */
 
-export type Settings = Record<string, number | string | boolean>;
+/** A device's settings: numbers, words and switches, and for a MIDI effect its lists (a Chord's notes, a Scale's steps). */
+export type Settings = Record<string, number | string | boolean | readonly unknown[]>;
 export interface Preset { name: string; settings: Settings; own?: true }
 
 const fx = (name: string, settings: Settings): Preset => ({ name, settings });
@@ -134,6 +137,84 @@ export function instrumentPresets(instrument: Instrument): Preset[] {
   return MODELLED_PRESETS[instrument] ?? [];
 }
 
+/* -------------------------------------------------------------------------------------------- MIDI effect presets */
+
+const chord = (name: string, shifts: number[], more: Settings = {}): Preset => fx(name, { shifts: shifts.map((shift) => ({ shift, velocity: 1 })), ...more });
+
+/** Each MIDI effect's factory presets, made for Mobius. A Scale's presets keep its base note: they change the scale, not the key. */
+export const MIDI_PRESETS: { [K in MidiEffectKind]: Preset[] } = {
+  arp: [
+    fx('Up Sixteenths', { style: 'up', rate: 0.25 }),
+    fx('Down Eighths', { style: 'down', rate: 0.5 }),
+    fx('UpDown Triplets', { style: 'upDown', rate: 1 / 6 }),
+    fx('Octave Climb', { style: 'up', rate: 0.25, steps: 2, distance: 12 }),
+    fx('Short Stabs', { style: 'chordTrigger', rate: 0.25, gate: 0.4 }),
+    fx('Random Sparkle', { style: 'random', rate: 0.125, gate: 0.6, steps: 1, distance: 12 }),
+  ],
+  chord: [
+    chord('Major Triad', [4, 7]),
+    chord('Minor Triad', [3, 7]),
+    chord('Power Fifth', [7, 12]),
+    chord('Major Seventh', [4, 7, 11]),
+    chord('Minor Seventh', [3, 7, 10]),
+    chord('Sus Four', [5, 7]),
+    chord('Octaves', [-12, 12]),
+    chord('Strummed Major', [4, 7, 12], { strum: 40, crescendo: 0.3 }),
+  ],
+  noteEcho: [
+    fx('Sixteenth Trail', { steps: 1, velocity: 0.8, feedback: 0.6 }),
+    fx('Dotted Eighth', { steps: 3, feedback: 0.4 }),
+    fx('Quarter Repeats', { steps: 4, feedback: 0.5 }),
+    fx('Rising Fifths', { steps: 2, pitch: 7, feedback: 0.5 }),
+    fx('Echoes Only', { steps: 2, mute: true, feedback: 0.6 }),
+  ],
+  length: [
+    fx('Staccato', { length: 0.125 }),
+    fx('Sixteenths', { length: 0.25 }),
+    fx('Legato', { length: 1, gate: 1.5 }),
+    fx('Long Drones', { length: 8 }),
+  ],
+  pitch: [
+    fx('Octave Up', { pitch: 12 }),
+    fx('Octave Down', { pitch: -12 }),
+    fx('Fifth Up', { pitch: 7 }),
+    fx('Fold into Two Octaves', { pitch: 0, lowest: 48, range: 24, mode: 'fold' }),
+  ],
+  random: [
+    fx('Octave Flicker', { chance: 0.3, interval: 12, sign: 'bi' }),
+    fx('Scale Wander', { chance: 0.5, choices: 3, interval: 2, sign: 'bi' }),
+    fx('Alternate Fifths', { chance: 1, interval: 7, alt: true }),
+  ],
+  scale: Object.values(SCALES).map((sc) => fx(sc.name, { notes: [...sc.notes] })),
+  velocity: [
+    fx('Fixed 100', { outHi: 100, mode: 'fixed' }),
+    fx('Softer', { outHi: 96 }),
+    fx('Louder', { outLo: 64 }),
+    fx('Humanize', { random: 12 }),
+    fx('Gate Quiet Notes', { lowest: 40, range: 87, mode: 'gate' }),
+  ],
+};
+
+/** Settings a MIDI effect's presets leave alone: its switch, and a Scale's base note (the song's key). */
+const MIDI_KEPT = new Set(['kind', 'on']);
+const midiKept = (kind: MidiEffectKind, k: string) => MIDI_KEPT.has(k) || (kind === 'scale' && k === 'base');
+const midiKind = (device: string): MidiEffectKind | null => {
+  const kind = device.startsWith('midi:') ? device.slice(5) as MidiEffectKind : null;
+  return kind && MIDI_EFFECT_KINDS.includes(kind) ? kind : null;
+};
+
+export const midiDevice = (kind: MidiEffectKind) => `midi:${kind}`;
+
+/** A MIDI effect's settings, as its presets keep them. */
+export function midiSettings(e: MidiEffect): Settings {
+  return Object.fromEntries(Object.entries(e).filter(([k]) => !midiKept(e.kind, k)).map(([k, v]) => [k, Array.isArray(v) ? v.map((x: unknown) => (x && typeof x === 'object' ? { ...x } : x)) : v])) as Settings;
+}
+
+/** Puts a preset on a MIDI effect, from its defaults; its switch (and a Scale's base note) stay. */
+export function applyMidiPreset(e: MidiEffect, settings: Settings): void {
+  Object.assign(e, defaultsOf(midiDevice(e.kind)), readSettings(midiDevice(e.kind), settings));
+}
+
 /** An instrument's settings, as its presets keep them. */
 export function instrumentSettings(t: Track): Settings | null {
   if (t.kind === 'sampler' || t.kind === 'audio' || t.kind === 'plugin') return null;
@@ -169,10 +250,19 @@ export function shapeOf(device: string): Shape | null {
   return null;
 }
 
+/** Whether presets can be kept for a device key. */
+const knownDevice = (device: string) => !!midiKind(device) || !!shapeOf(device);
+
 /** A preset's settings kept to what the device takes, each in range; unknown ones are left out. */
 export function readSettings(device: string, v: unknown): Settings {
-  const shape = shapeOf(device);
   const at = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>;
+  const kind = midiKind(device);
+  if (kind) {
+    // A MIDI effect reads its settings as a song file does (midi-effects.ts), then keeps the ones the preset names.
+    const read = readMidiEffects([{ ...at, kind }])?.[0];
+    return read ? Object.fromEntries(Object.entries(midiSettings(read)).filter(([k]) => k in at)) : {};
+  }
+  const shape = shapeOf(device);
   const out: Settings = {};
   if (!shape) return out;
   for (const [k, s] of Object.entries(shape)) {
@@ -184,7 +274,7 @@ export function readSettings(device: string, v: unknown): Settings {
   return out;
 }
 
-/** The device key presets are kept by: `fx:<kind>` or `instrument:<instrument>`. */
+/** The device key presets are kept by: `fx:<kind>`, `instrument:<instrument>` or `midi:<kind>`. */
 export const effectDevice = (kind: EffectKind) => `fx:${kind}`;
 export const instrumentDevice = (instrument: Instrument) => `instrument:${instrument}`;
 
@@ -206,12 +296,21 @@ export function applyInstrumentPreset(t: Track, settings: Settings): void {
 
 /** Whether a device's settings are a preset's: every setting the preset names, and the rest at the device's defaults. */
 export function matches(current: Settings, preset: Preset, defaults: Settings): boolean {
-  const close = (a: unknown, b: unknown) => (typeof a === 'number' && typeof b === 'number' ? Math.abs(a - b) <= Math.max(1e-6, Math.abs(b) * 1e-4) : a === b);
+  const close = (a: unknown, b: unknown): boolean => {
+    if (typeof a === 'number' && typeof b === 'number') return Math.abs(a - b) <= Math.max(1e-6, Math.abs(b) * 1e-4);
+    if (a && b && typeof a === 'object' && typeof b === 'object') {
+      const ka = Object.keys(a), kb = Object.keys(b);
+      return ka.length === kb.length && ka.every((k) => close((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]));
+    }
+    return a === b;
+  };
   return Object.keys(current).every((k) => close(current[k], k in preset.settings ? preset.settings[k] : defaults[k]));
 }
 
-/** The default settings of an effect or instrument, to compare presets with. */
+/** The default settings of an effect, instrument or MIDI effect, to compare presets with. */
 export function defaultsOf(device: string): Settings {
+  const kind = midiKind(device);
+  if (kind) return midiSettings(newMidiEffect(kind));
   if (device.startsWith('fx:')) {
     const e = newEffect(device.slice(3) as EffectKind, 'x');
     return hasAb(e) ? settingsOf(e) : {};
@@ -234,7 +333,7 @@ export function readOwnPresets(v: unknown): OwnPresets {
   const out: OwnPresets = {};
   if (!v || typeof v !== 'object') return out;
   for (const [device, list] of Object.entries(v as Record<string, unknown>)) {
-    if (!shapeOf(device) || !Array.isArray(list)) continue;
+    if (!knownDevice(device) || !Array.isArray(list)) continue;
     const kept = list.flatMap((p): Preset[] => {
       const name = p && typeof p === 'object' && typeof (p as Preset).name === 'string' ? (p as Preset).name.trim().slice(0, 60) : '';
       return name ? [{ name, settings: readSettings(device, (p as Preset).settings), own: true }] : [];
@@ -247,7 +346,7 @@ export function readOwnPresets(v: unknown): OwnPresets {
 /** Keeps the settings as a preset of yours under a name; the same name again replaces it. */
 export function saveOwnPreset(own: OwnPresets, device: string, name: string, settings: Settings): OwnPresets {
   const n = name.trim().slice(0, 60);
-  if (!n || !shapeOf(device)) return own;
+  if (!n || !knownDevice(device)) return own;
   const list = (own[device] ?? []).filter((p) => p.name.toLowerCase() !== n.toLowerCase());
   return { ...own, [device]: [...list, { name: n, settings: readSettings(device, settings), own: true as const }].slice(-MAX_OWN) };
 }

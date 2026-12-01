@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { EFFECT_KINDS, INSTRUMENTS, newEffect, type Effect, type Track } from './song-format';
 import {
   applyEffectPreset, applyInstrumentPreset, defaultsOf, deleteOwnPreset, effectDevice, FX_PRESETS, instrumentDevice, instrumentPresets,
-  instrumentSettings, matches, readOwnPresets, readSettings, saveOwnPreset,
+  instrumentSettings, matches, readOwnPresets, readSettings, saveOwnPreset, applyMidiPreset, midiDevice, midiSettings, MIDI_PRESETS,
 } from './studio-presets';
+import { MIDI_EFFECT_KINDS, newMidiEffect } from './midi-effects';
 import { settingsOf } from './studio-ab';
 
 const track = (over: Partial<Track> = {}): Track => ({ id: 't', name: 'T', instrument: 'lead', volume: 0.8, pan: 0, muted: false, solo: false, color: 'blue', clips: [], ...over });
@@ -57,5 +58,42 @@ describe('device presets', () => {
     expect(readOwnPresets({ 'fx:delay': [{ name: 'A', settings: { mix: 2 } }, { name: '' }, 'x'], 'fx:nope': [{ name: 'B' }], 'instrument:string': [{ name: 'S', settings: { exciter: 'bow', tone: 0.2 } }] }))
       .toEqual({ 'fx:delay': [{ name: 'A', settings: { mix: 1 }, own: true }], 'instrument:string': [{ name: 'S', settings: { exciter: 'bow', tone: 0.2 }, own: true }] });
     expect(deleteOwnPreset(own, 'fx:delay', 'my echo')).toEqual({});
+  });
+
+  it('every MIDI effect has factory presets, each naming only what it takes, in range', () => {
+    for (const kind of MIDI_EFFECT_KINDS) {
+      expect(MIDI_PRESETS[kind].length, kind).toBeGreaterThanOrEqual(3);
+      const names = MIDI_PRESETS[kind].map((p) => p.name);
+      expect(new Set(names).size, kind).toBe(names.length);
+      for (const p of MIDI_PRESETS[kind]) expect(readSettings(midiDevice(kind), p.settings), `${kind} ${p.name}`).toEqual(p.settings);
+    }
+    expect(readSettings('midi:chord', { shifts: [{ shift: 99, velocity: 1 }], strum: -900, junk: 1 })).toEqual({ shifts: [{ shift: 36, velocity: 1 }], strum: -400 });
+    expect(readSettings('midi:nope', { pitch: 1 })).toEqual({});
+  });
+
+  it('a MIDI effect preset goes on from its defaults, keeps its switch and a Scale’s key, and is then shown as chosen', () => {
+    const c = newMidiEffect('chord');
+    Object.assign(c, { on: false, strum: 120 });
+    const seventh = MIDI_PRESETS.chord.find((p) => p.name === 'Minor Seventh')!;
+    applyMidiPreset(c, seventh.settings);
+    expect(c).toMatchObject({ on: false, strum: 0, shifts: [{ shift: 3, velocity: 1 }, { shift: 7, velocity: 1 }, { shift: 10, velocity: 1 }] });
+    expect(matches(midiSettings(c), seventh, defaultsOf('midi:chord'))).toBe(true);
+    expect(matches(midiSettings(c), MIDI_PRESETS.chord[0]!, defaultsOf('midi:chord'))).toBe(false);
+    // A new Chord is a major triad, and says so.
+    expect(matches(midiSettings(newMidiEffect('chord')), MIDI_PRESETS.chord[0]!, defaultsOf('midi:chord'))).toBe(true);
+    const sc = newMidiEffect('scale', 'A minor');
+    applyMidiPreset(sc, MIDI_PRESETS.scale.find((p) => p.name === 'Dorian')!.settings);
+    expect(sc).toMatchObject({ base: 9, notes: [0, 2, 3, 5, 7, 9, 10] });
+    // The preset applied does not share its lists with the effect.
+    if (sc.kind === 'scale') sc.notes.push(11);
+    expect(MIDI_PRESETS.scale.find((p) => p.name === 'Dorian')!.settings.notes).toHaveLength(7);
+  });
+
+  it('keeps your own MIDI effect presets', () => {
+    const arp = newMidiEffect('arp');
+    Object.assign(arp, { style: 'converge', rate: 0.5 });
+    const own = saveOwnPreset({}, 'midi:arp', 'Mine', midiSettings(arp));
+    expect(own['midi:arp']![0]!.settings).toMatchObject({ style: 'converge', rate: 0.5 });
+    expect(readOwnPresets(JSON.parse(JSON.stringify(own)))).toEqual(own);
   });
 });
