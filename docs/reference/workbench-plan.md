@@ -128,10 +128,16 @@ One Music PR at a time, as always.
    envelopes and LFOs moving settings, and the sound parts shaping it on to the output. Built from Swap instrument,
    Instrument Device, or the Sounds list.
 
+8. **The library.** Save to library in the Workbench keeps a copy of any device the song owns in
+   `studio/Devices/<name>.json` (a new name when one is taken); the songs list leaves that folder out. The Browser's
+   Devices lists them, with their kind, and puts one where its kind goes: an instrument device plays the track, a notes
+   device joins its MIDI effects, a control device its modulators, a sound device its effects. A right click removes
+   one. The library copy and the song's stay separate.
+
 Later, not planned yet: sharing devices
 through Abilities, and Agents taking up the canvas for its steps.
 
 ## Open questions
 
-- Whether the library copy and the song copy should stay linked (change one, offer to change the other), or stay
-  separate as planned here.
+None at present.
+

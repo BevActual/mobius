@@ -610,7 +610,7 @@ impl Bridge {
             device_sound: Arc::new(crate::sound_local::DeviceSound::new(data_dir.join("sound"), emit.clone())),
             device_loop: Arc::new(crate::sound_local::DeviceSound::loops(data_dir.join("sound"), emit.clone())),
             meetings: crate::meeting::Meetings::new(data_dir.join("meeting"), emit.clone(), std::env::var_os("MOBIUS_TEST").is_some()),
-            songs: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "studio").of_files("json", mobius_workspace::notes::song_starter),
+            songs: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "studio").of_files("json", mobius_workspace::notes::song_starter).with_devices(),
             designs: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "designs").of_files("json", mobius_workspace::notes::design_starter).with_files(),
             boards: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "boards").of_files("json", mobius_workspace::notes::board_starter),
             views: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "views").of_files("json", mobius_workspace::notes::view_starter),
@@ -828,6 +828,14 @@ impl Bridge {
                 _ => Err("a song, a name and the sound are needed".to_owned()),
             }
             .unwrap_or_else(|e| json!({ "ok": false, "message": e }))),
+            // Music's library of Workbench devices: the Devices folder beside the songs' folders.
+            ("songs", "devices") => Ok(self.songs.devices().map_or_else(|e| json!({ "ok": false, "message": e }), |list| json!({ "ok": true, "devices": list }))),
+            ("songs", "saveDevice") => Ok(match arg(0).as_str() {
+                Some(text) => self.songs.save_device(text),
+                None => Err("a device is needed".to_owned()),
+            }
+            .map_or_else(|e| json!({ "ok": false, "message": e }), |v| json!({ "ok": true, "file": v["file"], "saved": v["saved"] }))),
+            ("songs", "removeDevice") => Ok(self.songs.remove_device(arg(0).as_str().unwrap_or("")).unwrap_or_else(|e| json!({ "ok": false, "message": e }))),
             ("songs", "showExports") => Ok(match self.songs.exports() {
                 Ok(dir) => {
                     if let Some(d) = self.dialogs.get() {

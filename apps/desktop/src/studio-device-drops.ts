@@ -1,5 +1,6 @@
 import { INSTRUMENT_NAMES, KIT_DEFAULTS, EFFECT_NAMES, allEffects, barBeats, freshEffectId, freshTrackId, newEffect, nextColour, type Effect, type Song, type Track } from './song-format';
-import { LIBRARY, type LibraryItem } from './studio-library';
+import { LIBRARY, savedDevices, type LibraryItem } from './studio-library';
+import { newInstrumentDevice, type Device } from './device-format';
 import { MAX_MIDI_EFFECTS, MIDI_EFFECT_NAMES, newMidiEffect } from './midi-effects';
 import { starterNotes } from './studio-clips';
 import { placeInArrange } from './studio-moves';
@@ -19,7 +20,7 @@ export const LIBRARY_DRAG = 'application/x-mobius-library-item';
 /** The data type a device carries while dragged from the Device View: `trackId` and `effectId`, as JSON. */
 export const DEVICE_DRAG = 'application/x-mobius-device';
 
-export const libraryItem = (id: string): LibraryItem | undefined => LIBRARY.find((it) => it.id === id);
+export const libraryItem = (id: string): LibraryItem | undefined => LIBRARY.find((it) => it.id === id) ?? savedDevices().find((it) => it.id === id);
 
 /** A dragged device's data, or null when it is not one. */
 export function readDeviceDrag(raw: string): { trackId: string; effectId: string } | null {
@@ -43,6 +44,9 @@ function putInstrument(t: Track, it: LibraryItem) {
   const instrument = it.instrument!;
   t.instrument = instrument;
   if (it.sound) t.sound = { ...it.sound }; else delete t.sound;
+  // An instrument device plays its own parts: the one saved, or a new one.
+  if (instrument === 'device') t.device = it.device ? structuredClone(it.device) : newInstrumentDevice(); else delete t.device;
+  delete t.string; delete t.mallet; delete t.electric; delete t.wavetable;
   if (it.kit) t.kit = { ...it.kit }; else if (instrument === 'drums') t.kit = t.kit ?? { ...KIT_DEFAULTS }; else delete t.kit;
   if (instrument !== 'drums') delete t.pads;
   delete t.stack;
@@ -71,9 +75,37 @@ export function dropLibraryItem(song: Song, it: LibraryItem, trackId: string | n
     return t.id;
   }
   if (it.clip) return dropStarterClip(song, it, at);
+  if (it.device) return dropDevice(song, it.device, at);
   if (!it.instrument) return null;
   const t = at && takesInstrument(at) ? at : newTrack(song, it.category === 'instruments' ? INSTRUMENT_NAMES[it.instrument] : it.name);
   putInstrument(t, it);
+  return t.id;
+}
+
+/**
+ * A saved device from the Browser, where its kind goes: an instrument device plays the track (or a new one), a notes
+ * device joins its MIDI effects, a control device its modulators, and a sound device its effects (an audio track of its
+ * own after the tracks).
+ */
+function dropDevice(song: Song, device: Device, at: Track | undefined): string | null {
+  const copy = structuredClone(device);
+  if (device.for === undefined) {
+    const t = at ?? newTrack(song, device.name, { kind: 'audio' });
+    if (t.frozen) return null;
+    t.fx = [...(t.fx ?? []), { id: freshEffectId(t), kind: 'device', on: true, device: copy }];
+    return t.id;
+  }
+  const t = at && takesInstrument(at) ? at : newTrack(song, device.name);
+  if (device.for === 'instrument') {
+    putInstrument(t, { id: '', name: device.name, category: 'devices', instrument: 'device', device: copy, tags: {} });
+    return t.id;
+  }
+  if (device.for === 'notes') {
+    if ((t.midiFx?.length ?? 0) >= MAX_MIDI_EFFECTS) return null;
+    t.midiFx = [...(t.midiFx ?? []), { kind: 'device', on: true, device: copy }];
+    return t.id;
+  }
+  t.mods = [...(t.mods ?? []), { kind: 'device', device: copy }];
   return t.id;
 }
 

@@ -2,15 +2,17 @@ import { EFFECT_KINDS, EFFECT_NAMES, INSTRUMENT_NAMES, KIT_DEFAULTS, SOUND_DEFAU
 import type { TagPicks } from './ui';
 import { MIDI_EFFECT_KINDS, MIDI_EFFECT_NAMES, type MidiEffectKind } from './midi-effects';
 import { STARTER_CLIPS, STARTER_TYPE, starterNotes, type StarterClip } from './studio-clips';
+import { parseDevice, type Device } from './device-format';
 
 /**
  * Music's Library: what can be put on a track, modelled on Live 12's Browser (docs/reference/music-parity.md, "The
  * Library panel"). Kept apart from the screen so search, tags and collections can be tested.
  */
-export type LibraryCategory = 'all' | 'sounds' | 'drums' | 'instruments' | 'clips' | 'midi' | 'effects';
+export type LibraryCategory = 'all' | 'sounds' | 'drums' | 'instruments' | 'clips' | 'midi' | 'effects' | 'devices';
 export const CATEGORIES: { id: LibraryCategory; name: string }[] = [
   { id: 'all', name: 'All' }, { id: 'sounds', name: 'Sounds' }, { id: 'drums', name: 'Drums' },
   { id: 'instruments', name: 'Instruments' }, { id: 'clips', name: 'Clips' }, { id: 'midi', name: 'MIDI Effects' }, { id: 'effects', name: 'Audio Effects' },
+  { id: 'devices', name: 'Devices' },
 ];
 
 export interface LibraryItem {
@@ -26,8 +28,35 @@ export interface LibraryItem {
   clip?: StarterClip;
   /** A MIDI effect (Live 12, 30): it goes before the track's instrument. */
   midiEffect?: MidiEffectKind;
+  /** A device saved from the Workbench (`studio/Devices/<file>`): it goes where its kind goes on a track. */
+  device?: Device;
+  file?: string;
   /** Tags by group id (see TAG_GROUPS). */
   tags: Record<string, string[]>;
+}
+
+/** What a saved device is, by what it is for, as the Browser's Type column says. */
+export const DEVICE_KIND = (d: Device): string => (d.for === 'instrument' ? 'Instrument Device' : d.for === 'notes' ? 'Notes Device' : d.for === 'control' ? 'Control Device' : 'Audio Device');
+/** Said when the library's devices change (one saved from the Workbench), so the Browser lists them again. */
+export const DEVICES_CHANGED = 'mobius:studio-devices-changed';
+
+/** The library's saved devices as Browser items: those that read as devices Music can play; the rest are left out. */
+export function deviceItems(rows: readonly { file: string; device?: unknown }[]): LibraryItem[] {
+  return rows.flatMap((r) => {
+    const read = r.device === undefined ? null : parseDevice(r.device);
+    return read && 'device' in read ? [{ id: `device:${r.file}`, name: read.device.name, category: 'devices' as const, device: read.device, file: r.file, tags: {} }] : [];
+  });
+}
+// The saved devices last read, so a drop from the Browser finds them as it finds the built-in items.
+let saved: LibraryItem[] = [];
+export const savedDevices = (): readonly LibraryItem[] => saved;
+/** Reads the library's devices again (Music's engine keeps them); none without it. */
+export async function loadSavedDevices(): Promise<LibraryItem[]> {
+  const api = typeof window === 'undefined' ? undefined : window.mobius?.songs;
+  if (!api?.devices) return (saved = []);
+  const r = await api.devices();
+  saved = 'ok' in r && r.ok ? deviceItems(r.devices) : [];
+  return saved;
 }
 
 /** The filter bar's groups, as Live's Sounds label shows them: what a sound is, and how it sounds. */

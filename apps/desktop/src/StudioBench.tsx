@@ -30,7 +30,7 @@ const LEVEL_EVERY_MS = 33;
  * part's settings below, choosing which show as knobs on the track. Each change is heard at once and is one Undo step;
  * a change the device format refuses is not made, and says why. A built-in effect is edited as a copy.
  */
-export function StudioWorkbench({ device, color, on, builtIn, levelOf, onClose, onChange, onCopy, targets }: {
+export function StudioWorkbench({ device, color, on, builtIn, levelOf, onClose, onChange, onCopy, onSave, targets }: {
   device: Device;
   color: TrackColour;
   /** The device is switched on; when off, nothing flows through it. */
@@ -46,10 +46,13 @@ export function StudioWorkbench({ device, color, on, builtIn, levelOf, onClose, 
   onCopy?: () => void;
   /** The track's settings a control device's maps can move. */
   targets?: readonly AutoChoice[];
+  /** Keeps a copy in the library (Devices), so it can go on any track; says how that went. */
+  onSave?: (device: Device) => Promise<string>;
 }) {
   const editable = !builtIn && !!onChange;
   const [selected, setSelected] = useState<PatchSelection>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  const [saved, setSaved] = useState<string | null>(null);
   const apply = (r: Edited) => {
     if ('error' in r) { setProblem(r.error); return false; }
     setProblem(null);
@@ -122,7 +125,9 @@ export function StudioWorkbench({ device, color, on, builtIn, levelOf, onClose, 
         {!on && <span className="studio-bench-tag">Off</span>}
         {device.about && <p className="studio-bench-about">{device.about}</p>}
         <span className="studio-bench-gap" />
+        {saved && <span className="studio-bench-saved" role="status">{saved}</span>}
         {builtIn && onCopy && <Button kind="quiet" title="Swap it for a device of this song's own, which sounds the same and can be changed" onClick={onCopy}>Edit a copy</Button>}
+        {!builtIn && onSave && <Button kind="quiet" title="Keep a copy in the Browser's Devices, to put on any track" onClick={() => { setSaved(null); void onSave(device).then(setSaved); }}>Save to library</Button>}
         {editable && (
           <Menu label="Add part" trigger={<Button kind="quiet">Add part</Button>}
             entries={addable(device).map((k) => ({

@@ -111,6 +111,9 @@ When one LFO or follower isn't enough ("the filter opens over eight bars while t
 - **cables**: from a part into another's input (several into one are added), or to a setting it moves: a cycle's `phase`, an adjust's `times` and `plus`, a smooth's `time`. No loops.
 - Recipe, **breathing filter:** cycle (rate 32, sine) → map (`fx:fx1:cutoff`, amount 1500); drift (rate 2) → adjust (times 0.3) → map (`pan`, amount 1).
 
+## The device library
+Saved devices live in `studio/Devices/<name>.json`, one device file each (any kind: sound, notes, control or instrument), and show in the Browser under Devices, from where they go on a track as a copy. To keep a device for later or offer one the person can reuse, write it there; a song still carries its own copy. Workbench's Save to library writes the same file, never over one of the same name.
+
 ## Instrument devices: an instrument you design
 When none of the instruments makes the sound ("a two-operator bell", "a noisy pluck"), make the track's `instrument` `"device"` and give it `"device":{"name","about","for":"instrument","parts":[...],"cables":[...],"controls":[...]}`. Each note runs the parts on its own. It has one `output` and no input.
 - **parts**, at most 24:

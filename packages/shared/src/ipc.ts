@@ -1410,6 +1410,12 @@ export interface MobiusBridge {
     saveExport?(path: string, name: string, base64: string): Promise<{ path: string; saved: string; name: string } | NotesFailure>;
     /** Open the workspace's `Exports` folder in the system's file manager. */
     showExports?(): Promise<{ ok: true } | NotesFailure>;
+    /** Music's library of Workbench devices, `studio/Devices/<name>.json`, newest first: each file's JSON, or why not. */
+    devices?(): Promise<{ ok: true; devices: { file: string; modified: number; device?: unknown; error?: string }[] } | NotesFailure>;
+    /** Keep a device (its JSON) in the library under its name, or its name with a number when that is taken. */
+    saveDevice?(text: string): Promise<{ ok: true; file: string; saved: string } | NotesFailure>;
+    /** Take a device out of the library, by its file's name. */
+    removeDevice?(file: string): Promise<{ ok: true } | NotesFailure>;
   };
   /** Music's own sound engine, playing through the computer's sound output (Windows for now). Only the Tauri shell
    *  has it; without it Music plays in the window. Each call answers `{ ok: false, message }` when it can't. */

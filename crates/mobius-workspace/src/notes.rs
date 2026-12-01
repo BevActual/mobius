@@ -34,6 +34,8 @@ pub struct Notes {
     starter: fn(&str) -> String,
     /// Whether a save keeps what the page held before, for History. Off where history comes from elsewhere (Wiki).
     keeps_versions: bool,
+    /// Music's library of Workbench devices is the `Devices` folder beside the songs' folders: not a folder of songs.
+    keeps_devices: bool,
 }
 
 /// Remove a folder: now, or, while Windows still has something in it open (a virus scan or the search index reading a new
@@ -340,7 +342,7 @@ impl Notes {
     /// The same kind of store in another folder of the workspace: Docs keeps its documents in `docs/<folder>/<doc>.md`.
     pub fn in_folder(workspace: impl Into<PathBuf>, checkpoint_store: impl Into<PathBuf>, folder: &str) -> Notes {
         let workspace = workspace.into();
-        Notes { root: workspace.join(folder), checkpoints: Checkpoints::new(checkpoint_store), workspace, named_by_file: false, takes_files: false, ext: "md", starter: markdown_starter, keeps_versions: true }
+        Notes { root: workspace.join(folder), checkpoints: Checkpoints::new(checkpoint_store), workspace, named_by_file: false, takes_files: false, ext: "md", starter: markdown_starter, keeps_versions: true, keeps_devices: false }
     }
 
     /// Saves keep no versions of their own: the store's history comes from the workspace checkpoints alone.
@@ -352,6 +354,12 @@ impl Notes {
     /// Pages called by their file names, as Slides calls its decks.
     pub fn named_by_file(mut self) -> Notes {
         self.named_by_file = true;
+        self
+    }
+
+    /// Keeps Music's devices in `Devices` (see [`Notes::devices`]), which the list of songs leaves out.
+    pub fn with_devices(mut self) -> Notes {
+        self.keeps_devices = true;
         self
     }
 
@@ -407,7 +415,7 @@ impl Notes {
         let known = made.len();
         for dir in dirs {
             let name = dir.file_name().to_string_lossy().into_owned();
-            if !notebook_ok(&name) {
+            if !notebook_ok(&name) || (self.keeps_devices && name == DEVICES) {
                 continue;
             }
             let mut pages = Vec::new();
@@ -882,6 +890,68 @@ impl Notes {
     }
 }
 
+impl Notes {
+    /// The devices folder, made if it is not there yet; refused when it is a link.
+    fn devices_dir(&self) -> Res<PathBuf> {
+        if !self.keeps_devices {
+            return Err("this keeps no devices".into());
+        }
+        let folder = self.root.join(DEVICES);
+        if fs::symlink_metadata(&folder).is_ok_and(|m| m.file_type().is_symlink()) {
+            return Err("the Devices folder is a link".into());
+        }
+        fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+        Ok(folder)
+    }
+
+    /// Music's saved Workbench devices, newest first: each file's name and what it holds (read as JSON; the window
+    /// checks it is a device it can play). A file that is not JSON is listed with an `error`.
+    pub fn devices(&self) -> Res<Value> {
+        let folder = self.devices_dir()?;
+        let mut rows = Vec::new();
+        for entry in fs::read_dir(&folder).map_err(|e| e.to_string())?.filter_map(Result::ok).take(MAX_DEVICES) {
+            let file = entry.file_name().to_string_lossy().into_owned();
+            if !entry.file_type().is_ok_and(|t| t.is_file()) || file.starts_with('.') || !file.ends_with(".json") {
+                continue;
+            }
+            let text = if entry.metadata().is_ok_and(|m| m.len() <= MAX_DEVICE as u64) { fs::read_to_string(entry.path()).unwrap_or_default() } else { String::new() };
+            let mut row = json!({ "file": file, "modified": modified_ms(&entry.path()) });
+            match serde_json::from_str::<Value>(&text) {
+                Ok(v) if v.is_object() => row["device"] = v,
+                _ => row["error"] = json!("not a device file"),
+            }
+            rows.push(row);
+        }
+        rows.sort_by(|a, b| b["modified"].as_u64().cmp(&a["modified"].as_u64()).then(a["file"].as_str().cmp(&b["file"].as_str())));
+        Ok(Value::Array(rows))
+    }
+
+    /// Keeps a device (its JSON text) in Devices under its name, or its name with a number when that is taken.
+    pub fn save_device(&self, text: &str) -> Res<Value> {
+        if text.len() > MAX_DEVICE {
+            return Err("that device is too big to keep".into());
+        }
+        let v: Value = serde_json::from_str(text).map_err(|_| "that is not a device".to_owned())?;
+        let name = v.get("name").and_then(Value::as_str).filter(|n| !n.trim().is_empty()).ok_or("a device needs a name")?;
+        let pretty = serde_json::to_string_pretty(&v).map_err(|e| e.to_string())? + "\n";
+        let file = write_fresh(&self.devices_dir()?, &file_name_for(name), "json", pretty.as_bytes())?;
+        Ok(json!({ "file": file, "saved": format!("{DEVICES}/{file}") }))
+    }
+
+    /// Takes a device out of Devices, by its file's name.
+    pub fn remove_device(&self, file: &str) -> Res<Value> {
+        if file != file_name_for(file) || !file.ends_with(".json") || file.starts_with('.') {
+            return Err("that is not a device file".into());
+        }
+        let path = self.devices_dir()?.join(file);
+        if !path.is_file() {
+            return Err("that device is not there".into());
+        }
+        fs::remove_file(path).map_err(|e| e.to_string())?;
+        Ok(json!({ "ok": true }))
+    }
+}
+
 /// Write `bytes` as `<stem>.<ext>` in `folder`, or `<stem> 2.<ext>` and so on: never over a file already there.
 fn write_fresh(folder: &Path, stem: &str, ext: &str, bytes: &[u8]) -> Res<String> {
     let mut n = 1;
@@ -904,6 +974,10 @@ fn write_fresh(folder: &Path, stem: &str, ext: &str, bytes: &[u8]) -> Res<String
 
 const VERSIONS: &str = ".versions";
 const COMMENTS: &str = ".comments";
+/// Music's saved Workbench devices, beside the songs' folders (docs/reference/workbench-plan.md).
+pub const DEVICES: &str = "Devices";
+const MAX_DEVICES: usize = 500;
+const MAX_DEVICE: usize = 256 * 1024;
 /// Where exported copies go, in the workspace, so Files shows them.
 pub const EXPORTS: &str = "Exports";
 /// The largest sound saved from the window: a few minutes of CD-quality stereo WAV.
@@ -1006,6 +1080,31 @@ mod tests {
         let dir = TempDir::new().unwrap();
         let notes = Notes::new(dir.path().join("work"), dir.path().join("store"));
         (dir, notes)
+    }
+
+    #[test]
+    fn music_keeps_devices_beside_its_songs_and_leaves_them_out_of_the_list() {
+        let dir = TempDir::new().unwrap();
+        let songs = Notes::in_folder(dir.path().join("w"), dir.path().join("c"), "studio").of_files("json", song_starter).with_devices();
+        let made = songs.save_device(r#"{"name":"Tape: Delay","for":"notes","parts":[],"cables":[],"controls":[]}"#).unwrap();
+        assert_eq!(made["file"], "Tape Delay.json");
+        // The same name again is kept beside it, never over it.
+        assert_eq!(songs.save_device(r#"{"name":"Tape: Delay"}"#).unwrap()["file"], "Tape Delay 2.json");
+        std::fs::write(dir.path().join("w/studio/Devices/broken.json"), "not json").unwrap();
+        let list = songs.devices().unwrap();
+        let files: Vec<&str> = list.as_array().unwrap().iter().map(|r| r["file"].as_str().unwrap()).collect();
+        assert_eq!(files.len(), 3);
+        assert!(list.as_array().unwrap().iter().any(|r| r["device"]["for"] == "notes"));
+        assert!(list.as_array().unwrap().iter().any(|r| r["file"] == "broken.json" && r["error"].is_string()));
+        // Devices is not a folder of songs.
+        songs.create_notebook("Songs").unwrap();
+        songs.create_page("Songs", "One").unwrap();
+        let names: Vec<String> = songs.list().unwrap().as_array().unwrap().iter().map(|n| n["name"].as_str().unwrap().to_owned()).collect();
+        assert_eq!(names, vec!["Songs"]);
+        songs.remove_device("Tape Delay 2.json").unwrap();
+        assert!(songs.remove_device("../x.json").is_err());
+        assert!(songs.save_device("{}").is_err());
+        assert_eq!(songs.devices().unwrap().as_array().unwrap().len(), 2);
     }
 
     #[test]

@@ -1,11 +1,39 @@
 import { describe, expect, it } from 'vitest';
 import { newEffect, newStack, type Song, type Track } from './song-format';
+import { newControlDevice, newInstrumentDevice, newNotesDevice, parseDevice } from './device-format';
+import { deviceItems } from './studio-library';
 import { deviceClipboard, dropLibraryItem, libraryItem, moveDevice, pasteEffect, readDeviceDrag } from './studio-device-drops';
 
 const track = (id: string, over: Partial<Track> = {}): Track => ({ id, name: id.toUpperCase(), instrument: 'bass', volume: 0.8, pan: 0, muted: false, solo: false, color: 'blue', clips: [], ...over });
 const song = (tracks: Track[]): Song => ({ version: 2, tempo: 120, key: 'C major', bars: 8, tracks });
 
 describe('dropLibraryItem', () => {
+  it('puts a saved device where its kind goes: instrument, MIDI effects, modulators or effects', () => {
+    const echo = parseDevice({ name: 'Wide', parts: [{ id: 'in', kind: 'input' }, { id: 'out', kind: 'output' }], cables: [['in', 'out']] });
+    if (!('device' in echo)) throw new Error(echo.error);
+    const [inst, notes, ctl, fx, bad] = deviceItems([
+      { file: 'Bell.json', device: { ...newInstrumentDevice(), name: 'Bell' } }, { file: 'Up.json', device: newNotesDevice('Up') },
+      { file: 'Sway.json', device: newControlDevice('Sway') }, { file: 'Wide.json', device: echo.device }, { file: 'Broken.json', device: { name: 'Broken', parts: [] } },
+    ]);
+    expect(bad).toBeUndefined();
+    expect(inst).toMatchObject({ id: 'device:Bell.json', name: 'Bell', category: 'devices' });
+    const s = song([track('a', { sound: { cutoff: 1 } as Track['sound'] })]);
+    expect(dropLibraryItem(s, inst!, 'a')).toBe('a');
+    expect(s.tracks[0]).toMatchObject({ instrument: 'device', device: { name: 'Bell', for: 'instrument' } });
+    expect(s.tracks[0]!.sound).toBeUndefined();
+    // A copy: changing the track's device leaves the library's alone.
+    expect(s.tracks[0]!.device).not.toBe(inst!.device);
+    dropLibraryItem(s, notes!, 'a');
+    dropLibraryItem(s, ctl!, 'a');
+    dropLibraryItem(s, fx!, 'a');
+    const t = s.tracks[0]!;
+    expect(t.midiFx?.map((e) => e.kind === 'device' && e.device.name)).toEqual(['Up']);
+    expect(t.mods?.map((m) => m.kind === 'device' && m.device.name)).toEqual(['Sway']);
+    expect(t.fx?.map((e) => e.kind === 'device' && e.device.name)).toEqual(['Wide']);
+    // After the tracks, an instrument device makes a track of its own, named for it.
+    const id = dropLibraryItem(s, inst!, null);
+    expect(s.tracks.find((x) => x.id === id)).toMatchObject({ name: 'Bell', instrument: 'device' });
+  });
   it('adds an effect to the end of the track’s chain', () => {
     const s = song([track('a', { fx: [newEffect('eq', 'fx1')] })]);
     expect(dropLibraryItem(s, libraryItem('effect:delay')!, 'a')).toBe('a');

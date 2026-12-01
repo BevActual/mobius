@@ -2,7 +2,7 @@ import { createPortal } from 'react-dom';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type DragEvent as ReactDragEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { newItemIn, type SidebarWords } from './NotesSidebar';
 import { EmptyState } from './EmptyState';
-import { controlRange, controlValue, newControlDevice, newInstrumentDevice } from './device-format';
+import { controlRange, controlValue, newControlDevice, newInstrumentDevice, type Device } from './device-format';
 import { FOLLOW_ACTIONS, FOLLOW_DEFAULT, FOLLOW_NAMES, type Follow, MAIN_VOLUME, heard as isHeard, type GroupTrack, barBeats, meterOf, SIGNATURE_UNITS, isSynth, stringOf, STRING_DEFAULTS, STRING_RANGE, type Exciter, type StringSound, malletOf, MALLET_DEFAULTS, MALLET_RANGE, type MalletSound, type Resonator, electricOf, ELECTRIC_DEFAULTS, ELECTRIC_RANGE, type ElectricSound, type Fork, wavetableOf, WAVETABLE_DEFAULTS, WAVETABLE_RANGE, type WavetableSound, type WavetableKnob, TABLES, TABLE_NAMES, MAX_UNLINKED, builtinDevice, EFFECT_WORDS, VIBRATO_START, type ChorusMode, type EchoFlag, BEATS_PER_BAR, CLIP_BARS, MAX_SCENES, METRONOME_VOLUME, sceneCount, sceneName, type Clip, COLOUR_NAMES, DRUMS, INSTRUMENTS, INSTRUMENT_NAMES, KEYS, KIT_DEFAULTS, EFFECT_KINDS, EFFECT_NAMES, EFFECT_PARAMS, freshEffectId, newEffect, type Effect, type EffectKind, KIT_RANGE, kitOf, PAD_DEFAULTS, PAD_RANGE, padOf, DS_TYPES, DS_NAMES, DS_KNOBS, DS_SWITCHES, MAX_CHOKE, newDrumSynth, type DsType, type DsUnit, type DrumPad, type PadSetting, type SamplerSound, type StackEffect, type PluginEffect, type StackChain, type InstrumentStack, type InstrumentChain, MAX_STACK, MAX_VARIATIONS, newStack, type Modulator, type BuiltinModulator, type DeviceModulator, MOD_RANGE, type ReturnTrack, ownLength, type Sidechain, type SideEq, SIDE_EQ_RANGE, SIDECHAIN_GAIN, TRACK_COLOURS, nextColour, SOUND_DEFAULTS, SOUND_RANGE, changedTracks, freshTrackId, keyPitches, noteName, parseSong, putNotes, playedNotes, firstPass, soundOf, trackNotes, writeSong, type ArrangeClip, type ClipAudio, type Instrument, type Song, type SongNote, type KitSound, type Sound, type Track, type TrackColour } from './song-format';
 import type { CSSProperties } from 'react';
 import { ClipWave, loadPeaks } from './studio-wave';
@@ -29,7 +29,7 @@ import { StudioGenerate } from './StudioGenerate';
 import { addGroove, commitGroove, extractGroove } from './studio-groove';
 import { applyScene, sceneFollowAsk, sceneFollowTarget, sceneSettingsOf, setSceneSetting } from './studio-scenes';
 import { deleteGroup, groupRows, groupTracks, leaveGroup, soloInside, tracksIn, ungroup } from './studio-groups';
-import type { LibraryItem } from './studio-library';
+import { DEVICES_CHANGED, type LibraryItem } from './studio-library';
 import { TEMPLATES, applyTemplate } from './studio-templates';
 import { canRandomize, deleteVariation, duplicateVariation, groupIntoStack, invertMap, launchVariation, overwriteVariation, randomizeMacros, renameMacro, renameVariation, showMacros, shownMacros, storeVariation, ungroupStack } from './studio-macros';
 import { runTransform, type ArpStyle, type TransformId, type TransformSettings } from './note-transform';
@@ -2057,6 +2057,15 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
     const e = where === 'midi' ? track.midiFx?.[at] : where === 'mod' ? track.mods?.[at] : undefined;
     return e?.kind === 'device' ? { at, where: where as 'midi' | 'mod', effect: e } : null;
   })();
+  // Save to library: a copy kept in Devices for the Browser to put on any track.
+  const saveDevice = async (d: Device): Promise<string> => {
+    const api = window.mobius.songs;
+    if (!api?.saveDevice) return 'The library needs Music’s own engine.';
+    const r = await api.saveDevice(JSON.stringify(d));
+    if (!('ok' in r) || !r.ok) return `Couldn’t save it: ${'message' in r ? r.message : 'unknown'}`;
+    window.dispatchEvent(new Event(DEVICES_CHANGED));
+    return `Saved to the library as ${r.file.replace(/\.json$/, '')}`;
+  };
   // The track's instrument device, opened as `instrument`.
   const benchInstrument = bench && track && bench.track === track.id && bench.fx === 'instrument' && track.instrument === 'device' && track.kind !== 'plugin' ? track.device ?? null : null;
   // The device the Workbench draws: the song's own, or the parts a built-in effect is made of (none for those it can't draw yet).
@@ -2893,7 +2902,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
     });
   };
   const applyLibraryItem = (it: LibraryItem) => {
-    if (it.midiEffect || it.clip) { change((s) => { const id = dropLibraryItem(s, it, track?.id ?? null); if (id) setSelected(id); }); return; }
+    if (it.midiEffect || it.clip || it.device) { change((s) => { const id = dropLibraryItem(s, it, track?.id ?? null); if (id) setSelected(id); }); return; }
     if (it.effect) {
       if (!track) return;
       change((s) => { const t = s.tracks.find((x) => x.id === track.id); if (t) t.fx = [...(t.fx ?? []), newEffect(it.effect!, freshEffectId(t))]; });
@@ -2910,6 +2919,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
       t.instrument = instrument;
       if (it.sound) t.sound = { ...it.sound }; else delete t.sound;
       if (it.kit) t.kit = { ...it.kit }; else if (instrument === 'drums') delete t.kit;
+      if (instrument === 'device') t.device = t.device ?? newInstrumentDevice(); else delete t.device;
       setSelected(t.id);
     });
   };
@@ -3088,14 +3098,14 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
       onSet={(n) => setNotes(() => n, 'generate')} onClose={() => setGenerating(false)} />
   )}
   {detail === 'device' && benchInstrument ? (
-    <StudioWorkbench device={benchInstrument} builtIn={false} on={track.instrumentOn !== false} color={track.color} levelOf={() => null} onClose={() => setBench(null)}
+    <StudioWorkbench device={benchInstrument} builtIn={false} on={track.instrumentOn !== false} color={track.color} levelOf={() => null} onClose={() => setBench(null)} onSave={saveDevice}
       onChange={(next) => setTrack(track.id, (t) => { if (t.instrument === 'device') t.device = next; }, 'bench:instrument')} />
   ) : detail === 'device' && benchMidi ? (
-    <StudioWorkbench device={benchMidi.effect.device} builtIn={false} on={benchMidi.effect.on !== false} color={track.color} levelOf={() => null} onClose={() => setBench(null)}
+    <StudioWorkbench device={benchMidi.effect.device} builtIn={false} on={benchMidi.effect.on !== false} color={track.color} levelOf={() => null} onClose={() => setBench(null)} onSave={saveDevice}
       targets={benchMidi.where === 'mod' ? autoChoices(track, song.returns ?? []) : undefined}
       onChange={(next) => setTrack(track.id, (t) => { const e = benchMidi.where === 'midi' ? t.midiFx?.[benchMidi.at] : t.mods?.[benchMidi.at]; if (e?.kind === 'device') e.device = next; }, `bench:${benchMidi.where}${benchMidi.at}`)} />
   ) : detail === 'device' && benchFx && benchDevice ? (
-    <StudioWorkbench device={benchDevice} builtIn={benchFx.kind !== 'device'} on={benchFx.on} color={track.color}
+    <StudioWorkbench device={benchDevice} builtIn={benchFx.kind !== 'device'} on={benchFx.on} color={track.color} onSave={saveDevice}
       levelOf={(part) => (session.current ?? player.current)?.level?.(track.id, benchFx.id, part) ?? null} onClose={() => setBench(null)}
       onChange={benchFx.kind === 'device' ? (next) => setTrack(track.id, (t) => { const e = t.fx?.find((x) => x.id === benchFx.id); if (e?.kind === 'device') e.device = next; }, `bench:${benchFx.id}`) : undefined}
       onCopy={() => setTrack(track.id, (t) => {
