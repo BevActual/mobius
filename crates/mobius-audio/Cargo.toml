@@ -16,6 +16,8 @@ rtrb = "0.3"
 realfft = "3.5"
 # FLAC for export (Apache-2.0, pure Rust).
 flacenc = { version = "0.5", default-features = false }
+# Audio to notes: runs the Basic Pitch model (models/basic-pitch) on the CPU, pure Rust (MIT or Apache-2.0).
+tract-onnx = "0.23"
 # Plug-ins, each in a process of its own (docs/design/plugins.md).
 mobius-plugin-link = { path = "../mobius-plugin-link" }
 

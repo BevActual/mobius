@@ -37,3 +37,13 @@ express or implied. See the License for the specific language governing permissi
 
 Copyright: Timo Kösters, June Clementine Strawberry, Jason Volk, and the Conduit, conduwuit and Tuwunel contributors (as
 listed in Tuwunel's Cargo.toml). Licence checked against its LICENSE file and Cargo.toml on 2026-11-22.
+
+## Basic Pitch (Music's audio to MIDI)
+
+Music's Convert Harmony and Convert Melody to New MIDI Track run Spotify's Basic Pitch model, which is built into Mobius as
+data (`crates/mobius-audio/models/basic-pitch/nmp.onnx`, from the Basic Pitch repository's `saved_models/icassp_2022`).
+Mobius's own Rust code does the rest of what Basic Pitch's Python does (resampling, windowing, turning the model's output
+into notes); no Basic Pitch code is copied. Source: https://github.com/spotify/basic-pitch
+
+Copyright 2022 Spotify AB. Licensed under the Apache License, Version 2.0. The licence text and Basic Pitch's NOTICE are
+beside the model, in `crates/mobius-audio/models/basic-pitch/LICENSE` and `NOTICE`.

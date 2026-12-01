@@ -198,6 +198,11 @@ impl Music {
                 (Some(path), Some(file)) => self.pitch_notes(path, file, songs),
                 _ => Err("a song and a file are needed".to_owned()),
             },
+            // Live 12 manual, ch. 13: Convert Harmony / Melody to New MIDI Track. The notes heard in a sound (Basic Pitch).
+            "heardNotes" => match (arg(0).as_str(), arg(1).as_str()) {
+                (Some(path), Some(file)) => self.heard_notes(path, file, songs),
+                _ => Err("a song and a file are needed".to_owned()),
+            },
             "seek" => match arg(0).as_f64() {
                 Some(beat) if beat.is_finite() => self.seek(beat.max(0.0)),
                 _ => Err("a beat is needed".to_owned()),
@@ -265,6 +270,13 @@ impl Music {
         let sound = self.samples.sound(&songs.folder_of(path)?, file)?;
         let a = mobius_audio::pitch::analyze(&sound);
         Ok(json!({ "ok": true, "hop": a.hop, "curve": a.curve, "notes": a.notes }))
+    }
+
+    fn heard_notes(&self, path: &str, file: &str, songs: &mobius_workspace::notes::Notes) -> Result<Value, String> {
+        let sound = self.samples.sound(&songs.folder_of(path)?, file)?;
+        let notes = mobius_audio::transcribe::transcribe(&sound.left, &sound.right, sound.rate)?;
+        let notes: Vec<Value> = notes.iter().map(|n| json!({ "start": n.start, "end": n.end, "pitch": n.pitch, "velocity": n.velocity })).collect();
+        Ok(json!({ "ok": true, "notes": notes }))
     }
 
     fn import_sample(&self, path: &str, name: &str, data: &str, songs: &mobius_workspace::notes::Notes) -> Result<Value, String> {
