@@ -217,14 +217,73 @@ impl Checkpoints {
             }
         }
         let message: String = reason.chars().filter(|c| !c.is_control()).take(200).collect();
-        let mut args = vec!["commit-tree", tree.as_str(), "-m", message.as_str()];
-        if let Some(parent) = parent.as_deref() {
-            args.extend(["-p", parent]);
+        // The commit and the ref are written here, as git writes them: two git runs fewer for each checkpoint, each a
+        // process start that took 0.3 to 0.5 s on a Windows runner. Should either fail, git does it.
+        let commit = match self.write_commit(&tree, parent.as_deref(), &message) {
+            Ok(commit) => commit,
+            Err(_) => {
+                let mut args = vec!["commit-tree", tree.as_str(), "-m", message.as_str()];
+                if let Some(parent) = parent.as_deref() {
+                    args.extend(["-p", parent]);
+                }
+                self.git(&folder, &id, &args)?.trim().to_owned()
+            }
+        };
+        if self.write_ref(&id, &commit).is_err() {
+            self.git(&folder, &id, &["update-ref", &format!("refs/mobius/{id}"), &commit])?;
         }
-        let commit = self.git(&folder, &id, &args)?.trim().to_owned();
-        self.git(&folder, &id, &["update-ref", &format!("refs/mobius/{id}"), &commit])?;
         memo_put(&TREE_OF, format!("{}|{commit}", self.store.display()), tree);
         Ok(Some(Checkpoint { id: commit, when: now(), reason: message }))
+    }
+
+    /// Writes a commit object of `tree` (on `parent`) into the store, as `git commit-tree -m` would, and gives its id.
+    fn write_commit(&self, tree: &str, parent: Option<&str>, message: &str) -> std::io::Result<String> {
+        use sha1::Digest;
+        use std::io::Write;
+        let bad = |what: &str| std::io::Error::new(std::io::ErrorKind::InvalidInput, what.to_owned());
+        let hex40 = |s: &str| s.len() == 40 && s.bytes().all(|b| b.is_ascii_hexdigit());
+        if !hex40(tree) || parent.is_some_and(|p| !hex40(p)) {
+            return Err(bad("not an object id"));
+        }
+        let when = now();
+        let mut body = format!("tree {tree}\n");
+        if let Some(parent) = parent {
+            body.push_str(&format!("parent {parent}\n"));
+        }
+        body.push_str(&format!("author Mobius <mobius@localhost> {when} +0000\ncommitter Mobius <mobius@localhost> {when} +0000\n\n{message}\n"));
+        let mut object = format!("commit {}\0", body.len()).into_bytes();
+        object.extend_from_slice(body.as_bytes());
+        let id: String = sha1::Sha1::digest(&object).iter().map(|b| format!("{b:02x}")).collect();
+        let dir = self.store.join("objects").join(&id[..2]);
+        let file = dir.join(&id[2..]);
+        if !file.exists() {
+            std::fs::create_dir_all(&dir)?;
+            let mut packed = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::default());
+            packed.write_all(&object)?;
+            let packed = packed.finish()?;
+            // Written beside it and renamed into place, so no reader ever finds half an object.
+            let part = dir.join(format!("tmp_obj_mobius_{}", std::process::id()));
+            std::fs::write(&part, packed)?;
+            if let Err(e) = std::fs::rename(&part, &file) {
+                let _ = std::fs::remove_file(&part);
+                if !file.exists() {
+                    return Err(e);
+                }
+            }
+        }
+        Ok(id)
+    }
+
+    /// Points the folder's branch at `commit`, as `git update-ref` does for a loose ref: through a lock file renamed
+    /// into place. The store never packs its refs (gc is off) and keeps no reflog for them (it is bare).
+    fn write_ref(&self, id: &str, commit: &str) -> std::io::Result<()> {
+        let dir = self.store.join("refs").join("mobius");
+        std::fs::create_dir_all(&dir)?;
+        let lock = dir.join(format!("{id}.lock"));
+        std::fs::write(&lock, format!("{commit}\n"))?;
+        std::fs::rename(&lock, dir.join(id)).inspect_err(|_| {
+            let _ = std::fs::remove_file(&lock);
+        })
     }
 
     /// Newest first, at most `limit` (never more than 500).
@@ -728,6 +787,30 @@ mod tests {
     }
     fn read(folder: &Path, name: &str) -> Option<String> {
         fs::read_to_string(folder.join(name)).ok()
+    }
+
+    #[test]
+    fn a_checkpoint_written_without_git_is_one_git_reads_as_its_own() {
+        let s = setup();
+        write(&s.folder, "a.md", "one");
+        let first = s.cp.snapshot(&s.folder, "first").unwrap().unwrap();
+        write(&s.folder, "a.md", "two");
+        let second = s.cp.snapshot(&s.folder, "second").unwrap().unwrap();
+        let git = |args: &[&str]| {
+            let out = Command::new("git").args(args).env("GIT_DIR", s.cp.store()).output().unwrap();
+            assert!(out.status.success(), "{args:?}: {}", String::from_utf8_lossy(&out.stderr));
+            String::from_utf8_lossy(&out.stdout).into_owned()
+        };
+        // The same commit git would make: its id is the hash of what it says, and fsck finds nothing wrong.
+        let shown = git(&["cat-file", "commit", &second.id]);
+        assert!(shown.contains(&format!("parent {}\n", first.id)), "{shown}");
+        assert!(shown.ends_with("\n\nsecond\n"), "{shown}");
+        git(&["fsck", "--strict", "--no-dangling"]);
+        let (_, id) = s.cp.prepare(&s.folder).unwrap();
+        assert_eq!(git(&["rev-parse", &format!("refs/mobius/{id}")]).trim(), second.id);
+        assert_eq!(s.cp.list(&s.folder, 10).unwrap().iter().map(|c| c.reason.as_str()).collect::<Vec<_>>(), ["second", "first"]);
+        s.cp.restore(&s.folder, &first.id).unwrap();
+        assert_eq!(read(&s.folder, "a.md").as_deref(), Some("one"));
     }
 
     #[test]

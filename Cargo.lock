@@ -4000,8 +4000,10 @@ name = "mobius-workspace"
 version = "0.0.0"
 dependencies = [
  "chrono",
+ "flate2",
  "rusqlite",
  "serde_json",
+ "sha1",
  "tempfile",
 ]
 
