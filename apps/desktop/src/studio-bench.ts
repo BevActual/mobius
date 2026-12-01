@@ -1,4 +1,4 @@
-import { cableEnd, PART_KINDS, type Device, type PartKindName, type PartSetting } from './device-format';
+import { cableEnd, CONTROL_KIND_NAMES, PART_KINDS, type Device, type PartKindName, type PartSetting } from './device-format';
 import type { PatchCable, PortSpec } from './ui';
 import { deviceSettingText } from './studio-view';
 
@@ -12,6 +12,7 @@ export const PART_NAMES: Record<PartKindName, string> = {
   compressor: 'Compressor', reverb: 'Reverb', pan: 'Pan', mix: 'Mix',
   transpose: 'Transpose', velocity: 'Velocity', length: 'Length', later: 'Later', echo: 'Echo', chance: 'Chance', keep: 'Keep',
   scale: 'Scale', random: 'Random', wave: 'Wave',
+  cycle: 'Cycle', steps: 'Steps', drift: 'Drift', follow: 'Follow', adjust: 'Adjust', smooth: 'Smooth', map: 'Map',
 };
 
 /** A setting on a part's box: its name, its value as heard, and whether a cable can move it (a port sits beside it). */
@@ -33,6 +34,8 @@ export interface BenchPatch {
   source: Record<string, string>;
 }
 
+/** A steps part's values past its count, which it doesn't play, so they aren't shown. */
+export const unusedStep = (part: Device['parts'][number], key: string): boolean => part.kind === 'steps' && /^s\d$/.test(key) && Number(key.slice(1)) > Number(part.count ?? 4);
 const words = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** A device as boxes and cables. Cables the device couldn't play (refused when it was read) are left out. */
@@ -42,10 +45,11 @@ export function benchPatch(device: Device): BenchPatch {
     const kind = PART_KINDS[part.kind];
     const name = PART_NAMES[part.kind];
     const own = part.kind === 'input' || part.kind === 'output';
+    const signal = CONTROL_KIND_NAMES.includes(part.kind);
     const moves = kind.moves as readonly string[];
     // A shelf has no resonance (it isn't heard), so it isn't shown.
     const shelf = part.type === 'lowshelf' || part.type === 'highshelf';
-    const settings = (Object.entries(kind.settings) as [string, PartSetting][]).filter(([key]) => !(shelf && key === 'resonance')).map(([key, s]): BenchSetting => {
+    const settings = (Object.entries(kind.settings) as [string, PartSetting][]).filter(([key]) => !(shelf && key === 'resonance') && !unusedStep(part, key)).map(([key, s]): BenchSetting => {
       const v = part[key];
       const n = typeof v === 'number' ? v : 'choices' in s ? 0 : s.start;
       // A small amount that rounds to 0 (an LFO's depth on a delay's time, in seconds) still shows what it is.
@@ -57,8 +61,9 @@ export function benchPatch(device: Device): BenchPatch {
       title: own ? name : part.id,
       kind: part.kind,
       kindName: own || part.id.toLowerCase() === name.toLowerCase() ? null : name,
-      inputs: kind.inputs.map((id) => ({ id, label: words(id), kind: 'audio' as const })),
-      outputs: !kind.sends ? [] : [{ id: 'out', label: part.kind === 'lfo' || part.kind === 'wave' ? 'Wave' : 'Out', kind: part.kind === 'lfo' || part.kind === 'wave' ? 'control' as const : 'audio' as const }],
+      // A control device's parts carry control signals end to end.
+      inputs: kind.inputs.map((id) => ({ id, label: words(id), kind: signal ? 'control' as const : 'audio' as const })),
+      outputs: !kind.sends ? [] : [{ id: 'out', label: part.kind === 'lfo' || part.kind === 'wave' ? 'Wave' : 'Out', kind: signal || part.kind === 'lfo' || part.kind === 'wave' ? 'control' as const : 'audio' as const }],
       settings,
     };
   });

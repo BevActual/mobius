@@ -2,13 +2,23 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { addPart, connect, disconnect, removePart, renamePart, setControl, setSetting, type Edited } from './device-edit';
 import { kindsFor, PART_KINDS, type Device, type PartKindName, type PartSetting } from './device-format';
 import type { TrackColour } from './song-format';
-import { PART_NAMES, benchBoxHeight, benchPatch } from './studio-bench';
+import { PART_NAMES, benchBoxHeight, benchPatch, unusedStep } from './studio-bench';
+import type { AutoChoice } from './studio-auto';
 import { deviceSettingText } from './studio-view';
 import { Button, Knob, Menu, PatchCanvas, Port, Select, Switch, TextField, layoutFlow, type PatchBox, type PatchLevels, type PatchSelection } from './ui';
 
 /** The kinds of part a device can have added (its one input and output are already there). */
 const addable = (device: Device) => kindsFor(device).filter((k) => k !== 'input' && k !== 'output');
 const words = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+const pct = (v: number) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(Math.round(v * 100))}%`;
+const MISSING = '__missing';
+/** A map moved to another setting, keeping its amount as the same share of the new setting's range. */
+function retarget(device: Device, part: string, next: AutoChoice, span: number): Edited {
+  const p = device.parts.find((x) => x.id === part);
+  const share = p ? Number(p.amount) / span : 0.25;
+  const moved = setSetting(device, part, 'target', next.name);
+  return 'error' in moved ? moved : setSetting(moved.device, part, 'amount', Math.round(share * (next.hi - next.lo) * 1e4) / 1e4);
+}
 
 /** How often the cables' levels are read while the song plays: about 30 times a second. */
 const LEVEL_EVERY_MS = 33;
@@ -20,7 +30,7 @@ const LEVEL_EVERY_MS = 33;
  * part's settings below, choosing which show as knobs on the track. Each change is heard at once and is one Undo step;
  * a change the device format refuses is not made, and says why. A built-in effect is edited as a copy.
  */
-export function StudioWorkbench({ device, color, on, builtIn, levelOf, onClose, onChange, onCopy }: {
+export function StudioWorkbench({ device, color, on, builtIn, levelOf, onClose, onChange, onCopy, targets }: {
   device: Device;
   color: TrackColour;
   /** The device is switched on; when off, nothing flows through it. */
@@ -34,6 +44,8 @@ export function StudioWorkbench({ device, color, on, builtIn, levelOf, onClose, 
   onChange?: (device: Device) => void;
   /** A built-in effect swapped for an editable device that sounds the same. */
   onCopy?: () => void;
+  /** The track's settings a control device's maps can move. */
+  targets?: readonly AutoChoice[];
 }) {
   const editable = !builtIn && !!onChange;
   const [selected, setSelected] = useState<PatchSelection>(null);
@@ -98,7 +110,9 @@ export function StudioWorkbench({ device, color, on, builtIn, levelOf, onClose, 
   const cableIndex = (id: string) => Number(id.replace(/^c/, ''));
   const part = selected?.kind === 'box' ? device.parts.find((p) => p.id === selected.id) ?? null : null;
   const own = part && (part.kind === 'input' || part.kind === 'output');
-  const settings = part ? (Object.entries(PART_KINDS[part.kind].settings) as [string, PartSetting][]) : [];
+  const settings = part ? (Object.entries(PART_KINDS[part.kind].settings) as [string, PartSetting][]).filter(([key]) => !unusedStep(part, key)) : [];
+  const mapTarget = part?.kind === 'map' ? targets?.find((c) => c.name === part.target) : undefined;
+  const mapSpan = mapTarget ? mapTarget.hi - mapTarget.lo : 1;
   return (
     <div className="studio-bench" role="region" aria-label={`Workbench: ${device.name}`} onKeyDown={keys}>
       <div className="studio-bench-head">
@@ -135,7 +149,17 @@ export function StudioWorkbench({ device, color, on, builtIn, levelOf, onClose, 
             {!own && <span className="studio-bench-part-about">{PART_NAMES[part.kind]}: {PART_KINDS[part.kind].about}</span>}
             </div>
             <div className="studio-bench-inspector-controls">
-            {settings.map(([key, st]) => 'choices' in st ? (
+            {settings.map(([key, st]) => 'choices' in st && st.anyTarget ? (
+              // A map moves one of the track's settings, chosen by name.
+              <Select key={key} label="Moves" value={mapTarget ? String(part[key]) : MISSING} choices={[...(targets ?? []).map((c) => ({ value: c.name, label: c.label })), ...(mapTarget ? [] : [{ value: MISSING, label: 'A setting no longer on the track' }])]}
+                onChange={(v) => { const next = targets?.find((c) => c.name === v); if (next) apply(retarget(device, part.id, next, mapSpan)); }} />
+            ) : part.kind === 'map' && key === 'amount' ? (
+              // By how much, as a share of the setting's range (stored in its own units, as a modulator's is).
+              <span key={key} className="studio-bench-knob">
+                <Knob label="Amount" value={Math.max(-1, Math.min(1, Number(part.amount) / mapSpan))} min={-1} max={1} step={0.01} origin={0} reset={0.25} format={pct}
+                  onChange={(v) => apply(setSetting(device, part.id, 'amount', Math.round(v * mapSpan * 1e4) / 1e4))} />
+              </span>
+            ) : 'choices' in st ? (
               <Select key={key} inline label={words(key)} value={String(part[key] ?? st.start)} choices={st.choices.map((c) => ({ value: c, label: words(c) }))} onChange={(v) => apply(setSetting(device, part.id, key, v))} />
             ) : (
               <span key={key} className="studio-bench-knob">

@@ -15,6 +15,7 @@
 
 pub mod buss;
 pub mod clock;
+pub mod control;
 pub mod conv;
 pub mod drum;
 pub mod echo;

@@ -437,8 +437,17 @@ pub struct Modulator {
     /// from 0 to 1 with the track's level before its volume.
     pub kind: String,
     /// `"volume"`, `"pan"`, `"send:<return id>"` or `"fx:<effect id>:<setting>"`.
+    #[serde(default)]
     pub target: String,
+    #[serde(default)]
     pub amount: f64,
+    /// A control device built in the Workbench (kind `"device"`), as the file has it; the song turns it into one
+    /// modulator for each setting it moves ([`crate::control::expand`]).
+    #[serde(default)]
+    pub device: Option<serde_json::Value>,
+    /// For a modulator a control device made: the device, and the map part whose signal this one takes.
+    #[serde(skip)]
+    pub control: Option<(std::sync::Arc<crate::control::ControlDevice>, usize)>,
     /// An LFO's speed in Hz, unless it is synced.
     #[serde(default = "one")]
     pub rate: f64,
@@ -796,6 +805,9 @@ impl Song {
         }
         song.apply_grooves();
         song.apply_midi_fx();
+        for track in &mut song.tracks {
+            track.mods = crate::control::expand(std::mem::take(&mut track.mods));
+        }
         Ok(song)
     }
 

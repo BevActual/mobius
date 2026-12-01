@@ -173,6 +173,8 @@ enum ModKind {
     Shaper { points: Vec<AutoPoint>, rate: f64, sync: Option<f64>, phase: f64 },
     /// The track's level, rising and falling by these shares a sample.
     Follow { rise: f64, fall: f64, level: f64 },
+    /// A control device built in the Workbench, and the map part whose signal this modulator takes.
+    Control { state: Box<crate::control::ControlState>, out: usize, level: f64 },
 }
 
 #[derive(Clone, Copy)]
@@ -190,7 +192,9 @@ impl Mod {
         let share = |seconds: f64| 1.0 - (-1.0 / (seconds.max(0.0001) * rate)).exp();
         let rate_of = || m.rate.clamp(0.0, 40.0);
         let sync_of = || m.sync.filter(|b| b.is_finite() && *b > 0.0);
-        let kind = if m.kind == "follow" {
+        let kind = if let Some((device, out)) = &m.control {
+            ModKind::Control { state: Box::new(crate::control::ControlState::new(std::sync::Arc::clone(device), sample_rate)), out: *out, level: 0.0 }
+        } else if m.kind == "follow" {
             ModKind::Follow { rise: share(m.attack), fall: share(m.release), level: 0.0 }
         } else if m.kind == "shaper" {
             let mut points: Vec<AutoPoint> = m
@@ -282,6 +286,14 @@ fn run_mods(mods: &mut [Mod], sound: (&[f32], &[f32]), moving: Moving<'_>, clock
                 for (i, v) in m.values[..frames].iter_mut().enumerate() {
                     let round = rounds(clock, from + i as u64, *rate, *sync);
                     *v = glide(&mut m.at, m.glide, auto_value_at(points, (*phase + round).rem_euclid(1.0), 0.0));
+                }
+            }
+            ModKind::Control { state, out, level } => {
+                for (i, v) in m.values[..frames].iter_mut().enumerate() {
+                    // The track's level as its sound peaks, for a follow part (which shapes it by its own times).
+                    *level = f64::from(scratch[i].abs().max(scratch_right[i].abs()));
+                    let to = state.step(clock.beat(from + i as u64), *level, *out);
+                    *v = glide(&mut m.at, m.glide, to);
                 }
             }
             ModKind::Follow { rise, fall, level } => {
@@ -3042,7 +3054,7 @@ mod tests {
         assert!(step(&l[..96_000]) <= step(&full[..96_000]) * 1.05, "{} {}", step(&l[..96_000]), step(&full[..96_000]));
         // Its line goes round from the last point to the first: two points a half apart make a triangle whose middle
         // falls at 0, out of order and out of range as they come.
-        let m = crate::song::Modulator { kind: "shaper".into(), target: "volume".into(), amount: 1.0, rate: 1.0, sync: None, shape: None, phase: 0.0, points: vec![AutoPoint { beat: 0.75, value: -3.0, curve: 0.0 }, AutoPoint { beat: 0.25, value: 1.0, curve: 0.0 }], attack: 0.01, release: 0.2, on: None };
+        let m = crate::song::Modulator { kind: "shaper".into(), target: "volume".into(), amount: 1.0, rate: 1.0, sync: None, shape: None, phase: 0.0, points: vec![AutoPoint { beat: 0.75, value: -3.0, curve: 0.0 }, AutoPoint { beat: 0.25, value: 1.0, curve: 0.0 }], attack: 0.01, release: 0.2, on: None, device: None, control: None };
         let line = |m: &crate::song::Modulator| match Mod::new(m, 48_000).kind {
             ModKind::Shaper { points, .. } => points,
             _ => Vec::new(),

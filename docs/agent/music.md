@@ -97,3 +97,17 @@ When no MIDI effect fits ("ghost notes an octave up that sometimes skip", "a bas
 - The settings a `wave` can move: a transpose's `shift`, a velocity's `scale` and `add`, a length's `scale`, a later's `time`, an echo's `time` and `decay`, a chance's `chance`, and a random's `amount` and `chance`.
 - **controls** as for sound devices.
 - Recipe, **ghost octave:** in→out, in→up (transpose 12), up→c (chance 0.5), c→soft (velocity scale 0.5), soft→out.
+
+## Control devices: a modulator you design
+When one LFO or follower isn't enough ("the filter opens over eight bars while the pan wanders", "a four-step pattern on the send"), add a control device to the track's `mods`: `{"kind":"device","device":{"name","about","for":"control","parts":[...],"cables":[...],"controls":[...]}}`. It has no input or output. Its parts make slow signals (-1 to 1), and each `map` moves one setting.
+- **parts**, at most 24:
+  - `cycle`: a wave once every `rate` 0.0625-64 beats, `shape` sine|triangle|square|saw|ramp, from `phase` 0-1.
+  - `steps`: `count` 1-8 values `s1`..`s8` (-1 to 1), one every `rate` 0.0625-16 beats.
+  - `drift`: a new place by chance every `rate` 0.0625-64 beats, gliding over `glide` 0-1 of the time (the same each time the song plays).
+  - `follow`: the track's level, 0 to 1, rising in `attack` 0.001-1 s and falling in `release` 0.01-4 s.
+  - `adjust`: what comes in times `times` -2 to 2, plus `plus` -1 to 1.
+  - `smooth`: takes the edges off over `time` 0-2 s.
+  - `map`: moves `target` (an automation name: `volume`, `pan`, `send:<return id>`, `fx:<effect id>:<setting>`) by `amount` in that setting's units as what comes in goes from -1 to 1. One to eight of them.
+- **cables**: from a part into another's input (several into one are added), or to a setting it moves: a cycle's `phase`, an adjust's `times` and `plus`, a smooth's `time`. No loops.
+- Recipe, **breathing filter:** cycle (rate 32, sine) → map (`fx:fx1:cutoff`, amount 1500); drift (rate 2) → adjust (times 0.3) → map (`pan`, amount 1).
+
