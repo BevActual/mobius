@@ -2,11 +2,15 @@
 //! Simpler). A track with `kind: "sampler"` plays its `sampler` sound, and a drum pad can hold a sound of its own in
 //! place of its synthesised drum (25.6.1 "Pad View": a sample dropped on a pad plays from that pad's note).
 //!
-//! Two of Simpler's modes, as 36.8 describes them:
+//! Simpler's three modes, as 36.8 describes them:
 //! - **Classic**, the default: polyphonic, with an ADSR envelope (the track's `sound` attack, decay, sustain and
 //!   release) and an optional loop, so a held note sustains.
 //! - **One-Shot**: monophonic; a note plays the whole region whatever its length (Trigger), or fades out when the
 //!   note ends (Gate), with a fade in and a fade out.
+//! - **Slicing** (36.8.3): the region cut at `slices` (seconds of the file, the first at the region's start), each
+//!   slice played at its own pitch from its own note, the first from C1 (MIDI 36) up, as Trigger or Gate with One-Shot's
+//!   fades. `playback` is `"mono"` (the default: a slice cuts the one before), `"poly"` (slices play together) or
+//!   `"thru"` (monophonic, a slice playing on through the rest of the region).
 //!
 //! The sound plays at its own pitch on its `root` note (C3, MIDI 60, unless the file says), a semitone higher for each
 //! note above, re-pitched like a turntable. Its region is `start` to `end` in seconds of the file; a Classic loop goes
@@ -24,7 +28,7 @@ use crate::wav::Sound;
 pub struct SamplerSound {
     /// Relative to the song's folder, as an audio clip's file is.
     pub file: String,
-    /// `"classic"` (the default) or `"oneshot"`.
+    /// `"classic"` (the default), `"oneshot"` or `"slice"`.
     #[serde(default)]
     pub mode: Option<String>,
     /// The note that plays the sound at its own pitch.
@@ -50,7 +54,18 @@ pub struct SamplerSound {
     pub fade_in: f64,
     #[serde(default)]
     pub fade_out: f64,
+    /// Slicing: where each slice starts, in seconds of the file.
+    #[serde(default)]
+    pub slices: Vec<f64>,
+    /// Slicing: `"mono"`, `"poly"` or `"thru"`.
+    #[serde(default)]
+    pub playback: Option<String>,
 }
+
+/// The note the first slice plays from (C1).
+pub const FIRST_SLICE: u8 = 36;
+/// The most slices a sampler has, as Simpler's 64 pads.
+pub const MAX_SLICES: usize = 64;
 
 const fn root() -> u8 {
     60
@@ -77,6 +92,10 @@ impl Default for Adsr {
 pub struct Sampler {
     sound: Arc<Sound>,
     oneshot: bool,
+    /// Slicing: each slice's first frame, in order, and how they play.
+    slices: Vec<f64>,
+    poly: bool,
+    thru: bool,
     root: f64,
     gain: f64,
     start: f64,
@@ -97,11 +116,25 @@ impl Sampler {
         let length = sound.left.len() as f64;
         let start = (settings.start.max(0.0) * rate).min(length);
         let end = settings.end.map_or(length, |e| (e * rate).clamp(start, length));
-        let oneshot = settings.mode.as_deref() == Some("oneshot");
+        let slicing = settings.mode.as_deref() == Some("slice");
+        // Slices inside the region, in order, each a few frames apart at least.
+        let mut slices: Vec<f64> = if slicing { settings.slices.iter().filter(|s| s.is_finite()).map(|s| (s * rate).clamp(start, end)).collect() } else { Vec::new() };
+        slices.sort_by(f64::total_cmp);
+        slices.dedup_by(|a, b| *a - *b < 2.0);
+        slices.retain(|s| end - s >= 2.0);
+        slices.truncate(MAX_SLICES);
+        if slicing && slices.is_empty() {
+            slices.push(start);
+        }
+        let playback = settings.playback.as_deref();
+        let oneshot = slicing || settings.mode.as_deref() == Some("oneshot");
         let loop_start = (settings.looped && !oneshot).then(|| (settings.loop_start.unwrap_or(settings.start) * rate).clamp(start, end)).filter(|l| end - l > 1.0);
         Sampler {
             sound,
             oneshot,
+            slices,
+            poly: playback == Some("poly"),
+            thru: playback == Some("thru"),
             root: f64::from(settings.root),
             gain: 10f64.powf(settings.gain_db.clamp(-70.0, 24.0) / 20.0),
             start,
@@ -120,10 +153,29 @@ impl Sampler {
         self.root as u8
     }
 
-    /// Whether a new note cuts the one before (One-Shot is monophonic).
+    /// Whether a new note cuts the one before (One-Shot is monophonic, and Slicing but in Poly).
     #[must_use]
     pub fn monophonic(&self) -> bool {
-        self.oneshot
+        self.oneshot && !(self.slicing() && self.poly)
+    }
+
+    /// Whether it plays slices.
+    #[must_use]
+    pub fn slicing(&self) -> bool {
+        !self.slices.is_empty()
+    }
+
+    /// A note of a slicing sampler: slice `pitch - 36` at the sound's own pitch, from its start to the next slice's
+    /// (Thru: to the region's end). None for a note with no slice.
+    #[must_use]
+    pub fn slice_note(&self, pitch: u8, velocity: f64, seconds: f64) -> Option<SampleVoice> {
+        let k = usize::from(pitch.checked_sub(FIRST_SLICE)?);
+        let from = *self.slices.get(k)?;
+        let to = if self.thru { self.end } else { self.slices.get(k + 1).copied().unwrap_or(self.end) };
+        let mut v = self.note(self.root(), 0.0, velocity, seconds);
+        v.at = from;
+        v.end = to;
+        Some(v)
     }
 
     /// A note of `pitch` (moved by `tune` semitones) at `velocity`, held `seconds`.
@@ -133,6 +185,7 @@ impl Sampler {
             sampler: self.clone(),
             step: 2f64.powf((f64::from(pitch) + tune - self.root) / 12.0),
             at: self.start,
+            end: self.end,
             time: 0.0,
             held: seconds.max(0.0),
             level: velocity.clamp(0.0, 1.0) * self.gain,
@@ -180,7 +233,7 @@ impl Samplers {
     #[must_use]
     pub fn note(&self, pitch: u8, velocity: f64, seconds: f64, kit_tune: f64, pad: Option<&crate::song::Pad>) -> Option<SampleVoice> {
         if let Some(s) = &self.track {
-            return Some(s.note(pitch, 0.0, velocity, seconds));
+            return if s.slicing() { s.slice_note(pitch, velocity, seconds) } else { Some(s.note(pitch, 0.0, velocity, seconds)) };
         }
         let (_, s) = self.pads.iter().find(|(p, _)| *p == pitch)?;
         let (tune, level, pan) = pad.map_or((0.0, 1.0, 0.0), |p| (p.tune, p.level, p.pan));
@@ -200,8 +253,9 @@ pub struct SampleVoice {
     sampler: Sampler,
     /// Frames of the file a frame at the file's own rate moves on: the note's pitch against the root.
     step: f64,
-    /// Where in the file it is.
+    /// Where in the file it is, and where it stops.
     at: f64,
+    end: f64,
     /// Seconds since the note started.
     time: f64,
     held: f64,
@@ -245,7 +299,7 @@ impl SampleVoice {
     /// Adds the note into `left` and `right` at `rate`.
     pub fn add_to(&mut self, left: &mut [f32], right: &mut [f32], rate: f64) {
         let sound = Arc::clone(&self.sampler.sound);
-        let (end, loop_start) = (self.sampler.end, self.sampler.loop_start);
+        let (end, loop_start) = (self.end, self.sampler.loop_start);
         let (sl, sr) = (&sound.left, &sound.right);
         // File frames each output frame: the note's step, and the file's rate against the output's.
         let advance = self.step * sound.rate / rate;
@@ -292,7 +346,7 @@ impl SampleVoice {
         let rate = s.sound.rate;
         if s.oneshot {
             let fade_in = if s.fade_in > 0.0 { (self.time / s.fade_in).min(1.0) } else { 1.0 };
-            let left_in_region = (s.end - self.at) / rate / self.step;
+            let left_in_region = (self.end - self.at) / rate / self.step;
             let fade_out = if s.fade_out > 0.0 { (left_in_region / s.fade_out).min(1.0) } else { 1.0 };
             // Gate: when the note ends it fades over the fade out time (at once with none).
             let gated = if s.gate && self.time >= self.held {
@@ -384,6 +438,30 @@ mod tests {
         let tail = play(&mut v, 9_600);
         assert!(tail[..480].iter().any(|x| x.abs() > 0.1));
         assert!(v.done() || tail[9_000..].iter().all(|x| x.abs() < 1e-3));
+    }
+
+    #[test]
+    fn each_slice_plays_from_its_own_note_up_to_the_next_slice() {
+        // A sound whose value is where in it it is (seconds), so what plays says which part it is.
+        let ramp: Vec<f32> = (0..48_000).map(|n| n as f32 / 48_000.0).collect();
+        let ramp = Arc::new(Sound { rate: 48_000.0, right: ramp.clone(), left: ramp });
+        let s = Sampler::new(&settings(r#"{"file":"a.wav","mode":"slice","slices":[0.5,0.0,0.25,0.75,2.0]}"#), Arc::clone(&ramp), Adsr::default());
+        assert!(s.slicing() && s.monophonic());
+        let samplers = Samplers { track: Some(s), pads: Vec::new() };
+        // C1 is the first slice, D1 the third; a note below C1 or past the slices plays nothing (2.0 is past the end).
+        let mut first = samplers.note(36, 1.0, 1.0, 0.0, None).unwrap();
+        let out = play(&mut first, 24_000);
+        assert!(out[0].abs() < 1e-3 && (out[11_990] - 0.25).abs() < 1e-3, "{} {}", out[0], out[11_990]);
+        assert!(out[12_001..].iter().all(|x| *x == 0.0));
+        let third = play(&mut samplers.note(38, 1.0, 1.0, 0.0, None).unwrap(), 4);
+        assert!((third[0] - 0.5).abs() < 1e-3);
+        assert!(samplers.note(35, 1.0, 1.0, 0.0, None).is_none() && samplers.note(40, 1.0, 1.0, 0.0, None).is_none());
+        // Thru plays on to the region's end; Poly lets slices sound together.
+        let thru = Sampler::new(&settings(r#"{"file":"a.wav","mode":"slice","slices":[0,0.25],"playback":"thru"}"#), Arc::clone(&ramp), Adsr::default());
+        let out = play(&mut thru.slice_note(36, 1.0, 0.0).unwrap(), 48_000);
+        assert!(out[40_000] > 0.8);
+        let poly = Sampler::new(&settings(r#"{"file":"a.wav","mode":"slice","slices":[0,0.25],"playback":"poly"}"#), ramp, Adsr::default());
+        assert!(!poly.monophonic());
     }
 
     #[test]
