@@ -2727,6 +2727,9 @@ test('a plug-in’s own window opens from its device, and a knob turned in it mo
   await expect(block.getByRole('slider', { name: 'Volume' })).toHaveAttribute('aria-valuenow', '0.25');
   await block.getByRole('button', { name: 'Close window' }).click();
   await expect(block.getByRole('button', { name: 'Open window' })).toHaveAttribute('aria-pressed', 'false');
+  // Windows keeps a loaded plug-in's file locked: the folder goes once Mobius, and its plug-in host, have stopped.
+  await mobius!.close({ keepUserData: true });
+  mobius = undefined;
   fs.rmSync(folder, { recursive: true, force: true });
 });
 
