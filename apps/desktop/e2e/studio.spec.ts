@@ -2171,6 +2171,59 @@ test('a sung take’s notes play on an instrument: Play on puts them in a MIDI c
   await expect(tracks().getByRole('listitem', { name: 'Vox electric' })).toBeVisible();
 });
 
+/** A WAV (16-bit mono, 48 kHz): each part (MIDI pitches sounding together, seconds) as tones with a few harmonics, a short gap after. */
+function chordsWav(parts: [number[], number][]): Buffer {
+  const rate = 48_000;
+  const samples: number[] = [];
+  for (const [pitches, secs] of parts) {
+    const n = Math.round(secs * rate);
+    for (let i = 0; i < n; i++) {
+      const t = i / rate, env = Math.min(1, i / 480, (n - i) / 480);
+      samples.push(env * pitches.reduce((v, p) => v + [1, 2, 3].reduce((w, h) => w + Math.sin(2 * Math.PI * 440 * 2 ** ((p - 69) / 12) * h * t) / h, 0), 0) * (0.3 / pitches.length));
+    }
+    for (let i = 0; i < rate * 0.1; i++) samples.push(0);
+  }
+  const b = Buffer.alloc(44 + samples.length * 2);
+  b.write('RIFF', 0); b.writeUInt32LE(36 + samples.length * 2, 4); b.write('WAVE', 8); b.write('fmt ', 12);
+  b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22); b.writeUInt32LE(rate, 24); b.writeUInt32LE(rate * 2, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34);
+  b.write('data', 36); b.writeUInt32LE(samples.length * 2, 40);
+  samples.forEach((v, i) => b.writeInt16LE(Math.round(v * 32767), 44 + i * 2));
+  return b;
+}
+
+test('an audio clip\'s notes go on a new MIDI track: Convert Harmony keeps its chords on a piano, Convert Melody one line on a lead (Live 12, ch. 13)', async () => {
+  const samples = path.join(path.dirname(file()), 'Samples');
+  fs.mkdirSync(samples, { recursive: true });
+  // An A minor chord for a second, then A4 alone.
+  fs.writeFileSync(path.join(samples, 'keys.wav'), chordsWav([[[57, 60, 64], 1], [[69], 0.6]]));
+  const take = { id: 'a1', start: 4, length: 4, name: 'Keys take', notes: [], audio: { file: 'Samples/keys.wav' } };
+  const KEYS = { id: 't2', name: 'Room', kind: 'audio', instrument: 'piano', volume: 0.8, pan: 0, muted: false, solo: false, color: 'teal', clips: [take] };
+  fs.writeFileSync(file(), JSON.stringify({ ...SONG, tracks: [...SONG.tracks, KEYS] }));
+  await start();
+  type Made = { name: string; instrument: string; kind?: string; clips: { start: number; length: number; notes: { pitch: number; start: number; length: number }[] }[] };
+  const clipButton = () => tracks().getByRole('listitem', { name: 'Room' }).getByRole('button', { name: /^Keys take, .*audio/ });
+  await clipButton().click({ button: 'right' });
+  await shell().getByRole('menu', { name: 'Keys take' }).getByRole('menuitem', { name: 'Convert Harmony to New MIDI Track' }).click();
+  const harmony = () => saved().tracks[2] as unknown as Made | undefined;
+  await expect.poll(() => harmony()?.name, { timeout: 30_000 }).toBe('Room piano');
+  expect(harmony()!.instrument).toBe('piano');
+  expect(harmony()!.kind).toBeUndefined();
+  const chord = harmony()!.clips[0]!;
+  expect([chord.start, chord.length]).toEqual([4, 4]);
+  // The chord's three notes start together on beat 0; A4 alone comes after the second (112 bpm: just under two beats a second).
+  expect(chord.notes.filter((n) => n.start < 0.25).map((n) => n.pitch).sort()).toEqual([57, 60, 64]);
+  expect(chord.notes.some((n) => n.pitch === 69 && n.start > 1.9)).toBe(true);
+  await clipButton().click({ button: 'right' });
+  await shell().getByRole('menu', { name: 'Keys take' }).getByRole('menuitem', { name: 'Convert Melody to New MIDI Track' }).click();
+  const melody = () => saved().tracks[2] as unknown as Made | undefined;
+  await expect.poll(() => melody()?.name, { timeout: 30_000 }).toBe('Room lead');
+  // One note at a time.
+  const line = melody()!.clips[0]!.notes;
+  expect(line.every((n, i) => i === 0 || n.start >= line[i - 1]!.start + line[i - 1]!.length - 1 / 64)).toBe(true);
+  expect(line.at(-1)!.pitch).toBe(69);
+  await expect(tracks().getByRole('listitem', { name: 'Room lead' })).toBeVisible();
+});
+
 test('a voice layer makes a harmony from one take: a copy of the clip on a track of its own, each note moved a third up the song’s scale', async () => {
   const samples = path.join(path.dirname(file()), 'Samples');
   fs.mkdirSync(samples, { recursive: true });
