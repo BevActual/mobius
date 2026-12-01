@@ -47,7 +47,7 @@ pub fn status(program: Option<&Path>) -> Value {
         return json!({ "installed": false, "signedIn": false, "hint": INSTALL_HINT });
     }
     let folder = std::env::temp_dir().join(format!("mobius-antigravity-check-{}", std::process::id()));
-    let result = Agent::start(program, &folder);
+    let result = Agent::start(program, &folder, &[]);
     let _ = std::fs::remove_dir_all(&folder);
     match result {
         Ok(_) => json!({ "installed": true, "signedIn": true, "account": null, "hint": null }),
@@ -173,6 +173,32 @@ fn rpc_error(e: &Value) -> String {
     format!("Antigravity said: {}", cut(message, 300))
 }
 
+/// Mobius's own MCP server for one session: where it listens, its token, and the names of its tools.
+#[derive(Debug, Clone)]
+pub struct McpServer {
+    pub url: String,
+    pub token: String,
+    pub tools: Vec<String>,
+}
+
+impl McpServer {
+    /// As an ACP `mcpServers` entry.
+    fn acp(&self) -> Value {
+        json!({ "type": "http", "name": "mobius", "url": self.url, "headers": [{ "name": "Authorization", "value": format!("Bearer {}", self.token) }] })
+    }
+}
+
+/// Whether a permission is for one of Mobius's own tools, by the tool's name as the CLI shows it
+/// (`tasks-add`, `mobius/tasks-add`, `mcp__mobius__tasks-add`). Another tool that only mentions one never counts.
+pub fn is_mobius_tool(call: &Value, tools: &[String]) -> bool {
+    let said = [call.get("title"), call.get("name"), call.get("toolName"), call.pointer("/_meta/toolName")].into_iter().flatten().filter_map(Value::as_str).collect::<Vec<_>>();
+    said.iter().any(|s| {
+        let s = s.trim();
+        let mentions_mobius = s.to_lowercase().contains("mobius");
+        tools.iter().any(|t| s == t || (mentions_mobius && s.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '-')).any(|w| w == t || w.ends_with(&format!("__{t}")))))
+    })
+}
+
 /// Stops a running turn from another thread.
 #[derive(Clone)]
 pub struct Stopper {
@@ -196,6 +222,9 @@ pub struct Agent {
     stderr: Arc<Mutex<VecDeque<String>>>,
     next_id: u64,
     session: String,
+    /// The names Mobius's own tools have in the CLI. Mobius asks about them itself, under its own rules, so
+    /// Antigravity's question about one is answered yes here rather than asked twice.
+    mobius_tools: Vec<String>,
 }
 
 impl std::fmt::Debug for Agent {
@@ -206,12 +235,18 @@ impl std::fmt::Debug for Agent {
 
 impl Agent {
     /// Start the CLI in `folder` and open a session there. `program` is an explicit CLI path, else it is looked for.
-    pub fn start(program: Option<&Path>, folder: &Path) -> Result<Agent, String> {
+    /// `mobius` is Mobius's own MCP server for this session (its address, token and tool names), if any.
+    pub fn start(program: Option<&Path>, folder: &Path, mobius: &[McpServer]) -> Result<Agent, String> {
         let program = find(program).ok_or(INSTALL_HINT)?;
         std::fs::create_dir_all(folder).map_err(|e| e.to_string())?;
         let mut command = Command::new(&program);
         // The person's own environment: the CLI finds its own sign-in there. Telemetry stays the CLI's own choice.
-        command.arg("acp").current_dir(folder).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+        command.arg("acp");
+        // The CLI's own documentation: needed for HTTP MCP servers the client gives it.
+        if !mobius.is_empty() {
+            command.arg("--process-per-session");
+        }
+        command.current_dir(folder).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
         #[cfg(windows)]
         std::os::windows::process::CommandExt::creation_flags(&mut command, 0x0800_0000 | 0x0000_0200);
         let mut child = command.spawn().map_err(|e| format!("Could not start Antigravity: {e}"))?;
@@ -240,10 +275,17 @@ impl Agent {
             }
             let _ = tx.send(None);
         });
-        let mut agent = Agent { child, stdin: Arc::new(Mutex::new(stdin)), lines: rx, stderr: err_lines, next_id: 0, session: String::new() };
+        let mobius_tools = mobius.iter().flat_map(|m| m.tools.iter().cloned()).collect();
+        let mut agent = Agent { child, stdin: Arc::new(Mutex::new(stdin)), lines: rx, stderr: err_lines, next_id: 0, session: String::new(), mobius_tools };
         let id = agent.request("initialize", json!({ "protocolVersion": 1, "clientCapabilities": { "fs": { "readTextFile": false, "writeTextFile": false }, "terminal": false }, "clientInfo": { "name": "mobius", "title": "Mobius" } }))?;
-        agent.setup_answer(id)?;
-        let id = agent.request("session/new", json!({ "cwd": folder, "mcpServers": [] }))?;
+        let offered = agent.setup_answer(id)?;
+        // Mobius's tools go over HTTP, which an agent says it can use.
+        let http = offered.pointer("/agentCapabilities/mcpCapabilities/http") == Some(&Value::Bool(true));
+        let servers: Vec<Value> = if http { mobius.iter().map(McpServer::acp).collect() } else { Vec::new() };
+        if !http {
+            agent.mobius_tools.clear();
+        }
+        let id = agent.request("session/new", json!({ "cwd": folder, "mcpServers": servers }))?;
         agent.session = agent.setup_answer(id)?.get("sessionId").and_then(Value::as_str).map(str::to_owned).ok_or("Antigravity did not start a session.")?;
         Ok(agent)
     }
@@ -331,7 +373,13 @@ impl Agent {
                     let call_id = call.get("toolCallId").and_then(Value::as_str).unwrap_or("").to_owned();
                     let title = call.get("title").and_then(Value::as_str).or_else(|| titles.get(&call_id).map(String::as_str)).unwrap_or("A step").chars().take(200).collect();
                     let input = call.get("rawInput").cloned().filter(Value::is_object).unwrap_or_else(|| json!({}));
-                    let choice = if stopped { Choice::Cancelled } else { ask(Permission { call_id, title, input }) };
+                    let choice = if stopped {
+                        Choice::Cancelled
+                    } else if is_mobius_tool(call, &self.mobius_tools) {
+                        Choice::AllowOnce
+                    } else {
+                        ask(Permission { call_id, title, input })
+                    };
                     self.send(&json!({ "jsonrpc": "2.0", "id": v["id"], "result": { "outcome": outcome(&v["params"]["options"], choice) } }))?;
                     if choice == Choice::Cancelled && !stopped {
                         stopped = true;
@@ -390,6 +438,17 @@ mod tests {
         assert_eq!(outcome(&options, Choice::Reject), json!({ "outcome": "selected", "optionId": "r1" }));
         assert_eq!(outcome(&options, Choice::Cancelled), json!({ "outcome": "cancelled" }));
         assert_eq!(outcome(&json!([{ "optionId": "a1", "kind": "allow_once" }]), Choice::Reject), json!({ "outcome": "cancelled" }), "no way to say no is a stop, never a yes");
+    }
+
+    #[test]
+    fn only_mobius_s_own_tools_are_let_through_without_asking() {
+        let tools = vec!["tasks-add".to_owned()];
+        assert!(is_mobius_tool(&json!({ "title": "tasks-add" }), &tools));
+        assert!(is_mobius_tool(&json!({ "title": "mobius/tasks-add" }), &tools));
+        assert!(is_mobius_tool(&json!({ "title": "mcp__mobius__tasks-add" }), &tools));
+        assert!(!is_mobius_tool(&json!({ "title": "Run tasks-add in a shell" }), &tools), "a shell command that names one is still asked about");
+        assert!(!is_mobius_tool(&json!({ "title": "Write hello.txt" }), &tools));
+        assert!(!is_mobius_tool(&json!({ "title": "tasks-add" }), &[]));
     }
 
     #[test]

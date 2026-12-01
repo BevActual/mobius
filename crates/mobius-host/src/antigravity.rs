@@ -2,6 +2,10 @@
 //! workspace (`mobius_claude::antigravity`). What Antigravity does reaches the window as the same conversation
 //! progress the core sends for Mobius's own agent, and its permission questions are asked on the same approval card.
 //!
+//! Antigravity also gets Mobius's own tools (mail, tasks, calendar and the rest) from an MCP server of Mobius's for each
+//! session. A call to one is decided by Mobius's core as if Mobius's own agent made it: the person's approval mode,
+//! rules and grants count, and anything that needs them is asked on the same card.
+//!
 //! Antigravity keeps the conversation itself; Mobius keeps a copy of what was said and done, so the conversation can be
 //! read again after Mobius restarts (a new session then starts with the next message).
 use std::collections::HashMap;
@@ -12,12 +16,31 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use mobius_agent::message::{Message, ToolCall};
-use mobius_claude::antigravity::{Agent, Choice, Permission, Stopper, Update};
+use mobius_claude::antigravity::{Agent, Choice, McpServer, Permission, Stopper, Update};
 use serde_json::{Value, json};
 
 use crate::agent::is_conversation_id;
 
 pub type Notify = Arc<dyn Fn(&str, &Value) + Send + Sync>;
+/// A call to the core: method, params, its answer or what went wrong in words.
+pub type CoreCall = Arc<dyn Fn(&str, Value) -> Result<Value, String> + Send + Sync>;
+/// Run one of the application's tools (a `host.tool` request), as for Mobius's own agent.
+pub type RunTool = Arc<dyn Fn(&Value) -> Result<Value, String> + Send + Sync>;
+
+/// How a conversation's work reaches the rest of Mobius.
+#[derive(Clone)]
+pub struct Links {
+    pub notify: Notify,
+    pub core: CoreCall,
+    pub run_tool: RunTool,
+}
+
+/// Calls to Mobius's tools are made as Mobius's own agent, so the person's approval mode, rules and grants count.
+const PRINCIPAL: &str = "mobius-agent";
+/// Tools that only make sense inside Mobius's own loop, or exist only for tests.
+fn offered(name: &str) -> bool {
+    !(name.starts_with("demo.") || name.starts_with("agent.") || name == "todo.write")
+}
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -46,15 +69,32 @@ struct Asking {
 struct Running {
     stop: Arc<AtomicBool>,
     stopper: Option<Stopper>,
+    /// The turn under way, and where its progress goes: Mobius's tools ask the person on it.
+    turn: u64,
+    notify: Notify,
+}
+
+/// One conversation's running CLI, and Mobius's MCP server for it, which lives as long as the CLI.
+struct Session {
+    agent: Arc<Mutex<Agent>>,
+    _tools: Option<mobius_mcp::server::Server>,
+}
+
+/// A call to one of Mobius's tools waiting for the person, asked by the core.
+struct CoreAsking {
+    conversation: String,
+    tool: String,
+    arguments: Value,
 }
 
 pub struct Antigravity {
     command: Mutex<Option<PathBuf>>,
     folder: PathBuf,
     store: PathBuf,
-    agents: Mutex<HashMap<String, Arc<Mutex<Agent>>>>,
+    agents: Mutex<HashMap<String, Session>>,
     running: Arc<Mutex<HashMap<String, Running>>>,
     pending: Arc<Mutex<HashMap<u64, Asking>>>,
+    core_pending: Arc<Mutex<HashMap<u64, CoreAsking>>>,
     /// Turn and approval numbers, far above the core's own so the two never meet.
     next: AtomicU64,
 }
@@ -62,7 +102,7 @@ pub struct Antigravity {
 impl Antigravity {
     /// `folder` is where Antigravity works (the Mobius workspace); `store` keeps the transcripts.
     pub fn new(folder: PathBuf, store: PathBuf) -> Antigravity {
-        Antigravity { command: Mutex::new(None), folder, store, agents: Mutex::default(), running: Arc::default(), pending: Arc::default(), next: AtomicU64::new(1 << 40) }
+        Antigravity { command: Mutex::new(None), folder, store, agents: Mutex::default(), running: Arc::default(), pending: Arc::default(), core_pending: Arc::default(), next: AtomicU64::new(1 << 40) }
     }
 
     /// Tests run a stand-in CLI.
@@ -94,35 +134,47 @@ impl Antigravity {
 
     /// Send the person's message. The turn runs on a thread of its own; its progress goes to `notify` as core
     /// notifications (`agent.delta`, `agent.event`).
-    pub fn send(self: &Arc<Self>, conversation: &str, text: &str, notify: Notify) -> Value {
+    pub fn send(self: &Arc<Self>, conversation: &str, text: &str, links: Links) -> Value {
         if !is_conversation_id(conversation) {
             return json!({ "ok": false, "error": "No such conversation." });
         }
         let stop = Arc::new(AtomicBool::new(false));
+        let turn = self.next.fetch_add(1, Ordering::Relaxed);
         {
             let mut running = lock(&self.running);
             if running.contains_key(conversation) {
                 return json!({ "ok": false, "error": "Antigravity is still working on this conversation." });
             }
-            running.insert(conversation.to_owned(), Running { stop: stop.clone(), stopper: None });
+            running.insert(conversation.to_owned(), Running { stop: stop.clone(), stopper: None, turn, notify: links.notify.clone() });
         }
-        let turn = self.next.fetch_add(1, Ordering::Relaxed);
         let (me, conversation, text) = (Arc::clone(self), conversation.to_owned(), text.to_owned());
         std::thread::spawn(move || {
-            me.run(&conversation, turn, &text, &stop, &notify);
+            me.run(&conversation, turn, &text, &stop, &links);
             lock(&me.running).remove(&conversation);
         });
         json!({ "ok": true, "turn": turn })
     }
 
-    fn agent_for(&self, conversation: &str) -> Result<Arc<Mutex<Agent>>, String> {
-        if let Some(agent) = lock(&self.agents).get(conversation).cloned()
-            && lock(&agent).alive()
+    fn agent_for(&self, conversation: &str, links: &Links) -> Result<Arc<Mutex<Agent>>, String> {
+        if let Some(session) = lock(&self.agents).get(conversation)
+            && lock(&session.agent).alive()
         {
-            return Ok(agent);
+            return Ok(session.agent.clone());
         }
-        let agent = Arc::new(Mutex::new(Agent::start(self.command().as_deref(), &self.folder)?));
-        lock(&self.agents).insert(conversation.to_owned(), agent.clone());
+        // Mobius's tools for this conversation. Without them Antigravity still works, with its own tools only.
+        let tools = MobiusTools::new(conversation, links, self.running.clone(), self.core_pending.clone());
+        let server = tools.and_then(|t| {
+            let wires = t.wires.keys().cloned().collect::<Vec<_>>();
+            let token = new_token()?;
+            let server = mobius_mcp::server::Server::start(0, token.clone(), Arc::new(t)).ok()?;
+            Some((McpServer { url: format!("http://127.0.0.1:{}/mcp", server.port()), token, tools: wires }, server))
+        });
+        let (mcp, server) = match server {
+            Some((mcp, server)) => (vec![mcp], Some(server)),
+            None => (Vec::new(), None),
+        };
+        let agent = Arc::new(Mutex::new(Agent::start(self.command().as_deref(), &self.folder, &mcp)?));
+        lock(&self.agents).insert(conversation.to_owned(), Session { agent: agent.clone(), _tools: server });
         Ok(agent)
     }
 
@@ -131,14 +183,15 @@ impl Antigravity {
         mobius_store::file::write_json(&self.path(conversation), &json!(transcript));
     }
 
-    fn run(&self, conversation: &str, turn: u64, text: &str, stop: &AtomicBool, notify: &Notify) {
+    fn run(&self, conversation: &str, turn: u64, text: &str, stop: &AtomicBool, links: &Links) {
+        let notify = &links.notify;
         let event = |e: Value| notify("agent.event", &json!({ "conversation": conversation, "turn": turn, "event": e }));
         let mut transcript = self.load(conversation).unwrap_or_default();
         transcript.messages.push(Message::User { text: text.to_owned(), images: Vec::new(), at_ms: Some(now_ms()) });
         transcript.updated_ms = now_ms();
         self.save(conversation, &transcript);
 
-        let agent = match self.agent_for(conversation) {
+        let agent = match self.agent_for(conversation, links) {
             Ok(agent) => agent,
             Err(message) => {
                 event(json!({ "kind": "failed", "message": message }));
@@ -249,7 +302,9 @@ impl Antigravity {
     pub fn waiting(&self, conversation: &str) -> Option<Value> {
         self.owns(conversation).then(|| {
             let pending = lock(&self.pending);
-            json!(pending.iter().filter(|(_, a)| a.conversation == conversation).map(|(id, a)| json!({ "requestId": id, "callId": a.call_id, "tool": a.title, "arguments": a.input, "onceOnly": false, "origin": null, "earlier": false })).collect::<Vec<_>>())
+            let mut rows: Vec<Value> = pending.iter().filter(|(_, a)| a.conversation == conversation).map(|(id, a)| json!({ "requestId": id, "callId": a.call_id, "tool": a.title, "arguments": a.input, "onceOnly": false, "origin": null, "earlier": false })).collect();
+            rows.extend(lock(&self.core_pending).iter().filter(|(_, a)| a.conversation == conversation).map(|(id, a)| json!({ "requestId": id, "callId": format!("mobius-{id}"), "tool": a.tool, "arguments": a.arguments, "onceOnly": false, "origin": null, "earlier": false })));
+            json!(rows)
         })
     }
 
@@ -272,7 +327,7 @@ impl Antigravity {
                 let t = self.load(&id)?;
                 let title: String = t.messages.iter().find_map(|m| if let Message::User { text, .. } = m { Some(text.lines().next().unwrap_or("").chars().take(80).collect()) } else { None }).unwrap_or_default();
                 let working = lock(&self.running).contains_key(&id);
-                let waiting = lock(&self.pending).values().filter(|a| a.conversation == id).count();
+                let waiting = lock(&self.pending).values().filter(|a| a.conversation == id).count() + lock(&self.core_pending).values().filter(|a| a.conversation == id).count();
                 let activity = if waiting > 0 { "needs_you" } else if working { "working" } else { "idle" };
                 Some(json!({ "id": id, "title": title, "updated_ms": t.updated_ms, "messages": t.messages.len(), "activity": activity, "waiting": waiting }))
             })
@@ -296,6 +351,109 @@ impl Antigravity {
             r.stop.store(true, Ordering::SeqCst);
         }
         lock(&self.agents).clear();
+    }
+}
+
+fn new_token() -> Option<String> {
+    let mut bytes = [0u8; 32];
+    getrandom::fill(&mut bytes).ok()?;
+    Some(bytes.iter().map(|b| format!("{b:02x}")).collect())
+}
+
+/// Mobius's tools as one Antigravity conversation sees them over MCP.
+struct MobiusTools {
+    conversation: String,
+    links: Links,
+    /// MCP name (`tasks-add`) to Mobius name (`tasks.add`).
+    wires: HashMap<String, String>,
+    listed: Vec<Value>,
+    running: Arc<Mutex<HashMap<String, Running>>>,
+    core_pending: Arc<Mutex<HashMap<u64, CoreAsking>>>,
+}
+
+impl MobiusTools {
+    fn new(conversation: &str, links: &Links, running: Arc<Mutex<HashMap<String, Running>>>, core_pending: Arc<Mutex<HashMap<u64, CoreAsking>>>) -> Option<MobiusTools> {
+        let specs = (links.core)("tools.list", json!({})).ok()?;
+        let mut wires = HashMap::new();
+        let mut listed = Vec::new();
+        for spec in specs.as_array()? {
+            let Some(name) = spec.get("name").and_then(Value::as_str).filter(|n| offered(n)) else { continue };
+            let wire = mobius_claude::copilot::wire_name(name);
+            if wire.len() > 64 || wires.contains_key(&wire) {
+                continue;
+            }
+            let schema = spec.get("input_schema").cloned().filter(Value::is_object).unwrap_or_else(|| json!({ "type": "object" }));
+            listed.push(json!({ "name": wire, "description": spec.get("description").cloned().unwrap_or(Value::Null), "inputSchema": schema }));
+            wires.insert(wire, name.to_owned());
+        }
+        (!wires.is_empty()).then(|| MobiusTools { conversation: conversation.to_owned(), links: links.clone(), wires, listed, running, core_pending })
+    }
+
+    fn stopped(&self) -> bool {
+        lock(&self.running).get(&self.conversation).is_none_or(|r| r.stop.load(Ordering::SeqCst))
+    }
+
+    /// Tell the window about the conversation's turn, if one is under way.
+    fn event(&self, event: Value) {
+        let Some((turn, notify)) = lock(&self.running).get(&self.conversation).map(|r| (r.turn, r.notify.clone())) else { return };
+        notify("agent.event", &json!({ "conversation": self.conversation, "turn": turn, "event": event }));
+    }
+
+    /// Wait until the person has answered the core's question, or the turn is stopped. True when answered.
+    fn wait_for_answer(&self, request_id: u64) -> bool {
+        loop {
+            if self.stopped() {
+                return false;
+            }
+            let still = (self.links.core)("permissions.pending", json!({})).ok().and_then(|p| p.as_array().map(|rows| rows.iter().any(|r| r.get("id").and_then(Value::as_u64) == Some(request_id)))).unwrap_or(false);
+            if !still {
+                return true;
+            }
+            std::thread::sleep(Duration::from_millis(200));
+        }
+    }
+}
+
+fn as_text(v: &Value) -> String {
+    match v {
+        Value::String(s) => s.clone(),
+        other => other.to_string(),
+    }
+}
+
+impl mobius_mcp::server::Tools for MobiusTools {
+    fn list(&self) -> Vec<Value> {
+        self.listed.clone()
+    }
+
+    fn call(&self, wire: &str, arguments: &Value) -> Result<String, String> {
+        let name = self.wires.get(wire).ok_or("Mobius has no such tool.")?;
+        let principal = json!({ "kind": "agent", "id": PRINCIPAL });
+        // Asked at most twice: once, and again after the person answers.
+        for _ in 0..3 {
+            let outcome = (self.links.core)("tools.invoke", json!({ "principal": principal, "tool": name, "args": arguments }))?;
+            match outcome.get("status").and_then(Value::as_str) {
+                Some("completed") => return Ok(as_text(&outcome["result"])),
+                Some("dispatch") => {
+                    let call_id = format!("antigravity-{}", now_ms());
+                    return (self.links.run_tool)(&json!({ "call_id": call_id, "tool": name, "arguments": arguments, "conversation": self.conversation })).map(|v| as_text(&v));
+                }
+                Some("needs_approval") => {
+                    let Some(request_id) = outcome.get("request_id").and_then(Value::as_u64) else { return Err("Mobius could not ask.".into()) };
+                    lock(&self.core_pending).insert(request_id, CoreAsking { conversation: self.conversation.clone(), tool: name.clone(), arguments: arguments.clone() });
+                    self.event(json!({ "kind": "needs_approval", "request_id": request_id, "call_id": format!("mobius-{request_id}"), "tool": name, "arguments": arguments }));
+                    let answered = self.wait_for_answer(request_id);
+                    lock(&self.core_pending).remove(&request_id);
+                    if !answered {
+                        return Err("Stopped before the person answered.".into());
+                    }
+                    self.event(json!({ "kind": "resumed" }));
+                }
+                Some("denied") => return Err(outcome.get("reason").and_then(Value::as_str).unwrap_or("Not allowed.").to_owned()),
+                _ => return Err(outcome.get("error").and_then(Value::as_str).unwrap_or("That did not work.").to_owned()),
+            }
+        }
+        Err("Not allowed.".into())
     }
 }
 

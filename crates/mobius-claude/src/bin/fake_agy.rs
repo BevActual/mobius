@@ -2,11 +2,13 @@
 //! ACP client:
 //! - a prompt containing "write" plans, asks permission to write `hello.txt` in its folder, writes it only when allowed,
 //!   and says what happened;
+//! - a prompt "use mobius tool <name> <json>" calls that one of Mobius's tools over the MCP server Mobius gave it, asking
+//!   permission first as the real CLI does for MCP tools, and says what came back;
 //! - a prompt containing "wait" streams a word and then waits until it is cancelled;
 //! - any other prompt is answered in two pieces, naming how many prompts this session has had (it remembers turns).
 //! With a file named `signed-out` in its folder it refuses to start a session, as the real CLI does without a sign-in.
 #![allow(clippy::exit, clippy::unwrap_used, clippy::expect_used)]
-use std::io::{BufRead, Write};
+use std::io::{BufRead, Read, Write};
 
 use serde_json::{Value, json};
 
@@ -24,12 +26,27 @@ fn say(session: &str, text: &str) {
     update(session, json!({ "sessionUpdate": "agent_message_chunk", "content": { "type": "text", "text": text } }));
 }
 
+/// Call one of Mobius's tools over its MCP server, as the real CLI would: the address and token are the ones Mobius gave.
+fn call_mobius(server: &Value, tool: &str, arguments: Value) -> (bool, String) {
+    let url = server["url"].as_str().unwrap_or("");
+    let auth = server["headers"].as_array().and_then(|h| h.iter().find(|h| h["name"] == "Authorization")).and_then(|h| h["value"].as_str()).unwrap_or("");
+    let body = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": tool, "arguments": arguments } });
+    let agent: ureq::Agent = ureq::Agent::config_builder().http_status_as_error(false).build().into();
+    let Ok(mut response) = agent.post(url).header("authorization", auth).header("content-type", "application/json").header("accept", "application/json, text/event-stream").send(body.to_string().as_bytes()) else { return (false, "no answer".into()) };
+    let mut text = String::new();
+    let _ = response.body_mut().as_reader().read_to_string(&mut text);
+    let v: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
+    let said = v["result"]["content"][0]["text"].as_str().unwrap_or(&text).to_owned();
+    (v["result"]["isError"] == false, said)
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     assert_eq!(args.first().map(String::as_str), Some("acp"), "started as an ACP server");
     let stdin = std::io::stdin();
     let mut lines = stdin.lock().lines();
     let mut prompts = 0;
+    let mut mobius = Value::Null;
     let session = "s1";
     while let Some(Ok(line)) = lines.next() {
         let Ok(msg) = serde_json::from_str::<Value>(&line) else { continue };
@@ -38,19 +55,40 @@ fn main() {
             Some("initialize") => {
                 let offered = &msg["params"]["clientCapabilities"];
                 assert!(offered["fs"]["writeTextFile"] == false && offered["terminal"] == false, "Mobius offers no files or terminal of its own");
-                print(&json!({ "jsonrpc": "2.0", "id": id, "result": { "protocolVersion": 1, "agentCapabilities": { "loadSession": true }, "authMethods": [{ "id": "oauth-personal", "name": "Google" }] } }));
+                print(&json!({ "jsonrpc": "2.0", "id": id, "result": { "protocolVersion": 1, "agentCapabilities": { "loadSession": true, "mcpCapabilities": { "http": true } }, "authMethods": [{ "id": "oauth-personal", "name": "Google" }] } }));
             }
             Some("session/new") => {
                 if std::path::Path::new("signed-out").exists() {
                     print(&json!({ "jsonrpc": "2.0", "id": id, "error": { "code": -32000, "message": "Authentication required" } }));
                 } else {
+                    mobius = msg["params"]["mcpServers"].as_array().and_then(|l| l.iter().find(|m| m["name"] == "mobius")).cloned().unwrap_or(Value::Null);
                     print(&json!({ "jsonrpc": "2.0", "id": id, "result": { "sessionId": session } }));
                 }
             }
             Some("session/prompt") => {
                 prompts += 1;
                 let text = msg["params"]["prompt"][0]["text"].as_str().unwrap_or("").to_owned();
-                if text.contains("write") {
+                if let Some(rest) = text.strip_prefix("use mobius tool ") {
+                    let (tool, arguments) = rest.split_once(' ').map_or((rest, json!({})), |(t, a)| (t, serde_json::from_str(a).unwrap_or(json!({}))));
+                    let title = format!("mcp__mobius__{tool}");
+                    update(session, json!({ "sessionUpdate": "tool_call", "toolCallId": "m1", "title": title, "kind": "other", "status": "pending", "rawInput": arguments }));
+                    print(&json!({ "jsonrpc": "2.0", "id": 901, "method": "session/request_permission", "params": { "sessionId": session, "toolCall": { "toolCallId": "m1", "title": title, "rawInput": arguments }, "options": [{ "optionId": "yes", "name": "Allow", "kind": "allow_once" }, { "optionId": "no", "name": "Reject", "kind": "reject_once" }] } }));
+                    let answer = loop {
+                        let Some(Ok(line)) = lines.next() else { std::process::exit(0) };
+                        let v: Value = serde_json::from_str(&line).unwrap_or(Value::Null);
+                        if v["id"] == 901 {
+                            break v;
+                        }
+                    };
+                    if answer.pointer("/result/outcome/optionId").and_then(Value::as_str) == Some("yes") {
+                        let (ok, said) = call_mobius(&mobius, tool, arguments);
+                        update(session, json!({ "sessionUpdate": "tool_call_update", "toolCallId": "m1", "status": if ok { "completed" } else { "failed" }, "content": [{ "type": "content", "content": { "type": "text", "text": said.clone() } }] }));
+                        say(session, &format!("Mobius said: {said}"));
+                    } else {
+                        say(session, "I was not allowed to use Mobius.");
+                    }
+                    print(&json!({ "jsonrpc": "2.0", "id": id, "result": { "stopReason": "end_turn" } }));
+                } else if text.contains("write") {
                     update(session, json!({ "sessionUpdate": "plan", "entries": [{ "content": "Write hello.txt", "priority": "medium", "status": "in_progress" }] }));
                     update(session, json!({ "sessionUpdate": "tool_call", "toolCallId": "w1", "title": "Write hello.txt", "kind": "edit", "status": "pending", "rawInput": { "path": "hello.txt" } }));
                     print(&json!({ "jsonrpc": "2.0", "id": 900, "method": "session/request_permission", "params": { "sessionId": session, "toolCall": { "toolCallId": "w1", "title": "Write hello.txt", "rawInput": { "path": "hello.txt" } }, "options": [{ "optionId": "yes", "name": "Allow", "kind": "allow_once" }, { "optionId": "always", "name": "Always allow", "kind": "allow_always" }, { "optionId": "no", "name": "Reject", "kind": "reject_once" }] } }));

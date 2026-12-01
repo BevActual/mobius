@@ -61,3 +61,28 @@ test('Antigravity works as its own agent in the panel, and asks on Mobius\'s car
   await expect(log()).toContainText('I wrote hello.txt.', { timeout: 20_000 });
   expect(fs.readFileSync(path.join(userData, 'workspace', 'hello.txt'), 'utf8')).toContain('hello from Antigravity');
 });
+
+test('Antigravity uses Mobius\'s own tools, and Mobius asks first by its own rules', async () => {
+  test.setTimeout(90_000);
+  first = await startModel([]);
+  mobius = await launch(fixture.origin + '/', { openMobius: true, userData, env: { MOBIUS_AGENT_URL: first.url, MOBIUS_AGENT_MODEL: 'first-model', MOBIUS_TEST_ANTIGRAVITY: FAKE_AGY } });
+  await expect(composer()).toBeEnabled({ timeout: 15_000 });
+  await openSettings(shell());
+  await shell().getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Gateways', exact: true }).click();
+  await expect(row().getByRole('status')).toHaveText('Signed in', { timeout: 15_000 });
+  await row().getByRole('button', { name: 'Use Google Antigravity' }).click();
+  await row().getByRole('button', { name: 'Use this model' }).click();
+  await expect(row()).toContainText('In use');
+  await shell().keyboard.press('Escape');
+
+  // Writing a note is one of Mobius's tools: Antigravity's own question about it is answered by Mobius, which asks
+  // the person once, on its own card, as it would for its own agent.
+  await composer().fill('use mobius tool files-write {"path":"notes/From Antigravity.md","content":"# From Antigravity\\n"}');
+  await composer().press('Enter');
+  await expect(card()).toContainText('Mobius wants to', { timeout: 20_000 });
+  await expect(card()).not.toContainText('Antigravity wants to take this step');
+  await card().getByRole('button', { name: 'Allow once' }).click();
+  await expect(log()).toContainText('Mobius said:', { timeout: 20_000 });
+  expect(fs.readFileSync(path.join(userData, 'workspace', 'notes', 'From Antigravity.md'), 'utf8')).toContain('From Antigravity');
+  await expect(card()).toHaveCount(0);
+});
