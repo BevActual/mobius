@@ -2610,6 +2610,24 @@ test('Make says when no sound server answers, and keeps the address given for on
   await expect.poll(() => shell().evaluate(() => (window as unknown as { mobius: { preferences: { get: () => Promise<{ soundUrl: string }> } } }).mobius.preferences.get().then((p) => p.soundUrl))).toBe('http://127.0.0.1:8090');
 });
 
+test('Make says when no loop server answers, offers Mobius’s own set-up or an address, and keeps the address', async () => {
+  moreEnv = { MOBIUS_LOOP_URL: 'http://127.0.0.1:9' };
+  await start();
+  const lib = shell().locator('.studio-library');
+  await lib.getByRole('navigation', { name: 'Places' }).getByRole('button', { name: 'Make a sound from words' }).click();
+  await lib.getByRole('radiogroup', { name: 'Make' }).getByRole('radio', { name: 'Loop' }).click();
+  const form = lib.getByRole('form', { name: 'Make a loop' });
+  await form.getByRole('textbox', { name: 'Describe the loop' }).fill('warm rhodes chords');
+  await form.getByRole('button', { name: 'Make' }).click();
+  await expect(form.getByRole('status')).toHaveText('No loop server answered at http://127.0.0.1:9.');
+  // The loop add-on is asked how it is (on this test machine no build is published, so it offers none).
+  await expect.poll(() => shell().evaluate(() => (window as unknown as { mobius: { music: { loopStatus: () => Promise<{ needs: string }> } } }).mobius.music.loopStatus().then((s) => s.needs))).toBe('a graphics card with 6 GB or more');
+  await expect(form).toContainText('Or run acestep.cpp’s ace-server with ACE-Step 1.5 yourself');
+  await form.getByRole('textbox', { name: 'Loop server address' }).fill('http://127.0.0.1:8095');
+  await form.getByRole('button', { name: 'Save' }).click();
+  await expect.poll(() => shell().evaluate(() => (window as unknown as { mobius: { preferences: { get: () => Promise<{ loopUrl: string }> } } }).mobius.preferences.get().then((p) => p.loopUrl))).toBe('http://127.0.0.1:8095');
+});
+
 test('Make makes a loop in the song’s tempo, key and signature, cut to exactly its bars', async () => {
   // A stand-in for acestep.cpp's ace-server: /lm and /synth start jobs, /job says they're done and gives the result
   // (the plan as JSON; the take as multipart/mixed, audio then latent).

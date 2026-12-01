@@ -369,6 +369,8 @@ pub struct Bridge {
     device_voice: Arc<crate::voice_local::DeviceVoice>,
     /// Making sounds on this computer: the sound program and model, downloaded on request (sound_local.rs).
     device_sound: Arc<crate::sound_local::DeviceSound>,
+    /// Loops on this computer: the same add-on's ace-server and ACE-Step's models (sound_local.rs).
+    device_loop: Arc<crate::sound_local::DeviceSound>,
     /// A meeting heard from the microphone, in parts the window has written down.
     meetings: crate::meeting::Meetings,
     photos: mobius_workspace::photos::Photos,
@@ -606,6 +608,7 @@ impl Bridge {
             homeserver: Arc::new(crate::homeserver::Homeserver::new(data_dir.join("homeserver"), emit.clone())),
             device_voice: Arc::new(crate::voice_local::DeviceVoice::new(data_dir.join("voice"), emit.clone())),
             device_sound: Arc::new(crate::sound_local::DeviceSound::new(data_dir.join("sound"), emit.clone())),
+            device_loop: Arc::new(crate::sound_local::DeviceSound::loops(data_dir.join("sound"), emit.clone())),
             meetings: crate::meeting::Meetings::new(data_dir.join("meeting"), emit.clone(), std::env::var_os("MOBIUS_TEST").is_some()),
             songs: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "studio").of_files("json", mobius_workspace::notes::song_starter),
             designs: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "designs").of_files("json", mobius_workspace::notes::design_starter).with_files(),
@@ -858,7 +861,14 @@ impl Bridge {
                 Some(Ok(folder)) => match crate::sound_loop::LoopAsk::of(args.get(1).unwrap_or(&Value::Null)) {
                     Ok(ask) => {
                         let preference = lock(&self.preferences).get()["loopUrl"].as_str().unwrap_or("").to_owned();
-                        crate::sound_loop::make(&crate::sound_loop::address(&preference), &folder, &ask)
+                        match crate::sound_local::loop_address(&self.device_loop, &preference) {
+                            Ok(url) => {
+                                let done = crate::sound_loop::make(&url, &folder, &ask);
+                                self.device_loop.touch();
+                                done
+                            }
+                            Err(e) => failed(e),
+                        }
                     }
                     Err(e) => failed(e),
                 },
@@ -989,6 +999,10 @@ impl Bridge {
             ("sound", "setup") => Ok(self.device_sound.setup()),
             ("sound", "cancel") => Ok(self.device_sound.cancel()),
             ("sound", "remove") => Ok(self.device_sound.remove()),
+            ("sound", "loopStatus") => Ok(self.device_loop.status()),
+            ("sound", "loopSetup") => Ok(self.device_loop.setup()),
+            ("sound", "loopCancel") => Ok(self.device_loop.cancel()),
+            ("sound", "loopRemove") => Ok(self.device_loop.remove()),
             ("voice", "deviceStatus") => Ok(self.device_voice.status(&self.listen_model(arg(0).as_str()))),
             ("voice", "deviceSetup") => Ok(self.device_voice.setup(&self.listen_model(arg(0).as_str()))),
             ("voice", "deviceRemove") => Ok(self.device_voice.remove(&self.listen_model(arg(0).as_str()))),
@@ -1172,6 +1186,7 @@ impl Bridge {
         self.homeserver.stop();
         self.device_voice.stop();
         self.device_sound.stop();
+        self.device_loop.stop();
         self.antigravity.stop();
         self.meetings.shut();
         self.core.stop_shared();
