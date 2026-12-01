@@ -46,8 +46,8 @@ function check(kind, packages) {
 }
 
 /**
- * What Mobius downloads beside the program rather than builds: the models for listening and speaking on this computer.
- * Each must be permissive and have its licence text in the repository, which the Voice workflow publishes beside it.
+ * The models Mobius uses rather than builds from source: those it downloads for listening and speaking on this computer,
+ * and those built into it as data. Each must be permissive and have its licence text in the repository beside it.
  */
 export const DOWNLOADED = [
   { name: 'sherpa-onnx', version: '2.0.3', license: 'Apache-2.0', file: 'crates/mobius-voice/licences/LICENSE-sherpa-onnx.txt' },
@@ -58,6 +58,7 @@ export const DOWNLOADED = [
   { name: 'misaki word lists (hexgrad), lexicon-us-en and lexicon-gb-en', version: 'v1.0', license: 'Apache-2.0', file: 'crates/mobius-voice/licences/LICENSE-misaki.txt' },
   { name: 'Parakeet TDT 0.6B v3 (NVIDIA), int8', version: 'v3', license: 'CC-BY-4.0', file: 'crates/mobius-voice/licences/LICENSE-parakeet.txt' },
   { name: 'pyannote segmentation-3.0, int8', version: '3.0', license: 'MIT', file: 'crates/mobius-voice/licences/LICENSE-pyannote.txt' },
+  { name: 'Basic Pitch (Spotify), built into mobius-audio', version: 'icassp_2022', license: 'Apache-2.0', file: 'crates/mobius-audio/models/basic-pitch/LICENSE' },
   { name: '3D-Speaker CAM++ English voice print', version: 'voxceleb 16k', license: 'Apache-2.0', file: 'crates/mobius-voice/licences/LICENSE-3d-speaker.txt' },
 ];
 
