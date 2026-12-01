@@ -600,6 +600,7 @@ fn main() {
                 if std::env::var("MOBIUS_TEST").is_ok_and(|v| v == "1") { Arc::new(mobius_host::secrets::FileSecrets::new(data_dir.join("test-secrets.json"))) } else { Arc::new(mobius_host::secrets::Pieces(secrets::OsSecrets)) };
             let bridge = Arc::new(Bridge::new(core.clone(), data_dir.clone(), emit, secret_store));
             let _ = slot.set(bridge.clone());
+            bridge.share_self();
             bridge.start_models();
             bridge.start_schedules();
             // The core may have become ready before the bridge existed.

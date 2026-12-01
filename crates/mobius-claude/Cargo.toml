@@ -27,5 +27,9 @@ path = "src/bin/fake_claude.rs"
 name = "fake-copilot"
 path = "src/bin/fake_copilot.rs"
 
+[[bin]]
+name = "fake-agy"
+path = "src/bin/fake_agy.rs"
+
 [lints]
 workspace = true

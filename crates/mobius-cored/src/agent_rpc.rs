@@ -224,6 +224,9 @@ pub const CLAUDE_CODE_ADDRESS: &str = "claude-code://subscription";
 /// The address that means "a GitHub Copilot plan through GitHub's Copilot CLI on this computer".
 pub const COPILOT_ADDRESS: &str = "copilot://subscription";
 
+/// The address of Google Antigravity, which the host runs as an agent of its own: the core never asks it anything.
+pub const ANTIGRAVITY_ADDRESS: &str = "antigravity://subscription";
+
 /// The address that means "the ChatGPT plan through OpenAI's public Responses API, with the sign-in token as the key".
 pub const CHATGPT_ADDRESS: &str = "chatgpt://subscription";
 pub const CHATGPT_UPSTREAM: &str = "https://api.openai.com/v1";
@@ -277,6 +280,16 @@ impl Provider for Metered {
     }
 }
 
+/// Antigravity answers in the Mobius panel as its own agent. Google's terms do not allow using it as a model inside
+/// Mobius's own loop, so whatever the core would have asked it (a suggestion, a summary) is refused in words.
+struct NotAModel;
+
+impl Provider for NotAModel {
+    fn complete(&self, _: &ChatRequest, _: &mut dyn FnMut(&str) -> bool) -> Result<Completion, ProviderError> {
+        Err(ProviderError::Http { status: 400, message: "Antigravity answers only in the Mobius panel, as its own agent. Choose another model for this in Settings, Models.".into() })
+    }
+}
+
 fn provider_for(base_url: &str, api_key: Option<String>, claude: &ClaudeSetup) -> Result<Arc<dyn Provider>, String> {
     let inner = unmetered(base_url, api_key, claude)?;
     Ok(Arc::new(Metered { inner, endpoint: base_url.trim().to_owned() }))
@@ -292,6 +305,9 @@ fn unmetered(base_url: &str, api_key: Option<String>, claude: &ClaudeSetup) -> R
         let inert = claude.inert_mcp.clone().unwrap_or_else(|| here.join(if cfg!(windows) { "mobius-inert-mcp.exe" } else { "mobius-inert-mcp" }));
         let workdir = claude.workdir.clone().map_or_else(|| std::env::temp_dir().join("mobius-copilot-work"), |w| w.join("copilot"));
         return Ok(Arc::new(mobius_claude::copilot::CopilotProvider::new(claude.copilot_command.as_deref(), inert, workdir, &token)?));
+    }
+    if base_url.trim().eq_ignore_ascii_case(ANTIGRAVITY_ADDRESS) {
+        return Ok(Arc::new(NotAModel));
     }
     if base_url.trim().eq_ignore_ascii_case(CHATGPT_ADDRESS) {
         let token = api_key.ok_or("Sign in to ChatGPT first.")?;

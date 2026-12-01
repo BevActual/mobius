@@ -56,6 +56,9 @@ pub fn ready_for_tests(bridge: &Arc<Bridge>, core: &Arc<CoreProcess>) {
     // Tests never ask the real Claude Code on this computer: without a fake one, there is none.
     let claude = std::env::var("MOBIUS_TEST_CLAUDE").unwrap_or_else(|_| "no-claude-in-tests".into());
     bridge.use_claude_for_tests(Path::new(&claude));
+    // Nor the real Antigravity: `MOBIUS_TEST_ANTIGRAVITY` names the stand-in CLI.
+    let antigravity = std::env::var("MOBIUS_TEST_ANTIGRAVITY").unwrap_or_else(|_| "no-antigravity-in-tests".into());
+    bridge.use_antigravity_for_tests(Path::new(&antigravity));
     if let Ok(openai) = std::env::var("MOBIUS_TEST_CHATGPT") {
         bridge.use_chatgpt_for_tests(&openai);
     }

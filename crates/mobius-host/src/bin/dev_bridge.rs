@@ -53,6 +53,7 @@ fn main() {
     let secrets = Arc::new(mobius_host::secrets::FileSecrets::new(base_dir.join("test-secrets.json")));
     let bridge = Arc::new(Bridge::new(core.clone(), base_dir.clone(), hub.emit(), secrets));
     let _ = slot.set(bridge.clone());
+    bridge.share_self();
     bridge.start_models();
     bridge.start_schedules();
     bridge.on_core_status(core.status());
