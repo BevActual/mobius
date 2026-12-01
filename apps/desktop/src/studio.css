@@ -666,6 +666,8 @@
 .studio-generate-params > * { flex: 0 0 auto; }
 .studio-generate-chords { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--sp-2); }
 .studio-generate-voices { display: grid; grid-template-columns: repeat(4, max-content); align-items: center; gap: var(--sp-1) var(--sp-3); }
+.studio-transform-row { flex-wrap: wrap; row-gap: var(--sp-1); }
+.studio-transform-row .studio-generate-params { flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-3); max-height: none; overflow: visible; margin-left: var(--sp-2); }
 
 /* The MIDI Map panel (StudioMidiMap.tsx): learn a control for a setting, then each mapping's range. */
 .studio-midimap { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); min-height: 0; overflow-y: auto; }
