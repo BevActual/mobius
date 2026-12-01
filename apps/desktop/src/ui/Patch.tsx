@@ -610,6 +610,15 @@ export const PatchCanvas = forwardRef<HTMLDivElement, PatchCanvasProps>(function
           className="ui-patch-view"
           tabIndex={-1}
           onPointerDown={panDown}
+          // Focusing a port or box off screen scrolls the view, which the camera can't see: move the camera instead.
+          onScroll={(e) => {
+            const v = e.currentTarget;
+            const [dx, dy] = [v.scrollLeft, v.scrollTop];
+            if (!dx && !dy) return;
+            v.scrollLeft = 0;
+            v.scrollTop = 0;
+            setCamera((c) => ({ ...c, x: c.x - dx, y: c.y - dy }));
+          }}
           style={{ ['--grid-step' as string]: `${gridPx * 2}px`, ['--grid-x' as string]: `${camera.x}px`, ['--grid-y' as string]: `${camera.y}px` } as CSSProperties}
         >
           <div ref={world} className="ui-patch-world" style={{ transform: `translate(${camera.x}px, ${camera.y}px) scale(${camera.k})` }}>

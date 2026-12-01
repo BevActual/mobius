@@ -1,3 +1,4 @@
+import { parseDevice, type Device } from './device-format';
 /**
  * MIDI effects (Live 12 manual, 30 "Live MIDI Effect Reference"): what a track's notes go through before its
  * instrument, in order. The engine applies them as the song loads (crates/mobius-audio/src/midifx.rs), so the notes as
@@ -66,7 +67,13 @@ export type MidiEffect =
   | { kind: 'pitch'; on: boolean; pitch: number; lowest: number; range: number; mode: RangeMode; follow?: true; scale?: KeyScale }
   | { kind: 'random'; on: boolean; chance: number; choices: number; interval: number; sign: RandomSign; alt: boolean; follow?: true; scale?: KeyScale }
   | { kind: 'scale'; on: boolean; base: number; notes: number[]; transpose: number; lowest: number; range: number; follow?: true }
+  | { kind: 'device'; on: boolean; device: Device }
   | { kind: 'velocity'; on: boolean; drive: number; compand: number; lowest: number; range: number; outLo: number; outHi: number; random: number; mode: VelocityMode };
+
+/** One of Music's own MIDI effects, which have presets and their own panels (not a notes device). */
+export type BuiltinMidiEffect = Exclude<MidiEffect, { kind: 'device' }>;
+/** A MIDI effect's name as the chain shows it: a notes device's own, or the effect's. */
+export const midiEffectName = (e: MidiEffect): string => (e.kind === 'device' ? e.device.name : MIDI_EFFECT_NAMES[e.kind]);
 
 /** Scales for the Scale effect (Live 12's Scale Name chooser lists its scales; these are the common ones), as steps from the base. */
 export const SCALES: Record<string, { name: string; notes: number[] }> = {
@@ -121,7 +128,7 @@ export function keyScale(key: string): { base: number; notes: number[] } {
 }
 
 /** A new MIDI effect of a kind, as it starts: a major triad, quarter notes, an octave up, and so on. `key` sets a Scale's. */
-export function newMidiEffect(kind: MidiEffectKind, key = 'C major'): MidiEffect {
+export function newMidiEffect(kind: MidiEffectKind, key = 'C major'): BuiltinMidiEffect {
   switch (kind) {
     case 'arp': return { kind, on: true, style: 'up', rate: 0.25, gate: 1, hold: false, offset: 0, steps: 0, distance: 12, repeats: 0, retrigger: 'off', interval: 4, velocity: false, decay: 1000, target: 0, velRetrigger: false };
     case 'chord': return { kind, on: true, shifts: [{ shift: 4, velocity: 1 }, { shift: 7, velocity: 1 }], strum: 0, crescendo: 0 };
@@ -142,11 +149,18 @@ const num = (v: unknown, lo: number, hi: number, fallback: number, whole = false
 const pick = <T extends string>(v: unknown, from: readonly T[], fallback: T): T => (from.includes(v as T) ? (v as T) : fallback);
 
 /** A track's MIDI effects from a file: the ones Music knows, each setting kept in its range; none gives undefined. */
+const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
+
 export function readMidiEffects(v: unknown): MidiEffect[] | undefined {
   if (!Array.isArray(v)) return undefined;
   const out = v.slice(0, MAX_MIDI_EFFECTS).flatMap((raw): MidiEffect[] => {
     if (!raw || typeof raw !== 'object') return [];
     const e = raw as Record<string, unknown>;
+    if (e.kind === 'device') {
+      // A notes device built in the Workbench; one that breaks a rule is refused when the song is read (song-format).
+      const read = parseDevice({ ...obj(e.device), for: 'notes' });
+      return 'error' in read ? [] : [{ kind: 'device', on: e.on !== false, device: read.device }];
+    }
     const kind = e.kind as MidiEffectKind;
     if (!MIDI_EFFECT_KINDS.includes(kind)) return [];
     const d = newMidiEffect(kind) as Record<string, unknown>;

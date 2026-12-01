@@ -1,5 +1,8 @@
 import { Button, DeviceChain, DeviceFrame, IconButton, Knob, Menu, ParamGrid, Select, Switch } from './ui';
-import { ARP_STYLE_NAMES, ARP_STYLES, MAX_MIDI_EFFECTS, MIDI_EFFECT_DETAILS, MIDI_EFFECT_KINDS, MIDI_EFFECT_NAMES, SCALES, newMidiEffect, pitchClassName, scaleNameOf, type MidiEffect } from './midi-effects';
+import type { ReactNode } from 'react';
+import { controlRange, controlValue, newNotesDevice } from './device-format';
+import { deviceSettingText } from './studio-view';
+import { ARP_STYLE_NAMES, ARP_STYLES, MAX_MIDI_EFFECTS, MIDI_EFFECT_DETAILS, MIDI_EFFECT_KINDS, MIDI_EFFECT_NAMES, SCALES, midiEffectName, newMidiEffect, pitchClassName, scaleNameOf, type BuiltinMidiEffect, type MidiEffect } from './midi-effects';
 import { noteName, type Track } from './song-format';
 import { PresetPicker } from './StudioPresets';
 import { applyMidiPreset, midiDevice, midiSettings, MIDI_PRESETS } from './studio-presets';
@@ -41,7 +44,26 @@ function FollowKey({ effect, songKey, set }: { effect: MidiEffect; songKey: stri
     onChange={(on) => set((e) => { if (e.kind === 'pitch' || e.kind === 'random' || e.kind === 'scale') { if (on) e.follow = true; else delete e.follow; } }, 'follow')} />;
 }
 
-function Controls({ effect, songKey, set }: { effect: MidiEffect; songKey: string; set: (fn: (e: MidiEffect) => void, tag: string) => void }) {
+/** A notes device's knobs: the settings it shows on the track, as chosen in the Workbench. */
+function NoteDeviceControls({ effect, set }: { effect: Extract<MidiEffect, { kind: 'device' }>; set: (fn: (e: MidiEffect) => void, tag: string) => void }) {
+  const { device } = effect;
+  return <>
+    {device.about && <p className="studio-fx-about">{device.about}</p>}
+    {device.controls.length > 0 ? (
+      <ParamGrid label={`${device.name} controls`} columns={4}>
+        {device.controls.map((c) => {
+          const r = controlRange(device, c);
+          if (!r) return null;
+          const key = `${c.part}.${c.param}`;
+          return <Knob key={key} label={c.label} value={controlValue(device, c)} min={r.lo} max={r.hi} step={r.step ?? (r.hi - r.lo) / 200} reset={r.start} format={(v) => deviceSettingText(r, v)}
+            onChange={(v) => set((e) => { if (e.kind !== 'device') return; const part = e.device.parts.find((p) => p.id === c.part); if (part) part[c.param] = v; }, key)} />;
+        })}
+      </ParamGrid>
+    ) : <p className="studio-fx-about">{device.parts.length} parts. Open it in the Workbench to add parts and choose the knobs it shows here.</p>}
+  </>;
+}
+
+function Controls({ effect, songKey, set }: { effect: BuiltinMidiEffect; songKey: string; set: (fn: (e: MidiEffect) => void, tag: string) => void }) {
   const name = MIDI_EFFECT_NAMES[effect.kind];
   const follow = <FollowKey effect={effect} songKey={songKey} set={set} />;
   // Following the key, Pitch and Random count steps of its scale rather than semitones.
@@ -176,8 +198,12 @@ function Controls({ effect, songKey, set }: { effect: MidiEffect; songKey: strin
   }
 }
 
-export function MidiEffectsChain({ track, songKey, onTrack, folded, onFold }: {
+export function MidiEffectsChain({ track, songKey, onTrack, folded, onFold, onOpen, openButton }: {
   track: Track;
+  /** Opens the notes device at this place in the chain in the Workbench. */
+  onOpen?: (index: number) => void;
+  /** The button that opens a device in the Workbench, as the track's other devices show it. */
+  openButton?: (name: string, open: () => void) => ReactNode;
   songKey: string;
   onTrack: (fn: (t: Track) => void, tag?: string) => void;
   folded: ReadonlySet<string>;
@@ -191,23 +217,32 @@ export function MidiEffectsChain({ track, songKey, onTrack, folded, onFold }: {
         <DeviceChain label={`${track.name} MIDI effects`} count={list.length}
           onMove={(from, to) => onTrack((t) => { const l = t.midiFx ?? []; const [moved] = l.splice(from, 1); if (moved) l.splice(to, 0, moved); })}>
           {list.map((e, i) => {
-            const name = MIDI_EFFECT_NAMES[e.kind];
+            const name = midiEffectName(e);
             const remove = () => onTrack((t) => { t.midiFx = (t.midiFx ?? []).filter((_, k) => k !== i); if (t.midiFx.length === 0) delete t.midiFx; });
+            const open = onOpen ? () => onOpen(i) : undefined;
             return (
               <DeviceFrame key={i} className={`studio-midi studio-midi-${e.kind}`} title={name} index={i} on={e.on} onToggle={(on) => edit(i)((x) => { x.on = on; }, 'on')}
                 collapsed={folded.has(`${track.id}:midi${i}`)} onCollapse={onFold(`${track.id}:midi${i}`)} onRemove={remove}
                 actions={<>
-                  <PresetPicker name={name} device={midiDevice(e.kind)} factory={MIDI_PRESETS[e.kind]} current={midiSettings(e)} onApply={(p) => edit(i)((x) => applyMidiPreset(x, p.settings), 'preset')} />
+                  {e.kind === 'device'
+                    ? open && openButton?.(name, open)
+                    : <PresetPicker name={name} device={midiDevice(e.kind)} factory={MIDI_PRESETS[e.kind]} current={midiSettings(e)} onApply={(p) => edit(i)((x) => { if (x.kind !== 'device') applyMidiPreset(x, p.settings); }, 'preset')} />}
                   <IconButton label={`Remove ${name}`} icon={X} onClick={remove} />
                 </>}>
-                <div className="studio-fx-body"><Controls effect={e} songKey={songKey} set={edit(i)} /></div>
+                <div className="studio-fx-body">{e.kind === 'device' ? <NoteDeviceControls effect={e} set={edit(i)} /> : <Controls effect={e} songKey={songKey} set={edit(i)} />}</div>
               </DeviceFrame>
             );
           })}
         </DeviceChain>
       )}
       {list.length < MAX_MIDI_EFFECTS && (
-        <Menu label="Add MIDI effect" entries={MIDI_EFFECT_KINDS.map((k) => ({ label: MIDI_EFFECT_NAMES[k], detail: MIDI_EFFECT_DETAILS[k], run: () => onTrack((t) => { t.midiFx = [...(t.midiFx ?? []), newMidiEffect(k, songKey)]; }) }))}
+        <Menu label="Add MIDI effect" entries={[
+          ...MIDI_EFFECT_KINDS.map((k) => ({ label: MIDI_EFFECT_NAMES[k], detail: MIDI_EFFECT_DETAILS[k], run: () => onTrack((t) => { t.midiFx = [...(t.midiFx ?? []), newMidiEffect(k, songKey)]; }) })),
+          {
+            label: 'Notes Device', detail: 'Build your own in the Workbench: parts that move, repeat, filter and layer notes',
+            run: () => { onTrack((t) => { t.midiFx = [...(t.midiFx ?? []), { kind: 'device', on: true, device: newNotesDevice() }]; }); onOpen?.(list.length); },
+          },
+        ]}
           // With none yet, a small + keeps the instrument near the start of the row.
           trigger={list.length === 0 ? <IconButton label="Add MIDI effect" icon={PLUS} /> : <Button kind="quiet" icon={PLUS}>Add MIDI effect</Button>} />
       )}

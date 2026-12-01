@@ -10,6 +10,8 @@ import { deviceSettingText } from './studio-view';
 export const PART_NAMES: Record<PartKindName, string> = {
   input: 'Input', output: 'Output', gain: 'Gain', filter: 'Filter', delay: 'Delay', lfo: 'LFO', drive: 'Drive',
   compressor: 'Compressor', reverb: 'Reverb', pan: 'Pan', mix: 'Mix',
+  transpose: 'Transpose', velocity: 'Velocity', length: 'Length', later: 'Later', echo: 'Echo', chance: 'Chance', keep: 'Keep',
+  scale: 'Scale', random: 'Random', wave: 'Wave',
 };
 
 /** A setting on a part's box: its name, its value as heard, and whether a cable can move it (a port sits beside it). */
@@ -56,7 +58,7 @@ export function benchPatch(device: Device): BenchPatch {
       kind: part.kind,
       kindName: own || part.id.toLowerCase() === name.toLowerCase() ? null : name,
       inputs: kind.inputs.map((id) => ({ id, label: words(id), kind: 'audio' as const })),
-      outputs: !kind.sends ? [] : [{ id: 'out', label: part.kind === 'lfo' ? 'Wave' : 'Out', kind: part.kind === 'lfo' ? 'control' as const : 'audio' as const }],
+      outputs: !kind.sends ? [] : [{ id: 'out', label: part.kind === 'lfo' || part.kind === 'wave' ? 'Wave' : 'Out', kind: part.kind === 'lfo' || part.kind === 'wave' ? 'control' as const : 'audio' as const }],
       settings,
     };
   });

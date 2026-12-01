@@ -28,6 +28,7 @@ pub mod mallet;
 pub mod meeting;
 pub mod midi;
 pub mod midifx;
+pub mod notedev;
 pub mod param;
 pub mod pitch;
 pub mod plugin;

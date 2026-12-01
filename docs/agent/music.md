@@ -80,3 +80,20 @@ Recipes:
 - **Echo that darkens:** in→mix.dry, in→echo (delay 0.75), echo→tone (lowpass 3000), tone→back (gain 0.45), back→echo, tone→mix.wet, mix (0.35)→out.
 - **Wobble:** add an lfo (rate 0.6, depth 0.004) → echo.time.
 - **Pump** (sidechain-style): in→pump (gain 1)→out, with an lfo (rate = tempo/60 Hz, depth 0.5, sawtooth) → pump.gain.
+
+## Notes devices: a MIDI effect you design
+When no MIDI effect fits ("ghost notes an octave up that sometimes skip", "a bassline that answers itself a fifth higher"), add a notes device to the track's `midiFx`: `{"kind":"device","on":true,"device":{"name","about","for":"notes","parts":[...],"cables":[...],"controls":[...]}}`. Its notes go through it before the instrument, one at a time. A note that reaches `output` by two ways plays twice, so cables from one part to two layer them. Notes can't go round, so there are no loops (use `echo` to repeat).
+- **parts**, at most 24. One `input` and one `output`. The others:
+  - `transpose`: `shift` -48 to 48 semitones.
+  - `velocity`: `scale` 0-4 and `add` -1 to 1; a note brought to 0 is left out.
+  - `length`: `scale` 0.05-8 (times its length).
+  - `later`: `time` 0-8 beats later.
+  - `echo`: the note, then `repeats` 1-16 more every `time` 0.0625-4 beats, each `decay` 0-1 as loud and `shift` -24 to 24 semitones on.
+  - `chance`: `chance` 0-1 that a note gets through (the same notes each time the song plays).
+  - `keep`: only notes from `lowest` to `highest` (MIDI 0-127) played from `softest` to `loudest` (0-1).
+  - `scale`: each note down to the scale's note at or below it; `base` 0 (C) to 11 (B), `scale` major|minor|dorian|mixolydian|pentatonic|minorPentatonic|blues|harmonic.
+  - `random`: with `chance` 0-1, a note moved up or down by up to `amount` 0-24 semitones.
+  - `wave`: moves a setting along the song, by up to `depth` in its units once every `rate` 0.25-64 beats, `shape` sine|triangle|square|saw|random. It only goes to a setting.
+- The settings a `wave` can move: a transpose's `shift`, a velocity's `scale` and `add`, a length's `scale`, a later's `time`, an echo's `time` and `decay`, a chance's `chance`, and a random's `amount` and `chance`.
+- **controls** as for sound devices.
+- Recipe, **ghost octave:** in→out, in→up (transpose 12), up→c (chance 0.5), c→soft (velocity scale 0.5), soft→out.

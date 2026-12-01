@@ -28,6 +28,16 @@ pub enum MidiFx {
     Random(Random),
     Scale(Scale),
     Velocity(Velocity),
+    /// A notes device built in the Workbench ([`crate::notedev`]).
+    Device(DeviceFx),
+}
+
+/// A notes device on the track: its parts and cables, read once as the song loads.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct DeviceFx {
+    #[serde(default = "on")]
+    pub on: bool,
+    pub device: crate::notedev::NoteDevice,
 }
 
 fn on() -> bool {
@@ -710,6 +720,7 @@ impl MidiFx {
             MidiFx::Random(r) => r.on,
             MidiFx::Scale(s) => s.on,
             MidiFx::Velocity(v) => v.on,
+            MidiFx::Device(d) => d.on,
         }
     }
 }
@@ -735,6 +746,7 @@ fn one(fx: &MidiFx, n: &Note, seconds_per_beat: f64, nth: usize) -> Vec<Note> {
         MidiFx::Random(r) => vec![Note { pitch: random(r, n, nth), ..*n }],
         MidiFx::Scale(s) => vec![Note { pitch: scaled(s, n.pitch), ..*n }],
         MidiFx::Velocity(v) => velocity(v, n).map(|velocity| Note { velocity, ..*n }).into_iter().collect(),
+        MidiFx::Device(d) => d.device.play(n, nth),
     }
 }
 
@@ -909,6 +921,16 @@ mod tests {
     }
     fn pitches(notes: &[Note]) -> Vec<u8> {
         notes.iter().map(|n| n.pitch).collect()
+    }
+
+    #[test]
+    fn a_notes_device_plays_among_the_effects_and_live() {
+        let f = fx(r#"[{ "kind": "device", "device": { "name": "Fifths", "for": "notes",
+            "parts": [{"id":"in","kind":"input"},{"id":"up","kind":"transpose","shift":7},{"id":"out","kind":"output"}],
+            "cables": [["in","out"],["in","up"],["up","out"]] } }]"#);
+        assert_eq!(f.len(), 1);
+        assert_eq!(pitches(&apply(&f, &[note(60, 0.0, 0.8)], 0.5, 4.0)), vec![60, 67]);
+        assert_eq!(live(&f, 62, 0.8, 0).iter().map(|x| x.0).collect::<Vec<_>>(), vec![62, 69]);
     }
 
     #[test]

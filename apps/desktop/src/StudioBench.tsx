@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { addPart, connect, disconnect, removePart, renamePart, setControl, setSetting, type Edited } from './device-edit';
-import { PART_KIND_NAMES, PART_KINDS, type Device, type PartKindName, type PartSetting } from './device-format';
+import { kindsFor, PART_KINDS, type Device, type PartKindName, type PartSetting } from './device-format';
 import type { TrackColour } from './song-format';
 import { PART_NAMES, benchBoxHeight, benchPatch } from './studio-bench';
 import { deviceSettingText } from './studio-view';
 import { Button, Knob, Menu, PatchCanvas, Port, Select, Switch, TextField, layoutFlow, type PatchBox, type PatchLevels, type PatchSelection } from './ui';
 
-/** The kinds of part that can be added, as the Add part menu lists them. */
-const ADDABLE = PART_KIND_NAMES.filter((k) => k !== 'input' && k !== 'output');
+/** The kinds of part a device can have added (its one input and output are already there). */
+const addable = (device: Device) => kindsFor(device).filter((k) => k !== 'input' && k !== 'output');
 const words = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** How often the cables' levels are read while the song plays: about 30 times a second. */
@@ -111,7 +111,7 @@ export function StudioWorkbench({ device, color, on, builtIn, levelOf, onClose, 
         {builtIn && onCopy && <Button kind="quiet" title="Swap it for a device of this song's own, which sounds the same and can be changed" onClick={onCopy}>Edit a copy</Button>}
         {editable && (
           <Menu label="Add part" trigger={<Button kind="quiet">Add part</Button>}
-            entries={ADDABLE.map((k) => ({
+            entries={addable(device).map((k) => ({
               label: PART_NAMES[k], detail: PART_KINDS[k].about,
               run: () => { const r = addPart(device, k as PartKindName); if (apply(r) && r.id) setSelected({ kind: 'box', id: r.id }); },
             }))} />
@@ -139,7 +139,7 @@ export function StudioWorkbench({ device, color, on, builtIn, levelOf, onClose, 
               <Select key={key} inline label={words(key)} value={String(part[key] ?? st.start)} choices={st.choices.map((c) => ({ value: c, label: words(c) }))} onChange={(v) => apply(setSetting(device, part.id, key, v))} />
             ) : (
               <span key={key} className="studio-bench-knob">
-                <Knob label={words(key)} value={Number(part[key] ?? st.start)} min={st.lo} max={st.hi} step={(st.hi - st.lo) / 1000} reset={st.start}
+                <Knob label={words(key)} value={Number(part[key] ?? st.start)} min={st.lo} max={st.hi} step={st.step ?? (st.hi - st.lo) / 1000} reset={st.start}
                   scale={st.unit === 'Hz' ? 'log' : 'linear'} format={(v) => deviceSettingText(st, v)} onChange={(v) => apply(setSetting(device, part.id, key, v))} />
                 <span className="studio-bench-show" title="Show on the track"><Switch label={`Show ${words(key)} on the track`} hideLabel checked={device.controls.some((c) => c.part === part.id && c.param === key)}
                   onChange={(shown) => apply(setControl(device, part.id, key, shown))} /></span>

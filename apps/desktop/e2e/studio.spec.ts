@@ -934,6 +934,40 @@ test('the Workbench edits a copy of a built-in effect: a part added, renamed, it
   expect((fx()?.device?.controls ?? []).filter((c) => c.part === 'lift')).toEqual([]);
 });
 
+test('a notes device is built in the Workbench from the MIDI effects: a part added and wired in, its knob shown on the track', async () => {
+  await start();
+  const device = await openDevice('Keys');
+  const midi = device.getByRole('region', { name: 'MIDI effects' });
+  type Fx = { kind: string; device?: { for?: string; parts: { id: string; kind: string; shift?: number }[]; cables: [string, string][]; controls: { part: string; param: string }[] } };
+  const fx = () => (saved().tracks[0] as { midiFx?: Fx[] }).midiFx?.[0];
+  await midi.getByRole('button', { name: 'Add MIDI effect' }).click();
+  await shell().getByRole('menuitem', { name: /^Notes Device/ }).click();
+  // It opens straight away, notes going from in to out, and offers the parts for notes only.
+  const bench = shell().getByRole('region', { name: 'Workbench: Notes Device' });
+  await expect(bench).toBeVisible();
+  await expect.poll(() => fx()?.device?.for).toBe('notes');
+  await bench.getByRole('button', { name: 'Add part' }).click();
+  await expect(shell().getByRole('menuitem', { name: /^Filter/ })).toHaveCount(0);
+  await shell().getByRole('menuitem', { name: /^Transpose/ }).click();
+  // Wired in from the keyboard: Enter on the input's out, then on the transpose's in; then from it to the output.
+  const port = (name: RegExp) => bench.getByRole('button', { name });
+  await port(/^Input Out/).press('Enter');
+  await port(/^transpose In/).press('Enter');
+  await port(/^transpose Out/).press('Enter');
+  await port(/^Output In/).press('Enter');
+  await expect.poll(() => fx()?.device?.cables).toEqual([['in', 'out'], ['in', 'transpose'], ['transpose', 'out']]);
+  const settings = bench.getByRole('group', { name: 'transpose settings' });
+  await settings.getByRole('switch', { name: 'Show Shift on the track' }).click();
+  await expect.poll(() => fx()?.device?.controls.map((c) => `${c.part}.${c.param}`)).toEqual(['transpose.shift']);
+  // Back on the track, the device shows its knob among the MIDI effects.
+  await bench.getByRole('button', { name: 'Back to devices' }).click();
+  const knob = midi.getByRole('slider', { name: 'Shift' });
+  await expect(knob).toBeVisible();
+  await knob.focus();
+  await shell().keyboard.press('ArrowDown');
+  await expect.poll(() => fx()?.device?.parts.find((p) => p.id === 'transpose')?.shift).toBeLessThan(12);
+});
+
 test('a song with a device that breaks a rule says which, and is left as it is', async () => {
   const text = JSON.stringify({ ...SONG, tracks: [{ ...SONG.tracks[0], fx: [{ id: 'fx1', kind: 'device', device: { name: 'Loop', parts: [{ id: 'in', kind: 'input' }, { id: 'a', kind: 'gain' }, { id: 'b', kind: 'gain' }, { id: 'out', kind: 'output' }], cables: [['in', 'a'], ['a', 'b'], ['b', 'a'], ['b', 'out']] } }] }] });
   fs.writeFileSync(file(), text);

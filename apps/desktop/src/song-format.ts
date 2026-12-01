@@ -1042,6 +1042,13 @@ export function parseSong(text: string): { song: Song } | { error: string } {
     if (autoOff) track.autoOff = autoOff;
     const mods = readMods(to.mods);
     if (mods) track.mods = mods;
+    // A notes device that breaks a rule is refused with the rule, as a sound device is; other MIDI effects are read leniently.
+    for (const [i, m] of (Array.isArray(to.midiFx) ? to.midiFx : []).entries()) {
+      const mo = m && typeof m === 'object' ? (m as Record<string, unknown>) : {};
+      if (mo.kind !== 'device') continue;
+      const read = parseDevice(mo.device && typeof mo.device === 'object' ? { ...(mo.device as object), for: 'notes' } : null);
+      if ('error' in read) refused ??= `Track “${track.name}”, MIDI effect ${i + 1}: ${read.error}`;
+    }
     const midiFx = readMidiEffects(to.midiFx);
     if (midiFx) track.midiFx = midiFx;
     const slots = (Array.isArray(to.slots) ? to.slots : []).slice(0, MAX_SCENES).map((c) => readClip(c, track.name, perBar));
