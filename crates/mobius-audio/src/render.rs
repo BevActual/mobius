@@ -100,8 +100,11 @@ struct Lane {
     plugin_track: bool,
     plugin: Option<crate::plugin::Instrument>,
     /// Plug-in delay compensation: how long its sound waits so that it lines up with the track whose plug-ins make
-    /// it latest.
+    /// it latest (its groups' plug-ins counted in).
     delay: Delay,
+    /// And how much longer what it sends to returns waits: as long as its groups' plug-ins make the rest of it late,
+    /// so every send reaches the returns together.
+    send_delay: Delay,
     /// Its plug-in instrument's parameters that move (`"plugin:p<param id>"`): by automation or a modulator.
     plugin_auto: Vec<ParamMove>,
 }
@@ -477,6 +480,17 @@ impl Delay {
         self.left.len()
     }
 
+    /// One sample in, the one from `len` samples before out (the same sample with no wait).
+    fn step(&mut self, l: f32, r: f32) -> (f32, f32) {
+        let n = self.left.len();
+        if n == 0 {
+            return (l, r);
+        }
+        let out = (std::mem::replace(&mut self.left[self.at], l), std::mem::replace(&mut self.right[self.at], r));
+        self.at = (self.at + 1) % n;
+        out
+    }
+
     /// Each sample of `l` and `r` comes out `len` samples later.
     fn run(&mut self, l: &mut [f32], r: &mut [f32]) {
         let n = self.left.len();
@@ -489,6 +503,37 @@ impl Delay {
             self.at = (self.at + 1) % n;
         }
     }
+}
+
+/// Plug-in delay compensation (Live 12 manual, "Delay Compensation"): plug-ins make sound late, on a track (its
+/// instrument and effects), a group (what passes through it) or a return. Each track waits so that it reaches Main
+/// with the latest track, its groups counted in; what it sends waits too, as long as its groups would make it late,
+/// so all sends reach the returns together; each return waits for the latest return; and the tracks and groups wait
+/// on Main for that latest return. Gives the wait on Main.
+fn compensate(lanes: &mut [Lane], groups: &[GroupLane], returns: &mut [ReturnLane]) -> Delay {
+    let chain_late = |c: Option<&Chain>| c.map_or(0, Chain::latency) as usize;
+    // How late its groups make a track: each group up to Main (a loop of groups is cut off, as playing it is).
+    let up = |mut g: Option<usize>| {
+        let mut late = 0;
+        for _ in 0..=groups.len() {
+            let Some(at) = g.and_then(|i| groups.get(i)) else { break };
+            late += chain_late(at.chain.as_ref());
+            g = at.group;
+        }
+        late
+    };
+    let own = |l: &Lane| l.plugin.as_ref().map_or(0, crate::plugin::Instrument::latency) as usize + chain_late(l.chain.as_ref());
+    let latest = lanes.iter().map(|l| own(l) + up(l.group)).max().unwrap_or(0);
+    for lane in lanes.iter_mut() {
+        let grouped = up(lane.group);
+        lane.delay = Delay::new(latest - own(lane) - grouped);
+        lane.send_delay = if lane.sends.is_empty() { Delay::default() } else { Delay::new(grouped) };
+    }
+    let latest_return = returns.iter().map(|r| chain_late(r.chain.as_ref())).max().unwrap_or(0);
+    for ret in returns.iter_mut() {
+        ret.delay = Delay::new(latest_return - chain_late(ret.chain.as_ref()));
+    }
+    Delay::new(latest_return)
 }
 
 struct GroupLane {
@@ -518,6 +563,8 @@ struct ReturnLane {
     left: Vec<f32>,
     right: Vec<f32>,
     peak: (f32, f32),
+    /// Plug-in delay compensation: how long it waits after its effects for the return whose plug-ins make it latest.
+    delay: Delay,
 }
 
 impl Lane {
@@ -961,6 +1008,8 @@ pub struct Renderer {
     group_order: Vec<usize>,
     /// Main's effects (and what they were made from) and its level.
     main: Option<Chain>,
+    /// Plug-in delay compensation on Main: how long the tracks and groups wait for the latest return's plug-ins.
+    main_delay: Delay,
     main_key: String,
     main_fx_auto: Vec<Move>,
     /// The lanes keying Main's compressors, as a return's `key_from`.
@@ -1153,6 +1202,7 @@ impl Renderer {
                 left: vec![0.0; MAX_BLOCK],
                 right: vec![0.0; MAX_BLOCK],
                 peak: (0.0, 0.0),
+                delay: Delay::default(),
             })
             .collect();
         let lanes: Vec<Lane> = heard
@@ -1300,17 +1350,11 @@ impl Renderer {
                     plugin_auto: instrument.as_ref().map(|i| plugin_moves(i, t.auto.keys().chain(mods.iter().map(|(_, m)| &m.target)), |name| arranged(name), modding)).unwrap_or_default(),
                     plugin: instrument,
                     delay: Delay::default(),
+                    send_delay: Delay::default(),
                 }
             })
             .collect();
         let mut lanes = lanes;
-        // Plug-in delay compensation (Live 12 manual, "Delay Compensation"): each track's plug-ins (its instrument
-        // and its effects) make its sound late; every other track waits for the latest one, so all line up.
-        let late = |l: &Lane| l.plugin.as_ref().map_or(0, crate::plugin::Instrument::latency) + l.chain.as_ref().map_or(0, Chain::latency);
-        let latest = lanes.iter().map(late).max().unwrap_or(0);
-        for lane in &mut lanes {
-            lane.delay = Delay::new((latest - late(lane)) as usize);
-        }
         let mut returns = returns;
         // Group tracks (18.3): each lane into its group, each group into the one it is in; a group in a loop of groups
         // goes to Main.
@@ -1337,6 +1381,7 @@ impl Renderer {
         for lane in &mut lanes {
             lane.group = index_of(song.tracks.iter().find(|t| t.id == lane.id).and_then(|t| t.group.as_deref()));
         }
+        let main_delay = compensate(&mut lanes, &groups, &mut returns);
         let main = Chain::new(&song.main.fx, sample_rate, 60.0 / song.tempo, true);
         // Sidechains: which lane keys each chain, each lane's level kept for those that key one, and the lanes in an
         // order that has each keying lane made before the lanes it keys.
@@ -1360,6 +1405,7 @@ impl Renderer {
             groups,
             group_order,
             main,
+            main_delay,
             main_fx_auto,
             main_key_from,
             keys,
@@ -1554,17 +1600,26 @@ impl Renderer {
                 if lane.delay.len() == was.delay.len() {
                     std::mem::swap(&mut lane.delay, &mut was.delay);
                 }
+                if lane.send_delay.len() == was.send_delay.len() {
+                    std::mem::swap(&mut lane.send_delay, &mut was.send_delay);
+                }
             }
         }
         for ret in &mut self.returns {
             if let Some(was) = old.returns.iter_mut().find(|w| w.id == ret.id && w.fx_key == ret.fx_key) {
                 std::mem::swap(&mut ret.chain, &mut was.chain);
+                if ret.delay.len() == was.delay.len() {
+                    std::mem::swap(&mut ret.delay, &mut was.delay);
+                }
             }
         }
         for group in &mut self.groups {
             if let Some(was) = old.groups.iter_mut().find(|w| w.id == group.id && w.fx_key == group.fx_key) {
                 std::mem::swap(&mut group.chain, &mut was.chain);
             }
+        }
+        if self.main_delay.len() == old.main_delay.len() {
+            std::mem::swap(&mut self.main_delay, &mut old.main_delay);
         }
         if self.main_key == old.main_key {
             std::mem::swap(&mut self.main, &mut old.main);
@@ -1692,7 +1747,7 @@ impl Renderer {
         let groups = &mut self.groups;
         // A track's sound into its group or Main (before Main's effects and level) and on to its returns; its meter reads it at
         // Main's level, as it is heard with no effects on Main.
-        let out = |peak: &mut (f32, f32), stem: &mut (Vec<f32>, Vec<f32>), sends: &[Send], returns: &mut [ReturnLane], (groups, to): (&mut [GroupLane], Option<usize>), i: usize, (l, r): (f32, f32), left: &mut [f32], right: &mut [f32]| {
+        let out = |peak: &mut (f32, f32), stem: &mut (Vec<f32>, Vec<f32>), (sends, send_delay): (&[Send], &mut Delay), returns: &mut [ReturnLane], (groups, to): (&mut [GroupLane], Option<usize>), i: usize, (l, r): (f32, f32), left: &mut [f32], right: &mut [f32]| {
             *peak = (peak.0.max((l * mains[i]).abs()), peak.1.max((r * mains[i]).abs()));
             if !stem.0.is_empty() {
                 stem.0[i] = l;
@@ -1705,6 +1760,10 @@ impl Renderer {
                 left[i] += l;
                 right[i] += r;
             }
+            if sends.is_empty() {
+                return;
+            }
+            let (l, r) = send_delay.step(l, r);
             for send in sends {
                 let level = send.at(i);
                 returns[send.to].left[i] += l * level;
@@ -1873,7 +1932,7 @@ impl Renderer {
                     }
                     let p = if lane.pans.is_empty() { lane.pan } else { f64::from(lane.pans[i]) };
                     let (a, b) = balance(a, b, p);
-                    out(&mut lane.peak, &mut lane.stem, &lane.sends, returns, (&mut groups[..], lane.group), i, (a as f32, b as f32), left, right);
+                    out(&mut lane.peak, &mut lane.stem, (&lane.sends, &mut lane.send_delay), returns, (&mut groups[..], lane.group), i, (a as f32, b as f32), left, right);
                 }
                 continue;
             }
@@ -1888,7 +1947,7 @@ impl Renderer {
                 // Each side keeps its own channel (a mono sound has the same on both).
                 let (gl, gr) = if lane.pans.is_empty() { lane.gains } else { pan_gains(p) };
                 let (l, r) = (a * gl * volume, b * gr * volume);
-                out(&mut lane.peak, &mut lane.stem, &lane.sends, returns, (&mut groups[..], lane.group), i, (l as f32, r as f32), left, right);
+                out(&mut lane.peak, &mut lane.stem, (&lane.sends, &mut lane.send_delay), returns, (&mut groups[..], lane.group), i, (l as f32, r as f32), left, right);
             }
         }
         // Each group, inner ones first: what its tracks and groups put in it, through its effects, then its volume and
@@ -1930,6 +1989,8 @@ impl Renderer {
             groups[g].left = gl;
             groups[g].right = gr;
         }
+        // The tracks and groups wait on Main for the latest return's plug-ins.
+        self.main_delay.run(&mut left[..frames], &mut right[..frames]);
         // Each return: what was sent to it, through its effects, then its volume and pan, into Main.
         for ret in returns.iter_mut() {
             let (rl, rr) = (&mut ret.left[..frames], &mut ret.right[..frames]);
@@ -1937,6 +1998,7 @@ impl Renderer {
                 chain.set_clock(clock.beat(from), clock.beat(from + 1) - clock.beat(from));
                 chain.process_keyed(rl, rr, rate, &key_slices(&self.keys, &ret.key_from, frames));
             }
+            ret.delay.run(rl, rr);
             for i in 0..frames {
                 let (a, b) = (f64::from(rl[i]) * ret.volume, f64::from(rr[i]) * ret.volume);
                 let (a, b) = balance(a, b, ret.pan);
@@ -2226,6 +2288,53 @@ mod tests {
             assert!((b - 2.0 * a).abs() < 1e-5, "{b} {a}");
         }
         crate::plugin::remove("pdc-test");
+    }
+
+    #[test]
+    fn tracks_outside_a_late_group_and_its_sends_wait_for_it() {
+        // Live 12 manual, 19.2 "Delay Compensation": every track, group and return is lined up with the latest one.
+        let note = r#""instrument":"lead","notes":[{"pitch":60,"start":1,"length":0.5,"velocity":0.5}]"#;
+        let with = |groups: &str, tracks: &str| {
+            Song::parse(&format!(r#"{{"version":2,"tempo":120,"bars":1,"returns":[{{"id":"a","volume":0}}],"groups":[{groups}],"tracks":[{tracks}]}}"#)).unwrap()
+        };
+        let start = onset(&render_song(&song(&format!(r#"{{"id":"plain",{note}}}"#)), 48_000).0, 1e-6).unwrap();
+        crate::plugin::tests::late("pdc-grp", 100);
+        let group = r#"{"id":"g","fx":[{"id":"pdc-grp","kind":"plugin","params":{}}]}"#;
+        // The grouped track comes out of its group 100 samples late; the one beside it waits as long.
+        let inside = format!(r#"{{"id":"in","group":"g",{note}}}"#);
+        let outside = format!(r#"{{"id":"out",{note}}}"#);
+        let both = render_song(&with(group, &format!("{inside},{outside}")), 48_000).0;
+        let alone = render_song(&with(group, &inside), 48_000).0;
+        assert_eq!(onset(&alone, 1e-6), Some(start + 100));
+        assert_eq!(onset(&both, 1e-6), Some(start + 100));
+        for (b, a) in both.iter().zip(&alone) {
+            assert!((b - 2.0 * a).abs() < 1e-5, "{b} {a}");
+        }
+        // A send from inside the group is taken before the group's plug-in, so it waits for it too:
+        // a silent return changes nothing, and the sound still lines up.
+        let sending = format!(r#"{{"id":"in","group":"g","sends":{{"a":1}},{note}}}"#);
+        assert_eq!(render_song(&with(group, &sending), 48_000).0, alone);
+        crate::plugin::remove("pdc-grp");
+    }
+
+    #[test]
+    fn a_tracks_dry_sound_waits_for_a_late_return() {
+        let note = r#""instrument":"lead","notes":[{"pitch":60,"start":1,"length":0.5,"velocity":0.5}]"#;
+        let with = |returns: &str, sends: &str| {
+            Song::parse(&format!(r#"{{"version":2,"tempo":120,"bars":1,"returns":[{returns}],"tracks":[{{"id":"t",{note}{sends}}}]}}"#)).unwrap()
+        };
+        let dry = render_song(&with(r#"{"id":"a"}"#, ""), 48_000).0;
+        let start = onset(&dry, 1e-6).unwrap();
+        crate::plugin::tests::late("pdc-ret", 100);
+        let late = r#"{"id":"a","fx":[{"id":"pdc-ret","kind":"plugin","params":{}}]}"#;
+        // The return puts its sound out 100 samples late; the track's own sound waits for it, so the two land
+        // together and the mix is the dry track twice as loud, 100 samples on.
+        let sent = render_song(&with(late, r#","sends":{"a":1}"#), 48_000).0;
+        assert_eq!(onset(&sent, 1e-6), Some(start + 100));
+        for i in 0..dry.len() - 100 {
+            assert!((sent[i + 100] - 2.0 * dry[i]).abs() < 1e-5, "{i} {} {}", sent[i + 100], dry[i]);
+        }
+        crate::plugin::remove("pdc-ret");
     }
 
     #[test]
