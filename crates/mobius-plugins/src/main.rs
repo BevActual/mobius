@@ -7,6 +7,7 @@
 //!   prints a hello line (its name, parameters and delay), then processes blocks from the shared block and answers
 //!   save, load and quit on its standard input until the engine says quit or goes away.
 
+mod editor;
 mod host;
 
 use clack_host::prelude::*;

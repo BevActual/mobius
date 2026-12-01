@@ -11,7 +11,7 @@ use std::fmt::Write as _;
 use std::io::{Read, Write as _};
 use std::sync::atomic::{AtomicU32, Ordering};
 
-const VOLUME: u32 = 1;
+pub const VOLUME: u32 = 1;
 const MISBEHAVE: u32 = 2;
 
 pub struct Params {
@@ -30,6 +30,11 @@ impl Params {
 
     fn set_volume(&self, value: f32) {
         self.volume.store(value.clamp(0.0, 1.0).to_bits(), Ordering::Relaxed)
+    }
+
+    /// Volume as the plug-in's own window set it.
+    pub fn set_from_window(&self, value: f32) {
+        self.set_volume(value)
     }
 
     pub fn misbehave(&self) -> u32 {
@@ -107,9 +112,10 @@ impl PluginMainThreadParams for MainThread<'_> {
 }
 
 impl PluginAudioProcessorParams for Processor<'_> {
-    fn flush(&mut self, input: &InputEvents, _output: &mut OutputEvents) {
+    fn flush(&mut self, input: &InputEvents, output: &mut OutputEvents) {
         for event in input {
             self.shared.params.handle_event(event)
         }
+        self.shared.window_turn(output);
     }
 }

@@ -1553,7 +1553,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
   usePlugins(song, (fx, info) => change((s) => {
     for (const e of pluginEffects(s)) if (e.id === fx) e.info = info;
     for (const t of s.tracks) if (t.plugin && instrumentKey(t.id) === fx) t.plugin.info = info;
-  }, 'plugin:info'));
+  }, 'plugin:info'), change);
   const undo = useCallback(() => {
     const was = steps.undo.pop();
     if (was === undefined) return;

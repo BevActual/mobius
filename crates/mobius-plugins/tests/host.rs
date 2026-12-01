@@ -3,7 +3,7 @@
 //! host every plug-in. Covered: scanning, processing with sample-timed parameter changes, state save and restore, a
 //! crash (the caller plays on, and the device reads as stopped) and a slow block (silence, not a stall).
 
-use mobius_plugin_link::{scan_all, scan_file, Event, Outcome, Plugin};
+use mobius_plugin_link::{scan_all, scan_file, Event, Note, Outcome, Plugin};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
@@ -114,6 +114,45 @@ fn state_is_saved_and_restored() {
     other.load(&state).expect("it loads");
     let (_, left, _) = run(&mut other_audio, 1.0, 32, &[]);
     assert!((left[0] - 0.25).abs() < 1e-6, "restored Volume: {}", left[0]);
+}
+
+#[test]
+fn the_plugins_own_window_opens_and_a_knob_turned_in_it_reaches_the_host() {
+    let mut plugin = start();
+    let (tx, notes) = std::sync::mpsc::channel();
+    plugin.listen(move |note| {
+        let _ = tx.send(note);
+    });
+    let mut audio = plugin.take_audio().unwrap();
+    audio.wait = Duration::from_secs(2);
+    plugin.show("Mobius Test Gain").expect("its window opens");
+    // Opening the test plug-in's window turns its Volume to 25 %, as a person turning its own knob would. It is told
+    // with no block sent (the song stopped), through the flush the plug-in asks for.
+    let note = notes.recv_timeout(Duration::from_secs(5)).expect("the change is told");
+    assert_eq!(note, Note::Param { id: 1, value: 0.25 });
+    let (outcome, left, _) = run(&mut audio, 1.0, 64, &[]);
+    assert_eq!(outcome, Outcome::Done);
+    assert!((left[0] - 0.25).abs() < 1e-6, "Volume from the window: {}", left[0]);
+    // Showing it again brings it to the front; hiding closes it, and it opens again.
+    plugin.show("Mobius Test Gain").expect("it comes to the front");
+    plugin.hide().expect("it closes");
+    plugin.show("Mobius Test Gain").expect("it opens again");
+    plugin.hide().expect("it closes again");
+    // The window's change is the plug-in's own state too.
+    let state = plugin.save().expect("it saves");
+    let mut other = start();
+    let mut other_audio = other.take_audio().unwrap();
+    other_audio.wait = Duration::from_secs(2);
+    other.load(&state).expect("it loads");
+    let (_, left, _) = run(&mut other_audio, 1.0, 32, &[]);
+    assert!((left[0] - 0.25).abs() < 1e-6, "restored Volume: {}", left[0]);
+}
+
+#[test]
+fn a_plugin_without_a_window_says_so() {
+    let mut synth = Plugin::start(program(), test_synth(), "com.mobiusworkspace.test-synth", RATE, 256).expect("the synth starts");
+    let err = synth.show("Synth").expect_err("it has no window");
+    assert!(err.contains("no window"), "{err}");
 }
 
 #[test]

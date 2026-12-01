@@ -161,6 +161,10 @@ impl Music {
                 Some(fx) => self.plugins.save(fx),
                 None => Err("an effect is needed".to_owned()),
             },
+            "pluginWindow" => match (arg(0).as_str(), arg(1).as_bool()) {
+                (Some(fx), Some(open)) => self.plugins.window(fx, open, arg(2).as_str().unwrap_or("Plug-in")),
+                _ => Err("an effect and whether to open its window are needed".to_owned()),
+            },
             "pluginStop" => match arg(0).as_str() {
                 Some(fx) => {
                     self.plugins.stop(fx);
@@ -225,7 +229,7 @@ impl Music {
     /// Starts a plug-in effect's program at the engine's rate, then plays the song on with the effect in its chain.
     fn plugin_start(&self, fx: &str, file: &str, id: &str, state: Option<&str>) -> Result<Value, String> {
         let engine = self.engine()?;
-        let started = self.plugins.start(fx, std::path::Path::new(file), id, state, f64::from(engine.sample_rate()))?;
+        let started = self.plugins.start(fx, std::path::Path::new(file), id, state, f64::from(engine.sample_rate()), &self.emit)?;
         if let Some(song) = lock(&self.song).as_ref() {
             engine.update(song)?;
         }
