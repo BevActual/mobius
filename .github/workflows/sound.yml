@@ -35,7 +35,7 @@ env:
   DEMUCS_REPO: sevagh/demucs.cpp
   DEMUCS_SHA: 4edae497a114de1ccb17ac9b4a2b8fc0144714d7
   # Demucs v4's four-source weights as demucs.cpp's GGML file, for the check below (sound-models.yml lists them).
-  DEMUCS_MODEL: https://huggingface.co/datasets/Retrobear/demucs.cpp/resolve/main/ggml-model-htdemucs-4s-f16.bin
+  DEMUCS_MODEL: https://huggingface.co/datasets/Retrobear/demucs.cpp/resolve/8f58ac0491bbea657275bcd3e38af1ab3a27bfc9/ggml-model-htdemucs-4s-f16.bin
   CUDA_VERSION: 12.4.1
   VULKAN_VERSION: 1.4.313.2
 
