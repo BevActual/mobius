@@ -1853,6 +1853,33 @@ function melodyWav(notes: [number, number][]): Buffer {
   return b;
 }
 
+test('a sung take’s notes play on an instrument: Play on puts them in a MIDI clip on a new track, where the take’s clip is (Convert Melody)', async () => {
+  const samples = path.join(path.dirname(file()), 'Samples');
+  fs.mkdirSync(samples, { recursive: true });
+  fs.writeFileSync(path.join(samples, 'tune.wav'), melodyWav([[57, 0.4], [60, 0.3], [64.2, 0.5], [69, 0.4]]));
+  const take = { id: 'a1', start: 4, length: 4, name: 'Tune', notes: [], audio: { file: 'Samples/tune.wav' } };
+  const VOX = { id: 't2', name: 'Vox', kind: 'audio', instrument: 'piano', volume: 0.8, pan: 0, muted: false, solo: false, color: 'teal', clips: [take] };
+  fs.writeFileSync(file(), JSON.stringify({ ...SONG, tracks: [...SONG.tracks, VOX] }));
+  await start();
+  await tracks().getByRole('listitem', { name: 'Vox' }).getByRole('button', { name: /^Tune, .*audio/ }).dblclick();
+  const detail = shell().getByRole('group', { name: 'Audio clip Tune' });
+  await detail.getByRole('radio', { name: 'Notes' }).click();
+  await expect(detail.getByRole('list', { name: /^Notes found/ })).toHaveAttribute('aria-label', 'Notes found, 4', { timeout: 15_000 });
+  await detail.getByRole('button', { name: 'Play on' }).click();
+  await shell().getByRole('menuitem', { name: 'Electric' }).click();
+  type Made = { name: string; instrument: string; kind?: string; clips: { start: number; length: number; notes: { pitch: number; start: number; length: number }[] }[] };
+  const made = () => saved().tracks[2] as unknown as Made | undefined;
+  await expect.poll(() => made()?.name).toBe('Vox electric');
+  expect(made()!.instrument).toBe('electric');
+  expect(made()!.kind).toBeUndefined();
+  // A3, C4, E4 and A4, one after another, in a clip where the take's is.
+  const clip = made()!.clips[0]!;
+  expect([clip.start, clip.length]).toEqual([4, 4]);
+  expect(clip.notes.map((n) => n.pitch)).toEqual([57, 60, 64, 69]);
+  expect(clip.notes.every((n, i) => i === 0 || n.start >= clip.notes[i - 1]!.start + clip.notes[i - 1]!.length - 0.1)).toBe(true);
+  await expect(tracks().getByRole('listitem', { name: 'Vox electric' })).toBeVisible();
+});
+
 test('a voice layer makes a harmony from one take: a copy of the clip on a track of its own, each note moved a third up the song’s scale', async () => {
   const samples = path.join(path.dirname(file()), 'Samples');
   fs.mkdirSync(samples, { recursive: true });

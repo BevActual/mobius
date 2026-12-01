@@ -3,7 +3,7 @@
  * (crates/mobius-audio/src/pitch.rs), laid out as blobs on a pitch grid with the line the pitch drifts along. Kept apart
  * from the screen so the layout can be tested.
  */
-import { noteName, type ClipAudio, type Tune } from './song-format';
+import { noteName, type ClipAudio, type SongNote, type Tune } from './song-format';
 
 export interface PitchNote { start: number; end: number; pitch: number; level: number }
 export interface PitchAnalysis { hop: number; curve: (number | null)[]; notes: PitchNote[] }
@@ -304,4 +304,26 @@ export function layerTrack(name: string, kind: LayerKind, take: { volume: number
   const volume = Math.round(take.volume * (kind === 'double' ? 0.8 : 0.7) * 100) / 100;
   const pan = kind === 'double' ? (take.pan > 0 ? -0.4 : 0.4) : take.pan;
   return { name: `${name} ${label.toLowerCase()}`.slice(0, 60), volume, pan };
+}
+
+/* ------------------------------------------------------------------------------------------------ Notes to an instrument */
+
+/**
+ * The notes of a take as MIDI notes (as Live 12's Convert Melody to New MIDI Track does), for playing a hummed or sung
+ * line on any instrument: each note where it now plays and at the pitch it now sounds (the pitch editor's moves kept),
+ * in the clip's beats (`beat` seconds of the file a beat, the clip's beat 0 at `offset`), cut to the clip's `length`.
+ * Louder notes play harder: -50 dBFS and below at 0.3, 0 dBFS at 1. Times are kept to 1/64 of a beat.
+ */
+export function melodyNotes(notes: readonly PitchNote[], tune: readonly Tune[] | undefined, offset: number, beat: number, length: number): SongNote[] {
+  if (!(beat > 0)) return [];
+  const q = (b: number) => Math.round(b * 64) / 64;
+  return notes.flatMap((n): SongNote[] => {
+    const at = heard(tune, n);
+    const start = q(Math.max(0, (at.start - offset) / beat));
+    const end = q(Math.min(length, (at.end - offset) / beat));
+    if (end - start < 1 / 64) return [];
+    const pitch = Math.max(0, Math.min(127, Math.round(n.pitch + shiftOf({ tune: tune ? [...tune] : undefined }, n))));
+    const velocity = Math.round((0.3 + 0.7 * Math.max(0, Math.min(1, (n.level + 50) / 50))) * 100) / 100;
+    return [{ pitch, start, length: end - start, velocity }];
+  }).sort((a, b) => a.start - b.start);
 }
