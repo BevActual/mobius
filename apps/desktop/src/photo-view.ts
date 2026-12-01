@@ -124,3 +124,23 @@ export function resetGroup(a: Adjustment, section: Section): Adjustment {
   for (const k of section) out[k] = 0;
   return out;
 }
+
+/** What the album grid shows (Lightroom's Library Filter, by flag and stars). */
+export type Showing = 'all' | 'picks' | 'rejected' | 1 | 2 | 3 | 4 | 5;
+export const SHOWING: readonly { id: Showing; label: string }[] = [
+  { id: 'all', label: 'All photos' }, { id: 'picks', label: 'Picks' }, { id: 'rejected', label: 'Rejected' },
+  ...([1, 2, 3, 4, 5] as const).map((n) => ({ id: n, label: `${'★'.repeat(n)}${n < 5 ? ' and up' : ''}` })),
+];
+/** Whether a photo with these marks shows when the grid shows `showing`. */
+export function shows(showing: Showing, p: { rating?: number; flag?: 'pick' | 'reject' }): boolean {
+  if (showing === 'all') return true;
+  if (showing === 'picks') return p.flag === 'pick';
+  if (showing === 'rejected') return p.flag === 'reject';
+  return (p.rating ?? 0) >= showing && p.flag !== 'reject';
+}
+/** The marks a key sets, as in Lightroom: 0 to 5 stars, P pick, X reject, U neither; null for any other key. */
+export function markKey(key: string): { rating?: number; flag?: 'pick' | 'reject' | null } | null {
+  if (/^[0-5]$/.test(key)) return { rating: Number(key) };
+  const k = key.toLowerCase();
+  return k === 'p' ? { flag: 'pick' } : k === 'x' ? { flag: 'reject' } : k === 'u' ? { flag: null } : null;
+}

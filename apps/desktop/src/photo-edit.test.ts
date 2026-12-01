@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { newPlaced, placedSize, placeableFile, brushMask, fromSource, heal, pickSource, toSource, unedited, adjustPixel, applyEdits, autoAmounts, blankAdjustment, coverScale, filterOf, histogram, parseEdits, plainGeometry, turnedSize, weightAt, withFilter, writeEdits, describePixels } from './photo-edit';
+import { withMarks, newPlaced, placedSize, placeableFile, brushMask, fromSource, heal, pickSource, toSource, unedited, adjustPixel, applyEdits, autoAmounts, blankAdjustment, coverScale, filterOf, histogram, parseEdits, plainGeometry, turnedSize, weightAt, withFilter, writeEdits, describePixels } from './photo-edit';
 
 describe('photo edits', () => {
   it('read and write adjustments, with defaults and limits', () => {
@@ -68,6 +68,17 @@ describe('photo edits', () => {
     expect(parseEdits('{}').images).toBeUndefined();
     // Its height follows its own shape.
     expect(placedSize(logo, 1000, 500, 400, 100)).toEqual([200, 50]);
+  });
+
+  it('keep stars and a flag beside the photo, which are not edits', () => {
+    const e = withMarks({ version: 1, adjustments: [] }, { rating: 4, flag: 'pick' });
+    expect(e).toEqual({ version: 1, adjustments: [], rating: 4, flag: 'pick' });
+    expect(unedited(e)).toBe(true);
+    expect(parseEdits(writeEdits(e))).toEqual(e);
+    expect(withMarks(e, { rating: 0 })).toEqual({ version: 1, adjustments: [], flag: 'pick' });
+    expect(withMarks(e, { flag: null })).toEqual({ version: 1, adjustments: [], rating: 4 });
+    expect(withMarks(e, { rating: 9 }).rating).toBe(5);
+    expect(parseEdits(JSON.stringify({ rating: 'x', flag: 'maybe' }))).toEqual({ version: 1, adjustments: [] });
   });
 
   it('change pixels the way the sliders say', () => {

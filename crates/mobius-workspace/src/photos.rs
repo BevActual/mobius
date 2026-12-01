@@ -159,9 +159,35 @@ fn with_adjustment(existing: Option<&str>, given: &Value) -> Res<String> {
     let body: Vec<String> = list.iter().map(|a| format!("    {a}")).collect();
     let lines = if body.is_empty() { String::new() } else { format!("\n{}\n  ", body.join(",\n")) };
     let geometry = raw.get("geometry").filter(|g| g.is_object()).map(|g| format!(",\n  \"geometry\": {g}")).unwrap_or_default();
-    let retouch = raw.get("retouch").and_then(Value::as_array).filter(|s| !s.is_empty()).map(|s| format!(",\n  \"retouch\": [\n{}\n  ]", s.iter().map(|p| format!("    {p}")).collect::<Vec<_>>().join(",\n"))).unwrap_or_default();
-    let images = raw.get("images").and_then(Value::as_array).filter(|s| !s.is_empty()).map(|s| format!(",\n  \"images\": [\n{}\n  ]", s.iter().map(|p| format!("    {p}")).collect::<Vec<_>>().join(",\n"))).unwrap_or_default();
-    Ok(format!("{{\n  \"version\": 1,\n  \"adjustments\": [{lines}]{geometry}{retouch}{images}\n}}\n"))
+    let list_of = |key: &str| raw.get(key).and_then(Value::as_array).filter(|s| !s.is_empty()).map(|s| format!(",\n  \"{key}\": [\n{}\n  ]", s.iter().map(|p| format!("    {p}")).collect::<Vec<_>>().join(",\n"))).unwrap_or_default();
+    let (retouch, images) = (list_of("retouch"), list_of("images"));
+    // The photo's stars and flag stay as they were.
+    let rating = raw.get("rating").and_then(Value::as_u64).filter(|r| (1..=5).contains(r)).map(|r| format!(",\n  \"rating\": {r}")).unwrap_or_default();
+    let flag = raw.get("flag").and_then(Value::as_str).filter(|f| matches!(*f, "pick" | "reject")).map(|f| format!(",\n  \"flag\": \"{f}\"")).unwrap_or_default();
+    Ok(format!("{{\n  \"version\": 1,\n  \"adjustments\": [{lines}]{geometry}{retouch}{images}{rating}{flag}\n}}\n"))
+}
+
+/// From a photo's edits file: whether it changes the picture (adjustments, a crop or turn, spots, placed pictures), its
+/// stars (0 to 5) and its flag ("pick" or "reject"). Stars and a flag alone are not edits.
+fn marks_of(text: Option<&str>) -> (bool, u64, Option<&'static str>) {
+    let Some(raw) = text.and_then(|t| serde_json::from_str::<Value>(t).ok()) else { return (text.is_some(), 0, None) };
+    let some = |k: &str| raw.get(k).and_then(Value::as_array).is_some_and(|a| !a.is_empty());
+    let geometry = raw.get("geometry").and_then(Value::as_object).is_some_and(|g| {
+        let crop = g.get("crop");
+        g.get("turns").and_then(Value::as_f64).unwrap_or(0.0) != 0.0
+            || g.get("flip").and_then(Value::as_bool).unwrap_or(false)
+            || g.get("straighten").and_then(Value::as_f64).unwrap_or(0.0) != 0.0
+            || ["x", "y"].iter().any(|k| crop.and_then(|c| c.get(*k)).and_then(Value::as_f64).unwrap_or(0.0) != 0.0)
+            || ["w", "h"].iter().any(|k| crop.and_then(|c| c.get(*k)).and_then(Value::as_f64).unwrap_or(1.0) != 1.0)
+    });
+    let edited = some("adjustments") || some("retouch") || some("images") || geometry;
+    let rating = raw.get("rating").and_then(Value::as_u64).filter(|r| *r <= 5).unwrap_or(0);
+    let flag = match raw.get("flag").and_then(Value::as_str) {
+        Some("pick") => Some("pick"),
+        Some("reject") => Some("reject"),
+        _ => None,
+    };
+    (edited, rating, flag)
 }
 
 pub struct Photos {
@@ -208,8 +234,16 @@ impl Photos {
                     continue;
                 }
                 count += 1;
-                let edited = dir.path().join(format!("{name}{EDITS_SUFFIX}")).is_file();
-                photos.push(json!({ "path": path, "name": name, "modified": modified_ms(&f.path()), "edited": edited }));
+                let edits = fs::read_to_string(dir.path().join(format!("{name}{EDITS_SUFFIX}"))).ok();
+                let (edited, rating, flag) = marks_of(edits.as_deref());
+                let mut photo = json!({ "path": path, "name": name, "modified": modified_ms(&f.path()), "edited": edited });
+                if rating > 0 {
+                    photo["rating"] = json!(rating);
+                }
+                if let Some(flag) = flag {
+                    photo["flag"] = json!(flag);
+                }
+                photos.push(photo);
             }
             out.push(json!({ "name": album, "photos": photos }));
         }
@@ -584,6 +618,26 @@ mod tests {
     }
 
     #[test]
+    fn stars_and_a_flag_are_listed_and_kept_but_are_not_edits() {
+        assert_eq!(marks_of(None), (false, 0, None));
+        assert_eq!(marks_of(Some(r#"{"version":1,"adjustments":[],"rating":4,"flag":"pick"}"#)), (false, 4, Some("pick")));
+        assert_eq!(marks_of(Some(r#"{"version":1,"adjustments":[{"id":"a1"}],"rating":9,"flag":"maybe"}"#)), (true, 0, None));
+        assert!(marks_of(Some(r#"{"version":1,"adjustments":[],"geometry":{"turns":1,"crop":{"x":0,"y":0,"w":1,"h":1}}}"#)).0);
+        assert!(!marks_of(Some(r#"{"version":1,"adjustments":[],"geometry":{"turns":0,"flip":false,"straighten":0,"crop":{"x":0,"y":0,"w":1,"h":1}}}"#)).0);
+        assert!(marks_of(Some("not json")).0, "a file that can't be read still shows as edited");
+        let out: Value = serde_json::from_str(&with_adjustment(Some(r#"{"version":1,"adjustments":[],"rating":3,"flag":"reject"}"#), &json!({ "name": "Warm" })).unwrap()).unwrap();
+        assert_eq!((out["rating"].as_u64(), out["flag"].as_str()), (Some(3), Some("reject")));
+
+        let dir = tempfile::tempdir().unwrap();
+        let photos = Photos::new(dir.path());
+        photos.create_album("Lisbon").unwrap();
+        photos.add("Lisbon", "a.png", &base64_encode(b"\x89PNG fake")).unwrap();
+        photos.save_edits("Lisbon/a.png", r#"{"version":1,"adjustments":[],"rating":5}"#, None).unwrap();
+        let a = &photos.albums().unwrap()[0]["photos"][0];
+        assert_eq!((a["edited"].as_bool(), a["rating"].as_u64(), a.get("flag")), (Some(false), Some(5), None));
+    }
+
+    #[test]
     fn base64_goes_both_ways() {
         for bytes in [&b""[..], b"f", b"fo", b"foo", b"foob", b"fooba", b"foobar", &[0, 255, 128, 7]] {
             assert_eq!(base64_decode(&base64_encode(bytes)).unwrap(), bytes);
@@ -608,7 +662,7 @@ mod tests {
         assert_eq!(read["edits"], Value::Null);
         let saved = photos.save_edits("Lisbon/coast.png", "{\"version\":1,\"adjustments\":[]}", None).unwrap();
         assert!(photos.save_edits("Lisbon/coast.png", "{}", None).is_err(), "edits made since are not overwritten");
-        photos.save_edits("Lisbon/coast.png", "{}", saved["editsModified"].as_u64()).unwrap();
+        photos.save_edits("Lisbon/coast.png", r#"{"version":1,"adjustments":[{"id":"a1","warmth":10}]}"#, saved["editsModified"].as_u64()).unwrap();
         let albums = photos.albums().unwrap();
         assert_eq!(albums[0]["photos"].as_array().unwrap().len(), 2);
         let coast = albums[0]["photos"].as_array().unwrap().iter().find(|p| p["name"] == "coast.png").unwrap();

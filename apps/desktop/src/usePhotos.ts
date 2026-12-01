@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { isNotesFailure, type PhotoAlbum, type PhotoInfo } from '@mobius/shared';
-import { parseEdits, writeEdits, type PhotoEdits } from './photo-edit';
+import { parseEdits, withMarks, writeEdits, type Flag, type PhotoEdits } from './photo-edit';
 import { emptyHistory, recorded, redone, undone, type History } from './photo-view';
 
 const LAST_KEY = 'mobius.photos.last';
@@ -27,8 +27,8 @@ export function usePhotos(active = true) {
   /** Undo for each photo's edits, kept while the app is open. */
   const histories = useRef(new Map<string, History<PhotoEdits>>());
   const [, setStamp] = useState(0);
-  const live = useRef({ open, edits, saved });
-  live.current = { open, edits, saved };
+  const live = useRef({ open, edits, saved, albums });
+  live.current = { open, edits, saved, albums };
   const timer = useRef<number | undefined>(undefined);
 
   const refresh = useCallback(async () => {
@@ -64,6 +64,9 @@ export function usePhotos(active = true) {
     }
     setOpen((cur) => (cur && cur.path === o.path ? { ...cur, base: done.editsModified } : cur));
     if (live.current.edits === e) setSaved(true);
+    // Stars or a flag set on the open photo show on its tile once they are kept.
+    const listed = live.current.albums.flatMap((a) => a.photos).find((p) => p.path === o.path);
+    if (listed && ((listed.rating ?? 0) !== (e.rating ?? 0) || listed.flag !== e.flag)) void refresh();
     return true;
   }, [api]);
 
@@ -244,7 +247,25 @@ export function usePhotos(active = true) {
     return true;
   }, [api, refresh, refreshDeleted, save]); // eslint-disable-line react-hooks/exhaustive-deps
   const readDeleted = (path: string) => api?.readDeleted?.(path);
+  /** Sets photo `path`'s stars or flag (Lightroom's 0 to 5, P, X and U): on the open photo as one undoable change, on
+   *  any other straight into its edits file. The grid shows it at once. */
+  const mark = useCallback(async (path: string, marks: { rating?: number; flag?: Flag | null }) => {
+    setAlbums((list) => list.map((a) => ({ ...a, photos: a.photos.map((p) => {
+      if (p.path !== path) return p;
+      const next = { ...p };
+      if (marks.rating !== undefined) { if (marks.rating > 0) next.rating = marks.rating; else delete next.rating; }
+      if (marks.flag !== undefined) { if (marks.flag) next.flag = marks.flag; else delete next.flag; }
+      return next;
+    }) })));
+    if (live.current.open?.path === path) { change(withMarks(live.current.edits, marks)); return; }
+    if (!api) return;
+    const got = await api.read(path);
+    if (isNotesFailure(got)) { setMessage(got.message); return; }
+    const done = await api.saveEdits(path, writeEdits(withMarks(parseEdits(got.edits), marks)), got.editsModified);
+    if (isNotesFailure(done)) setMessage(done.message);
+    await refresh();
+  }, [api, change, refresh]);
 
-  return { available: api !== undefined, albums, album: album ?? albums[0]?.name ?? null, browsing, showAlbum, setBrowsing, undo: () => step(true), redo: () => step(false), canUndo: (here?.past.length ?? 0) > 0, canRedo: (here?.future.length ?? 0) > 0, read: (path: string) => api?.read(path), open, edits, change, saved, message, setMessage, selected, setSelected, described, setDescribed, openPhoto, reload: () => (live.current.open ? load(live.current.open.path, true) : Promise.resolve(false)), createAlbum, addFiles, exportPicture, refresh, deleted, refreshDeleted, readDeleted, renamePhoto, movePhoto, deletePhoto, recoverPhoto, emptyDeleted, renameAlbum, deleteAlbum };
+  return { available: api !== undefined, albums, album: album ?? albums[0]?.name ?? null, browsing, showAlbum, setBrowsing, undo: () => step(true), redo: () => step(false), canUndo: (here?.past.length ?? 0) > 0, canRedo: (here?.future.length ?? 0) > 0, read: (path: string) => api?.read(path), open, edits, change, saved, message, setMessage, selected, setSelected, described, setDescribed, openPhoto, reload: () => (live.current.open ? load(live.current.open.path, true) : Promise.resolve(false)), createAlbum, addFiles, exportPicture, refresh, deleted, refreshDeleted, readDeleted, renamePhoto, movePhoto, deletePhoto, recoverPhoto, emptyDeleted, renameAlbum, deleteAlbum, mark };
 }
 export type PhotosState = ReturnType<typeof usePhotos>;
