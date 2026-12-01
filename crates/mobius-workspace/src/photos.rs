@@ -392,11 +392,17 @@ impl Photos {
     }
 
     /// Writes an exported picture (the photo with its edits, made by the window) next to the photo, as `<name> edited`.
-    pub fn export(&self, path: &str, base64: &str) -> Res<Value> {
+    /// Saves a picture made from photo `path` (its edits drawn in) beside it as `<stem> edited.<ext>`: `ext` is jpg
+    /// (left out), png or webp.
+    pub fn export(&self, path: &str, base64: &str, ext: Option<&str>) -> Res<Value> {
         let (album, file) = photo_ok(path).ok_or("that is not a photo")?;
         self.photo(path)?;
+        let ext = match ext.unwrap_or("jpg") {
+            e @ ("jpg" | "png" | "webp") => e,
+            _ => return Err("a picture is exported as jpg, png or webp".into()),
+        };
         let stem = file.rsplit_once('.').map_or(file, |s| s.0);
-        let name = format!("{stem} edited.jpg");
+        let name = format!("{stem} edited.{ext}");
         let made = self.add(album, &name, base64)?;
         Ok(made)
     }
@@ -708,7 +714,10 @@ mod tests {
         assert_eq!(albums[0]["photos"].as_array().unwrap().len(), 2);
         let coast = albums[0]["photos"].as_array().unwrap().iter().find(|p| p["name"] == "coast.png").unwrap();
         assert_eq!(coast["edited"], true);
-        assert_eq!(photos.export("Lisbon/coast.png", &base64_encode(b"jpeg")).unwrap()["path"], "Lisbon/coast edited.jpg");
+        assert_eq!(photos.export("Lisbon/coast.png", &base64_encode(b"jpeg"), None).unwrap()["path"], "Lisbon/coast edited.jpg");
+        assert_eq!(photos.export("Lisbon/coast.png", &base64_encode(b"png"), Some("png")).unwrap()["path"], "Lisbon/coast edited.png");
+        assert_eq!(photos.export("Lisbon/coast.png", &base64_encode(b"webp"), Some("webp")).unwrap()["path"], "Lisbon/coast edited.webp");
+        assert!(photos.export("Lisbon/coast.png", &base64_encode(b"x"), Some("exe")).is_err());
         for bad in ["../x.png", "Lisbon/../x.png", "Lisbon/a.txt", "x.png", "Lisbon/sub/x.png"] {
             assert!(photos.read(bad).is_err(), "{bad}");
         }

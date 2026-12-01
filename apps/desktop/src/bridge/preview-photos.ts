@@ -71,7 +71,7 @@ export const PREVIEW_PHOTOS: Record<string, (...args: never[]) => unknown> = {
   'photos.createAlbum': ((name: string) => { let n = name || 'Album'; for (let i = 2; ALBUMS.has(n); i++) n = `${name} ${i}`; ALBUMS.set(n, []); return { name: n }; }) as never,
   'photos.read': ((path: string) => read(path, inAlbum(path) ? SHOWS[path] : undefined)) as never,
   'photos.saveEdits': ((path: string, text: string) => { EDITS[path] = text; EDITED[path] = Date.now(); (window as unknown as { savedEdits?: string }).savedEdits = text; return { path, editsModified: EDITED[path] }; }) as never,
-  'photos.export': ((path: string) => ({ path: path.replace(/\.[^.]+$/, ' edited.jpg') })) as never,
+  'photos.export': ((path: string, _data: string, ext?: string | null) => ({ path: path.replace(/\.[^.]+$/, ` edited.${ext ?? 'jpg'}`) })) as never,
   'photos.rename': ((path: string, name: string) => {
     if (!inAlbum(path)) return { ok: false, message: 'that photo is not there' };
     const ext = path.slice(path.lastIndexOf('.'));
