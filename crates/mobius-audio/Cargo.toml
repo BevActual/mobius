@@ -29,6 +29,7 @@ cpal = "0.16"
 midir = "0.10"
 
 [dev-dependencies]
+puremp3 = "0.1.0"
 tempfile = "3"
 
 [lints]

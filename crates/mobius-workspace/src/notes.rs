@@ -866,22 +866,34 @@ impl Notes {
         self.save_sound_bytes(path, name, &crate::photos::base64_decode(base64)?)
     }
 
-    /// A WAV (or, from Music's engine, FLAC) file for a page saved in `Exports` under a name not yet taken there: one
-    /// the window sent, or one Music's own engine rendered here (which has no size limit of the window's).
+    /// A WAV (or, from Music's engine, FLAC or MP3) file for a page saved in `Exports` under a name not yet taken
+    /// there: one the window sent, or one Music's own engine rendered here (which has no size limit of the window's).
     pub fn save_sound_bytes(&self, path: &str, name: &str, bytes: &[u8]) -> Res<Value> {
         if !self.page(path)?.is_file() {
             return Err("that page is not there".into());
         }
         let name = file_name_for(name);
-        // A FLAC export (Music's engine) is kept as FLAC; everything else is WAV.
-        let flac = bytes.len() >= 4 && &bytes[..4] == b"fLaC";
-        let ext = if flac { "flac" } else { "wav" };
+        // A FLAC or MP3 export (Music's engine) is kept as it is; everything else is WAV. An MP3 starts on a frame's
+        // sync word, as Mobius's encoder writes no tag before it.
+        let ext = if bytes.len() >= 4 && &bytes[..4] == b"fLaC" {
+            "flac"
+        } else if bytes.len() >= 4 && bytes[0] == 0xFF && bytes[1] & 0xE0 == 0xE0 {
+            "mp3"
+        } else {
+            "wav"
+        };
         let stem = match name.rsplit_once('.') {
             Some((stem, e)) if e.eq_ignore_ascii_case(ext) => stem.trim_end().to_owned(),
-            Some(_) => return Err(if flac { "a FLAC sound is saved as .flac".into() } else { "a sound is saved as WAV".into() }),
+            Some(_) => {
+                return Err(match ext {
+                    "flac" => "a FLAC sound is saved as .flac".into(),
+                    "mp3" => "an MP3 sound is saved as .mp3".into(),
+                    _ => "a sound is saved as WAV".into(),
+                })
+            }
             None => name.clone(),
         };
-        if !flac && (bytes.len() < 12 || &bytes[..4] != b"RIFF" || &bytes[8..12] != b"WAVE") {
+        if ext == "wav" && (bytes.len() < 12 || &bytes[..4] != b"RIFF" || &bytes[8..12] != b"WAVE") {
             return Err("that is not a WAV file".into());
         }
         let stem = if stem.is_empty() { "Untitled".to_owned() } else { stem };
