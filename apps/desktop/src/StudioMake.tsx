@@ -1,16 +1,24 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { DeviceSoundStatus } from '@mobius/shared';
-import { Button, NumberField, TextField } from './ui';
+import { Button, NumberField, Segmented, TextField } from './ui';
 import { SAMPLE_DRAG, sampleName } from './StudioSample';
 
 const STORE = 'mobius.music.make';
-type Ask = { prompt: string; seconds: number; takes: number; seed: number };
+/** What Make makes: a sound (MOSS-SoundEffect) or a loop in the song's time (ACE-Step). */
+export type MakeKind = 'sound' | 'loop';
+type Ask = { kind: MakeKind; prompt: string; seconds: number; bars: number; takes: number; seed: number };
+const ASK: Ask = { kind: 'sound', prompt: '', seconds: 4, bars: 4, takes: 2, seed: 1 };
+const KINDS = [{ value: 'sound', label: 'Sound' }, { value: 'loop', label: 'Loop' }] as const;
 
 function load(): Ask {
   try {
     const v = JSON.parse(window.localStorage.getItem(STORE) ?? 'null') as Partial<Ask> | null;
-    return { prompt: '', seconds: 4, takes: 2, seed: 1, ...v };
-  } catch { return { prompt: '', seconds: 4, takes: 2, seed: 1 }; }
+    return { ...ASK, ...v, kind: v?.kind === 'loop' ? 'loop' : 'sound' };
+  } catch { return ASK; }
+}
+/** The song's time as a loop is made in: "120 BPM, C minor, 4/4". */
+export function songTimeWords(time: { tempo: number; key: string; signature: readonly [number, number] }): string {
+  return `${Math.round(time.tempo)} BPM, ${time.key}, ${time.signature[0]}/${time.signature[1]}`;
 }
 /** Takes newest first: by name, and by the number a later take of the same words gets ("rain 3" after "rain 2"). */
 export function newestFirst(files: readonly string[]): string[] {
@@ -68,8 +76,10 @@ function SoundSetup({ onReady }: { onReady: () => void }) {
  * the form, to drag onto a sampler, pad or audio track or put on the chosen track with Enter, like any of the song's
  * samples. Nothing is made until Make is pressed, and nothing is sent off the computer.
  */
-export function StudioMake({ songPath, made, targetName, onMade, onUseSample }: {
+export function StudioMake({ songPath, songTime, made, targetName, onMade, onUseSample }: {
   songPath: string;
+  /** The song's tempo, key and time signature, which a loop is made in. */
+  songTime: { tempo: number; key: string; signature: readonly [number, number] };
   /** The song's samples in Samples/Made. */
   made: string[];
   targetName: string | null;
@@ -83,20 +93,25 @@ export function StudioMake({ songPath, made, targetName, onMade, onUseSample }: 
   const [setup, setSetup] = useState(false);
   const [address, setAddress] = useState('');
   useEffect(() => { try { window.localStorage.setItem(STORE, JSON.stringify(ask)); } catch { /* not kept */ } }, [ask]);
+  const loop = ask.kind === 'loop';
+  const what = loop ? 'loop' : 'sound';
   useEffect(() => {
     if (!setup) return;
-    void window.mobius?.preferences?.get().then((p) => setAddress(p.soundUrl), () => {});
-  }, [setup]);
+    void window.mobius?.preferences?.get().then((p) => setAddress(loop ? p.loopUrl : p.soundUrl), () => {});
+  }, [setup, loop]);
   const music = typeof window === 'undefined' ? undefined : window.mobius?.music;
 
   const make = async () => {
-    if (!music?.makeSound) { setNote('Making sounds needs the Mobius desktop app.'); return; }
+    if (!music?.makeSound || !music.makeLoop) { setNote('Making sounds needs the Mobius desktop app.'); return; }
     if (!songPath) { setNote('Open a song first: takes are kept in its folder.'); return; }
-    if (!ask.prompt.trim()) { setNote('Say what the sound is.'); return; }
+    if (!ask.prompt.trim()) { setNote(`Say what the ${what} is.`); return; }
     setBusy(true);
     setNote(`Making ${ask.takes === 1 ? 'a take' : `${ask.takes} takes`}…`);
     try {
-      const done = await music.makeSound(songPath, ask);
+      const { prompt, takes, seed } = ask;
+      const done = loop
+        ? await music.makeLoop(songPath, { prompt, takes, seed, bars: ask.bars, tempo: songTime.tempo, key: songTime.key, signature: songTime.signature })
+        : await music.makeSound(songPath, { prompt, takes, seed, seconds: ask.seconds });
       const files = done.ok ? done.files : done.files ?? [];
       if (files.length) onMade(files);
       setSetup(!done.ok && !!done.setup);
@@ -110,30 +125,38 @@ export function StudioMake({ songPath, made, targetName, onMade, onUseSample }: 
   const ready = useCallback(() => { setSetup(false); setNote('Ready. Press Make.'); }, []);
   const saveAddress = async () => {
     if (!isUrl(address)) return;
-    await window.mobius?.preferences?.set({ soundUrl: address.trim() });
+    await window.mobius?.preferences?.set(loop ? { loopUrl: address.trim() } : { soundUrl: address.trim() });
     setSetup(false);
     setNote('Saved. Press Make to try it.');
   };
 
   return (
     <div className="studio-browser-main studio-make">
-      <form className="studio-make-form" aria-label="Make a sound" onSubmit={(e) => { e.preventDefault(); if (!busy) void make(); }}>
-        <TextField label="Describe the sound" placeholder="a dusty vinyl kick with a short tail" value={ask.prompt} maxLength={500}
+      <form className="studio-make-form" aria-label={`Make a ${what}`} onSubmit={(e) => { e.preventDefault(); if (!busy) void make(); }}>
+        <Segmented label="Make" value={ask.kind} choices={KINDS} disabled={busy} onChange={(kind) => { setSetup(false); setNote(null); setAsk((a) => ({ ...a, kind })); }} />
+        <TextField label={`Describe the ${what}`} placeholder={loop ? 'warm rhodes chords over a lazy hip hop beat' : 'a dusty vinyl kick with a short tail'} value={ask.prompt} maxLength={500}
           onChange={(prompt) => setAsk((a) => ({ ...a, prompt }))} />
         <div className="studio-make-row">
-          <NumberField label="Length" value={ask.seconds} min={0.5} max={30} step={0.5} decimals={1} unit="s" width={4} onChange={(seconds) => setAsk((a) => ({ ...a, seconds }))} />
+          {loop
+            ? <NumberField label="Bars" value={ask.bars} min={1} max={16} step={1} decimals={0} width={2} onChange={(bars) => setAsk((a) => ({ ...a, bars: Math.round(bars) }))} />
+            : <NumberField label="Length" value={ask.seconds} min={0.5} max={30} step={0.5} decimals={1} unit="s" width={4} onChange={(seconds) => setAsk((a) => ({ ...a, seconds }))} />}
           <NumberField label="Takes" value={ask.takes} min={1} max={4} step={1} decimals={0} width={2} onChange={(takes) => setAsk((a) => ({ ...a, takes: Math.round(takes) }))} />
           <NumberField label="Seed" value={ask.seed} min={1} max={999999} step={1} decimals={0} width={6} onChange={(seed) => setAsk((a) => ({ ...a, seed: Math.round(seed) }))} />
           <span className="studio-gap" />
           <Button type="submit" disabled={busy || !ask.prompt.trim()} title="Make the takes on this computer">{busy ? 'Making…' : 'Make'}</Button>
         </div>
+        {loop && <p className="studio-make-note" data-testid="make-time">In time with the song: <span className="studio-mono">{songTimeWords(songTime)}</span>, cut to exactly {ask.bars === 1 ? 'one bar' : `${ask.bars} bars`}.</p>}
         {note && <p className="studio-make-note" role="status">{note}</p>}
         {setup && (
           <div className="studio-make-setup">
-            <SoundSetup onReady={ready} />
-            <p className="studio-make-note">Or run openmoss’s <span className="studio-mono">moss-tts-server</span> with MOSS-SoundEffect yourself and give its address.</p>
+            {loop
+              ? <p className="studio-make-note">Run acestep.cpp’s <span className="studio-mono">ace-server</span> with ACE-Step 1.5 on this computer and give its address. Mobius’s own set-up for loops comes next.</p>
+              : <>
+                <SoundSetup onReady={ready} />
+                <p className="studio-make-note">Or run openmoss’s <span className="studio-mono">moss-tts-server</span> with MOSS-SoundEffect yourself and give its address.</p>
+              </>}
             <div className="studio-make-row">
-              <TextField label="Sound server address" value={address} onChange={setAddress} error={address && !isUrl(address) ? 'An address starts with http:// or https://.' : undefined} />
+              <TextField label={loop ? 'Loop server address' : 'Sound server address'} value={address} onChange={setAddress} error={address && !isUrl(address) ? 'An address starts with http:// or https://.' : undefined} />
               <Button kind="quiet" disabled={!isUrl(address)} onClick={() => void saveAddress()}>Save</Button>
             </div>
           </div>

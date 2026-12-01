@@ -879,6 +879,7 @@ export function createTauriBridge(): MobiusBridge {
       pluginStop: (fx) => call('music', 'pluginStop', [fx], () => ({ ok: false as const, message: 'Music\'s engine is not available.' })),
       pluginStatus: (fx) => call('music', 'pluginStatus', [fx], () => ({ ok: false as const, message: 'Music\'s engine is not available.' })),
       makeSound: (path, ask) => call('music', 'makeSound', [path, ask], () => ({ ok: false as const, message: 'Music\'s engine is not available.' })),
+      makeLoop: (path, ask) => call('music', 'makeLoop', [path, ask], () => ({ ok: false as const, message: 'Music\'s engine is not available.' })),
       soundStatus: () => call('sound', 'status', [], () => ({ ok: false as const, message: 'Making sounds needs the Mobius desktop app.' })),
       soundSetup: () => call('sound', 'setup', [], () => ({ ok: false as const, message: 'Making sounds needs the Mobius desktop app.' })),
       soundCancel: () => call('sound', 'cancel', [], () => ({ ok: false as const, message: 'Making sounds needs the Mobius desktop app.' })),

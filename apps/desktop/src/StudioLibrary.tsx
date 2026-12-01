@@ -56,13 +56,15 @@ type Place = LibraryCategory | `c${number}` | 'songs' | 'samples' | 'make' | 'pl
  * Enter or a double-click puts the chosen item on the chosen track (a sound replaces its sound, an effect is added), or
  * on a new track when the kinds don't match.
  */
-export function StudioLibrary({ songKey, target, onUse, songs, songPath = '', onUseSample, plugins, onUsePlugin }: {
+export function StudioLibrary({ songKey, songTime, target, onUse, songs, songPath = '', onUseSample, plugins, onUsePlugin }: {
   /** The plug-ins on this computer, listed by the Plug-ins place, with why they couldn't be read and a way to look again. */
   plugins?: { all: FoundPlugin[]; message: string | null; rescan: () => void };
   /** A plug-in put on the chosen track (an instrument in place of its own, an effect at the end of its chain); why not,
    *  or null. */
   onUsePlugin?: (found: FoundPlugin) => Promise<string | null>;
   songKey: string;
+  /** The song's tempo and time signature, which the Make place's loops are made in. */
+  songTime?: { tempo: number; signature: readonly [number, number] };
   /** The open song's page, whose Samples folder the Samples place lists. */
   songPath?: string;
   /** A sample put on the chosen track (Enter or a double-click); it can also be dragged onto a sampler, pad or audio track. */
@@ -238,7 +240,7 @@ export function StudioLibrary({ songKey, target, onUse, songs, songPath = '', on
             </ul>
           </div>
         ) : place === 'make' ? (
-          <StudioMake songPath={songPath} made={(samples ?? []).filter((f) => f.startsWith('Samples/Made/'))} targetName={target?.name ?? null}
+          <StudioMake songPath={songPath} songTime={{ tempo: songTime?.tempo ?? 120, key: songKey, signature: songTime?.signature ?? [4, 4] }} made={(samples ?? []).filter((f) => f.startsWith('Samples/Made/'))} targetName={target?.name ?? null}
             onMade={() => setMadeCount((n) => n + 1)} onUseSample={onUseSample} />
         ) : place === 'songs' && songs ? <div className="studio-browser-songs">{songs}</div> : (
           <div className="studio-browser-main">

@@ -1491,6 +1491,9 @@ export interface MobiusBridge {
     /** How each effect's plug-in is doing. */
     pluginStatus?(fx: string[]): Promise<{ ok: true; status: Record<string, 'absent' | 'running' | 'late' | 'stopped'> } | { ok: false; message: string }>;
     makeSound?(path: string, ask: { prompt: string; seconds: number; takes: number; seed: number }): Promise<{ ok: true; files: string[] } | { ok: false; message: string; setup?: boolean; files?: string[] }>;
+    /** Music's Make place, loops: `takes` loops of `bars` in the song's tempo, key and signature from the loop server
+     *  (`loopUrl`, ace-server with ACE-Step 1.5), each cut to exactly its bars and saved like sounds. */
+    makeLoop?(path: string, ask: { prompt: string; tempo: number; key: string; signature: readonly [number, number]; bars: number; takes: number; seed: number }): Promise<{ ok: true; files: string[] } | { ok: false; message: string; setup?: boolean; files?: string[] }>;
     /** Making sounds on this computer: whether the sound program and model are here, and their download. */
     soundStatus?(): Promise<DeviceSoundStatus | { ok: false; message: string }>;
     /** Downloads the sound program and model, checked against their pinned SHA-256s; progress comes through `onSound`. */
@@ -2239,6 +2242,8 @@ export interface PreferencesSettings {
   speakUrl: string;
   /** Music's Make place: a sound server on this computer (openmoss with MOSS-SoundEffect), until Mobius runs its own. */
   soundUrl: string;
+  /** Music's Make place, loops: acestep.cpp's ace-server with ACE-Step 1.5. */
+  loopUrl: string;
   speakModel: string;
   /** The voice to speak with; empty for the server's own. */
   speakVoice: string;
@@ -2293,7 +2298,7 @@ export function parseContextSize(value: unknown): number | undefined | null {
   if (value === undefined) return undefined;
   return typeof value === 'number' && CONTEXT_SIZES.includes(value) ? value : null;
 }
-export const DEFAULT_PREFERENCES: PreferencesSettings = { notifyNeedsYou: true, notifyFinished: true, notifyDownloads: true, muteSounds: false, keepAwake: false, minimizeToTray: false, language: DEFAULT_LANGUAGE, localContext: DEFAULT_CONTEXT, agentPrivateUrls: false, approvalMode: 'propose', keybindings: DEFAULT_KEYBINDINGS, reasoningEffort: '', dictationModel: DEFAULT_DICTATION_MODEL, listenWith: 'chat', listenFallback: 'off', listenModel: 'base.en', listenUrl: 'http://127.0.0.1:8000/v1', speakWith: 'off', speakFallback: 'off', speakUrl: 'http://127.0.0.1:8880/v1', speakModel: 'kokoro', speakVoice: '', soundUrl: 'http://127.0.0.1:8080', autoUpdate: true, readAloud: false, morningBrief: true, checkInApps: true, appAccess: DEFAULT_APP_ACCESS, quickModel: '', imageModel: '', installedApps: null, mailSignatures: {} };
+export const DEFAULT_PREFERENCES: PreferencesSettings = { notifyNeedsYou: true, notifyFinished: true, notifyDownloads: true, muteSounds: false, keepAwake: false, minimizeToTray: false, language: DEFAULT_LANGUAGE, localContext: DEFAULT_CONTEXT, agentPrivateUrls: false, approvalMode: 'propose', keybindings: DEFAULT_KEYBINDINGS, reasoningEffort: '', dictationModel: DEFAULT_DICTATION_MODEL, listenWith: 'chat', listenFallback: 'off', listenModel: 'base.en', listenUrl: 'http://127.0.0.1:8000/v1', speakWith: 'off', speakFallback: 'off', speakUrl: 'http://127.0.0.1:8880/v1', speakModel: 'kokoro', speakVoice: '', soundUrl: 'http://127.0.0.1:8080', loopUrl: 'http://127.0.0.1:8085', autoUpdate: true, readAloud: false, morningBrief: true, checkInApps: true, appAccess: DEFAULT_APP_ACCESS, quickModel: '', imageModel: '', installedApps: null, mailSignatures: {} };
 const isFlag = (v: unknown): v is boolean => typeof v === 'boolean';
 export const PREFERENCES_CHECKS: { [K in keyof PreferencesSettings]: (v: unknown) => v is PreferencesSettings[K] } = {
   notifyNeedsYou: isFlag,
@@ -2317,6 +2322,7 @@ export const PREFERENCES_CHECKS: { [K in keyof PreferencesSettings]: (v: unknown
   speakFallback: oneOf<SpeakWith>(...SPEAK_WITH),
   speakUrl: (v): v is string => isVoiceUrl(v),
   soundUrl: (v): v is string => isVoiceUrl(v),
+  loopUrl: (v): v is string => isVoiceUrl(v),
   speakModel: (v): v is string => isModelName(v),
   autoUpdate: (v): v is boolean => typeof v === 'boolean',
   readAloud: (v): v is boolean => typeof v === 'boolean',

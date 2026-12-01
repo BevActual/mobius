@@ -67,7 +67,15 @@ WebGPU-only today, so the GGML route is the one to build on.
    after five idle minutes. `MOBIUS_SOUND_URL` and the address in Preferences still work for a server you run
    yourself. `sound-0.1.0` is published (signed, a prerelease that is never Latest) and its zips are pinned in
    `PROGRAMS`: about 0.4 GB for CUDA plus 0.4 GB of its runtime, or 31 MB for Vulkan, plus the 7 GB model.
-4. **Loops in time.** Tempo, key and bars go into ACE-Step's request, and the take is warped on arrival.
+4. **Loops in time.** Make has a Sound | Loop choice. A loop takes words, bars (1 to 16) and takes, and is made in
+   the song's tempo, key and time signature, which go into ACE-Step's request (`bpm`, `keyscale`, `timesignature`,
+   lyrics `[Instrumental]`). `crates/mobius-host/src/sound_loop.rs` talks to `ace-server`: `POST /lm` plans, `POST
+   /synth` renders the plan, each a job polled at `GET /job?id=N` and fetched with `&result=1` (the take arrives as
+   multipart/mixed, audio then latent). ACE-Step makes 10 s at the least, so the loop is asked for played over in
+   whole loops past 10 s, and the first loop is cut out at exactly its bars, so it loops in time. The address is
+   `loopUrl` in Preferences (default `http://127.0.0.1:8085`), with `MOBIUS_LOOP_URL` for tests. Still to do here:
+   Mobius's own set-up for loops (ACE-Step's models, about 4.2 GB, run by `mobius-sound`'s `ace-server`), and true
+   beat warping for a take whose tempo drifts.
 5. **Parts, Repaint and Extend**, then the Ask Mobius tools.
 
 Launch listens to step 3 on Andrew's PC once it is merged. Nothing is installed there before he says so.
