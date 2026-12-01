@@ -10,7 +10,7 @@ import {
   AMOUNT_GROUPS, AMOUNT_NAMES, FILTERS, FILTER_ID, MAX_SPOTS, applyEdits, autoAmounts, blankAdjustment, coverScale, describePixels, editsPathFor, filterOf, fromSource, heal, histogram, isPlain, parseEdits, pickSource, plainGeometry, toSource, turnedSize, unedited, withFilter,
   type Adjustment, type AreaKind, type Stroke, BLENDS, BLEND_NAMES, MAX_IMAGES, newPlaced, placeableFile, placedSize, type Blend, type Placed, MAX_POINTS, MAX_STROKES, brushMask, type FilterId, type Geometry, type PhotoEdits, type Spot,
 } from './photo-edit';
-import { ASPECTS, GRID_SIZES, HANDLES, aspectRatio, dragCrop, fitAspect, flippedCrop, groupChanged, resetGroup, stepTo, turnedCrop, zoomStep, type AspectId, type Handle } from './photo-view';
+import { SHOWING, markKey, shows, type Showing, ASPECTS, GRID_SIZES, HANDLES, aspectRatio, dragCrop, fitAspect, flippedCrop, groupChanged, resetGroup, stepTo, turnedCrop, zoomStep, type AspectId, type Handle } from './photo-view';
 import { RECENTLY_DELETED, type PhotosState } from './usePhotos';
 import { ReviewActions, WhyThis } from './ReviewBar';
 import { useTurnFileChanged } from './liveMarks';
@@ -25,6 +25,23 @@ const PREVIEW_MAX = 1600;
 const EXPORT_MAX = 6000;
 const THUMB_MAX = 480;
 const ZOOM_KEY = 'mobius.photos.zoom';
+const SHOW_KEY = 'mobius.photos.showing';
+const FLAG = 'M5.5 17V3.5h8l-1.5 3 1.5 3h-8';
+/** A photo's stars and flag in words, for its tile's name. */
+const markLabel = (p: { rating?: number; flag?: 'pick' | 'reject' }) => [p.flag === 'pick' ? 'Pick' : p.flag === 'reject' ? 'Rejected' : '', p.rating ? `${p.rating} ${p.rating === 1 ? 'star' : 'stars'}` : ''].filter(Boolean).join(', ');
+
+/** The open photo's stars and flag, at the foot of the content: click a star (again to take it off), or the flag. */
+function Marks({ rating, flag, onMark }: { rating: number; flag: 'pick' | 'reject' | undefined; onMark: (m: { rating?: number; flag?: 'pick' | 'reject' | null }) => void }) {
+  return (
+    <span className="photo-marks" role="group" aria-label="Stars and flag">
+      <button type="button" className="photo-mark-flag" aria-pressed={flag === 'pick'} aria-label="Pick" title="Pick (P); U takes the flag off" onClick={() => onMark({ flag: flag === 'pick' ? null : 'pick' })}><Icon d={FLAG} /></button>
+      <button type="button" className="photo-mark-flag" data-reject aria-pressed={flag === 'reject'} aria-label="Reject" title="Reject (X)" onClick={() => onMark({ flag: flag === 'reject' ? null : 'reject' })}><Icon d="M6 6l8 8M14 6l-8 8" /></button>
+      {[1, 2, 3, 4, 5].map((n) => (
+        <button key={n} type="button" className="photo-star" aria-pressed={rating >= n} aria-label={`${n} ${n === 1 ? 'star' : 'stars'}`} title={`${n} ${n === 1 ? 'star' : 'stars'} (${n}); 0 takes them off`} onClick={() => onMark({ rating: rating === n ? 0 : n })}>★</button>
+      ))}
+    </span>
+  );
+}
 const GROUPS_KEY = 'mobius.photos.closed';
 
 const Icon = ({ d, fill }: { d: string; fill?: boolean }) => (
@@ -253,7 +270,11 @@ const forgetThumb = (path: string) => { for (const k of THUMBS.keys()) if (k.sta
 function PhotoGrid({ photos, onDrop, changed }: { photos: PhotosState; onDrop: (e: DragEvent) => void; /** Photos Mobius edited, waiting for Keep: dashed. */ changed?: ReadonlySet<string> }) {
   const bin = photos.album === RECENTLY_DELETED;
   const album = photos.albums.find((a) => a.name === photos.album) ?? null;
-  const list = bin ? photos.deleted : album?.photos ?? [];
+  const all = bin ? photos.deleted : album?.photos ?? [];
+  // What the grid shows: every photo, or only picks, rejects or photos with so many stars (Lightroom's Library Filter).
+  const [showing, setShowingState] = useState<Showing>(() => { try { const v = window.localStorage.getItem(SHOW_KEY); return SHOWING.find((s) => String(s.id) === v)?.id ?? 'all'; } catch { return 'all'; } });
+  const setShowing = (v: Showing) => { setShowingState(v); try { window.localStorage.setItem(SHOW_KEY, String(v)); } catch { /* Not kept. */ } };
+  const list = bin ? all : all.filter((p) => shows(showing, p));
   const thumb = useThumbs(bin ? (path) => photos.readDeleted(path) : photos.read, list, bin ? 'bin:' : '');
   const [renaming, setRenaming] = useState<string | null>(null);
   const [emptying, setEmptying] = useState(false);
@@ -289,6 +310,8 @@ function PhotoGrid({ photos, onDrop, changed }: { photos: PhotosState; onDrop: (
     if (here && bin && e.key === 'Enter') { e.preventDefault(); void photos.recoverPhoto(here.path); return; }
     if (here && !bin && (e.key === 'Delete' || (e.key === 'Backspace' && (e.metaKey || e.ctrlKey)))) { e.preventDefault(); void photos.deletePhoto(here.path).then(() => tiles[Math.min(at, tiles.length - 2)]?.focus()); return; }
     if (here && !bin && e.key === 'F2') { e.preventDefault(); setRenaming(here.path); return; }
+    const marks = here && !bin && !e.ctrlKey && !e.metaKey && !e.altKey ? markKey(e.key) : null;
+    if (here && marks) { e.preventDefault(); void photos.mark(here.path, marks); return; }
     const to = e.key === 'ArrowRight' ? at + 1 : e.key === 'ArrowLeft' ? at - 1 : e.key === 'ArrowDown' ? at + cols : e.key === 'ArrowUp' ? at - cols : e.key === 'Home' ? 0 : e.key === 'End' ? tiles.length - 1 : null;
     if (to === null) return;
     e.preventDefault();
@@ -306,8 +329,14 @@ function PhotoGrid({ photos, onDrop, changed }: { photos: PhotosState; onDrop: (
       {/* The album's own controls sit in the window's toolbar, after its name: how many photos, their size, and adding. */}
       <ToolbarControls label="Album">
         <ToolbarItem priority="low" menu={[]}>
-          <span className="photo-meta" title={bin && list.length > 0 ? 'Kept until you empty Recently Deleted' : undefined}>{list.length === 1 ? '1 photo' : `${list.length} photos`}</span>
+          <span className="photo-meta" title={bin && list.length > 0 ? 'Kept until you empty Recently Deleted' : undefined}>{list.length === all.length ? (list.length === 1 ? '1 photo' : `${list.length} photos`) : `${list.length} of ${all.length}`}</span>
         </ToolbarItem>
+        {!bin && all.length > 0 && (
+          <ToolbarItem priority="low" menu={SHOWING.map((o) => ({ label: o.label, checked: showing === o.id, run: () => setShowing(o.id) }))}>
+            <Select hideLabel quiet className="photo-showing" label="Show" value={String(showing)} onChange={(v: string) => setShowing(SHOWING.find((o) => String(o.id) === v)?.id ?? 'all')}
+              choices={SHOWING.map((o) => ({ value: String(o.id), label: o.label }))} />
+          </ToolbarItem>
+        )}
         {list.length > 0 && (
           <ToolbarItem priority="low" menu={[
             { label: 'Smaller photos', keys: '−', disabled: zoom <= 0, run: () => setZoom(zoomStep(zoom, -1)) },
@@ -331,7 +360,9 @@ function PhotoGrid({ photos, onDrop, changed }: { photos: PhotosState; onDrop: (
         )}
       </ToolbarControls>
       {photos.message && <p className="tasks-message" role="alert">{photos.message}</p>}
-      {list.length === 0 ? (
+      {list.length === 0 && all.length > 0 ? (
+        <EmptyState app="photo" title="No photos to show" line="None of this album's photos match what is shown. Pick All photos to see them all." action={{ label: 'Show all photos', run: () => setShowing('all') }} />
+      ) : list.length === 0 ? (
         bin
           ? <EmptyState app="photo" title="Nothing in Recently Deleted" line="Photos you delete wait here, with their edits, until you empty it." />
           : <EmptyState app="photo" title={`No photos in ${album!.name}`} line="Drop pictures on the window to add them." action={{ label: 'Add photos', run: () => picker.current?.click() }} />
@@ -343,7 +374,7 @@ function PhotoGrid({ photos, onDrop, changed }: { photos: PhotosState; onDrop: (
             return (
               <li key={p.path} data-renaming={renaming === p.path || undefined}>
                 <button
-                  type="button" className="photo-tile" data-proposed={changed?.has(p.path) || undefined} aria-label={`${p.name}${from}`} aria-current={!bin && photos.open?.path === p.path ? 'true' : undefined} title={bin ? `${p.name}${from}. Right-click to put it back.` : p.name}
+                  type="button" className="photo-tile" data-proposed={changed?.has(p.path) || undefined} data-rejected={p.flag === 'reject' || undefined} aria-label={`${p.name}${from}${!bin && (p.rating || p.flag) ? `, ${markLabel(p)}` : ''}`} aria-current={!bin && photos.open?.path === p.path ? 'true' : undefined} title={bin ? `${p.name}${from}. Right-click to put it back.` : p.name}
                   draggable={!bin}
                   onDragStart={(e) => { e.dataTransfer.setData(DRAG_TYPE, p.path); e.dataTransfer.effectAllowed = 'move'; }}
                   onClick={() => { if (!bin) void photos.openPhoto(p.path); }}
@@ -351,6 +382,11 @@ function PhotoGrid({ photos, onDrop, changed }: { photos: PhotosState; onDrop: (
                 >
                   {src ? <img src={src} alt="" draggable={false} /> : <span className="photo-tile-wait" />}
                   {p.edited && <span className="photo-tile-badge glass-clear" title="Edited"><Icon d="M4 10.5l3.5 3.5L16 5.5" /></span>}
+                  {!bin && (p.rating || p.flag) && (
+                    <span className="photo-tile-marks glass-clear" data-flag={p.flag} aria-label={markLabel(p)}>
+                      {p.flag === 'pick' && <Icon d={FLAG} />}{p.flag === 'reject' && <Icon d="M5 5l10 10M15 5L5 15" />}{p.rating ? '★'.repeat(p.rating) : ''}
+                    </span>
+                  )}
                 </button>
                 {renaming === p.path && (
                   <div className="photo-tile-rename glass">
@@ -794,7 +830,8 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
     const long = Math.max(img.naturalWidth, img.naturalHeight) * p.r * coverScale(fw, fh, geometry.straighten);
     return { u, v, su, sv, rw: long / (fw * geometry.crop.w), rh: long / (fh * geometry.crop.h) };
   }) : [];
-  const revert = () => { photos.change({ version: 1, adjustments: [] }); photos.setSelected(null); };
+  // Revert takes off every edit; the photo's stars and flag stay, as they never changed the picture.
+  const revert = () => { photos.change({ version: 1, adjustments: [], ...(edits.rating ? { rating: edits.rating } : {}), ...(edits.flag ? { flag: edits.flag } : {}) }); photos.setSelected(null); };
   const exportIt = async () => {
     if (!img) return;
     setBusy('Exporting…');
@@ -836,6 +873,8 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
     }
     // While painting, [ and ] make the brush smaller and bigger, as in Lightroom and Photoshop.
     if (painting && (e.key === '[' || e.key === ']')) { e.preventDefault(); setPaint((p) => ({ ...p, size: Math.min(200, Math.max(2, Math.round(p.size * (e.key === ']' ? 1.25 : 0.8)))) })); return; }
+    const marks = markKey(e.key);
+    if (marks && open) { e.preventDefault(); void photos.mark(open.path, marks); return; }
     if (e.key === 'ArrowLeft') { e.preventDefault(); go(-1); }
     else if (e.key === 'ArrowRight') { e.preventDefault(); go(1); }
     else if (e.key === 'z' || e.key === 'Z') setZoomed((z) => !z);
@@ -926,6 +965,7 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
           {/* The photo's facts along the foot of the content, as the mock has them: its name and size as it will export. */}
           <p className="photo-info" role="status">
             <span>{open.path.split('/').pop()}{img ? ` · ${shownSize(img, geometry)}` : ''}</span>
+            <Marks rating={edits.rating ?? 0} flag={edits.flag} onMark={(m) => void photos.mark(open.path, m)} />
             <span>{busy || (photos.saved ? (unedited(edits) ? 'No edits' : `${editCount(edits) === 1 ? '1 edit' : `${editCount(edits)} edits`} · Original kept`) : 'Saving…')}</span>
           </p>
           <div className="photo-frame" ref={frame} onDoubleClick={() => { if (!cropping && !retouching) setZoomed((z) => !z); }}>

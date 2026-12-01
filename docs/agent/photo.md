@@ -15,3 +15,4 @@ A photo's edits are `photos/<album>/<photo>.edits.json`, beside it. Change only 
 - **geometry** (optional): quarter `turns` to the left (0 to 3), `flip`, `straighten` in degrees (-45 to 45), `crop` from 0 to 1.
 - **retouch** (optional): spots cleaned up in Photo, in the photo's own coordinates. Keep them as they are.
 - **images** (optional): other pictures of the same album placed over the photo, first drawn first. `file` is a plain file name in that album; `x`, `y` is its middle on the cropped picture (0 to 1); `w` its width as a share of the picture's width; `turn` degrees clockwise; `opacity` 0 to 1; `blend` one of normal, multiply, screen, overlay, soft-light, darken, lighten, color, luminosity.
+- **rating** (optional, 1 to 5 stars) and **flag** (optional, `pick` or `reject`) mark the photo in its album. They are not edits; set them only when asked.

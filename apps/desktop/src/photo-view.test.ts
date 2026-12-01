@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { blankAdjustment } from './photo-edit';
-import { GRID_SIZES, aspectRatio, dragCrop, emptyHistory, fitAspect, flippedCrop, groupChanged, recorded, redone, resetGroup, stepTo, turnedCrop, undone, zoomStep } from './photo-view';
+import { GRID_SIZES, aspectRatio, dragCrop, emptyHistory, fitAspect, flippedCrop, groupChanged, recorded, redone, resetGroup, stepTo, turnedCrop, undone, zoomStep, markKey, shows } from './photo-view';
 
 describe('history', () => {
   it('undoes and redoes, and a slider dragged undoes as one step', () => {
@@ -85,5 +85,25 @@ describe('adjust sections', () => {
     const where = resetGroup(a, 'where');
     expect(where.area.kind).toBe('all');
     expect(where.warmth).toBe(30);
+  });
+});
+
+describe('stars and flags in the album', () => {
+  it('show picks, rejects or photos with so many stars, never rejects among the stars', () => {
+    const pick = { rating: 3, flag: 'pick' as const }, reject = { rating: 5, flag: 'reject' as const }, plain = {};
+    expect([pick, reject, plain].filter((p) => shows('all', p))).toHaveLength(3);
+    expect([pick, reject, plain].filter((p) => shows('picks', p))).toEqual([pick]);
+    expect([pick, reject, plain].filter((p) => shows('rejected', p))).toEqual([reject]);
+    expect([pick, reject, plain].filter((p) => shows(3, p))).toEqual([pick]);
+    expect([pick, reject, plain].filter((p) => shows(4, p))).toEqual([]);
+  });
+  it('take Lightroom\'s keys', () => {
+    expect(markKey('4')).toEqual({ rating: 4 });
+    expect(markKey('0')).toEqual({ rating: 0 });
+    expect(markKey('P')).toEqual({ flag: 'pick' });
+    expect(markKey('x')).toEqual({ flag: 'reject' });
+    expect(markKey('u')).toEqual({ flag: null });
+    expect(markKey('6')).toBeNull();
+    expect(markKey('z')).toBeNull();
   });
 });

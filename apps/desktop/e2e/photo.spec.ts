@@ -300,3 +300,40 @@ test('another picture from the album is placed over the photo, moved, faded and 
   expect(fs.readFileSync(path.join(album(), 'coastline.png'))).toEqual(SPECK);
   expect(fs.readFileSync(path.join(album(), 'stamp.png'))).toEqual(RED);
 });
+
+test('stars and flags mark photos with Lightroom\'s keys, are kept beside them, and choose what the album shows', async () => {
+  fs.writeFileSync(path.join(album(), 'harbour.png'), PNG);
+  await start();
+  const read = (name: string) => { const f = path.join(album(), `${name}.edits.json`); return fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) as { rating?: number; flag?: string; adjustments: unknown[] } : null; };
+  // On the open photo: 4 gives it four stars, which are not an edit.
+  await shell().getByRole('img', { name: 'The photo with edits' }).click();
+  await shell().keyboard.press('4');
+  const marks = shell().getByRole('group', { name: 'Stars and flag' });
+  await expect(marks.getByRole('button', { name: '4 stars' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(marks.getByRole('button', { name: '5 stars' })).toHaveAttribute('aria-pressed', 'false');
+  await expect.poll(() => read('coastline.png')?.rating).toBe(4);
+  await expect(shell().getByRole('status').filter({ hasText: 'No edits' })).toBeVisible();
+  await marks.getByRole('button', { name: 'Pick' }).click();
+  await expect.poll(() => read('coastline.png')?.flag).toBe('pick');
+  // In the grid: X rejects the photo with the focus.
+  await shell().keyboard.press('Escape');
+  const grid = shell().getByRole('list', { name: 'Photos in Lisbon' });
+  await expect(grid.getByRole('button', { name: 'coastline.png, Pick, 4 stars' })).toBeVisible();
+  await grid.getByRole('button', { name: 'harbour.png' }).focus();
+  await shell().keyboard.press('x');
+  await expect.poll(() => read('harbour.png')?.flag).toBe('reject');
+  await expect(grid.getByRole('button', { name: 'harbour.png, Rejected' })).toBeVisible();
+  // Show: picks, rejects, so many stars.
+  const show = async (label: string) => { await shell().getByRole('combobox', { name: 'Show' }).click(); await shell().getByRole('option', { name: label, exact: true }).click(); };
+  await show('Picks');
+  await expect(grid.getByRole('button', { name: /coastline/ })).toBeVisible();
+  await expect(grid.getByRole('button', { name: /harbour/ })).toHaveCount(0);
+  await show('Rejected');
+  await expect(grid.getByRole('button', { name: /coastline/ })).toHaveCount(0);
+  await expect(grid.getByRole('button', { name: /harbour/ })).toBeVisible();
+  await show('★★★★★');
+  await expect(shell().getByText('No photos to show')).toBeVisible();
+  await shell().getByRole('button', { name: 'Show all photos' }).click();
+  await expect(grid.getByRole('button', { name: /harbour|coastline/ })).toHaveCount(2);
+  expect(fs.readFileSync(path.join(album(), 'harbour.png'))).toEqual(PNG);
+});

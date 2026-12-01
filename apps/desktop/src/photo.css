@@ -238,3 +238,16 @@
 .photo-film img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .photo-film:focus-visible, .photo-film[aria-current="true"] { outline: 2px solid var(--ink); outline-offset: 2px; }
 .photo-film[data-proposed] { outline: 1.5px dashed var(--mobius); outline-offset: 2px; }
+
+/* Stars and flags (Lightroom's Library marks): on a tile's corner, and at the foot of the open photo. A rejected
+   photo's tile is dimmed. */
+.photo-page .photo-tile-marks { position: absolute; left: var(--sp-1); bottom: var(--sp-1); display: inline-flex; align-items: center; gap: 2px; padding: 1px var(--sp-1); border-radius: var(--radius-small); font-size: var(--fs-xs); line-height: 1.4; color: var(--text); pointer-events: none; }
+.photo-page .photo-tile-marks svg { width: 12px; height: 12px; }
+.photo-page .photo-tile[data-rejected] img { opacity: 0.4; }
+.photo-page .photo-marks { display: inline-flex; align-items: center; gap: 1px; flex: none; }
+.photo-page .photo-marks button { display: inline-grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: var(--radius-small); background: none; color: var(--faint); font-size: var(--fs-sm); cursor: pointer; }
+.photo-page .photo-marks button:hover { background: var(--sel); color: var(--muted); }
+.photo-page .photo-marks button[aria-pressed="true"] { color: var(--text); }
+.photo-page .photo-marks button[data-reject][aria-pressed="true"] { color: var(--danger); }
+.photo-page .photo-marks svg { width: 14px; height: 14px; }
+.photo-page .photo-mark-flag + .photo-star { margin-left: var(--sp-2); }
