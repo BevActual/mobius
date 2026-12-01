@@ -57,7 +57,8 @@ export function setSetting(device: Device, id: string, key: string, value: numbe
   if (!part || !s) return { error: `“${id}” has no setting ${key}.` };
   let v: number | string;
   if ('choices' in s) {
-    if (typeof value !== 'string' || !s.choices.includes(value)) return { error: `${key} is one of ${s.choices.join(', ')}.` };
+    // A map's target is any setting of the track; the device's own checks say whether the name is one.
+    if (typeof value !== 'string' || (!s.anyTarget && !s.choices.includes(value))) return { error: `${key} is one of ${s.choices.join(', ')}.` };
     v = value;
   } else {
     if (typeof value !== 'number' || !Number.isFinite(value)) return { error: `${key} is a number.` };

@@ -118,6 +118,11 @@ One Music PR at a time, as always.
    settings along the song). The engine works it out as the song loads (`crates/mobius-audio/src/notedev.rs`), one note
    at a time, so the notes as written stay in the song. Built from Add MIDI effect, Notes Device.
 
+6. **Control devices.** A device `"for": "control"` sits among a track's modulators. Its parts make slow signals
+   (cycle, steps, drift, follow) and shape them (adjust, smooth), and each `map` part moves one of the track's
+   settings, up to eight at once. The engine turns each map into a modulator of its own
+   (`crates/mobius-audio/src/control.rs`). Built from Add modulator, Control Device.
+
 Later, not planned yet: instruments built in Workbench (a part per note, which needs voice handling), sharing devices
 through Abilities, and Agents taking up the canvas for its steps.
 

@@ -134,3 +134,32 @@ describe('notes devices', () => {
     expect(parseSong(notesSong([{ kind: 'device', device: { ...FIFTHS, cables: [['in', 'nowhere']] } }]))).toEqual({ error: 'Track “Keys”, MIDI effect 1: Fifths: a cable goes to “nowhere”, which is not a part' });
   });
 });
+
+describe('control devices', () => {
+  const SWAY = {
+    name: 'Sway', for: 'control',
+    parts: [{ id: 'c', kind: 'cycle', rate: 8 }, { id: 'half', kind: 'adjust', times: 0.5 }, { id: 'vol', kind: 'map', target: 'volume', amount: -0.3 }, { id: 'cut', kind: 'map', target: 'fx:fx1:cutoff', amount: 800 }],
+    cables: [['c', 'half'], ['half', 'vol'], ['c', 'cut']],
+    controls: [],
+  };
+  const modSong = (mods: unknown[]) => JSON.stringify({ version: 1, tempo: 100, key: 'A minor', bars: 1, tracks: [{ id: 't1', name: 'Keys', instrument: 'piano', notes: [], mods }] });
+  it('have no input or output, need a map, and each map moves a setting of the track', () => {
+    const r = parseDevice(SWAY);
+    if (!('device' in r)) throw new Error(r.error);
+    expect(r.device.for).toBe('control');
+    expect(r.device.parts[0]).toMatchObject({ kind: 'cycle', rate: 8, shape: 'sine', phase: 0 });
+    expect(parseDevice({ ...SWAY, parts: SWAY.parts.slice(0, 2), cables: [['c', 'half']] })).toEqual({ error: 'Sway needs a map part, to say which setting it moves' });
+    expect(parseDevice({ ...SWAY, parts: [...SWAY.parts.slice(0, 3), { id: 'cut', kind: 'map', target: 'the moon', amount: 1 }] })).toMatchObject({ error: expect.stringContaining('moves “the moon”, which is not a setting of a track') });
+    expect(parseDevice({ ...SWAY, parts: [...SWAY.parts, { id: 'in', kind: 'input' }] })).toMatchObject({ error: expect.stringContaining('not a kind of part') });
+    expect(parseDevice({ ...SWAY, cables: [...SWAY.cables, ['half', 'half.times']] })).toMatchObject({ error: expect.stringContaining('a control signal can’t go round') });
+  });
+  it('sit among a track’s modulators, written back as read; one that breaks a rule refuses the song', () => {
+    const r = parseSong(modSong([{ kind: 'lfo', target: 'pan', amount: 0.5 }, { kind: 'device', device: SWAY }]));
+    if (!('song' in r)) throw new Error(r.error);
+    const mods = r.song.tracks[0]!.mods!;
+    expect(mods[1]).toMatchObject({ kind: 'device', device: { name: 'Sway', for: 'control' } });
+    const again = parseSong(writeSong(r.song));
+    expect('song' in again && again.song.tracks[0]!.mods).toEqual(mods);
+    expect(parseSong(modSong([{ kind: 'device', device: { ...SWAY, parts: SWAY.parts.slice(0, 2), cables: [] } }]))).toEqual({ error: 'Track “Keys”, modulator 1: Sway needs a map part, to say which setting it moves' });
+  });
+});

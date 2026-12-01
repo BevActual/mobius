@@ -1,6 +1,6 @@
 import { Button, DeviceChain, DeviceFrame, IconButton, Knob, Menu, ParamGrid, Select, Switch } from './ui';
 import type { ReactNode } from 'react';
-import { controlRange, controlValue, newNotesDevice } from './device-format';
+import { controlRange, controlValue, newNotesDevice, type Device } from './device-format';
 import { deviceSettingText } from './studio-view';
 import { ARP_STYLE_NAMES, ARP_STYLES, MAX_MIDI_EFFECTS, MIDI_EFFECT_DETAILS, MIDI_EFFECT_KINDS, MIDI_EFFECT_NAMES, SCALES, midiEffectName, newMidiEffect, pitchClassName, scaleNameOf, type BuiltinMidiEffect, type MidiEffect } from './midi-effects';
 import { noteName, type Track } from './song-format';
@@ -44,9 +44,8 @@ function FollowKey({ effect, songKey, set }: { effect: MidiEffect; songKey: stri
     onChange={(on) => set((e) => { if (e.kind === 'pitch' || e.kind === 'random' || e.kind === 'scale') { if (on) e.follow = true; else delete e.follow; } }, 'follow')} />;
 }
 
-/** A notes device's knobs: the settings it shows on the track, as chosen in the Workbench. */
-function NoteDeviceControls({ effect, set }: { effect: Extract<MidiEffect, { kind: 'device' }>; set: (fn: (e: MidiEffect) => void, tag: string) => void }) {
-  const { device } = effect;
+/** A Workbench device's knobs: the settings it shows on the track, as chosen in the Workbench. */
+export function DeviceKnobs({ device, onSet }: { device: Device; onSet: (part: string, param: string, value: number) => void }) {
   return <>
     {device.about && <p className="studio-fx-about">{device.about}</p>}
     {device.controls.length > 0 ? (
@@ -54,13 +53,17 @@ function NoteDeviceControls({ effect, set }: { effect: Extract<MidiEffect, { kin
         {device.controls.map((c) => {
           const r = controlRange(device, c);
           if (!r) return null;
-          const key = `${c.part}.${c.param}`;
-          return <Knob key={key} label={c.label} value={controlValue(device, c)} min={r.lo} max={r.hi} step={r.step ?? (r.hi - r.lo) / 200} reset={r.start} format={(v) => deviceSettingText(r, v)}
-            onChange={(v) => set((e) => { if (e.kind !== 'device') return; const part = e.device.parts.find((p) => p.id === c.part); if (part) part[c.param] = v; }, key)} />;
+          return <Knob key={`${c.part}.${c.param}`} label={c.label} value={controlValue(device, c)} min={r.lo} max={r.hi} step={r.step ?? (r.hi - r.lo) / 200} reset={r.start} format={(v) => deviceSettingText(r, v)}
+            onChange={(v) => onSet(c.part, c.param, v)} />;
         })}
       </ParamGrid>
     ) : <p className="studio-fx-about">{device.parts.length} parts. Open it in the Workbench to add parts and choose the knobs it shows here.</p>}
   </>;
+}
+
+/** A notes device's knobs. */
+function NoteDeviceControls({ effect, set }: { effect: Extract<MidiEffect, { kind: 'device' }>; set: (fn: (e: MidiEffect) => void, tag: string) => void }) {
+  return <DeviceKnobs device={effect.device} onSet={(part, param, v) => set((e) => { if (e.kind !== 'device') return; const p = e.device.parts.find((x) => x.id === part); if (p) p[param] = v; }, `${part}.${param}`)} />;
 }
 
 function Controls({ effect, songKey, set }: { effect: BuiltinMidiEffect; songKey: string; set: (fn: (e: MidiEffect) => void, tag: string) => void }) {

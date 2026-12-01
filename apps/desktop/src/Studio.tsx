@@ -2,8 +2,8 @@ import { createPortal } from 'react-dom';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type DragEvent as ReactDragEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { newItemIn, type SidebarWords } from './NotesSidebar';
 import { EmptyState } from './EmptyState';
-import { controlRange, controlValue } from './device-format';
-import { FOLLOW_ACTIONS, FOLLOW_DEFAULT, FOLLOW_NAMES, type Follow, MAIN_VOLUME, heard as isHeard, type GroupTrack, barBeats, meterOf, SIGNATURE_UNITS, isSynth, stringOf, STRING_DEFAULTS, STRING_RANGE, type Exciter, type StringSound, malletOf, MALLET_DEFAULTS, MALLET_RANGE, type MalletSound, type Resonator, electricOf, ELECTRIC_DEFAULTS, ELECTRIC_RANGE, type ElectricSound, type Fork, wavetableOf, WAVETABLE_DEFAULTS, WAVETABLE_RANGE, type WavetableSound, type WavetableKnob, TABLES, TABLE_NAMES, MAX_UNLINKED, builtinDevice, EFFECT_WORDS, VIBRATO_START, type ChorusMode, type EchoFlag, BEATS_PER_BAR, CLIP_BARS, MAX_SCENES, METRONOME_VOLUME, sceneCount, sceneName, type Clip, COLOUR_NAMES, DRUMS, INSTRUMENTS, INSTRUMENT_NAMES, KEYS, KIT_DEFAULTS, EFFECT_KINDS, EFFECT_NAMES, EFFECT_PARAMS, freshEffectId, newEffect, type Effect, type EffectKind, KIT_RANGE, kitOf, PAD_DEFAULTS, PAD_RANGE, padOf, DS_TYPES, DS_NAMES, DS_KNOBS, DS_SWITCHES, MAX_CHOKE, newDrumSynth, type DsType, type DsUnit, type DrumPad, type PadSetting, type SamplerSound, type StackEffect, type PluginEffect, type StackChain, type InstrumentStack, type InstrumentChain, MAX_STACK, MAX_VARIATIONS, newStack, type Modulator, MOD_RANGE, type ReturnTrack, ownLength, type Sidechain, type SideEq, SIDE_EQ_RANGE, SIDECHAIN_GAIN, TRACK_COLOURS, nextColour, SOUND_DEFAULTS, SOUND_RANGE, changedTracks, freshTrackId, keyPitches, noteName, parseSong, putNotes, playedNotes, firstPass, soundOf, trackNotes, writeSong, type ArrangeClip, type ClipAudio, type Instrument, type Song, type SongNote, type KitSound, type Sound, type Track, type TrackColour } from './song-format';
+import { controlRange, controlValue, newControlDevice } from './device-format';
+import { FOLLOW_ACTIONS, FOLLOW_DEFAULT, FOLLOW_NAMES, type Follow, MAIN_VOLUME, heard as isHeard, type GroupTrack, barBeats, meterOf, SIGNATURE_UNITS, isSynth, stringOf, STRING_DEFAULTS, STRING_RANGE, type Exciter, type StringSound, malletOf, MALLET_DEFAULTS, MALLET_RANGE, type MalletSound, type Resonator, electricOf, ELECTRIC_DEFAULTS, ELECTRIC_RANGE, type ElectricSound, type Fork, wavetableOf, WAVETABLE_DEFAULTS, WAVETABLE_RANGE, type WavetableSound, type WavetableKnob, TABLES, TABLE_NAMES, MAX_UNLINKED, builtinDevice, EFFECT_WORDS, VIBRATO_START, type ChorusMode, type EchoFlag, BEATS_PER_BAR, CLIP_BARS, MAX_SCENES, METRONOME_VOLUME, sceneCount, sceneName, type Clip, COLOUR_NAMES, DRUMS, INSTRUMENTS, INSTRUMENT_NAMES, KEYS, KIT_DEFAULTS, EFFECT_KINDS, EFFECT_NAMES, EFFECT_PARAMS, freshEffectId, newEffect, type Effect, type EffectKind, KIT_RANGE, kitOf, PAD_DEFAULTS, PAD_RANGE, padOf, DS_TYPES, DS_NAMES, DS_KNOBS, DS_SWITCHES, MAX_CHOKE, newDrumSynth, type DsType, type DsUnit, type DrumPad, type PadSetting, type SamplerSound, type StackEffect, type PluginEffect, type StackChain, type InstrumentStack, type InstrumentChain, MAX_STACK, MAX_VARIATIONS, newStack, type Modulator, type BuiltinModulator, type DeviceModulator, MOD_RANGE, type ReturnTrack, ownLength, type Sidechain, type SideEq, SIDE_EQ_RANGE, SIDECHAIN_GAIN, TRACK_COLOURS, nextColour, SOUND_DEFAULTS, SOUND_RANGE, changedTracks, freshTrackId, keyPitches, noteName, parseSong, putNotes, playedNotes, firstPass, soundOf, trackNotes, writeSong, type ArrangeClip, type ClipAudio, type Instrument, type Song, type SongNote, type KitSound, type Sound, type Track, type TrackColour } from './song-format';
 import type { CSSProperties } from 'react';
 import { ClipWave, loadPeaks } from './studio-wave';
 import { AudioClipDetail } from './studio-audio-clip';
@@ -12,7 +12,7 @@ import type { Tune } from './song-format';
 import { SAMPLE_DRAG, SampleSlot, sampleName, withFile } from './StudioSample';
 import { pressKey, soundInputs, chooseInput, armKeys, countIn, engineOn, engineReady, loadSong, onTake, play, recordInput, takeClip, type ArmHeard, playSession, previewOn, watchDevice, meterChain, type Player, type SessionPlayer, type SessionPlaying, type SessionQueued } from './studio-engine';
 import { SessionGrid } from './StudioSession';
-import { MidiEffectsChain } from './StudioMidiEffects';
+import { DeviceKnobs, MidiEffectsChain } from './StudioMidiEffects';
 import { MAX_SHOWN, focusOn, loopedNotes, toggleShown } from './studio-multiclip';
 import { SliceControls } from './StudioSlices';
 import { Heard, PHRASE_GAP_BARS, capturedClip, lastPhrase } from './studio-capture';
@@ -459,7 +459,7 @@ const timeText = (v: number) => (v < 1 ? `${Math.round(v * 1000)} ms` : `${v.toF
  * A modulator on the track (Live 12's LFO, Shaper and Envelope Follower devices, mapped to one setting): what it moves, and by
  * how much as a share of that setting's range (saved in the setting's own units), then its own settings.
  */
-function ModBlock({ mod, at, choices, onChange, onRemove }: { mod: Modulator; at: number; choices: readonly AutoChoice[]; onChange: (fn: (m: Modulator) => void, tag?: string) => void; onRemove: () => void }) {
+function ModBlock({ mod, at, choices, onChange, onRemove }: { mod: BuiltinModulator; at: number; choices: readonly AutoChoice[]; onChange: (fn: (m: BuiltinModulator) => void, tag?: string) => void; onRemove: () => void }) {
   const name = MOD_NAMES[mod.kind];
   const target = choices.find((c) => c.name === mod.target);
   const span = target ? target.hi - target.lo : 1;
@@ -1088,7 +1088,7 @@ export function StudioDevice({ track, tempo = 120, onNotesInOrder, onTrack, onOp
     ...(track.kind === 'audio' ? [] : [{ name: instrumentName, on: track.instrumentOn !== false, group: 'instrument' as const, key: `${track.id}:instrument` }]),
     ...(track.stack ? [{ name: 'Instrument Stack', on: track.instrumentOn !== false, group: 'instrument' as const, key: `${track.id}:stack` }] : []),
     ...fx.map((e) => ({ name: effectName(e), on: e.on, group: 'audio' as const, key: `${track.id}:${e.id}` })),
-    ...(track.mods ?? []).map((m, i) => ({ name: MOD_NAMES[m.kind], on: m.on !== false, group: 'mod' as const, key: `${track.id}:mod${i}` })),
+    ...(track.mods ?? []).map((m, i) => ({ name: m.kind === 'device' ? m.device.name : MOD_NAMES[m.kind], on: m.on !== false, group: 'mod' as const, key: `${track.id}:mod${i}` })),
   ];
   const foldable = listed.filter((d) => d.group !== 'mod');
   const allFolded = foldable.length > 0 && foldable.every((d) => folded.has(d.key));
@@ -1320,12 +1320,27 @@ export function StudioDevice({ track, tempo = 120, onNotesInOrder, onTrack, onOp
       </section>
       {/* Then what moves its settings: LFOs and envelope followers, each mapped to one setting. */}
       <section className="studio-fx-chain studio-mods" aria-label="Modulators">
-        {(track.mods ?? []).map((m, i) => (
-          <ModBlock key={i} mod={m} at={i} choices={autoChoices(track, returns)}
-            onChange={(fn, tag) => onTrack((t) => { const x = t.mods?.[i]; if (x) fn(x); }, tag ? `${tag}:${i}` : undefined)}
-            onRemove={() => onTrack((t) => { t.mods = (t.mods ?? []).filter((_, j) => j !== i); if (t.mods.length === 0) delete t.mods; })} />
-        ))}
-        {(track.mods?.length ?? 0) < 8 && <Menu label="Add modulator" entries={(['lfo', 'shaper', 'follow'] as const).map((k) => ({ label: MOD_NAMES[k], detail: MOD_DETAILS[k], run: () => onTrack((t) => { t.mods = [...(t.mods ?? []), k === 'lfo' ? { kind: 'lfo', target: 'volume', amount: 0.25, sync: 4 } : k === 'shaper' ? { kind: 'shaper', target: 'volume', amount: 0.25, sync: 4, points: [{ beat: 0, value: 1 }, { beat: 0.5, value: -1 }] } : { kind: 'follow', target: 'volume', amount: -0.5 }]; }) }))}
+        {(track.mods ?? []).map((m, i) => {
+          const remove = () => onTrack((t) => { t.mods = (t.mods ?? []).filter((_, j) => j !== i); if (t.mods.length === 0) delete t.mods; });
+          if (m.kind === 'device') {
+            // A control device built in the Workbench: its knobs here, its parts and maps there.
+            const set = (fn: (d: DeviceModulator) => void, tag: string) => onTrack((t) => { const x = t.mods?.[i]; if (x?.kind === 'device') fn(x); }, `mod:${tag}:${i}`);
+            return (
+              <DeviceFrame key={i} className="studio-mod studio-mod-device" title={m.device.name} index={i} onRemove={remove} on={m.on !== false} onToggle={(on) => set((x) => { if (on) delete x.on; else x.on = false; }, 'on')}
+                actions={<>{onOpen && <BenchButton name={m.device.name} onOpen={() => onOpen(`mod:${i}`)} />}<IconButton label={`Remove ${m.device.name}`} icon={<Icon d="M6 6l8 8M14 6l-8 8" />} onClick={remove} /></>}>
+                <div className="studio-fx-body"><DeviceKnobs device={m.device} onSet={(part, param, v) => set((x) => { const p = x.device.parts.find((q) => q.id === part); if (p) p[param] = v; }, `${part}.${param}`)} /></div>
+              </DeviceFrame>
+            );
+          }
+          return (
+            <ModBlock key={i} mod={m} at={i} choices={autoChoices(track, returns)}
+              onChange={(fn, tag) => onTrack((t) => { const x = t.mods?.[i]; if (x && x.kind !== 'device') fn(x); }, tag ? `${tag}:${i}` : undefined)}
+              onRemove={remove} />
+          );
+        })}
+        {(track.mods?.length ?? 0) < 8 && <Menu label="Add modulator" entries={[...(['lfo', 'shaper', 'follow'] as const).map((k): MenuEntry => ({ label: MOD_NAMES[k], detail: MOD_DETAILS[k], run: () => onTrack((t) => { t.mods = [...(t.mods ?? []), k === 'lfo' ? { kind: 'lfo', target: 'volume', amount: 0.25, sync: 4 } : k === 'shaper' ? { kind: 'shaper', target: 'volume', amount: 0.25, sync: 4, points: [{ beat: 0, value: 1 }, { beat: 0.5, value: -1 }] } : { kind: 'follow', target: 'volume', amount: -0.5 }]; }) })),
+          { label: 'Control Device', detail: 'Build your own in the Workbench: cycles, steps and drifts that move several settings at once', separated: true,
+            run: () => { onTrack((t) => { t.mods = [...(t.mods ?? []), { kind: 'device', device: newControlDevice() }]; }); onOpen?.(`mod:${track.mods?.length ?? 0}`); } }]}
           trigger={<Button kind="quiet" icon={<Icon d="M10 4.5v11M4.5 10h11" />}>Add modulator</Button>} />}
       </section>
       </div>
@@ -2025,12 +2040,14 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
   const setSignature = (beats: number, unit: number) => change((s) => { if (beats === 4 && unit === 4) delete s.signature; else s.signature = [beats, unit]; }, 'signature');
   // The Workbench shows its effect while that track stays chosen and the effect is still on it.
   const benchFx = bench && track && bench.track === track.id ? track.fx?.find((e): e is Exclude<Effect, StackEffect | PluginEffect> => e.id === bench.fx && e.kind !== 'stack' && e.kind !== 'plugin') ?? null : null;
-  // A notes device in the track's MIDI effects, opened as `midi:<place in the chain>`.
+  // A notes device in the track's MIDI effects, opened as `midi:<place in the chain>`, or a control device among its
+  // modulators, as `mod:<place>`.
   const benchMidi = (() => {
-    if (!bench || !track || bench.track !== track.id || !bench.fx.startsWith('midi:')) return null;
-    const at = Number(bench.fx.slice(5));
-    const e = track.midiFx?.[at];
-    return e?.kind === 'device' ? { at, effect: e } : null;
+    if (!bench || !track || bench.track !== track.id) return null;
+    const [where, place] = bench.fx.split(':');
+    const at = Number(place);
+    const e = where === 'midi' ? track.midiFx?.[at] : where === 'mod' ? track.mods?.[at] : undefined;
+    return e?.kind === 'device' ? { at, where: where as 'midi' | 'mod', effect: e } : null;
   })();
   // The device the Workbench draws: the song's own, or the parts a built-in effect is made of (none for those it can't draw yet).
   const benchDevice = benchFx ? (benchFx.kind === 'device' ? benchFx.device : builtinDevice(benchFx)) : null;
@@ -3061,8 +3078,9 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
       onSet={(n) => setNotes(() => n, 'generate')} onClose={() => setGenerating(false)} />
   )}
   {detail === 'device' && benchMidi ? (
-    <StudioWorkbench device={benchMidi.effect.device} builtIn={false} on={benchMidi.effect.on} color={track.color} levelOf={() => null} onClose={() => setBench(null)}
-      onChange={(next) => setTrack(track.id, (t) => { const e = t.midiFx?.[benchMidi.at]; if (e?.kind === 'device') e.device = next; }, `bench:midi${benchMidi.at}`)} />
+    <StudioWorkbench device={benchMidi.effect.device} builtIn={false} on={benchMidi.effect.on !== false} color={track.color} levelOf={() => null} onClose={() => setBench(null)}
+      targets={benchMidi.where === 'mod' ? autoChoices(track, song.returns ?? []) : undefined}
+      onChange={(next) => setTrack(track.id, (t) => { const e = benchMidi.where === 'midi' ? t.midiFx?.[benchMidi.at] : t.mods?.[benchMidi.at]; if (e?.kind === 'device') e.device = next; }, `bench:${benchMidi.where}${benchMidi.at}`)} />
   ) : detail === 'device' && benchFx && benchDevice ? (
     <StudioWorkbench device={benchDevice} builtIn={benchFx.kind !== 'device'} on={benchFx.on} color={track.color}
       levelOf={(part) => (session.current ?? player.current)?.level?.(track.id, benchFx.id, part) ?? null} onClose={() => setBench(null)}

@@ -968,6 +968,35 @@ test('a notes device is built in the Workbench from the MIDI effects: a part add
   await expect.poll(() => fx()?.device?.parts.find((p) => p.id === 'transpose')?.shift).toBeLessThan(12);
 });
 
+test('a control device is built in the Workbench from the modulators: its map moved to pan, a steps part added and wired in', async () => {
+  await start();
+  const device = await openDevice('Keys');
+  const mods = device.getByRole('region', { name: 'Modulators' });
+  type Mod = { kind: string; device?: { for?: string; parts: { id: string; kind: string; target?: string; amount?: number }[]; cables: [string, string][] } };
+  const mod = () => (saved().tracks[0] as { mods?: Mod[] }).mods?.[0];
+  await mods.getByRole('button', { name: 'Add modulator' }).click();
+  await shell().getByRole('menuitem', { name: /^Control Device/ }).click();
+  // It opens straight away: a cycle mapped to the volume, with the parts for control only.
+  const bench = shell().getByRole('region', { name: 'Workbench: Control Device' });
+  await expect(bench).toBeVisible();
+  await expect.poll(() => mod()?.device?.for).toBe('control');
+  // The map moves pan instead, by the same share of pan's range.
+  await bench.getByRole('group', { name: 'map', exact: true }).click({ position: { x: 20, y: 8 } });
+  const map = bench.getByRole('group', { name: 'map settings' });
+  await map.getByRole('combobox', { name: 'Moves' }).click();
+  await shell().getByRole('option', { name: 'Pan', exact: true }).click();
+  await expect.poll(() => mod()?.device?.parts.find((p) => p.kind === 'map')).toMatchObject({ target: 'pan', amount: 0.5 });
+  // A steps part added and wired into the map beside the cycle.
+  await bench.getByRole('button', { name: 'Add part' }).click();
+  await expect(shell().getByRole('menuitem', { name: /^Filter/ })).toHaveCount(0);
+  await shell().getByRole('menuitem', { name: /^Steps/ }).click();
+  await bench.getByRole('button', { name: /^steps Out/ }).press('Enter');
+  await bench.getByRole('button', { name: /^map In/ }).press('Enter');
+  await expect.poll(() => mod()?.device?.cables).toEqual([['cycle', 'map'], ['steps', 'map']]);
+  await bench.getByRole('button', { name: 'Back to devices' }).click();
+  await expect(mods.getByText('Control Device')).toBeVisible();
+});
+
 test('a song with a device that breaks a rule says which, and is left as it is', async () => {
   const text = JSON.stringify({ ...SONG, tracks: [{ ...SONG.tracks[0], fx: [{ id: 'fx1', kind: 'device', device: { name: 'Loop', parts: [{ id: 'in', kind: 'input' }, { id: 'a', kind: 'gain' }, { id: 'b', kind: 'gain' }, { id: 'out', kind: 'output' }], cables: [['in', 'a'], ['a', 'b'], ['b', 'a'], ['b', 'out']] } }] }] });
   fs.writeFileSync(file(), text);

@@ -619,7 +619,10 @@ export const MOD_RANGE = { rate: { lo: 0.01, hi: 40 }, sync: { lo: 0.0625, hi: 6
  * to 64 of them. `on: false` turns it off.
  */
 export const MAX_SHAPER_POINTS = 64;
-export interface Modulator { points?: AutoPoint[]; kind: 'lfo' | 'shaper' | 'follow'; target: string; amount: number; rate?: number; sync?: number; shape?: ModShape; phase?: number; attack?: number; release?: number; on?: false }
+/** A control device built in the Workbench: its map parts say what it moves (device-format.ts, control.rs). */
+export interface DeviceModulator { kind: 'device'; device: Device; on?: false }
+export type Modulator = BuiltinModulator | DeviceModulator;
+export interface BuiltinModulator { points?: AutoPoint[]; kind: 'lfo' | 'shaper' | 'follow'; target: string; amount: number; rate?: number; sync?: number; shape?: ModShape; phase?: number; attack?: number; release?: number; on?: false }
 /** Whether a name is one a modulator or an automation line can move. */
 export const isAutoName = (name: string): boolean => AUTO_NAME.test(name);
 /** A track's modulators from a file: a known kind and target, the rest in range and left out at their defaults. */
@@ -637,9 +640,14 @@ export function readMods(v: unknown): Modulator[] | undefined {
   const fit = (x: unknown, r: { lo: number; hi: number }) => (typeof x === 'number' && Number.isFinite(x) ? Math.round(Math.max(r.lo, Math.min(r.hi, x)) * 1e4) / 1e4 : undefined);
   const mods = (Array.isArray(v) ? v : []).slice(0, 16).flatMap((m): Modulator[] => {
     const o = obj(m);
+    if (o.kind === 'device') {
+      // One that breaks a rule is refused when the song is read, as a sound device is.
+      const read = parseDevice({ ...obj(o.device), for: 'control' });
+      return 'error' in read ? [] : [{ kind: 'device', device: read.device, ...(o.on === false ? { on: false as const } : {}) }];
+    }
     if ((o.kind !== 'lfo' && o.kind !== 'shaper' && o.kind !== 'follow') || typeof o.target !== 'string' || !AUTO_NAME.test(o.target)) return [];
     if (typeof o.amount !== 'number' || !Number.isFinite(o.amount)) return [];
-    const mod: Modulator = { kind: o.kind, target: o.target, amount: Math.round(Math.max(-1e6, Math.min(1e6, o.amount)) * 1e4) / 1e4 };
+    const mod: BuiltinModulator = { kind: o.kind, target: o.target, amount: Math.round(Math.max(-1e6, Math.min(1e6, o.amount)) * 1e4) / 1e4 };
     if (o.kind === 'lfo' || o.kind === 'shaper') {
       const rate = fit(o.rate, MOD_RANGE.rate), sync = fit(o.sync, MOD_RANGE.sync), phase = fit(o.phase, { lo: 0, hi: 1 });
       if (rate !== undefined && rate !== 1) mod.rate = rate;
@@ -1042,6 +1050,12 @@ export function parseSong(text: string): { song: Song } | { error: string } {
     if (autoOff) track.autoOff = autoOff;
     const mods = readMods(to.mods);
     if (mods) track.mods = mods;
+    for (const [i, m] of (Array.isArray(to.mods) ? to.mods : []).entries()) {
+      const mo = obj(m);
+      if (mo.kind !== 'device') continue;
+      const read = parseDevice({ ...obj(mo.device), for: 'control' });
+      if ('error' in read) refused ??= `Track “${track.name}”, modulator ${i + 1}: ${read.error}`;
+    }
     // A notes device that breaks a rule is refused with the rule, as a sound device is; other MIDI effects are read leniently.
     for (const [i, m] of (Array.isArray(to.midiFx) ? to.midiFx : []).entries()) {
       const mo = m && typeof m === 'object' ? (m as Record<string, unknown>) : {};

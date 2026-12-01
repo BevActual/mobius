@@ -11,7 +11,7 @@
 
 /** One setting of a part: a number in a range, or one of a few words. */
 /** `step` 1 keeps a number whole (semitones, repeats, MIDI notes). */
-export type PartSetting = { lo: number; hi: number; start: number; unit?: string; step?: number } | { choices: readonly string[]; start: string };
+export type PartSetting = { lo: number; hi: number; start: number; unit?: string; step?: number } | { choices: readonly string[]; start: string; /** Any setting of the track (a map's target), by its automation name. */ anyTarget?: true };
 
 /** What a part of a kind has: its settings, its inputs (none for a source), and which settings a cable can move. */
 export interface PartKind {
@@ -30,6 +30,8 @@ export const FILTER_TYPES = ['lowpass', 'highpass', 'bandpass', 'lowshelf', 'hig
 export const LFO_SHAPES = ['sine', 'triangle', 'square', 'sawtooth'] as const;
 /** The shapes of a notes device's wave, and the scales its scale part keeps notes in (notedev.rs has the same). */
 export const WAVE_SHAPES = ['sine', 'triangle', 'square', 'saw', 'random'] as const;
+/** The shapes of a control device's cycle (render.rs has the same). */
+export const CYCLE_SHAPES = ['sine', 'triangle', 'square', 'saw', 'ramp'] as const;
 export const NOTE_SCALES = ['major', 'minor', 'dorian', 'mixolydian', 'pentatonic', 'minorPentatonic', 'blues', 'harmonic'] as const;
 
 export const PART_KINDS = {
@@ -74,27 +76,60 @@ export const PART_KINDS = {
     about: 'Moves a setting it is cabled to along the song: by up to depth in that setting’s units, once every rate beats.',
     settings: { rate: { lo: 0.25, hi: 64, start: 4, unit: 'beats' }, depth: { lo: 0, hi: 48, start: 0 }, shape: { choices: WAVE_SHAPES, start: 'sine' } }, inputs: [], sends: true, moves: [],
   },
+  // Control devices: slow signals (-1 to 1; follow 0 to 1) that move the track's settings through map parts.
+  cycle: {
+    about: 'A wave going round once every rate beats, from phase (0 to 1) of the way round.',
+    settings: { rate: { lo: 0.0625, hi: 64, start: 4, unit: 'beats' }, shape: { choices: CYCLE_SHAPES, start: 'sine' }, phase: { lo: 0, hi: 1, start: 0 } }, inputs: [], sends: true, moves: ['phase'],
+  },
+  steps: {
+    about: 'Steps through count values (s1 to s8, -1 to 1), one every rate beats, and round again.',
+    settings: { rate: { lo: 0.0625, hi: 16, start: 1, unit: 'beats' }, count: { lo: 1, hi: 8, start: 4, step: 1 }, s1: { lo: -1, hi: 1, start: 1 }, s2: { lo: -1, hi: 1, start: 0 }, s3: { lo: -1, hi: 1, start: -1 }, s4: { lo: -1, hi: 1, start: 0 }, s5: { lo: -1, hi: 1, start: 0 }, s6: { lo: -1, hi: 1, start: 0 }, s7: { lo: -1, hi: 1, start: 0 }, s8: { lo: -1, hi: 1, start: 0 } },
+    inputs: [], sends: true, moves: [],
+  },
+  drift: { about: 'Wanders to a new place by chance every rate beats, gliding there over glide (0 to 1) of the time; the same each time the song plays.', settings: { rate: { lo: 0.0625, hi: 64, start: 1, unit: 'beats' }, glide: { lo: 0, hi: 1, start: 0.5 } }, inputs: [], sends: true, moves: [] },
+  follow: { about: 'Follows how loud the track is (0 to 1): rising in attack, falling in release seconds.', settings: { attack: { lo: 0.001, hi: 1, start: 0.01, unit: 's' }, release: { lo: 0.01, hi: 4, start: 0.3, unit: 's' } }, inputs: [], sends: true, moves: [] },
+  adjust: { about: 'What comes in times times, plus plus: turns a signal down, upside down or to one side.', settings: { times: { lo: -2, hi: 2, start: 1 }, plus: { lo: -1, hi: 1, start: 0 } }, inputs: ['in'], sends: true, moves: ['times', 'plus'] },
+  smooth: { about: 'Takes the edges off what comes in, over time seconds.', settings: { time: { lo: 0, hi: 2, start: 0.1, unit: 's' } }, inputs: ['in'], sends: true, moves: ['time'] },
+  map: {
+    about: 'Moves one of the track’s settings by up to amount, in that setting’s units, as what comes in goes from -1 to 1.',
+    settings: { target: { choices: [], start: 'volume', anyTarget: true }, amount: { lo: -20000, hi: 20000, start: 0.25 } }, inputs: ['in'], sends: false, moves: [],
+  },
 } satisfies Record<string, PartKind>;
 
 export type PartKindName = keyof typeof PART_KINDS;
 export const PART_KIND_NAMES = Object.keys(PART_KINDS) as PartKindName[];
 /** The parts a notes device is made of; a sound device takes the rest. Input and output are in both. */
 export const NOTE_KIND_NAMES: readonly PartKindName[] = ['input', 'output', 'transpose', 'velocity', 'length', 'later', 'echo', 'chance', 'keep', 'scale', 'random', 'wave'];
-export const SOUND_KIND_NAMES: readonly PartKindName[] = PART_KIND_NAMES.filter((k) => k === 'input' || k === 'output' || !NOTE_KIND_NAMES.includes(k));
+/** The parts a control device is made of: it has no input or output, and moves settings through its maps. */
+export const CONTROL_KIND_NAMES: readonly PartKindName[] = ['cycle', 'steps', 'drift', 'follow', 'adjust', 'smooth', 'map'];
+export const SOUND_KIND_NAMES: readonly PartKindName[] = PART_KIND_NAMES.filter((k) => k === 'input' || k === 'output' || (!NOTE_KIND_NAMES.includes(k) && !CONTROL_KIND_NAMES.includes(k)));
 /** The kinds of part a device can hold. */
-export const kindsFor = (device: { for?: 'notes' }): readonly PartKindName[] => (device.for === 'notes' ? NOTE_KIND_NAMES : SOUND_KIND_NAMES);
+export const kindsFor = (device: { for?: DeviceFor }): readonly PartKindName[] => (device.for === 'notes' ? NOTE_KIND_NAMES : device.for === 'control' ? CONTROL_KIND_NAMES : SOUND_KIND_NAMES);
+/** The most settings one control device moves (control.rs `MAX_MAPS`). */
+export const MAX_MAPS = 8;
+/** A track setting's automation name, as a map's target. */
+const TARGET_NAME = /^(volume|pan|send:[\w-]{1,40}|fx:[\w-]{1,20}:[\w-]{1,40}(\.[\w-]{1,40})?)$/;
 
 /** A part: its id, its kind and its settings (every one, after reading). */
 export interface DevicePart { id: string; kind: PartKindName; [setting: string]: string | number }
 export interface DeviceControl { label: string; part: string; param: string; min?: number; max?: number }
-/** `for: 'notes'` makes a notes device, which a track's notes go through before its instrument (a MIDI effect). */
-export interface Device { name: string; about?: string; for?: 'notes'; parts: DevicePart[]; cables: [string, string][]; controls: DeviceControl[] }
+/**
+ * `for: 'notes'` makes a notes device, which a track's notes go through before its instrument (a MIDI effect);
+ * `for: 'control'` a control device, which moves the track's settings (a modulator).
+ */
+export type DeviceFor = 'notes' | 'control';
+export interface Device { name: string; about?: string; for?: DeviceFor; parts: DevicePart[]; cables: [string, string][]; controls: DeviceControl[] }
 
 export const MAX_PARTS = 24;
 export const MAX_CABLES = 48;
 export const MAX_CONTROLS = 12;
 
 /** A new notes device: its notes straight through, for parts to be added in the Workbench. */
+export const newControlDevice = (name = 'Control Device'): Device => ({
+  name, for: 'control',
+  parts: [{ id: 'cycle', kind: 'cycle', rate: 4, shape: 'sine', phase: 0 }, { id: 'map', kind: 'map', target: 'volume', amount: 0.25 }],
+  cables: [['cycle', 'map']], controls: [],
+});
 export const newNotesDevice = (name = 'Notes Device'): Device => ({ name, for: 'notes', parts: [{ id: 'in', kind: 'input' }, { id: 'out', kind: 'output' }], cables: [['in', 'out']], controls: [] });
 
 /** Where a cable ends: a part's sound in (`port` is its input's name), or one of its settings. */
@@ -127,7 +162,9 @@ export function parseDevice(raw: unknown): { device: Device } | { error: string 
   const o = obj(raw);
   const name = typeof o.name === 'string' && o.name.trim() ? o.name.trim().slice(0, 40) : 'Device';
   const notes = o.for === 'notes';
-  const allowed = kindsFor({ for: notes ? 'notes' : undefined });
+  const control = o.for === 'control';
+  const kindOf: DeviceFor | undefined = notes ? 'notes' : control ? 'control' : undefined;
+  const allowed = kindsFor({ for: kindOf });
   const list = Array.isArray(o.parts) ? o.parts : [];
   if (list.length > MAX_PARTS) return { error: `${name} has ${list.length} parts; at most ${MAX_PARTS}` };
   const parts: DevicePart[] = [];
@@ -141,13 +178,21 @@ export function parseDevice(raw: unknown): { device: Device } | { error: string 
     if (!kind || !allowed.includes(kind)) return { error: `${name}’s part “${id}” is a “${String(po.kind)}”, which is not a kind of part ${notes ? 'for notes ' : ''}(${allowed.join(', ')})` };
     const part: DevicePart = { id, kind };
     for (const [k, s] of Object.entries(PART_KINDS[kind].settings) as [string, PartSetting][]) {
+      if ('choices' in s && s.anyTarget) {
+        if (typeof po[k] !== 'string' || !TARGET_NAME.test(po[k] as string)) return { error: `${name}’s part “${id}” moves “${String(po[k])}”, which is not a setting of a track (volume, pan, send:<return>, fx:<effect>:<setting>)` };
+        part[k] = po[k] as string;
+        continue;
+      }
       part[k] = 'choices' in s ? (s.choices.includes(po[k] as string) ? (po[k] as string) : s.start) : clamp(po[k], s);
     }
     parts.push(part);
     byId.set(id, part);
   }
   const ins = parts.filter((p) => p.kind === 'input'), outs = parts.filter((p) => p.kind === 'output');
-  if (ins.length !== 1 || outs.length !== 1) return { error: `${name} needs one input part and one output part` };
+  const maps = parts.filter((p) => p.kind === 'map');
+  if (control && maps.length === 0) return { error: `${name} needs a map part, to say which setting it moves` };
+  if (control && maps.length > MAX_MAPS) return { error: `${name} has ${maps.length} map parts; at most ${MAX_MAPS}` };
+  if (!control && (ins.length !== 1 || outs.length !== 1)) return { error: `${name} needs one input part and one output part` };
   const cl = Array.isArray(o.cables) ? o.cables : [];
   if (cl.length > MAX_CABLES) return { error: `${name} has ${cl.length} cables; at most ${MAX_CABLES}` };
   const cables: [string, string][] = [];
@@ -164,7 +209,8 @@ export function parseDevice(raw: unknown): { device: Device } | { error: string 
     if (cables.some(([f, t]) => f === from && t === to)) continue;
     cables.push([from, to]);
   }
-  const loop = loopWithoutDelay(parts, cables, notes ? null : 'delay');
+  const loop = loopWithoutDelay(parts, cables, notes || control ? null : 'delay');
+  if (loop && control) return { error: `${name} has a loop (${loop.join(' → ')}); a control signal can’t go round` };
   if (loop && notes) return { error: `${name} has a loop (${loop.join(' → ')}); notes can’t go round, so use an echo part to repeat them` };
   if (loop) return { error: `${name} has a loop with no delay in it (${loop.join(' → ')}); a loop must pass through a delay` };
   const ctl = Array.isArray(o.controls) ? o.controls.slice(0, MAX_CONTROLS) : [];
@@ -181,7 +227,7 @@ export function parseDevice(raw: unknown): { device: Device } | { error: string 
     if (max < s.hi && max > min) control.max = max;
     controls.push(control);
   }
-  const device: Device = { name, ...(notes ? { for: 'notes' as const } : {}), parts, cables, controls };
+  const device: Device = { name, ...(kindOf ? { for: kindOf } : {}), parts, cables, controls };
   if (typeof o.about === 'string' && o.about.trim()) device.about = o.about.trim().slice(0, 200);
   return { device };
 }
