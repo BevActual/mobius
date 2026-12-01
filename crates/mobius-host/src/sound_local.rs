@@ -11,12 +11,16 @@
 //! pressed and stops after five idle minutes, so the model doesn't hold the graphics card's memory.
 //!
 //! The window follows the download as `mobius:sound-device` events: `{ state, done, total, message, offline }`.
+//!
+//! Loops (step 4) are set up the same way, apart: the same program (its `ace/ace-server`, from acestep.cpp, MIT) and
+//! ACE-Step 1.5's models (MIT) as the GGUFs acestep.cpp's author publishes, about 4.4 GB. Its events are
+//! `mobius:loop-device`. Each part goes on Remove alone, and the program goes with the last of them.
 
 use mobius_runtime::download::{Options, Progress, download};
 use mobius_runtime::engine::{Asset, Backend, fetch_pinned, nvidia_driver, pick_backend, unpack};
 use mobius_runtime::hub::{HubClient, RepoFile};
 use serde_json::{Value, json};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -48,6 +52,59 @@ const MODEL_FILES: [(&str, u64, &str); 2] = [
 ];
 /// The graphics card memory it needs, said before the download (one model loaded: about 7 GB of weights).
 pub const NEEDS: &str = "a graphics card with 8 GB or more";
+/// ACE-Step 1.5 for loops, at revision 666ac70204440867d8c01ba4b119cc79c95b370a (licence MIT), as listed by
+/// `.github/workflows/sound-models.yml`: the turbo DiT and the 0.6B planner at Q8_0, the text encoder at Q8_0 and
+/// the VAE, as the design's sizes (docs/design/sample-generation.md). `ace-server` finds each in its models folder.
+const LOOP_REPO: &str = "Serveurperso/ACE-Step-1.5-GGUF";
+const LOOP_FILES: [(&str, u64, &str); 4] = [
+    ("acestep-v15-turbo-Q8_0.gguf", 2_549_528_000, "288f708a61cfc241013a98a62f98ba331f83fe34d0d3559acdd9b0f6a2f7cd6b"),
+    ("Qwen3-Embedding-0.6B-Q8_0.gguf", 784_144_960, "972f23255e46adfe744a0eb9a0039f3c63988f65753b0968d776e8b27168c321"),
+    ("vae-BF16.gguf", 337_420_928, "0599862ac5d15cd308e1d2e368373aea6c02e25ebd1737ad4a4562a0901b0ef8"),
+    ("acestep-5Hz-lm-0.6B-Q8_0.gguf", 709_846_656, "bdaf9e292d4470f31c19cafeaca1b74936a114667e3a85e5d33b65247e9908ec"),
+];
+/// For loops: about 4.4 GB of weights loaded.
+pub const LOOP_NEEDS: &str = "a graphics card with 6 GB or more";
+
+/// Which of the add-on's two servers a [`DeviceSound`] sets up and runs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    /// MOSS-SoundEffect through `moss-tts-server`: sounds.
+    Sound,
+    /// ACE-Step through `ace-server`: loops in the song's time.
+    Loop,
+}
+
+impl Kind {
+    /// The server, from the program's folder.
+    fn server(self) -> String {
+        match self {
+            Kind::Sound => format!("moss/moss-tts-server{}", std::env::consts::EXE_SUFFIX),
+            Kind::Loop => format!("ace/ace-server{}", std::env::consts::EXE_SUFFIX),
+        }
+    }
+
+    fn event(self) -> &'static str {
+        match self {
+            Kind::Sound => EVENT,
+            Kind::Loop => "mobius:loop-device",
+        }
+    }
+
+    fn needs(self) -> &'static str {
+        match self {
+            Kind::Sound => NEEDS,
+            Kind::Loop => LOOP_NEEDS,
+        }
+    }
+
+    /// What the window calls it in a message.
+    fn what(self) -> &'static str {
+        match self {
+            Kind::Sound => "sound",
+            Kind::Loop => "loop",
+        }
+    }
+}
 /// How long the model may take to load before the server is given up on.
 const START_WITHIN: Duration = Duration::from_secs(240);
 const IDLE: Duration = Duration::from_secs(5 * 60);
@@ -64,6 +121,7 @@ fn failed(message: impl Into<String>) -> Value {
 /// Where each file comes from: the real places, or stand-ins in tests.
 #[derive(Clone)]
 pub struct Sources {
+    pub kind: Kind,
     pub backend: Backend,
     /// The program's zip; None where no build is published for this computer.
     pub program: Option<Asset>,
@@ -91,12 +149,24 @@ impl Sources {
             asset((name, size, sha), &format!("{base}/"))
         });
         Sources {
+            kind: Kind::Sound,
             backend,
             program,
             runtime,
             hub: "https://huggingface.co".into(),
             repo: MODEL_REPO.into(),
             models: MODEL_FILES.iter().map(|(p, s, h)| RepoFile { path: (*p).to_owned(), size: *s, sha256: Some((*h).to_owned()) }).collect(),
+        }
+    }
+
+    /// The pinned files for loops on this computer: the same program, and ACE-Step's models.
+    #[must_use]
+    pub fn pinned_loops() -> Sources {
+        Sources {
+            kind: Kind::Loop,
+            repo: LOOP_REPO.into(),
+            models: LOOP_FILES.iter().map(|(p, s, h)| RepoFile { path: (*p).to_owned(), size: *s, sha256: Some((*h).to_owned()) }).collect(),
+            ..Sources::pinned()
         }
     }
 
@@ -142,6 +212,11 @@ impl DeviceSound {
         DeviceSound::serving(dir, emit, Sources::pinned())
     }
 
+    /// Making loops on this computer, kept in the same `dir` as sounds: the program is shared.
+    pub fn loops(dir: PathBuf, emit: crate::bridge::Emit) -> DeviceSound {
+        DeviceSound::serving(dir, emit, Sources::pinned_loops())
+    }
+
     pub fn serving(dir: PathBuf, emit: crate::bridge::Emit, sources: Sources) -> DeviceSound {
         DeviceSound {
             dir,
@@ -167,7 +242,12 @@ impl DeviceSound {
     }
 
     fn server_path(&self) -> PathBuf {
-        self.program_dir().join("moss").join(format!("moss-tts-server{}", std::env::consts::EXE_SUFFIX))
+        self.program_dir().join(self.sources.kind.server())
+    }
+
+    /// Where this part's model files are kept.
+    fn repo_dir(&self) -> PathBuf {
+        self.models_dir().join(format!("models--{}", self.sources.repo.replace('/', "--")))
     }
 
     fn models_dir(&self) -> PathBuf {
@@ -175,7 +255,7 @@ impl DeviceSound {
     }
 
     fn model_path(&self, file: &RepoFile) -> PathBuf {
-        self.models_dir().join(format!("models--{}", self.sources.repo.replace('/', "--"))).join("snapshots").join("main").join(&file.path)
+        self.repo_dir().join("snapshots").join("main").join(&file.path)
     }
 
     /// Whether the program and the model are all here. Sizes are checked, not hashes: each was checked on arrival.
@@ -197,7 +277,7 @@ impl DeviceSound {
             "done": self.program_progress.done() + self.model_progress.done(),
             "total": self.sources.bytes(),
             "bytes": self.sources.bytes(),
-            "needs": NEEDS,
+            "needs": self.sources.kind.needs(),
             "backend": self.sources.backend.label(),
             "available": self.available(),
         });
@@ -210,7 +290,7 @@ impl DeviceSound {
 
     fn set(&self, state: State) {
         *lock(&self.state) = state;
-        (self.emit)(EVENT, self.status());
+        (self.emit)(self.sources.kind.event(), self.status());
     }
 
     /// Downloads the program and the model on a thread of its own; the window follows `mobius:sound-device`. Asked
@@ -264,7 +344,7 @@ impl DeviceSound {
         // The program and its runtime: small beside the model, so fetched whole each time and unpacked into a folder
         // that is only put in place once complete.
         if !self.server_path().is_file() {
-            let staging = self.dir.join(format!("{VERSION}-{}.part", sources.backend.id()));
+            let staging = self.dir.join(format!("{VERSION}-{}-{}.part", sources.backend.id(), sources.kind.what()));
             let _ = std::fs::remove_dir_all(&staging);
             std::fs::create_dir_all(&staging).map_err(keep)?;
             for (asset, into) in std::iter::once((&program, staging.clone())).chain(sources.runtime.iter().map(|r| (r, staging.join("moss")))) {
@@ -276,36 +356,50 @@ impl DeviceSound {
                     return Err(net(e));
                 }
             }
-            let _ = std::fs::remove_dir_all(self.program_dir());
-            std::fs::rename(&staging, self.program_dir()).map_err(keep)?;
+            // Set up for the other part meanwhile: that copy is the same program, so this one goes.
+            if self.server_path().is_file() {
+                let _ = std::fs::remove_dir_all(&staging);
+            } else {
+                let _ = std::fs::remove_dir_all(self.program_dir());
+                std::fs::rename(&staging, self.program_dir()).map_err(keep)?;
+            }
             #[cfg(unix)]
             {
                 use std::os::unix::fs::PermissionsExt;
                 let _ = std::fs::set_permissions(self.server_path(), std::fs::Permissions::from_mode(0o755));
             }
             if !self.server_path().is_file() {
-                return Err(("The sound add-on arrived without its server.".into(), false));
+                return Err((format!("The sound add-on arrived without its {} server.", sources.kind.what()), false));
             }
         }
         let hub = HubClient::new(&sources.hub).map_err(|e| (e.to_string(), false))?;
         download(&hub, &sources.repo, &sources.models, &self.models_dir(), &self.model_progress, &self.cancel, &Options::default()).map_err(|e| match e {
-            mobius_runtime::download::DownloadError::Network(_) => ("Mobius couldn't reach Hugging Face to download the sound model. Check the connection and try again; it carries on where it stopped.".to_owned(), true),
+            mobius_runtime::download::DownloadError::Network(_) => (format!("Mobius couldn't reach Hugging Face to download the {} model. Check the connection and try again; it carries on where it stopped.", sources.kind.what()), true),
             mobius_runtime::download::DownloadError::Cancelled => ("The download was stopped. It carries on where it stopped next time.".to_owned(), false),
-            other => (format!("The sound model could not be downloaded: {other}."), false),
+            other => (format!("The {} model could not be downloaded: {other}.", sources.kind.what()), false),
         })?;
         Ok(())
     }
 
-    /// Takes the add-on and its model off this computer.
+    /// Takes this part's model off this computer, and the program with it when no other part's model is left.
     pub fn remove(&self) -> Value {
         if self.busy.load(Ordering::Acquire) {
             return failed("Wait for the download to finish, or stop it, first.");
         }
         self.stop();
-        match std::fs::remove_dir_all(&self.dir) {
-            Ok(()) => {}
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-            Err(e) => return failed(format!("The sound add-on could not be removed: {e}")),
+        let gone = |path: &Path| match std::fs::remove_dir_all(path) {
+            Ok(()) => Ok(()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(e) => Err(failed(format!("The sound add-on could not be removed: {e}"))),
+        };
+        if let Err(e) = gone(&self.repo_dir()) {
+            return e;
+        }
+        let others = std::fs::read_dir(self.models_dir()).map(|d| d.flatten().any(|e| e.file_name().to_string_lossy().starts_with("models--"))).unwrap_or(false);
+        if !others {
+            if let Err(e) = gone(&self.dir) {
+                return e;
+            }
         }
         self.set(State::Absent);
         json!({ "ok": true })
@@ -341,12 +435,25 @@ impl DeviceSound {
 
     fn start(&self) -> Result<Server, String> {
         let port = std::net::TcpListener::bind("127.0.0.1:0").and_then(|l| l.local_addr()).map(|a| a.port()).map_err(|e| format!("No port for the sound server: {e}"))?;
-        let log = std::fs::File::create(self.dir.join("sound.log")).map_err(|e| format!("Mobius could not start the sound server: {e}"))?;
-        let model = self.sources.models.iter().find(|f| f.path == MODEL).or_else(|| self.sources.models.first()).ok_or("The sound model isn't here.")?;
+        let log_name = format!("{}.log", self.sources.kind.what());
+        let log = std::fs::File::create(self.dir.join(&log_name)).map_err(|e| format!("Mobius could not start the {} server: {e}", self.sources.kind.what()))?;
         let mut command = Command::new(self.server_path());
+        match self.sources.kind {
+            Kind::Sound => {
+                let model = self.sources.models.iter().find(|f| f.path == MODEL).or_else(|| self.sources.models.first()).ok_or("The sound model isn't here.")?;
+                command.arg("--model").arg(self.model_path(model));
+            }
+            Kind::Loop => {
+                command.arg("--models").arg(self.repo_dir().join("snapshots").join("main"));
+                // The CUDA runtime is unpacked beside moss-tts-server; ace-server finds it on the path.
+                let moss = self.program_dir().join("moss");
+                let path = std::env::var_os("PATH").unwrap_or_default();
+                if let Ok(joined) = std::env::join_paths(std::iter::once(moss).chain(std::env::split_paths(&path))) {
+                    command.env("PATH", joined);
+                }
+            }
+        }
         command
-            .arg("--model")
-            .arg(self.model_path(model))
             .args(["--host", "127.0.0.1", "--port", &port.to_string()])
             .current_dir(self.server_path().parent().unwrap_or(&self.dir))
             .stdin(Stdio::null())
@@ -363,15 +470,20 @@ impl DeviceSound {
         let deadline = Instant::now() + START_WITHIN;
         loop {
             if let Ok(Some(status)) = child.try_wait() {
-                return Err(format!("The sound server stopped as it started ({status}). Its log is in {}.", self.dir.join("sound.log").display()));
+                return Err(format!("The {} server stopped as it started ({status}). Its log is in {}.", self.sources.kind.what(), self.dir.join(log_name).display()));
             }
-            if http.get(&format!("{url}/health")).call().is_ok_and(|r| r.status().as_u16() == 200) {
+            // moss-tts-server says it is ready at /health; ace-server is ready once it answers at all.
+            let up = match self.sources.kind {
+                Kind::Sound => http.get(&format!("{url}/health")).call().is_ok_and(|r| r.status().as_u16() == 200),
+                Kind::Loop => http.get(&format!("{url}/")).call().is_ok(),
+            };
+            if up {
                 break;
             }
             if Instant::now() > deadline {
                 let _ = child.kill();
                 let _ = child.wait();
-                return Err("The sound model took too long to load, so it was stopped.".into());
+                return Err(format!("The {} model took too long to load, so it was stopped.", self.sources.kind.what()));
             }
             std::thread::sleep(Duration::from_millis(250));
         }
@@ -419,6 +531,18 @@ pub fn address(device: &DeviceSound, preference: &str) -> Result<String, String>
     match device.url() {
         Some(url) => url,
         None => Ok(crate::sound_make::address(preference)),
+    }
+}
+
+/// Where Make sends its loops: the stand-in when one is set (tests), Mobius's own loop server when it's set up,
+/// otherwise the address in Preferences.
+pub fn loop_address(device: &DeviceSound, preference: &str) -> Result<String, String> {
+    if std::env::var("MOBIUS_LOOP_URL").is_ok_and(|u| !u.is_empty()) {
+        return Ok(crate::sound_loop::address(preference));
+    }
+    match device.url() {
+        Some(url) => url,
+        None => Ok(crate::sound_loop::address(preference)),
     }
 }
 
@@ -492,7 +616,7 @@ mod tests {
     #[test]
     fn nothing_is_offered_until_a_build_is_published_for_this_computer() {
         let dir = tempfile::tempdir().unwrap();
-        let sources = Sources { backend: Backend::Vulkan, program: None, runtime: None, hub: "http://127.0.0.1:9".into(), repo: "a/b".into(), models: vec![] };
+        let sources = Sources { kind: Kind::Sound, backend: Backend::Vulkan, program: None, runtime: None, hub: "http://127.0.0.1:9".into(), repo: "a/b".into(), models: vec![] };
         let sound = Arc::new(DeviceSound::serving(dir.path().join("sound"), quiet(), sources));
         assert_eq!(sound.status()["available"], false);
         assert!(sound.setup()["message"].as_str().unwrap().contains("isn't available"));
@@ -513,6 +637,7 @@ mod tests {
         ]);
         let asset = |name: &str, path: &str, bytes: &[u8]| Asset { name: name.into(), url: format!("{base}{path}"), size: bytes.len() as u64, sha256: sha(bytes) };
         let sources = Sources {
+            kind: Kind::Sound,
             backend: Backend::Cuda12,
             program: Some(asset("mobius-sound.zip", "/release/mobius-sound.zip", &program)),
             runtime: Some(asset("cudart.zip", "/cuda/cudart.zip", &runtime)),
@@ -548,5 +673,62 @@ mod tests {
         }
         assert_eq!(sound.status()["state"], "failed");
         assert!(!dir.path().join("sound/0.1.0-cuda-12").exists());
+    }
+
+    #[test]
+    fn the_loop_models_are_pinned_and_sum_to_the_size_the_design_states() {
+        let loops = Sources::pinned_loops();
+        assert_eq!(loops.kind, Kind::Loop);
+        assert_eq!(loops.repo, LOOP_REPO);
+        let total: u64 = loops.models.iter().map(|f| f.size).sum();
+        assert!((4_000_000_000..5_000_000_000).contains(&total), "{total}");
+        assert!(loops.models.iter().all(|f| f.sha256.as_ref().is_some_and(|h| h.len() == 64)));
+        assert!(Kind::Loop.server().starts_with("ace/ace-server"));
+    }
+
+    #[test]
+    fn loops_share_the_program_with_sounds_and_each_goes_alone_on_remove() {
+        let program = zip_of(&[
+            (format!("moss/moss-tts-server{}", std::env::consts::EXE_SUFFIX).as_str(), b"#!/bin/sh\n"),
+            (format!("ace/ace-server{}", std::env::consts::EXE_SUFFIX).as_str(), b"#!/bin/sh\n"),
+        ]);
+        let (sfx, dit) = (b"GGUF sfx".to_vec(), b"GGUF dit".to_vec());
+        let base = serve(vec![
+            ("/release/mobius-sound.zip".into(), program.clone()),
+            ("/someone/sfx/resolve/main/moss-soundeffect-2.0.gguf".into(), sfx.clone()),
+            ("/someone/ace/resolve/main/acestep-v15-turbo-Q8_0.gguf".into(), dit.clone()),
+        ]);
+        let zip = Asset { name: "mobius-sound.zip".into(), url: format!("{base}/release/mobius-sound.zip"), size: program.len() as u64, sha256: sha(&program) };
+        let file = |path: &str, bytes: &[u8]| RepoFile { path: path.into(), size: bytes.len() as u64, sha256: Some(sha(bytes)) };
+        let sounds = Sources { kind: Kind::Sound, backend: Backend::Vulkan, program: Some(zip.clone()), runtime: None, hub: base.clone(), repo: "someone/sfx".into(), models: vec![file(MODEL, &sfx)] };
+        let loops = Sources { kind: Kind::Loop, repo: "someone/ace".into(), models: vec![file("acestep-v15-turbo-Q8_0.gguf", &dit)], ..sounds.clone() };
+        let dir = tempfile::tempdir().unwrap();
+        let events = Arc::new(Mutex::new(Vec::<String>::new()));
+        let heard = events.clone();
+        let emit: crate::bridge::Emit = Arc::new(move |name: &str, _: Value| heard.lock().unwrap().push(name.to_owned()));
+        let wait = |d: &DeviceSound| {
+            let deadline = Instant::now() + Duration::from_secs(20);
+            while d.busy.load(Ordering::Acquire) && Instant::now() < deadline {
+                std::thread::sleep(Duration::from_millis(20));
+            }
+        };
+        let sound = Arc::new(DeviceSound::serving(dir.path().join("sound"), quiet(), sounds));
+        let looping = Arc::new(DeviceSound::serving(dir.path().join("sound"), emit, loops));
+        assert_eq!(looping.status()["needs"], LOOP_NEEDS);
+        sound.setup();
+        wait(&sound);
+        assert_eq!(sound.status()["state"], "ready", "{}", sound.status());
+        // The program is here already: loops fetch only their model.
+        assert_eq!(looping.status()["state"], "absent");
+        looping.setup();
+        wait(&looping);
+        assert_eq!(looping.status()["state"], "ready", "{}", looping.status());
+        assert!(events.lock().unwrap().iter().all(|e| e == "mobius:loop-device"));
+        // Loops go alone; sounds stay. Then sounds go, and the program with them.
+        assert!(looping.remove()["ok"].as_bool().unwrap());
+        assert_eq!(looping.status()["state"], "absent");
+        assert_eq!(sound.status()["state"], "ready");
+        assert!(sound.remove()["ok"].as_bool().unwrap());
+        assert!(!dir.path().join("sound").exists());
     }
 }

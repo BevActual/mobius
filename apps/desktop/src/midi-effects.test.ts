@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { keyScale, newMidiEffect, readMidiEffects, scaleNameOf, SCALES } from './midi-effects';
+import { followKey, keyScale, newMidiEffect, readMidiEffects, scaleNameOf, SCALES } from './midi-effects';
 import { parseSong, writeSong, type Song, type Track } from './song-format';
 import { dropLibraryItem, libraryItem } from './studio-device-drops';
 
@@ -42,5 +42,34 @@ describe('MIDI effects', () => {
     const id = dropLibraryItem(song, libraryItem('midi:pitch')!, 'b');
     expect(song.tracks.find((t) => t.id === id)).toMatchObject({ name: 'Pitch', midiFx: [{ kind: 'pitch' }] });
     expect(song.tracks.find((t) => t.id === id)!.kind).toBeUndefined();
+  });
+});
+
+describe('MIDI effects following the song key', () => {
+  it('keep a Scale in the key, give Pitch and Random its scale to step through, and drop it when they stop following', () => {
+    const fx = readMidiEffects([
+      { kind: 'scale', base: 0, notes: [0, 2, 4, 5, 7, 9, 11], follow: true },
+      { kind: 'pitch', pitch: 2, follow: true },
+      { kind: 'random', chance: 1, scale: { base: 3, notes: [0] } },
+    ])!;
+    expect(followKey(fx, 'A minor')).toBe(true);
+    expect(fx[0]).toMatchObject({ base: 9, notes: [0, 2, 3, 5, 7, 8, 10], follow: true });
+    expect(fx[1]).toMatchObject({ scale: { base: 9, notes: [0, 2, 3, 5, 7, 8, 10] } });
+    // Random doesn't follow, so any scale it was saved with goes.
+    expect(fx[2]).not.toHaveProperty('scale');
+    expect(followKey(fx, 'A minor')).toBe(false);
+  });
+
+  it('take the song key when the song is read, so a key changed in the file reaches them', () => {
+    const text = JSON.stringify({ version: 2, tempo: 120, key: 'D major', bars: 4, tracks: [{ id: 't1', name: 'Keys', instrument: 'piano', volume: 0.8, clips: [], midiFx: [{ kind: 'scale', base: 0, follow: true }, { kind: 'pitch', pitch: 1, follow: true }] }] });
+    const r = parseSong(text);
+    if ('error' in r) throw new Error(r.error);
+    const [scale, pitch] = r.song.tracks[0]!.midiFx!;
+    expect(scale).toMatchObject({ base: 2, follow: true });
+    expect(pitch).toMatchObject({ follow: true, scale: { base: 2 } });
+    // Written and read again, it still follows.
+    const again = parseSong(writeSong(r.song));
+    if ('error' in again) throw new Error(again.error);
+    expect(again.song.tracks[0]!.midiFx![1]).toMatchObject({ follow: true });
   });
 });
