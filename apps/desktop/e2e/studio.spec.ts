@@ -1851,6 +1851,36 @@ test('Capture turns what was just played, without recording, into a clip: in Arr
   await expect.poll(() => (saved().tracks[0] as unknown as { slots?: ({ notes: { pitch: number }[] } | null)[] }).slots?.some((c) => c?.notes.some((n) => n.pitch === 64)) ?? false).toBe(false);
 });
 
+test('the notes editor shows another track’s notes beside the chosen one’s, and a press on one edits that track (multi-clip editing)', async () => {
+  fs.writeFileSync(file(), JSON.stringify({ ...SONG, tracks: [...SONG.tracks, BASS] }));
+  await start();
+  await resizeWindow(mobius!.app, 1600, 900);
+  await shell().getByRole('button', { name: 'Tracks', exact: true }).click();
+  await shell().getByRole('menuitemcheckbox', { name: 'Bass' }).or(shell().getByRole('menuitem', { name: 'Bass' })).click();
+  const roll = shell().getByRole('grid', { name: 'Notes of Keys' });
+  const bassNotes = roll.getByRole('button', { name: /^Bass: A2 at beat/ });
+  await expect(bassNotes).toHaveCount(4);
+  // Focus greys them; N turns it off, so they show in Bass's colour.
+  await expect(roll).toHaveAttribute('data-focus', 'true');
+  await roll.focus();
+  await shell().keyboard.press('n');
+  await expect(roll).not.toHaveAttribute('data-focus', 'true');
+  // The Keys notes are still the ones edited: their own notes, not Bass's.
+  await expect(roll.getByRole('button', { name: /^A3 at beat 1/ })).toHaveCount(1);
+  // A press on a Bass note edits Bass; Keys stays in view.
+  await bassNotes.first().dispatchEvent('pointerdown');
+  const bass = shell().getByRole('grid', { name: 'Notes of Bass' });
+  await expect(bass).toBeVisible();
+  await expect(bass.getByRole('button', { name: /^Keys: / })).toHaveCount(2);
+  const bar = shell().getByRole('group', { name: 'Tracks shown' });
+  await expect(bar.getByRole('button', { name: 'Keys', exact: true })).toBeVisible();
+  // Its bar goes back to Keys; × stops showing a track.
+  await bar.getByRole('button', { name: 'Keys', exact: true }).click();
+  await expect(shell().getByRole('grid', { name: 'Notes of Keys' })).toBeVisible();
+  await shell().getByRole('group', { name: 'Tracks shown' }).getByRole('button', { name: 'Stop showing Bass' }).click();
+  await expect(shell().getByRole('group', { name: 'Tracks shown' })).toHaveCount(0);
+});
+
 test('an audio clip in the Detail panel: Warp, its mode, and a Pitch heard only in a mode that keeps pitch', async () => {
   const take = { id: 'a1', start: 0, length: 4, name: 'Take', notes: [], audio: { file: 'Samples/take.wav' } };
   const VOX = { id: 't2', name: 'Vox', kind: 'audio', instrument: 'piano', volume: 0.8, pan: 0, muted: false, solo: false, color: 'teal', clips: [take] };

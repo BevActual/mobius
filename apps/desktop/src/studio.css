@@ -684,6 +684,17 @@
 .studio-plugin-vendor { margin: 0; font-size: var(--fs-sm); color: var(--muted); }
 .studio-plugin-note { display: flex; align-items: center; gap: var(--sp-2); margin: 0; font-size: var(--fs-sm); color: var(--muted); }
 
+/* Multi-clip editing (Live 12, 10.8): a bar per track shown, in its colour, and the other tracks' notes in the roll. */
+.studio-multi { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1); padding: var(--sp-1) var(--sp-2); border-bottom: var(--hairline-w) solid var(--line-soft); }
+.studio-multi-item { display: inline-flex; align-items: center; }
+.studio-multi-bar { display: inline-flex; align-items: center; height: 20px; padding: 0 var(--sp-2); border: var(--hairline-w) solid var(--line); border-left: 3px solid var(--oc); border-radius: var(--radius-small); background: var(--paper); color: var(--muted); font-size: var(--fs-xs); cursor: pointer; }
+.studio-multi-bar[data-editing] { color: var(--ink); background: var(--sel); cursor: default; }
+.studio-multi-close { height: 20px; padding: 0 var(--sp-1); border: 0; background: none; color: var(--faint); cursor: pointer; }
+.studio-multi-close:hover { color: var(--ink); }
+.studio-note[data-other] { background: var(--oc); opacity: 0.45; cursor: pointer; box-shadow: none; }
+.studio-roll[data-focus] .studio-note[data-other] { background: var(--faint); opacity: 0.4; }
+.studio-roll[data-focus] .studio-note[data-other]:hover { background: var(--oc); opacity: 0.6; }
+
 /* A slicing sampler (Live 12, 36.8.3): its controls, and the sample with a mark where each slice starts. */
 .studio-slices { display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; }
 .studio-slices-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--sp-2); }
