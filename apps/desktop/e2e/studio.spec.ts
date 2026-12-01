@@ -1571,6 +1571,31 @@ test('the Transform menu arpeggiates a chord and strums it, each undone', async 
   await expect.poll(() => saved().tracks[0]!.notes.map((n) => [n.pitch, n.start > 0, n.start + n.length])).toEqual([[57, false, 4], [60, true, 4]]);
 });
 
+test('Transform settings change the notes as they move: Chop in parts is cancelled, a flam is kept', async () => {
+  await start();
+  const notes = () => saved().tracks[0]!.notes.map((n) => `${n.pitch}@${n.start}+${n.length}`).sort();
+  await shell().getByRole('toolbar', { name: 'Notes' }).getByRole('button', { name: 'Transform' }).click();
+  await shell().getByRole('menu', { name: 'Transform' }).getByRole('menuitem', { name: /^Transform settings/ }).click();
+  const panel = shell().getByRole('region', { name: 'Transform' });
+  // Chop by parts: each 4-beat note cut into four, heard straight away.
+  await panel.getByRole('combobox', { name: 'Tool' }).click();
+  await shell().getByRole('option', { name: 'Chop', exact: true }).click();
+  await panel.getByRole('radio', { name: 'Parts' }).click();
+  await expect.poll(() => saved().tracks[0]!.notes.length).toBe(8);
+  await panel.getByRole('button', { name: 'Cancel' }).click();
+  await expect(panel).toBeHidden();
+  await expect.poll(notes).toEqual(['57@0+4', '60@0+4']);
+  // Ornament: at the start of the song a flam goes on the beat, and Apply keeps it.
+  await shell().getByRole('toolbar', { name: 'Notes' }).getByRole('button', { name: 'Transform' }).click();
+  await shell().getByRole('menu', { name: 'Transform' }).getByRole('menuitem', { name: /^Transform settings/ }).click();
+  await panel.getByRole('combobox', { name: 'Tool' }).click();
+  await shell().getByRole('option', { name: 'Ornament', exact: true }).click();
+  await expect.poll(() => saved().tracks[0]!.notes.length).toBe(4);
+  await panel.getByRole('button', { name: 'Apply' }).click();
+  await expect(panel).toBeHidden();
+  expect(saved().tracks[0]!.notes.filter((n) => n.start > 0).map((n) => n.pitch).sort()).toEqual([57, 60]);
+});
+
 test('Generate writes notes with a generator as its settings move, Cancel puts them back, Apply keeps them', async () => {
   await start();
   const notes = () => saved().tracks[0]!.notes.map((n) => `${n.pitch}@${n.start}+${n.length}`).sort();
