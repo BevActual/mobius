@@ -1682,6 +1682,31 @@ test('the Transform menu arpeggiates a chord and strums it, each undone', async 
   await expect.poll(() => saved().tracks[0]!.notes.map((n) => [n.pitch, n.start > 0, n.start + n.length])).toEqual([[57, false, 4], [60, true, 4]]);
 });
 
+test('Transform settings change the notes as they move: Chop in parts is cancelled, a flam is kept', async () => {
+  await start();
+  const notes = () => saved().tracks[0]!.notes.map((n) => `${n.pitch}@${n.start}+${n.length}`).sort();
+  await shell().getByRole('toolbar', { name: 'Notes' }).getByRole('button', { name: 'Transform' }).click();
+  await shell().getByRole('menu', { name: 'Transform' }).getByRole('menuitem', { name: /^Transform settings/ }).click();
+  const panel = shell().getByRole('region', { name: 'Transform' });
+  // Chop by parts: each 4-beat note cut into four, heard straight away.
+  await panel.getByRole('combobox', { name: 'Tool' }).click();
+  await shell().getByRole('option', { name: 'Chop', exact: true }).click();
+  await panel.getByRole('radio', { name: 'Parts' }).click();
+  await expect.poll(() => saved().tracks[0]!.notes.length).toBe(8);
+  await panel.getByRole('button', { name: 'Cancel' }).click();
+  await expect(panel).toBeHidden();
+  await expect.poll(notes).toEqual(['57@0+4', '60@0+4']);
+  // Ornament: at the start of the song a flam goes on the beat, and Apply keeps it.
+  await shell().getByRole('toolbar', { name: 'Notes' }).getByRole('button', { name: 'Transform' }).click();
+  await shell().getByRole('menu', { name: 'Transform' }).getByRole('menuitem', { name: /^Transform settings/ }).click();
+  await panel.getByRole('combobox', { name: 'Tool' }).click();
+  await shell().getByRole('option', { name: 'Ornament', exact: true }).click();
+  await expect.poll(() => saved().tracks[0]!.notes.length).toBe(4);
+  await panel.getByRole('button', { name: 'Apply' }).click();
+  await expect(panel).toBeHidden();
+  expect(saved().tracks[0]!.notes.filter((n) => n.start > 0).map((n) => n.pitch).sort()).toEqual([57, 60]);
+});
+
 test('Generate writes notes with a generator as its settings move, Cancel puts them back, Apply keeps them', async () => {
   await start();
   const notes = () => saved().tracks[0]!.notes.map((n) => `${n.pitch}@${n.start}+${n.length}`).sort();
@@ -2821,6 +2846,79 @@ test('Make makes a loop in the song’s tempo, key and signature, cut to exactly
   }
 });
 
+test('Make puts a part in the arrangement for Keep or Discard, and carries an audio clip on (Extend)', async () => {
+  // A stand-in ace-server: a part is planned (/lm) then rendered (/synth); Extend sends the clip's sound with a repaint
+  // request as a form, and gets the whole sound back, as long as the stretch reaches.
+  const rendered: Record<string, unknown>[] = [];
+  let lastLength = 10;
+  const server = http.createServer((req, res) => {
+    const chunks: Buffer[] = [];
+    req.on('data', (c: Buffer) => chunks.push(c));
+    req.on('end', () => {
+      const url = req.url ?? '';
+      const body = Buffer.concat(chunks).toString('latin1');
+      if (req.method === 'POST' && url === '/lm') { res.writeHead(200, { 'Content-Type': 'application/json' }).end('{"id":"l1"}'); lastLength = Number((JSON.parse(body) as { duration: number }).duration); return; }
+      if (url.startsWith('/job?id=l') && url.endsWith('&result=1')) { res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify([{ caption: 'x', audio_codes: '1' }])); return; }
+      if (req.method === 'POST' && url === '/synth') {
+        const form = /name="request"[^]*?\r\n\r\n(\{[^]*?\})\r\n--/.exec(body);
+        const request = (form ? JSON.parse(form[1]!) : JSON.parse(body)) as Record<string, unknown>;
+        rendered.push({ ...request, form: !!form, audio: body.includes('name="audio"') });
+        if (form) lastLength = Number(request.repainting_end);
+        res.writeHead(200, { 'Content-Type': 'application/json' }).end(`{"id":"s${rendered.length}"}`);
+        return;
+      }
+      if (url.startsWith('/job?id=s') && url.endsWith('&result=1')) { res.writeHead(200, { 'Content-Type': 'audio/wav' }).end(wav(lastLength)); return; }
+      if (url.startsWith('/job?id=')) { res.writeHead(200, { 'Content-Type': 'application/json' }).end('{"status":"done"}'); return; }
+      res.writeHead(404).end('no');
+    });
+  });
+  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+  moreEnv = { MOBIUS_LOOP_URL: `http://127.0.0.1:${(server.address() as { port: number }).port}` };
+  try {
+    await start();
+    const tracks = () => saved().tracks as unknown as { id: string; kind?: string; clips: { id: string; start: number; length: number; audio?: { file: string } }[] }[];
+    const before = tracks().length;
+    const lib = shell().locator('.studio-library');
+    await lib.getByRole('navigation', { name: 'Places' }).getByRole('button', { name: 'Make a sound from words' }).click();
+    await lib.getByRole('radiogroup', { name: 'Make' }).getByRole('radio', { name: 'Part' }).click();
+    const form = lib.getByRole('form', { name: 'Make a part' });
+    await form.getByRole('textbox', { name: 'Describe the part' }).fill('slow string swell');
+    await expect(form.getByTestId('make-where')).toContainText('on a new audio track');
+    await form.getByRole('button', { name: 'Make' }).click();
+    // A new audio track with the part on it, offered for Keep or Discard.
+    await expect.poll(() => tracks().length).toBe(before + 1);
+    const part = () => tracks().at(-1)!;
+    expect(part().kind).toBe('audio');
+    expect(part().clips[0]!.audio!.file).toBe('Samples/Made/slow string swell.wav');
+    const bar = shell().getByRole('group', { name: 'A change Mobius made' });
+    await expect(bar).toContainText('Mobius made a part');
+    await bar.getByRole('button', { name: 'Discard' }).click();
+    await expect.poll(() => tracks().length).toBe(before);
+    // Made again (the next take, as the seed moved on) and kept.
+    await form.getByRole('button', { name: 'Make' }).click();
+    await expect.poll(() => tracks().length).toBe(before + 1);
+    await bar.getByRole('button', { name: 'Keep' }).click();
+    await expect(bar).toBeHidden();
+    // Extend: the part's clip, opened in Arrange, carried on two bars.
+    const length = part().clips[0]!.length;
+    await shell().locator('.studio-lane .studio-clip').last().dblclick();
+    await lib.getByRole('radiogroup', { name: 'Make' }).getByRole('radio', { name: 'Clip' }).click();
+    const clipForm = lib.getByRole('form', { name: 'Change a clip' });
+    await clipForm.getByRole('radiogroup', { name: 'Do' }).getByRole('radio', { name: 'Extend' }).click();
+    await clipForm.getByRole('spinbutton', { name: 'Bars more' }).press('ArrowDown');
+    await clipForm.getByRole('spinbutton', { name: 'Bars more' }).press('ArrowDown');
+    await expect(clipForm.getByTestId('make-where')).toContainText('carried on 2 bars');
+    await clipForm.getByRole('button', { name: 'Make' }).click();
+    await expect.poll(() => part().clips[0]!.audio!.file).toBe('Samples/Made/slow string swell 2 extended.wav');
+    expect(part().clips[0]!.length).toBe(length + 8);
+    const extend = rendered.at(-1)!;
+    expect([extend.form, extend.audio, extend.task_type]).toEqual([true, true, 'repaint']);
+    expect(Number(extend.repainting_end)).toBeGreaterThan(Number(extend.repainting_start));
+  } finally {
+    server.close();
+  }
+});
+
 test('MIDI Map learns a control for a setting, then the control moves it through Min and Max', async () => {
   await start();
   await resizeWindow(mobius!.app, 1600, 900);
@@ -2901,6 +2999,31 @@ test('a plug-in on this computer goes in a chain as a device with its parameters
   await expect(again.locator('.studio-plugin-note')).toContainText('Not installed here');
   await expect(again.getByRole('slider', { name: 'Volume' })).toBeVisible();
   expect(fx()!.params['1']).toBe(kept.params['1']);
+  fs.rmSync(folder, { recursive: true, force: true });
+});
+
+test('a plug-in’s own window opens from its device, and a knob turned in it moves the device’s knob (plug-in editor windows)', async () => {
+  test.setTimeout(600_000);
+  const { exe, folder } = testPlugin();
+  moreEnv = { MOBIUS_PLUGINS_EXE: exe, CLAP_PATH: folder };
+  await start();
+  const device = await openDevice('Keys');
+  await device.getByRole('button', { name: 'Add effect' }).click();
+  await shell().getByRole('menuitem', { name: /^Mobius Test Gain/ }).click();
+  const block = device.locator('.studio-fx-plugin');
+  type Saved = { kind: string; params: Record<string, number> };
+  const fx = () => (saved().tracks[0] as unknown as { fx?: Saved[] }).fx?.find((e) => e.kind === 'plugin');
+  await expect.poll(() => fx()?.params['1']).toBe(1);
+  // The test plug-in's window turns its Volume to 25 % as it opens, as a person turning its own knob would.
+  await block.getByRole('button', { name: 'Open window' }).click();
+  await expect(block.getByRole('button', { name: 'Close window' })).toHaveAttribute('aria-pressed', 'true');
+  await expect.poll(() => fx()?.params['1']).toBe(0.25);
+  await expect(block.getByRole('slider', { name: 'Volume' })).toHaveAttribute('aria-valuenow', '0.25');
+  await block.getByRole('button', { name: 'Close window' }).click();
+  await expect(block.getByRole('button', { name: 'Open window' })).toHaveAttribute('aria-pressed', 'false');
+  // Windows keeps a loaded plug-in's file locked: the folder goes once Mobius, and its plug-in host, have stopped.
+  await mobius!.close({ keepUserData: true });
+  mobius = undefined;
   fs.rmSync(folder, { recursive: true, force: true });
 });
 
