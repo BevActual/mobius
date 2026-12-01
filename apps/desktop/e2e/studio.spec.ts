@@ -2583,7 +2583,7 @@ test('Export can write 16-bit WAV, FLAC or MP3 instead of 32-bit float, remember
   await exportMenu().getByRole('menuitem', { name: /^Export Main as MP3/ }).click();
   await expect(shell().getByRole('status').filter({ hasText: 'Exported “Night Drive.mp3” to Exports' })).toBeVisible({ timeout: 30_000 });
   const mp3 = fs.readFileSync(path.join(userData, 'workspace', 'Exports', 'Night Drive.mp3'));
-  expect([mp3[0], mp3[1] & 0xfe, mp3[2] >> 4]).toEqual([0xff, 0xfa, 14]);
+  expect([mp3.readUInt8(0), mp3.readUInt8(1) & 0xfe, mp3.readUInt8(2) >> 4]).toEqual([0xff, 0xfa, 14]);
   // About 40 KB a second at 320 kbps.
   expect(Math.abs(mp3.length - (16 * 60 / 112 + 2) * 40_000)).toBeLessThan(10_000);
 });
