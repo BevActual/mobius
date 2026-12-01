@@ -694,3 +694,13 @@
 .studio-note[data-other] { background: var(--oc); opacity: 0.45; cursor: pointer; box-shadow: none; }
 .studio-roll[data-focus] .studio-note[data-other] { background: var(--faint); opacity: 0.4; }
 .studio-roll[data-focus] .studio-note[data-other]:hover { background: var(--oc); opacity: 0.6; }
+
+/* A slicing sampler (Live 12, 36.8.3): its controls, and the sample with a mark where each slice starts. */
+.studio-slices { display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; }
+.studio-slices-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--sp-2); }
+.studio-slices-strip { position: relative; height: 56px; border: var(--hairline-w) solid var(--line); border-radius: var(--radius-small); color: var(--muted); overflow: hidden; }
+.studio-slices-strip svg { display: block; width: 100%; height: 100%; }
+.studio-slices-strip path { stroke: currentColor; stroke-width: 1; fill: none; vector-effect: non-scaling-stroke; }
+.studio-slice-mark { position: absolute; top: 0; bottom: 0; width: 0; border-left: var(--hairline-w) solid var(--ink); }
+.studio-slice-note { position: absolute; top: 1px; left: 2px; font-size: var(--fs-xs); font-family: var(--font-mono); color: var(--ink); white-space: nowrap; }
+.studio-slices-note { margin: 0; font-size: var(--fs-sm); color: var(--muted); }
