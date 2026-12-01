@@ -82,6 +82,15 @@ WebGPU-only today, so the GGML route is the one to build on.
    graphics card with 6 GB or more". Make starts `ace-server --models` on a free local port (the CUDA runtime beside
    `moss-tts-server` is on its path) and stops it after five idle minutes. Remove takes loops' models alone; the
    program goes with the last part. Still to do: true beat warping for a take whose tempo drifts.
-5. **Parts, Repaint and Extend**, then the Ask Mobius tools.
+5. **Parts, Repaint and Extend**, then the Ask Mobius tools. Make's choice is Sound | Loop | Part | Clip. A **part**
+   fills Arrange's time selection out to whole bars (or bars from the playhead's bar), made once through in the song's
+   time (`makeLoop` with `part: true`, up to 64 bars) and put on a new audio track. **Clip** works on the audio clip
+   open in Arrange: **Repaint** makes the time selection over it (or all of it) again and **Extend** carries it on a
+   number of bars. Both are one `POST /synth` to ace-server as a form, the request with `task_type: "repaint"`,
+   `repainting_start` and `repainting_end` in seconds of the clip's WAV (past its end for Extend), and the WAV as
+   `audio` (`sound_loop.rs` `rework`, bridge `music.reworkClip`). The whole sound comes back and is kept in
+   `Samples/Made` as "<name> repainted" or "<name> extended"; the clip plays it, longer by what was added, up to the
+   next clip. Everything Make puts in the arrangement is dashed with Keep and Discard until one is chosen
+   (`studio-make.ts`). A looped clip is not reworked.
 
 Launch listens to step 3 on Andrew's PC once it is merged. Nothing is installed there before he says so.

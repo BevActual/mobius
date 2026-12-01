@@ -1501,7 +1501,9 @@ export interface MobiusBridge {
     makeSound?(path: string, ask: { prompt: string; seconds: number; takes: number; seed: number }): Promise<{ ok: true; files: string[] } | { ok: false; message: string; setup?: boolean; files?: string[] }>;
     /** Music's Make place, loops: `takes` loops of `bars` in the song's tempo, key and signature from the loop server
      *  (`loopUrl`, ace-server with ACE-Step 1.5), each cut to exactly its bars and saved like sounds. */
-    makeLoop?(path: string, ask: { prompt: string; tempo: number; key: string; signature: readonly [number, number]; bars: number; takes: number; seed: number }): Promise<{ ok: true; files: string[] } | { ok: false; message: string; setup?: boolean; files?: string[] }>;
+    makeLoop?(path: string, ask: { prompt: string; tempo: number; key: string; signature: readonly [number, number]; bars: number; takes: number; seed: number; /** A part for the arrangement: made once through rather than as a loop (up to 64 bars). */ part?: boolean }): Promise<{ ok: true; files: string[] } | { ok: false; message: string; setup?: boolean; files?: string[] }>;
+    /** Make, on an audio clip: seconds `from` to `to` of its WAV made again from words (Repaint), or carried on past its end when `to` is past it (Extend), saved whole in Samples/Made. */
+    reworkClip?(path: string, ask: { prompt: string; tempo: number; key: string; signature: readonly [number, number]; file: string; from: number; to: number; seed: number }): Promise<{ ok: true; file: string; seconds: number; extended: boolean } | { ok: false; message: string; setup?: boolean }>;
     /** Making sounds on this computer: whether the sound program and model are here, and their download. */
     soundStatus?(): Promise<DeviceSoundStatus | { ok: false; message: string }>;
     /** Downloads the sound program and model, checked against their pinned SHA-256s; progress comes through `onSound`. */
