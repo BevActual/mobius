@@ -111,3 +111,14 @@ When one LFO or follower isn't enough ("the filter opens over eight bars while t
 - **cables**: from a part into another's input (several into one are added), or to a setting it moves: a cycle's `phase`, an adjust's `times` and `plus`, a smooth's `time`. No loops.
 - Recipe, **breathing filter:** cycle (rate 32, sine) → map (`fx:fx1:cutoff`, amount 1500); drift (rate 2) → adjust (times 0.3) → map (`pan`, amount 1).
 
+## Instrument devices: an instrument you design
+When none of the instruments makes the sound ("a two-operator bell", "a noisy pluck"), make the track's `instrument` `"device"` and give it `"device":{"name","about","for":"instrument","parts":[...],"cables":[...],"controls":[...]}`. Each note runs the parts on its own. It has one `output` and no input.
+- **parts**, at most 24:
+  - `osc`: `wave` sine|triangle|square|saw at the note's pitch, `octave` -3 to 3, `pitch` -48 to 48 semitones, `detune` -100 to 100 cents, `level` 0-1. What is cabled into it bends it (FM) by `fm` 0-8.
+  - `noise`: a hiss at `level` 0-1.
+  - `env`: up over `attack`, down to `sustain` 0-1 over `decay`, away over `release` once the key lifts (each 0-10 s); moves a setting by `depth` in its units. Cabled to a `gain` at 0 with depth 1 it is the note's loudness: without one the note plays flat out until it ends. The longest release is how long notes ring on.
+  - `lfo` (rate Hz, depth, shape), `gain`, `filter`, `drive`, `mix`, as in a sound device, once per note.
+- **cables**: sound from part to part, envelopes and LFOs only to settings: an osc's `pitch`, `detune`, `level`, `fm`; noise `level`; gain `gain`; filter `cutoff`, `resonance`, `gain`; an env's `depth`. No loops.
+- A new one is a saw through a low-pass filter, one envelope on its loudness and another opening the filter.
+- Recipe, **bell:** osc `mod` (sine, octave 2) → osc `car` (sine, fm 3) → gain (0) → output; env (attack 0, decay 1.5, sustain 0, release 1) → gain.gain.
+

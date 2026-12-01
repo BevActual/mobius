@@ -27,7 +27,7 @@ fn soft_limit(v: f64) -> f64 {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum FilterType {
+pub(crate) enum FilterType {
     LowPass,
     HighPass,
     BandPass,
@@ -47,10 +47,10 @@ enum Wave {
 }
 
 /// A biquad's coefficients, divided through by a0: b0, b1, b2, a1, a2.
-type Coefficients = [f64; 5];
+pub(crate) type Coefficients = [f64; 5];
 
 /// The Web Audio `BiquadFilterNode`'s coefficients (the Audio EQ Cookbook, Q in dB for low- and high-pass).
-fn biquad(kind: FilterType, freq: f64, q: f64, gain_db: f64, rate: f64) -> Coefficients {
+pub(crate) fn biquad(kind: FilterType, freq: f64, q: f64, gain_db: f64, rate: f64) -> Coefficients {
     let w0 = TAU * (freq / rate).clamp(1e-5, 0.4999);
     let (sin, cos) = w0.sin_cos();
     let a = 10f64.powf(gain_db / 40.0);
@@ -859,7 +859,12 @@ fn rms_db(energy: f64, n: usize) -> f64 {
 
 /// A filter's `type`, low-pass when it has none.
 fn filter_type(o: &Value) -> FilterType {
-    match o.get("type").and_then(Value::as_str).unwrap_or("lowpass") {
+    filter_named(o.get("type").and_then(Value::as_str).unwrap_or("lowpass"))
+}
+
+/// A filter type by its name in a device file, low-pass when it is not one.
+pub(crate) fn filter_named(name: &str) -> FilterType {
+    match name {
         "highpass" => FilterType::HighPass,
         "bandpass" => FilterType::BandPass,
         "lowshelf" => FilterType::LowShelf,

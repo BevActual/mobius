@@ -173,7 +173,7 @@ export function newPluginInstrument(track: string, found: FoundPlugin): Promise<
 export function putPluginInstrument(t: Track, instrument: PluginInstrument): void {
   t.kind = 'plugin';
   t.plugin = instrument;
-  delete t.stack; delete t.sound; delete t.kit; delete t.pads; delete t.string; delete t.mallet; delete t.electric; delete t.wavetable; delete t.sampler;
+  delete t.stack; delete t.sound; delete t.kit; delete t.pads; delete t.string; delete t.mallet; delete t.electric; delete t.wavetable; delete t.device; delete t.sampler;
 }
 
 /** Takes a plug-in instrument off `t`: it plays its own instrument again. */

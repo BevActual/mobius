@@ -997,6 +997,34 @@ test('a control device is built in the Workbench from the modulators: its map mo
   await expect(mods.getByText('Control Device')).toBeVisible();
 });
 
+test('an instrument device is built in the Workbench in place of the instrument: noise added and wired in, its knob shown on the track', async () => {
+  await start();
+  const device = await openDevice('Keys');
+  type Track = { instrument: string; device?: { for?: string; parts: { id: string; kind: string; cutoff?: number }[]; cables: [string, string][] } };
+  const track = () => saved().tracks[0] as Track;
+  await device.getByRole('button', { name: 'Swap instrument' }).click();
+  await shell().getByRole('menuitemcheckbox', { name: 'Instrument Device' }).click();
+  // It opens straight away: a saw through a filter and a gain, two envelopes moving them, and the parts for instruments only.
+  const bench = shell().getByRole('region', { name: 'Workbench: Instrument Device' });
+  await expect(bench).toBeVisible();
+  await expect.poll(() => track().instrument).toBe('device');
+  expect(track().device?.for).toBe('instrument');
+  await bench.getByRole('button', { name: 'Add part' }).click();
+  await expect(shell().getByRole('menuitem', { name: /^Delay/ })).toHaveCount(0);
+  await expect(shell().getByRole('menuitem', { name: /^Transpose/ })).toHaveCount(0);
+  await shell().getByRole('menuitem', { name: /^Noise/ }).click();
+  await bench.getByRole('button', { name: /^noise Out/ }).press('Enter');
+  await bench.getByRole('button', { name: /^tone In/ }).press('Enter');
+  await expect.poll(() => track().device?.cables).toContainEqual(['noise', 'tone']);
+  // Back on the track, the device's knobs stand in the instrument's place.
+  await bench.getByRole('button', { name: 'Back to devices' }).click();
+  const knob = device.getByRole('slider', { name: 'Cutoff' });
+  await expect(knob).toBeVisible();
+  await knob.focus();
+  await shell().keyboard.press('ArrowDown');
+  await expect.poll(() => track().device?.parts.find((p) => p.id === 'tone')?.cutoff).toBeLessThan(900);
+});
+
 test('a song with a device that breaks a rule says which, and is left as it is', async () => {
   const text = JSON.stringify({ ...SONG, tracks: [{ ...SONG.tracks[0], fx: [{ id: 'fx1', kind: 'device', device: { name: 'Loop', parts: [{ id: 'in', kind: 'input' }, { id: 'a', kind: 'gain' }, { id: 'b', kind: 'gain' }, { id: 'out', kind: 'output' }], cables: [['in', 'a'], ['a', 'b'], ['b', 'a'], ['b', 'out']] } }] }] });
   fs.writeFileSync(file(), text);

@@ -38,6 +38,8 @@ struct Lane {
     electric: Option<crate::electric::ElectricSound>,
     /// A wavetable track's settings.
     wavetable: Option<crate::wavetable::WavetableSound>,
+    /// An instrument device track's device.
+    patch: Option<std::sync::Arc<crate::patch::PatchSynth>>,
     instrument: Instrument,
     /// Its instrument stack's chains, which play its notes in place of its instrument when there are any.
     chains: Vec<InstrumentChain>,
@@ -666,7 +668,7 @@ impl Lane {
             return;
         }
         // A track with no sound of its own plays its instrument's own voices, as the window does.
-        let mut voice = Voice::for_note(self.instrument, self.sound.as_ref(), crate::voice::Models { string: self.string.as_ref(), mallet: self.mallet.as_ref(), electric: self.electric.as_ref(), wavetable: self.wavetable.as_ref() }, note.pitch, note.length * spb, note.velocity);
+        let mut voice = Voice::for_note(self.instrument, self.sound.as_ref(), crate::voice::Models { string: self.string.as_ref(), mallet: self.mallet.as_ref(), electric: self.electric.as_ref(), wavetable: self.wavetable.as_ref(), patch: self.patch.as_ref() }, note.pitch, note.length * spb, note.velocity);
         voice.add_to(&mut self.scratch[offset.min(frames)..frames], rate);
         if self.voices.len() >= MAX_VOICES {
             self.voices.remove(0);
@@ -1324,6 +1326,7 @@ impl Renderer {
                     mallet: t.mallet,
                     electric: t.electric,
                     wavetable: t.wavetable,
+                    patch: t.patch.clone(),
                     instrument: t.instrument,
                     chains: if is_frozen { Vec::new() } else { t.chains().to_vec() },
                     stacked: Vec::with_capacity(MAX_VOICES),

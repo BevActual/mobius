@@ -31,6 +31,7 @@ pub mod midi;
 pub mod midifx;
 pub mod notedev;
 pub mod param;
+pub mod patch;
 pub mod pitch;
 pub mod plugin;
 pub mod record;

@@ -12,6 +12,7 @@ export const PART_NAMES: Record<PartKindName, string> = {
   compressor: 'Compressor', reverb: 'Reverb', pan: 'Pan', mix: 'Mix',
   transpose: 'Transpose', velocity: 'Velocity', length: 'Length', later: 'Later', echo: 'Echo', chance: 'Chance', keep: 'Keep',
   scale: 'Scale', random: 'Random', wave: 'Wave',
+  osc: 'Oscillator', noise: 'Noise', env: 'Envelope',
   cycle: 'Cycle', steps: 'Steps', drift: 'Drift', follow: 'Follow', adjust: 'Adjust', smooth: 'Smooth', map: 'Map',
 };
 
@@ -63,7 +64,8 @@ export function benchPatch(device: Device): BenchPatch {
       kindName: own || part.id.toLowerCase() === name.toLowerCase() ? null : name,
       // A control device's parts carry control signals end to end.
       inputs: kind.inputs.map((id) => ({ id, label: words(id), kind: signal ? 'control' as const : 'audio' as const })),
-      outputs: !kind.sends ? [] : [{ id: 'out', label: part.kind === 'lfo' || part.kind === 'wave' ? 'Wave' : 'Out', kind: signal || part.kind === 'lfo' || part.kind === 'wave' ? 'control' as const : 'audio' as const }],
+      // An LFO's, a wave's and an envelope's movement goes to settings, so its way out is a control port.
+      outputs: !kind.sends ? [] : [{ id: 'out', label: part.kind === 'lfo' || part.kind === 'wave' ? 'Wave' : part.kind === 'env' ? 'Shape' : 'Out', kind: signal || part.kind === 'lfo' || part.kind === 'wave' || part.kind === 'env' ? 'control' as const : 'audio' as const }],
       settings,
     };
   });
