@@ -19,7 +19,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
-      REPOS: ilintar/moss-soundeffect-gguf
+      REPOS: ilintar/moss-soundeffect-gguf Serveurperso/ACE-Step-1.5-GGUF
     steps:
       - name: List each repository's files with their sizes and SHA-256s
         run: |
