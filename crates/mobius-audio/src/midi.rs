@@ -30,12 +30,17 @@ pub fn message(bytes: &[u8]) -> Option<Message> {
 }
 
 /// Plays what a keyboard sent, arriving `at`, through `keys`.
-#[cfg_attr(not(any(windows, target_os = "macos")), allow(dead_code))]
-fn play(keys: &crate::engine::Keys, bytes: &[u8], at: std::time::Instant) {
+pub(crate) fn play(keys: &crate::engine::Keys, bytes: &[u8], at: std::time::Instant) {
     // A note the engine has no room for is dropped: the next one has room again.
     let _ = match message(bytes) {
-        Some(Message::Press(pitch, velocity)) => keys.press(pitch, velocity, at),
-        Some(Message::Lift(pitch)) => keys.lift(pitch, at),
+        Some(Message::Press(pitch, velocity)) => {
+            keys.noted(pitch, velocity);
+            keys.press(pitch, velocity, at)
+        }
+        Some(Message::Lift(pitch)) => {
+            keys.noted(pitch, 0.0);
+            keys.lift(pitch, at)
+        }
         Some(Message::Control(channel, number, value)) => {
             keys.control(channel, number, value);
             Ok(())
@@ -123,6 +128,18 @@ mod tests {
         assert_eq!(message(&[0xB3, 74, 127]), Some(Message::Control(3, 74, 127)));
         assert_eq!(message(&[0xE0, 0, 64]), None);
         assert_eq!(message(&[0x90, 60]), None);
+    }
+
+    #[test]
+    fn each_note_played_is_passed_on_for_capture() {
+        let engine = Engine::silent();
+        let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let into = seen.clone();
+        engine.on_note(std::sync::Arc::new(move |p, v| into.lock().unwrap().push((p, v))));
+        engine.keyboard(&[0x90, 60, 127]);
+        engine.keyboard(&[0x80, 60, 0]);
+        engine.keyboard(&[0xB0, 7, 1]);
+        assert_eq!(*seen.lock().unwrap(), vec![(60, 1.0), (60, 0.0)]);
     }
 
     #[test]

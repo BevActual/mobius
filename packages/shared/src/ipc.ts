@@ -1508,6 +1508,10 @@ export interface MobiusBridge {
     control?(channel: number, number: number, value: number): Promise<{ ok: true } | NotesFailure>;
     /** Each control change (knob, fader, button) from the MIDI keyboard listened to, for the MIDI map. */
     onControl?(listener: (change: { channel: number; number: number; value: number }) => void): () => void;
+    /** Each note a MIDI keyboard plays, so Capture hears it (velocity 0 to 1; 0 when the key is lifted). */
+    onNote?(listener: (note: { pitch: number; velocity: number }) => void): () => void;
+    /** A note as if the keyboard played it (velocity 0 to 127; 0 lifts it), for tests without a keyboard. */
+    keyboardNote?(pitch: number, velocity: number): Promise<{ ok: true } | NotesFailure>;
   };
   /** The local Mobius space's homeserver (Messages): fetched from Mobius's releases the first time it opens, checked
    *  against a pinned SHA-256, and run on 127.0.0.1 only. Only the Tauri shell has it. */

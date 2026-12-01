@@ -83,6 +83,11 @@ impl Music {
             }
         }));
         // A knob, fader or button on the keyboard: sent to the window, whose MIDI map decides what it moves.
+        // A note played on it: sent to the window, so Capture hears what was played (Live 12, 19.10).
+        let noted = self.emit.clone();
+        opened.on_note(Arc::new(move |pitch, velocity| {
+            noted("mobius:music-note", json!({ "pitch": pitch, "velocity": velocity }));
+        }));
         let told = self.emit.clone();
         opened.on_control(Arc::new(move |channel, number, value| {
             told("mobius:music-control", json!({ "channel": channel, "number": number, "value": value }));
@@ -130,6 +135,14 @@ impl Music {
                 None => Err("a pitch is needed".to_owned()),
             },
             "countIn" => self.count_in(arg(0).as_u64().and_then(|b| usize::try_from(b).ok()), arg(1).as_f64()),
+            // A note as if the keyboard played it (tests without a keyboard): velocity 0 to 127, 0 lifting it.
+            "keyboardNote" => match (arg(0).as_u64(), arg(1).as_u64()) {
+                (Some(pitch), Some(velocity)) if pitch < 128 && velocity < 128 => {
+                    #[allow(clippy::cast_possible_truncation)]
+                    self.engine().map(|e| e.keyboard(&[0x90, pitch as u8, velocity as u8])).map(|()| json!({ "ok": true }))
+                }
+                _ => Err("a pitch and a velocity (0 to 127) are needed".to_owned()),
+            },
             // A control change as if the keyboard sent it (on-screen controls, and tests without a keyboard).
             "control" => match (arg(0).as_u64(), arg(1).as_u64(), arg(2).as_u64()) {
                 (Some(channel), Some(number), Some(value)) if channel < 16 && number < 128 && value < 128 => {
