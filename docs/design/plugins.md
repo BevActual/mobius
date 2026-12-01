@@ -68,5 +68,12 @@ builds it (`scripts/package.mjs`), signs it with the core, and installs it besid
    those same groups, so what reaches a return lines up with what reaches Main. Returns line up with the latest
    return, and Main's track sum waits for that, so dry and return sound land together. Plug-ins inside stacks are
    not counted yet; a change of latency counts from the next song change.
-4. **Editor windows.**
+4. **Editor windows**: **Open window** on a plug-in's device opens the plug-in's own window, from `mobius-plugins`
+   (CLAP's gui extension). On Windows the plug-in is embedded in a window that program makes, since most plug-ins
+   offer only that; elsewhere, and for a plug-in that offers nothing else, it floats a window of its own (a plug-in
+   that can only embed says it opens on Windows for now: X11 embedding needs the host's timer and fd support). A
+   knob turned in the window comes back as the parameter's new value (from the block's output events, or from a flush
+   the plug-in asks for while no block is coming), moves the device's knob and is kept in the song as one undo step
+   per turn. When the plug-in says its state changed, or its window closes, the song keeps its state again. A crash
+   in the window ends that one device, like any other crash.
 5. **VST3**, then AU.

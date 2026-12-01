@@ -69,8 +69,27 @@ pub struct Reply {
 pub enum Control {
     Save,
     Load { state: String },
+    /// Opens the plug-in's own window titled `title`, or brings it to the front.
+    Show { title: String },
+    /// Closes the plug-in's own window.
+    Hide,
     Quit,
 }
+
+/// A line the program writes on its own, not as an answer: what happened in the plug-in's own window.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "event", rename_all = "lowercase")]
+pub enum Note {
+    /// A parameter was changed in the plug-in's window.
+    Param { id: u32, value: f64 },
+    /// The plug-in's state changed in a way its parameters don't show, so the song should save it again.
+    Dirty,
+    /// The plug-in's window was closed.
+    Closed,
+}
+
+/// Who hears a plug-in's [`Note`]s.
+type Listener = Arc<std::sync::Mutex<Option<Box<dyn FnMut(Note) + Send>>>>;
 
 /// How one block went.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -190,6 +209,7 @@ pub struct Plugin {
     alive: Arc<AtomicBool>,
     late: Arc<AtomicU32>,
     block_path: PathBuf,
+    listener: Listener,
     pub hello: Hello,
     /// Taken by the audio thread with [`Plugin::take_audio`].
     audio: Option<Audio>,
@@ -229,11 +249,19 @@ impl Plugin {
         };
         let alive = Arc::new(AtomicBool::new(true));
         let (tx, replies) = std::sync::mpsc::channel();
+        let listener: Listener = Arc::default();
         {
             let alive = alive.clone();
+            let listener = listener.clone();
             std::thread::spawn(move || {
                 for line in BufReader::new(stdout).lines() {
                     let Ok(line) = line else { break };
+                    if let Ok(note) = serde_json::from_str::<Note>(&line) {
+                        if let Some(hear) = listener.lock().unwrap_or_else(std::sync::PoisonError::into_inner).as_mut() {
+                            hear(note);
+                        }
+                        continue;
+                    }
                     if tx.send(line).is_err() {
                         break;
                     }
@@ -249,6 +277,7 @@ impl Plugin {
             alive: alive.clone(),
             late: late.clone(),
             block_path,
+            listener,
             hello: Hello { name: String::new(), params: Vec::new(), latency: 0 },
             audio: None,
         };
@@ -294,6 +323,21 @@ impl Plugin {
             .and_then(|()| self.stdin.flush())
             .map_err(|_| "The plug-in stopped working.".to_string())?;
         self.reply(REPLY_WAIT)
+    }
+
+    /// Hears what happens in the plug-in's own window from now on, on a thread of the link's own.
+    pub fn listen(&self, hear: impl FnMut(Note) + Send + 'static) {
+        *self.listener.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(Box::new(hear));
+    }
+
+    /// Opens the plug-in's own window titled `title`, or brings it to the front.
+    pub fn show(&mut self, title: &str) -> Result<(), String> {
+        self.command(&Control::Show { title: title.to_string() }).map(|_| ())
+    }
+
+    /// Closes the plug-in's own window.
+    pub fn hide(&mut self) -> Result<(), String> {
+        self.command(&Control::Hide).map(|_| ())
     }
 
     /// The plug-in's state, as base64 for the song.
@@ -345,6 +389,15 @@ mod tests {
         let hello = reply.hello.unwrap();
         assert_eq!(hello.params[0].name, "Volume");
         assert!(!hello.params[0].stepped);
+        assert_eq!(serde_json::to_string(&Control::Show { title: "Gain".into() }).unwrap(), r#"{"cmd":"show","title":"Gain"}"#);
+    }
+
+    #[test]
+    fn notes_from_the_window_are_told_apart_from_replies() {
+        let note: Note = serde_json::from_str(r#"{"event":"param","id":1,"value":0.25}"#).unwrap();
+        assert_eq!(note, Note::Param { id: 1, value: 0.25 });
+        assert_eq!(serde_json::to_string(&Note::Closed).unwrap(), r#"{"event":"closed"}"#);
+        assert!(serde_json::from_str::<Note>(r#"{"ok":true}"#).is_err());
     }
 
     #[test]

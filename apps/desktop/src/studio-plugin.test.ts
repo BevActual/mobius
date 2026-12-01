@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { parseSong, writeSong, type PluginEffect, type Song } from './song-format';
 import { autoChoices, stackTargets } from './studio-auto';
 import { applyControl, addMapping } from './studio-midimap';
-import { draggedPlugin, dropPluginInstrument, freshPluginId, infoOf, instrumentKey, pluginEffects, putPluginInstrument } from './StudioPlugin';
+import { applyWindowParam, draggedPlugin, dropPluginInstrument, pluginHome, freshPluginId, infoOf, instrumentKey, pluginEffects, putPluginInstrument } from './StudioPlugin';
 import { pluginMatches } from './StudioLibrary';
 import { instrumentSettings } from './studio-presets';
 
@@ -60,6 +60,26 @@ describe('plug-in effects', () => {
       { id: 4, name: '', min: 0, max: 10, default: 20, stepped: true },
       { id: 5, name: 'Bad', min: 1, max: 0, default: 0, stepped: false },
     ])).toEqual([{ id: 4, name: 'Parameter 4', min: 0, max: 10, start: 10, stepped: true }]);
+  });
+});
+
+describe('a plug-in\'s own window', () => {
+  it('moves a knob it turns, in range and whole when stepped, on an effect or an instrument', () => {
+    const s = song();
+    expect(applyWindowParam(s, 'plug1', 1, 0.25)).toBe(true);
+    expect((s.tracks[0]!.fx![0] as PluginEffect).params['1']).toBe(0.25);
+    expect(applyWindowParam(s, 'plug1', 2, 1.6)).toBe(true);
+    expect((s.tracks[0]!.fx![0] as PluginEffect).params['2']).toBe(2);
+    applyWindowParam(s, 'plug1', 1, 7);
+    expect((s.tracks[0]!.fx![0] as PluginEffect).params['1']).toBe(1);
+    // A parameter it never described, or a plug-in the song no longer has, changes nothing.
+    expect(applyWindowParam(s, 'plug1', 9, 0.5)).toBe(false);
+    expect(applyWindowParam(s, 'gone', 1, 0.5)).toBe(false);
+    const g = gain('x');
+    putPluginInstrument(s.tracks[0]!, { plugin: g.plugin, params: {}, info: g.info });
+    expect(pluginHome(s, instrumentKey('t1'))?.plugin.name).toBe('Gain');
+    expect(applyWindowParam(s, instrumentKey('t1'), 1, 0.5)).toBe(true);
+    expect(s.tracks[0]!.plugin!.params['1']).toBe(0.5);
   });
 });
 

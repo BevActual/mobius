@@ -2832,6 +2832,31 @@ test('a plug-in on this computer goes in a chain as a device with its parameters
   fs.rmSync(folder, { recursive: true, force: true });
 });
 
+test('a plug-in’s own window opens from its device, and a knob turned in it moves the device’s knob (plug-in editor windows)', async () => {
+  test.setTimeout(600_000);
+  const { exe, folder } = testPlugin();
+  moreEnv = { MOBIUS_PLUGINS_EXE: exe, CLAP_PATH: folder };
+  await start();
+  const device = await openDevice('Keys');
+  await device.getByRole('button', { name: 'Add effect' }).click();
+  await shell().getByRole('menuitem', { name: /^Mobius Test Gain/ }).click();
+  const block = device.locator('.studio-fx-plugin');
+  type Saved = { kind: string; params: Record<string, number> };
+  const fx = () => (saved().tracks[0] as unknown as { fx?: Saved[] }).fx?.find((e) => e.kind === 'plugin');
+  await expect.poll(() => fx()?.params['1']).toBe(1);
+  // The test plug-in's window turns its Volume to 25 % as it opens, as a person turning its own knob would.
+  await block.getByRole('button', { name: 'Open window' }).click();
+  await expect(block.getByRole('button', { name: 'Close window' })).toHaveAttribute('aria-pressed', 'true');
+  await expect.poll(() => fx()?.params['1']).toBe(0.25);
+  await expect(block.getByRole('slider', { name: 'Volume' })).toHaveAttribute('aria-valuenow', '0.25');
+  await block.getByRole('button', { name: 'Close window' }).click();
+  await expect(block.getByRole('button', { name: 'Open window' })).toHaveAttribute('aria-pressed', 'false');
+  // Windows keeps a loaded plug-in's file locked: the folder goes once Mobius, and its plug-in host, have stopped.
+  await mobius!.close({ keepUserData: true });
+  mobius = undefined;
+  fs.rmSync(folder, { recursive: true, force: true });
+});
+
 test('a plug-in instrument on this computer plays a track in place of its own, and swaps back', async () => {
   test.setTimeout(600_000);
   const { exe, folder } = testPlugin();
