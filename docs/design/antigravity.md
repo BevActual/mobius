@@ -36,11 +36,11 @@ The terms decide how this is built. The Copilot route (`crates/mobius-claude/src
 - **What reaches the window.** Answer text, steps, plans and the end of a turn arrive the same way as from Mobius's own agent. So each turn is checkpointed and can be reviewed and undone.
 - **Permissions.** A `session/request_permission` shows on Mobius's approval card ("Antigravity wants to take this step: …"). Allow once, Always allow and Decline map to Antigravity's own options.
 - **The transcript.** Mobius keeps a copy at `antigravity/<conversation>.json` in the data folder, so the conversation can be read again after a restart. Antigravity starts a new session with the next message.
+- **Mobius's tools.** Each session gets an MCP server of Mobius's own, on this computer only, with a token of its own. It is passed in ACP `session/new` and offers Mobius's tools: mail, tasks, calendar, notes, the browser and the rest. Each call is decided by Mobius's core as if Mobius's own agent made it, so the person's approval mode, rules and grants all count. Anything that needs the person is asked once, on Mobius's card ("Mobius wants to …"). Antigravity's own question about one of these tools is answered yes by Mobius, which asks under its own rules instead, so the person is not asked twice.
 - **Mobius's own helpers.** Suggestions, summaries, the quick model and ask-each never go to Antigravity. The core refuses them in words, and they keep using a quick model when one is set.
 
 ## Next
 
 - **Model choice.** Offer Antigravity's own models and thinking level from the session's options.
-- **Mobius's app tools over MCP.** Give Antigravity Mobius's app tools (mail, tasks, calendar) through Mobius's MCP server. The terms allow MCP configuration. It needs the server to offer more than the workspace files, under Mobius's approvals.
 - **Resume after a restart.** Pick up the same session after a restart with `session/load`.
 - **Choice per conversation.** Choose Antigravity per conversation, or as an Agent's model in the Agents app, instead of only as the plan in use.

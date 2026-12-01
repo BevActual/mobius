@@ -2706,6 +2706,24 @@ impl Bridge {
         })
     }
 
+    /// How an Antigravity conversation reaches the rest of Mobius: its progress, the core (which decides each call to
+    /// Mobius's tools), and the application's tools themselves.
+    fn antigravity_links(&self) -> crate::antigravity::Links {
+        let core = self.core.clone();
+        let me = self.me.get().cloned();
+        crate::antigravity::Links {
+            notify: self.antigravity_notify(),
+            core: Arc::new(move |method: &str, params: Value| core.call(method, params, Duration::from_secs(30)).map_err(|e| match e {
+                crate::process::CallError::Rpc(e) => e.message,
+                _ => "Mobius's core is not answering.".to_owned(),
+            })),
+            run_tool: Arc::new(move |params: &Value| match me.as_ref().and_then(std::sync::Weak::upgrade) {
+                Some(bridge) => bridge.host_request("host.tool", params),
+                None => Err("Mobius is not ready yet.".into()),
+            }),
+        }
+    }
+
     /// Whether this conversation goes to Antigravity: it already is Antigravity's, or Antigravity is the model in use
     /// (and no agent of the person's has a model of its own for it).
     fn goes_to_antigravity(&self, conversation: &str, own_model: bool) -> bool {
@@ -5344,7 +5362,7 @@ impl Bridge {
                         });
                         let bot = self.bot_for(&r.conversation);
                         if self.goes_to_antigravity(&r.conversation, bot.as_ref().is_some_and(|b| !b.model.is_empty())) {
-                            return Ok(self.antigravity.send(&r.conversation, &r.text, self.antigravity_notify()));
+                            return Ok(self.antigravity.send(&r.conversation, &r.text, self.antigravity_links()));
                         }
                         self.agent.send_remembering(&r, bot.as_ref().map(|b| (b.instructions.as_str(), b.model.as_str())), &self.instructions_with_code(&r))
                     }
