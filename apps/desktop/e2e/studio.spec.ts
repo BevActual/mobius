@@ -857,6 +857,44 @@ test('the Workbench opens an effect up as its parts and cables, with the level o
   await expect.poll(() => (saved().tracks[0] as { fx?: { kind: string }[] }).fx?.map((e) => e.kind)).toEqual(['delay']);
 });
 
+test('the Workbench edits a copy of a built-in effect: a part added, renamed, its setting shown on the track, then taken out', async () => {
+  await start();
+  const device = await openDevice('Keys');
+  await device.getByRole('button', { name: 'Add effect' }).click();
+  await shell().getByRole('menuitem', { name: 'Delay', exact: true }).click();
+  await device.getByRole('button', { name: 'Open Delay in Workbench' }).click();
+  const bench = shell().getByRole('region', { name: 'Workbench: Delay' });
+  // A built-in effect is only looked at until it is swapped for a copy of the song's own.
+  await expect(bench.getByRole('button', { name: 'Add part' })).toHaveCount(0);
+  await bench.getByRole('button', { name: 'Edit a copy' }).click();
+  await expect(bench.getByText('Built in')).toHaveCount(0);
+  type Fx = { kind: string; device?: { parts: { id: string; kind: string; gain?: number }[]; controls?: { part: string; param: string }[] } };
+  const fx = () => (saved().tracks[0] as { fx?: Fx[] }).fx?.[0];
+  await expect.poll(() => fx()?.kind).toBe('device');
+  // Add a part: it is chosen, its settings below.
+  await bench.getByRole('button', { name: 'Add part' }).click();
+  await shell().getByRole('menuitem', { name: /^Gain/ }).click();
+  const inspector = bench.getByRole('group', { name: 'gain settings' });
+  await expect(inspector).toBeVisible();
+  await expect.poll(() => fx()?.device?.parts.map((p) => p.id)).toContain('gain');
+  // Renamed, and its Gain shown as a knob on the track.
+  const name = inspector.getByRole('textbox', { name: 'Name' });
+  await name.fill('lift');
+  await name.press('Enter');
+  await expect.poll(() => fx()?.device?.parts.map((p) => p.id)).toContain('lift');
+  const lifted = bench.getByRole('group', { name: 'lift settings' });
+  await lifted.getByRole('switch', { name: 'Show Gain on the track' }).click();
+  await expect.poll(() => fx()?.device?.controls?.filter((c) => c.part === 'lift').map((c) => c.param)).toEqual(['gain']);
+  // A name the format refuses says why and is not made.
+  await lifted.getByRole('textbox', { name: 'Name' }).fill('echo');
+  await lifted.getByRole('textbox', { name: 'Name' }).press('Enter');
+  await expect(bench.getByRole('alert')).toContainText('already a part called');
+  // Taken out, with its control.
+  await lifted.getByRole('button', { name: 'Remove' }).click();
+  await expect.poll(() => fx()?.device?.parts.map((p) => p.id)).not.toContain('lift');
+  expect((fx()?.device?.controls ?? []).filter((c) => c.part === 'lift')).toEqual([]);
+});
+
 test('a song with a device that breaks a rule says which, and is left as it is', async () => {
   const text = JSON.stringify({ ...SONG, tracks: [{ ...SONG.tracks[0], fx: [{ id: 'fx1', kind: 'device', device: { name: 'Loop', parts: [{ id: 'in', kind: 'input' }, { id: 'a', kind: 'gain' }, { id: 'b', kind: 'gain' }, { id: 'out', kind: 'output' }], cables: [['in', 'a'], ['a', 'b'], ['b', 'a'], ['b', 'out']] } }] }] });
   fs.writeFileSync(file(), text);

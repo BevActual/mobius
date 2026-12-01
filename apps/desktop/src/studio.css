@@ -384,6 +384,20 @@
 .studio-bench-dot { flex: none; width: var(--port-size); }
 .studio-bench-name { color: var(--muted); }
 .studio-bench-value { margin-left: auto; padding-left: var(--sp-2); color: var(--ink); font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.studio-bench-gap { flex: 1 1 0; }
+.studio-bench-problem { margin: 0; color: var(--danger); font-size: var(--fs-sm); }
+/* The chosen part's settings sit beside the canvas and scroll within its height, so a tall part never grows the panel. */
+.studio-bench-body { --bench-side: 17rem; position: relative; flex: 1 1 0; min-height: 0; display: flex; }
+.studio-bench-body > .studio-bench-canvas { flex: 1 1 0; min-width: 0; }
+.studio-bench-body:has(> .studio-bench-inspector) > .studio-bench-canvas { margin-right: calc(var(--bench-side) + var(--sp-3)); }
+.studio-bench-inspector { position: absolute; top: 0; right: 0; bottom: 0; width: var(--bench-side); box-sizing: border-box; display: flex; flex-direction: column; gap: var(--sp-3); min-height: 0; overflow-y: auto; padding-left: var(--sp-3); border-left: var(--hairline-w) solid var(--line); }
+.studio-bench-inspector-head { display: flex; flex-direction: column; align-items: stretch; gap: var(--sp-1); min-width: 0; }
+.studio-bench-part-about { min-width: 0; color: var(--muted); font-size: var(--fs-sm); }
+.studio-bench-inspector-controls { display: flex; align-items: flex-start; flex-wrap: wrap; gap: var(--sp-2) var(--sp-4); min-width: 0; }
+.studio-bench-inspector-controls > .ui-button { flex-basis: 100%; justify-content: center; }
+.studio-bench-part-name { font-weight: var(--fw-semibold); color: var(--ink); }
+.studio-bench-knob { display: inline-flex; flex-direction: column; align-items: center; gap: var(--sp-1); }
+.studio-bench-show { display: flex; }
 /* A muted clip is kept, drawn grey with its name still in ink; a clip being dragged rides above its lane. Its right edge stretches it. */
 .studio-page .studio-clip[data-muted], .studio-page .studio-clip[data-muted]:hover:not(:disabled) { background: color-mix(in srgb, var(--tc) 30%, var(--line)); color: var(--ink); }
 .studio-page .studio-clip[data-muted] .studio-clip-notes span { background: color-mix(in srgb, var(--ink) 35%, transparent); }
