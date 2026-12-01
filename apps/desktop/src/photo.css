@@ -266,3 +266,8 @@
 .photo-keyword-none { margin: 0 0 var(--sp-2); color: var(--muted); font-size: var(--fs-sm); }
 .photo-keyword-add { display: flex; align-items: flex-end; gap: var(--sp-2); margin-bottom: var(--sp-2); }
 .photo-keyword-add .ui-field { flex: 1; min-width: 0; }
+
+/* Copy edits: the parts to take, then Copy. */
+.photo-copy { width: calc(var(--sp-4) * 16); }
+.photo-copy-parts { display: grid; gap: var(--sp-2); margin-bottom: var(--sp-2); }
+.photo-copy-note { margin: 0 0 var(--sp-3); color: var(--muted); font-size: var(--fs-sm); }

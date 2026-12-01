@@ -546,3 +546,47 @@ export function heal(data: Uint8ClampedArray, width: number, height: number, spo
     }
   }
 }
+
+/* -------------------------------------------------------------------------------------------- Copy and paste edits */
+
+/**
+ * Edits copied from one photo to paste on others (Lightroom Classic's Copy Settings and Paste Settings): the parts
+ * chosen of its adjustments (filters among them, with their areas), its crop, turn and straighten, and its spots.
+ * Pictures placed over it stay with it (they are files of its own album), and so do its stars, flag and keywords.
+ */
+export type CopyPart = 'adjustments' | 'crop' | 'spots';
+export const COPY_PARTS: readonly { part: CopyPart; name: string }[] = [
+  { part: 'adjustments', name: 'Adjustments and filters' },
+  { part: 'crop', name: 'Crop, turn and straighten' },
+  { part: 'spots', name: 'Spots cleaned up' },
+];
+export interface CopiedEdits { parts: CopyPart[]; adjustments: Adjustment[]; geometry?: Geometry; retouch?: Spot[] }
+
+/** The parts of a photo's edits to paste elsewhere, as they are now. */
+export function copyEdits(e: PhotoEdits, parts: readonly CopyPart[]): CopiedEdits {
+  const has = (p: CopyPart) => parts.includes(p);
+  return {
+    parts: COPY_PARTS.map((c) => c.part).filter(has),
+    adjustments: has('adjustments') ? structuredClone(e.adjustments) : [],
+    ...(has('crop') && e.geometry ? { geometry: structuredClone(e.geometry) } : {}),
+    ...(has('spots') && e.retouch?.length ? { retouch: structuredClone(e.retouch) } : {}),
+  };
+}
+
+/** A photo's edits with copied ones pasted on: each part copied takes the place of the photo's own, the rest stay. */
+export function pasteEdits(target: PhotoEdits, c: CopiedEdits): PhotoEdits {
+  const next: PhotoEdits = { ...target };
+  if (c.parts.includes('adjustments')) next.adjustments = structuredClone(c.adjustments);
+  if (c.parts.includes('crop')) { if (c.geometry && !isPlain(c.geometry)) next.geometry = structuredClone(c.geometry); else delete next.geometry; }
+  if (c.parts.includes('spots')) { if (c.retouch?.length) next.retouch = structuredClone(c.retouch); else delete next.retouch; }
+  return next;
+}
+
+/** What was copied, in words ("3 adjustments and the crop"), for the Paste button's tooltip. */
+export function copiedWords(c: CopiedEdits): string {
+  const out: string[] = [];
+  if (c.parts.includes('adjustments')) out.push(c.adjustments.length === 0 ? 'no adjustments' : c.adjustments.length === 1 ? '1 adjustment' : `${c.adjustments.length} adjustments`);
+  if (c.parts.includes('crop')) out.push(c.geometry && !isPlain(c.geometry) ? 'the crop' : 'no crop');
+  if (c.parts.includes('spots')) out.push(c.retouch?.length ? `${c.retouch.length === 1 ? '1 spot' : `${c.retouch.length} spots`}` : 'no spots');
+  return out.length > 1 ? `${out.slice(0, -1).join(', ')} and ${out[out.length - 1]}` : out[0] ?? 'nothing';
+}

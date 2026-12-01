@@ -8,7 +8,7 @@ import { KEPT_EVENT, keepTurn, keptTurns, turnId } from './ReviewStrip';
 import { readBefore } from './readBefore';
 import {
   AMOUNT_GROUPS, AMOUNT_NAMES, FILTERS, FILTER_ID, MAX_SPOTS, applyEdits, autoAmounts, blankAdjustment, coverScale, describePixels, editsPathFor, filterOf, fromSource, heal, histogram, isPlain, parseEdits, pickSource, plainGeometry, toSource, turnedSize, unedited, withFilter,
-  MAX_KEYWORDS, typedKeywords, withMarks,
+  MAX_KEYWORDS, typedKeywords, withMarks, COPY_PARTS, copyEdits, copiedWords, type CopiedEdits, type CopyPart,
   type Adjustment, type AreaKind, type Stroke, BLENDS, BLEND_NAMES, MAX_IMAGES, newPlaced, placeableFile, placedSize, type Blend, type Placed, MAX_POINTS, MAX_STROKES, brushMask, type FilterId, type Geometry, type PhotoEdits, type Spot,
 } from './photo-edit';
 import { SHOWING, hasKeyword, keywordsIn, markKey, shows, type Showing, ASPECTS, GRID_SIZES, HANDLES, aspectRatio, dragCrop, fitAspect, flippedCrop, groupChanged, resetGroup, stepTo, turnedCrop, zoomStep, type AspectId, type Handle } from './photo-view';
@@ -16,7 +16,7 @@ import { RECENTLY_DELETED, type PhotosState } from './usePhotos';
 import { ReviewActions, WhyThis } from './ReviewBar';
 import { useTurnFileChanged } from './liveMarks';
 import { onCommand } from './commands';
-import { AppSidebar, BeforeAfter, Button, HoldButton, Menu, PanelLayout, Popover, PopoverTitle, TextField, PanelTab, Select, SidebarSearch, SidebarSection, Slider as UiSlider, ToolbarControls, ToolbarItem, useHold, useShowPanelTab, type PanelSpec } from './ui';
+import { AppSidebar, BeforeAfter, Button, Checkbox, HoldButton, Menu, PanelLayout, Popover, PopoverTitle, TextField, PanelTab, Select, SidebarSearch, SidebarSection, Slider as UiSlider, ToolbarControls, ToolbarItem, useHold, useShowPanelTab, type PanelSpec } from './ui';
 
 import './photo.css';
 
@@ -85,6 +85,35 @@ function Keywords({ keywords, known, onChange }: { keywords: readonly string[]; 
           </ul>
         </>
       )}
+    </Popover>
+  );
+}
+/** The parts of a photo's edits Copy takes (Adjustments alone at first), kept on this computer. */
+const COPY_KEY = 'mobius.photos.copyParts';
+function copyParts(): CopyPart[] {
+  try {
+    const v: unknown = JSON.parse(window.localStorage.getItem(COPY_KEY) ?? 'null');
+    if (Array.isArray(v)) return COPY_PARTS.map((c) => c.part).filter((p) => v.includes(p));
+  } catch { /* the first time */ }
+  return ['adjustments'];
+}
+const keepCopyParts = (parts: CopyPart[]) => { try { window.localStorage.setItem(COPY_KEY, JSON.stringify(parts)); } catch { /* not kept */ } };
+const PASTE_HINT = (c: CopiedEdits | null) => (c ? `Paste ${copiedWords(c)} (Ctrl+Shift+V)` : 'Copy a photo’s edits first (Ctrl+Shift+C)');
+
+/** Copy edits, from the photo's toolbar: which parts to take, then Copy (Ctrl+Shift+C takes the same parts). */
+function CopyEdits({ onCopy }: { onCopy: (parts: CopyPart[]) => void }) {
+  const [open, setOpen] = useState(false);
+  const [parts, setParts] = useState<CopyPart[]>(copyParts);
+  const set = (part: CopyPart, on: boolean) => setParts((cur) => { const next = COPY_PARTS.map((c) => c.part).filter((p) => (p === part ? on : cur.includes(p))); keepCopyParts(next); return next; });
+  return (
+    <Popover label="Copy edits" open={open} onOpenChange={setOpen} align="end" className="photo-copy"
+      trigger={<button type="button" className="strip-btn photo-tb" aria-label="Copy edits" title="Copy edits to paste on other photos (Ctrl+Shift+C)"><Icon d="M7 7V4.5h8.5V13H13M4.5 7H13v8.5H4.5z" /><span>Copy</span></button>}>
+      <PopoverTitle>Copy edits</PopoverTitle>
+      <div className="photo-copy-parts" role="group" aria-label="What to copy">
+        {COPY_PARTS.map((c) => <Checkbox key={c.part} label={c.name} checked={parts.includes(c.part)} onChange={(on) => set(c.part, on)} />)}
+      </div>
+      <p className="photo-copy-note">Pictures placed over the photo, its stars, flag and keywords stay with it.</p>
+      <Button kind="primary" disabled={parts.length === 0} onClick={() => { onCopy(parts); setOpen(false); }}>Copy</Button>
     </Popover>
   );
 }
@@ -334,6 +363,11 @@ function PhotoGrid({ photos, onDrop, changed }: { photos: PhotosState; onDrop: (
   const [zoom, setZoomState] = useState(() => { try { return zoomStep(Number(window.localStorage.getItem(ZOOM_KEY) ?? 2), 0); } catch { return 2; } });
   const setZoom = (z: number) => { setZoomState(z); try { window.localStorage.setItem(ZOOM_KEY, String(z)); } catch { /* Not kept. */ } };
   const [menu, setMenu] = useState<{ path: string; name: string; modified: number; x: number; y: number } | null>(null);
+  /** Copies a photo's edits from its file, the parts last chosen (Copy edits in the photo's toolbar chooses them). */
+  const copyFrom = async (path: string) => {
+    const got = await photos.read(path)?.catch(() => null);
+    if (got && 'edits' in got) photos.setCopied(copyEdits(parseEdits(got.edits), copyParts()));
+  };
   const exportFrom = async (p: { path: string; name: string }) => {
     const got = await photos.read(p.path)?.catch(() => null);
     if (!got || !('dataUrl' in got)) return;
@@ -360,6 +394,8 @@ function PhotoGrid({ photos, onDrop, changed }: { photos: PhotosState; onDrop: (
     if (here && bin && e.key === 'Enter') { e.preventDefault(); void photos.recoverPhoto(here.path); return; }
     if (here && !bin && (e.key === 'Delete' || (e.key === 'Backspace' && (e.metaKey || e.ctrlKey)))) { e.preventDefault(); void photos.deletePhoto(here.path).then(() => tiles[Math.min(at, tiles.length - 2)]?.focus()); return; }
     if (here && !bin && e.key === 'F2') { e.preventDefault(); setRenaming(here.path); return; }
+    if (here && !bin && (e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'c') { e.preventDefault(); void copyFrom(here.path); return; }
+    if (here && !bin && (e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'v') { e.preventDefault(); if (photos.copied) void photos.paste(here.path, photos.copied); return; }
     const marks = here && !bin && !e.ctrlKey && !e.metaKey && !e.altKey ? markKey(e.key) : null;
     if (here && marks) { e.preventDefault(); void photos.mark(here.path, marks); return; }
     const to = e.key === 'ArrowRight' ? at + 1 : e.key === 'ArrowLeft' ? at - 1 : e.key === 'ArrowDown' ? at + cols : e.key === 'ArrowUp' ? at - cols : e.key === 'Home' ? 0 : e.key === 'End' ? tiles.length - 1 : null;
@@ -468,6 +504,8 @@ function PhotoGrid({ photos, onDrop, changed }: { photos: PhotosState; onDrop: (
           { action: 'rename', label: 'Rename', keys: 'F2', run: () => setRenaming(menu.path) },
           { label: 'Export', action: 'share', run: () => void exportFrom(menu) },
           { action: 'copy', label: 'Copy name', run: () => void navigator.clipboard?.writeText(menu.name).catch(() => {}) },
+          { action: 'copy', label: 'Copy edits', keys: 'Ctrl+Shift+C', separated: true, run: () => void copyFrom(menu.path) },
+          { action: 'paste', label: 'Paste edits', keys: 'Ctrl+Shift+V', disabled: !photos.copied, run: () => { if (photos.copied) void photos.paste(menu.path, photos.copied); } },
           ...photos.albums.filter((a) => a.name !== album?.name).slice(0, 8).map((a, i) => ({ action: 'move' as const, label: `Move to ${a.name}`, separated: i === 0, run: () => void photos.movePhoto(menu.path, a.name) })),
           { action: 'delete', label: 'Delete', keys: 'Delete', danger: true, separated: true, run: () => void photos.deletePhoto(menu.path) },
         ]} />,
@@ -888,6 +926,8 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
     const long = Math.max(img.naturalWidth, img.naturalHeight) * p.r * coverScale(fw, fh, geometry.straighten);
     return { u, v, su, sv, rw: long / (fw * geometry.crop.w), rh: long / (fh * geometry.crop.h) };
   }) : [];
+  const copyNow = (parts: CopyPart[]) => { if (parts.length) photos.setCopied(copyEdits(edits, parts)); };
+  const pasteNow = () => { if (open && photos.copied) void photos.paste(open.path, photos.copied); };
   // Revert takes off every edit; the photo's stars and flag stay, as they never changed the picture.
   const revert = () => { photos.change(withMarks({ version: 1, adjustments: [] }, { rating: edits.rating, flag: edits.flag, keywords: edits.keywords })); photos.setSelected(null); };
   const exportIt = async () => {
@@ -921,6 +961,9 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
     const mod = e.ctrlKey || e.metaKey;
     if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) photos.redo(); else photos.undo(); return; }
     if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); photos.redo(); return; }
+    // Copy and paste edits, as Lightroom Classic's Copy Settings and Paste Settings.
+    if (mod && e.shiftKey && e.key.toLowerCase() === 'c') { e.preventDefault(); copyNow(copyParts()); return; }
+    if (mod && e.shiftKey && e.key.toLowerCase() === 'v') { e.preventDefault(); pasteNow(); return; }
     if (mod) return;
     if (e.key === 'm' || e.key === 'M') return;
     if (e.key === 'Escape') { e.preventDefault(); if (cropping || retouching) setTab('adjust'); else back(); return; }
@@ -1008,6 +1051,13 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
         <span className="photo-tb-spacer" aria-hidden="true" />
         {/* Holding M still shows the original when this button has moved into the ⋯ menu, where a row cannot be held. */}
         <ToolbarItem priority="low" menu={[]}><HoldButton hold={hold} /></ToolbarItem>
+        <ToolbarItem priority="low" menu={[
+          { label: 'Copy edits', keys: 'Ctrl+Shift+C', run: () => copyNow(copyParts()) },
+          { label: 'Paste edits', keys: 'Ctrl+Shift+V', disabled: !photos.copied, run: () => pasteNow() },
+        ]}>
+          <CopyEdits onCopy={copyNow} />
+          <button type="button" className="strip-btn photo-tb" disabled={!photos.copied} aria-label="Paste edits" title={PASTE_HINT(photos.copied)} onClick={pasteNow}><Icon d="M7.5 4.5h5v2h-5zM12.5 5.5h2v10h-9v-10h2" /><span>Paste</span></button>
+        </ToolbarItem>
         <ToolbarItem>
           <button type="button" className="strip-btn photo-tb photo-revert" disabled={unedited(edits)} aria-label="Revert" title="Revert all edits" onClick={revert}><Icon d="M7.5 5 4 8.5 7.5 12M4 8.5h7.5a4.5 4.5 0 0 1 0 9H9" /><span>Revert</span></button>
         </ToolbarItem>
