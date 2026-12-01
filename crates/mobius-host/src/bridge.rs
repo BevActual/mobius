@@ -426,6 +426,10 @@ pub struct Bridge {
     hf_sign_in: Mutex<Arc<crate::device_sign_in::DeviceSignIn>>,
     copilot: Arc<crate::copilot_account::CopilotAccount>,
     copilot_command: Mutex<Option<PathBuf>>,
+    /// Conversations with Google Antigravity, the second agent.
+    antigravity: Arc<crate::antigravity::Antigravity>,
+    /// This bridge, once it is shared: Antigravity's turns run on threads of their own and report back through it.
+    me: OnceLock<std::sync::Weak<Bridge>>,
     /// The Claude Code CLI to use; tests set a fake one.
     claude_command: Mutex<Option<PathBuf>>,
     /// Other apps using Mobius's tools over MCP.
@@ -588,6 +592,8 @@ impl Bridge {
             hf_sign_in: Mutex::new(Arc::new(crate::device_sign_in::DeviceSignIn::hugging_face())),
             copilot,
             copilot_command: Mutex::new(None),
+            antigravity: Arc::new(crate::antigravity::Antigravity::new(data_dir.join("workspace"), data_dir.join("antigravity"))),
+            me: OnceLock::new(),
             claude_command: Mutex::new(None),
             signed_in_with: Mutex::new(Vec::new()),
             notes: mobius_workspace::notes::Notes::new(data_dir.join("workspace"), data_dir.join("checkpoints")),
@@ -1154,6 +1160,7 @@ impl Bridge {
         self.homeserver.stop();
         self.device_voice.stop();
         self.device_sound.stop();
+        self.antigravity.stop();
         self.meetings.shut();
         self.core.stop_shared();
     }
@@ -2673,6 +2680,47 @@ impl Bridge {
     }
 
     /// Sign in with GitHub at this pretend site, and use this Copilot CLI. Does nothing unless the test hooks are on.
+    /// Called once the bridge is shared, so work on other threads (Antigravity's turns) can report back through it.
+    pub fn share_self(self: &Arc<Self>) {
+        let _ = self.me.set(Arc::downgrade(self));
+    }
+
+    /// Test hook: Antigravity is a stand-in CLI.
+    pub fn use_antigravity_for_tests(&self, command: &Path) {
+        if self.test_hooks.load(std::sync::atomic::Ordering::SeqCst) {
+            self.antigravity.use_command(command);
+        }
+    }
+
+    /// Where Antigravity's progress goes: through the same door as the core's, so a turn is checkpointed, noticed and
+    /// shown like Mobius's own. Before the bridge is shared it goes straight to the window.
+    fn antigravity_notify(&self) -> crate::antigravity::Notify {
+        let (me, emit) = (self.me.get().cloned(), self.emit.clone());
+        Arc::new(move |method: &str, params: &Value| match me.as_ref().and_then(std::sync::Weak::upgrade) {
+            Some(bridge) => bridge.on_core_notification(method, params),
+            None => {
+                if let Some(n) = agent::parse_notification(method, params) {
+                    emit("mobius:agent-notification", n);
+                }
+            }
+        })
+    }
+
+    /// Whether this conversation goes to Antigravity: it already is Antigravity's, or Antigravity is the model in use
+    /// (and no agent of the person's has a model of its own for it).
+    fn goes_to_antigravity(&self, conversation: &str, own_model: bool) -> bool {
+        self.antigravity.owns(conversation) || (!own_model && self.agent.base_url().eq_ignore_ascii_case(crate::providers::ANTIGRAVITY_ADDRESS))
+    }
+
+    /// A conversation's messages: what Mobius's own agent said in it, then what Antigravity did after it took over.
+    fn conversation_history(&self, conversation: &str) -> Value {
+        let mine = self.agent.history(conversation);
+        match self.antigravity.history(conversation) {
+            Some(Value::Array(theirs)) => Value::Array(mine.as_array().cloned().unwrap_or_default().into_iter().chain(theirs).collect()),
+            _ => mine,
+        }
+    }
+
     pub fn use_copilot_for_tests(&self, site: &str, client_id: &str, command: &Path) {
         if self.test_hooks.load(std::sync::atomic::Ordering::SeqCst) {
             self.copilot.use_site_for_tests(site, client_id);
@@ -2841,6 +2889,45 @@ impl Bridge {
         }
     }
 
+    /// Google Antigravity in Settings: whether its CLI is here and signed in, its sign-in, and using it.
+    fn antigravity_call(&self, method: &str, sub: &crate::providers::Subscription) -> Value {
+        match method {
+            "accountStatus" => {
+                let mut status = mobius_claude::antigravity::status(self.antigravity.command().as_deref());
+                status["active"] = json!(self.agent.base_url().eq_ignore_ascii_case(sub.address));
+                status
+            }
+            // The CLI's own sign-in, in a window of its own: Mobius never sees it.
+            "signIn" => {
+                let Some(program) = self.antigravity.program() else { return failed(mobius_claude::antigravity::INSTALL_HINT) };
+                if self.test_hooks.load(std::sync::atomic::Ordering::SeqCst) {
+                    lock(&self.signed_in_with).push(program.display().to_string());
+                    return json!({ "ok": true });
+                }
+                #[cfg(windows)]
+                let started = std::process::Command::new("cmd").args(["/C", "start", "Antigravity sign-in", "cmd", "/K"]).arg(&program).spawn();
+                #[cfg(not(windows))]
+                let started = std::process::Command::new(&program).spawn();
+                match started {
+                    Ok(_) => json!({ "ok": true }),
+                    Err(e) => failed(format!("Could not open the sign-in: {e}")),
+                }
+            }
+            "models" => json!({ "ok": true, "models": mobius_claude::antigravity::MODELS.iter().map(|(id, _)| *id).collect::<Vec<_>>() }),
+            "use" => {
+                if self.antigravity.program().is_none() {
+                    return failed(mobius_claude::antigravity::INSTALL_HINT);
+                }
+                let result = self.agent.use_endpoint(sub.address, mobius_claude::antigravity::MODELS[0].0, None);
+                (self.emit)("mobius:providers-changed", Value::Null);
+                (self.emit)("mobius:agent-settings", self.agent.settings());
+                result
+            }
+            "useFallback" | "useQuick" => failed("Antigravity works as its own agent, so it cannot stand in for another model."),
+            _ => failed("unknown"),
+        }
+    }
+
     fn copilot_call(&self, method: &str, sub: &crate::providers::Subscription, model: Option<&str>) -> Value {
         let active = self.agent.base_url().eq_ignore_ascii_case(sub.address);
         let command = lock(&self.copilot_command).clone();
@@ -2926,6 +3013,7 @@ impl Bridge {
         let (_, current_model, _) = self.agent.current_server();
         let p = &self.providers;
         let claude_command = lock(&self.claude_command).clone();
+        let antigravity_command = self.antigravity.command();
         let chatgpt = lock(&self.chatgpt).clone();
         let local_runtime = self.models.get().map(|m| m.status()).unwrap_or(Value::Null);
         let local = self.models.get().map(|m| m.local()).unwrap_or_else(|| json!([]));
@@ -2943,11 +3031,13 @@ impl Bridge {
             let subs: Vec<_> = crate::providers::SUBSCRIPTIONS
                 .iter()
                 .map(|s| {
-                    let (command, chatgpt, copilot) = (claude_command.clone(), chatgpt.clone(), self.copilot.clone());
+                    let (command, chatgpt, copilot, antigravity_command) = (claude_command.clone(), chatgpt.clone(), self.copilot.clone(), antigravity_command.clone());
                     scope.spawn(move || {
                         let signed_in = match s.address {
                             crate::providers::CHATGPT_ADDRESS => chatgpt.status()["signedIn"] == true,
                             crate::providers::COPILOT_ADDRESS => copilot.token().is_some(),
+                            // Asking the CLI starts it, so the picker only checks that it is installed.
+                            crate::providers::ANTIGRAVITY_ADDRESS => mobius_claude::antigravity::find(antigravity_command.as_deref()).is_some(),
                             _ => mobius_claude::cli::status(command.as_deref())["signedIn"] == true,
                         };
                         (s, signed_in)
@@ -3169,6 +3259,9 @@ impl Bridge {
             }
             if sub.address == crate::providers::COPILOT_ADDRESS {
                 return self.copilot_call(method, sub, text(1));
+            }
+            if sub.address == crate::providers::ANTIGRAVITY_ADDRESS {
+                return self.antigravity_call(method, sub);
             }
             return match method {
                 "accountStatus" => {
@@ -5250,6 +5343,9 @@ impl Bridge {
                             done.notify_all();
                         });
                         let bot = self.bot_for(&r.conversation);
+                        if self.goes_to_antigravity(&r.conversation, bot.as_ref().is_some_and(|b| !b.model.is_empty())) {
+                            return Ok(self.antigravity.send(&r.conversation, &r.text, self.antigravity_notify()));
+                        }
                         self.agent.send_remembering(&r, bot.as_ref().map(|b| (b.instructions.as_str(), b.model.as_str())), &self.instructions_with_code(&r))
                     }
                     None => failed("That message cannot be sent."),
@@ -5269,7 +5365,9 @@ impl Bridge {
                 None => failed("That recording cannot be used."),
             },
             "cancel" => {
-                if let Some(c) = conversation() {
+                if let Some(c) = conversation()
+                    && !self.antigravity.cancel(c)
+                {
                     self.agent.cancel(c);
                 }
                 Value::Null
@@ -5298,16 +5396,21 @@ impl Bridge {
                 },
             ),
             "control" => conversation().map_or_else(|| json!({ "theirs": false }), |c| self.agent.control_state(c)),
-            "history" => conversation().map_or_else(|| json!([]), |c| self.agent.history(c)),
-            "waiting" => conversation().map_or_else(|| json!([]), |c| self.agent.waiting(c)),
-            "question" => conversation().map_or(Value::Null, |c| self.agent.question(c)),
+            "history" => conversation().map_or_else(|| json!([]), |c| self.conversation_history(c)),
+            "waiting" => conversation().map_or_else(|| json!([]), |c| self.antigravity.waiting(c).unwrap_or_else(|| self.agent.waiting(c))),
+            "question" => conversation().filter(|c| !self.antigravity.owns(c)).map_or(Value::Null, |c| self.agent.question(c)),
             "answer" => match (conversation(), arg(1).as_str(), arg(2).as_str()) {
                 (Some(c), Some(call_id), Some(text)) => self.agent.answer(c, call_id, text),
                 _ => refused(),
             },
-            "conversations" => self.agent.conversations(),
+            "conversations" => {
+                let mut all = self.agent.conversations().as_array().cloned().unwrap_or_default();
+                all.extend(self.antigravity.conversations());
+                all.sort_by(|a, b| b["updated_ms"].as_i64().cmp(&a["updated_ms"].as_i64()));
+                Value::Array(all)
+            }
             "deleteConversation" => conversation().map_or_else(refused, |c| {
-                let result = self.agent.delete_conversation(c);
+                let result = if self.antigravity.delete(c) { json!({ "ok": true }) } else { self.agent.delete_conversation(c) };
                 if result.get("ok") == Some(&Value::Bool(true)) {
                     lock(&self.archive).forget(c);
                     // The task ended: its sign-ins end with it.
@@ -5349,7 +5452,9 @@ impl Bridge {
                 _ => refused(),
             },
             "archived" => json!(lock(&self.archive).list()),
-            "rewind" => conversation().map_or_else(refused, |c| self.agent.rewind(c)),
+            "rewind" => conversation().map_or_else(refused, |c| {
+                if self.antigravity.owns(c) { failed("Antigravity keeps its own conversation, so its turns cannot be taken back here.") } else { self.agent.rewind(c) }
+            }),
             "grants" => self.agent.grants(),
             "revokeGrant" => arg(0).as_i64().filter(|n| *n >= 1).map_or_else(refused, |n| self.agent.revoke_grant(n)),
             "activity" => self.agent.activity(arg(0).as_u64().unwrap_or(50).clamp(1, 200)),
@@ -5357,7 +5462,7 @@ impl Bridge {
                 // "turn" is Allow for this question: reading the web, for the rest of the turn that asked.
                 let duration = arg(2).as_str().filter(|d| ["once", "turn", "session", "always"].contains(d));
                 match (arg(0).as_u64().filter(|n| *n >= 1), arg(1).as_bool(), duration) {
-                    (Some(id), Some(approve), Some(duration)) => self.agent.resolve(id, approve, duration),
+                    (Some(id), Some(approve), Some(duration)) => self.antigravity.resolve(id, approve, duration).unwrap_or_else(|| self.agent.resolve(id, approve, duration)),
                     _ => refused(),
                 }
             }

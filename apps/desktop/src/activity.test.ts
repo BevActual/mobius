@@ -46,6 +46,7 @@ describe('tools and apps', () => {
   it('labels tools in plain words, including ones from other servers', () => {
     expect(toolLabel('files.read', { path: 'notes/a.md' })).toBe('Reading a note');
     expect(toolLabel('mcp.github.create_issue')).toBe('Using github');
+    expect(toolLabel('Edit notes.md')).toBe('Edit notes.md');
     expect(toolLabel('something.new')).toBe('Working');
   });
 });

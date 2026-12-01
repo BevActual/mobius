@@ -2264,3 +2264,73 @@ fn making_sounds_on_this_computer_says_what_it_would_download_and_make_still_ask
     }
     assert_eq!(call(&b, "sound", "remove", json!([]))["ok"], true, "removing what isn't there is fine");
 }
+
+/// The stand-in Antigravity CLI from mobius-claude.
+fn fake_agy() -> std::path::PathBuf {
+    std::path::PathBuf::from(fake_bin("mobius-claude", "fake-agy"))
+}
+
+/// The agent notifications the window was sent for one conversation.
+fn agent_events(events: &Events, conversation: &str) -> Vec<serde_json::Value> {
+    events.lock().unwrap().iter().filter(|(name, n)| name == "mobius:agent-notification" && n["params"]["conversation"] == conversation).map(|(_, n)| n.clone()).collect()
+}
+
+fn wait_for_event(events: &Events, conversation: &str, kind: &str) -> serde_json::Value {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    loop {
+        if let Some(n) = agent_events(events, conversation).into_iter().find(|n| n["params"]["event"]["kind"] == kind) {
+            return n;
+        }
+        assert!(std::time::Instant::now() < deadline, "no {kind} event: {:?}", agent_events(events, conversation));
+        std::thread::sleep(std::time::Duration::from_millis(30));
+    }
+}
+
+/// Antigravity is chosen in Settings like a plan, then answers in the panel as its own agent: its steps show as the
+/// conversation's progress, its permission questions are asked on Mobius's card, and what it did can be read again.
+#[test]
+fn antigravity_works_as_its_own_agent_in_the_panel() {
+    let (b, c, events, dir) = bridge_in(tempfile::tempdir().unwrap());
+    let b = Arc::new(b);
+    b.share_self();
+    b.enable_test_hooks();
+    b.use_antigravity_for_tests(&fake_agy());
+    let accounts = call(&b, "providers", "accounts", json!([]));
+    assert!(accounts.as_array().unwrap().iter().any(|a| a["id"] == "antigravity"), "{accounts}");
+    let status = call(&b, "providers", "accountStatus", json!(["antigravity"]));
+    assert_eq!((status["installed"].as_bool(), status["signedIn"].as_bool()), (Some(true), Some(true)), "{status}");
+    assert_eq!(call(&b, "providers", "useFallback", json!(["antigravity", "auto"]))["ok"], false, "it is not a model to fall back on");
+    assert_eq!(call(&b, "providers", "use", json!(["antigravity", "auto"]))["ok"], true);
+    assert_eq!(call(&b, "agent", "getSettings", json!([]))["baseUrl"], "antigravity://subscription");
+
+    // A first message: answered in pieces, and the core is never asked.
+    assert_eq!(call(&b, "agent", "send", json!(["c-ag", "hello"]))["ok"], true);
+    wait_for_event(&events, "c-ag", "done");
+    let said: String = agent_events(&events, "c-ag").iter().filter(|n| n["method"] == "agent.delta").map(|n| n["params"]["text"].as_str().unwrap().to_owned()).collect();
+    assert_eq!(said, "Antigravity heard you (1).");
+    let log = c.call("test.log", json!({}), Duration::from_secs(5)).unwrap();
+    assert!(!log.as_array().unwrap().iter().any(|l| l["method"] == "agent.send"), "the core runs no turn for Antigravity");
+
+    // A step it must ask about waits for the person's answer on Mobius's card.
+    events.lock().unwrap().clear();
+    assert_eq!(call(&b, "agent", "send", json!(["c-ag", "please write a file"]))["ok"], true);
+    let asked = wait_for_event(&events, "c-ag", "needs_approval");
+    assert_eq!(asked["params"]["event"]["tool"], "Write hello.txt");
+    let waiting = call(&b, "agent", "waiting", json!(["c-ag"]));
+    assert_eq!(waiting[0]["tool"], "Write hello.txt", "{waiting}");
+    let request = asked["params"]["event"]["request_id"].clone();
+    assert_eq!(call(&b, "agent", "resolve", json!([request, true, "once"]))["ok"], true);
+    wait_for_event(&events, "c-ag", "done");
+    assert!(dir.path().join("workspace").join("hello.txt").is_file(), "it works in the Mobius workspace");
+    let result = wait_for_event(&events, "c-ag", "tool_result");
+    assert_eq!(result["params"]["event"]["is_error"], false);
+
+    // The conversation can be read again and listed; it cannot be rewound, and it can be deleted.
+    let history = call(&b, "agent", "history", json!(["c-ag"]));
+    let roles: Vec<&str> = history.as_array().unwrap().iter().map(|m| m["role"].as_str().unwrap()).collect();
+    assert!(roles.ends_with(&["user", "assistant", "user", "assistant", "tool"]), "Antigravity's turns follow anything said before: {history}");
+    assert!(call(&b, "agent", "conversations", json!([])).as_array().unwrap().iter().any(|r| r["id"] == "c-ag" && r["title"] == "hello"));
+    assert_eq!(call(&b, "agent", "rewind", json!(["c-ag"]))["ok"], false);
+    assert_eq!(call(&b, "agent", "deleteConversation", json!(["c-ag"]))["ok"], true);
+    assert_eq!(call(&b, "agent", "history", json!(["c-ag"])).as_array().unwrap().len(), 1, "only the stand-in core's own message is left");
+}

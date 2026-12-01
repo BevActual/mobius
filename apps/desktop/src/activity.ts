@@ -84,6 +84,8 @@ export function toolLabel(name: string, args?: unknown): string {
   if (app === 'notes') return name === 'files.read' ? 'Reading a note' : name === 'files.list' || name === 'files.search' ? 'Looking through notes' : 'Writing in Notes';
   if (name === 'mail.draft' && isReply(args)) return 'Drafting a reply';
   if (LABELS[name]) return LABELS[name]!;
+  // Another agent's step (Antigravity's) comes already in words: "Edit notes.md".
+  if (/\s/.test(name.trim())) return name.trim();
   const server = /^mcp[._]+([^._]+)/.exec(name)?.[1];
   return server ? `Using ${server}` : 'Working';
 }

@@ -89,6 +89,9 @@ pub const CHATGPT_ADDRESS: &str = "chatgpt://subscription";
 
 pub const COPILOT_ADDRESS: &str = "copilot://subscription";
 
+/// Google Antigravity, the second agent: not a model Mobius asks, but an agent with its own loop (`antigravity.rs`).
+pub const ANTIGRAVITY_ADDRESS: &str = "antigravity://subscription";
+
 pub const SUBSCRIPTIONS: &[Subscription] = &[
     Subscription {
         id: "claude-code",
@@ -111,6 +114,13 @@ pub const SUBSCRIPTIONS: &[Subscription] = &[
         note: "Your GitHub Copilot plan, through GitHub's Copilot CLI on this computer. Requests count against your plan's premium requests. You sign in with GitHub using a code; the sign-in is kept in this computer's secret store and only ever sent to GitHub.",
         kind: "browser",
     },
+    Subscription {
+        id: "antigravity",
+        name: "Google Antigravity",
+        address: ANTIGRAVITY_ADDRESS,
+        note: "Your Google AI plan, through Google's Antigravity CLI on this computer. Antigravity works as its own agent in the Mobius panel, with its own tools, in your Mobius workspace, and asks you before steps it may not take alone. The CLI keeps the sign-in; Mobius never sees it. Mobius's own helpers (suggestions, summaries) keep using your other model.",
+        kind: "cli",
+    },
 ];
 
 /// Models to offer for the ChatGPT plan when OpenAI's own list for the account cannot be had, newest first.
@@ -120,6 +130,7 @@ pub fn subscription_models(s: &Subscription) -> &'static [(&'static str, &'stati
     match s.address {
         CHATGPT_ADDRESS => CHATGPT_MODELS,
         COPILOT_ADDRESS => mobius_claude::copilot::MODELS,
+        ANTIGRAVITY_ADDRESS => mobius_claude::antigravity::MODELS,
         _ => mobius_claude::frames::MODELS,
     }
 }

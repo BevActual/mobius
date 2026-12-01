@@ -7,6 +7,7 @@
 //! tools itself, under its own approvals. Sign-in belongs to the CLI: Mobius never reads its credentials.
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
+pub mod antigravity;
 pub mod cli;
 pub mod copilot;
 pub mod frames;

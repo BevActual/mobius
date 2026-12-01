@@ -278,7 +278,7 @@ function AccountRow({ account: a, onChanged, hideMissing = false, firstRun = fal
     void api.use(a.id, newest).then((r) => { if (r.ok) onChanged(); else setProblem(r.error); });
   }, [firstRun, signedIn, a.active, a.id, newest, api, onChanged]);
   if (hideMissing && status !== null && !status.installed) return null;
-  const said = status === null ? 'Checking…' : !status.installed ? (a.id === 'copilot' ? 'Copilot CLI is not installed' : 'Claude Code is not installed') : status.signedIn ? `Signed in${status.account ? ` as ${status.account}` : ''}` : waiting ? 'Waiting for you to sign in' : 'Not signed in';
+  const said = status === null ? 'Checking…' : !status.installed ? (a.id === 'copilot' ? 'Copilot CLI is not installed' : a.id === 'antigravity' ? 'Antigravity CLI is not installed' : 'Claude Code is not installed') : status.signedIn ? `Signed in${status.account ? ` as ${status.account}` : ''}` : waiting ? 'Waiting for you to sign in' : 'Not signed in';
   return (
     <li className="prow" aria-label={a.name} data-active={a.active || undefined} data-setting={`providers.keys.service-${a.id}`}>
       <div className="prow-main">
@@ -295,7 +295,7 @@ function AccountRow({ account: a, onChanged, hideMissing = false, firstRun = fal
         {status?.signedIn && !choosing && <button type="button" className="btn" aria-label={`Use ${a.name}`} onClick={() => setChoosing(true)}>Use…</button>}
       </span>
       {status && !status.installed && status.hint && <span className="prow-note prow-problem">{status.hint}</span>}
-      {!browser && status?.installed && !status.signedIn && <span className="prow-note prow-problem">Sign in opens Claude Code's own sign-in in a window. Come back and choose Check again when it is done.</span>}
+      {!browser && status?.installed && !status.signedIn && <span className="prow-note prow-problem">Sign in opens {a.id === 'antigravity' ? "Antigravity's" : "Claude Code's"} own sign-in in a window. Come back and choose Check again when it is done.</span>}
       {waiting && (
         <div className="prow-form" aria-label="Signing in">
           {waiting.code
