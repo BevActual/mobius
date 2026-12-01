@@ -36,7 +36,8 @@ import { StudioWorkbench } from './StudioBench';
 import { effectName, recordOver, duplicateClip as duplicateArrange, followScroll, moveClip, resizeClip, toggleClipLoop, setClipLoop, scaleClipLoop, GRIDS, deviceSettingText, notesDiffer, soundChanges, recordedNote, joinNotes, splitNotes, keyboardDrum, keyboardPitch, nudgeKeyVelocity, spellIn, scaleRows, stepOctave, addNote, clipsOf, setStep, stepCells, effectText, eqBands, eqFromBand, type EqEffect, cycleOf, duplicateNotes, nudgeVelocity, isBlack, moveNotes, notesIn, pasteNotes, position, quantizeNotes, removeNotes, setVelocity, setChance, setStepExtra, setRowStep, setRowStepExtra, setRowLength, ROW_LENGTH_MIN, stepsPerBar, stepMark, stepNotes, snap, soundText, kitText, panText, stretchNotes, type Cycle, type Picked } from './studio-view';
 import { secondsAt, setTempoLine, tempoAt, tempoChanges, tempoLine, TEMPO_MAX, TEMPO_MIN } from './studio-tempo';
 import { type AutoChoice, stackTargets, autoChoices, envelopeChoices, fromLane, laneEmpty, override, overrideEffect, reEnable, setAuto, setEnvelope, setUnlinked, toLane } from './studio-auto';
-import { MIDI_EFFECT_NAMES } from './midi-effects';
+import { MIDI_EFFECT_NAMES, followKey } from './midi-effects';
+import { ROLL_FOLDS, foldedRows, type RollFold } from './studio-fold';
 import { DeviceOverview, type OverviewDevice } from './StudioDeviceOverview';
 import { useChainMeters } from './StudioChainMeters';
 import { copyAb, settingsOf, switchAb } from './studio-ab';
@@ -1406,6 +1407,8 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
   // The track being frozen, while its render runs (a hook, so above the early returns).
   const [freezing, setFreezing] = useState<string | null>(null);
   const [zoom, setZoom] = useState(1);
+  /** Which rows the piano roll shows (Live 12's Fold and Fold to Scale): every key, the notes' own, or the key's. */
+  const [fold, setFold] = useState<RollFold>('off');
   const [gesture, setGestureState] = useState<Gesture | null>(null);
   // The gesture is read back from a ref as well, so a pointer-up that comes before React has drawn the last move still
   // sees where the drag got to.
@@ -1529,6 +1532,8 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
     if (!song) return;
     const next = structuredClone(song);
     fn(next);
+    // Effects that follow the key move with it (a key change, or an effect switched to follow).
+    for (const t of next.tracks) followKey(t.midiFx, next.key);
     const text = writeSong(next);
     if (text === songs.text) return;
     const now = Date.now();
@@ -1924,9 +1929,11 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
   const shownTrack = song ? (song.tracks.find((t) => t.id === selected) ?? song.tracks[0] ?? null) : null;
   useEffect(() => {
     if (!roll.current || !shownTrack || shownTrack.instrument === 'drums' || shownTrack.clips.every((c) => c.notes.length === 0)) return;
-    const top = Math.max(...trackNotes(shownTrack).map((n) => n.pitch));
-    roll.current.scrollTop = Math.max(0, (MELODY_TOP - top) * ROW_H - 2 * ROW_H);
-  }, [shownTrack?.id, songs.page?.path]); // eslint-disable-line react-hooks/exhaustive-deps
+    const pitches = trackNotes(shownTrack).map((n) => n.pitch);
+    const top = Math.max(...pitches);
+    const row = Math.max(0, foldedRows(MELODY_TOP, MELODY_BOTTOM, fold, keyPitches(song?.key ?? 'C major'), pitches).indexOf(top));
+    roll.current.scrollTop = Math.max(0, row * ROW_H - 2 * ROW_H);
+  }, [shownTrack?.id, songs.page?.path, fold]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The sidebar's Sounds and the menus' Play or stop reach the open song while Music is on screen.
   useEffect(() => {
@@ -2013,7 +2020,8 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
   // The list fits its tracks and the row for adding one after them.
   const rowH = drums ? Math.max(DRUM_ROW_H, Math.min(40, Math.floor((editorH - 38 - VEL_H - ((clip ?? arrClip) ? ENV_H : 0) - 2) / DRUMS.length))) : ROW_H;
   const keysW = drums ? DRUM_KEYS_W : KEYS_W;
-  const rows = drums ? DRUMS.map((d) => ({ pitch: d.pitch, label: d.name, shade: false, black: false, c: true })) : Array.from({ length: MELODY_TOP - MELODY_BOTTOM + 1 }, (_, i) => MELODY_TOP - i).map((p) => ({ pitch: p, label: noteName(p), shade: !inKey.has(p % 12), black: isBlack(p), c: p % 12 === 0 }));
+  const melodyRows = foldedRows(MELODY_TOP, MELODY_BOTTOM, fold, inKey, (clip ? clip.notes : track ? trackNotes(track) : []).map((n) => n.pitch));
+  const rows = drums ? DRUMS.map((d) => ({ pitch: d.pitch, label: d.name, shade: false, black: false, c: true })) : melodyRows.map((p) => ({ pitch: p, label: noteName(p), shade: !inKey.has(p % 12), black: isBlack(p), c: p % 12 === 0 }));
   const rowOf = (pitch: number) => rows.findIndex((r) => r.pitch === pitch);
   // A clip's notes fill the editor's width, so a one-bar clip is not a strip at the left; the song's notes keep their scale.
   const rbw = clip ? Math.max(ROLL_BEAT_W * zoom, (laneW + HEAD_W - keysW) / span) : ROLL_BEAT_W * zoom;
@@ -2945,6 +2953,8 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
         {drumView === 'steps' && !drums && <Select inline hideLabel label="Range" value={String(octave)} choices={OCTAVE_CHOICES} onChange={(o) => setStepOct((all) => ({ ...all, [track.id]: Number(o) }))} />}
         {!drums && <Select inline label="Note length" value={String(drawLength)} choices={GRID_CHOICES} onChange={(g) => setDrawLength(Number(g))} />}
         {!(drumView === 'steps') && <IconButton label="Draw" keys="B" pressed={draw} title={draw ? 'Draw mode: drag to write notes a grid step long, or drag over notes to take them out' : 'Draw mode'} icon={<Icon d={ICONS.draw} />} onClick={() => setDraw((d) => !d)} />}
+        {!drums && <Menu label="Fold" trigger={<Button kind="quiet" title="Which keys the notes editor shows" aria-pressed={fold !== 'off'}>{fold === 'off' ? 'Fold' : fold === 'scale' ? 'Folded to scale' : 'Folded to notes'}</Button>}
+          entries={ROLL_FOLDS.map((f) => ({ label: f.label, detail: f.detail, checked: fold === f.value, run: () => setFold(f.value) }))} />}
         {!(drumView === 'steps') && <Menu label="Transform" trigger={<Button kind="quiet" title={picked.size ? 'Change the picked notes' : 'Change all the notes'} icon={<Icon d={ICONS.transform} />}>Transform</Button>} entries={transformEntries(drums, (fn) => setNotes((n) => fn(n, picked)), grid, span, song.key)} />}
         {!(drumView === 'steps') && <Button kind="quiet" pressed={generating} title="Write notes with a generator: Rhythm, Seed, Shape, Stacks or Euclidean" icon={<Icon d={ICONS.generate} />} onClick={() => setGenerating((g) => !g)}>Generate</Button>}
         <span className="studio-gap" />

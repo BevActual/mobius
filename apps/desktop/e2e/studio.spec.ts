@@ -367,6 +367,45 @@ test('MIDI effects go before the instrument: Chord and Scale added, set, dragged
   expect(fx(1)).toBeUndefined();
 });
 
+test('Scale and Pitch follow the song key, and the notes editor folds to the notes or to the scale (scale awareness)', async () => {
+  await start();
+  const device = await openDevice('Keys');
+  const midi = device.getByRole('region', { name: 'MIDI effects' });
+  type Fx = { kind: string; base?: number; notes?: number[]; follow?: boolean; scale?: { base: number; notes: number[] } };
+  const fx = () => (saved().tracks[0] as { midiFx?: Fx[] }).midiFx;
+  for (const name of [/^Scale/, /^Pitch/]) {
+    await midi.getByRole('button', { name: 'Add MIDI effect' }).click();
+    await shell().getByRole('menuitem', { name }).click();
+  }
+  await expect.poll(() => fx()?.map((e) => e.kind)).toEqual(['scale', 'pitch']);
+  // Following the key: Scale's own Base and Scale are the key's, and Pitch counts steps of the key's scale.
+  for (const box of await midi.getByRole('switch', { name: 'Follow key' }).all()) await box.click();
+  await expect.poll(() => fx()?.[1]?.scale).toEqual({ base: 9, notes: [0, 2, 3, 5, 7, 8, 10] });
+  await expect(midi.getByRole('combobox', { name: 'Base' })).toBeDisabled();
+  await expect(midi.getByRole('slider', { name: 'Pitch' })).toHaveAttribute('aria-valuetext', /step/);
+  // The song moves to D major; both follow.
+  await shell().getByRole('combobox', { name: 'Key' }).click();
+  await shell().getByRole('option', { name: 'D major', exact: true }).click();
+  await expect.poll(() => fx()?.[0]).toMatchObject({ base: 2, notes: [0, 2, 4, 5, 7, 9, 11], follow: true });
+  await expect.poll(() => fx()?.[1]?.scale?.base).toBe(2);
+  // Following no more, Pitch moves in semitones again.
+  await midi.getByRole('switch', { name: 'Follow key' }).nth(1).click();
+  await expect.poll(() => fx()?.[1]?.scale).toBeUndefined();
+
+  // Fold: Keys has notes on A3 and C4. Folded to notes, those two rows; to the scale (D major), its notes in every octave.
+  await shell().getByRole('radio', { name: 'Notes', exact: true }).click();
+  const roll = shell().getByRole('grid', { name: 'Notes of Keys' });
+  const rows = roll.getByRole('row');
+  await expect(rows).toHaveCount(49);
+  await shell().getByRole('button', { name: 'Fold', exact: true }).click();
+  await shell().getByRole('menuitemcheckbox', { name: /^Fold to notes/ }).click();
+  await expect(rows).toHaveCount(2);
+  await shell().getByRole('button', { name: 'Folded to notes' }).click();
+  await shell().getByRole('menuitemcheckbox', { name: /^Fold to scale/ }).click();
+  // D major from C2 to C6: seven notes in each of four octaves (C6 is not one), and C4, out of the key, stays.
+  await expect(rows).toHaveCount(28 + 1);
+});
+
 test('an Arpeggiator plays the notes held in a pattern: style, rate, transpose and hold set, kept in the song (Live 12, 30.1)', async () => {
   await start();
   const device = await openDevice('Keys');

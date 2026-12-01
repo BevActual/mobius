@@ -25,7 +25,9 @@
  * - `velocity` (30.8), on 1 to 127: velocities in `lowest` to `lowest + range` bent by `drive` and `compand` (-1 to 1)
  *   onto `outLo` to `outHi`, moved by up to `random` (0 to 64); `mode` `clip` keeps the rest at the range's ends,
  *   `gate` takes them out, `fixed` plays every note at `outHi`.
- * Each has `on` (false: passed by).
+ * Each has `on` (false: passed by). Pitch, Random and Scale can `follow` the song's key (Live 12's "Use Current
+ * Scale"): Scale then takes the key's base and scale, and Pitch and Random a `scale` to move notes in steps of
+ * ([`followKey`] keeps them in step with the song).
  */
 
 export type MidiEffectKind = 'arp' | 'chord' | 'noteEcho' | 'length' | 'pitch' | 'random' | 'scale' | 'velocity';
@@ -61,9 +63,9 @@ export type MidiEffect =
   | { kind: 'chord'; on: boolean; shifts: ChordShift[]; strum: number; crescendo: number }
   | { kind: 'noteEcho'; on: boolean; sync: boolean; steps: number; ms: number; swing: number; mute: boolean; pitch: number; velocity: number; feedback: number }
   | { kind: 'length'; on: boolean; length: number; gate: number; keyScale: number }
-  | { kind: 'pitch'; on: boolean; pitch: number; lowest: number; range: number; mode: RangeMode }
-  | { kind: 'random'; on: boolean; chance: number; choices: number; interval: number; sign: RandomSign; alt: boolean }
-  | { kind: 'scale'; on: boolean; base: number; notes: number[]; transpose: number; lowest: number; range: number }
+  | { kind: 'pitch'; on: boolean; pitch: number; lowest: number; range: number; mode: RangeMode; follow?: true; scale?: KeyScale }
+  | { kind: 'random'; on: boolean; chance: number; choices: number; interval: number; sign: RandomSign; alt: boolean; follow?: true; scale?: KeyScale }
+  | { kind: 'scale'; on: boolean; base: number; notes: number[]; transpose: number; lowest: number; range: number; follow?: true }
   | { kind: 'velocity'; on: boolean; drive: number; compand: number; lowest: number; range: number; outLo: number; outHi: number; random: number; mode: VelocityMode };
 
 /** Scales for the Scale effect (Live 12's Scale Name chooser lists its scales; these are the common ones), as steps from the base. */
@@ -87,6 +89,29 @@ export const scaleNameOf = (notes: readonly number[]): string | null =>
 
 const PITCH_CLASSES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 export const pitchClassName = (n: number) => PITCH_CLASSES[((n % 12) + 12) % 12]!;
+/** A scale as a base (0 C to 11 B) and steps from it. */
+export interface KeyScale { base: number; notes: number[] }
+
+/** The MIDI effects that can follow the song's key. */
+export const FOLLOWS_KEY: readonly MidiEffectKind[] = ['pitch', 'random', 'scale'];
+
+/**
+ * Puts every effect that follows the key in `key`: a Scale takes its base and scale, and a Pitch or Random its scale
+ * to step through. An effect that doesn't follow has no `scale`. Says whether anything changed.
+ */
+export function followKey(effects: MidiEffect[] | undefined, key: string): boolean {
+  let changed = false;
+  const k = keyScale(key);
+  for (const e of effects ?? []) {
+    if (e.kind === 'scale' && e.follow && (e.base !== k.base || e.notes.join() !== k.notes.join())) { e.base = k.base; e.notes = [...k.notes]; changed = true; }
+    if (e.kind === 'pitch' || e.kind === 'random') {
+      if (e.follow && (e.scale?.base !== k.base || e.scale.notes.join() !== k.notes.join())) { e.scale = { base: k.base, notes: [...k.notes] }; changed = true; }
+      if (!e.follow && e.scale) { delete e.scale; changed = true; }
+    }
+  }
+  return changed;
+}
+
 /** A song key ("A minor", "Eb major") as a base and scale, for a new Scale effect. */
 export function keyScale(key: string): { base: number; notes: number[] } {
   const [name, mode] = key.split(' ');
@@ -126,6 +151,8 @@ export function readMidiEffects(v: unknown): MidiEffect[] | undefined {
     if (!MIDI_EFFECT_KINDS.includes(kind)) return [];
     const d = newMidiEffect(kind) as Record<string, unknown>;
     const on = e.on !== false;
+    // Following the key: the scale itself is put back from the song's key when the song is read.
+    const follows = e.follow === true ? { follow: true as const } : {};
     const n = (k: string, lo: number, hi: number, whole = false) => num(e[k], lo, hi, d[k] as number, whole);
     switch (kind) {
       case 'arp': return [{
@@ -143,11 +170,11 @@ export function readMidiEffects(v: unknown): MidiEffect[] | undefined {
       }
       case 'noteEcho': return [{ kind, on, sync: e.sync !== false, steps: n('steps', 1, 16, true), ms: n('ms', 1, 2000), swing: n('swing', 0.5, 1.5), mute: e.mute === true, pitch: n('pitch', -24, 24, true), velocity: n('velocity', 0, 1), feedback: n('feedback', 0, 0.95) }];
       case 'length': return [{ kind, on, length: n('length', 1 / 64, 64), gate: n('gate', 0.01, 2), keyScale: n('keyScale', -1, 1) }];
-      case 'pitch': return [{ kind, on, pitch: n('pitch', -48, 48, true), lowest: n('lowest', 0, 127, true), range: n('range', 0, 127, true), mode: pick(e.mode, ['block', 'fold', 'limit'], 'block') }];
-      case 'random': return [{ kind, on, chance: n('chance', 0, 1), choices: n('choices', 1, 24, true), interval: n('interval', 1, 24, true), sign: pick(e.sign, ['add', 'sub', 'bi'], 'add'), alt: e.alt === true }];
+      case 'pitch': return [{ kind, on, pitch: n('pitch', -48, 48, true), lowest: n('lowest', 0, 127, true), range: n('range', 0, 127, true), mode: pick(e.mode, ['block', 'fold', 'limit'], 'block'), ...follows }];
+      case 'random': return [{ kind, on, chance: n('chance', 0, 1), choices: n('choices', 1, 24, true), interval: n('interval', 1, 24, true), sign: pick(e.sign, ['add', 'sub', 'bi'], 'add'), alt: e.alt === true, ...follows }];
       case 'scale': {
         const notes = Array.isArray(e.notes) ? [...new Set(e.notes.filter((x): x is number => typeof x === 'number' && Number.isInteger(x) && x >= 0 && x < 12))].sort((a, b) => a - b) : [];
-        return [{ kind, on, base: n('base', 0, 11, true), notes: notes.length > 0 ? notes : [...SCALES.major!.notes], transpose: n('transpose', -36, 36, true), lowest: n('lowest', 0, 127, true), range: n('range', 0, 127, true) }];
+        return [{ kind, on, base: n('base', 0, 11, true), notes: notes.length > 0 ? notes : [...SCALES.major!.notes], transpose: n('transpose', -36, 36, true), lowest: n('lowest', 0, 127, true), range: n('range', 0, 127, true), ...follows }];
       }
       case 'velocity': return [{ kind, on, drive: n('drive', -1, 1), compand: n('compand', -1, 1), lowest: n('lowest', 1, 127, true), range: n('range', 0, 126, true), outLo: n('outLo', 1, 127, true), outHi: n('outHi', 1, 127, true), random: n('random', 0, 64, true), mode: pick(e.mode, ['clip', 'gate', 'fixed'], 'clip') }];
     }

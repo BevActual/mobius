@@ -1,4 +1,4 @@
-import { readMidiEffects, type MidiEffect } from './midi-effects';
+import { followKey, readMidiEffects, type MidiEffect } from './midi-effects';
 import { secondsAt } from './studio-tempo';
 import { FILTER_TYPES, LFO_SHAPES, parseDevice, PART_KINDS, type Device, type DevicePart, type PartSetting } from './device-format';
 /**
@@ -1174,6 +1174,8 @@ export function parseSong(text: string): { song: Song } | { error: string } {
     return [{ beat, name: typeof lo.name === 'string' ? lo.name.slice(0, 40) : '' }];
   }).sort((a, b) => a.beat - b.beat).slice(0, MAX_LOCATORS);
   if (locators.length > 0) song.locators = locators;
+  // MIDI effects that follow the key take the song's (Live 12's "Use Current Scale").
+  for (const t of song.tracks) followKey(t.midiFx, song.key);
   return { song };
 }
 
