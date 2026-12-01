@@ -1853,6 +1853,33 @@ function melodyWav(notes: [number, number][]): Buffer {
   return b;
 }
 
+test('a voice layer makes a harmony from one take: a copy of the clip on a track of its own, each note moved a third up the song’s scale', async () => {
+  const samples = path.join(path.dirname(file()), 'Samples');
+  fs.mkdirSync(samples, { recursive: true });
+  // A3, C4, E4 a little sharp, then A4, in A minor.
+  fs.writeFileSync(path.join(samples, 'tune.wav'), melodyWav([[57, 0.4], [60, 0.3], [64.2, 0.5], [69, 0.4]]));
+  const take = { id: 'a1', start: 0, length: 4, name: 'Tune', notes: [], audio: { file: 'Samples/tune.wav' } };
+  const VOX = { id: 't2', name: 'Vox', kind: 'audio', instrument: 'piano', volume: 0.8, pan: 0, muted: false, solo: false, color: 'teal', clips: [take] };
+  fs.writeFileSync(file(), JSON.stringify({ ...SONG, tracks: [...SONG.tracks, VOX] }));
+  await start();
+  await tracks().getByRole('listitem', { name: 'Vox' }).getByRole('button', { name: /^Tune, .*audio/ }).dblclick();
+  const detail = shell().getByRole('group', { name: 'Audio clip Tune' });
+  await detail.getByRole('radio', { name: 'Notes' }).click();
+  await expect(detail.getByRole('list', { name: /^Notes found/ })).toHaveAttribute('aria-label', 'Notes found, 4', { timeout: 15_000 });
+  await detail.getByRole('button', { name: 'Voice layer' }).click();
+  await shell().getByRole('menuitem', { name: /^Third above/ }).click();
+  type Layer = { name: string; volume: number; clips: { audio: { file: string; tune?: { shift: number }[] } }[] };
+  const layer = () => saved().tracks[2] as unknown as Layer | undefined;
+  await expect.poll(() => layer()?.name).toBe('Vox third above');
+  // C4, E4, G4 and C5 over the take: each note to the scale's note two up from where it was sung.
+  expect(layer()!.clips[0]!.audio.tune!.map((u) => Math.round(u.shift))).toEqual([3, 4, 3, 3]);
+  expect(layer()!.clips[0]!.audio.file).toBe('Samples/tune.wav');
+  expect(layer()!.volume).toBe(0.56);
+  // The take itself is left as it was sung.
+  expect((saved().tracks[1] as unknown as Layer).clips[0]!.audio.tune).toBeUndefined();
+  await expect(tracks().getByRole('listitem', { name: 'Vox third above' })).toBeVisible();
+});
+
 test('an audio clip shows the notes in it, each moved in pitch, time or formant, corrected (in key too), or put back (pitch editor)', async () => {
   const samples = path.join(path.dirname(file()), 'Samples');
   fs.mkdirSync(samples, { recursive: true });

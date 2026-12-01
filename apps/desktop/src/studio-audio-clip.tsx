@@ -4,10 +4,11 @@
 import { useEffect, useState } from 'react';
 import { AutomationLane, Knob, NumberField, Segmented, Select, Switch } from './ui';
 import { PitchView } from './StudioPitch';
+import type { LayerKind } from './studio-pitch';
 import { envelopeChoices, fromLane, laneEmpty, setEnvelope, toLane } from './studio-auto';
 import { panText } from './studio-view';
 import { ClipWave } from './studio-wave';
-import { ownLength, type ArrangeClip, type ClipAudio, type ReturnTrack, type Track } from './song-format';
+import { ownLength, type ArrangeClip, type ClipAudio, type ReturnTrack, type Track, type Tune } from './song-format';
 
 /** The warp modes, in the manual's order (9.3.1 to 9.3.5); a clip with none plays as Re-Pitch. */
 export const WARP_MODES = [
@@ -54,12 +55,14 @@ function useWidth(): [(el: HTMLElement | null) => void, number] {
   return [setEl, width];
 }
 
-export function AudioClipDetail({ clip, track, returns, tempo, songKey = 'C major', songPath, onClip }: {
+export function AudioClipDetail({ clip, track, returns, tempo, songKey = 'C major', songPath, onClip, onLayer }: {
   clip: ArrangeClip & { audio: ClipAudio }; track: Track; returns: readonly ReturnTrack[]; tempo: number; songPath: string;
   /** The song's key, for the pitch editor's In key. */
   songKey?: string;
   /** Changes the clip; `tag` merges a run of changes to one setting into one undo step. */
   onClip: (fn: (c: ArrangeClip) => void, tag: string) => void;
+  /** Puts a copy of the clip with these moved notes on a new track after this one (a voice layer). */
+  onLayer?: (kind: LayerKind, tune: Tune[] | undefined) => void;
 }) {
   const a = clip.audio;
   const put = (change: Partial<ClipAudio>, what: string) => onClip((c) => { if (c.audio) c.audio = changeAudio(c.audio, change); }, `audio-${what}:${clip.id}`);
@@ -95,7 +98,7 @@ export function AudioClipDetail({ clip, track, returns, tempo, songKey = 'C majo
       <div className="studio-audio-wave" ref={measure} data-shown={shown}>
         {shown === 'pitch'
           ? <PitchView songPath={songPath} file={a.file} offset={a.offset ?? 0} seconds={seconds} beat={seconds / beats} songKey={songKey} width={width} tune={a.tune}
-              onTune={(tune, tag) => onClip((c) => { if (!c.audio) return; const next = { ...c.audio }; if (tune) next.tune = tune; else delete next.tune; c.audio = next; }, `${tag}:${clip.id}`)} />
+              onTune={(tune, tag) => onClip((c) => { if (!c.audio) return; const next = { ...c.audio }; if (tune) next.tune = tune; else delete next.tune; c.audio = next; }, `${tag}:${clip.id}`)} onLayer={onLayer} />
           : <ClipWave songPath={songPath} file={a.file} offset={a.offset ?? 0} seconds={seconds} width={width} />}
       </div>
       <div className="studio-audio-env" role="group" aria-label={`Envelopes of ${clip.name ?? track.name}`}>

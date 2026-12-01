@@ -237,3 +237,71 @@ export function movedCurve(a: PitchAnalysis, tune: readonly Tune[] | undefined):
   const map = tune.some((u) => u.time) ? timeMap(tune, a.notes, a.curve.length * a.hop) : null;
   return { ...a, curve: a.curve.map((_, i) => at(map ? Math.round(sourceAt(map, i * a.hop) / a.hop) : i)) };
 }
+
+/* ------------------------------------------------------------------------------------------------ Voice layers */
+
+/**
+ * Voice layers: another part made from one take, as a singer double-tracks a line or sings a harmony over it. A copy of
+ * the clip on a track of its own, with its notes moved by the engine (no model): a double, the same notes a few cents
+ * and milliseconds apart, as a second take is; or a harmony, each note moved along the song's scale (a third above is
+ * two notes of the scale up from the note as corrected), so it stays in key.
+ */
+export type LayerKind = 'double' | 'thirdUp' | 'thirdDown' | 'fifthUp' | 'sixthDown' | 'octaveUp' | 'octaveDown';
+export const LAYERS: readonly { kind: LayerKind; name: string; detail: string }[] = [
+  { kind: 'double', name: 'Double', detail: 'The same notes, a little apart, as a second take' },
+  { kind: 'thirdUp', name: 'Third above', detail: 'Two notes of the scale up' },
+  { kind: 'thirdDown', name: 'Third below', detail: 'Two notes of the scale down' },
+  { kind: 'fifthUp', name: 'Fifth above', detail: 'Four notes of the scale up' },
+  { kind: 'sixthDown', name: 'Sixth below', detail: 'Five notes of the scale down' },
+  { kind: 'octaveUp', name: 'Octave above', detail: 'Twelve semitones up' },
+  { kind: 'octaveDown', name: 'Octave below', detail: 'Twelve semitones down' },
+];
+/** Scale steps each harmony moves by (an octave is 12 semitones, whatever the scale). */
+const STEPS: Partial<Record<LayerKind, number>> = { thirdUp: 2, thirdDown: -2, fifthUp: 4, sixthDown: -5 };
+
+/** A number from -1 to 1 that is always the same for a note and a salt, so a double comes out the same each time. */
+function wobble(start: number, salt: number): number {
+  let h = Math.round(start * 1000) * 2654435761 + salt * 40503;
+  h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d);
+  h = Math.imul(h ^ (h >>> 12), 0x297a2d39);
+  return (((h ^ (h >>> 15)) >>> 0) / 0xffffffff) * 2 - 1;
+}
+
+/** The note `steps` notes of `key` away from `pitch` (a whole note in the key). */
+export function scaleStep(pitch: number, steps: number, key: ReadonlySet<number>): number {
+  let p = pitch;
+  for (let k = 0; k < Math.abs(steps); k++) p = stepIn(p, steps > 0 ? 1 : -1, key);
+  return p;
+}
+
+/**
+ * The clip's moved notes for a layer of `kind`, from the take's own (`tune`): every note in `notes` (the ones the clip
+ * plays, in order) moved for the layer, keeping how each was moved in time and its drift and formant. `key` is the
+ * song's scale; `bounds` the part of the file the clip plays, which a double's notes stay inside.
+ */
+export function layerTune(tune: readonly Tune[] | undefined, notes: readonly PitchNote[], kind: LayerKind, key: ReadonlySet<number>, bounds: { start: number; end: number }): Tune[] | undefined {
+  let next = tune ? [...tune] : undefined;
+  notes.forEach((n, i) => {
+    const shift = shiftOf({ tune: next }, n);
+    if (kind === 'double') {
+      // A few cents off (5 to 12) and 8 to 25 ms late or early, as a second take is; a little of its drift taken out.
+      const cents = Math.sign(wobble(n.start, 1) || 1) * (0.05 + Math.abs(wobble(n.start, 2)) * 0.07);
+      const ms = Math.sign(wobble(n.start, 3) || 1) * (0.008 + Math.abs(wobble(n.start, 4)) * 0.017);
+      next = withMove(next, n, { shift: shift + cents, drift: Math.max(driftOf({ tune: next }, n), 0.15) });
+      next = withMove(next, n, { time: roomFor(next, notes, i, timeOf({ tune: next }, n) + ms, bounds) });
+      return;
+    }
+    const octave = kind === 'octaveUp' ? 12 : kind === 'octaveDown' ? -12 : 0;
+    const target = octave ? n.pitch + shift + octave : scaleStep(nearestIn(n.pitch + shift, key), STEPS[kind]!, key);
+    next = withShift(next, n, target - n.pitch);
+  });
+  return next;
+}
+
+/** How a layer's track is set: its name, and for a double, panned off to one side with the take, a little quieter. */
+export function layerTrack(name: string, kind: LayerKind, take: { volume: number; pan: number }): { name: string; volume: number; pan: number } {
+  const label = LAYERS.find((l) => l.kind === kind)!.name;
+  const volume = Math.round(take.volume * (kind === 'double' ? 0.8 : 0.7) * 100) / 100;
+  const pan = kind === 'double' ? (take.pan > 0 ? -0.4 : 0.4) : take.pan;
+  return { name: `${name} ${label.toLowerCase()}`.slice(0, 60), volume, pan };
+}
