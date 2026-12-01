@@ -337,3 +337,38 @@ test('stars and flags mark photos with Lightroom\'s keys, are kept beside them, 
   await expect(grid.getByRole('button', { name: /harbour|coastline/ })).toHaveCount(2);
   expect(fs.readFileSync(path.join(album(), 'harbour.png'))).toEqual(PNG);
 });
+
+test('keywords say what is in a photo: added and taken off from its foot, suggested from other photos, kept beside it, and choose what the album shows', async () => {
+  fs.writeFileSync(path.join(album(), 'harbour.png'), PNG);
+  fs.writeFileSync(path.join(album(), 'harbour.png.edits.json'), JSON.stringify({ version: 1, adjustments: [], keywords: ['tram'] }));
+  await start();
+  const read = (name: string) => { const f = path.join(album(), `${name}.edits.json`); return fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) as { keywords?: string[]; adjustments: unknown[] } : null; };
+  await shell().getByRole('img', { name: 'The photo with edits' }).click();
+  await shell().getByRole('button', { name: 'Keywords', exact: true }).click();
+  const box = shell().getByRole('dialog', { name: 'Keywords' });
+  // Typed, split at commas; the same word twice is kept once.
+  await box.getByRole('textbox', { name: 'Add keywords' }).fill('Beach, golden   hour, beach');
+  await box.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect.poll(() => read('coastline.png')?.keywords).toEqual(['Beach', 'golden hour']);
+  // Another photo's keyword is offered; a click adds it.
+  await box.getByRole('list', { name: 'Keywords to add' }).getByRole('button', { name: 'tram' }).click();
+  await expect.poll(() => read('coastline.png')?.keywords).toEqual(['Beach', 'golden hour', 'tram']);
+  await box.getByRole('button', { name: 'Remove Beach' }).click();
+  await expect.poll(() => read('coastline.png')?.keywords).toEqual(['golden hour', 'tram']);
+  await expect(box.getByRole('list', { name: "This photo's keywords" }).getByRole('listitem')).toHaveCount(2);
+  await shell().keyboard.press('Escape');
+  await expect(shell().getByRole('button', { name: 'Keywords: golden hour, tram' })).toContainText('2 keywords');
+  await expect(shell().getByRole('status').filter({ hasText: 'No edits' })).toBeVisible();
+  // In the grid, Keyword shows only the photos with one.
+  await shell().keyboard.press('Escape');
+  const grid = shell().getByRole('list', { name: 'Photos in Lisbon' });
+  const pick = async (label: string) => { await shell().getByRole('combobox', { name: 'Keyword' }).click(); await shell().getByRole('option', { name: label, exact: true }).click(); };
+  await pick('golden hour (1)');
+  await expect(grid.getByRole('button', { name: /coastline/ })).toBeVisible();
+  await expect(grid.getByRole('button', { name: /harbour/ })).toHaveCount(0);
+  await pick('tram (2)');
+  await expect(grid.getByRole('button', { name: /harbour|coastline/ })).toHaveCount(2);
+  await pick('Any keyword');
+  await expect(grid.getByRole('button', { name: /harbour|coastline/ })).toHaveCount(2);
+  expect(fs.readFileSync(path.join(album(), 'harbour.png'))).toEqual(PNG);
+});

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { blankAdjustment } from './photo-edit';
-import { GRID_SIZES, aspectRatio, dragCrop, emptyHistory, fitAspect, flippedCrop, groupChanged, recorded, redone, resetGroup, stepTo, turnedCrop, undone, zoomStep, markKey, shows } from './photo-view';
+import { GRID_SIZES, aspectRatio, dragCrop, emptyHistory, fitAspect, flippedCrop, groupChanged, recorded, redone, resetGroup, stepTo, turnedCrop, undone, zoomStep, markKey, shows, keywordsIn, hasKeyword } from './photo-view';
 
 describe('history', () => {
   it('undoes and redoes, and a slider dragged undoes as one step', () => {
@@ -105,5 +105,14 @@ describe('stars and flags in the album', () => {
     expect(markKey('u')).toEqual({ flag: null });
     expect(markKey('6')).toBeNull();
     expect(markKey('z')).toBeNull();
+  });
+});
+
+describe('keywords in the album', () => {
+  it('lists each keyword once whatever its case, A to Z, with how many photos have it', () => {
+    const photos = [{ keywords: ['Tram', 'night'] }, { keywords: ['tram'] }, {}, { keywords: ['Alfama', 'TRAM', 'tram'] }];
+    expect(keywordsIn(photos)).toEqual([{ keyword: 'Alfama', count: 1 }, { keyword: 'night', count: 1 }, { keyword: 'Tram', count: 3 }]);
+    expect(photos.filter((p) => hasKeyword(p, 'TRAM'))).toHaveLength(3);
+    expect(hasKeyword({}, 'tram')).toBe(false);
   });
 });

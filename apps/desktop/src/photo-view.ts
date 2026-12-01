@@ -144,3 +144,16 @@ export function markKey(key: string): { rating?: number; flag?: 'pick' | 'reject
   const k = key.toLowerCase();
   return k === 'p' ? { flag: 'pick' } : k === 'x' ? { flag: 'reject' } : k === 'u' ? { flag: null } : null;
 }
+
+/** The keywords on some photos (an album's, or the library's), each once whatever its case, A to Z, with how many have it. */
+export function keywordsIn(photos: readonly { keywords?: readonly string[] }[]): { keyword: string; count: number }[] {
+  const by = new Map<string, { keyword: string; count: number }>();
+  for (const p of photos) for (const k of new Set((p.keywords ?? []).map((x) => x.toLowerCase()))) {
+    const at = by.get(k);
+    if (at) at.count += 1;
+    else by.set(k, { keyword: p.keywords!.find((x) => x.toLowerCase() === k)!, count: 1 });
+  }
+  return [...by.values()].sort((a, b) => a.keyword.localeCompare(b.keyword, undefined, { sensitivity: 'base' }));
+}
+/** Whether a photo has a keyword, whatever its case. */
+export const hasKeyword = (p: { keywords?: readonly string[] }, keyword: string): boolean => (p.keywords ?? []).some((k) => k.toLowerCase() === keyword.toLowerCase());
