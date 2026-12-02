@@ -90,7 +90,7 @@ pub const STEMS: [(&str, &str); 4] = [("vocals", "Vocals"), ("drums", "Drums"), 
 /// The voice changer: its own zip from sound-0.3.0 (`.github/workflows/sound.yml`), signed. Windows only.
 const VOICE_VERSION: &str = "0.3.0";
 const VOICE_RELEASE: &str = "https://github.com/BevActual/mobius/releases/download/sound-0.3.0/";
-const VOICE_PROGRAM: (&str, u64, &str) = ("mobius-voice-0.3.0-windows-x64.zip", 0, "PIN-AFTER-PUBLISH");
+const VOICE_PROGRAM: (&str, u64, &str) = ("mobius-voice-0.3.0-windows-x64.zip", 19_135_261, "3524d63f041ac90ed4234a90eef3158cf8fa43ef3ffe87713e42445282df5e75");
 /// SoulX-Singer's singing voice conversion (Soul-AILab, Apache-2.0; Whisper and RMVPE inside, MIT) as audio.cpp's
 /// Q8_0 GGUF, at revision ded36295f789661e590e4bf6ad49a25470cf830d (`.github/workflows/sound-models.yml`).
 const VOICE_REPO: &str = "audio-cpp/SoulX-Singer-GGUF";
