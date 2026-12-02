@@ -12,6 +12,8 @@ import { CONVERSIONS, converted, type Conversion } from './studio-convert';
 import { addStemTracks, stretchOf, type MadeStem } from './studio-stems';
 import { StudioStems } from './StudioStems';
 import { StudioVoice } from './StudioVoice';
+import { StudioSing } from './StudioSing';
+import { addSungTrack, singNotes } from './studio-sing';
 import { addVoiceTrack, voiceSources, type VoiceSource } from './studio-voice';
 import type { Tune } from './song-format';
 import { SAMPLE_DRAG, SampleSlot, sampleName, withFile } from './StudioSample';
@@ -1459,6 +1461,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
   /** The audio clip whose stems are being separated (Live 12, ch. 22). */
   const [stemsFor, setStemsFor] = useState<{ track: string; clip: string } | null>(null);
   const [voiceFor, setVoiceFor] = useState<{ track: string; clip: string } | null>(null);
+  const [singFor, setSingFor] = useState<{ track: string; clip: string } | null>(null);
   const [zoom, setZoom] = useState(1);
   /** Which rows the piano roll shows (Live 12's Fold and Fold to Scale): every key, the notes' own, or the key's. */
   const [fold, setFold] = useState<RollFold>('off');
@@ -2351,6 +2354,8 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
         // Extract Groove (Live 12, 14.2.1): its timing and accents as a groove in the Groove Pool.
         { label: 'Extract Groove', disabled: !!c.audio || c.notes.length === 0, run: () => extract(c.name ?? frozenTrack?.name ?? 'Clip', c.notes, c.loop ? c.loop.end : ownLength(c)) },
         // Live 12 manual, ch. 22: its sound split into stems, each on a new audio track.
+        // Sing (docs/design/voice-designer.md): its notes sung to words, on a new audio track.
+        ...(!c.audio ? [{ label: 'Sing…', disabled: c.notes.length === 0, run: () => setSingFor({ track: trackId, clip: id }) }] : []),
         ...(c.audio ? [{ label: 'Separate Stems to New Audio Tracks', separated: true, run: () => setStemsFor({ track: trackId, clip: id }) }, { label: 'Change Voice…', run: () => setVoiceFor({ track: trackId, clip: id }) }] : []),
         // Live 12 manual, ch. 13: an audio clip's notes on a new MIDI track.
         ...(c.audio ? CONVERSIONS.map((k) => ({ label: k.label, disabled: !!freezing, run: () => { void convertClip(trackId, id, k.kind); } })) : []),
@@ -3647,6 +3652,14 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
         return <StudioVoice open clipName={clip.name ?? source.name} songPath={songs.page?.path ?? ''} take={{ file: clip.audio.file, ...span }}
           sources={voiceSources(song, voiceFor.track, voiceFor.clip)} onClose={() => setVoiceFor(null)}
           onDone={(file: string, voice: VoiceSource) => { const at = voiceFor; setVoiceFor(null); change((s) => { const id = addVoiceTrack(s, at.track, at.clip, file, voice.short); if (id) setSelected(id); }, 'voice'); }} />;
+      })()}
+      {singFor && (() => {
+        const source = song.tracks.find((t) => t.id === singFor.track);
+        const clip = source?.clips.find((c) => c.id === singFor.clip);
+        if (!source || !clip || clip.audio) return null;
+        return <StudioSing open clipKey={`${songs.page?.path ?? ''}#${singFor.track}/${singFor.clip}`} clipName={clip.name ?? source.name} songPath={songs.page?.path ?? ''}
+          notes={singNotes(clip, song.tempo)} sources={voiceSources(song, singFor.track, singFor.clip)} onClose={() => setSingFor(null)}
+          onDone={(file: string, name: string) => { const at = singFor; setSingFor(null); change((s) => { const id = addSungTrack(s, at.track, at.clip, file, name); if (id) setSelected(id); }, 'sing'); }} />;
       })()}
       {undoText && <UndoToast text={undoText} onUndo={() => { undo(); setUndoText(null); }} onDismiss={() => setUndoText(null)} />}
       {menu && createPortal(<ContextMenu x={menu.x} y={menu.y} label={menu.label} items={menu.items} onClose={() => setMenu(null)} />, document.body)}

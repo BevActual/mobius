@@ -1,0 +1,46 @@
+/**
+ * Sing (docs/design/voice-designer.md, "Voice instrument in Music"): a MIDI clip's notes sung to a line of lyrics by
+ * SoulX-Singer on this computer (crates/mobius-host/src/sing.rs), one word a note. The sung part goes on a new audio
+ * track under the clip's, where the clip is, and the clip is muted, as Change Voice does.
+ */
+import { freshTrackId, playedNotes, type ArrangeClip, type Song, type Track } from './song-format';
+
+/** A note to sing, in seconds from the clip's start. */
+export interface SungNote { start: number; length: number; pitch: number }
+
+/**
+ * The notes a clip plays (round its loop, cut at its end), in seconds from its start at `tempo`: one line, so of notes
+ * starting together only the highest is sung.
+ */
+export function singNotes(clip: ArrangeClip, tempo: number): SungNote[] {
+  const beat = 60 / (tempo > 0 ? tempo : 120);
+  const top = new Map<number, SungNote>();
+  for (const n of playedNotes(clip)) {
+    if (n.length <= 0) continue;
+    const at = Math.round((n.start - clip.start) * 1e6) / 1e6;
+    const had = top.get(at);
+    if (!had || n.pitch > had.pitch) top.set(at, { start: at * beat, length: n.length * beat, pitch: n.pitch });
+  }
+  return [...top.values()].sort((a, b) => a.start - b.start);
+}
+
+/** How many words the lyrics give: one a note, `-` or `_` holding the word before. */
+export const lyricWords = (lyrics: string): number => lyrics.split(/\s+/).filter(Boolean).length;
+
+/**
+ * Puts the sung part on a new audio track after the clip's track: one clip where the MIDI clip is and as long,
+ * sounding the new file from its start. The MIDI clip is muted. Returns the new track's id, or null when the clip is
+ * gone.
+ */
+export function addSungTrack(song: Song, trackId: string, clipId: string, file: string, name: string): string | null {
+  const at = song.tracks.findIndex((t) => t.id === trackId);
+  const source = song.tracks[at];
+  const clip = source?.clips.find((c) => c.id === clipId);
+  if (!source || !clip || clip.audio) return null;
+  const id = freshTrackId(song);
+  const own: ArrangeClip = { id: 'c1', start: clip.start, length: clip.length, name: name.slice(0, 60), notes: [], audio: { file } };
+  const track: Track = { id, name: name.slice(0, 60), kind: 'audio', instrument: source.instrument, volume: source.volume, pan: source.pan, muted: false, solo: false, color: source.color, clips: [own], ...(source.group ? { group: source.group } : {}) };
+  song.tracks.splice(at + 1, 0, track);
+  clip.muted = true;
+  return id;
+}
