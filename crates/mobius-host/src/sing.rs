@@ -145,7 +145,6 @@ pub fn target_of(notes: &[Note], lyrics: &[String], dictionary: &Dictionary) -> 
     let mut notes: Vec<Note> = notes.iter().copied().filter(|n| n.length > 0.0 && n.start >= 0.0).collect();
     notes.sort_by(|a, b| a.start.total_cmp(&b.start));
     let mut phrases: Vec<(f64, Vec<Sung>)> = Vec::new();
-    let mut word = 0;
     let mut last: Option<(String, String)> = None;
     for (i, n) in notes.iter().enumerate() {
         let end = notes.get(i + 1).map_or(n.start + n.length, |next| (n.start + n.length).min(next.start));
@@ -162,8 +161,7 @@ pub fn target_of(notes: &[Note], lyrics: &[String], dictionary: &Dictionary) -> 
                 items.push(rest(n.start - p));
             }
         }
-        let token = lyrics.get(word).cloned();
-        word += 1;
+        let token = lyrics.get(i).cloned();
         let (text, phoneme, kind) = match token.as_deref() {
             Some("-" | "_") | None if last.is_some() => {
                 let (t, p) = last.clone().unwrap_or_default();
