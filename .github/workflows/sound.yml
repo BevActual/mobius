@@ -316,6 +316,26 @@ jobs:
           name: mobius-sound-stems
           path: ${{ steps.stems.outputs.name }}
           retention-days: 7
+      # The voice changer on its own too (built for Vulkan in both legs), so Music's Change Voice downloads it rather
+      # than a graphics card's whole build.
+      - name: Pack the voice changer on its own
+        if: ${{ matrix.backend == 'vulkan' }}
+        id: voice
+        shell: pwsh
+        run: |
+          $name = "mobius-voice-$env:SOUND_VERSION-windows-x64.zip"
+          New-Item -ItemType Directory voicepack | Out-Null
+          Copy-Item pack\voice -Destination voicepack\voice -Recurse
+          Copy-Item pack\LICENSE-audio.cpp.txt, pack\LICENSE-ggml.txt, pack\LICENSE-cJSON.txt, pack\LICENSE-libyaml.txt, pack\LICENSE-lz4.txt, pack\LICENSE-sentencepiece.txt, pack\LICENSE-utf8proc.txt, pack\LICENSE-cpp-httplib.txt -Destination voicepack
+          Compress-Archive -Path voicepack\* -DestinationPath $name
+          Write-Host "SHA-256 ${name}: $((Get-FileHash $name -Algorithm SHA256).Hash.ToLower()) size $((Get-Item $name).Length)"
+          "name=$name" >> $env:GITHUB_OUTPUT
+      - uses: actions/upload-artifact@v5
+        if: ${{ matrix.backend == 'vulkan' }}
+        with:
+          name: mobius-sound-voice
+          path: ${{ steps.voice.outputs.name }}
+          retention-days: 7
 
   publish:
     needs: sign
@@ -335,7 +355,7 @@ jobs:
           tag="sound-$SOUND_VERSION"
           cd out
           sha256sum *
-          notes="mobius-sound $SOUND_VERSION: making sounds and loops on this computer. ace-server from acestep.cpp (MIT, https://github.com/$ACESTEP_REPO, commit $ACESTEP_SHA) for ACE-Step 1.5, and moss-tts-server from openmoss (Apache-2.0, https://github.com/$OPENMOSS_REPO, commit $OPENMOSS_SHA) for MOSS-SoundEffect v2, both on GGML (MIT), and mobius-demucs (Mobius's own, MIT) around demucs.cpp (MIT, https://github.com/$DEMUCS_REPO, commit $DEMUCS_SHA) with Eigen (MPL-2.0) for stems (also alone, as mobius-stems-*.zip), and audiocpp_cli from audio.cpp (Apache-2.0, https://github.com/$AUDIOCPP_REPO, commit $AUDIOCPP_SHA), built with only SoulX-Singer, for singing and changing a voice, with cJSON, libyaml, utf8proc (MIT), lz4 (BSD-2-Clause) and sentencepiece (Apache-2.0), with llama.cpp (MIT) and cpp-httplib (MIT). Built from those commits by this repository's Sound workflow and signed by Mobius. The CUDA build needs NVIDIA's CUDA 12.4 runtime, which Mobius fetches as it does for llama.cpp. Models are not included. Each licence is inside, as LICENSE-*.txt. Mobius checks each file against the SHA-256 pinned in its own build.
+          notes="mobius-sound $SOUND_VERSION: making sounds and loops on this computer. ace-server from acestep.cpp (MIT, https://github.com/$ACESTEP_REPO, commit $ACESTEP_SHA) for ACE-Step 1.5, and moss-tts-server from openmoss (Apache-2.0, https://github.com/$OPENMOSS_REPO, commit $OPENMOSS_SHA) for MOSS-SoundEffect v2, both on GGML (MIT), and mobius-demucs (Mobius's own, MIT) around demucs.cpp (MIT, https://github.com/$DEMUCS_REPO, commit $DEMUCS_SHA) with Eigen (MPL-2.0) for stems (also alone, as mobius-stems-*.zip), and audiocpp_cli from audio.cpp (Apache-2.0, https://github.com/$AUDIOCPP_REPO, commit $AUDIOCPP_SHA), built with only SoulX-Singer, for singing and changing a voice (also alone, as mobius-voice-*.zip), with cJSON, libyaml, utf8proc (MIT), lz4 (BSD-2-Clause) and sentencepiece (Apache-2.0), with llama.cpp (MIT) and cpp-httplib (MIT). Built from those commits by this repository's Sound workflow and signed by Mobius. The CUDA build needs NVIDIA's CUDA 12.4 runtime, which Mobius fetches as it does for llama.cpp. Models are not included. Each licence is inside, as LICENSE-*.txt. Mobius checks each file against the SHA-256 pinned in its own build.
 
           $(sha256sum *)"
           if gh release view "$tag" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
