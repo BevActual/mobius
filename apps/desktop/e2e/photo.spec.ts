@@ -453,6 +453,9 @@ test('Fill: a painted part is filled by the image model as a layer over the phot
     const fill = shell().getByRole('tabpanel', { name: 'Fill' });
     await expect(fill.getByRole('button', { name: 'Fill', exact: true })).toBeDisabled();
     const canvas = shell().getByRole('group', { name: 'Paint the part to fill' });
+    // The photo settles once the panel has opened beside it: paint where it ends up.
+    let last = '';
+    await expect.poll(async () => { const b = JSON.stringify(await canvas.boundingBox()); const same = b === last; last = b; return same; }, { intervals: [150] }).toBe(true);
     const box = (await canvas.boundingBox())!;
     await shell().mouse.move(box.x + box.width * 0.4, box.y + box.height * 0.6);
     await shell().mouse.down();
@@ -535,6 +538,31 @@ test('the tone curve brightens the middle tones when its middle is dragged up, a
   await curve.getByRole('img', { name: /^Point 2:/ }).dblclick();
   await expect.poll(saved).toBeNull();
   await expect.poll(mid).toBe(before);
+  expect(fs.readFileSync(path.join(album(), 'coastline.png'))).toEqual(PNG);
+});
+
+test('Detail: Texture sharpens the edge between sky and hills, and a negative Texture softens it', async () => {
+  await start();
+  await shell().getByRole('tab', { name: 'Adjust', exact: true }).first().click();
+  await panel().getByRole('button', { name: 'Add adjustment' }).click();
+  // How sharp the picture is: the sum of differences between neighbouring pixels down its middle.
+  const edge = () => shell().getByRole('img', { name: 'The photo with edits' }).evaluate((c: HTMLCanvasElement) => {
+    if (c.width < 2) return 0;
+    const x = Math.round((c.width - 1) / 2), d = c.getContext('2d')!.getImageData(x, 0, 1, c.height).data;
+    let sum = 0;
+    for (let y = 1; y < c.height; y++) sum += Math.abs(d[y * 4]! - d[(y - 1) * 4]!) + Math.abs(d[y * 4 + 1]! - d[(y - 1) * 4 + 1]!) + Math.abs(d[y * 4 + 2]! - d[(y - 1) * 4 + 2]!);
+    return sum;
+  });
+  await expect.poll(edge).toBeGreaterThan(0);
+  const before = await edge();
+  const detail = panel().getByRole('group', { name: 'Detail' });
+  await detail.getByRole('slider', { name: 'Texture' }).fill('100');
+  await expect.poll(edge).toBeGreaterThan(before);
+  await expect.poll(() => (fs.existsSync(editsFile()) ? JSON.parse(fs.readFileSync(editsFile(), 'utf8')).adjustments[0]?.texture ?? 0 : 0)).toBe(100);
+  await detail.getByRole('slider', { name: 'Texture' }).fill('-100');
+  await expect.poll(edge).toBeLessThan(before);
+  await detail.getByRole('slider', { name: 'Clarity' }).fill('50');
+  await expect.poll(() => JSON.parse(fs.readFileSync(editsFile(), 'utf8')).adjustments[0]?.clarity ?? 0).toBe(50);
   expect(fs.readFileSync(path.join(album(), 'coastline.png'))).toEqual(PNG);
 });
 

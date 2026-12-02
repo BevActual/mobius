@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { curveAt, curvePixel, parseCurve, withCurve, straightCurve, bandWeights, mixPixel, parseMix, withBand, adjusts, fillMasks, keepMasked, fillLayer, fillFileName, FILL_MAX, copyEdits, pasteEdits, copiedWords, readKeywords, typedKeywords, MAX_KEYWORDS, withMarks, newPlaced, placedSize, placeableFile, brushMask, fromSource, heal, pickSource, toSource, unedited, adjustPixel, applyEdits, autoAmounts, blankAdjustment, coverScale, filterOf, histogram, parseEdits, plainGeometry, turnedSize, weightAt, withFilter, writeEdits, describePixels } from './photo-edit';
+import { boxBlur, curveAt, curvePixel, parseCurve, withCurve, straightCurve, bandWeights, mixPixel, parseMix, withBand, adjusts, fillMasks, keepMasked, fillLayer, fillFileName, FILL_MAX, copyEdits, pasteEdits, copiedWords, readKeywords, typedKeywords, MAX_KEYWORDS, withMarks, newPlaced, placedSize, placeableFile, brushMask, fromSource, heal, pickSource, toSource, unedited, adjustPixel, applyEdits, autoAmounts, blankAdjustment, coverScale, filterOf, histogram, parseEdits, plainGeometry, turnedSize, weightAt, withFilter, writeEdits, describePixels , type Adjustment } from './photo-edit';
 
 describe('photo edits', () => {
   it('read and write adjustments, with defaults and limits', () => {
@@ -302,6 +302,24 @@ describe('copy and paste edits', () => {
     const px = new Uint8ClampedArray([128, 128, 128, 255]);
     applyEdits(px, 1, 1, { version: 1, adjustments: [a] });
     expect(px[0]).toBe(153);
+  });
+
+  it('Texture sharpens or smooths fine detail and Clarity lifts local contrast, flat areas untouched', () => {
+    // A 9 × 1 strip: grey with one bright pixel in the middle.
+    const strip = () => { const d = new Uint8ClampedArray(9 * 4); for (let i = 0; i < 9; i++) d.set([100, 100, 100, 255], i * 4); d.set([160, 160, 160, 255], 16); return d; };
+    const blurred = boxBlur(strip(), 9, 1, 1);
+    expect(blurred[12]).toBeLessThan(160);
+    expect(blurred[12]).toBeGreaterThan(100);
+    expect(blurred[0]).toBeCloseTo(100);
+    const run = (k: Partial<Adjustment>) => { const d = strip(); applyEdits(d, 9, 1, { version: 1, adjustments: [{ ...blankAdjustment('a'), ...k }] }); return d; };
+    expect(run({ texture: 100 })[16]).toBeGreaterThan(160);
+    const smooth = run({ texture: -100 })[16]!;
+    expect(smooth).toBeLessThan(160);
+    expect(smooth).toBeGreaterThan(100);
+    expect(run({ texture: 100 })[0]).toBe(100);
+    expect(run({ clarity: 100 })[16]).toBeGreaterThan(160);
+    expect(run({ clarity: -100 })[16]).toBeLessThan(160);
+    expect(parseEdits(writeEdits({ version: 1, adjustments: [{ ...blankAdjustment('a'), texture: 30, clarity: -20 }] })).adjustments[0]).toMatchObject({ texture: 30, clarity: -20 });
   });
 });
 

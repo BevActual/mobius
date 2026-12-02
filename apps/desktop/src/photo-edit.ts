@@ -72,7 +72,7 @@ export type CurvePoints = [number, number][];
 export type Curve = Partial<Record<Channel, CurvePoints>>;
 /** The most points one channel keeps, its ends included. */
 export const MAX_CURVE_POINTS = 16;
-export interface Adjustment { id: string; name: string; exposure: number; highlights: number; shadows: number; contrast: number; saturation: number; warmth: number; tint: number; vignette: number; hidden: boolean; area: Area; mix?: Mix; curve?: Curve }
+export interface Adjustment { id: string; name: string; exposure: number; highlights: number; shadows: number; contrast: number; saturation: number; warmth: number; tint: number; vignette: number; texture: number; clarity: number; hidden: boolean; area: Area; mix?: Mix; curve?: Curve }
 export interface Crop { x: number; y: number; w: number; h: number }
 export interface Geometry { turns: 0 | 1 | 2 | 3; flip: boolean; straighten: number; crop: Crop }
 export interface Spot { x: number; y: number; r: number; sx: number; sy: number }
@@ -129,13 +129,14 @@ export function newPlaced(id: string, file: string): Placed {
 /** The most spots one photo keeps. */
 export const MAX_SPOTS = 200;
 
-export const AMOUNTS = ['exposure', 'highlights', 'shadows', 'contrast', 'saturation', 'warmth', 'tint', 'vignette'] as const;
+export const AMOUNTS = ['exposure', 'highlights', 'shadows', 'contrast', 'saturation', 'warmth', 'tint', 'texture', 'clarity', 'vignette'] as const;
 export type Amount = (typeof AMOUNTS)[number];
-export const AMOUNT_NAMES: Record<Amount, string> = { exposure: 'Exposure', highlights: 'Highlights', shadows: 'Shadows', contrast: 'Contrast', saturation: 'Saturation', warmth: 'Warmth', tint: 'Tint', vignette: 'Vignette' };
+export const AMOUNT_NAMES: Record<Amount, string> = { exposure: 'Exposure', highlights: 'Highlights', shadows: 'Shadows', contrast: 'Contrast', saturation: 'Saturation', warmth: 'Warmth', tint: 'Tint', texture: 'Texture', clarity: 'Clarity', vignette: 'Vignette' };
 /** The sliders in groups, as Photos shows them. */
 export const AMOUNT_GROUPS: readonly { name: string; amounts: readonly Amount[] }[] = [
   { name: 'Light', amounts: ['exposure', 'highlights', 'shadows', 'contrast'] },
   { name: 'Color', amounts: ['saturation', 'warmth', 'tint'] },
+  { name: 'Detail', amounts: ['texture', 'clarity'] },
   { name: 'Effects', amounts: ['vignette'] },
 ];
 
@@ -289,7 +290,7 @@ export function mixPixel(r: number, g: number, b: number, mix: Mix): [number, nu
   return [(r1 + m0) * 255, (g1 + m0) * 255, (b1 + m0) * 255];
 }
 export function blankAdjustment(id: string, name = 'Adjustment'): Adjustment {
-  return { id, name, exposure: 0, highlights: 0, shadows: 0, contrast: 0, saturation: 0, warmth: 0, tint: 0, vignette: 0, hidden: false, area: wholeArea() };
+  return { id, name, exposure: 0, highlights: 0, shadows: 0, contrast: 0, saturation: 0, warmth: 0, tint: 0, vignette: 0, texture: 0, clarity: 0, hidden: false, area: wholeArea() };
 }
 export const FULL_CROP: Crop = { x: 0, y: 0, w: 1, h: 1 };
 export const plainGeometry = (): Geometry => ({ turns: 0, flip: false, straighten: 0, crop: { ...FULL_CROP } });
@@ -319,7 +320,7 @@ export function parseEdits(text: string | null): PhotoEdits {
     const kind: AreaKind = a.kind === 'below' || a.kind === 'above' || a.kind === 'ellipse' || a.kind === 'brush' ? a.kind : 'all';
     return {
       id, name: typeof o.name === 'string' && o.name ? o.name.slice(0, 80) : 'Adjustment',
-      exposure: num(o.exposure, 0, -100, 100), highlights: num(o.highlights, 0, -100, 100), shadows: num(o.shadows, 0, -100, 100), contrast: num(o.contrast, 0, -100, 100), saturation: num(o.saturation, 0, -100, 100), warmth: num(o.warmth, 0, -100, 100), tint: num(o.tint, 0, -100, 100), vignette: num(o.vignette, 0, -100, 100),
+      exposure: num(o.exposure, 0, -100, 100), highlights: num(o.highlights, 0, -100, 100), shadows: num(o.shadows, 0, -100, 100), contrast: num(o.contrast, 0, -100, 100), saturation: num(o.saturation, 0, -100, 100), warmth: num(o.warmth, 0, -100, 100), tint: num(o.tint, 0, -100, 100), vignette: num(o.vignette, 0, -100, 100), texture: num(o.texture, 0, -100, 100), clarity: num(o.clarity, 0, -100, 100),
       hidden: o.hidden === true,
       ...((m) => (m ? { mix: m } : {}))(parseMix(o.mix)),
       ...((c) => (c ? { curve: c } : {}))(parseCurve(o.curve)),
@@ -475,12 +476,65 @@ export function adjustPixel(r: number, g: number, b: number, a: Adjustment): [nu
   return [clamp(r, 0, 255), clamp(g, 0, 255), clamp(b, 0, 255)];
 }
 
+/**
+ * A box blur of RGBA pixels (three passes each way, close to a Gaussian), radius `r` pixels; alpha is left alone.
+ * Answers the blurred colours as a new array.
+ */
+export function boxBlur(src: Uint8ClampedArray, width: number, height: number, r: number): Float32Array {
+  let a = new Float32Array(width * height * 3);
+  for (let i = 0, j = 0; i < src.length; i += 4, j += 3) { a[j] = src[i]!; a[j + 1] = src[i + 1]!; a[j + 2] = src[i + 2]!; }
+  let b = new Float32Array(a.length);
+  const pass = (from: Float32Array, to: Float32Array, n: number, count: number, step: number, line: number) => {
+    for (let l = 0; l < count; l++) {
+      const base = l * line;
+      for (let c = 0; c < 3; c++) {
+        let sum = 0;
+        for (let k = -r; k <= r; k++) sum += from[base + Math.min(n - 1, Math.max(0, k)) * step + c]!;
+        for (let x = 0; x < n; x++) {
+          to[base + x * step + c] = sum / (2 * r + 1);
+          sum += from[base + Math.min(n - 1, x + r + 1) * step + c]! - from[base + Math.max(0, x - r) * step + c]!;
+        }
+      }
+    }
+  };
+  for (let t = 0; t < 3; t++) {
+    pass(a, b, width, height, 3, width * 3); [a, b] = [b, a];
+    pass(a, b, height, width, width * 3, 3); [a, b] = [b, a];
+  }
+  return a;
+}
+/** One pixel with its Texture (fine detail) and Clarity (local contrast, mostly in the middle tones) moved. */
+function detailPixel(r: number, g: number, b: number, orig: Uint8ClampedArray, i: number, a: Adjustment, fine: Float32Array | null, coarse: Float32Array | null): [number, number, number] {
+  const j = (i / 4) * 3;
+  const px = [orig[i]!, orig[i + 1]!, orig[i + 2]!];
+  const out = [r, g, b];
+  if (fine && a.texture !== 0) {
+    // Up sharpens; down smooths toward the blur, so noise and fine texture go.
+    const k = a.texture > 0 ? (a.texture / 100) * 1.5 : a.texture / 100;
+    for (let c = 0; c < 3; c++) out[c]! += k * (px[c]! - fine[j + c]!);
+  }
+  if (coarse && a.clarity !== 0) {
+    const lum = (0.2126 * px[0]! + 0.7152 * px[1]! + 0.0722 * px[2]!) / 255;
+    const mid = 1 - Math.abs(2 * lum - 1);
+    const k = (a.clarity / 100) * 0.6 * (0.35 + 0.65 * mid);
+    // Big steps (a skyline) are eased, so a strong Clarity lifts texture without a glowing halo along hard edges.
+    for (let c = 0; c < 3; c++) { const d = px[c]! - coarse[j + c]!; out[c]! += k * (d / (1 + Math.abs(d) / 40)); }
+  }
+  return [clamp(out[0]!, 0, 255), clamp(out[1]!, 0, 255), clamp(out[2]!, 0, 255)];
+}
+
 /** Applies the edits to RGBA pixels in place. */
 export function applyEdits(data: Uint8ClampedArray, width: number, height: number, edits: PhotoEdits): void {
   const live = edits.adjustments.filter((a) => !a.hidden && adjusts(a));
   const diag = Math.SQRT1_2;
   if (live.length === 0) return;
   const masks = live.map((a) => (a.area.kind === 'brush' ? brushMask(a.area.strokes, width, height) : null));
+  // Texture and Clarity compare each pixel of the picture as it came with a blurred copy: a small blur for fine detail,
+  // a large one for local contrast. Sized by the picture, so the preview and the export look alike.
+  const long = Math.max(width, height);
+  const fine = live.some((a) => a.texture !== 0) ? boxBlur(data, width, height, Math.max(1, Math.round(long / 800))) : null;
+  const coarse = live.some((a) => a.clarity !== 0) ? boxBlur(data, width, height, Math.max(2, Math.round(long / 40))) : null;
+  const orig = fine || coarse ? data.slice() : null;
   for (let y = 0; y < height; y++) {
     const v = height > 1 ? y / (height - 1) : 0;
     for (let x = 0; x < width; x++) {
@@ -492,6 +546,7 @@ export function applyEdits(data: Uint8ClampedArray, width: number, height: numbe
         const mask = masks[n];
         const w = mask ? mask[y * width + x]! : weightAt(a.area, u, v);
         if (w <= 0) continue;
+        if (orig && (a.texture !== 0 || a.clarity !== 0)) [r, g, b] = detailPixel(r, g, b, orig, i, a, fine, coarse);
         let [nr, ng, nb] = adjustPixel(r, g, b, a);
         if (a.vignette !== 0) {
           // Darkens (or lightens) toward the corners.
