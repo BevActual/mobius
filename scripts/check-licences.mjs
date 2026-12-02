@@ -59,6 +59,7 @@ export const DOWNLOADED = [
   { name: 'Parakeet TDT 0.6B v3 (NVIDIA), int8', version: 'v3', license: 'CC-BY-4.0', file: 'crates/mobius-voice/licences/LICENSE-parakeet.txt' },
   { name: 'pyannote segmentation-3.0, int8', version: '3.0', license: 'MIT', file: 'crates/mobius-voice/licences/LICENSE-pyannote.txt' },
   { name: 'Basic Pitch (Spotify), built into mobius-audio', version: 'icassp_2022', license: 'Apache-2.0', file: 'crates/mobius-audio/models/basic-pitch/LICENSE' },
+  { name: 'acestep.cpp MP3 encoder, ported into mobius-audio', version: '973517be', license: 'MIT', file: 'crates/mobius-audio/src/mp3/LICENSE-acestep.cpp' },
   { name: '3D-Speaker CAM++ English voice print', version: 'voxceleb 16k', license: 'Apache-2.0', file: 'crates/mobius-voice/licences/LICENSE-3d-speaker.txt' },
 ];
 
