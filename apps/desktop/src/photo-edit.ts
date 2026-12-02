@@ -72,7 +72,7 @@ export type CurvePoints = [number, number][];
 export type Curve = Partial<Record<Channel, CurvePoints>>;
 /** The most points one channel keeps, its ends included. */
 export const MAX_CURVE_POINTS = 16;
-export interface Adjustment { id: string; name: string; exposure: number; highlights: number; shadows: number; contrast: number; saturation: number; warmth: number; tint: number; vignette: number; texture: number; clarity: number; hidden: boolean; area: Area; mix?: Mix; curve?: Curve }
+export interface Adjustment { id: string; name: string; exposure: number; highlights: number; shadows: number; contrast: number; saturation: number; warmth: number; tint: number; vignette: number; texture: number; clarity: number; dehaze: number; grain: number; hidden: boolean; area: Area; mix?: Mix; curve?: Curve }
 export interface Crop { x: number; y: number; w: number; h: number }
 export interface Geometry { turns: 0 | 1 | 2 | 3; flip: boolean; straighten: number; crop: Crop }
 export interface Spot { x: number; y: number; r: number; sx: number; sy: number }
@@ -129,15 +129,15 @@ export function newPlaced(id: string, file: string): Placed {
 /** The most spots one photo keeps. */
 export const MAX_SPOTS = 200;
 
-export const AMOUNTS = ['exposure', 'highlights', 'shadows', 'contrast', 'saturation', 'warmth', 'tint', 'texture', 'clarity', 'vignette'] as const;
+export const AMOUNTS = ['exposure', 'highlights', 'shadows', 'contrast', 'saturation', 'warmth', 'tint', 'texture', 'clarity', 'dehaze', 'vignette', 'grain'] as const;
 export type Amount = (typeof AMOUNTS)[number];
-export const AMOUNT_NAMES: Record<Amount, string> = { exposure: 'Exposure', highlights: 'Highlights', shadows: 'Shadows', contrast: 'Contrast', saturation: 'Saturation', warmth: 'Warmth', tint: 'Tint', texture: 'Texture', clarity: 'Clarity', vignette: 'Vignette' };
+export const AMOUNT_NAMES: Record<Amount, string> = { exposure: 'Exposure', highlights: 'Highlights', shadows: 'Shadows', contrast: 'Contrast', saturation: 'Saturation', warmth: 'Warmth', tint: 'Tint', texture: 'Texture', clarity: 'Clarity', dehaze: 'Dehaze', vignette: 'Vignette', grain: 'Grain' };
 /** The sliders in groups, as Photos shows them. */
 export const AMOUNT_GROUPS: readonly { name: string; amounts: readonly Amount[] }[] = [
   { name: 'Light', amounts: ['exposure', 'highlights', 'shadows', 'contrast'] },
   { name: 'Color', amounts: ['saturation', 'warmth', 'tint'] },
-  { name: 'Detail', amounts: ['texture', 'clarity'] },
-  { name: 'Effects', amounts: ['vignette'] },
+  { name: 'Detail', amounts: ['texture', 'clarity', 'dehaze'] },
+  { name: 'Effects', amounts: ['vignette', 'grain'] },
 ];
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
@@ -290,7 +290,7 @@ export function mixPixel(r: number, g: number, b: number, mix: Mix): [number, nu
   return [(r1 + m0) * 255, (g1 + m0) * 255, (b1 + m0) * 255];
 }
 export function blankAdjustment(id: string, name = 'Adjustment'): Adjustment {
-  return { id, name, exposure: 0, highlights: 0, shadows: 0, contrast: 0, saturation: 0, warmth: 0, tint: 0, vignette: 0, texture: 0, clarity: 0, hidden: false, area: wholeArea() };
+  return { id, name, exposure: 0, highlights: 0, shadows: 0, contrast: 0, saturation: 0, warmth: 0, tint: 0, vignette: 0, texture: 0, clarity: 0, dehaze: 0, grain: 0, hidden: false, area: wholeArea() };
 }
 export const FULL_CROP: Crop = { x: 0, y: 0, w: 1, h: 1 };
 export const plainGeometry = (): Geometry => ({ turns: 0, flip: false, straighten: 0, crop: { ...FULL_CROP } });
@@ -320,7 +320,7 @@ export function parseEdits(text: string | null): PhotoEdits {
     const kind: AreaKind = a.kind === 'below' || a.kind === 'above' || a.kind === 'ellipse' || a.kind === 'brush' ? a.kind : 'all';
     return {
       id, name: typeof o.name === 'string' && o.name ? o.name.slice(0, 80) : 'Adjustment',
-      exposure: num(o.exposure, 0, -100, 100), highlights: num(o.highlights, 0, -100, 100), shadows: num(o.shadows, 0, -100, 100), contrast: num(o.contrast, 0, -100, 100), saturation: num(o.saturation, 0, -100, 100), warmth: num(o.warmth, 0, -100, 100), tint: num(o.tint, 0, -100, 100), vignette: num(o.vignette, 0, -100, 100), texture: num(o.texture, 0, -100, 100), clarity: num(o.clarity, 0, -100, 100),
+      exposure: num(o.exposure, 0, -100, 100), highlights: num(o.highlights, 0, -100, 100), shadows: num(o.shadows, 0, -100, 100), contrast: num(o.contrast, 0, -100, 100), saturation: num(o.saturation, 0, -100, 100), warmth: num(o.warmth, 0, -100, 100), tint: num(o.tint, 0, -100, 100), vignette: num(o.vignette, 0, -100, 100), texture: num(o.texture, 0, -100, 100), clarity: num(o.clarity, 0, -100, 100), dehaze: num(o.dehaze, 0, -100, 100), grain: num(o.grain, 0, 0, 100),
       hidden: o.hidden === true,
       ...((m) => (m ? { mix: m } : {}))(parseMix(o.mix)),
       ...((c) => (c ? { curve: c } : {}))(parseCurve(o.curve)),
@@ -504,7 +504,7 @@ export function boxBlur(src: Uint8ClampedArray, width: number, height: number, r
   return a;
 }
 /** One pixel with its Texture (fine detail) and Clarity (local contrast, mostly in the middle tones) moved. */
-function detailPixel(r: number, g: number, b: number, orig: Uint8ClampedArray, i: number, a: Adjustment, fine: Float32Array | null, coarse: Float32Array | null): [number, number, number] {
+function detailPixel(r: number, g: number, b: number, orig: Uint8ClampedArray, i: number, a: Adjustment, fine: Float32Array | null, coarse: Float32Array | null, haze: [number, number, number] | null): [number, number, number] {
   const j = (i / 4) * 3;
   const px = [orig[i]!, orig[i + 1]!, orig[i + 2]!];
   const out = [r, g, b];
@@ -520,7 +520,42 @@ function detailPixel(r: number, g: number, b: number, orig: Uint8ClampedArray, i
     // Big steps (a skyline) are eased, so a strong Clarity lifts texture without a glowing halo along hard edges.
     for (let c = 0; c < 3; c++) { const d = px[c]! - coarse[j + c]!; out[c]! += k * (d / (1 + Math.abs(d) / 40)); }
   }
+  if (coarse && haze && a.dehaze !== 0) {
+    // Dehaze: how hazy each part is comes from its darkest colour nearby (the dark channel) against the haze colour.
+    // Up takes that haze away and brings back depth and colour; down adds a soft haze of the same colour.
+    const k = a.dehaze / 100;
+    if (k > 0) {
+      const dark = Math.min(coarse[j]! / haze[0], coarse[j + 1]! / haze[1], coarse[j + 2]! / haze[2]);
+      const t = Math.max(0.35, 1 - 0.9 * k * clamp(dark, 0, 1));
+      for (let c = 0; c < 3; c++) out[c] = (out[c]! - haze[c]!) / t + haze[c]!;
+    } else {
+      for (let c = 0; c < 3; c++) out[c] = out[c]! + (haze[c]! - out[c]!) * -k * 0.6;
+    }
+  }
   return [clamp(out[0]!, 0, 255), clamp(out[1]!, 0, 255), clamp(out[2]!, 0, 255)];
+}
+
+/** The colour of the haze: the brightest part of the blurred picture, as the dark channel prior takes it. */
+export function hazeColour(coarse: Float32Array): [number, number, number] {
+  let best = -1, at = 0;
+  for (let j = 0; j < coarse.length; j += 3) {
+    const dark = Math.min(coarse[j]!, coarse[j + 1]!, coarse[j + 2]!);
+    if (dark > best) { best = dark; at = j; }
+  }
+  return [Math.max(1, coarse[at]!), Math.max(1, coarse[at + 1]!), Math.max(1, coarse[at + 2]!)];
+}
+
+/** Film grain: a soft noise fixed to where it sits in the picture, so it doesn't change between previews; x and y count grains. 0 to 1 around 0.5. */
+export function grainAt(x: number, y: number): number {
+  const hash = (x: number, y: number) => {
+    let h = (x * 374761393 + y * 668265263) | 0;
+    h = Math.imul(h ^ (h >>> 13), 1274126177);
+    return ((h ^ (h >>> 16)) >>> 0) / 4294967295;
+  };
+  const x0 = Math.floor(x), y0 = Math.floor(y), fx = x - x0, fy = y - y0;
+  const top = hash(x0, y0) + (hash(x0 + 1, y0) - hash(x0, y0)) * fx;
+  const bottom = hash(x0, y0 + 1) + (hash(x0 + 1, y0 + 1) - hash(x0, y0 + 1)) * fx;
+  return top + (bottom - top) * fy;
 }
 
 /** Applies the edits to RGBA pixels in place. */
@@ -533,8 +568,11 @@ export function applyEdits(data: Uint8ClampedArray, width: number, height: numbe
   // a large one for local contrast. Sized by the picture, so the preview and the export look alike.
   const long = Math.max(width, height);
   const fine = live.some((a) => a.texture !== 0) ? boxBlur(data, width, height, Math.max(1, Math.round(long / 800))) : null;
-  const coarse = live.some((a) => a.clarity !== 0) ? boxBlur(data, width, height, Math.max(2, Math.round(long / 40))) : null;
+  const coarse = live.some((a) => a.clarity !== 0 || a.dehaze !== 0) ? boxBlur(data, width, height, Math.max(2, Math.round(long / 40))) : null;
   const orig = fine || coarse ? data.slice() : null;
+  const haze = coarse && live.some((a) => a.dehaze !== 0) ? hazeColour(coarse) : null;
+  // Grain the same size whatever the size of the picture: about 1000 grains across its long side.
+  const cellsU = 1000 * width / long, cellsV = 1000 * height / long;
   for (let y = 0; y < height; y++) {
     const v = height > 1 ? y / (height - 1) : 0;
     for (let x = 0; x < width; x++) {
@@ -546,13 +584,19 @@ export function applyEdits(data: Uint8ClampedArray, width: number, height: numbe
         const mask = masks[n];
         const w = mask ? mask[y * width + x]! : weightAt(a.area, u, v);
         if (w <= 0) continue;
-        if (orig && (a.texture !== 0 || a.clarity !== 0)) [r, g, b] = detailPixel(r, g, b, orig, i, a, fine, coarse);
+        if (orig && (a.texture !== 0 || a.clarity !== 0 || a.dehaze !== 0)) [r, g, b] = detailPixel(r, g, b, orig, i, a, fine, coarse, haze);
         let [nr, ng, nb] = adjustPixel(r, g, b, a);
         if (a.vignette !== 0) {
           // Darkens (or lightens) toward the corners.
           const d = Math.sqrt((u - 0.5) ** 2 + (v - 0.5) ** 2) / diag;
           const f = Math.max(0, 1 - (a.vignette / 100) * 0.75 * smooth(0.3, 1, d));
           nr = clamp(nr * f, 0, 255); ng = clamp(ng * f, 0, 255); nb = clamp(nb * f, 0, 255);
+        }
+        if (a.grain > 0) {
+          // Grain shows most in the middle tones, as on film, and is the same in each colour.
+          const lum = (0.2126 * nr + 0.7152 * ng + 0.0722 * nb) / 255;
+          const d = (grainAt(u * cellsU, v * cellsV) - 0.5) * (a.grain / 100) * 60 * (0.4 + 0.6 * (1 - Math.abs(2 * lum - 1)));
+          nr = clamp(nr + d, 0, 255); ng = clamp(ng + d, 0, 255); nb = clamp(nb + d, 0, 255);
         }
         r += (nr - r) * w; g += (ng - g) * w; b += (nb - b) * w;
       }

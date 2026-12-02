@@ -85,7 +85,7 @@ pub fn base64_decode(text: &str) -> Res<Vec<u8>> {
 }
 
 /// The amounts an adjustment sets, each from -100 to 100, in the order Photo writes them.
-const AMOUNTS: [&str; 10] = ["exposure", "highlights", "shadows", "contrast", "saturation", "warmth", "tint", "texture", "clarity", "vignette"];
+const AMOUNTS: [&str; 12] = ["exposure", "highlights", "shadows", "contrast", "saturation", "warmth", "tint", "texture", "clarity", "dehaze", "vignette", "grain"];
 /// The colour mixer's bands, as Photo names them (Lightroom's Color Mixer).
 const BANDS: [&str; 8] = ["red", "orange", "yellow", "green", "aqua", "blue", "purple", "magenta"];
 /// At most this many photos in one `photos.edit`.
@@ -100,7 +100,7 @@ pub fn tool_descriptions() -> Vec<Value> {
             "adjustment": { "type": "object", "description": "The look, each amount from -100 to 100 (0 changes nothing).", "properties": {
                 "name": { "type": "string", "description": "A short name for it, such as Warm evening." },
                 "exposure": amount("Brighter or darker."), "highlights": amount("The bright parts."), "shadows": amount("The dark parts."), "contrast": amount("Contrast."),
-                "saturation": amount("Colour strength."), "warmth": amount("Warmer (yellow) or cooler (blue)."), "tint": amount("Green or magenta."), "texture": amount("Sharper fine detail (or smoother, less noise)."), "clarity": amount("More (or less) local contrast in the middle tones."), "vignette": amount("Darker (or lighter) corners."),
+                "saturation": amount("Colour strength."), "warmth": amount("Warmer (yellow) or cooler (blue)."), "tint": amount("Green or magenta."), "texture": amount("Sharper fine detail (or smoother, less noise)."), "clarity": amount("More (or less) local contrast in the middle tones."), "dehaze": amount("Less (or more) haze: clearer distance, deeper colour."), "vignette": amount("Darker (or lighter) corners."), "grain": { "type": "number", "minimum": 0, "maximum": 100, "description": "Film grain." },
                 "curve": { "type": "object", "description": "A tone curve: keys rgb (all three), r, g or b, each 2 to 16 points [in, out] from 0 to 1, such as { \"rgb\": [[0, 0.05], [0.25, 0.2], [0.75, 0.82], [1, 1]] } for a soft S with lifted blacks." },
                 "mix": { "type": "object", "description": "The colour mixer: one colour at a time. Keys are bands (red, orange, yellow, green, aqua, blue, purple, magenta); each { h, s, l } from -100 to 100 moves that colour's hue, saturation and luminance, such as { \"blue\": { \"s\": 30, \"l\": -20 } } for a deeper sky." },
                 "area": { "type": "object", "description": "Where it applies; all of the photo when left out. kind: all, below or above a line (at from 0 top to 1 bottom, soft), or ellipse (cx, cy, rx, ry, soft).", "properties": { "kind": { "type": "string", "enum": ["all", "below", "above", "ellipse"] }, "at": { "type": "number" }, "soft": { "type": "number" }, "cx": { "type": "number" }, "cy": { "type": "number" }, "rx": { "type": "number" }, "ry": { "type": "number" } } }
@@ -125,7 +125,8 @@ fn adjustment_line(id: &str, given: &Value) -> Res<Value> {
     out.insert("id".into(), json!(id));
     out.insert("name".into(), json!(name));
     for key in AMOUNTS {
-        if let Some(n) = given.get(key).and_then(|v| amount_in(v, -100.0, 100.0)).filter(|n| *n != 0.0) {
+        let lo = if key == "grain" { 0.0 } else { -100.0 };
+        if let Some(n) = given.get(key).and_then(|v| amount_in(v, lo, 100.0)).filter(|n| *n != 0.0) {
             out.insert(key.into(), json!(n));
         }
     }
@@ -691,6 +692,14 @@ mod tests {
     fn an_adjustment_can_set_texture_and_clarity() {
         let line = adjustment_line("m1", &json!({ "name": "Crisp", "texture": 40, "clarity": -250, "vignette": 0 })).unwrap();
         assert_eq!(line, json!({ "id": "m1", "name": "Crisp", "texture": 40.0, "clarity": -100.0 }));
+    }
+
+    #[test]
+    fn an_adjustment_can_dehaze_and_add_grain_but_never_take_grain_away() {
+        let line = adjustment_line("m1", &json!({ "name": "Clear", "dehaze": 35, "grain": -20 })).unwrap();
+        assert_eq!(line, json!({ "id": "m1", "name": "Clear", "dehaze": 35.0 }));
+        let line = adjustment_line("m1", &json!({ "name": "Film", "dehaze": -150, "grain": 30 })).unwrap();
+        assert_eq!(line, json!({ "id": "m1", "name": "Film", "dehaze": -100.0, "grain": 30.0 }));
     }
 
     #[test]
