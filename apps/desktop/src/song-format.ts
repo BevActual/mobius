@@ -109,7 +109,7 @@ export function readWavetable(v: unknown): WavetableSound {
   return out;
 }
 export const INSTRUMENT_NAMES: Record<Instrument, string> = { piano: 'Piano', bass: 'Bass', pad: 'Pad', lead: 'Lead', drums: 'Drums', string: 'String', mallet: 'Mallet', electric: 'Electric', wavetable: 'Wavetable', device: 'Instrument Device' };
-export interface SongNote { pitch: number; start: number; length: number; velocity: number; /** The chance it plays each time it comes round, 0 to 1 (Live 12's note Chance); left out, always. */ chance?: number; /** How many times it plays, evenly over its length (Live 13's step Repeat), 2 to 8; left out, once. */ repeat?: number }
+export interface SongNote { pitch: number; start: number; length: number; velocity: number; /** The chance it plays each time it comes round, 0 to 1 (Live 12's note Chance); left out, always. */ chance?: number; /** How many times it plays, evenly over its length (Live 13's step Repeat), 2 to 8; left out, once. */ repeat?: number; /** The word it is sung to (Sing, studio-sing.ts), up to 40 letters; `-` holds the word before. Left out, none. */ word?: string }
 /** A Session clip's follow actions (Live 12 manual, 16.7): A or B by `chance` (A's, 0 to 1), after `time` beats or, left out, after the clip `times` over (linked); Jump goes to slot `jump`. */
 export interface Follow { a: FollowAction; b: FollowAction; chance: number; time?: number; times?: number; jump?: number }
 export const FOLLOW_ACTIONS = ['none', 'stop', 'again', 'previous', 'next', 'first', 'last', 'any', 'other', 'jump'] as const;
@@ -131,9 +131,13 @@ export function readFollow(v: unknown): Follow | undefined {
 }
 /** The most times a note repeats (the engine's own limit). */
 export const MAX_REPEAT = 8;
+/** A note's word as kept: one word, no spaces, at most 40 letters. */
+export const noteWord = (w: string): string => (w.trim().split(/\s+/)[0] ?? '').slice(0, 40);
 /** A note's chance and repeat from a file, kept only when they change how it plays. */
-export function noteExtras(v: Record<string, unknown>): Pick<SongNote, 'chance' | 'repeat'> {
-  const out: Pick<SongNote, 'chance' | 'repeat'> = {};
+export function noteExtras(v: Record<string, unknown>): Pick<SongNote, 'chance' | 'repeat' | 'word'> {
+  const out: Pick<SongNote, 'chance' | 'repeat' | 'word'> = {};
+  const word = typeof v.word === 'string' ? noteWord(v.word) : '';
+  if (word) out.word = word;
   if (typeof v.chance === 'number' && Number.isFinite(v.chance) && v.chance < 1) out.chance = Math.round(Math.max(0, v.chance) * 100) / 100;
   if (typeof v.repeat === 'number' && Number.isFinite(v.repeat) && v.repeat >= 2) out.repeat = Math.min(MAX_REPEAT, Math.round(v.repeat));
   return out;

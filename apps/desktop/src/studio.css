@@ -732,3 +732,7 @@
 .studio-sing-lyrics { justify-self: stretch; }
 .studio-sing-lyrics .ui-field-box { height: auto; padding: var(--sp-1) var(--sp-2); align-items: stretch; }
 .studio-sing-lyrics textarea { resize: vertical; min-height: 4.5em; line-height: 1.4; }
+/* Sing: a note's word, written on it, and the picked note's Word field. */
+.studio-page .studio-note-word { position: absolute; left: 3px; right: 6px; top: 50%; transform: translateY(-50%); overflow: hidden; white-space: nowrap; text-overflow: clip; font-size: 10px; line-height: 1; color: var(--paper); pointer-events: none; }
+.studio-note-word-field { width: 9ch; height: var(--button-h); padding: 0 var(--sp-2); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-control); background: var(--paper); color: var(--ink); font: inherit; font-size: var(--fs-sm); }
+.studio-note-word-field:focus { outline: 0; border-color: var(--ink); }

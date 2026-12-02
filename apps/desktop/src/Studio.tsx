@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { newItemIn, type SidebarWords } from './NotesSidebar';
 import { EmptyState } from './EmptyState';
 import { controlRange, controlValue, newControlDevice, newInstrumentDevice, type Device } from './device-format';
-import { FOLLOW_ACTIONS, FOLLOW_DEFAULT, FOLLOW_NAMES, type Follow, MAIN_VOLUME, heard as isHeard, type GroupTrack, barBeats, meterOf, SIGNATURE_UNITS, isSynth, stringOf, STRING_DEFAULTS, STRING_RANGE, type Exciter, type StringSound, malletOf, MALLET_DEFAULTS, MALLET_RANGE, type MalletSound, type Resonator, electricOf, ELECTRIC_DEFAULTS, ELECTRIC_RANGE, type ElectricSound, type Fork, wavetableOf, WAVETABLE_DEFAULTS, WAVETABLE_RANGE, type WavetableSound, type WavetableKnob, TABLES, TABLE_NAMES, MAX_UNLINKED, builtinDevice, EFFECT_WORDS, VIBRATO_START, type ChorusMode, type EchoFlag, BEATS_PER_BAR, CLIP_BARS, MAX_SCENES, METRONOME_VOLUME, sceneCount, sceneName, type Clip, COLOUR_NAMES, DRUMS, INSTRUMENTS, INSTRUMENT_NAMES, KEYS, KIT_DEFAULTS, EFFECT_KINDS, EFFECT_NAMES, EFFECT_PARAMS, freshEffectId, newEffect, type Effect, type EffectKind, KIT_RANGE, kitOf, PAD_DEFAULTS, PAD_RANGE, padOf, DS_TYPES, DS_NAMES, DS_KNOBS, DS_SWITCHES, MAX_CHOKE, newDrumSynth, type DsType, type DsUnit, type DrumPad, type PadSetting, type SamplerSound, type StackEffect, type PluginEffect, type StackChain, type InstrumentStack, type InstrumentChain, MAX_STACK, MAX_VARIATIONS, newStack, type Modulator, type BuiltinModulator, type DeviceModulator, MOD_RANGE, type ReturnTrack, ownLength, type Sidechain, type SideEq, SIDE_EQ_RANGE, SIDECHAIN_GAIN, TRACK_COLOURS, nextColour, SOUND_DEFAULTS, SOUND_RANGE, changedTracks, freshTrackId, keyPitches, noteName, parseSong, putNotes, playedNotes, firstPass, soundOf, trackNotes, writeSong, type ArrangeClip, type ClipAudio, type Instrument, type Song, type SongNote, type KitSound, type Sound, type Track, type TrackColour } from './song-format';
+import { FOLLOW_ACTIONS, FOLLOW_DEFAULT, FOLLOW_NAMES, type Follow, MAIN_VOLUME, heard as isHeard, type GroupTrack, barBeats, meterOf, SIGNATURE_UNITS, isSynth, stringOf, STRING_DEFAULTS, STRING_RANGE, type Exciter, type StringSound, malletOf, MALLET_DEFAULTS, MALLET_RANGE, type MalletSound, type Resonator, electricOf, ELECTRIC_DEFAULTS, ELECTRIC_RANGE, type ElectricSound, type Fork, wavetableOf, WAVETABLE_DEFAULTS, WAVETABLE_RANGE, type WavetableSound, type WavetableKnob, TABLES, TABLE_NAMES, MAX_UNLINKED, builtinDevice, EFFECT_WORDS, VIBRATO_START, type ChorusMode, type EchoFlag, BEATS_PER_BAR, CLIP_BARS, MAX_SCENES, METRONOME_VOLUME, sceneCount, sceneName, type Clip, COLOUR_NAMES, DRUMS, INSTRUMENTS, INSTRUMENT_NAMES, KEYS, KIT_DEFAULTS, EFFECT_KINDS, EFFECT_NAMES, EFFECT_PARAMS, freshEffectId, newEffect, type Effect, type EffectKind, KIT_RANGE, kitOf, PAD_DEFAULTS, PAD_RANGE, padOf, DS_TYPES, DS_NAMES, DS_KNOBS, DS_SWITCHES, MAX_CHOKE, newDrumSynth, type DsType, type DsUnit, type DrumPad, type PadSetting, type SamplerSound, type StackEffect, type PluginEffect, type StackChain, type InstrumentStack, type InstrumentChain, MAX_STACK, MAX_VARIATIONS, newStack, type Modulator, type BuiltinModulator, type DeviceModulator, MOD_RANGE, type ReturnTrack, ownLength, type Sidechain, type SideEq, SIDE_EQ_RANGE, SIDECHAIN_GAIN, TRACK_COLOURS, nextColour, SOUND_DEFAULTS, SOUND_RANGE, changedTracks, freshTrackId, keyPitches, noteName, noteWord, parseSong, putNotes, playedNotes, firstPass, soundOf, trackNotes, writeSong, type ArrangeClip, type ClipAudio, type Instrument, type Song, type SongNote, type KitSound, type Sound, type Track, type TrackColour } from './song-format';
 import type { CSSProperties } from 'react';
 import { ClipWave, loadPeaks } from './studio-wave';
 import { AudioClipDetail } from './studio-audio-clip';
@@ -43,7 +43,7 @@ import { runTransform, type ArpStyle, type TransformId, type TransformSettings }
 import { StudioTransform, loadTransformSettings } from './StudioTransform';
 import { makeClipOf, putPart, putRework, type MakeArrange } from './studio-make';
 import { StudioWorkbench } from './StudioBench';
-import { effectName, recordOver, duplicateClip as duplicateArrange, followScroll, moveClip, resizeClip, toggleClipLoop, setClipLoop, scaleClipLoop, GRIDS, deviceSettingText, notesDiffer, soundChanges, recordedNote, joinNotes, splitNotes, keyboardDrum, keyboardPitch, nudgeKeyVelocity, spellIn, scaleRows, stepOctave, addNote, clipsOf, setStep, stepCells, effectText, eqBands, eqFromBand, type EqEffect, cycleOf, duplicateNotes, nudgeVelocity, isBlack, moveNotes, notesIn, pasteNotes, position, removeNotes, setVelocity, setChance, setStepExtra, setRowStep, setRowStepExtra, setRowLength, ROW_LENGTH_MIN, stepsPerBar, stepMark, stepNotes, snap, soundText, kitText, panText, stretchNotes, type Cycle, type Picked } from './studio-view';
+import { effectName, recordOver, duplicateClip as duplicateArrange, followScroll, moveClip, resizeClip, toggleClipLoop, setClipLoop, scaleClipLoop, GRIDS, deviceSettingText, notesDiffer, soundChanges, recordedNote, joinNotes, splitNotes, keyboardDrum, keyboardPitch, nudgeKeyVelocity, spellIn, scaleRows, stepOctave, addNote, clipsOf, setStep, stepCells, effectText, eqBands, eqFromBand, type EqEffect, cycleOf, duplicateNotes, nudgeVelocity, isBlack, moveNotes, notesIn, pasteNotes, position, removeNotes, setVelocity, setChance, setWord, setStepExtra, setRowStep, setRowStepExtra, setRowLength, ROW_LENGTH_MIN, stepsPerBar, stepMark, stepNotes, snap, soundText, kitText, panText, stretchNotes, type Cycle, type Picked } from './studio-view';
 import { secondsAt, setTempoLine, tempoAt, tempoChanges, tempoLine, TEMPO_MAX, TEMPO_MIN } from './studio-tempo';
 import { type AutoChoice, stackTargets, autoChoices, envelopeChoices, fromLane, laneEmpty, override, overrideEffect, reEnable, setAuto, setEnvelope, setUnlinked, toLane } from './studio-auto';
 import { MIDI_EFFECT_NAMES, followKey, midiEffectName } from './midi-effects';
@@ -1386,6 +1386,8 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
   // (what Ctrl+G groups, as Live's Group Tracks).
   const [chosenRows, setRows] = useState<ReadonlySet<string>>(new Set());
   const [picked, setPicked] = useState<Picked>(new Set());
+  /** Typing words into notes: Tab went on to the next note, so its Word field takes the keys. */
+  const [wordRun, setWordRun] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [loop, setLoop] = useState(false);
   // The bars the loop goes round, as picked on the ruler (counted from 0); null loops the whole song.
@@ -3123,6 +3125,27 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
             <span className="ui-field-label" aria-hidden="true">Chance</span>
             <Slider className="studio-velocity" label="Chance" hideLabel hideValue value={Math.round((chance ?? 1) * 100) / 100} min={0} max={1} step={0.01} format={(v) => `${Math.round(v * 100)}%`} onChange={(v) => setNotes((n) => setChance(n, picked, v), 'chance')} />
             <span className="studio-mono studio-vel-value" aria-hidden="true">{Math.round((chance ?? 1) * 100)}%</span>
+            {/* Sing: the word this note is sung to (studio-sing.ts). */}
+            {!drums && pickedNotes.length === 1 && (
+              <input key={`${track.id}:${[...picked][0]}`} className="studio-note-word-field" aria-label="Word" title="The word this note is sung to (Sing). A dash holds the word before."
+                placeholder="Word" spellCheck maxLength={40} defaultValue={pickedNotes[0]!.word ?? ''}
+                autoFocus={wordRun}
+                onKeyDown={(e) => {
+                  e.stopPropagation();
+                  if (e.key === 'Enter' || e.key === 'Escape') { setWordRun(false); e.currentTarget.blur(); }
+                  // Tab: on to the next (or, with Shift, the last) note in time, to type a line of words note by note.
+                  if (e.key === 'Tab') {
+                    const at = [...picked][0]!, to = at + (e.shiftKey ? -1 : 1);
+                    if (to < 0 || to >= notes.length) return;
+                    e.preventDefault();
+                    const w = e.currentTarget.value;
+                    if ((pickedNotes[0]?.word ?? '') !== noteWord(w)) setNotes((n) => setWord(n, picked, w), 'word');
+                    setWordRun(true);
+                    setPicked(new Set([to]));
+                  }
+                }}
+                onBlur={(e) => { setWordRun(false); const w = e.currentTarget.value; if (e.currentTarget.isConnected && (pickedNotes[0]?.word ?? '') !== noteWord(w)) setNotes((n) => setWord(n, picked, w), 'word'); }} />
+            )}
             <span className="studio-picked-sep" aria-hidden="true" />
             <Button kind="quiet" danger aria-label="Delete notes" title="Delete" keys="Delete" onClick={() => { setNotes((n) => removeNotes(n, picked)); setPicked(new Set()); }}>Delete</Button>
           </span>
@@ -3271,10 +3294,10 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
                   data-instrument={track.instrument}
                   role="button"
                   aria-pressed={isPicked}
-                  aria-label={`${r.label} at beat ${n.start + 1}, ${n.length} beats${n.chance !== undefined && n.chance < 1 ? `, ${Math.round(n.chance * 100)}% chance` : ''}`}
+                  aria-label={`${r.label} at beat ${n.start + 1}, ${n.length} beats${n.chance !== undefined && n.chance < 1 ? `, ${Math.round(n.chance * 100)}% chance` : ''}${n.word ? `, sung “${n.word}”` : ''}`}
                   data-chance={n.chance !== undefined && n.chance < 1 || undefined}
                   style={{ left, width, transform: isPicked && dragShift ? `translateY(${dragShift.dr * rowH}px)` : undefined, ['--vel' as string]: n.velocity }}
-                >{width > 10 && <span className="studio-note-end" aria-hidden="true" />}</span>
+                >{n.word && width > 18 && <span className="studio-note-word" aria-hidden="true">{n.word}</span>}{width > 10 && <span className="studio-note-end" aria-hidden="true" />}</span>
               );
             })}
             {echoes.map((n, j) => (n.pitch !== r.pitch ? null : (

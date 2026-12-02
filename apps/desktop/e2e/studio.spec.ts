@@ -2345,6 +2345,31 @@ fs.copyFileSync(${JSON.stringify(sung)}, at('--out'));`);
   expect(fs.readFileSync(path.join(userData, 'svs-args.txt'), 'utf8')).toContain('control=score');
 });
 
+test('words are typed onto notes one by one with Tab, kept in the song, and Sing starts from them', async () => {
+  const hook = { id: 'h1', start: 0, length: 4, notes: [{ pitch: 64, start: 0, length: 1, velocity: 0.8 }, { pitch: 67, start: 1, length: 1, velocity: 0.8 }, { pitch: 69, start: 2, length: 2, velocity: 0.8 }] };
+  const LEAD = { id: 't2', name: 'Lead', instrument: 'piano', volume: 0.7, pan: 0, muted: false, solo: false, color: 'teal', clips: [hook] };
+  fs.writeFileSync(file(), JSON.stringify({ ...SONG, tracks: [...SONG.tracks, LEAD] }));
+  await start([], 'Lead');
+  const roll = shell().getByRole('grid', { name: 'Notes of Lead' });
+  await roll.getByLabel('E4 at beat 1, 1 beats').click({ position: { x: 10, y: 4 } });
+  const word = shell().getByRole('textbox', { name: 'Word' });
+  await word.fill('who');
+  await shell().keyboard.press('Tab');
+  await expect(word).toBeFocused();
+  await expect(word).toHaveValue('');
+  await shell().keyboard.type('says');
+  await shell().keyboard.press('Enter');
+  await expect(roll.getByLabel('E4 at beat 1, 1 beats, sung “who”')).toBeVisible();
+  await expect(roll.getByLabel('G4 at beat 2, 1 beats, sung “says”')).toBeVisible();
+  type Sung = { clips: { notes: { word?: string }[] }[] };
+  await expect.poll(() => (saved().tracks[1] as unknown as Sung).clips[0]!.notes.map((n) => n.word ?? '')).toEqual(['who', 'says', '']);
+  await tracks().getByRole('listitem', { name: 'Lead' }).getByRole('button', { name: /^Lead, / }).click({ button: 'right' });
+  await shell().getByRole('menuitem', { name: 'Sing…' }).click();
+  const dialog = shell().getByRole('dialog', { name: 'Sing' });
+  await expect(dialog.getByRole('textbox', { name: 'Lyrics' })).toHaveValue('who says');
+  await expect(dialog.getByText('2 of 3 notes have words; the rest hold the last word.')).toBeVisible();
+});
+
 test('a voice layer makes a harmony from one take: a copy of the clip on a track of its own, each note moved a third up the song’s scale', async () => {
   const samples = path.join(path.dirname(file()), 'Samples');
   fs.mkdirSync(samples, { recursive: true });

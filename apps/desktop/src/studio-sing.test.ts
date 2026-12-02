@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addSungTrack, lyricWords, singNotes } from './studio-sing';
+import { addSungTrack, lyricWords, noteLyrics, singNotes } from './studio-sing';
 import type { ArrangeClip, Song } from './song-format';
 
 const song = (): Song => ({
@@ -29,5 +29,13 @@ describe('Sing', () => {
     expect(made.clips[0]).toMatchObject({ start: 4, length: 4, audio: { file: 'Samples/Processed/Sing/Hook.wav' } });
     expect(s.tracks[0]!.clips[0]!.muted).toBe(true);
     expect(addSungTrack(s, 't1', 'gone', 'x.wav', 'x')).toBeNull();
+  });
+
+  it('reads the words written on the notes as the lyrics, a note without one holding the word before', () => {
+    const clip: ArrangeClip = { id: 'c', start: 0, length: 4, notes: [{ pitch: 60, start: 0, length: 1, velocity: 1, word: 'who' }, { pitch: 62, start: 1, length: 1, velocity: 1 }, { pitch: 64, start: 2, length: 1, velocity: 1, word: 'says' }, { pitch: 65, start: 3, length: 1, velocity: 1 }] };
+    const notes = singNotes(clip, 120);
+    expect(notes[0]!.word).toBe('who');
+    expect(noteLyrics(notes)).toBe('who - says');
+    expect(noteLyrics(singNotes({ ...clip, notes: clip.notes.map(({ word: _w, ...n }) => n) }, 120))).toBe('');
   });
 });
