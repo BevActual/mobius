@@ -2,7 +2,7 @@ import { useEffect, useId, useState } from 'react';
 import type { DeviceSoundStatus } from '@mobius/shared';
 import { Button, Select } from './ui';
 import { Dialog } from './ui/Dialog';
-import { lyricWords, type SungNote } from './studio-sing';
+import { lyricWords, noteLyrics, type SungNote } from './studio-sing';
 import type { VoiceSource } from './studio-voice';
 
 const megabytes = (bytes: number) => `${Math.max(1, Math.round(bytes / 1_000_000))} MB`;
@@ -66,7 +66,8 @@ export function StudioSing({ open, clipKey, clipName, songPath, notes, sources, 
   onDone: (file: string, name: string) => void;
 }) {
   const music: Music | undefined = typeof window === 'undefined' ? undefined : window.mobius?.music;
-  const [lyrics, setLyrics] = useState(() => written.get(clipKey) ?? '');
+  // The words written on the notes come first; else what was typed here for this clip this session.
+  const [lyrics, setLyrics] = useState(() => noteLyrics(notes) || (written.get(clipKey) ?? ''));
   const [voiceId, setVoiceId] = useState(OWN);
   const [seed, setSeed] = useState(42);
   const [working, setWorking] = useState<string | null>(null);

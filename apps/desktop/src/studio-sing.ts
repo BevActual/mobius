@@ -6,7 +6,7 @@
 import { freshTrackId, playedNotes, type ArrangeClip, type Song, type Track } from './song-format';
 
 /** A note to sing, in seconds from the clip's start. */
-export interface SungNote { start: number; length: number; pitch: number }
+export interface SungNote { start: number; length: number; pitch: number; /** The word written on the note, if any. */ word?: string }
 
 /**
  * The notes a clip plays (round its loop, cut at its end), in seconds from its start at `tempo`: one line, so of notes
@@ -19,9 +19,18 @@ export function singNotes(clip: ArrangeClip, tempo: number): SungNote[] {
     if (n.length <= 0) continue;
     const at = Math.round((n.start - clip.start) * 1e6) / 1e6;
     const had = top.get(at);
-    if (!had || n.pitch > had.pitch) top.set(at, { start: at * beat, length: n.length * beat, pitch: n.pitch });
+    if (!had || n.pitch > had.pitch) top.set(at, { start: at * beat, length: n.length * beat, pitch: n.pitch, ...(n.word ? { word: n.word } : {}) });
   }
   return [...top.values()].sort((a, b) => a.start - b.start);
+}
+
+/**
+ * The lyrics written on the notes themselves, one a note in the order they're sung, a note with none holding the word
+ * before (`-`); empty when no note has a word.
+ */
+export function noteLyrics(notes: readonly SungNote[]): string {
+  if (!notes.some((n) => n.word)) return '';
+  return notes.map((n) => n.word ?? '-').join(' ').replace(/(\s-)+$/, '');
 }
 
 /** How many words the lyrics give: one a note, `-` or `_` holding the word before. */

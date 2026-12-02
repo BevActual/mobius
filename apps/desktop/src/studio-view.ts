@@ -1,6 +1,6 @@
 import type { EqBand } from './ui';
 import { PART_KINDS, type Device, type PartSetting } from './device-format';
-import { BEATS_PER_BAR, EFFECT_NAMES, EFFECT_PARAMS, KIT_DEFAULTS, kitOf, soundOf, type Effect, type EffectKind, type KitSound, type SongNote, type Sound, type Track, trackNotes, type ArrangeClip } from './song-format';
+import { BEATS_PER_BAR, noteWord, EFFECT_NAMES, EFFECT_PARAMS, KIT_DEFAULTS, kitOf, soundOf, type Effect, type EffectKind, type KitSound, type SongNote, type Sound, type Track, trackNotes, type ArrangeClip } from './song-format';
 
 /**
  * The piano roll's editing, kept apart from the screen so it can be tested: notes picked by their place in the track,
@@ -364,6 +364,17 @@ export function setStepExtra(notes: readonly SongNote[], bar: number, pitch: num
 /** The picked notes' chance set (0 to 1); full chance is left out of the note. */
 export function setChance(notes: readonly SongNote[], picked: Picked, chance: number): SongNote[] {
   return notes.map((n, i) => (picked.has(i) ? withExtras(n, { chance }) : n));
+}
+
+/** Sets the picked notes' word (Sing); an empty word takes it off. */
+export function setWord(notes: readonly SongNote[], picked: Picked, word: string): SongNote[] {
+  const w = noteWord(word);
+  return notes.map((n, i) => {
+    if (!picked.has(i)) return n;
+    const next = { ...n };
+    if (w) next.word = w; else delete next.word;
+    return next;
+  });
 }
 
 function withExtras(n: SongNote, { chance, repeat }: { chance?: number; repeat?: number }): SongNote {
