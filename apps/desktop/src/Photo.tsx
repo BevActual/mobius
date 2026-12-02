@@ -592,8 +592,8 @@ function PhotoGrid({ photos, onDrop, changed }: { photos: PhotosState; onDrop: (
 }
 
 /** Photo's sliders are the shared one; a range that does not cross zero is unchanged at its middle (Line, Across, Down). */
-function Slider({ label, value, min = -100, max = 100, step = 1, onChange }: { label: string; value: number; min?: number; max?: number; step?: number; onChange: (v: number) => void }) {
-  const zero = min < 0 ? 0 : Math.round((min + max) / 2);
+function Slider({ label, value, min = -100, max = 100, step = 1, origin, onChange }: { label: string; value: number; min?: number; max?: number; step?: number; origin?: number; onChange: (v: number) => void }) {
+  const zero = origin ?? (min < 0 ? 0 : Math.round((min + max) / 2));
   return <UiSlider className="photo-slider" label={label} value={value} min={min} max={max} step={step} origin={zero} onChange={onChange} />;
 }
 
@@ -1455,7 +1455,7 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
                   <label className="photo-field"><span>Name</span><input aria-label="Adjustment name" value={sel.name} maxLength={80} onChange={(e) => set('name', (a) => { a.name = e.target.value; })} /></label>
                   {AMOUNT_GROUPS.map((g) => (
                     <Section key={g.name} name={g.name} open={!closed.has(g.name)} changed={groupChanged(sel, g.amounts)} onToggle={() => toggleSection(g.name)} onReset={() => set(`reset:${g.name}`, (a) => Object.assign(a, resetGroup(a, g.amounts)))}>
-                      {g.amounts.map((k) => <Slider key={k} label={AMOUNT_NAMES[k]} value={sel[k]} onChange={(v) => set(`slider:${k}`, (a) => { a[k] = v; })} />)}
+                      {g.amounts.map((k) => <Slider key={k} label={AMOUNT_NAMES[k]} value={sel[k]} min={k === 'grain' ? 0 : -100} origin={0} onChange={(v) => set(`slider:${k}`, (a) => { a[k] = v; })} />)}
                     </Section>
                   ))}
                   <Section name="Curve" open={!closed.has('Curve')} changed={groupChanged(sel, 'curve')} onToggle={() => toggleSection('Curve')} onReset={() => set('reset:curve', (a) => { delete a.curve; })}>

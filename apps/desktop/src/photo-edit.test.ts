@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { boxBlur, curveAt, curvePixel, parseCurve, withCurve, straightCurve, bandWeights, mixPixel, parseMix, withBand, adjusts, fillMasks, keepMasked, fillLayer, fillFileName, FILL_MAX, copyEdits, pasteEdits, copiedWords, readKeywords, typedKeywords, MAX_KEYWORDS, withMarks, newPlaced, placedSize, placeableFile, brushMask, fromSource, heal, pickSource, toSource, unedited, adjustPixel, applyEdits, autoAmounts, blankAdjustment, coverScale, filterOf, histogram, parseEdits, plainGeometry, turnedSize, weightAt, withFilter, writeEdits, describePixels , type Adjustment } from './photo-edit';
+import { grainAt, hazeColour, boxBlur, curveAt, curvePixel, parseCurve, withCurve, straightCurve, bandWeights, mixPixel, parseMix, withBand, adjusts, fillMasks, keepMasked, fillLayer, fillFileName, FILL_MAX, copyEdits, pasteEdits, copiedWords, readKeywords, typedKeywords, MAX_KEYWORDS, withMarks, newPlaced, placedSize, placeableFile, brushMask, fromSource, heal, pickSource, toSource, unedited, adjustPixel, applyEdits, autoAmounts, blankAdjustment, coverScale, filterOf, histogram, parseEdits, plainGeometry, turnedSize, weightAt, withFilter, writeEdits, describePixels , type Adjustment } from './photo-edit';
 
 describe('photo edits', () => {
   it('read and write adjustments, with defaults and limits', () => {
@@ -320,6 +320,23 @@ describe('copy and paste edits', () => {
     expect(run({ clarity: 100 })[16]).toBeGreaterThan(160);
     expect(run({ clarity: -100 })[16]).toBeLessThan(160);
     expect(parseEdits(writeEdits({ version: 1, adjustments: [{ ...blankAdjustment('a'), texture: 30, clarity: -20 }] })).adjustments[0]).toMatchObject({ texture: 30, clarity: -20 });
+  });
+
+  it('Dehaze clears a hazy picture and adds haze when lowered; Grain is fixed in place and only goes up', () => {
+    // A 12 × 2 picture: a pale grey-blue haze across the top, a darker hazy green below.
+    const hazy = () => { const d = new Uint8ClampedArray(12 * 2 * 4); for (let i = 0; i < 12; i++) { d.set([200, 205, 215, 255], i * 4); d.set([120, 150, 125, 255], (12 + i) * 4); } return d; };
+    expect(hazeColour(boxBlur(hazy(), 12, 2, 2))[2]).toBeGreaterThan(170);
+    const run = (k: Partial<Adjustment>) => { const d = hazy(); applyEdits(d, 12, 2, { version: 1, adjustments: [{ ...blankAdjustment('a'), ...k }] }); return d; };
+    const green = (d: Uint8ClampedArray) => d[12 * 4 + 1]! - d[12 * 4]!;
+    expect(green(run({ dehaze: 80 }))).toBeGreaterThan(green(hazy()));
+    expect(run({ dehaze: 80 })[12 * 4]).toBeLessThan(120);
+    expect(green(run({ dehaze: -80 }))).toBeLessThan(green(hazy()));
+    expect(grainAt(3.25, 7.5)).toBe(grainAt(3.25, 7.5));
+    expect(grainAt(3, 7)).not.toBe(grainAt(4, 7));
+    const grained = run({ grain: 100 });
+    expect(new Set(Array.from({ length: 12 }, (_, i) => grained[i * 4])).size).toBeGreaterThan(1);
+    expect(adjusts({ ...blankAdjustment('a'), grain: 10 })).toBe(true);
+    expect(parseEdits(writeEdits({ version: 1, adjustments: [{ ...blankAdjustment('a'), dehaze: 30, grain: -20 }] })).adjustments[0]).toMatchObject({ dehaze: 30, grain: 0 });
   });
 });
 

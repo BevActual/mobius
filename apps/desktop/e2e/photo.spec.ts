@@ -566,3 +566,30 @@ test('Detail: Texture sharpens the edge between sky and hills, and a negative Te
   expect(fs.readFileSync(path.join(album(), 'coastline.png'))).toEqual(PNG);
 });
 
+
+test('Dehaze and Grain: Dehaze deepens the colour, Grain roughens a flat sky, and both are saved', async () => {
+  await start();
+  await shell().getByRole('tab', { name: 'Adjust', exact: true }).first().click();
+  await panel().getByRole('button', { name: 'Add adjustment' }).click();
+  // How colourful the picture is, and how much a row near the top changes from pixel to pixel.
+  const look = () => shell().getByRole('img', { name: 'The photo with edits' }).evaluate((c: HTMLCanvasElement) => {
+    if (c.width < 2) return { colour: 0, rough: 0 };
+    const d = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data;
+    let colour = 0;
+    for (let i = 0; i < d.length; i += 4) colour += Math.max(d[i]!, d[i + 1]!, d[i + 2]!) - Math.min(d[i]!, d[i + 1]!, d[i + 2]!);
+    const row = d.subarray(0, c.width * 4);
+    let rough = 0;
+    for (let x = 1; x < c.width; x++) rough += Math.abs(row[x * 4]! - row[(x - 1) * 4]!);
+    return { colour, rough };
+  });
+  await expect.poll(async () => (await look()).colour).toBeGreaterThan(0);
+  const before = await look();
+  await panel().getByRole('group', { name: 'Detail' }).getByRole('slider', { name: 'Dehaze' }).fill('80');
+  await expect.poll(async () => (await look()).colour).toBeGreaterThan(before.colour);
+  const effects = panel().getByRole('group', { name: 'Effects' });
+  await expect(effects.getByRole('slider', { name: 'Grain' })).toHaveAttribute('min', '0');
+  await effects.getByRole('slider', { name: 'Grain' }).fill('100');
+  await expect.poll(async () => (await look()).rough).toBeGreaterThan(before.rough);
+  await expect.poll(() => (fs.existsSync(editsFile()) ? JSON.parse(fs.readFileSync(editsFile(), 'utf8')).adjustments[0] : {})).toMatchObject({ dehaze: 80, grain: 100 });
+  expect(fs.readFileSync(path.join(album(), 'coastline.png'))).toEqual(PNG);
+});

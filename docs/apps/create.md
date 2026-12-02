@@ -81,7 +81,8 @@ Your pictures, with edits you can always take back.
   flip, straighten) sit in the **Adjust** panel in the
   [inspector](../getting-started/tour.md#the-inspector), open from the start. An adjustment can apply to all of the
   picture or to part of it. **Curve** bends the tones (all three colours or one) by dragging points on a tone curve. **Color mixer** changes one colour at a time (its hue, saturation and luminance), such
-  as a deeper blue sky or softer greens. **Detail** has Texture (sharper or smoother fine detail) and Clarity (more or less local contrast).
+  as a deeper blue sky or softer greens. **Detail** has Texture (sharper or smoother fine detail), Clarity (more or less local contrast) and Dehaze
+  (takes haze away, or adds it). **Effects** has Vignette and film Grain.
   Light, Color, Detail, Effects, Curve, Color mixer and Where each fold away, and each has its own reset once you change
   it.
 - Keys: **←** and **→** step through the album, hold **M** to see the original, **Z** zooms, **Esc** goes back. In
