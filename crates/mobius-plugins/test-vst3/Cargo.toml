@@ -1,0 +1,14 @@
+# A VST3 plug-in for testing the host, never shipped: the vst3 crate's gain example (MIT or Apache-2.0, by Micah
+# Johnston) as an effect with sample-timed Volume and saved state, and a tone instrument that plays held notes.
+[package]
+name = "mobius-test-vst3"
+version = "0.1.0"
+edition = "2024"
+publish = false
+license = "MIT OR Apache-2.0"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+vst3 = "0.3"

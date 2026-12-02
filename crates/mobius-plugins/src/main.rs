@@ -1,14 +1,15 @@
-//! `mobius-plugins`: hosts CLAP plug-ins for Music, one process per plug-in, so a crash ends one device and never
+//! `mobius-plugins`: hosts CLAP and VST3 plug-ins for Music, one process per plug-in, so a crash ends one device and never
 //! the song or the app (docs/design/plugins.md).
 //!
-//! - `mobius-plugins scan <file.clap>` prints the plug-ins in a file as one line of JSON, then exits. The engine runs
+//! - `mobius-plugins scan <file.clap|file.vst3>` prints the plug-ins in a file as one line of JSON, then exits. The engine runs
 //!   it once per file, so a file that crashes while loading is named and skipped.
-//! - `mobius-plugins run --bundle <file.clap> --id <plugin id> --block <file> --rate <hz>` loads one plug-in,
+//! - `mobius-plugins run --bundle <file.clap|file.vst3> --id <plugin id> --block <file> --rate <hz>` loads one plug-in,
 //!   prints a hello line (its name, parameters and delay), then processes blocks from the shared block and answers
 //!   save, load and quit on its standard input until the engine says quit or goes away.
 
 mod editor;
 mod host;
+mod vst3;
 
 use clack_host::prelude::*;
 use mobius_plugin_link::Found;
@@ -51,10 +52,12 @@ fn main() -> ExitCode {
     match args.first().map(String::as_str) {
         Some("scan") => {
             let Some(file) = args.get(1) else {
-                eprintln!("usage: mobius-plugins scan <file.clap>");
+                eprintln!("usage: mobius-plugins scan <file.clap|file.vst3>");
                 return ExitCode::from(2);
             };
-            let answer = match scan(Path::new(file)) {
+            let path = Path::new(file);
+            let found = if mobius_plugin_link::is_vst3(path) { vst3::scan(path) } else { scan(path) };
+            let answer = match found {
                 Ok(plugins) => serde_json::json!({ "ok": true, "plugins": plugins }),
                 Err(message) => serde_json::json!({ "ok": false, "message": message }),
             };
@@ -65,10 +68,16 @@ fn main() -> ExitCode {
             let (Some(bundle), Some(id), Some(block), Some(rate)) =
                 (flag(&args, "--bundle"), flag(&args, "--id"), flag(&args, "--block"), flag(&args, "--rate").and_then(|r| r.parse::<f64>().ok()))
             else {
-                eprintln!("usage: mobius-plugins run --bundle <file.clap> --id <id> --block <file> --rate <hz>");
+                eprintln!("usage: mobius-plugins run --bundle <file.clap|file.vst3> --id <id> --block <file> --rate <hz>");
                 return ExitCode::from(2);
             };
-            match host::run(&PathBuf::from(bundle), &id, &PathBuf::from(block), rate) {
+            let (bundle, block) = (PathBuf::from(bundle), PathBuf::from(block));
+            let ran = if mobius_plugin_link::is_vst3(&bundle) {
+                vst3::run(&bundle, &id, &block, rate)
+            } else {
+                host::run(&bundle, &id, &block, rate)
+            };
+            match ran {
                 Ok(()) => ExitCode::SUCCESS,
                 Err(message) => {
                     eprintln!("{message}");
@@ -77,7 +86,7 @@ fn main() -> ExitCode {
             }
         }
         _ => {
-            eprintln!("usage: mobius-plugins scan <file.clap> | run --bundle <file.clap> --id <id> --block <file> --rate <hz>");
+            eprintln!("usage: mobius-plugins scan <file.clap|file.vst3> | run --bundle <file.clap|file.vst3> --id <id> --block <file> --rate <hz>");
             ExitCode::from(2)
         }
     }
