@@ -2338,9 +2338,10 @@ fs.copyFileSync(${JSON.stringify(sung)}, at('--out'));`);
   expect(fs.readdirSync(path.join(samples, 'Processed', 'Sing'))).toEqual(['Hook (Sung).wav']);
   const score = JSON.parse(fs.readFileSync(path.join(userData, 'svs-target.json'), 'utf8')) as { text: string; note_pitch: string; note_type: string }[];
   expect(score).toHaveLength(1);
-  expect(score[0]!.note_pitch).toBe('0 64 67 69 0');
-  expect(score[0]!.note_type).toBe('1 2 2 3 1');
-  expect(score[0]!.text).toMatch(/^<SP> who says says <SP>$/);
+  // The first note is at the clip's start, so there is no quiet before it: it is sung on time.
+  expect(score[0]!.note_pitch).toBe('64 67 69 0');
+  expect(score[0]!.note_type).toBe('2 2 3 1');
+  expect(score[0]!.text).toBe('who says says <SP>');
   expect(fs.readFileSync(path.join(userData, 'svs-args.txt'), 'utf8')).toContain('control=score');
 });
 
