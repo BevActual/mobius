@@ -154,7 +154,9 @@ pub fn target_of(notes: &[Note], lyrics: &[String], dictionary: &Dictionary) -> 
         let previous_end = i.checked_sub(1).map(|j| (notes[j].start + notes[j].length).min(n.start));
         let new_phrase = previous_end.is_none_or(|p| n.start - p >= PHRASE_GAP);
         if new_phrase {
-            phrases.push((n.start - EDGE, vec![rest(EDGE)]));
+            // The quiet before a phrase is cut short where the clip starts sooner: the notes keep their time.
+            let lead = EDGE.min(n.start);
+            phrases.push((n.start - lead, if lead >= 0.02 { vec![rest(lead)] } else { Vec::new() }));
         } else if let Some(p) = previous_end.filter(|p| n.start - p >= BREATH) {
             if let Some((_, items)) = phrases.last_mut() {
                 items.push(rest(n.start - p));
@@ -356,8 +358,23 @@ mod tests {
         // Past the words, the last is held on.
         assert_eq!(phrases[1]["text"], "<SP> who <SP>");
         assert_eq!(phrases[1]["note_type"], "1 3 1");
+        // A clip whose first note is at its very start: no quiet before it, so it is sung on time.
+        let early = target_of(&[n(0.1, 0.5, 60), n(3.0, 0.5, 62)], &[], &d);
+        assert_eq!((early[0]["time"].clone(), early[0]["text"].clone()), (json!([0, 800]), json!("<SP> la <SP>")));
+        assert_eq!(target_of(&[n(0.0, 0.5, 60)], &[], &d)[0]["text"], "la <SP>");
         // No words at all: "la".
         assert_eq!(target_of(&notes[..1], &[], &d)[0]["phoneme"], "<SP> en_L-AA1 <SP>");
+    }
+
+    /// The score the Sound workflow sings for real (scripts/sing-check-target.json) is what this module writes.
+    #[test]
+    fn the_sound_workflows_score_is_this_modules() {
+        let d = Dictionary::parse(DICT);
+        let n = |start: f64, length: f64, pitch: u8| Note { start, length, pitch };
+        let notes = [n(0.5, 0.5, 64), n(1.0, 0.5, 67), n(1.5, 0.75, 69), n(2.25, 0.25, 67), n(2.75, 1.0, 64)];
+        let made = target_of(&notes, &words("Who says pretty - who"), &d);
+        let kept: Value = serde_json::from_str(include_str!("../../../scripts/sing-check-target.json")).unwrap();
+        assert_eq!(made, kept, "{}", serde_json::to_string_pretty(&made).unwrap());
     }
 
     #[test]
