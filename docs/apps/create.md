@@ -85,6 +85,8 @@ Your pictures, with edits you can always take back.
   (takes haze away, or adds it). **Effects** has Vignette and film Grain.
   Light, Color, Detail, Effects, Curve, Color mixer and Where each fold away, and each has its own reset once you change
   it.
+- **Save as filter** keeps an adjustment's look (its amounts, colour mix and curve) in **Filters** under **Yours**, to
+  set on other photos in one click. Each is a small file in the hidden `photos/.presets` folder; hover one to remove it.
 - Keys: **←** and **→** step through the album, hold **M** to see the original, **Z** zooms, **Esc** goes back. In
   Crop, **R** rotates and **Enter** is Done.
 - Edits are kept beside each photo in a small file, so every change can be put back. **Export** writes a new file next

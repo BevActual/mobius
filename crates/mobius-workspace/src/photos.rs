@@ -7,7 +7,7 @@ use std::time::UNIX_EPOCH;
 
 use serde_json::{Value, json};
 
-use crate::notes::file_name_for;
+use crate::notes::{file_name_for, write_fresh};
 
 type Res<T> = Result<T, String>;
 
@@ -48,6 +48,11 @@ fn layer_ok(path: &str) -> Option<(&str, &str)> {
     let file = rest.strip_prefix(LAYERS)?.strip_prefix('/')?;
     (album == file_name_for(album) && !album.starts_with('.') && file == file_name_for(file) && !file.starts_with('.') && media_type(file).is_some()).then_some((album, file))
 }
+
+/// The person's own filters (looks saved from an adjustment), one JSON file each, in a folder the albums hide.
+pub const PRESETS: &str = ".presets";
+const MAX_PRESETS: usize = 200;
+const MAX_PRESET: usize = 64 * 1024;
 
 /// Base64, standard alphabet with padding, both ways: the window sends and receives pictures this way.
 const B64: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -172,6 +177,17 @@ fn adjustment_line(id: &str, given: &Value) -> Res<Value> {
         _ => {}
     }
     Ok(Value::Object(out))
+}
+
+/// A look as a filter keeps it: an adjustment's name, amounts, colour mix and curve, with no area (a filter is all
+/// of the photo).
+fn look_of(given: &Value) -> Res<Value> {
+    let mut line = adjustment_line("look", given)?;
+    if let Some(obj) = line.as_object_mut() {
+        obj.remove("id");
+        obj.remove("area");
+    }
+    Ok(line)
 }
 
 /// A photo's edits with `line` added, or in place of the adjustment of the same name, written as Photo writes them:
@@ -648,6 +664,61 @@ impl Photos {
         Ok(json!({ "name": chosen, "from": album }))
     }
 
+    /// The folder of the person's own filters, made if it is not there yet; refused when it is a link.
+    fn presets_dir(&self) -> Res<PathBuf> {
+        let folder = self.root.join(PRESETS);
+        if fs::symlink_metadata(&folder).is_ok_and(|m| m.file_type().is_symlink()) {
+            return Err("the filters folder is a link, which Photo does not follow".into());
+        }
+        fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+        Ok(folder)
+    }
+
+    /// The person's own filters by name: each file and its look (an adjustment's name and amounts, colour mix and
+    /// curve, as `photos.edit` takes them). A file that is not a look is left out.
+    pub fn presets(&self) -> Res<Value> {
+        let folder = self.presets_dir()?;
+        let mut rows = Vec::new();
+        for entry in fs::read_dir(&folder).map_err(|e| e.to_string())?.filter_map(Result::ok).take(MAX_PRESETS) {
+            let file = entry.file_name().to_string_lossy().into_owned();
+            if !entry.file_type().is_ok_and(|t| t.is_file()) || file.starts_with('.') || !file.ends_with(".json") || entry.metadata().map_or(true, |m| m.len() > MAX_PRESET as u64) {
+                continue;
+            }
+            let Ok(given) = serde_json::from_str::<Value>(&fs::read_to_string(entry.path()).unwrap_or_default()) else { continue };
+            let Ok(look) = look_of(&given) else { continue };
+            rows.push(json!({ "file": file, "look": look }));
+        }
+        rows.sort_by_key(|r| r["look"]["name"].as_str().unwrap_or_default().to_lowercase());
+        Ok(Value::Array(rows))
+    }
+
+    /// Keeps a look (JSON text) as one of the person's filters, under its name, or its name with a number when that
+    /// is taken.
+    pub fn save_preset(&self, text: &str) -> Res<Value> {
+        if text.len() > MAX_PRESET {
+            return Err("that filter is too big to keep".into());
+        }
+        let given: Value = serde_json::from_str(text).map_err(|_| "that is not a filter".to_owned())?;
+        let look = look_of(&given)?;
+        let name = look["name"].as_str().unwrap_or_default();
+        let pretty = serde_json::to_string_pretty(&look).map_err(|e| e.to_string())? + "\n";
+        let file = write_fresh(&self.presets_dir()?, &file_name_for(name), "json", pretty.as_bytes())?;
+        Ok(json!({ "file": file, "look": look }))
+    }
+
+    /// Takes one of the person's filters away, by its file's name.
+    pub fn remove_preset(&self, file: &str) -> Res<Value> {
+        if file != file_name_for(file) || !file.ends_with(".json") || file.starts_with('.') {
+            return Err("that is not a filter file".into());
+        }
+        let path = self.presets_dir()?.join(file);
+        if !path.is_file() {
+            return Err("that filter is not there".into());
+        }
+        fs::remove_file(path).map_err(|e| e.to_string())?;
+        Ok(json!({ "file": file }))
+    }
+
     /// Deletes an album: its photos go to Recently Deleted. Refused when it holds files Photo does not show.
     pub fn delete_album(&self, album: &str) -> Res<Value> {
         let dir = self.album_dir(album)?;
@@ -700,6 +771,28 @@ mod tests {
         assert_eq!(line, json!({ "id": "m1", "name": "Clear", "dehaze": 35.0 }));
         let line = adjustment_line("m1", &json!({ "name": "Film", "dehaze": -150, "grain": 30 })).unwrap();
         assert_eq!(line, json!({ "id": "m1", "name": "Film", "dehaze": -100.0, "grain": 30.0 }));
+    }
+
+    #[test]
+    fn a_look_is_kept_as_a_filter_hidden_from_the_albums_and_taken_away_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = Photos::new(dir.path());
+        p.create_album("Trips").unwrap();
+        let saved = p.save_preset(r#"{ "name": "Warm film", "warmth": 30, "grain": 20, "id": "m3", "area": { "kind": "below", "at": 0.5 }, "hidden": true }"#).unwrap();
+        assert_eq!(saved["file"], "Warm film.json");
+        assert_eq!(saved["look"], json!({ "name": "Warm film", "warmth": 30.0, "grain": 20.0 }));
+        assert_eq!(p.save_preset(r#"{ "name": "Warm film", "warmth": 10 }"#).unwrap()["file"], "Warm film 2.json");
+        assert!(p.save_preset(r#"{ "warmth": 10 }"#).is_err());
+        assert!(p.save_preset("not json").is_err());
+        fs::write(dir.path().join("photos/.presets/broken.json"), "{").unwrap();
+        let list = p.presets().unwrap();
+        assert_eq!(list.as_array().unwrap().len(), 2);
+        assert_eq!(list[1]["look"], json!({ "name": "Warm film", "warmth": 10.0 }));
+        assert_eq!(p.albums().unwrap().as_array().unwrap().len(), 1);
+        assert!(p.remove_preset("../Trips").is_err());
+        p.remove_preset("Warm film 2.json").unwrap();
+        assert!(p.remove_preset("Warm film 2.json").is_err());
+        assert_eq!(p.presets().unwrap().as_array().unwrap().len(), 1);
     }
 
     #[test]

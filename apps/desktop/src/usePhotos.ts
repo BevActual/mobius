@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { isNotesFailure, type PhotoAlbum, type PhotoInfo } from '@mobius/shared';
-import { parseEdits, pasteEdits, readKeywords, withMarks, writeEdits, type CopiedEdits, type Marks, type PhotoEdits } from './photo-edit';
+import { freshLookName, lookText, parseEdits, parseLook, pasteEdits, readKeywords, withMarks, writeEdits, type Adjustment, type CopiedEdits, type Look, type Marks, type PhotoEdits } from './photo-edit';
 import { emptyHistory, recorded, redone, undone, type History } from './photo-view';
 
 const LAST_KEY = 'mobius.photos.last';
@@ -177,6 +177,28 @@ export function usePhotos(active = true) {
     if (isNotesFailure(added)) { setMessage(added.message); return null; }
     return added.file;
   }, [api]);
+  // The person's own filters: looks saved from an adjustment, kept in Photos' hidden presets folder.
+  const [looks, setLooks] = useState<Look[]>([]);
+  const loadLooks = useCallback(async () => {
+    const got = await api?.presets?.().catch(() => null);
+    if (!got || !got.ok) return;
+    setLooks(got.presets.map((p) => parseLook(p.file, p.look)).filter((l): l is Look => l !== null));
+  }, [api]);
+  useEffect(() => { void loadLooks(); }, [loadLooks]);
+  /** Keeps an adjustment's look as a filter; answers with its name, or null when it was not kept. */
+  const saveLook = useCallback(async (a: Adjustment) => {
+    if (!api?.savePreset) { setMessage('Saving a filter needs the Mobius app.'); return null; }
+    const name = freshLookName(a.name, looks);
+    const saved = await api.savePreset(lookText(a, name)).catch((e: Error) => ({ ok: false as const, message: e.message }));
+    if (isNotesFailure(saved)) { setMessage(saved.message); return null; }
+    await loadLooks();
+    return name;
+  }, [api, looks, loadLooks]);
+  const removeLook = useCallback(async (file: string) => {
+    const gone = await api?.removePreset?.(file).catch((e: Error) => ({ ok: false as const, message: e.message }));
+    if (gone && isNotesFailure(gone)) setMessage(gone.message);
+    await loadLooks();
+  }, [api, loadLooks]);
   /** Deletes a layer that was not kept (`album/.layers/<name>`). */
   const deleteLayer = useCallback(async (path: string) => { await api?.deleteLayer?.(path).catch(() => null); }, [api]);
 
@@ -301,6 +323,6 @@ export function usePhotos(active = true) {
     return true;
   }, [api, change, refresh]);
 
-  return { copied, setCopied, paste, available: api !== undefined, albums, album: album ?? albums[0]?.name ?? null, browsing, showAlbum, setBrowsing, undo: () => step(true), redo: () => step(false), canUndo: (here?.past.length ?? 0) > 0, canRedo: (here?.future.length ?? 0) > 0, read: (path: string) => api?.read(path), open, edits, change, saved, message, setMessage, selected, setSelected, described, setDescribed, openPhoto, reload: () => (live.current.open ? load(live.current.open.path, true) : Promise.resolve(false)), createAlbum, addFiles, exportPicture, fill, addLayer, deleteLayer, refresh, deleted, refreshDeleted, readDeleted, renamePhoto, movePhoto, deletePhoto, recoverPhoto, emptyDeleted, renameAlbum, deleteAlbum, mark };
+  return { copied, setCopied, paste, available: api !== undefined, albums, album: album ?? albums[0]?.name ?? null, browsing, showAlbum, setBrowsing, undo: () => step(true), redo: () => step(false), canUndo: (here?.past.length ?? 0) > 0, canRedo: (here?.future.length ?? 0) > 0, read: (path: string) => api?.read(path), open, edits, change, saved, message, setMessage, selected, setSelected, described, setDescribed, openPhoto, reload: () => (live.current.open ? load(live.current.open.path, true) : Promise.resolve(false)), createAlbum, addFiles, exportPicture, fill, addLayer, deleteLayer, looks, saveLook, removeLook, refresh, deleted, refreshDeleted, readDeleted, renamePhoto, movePhoto, deletePhoto, recoverPhoto, emptyDeleted, renameAlbum, deleteAlbum, mark };
 }
 export type PhotosState = ReturnType<typeof usePhotos>;

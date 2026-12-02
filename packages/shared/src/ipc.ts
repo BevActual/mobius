@@ -1390,6 +1390,12 @@ export interface MobiusBridge {
     addLayer?(album: string, name: string, data: string): Promise<{ path: string; file: string } | NotesFailure>;
     /** Deletes a layer that was not kept (`album/.layers/<name>`). */
     deleteLayer?(path: string): Promise<{ path: string } | NotesFailure>;
+    /** The person's own filters, kept in Photos' hidden `.presets` folder: each file and its look (an adjustment's
+     *  name, amounts, `mix` and `curve`, as written in the edits, with no id or area). */
+    presets?(): Promise<{ ok: true; presets: { file: string; look: Record<string, unknown> }[] } | NotesFailure>;
+    /** Keeps a look (JSON text, with a name) as a filter: `<name>.json`, or with a number when that is taken. */
+    savePreset?(text: string): Promise<{ file: string; look: Record<string, unknown> } | NotesFailure>;
+    removePreset?(file: string): Promise<{ file: string } | NotesFailure>;
     /** Saves a picture made from photo `path` beside it as `<name> edited.<ext>` (`ext` jpg, the default, png or webp). */
     export(path: string, data: string, ext?: 'jpg' | 'png' | 'webp'): Promise<{ path: string } | NotesFailure>;
     /** Renames a photo in its album (its edits go with it); a name already taken gets a number. */

@@ -67,6 +67,9 @@ const read = (path: string, shows: string | undefined) => {
   return { path, dataUrl: PICTURES[shows], edits: EDITS[path] ?? null, modified: MODIFIED, editsModified: EDITED[path] ?? null };
 };
 
+/** The person's own filters, by file. */
+const PRESETS: Record<string, Record<string, unknown>> = { 'Golden hour.json': { name: 'Golden hour', exposure: 6, warmth: 35, saturation: 15, grain: 15 } };
+
 const albums = () => [...ALBUMS.keys()].sort((a, b) => a.localeCompare(b)).map((name) => ({ name, photos: (ALBUMS.get(name) ?? []).map((path) => ({ path, name: nameOf(path), modified: MODIFIED, edited: path in EDITS })) }));
 
 export const PREVIEW_PHOTOS: Record<string, (...args: never[]) => unknown> = {
@@ -80,6 +83,16 @@ export const PREVIEW_PHOTOS: Record<string, (...args: never[]) => unknown> = {
     return { path: to, file: to.slice(album.length + 1) };
   }) as never,
   'photos.deleteLayer': ((path: string) => { delete ADDED[path]; return { path }; }) as never,
+  'photos.presets': () => ({ ok: true, presets: Object.entries(PRESETS).map(([file, look]) => ({ file, look })).sort((a, b) => String(a.look.name).localeCompare(String(b.look.name))) }),
+  'photos.savePreset': ((text: string) => {
+    const look = JSON.parse(text) as Record<string, unknown>;
+    delete look.id; delete look.area; delete look.hidden;
+    let file = `${String(look.name)}.json`;
+    for (let n = 2; file in PRESETS; n++) file = `${String(look.name)} ${n}.json`;
+    PRESETS[file] = look;
+    return { file, look };
+  }) as never,
+  'photos.removePreset': ((file: string) => { delete PRESETS[file]; return { file }; }) as never,
   'photos.saveEdits': ((path: string, text: string) => { EDITS[path] = text; EDITED[path] = Date.now(); (window as unknown as { savedEdits?: string }).savedEdits = text; return { path, editsModified: EDITED[path] }; }) as never,
   'photos.add': ((album: string, name: string, data: string) => {
     if (!ALBUMS.has(album)) return { ok: false, message: 'that album is not there' };
