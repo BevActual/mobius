@@ -76,4 +76,19 @@ builds it (`scripts/package.mjs`), signs it with the core, and installs it besid
    the plug-in asks for while no block is coming), moves the device's knob and is kept in the song as one undo step
    per turn. When the plug-in says its state changed, or its window closes, the song keeps its state again. A crash
    in the window ends that one device, like any other crash.
-5. **VST3**, then AU.
+5. **VST3**, part 1 (done): `mobius-plugins` hosts VST3 behind the same link as CLAP, so the engine, the song and
+   the app see no difference. The scan finds `.vst3` bundles (a folder, looked at whole and never inside; its newest
+   inside file is its modified time) in Steinberg's standard locations (`%COMMONPROGRAMFILES%\VST3`,
+   `%LOCALAPPDATA%\Programs\Common\VST3`, `~/.vst3`, `/usr/lib/vst3`, `/usr/local/lib/vst3`) and `VST3_PATH`, and
+   lists every Audio Module Class in a bundle: its class id (32 hex digits) is the id the song keeps, and its
+   subcategories ("Fx|Delay", "Instrument|Synth") become the feature words ("audio-effect", "instrument", "delay"),
+   with "vst3" added so the Browser marks it. `run` loads the library (`InitDll` on Windows, `ModuleEntry` on Linux),
+   makes the component and its edit controller (one object or two connected ones), sets a stereo bus, and processes
+   with sample-timed parameter changes (`IParameterChanges`) and note events (`IEventList`). Parameters are
+   normalised 0 to 1, with hidden and read-only ones left out. State is the processor's, then the controller's, each
+   with its length first. Latency is `getLatencySamples`. Edits from the controller (`performEdit`) go to the
+   processor and to the song, as a CLAP window's do. Bindings: the `vst3` crate (coupler-rs, MIT OR Apache-2.0).
+   Tests: `test-vst3` (an effect and an instrument in one bundle), packed as a real bundle by `tests/vst3.rs` and
+   the Browser e2e.
+6. **VST3**, part 2: its own window (`IPlugView` on Windows), the song's tempo and position in its process
+   context, and `IMessage`/`IAttributeList` from the host. Then AU.

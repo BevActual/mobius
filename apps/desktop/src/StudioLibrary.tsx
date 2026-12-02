@@ -10,7 +10,7 @@ import { StudioMake } from './StudioMake';
 import { LIBRARY_DRAG } from './studio-device-drops';
 import { starterNotes } from './studio-clips';
 import { KIT_DEFAULTS } from './song-format';
-import { isInstrument, PLUGIN_DRAG, type FoundPlugin } from './StudioPlugin';
+import { isInstrument, isVst3, PLUGIN_DRAG, type FoundPlugin } from './StudioPlugin';
 
 /** Collections' seven colours, as in Live; keys 1 to 7 put the chosen item in one. */
 const COLLECTION_COLORS = CONTENT_COLORS.slice(0, 7);
@@ -211,7 +211,7 @@ export function StudioLibrary({ songKey, songTime, target, onUse, songs, songPat
           <div className="studio-browser-main">
             <div className="studio-library-cols" aria-hidden="true"><span>Name</span><span>Type</span></div>
             <ul className="studio-library-results" role="listbox" aria-label="Plug-ins">
-              {shownPlugins.length === 0 && <li className="side-empty" role="presentation">{plugins.message ? `Couldn’t look for plug-ins: ${plugins.message}` : plugins.all.length === 0 ? 'No CLAP plug-ins found on this computer.' : 'Nothing matches.'}</li>}
+              {shownPlugins.length === 0 && <li className="side-empty" role="presentation">{plugins.message ? `Couldn’t look for plug-ins: ${plugins.message}` : plugins.all.length === 0 ? 'No CLAP or VST3 plug-ins found on this computer.' : 'Nothing matches.'}</li>}
               {shownPlugins.map((p, i) => {
                 const k = pluginKey(p);
                 const instrument = isInstrument(p);
@@ -228,7 +228,7 @@ export function StudioLibrary({ songKey, songTime, target, onUse, songs, songPat
                     }}>
                     <span className="studio-library-name">{p.name}{p.vendor && <span className="studio-library-maker"> {p.vendor}</span>}</span>
                     <span className="studio-library-dots" />
-                    <span className="studio-library-kind">{instrument ? 'Instrument' : 'Effect'}</span>
+                    <span className="studio-library-kind">{instrument ? 'Instrument' : 'Effect'}{isVst3(p) ? ' · VST3' : ''}</span>
                   </li>
                 );
               })}
