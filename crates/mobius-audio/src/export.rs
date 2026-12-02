@@ -1,7 +1,8 @@
 //! Export formats, as Live's audio export offers them: a render kept as 32-bit float WAV, as Music renders, or made
 //! into 24 or 16-bit WAV or FLAC on the way out. Going down to 16 or 24 bits dithers once, at the end, with triangular
 //! (TPDF) noise of one step; louder than 0 dB is clipped there, and the window says so. FLAC is lossless, through
-//! `flacenc` (Apache-2.0).
+//! `flacenc` (Apache-2.0). MP3 is Live's 320 kbps constant bitrate (or 192 kbps for a smaller file), through Mobius's
+//! own encoder in [`crate::mp3`].
 
 /// What an export is written as.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -12,10 +13,13 @@ pub enum Format {
     Wav(u8),
     /// FLAC at 16 or 24 bits.
     Flac(u8),
+    /// MP3 at this many kbps, constant bitrate.
+    Mp3(u16),
 }
 
 impl Format {
-    /// From the window's word: `wav32`, `wav24`, `wav16`, `flac24` or `flac16`; anything else is 32-bit float WAV.
+    /// From the window's word: `wav32`, `wav24`, `wav16`, `flac24`, `flac16`, `mp3` (320 kbps) or `mp3-192`; anything
+    /// else is 32-bit float WAV.
     #[must_use]
     pub fn of(word: &str) -> Self {
         match word {
@@ -23,6 +27,8 @@ impl Format {
             "wav16" => Self::Wav(16),
             "flac24" => Self::Flac(24),
             "flac16" => Self::Flac(16),
+            "mp3" => Self::Mp3(320),
+            "mp3-192" => Self::Mp3(192),
             _ => Self::Float,
         }
     }
@@ -32,6 +38,7 @@ impl Format {
     pub fn extension(self) -> &'static str {
         match self {
             Self::Flac(_) => "flac",
+            Self::Mp3(_) => "mp3",
             _ => "wav",
         }
     }
@@ -57,6 +64,10 @@ pub fn encode(left: &[f32], right: &[f32], rate: u32, format: Format, seed: u32)
         }
         Format::Wav(bits) => pcm_wav(&quantize(left, right, bits, seed), rate, bits),
         Format::Flac(bits) => flac(&quantize(left, right, bits, seed), rate, bits),
+        Format::Mp3(kbps) => {
+            let clip = |s: &[f32]| s.iter().map(|v| v.clamp(-1.0, 1.0)).collect::<Vec<_>>();
+            crate::mp3::encode(&clip(left), &clip(right), rate, u32::from(kbps))
+        }
     }
 }
 
@@ -137,6 +148,8 @@ mod tests {
         assert_eq!(Format::of("wav24").extension(), "wav");
         assert_eq!(Format::of("nonsense"), Format::Float);
         assert!(!Format::Float.clips());
+        assert_eq!(Format::of("mp3"), Format::Mp3(320));
+        assert_eq!(Format::of("mp3-192").extension(), "mp3");
     }
 
     #[test]
@@ -176,5 +189,15 @@ mod tests {
         assert_eq!(&flac[..4], b"fLaC");
         assert!(flac.len() < wav.len(), "{} vs {}", flac.len(), wav.len());
         assert_eq!(&encode(&l, &l, 48_000, Format::Flac(24), 1).unwrap()[..4], b"fLaC");
+    }
+
+    #[test]
+    fn an_mp3_export_is_frames_of_the_chosen_bitrate() {
+        let l = tone(44_100, 1.4);
+        let bytes = encode(&l, &l, 44_100, Format::Mp3(320), 1).unwrap();
+        // A frame sync and MPEG-1 Layer III, 320 kbps (index 14), 44.1 kHz.
+        assert_eq!((bytes[0], bytes[1] & 0xFE, bytes[2] >> 4), (0xFF, 0xFA, 14));
+        let small = encode(&l, &l, 44_100, Format::Mp3(192), 1).unwrap();
+        assert!(small.len() * 5 < bytes.len() * 3 + 2000, "{} vs {}", small.len(), bytes.len());
     }
 }

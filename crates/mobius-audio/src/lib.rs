@@ -39,6 +39,7 @@ pub mod render;
 pub mod sample;
 pub mod sampler;
 pub mod song;
+pub mod mp3;
 pub mod string;
 pub mod transcribe;
 pub mod voice;
