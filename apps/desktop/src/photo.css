@@ -279,3 +279,19 @@
 .photo-export-options { width: calc(var(--sp-4) * 15); }
 .photo-export-fields { display: grid; gap: var(--sp-3); margin-bottom: var(--sp-3); }
 .photo-export-options .ui-button { width: 100%; justify-content: center; }
+
+/* The colour mixer's bands (Lightroom's Color Mixer): a row of swatches, the one being changed ringed in ink, a band
+   already moved marked with a dot under it. The swatches show the colours themselves, so they are not theme tokens. */
+.photo-page .photo-bands { display: flex; gap: var(--sp-2); padding: var(--sp-1) 0 var(--sp-2); }
+.photo-page .photo-band { position: relative; width: 18px; height: 18px; border-radius: 50%; border: var(--hairline-w) solid color-mix(in srgb, var(--ink) 20%, transparent); padding: 0; }
+.photo-page .photo-band[aria-checked="true"] { outline: 2px solid var(--ink); outline-offset: 2px; }
+.photo-page .photo-band:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.photo-page .photo-band[data-moved]::after { content: ""; position: absolute; left: 50%; bottom: -7px; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: var(--ink); }
+.photo-page .photo-band[data-band="red"] { background: hsl(0 75% 52%); }
+.photo-page .photo-band[data-band="orange"] { background: hsl(30 85% 55%); }
+.photo-page .photo-band[data-band="yellow"] { background: hsl(55 85% 55%); }
+.photo-page .photo-band[data-band="green"] { background: hsl(120 50% 45%); }
+.photo-page .photo-band[data-band="aqua"] { background: hsl(180 60% 45%); }
+.photo-page .photo-band[data-band="blue"] { background: hsl(225 70% 55%); }
+.photo-page .photo-band[data-band="purple"] { background: hsl(270 55% 55%); }
+.photo-page .photo-band[data-band="magenta"] { background: hsl(310 60% 55%); }

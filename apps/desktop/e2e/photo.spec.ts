@@ -488,3 +488,27 @@ test('Fill: a painted part is filled by the image model as a layer over the phot
     images.close();
   }
 });
+
+test('the colour mixer changes one colour of the photo and leaves the others, kept with the adjustment', async () => {
+  await start();
+  await shell().getByRole('tab', { name: 'Adjust', exact: true }).first().click();
+  await panel().getByRole('button', { name: 'Add adjustment' }).click();
+  // The sky (blue, top) and the hills (green, bottom) of the test picture.
+  const at = (v: number) => shell().getByRole('img', { name: 'The photo with edits' }).evaluate((c: HTMLCanvasElement, y) => (c.width > 1 ? [...c.getContext('2d')!.getImageData(Math.round(c.width / 2), Math.round(y * (c.height - 1)), 1, 1).data.slice(0, 3)] : [0, 0, 0]), v);
+  await expect.poll(async () => (await at(0.1))[2]).toBeGreaterThan(150);
+  const hills = await at(0.9);
+  const sky = (await at(0.1))[2]!;
+  const mixer = panel().getByRole('group', { name: 'Color mixer' });
+  await mixer.getByRole('radio', { name: 'Blue' }).click();
+  await expect(mixer.getByRole('radio', { name: 'Blue' })).toHaveAttribute('aria-checked', 'true');
+  await mixer.getByRole('slider', { name: 'Luminance' }).fill('-100');
+  await expect.poll(async () => (await at(0.1))[2]).toBeLessThan(sky - 25);
+  expect(await at(0.9)).toEqual(hills);
+  await expect.poll(() => (fs.existsSync(editsFile()) ? JSON.parse(fs.readFileSync(editsFile(), 'utf8')).adjustments[0]?.mix : null)).toEqual({ blue: { l: -100 } });
+  await expect(mixer.getByRole('radio', { name: 'Blue' })).toHaveAttribute('title', 'Blue (changed)');
+  // Reset takes the mixer off.
+  await panel().getByRole('button', { name: 'Reset Color mixer' }).click();
+  await expect.poll(() => JSON.parse(fs.readFileSync(editsFile(), 'utf8')).adjustments[0]?.mix ?? null).toBeNull();
+  expect(fs.readFileSync(path.join(album(), 'coastline.png'))).toEqual(PNG);
+});
+

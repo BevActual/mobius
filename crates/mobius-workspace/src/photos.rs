@@ -86,6 +86,8 @@ pub fn base64_decode(text: &str) -> Res<Vec<u8>> {
 
 /// The amounts an adjustment sets, each from -100 to 100, in the order Photo writes them.
 const AMOUNTS: [&str; 8] = ["exposure", "highlights", "shadows", "contrast", "saturation", "warmth", "tint", "vignette"];
+/// The colour mixer's bands, as Photo names them (Lightroom's Color Mixer).
+const BANDS: [&str; 8] = ["red", "orange", "yellow", "green", "aqua", "blue", "purple", "magenta"];
 /// At most this many photos in one `photos.edit`.
 const MAX_BATCH: usize = 200;
 
@@ -99,6 +101,7 @@ pub fn tool_descriptions() -> Vec<Value> {
                 "name": { "type": "string", "description": "A short name for it, such as Warm evening." },
                 "exposure": amount("Brighter or darker."), "highlights": amount("The bright parts."), "shadows": amount("The dark parts."), "contrast": amount("Contrast."),
                 "saturation": amount("Colour strength."), "warmth": amount("Warmer (yellow) or cooler (blue)."), "tint": amount("Green or magenta."), "vignette": amount("Darker (or lighter) corners."),
+                "mix": { "type": "object", "description": "The colour mixer: one colour at a time. Keys are bands (red, orange, yellow, green, aqua, blue, purple, magenta); each { h, s, l } from -100 to 100 moves that colour's hue, saturation and luminance, such as { \"blue\": { \"s\": 30, \"l\": -20 } } for a deeper sky." },
                 "area": { "type": "object", "description": "Where it applies; all of the photo when left out. kind: all, below or above a line (at from 0 top to 1 bottom, soft), or ellipse (cx, cy, rx, ry, soft).", "properties": { "kind": { "type": "string", "enum": ["all", "below", "above", "ellipse"] }, "at": { "type": "number" }, "soft": { "type": "number" }, "cx": { "type": "number" }, "cy": { "type": "number" }, "rx": { "type": "number" }, "ry": { "type": "number" } } }
             }, "required": ["name"] }
         }, "required": ["adjustment"] } })]
@@ -124,6 +127,22 @@ fn adjustment_line(id: &str, given: &Value) -> Res<Value> {
         if let Some(n) = given.get(key).and_then(|v| amount_in(v, -100.0, 100.0)).filter(|n| *n != 0.0) {
             out.insert(key.into(), json!(n));
         }
+    }
+    let mut mix = serde_json::Map::new();
+    for band in BANDS {
+        let Some(shift) = given.get("mix").and_then(|m| m.get(band)) else { continue };
+        let mut kept = serde_json::Map::new();
+        for k in ["h", "s", "l"] {
+            if let Some(n) = shift.get(k).and_then(|v| amount_in(v, -100.0, 100.0)).filter(|n| *n != 0.0) {
+                kept.insert(k.into(), json!(n));
+            }
+        }
+        if !kept.is_empty() {
+            mix.insert(band.into(), Value::Object(kept));
+        }
+    }
+    if !mix.is_empty() {
+        out.insert("mix".into(), Value::Object(mix));
     }
     let area = given.get("area").cloned().unwrap_or(Value::Null);
     let num = |k: &str, d: f64, lo: f64, hi: f64| area.get(k).and_then(|v| amount_in(v, lo, hi)).unwrap_or(d);
@@ -652,6 +671,13 @@ impl Photos {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_adjustment_can_mix_one_colour_at_a_time() {
+        let line = adjustment_line("m1", &json!({ "name": "Deep sky", "mix": { "blue": { "s": 30, "l": -20, "h": 0 }, "teal": { "s": 5 }, "red": { "h": 400 }, "green": { "s": 0 } } })).unwrap();
+        assert_eq!(line, json!({ "id": "m1", "name": "Deep sky", "mix": { "red": { "h": 100.0 }, "blue": { "s": 30.0, "l": -20.0 } } }));
+        assert!(adjustment_line("m1", &json!({ "name": "Plain", "mix": { "blue": {} } })).unwrap().get("mix").is_none());
+    }
 
     #[test]
     fn a_fill_is_kept_in_the_albums_hidden_layers_folder_and_deleted_when_not_kept() {

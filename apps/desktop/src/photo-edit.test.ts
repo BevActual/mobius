@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fillMasks, keepMasked, fillLayer, fillFileName, FILL_MAX, copyEdits, pasteEdits, copiedWords, readKeywords, typedKeywords, MAX_KEYWORDS, withMarks, newPlaced, placedSize, placeableFile, brushMask, fromSource, heal, pickSource, toSource, unedited, adjustPixel, applyEdits, autoAmounts, blankAdjustment, coverScale, filterOf, histogram, parseEdits, plainGeometry, turnedSize, weightAt, withFilter, writeEdits, describePixels } from './photo-edit';
+import { bandWeights, mixPixel, parseMix, withBand, adjusts, fillMasks, keepMasked, fillLayer, fillFileName, FILL_MAX, copyEdits, pasteEdits, copiedWords, readKeywords, typedKeywords, MAX_KEYWORDS, withMarks, newPlaced, placedSize, placeableFile, brushMask, fromSource, heal, pickSource, toSource, unedited, adjustPixel, applyEdits, autoAmounts, blankAdjustment, coverScale, filterOf, histogram, parseEdits, plainGeometry, turnedSize, weightAt, withFilter, writeEdits, describePixels } from './photo-edit';
 
 describe('photo edits', () => {
   it('read and write adjustments, with defaults and limits', () => {
@@ -248,5 +248,36 @@ describe('copy and paste edits', () => {
     expect(fillLayer('i4', 'f.png', 'x'.repeat(200)).name).toHaveLength(80);
     expect(fillFileName('Lisbon/Coastline.jpg')).toBe('Coastline fill.png');
     expect(FILL_MAX).toBe(1536);
+  });
+
+  it('mix one colour at a time (Color Mixer), leaving greys and other colours alone', () => {
+    expect([...bandWeights(225)]).toEqual([['blue', 1]]);
+    const between = bandWeights(250);
+    expect(between.get('blue')! + between.get('purple')!).toBeCloseTo(1);
+    expect(bandWeights(359).get('red')).toBeGreaterThan(0.9);
+    const bluer = { blue: { h: 0, s: 100, l: 0 } };
+    const sky = mixPixel(90, 120, 200, bluer);
+    expect(sky[2] - sky[0]).toBeGreaterThan(200 - 90);
+    expect(mixPixel(128, 128, 128, bluer)).toEqual([128, 128, 128]);
+    const grass = mixPixel(60, 160, 50, bluer);
+    grass.forEach((v, i) => expect(v).toBeCloseTo([60, 160, 50][i]!, 0));
+    const darker = mixPixel(90, 120, 200, { blue: { h: 0, s: 0, l: -100 } });
+    expect(darker[0] + darker[1] + darker[2]).toBeLessThan(90 + 120 + 200 - 60);
+    const turned = mixPixel(200, 40, 40, { red: { h: 100, s: 0, l: 0 } });
+    expect(turned[1]).toBeGreaterThan(turned[2]);
+    // Read, written and kept only where a band moves.
+    expect(parseMix({ blue: { s: 30, h: 500 }, teal: { s: 10 }, red: { h: 0 } })).toEqual({ blue: { h: 100, s: 30, l: 0 } });
+    expect(parseMix({ red: { h: 0 } })).toBeUndefined();
+    const a = withBand(blankAdjustment('a1'), 'blue', { h: 0, s: 40, l: -10 });
+    expect(adjusts(a)).toBe(true);
+    expect(adjusts(withBand(a, 'blue', { h: 0, s: 0, l: 0 }))).toBe(false);
+    const edits = parseEdits(writeEdits({ version: 1, adjustments: [a] }));
+    expect(edits.adjustments[0]!.mix).toEqual({ blue: { h: 0, s: 40, l: -10 } });
+    expect(writeEdits({ version: 1, adjustments: [a] })).toContain('"mix":{"blue":{"s":40,"l":-10}}');
+    // Applied through an adjustment's area.
+    const px = new Uint8ClampedArray([90, 120, 200, 255, 128, 128, 128, 255]);
+    applyEdits(px, 2, 1, { version: 1, adjustments: [withBand(blankAdjustment('a'), 'blue', { h: 0, s: 0, l: -100 })] });
+    expect(px[2]).toBeLessThan(200);
+    expect([px[4], px[5], px[6]]).toEqual([128, 128, 128]);
   });
 });

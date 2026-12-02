@@ -111,15 +111,17 @@ export function zoomStep(at: number, by: number): number {
 }
 
 /** One section of the Adjust panel: its sliders, or 'where' for the part of the photo it applies to. */
-export type Section = readonly Amount[] | 'where';
+export type Section = readonly Amount[] | 'where' | 'mix';
 /** Whether a section has been moved from where it starts, so it shows its reset. */
 export function groupChanged(a: Adjustment, section: Section): boolean {
   if (section === 'where') return a.area.kind !== 'all';
+  if (section === 'mix') return !!a.mix;
   return section.some((k) => a[k] !== 0);
 }
 /** The adjustment with one section put back to where it starts. */
 export function resetGroup(a: Adjustment, section: Section): Adjustment {
   if (section === 'where') return { ...a, area: wholeArea() };
+  if (section === 'mix') { const { mix: _gone, ...rest } = a; return rest; }
   const out = { ...a };
   for (const k of section) out[k] = 0;
   return out;

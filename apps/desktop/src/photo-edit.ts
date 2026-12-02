@@ -53,7 +53,16 @@ export interface Area { kind: AreaKind; at: number; soft: number; cx: number; cy
 /** The most strokes one brush area keeps, and points one stroke keeps. */
 export const MAX_STROKES = 200;
 export const MAX_POINTS = 2000;
-export interface Adjustment { id: string; name: string; exposure: number; highlights: number; shadows: number; contrast: number; saturation: number; warmth: number; tint: number; vignette: number; hidden: boolean; area: Area }
+/** The colour mixer's bands, as Lightroom's Color Mixer names them, each with the hue (degrees) at its middle. */
+export const BANDS = ['red', 'orange', 'yellow', 'green', 'aqua', 'blue', 'purple', 'magenta'] as const;
+export type Band = (typeof BANDS)[number];
+export const BAND_NAMES: Record<Band, string> = { red: 'Red', orange: 'Orange', yellow: 'Yellow', green: 'Green', aqua: 'Aqua', blue: 'Blue', purple: 'Purple', magenta: 'Magenta' };
+const BAND_HUES: Record<Band, number> = { red: 0, orange: 30, yellow: 60, green: 120, aqua: 180, blue: 225, purple: 270, magenta: 300 };
+/** One band's shift: hue (degrees, as a share of ±30), saturation and brightness, each -100 to 100. */
+export interface BandShift { h: number; s: number; l: number }
+/** The colour mixer: only the bands that move. */
+export type Mix = Partial<Record<Band, BandShift>>;
+export interface Adjustment { id: string; name: string; exposure: number; highlights: number; shadows: number; contrast: number; saturation: number; warmth: number; tint: number; vignette: number; hidden: boolean; area: Area; mix?: Mix }
 export interface Crop { x: number; y: number; w: number; h: number }
 export interface Geometry { turns: 0 | 1 | 2 | 3; flip: boolean; straighten: number; crop: Crop }
 export interface Spot { x: number; y: number; r: number; sx: number; sy: number }
@@ -139,6 +148,72 @@ function parseStrokes(v: unknown): Stroke[] {
     return [{ r: num(o.r, 0.04, 0.002, 0.5), soft: num(o.soft, 0.5, 0, 1), amount: num(o.amount, 1, 0, 1), ...(o.erase === true ? { erase: true as const } : {}), points }];
   });
 }
+/** A mixer read from the edits file: known bands only, amounts clamped, bands that do nothing left out. */
+export function parseMix(v: unknown): Mix | undefined {
+  const o = obj(v);
+  const out: Mix = {};
+  for (const b of BANDS) {
+    const x = obj(o[b]);
+    const shift = { h: num(x.h, 0, -100, 100), s: num(x.s, 0, -100, 100), l: num(x.l, 0, -100, 100) };
+    if (shift.h || shift.s || shift.l) out[b] = shift;
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+/** Whether an adjustment changes anything: an amount, or a band of its colour mixer. */
+export const adjusts = (a: Adjustment): boolean => AMOUNTS.some((k) => a[k] !== 0) || !!a.mix;
+/** The adjustment with one band of its mixer set (a band put back to 0 is left out). */
+export function withBand(a: Adjustment, band: Band, shift: BandShift): Adjustment {
+  const { mix: _old, ...rest } = a;
+  const mix = parseMix({ ...a.mix, [band]: shift });
+  return mix ? { ...rest, mix } : rest;
+}
+/** How much of each band a hue (degrees) belongs to: the two bands either side share it, nearer weighs more. */
+export function bandWeights(hue: number): Map<Band, number> {
+  const h = ((hue % 360) + 360) % 360;
+  const out = new Map<Band, number>();
+  for (let i = 0; i < BANDS.length; i++) {
+    const a = BANDS[i]!, b = BANDS[(i + 1) % BANDS.length]!;
+    const from = BAND_HUES[a], to = BAND_HUES[b] === 0 ? 360 : BAND_HUES[b];
+    if (h >= from && h < to) {
+      const t = (h - from) / (to - from);
+      const k = t * t * (3 - 2 * t);
+      if (1 - k > 0) out.set(a, 1 - k);
+      if (k > 0) out.set(b, k);
+      break;
+    }
+  }
+  return out;
+}
+/** One pixel through a colour mixer: each band moves the hue, strength and brightness of its colours; greys stay. */
+export function mixPixel(r: number, g: number, b: number, mix: Mix): [number, number, number] {
+  const max = Math.max(r, g, b), min = Math.min(r, g, b);
+  const chroma = max - min;
+  if (chroma < 1) return [r, g, b];
+  let hue: number;
+  if (max === r) hue = 60 * (((g - b) / chroma) % 6);
+  else if (max === g) hue = 60 * ((b - r) / chroma + 2);
+  else hue = 60 * ((r - g) / chroma + 4);
+  let dh = 0, ds = 0, dl = 0;
+  for (const [band, w] of bandWeights(hue)) {
+    const m = mix[band];
+    if (!m) continue;
+    dh += (m.h / 100) * 30 * w; ds += (m.s / 100) * w; dl += (m.l / 100) * w;
+  }
+  if (!dh && !ds && !dl) return [r, g, b];
+  // In HSL: the shift reaches a colour by how strong it is, so near-greys barely move.
+  const light = (max + min) / 510;
+  const sat = chroma / 255 / (1 - Math.abs(2 * light - 1) || 1);
+  const reach = Math.min(1, sat * 1.5);
+  const h2 = hue + dh * reach;
+  const s2 = clamp(sat * (1 + ds * reach), 0, 1);
+  const l2 = clamp(light + dl * 0.5 * reach * (1 - Math.abs(2 * light - 1) * 0.5), 0, 1);
+  const c2 = (1 - Math.abs(2 * l2 - 1)) * s2;
+  const hp = (((h2 % 360) + 360) % 360) / 60;
+  const x = c2 * (1 - Math.abs((hp % 2) - 1));
+  const [r1, g1, b1] = hp < 1 ? [c2, x, 0] : hp < 2 ? [x, c2, 0] : hp < 3 ? [0, c2, x] : hp < 4 ? [0, x, c2] : hp < 5 ? [x, 0, c2] : [c2, 0, x];
+  const m0 = l2 - c2 / 2;
+  return [(r1 + m0) * 255, (g1 + m0) * 255, (b1 + m0) * 255];
+}
 export function blankAdjustment(id: string, name = 'Adjustment'): Adjustment {
   return { id, name, exposure: 0, highlights: 0, shadows: 0, contrast: 0, saturation: 0, warmth: 0, tint: 0, vignette: 0, hidden: false, area: wholeArea() };
 }
@@ -172,6 +247,7 @@ export function parseEdits(text: string | null): PhotoEdits {
       id, name: typeof o.name === 'string' && o.name ? o.name.slice(0, 80) : 'Adjustment',
       exposure: num(o.exposure, 0, -100, 100), highlights: num(o.highlights, 0, -100, 100), shadows: num(o.shadows, 0, -100, 100), contrast: num(o.contrast, 0, -100, 100), saturation: num(o.saturation, 0, -100, 100), warmth: num(o.warmth, 0, -100, 100), tint: num(o.tint, 0, -100, 100), vignette: num(o.vignette, 0, -100, 100),
       hidden: o.hidden === true,
+      ...((m) => (m ? { mix: m } : {}))(parseMix(o.mix)),
       area: { kind, at: num(a.at, 0.5, 0, 1), soft: num(a.soft, 0.1, 0, 1), cx: num(a.cx, 0.5, 0, 1), cy: num(a.cy, 0.5, 0, 1), rx: num(a.rx, 0.3, 0.01, 2), ry: num(a.ry, 0.3, 0.01, 2), strokes: kind === 'brush' ? parseStrokes(a.strokes) : [] },
     };
   });
@@ -207,6 +283,7 @@ export function writeEdits(edits: PhotoEdits): string {
   const line = (a: Adjustment) => {
     const out: Record<string, unknown> = { id: a.id, name: a.name };
     for (const k of AMOUNTS) if (a[k] !== 0) out[k] = a[k];
+    if (a.mix) out.mix = Object.fromEntries(BANDS.filter((b) => a.mix![b]).map((b) => [b, Object.fromEntries(Object.entries(a.mix![b]!).filter(([, v]) => v !== 0))]));
     if (a.hidden) out.hidden = true;
     if (a.area.kind === 'below' || a.area.kind === 'above') out.area = { kind: a.area.kind, at: a.area.at, soft: a.area.soft };
     else if (a.area.kind === 'ellipse') out.area = { kind: 'ellipse', cx: a.area.cx, cy: a.area.cy, rx: a.area.rx, ry: a.area.ry, soft: a.area.soft };
@@ -315,12 +392,14 @@ export function adjustPixel(r: number, g: number, b: number, a: Adjustment): [nu
   const l = 0.2126 * r + 0.7152 * g + 0.0722 * b;
   const s = 1 + a.saturation / 100;
   r = l + (r - l) * s; g = l + (g - l) * s; b = l + (b - l) * s;
+  // The colour mixer, one colour at a time.
+  if (a.mix) [r, g, b] = mixPixel(clamp(r, 0, 255), clamp(g, 0, 255), clamp(b, 0, 255), a.mix);
   return [clamp(r, 0, 255), clamp(g, 0, 255), clamp(b, 0, 255)];
 }
 
 /** Applies the edits to RGBA pixels in place. */
 export function applyEdits(data: Uint8ClampedArray, width: number, height: number, edits: PhotoEdits): void {
-  const live = edits.adjustments.filter((a) => !a.hidden && AMOUNTS.some((k) => a[k] !== 0));
+  const live = edits.adjustments.filter((a) => !a.hidden && adjusts(a));
   const diag = Math.SQRT1_2;
   if (live.length === 0) return;
   const masks = live.map((a) => (a.area.kind === 'brush' ? brushMask(a.area.strokes, width, height) : null));
