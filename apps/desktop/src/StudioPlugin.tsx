@@ -147,8 +147,10 @@ export function usePluginList(): { all: FoundPlugin[]; found: FoundPlugin[]; ins
   return { all, found: all.filter((p) => !isInstrument(p)).sort(byMaker), instruments: all.filter(isInstrument).sort(byMaker), message, rescan: () => read(true) };
 }
 
-/** Whether a found plug-in plays notes (CLAP's "instrument" feature). */
+/** Whether a found plug-in plays notes (the "instrument" feature word; a VST3 "Instrument" subcategory becomes it too). */
 export const isInstrument = (p: FoundPlugin) => p.features.includes('instrument');
+/** Whether a found plug-in is a VST3 one (the host adds "vst3" to its feature words). */
+export const isVst3 = (p: FoundPlugin) => p.features.includes('vst3');
 
 /** Starts `found` as `key` and reads its parameters and state, for the song to keep; or why not. */
 async function startNew(key: string, found: FoundPlugin): Promise<PluginInstrument | string> {

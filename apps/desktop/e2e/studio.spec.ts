@@ -3286,6 +3286,51 @@ function testPlugin(): { exe: string; folder: string } {
   return { exe: path.join(built, process.platform === 'win32' ? 'mobius-plugins.exe' : 'mobius-plugins'), folder };
 }
 
+/** Packs the test VST3 (crates/mobius-plugins/test-vst3) as a real bundle, `Mobius Test.vst3/Contents/<arch>/…`, in a folder of its own. */
+function testVst3(): { exe: string; folder: string } {
+  const { exe, folder: clap } = testPlugin();
+  fs.rmSync(clap, { recursive: true, force: true });
+  const built = path.dirname(exe);
+  const lib = process.platform === 'win32' ? 'mobius_test_vst3.dll' : 'libmobius_test_vst3.so';
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'mobius-vst3-'));
+  const [arch, ext] = process.platform === 'win32' ? ['x86_64-win', 'vst3'] : [process.arch === 'arm64' ? 'aarch64-linux' : 'x86_64-linux', 'so'];
+  const inner = path.join(folder, 'Mobius Test.vst3', 'Contents', arch);
+  fs.mkdirSync(inner, { recursive: true });
+  fs.copyFileSync(path.join(built, lib), path.join(inner, `Mobius Test.${ext}`));
+  return { exe, folder };
+}
+
+test('a VST3 plug-in on this computer is listed as one and runs in a chain with its parameters as knobs', async () => {
+  test.setTimeout(600_000);
+  const { exe, folder } = testVst3();
+  moreEnv = { MOBIUS_PLUGINS_EXE: exe, VST3_PATH: folder };
+  await start();
+  const lib = shell().locator('.studio-library');
+  await lib.getByRole('navigation', { name: 'Places' }).getByRole('button', { name: 'Plug-ins on this computer' }).click();
+  const list = lib.getByRole('listbox', { name: 'Plug-ins' });
+  // One bundle, two plug-ins, each marked as VST3.
+  await expect(list.getByRole('option')).toHaveCount(2);
+  await expect(list.locator('.studio-library-kind')).toHaveText(['Instrument · VST3', 'Effect · VST3']);
+  await list.getByRole('option', { name: /Mobius Test Gain/ }).click();
+  await shell().keyboard.press('Enter');
+  type Saved = { kind: string; plugin: { id: string; file: string; state?: string }; params: Record<string, number>; info: { name: string }[] };
+  const fx = () => (saved().tracks[0] as unknown as { fx?: Saved[] }).fx?.find((e) => e.kind === 'plugin');
+  await expect.poll(() => fx()?.plugin.file ?? '').toMatch(/Mobius Test\.vst3$/);
+  expect(fx()!.plugin.id).toMatch(/^[0-9A-F]{32}$/);
+  expect(fx()!.info.map((i) => i.name)).toEqual(['Volume']);
+  await expect.poll(() => fx()?.plugin.state).toBeTruthy();
+  const device = await openDevice('Keys');
+  const block = device.locator('.studio-fx-plugin');
+  await expect(block.locator('.studio-plugin-note')).toHaveCount(0);
+  const volume = block.getByRole('slider', { name: 'Volume' });
+  await volume.focus();
+  await shell().keyboard.press('PageDown');
+  await expect.poll(() => fx()!.params['0']).toBeLessThan(0.5);
+  await mobius!.close({ keepUserData: true });
+  mobius = undefined;
+  fs.rmSync(folder, { recursive: true, force: true });
+});
+
 test('a plug-in on this computer goes in a chain as a device with its parameters as knobs, kept in the song', async () => {
   test.setTimeout(600_000);
   const { exe, folder } = testPlugin();
