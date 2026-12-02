@@ -3,7 +3,7 @@ import { RowMark } from './RowMark';
 import { ContextMenu } from './ContextMenu';
 import { FromMobius } from './FromMobius';
 import { EmptyState } from './EmptyState';
-import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { KEPT_EVENT, keepTurn, keptTurns, turnId } from './ReviewStrip';
 import { readBefore } from './readBefore';
 import {
@@ -11,8 +11,9 @@ import {
   MAX_KEYWORDS, MAX_NAME, cleanName, mergeFaces, namesIn, type Face, typedKeywords, withMarks, COPY_PARTS, copyEdits, copiedWords, type CopiedEdits, type CopyPart,
   type Adjustment, type AreaKind, type Stroke, BLENDS, BLEND_NAMES, MAX_IMAGES, newPlaced, placeableFile, placedSize, type Blend, type Placed, BANDS, BAND_NAMES, withBand, type Band, CHANNELS, CHANNEL_NAMES, MAX_CURVE_POINTS, curveAt, straightCurve, withCurve, type Channel, type CurvePoints, MAX_POINTS, MAX_STROKES, brushMask, FILL_MAX, fillFileName, fillLayer, fillMasks, keepMasked, type FilterId, type Geometry, type PhotoEdits, type Spot,
 } from './photo-edit';
-import { EXPORT_FORMATS, EXPORT_SIZES, exportMax, exportWords, readExportSettings, type ExportSettings, SHOWING, hasKeyword, keywordsIn, markKey, shows, type Showing, ASPECTS, GRID_SIZES, HANDLES, aspectRatio, dragCrop, fitAspect, flippedCrop, groupChanged, resetGroup, stepTo, turnedCrop, zoomStep, type AspectId, type Handle } from './photo-view';
-import { RECENTLY_DELETED, type PhotosState } from './usePhotos';
+import { EXPORT_FORMATS, EXPORT_SIZES, exportMax, exportWords, readExportSettings, type ExportSettings, SHOWING, SORTS, monthOf, settingsLine, takenDay, takenWords, hasKeyword, keywordsIn, markKey, shows, type Showing, ASPECTS, GRID_SIZES, HANDLES, aspectRatio, dragCrop, fitAspect, flippedCrop, groupChanged, resetGroup, stepTo, turnedCrop, zoomStep, type AspectId, type Handle } from './photo-view';
+import { ALL_PHOTOS, RECENTLY_DELETED, type PhotosState } from './usePhotos';
+import type { CameraInfo } from '@mobius/shared';
 import { ReviewActions, WhyThis } from './ReviewBar';
 import { useTurnFileChanged } from './liveMarks';
 import { onCommand } from './commands';
@@ -50,6 +51,28 @@ function toBase64(bytes: Uint8Array): string {
   for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return btoa(text);
 }
+const INFO = 'M10 17a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM10 9v4.5M10 6.5h.01';
+
+/** What the open photo's camera wrote in it (Lightroom's Metadata panel, Photos' Info): when, with what, and how. */
+function PhotoInfoButton({ info, size }: { info: CameraInfo; size: string }) {
+  const settings = settingsLine(info);
+  const none = !info.taken && !info.camera && !info.lens && !settings;
+  return (
+    <Popover label="Info" align="center" side="top" className="photo-info-pop"
+      trigger={<button type="button" className="photo-keywords-open" aria-label="Info" title={info.taken ? takenWords(info.taken) : 'Info'}><Icon d={INFO} /><span>{info.taken ? takenDay(info.taken) : 'Info'}</span></button>}>
+      <PopoverTitle>Info</PopoverTitle>
+      <dl className="photo-info-list">
+        {info.taken && <><dt>Taken</dt><dd>{takenWords(info.taken)}</dd></>}
+        {info.camera && <><dt>Camera</dt><dd>{info.camera}</dd></>}
+        {info.lens && <><dt>Lens</dt><dd>{info.lens}</dd></>}
+        {settings && <><dt>Settings</dt><dd>{settings}</dd></>}
+        {size && <><dt>Size</dt><dd>{size}</dd></>}
+      </dl>
+      {none && <p className="photo-keyword-none">The camera wrote nothing about this photo.</p>}
+    </Popover>
+  );
+}
+
 const PERSON = 'M10 9.5a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM4 16.5c.6-3 3-4.5 6-4.5s5.4 1.5 6 4.5';
 
 /** A face cut from the photo as it came, a little wider than its box, for People. */
@@ -272,6 +295,14 @@ export function PhotoSidebar({ photos, pin, changed }: { photos: PhotosState; pi
       {photos.albums.length > 0 && <SidebarSearch label="Search albums" placeholder="Search albums" value={query} onChange={setQuery} />}
       {(photos.albums.length > 0 || photos.deleted.length > 0) && (
         <SidebarSection title="Library">
+          {photos.albums.length > 0 && (
+            <li>
+              <button type="button" className="list-row photo-album-row" aria-current={photos.album === ALL_PHOTOS ? 'page' : undefined} onClick={() => photos.showAlbum(ALL_PHOTOS)}>
+                <span className="list-name">All Photos</span>
+                <span className="photo-album-count">{photos.albums.reduce((n, a) => n + a.photos.length, 0)}</span>
+              </button>
+            </li>
+          )}
           <li>
             <button type="button" className="list-row photo-album-row" aria-current={photos.album === RECENTLY_DELETED ? 'page' : undefined} onClick={() => { void photos.refreshDeleted(); photos.showAlbum(RECENTLY_DELETED); }}>
               <span className="list-name">Recently Deleted</span>
@@ -473,8 +504,12 @@ const forgetThumb = (path: string) => { for (const k of THUMBS.keys()) if (k.sta
 /** The album's photos as a grid of square pictures, as Photos shows a library. */
 function PhotoGrid({ photos, onDrop, changed }: { photos: PhotosState; onDrop: (e: DragEvent) => void; /** Photos Mobius edited, waiting for Keep: dashed. */ changed?: ReadonlySet<string> }) {
   const bin = photos.album === RECENTLY_DELETED;
+  // All Photos: every album's photos, newest first, under the month each was taken in.
+  const everything = photos.album === ALL_PHOTOS;
   const album = photos.albums.find((a) => a.name === photos.album) ?? null;
-  const all = bin ? photos.deleted : album?.photos ?? [];
+  const all = bin ? photos.deleted : photos.photosIn(photos.album);
+  const where = everything ? 'All Photos' : album?.name ?? '';
+  const byMonth = everything || (!bin && photos.sort === 'taken');
   // What the grid shows: every photo, or only picks, rejects or photos with so many stars (Lightroom's Library Filter).
   const [showing, setShowingState] = useState<Showing>(() => { try { const v = window.localStorage.getItem(SHOW_KEY); return SHOWING.find((s) => String(s.id) === v)?.id ?? 'all'; } catch { return 'all'; } });
   const setShowing = (v: Showing) => { setShowingState(v); try { window.localStorage.setItem(SHOW_KEY, String(v)); } catch { /* Not kept. */ } };
@@ -551,7 +586,7 @@ function PhotoGrid({ photos, onDrop, changed }: { photos: PhotosState; onDrop: (
     e.preventDefault();
     tiles[Math.max(0, Math.min(tiles.length - 1, to))]?.focus();
   };
-  if (!album && !bin) {
+  if (!album && !bin && !everything) {
     return (
       <section className="photo-page empty" aria-label="Photo" onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
         <EmptyState app="photo" title="No albums yet" line="Make an album, then drop pictures on the window to add them." action={{ label: 'New album', run: () => void photos.createAlbum('Album').then((made) => { if (made) photos.showAlbum(made); }) }} />
@@ -569,6 +604,12 @@ function PhotoGrid({ photos, onDrop, changed }: { photos: PhotosState; onDrop: (
           <ToolbarItem priority="low" menu={SHOWING.map((o) => ({ label: o.label, checked: showing === o.id, run: () => setShowing(o.id) }))}>
             <Select hideLabel quiet className="photo-showing" label="Show" value={String(showing)} onChange={(v: string) => setShowing(SHOWING.find((o) => String(o.id) === v)?.id ?? 'all')}
               choices={SHOWING.map((o) => ({ value: String(o.id), label: o.label }))} />
+          </ToolbarItem>
+        )}
+        {album && all.length > 1 && (
+          <ToolbarItem priority="low" menu={SORTS.map((o) => ({ label: o.label, checked: photos.sort === o.id, run: () => photos.setSort(o.id) }))}>
+            <Select hideLabel quiet className="photo-showing" label="Sort" value={photos.sort} onChange={(v: string) => photos.setSort(v === 'taken' ? 'taken' : 'name')}
+              choices={SORTS.map((o) => ({ value: o.id, label: o.label }))} />
           </ToolbarItem>
         )}
         {albumKeywords.length > 0 && (
@@ -617,16 +658,19 @@ function PhotoGrid({ photos, onDrop, changed }: { photos: PhotosState; onDrop: (
       ) : list.length === 0 ? (
         bin
           ? <EmptyState app="photo" title="Nothing in Recently Deleted" line="Photos you delete wait here, with their edits, until you empty it." />
-          : <EmptyState app="photo" title={`No photos in ${album!.name}`} line="Drop pictures on the window to add them." action={{ label: 'Add photos', run: () => picker.current?.click() }} />
+          : <EmptyState app="photo" title={`No photos in ${where}`} line="Drop pictures on the window to add them." action={{ label: 'Add photos', run: () => picker.current?.click() }} />
       ) : (
-        <ul ref={grid} className="photo-grid" role="list" aria-label={bin ? 'Photos in Recently Deleted' : `Photos in ${album!.name}`} style={{ ['--tile' as string]: `${GRID_SIZES[zoom]}px` }} onKeyDown={onKey}>
-          {list.map((p) => {
+        <ul ref={grid} className="photo-grid" role="list" aria-label={bin ? 'Photos in Recently Deleted' : `Photos in ${where}`} style={{ ['--tile' as string]: `${GRID_SIZES[zoom]}px` }} onKeyDown={onKey}>
+          {list.map((p, i) => {
             const src = thumb(p);
-            const from = bin ? ` from ${p.path.split('/')[0]}` : '';
+            const from = bin || everything ? ` from ${p.path.split('/')[0]}` : '';
+            const month = byMonth ? monthOf(p) : '';
             return (
-              <li key={p.path} data-renaming={renaming === p.path || undefined}>
+              <Fragment key={p.path}>
+              {byMonth && (i === 0 || monthOf(list[i - 1]!) !== month) && <li className="photo-grid-month" role="presentation"><h3>{month}</h3></li>}
+              <li data-renaming={renaming === p.path || undefined}>
                 <button
-                  type="button" className="photo-tile" data-proposed={changed?.has(p.path) || undefined} data-rejected={p.flag === 'reject' || undefined} aria-label={`${p.name}${from}${!bin && (p.rating || p.flag) ? `, ${markLabel(p)}` : ''}`} aria-current={!bin && photos.open?.path === p.path ? 'true' : undefined} title={bin ? `${p.name}${from}. Right-click to put it back.` : p.keywords?.length ? `${p.name} · ${p.keywords.join(', ')}` : p.name}
+                  type="button" className="photo-tile" data-proposed={changed?.has(p.path) || undefined} data-rejected={p.flag === 'reject' || undefined} aria-label={`${p.name}${from}${!bin && (p.rating || p.flag) ? `, ${markLabel(p)}` : ''}`} aria-current={!bin && photos.open?.path === p.path ? 'true' : undefined} title={bin ? `${p.name}${from}. Right-click to put it back.` : [p.name, p.taken ? takenWords(p.taken) : '', p.keywords?.join(', ') ?? ''].filter(Boolean).join(' · ')}
                   draggable={!bin}
                   onDragStart={(e) => { e.dataTransfer.setData(DRAG_TYPE, p.path); e.dataTransfer.effectAllowed = 'move'; }}
                   onClick={() => { if (!bin) void photos.openPhoto(p.path); }}
@@ -646,6 +690,7 @@ function PhotoGrid({ photos, onDrop, changed }: { photos: PhotosState; onDrop: (
                   </div>
                 )}
               </li>
+              </Fragment>
             );
           })}
           {album && (
@@ -804,8 +849,9 @@ export function PhotoEditor({ photos, review, working = false, changed, listPane
 
 /** The open photo's album as a row of small pictures; the open one is marked, and a click opens another. */
 function Filmstrip({ photos, changed }: { photos: PhotosState; changed?: ReadonlySet<string> | undefined }) {
-  const album = photos.albums.find((a) => a.photos.some((p) => p.path === photos.open?.path)) ?? photos.albums.find((a) => a.name === photos.album) ?? null;
-  const list = album?.photos ?? [];
+  const everything = photos.album === ALL_PHOTOS;
+  const album = everything ? { name: 'All Photos' } : photos.albums.find((a) => a.photos.some((p) => p.path === photos.open?.path)) ?? photos.albums.find((a) => a.name === photos.album) ?? null;
+  const list = photos.photosIn(everything ? ALL_PHOTOS : album?.name ?? null);
   const thumb = useThumbs(photos.read, list);
   const strip = useRef<HTMLUListElement>(null);
   // The open photo scrolls into view when it changes.
@@ -1282,8 +1328,8 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
   };
 
   // Stepping through the album, and back to its grid with the thumbnail brought up to date.
-  const album = photos.albums.find((a) => a.name === photos.album);
-  const order = album?.photos.map((p) => p.path) ?? [];
+  const order = photos.photosIn(photos.album).map((p) => p.path);
+  const backTo = photos.album === ALL_PHOTOS ? 'All Photos' : photos.album;
   const at = open ? order.indexOf(open.path) : -1;
   const go = useCallback((step: number) => {
     const to = stepTo(order, open?.path ?? null, step);
@@ -1377,9 +1423,9 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
       {/* The photo's controls, in the window's toolbar after its name: where it sits, how it is edited, and what to do. */}
       <ToolbarControls label="Photo">
         {/* Each control on its own, so a short toolbar moves the least used into the ⋯ menu: the edit switch always stays. */}
-        <ToolbarItem priority="low" menu={[{ label: `Back to ${photos.album ?? 'the album'}`, keys: 'Esc', run: back }]}>
-          <button type="button" className="strip-btn photo-tb photo-back" aria-label={`Back to ${photos.album ?? 'the album'}`} title={`Back to ${photos.album ?? 'the album'} (Esc)`} onClick={back}>
-            <Icon d="M12.5 4.5L7 10l5.5 5.5" /><span>{photos.album}</span>
+        <ToolbarItem priority="low" menu={[{ label: `Back to ${backTo ?? 'the album'}`, keys: 'Esc', run: back }]}>
+          <button type="button" className="strip-btn photo-tb photo-back" aria-label={`Back to ${backTo ?? 'the album'}`} title={`Back to ${backTo ?? 'the album'} (Esc)`} onClick={back}>
+            <Icon d="M12.5 4.5L7 10l5.5 5.5" /><span>{backTo}</span>
           </button>
           <span className="photo-meta">{at >= 0 ? `${at + 1} of ${order.length}` : ''}</span>
         </ToolbarItem>
@@ -1416,6 +1462,7 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
           {/* The photo's facts along the foot of the content, as the mock has them: its name and size as it will export. */}
           <p className="photo-info" role="status">
             <span>{open.path.split('/').pop()}{img ? ` · ${shownSize(img, geometry)}` : ''}</span>
+            <PhotoInfoButton info={photos.info} size={img ? shownSize(img, geometry) : ''} />
             <Marks rating={edits.rating ?? 0} flag={edits.flag} onMark={(m) => void photos.mark(open.path, m)} />
             <Keywords keywords={edits.keywords ?? []} known={libraryKeywords} onChange={(keywords) => void photos.mark(open.path, { keywords })} />
             <People img={img} faces={edits.people} known={libraryPeople} onFind={findPeople} onChange={(people) => void photos.mark(open.path, { people })} />

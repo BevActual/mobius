@@ -10,6 +10,12 @@ const SCENES: Record<string, Scene> = {
   'Kestrel P2/Test track.jpg': { sky: ['#7fa7cf', '#d5e4f1'], ground: ['#5c6168', '#2b2e33'], sun: '#ffffff', sunAt: [0.15, 0.3], hills: 0.58 },
 };
 const MODIFIED = Date.now() - 3 * 86_400_000;
+/** When each was taken and with what, as a camera writes it (the preview's stand-in for EXIF). */
+const TAKEN: Record<string, string> = {
+  'Lisbon/Coastline.jpg': '2025-07-14T18:22:05', 'Lisbon/Alfama at dusk.jpg': '2025-07-13T20:41:10', 'Lisbon/Belém.jpg': '2025-07-15T11:02:44',
+  'Lisbon/Sintra hills.jpg': '2025-07-16T09:15:00', 'Lisbon/Tram 28.jpg': '2025-07-15T16:30:21', 'Kestrel P2/Workshop.jpg': '2025-11-03T10:05:00', 'Kestrel P2/Test track.jpg': '2025-11-04T14:48:12',
+};
+const CAMERA = { camera: 'FUJIFILM X-T5', lens: 'XF35mmF1.4 R', fNumber: 5.6, exposure: 0.002, iso: 160, focal: 35 };
 const EDITS: Record<string, string> = {
   'Lisbon/Alfama at dusk.jpg': '{\n  "version": 1,\n  "adjustments": [\n    {"id":"a1","name":"Warm the roofs","warmth":30,"saturation":12,"area":{"kind":"below","at":0.6,"soft":0.2}}\n  ]\n}\n',
 };
@@ -64,13 +70,13 @@ const read = (path: string, shows: string | undefined) => {
   const scene = shows ? SCENES[shows] : undefined;
   if (!scene || !shows) return { ok: false, message: 'that photo is not there' };
   PICTURES[shows] ??= paint(scene);
-  return { path, dataUrl: PICTURES[shows], edits: EDITS[path] ?? null, modified: MODIFIED, editsModified: EDITED[path] ?? null };
+  return { path, dataUrl: PICTURES[shows], edits: EDITS[path] ?? null, modified: MODIFIED, editsModified: EDITED[path] ?? null, info: TAKEN[shows] ? { taken: TAKEN[shows], ...CAMERA } : {} };
 };
 
 /** The person's own filters, by file. */
 const PRESETS: Record<string, Record<string, unknown>> = { 'Golden hour.json': { name: 'Golden hour', exposure: 6, warmth: 35, saturation: 15, grain: 15 } };
 
-const albums = () => [...ALBUMS.keys()].sort((a, b) => a.localeCompare(b)).map((name) => ({ name, photos: (ALBUMS.get(name) ?? []).map((path) => ({ path, name: nameOf(path), modified: MODIFIED, edited: path in EDITS })) }));
+const albums = () => [...ALBUMS.keys()].sort((a, b) => a.localeCompare(b)).map((name) => ({ name, photos: (ALBUMS.get(name) ?? []).map((path) => ({ path, name: nameOf(path), modified: MODIFIED, edited: path in EDITS, ...(TAKEN[SHOWS[path] ?? path] ? { taken: TAKEN[SHOWS[path] ?? path] } : {}) })) }));
 
 export const PREVIEW_PHOTOS: Record<string, (...args: never[]) => unknown> = {
   'photos.albums': () => albums(),
