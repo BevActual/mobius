@@ -2259,6 +2259,48 @@ for (const s of ['vocals', 'drums', 'bass', 'other']) fs.copyFileSync(input, pat
   expect(fs.existsSync(path.join(samples, 'Processed', 'Stems', 'Band take', 'other.wav'))).toBe(true);
 });
 
+test('Change Voice sings an audio clip’s take in the voice of another clip, on a new track under it, the clip itself muted', async () => {
+  const samples = path.join(path.dirname(file()), 'Samples');
+  fs.mkdirSync(samples, { recursive: true });
+  fs.writeFileSync(path.join(samples, 'verse.wav'), chordsWav([[[64], 1.5], [[67], 1.5]]));
+  fs.writeFileSync(path.join(samples, 'alto.wav'), chordsWav([[[55], 1.5], [[52], 1.5]]));
+  // A stand-in for the voice changer, run by Node: the take as it was given, written where it is told.
+  const changer = path.join(userData, 'svc.js');
+  fs.writeFileSync(changer, `const fs = require('fs');
+const a = process.argv.slice(2), at = (k) => a[a.indexOf(k) + 1];
+fs.writeFileSync(${JSON.stringify(path.join(userData, 'svc-args.txt'))}, a.join(' '));
+fs.copyFileSync(at('--audio'), at('--out'));`);
+  moreEnv = { MOBIUS_VOICE_PROGRAM: process.execPath, MOBIUS_VOICE_MODEL: changer };
+  const verse = { id: 'a1', start: 0, length: 4, name: 'Verse', notes: [], audio: { file: 'Samples/verse.wav' } };
+  const alto = { id: 'a1', start: 4, length: 4, name: 'Alto line', notes: [], audio: { file: 'Samples/alto.wav' } };
+  const VOX = { id: 't2', name: 'Vox', kind: 'audio', instrument: 'piano', volume: 0.7, pan: 0, muted: false, solo: false, color: 'teal', clips: [verse] };
+  const ALTO = { id: 't3', name: 'Alto', kind: 'audio', instrument: 'piano', volume: 0.8, pan: 0, muted: false, solo: false, color: 'pink', clips: [alto] };
+  fs.writeFileSync(file(), JSON.stringify({ ...SONG, tracks: [...SONG.tracks, VOX, ALTO] }));
+  await start();
+  await tracks().getByRole('listitem', { name: 'Vox' }).getByRole('button', { name: /^Verse, .*audio/ }).click({ button: 'right' });
+  await shell().getByRole('menu', { name: 'Verse' }).getByRole('menuitem', { name: 'Change Voice…' }).click();
+  const dialog = shell().getByRole('dialog', { name: 'Change Voice' });
+  await expect(dialog.getByText('What you do with it is your responsibility.')).toBeVisible();
+  await expect(dialog.getByRole('combobox', { name: 'Voice to sing in' })).toContainText('Alto: Alto line');
+  // A set number of semitones rather than the voice's own range.
+  await dialog.getByRole('checkbox', { name: 'Move into that voice’s range' }).click();
+  await dialog.getByRole('spinbutton', { name: 'Transpose' }).focus();
+  await shell().keyboard.press('ArrowDown');
+  await shell().keyboard.press('ArrowDown');
+  await dialog.getByRole('button', { name: 'Change Voice' }).click();
+  await expect(dialog).toBeHidden({ timeout: 30_000 });
+  type Made = { name: string; color: string; volume: number; clips: { start: number; length: number; muted?: boolean; audio?: { file: string } }[] };
+  const now = () => saved().tracks as unknown as Made[];
+  await expect.poll(() => now().map((t) => t.name)).toEqual(['Keys', 'Vox', 'Vox (Alto)', 'Alto']);
+  const made = now()[2]!;
+  expect([made.color, made.volume, made.clips[0]!.start, made.clips[0]!.length]).toEqual(['teal', 0.7, 0, 4]);
+  expect(made.clips[0]!.audio!.file).toBe('Samples/Processed/Voice/Verse (Alto).wav');
+  expect(now()[1]!.clips[0]!.muted).toBe(true);
+  const voiceDir = path.join(samples, 'Processed', 'Voice');
+  expect(fs.readdirSync(voiceDir)).toEqual(['Verse (Alto).wav']);
+  expect(fs.readFileSync(path.join(userData, 'svc-args.txt'), 'utf8')).toContain('pitch_shift=-2');
+});
+
 test('a voice layer makes a harmony from one take: a copy of the clip on a track of its own, each note moved a third up the song’s scale', async () => {
   const samples = path.join(path.dirname(file()), 'Samples');
   fs.mkdirSync(samples, { recursive: true });

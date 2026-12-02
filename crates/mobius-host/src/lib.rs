@@ -8,6 +8,7 @@ pub mod access;
 pub mod antigravity;
 pub mod homeserver;
 pub mod ask_each;
+pub mod change_voice;
 pub mod comments;
 pub mod copilot_account;
 pub mod device_sign_in;

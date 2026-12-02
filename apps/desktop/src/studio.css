@@ -674,6 +674,8 @@
 .studio-make-device { display: flex; flex-direction: column; gap: var(--sp-2); }
 .studio-make-device progress { width: 100%; }
 .studio-stems-choice { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-2); margin-bottom: var(--sp-3); }
+.studio-voice-fields { display: grid; gap: var(--sp-3); margin-bottom: var(--sp-3); justify-items: start; }
+.studio-voice-fields > :first-child { justify-self: stretch; }
 .studio-stems-progress { display: flex; flex-direction: column; gap: var(--sp-2); }
 .studio-stems-progress progress { width: 100%; }
 /* The Generate panel (StudioGenerate.tsx): a generator's settings over the notes editor, writing notes as they move. */
