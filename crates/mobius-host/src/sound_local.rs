@@ -304,6 +304,17 @@ impl DeviceSound {
         self.repo_dir().join("snapshots").join("main").join(&file.path)
     }
 
+    /// The stand-in program and model a test names for a part that runs once (`MOBIUS_STEMS_PROGRAM` and
+    /// `MOBIUS_STEMS_MODEL`): with them, the part counts as set up.
+    fn stand_ins(&self) -> Option<(PathBuf, PathBuf)> {
+        let prefix = match self.sources.kind {
+            Kind::Stems => "MOBIUS_STEMS",
+            _ => return None,
+        };
+        let stand_in = |name: &str| std::env::var_os(format!("{prefix}_{name}")).filter(|v| !v.is_empty()).map(PathBuf::from);
+        Some((stand_in("PROGRAM")?, stand_in("MODEL")?))
+    }
+
     /// Whether the program and the model are all here. Sizes are checked, not hashes: each was checked on arrival.
     #[must_use]
     pub fn ready(&self) -> bool {
@@ -314,7 +325,7 @@ impl DeviceSound {
     pub fn status(&self) -> Value {
         let state = lock(&self.state).clone();
         let state = match state {
-            State::Ready | State::Absent if self.ready() => State::Ready,
+            State::Ready | State::Absent if self.ready() || self.stand_ins().is_some() => State::Ready,
             State::Ready => State::Absent,
             other => other,
         };
@@ -564,9 +575,8 @@ impl DeviceSound {
     /// `MOBIUS_STEMS_PROGRAM` and `MOBIUS_STEMS_MODEL` (tests). The window follows `mobius:stems-progress`
     /// `{ done }`, 0 to 1. One split at a time.
     pub fn split(&self, input: &Path, out: &Path) -> Result<(), String> {
-        let stand_in = |name: &str| std::env::var_os(name).filter(|v| !v.is_empty()).map(PathBuf::from);
-        let (program, model) = match (stand_in("MOBIUS_STEMS_PROGRAM"), stand_in("MOBIUS_STEMS_MODEL")) {
-            (Some(p), Some(m)) => (p, m),
+        let (program, model) = match self.stand_ins() {
+            Some((p, m)) => (p, m),
             _ if self.ready() => (self.server_path(), self.model_path(&self.sources.models[0])),
             _ => return Err("Separating stems needs the stem splitter set up first.".into()),
         };
