@@ -1,11 +1,12 @@
 /**
  * Arrange's time commands (Live 12 manual, 6.6 "Arrangement Editing", the Edit menu's Insert Silence, Delete Time and
- * Duplicate Time): whole stretches of the song, on every track at once, put in, taken out or played twice. Mobius's
+ * Duplicate Time): whole stretches of the song, on every track (and its take lanes) at once, put in, taken out or played twice. Mobius's
  * stretch is the loop picked on the ruler. Clips across an edge are cut there (as recording over them cuts them);
  * automation, locators and the song's length move with the time after it.
  */
 import { barBeats, type ArrangeClip, type Automation, type Song } from './song-format';
 import { recordOver } from './studio-view';
+import { mapLanes } from './studio-takes';
 
 /** The longest a song may be, in bars (the ruler's own limit). */
 const MAX_BARS = 512;
@@ -44,7 +45,7 @@ function resize(song: Song, beats: number): void {
 export function insertSilence(song: Song, at: number, beats: number): boolean {
   if (beats <= 0 || song.bars + beats / barBeats(song) > MAX_BARS + 1e-9) return false;
   for (const t of song.tracks) {
-    t.clips = recordOver(t.clips, at, at, song.tempo, namer(t.clips)).map((c) => (c.start >= at - 1e-9 ? { ...c, start: r4(c.start + beats) } : c));
+    mapLanes(t, (clips) => recordOver(clips, at, at, song.tempo, namer(clips)).map((c) => (c.start >= at - 1e-9 ? { ...c, start: r4(c.start + beats) } : c)));
   }
   for (const a of automations(song)) shiftAuto(a, at, beats);
   if (song.locators) song.locators = song.locators.map((l) => (l.beat >= at - 1e-9 ? { ...l, beat: r4(l.beat + beats) } : l));
@@ -60,7 +61,7 @@ export function deleteTime(song: Song, from: number, to: number): boolean {
   const len = to - from;
   if (len <= 1e-9) return false;
   for (const t of song.tracks) {
-    t.clips = recordOver(t.clips, from, to, song.tempo, namer(t.clips)).map((c) => (c.start >= to - 1e-9 ? { ...c, start: r4(c.start - len) } : c));
+    mapLanes(t, (clips) => recordOver(clips, from, to, song.tempo, namer(clips)).map((c) => (c.start >= to - 1e-9 ? { ...c, start: r4(c.start - len) } : c)));
   }
   for (const a of automations(song)) shiftAuto(a, to, -len);
   if (song.locators) {
@@ -77,16 +78,21 @@ export function deleteTime(song: Song, from: number, to: number): boolean {
 export function duplicateTime(song: Song, from: number, to: number): boolean {
   const len = to - from;
   if (len <= 1e-9) return false;
-  // Cut at the stretch's start so a clip coming into it is copied only from there.
-  for (const t of song.tracks) t.clips = recordOver(t.clips, from, from, song.tempo, namer(t.clips));
-  const copies = song.tracks.map((t) => t.clips.filter((c) => c.start >= from - 1e-9 && c.start < to - 1e-9));
+  // Cut at the stretch's start so a clip coming into it is copied only from there. Take lanes are copied as the main
+  // lane is.
+  for (const t of song.tracks) mapLanes(t, (clips) => recordOver(clips, from, from, song.tempo, namer(clips)));
+  const within = (clips: readonly ArrangeClip[]) => clips.filter((c) => c.start >= from - 1e-9 && c.start < to - 1e-9);
+  const copies = song.tracks.map((t) => [within(t.clips), ...(t.takes ?? []).map((k) => within(k.clips))]);
   const points = automations(song).map((a) => (a ? Object.fromEntries(Object.entries(a).map(([k, pts]) => [k, pts.filter((p) => p.beat >= from - 1e-9 && p.beat < to - 1e-9)])) : null));
   if (!insertSilence(song, to, len)) return false;
   song.tracks.forEach((t, i) => {
-    const next = namer(t.clips);
-    // A copy is cut at the stretch's end, as the original's tail is.
-    const made = copies[i]!.map((c) => ({ ...structuredClone(c), id: next(), start: r4(c.start + len) }));
-    t.clips = [...t.clips, ...recordOver(made, to + len, to + len + 1e6, song.tempo, next)].sort((a, b) => a.start - b.start);
+    let lane = 0;
+    mapLanes(t, (clips) => {
+      const next = namer(clips);
+      // A copy is cut at the stretch's end, as the original's tail is.
+      const made = (copies[i]![lane++] ?? []).map((c) => ({ ...structuredClone(c), id: next(), start: r4(c.start + len) }));
+      return [...clips, ...recordOver(made, to + len, to + len + 1e6, song.tempo, next)].sort((a, b) => a.start - b.start);
+    });
   });
   automations(song).forEach((a, i) => {
     const add = points[i];

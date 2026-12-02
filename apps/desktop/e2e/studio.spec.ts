@@ -2057,9 +2057,61 @@ test('Record plays from the playhead and writes what is played on the computer k
   await expect.poll(() => saved().tracks[0]!.notes.map((n) => n.pitch).sort()).toEqual([57, 60, 60, 69]);
   const played = saved().tracks[0]!.notes.filter((n) => n.length < 4);
   expect(played.every((n) => n.length > 0.1 && n.velocity > 0.7)).toBe(true);
+  // The pass is kept as a take lane too, with just what was played, for comping.
+  const takes = (saved().tracks[0] as unknown as { takes?: { name: string; clips: SavedClip[] }[] }).takes;
+  expect(takes?.map((k) => k.name)).toEqual(['Take 1']);
+  expect(takes![0]!.clips.flatMap((c) => c.notes.map((n) => n.pitch)).sort()).toEqual([60, 69]);
   await shell().locator('.studio-page').focus();
   await shell().keyboard.press('Control+z');
   await expect.poll(() => saved().tracks[0]!.notes).toHaveLength(2);
+  expect((saved().tracks[0] as unknown as { takes?: unknown[] }).takes).toBeUndefined();
+});
+
+test('take lanes: a drag across a take uses that part of it in the track, a take is heard alone, and Alt+Down swaps takes', async () => {
+  // Two passes over bars 1 and 2 (beats 0 to 8): Take 1 played C4s, Take 2 D4s; the track plays Take 2.
+  const pass = (id: string, pitch: number) => ({ id, start: 0, length: 8, notes: Array.from({ length: 8 }, (_, i) => ({ pitch, start: i, length: 1, velocity: 0.8 })) });
+  fs.writeFileSync(file(), JSON.stringify({ ...SONG, version: 2, tracks: [{ id: 't1', name: 'Keys', instrument: 'piano', volume: 0.8, color: 'blue',
+    clips: [{ ...pass('c1', 62), take: 'k2' }], takes: [{ id: 'k1', name: 'Take 1', clips: [pass('c1', 60)] }, { id: 'k2', name: 'Take 2', clips: [pass('c1', 62)] }], takesShown: true }] }));
+  await start();
+  type Taken = SavedClip & { take?: string };
+  const main = () => (saved().tracks[0]!.clips as Taken[]).map((c) => [c.start, c.length, c.take, c.notes[0]?.pitch]);
+  const row = tracks().getByRole('listitem', { name: 'Keys' });
+  const first = row.getByRole('group', { name: 'Keys: Take 1' });
+  await expect(first).toBeVisible();
+  await expect(row.getByRole('group', { name: 'Keys: Take 2' })).toBeVisible();
+  // Drag across bar 2 of Take 1 (the song is 16 beats long).
+  const lane = first.locator('.studio-take-lane');
+  const box = (await lane.boundingBox())!;
+  const x = (beat: number) => box.x + (beat * box.width) / 16;
+  await shell().mouse.move(x(4.2), box.y + box.height / 2);
+  await shell().mouse.down();
+  await shell().mouse.move(x(6), box.y + box.height / 2, { steps: 4 });
+  await shell().mouse.move(x(7.9), box.y + box.height / 2, { steps: 4 });
+  await shell().mouse.up();
+  await expect.poll(main).toEqual([[0, 4, 'k2', 62], [4, 4, 'k1', 60]]);
+  await expect(row.getByRole('button', { name: /^Keys, bar 2, from Take 1/ })).toBeVisible();
+  // A take heard alone, in place of the track's main lane.
+  const hear = first.getByRole('button', { name: 'Hear Take 1' });
+  await hear.click();
+  await expect(hear).toHaveAttribute('aria-pressed', 'true');
+  await hear.click();
+  await expect(hear).toHaveAttribute('aria-pressed', 'false');
+  // Alt+Down on the comped stretch plays the next take there instead.
+  await row.getByRole('button', { name: /^Keys, bar 2, from Take 1/ }).focus();
+  await shell().keyboard.press('Alt+ArrowDown');
+  await expect.poll(main).toEqual([[0, 4, 'k2', 62], [4, 4, 'k2', 62]]);
+  // A click on a take's clip uses all of it.
+  await shell().mouse.click(x(1), box.y + box.height / 2);
+  await expect.poll(main).toEqual([[0, 8, 'k1', 60]]);
+  // Renamed, and hidden from the track's menu.
+  const name = first.getByRole('textbox', { name: 'Take name' });
+  await name.fill('Keeper');
+  await name.press('Enter');
+  await expect.poll(() => (saved().tracks[0] as unknown as { takes: { name: string }[] }).takes[0]!.name).toBe('Keeper');
+  await row.locator('.studio-track-head').click({ button: 'right' });
+  await shell().getByRole('menuitem', { name: /^Hide Take Lanes/ }).click();
+  await expect(row.getByRole('group', { name: /^Keys: / })).toHaveCount(0);
+  await expect.poll(() => (saved().tracks[0] as unknown as { takesShown?: boolean }).takesShown).toBeUndefined();
 });
 
 test('Capture turns what was just played, without recording, into a clip: in Arrange at the playhead, in Session into a slot', async () => {
