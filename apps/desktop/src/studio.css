@@ -736,3 +736,21 @@
 .studio-page .studio-note-word { position: absolute; left: 3px; right: 6px; top: 50%; transform: translateY(-50%); overflow: hidden; white-space: nowrap; text-overflow: clip; font-size: 10px; line-height: 1; color: var(--paper); pointer-events: none; }
 .studio-note-word-field { width: 9ch; height: var(--button-h); padding: 0 var(--sp-2); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-control); background: var(--paper); color: var(--ink); font: inherit; font-size: var(--fs-sm); }
 .studio-note-word-field:focus { outline: 0; border-color: var(--ink); }
+
+/* Take lanes (Live 12's comping): under their track, each pass a lane of its own. A take's clips are drawn quieter
+   than the main lane's; what the main lane plays from a take is marked behind it, and a drag shows the stretch about
+   to be used. */
+.studio-page .studio-take { grid-column: 1 / -1; display: grid; grid-template-columns: var(--head) max-content; border-top: var(--hairline-w) solid var(--line-soft); }
+.studio-page .studio-take-head { position: sticky; left: 0; z-index: 2; display: flex; align-items: center; gap: var(--sp-2); height: calc(var(--row-list) * 0.8); padding: 0 var(--sp-2) 0 calc(var(--sp-3) + 2.5ch + var(--depth, 0) * var(--sp-3)); background: var(--paper); border-right: var(--hairline-w) solid var(--line); }
+.studio-page .studio-take-name { flex: 0 1 auto; field-sizing: content; min-width: 4ch; max-width: 100%; height: var(--control-h); margin-left: calc(-1 * var(--sp-1)); padding: 0 var(--sp-1); border: 0; border-radius: var(--radius-small); background: none; color: var(--muted); font: inherit; font-size: var(--fs-sm); text-overflow: ellipsis; }
+.studio-page .studio-take-name:focus { outline: none; color: var(--ink); background: var(--paper); box-shadow: inset 0 0 0 var(--hairline-w) var(--ink); }
+.studio-page .studio-take:hover .studio-track-buttons { opacity: 1; }
+.studio-page .studio-take-lane { height: calc(var(--row-list) * 0.8); cursor: text; }
+.studio-page .studio-take-lane[data-hearing] { background-color: color-mix(in srgb, var(--tc) 6%, transparent); }
+.studio-page .studio-take .studio-take-lane .studio-clip.studio-take-clip:not([data-proposed]) { background: color-mix(in srgb, var(--tc) 22%, transparent); box-shadow: none; color: var(--muted); pointer-events: none; }
+.studio-page .studio-take-clip:focus-visible { pointer-events: auto; }
+.studio-page .studio-take-clip .studio-clip-notes span { background: color-mix(in srgb, var(--ink) 40%, transparent); }
+.studio-take-used { position: absolute; z-index: 1; top: 2px; bottom: 2px; border-radius: var(--radius-small); box-shadow: inset 0 0 0 2px var(--tc); background: color-mix(in srgb, var(--tc) 35%, transparent); pointer-events: none; }
+.studio-take-sel { position: absolute; top: 0; bottom: 0; background: color-mix(in srgb, var(--ink) 14%, transparent); border-left: var(--hairline-w) solid var(--ink); border-right: var(--hairline-w) solid var(--ink); pointer-events: none; }
+/* On a main-lane clip comped from a take, the take's name, small, after the clip's. */
+.studio-clip-take { position: relative; margin-left: var(--sp-1); font-size: var(--fs-floor); line-height: 1.8; opacity: 0.75; white-space: nowrap; }
