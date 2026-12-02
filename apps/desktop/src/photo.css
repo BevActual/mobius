@@ -315,3 +315,18 @@
 .photo-page .photo-curve-point:focus-visible { outline: none; stroke-width: 2.4; }
 .photo-page .photo-channel { padding: 0 var(--sp-2); }
 .photo-page .photo-channel[data-moved]::after { content: ""; width: 4px; height: 4px; border-radius: 50%; background: currentColor; }
+
+/* People: the faces found in the photo, each cut from it with who it is. */
+.photo-people { width: calc(var(--sp-4) * 20); }
+.photo-people svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
+.photo-faces { display: grid; gap: var(--sp-2); max-height: calc(var(--sp-4) * 22); margin: 0 0 var(--sp-2); padding: 0; overflow-y: auto; list-style: none; }
+.photo-face { display: flex; align-items: center; gap: var(--sp-2); }
+.photo-face-crop { flex: none; width: 40px; height: 40px; border-radius: 999px; background: var(--sel); }
+.photo-face-name { flex: 1; min-width: 0; height: var(--control-h); padding: 0 var(--sp-2); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-control); background: var(--bg); color: var(--ink); font: inherit; font-size: var(--fs-md); }
+.photo-face-name:focus-visible { outline: 2px solid var(--ink); outline-offset: -1px; }
+.photo-face-remove { display: inline-grid; flex: none; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: var(--radius-small); background: none; color: var(--muted); cursor: pointer; }
+.photo-face-remove:hover { background: var(--sel); color: var(--ink); }
+.photo-people-note { color: var(--muted); font-size: var(--fs-sm); }
+.photo-people .photo-row { display: flex; align-items: center; gap: var(--sp-2); }
+.photo-people .spacer { flex: 1; }
+.photo-face-name::-webkit-calendar-picker-indicator { display: none !important; }

@@ -4060,6 +4060,7 @@ dependencies = [
  "sys-locale",
  "tempfile",
  "tokio",
+ "tract-onnx",
  "trash",
  "ureq",
  "url",

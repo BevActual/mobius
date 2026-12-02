@@ -4012,6 +4012,13 @@ impl Bridge {
                 _ => Err("an album, a name and a picture are needed".to_owned()),
             },
             "deleteLayer" => text(0).ok_or_else(|| "a layer is needed".to_owned()).and_then(|f| p.delete_layer(f)),
+            // People: faces found on this computer by the built-in face model; the picture never leaves it.
+            "faces" => match (text(0), args.get(1).and_then(Value::as_u64), args.get(2).and_then(Value::as_u64)) {
+                (Some(data), Some(w), Some(h)) => mobius_workspace::photos::base64_decode(data)
+                    .and_then(|rgb| crate::faces::find(&rgb, w as usize, h as usize))
+                    .map(|faces| json!({ "ok": true, "faces": faces.iter().map(|f| json!({ "x": f.x, "y": f.y, "w": f.w, "h": f.h, "score": f.score })).collect::<Vec<_>>() })),
+                _ => Err("a picture and its size are needed".to_owned()),
+            },
             "presets" => p.presets().map(|list| json!({ "ok": true, "presets": list })),
             "savePreset" => text(0).ok_or_else(|| "a filter is needed".to_owned()).and_then(|t| p.save_preset(t)),
             "removePreset" => text(0).ok_or_else(|| "a filter is needed".to_owned()).and_then(|f| p.remove_preset(f)),
