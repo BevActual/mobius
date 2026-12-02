@@ -903,8 +903,12 @@ mod tests {
         let wav = m.call("render", &[json!("Songs/Song.md"), json!("Song.wav"), song.clone(), json!("wav24")], &songs);
         assert_eq!(wav["saved"], "Exports/Song.wav", "{wav}");
         assert_eq!(mobius_audio::wav::read(&std::fs::read(dir.path().join("w/Exports/Song.wav")).unwrap()).unwrap().left.len(), lead.left.len());
-        let flac = m.call("render", &[json!("Songs/Song.md"), json!("Song.wav"), song, json!("flac24")], &songs);
+        let flac = m.call("render", &[json!("Songs/Song.md"), json!("Song.wav"), song.clone(), json!("flac24")], &songs);
         assert_eq!(flac["saved"], "Exports/Song.flac", "{flac}");
+        // And as MP3, at Live's 320 kbps: frames from the first byte.
+        let mp3 = m.call("render", &[json!("Songs/Song.md"), json!("Song.mp3"), song, json!("mp3")], &songs);
+        assert_eq!(mp3["saved"], "Exports/Song.mp3", "{mp3}");
+        assert_eq!(std::fs::read(dir.path().join("w/Exports/Song.mp3")).unwrap()[0], 0xFF);
     }
 
     #[test]

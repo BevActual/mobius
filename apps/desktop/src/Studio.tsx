@@ -76,12 +76,13 @@ const askToAddTrack = (instrument: Instrument | 'audio' | 'sampler') => window.d
 type FreezeTrack = (path: string, trackId: string, song?: unknown) => Promise<{ ok: true; file: string } | { ok: false; message: string }>;
 /** The engine's stems export, once it has one (music.renderStems). */
 /** What an export is written as (mobius_audio::export): 32-bit float WAV as Music renders, or 24/16-bit WAV or FLAC,
- *  dithered once on the way down. Kept per computer. */
-type ExportFormat = 'wav32' | 'wav24' | 'wav16' | 'flac24' | 'flac16';
-const EXPORT_FORMATS: { id: ExportFormat; label: string; ext: 'wav' | 'flac'; word: string }[] = [
+ *  dithered once on the way down, or MP3 at 320 kbps as Live makes it (192 kbps for a smaller file). Kept per computer. */
+type ExportFormat = 'wav32' | 'wav24' | 'wav16' | 'flac24' | 'flac16' | 'mp3' | 'mp3-192';
+const EXPORT_FORMATS: { id: ExportFormat; label: string; ext: 'wav' | 'flac' | 'mp3'; word: string }[] = [
   { id: 'wav32', label: 'WAV, 32-bit float', ext: 'wav', word: 'WAV' }, { id: 'wav24', label: 'WAV, 24-bit', ext: 'wav', word: 'WAV' },
   { id: 'wav16', label: 'WAV, 16-bit', ext: 'wav', word: 'WAV' }, { id: 'flac24', label: 'FLAC, 24-bit', ext: 'flac', word: 'FLAC' },
-  { id: 'flac16', label: 'FLAC, 16-bit', ext: 'flac', word: 'FLAC' },
+  { id: 'flac16', label: 'FLAC, 16-bit', ext: 'flac', word: 'FLAC' }, { id: 'mp3', label: 'MP3, 320 kbps', ext: 'mp3', word: 'MP3' },
+  { id: 'mp3-192', label: 'MP3, 192 kbps', ext: 'mp3', word: 'MP3' },
 ];
 const EXPORT_FORMAT = 'mobius.music.export-format';
 function savedExportFormat(): ExportFormat {
@@ -2795,7 +2796,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
       const done = await engine.renderStems(songs.page.path, name, song, exportFormat);
       if (!done.ok) { setExported({ text: `Couldn’t export: ${done.message}`, kind: 'note' }); return; }
       const over = done.files.filter((f) => f.over).length;
-      const loud = !over ? '' : exportFormat === 'wav32' ? ` ${over === 1 ? 'One peaks' : `${over} peak`} over 0 dB, so ${over === 1 ? 'it' : 'they'} will clip if made 16 or 24-bit.` : ` ${over === 1 ? 'One went' : `${over} went`} over 0 dB and clipped: turn ${over === 1 ? 'it' : 'them'} down, or export as 32-bit float.`;
+      const loud = !over ? '' : exportFormat === 'wav32' ? ` ${over === 1 ? 'One peaks' : `${over} peak`} over 0 dB, so ${over === 1 ? 'it' : 'they'} will clip if made 16 or 24-bit or MP3.` : ` ${over === 1 ? 'One went' : `${over} went`} over 0 dB and clipped: turn ${over === 1 ? 'it' : 'them'} down, or export as 32-bit float.`;
       setExported({ text: `Exported ${done.files.length} ${done.files.length === 1 ? 'track' : 'tracks'} to ${done.saved}.${loud}`, kind: 'done' });
     } catch (err) {
       setExported({ text: `Couldn’t export: ${err instanceof Error ? err.message : String(err)}`, kind: 'note' });
@@ -2823,7 +2824,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
       // A 32-bit float file keeps anything over 0 dB; say so, as it clips once made into 16 or 24-bit. A 16 or 24-bit
       // file has clipped already.
       const peak = done && 'saved' in done && (done.over ?? 0) > 0 ? (done.peakDb ?? 0).toFixed(1) : null;
-      const loud = peak === null ? '' : exportFormat === 'wav32' ? ` It peaks at +${peak} dB, so it will clip if made 16 or 24-bit.` : ` It peaked at +${peak} dB and clipped: turn it down, or export as 32-bit float.`;
+      const loud = peak === null ? '' : exportFormat === 'wav32' ? ` It peaks at +${peak} dB, so it will clip if made 16 or 24-bit or MP3.` : ` It peaked at +${peak} dB and clipped: turn it down, or export as 32-bit float.`;
       if (done && 'saved' in done) setExported({ text: `Exported “${done.name}” to ${done.saved.split('/')[0]}.${loud}`, kind: 'done' });
       else setExported({ text: done && 'message' in done ? `Couldn’t export: ${done.message}` : 'Couldn’t export the song.', kind: 'note' });
     } catch (err) {
