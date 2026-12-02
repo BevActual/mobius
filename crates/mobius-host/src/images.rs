@@ -93,6 +93,71 @@ pub fn generate(base_url: &str, key: Option<&str>, model: &str, prompt: &str, sh
     body.pointer("/data/0/b64_json").and_then(Value::as_str).map(str::to_owned).ok_or_else(|| "The image service answered without a picture.".to_owned())
 }
 
+/// Whether a model can fill part of a picture: GPT Image through `/images/edits`, and OpenRouter's picture models, which
+/// are shown the picture and the part to change. DALL·E 3, FLUX schnell and Grok only make new pictures.
+pub fn can_fill(base_url: &str, model: &str) -> bool {
+    base_url.contains("openrouter.ai") || model.starts_with("gpt-image")
+}
+
+/// A `multipart/form-data` body: text fields, then PNG files.
+fn multipart(boundary: &str, fields: &[(&str, &str)], files: &[(&str, &str, &[u8])]) -> Vec<u8> {
+    let mut body = Vec::new();
+    for (name, value) in fields {
+        body.extend_from_slice(format!("--{boundary}\r\nContent-Disposition: form-data; name=\"{name}\"\r\n\r\n{value}\r\n").as_bytes());
+    }
+    for (name, file, bytes) in files {
+        body.extend_from_slice(format!("--{boundary}\r\nContent-Disposition: form-data; name=\"{name}\"; filename=\"{file}\"\r\nContent-Type: image/png\r\n\r\n").as_bytes());
+        body.extend_from_slice(bytes);
+        body.extend_from_slice(b"\r\n");
+    }
+    body.extend_from_slice(format!("--{boundary}--\r\n").as_bytes());
+    body
+}
+
+/// Fill part of a picture (generative fill, for Photo): `picture`, `mask` and `marked` are PNGs of one size as base64.
+/// `mask` is see-through where the picture is to change (as OpenAI reads it); `marked` is the same part white on black,
+/// shown to OpenRouter's models beside the picture. Answers with the whole new picture as base64; Photo keeps only the
+/// masked part of it, so a model that changes more than asked changes nothing else.
+pub fn fill(base_url: &str, key: Option<&str>, model: &str, picture: &str, mask: &str, marked: &str, prompt: &str) -> Result<String, String> {
+    if !can_fill(base_url, model) {
+        return Err(format!("{model} cannot fill part of a picture. Choose GPT Image, or a picture model through OpenRouter, in Settings, Models, Images."));
+    }
+    let base = base_url.trim_end_matches('/');
+    let ask = if prompt.trim().is_empty() { "Remove what is in the marked part and fill it with what would be behind it, matching the rest of the picture." } else { prompt.trim() };
+    if base.contains("openrouter.ai") {
+        let text = format!("Change only the part of the first picture that is white in the second picture, and keep the rest exactly as it is. In that part: {ask}");
+        let content = json!([
+            { "type": "text", "text": text },
+            { "type": "image_url", "image_url": { "url": format!("data:image/png;base64,{picture}") } },
+            { "type": "image_url", "image_url": { "url": format!("data:image/png;base64,{marked}") } }
+        ]);
+        let mut request = agent().post(&format!("{base}/chat/completions")).header("Content-Type", "application/json");
+        if let Some(key) = key {
+            request = request.header("Authorization", &format!("Bearer {key}"));
+        }
+        let body = json!({ "model": model, "messages": [{ "role": "user", "content": content }], "modalities": ["image", "text"] });
+        let (status, body) = request.send(body.to_string().as_bytes()).map_err(|e| format!("Could not reach the image service: {e}")).and_then(read_json)?;
+        if status != 200 {
+            return Err(problem("OpenRouter", status, &body));
+        }
+        let url = body.pointer("/choices/0/message/images/0/image_url/url").and_then(Value::as_str).ok_or("OpenRouter answered without a picture.")?;
+        return url.split_once("base64,").map(|(_, b64)| b64.to_owned()).ok_or_else(|| "OpenRouter answered with a picture Mobius cannot keep.".to_owned());
+    }
+    let picture = mobius_workspace::photos::base64_decode(picture).map_err(|_| "The picture to fill could not be read.".to_owned())?;
+    let mask = mobius_workspace::photos::base64_decode(mask).map_err(|_| "The part to fill could not be read.".to_owned())?;
+    let boundary = format!("mobius-{:016x}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos() as u64).unwrap_or(7));
+    let body = multipart(&boundary, &[("model", model), ("prompt", ask), ("n", "1"), ("size", "auto")], &[("image", "picture.png", &picture), ("mask", "mask.png", &mask)]);
+    let mut request = agent().post(&format!("{base}/images/edits")).header("Content-Type", &format!("multipart/form-data; boundary={boundary}"));
+    if let Some(key) = key {
+        request = request.header("Authorization", &format!("Bearer {key}"));
+    }
+    let (status, body) = request.send(&body[..]).map_err(|e| format!("Could not reach the image service: {e}")).and_then(read_json)?;
+    if status != 200 {
+        return Err(problem("The image service", status, &body));
+    }
+    body.pointer("/data/0/b64_json").and_then(Value::as_str).map(str::to_owned).ok_or_else(|| "The image service answered without a picture.".to_owned())
+}
+
 /// A file name for the picture, from its name or the start of its description.
 pub fn file_name(name: Option<&str>, prompt: &str) -> String {
     let from = name.map(str::trim).filter(|n| !n.is_empty()).unwrap_or(prompt);
@@ -112,5 +177,15 @@ mod tests {
         assert_eq!(file_name(Some("../../etc"), "x"), "etc.png");
         assert_eq!(file_name(None, "!!!"), "Picture.png");
         assert!(MODELS.iter().all(|(id, _, _)| crate::providers::find(id).is_some()));
+    }
+
+    #[test]
+    fn only_models_that_edit_pictures_can_fill_part_of_one() {
+        assert!(can_fill("https://api.openai.com/v1", "gpt-image-1"));
+        assert!(can_fill("https://openrouter.ai/api/v1", "google/gemini-2.5-flash-image"));
+        assert!(!can_fill("https://api.openai.com/v1", "dall-e-3"));
+        assert!(!can_fill("https://api.together.xyz/v1", "black-forest-labs/FLUX.1-schnell"));
+        let body = String::from_utf8(multipart("b", &[("prompt", "a boat")], &[("image", "p.png", b"PNG")])).unwrap();
+        assert_eq!(body, "--b\r\nContent-Disposition: form-data; name=\"prompt\"\r\n\r\na boat\r\n--b\r\nContent-Disposition: form-data; name=\"image\"; filename=\"p.png\"\r\nContent-Type: image/png\r\n\r\nPNG\r\n--b--\r\n");
     }
 }

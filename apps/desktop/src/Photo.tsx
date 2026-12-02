@@ -9,7 +9,7 @@ import { readBefore } from './readBefore';
 import {
   AMOUNT_GROUPS, AMOUNT_NAMES, FILTERS, FILTER_ID, MAX_SPOTS, applyEdits, autoAmounts, blankAdjustment, coverScale, describePixels, editsPathFor, filterOf, fromSource, heal, histogram, isPlain, parseEdits, pickSource, plainGeometry, toSource, turnedSize, unedited, withFilter,
   MAX_KEYWORDS, typedKeywords, withMarks, COPY_PARTS, copyEdits, copiedWords, type CopiedEdits, type CopyPart,
-  type Adjustment, type AreaKind, type Stroke, BLENDS, BLEND_NAMES, MAX_IMAGES, newPlaced, placeableFile, placedSize, type Blend, type Placed, MAX_POINTS, MAX_STROKES, brushMask, type FilterId, type Geometry, type PhotoEdits, type Spot,
+  type Adjustment, type AreaKind, type Stroke, BLENDS, BLEND_NAMES, MAX_IMAGES, newPlaced, placeableFile, placedSize, type Blend, type Placed, MAX_POINTS, MAX_STROKES, brushMask, FILL_MAX, fillFileName, fillLayer, fillMasks, keepMasked, type FilterId, type Geometry, type PhotoEdits, type Spot,
 } from './photo-edit';
 import { EXPORT_FORMATS, EXPORT_SIZES, exportMax, exportWords, readExportSettings, type ExportSettings, SHOWING, hasKeyword, keywordsIn, markKey, shows, type Showing, ASPECTS, GRID_SIZES, HANDLES, aspectRatio, dragCrop, fitAspect, flippedCrop, groupChanged, resetGroup, stepTo, turnedCrop, zoomStep, type AspectId, type Handle } from './photo-view';
 import { RECENTLY_DELETED, type PhotosState } from './usePhotos';
@@ -107,7 +107,7 @@ function CopyEdits({ onCopy }: { onCopy: (parts: CopyPart[]) => void }) {
   const set = (part: CopyPart, on: boolean) => setParts((cur) => { const next = COPY_PARTS.map((c) => c.part).filter((p) => (p === part ? on : cur.includes(p))); keepCopyParts(next); return next; });
   return (
     <Popover label="Copy edits" open={open} onOpenChange={setOpen} align="end" className="photo-copy"
-      trigger={<button type="button" className="strip-btn photo-tb" aria-label="Copy edits" title="Copy edits to paste on other photos (Ctrl+Shift+C)"><Icon d="M7 7V4.5h8.5V13H13M4.5 7H13v8.5H4.5z" /><span>Copy</span></button>}>
+      trigger={<button type="button" className="strip-btn photo-tb" aria-label="Copy edits" title="Copy edits to paste on other photos (Ctrl+Shift+C)"><Icon d="M7 7V4.5h8.5V13H13M4.5 7H13v8.5H4.5z" /></button>}>
       <PopoverTitle>Copy edits</PopoverTitle>
       <div className="photo-copy-parts" role="group" aria-label="What to copy">
         {COPY_PARTS.map((c) => <Checkbox key={c.part} label={c.name} checked={parts.includes(c.part)} onChange={(on) => set(c.part, on)} />)}
@@ -290,6 +290,33 @@ function render(img: HTMLImageElement, max: number, edits: PhotoEdits | null, un
     }
   }
   return c;
+}
+
+/** Painted strokes shown tinted over the picture as it is shown (`pic`), in the canvas's own colour. */
+function drawMask(c: HTMLCanvasElement, pic: HTMLCanvasElement, strokes: readonly Stroke[]) {
+  const k = Math.min(1, 600 / Math.max(1, pic.width, pic.height));
+  const w = Math.max(1, Math.round(pic.width * k)), h = Math.max(1, Math.round(pic.height * k));
+  c.width = w; c.height = h;
+  const mask = brushMask(strokes, w, h);
+  const ctx = c.getContext('2d')!;
+  const out = ctx.createImageData(w, h);
+  const tone = getComputedStyle(c).color.match(/\d+(\.\d+)?/g)?.map(Number) ?? [220, 60, 60];
+  for (let i = 0; i < mask.length; i++) {
+    out.data[i * 4] = tone[0]!; out.data[i * 4 + 1] = tone[1]!; out.data[i * 4 + 2] = tone[2]!;
+    out.data[i * 4 + 3] = Math.round(mask[i]! * 115);
+  }
+  ctx.putImageData(out, 0, 0);
+}
+
+/** Pixels as a PNG, base64. */
+function pngOf(pixels: Uint8ClampedArray, w: number, h: number): string {
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  const ctx = c.getContext('2d')!;
+  const out = ctx.createImageData(w, h);
+  out.data.set(pixels);
+  ctx.putImageData(out, 0, 0);
+  return c.toDataURL('image/png').replace(/^data:[^,]*,/, '');
 }
 
 /** Pictures placed over photos, by album and file, read once while the app is open. */
@@ -589,8 +616,9 @@ function Section({ name, open, changed, onToggle, onReset, children }: { name: s
 }
 
 const AREA_NAMES: Record<AreaKind, string> = { all: 'All of the photo', below: 'Below a line', above: 'Above a line', ellipse: 'Inside an ellipse', brush: 'Where you paint' };
-type Tab = 'adjust' | 'filters' | 'crop' | 'retouch';
-const TABS: readonly { id: Tab; name: string }[] = [{ id: 'adjust', name: 'Adjust' }, { id: 'filters', name: 'Filters' }, { id: 'crop', name: 'Crop' }, { id: 'retouch', name: 'Retouch' }];
+type Tab = 'adjust' | 'filters' | 'crop' | 'retouch' | 'fill';
+const TABS: readonly { id: Tab; name: string }[] = [{ id: 'adjust', name: 'Adjust' }, { id: 'filters', name: 'Filters' }, { id: 'crop', name: 'Crop' }, { id: 'retouch', name: 'Retouch' }, { id: 'fill', name: 'Fill' }];
+const TAB_LABELS: Record<Tab, string> = { adjust: 'Adjustments', filters: 'Filters', crop: 'Crop', retouch: 'Retouch', fill: 'Fill' };
 
 /** The open photo: the album's grid, or one photo with Adjust, Filters and Crop beside it, and Mobius's change to keep. */
 /** `working`: Mobius's turn is still running, so its change shows as it lands and Keep and Discard wait for the end. */
@@ -857,20 +885,7 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
     const c = maskCanvas.current;
     const pic = shown.current;
     if (!c || !pic || !strokesKey || !sel) return;
-    const id = requestAnimationFrame(() => {
-      const k = Math.min(1, 600 / Math.max(1, pic.width, pic.height));
-      const w = Math.max(1, Math.round(pic.width * k)), h = Math.max(1, Math.round(pic.height * k));
-      c.width = w; c.height = h;
-      const mask = brushMask(sel.area.strokes, w, h);
-      const ctx = c.getContext('2d')!;
-      const out = ctx.createImageData(w, h);
-      const tone = getComputedStyle(c).color.match(/\d+(\.\d+)?/g)?.map(Number) ?? [220, 60, 60];
-      for (let i = 0; i < mask.length; i++) {
-        out.data[i * 4] = tone[0]!; out.data[i * 4 + 1] = tone[1]!; out.data[i * 4 + 2] = tone[2]!;
-        out.data[i * 4 + 3] = Math.round(mask[i]! * 115);
-      }
-      ctx.putImageData(out, 0, 0);
-    });
+    const id = requestAnimationFrame(() => drawMask(c, pic, sel.area.strokes));
     return () => cancelAnimationFrame(id);
   }, [strokesKey, img, geometry.crop.w, geometry.crop.h, geometry.turns]); // eslint-disable-line react-hooks/exhaustive-deps
   const brushAt = (e: ReactPointerEvent) => {
@@ -911,6 +926,94 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
     putStroke();
   };
   const brushUp = () => { stroke.current = null; };
+  // Generative fill: paint over a part, say what goes there, and the image model chosen in Settings fills it. Its
+  // picture is kept beside the photo and placed over it as a layer, dashed until it is kept.
+  const filling = tab === 'fill' && !before;
+  const [fillStrokes, setFillStrokes] = useState<Stroke[]>([]);
+  const [fillPrompt, setFillPrompt] = useState('');
+  const [fillBusy, setFillBusy] = useState(false);
+  const [fillMade, setFillMade] = useState<{ id: string; file: string; photo: string } | null>(null);
+  const fillStroke = useRef<{ s: Stroke; x: number; y: number } | null>(null);
+  const fillCanvas = useRef<HTMLCanvasElement>(null);
+  useEffect(() => { setFillStrokes([]); setFillMade(null); }, [open?.path]);
+  const fillKey = filling ? JSON.stringify(fillStrokes) : '';
+  useEffect(() => {
+    const c = fillCanvas.current, pic = shown.current;
+    if (!c || !pic || !fillKey) return;
+    const id = requestAnimationFrame(() => drawMask(c, pic, fillStrokes));
+    return () => cancelAnimationFrame(id);
+  }, [fillKey, img, geometry.crop.w, geometry.crop.h, geometry.turns]); // eslint-disable-line react-hooks/exhaustive-deps
+  const fillDown = (e: ReactPointerEvent) => {
+    if (e.button !== 0 || fillBusy || fillMade || fillStrokes.length >= MAX_STROKES) return;
+    e.preventDefault();
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    const { u, v, box } = brushAt(e);
+    const erase = paint.erase !== e.altKey;
+    const s: Stroke = { r: paint.size / 1000, soft: 0.3, amount: 1, ...(erase ? { erase: true as const } : {}), points: [round4(u), round4(v)] };
+    fillStroke.current = { s, x: u * box.width, y: v * box.height };
+    setFillStrokes((all) => [...all, { ...s, points: [...s.points] }]);
+  };
+  const fillMove = (e: ReactPointerEvent) => {
+    const { u, v, long, box } = brushAt(e);
+    const d = fillStroke.current;
+    if (!d || d.s.points.length >= MAX_POINTS * 2) return;
+    const x = u * box.width, y = v * box.height;
+    if (Math.hypot(x - d.x, y - d.y) < Math.max(1, (d.s.r * long) / 4)) return;
+    d.x = x; d.y = y;
+    d.s.points.push(round4(u), round4(v));
+    setFillStrokes((all) => [...all.slice(0, -1), { ...d.s, points: [...d.s.points] }]);
+  };
+  const fillUp = () => { fillStroke.current = null; };
+  const painted = fillStrokes.some((s) => !s.erase);
+  /** Takes a fill off the photo and puts its picture in Recently Deleted. */
+  const dropFill = async (made: { id: string; file: string; photo: string }, from: PhotoEdits) => {
+    const { images: _all, ...rest } = from;
+    const left = (from.images ?? []).filter((p) => p.id !== made.id);
+    photos.change(left.length > 0 ? { ...rest, images: left } : rest);
+    if (photos.selected === made.id) photos.setSelected(null);
+    const where = `${made.photo.split('/')[0]}/${made.file}`;
+    PLACED.delete(where);
+    await photos.deleteLayer(where);
+    return left.length > 0 ? { ...rest, images: left } : rest;
+  };
+  const runFill = async (start: PhotoEdits) => {
+    if (!img || !open || !painted || fillBusy) return;
+    setFillBusy(true);
+    setBusy('Filling…');
+    try {
+      const pic = render(img, FILL_MAX, start, false, await placedFor(start, albumName, photos.read));
+      const w = pic.width, h = pic.height;
+      const mask = brushMask(fillStrokes, w, h);
+      const { clear, marked } = fillMasks(mask);
+      const data = await photos.fill(pngOf(pic.getContext('2d')!.getImageData(0, 0, w, h).data, w, h), pngOf(clear, w, h), pngOf(marked, w, h), fillPrompt.trim());
+      if (!data) return;
+      const made = await loadImage(`data:image/png;base64,${data}`);
+      const c = document.createElement('canvas');
+      c.width = w; c.height = h;
+      const ctx = c.getContext('2d', { willReadFrequently: true })!;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(made, 0, 0, w, h);
+      const px = ctx.getImageData(0, 0, w, h);
+      keepMasked(px.data, mask);
+      const file = await photos.addLayer(fillFileName(open.path), pngOf(px.data, w, h));
+      if (!file) return;
+      const used = new Set([...start.adjustments.map((a) => a.id), ...(start.images ?? []).map((p) => p.id)]);
+      let n = (start.images?.length ?? 0) + 1;
+      while (used.has(`i${n}`)) n++;
+      const layer = fillLayer(`i${n}`, file, fillPrompt);
+      photos.change({ ...start, images: [...(start.images ?? []), layer] });
+      photos.setSelected(layer.id);
+      setFillMade({ id: layer.id, file, photo: open.path });
+    } catch (e) {
+      photos.setMessage(e instanceof Error ? e.message : 'The fill could not be made.');
+    } finally {
+      setFillBusy(false);
+      setBusy('');
+    }
+  };
+  const keepFill = () => { setFillMade(null); setFillStrokes([]); setFillPrompt(''); };
+  const discardFill = async () => { if (fillMade) { const made = fillMade; setFillMade(null); await dropFill(made, edits); } };
+  const anotherFill = async () => { if (!fillMade) return; const made = fillMade; setFillMade(null); await runFill(await dropFill(made, edits)); };
   const setGeometry = (next: Geometry, tag = '') => photos.change({ ...edits, geometry: isPlain(next) ? undefined : next }, tag);
   const rotate = () => setGeometry({ ...geometry, turns: ((geometry.turns + 1) % 4) as Geometry['turns'], crop: turnedCrop(geometry.crop) });
   const add = () => {
@@ -1016,14 +1119,14 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
     if (mod && e.shiftKey && e.key.toLowerCase() === 'v') { e.preventDefault(); pasteNow(); return; }
     if (mod) return;
     if (e.key === 'm' || e.key === 'M') return;
-    if (e.key === 'Escape') { e.preventDefault(); if (cropping || retouching) setTab('adjust'); else back(); return; }
+    if (e.key === 'Escape') { e.preventDefault(); if (cropping || retouching || tab === 'fill') setTab('adjust'); else back(); return; }
     if (cropping) {
       if ((e.key === 'r' || e.key === 'R') && !e.repeat) { e.preventDefault(); rotate(); }
       else if (e.key === 'Enter' && !(e.target instanceof HTMLButtonElement)) { e.preventDefault(); setTab('adjust'); }
       return;
     }
     // While painting, [ and ] make the brush smaller and bigger, as in Lightroom and Photoshop.
-    if (painting && (e.key === '[' || e.key === ']')) { e.preventDefault(); setPaint((p) => ({ ...p, size: Math.min(200, Math.max(2, Math.round(p.size * (e.key === ']' ? 1.25 : 0.8)))) })); return; }
+    if ((painting || filling) && (e.key === '[' || e.key === ']')) { e.preventDefault(); setPaint((p) => ({ ...p, size: Math.min(200, Math.max(2, Math.round(p.size * (e.key === ']' ? 1.25 : 0.8)))) })); return; }
     const marks = markKey(e.key);
     if (marks && open) { e.preventDefault(); void photos.mark(open.path, marks); return; }
     if (e.key === 'ArrowLeft') { e.preventDefault(); go(-1); }
@@ -1106,7 +1209,7 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
           { label: 'Paste edits', keys: 'Ctrl+Shift+V', disabled: !photos.copied, run: () => pasteNow() },
         ]}>
           <CopyEdits onCopy={copyNow} />
-          <button type="button" className="strip-btn photo-tb" disabled={!photos.copied} aria-label="Paste edits" title={PASTE_HINT(photos.copied)} onClick={pasteNow}><Icon d="M7.5 4.5h5v2h-5zM12.5 5.5h2v10h-9v-10h2" /><span>Paste</span></button>
+          <button type="button" className="strip-btn photo-tb" disabled={!photos.copied} aria-label="Paste edits" title={PASTE_HINT(photos.copied)} onClick={pasteNow}><Icon d="M7.5 4.5h5v2h-5zM12.5 5.5h2v10h-9v-10h2" /></button>
         </ToolbarItem>
         <ToolbarItem>
           <button type="button" className="strip-btn photo-tb photo-revert" disabled={unedited(edits)} aria-label="Revert" title="Revert all edits" onClick={revert}><Icon d="M7.5 5 4 8.5 7.5 12M4 8.5h7.5a4.5 4.5 0 0 1 0 9H9" /><span>Revert</span></button>
@@ -1119,8 +1222,8 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
       {photos.message && <p className="tasks-message" role="alert">{photos.message}</p>}
       <div className="photo-body">
         <div className="photo-stage" data-zoomed={zoomed || undefined} data-cropping={cropping || undefined}>
-          {!cropping && !retouching && at > 0 && <button type="button" className="photo-step prev glass-clear" aria-label="Previous photo" title="Previous photo (←)" onClick={() => go(-1)}><Icon d="M12.5 4.5L7 10l5.5 5.5" /></button>}
-          {!cropping && !retouching && at >= 0 && at < order.length - 1 && <button type="button" className="photo-step next glass-clear" aria-label="Next photo" title="Next photo (→)" onClick={() => go(1)}><Icon d="M7.5 4.5L13 10l-5.5 5.5" /></button>}
+          {!cropping && !retouching && !filling && at > 0 && <button type="button" className="photo-step prev glass-clear" aria-label="Previous photo" title="Previous photo (←)" onClick={() => go(-1)}><Icon d="M12.5 4.5L7 10l5.5 5.5" /></button>}
+          {!cropping && !retouching && !filling && at >= 0 && at < order.length - 1 && <button type="button" className="photo-step next glass-clear" aria-label="Next photo" title="Next photo (→)" onClick={() => go(1)}><Icon d="M7.5 4.5L13 10l-5.5 5.5" /></button>}
           {/* The photo's facts along the foot of the content, as the mock has them: its name and size as it will export. */}
           <p className="photo-info" role="status">
             <span>{open.path.split('/').pop()}{img ? ` · ${shownSize(img, geometry)}` : ''}</span>
@@ -1128,7 +1231,7 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
             <Keywords keywords={edits.keywords ?? []} known={libraryKeywords} onChange={(keywords) => void photos.mark(open.path, { keywords })} />
             <span>{busy || (photos.saved ? (unedited(edits) ? 'No edits' : `${editCount(edits) === 1 ? '1 edit' : `${editCount(edits)} edits`} · Original kept`) : 'Saving…')}</span>
           </p>
-          <div className="photo-frame" ref={frame} onDoubleClick={() => { if (!cropping && !retouching) setZoomed((z) => !z); }}>
+          <div className="photo-frame" ref={frame} onDoubleClick={() => { if (!cropping && !retouching && !filling) setZoomed((z) => !z); }}>
             <BeforeAfter showing={before}><canvas ref={shown} className="photo-canvas" role="img" aria-label={before ? 'The photo before edits' : 'The photo with edits'} /></BeforeAfter>
             {sel && area && area.kind !== 'all' && area.kind !== 'brush' && !before && !cropping && (
               <div
@@ -1152,6 +1255,15 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
                 onPointerDown={brushDown} onPointerMove={brushMove} onPointerUp={brushUp} onPointerCancel={brushUp}
                 onPointerLeave={() => { if (brushRing.current) brushRing.current.style.display = 'none'; }}>
                 {paint.show && <canvas ref={maskCanvas} className="photo-brush-mask" aria-hidden="true" />}
+                <span ref={brushRing} className="photo-brush-ring" data-erase={paint.erase || undefined} aria-hidden="true" />
+              </div>
+            )}
+            {filling && (
+              <div className="photo-brush" role="group" aria-label="Paint the part to fill" title="Paint over the part to fill; hold Alt to erase"
+                data-busy={fillBusy || undefined}
+                onPointerDown={fillDown} onPointerMove={fillMove} onPointerUp={fillUp} onPointerCancel={fillUp}
+                onPointerLeave={() => { if (brushRing.current) brushRing.current.style.display = 'none'; }}>
+                {fillStrokes.length > 0 && !fillMade && <canvas ref={fillCanvas} className="photo-brush-mask" aria-hidden="true" />}
                 <span ref={brushRing} className="photo-brush-ring" data-erase={paint.erase || undefined} aria-hidden="true" />
               </div>
             )}
@@ -1182,7 +1294,7 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
             .photo-page so the panel's styles follow it out of the page. */}
         <PanelTab id="adjust" name="Adjust">
         <div className="photo-page photo-dock">
-        <aside className="photo-panel" id="photo-tabpanel" role="tabpanel" aria-label={tab === 'adjust' ? 'Adjustments' : tab === 'filters' ? 'Filters' : tab === 'crop' ? 'Crop' : 'Retouch'}>
+        <aside className="photo-panel" id="photo-tabpanel" role="tabpanel" aria-label={TAB_LABELS[tab]}>
           {/* What Mobius changed, once, at the top of the panel: dashed Mobius until it is kept or discarded. */}
           {showReview && (
             <div className="photo-proposal" role="group" aria-label="Mobius's change">
@@ -1217,7 +1329,7 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
                 }}
               >
                 {[...images].reverse().map((p) => (
-                  <li key={p.id} role="option" aria-selected={photos.selected === p.id} className="photo-layer" data-proposed={changed.has(p.id) || undefined} data-hidden={p.hidden || undefined} onClick={() => photos.setSelected(p.id)}>
+                  <li key={p.id} role="option" aria-selected={photos.selected === p.id} className="photo-layer" data-proposed={changed.has(p.id) || fillMade?.id === p.id || undefined} data-hidden={p.hidden || undefined} onClick={() => photos.setSelected(p.id)}>
                     <button type="button" tabIndex={-1} className="photo-eye" aria-label={p.hidden ? `Show ${p.name}` : `Hide ${p.name}`} title={p.hidden ? `Show ${p.name}` : `Hide ${p.name}`} onClick={(e) => { e.stopPropagation(); photos.change({ ...edits, images: images.map((x) => (x.id === p.id ? { ...x, hidden: !x.hidden } : x)) }); }}>
                       {p.hidden ? <Icon d="M3 10c1.8-3.3 4.2-5 7-5s5.2 1.7 7 5c-1.8 3.3-4.2 5-7 5s-5.2-1.7-7-5zM4 4l12 12" /> : <Icon d="M3 10c1.8-3.3 4.2-5 7-5s5.2 1.7 7 5c-1.8 3.3-4.2 5-7 5s-5.2-1.7-7-5zM10 12.3a2.3 2.3 0 100-4.6 2.3 2.3 0 000 4.6z" />}
                     </button>
@@ -1325,6 +1437,39 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
                 <span className="spacer" />
                 <button type="button" className="photo-export" title="Done (Esc)" onClick={() => setTab('adjust')}>Done</button>
               </div>
+            </div>
+          )}
+          {tab === 'fill' && (
+            <div className="photo-cropper photo-filler">
+              {fillMade ? (
+                <div className="photo-proposal" role="group" aria-label="The fill">
+                  <p className="photo-proposal-title">{images.find((p) => p.id === fillMade.id)?.name ?? 'Fill'}</p>
+                  <p className="photo-proposal-line">Placed over the photo as a layer. The photo itself is not changed.</p>
+                  <div className="photo-proposal-actions">
+                    <button type="button" className="review-btn" disabled={fillBusy} title="Take the fill off and put its picture in Recently Deleted" onClick={() => void discardFill()}>Discard</button>
+                    <button type="button" className="review-btn" data-kind="again" disabled={fillBusy} title="Fill the same part again" onClick={() => void anotherFill()}>Try another</button>
+                    <button type="button" className="review-btn" data-kind="keep" disabled={fillBusy} title="Keep the fill as a layer" onClick={keepFill}>Keep</button>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <p className="photo-hint">Paint over the part to change, then say what goes there. Leave it empty to take away what is there. Uses your image model; each fill may cost money on your account.</p>
+                  <TextField label="What goes there" value={fillPrompt} placeholder="A small red boat" maxLength={1000} disabled={fillBusy}
+                    onChange={setFillPrompt} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void runFill(edits); } }} />
+                  <div className="photo-row" role="group" aria-label="Brush">
+                    <button type="button" className="photo-chip" aria-pressed={!paint.erase} title="Paint the part to fill" onClick={() => setPaint({ ...paint, erase: false })}>Paint</button>
+                    <button type="button" className="photo-chip" aria-pressed={paint.erase} title="Erase what was painted (or hold Alt)" onClick={() => setPaint({ ...paint, erase: true })}>Erase</button>
+                  </div>
+                  <Slider label="Size" min={2} max={200} value={paint.size} onChange={(v) => setPaint({ ...paint, size: v })} />
+                  <span className="photo-meta" role="status">{fillBusy ? 'Filling… this can take up to a minute' : painted ? (fillStrokes.length === 1 ? '1 stroke' : `${fillStrokes.length} strokes`) : 'Paint on the photo; hold Alt to erase'}</span>
+                  <div className="photo-row">
+                    <button type="button" className="photo-chip" disabled={fillStrokes.length === 0 || fillBusy} onClick={() => setFillStrokes(fillStrokes.slice(0, -1))}>Remove last</button>
+                    <button type="button" className="photo-chip" disabled={fillStrokes.length === 0 || fillBusy} onClick={() => setFillStrokes([])}>Clear</button>
+                    <span className="spacer" />
+                    <button type="button" className="photo-export" disabled={!painted || fillBusy} title={painted ? 'Fill the painted part (Enter)' : 'Paint the part to fill first'} onClick={() => void runFill(edits)}>{fillBusy ? 'Filling…' : 'Fill'}</button>
+                  </div>
+                </>
+              )}
             </div>
           )}
           {tab === 'crop' && (

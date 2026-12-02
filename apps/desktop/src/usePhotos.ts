@@ -161,6 +161,25 @@ export function usePhotos(active = true) {
     return done.path;
   }, [api, refresh]);
 
+  /** Generative fill: the image model's picture as base64, or null with the reason shown as the message. */
+  const fill = useCallback(async (picture: string, mask: string, marked: string, prompt: string) => {
+    if (!api?.fill) { setMessage('Fill needs the Mobius app.'); return null; }
+    const made = await api.fill(picture, mask, marked, prompt).catch((e: Error) => ({ ok: false as const, message: e.message }));
+    if (!made.ok) { setMessage(made.message); return null; }
+    return made.data;
+  }, [api]);
+  /** Keeps a picture made for the open photo (base64) in its album's hidden layers folder; answers with how the edits
+   *  place it (`.layers/<name>`, numbered when taken). */
+  const addLayer = useCallback(async (name: string, data: string) => {
+    const from = live.current.open?.path;
+    if (!api?.addLayer || !from) return null;
+    const added = await api.addLayer(from.split('/')[0]!, name, data);
+    if (isNotesFailure(added)) { setMessage(added.message); return null; }
+    return added.file;
+  }, [api]);
+  /** Deletes a layer that was not kept (`album/.layers/<name>`). */
+  const deleteLayer = useCallback(async (path: string) => { await api?.deleteLayer?.(path).catch(() => null); }, [api]);
+
   const showAlbum = useCallback((name: string) => { setAlbum(name); setBrowsing(true); }, []);
 
   // Managing the library: renaming, moving and deleting photos and albums. Deleted photos wait in Recently Deleted.
@@ -282,6 +301,6 @@ export function usePhotos(active = true) {
     return true;
   }, [api, change, refresh]);
 
-  return { copied, setCopied, paste, available: api !== undefined, albums, album: album ?? albums[0]?.name ?? null, browsing, showAlbum, setBrowsing, undo: () => step(true), redo: () => step(false), canUndo: (here?.past.length ?? 0) > 0, canRedo: (here?.future.length ?? 0) > 0, read: (path: string) => api?.read(path), open, edits, change, saved, message, setMessage, selected, setSelected, described, setDescribed, openPhoto, reload: () => (live.current.open ? load(live.current.open.path, true) : Promise.resolve(false)), createAlbum, addFiles, exportPicture, refresh, deleted, refreshDeleted, readDeleted, renamePhoto, movePhoto, deletePhoto, recoverPhoto, emptyDeleted, renameAlbum, deleteAlbum, mark };
+  return { copied, setCopied, paste, available: api !== undefined, albums, album: album ?? albums[0]?.name ?? null, browsing, showAlbum, setBrowsing, undo: () => step(true), redo: () => step(false), canUndo: (here?.past.length ?? 0) > 0, canRedo: (here?.future.length ?? 0) > 0, read: (path: string) => api?.read(path), open, edits, change, saved, message, setMessage, selected, setSelected, described, setDescribed, openPhoto, reload: () => (live.current.open ? load(live.current.open.path, true) : Promise.resolve(false)), createAlbum, addFiles, exportPicture, fill, addLayer, deleteLayer, refresh, deleted, refreshDeleted, readDeleted, renamePhoto, movePhoto, deletePhoto, recoverPhoto, emptyDeleted, renameAlbum, deleteAlbum, mark };
 }
 export type PhotosState = ReturnType<typeof usePhotos>;

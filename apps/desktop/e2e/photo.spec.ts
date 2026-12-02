@@ -2,6 +2,8 @@ import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { launch, resizeWindow, startFixture, type Fixture, type Launched, removeTestData } from './harness';
 import { callsTool, says, startModel, type ModelFixture, type ModelReply } from './model-fixture';
 
@@ -33,9 +35,9 @@ function album() { return path.join(userData, 'workspace', 'photos', 'Lisbon'); 
 const editsFile = () => path.join(album(), 'coastline.png.edits.json');
 const panel = (): Locator => shell().getByRole('tabpanel', { name: 'Adjustments' });
 
-async function start(replies: ModelReply[] = []): Promise<void> {
+async function start(replies: ModelReply[] = [], env: Record<string, string> = {}): Promise<void> {
   model = await startModel(replies);
-  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model', ...env } });
   // Room for the whole toolbar, as on a laptop; a narrow window moves controls into the ⋯ menu.
   await resizeWindow(mobius.app, 1440, 900);
   await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
@@ -430,4 +432,59 @@ test('keywords say what is in a photo: added and taken off from its foot, sugges
   await pick('Any keyword');
   await expect(grid.getByRole('button', { name: /harbour|coastline/ })).toHaveCount(2);
   expect(fs.readFileSync(path.join(album(), 'harbour.png'))).toEqual(PNG);
+});
+
+test('Fill: a painted part is filled by the image model as a layer over the photo, dashed until kept, or discarded', async () => {
+  // A stand-in for GPT Image's edits: it answers every fill with a red picture.
+  const asked: string[] = [];
+  const images = http.createServer((req, res) => {
+    const parts: Buffer[] = [];
+    req.on('data', (c: Buffer) => parts.push(c));
+    req.on('end', () => {
+      asked.push(`${req.url} ${Buffer.concat(parts).toString('latin1')}`);
+      res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ data: [{ b64_json: RED.toString('base64') }] }));
+    });
+  });
+  await new Promise<void>((r) => images.listen(0, '127.0.0.1', () => r()));
+  try {
+    await start([], { MOBIUS_TEST_PROVIDER: `openai=http://127.0.0.1:${(images.address() as AddressInfo).port}/v1` });
+    await shell().evaluate(async () => { await window.mobius.providers!.setKey('openai', 'sk-e2e-images-12345678'); await window.mobius.providers!.useImages!('openai', 'gpt-image-1'); });
+    await shell().getByRole('tab', { name: 'Fill', exact: true }).first().click();
+    const fill = shell().getByRole('tabpanel', { name: 'Fill' });
+    await expect(fill.getByRole('button', { name: 'Fill', exact: true })).toBeDisabled();
+    const canvas = shell().getByRole('group', { name: 'Paint the part to fill' });
+    const box = (await canvas.boundingBox())!;
+    await shell().mouse.move(box.x + box.width * 0.4, box.y + box.height * 0.6);
+    await shell().mouse.down();
+    for (let i = 1; i <= 6; i++) await shell().mouse.move(box.x + box.width * (0.4 + i * 0.03), box.y + box.height * 0.6);
+    await shell().mouse.up();
+    await expect(fill.locator('.photo-meta')).toHaveText('1 stroke');
+    await fill.getByRole('textbox', { name: 'What goes there' }).fill('a small red boat');
+    await fill.getByRole('button', { name: 'Fill', exact: true }).click();
+    // The answer is kept beside the photo and placed over it as a layer named for what was asked, dashed until kept.
+    const made = path.join(album(), '.layers', 'coastline fill.png');
+    await expect.poll(() => fs.existsSync(made)).toBe(true);
+    expect(asked[0]).toMatch(/^\/v1\/images\/edits /);
+    expect(asked[0]).toContain('a small red boat');
+    await expect.poll(() => (fs.existsSync(editsFile()) ? JSON.parse(fs.readFileSync(editsFile(), 'utf8')).images?.[0] : null)).toMatchObject({ name: 'Fill: a small red boat', file: '.layers/coastline fill.png', x: 0.5, y: 0.5, w: 1 });
+    // Kept out of the album: it holds the one photo still.
+    await expect(shell().locator('.photo-meta').first()).toHaveText('1 of 1');
+    await expect(fill.getByRole('group', { name: 'The fill' })).toContainText('Fill: a small red boat');
+    // Try another takes that one away and fills again; Discard leaves the photo as it was.
+    await fill.getByRole('button', { name: 'Try another' }).click();
+    await expect.poll(() => asked.length).toBe(2);
+    await expect(fill.getByRole('group', { name: 'The fill' })).toBeVisible();
+    await fill.getByRole('button', { name: 'Discard' }).click();
+    await expect.poll(() => JSON.parse(fs.readFileSync(editsFile(), 'utf8')).images ?? []).toEqual([]);
+    await expect.poll(() => fs.existsSync(made)).toBe(false);
+    // Filled again and kept: it stays as a layer, and the photo itself never changes.
+    await fill.getByRole('button', { name: 'Fill', exact: true }).click();
+    await expect(fill.getByRole('group', { name: 'The fill' })).toBeVisible();
+    await fill.getByRole('button', { name: 'Keep' }).click();
+    await expect(fill.getByRole('group', { name: 'The fill' })).toHaveCount(0);
+    await expect.poll(() => JSON.parse(fs.readFileSync(editsFile(), 'utf8')).images?.length ?? 0).toBe(1);
+    expect(fs.readFileSync(path.join(album(), 'coastline.png'))).toEqual(PNG);
+  } finally {
+    images.close();
+  }
 });
