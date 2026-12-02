@@ -56,6 +56,9 @@ A saved voice is a folder in `Voices/` holding `voice.json` and `reference.wav`:
   notes) render offline into an audio clip that lands dashed for Keep or Discard. It is not played live, because the
   model is too slow for that. The take is then an ordinary clip, so the pitch editor, doubles and harmonies work on
   it. A **Change voice** action on any audio clip uses SoulX-Singer's voice conversion.
+  Built so far (2026-12): **Sing…** on an Arrange MIDI clip (lyrics as a line spread across the notes, the example
+  singer or another clip's voice, a new track under the clip) and **Change Voice…** on an Arrange audio clip; see
+  docs/reference/music-parity.md. Per-note lyrics in the notes editor and Keep or Discard are still to come.
 - **Rap**: the lyric is spoken by MOSS-TTS in the chosen voice, then each syllable is placed on the song's grid with
   Signalsmith Stretch (MIT) and our transient detection. A flow control picks the grid (straight 16ths, triplets,
   swung). No model that raps to a beat directly has been found with a fitting licence, so this is our own approach.
