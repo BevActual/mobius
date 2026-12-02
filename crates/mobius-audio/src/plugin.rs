@@ -7,7 +7,7 @@
 //! MIDI map and macros name them `fx:<effect id>:p<param id>`).
 
 use crate::fx::QUANTUM;
-pub use mobius_plugin_link::{Event, Outcome};
+pub use mobius_plugin_link::{Event, Outcome, Transport};
 use serde_json::Value;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU32, AtomicU8, Ordering};
@@ -19,9 +19,13 @@ pub trait Hosted: Send {
     /// One block through the effect; a late block comes back dry. `offline` (a render nobody is listening to) waits
     /// as long as the block takes rather than half a block.
     fn process(&mut self, input: [&[f32]; 2], output: [&mut [f32]; 2], events: &[Event], offline: bool) -> Outcome;
+    /// Where the song is at the next block's first sample, for a plug-in synced to tempo; none while stopped.
+    fn transport(&mut self, _transport: Option<Transport>) {}
 }
 
 thread_local! {
+    /// The song's time signature, as (beats in a bar, the note a beat is), set by the renderer for each piece.
+    static SIGNATURE: std::cell::Cell<(u16, u16)> = const { std::cell::Cell::new((4, 4)) };
     /// Set on the thread that plays sound out ([`mark_realtime`]); everywhere else is a render nobody is listening
     /// to, which waits for each block as long as it takes.
     static REALTIME: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
@@ -30,6 +34,22 @@ thread_local! {
 /// Marks this thread as the one sound is played out on, where a late block must not hold anything up.
 pub fn mark_realtime() {
     REALTIME.with(|r| r.set(true));
+}
+
+/// Sets the time signature plug-ins are told, from a bar's length and a beat's, in quarter notes (7/8 is 3.5 and 0.5).
+pub(crate) fn set_signature(bar: f64, unit: f64) {
+    let unit = if unit.is_finite() && unit > 0.0 { unit } else { 1.0 };
+    let (num, den) = ((bar / unit).round(), (4.0 / unit).round());
+    let ok = (1.0..=64.0).contains(&num) && (1.0..=64.0).contains(&den);
+    SIGNATURE.with(|s| s.set(if ok { (num as u16, den as u16) } else { (4, 4) }));
+}
+
+/// The transport for a block starting at song `clock` (its beat, and the beats a sample) at `rate`; none while the
+/// song is stopped.
+fn transport_at(clock: Option<(f64, f64)>, rate: f64) -> Option<Transport> {
+    let (beat, per) = clock?;
+    let tempo = per * rate * 60.0;
+    (tempo.is_finite() && tempo > 0.0).then(|| Transport { tempo, beat, playing: true, signature: SIGNATURE.with(std::cell::Cell::get) })
 }
 
 /// How long a render waits for one block before it goes out dry.
@@ -44,6 +64,10 @@ impl Hosted for mobius_plugin_link::Audio {
         let outcome = mobius_plugin_link::Audio::process(self, input, output, events, true);
         self.wait = wait;
         outcome
+    }
+
+    fn transport(&mut self, transport: Option<Transport>) {
+        self.set_transport(transport);
     }
 }
 
@@ -182,7 +206,7 @@ impl Unit {
     /// Runs `l` and `r` (at most [`QUANTUM`] long) through the plug-in, in place. Settings that moved go in as
     /// parameter events at the block's first sample. When the plug-in is busy, late or stopped, the sound passes
     /// through dry.
-    pub(crate) fn process(&mut self, l: &mut [f32], r: &mut [f32]) {
+    pub(crate) fn process(&mut self, l: &mut [f32], r: &mut [f32], clock: Option<(f64, f64)>, rate: f64) {
         let n = l.len().min(r.len()).min(QUANTUM);
         self.events.clear();
         for p in &mut self.params {
@@ -191,6 +215,7 @@ impl Unit {
             }
         }
         let Ok(mut hosted) = self.slot.hosted.try_lock() else { return };
+        hosted.transport(transport_at(clock, rate));
         let [ol, or] = &mut self.out;
         let outcome = hosted.process([&l[..n], &r[..n]], [&mut ol[..n], &mut or[..n]], &self.events, !REALTIME.with(std::cell::Cell::get));
         drop(hosted);
@@ -220,6 +245,8 @@ pub(crate) struct Instrument {
     held: Vec<(u16, u64)>,
     /// The piece's first sample.
     from: u64,
+    /// While the song plays, its beat at the piece's first sample, the beats a sample, and the sample rate.
+    clock: Option<(f64, f64, f64)>,
     /// Not yet played: the first block clears any note an earlier player left held.
     fresh: bool,
     silent: [f32; QUANTUM],
@@ -255,6 +282,7 @@ impl Instrument {
             events: Vec::with_capacity(mobius_plugin_link::MAX_EVENTS),
             held: Vec::with_capacity(128),
             from: 0,
+            clock: None,
             fresh: true,
             silent: [0.0; QUANTUM],
             out: [[0.0; QUANTUM]; 2],
@@ -314,7 +342,13 @@ impl Instrument {
     /// A new piece starting at sample `from`.
     pub(crate) fn begin(&mut self, from: u64) {
         self.from = from;
+        self.clock = None;
         self.events.clear();
+    }
+
+    /// The song plays this piece from `beat`, `per` beats a sample, at `rate`: plug-ins synced to tempo follow it.
+    pub(crate) fn set_clock(&mut self, beat: f64, per: f64, rate: f64) {
+        self.clock = Some((beat, per, rate));
     }
 
     /// A note of `pitch` at `velocity` (0 to 1) starting `offset` samples into this piece, lasting `samples`.
@@ -417,7 +451,9 @@ impl Instrument {
                 next += 1;
             }
             let hosted = if offline { self.slot.hosted.lock().ok() } else { self.slot.hosted.try_lock().ok() };
+            let transport = self.clock.and_then(|(beat, per, rate)| transport_at(Some((beat + at as f64 * per, per)), rate));
             let outcome = hosted.map(|mut h| {
+                h.transport(transport);
                 let [ol, or] = &mut self.out;
                 h.process([&self.silent[..n], &self.silent[..n]], [&mut ol[..n], &mut or[..n]], &self.chunk, offline)
             });
@@ -558,6 +594,59 @@ pub(crate) mod tests {
         seen
     }
 
+    /// Passes sound through and keeps every transport it is told.
+    struct Clocked(Arc<Mutex<Vec<Option<Transport>>>>);
+
+    impl Hosted for Clocked {
+        fn process(&mut self, input: [&[f32]; 2], output: [&mut [f32]; 2], _events: &[Event], _offline: bool) -> Outcome {
+            for (o, i) in output.into_iter().zip(input) {
+                o.copy_from_slice(&i[..o.len()]);
+            }
+            Outcome::Done
+        }
+        fn transport(&mut self, transport: Option<Transport>) {
+            self.0.lock().unwrap().push(transport);
+        }
+    }
+
+    #[test]
+    fn plugins_are_told_the_songs_tempo_beat_and_signature_while_it_plays() {
+        let told = Arc::new(Mutex::new(Vec::new()));
+        insert("plugin-test-clocked", Box::new(Clocked(told.clone())));
+        let e = serde_json::json!({ "id": "plugin-test-clocked", "kind": "plugin" });
+        let mut unit = Unit::new(&e, 1).unwrap();
+        set_signature(3.5, 0.5);
+        // 120 beats a minute at 48 kHz is 1/24000 of a beat a sample.
+        let (mut l, mut r) = ([0.0f32; 16], [0.0f32; 16]);
+        unit.process(&mut l, &mut r, Some((8.0, 1.0 / 24_000.0)), 48_000.0);
+        unit.process(&mut l, &mut r, None, 48_000.0);
+        let seen = told.lock().unwrap().clone();
+        let t = seen[0].unwrap();
+        assert!((t.tempo - 120.0).abs() < 1e-9 && t.beat == 8.0 && t.playing);
+        assert_eq!(t.signature, (7, 8));
+        assert_eq!(seen[1], None, "stopped: none");
+
+        // An instrument is told each 128-sample chunk's own beat.
+        told.lock().unwrap().clear();
+        let mut inst = Instrument::new("plugin-test-clocked", None).unwrap();
+        set_signature(4.0, 1.0);
+        let (mut l, mut r) = (vec![0.0f32; 256], vec![0.0f32; 256]);
+        inst.begin(0);
+        inst.set_clock(2.0, 1.0 / 24_000.0, 48_000.0);
+        inst.render(&mut l, &mut r);
+        let seen = told.lock().unwrap().clone();
+        assert_eq!(seen.len(), 2);
+        assert_eq!(seen[0].unwrap().beat, 2.0);
+        assert!((seen[1].unwrap().beat - (2.0 + 128.0 / 24_000.0)).abs() < 1e-12);
+        assert_eq!(seen[1].unwrap().signature, (4, 4));
+        // A keyboard played with the song stopped: none.
+        told.lock().unwrap().clear();
+        inst.begin(256);
+        inst.render(&mut l, &mut r);
+        assert!(told.lock().unwrap().iter().all(Option::is_none));
+        remove("plugin-test-clocked");
+    }
+
     #[test]
     fn an_instrument_plays_each_note_from_its_sample_to_its_end_across_blocks() {
         let seen = synth("plugin-test-synth");
@@ -622,22 +711,22 @@ pub(crate) mod tests {
         let e = serde_json::json!({ "id": "plugin-test-unit", "kind": "plugin", "params": { "1": 0.5 } });
         let mut unit = Unit::new(&e, 1).unwrap();
         let (mut l, mut r) = ([1.0f32; 16], [1.0f32; 16]);
-        unit.process(&mut l, &mut r);
+        unit.process(&mut l, &mut r, None, 48_000.0);
         assert_eq!(l, [0.5; 16]);
         assert_eq!(status("plugin-test-unit"), Status::Running);
         assert!(unit.events.len() == 1);
         let (mut l, mut r) = ([1.0f32; 16], [1.0f32; 16]);
-        unit.process(&mut l, &mut r);
+        unit.process(&mut l, &mut r, None, 48_000.0);
         assert!(unit.events.is_empty(), "nothing moved, nothing sent");
         assert_eq!(r, [0.5; 16]);
 
         late.store(true, Ordering::Relaxed);
         let (mut l, mut r) = ([1.0f32; 16], [1.0f32; 16]);
-        unit.process(&mut l, &mut r);
+        unit.process(&mut l, &mut r, None, 48_000.0);
         assert_eq!(l, [1.0; 16], "dry");
         assert_eq!(status("plugin-test-unit"), Status::Late);
         stopped.store(true, Ordering::Relaxed);
-        unit.process(&mut l, &mut r);
+        unit.process(&mut l, &mut r, None, 48_000.0);
         assert_eq!(status("plugin-test-unit"), Status::Stopped);
         remove("plugin-test-unit");
     }

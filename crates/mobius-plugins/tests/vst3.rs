@@ -4,7 +4,7 @@
 //! bundle with two plug-ins in it, audio with a sample-timed parameter change, the delay a plug-in reports, state
 //! save and restore, and an instrument playing the notes it is sent.
 
-use mobius_plugin_link::{scan_all, scan_file, Event, Found, Outcome, Plugin};
+use mobius_plugin_link::{scan_all, scan_file, Event, Transport, Found, Outcome, Plugin};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use std::time::Duration;
@@ -113,11 +113,43 @@ fn state_is_saved_and_restored() {
     assert!((left[0] - 0.25).abs() < 1e-6, "restored Volume: {}", left[0]);
 }
 
+#[cfg(windows)]
 #[test]
-fn its_window_is_not_offered_yet() {
+fn its_own_window_opens_and_a_knob_turned_in_it_reaches_the_host() {
+    use mobius_plugin_link::Note;
     let mut plugin = start("Mobius Test Gain");
-    let err = plugin.show("Mobius Test Gain").expect_err("no window yet");
-    assert!(err.contains("aren't open"), "{err}");
+    let (tx, notes) = std::sync::mpsc::channel();
+    plugin.listen(move |note| {
+        let _ = tx.send(note);
+    });
+    let mut audio = plugin.take_audio().unwrap();
+    audio.wait = Duration::from_secs(2);
+    plugin.show("Mobius Test Gain").expect("its window opens");
+    // Put in Mobius's window, the test view turns Volume to 0.125, as a person turning its knob would.
+    let note = notes.recv_timeout(Duration::from_secs(5)).expect("the change is told");
+    assert_eq!(note, Note::Param { id: 0, value: 0.125 });
+    let (outcome, left, _) = run(&mut audio, 1.0, 64, &[]);
+    assert_eq!(outcome, Outcome::Done);
+    assert!((left[0] - 0.25).abs() < 1e-6, "Volume from the window: {}", left[0]);
+    plugin.show("Mobius Test Gain").expect("it comes to the front");
+    plugin.hide().expect("it closes");
+    plugin.show("Mobius Test Gain").expect("it opens again");
+    plugin.hide().expect("it closes again");
+}
+
+#[cfg(not(windows))]
+#[test]
+fn its_own_window_opens_on_windows_only_for_now() {
+    let mut plugin = start("Mobius Test Gain");
+    let err = plugin.show("Mobius Test Gain").expect_err("not here yet");
+    assert!(err.contains("on Windows"), "{err}");
+}
+
+#[test]
+fn an_instrument_without_a_window_says_so() {
+    let mut plugin = start("Mobius Test Tone");
+    let err = plugin.show("Mobius Test Tone").expect_err("it has no window");
+    assert!(err.contains("no window"), "{err}");
 }
 
 #[test]
@@ -136,4 +168,19 @@ fn an_instrument_plays_the_notes_it_is_sent() {
     let off = Event::NoteOff { time: 0, channel: 0, key: 69, velocity: 0.0 };
     let (_, left, _) = run(&mut audio, 0.0, 128, &[off]);
     assert!(left.iter().all(|&s| s == 0.0), "the note off ends it");
+}
+
+#[test]
+fn an_instrument_is_told_the_songs_tempo_and_beat() {
+    let mut plugin = start("Mobius Test Tone");
+    let mut audio = plugin.take_audio().unwrap();
+    audio.wait = Duration::from_secs(2);
+    audio.set_transport(Some(Transport { tempo: 132.0, beat: 9.5, playing: true, signature: (3, 4) }));
+    let (_, left, right) = run(&mut audio, 0.0, 64, &[]);
+    assert!((left[0] - 0.0095).abs() < 1e-6, "the beat: {}", left[0] * 1000.0);
+    assert!((right[0] - 0.132).abs() < 1e-6, "the tempo: {}", right[0] * 1000.0);
+    // Stopped, it is told so.
+    audio.set_transport(Some(Transport { tempo: 132.0, beat: 9.5, playing: false, signature: (3, 4) }));
+    let (_, left, _) = run(&mut audio, 0.0, 64, &[]);
+    assert!(left.iter().all(|&s| s == 0.0));
 }

@@ -433,6 +433,138 @@ impl IComponentHandlerTrait for Handler {
     }
 }
 
+/// Where the song is, as VST3 gives it to a plug-in with each block: the engine's transport, or (with none) 120
+/// beats a minute in 4/4, stopped, counting from when the plug-in started.
+fn fill_context(context: &mut ProcessContext, transport: Option<mobius_plugin_link::Transport>, steady: i64, rate: f64) {
+    use ProcessContext_::StatesAndFlags_::*;
+    let t = transport.unwrap_or(mobius_plugin_link::Transport { tempo: 120.0, beat: steady as f64 / rate * 2.0, playing: false, signature: (4, 4) });
+    let (num, den) = t.time_signature();
+    let (bar_start, _) = t.bar();
+    context.tempo = t.tempo;
+    context.timeSigNumerator = i32::from(num);
+    context.timeSigDenominator = i32::from(den);
+    context.projectTimeMusic = t.beat;
+    context.barPositionMusic = bar_start;
+    context.projectTimeSamples = (t.seconds() * rate).round() as i64;
+    context.continousTimeSamples = steady;
+    context.state = kTempoValid as u32 | kTimeSigValid as u32 | kProjectTimeMusicValid as u32 | kBarPositionValid as u32 | kContTimeValid as u32;
+    if t.playing {
+        context.state |= kPlaying as u32;
+    }
+}
+
+// ---- The plug-in's own window ----
+
+/// Where the plug-in asks its window to be resized; the main loop follows it.
+struct PlugFrame {
+    asked: std::rc::Rc<Cell<Option<ViewRect>>>,
+}
+
+impl Class for PlugFrame {
+    type Interfaces = (IPlugFrame,);
+}
+
+impl IPlugFrameTrait for PlugFrame {
+    unsafe fn resizeView(&self, _view: *mut IPlugView, size: *mut ViewRect) -> tresult {
+        if size.is_null() {
+            return kInvalidArgument;
+        }
+        self.asked.set(Some(unsafe { *size }));
+        kResultOk
+    }
+}
+
+/// The plug-in's editor (its `IPlugView`), embedded in a window this process makes. Only on Windows for now: Linux
+/// needs the host's run loop (`IRunLoop`) for X11 embedding.
+struct Window {
+    view: ComPtr<IPlugView>,
+    #[cfg(windows)]
+    frame: crate::editor::frame::Frame,
+    asked: std::rc::Rc<Cell<Option<ViewRect>>>,
+    _plug_frame: ComPtr<IPlugFrame>,
+}
+
+#[cfg(windows)]
+fn width_height(r: &ViewRect) -> (u32, u32) {
+    ((r.right - r.left).max(1) as u32, (r.bottom - r.top).max(1) as u32)
+}
+
+impl Window {
+    /// Opens the plug-in's editor in a window titled `title`.
+    fn open(controller: &ComPtr<IEditController>, title: &str) -> Result<Window, String> {
+        let view = unsafe { ComPtr::<IPlugView>::from_raw(controller.createView(c"editor".as_ptr())) }.ok_or("This plug-in has no window of its own.")?;
+        let asked = std::rc::Rc::new(Cell::new(None));
+        let plug_frame = ComWrapper::new(PlugFrame { asked: asked.clone() }).to_com_ptr::<IPlugFrame>().ok_or("No window frame.")?;
+        #[cfg(not(windows))]
+        {
+            let _ = (title, view, plug_frame, asked);
+            Err("This plug-in's window can only open inside Mobius on Windows for now.".into())
+        }
+        #[cfg(windows)]
+        {
+            if unsafe { view.isPlatformTypeSupported(kPlatformTypeHWND) } != kResultTrue {
+                return Err("This plug-in's window can't open on this computer.".into());
+            }
+            let mut rect = ViewRect { left: 0, top: 0, right: 800, bottom: 600 };
+            unsafe { view.getSize(&mut rect) };
+            let (width, height) = width_height(&rect);
+            let frame = crate::editor::frame::Frame::new(title, width, height, unsafe { view.canResize() } == kResultTrue)?;
+            unsafe { view.setFrame(plug_frame.as_ptr()) };
+            if unsafe { view.attached(frame.hwnd(), kPlatformTypeHWND) } != kResultOk {
+                unsafe { view.setFrame(std::ptr::null_mut()) };
+                return Err("The plug-in's window wouldn't open inside Mobius's.".into());
+            }
+            frame.show();
+            Ok(Window { view, frame, asked, _plug_frame: plug_frame })
+        }
+    }
+
+    /// Brings it to the front.
+    fn raise(&self) {
+        #[cfg(windows)]
+        self.frame.show();
+    }
+
+    /// Serves its messages and follows a resize, by the plug-in or the person. Says whether the person closed it.
+    fn serve(&self) -> bool {
+        #[cfg(windows)]
+        {
+            let (closed, resized) = crate::editor::frame::pump();
+            if closed {
+                return true;
+            }
+            if let Some(mut rect) = self.asked.take() {
+                let (width, height) = width_height(&rect);
+                self.frame.resize(width, height);
+                unsafe { self.view.onSize(&mut rect) };
+            } else if let Some((width, height)) = resized
+                && unsafe { self.view.canResize() } == kResultTrue
+            {
+                let mut rect = ViewRect { left: 0, top: 0, right: width as i32, bottom: height as i32 };
+                unsafe { self.view.checkSizeConstraint(&mut rect) };
+                unsafe { self.view.onSize(&mut rect) };
+                if width_height(&rect) != (width, height) {
+                    let (w, h) = width_height(&rect);
+                    self.frame.resize(w, h);
+                }
+            }
+        }
+        #[cfg(not(windows))]
+        let _ = &self.asked;
+        false
+    }
+}
+
+impl Drop for Window {
+    fn drop(&mut self) {
+        // The plug-in's view goes before the window it sits in (the frame drops after `view`).
+        unsafe {
+            self.view.removed();
+            self.view.setFrame(std::ptr::null_mut());
+        }
+    }
+}
+
 // ---- Running one plug-in ----
 
 fn say(reply: &Reply) {
@@ -664,10 +796,6 @@ pub fn run(path: &Path, id: &str, block_path: &Path, rate: f64) -> Result<(), St
             let mut link_events = Vec::with_capacity(mobius_plugin_link::MAX_EVENTS);
             let mut context: ProcessContext = unsafe { std::mem::zeroed() };
             context.sampleRate = rate;
-            context.tempo = 120.0;
-            context.timeSigNumerator = 4;
-            context.timeSigDenominator = 4;
-            context.state = ProcessContext_::StatesAndFlags_::kPlaying as u32 | ProcessContext_::StatesAndFlags_::kTempoValid as u32;
             let mut last = block.seq_out();
             let mut steady: i64 = 0;
             let mut idle = 0u32;
@@ -731,8 +859,7 @@ pub fn run(path: &Path, id: &str, block_path: &Path, rate: f64) -> Result<(), St
                 let mut out_bus: AudioBusBuffers = unsafe { std::mem::zeroed() };
                 out_bus.numChannels = 2;
                 out_bus.__field0.channelBuffers32 = out_ptrs.as_mut_ptr();
-                context.projectTimeSamples = steady;
-                context.continousTimeSamples = steady;
+                fill_context(&mut context, block.transport(), steady, rate);
                 let mut data = ProcessData {
                     processMode: ProcessModes_::kRealtime as int32,
                     symbolicSampleSize: SymbolicSampleSizes_::kSample32 as int32,
@@ -760,9 +887,14 @@ pub fn run(path: &Path, id: &str, block_path: &Path, rate: f64) -> Result<(), St
             unsafe { processor.setProcessing(0) };
         });
 
+        let mut window: Option<Window> = None;
         loop {
             if quit.load(Ordering::Acquire) {
                 break;
+            }
+            if window.as_ref().is_some_and(Window::serve) {
+                window = None;
+                tell(&Note::Closed);
             }
             // Edits from the plug-in's window: to the processor, and the last value of each to the engine.
             let mut last: Vec<(u32, f64)> = Vec::new();
@@ -779,7 +911,8 @@ pub fn run(path: &Path, id: &str, block_path: &Path, rate: f64) -> Result<(), St
             if handler.restart.swap(false, Ordering::AcqRel) {
                 tell(&Note::Dirty);
             }
-            match commands.recv_timeout(Duration::from_millis(15)) {
+            let wait = if window.is_some() { Duration::from_millis(4) } else { Duration::from_millis(15) };
+            match commands.recv_timeout(wait) {
                 Ok(Some(Control::Quit)) | Ok(None) | Err(RecvTimeoutError::Disconnected) => break,
                 Err(RecvTimeoutError::Timeout) => {}
                 Ok(Some(Control::Save)) => say(&match save(&component, &controller) {
@@ -794,10 +927,26 @@ pub fn run(path: &Path, id: &str, block_path: &Path, rate: f64) -> Result<(), St
                         Err(e) => reply(false, Some(e), None),
                     },
                 }),
-                Ok(Some(Control::Show { .. })) => say(&reply(false, Some("VST3 plug-in windows aren't open in Mobius yet.".into()), None)),
-                Ok(Some(Control::Hide)) => say(&reply(true, None, None)),
+                Ok(Some(Control::Show { title })) => say(&match &window {
+                    Some(open) => {
+                        open.raise();
+                        reply(true, None, None)
+                    }
+                    None => match Window::open(&controller, &title) {
+                        Ok(opened) => {
+                            window = Some(opened);
+                            reply(true, None, None)
+                        }
+                        Err(e) => reply(false, Some(e), None),
+                    },
+                }),
+                Ok(Some(Control::Hide)) => {
+                    window = None;
+                    say(&reply(true, None, None));
+                }
             }
         }
+        drop(window);
         quit.store(true, Ordering::Release);
         let _ = audio.join();
     });
