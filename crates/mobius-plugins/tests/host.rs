@@ -3,7 +3,7 @@
 //! host every plug-in. Covered: scanning, processing with sample-timed parameter changes, state save and restore, a
 //! crash (the caller plays on, and the device reads as stopped) and a slow block (silence, not a stall).
 
-use mobius_plugin_link::{scan_all, scan_file, Event, Note, Outcome, Plugin};
+use mobius_plugin_link::{scan_all, scan_file, Event, Transport, Note, Outcome, Plugin};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
@@ -215,4 +215,19 @@ fn an_instrument_plays_the_notes_it_is_sent_and_stops_on_their_note_offs() {
     let off = Event::NoteOff { time: 0, channel: 0, key: 69, velocity: 0.0 };
     let (_, left, _) = run(&mut audio, 0.0, 128, &[off]);
     assert!(left.iter().all(|&s| s == 0.0), "the note off ends it");
+}
+
+#[test]
+fn an_instrument_is_told_the_songs_tempo_and_beat() {
+    let mut plugin = Plugin::start(program(), test_synth(), "com.mobiusworkspace.test-synth", RATE, 256).expect("the test synth starts");
+    let mut audio = plugin.take_audio().unwrap();
+    audio.wait = Duration::from_secs(2);
+    audio.set_transport(Some(Transport { tempo: 132.0, beat: 9.5, playing: true, signature: (3, 4) }));
+    let (_, left, right) = run(&mut audio, 0.0, 64, &[]);
+    assert!((left[0] - 0.0095).abs() < 1e-6, "the beat: {}", left[0] * 1000.0);
+    assert!((right[0] - 0.132).abs() < 1e-6, "the tempo: {}", right[0] * 1000.0);
+    // Stopped, it is told so.
+    audio.set_transport(Some(Transport { tempo: 132.0, beat: 9.5, playing: false, signature: (3, 4) }));
+    let (_, left, _) = run(&mut audio, 0.0, 64, &[]);
+    assert!(left.iter().all(|&s| s == 0.0));
 }

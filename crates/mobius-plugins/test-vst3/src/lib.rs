@@ -1,19 +1,21 @@
 //! A VST3 plug-in for testing `mobius-plugins`, adapted from the vst3 crate's gain example (MIT or Apache-2.0, by
 //! Micah Johnston; see LICENSE-MIT-vst3-rs). Two classes in one file:
 //!
-//! - **Mobius Test Gain** (an effect): multiplies stereo audio by twice its Volume (0 to 1, so 0.5 leaves it as it
+//! - **Mobius Test Gain** (an effect, with a window that turns Volume to 0.125 when opened): multiplies stereo audio by twice its Volume (0 to 1, so 0.5 leaves it as it
 //!   is), each change landing on its own sample, and saves Volume in its state.
-//! - **Mobius Test Tone** (an instrument): while a note is held, both channels are its velocity; otherwise silence.
+//! - **Mobius Test Tone** (an instrument): while a note is held, both channels are its velocity; with none held while the
+//!   song plays, the left is the beat over 1000 and the right the tempo over 1000; otherwise silence.
 #![allow(non_upper_case_globals, non_snake_case, clippy::missing_safety_doc)]
 // The SDK's enum constants are i32 on Windows and u32 elsewhere, so casts that change nothing on one system are needed on
 // the other.
 #![allow(clippy::unnecessary_cast)]
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
 use std::ffi::{CString, c_char, c_void};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::{ptr, slice};
-use vst3::{Class, ComRef, ComWrapper, Steinberg::Vst::*, Steinberg::*, uid};
+use vst3::{Class, ComPtr, ComRef, ComWrapper, Steinberg::Vst::*, Steinberg::*, uid};
 
 fn copy_cstring(src: &str, dst: &mut [c_char]) {
     let c = CString::new(src).unwrap_or_default();
@@ -227,6 +229,15 @@ impl IAudioProcessorTrait for Processor {
             let v = self.held.get().map_or(0.0, |(_, v)| v);
             left[from..].fill(v);
             right[from..].fill(v);
+            // With no note held while the song plays, it says where the song is: the beat over 1000 on the left, the
+            // tempo over 1000 on the right, so a test can read the context it was given.
+            if let Some(c) = unsafe { data.processContext.as_ref() }
+                && self.held.get().is_none()
+                && c.state & ProcessContext_::StatesAndFlags_::kPlaying as u32 != 0
+            {
+                left.fill((c.projectTimeMusic / 1000.0) as f32);
+                right.fill((c.tempo / 1000.0) as f32);
+            }
             return kResultOk;
         }
         if data.numInputs < 1 {
@@ -260,10 +271,79 @@ impl IProcessContextRequirementsTrait for Processor {
     }
 }
 
-/// The controller: the effect has Volume, the instrument has none.
+/// The controller: the effect has Volume and a window, the instrument has neither.
 struct Controller {
     tone: bool,
-    volume: Cell<f64>,
+    volume: Rc<Cell<f64>>,
+    handler: Rc<RefCell<Option<ComPtr<IComponentHandler>>>>,
+}
+
+/// The effect's window. It draws nothing: when it is put in the host's window it turns Volume to 0.125, as a person
+/// turning its knob would, so a test sees the edit reach the host. Its size is 400 by 300.
+struct View {
+    volume: Rc<Cell<f64>>,
+    handler: Rc<RefCell<Option<ComPtr<IComponentHandler>>>>,
+    attached: Cell<bool>,
+}
+
+impl Class for View {
+    type Interfaces = (IPlugView,);
+}
+
+impl IPlugViewTrait for View {
+    unsafe fn isPlatformTypeSupported(&self, r#type: FIDString) -> tresult {
+        let wanted = unsafe { std::ffi::CStr::from_ptr(r#type) };
+        if wanted.to_bytes() == b"HWND" || wanted.to_bytes() == b"X11EmbedWindowID" { kResultTrue } else { kResultFalse }
+    }
+    unsafe fn attached(&self, parent: *mut c_void, _type: FIDString) -> tresult {
+        if parent.is_null() || self.attached.replace(true) {
+            return kResultFalse;
+        }
+        self.volume.set(0.125);
+        if let Some(handler) = self.handler.borrow().as_ref() {
+            unsafe {
+                handler.beginEdit(0);
+                handler.performEdit(0, 0.125);
+                handler.endEdit(0);
+            }
+        }
+        kResultOk
+    }
+    unsafe fn removed(&self) -> tresult {
+        self.attached.set(false);
+        kResultOk
+    }
+    unsafe fn onWheel(&self, _distance: f32) -> tresult {
+        kResultFalse
+    }
+    unsafe fn onKeyDown(&self, _key: char16, _code: int16, _modifiers: int16) -> tresult {
+        kResultFalse
+    }
+    unsafe fn onKeyUp(&self, _key: char16, _code: int16, _modifiers: int16) -> tresult {
+        kResultFalse
+    }
+    unsafe fn getSize(&self, size: *mut ViewRect) -> tresult {
+        if size.is_null() {
+            return kInvalidArgument;
+        }
+        unsafe { *size = ViewRect { left: 0, top: 0, right: 400, bottom: 300 } };
+        kResultOk
+    }
+    unsafe fn onSize(&self, _size: *mut ViewRect) -> tresult {
+        kResultOk
+    }
+    unsafe fn onFocus(&self, _state: TBool) -> tresult {
+        kResultOk
+    }
+    unsafe fn setFrame(&self, _frame: *mut IPlugFrame) -> tresult {
+        kResultOk
+    }
+    unsafe fn canResize(&self) -> tresult {
+        kResultFalse
+    }
+    unsafe fn checkSizeConstraint(&self, _rect: *mut ViewRect) -> tresult {
+        kResultOk
+    }
 }
 
 impl Class for Controller {
@@ -336,11 +416,16 @@ impl IEditControllerTrait for Controller {
         self.volume.set(value);
         kResultOk
     }
-    unsafe fn setComponentHandler(&self, _handler: *mut IComponentHandler) -> tresult {
+    unsafe fn setComponentHandler(&self, handler: *mut IComponentHandler) -> tresult {
+        *self.handler.borrow_mut() = unsafe { ComRef::from_raw(handler) }.map(|h| h.to_com_ptr());
         kResultOk
     }
-    unsafe fn createView(&self, _name: *const c_char) -> *mut IPlugView {
-        ptr::null_mut()
+    unsafe fn createView(&self, name: *const c_char) -> *mut IPlugView {
+        if self.tone || name.is_null() || unsafe { std::ffi::CStr::from_ptr(name) }.to_bytes() != b"editor" {
+            return ptr::null_mut();
+        }
+        let view = View { volume: self.volume.clone(), handler: self.handler.clone(), attached: Cell::new(false) };
+        ComWrapper::new(view).to_com_ptr::<IPlugView>().map_or(ptr::null_mut(), ComPtr::into_raw)
     }
 }
 
@@ -385,7 +470,7 @@ impl IPluginFactoryTrait for Factory {
         let made = if cid == GAIN_CID || cid == TONE_CID {
             ComWrapper::new(Processor { tone, volume: AtomicU64::new(0.5f64.to_bits()), held: Cell::new(None) }).to_com_ptr::<FUnknown>()
         } else if cid == GAIN_CTRL_CID || cid == TONE_CTRL_CID {
-            ComWrapper::new(Controller { tone, volume: Cell::new(0.5) }).to_com_ptr::<FUnknown>()
+            ComWrapper::new(Controller { tone, volume: Rc::new(Cell::new(0.5)), handler: Rc::new(RefCell::new(None)) }).to_com_ptr::<FUnknown>()
         } else {
             None
         };

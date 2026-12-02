@@ -14,7 +14,9 @@ use clack_extensions::params::{
 use clack_extensions::state::{HostState, HostStateImpl, PluginState};
 use clack_host::events::spaces::CoreEventSpace;
 use clack_host::events::Match;
-use clack_host::events::event_types::{NoteOffEvent, NoteOnEvent, ParamValueEvent};
+use clack_host::events::event_types::{NoteOffEvent, NoteOnEvent, ParamValueEvent, TransportEvent, TransportFlags};
+use clack_host::events::{EventFlags, EventHeader};
+use clack_host::utils::BeatTime;
 use clack_host::prelude::*;
 use mobius_plugin_link::block::Block;
 use mobius_plugin_link::{Control, Event, Hello, Note, Param, Reply, CHANNELS};
@@ -316,6 +318,7 @@ pub fn run(bundle: &Path, id: &str, block_path: &Path, rate: f64) -> Result<(), 
                     }
                 }
                 out_events.clear();
+                let transport = block.transport().map(clap_transport);
                 let [in_l, in_r] = input.as_mut_slice() else { break };
                 let in_port = AudioPortBuffer {
                     latency: 0,
@@ -334,7 +337,7 @@ pub fn run(bundle: &Path, id: &str, block_path: &Path, rate: f64) -> Result<(), 
                     &InputEvents::from_buffer(&clap_events),
                     &mut OutputEvents::from_buffer(&mut out_events),
                     Some(steady),
-                    None,
+                    transport.as_ref(),
                 );
                 steady += frames as u64;
                 if result.is_err() {
@@ -441,5 +444,31 @@ fn hand_over(events: &EventBuffer, changed: &std::sync::mpsc::SyncSender<(u32, f
         {
             let _ = changed.try_send((id.get(), event.value()));
         }
+    }
+}
+
+/// Where the song is, as CLAP gives it to a plug-in with each block.
+fn clap_transport(t: mobius_plugin_link::Transport) -> TransportEvent {
+    let (num, den) = t.time_signature();
+    let (bar_start, bar_number) = t.bar();
+    let mut flags = TransportFlags::HAS_TEMPO | TransportFlags::HAS_BEATS_TIMELINE | TransportFlags::HAS_SECONDS_TIMELINE | TransportFlags::HAS_TIME_SIGNATURE;
+    if t.playing {
+        flags |= TransportFlags::IS_PLAYING;
+    }
+    TransportEvent {
+        header: EventHeader::new_core(0, EventFlags::empty()),
+        flags,
+        song_pos_beats: BeatTime::from_float(t.beat),
+        song_pos_seconds: clack_host::utils::SecondsTime::from_float(t.seconds()),
+        tempo: t.tempo,
+        tempo_inc: 0.0,
+        loop_start_beats: BeatTime::from_float(0.0),
+        loop_end_beats: BeatTime::from_float(0.0),
+        loop_start_seconds: clack_host::utils::SecondsTime::from_float(0.0),
+        loop_end_seconds: clack_host::utils::SecondsTime::from_float(0.0),
+        bar_start: BeatTime::from_float(bar_start),
+        bar_number,
+        time_signature_numerator: num,
+        time_signature_denominator: den,
     }
 }

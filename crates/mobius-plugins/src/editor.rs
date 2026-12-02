@@ -158,7 +158,7 @@ impl Editor {
 /// The window a plug-in is embedded in, on Windows.
 #[cfg(windows)]
 #[allow(unsafe_code)]
-mod frame {
+pub mod frame {
     use std::cell::Cell;
     use std::ffi::c_void;
     use std::ptr::{null, null_mut};

@@ -17,6 +17,10 @@
 //! | 20 | `seq_out` (atomic, host) |
 //! | 24 | frames in this block |
 //! | 28 | events in this block |
+//! | 32 | transport: tempo in beats a minute (f64; 0 when the engine gives none) |
+//! | 40 | transport: the song's beat at the block's first sample (f64) |
+//! | 48 | transport: flags (1 the song is playing) |
+//! | 52 | transport: time signature numerator, then denominator (u16 each; 0 for unknown) |
 //! | 64 | input, then output: `channels × max_frames` f32 each, channel after channel |
 //! | then | events: [`MAX_EVENTS`] × 24 bytes |
 #![allow(unsafe_code)]
@@ -34,6 +38,43 @@ const SEQ_OUT: usize = 20;
 const FRAMES: usize = 24;
 const EVENTS: usize = 28;
 const EVENT_SIZE: usize = 24;
+const TEMPO: usize = 32;
+const BEAT: usize = 40;
+const FLAGS: usize = 48;
+const SIGNATURE: usize = 52;
+
+/// Where the song is for a block: what a plug-in synced to tempo (a delay, an arpeggiator, an LFO) follows.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Transport {
+    /// Beats a minute.
+    pub tempo: f64,
+    /// The song's beat (a quarter note) at the block's first sample, from 0 at the song's start.
+    pub beat: f64,
+    /// Whether the song is playing; when stopped, the beat is where it rests.
+    pub playing: bool,
+    /// The time signature, as (beats in a bar, the note one beat is: 4 for a quarter).
+    pub signature: (u16, u16),
+}
+
+impl Transport {
+    /// The time signature, 4/4 when unknown.
+    pub fn time_signature(&self) -> (u16, u16) {
+        if self.signature.0 == 0 || self.signature.1 == 0 { (4, 4) } else { self.signature }
+    }
+
+    /// The beat the current bar starts on, and its number from 0.
+    pub fn bar(&self) -> (f64, i32) {
+        let (num, den) = self.time_signature();
+        let length = f64::from(num) * 4.0 / f64::from(den);
+        let number = (self.beat / length).floor();
+        (number * length, number as i32)
+    }
+
+    /// Seconds from the song's start to the beat, at this tempo.
+    pub fn seconds(&self) -> f64 {
+        self.beat * 60.0 / self.tempo
+    }
+}
 /// The most events one block carries; more are dropped (and counted by the caller).
 pub const MAX_EVENTS: usize = 512;
 /// Every plug-in is hosted in stereo for now: a mono plug-in gets the left channel, a mono output is copied to both.
@@ -212,6 +253,31 @@ impl Block {
         self.write_samples(true, channel, from);
     }
 
+    /// Sets where the song is for the next block, or none (written as a tempo of 0).
+    pub fn set_transport(&mut self, transport: Option<Transport>) {
+        let t = transport.unwrap_or(Transport { tempo: 0.0, beat: 0.0, playing: false, signature: (0, 0) });
+        self.map[TEMPO..TEMPO + 8].copy_from_slice(&t.tempo.to_le_bytes());
+        self.map[BEAT..BEAT + 8].copy_from_slice(&t.beat.to_le_bytes());
+        self.put(FLAGS, u32::from(t.playing));
+        self.put(SIGNATURE, u32::from(t.signature.0) | (u32::from(t.signature.1) << 16));
+    }
+
+    /// Where the song is for this block, when the engine said.
+    pub fn transport(&self) -> Option<Transport> {
+        let f64_at = |at: usize| {
+            let mut b = [0u8; 8];
+            b.copy_from_slice(&self.map[at..at + 8]);
+            f64::from_le_bytes(b)
+        };
+        let tempo = f64_at(TEMPO);
+        let beat = f64_at(BEAT);
+        if !(tempo.is_finite() && tempo > 0.0 && beat.is_finite()) {
+            return None;
+        }
+        let sig = self.get(SIGNATURE);
+        Some(Transport { tempo, beat, playing: self.get(FLAGS) & 1 != 0, signature: ((sig & 0xffff) as u16, (sig >> 16) as u16) })
+    }
+
     fn events_start(&self) -> usize {
         HEADER + 2 * CHANNELS * self.max_frames * 4
     }
@@ -246,6 +312,21 @@ impl Block {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_transport_goes_across_and_none_reads_as_none() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("block");
+        let mut engine = Block::create(&path, 64).unwrap();
+        let host = Block::open(&path).unwrap();
+        assert_eq!(host.transport(), None, "a new block has none");
+        let t = Transport { tempo: 128.0, beat: 17.25, playing: true, signature: (7, 8) };
+        engine.set_transport(Some(t));
+        assert_eq!(host.transport(), Some(t));
+        assert_eq!(t.bar(), (14.0, 4), "bars of 3.5 beats: the fifth starts on beat 14");
+        engine.set_transport(None);
+        assert_eq!(host.transport(), None);
+    }
 
     #[test]
     fn both_sides_see_the_same_block() {

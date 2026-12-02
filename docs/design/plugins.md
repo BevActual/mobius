@@ -90,5 +90,13 @@ builds it (`scripts/package.mjs`), signs it with the core, and installs it besid
    processor and to the song, as a CLAP window's do. Bindings: the `vst3` crate (coupler-rs, MIT OR Apache-2.0).
    Tests: `test-vst3` (an effect and an instrument in one bundle), packed as a real bundle by `tests/vst3.rs` and
    the Browser e2e.
-6. **VST3**, part 2: its own window (`IPlugView` on Windows), the song's tempo and position in its process
-   context, and `IMessage`/`IAttributeList` from the host. Then AU.
+6. **VST3**, part 2 (done): **Open window** opens a VST3 plug-in's editor (`IPlugView`, "editor") embedded in the
+   same window `mobius-plugins` makes for CLAP on Windows; the plug-in resizing itself (`IPlugFrame::resizeView`) and
+   the person resizing the window (`checkSizeConstraint`, `onSize`) are both followed, and closing it tells the
+   engine as a CLAP window does. Elsewhere it says it opens on Windows for now (X11 embedding needs `IRunLoop`).
+   **Tempo and position** for every plug-in, CLAP and VST3: the engine writes the song's tempo, its beat at the
+   block's first sample, whether it plays, and the time signature into the shared block (header bytes 32 to 55; a
+   tempo of 0 means none, so the layout version stays 1). Effects get it from their chain's clock and instruments
+   per 128-sample chunk; a keyboard played with the song stopped sends none. `mobius-plugins` gives it to a CLAP
+   plug-in as its transport event and to a VST3 one as its `ProcessContext` (tempo, project time in beats and
+   samples, bar start, signature, playing). Then AU.

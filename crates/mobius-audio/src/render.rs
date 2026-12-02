@@ -1741,6 +1741,7 @@ impl Renderer {
         let spb = self.clock.seconds_per_beat();
         let (from, to) = (self.sample, self.sample + frames as u64);
         let clock = self.clock.clone();
+        crate::plugin::set_signature(self.bar, self.unit);
         if self.main_auto.is_empty() {
             self.main_volumes[..frames].fill(self.main_volume as f32);
         } else {
@@ -1796,6 +1797,7 @@ impl Renderer {
             lane.scratch[..frames].fill(0.0);
             if let Some(plugin) = lane.plugin.as_mut() {
                 plugin.begin(from);
+                plugin.set_clock(clock.beat(from), clock.beat(from + 1) - clock.beat(from), rate);
             }
             // Voices already sounding, for the whole block.
             for voice in &mut lane.voices {
