@@ -177,7 +177,7 @@ impl Music {
             },
             "pluginStatus" => Ok(self.plugins.status(&arg(0).as_array().into_iter().flatten().filter_map(|v| v.as_str().map(str::to_owned)).collect::<Vec<_>>())),
             "stop" => self.stop(),
-            "record" => self.record(arg(0).as_bool().unwrap_or(false)),
+            "record" => self.record(arg(0).as_bool().unwrap_or(false), arg(1).as_array().map(|ids| ids.iter().filter_map(|v| v.as_str().map(str::to_owned)).collect())),
             "inputs" => Ok(json!({
                 "ok": true,
                 "inputs": mobius_audio::engine::inputs().into_iter().map(|(name, channels)| json!({ "name": name, "channels": channels })).collect::<Vec<_>>(),
@@ -491,8 +491,9 @@ impl Music {
 
     /// Record each armed audio track's input while the song plays (`true`), or end the takes (`false`). A take is
     /// saved as `Samples/Recorded/<track> <n>.wav` beside the song, and `mobius:music-take` says where each goes:
-    /// `{ track, file, start (beat), offset (seconds into the file at that beat), seconds, lost }`.
-    fn record(&self, on: bool) -> Result<Value, String> {
+    /// `{ track, file, start (beat), offset (seconds into the file at that beat), seconds, lost }`. With `only`, just
+    /// those of the armed tracks record (a take into one track's Session slot).
+    fn record(&self, on: bool, only: Option<Vec<String>>) -> Result<Value, String> {
         let engine = self.engine()?;
         if !on {
             let takes = self.end_takes(&engine)?;
@@ -502,7 +503,7 @@ impl Music {
             let song = lock(&self.song);
             let armed = lock(&self.inputs_armed);
             song.as_ref()
-                .map(|s| s.tracks.iter().filter(|t| Song::is_audio(t) && armed.contains(&t.id)).map(|t| (t.id.clone(), t.name.clone().unwrap_or_else(|| "Audio".to_owned()), t.input)).collect())
+                .map(|s| s.tracks.iter().filter(|t| Song::is_audio(t) && armed.contains(&t.id) && only.as_ref().is_none_or(|o| o.contains(&t.id))).map(|t| (t.id.clone(), t.name.clone().unwrap_or_else(|| "Audio".to_owned()), t.input)).collect())
                 .unwrap_or_default()
         };
         if tracks.is_empty() {

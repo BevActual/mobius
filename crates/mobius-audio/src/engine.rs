@@ -837,7 +837,6 @@ pub fn inputs() -> Vec<(String, u16)> {
 
 /// The sound input open: its name, the one asked for (none for the default), how many channels it gives, and the end
 /// that closes it.
-#[cfg_attr(not(any(windows, target_os = "macos")), allow(dead_code))]
 type OpenInput = (String, Option<String>, usize, std::sync::mpsc::Sender<()>);
 
 /// A recorded take: its file, the beat it starts on, and how far into the file that beat is (the time from the
