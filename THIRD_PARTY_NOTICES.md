@@ -48,6 +48,16 @@ into notes); no Basic Pitch code is copied. Source: https://github.com/spotify/b
 Copyright 2022 Spotify AB. Licensed under the Apache License, Version 2.0. The licence text and Basic Pitch's NOTICE are
 beside the model, in `crates/mobius-audio/models/basic-pitch/LICENSE` and `NOTICE`.
 
+## YuNet (Photo's People)
+
+Photo finds faces with YuNet, a small face detector from OpenCV Zoo, built into Mobius as data
+(`crates/mobius-host/models/yunet/face_detection_yunet_2023mar.onnx`, sha256
+8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4). Mobius's own Rust code prepares the picture and reads
+the model's output; no OpenCV code is copied. Source: https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet
+
+Copyright (c) 2020 Shiqi Yu. Licensed under the MIT License; the text is beside the model, in
+`crates/mobius-host/models/yunet/LICENSE`.
+
 ## acestep.cpp's MP3 encoder (Music's MP3 export)
 
 Music's MP3 export is Mobius's own Rust port of the MPEG-1 Layer III encoder in acestep.cpp (`mp3/mp3enc*.h`, commit

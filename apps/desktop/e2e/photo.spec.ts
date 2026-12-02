@@ -619,3 +619,43 @@ test("Save as filter keeps an adjustment's look in Filters, under Yours, to set 
   expect(fs.existsSync(path.join(presets, 'Golden.json'))).toBe(false);
   expect(fs.readFileSync(path.join(album(), 'coastline.png'))).toEqual(PNG);
 });
+
+test('People: faces are looked for on this computer, named from the foot, kept beside the photo, and choose what the album shows', async () => {
+  // Another photo where a face was found before, still unnamed, and one already named on a third.
+  fs.writeFileSync(path.join(album(), 'harbour.png'), PNG);
+  fs.writeFileSync(path.join(album(), 'harbour.png.edits.json'), JSON.stringify({ version: 1, adjustments: [], people: [{ name: '', x: 0.25, y: 0.25, w: 0.5, h: 0.5 }] }));
+  fs.writeFileSync(path.join(album(), 'tram.png'), PNG);
+  fs.writeFileSync(path.join(album(), 'tram.png.edits.json'), JSON.stringify({ version: 1, adjustments: [], people: [{ name: 'Ana Silva', x: 0.1, y: 0.1, w: 0.3, h: 0.3 }] }));
+  await start();
+  const read = (name: string) => { const f = path.join(album(), `${name}.edits.json`); return fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) as { people?: { name: string }[]; adjustments: unknown[] } : null; };
+  await shell().getByRole('img', { name: 'The photo with edits' }).click();
+  // The first time, opening People looks for faces with the built-in model: a plain picture has none, and that is kept.
+  await shell().getByRole('button', { name: 'People', exact: true }).click();
+  const box = shell().getByRole('dialog', { name: 'People' });
+  await expect(box.getByRole('status')).toHaveText('No faces found in this photo.', { timeout: 30_000 });
+  await expect.poll(() => read('coastline.png')?.people).toEqual([]);
+  await shell().keyboard.press('Escape');
+  // The next photo's face is named; a name from another photo is offered as it is typed.
+  await shell().getByRole('button', { name: 'Next photo' }).click();
+  await shell().getByRole('button', { name: 'People', exact: true }).click();
+  await expect(box.locator('#photo-people-known option[value="Ana Silva"]')).toHaveCount(1);
+  await box.getByRole('combobox', { name: 'Face 1 name' }).fill('Ana  Silva');
+  await box.getByRole('combobox', { name: 'Face 1 name' }).press('Enter');
+  await expect.poll(() => read('harbour.png')?.people).toEqual([{ name: 'Ana Silva', x: 0.25, y: 0.25, w: 0.5, h: 0.5 }]);
+  await shell().keyboard.press('Escape');
+  await expect(shell().getByRole('button', { name: 'People: Ana Silva' })).toBeVisible();
+  await expect(shell().getByRole('status').filter({ hasText: 'No edits' })).toBeVisible();
+  // In the grid, Person shows only the photos with them.
+  await shell().keyboard.press('Escape');
+  const grid = shell().getByRole('list', { name: 'Photos in Lisbon' });
+  await shell().getByRole('combobox', { name: 'Person' }).click();
+  await shell().getByRole('option', { name: 'Ana Silva (2)', exact: true }).click();
+  await expect(grid.getByRole('button', { name: /harbour|tram/ })).toHaveCount(2);
+  await expect(grid.getByRole('button', { name: /coastline/ })).toHaveCount(0);
+  // A wrong face is taken away.
+  await grid.getByRole('button', { name: /tram/ }).dblclick();
+  await shell().getByRole('button', { name: 'People: Ana Silva' }).click();
+  await box.getByRole('button', { name: 'Face 1 is not a face' }).click();
+  await expect.poll(() => read('tram.png')?.people).toEqual([]);
+  expect(fs.readFileSync(path.join(album(), 'harbour.png'))).toEqual(PNG);
+});

@@ -494,6 +494,7 @@ export function createTauriBridge(): MobiusBridge {
       fill: (picture, mask, marked, prompt) => call('photos', 'fill', [picture, mask, marked, prompt], () => ({ ok: false as const, message: 'Photo is not available.' })),
       addLayer: (album, name, data) => call('photos', 'addLayer', [album, name, data], () => ({ ok: false as const, message: 'Photo is not available.' })),
       deleteLayer: (path) => call('photos', 'deleteLayer', [path], () => ({ ok: false as const, message: 'Photo is not available.' })),
+      faces: (rgb, width, height) => call('photos', 'faces', [rgb, width, height], () => ({ ok: false as const, message: 'Photo is not available.' })),
       presets: () => call('photos', 'presets', [], () => ({ ok: false as const, message: 'Photo is not available.' })),
       savePreset: (text) => call('photos', 'savePreset', [text], () => ({ ok: false as const, message: 'Photo is not available.' })),
       removePreset: (file) => call('photos', 'removePreset', [file], () => ({ ok: false as const, message: 'Photo is not available.' })),

@@ -222,11 +222,12 @@ fn with_adjustment(existing: Option<&str>, given: &Value) -> Res<String> {
     let geometry = raw.get("geometry").filter(|g| g.is_object()).map(|g| format!(",\n  \"geometry\": {g}")).unwrap_or_default();
     let list_of = |key: &str| raw.get(key).and_then(Value::as_array).filter(|s| !s.is_empty()).map(|s| format!(",\n  \"{key}\": [\n{}\n  ]", s.iter().map(|p| format!("    {p}")).collect::<Vec<_>>().join(",\n"))).unwrap_or_default();
     let (retouch, images) = (list_of("retouch"), list_of("images"));
-    // The photo's stars, flag and keywords stay as they were.
+    // The photo's stars, flag, keywords and people stay as they were.
     let keywords = Some(keywords_of(&raw)).filter(|k| !k.is_empty()).map(|k| format!(",\n  \"keywords\": {}", json!(k))).unwrap_or_default();
+    let people = raw.get("people").and_then(Value::as_array).map(|list| format!(",\n  \"people\": [{}]", list.iter().map(|p| format!("\n    {p}")).collect::<Vec<_>>().join(",") + if list.is_empty() { "" } else { "\n  " })).unwrap_or_default();
     let rating = raw.get("rating").and_then(Value::as_u64).filter(|r| (1..=5).contains(r)).map(|r| format!(",\n  \"rating\": {r}")).unwrap_or_default();
     let flag = raw.get("flag").and_then(Value::as_str).filter(|f| matches!(*f, "pick" | "reject")).map(|f| format!(",\n  \"flag\": \"{f}\"")).unwrap_or_default();
-    Ok(format!("{{\n  \"version\": 1,\n  \"adjustments\": [{lines}]{geometry}{retouch}{images}{rating}{flag}{keywords}\n}}\n"))
+    Ok(format!("{{\n  \"version\": 1,\n  \"adjustments\": [{lines}]{geometry}{retouch}{images}{rating}{flag}{keywords}{people}\n}}\n"))
 }
 
 /// From a photo's edits file: whether it changes the picture (adjustments, a crop or turn, spots, placed pictures), its
@@ -250,6 +251,18 @@ fn marks_of(text: Option<&str>) -> (bool, u64, Option<&'static str>, Vec<String>
         _ => None,
     };
     (edited, rating, flag, keywords_of(&raw))
+}
+
+/// The names of the people in a photo (faces named in Photo's People), each once whatever its case.
+fn people_of(raw: &Value) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for face in raw.get("people").and_then(Value::as_array).into_iter().flatten().take(100) {
+        let name: String = face.get("name").and_then(Value::as_str).unwrap_or_default().split_whitespace().collect::<Vec<_>>().join(" ").chars().take(60).collect();
+        if !name.is_empty() && !out.iter().any(|x| x.to_lowercase() == name.to_lowercase()) {
+            out.push(name);
+        }
+    }
+    out
 }
 
 /// A photo's keywords as Photo keeps them: trimmed, spaces joined, at most 40 characters, each once whatever its case,
@@ -314,6 +327,7 @@ impl Photos {
                 count += 1;
                 let edits = fs::read_to_string(dir.path().join(format!("{name}{EDITS_SUFFIX}"))).ok();
                 let (edited, rating, flag, keywords) = marks_of(edits.as_deref());
+                let people = edits.as_deref().and_then(|t| serde_json::from_str::<Value>(t).ok()).map(|raw| people_of(&raw)).unwrap_or_default();
                 let mut photo = json!({ "path": path, "name": name, "modified": modified_ms(&f.path()), "edited": edited });
                 if rating > 0 {
                     photo["rating"] = json!(rating);
@@ -323,6 +337,9 @@ impl Photos {
                 }
                 if !keywords.is_empty() {
                     photo["keywords"] = json!(keywords);
+                }
+                if !people.is_empty() {
+                    photo["people"] = json!(people);
                 }
                 photos.push(photo);
             }
@@ -897,6 +914,23 @@ mod tests {
         photos.save_edits("Lisbon/a.png", r#"{"version":1,"adjustments":[],"rating":5}"#, None).unwrap();
         let a = &photos.albums().unwrap()[0]["photos"][0];
         assert_eq!((a["edited"].as_bool(), a["rating"].as_u64(), a.get("flag")), (Some(false), Some(5), None));
+    }
+
+    #[test]
+    fn people_named_in_a_photo_are_listed_once_each_kept_by_a_look_and_are_not_edits() {
+        let dir = tempfile::tempdir().unwrap();
+        let photos = Photos::new(dir.path());
+        photos.create_album("Lisbon").unwrap();
+        fs::write(dir.path().join("photos/Lisbon/a.png"), b"x").unwrap();
+        let text = r#"{"version":1,"adjustments":[],"people":[{"name":"Ana  Silva","x":0.1,"y":0.1,"w":0.2,"h":0.3},{"name":"","x":0.5,"y":0.1,"w":0.2,"h":0.3},{"name":"ana silva","x":0.7,"y":0.1,"w":0.1,"h":0.1}]}"#;
+        photos.save_edits("Lisbon/a.png", text, None).unwrap();
+        let list = photos.albums().unwrap()[0]["photos"].clone();
+        assert_eq!(list[0]["people"], json!(["Ana Silva"]));
+        assert_eq!(list[0]["edited"], json!(false));
+        let out: Value = serde_json::from_str(&with_adjustment(Some(text), &json!({ "name": "Warm", "warmth": 10 })).unwrap()).unwrap();
+        assert_eq!(out["people"].as_array().unwrap().len(), 3, "a look given by Mobius keeps them");
+        let none: Value = serde_json::from_str(&with_adjustment(Some(r#"{"version":1,"adjustments":[],"people":[]}"#), &json!({ "name": "Warm", "warmth": 10 })).unwrap()).unwrap();
+        assert_eq!(none["people"], json!([]), "looked for and none found stays so");
     }
 
     #[test]
