@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bandWeights, mixPixel, parseMix, withBand, adjusts, fillMasks, keepMasked, fillLayer, fillFileName, FILL_MAX, copyEdits, pasteEdits, copiedWords, readKeywords, typedKeywords, MAX_KEYWORDS, withMarks, newPlaced, placedSize, placeableFile, brushMask, fromSource, heal, pickSource, toSource, unedited, adjustPixel, applyEdits, autoAmounts, blankAdjustment, coverScale, filterOf, histogram, parseEdits, plainGeometry, turnedSize, weightAt, withFilter, writeEdits, describePixels } from './photo-edit';
+import { curveAt, curvePixel, parseCurve, withCurve, straightCurve, bandWeights, mixPixel, parseMix, withBand, adjusts, fillMasks, keepMasked, fillLayer, fillFileName, FILL_MAX, copyEdits, pasteEdits, copiedWords, readKeywords, typedKeywords, MAX_KEYWORDS, withMarks, newPlaced, placedSize, placeableFile, brushMask, fromSource, heal, pickSource, toSource, unedited, adjustPixel, applyEdits, autoAmounts, blankAdjustment, coverScale, filterOf, histogram, parseEdits, plainGeometry, turnedSize, weightAt, withFilter, writeEdits, describePixels } from './photo-edit';
 
 describe('photo edits', () => {
   it('read and write adjustments, with defaults and limits', () => {
@@ -280,4 +280,28 @@ describe('copy and paste edits', () => {
     expect(px[2]).toBeLessThan(200);
     expect([px[4], px[5], px[6]]).toEqual([128, 128, 128]);
   });
+
+  it('bend the tones with a curve that passes through its points and never turns back', () => {
+    const s: [number, number][] = [[0, 0], [0.25, 0.15], [0.75, 0.85], [1, 1]];
+    for (const [x, y] of s) expect(curveAt(s, x)).toBeCloseTo(y, 5);
+    for (let i = 1; i <= 100; i++) expect(curveAt(s, i / 100)).toBeGreaterThanOrEqual(curveAt(s, (i - 1) / 100) - 1e-9);
+    expect(curveAt(straightCurve(), 0.4)).toBeCloseTo(0.4);
+    // A lifted black point and a lowered white point fade the picture; beyond the ends it is flat.
+    const faded: [number, number][] = [[0, 0.1], [1, 0.9]];
+    expect(curveAt(faded, 0)).toBeCloseTo(0.1);
+    expect(curvePixel(255, 0, 128, { rgb: faded }).map(Math.round)).toEqual([230, 26, 128]);
+    // One colour's curve moves only that colour.
+    const [r, g, b] = curvePixel(100, 100, 100, { b: [[0, 0], [0.5, 0.7], [1, 1]] });
+    expect([r, g]).toEqual([100, 100]);
+    expect(b).toBeGreaterThan(130);
+    // Read and written as points; straight channels, bad points and too many are left out.
+    expect(parseCurve({ rgb: [[1, 1], [0, 0], [0.5, 0.6], 'x'], r: [[0, 0], [1, 1]], g: [[0.5, 0.5]], b: Array.from({ length: 20 }, (_, i) => [i / 19, 0.5]) })).toEqual({ rgb: [[0, 0], [0.5, 0.6], [1, 1]] });
+    const a = withCurve(blankAdjustment('a1'), 'rgb', [[0, 0], [0.5, 0.6], [1, 1]]);
+    expect(parseEdits(writeEdits({ version: 1, adjustments: [a] })).adjustments[0]!.curve).toEqual({ rgb: [[0, 0], [0.5, 0.6], [1, 1]] });
+    expect(withCurve(a, 'rgb', straightCurve()).curve).toBeUndefined();
+    const px = new Uint8ClampedArray([128, 128, 128, 255]);
+    applyEdits(px, 1, 1, { version: 1, adjustments: [a] });
+    expect(px[0]).toBe(153);
+  });
 });
+

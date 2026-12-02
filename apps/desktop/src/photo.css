@@ -295,3 +295,17 @@
 .photo-page .photo-band[data-band="blue"] { background: hsl(225 70% 55%); }
 .photo-page .photo-band[data-band="purple"] { background: hsl(270 55% 55%); }
 .photo-page .photo-band[data-band="magenta"] { background: hsl(310 60% 55%); }
+
+/* The tone curve: a square on paper with quarter lines and the straight line faint, the curve in ink (or its channel's
+   colour) and its points as small rings. The channel colours are the colours themselves, not theme tokens. */
+.photo-page svg.photo-curve { display: block; width: 100%; height: auto; aspect-ratio: 1; fill: none; stroke: none; margin: var(--sp-2) 0 var(--sp-1); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-control); background: var(--paper); touch-action: none; cursor: crosshair; overflow: visible; --curve: var(--ink); }
+.photo-page .photo-curve[data-channel="r"] { --curve: hsl(0 70% 50%); }
+.photo-page .photo-curve[data-channel="g"] { --curve: hsl(125 50% 40%); }
+.photo-page .photo-curve[data-channel="b"] { --curve: hsl(220 70% 55%); }
+.photo-page .photo-curve-grid { fill: none; stroke: var(--line); stroke-width: 0.4; vector-effect: non-scaling-stroke; }
+.photo-page .photo-curve-base { fill: none; stroke: var(--muted); stroke-width: 1; stroke-dasharray: 2 3; opacity: 0.5; vector-effect: non-scaling-stroke; }
+.photo-page .photo-curve-line { fill: none; stroke: var(--curve); stroke-width: 1.6; vector-effect: non-scaling-stroke; }
+.photo-page .photo-curve-point { fill: var(--paper); stroke: var(--curve); stroke-width: 1.4; vector-effect: non-scaling-stroke; cursor: grab; }
+.photo-page .photo-curve-point:focus-visible { outline: none; stroke-width: 2.4; }
+.photo-page .photo-channel { padding: 0 var(--sp-2); }
+.photo-page .photo-channel[data-moved]::after { content: ""; width: 4px; height: 4px; border-radius: 50%; background: currentColor; }

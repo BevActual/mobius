@@ -9,7 +9,7 @@ import { readBefore } from './readBefore';
 import {
   AMOUNT_GROUPS, AMOUNT_NAMES, FILTERS, FILTER_ID, MAX_SPOTS, applyEdits, autoAmounts, blankAdjustment, coverScale, describePixels, editsPathFor, filterOf, fromSource, heal, histogram, isPlain, parseEdits, pickSource, plainGeometry, toSource, turnedSize, unedited, withFilter,
   MAX_KEYWORDS, typedKeywords, withMarks, COPY_PARTS, copyEdits, copiedWords, type CopiedEdits, type CopyPart,
-  type Adjustment, type AreaKind, type Stroke, BLENDS, BLEND_NAMES, MAX_IMAGES, newPlaced, placeableFile, placedSize, type Blend, type Placed, BANDS, BAND_NAMES, withBand, type Band, MAX_POINTS, MAX_STROKES, brushMask, FILL_MAX, fillFileName, fillLayer, fillMasks, keepMasked, type FilterId, type Geometry, type PhotoEdits, type Spot,
+  type Adjustment, type AreaKind, type Stroke, BLENDS, BLEND_NAMES, MAX_IMAGES, newPlaced, placeableFile, placedSize, type Blend, type Placed, BANDS, BAND_NAMES, withBand, type Band, CHANNELS, CHANNEL_NAMES, MAX_CURVE_POINTS, curveAt, straightCurve, withCurve, type Channel, type CurvePoints, MAX_POINTS, MAX_STROKES, brushMask, FILL_MAX, fillFileName, fillLayer, fillMasks, keepMasked, type FilterId, type Geometry, type PhotoEdits, type Spot,
 } from './photo-edit';
 import { EXPORT_FORMATS, EXPORT_SIZES, exportMax, exportWords, readExportSettings, type ExportSettings, SHOWING, hasKeyword, keywordsIn, markKey, shows, type Showing, ASPECTS, GRID_SIZES, HANDLES, aspectRatio, dragCrop, fitAspect, flippedCrop, groupChanged, resetGroup, stepTo, turnedCrop, zoomStep, type AspectId, type Handle } from './photo-view';
 import { RECENTLY_DELETED, type PhotosState } from './usePhotos';
@@ -597,6 +597,88 @@ function Slider({ label, value, min = -100, max = 100, step = 1, onChange }: { l
   return <UiSlider className="photo-slider" label={label} value={value} min={min} max={max} step={step} origin={zero} onChange={onChange} />;
 }
 
+/**
+ * The tone curve (Lightroom's Point Curve): drag a point to bend it, click the curve to add one, double-click a point
+ * (or drag it out of the box) to take it away. A focused point moves with the arrow keys, and Delete takes it away.
+ */
+function CurveEditor({ points, channel, onChange }: { points: CurvePoints; channel: Channel; onChange: (next: CurvePoints, tag: string) => void }) {
+  const box = useRef<SVGSVGElement>(null);
+  // The points as this drag has made them, so each move builds on the last even before the edits come back.
+  const drag = useRef<{ at: number; tag: string; points: CurvePoints } | null>(null);
+  const [focus, setFocus] = useState<number | null>(null);
+  const r2 = (n: number) => Math.round(n * 1000) / 1000;
+  const where = (e: { clientX: number; clientY: number }) => {
+    const b = box.current!.getBoundingClientRect();
+    return [(e.clientX - b.left) / b.width, 1 - (e.clientY - b.top) / b.height] as const;
+  };
+  /** Point `i` moved to (x, y), kept between its neighbours. */
+  const moved = (i: number, x: number, y: number, from: CurvePoints = points): CurvePoints => {
+    const lo = i === 0 ? 0 : from[i - 1]![0] + 0.01, hi = i === from.length - 1 ? 1 : from[i + 1]![0] - 0.01;
+    return from.map((p, j) => (j === i ? [r2(Math.min(hi, Math.max(lo, x))), r2(Math.min(1, Math.max(0, y)))] : p));
+  };
+  const removable = (i: number) => i > 0 && i < points.length - 1;
+  const remove = (i: number) => { if (removable(i)) { onChange(points.filter((_, j) => j !== i), `curve:${channel}:remove`); setFocus(null); } };
+  const down = (e: ReactPointerEvent) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    const [x, y] = where(e);
+    const b = box.current!.getBoundingClientRect();
+    const near = points.findIndex(([px, py]) => Math.hypot((px - x) * b.width, (py - y) * b.height) < 9);
+    let at = near;
+    let now = points;
+    if (at < 0) {
+      if (points.length >= MAX_CURVE_POINTS) return;
+      at = points.findIndex(([px]) => px > x);
+      if (at <= 0) return;
+      now = [...points.slice(0, at), [r2(x), r2(curveAt(points, x))], ...points.slice(at)];
+      onChange(now, `curve:${channel}:add:${e.timeStamp}`);
+    }
+    (e.currentTarget as Element).setPointerCapture(e.pointerId);
+    drag.current = { at, tag: `curve:${channel}:${e.timeStamp}`, points: now };
+    setFocus(at);
+  };
+  const move = (e: ReactPointerEvent) => {
+    const d = drag.current;
+    if (!d || !d.points[d.at]) return;
+    const [x, y] = where(e);
+    // Dragged well out of the box, a middle point goes, as in Lightroom.
+    if (d.at > 0 && d.at < d.points.length - 1 && (y < -0.12 || y > 1.12 || x < -0.12 || x > 1.12)) {
+      drag.current = null;
+      onChange(d.points.filter((_, j) => j !== d.at), `curve:${channel}:remove`);
+      setFocus(null);
+      return;
+    }
+    d.points = moved(d.at, x, y, d.points);
+    onChange(d.points, d.tag);
+  };
+  const up = () => { drag.current = null; };
+  const key = (i: number) => (e: ReactKeyboardEvent) => {
+    const step = e.shiftKey ? 0.05 : 0.01;
+    const [x, y] = points[i]!;
+    const to = e.key === 'ArrowUp' ? [x, y + step] : e.key === 'ArrowDown' ? [x, y - step] : e.key === 'ArrowLeft' ? [x - step, y] : e.key === 'ArrowRight' ? [x + step, y] : null;
+    if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); e.stopPropagation(); remove(i); return; }
+    if (!to) return;
+    e.preventDefault();
+    e.stopPropagation();
+    onChange(moved(i, to[0]!, to[1]!), `curve:${channel}:keys:${i}`);
+  };
+  const path = Array.from({ length: 65 }, (_, i) => { const x = i / 64; return `${i ? 'L' : 'M'}${(x * 100).toFixed(2)} ${((1 - curveAt(points, x)) * 100).toFixed(2)}`; }).join(' ');
+  return (
+    <svg ref={box} className="photo-curve" data-channel={channel} viewBox="0 0 100 100" role="group" aria-label={`${CHANNEL_NAMES[channel]} curve`}
+      onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}
+      onDoubleClick={(e) => { const [x, y] = where(e); const b = box.current!.getBoundingClientRect(); remove(points.findIndex(([px, py]) => Math.hypot((px - x) * b.width, (py - y) * b.height) < 9)); }}>
+      <path className="photo-curve-grid" d="M25 0V100M50 0V100M75 0V100M0 25H100M0 50H100M0 75H100" />
+      <path className="photo-curve-base" d="M0 100L100 0" />
+      <path className="photo-curve-line" d={path} />
+      {points.map(([x, y], i) => (
+        <circle key={i} className="photo-curve-point" cx={x * 100} cy={(1 - y) * 100} r={focus === i ? 3.4 : 2.6} tabIndex={0}
+          role="img" aria-label={`Point ${i + 1}: in ${Math.round(x * 100)}%, out ${Math.round(y * 100)}%`}
+          onFocus={() => setFocus(i)} onBlur={() => setFocus((f) => (f === i ? null : f))} onKeyDown={key(i)} />
+      ))}
+    </svg>
+  );
+}
+
 /** One part of the Adjust panel, as Photos shows them: a heading that folds it away, and a reset once it is changed. */
 function Section({ name, open, changed, onToggle, onReset, children }: { name: string; open: boolean; changed: boolean; onToggle: () => void; onReset: () => void; children: ReactNode }) {
   const id = `photo-section-${name.toLowerCase().replace(/\s+/g, '-')}`;
@@ -705,6 +787,8 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
   const [paint, setPaint] = useState({ size: 40, soft: 50, amount: 100, erase: false, show: true });
   // The colour mixer's band being changed, kept as the person moves between layers.
   const [band, setBand] = useState<Band>('blue');
+  // The tone curve's channel being changed.
+  const [channel, setChannel] = useState<Channel>('rgb');
 
   // The picture, read once per photo.
   useEffect(() => {
@@ -1374,6 +1458,17 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
                       {g.amounts.map((k) => <Slider key={k} label={AMOUNT_NAMES[k]} value={sel[k]} onChange={(v) => set(`slider:${k}`, (a) => { a[k] = v; })} />)}
                     </Section>
                   ))}
+                  <Section name="Curve" open={!closed.has('Curve')} changed={groupChanged(sel, 'curve')} onToggle={() => toggleSection('Curve')} onReset={() => set('reset:curve', (a) => { delete a.curve; })}>
+                    <div className="photo-row" role="radiogroup" aria-label="Channel">
+                      {CHANNELS.map((c) => (
+                        <button key={c} type="button" role="radio" aria-checked={channel === c} className="photo-chip photo-channel" data-channel={c} data-moved={sel.curve?.[c] ? true : undefined}
+                          title={sel.curve?.[c] ? `${CHANNEL_NAMES[c]} (changed)` : CHANNEL_NAMES[c]} onClick={() => setChannel(c)}>{CHANNEL_NAMES[c]}</button>
+                      ))}
+                    </div>
+                    <CurveEditor points={sel.curve?.[channel] ?? straightCurve()} channel={channel}
+                      onChange={(next, tag) => set(tag, (a) => { const out = withCurve(a, channel, next); if (out.curve) a.curve = out.curve; else delete a.curve; })} />
+                    <p className="photo-hint">Drag a point, click the curve to add one, double-click a point to take it away.</p>
+                  </Section>
                   <Section name="Color mixer" open={!closed.has('Color mixer')} changed={groupChanged(sel, 'mix')} onToggle={() => toggleSection('Color mixer')} onReset={() => set('reset:mix', (a) => { delete a.mix; })}>
                     <div className="photo-bands" role="radiogroup" aria-label="Colour">
                       {BANDS.map((b) => (

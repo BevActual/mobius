@@ -80,8 +80,8 @@ Your pictures, with edits you can always take back.
 - **Adjust** (exposure, highlights, shadows, contrast, saturation, warmth and more), **Filters** and **Crop** (turn,
   flip, straighten) sit in the **Adjust** panel in the
   [inspector](../getting-started/tour.md#the-inspector), open from the start. An adjustment can apply to all of the
-  picture or to part of it. **Color mixer** changes one colour at a time (its hue, saturation and luminance), such
-  as a deeper blue sky or softer greens. Light, Color, Effects, Color mixer and Where each fold away, and each has its own reset once you change
+  picture or to part of it. **Curve** bends the tones (all three colours or one) by dragging points on a tone curve. **Color mixer** changes one colour at a time (its hue, saturation and luminance), such
+  as a deeper blue sky or softer greens. Light, Color, Effects, Curve, Color mixer and Where each fold away, and each has its own reset once you change
   it.
 - Keys: **←** and **→** step through the album, hold **M** to see the original, **Z** zooms, **Esc** goes back. In
   Crop, **R** rotates and **Enter** is Done.

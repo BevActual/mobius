@@ -62,7 +62,17 @@ const BAND_HUES: Record<Band, number> = { red: 0, orange: 30, yellow: 60, green:
 export interface BandShift { h: number; s: number; l: number }
 /** The colour mixer: only the bands that move. */
 export type Mix = Partial<Record<Band, BandShift>>;
-export interface Adjustment { id: string; name: string; exposure: number; highlights: number; shadows: number; contrast: number; saturation: number; warmth: number; tint: number; vignette: number; hidden: boolean; area: Area; mix?: Mix }
+/** A tone curve's channels: all three together, or one. */
+export const CHANNELS = ['rgb', 'r', 'g', 'b'] as const;
+export type Channel = (typeof CHANNELS)[number];
+export const CHANNEL_NAMES: Record<Channel, string> = { rgb: 'RGB', r: 'Red', g: 'Green', b: 'Blue' };
+/** A curve's points, [in, out] from 0 to 1, by `in`; the ends included. */
+export type CurvePoints = [number, number][];
+/** The tone curve (Lightroom's Point Curve): only the channels that bend. */
+export type Curve = Partial<Record<Channel, CurvePoints>>;
+/** The most points one channel keeps, its ends included. */
+export const MAX_CURVE_POINTS = 16;
+export interface Adjustment { id: string; name: string; exposure: number; highlights: number; shadows: number; contrast: number; saturation: number; warmth: number; tint: number; vignette: number; hidden: boolean; area: Area; mix?: Mix; curve?: Curve }
 export interface Crop { x: number; y: number; w: number; h: number }
 export interface Geometry { turns: 0 | 1 | 2 | 3; flip: boolean; straighten: number; crop: Crop }
 export interface Spot { x: number; y: number; r: number; sx: number; sy: number }
@@ -159,8 +169,72 @@ export function parseMix(v: unknown): Mix | undefined {
   }
   return Object.keys(out).length > 0 ? out : undefined;
 }
-/** Whether an adjustment changes anything: an amount, or a band of its colour mixer. */
-export const adjusts = (a: Adjustment): boolean => AMOUNTS.some((k) => a[k] !== 0) || !!a.mix;
+/** A straight curve, which changes nothing. */
+export const straightCurve = (): CurvePoints => [[0, 0], [1, 1]];
+const isStraight = (p: CurvePoints) => p.every(([x, y]) => Math.abs(x - y) < 1e-6);
+/** One channel's points read from the edits: pairs from 0 to 1, by `in`, each `in` once, the ends kept; null if they
+ *  are not a curve or are straight. */
+export function parsePoints(v: unknown): CurvePoints | null {
+  if (!Array.isArray(v)) return null;
+  const pts = v.flatMap((p): CurvePoints => (Array.isArray(p) && typeof p[0] === 'number' && typeof p[1] === 'number' && Number.isFinite(p[0]) && Number.isFinite(p[1]) ? [[num(p[0], 0, 0, 1), num(p[1], 0, 0, 1)]] : []));
+  pts.sort((a, b) => a[0] - b[0]);
+  const out: CurvePoints = [];
+  for (const p of pts) if (!out.length || p[0] - out[out.length - 1]![0] > 0.005) out.push(p);
+  if (out.length < 2 || out.length > MAX_CURVE_POINTS || isStraight(out)) return null;
+  return out;
+}
+export function parseCurve(v: unknown): Curve | undefined {
+  const o = obj(v);
+  const out: Curve = {};
+  for (const c of CHANNELS) { const p = parsePoints(o[c]); if (p) out[c] = p; }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+/** The adjustment with one channel of its curve set (a straight one is left out). */
+export function withCurve(a: Adjustment, channel: Channel, points: CurvePoints): Adjustment {
+  const { curve: _old, ...rest } = a;
+  const curve = parseCurve({ ...a.curve, [channel]: points });
+  return curve ? { ...rest, curve } : rest;
+}
+/** Where a curve through `points` is at `x` (0 to 1): smooth, and never turning back between two points (monotone
+ *  cubic, Fritsch and Carlson), flat beyond its ends. */
+export function curveAt(points: CurvePoints, x: number): number {
+  const n = points.length;
+  if (x <= points[0]![0]) return points[0]![1];
+  if (x >= points[n - 1]![0]) return points[n - 1]![1];
+  const d: number[] = [], m: number[] = [];
+  for (let i = 0; i < n - 1; i++) d.push((points[i + 1]![1] - points[i]![1]) / (points[i + 1]![0] - points[i]![0]));
+  m.push(d[0]!);
+  for (let i = 1; i < n - 1; i++) m.push(d[i - 1]! * d[i]! <= 0 ? 0 : (d[i - 1]! + d[i]!) / 2);
+  m.push(d[n - 2]!);
+  for (let i = 0; i < n - 1; i++) {
+    if (d[i] === 0) { m[i] = 0; m[i + 1] = 0; continue; }
+    const a = m[i]! / d[i]!, b = m[i + 1]! / d[i]!, h = a * a + b * b;
+    if (h > 9) { const t = 3 / Math.sqrt(h); m[i] = t * a * d[i]!; m[i + 1] = t * b * d[i]!; }
+  }
+  let k = 0;
+  while (x > points[k + 1]![0]) k++;
+  const [x0, y0] = points[k]!, [x1, y1] = points[k + 1]!;
+  const w = x1 - x0, t = (x - x0) / w, t2 = t * t, t3 = t2 * t;
+  return clamp((2 * t3 - 3 * t2 + 1) * y0 + (t3 - 2 * t2 + t) * w * m[k]! + (-2 * t3 + 3 * t2) * y1 + (t3 - t2) * w * m[k + 1]!, 0, 1);
+}
+/** A curve as a table from 0 to 255, made once for each curve. */
+const TABLES = new WeakMap<CurvePoints, Float32Array>();
+function tableOf(points: CurvePoints): Float32Array {
+  let t = TABLES.get(points);
+  if (!t) { t = new Float32Array(256); for (let i = 0; i < 256; i++) t[i] = curveAt(points, i / 255) * 255; TABLES.set(points, t); }
+  return t;
+}
+/** One pixel through a tone curve: the RGB curve, then each colour's own. */
+export function curvePixel(r: number, g: number, b: number, curve: Curve): [number, number, number] {
+  const at = (t: Float32Array, v: number) => { const x = clamp(v, 0, 255), i = Math.floor(x), f = x - i; return i >= 255 ? t[255]! : t[i]! + (t[i + 1]! - t[i]!) * f; };
+  if (curve.rgb) { const t = tableOf(curve.rgb); r = at(t, r); g = at(t, g); b = at(t, b); }
+  if (curve.r) r = at(tableOf(curve.r), r);
+  if (curve.g) g = at(tableOf(curve.g), g);
+  if (curve.b) b = at(tableOf(curve.b), b);
+  return [r, g, b];
+}
+/** Whether an adjustment changes anything: an amount, a band of its colour mixer, or its curve. */
+export const adjusts = (a: Adjustment): boolean => AMOUNTS.some((k) => a[k] !== 0) || !!a.mix || !!a.curve;
 /** The adjustment with one band of its mixer set (a band put back to 0 is left out). */
 export function withBand(a: Adjustment, band: Band, shift: BandShift): Adjustment {
   const { mix: _old, ...rest } = a;
@@ -248,6 +322,7 @@ export function parseEdits(text: string | null): PhotoEdits {
       exposure: num(o.exposure, 0, -100, 100), highlights: num(o.highlights, 0, -100, 100), shadows: num(o.shadows, 0, -100, 100), contrast: num(o.contrast, 0, -100, 100), saturation: num(o.saturation, 0, -100, 100), warmth: num(o.warmth, 0, -100, 100), tint: num(o.tint, 0, -100, 100), vignette: num(o.vignette, 0, -100, 100),
       hidden: o.hidden === true,
       ...((m) => (m ? { mix: m } : {}))(parseMix(o.mix)),
+      ...((c) => (c ? { curve: c } : {}))(parseCurve(o.curve)),
       area: { kind, at: num(a.at, 0.5, 0, 1), soft: num(a.soft, 0.1, 0, 1), cx: num(a.cx, 0.5, 0, 1), cy: num(a.cy, 0.5, 0, 1), rx: num(a.rx, 0.3, 0.01, 2), ry: num(a.ry, 0.3, 0.01, 2), strokes: kind === 'brush' ? parseStrokes(a.strokes) : [] },
     };
   });
@@ -284,6 +359,7 @@ export function writeEdits(edits: PhotoEdits): string {
     const out: Record<string, unknown> = { id: a.id, name: a.name };
     for (const k of AMOUNTS) if (a[k] !== 0) out[k] = a[k];
     if (a.mix) out.mix = Object.fromEntries(BANDS.filter((b) => a.mix![b]).map((b) => [b, Object.fromEntries(Object.entries(a.mix![b]!).filter(([, v]) => v !== 0))]));
+    if (a.curve) out.curve = Object.fromEntries(CHANNELS.filter((c) => a.curve![c]).map((c) => [c, a.curve![c]]));
     if (a.hidden) out.hidden = true;
     if (a.area.kind === 'below' || a.area.kind === 'above') out.area = { kind: a.area.kind, at: a.area.at, soft: a.area.soft };
     else if (a.area.kind === 'ellipse') out.area = { kind: 'ellipse', cx: a.area.cx, cy: a.area.cy, rx: a.area.rx, ry: a.area.ry, soft: a.area.soft };
@@ -394,6 +470,8 @@ export function adjustPixel(r: number, g: number, b: number, a: Adjustment): [nu
   r = l + (r - l) * s; g = l + (g - l) * s; b = l + (b - l) * s;
   // The colour mixer, one colour at a time.
   if (a.mix) [r, g, b] = mixPixel(clamp(r, 0, 255), clamp(g, 0, 255), clamp(b, 0, 255), a.mix);
+  // The tone curve, last, as in Lightroom.
+  if (a.curve) [r, g, b] = curvePixel(r, g, b, a.curve);
   return [clamp(r, 0, 255), clamp(g, 0, 255), clamp(b, 0, 255)];
 }
 
