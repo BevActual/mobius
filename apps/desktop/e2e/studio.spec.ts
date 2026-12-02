@@ -2589,7 +2589,7 @@ test('Export as WAV renders the song and saves it in the Exports folder', async 
   await expect(shell().getByRole('status').filter({ hasText: 'Exported “Night Drive 2.wav” to Exports' })).toBeVisible({ timeout: 30_000 });
 });
 
-test('Export can write 16-bit WAV or FLAC instead of 32-bit float, remembered for the next export', async () => {
+test('Export can write 16-bit WAV, FLAC or MP3 instead of 32-bit float, remembered for the next export', async () => {
   await start();
   await resizeWindow(mobius!.app, 1600, 900);
   const exportMenu = () => shell().getByRole('menu', { name: 'Export' });
@@ -2612,6 +2612,15 @@ test('Export can write 16-bit WAV or FLAC instead of 32-bit float, remembered fo
   expect(wav.length).toBe(44 + Math.ceil((16 * 60 / 112 + 2) * 44100) * 4);
   await shell().getByRole('button', { name: 'Export' }).click();
   await expect(exportMenu().getByRole('menuitemcheckbox', { name: 'WAV, 16-bit' })).toBeChecked();
+  // MP3 at 320 kbps, as Live makes it: MPEG-1 Layer III frames from the first byte.
+  await exportMenu().getByRole('menuitemcheckbox', { name: 'MP3, 320 kbps' }).click();
+  await shell().getByRole('button', { name: 'Export' }).click();
+  await exportMenu().getByRole('menuitem', { name: /^Export Main as MP3/ }).click();
+  await expect(shell().getByRole('status').filter({ hasText: 'Exported “Night Drive.mp3” to Exports' })).toBeVisible({ timeout: 30_000 });
+  const mp3 = fs.readFileSync(path.join(userData, 'workspace', 'Exports', 'Night Drive.mp3'));
+  expect([mp3.readUInt8(0), mp3.readUInt8(1) & 0xfe, mp3.readUInt8(2) >> 4]).toEqual([0xff, 0xfa, 14]);
+  // About 40 KB a second at 320 kbps.
+  expect(Math.abs(mp3.length - (16 * 60 / 112 + 2) * 40_000)).toBeLessThan(10_000);
 });
 
 test('Export can render every track on its own, the same length, into a stems folder', async () => {

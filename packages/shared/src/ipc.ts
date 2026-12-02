@@ -1483,7 +1483,7 @@ export interface MobiusBridge {
     seek(beat: number): Promise<{ ok: true; beat: number } | NotesFailure>;
     /** Render a song (or the loaded one) to WAV in `Exports`, as `songs.saveExport` saves. The file is 32-bit float, so
      *  nothing is clipped; `peakDb` is its loudest sample and `over` how many samples pass 0 dBFS. */
-    /** `format`: `wav32` (the default), `wav24`, `wav16`, `flac24` or `flac16`; 16 and 24-bit are dithered once. */
+    /** `format`: `wav32` (the default), `wav24`, `wav16`, `flac24`, `flac16`, `mp3` (320 kbps) or `mp3-192`; 16 and 24-bit are dithered once. */
     render(path: string, name: string, song?: unknown, format?: string): Promise<{ path: string; saved: string; name: string; peakDb?: number; over?: number; clipped?: boolean } | NotesFailure>;
     /** Freezes a track (Live 12 manual, 38.1.4): renders its instrument, clips and effects into the song's
      *  Samples/Processed/Freeze folder; set the track's `frozen: { file }` to play that in their place. */

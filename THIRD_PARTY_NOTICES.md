@@ -47,3 +47,12 @@ into notes); no Basic Pitch code is copied. Source: https://github.com/spotify/b
 
 Copyright 2022 Spotify AB. Licensed under the Apache License, Version 2.0. The licence text and Basic Pitch's NOTICE are
 beside the model, in `crates/mobius-audio/models/basic-pitch/LICENSE` and `NOTICE`.
+
+## acestep.cpp's MP3 encoder (Music's MP3 export)
+
+Music's MP3 export is Mobius's own Rust port of the MPEG-1 Layer III encoder in acestep.cpp (`mp3/mp3enc*.h`, commit
+973517be024ff8b6bbd50e0adc9e308ab2ed71b3), in `crates/mobius-audio/src/mp3/`. Its tables (ISO 11172-3 Annex B and C)
+come from minimp3, which is CC0 (public domain). Source: https://github.com/ServeurpersoCom/acestep.cpp
+
+Copyright (c) 2023-2026 The acestep.cpp authors. Licensed under the MIT License; the text is beside the port, in
+`crates/mobius-audio/src/mp3/LICENSE-acestep.cpp`.
