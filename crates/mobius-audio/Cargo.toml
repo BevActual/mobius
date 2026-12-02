@@ -9,6 +9,8 @@ rust-version.workspace = true
 description = "Music's sound engine: plays and renders a song.json, sample-accurately, away from the window."
 
 [dependencies]
+# MP3 decoding (MIT OR CC0-1.0): the singer Mobius sings in ships as an MP3.
+puremp3 = "0.1.0"
 serde.workspace = true
 serde_json.workspace = true
 # The queue between the window's side and the audio thread: wait-free, nothing allocated on either end.
@@ -29,7 +31,6 @@ cpal = "0.16"
 midir = "0.10"
 
 [dev-dependencies]
-puremp3 = "0.1.0"
 tempfile = "3"
 
 [lints]
