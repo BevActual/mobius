@@ -59,6 +59,7 @@ pub mod sync_pairs;
 pub mod bass;
 pub mod music;
 pub mod plugins;
+pub mod sing;
 pub mod sound_local;
 pub mod stems;
 pub mod sound_loop;
