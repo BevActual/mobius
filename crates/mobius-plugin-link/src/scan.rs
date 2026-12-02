@@ -1,4 +1,4 @@
-//! Finding plug-ins: the standard folders, the `.clap` files in them, and what each file holds. Each file is read by
+//! Finding plug-ins: the standard folders, the `.clap` and `.vst3` files in them, and what each file holds. Each file is read by
 //! `mobius-plugins scan` in a short-lived process of its own, so a broken file is named and skipped rather than
 //! taking Mobius down, and the answer is kept by path and modified time so a file is read again only once it changes.
 
@@ -16,7 +16,8 @@ pub struct Found {
     pub vendor: String,
     #[serde(default)]
     pub version: String,
-    /// CLAP's feature words: "instrument", "audio-effect", "note-effect", "stereo" and so on.
+    /// CLAP's feature words: "instrument", "audio-effect", "note-effect", "stereo" and so on. A VST3 plug-in's
+    /// subcategories ("Fx|Delay", "Instrument|Synth") are given in the same words.
     #[serde(default)]
     pub features: Vec<String>,
 }
@@ -34,27 +35,41 @@ pub struct Scanned {
     pub error: Option<String>,
 }
 
-/// The folders CLAP plug-ins are installed in on this system (the CLAP spec's list), and `CLAP_PATH`.
+/// The folders plug-ins are installed in on this system: CLAP's (the CLAP spec's list, and `CLAP_PATH`) and VST3's
+/// (Steinberg's "Plug-in Locations", and `VST3_PATH`).
 pub fn standard_folders() -> Vec<PathBuf> {
     let mut folders = Vec::new();
-    if let Some(paths) = std::env::var_os("CLAP_PATH") {
-        folders.extend(std::env::split_paths(&paths));
+    for var in ["CLAP_PATH", "VST3_PATH"] {
+        if let Some(paths) = std::env::var_os(var) {
+            folders.extend(std::env::split_paths(&paths));
+        }
     }
     let env = |name: &str| std::env::var_os(name).map(PathBuf::from);
-    if cfg!(windows) {
-        folders.extend(env("COMMONPROGRAMFILES").map(|p| p.join("CLAP")));
-        folders.extend(env("LOCALAPPDATA").map(|p| p.join("Programs").join("Common").join("CLAP")));
-    } else if cfg!(target_os = "macos") {
-        folders.push(PathBuf::from("/Library/Audio/Plug-Ins/CLAP"));
-        folders.extend(env("HOME").map(|p| p.join("Library/Audio/Plug-Ins/CLAP")));
-    } else {
-        folders.extend(env("HOME").map(|p| p.join(".clap")));
-        folders.push(PathBuf::from("/usr/lib/clap"));
+    for kind in ["CLAP", "VST3"] {
+        if cfg!(windows) {
+            folders.extend(env("COMMONPROGRAMFILES").map(|p| p.join(kind)));
+            folders.extend(env("LOCALAPPDATA").map(|p| p.join("Programs").join("Common").join(kind)));
+        } else if cfg!(target_os = "macos") {
+            folders.push(PathBuf::from(format!("/Library/Audio/Plug-Ins/{kind}")));
+            folders.extend(env("HOME").map(|p| p.join(format!("Library/Audio/Plug-Ins/{kind}"))));
+        } else {
+            let lower = kind.to_lowercase();
+            folders.extend(env("HOME").map(|p| p.join(format!(".{lower}"))));
+            folders.push(PathBuf::from(format!("/usr/lib/{lower}")));
+            if kind == "VST3" {
+                folders.push(PathBuf::from("/usr/local/lib/vst3"));
+            }
+        }
     }
     folders
 }
 
-/// Every `.clap` in `folder` and below (a file on Windows and Linux, a bundle folder on macOS), sorted.
+/// Whether `path` is a VST3 plug-in (a `.vst3` bundle folder, or a single `.vst3` file as older ones are).
+pub fn is_vst3(path: &Path) -> bool {
+    path.extension().is_some_and(|e| e.eq_ignore_ascii_case("vst3"))
+}
+
+/// Every `.clap` and `.vst3` in `folder` and below (a file, or a bundle folder that is not looked inside), sorted.
 pub fn bundles_in(folder: &Path) -> Vec<PathBuf> {
     let mut found = Vec::new();
     let mut stack = vec![(folder.to_path_buf(), 0usize)];
@@ -62,8 +77,8 @@ pub fn bundles_in(folder: &Path) -> Vec<PathBuf> {
         let Ok(entries) = std::fs::read_dir(&dir) else { continue };
         for entry in entries.flatten() {
             let path = entry.path();
-            let is_clap = path.extension().is_some_and(|e| e.eq_ignore_ascii_case("clap"));
-            if is_clap {
+            let is_plugin = path.extension().is_some_and(|e| e.eq_ignore_ascii_case("clap")) || is_vst3(&path);
+            if is_plugin {
                 found.push(path);
             } else if depth < 8 && entry.file_type().is_ok_and(|t| t.is_dir()) {
                 stack.push((path, depth + 1));
@@ -75,11 +90,23 @@ pub fn bundles_in(folder: &Path) -> Vec<PathBuf> {
 }
 
 fn modified(path: &Path) -> u64 {
-    std::fs::metadata(path)
+    newest(path, 3)
+}
+
+/// The latest modified time of `path` and, for a bundle folder, of what is inside it (a few levels down), because
+/// updating a plug-in replaces its library without touching the bundle folder itself.
+fn newest(path: &Path, depth: u32) -> u64 {
+    let own = std::fs::metadata(path)
         .and_then(|m| m.modified())
         .ok()
         .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-        .map_or(0, |d| d.as_secs())
+        .map_or(0, |d| d.as_secs());
+    if depth == 0 || !path.is_dir() {
+        return own;
+    }
+    std::fs::read_dir(path)
+        .map(|entries| entries.flatten().map(|e| newest(&e.path(), depth - 1)).fold(own, u64::max))
+        .unwrap_or(own)
 }
 
 /// Reads one file with `program scan <file>`, giving up after `wait`.
@@ -125,8 +152,9 @@ pub fn scan_file(program: &Path, file: &Path, wait: Duration) -> Result<Vec<Foun
         #[serde(default)]
         plugins: Vec<Found>,
     }
-    let answer: Answer = serde_json::from_str(text.trim()).map_err(|_| "It isn't a CLAP plug-in.".to_string())?;
-    if answer.ok { Ok(answer.plugins) } else { Err(answer.message.unwrap_or_else(|| "It isn't a CLAP plug-in.".into())) }
+    let kind = if is_vst3(file) { "a VST3" } else { "a CLAP" };
+    let answer: Answer = serde_json::from_str(text.trim()).map_err(|_| format!("It isn't {kind} plug-in."))?;
+    if answer.ok { Ok(answer.plugins) } else { Err(answer.message.unwrap_or_else(|| format!("It isn't {kind} plug-in."))) }
 }
 
 /// Scans every file in `folders`, reusing `cache` for files that haven't changed. Returns the new cache, in path
@@ -165,6 +193,32 @@ mod tests {
         let found = bundles_in(dir.path());
         assert_eq!(found.len(), 2);
         assert!(found.iter().all(|p| p.extension().unwrap().eq_ignore_ascii_case("clap")));
+    }
+
+    #[test]
+    fn vst3_bundles_are_found_whole_and_not_looked_inside() {
+        let dir = tempfile::tempdir().unwrap();
+        let bundle = dir.path().join("Maker").join("Delay.vst3");
+        std::fs::create_dir_all(bundle.join("Contents").join("x86_64-win")).unwrap();
+        std::fs::write(bundle.join("Contents").join("x86_64-win").join("Delay.vst3"), b"").unwrap();
+        std::fs::write(dir.path().join("Old.vst3"), b"").unwrap();
+        let found = bundles_in(dir.path());
+        assert_eq!(found, vec![bundle, dir.path().join("Old.vst3")].into_iter().collect::<std::collections::BTreeSet<_>>().into_iter().collect::<Vec<_>>());
+        assert!(is_vst3(&found[0]));
+    }
+
+    #[test]
+    fn a_bundle_counts_as_changed_when_its_library_does() {
+        let dir = tempfile::tempdir().unwrap();
+        let bundle = dir.path().join("Delay.vst3");
+        let inner = bundle.join("Contents").join("x86_64-linux");
+        std::fs::create_dir_all(&inner).unwrap();
+        let lib = inner.join("Delay.so");
+        std::fs::write(&lib, b"").unwrap();
+        let later = std::time::SystemTime::now() + Duration::from_secs(3600);
+        std::fs::File::options().write(true).open(&lib).unwrap().set_modified(later).unwrap();
+        let secs = later.duration_since(UNIX_EPOCH).unwrap().as_secs();
+        assert_eq!(modified(&bundle), secs, "the library's time, not the folder's");
     }
 
     #[test]

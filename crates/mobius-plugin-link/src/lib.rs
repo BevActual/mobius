@@ -7,7 +7,7 @@ pub mod block;
 mod scan;
 
 pub use block::{Event, CHANNELS, MAX_EVENTS};
-pub use scan::{bundles_in, scan_all, scan_file, standard_folders, Found, Scanned};
+pub use scan::{bundles_in, is_vst3, scan_all, scan_file, standard_folders, Found, Scanned};
 
 use base64::Engine as _;
 use block::Block;

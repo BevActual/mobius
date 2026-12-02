@@ -234,7 +234,7 @@ export type Effect = AbState & (
   | PluginEffect
   | StackEffect);
 /**
- * A plug-in effect (docs/design/plugins.md): a CLAP plug-in from `plugin.file`, run in a program of its own. `params`
+ * A plug-in effect (docs/design/plugins.md): a CLAP or VST3 plug-in from `plugin.file`, run in a program of its own. `params`
  * holds its parameters as the song sets them, by the plug-in's own ids, in its own ranges; automation, macros and the
  * MIDI map reach one as `fx:<effect id>:p<param id>`. `state` is the plug-in's own saved state (base64), kept even when
  * the plug-in isn't installed on this computer.
