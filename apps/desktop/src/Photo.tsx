@@ -7,7 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type
 import { KEPT_EVENT, keepTurn, keptTurns, turnId } from './ReviewStrip';
 import { readBefore } from './readBefore';
 import {
-  AMOUNT_GROUPS, AMOUNT_NAMES, FILTERS, FILTER_ID, MAX_SPOTS, applyEdits, autoAmounts, blankAdjustment, coverScale, describePixels, editsPathFor, filterOf, fromSource, heal, histogram, isPlain, parseEdits, pickSource, plainGeometry, toSource, turnedSize, unedited, withFilter,
+  AMOUNT_GROUPS, AMOUNT_NAMES, FILTERS, FILTER_ID, MAX_SPOTS, applyEdits, autoAmounts, blankAdjustment, coverScale, describePixels, editsPathFor, filterOf, lookOf, withLook, fromSource, heal, histogram, isPlain, parseEdits, pickSource, plainGeometry, toSource, turnedSize, unedited, withFilter,
   MAX_KEYWORDS, typedKeywords, withMarks, COPY_PARTS, copyEdits, copiedWords, type CopiedEdits, type CopyPart,
   type Adjustment, type AreaKind, type Stroke, BLENDS, BLEND_NAMES, MAX_IMAGES, newPlaced, placeableFile, placedSize, type Blend, type Placed, BANDS, BAND_NAMES, withBand, type Band, CHANNELS, CHANNEL_NAMES, MAX_CURVE_POINTS, curveAt, straightCurve, withCurve, type Channel, type CurvePoints, MAX_POINTS, MAX_STROKES, brushMask, FILL_MAX, fillFileName, fillLayer, fillMasks, keepMasked, type FilterId, type Geometry, type PhotoEdits, type Spot,
 } from './photo-edit';
@@ -151,6 +151,7 @@ const Icon = ({ d, fill }: { d: string; fill?: boolean }) => (
   <svg viewBox="0 0 20 20" aria-hidden="true" data-fill={fill || undefined}><path d={d} /></svg>
 );
 const PLUS = 'M10 4v12M4 10h12';
+const CLOSE = 'M6 6l8 8M14 6l-8 8';
 const TRASH = 'M4.5 6h11M8 6V4.5h4V6M6 6l.8 10h6.4L14 6M8.5 9v4.5M11.5 9v4.5';
 /** What a photo dragged from the grid carries: its path, so an album in the sidebar can take it. */
 const DRAG_TYPE = 'application/x-mobius-photo';
@@ -758,7 +759,7 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
   const [aspect, setAspect] = useState<AspectId>('free');
   const [zoomed, setZoomed] = useState(false);
   const [bins, setBins] = useState<number[]>([]);
-  const [tiles, setTiles] = useState<Partial<Record<FilterId | 'original', string>>>({});
+  const [tiles, setTiles] = useState<Record<string, string>>({});
   // The Adjust sections folded away, kept for every photo.
   const [closed, setClosed] = useState<ReadonlySet<string>>(() => { try { return new Set(JSON.parse(window.localStorage.getItem(GROUPS_KEY) ?? '[]') as string[]); } catch { return new Set(); } });
   const toggleSection = (name: string) => setClosed((cur) => {
@@ -831,12 +832,13 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
   useEffect(() => {
     if (tab !== 'filters' || !img) return;
     const id = window.setTimeout(() => {
-      const out: Partial<Record<FilterId | 'original', string>> = { original: render(img, 150, withFilter(edits, null)).toDataURL('image/jpeg', 0.8) };
+      const out: Record<string, string> = { original: render(img, 150, withFilter(edits, null)).toDataURL('image/jpeg', 0.8) };
       for (const f of FILTERS) out[f.id] = render(img, 150, withFilter(edits, f.id)).toDataURL('image/jpeg', 0.8);
+      for (const l of photos.looks) out[`look:${l.file}`] = render(img, 150, withLook(edits, l)).toDataURL('image/jpeg', 0.8);
       setTiles(out);
     }, 60);
     return () => window.clearTimeout(id);
-  }, [tab, img, edits.geometry, edits.adjustments.filter((a) => a.id !== FILTER_ID).map((a) => JSON.stringify(a)).join()]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [tab, img, photos.looks, edits.geometry, edits.adjustments.filter((a) => a.id !== FILTER_ID).map((a) => JSON.stringify(a)).join()]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // What the agent's last turn changed in these edits.
   const file = open ? `photos/${editsPathFor(open.path)}` : null;
@@ -1268,6 +1270,7 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
   if (changed.has('(retouch)')) named.push('the retouched spots');
   for (const p of images) if (changed.has(p.id)) named.push(p.name);
   const filter = filterOf(edits);
+  const look = lookOf(edits, photos.looks);
   const c = geometry.crop;
   return (
     <section className="photo-page photo-view" aria-label="Photo" onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
@@ -1453,6 +1456,7 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
               ) : sel ? (
                 <div className="photo-adjust" role="group" aria-label={`Adjustment ${sel.name}`}>
                   <label className="photo-field"><span>Name</span><input aria-label="Adjustment name" value={sel.name} maxLength={80} onChange={(e) => set('name', (a) => { a.name = e.target.value; })} /></label>
+                  <button type="button" className="photo-chip photo-save-look" title="Keep this look in Filters, to use on other photos" onClick={() => { void photos.saveLook(sel).then((name) => { if (name) photos.setMessage(`Saved “${name}” in Filters`); }); }}>Save as filter</button>
                   {AMOUNT_GROUPS.map((g) => (
                     <Section key={g.name} name={g.name} open={!closed.has(g.name)} changed={groupChanged(sel, g.amounts)} onToggle={() => toggleSection(g.name)} onReset={() => set(`reset:${g.name}`, (a) => Object.assign(a, resetGroup(a, g.amounts)))}>
                       {g.amounts.map((k) => <Slider key={k} label={AMOUNT_NAMES[k]} value={sel[k]} min={k === 'grain' ? 0 : -100} origin={0} onChange={(v) => set(`slider:${k}`, (a) => { a[k] = v; })} />)}
@@ -1513,7 +1517,7 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
                     )}
                     {sel.area.kind !== 'all' && sel.area.kind !== 'brush' && <Slider label="Softness" min={0} max={100} value={Math.round(sel.area.soft * 100)} onChange={(v) => set('slider:soft', (a) => { a.area.soft = v / 100; })} />}
                   </Section>
-                  <button type="button" className="photo-delete" onClick={() => remove(sel.id)}>Delete adjustment</button>
+                    <button type="button" className="photo-delete" onClick={() => remove(sel.id)}>Delete adjustment</button>
                 </div>
               ) : (
                 <div className="photo-adjust photo-basic" role="group" aria-label="Basic adjustments">
@@ -1522,7 +1526,7 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
               )}
             </>
           )}
-          {tab === 'filters' && (
+          {tab === 'filters' && (<>
             <div className="photo-filters" role="radiogroup" aria-label="Filters" title="A filter is a layer under your adjustments, so it can be changed in Adjust">
               {[{ id: 'original' as const, name: 'Original' }, ...FILTERS].map((f) => {
                 const on = f.id === 'original' ? filter === null : filter === f.id;
@@ -1534,7 +1538,20 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
                 );
               })}
             </div>
-          )}
+            <h3 className="photo-filters-head" id="photo-yours">Yours</h3>
+            {photos.looks.length === 0 && <p className="photo-hint">Use Save as filter on an adjustment to keep its look here, for other photos.</p>}
+            <div className="photo-filters" role="radiogroup" aria-labelledby="photo-yours">
+              {photos.looks.map((l) => (
+                <div key={l.file} className="photo-filter-own">
+                  <button type="button" role="radio" aria-checked={look === l.file} className="photo-filter" onClick={() => photos.change(withLook(edits, l))}>
+                    {tiles[`look:${l.file}`] ? <img src={tiles[`look:${l.file}`]} alt="" draggable={false} /> : <span className="photo-tile-wait" />}
+                    <span>{l.name}</span>
+                  </button>
+                  <button type="button" className="photo-filter-remove" aria-label={`Remove ${l.name} from Filters`} title="Remove from Filters" onClick={() => void photos.removeLook(l.file)}><Icon d={CLOSE} /></button>
+                </div>
+              ))}
+            </div>
+          </>)}
           {tab === 'retouch' && (
             <div className="photo-cropper photo-retoucher">
               <p className="photo-hint">Click a spot on the photo to clean it up. Photo fills it from a patch nearby that looks like what is around it.</p>

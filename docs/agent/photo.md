@@ -1,6 +1,6 @@
 # Photo: a photo's edits
 
-A photo's edits are `photos/<album>/<photo>.edits.json`, beside it. Change only that file, never the picture. For the same look on many photos, use `photos.edit`. Keep every id you leave alone, and give new things new ids.
+A photo's edits are `photos/<album>/<photo>.edits.json`, beside it. Change only that file, never the picture. For the same look on many photos, use `photos.edit`. The person's own filters are looks in `photos/.presets/<name>.json` (a name with amounts, `mix` and `curve`, no id or area): read one to give its look to `photos.edit`. Keep every id you leave alone, and give new things new ids.
 
 ```json
 { "version": 1,

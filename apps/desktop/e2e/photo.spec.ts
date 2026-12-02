@@ -593,3 +593,29 @@ test('Dehaze and Grain: Dehaze deepens the colour, Grain roughens a flat sky, an
   await expect.poll(() => (fs.existsSync(editsFile()) ? JSON.parse(fs.readFileSync(editsFile(), 'utf8')).adjustments[0] : {})).toMatchObject({ dehaze: 80, grain: 100 });
   expect(fs.readFileSync(path.join(album(), 'coastline.png'))).toEqual(PNG);
 });
+
+test("Save as filter keeps an adjustment's look in Filters, under Yours, to set on a photo and take away again", async () => {
+  await start();
+  await shell().getByRole('tab', { name: 'Adjust', exact: true }).first().click();
+  await panel().getByRole('button', { name: 'Add adjustment' }).click();
+  await panel().getByRole('textbox', { name: 'Name' }).fill('Golden');
+  await panel().getByRole('group', { name: 'Color' }).getByRole('slider', { name: 'Warmth' }).fill('35');
+  await panel().getByRole('group', { name: 'Effects' }).getByRole('slider', { name: 'Grain' }).fill('20');
+  await panel().getByRole('button', { name: 'Save as filter' }).click();
+  await expect(shell().getByRole('alert')).toContainText('Saved “Golden” in Filters');
+  const presets = path.join(userData, 'workspace', 'photos', '.presets');
+  await expect.poll(() => (fs.existsSync(path.join(presets, 'Golden.json')) ? JSON.parse(fs.readFileSync(path.join(presets, 'Golden.json'), 'utf8')) : null)).toEqual({ name: 'Golden', warmth: 35, grain: 20 });
+  // The albums never list the filters folder.
+  await expect(shell().getByRole('button', { name: '.presets' })).toHaveCount(0);
+  await shell().getByRole('tab', { name: 'Filters' }).click();
+  const yours = shell().getByRole('radiogroup', { name: 'Yours' });
+  await yours.getByRole('radio', { name: 'Golden' }).click();
+  await expect(yours.getByRole('radio', { name: 'Golden' })).toHaveAttribute('aria-checked', 'true');
+  await expect.poll(() => (fs.existsSync(editsFile()) ? JSON.parse(fs.readFileSync(editsFile(), 'utf8')).adjustments[0] : null)).toMatchObject({ id: 'filter', name: 'Golden', warmth: 35, grain: 20 });
+  await shell().getByRole('radiogroup', { name: 'Filters' }).getByRole('radio', { name: 'Mono' }).click();
+  await expect(yours.getByRole('radio', { name: 'Golden' })).toHaveAttribute('aria-checked', 'false');
+  await yours.getByRole('button', { name: 'Remove Golden from Filters' }).click();
+  await expect(yours.getByRole('radio')).toHaveCount(0);
+  expect(fs.existsSync(path.join(presets, 'Golden.json'))).toBe(false);
+  expect(fs.readFileSync(path.join(album(), 'coastline.png'))).toEqual(PNG);
+});

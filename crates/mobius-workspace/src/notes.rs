@@ -965,7 +965,7 @@ impl Notes {
 }
 
 /// Write `bytes` as `<stem>.<ext>` in `folder`, or `<stem> 2.<ext>` and so on: never over a file already there.
-fn write_fresh(folder: &Path, stem: &str, ext: &str, bytes: &[u8]) -> Res<String> {
+pub(crate) fn write_fresh(folder: &Path, stem: &str, ext: &str, bytes: &[u8]) -> Res<String> {
     let mut n = 1;
     loop {
         let candidate = if n < 2 { format!("{stem}.{ext}") } else { format!("{stem} {n}.{ext}") };

@@ -4012,6 +4012,9 @@ impl Bridge {
                 _ => Err("an album, a name and a picture are needed".to_owned()),
             },
             "deleteLayer" => text(0).ok_or_else(|| "a layer is needed".to_owned()).and_then(|f| p.delete_layer(f)),
+            "presets" => p.presets().map(|list| json!({ "ok": true, "presets": list })),
+            "savePreset" => text(0).ok_or_else(|| "a filter is needed".to_owned()).and_then(|t| p.save_preset(t)),
+            "removePreset" => text(0).ok_or_else(|| "a filter is needed".to_owned()).and_then(|f| p.remove_preset(f)),
             "export" => match (text(0), text(1)) {
                 (Some(f), Some(data)) => p.export(f, data, text(2)),
                 _ => Err("a photo and a picture are needed".to_owned()),

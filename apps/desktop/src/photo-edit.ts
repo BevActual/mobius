@@ -355,12 +355,18 @@ export function parseEdits(text: string | null): PhotoEdits {
 export const unedited = (e: PhotoEdits): boolean => e.adjustments.length === 0 && isPlain(e.geometry) && !e.retouch?.length && !e.images?.length;
 
 /** Written with each adjustment on one line, its area only when it is not all of the photo. */
+/** An adjustment's look as the edits write it: its name, the amounts that are not 0, its colour mix and curve. */
+function lookFields(a: Adjustment): Record<string, unknown> {
+  const out: Record<string, unknown> = { name: a.name };
+  for (const k of AMOUNTS) if (a[k] !== 0) out[k] = a[k];
+  if (a.mix) out.mix = Object.fromEntries(BANDS.filter((b) => a.mix![b]).map((b) => [b, Object.fromEntries(Object.entries(a.mix![b]!).filter(([, v]) => v !== 0))]));
+  if (a.curve) out.curve = Object.fromEntries(CHANNELS.filter((c) => a.curve![c]).map((c) => [c, a.curve![c]]));
+  return out;
+}
+
 export function writeEdits(edits: PhotoEdits): string {
   const line = (a: Adjustment) => {
-    const out: Record<string, unknown> = { id: a.id, name: a.name };
-    for (const k of AMOUNTS) if (a[k] !== 0) out[k] = a[k];
-    if (a.mix) out.mix = Object.fromEntries(BANDS.filter((b) => a.mix![b]).map((b) => [b, Object.fromEntries(Object.entries(a.mix![b]!).filter(([, v]) => v !== 0))]));
-    if (a.curve) out.curve = Object.fromEntries(CHANNELS.filter((c) => a.curve![c]).map((c) => [c, a.curve![c]]));
+    const out: Record<string, unknown> = { id: a.id, ...lookFields(a) };
     if (a.hidden) out.hidden = true;
     if (a.area.kind === 'below' || a.area.kind === 'above') out.area = { kind: a.area.kind, at: a.area.at, soft: a.area.soft };
     else if (a.area.kind === 'ellipse') out.area = { kind: 'ellipse', cx: a.area.cx, cy: a.area.cy, rx: a.area.rx, ry: a.area.ry, soft: a.area.soft };
@@ -681,6 +687,36 @@ export function withFilter(edits: PhotoEdits, filter: FilterId | null): PhotoEdi
 }
 export const filterOf = (edits: PhotoEdits): FilterId | null =>
   FILTERS.find((f) => edits.adjustments.some((a) => a.id === FILTER_ID && a.name === f.name))?.id ?? null;
+
+/** One of the person's own filters: a look saved from an adjustment, kept in its own file. */
+export interface Look { file: string; name: string; adjustment: Adjustment }
+/** A saved look as the host lists it, or null when it is not one. */
+export function parseLook(file: string, look: Record<string, unknown>): Look | null {
+  const a = parseEdits(JSON.stringify({ version: 1, adjustments: [{ ...look, id: FILTER_ID, area: undefined, hidden: false }] })).adjustments[0];
+  if (!a || typeof look.name !== 'string' || !look.name.trim()) return null;
+  return { file, name: a.name, adjustment: a };
+}
+/** The look of an adjustment, to keep as a filter named `name` (no area: a filter is all of the photo). */
+export const lookText = (a: Adjustment, name: string): string => JSON.stringify({ ...lookFields(a), name });
+/** A name for a new filter that no filter has yet: the adjustment's name, or with a number. */
+export function freshLookName(name: string, looks: readonly Look[]): string {
+  const taken = new Set([...FILTERS.map((f) => f.name), ...looks.map((l) => l.name)].map((n) => n.toLowerCase()));
+  const base = name.trim() || 'My filter';
+  let out = base;
+  for (let n = 2; taken.has(out.toLowerCase()); n++) out = `${base} ${n}`;
+  return out;
+}
+/** The edits with one of the person's filters set, in the same place as a built-in filter. */
+export function withLook(edits: PhotoEdits, look: Look): PhotoEdits {
+  const rest = edits.adjustments.filter((a) => a.id !== FILTER_ID);
+  return { ...edits, adjustments: [{ ...look.adjustment, id: FILTER_ID, name: look.name, hidden: false, area: wholeArea() }, ...rest] };
+}
+/** Which of the person's filters the photo has, by file, when it has no built-in one. */
+export const lookOf = (edits: PhotoEdits, looks: readonly Look[]): string | null => {
+  if (filterOf(edits)) return null;
+  const on = edits.adjustments.find((a) => a.id === FILTER_ID);
+  return on ? looks.find((l) => l.name === on.name)?.file ?? null : null;
+};
 
 // Retouch: where a point on the edited picture is on the photo as it came, and back, and filling a spot.
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { grainAt, hazeColour, boxBlur, curveAt, curvePixel, parseCurve, withCurve, straightCurve, bandWeights, mixPixel, parseMix, withBand, adjusts, fillMasks, keepMasked, fillLayer, fillFileName, FILL_MAX, copyEdits, pasteEdits, copiedWords, readKeywords, typedKeywords, MAX_KEYWORDS, withMarks, newPlaced, placedSize, placeableFile, brushMask, fromSource, heal, pickSource, toSource, unedited, adjustPixel, applyEdits, autoAmounts, blankAdjustment, coverScale, filterOf, histogram, parseEdits, plainGeometry, turnedSize, weightAt, withFilter, writeEdits, describePixels , type Adjustment } from './photo-edit';
+import { freshLookName, lookOf, lookText, parseLook, withLook, FILTER_ID, grainAt, hazeColour, boxBlur, curveAt, curvePixel, parseCurve, withCurve, straightCurve, bandWeights, mixPixel, parseMix, withBand, adjusts, fillMasks, keepMasked, fillLayer, fillFileName, FILL_MAX, copyEdits, pasteEdits, copiedWords, readKeywords, typedKeywords, MAX_KEYWORDS, withMarks, newPlaced, placedSize, placeableFile, brushMask, fromSource, heal, pickSource, toSource, unedited, adjustPixel, applyEdits, autoAmounts, blankAdjustment, coverScale, filterOf, histogram, parseEdits, plainGeometry, turnedSize, weightAt, withFilter, writeEdits, describePixels , type Adjustment } from './photo-edit';
 
 describe('photo edits', () => {
   it('read and write adjustments, with defaults and limits', () => {
@@ -337,6 +337,24 @@ describe('copy and paste edits', () => {
     expect(new Set(Array.from({ length: 12 }, (_, i) => grained[i * 4])).size).toBeGreaterThan(1);
     expect(adjusts({ ...blankAdjustment('a'), grain: 10 })).toBe(true);
     expect(parseEdits(writeEdits({ version: 1, adjustments: [{ ...blankAdjustment('a'), dehaze: 30, grain: -20 }] })).adjustments[0]).toMatchObject({ dehaze: 30, grain: 0 });
+  });
+
+  it("the person's own filters keep an adjustment's look, with no area, and set it like a built-in filter", () => {
+    const a: Adjustment = { ...blankAdjustment('m2', 'Evening'), warmth: 30, grain: 20, hidden: true, area: { ...blankAdjustment('x').area, kind: 'below', at: 0.4 }, curve: { rgb: [[0, 0.05], [1, 1]] } };
+    const text = lookText(a, 'Warm evening');
+    expect(JSON.parse(text)).toEqual({ name: 'Warm evening', warmth: 30, grain: 20, curve: { rgb: [[0, 0.05], [1, 1]] } });
+    const look = parseLook('Warm evening.json', JSON.parse(text) as Record<string, unknown>)!;
+    expect(look).toMatchObject({ file: 'Warm evening.json', name: 'Warm evening' });
+    expect(look.adjustment.area.kind).toBe('all');
+    expect(parseLook('x.json', { warmth: 5 })).toBeNull();
+    const edits = withLook({ version: 1, adjustments: [{ ...blankAdjustment('m1'), exposure: 10 }] }, look);
+    expect(edits.adjustments.map((x) => x.id)).toEqual([FILTER_ID, 'm1']);
+    expect(edits.adjustments[0]).toMatchObject({ name: 'Warm evening', warmth: 30, hidden: false });
+    expect(lookOf(edits, [look])).toBe('Warm evening.json');
+    expect(lookOf({ version: 1, adjustments: [] }, [look])).toBeNull();
+    expect(freshLookName('Vivid', [])).toBe('Vivid 2');
+    expect(freshLookName('warm evening', [look])).toBe('warm evening 2');
+    expect(freshLookName('  ', [])).toBe('My filter');
   });
 });
 
