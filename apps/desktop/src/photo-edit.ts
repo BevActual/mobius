@@ -83,16 +83,54 @@ export interface Placed { id: string; name: string; file: string; x: number; y: 
 /** The most pictures one photo has placed over it. */
 export const MAX_IMAGES = 20;
 export type Flag = 'pick' | 'reject';
-export interface PhotoEdits { version: 1; adjustments: Adjustment[]; geometry?: Geometry; retouch?: Spot[]; images?: Placed[]; rating?: number; flag?: Flag; keywords?: string[] }
+export interface PhotoEdits { version: 1; adjustments: Adjustment[]; geometry?: Geometry; retouch?: Spot[]; images?: Placed[]; rating?: number; flag?: Flag; keywords?: string[]; people?: Face[] }
+/**
+ * A face in the photo (Photo's People): its box on the photo as it came (left, top, width, height, each 0 to 1, before
+ * any crop or turn) and who it is (empty until named). `people` set, even empty, means the photo was looked at.
+ */
+export interface Face { name: string; x: number; y: number; w: number; h: number }
 /** What marks a photo in its album without changing it: stars, a flag and keywords. */
-export interface Marks { rating?: number; flag?: Flag | null; keywords?: readonly string[] }
+export interface Marks { rating?: number; flag?: Flag | null; keywords?: readonly string[]; people?: readonly Face[] | null }
 /** The edits with the photo's stars, flag or keywords set (0 stars, a null flag or no keywords takes them off). */
 export function withMarks(e: PhotoEdits, marks: Marks): PhotoEdits {
-  const { rating: _r, flag: _f, keywords: _k, ...rest } = e;
+  const { rating: _r, flag: _f, keywords: _k, people: _p, ...rest } = e;
   const rating = marks.rating === undefined ? e.rating : Math.round(clamp(marks.rating, 0, 5));
   const flag = marks.flag === undefined ? e.flag : marks.flag ?? undefined;
   const keywords = marks.keywords === undefined ? e.keywords : readKeywords(marks.keywords);
-  return { ...rest, ...(rating ? { rating } : {}), ...(flag ? { flag } : {}), ...(keywords?.length ? { keywords } : {}) };
+  const people = marks.people === undefined ? e.people : marks.people === null ? undefined : readPeople(marks.people);
+  return { ...rest, ...(rating ? { rating } : {}), ...(flag ? { flag } : {}), ...(keywords?.length ? { keywords } : {}), ...(people ? { people } : {}) };
+}
+
+/** The names of the people in some faces, each once whatever its case, in order. */
+export function namesIn(faces: readonly Face[]): string[] {
+  const seen = new Set<string>();
+  return faces.map((f) => f.name).filter((n) => n && !seen.has(n.toLowerCase()) && seen.add(n.toLowerCase()));
+}
+/** The most faces a photo keeps, and the longest name. */
+export const MAX_FACES = 100;
+export const MAX_NAME = 60;
+/** A name as typed, kept: spaces trimmed and joined, at most 60 characters. */
+export const cleanName = (n: string): string => n.replace(/\s+/g, ' ').trim().slice(0, MAX_NAME).trim();
+/** Faces from a file: each box inside the photo and not empty, names cleaned, at most 100. */
+export function readPeople(v: unknown): Face[] {
+  if (!Array.isArray(v)) return [];
+  const out: Face[] = [];
+  for (const f of v.slice(0, MAX_FACES)) {
+    const o = obj(f);
+    const x = num(o.x, -1, 0, 1), y = num(o.y, -1, 0, 1), w = num(o.w, 0, 0, 1), h = num(o.h, 0, 0, 1);
+    if (x < 0 || y < 0 || w <= 0 || h <= 0) continue;
+    const r3 = (n: number) => Math.round(n * 1000) / 1000;
+    out.push({ name: typeof o.name === 'string' ? cleanName(o.name) : '', x, y, w: r3(Math.min(w, 1 - x)), h: r3(Math.min(h, 1 - y)) });
+  }
+  return out;
+}
+/** The faces found again, keeping each name where a new box is mostly over a named one. */
+export function mergeFaces(had: readonly Face[], found: readonly Omit<Face, 'name'>[]): Face[] {
+  const overlap = (a: Omit<Face, 'name'>, b: Omit<Face, 'name'>) => {
+    const w = Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)), h = Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+    return (w * h) / Math.max(1e-9, a.w * a.h + b.w * b.h - w * h);
+  };
+  return readPeople(found.map((f) => ({ ...f, name: had.filter((n) => n.name).sort((a, b) => overlap(f, b) - overlap(f, a)).find((n) => overlap(f, n) > 0.4)?.name ?? '' })));
 }
 
 /** The most keywords a photo keeps, and the longest one. */
@@ -348,7 +386,8 @@ export function parseEdits(text: string | null): PhotoEdits {
   const f = obj(raw).flag;
   const flag: Flag | undefined = f === 'pick' || f === 'reject' ? f : undefined;
   const keywords = readKeywords(obj(raw).keywords);
-  return { version: 1, adjustments, ...(geometry ? { geometry } : {}), ...(spots.length > 0 ? { retouch: spots } : {}), ...(images.length > 0 ? { images } : {}), ...(rating ? { rating } : {}), ...(flag ? { flag } : {}), ...(keywords.length > 0 ? { keywords } : {}) };
+  const people = Array.isArray(obj(raw).people) ? readPeople(obj(raw).people) : undefined;
+  return { version: 1, adjustments, ...(geometry ? { geometry } : {}), ...(spots.length > 0 ? { retouch: spots } : {}), ...(images.length > 0 ? { images } : {}), ...(rating ? { rating } : {}), ...(flag ? { flag } : {}), ...(keywords.length > 0 ? { keywords } : {}), ...(people ? { people } : {}) };
 }
 
 /** Whether the photo has no edits at all. */
@@ -378,7 +417,7 @@ export function writeEdits(edits: PhotoEdits): string {
   const geo = g && !isPlain(g) ? `,\n  "geometry": ${JSON.stringify({ turns: g.turns, flip: g.flip, straighten: g.straighten, crop: g.crop })}` : '';
   const spots = edits.retouch?.length ? `,\n  "retouch": [\n${edits.retouch.map((p) => `    ${JSON.stringify({ x: p.x, y: p.y, r: p.r, sx: p.sx, sy: p.sy })}`).join(',\n')}\n  ]` : '';
   const placed = edits.images?.length ? `,\n  "images": [\n${edits.images.map((p) => `    ${JSON.stringify({ id: p.id, name: p.name, file: p.file, x: p.x, y: p.y, w: p.w, turn: p.turn, opacity: p.opacity, blend: p.blend, ...(p.hidden ? { hidden: true } : {}) })}`).join(',\n')}\n  ]` : '';
-  const marks = `${edits.rating ? `,\n  "rating": ${edits.rating}` : ''}${edits.flag ? `,\n  "flag": "${edits.flag}"` : ''}${edits.keywords?.length ? `,\n  "keywords": ${JSON.stringify(edits.keywords)}` : ''}`;
+  const marks = `${edits.rating ? `,\n  "rating": ${edits.rating}` : ''}${edits.flag ? `,\n  "flag": "${edits.flag}"` : ''}${edits.keywords?.length ? `,\n  "keywords": ${JSON.stringify(edits.keywords)}` : ''}${edits.people ? `,\n  "people": [${edits.people.map((f) => `\n    ${JSON.stringify({ name: f.name, x: f.x, y: f.y, w: f.w, h: f.h })}`).join(',')}${edits.people.length ? '\n  ' : ''}]` : ''}`;
   return `{\n  "version": 1,\n  "adjustments": [${body ? `\n${body}\n  ` : ''}]${geo}${spots}${placed}${marks}\n}\n`;
 }
 

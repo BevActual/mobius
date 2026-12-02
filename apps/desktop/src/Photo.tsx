@@ -8,7 +8,7 @@ import { KEPT_EVENT, keepTurn, keptTurns, turnId } from './ReviewStrip';
 import { readBefore } from './readBefore';
 import {
   AMOUNT_GROUPS, AMOUNT_NAMES, FILTERS, FILTER_ID, MAX_SPOTS, applyEdits, autoAmounts, blankAdjustment, coverScale, describePixels, editsPathFor, filterOf, lookOf, withLook, fromSource, heal, histogram, isPlain, parseEdits, pickSource, plainGeometry, toSource, turnedSize, unedited, withFilter,
-  MAX_KEYWORDS, typedKeywords, withMarks, COPY_PARTS, copyEdits, copiedWords, type CopiedEdits, type CopyPart,
+  MAX_KEYWORDS, MAX_NAME, cleanName, mergeFaces, namesIn, type Face, typedKeywords, withMarks, COPY_PARTS, copyEdits, copiedWords, type CopiedEdits, type CopyPart,
   type Adjustment, type AreaKind, type Stroke, BLENDS, BLEND_NAMES, MAX_IMAGES, newPlaced, placeableFile, placedSize, type Blend, type Placed, BANDS, BAND_NAMES, withBand, type Band, CHANNELS, CHANNEL_NAMES, MAX_CURVE_POINTS, curveAt, straightCurve, withCurve, type Channel, type CurvePoints, MAX_POINTS, MAX_STROKES, brushMask, FILL_MAX, fillFileName, fillLayer, fillMasks, keepMasked, type FilterId, type Geometry, type PhotoEdits, type Spot,
 } from './photo-edit';
 import { EXPORT_FORMATS, EXPORT_SIZES, exportMax, exportWords, readExportSettings, type ExportSettings, SHOWING, hasKeyword, keywordsIn, markKey, shows, type Showing, ASPECTS, GRID_SIZES, HANDLES, aspectRatio, dragCrop, fitAspect, flippedCrop, groupChanged, resetGroup, stepTo, turnedCrop, zoomStep, type AspectId, type Handle } from './photo-view';
@@ -44,6 +44,79 @@ function Marks({ rating, flag, onMark }: { rating: number; flag: 'pick' | 'rejec
   );
 }
 const TAG = 'M3.5 4.5v5l7 7 6-6-7-7h-5zM7 7.5h.01';
+/** Base64 of bytes, in chunks so a big picture doesn't overflow the call stack. */
+function toBase64(bytes: Uint8Array): string {
+  let text = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(text);
+}
+const PERSON = 'M10 9.5a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM4 16.5c.6-3 3-4.5 6-4.5s5.4 1.5 6 4.5';
+
+/** A face cut from the photo as it came, a little wider than its box, for People. */
+function FaceCrop({ img, face }: { img: HTMLImageElement | null; face: Face }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const c = ref.current;
+    if (!c || !img) return;
+    const W = img.naturalWidth, H = img.naturalHeight;
+    const side = Math.max(face.w * W, face.h * H) * 1.3;
+    const cx = (face.x + face.w / 2) * W, cy = (face.y + face.h / 2) * H;
+    c.width = c.height = 96;
+    const ctx = c.getContext('2d');
+    ctx?.drawImage(img, cx - side / 2, cy - side / 2, side, side, 0, 0, 96, 96);
+  }, [img, face.x, face.y, face.w, face.h]);
+  return <canvas ref={ref} className="photo-face-crop" aria-hidden="true" />;
+}
+
+/** One face's name: kept when it is left or Enter is pressed, with names from other photos offered as it is typed. */
+function FaceName({ face, n, list, onName }: { face: Face; n: number; list: string; onName: (name: string) => void }) {
+  const [typed, setTyped] = useState(face.name);
+  useEffect(() => setTyped(face.name), [face.name]);
+  const keep = () => { if (cleanName(typed) !== face.name) onName(typed); };
+  return <input className="photo-face-name" aria-label={`Face ${n} name`} placeholder="Who is this?" list={list} value={typed} maxLength={MAX_NAME} onChange={(e) => setTyped(e.target.value)} onBlur={keep} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); keep(); } }} />;
+}
+
+/**
+ * The open photo's people (as Photos' People and Lightroom's People view): the faces found in it on this computer,
+ * each cut from the photo with a box for who it is. Opening it the first time looks for faces; Find again looks once
+ * more and keeps the names of faces it finds in the same place.
+ */
+function People({ img, faces, known, onFind, onChange }: { img: HTMLImageElement | null; faces: readonly Face[] | undefined; /** Names on other photos, to suggest. */ known: readonly string[]; onFind: () => Promise<void>; onChange: (next: Face[]) => void }) {
+  const [busy, setBusy] = useState(false);
+  const find = () => { if (busy) return; setBusy(true); void onFind().finally(() => setBusy(false)); };
+  const names = namesIn(faces ?? []);
+  const list = 'photo-people-known';
+  return (
+    <Popover label="People" align="center" side="top" className="photo-people" onOpenChange={(o) => { if (o && faces === undefined) find(); }}
+      trigger={
+        <button type="button" className="photo-keywords-open" aria-label={names.length ? `People: ${names.join(', ')}` : 'People'} title={names.length ? names.join(', ') : 'Who is in this photo'}>
+          <Icon d={PERSON} /><span>{names.length === 0 ? 'People' : names.length === 1 ? names[0] : `${names.length} people`}</span>
+        </button>
+      }>
+      <PopoverTitle>People</PopoverTitle>
+      {busy ? <p className="photo-keyword-none" role="status">Looking for faces…</p>
+        : faces === undefined ? null
+        : faces.length === 0 ? <p className="photo-keyword-none" role="status">No faces found in this photo.</p>
+        : (
+          <ul className="photo-faces" aria-label="Faces in this photo">
+            {faces.map((f, i) => (
+              <li key={`${f.x},${f.y}`} className="photo-face">
+                <FaceCrop img={img} face={f} />
+                <FaceName face={f} n={i + 1} list={list} onName={(name) => onChange(faces.map((x, j) => (j === i ? { ...x, name: cleanName(name) } : x)))} />
+                <button type="button" className="photo-face-remove" aria-label={`Face ${i + 1} is not a face`} title="Not a face" onClick={() => onChange(faces.filter((_, j) => j !== i))}><Icon d="M6.5 6.5l7 7M13.5 6.5l-7 7" /></button>
+              </li>
+            ))}
+          </ul>
+        )}
+      <datalist id={list}>{known.map((k) => <option key={k} value={k} />)}</datalist>
+      <div className="photo-row">
+        <span className="photo-people-note">Found on this computer. Nothing is sent anywhere.</span>
+        <span className="spacer" />
+        <Button kind="quiet" disabled={busy || !img} onClick={find}>Find again</Button>
+      </div>
+    </Popover>
+  );
+}
 
 /**
  * The open photo's keywords (Lightroom's Keywording panel), from the foot of the content: each one with its x, a box that
@@ -409,7 +482,11 @@ function PhotoGrid({ photos, onDrop, changed }: { photos: PhotosState; onDrop: (
   const albumKeywords = useMemo(() => (bin ? [] : keywordsIn(all)), [all, bin]);
   const [keywordState, setKeyword] = useState<string | null>(null);
   const keyword = keywordState && albumKeywords.some((k) => k.keyword.toLowerCase() === keywordState.toLowerCase()) ? keywordState : null;
-  const list = bin ? all : all.filter((p) => shows(showing, p) && (!keyword || hasKeyword(p, keyword)));
+  // And only photos with one person in them, when one is chosen (Lightroom's People).
+  const albumPeople = useMemo(() => (bin ? [] : keywordsIn(all.map((p) => ({ keywords: p.people })))), [all, bin]);
+  const [personState, setPerson] = useState<string | null>(null);
+  const person = personState && albumPeople.some((k) => k.keyword.toLowerCase() === personState.toLowerCase()) ? personState : null;
+  const list = bin ? all : all.filter((p) => shows(showing, p) && (!keyword || hasKeyword(p, keyword)) && (!person || hasKeyword({ keywords: p.people }, person)));
   const thumb = useThumbs(bin ? (path) => photos.readDeleted(path) : photos.read, list, bin ? 'bin:' : '');
   const [renaming, setRenaming] = useState<string | null>(null);
   const [emptying, setEmptying] = useState(false);
@@ -500,6 +577,12 @@ function PhotoGrid({ photos, onDrop, changed }: { photos: PhotosState; onDrop: (
               choices={[{ value: '*', label: 'Any keyword' }, ...albumKeywords.map((k) => ({ value: k.keyword, label: `${k.keyword} (${k.count})` }))]} />
           </ToolbarItem>
         )}
+        {albumPeople.length > 0 && (
+          <ToolbarItem priority="low" menu={[{ label: 'Anyone', checked: !person, run: () => setPerson(null) }, ...albumPeople.map((k) => ({ label: k.keyword, detail: String(k.count), checked: person === k.keyword, run: () => setPerson(k.keyword) }))]}>
+            <Select hideLabel quiet className="photo-showing" label="Person" value={person ?? '*'} onChange={(v: string) => setPerson(v === '*' ? null : v)}
+              choices={[{ value: '*', label: 'Anyone' }, ...albumPeople.map((k) => ({ value: k.keyword, label: `${k.keyword} (${k.count})` }))]} />
+          </ToolbarItem>
+        )}
         {list.length > 0 && (
           <ToolbarItem priority="low" menu={[
             { label: 'Smaller photos', keys: '−', disabled: zoom <= 0, run: () => setZoom(zoomStep(zoom, -1)) },
@@ -530,7 +613,7 @@ function PhotoGrid({ photos, onDrop, changed }: { photos: PhotosState; onDrop: (
       </ToolbarControls>
       {photos.message && <p className="tasks-message" role="alert">{photos.message}</p>}
       {list.length === 0 && all.length > 0 ? (
-        <EmptyState app="photo" title="No photos to show" line="None of this album's photos match what is shown. Pick All photos to see them all." action={{ label: 'Show all photos', run: () => { setShowing('all'); setKeyword(null); } }} />
+        <EmptyState app="photo" title="No photos to show" line="None of this album's photos match what is shown. Pick All photos to see them all." action={{ label: 'Show all photos', run: () => { setShowing('all'); setKeyword(null); setPerson(null); } }} />
       ) : list.length === 0 ? (
         bin
           ? <EmptyState app="photo" title="Nothing in Recently Deleted" line="Photos you delete wait here, with their edits, until you empty it." />
@@ -865,6 +948,23 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
     return readBefore(review.conversation, file, (text) => setWas(parseEdits(text)));
   }, [review?.conversation, kept, file, open?.base, asked]); // eslint-disable-line react-hooks/exhaustive-deps
   // Keywords on the library's photos, to suggest for this one.
+  const libraryPeople = useMemo(() => keywordsIn(photos.albums.flatMap((a) => a.photos).map((p) => ({ keywords: p.people }))).sort((a, b) => b.count - a.count).map((k) => k.keyword), [photos.albums]);
+  /** Looks for faces in the open photo as it came (at most 640 on its long side), keeping names where faces were named. */
+  const findPeople = async () => {
+    if (!img || !open) return;
+    const s = Math.min(1, 640 / Math.max(img.naturalWidth, img.naturalHeight));
+    const w = Math.max(1, Math.round(img.naturalWidth * s)), h = Math.max(1, Math.round(img.naturalHeight * s));
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    const ctx = c.getContext('2d');
+    if (!ctx) return;
+    ctx.drawImage(img, 0, 0, w, h);
+    const rgba = ctx.getImageData(0, 0, w, h).data;
+    const rgb = new Uint8Array(w * h * 3);
+    for (let i = 0, j = 0; i < rgba.length; i += 4, j += 3) { rgb[j] = rgba[i]!; rgb[j + 1] = rgba[i + 1]!; rgb[j + 2] = rgba[i + 2]!; }
+    const found = await photos.findFaces(toBase64(rgb), w, h);
+    if (found) await photos.mark(open.path, { people: mergeFaces(edits.people ?? [], found) });
+  };
   const libraryKeywords = useMemo(() => keywordsIn(photos.albums.flatMap((a) => a.photos)).sort((a, b) => b.count - a.count).map((k) => k.keyword), [photos.albums]);
   // The base layer's thumbnail: the photo as it came, which no edit changes.
   const baseThumb = useMemo(() => (img ? render(img, 48, null).toDataURL('image/jpeg', 0.8) : null), [img]);
@@ -1169,7 +1269,7 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
   const copyNow = (parts: CopyPart[]) => { if (parts.length) photos.setCopied(copyEdits(edits, parts)); };
   const pasteNow = () => { if (open && photos.copied) void photos.paste(open.path, photos.copied); };
   // Revert takes off every edit; the photo's stars and flag stay, as they never changed the picture.
-  const revert = () => { photos.change(withMarks({ version: 1, adjustments: [] }, { rating: edits.rating, flag: edits.flag, keywords: edits.keywords })); photos.setSelected(null); };
+  const revert = () => { photos.change(withMarks({ version: 1, adjustments: [] }, { rating: edits.rating, flag: edits.flag, keywords: edits.keywords, people: edits.people ?? null })); photos.setSelected(null); };
   const [exportSettings, setExportSettings] = useExportSettings();
   const exportIt = async () => {
     if (!img) return;
@@ -1318,6 +1418,7 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
             <span>{open.path.split('/').pop()}{img ? ` · ${shownSize(img, geometry)}` : ''}</span>
             <Marks rating={edits.rating ?? 0} flag={edits.flag} onMark={(m) => void photos.mark(open.path, m)} />
             <Keywords keywords={edits.keywords ?? []} known={libraryKeywords} onChange={(keywords) => void photos.mark(open.path, { keywords })} />
+            <People img={img} faces={edits.people} known={libraryPeople} onFind={findPeople} onChange={(people) => void photos.mark(open.path, { people })} />
             <span>{busy || (photos.saved ? (unedited(edits) ? 'No edits' : `${editCount(edits) === 1 ? '1 edit' : `${editCount(edits)} edits`} · Original kept`) : 'Saving…')}</span>
           </p>
           <div className="photo-frame" ref={frame} onDoubleClick={() => { if (!cropping && !retouching && !filling) setZoomed((z) => !z); }}>

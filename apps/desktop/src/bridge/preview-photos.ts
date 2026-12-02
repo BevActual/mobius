@@ -83,6 +83,8 @@ export const PREVIEW_PHOTOS: Record<string, (...args: never[]) => unknown> = {
     return { path: to, file: to.slice(album.length + 1) };
   }) as never,
   'photos.deleteLayer': ((path: string) => { delete ADDED[path]; return { path }; }) as never,
+  // One face, high in the middle of the picture, so People has something to show.
+  'photos.faces': () => ({ ok: true, faces: [{ x: 0.56, y: 0.12, w: 0.1, h: 0.16, score: 0.93 }] }),
   'photos.presets': () => ({ ok: true, presets: Object.entries(PRESETS).map(([file, look]) => ({ file, look })).sort((a, b) => String(a.look.name).localeCompare(String(b.look.name))) }),
   'photos.savePreset': ((text: string) => {
     const look = JSON.parse(text) as Record<string, unknown>;

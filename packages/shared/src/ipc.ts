@@ -280,7 +280,7 @@ export interface WorkbookInfo { name: string; sheets: string[] }
 export interface SheetsChanged { workbook: string | null; by: 'person' | 'assistant' | 'another app' | 'undo' }
 /** A Code project's file or folder, as a path inside the project, folders first. */
 /** A photo in an album: `path` is `album/name`; `edited` when it has edits beside it. */
-export interface PhotoInfo { path: string; name: string; modified: number; edited: boolean; /** Stars, 1 to 5, when it has any. */ rating?: number; flag?: 'pick' | 'reject'; /** Its keywords, when it has any. */ keywords?: string[] }
+export interface PhotoInfo { path: string; name: string; modified: number; edited: boolean; /** Stars, 1 to 5, when it has any. */ rating?: number; flag?: 'pick' | 'reject'; /** Its keywords, when it has any. */ keywords?: string[]; /** The names of the people in it, when any are named. */ people?: string[] }
 export interface PhotoAlbum { name: string; photos: PhotoInfo[] }
 export interface PhotoContent { path: string; dataUrl: string; edits: string | null; modified: number; editsModified: number | null }
 export interface PhotosChanged { path: string | null; by: 'person' | 'assistant' | 'another app' | 'undo' }
@@ -1390,6 +1390,9 @@ export interface MobiusBridge {
     addLayer?(album: string, name: string, data: string): Promise<{ path: string; file: string } | NotesFailure>;
     /** Deletes a layer that was not kept (`album/.layers/<name>`). */
     deleteLayer?(path: string): Promise<{ path: string } | NotesFailure>;
+    /** People: the faces in a picture sent as RGB bytes (base64, `width` × `height`, each at most 640), found on this
+     *  computer by the built-in face model. Boxes are on that picture, 0 to 1, surest first. */
+    faces?(rgb: string, width: number, height: number): Promise<{ ok: true; faces: { x: number; y: number; w: number; h: number; score: number }[] } | NotesFailure>;
     /** The person's own filters, kept in Photos' hidden `.presets` folder: each file and its look (an adjustment's
      *  name, amounts, `mix` and `curve`, as written in the edits, with no id or area). */
     presets?(): Promise<{ ok: true; presets: { file: string; look: Record<string, unknown> }[] } | NotesFailure>;

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { isNotesFailure, type PhotoAlbum, type PhotoInfo } from '@mobius/shared';
-import { freshLookName, lookText, parseEdits, parseLook, pasteEdits, readKeywords, withMarks, writeEdits, type Adjustment, type CopiedEdits, type Look, type Marks, type PhotoEdits } from './photo-edit';
+import { freshLookName, lookText, parseEdits, parseLook, pasteEdits, readKeywords, namesIn, withMarks, writeEdits, type Adjustment, type CopiedEdits, type Look, type Marks, type PhotoEdits } from './photo-edit';
 import { emptyHistory, recorded, redone, undone, type History } from './photo-view';
 
 const LAST_KEY = 'mobius.photos.last';
@@ -177,6 +177,13 @@ export function usePhotos(active = true) {
     if (isNotesFailure(added)) { setMessage(added.message); return null; }
     return added.file;
   }, [api]);
+  /** The faces in an RGB picture (base64, at most 640 each way), found on this computer; null when they could not be. */
+  const findFaces = useCallback(async (rgb: string, width: number, height: number) => {
+    if (!api?.faces) { setMessage('Finding faces needs the Mobius app.'); return null; }
+    const got = await api.faces(rgb, width, height).catch((e: Error) => ({ ok: false as const, message: e.message }));
+    if (!got.ok) { setMessage(got.message); return null; }
+    return got.faces;
+  }, [api]);
   // The person's own filters: looks saved from an adjustment, kept in Photos' hidden presets folder.
   const [looks, setLooks] = useState<Look[]>([]);
   const loadLooks = useCallback(async () => {
@@ -300,6 +307,7 @@ export function usePhotos(active = true) {
       if (marks.rating !== undefined) { if (marks.rating > 0) next.rating = marks.rating; else delete next.rating; }
       if (marks.flag !== undefined) { if (marks.flag) next.flag = marks.flag; else delete next.flag; }
       if (marks.keywords !== undefined) { const k = readKeywords(marks.keywords); if (k.length) next.keywords = k; else delete next.keywords; }
+      if (marks.people !== undefined) { const n = namesIn(marks.people ?? []); if (n.length) next.people = n; else delete next.people; }
       return next;
     }) })));
     if (live.current.open?.path === path) { change(withMarks(live.current.edits, marks)); return; }
@@ -323,6 +331,6 @@ export function usePhotos(active = true) {
     return true;
   }, [api, change, refresh]);
 
-  return { copied, setCopied, paste, available: api !== undefined, albums, album: album ?? albums[0]?.name ?? null, browsing, showAlbum, setBrowsing, undo: () => step(true), redo: () => step(false), canUndo: (here?.past.length ?? 0) > 0, canRedo: (here?.future.length ?? 0) > 0, read: (path: string) => api?.read(path), open, edits, change, saved, message, setMessage, selected, setSelected, described, setDescribed, openPhoto, reload: () => (live.current.open ? load(live.current.open.path, true) : Promise.resolve(false)), createAlbum, addFiles, exportPicture, fill, addLayer, deleteLayer, looks, saveLook, removeLook, refresh, deleted, refreshDeleted, readDeleted, renamePhoto, movePhoto, deletePhoto, recoverPhoto, emptyDeleted, renameAlbum, deleteAlbum, mark };
+  return { copied, setCopied, paste, available: api !== undefined, albums, album: album ?? albums[0]?.name ?? null, browsing, showAlbum, setBrowsing, undo: () => step(true), redo: () => step(false), canUndo: (here?.past.length ?? 0) > 0, canRedo: (here?.future.length ?? 0) > 0, read: (path: string) => api?.read(path), open, edits, change, saved, message, setMessage, selected, setSelected, described, setDescribed, openPhoto, reload: () => (live.current.open ? load(live.current.open.path, true) : Promise.resolve(false)), createAlbum, addFiles, exportPicture, fill, addLayer, deleteLayer, findFaces, looks, saveLook, removeLook, refresh, deleted, refreshDeleted, readDeleted, renamePhoto, movePhoto, deletePhoto, recoverPhoto, emptyDeleted, renameAlbum, deleteAlbum, mark };
 }
 export type PhotosState = ReturnType<typeof usePhotos>;

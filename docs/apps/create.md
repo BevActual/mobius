@@ -85,6 +85,10 @@ Your pictures, with edits you can always take back.
   (takes haze away, or adds it). **Effects** has Vignette and film Grain.
   Light, Color, Detail, Effects, Curve, Color mixer and Where each fold away, and each has its own reset once you change
   it.
+- **People**, in the foot of the photo beside Keywords, finds the faces in it the first time it is opened. A small
+  face model built into Mobius does this on your computer; the photo is never sent anywhere. Type who each one is (names
+  from other photos are offered), or remove one that is not a face. **Find again** looks once more and keeps the names.
+  In the album, **Person** shows only the photos with someone in them.
 - **Save as filter** keeps an adjustment's look (its amounts, colour mix and curve) in **Filters** under **Yours**, to
   set on other photos in one click. Each is a small file in the hidden `photos/.presets` folder; hover one to remove it.
 - Keys: **←** and **→** step through the album, hold **M** to see the original, **Z** zooms, **Esc** goes back. In

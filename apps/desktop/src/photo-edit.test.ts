@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { freshLookName, lookOf, lookText, parseLook, withLook, FILTER_ID, grainAt, hazeColour, boxBlur, curveAt, curvePixel, parseCurve, withCurve, straightCurve, bandWeights, mixPixel, parseMix, withBand, adjusts, fillMasks, keepMasked, fillLayer, fillFileName, FILL_MAX, copyEdits, pasteEdits, copiedWords, readKeywords, typedKeywords, MAX_KEYWORDS, withMarks, newPlaced, placedSize, placeableFile, brushMask, fromSource, heal, pickSource, toSource, unedited, adjustPixel, applyEdits, autoAmounts, blankAdjustment, coverScale, filterOf, histogram, parseEdits, plainGeometry, turnedSize, weightAt, withFilter, writeEdits, describePixels , type Adjustment } from './photo-edit';
+import { mergeFaces, namesIn, readPeople, withMarks as marked, freshLookName, lookOf, lookText, parseLook, withLook, FILTER_ID, grainAt, hazeColour, boxBlur, curveAt, curvePixel, parseCurve, withCurve, straightCurve, bandWeights, mixPixel, parseMix, withBand, adjusts, fillMasks, keepMasked, fillLayer, fillFileName, FILL_MAX, copyEdits, pasteEdits, copiedWords, readKeywords, typedKeywords, MAX_KEYWORDS, withMarks, newPlaced, placedSize, placeableFile, brushMask, fromSource, heal, pickSource, toSource, unedited, adjustPixel, applyEdits, autoAmounts, blankAdjustment, coverScale, filterOf, histogram, parseEdits, plainGeometry, turnedSize, weightAt, withFilter, writeEdits, describePixels , type Adjustment } from './photo-edit';
 
 describe('photo edits', () => {
   it('read and write adjustments, with defaults and limits', () => {
@@ -355,6 +355,22 @@ describe('copy and paste edits', () => {
     expect(freshLookName('Vivid', [])).toBe('Vivid 2');
     expect(freshLookName('warm evening', [look])).toBe('warm evening 2');
     expect(freshLookName('  ', [])).toBe('My filter');
+  });
+
+  it('People: faces are kept inside the photo with names cleaned, found again with their names, and are marks not edits', () => {
+    expect(readPeople([{ name: '  Ana   Silva ', x: 0.9, y: 0.2, w: 0.3, h: 0.2 }, { x: 0.1, y: 0.1, w: 0, h: 0.2 }, { name: 3, x: 0.2, y: 0.2, w: 0.1, h: 0.1 }, 'x']))
+      .toEqual([{ name: 'Ana Silva', x: 0.9, y: 0.2, w: 0.1, h: 0.2 }, { name: '', x: 0.2, y: 0.2, w: 0.1, h: 0.1 }]);
+    const had = [{ name: 'Ana', x: 0.1, y: 0.1, w: 0.2, h: 0.2 }, { name: '', x: 0.6, y: 0.1, w: 0.2, h: 0.2 }];
+    expect(mergeFaces(had, [{ x: 0.12, y: 0.1, w: 0.2, h: 0.2 }, { x: 0.6, y: 0.5, w: 0.1, h: 0.1 }]).map((f) => f.name)).toEqual(['Ana', '']);
+    expect(namesIn([{ name: 'Ana', x: 0, y: 0, w: 1, h: 1 }, { name: 'ana', x: 0, y: 0, w: 1, h: 1 }, { name: '', x: 0, y: 0, w: 1, h: 1 }])).toEqual(['Ana']);
+    const looked = marked({ version: 1, adjustments: [] }, { people: [] });
+    expect(looked.people).toEqual([]);
+    expect(unedited(looked)).toBe(true);
+    const text = writeEdits(marked(looked, { people: had }));
+    expect(parseEdits(text).people).toEqual(had);
+    expect(parseEdits(writeEdits(looked)).people).toEqual([]);
+    expect(parseEdits('{"version":1,"adjustments":[]}').people).toBeUndefined();
+    expect(marked(looked, { people: null }).people).toBeUndefined();
   });
 });
 
