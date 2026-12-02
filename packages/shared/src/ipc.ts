@@ -1456,17 +1456,21 @@ export interface MobiusBridge {
     midiInputs?(): Promise<{ ok: true; inputs: string[]; listening: string | null } | NotesFailure>;
     /** Listen to the MIDI keyboard called `input` (or to none, with null): it plays the armed track. */
     listen?(input: string | null): Promise<{ ok: true; listening: string | null } | NotesFailure>;
-    /** The track of the loaded song a keyboard plays (or none, with null). An audio track opens the sound input and
-     *  hears it (Live's Auto monitoring): `input` is its name, or null with `inputProblem` saying why. */
-    arm?(trackId: string | null): Promise<{ ok: true; input?: string | null; inputProblem?: string } | NotesFailure>;
-    /** Record the armed audio track's input while the song plays (true), or end the take (false; Stop ends it too).
-     *  The take is saved in the song's Samples/Recorded folder and announced with onTake. */
-    record?(on: boolean): Promise<{ ok: true; file?: string; take?: MusicTake | null } | NotesFailure>;
+    /** The track of the loaded song a keyboard plays (or none, with null). */
+    arm?(trackId: string | null): Promise<{ ok: true } | NotesFailure>;
+    /** The audio tracks armed to record their inputs (none closes the input). Each is heard from the channels it picks
+     *  (Live's Auto monitoring): `input` is the input's name, or null with `inputProblem` saying why; `channels` how
+     *  many it gives. */
+    armInputs?(trackIds: string[]): Promise<{ ok: true; input?: string | null; inputProblem?: string; channels?: number } | NotesFailure>;
+    /** Record each armed audio track's input while the song plays (true; only `trackIds` of them when given), or end
+     *  the takes (false; Stop ends them too). Each take is saved in the song's Samples/Recorded folder and announced
+     *  with onTake. */
+    record?(on: boolean, trackIds?: string[]): Promise<{ ok: true; file?: string; take?: MusicTake | null; takes?: MusicTake[] } | NotesFailure>;
     /** The computer's sound inputs to record from, and the one chosen (null for the default). */
     inputs?(): Promise<{ ok: true; inputs: { name: string; channels: number }[]; using: string | null } | NotesFailure>;
-    /** Record from the input called `name`, or the computer's default with null; an armed audio track switches at
-     *  once and answers as `arm` does. */
-    useInput?(name: string | null): Promise<{ ok: true; input?: string | null; inputProblem?: string } | NotesFailure>;
+    /** Record from the input called `name`, or the computer's default with null; the armed audio tracks switch at
+     *  once and it answers as `armInputs` does. */
+    useInput?(name: string | null): Promise<{ ok: true; input?: string | null; inputProblem?: string; channels?: number } | NotesFailure>;
     /** An audio file's waveform (`file` relative to the folder of the song at page `path`): the lowest and highest
      *  sample over each `per` frames (default 256; more when the file would give over 100,000 points). */
     /**

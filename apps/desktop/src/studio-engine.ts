@@ -193,13 +193,10 @@ let listening: string | null = null;
  * The chosen track plays from a MIDI keyboard, as selecting a track arms it in Live: through the engine only (the
  * window has no MIDI of its own). Until a keyboard is listened to, the first one the computer has is.
  */
-export function armKeys(trackId: string | null, onArm?: (heard: ArmHeard) => void): void {
+export function armKeys(trackId: string | null): void {
   const m = music();
   if (!engineOn() || !m?.arm) return;
-  send(async () => {
-    const r = await m.arm!(trackId);
-    if (r.ok) onArm?.({ input: r.input ?? null, ...(r.inputProblem ? { problem: r.inputProblem } : {}) });
-  });
+  send(() => m.arm!(trackId));
   if (trackId === null || listening !== null || !m.midiInputs || !m.listen) return;
   send(async () => {
     const found = await m.midiInputs!();
@@ -213,14 +210,31 @@ export function armKeys(trackId: string | null, onArm?: (heard: ArmHeard) => voi
   });
 }
 
-/** What arming an audio track found: the sound input it listens to, or null with `problem` saying why it can't. */
-export interface ArmHeard { input: string | null; problem?: string }
+/** What arming audio tracks found: the sound input they listen to and how many channels it has, or null with
+ *  `problem` saying why they can't (a problem with an input also names it: a channel it lacks). */
+export interface ArmHeard { input: string | null; problem?: string; channels?: number }
 
-/** Records the armed audio track's input while the song plays (true), or ends the take (false). Engine only. */
-export function recordInput(on: boolean): void {
+function heardOf(r: { input?: string | null; inputProblem?: string; channels?: number }): ArmHeard {
+  return { input: r.input ?? null, ...(r.inputProblem ? { problem: r.inputProblem } : {}), ...(r.channels ? { channels: r.channels } : {}) };
+}
+
+/** Arms these audio tracks to record their inputs (Live 12, 19.1: any number at once), or none: each is heard from
+ *  the channels it picks, and Record records a take on each. Engine only. */
+export function armInputs(trackIds: string[], onArm?: (heard: ArmHeard) => void): void {
+  const m = music();
+  if (!engineOn() || !m?.armInputs) return;
+  send(async () => {
+    const r = await m.armInputs!(trackIds);
+    if (r.ok) onArm?.(heardOf(r));
+  });
+}
+
+/** Records the armed audio tracks' inputs while the song plays (true; only `trackIds` of them when given), or ends
+ *  the takes (false). Engine only. */
+export function recordInput(on: boolean, trackIds?: string[]): void {
   const m = music();
   if (!engineOn() || !m?.record) return;
-  send(() => m.record!(on));
+  send(() => m.record!(on, trackIds));
 }
 
 /** The computer's sound inputs, and the one chosen (null for the default); null without the engine. */
@@ -237,7 +251,7 @@ export function chooseInput(name: string | null, onArm?: (heard: ArmHeard) => vo
   if (!engineOn() || !m?.useInput) return;
   send(async () => {
     const r = await m.useInput!(name);
-    if (r.ok && 'input' in r) onArm?.({ input: r.input ?? null, ...(r.inputProblem ? { problem: r.inputProblem } : {}) });
+    if (r.ok && 'input' in r) onArm?.(heardOf(r));
   });
 }
 
