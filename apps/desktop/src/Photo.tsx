@@ -9,7 +9,7 @@ import { readBefore } from './readBefore';
 import {
   AMOUNT_GROUPS, AMOUNT_NAMES, FILTERS, FILTER_ID, MAX_SPOTS, applyEdits, autoAmounts, blankAdjustment, coverScale, describePixels, editsPathFor, filterOf, fromSource, heal, histogram, isPlain, parseEdits, pickSource, plainGeometry, toSource, turnedSize, unedited, withFilter,
   MAX_KEYWORDS, typedKeywords, withMarks, COPY_PARTS, copyEdits, copiedWords, type CopiedEdits, type CopyPart,
-  type Adjustment, type AreaKind, type Stroke, BLENDS, BLEND_NAMES, MAX_IMAGES, newPlaced, placeableFile, placedSize, type Blend, type Placed, MAX_POINTS, MAX_STROKES, brushMask, FILL_MAX, fillFileName, fillLayer, fillMasks, keepMasked, type FilterId, type Geometry, type PhotoEdits, type Spot,
+  type Adjustment, type AreaKind, type Stroke, BLENDS, BLEND_NAMES, MAX_IMAGES, newPlaced, placeableFile, placedSize, type Blend, type Placed, BANDS, BAND_NAMES, withBand, type Band, MAX_POINTS, MAX_STROKES, brushMask, FILL_MAX, fillFileName, fillLayer, fillMasks, keepMasked, type FilterId, type Geometry, type PhotoEdits, type Spot,
 } from './photo-edit';
 import { EXPORT_FORMATS, EXPORT_SIZES, exportMax, exportWords, readExportSettings, type ExportSettings, SHOWING, hasKeyword, keywordsIn, markKey, shows, type Showing, ASPECTS, GRID_SIZES, HANDLES, aspectRatio, dragCrop, fitAspect, flippedCrop, groupChanged, resetGroup, stepTo, turnedCrop, zoomStep, type AspectId, type Handle } from './photo-view';
 import { RECENTLY_DELETED, type PhotosState } from './usePhotos';
@@ -599,7 +599,7 @@ function Slider({ label, value, min = -100, max = 100, step = 1, onChange }: { l
 
 /** One part of the Adjust panel, as Photos shows them: a heading that folds it away, and a reset once it is changed. */
 function Section({ name, open, changed, onToggle, onReset, children }: { name: string; open: boolean; changed: boolean; onToggle: () => void; onReset: () => void; children: ReactNode }) {
-  const id = `photo-section-${name.toLowerCase()}`;
+  const id = `photo-section-${name.toLowerCase().replace(/\s+/g, '-')}`;
   return (
     <div className="photo-group" data-open={open || undefined}>
       <div className="photo-group-head">
@@ -703,6 +703,8 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
   // The adjustment brush: its radius (thousandths of the picture's longer side), softness and strength (percent),
   // whether it erases, and whether the painted part is shown tinted over the photo.
   const [paint, setPaint] = useState({ size: 40, soft: 50, amount: 100, erase: false, show: true });
+  // The colour mixer's band being changed, kept as the person moves between layers.
+  const [band, setBand] = useState<Band>('blue');
 
   // The picture, read once per photo.
   useEffect(() => {
@@ -1372,6 +1374,18 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
                       {g.amounts.map((k) => <Slider key={k} label={AMOUNT_NAMES[k]} value={sel[k]} onChange={(v) => set(`slider:${k}`, (a) => { a[k] = v; })} />)}
                     </Section>
                   ))}
+                  <Section name="Color mixer" open={!closed.has('Color mixer')} changed={groupChanged(sel, 'mix')} onToggle={() => toggleSection('Color mixer')} onReset={() => set('reset:mix', (a) => { delete a.mix; })}>
+                    <div className="photo-bands" role="radiogroup" aria-label="Colour">
+                      {BANDS.map((b) => (
+                        <button key={b} type="button" role="radio" aria-checked={band === b} className="photo-band" data-band={b} data-moved={sel.mix?.[b] ? true : undefined}
+                          aria-label={BAND_NAMES[b]} title={sel.mix?.[b] ? `${BAND_NAMES[b]} (changed)` : BAND_NAMES[b]} onClick={() => setBand(b)} />
+                      ))}
+                    </div>
+                    {(['h', 's', 'l'] as const).map((k) => (
+                      <Slider key={k} label={k === 'h' ? 'Hue' : k === 's' ? 'Saturation' : 'Luminance'} value={sel.mix?.[band]?.[k] ?? 0}
+                        onChange={(v) => set(`slider:mix:${band}:${k}`, (a) => { const next = withBand(a, band, { h: 0, s: 0, l: 0, ...a.mix?.[band], [k]: v }); if (next.mix) a.mix = next.mix; else delete a.mix; })} />
+                    ))}
+                  </Section>
                   <Section name="Where" open={!closed.has('Where')} changed={groupChanged(sel, 'where')} onToggle={() => toggleSection('Where')} onReset={() => set('reset:Where', (a) => Object.assign(a, resetGroup(a, 'where')))}>
                     <Select className="photo-select" label="Applies to" value={sel.area.kind} onChange={(kind) => set('area', (a) => { a.area.kind = kind; })}
                       choices={(Object.keys(AREA_NAMES) as AreaKind[]).map((k) => ({ value: k, label: AREA_NAMES[k] }))} />
