@@ -346,10 +346,11 @@ impl DeviceSound {
     }
 
     /// The stand-in program and model a test names for a part that runs once (`MOBIUS_STEMS_PROGRAM` and
-    /// `MOBIUS_STEMS_MODEL`): with them, the part counts as set up.
+    /// `MOBIUS_STEMS_MODEL`, or `MOBIUS_VOICE_…`): with them, the part counts as set up.
     fn stand_ins(&self) -> Option<(PathBuf, PathBuf)> {
         let prefix = match self.sources.kind {
             Kind::Stems => "MOBIUS_STEMS",
+            Kind::Voice => "MOBIUS_VOICE",
             _ => return None,
         };
         let stand_in = |name: &str| std::env::var_os(format!("{prefix}_{name}")).filter(|v| !v.is_empty()).map(PathBuf::from);
@@ -687,9 +688,8 @@ impl DeviceSound {
     /// `MOBIUS_VOICE_MODEL` (tests), the stand-in model also given first so a script can be run by Node. The window hears `mobius:voice-progress` `{ done }` as it starts and ends. One
     /// at a time.
     pub fn change(&self, input: &Path, reference: &Path, out: &Path, shift: i32, match_pitch: bool) -> Result<(), String> {
-        let stand_in = |name: &str| std::env::var_os(name).filter(|v| !v.is_empty()).map(PathBuf::from);
-        let (program, model) = match (stand_in("MOBIUS_VOICE_PROGRAM"), stand_in("MOBIUS_VOICE_MODEL")) {
-            (Some(p), Some(m)) => {
+        let (program, model) = match self.stand_ins() {
+            Some((p, m)) => {
                 return self.change_with(&p, &m, &[input, reference, out], shift, match_pitch, true);
             }
             _ if self.ready() => (self.server_path(), self.model_path(&self.sources.models[0])),
