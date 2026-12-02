@@ -108,17 +108,32 @@ impl Resample {
 /// # Errors
 /// When the folder cannot be made.
 pub fn next_take(folder: &Path, name: &str) -> Result<(PathBuf, String), String> {
+    Ok(next_takes(folder, &[name])?.remove(0))
+}
+
+/// New take files for tracks recording at once, as [`next_take`] gives each: two tracks of the same name get two
+/// numbers, not one file.
+///
+/// # Errors
+/// When the folder cannot be made.
+pub fn next_takes(folder: &Path, names: &[&str]) -> Result<Vec<(PathBuf, String)>, String> {
     let recorded = folder.join("Samples").join("Recorded");
     std::fs::create_dir_all(&recorded).map_err(|e| format!("The Samples folder could not be made: {e}"))?;
-    let stem = file_stem(name, "Audio");
-    let mut n = 1;
-    loop {
-        let file = format!("{stem} {n}.wav");
-        if !recorded.join(&file).exists() {
-            return Ok((recorded.join(&file), format!("Samples/Recorded/{file}")));
+    let mut chosen: Vec<(PathBuf, String)> = Vec::with_capacity(names.len());
+    for name in names {
+        let stem = file_stem(name, "Audio");
+        let mut n = 1;
+        loop {
+            let file = format!("{stem} {n}.wav");
+            let path = recorded.join(&file);
+            if !path.exists() && !chosen.iter().any(|(p, _)| *p == path) {
+                chosen.push((path, format!("Samples/Recorded/{file}")));
+                break;
+            }
+            n += 1;
         }
-        n += 1;
     }
+    Ok(chosen)
 }
 
 /// `name` made safe as a file's name on any system (no slashes, colons and the like, no leading or trailing dots),
@@ -175,6 +190,9 @@ mod tests {
         // The next take does not overwrite it.
         assert_eq!(next_take(&dir, "Vocal: lead").unwrap().1, "Samples/Recorded/Vocal  lead 2.wav");
         assert!(Recorder::start(&file, 48_000).is_err());
+        // Two tracks of the same name recording at once get a number each.
+        let both: Vec<String> = next_takes(&dir, &["Vocal: lead", "Guitar", "Vocal: lead"]).unwrap().into_iter().map(|(_, r)| r).collect();
+        assert_eq!(both, ["Samples/Recorded/Vocal  lead 2.wav", "Samples/Recorded/Guitar 1.wav", "Samples/Recorded/Vocal  lead 3.wav"]);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

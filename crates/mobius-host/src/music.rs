@@ -26,8 +26,8 @@ pub struct Music {
     folder: Mutex<Option<std::path::PathBuf>>,
     /// The sound input chosen to record from (none for the computer's default).
     input_device: Mutex<Option<String>>,
-    /// The track a take is being recorded on.
-    recording: Mutex<Option<String>>,
+    /// The tracks takes are being recorded on, in the order they were started.
+    recording: Mutex<Vec<String>>,
     song: Mutex<Option<Song>>,
     /// Where `play` starts when the window gives no beat: the last place it moved the playhead to.
     start: Mutex<f64>,
@@ -35,6 +35,8 @@ pub struct Music {
     how: Mutex<Playing>,
     /// The track a keyboard plays, by id: armed again from each song the window sends, so it plays the sound as edited.
     armed: Mutex<Option<String>>,
+    /// The audio tracks armed to record their inputs, by id (Live 12, 19.1: any number at once).
+    inputs_armed: Mutex<Vec<String>>,
     /// Set while a thread is sending the position, so only one does.
     reporting: Arc<AtomicBool>,
     emit: crate::bridge::Emit,
@@ -61,7 +63,7 @@ pub fn song_of(value: &Value) -> Result<Song, String> {
 
 impl Music {
     pub fn new(emit: crate::bridge::Emit) -> Music {
-        Music { engine: Mutex::new(None), samples: mobius_audio::sample::Samples::new(), folder: Mutex::new(None), input_device: Mutex::new(None), recording: Mutex::new(None), song: Mutex::new(None), start: Mutex::new(0.0), how: Mutex::new(Playing::default()), armed: Mutex::new(None), reporting: Arc::new(AtomicBool::new(false)), emit, plugins: crate::plugins::Plugins::default() }
+        Music { engine: Mutex::new(None), samples: mobius_audio::sample::Samples::new(), folder: Mutex::new(None), input_device: Mutex::new(None), recording: Mutex::new(Vec::new()), song: Mutex::new(None), start: Mutex::new(0.0), how: Mutex::new(Playing::default()), armed: Mutex::new(None), inputs_armed: Mutex::new(Vec::new()), reporting: Arc::new(AtomicBool::new(false)), emit, plugins: crate::plugins::Plugins::default() }
     }
 
     /// The engine, opening the sound output the first time.
@@ -130,6 +132,7 @@ impl Music {
             "midiInputs" => Ok(json!({ "ok": true, "inputs": mobius_audio::midi::inputs(), "listening": lock(&self.engine).as_ref().and_then(|e| e.listening()) })),
             "listen" => self.listen(arg(0).as_str()),
             "arm" => self.arm(arg(0).as_str()),
+            "armInputs" => self.arm_inputs(arg(0).as_array().into_iter().flatten().filter_map(|v| v.as_str().map(str::to_owned)).collect()),
             "press" => match arg(0).as_u64().and_then(|p| u8::try_from(p).ok()).filter(|p| *p < 128) {
                 Some(pitch) => self.press(pitch, arg(1).as_f64()),
                 None => Err("a pitch is needed".to_owned()),
@@ -251,6 +254,10 @@ impl Music {
             e.update(&song)?;
             if let Some(id) = lock(&self.armed).as_deref() {
                 e.arm(song.tracks.iter().find(|t| t.id == id), &song.sounds);
+            }
+            // The armed audio tracks are heard at their volumes and pans, and from their channels, as now edited.
+            if e.input_channels() > 0 {
+                let _ = e.monitor(&monitored(&song, &lock(&self.inputs_armed)));
             }
         }
         *lock(&self.song) = Some(song);
@@ -382,36 +389,49 @@ impl Music {
         };
         engine.arm(found, song.as_ref().map_or(&mobius_audio::song::Sounds::new(), |s| &s.sounds));
         *lock(&self.armed) = track.map(str::to_owned);
-        // An armed audio track hears its input (Live's Auto monitoring); anything else closes it.
-        let audio = found.filter(|t| Song::is_audio(t));
-        let input = match audio {
-            Some(t) => match engine.open_input(lock(&self.input_device).as_deref(), t.input) {
-                Ok(name) => {
-                    engine.monitor(Some((t.id.as_str(), mobius_audio::render::track_gains(t))))?;
+        Ok(json!({ "ok": true }))
+    }
+
+    /// Arm these audio tracks to record their inputs, or none: each is heard from the channels it picks (Live's Auto
+    /// monitoring), and Record records a take on each. Arming none closes the input.
+    fn arm_inputs(&self, tracks: Vec<String>) -> Result<Value, String> {
+        let engine = self.engine()?;
+        *lock(&self.inputs_armed) = tracks;
+        self.hear_inputs(&engine)
+    }
+
+    /// Opens the input for the armed audio tracks, or closes it with none, and says what it found: `{ input (its name,
+    /// or null), inputProblem, channels, inputFrames }`.
+    fn hear_inputs(&self, engine: &Arc<Engine>) -> Result<Value, String> {
+        let song = lock(&self.song);
+        let heard = song.as_ref().map(|s| monitored(s, &lock(&self.inputs_armed))).unwrap_or_default();
+        if heard.is_empty() {
+            engine.monitor(&[])?;
+            engine.close_input()?;
+            return Ok(json!({ "ok": true, "input": null, "channels": 0 }));
+        }
+        let found = match engine.open_input(lock(&self.input_device).as_deref()) {
+            Ok(name) => match engine.monitor(&heard) {
+                Ok(()) => {
                     // Heard while stopped: its meters go to the window as a preview's do.
                     self.report(engine.clone());
                     json!({ "input": name })
                 }
-                Err(why) => json!({ "input": null, "inputProblem": why }),
+                Err(why) => json!({ "input": name, "inputProblem": why }),
             },
-            None => {
-                engine.monitor(None)?;
-                engine.close_input()?;
-                json!({ "input": null })
-            }
+            Err(why) => json!({ "input": null, "inputProblem": why }),
         };
-        Ok(json!({ "ok": true, "input": input["input"], "inputProblem": input.get("inputProblem"), "inputFrames": engine.input_frames() }))
+        Ok(json!({ "ok": true, "input": found["input"], "inputProblem": found.get("inputProblem"), "channels": engine.input_channels(), "inputFrames": engine.input_frames() }))
     }
 
-    /// Record from the sound input called `name` (as `inputs` lists them), or the computer's default with none. An
-    /// armed audio track switches to it at once.
+    /// Record from the sound input called `name` (as `inputs` lists them), or the computer's default with none. The
+    /// armed audio tracks switch to it at once.
     fn use_input(&self, name: Option<&str>) -> Result<Value, String> {
         *lock(&self.input_device) = name.map(str::to_owned);
-        let armed = lock(&self.armed).clone();
-        match armed {
-            Some(id) => self.arm(Some(&id)),
-            None => Ok(json!({ "ok": true, "input": null })),
-        }
+        let engine = self.engine()?;
+        // Another device: the one open now is closed, so the next opens it.
+        engine.close_input()?;
+        self.hear_inputs(&engine)
     }
 
     /// A key pressed on the armed track, held until `press` again with no velocity (0) lifts it.
@@ -462,51 +482,63 @@ impl Music {
         let engine = lock(&self.engine).clone();
         if let Some(e) = engine {
             // Stopping ends a take, as Live's Stop does.
-            let take = self.end_take(&e);
+            let take = self.end_takes(&e);
             e.stop()?;
             take?;
         }
         Ok(json!({ "ok": true }))
     }
 
-    /// Record the armed audio track's input while the song plays (`true`), or end the take (`false`). The take is
-    /// saved as `Samples/Recorded/<track> <n>.wav` beside the song, and `mobius:music-take` says where it goes:
+    /// Record each armed audio track's input while the song plays (`true`), or end the takes (`false`). A take is
+    /// saved as `Samples/Recorded/<track> <n>.wav` beside the song, and `mobius:music-take` says where each goes:
     /// `{ track, file, start (beat), offset (seconds into the file at that beat), seconds, lost }`.
     fn record(&self, on: bool) -> Result<Value, String> {
         let engine = self.engine()?;
         if !on {
-            let take = self.end_take(&engine)?;
-            return Ok(json!({ "ok": true, "take": take }));
+            let takes = self.end_takes(&engine)?;
+            return Ok(json!({ "ok": true, "take": takes.first().cloned().unwrap_or(Value::Null), "takes": takes }));
         }
-        let armed = lock(&self.armed).clone().ok_or("Arm an audio track to record on.")?;
-        let name = {
+        let tracks: Vec<(String, String, mobius_audio::engine::Pick)> = {
             let song = lock(&self.song);
-            let track = song.as_ref().and_then(|s| s.tracks.iter().find(|t| t.id == armed)).filter(|t| Song::is_audio(t)).ok_or("Arm an audio track to record on.")?;
-            track.name.clone().unwrap_or_else(|| "Audio".to_owned())
+            let armed = lock(&self.inputs_armed);
+            song.as_ref()
+                .map(|s| s.tracks.iter().filter(|t| Song::is_audio(t) && armed.contains(&t.id)).map(|t| (t.id.clone(), t.name.clone().unwrap_or_else(|| "Audio".to_owned()), t.input)).collect())
+                .unwrap_or_default()
         };
+        if tracks.is_empty() {
+            return Err("Arm an audio track to record on.".to_owned());
+        }
         let folder = lock(&self.folder).clone().ok_or("Open the song before recording, so the take is saved beside it.")?;
-        let (file, relative) = mobius_audio::record::next_take(&folder, &name)?;
-        engine.start_take(&file)?;
-        *lock(&self.recording) = Some(armed);
-        Ok(json!({ "ok": true, "file": relative }))
+        let files = mobius_audio::record::next_takes(&folder, &tracks.iter().map(|(_, name, _)| name.as_str()).collect::<Vec<_>>())?;
+        let takes: Vec<_> = tracks.iter().zip(&files).map(|((_, _, pick), (file, _))| (*pick, file.as_path())).collect();
+        engine.start_takes(&takes)?;
+        *lock(&self.recording) = tracks.into_iter().map(|(id, _, _)| id).collect();
+        Ok(json!({ "ok": true, "file": files[0].1, "files": files.iter().map(|(_, r)| r).collect::<Vec<_>>() }))
     }
 
-    /// Ends the take being recorded, if any, and tells the window where it goes.
-    fn end_take(&self, engine: &Engine) -> Result<Value, String> {
-        let Some(track) = lock(&self.recording).take() else { return Ok(Value::Null) };
-        let Some(take) = engine.end_take()? else { return Ok(Value::Null) };
+    /// Ends the takes being recorded, if any, and tells the window where each goes.
+    fn end_takes(&self, engine: &Engine) -> Result<Vec<Value>, String> {
+        let tracks = std::mem::take(&mut *lock(&self.recording));
+        if tracks.is_empty() {
+            return Ok(Vec::new());
+        }
         let folder = lock(&self.folder).clone().unwrap_or_default();
-        let file = take.written.file.strip_prefix(&folder).map_or_else(|_| take.written.file.to_string_lossy().into_owned(), |p| p.to_string_lossy().replace('\\', "/"));
-        let value = json!({
-            "track": track,
-            "file": file,
-            "start": take.beat,
-            "offset": take.offset,
-            "seconds": take.written.frames as f64 / f64::from(take.written.rate),
-            "lost": take.lost,
-        });
-        (self.emit)("mobius:music-take", value.clone());
-        Ok(value)
+        let mut told = Vec::new();
+        for (track, take) in tracks.into_iter().zip(engine.end_takes()?) {
+            let Some(take) = take else { continue };
+            let file = take.written.file.strip_prefix(&folder).map_or_else(|_| take.written.file.to_string_lossy().into_owned(), |p| p.to_string_lossy().replace('\\', "/"));
+            let value = json!({
+                "track": track,
+                "file": file,
+                "start": take.beat,
+                "offset": take.offset,
+                "seconds": take.written.frames as f64 / f64::from(take.written.rate),
+                "lost": take.lost,
+            });
+            (self.emit)("mobius:music-take", value.clone());
+            told.push(value);
+        }
+        Ok(told)
     }
 
     /// Move the playhead. Playing goes on from there; stopped, the next `play` starts there.
@@ -698,6 +730,11 @@ impl Music {
 }
 
 /// Sends the position about 30 times a second while it plays or sounds, on a thread of its own (one at a time).
+/// The armed audio tracks of `song` as the engine hears them: each one's id, the channels it picks and its gains.
+fn monitored<'a>(song: &'a Song, armed: &[String]) -> Vec<(&'a str, mobius_audio::engine::Pick, mobius_audio::render::Gains)> {
+    song.tracks.iter().filter(|t| Song::is_audio(t) && armed.contains(&t.id)).map(|t| (t.id.as_str(), t.input, mobius_audio::render::track_gains(t))).collect()
+}
+
 fn report(reporting: &Arc<AtomicBool>, emit: &crate::bridge::Emit, engine: Arc<Engine>) {
     if reporting.swap(true, Ordering::AcqRel) {
         return;
@@ -971,9 +1008,13 @@ mod tests {
         m.call("load", &[json!({ "tempo": 120, "bars": 1, "tracks": [{ "id": "v", "kind": "audio" }, { "id": "k", "instrument": "piano" }] })], &songs);
         m.call("arm", &[json!("k")], &songs);
         assert_eq!(m.call("record", &[json!(true)], &songs)["ok"], false);
-        let armed = m.call("arm", &[json!("v")], &songs);
+        // A MIDI track armed to record its input hears none: only audio tracks do.
+        let none = m.call("armInputs", &[json!(["k"])], &songs);
+        assert_eq!((none["ok"].clone(), none["input"].clone()), (json!(true), Value::Null), "{none}");
+        assert!(none.get("inputProblem").is_none(), "{none}");
+        let armed = m.call("armInputs", &[json!(["v", "k"])], &songs);
         assert_eq!(armed["ok"], true, "{armed}");
-        // Inputs to choose from (none here off Windows and macOS); choosing one re-arms the armed track.
+        // Inputs to choose from (none here off Windows and macOS); choosing one re-arms the armed tracks.
         assert!(m.call("inputs", &[], &songs)["inputs"].is_array());
         assert_eq!(m.call("useInput", &[json!("USB Mic")], &songs)["ok"], true);
         assert_eq!(m.call("inputs", &[], &songs)["using"], "USB Mic");
@@ -983,5 +1024,7 @@ mod tests {
         if cfg!(not(any(windows, target_os = "macos"))) {
             assert!(armed["inputProblem"].is_string(), "{armed}");
         }
+        // Disarmed, the input closes.
+        assert_eq!(m.call("armInputs", &[json!([])], &songs)["channels"], 0);
     }
 }
