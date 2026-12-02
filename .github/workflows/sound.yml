@@ -43,7 +43,7 @@ env:
   AUDIOCPP_REPO: 0xShug0/audio.cpp
   AUDIOCPP_SHA: 86f338d65efe2469c831805c8686896defad509f
   # SoulX-Singer's voice conversion as audio.cpp's GGUF (sound-models.yml lists the files to pin).
-  SINGER_SVC_MODEL: https://huggingface.co/audio-cpp/SoulX-Singer-GGUF/resolve/main/SoulX-Singer-SVC-GGUF/soulx-singer-svc-q8_0.gguf
+  SINGER_SVC_MODEL: https://huggingface.co/audio-cpp/SoulX-Singer-GGUF/resolve/ded36295f789661e590e4bf6ad49a25470cf830d/SoulX-Singer-SVC-GGUF/soulx-singer-svc-q8_0.gguf
   CUDA_VERSION: 12.4.1
   VULKAN_VERSION: 1.4.313.2
 
@@ -97,11 +97,12 @@ jobs:
           if demucs/build/mobius-demucs demucs-4s.bin short.wav none 1 2> refused.txt; then exit 1; fi
           cat refused.txt
       # audiocpp_cli turns four seconds of a sung line into another voice, on the CPU: a 24 kHz file as long as the take.
+      # (45 s on the runner at 8 steps, 2026-12-02.)
       - name: Change the voice of a take
         working-directory: ${{ runner.temp }}/src
         run: |
           curl -sSfL -o svc.gguf "$SINGER_SVC_MODEL"
-          sha256sum svc.gguf; stat -c 'size %s' svc.gguf
+          echo "1ed47055d338ddaadd7951fd8e19057fb9c367725c91e21b1b3761515db39bbb  svc.gguf" | sha256sum -c
           python3 -I "$GITHUB_WORKSPACE/scripts/check-singer.py" make take.wav voice.wav
           time voice/build/bin/audiocpp_cli --task svc --family soulx_singer --model svc.gguf --backend cpu \
             --threads "$(nproc)" --audio take.wav --voice-ref voice.wav --request-option num_steps=8 \
@@ -152,8 +153,8 @@ jobs:
           "CUDA_PATH_V$($mm -replace '\.', '_')=$cuda" >> $env:GITHUB_ENV
           "CUDA_TOOLSET=cuda=$cuda" >> $env:GITHUB_ENV
           "$cuda\bin" >> $env:GITHUB_PATH
+      # Both builds: the voice program runs on Vulkan everywhere (below).
       - name: Install the Vulkan SDK ${{ env.VULKAN_VERSION }}
-        if: ${{ matrix.backend == 'vulkan' }}
         shell: pwsh
         run: |
           $v = $env:VULKAN_VERSION
@@ -181,13 +182,9 @@ jobs:
           # The stem splitter runs on the CPU: the same build for both.
           cmake -S "$GITHUB_WORKSPACE/scripts/demucs" -B demucs/build -DDEMUCS_DIR="$PWD/demucs"
           cmake --build demucs/build --config Release -j 4
-          # audio.cpp names its own switches; CUDA kernels only for the cards ggml's prebuilt builds cover most.
-          if [ "${{ matrix.backend }}" = cuda ]; then
-            voice=(-T "$CUDA_TOOLSET" -DENGINE_ENABLE_CUDA=ON "-DCMAKE_CUDA_FLAGS=-allow-unsupported-compiler" "-DCMAKE_CUDA_ARCHITECTURES=75-virtual;80-virtual;86-real;89-real")
-          else
-            voice=(-DENGINE_ENABLE_VULKAN=ON)
-          fi
-          cmake -S voice -B voice/build -DAUDIOCPP_MODEL_SET=custom -DAUDIOCPP_MODELS=soulx_singer -DAUDIOCPP_DEPLOYMENT_BUILD=ON -DENGINE_ENABLE_NATIVE_CPU=OFF "${voice[@]}"
+          # The voice program is built for Vulkan in both: audio.cpp's CUDA build also links cuFFT, which the CUDA
+          # runtime Mobius fetches doesn't carry, and Vulkan runs on NVIDIA cards too.
+          cmake -S voice -B voice/build -DAUDIOCPP_MODEL_SET=custom -DAUDIOCPP_MODELS=soulx_singer -DAUDIOCPP_DEPLOYMENT_BUILD=ON -DENGINE_ENABLE_NATIVE_CPU=OFF -DENGINE_ENABLE_VULKAN=ON
           cmake --build voice/build --config Release -j 4 --target audiocpp_cli
 
       # Each server with the libraries it was built against, in a folder of its own (each has its own ggml), and the
