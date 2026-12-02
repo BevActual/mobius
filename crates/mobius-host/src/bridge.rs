@@ -373,6 +373,7 @@ pub struct Bridge {
     device_loop: Arc<crate::sound_local::DeviceSound>,
     /// Stems on this computer: the add-on's stem splitter and Demucs's weights (sound_local.rs, stems.rs).
     device_stems: Arc<crate::sound_local::DeviceSound>,
+    device_singer: Arc<crate::sound_local::DeviceSound>,
     /// A meeting heard from the microphone, in parts the window has written down.
     meetings: crate::meeting::Meetings,
     photos: mobius_workspace::photos::Photos,
@@ -612,6 +613,7 @@ impl Bridge {
             device_sound: Arc::new(crate::sound_local::DeviceSound::new(data_dir.join("sound"), emit.clone())),
             device_loop: Arc::new(crate::sound_local::DeviceSound::loops(data_dir.join("sound"), emit.clone())),
             device_stems: Arc::new(crate::sound_local::DeviceSound::stems(data_dir.join("sound"), emit.clone())),
+            device_singer: Arc::new(crate::sound_local::DeviceSound::voice(data_dir.join("sound"), emit.clone())),
             meetings: crate::meeting::Meetings::new(data_dir.join("meeting"), emit.clone(), std::env::var_os("MOBIUS_TEST").is_some()),
             songs: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "studio").of_files("json", mobius_workspace::notes::song_starter).with_devices(),
             designs: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "designs").of_files("json", mobius_workspace::notes::design_starter).with_files(),
@@ -914,6 +916,15 @@ impl Bridge {
                 Some(Err(e)) => failed(e),
                 None => failed("a song is needed"),
             }),
+            // Change Voice (docs/design/voice-designer.md): a clip's take sung in another voice (change_voice.rs).
+            ("music", "changeVoice") => Ok(match args.first().and_then(Value::as_str).map(|p| self.songs.folder_of(p)) {
+                Some(Ok(folder)) => match crate::change_voice::Ask::of(args.get(1).unwrap_or(&Value::Null)) {
+                    Ok(ask) => crate::change_voice::change(&self.device_singer, &folder, &ask),
+                    Err(e) => failed(e),
+                },
+                Some(Err(e)) => failed(e),
+                None => failed("a song is needed"),
+            }),
             ("music", _) => Ok(self.music.call(method, args, &self.songs)),
             ("space", _) => self.homeserver.call(method).map_err(BridgeError::Invalid),
             ("songs", _) => Ok(self.notes_call(&self.songs, "mobius:songs-changed", method, args)),
@@ -1046,6 +1057,10 @@ impl Bridge {
             ("sound", "stemsSetup") => Ok(self.device_stems.setup()),
             ("sound", "stemsCancel") => Ok(self.device_stems.cancel()),
             ("sound", "stemsRemove") => Ok(self.device_stems.remove()),
+            ("sound", "voiceStatus") => Ok(self.device_singer.status()),
+            ("sound", "voiceSetup") => Ok(self.device_singer.setup()),
+            ("sound", "voiceCancel") => Ok(self.device_singer.cancel()),
+            ("sound", "voiceRemove") => Ok(self.device_singer.remove()),
             ("voice", "deviceStatus") => Ok(self.device_voice.status(&self.listen_model(arg(0).as_str()))),
             ("voice", "deviceSetup") => Ok(self.device_voice.setup(&self.listen_model(arg(0).as_str()))),
             ("voice", "deviceRemove") => Ok(self.device_voice.remove(&self.listen_model(arg(0).as_str()))),

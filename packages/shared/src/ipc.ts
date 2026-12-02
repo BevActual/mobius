@@ -1535,6 +1535,16 @@ export interface MobiusBridge {
      *  split into Vocals, Drums, Bass and Others in Samples/Processed/Stems/<name>. Progress through `onStemsProgress`. */
     separateStems?(path: string, ask: { file: string; start: number; seconds: number; name: string }): Promise<{ ok: true; stems: { stem: 'vocals' | 'drums' | 'bass' | 'other'; name: string; file: string }[] } | { ok: false; message: string }>;
     onStemsProgress?(listener: (progress: { done: number }) => void): () => void;
+    /** The same for changing a voice: the add-on's voice changer (audio.cpp) and SoulX-Singer's voice conversion. */
+    voiceStatus?(): Promise<DeviceSoundStatus | { ok: false; message: string }>;
+    voiceSetup?(): Promise<DeviceSoundStatus | { ok: false; message: string }>;
+    voiceCancel?(): Promise<{ ok: boolean; message?: string }>;
+    voiceRemove?(): Promise<{ ok: boolean; message?: string }>;
+    onVoice?(listener: (status: DeviceSoundStatus) => void): () => void;
+    /** Change Voice: the `take` (a stretch of one of the song's files) sung in the voice of the `voice` stretch, moved
+     *  `shift` semitones or to the voice's range (`matchPitch`), kept in Samples/Processed/Voice/<name>.wav. */
+    changeVoice?(path: string, ask: { take: { file: string; start: number; seconds: number }; voice: { file: string; start: number; seconds: number }; shift: number; matchPitch: boolean; name: string }): Promise<{ ok: true; file: string } | { ok: false; message: string }>;
+    onVoiceProgress?(listener: (progress: { done: number }) => void): () => void;
     renderStems?(path: string, name: string, song?: unknown, format?: string): Promise<{ ok: true; path: string; saved: string; files: { file: string; peakDb: number; over: boolean; clipped?: boolean }[] } | NotesFailure>;
     /** Where playback is, about 30 times a second while playing: each track's level and `master`'s, in dB. */
     onPosition(listener: (position: MusicPosition) => void): () => void;

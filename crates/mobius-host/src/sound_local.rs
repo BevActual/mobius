@@ -20,6 +20,11 @@
 //! `mobius-demucs` (Mobius's own program around demucs.cpp, MIT) from the add-on's small `mobius-stems` zip, and
 //! Demucs v4's four-source weights (Meta, MIT) as demucs.cpp's GGML file, about 84 MB. It is no server: each split
 //! runs the program once. Its events are `mobius:stems-device`, and `mobius:stems-progress` while it splits.
+//!
+//! Changing a voice (Music's Change Voice, docs/design/voice-designer.md) is a fourth: `audiocpp_cli` from audio.cpp
+//! (Apache-2.0), built for Vulkan with only SoulX-Singer, from the add-on's `mobius-voice` zip, and SoulX-Singer's
+//! voice conversion (Apache-2.0) as audio.cpp's GGUF, about 1.6 GB. Each change runs the program once. Its events
+//! are `mobius:voice-device`, and `mobius:voice-progress` while it works.
 
 use mobius_runtime::download::{Options, Progress, download};
 use mobius_runtime::engine::{Asset, Backend, fetch_pinned, nvidia_driver, pick_backend, unpack};
@@ -81,6 +86,15 @@ const STEMS_MODEL: (&str, u64, &str) = ("ggml-model-htdemucs-4s-f16.bin", 83_994
 /// The stems Demucs v4 makes, in the order it writes them, as Live names them.
 pub const STEMS: [(&str, &str); 4] = [("vocals", "Vocals"), ("drums", "Drums"), ("bass", "Bass"), ("other", "Others")];
 
+/// The voice changer: its own zip from sound-0.3.0 (`.github/workflows/sound.yml`), signed. Windows only.
+const VOICE_VERSION: &str = "0.3.0";
+const VOICE_RELEASE: &str = "https://github.com/BevActual/mobius/releases/download/sound-0.3.0/";
+const VOICE_PROGRAM: (&str, u64, &str) = ("mobius-voice-0.3.0-windows-x64.zip", 0, "PIN-AFTER-PUBLISH");
+/// SoulX-Singer's singing voice conversion (Soul-AILab, Apache-2.0; Whisper and RMVPE inside, MIT) as audio.cpp's
+/// Q8_0 GGUF, at revision ded36295f789661e590e4bf6ad49a25470cf830d (`.github/workflows/sound-models.yml`).
+const VOICE_REPO: &str = "audio-cpp/SoulX-Singer-GGUF";
+const VOICE_MODEL: (&str, u64, &str) = ("SoulX-Singer-SVC-GGUF/soulx-singer-svc-q8_0.gguf", 1_593_903_776, "1ed47055d338ddaadd7951fd8e19057fb9c367725c91e21b1b3761515db39bbb");
+
 /// Which of the add-on's parts a [`DeviceSound`] sets up and runs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -90,6 +104,8 @@ pub enum Kind {
     Loop,
     /// Demucs through `mobius-demucs`: a song split into stems. Not a server.
     Stems,
+    /// SoulX-Singer through `audiocpp_cli`: a sung take in another voice. Not a server.
+    Voice,
 }
 
 impl Kind {
@@ -99,6 +115,7 @@ impl Kind {
             Kind::Sound => format!("moss/moss-tts-server{}", std::env::consts::EXE_SUFFIX),
             Kind::Loop => format!("ace/ace-server{}", std::env::consts::EXE_SUFFIX),
             Kind::Stems => format!("demucs/mobius-demucs{}", std::env::consts::EXE_SUFFIX),
+            Kind::Voice => format!("voice/audiocpp_cli{}", std::env::consts::EXE_SUFFIX),
         }
     }
 
@@ -107,6 +124,7 @@ impl Kind {
             Kind::Sound => EVENT,
             Kind::Loop => "mobius:loop-device",
             Kind::Stems => "mobius:stems-device",
+            Kind::Voice => "mobius:voice-device",
         }
     }
 
@@ -115,6 +133,7 @@ impl Kind {
             Kind::Sound => NEEDS,
             Kind::Loop => LOOP_NEEDS,
             Kind::Stems => "nothing more than this computer's processor",
+            Kind::Voice => "a graphics card with 4 GB or more (the processor works too, slowly)",
         }
     }
 
@@ -124,6 +143,7 @@ impl Kind {
             Kind::Sound => "sound",
             Kind::Loop => "loop",
             Kind::Stems => "stem",
+            Kind::Voice => "voice",
         }
     }
 }
@@ -207,13 +227,28 @@ impl Sources {
         }
     }
 
+    /// The pinned files for changing a voice: the small voice zip, and SoulX-Singer's voice conversion.
+    #[must_use]
+    pub fn pinned_voice() -> Sources {
+        let (name, size, sha) = VOICE_PROGRAM;
+        Sources {
+            kind: Kind::Voice,
+            backend: Backend::Vulkan,
+            program: cfg!(windows).then(|| Asset { name: name.to_owned(), url: format!("{VOICE_RELEASE}{name}"), size, sha256: sha.to_owned() }),
+            runtime: None,
+            hub: "https://huggingface.co".into(),
+            repo: VOICE_REPO.into(),
+            models: vec![RepoFile { path: VOICE_MODEL.0.to_owned(), size: VOICE_MODEL.1, sha256: Some(VOICE_MODEL.2.to_owned()) }],
+        }
+    }
+
     fn bytes(&self) -> u64 {
         self.program.iter().chain(self.runtime.iter()).map(|a| a.size).sum::<u64>() + self.models.iter().map(|f| f.size).sum::<u64>()
     }
 
     /// Whether everything needed is pinned: a build for this card, and its runtime where it needs one.
     fn complete(&self) -> bool {
-        self.program.is_some() && (self.kind == Kind::Stems || self.backend != Backend::Cuda12 || self.runtime.is_some())
+        self.program.is_some() && (matches!(self.kind, Kind::Stems | Kind::Voice) || self.backend != Backend::Cuda12 || self.runtime.is_some())
     }
 }
 
@@ -254,6 +289,11 @@ impl DeviceSound {
         DeviceSound::serving(dir, emit, Sources::pinned_loops())
     }
 
+    /// Changing the voice of a take on this computer, kept in the same `dir`.
+    pub fn voice(dir: PathBuf, emit: crate::bridge::Emit) -> DeviceSound {
+        DeviceSound::serving(dir, emit, Sources::pinned_voice())
+    }
+
     /// Splitting songs into stems on this computer, kept in the same `dir`.
     pub fn stems(dir: PathBuf, emit: crate::bridge::Emit) -> DeviceSound {
         DeviceSound::serving(dir, emit, Sources::pinned_stems())
@@ -282,6 +322,7 @@ impl DeviceSound {
     fn program_dir(&self) -> PathBuf {
         match self.sources.kind {
             Kind::Stems => self.dir.join(format!("{STEMS_VERSION}-stems")),
+            Kind::Voice => self.dir.join(format!("{VOICE_VERSION}-voice")),
             _ => self.dir.join(format!("{VERSION}-{}", self.sources.backend.id())),
         }
     }
@@ -483,12 +524,12 @@ impl DeviceSound {
         let port = std::net::TcpListener::bind("127.0.0.1:0").and_then(|l| l.local_addr()).map(|a| a.port()).map_err(|e| format!("No port for the sound server: {e}"))?;
         let log_name = format!("{}.log", self.sources.kind.what());
         let log = std::fs::File::create(self.dir.join(&log_name)).map_err(|e| format!("Mobius could not start the {} server: {e}", self.sources.kind.what()))?;
-        if self.sources.kind == Kind::Stems {
-            return Err("The stem splitter is not a server.".into());
+        if matches!(self.sources.kind, Kind::Stems | Kind::Voice) {
+            return Err(format!("The {} program is not a server.", self.sources.kind.what()));
         }
         let mut command = Command::new(self.server_path());
         match self.sources.kind {
-            Kind::Stems => {}
+            Kind::Stems | Kind::Voice => {}
             Kind::Sound => {
                 let model = self.sources.models.iter().find(|f| f.path == MODEL).or_else(|| self.sources.models.first()).ok_or("The sound model isn't here.")?;
                 command.arg("--model").arg(self.model_path(model));
@@ -525,7 +566,7 @@ impl DeviceSound {
             // moss-tts-server says it is ready at /health; ace-server is ready once it answers at all.
             let up = match self.sources.kind {
                 Kind::Sound => http.get(&format!("{url}/health")).call().is_ok_and(|r| r.status().as_u16() == 200),
-                Kind::Loop | Kind::Stems => http.get(&format!("{url}/")).call().is_ok(),
+                Kind::Loop | Kind::Stems | Kind::Voice => http.get(&format!("{url}/")).call().is_ok(),
             };
             if up {
                 break;
@@ -629,6 +670,65 @@ impl DeviceSound {
         Ok(())
     }
 
+    /// Sings `input` in the voice of `reference` (each a WAV), into `out` (a 24 kHz WAV), through SoulX-Singer's
+    /// voice conversion. `shift` moves it in semitones; `match_pitch` moves it to the voice's own range instead. The
+    /// program and model are the ones set up here, or the stand-ins named by `MOBIUS_VOICE_PROGRAM` and
+    /// `MOBIUS_VOICE_MODEL` (tests), the stand-in model also given first so a script can be run by Node. The window hears `mobius:voice-progress` `{ done }` as it starts and ends. One
+    /// at a time.
+    pub fn change(&self, input: &Path, reference: &Path, out: &Path, shift: i32, match_pitch: bool) -> Result<(), String> {
+        let stand_in = |name: &str| std::env::var_os(name).filter(|v| !v.is_empty()).map(PathBuf::from);
+        let (program, model) = match (stand_in("MOBIUS_VOICE_PROGRAM"), stand_in("MOBIUS_VOICE_MODEL")) {
+            (Some(p), Some(m)) => {
+                return self.change_with(&p, &m, &[input, reference, out], shift, match_pitch, true);
+            }
+            _ if self.ready() => (self.server_path(), self.model_path(&self.sources.models[0])),
+            _ => return Err("Changing a voice needs the voice changer set up first.".into()),
+        };
+        self.change_with(&program, &model, &[input, reference, out], shift, match_pitch, false)
+    }
+
+    /// [`DeviceSound::change`] with the program and model given; `files` are the input, the reference and the out.
+    /// `lead` gives the model first as well (a stand-in script).
+    pub(crate) fn change_with(&self, program: &Path, model: &Path, files: &[&Path; 3], shift: i32, match_pitch: bool, lead: bool) -> Result<(), String> {
+        if self.busy.swap(true, Ordering::AcqRel) {
+            return Err("Another take is changing voice. Wait for it to finish.".into());
+        }
+        (self.emit)("mobius:voice-progress", json!({ "done": 0.0 }));
+        let done = self.run_change(program, model, files, shift, match_pitch, lead);
+        self.busy.store(false, Ordering::Release);
+        done
+    }
+
+    fn run_change(&self, program: &Path, model: &Path, [input, reference, out]: &[&Path; 3], shift: i32, match_pitch: bool, lead: bool) -> Result<(), String> {
+        let threads = std::thread::available_parallelism().map_or(4, std::num::NonZero::get).clamp(1, 16);
+        let mut command = Command::new(program);
+        if lead {
+            command.arg(model);
+        }
+        // Vulkan when the computer has a graphics card for it, the processor otherwise (audio.cpp's `best`).
+        command.args(["--task", "svc", "--family", "soulx_singer", "--backend", "best", "--threads", &threads.to_string()]);
+        command.arg("--model").arg(model).arg("--audio").arg(input).arg("--voice-ref").arg(reference).arg("--out").arg(out);
+        if match_pitch && shift == 0 {
+            command.args(["--request-option", "auto_pitch_shift=true"]);
+        } else {
+            command.args(["--request-option", &format!("pitch_shift={}", shift.clamp(-24, 24))]);
+        }
+        command.current_dir(program.parent().unwrap_or(&self.dir)).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            command.creation_flags(0x0800_0000); // no console window
+        }
+        let output = command.output().map_err(|e| format!("The voice changer could not start: {e}"))?;
+        if !output.status.success() || !out.is_file() {
+            let text = String::from_utf8_lossy(&output.stderr);
+            let why = text.lines().map(str::trim).rfind(|l| !l.is_empty()).unwrap_or("it stopped with no word why").to_owned();
+            return Err(format!("The voice could not be changed: {why}"));
+        }
+        (self.emit)("mobius:voice-progress", json!({ "done": 1.0 }));
+        Ok(())
+    }
+
     /// Marks the server used now, so a long run of takes isn't stopped as idle.
     pub fn touch(&self) {
         if let Some(s) = lock(&self.server).as_mut() {
@@ -698,6 +798,17 @@ mod tests {
         assert_eq!(s.models[0].size, 83_994_361);
         assert!(s.runtime.is_none());
         assert_eq!(s.complete(), cfg!(windows));
+    }
+
+    #[test]
+    fn the_voice_changer_is_pinned_apart_too() {
+        let s = Sources::pinned_voice();
+        assert_eq!(s.kind, Kind::Voice);
+        assert_eq!(s.repo, "audio-cpp/SoulX-Singer-GGUF");
+        assert_eq!(s.models[0].path, "SoulX-Singer-SVC-GGUF/soulx-singer-svc-q8_0.gguf");
+        assert!(s.runtime.is_none());
+        assert_eq!(s.complete(), cfg!(windows));
+        assert_eq!(Kind::Voice.server(), format!("voice/audiocpp_cli{}", std::env::consts::EXE_SUFFIX));
     }
 
     fn sha(bytes: &[u8]) -> String {
