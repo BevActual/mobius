@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { copyEdits, pasteEdits, copiedWords, readKeywords, typedKeywords, MAX_KEYWORDS, withMarks, newPlaced, placedSize, placeableFile, brushMask, fromSource, heal, pickSource, toSource, unedited, adjustPixel, applyEdits, autoAmounts, blankAdjustment, coverScale, filterOf, histogram, parseEdits, plainGeometry, turnedSize, weightAt, withFilter, writeEdits, describePixels } from './photo-edit';
+import { fillMasks, keepMasked, fillLayer, fillFileName, FILL_MAX, copyEdits, pasteEdits, copiedWords, readKeywords, typedKeywords, MAX_KEYWORDS, withMarks, newPlaced, placedSize, placeableFile, brushMask, fromSource, heal, pickSource, toSource, unedited, adjustPixel, applyEdits, autoAmounts, blankAdjustment, coverScale, filterOf, histogram, parseEdits, plainGeometry, turnedSize, weightAt, withFilter, writeEdits, describePixels } from './photo-edit';
 
 describe('photo edits', () => {
   it('read and write adjustments, with defaults and limits', () => {
@@ -62,6 +62,8 @@ describe('photo edits', () => {
     expect(back.images).toEqual([logo]);
     expect(unedited(back)).toBe(false);
     expect(placeableFile('a.png')).toBe(true);
+    expect(placeableFile('.layers/coast fill.png')).toBe(true);
+    for (const bad of ['.layers/.x.png', '.layers/../a.png', '.layers/a/b.png', '.other/a.png']) expect(placeableFile(bad)).toBe(false);
     for (const bad of ['../a.png', 'x/a.png', 'a\\b.png', '.hidden.png', 'notes.txt']) expect(placeableFile(bad)).toBe(false);
     const odd = parseEdits(JSON.stringify({ images: [{ file: '../x.png' }, { id: 'i1', file: 'b.png', w: 99, opacity: 3, blend: 'nope', turn: 999 }, { id: 'i1', file: 'c.png' }] }));
     expect(odd.images!.map((p) => [p.id, p.file, p.w, p.opacity, p.blend, p.turn])).toEqual([['i1', 'b.png', 4, 1, 'normal', 180], ['i1-2', 'c.png', 0.4, 1, 'normal', 0]]);
@@ -230,5 +232,21 @@ describe('copy and paste edits', () => {
     expect(pasteEdits(out, plain).retouch).toBeUndefined();
     expect(copiedWords(plain)).toBe('no crop and no spots');
   });
-});
 
+  it('fill a painted part with what the image model made, and nothing else', () => {
+    const mask = new Float32Array([0, 0.5, 1, 0.01]);
+    const { clear, marked } = fillMasks(mask);
+    expect([clear[3], clear[7], clear[11], clear[15]]).toEqual([255, 0, 0, 255]);
+    expect([marked[0], marked[4], marked[8], marked[12]]).toEqual([0, 255, 255, 0]);
+    expect([marked[3], marked[7]]).toEqual([255, 255]);
+    const made = new Uint8ClampedArray(16).fill(255);
+    keepMasked(made, mask);
+    expect([made[3], made[7], made[11], made[15]]).toEqual([0, 128, 255, 3]);
+    expect(made[0]).toBe(255);
+    expect(fillLayer('i2', 'Coast fill.png', '  a small   red boat ')).toMatchObject({ id: 'i2', name: 'Fill: a small red boat', file: 'Coast fill.png', x: 0.5, y: 0.5, w: 1, opacity: 1, blend: 'normal' });
+    expect(fillLayer('i3', 'f.png', '').name).toBe('Fill: removed');
+    expect(fillLayer('i4', 'f.png', 'x'.repeat(200)).name).toHaveLength(80);
+    expect(fillFileName('Lisbon/Coastline.jpg')).toBe('Coastline fill.png');
+    expect(FILL_MAX).toBe(1536);
+  });
+});

@@ -2067,6 +2067,67 @@ fn a_picture_is_made_with_the_chosen_image_model_and_kept_in_photo() {
     assert!(dir.path().join("workspace/photos/Made by Mobius/Kite 2.png").is_file());
 }
 
+/// Generative fill in Photo: the picture and the part to change go to GPT Image's edits as a form, the answer comes
+/// back for Photo to keep; a model that only makes new pictures says which to choose instead.
+#[test]
+fn photo_fills_part_of_a_picture_with_the_chosen_image_model() {
+    use std::io::{BufRead, BufReader, Read, Write};
+    const PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+    let seen: Arc<std::sync::Mutex<Vec<(String, String, Vec<u8>)>>> = Arc::default();
+    let site = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}/v1", site.local_addr().unwrap());
+    let heard = seen.clone();
+    std::thread::spawn(move || {
+        for stream in site.incoming() {
+            let Ok(mut stream) = stream else { continue };
+            let mut reader = BufReader::new(stream.try_clone().unwrap());
+            let (mut length, mut line, mut kind) = (0usize, String::new(), String::new());
+            reader.read_line(&mut line).unwrap();
+            loop {
+                let mut header = String::new();
+                reader.read_line(&mut header).unwrap();
+                if header.trim().is_empty() {
+                    break;
+                }
+                let lower = header.to_ascii_lowercase();
+                if let Some(v) = lower.strip_prefix("content-length:") {
+                    length = v.trim().parse().unwrap();
+                }
+                if lower.starts_with("content-type:") {
+                    kind = header.trim().to_owned();
+                }
+            }
+            let mut body = vec![0; length];
+            reader.read_exact(&mut body).unwrap();
+            heard.lock().unwrap().push((line.clone(), kind, body));
+            let reply = format!(r#"{{"data":[{{"b64_json":"{PNG}"}}]}}"#);
+            let _ = write!(stream, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{reply}", reply.len());
+        }
+    });
+    let (b, _c, _events, _dir) = bridge_in(tempfile::tempdir().unwrap());
+    b.enable_test_hooks();
+    b.redirect_provider_for_tests("openai", &url);
+    assert!(call(&b, "photos", "fill", json!([PNG, PNG, PNG, "a boat"]))["message"].as_str().unwrap().contains("Settings, Models, Images"));
+    assert_eq!(call(&b, "providers", "setKey", json!(["openai", "sk-openai-12345678"]))["ok"], true);
+    assert_eq!(call(&b, "providers", "useImages", json!(["openai", "dall-e-3"]))["ok"], true);
+    assert!(call(&b, "photos", "fill", json!([PNG, PNG, PNG, "a boat"]))["message"].as_str().unwrap().contains("cannot fill"));
+    assert!(seen.lock().unwrap().is_empty(), "nothing is sent to a model that cannot fill");
+    assert_eq!(call(&b, "providers", "useImages", json!(["openai", "gpt-image-1"]))["ok"], true);
+    let filled = call(&b, "photos", "fill", json!([PNG, PNG, PNG, "a small red boat"]));
+    assert_eq!(filled, json!({ "ok": true, "data": PNG }));
+    let (line, kind, body) = seen.lock().unwrap()[0].clone();
+    assert!(line.starts_with("POST /v1/images/edits"), "{line}");
+    assert!(kind.contains("multipart/form-data; boundary="), "{kind}");
+    let text = String::from_utf8_lossy(&body);
+    assert!(text.contains("name=\"model\"\r\n\r\ngpt-image-1\r\n") && text.contains("a small red boat"), "{text}");
+    assert!(text.contains("name=\"image\"; filename=\"picture.png\"") && text.contains("name=\"mask\"; filename=\"mask.png\""));
+    assert!(body.windows(4).any(|w| w == b"\x89PNG"), "the pictures are sent as PNG bytes");
+    // Nothing asked: what is there is taken away.
+    call(&b, "photos", "fill", json!([PNG, PNG, PNG, ""]));
+    assert!(String::from_utf8_lossy(&seen.lock().unwrap()[1].2).contains("Remove what is in the marked part"));
+    assert_eq!(call(&b, "photos", "fill", json!([PNG, PNG]))["ok"], false);
+}
+
 /// A new install starts with the everyday apps; one that was in use before Abilities keeps every app.
 #[test]
 fn a_new_install_starts_with_the_everyday_apps_and_an_old_one_keeps_them_all() {

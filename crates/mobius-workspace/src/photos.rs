@@ -39,6 +39,16 @@ fn photo_ok(path: &str) -> Option<(&str, &str)> {
     (album == file_name_for(album) && !album.starts_with('.') && file == file_name_for(file) && !file.contains('/') && media_type(file).is_some()).then_some((album, file))
 }
 
+/// Pictures made for an album's photos rather than kept as photos (generative fill), in a folder the album hides.
+pub const LAYERS: &str = ".layers";
+
+/// `album/.layers/picture.png`: a picture made for a photo in that album, placed over it as `.layers/picture.png`.
+fn layer_ok(path: &str) -> Option<(&str, &str)> {
+    let (album, rest) = path.split_once('/')?;
+    let file = rest.strip_prefix(LAYERS)?.strip_prefix('/')?;
+    (album == file_name_for(album) && !album.starts_with('.') && file == file_name_for(file) && !file.starts_with('.') && media_type(file).is_some()).then_some((album, file))
+}
+
 /// Base64, standard alphabet with padding, both ways: the window sends and receives pictures this way.
 const B64: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 pub fn base64_encode(bytes: &[u8]) -> String {
@@ -217,7 +227,7 @@ impl Photos {
     }
 
     fn photo(&self, path: &str) -> Res<PathBuf> {
-        let (album, _) = photo_ok(path).ok_or("that is not a photo")?;
+        let (album, _) = photo_ok(path).or_else(|| layer_ok(path)).ok_or("that is not a photo")?;
         let dir = self.root.join(album);
         if fs::symlink_metadata(&dir).is_ok_and(|m| m.file_type().is_symlink()) {
             return Err("that album is a link, which Photo does not follow".into());
@@ -389,6 +399,39 @@ impl Photos {
         }
         fs::write(dir.join(&chosen), bytes).map_err(|e| e.to_string())?;
         Ok(json!({ "path": format!("{album}/{chosen}") }))
+    }
+
+    /// Keeps a picture made for a photo in `album` (a fill) in the album's hidden layers folder, never over another;
+    /// `file` is how the photo's edits place it (`.layers/<name>`).
+    pub fn add_layer(&self, album: &str, name: &str, base64: &str) -> Res<Value> {
+        let dir = self.root.join(album);
+        if album != file_name_for(album) || album.starts_with('.') || !dir.is_dir() {
+            return Err("that album is not there".into());
+        }
+        if base64.len() as u64 > MAX_PHOTO / 3 * 4 + 8 {
+            return Err("that picture is too big".into());
+        }
+        let name = file_name_for(name);
+        if name.starts_with('.') || media_type(&name).is_none() {
+            return Err("a layer is a JPEG, PNG, WebP or GIF picture".into());
+        }
+        let bytes = base64_decode(base64)?;
+        let layers = dir.join(LAYERS);
+        if fs::symlink_metadata(&layers).is_ok_and(|m| m.file_type().is_symlink()) {
+            return Err("that album's layers folder is a link, which Photo does not follow".into());
+        }
+        fs::create_dir_all(&layers).map_err(|e| e.to_string())?;
+        let chosen = free_name(&layers, &name);
+        fs::write(layers.join(&chosen), bytes).map_err(|e| e.to_string())?;
+        Ok(json!({ "path": format!("{album}/{LAYERS}/{chosen}"), "file": format!("{LAYERS}/{chosen}") }))
+    }
+
+    /// Deletes a picture made for a photo that was not kept (a fill discarded); photos themselves go to Recently Deleted.
+    pub fn delete_layer(&self, path: &str) -> Res<Value> {
+        layer_ok(path).ok_or("that is not a layer")?;
+        let file = self.photo(path)?;
+        fs::remove_file(&file).map_err(|_| "that layer is not there".to_owned())?;
+        Ok(json!({ "path": path }))
     }
 
     /// Writes an exported picture (the photo with its edits, made by the window) next to the photo, as `<name> edited`.
@@ -576,6 +619,9 @@ impl Photos {
         let mut photos = Vec::new();
         for f in fs::read_dir(&dir).map_err(|e| e.to_string())?.flatten() {
             let name = f.file_name().to_string_lossy().into_owned();
+            if name == LAYERS && f.file_type().is_ok_and(|t| t.is_dir()) {
+                continue;
+            }
             let is_photo = f.file_type().is_ok_and(|t| t.is_file()) && photo_ok(&format!("{album}/{name}")).is_some();
             let is_edits = name.strip_suffix(EDITS_SUFFIX).is_some_and(|p| dir.join(p).is_file() && photo_ok(&format!("{album}/{p}")).is_some());
             if is_photo {
@@ -587,6 +633,17 @@ impl Photos {
         for name in &photos {
             self.delete(&format!("{album}/{name}"))?;
         }
+        // The album's layers go to Recently Deleted with its photos, beside them.
+        let layers = dir.join(LAYERS);
+        if layers.is_dir() {
+            let bin = self.root.join(DELETED).join(album).join(LAYERS);
+            fs::create_dir_all(&bin).map_err(|e| e.to_string())?;
+            for f in fs::read_dir(&layers).map_err(|e| e.to_string())?.flatten() {
+                let name = f.file_name().to_string_lossy().into_owned();
+                fs::rename(f.path(), bin.join(free_name(&bin, &name))).map_err(|e| e.to_string())?;
+            }
+            fs::remove_dir(&layers).map_err(|e| e.to_string())?;
+        }
         fs::remove_dir(&dir).map_err(|e| e.to_string())?;
         Ok(json!({ "name": album, "deleted": photos.len() }))
     }
@@ -595,6 +652,30 @@ impl Photos {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_fill_is_kept_in_the_albums_hidden_layers_folder_and_deleted_when_not_kept() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = Photos::new(dir.path());
+        p.create_album("Lisbon").unwrap();
+        p.add("Lisbon", "coast.png", &base64_encode(b"photo")).unwrap();
+        let made = p.add_layer("Lisbon", "coast fill.png", &base64_encode(b"fill")).unwrap();
+        assert_eq!(made, json!({ "path": "Lisbon/.layers/coast fill.png", "file": ".layers/coast fill.png" }));
+        assert_eq!(p.add_layer("Lisbon", "coast fill.png", &base64_encode(b"again")).unwrap()["file"], ".layers/coast fill 2.png");
+        // The album lists its photos only; the layer reads like a photo.
+        assert_eq!(p.albums().unwrap()[0]["photos"].as_array().unwrap().len(), 1);
+        assert!(p.read("Lisbon/.layers/coast fill.png").unwrap()["dataUrl"].as_str().unwrap().starts_with("data:image/png;base64,"));
+        assert!(p.add_layer("Nowhere", "x.png", "").is_err());
+        assert!(p.read("Lisbon/.layers/../coast.png").is_err());
+        assert!(p.delete("Lisbon/.layers/coast fill 2.png").is_err(), "layers are not photos");
+        p.delete_layer("Lisbon/.layers/coast fill 2.png").unwrap();
+        assert!(!dir.path().join("photos/Lisbon/.layers/coast fill 2.png").exists());
+        assert!(p.delete_layer("Lisbon/coast.png").is_err());
+        // Deleting the album takes its layers to Recently Deleted too.
+        p.delete_album("Lisbon").unwrap();
+        assert!(!dir.path().join("photos/Lisbon").exists());
+        assert!(dir.path().join("photos/.deleted/Lisbon/.layers/coast fill.png").is_file());
+    }
 
     #[test]
     fn one_edit_gives_a_whole_album_the_same_look_and_never_touches_the_photos() {

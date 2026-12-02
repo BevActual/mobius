@@ -1382,7 +1382,14 @@ export interface MobiusBridge {
     saveEdits(path: string, text: string, base: number | null): Promise<{ path: string; editsModified: number } | NotesFailure>;
     /** `data` is the picture as base64. */
     add(album: string, name: string, data: string): Promise<{ path: string } | NotesFailure>;
-    /** Writes the edited picture (JPEG, base64) next to the photo; says where. */
+    /** Generative fill: `picture`, `mask` (see-through where it may change) and `marked` (that part white on black) are
+     *  PNGs as base64, sent with `prompt` to the image model chosen in Settings, Models, Images; `data` is its picture. */
+    fill?(picture: string, mask: string, marked: string, prompt: string): Promise<{ ok: true; data: string } | NotesFailure>;
+    /** Keeps a picture made for a photo in `album` (a fill) in the album's hidden layers folder; `file` is how the
+     *  photo's edits place it (`.layers/<name>`), `path` is where it is (`album/.layers/<name>`). */
+    addLayer?(album: string, name: string, data: string): Promise<{ path: string; file: string } | NotesFailure>;
+    /** Deletes a layer that was not kept (`album/.layers/<name>`). */
+    deleteLayer?(path: string): Promise<{ path: string } | NotesFailure>;
     /** Saves a picture made from photo `path` beside it as `<name> edited.<ext>` (`ext` jpg, the default, png or webp). */
     export(path: string, data: string, ext?: 'jpg' | 'png' | 'webp'): Promise<{ path: string } | NotesFailure>;
     /** Renames a photo in its album (its edits go with it); a name already taken gets a number. */

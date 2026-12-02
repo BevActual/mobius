@@ -86,9 +86,15 @@ Your pictures, with edits you can always take back.
   Crop, **R** rotates and **Enter** is Done.
 - Edits are kept beside each photo in a small file, so every change can be put back. **Export** writes a new file next
   to the photo.
+- **Fill** changes part of a photo with your [Images model](../guide/models-and-gateways.md#a-model-for-each-job)
+  (GPT Image, or a picture model through OpenRouter): paint over the part, say what goes there (or leave it empty to
+  take away what is there), and press **Fill**. The result is placed over the photo as a layer, dashed until you
+  **Keep** it, **Discard** it or **Try another**. Only the painted part changes, and the photo itself never does. Each
+  fill may cost money on your account.
 - Pictures made with your Images model are saved here.
 
-**Kept in:** `workspace/photos/<album>/`, your original files untouched, with edits beside each in `<photo>.edits.json`.
+**Kept in:** `workspace/photos/<album>/`, your original files untouched, with edits beside each in `<photo>.edits.json`
+and fills in the album's hidden `.layers` folder.
 
 ## Music
 

@@ -98,7 +98,7 @@ export function readKeywords(v: unknown): string[] {
 /** Words typed into the keyword box, split at commas as Lightroom's is. */
 export const typedKeywords = (text: string): string[] => readKeywords(text.split(','));
 /** Whether `file` names a picture beside the photo in its album: a plain file name. */
-export const placeableFile = (file: string): boolean => /^[^/\\]+\.(jpe?g|png|webp|gif)$/i.test(file) && !file.startsWith('.');
+export const placeableFile = (file: string): boolean => /^(\.layers\/)?[^/\\.][^/\\]*\.(jpe?g|png|webp|gif)$/i.test(file);
 /** A placed picture's width and height in pixels on a `width` × `height` picture, from its own `iw` × `ih`. */
 export function placedSize(p: Placed, width: number, height: number, iw: number, ih: number): [number, number] {
   const w = p.w * width;
@@ -589,4 +589,40 @@ export function copiedWords(c: CopiedEdits): string {
   if (c.parts.includes('crop')) out.push(c.geometry && !isPlain(c.geometry) ? 'the crop' : 'no crop');
   if (c.parts.includes('spots')) out.push(c.retouch?.length ? `${c.retouch.length === 1 ? '1 spot' : `${c.retouch.length} spots`}` : 'no spots');
   return out.length > 1 ? `${out.slice(0, -1).join(', ')} and ${out[out.length - 1]}` : out[0] ?? 'nothing';
+}
+
+/** Generative fill: the longest side of the picture sent to the image model (GPT Image answers up to 1536). */
+export const FILL_MAX = 1536;
+/**
+ * The two masks a fill sends with the picture, as RGBA pixels: `clear` is see-through wherever the brush touched (the
+ * part the model may change, as OpenAI's edits read it) and opaque elsewhere; `marked` is that part white on black, for
+ * models shown it as a second picture.
+ */
+export function fillMasks(mask: Float32Array): { clear: Uint8ClampedArray; marked: Uint8ClampedArray } {
+  const clear = new Uint8ClampedArray(mask.length * 4);
+  const marked = new Uint8ClampedArray(mask.length * 4);
+  for (let i = 0; i < mask.length; i++) {
+    const on = mask[i]! > 0.02;
+    clear[i * 4 + 3] = on ? 0 : 255;
+    const v = on ? 255 : 0;
+    marked[i * 4] = v; marked[i * 4 + 1] = v; marked[i * 4 + 2] = v; marked[i * 4 + 3] = 255;
+  }
+  return { clear, marked };
+}
+/** The model's picture kept only where the brush painted, fading with the brush's softness: the rest is see-through, so
+ *  a model that changed more than it was asked changes nothing else. Changes `pixels` (RGBA) in place. */
+export function keepMasked(pixels: Uint8ClampedArray, mask: Float32Array): Uint8ClampedArray {
+  for (let i = 0; i < mask.length; i++) pixels[i * 4 + 3] = Math.round((pixels[i * 4 + 3]! * Math.min(1, Math.max(0, mask[i]!))));
+  return pixels;
+}
+/** A fill kept as a picture placed over the whole photo, named by what was asked. */
+export function fillLayer(id: string, file: string, prompt: string): Placed {
+  const asked = prompt.trim().replace(/\s+/g, ' ');
+  const name = asked ? `Fill: ${asked}` : 'Fill: removed';
+  return { ...newPlaced(id, file), name: name.length > 80 ? `${name.slice(0, 79)}…` : name, w: 1 };
+}
+/** The file a fill of `photo` is kept in, beside it in its album (the album numbers it when the name is taken). */
+export function fillFileName(photo: string): string {
+  const stem = (photo.split('/').pop() ?? 'Photo').replace(/\.[^.]+$/, '');
+  return `${stem} fill.png`;
 }

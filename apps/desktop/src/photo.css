@@ -31,7 +31,9 @@
 /* Back to the album comes right after the title, as Back does in Mail, not in the middle of the bar. */
 .ui-toolbar-group:has(> .photo-tb-spacer) { flex: 1; }
 .photo-tb-spacer { flex: 1; min-width: 0; }
-.context-strip .photo-tabs { margin-left: var(--sp-2); display: inline-flex; border: var(--hairline-w) solid var(--line); border-radius: var(--radius-control); overflow: hidden; }
+/* Controls keep their size, so a short toolbar moves the least used into the ⋯ menu instead of squeezing them. */
+.ui-toolbar-slot:has(.photo-tabs) .ui-toolbar-item > * { flex-shrink: 0; }
+.context-strip .photo-tabs { margin-left: var(--sp-2); display: inline-flex; flex: none; border: var(--hairline-w) solid var(--line); border-radius: var(--radius-control); overflow: hidden; }
 .context-strip .photo-tab { height: var(--control-h); padding: 0 var(--sp-2); font-size: var(--fs-md); color: var(--muted); }
 .context-strip .photo-tab + .photo-tab { border-left: var(--hairline-w) solid var(--line); }
 .context-strip .photo-tab:hover { color: var(--ink); background: color-mix(in srgb, var(--sel) 50%, transparent); }

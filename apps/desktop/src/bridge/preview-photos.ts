@@ -15,6 +15,8 @@ const EDITS: Record<string, string> = {
 };
 const EDITED: Record<string, number> = { 'Lisbon/Alfama at dusk.jpg': MODIFIED };
 const PICTURES: Record<string, string> = {};
+/** Pictures added while the preview is open (fills, dropped files), by the key `SHOWS` gives them. */
+const ADDED: Record<string, string> = {};
 
 function paint(s: Scene): string {
   const c = document.createElement('canvas');
@@ -58,6 +60,7 @@ function moveTo(path: string, to: string) {
   if (to !== path) delete SHOWS[path];
 }
 const read = (path: string, shows: string | undefined) => {
+  if (shows && shows in ADDED) return { path, dataUrl: ADDED[shows], edits: EDITS[path] ?? null, modified: MODIFIED, editsModified: EDITED[path] ?? null };
   const scene = shows ? SCENES[shows] : undefined;
   if (!scene || !shows) return { ok: false, message: 'that photo is not there' };
   PICTURES[shows] ??= paint(scene);
@@ -69,8 +72,40 @@ const albums = () => [...ALBUMS.keys()].sort((a, b) => a.localeCompare(b)).map((
 export const PREVIEW_PHOTOS: Record<string, (...args: never[]) => unknown> = {
   'photos.albums': () => albums(),
   'photos.createAlbum': ((name: string) => { let n = name || 'Album'; for (let i = 2; ALBUMS.has(n); i++) n = `${name} ${i}`; ALBUMS.set(n, []); return { name: n }; }) as never,
-  'photos.read': ((path: string) => read(path, inAlbum(path) ? SHOWS[path] : undefined)) as never,
+  'photos.read': ((path: string) => read(path, inAlbum(path) ? SHOWS[path] : path in ADDED ? path : undefined)) as never,
+  'photos.addLayer': ((album: string, name: string, data: string) => {
+    if (!ALBUMS.has(album)) return { ok: false, message: 'that album is not there' };
+    const to = free(album, `.layers/${name}`, (p) => p in ADDED);
+    ADDED[to] = `data:image/png;base64,${data}`;
+    return { path: to, file: to.slice(album.length + 1) };
+  }) as never,
+  'photos.deleteLayer': ((path: string) => { delete ADDED[path]; return { path }; }) as never,
   'photos.saveEdits': ((path: string, text: string) => { EDITS[path] = text; EDITED[path] = Date.now(); (window as unknown as { savedEdits?: string }).savedEdits = text; return { path, editsModified: EDITED[path] }; }) as never,
+  'photos.add': ((album: string, name: string, data: string) => {
+    if (!ALBUMS.has(album)) return { ok: false, message: 'that album is not there' };
+    const to = free(album, name, inAlbum);
+    ADDED[to] = `data:image/${name.endsWith('.png') ? 'png' : 'jpeg'};base64,${data}`;
+    SHOWS[to] = to;
+    ALBUMS.set(album, [...ALBUMS.get(album)!, to].sort((a, b) => a.localeCompare(b)));
+    return { path: to };
+  }) as never,
+  // Generative fill: the preview's "model" paints a small red boat across the middle of the picture it was sent.
+  'photos.fill': ((picture: string, _mask: string, _marked: string, prompt: string) => new Promise((resolve) => {
+    (window as unknown as { filled?: string[] }).filled = [...((window as unknown as { filled?: string[] }).filled ?? []), prompt];
+    const img = new Image();
+    img.onload = () => {
+      const c = document.createElement('canvas');
+      c.width = 1024; c.height = 1024;
+      const g = c.getContext('2d')!;
+      g.drawImage(img, 0, 0, c.width, c.height);
+      g.fillStyle = '#c0392b'; g.beginPath(); g.moveTo(380, 560); g.lineTo(660, 560); g.lineTo(610, 620); g.lineTo(420, 620); g.fill();
+      g.fillStyle = '#f5f0e6'; g.beginPath(); g.moveTo(515, 330); g.lineTo(515, 550); g.lineTo(640, 550); g.fill();
+      g.fillStyle = '#3a2a20'; g.fillRect(509, 320, 6, 240);
+      resolve({ ok: true, data: c.toDataURL('image/png').replace(/^data:[^,]*,/, '') });
+    };
+    img.onerror = () => resolve({ ok: false, message: 'the picture could not be read' });
+    img.src = `data:image/png;base64,${picture}`;
+  })) as never,
   'photos.export': ((path: string, _data: string, ext?: string | null) => ({ path: path.replace(/\.[^.]+$/, ` edited.${ext ?? 'jpg'}`) })) as never,
   'photos.rename': ((path: string, name: string) => {
     if (!inAlbum(path)) return { ok: false, message: 'that photo is not there' };
