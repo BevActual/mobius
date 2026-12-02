@@ -10,7 +10,7 @@ A photo's edits are `photos/<album>/<photo>.edits.json`, beside it. Change only 
   "images": [{ "id": "i1", "name": "Title", "file": "title.png", "x": 0.75, "y": 0.85, "w": 0.3, "turn": 0, "opacity": 1, "blend": "normal" }] }
 ```
 
-- **adjustments** apply in order. Amounts are exposure, highlights, shadows, contrast, saturation, warmth, tint and vignette, each -100 to 100 (leave out 0). `mix` changes one colour at a time: `{ "blue": { "h": 0, "s": 30, "l": -20 } }` (bands red, orange, yellow, green, aqua, blue, purple, magenta; hue, saturation, luminance -100 to 100). `hidden: true` turns one off.
+- **adjustments** apply in order. Amounts are exposure, highlights, shadows, contrast, saturation, warmth, tint and vignette, each -100 to 100 (leave out 0). `mix` changes one colour at a time: `{ "blue": { "h": 0, "s": 30, "l": -20 } }` (bands red, orange, yellow, green, aqua, blue, purple, magenta; hue, saturation, luminance -100 to 100). `curve` bends tones: `{ "rgb": [[0, 0.05], [0.5, 0.5], [1, 1]] }` (channels rgb, r, g, b; 2 to 16 points [in, out], 0 to 1). `hidden: true` turns one off.
 - **area** (left out: all of the photo): `below` or `above` a line (`at` 0 top to 1 bottom, `soft`), `ellipse` (`cx`, `cy`, `rx`, `ry`, `soft`), or `brush`, painted by the person in Photo: keep its `strokes` exactly as they are. Areas are measured on the cropped picture.
 - **geometry** (optional): quarter `turns` to the left (0 to 3), `flip`, `straighten` in degrees (-45 to 45), `crop` from 0 to 1.
 - **retouch** (optional): spots cleaned up in Photo, in the photo's own coordinates. Keep them as they are.

@@ -512,3 +512,29 @@ test('the colour mixer changes one colour of the photo and leaves the others, ke
   expect(fs.readFileSync(path.join(album(), 'coastline.png'))).toEqual(PNG);
 });
 
+test('the tone curve brightens the middle tones when its middle is dragged up, and a double-click straightens it', async () => {
+  await start();
+  await shell().getByRole('tab', { name: 'Adjust', exact: true }).first().click();
+  await panel().getByRole('button', { name: 'Add adjustment' }).click();
+  const mid = () => shell().getByRole('img', { name: 'The photo with edits' }).evaluate((c: HTMLCanvasElement) => (c.width > 1 ? [...c.getContext('2d')!.getImageData(Math.round((c.width - 1) / 2), Math.round((c.height - 1) * 0.9), 1, 1).data.slice(0, 3)].reduce((a, b) => a + b, 0) : 0));
+  await expect.poll(mid).toBeGreaterThan(0);
+  const before = await mid();
+  const curve = panel().getByRole('group', { name: 'RGB curve' });
+  await curve.scrollIntoViewIfNeeded();
+  const box = (await curve.boundingBox())!;
+  await shell().mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.5);
+  await shell().mouse.down();
+  for (let i = 1; i <= 5; i++) await shell().mouse.move(box.x + box.width * 0.5, box.y + box.height * (0.5 - i * 0.05));
+  await shell().mouse.up();
+  await expect.poll(mid).toBeGreaterThan(before + 30);
+  const saved = () => (fs.existsSync(editsFile()) ? JSON.parse(fs.readFileSync(editsFile(), 'utf8')).adjustments[0]?.curve ?? null : null);
+  await expect.poll(() => saved()?.rgb?.length ?? 0).toBe(3);
+  expect(saved().rgb[1][1]).toBeGreaterThan(0.7);
+  await expect(panel().getByRole('radio', { name: 'RGB' })).toHaveAttribute('title', 'RGB (changed)');
+  // Double-clicking the point takes it away, and the curve is straight again.
+  await curve.getByRole('img', { name: /^Point 2:/ }).dblclick();
+  await expect.poll(saved).toBeNull();
+  await expect.poll(mid).toBe(before);
+  expect(fs.readFileSync(path.join(album(), 'coastline.png'))).toEqual(PNG);
+});
+

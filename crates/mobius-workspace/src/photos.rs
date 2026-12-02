@@ -101,6 +101,7 @@ pub fn tool_descriptions() -> Vec<Value> {
                 "name": { "type": "string", "description": "A short name for it, such as Warm evening." },
                 "exposure": amount("Brighter or darker."), "highlights": amount("The bright parts."), "shadows": amount("The dark parts."), "contrast": amount("Contrast."),
                 "saturation": amount("Colour strength."), "warmth": amount("Warmer (yellow) or cooler (blue)."), "tint": amount("Green or magenta."), "vignette": amount("Darker (or lighter) corners."),
+                "curve": { "type": "object", "description": "A tone curve: keys rgb (all three), r, g or b, each 2 to 16 points [in, out] from 0 to 1, such as { \"rgb\": [[0, 0.05], [0.25, 0.2], [0.75, 0.82], [1, 1]] } for a soft S with lifted blacks." },
                 "mix": { "type": "object", "description": "The colour mixer: one colour at a time. Keys are bands (red, orange, yellow, green, aqua, blue, purple, magenta); each { h, s, l } from -100 to 100 moves that colour's hue, saturation and luminance, such as { \"blue\": { \"s\": 30, \"l\": -20 } } for a deeper sky." },
                 "area": { "type": "object", "description": "Where it applies; all of the photo when left out. kind: all, below or above a line (at from 0 top to 1 bottom, soft), or ellipse (cx, cy, rx, ry, soft).", "properties": { "kind": { "type": "string", "enum": ["all", "below", "above", "ellipse"] }, "at": { "type": "number" }, "soft": { "type": "number" }, "cx": { "type": "number" }, "cy": { "type": "number" }, "rx": { "type": "number" }, "ry": { "type": "number" } } }
             }, "required": ["name"] }
@@ -143,6 +144,20 @@ fn adjustment_line(id: &str, given: &Value) -> Res<Value> {
     }
     if !mix.is_empty() {
         out.insert("mix".into(), Value::Object(mix));
+    }
+    let mut curve = serde_json::Map::new();
+    for channel in ["rgb", "r", "g", "b"] {
+        let Some(list) = given.get("curve").and_then(|c| c.get(channel)).and_then(Value::as_array) else { continue };
+        let mut points: Vec<(f64, f64)> = list.iter().filter_map(|p| Some((amount_in(p.get(0)?, 0.0, 1.0)?, amount_in(p.get(1)?, 0.0, 1.0)?))).collect();
+        points.sort_by(|a, b| a.0.total_cmp(&b.0));
+        points.dedup_by(|b, a| b.0 - a.0 <= 0.005);
+        let straight = points.iter().all(|(x, y)| (x - y).abs() < 1e-6);
+        if (2..=16).contains(&points.len()) && !straight {
+            curve.insert(channel.into(), json!(points.iter().map(|(x, y)| [*x, *y]).collect::<Vec<_>>()));
+        }
+    }
+    if !curve.is_empty() {
+        out.insert("curve".into(), Value::Object(curve));
     }
     let area = given.get("area").cloned().unwrap_or(Value::Null);
     let num = |k: &str, d: f64, lo: f64, hi: f64| area.get(k).and_then(|v| amount_in(v, lo, hi)).unwrap_or(d);
@@ -671,6 +686,12 @@ impl Photos {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_adjustment_can_bend_its_tone_curve() {
+        let line = adjustment_line("m1", &json!({ "name": "Soft S", "curve": { "rgb": [[1, 1], [0, 0.05], [0.5, 0.5], [0.501, 0.9], "x"], "r": [[0, 0], [1, 1]], "g": [[0.5, 0.5]], "q": [[0, 1], [1, 0]] } })).unwrap();
+        assert_eq!(line, json!({ "id": "m1", "name": "Soft S", "curve": { "rgb": [[0.0, 0.05], [0.5, 0.5], [1.0, 1.0]] } }));
+    }
 
     #[test]
     fn an_adjustment_can_mix_one_colour_at_a_time() {
