@@ -1883,7 +1883,7 @@ impl Chain {
                         d.process(l, r, rate, key, at);
                     }
                     Unit::Stack(i) => self.stacks[i].process(l, r, rate, at),
-                    Unit::Plugin(i) => self.plugins[i].process(l, r),
+                    Unit::Plugin(i) => self.plugins[i].process(l, r, at, rate),
                 }
                 if self.metered {
                     self.taps[u + 1] = self.taps[u + 1].max(loudest(l, r));

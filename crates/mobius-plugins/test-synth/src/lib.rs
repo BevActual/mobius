@@ -5,6 +5,7 @@
 use clack_extensions::{audio_ports::*, note_ports::*};
 use clack_plugin::events::spaces::CoreEventSpace;
 use clack_plugin::prelude::*;
+use clack_plugin::events::event_types::TransportFlags;
 
 pub struct TestSynth;
 
@@ -47,7 +48,7 @@ impl<'a> PluginAudioProcessor<'a, Shared, MainThread> for Processor {
         Ok(Self { rate: config.sample_rate, held: Vec::with_capacity(128) })
     }
 
-    fn process(&mut self, _process: Process, mut audio: Audio, events: Events) -> Result<ProcessStatus, PluginError> {
+    fn process(&mut self, process: Process, mut audio: Audio, events: Events) -> Result<ProcessStatus, PluginError> {
         let mut port = audio.output_port(0).ok_or(PluginError::Message("No output port"))?;
         let mut channels = port.channels()?.into_f32().ok_or(PluginError::Message("Expected f32 output"))?;
         let frames = channels.frames_count() as usize;
@@ -78,6 +79,14 @@ impl<'a> PluginAudioProcessor<'a, Shared, MainThread> for Processor {
                         *s = sample as f32;
                     }
                 }
+            }
+        }
+        // With no note held while the song plays, it says where the song is: the beat over 1000 on the left, the tempo
+        // over 1000 on the right, so a test can read the transport it was given.
+        if let Some(t) = process.transport.filter(|t| self.held.is_empty() && t.flags.contains(TransportFlags::IS_PLAYING)) {
+            let values = [t.song_pos_beats.to_float() / 1000.0, t.tempo / 1000.0];
+            for (channel, value) in channels.iter_mut().zip(values) {
+                channel.fill(value as f32);
             }
         }
         Ok(ProcessStatus::Continue)

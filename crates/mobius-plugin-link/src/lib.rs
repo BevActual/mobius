@@ -6,7 +6,7 @@
 pub mod block;
 mod scan;
 
-pub use block::{Event, CHANNELS, MAX_EVENTS};
+pub use block::{Event, Transport, CHANNELS, MAX_EVENTS};
 pub use scan::{bundles_in, is_vst3, scan_all, scan_file, standard_folders, Found, Scanned};
 
 use base64::Engine as _;
@@ -110,6 +110,8 @@ pub struct Audio {
     /// The longest the audio thread waits for a block to come back.
     pub wait: Duration,
     rate: f64,
+    /// Where the song is, sent with the next block.
+    transport: Option<Transport>,
     /// Removed when the last of the two halves goes (Windows can't remove a file that is still mapped).
     path: PathBuf,
 }
@@ -125,6 +127,12 @@ impl Drop for Audio {
 impl Audio {
     pub fn max_frames(&self) -> usize {
         self.block.max_frames()
+    }
+
+    /// Where the song is at the next block's first sample, or none when there is no song clock (a keyboard played
+    /// with nothing playing still has one: stopped, at the beat it rests on).
+    pub fn set_transport(&mut self, transport: Option<Transport>) {
+        self.transport = transport;
     }
 
     /// Sends one block through the plug-in and waits a bounded time for it. Events must be sorted by time. On a late
@@ -156,6 +164,7 @@ impl Audio {
             return Outcome::Late;
         }
         self.block.set_frames(frames);
+        self.block.set_transport(self.transport);
         for (channel, inp) in input.iter().enumerate() {
             let n = frames.min(inp.len());
             self.block.write_input(channel, &inp[..n]);
@@ -284,7 +293,7 @@ impl Plugin {
         let reply = plugin.reply(HELLO_WAIT)?;
         let hello = reply.hello.ok_or_else(|| "The plug-in program didn't describe the plug-in.".to_string())?;
         plugin.hello = hello;
-        let mut audio = Audio { block, seq: 0, alive, late, wait: Duration::ZERO, rate, path: plugin.block_path.clone() };
+        let mut audio = Audio { block, seq: 0, alive, late, wait: Duration::ZERO, rate, transport: None, path: plugin.block_path.clone() };
         audio.wait = audio.half_block(max_frames.max(1));
         plugin.audio = Some(audio);
         Ok(plugin)
