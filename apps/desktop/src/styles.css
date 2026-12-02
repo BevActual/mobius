@@ -2792,6 +2792,8 @@ body { font-variant-numeric: tabular-nums; }
    as its one panel. */
 :root:not([data-panels="flat"]) .stage { border: var(--hairline-w) solid var(--panel-edge); border-radius: var(--radius-panel); background: var(--paper); box-shadow: var(--panel-card-shadow); }
 :root:not([data-panels="flat"]) .stage:has(.ui-panels) { border: 0; border-radius: 0; background: transparent; box-shadow: none; overflow: visible; }
+/* A page that is only its panels (Music, Design, Video) lets the frame show in the gaps between them, as the stage does. */
+:root:not([data-panels="flat"]) .stage :has(> .ui-panels:only-child) { background: transparent; }
 :root:not([data-panels="flat"]) .ui-panels, :root:not([data-panels="flat"]) .ui-panels-main { gap: var(--panel-gap); }
 :root:not([data-panels="flat"]) .ui-dock { gap: var(--panel-gap); background: transparent; border: 0; }
 :root:not([data-panels="flat"]) :is(.ui-dock > .ui-panel, .ui-panels-content) {
