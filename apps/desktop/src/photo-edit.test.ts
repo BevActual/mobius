@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mergeFaces, namesIn, readPeople, withMarks as marked, freshLookName, lookOf, lookText, parseLook, withLook, FILTER_ID, grainAt, hazeColour, boxBlur, curveAt, curvePixel, parseCurve, withCurve, straightCurve, bandWeights, mixPixel, parseMix, withBand, adjusts, fillMasks, keepMasked, fillLayer, fillFileName, FILL_MAX, copyEdits, pasteEdits, copiedWords, readKeywords, typedKeywords, MAX_KEYWORDS, withMarks, newPlaced, placedSize, placeableFile, brushMask, fromSource, heal, pickSource, toSource, unedited, adjustPixel, applyEdits, autoAmounts, blankAdjustment, coverScale, filterOf, histogram, parseEdits, plainGeometry, turnedSize, weightAt, withFilter, writeEdits, describePixels , type Adjustment } from './photo-edit';
+import { GRID_SIDE, gridMask, skyMask, toGrid, mergeFaces, namesIn, readPeople, withMarks as marked, freshLookName, lookOf, lookText, parseLook, withLook, FILTER_ID, grainAt, hazeColour, boxBlur, curveAt, curvePixel, parseCurve, withCurve, straightCurve, bandWeights, mixPixel, parseMix, withBand, adjusts, fillMasks, keepMasked, fillLayer, fillFileName, FILL_MAX, copyEdits, pasteEdits, copiedWords, readKeywords, typedKeywords, MAX_KEYWORDS, withMarks, newPlaced, placedSize, placeableFile, brushMask, fromSource, heal, pickSource, toSource, unedited, adjustPixel, applyEdits, autoAmounts, blankAdjustment, coverScale, filterOf, histogram, parseEdits, plainGeometry, turnedSize, weightAt, withFilter, writeEdits, describePixels , type Adjustment } from './photo-edit';
 
 describe('photo edits', () => {
   it('read and write adjustments, with defaults and limits', () => {
@@ -374,3 +374,64 @@ describe('copy and paste edits', () => {
   });
 });
 
+
+describe('found areas: the subject and the sky', () => {
+  it('a found area is kept as a small grid in base64, read back the same, and Invert is kept for any area', () => {
+    const grid = toGrid(Uint8Array.from({ length: 300 * 200 }, (_, i) => (i % 300 < 150 ? 255 : 0)), 300, 200);
+    expect([grid.w, grid.h]).toEqual([GRID_SIDE, 85]);
+    expect([grid.data[0], grid.data[GRID_SIDE - 1]]).toEqual([255, 0]);
+    const a = { ...blankAdjustment('a1', 'Brighten the subject'), exposure: 30 };
+    a.area = { ...a.area, kind: 'subject', grid, invert: true };
+    const back = parseEdits(writeEdits({ version: 1, adjustments: [a] })).adjustments[0]!;
+    expect(back.area.kind).toBe('subject');
+    expect(back.area.invert).toBe(true);
+    expect(back.area.grid && [back.area.grid.w, back.area.grid.h]).toEqual([GRID_SIDE, 85]);
+    expect(Array.from(back.area.grid!.data)).toEqual(Array.from(grid.data));
+    // A grid that does not match its size is dropped, and so the area reaches nothing.
+    const bad = parseEdits(JSON.stringify({ adjustments: [{ id: 'a1', area: { kind: 'sky', w: 4, h: 4, mask: 'AAAA' } }] })).adjustments[0]!;
+    expect([bad.area.kind, bad.area.grid]).toEqual(['sky', null]);
+    expect(gridMask(null, 3, 2)).toEqual(new Float32Array(6));
+    const ell = parseEdits(JSON.stringify({ adjustments: [{ id: 'a1', area: { kind: 'ellipse', invert: true } }] })).adjustments[0]!;
+    expect(ell.area.invert).toBe(true);
+    expect(parseEdits(JSON.stringify({ adjustments: [{ id: 'a1', area: { kind: 'all', invert: true } }] })).adjustments[0]!.area.invert).toBe(false);
+  });
+
+  it('a grid is read smoothly at any size, and an inverted area changes everywhere else', () => {
+    const grid = { w: 2, h: 1, data: Uint8Array.from([255, 0]) };
+    const m = gridMask(grid, 4, 1);
+    expect(m[0]).toBe(1);
+    expect(m[3]).toBe(0);
+    expect(m[1]! > m[2]!).toBe(true);
+    const a = { ...blankAdjustment('a1'), exposure: 50 };
+    a.area = { ...a.area, kind: 'subject', grid };
+    const px = () => new Uint8ClampedArray([100, 100, 100, 255, 100, 100, 100, 255, 100, 100, 100, 255, 100, 100, 100, 255]);
+    const on = px();
+    applyEdits(on, 4, 1, { version: 1, adjustments: [a] });
+    expect(on[0]! > 150 && on[12] === 100).toBe(true);
+    const off = px();
+    applyEdits(off, 4, 1, { version: 1, adjustments: [{ ...a, area: { ...a.area, invert: true } }] });
+    expect(off[0] === 100 && off[12]! > 150).toBe(true);
+  });
+
+  it('the sky is the sky-coloured part reached from the top, not a blue lake below the hills', () => {
+    const w = 60, h = 40;
+    const rgba = new Uint8ClampedArray(w * h * 4);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const hill = y > 16 + 4 * Math.sin(x / 6);
+        const lake = y > 32;
+        const sun = Math.hypot(x - 45, y - 6) < 3;
+        const c = lake ? [70, 120, 200] : hill ? [60, 80, 40] : sun ? [255, 240, 190] : [110 + y, 160 + y, 235];
+        rgba.set([...c, 255], (y * w + x) * 4);
+      }
+    }
+    const sky = skyMask(rgba, w, h);
+    expect(sky.length).toBe(w * h);
+    expect(sky[2 * w + 30]).toBe(255);
+    expect(sky[6 * w + 45]).toBe(255);
+    expect(sky[25 * w + 30]).toBe(0);
+    expect(sky[36 * w + 30]).toBe(0);
+    // A picture with no sky at its top has none.
+    expect(skyMask(new Uint8ClampedArray(w * h * 4).fill(40), w, h).every((v) => v === 0)).toBe(true);
+  });
+});

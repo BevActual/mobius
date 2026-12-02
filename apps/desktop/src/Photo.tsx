@@ -9,7 +9,7 @@ import { readBefore } from './readBefore';
 import {
   AMOUNT_GROUPS, AMOUNT_NAMES, FILTERS, FILTER_ID, MAX_SPOTS, applyEdits, autoAmounts, blankAdjustment, coverScale, describePixels, editsPathFor, filterOf, lookOf, withLook, fromSource, heal, histogram, isPlain, parseEdits, pickSource, plainGeometry, toSource, turnedSize, unedited, withFilter,
   MAX_KEYWORDS, MAX_NAME, cleanName, mergeFaces, namesIn, type Face, typedKeywords, withMarks, COPY_PARTS, copyEdits, copiedWords, type CopiedEdits, type CopyPart,
-  type Adjustment, type AreaKind, type Stroke, BLENDS, BLEND_NAMES, MAX_IMAGES, newPlaced, placeableFile, placedSize, type Blend, type Placed, BANDS, BAND_NAMES, withBand, type Band, CHANNELS, CHANNEL_NAMES, MAX_CURVE_POINTS, curveAt, straightCurve, withCurve, type Channel, type CurvePoints, MAX_POINTS, MAX_STROKES, brushMask, FILL_MAX, fillFileName, fillLayer, fillMasks, keepMasked, type FilterId, type Geometry, type PhotoEdits, type Spot,
+  type Adjustment, type AreaKind, type Stroke, BLENDS, BLEND_NAMES, MAX_IMAGES, newPlaced, placeableFile, placedSize, type Blend, type Placed, BANDS, BAND_NAMES, withBand, type Band, CHANNELS, CHANNEL_NAMES, MAX_CURVE_POINTS, curveAt, straightCurve, withCurve, type Channel, type CurvePoints, MAX_POINTS, MAX_STROKES, brushMask, gridMask, isFound, toGrid, skyMask, base64ToBytes, type MaskGrid, FILL_MAX, fillFileName, fillLayer, fillMasks, keepMasked, type FilterId, type Geometry, type PhotoEdits, type Spot,
 } from './photo-edit';
 import { EXPORT_FORMATS, EXPORT_SIZES, exportMax, exportWords, readExportSettings, type ExportSettings, SHOWING, hasKeyword, keywordsIn, markKey, shows, type Showing, ASPECTS, GRID_SIZES, HANDLES, aspectRatio, dragCrop, fitAspect, flippedCrop, groupChanged, resetGroup, stepTo, turnedCrop, zoomStep, type AspectId, type Handle } from './photo-view';
 import { RECENTLY_DELETED, type PhotosState } from './usePhotos';
@@ -366,12 +366,13 @@ function render(img: HTMLImageElement, max: number, edits: PhotoEdits | null, un
   return c;
 }
 
-/** Painted strokes shown tinted over the picture as it is shown (`pic`), in the canvas's own colour. */
-function drawMask(c: HTMLCanvasElement, pic: HTMLCanvasElement, strokes: readonly Stroke[]) {
+/** Where an adjustment applies (painted strokes, or a found subject or sky) shown tinted over the picture as it is
+ * shown (`pic`), in the canvas's own colour. */
+function drawMask(c: HTMLCanvasElement, pic: HTMLCanvasElement, maskOf: (w: number, h: number) => Float32Array) {
   const k = Math.min(1, 600 / Math.max(1, pic.width, pic.height));
   const w = Math.max(1, Math.round(pic.width * k)), h = Math.max(1, Math.round(pic.height * k));
   c.width = w; c.height = h;
-  const mask = brushMask(strokes, w, h);
+  const mask = maskOf(w, h);
   const ctx = c.getContext('2d')!;
   const out = ctx.createImageData(w, h);
   const tone = getComputedStyle(c).color.match(/\d+(\.\d+)?/g)?.map(Number) ?? [220, 60, 60];
@@ -781,7 +782,7 @@ function Section({ name, open, changed, onToggle, onReset, children }: { name: s
   );
 }
 
-const AREA_NAMES: Record<AreaKind, string> = { all: 'All of the photo', below: 'Below a line', above: 'Above a line', ellipse: 'Inside an ellipse', brush: 'Where you paint' };
+const AREA_NAMES: Record<AreaKind, string> = { all: 'All of the photo', subject: 'The subject', sky: 'The sky', below: 'Below a line', above: 'Above a line', ellipse: 'Inside an ellipse', brush: 'Where you paint' };
 type Tab = 'adjust' | 'filters' | 'crop' | 'retouch' | 'fill';
 const TABS: readonly { id: Tab; name: string }[] = [{ id: 'adjust', name: 'Adjust' }, { id: 'filters', name: 'Filters' }, { id: 'crop', name: 'Crop' }, { id: 'retouch', name: 'Retouch' }, { id: 'fill', name: 'Fill' }];
 const TAB_LABELS: Record<Tab, string> = { adjust: 'Adjustments', filters: 'Filters', crop: 'Crop', retouch: 'Retouch', fill: 'Fill' };
@@ -1073,9 +1074,51 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
     const c = maskCanvas.current;
     const pic = shown.current;
     if (!c || !pic || !strokesKey || !sel) return;
-    const id = requestAnimationFrame(() => drawMask(c, pic, sel.area.strokes));
+    const id = requestAnimationFrame(() => drawMask(c, pic, (w, h) => brushMask(sel.area.strokes, w, h)));
     return () => cancelAnimationFrame(id);
   }, [strokesKey, img, geometry.crop.w, geometry.crop.h, geometry.turns]); // eslint-disable-line react-hooks/exhaustive-deps
+  // A found subject or sky: shown tinted over the picture while it is chosen, as the brush's strokes are.
+  const found = sel && isFound(sel.area.kind) && tab === 'adjust' && !before && !cropping ? sel.area : null;
+  const foundCanvas = useRef<HTMLCanvasElement>(null);
+  const foundKey = found?.grid && paint.show ? `${found.kind}:${found.grid.w}x${found.grid.h}:${found.invert}:${found.grid.data.reduce((n, v, i) => (n + v * (i + 1)) % 1000003, 0)}` : '';
+  useEffect(() => {
+    const c = foundCanvas.current;
+    const pic = shown.current;
+    if (!c || !pic || !foundKey || !found?.grid) return;
+    const grid = found.grid, invert = found.invert;
+    const id = requestAnimationFrame(() => drawMask(c, pic, (w, h) => { const m = gridMask(grid, w, h); return invert ? m.map((v) => 1 - v) : m; }));
+    return () => cancelAnimationFrame(id);
+  }, [foundKey, img, geometry.crop.w, geometry.crop.h, geometry.turns]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [finding, setFinding] = useState<'subject' | 'sky' | null>(null);
+  /** Finds the subject or the sky in the picture as cropped and retouched, before any adjustment, and makes it where the
+   * chosen adjustment applies. */
+  const findArea = async (kind: 'subject' | 'sky') => {
+    if (!img || !sel) return;
+    const id = sel.id;
+    setFinding(kind);
+    try {
+      const pic = render(img, 320, { ...edits, adjustments: [] });
+      const { width: w, height: h } = pic;
+      const rgba = pic.getContext('2d')!.getImageData(0, 0, w, h).data;
+      let mask: Uint8Array | null;
+      if (kind === 'sky') mask = skyMask(rgba, w, h);
+      else {
+        const rgb = new Uint8Array(w * h * 3);
+        for (let i = 0, j = 0; i < rgba.length; i += 4, j += 3) { rgb[j] = rgba[i]!; rgb[j + 1] = rgba[i + 1]!; rgb[j + 2] = rgba[i + 2]!; }
+        const got = await photos.findSubject(toBase64(rgb), w, h);
+        mask = got ? base64ToBytes(got) : null;
+        if (mask && mask.length !== w * h) mask = null;
+      }
+      if (!mask) return;
+      const grid: MaskGrid = toGrid(mask, w, h);
+      const next = structuredClone(edits);
+      const a = next.adjustments.find((x) => x.id === id);
+      if (!a) return;
+      a.area.kind = kind;
+      a.area.grid = grid;
+      photos.change(next, `area:${id}`);
+    } finally { setFinding(null); }
+  };
   const brushAt = (e: ReactPointerEvent) => {
     const box = e.currentTarget.getBoundingClientRect();
     const u = (e.clientX - box.left) / box.width, v = (e.clientY - box.top) / box.height;
@@ -1128,7 +1171,7 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
   useEffect(() => {
     const c = fillCanvas.current, pic = shown.current;
     if (!c || !pic || !fillKey) return;
-    const id = requestAnimationFrame(() => drawMask(c, pic, fillStrokes));
+    const id = requestAnimationFrame(() => drawMask(c, pic, (w, h) => brushMask(fillStrokes, w, h)));
     return () => cancelAnimationFrame(id);
   }, [fillKey, img, geometry.crop.w, geometry.crop.h, geometry.turns]); // eslint-disable-line react-hooks/exhaustive-deps
   const fillDown = (e: ReactPointerEvent) => {
@@ -1423,7 +1466,7 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
           </p>
           <div className="photo-frame" ref={frame} onDoubleClick={() => { if (!cropping && !retouching && !filling) setZoomed((z) => !z); }}>
             <BeforeAfter showing={before}><canvas ref={shown} className="photo-canvas" role="img" aria-label={before ? 'The photo before edits' : 'The photo with edits'} /></BeforeAfter>
-            {sel && area && area.kind !== 'all' && area.kind !== 'brush' && !before && !cropping && (
+            {sel && area && area.kind !== 'all' && area.kind !== 'brush' && !isFound(area.kind) && !before && !cropping && (
               <div
                 className="photo-area"
                 data-kind={area.kind}
@@ -1440,6 +1483,7 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
                 <span className="photo-crop-handle" data-h="se" aria-hidden="true" onPointerDown={placeDown('size')} onPointerMove={placeMove} onPointerUp={placeUp} onPointerCancel={placeUp} />
               </div>
             )}
+            {found && paint.show && <canvas ref={foundCanvas} className="photo-brush-mask photo-found-mask" aria-hidden="true" />}
             {painting && (
               <div className="photo-brush" role="group" aria-label="Paint where the adjustment applies" title="Paint where it applies; hold Alt to erase"
                 onPointerDown={brushDown} onPointerMove={brushMove} onPointerUp={brushUp} onPointerCancel={brushUp}
@@ -1587,7 +1631,7 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
                     ))}
                   </Section>
                   <Section name="Where" open={!closed.has('Where')} changed={groupChanged(sel, 'where')} onToggle={() => toggleSection('Where')} onReset={() => set('reset:Where', (a) => Object.assign(a, resetGroup(a, 'where')))}>
-                    <Select className="photo-select" label="Applies to" value={sel.area.kind} onChange={(kind) => set('area', (a) => { a.area.kind = kind; })}
+                    <Select className="photo-select" label="Applies to" value={sel.area.kind} onChange={(kind) => { if (isFound(kind)) void findArea(kind); else set('area', (a) => { a.area.kind = kind; }); }}
                       choices={(Object.keys(AREA_NAMES) as AreaKind[]).map((k) => ({ value: k, label: AREA_NAMES[k] }))} />
                     {(sel.area.kind === 'below' || sel.area.kind === 'above') && <Slider label="Line" min={0} max={100} value={Math.round(sel.area.at * 100)} onChange={(v) => set('slider:at', (a) => { a.area.at = v / 100; })} />}
                     {sel.area.kind === 'ellipse' && (
@@ -1616,7 +1660,18 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
                         </div>
                       </>
                     )}
-                    {sel.area.kind !== 'all' && sel.area.kind !== 'brush' && <Slider label="Softness" min={0} max={100} value={Math.round(sel.area.soft * 100)} onChange={(v) => set('slider:soft', (a) => { a.area.soft = v / 100; })} />}
+                    {isFound(sel.area.kind) && (
+                      <>
+                        <span className="photo-meta" role="status">{finding ? `Finding the ${finding}…` : !sel.area.grid ? `Choose Find to look for the ${sel.area.kind}` : sel.area.grid.data.every((v) => v < 128) ? `No ${sel.area.kind} found` : `The ${sel.area.kind}, found in the photo`}</span>
+                        <div className="photo-row">
+                          <button type="button" className="photo-chip" disabled={finding !== null} title={`Look for the ${sel.area.kind} again, after cropping or retouching`} onClick={() => void findArea(sel.area.kind as 'subject' | 'sky')}>{sel.area.grid ? 'Find again' : 'Find'}</button>
+                          <span className="spacer" />
+                          <label className="photo-check"><input type="checkbox" checked={paint.show} onChange={(e) => setPaint({ ...paint, show: e.target.checked })} />Show</label>
+                        </div>
+                      </>
+                    )}
+                    {sel.area.kind !== 'all' && <label className="photo-check" title="Apply everywhere but here"><input type="checkbox" checked={sel.area.invert} onChange={(e) => set('area:invert', (a) => { a.area.invert = e.target.checked; })} />Invert</label>}
+                    {sel.area.kind !== 'all' && sel.area.kind !== 'brush' && !isFound(sel.area.kind) && <Slider label="Softness" min={0} max={100} value={Math.round(sel.area.soft * 100)} onChange={(v) => set('slider:soft', (a) => { a.area.soft = v / 100; })} />}
                   </Section>
                     <button type="button" className="photo-delete" onClick={() => remove(sel.id)}>Delete adjustment</button>
                 </div>

@@ -659,3 +659,32 @@ test('People: faces are looked for on this computer, named from the foot, kept b
   await expect.poll(() => read('tram.png')?.people).toEqual([]);
   expect(fs.readFileSync(path.join(album(), 'harbour.png'))).toEqual(PNG);
 });
+
+test('Select sky and Select subject: found in the photo on this computer, kept with the adjustment, and Invert applies everywhere else', async () => {
+  await start();
+  await shell().getByRole('tab', { name: 'Adjust', exact: true }).first().click();
+  await panel().getByRole('button', { name: 'Add adjustment' }).click();
+  await panel().getByRole('slider', { name: 'Exposure' }).fill('-100');
+  // The top row is sky and the bottom row hills: how bright each is, in blue.
+  const row = (y: number) => shell().getByRole('img', { name: 'The photo with edits' }).evaluate((c: HTMLCanvasElement, at) => (c.width > 1 ? c.getContext('2d')!.getImageData(Math.floor(c.width / 2), Math.round(at * (c.height - 1)), 1, 1).data[2]! : -1), y);
+  const area = () => (fs.existsSync(editsFile()) ? JSON.parse(fs.readFileSync(editsFile(), 'utf8')).adjustments[0]?.area ?? {} : {});
+  await panel().getByRole('combobox', { name: 'Applies to' }).click();
+  await shell().getByRole('option', { name: 'The sky' }).click();
+  await expect(panel().locator('.photo-meta')).toHaveText('The sky, found in the photo');
+  await expect.poll(area).toMatchObject({ kind: 'sky', w: 4, h: 4 });
+  await expect.poll(() => row(0)).toBeLessThan(150);
+  expect(await row(1)).toBeLessThan(120);
+  const hills = await row(1);
+  await panel().getByRole('checkbox', { name: 'Invert' }).check();
+  await expect.poll(area).toMatchObject({ kind: 'sky', invert: true });
+  await expect.poll(() => row(0)).toBeGreaterThan(200);
+  expect(await row(1)).toBeLessThan(hills);
+  // The subject is looked for by the model built into Mobius, and kept the same way.
+  await panel().getByRole('combobox', { name: 'Applies to' }).click();
+  await shell().getByRole('option', { name: 'The subject' }).click();
+  await expect.poll(area, { timeout: 60_000 }).toMatchObject({ kind: 'subject', w: 4, h: 4, invert: true });
+  expect(typeof area().mask).toBe('string');
+  await expect(panel().locator('.photo-meta')).toHaveText(/^(The subject, found in the photo|No subject found)$/);
+  await expect(panel().getByRole('button', { name: 'Find again' })).toBeEnabled();
+  expect(fs.readFileSync(path.join(album(), 'coastline.png'))).toEqual(PNG);
+});

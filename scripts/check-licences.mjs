@@ -60,6 +60,7 @@ export const DOWNLOADED = [
   { name: 'pyannote segmentation-3.0, int8', version: '3.0', license: 'MIT', file: 'crates/mobius-voice/licences/LICENSE-pyannote.txt' },
   { name: 'Basic Pitch (Spotify), built into mobius-audio', version: 'icassp_2022', license: 'Apache-2.0', file: 'crates/mobius-audio/models/basic-pitch/LICENSE' },
   { name: 'YuNet face detector (OpenCV Zoo), built into mobius-host', version: '2023mar', license: 'MIT', file: 'crates/mobius-host/models/yunet/LICENSE' },
+  { name: 'U-2-Net small (u2netp), built into mobius-host', version: 'rembg v0.0.0', license: 'Apache-2.0', file: 'crates/mobius-host/models/u2net/LICENSE' },
   { name: 'acestep.cpp MP3 encoder, ported into mobius-audio', version: '973517be', license: 'MIT', file: 'crates/mobius-audio/src/mp3/LICENSE-acestep.cpp' },
   { name: '3D-Speaker CAM++ English voice print', version: 'voxceleb 16k', license: 'Apache-2.0', file: 'crates/mobius-voice/licences/LICENSE-3d-speaker.txt' },
 ];

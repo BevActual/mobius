@@ -58,6 +58,17 @@ the model's output; no OpenCV code is copied. Source: https://github.com/opencv/
 Copyright (c) 2020 Shiqi Yu. Licensed under the MIT License; the text is beside the model, in
 `crates/mobius-host/models/yunet/LICENSE`.
 
+## U-2-Net small (Photo's Select subject)
+
+Photo finds a picture's main subject with U-2-Net's small model (u2netp, by Xuebin Qin and others), built into Mobius as
+data (`crates/mobius-host/models/u2net/u2netp.onnx`, sha256
+309c8469258dda742793dce0ebea8e6dd393174f89934733ecc8b14c76f4ddd8), the ONNX export published by rembg (release v0.0.0).
+Mobius's own Rust code prepares the picture and reads the model's output; no U-2-Net or rembg code is copied. Sources:
+https://github.com/xuebinqin/U-2-Net and https://github.com/danielgatis/rembg
+
+U-2-Net is licensed under the Apache License 2.0, its text beside the model in `crates/mobius-host/models/u2net/LICENSE`;
+rembg is Copyright (c) 2020 Daniel Gatis, MIT License, its text in `crates/mobius-host/models/u2net/LICENSE-rembg`.
+
 ## acestep.cpp's MP3 encoder (Music's MP3 export)
 
 Music's MP3 export is Mobius's own Rust port of the MPEG-1 Layer III encoder in acestep.cpp (`mp3/mp3enc*.h`, commit

@@ -1393,6 +1393,9 @@ export interface MobiusBridge {
     /** People: the faces in a picture sent as RGB bytes (base64, `width` × `height`, each at most 640), found on this
      *  computer by the built-in face model. Boxes are on that picture, 0 to 1, surest first. */
     faces?(rgb: string, width: number, height: number): Promise<{ ok: true; faces: { x: number; y: number; w: number; h: number; score: number }[] } | NotesFailure>;
+    /** Select subject: where the main subject of a picture sent as RGB bytes (base64, `width` × `height`, each at most
+     *  640) is, found on this computer by the built-in model: one byte a pixel (0 none, 255 all), base64, row by row. */
+    subject?(rgb: string, width: number, height: number): Promise<{ ok: true; mask: string } | NotesFailure>;
     /** The person's own filters, kept in Photos' hidden `.presets` folder: each file and its look (an adjustment's
      *  name, amounts, `mix` and `curve`, as written in the edits, with no id or area). */
     presets?(): Promise<{ ok: true; presets: { file: string; look: Record<string, unknown> }[] } | NotesFailure>;
