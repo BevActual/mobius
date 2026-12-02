@@ -15,6 +15,11 @@
 //! Loops (step 4) are set up the same way, apart: the same program (its `ace/ace-server`, from acestep.cpp, MIT) and
 //! ACE-Step 1.5's models (MIT) as the GGUFs acestep.cpp's author publishes, about 4.4 GB. Its events are
 //! `mobius:loop-device`. Each part goes on Remove alone, and the program goes with the last of them.
+//!
+//! Stems (Music's Separate Stems to New Audio Tracks, Live 12 manual ch. 22) are a third part that runs on the CPU:
+//! `mobius-demucs` (Mobius's own program around demucs.cpp, MIT) from the add-on's small `mobius-stems` zip, and
+//! Demucs v4's four-source weights (Meta, MIT) as demucs.cpp's GGML file, about 84 MB. It is no server: each split
+//! runs the program once. Its events are `mobius:stems-device`, and `mobius:stems-progress` while it splits.
 
 use mobius_runtime::download::{Options, Progress, download};
 use mobius_runtime::engine::{Asset, Backend, fetch_pinned, nvidia_driver, pick_backend, unpack};
@@ -65,13 +70,27 @@ const LOOP_FILES: [(&str, u64, &str); 4] = [
 /// For loops: about 4.4 GB of weights loaded.
 pub const LOOP_NEEDS: &str = "a graphics card with 6 GB or more";
 
-/// Which of the add-on's two servers a [`DeviceSound`] sets up and runs.
+/// The stem splitter: its own small zip from sound-0.2.0 (`.github/workflows/sound.yml`), signed, from the Sound
+/// workflow's run 46801287838 as published (GitHub's digest). Windows only.
+const STEMS_VERSION: &str = "0.2.0";
+const STEMS_RELEASE: &str = "https://github.com/BevActual/mobius/releases/download/sound-0.2.0/";
+const STEMS_PROGRAM: (&str, u64, &str) = ("mobius-stems-0.2.0-windows-x64.zip", 451_492, "e421ab4b0652076ee60a740fe3821366aed796c9d973a7081e19d7d89faa56a8");
+/// Demucs v4 (htdemucs, four sources) as demucs.cpp's GGML file, from the Hugging Face dataset its README links to,
+/// at revision 8f58ac0491bbea657275bcd3e38af1ab3a27bfc9 (licence MIT; `.github/workflows/sound-models.yml`).
+const STEMS_REPO: &str = "datasets/Retrobear/demucs.cpp";
+const STEMS_MODEL: (&str, u64, &str) = ("ggml-model-htdemucs-4s-f16.bin", 83_994_361, "72b17c42d308982ddb5069bc3bf48b81a5aac4cb6516e4366c0fa7cef6df0064");
+/// The stems Demucs v4 makes, in the order it writes them, as Live names them.
+pub const STEMS: [(&str, &str); 4] = [("vocals", "Vocals"), ("drums", "Drums"), ("bass", "Bass"), ("other", "Others")];
+
+/// Which of the add-on's parts a [`DeviceSound`] sets up and runs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
     /// MOSS-SoundEffect through `moss-tts-server`: sounds.
     Sound,
     /// ACE-Step through `ace-server`: loops in the song's time.
     Loop,
+    /// Demucs through `mobius-demucs`: a song split into stems. Not a server.
+    Stems,
 }
 
 impl Kind {
@@ -80,6 +99,7 @@ impl Kind {
         match self {
             Kind::Sound => format!("moss/moss-tts-server{}", std::env::consts::EXE_SUFFIX),
             Kind::Loop => format!("ace/ace-server{}", std::env::consts::EXE_SUFFIX),
+            Kind::Stems => format!("demucs/mobius-demucs{}", std::env::consts::EXE_SUFFIX),
         }
     }
 
@@ -87,6 +107,7 @@ impl Kind {
         match self {
             Kind::Sound => EVENT,
             Kind::Loop => "mobius:loop-device",
+            Kind::Stems => "mobius:stems-device",
         }
     }
 
@@ -94,6 +115,7 @@ impl Kind {
         match self {
             Kind::Sound => NEEDS,
             Kind::Loop => LOOP_NEEDS,
+            Kind::Stems => "nothing more than this computer's processor",
         }
     }
 
@@ -102,6 +124,7 @@ impl Kind {
         match self {
             Kind::Sound => "sound",
             Kind::Loop => "loop",
+            Kind::Stems => "stem",
         }
     }
 }
@@ -170,13 +193,28 @@ impl Sources {
         }
     }
 
+    /// The pinned files for stems: the small stem splitter zip, and Demucs's weights.
+    #[must_use]
+    pub fn pinned_stems() -> Sources {
+        let (name, size, sha) = STEMS_PROGRAM;
+        Sources {
+            kind: Kind::Stems,
+            backend: Backend::Cpu,
+            program: cfg!(windows).then(|| Asset { name: name.to_owned(), url: format!("{STEMS_RELEASE}{name}"), size, sha256: sha.to_owned() }),
+            runtime: None,
+            hub: "https://huggingface.co".into(),
+            repo: STEMS_REPO.into(),
+            models: vec![RepoFile { path: STEMS_MODEL.0.to_owned(), size: STEMS_MODEL.1, sha256: Some(STEMS_MODEL.2.to_owned()) }],
+        }
+    }
+
     fn bytes(&self) -> u64 {
         self.program.iter().chain(self.runtime.iter()).map(|a| a.size).sum::<u64>() + self.models.iter().map(|f| f.size).sum::<u64>()
     }
 
     /// Whether everything needed is pinned: a build for this card, and its runtime where it needs one.
     fn complete(&self) -> bool {
-        self.program.is_some() && (self.backend != Backend::Cuda12 || self.runtime.is_some())
+        self.program.is_some() && (self.kind == Kind::Stems || self.backend != Backend::Cuda12 || self.runtime.is_some())
     }
 }
 
@@ -217,6 +255,11 @@ impl DeviceSound {
         DeviceSound::serving(dir, emit, Sources::pinned_loops())
     }
 
+    /// Splitting songs into stems on this computer, kept in the same `dir`.
+    pub fn stems(dir: PathBuf, emit: crate::bridge::Emit) -> DeviceSound {
+        DeviceSound::serving(dir, emit, Sources::pinned_stems())
+    }
+
     pub fn serving(dir: PathBuf, emit: crate::bridge::Emit, sources: Sources) -> DeviceSound {
         DeviceSound {
             dir,
@@ -238,7 +281,10 @@ impl DeviceSound {
     }
 
     fn program_dir(&self) -> PathBuf {
-        self.dir.join(format!("{VERSION}-{}", self.sources.backend.id()))
+        match self.sources.kind {
+            Kind::Stems => self.dir.join(format!("{STEMS_VERSION}-stems")),
+            _ => self.dir.join(format!("{VERSION}-{}", self.sources.backend.id())),
+        }
     }
 
     fn server_path(&self) -> PathBuf {
@@ -258,6 +304,17 @@ impl DeviceSound {
         self.repo_dir().join("snapshots").join("main").join(&file.path)
     }
 
+    /// The stand-in program and model a test names for a part that runs once (`MOBIUS_STEMS_PROGRAM` and
+    /// `MOBIUS_STEMS_MODEL`): with them, the part counts as set up.
+    fn stand_ins(&self) -> Option<(PathBuf, PathBuf)> {
+        let prefix = match self.sources.kind {
+            Kind::Stems => "MOBIUS_STEMS",
+            _ => return None,
+        };
+        let stand_in = |name: &str| std::env::var_os(format!("{prefix}_{name}")).filter(|v| !v.is_empty()).map(PathBuf::from);
+        Some((stand_in("PROGRAM")?, stand_in("MODEL")?))
+    }
+
     /// Whether the program and the model are all here. Sizes are checked, not hashes: each was checked on arrival.
     #[must_use]
     pub fn ready(&self) -> bool {
@@ -268,7 +325,7 @@ impl DeviceSound {
     pub fn status(&self) -> Value {
         let state = lock(&self.state).clone();
         let state = match state {
-            State::Ready | State::Absent if self.ready() => State::Ready,
+            State::Ready | State::Absent if self.ready() || self.stand_ins().is_some() => State::Ready,
             State::Ready => State::Absent,
             other => other,
         };
@@ -344,7 +401,8 @@ impl DeviceSound {
         // The program and its runtime: small beside the model, so fetched whole each time and unpacked into a folder
         // that is only put in place once complete.
         if !self.server_path().is_file() {
-            let staging = self.dir.join(format!("{VERSION}-{}-{}.part", sources.backend.id(), sources.kind.what()));
+            let folder = self.program_dir().file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            let staging = self.dir.join(format!("{folder}-{}.part", sources.kind.what()));
             let _ = std::fs::remove_dir_all(&staging);
             std::fs::create_dir_all(&staging).map_err(keep)?;
             for (asset, into) in std::iter::once((&program, staging.clone())).chain(sources.runtime.iter().map(|r| (r, staging.join("moss")))) {
@@ -437,8 +495,12 @@ impl DeviceSound {
         let port = std::net::TcpListener::bind("127.0.0.1:0").and_then(|l| l.local_addr()).map(|a| a.port()).map_err(|e| format!("No port for the sound server: {e}"))?;
         let log_name = format!("{}.log", self.sources.kind.what());
         let log = std::fs::File::create(self.dir.join(&log_name)).map_err(|e| format!("Mobius could not start the {} server: {e}", self.sources.kind.what()))?;
+        if self.sources.kind == Kind::Stems {
+            return Err("The stem splitter is not a server.".into());
+        }
         let mut command = Command::new(self.server_path());
         match self.sources.kind {
+            Kind::Stems => {}
             Kind::Sound => {
                 let model = self.sources.models.iter().find(|f| f.path == MODEL).or_else(|| self.sources.models.first()).ok_or("The sound model isn't here.")?;
                 command.arg("--model").arg(self.model_path(model));
@@ -475,7 +537,7 @@ impl DeviceSound {
             // moss-tts-server says it is ready at /health; ace-server is ready once it answers at all.
             let up = match self.sources.kind {
                 Kind::Sound => http.get(&format!("{url}/health")).call().is_ok_and(|r| r.status().as_u16() == 200),
-                Kind::Loop => http.get(&format!("{url}/")).call().is_ok(),
+                Kind::Loop | Kind::Stems => http.get(&format!("{url}/")).call().is_ok(),
             };
             if up {
                 break;
@@ -508,6 +570,76 @@ impl DeviceSound {
         Ok(Server { child, url, used: Instant::now() })
     }
 
+    /// Splits `input` (32-bit float stereo WAV at 44,100 Hz) into stems in `out`, as `vocals.wav`, `drums.wav`,
+    /// `bass.wav` and `other.wav`. The program and model are the ones set up here, or the stand-ins named by
+    /// `MOBIUS_STEMS_PROGRAM` and `MOBIUS_STEMS_MODEL` (tests). The window follows `mobius:stems-progress`
+    /// `{ done }`, 0 to 1. One split at a time.
+    pub fn split(&self, input: &Path, out: &Path) -> Result<(), String> {
+        let (program, model) = match self.stand_ins() {
+            Some((p, m)) => (p, m),
+            _ if self.ready() => (self.server_path(), self.model_path(&self.sources.models[0])),
+            _ => return Err("Separating stems needs the stem splitter set up first.".into()),
+        };
+        self.split_with(&program, &model, input, out)
+    }
+
+    /// [`DeviceSound::split`] with the program and model given.
+    pub(crate) fn split_with(&self, program: &Path, model: &Path, input: &Path, out: &Path) -> Result<(), String> {
+        if self.busy.swap(true, Ordering::AcqRel) {
+            return Err("Another song is being split into stems. Wait for it to finish.".into());
+        }
+        let done = self.run_split(program, model, input, out);
+        self.busy.store(false, Ordering::Release);
+        done
+    }
+
+    fn run_split(&self, program: &Path, model: &Path, input: &Path, out: &Path) -> Result<(), String> {
+        use std::io::BufRead;
+        let threads = std::thread::available_parallelism().map_or(4, std::num::NonZero::get).clamp(1, 16);
+        let mut command = Command::new(program);
+        command.arg(model).arg(input).arg(out).arg(threads.to_string()).current_dir(program.parent().unwrap_or(&self.dir)).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            command.creation_flags(0x0800_0000); // no console window
+        }
+        let mut child = command.spawn().map_err(|e| format!("The stem splitter could not start: {e}"))?;
+        let stderr = child.stderr.take();
+        let errors = std::thread::spawn(move || {
+            let mut text = String::new();
+            if let Some(mut e) = stderr {
+                let _ = std::io::Read::read_to_string(&mut e, &mut text);
+            }
+            text
+        });
+        // demucs.cpp's threads each say how far along they are: "[THREAD 3] ( 42.000%) ...". The split is as far as
+        // the average of them, said at most every half a percent.
+        let mut each: Vec<f64> = vec![0.0; threads];
+        let mut said = 0.0;
+        if let Some(stdout) = child.stdout.take() {
+            for line in std::io::BufReader::new(stdout).lines().map_while(Result::ok) {
+                if let Some((thread, percent)) = progress_of(&line) {
+                    if let Some(slot) = each.get_mut(thread) {
+                        *slot = percent / 100.0;
+                    }
+                    let done = (each.iter().sum::<f64>() / each.len() as f64).clamp(0.0, 1.0);
+                    if done - said >= 0.005 {
+                        said = done;
+                        (self.emit)("mobius:stems-progress", json!({ "done": done }));
+                    }
+                }
+            }
+        }
+        let status = child.wait().map_err(|e| format!("The stem splitter stopped: {e}"))?;
+        let errors = errors.join().unwrap_or_default();
+        if !status.success() {
+            let why = errors.lines().map(str::trim).rfind(|l| !l.is_empty()).unwrap_or("it stopped with no word why");
+            return Err(format!("The stems could not be separated: {why}"));
+        }
+        (self.emit)("mobius:stems-progress", json!({ "done": 1.0 }));
+        Ok(())
+    }
+
     /// Marks the server used now, so a long run of takes isn't stopped as idle.
     pub fn touch(&self) {
         if let Some(s) = lock(&self.server).as_mut() {
@@ -520,6 +652,15 @@ impl Drop for DeviceSound {
     fn drop(&mut self) {
         self.stop();
     }
+}
+
+/// A line of demucs.cpp's progress: its thread and how far along it is, in percent.
+fn progress_of(line: &str) -> Option<(usize, f64)> {
+    let rest = &line[line.find("[THREAD ")? + 8..];
+    let (thread, rest) = rest.split_once(']')?;
+    let rest = &rest[rest.find('(')? + 1..];
+    let percent = rest[..rest.find('%')?].trim().parse::<f64>().ok()?;
+    Some((thread.trim().parse().ok()?, percent))
 }
 
 /// Where Make sends its takes: the stand-in when one is set (tests), Mobius's own server when it's set up, otherwise
@@ -552,6 +693,23 @@ mod tests {
     use sha2::{Digest, Sha256};
     use std::io::{Read, Write};
     use std::net::TcpListener;
+
+    #[test]
+    fn the_stem_splitters_progress_is_read_from_its_threads_lines() {
+        assert_eq!(progress_of("[THREAD 3] ( 42.500%) Crosstransformer"), Some((3, 42.5)));
+        assert_eq!(progress_of("prefix [THREAD 0] (100.000%) Mask + istft"), Some((0, 100.0)));
+        assert_eq!(progress_of("Loaded model"), None);
+    }
+
+    #[test]
+    fn stems_are_pinned_apart_from_the_graphics_card_builds() {
+        let s = Sources::pinned_stems();
+        assert_eq!(s.kind, Kind::Stems);
+        assert_eq!(s.repo, "datasets/Retrobear/demucs.cpp");
+        assert_eq!(s.models[0].size, 83_994_361);
+        assert!(s.runtime.is_none());
+        assert_eq!(s.complete(), cfg!(windows));
+    }
 
     fn sha(bytes: &[u8]) -> String {
         Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect()

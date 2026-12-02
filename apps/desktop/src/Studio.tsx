@@ -9,6 +9,8 @@ import { ClipWave, loadPeaks } from './studio-wave';
 import { AudioClipDetail } from './studio-audio-clip';
 import { layerTrack, type LayerKind } from './studio-pitch';
 import { CONVERSIONS, converted, type Conversion } from './studio-convert';
+import { addStemTracks, stretchOf, type MadeStem } from './studio-stems';
+import { StudioStems } from './StudioStems';
 import type { Tune } from './song-format';
 import { SAMPLE_DRAG, SampleSlot, sampleName, withFile } from './StudioSample';
 import { pressKey, soundInputs, chooseInput, armKeys, countIn, engineOn, engineReady, loadSong, onTake, play, recordInput, takeClip, type ArmHeard, playSession, previewOn, watchDevice, meterChain, type Player, type SessionPlayer, type SessionPlaying, type SessionQueued } from './studio-engine';
@@ -1452,6 +1454,8 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
   const [envLane, setEnvLane] = useState<Record<string, string>>({});
   // The track being frozen, while its render runs (a hook, so above the early returns).
   const [freezing, setFreezing] = useState<string | null>(null);
+  /** The audio clip whose stems are being separated (Live 12, ch. 22). */
+  const [stemsFor, setStemsFor] = useState<{ track: string; clip: string } | null>(null);
   const [zoom, setZoom] = useState(1);
   /** Which rows the piano roll shows (Live 12's Fold and Fold to Scale): every key, the notes' own, or the key's. */
   const [fold, setFold] = useState<RollFold>('off');
@@ -2343,8 +2347,10 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
         { label: c.loop ? 'Stop Looping' : 'Loop', run: () => editClips(trackId, (cs) => toggleClipLoop(cs, id), '') },
         // Extract Groove (Live 12, 14.2.1): its timing and accents as a groove in the Groove Pool.
         { label: 'Extract Groove', disabled: !!c.audio || c.notes.length === 0, run: () => extract(c.name ?? frozenTrack?.name ?? 'Clip', c.notes, c.loop ? c.loop.end : ownLength(c)) },
+        // Live 12 manual, ch. 22: its sound split into stems, each on a new audio track.
+        ...(c.audio ? [{ label: 'Separate Stems to New Audio Tracks', separated: true, run: () => setStemsFor({ track: trackId, clip: id }) }] : []),
         // Live 12 manual, ch. 13: an audio clip's notes on a new MIDI track.
-        ...(c.audio ? CONVERSIONS.map((k, i) => ({ label: k.label, separated: i === 0, disabled: !!freezing, run: () => { void convertClip(trackId, id, k.kind); } })) : []),
+        ...(c.audio ? CONVERSIONS.map((k) => ({ label: k.label, disabled: !!freezing, run: () => { void convertClip(trackId, id, k.kind); } })) : []),
         { label: 'Copy to Session', separated: true, run: () => change((s) => { copyToSession(s, trackId, id); }) },
         { label: 'Delete', keys: 'Delete', run: () => arrangeClip(trackId, id, 'delete') },
       ] });
@@ -3620,6 +3626,16 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
         undoLabel={exported.kind === 'done' ? 'Show in folder' : 'Cancel'}
         onUndo={exported.kind === 'note' ? undefined : () => { if (exported.kind === 'done') void window.mobius?.songs?.showExports?.(); else exportStop.current?.abort(); setExported(null); }}
         onDismiss={() => setExported(null)} />}
+      {stemsFor && (() => {
+        const source = song.tracks.find((t) => t.id === stemsFor.track);
+        const clip = source?.clips.find((c) => c.id === stemsFor.clip);
+        if (!source || !clip?.audio) return null;
+        const name = clip.name ?? source.name;
+        const span = stretchOf(clip as ArrangeClip & { audio: ClipAudio }, song.tempo);
+        return <StudioStems open clipName={name} songPath={songs.page?.path ?? ''} ask={{ file: clip.audio.file, ...span, name }}
+          onClose={() => setStemsFor(null)}
+          onDone={(stems: MadeStem[]) => { const at = stemsFor; setStemsFor(null); change((s) => { const ids = addStemTracks(s, at.track, at.clip, stems); if (ids[0]) setSelected(ids[0]); }, 'stems'); }} />;
+      })()}
       {undoText && <UndoToast text={undoText} onUndo={() => { undo(); setUndoText(null); }} onDismiss={() => setUndoText(null)} />}
       {menu && createPortal(<ContextMenu x={menu.x} y={menu.y} label={menu.label} items={menu.items} onClose={() => setMenu(null)} />, document.body)}
     </section>
