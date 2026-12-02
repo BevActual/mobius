@@ -14,6 +14,7 @@ import { StudioStems } from './StudioStems';
 import { StudioVoice } from './StudioVoice';
 import { StudioSing } from './StudioSing';
 import { addSungTrack, singNotes } from './studio-sing';
+import { deleteTime, duplicateTime, insertSilence } from './studio-time';
 import { addVoiceTrack, voiceSources, type VoiceSource } from './studio-voice';
 import type { Tune } from './song-format';
 import { SAMPLE_DRAG, SampleSlot, sampleName, withFile } from './StudioSample';
@@ -2394,6 +2395,18 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
   const addScene = () => change((s) => { const names = [...(s.scenes ?? [])]; const n = sceneCount(s); while (names.length < n + 1) names.push(''); s.scenes = names; });
   const cycle = cycleFor(song);
   const loopWords = cycle && range ? (Math.abs(cycle.to - cycle.from - perBar) < 1e-9 ? `bar ${Math.round(cycle.from / perBar) + 1}` : `bars ${Math.round(cycle.from / perBar) + 1} to ${Math.round(cycle.to / perBar)}`) : 'the whole song';
+  /**
+   * Arrange's time commands (Live 12, 6.6: Insert Silence, Delete Time, Duplicate Time) on the bars looped: every track
+   * at once, with automation and locators. Duplicate Time moves the loop on to the copy, as Live moves the selection.
+   */
+  const timeCommand = (kind: 'insert' | 'delete' | 'duplicate') => {
+    if (!range) return;
+    const cy = cycleOf(range.a, range.b, song.bars, perBar);
+    const len = cy.to - cy.from, bars = Math.round(len / perBar);
+    change((s) => { if (kind === 'insert') insertSilence(s, cy.from, len); else if (kind === 'delete') deleteTime(s, cy.from, cy.to); else duplicateTime(s, cy.from, cy.to); }, `time:${kind}`);
+    if (kind === 'duplicate') setRange({ a: Math.max(range.a, range.b) + 1, b: Math.max(range.a, range.b) + bars });
+    if (kind === 'delete') { setRange(null); setLoop(false); }
+  };
   /** A press on the ruler: along its top it picks the bars to loop (twice quickly loops the whole song); below, it moves the playhead. */
   const onRulerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
@@ -2861,6 +2874,12 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
     if (e.key === 'Tab' && !e.shiftKey && !mod && !e.altKey && (t === page.current || t.classList.contains('studio-arrange'))) { setView((v) => (v === 'session' ? 'arrange' : 'session')); return true; }
     // Shift+Tab switches the bottom area between the chosen track's notes and its devices, opening it if it's shut.
     if (e.key === 'Tab' && e.shiftKey && !mod && !e.altKey && track) { if (!editing) { setEditing(true); setDetail('device'); } else setDetail((d) => (d === 'notes' ? 'device' : 'notes')); return true; }
+    // Time commands on the bars looped (Live 12, 6.6), in Arrange.
+    if (view === 'arrange' && range && mod && !e.altKey) {
+      if (!e.shiftKey && k === 'i') { timeCommand('insert'); return true; }
+      if (e.shiftKey && k === 'd') { timeCommand('duplicate'); return true; }
+      if (e.shiftKey && (e.key === 'Delete' || e.key === 'Backspace')) { timeCommand('delete'); return true; }
+    }
     if (track && clip && clipAt !== null && t.closest('.studio-session')) {
       if (mod && k === 'd') { duplicateClip(track.id, clipAt); return true; }
       if (!mod && (e.key === 'Delete' || e.key === 'Backspace')) { deleteClip(track.id, clipAt); return true; }
@@ -3520,6 +3539,10 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
               { label: `Add Locator at ${position(at, song.tempo, meterOf(song)).bars.split('.').slice(0, 2).join('.')}`, run: () => setLocator(at) },
               { label: 'Loop Whole Song', separated: true, disabled: loop && !range, run: () => { setRange(null); setLoop(true); } },
               // Live's Consolidate Time to New Scene (7.5), for the bars looped: a new scene, a clip per track.
+              // Live 12, 6.6: time commands, here on the bars looped.
+              { label: 'Insert Silence', keys: 'Ctrl+I', separated: true, disabled: !range || song.bars + (range ? Math.abs(range.b - range.a) + 1 : 0) > 512, run: () => timeCommand('insert') },
+              { label: 'Delete Time', keys: 'Ctrl+Shift+Delete', disabled: !range || Math.abs(range.b - range.a) + 1 >= song.bars, run: () => timeCommand('delete') },
+              { label: 'Duplicate Time', keys: 'Ctrl+Shift+D', disabled: !range || song.bars + (range ? Math.abs(range.b - range.a) + 1 : 0) > 512, run: () => timeCommand('duplicate') },
               { label: 'Consolidate Loop to New Scene', disabled: !range, run: () => { if (!range) return; const cy = cycleOf(range.a, range.b, song.bars, perBar); change((s) => { consolidateToScene(s, cy.from, cy.to, null); }); } },
               { label: loop ? 'Turn Loop Off' : 'Turn Loop On', keys: 'L', run: () => setLoop((l) => !l) },
               { label: click ? 'Turn Metronome Off' : 'Turn Metronome On', keys: 'K', run: () => setClick((c) => !c) },
