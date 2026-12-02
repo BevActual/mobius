@@ -23,6 +23,7 @@ on:
       - scripts/sound-sources.sh
       - scripts/demucs/**
       - scripts/check-singer.py
+      - scripts/sing-check-target.json
 
 permissions:
   contents: read
@@ -44,6 +45,10 @@ env:
   AUDIOCPP_SHA: 86f338d65efe2469c831805c8686896defad509f
   # SoulX-Singer's voice conversion as audio.cpp's GGUF (sound-models.yml lists the files to pin).
   SINGER_SVC_MODEL: https://huggingface.co/audio-cpp/SoulX-Singer-GGUF/resolve/ded36295f789661e590e4bf6ad49a25470cf830d/SoulX-Singer-SVC-GGUF/soulx-singer-svc-q8_0.gguf
+  # SoulX-Singer's singing model, and its English example singer (Soul-AILab/SoulX-Singer, Apache-2.0), as Mobius pins
+  # them (crates/mobius-host/src/sound_local.rs).
+  SINGER_SVS_MODEL: https://huggingface.co/audio-cpp/SoulX-Singer-GGUF/resolve/ded36295f789661e590e4bf6ad49a25470cf830d/SoulX-Singer-GGUF/soulx-singer-q8_0.gguf
+  SINGER_EXAMPLE: https://raw.githubusercontent.com/Soul-AILab/SoulX-Singer/81aeb3ae772c70093c3de74dc23c92d983801ae4/example/audio
   CUDA_VERSION: 12.4.1
   VULKAN_VERSION: 1.4.313.2
 
@@ -108,6 +113,24 @@ jobs:
             --threads "$(nproc)" --audio take.wav --voice-ref voice.wav --request-option num_steps=8 \
             --request-option seed=1 --out changed.wav --log 2>&1 | tail -20
           python3 -I "$GITHUB_WORKSPACE/scripts/check-singer.py" check changed.wav 24000 4
+      # audiocpp_cli sings Mobius's own score (scripts/sing-check-target.json, as crates/mobius-host/src/sing.rs writes
+      # it) in the example singer's voice, on the CPU: a 24 kHz file as long as the score.
+      - name: Sing a score
+        working-directory: ${{ runner.temp }}/src
+        run: |
+          curl -sSfL -o svs.gguf "$SINGER_SVS_MODEL"
+          echo "c146c09427f88202db37a71869cdd498e6c0e92fa2cd08065bd5c2f735eb82fd  svs.gguf" | sha256sum -c
+          curl -sSfL -o singer.mp3 "$SINGER_EXAMPLE/en_prompt.mp3"
+          curl -sSfL -o singer.json "$SINGER_EXAMPLE/en_prompt.json"
+          printf '%s  singer.mp3\n%s  singer.json\n' fa7eed4baa89ad7f6ea5a87de3dc6497525ba0bd009148a9c7c6d6e9b12a27dc \
+            ef119ae77c4f22794c546197da94d7059ce7321a6c155fc6e5028e36afc00b93 | sha256sum -c
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
+          ffmpeg -loglevel error -i singer.mp3 -ac 1 -c:a pcm_s16le singer.wav
+          time voice/build/bin/audiocpp_cli --task gen --family soulx_singer --model svs.gguf --backend cpu \
+            --threads "$(nproc)" --voice-ref singer.wav --request-option reference_metadata_file=singer.json \
+            --request-option target_metadata_file="$GITHUB_WORKSPACE/scripts/sing-check-target.json" \
+            --request-option control=score --request-option num_steps=8 --request-option seed=1 --out sung.wav --log 2>&1 | tail -20
+          python3 -I "$GITHUB_WORKSPACE/scripts/check-singer.py" check sung.wav 24000 3.95
       - name: Start each once
         working-directory: ${{ runner.temp }}/src
         run: |

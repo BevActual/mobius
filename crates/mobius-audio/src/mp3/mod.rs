@@ -28,6 +28,26 @@ pub const RATES: [u32; 3] = [44_100, 48_000, 32_000];
 
 const SFB_MAX: usize = 21;
 
+/// An MP3 file's sound, decoded by `puremp3` (MIT OR CC0-1.0): its rate, and the left and right channels (a mono
+/// file's one channel in both).
+///
+/// # Errors
+/// When no frame of it can be read.
+pub fn decode(bytes: &[u8]) -> Result<crate::wav::Sound, String> {
+    let mut dec = puremp3::Mp3Decoder::new(bytes);
+    let (mut rate, mut left, mut right) = (0, Vec::new(), Vec::new());
+    while let Ok(f) = dec.next_frame() {
+        rate = f.header.sample_rate.hz();
+        let mono = matches!(f.header.channels, puremp3::Channels::Mono);
+        left.extend_from_slice(&f.samples[0][..f.num_samples]);
+        right.extend_from_slice(&f.samples[usize::from(!mono)][..f.num_samples]);
+    }
+    if left.is_empty() {
+        return Err("That MP3 file has no sound in it that could be read.".into());
+    }
+    Ok(crate::wav::Sound { rate: f64::from(rate), left, right })
+}
+
 /// Encodes a whole sound (`left` and `right` the same length, -1 to 1; give the same channel twice for mono at
 /// `channels` 2) as MP3 frames at `rate` Hz and `kbps`.
 ///
@@ -1086,6 +1106,15 @@ mod tests {
                 assert_eq!(delay, 1057);
             }
         }
+    }
+
+    #[test]
+    fn decodes_its_own_files() {
+        let tone: Vec<f32> = (0..44_100).map(|i| (i as f32 * 0.06).sin() * 0.5).collect();
+        let sound = decode(&encode(&tone, &tone, 44_100, 192).unwrap()).unwrap();
+        assert_eq!(sound.rate, 44_100.0);
+        assert!(sound.left.len() >= tone.len() && sound.right.len() == sound.left.len());
+        assert!(decode(b"not an mp3").is_err());
     }
 
     #[test]

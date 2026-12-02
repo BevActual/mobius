@@ -25,6 +25,11 @@
 //! (Apache-2.0), built for Vulkan with only SoulX-Singer, from the add-on's `mobius-voice` zip, and SoulX-Singer's
 //! voice conversion (Apache-2.0) as audio.cpp's GGUF, about 1.6 GB. Each change runs the program once. Its events
 //! are `mobius:voice-device`, and `mobius:voice-progress` while it works.
+//!
+//! Singing from notes (Music's Sing) is a fifth, on the same program: SoulX-Singer's singing model (Apache-2.0) from the
+//! same Hugging Face repository, about 1.2 GB, with three small files pinned from GitHub: CMUdict (BSD-2-Clause) for
+//! how words are said, and SoulX-Singer's own English example singer and its notes, the voice every take is first
+//! sung in (Change Voice then moves it to another). Its events are `mobius:sing-device` and `mobius:sing-progress`.
 
 use mobius_runtime::download::{Options, Progress, download};
 use mobius_runtime::engine::{Asset, Backend, fetch_pinned, nvidia_driver, pick_backend, unpack};
@@ -96,6 +101,16 @@ const VOICE_PROGRAM: (&str, u64, &str) = ("mobius-voice-0.3.0-windows-x64.zip", 
 const VOICE_REPO: &str = "audio-cpp/SoulX-Singer-GGUF";
 const VOICE_MODEL: (&str, u64, &str) = ("SoulX-Singer-SVC-GGUF/soulx-singer-svc-q8_0.gguf", 1_593_903_776, "1ed47055d338ddaadd7951fd8e19057fb9c367725c91e21b1b3761515db39bbb");
 
+/// SoulX-Singer's singing model as audio.cpp's Q8_0 GGUF, from the same repository and revision as the voice changer.
+const SING_MODEL: (&str, u64, &str) = ("SoulX-Singer-GGUF/soulx-singer-q8_0.gguf", 1_173_681_632, "c146c09427f88202db37a71869cdd498e6c0e92fa2cd08065bd5c2f735eb82fd");
+/// What singing needs beside the model, each pinned to a commit: CMUdict (cmusphinx/cmudict, BSD-2-Clause), and the
+/// English example singer from Soul-AILab/SoulX-Singer (Apache-2.0) with its notes, kept in the add-on's `sing` folder.
+const SING_FILES: [(&str, &str, u64, &str); 3] = [
+    ("cmudict.dict", "https://raw.githubusercontent.com/cmusphinx/cmudict/74790861f652b15e4ac49015a90074ad62a27690/cmudict.dict", 3_618_488, "81917843c7f44ce2b094ac63873c2c7a4cf802040792c455ba3ca406891c3d22"),
+    ("singer.mp3", "https://raw.githubusercontent.com/Soul-AILab/SoulX-Singer/81aeb3ae772c70093c3de74dc23c92d983801ae4/example/audio/en_prompt.mp3", 86_829, "fa7eed4baa89ad7f6ea5a87de3dc6497525ba0bd009148a9c7c6d6e9b12a27dc"),
+    ("singer.json", "https://raw.githubusercontent.com/Soul-AILab/SoulX-Singer/81aeb3ae772c70093c3de74dc23c92d983801ae4/example/audio/en_prompt.json", 1_958, "ef119ae77c4f22794c546197da94d7059ce7321a6c155fc6e5028e36afc00b93"),
+];
+
 /// Which of the add-on's parts a [`DeviceSound`] sets up and runs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -107,6 +122,8 @@ pub enum Kind {
     Stems,
     /// SoulX-Singer through `audiocpp_cli`: a sung take in another voice. Not a server.
     Voice,
+    /// SoulX-Singer through the same `audiocpp_cli`: notes and lyrics sung. Not a server.
+    Sing,
 }
 
 impl Kind {
@@ -116,7 +133,7 @@ impl Kind {
             Kind::Sound => format!("moss/moss-tts-server{}", std::env::consts::EXE_SUFFIX),
             Kind::Loop => format!("ace/ace-server{}", std::env::consts::EXE_SUFFIX),
             Kind::Stems => format!("demucs/mobius-demucs{}", std::env::consts::EXE_SUFFIX),
-            Kind::Voice => format!("voice/audiocpp_cli{}", std::env::consts::EXE_SUFFIX),
+            Kind::Voice | Kind::Sing => format!("voice/audiocpp_cli{}", std::env::consts::EXE_SUFFIX),
         }
     }
 
@@ -126,6 +143,7 @@ impl Kind {
             Kind::Loop => "mobius:loop-device",
             Kind::Stems => "mobius:stems-device",
             Kind::Voice => "mobius:voice-device",
+            Kind::Sing => "mobius:sing-device",
         }
     }
 
@@ -134,7 +152,7 @@ impl Kind {
             Kind::Sound => NEEDS,
             Kind::Loop => LOOP_NEEDS,
             Kind::Stems => "nothing more than this computer's processor",
-            Kind::Voice => "a graphics card with 4 GB or more (the processor works too, slowly)",
+            Kind::Voice | Kind::Sing => "a graphics card with 4 GB or more (the processor works too, slowly)",
         }
     }
 
@@ -145,6 +163,7 @@ impl Kind {
             Kind::Loop => "loop",
             Kind::Stems => "stem",
             Kind::Voice => "voice",
+            Kind::Sing => "singing",
         }
     }
 }
@@ -174,6 +193,8 @@ pub struct Sources {
     pub hub: String,
     pub repo: String,
     pub models: Vec<RepoFile>,
+    /// Other files fetched whole from their own pinned addresses, kept in the add-on's `<what>` folder.
+    pub extras: Vec<Asset>,
 }
 
 impl Sources {
@@ -199,6 +220,7 @@ impl Sources {
             hub: "https://huggingface.co".into(),
             repo: MODEL_REPO.into(),
             models: MODEL_FILES.iter().map(|(p, s, h)| RepoFile { path: (*p).to_owned(), size: *s, sha256: Some((*h).to_owned()) }).collect(),
+            extras: Vec::new(),
         }
     }
 
@@ -225,6 +247,7 @@ impl Sources {
             hub: "https://huggingface.co".into(),
             repo: STEMS_REPO.into(),
             models: vec![RepoFile { path: STEMS_MODEL.0.to_owned(), size: STEMS_MODEL.1, sha256: Some(STEMS_MODEL.2.to_owned()) }],
+            extras: Vec::new(),
         }
     }
 
@@ -240,16 +263,28 @@ impl Sources {
             hub: "https://huggingface.co".into(),
             repo: VOICE_REPO.into(),
             models: vec![RepoFile { path: VOICE_MODEL.0.to_owned(), size: VOICE_MODEL.1, sha256: Some(VOICE_MODEL.2.to_owned()) }],
+            extras: Vec::new(),
+        }
+    }
+
+    /// The pinned files for singing: the voice zip again, SoulX-Singer's singing model, and the files beside it.
+    #[must_use]
+    pub fn pinned_sing() -> Sources {
+        Sources {
+            kind: Kind::Sing,
+            models: vec![RepoFile { path: SING_MODEL.0.to_owned(), size: SING_MODEL.1, sha256: Some(SING_MODEL.2.to_owned()) }],
+            extras: SING_FILES.iter().map(|(name, url, size, sha)| Asset { name: (*name).to_owned(), url: (*url).to_owned(), size: *size, sha256: (*sha).to_owned() }).collect(),
+            ..Sources::pinned_voice()
         }
     }
 
     fn bytes(&self) -> u64 {
-        self.program.iter().chain(self.runtime.iter()).map(|a| a.size).sum::<u64>() + self.models.iter().map(|f| f.size).sum::<u64>()
+        self.program.iter().chain(self.runtime.iter()).chain(self.extras.iter()).map(|a| a.size).sum::<u64>() + self.models.iter().map(|f| f.size).sum::<u64>()
     }
 
     /// Whether everything needed is pinned: a build for this card, and its runtime where it needs one.
     fn complete(&self) -> bool {
-        self.program.is_some() && (matches!(self.kind, Kind::Stems | Kind::Voice) || self.backend != Backend::Cuda12 || self.runtime.is_some())
+        self.program.is_some() && (matches!(self.kind, Kind::Stems | Kind::Voice | Kind::Sing) || self.backend != Backend::Cuda12 || self.runtime.is_some())
     }
 }
 
@@ -290,6 +325,11 @@ impl DeviceSound {
         DeviceSound::serving(dir, emit, Sources::pinned_loops())
     }
 
+    /// Singing notes on this computer, kept in the same `dir`: the voice changer's program is shared.
+    pub fn sing(dir: PathBuf, emit: crate::bridge::Emit) -> DeviceSound {
+        DeviceSound::serving(dir, emit, Sources::pinned_sing())
+    }
+
     /// Changing the voice of a take on this computer, kept in the same `dir`.
     pub fn voice(dir: PathBuf, emit: crate::bridge::Emit) -> DeviceSound {
         DeviceSound::serving(dir, emit, Sources::pinned_voice())
@@ -323,7 +363,7 @@ impl DeviceSound {
     fn program_dir(&self) -> PathBuf {
         match self.sources.kind {
             Kind::Stems => self.dir.join(format!("{STEMS_VERSION}-stems")),
-            Kind::Voice => self.dir.join(format!("{VOICE_VERSION}-voice")),
+            Kind::Voice | Kind::Sing => self.dir.join(format!("{VOICE_VERSION}-voice")),
             _ => self.dir.join(format!("{VERSION}-{}", self.sources.backend.id())),
         }
     }
@@ -350,17 +390,25 @@ impl DeviceSound {
     fn stand_ins(&self) -> Option<(PathBuf, PathBuf)> {
         let prefix = match self.sources.kind {
             Kind::Stems => "MOBIUS_STEMS",
-            Kind::Voice => "MOBIUS_VOICE",
+            Kind::Voice | Kind::Sing => "MOBIUS_VOICE",
             _ => return None,
         };
         let stand_in = |name: &str| std::env::var_os(format!("{prefix}_{name}")).filter(|v| !v.is_empty()).map(PathBuf::from);
         Some((stand_in("PROGRAM")?, stand_in("MODEL")?))
     }
 
+    /// Where an extra file of this part's is kept.
+    #[must_use]
+    pub fn extra_path(&self, name: &str) -> PathBuf {
+        self.dir.join(self.sources.kind.what()).join(name)
+    }
+
     /// Whether the program and the model are all here. Sizes are checked, not hashes: each was checked on arrival.
     #[must_use]
     pub fn ready(&self) -> bool {
-        self.server_path().is_file() && self.sources.models.iter().all(|f| std::fs::metadata(self.model_path(f)).is_ok_and(|m| m.len() == f.size))
+        self.server_path().is_file()
+            && self.sources.models.iter().all(|f| std::fs::metadata(self.model_path(f)).is_ok_and(|m| m.len() == f.size))
+            && self.sources.extras.iter().all(|a| std::fs::metadata(self.extra_path(&a.name)).is_ok_and(|m| m.len() == a.size))
     }
 
     /// What it's doing: `{ state, done, total, bytes, needs, message?, offline? }`.
@@ -478,6 +526,14 @@ impl DeviceSound {
             mobius_runtime::download::DownloadError::Cancelled => ("The download was stopped. It carries on where it stopped next time.".to_owned(), false),
             other => (format!("The {} model could not be downloaded: {other}.", sources.kind.what()), false),
         })?;
+        for asset in &sources.extras {
+            let path = self.extra_path(&asset.name);
+            if std::fs::metadata(&path).is_ok_and(|m| m.len() == asset.size) {
+                continue;
+            }
+            std::fs::create_dir_all(path.parent().unwrap_or(&self.dir)).map_err(keep)?;
+            fetch_pinned(asset, &path, &self.program_progress, &self.cancel).map_err(net)?;
+        }
         Ok(())
     }
 
@@ -492,7 +548,19 @@ impl DeviceSound {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
             Err(e) => Err(failed(format!("The sound add-on could not be removed: {e}"))),
         };
-        if let Err(e) = gone(&self.repo_dir()) {
+        // The voice changer and singing share a repository: each takes only its own model, the folder with the last.
+        if matches!(self.sources.kind, Kind::Voice | Kind::Sing) {
+            for f in &self.sources.models {
+                let _ = std::fs::remove_file(self.model_path(f));
+            }
+            let _ = std::fs::remove_dir_all(self.dir.join(self.sources.kind.what()));
+            let left = walk_files(&self.repo_dir());
+            if left == 0 {
+                if let Err(e) = gone(&self.repo_dir()) {
+                    return e;
+                }
+            }
+        } else if let Err(e) = gone(&self.repo_dir()) {
             return e;
         }
         let others = std::fs::read_dir(self.models_dir()).map(|d| d.flatten().any(|e| e.file_name().to_string_lossy().starts_with("models--"))).unwrap_or(false);
@@ -537,12 +605,12 @@ impl DeviceSound {
         let port = std::net::TcpListener::bind("127.0.0.1:0").and_then(|l| l.local_addr()).map(|a| a.port()).map_err(|e| format!("No port for the sound server: {e}"))?;
         let log_name = format!("{}.log", self.sources.kind.what());
         let log = std::fs::File::create(self.dir.join(&log_name)).map_err(|e| format!("Mobius could not start the {} server: {e}", self.sources.kind.what()))?;
-        if matches!(self.sources.kind, Kind::Stems | Kind::Voice) {
+        if matches!(self.sources.kind, Kind::Stems | Kind::Voice | Kind::Sing) {
             return Err(format!("The {} program is not a server.", self.sources.kind.what()));
         }
         let mut command = Command::new(self.server_path());
         match self.sources.kind {
-            Kind::Stems | Kind::Voice => {}
+            Kind::Stems | Kind::Voice | Kind::Sing => {}
             Kind::Sound => {
                 let model = self.sources.models.iter().find(|f| f.path == MODEL).or_else(|| self.sources.models.first()).ok_or("The sound model isn't here.")?;
                 command.arg("--model").arg(self.model_path(model));
@@ -579,7 +647,7 @@ impl DeviceSound {
             // moss-tts-server says it is ready at /health; ace-server is ready once it answers at all.
             let up = match self.sources.kind {
                 Kind::Sound => http.get(&format!("{url}/health")).call().is_ok_and(|r| r.status().as_u16() == 200),
-                Kind::Loop | Kind::Stems | Kind::Voice => http.get(&format!("{url}/")).call().is_ok(),
+                Kind::Loop | Kind::Stems | Kind::Voice | Kind::Sing => http.get(&format!("{url}/")).call().is_ok(),
             };
             if up {
                 break;
@@ -682,6 +750,49 @@ impl DeviceSound {
         Ok(())
     }
 
+    /// Sings the notes in `target` (SoulX-Singer's target metadata, sing.rs) in the voice of `reference` (a WAV) and
+    /// `reference_notes` (its metadata), into `out` (a 24 kHz WAV). The program and model are the ones set up here,
+    /// or the stand-ins named by `MOBIUS_VOICE_PROGRAM` and `MOBIUS_VOICE_MODEL` (tests), given first as for a change.
+    /// The window hears `mobius:sing-progress` `{ done }` as it starts and ends. One at a time.
+    pub fn sing_part(&self, [target, reference, reference_notes, out]: [&Path; 4], seed: u32) -> Result<(), String> {
+        let (program, model, lead) = match self.stand_ins() {
+            Some((p, m)) => (p, m, true),
+            None if self.ready() => (self.server_path(), self.model_path(&self.sources.models[0]), false),
+            None => return Err("Singing needs the singer set up first.".into()),
+        };
+        if self.busy.swap(true, Ordering::AcqRel) {
+            return Err("Another part is being sung. Wait for it to finish.".into());
+        }
+        (self.emit)("mobius:sing-progress", json!({ "done": 0.0 }));
+        let threads = std::thread::available_parallelism().map_or(4, std::num::NonZero::get).clamp(1, 16);
+        let mut command = Command::new(&program);
+        if lead {
+            command.arg(&model);
+        }
+        command.args(["--task", "gen", "--family", "soulx_singer", "--backend", "best", "--threads", &threads.to_string()]);
+        command.arg("--model").arg(&model).arg("--voice-ref").arg(reference);
+        command.arg("--request-option").arg(format!("reference_metadata_file={}", reference_notes.display()));
+        command.arg("--request-option").arg(format!("target_metadata_file={}", target.display()));
+        command.args(["--request-option", "control=score", "--request-option", &format!("seed={seed}")]);
+        command.arg("--out").arg(out);
+        command.current_dir(program.parent().unwrap_or(&self.dir)).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            command.creation_flags(0x0800_0000); // no console window
+        }
+        let output = command.output();
+        self.busy.store(false, Ordering::Release);
+        let output = output.map_err(|e| format!("The singer could not start: {e}"))?;
+        if !output.status.success() || !out.is_file() {
+            let text = String::from_utf8_lossy(&output.stderr);
+            let why = text.lines().map(str::trim).rfind(|l| !l.is_empty()).unwrap_or("it stopped with no word why").to_owned();
+            return Err(format!("The part could not be sung: {why}"));
+        }
+        (self.emit)("mobius:sing-progress", json!({ "done": 1.0 }));
+        Ok(())
+    }
+
     /// Sings `input` in the voice of `reference` (each a WAV), into `out` (a 24 kHz WAV), through SoulX-Singer's
     /// voice conversion. `shift` moves it in semitones; `match_pitch` moves it to the voice's own range instead. The
     /// program and model are the ones set up here, or the stand-ins named by `MOBIUS_VOICE_PROGRAM` and
@@ -754,6 +865,11 @@ impl Drop for DeviceSound {
     }
 }
 
+/// How many files are under `dir`, all the way down (0 when it isn't there).
+fn walk_files(dir: &Path) -> usize {
+    std::fs::read_dir(dir).map(|d| d.flatten().map(|e| if e.path().is_dir() { walk_files(&e.path()) } else { 1 }).sum()).unwrap_or(0)
+}
+
 /// A line of demucs.cpp's progress: its thread and how far along it is, in percent.
 fn progress_of(line: &str) -> Option<(usize, f64)> {
     let rest = &line[line.find("[THREAD ")? + 8..];
@@ -809,6 +925,29 @@ mod tests {
         assert_eq!(s.models[0].size, 83_994_361);
         assert!(s.runtime.is_none());
         assert_eq!(s.complete(), cfg!(windows));
+    }
+
+    #[test]
+    fn singing_shares_the_voice_changers_program_and_repository() {
+        let (voice, sing) = (Sources::pinned_voice(), Sources::pinned_sing());
+        assert_eq!((sing.kind, &sing.program, &sing.repo), (Kind::Sing, &voice.program, &voice.repo));
+        assert_eq!(sing.models[0].path, "SoulX-Singer-GGUF/soulx-singer-q8_0.gguf");
+        assert_eq!(sing.extras.iter().map(|a| a.name.as_str()).collect::<Vec<_>>(), ["cmudict.dict", "singer.mp3", "singer.json"]);
+        assert!(sing.extras.iter().all(|a| a.url.starts_with("https://raw.githubusercontent.com/") && a.sha256.len() == 64));
+        let dir = tempfile::tempdir().unwrap();
+        let (v, s) = (DeviceSound::voice(dir.path().to_path_buf(), quiet()), DeviceSound::sing(dir.path().to_path_buf(), quiet()));
+        assert_eq!(v.server_path(), s.server_path());
+        // Taking singing off leaves the voice changer's model.
+        for f in v.sources.models.iter().chain(&s.sources.models) {
+            let p = v.model_path(f);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, b"x").unwrap();
+        }
+        assert_eq!(s.remove()["ok"], true);
+        assert!(v.model_path(&v.sources.models[0]).is_file());
+        assert!(!s.model_path(&s.sources.models[0]).exists());
+        assert_eq!(v.remove()["ok"], true);
+        assert!(!dir.path().exists());
     }
 
     #[test]
@@ -885,7 +1024,7 @@ mod tests {
     #[test]
     fn nothing_is_offered_until_a_build_is_published_for_this_computer() {
         let dir = tempfile::tempdir().unwrap();
-        let sources = Sources { kind: Kind::Sound, backend: Backend::Vulkan, program: None, runtime: None, hub: "http://127.0.0.1:9".into(), repo: "a/b".into(), models: vec![] };
+        let sources = Sources { kind: Kind::Sound, backend: Backend::Vulkan, program: None, runtime: None, hub: "http://127.0.0.1:9".into(), repo: "a/b".into(), models: vec![], extras: vec![] };
         let sound = Arc::new(DeviceSound::serving(dir.path().join("sound"), quiet(), sources));
         assert_eq!(sound.status()["available"], false);
         assert!(sound.setup()["message"].as_str().unwrap().contains("isn't available"));
@@ -916,6 +1055,7 @@ mod tests {
                 RepoFile { path: MODEL.into(), size: model.len() as u64, sha256: Some(sha(&model)) },
                 RepoFile { path: "moss-soundeffect-2.0.extras.gguf".into(), size: extras.len() as u64, sha256: Some(sha(&extras)) },
             ],
+            extras: vec![],
         };
         let dir = tempfile::tempdir().unwrap();
         let sound = Arc::new(DeviceSound::serving(dir.path().join("sound"), quiet(), sources.clone()));
@@ -969,7 +1109,7 @@ mod tests {
         ]);
         let zip = Asset { name: "mobius-sound.zip".into(), url: format!("{base}/release/mobius-sound.zip"), size: program.len() as u64, sha256: sha(&program) };
         let file = |path: &str, bytes: &[u8]| RepoFile { path: path.into(), size: bytes.len() as u64, sha256: Some(sha(bytes)) };
-        let sounds = Sources { kind: Kind::Sound, backend: Backend::Vulkan, program: Some(zip.clone()), runtime: None, hub: base.clone(), repo: "someone/sfx".into(), models: vec![file(MODEL, &sfx)] };
+        let sounds = Sources { kind: Kind::Sound, backend: Backend::Vulkan, program: Some(zip.clone()), runtime: None, hub: base.clone(), repo: "someone/sfx".into(), models: vec![file(MODEL, &sfx)], extras: vec![] };
         let loops = Sources { kind: Kind::Loop, repo: "someone/ace".into(), models: vec![file("acestep-v15-turbo-Q8_0.gguf", &dit)], ..sounds.clone() };
         let dir = tempfile::tempdir().unwrap();
         let events = Arc::new(Mutex::new(Vec::<String>::new()));

@@ -1,0 +1,15 @@
+[
+  {
+    "duration": "0.20 0.50 0.50 0.75 0.25 0.25 1.00 0.20",
+    "index": "vocal_300_3950",
+    "language": "English",
+    "note_pitch": "0 64 67 69 67 0 64 0",
+    "note_type": "1 2 2 2 3 1 2 1",
+    "phoneme": "<SP> en_HH-UW1 en_S-EH1-Z en_P-R-IH1-T-IY0 en_P-R-IH1-T-IY0 <SP> en_HH-UW1 <SP>",
+    "text": "<SP> Who says pretty pretty <SP> who <SP>",
+    "time": [
+      300,
+      3950
+    ]
+  }
+]

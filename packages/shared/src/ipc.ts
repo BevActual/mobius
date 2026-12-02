@@ -1545,6 +1545,15 @@ export interface MobiusBridge {
      *  `shift` semitones or to the voice's range (`matchPitch`), kept in Samples/Processed/Voice/<name>.wav. */
     changeVoice?(path: string, ask: { take: { file: string; start: number; seconds: number }; voice: { file: string; start: number; seconds: number }; shift: number; matchPitch: boolean; name: string }): Promise<{ ok: true; file: string } | { ok: false; message: string }>;
     onVoiceProgress?(listener: (progress: { done: number }) => void): () => void;
+    /** The same for singing: the voice changer's program, SoulX-Singer's singing model, a word list and an example singer. */
+    singStatus?(): Promise<DeviceSoundStatus | { ok: false; message: string }>;
+    singSetup?(): Promise<DeviceSoundStatus | { ok: false; message: string }>;
+    singCancel?(): Promise<{ ok: boolean; message?: string }>;
+    singRemove?(): Promise<{ ok: boolean; message?: string }>;
+    onSing?(listener: (status: DeviceSoundStatus) => void): () => void;
+    /** Sing: `notes` (seconds from the clip's start) sung to `lyrics`, kept in Samples/Processed/Sing/<name>.wav. */
+    sing?(path: string, ask: { notes: { start: number; length: number; pitch: number }[]; lyrics: string; name: string; seed?: number }): Promise<{ ok: true; file: string } | { ok: false; message: string }>;
+    onSingProgress?(listener: (progress: { done: number }) => void): () => void;
     renderStems?(path: string, name: string, song?: unknown, format?: string): Promise<{ ok: true; path: string; saved: string; files: { file: string; peakDb: number; over: boolean; clipped?: boolean }[] } | NotesFailure>;
     /** Where playback is, about 30 times a second while playing: each track's level and `master`'s, in dB. */
     onPosition(listener: (position: MusicPosition) => void): () => void;

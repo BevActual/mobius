@@ -2301,6 +2301,50 @@ fs.copyFileSync(at('--audio'), at('--out'));`);
   expect(fs.readFileSync(path.join(userData, 'svc-args.txt'), 'utf8')).toContain('pitch_shift=-2');
 });
 
+test('Sing sings a MIDI clip’s notes to typed lyrics, on a new audio track under it, the clip itself muted', async () => {
+  const samples = path.join(path.dirname(file()), 'Samples');
+  fs.mkdirSync(samples, { recursive: true });
+  const sung = path.join(userData, 'sung.wav');
+  fs.writeFileSync(sung, chordsWav([[[64], 1], [[67], 1]]));
+  // A stand-in for the singer, run by Node: keeps the score it was given and writes a take where it is told.
+  const singer = path.join(userData, 'svs.js');
+  fs.writeFileSync(singer, `const fs = require('fs');
+const a = process.argv.slice(2), at = (k) => a[a.indexOf(k) + 1];
+const target = a.find((x) => x.startsWith('target_metadata_file=')).slice(21);
+fs.writeFileSync(${JSON.stringify(path.join(userData, 'svs-target.json'))}, fs.readFileSync(target));
+fs.writeFileSync(${JSON.stringify(path.join(userData, 'svs-args.txt'))}, a.join(' '));
+fs.copyFileSync(${JSON.stringify(sung)}, at('--out'));`);
+  moreEnv = { MOBIUS_VOICE_PROGRAM: process.execPath, MOBIUS_VOICE_MODEL: singer };
+  const hook = { id: 'h1', start: 4, length: 4, name: 'Hook', notes: [{ pitch: 64, start: 0, length: 1, velocity: 100 }, { pitch: 67, start: 1, length: 1, velocity: 100 }, { pitch: 69, start: 2, length: 2, velocity: 100 }] };
+  const LEAD = { id: 't2', name: 'Lead', instrument: 'piano', volume: 0.7, pan: 0, muted: false, solo: false, color: 'teal', clips: [hook] };
+  fs.writeFileSync(file(), JSON.stringify({ ...SONG, tracks: [...SONG.tracks, LEAD] }));
+  await start();
+  await tracks().getByRole('listitem', { name: 'Lead' }).getByRole('button', { name: /^Hook, / }).click({ button: 'right' });
+  await shell().getByRole('menu', { name: 'Hook' }).getByRole('menuitem', { name: 'Sing…' }).click();
+  const dialog = shell().getByRole('dialog', { name: 'Sing' });
+  await expect(dialog.getByText('3 notes, sung to “la” with no words.')).toBeVisible();
+  await dialog.getByRole('textbox', { name: 'Lyrics' }).fill('who says -');
+  await expect(dialog.getByText('3 of 3 notes have words.')).toBeVisible();
+  await expect(dialog.getByRole('combobox', { name: 'Voice' })).toContainText('Example singer');
+  await dialog.getByRole('button', { name: 'Sing', exact: true }).click();
+  await expect(dialog).toBeHidden({ timeout: 30_000 });
+  type Made = { name: string; kind?: string; color: string; clips: { start: number; length: number; muted?: boolean; audio?: { file: string } }[] };
+  const now = () => saved().tracks as unknown as Made[];
+  await expect.poll(() => now().map((t) => t.name)).toEqual(['Keys', 'Lead', 'Hook (Sung)']);
+  const made = now()[2]!;
+  expect([made.kind, made.color, made.clips[0]!.start, made.clips[0]!.length]).toEqual(['audio', 'teal', 4, 4]);
+  expect(made.clips[0]!.audio!.file).toBe('Samples/Processed/Sing/Hook (Sung).wav');
+  expect(now()[1]!.clips[0]!.muted).toBe(true);
+  expect(fs.readdirSync(path.join(samples, 'Processed', 'Sing'))).toEqual(['Hook (Sung).wav']);
+  const score = JSON.parse(fs.readFileSync(path.join(userData, 'svs-target.json'), 'utf8')) as { text: string; note_pitch: string; note_type: string }[];
+  expect(score).toHaveLength(1);
+  // The first note is at the clip's start, so there is no quiet before it: it is sung on time.
+  expect(score[0]!.note_pitch).toBe('64 67 69 0');
+  expect(score[0]!.note_type).toBe('2 2 3 1');
+  expect(score[0]!.text).toBe('who says says <SP>');
+  expect(fs.readFileSync(path.join(userData, 'svs-args.txt'), 'utf8')).toContain('control=score');
+});
+
 test('a voice layer makes a harmony from one take: a copy of the clip on a track of its own, each note moved a third up the song’s scale', async () => {
   const samples = path.join(path.dirname(file()), 'Samples');
   fs.mkdirSync(samples, { recursive: true });
