@@ -70,10 +70,11 @@ const LOOP_FILES: [(&str, u64, &str); 4] = [
 /// For loops: about 4.4 GB of weights loaded.
 pub const LOOP_NEEDS: &str = "a graphics card with 6 GB or more";
 
-/// The stem splitter: its own small zip from sound-0.2.0 (`.github/workflows/sound.yml`), signed. Windows only.
+/// The stem splitter: its own small zip from sound-0.2.0 (`.github/workflows/sound.yml`), signed, from the Sound
+/// workflow's run 46801287838 as published (GitHub's digest). Windows only.
 const STEMS_VERSION: &str = "0.2.0";
 const STEMS_RELEASE: &str = "https://github.com/BevActual/mobius/releases/download/sound-0.2.0/";
-const STEMS_PROGRAM: (&str, u64, &str) = ("mobius-stems-0.2.0-windows-x64.zip", 0, "PIN-AFTER-PUBLISH");
+const STEMS_PROGRAM: (&str, u64, &str) = ("mobius-stems-0.2.0-windows-x64.zip", 451_492, "e421ab4b0652076ee60a740fe3821366aed796c9d973a7081e19d7d89faa56a8");
 /// Demucs v4 (htdemucs, four sources) as demucs.cpp's GGML file, from the Hugging Face dataset its README links to,
 /// at revision 8f58ac0491bbea657275bcd3e38af1ab3a27bfc9 (licence MIT; `.github/workflows/sound-models.yml`).
 const STEMS_REPO: &str = "datasets/Retrobear/demucs.cpp";
