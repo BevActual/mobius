@@ -152,6 +152,12 @@ pub enum Instrument {
     Device,
 }
 
+/// A wavetable track's own table's sample.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct UserTable {
+    pub file: String,
+}
+
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Track {
@@ -214,6 +220,13 @@ pub struct Track {
     /// A wavetable track's settings (`instrument` "wavetable"); none plays its own.
     #[serde(default)]
     pub wavetable: Option<crate::wavetable::WavetableSound>,
+    /// A wavetable track's own table: the sample it is cut from (`{ "file" }`, relative to the song's folder), played
+    /// by an oscillator on table `user`.
+    #[serde(default)]
+    pub user_table: Option<UserTable>,
+    /// That table once made from the sound read for it.
+    #[serde(skip)]
+    pub user_frames: Option<std::sync::Arc<crate::wavetable::Frames>>,
     /// An FM track's settings (`instrument` "fm"); none plays its own.
     #[serde(default)]
     pub fm: Option<crate::fm::FmSound>,

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { newItemIn, type SidebarWords } from './NotesSidebar';
 import { EmptyState } from './EmptyState';
 import { controlRange, controlValue, newControlDevice, newInstrumentDevice, type Device } from './device-format';
-import { FOLLOW_ACTIONS, FOLLOW_DEFAULT, FOLLOW_NAMES, type Follow, MAIN_VOLUME, heard as isHeard, type GroupTrack, barBeats, meterOf, SIGNATURE_UNITS, isSynth, stringOf, STRING_DEFAULTS, STRING_RANGE, type Exciter, type StringSound, malletOf, MALLET_DEFAULTS, MALLET_RANGE, type MalletSound, type Resonator, electricOf, ELECTRIC_DEFAULTS, ELECTRIC_RANGE, type ElectricSound, type Fork, wavetableOf, WAVETABLE_DEFAULTS, WAVETABLE_RANGE, type WavetableSound, type WavetableKnob, fmOf, FM_ALGORITHMS, FM_DEFAULTS, FM_OPERATOR_RANGE, FM_RANGE, type FmOperator, type FmSound, TABLES, TABLE_NAMES, MAX_UNLINKED, builtinDevice, EFFECT_WORDS, VIBRATO_START, type ChorusMode, type EchoFlag, BEATS_PER_BAR, CLIP_BARS, MAX_SCENES, METRONOME_VOLUME, sceneCount, sceneName, type Clip, COLOUR_NAMES, DRUMS, PADS, drumName, drumRows, INSTRUMENTS, INSTRUMENT_NAMES, KEYS, KIT_DEFAULTS, EFFECT_KINDS, EFFECT_NAMES, EFFECT_PARAMS, freshEffectId, newEffect, type Effect, type EffectKind, KIT_RANGE, kitOf, PAD_DEFAULTS, PAD_RANGE, padOf, DS_TYPES, DS_NAMES, DS_KNOBS, DS_SWITCHES, MAX_CHOKE, newDrumSynth, type DsType, type DsUnit, type DrumPad, type PadSetting, type SamplerSound, type StackEffect, type PluginEffect, type StackChain, type InstrumentStack, type InstrumentChain, MAX_STACK, MAX_VARIATIONS, newStack, type Modulator, type BuiltinModulator, type DeviceModulator, MOD_RANGE, type ReturnTrack, ownLength, type Sidechain, type SideEq, SIDE_EQ_RANGE, SIDECHAIN_GAIN, TRACK_COLOURS, nextColour, SOUND_DEFAULTS, SOUND_RANGE, changedTracks, freshTrackId, keyPitches, noteName, noteWord, parseSong, putNotes, playedNotes, firstPass, soundOf, trackNotes, writeSong, type ArrangeClip, type ClipAudio, type ExpressionName, MAX_EXPRESSION_POINTS, type Instrument, type Song, type SongNote, type KitSound, type Sound, type Take, type Track, type TrackColour } from './song-format';
+import { FOLLOW_ACTIONS, FOLLOW_DEFAULT, FOLLOW_NAMES, type Follow, MAIN_VOLUME, heard as isHeard, type GroupTrack, barBeats, meterOf, SIGNATURE_UNITS, isSynth, stringOf, STRING_DEFAULTS, STRING_RANGE, type Exciter, type StringSound, malletOf, MALLET_DEFAULTS, MALLET_RANGE, type MalletSound, type Resonator, electricOf, ELECTRIC_DEFAULTS, ELECTRIC_RANGE, type ElectricSound, type Fork, wavetableOf, WAVETABLE_DEFAULTS, WAVETABLE_RANGE, type WavetableSound, type WavetableKnob, fmOf, FM_ALGORITHMS, FM_DEFAULTS, FM_OPERATOR_RANGE, FM_RANGE, type FmOperator, type FmSound, GRAIN_DEFAULTS, GRAIN_RANGE, type GrainSettings, TABLES, TABLE_NAMES, MAX_UNLINKED, builtinDevice, EFFECT_WORDS, VIBRATO_START, type ChorusMode, type EchoFlag, BEATS_PER_BAR, CLIP_BARS, MAX_SCENES, METRONOME_VOLUME, sceneCount, sceneName, type Clip, COLOUR_NAMES, DRUMS, PADS, drumName, drumRows, INSTRUMENTS, INSTRUMENT_NAMES, KEYS, KIT_DEFAULTS, EFFECT_KINDS, EFFECT_NAMES, EFFECT_PARAMS, freshEffectId, newEffect, type Effect, type EffectKind, KIT_RANGE, kitOf, PAD_DEFAULTS, PAD_RANGE, padOf, DS_TYPES, DS_NAMES, DS_KNOBS, DS_SWITCHES, MAX_CHOKE, newDrumSynth, type DsType, type DsUnit, type DrumPad, type PadSetting, type SamplerSound, type StackEffect, type PluginEffect, type StackChain, type InstrumentStack, type InstrumentChain, MAX_STACK, MAX_VARIATIONS, newStack, type Modulator, type BuiltinModulator, type DeviceModulator, MOD_RANGE, type ReturnTrack, ownLength, type Sidechain, type SideEq, SIDE_EQ_RANGE, SIDECHAIN_GAIN, TRACK_COLOURS, nextColour, SOUND_DEFAULTS, SOUND_RANGE, changedTracks, freshTrackId, keyPitches, noteName, noteWord, parseSong, putNotes, playedNotes, firstPass, soundOf, trackNotes, writeSong, type ArrangeClip, type ClipAudio, type ExpressionName, MAX_EXPRESSION_POINTS, type Instrument, type Song, type SongNote, type KitSound, type Sound, type Take, type Track, type TrackColour } from './song-format';
 import type { CSSProperties } from 'react';
 import { ClipWave, loadPeaks } from './studio-wave';
 import { AudioClipDetail } from './studio-audio-clip';
@@ -14,7 +14,7 @@ import { StudioStems } from './StudioStems';
 import { StudioVoice } from './StudioVoice';
 import { StudioSing } from './StudioSing';
 import { addSungTrack, singNotes } from './studio-sing';
-import { deleteTime, duplicateTime, insertSilence } from './studio-time';
+import { copyTime, cutTime, deleteTime, duplicateTime, insertSilence, pasteTime, type TimePiece } from './studio-time';
 import { addTake, compFrom, forEngine, keepNotesTake, keepTake, removeTake, renameTake, swapComp } from './studio-takes';
 import { addVoiceTrack, voiceSources, type VoiceSource } from './studio-voice';
 import type { Tune } from './song-format';
@@ -40,7 +40,7 @@ import { addGroove, commitGroove, extractGroove } from './studio-groove';
 import { applyScene, sceneFollowAsk, sceneFollowTarget, sceneSettingsOf, setSceneSetting } from './studio-scenes';
 import { deleteGroup, groupRows, groupTracks, leaveGroup, soloInside, tracksIn, ungroup } from './studio-groups';
 import { DEVICES_CHANGED, type LibraryItem } from './studio-library';
-import { TEMPLATES, applyTemplate } from './studio-templates';
+import { TEMPLATES, applyTemplate, applyOwnTemplate, deleteOwnTemplate, readOwnTemplates, saveOwnTemplate, OWN_TEMPLATES_KEY, type OwnTemplate } from './studio-templates';
 import { canRandomize, deleteVariation, duplicateVariation, groupIntoStack, invertMap, launchVariation, overwriteVariation, randomizeMacros, renameMacro, renameVariation, showMacros, shownMacros, storeVariation, ungroupStack } from './studio-macros';
 import { runTransform, type ArpStyle, type TransformId, type TransformSettings } from './note-transform';
 import { StudioTransform, loadTransformSettings } from './StudioTransform';
@@ -1025,7 +1025,7 @@ const ELECTRIC_CELLS: { k: Exclude<keyof ElectricSound, 'fork'>; name: string; l
   { k: 'bell', name: 'Bell', format: pct },
   { k: 'drive', name: 'Drive', format: pct },
 ];
-const TABLE_CHOICES = TABLES.map((t) => ({ value: t, label: TABLE_NAMES[t] }));
+const TABLE_CHOICES = [...TABLES, 'user' as const].map((t) => ({ value: t, label: TABLE_NAMES[t] }));
 const SUB_OCTAVE_CHOICES = [{ value: '-1', label: '-1 oct' }, { value: '-2', label: '-2 oct' }] as const;
 const secs = (v: number) => (v < 1 ? `${Math.round(v * 1000)} ms` : `${v.toFixed(2)} s`);
 const semis = (v: number) => `${v > 0 ? '+' : ''}${Math.round(v)} st`;
@@ -1123,7 +1123,16 @@ const KEY_CHOICES = KEYS.map((k) => ({ value: k, label: k }));
 const FOLLOW_CHOICES = FOLLOW_ACTIONS.map((a) => ({ value: a, label: FOLLOW_NAMES[a] }));
 const GRID_CHOICES = GRIDS.map((g) => ({ value: String(g.beats), label: g.label }));
 
-const SAMPLER_MODES = [{ value: 'classic', label: 'Classic' }, { value: 'oneshot', label: 'One-Shot' }, { value: 'slice', label: 'Slicing' }] as const;
+const SAMPLER_MODES = [{ value: 'classic', label: 'Classic' }, { value: 'oneshot', label: 'One-Shot' }, { value: 'slice', label: 'Slicing' }, { value: 'grain', label: 'Grain' }] as const;
+/** Grain's knobs, each with what it does for the info line under the devices. */
+const GRAIN_CELLS: { k: keyof GrainSettings; name: string; log?: boolean; format: (v: number) => string; help: string }[] = [
+  { k: 'position', name: 'Position', format: pct, help: 'Where in the sample the grains are read from.' },
+  { k: 'spray', name: 'Spray', format: pct, help: 'How far from there each grain may start, at random: more is blurrier.' },
+  { k: 'size', name: 'Size', log: true, format: (v) => `${Math.round(v * 1000)} ms`, help: 'Each grain’s length: short is buzzy and grainy, long is smooth.' },
+  { k: 'density', name: 'Density', log: true, format: (v) => `${Math.round(v)}/s`, help: 'How many grains start a second.' },
+  { k: 'scan', name: 'Scan', format: (v) => (Math.abs(v) < 0.005 ? 'Still' : `${v > 0 ? '+' : ''}${Math.round(v * 100)}%`), help: 'Moves the position through the sample while a key is held, forwards or back.' },
+  { k: 'spread', name: 'Spread', format: pct, help: 'Pans each grain left or right at random.' },
+];
 
 /**
  * A Sampler track's sample and how it plays (Live 12 manual, 36.8 "Working with Samples"): the file, Classic (held
@@ -1135,6 +1144,7 @@ function SamplerSection({ track, songPath, tempo, onTrack, onNotesInOrder }: { t
   const put = (patch: Partial<SamplerSound>, tag: string) => onTrack((t) => { if (!t.sampler) return; t.sampler = { ...t.sampler, ...patch }; for (const [k, v] of Object.entries(patch)) if (v === undefined) delete (t.sampler as unknown as Record<string, unknown>)[k]; }, `sampler:${tag}`);
   const oneShot = s?.mode === 'oneshot';
   const slicing = s?.mode === 'slice';
+  const grained = s?.mode === 'grain' ? { ...GRAIN_DEFAULTS, ...s.grain } : null;
   return (
     <section className="studio-dev-section studio-dev-col" data-wide aria-label="Sample">
       <h4 className="studio-dev-head">Sample</h4>
@@ -1150,7 +1160,15 @@ function SamplerSection({ track, songPath, tempo, onTrack, onNotesInOrder }: { t
             <Knob label="Fade out" value={s.fadeOut ?? 0} min={0} max={2} step={0.001} reset={0} format={(v) => `${Math.round(v * 1000)} ms`} onChange={(v) => put({ fadeOut: v > 0 ? v : undefined }, 'fadeOut')} />
           </> : null}
         </ParamGrid>
-        {oneShot
+        {grained && (
+          <ParamGrid label="Grain" columns={3}>
+            {GRAIN_CELLS.map(({ k, name, log, format, help }) => (
+              <Knob key={k} label={name} value={grained[k]} min={GRAIN_RANGE[k].lo} max={GRAIN_RANGE[k].hi} step={k === 'density' ? 1 : 0.001} scale={log ? 'log' : 'linear'} origin={k === 'scan' ? 0 : GRAIN_DEFAULTS[k]} reset={GRAIN_DEFAULTS[k]} format={format} help={help}
+                onChange={(v) => put({ grain: { ...grained, [k]: k === 'density' ? Math.round(v) : v } }, `grain.${k}`)} />
+            ))}
+          </ParamGrid>
+        )}
+        {grained ? null : oneShot
           ? <Switch label="Gate: stop when the key lifts" checked={s.gate === true} onChange={(on) => put({ gate: on || undefined }, 'gate')} />
           : <Switch label="Loop while held" checked={s.loop === true} onChange={(on) => put({ loop: on || undefined }, 'loop')} />}
         </>}
@@ -1372,6 +1390,25 @@ export function StudioDevice({ track, tempo = 120, onNotesInOrder, onTrack, onOp
             </section>
           )}
           {/* A wavetable synth (Live 12's Wavetable): two oscillators sweeping their tables, then what shapes them. */}
+          {/* Its own table (Live 12's Wavetable takes a dropped sample): one cycle from each of 16 places along it. */}
+          {waved && own && (
+            <section className="studio-dev-section studio-dev-col" aria-label="Your table">
+              <h4 className="studio-dev-head">Your table</h4>
+              <SampleSlot label="Table sample" songPath={songPath} sample={own.userTable} onSample={(next) => onTrack((t) => {
+                if (t.instrument !== 'wavetable') return;
+                const w = { ...WAVETABLE_DEFAULTS, ...t.wavetable };
+                if (next) {
+                  t.userTable = { file: next.file };
+                  // A new table is heard at once: oscillator 1 reads it unless one already does.
+                  if (w.table1 !== 'user' && w.table2 !== 'user') t.wavetable = { ...w, table1: 'user' };
+                } else {
+                  delete t.userTable;
+                  t.wavetable = { ...w, table1: w.table1 === 'user' ? 'basic' : w.table1, table2: w.table2 === 'user' ? 'harmonics' : w.table2 };
+                }
+              }, 'wavetable:userTable')} />
+              <p className="studio-dev-note">{own.userTable ? 'Pick Your sample as an oscillator\'s table; Position moves along the sample.' : 'Drop a sound to make a table of its own: one cycle from each of 16 places along it.'}</p>
+            </section>
+          )}
           {waved && ([1, 2] as const).map((n) => (
             <section key={n} className="studio-dev-section studio-dev-col" aria-label={`Oscillator ${n}`}>
               <h4 className="studio-dev-head">{`Oscillator ${n}`}</h4>
@@ -1631,6 +1668,8 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
   const [menu, setMenu] = useState<{ x: number; y: number; label: string; items: ContextMenuItem[] } | null>(null);
   const [click, setClick] = useState(false);
   const [beat, setBeat] = useState(0);
+  /** What Cut Time or Copy Time last took, for Paste Time (Live 12, 6.6). */
+  const [timePiece, setTimePiece] = useState<TimePiece | null>(null);
   // Recording: keys played on the computer keyboard while it plays are written into the chosen track, as one take.
   const [recording, setRecording] = useState(false);
   // What arming the audio tracks found: the input they hear, or why they hear none (Live 12, 19.1).
@@ -1689,6 +1728,8 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
   const [drawLength, setDrawLength] = useState(1);
   // Draw mode (B): a press or a drag on the roll writes notes a grid step long; on a note, it takes notes out.
   const [exportFormat, setExportFormat] = useState<ExportFormat>(savedExportFormat);
+  /** Your own templates (Live 12's Save Live Set As Template), kept on this computer. */
+  const [ownTemplates, setOwnTemplates] = useState<OwnTemplate[]>(() => { try { return readOwnTemplates(JSON.parse(window.localStorage.getItem(OWN_TEMPLATES_KEY) ?? '[]')); } catch { return []; } });
   const [draw, setDraw] = useState(false);
   // The Generate panel (Live 12's generative tools, studio-generate.ts), open over the notes editor.
   const [generating, setGenerating] = useState(false);
@@ -2682,8 +2723,26 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
    * Arrange's time commands (Live 12, 6.6: Insert Silence, Delete Time, Duplicate Time) on the bars looped: every track
    * at once, with automation and locators. Duplicate Time moves the loop on to the copy, as Live moves the selection.
    */
-  const timeCommand = (kind: 'insert' | 'delete' | 'duplicate') => {
+  const timeCommand = (kind: 'insert' | 'delete' | 'duplicate' | 'cut' | 'copy' | 'paste') => {
+    // Paste Time goes in at the start of the playhead's bar, the loop or none.
+    if (kind === 'paste') {
+      const piece = timePiece;
+      if (!piece) return;
+      const at = Math.floor(beat / perBar) * perBar;
+      change((s) => { pasteTime(s, piece, at); }, 'time:paste');
+      setRange({ a: Math.round(at / perBar), b: Math.round((at + piece.beats) / perBar) - 1 });
+      return;
+    }
     if (!range) return;
+    if (kind === 'copy') { const cy = cycleOf(range.a, range.b, song.bars, perBar); setTimePiece(copyTime(song, cy.from, cy.to)); return; }
+    if (kind === 'cut') {
+      const cy = cycleOf(range.a, range.b, song.bars, perBar);
+      let piece: TimePiece | null = null;
+      change((s) => { piece = cutTime(s, cy.from, cy.to); }, 'time:cut');
+      setTimePiece(piece);
+      setRange(null); setLoop(false);
+      return;
+    }
     const cy = cycleOf(range.a, range.b, song.bars, perBar);
     const len = cy.to - cy.from, bars = Math.round(len / perBar);
     change((s) => { if (kind === 'insert') insertSilence(s, cy.from, len); else if (kind === 'delete') deleteTime(s, cy.from, cy.to); else duplicateTime(s, cy.from, cy.to); }, `time:${kind}`);
@@ -3152,11 +3211,22 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
       setExported({ text: `Couldn’t export: ${err instanceof Error ? err.message : String(err)}`, kind: 'note' });
     } finally { setExporting(false); }
   };
+  /** Your own templates (Live 12's Save Live Set As Template), kept on this computer. */
+  const keepTemplates = (next: OwnTemplate[]) => { setOwnTemplates(next); try { window.localStorage.setItem(OWN_TEMPLATES_KEY, JSON.stringify(next)); } catch { /* not kept */ } };
+  const saveTemplate = () => {
+    const name = songs.page?.title.trim() || 'Template';
+    const next = saveOwnTemplate(ownTemplates, name, song);
+    if (next === 'too big') { setExported({ text: 'This song is too big to keep as a template.', kind: 'note' }); return; }
+    keepTemplates(next);
+    setExported({ text: `Saved “${name.slice(0, 60)}” as a template. New songs offer it.`, kind: 'note' });
+  };
   const format = EXPORT_FORMATS.find((f) => f.id === exportFormat)!;
   const exportEntries: MenuEntry[] = [
     { label: `Export Main as ${format.word}`, keys: 'Ctrl+Shift+E', disabled: exporting || song.tracks.length === 0, run: () => void exportWav() },
     { label: `Export All Tracks as ${format.word}s (stems)`, disabled: exporting || song.tracks.length === 0, run: () => void exportStems() },
     ...EXPORT_FORMATS.map((f, i) => ({ label: f.label, checked: f.id === exportFormat, separated: i === 0, run: () => { setExportFormat(f.id); try { window.localStorage.setItem(EXPORT_FORMAT, f.id); } catch { /* not kept */ } } })),
+    // Sounds from files stay with the song: a template keeps its tracks, devices, notes and mix.
+    { label: 'Save Song as Template', separated: true, disabled: song.tracks.length === 0, run: saveTemplate },
   ];
   const exportWav = async () => {
     if (exporting || !songs.page) return;
@@ -3209,7 +3279,10 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
       if (!e.shiftKey && k === 'i') { timeCommand('insert'); return true; }
       if (e.shiftKey && k === 'd') { timeCommand('duplicate'); return true; }
       if (e.shiftKey && (e.key === 'Delete' || e.key === 'Backspace')) { timeCommand('delete'); return true; }
+      if (e.shiftKey && k === 'x') { timeCommand('cut'); return true; }
+      if (e.shiftKey && k === 'c') { timeCommand('copy'); return true; }
     }
+    if (view === 'arrange' && timePiece && mod && e.shiftKey && !e.altKey && k === 'v') { timeCommand('paste'); return true; }
     if (track && clip && clipAt !== null && t.closest('.studio-session')) {
       if (mod && k === 'd') { duplicateClip(track.id, clipAt); return true; }
       if (!mod && (e.key === 'Delete' || e.key === 'Backspace')) { deleteClip(track.id, clipAt); return true; }
@@ -3907,6 +3980,9 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
               { label: 'Insert Silence', keys: 'Ctrl+I', separated: true, disabled: !range || song.bars + (range ? Math.abs(range.b - range.a) + 1 : 0) > 512, run: () => timeCommand('insert') },
               { label: 'Delete Time', keys: 'Ctrl+Shift+Delete', disabled: !range || Math.abs(range.b - range.a) + 1 >= song.bars, run: () => timeCommand('delete') },
               { label: 'Duplicate Time', keys: 'Ctrl+Shift+D', disabled: !range || song.bars + (range ? Math.abs(range.b - range.a) + 1 : 0) > 512, run: () => timeCommand('duplicate') },
+              { label: 'Cut Time', keys: 'Ctrl+Shift+X', disabled: !range || Math.abs(range.b - range.a) + 1 >= song.bars, run: () => timeCommand('cut') },
+              { label: 'Copy Time', keys: 'Ctrl+Shift+C', disabled: !range, run: () => timeCommand('copy') },
+              { label: timePiece ? `Paste Time (${Math.round(timePiece.beats / perBar)} bar${Math.round(timePiece.beats / perBar) === 1 ? '' : 's'}) at Bar ${Math.floor(beat / perBar) + 1}` : 'Paste Time', keys: 'Ctrl+Shift+V', disabled: !timePiece || song.bars + timePiece.beats / perBar > 512, run: () => timeCommand('paste') },
               { label: 'Consolidate Loop to New Scene', disabled: !range, run: () => { if (!range) return; const cy = cycleOf(range.a, range.b, song.bars, perBar); change((s) => { consolidateToScene(s, cy.from, cy.to, null); }); } },
               { label: loop ? 'Turn Loop Off' : 'Turn Loop On', keys: 'L', run: () => setLoop((l) => !l) },
               { label: click ? 'Turn Metronome Off' : 'Turn Metronome On', keys: 'K', run: () => setClick((c) => !c) },
@@ -4037,6 +4113,13 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
                 <div className="studio-templates">
                   {TEMPLATES.map((t) => <Button key={t.id} title={`${t.line}, in ${song.key}`} onClick={() => change((s) => { applyTemplate(s, t.id); })}>{t.name}</Button>)}
                 </div>
+                {ownTemplates.length > 0 && <>
+                  <p className="studio-none">Or one of yours:</p>
+                  <div className="studio-templates" role="group" aria-label="Your templates">
+                    {ownTemplates.map((t) => <Button key={t.name} title="Your template: its tracks, devices, notes and mix. Right-click to delete it." onClick={() => change((s) => { applyOwnTemplate(s, t); }, 'template')}
+                      onContextMenu={(e) => { e.preventDefault(); setMenu({ x: e.clientX, y: e.clientY, label: t.name, items: [{ label: 'Delete Template', run: () => keepTemplates(deleteOwnTemplate(ownTemplates, t.name)) }] }); }}>{t.name}</Button>)}
+                  </div>
+                </>}
               </div>
             )}
             {/* Under the tracks, centred on what is in view however far the arrangement scrolls. */}

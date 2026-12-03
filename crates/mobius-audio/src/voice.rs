@@ -35,6 +35,8 @@ pub struct Models<'a> {
     pub mallet: Option<&'a MalletSound>,
     pub electric: Option<&'a ElectricSound>,
     pub wavetable: Option<&'a WavetableSound>,
+    /// A wavetable track's own table, cut from its sample.
+    pub user_table: Option<&'a Arc<crate::wavetable::Frames>>,
     pub fm: Option<&'a FmSound>,
     pub patch: Option<&'a Arc<PatchSynth>>,
 }
@@ -187,6 +189,7 @@ struct PatchNote {
 /// A note on the wavetable synth: its settings, and its oscillators once made (at the output's rate).
 struct WavetableNote {
     sound: WavetableSound,
+    user: Option<Arc<crate::wavetable::Frames>>,
     oscs: Option<Box<Wavetable>>,
 }
 
@@ -198,7 +201,7 @@ impl std::fmt::Debug for WavetableNote {
 
 impl Clone for WavetableNote {
     fn clone(&self) -> WavetableNote {
-        WavetableNote { sound: self.sound, oscs: None }
+        WavetableNote { sound: self.sound, user: self.user.clone(), oscs: None }
     }
 }
 
@@ -300,7 +303,7 @@ impl Voice {
             (Instrument::Mallet, _) => Voice::mallet(&models.mallet.copied().unwrap_or_default(), pitch, seconds, velocity),
             (Instrument::Electric, _) => Voice::electric(&models.electric.copied().unwrap_or_default(), pitch, seconds, velocity),
             (Instrument::Fm, _) => Voice::fm(&models.fm.copied().unwrap_or_default(), pitch, seconds, velocity),
-            (Instrument::Wavetable, _) => Voice::wavetable(&models.wavetable.copied().unwrap_or_default(), pitch, seconds, velocity),
+            (Instrument::Wavetable, _) => Voice::wavetable(&models.wavetable.copied().unwrap_or_default(), models.user_table.cloned(), pitch, seconds, velocity),
             (Instrument::Device, _) => match models.patch {
                 Some(synth) => Voice::patch(synth, pitch, seconds, velocity),
                 None => Voice::legacy(Instrument::Lead, pitch, seconds, velocity),
@@ -446,7 +449,7 @@ impl Voice {
     /// A note on the wavetable synth (Live 12's Wavetable): its oscillators through its own amp envelope and low-pass
     /// filter, the filter opened by the envelope as much as its `filter_env` says.
     #[must_use]
-    pub fn wavetable(sound: &WavetableSound, pitch: u8, seconds: f64, velocity: f64) -> Voice {
+    pub fn wavetable(sound: &WavetableSound, user: Option<Arc<crate::wavetable::Frames>>, pitch: u8, seconds: f64, velocity: f64) -> Voice {
         let s = sound.clamped();
         crate::wavetable::warm(&s);
         let held = s.attack.max(seconds);
@@ -477,7 +480,7 @@ impl Voice {
             string: None,
             mallet: None,
             electric: None,
-            wavetable: Some(WavetableNote { sound: s, oscs: None }),
+            wavetable: Some(WavetableNote { sound: s, user, oscs: None }),
             fm: None,
             patch: None,
             moved: None,
@@ -700,8 +703,8 @@ impl Voice {
                 x = note.tines.get_or_insert_with(|| Box::new(Tines::new(sound, base, rate, velocity))).sample();
             }
             if let Some(note) = &mut self.wavetable {
-                let (sound, base) = (note.sound, self.base);
-                let oscs = note.oscs.get_or_insert_with(|| Box::new(Wavetable::new(sound, base, rate)));
+                let (sound, base, user) = (note.sound, self.base, &note.user);
+                let oscs = note.oscs.get_or_insert_with(|| Box::new(Wavetable::new(sound, base, rate, user.clone())));
                 oscs.set_base(base * bend);
                 x = oscs.sample();
             }

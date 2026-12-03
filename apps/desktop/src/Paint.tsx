@@ -7,17 +7,20 @@ import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as
 import { isNotesFailure } from '@mobius/shared';
 import { ContextMenu } from './ContextMenu';
 import { EmptyState } from './EmptyState';
-import { AppMenu, AppSidebar, Button, Checkbox, Dialog, PanelLayout, Segmented, Select, SidebarSearch, SidebarSection, Slider, TextField, ToolbarControls, ToolbarItem, type MenuEntry, type PanelSpec } from './ui';
+import { SideNew } from './SideNew';
+import { AppMenu, AppSidebar, Button, Checkbox, Dialog, PanelLayout, Segmented, Select, SidebarSearch, Slider, TextField, ToolbarControls, ToolbarItem, type MenuEntry, type PanelSpec } from './ui';
 import { BLENDS, BRUSH_SIZES, MAX_LAYERS, MAX_SIDE, SIZES, brushById, clampZoom, clipRect, dabsAlong, fitZoom, hexOf, hexToRgb, readBrush, stabilise, withRecent, zoomStep, zoomWords, type BrushSettings, type Dab } from './paint-doc';
 import { loadBrush, stampDabs, widthAt, type LoadedBrush } from './paint-brush';
 import { BrushPicker, ColorPicker } from './PaintPickers';
 import { FONTS, LINE_HEIGHT, TEXT_SIZES, fontOf, textBox, type TextAlign, type TextSpec } from './paint-text';
 import { alphaBounds, applyPlacement, clipTo, combine, cornersOf, degrees, dragHandle, floodMask, insidePolygon, isUnmoved, maskFrom, modeOf, placedBounds, placementOf, selectAll, selectionOf, shapeMask, turnTo, type Box, type Placement, type SelectMode, type SelectShape, type Selection } from './paint-select';
+import { healStroke } from './paint-heal';
+import { ADJUST_SLIDERS, isPlainAdjust, plainAdjust } from './paint-adjust';
 import { blankCanvas, composite, masked, textCanvas, type PaintLayer, type PaintState } from './usePaint';
 import { onCommand } from './commands';
 import './paint.css';
 
-type Tool = 'move' | 'select' | 'wand' | 'brush' | 'eraser' | 'clone' | 'gradient' | 'text' | 'picker' | 'hand';
+type Tool = 'move' | 'select' | 'wand' | 'brush' | 'eraser' | 'clone' | 'heal' | 'gradient' | 'text' | 'picker' | 'hand';
 const TOOLS: readonly { id: Tool; name: string; key: string; icon: string }[] = [
   { id: 'move', name: 'Move', key: 'V', icon: 'M10 2.5v15M2.5 10h15M10 2.5 8 4.5M10 2.5l2 2M10 17.5l-2-2M10 17.5l2-2M2.5 10l2-2M2.5 10l2 2M17.5 10l-2-2M17.5 10l-2 2' },
   { id: 'select', name: 'Select', key: 'M', icon: 'M3.5 6V3.5H6M9 3.5h2M14 3.5h2.5V6M16.5 9v2M16.5 14v2.5H14M11 16.5H9M6 16.5H3.5V14M3.5 11V9' },
@@ -25,6 +28,7 @@ const TOOLS: readonly { id: Tool; name: string; key: string; icon: string }[] = 
   { id: 'brush', name: 'Brush', key: 'B', icon: 'M15.8 3.6a1.4 1.4 0 0 1 0 2l-6.3 6.3-2-2 6.3-6.3a1.4 1.4 0 0 1 2 0zM7.5 9.9c-1.6-.4-3 .7-3 2.4 0 1.5-.7 2.4-1.5 2.9 2.2.9 5.5.5 6.3-1.6.4-1 .1-2.1-.6-2.7' },
   { id: 'eraser', name: 'Eraser', key: 'E', icon: 'M8 16.5h8M3.8 12.2l7.4-7.4a1.5 1.5 0 0 1 2.1 0l2.9 2.9a1.5 1.5 0 0 1 0 2.1l-6.7 6.7H6.8zM8 8l5 5' },
   { id: 'clone', name: 'Clone stamp', key: 'S', icon: 'M7.5 9.5V7a2.5 2.5 0 0 1 5 0v2.5M5 9.5h10v3H5zM4 15.5h12' },
+  { id: 'heal', name: 'Healing brush', key: 'J', icon: 'M6.2 13.8 13.8 6.2a2.4 2.4 0 0 1 3.4 3.4l-7.6 7.6a2.4 2.4 0 0 1-3.4-3.4zM2.8 10.4 10.4 2.8a2.4 2.4 0 0 1 3.4 3.4M9 10l1 1M11 8l1 1M8 12l1 1' },
   { id: 'gradient', name: 'Gradient', key: 'G', icon: 'M3.5 3.5h13v13h-13zM3.5 16.5l13-13M7.5 16.5l9-9M11.5 16.5l5-5' },
   { id: 'text', name: 'Text', key: 'T', icon: 'M4.5 5.5V4h11v1.5M10 4v12M7.5 16h5' },
   { id: 'picker', name: 'Eyedropper', key: 'I', icon: 'M12.5 3.5l4 4M14.5 5.5l-8.8 8.8-2.2.5.5-2.2 8.8-8.8M11 7l2 2' },
@@ -78,6 +82,7 @@ const outlineOf = (sel: Selection): Path2D => {
 };
 const Icon = ({ d }: { d: string }) => <svg viewBox="0 0 20 20" aria-hidden="true"><path d={d} /></svg>;
 const PLUS = 'M10 4v12M4 10h12';
+const ADJUST = 'M10 3.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM10 3.5v13M10 6.5h4.8M10 10h6.5M10 13.5h4.8';
 const inField = (t: EventTarget | null) => t instanceof HTMLElement && (['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName) || t.isContentEditable);
 
 /** The brush in hand: its preset and settings (changed from the preset's as the person likes), colour and recent colours. */
@@ -107,9 +112,12 @@ export function PaintSidebar({ paint }: { paint: PaintState }) {
   const thumbs = useThumbs(paint);
   return (
     <AppSidebar label="Pictures" className="paint-side">
-      {paint.list.length > 0 && <SidebarSearch label="Search pictures" placeholder="Search pictures" value={query} onChange={setQuery} />}
-      <SidebarSection title="Pictures" action={<button type="button" className="strip-btn" aria-label="New picture" title="New picture (Ctrl+N)" onClick={() => setMaking(true)}><Icon d={PLUS} /></button>}>
-        {paint.list.length === 0 && <li className="side-empty">No pictures yet.</li>}
+      <SideNew item="picture" onNew={() => setMaking(true)} />
+      <SidebarSearch label="Search pictures" placeholder="Search pictures" value={query} onChange={setQuery} />
+      <nav aria-label="Pictures">
+        {query.trim() && shown.length === 0 && <p className="side-empty">No pictures match.</p>}
+        {/* No "Pictures" heading under a panel already called Pictures; an empty list says nothing, the page does. */}
+        {shown.length > 0 && <ul role="list" className="ui-side-list">
         {shown.map((p) => (
           <li key={p.name}>
             {renaming === p.name ? (
@@ -127,7 +135,8 @@ export function PaintSidebar({ paint }: { paint: PaintState }) {
             )}
           </li>
         ))}
-      </SidebarSection>
+        </ul>}
+      </nav>
       {menu && createPortal(
         <ContextMenu x={menu.x} y={menu.y} label={menu.name} onClose={() => setMenu(null)} items={[
           { action: 'open', label: 'Open', run: () => void paint.openPicture(menu.name) },
@@ -300,7 +309,7 @@ function PaintCanvas({ paint, onNew }: { paint: PaintState; onNew: () => void })
   const [box, setBox] = useState({ w: 0, h: 0 });
   // The whole picture drawn together, kept between frames; and the stroke being drawn, before it joins its layer.
   const flat = useRef<HTMLCanvasElement | null>(null);
-  const stroke = useRef<{ layer: PaintLayer; canvas: HTMLCanvasElement; last: Dab; carry: number; bounds: { x0: number; y0: number; x1: number; y1: number }; erase: boolean; brush: LoadedBrush; alpha: number; pen: boolean; size: number; raw: Dab; onMask: boolean; clone?: { from: HTMLCanvasElement; dx: number; dy: number } } | null>(null);
+  const stroke = useRef<{ layer: PaintLayer; canvas: HTMLCanvasElement; last: Dab; carry: number; bounds: { x0: number; y0: number; x1: number; y1: number }; erase: boolean; brush: LoadedBrush; alpha: number; pen: boolean; size: number; raw: Dab; onMask: boolean; clone?: { from: HTMLCanvasElement; dx: number; dy: number }; heal?: boolean } | null>(null);
   const pointer = useRef<{ x: number; y: number } | null>(null);
   const pan = useRef<{ x: number; y: number; vx: number; vy: number } | null>(null);
   const [space, setSpace] = useState(false);
@@ -406,21 +415,24 @@ function PaintCanvas({ paint, onNew }: { paint: PaintState; onNew: () => void })
         fg.globalAlpha = l.opacity; fg.globalCompositeOperation = l.blend;
         fg.drawImage(masked(l, tmp), 0, 0);
       },
-    } : s ? {
-      id: s.layer.id,
-      draw: (fg, l) => {
-        // The layer (or its mask) with the stroke on it so far, joined as the layer joins.
-        const on = s.onMask && l.mask ? l.mask : l.canvas;
+    } : s ? (() => {
+      // The layer's pixels (or its mask) with the stroke on it so far.
+      const stroked = (on: HTMLCanvasElement) => {
         const tmp = blankCanvas(open.width, open.height);
         const tg = tmp.getContext('2d')!;
         tg.drawImage(on, 0, 0);
         tg.globalAlpha = s.alpha;
         tg.globalCompositeOperation = s.erase ? 'destination-out' : 'source-over';
         tg.drawImage('clone' in s && s.clone ? cloned(s.canvas, s.clone) : s.canvas, 0, 0);
-        fg.globalAlpha = l.opacity; fg.globalCompositeOperation = l.blend;
-        fg.drawImage(on === l.canvas ? masked(l, tmp) : masked({ ...l, mask: tmp, maskOff: false }, l.canvas), 0, 0);
-      },
-    } : undefined);
+        return tmp;
+      };
+      return {
+        id: s.layer.id,
+        // On a mask, the layer is joined as ever with the mask as it is so far (an adjustment layer too).
+        asLayer: s.onMask ? (l: PaintLayer) => (l.mask ? { ...l, mask: stroked(l.mask), maskOff: false } : null) : undefined,
+        draw: (fg: CanvasRenderingContext2D, l: PaintLayer) => { fg.globalAlpha = l.opacity; fg.globalCompositeOperation = l.blend; fg.drawImage(masked(l, stroked(l.canvas)), 0, 0); },
+      };
+    })() : undefined, paint.version);
     const w = open.width * v.zoom, h = open.height * v.zoom;
     // See-through parts show a checkerboard, as every paint app does.
     g.save();
@@ -498,13 +510,13 @@ function PaintCanvas({ paint, onNew }: { paint: PaintState; onNew: () => void })
         g.restore();
       }
     }
-    if (p && (shownTool === 'brush' || shownTool === 'eraser' || shownTool === 'clone')) {
+    if (p && (shownTool === 'brush' || shownTool === 'eraser' || shownTool === 'clone' || shownTool === 'heal')) {
       const r = Math.max(1.5, (size * v.zoom) / 2);
       g.lineWidth = 1;
       g.strokeStyle = 'rgba(0,0,0,0.55)'; g.beginPath(); g.arc(p.x, p.y, r + 0.5, 0, Math.PI * 2); g.stroke();
       g.strokeStyle = 'rgba(255,255,255,0.9)'; g.beginPath(); g.arc(p.x, p.y, Math.max(0.5, r - 0.5), 0, Math.PI * 2); g.stroke();
     }
-  }, [box.w, box.h, open.width, open.height, paint.layers, shownTool, size, sel, lifting, typing]);
+  }, [box.w, box.h, open.width, open.height, paint.layers, paint.version, shownTool, size, sel, lifting, typing]);
   const frame = useRef(0);
   // The frame draws with the newest `draw`, so a change made since asking (new layers, say) isn't drawn over.
   const drawRef = useRef(draw);
@@ -543,6 +555,7 @@ function PaintCanvas({ paint, onNew }: { paint: PaintState; onNew: () => void })
   const usable = (l: PaintLayer | null): l is PaintLayer => {
     if (!l) return false;
     if (!l.visible || l.locked) { paint.setMessage(l.locked ? `${l.name} is locked.` : `${l.name} is hidden: show it to change it.`); return false; }
+    if (l.adjust && !l.mask) { paint.setMessage(`${l.name} is an adjustment layer: add a mask to paint where it applies.`); return false; }
     if (l.text && !(paint.editMask && l.mask)) { paint.setMessage(`${l.name} is text: edit it with the Text tool, or right-click it in Layers and choose Turn into pixels to paint on it.`); return false; }
     return true;
   };
@@ -592,7 +605,7 @@ function PaintCanvas({ paint, onNew }: { paint: PaintState; onNew: () => void })
     paint.recordPixels(target, r.x, r.y, before, after, pixels === target.canvas ? label : `${label} on mask`, pixels);
   };
   /** Whether painting goes on the marked layer's mask: then the brush hides the layer and the eraser shows it again. */
-  const onMask = !!(paint.editMask && layer?.mask);
+  const onMask = !!(layer?.mask && (paint.editMask || layer.adjust));
   const boxArea = (b: Box) => ({ x0: b.x, y0: b.y, x1: b.x + b.w, y1: b.y + b.h });
   const whole = () => ({ x0: 0, y0: 0, x1: open.width, y1: open.height });
 
@@ -771,6 +784,8 @@ function PaintCanvas({ paint, onNew }: { paint: PaintState; onNew: () => void })
       from.getContext('2d')!.drawImage(layer.canvas, 0, 0);
       clone = { from, ...cloneOffset.current };
     }
+    const heal = shownTool === 'heal';
+    if (heal && (onMask || layer.adjust)) { paint.setMessage('The healing brush works on a layer\'s own pixels: pick a picture layer.'); return; }
     e.currentTarget.setPointerCapture(e.pointerId);
     const pen = e.pointerType === 'pen';
     const eraser = shownTool === 'eraser';
@@ -778,10 +793,11 @@ function PaintCanvas({ paint, onNew }: { paint: PaintState; onNew: () => void })
     const erase = onMask ? !eraser : eraser;
     // The eraser is a firm round brush of its own size; the brush is the preset as changed.
     const settings: BrushSettings = eraser ? { ...brushById('round'), hardness: 80, opacity: 100, flow: 100, pressureOpacity: false, stabiliser: brush.stabiliser } : brush;
-    const loaded = loadBrush(settings, onMask ? '#000000' : brush.color, erase);
+    // The healing brush shows where it has been in grey; the healing is done when it is lifted.
+    const loaded = loadBrush(settings, onMask ? '#000000' : heal ? '#7c8594' : brush.color, erase);
     const pressure = pen ? e.pressure : 1;
     const first: Dab = { x: p.x, y: p.y, width: widthAt(settings, size, pressure, pen), pressure };
-    const s = { layer, canvas: blankCanvas(open.width, open.height), last: first, carry: 0, bounds: { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity }, erase, brush: loaded, alpha: settings.opacity / 100, pen, size, raw: first, onMask: clone ? false : onMask, ...(clone ? { clone, erase: false } : {}) };
+    const s = { layer, canvas: blankCanvas(open.width, open.height), last: first, carry: 0, bounds: { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity }, erase, brush: loaded, alpha: settings.opacity / 100, pen, size, raw: first, onMask: clone || heal ? false : onMask, ...(clone ? { clone, erase: false } : {}), ...(heal ? { heal, erase: false, alpha: 0.55 } : {}) };
     stroke.current = s;
     const along0 = dabsAlong(first, first, 0, settings.spacing);
     stamp(s, along0.dabs);
@@ -854,6 +870,17 @@ function PaintCanvas({ paint, onNew }: { paint: PaintState; onNew: () => void })
     if (s.brush.settings.stabiliser > 0) lineTo(s, s.raw, true);
     stroke.current = null;
     if (s.clone) { commitOver(s.layer, cloned(s.canvas, s.clone), s.alpha, false, s.bounds, 'Clone'); return; }
+    if (s.heal) {
+      const W0 = open.width, H0 = open.height;
+      const done = healStroke(s.layer.canvas.getContext('2d')!.getImageData(0, 0, W0, H0).data, W0, H0, s.canvas.getContext('2d')!.getImageData(0, 0, W0, H0).data, s.bounds);
+      if (!done) { paint.setMessage('There was nothing nearby to heal from.'); redraw(); return; }
+      const g = s.layer.canvas.getContext('2d')!;
+      const before = g.getImageData(done.x, done.y, done.w, done.h);
+      const after = new ImageData(done.pixels, done.w, done.h);
+      g.putImageData(after, done.x, done.y);
+      paint.recordPixels(s.layer, done.x, done.y, before, after, 'Heal');
+      return;
+    }
     if (!s.erase && !s.onMask) setBrush({ recent: withRecent(brush.recent, brush.color) });
     commitOver(s.layer, s.canvas, s.alpha, s.erase, s.bounds, s.onMask ? (s.erase ? 'Hide' : 'Show') : s.erase ? 'Erase' : 'Paint', s.onMask);
   };
@@ -861,6 +888,9 @@ function PaintCanvas({ paint, onNew }: { paint: PaintState; onNew: () => void })
   // The Select menu's commands, and the pixels in the selection.
   const W = open.width, H = open.height;
   const selectCmd = {
+    // Adjustment layers (with a mask from the selection, when there is one) and clipping.
+    adjust: () => { if (paint.addAdjustLayer(selRef.current?.mask)) select(null); },
+    clip: () => { if (layer && paint.layers.indexOf(layer) < paint.layers.length - 1) paint.setLayer(layer.id, { clip: !layer.clip }); },
     all: () => select(selectAll(W, H)),
     none: () => select(null),
     again: () => { if (lastSel.current) select(lastSel.current); },
@@ -954,6 +984,7 @@ function PaintCanvas({ paint, onNew }: { paint: PaintState; onNew: () => void })
       if (mod && e.shiftKey && k === 'd') { e.preventDefault(); c.again(); return; }
       if (mod && e.shiftKey && k === 'i') { e.preventDefault(); c.invert(); return; }
       if (mod && !e.shiftKey && k === 'j') { e.preventDefault(); c.copyToLayer(); return; }
+      if (mod && e.altKey && !e.shiftKey && k === 'g') { e.preventDefault(); c.clip(); return; }
       if (mod && !e.shiftKey && k === 't') { e.preventDefault(); c.transform(); return; }
       if (lift.current && e.key === 'Enter') { e.preventDefault(); liftRef.current.commitLift(); return; }
       if (e.key === 'Escape' && (lift.current || draft.current)) { e.preventDefault(); draft.current = null; liftRef.current.cancelLift(); return; }
@@ -1023,11 +1054,11 @@ function PaintCanvas({ paint, onNew }: { paint: PaintState; onNew: () => void })
             <Checkbox label="Contiguous" checked={contiguous} onChange={setContiguous} />
           </ToolbarItem>
         )}
-        {(tool === 'brush' || tool === 'eraser' || tool === 'clone') && <ToolbarItem priority="normal">
+        {(tool === 'brush' || tool === 'eraser' || tool === 'clone' || tool === 'heal') && <ToolbarItem priority="normal">
           <Slider className="paint-slider" label="Size" min={BRUSH_SIZES.min} max={BRUSH_SIZES.max} scale="log" value={size} format={(v) => `${Math.round(v)} px`}
             onChange={(v) => (tool === 'eraser' ? setBrush({ eraserSize: Math.round(v) }) : setBrush({ size: Math.round(v) }))} />
         </ToolbarItem>}
-        {(tool === 'brush' || tool === 'eraser' || tool === 'clone' || tool === 'gradient') && <ToolbarItem priority="normal">
+        {(tool === 'brush' || tool === 'eraser' || tool === 'clone' || tool === 'heal' || tool === 'gradient') && <ToolbarItem priority="normal">
           <Slider className="paint-slider" label="Opacity" min={1} max={100} value={brush.opacity} format={(v) => `${Math.round(v)}%`} onChange={(v) => setBrush({ opacity: Math.round(v) })} />
         </ToolbarItem>}
         <span className="paint-tb-spacer" aria-hidden="true" />
@@ -1048,6 +1079,8 @@ function PaintCanvas({ paint, onNew }: { paint: PaintState; onNew: () => void })
         { label: 'Fill with colour', keys: 'Alt+Backspace', separated: true, run: selectCmd.fill },
         { label: 'Clear selection', keys: 'Delete', disabled: !sel, run: selectCmd.clear },
         { label: sel ? 'Layer via copy' : 'Duplicate layer', keys: 'Ctrl+J', run: selectCmd.copyToLayer },
+        { label: 'New adjustment layer', disabled: paint.layers.length >= MAX_LAYERS, run: selectCmd.adjust },
+        { label: layer?.clip ? 'Release clipping mask' : 'Clip to layer below', keys: 'Ctrl+Alt+G', disabled: !layer || paint.layers.indexOf(layer) >= paint.layers.length - 1, run: selectCmd.clip },
         { label: 'Crop to selection', separated: true, disabled: !sel, run: selectCmd.crop },
         { label: 'Canvas size…', run: () => setSizing('canvas') },
         { label: 'Image size…', run: () => setSizing('image') },
@@ -1108,6 +1141,7 @@ function LayersPanel({ paint }: { paint: PaintState }) {
     <div className="paint-layers">
       <div className="paint-layer-tools" role="toolbar" aria-label="Layer tools">
         <button type="button" className="strip-btn" aria-label="New layer" title="New layer (Ctrl+Shift+N)" disabled={paint.layers.length >= MAX_LAYERS} onClick={paint.addLayer}><Icon d={PLUS} /></button>
+        <button type="button" className="strip-btn" aria-label="New adjustment layer" title={paint.selection ? 'New adjustment layer, for the selection' : 'New adjustment layer'} disabled={paint.layers.length >= MAX_LAYERS} onClick={() => { if (paint.addAdjustLayer(paint.selection?.mask)) paint.setSelection(null); }}><Icon d={ADJUST} /></button>
         <button type="button" className="strip-btn" aria-label="Duplicate layer" title="Duplicate layer" disabled={!layer || paint.layers.length >= MAX_LAYERS} onClick={() => layer && paint.duplicateLayer(layer.id)}><Icon d="M7 7V4.5h8.5V13H13M4.5 7H13v8.5H4.5z" /></button>
         <button type="button" className="strip-btn" aria-label="Move layer up" title="Move layer up" disabled={at <= 0} onClick={() => layer && paint.moveLayer(layer.id, -1)}><Icon d="M10 15V5M6 9l4-4 4 4" /></button>
         <button type="button" className="strip-btn" aria-label="Move layer down" title="Move layer down" disabled={at < 0 || at >= paint.layers.length - 1} onClick={() => layer && paint.moveLayer(layer.id, 1)}><Icon d="M10 5v10M6 11l4 4 4-4" /></button>
@@ -1116,16 +1150,19 @@ function LayersPanel({ paint }: { paint: PaintState }) {
       </div>
       <ul className="paint-layer-list" role="listbox" aria-label="Layers">
         {paint.layers.map((l) => (
-          <li key={l.id} role="option" aria-selected={l.id === paint.current} className="paint-layer" data-hidden={!l.visible || undefined}
+          <li key={l.id} role="option" aria-selected={l.id === paint.current} className="paint-layer" data-hidden={!l.visible || undefined} data-clip={l.clip || undefined}
             onClick={() => { paint.setCurrent(l.id); paint.setEditMask(false); }} onDoubleClick={() => setRenaming(l.id)}
             onContextMenu={(e) => { e.preventDefault(); paint.setCurrent(l.id); setMenu({ id: l.id, x: e.clientX, y: e.clientY }); }}>
             <button type="button" className="paint-eye" aria-label={l.visible ? `Hide ${l.name}` : `Show ${l.name}`} aria-pressed={!l.visible} title={l.visible ? 'Hide' : 'Show'}
               onClick={(e) => { e.stopPropagation(); paint.setLayer(l.id, { visible: !l.visible }); }}>
               <Icon d={l.visible ? 'M2.5 10s2.8-5 7.5-5 7.5 5 7.5 5-2.8 5-7.5 5-7.5-5-7.5-5zM10 12.2a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4z' : 'M3.5 3.5l13 13M8 5.3c.6-.2 1.3-.3 2-.3 4.7 0 7.5 5 7.5 5s-.8 1.4-2.3 2.8M12.3 14.5c-.7.3-1.5.5-2.3.5-4.7 0-7.5-5-7.5-5s1-1.8 2.9-3.2'} />
             </button>
-            <LayerThumb layer={l} version={paint.version} width={paint.open!.width} height={paint.open!.height} target={!!l.mask && l.id === paint.current && !paint.editMask} />
+            {l.clip && <span className="paint-layer-clip" title="Clipped to the layer below"><Icon d="M5 5h6.5a2 2 0 0 1 2 2v8.5M10.5 12.5l3 3 3-3" /></span>}
+            {l.adjust
+              ? <span className="paint-layer-adjust" title="An adjustment layer: it changes the layers below"><Icon d={ADJUST} /></span>
+              : <LayerThumb layer={l} version={paint.version} width={paint.open!.width} height={paint.open!.height} target={!!l.mask && l.id === paint.current && !paint.editMask} />}
             {l.mask && (
-              <button type="button" className="paint-mask-thumb" aria-label={`Paint on ${l.name}'s mask`} aria-pressed={l.id === paint.current && paint.editMask} data-off={l.maskOff || undefined}
+              <button type="button" className="paint-mask-thumb" aria-label={`Paint on ${l.name}'s mask`} aria-pressed={l.id === paint.current && (paint.editMask || !!l.adjust)} data-off={l.maskOff || undefined}
                 title={l.maskOff ? 'Mask (turned off)' : 'Mask: the brush hides, the eraser shows'} onClick={(e) => { e.stopPropagation(); paint.setCurrent(l.id); paint.setEditMask(true); }}>
                 <LayerThumb layer={{ ...l, canvas: l.mask }} version={paint.version} width={paint.open!.width} height={paint.open!.height} mask />
               </button>
@@ -1139,8 +1176,16 @@ function LayersPanel({ paint }: { paint: PaintState }) {
       </ul>
       {layer && (
         <div className="paint-layer-props">
+          {layer.adjust && (
+            <div className="paint-adjust" role="group" aria-label="Adjustment">
+              {ADJUST_SLIDERS.map(({ key, label }) => (
+                <Slider key={key} label={label} min={-100} max={100} value={layer.adjust![key]} format={(v) => `${v > 0 ? '+' : ''}${Math.round(v)}`} reset={0}
+                  onChange={(v) => paint.setLayer(layer.id, { adjust: { ...layer.adjust!, [key]: Math.round(v) } })} />
+              ))}
+            </div>
+          )}
           <Slider label="Opacity" min={0} max={100} value={Math.round(layer.opacity * 100)} format={(v) => `${Math.round(v)}%`} onChange={(v) => paint.setLayer(layer.id, { opacity: v / 100 })} />
-          <Select label="Blend" value={layer.blend} choices={BLENDS.map((b) => ({ value: b.value, label: b.label }))} onChange={(v: GlobalCompositeOperation) => paint.setLayer(layer.id, { blend: v })} />
+          {!layer.adjust && <Select label="Blend" value={layer.blend} choices={BLENDS.map((b) => ({ value: b.value, label: b.label }))} onChange={(v: GlobalCompositeOperation) => paint.setLayer(layer.id, { blend: v })} />}
         </div>
       )}
       {menu && createPortal(
@@ -1150,8 +1195,11 @@ function LayersPanel({ paint }: { paint: PaintState }) {
           ...(() => {
             const l = paint.layers.find((x) => x.id === menu.id);
             if (!l) return [];
+            const below = paint.layers.indexOf(l) < paint.layers.length - 1;
             const text = l.text ? [{ label: 'Turn into pixels', separated: true, run: () => paint.rasterize(l.id) }] : [];
-            return [...text, ...(l.mask ? [
+            const adjust = l.adjust ? [{ label: 'Reset adjustment', separated: true, disabled: isPlainAdjust(l.adjust), run: () => paint.setLayer(l.id, { adjust: plainAdjust() }) }] : [];
+            const clip = [{ label: l.clip ? 'Release clipping mask' : 'Clip to layer below', keys: 'Ctrl+Alt+G', separated: true, disabled: !below, run: () => paint.setLayer(l.id, { clip: !l.clip }) }];
+            return [...text, ...adjust, ...clip, ...(l.mask ? [
               { label: l.maskOff ? 'Turn mask on' : 'Turn mask off', separated: true, run: () => paint.setLayer(l.id, { maskOff: !l.maskOff }) },
               { label: 'Apply mask', run: () => paint.deleteMask(l.id, true) },
               { label: 'Delete mask', run: () => paint.deleteMask(l.id, false) },

@@ -291,7 +291,7 @@ button.mail-fact:hover { background: var(--soft); color: var(--ink); }
 .mail-later-words input { height: 30px; padding: 0 var(--sp-2); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-control); background: var(--paper); color: var(--ink); font: inherit; }
 .mail-later-words .mail-when { min-height: 1.2em; }
 /* Mail's panel names in ink, as the panel look's headers ("Mailboxes"). */
-.ui-panels:has(.mail-page) .ui-panel-name { font-size: var(--fs-md); color: var(--ink); }
+.ui-panels:has(.mail-page) .ui-panel-name { color: var(--ink); }
 
 /* ── The Mail thread piece: one conversation beside any app ───────────────────────────────────────────────────────────── */
 .mail-reader.mail-piece { height: 100%; box-sizing: border-box; max-width: none; margin: 0; padding: var(--sp-3) var(--sp-3) var(--sp-6); overflow: auto; }

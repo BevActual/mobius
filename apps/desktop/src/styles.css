@@ -1906,6 +1906,10 @@ li:hover > .list-pin, .list-pin:focus-visible { opacity: 1; }
 .ui-dock[data-dock="left"] :is(.list-count, .note-count) { margin-left: auto; font-size: var(--fs-sm); font-weight: 400; color: var(--muted); font-variant-numeric: tabular-nums; }
 .ui-dock[data-dock="left"] .list-divider { height: 0.5px; margin: 6px 8px; background: var(--hairline); }
 .ui-dock[data-dock="left"] .side-new-row { gap: 8px; padding: 0 8px; }
+/* The other New row (Home's New chat, Terminal's New command, Database's New database) is the same row: one height, one inset, one icon. */
+.ui-dock[data-dock="left"] .app-side-new { gap: 8px; width: 100%; height: auto; min-height: var(--row-side-panel, 28px); margin: 0 0 4px; padding: 0 8px; font-size: var(--fs-md); border-radius: var(--row-radius, 8px); }
+.ui-dock[data-dock="left"] .app-side-new:hover { background: var(--side-hover); }
+.ui-dock[data-dock="left"] .app-side-new svg { width: 16px; height: 16px; fill: none; stroke: var(--accent); stroke-width: 1.6; stroke-linecap: round; color: inherit; }
 .ui-dock[data-dock="left"] .side-starts { padding: 2px 8px 6px 32px; }
 .ui-dock[data-dock="left"] .side-search { height: 28px; margin: 0 4px 6px; font-size: var(--fs-md); border-radius: 8px; }
 
