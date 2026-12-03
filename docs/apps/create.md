@@ -183,6 +183,11 @@ library and for adjusting photos. The plan is in [docs/design/paint.md](../desig
   layers keep their words in the `.ora` file; other apps see their pixels.
 - **Healing brush** (**J**): paint over a mark (a spot, a stray line); when you let go, what you painted is filled
   from the nearby patch that looks most like its surroundings, its colour matched to what is around the mark.
+- **Smudge** (**R**): drag through the paint to pull its colour along, as a finger through wet paint; it thins out the
+  further it goes. The brush's size and hardness shape it, and its opacity is how strongly it pulls.
+- **Filters**: **Paint › Blur…**, **Sharpen…** and **Add noise…** change the marked layer (inside the selection, when
+  there is one). The bar under the picture sets how much, shown as you drag; **Apply** (Enter) keeps it as one step,
+  **Cancel** (Esc) puts the layer back.
 - **Clone stamp** (**S**): Alt-click where to copy from, then paint: the brush paints a copy of the layer from there,
   keeping the same distance for later strokes until you Alt-click again.
 - **Generative fill**: select a part, then **Paint › Generative fill…** and say what goes there (or leave it empty to

@@ -135,3 +135,6 @@
 .paint-fill-form { display: flex; align-items: center; gap: var(--sp-2); }
 .paint-fill-ask { width: min(420px, 50vw); height: 30px; padding: 0 var(--sp-2); border: 0; border-radius: var(--radius-control); background: var(--wash); color: var(--ink); font: inherit; }
 .paint-fill-ask:focus-visible { outline: 2px solid var(--focus, var(--ink)); outline-offset: 0; }
+
+/* A filter's amount, beside its Cancel and Apply. */
+.paint-filter-bar .ui-slider, .paint-filter-bar > :first-child { min-width: 240px; }
