@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { blankAdjustment } from './photo-edit';
-import { newestFirst, photoName, sortPhotos, monthOf, settingsLine, takenAt, takenWords, GRID_SIZES, aspectRatio, dragCrop, emptyHistory, fitAspect, flippedCrop, groupChanged, recorded, redone, resetGroup, stepTo, turnedCrop, undone, zoomStep, markKey, shows, keywordsIn, hasKeyword, readExportSettings, exportMax, exportWords, EXPORT_DEFAULTS } from './photo-view';
+import { newestFirst, photoName, photoFile, PHOTO_ACCEPT, sortPhotos, monthOf, settingsLine, takenAt, takenWords, GRID_SIZES, aspectRatio, dragCrop, emptyHistory, fitAspect, flippedCrop, groupChanged, recorded, redone, resetGroup, stepTo, turnedCrop, undone, zoomStep, markKey, shows, keywordsIn, hasKeyword, readExportSettings, exportMax, exportWords, EXPORT_DEFAULTS } from './photo-view';
 
 describe('history', () => {
   it('undoes and redoes, and a slider dragged undoes as one step', () => {
@@ -155,5 +155,15 @@ describe('photoName', () => {
   it('names a copy by its photo and its number', () => {
     expect(photoName('Lisbon/Coast.jpg')).toBe('Coast.jpg');
     expect(photoName('Lisbon/Coast.jpg~2')).toBe('Coast.jpg (copy 2)');
+  });
+});
+
+describe('photoFile', () => {
+  it('takes pictures and raw camera files, whatever type they come with', () => {
+    expect(photoFile({ name: 'a.jpg', type: 'image/jpeg' })).toBe(true);
+    expect(photoFile({ name: 'DSC_0042.NEF', type: '' })).toBe(true);
+    expect(photoFile({ name: 'IMG_1.CR3', type: 'image/x-canon-cr3' })).toBe(true);
+    expect(photoFile({ name: 'notes.txt', type: 'text/plain' })).toBe(false);
+    expect(PHOTO_ACCEPT).toContain('.dng');
   });
 });

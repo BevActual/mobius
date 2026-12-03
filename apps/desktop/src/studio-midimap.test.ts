@@ -53,3 +53,16 @@ describe('MIDI map', () => {
     expect(s.midiMap).toBeUndefined();
   });
 });
+
+describe('setSetting on the instrument filter', () => {
+  it('sets a synth’s and a wavetable’s cutoff and resonance by name', async () => {
+    const { setSetting } = await import('./studio-midimap');
+    const lead = { id: 'a', name: 'A', instrument: 'lead', volume: 1, pan: 0, muted: false, solo: false, color: 'blue', clips: [] } as unknown as Parameters<typeof setSetting>[0];
+    setSetting(lead, 'synth:cutoff', 900);
+    expect(lead.sound?.cutoff).toBe(900);
+    const wave = { ...lead, instrument: 'wavetable', sound: undefined } as Parameters<typeof setSetting>[0];
+    setSetting(wave, 'synth:resonance', 0.4);
+    expect(wave.wavetable?.resonance).toBe(0.4);
+    expect(wave.sound).toBeUndefined();
+  });
+});

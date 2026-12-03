@@ -241,3 +241,14 @@ export function exportWords(s: ExportSettings): string {
 export function photoName(path: string): string {
   return path.slice(path.indexOf('/') + 1).replace(/~(\d+)$/, ' (copy $1)');
 }
+
+/** Raw camera files Photo opens (shown by way of the JPEG in them, or Windows' camera codecs). */
+export const RAW_EXTENSIONS = ['dng', 'cr2', 'cr3', 'nef', 'nrw', 'arw', 'raf', 'orf', 'rw2', 'pef', 'srw', 'x3f'] as const;
+/** Whether a file dropped or chosen is one Photo takes: a picture, or a camera's raw file (often with no type given). */
+export function photoFile(f: { name: string; type: string }): boolean {
+  if (/^image\/(jpeg|png|webp|gif)$/.test(f.type)) return true;
+  const ext = f.name.toLowerCase().split('.').pop() ?? '';
+  return (RAW_EXTENSIONS as readonly string[]).includes(ext) || ['jpg', 'jpeg', 'png', 'webp', 'gif'].includes(ext);
+}
+/** What the file picker offers: pictures and raw files. */
+export const PHOTO_ACCEPT = `image/jpeg,image/png,image/webp,image/gif,${RAW_EXTENSIONS.map((e) => `.${e}`).join(',')}`;
