@@ -3,11 +3,11 @@ import { RowMark } from './RowMark';
 import { ContextMenu } from './ContextMenu';
 import { FromMobius } from './FromMobius';
 import { EmptyState } from './EmptyState';
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { KEPT_EVENT, keepTurn, keptTurns, turnId } from './ReviewStrip';
 import { readBefore } from './readBefore';
 import {
-  AMOUNT_GROUPS, AMOUNT_NAMES, FILTERS, FILTER_ID, MAX_SPOTS, applyEdits, autoAmounts, blankAdjustment, coverScale, describePixels, editsPathFor, filterOf, lookOf, withLook, fromSource, heal, histogram, isPlain, parseEdits, pickSource, plainGeometry, toSource, turnedSize, unedited, withFilter,
+  AMOUNT_GROUPS, AMOUNT_NAMES, FILTERS, FILTER_ID, MAX_SPOTS, applyEdits, averageAround, clipping, neutralBalance, autoAmounts, blankAdjustment, coverScale, describePixels, editsPathFor, filterOf, lookOf, withLook, fromSource, heal, histogram, isPlain, parseEdits, pickSource, plainGeometry, toSource, turnedSize, unedited, withFilter,
   MAX_KEYWORDS, MAX_NAME, cleanName, mergeFaces, namesIn, type Face, typedKeywords, withMarks, COPY_PARTS, copyEdits, copiedWords, type CopiedEdits, type CopyPart,
   type Adjustment, type AreaKind, type Stroke, BLENDS, BLEND_NAMES, MAX_IMAGES, newPlaced, placeableFile, placedSize, type Blend, type Placed, BANDS, BAND_NAMES, withBand, type Band, CHANNELS, CHANNEL_NAMES, MAX_CURVE_POINTS, curveAt, straightCurve, withCurve, type Channel, type CurvePoints, MAX_POINTS, MAX_STROKES, brushMask, gridMask, isFound, toGrid, skyMask, base64ToBytes, type MaskGrid, FILL_MAX, fillFileName, fillLayer, fillMasks, keepMasked, type FilterId, type Geometry, type PhotoEdits, type Spot,
 } from './photo-edit';
@@ -413,6 +413,9 @@ function drawMask(c: HTMLCanvasElement, pic: HTMLCanvasElement, maskOf: (w: numb
   }
   ctx.putImageData(out, 0, 0);
 }
+
+/** A share as a percentage: "0%", "0.4%", "12%". */
+const percent = (share: number) => (share <= 0 ? '0%' : share < 0.1 ? `${Math.max(0.1, Math.round(share * 1000) / 10)}%` : `${Math.round(share * 100)}%`);
 
 /** Pixels as a PNG, base64. */
 function pngOf(pixels: Uint8ClampedArray, w: number, h: number): string {
@@ -889,6 +892,11 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
   const [aspect, setAspect] = useState<AspectId>('free');
   const [zoomed, setZoomed] = useState(false);
   const [bins, setBins] = useState<number[]>([]);
+  // Clipping warnings (J, as in Lightroom) and the white-balance eyedropper.
+  const [clip, setClip] = useState(false);
+  const [clipped, setClipped] = useState({ high: 0, low: 0 });
+  const clipCanvas = useRef<HTMLCanvasElement>(null);
+  const [picking, setPicking] = useState(false);
   const [tiles, setTiles] = useState<Record<string, string>>({});
   // The Adjust sections folded away, kept for every photo.
   const [closed, setClosed] = useState<ReadonlySet<string>>(() => { try { return new Set(JSON.parse(window.localStorage.getItem(GROUPS_KEY) ?? '[]') as string[]); } catch { return new Set(); } });
@@ -946,6 +954,17 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
       target.width = c.width;
       target.height = c.height;
       target.getContext('2d')!.drawImage(c, 0, 0);
+      // Clipping warnings: what is blown to white or crushed to black, shown over the picture.
+      const over = clipCanvas.current;
+      if (over && clip && !cropping) {
+        const found = clipping(c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data, c.width, c.height);
+        over.width = c.width; over.height = c.height;
+        const octx = over.getContext('2d')!;
+        const out = octx.createImageData(c.width, c.height);
+        out.data.set(found.overlay);
+        octx.putImageData(out, 0, 0);
+        setClipped({ high: found.high, low: found.low });
+      }
       if (!cropping) {
         const small = document.createElement('canvas');
         const k = Math.min(1, 200 / Math.max(c.width, c.height));
@@ -956,7 +975,7 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
       }
     });
     return () => cancelAnimationFrame(id);
-  }, [img, edits, before, cropping, placed]);
+  }, [img, edits, before, cropping, placed, clip]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The filters, each shown on a small copy of the photo as it is now.
   useEffect(() => {
@@ -1164,6 +1183,19 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
       a.area.grid = grid;
       photos.change(next, `area:${id}`);
     } finally { setFinding(null); }
+  };
+  /** The eyedropper's click: the colour there, as it comes to the chosen adjustment, made grey by its Warmth and Tint. */
+  const pickNeutral = (e: ReactMouseEvent) => {
+    setPicking(false);
+    if (!img || !sel) return;
+    const box = e.currentTarget.getBoundingClientRect();
+    const u = (e.clientX - box.left) / box.width, v = (e.clientY - box.top) / box.height;
+    const at = edits.adjustments.findIndex((a) => a.id === sel.id);
+    const pic = render(img, 800, { ...edits, adjustments: edits.adjustments.slice(0, Math.max(0, at)) });
+    const data = pic.getContext('2d')!.getImageData(0, 0, pic.width, pic.height).data;
+    const [r, g, b] = averageAround(data, pic.width, pic.height, u * (pic.width - 1), v * (pic.height - 1), 2);
+    const { warmth, tint } = neutralBalance(r, g, b, sel);
+    set('balance', (a) => { a.warmth = warmth; a.tint = tint; });
   };
   const brushAt = (e: ReactPointerEvent) => {
     const box = e.currentTarget.getBoundingClientRect();
@@ -1396,6 +1428,7 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
     if (mod && e.shiftKey && e.key.toLowerCase() === 'v') { e.preventDefault(); pasteNow(); return; }
     if (mod) return;
     if (e.key === 'm' || e.key === 'M') return;
+    if (e.key === 'Escape' && picking) { e.preventDefault(); setPicking(false); return; }
     if (e.key === 'Escape') { e.preventDefault(); if (cropping || retouching || tab === 'fill') setTab('adjust'); else back(); return; }
     if (cropping) {
       if ((e.key === 'r' || e.key === 'R') && !e.repeat) { e.preventDefault(); rotate(); }
@@ -1409,6 +1442,7 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
     if (e.key === 'ArrowLeft') { e.preventDefault(); go(-1); }
     else if (e.key === 'ArrowRight') { e.preventDefault(); go(1); }
     else if (e.key === 'z' || e.key === 'Z') setZoomed((z) => !z);
+    else if ((e.key === 'j' || e.key === 'J') && !e.repeat) setClip((on) => !on);
   };
   useEffect(() => {
     const down = (e: KeyboardEvent) => keys.current(e, true);
@@ -1530,6 +1564,10 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
                 <span className="photo-crop-handle" data-h="se" aria-hidden="true" onPointerDown={placeDown('size')} onPointerMove={placeMove} onPointerUp={placeUp} onPointerCancel={placeUp} />
               </div>
             )}
+            {clip && !cropping && <canvas ref={clipCanvas} className="photo-clip" aria-hidden="true" />}
+            {picking && sel && tab === 'adjust' && !before && !cropping && (
+              <button type="button" className="photo-pick" aria-label="Click something that should be grey or white" title="Click something that should be grey or white; Esc to stop" onClick={pickNeutral} />
+            )}
             {found && paint.show && <canvas ref={foundCanvas} className="photo-brush-mask photo-found-mask" aria-hidden="true" />}
             {painting && (
               <div className="photo-brush" role="group" aria-label="Paint where the adjustment applies" title="Paint where it applies; hold Alt to erase"
@@ -1586,9 +1624,17 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
           )}
           {tab === 'adjust' && (
             <>
-              <div className="photo-histogram" role="img" aria-label="Histogram of the photo's brightness">
-                {bins.map((b, i) => <span key={i} style={{ height: `${Math.max(1, b * 100)}%` }} />)}
+              <div className="photo-histogram-wrap">
+                <div className="photo-histogram" role="img" aria-label="Histogram of the photo's brightness">
+                  {bins.map((b, i) => <span key={i} style={{ height: `${Math.max(1, b * 100)}%` }} />)}
+                </div>
+                <button type="button" className="photo-clip-toggle" aria-pressed={clip} aria-label="Show clipping"
+                  title={clip ? `Blown highlights ${percent(clipped.high)}, crushed shadows ${percent(clipped.low)} (J)` : 'Show where highlights blow out and shadows go black (J)'}
+                  onClick={() => setClip((on) => !on)}>
+                  <Icon d="M10 3.5l7 13H3zM10 8.5v4M10 14.5h.01" />
+                </button>
               </div>
+              {clip && <p className="photo-clip-note" role="status">Blown {percent(clipped.high)} · Black {percent(clipped.low)}</p>}
               <div className="photo-panel-head">
                 <span className="photo-panel-title">Layers</span>
                 <button type="button" className="photo-chip" aria-pressed={auto !== undefined} title="Let Photo set the light and colour" onClick={toggleAuto}>Auto
@@ -1652,6 +1698,11 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
                   {AMOUNT_GROUPS.map((g) => (
                     <Section key={g.name} name={g.name} open={!closed.has(g.name)} changed={groupChanged(sel, g.amounts)} onToggle={() => toggleSection(g.name)} onReset={() => set(`reset:${g.name}`, (a) => Object.assign(a, resetGroup(a, g.amounts)))}>
                       {g.amounts.map((k) => <Slider key={k} label={AMOUNT_NAMES[k]} value={sel[k]} min={k === 'grain' ? 0 : -100} origin={0} onChange={(v) => set(`slider:${k}`, (a) => { a[k] = v; })} />)}
+                      {g.name === 'Color' && (
+                        <button type="button" className="photo-chip photo-eyedropper" aria-pressed={picking} title="Set Warmth and Tint by clicking something that should be grey or white" onClick={() => setPicking((p) => !p)}>
+                          <Icon d="M13.5 3.5l3 3M12 5l3 3-7 7H5v-3zM10.5 6.5l3 3" />Pick a neutral
+                        </button>
+                      )}
                     </Section>
                   ))}
                   <Section name="Curve" open={!closed.has('Curve')} changed={groupChanged(sel, 'curve')} onToggle={() => toggleSection('Curve')} onReset={() => set('reset:curve', (a) => { delete a.curve; })}>

@@ -675,6 +675,50 @@ export function adjustPixel(r: number, g: number, b: number, a: Adjustment): [nu
 }
 
 /**
+ * The Warmth and Tint that make a colour grey, as Lightroom's White Balance Selector does: `r`, `g`, `b` is what should
+ * be neutral (white paper, a grey wall) as it comes to adjustment `a`, whose exposure, highlights and shadows are kept.
+ * Each runs from -100 to 100, so a colour too far off is brought as near grey as they reach.
+ */
+export function neutralBalance(r: number, g: number, b: number, a: Adjustment): { warmth: number; tint: number } {
+  const [r0, g0, b0] = adjustPixel(r, g, b, { ...a, warmth: 0, tint: 0, contrast: 0, saturation: 0, mix: undefined, curve: undefined });
+  // adjustPixel adds 0.3·warmth + 0.1·tint to red, takes 0.25·tint from green, and adds 0.1·tint - 0.3·warmth to blue.
+  const warmth = clamp(Math.round((b0 - r0) / 0.6), -100, 100);
+  const tint = clamp(Math.round((g0 - r0 - 0.3 * warmth) / 0.35), -100, 100);
+  return { warmth: warmth || 0, tint: tint || 0 };
+}
+
+/** The average colour of RGBA pixels in a small square around (x, y), `r` pixels each way. */
+export function averageAround(data: Uint8ClampedArray, width: number, height: number, x: number, y: number, r: number): [number, number, number] {
+  let sr = 0, sg = 0, sb = 0, n = 0;
+  for (let yy = Math.max(0, Math.round(y) - r); yy <= Math.min(height - 1, Math.round(y) + r); yy++) {
+    for (let xx = Math.max(0, Math.round(x) - r); xx <= Math.min(width - 1, Math.round(x) + r); xx++) {
+      const i = (yy * width + xx) * 4;
+      sr += data[i]!; sg += data[i + 1]!; sb += data[i + 2]!; n++;
+    }
+  }
+  return n ? [sr / n, sg / n, sb / n] : [128, 128, 128];
+}
+
+/**
+ * Where a picture has lost detail, as Lightroom's clipping warnings show it: highlights blown out in any colour
+ * (shown red, faint where only one or two colours are) and shadows crushed to black in every colour (shown blue), as an RGBA overlay the picture's size, with
+ * the share of the picture each covers.
+ */
+export function clipping(data: Uint8ClampedArray, width: number, height: number): { overlay: Uint8ClampedArray; high: number; low: number } {
+  const overlay = new Uint8ClampedArray(width * height * 4);
+  let high = 0, low = 0;
+  for (let p = 0, i = 0; p < width * height; p++, i += 4) {
+    const r = data[i]!, g = data[i + 1]!, b = data[i + 2]!;
+    // Fully red where all three colours blow out (pure white, nothing left); fainter where one or two do (colour lost).
+    const blown = (r >= 254 ? 1 : 0) + (g >= 254 ? 1 : 0) + (b >= 254 ? 1 : 0);
+    if (blown) { overlay.set([255, 40, 40, blown === 3 ? 255 : 110], i); high++; }
+    else if (r <= 1 && g <= 1 && b <= 1) { overlay.set([40, 110, 255, 255], i); low++; }
+  }
+  const all = Math.max(1, width * height);
+  return { overlay, high: high / all, low: low / all };
+}
+
+/**
  * A box blur of RGBA pixels (three passes each way, close to a Gaussian), radius `r` pixels; alpha is left alone.
  * Answers the blurred colours as a new array.
  */

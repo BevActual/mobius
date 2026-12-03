@@ -720,3 +720,28 @@ test('Select sky and Select subject: found in the photo on this computer, kept w
   await expect(panel().getByRole('button', { name: 'Find again' })).toBeEnabled();
   expect(fs.readFileSync(path.join(album(), 'coastline.png'))).toEqual(PNG);
 });
+
+test('the eyedropper sets Warmth and Tint from a colour that should be grey, and clipping warnings show what is blown out', async () => {
+  await start();
+  await shell().getByRole('tab', { name: 'Adjust', exact: true }).first().click();
+  await panel().getByRole('button', { name: 'Add adjustment' }).click();
+  // The sky is blue: picked as if it were grey, the adjustment warms it (nearly as far as Warmth goes), and the sky comes out
+  // much nearer grey (it was 103 apart, blue to red).
+  await panel().getByRole('button', { name: 'Pick a neutral' }).click();
+  await expect(panel().getByRole('button', { name: 'Pick a neutral' })).toHaveAttribute('aria-pressed', 'true');
+  const pick = shell().getByRole('button', { name: 'Click something that should be grey or white' });
+  await pick.click({ position: { x: 2, y: 0.5 } });
+  await expect(pick).toBeHidden();
+  await expect.poll(() => (fs.existsSync(editsFile()) ? JSON.parse(fs.readFileSync(editsFile(), 'utf8')).adjustments[0]?.warmth ?? 0 : 0)).toBeGreaterThan(80);
+  const top = () => shell().getByRole('img', { name: 'The photo with edits' }).evaluate((c: HTMLCanvasElement) => (c.width > 1 ? Array.from(c.getContext('2d')!.getImageData(Math.floor(c.width / 2), 0, 1, 1).data.slice(0, 3)) : [0, 255, 0]));
+  await expect.poll(async () => { const [r, g, b] = await top(); return Math.max(r!, g!, b!) - Math.min(r!, g!, b!); }).toBeLessThan(60);
+  // Clipping: nothing blown at first; pushed bright, the sky blows out.
+  await shell().getByRole('button', { name: 'Show clipping' }).click();
+  await expect(shell().getByRole('status').filter({ hasText: /^Blown/ })).toHaveText('Blown 0% · Black 0%');
+  await panel().getByRole('slider', { name: 'Exposure' }).fill('100');
+  await expect(shell().getByRole('status').filter({ hasText: /^Blown/ })).toHaveText(/^Blown [1-9]\d*%/);
+  await shell().getByRole('img', { name: 'The photo with edits' }).click();
+  await shell().keyboard.press('j');
+  await expect(shell().getByRole('button', { name: 'Show clipping' })).toHaveAttribute('aria-pressed', 'false');
+  expect(fs.readFileSync(path.join(album(), 'coastline.png'))).toEqual(PNG);
+});

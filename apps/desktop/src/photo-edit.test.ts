@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { GRID_SIDE, gridMask, skyMask, toGrid, mergeFaces, namesIn, readPeople, withMarks as marked, freshLookName, lookOf, lookText, parseLook, withLook, FILTER_ID, grainAt, hazeColour, boxBlur, curveAt, curvePixel, parseCurve, withCurve, straightCurve, bandWeights, mixPixel, parseMix, withBand, adjusts, fillMasks, keepMasked, fillLayer, fillFileName, FILL_MAX, copyEdits, pasteEdits, copiedWords, readKeywords, typedKeywords, MAX_KEYWORDS, withMarks, newPlaced, placedSize, placeableFile, brushMask, fromSource, heal, pickSource, toSource, unedited, adjustPixel, applyEdits, autoAmounts, blankAdjustment, coverScale, filterOf, histogram, parseEdits, plainGeometry, turnedSize, weightAt, withFilter, writeEdits, describePixels , type Adjustment } from './photo-edit';
+import { averageAround, clipping, neutralBalance, GRID_SIDE, gridMask, skyMask, toGrid, mergeFaces, namesIn, readPeople, withMarks as marked, freshLookName, lookOf, lookText, parseLook, withLook, FILTER_ID, grainAt, hazeColour, boxBlur, curveAt, curvePixel, parseCurve, withCurve, straightCurve, bandWeights, mixPixel, parseMix, withBand, adjusts, fillMasks, keepMasked, fillLayer, fillFileName, FILL_MAX, copyEdits, pasteEdits, copiedWords, readKeywords, typedKeywords, MAX_KEYWORDS, withMarks, newPlaced, placedSize, placeableFile, brushMask, fromSource, heal, pickSource, toSource, unedited, adjustPixel, applyEdits, autoAmounts, blankAdjustment, coverScale, filterOf, histogram, parseEdits, plainGeometry, turnedSize, weightAt, withFilter, writeEdits, describePixels , type Adjustment } from './photo-edit';
 
 describe('photo edits', () => {
   it('read and write adjustments, with defaults and limits', () => {
@@ -433,5 +433,35 @@ describe('found areas: the subject and the sky', () => {
     expect(sky[36 * w + 30]).toBe(0);
     // A picture with no sky at its top has none.
     expect(skyMask(new Uint8ClampedArray(w * h * 4).fill(40), w, h).every((v) => v === 0)).toBe(true);
+  });
+});
+
+describe('white balance and clipping', () => {
+  it('the eyedropper finds the Warmth and Tint that make a picked colour grey', () => {
+    const a = blankAdjustment('a1');
+    for (const [r, g, b] of [[200, 180, 140], [120, 140, 170], [150, 170, 150], [128, 128, 128]] as const) {
+      const { warmth, tint } = neutralBalance(r, g, b, a);
+      const [nr, ng, nb] = adjustPixel(r, g, b, { ...a, warmth, tint });
+      expect(Math.max(nr, ng, nb) - Math.min(nr, ng, nb)).toBeLessThan(2);
+    }
+    expect(neutralBalance(128, 128, 128, a)).toEqual({ warmth: 0, tint: 0 });
+    // Far too blue: as warm as it goes.
+    expect(neutralBalance(0, 0, 255, a).warmth).toBe(100);
+    // The adjustment's own exposure counts: what it brightens is what is balanced.
+    const bright = { ...a, exposure: 50 };
+    const { warmth, tint } = neutralBalance(100, 90, 70, bright);
+    const [nr, ng, nb] = adjustPixel(100, 90, 70, { ...bright, warmth, tint });
+    expect(Math.max(nr, ng, nb) - Math.min(nr, ng, nb)).toBeLessThan(2);
+    expect(averageAround(new Uint8ClampedArray([10, 20, 30, 255, 30, 40, 50, 255]), 2, 1, 0, 0, 1)).toEqual([20, 30, 40]);
+  });
+
+  it('clipping marks blown highlights red and crushed shadows blue, with the share of each', () => {
+    const px = new Uint8ClampedArray([255, 200, 100, 255, 0, 0, 1, 255, 255, 255, 255, 255, 0, 0, 30, 255]);
+    const { overlay, high, low } = clipping(px, 4, 1);
+    expect([high, low]).toEqual([0.5, 0.25]);
+    expect(Array.from(overlay.subarray(0, 4))).toEqual([255, 40, 40, 110]);
+    expect(Array.from(overlay.subarray(8, 12))).toEqual([255, 40, 40, 255]);
+    expect(Array.from(overlay.subarray(4, 8))).toEqual([40, 110, 255, 255]);
+    expect(overlay[15]).toBe(0);
   });
 });
