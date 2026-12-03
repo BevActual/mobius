@@ -75,7 +75,76 @@ pub fn status(dir: &Path) -> Value {
             json!({ "status": l[..2].trim(), "path": l[3..].trim_matches('"'), "staged": x != b' ' && x != b'?', "unstaged": y != b' ' })
         })
         .collect();
-    json!({ "repo": true, "branch": branch, "changes": changes, "ahead": ahead })
+    json!({ "repo": true, "branch": branch, "changes": changes, "ahead": ahead, "doing": doing(dir) })
+}
+
+/// What git is in the middle of, when it is: a merge, a rebase, a cherry-pick or a revert, with what it brings in.
+/// Null when nothing is going on.
+fn doing(dir: &Path) -> Value {
+    let g = dir.join(".git");
+    let read = |name: &str| std::fs::read_to_string(g.join(name)).ok().map(|t| t.trim().to_owned());
+    if g.join("MERGE_HEAD").is_file() {
+        // `Merge branch 'feature'` (or `... into main`), else the commit merged.
+        let msg = read("MERGE_MSG").unwrap_or_default();
+        let from = msg.lines().next().and_then(|l| l.split('\'').nth(1)).map(str::to_owned).or_else(|| read("MERGE_HEAD").map(|h| h.chars().take(7).collect()));
+        return json!({ "kind": "merge", "from": from });
+    }
+    for folder in ["rebase-merge", "rebase-apply"] {
+        if g.join(folder).is_dir() {
+            let onto = read(&format!("{folder}/onto")).map(|h| h.chars().take(7).collect::<String>());
+            return json!({ "kind": "rebase", "from": onto });
+        }
+    }
+    if g.join("CHERRY_PICK_HEAD").is_file() {
+        return json!({ "kind": "cherry-pick", "from": read("CHERRY_PICK_HEAD").map(|h| h.chars().take(7).collect::<String>()) });
+    }
+    if g.join("REVERT_HEAD").is_file() {
+        return json!({ "kind": "revert", "from": read("REVERT_HEAD").map(|h| h.chars().take(7).collect::<String>()) });
+    }
+    Value::Null
+}
+
+/// The files git has in conflict now.
+fn conflicted(dir: &Path) -> Vec<String> {
+    git(dir, &["diff", "--name-only", "--diff-filter=U"], QUICK).unwrap_or_default().lines().filter(|l| !l.is_empty()).map(str::to_owned).collect()
+}
+
+/// Merges a branch into the current one. When files conflict the merge stays open (`conflicts` says how many) for the
+/// person to settle each, then finish or abort it.
+pub fn merge(dir: &Path, name: &str) -> Result<Value, String> {
+    if !dir.join(".git").exists() {
+        return Err("This project is not a git repository.".into());
+    }
+    let name = name.trim();
+    branch_ok(dir, name)?;
+    match git(dir, &["merge", "--no-edit", name], QUICK) {
+        Ok(_) => Ok(json!({ "ok": true, "conflicts": 0 })),
+        Err(_) if !doing(dir).is_null() => Ok(json!({ "ok": true, "conflicts": conflicted(dir).len() })),
+        Err(e) => Err(e.lines().find(|l| !l.trim().is_empty() && !l.starts_with("hint:")).unwrap_or("Git would not merge.").trim_start_matches("error: ").trim_start_matches("fatal: ").to_owned()),
+    }
+}
+
+/// Finishes what git is in the middle of, once no file is in conflict: the merge's commit, or the rebase or
+/// cherry-pick carried on, with git's own message.
+pub fn finish(dir: &Path) -> Result<Value, String> {
+    let kind = doing(dir)["kind"].as_str().map(str::to_owned).ok_or("Nothing is being merged.")?;
+    let left = conflicted(dir);
+    if !left.is_empty() {
+        return Err(format!("{} still in conflict: settle {} first, then stage {}.", if left.len() == 1 { format!("{} is", left[0]) } else { format!("{} files are", left.len()) }, if left.len() == 1 { "it" } else { "each" }, if left.len() == 1 { "it" } else { "them" }));
+    }
+    let said = match kind.as_str() {
+        "merge" => git(dir, &["commit", "--no-edit"], QUICK),
+        other => git(dir, &["-c", "core.editor=true", other, "--continue"], QUICK),
+    };
+    said.map_err(|e| e.lines().find(|l| !l.trim().is_empty() && !l.starts_with("hint:")).unwrap_or("Git would not finish.").trim_start_matches("error: ").trim_start_matches("fatal: ").to_owned())?;
+    Ok(json!({ "ok": true, "doing": doing(dir) }))
+}
+
+/// Gives up what git is in the middle of: the files go back to how they were before it started.
+pub fn abort(dir: &Path) -> Result<Value, String> {
+    let kind = doing(dir)["kind"].as_str().map(str::to_owned).ok_or("Nothing is being merged.")?;
+    git(dir, &[kind.as_str(), "--abort"], QUICK)?;
+    Ok(json!({ "ok": true }))
 }
 
 /// `## main...origin/main [ahead 2, behind 1]`, `## main`, `## No commits yet on main` or `## HEAD (no branch)`:
@@ -438,6 +507,43 @@ mod tests {
         for bad in [&["../x"][..], &["-A"], &[".git/config"], &[]] {
             assert!(stage(d, bad, true).is_err(), "{bad:?}");
         }
+    }
+
+    #[test]
+    fn a_merge_that_conflicts_stays_open_until_each_file_is_settled_then_finishes_or_aborts() {
+        let dir = tempfile::tempdir().unwrap();
+        let d = dir.path();
+        if git(d, &["init", "-q", "-b", "main"], QUICK).is_err() {
+            return;
+        }
+        let _ = git(d, &["config", "user.email", "test@example.com"], QUICK);
+        let _ = git(d, &["config", "user.name", "Test"], QUICK);
+        std::fs::write(d.join("a.txt"), "one\n").unwrap();
+        commit(d, "First").unwrap();
+        switch(d, "other", true).unwrap();
+        std::fs::write(d.join("a.txt"), "theirs\n").unwrap();
+        commit(d, "Theirs").unwrap();
+        switch(d, "main", false).unwrap();
+        std::fs::write(d.join("a.txt"), "mine\n").unwrap();
+        commit(d, "Mine").unwrap();
+        assert!(status(d)["doing"].is_null());
+        assert_eq!(merge(d, "other").unwrap()["conflicts"], 1);
+        assert_eq!(status(d)["doing"], json!({ "kind": "merge", "from": "other" }));
+        assert!(std::fs::read_to_string(d.join("a.txt")).unwrap().contains("<<<<<<<"));
+        assert!(finish(d).unwrap_err().contains("a.txt is still in conflict"));
+        // Abort puts everything back as it was.
+        abort(d).unwrap();
+        assert!(status(d)["doing"].is_null());
+        assert_eq!(std::fs::read_to_string(d.join("a.txt")).unwrap(), "mine\n");
+        // Again, settled this time: the file written and staged, then the merge's commit.
+        merge(d, "other").unwrap();
+        std::fs::write(d.join("a.txt"), "mine\ntheirs\n").unwrap();
+        stage(d, &["a.txt"], true).unwrap();
+        finish(d).unwrap();
+        assert!(status(d)["doing"].is_null());
+        assert!(git(d, &["log", "-1", "--format=%s"], QUICK).unwrap().starts_with("Merge branch 'other'"));
+        assert!(finish(d).is_err() && abort(d).is_err(), "nothing going on");
+        assert!(merge(d, "-x").is_err());
     }
 
     #[test]

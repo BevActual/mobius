@@ -8,7 +8,7 @@ import { onCommand, sendCommand } from './commands';
 import { KEPT_EVENT, keepTurn, keptTurns, turnId } from './ReviewStrip';
 import { readBefore } from './readBefore';
 import { IS_MAC, cursorAt, deletePair, findAll, indentLines, keyLabel, langName, lineStart, newLine, rankFiles, toggleComment, typePair, type Edit } from './code-edit';
-import { applyGroups, changeGroups, codeOutline, gitMarks, highlight, langOf, lineDiff, sideBySide, testLineKind, testsGlance, type DiffRow, type GitMark, type Lang } from './code-view';
+import { applyGroups, changeGroups, codeOutline, conflictParts, gitMark, gitMarks, settleConflict, highlight, langOf, lineDiff, sideBySide, testLineKind, testsGlance, type DiffRow, type GitMark, type Lang } from './code-view';
 import { RowMark } from './RowMark';
 import type { CodeState, CodeTests } from './useCode';
 import { useLanguage, type LanguageState } from './code-lsp';
@@ -177,6 +177,8 @@ function GitBar({ code, onReview }: { code: CodeState; onReview?: (prompt: strin
   const [list, setList] = useState<CodeBranch[]>([]);
   /** The changed file whose Discard is waiting for a yes. */
   const [confirm, setConfirm] = useState<string | null>(null);
+  /** Abort of a merge, waiting for a yes. */
+  const [aborting, setAborting] = useState(false);
   const repo = code.git.repo;
   const openBranches = useCallback(async (name: string | null = null) => {
     setPicking(true);
@@ -195,7 +197,7 @@ function GitBar({ code, onReview }: { code: CodeState; onReview?: (prompt: strin
     return () => window.removeEventListener(START_BRANCH_EVENT, take);
   }, [repo, openBranches]);
   if (!code.git.repo) return null;
-  const { branch, changes, ahead } = code.git;
+  const { branch, changes, ahead, doing } = code.git;
   const switchTo = async (name: string, create: boolean) => {
     const project = code.project;
     if (!project || !window.mobius.code?.switchBranch) return;
@@ -214,6 +216,31 @@ function GitBar({ code, onReview }: { code: CodeState; onReview?: (prompt: strin
     const done = await window.mobius.code.discard(project, path).catch(() => null);
     if (!done || isNotesFailure(done)) { code.setMessage(done?.message ?? 'That file could not be put back.'); return; }
     await code.refresh();
+  };
+  /** Merges a branch into this one; with conflicts the merge stays open to settle, as the banner says. */
+  const mergeIn = async (name: string) => {
+    const project = code.project;
+    if (!project || !window.mobius.code?.merge) return;
+    setBusy(true);
+    const done = await window.mobius.code.merge(project, name).catch(() => null);
+    setBusy(false);
+    if (!done || isNotesFailure(done)) { code.setMessage(done?.message ?? 'Git would not merge.'); return; }
+    setPicking(false);
+    code.setMessage(done.conflicts > 0 ? `${done.conflicts === 1 ? 'One file conflicts' : `${done.conflicts} files conflict`}: settle each, then Finish merge.` : `Merged ${name}.`);
+    await code.reload();
+  };
+  /** Finishes the merge (or rebase, cherry-pick), or gives it up. */
+  const settleMerge = async (how: 'finish' | 'abort') => {
+    const project = code.project;
+    const api = window.mobius.code;
+    setAborting(false);
+    if (!project || !api?.mergeFinish || !api.mergeAbort) return;
+    setBusy(true);
+    const done = await (how === 'finish' ? api.mergeFinish(project) : api.mergeAbort(project)).catch(() => null);
+    setBusy(false);
+    if (!done || isNotesFailure(done)) { code.setMessage(done?.message ?? 'Git would not do that.'); return; }
+    code.setMessage('');
+    await code.reload();
   };
   /** Stages files for the next commit, or takes them out of it; nothing else changes. */
   const stage = async (paths: string[], on: boolean) => {
@@ -248,7 +275,8 @@ function GitBar({ code, onReview }: { code: CodeState; onReview?: (prompt: strin
     onReview(prompt, item);
   };
   const status = `${changes.length === 0 ? 'Nothing to commit' : stagedMarks.length > 0 ? `${stagedMarks.length} of ${changes.length} staged` : changes.length === 1 ? '1 change' : `${changes.length} changes`}${ahead ? ` · ${ahead} to push` : ''}`;
-  const open = (path: string) => { void code.openFile(path); askCompare(path); };
+  // A file in conflict opens to its conflicts; another changed file opens in Compare.
+  const open = (path: string, mark?: GitMark) => { void code.openFile(path); if (mark?.letter !== 'C') askCompare(path); };
   const stageButton = (path: string, on: boolean) => (
     <button type="button" className="code-git-stage" aria-label={`${on ? 'Stage' : 'Unstage'} ${path}`} title={on ? 'Stage: put this file in the next commit as it is now' : 'Unstage: leave this file out of the next commit'} onClick={() => void stage([path], on)}>
       <svg viewBox="0 0 20 20" aria-hidden="true">{on ? <path d="M10 5v10M5 10h10" /> : <path d="M5 10h10" />}</svg>
@@ -263,6 +291,27 @@ function GitBar({ code, onReview }: { code: CodeState; onReview?: (prompt: strin
           <Button kind="quiet" disabled={busy} onClick={() => { setBusy(true); void code.push().finally(() => setBusy(false)); }}>Push</Button>
         </div>
       </div>
+      {doing && (() => {
+        const verb = { merge: 'Merging', rebase: 'Rebasing onto', 'cherry-pick': 'Picking', revert: 'Reverting' }[doing.kind];
+        const left = changes.filter((c) => gitMark(c.status).letter === 'C').length;
+        return (
+          <div className="code-git-doing" role="group" aria-label={`${verb} ${doing.from ?? ''}`.trim()}>
+            <span className="code-git-doing-text">{verb} {doing.from ?? 'a commit'}{left > 0 ? ` · ${left} in conflict` : ' · ready to finish'}</span>
+            {aborting ? (
+              <>
+                <span className="code-git-where">Put everything back as before?</span>
+                <button type="button" className="btn code-git-yes" autoFocus onClick={() => void settleMerge('abort')}>Abort</button>
+                <button type="button" className="btn" onClick={() => setAborting(false)}>Keep going</button>
+              </>
+            ) : (
+              <>
+                <Button kind={left > 0 ? 'quiet' : 'primary'} disabled={busy || left > 0} title={left > 0 ? 'Settle and stage each file in conflict first' : 'Make the merge\'s commit'} onClick={() => void settleMerge('finish')}>Finish {doing.kind === 'merge' ? 'merge' : doing.kind}</Button>
+                <Button kind="quiet" disabled={busy} onClick={() => setAborting(true)}>Abort</Button>
+              </>
+            )}
+          </div>
+        );
+      })()}
       <div className="code-git-head">
         <button type="button" className="code-git-branch" aria-expanded={picking} aria-label={`Branch: ${branch || 'none'}. Switch or start a branch`} title="Switch branch, or start a new one from here" onClick={() => (picking ? setPicking(false) : void openBranches())}><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="6" cy="4.5" r="1.8" /><circle cx="6" cy="15.5" r="1.8" /><circle cx="14" cy="7" r="1.8" /><path d="M6 6.3v7.4M14 8.8c0 3-3 3.2-8 4.9" /></svg><span>{branch || 'no branch'}</span><svg className="code-git-caret" viewBox="0 0 20 20" aria-hidden="true"><path d="m6 8 4 4 4-4" /></svg></button>
         <span className="code-git-count" role="status">{status}</span>
@@ -279,11 +328,14 @@ function GitBar({ code, onReview }: { code: CodeState; onReview?: (prompt: strin
           )}
           <ul className="ui-side-list" aria-label="Switch to">
             {list.map((b) => (
-              <li key={b.name}>
+              <li key={b.name} className="code-git-row">
                 <button type="button" className="list-row code-git-change" aria-current={b.current || undefined} disabled={busy} onClick={() => (b.current ? setPicking(false) : void switchTo(b.name, false))}>
                   <span className="code-git-name">{b.name}</span>
                   {b.current && <span className="code-git-where">current</span>}
                 </button>
+                {!b.current && window.mobius.code?.merge && !doing && (
+                  <button type="button" className="code-git-merge" disabled={busy} aria-label={`Merge ${b.name} into ${branch || 'this branch'}`} title={`Merge ${b.name} into ${branch || 'this branch'}`} onClick={() => void mergeIn(b.name)}>Merge</button>
+                )}
               </li>
             ))}
           </ul>
@@ -304,7 +356,7 @@ function GitBar({ code, onReview }: { code: CodeState; onReview?: (prompt: strin
               const where = path.includes('/') ? path.slice(0, path.length - name.length - 1) : '';
               return (
                 <li key={path} className="code-git-row" data-staged="">
-                  <button type="button" className="list-row code-git-change" aria-label={`${path}, ${mark.label.toLowerCase()}, staged`} disabled={mark.letter === 'D'} title={path} onClick={() => open(path)}>
+                  <button type="button" className="list-row code-git-change" aria-label={`${path}, ${mark.label.toLowerCase()}, staged`} disabled={mark.letter === 'D'} title={path} onClick={() => open(path, mark)}>
                     <span className="code-git-name">{name}</span>
                     {where && <span className="code-git-where">{where}</span>}
                     <GitLetter mark={mark} />
@@ -332,7 +384,7 @@ function GitBar({ code, onReview }: { code: CodeState; onReview?: (prompt: strin
                   </div>
                 ) : (
                   <>
-                    <button type="button" className="list-row code-git-change" aria-label={`${path}, ${mark.label.toLowerCase()}`} disabled={mark.letter === 'D'} title={path} onClick={() => open(path)}>
+                    <button type="button" className="list-row code-git-change" aria-label={`${path}, ${mark.label.toLowerCase()}`} disabled={mark.letter === 'D'} title={path} onClick={() => open(path, mark)}>
                       <span className="code-git-name">{name}</span>
                       {where && <span className="code-git-where">{where}</span>}
                       <GitLetter mark={mark} />
@@ -357,6 +409,43 @@ function GitBar({ code, onReview }: { code: CodeState; onReview?: (prompt: strin
         </button>
       )}
     </section>
+  );
+}
+
+/**
+ * A file git left in conflict: each conflict with its two sides, this branch's and the one coming in, and Keep this /
+ * Keep incoming / Keep both. Each choice saves the file; once none is left, Mark as settled stages it for the merge.
+ */
+function Conflicts({ text, lang, incoming, onWrite, onSettled, onEdit }: { text: string; lang: Lang; incoming: string; onWrite: (text: string) => void; onSettled: () => void; onEdit: () => void }) {
+  const parts = useMemo(() => conflictParts(text), [text]);
+  const total = parts?.filter((p) => p.kind === 'conflict').length ?? 0;
+  let n = -1;
+  return (
+    <div className="code-conflicts" role="region" aria-label="Conflicts" tabIndex={-1} onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); onEdit(); } }}>
+      <div className="code-conflicts-bar" role="status">
+        {total > 0 ? <span>{total === 1 ? 'One conflict' : `${total} conflicts`} with {incoming}: choose what stays in each</span> : <span>No conflicts left in this file</span>}
+        {total === 0 && <Button kind="primary" onClick={onSettled}>Mark as settled</Button>}
+        <Button kind="quiet" title="Edit the file as text, markers and all (Esc)" onClick={onEdit}>Edit as text</Button>
+      </div>
+      {parts?.map((p, i) => {
+        if (p.kind === 'text') return <div key={i} className="code-conflicts-text">{p.lines.map((l, k) => <div key={k} className="code-conflicts-line"><Line text={l} lang={lang} /></div>)}</div>;
+        n += 1;
+        const at = n;
+        return (
+          <div key={i} className="code-conflict" role="group" aria-label={`Conflict ${at + 1} of ${total}`}>
+            <div className="code-conflict-side" data-side="ours">
+              <div className="code-conflict-head"><span>This branch{p.oursName && p.oursName !== 'HEAD' ? ` (${p.oursName})` : ''}</span><button type="button" className="review-btn" onClick={() => onWrite(settleConflict(parts, at, 'ours'))}>Keep this</button></div>
+              {p.ours.map((l, k) => <div key={k} className="code-conflicts-line"><Line text={l} lang={lang} /></div>)}
+            </div>
+            <div className="code-conflict-side" data-side="theirs">
+              <div className="code-conflict-head"><span>Incoming{p.theirsName ? ` (${p.theirsName})` : ''}</span><button type="button" className="review-btn" onClick={() => onWrite(settleConflict(parts, at, 'theirs'))}>Keep incoming</button></div>
+              {p.theirs.map((l, k) => <div key={k} className="code-conflicts-line"><Line text={l} lang={lang} /></div>)}
+            </div>
+            <div className="code-conflict-both"><button type="button" className="review-btn" onClick={() => onWrite(settleConflict(parts, at, 'both'))}>Keep both</button></div>
+          </div>
+        );
+      })}
+    </div>
   );
 }
 
@@ -682,6 +771,21 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
   useEffect(() => { setBar(null); }, [code.open?.path]);
   // Compare: the open file beside the last commit's. Opened from Changes, or with Compare on the file's bar.
   const [compare, setCompare] = useState(false);
+  /** A file in conflict shows its conflicts to settle, until Edit as text. */
+  const [rawConflict, setRawConflict] = useState(false);
+  useEffect(() => { setRawConflict(false); }, [code.open?.path]);
+  const openMark = code.open && code.git.repo ? code.git.changes.find((c) => c.path === code.open!.path) : undefined;
+  const inConflict = openMark !== undefined && gitMark(openMark.status).letter === 'C';
+  /** Stages the open file once its conflicts are settled: git takes it as resolved. */
+  const markSettled = async () => {
+    const project = code.project;
+    const path = code.open?.path;
+    if (!project || !path || !window.mobius.code?.stage) return;
+    if (code.dirty) await code.save();
+    const done = await window.mobius.code.stage(project, [path]).catch(() => null);
+    if (!done || isNotesFailure(done)) { code.setMessage(done?.message ?? 'Git would not take the file.'); return; }
+    await code.reload();
+  };
   useEffect(() => {
     const take = () => { if (comparePath !== null && comparePath === code.open?.path) { comparePath = null; setCompare(true); } };
     setCompare(false);
@@ -853,6 +957,8 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
               <p className="note-empty">This file is {code.open.why ?? 'not shown'}.</p>
             ) : showSuggestion && rows ? (
               <Suggestion rows={rows} lang={lang} endsWithNewline={code.open.text.endsWith('\n')} onWrite={(t) => void code.write(t)} onKeepAll={() => void keepAll()} onDiscardAll={() => void discardAll()} {...(review ? { conversation: review.conversation } : {})} />
+            ) : inConflict && !rawConflict ? (
+              <Conflicts text={code.draft} lang={lang} incoming={code.git.repo && code.git.doing?.from ? code.git.doing.from : 'the incoming change'} onWrite={(t) => void code.save(t)} onSettled={() => void markSettled()} onEdit={() => setRawConflict(true)} />
             ) : compare && base !== undefined ? (
               <Compare before={base} after={code.draft} lang={lang} onPutBack={(t) => void code.save(t)} onEdit={() => setCompare(false)} />
             ) : (

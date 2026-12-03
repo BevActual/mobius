@@ -387,3 +387,21 @@
 .code-side .code-git-row:hover .code-git-stage, .code-side .code-git-stage:focus-visible { opacity: 1; }
 .code-side .code-git-stage:hover { color: var(--ink); }
 .code-side .code-git-row:has(.code-git-stage) .code-git-discard { right: 52px; }
+
+/* Merges: the banner while git is in the middle of one, Merge on a branch, and a file's conflicts to settle. */
+.code-side .code-git-doing { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2); margin: 0 var(--sp-2) var(--sp-2); padding: var(--sp-2); border-radius: var(--radius-small); background: color-mix(in srgb, var(--c-amber) 10%, transparent); font-size: var(--fs-sm); }
+.code-side .code-git-doing-text { flex: 1 1 100%; color: var(--ink); }
+.code-side .code-git-merge { position: absolute; right: var(--sp-2); top: 50%; transform: translateY(-50%); padding: 0 var(--sp-2); height: 22px; border: 0; border-radius: var(--radius-small); background: var(--raised); color: var(--muted); font: inherit; font-size: var(--fs-xs); cursor: pointer; opacity: 0; transition: opacity var(--dur-fast); }
+.code-side .code-git-row:hover .code-git-merge, .code-side .code-git-merge:focus-visible { opacity: 1; }
+.code-side .code-git-merge:hover { color: var(--ink); }
+.code-page .code-conflicts { flex: 1; min-height: 0; overflow: auto; padding: 0 0 var(--sp-6); font: var(--code-font); outline: none; }
+.code-page .code-conflicts-bar { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-1) var(--sp-2) var(--sp-1) var(--sp-3); background: var(--code-bg); border-bottom: var(--hairline-w) solid var(--line); font: var(--fs-sm)/var(--lh-tight) var(--font); color: var(--muted); }
+.code-page .code-conflicts-bar > span { flex: 1; }
+.code-page .code-conflicts-text, .code-page .code-conflict { padding-left: 56px; }
+.code-page .code-conflicts-line { white-space: pre-wrap; overflow-wrap: anywhere; min-height: 1lh; }
+.code-page .code-conflict { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--sp-2); margin: var(--sp-2) var(--sp-3) var(--sp-2) 0; }
+.code-page .code-conflict-side { border-radius: var(--radius-small); padding: 0 var(--sp-2) var(--sp-2); }
+.code-page .code-conflict-side[data-side="ours"] { background: var(--success-wash); box-shadow: inset 3px 0 0 var(--success); }
+.code-page .code-conflict-side[data-side="theirs"] { background: color-mix(in srgb, var(--c-blue) 10%, transparent); box-shadow: inset 3px 0 0 var(--c-blue); }
+.code-page .code-conflict-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); padding: var(--sp-1) 0; font: var(--fs-xs)/var(--lh-tight) var(--font); color: var(--muted); }
+.code-page .code-conflict-both { grid-column: 1 / -1; display: flex; justify-content: center; font-family: var(--font); }
