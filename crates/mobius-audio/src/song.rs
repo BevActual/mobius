@@ -356,11 +356,15 @@ pub struct Pad {
     /// Its choke group, 1 to 16 (Live 12 manual, 25.6: a pad in a group silences the others in it when it plays); 0 none.
     #[serde(default)]
     pub choke: u8,
+    /// Its own effects (Live 12 manual, 25.6: each Drum Rack pad holds a chain), as a track's `fx`: what it plays goes
+    /// through them before the track's.
+    #[serde(default)]
+    pub fx: Vec<serde_json::Value>,
 }
 
 impl Default for Pad {
     fn default() -> Pad {
-        Pad { tune: 0.0, decay: 1.0, level: 1.0, pan: 0.0, sample: None, synth: None, choke: 0 }
+        Pad { tune: 0.0, decay: 1.0, level: 1.0, pan: 0.0, sample: None, synth: None, choke: 0, fx: Vec::new() }
     }
 }
 

@@ -77,6 +77,11 @@ Your pictures, with edits you can always take back.
   **Export**. The picture's name, size and edits show along the foot of the page.
 - **Recently Deleted** keeps deleted photos, with their edits, until you empty it; right-click one to put it back in
   its album. Deleting an album moves its photos there.
+- **Make a copy** (right-click a picture, the **⋯** menu of an open photo, or **Ctrl+'**) gives a photo a second
+  version, as Lightroom's virtual copy: the same picture with edits of its own, starting as the photo's are now. It sits
+  beside the photo marked **Copy 1**, **Copy 2** and so on, and takes no room, since only its edits are kept. A copy goes
+  with its photo when the photo is renamed, moved or deleted; a copy deleted on its own waits in Recently Deleted as a
+  photo of its own.
 - **Adjust** (exposure, highlights, shadows, contrast, saturation, warmth and more), **Filters** and **Crop** (turn,
   flip, straighten) sit in the **Adjust** panel in the
   [inspector](../getting-started/tour.md#the-inspector), open from the start. An adjustment can apply to all of the

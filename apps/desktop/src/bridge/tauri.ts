@@ -502,6 +502,7 @@ export function createTauriBridge(): MobiusBridge {
       export: (path, data, ext) => call('photos', 'export', [path, data, ext ?? null], () => ({ ok: false as const, message: 'Photo is not available.' })),
       rename: (path, name) => call('photos', 'rename', [path, name], () => ({ ok: false as const, message: 'Photo is not available.' })),
       move: (path, album) => call('photos', 'move', [path, album], () => ({ ok: false as const, message: 'Photo is not available.' })),
+      duplicate: (path) => call('photos', 'duplicate', [path], () => ({ ok: false as const, message: 'Photo is not available.' })),
       delete: (path) => call('photos', 'delete', [path], () => ({ ok: false as const, message: 'Photo is not available.' })),
       deleted: () => call('photos', 'deleted', [], () => []),
       readDeleted: (path) => call('photos', 'readDeleted', [path], () => ({ ok: false as const, message: 'Photo is not available.' })),
