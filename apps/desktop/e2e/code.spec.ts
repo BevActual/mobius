@@ -1131,7 +1131,7 @@ test('Extensions: snippets from an Open VSX extension complete in a file with no
     await found.getByRole('button', { name: 'Install Lua Pieces' }).click();
     await expect(found).toContainText('Installed');
     // What it brings now, and what waits for a later round.
-    await expect(tools.getByRole('list', { name: 'Installed extensions' })).toContainText('1 snippet for lua; 1 piece for later (colours and themes)');
+    await expect(tools.getByRole('list', { name: 'Installed extensions' })).toContainText('1 snippet for lua; 1 piece for later (colours by language)');
     await shell().keyboard.press('Control+p');
     await shell().getByRole('combobox', { name: 'File to open' }).fill('deploy.lua');
     await shell().keyboard.press('Enter');

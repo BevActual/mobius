@@ -265,9 +265,9 @@ fn summary(e: &Installed) -> String {
         let what = if count == 1 { "1 snippet".to_owned() } else { format!("{count} snippets") };
         parts.push(if langs.is_empty() { what } else { format!("{what} for {}", langs.join(", ")) });
     }
-    let later = e.grammars + e.themes;
+    let later = e.grammars;
     if later > 0 {
-        parts.push(format!("{} for later (colours and themes)", if later == 1 { "1 piece".to_owned() } else { format!("{later} pieces") }));
+        parts.push(format!("{} for later (colours by language)", if later == 1 { "1 piece".to_owned() } else { format!("{later} pieces") }));
     }
     if parts.is_empty() {
         "Nothing Code can use yet".to_owned()
@@ -520,7 +520,7 @@ mod tests {
         assert!(ext.install("../etc").is_err());
         let installed = ext.install("acme.lua").unwrap();
         assert_eq!((installed.name.as_str(), installed.grammars), ("Lua Pieces", 1));
-        assert_eq!(ext.overview()[0]["summary"], "1 snippet for lua; 1 piece for later (colours and themes)");
+        assert_eq!(ext.overview()[0]["summary"], "1 snippet for lua; 1 piece for later (colours by language)");
         // The language's own ending, and one only the extension claims.
         for file in ["a.lua", "b.rockspec"] {
             let items = ext.completions(file);

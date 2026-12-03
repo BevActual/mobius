@@ -1499,7 +1499,7 @@ function ExtensionsSection({ installed, onChanged }: { installed: CodeExtension[
   return (
     <>
       <h3 className="code-debug-title">Extensions</h3>
-      <p className="code-debug-note">From Open VSX. Code takes an extension&apos;s snippets and the file types it names; none of its code runs. Colours and themes come later.</p>
+      <p className="code-debug-note">From Open VSX. Code takes an extension&apos;s snippets and the file types it names; none of its code runs. Colours by language come later; Code keeps Mobius&apos;s own themes.</p>
       {installed.length > 0 && (
         <ul className="code-debug-list" aria-label="Installed extensions">
           {installed.map((x) => (
