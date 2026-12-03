@@ -3197,7 +3197,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
     const next = saveOwnTemplate(ownTemplates, name, song);
     if (next === 'too big') { setExported({ text: 'This song is too big to keep as a template.', kind: 'note' }); return; }
     keepTemplates(next);
-    setExported({ text: `Saved “${name.slice(0, 60)}” as a template. New songs offer it.`, kind: 'done' });
+    setExported({ text: `Saved “${name.slice(0, 60)}” as a template. New songs offer it.`, kind: 'note' });
   };
   const format = EXPORT_FORMATS.find((f) => f.id === exportFormat)!;
   const exportEntries: MenuEntry[] = [
