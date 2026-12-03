@@ -310,7 +310,7 @@ export interface CodeCommit { id: string; when: number; author: string; subject:
 export interface CodeTestRun { ok: true; passed: boolean; code: number | null; output: string; seconds: number; timedOut: boolean; /** Stopped by the person's Stop. */ stopped?: boolean }
 export interface CodeProcess { id: number; command: string; by: 'person' | 'assistant'; started: number; running: boolean; code: number | null; output: string }
 /** A change's `staged`: some of it is in the next commit; `unstaged`: some of it is not yet (both, when partly staged). */
-export type CodeGit = { repo: false } | { repo: true; branch: string; changes: { status: string; path: string; staged?: boolean; unstaged?: boolean }[]; ahead: number | null };
+export type CodeGit = { repo: false } | { repo: true; branch: string; changes: { status: string; path: string; staged?: boolean; unstaged?: boolean }[]; ahead: number | null; /** What git is in the middle of, and what it brings in (a branch, or a commit's short id). */ doing?: { kind: 'merge' | 'rebase' | 'cherry-pick' | 'revert'; from: string | null } | null };
 export interface CodeChanged { project: string | null; path: string | null; by: 'person' | 'assistant' | 'another app' | 'undo' }
 /** A problem a language server found, at lines and UTF-16 columns (as JavaScript counts them). */
 export interface CodeProblem { line: number; character: number; endLine: number; endCharacter: number; severity: 'error' | 'warning' | 'info' | 'hint'; message: string; source?: string | null; code?: string | number | null }
@@ -1312,6 +1312,11 @@ export interface MobiusBridge {
     showCommit?(project: string, id: string): Promise<{ id: string; message: string; files: { path: string; added: number | null; removed: number | null }[] } | NotesFailure>;
     /** Puts a file back as the last commit has it (a new file is removed). */
     discard?(project: string, path: string): Promise<{ ok: true; path: string } | NotesFailure>;
+    /** Merges a branch into the current one; with conflicts the merge stays open (`conflicts` files) to settle. */
+    merge?(project: string, branch: string): Promise<{ ok: true; conflicts: number } | NotesFailure>;
+    /** Finishes the merge (or rebase, cherry-pick) once nothing is in conflict, or gives it up. */
+    mergeFinish?(project: string): Promise<{ ok: true } | NotesFailure>;
+    mergeAbort?(project: string): Promise<{ ok: true } | NotesFailure>;
     /** Stages files for the next commit, as they are now; a commit then takes only what is staged. */
     stage?(project: string, paths: string[]): Promise<{ ok: true } | NotesFailure>;
     /** Takes files out of the next commit again; the files stay as they are. */
