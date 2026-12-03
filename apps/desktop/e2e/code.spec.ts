@@ -1083,3 +1083,33 @@ test('a JavaScript program is debugged in Node: it stops in another file\'s brea
   await expect(console_.getByLabel('Program output')).toContainText('shares 7');
   await expect(console_.getByLabel('Program output')).toContainText('The program ended with code 0');
 });
+
+test('Language tools: a language server the person adds for a file ending brings its smarts, and can be taken away', async () => {
+  fs.writeFileSync(path.join(project, 'build.lua'), 'local total = 1\n-- TODO tidy\n');
+  await start();
+  await shell().getByRole('menubar', { name: 'Menus' }).getByRole('menuitem', { name: 'View', exact: true }).click();
+  await shell().getByRole('menuitemcheckbox', { name: 'Language tools' }).click();
+  const tools = shell().getByRole('region', { name: 'Language tools' });
+  // What Code uses for the languages it knows, found on this computer or not.
+  await expect(tools.getByRole('list', { name: 'Language servers' })).toContainText('TypeScript and JavaScript');
+  await expect(tools.getByRole('list', { name: 'Debuggers' })).toContainText('JavaScript and TypeScript .js .mjs .tsUses node');
+  // A stand-in server, named for .lua files with its command as a person would type it.
+  const fake = path.resolve(import.meta.dirname, 'fixtures', 'fake-language-server.js');
+  await tools.getByRole('button', { name: 'Add a language server…' }).click();
+  const form = tools.getByRole('form', { name: 'Add a language server' });
+  await form.getByRole('textbox', { name: 'Name', exact: true }).fill('Lua');
+  await form.getByRole('textbox', { name: 'File endings' }).fill('.lua');
+  await form.getByRole('textbox', { name: 'Command' }).fill(`"${process.execPath}" "${fake}"`);
+  await form.getByRole('button', { name: 'Add' }).click();
+  await expect(tools.getByRole('list', { name: 'Your own tools' })).toContainText('Lua');
+  expect(JSON.parse(fs.readFileSync(path.join(userData, 'code-tools.json'), 'utf8'))[0]).toMatchObject({ kind: 'server', name: 'Lua', extensions: ['lua'] });
+  await shell().keyboard.press('Control+p');
+  await shell().getByRole('combobox', { name: 'File to open' }).fill('build.lua');
+  await shell().keyboard.press('Enter');
+  await expect(shell().getByRole('textbox', { name: 'Contents of build.lua' })).toBeVisible();
+  // The stand-in finds the TODO: the server runs for .lua files now.
+  await expect(shell().locator('.ed-problem')).toHaveCount(1, { timeout: 15_000 });
+  await tools.getByRole('button', { name: 'Remove Lua' }).click();
+  await expect(tools.getByText('None yet')).toBeVisible();
+  expect(JSON.parse(fs.readFileSync(path.join(userData, 'code-tools.json'), 'utf8'))).toEqual([]);
+});

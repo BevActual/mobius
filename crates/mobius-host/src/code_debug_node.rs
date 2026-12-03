@@ -325,8 +325,8 @@ impl Live for NodeSession {
     fn live(&self) -> bool {
         self.alive.load(Ordering::SeqCst) && !self.ended.load(Ordering::SeqCst)
     }
-    fn name(&self) -> &'static str {
-        "node"
+    fn name(&self) -> String {
+        "node".into()
     }
     fn set_breakpoints(&self, file: &str, lines: &Value) -> Result<Value, String> {
         self.breakpoints_in(file, lines)

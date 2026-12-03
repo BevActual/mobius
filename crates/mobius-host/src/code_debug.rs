@@ -29,7 +29,7 @@ const MAX_VARIABLES: usize = 500;
 /// launch.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Adapter {
-    pub name: &'static str,
+    pub name: String,
     program: PathBuf,
     args: Vec<String>,
     launch: Value,
@@ -76,7 +76,14 @@ fn built_program(dir: &Path, file: &str) -> Option<PathBuf> {
 }
 
 /// The debugger for `file`'s program, or what would bring one, in a sentence.
-pub fn adapter_for(dir: &Path, file: &str) -> Result<Adapter, String> {
+pub fn adapter_for(dir: &Path, file: &str, own: Option<&crate::code_tools::Tool>) -> Result<Adapter, String> {
+    // A debugger the person named for this ending comes first (code_tools.rs).
+    if let Some(tool) = own {
+        let mut words = crate::code_tools::words(&tool.command);
+        let first = words.remove(0);
+        let program = crate::code_tools::program_of(dir, &first).ok_or_else(|| format!("{} is not on this computer: {first} was not found", tool.name))?;
+        return Ok(Adapter { name: tool.name.clone(), program, args: words, launch: crate::code_tools::launch_for(tool, dir, file), build: false });
+    }
     let ext = Path::new(file).extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
     match ext.as_str() {
         "py" => {
@@ -89,7 +96,7 @@ pub fn adapter_for(dir: &Path, file: &str) -> Result<Adapter, String> {
                 "name": "Mobius", "type": "python", "request": "launch", "program": dir.join(file), "cwd": dir,
                 "console": "internalConsole", "redirectOutput": true, "justMyCode": true,
             });
-            Ok(Adapter { name: "debugpy", program: python, args: vec!["-m".into(), "debugpy.adapter".into()], launch, build: false })
+            Ok(Adapter { name: "debugpy".into(), program: python, args: vec!["-m".into(), "debugpy.adapter".into()], launch, build: false })
         }
         "rs" | "c" | "h" | "cc" | "cpp" | "cxx" | "hpp" => {
             let (name, program, args) = if let Some(p) = find_program(dir, "lldb-dap").or_else(|| find_program(dir, "lldb-vscode")) {
@@ -107,7 +114,7 @@ pub fn adapter_for(dir: &Path, file: &str) -> Result<Adapter, String> {
                 let stem = Path::new(file).file_stem().and_then(|s| s.to_str()).unwrap_or("program");
                 (built_program(dir, file).ok_or_else(|| format!("Build the program first: Mobius looks for {stem} or a.out beside the file"))?, false)
             };
-            Ok(Adapter { name, program, args, launch: json!({ "name": "Mobius", "request": "launch", "program": target, "cwd": dir }), build })
+            Ok(Adapter { name: name.into(), program, args, launch: json!({ "name": "Mobius", "request": "launch", "program": target, "cwd": dir }), build })
         }
         "js" | "mjs" | "cjs" | "ts" | "mts" | "cts" => {
             let node = find_program(dir, "node").ok_or("Debugging JavaScript needs Node.js on this computer")?;
@@ -122,7 +129,7 @@ pub fn adapter_for(dir: &Path, file: &str) -> Result<Adapter, String> {
                     _ => return Err("Debugging TypeScript needs Node.js 22.6 or later".into()),
                 }
             }
-            Ok(Adapter { name: "node", program: node, args, launch: Value::Null, build: false })
+            Ok(Adapter { name: "node".into(), program: node, args, launch: Value::Null, build: false })
         }
         "jsx" | "tsx" => Err("A JSX file runs in the page: debug it with the Browser's tools, or debug the script that runs it".into()),
         _ => Err("Debugging works for JavaScript, TypeScript, Python, Rust, C and C++".into()),
@@ -164,7 +171,7 @@ fn variables_of(body: &Value) -> Value {
 type Waiting = Arc<Mutex<HashMap<i64, mpsc::Sender<Value>>>>;
 
 struct Session {
-    name: &'static str,
+    name: String,
     project: String,
     dir: PathBuf,
     child: Mutex<Child>,
@@ -379,7 +386,7 @@ fn build(dir: &Path) -> Result<(), String> {
 /// (code_debug_node.rs). Lines are from 1; frames and references are the numbers the session handed out.
 pub(crate) trait Live: Send + Sync {
     fn live(&self) -> bool;
-    fn name(&self) -> &'static str;
+    fn name(&self) -> String;
     fn set_breakpoints(&self, file: &str, lines: &Value) -> Result<Value, String>;
     fn step(&self, kind: &str) -> Result<(), String>;
     fn frame(&self, frame: i64) -> Result<Value, String>;
@@ -395,8 +402,8 @@ impl Live for Session {
     fn live(&self) -> bool {
         self.alive.load(Ordering::SeqCst) && !self.ended.load(Ordering::SeqCst)
     }
-    fn name(&self) -> &'static str {
-        self.name
+    fn name(&self) -> String {
+        self.name.clone()
     }
     fn set_breakpoints(&self, file: &str, lines: &Value) -> Result<Value, String> {
         set_breakpoints(self, file, lines)
@@ -433,6 +440,8 @@ impl Live for Session {
 pub struct Debugger {
     sessions: Mutex<HashMap<String, Arc<dyn Live>>>,
     emit: Emit,
+    /// The person's own debuggers, by file ending.
+    tools: Arc<crate::code_tools::Tools>,
 }
 
 pub(crate) fn failed(message: impl Into<String>) -> Value {
@@ -440,8 +449,8 @@ pub(crate) fn failed(message: impl Into<String>) -> Value {
 }
 
 impl Debugger {
-    pub fn new(emit: Emit) -> Debugger {
-        Debugger { sessions: Mutex::default(), emit }
+    pub fn new(emit: Emit, tools: Arc<crate::code_tools::Tools>) -> Debugger {
+        Debugger { sessions: Mutex::default(), emit, tools }
     }
 
     fn session(&self, project: &str) -> Result<Arc<dyn Live>, Value> {
@@ -452,7 +461,8 @@ impl Debugger {
     /// session the project had. Answers once the program runs, with each file's breakpoints as the debugger took them.
     pub fn start(&self, dir: &Path, project: &str, file: &str, breakpoints: &Value) -> Value {
         self.stop(project);
-        let adapter = match adapter_for(dir, file) {
+        let own = self.tools.for_file("debugger", file);
+        let adapter = match adapter_for(dir, file, own.as_ref()) {
             Ok(a) => a,
             Err(message) => return json!({ "ok": false, "message": message, "missing": true }),
         };
@@ -489,7 +499,7 @@ impl Debugger {
             return failed(format!("{} could not be started", adapter.name));
         };
         let session = Arc::new(Session {
-            name: adapter.name,
+            name: adapter.name.clone(),
             project: project.to_owned(),
             dir: dir.to_owned(),
             child: Mutex::new(child),
@@ -688,12 +698,12 @@ mod tests {
     #[test]
     fn languages_without_a_debugger_say_so() {
         let dir = tempfile::tempdir().unwrap();
-        assert!(adapter_for(dir.path(), "notes.md").unwrap_err().contains("Python"));
-        assert!(adapter_for(dir.path(), "src/App.tsx").unwrap_err().contains("Browser"));
+        assert!(adapter_for(dir.path(), "notes.md", None).unwrap_err().contains("Python"));
+        assert!(adapter_for(dir.path(), "src/App.tsx", None).unwrap_err().contains("Browser"));
         assert_eq!((node_version("v22.6.0\n"), node_version("v23.11.1"), node_version("nope")), (Some((22, 6)), Some((23, 11)), None));
         if find_program(dir.path(), "gdb").is_some() || find_program(dir.path(), "lldb-dap").is_some() {
-            assert!(adapter_for(dir.path(), "main.c").unwrap_err().contains("Build the program first"));
-            assert!(adapter_for(dir.path(), "src/main.rs").unwrap_err().contains("Cargo"));
+            assert!(adapter_for(dir.path(), "main.c", None).unwrap_err().contains("Build the program first"));
+            assert!(adapter_for(dir.path(), "src/main.rs", None).unwrap_err().contains("Cargo"));
         }
     }
 
@@ -725,7 +735,7 @@ mod tests {
         std::fs::write(dir.path().join("app.py"), "def add(a, b):\n    total = a + b\n    return total\n\nprint(add(2, 3))\n").unwrap();
         let heard: Arc<Mutex<Vec<Value>>> = Arc::default();
         let kept = Arc::clone(&heard);
-        let debugger = Debugger::new(Arc::new(move |_: &str, v: Value| kept.lock().unwrap().push(v)));
+        let debugger = Debugger::new(Arc::new(move |_: &str, v: Value| kept.lock().unwrap().push(v)), Arc::new(crate::code_tools::Tools::new("/no-such-folder/code-tools.json")));
         let wait_for = |kind: &str| {
             let t = Instant::now();
             loop {
@@ -765,7 +775,7 @@ mod tests {
         assert!(built.success());
         let heard: Arc<Mutex<Vec<Value>>> = Arc::default();
         let kept = Arc::clone(&heard);
-        let debugger = Debugger::new(Arc::new(move |_: &str, v: Value| kept.lock().unwrap().push(v)));
+        let debugger = Debugger::new(Arc::new(move |_: &str, v: Value| kept.lock().unwrap().push(v)), Arc::new(crate::code_tools::Tools::new("/no-such-folder/code-tools.json")));
         let started = debugger.start(dir.path(), "tool", "main.c", &json!({ "main.c": [4] }));
         if started["message"].as_str().is_some_and(|m| m.contains("not answer") || m.contains("stopped")) {
             return; // a gdb older than 14, without the protocol

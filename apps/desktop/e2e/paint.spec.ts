@@ -60,11 +60,13 @@ test('a new picture is painted on in layers, kept as OpenRaster, undone and expo
   await expect(layers.getByRole('option', { name: /Layer 1/ })).toHaveAttribute('aria-selected', 'true');
 
   // A stroke across the middle in red.
-  await shell().getByRole('textbox', { name: 'Colour' }).or(shell().locator('input[type="color"]')).first().evaluate((el: HTMLInputElement) => {
-    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
-    set.call(el, '#e01010');
-    el.dispatchEvent(new Event('input', { bubbles: true }));
-  });
+  // The colour picker: a hex typed in, then a recent colour remembered once painted with.
+  await shell().getByRole('button', { name: 'Colour', exact: true }).click();
+  const hex = shell().getByRole('textbox', { name: 'Hex' });
+  await hex.fill('#e01010');
+  await hex.press('Enter');
+  await shell().keyboard.press('Escape');
+  await expect(shell().getByRole('textbox', { name: 'Hex' })).toBeHidden();
   const screen = shell().getByRole('img', { name: 'Boats, 400 × 300' });
   const box = (await screen.boundingBox())!;
   const middle = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
@@ -83,6 +85,15 @@ test('a new picture is painted on in layers, kept as OpenRaster, undone and expo
   const was = fs.statSync(file).mtimeMs;
   await expect.poll(() => fs.statSync(file).mtimeMs, { timeout: 8000 }).toBeGreaterThan(was);
   await expect(shell().getByText('Saved', { exact: true })).toBeVisible();
+  await shell().getByRole('button', { name: 'Colour', exact: true }).click();
+  await expect(shell().getByRole('group', { name: 'Recent colours' }).getByRole('button', { name: '#e01010' })).toBeVisible();
+  await shell().keyboard.press('Escape');
+
+  // Brush presets: the picker names the brush; choosing Chalk keeps it.
+  await shell().getByRole('button', { name: 'Brush: Round' }).click();
+  await shell().getByRole('radio', { name: /Chalk/ }).click();
+  await shell().keyboard.press('Escape');
+  await expect(shell().getByRole('button', { name: 'Brush: Chalk' })).toBeVisible();
 
   // Undo takes the stroke away; Redo puts it back.
   await shell().keyboard.press('Control+z');

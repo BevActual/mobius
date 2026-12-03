@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blendFromFile, blendToFile, clipRect, dabsAlong, fitZoom, freshLayerName, hexOf, sizeAt, spacingFor, zoomStep } from './paint-doc';
+import { blendFromFile, blendToFile, BRUSHES, brushById, clipRect, dabsAlong, fitZoom, freshLayerName, hexOf, hexToRgb, hsvToHex, MAX_RECENT, readBrush, rgbToHsv, sizeAt, spacingFor, stabilise, SWATCHES, withRecent, zoomStep } from './paint-doc';
 
 describe('paint', () => {
   it('spaces dabs evenly along a stroke, carrying the gap from one stretch to the next', () => {
@@ -33,5 +33,51 @@ describe('paint', () => {
     expect(clipRect({ x0: -5, y0: 2.5, x1: 50.2, y1: 9 }, 40, 30)).toEqual({ x: 0, y: 2, w: 40, h: 7 });
     expect(clipRect({ x0: 50, y0: 0, x1: 60, y1: 5 }, 40, 30)).toBeNull();
     expect(hexOf(255, 16, 0)).toBe('#ff1000');
+  });
+});
+
+describe('brushes and colour', () => {
+  it('has a preset for each brush, each with settings in range', () => {
+    for (const b of BRUSHES) expect(readBrush(b, BRUSHES[0]!)).toEqual(Object.fromEntries(Object.entries(b).filter(([k]) => k !== 'id' && k !== 'name')));
+    expect(new Set(BRUSHES.map((b) => b.id)).size).toBe(BRUSHES.length);
+    expect(brushById('nope').id).toBe('round');
+  });
+  it('reads saved settings, clamping and filling gaps from the preset', () => {
+    const chalk = brushById('chalk');
+    const read = readBrush({ size: 9999, flow: -5, spacing: 'x', pressureSize: false, stabiliser: 2 }, chalk);
+    expect(read.size).toBe(500);
+    expect(read.flow).toBe(1);
+    expect(read.spacing).toBe(chalk.spacing);
+    expect(read.pressureSize).toBe(false);
+    expect(read.pressureOpacity).toBe(chalk.pressureOpacity);
+    expect(read.stabiliser).toBe(0.95);
+    expect(readBrush(null, chalk).grain).toBe(chalk.grain);
+  });
+  it('trails the pen by the stabiliser amount', () => {
+    expect(stabilise({ x: 0, y: 0 }, { x: 10, y: 20 }, 0)).toEqual({ x: 10, y: 20 });
+    const half = stabilise({ x: 0, y: 0 }, { x: 10, y: 20 }, 0.5);
+    expect(half.x).toBeCloseTo(5);
+    expect(half.y).toBeCloseTo(10);
+  });
+  it('carries pressure along a stroke', () => {
+    const { dabs } = dabsAlong({ x: 0, y: 0, width: 10, pressure: 0 }, { x: 10, y: 0, width: 10, pressure: 1 }, 0, 0.1);
+    expect(dabs.length).toBe(11);
+    expect(dabs[0]!.pressure).toBeCloseTo(0);
+    expect(dabs[5]!.pressure).toBeCloseTo(0.5);
+  });
+  it('turns colours to and from hue, saturation and value', () => {
+    expect(hexToRgb('#e01010')).toEqual([224, 16, 16]);
+    expect(hexToRgb('fff')).toEqual([255, 255, 255]);
+    expect(hexToRgb('red')).toBeNull();
+    for (const c of ['#e01010', '#12a594', '#000000', '#ffffff', '#8e4ec6']) {
+      const { h, s, v } = rgbToHsv(...hexToRgb(c)!);
+      expect(hsvToHex(h, s, v)).toBe(c);
+    }
+    expect(rgbToHsv(0, 0, 255).h).toBeCloseTo(240);
+  });
+  it('keeps recent colours newest first, once each', () => {
+    expect(withRecent(['#111111', '#222222'], '#222222')).toEqual(['#222222', '#111111']);
+    expect(withRecent(SWATCHES, '#ABCDEF')).toHaveLength(MAX_RECENT);
+    expect(withRecent([], '#ABCDEF')[0]).toBe('#abcdef');
   });
 });
