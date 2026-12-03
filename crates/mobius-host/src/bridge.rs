@@ -4084,7 +4084,8 @@ impl Bridge {
         let result = match method {
             "albums" => p.albums(),
             "createAlbum" => text(0).ok_or_else(|| "a name is needed".to_owned()).and_then(|n| p.create_album(n)),
-            "read" => text(0).ok_or_else(|| "a photo is needed".to_owned()).and_then(|f| p.read(f)),
+            // A thumbnail asks for `small`: a raw file then shows its embedded JPEG, which is quick.
+            "read" => text(0).ok_or_else(|| "a photo is needed".to_owned()).and_then(|f| p.read_as(f, args.get(1).and_then(Value::as_bool).unwrap_or(false))),
             "saveEdits" => match (text(0), text(1), args.get(2).unwrap_or(&Value::Null)) {
                 (Some(f), Some(t), base @ (Value::Null | Value::Number(_))) => p.save_edits(f, t, base.as_u64()),
                 _ => Err("those edits cannot be saved".to_owned()),

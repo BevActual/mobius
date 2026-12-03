@@ -293,7 +293,7 @@ export interface PaintContent { name: string; width: number; height: number; mod
 export interface PhotoAlbum { name: string; photos: PhotoInfo[] }
 /** What a photo's camera wrote in it (EXIF): each only when it is there. `exposure` is in seconds, `focal` in mm. */
 export interface CameraInfo { taken?: string; camera?: string; lens?: string; fNumber?: number; exposure?: number; iso?: number; focal?: number }
-export interface PhotoContent { path: string; dataUrl: string; edits: string | null; modified: number; editsModified: number | null; info?: CameraInfo }
+export interface PhotoContent { path: string; /** The picture; for a raw camera file, a JPEG made from it (the file is never changed). */ dataUrl: string; /** A raw camera file. */ raw?: boolean; edits: string | null; modified: number; editsModified: number | null; info?: CameraInfo }
 export interface PhotosChanged { path: string | null; by: 'person' | 'assistant' | 'another app' | 'undo' }
 /** A Video project: its clips (footage, never changed) and whether it has a cut yet. */
 export interface VideoProject { name: string; clips: { name: string; bytes: number; kind: 'video' | 'audio'; /** How long it plays, read from its header; null when unknown (WebM and MP3 for now). */ durationMs?: number | null }[]; hasCut: boolean }
@@ -1463,7 +1463,8 @@ export interface MobiusBridge {
   photos?: {
     albums(): Promise<PhotoAlbum[] | NotesFailure>;
     createAlbum(name: string): Promise<{ name: string } | NotesFailure>;
-    read(path: string): Promise<PhotoContent | NotesFailure>;
+    /** `small` (a thumbnail) lets a raw camera file show the JPEG embedded in it, which is quick. */
+    read(path: string, small?: boolean): Promise<PhotoContent | NotesFailure>;
     /** Refused with `conflict` when the edits changed since `base` (null: there were none). */
     saveEdits(path: string, text: string, base: number | null): Promise<{ path: string; editsModified: number } | NotesFailure>;
     /** `data` is the picture as base64. */
