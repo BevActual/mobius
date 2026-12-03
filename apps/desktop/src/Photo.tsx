@@ -3,6 +3,7 @@ import { RowMark } from './RowMark';
 import { ContextMenu } from './ContextMenu';
 import { FromMobius } from './FromMobius';
 import { EmptyState } from './EmptyState';
+import { SideNew } from './SideNew';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { KEPT_EVENT, keepTurn, keptTurns, turnId } from './ReviewStrip';
 import { readBefore } from './readBefore';
@@ -452,12 +453,19 @@ export function PhotoSidebar({ photos, pin, changed }: { photos: PhotosState; pi
     const made = await photos.createAlbum(name.trim() || 'Album');
     if (made) { setNaming(false); setName(''); photos.showAlbum(made); }
   };
+  // Ctrl+N starts a new album here, as New does in every app's list.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'n' && !typing(e.target)) { e.preventDefault(); setNaming(true); } };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
   // The search narrows the albums by name, as the sidebar's search does in every app.
   const [query, setQuery] = useState('');
   const shownAlbums = query.trim() ? photos.albums.filter((a) => a.name.toLowerCase().includes(query.trim().toLowerCase())) : photos.albums;
   return (
     <AppSidebar label="Albums" className="photo-side">
-      {photos.albums.length > 0 && <SidebarSearch label="Search albums" placeholder="Search albums" value={query} onChange={setQuery} />}
+      <SideNew item="album" onNew={() => setNaming(true)} />
+      <SidebarSearch label="Search albums" placeholder="Search albums" value={query} onChange={setQuery} />
       {(photos.albums.length > 0 || photos.deleted.length > 0) && (
         <SidebarSection title="Library">
           {photos.albums.length > 0 && (
@@ -493,7 +501,10 @@ export function PhotoSidebar({ photos, pin, changed }: { photos: PhotosState; pi
           ))}
         </SidebarSection>
       )}
-      <SidebarSection title="Albums" action={<>{pin}<button type="button" className="strip-btn" aria-label="New album" title="New album" onClick={() => setNaming(true)}><Icon d={PLUS} /></button></>}>
+      {/* "Albums" heads the list only beside the Library and Smart Albums; alone, the panel's own title says it. */}
+      {(() => {
+        const rows = (
+          <>
         {naming && (
           <li>
             <form className="notes-name" onSubmit={(e) => void submit(e)}>
@@ -502,8 +513,7 @@ export function PhotoSidebar({ photos, pin, changed }: { photos: PhotosState; pi
             </form>
           </li>
         )}
-        {/* One New album on screen, the page's: the list only says it is empty, as every other app's list does. */}
-        {photos.albums.length === 0 && !naming && <li className="side-empty">No albums yet.</li>}
+        {query.trim() && shownAlbums.length === 0 && <li className="side-empty">No albums match.</li>}
         {shownAlbums.map((a) => (
           <li key={a.name} {...dropOn(a.name)} data-drop={over === a.name || undefined}>
             {renaming === a.name ? (
@@ -522,7 +532,12 @@ export function PhotoSidebar({ photos, pin, changed }: { photos: PhotosState; pi
             </button>}
           </li>
         ))}
-      </SidebarSection>
+          </>
+        );
+        return photos.albums.length > 0 || photos.deleted.length > 0
+          ? <SidebarSection title="Albums" {...(pin ? { action: pin } : {})}>{rows}</SidebarSection>
+          : <ul role="list" className="ui-side-list" aria-label="Albums">{rows}</ul>;
+      })()}
       {menu && createPortal(
         <ContextMenu x={menu.x} y={menu.y} label={menu.album} onClose={() => setMenu(null)} items={[
           { action: 'rename', label: 'Rename Album', keys: 'F2', run: () => setRenaming(menu.album) },

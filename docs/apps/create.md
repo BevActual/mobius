@@ -150,7 +150,7 @@ library and for adjusting photos. The plan is in [docs/design/paint.md](../desig
   pick a size or type your own, up to 8192 pixels a side. A new picture has white **Paper** with an empty layer on top.
   Right-click a picture to rename (**F2**) or delete it; a deleted one waits in `paint/.deleted/`.
 - The tools are in the window's toolbar: **Move**, **Select**, **Magic wand**, **Brush** (**B**), **Eraser** (**E**),
-  **Clone stamp**, **Gradient**, **Text**, **Eyedropper** (**I**, or hold Alt while painting) and **Hand** (**H**, or hold Space). **[** and **]** change the brush's size. Next to the tools are
+  **Clone stamp**, **Healing brush**, **Gradient**, **Text**, **Eyedropper** (**I**, or hold Alt while painting) and **Hand** (**H**, or hold Space). **[** and **]** change the brush's size. Next to the tools are
   the brush, the colour and sliders for **Size** and **Opacity**.
 - **Brush** opens the brushes: Round, Pencil, Ink pen, Marker, Soft round, Airbrush, Chalk and Spatter, each with a
   sample stroke. Under them are the chosen brush's settings: **Flow** (each dab's strength), **Hardness**, **Spacing**,
@@ -178,6 +178,8 @@ library and for adjusting photos. The plan is in [docs/design/paint.md](../desig
   the brush's. Click the words again with the Text tool to change them, and drag them with **Move**: a text layer stays
   words, so it can be changed any time. To paint on it, right-click it in Layers and choose **Turn into pixels**. Text
   layers keep their words in the `.ora` file; other apps see their pixels.
+- **Healing brush** (**J**): paint over a mark (a spot, a stray line); when you let go, what you painted is filled
+  from the nearby patch that looks most like its surroundings, its colour matched to what is around the mark.
 - **Clone stamp** (**S**): Alt-click where to copy from, then paint: the brush paints a copy of the layer from there,
   keeping the same distance for later strokes until you Alt-click again.
 - **Masks**: **Add mask** in Layers (or right-click a layer) gives the layer a mask, made from the selection when there

@@ -7,18 +7,20 @@ import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as
 import { isNotesFailure } from '@mobius/shared';
 import { ContextMenu } from './ContextMenu';
 import { EmptyState } from './EmptyState';
-import { AppMenu, AppSidebar, Button, Checkbox, Dialog, PanelLayout, Segmented, Select, SidebarSearch, SidebarSection, Slider, TextField, ToolbarControls, ToolbarItem, type MenuEntry, type PanelSpec } from './ui';
+import { SideNew } from './SideNew';
+import { AppMenu, AppSidebar, Button, Checkbox, Dialog, PanelLayout, Segmented, Select, SidebarSearch, Slider, TextField, ToolbarControls, ToolbarItem, type MenuEntry, type PanelSpec } from './ui';
 import { BLENDS, BRUSH_SIZES, MAX_LAYERS, MAX_SIDE, SIZES, brushById, clampZoom, clipRect, dabsAlong, fitZoom, hexOf, hexToRgb, readBrush, stabilise, withRecent, zoomStep, zoomWords, type BrushSettings, type Dab } from './paint-doc';
 import { loadBrush, stampDabs, widthAt, type LoadedBrush } from './paint-brush';
 import { BrushPicker, ColorPicker } from './PaintPickers';
 import { FONTS, LINE_HEIGHT, TEXT_SIZES, fontOf, textBox, type TextAlign, type TextSpec } from './paint-text';
 import { alphaBounds, applyPlacement, clipTo, combine, cornersOf, degrees, dragHandle, floodMask, insidePolygon, isUnmoved, maskFrom, modeOf, placedBounds, placementOf, selectAll, selectionOf, shapeMask, turnTo, type Box, type Placement, type SelectMode, type SelectShape, type Selection } from './paint-select';
+import { healStroke } from './paint-heal';
 import { ADJUST_SLIDERS, isPlainAdjust, plainAdjust } from './paint-adjust';
 import { blankCanvas, composite, masked, textCanvas, type PaintLayer, type PaintState } from './usePaint';
 import { onCommand } from './commands';
 import './paint.css';
 
-type Tool = 'move' | 'select' | 'wand' | 'brush' | 'eraser' | 'clone' | 'gradient' | 'text' | 'picker' | 'hand';
+type Tool = 'move' | 'select' | 'wand' | 'brush' | 'eraser' | 'clone' | 'heal' | 'gradient' | 'text' | 'picker' | 'hand';
 const TOOLS: readonly { id: Tool; name: string; key: string; icon: string }[] = [
   { id: 'move', name: 'Move', key: 'V', icon: 'M10 2.5v15M2.5 10h15M10 2.5 8 4.5M10 2.5l2 2M10 17.5l-2-2M10 17.5l2-2M2.5 10l2-2M2.5 10l2 2M17.5 10l-2-2M17.5 10l-2 2' },
   { id: 'select', name: 'Select', key: 'M', icon: 'M3.5 6V3.5H6M9 3.5h2M14 3.5h2.5V6M16.5 9v2M16.5 14v2.5H14M11 16.5H9M6 16.5H3.5V14M3.5 11V9' },
@@ -26,6 +28,7 @@ const TOOLS: readonly { id: Tool; name: string; key: string; icon: string }[] = 
   { id: 'brush', name: 'Brush', key: 'B', icon: 'M15.8 3.6a1.4 1.4 0 0 1 0 2l-6.3 6.3-2-2 6.3-6.3a1.4 1.4 0 0 1 2 0zM7.5 9.9c-1.6-.4-3 .7-3 2.4 0 1.5-.7 2.4-1.5 2.9 2.2.9 5.5.5 6.3-1.6.4-1 .1-2.1-.6-2.7' },
   { id: 'eraser', name: 'Eraser', key: 'E', icon: 'M8 16.5h8M3.8 12.2l7.4-7.4a1.5 1.5 0 0 1 2.1 0l2.9 2.9a1.5 1.5 0 0 1 0 2.1l-6.7 6.7H6.8zM8 8l5 5' },
   { id: 'clone', name: 'Clone stamp', key: 'S', icon: 'M7.5 9.5V7a2.5 2.5 0 0 1 5 0v2.5M5 9.5h10v3H5zM4 15.5h12' },
+  { id: 'heal', name: 'Healing brush', key: 'J', icon: 'M6.2 13.8 13.8 6.2a2.4 2.4 0 0 1 3.4 3.4l-7.6 7.6a2.4 2.4 0 0 1-3.4-3.4zM2.8 10.4 10.4 2.8a2.4 2.4 0 0 1 3.4 3.4M9 10l1 1M11 8l1 1M8 12l1 1' },
   { id: 'gradient', name: 'Gradient', key: 'G', icon: 'M3.5 3.5h13v13h-13zM3.5 16.5l13-13M7.5 16.5l9-9M11.5 16.5l5-5' },
   { id: 'text', name: 'Text', key: 'T', icon: 'M4.5 5.5V4h11v1.5M10 4v12M7.5 16h5' },
   { id: 'picker', name: 'Eyedropper', key: 'I', icon: 'M12.5 3.5l4 4M14.5 5.5l-8.8 8.8-2.2.5.5-2.2 8.8-8.8M11 7l2 2' },
@@ -109,9 +112,12 @@ export function PaintSidebar({ paint }: { paint: PaintState }) {
   const thumbs = useThumbs(paint);
   return (
     <AppSidebar label="Pictures" className="paint-side">
-      {paint.list.length > 0 && <SidebarSearch label="Search pictures" placeholder="Search pictures" value={query} onChange={setQuery} />}
-      <SidebarSection title="Pictures" action={<button type="button" className="strip-btn" aria-label="New picture" title="New picture (Ctrl+N)" onClick={() => setMaking(true)}><Icon d={PLUS} /></button>}>
-        {paint.list.length === 0 && <li className="side-empty">No pictures yet.</li>}
+      <SideNew item="picture" onNew={() => setMaking(true)} />
+      <SidebarSearch label="Search pictures" placeholder="Search pictures" value={query} onChange={setQuery} />
+      <nav aria-label="Pictures">
+        {query.trim() && shown.length === 0 && <p className="side-empty">No pictures match.</p>}
+        {/* No "Pictures" heading under a panel already called Pictures; an empty list says nothing, the page does. */}
+        {shown.length > 0 && <ul role="list" className="ui-side-list">
         {shown.map((p) => (
           <li key={p.name}>
             {renaming === p.name ? (
@@ -129,7 +135,8 @@ export function PaintSidebar({ paint }: { paint: PaintState }) {
             )}
           </li>
         ))}
-      </SidebarSection>
+        </ul>}
+      </nav>
       {menu && createPortal(
         <ContextMenu x={menu.x} y={menu.y} label={menu.name} onClose={() => setMenu(null)} items={[
           { action: 'open', label: 'Open', run: () => void paint.openPicture(menu.name) },
@@ -302,7 +309,7 @@ function PaintCanvas({ paint, onNew }: { paint: PaintState; onNew: () => void })
   const [box, setBox] = useState({ w: 0, h: 0 });
   // The whole picture drawn together, kept between frames; and the stroke being drawn, before it joins its layer.
   const flat = useRef<HTMLCanvasElement | null>(null);
-  const stroke = useRef<{ layer: PaintLayer; canvas: HTMLCanvasElement; last: Dab; carry: number; bounds: { x0: number; y0: number; x1: number; y1: number }; erase: boolean; brush: LoadedBrush; alpha: number; pen: boolean; size: number; raw: Dab; onMask: boolean; clone?: { from: HTMLCanvasElement; dx: number; dy: number } } | null>(null);
+  const stroke = useRef<{ layer: PaintLayer; canvas: HTMLCanvasElement; last: Dab; carry: number; bounds: { x0: number; y0: number; x1: number; y1: number }; erase: boolean; brush: LoadedBrush; alpha: number; pen: boolean; size: number; raw: Dab; onMask: boolean; clone?: { from: HTMLCanvasElement; dx: number; dy: number }; heal?: boolean } | null>(null);
   const pointer = useRef<{ x: number; y: number } | null>(null);
   const pan = useRef<{ x: number; y: number; vx: number; vy: number } | null>(null);
   const [space, setSpace] = useState(false);
@@ -503,7 +510,7 @@ function PaintCanvas({ paint, onNew }: { paint: PaintState; onNew: () => void })
         g.restore();
       }
     }
-    if (p && (shownTool === 'brush' || shownTool === 'eraser' || shownTool === 'clone')) {
+    if (p && (shownTool === 'brush' || shownTool === 'eraser' || shownTool === 'clone' || shownTool === 'heal')) {
       const r = Math.max(1.5, (size * v.zoom) / 2);
       g.lineWidth = 1;
       g.strokeStyle = 'rgba(0,0,0,0.55)'; g.beginPath(); g.arc(p.x, p.y, r + 0.5, 0, Math.PI * 2); g.stroke();
@@ -777,6 +784,8 @@ function PaintCanvas({ paint, onNew }: { paint: PaintState; onNew: () => void })
       from.getContext('2d')!.drawImage(layer.canvas, 0, 0);
       clone = { from, ...cloneOffset.current };
     }
+    const heal = shownTool === 'heal';
+    if (heal && (onMask || layer.adjust)) { paint.setMessage('The healing brush works on a layer\'s own pixels: pick a picture layer.'); return; }
     e.currentTarget.setPointerCapture(e.pointerId);
     const pen = e.pointerType === 'pen';
     const eraser = shownTool === 'eraser';
@@ -784,10 +793,11 @@ function PaintCanvas({ paint, onNew }: { paint: PaintState; onNew: () => void })
     const erase = onMask ? !eraser : eraser;
     // The eraser is a firm round brush of its own size; the brush is the preset as changed.
     const settings: BrushSettings = eraser ? { ...brushById('round'), hardness: 80, opacity: 100, flow: 100, pressureOpacity: false, stabiliser: brush.stabiliser } : brush;
-    const loaded = loadBrush(settings, onMask ? '#000000' : brush.color, erase);
+    // The healing brush shows where it has been in grey; the healing is done when it is lifted.
+    const loaded = loadBrush(settings, onMask ? '#000000' : heal ? '#7c8594' : brush.color, erase);
     const pressure = pen ? e.pressure : 1;
     const first: Dab = { x: p.x, y: p.y, width: widthAt(settings, size, pressure, pen), pressure };
-    const s = { layer, canvas: blankCanvas(open.width, open.height), last: first, carry: 0, bounds: { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity }, erase, brush: loaded, alpha: settings.opacity / 100, pen, size, raw: first, onMask: clone ? false : onMask, ...(clone ? { clone, erase: false } : {}) };
+    const s = { layer, canvas: blankCanvas(open.width, open.height), last: first, carry: 0, bounds: { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity }, erase, brush: loaded, alpha: settings.opacity / 100, pen, size, raw: first, onMask: clone || heal ? false : onMask, ...(clone ? { clone, erase: false } : {}), ...(heal ? { heal, erase: false, alpha: 0.55 } : {}) };
     stroke.current = s;
     const along0 = dabsAlong(first, first, 0, settings.spacing);
     stamp(s, along0.dabs);
@@ -860,6 +870,17 @@ function PaintCanvas({ paint, onNew }: { paint: PaintState; onNew: () => void })
     if (s.brush.settings.stabiliser > 0) lineTo(s, s.raw, true);
     stroke.current = null;
     if (s.clone) { commitOver(s.layer, cloned(s.canvas, s.clone), s.alpha, false, s.bounds, 'Clone'); return; }
+    if (s.heal) {
+      const W0 = open.width, H0 = open.height;
+      const done = healStroke(s.layer.canvas.getContext('2d')!.getImageData(0, 0, W0, H0).data, W0, H0, s.canvas.getContext('2d')!.getImageData(0, 0, W0, H0).data, s.bounds);
+      if (!done) { paint.setMessage('There was nothing nearby to heal from.'); redraw(); return; }
+      const g = s.layer.canvas.getContext('2d')!;
+      const before = g.getImageData(done.x, done.y, done.w, done.h);
+      const after = new ImageData(done.pixels, done.w, done.h);
+      g.putImageData(after, done.x, done.y);
+      paint.recordPixels(s.layer, done.x, done.y, before, after, 'Heal');
+      return;
+    }
     if (!s.erase && !s.onMask) setBrush({ recent: withRecent(brush.recent, brush.color) });
     commitOver(s.layer, s.canvas, s.alpha, s.erase, s.bounds, s.onMask ? (s.erase ? 'Hide' : 'Show') : s.erase ? 'Erase' : 'Paint', s.onMask);
   };
@@ -1033,11 +1054,11 @@ function PaintCanvas({ paint, onNew }: { paint: PaintState; onNew: () => void })
             <Checkbox label="Contiguous" checked={contiguous} onChange={setContiguous} />
           </ToolbarItem>
         )}
-        {(tool === 'brush' || tool === 'eraser' || tool === 'clone') && <ToolbarItem priority="normal">
+        {(tool === 'brush' || tool === 'eraser' || tool === 'clone' || tool === 'heal') && <ToolbarItem priority="normal">
           <Slider className="paint-slider" label="Size" min={BRUSH_SIZES.min} max={BRUSH_SIZES.max} scale="log" value={size} format={(v) => `${Math.round(v)} px`}
             onChange={(v) => (tool === 'eraser' ? setBrush({ eraserSize: Math.round(v) }) : setBrush({ size: Math.round(v) }))} />
         </ToolbarItem>}
-        {(tool === 'brush' || tool === 'eraser' || tool === 'clone' || tool === 'gradient') && <ToolbarItem priority="normal">
+        {(tool === 'brush' || tool === 'eraser' || tool === 'clone' || tool === 'heal' || tool === 'gradient') && <ToolbarItem priority="normal">
           <Slider className="paint-slider" label="Opacity" min={1} max={100} value={brush.opacity} format={(v) => `${Math.round(v)}%`} onChange={(v) => setBrush({ opacity: Math.round(v) })} />
         </ToolbarItem>}
         <span className="paint-tb-spacer" aria-hidden="true" />
