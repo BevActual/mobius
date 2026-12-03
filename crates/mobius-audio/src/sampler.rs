@@ -12,6 +12,12 @@
 //!   fades. `playback` is `"mono"` (the default: a slice cuts the one before), `"poly"` (slices play together) or
 //!   `"thru"` (monophonic, a slice playing on through the rest of the region).
 //!
+//! And a fourth of Mobius's own, after granular instruments such as Live 12's Granulator III:
+//! - **Grain**: the region read as a cloud of short overlapping grains (`grain`), each a little window of the sound
+//!   from around a `position` in it, `spray` scattering where, `size` seconds long, `density` a second, played at the
+//!   note's pitch and panned about by `spread`; `scan` moves the position through the region while the key is held.
+//!   A note keeps the Classic envelope.
+//!
 //! The sound plays at its own pitch on its `root` note (C3, MIDI 60, unless the file says), a semitone higher for each
 //! note above, re-pitched like a turntable. Its region is `start` to `end` in seconds of the file; a Classic loop goes
 //! round from `loopStart` to the region's end.
@@ -60,6 +66,83 @@ pub struct SamplerSound {
     /// Slicing: `"mono"`, `"poly"` or `"thru"`.
     #[serde(default)]
     pub playback: Option<String>,
+    /// Grain: how the grains are read.
+    #[serde(default)]
+    pub grain: Option<GrainSettings>,
+}
+
+/// Grain's settings in the song file.
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct GrainSettings {
+    /// Where in the region grains are read from, 0 (its start) to 1 (its end).
+    pub position: f64,
+    /// How far from there each grain may start, 0 to 1 of the region.
+    pub spray: f64,
+    /// Each grain's length in seconds, 0.01 to 0.5.
+    pub size: f64,
+    /// Grains a second, 1 to 100.
+    pub density: f64,
+    /// How fast the position moves while the key is held, -1 to 1: at 1, through the whole region in a second.
+    pub scan: f64,
+    /// How far each grain is panned at random, 0 to 1.
+    pub spread: f64,
+}
+
+impl Default for GrainSettings {
+    fn default() -> GrainSettings {
+        GrainSettings { position: 0.3, spray: 0.05, size: 0.08, density: 30.0, scan: 0.0, spread: 0.3 }
+    }
+}
+
+impl GrainSettings {
+    #[must_use]
+    pub fn clamped(self) -> GrainSettings {
+        let fit = |v: f64, lo: f64, hi: f64, or: f64| if v.is_finite() { v.clamp(lo, hi) } else { or };
+        let d = GrainSettings::default();
+        GrainSettings {
+            position: fit(self.position, 0.0, 1.0, d.position),
+            spray: fit(self.spray, 0.0, 1.0, d.spray),
+            size: fit(self.size, 0.01, 0.5, d.size),
+            density: fit(self.density, 1.0, 100.0, d.density),
+            scan: fit(self.scan, -1.0, 1.0, 0.0),
+            spread: fit(self.spread, 0.0, 1.0, d.spread),
+        }
+    }
+}
+
+/// The most grains sounding at once in a note; past it, a new grain waits for one to end.
+const GRAINS: usize = 32;
+
+/// One grain sounding: where in the file it reads, how many output frames it has played of how many, and its gains.
+#[derive(Debug, Clone, Copy, Default)]
+struct Grain {
+    at: f64,
+    age: f64,
+    len: f64,
+    sides: (f32, f32),
+}
+
+/// A Grain note's cloud: its grains, frames until the next starts, where the position is now (frames of the file), and
+/// its dice.
+#[derive(Debug, Clone)]
+struct Cloud {
+    grains: [Grain; GRAINS],
+    next: f64,
+    head: f64,
+    seed: u32,
+}
+
+impl Cloud {
+    /// The next of its dice, 0 to 1.
+    fn roll(&mut self) -> f64 {
+        let mut x = self.seed;
+        x ^= x << 13;
+        x ^= x >> 17;
+        x ^= x << 5;
+        self.seed = x;
+        f64::from(x) / f64::from(u32::MAX)
+    }
 }
 
 /// The note the first slice plays from (C1).
@@ -106,6 +189,8 @@ pub struct Sampler {
     fade_in: f64,
     fade_out: f64,
     env: Adsr,
+    /// Grain mode's settings.
+    grain: Option<GrainSettings>,
 }
 
 impl Sampler {
@@ -144,6 +229,7 @@ impl Sampler {
             fade_in: settings.fade_in.max(0.0),
             fade_out: settings.fade_out.max(0.0),
             env,
+            grain: (settings.mode.as_deref() == Some("grain")).then(|| settings.grain.unwrap_or_default().clamped()),
         }
     }
 
@@ -181,7 +267,15 @@ impl Sampler {
     /// A note of `pitch` (moved by `tune` semitones) at `velocity`, held `seconds`.
     #[must_use]
     pub fn note(&self, pitch: u8, tune: f64, velocity: f64, seconds: f64) -> SampleVoice {
+        let cloud = self.grain.map(|g| Cloud {
+            grains: [Grain::default(); GRAINS],
+            next: 0.0,
+            head: self.start + g.position * (self.end - self.start),
+            // Each note's dice its own, so two notes together do not read the same grains.
+            seed: 0x9E37_79B9 ^ (u32::from(pitch) << 16) ^ (velocity * 1000.0) as u32 ^ (tune * 100.0) as u32,
+        });
         SampleVoice {
+            cloud,
             sampler: self.clone(),
             step: 2f64.powf((f64::from(pitch) + tune - self.root) / 12.0),
             at: self.start,
@@ -267,6 +361,8 @@ pub struct SampleVoice {
     sides: (f32, f32),
     /// When it was cut off by the next note of a monophonic sampler: it fades out over [`CHOKE`] from then.
     choked: Option<f64>,
+    /// Grain: the note's grains.
+    cloud: Option<Cloud>,
 }
 
 /// Seconds a note cut off by the next fades over, so it does not click.
@@ -298,6 +394,10 @@ impl SampleVoice {
 
     /// Adds the note into `left` and `right` at `rate`.
     pub fn add_to(&mut self, left: &mut [f32], right: &mut [f32], rate: f64) {
+        if self.cloud.is_some() {
+            self.add_grains(left, right, rate);
+            return;
+        }
         let sound = Arc::clone(&self.sampler.sound);
         let (end, loop_start) = (self.end, self.sampler.loop_start);
         let (sl, sr) = (&sound.left, &sound.right);
@@ -338,6 +438,68 @@ impl SampleVoice {
                 *since += 1.0 / rate;
             }
         }
+    }
+
+    /// Adds a Grain note: a new grain every so often from around the position, each read through a smooth window.
+    fn add_grains(&mut self, left: &mut [f32], right: &mut [f32], rate: f64) {
+        let sound = Arc::clone(&self.sampler.sound);
+        let Some(g) = self.sampler.grain else { return };
+        let Some(mut cloud) = self.cloud.take() else { return };
+        let (sl, sr) = (&sound.left, &sound.right);
+        let (start, end) = (self.sampler.start, self.sampler.end.max(self.sampler.start + 2.0));
+        let span = end - start;
+        let wrap = |x: f64| start + (x - start).rem_euclid(span);
+        let advance = self.step * sound.rate / rate;
+        let every = rate / g.density;
+        let len = (g.size * rate).max(8.0);
+        // Grains overlapping sum louder: as many at once as density times size, so each is quieter by its root.
+        let level = self.level / (g.density * g.size).max(1.0).sqrt();
+        let scan = g.scan * span / rate;
+        for (l, r) in left.iter_mut().zip(right.iter_mut()) {
+            if self.done {
+                break;
+            }
+            let choke = self.choked.map_or(1.0, |at| 1.0 - (self.time - at) / CHOKE);
+            let env = self.envelope() * choke;
+            if choke <= 0.0 || (env <= 0.0 && self.released.is_some_and(|(_, since)| since > 0.0)) {
+                self.done = true;
+                break;
+            }
+            cloud.next -= 1.0;
+            if cloud.next <= 0.0 {
+                cloud.next += every;
+                let at = wrap(cloud.head + (cloud.roll() * 2.0 - 1.0) * g.spray * span);
+                let pan = (cloud.roll() * 2.0 - 1.0) * g.spread;
+                let (pl, pr) = crate::voice::pan_gains(pan);
+                if let Some(free) = cloud.grains.iter_mut().find(|x| x.age >= x.len) {
+                    *free = Grain { at, age: 0.0, len, sides: (pl as f32, pr as f32) };
+                }
+            }
+            let (mut x, mut y) = (0f32, 0f32);
+            for grain in cloud.grains.iter_mut().filter(|x| x.age < x.len) {
+                // A Hann window: in and out without a click.
+                let w = (0.5 - 0.5 * (std::f64::consts::TAU * grain.age / grain.len).cos()) as f32;
+                let i = grain.at as usize;
+                let t = (grain.at - i as f64) as f32;
+                let j = (i + 1).min(sl.len() - 1);
+                let i = i.min(sl.len() - 1);
+                x += (sl[i] + (sl[j] - sl[i]) * t) * w * grain.sides.0;
+                y += (sr[i] + (sr[j] - sr[i]) * t) * w * grain.sides.1;
+                grain.at = wrap(grain.at + advance);
+                grain.age += 1.0;
+            }
+            if self.released.is_none() {
+                cloud.head = wrap(cloud.head + scan);
+            }
+            let gain = (env * level) as f32;
+            *l += x * gain * self.sides.0;
+            *r += y * gain * self.sides.1;
+            self.time += 1.0 / rate;
+            if let Some((_, since)) = self.released.as_mut() {
+                *since += 1.0 / rate;
+            }
+        }
+        self.cloud = Some(cloud);
     }
 
     /// The envelope now: Classic's ADSR, or One-Shot's fades.
@@ -476,5 +638,38 @@ mod tests {
         let gated = Sampler::new(&settings(r#"{"file":"a.wav","mode":"oneshot","gate":true,"fadeOut":0.01}"#), sine(), Adsr::default());
         let out = play(&mut gated.note(60, 0.0, 1.0, 0.05), 24_000);
         assert!(out[(0.07 * 48_000.0) as usize..].iter().all(|x| *x == 0.0));
+    }
+
+    #[test]
+    fn grain_reads_the_sound_as_a_cloud_at_the_notes_pitch_and_ends_with_its_release() {
+        let s = Sampler::new(&settings(r#"{"file":"a.wav","mode":"grain","grain":{"position":0.5,"size":0.05,"density":40,"spray":0.1,"spread":0}}"#), sine(), Adsr::default());
+        // Held a second: a steady 100 Hz from the grains (a whole second of crossings, give or take the windows).
+        let mut v = s.note(60, 0.0, 1.0, 1.0);
+        let x = play(&mut v, 48_000);
+        let c = crossings(&x[4_800..43_200]);
+        assert!((76..=84).contains(&c), "{c}");
+        let rms = (x[4_800..43_200].iter().map(|v| f64::from(*v).powi(2)).sum::<f64>() / 38_400.0).sqrt();
+        assert!(rms > 0.2 && rms < 1.0, "{rms}");
+        // An octave up, twice the crossings.
+        let mut up = s.note(72, 0.0, 1.0, 1.0);
+        let y = play(&mut up, 48_000);
+        let c2 = crossings(&y[4_800..43_200]);
+        assert!((150..=170).contains(&c2), "{c2}");
+        // After the release (50 ms), nothing.
+        let tail = play(&mut v, 4_800);
+        assert!(tail[2_500..].iter().all(|s| *s == 0.0));
+        assert!(v.done());
+    }
+
+    #[test]
+    fn grain_spread_pans_grains_apart_and_its_settings_are_kept_in_range() {
+        let s = Sampler::new(&settings(r#"{"file":"a.wav","mode":"grain","grain":{"spread":1,"density":20}}"#), sine(), Adsr::default());
+        let mut v = s.note(60, 0.0, 1.0, 0.5);
+        let (mut l, mut r) = (vec![0f32; 24_000], vec![0f32; 24_000]);
+        v.add_to(&mut l, &mut r, 48_000.0);
+        assert!(l.iter().zip(&r).any(|(a, b)| (a - b).abs() > 0.05));
+        let wild: GrainSettings = serde_json::from_str(r#"{"position":4,"size":0,"density":900,"scan":-3}"#).unwrap();
+        let c = wild.clamped();
+        assert_eq!((c.position, c.size, c.density, c.scan), (1.0, 0.01, 100.0, -1.0));
     }
 }
