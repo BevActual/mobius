@@ -309,7 +309,8 @@ export interface CodeBranch { name: string; current: boolean; when: number }
 export interface CodeCommit { id: string; when: number; author: string; subject: string; pushed: boolean }
 export interface CodeTestRun { ok: true; passed: boolean; code: number | null; output: string; seconds: number; timedOut: boolean; /** Stopped by the person's Stop. */ stopped?: boolean }
 export interface CodeProcess { id: number; command: string; by: 'person' | 'assistant'; started: number; running: boolean; code: number | null; output: string }
-export type CodeGit = { repo: false } | { repo: true; branch: string; changes: { status: string; path: string }[]; ahead: number | null };
+/** A change's `staged`: some of it is in the next commit; `unstaged`: some of it is not yet (both, when partly staged). */
+export type CodeGit = { repo: false } | { repo: true; branch: string; changes: { status: string; path: string; staged?: boolean; unstaged?: boolean }[]; ahead: number | null };
 export interface CodeChanged { project: string | null; path: string | null; by: 'person' | 'assistant' | 'another app' | 'undo' }
 /** A problem a language server found, at lines and UTF-16 columns (as JavaScript counts them). */
 export interface CodeProblem { line: number; character: number; endLine: number; endCharacter: number; severity: 'error' | 'warning' | 'info' | 'hint'; message: string; source?: string | null; code?: string | number | null }
@@ -1311,6 +1312,10 @@ export interface MobiusBridge {
     showCommit?(project: string, id: string): Promise<{ id: string; message: string; files: { path: string; added: number | null; removed: number | null }[] } | NotesFailure>;
     /** Puts a file back as the last commit has it (a new file is removed). */
     discard?(project: string, path: string): Promise<{ ok: true; path: string } | NotesFailure>;
+    /** Stages files for the next commit, as they are now; a commit then takes only what is staged. */
+    stage?(project: string, paths: string[]): Promise<{ ok: true } | NotesFailure>;
+    /** Takes files out of the next commit again; the files stay as they are. */
+    unstage?(project: string, paths: string[]): Promise<{ ok: true } | NotesFailure>;
     commit(project: string, message: string): Promise<{ ok: true; commit: string } | NotesFailure>;
     push(project: string): Promise<{ ok: true; branch: string } | NotesFailure>;
     onChanged(listener: (change: CodeChanged) => void): () => void;
