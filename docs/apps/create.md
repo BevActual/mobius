@@ -185,6 +185,10 @@ library and for adjusting photos. The plan is in [docs/design/paint.md](../desig
   from the nearby patch that looks most like its surroundings, its colour matched to what is around the mark.
 - **Clone stamp** (**S**): Alt-click where to copy from, then paint: the brush paints a copy of the layer from there,
   keeping the same distance for later strokes until you Alt-click again.
+- **Generative fill**: select a part, then **Paint › Generative fill…** and say what goes there (or leave it empty to
+  remove what is there). The Images model you chose in Settings (as for Photo's Fill) makes it, and it comes in as a
+  new layer, inside the selection only, named for what you asked. **Keep** it, **Discard** it, or **Try another**,
+  which asks again and puts the new one in its place. Kept, it is an ordinary layer to mask, move or undo.
 - **Masks**: **Add mask** in Layers (or right-click a layer) gives the layer a mask, made from the selection when there
   is one. The mask's picture sits beside the layer's: click it to paint on the mask, where the brush hides the layer and
   the eraser shows it again (fill, clear and the gradient work on it too), and click the layer's own picture to paint on

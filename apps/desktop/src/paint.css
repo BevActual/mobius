@@ -127,3 +127,8 @@
 .paint-layer[data-clip] { padding-left: var(--sp-3); }
 .paint-layer-clip { display: grid; place-items: center; flex: none; width: 14px; margin-right: calc(var(--sp-1) * -1); color: var(--muted); }
 .paint-layer-clip svg { width: 14px; height: 14px; }
+
+/* Generative fill: what goes in the selection, asked in the bar over the picture, then Keep, Try another or Discard. */
+.paint-fill-form { display: flex; align-items: center; gap: var(--sp-2); }
+.paint-fill-ask { width: min(420px, 50vw); height: 30px; padding: 0 var(--sp-2); border: 0; border-radius: var(--radius-control); background: var(--wash); color: var(--ink); font: inherit; }
+.paint-fill-ask:focus-visible { outline: 2px solid var(--focus, var(--ink)); outline-offset: 0; }
