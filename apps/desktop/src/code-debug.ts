@@ -202,7 +202,7 @@ export function useDebugger(code: CodeState): DebugState {
   return { available, breakpoints, toggle, running, starting, stop, frame, selectFrame, scopes, console: lines, message, start, step, end, expand, evaluate, stops };
 }
 
-/** Whether a file's program can be debugged here: Python, Rust, C and C++. */
+/** Whether a file's program can be debugged here: JavaScript and TypeScript (with Node), Python, Rust, C and C++. */
 export function canDebug(path: string): boolean {
-  return /\.(py|rs|c|h|cc|cpp|cxx|hpp)$/i.test(path);
+  return /\.(js|mjs|cjs|ts|mts|cts|py|rs|c|h|cc|cpp|cxx|hpp)$/i.test(path);
 }
