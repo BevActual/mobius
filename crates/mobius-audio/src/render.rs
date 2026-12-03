@@ -835,6 +835,12 @@ pub fn key_pads_key(t: &crate::song::Track) -> String {
 /// How long a plug-in instrument played apart from the song goes on after its last key is let go, for its release.
 const LIVE_TAIL: usize = 48_000 * 4;
 
+/// Where track `id` plays among a renderer's lanes for `song` (the tracks heard, as [`Renderer`] makes them).
+#[must_use]
+pub fn lane_index(song: &Song, id: &str) -> Option<usize> {
+    song.audible().filter(|t| t.instrument_on != Some(false)).position(|t| t.id == id)
+}
+
 /// The left and right gains a note is heard at: its track's volume and pan.
 pub type Gains = (f32, f32);
 
@@ -1568,6 +1574,12 @@ impl Renderer {
             })
             .collect();
         let mut lanes = lanes;
+        // A track another records from (Audio From a track) keeps its own sound for the take.
+        for lane in &mut lanes {
+            if song.tracks.iter().any(|t| t.audio_from.as_deref() == Some(lane.id.as_str())) {
+                lane.stem = (vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]);
+            }
+        }
         let mut returns = returns;
         // Group tracks (18.3): each lane into its group, each group into the one it is in; a group in a loop of groups
         // goes to Main.
@@ -1883,6 +1895,13 @@ impl Renderer {
     #[must_use]
     pub fn lane_of(&self, id: &str) -> Option<usize> {
         self.lanes.iter().position(|l| l.id == id)
+    }
+
+    /// The sound lane `lane` sent to Main in the last block of `frames`, when it keeps it (a track another records).
+    #[must_use]
+    pub fn lane_stem(&self, lane: usize, frames: usize) -> Option<(&[f32], &[f32])> {
+        let (l, r) = &self.lanes.get(lane)?.stem;
+        (l.len() >= frames && r.len() >= frames).then(|| (&l[..frames], &r[..frames]))
     }
 
     /// As [`Renderer::render`], with sound coming in live to some tracks (an armed audio track's input, Live 12 manual
