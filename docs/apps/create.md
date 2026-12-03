@@ -94,7 +94,7 @@ Your pictures, with edits you can always take back.
   once more after cropping, and **Invert** applies an adjustment everywhere but its area (the background, say). **Color grading** has a colour wheel each for the shadows, midtones and highlights (drag
   the dot away from the middle for a stronger colour; double-click to take it away), with Balance and Blending for where
   they meet. **Curve** bends the tones (all three colours or one) by dragging points on a tone curve. **Color mixer** changes one colour at a time (its hue, saturation and luminance), such
-  as a deeper blue sky or softer greens. **Pick a neutral**, under Color, sets Warmth and Tint when you click something in the photo that should be grey or white. The warning button on the histogram (or **J**) shows clipping on the photo: red where highlights blow out (faint where only one or two colours do), blue where shadows go black. **Detail** has Texture (sharper or smoother fine detail), Clarity (more or less local contrast), Dehaze
+  as a deeper blue sky or softer greens. **Pick a neutral**, under Color, sets Warmth and Tint when you click something in the photo that should be grey or white. **Compare**, in the foot of the photo (or **Y**), shows the photo before its adjustments on the left of a line and after on the right; drag the line, or move it with the arrow keys. The warning button on the histogram (or **J**) shows clipping on the photo: red where highlights blow out (faint where only one or two colours do), blue where shadows go black. **Detail** has Texture (sharper or smoother fine detail), Clarity (more or less local contrast), Dehaze
   (takes haze away, or adds it), Sharpen (along edges only, so flat sky stays smooth), Noise (smooths speckle while
   keeping edges) and Color noise (takes out blotches of colour). **Effects** has Vignette and film Grain.
   Light, Color, Detail, Effects, Curve, Color mixer and Where each fold away, and each has its own reset once you change
@@ -305,8 +305,11 @@ A code editor for projects in your workspace.
   D deleted, R renamed, ? not tracked yet, C in conflict) in the list and in the file tree, **Commit** and **Push**.
   Mobius asks before either. Click the branch to switch, or start **New branch…** from here; a task's menu in Tasks
   has **Start a branch in Code**, named for the task. A changed file's **Discard** (it asks once) puts it back as the
-  last commit has it. **History** (a bottom panel, in View) lists the branch's commits; one opens to its message and
-  files.
+  last commit has it. **+** stages a file for the next commit and **−** takes it out again (**Stage all**, **Unstage
+  all**); with anything staged, Commit takes only that. Clicking a changed file opens it in **Compare**: the last
+  commit on the left and now on the right, each change with **Put back**. **Compare** on the file's bar turns it on
+  and off (Esc goes back to editing). **History** (a bottom panel, in View) lists the branch's commits; one opens to
+  its message and files.
 - **With no file open**, a start page shows the project, the files you opened lately, and Open a file, New file and
   Run tests.
 - **Shortcuts** live in tooltips and Help, not the status bar, and show as your computer writes them: Ctrl on Windows
