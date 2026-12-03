@@ -693,7 +693,7 @@ html[data-density='compact'] .dl-item { padding: 3px 8px; }
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   -webkit-mask-composite: xor;
   mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
-  animation: edge-turn 7s linear infinite, edge-in var(--dur-slow) var(--ease);
+  animation: edge-turn var(--dur-edge) linear infinite, edge-in var(--dur-slow) var(--ease);
 }
 /* The light just inside it: the same colours, blurred, so the glow follows the band round. */
 .stage[data-mobius-here]::before {
@@ -701,7 +701,7 @@ html[data-density='compact'] .dl-item { padding: 3px 8px; }
   border-image: conic-gradient(from var(--edge-turn), var(--edge-stops)) 1;
   filter: blur(14px);
   opacity: 0.75;
-  animation: edge-turn 7s linear infinite, edge-in var(--dur-slow) var(--ease);
+  animation: edge-turn var(--dur-edge) linear infinite, edge-in var(--dur-slow) var(--ease);
 }
 @keyframes edge-turn { to { --edge-turn: 360deg; } }
 @keyframes edge-in { from { opacity: 0; } }
@@ -711,7 +711,7 @@ html[data-density='compact'] .dl-item { padding: 3px 8px; }
   background: linear-gradient(100deg, currentColor 0 38%, oklch(var(--mobius-l) calc(var(--mobius-c) + 0.03) 265deg) 46%, oklch(var(--mobius-l) calc(var(--mobius-c) + 0.03) 25deg) 54%, currentColor 62% 100%);
   background-size: 260% 100%;
   -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
-  animation: label-in var(--dur-med) var(--ease), caption-shimmer 2.6s linear infinite;
+  animation: label-in var(--dur-med) var(--ease), caption-shimmer var(--dur-shimmer) linear infinite;
 }
 @keyframes caption-shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
 @media (prefers-reduced-motion: reduce) {

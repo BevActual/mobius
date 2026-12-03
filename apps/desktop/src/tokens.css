@@ -197,6 +197,10 @@
   /* One trip of Mobius's colour round the hues while it works: the page's (stepped) and the mark's own (smooth). */
   --dur-hue: 24s;
   --dur-hue-mark: 9s;
+  /* Polish pilot, the glow look: one trip of the colour round the edge of the app Mobius works in, and one sweep of the
+     shimmer across the caption. */
+  --dur-edge: 7s;
+  --dur-shimmer: 2.6s;
   --dur-spin: 800ms;
 
   --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M3 4.5 6 7.5 9 4.5' fill='none' stroke='%236f6e69' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
