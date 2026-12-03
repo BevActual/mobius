@@ -360,6 +360,12 @@ A code editor for projects in your workspace.
   with its own inspector (TypeScript from Node 22.6). Python uses debugpy from the project's environment; Rust
   (built with cargo first), C and C++ use lldb-dap or gdb 14 or later. Nothing is downloaded: without one, Debug says
   what to install.
+- **Language tools** (a right panel, in View; also from the status bar's "No … server") lists the language servers
+  and debuggers Code uses for each language, found on this computer or what to install. **Add a language server…** and
+  **Add a debugger…** name your own for any file endings: a program that speaks the Language Server Protocol or the
+  Debug Adapter Protocol, with its command as you would type it (and, for a debugger, launch settings with `${file}`
+  and `${folder}`). Yours come before the built-in ones and are kept on this computer (`code-tools.json`). This is how
+  Code takes what an editor's extension would bring, without running extension code.
 - **With no file open**, a start page shows the project, the files you opened lately, and Open a file, New file and
   Run tests.
 - **Shortcuts** live in tooltips and Help, not the status bar, and show as your computer writes them: Ctrl on Windows

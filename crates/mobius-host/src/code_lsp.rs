@@ -38,6 +38,36 @@ const CSS: Language = Language { key: "css", name: "CSS", programs: &[("vscode-c
 const HTML: Language = Language { key: "html", name: "HTML", programs: &[("vscode-html-language-server", &["--stdio"])] };
 const JSON: Language = Language { key: "json", name: "JSON", programs: &[("vscode-json-language-server", &["--stdio"])] };
 
+/// The built-in languages, for the Language tools panel.
+pub(crate) const LANGUAGES: &[&Language] = &[&TYPESCRIPT, &PYTHON, &RUST, &GO, &C, &CSS, &HTML, &JSON];
+
+impl Language {
+    /// The programs that bring it, in the order they are tried, as commands.
+    pub(crate) fn commands(&self) -> Vec<String> {
+        self.programs.iter().map(|(p, a)| std::iter::once(*p).chain(a.iter().copied()).collect::<Vec<_>>().join(" ")).collect()
+    }
+}
+
+/// What starts a file's language server: a built-in language's programs, or the one the person named for its ending
+/// (code_tools.rs), which comes first.
+pub(crate) struct Plan {
+    key: String,
+    name: String,
+    language_id: String,
+    programs: Vec<(String, Vec<String>)>,
+}
+
+pub(crate) fn plan_of(file: &str, tools: &crate::code_tools::Tools) -> Option<Plan> {
+    if let Some(tool) = tools.for_file("server", file) {
+        let mut words = crate::code_tools::words(&tool.command);
+        let program = words.remove(0);
+        let ext = Path::new(file).extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+        return Some(Plan { key: format!("own:{}", tool.name), name: tool.name.clone(), language_id: tool.language_id.clone().unwrap_or(ext), programs: vec![(program, words)] });
+    }
+    let (language, id) = language_of(file)?;
+    Some(Plan { key: language.key.to_owned(), name: language.name.to_owned(), language_id: id.to_owned(), programs: language.programs.iter().map(|(p, a)| ((*p).to_owned(), a.iter().map(|x| (*x).to_owned()).collect())).collect() })
+}
+
 /// The language of a file, and the name the protocol gives it.
 pub fn language_of(path: &str) -> Option<(&'static Language, &'static str)> {
     let ext = Path::new(path).extension()?.to_str()?.to_ascii_lowercase();
@@ -121,8 +151,8 @@ type Waiting = Arc<Mutex<HashMap<i64, mpsc::Sender<Value>>>>;
 
 /// Why a server is not running: no program for it on this computer, or one that would not start (and what it said).
 enum StartError {
-    Missing(Option<&'static str>),
-    Failed(&'static str, String),
+    Missing(Option<String>),
+    Failed(String, String),
 }
 
 struct Server {
@@ -140,8 +170,8 @@ struct Server {
 }
 
 impl Server {
-    fn start(dir: &Path, project: &str, language: &Language, emit: &Emit) -> Result<Server, StartError> {
-        let (program, args, path) = language.programs.iter().find_map(|(p, a)| find_program(dir, p).map(|path| (*p, *a, path))).ok_or(StartError::Missing(language.programs.first().map(|p| p.0)))?;
+    fn start(dir: &Path, project: &str, plan: &Plan, emit: &Emit) -> Result<Server, StartError> {
+        let (program, args, path) = plan.programs.iter().find_map(|(p, a)| crate::code_tools::program_of(dir, p).map(|path| (p.clone(), a.clone(), path))).ok_or_else(|| StartError::Missing(plan.programs.first().map(|p| p.0.clone())))?;
         let mut cmd = Command::new(&path);
         cmd.args(args).current_dir(dir).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
         #[cfg(windows)]
@@ -158,12 +188,12 @@ impl Server {
                     tries += 1;
                     std::thread::sleep(Duration::from_millis(50));
                 }
-                other => break other.map_err(|e| StartError::Failed(program, e.to_string()))?,
+                other => break other.map_err(|e| StartError::Failed(program.clone(), e.to_string()))?,
             }
         };
         let (Some(input), Some(output), Some(mut errors)) = (child.stdin.take(), child.stdout.take(), child.stderr.take()) else {
             let _ = child.kill();
-            return Err(StartError::Failed(program, "it could not be started".into()));
+            return Err(StartError::Failed(program.clone(), "it could not be started".into()));
         };
         // Its error output is read so it never fills up and stops the server; the last of it says why one would not start.
         let said: Arc<Mutex<String>> = Arc::default();
@@ -187,7 +217,7 @@ impl Server {
             }
         });
         let server = Server {
-            program: program.to_owned(),
+            program: program.clone(),
             dir: dir.to_owned(),
             child: Mutex::new(child),
             input: Arc::new(Mutex::new(input)),
@@ -523,7 +553,7 @@ pub fn apply_edits(text: &str, edits: &[Value]) -> String {
     out
 }
 
-type Key = (String, &'static str);
+type Key = (String, String);
 
 pub struct Languages {
     servers: Mutex<HashMap<Key, Arc<Server>>>,
@@ -531,24 +561,35 @@ pub struct Languages {
     /// while (opening a file, or Retry, tries again at once).
     missing: Mutex<HashMap<Key, (Instant, Value)>>,
     emit: Emit,
+    /// The person's own servers, by file ending.
+    tools: Arc<crate::code_tools::Tools>,
 }
 
 impl Languages {
-    pub fn new(emit: Emit) -> Languages {
-        Languages { servers: Mutex::default(), missing: Mutex::default(), emit }
+    pub fn new(emit: Emit, tools: Arc<crate::code_tools::Tools>) -> Languages {
+        Languages { servers: Mutex::default(), missing: Mutex::default(), emit, tools }
+    }
+
+    /// Forgets which servers were missing, and stops those that run, so a tool just added or removed is used next.
+    pub fn tools_changed(&self) {
+        if let Ok(mut m) = self.missing.lock() {
+            m.clear();
+        }
+        self.stop_all();
     }
 
     /// The running server for a file's language in a project, started if it is not running yet.
-    fn server(&self, dir: &Path, project: &str, file: &str) -> Result<(Arc<Server>, &'static str), Value> {
-        let (language, language_id) = language_of(file).ok_or_else(|| json!({ "ok": false, "none": true }))?;
-        let key = (project.to_owned(), language.key);
+    fn server(&self, dir: &Path, project: &str, file: &str) -> Result<(Arc<Server>, String), Value> {
+        let plan = plan_of(file, &self.tools).ok_or_else(|| json!({ "ok": false, "none": true }))?;
+        let language_id = plan.language_id.clone();
+        let key = (project.to_owned(), plan.key.clone());
         if let Some(server) = self.servers.lock().ok().and_then(|s| s.get(&key).cloned()).filter(|s| s.alive.load(Ordering::SeqCst)) {
             return Ok((server, language_id));
         }
         if let Some((_, told)) = self.missing.lock().ok().and_then(|m| m.get(&key).cloned()).filter(|(t, _)| t.elapsed() < MISSING_AGAIN) {
             return Err(told);
         }
-        match Server::start(dir, project, language, &self.emit) {
+        match Server::start(dir, project, &plan, &self.emit) {
             Ok(server) => {
                 let server = Arc::new(server);
                 let mut servers = self.servers.lock().map_err(|_| json!({ "ok": false, "message": "busy" }))?;
@@ -566,8 +607,8 @@ impl Languages {
             }
             Err(why) => {
                 let told = match why {
-                    StartError::Missing(program) => json!({ "ok": false, "missing": true, "language": language.name, "program": program }),
-                    StartError::Failed(program, message) => json!({ "ok": false, "failed": true, "language": language.name, "program": program, "message": message.chars().take(1000).collect::<String>() }),
+                    StartError::Missing(program) => json!({ "ok": false, "missing": true, "language": plan.name, "program": program }),
+                    StartError::Failed(program, message) => json!({ "ok": false, "failed": true, "language": plan.name, "program": program, "message": message.chars().take(1000).collect::<String>() }),
                 };
                 if let Ok(mut m) = self.missing.lock() {
                     m.insert(key, (Instant::now(), told.clone()));
@@ -585,7 +626,7 @@ impl Languages {
         }
         let mut answer = match self.server(dir, project, file) {
             Ok((server, language_id)) => {
-                server.sync(&dir.join(file), language_id, text);
+                server.sync(&dir.join(file), &language_id, text);
                 json!({ "ok": true, "server": server.program })
             }
             Err(e) => e,
@@ -598,7 +639,7 @@ impl Languages {
     }
 
     pub fn close(&self, dir: &Path, project: &str, file: &str) -> Value {
-        let key = language_of(file).map(|(l, _)| (project.to_owned(), l.key));
+        let key = plan_of(file, &self.tools).map(|p| (project.to_owned(), p.key));
         if let Some(server) = key.and_then(|k| self.servers.lock().ok()?.get(&k).cloned()) {
             server.close(&dir.join(file));
         }
@@ -732,6 +773,17 @@ mod tests {
     }
 
     #[test]
+    fn the_persons_own_server_comes_before_the_built_in_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let tools = crate::code_tools::Tools::new(dir.path().join("t.json"));
+        assert_eq!(plan_of("main.go", &tools).map(|p| p.programs[0].0.clone()), Some("gopls".into()));
+        tools.add(&json!({ "kind": "server", "name": "My Go", "extensions": "go", "command": "my-gopls --stdio", "languageId": "golang" })).unwrap();
+        let plan = plan_of("cmd/main.go", &tools).unwrap();
+        assert_eq!((plan.name.as_str(), plan.language_id.as_str(), plan.programs[0].0.as_str(), plan.programs[0].1.clone()), ("My Go", "golang", "my-gopls", vec!["--stdio".to_owned()]));
+        assert!(plan_of("notes.txt", &tools).is_none());
+    }
+
+    #[test]
     fn languages_come_from_the_file_name() {
         assert_eq!(language_of("src/App.tsx").map(|l| (l.0.key, l.1)), Some(("typescript", "typescriptreact")));
         assert_eq!(language_of("main.rs").map(|l| l.1), Some("rust"));
@@ -758,7 +810,7 @@ mod tests {
         std::fs::write(dir.path().join("a.ts"), "").unwrap();
         let heard: Arc<Mutex<Vec<Value>>> = Arc::default();
         let kept = Arc::clone(&heard);
-        let languages = Languages::new(Arc::new(move |name: &str, value: Value| kept.lock().unwrap().push(json!({ "name": name, "value": value }))));
+        let languages = Languages::new(Arc::new(move |name: &str, value: Value| kept.lock().unwrap().push(json!({ "name": name, "value": value }))), Arc::new(crate::code_tools::Tools::new("/no-such-folder/code-tools.json")));
         let text = "const total = 1\ntotal.\nTODO\n";
         let started = languages.sync(dir.path(), "demo", "a.ts", text, false);
         assert_eq!(started["server"], "typescript-language-server", "{started}");
@@ -799,7 +851,7 @@ mod tests {
             use std::os::unix::fs::PermissionsExt;
             std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
         }
-        let languages = Languages::new(Arc::new(|_: &str, _: Value| {}));
+        let languages = Languages::new(Arc::new(|_: &str, _: Value| {}), Arc::new(crate::code_tools::Tools::new("/no-such-folder/code-tools.json")));
         let told = languages.sync(dir.path(), "demo", "a.ts", "", false);
         assert_eq!(told["failed"], true, "{told}");
         assert!(told["message"].as_str().unwrap().contains("needs TypeScript 5"), "{told}");
