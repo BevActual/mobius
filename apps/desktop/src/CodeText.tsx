@@ -334,8 +334,9 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
   const first = rows[firstRow] ?? 0;
   const last = rows[lastRow] ?? 0;
   // An installed extension's grammar colours its language; Code's own colouring otherwise.
-  const grammar = useGrammar(path);
-  const tokens = useMemo(() => (grammar ? grammarLines(grammar.grammar, lines.slice(0, last + 1)) : colourLines(lines.slice(0, last + 1), lang)), [lines, last, lang, grammar]);
+  const extras = useGrammar(path);
+  const grammar = extras?.grammar ? { ...extras, grammar: extras.grammar } : null;
+  const tokens = useMemo(() => (grammar ? grammarLines(grammar.grammar, lines.slice(0, last + 1)) : colourLines(lines.slice(0, last + 1), lang)), [lines, last, lang, grammar?.grammar]);
 
   const primary = state.sels[state.primary] ?? state.sels[0]!;
   const caretLine = lineOf(starts, primary.head);
@@ -459,7 +460,7 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
     if (mod && !e.altKey && !e.shiftKey && lower === 'd') { handled(); place(addNextMatch(s)); return; }
     if (mod && !e.altKey && !e.shiftKey && lower === 'l') { handled(); place(selectLine(s)); return; }
     if (mod && e.shiftKey && !e.altKey && lower === 'k') { handled(); apply(deleteLines(s), 'lines'); return; }
-    if (mod && !e.altKey && (key === '/' || e.code === 'Slash')) { handled(); apply(editEach(s, (sel, t) => toggleComment(t, selFrom(sel), selTo(sel), lang)), 'comment'); return; }
+    if (mod && !e.altKey && (key === '/' || e.code === 'Slash')) { handled(); apply(editEach(s, (sel, t) => toggleComment(t, selFrom(sel), selTo(sel), lang, extras?.comments ?? undefined)), 'comment'); return; }
     if (mod && !e.altKey && (key === ']' || key === '[')) { handled(); apply(editEach(s, (sel, t) => indentLines(t, selFrom(sel), selTo(sel), key === '[')), 'indent'); return; }
     if (key === 'Escape' && s.sels.length > 1) { handled(); place(single(s)); return; }
     if (key === 'Tab' && !mod && !e.altKey) {
@@ -1161,7 +1162,7 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
             ? <button type="button" className="code-status-btn code-status-missing" title={`${lsp.status.program ? `Install ${lsp.status.program} on this computer (or in this project), or add your own` : 'Add a language server'} for completions, problems and go to definition in ${lsp.status.language}. Opens Language tools.`} onClick={onShowTools}>No {lsp.status.language} server</button>
             : <span className="code-status-missing" title={lsp.status.program ? `Install ${lsp.status.program} on this computer (or in this project) for completions, problems and go to definition in ${lsp.status.language}.` : undefined}>No {lsp.status.language} server</span>
         )}
-        <span title={lsp?.status.kind === 'server' ? `Language smarts from ${lsp.status.server}` : grammar ? `Colours from ${grammar.extension}` : undefined}>{langName(path) === 'Plain text' && grammar ? grammar.language.charAt(0).toUpperCase() + grammar.language.slice(1) : langName(path)}</span>
+        <span title={lsp?.status.kind === 'server' ? `Language smarts from ${lsp.status.server}` : grammar ? `Colours from ${grammar.extension}` : undefined}>{langName(path) === 'Plain text' && extras ? extras.language.charAt(0).toUpperCase() + extras.language.slice(1) : langName(path)}</span>
         <span>Spaces: {TAB}</span>
       </footer>
     </div>

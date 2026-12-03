@@ -340,7 +340,7 @@ A code editor for projects in your workspace.
 - **The Explorer panel** lists your **Projects** as rows, then **Changes** (the branch, each changed file, and quiet **Commit…** and **Push**), then the open project's **Files** as a tree.
 - **Projects** keep their files as a tree. Files Mobius changed in its last turn have the same dot as in every app.
 - **The editor** types like a text field and reads like code, as in Xcode: the current line is lit, brackets and quotes
-  close themselves, Tab and Shift+Tab indent, Ctrl+/ comments lines, Ctrl+F finds and Ctrl+G goes to a line. Every
+  close themselves, Tab and Shift+Tab indent, Ctrl+/ comments lines (in a block comment for CSS, HTML and Markdown), Ctrl+F finds and Ctrl+G goes to a line. Every
   change can be undone with Ctrl+Z.
 - **Many cursors and big files**: Ctrl+D adds the next match, Alt+click and Ctrl+Alt+Up/Down add cursors, Alt+Up/Down
   move lines. Regions fold from the gutter or Ctrl+Shift+[ and ], the scope you are in stays at the top while you
@@ -401,8 +401,8 @@ A code editor for projects in your workspace.
 - **Extensions** (in Language tools) searches Open VSX, the open registry of VS Code extensions, and installs an
   extension's snippets, its colours for languages (TextMate grammars) and the file types it names. Nothing else is
   taken from the package and none of its code runs. Snippets join completions (type their prefix, or Ctrl+Space), also
-  in files no language server knows. A grammar colours its language in the editor, and the status line names the
-  language; Code's own engine reads the grammar, and a pattern it cannot read is left uncoloured rather than guessed.
+  in files no language server knows. A grammar colours its language in the editor, the language's own comment marks
+  are what **Ctrl+/** uses, and the status line names the language; Code's own engine reads the grammar, and a pattern it cannot read is left uncoloured rather than guessed.
   Colour themes are not used, as Code keeps Mobius's own themes. Kept on this computer (`code-extensions/`).
 - **With no file open**, a start page shows the project, the files you opened lately, and Open a file, New file and
   Run tests.
