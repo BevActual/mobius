@@ -110,7 +110,7 @@ impl Groove {
                 if random > 0.0 {
                     start += (roll(n.pitch, n.start) * 2.0 - 1.0) * random * self.base * 0.25;
                 }
-                Note { start: start.max(0.0), velocity: vel.clamp(0.0, 1.0), ..*n }
+                Note { start: start.max(0.0), velocity: vel.clamp(0.0, 1.0), ..n.clone() }
             })
             .collect()
     }
@@ -168,7 +168,7 @@ mod tests {
     use super::*;
 
     fn note(start: f64, velocity: f64) -> Note {
-        Note { pitch: 60, start, length: 0.25, velocity, chance: 1.0, repeat: 0, from: None }
+        Note { pitch: 60, start, length: 0.25, velocity, chance: 1.0, repeat: 0, from: None, expression: crate::song::Expression::default() }
     }
 
     /// An eighth-note swing at 2:1: every second eighth a third of an eighth late, and quieter.

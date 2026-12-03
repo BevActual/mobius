@@ -10,7 +10,7 @@
 
 use serde::Deserialize;
 
-use crate::song::Note;
+use crate::song::{Expression, Note};
 
 /// The most MIDI effects a track plays.
 pub const MAX_MIDI_FX: usize = 8;
@@ -375,17 +375,17 @@ fn arp_order(style: ArpStyle, held: &[Note], seed: f64) -> Vec<Note> {
     match style {
         ArpStyle::Up | ArpStyle::ChordTrigger | ArpStyle::Random => low,
         ArpStyle::Down => low.into_iter().rev().collect(),
-        ArpStyle::UpDown => low.iter().chain(low.iter().rev().skip(1).take(n.saturating_sub(2))).copied().collect(),
-        ArpStyle::DownUp => low.iter().rev().chain(low.iter().skip(1).take(n.saturating_sub(2))).copied().collect(),
+        ArpStyle::UpDown => low.iter().chain(low.iter().rev().skip(1).take(n.saturating_sub(2))).cloned().collect(),
+        ArpStyle::DownUp => low.iter().rev().chain(low.iter().skip(1).take(n.saturating_sub(2))).cloned().collect(),
         ArpStyle::Converge | ArpStyle::Diverge => {
             let mut out = Vec::with_capacity(n);
             let (mut a, mut b) = (0usize, n);
             while a < b {
-                out.push(low[a]);
+                out.push(low[a].clone());
                 a += 1;
                 if a < b {
                     b -= 1;
-                    out.push(low[b]);
+                    out.push(low[b].clone());
                 }
             }
             if style == ArpStyle::Diverge {
@@ -394,11 +394,11 @@ fn arp_order(style: ArpStyle, held: &[Note], seed: f64) -> Vec<Note> {
             out
         }
         ArpStyle::PinkyUp => match low.split_last() {
-            Some((top, rest)) if !rest.is_empty() => rest.iter().flat_map(|x| [*x, *top]).collect(),
+            Some((top, rest)) if !rest.is_empty() => rest.iter().flat_map(|x| [x.clone(), top.clone()]).collect(),
             _ => low,
         },
         ArpStyle::ThumbUp => match low.split_first() {
-            Some((bottom, rest)) if !rest.is_empty() => rest.iter().flat_map(|x| [*x, *bottom]).collect(),
+            Some((bottom, rest)) if !rest.is_empty() => rest.iter().flat_map(|x| [x.clone(), bottom.clone()]).collect(),
             _ => low,
         },
         ArpStyle::PlayOrder => {
@@ -429,7 +429,7 @@ fn arp(a: &Arp, notes: &[Note], seconds_per_beat: f64, span: f64) -> Vec<Note> {
         if t >= end - 1e-9 {
             break;
         }
-        let sounding: Vec<Note> = notes.iter().filter(|n| n.start <= t + 1e-9 && t < n.start + n.length - 1e-9).copied().collect();
+        let sounding: Vec<Note> = notes.iter().filter(|n| n.start <= t + 1e-9 && t < n.start + n.length - 1e-9).cloned().collect();
         let held = if !sounding.is_empty() {
             kept.clone_from(&sounding);
             sounding
@@ -478,9 +478,9 @@ fn arp(a: &Arp, notes: &[Note], seconds_per_beat: f64, span: f64) -> Vec<Note> {
         let lift = distance * (pos / n) as i32;
         let picked: Vec<Note> = match a.style {
             ArpStyle::ChordTrigger => order.clone(),
-            ArpStyle::Random => vec![order[((crate::groove::roll(n as u8, t) * n as f64) as usize).min(n - 1)]],
-            ArpStyle::RandomOther => arp_order(a.style, &held, (at / n) as f64 + run_start).get(pos % n).copied().into_iter().collect(),
-            _ => vec![order[pos % n]],
+            ArpStyle::Random => vec![order[((crate::groove::roll(n as u8, t) * n as f64) as usize).min(n - 1)].clone()],
+            ArpStyle::RandomOther => arp_order(a.style, &held, (at / n) as f64 + run_start).get(pos % n).cloned().into_iter().collect(),
+            _ => vec![order[pos % n].clone()],
         };
         for src in picked {
             let pitch = i32::from(src.pitch) + lift;
@@ -497,7 +497,7 @@ fn arp(a: &Arp, notes: &[Note], seconds_per_beat: f64, span: f64) -> Vec<Note> {
             if velocity < 0.5 / 127.0 {
                 continue;
             }
-            out.push(Note { pitch: pitch as u8, start: t, length: rate * gate, velocity: velocity.min(1.0), chance: src.chance, repeat: 0, from: None });
+            out.push(Note { pitch: pitch as u8, start: t, length: rate * gate, velocity: velocity.min(1.0), chance: src.chance, repeat: 0, from: None, expression: Expression::default() });
         }
     }
     out
@@ -549,7 +549,7 @@ impl LiveArp {
         }
         let b = self.beat(now, seconds_per_beat);
         self.keys.retain(|k| k.pitch != pitch || k.start + k.length <= b);
-        self.keys.push(Note { pitch, start: b, length: RUN_ON - b, velocity, chance: 1.0, repeat: 0, from: None });
+        self.keys.push(Note { pitch, start: b, length: RUN_ON - b, velocity, chance: 1.0, repeat: 0, from: None, expression: Expression::default() });
         self.down.retain(|p| *p != pitch);
         self.down.push(pitch);
         self.work(a, seconds_per_beat);
@@ -577,7 +577,7 @@ impl LiveArp {
         let mut out: Vec<(f64, ArpEvent)> = Vec::new();
         if let Some(origin) = self.origin {
             let from = self.last;
-            let due: Vec<Note> = self.steps.iter().filter(|s| s.start > from + 1e-9 && origin + s.start * seconds_per_beat <= now).copied().collect();
+            let due: Vec<Note> = self.steps.iter().filter(|s| s.start > from + 1e-9 && origin + s.start * seconds_per_beat <= now).cloned().collect();
             for s in due {
                 let at = origin + s.start * seconds_per_beat;
                 // A pitch still sounding is lifted first, so it strikes again.
@@ -678,10 +678,10 @@ fn half() -> f64 {
 const MAX_ECHOES: usize = 32;
 
 fn note_echo(e: &NoteEcho, n: &Note, seconds_per_beat: f64) -> Vec<Note> {
-    let mut out = if e.mute { Vec::new() } else { vec![*n] };
+    let mut out = if e.mute { Vec::new() } else { vec![n.clone()] };
     if !seconds_per_beat.is_finite() {
         // A key played live: no time to echo in, so it sounds as played.
-        return vec![*n];
+        return vec![n.clone()];
     }
     let gap = if e.sync { f64::from(e.steps.clamp(1, 16)) * 0.25 } else { e.ms.clamp(1.0, 2000.0) / 1000.0 / seconds_per_beat.max(1e-6) };
     let swing = e.swing.clamp(0.5, 1.5);
@@ -696,7 +696,7 @@ fn note_echo(e: &NoteEcho, n: &Note, seconds_per_beat: f64) -> Vec<Note> {
         if !(0..=127).contains(&pitch) {
             break;
         }
-        out.push(Note { pitch: pitch as u8, start: at, velocity, repeat: 0, from: None, ..*n });
+        out.push(Note { pitch: pitch as u8, start: at, velocity, repeat: 0, from: None, ..n.clone() });
         velocity *= e.feedback.clamp(0.0, 0.95);
     }
     out
@@ -729,23 +729,23 @@ impl MidiFx {
 fn one(fx: &MidiFx, n: &Note, seconds_per_beat: f64, nth: usize) -> Vec<Note> {
     match fx {
         // The Arpeggiator plays held notes over time ([`arp`]); one at a time, a note passes.
-        MidiFx::Arp(_) => vec![*n],
+        MidiFx::Arp(_) => vec![n.clone()],
         MidiFx::Chord(c) => chord(c, n, seconds_per_beat),
         MidiFx::NoteEcho(e) => note_echo(e, n, seconds_per_beat),
         MidiFx::Length(l) => {
             let scale = 2f64.powf(-l.key_scale.clamp(-1.0, 1.0) * (f64::from(n.pitch) - 60.0) / 24.0);
-            vec![Note { length: (l.length.clamp(1.0 / 64.0, 64.0) * l.gate.clamp(0.01, 2.0) * scale).max(1.0 / 64.0), ..*n }]
+            vec![Note { length: (l.length.clamp(1.0 / 64.0, 64.0) * l.gate.clamp(0.01, 2.0) * scale).max(1.0 / 64.0), ..n.clone() }]
         }
         MidiFx::Pitch(p) => {
             let moved = match &p.scale {
                 Some(scale) => by_degrees(i32::from(n.pitch), p.pitch.clamp(-128, 128), scale),
                 None => i32::from(n.pitch) + p.pitch.clamp(-128, 128),
             };
-            in_range(moved, p.lowest, p.range, p.mode).map(|pitch| Note { pitch, ..*n }).into_iter().collect()
+            in_range(moved, p.lowest, p.range, p.mode).map(|pitch| Note { pitch, ..n.clone() }).into_iter().collect()
         }
-        MidiFx::Random(r) => vec![Note { pitch: random(r, n, nth), ..*n }],
-        MidiFx::Scale(s) => vec![Note { pitch: scaled(s, n.pitch), ..*n }],
-        MidiFx::Velocity(v) => velocity(v, n).map(|velocity| Note { velocity, ..*n }).into_iter().collect(),
+        MidiFx::Random(r) => vec![Note { pitch: random(r, n, nth), ..n.clone() }],
+        MidiFx::Scale(s) => vec![Note { pitch: scaled(s, n.pitch), ..n.clone() }],
+        MidiFx::Velocity(v) => velocity(v, n).map(|velocity| Note { velocity, ..n.clone() }).into_iter().collect(),
         MidiFx::Device(d) => d.device.play(n, nth),
     }
 }
@@ -777,7 +777,7 @@ fn chord(c: &Chord, n: &Note, seconds_per_beat: f64) -> Vec<Note> {
             length: (n.length - delay).max(1.0 / 64.0),
             velocity: (n.velocity * vel * ramp).clamp(0.0, 1.0),
             from: Some(n.from.unwrap_or(n.start)),
-            ..*n
+            ..n.clone()
         });
     }
     out
@@ -895,7 +895,7 @@ pub fn apply(fx: &[MidiFx], notes: &[Note], seconds_per_beat: f64, span: f64) ->
 #[must_use]
 pub fn live(fx: &[MidiFx], pitch: u8, velocity: f64, count: usize) -> Vec<(u8, f64)> {
     let start = count as f64 * 0.37;
-    let mut notes = vec![Note { pitch, start, length: 1.0, velocity, chance: 1.0, repeat: 0, from: None }];
+    let mut notes = vec![Note { pitch, start, length: 1.0, velocity, chance: 1.0, repeat: 0, from: None, expression: Expression::default() }];
     for f in fx.iter().filter(|f| f.on()) {
         notes = notes.iter().enumerate().flat_map(|(i, n)| one(f, n, f64::INFINITY, count + i)).collect();
     }
@@ -914,7 +914,7 @@ mod tests {
     use super::*;
 
     fn note(pitch: u8, start: f64, velocity: f64) -> Note {
-        Note { pitch, start, length: 1.0, velocity, chance: 1.0, repeat: 0, from: None }
+        Note { pitch, start, length: 1.0, velocity, chance: 1.0, repeat: 0, from: None, expression: Expression::default() }
     }
     fn fx(json: &str) -> Vec<MidiFx> {
         read(&serde_json::from_str::<Vec<serde_json::Value>>(json).unwrap())

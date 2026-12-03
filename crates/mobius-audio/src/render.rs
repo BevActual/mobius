@@ -730,7 +730,7 @@ impl Lane {
             return;
         }
         // A track with no sound of its own plays its instrument's own voices, as the window does.
-        let mut voice = Voice::for_note(self.instrument, self.sound.as_ref(), crate::voice::Models { string: self.string.as_ref(), mallet: self.mallet.as_ref(), electric: self.electric.as_ref(), wavetable: self.wavetable.as_ref(), patch: self.patch.as_ref() }, note.pitch, note.length * spb, note.velocity);
+        let mut voice = Voice::for_note(self.instrument, self.sound.as_ref(), crate::voice::Models { string: self.string.as_ref(), mallet: self.mallet.as_ref(), electric: self.electric.as_ref(), wavetable: self.wavetable.as_ref(), patch: self.patch.as_ref() }, note.pitch, note.length * spb, note.velocity).with_expression(&note.expression, spb);
         if let Some((scale, q)) = self.filter_move {
             voice.move_filter(scale, q);
         }
@@ -1932,7 +1932,7 @@ impl Renderer {
                     break;
                 }
                 lane.next += 1;
-                let note = *note;
+                let note = note.clone();
                 // A note with less than full chance plays only when its roll says (Live 12's note Chance).
                 if !note.plays(note.start, lane.dice) {
                     continue;
@@ -1952,7 +1952,7 @@ impl Renderer {
                         let sample = clock.sample_of_beat(at);
                         if sample >= from && note.plays(at, lane.dice) {
                             let offset = usize::try_from(sample - from).unwrap_or(frames).min(frames);
-                            let held = Note { length: note.length.min(length - note.start), ..*note };
+                            let held = Note { length: note.length.min(length - note.start), ..note.clone() };
                             lane.start(&held, offset, frames, spb, rate);
                         }
                         at += length;
@@ -2636,7 +2636,7 @@ mod tests {
         let notes = Song::notes_of(&s.tracks[0]);
         assert_eq!(notes.iter().map(|n| (n.start, n.length)).collect::<Vec<_>>(), [(0.0, 0.25), (0.25, 0.25), (0.5, 0.25), (0.75, 0.25)]);
         // A repeated note with a chance plays all its repeats or none.
-        let mut n = notes[0];
+        let mut n = notes[0].clone();
         n.chance = 0.5;
         let parts: Vec<Note> = Note { repeat: 4, ..n }.repeats().collect();
         for at in 0..40 {
@@ -3565,5 +3565,28 @@ mod tests {
         let mut frozen = song(r#"{"id":"l","instrument":"lead","volume":1,"notes":[],"auto":{"synth:cutoff":[{"beat":0,"value":300}],"volume":[{"beat":0,"value":0.5}]}}"#);
         frozen = frozen.for_freezing("l").unwrap();
         assert!(frozen.tracks[0].auto.contains_key("synth:cutoff") && !frozen.tracks[0].auto.contains_key("volume"));
+    }
+
+    #[test]
+    fn a_note_bends_slides_and_swells_on_its_own() {
+        // A sine held for four beats (two seconds at 120): A3, 220 Hz.
+        let note = |more: &str| render_song(&song(&format!(r#"{{"id":"l","instrument":"lead","volume":1,"sound":{{"shape":0,"detune":0,"sub":0,"drive":0,"cutoff":12000,"resonance":0,"envAmount":0,"attack":0.005,"decay":0.3,"sustain":1,"release":0.05,"vibrato":0,"rate":5}},"notes":[{{"pitch":57,"start":0,"length":4,"velocity":1{more}}}]}}"#)), 48_000).0;
+        let crossings = |s: &[f32]| s.windows(2).filter(|w| w[0] <= 0.0 && w[1] > 0.0).count();
+        let level = |s: &[f32]| s.iter().map(|x| f64::from(*x).abs()).fold(0.0, f64::max);
+        let plain = note("");
+        // A bend of an octave from the second beat: the second half of a second has twice the cycles of the first.
+        let bent = note(r#","bend":[{"beat":0,"value":0},{"beat":0.99,"value":0},{"beat":1,"value":12}]"#);
+        let (a, b) = (crossings(&plain[48_000..72_000]), crossings(&bent[48_000..72_000]));
+        assert!((108..=112).contains(&a) && (218..=222).contains(&b), "220 Hz then 440 Hz: {a}, {b}");
+        assert_eq!(crossings(&plain[..20_000]), crossings(&bent[..20_000]), "before the bend it plays as written");
+        // Pressure at none leaves it at 30% of its level; rising to full, it ends where a plain note is.
+        let pressed = note(r#","pressure":[{"beat":0,"value":0},{"beat":1,"value":0},{"beat":3,"value":1}]"#);
+        let quiet = level(&pressed[10_000..20_000]) / level(&plain[10_000..20_000]);
+        assert!((0.28..0.32).contains(&quiet), "{quiet}");
+        assert!((level(&pressed[80_000..90_000]) / level(&plain[80_000..90_000]) - 1.0).abs() < 0.02);
+        // Slide at none closes its filter two octaves down (to 750 Hz): a 1.76 kHz sine is mostly gone.
+        let high = |more: &str| render_song(&song(&format!(r#"{{"id":"l","instrument":"lead","volume":1,"sound":{{"shape":0,"detune":0,"sub":0,"drive":0,"cutoff":3000,"resonance":0,"envAmount":0,"attack":0.005,"decay":0.3,"sustain":1,"release":0.05,"vibrato":0,"rate":5}},"notes":[{{"pitch":93,"start":0,"length":4,"velocity":1{more}}}]}}"#)), 48_000).0;
+        let closed = level(&high(r#","slide":[{"beat":0,"value":0}]"#)[20_000..40_000]) / level(&high("")[20_000..40_000]);
+        assert!(closed < 0.4, "{closed}");
     }
 }

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { newItemIn, type SidebarWords } from './NotesSidebar';
 import { EmptyState } from './EmptyState';
 import { controlRange, controlValue, newControlDevice, newInstrumentDevice, type Device } from './device-format';
-import { FOLLOW_ACTIONS, FOLLOW_DEFAULT, FOLLOW_NAMES, type Follow, MAIN_VOLUME, heard as isHeard, type GroupTrack, barBeats, meterOf, SIGNATURE_UNITS, isSynth, stringOf, STRING_DEFAULTS, STRING_RANGE, type Exciter, type StringSound, malletOf, MALLET_DEFAULTS, MALLET_RANGE, type MalletSound, type Resonator, electricOf, ELECTRIC_DEFAULTS, ELECTRIC_RANGE, type ElectricSound, type Fork, wavetableOf, WAVETABLE_DEFAULTS, WAVETABLE_RANGE, type WavetableSound, type WavetableKnob, TABLES, TABLE_NAMES, MAX_UNLINKED, builtinDevice, EFFECT_WORDS, VIBRATO_START, type ChorusMode, type EchoFlag, BEATS_PER_BAR, CLIP_BARS, MAX_SCENES, METRONOME_VOLUME, sceneCount, sceneName, type Clip, COLOUR_NAMES, DRUMS, PADS, drumName, drumRows, INSTRUMENTS, INSTRUMENT_NAMES, KEYS, KIT_DEFAULTS, EFFECT_KINDS, EFFECT_NAMES, EFFECT_PARAMS, freshEffectId, newEffect, type Effect, type EffectKind, KIT_RANGE, kitOf, PAD_DEFAULTS, PAD_RANGE, padOf, DS_TYPES, DS_NAMES, DS_KNOBS, DS_SWITCHES, MAX_CHOKE, newDrumSynth, type DsType, type DsUnit, type DrumPad, type PadSetting, type SamplerSound, type StackEffect, type PluginEffect, type StackChain, type InstrumentStack, type InstrumentChain, MAX_STACK, MAX_VARIATIONS, newStack, type Modulator, type BuiltinModulator, type DeviceModulator, MOD_RANGE, type ReturnTrack, ownLength, type Sidechain, type SideEq, SIDE_EQ_RANGE, SIDECHAIN_GAIN, TRACK_COLOURS, nextColour, SOUND_DEFAULTS, SOUND_RANGE, changedTracks, freshTrackId, keyPitches, noteName, noteWord, parseSong, putNotes, playedNotes, firstPass, soundOf, trackNotes, writeSong, type ArrangeClip, type ClipAudio, type Instrument, type Song, type SongNote, type KitSound, type Sound, type Take, type Track, type TrackColour } from './song-format';
+import { FOLLOW_ACTIONS, FOLLOW_DEFAULT, FOLLOW_NAMES, type Follow, MAIN_VOLUME, heard as isHeard, type GroupTrack, barBeats, meterOf, SIGNATURE_UNITS, isSynth, stringOf, STRING_DEFAULTS, STRING_RANGE, type Exciter, type StringSound, malletOf, MALLET_DEFAULTS, MALLET_RANGE, type MalletSound, type Resonator, electricOf, ELECTRIC_DEFAULTS, ELECTRIC_RANGE, type ElectricSound, type Fork, wavetableOf, WAVETABLE_DEFAULTS, WAVETABLE_RANGE, type WavetableSound, type WavetableKnob, TABLES, TABLE_NAMES, MAX_UNLINKED, builtinDevice, EFFECT_WORDS, VIBRATO_START, type ChorusMode, type EchoFlag, BEATS_PER_BAR, CLIP_BARS, MAX_SCENES, METRONOME_VOLUME, sceneCount, sceneName, type Clip, COLOUR_NAMES, DRUMS, PADS, drumName, drumRows, INSTRUMENTS, INSTRUMENT_NAMES, KEYS, KIT_DEFAULTS, EFFECT_KINDS, EFFECT_NAMES, EFFECT_PARAMS, freshEffectId, newEffect, type Effect, type EffectKind, KIT_RANGE, kitOf, PAD_DEFAULTS, PAD_RANGE, padOf, DS_TYPES, DS_NAMES, DS_KNOBS, DS_SWITCHES, MAX_CHOKE, newDrumSynth, type DsType, type DsUnit, type DrumPad, type PadSetting, type SamplerSound, type StackEffect, type PluginEffect, type StackChain, type InstrumentStack, type InstrumentChain, MAX_STACK, MAX_VARIATIONS, newStack, type Modulator, type BuiltinModulator, type DeviceModulator, MOD_RANGE, type ReturnTrack, ownLength, type Sidechain, type SideEq, SIDE_EQ_RANGE, SIDECHAIN_GAIN, TRACK_COLOURS, nextColour, SOUND_DEFAULTS, SOUND_RANGE, changedTracks, freshTrackId, keyPitches, noteName, noteWord, parseSong, putNotes, playedNotes, firstPass, soundOf, trackNotes, writeSong, type ArrangeClip, type ClipAudio, type ExpressionName, MAX_EXPRESSION_POINTS, type Instrument, type Song, type SongNote, type KitSound, type Sound, type Take, type Track, type TrackColour } from './song-format';
 import type { CSSProperties } from 'react';
 import { ClipWave, loadPeaks } from './studio-wave';
 import { AudioClipDetail } from './studio-audio-clip';
@@ -175,6 +175,11 @@ const DRUM_ROW_H = 26;
 const DRUM_KEYS_W = 96;
 /** The velocity lane under the roll. */
 const VEL_H = 64;
+/** A note's expression lines as the lane draws them: bend a semitone a step within an octave either way (a file may
+ * bend further, to 48), slide and pressure 0 to 1. */
+const EXPR_LANES: Record<ExpressionName, { lo: number; hi: number }> = { bend: { lo: -12, hi: 12 }, slide: { lo: 0, hi: 1 }, pressure: { lo: 0, hi: 1 } };
+const EXPR_NAMES: Record<ExpressionName, string> = { bend: 'Pitch bend', slide: 'Slide', pressure: 'Pressure' };
+const exprText = (k: ExpressionName, v: number) => (k === 'bend' ? `${v > 0 ? '+' : ''}${v.toFixed(1)} st` : `${Math.round(v * 100)}%`);
 /** The clip envelope lane under the velocities (Live 12, 27). */
 const ENV_H = 64;
 
@@ -1593,6 +1598,10 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
   const [autoLane, setAutoLane] = useState<Record<string, string>>({});
   // The setting each clip's envelope lane shows, by clip (Volume when not chosen).
   const [envLane, setEnvLane] = useState<Record<string, string>>({});
+  // Which of the picked note's own expression lines (MPE) the lane under the roll shows.
+  const [exprLane, setExprLane] = useState<ExpressionName>('bend');
+  // Whether that lane shows (Live keeps Note Expression on a tab of its own): off, the roll keeps its height.
+  const [showExpr, setShowExpr] = useState(false);
   // The track being frozen, while its render runs (a hook, so above the early returns).
   const [freezing, setFreezing] = useState<string | null>(null);
   /** The audio clip whose stems are being separated (Live 12, ch. 22). */
@@ -3334,6 +3343,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
           <Menu label="Show tracks" trigger={<Button kind="quiet" pressed={others.length > 0} title="Show other tracks’ notes here too, to edit them side by side (up to eight)">Tracks</Button>}
             entries={song.tracks.filter((t) => t.id !== track.id && t.kind !== 'audio').map((t) => ({ label: t.name, checked: others.some((o) => o.track.id === t.id), run: () => setShownWith((s) => toggleShown(s.filter((x) => x !== track.id), t.id, track.id)) }))} />
         )}
+        {!drums && <Button kind="quiet" pressed={showExpr} title="Each note’s own pitch bend, slide and pressure (MPE), drawn under the roll for the picked note" onClick={() => setShowExpr((x) => !x)}>Expression</Button>}
         {!(drumView === 'steps') && <Button kind="quiet" pressed={generating} title="Write notes with a generator: Rhythm, Seed, Shape, Stacks or Euclidean" icon={<Icon d={ICONS.generate} />} onClick={() => { setTransforming(false); setGenerating((g) => !g); }}>Generate</Button>}
         <span className="studio-gap" />
         {velocity !== null && !(drumView === 'steps') ? (
@@ -3568,6 +3578,39 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
       {rollBeat >= 0 && <span className="studio-playhead" style={{ left: rollBeat * rbw }} aria-hidden="true" />}
     </div>
   </div>
+  {/* The picked note's own expression (Live 12's Note Expression, MPE): its bend, slide or pressure drawn over its length. */}
+  {!drums && showExpr && pickedNotes.length !== 1 && (
+    <div className="studio-env studio-expr" role="group" aria-label="Note expression" style={{ height: ENV_H, ['--keys' as string]: `${keysW}px` }}>
+      <p className="studio-expr-hint">Pick one note to draw its own pitch bend, slide or pressure.</p>
+    </div>
+  )}
+  {!drums && showExpr && pickedNotes.length === 1 && (() => {
+    const at = [...picked][0]!, n = notes[at]!;
+    const range = EXPR_LANES[exprLane];
+    const was = n[exprLane] ?? [];
+    const label = `${EXPR_NAMES[exprLane]} of ${noteName(n.pitch)}`;
+    return (
+      <div className="studio-env studio-expr" role="group" aria-label={`Expression of ${noteName(n.pitch)}`} style={{ height: ENV_H, ['--keys' as string]: `${keysW}px` }}>
+        <span className="studio-vel-label studio-env-label">
+          <button type="button" className="studio-auto-name" aria-haspopup="menu" title="Choose the note's expression line: its own pitch bend, slide or pressure (MPE)" aria-label={`Note expression: ${EXPR_NAMES[exprLane]}`}
+            onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMenu({ x: r.left, y: r.bottom, label: 'Note expression', items: (Object.keys(EXPR_NAMES) as ExpressionName[]).map((k) => ({ label: `${EXPR_NAMES[k]}${n[k]?.length ? ' •' : ''}`, checked: k === exprLane, run: () => setExprLane(k) })) }); }}>{EXPR_NAMES[exprLane]}</button>
+        </span>
+        <div className="studio-env-inner" style={{ width: span * rbw, transform: `translateX(${-scrollX}px)` }}>
+          <div className="studio-env-clip" style={{ left: n.start * rbw, width: n.length * rbw }}>
+            <AutomationLane className="studio-env-lane" label={label} head={false} color={track.color} points={toLane(was, range)} beats={n.length} pxPerBeat={rbw} grid={grid / 4} empty={exprLane === 'bend' ? 0.5 : exprLane === 'slide' ? 0.5 : 1}
+              format={(v) => exprText(exprLane, range.lo + v * (range.hi - range.lo))}
+              onChange={(next) => setNotes((ns) => ns.map((x, j) => {
+                if (j !== at) return x;
+                const y = { ...x };
+                const points = fromLane(next, was, range).slice(0, MAX_EXPRESSION_POINTS);
+                if (points.length > 0) y[exprLane] = points; else delete y[exprLane];
+                return y;
+              }), `expr:${exprLane}`)} />
+          </div>
+        </div>
+      </div>
+    );
+  })()}
   {(clip || arrClip) && (() => {
     // The open clip's envelope (Live 12, 27), in its own beats: a Session clip fills the editor; an Arrange clip's own
     // beat 0 sits where its start would be, its offset back, and the lane shows its first time round its loop.

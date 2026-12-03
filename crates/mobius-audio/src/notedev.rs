@@ -184,9 +184,9 @@ impl NoteDevice {
         let mut held: Vec<Vec<Note>> = vec![Vec::new(); self.parts.len()];
         for &i in &self.order {
             let notes: Vec<Note> = if i == self.input {
-                vec![*n]
+                vec![n.clone()]
             } else {
-                self.from[i].iter().flat_map(|&s| held[s].iter().copied()).take(MAX_NOTES_OUT).collect()
+                self.from[i].iter().flat_map(|&s| held[s].iter().cloned()).take(MAX_NOTES_OUT).collect()
             };
             held[i] = notes.iter().flat_map(|m| self.part(i, m, nth)).take(MAX_NOTES_OUT).collect();
         }
@@ -203,20 +203,20 @@ impl NoteDevice {
         // Rolls that come out the same each time the song plays, different for each part.
         let roll = |salt: u8| crate::groove::roll(n.pitch.wrapping_add(salt).wrapping_add(i as u8 * 31), n.from.unwrap_or(n.start) + nth as f64 * 1e-3);
         match p.kind.as_str() {
-            "transpose" => pitched(num("shift")).map(|pitch| Note { pitch, ..*n }).into_iter().collect(),
+            "transpose" => pitched(num("shift")).map(|pitch| Note { pitch, ..n.clone() }).into_iter().collect(),
             "velocity" => {
                 let v = (n.velocity * num("scale") + num("add")).clamp(0.0, 1.0);
                 if v <= 0.0 {
                     Vec::new()
                 } else {
-                    vec![Note { velocity: v, ..*n }]
+                    vec![Note { velocity: v, ..n.clone() }]
                 }
             }
-            "length" => vec![Note { length: (n.length * num("scale")).max(1.0 / 64.0), ..*n }],
-            "later" => vec![Note { start: n.start + num("time"), from: Some(n.from.unwrap_or(n.start)), ..*n }],
+            "length" => vec![Note { length: (n.length * num("scale")).max(1.0 / 64.0), ..n.clone() }],
+            "later" => vec![Note { start: n.start + num("time"), from: Some(n.from.unwrap_or(n.start)), ..n.clone() }],
             "echo" => {
                 let (repeats, time, decay, shift) = (num("repeats").round() as usize, num("time"), num("decay"), num("shift"));
-                let mut out = vec![*n];
+                let mut out = vec![n.clone()];
                 let mut v = n.velocity;
                 for k in 1..=repeats {
                     v *= decay;
@@ -224,15 +224,15 @@ impl NoteDevice {
                         break;
                     }
                     let Some(pitch) = pitched(shift * k as f64) else { break };
-                    out.push(Note { pitch, start: n.start + time * k as f64, velocity: v, from: Some(n.from.unwrap_or(n.start)), ..*n });
+                    out.push(Note { pitch, start: n.start + time * k as f64, velocity: v, from: Some(n.from.unwrap_or(n.start)), ..n.clone() });
                 }
                 out
             }
-            "chance" => (roll(7) < num("chance")).then_some(*n).into_iter().collect(),
+            "chance" => (roll(7) < num("chance")).then(|| n.clone()).into_iter().collect(),
             "keep" => {
                 let (pitch, vel) = (f64::from(n.pitch), n.velocity);
                 let keep = pitch >= num("lowest") && pitch <= num("highest") && vel >= num("softest") - 1e-9 && vel <= num("loudest") + 1e-9;
-                keep.then_some(*n).into_iter().collect()
+                keep.then(|| n.clone()).into_iter().collect()
             }
             "scale" => {
                 let steps = scale_steps(p.words.get("scale").map_or("major", String::as_str));
@@ -241,19 +241,19 @@ impl NoteDevice {
                 // The scale's note at or below it.
                 let at = (pitch - base).rem_euclid(12);
                 let step = steps.iter().copied().filter(|s| *s <= at).max().unwrap_or(0);
-                u8::try_from(pitch - (at - step)).ok().map(|pitch| Note { pitch, ..*n }).into_iter().collect()
+                u8::try_from(pitch - (at - step)).ok().map(|pitch| Note { pitch, ..n.clone() }).into_iter().collect()
             }
             "random" => {
                 if roll(11) >= num("chance") {
-                    return vec![*n];
+                    return vec![n.clone()];
                 }
                 let amount = num("amount").round();
                 let by = ((roll(13) * (2.0 * amount + 1.0)).floor() - amount).clamp(-amount, amount);
-                vec![Note { pitch: pitched(by).unwrap_or(n.pitch), ..*n }]
+                vec![Note { pitch: pitched(by).unwrap_or(n.pitch), ..n.clone() }]
             }
             // Input and output pass notes on; a wave sends none.
             "wave" => Vec::new(),
-            _ => vec![*n],
+            _ => vec![n.clone()],
         }
     }
 }
@@ -267,7 +267,7 @@ mod tests {
         serde_json::from_str(json).unwrap()
     }
     fn note(pitch: u8, start: f64) -> Note {
-        Note { pitch, start, length: 1.0, velocity: 0.8, chance: 1.0, repeat: 0, from: None }
+        Note { pitch, start, length: 1.0, velocity: 0.8, chance: 1.0, repeat: 0, from: None, expression: crate::song::Expression::default() }
     }
 
     #[test]

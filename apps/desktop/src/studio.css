@@ -209,7 +209,7 @@
 .studio-picked { font-weight: var(--fw-semibold); white-space: nowrap; }
 .studio-hint { flex: 1 1 0; min-width: 0; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-.studio-page .studio-roll { flex: 0 1 auto; min-height: 0; overflow: auto; border-top: 0; outline: none; background: var(--paper); }
+.studio-page .studio-roll { flex: 0 1 auto; min-height: min(96px, 40%); overflow: auto; border-top: 0; outline: none; background: var(--paper); }
 .studio-page .studio-roll-inner { position: relative; touch-action: none; user-select: none; }
 .studio-page .studio-roll-inner[data-draw], .studio-page .studio-roll-inner[data-draw] .studio-note { cursor: crosshair; }
 .studio-page .studio-row { position: absolute; left: 0; right: 0; display: flex; }
@@ -777,3 +777,4 @@
 .studio-warp-marker::after { content: ''; position: absolute; left: 50%; top: var(--sp-2); bottom: calc(-100vh); width: var(--hairline-w); background: color-mix(in srgb, var(--ink) 35%, transparent); pointer-events: none; }
 .studio-warp-marker:focus-visible { outline: var(--focus-w) solid var(--ink); outline-offset: 1px; border-radius: var(--radius-small); }
 .studio-dev-info { flex: none; background: var(--panel); }
+.studio-page .studio-expr-hint { margin: 0; padding: var(--sp-3) var(--sp-4) 0 calc(var(--keys, 64px) + var(--sp-2)); color: var(--muted); font-size: var(--fs-sm); }
