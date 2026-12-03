@@ -167,7 +167,12 @@ impl Paint {
             let data = read_entry(&mut zip, src, MAX_FILE)?;
             let blend = attr(&l, "composite-op").map_or("src-over", |op| op.trim_start_matches("svg:"));
             let blend = BLENDS.iter().find(|b| **b == blend).copied().unwrap_or(if blend == "plus" { "lighter" } else { "src-over" });
-            layers.push(json!({
+            // A layer mask is Mobius's own (OpenRaster has none): its PNG's alpha is how much of the layer shows.
+            let mask = match attr(&l, "mobius:mask") {
+                Some(m) => Some(base64_encode(&read_entry(&mut zip, m, MAX_FILE)?)),
+                None => None,
+            };
+            let mut layer = json!({
                 "name": attr(&l, "name").unwrap_or("Layer"),
                 "x": attr(&l, "x").and_then(|v| v.parse::<i64>().ok()).unwrap_or(0),
                 "y": attr(&l, "y").and_then(|v| v.parse::<i64>().ok()).unwrap_or(0),
@@ -176,7 +181,12 @@ impl Paint {
                 "locked": attr(&l, "edit-locked") == Some("true"),
                 "blend": blend,
                 "data": base64_encode(&data),
-            }));
+            });
+            if let Some(mask) = mask {
+                layer["mask"] = json!(mask);
+                layer["maskOff"] = json!(attr(&l, "mobius:mask-off") == Some("true"));
+            }
+            layers.push(layer);
         }
         Ok(json!({ "ok": true, "name": name.trim(), "width": w, "height": h, "modified": modified_ms(&path), "layers": layers }))
     }
@@ -218,7 +228,7 @@ impl Paint {
             let z = |e: zip::result::ZipError| e.to_string();
             zip.start_file("mimetype", stored).map_err(z)?;
             zip.write_all(MIMETYPE.as_bytes()).map_err(|e| e.to_string())?;
-            let mut stack = format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<image version=\"0.0.6\" w=\"{w}\" h=\"{h}\" xres=\"72\" yres=\"72\">\n <stack>\n");
+            let mut stack = format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<image version=\"0.0.6\" w=\"{w}\" h=\"{h}\" xres=\"72\" yres=\"72\" xmlns:mobius=\"https://mobiusworkspace.com/ns/ora\">\n <stack>\n");
             for (i, l) in layers.iter().enumerate() {
                 let data = base64_decode(l["data"].as_str().ok_or("a layer has no picture")?)?;
                 if !data.starts_with(b"\x89PNG") {
@@ -228,10 +238,21 @@ impl Paint {
                 // PNGs are compressed already.
                 zip.start_file(&src, stored).map_err(z)?;
                 zip.write_all(&data).map_err(|e| e.to_string())?;
+                let mut mask = String::new();
+                if let Some(m) = l["mask"].as_str() {
+                    let png = base64_decode(m)?;
+                    if !png.starts_with(b"\x89PNG") {
+                        return Err("a layer's mask is not a PNG".into());
+                    }
+                    let msrc = format!("data/mask{i}.png");
+                    zip.start_file(&msrc, stored).map_err(z)?;
+                    zip.write_all(&png).map_err(|e| e.to_string())?;
+                    mask = format!(" mobius:mask=\"{msrc}\"{}", if l["maskOff"].as_bool() == Some(true) { " mobius:mask-off=\"true\"" } else { "" });
+                }
                 let blend = l["blend"].as_str().filter(|b| BLENDS.contains(b) || *b == "lighter").unwrap_or("src-over");
                 let op = if blend == "lighter" { "svg:plus".to_owned() } else { format!("svg:{blend}") };
                 stack.push_str(&format!(
-                    "  <layer name=\"{}\" src=\"{src}\" x=\"{}\" y=\"{}\" opacity=\"{:.3}\" visibility=\"{}\" composite-op=\"{op}\"{} />\n",
+                    "  <layer name=\"{}\" src=\"{src}\" x=\"{}\" y=\"{}\" opacity=\"{:.3}\" visibility=\"{}\" composite-op=\"{op}\"{}{mask} />\n",
                     escape(&l["name"].as_str().unwrap_or("Layer").chars().take(120).collect::<String>()),
                     l["x"].as_i64().unwrap_or(0),
                     l["y"].as_i64().unwrap_or(0),
@@ -353,6 +374,22 @@ mod tests {
         assert_eq!(paint.list().unwrap(), json!([]));
         assert_eq!(paint.recover("Final").unwrap()["name"], "Final");
         assert!(paint.read("Final").is_ok());
+    }
+
+    #[test]
+    fn a_layer_mask_is_kept_beside_its_layer() {
+        let dir = tempfile::tempdir().unwrap();
+        let paint = Paint::new(dir.path());
+        let mut d = doc(&[("Photo", "src-over", true), ("Paper", "src-over", true)]);
+        d["layers"][0]["mask"] = json!(base64_encode(PNG));
+        d["layers"][0]["maskOff"] = json!(true);
+        paint.save("Masked", &d, None).unwrap();
+        let back = paint.read("Masked").unwrap();
+        assert_eq!(base64_decode(back["layers"][0]["mask"].as_str().unwrap()).unwrap(), PNG);
+        assert_eq!(back["layers"][0]["maskOff"], true);
+        assert!(back["layers"][1].get("mask").is_none());
+        d["layers"][0]["mask"] = json!(base64_encode(b"not a png"));
+        assert!(paint.save("Masked", &d, None).is_err());
     }
 
     #[test]

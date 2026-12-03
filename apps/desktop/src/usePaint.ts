@@ -1,9 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { isNotesFailure, type NotesFailure, type PaintDoc, type PaintInfo } from '@mobius/shared';
 import { MAX_LAYERS, blendFromFile, blendToFile, freshLayerName } from './paint-doc';
+import type { Selection } from './paint-select';
 
 /** One layer: its pixels (a canvas the picture's size) and how it joins those below. */
-export interface PaintLayer { id: string; name: string; canvas: HTMLCanvasElement; opacity: number; visible: boolean; locked: boolean; blend: GlobalCompositeOperation }
+export interface PaintLayer {
+  id: string; name: string; canvas: HTMLCanvasElement; opacity: number; visible: boolean; locked: boolean; blend: GlobalCompositeOperation;
+  /** Its mask, the picture's size: the alpha is how much of the layer shows. `maskOff` sets it aside without losing it. */
+  mask?: HTMLCanvasElement | null; maskOff?: boolean;
+}
 export interface OpenPicture { name: string; width: number; height: number; /** When the file was read or last written: a file changed since is not written over. */ base: number | null }
 interface Step { label: string; undo: () => void; redo: () => void }
 
@@ -22,6 +27,17 @@ export function blankCanvas(w: number, h: number): HTMLCanvasElement {
 const pngOf = (c: HTMLCanvasElement) => c.toDataURL('image/png').replace(/^data:[^,]*,/, '');
 const loadImage = (src: string) => new Promise<HTMLImageElement>((resolve, reject) => { const img = new Image(); img.onload = () => resolve(img); img.onerror = () => reject(new Error('That layer could not be read.')); img.src = src; });
 
+/** `pixels` (the layer's, or a stand-in for them) with the layer's mask applied, when it has one turned on. */
+export function masked(l: PaintLayer, pixels: HTMLCanvasElement): HTMLCanvasElement {
+  if (!l.mask || l.maskOff) return pixels;
+  const out = blankCanvas(pixels.width, pixels.height);
+  const g = out.getContext('2d')!;
+  g.drawImage(pixels, 0, 0);
+  g.globalCompositeOperation = 'destination-in';
+  g.drawImage(l.mask, 0, 0);
+  return out;
+}
+
 /** The layers drawn together (top first in `layers`), as the picture shows; `swap` draws one layer differently. */
 export function composite(layers: readonly PaintLayer[], w: number, h: number, into?: HTMLCanvasElement, swap?: { id: string; draw: (g: CanvasRenderingContext2D, layer: PaintLayer) => void }): HTMLCanvasElement {
   const out = into ?? blankCanvas(w, h);
@@ -34,7 +50,7 @@ export function composite(layers: readonly PaintLayer[], w: number, h: number, i
     if (swap?.id === l.id) { swap.draw(g, l); continue; }
     g.globalAlpha = l.opacity;
     g.globalCompositeOperation = l.blend;
-    g.drawImage(l.canvas, 0, 0);
+    g.drawImage(masked(l, l.canvas), 0, 0);
   }
   g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
   return out;
@@ -51,6 +67,10 @@ export function usePaint(active = true) {
   const [version, setVersion] = useState(0);
   const [message, setMessage] = useState('');
   const [saved, setSaved] = useState(true);
+  /** What is selected (kept with the picture while it is open, so the Layers panel can make a mask of it). */
+  const [selection, setSelection] = useState<Selection | null>(null);
+  /** Whether painting goes on the marked layer's mask rather than its pixels. */
+  const [editMask, setEditMask] = useState(false);
   const past = useRef<Step[]>([]);
   const future = useRef<Step[]>([]);
   const [, setSteps] = useState(0);
@@ -66,7 +86,7 @@ export function usePaint(active = true) {
   useEffect(() => { if (active) void refresh(); }, [active, refresh]);
 
   const touched = useCallback((changed?: readonly PaintLayer[]) => {
-    for (const l of changed ?? []) kept.current.delete(l.canvas);
+    for (const l of changed ?? []) { kept.current.delete(l.canvas); if (l.mask) kept.current.delete(l.mask); }
     setVersion((v) => v + 1);
     setSaved(false);
   }, []);
@@ -94,9 +114,8 @@ export function usePaint(active = true) {
     const doc: PaintDoc = {
       width: pic.width, height: pic.height, merged: pngOf(merged), thumbnail: pngOf(thumb),
       layers: ls.map((l) => {
-        let data = kept.current.get(l.canvas);
-        if (!data) { data = pngOf(l.canvas); kept.current.set(l.canvas, data); }
-        return { name: l.name, x: 0, y: 0, opacity: l.opacity, visible: l.visible, locked: l.locked, blend: blendToFile(l.blend), data };
+        const png = (c: HTMLCanvasElement) => { let d = kept.current.get(c); if (!d) { d = pngOf(c); kept.current.set(c, d); } return d; };
+        return { name: l.name, x: 0, y: 0, opacity: l.opacity, visible: l.visible, locked: l.locked, blend: blendToFile(l.blend), data: png(l.canvas), ...(l.mask ? { mask: png(l.mask), maskOff: !!l.maskOff } : {}) };
       }),
     };
     const done = await api.save(pic.name, doc, pic.base).catch((e: Error): NotesFailure => ({ ok: false, message: e.message }));
@@ -127,7 +146,7 @@ export function usePaint(active = true) {
 
   const start = useCallback((pic: OpenPicture, ls: PaintLayer[], at: string | null) => {
     past.current = []; future.current = [];
-    setOpen(pic); setLayersState(ls); setCurrent(at); setVersion((v) => v + 1); setSaved(true); setMessage('');
+    setOpen(pic); setLayersState(ls); setCurrent(at); setVersion((v) => v + 1); setSaved(true); setMessage(''); setSelection(null); setEditMask(false);
     try { window.localStorage.setItem(LAST_KEY, pic.name); } catch { /* Not kept. */ }
   }, []);
 
@@ -142,7 +161,12 @@ export function usePaint(active = true) {
       const img = await loadImage(`data:image/png;base64,${l.data}`).catch(() => null);
       if (img) canvas.getContext('2d')!.drawImage(img, l.x, l.y);
       if (l.x === 0 && l.y === 0 && img && img.naturalWidth === got.width && img.naturalHeight === got.height) kept.current.set(canvas, l.data);
-      ls.push({ id: newId(), name: l.name, canvas, opacity: l.opacity, visible: l.visible, locked: !!l.locked, blend: blendFromFile(l.blend) });
+      let mask: HTMLCanvasElement | null = null;
+      if (l.mask) {
+        const mimg = await loadImage(`data:image/png;base64,${l.mask}`).catch(() => null);
+        if (mimg) { mask = blankCanvas(got.width, got.height); mask.getContext('2d')!.drawImage(mimg, 0, 0); }
+      }
+      ls.push({ id: newId(), name: l.name, canvas, opacity: l.opacity, visible: l.visible, locked: !!l.locked, blend: blendFromFile(l.blend), ...(mask ? { mask, maskOff: !!l.maskOff } : {}) });
     }
     if (ls.length === 0) ls.push({ id: newId(), name: 'Layer 1', canvas: blankCanvas(got.width, got.height), opacity: 1, visible: true, locked: false, blend: 'source-over' });
     start({ name: got.name, width: got.width, height: got.height, base: got.modified }, ls, ls[0]!.id);
@@ -267,7 +291,7 @@ export function usePaint(active = true) {
   }, [layers, changeLayers]);
   /** Changes a layer's name, opacity, visibility, lock or blend; a run of the same change (a slider dragged) is one step. */
   const lastProp = useRef<{ key: string; at: number } | null>(null);
-  const setLayer = useCallback((id: string, change: Partial<Pick<PaintLayer, 'name' | 'opacity' | 'visible' | 'locked' | 'blend'>>) => {
+  const setLayer = useCallback((id: string, change: Partial<Pick<PaintLayer, 'name' | 'opacity' | 'visible' | 'locked' | 'blend' | 'maskOff'>>) => {
     const next = layers.map((l) => (l.id === id ? { ...l, ...change } : l));
     const key = `${id}:${Object.keys(change).join(',')}`;
     const now = Date.now();
@@ -284,13 +308,48 @@ export function usePaint(active = true) {
   }, [layers, changeLayers, setLayers]);
 
   /** A stroke (or any change to a layer's pixels) as one step: `before` and `after` are the changed part's pixels. */
-  const recordPixels = useCallback((layer: PaintLayer, x: number, y: number, before: ImageData, after: ImageData, label = 'Paint') => {
-    const g = layer.canvas.getContext('2d')!;
+  const recordPixels = useCallback((layer: PaintLayer, x: number, y: number, before: ImageData, after: ImageData, label = 'Paint', target: HTMLCanvasElement = layer.canvas) => {
+    const g = target.getContext('2d')!;
     touched([layer]);
     record(label, () => { g.putImageData(before, x, y); touched([layer]); }, () => { g.putImageData(after, x, y); touched([layer]); });
   }, [record, touched]);
 
+  // Masks: each a step to undo, as the layer is put in again with or without it.
+  const addMask = useCallback((id: string, from?: HTMLCanvasElement | null) => {
+    const l = layers.find((x) => x.id === id);
+    if (!open || !l || l.mask) return;
+    const mask = blankCanvas(open.width, open.height);
+    const g = mask.getContext('2d')!;
+    if (from) g.drawImage(from, 0, 0); else g.fillRect(0, 0, open.width, open.height);
+    changeLayers(from ? 'Mask from selection' : 'Add mask', layers.map((x) => (x.id === id ? { ...x, mask, maskOff: false } : x)));
+    setEditMask(true);
+  }, [open, layers, changeLayers]);
+  const deleteMask = useCallback((id: string, apply: boolean) => {
+    const l = layers.find((x) => x.id === id);
+    if (!open || !l?.mask) return;
+    let canvas = l.canvas;
+    if (apply && !l.maskOff) canvas = masked(l, l.canvas);
+    changeLayers(apply ? 'Apply mask' : 'Delete mask', layers.map((x) => (x.id === id ? { ...x, canvas, mask: null, maskOff: false } : x)));
+    setEditMask(false);
+  }, [open, layers, changeLayers]);
+
+  /**
+   * The picture made `width` × `height` (crop, canvas size, image size): each layer's pixels and mask drawn anew by
+   * `draw`, as one step that can be undone.
+   */
+  const resizePicture = useCallback((label: string, width: number, height: number, draw: (g: CanvasRenderingContext2D, from: HTMLCanvasElement, isMask: boolean) => void) => {
+    if (!open) return;
+    const redo = (c: HTMLCanvasElement, isMask: boolean) => { const out = blankCanvas(width, height); const g = out.getContext('2d')!; g.imageSmoothingQuality = 'high'; draw(g, c, isMask); return out; };
+    const before = layers, was = open;
+    const next = layers.map((l) => ({ ...l, canvas: redo(l.canvas, false), mask: l.mask ? redo(l.mask, true) : l.mask }));
+    const now = { ...open, width, height };
+    const put = (pic: OpenPicture, ls: PaintLayer[]) => { setOpen((o) => (o ? { ...o, width: pic.width, height: pic.height } : o)); live.current.open = live.current.open ? { ...live.current.open, width: pic.width, height: pic.height } : null; setLayers(ls); setSelection(null); };
+    put(now, next);
+    record(label, () => put(was, before), () => put(now, next));
+  }, [open, layers, record, setLayers]);
+
   return {
+    selection, setSelection, editMask, setEditMask, addMask, deleteMask, resizePicture,
     available: api !== undefined, list, refresh, open, layers, current, setCurrent, version, touched, message, setMessage, saved, save,
     openPicture, create, rename, remove, exportPicture,
     addLayer, addLayerFrom, duplicateLayer, deleteLayer, moveLayer, setLayer, recordPixels,

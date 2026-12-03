@@ -98,3 +98,13 @@
   box-shadow: 0 0 0 var(--hairline-w) var(--line), var(--shadow-menu); font-size: var(--fs-sm);
 }
 .paint-transform-read { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* Layer masks and sizes (round 4). */
+.paint-mask-thumb { display: grid; place-items: center; flex: none; padding: 0; border: 0; border-radius: var(--radius-small); background: none; cursor: pointer; }
+.paint-mask-thumb[data-off] .paint-layer-thumb { opacity: 0.4; }
+.paint-mask-thumb[aria-pressed="true"] .paint-layer-thumb, .paint-layer-thumb[data-target] { box-shadow: 0 0 0 2px var(--ink); }
+.paint-size-now { margin: 0; color: var(--muted); font-size: var(--fs-sm); }
+.paint-anchor { display: grid; grid-template-columns: repeat(3, 28px); gap: 4px; }
+.paint-anchor-cell { width: 28px; height: 28px; padding: 0; border: var(--hairline-w) solid var(--line); border-radius: var(--radius-small); background: var(--paper); cursor: pointer; }
+.paint-anchor-cell[aria-checked="true"] { background: var(--ink); border-color: var(--ink); }
+.paint-anchor-cell:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }

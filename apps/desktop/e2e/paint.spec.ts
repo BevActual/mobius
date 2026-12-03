@@ -200,3 +200,72 @@ test('a selection keeps paint inside it, and moves, turns and transforms with th
   await expect.poll(() => at(-80, 0)).toBe('red');
   expect(await at(-30, -50)).toBe('white');
 });
+
+test('a layer mask hides part of a layer and is kept; the canvas grows, shrinks and crops', async () => {
+  await start();
+  await shell().getByRole('button', { name: 'New picture' }).first().click();
+  const sheet = shell().getByRole('dialog', { name: 'New picture' });
+  await sheet.getByRole('textbox', { name: 'Name' }).fill('Masked');
+  await sheet.getByRole('textbox', { name: 'Width' }).fill('400');
+  await sheet.getByRole('textbox', { name: 'Height' }).fill('300');
+  await sheet.getByRole('button', { name: 'Create' }).click();
+  const file = path.join(paintDir(), 'Masked.ora');
+  await expect.poll(() => fs.existsSync(file)).toBe(true);
+  const screen = shell().getByRole('img', { name: /^Masked, / });
+  await expect(screen).toHaveAccessibleName('Masked, 400 × 300');
+  const box = (await screen.boundingBox())!;
+  const cx = box.x + box.width / 2, cy = box.y + box.height / 2;
+  const at = (dx: number, dy: number) => screen.evaluate((c: HTMLCanvasElement, p: { x: number; y: number }) => {
+    const r = c.getBoundingClientRect();
+    const s = c.width / r.width;
+    const [red, green] = c.getContext('2d')!.getImageData(Math.round((p.x - r.left) * s), Math.round((p.y - r.top) * s), 1, 1).data;
+    return red! > 200 && green! < 60 ? 'red' : red! > 240 && green! > 240 ? 'white' : `${red},${green}`;
+  }, { x: cx + dx, y: cy + dy });
+  await shell().getByRole('button', { name: 'Colour', exact: true }).click();
+  await shell().getByRole('textbox', { name: 'Hex' }).fill('#e01010');
+  await shell().getByRole('textbox', { name: 'Hex' }).press('Enter');
+  await shell().keyboard.press('Escape');
+  await expect(shell().getByRole('textbox', { name: 'Hex' })).toBeHidden();
+  // Nothing selected: Fill fills the whole layer.
+  await shell().keyboard.press('Alt+Backspace');
+  await expect.poll(() => at(-30, 0)).toBe('red');
+
+  // A mask: clearing a selection on it hides the layer there, and turning it off shows it all again.
+  const layers = shell().getByRole('listbox', { name: 'Layers' });
+  await shell().getByRole('button', { name: 'Add mask' }).click();
+  await expect(layers.getByRole('button', { name: "Paint on Layer 1's mask" })).toHaveAttribute('aria-pressed', 'true');
+  await expect(shell().getByText("Painting on Layer 1's mask")).toBeVisible();
+  await shell().getByRole('radio', { name: 'Select' }).click();
+  await shell().mouse.move(cx - 80, cy - 60);
+  await shell().mouse.down();
+  await shell().mouse.move(cx - 40, cy, { steps: 4 });
+  await shell().mouse.move(cx, cy + 60, { steps: 4 });
+  await shell().mouse.up();
+  await shell().keyboard.press('Delete');
+  await expect.poll(() => at(-30, 0)).toBe('white');
+  expect(await at(30, 0)).toBe('red');
+  await layers.getByRole('option', { name: /Layer 1/ }).click({ button: 'right' });
+  await shell().getByRole('menuitem', { name: 'Turn mask off' }).click();
+  await expect.poll(() => at(-30, 0)).toBe('red');
+  await layers.getByRole('option', { name: /Layer 1/ }).click({ button: 'right' });
+  await shell().getByRole('menuitem', { name: 'Turn mask on' }).click();
+  await expect.poll(() => at(-30, 0)).toBe('white');
+  // Kept in the file beside the layer.
+  await expect.poll(() => entries(file), { timeout: 8000 }).toContain('data/mask0.png');
+
+  // Crop to the selection, then undo; Canvas size makes more room.
+  await shell().getByRole('menuitem', { name: 'Paint' }).click();
+  await shell().getByRole('menuitem', { name: 'Crop to selection' }).click();
+  await expect(screen).toHaveAccessibleName(/^Masked, (79|80|81) × (119|120|121|122)$/);
+  await shell().keyboard.press('Control+z');
+  await expect(screen).toHaveAccessibleName('Masked, 400 × 300');
+  await shell().getByRole('menuitem', { name: 'Paint' }).click();
+  await shell().getByRole('menuitem', { name: 'Canvas size…' }).click();
+  const size = shell().getByRole('dialog', { name: 'Canvas size' });
+  await size.getByRole('textbox', { name: 'Width' }).fill('600');
+  await size.getByRole('radio', { name: 'Left', exact: true }).click();
+  await size.getByRole('button', { name: 'Change size' }).click();
+  await expect(screen).toHaveAccessibleName('Masked, 600 × 300');
+  // Kept at its new size: the Pictures list reads it from the file.
+  await expect(shell().getByRole('button', { name: 'Masked 600 × 300' })).toBeVisible({ timeout: 8000 });
+});
