@@ -4091,6 +4091,7 @@ impl Bridge {
                 _ => Err("a photo and an album are needed".to_owned()),
             },
             "delete" => text(0).ok_or_else(|| "a photo is needed".to_owned()).and_then(|f| p.delete(f)),
+            "duplicate" => text(0).ok_or_else(|| "a photo is needed".to_owned()).and_then(|f| p.duplicate(f)),
             "deleted" => p.deleted(),
             "readDeleted" => text(0).ok_or_else(|| "a photo is needed".to_owned()).and_then(|f| p.read_deleted(f)),
             "recover" => text(0).ok_or_else(|| "a photo is needed".to_owned()).and_then(|f| p.recover(f)),
@@ -4104,7 +4105,7 @@ impl Bridge {
         };
         match result {
             Ok(value) => {
-                if matches!(method, "createAlbum" | "saveEdits" | "add" | "export" | "rename" | "move" | "delete" | "recover" | "emptyDeleted" | "renameAlbum" | "deleteAlbum") {
+                if matches!(method, "createAlbum" | "saveEdits" | "add" | "export" | "rename" | "move" | "delete" | "duplicate" | "recover" | "emptyDeleted" | "renameAlbum" | "deleteAlbum") {
                     (self.emit)("mobius:photos-changed", json!({ "path": value.get("path"), "by": "person" }));
                 }
                 value
