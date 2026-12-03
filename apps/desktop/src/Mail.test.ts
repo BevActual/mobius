@@ -1,12 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { listEndKind, listEndLine, mailPlace, nameFor, splitOf } from './Mail';
+import { listEndLine, listEndWords, mailPlace, nameFor, splitOf } from './Mail';
 
-describe('listEndKind', () => {
-  it('draws a cleared inbox as done, a search as search, and the other boxes as mail', () => {
-    expect(listEndKind({ kind: 'box', box: 'inbox', category: 'all' }, '')).toBe('done');
-    expect(listEndKind({ kind: 'box', box: 'inbox', category: 'all' }, 'kestrel')).toBe('search');
-    expect(listEndKind({ kind: 'box', box: 'archive', category: 'all' }, '')).toBe('mail');
-    expect(listEndKind({ kind: 'drafts' }, '')).toBe('mail');
+describe('listEndWords', () => {
+  it('splits a line into the title and the line under it', () => {
+    expect(listEndWords('Your inbox is empty.')).toEqual({ title: 'Your inbox is empty' });
+    expect(listEndWords('No flagged mail. Flag a message to keep it here.')).toEqual({ title: 'No flagged mail', line: 'Flag a message to keep it here.' });
   });
 });
 
