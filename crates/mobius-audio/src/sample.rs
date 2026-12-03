@@ -153,17 +153,38 @@ pub fn peaks(sound: &Sound, per: usize) -> (usize, Vec<[f32; 2]>) {
 
 /// Where a playing clip's last two grains start in its file (for a warp mode that keeps pitch), so each new grain
 /// lines up with the one before. Kept by whoever plays the clip; a new one starts afresh.
-#[derive(Debug, Clone, Copy)]
+#[derive(Default)]
 pub struct Stretch {
+    grains: Grains,
+    /// For Complex and Complex Pro, the phase vocoder (made up front; without one they play as grains).
+    vocoder: Option<Box<crate::vocoder::Vocoder>>,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct Grains {
     grain: i64,
     starts: [f64; 2],
     /// How fast each of the two grains reads the file: 1 at its own pitch, 2 an octave up.
     speeds: [f64; 2],
 }
 
-impl Default for Stretch {
-    fn default() -> Stretch {
-        Stretch { grain: i64::MIN, starts: [0.0; 2], speeds: [1.0; 2] }
+impl Default for Grains {
+    fn default() -> Grains {
+        Grains { grain: i64::MIN, starts: [0.0; 2], speeds: [1.0; 2] }
+    }
+}
+
+impl Stretch {
+    /// Ready to play `placed` at the song's `rate`: with a phase vocoder when it is warped in Complex or Complex Pro.
+    #[must_use]
+    pub fn for_clip(placed: &Placed, rate: f64) -> Stretch {
+        Stretch { grains: Grains::default(), vocoder: placed.vocoder.is_some().then(|| Box::new(crate::vocoder::Vocoder::new(rate))) }
+    }
+
+    /// Ready to play any clip at the song's `rate` (a track's Session slots, which share one).
+    #[must_use]
+    pub fn for_any(rate: f64) -> Stretch {
+        Stretch { grains: Grains::default(), vocoder: Some(Box::new(crate::vocoder::Vocoder::new(rate))) }
     }
 }
 
@@ -184,6 +205,8 @@ pub struct Placed {
     frames_per_beat: f64,
     /// Its own transposition, in semitones (kept at its pitch only).
     transpose: f64,
+    /// Complex (false) or Complex Pro (true), played by a phase vocoder when its player has one.
+    vocoder: Option<bool>,
     /// The song's tempo it was placed at, and whether it is warped (its beats follow the song's) or plays in time.
     tempo: f64,
     warped: bool,
@@ -221,7 +244,12 @@ impl Placed {
             Some(_) => Some(0.06 / seconds_per_beat),
         };
         let transpose = if audio.transpose.is_finite() { audio.transpose.clamp(-MAX_TRANSPOSE, MAX_TRANSPOSE) } else { 0.0 };
-        Placed { sound, gain: 10f64.powf(audio.gain_db.clamp(-70.0, 24.0) / 20.0) as f32, map, grain, frames_per_beat: seconds_per_beat * rate, transpose, tempo, warped: audio.warp }
+        let vocoder = match audio.mode.as_deref().filter(|_| audio.warp) {
+            Some("complex") => Some(false),
+            Some("complexpro") => Some(true),
+            _ => None,
+        };
+        Placed { sound, gain: 10f64.powf(audio.gain_db.clamp(-70.0, 24.0) / 20.0) as f32, map, grain, frames_per_beat: seconds_per_beat * rate, transpose, vocoder, tempo, warped: audio.warp }
     }
 
     /// Whether its beats follow the song's (warped), or it plays in time at its own speed whatever the tempo.
@@ -269,6 +297,13 @@ impl Placed {
         // A beat lasts `pace` times as long as at the tempo it was placed at.
         let pace = if tempo.is_finite() && tempo > 0.0 && (tempo - self.tempo).abs() > 1e-9 { (self.tempo / tempo).clamp(0.1, 10.0) } else { 1.0 };
         let speed = 2f64.powf((self.transpose + more).clamp(-MAX_TRANSPOSE, MAX_TRANSPOSE) / 12.0) * pace;
+        // Complex and Complex Pro: the phase vocoder, reading the file at the speed the transposition asks (the tempo's
+        // pace is in the warp already, as each frame is read where the warp puts its beat).
+        if let (Some(pro), Some(vocoder)) = (self.vocoder, stretch.vocoder.as_mut()) {
+            let per_beat = 60.0 / tempo.max(1e-9) * vocoder.rate();
+            return vocoder.next(beat, pro, per_beat, speed / pace, self.sound.rate, |b| self.frame(b), |f| self.at_frame(f));
+        }
+        let stretch = &mut stretch.grains;
         // The two grains sounding at this beat, half a grain apart, each under a Hann window (the two windows always
         // add up to one). A new grain starts near where the warp puts it, lined up with the one before; after a jump
         // (a seek, or round a loop) both start where the warp puts them.
@@ -508,6 +543,35 @@ mod tests {
         let s: Vec<f32> = (0..24_000).map(|i| p.at_transposed(i as f64 / 24_000.0, &mut st, 7.0).0).collect();
         assert!(cents(pitch(&s), 880.0) < 8.0, "{}", pitch(&s));
         assert!(Placed::new(&audio(r#"{"file":"a.wav","warp":true,"mode":"complex","transpose":90}"#), tone(), 120.0).transpose == MAX_TRANSPOSE);
+    }
+
+    #[test]
+    fn complex_and_complex_pro_stretch_a_tone_with_a_phase_vocoder_keeping_pitch_level_and_sides() {
+        // A 44.1 kHz tone on the left and silence on the right, made at 120 BPM, in a 90 BPM song at 48 kHz.
+        let rate = 44_100.0;
+        let left: Vec<f32> = (0..88_200).map(|n| (0.25 * (std::f64::consts::TAU * 440.0 * f64::from(n) / rate).sin()) as f32).collect();
+        let sound = Arc::new(Sound { rate, right: vec![0.0; left.len()], left });
+        let cents = |hz: f64, want: f64| (1200.0 * (hz / want).log2()).abs();
+        for mode in ["complex", "complexpro"] {
+            for (transpose, hz) in [(0.0, 440.0), (12.0, 880.0)] {
+                let p = Placed::new(&audio(&format!(r#"{{"file":"a.wav","warp":true,"mode":"{mode}","bpm":120,"transpose":{transpose}}}"#)), sound.clone(), 90.0);
+                let mut st = Stretch::for_clip(&p, 48_000.0);
+                let per = 90.0 / 60.0 / 48_000.0;
+                // From its second beat, as from a seek: there is sound before it.
+                let out: Vec<(f32, f32)> = (0..72_000).map(|i| p.at_tempo(1.0 + i as f64 * per, &mut st, 0.0, 90.0)).collect();
+                let l: Vec<f32> = out[4_800..52_800].iter().map(|s| s.0).collect();
+                assert!(cents(pitch(&l), hz) < 10.0, "{mode} {transpose}: {}", pitch(&l));
+                let rms = (l.iter().map(|x| f64::from(x * x)).sum::<f64>() / l.len() as f64).sqrt();
+                assert!((rms / (0.25 / 2f64.sqrt()) - 1.0).abs() < 0.1, "{mode} {transpose}: level {rms}");
+                // The silent side stays silent, and it starts at once (no fade up).
+                assert!(out.iter().all(|s| s.1.abs() < 1e-3), "{mode}: the right");
+                let first = out[..480].iter().fold(0f32, |m, s| m.max(s.0.abs()));
+                assert!(first > 0.2, "{mode}: {first} in its first 10 ms");
+            }
+        }
+        // Without a vocoder (a player made without one), Complex plays as grains.
+        let p = Placed::new(&audio(r#"{"file":"a.wav","warp":true,"mode":"complex","bpm":120}"#), sound, 90.0);
+        assert!(p.at_tempo(0.5, &mut Stretch::default(), 0.0, 90.0).0.abs() <= 0.3);
     }
 
     #[test]

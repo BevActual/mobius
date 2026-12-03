@@ -42,6 +42,7 @@ pub mod song;
 pub mod mp3;
 pub mod string;
 pub mod transcribe;
+pub mod vocoder;
 pub mod voice;
 pub mod wavetable;
 pub mod wav;

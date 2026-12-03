@@ -1261,13 +1261,14 @@ impl Renderer {
                         .iter()
                         .filter(|c| !c.muted && c.length > 0.0)
                         .filter_map(|c| {
+                            let placed = placed(song, Song::is_audio(t), c.audio.as_ref())?;
                             Some(AudioClip {
                                 start: c.start,
                                 length: c.length,
                                 offset: c.offset,
                                 cycle: c.cycle.filter(|l| l.end > l.start).map(|l| (l.start, l.end)),
-                                placed: placed(song, Song::is_audio(t), c.audio.as_ref())?,
-                                stretch: Stretch::default(),
+                                stretch: Stretch::for_clip(&placed, f64::from(sample_rate)),
+                                placed,
                                 fades: true,
                                 transpose: Env::of(&c.envelopes, &c.unlinked, "transpose"),
                             })
@@ -1361,7 +1362,8 @@ impl Renderer {
                     pans: moves(&pan_auto, "pan"),
                     pan_auto,
                     audio,
-                    slot_stretch: Stretch::default(),
+                    // Any of its slots may play in Complex: an audio track's share a phase vocoder.
+                    slot_stretch: if Song::is_audio(t) { Stretch::for_any(f64::from(sample_rate)) } else { Stretch::default() },
                     samplers,
                     sample_voices: Vec::with_capacity(MAX_VOICES),
                     stem: (Vec::new(), Vec::new()),
