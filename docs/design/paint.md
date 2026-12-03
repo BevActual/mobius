@@ -94,7 +94,7 @@ as `picture-render.ts`. Each piece moves in the round that first needs it, not a
    - Symmetry and perspective guides.
    - Smudge and blending brushes.
    - Filters (blur, sharpen, noise) and layer styles (shadow, stroke).
-   - Animation frames with onion skin, and a pixel-art mode.
+   - Animation frames with onion skin (round 7: layers as frames, Play, animated PNG export). A pixel-art mode later.
    - PSD import.
 
 ## Licences

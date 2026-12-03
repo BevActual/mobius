@@ -21,6 +21,7 @@ import { SHADOW, STROKE_SIZE, type LayerStyle } from './paint-style';
 import { applyFilter, FILTERS, within, type FilterKind } from './paint-filter';
 import { fillName, fillRegion } from './paint-fill';
 import { canvasLayers, readPsdFile } from './paint-psd';
+import { ANIMATION, MAX_FPS, MAX_ONION, ONION_TINT, frameShows, framesOf, onionAlpha, type Animation } from './paint-animation';
 import { FILL_MAX } from './photo-edit';
 import { ADJUST_SLIDERS, isPlainAdjust, plainAdjust } from './paint-adjust';
 import { blankCanvas, composite, masked, textCanvas, type PaintLayer, type PaintState } from './usePaint';
@@ -431,6 +432,29 @@ function PaintCanvas({ paint, onNew, onOpen }: { paint: PaintState; onNew: () =>
     setView((v) => { const nz = clampZoom(z); const px = (sx - v.x) / v.zoom, py = (sy - v.y) / v.zoom; return { zoom: nz, x: sx - px * nz, y: sy - py * nz }; });
   }, [box.w, box.h]);
 
+  // Animation frames: the frame shown (the marked layer, or the one playing) over the background, with onion skin.
+  const anim = open.animation ?? null;
+  const [playing, setPlaying] = useState(false);
+  const [playAt, setPlayAt] = useState(0);
+  const frames = useMemo(() => (anim ? framesOf(paint.layers, anim) : []), [anim, paint.layers]);
+  useEffect(() => {
+    if (!playing || !anim || frames.length === 0) return undefined;
+    const t = window.setInterval(() => setPlayAt((i) => (i + 1) % frames.length), 1000 / anim.fps);
+    return () => window.clearInterval(t);
+  }, [playing, anim, frames.length]);
+  useEffect(() => { if (!anim || frames.length === 0) setPlaying(false); }, [anim, frames.length]);
+  const viewLayers = useMemo(() => {
+    if (!anim) return paint.layers;
+    const showing = playing ? frames[playAt % Math.max(1, frames.length)]?.id ?? null : paint.current;
+    const shows = frameShows(paint.layers, anim, showing, playing ? 0 : anim.onion);
+    return paint.layers.map((l, i): PaintLayer => {
+      const sh = shows[i]!;
+      if (sh.kind === 'as-is') return l;
+      if (sh.kind === 'hidden') return { ...l, visible: false };
+      return { ...l, visible: true, canvas: tinted(l.canvas, sh.side, paint.version), opacity: l.opacity * onionAlpha(sh.away), blend: 'source-over', style: null, adjust: null, clip: false };
+    });
+  }, [anim, playing, playAt, frames, paint.layers, paint.current, paint.version]);
+
   // Drawing: the picture flattened (again only when its pixels change), then put on screen at the view.
   const draw = useCallback(() => {
     const c = screen.current;
@@ -445,7 +469,7 @@ function PaintCanvas({ paint, onNew, onOpen }: { paint: PaintState; onNew: () =>
     const L = lift.current;
     const reuse = flat.current?.width === open.width && flat.current.height === open.height ? flat.current : undefined;
     const T = typingRef.current, D = textDrag.current;
-    flat.current = composite(paint.layers, open.width, open.height, reuse, T?.id ? {
+    flat.current = composite(viewLayers, open.width, open.height, reuse, T?.id ? {
       // The words being typed show in the text box over the picture, not twice.
       id: T.id,
       draw: () => undefined,
@@ -580,7 +604,7 @@ function PaintCanvas({ paint, onNew, onOpen }: { paint: PaintState; onNew: () =>
       g.strokeStyle = 'rgba(0,0,0,0.55)'; g.beginPath(); g.arc(p.x, p.y, r + 0.5, 0, Math.PI * 2); g.stroke();
       g.strokeStyle = 'rgba(255,255,255,0.9)'; g.beginPath(); g.arc(p.x, p.y, Math.max(0.5, r - 0.5), 0, Math.PI * 2); g.stroke();
     }
-  }, [box.w, box.h, open.width, open.height, paint.layers, paint.version, shownTool, size, sel, lifting, typing, symmetry]);
+  }, [box.w, box.h, open.width, open.height, paint.layers, viewLayers, paint.version, shownTool, size, sel, lifting, typing, symmetry]);
   const frame = useRef(0);
   // The frame draws with the newest `draw`, so a change made since asking (new layers, say) isn't drawn over.
   const drawRef = useRef(draw);
@@ -1278,6 +1302,8 @@ function PaintCanvas({ paint, onNew, onOpen }: { paint: PaintState; onNew: () =>
         { label: 'Crop to selection', separated: true, disabled: !sel, run: selectCmd.crop },
         { label: 'Canvas size…', run: () => setSizing('canvas') },
         { label: 'Image size…', run: () => setSizing('image') },
+        { label: 'Animation frames', checked: !!anim, separated: true, run: () => { setPlaying(false); paint.setAnimation(anim ? null : ANIMATION); } },
+        ...(anim ? [{ label: 'Export animation to Photo', disabled: frames.length === 0, run: () => void paint.exportAnimation() }] : []),
         { label: lifting ? 'Apply transform' : 'Free transform', keys: lifting ? 'Enter' : 'Ctrl+T', separated: true, run: selectCmd.transform },
         { label: 'Flip horizontal', run: selectCmd.flipH },
         { label: 'Flip vertical', run: selectCmd.flipV },
@@ -1350,16 +1376,62 @@ function PaintCanvas({ paint, onNew, onOpen }: { paint: PaintState; onNew: () =>
           </div>
         )}
       </div>
+      {anim && <FrameStrip paint={paint} anim={anim} frames={frames} playing={playing} playAt={playAt}
+        onPlay={(on) => { setPlayAt(Math.max(0, frames.findIndex((f) => f.id === paint.current))); setPlaying(on); }} />}
       {sizing && <SizeDialog paint={paint} kind={sizing} onClose={() => setSizing(null)} />}
       <p className="paint-foot" aria-live="polite">
         <span>{open.width} × {open.height}</span>
         {open.source && <span title={open.savedTo ? `Saved back as ${open.savedTo}` : 'Save back to Photo (Ctrl+S) to keep it beside the photo'}>From {open.source.split('/').pop()}</span>}
         {sel && <span>Selection {sel.bounds.w} × {sel.bounds.h}</span>}
         {onMask && <span>Painting on {layer!.name}'s mask</span>}
+        {anim && <span>{layer && frames.includes(layer) ? `Frame ${frames.indexOf(layer) + 1} of ${frames.length}` : `${frames.length} frames`} · {anim.fps} fps</span>}
         <span>{layer ? layer.name : ''}{layer?.locked ? ' · locked' : ''}</span>
         <span>{paint.saved ? 'Saved' : 'Saving…'}</span>
       </p>
     </>
+  );
+}
+
+/** A frame shown faint as onion skin: tinted red (earlier) or green (later), kept while the pixels hold. */
+const tints = new WeakMap<HTMLCanvasElement, { stamp: number; side: number; canvas: HTMLCanvasElement }>();
+function tinted(c: HTMLCanvasElement, side: -1 | 1, stamp: number): HTMLCanvasElement {
+  const kept = tints.get(c);
+  if (kept && kept.stamp === stamp && kept.side === side) return kept.canvas;
+  const out = blankCanvas(c.width, c.height);
+  const g = out.getContext('2d')!;
+  g.drawImage(c, 0, 0);
+  const [r, gr, b] = ONION_TINT[side];
+  g.globalCompositeOperation = 'source-atop'; g.fillStyle = `rgba(${r},${gr},${b},0.75)`; g.fillRect(0, 0, c.width, c.height);
+  tints.set(c, { stamp, side, canvas: out });
+  return out;
+}
+
+/** Animation frames along the foot of the picture: each frame to pick, a new one, Play, speed and onion skin. */
+function FrameStrip({ paint, anim, frames, playing, playAt, onPlay }: { paint: PaintState; anim: Animation; frames: PaintLayer[]; playing: boolean; playAt: number; onPlay: (on: boolean) => void }) {
+  const open = paint.open!;
+  const shown = playing ? frames[playAt]?.id : paint.current;
+  return (
+    <div className="paint-frames" role="group" aria-label="Animation frames">
+      <button type="button" className="strip-btn paint-play" aria-label={playing ? 'Pause' : 'Play'} title={playing ? 'Pause' : 'Play the frames'} disabled={frames.length < 2} onClick={() => onPlay(!playing)}>
+        {playing ? <Icon d="M6 4.5v11M14 4.5v11" /> : <Icon d="M6 4l10 6-10 6z" />}
+      </button>
+      <div className="paint-frame-list" role="listbox" aria-label="Frames" aria-orientation="horizontal">
+        {frames.map((f, i) => (
+          <button key={f.id} type="button" role="option" aria-selected={f.id === shown} aria-label={`Frame ${i + 1}: ${f.name}`} title={f.name}
+            className="paint-frame" onClick={() => { if (playing) onPlay(false); paint.setCurrent(f.id); }}>
+            <LayerThumb layer={f} version={paint.version} width={open.width} height={open.height} />
+            <span>{i + 1}</span>
+          </button>
+        ))}
+        <button type="button" className="paint-frame paint-frame-new" aria-label="New frame" title="New frame, after the marked one" disabled={paint.layers.length >= MAX_LAYERS || playing} onClick={() => paint.addLayer()}>
+          <Icon d="M10 5v10M5 10h10" />
+        </button>
+      </div>
+      <Slider className="paint-slider" label="Speed" hideLabel min={1} max={MAX_FPS} value={anim.fps} format={(v) => `${Math.round(v)} fps`} onChange={(v) => paint.setAnimation({ ...anim, fps: Math.round(v) })} />
+      <Select label="Onion skin" hideLabel value={String(anim.onion)} onChange={(v) => paint.setAnimation({ ...anim, onion: Number(v) })}
+        choices={Array.from({ length: MAX_ONION + 1 }, (_, n) => ({ value: String(n), label: n === 0 ? 'No onion skin' : `Onion skin ${n}` }))} />
+      <Checkbox label="Background" checked={anim.background} onChange={(on) => paint.setAnimation({ ...anim, background: on })} />
+    </div>
   );
 }
 
