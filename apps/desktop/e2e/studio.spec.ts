@@ -287,7 +287,8 @@ test('the demo ask: a bass line and a warmer pad come in while the song plays, a
   await expect.poll(() => saved().tracks[2]?.notes[0]?.pitch).toBe(33);
   await expect(shell().getByRole('button', { name: 'Pause' })).toBeVisible();
   await change.getByRole('button', { name: 'Keep' }).click();
-  await expect(tracks().getByRole('listitem', { name: 'Bass' }).getByRole('button', { name: 'Bass, bars 1 to 4' })).not.toHaveAttribute('data-proposed', 'true');
+  // Keep re-reads the turn's changes, which waits on the same checkpoints as the review bar above: 30 s, as for that bar.
+  await expect(tracks().getByRole('listitem', { name: 'Bass' }).getByRole('button', { name: 'Bass, bars 1 to 4' })).not.toHaveAttribute('data-proposed', 'true', { timeout: 30_000 });
 });
 
 test('a track is panned and a drum kit is tuned in its devices, kept in the song', async () => {
