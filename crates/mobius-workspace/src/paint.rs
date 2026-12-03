@@ -225,6 +225,10 @@ impl Paint {
             if let Some(saved) = attr(&image, "mobius:saved-to") {
                 doc["savedTo"] = json!(saved);
             }
+            // Animation frames (Mobius's own): its frames per second, onion skin and background.
+            if let Some(anim) = attr(&image, "mobius:animation").filter(|t| t.len() <= 256) {
+                doc["animation"] = json!(anim);
+            }
         }
         Ok(doc)
     }
@@ -310,9 +314,10 @@ impl Paint {
             let z = |e: zip::result::ZipError| e.to_string();
             zip.start_file("mimetype", stored).map_err(z)?;
             zip.write_all(MIMETYPE.as_bytes()).map_err(|e| e.to_string())?;
-            let mut stack = format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<image version=\"0.0.6\" w=\"{w}\" h=\"{h}\" xres=\"72\" yres=\"72\" xmlns:mobius=\"https://mobiusworkspace.com/ns/ora\"{}{}>\n <stack>\n",
+            let mut stack = format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<image version=\"0.0.6\" w=\"{w}\" h=\"{h}\" xres=\"72\" yres=\"72\" xmlns:mobius=\"https://mobiusworkspace.com/ns/ora\"{}{}{}>\n <stack>\n",
                 doc["source"].as_str().filter(|t| t.len() <= 1024).map(|t| format!(" mobius:source=\"{}\"", escape(t))).unwrap_or_default(),
-                doc["savedTo"].as_str().filter(|t| t.len() <= 1024).map(|t| format!(" mobius:saved-to=\"{}\"", escape(t))).unwrap_or_default());
+                doc["savedTo"].as_str().filter(|t| t.len() <= 1024).map(|t| format!(" mobius:saved-to=\"{}\"", escape(t))).unwrap_or_default(),
+                doc["animation"].as_str().filter(|t| t.len() <= 256).map(|t| format!(" mobius:animation=\"{}\"", escape(t))).unwrap_or_default());
             for (i, l) in layers.iter().enumerate() {
                 let data = base64_decode(l["data"].as_str().ok_or("a layer has no picture")?)?;
                 if !data.starts_with(b"\x89PNG") {
@@ -473,6 +478,18 @@ mod tests {
         assert_eq!(paint.list().unwrap(), json!([]));
         assert_eq!(paint.recover("Final").unwrap()["name"], "Final");
         assert!(paint.read("Final").is_ok());
+    }
+
+    #[test]
+    fn animation_settings_are_kept_on_the_image() {
+        let dir = tempfile::tempdir().unwrap();
+        let paint = Paint::new(dir.path());
+        let mut d = doc(&[("Frame 1", "src-over", true), ("Paper", "src-over", true)]);
+        d["animation"] = json!(r#"{"fps":12,"onion":2,"background":true}"#);
+        paint.save("Walk", &d, None).unwrap();
+        assert_eq!(paint.read("Walk").unwrap()["animation"], r#"{"fps":12,"onion":2,"background":true}"#);
+        paint.save("Still", &doc(&[("A", "src-over", true)]), None).unwrap();
+        assert!(paint.read("Still").unwrap().get("animation").is_none());
     }
 
     #[test]

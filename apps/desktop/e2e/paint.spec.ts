@@ -782,3 +782,66 @@ test('a PSD opens with its layers, blend modes, opacity and hidden layers; a PNG
   await expect(layers.getByRole('option')).toHaveText([/Background/]);
   await expect.poll(() => fs.existsSync(path.join(paintDir(), 'Leaf.ora'))).toBe(true);
 });
+
+test('animation frames: layers become frames with onion skin, play, and export as an animated PNG', async () => {
+  await start();
+  await shell().getByRole('button', { name: 'New picture' }).first().click();
+  const sheet = shell().getByRole('dialog', { name: 'New picture' });
+  await sheet.getByRole('textbox', { name: 'Name' }).fill('Bounce');
+  await sheet.getByRole('textbox', { name: 'Width' }).fill('400');
+  await sheet.getByRole('textbox', { name: 'Height' }).fill('300');
+  await sheet.getByRole('button', { name: 'Create' }).click();
+  const file = path.join(paintDir(), 'Bounce.ora');
+  await expect.poll(() => fs.existsSync(file)).toBe(true);
+  await shell().getByRole('menuitem', { name: 'Paint' }).click();
+  await shell().getByRole('menuitemcheckbox', { name: 'Animation frames' }).or(shell().getByRole('menuitem', { name: 'Animation frames' })).click();
+  const strip = shell().getByRole('group', { name: 'Animation frames' });
+  const frames = strip.getByRole('listbox', { name: 'Frames' });
+  // Layer 1 is the one frame; Paper is the background under every frame.
+  await expect(frames.getByRole('option')).toHaveText(['1']);
+  await expect(strip.getByRole('checkbox', { name: 'Background' })).toBeChecked();
+  await expect.poll(() => entryText(file, 'stack.xml')).toContain('mobius:animation');
+
+  // A stroke on frame 1, then a new frame: frame 1 shows behind it faint and red.
+  const screen = shell().getByRole('img', { name: 'Bounce, 400 × 300' });
+  const box = (await screen.boundingBox())!;
+  const middle = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  const at = () => screen.evaluate((c: HTMLCanvasElement, p: { x: number; y: number }) => {
+    const r = c.getBoundingClientRect();
+    const s = c.width / r.width;
+    return [...c.getContext('2d')!.getImageData(Math.round((p.x - r.left) * s), Math.round((p.y - r.top) * s), 1, 1).data.slice(0, 3)];
+  }, middle);
+  await shell().mouse.move(middle.x - 60, middle.y);
+  await shell().mouse.down();
+  for (let i = 1; i <= 12; i++) await shell().mouse.move(middle.x - 60 + i * 10, middle.y);
+  await shell().mouse.up();
+  await expect.poll(async () => (await at())[0]!).toBeLessThan(100);
+  await strip.getByRole('button', { name: 'New frame' }).click();
+  await expect(frames.getByRole('option')).toHaveText(['1', '2']);
+  await expect(frames.getByRole('option', { name: /^Frame 2/ })).toHaveAttribute('aria-selected', 'true');
+  await expect.poll(async () => { const [r, g] = await at(); return r! - g!; }).toBeGreaterThan(30);
+  await expect(shell().locator('.paint-foot')).toContainText('Frame 2 of 2');
+  // Onion skin off: frame 2 alone over the paper.
+  await strip.getByRole('combobox', { name: 'Onion skin' }).click();
+  await shell().getByRole('option', { name: 'No onion skin' }).click();
+  await expect.poll(at).toEqual([255, 255, 255]);
+  // Frame 1 picked again shows its stroke.
+  await frames.getByRole('option', { name: /^Frame 1/ }).click();
+  await expect.poll(async () => (await at())[0]!).toBeLessThan(100);
+
+  // Play and pause.
+  await strip.getByRole('button', { name: 'Play' }).click();
+  await expect(strip.getByRole('button', { name: 'Pause' })).toBeVisible();
+  await strip.getByRole('button', { name: 'Pause' }).click();
+
+  // Export: one animated PNG of both frames in Photo's Paint album.
+  await shell().getByRole('menuitem', { name: 'Paint' }).click();
+  await shell().getByRole('menuitem', { name: 'Export animation to Photo' }).click();
+  const exported = path.join(userData, 'workspace', 'photos', 'Paint', 'Bounce.png');
+  await expect.poll(() => fs.existsSync(exported)).toBe(true);
+  const bytes = fs.readFileSync(exported);
+  const actl = bytes.indexOf('acTL', 0, 'latin1');
+  expect(actl).toBeGreaterThan(0);
+  expect(bytes.readUInt32BE(actl + 4)).toBe(2);
+  await expect(shell().locator('.paint-message')).toContainText('Exported 2 frames');
+});

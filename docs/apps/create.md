@@ -226,6 +226,12 @@ library and for adjusting photos. The plan is in [docs/design/paint.md](../desig
   (**Ctrl+Shift+N**), duplicate, move up or down, or delete a layer. Hide one with its eye, and double-click it to
   rename it. Right-click a layer to lock it. Under the list are the marked layer's **Opacity** and **Blend** mode, such
   as Multiply or Screen.
+- **Animation frames**: **Paint › Animation frames** makes each layer a frame, bottom first, like flipbook pages. A
+  strip along the foot shows the frames: click one to draw on it, or press **+** for a new frame after it. The frames
+  either side show faint behind it (**onion skin**: earlier ones red, later ones green; up to 3 each way, or off).
+  **Play** runs them at the **Speed** set (1 to 24 frames a second). The bottom layer stays under every frame as the
+  **Background** (untick it to make it a frame too), and hidden layers are left out. **Paint › Export animation to
+  Photo** saves an animated PNG, which plays wherever pictures show.
 - **Paint › Open PSD or image…** (**Ctrl+O**) opens a Photoshop file as a new picture with its layers: their names,
   opacity, blend modes, hidden layers, masks and clipping come across, and groups are flattened into their layers.
   Text, adjustment and smart-object layers come in as the pixels Photoshop saved for them. A PNG, JPEG or WebP opens
