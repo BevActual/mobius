@@ -282,7 +282,7 @@ export interface WorkbookInfo { name: string; sheets: string[] }
 export interface SheetsChanged { workbook: string | null; by: 'person' | 'assistant' | 'another app' | 'undo' }
 /** A Code project's file or folder, as a path inside the project, folders first. */
 /** A photo in an album: `path` is `album/name`; `edited` when it has edits beside it. */
-export interface PhotoInfo { path: string; name: string; modified: number; edited: boolean; /** Stars, 1 to 5, when it has any. */ rating?: number; flag?: 'pick' | 'reject'; /** Its keywords, when it has any. */ keywords?: string[]; /** The names of the people in it, when any are named. */ people?: string[]; /** When it was taken, from its EXIF (`2025-07-14T18:22:05`, the camera's clock), when it says. */ taken?: string }
+export interface PhotoInfo { path: string; name: string; modified: number; edited: boolean; /** Stars, 1 to 5, when it has any. */ rating?: number; flag?: 'pick' | 'reject'; /** Its keywords, when it has any. */ keywords?: string[]; /** The names of the people in it, when any are named. */ people?: string[]; /** When it was taken, from its EXIF (`2025-07-14T18:22:05`, the camera's clock), when it says. */ taken?: string; /** A copy of a photo (`album/photo.jpg~1`): its number. Its name says so, as `photo.jpg (copy 1)`. */ copy?: number }
 export interface PhotoAlbum { name: string; photos: PhotoInfo[] }
 /** What a photo's camera wrote in it (EXIF): each only when it is there. `exposure` is in seconds, `focal` in mm. */
 export interface CameraInfo { taken?: string; camera?: string; lens?: string; fNumber?: number; exposure?: number; iso?: number; focal?: number }
@@ -1479,6 +1479,10 @@ export interface MobiusBridge {
     rename(path: string, name: string): Promise<{ path: string } | NotesFailure>;
     /** Moves a photo and its edits into another album. */
     move(path: string, album: string): Promise<{ path: string } | NotesFailure>;
+    /** Makes a copy of a photo (Lightroom's virtual copy): the same picture with edits of its own, starting as the
+     *  photo's are, at `album/photo.jpg~N`. A copy is renamed and moved with its photo; deleted, it waits in Recently
+     *  Deleted as a photo of its own. */
+    duplicate?(path: string): Promise<{ path: string } | NotesFailure>;
     /** Moves a photo and its edits to Recently Deleted; `deleted` is its path there. */
     delete(path: string): Promise<{ path: string; deleted: string } | NotesFailure>;
     /** What is in Recently Deleted, each photo with the album it came from (paths are within Recently Deleted). */

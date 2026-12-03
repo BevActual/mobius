@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { isNotesFailure, type CameraInfo, type PhotoAlbum, type PhotoInfo } from '@mobius/shared';
 import { freshLookName, lookText, parseEdits, parseLook, pasteEdits, readKeywords, namesIn, withMarks, writeEdits, type Adjustment, type CopiedEdits, type Look, type Marks, type PhotoEdits } from './photo-edit';
-import { emptyHistory, newestFirst, recorded, redone, sortPhotos, undone, type History, type PhotoSort } from './photo-view';
+import { emptyHistory, newestFirst, photoName, recorded, redone, sortPhotos, undone, type History, type PhotoSort } from './photo-view';
 
 const LAST_KEY = 'mobius.photos.last';
 const SAVE_DELAY_MS = 400;
@@ -265,6 +265,17 @@ export function usePhotos(active = true) {
     setMessage(`Moved to ${to}.`);
     return r.path;
   }, [api, refresh, relocated, settleOpen]); // eslint-disable-line react-hooks/exhaustive-deps
+  /** Makes a copy of photo `path` (Lightroom's virtual copy: the same picture, edits of its own) and opens it. */
+  const duplicatePhoto = useCallback(async (path: string) => {
+    if (!api?.duplicate) { setMessage('Making a copy needs the Mobius app.'); return null; }
+    await settleOpen(path);
+    const r = await api.duplicate(path);
+    if (failed(r)) return null;
+    await refresh();
+    await openPhoto(r.path);
+    setMessage(`Made ${photoName(r.path)}: change it without changing the photo.`);
+    return r.path;
+  }, [api, refresh, openPhoto, settleOpen]); // eslint-disable-line react-hooks/exhaustive-deps
   const deletePhoto = useCallback(async (path: string) => {
     if (!api?.delete) return false;
     await settleOpen(path);
@@ -354,6 +365,6 @@ export function usePhotos(active = true) {
     if (name === ALL_PHOTOS) return newestFirst(albums.flatMap((a) => a.photos));
     return sortPhotos(albums.find((a) => a.name === name)?.photos ?? [], sort);
   }, [albums, sort]);
-  return { info, sort, setSort, photosIn, copied, setCopied, paste, available: api !== undefined, albums, album: album ?? albums[0]?.name ?? null, browsing, showAlbum, setBrowsing, undo: () => step(true), redo: () => step(false), canUndo: (here?.past.length ?? 0) > 0, canRedo: (here?.future.length ?? 0) > 0, read: (path: string) => api?.read(path), open, edits, change, saved, message, setMessage, selected, setSelected, described, setDescribed, openPhoto, reload: () => (live.current.open ? load(live.current.open.path, true) : Promise.resolve(false)), createAlbum, addFiles, exportPicture, fill, addLayer, deleteLayer, findFaces, findSubject, looks, saveLook, removeLook, refresh, deleted, refreshDeleted, readDeleted, renamePhoto, movePhoto, deletePhoto, recoverPhoto, emptyDeleted, renameAlbum, deleteAlbum, mark };
+  return { info, sort, setSort, photosIn, copied, setCopied, paste, available: api !== undefined, albums, album: album ?? albums[0]?.name ?? null, browsing, showAlbum, setBrowsing, undo: () => step(true), redo: () => step(false), canUndo: (here?.past.length ?? 0) > 0, canRedo: (here?.future.length ?? 0) > 0, read: (path: string) => api?.read(path), open, edits, change, saved, message, setMessage, selected, setSelected, described, setDescribed, openPhoto, reload: () => (live.current.open ? load(live.current.open.path, true) : Promise.resolve(false)), createAlbum, addFiles, exportPicture, fill, addLayer, deleteLayer, findFaces, findSubject, looks, saveLook, removeLook, refresh, deleted, refreshDeleted, readDeleted, renamePhoto, movePhoto, duplicatePhoto, deletePhoto, recoverPhoto, emptyDeleted, renameAlbum, deleteAlbum, mark };
 }
 export type PhotosState = ReturnType<typeof usePhotos>;
