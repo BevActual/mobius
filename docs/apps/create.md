@@ -290,8 +290,11 @@ A code editor for projects in your workspace.
   D deleted, R renamed, ? not tracked yet, C in conflict) in the list and in the file tree, **Commit** and **Push**.
   Mobius asks before either. Click the branch to switch, or start **New branch…** from here; a task's menu in Tasks
   has **Start a branch in Code**, named for the task. A changed file's **Discard** (it asks once) puts it back as the
-  last commit has it. **History** (a bottom panel, in View) lists the branch's commits; one opens to its message and
-  files.
+  last commit has it. **+** stages a file for the next commit and **−** takes it out again (**Stage all**, **Unstage
+  all**); with anything staged, Commit takes only that. Clicking a changed file opens it in **Compare**: the last
+  commit on the left and now on the right, each change with **Put back**. **Compare** on the file's bar turns it on
+  and off (Esc goes back to editing). **History** (a bottom panel, in View) lists the branch's commits; one opens to
+  its message and files.
 - **With no file open**, a start page shows the project, the files you opened lately, and Open a file, New file and
   Run tests.
 - **Shortcuts** live in tooltips and Help, not the status bar, and show as your computer writes them: Ctrl on Windows

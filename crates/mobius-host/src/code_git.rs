@@ -69,7 +69,11 @@ pub fn status(dir: &Path) -> Value {
     let changes: Vec<Value> = lines
         .filter(|l| l.len() > 3)
         .take(500)
-        .map(|l| json!({ "status": l[..2].trim(), "path": l[3..].trim_matches('"') }))
+        // `staged`: some of it is in the next commit (the index column); `unstaged`: some of it is not yet.
+        .map(|l| {
+            let (x, y) = (l.as_bytes()[0], l.as_bytes()[1]);
+            json!({ "status": l[..2].trim(), "path": l[3..].trim_matches('"'), "staged": x != b' ' && x != b'?', "unstaged": y != b' ' })
+        })
         .collect();
     json!({ "repo": true, "branch": branch, "changes": changes, "ahead": ahead })
 }
@@ -150,7 +154,11 @@ pub fn commit(dir: &Path, message: &str) -> Result<Value, String> {
     if !dir.join(".git").exists() {
         return Err("This project is not a git repository.".into());
     }
-    git(dir, &["add", "-A"], QUICK)?;
+    // What the person staged is what goes in; with nothing staged, everything changed does.
+    let staged = git(dir, &["diff", "--cached", "--quiet"], QUICK).is_err();
+    if !staged {
+        git(dir, &["add", "-A"], QUICK)?;
+    }
     // Commit straight away and ask why only if it is refused: two git calls instead of four.
     let said = match git(dir, &["commit", "-m", message], QUICK) {
         Ok(said) => said,
@@ -258,7 +266,7 @@ pub fn discard(dir: &Path, path: &str) -> Result<Value, String> {
     if !dir.join(".git").exists() {
         return Err("This project is not a git repository.".into());
     }
-    if path.is_empty() || path.starts_with(['/', '\\', '-']) || path.contains(':') || path.split(['/', '\\']).any(|p| p == ".." || p == ".git") {
+    if !safe_path(path) {
         return Err("That file cannot be put back.".into());
     }
     let tracked = git(dir, &["ls-files", "--error-unmatch", "--", path], QUICK).is_ok();
@@ -275,6 +283,33 @@ pub fn discard(dir: &Path, path: &str) -> Result<Value, String> {
         }
     }
     Ok(json!({ "ok": true, "path": path }))
+}
+
+/// A path the person named in a project: inside it, and not git's own folder.
+fn safe_path(path: &str) -> bool {
+    !(path.is_empty() || path.starts_with(['/', '\\', '-']) || path.contains(':') || path.split(['/', '\\']).any(|p| p == ".." || p == ".git"))
+}
+
+/// Stages files for the next commit (`stage`), or takes them out of it again (`!stage`), as they are on disk now. The
+/// files themselves do not change. A commit then takes only what is staged.
+pub fn stage(dir: &Path, paths: &[&str], stage: bool) -> Result<Value, String> {
+    if !dir.join(".git").exists() {
+        return Err("This project is not a git repository.".into());
+    }
+    if paths.is_empty() || paths.len() > 500 || !paths.iter().all(|p| safe_path(p)) {
+        return Err("Those files cannot be staged.".into());
+    }
+    let mut args: Vec<&str> = if stage {
+        vec!["add", "-A", "--"]
+    } else if git(dir, &["rev-parse", "--verify", "-q", "HEAD"], QUICK).is_ok() {
+        vec!["restore", "--staged", "--"]
+    } else {
+        // No commit yet: nothing to restore from, so the files leave the index.
+        vec!["rm", "-q", "-r", "--cached", "--"]
+    };
+    args.extend_from_slice(paths);
+    git(dir, &args, QUICK)?;
+    Ok(json!({ "ok": true }))
 }
 
 /// Pushes the current branch to its upstream (or to `origin` under the same name, the first time).
@@ -308,7 +343,7 @@ mod tests {
         std::fs::write(work.join("a.txt"), "one").unwrap();
         let s = status(&work);
         assert_eq!(s["branch"], "main");
-        assert_eq!(s["changes"], json!([{ "status": "??", "path": "a.txt" }]));
+        assert_eq!(s["changes"], json!([{ "status": "??", "path": "a.txt", "staged": false, "unstaged": true }]));
         assert!(commit(&work, "  ").is_err());
         assert!(commit(&work, "Add a").unwrap()["commit"].as_str().is_some());
         assert_eq!(commit(&work, "again").unwrap_err(), "There is nothing to commit.");
@@ -367,6 +402,41 @@ mod tests {
         assert_eq!(status(d)["changes"], json!([]));
         for bad in ["../x", "/etc/passwd", ".git/config", "-f", "C:x"] {
             assert!(discard(d, bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn staged_files_are_all_a_commit_takes_and_can_be_taken_out_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let d = dir.path();
+        if git(d, &["init", "-q", "-b", "main"], QUICK).is_err() {
+            return;
+        }
+        let _ = git(d, &["config", "user.email", "test@example.com"], QUICK);
+        let _ = git(d, &["config", "user.name", "Test"], QUICK);
+        std::fs::write(d.join("a.txt"), "one\n").unwrap();
+        // Before the first commit too: staged, then out again.
+        stage(d, &["a.txt"], true).unwrap();
+        assert_eq!(status(d)["changes"][0]["status"], "A");
+        stage(d, &["a.txt"], false).unwrap();
+        assert_eq!(status(d)["changes"][0]["status"], "??");
+        commit(d, "First").unwrap();
+        std::fs::write(d.join("a.txt"), "two\n").unwrap();
+        std::fs::write(d.join("b.txt"), "new\n").unwrap();
+        stage(d, &["b.txt"], true).unwrap();
+        let s = status(d);
+        let of = |p: &str| s["changes"].as_array().unwrap().iter().find(|c| c["path"] == p).map(|c| c["status"].as_str().unwrap().to_owned());
+        assert_eq!((of("a.txt").as_deref(), of("b.txt").as_deref()), (Some("M"), Some("A")));
+        let flags = |p: &str| s["changes"].as_array().unwrap().iter().find(|c| c["path"] == p).map(|c| (c["staged"].as_bool().unwrap(), c["unstaged"].as_bool().unwrap()));
+        assert_eq!((flags("a.txt"), flags("b.txt")), (Some((false, true)), Some((true, false))));
+        commit(d, "Only b").unwrap();
+        assert_eq!(status(d)["changes"], json!([{ "status": "M", "path": "a.txt", "staged": false, "unstaged": true }]), "the unstaged change stays out");
+        assert_eq!(std::fs::read_to_string(d.join("a.txt")).unwrap(), "two\n");
+        stage(d, &["a.txt"], true).unwrap();
+        stage(d, &["a.txt"], false).unwrap();
+        assert_eq!(std::fs::read_to_string(d.join("a.txt")).unwrap(), "two\n", "unstaging keeps the file as it is");
+        for bad in [&["../x"][..], &["-A"], &[".git/config"], &[]] {
+            assert!(stage(d, bad, true).is_err(), "{bad:?}");
         }
     }
 
