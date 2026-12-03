@@ -681,8 +681,9 @@ test('with symmetry on, one stroke paints its mirror image too', async () => {
   await expect.poll(() => white(-90, -40)).toBe(false);
   expect(await white(90, -40)).toBe(true);
   // Mirrored left and right, the same stroke lands on both sides, as one step to undo.
-  await shell().getByRole('combobox', { name: 'Symmetry' }).click();
-  await shell().getByRole('option', { name: 'Mirror left and right' }).click();
+  await shell().getByRole('button', { name: 'Guides: Guides' }).click();
+  await shell().getByRole('menu', { name: 'Guides' }).getByRole('menuitemcheckbox', { name: 'Mirror left and right' }).click();
+  await expect(shell().getByRole('button', { name: 'Guides: Mirror' })).toBeVisible();
   await stroke(-120, -60, 40);
   await expect.poll(() => white(90, 40)).toBe(false);
   expect(await white(-90, 40)).toBe(false);
@@ -691,6 +692,81 @@ test('with symmetry on, one stroke paints its mirror image too', async () => {
   await expect.poll(() => white(90, 40)).toBe(true);
   expect(await white(-90, 40)).toBe(true);
   expect(await white(-90, -40)).toBe(false);
+});
+
+test('perspective guides: a stroke keeps to the line to the vanishing point, and the point can be dragged', async () => {
+  await start();
+  await shell().getByRole('button', { name: 'New picture' }).first().click();
+  const sheet = shell().getByRole('dialog', { name: 'New picture' });
+  await sheet.getByRole('textbox', { name: 'Name' }).fill('Street');
+  await sheet.getByRole('textbox', { name: 'Width' }).fill('400');
+  await sheet.getByRole('textbox', { name: 'Height' }).fill('300');
+  await sheet.getByRole('button', { name: 'Create' }).click();
+  const screen = shell().getByRole('img', { name: 'Street, 400 × 300' });
+  await expect(screen).toBeVisible();
+  const box = (await screen.boundingBox())!;
+  // A place in the picture, on the screen: it opens at actual size, in the middle.
+  await expect(shell().locator('.paint-zoom')).toHaveText('100%');
+  const at = (x: number, y: number) => ({ x: box.x + box.width / 2 - 200 + x, y: box.y + box.height / 2 - 150 + y });
+  const white = (x: number, y: number) => screen.evaluate((c: HTMLCanvasElement, p: { x: number; y: number }) => {
+    const r = c.getBoundingClientRect();
+    const s = c.width / r.width;
+    const [red, g] = c.getContext('2d')!.getImageData(Math.round((p.x - r.left) * s), Math.round((p.y - r.top) * s), 1, 1).data;
+    return red! > 240 && g! > 240;
+  }, at(x, y));
+  /** A wobbly stroke through the given points, each pushed 30 pixels down or up in turn (`first` says which first). */
+  const wobbly = async (points: [number, number][], first = 1) => {
+    const start = at(...points[0]!);
+    await shell().mouse.move(start.x, start.y);
+    await shell().mouse.down();
+    for (let i = 1; i < points.length; i++) {
+      const [x, y] = points[i]!;
+      const q = at(x, y + (i % 2 ? 30 : -30) * first);
+      await shell().mouse.move(q.x, q.y, { steps: 3 });
+    }
+    const [lx, ly] = points[points.length - 1]!;
+    const last = at(lx, ly);
+    await shell().mouse.move(last.x, last.y, { steps: 3 });
+    await shell().mouse.up();
+  };
+
+  // One-point perspective: its point starts a little above the middle, at (200, 126).
+  await shell().getByRole('button', { name: 'Guides: Guides' }).click();
+  const guides = shell().getByRole('menu', { name: 'Guides' });
+  await guides.getByRole('menuitemcheckbox', { name: '1-point perspective' }).click();
+  await expect(shell().getByRole('button', { name: 'Guides: 1-point' })).toBeVisible();
+  await expect(guides).toHaveCount(0);
+  // A stroke heading for it, wobbling either side, lands on the straight line from (40, 26) to the point.
+  await wobbly([[40, 26], [72, 46], [104, 66], [136, 86], [168, 106]]);
+  // Guides hide with another tool out, so the picture is read as it is.
+  await shell().keyboard.press('v');
+  await expect.poll(() => white(104, 66)).toBe(false);
+  expect(await white(136, 86)).toBe(false);
+  expect(await white(72, 76)).toBe(true);
+  expect(await white(136, 56)).toBe(true);
+
+  // Dragging the point moves it, and the next stroke keeps to its new place, (320, 126).
+  await shell().keyboard.press('b');
+  const vp = at(200, 126), to = at(320, 126);
+  await shell().mouse.move(vp.x, vp.y);
+  await shell().mouse.down();
+  await shell().mouse.move(to.x, to.y, { steps: 5 });
+  await shell().mouse.up();
+  // Nothing was painted by the drag.
+  await shell().keyboard.press('v');
+  await expect.poll(() => white(260, 126)).toBe(true);
+  await shell().keyboard.press('b');
+  await wobbly([[40, 266], [110, 231], [180, 196], [250, 161]], -1);
+  await shell().keyboard.press('v');
+  await expect.poll(() => white(180, 196)).toBe(false);
+  expect(await white(110, 231)).toBe(false);
+  expect(await white(180, 226)).toBe(true);
+  // Kept for the next picture, and off again when chosen.
+  await shell().keyboard.press('b');
+  await shell().getByRole('button', { name: 'Guides: 1-point' }).click();
+  await expect(guides.getByRole('menuitemcheckbox', { name: 'Snap strokes to perspective' })).toHaveAttribute('aria-checked', 'true');
+  await guides.getByRole('menuitemcheckbox', { name: 'No perspective' }).click();
+  await expect(shell().getByRole('button', { name: 'Guides: Guides' })).toBeVisible();
 });
 
 test('a layer gets an outline and a drop shadow round what it has, kept in the file', async () => {
