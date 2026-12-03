@@ -77,6 +77,10 @@ Your pictures, with edits you can always take back.
   **Export**. The picture's name, size and edits show along the foot of the page.
 - **Recently Deleted** keeps deleted photos, with their edits, until you empty it; right-click one to put it back in
   its album. Deleting an album moves its photos there.
+- **Snapshots**, a tab beside Adjust, keeps the photo's look under a name to come back to, as Lightroom's Snapshots
+  panel: **Take a snapshot** (there or in the **Photo** menu) and name it, try something else, then click the snapshot to
+  put that look back (Undo takes it away again). The one the photo shows now is marked; double-click to rename one, or
+  remove it with its **×**. Snapshots are kept in the photo's edits file, up to 20.
 - **Make a copy** (right-click a picture, the **⋯** menu of an open photo, or **Ctrl+'**) gives a photo a second
   version, as Lightroom's virtual copy: the same picture with edits of its own, starting as the photo's are now. It sits
   beside the photo marked **Copy 1**, **Copy 2** and so on, and takes no room, since only its edits are kept. A copy goes
@@ -356,6 +360,13 @@ A code editor for projects in your workspace.
   matches case, **ab** whole words, **.\*** a regular expression, and **files to include** narrows it to paths that contain some text (`src/` or `.ts`).
   Results are grouped by file; a click goes to the place. **Replace all** (it asks once) changes every match. Mobius
   searches the same way with `code.search` before it reads or changes code.
+- **Debug** runs the open file's program and stops at its breakpoints: click a line number (or F9) to set one, then
+  **Debug** on the file's bar (F5). The program's line is tinted where it stopped; Continue (F5), Step over (F10), Step
+  into (F11), Step out (Shift+F11) and Stop (Shift+F5) sit on the bar. The **Debug** panel shows Variables (open one to
+  see inside), the Call stack (a frame goes to its line) and every breakpoint; the **Debug console** shows what the
+  program prints and evaluates an expression where it stopped. Python uses debugpy from the project's environment; Rust
+  (built with cargo first), C and C++ use lldb-dap or gdb 14 or later. Nothing is downloaded: without one, Debug says
+  what to install.
 - **With no file open**, a start page shows the project, the files you opened lately, and Open a file, New file and
   Run tests.
 - **Shortcuts** live in tooltips and Help, not the status bar, and show as your computer writes them: Ctrl on Windows

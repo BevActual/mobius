@@ -98,6 +98,16 @@
 .code-page .ed-fold svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .code-page .ed-gutter:hover .ed-fold, .code-page .ed-fold[data-folded] { opacity: 1; }
 .code-page .ed-fold:hover { color: var(--ink); background: var(--sel); }
+/* Breakpoints (code-debug.ts): a click on a line's number sets one; a faint dot shows where on hover. The line a
+   stopped program is at is tinted, with an arrow where its dot would be. */
+.code-page .ed-gutter .ed-n[data-debug] { cursor: pointer; }
+.code-page .ed-bp { position: absolute; left: 5px; top: calc((var(--code-line) - 10px) / 2); width: 10px; height: 10px; border-radius: 50%; background: var(--c-coral); }
+.code-page .ed-gutter .ed-n[data-debug]:not([data-break]):hover::before { content: ""; position: absolute; left: 5px; top: calc((var(--code-line) - 10px) / 2); width: 10px; height: 10px; border-radius: 50%; background: var(--c-coral); opacity: 0.35; }
+.code-page .ed-n[data-paused] .ed-bp { background: none; border-radius: 0; width: 0; height: 0; left: 6px; top: calc((var(--code-line) - 10px) / 2); border-top: 5px solid transparent; border-bottom: 5px solid transparent; border-left: 8px solid var(--c-amber); }
+.code-page .ed-n[data-paused][data-break] .ed-bp { box-shadow: none; }
+.code-page .ed-n[data-paused][data-break]::after { content: ""; position: absolute; left: 3px; top: calc((var(--code-line) - 14px) / 2); width: 14px; height: 14px; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--c-coral); }
+.code-page .ed-n[data-debug] .ed-run { left: calc(var(--sp-1) + 14px); }
+.code-page .ed-paused-line { position: absolute; left: 0; right: 0; height: var(--code-line); background: color-mix(in srgb, var(--c-amber) 16%, transparent); box-shadow: inset 2px 0 0 var(--c-amber); pointer-events: none; }
 /* Run buttons beside tests (code-run.ts): a play mark, then how the last run of that test went. */
 .code-page .ed-run { position: absolute; left: var(--sp-1); top: 2px; width: 16px; height: 16px; padding: 0; border: 0; border-radius: var(--radius-small); background: none; color: var(--c-green); cursor: pointer; }
 .code-page .ed-run svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
@@ -432,3 +442,40 @@
 .code-search-hit { width: 100%; padding-left: var(--sp-4); text-align: left; }
 .code-search-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--fs-xs)/1.6 var(--font-mono); color: var(--muted); }
 .code-search-text mark { background: color-mix(in srgb, var(--c-amber) 30%, transparent); color: var(--ink); border-radius: 2px; }
+
+/* Debugging (code-debug.ts): the bar while a program runs, the Debug panel and the Debug console. */
+.code-debug-bar { display: inline-flex; align-items: center; gap: 1px; padding: 1px; border-radius: var(--radius-small); background: var(--raised); box-shadow: inset 0 0 0 var(--hairline-w) var(--line); }
+.code-debug-tool { display: grid; place-items: center; width: 26px; height: 24px; padding: 0; border: 0; border-radius: var(--radius-small); background: none; color: var(--ink); cursor: pointer; }
+.code-debug-tool svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.code-debug-tool:first-child svg path { fill: color-mix(in srgb, var(--c-green) 85%, var(--ink)); stroke: none; }
+.code-debug-tool:first-child[aria-label="Pause"] svg path { fill: none; stroke: currentColor; stroke-width: 2; }
+.code-debug-tool:hover:not(:disabled) { background: var(--sel); }
+.code-debug-tool:disabled { color: var(--muted); opacity: 0.5; cursor: default; }
+.code-debug-stop { color: var(--c-coral); }
+.code-debug-stop svg path { fill: currentColor; stroke: none; }
+.code-debug { display: flex; flex-direction: column; gap: var(--sp-1); min-height: 0; height: 100%; overflow: auto; padding: var(--sp-2); font-size: var(--fs-sm); }
+.code-debug-head { display: flex; align-items: center; gap: var(--sp-2); }
+.code-debug-note { margin: 0; font-size: var(--fs-xs); color: var(--muted); }
+.code-debug-note:empty { display: none; }
+.code-debug-title { margin: var(--sp-3) 0 0; font-size: var(--fs-xs); font-weight: 600; color: var(--muted); }
+.code-debug-tree, .code-debug-tree ul, .code-debug-list { margin: 0; padding: 0; list-style: none; }
+.code-debug-scope, .code-debug-var { display: flex; align-items: baseline; gap: var(--sp-1); width: 100%; min-height: 22px; padding: 1px var(--sp-1); border: 0; border-radius: var(--radius-small); background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.code-debug-var { font: var(--fs-xs)/1.6 var(--font-mono); cursor: default; }
+.code-debug-var[aria-expanded] { cursor: pointer; }
+.code-debug-scope:hover, .code-debug-var:hover { background: var(--sel); }
+.code-debug-twist { flex: none; display: inline-grid; place-items: center; width: 14px; align-self: center; color: var(--muted); }
+.code-debug-twist svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.code-debug-name { flex: none; color: var(--tok-fn, var(--ink)); }
+.code-debug-value { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
+.code-debug-frame, .code-debug-break .list-row { display: flex; align-items: baseline; gap: var(--sp-2); width: 100%; text-align: left; }
+.code-debug-frame .code-debug-name { font-family: var(--font-mono); font-size: var(--fs-xs); }
+.code-debug-frame .code-git-where, .code-debug-break .code-git-where { margin-left: auto; font-size: var(--fs-xs); color: var(--muted); }
+.code-debug-frame[aria-current] { background: var(--sel); }
+.code-debug-break { position: relative; display: flex; align-items: center; }
+.code-debug-break:hover .code-search-dismiss, .code-debug-break .code-search-dismiss:focus-visible { opacity: 1; }
+.code-debug-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--c-coral); align-self: center; }
+.code-debug-console { display: flex; flex-direction: column; min-height: 0; height: 100%; }
+.code-debug-console .code-tests-output { flex: 1; min-height: 0; margin: 0; }
+.code-debug-err { color: var(--c-coral); }
+.code-debug-ask { color: var(--muted); }
+.code-debug-input { flex: none; height: 28px; margin: var(--sp-1) var(--sp-2) var(--sp-2); padding: 0 var(--sp-2); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-small); background: var(--paper); color: var(--ink); font: var(--fs-xs) var(--font-mono); }

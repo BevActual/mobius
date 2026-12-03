@@ -548,3 +548,34 @@ describe('colour grading', () => {
     expect(red[1]! < 0 && red[2]! < 0).toBe(true);
   });
 });
+
+describe('snapshots', () => {
+  it('keep the look under a name, come back as it was, and are written and read with the edits', async () => {
+    const { takeSnapshot, withSnapshot, changeSnapshot, sameLook, MAX_SNAPSHOTS } = await import('./photo-edit');
+    const warm: Adjustment = { ...blankAdjustment('a1', 'Warm'), warmth: 30 };
+    const start = { ...withMarks({ version: 1 as const, adjustments: [warm] }, { rating: 4 }), retouch: [{ x: 0.5, y: 0.5, r: 0.02, sx: 0.6, sy: 0.5 }] };
+    const one = takeSnapshot(start, '', 1000);
+    expect(one.snapshots?.[0]).toMatchObject({ name: 'Snapshot 1', at: 1000 });
+    expect(one.snapshots?.[0]?.look.rating).toBeUndefined();
+    const two = takeSnapshot(one, 'Snapshot 1', 2000);
+    expect(two.snapshots?.[1]?.name).toBe('Snapshot 1 2');
+    const changed = { ...two, adjustments: [], rating: 2 };
+    expect(sameLook(changed, two.snapshots![0]!.look)).toBe(false);
+    const back = withSnapshot(changed, two.snapshots![0]!);
+    expect(sameLook(back, start)).toBe(true);
+    expect(back.rating).toBe(2);
+    expect(back.snapshots).toHaveLength(2);
+    const read = parseEdits(writeEdits(back));
+    expect(read.snapshots?.map((s) => s.name)).toEqual(['Snapshot 1', 'Snapshot 1 2']);
+    expect(read.snapshots?.[0]?.look.adjustments[0]?.warmth).toBe(30);
+    expect(read.snapshots?.[0]?.look.retouch).toHaveLength(1);
+    expect(changeSnapshot(read, 1, 'Snapshot 1').snapshots?.[1]?.name).toBe('Snapshot 1 2');
+    expect(changeSnapshot(read, 1, 'Black and white').snapshots?.[1]?.name).toBe('Black and white');
+    expect(changeSnapshot(changeSnapshot(read, 0, null), 0, null).snapshots).toBeUndefined();
+    let full = start as ReturnType<typeof parseEdits>;
+    for (let i = 0; i < MAX_SNAPSHOTS + 2; i++) full = takeSnapshot(full, '', i);
+    expect(full.snapshots).toHaveLength(MAX_SNAPSHOTS);
+    // A snapshot inside a snapshot's look is never read.
+    expect(parseEdits(JSON.stringify({ version: 1, adjustments: [], snapshots: [{ name: 'x', at: 0, look: { version: 1, adjustments: [], snapshots: [{ name: 'y', look: {} }] } }] })).snapshots?.[0]?.look.snapshots).toBeUndefined();
+  });
+});

@@ -1,6 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import type { ClipboardEntry, CodePreviewReport, DeviceSoundStatus, DeviceVoiceStatus, PluginWindowNote, LauncherAnswer, MeetingEvent, MailFollowUp, SystemApp, SystemCommand, SystemFile, UpdateInfo, WindowState } from '@mobius/shared';
+import type { ClipboardEntry, CodePreviewReport, CodeDebugEvent, DeviceSoundStatus, DeviceVoiceStatus, PluginWindowNote, LauncherAnswer, MeetingEvent, MailFollowUp, SystemApp, SystemCommand, SystemFile, UpdateInfo, WindowState } from '@mobius/shared';
 import { parseLauncherAnswer } from '@mobius/shared';
 import { toListeningWav } from './wav';
 import { coalesced } from './coalesce';
@@ -549,6 +549,15 @@ export function createTauriBridge(): MobiusBridge {
       discard: (project, path) => call('code', 'discard', [project, path], () => ({ ok: false as const, message: 'Code is not available.' })),
       search: (project, query) => call('code', 'search', [project, query], () => ({ ok: false as const, message: 'Code is not available.' })),
       replace: (project, query, replacement, files) => call('code', 'replace', [project, query, replacement, files ?? null], () => ({ ok: false as const, message: 'Code is not available.' })),
+      debugStart: (project, path, breakpoints) => call('code', 'debugStart', [project, path, breakpoints], () => ({ ok: false as const, message: 'Code is not available.' })),
+      debugBreakpoints: (project, path, lines) => call('code', 'debugBreakpoints', [project, path, lines], () => ({ ok: false as const, message: 'Code is not available.' })),
+      debugStep: (project, step) => call('code', 'debugStep', [project, step], () => ({ ok: false as const, message: 'Code is not available.' })),
+      debugFrame: (project, frame) => call('code', 'debugFrame', [project, frame], () => ({ ok: false as const, message: 'Code is not available.' })),
+      debugVariables: (project, ref) => call('code', 'debugVariables', [project, ref], () => ({ ok: false as const, message: 'Code is not available.' })),
+      debugEvaluate: (project, expression, frame) => call('code', 'debugEvaluate', [project, expression, frame ?? null], () => ({ ok: false as const, message: 'Code is not available.' })),
+      debugState: (project) => call('code', 'debugState', [project], () => ({ running: false as const })),
+      debugStop: (project) => call('code', 'debugStop', [project], () => ({ ok: true as const })),
+      onDebug: (listener) => on<CodeDebugEvent>('mobius:code-debug', listener),
       merge: (project, branch) => call('code', 'merge', [project, branch], () => ({ ok: false as const, message: 'Code is not available.' })),
       mergeFinish: (project) => call('code', 'mergeFinish', [project], () => ({ ok: false as const, message: 'Code is not available.' })),
       mergeAbort: (project) => call('code', 'mergeAbort', [project], () => ({ ok: false as const, message: 'Code is not available.' })),
