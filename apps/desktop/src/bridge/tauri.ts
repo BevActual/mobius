@@ -485,6 +485,17 @@ export function createTauriBridge(): MobiusBridge {
       bringInRepo: (repo, ref, folder) => call('skills', 'bringInRepo', [repo, ref, folder], () => ({ ok: false as const, message: 'Skills is not available.' })),
       onChanged: (listener) => on<{ name: string | null; by: string }>('mobius:skills-changed', listener),
     },
+    paint: {
+      list: () => call('paint', 'list', [], () => []),
+      freshName: (name) => call('paint', 'freshName', [name], () => ({ ok: false as const, message: 'Paint is not available.' })),
+      read: (name) => call('paint', 'read', [name], () => ({ ok: false as const, message: 'Paint is not available.' })),
+      thumbnail: (name) => call('paint', 'thumbnail', [name], () => ({ ok: false as const, message: 'Paint is not available.' })),
+      save: (name, doc, base) => call('paint', 'save', [name, doc, base], () => ({ ok: false as const, message: 'Paint is not available.' })),
+      rename: (name, to) => call('paint', 'rename', [name, to], () => ({ ok: false as const, message: 'Paint is not available.' })),
+      delete: (name) => call('paint', 'delete', [name], () => ({ ok: false as const, message: 'Paint is not available.' })),
+      recover: (name) => call('paint', 'recover', [name], () => ({ ok: false as const, message: 'Paint is not available.' })),
+      export: (file, data) => call('paint', 'export', [file, data], () => ({ ok: false as const, message: 'Paint is not available.' })),
+    },
     photos: {
       albums: () => call('photos', 'albums', [], () => []),
       createAlbum: (name) => call('photos', 'createAlbum', [name], () => ({ ok: false as const, message: 'Photo is not available.' })),

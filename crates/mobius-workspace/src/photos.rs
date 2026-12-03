@@ -267,14 +267,15 @@ fn with_adjustment(existing: Option<&str>, given: &Value) -> Res<String> {
     let body: Vec<String> = list.iter().map(|a| format!("    {a}")).collect();
     let lines = if body.is_empty() { String::new() } else { format!("\n{}\n  ", body.join(",\n")) };
     let geometry = raw.get("geometry").filter(|g| g.is_object()).map(|g| format!(",\n  \"geometry\": {g}")).unwrap_or_default();
+    let lens = raw.get("lens").filter(|l| l.is_object()).map(|l| format!(",\n  \"lens\": {l}")).unwrap_or_default();
     let list_of = |key: &str| raw.get(key).and_then(Value::as_array).filter(|s| !s.is_empty()).map(|s| format!(",\n  \"{key}\": [\n{}\n  ]", s.iter().map(|p| format!("    {p}")).collect::<Vec<_>>().join(",\n"))).unwrap_or_default();
-    let (retouch, images) = (list_of("retouch"), list_of("images"));
-    // The photo's stars, flag, keywords and people stay as they were.
+    let (retouch, images, snapshots) = (list_of("retouch"), list_of("images"), list_of("snapshots"));
+    // The photo's stars, flag, keywords, people and snapshots stay as they were.
     let keywords = Some(keywords_of(&raw)).filter(|k| !k.is_empty()).map(|k| format!(",\n  \"keywords\": {}", json!(k))).unwrap_or_default();
     let people = raw.get("people").and_then(Value::as_array).map(|list| format!(",\n  \"people\": [{}]", list.iter().map(|p| format!("\n    {p}")).collect::<Vec<_>>().join(",") + if list.is_empty() { "" } else { "\n  " })).unwrap_or_default();
     let rating = raw.get("rating").and_then(Value::as_u64).filter(|r| (1..=5).contains(r)).map(|r| format!(",\n  \"rating\": {r}")).unwrap_or_default();
     let flag = raw.get("flag").and_then(Value::as_str).filter(|f| matches!(*f, "pick" | "reject")).map(|f| format!(",\n  \"flag\": \"{f}\"")).unwrap_or_default();
-    Ok(format!("{{\n  \"version\": 1,\n  \"adjustments\": [{lines}]{geometry}{retouch}{images}{rating}{flag}{keywords}{people}\n}}\n"))
+    Ok(format!("{{\n  \"version\": 1,\n  \"adjustments\": [{lines}]{geometry}{lens}{retouch}{images}{rating}{flag}{keywords}{people}{snapshots}\n}}\n"))
 }
 
 /// From a photo's edits file: whether it changes the picture (adjustments, a crop or turn, spots, placed pictures), its
@@ -290,7 +291,9 @@ fn marks_of(text: Option<&str>) -> (bool, u64, Option<&'static str>, Vec<String>
             || ["x", "y"].iter().any(|k| crop.and_then(|c| c.get(*k)).and_then(Value::as_f64).unwrap_or(0.0) != 0.0)
             || ["w", "h"].iter().any(|k| crop.and_then(|c| c.get(*k)).and_then(Value::as_f64).unwrap_or(1.0) != 1.0)
     });
-    let edited = some("adjustments") || some("retouch") || some("images") || geometry;
+    // Lens corrections change the picture when any of them but the midpoint is set.
+    let lens = raw.get("lens").and_then(Value::as_object).is_some_and(|l| ["distortion", "vignette", "vertical", "horizontal"].iter().any(|k| l.get(*k).and_then(Value::as_f64).unwrap_or(0.0) != 0.0));
+    let edited = some("adjustments") || some("retouch") || some("images") || geometry || lens;
     let rating = raw.get("rating").and_then(Value::as_u64).filter(|r| *r <= 5).unwrap_or(0);
     let flag = match raw.get("flag").and_then(Value::as_str) {
         Some("pick") => Some("pick"),
@@ -1141,6 +1144,14 @@ mod tests {
         assert!(marks_of(Some("not json")).0, "a file that can't be read still shows as edited");
         let out: Value = serde_json::from_str(&with_adjustment(Some(r#"{"version":1,"adjustments":[],"rating":3,"flag":"reject"}"#), &json!({ "name": "Warm" })).unwrap()).unwrap();
         assert_eq!((out["rating"].as_u64(), out["flag"].as_str()), (Some(3), Some("reject")));
+        let snap = r#"{"version":1,"adjustments":[],"snapshots":[{"name":"Before","at":1,"look":{"version":1,"adjustments":[]}}]}"#;
+        let out: Value = serde_json::from_str(&with_adjustment(Some(snap), &json!({ "name": "Warm" })).unwrap()).unwrap();
+        assert_eq!(out["snapshots"][0]["name"], "Before", "snapshots stay");
+        let lensed = r#"{"version":1,"adjustments":[],"lens":{"distortion":20,"vignette":0,"midpoint":50,"vertical":0,"horizontal":0}}"#;
+        assert!(marks_of(Some(lensed)).0, "lens corrections are edits");
+        assert!(!marks_of(Some(r#"{"version":1,"adjustments":[],"lens":{"midpoint":80}}"#)).0);
+        let out: Value = serde_json::from_str(&with_adjustment(Some(lensed), &json!({ "name": "Warm" })).unwrap()).unwrap();
+        assert_eq!(out["lens"]["distortion"], 20, "lens corrections stay");
 
         let dir = tempfile::tempdir().unwrap();
         let photos = Photos::new(dir.path());

@@ -77,6 +77,15 @@ Your pictures, with edits you can always take back.
   **Export**. The picture's name, size and edits show along the foot of the page.
 - **Recently Deleted** keeps deleted photos, with their edits, until you empty it; right-click one to put it back in
   its album. Deleting an album moves its photos there.
+- **Crop** also has **Lens corrections** and **Transform**, as Lightroom's panels of those names: **Distortion**
+  straightens lines a lens bowed (positive for barrel, negative for pincushion), **Vignetting** brightens corners the lens
+  left dark (its **Midpoint** says how far in it starts), and **Vertical** and **Horizontal** straighten lines that lean
+  because the camera was tilted, such as a building's sides. The picture is enlarged just enough that no empty edge shows;
+  **Reset lens** takes them all away.
+- **Snapshots**, a tab beside Adjust, keeps the photo's look under a name to come back to, as Lightroom's Snapshots
+  panel: **Take a snapshot** (there or in the **Photo** menu) and name it, try something else, then click the snapshot to
+  put that look back (Undo takes it away again). The one the photo shows now is marked; double-click to rename one, or
+  remove it with its **×**. Snapshots are kept in the photo's edits file, up to 20.
 - **Make a copy** (right-click a picture, the **⋯** menu of an open photo, or **Ctrl+'**) gives a photo a second
   version, as Lightroom's virtual copy: the same picture with edits of its own, starting as the photo's are now. It sits
   beside the photo marked **Copy 1**, **Copy 2** and so on, and takes no room, since only its edits are kept. A copy goes
@@ -118,6 +127,28 @@ Your pictures, with edits you can always take back.
 
 **Kept in:** `workspace/photos/<album>/`, your original files untouched, with edits beside each in `<photo>.edits.json`
 and fills in the album's hidden `.layers` folder.
+
+## Paint
+
+Paint is for painting and drawing in layers, and later for Photoshop-style editing. Photo stays the place for your
+library and for adjusting photos. The plan is in [docs/design/paint.md](../design/paint.md).
+
+- **Pictures** at the left lists your pictures, newest first. Each is an OpenRaster file (`.ora`) in
+  `workspace/paint/`, a format Krita, MyPaint and GIMP also open. Click **+** (or press **Ctrl+N**) for a new picture:
+  pick a size or type your own, up to 8192 pixels a side. A new picture has white **Paper** with an empty layer on top.
+  Right-click a picture to rename (**F2**) or delete it; a deleted one waits in `paint/.deleted/`.
+- The tools are in the window's toolbar: **Brush** (**B**), **Eraser** (**E**), **Eyedropper** (**I**, or hold Alt
+  while painting) and **Hand** (**H**, or hold Space). With a pen, pressing harder paints a wider line. **[** and **]**
+  change the brush's size. Next to the tools are the colour and sliders for **Size**, **Opacity** and **Hardness**.
+- Scroll to move around the picture, and hold Ctrl while scrolling to zoom at the pointer. **Ctrl+0** fits the picture
+  to the window, and **Ctrl+1** shows it at actual size. **Ctrl+Z** undoes a stroke or a layer change, and
+  **Ctrl+Shift+Z** redoes it.
+- **Layers** at the right lists the layers, top first, and you paint on the one that is marked. You can add
+  (**Ctrl+Shift+N**), duplicate, move up or down, or delete a layer. Hide one with its eye, and double-click it to
+  rename it. Right-click a layer to lock it. Under the list are the marked layer's **Opacity** and **Blend** mode, such
+  as Multiply or Screen.
+- The picture is saved by itself a moment after each change; the foot of the page says **Saved**. **Paint › Export as
+  PNG** (or JPEG) **to Photo** flattens the picture and puts it in Photo's **Paint** album.
 
 ## Music
 
