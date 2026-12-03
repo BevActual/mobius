@@ -905,7 +905,7 @@ export const kitOf = (t: Track): KitSound | null => (t.instrument === 'drums' ? 
  * One drum's own settings on top of the kit: `tune` in semitones (-12 to 12), `decay` as a multiple (0.25 to 4),
  * `level` (0 to 1) and `pan` (-1 left to 1 right). Kept per drum pitch in `pads`; a drum at its defaults is left out.
  */
-export interface DrumPad { tune: number; decay: number; level: number; pan: number; /** A sample the pad plays in place of its drum (Live 12, 25.6.1), at its own pitch moved by the kit's and pad's tune. */ sample?: SamplerSound; /** A Drum Synth it plays in place of its kit drum (Live 12, 33.1). */ synth?: DrumSynth; /** Its choke group, 1 to 16 (Live 12, 25.6): playing it silences the others in the group. */ choke?: number }
+export interface DrumPad { tune: number; decay: number; level: number; pan: number; /** A sample the pad plays in place of its drum (Live 12, 25.6.1), at its own pitch moved by the kit's and pad's tune. */ sample?: SamplerSound; /** A Drum Synth it plays in place of its kit drum (Live 12, 33.1). */ synth?: DrumSynth; /** Its choke group, 1 to 16 (Live 12, 25.6): playing it silences the others in the group. */ choke?: number; /** Its own effects (Live 12, 25.6: each pad holds a chain), before the track's; no stacks among them. */ fx?: Effect[] }
 /** The Drum Synths (Live 12 manual, 33.1.1 to 33.1.8; crates/mobius-audio/src/ds.rs). */
 export const DS_TYPES = ['kick', 'snare', 'clap', 'hat', 'tom', 'cymbal', 'fm', 'clang'] as const;
 export type DsType = (typeof DS_TYPES)[number];
@@ -957,7 +957,7 @@ export function readDrumSynth(v: unknown): DrumSynth | null {
 }
 export const MAX_CHOKE = 16;
 /** A pad's settings that are numbers. */
-export type PadSetting = Exclude<keyof DrumPad, 'sample' | 'synth' | 'choke'>;
+export type PadSetting = Exclude<keyof DrumPad, 'sample' | 'synth' | 'choke' | 'fx'>;
 export const PAD_RANGE: Record<PadSetting, { lo: number; hi: number }> = { tune: { lo: -12, hi: 12 }, decay: { lo: 0.25, hi: 4 }, level: { lo: 0, hi: 1 }, pan: { lo: -1, hi: 1 } };
 export const PAD_DEFAULTS: DrumPad = { tune: 0, decay: 1, level: 1, pan: 0 };
 /** A drum's own settings, or its defaults. */
@@ -1129,6 +1129,8 @@ export function parseSong(text: string): { song: Song } | { error: string } {
         const synth = readDrumSynth(o.synth);
         if (synth) pad.synth = synth;
         if (typeof o.choke === 'number' && Number.isInteger(o.choke) && o.choke >= 1 && o.choke <= MAX_CHOKE) pad.choke = o.choke;
+        const padFx = readFx(o.fx, `Track “${track.name}”, ${d.name} pad`, (why) => { refused ??= why; }, true);
+        if (padFx.length > 0) pad.fx = padFx;
         pads[d.pitch] = pad;
       }
       if (Object.keys(pads).length > 0) track.pads = pads;
@@ -1372,7 +1374,7 @@ export function writeSong(song: Song): string {
     if (t.frozen) head.frozen = t.frozen;
     if (t.kit && t.instrument === 'drums') head.kit = t.kit;
     if (t.pads && t.instrument === 'drums') {
-      const pads = Object.fromEntries(Object.entries(t.pads).filter(([, p]) => p.sample || p.synth || p.choke || (Object.keys(PAD_RANGE) as PadSetting[]).some((k) => p[k] !== PAD_DEFAULTS[k])));
+      const pads = Object.fromEntries(Object.entries(t.pads).filter(([, p]) => p.sample || p.synth || p.choke || p.fx?.length || (Object.keys(PAD_RANGE) as PadSetting[]).some((k) => p[k] !== PAD_DEFAULTS[k])));
       if (Object.keys(pads).length > 0) head.pads = pads;
     }
     if (t.fx && t.fx.length > 0) head.fx = t.fx;

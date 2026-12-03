@@ -48,6 +48,10 @@ const ALBUMS = new Map<string, string[]>();
 for (const p of Object.keys(SCENES)) { const a = p.split('/')[0]!; ALBUMS.set(a, [...(ALBUMS.get(a) ?? []), p]); }
 const BIN = new Map<string, { from: string; shows: string }>();
 const nameOf = (p: string) => p.slice(p.indexOf('/') + 1);
+/** A copy of a photo is `album/photo.jpg~N`: the same picture with edits of its own. */
+const copyOf = (p: string): [string, number | null] => { const m = /^(.*\.(?:jpe?g|png|webp|gif))~([1-9]\d?)$/i.exec(p); return m ? [m[1]!, Number(m[2])] : [p, null]; };
+const shownName = (p: string) => { const [base, n] = copyOf(p); return n ? `${nameOf(base)} (copy ${n})` : nameOf(p); };
+const NOT_A_COPY = { ok: false, message: "a copy keeps its photo's name and album: change the photo and its copies go with it" };
 function free(album: string, name: string, taken: (p: string) => boolean): string {
   const dot = name.lastIndexOf('.');
   const [stem, ext] = dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, ''];
@@ -57,6 +61,10 @@ function free(album: string, name: string, taken: (p: string) => boolean): strin
 }
 const inAlbum = (p: string) => ALBUMS.get(p.split('/')[0]!)?.includes(p) ?? false;
 function moveTo(path: string, to: string) {
+  for (const c of ALBUMS.get(path.split('/')[0]!) ?? []) if (copyOf(c)[0] === path) moveOne(c, `${to}~${copyOf(c)[1]}`);
+  moveOne(path, to);
+}
+function moveOne(path: string, to: string) {
   const from = path.split('/')[0]!;
   ALBUMS.set(from, (ALBUMS.get(from) ?? []).filter((p) => p !== path));
   const album = to.split('/')[0]!;
@@ -76,7 +84,7 @@ const read = (path: string, shows: string | undefined) => {
 /** The person's own filters, by file. */
 const PRESETS: Record<string, Record<string, unknown>> = { 'Golden hour.json': { name: 'Golden hour', exposure: 6, warmth: 35, saturation: 15, grain: 15 } };
 
-const albums = () => [...ALBUMS.keys()].sort((a, b) => a.localeCompare(b)).map((name) => ({ name, photos: (ALBUMS.get(name) ?? []).map((path) => ({ path, name: nameOf(path), modified: MODIFIED, edited: path in EDITS, ...(TAKEN[SHOWS[path] ?? path] ? { taken: TAKEN[SHOWS[path] ?? path] } : {}) })) }));
+const albums = () => [...ALBUMS.keys()].sort((a, b) => a.localeCompare(b)).map((name) => ({ name, photos: (ALBUMS.get(name) ?? []).map((path) => ({ path, name: shownName(path), modified: MODIFIED, edited: path in EDITS, ...(copyOf(path)[1] ? { copy: copyOf(path)[1] } : {}), ...(TAKEN[SHOWS[path] ?? path] ? { taken: TAKEN[SHOWS[path] ?? path] } : {}) })) }));
 
 export const PREVIEW_PHOTOS: Record<string, (...args: never[]) => unknown> = {
   'photos.albums': () => albums(),
@@ -141,6 +149,7 @@ export const PREVIEW_PHOTOS: Record<string, (...args: never[]) => unknown> = {
   'photos.export': ((path: string, _data: string, ext?: string | null) => ({ path: path.replace(/\.[^.]+$/, ` edited.${ext ?? 'jpg'}`) })) as never,
   'photos.rename': ((path: string, name: string) => {
     if (!inAlbum(path)) return { ok: false, message: 'that photo is not there' };
+    if (copyOf(path)[1]) return NOT_A_COPY;
     const ext = path.slice(path.lastIndexOf('.'));
     const wanted = /\.(jpe?g|png|webp|gif)$/i.test(name) ? name.trim() : `${name.trim()}${ext}`;
     if (wanted === nameOf(path)) return { path };
@@ -150,15 +159,33 @@ export const PREVIEW_PHOTOS: Record<string, (...args: never[]) => unknown> = {
   }) as never,
   'photos.move': ((path: string, album: string) => {
     if (!inAlbum(path) || !ALBUMS.has(album)) return { ok: false, message: 'that album is not there' };
+    if (copyOf(path)[1]) return NOT_A_COPY;
     if (path.startsWith(`${album}/`)) return { path };
     const to = free(album, nameOf(path), inAlbum);
     moveTo(path, to);
     return { path: to };
   }) as never,
+  'photos.duplicate': ((path: string) => {
+    if (!inAlbum(path)) return { ok: false, message: 'that photo is not there' };
+    const base = copyOf(path)[0];
+    const album = base.split('/')[0]!;
+    let n = 1;
+    while (inAlbum(`${base}~${n}`)) n++;
+    const to = `${base}~${n}`;
+    SHOWS[to] = SHOWS[base]!;
+    EDITS[to] = EDITS[path] ?? '{\n  "version": 1,\n  "adjustments": []\n}\n';
+    EDITED[to] = Date.now();
+    const list = ALBUMS.get(album)!;
+    const after = list.reduce((at, p, i) => (copyOf(p)[0] === base ? i : at), -1);
+    ALBUMS.set(album, [...list.slice(0, after + 1), to, ...list.slice(after + 1)]);
+    return { path: to };
+  }) as never,
   'photos.delete': ((path: string) => {
     if (!inAlbum(path)) return { ok: false, message: 'that photo is not there' };
     const album = path.split('/')[0]!;
-    const to = free(album, nameOf(path), (p) => BIN.has(p));
+    if (!copyOf(path)[1]) for (const c of [...(ALBUMS.get(album) ?? [])]) if (copyOf(c)[0] === path) PREVIEW_PHOTOS['photos.delete']!(c as never);
+    const [base, n] = copyOf(path);
+    const to = free(album, n ? nameOf(base).replace(/(\.[^.]+)$/, ` copy ${n}$1`) : nameOf(path), (p) => BIN.has(p));
     BIN.set(to, { from: path, shows: SHOWS[path]! });
     ALBUMS.set(album, (ALBUMS.get(album) ?? []).filter((p) => p !== path));
     if (path in EDITS) { EDITS[`.deleted/${to}`] = EDITS[path]!; delete EDITS[path]; delete EDITED[path]; }
