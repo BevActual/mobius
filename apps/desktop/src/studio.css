@@ -209,7 +209,7 @@
 .studio-picked { font-weight: var(--fw-semibold); white-space: nowrap; }
 .studio-hint { flex: 1 1 0; min-width: 0; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-.studio-page .studio-roll { flex: 0 1 auto; min-height: 0; overflow: auto; border-top: 0; outline: none; background: var(--paper); }
+.studio-page .studio-roll { flex: 0 1 auto; min-height: min(96px, 40%); overflow: auto; border-top: 0; outline: none; background: var(--paper); }
 .studio-page .studio-roll-inner { position: relative; touch-action: none; user-select: none; }
 .studio-page .studio-roll-inner[data-draw], .studio-page .studio-roll-inner[data-draw] .studio-note { cursor: crosshair; }
 .studio-page .studio-row { position: absolute; left: 0; right: 0; display: flex; }

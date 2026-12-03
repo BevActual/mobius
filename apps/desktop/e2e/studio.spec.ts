@@ -2875,8 +2875,8 @@ test('automation draws a volume or pan line under a track with points, kept in t
 
 test('a picked note has its own pitch bend, slide and pressure, drawn under the roll (Live 12’s Note Expression, MPE)', async () => {
   await start();
-  // The lane takes room from the roll, so the window is big enough for both notes to stay in view above it.
-  await resizeWindow(mobius!.app, 1440, 900);
+  // A small window: the lanes take room from the roll, which keeps enough height to pick notes in.
+  await resizeWindow(mobius!.app, 1024, 640);
   await openNotes('Keys');
   const roll = shell().getByRole('grid', { name: 'Notes of Keys' });
   // Off until asked for, so the roll keeps its height; then it waits for one note.
@@ -2898,8 +2898,9 @@ test('a picked note has its own pitch bend, slide and pressure, drawn under the 
   await expect.poll(() => c4()?.pressure?.[0]?.value ?? 1).toBeLessThan(0.3);
   // Another note has lines of its own.
   const a3 = roll.getByLabel('A3 at beat 1, 4 beats');
-  await a3.scrollIntoViewIfNeeded();
-  await a3.click();
+  // Centred in the roll, clear of the toolbar above and the lanes below, however small the window.
+  await a3.evaluate((el) => el.scrollIntoView({ block: 'center', inline: 'nearest' }));
+  await a3.click({ position: { x: 6, y: 3 } });
   await expect(shell().getByRole('group', { name: 'Expression of A3' })).toBeVisible();
 });
 
