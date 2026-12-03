@@ -899,9 +899,13 @@ test("a camera's raw file shows the picture inside it, edits like any photo, and
   const grid = shell().getByRole('list', { name: 'Photos in Lisbon' });
   await grid.getByRole('button', { name: 'DSC_0042.NEF' }).click();
   const shown = shell().getByRole('img', { name: 'The photo with edits' });
-  await expect.poll(() => shown.evaluate((c: HTMLCanvasElement) => (c.width > 1 ? [...c.getContext('2d')!.getImageData(c.width >> 1, c.height >> 1, 1, 1).data.slice(0, 3)] : []))).toEqual([expect.any(Number), expect.any(Number), expect.any(Number)]);
-  const [r, g] = await shown.evaluate((c: HTMLCanvasElement) => [...c.getContext('2d')!.getImageData(c.width >> 1, c.height >> 1, 1, 1).data.slice(0, 2)]);
-  expect(r).toBeGreaterThan(150); expect(g).toBeLessThan(110);
+  // The canvas shows the photo open before (coastline's green hills) until the raw file's picture is read and drawn,
+  // so this waits for the red picture rather than for any picture.
+  await expect.poll(() => shown.evaluate((c: HTMLCanvasElement) => {
+    if (c.width <= 1) return false;
+    const [r, g] = c.getContext('2d')!.getImageData(c.width >> 1, c.height >> 1, 1, 1).data;
+    return r! > 150 && g! < 110;
+  })).toBe(true);
   await shell().getByRole('tab', { name: 'Adjust', exact: true }).first().click();
   await panel().getByRole('button', { name: 'Add adjustment' }).click();
   await panel().getByRole('slider', { name: 'Exposure' }).fill('20');
