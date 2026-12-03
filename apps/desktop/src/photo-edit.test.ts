@@ -579,3 +579,49 @@ describe('snapshots', () => {
     expect(parseEdits(JSON.stringify({ version: 1, adjustments: [], snapshots: [{ name: 'x', at: 0, look: { version: 1, adjustments: [], snapshots: [{ name: 'y', look: {} }] } }] })).snapshots?.[0]?.look.snapshots).toBeUndefined();
   });
 });
+
+describe('lens corrections', () => {
+  it('keep the middle, keep every edge on the photo, keep lines straight, and are written and read with the edits', async () => {
+    const { lensMap, correctLens, lensGain, plainLens, isPlainLens } = await import('./photo-edit');
+    const w = 120, h = 80;
+    const inside = (m: (x: number, y: number) => [number, number]) => {
+      for (let i = 0; i <= 20; i++) for (const [x, y] of [[i * (w - 1) / 20, 0], [i * (w - 1) / 20, h - 1], [0, i * (h - 1) / 20], [w - 1, i * (h - 1) / 20]] as const) {
+        const [sx, sy] = m(x, y);
+        expect(sx).toBeGreaterThanOrEqual(-0.6); expect(sx).toBeLessThanOrEqual(w - 0.4);
+        expect(sy).toBeGreaterThanOrEqual(-0.6); expect(sy).toBeLessThanOrEqual(h - 0.4);
+      }
+    };
+    const plain = lensMap(plainLens(), w, h);
+    expect(plain(10, 20)[0]).toBeCloseTo(10); expect(plain(10, 20)[1]).toBeCloseTo(20);
+    for (const l of [{ distortion: 80 }, { distortion: -80 }, { vertical: 70 }, { horizontal: -60, distortion: 30 }]) {
+      const m = lensMap({ ...plainLens(), ...l }, w, h);
+      inside(m);
+      const [cx, cy] = m(w / 2 - 0.5, h / 2 - 0.5);
+      expect(cx).toBeCloseTo(w / 2 - 0.5, 0); expect(cy).toBeCloseTo(h / 2 - 0.5, 0);
+    }
+    // Barrel correction (positive) takes the corners from nearer the middle than the edges' middles go.
+    const barrel = lensMap({ ...plainLens(), distortion: 80 }, w, h);
+    const corner = Math.hypot(barrel(0, 0)[0] - 59.5, barrel(0, 0)[1] - 39.5) / Math.hypot(59.5, 39.5);
+    const side = Math.abs(barrel(0, 39.5)[0] - 59.5) / 59.5;
+    expect(corner).toBeLessThan(side);
+    // A tilt is a true perspective change: points on a straight line stay on one.
+    const tilt = lensMap({ ...plainLens(), vertical: 70 }, w, h);
+    const [a, b, c] = [tilt(10, 0), tilt(10, 40), tilt(10, 79)];
+    expect(Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]))).toBeLessThan(1e-6 * w * h);
+    expect(tilt(0, 0)[0]).toBeGreaterThan(tilt(0, 79)[0]);
+    // Vignetting brightens the corners and leaves the middle.
+    expect(lensGain({ ...plainLens(), vignette: 50 }, 0.1)).toBe(1);
+    expect(lensGain({ ...plainLens(), vignette: 50 }, 1)).toBeCloseTo(1.5);
+    const grey = new Uint8ClampedArray(w * h * 4).fill(100);
+    const out = correctLens(grey, w, h, { ...plainLens(), vignette: 50 });
+    expect(out[0]).toBe(150); expect(out[3]).toBe(100);
+    expect(out[((h / 2) * w + w / 2) * 4]).toBe(100);
+    // Kept with the edits, and only when they change something.
+    expect(isPlainLens({ ...plainLens(), midpoint: 90 })).toBe(true);
+    const e = { version: 1 as const, adjustments: [], lens: { ...plainLens(), distortion: 20, vertical: -10 } };
+    expect(parseEdits(writeEdits(e)).lens).toEqual(e.lens);
+    expect(parseEdits(writeEdits({ version: 1, adjustments: [], lens: plainLens() })).lens).toBeUndefined();
+    expect(unedited(e)).toBe(false);
+    expect(pasteEdits({ version: 1, adjustments: [] }, copyEdits(e, ['crop'])).lens).toEqual(e.lens);
+  });
+});
