@@ -280,3 +280,5 @@
 .ui-float-size:hover::after { border-color: var(--muted); }
 @keyframes ui-float-in { from { opacity: 0; transform: scale(0.97) translateY(var(--sp-1)); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .ui-float { animation: none; } }
+/* The living trefoil (polish pilot): a square of dots, ink at rest, the knot's own colour while it works. */
+.ui-trefoil { display: block; width: calc(var(--sp-8) + var(--sp-4)); aspect-ratio: 1; flex: none; color: var(--ink); }

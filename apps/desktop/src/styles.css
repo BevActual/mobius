@@ -2936,3 +2936,6 @@ button.waiting-row:focus-visible { outline: var(--focus-w) solid var(--ink); out
 .shortcut-sheet-row { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); min-height: var(--menu-row-h); }
 .shortcut-sheet-row dt { min-width: 0; color: var(--ink); }
 .shortcut-sheet-row dd { flex: none; margin: 0; }
+/* Polish pilot: the living trefoil in the working pill, in place of the dot. */
+.working-pill-trefoil { width: calc(var(--sp-4) + var(--sp-1)); }
+.rec-trefoil { width: calc(var(--sp-4) + var(--sp-1)); }

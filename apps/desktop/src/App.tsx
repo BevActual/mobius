@@ -155,6 +155,7 @@ import { TRY_ANOTHER_ASK, TryAnotherContext, TurnRunningContext } from './Review
 import { MobiusMark } from './MobiusMark';
 import { ShortcutSheet } from './ShortcutSheet';
 import { asksForSheet, shortcutSheet } from './shortcut-sheet';
+import { setWorkingLook, useWorkingLook } from './working-look';
 
 /** Focuses a task's row once its list shows (opened from Ctrl+K), trying for a moment while the list renders. */
 function focusTaskRow(text: string, tries = 20): void {
@@ -795,6 +796,7 @@ export function App() {
   const [learnOpen, setLearnOpen] = useState(false);
   // The "?" sheet, and the app's own menu as the toolbar last had it, so the sheet lists the app's own keys too.
   const [sheetOpen, setSheetOpen] = useState(false);
+  const look = useWorkingLook();
   const sheetOwn = useRef<AppMenuState | null>(null);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -1764,7 +1766,7 @@ export function App() {
     apps: APPS.filter((a) => isListed(a) && isAvailable(a.id)),
     keys: bindings,
     state: {
-      commenting, split, canSplit: !narrow, miniOpen, todayBeside: openPieces.some((p) => p.kind === 'calendar.day'),
+      commenting, split, canSplit: !narrow, miniOpen, todayBeside: openPieces.some((p) => p.kind === 'calendar.day'), trefoil: look === 'trefoil',
       zoom: appearance.value.zoom,
       browser: { hasPage: active !== undefined && /^https?:/.test(active.url), canBack: active?.canGoBack ?? false, canForward: active?.canGoForward ?? false, bookmarked: saved, pinned: pagePinned },
       notes: { hasPage: notes.page !== null, pinned: notes.page !== null && pinnedNotes.has(notes.page.path), changed: notes.page !== null && turnMarks.notes.has(notes.page.path), checkedLast: checkedLastOn, sort: notesSort, isTemplate: isTemplate(notes.page?.path), templates: noteTemplates(notes.notebooks) },
@@ -1787,6 +1789,7 @@ export function App() {
       toggleComments: () => setCommenting((on) => !on),
       toggleSplit,
       toggleMini,
+      toggleTrefoil: () => setWorkingLook(look === 'trefoil' ? 'matrix' : 'trefoil'),
       toggleTodayBeside: () => { if (openPieces.some((p) => p.kind === 'calendar.day')) putAway('calendar.day', 'today'); else showPiece('calendar.day', 'today'); },
       zoom: (zoom) => void appearance.set({ zoom }),
       open: (id) => { closeSettings(); openApp(id); },

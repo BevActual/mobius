@@ -1,5 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Activity } from './activity';
+import { TrefoilDots } from './ui';
+import { useWorkingLook } from './working-look';
 
 interface Props {
   activity: Activity;
@@ -19,6 +21,7 @@ interface Props {
  */
 export function WorkingPill({ activity, onOpen, onStop, onPause, onResume }: Props) {
   const [problem, setProblem] = useState<string | null>(null);
+  const look = useWorkingLook();
   const paused = activity.paused;
   const step = paused
     ? (paused.of && paused.of > 1 ? `step ${Math.min(paused.step, paused.of)} of ${paused.of}` : paused.step > 0 ? `at step ${paused.step}` : null)
@@ -51,7 +54,9 @@ export function WorkingPill({ activity, onOpen, onStop, onPause, onResume }: Pro
   return (
     <div ref={root} className="working-pill" role="status" data-needs-you={activity.needsYou || undefined} data-paused={paused ? '' : undefined}>
       <button ref={openButton} type="button" className="working-pill-open" onClick={onOpen} title={problem ?? 'Show Mobius'}>
-        <span className="working-pill-mark" aria-hidden="true" />
+        {look === 'trefoil'
+          ? <TrefoilDots className="working-pill-trefoil" mode={activity.needsYou ? 'waiting' : paused ? 'stopped' : 'working'} />
+          : <span className="working-pill-mark" aria-hidden="true" />}
         <span className="working-pill-label">{activity.needsYou ? 'Mobius needs you' : paused ? 'Paused' : activity.label}</span>
         {step && !activity.needsYou && <span className="working-pill-step">{step}</span>}
       </button>

@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { trefoilDots, trefoilMoves, type TrefoilMode } from './trefoil';
 import { CHARACTER_SIZE, bodyOf, colourOf, dotLevel, faceDots, showsFace, type CharacterColour, type CharacterState, type MatrixMode } from './dotPatterns';
 
 /*
@@ -128,4 +129,50 @@ export function DotCharacter({ name, state, colour, size = 'medium', at, classNa
       <canvas ref={ref} />
     </span>
   );
+}
+
+export interface TrefoilDotsProps {
+  /** What the work is, as for the matrix; 'rest' is the knot in plain ink, still. */
+  mode: TrefoilMode;
+  /** While listening: how loud the voice is now, 0 to 1. */
+  voice?: number;
+  /** The angle (radians, 0 = right) the nearest lobe reaches toward: where the work is, such as the dock it is in. */
+  lean?: number;
+  at?: number;
+  className?: string;
+}
+
+/**
+ * The living trefoil (polish pilot, beside the matrix for comparison; ui/trefoil.ts): Mobius's knot as dots that show
+ * what it is doing, the knot turning slowly in place while it works. Ink at rest; while it works, Mobius's colour
+ * travels along the loop, the same slow trip round the hues as the mark. Reduce Motion: one still frame.
+ */
+export function TrefoilDots({ mode, voice, lean, at, className }: TrefoilDotsProps) {
+  const loud = useRef(voice ?? 0);
+  loud.current = voice ?? 0;
+  const ref = useRef<HTMLCanvasElement>(null);
+  const changed = useRef<{ mode: string; at: number }>({ mode, at: -1 });
+  if (changed.current.mode !== mode) changed.current = { mode, at: performance.now() };
+  useFrames(ref, (ctx, t, el) => {
+    const w = el.clientWidth;
+    const h = el.clientHeight;
+    const styles = getComputedStyle(el);
+    const ink = styles.color;
+    const l = styles.getPropertyValue('--mobius-l').trim() || '0.6';
+    const c = styles.getPropertyValue('--mobius-c').trim() || '0.14';
+    const still = at !== undefined ? false : reduced();
+    const since = changed.current.at < 0 ? t : (performance.now() - changed.current.at) / 1000;
+    const dots = trefoilDots(mode, t, { still, since, voice: loud.current, turned: changed.current.at < 0 ? 1 : since / 0.9, ...(lean !== undefined ? { lean } : {}) });
+    const half = Math.min(w, h) / 2;
+    const scale = half * 0.78;
+    const r = half * 0.052;
+    const colour = trefoilMoves(mode);
+    ctx.clearRect(0, 0, w, h);
+    for (const d of dots) {
+      ctx.fillStyle = colour ? `oklch(${l} ${c} ${(265 + Math.sin(d.u * Math.PI * 2) * 30 + t * 15) % 360}deg)` : ink;
+      dot(ctx, w / 2 + d.x * scale, h / 2 + d.y * scale, r * d.size, Math.max(0.08, Math.min(1, d.level)));
+    }
+    ctx.globalAlpha = 1;
+  }, at, [mode, lean]);
+  return <canvas ref={ref} className={className ? `ui-trefoil ${className}` : 'ui-trefoil'} data-mode={mode} aria-hidden="true" />;
 }

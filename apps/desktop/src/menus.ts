@@ -28,6 +28,8 @@ export interface MenuContext {
     miniOpen: boolean;
     /** Today's piece is beside the work (docs/design/pieces.md). */
     todayBeside: boolean;
+    /** Polish pilot: the living trefoil in place of the dot matrix while Mobius works. */
+    trefoil: boolean;
     zoom: number;
     browser: { hasPage: boolean; canBack: boolean; canForward: boolean; bookmarked: boolean; pinned: boolean };
     notes: { hasPage: boolean; pinned: boolean; changed: boolean; checkedLast: boolean; sort: NoteSort; isTemplate: boolean; templates: readonly { name: string }[] };
@@ -52,6 +54,7 @@ export interface MenuContext {
     toggleSplit: () => void;
     toggleMini: () => void;
     toggleTodayBeside: () => void;
+    toggleTrefoil: () => void;
     zoom: (zoom: number) => void;
     open: (app: AppId) => void;
     allApps: () => void;
@@ -121,6 +124,8 @@ export function buildMenus(c: MenuContext): Menu[] {
     item('zoom-in', 'Zoom in', () => d.zoom(nextZoom(s.zoom, 1)), { disabled: s.zoom >= ZOOM_STEPS.at(-1)! }),
     item('zoom-out', 'Zoom out', () => d.zoom(nextZoom(s.zoom, -1)), { disabled: s.zoom <= ZOOM_STEPS[0] }),
     item('zoom-reset', 'Actual size', () => d.zoom(1), { disabled: s.zoom === 1 }),
+    separator,
+    item('trefoil', 'Living trefoil (preview)', d.toggleTrefoil, { checked: s.trefoil }),
   ] };
   const go: Menu = { id: 'go', label: 'Go', items: [
     // Settings and Store are places, not apps: after the apps, on their own.
