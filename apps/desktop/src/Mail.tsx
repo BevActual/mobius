@@ -3,6 +3,7 @@ import { showPiece, usePieces } from './pieces';
 import { openWebLink } from './web-link';
 import { useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { EmptyState as AppEmptyState } from './EmptyState';
 import { AppMenu, AppSidebar, Button, EmptyState, IconButton, KeyHintBar, ListenButton, Menu, PointMenu, SidebarRow, SidebarSearch, SidebarSection, TOOL_ICONS, ToolbarControls, ToolGroup, UndoToast, type EmptyKind } from './ui';
 import { useAddressSuggestions, useMeetingsWith } from './ContactPanel';
 import { isNotesFailure, type MailCategory, type MailContent, type MailDraft, type MailFollowUp, type MailMessage } from '@mobius/shared';
@@ -856,7 +857,8 @@ export function MailPage({ mail, onDraftReply }: { mail: MailState; onDraftReply
   if (mail.accounts.length === 0 && mail.drafts.length === 0) {
     return (
       <section className="mail-page empty" aria-label="Mail">
-        <EmptyState kind="mail" action={<Button kind="primary" onClick={() => setAdding(true)}>Add a mail account…</Button>}>Add an account to see your mail here. Mobius reads and drafts; only you send.</EmptyState>
+        {/* First run reads as every app's empty page does: its icon, a title, a line and the button. */}
+        <AppEmptyState app="mail" label="No account yet" title="No account yet" line="Add an account to see your mail here. Mobius reads and drafts; only you send." action={{ label: 'Add a mail account…', run: () => setAdding(true) }} />
         {adding && <AccountDialog connect={mail.connect} onClose={() => setAdding(false)} />}
       </section>
     );

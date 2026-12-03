@@ -1442,7 +1442,8 @@ li:hover > .list-pin, .list-pin:focus-visible { opacity: 1; }
 .term-input input[aria-label="Command"] { flex: 1; min-width: 0; border: 0; background: none; color: #fff; font: inherit; outline: none; }
 .term-keep { display: inline-flex; align-items: center; gap: 4px; color: #98989f; font: var(--fs-xs) / 1 system-ui, sans-serif; white-space: nowrap; }
 .term-places, .term-procs { list-style: none; margin: 0; padding: 0 var(--sp-2); display: flex; flex-direction: column; gap: 1px; }
-.term-place { width: 100%; height: 28px; padding: 0 8px; text-align: left; color: inherit; font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.term-place { height: 28px; color: inherit; font-size: var(--fs-sm); }
+.term-place .ui-side-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .term-place[data-within] { padding-left: 22px; }
 .term-procs li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 2px 0; }
 .term-proc { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; padding: 4px 6px; border-radius: 6px; color: inherit; text-align: left; font-size: var(--fs-xs); }
