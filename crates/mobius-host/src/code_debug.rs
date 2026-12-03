@@ -1,0 +1,709 @@
+//! Debugging a Code project's program: a debugger already on this computer, spoken to in the Debug Adapter Protocol
+//! over its input and output, as editors do. Python goes through debugpy in the project (or this computer's Python);
+//! Rust, C and C++ through lldb-dap or gdb (version 14 or later). The editor sets breakpoints, starts, steps and
+//! reads what a stopped program holds; what happens comes back as `mobius:code-debug`. Nothing is downloaded: a
+//! language without a debugger says which program would bring it. One session per project.
+use std::collections::HashMap;
+use std::io::{BufReader, Read};
+use std::path::{Path, PathBuf};
+use std::process::{Child, ChildStdin, Command, Stdio};
+use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
+use std::sync::{Arc, Mutex, mpsc};
+use std::time::{Duration, Instant};
+
+use serde_json::{Value, json};
+
+use crate::bridge::Emit;
+use crate::code_lsp::{find_program, read_message, write_message};
+
+/// How long a request waits for its answer.
+const ASK_TIMEOUT: Duration = Duration::from_secs(10);
+/// How long starting may take, from the debugger starting to the program running.
+const START_TIMEOUT: Duration = Duration::from_secs(30);
+/// How long a Rust build before debugging may take.
+const BUILD_TIMEOUT: Duration = Duration::from_secs(600);
+const MAX_FRAMES: u64 = 50;
+const MAX_VARIABLES: usize = 500;
+
+/// A debugger for one file's program: the program that speaks the protocol, its arguments, and what it is asked to
+/// launch.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Adapter {
+    pub name: &'static str,
+    program: PathBuf,
+    args: Vec<String>,
+    launch: Value,
+    /// A Rust project is built before it is debugged.
+    build: bool,
+}
+
+fn exe(name: &str) -> String {
+    if cfg!(windows) { format!("{name}.exe") } else { name.to_owned() }
+}
+
+/// The project's own Python (a `.venv` or `venv` in it) or this computer's.
+fn python(dir: &Path) -> Option<PathBuf> {
+    let own = [".venv", "venv"].iter().map(|v| if cfg!(windows) { dir.join(v).join("Scripts").join("python.exe") } else { dir.join(v).join("bin").join("python") }).find(|p| p.is_file());
+    own.or_else(|| find_program(dir, "python3")).or_else(|| find_program(dir, "python"))
+}
+
+/// The name of a Cargo project's program: the `name` under `[package]`.
+fn cargo_name(manifest: &str) -> Option<String> {
+    let mut in_package = false;
+    for line in manifest.lines().map(str::trim) {
+        if line.starts_with('[') {
+            in_package = line == "[package]";
+        } else if in_package && let Some(value) = line.strip_prefix("name").map(str::trim_start).and_then(|l| l.strip_prefix('=')) {
+            return Some(value.trim().trim_matches('"').to_owned());
+        }
+    }
+    None
+}
+
+/// The built program a C or C++ file belongs to: one named after the file beside it or at the project's top, or
+/// `a.out`.
+fn built_program(dir: &Path, file: &str) -> Option<PathBuf> {
+    let path = Path::new(file);
+    let stem = path.file_stem()?.to_str()?;
+    let beside = dir.join(path.parent().unwrap_or(Path::new("")));
+    [beside.join(exe(stem)), dir.join(exe(stem)), beside.join("a.out"), dir.join("a.out")].into_iter().find(|p| p.is_file())
+}
+
+/// The debugger for `file`'s program, or what would bring one, in a sentence.
+pub fn adapter_for(dir: &Path, file: &str) -> Result<Adapter, String> {
+    let ext = Path::new(file).extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+    match ext.as_str() {
+        "py" => {
+            let python = python(dir).ok_or("Debugging Python needs Python on this computer")?;
+            let has = Command::new(&python).args(["-c", "import debugpy"]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success());
+            if !has {
+                return Err("Debugging Python needs debugpy: run pip install debugpy in the project's environment".into());
+            }
+            let launch = json!({
+                "name": "Mobius", "type": "python", "request": "launch", "program": dir.join(file), "cwd": dir,
+                "console": "internalConsole", "redirectOutput": true, "justMyCode": true,
+            });
+            Ok(Adapter { name: "debugpy", program: python, args: vec!["-m".into(), "debugpy.adapter".into()], launch, build: false })
+        }
+        "rs" | "c" | "h" | "cc" | "cpp" | "cxx" | "hpp" => {
+            let (name, program, args) = if let Some(p) = find_program(dir, "lldb-dap").or_else(|| find_program(dir, "lldb-vscode")) {
+                ("lldb-dap", p, vec![])
+            } else if let Some(p) = find_program(dir, "gdb") {
+                ("gdb", p, vec!["--interpreter=dap".to_owned(), "--quiet".to_owned()])
+            } else {
+                return Err("Debugging this needs lldb-dap or gdb on this computer".into());
+            };
+            let (target, build) = if ext == "rs" {
+                let manifest = std::fs::read_to_string(dir.join("Cargo.toml")).map_err(|_| "Debugging Rust needs a Cargo project".to_owned())?;
+                let crate_name = cargo_name(&manifest).ok_or("Cargo.toml names no package")?;
+                (dir.join("target").join("debug").join(exe(&crate_name)), true)
+            } else {
+                let stem = Path::new(file).file_stem().and_then(|s| s.to_str()).unwrap_or("program");
+                (built_program(dir, file).ok_or_else(|| format!("Build the program first: Mobius looks for {stem} or a.out beside the file"))?, false)
+            };
+            Ok(Adapter { name, program, args, launch: json!({ "name": "Mobius", "request": "launch", "program": target, "cwd": dir }), build })
+        }
+        "js" | "mjs" | "cjs" | "ts" | "jsx" | "tsx" => Err("Debugging JavaScript is not here yet; Python, Rust, C and C++ are".into()),
+        _ => Err("Debugging works for Python, Rust, C and C++".into()),
+    }
+}
+
+/// A file the debugger names, as the editor knows it: relative to the project when it is inside, else as it is.
+fn project_path(dir: &Path, path: &str) -> String {
+    let root = dir.canonicalize().unwrap_or_else(|_| dir.to_owned());
+    let full = Path::new(path).canonicalize().unwrap_or_else(|_| PathBuf::from(path));
+    full.strip_prefix(&root).map_or_else(|_| path.to_owned(), |p| p.to_string_lossy().replace('\\', "/"))
+}
+
+/// A stack's frames, as the editor shows them: lines from 1.
+fn frames_of(dir: &Path, body: &Value) -> Value {
+    let frames = body.get("stackFrames").and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default();
+    Value::Array(
+        frames
+            .iter()
+            .map(|f| {
+                let path = f.pointer("/source/path").and_then(Value::as_str).map(|p| project_path(dir, p));
+                json!({ "id": f["id"], "name": f["name"], "path": path, "line": f["line"], "column": f["column"] })
+            })
+            .collect(),
+    )
+}
+
+/// A list of variables, as the editor shows them: `ref` is above 0 when a variable opens to more.
+fn variables_of(body: &Value) -> Value {
+    let list = body.get("variables").and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default();
+    Value::Array(
+        list.iter()
+            .take(MAX_VARIABLES)
+            .map(|v| json!({ "name": v["name"], "value": v["value"], "type": v.get("type").cloned().unwrap_or(Value::Null), "ref": v.get("variablesReference").and_then(Value::as_i64).unwrap_or(0) }))
+            .collect(),
+    )
+}
+
+type Waiting = Arc<Mutex<HashMap<i64, mpsc::Sender<Value>>>>;
+
+struct Session {
+    name: &'static str,
+    project: String,
+    dir: PathBuf,
+    child: Mutex<Child>,
+    input: Mutex<ChildStdin>,
+    seq: AtomicI64,
+    waiting: Waiting,
+    alive: AtomicBool,
+    /// The thread that stopped last, which stepping moves.
+    thread: Mutex<Option<i64>>,
+    /// What the program was when it last stopped, for a window that opens the project again.
+    last: Mutex<Value>,
+    ended: AtomicBool,
+    emit: Emit,
+}
+
+impl Session {
+    fn send(&self, command: &str, arguments: Value) -> Result<mpsc::Receiver<Value>, String> {
+        if !self.alive.load(Ordering::SeqCst) {
+            return Err(format!("{} has stopped", self.name));
+        }
+        let seq = self.seq.fetch_add(1, Ordering::SeqCst);
+        let (sender, answer) = mpsc::channel();
+        self.waiting.lock().map_err(|_| "busy")?.insert(seq, sender);
+        let mut input = self.input.lock().map_err(|_| "busy")?;
+        write_message(&mut *input, &json!({ "seq": seq, "type": "request", "command": command, "arguments": arguments })).map_err(|_| format!("{} has stopped", self.name))?;
+        Ok(answer)
+    }
+
+    fn wait(&self, answer: &mpsc::Receiver<Value>, timeout: Duration) -> Result<Value, String> {
+        let reply = answer.recv_timeout(timeout).map_err(|_| if self.alive.load(Ordering::SeqCst) { format!("{} did not answer in time", self.name) } else { format!("{} has stopped", self.name) })?;
+        if reply.get("success").and_then(Value::as_bool) == Some(false) {
+            let said = reply.pointer("/body/error/format").or_else(|| reply.get("message")).and_then(Value::as_str).unwrap_or("the debugger could not do that");
+            return Err(said.to_owned());
+        }
+        Ok(reply.get("body").cloned().unwrap_or(Value::Null))
+    }
+
+    fn ask(&self, command: &str, arguments: Value) -> Result<Value, String> {
+        let answer = self.send(command, arguments)?;
+        self.wait(&answer, ASK_TIMEOUT)
+    }
+
+    fn say(&self, kind: &str, mut what: Value) {
+        what["project"] = json!(self.project);
+        what["kind"] = json!(kind);
+        (self.emit)("mobius:code-debug", what);
+    }
+
+    /// The scopes of a frame, the first that is not costly to read opened to its variables.
+    fn frame(&self, frame: i64) -> Result<Value, String> {
+        let body = self.ask("scopes", json!({ "frameId": frame }))?;
+        let mut scopes = vec![];
+        let mut opened = false;
+        for s in body.get("scopes").and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default() {
+            let reference = s.get("variablesReference").and_then(Value::as_i64).unwrap_or(0);
+            let mut scope = json!({ "name": s["name"], "ref": reference });
+            if !opened && reference > 0 && s.get("expensive").and_then(Value::as_bool) != Some(true) {
+                scope["variables"] = variables_of(&self.ask("variables", json!({ "variablesReference": reference }))?);
+                opened = true;
+            }
+            scopes.push(scope);
+        }
+        Ok(Value::Array(scopes))
+    }
+
+    /// What a stopped thread holds: its frames, and the top frame's scopes.
+    fn stopped(&self, thread: i64, reason: &str, description: Option<&str>) {
+        let frames = self.ask("stackTrace", json!({ "threadId": thread, "startFrame": 0, "levels": MAX_FRAMES })).map(|b| frames_of(&self.dir, &b)).unwrap_or_else(|_| json!([]));
+        let scopes = frames.get(0).and_then(|f| f["id"].as_i64()).and_then(|id| self.frame(id).ok()).unwrap_or_else(|| json!([]));
+        let what = json!({ "reason": reason, "description": description, "thread": thread, "frames": frames, "scopes": scopes });
+        if let Ok(mut last) = self.last.lock() {
+            *last = what.clone();
+        }
+        self.say("stopped", what);
+    }
+
+    fn end(&self, code: Option<i64>) {
+        if !self.ended.swap(true, Ordering::SeqCst) {
+            if let Ok(mut last) = self.last.lock() {
+                *last = Value::Null;
+            }
+            self.say("ended", json!({ "exitCode": code }));
+        }
+    }
+
+    fn kill(&self) {
+        if self.alive.load(Ordering::SeqCst)
+            && let Ok(answer) = self.send("disconnect", json!({ "terminateDebuggee": true }))
+        {
+            let _ = answer.recv_timeout(Duration::from_millis(1500));
+        }
+        if let Ok(mut child) = self.child.lock() {
+            let t = Instant::now();
+            while t.elapsed() < Duration::from_millis(500) && matches!(child.try_wait(), Ok(None)) {
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+        self.end(None);
+    }
+}
+
+/// Reads what the debugger sends: answers go to whoever asked, events to the window, and its own requests are turned
+/// down (the program's output comes back as output, not in a terminal).
+fn listen(session: &Arc<Session>, output: std::process::ChildStdout, initialized: mpsc::Sender<()>) {
+    let session = Arc::clone(session);
+    std::thread::spawn(move || {
+        let mut reader = BufReader::new(output);
+        while let Some(message) = read_message(&mut reader) {
+            match message.get("type").and_then(Value::as_str) {
+                Some("response") => {
+                    if let Some(sender) = message.get("request_seq").and_then(Value::as_i64).and_then(|seq| session.waiting.lock().ok()?.remove(&seq)) {
+                        let _ = sender.send(message);
+                    }
+                }
+                Some("request") => {
+                    let reply = json!({ "seq": session.seq.fetch_add(1, Ordering::SeqCst), "type": "response", "request_seq": message["seq"], "command": message["command"], "success": false, "message": "Mobius does not do that" });
+                    if let Ok(mut input) = session.input.lock() {
+                        let _ = write_message(&mut *input, &reply);
+                    }
+                }
+                Some("event") => {
+                    let body = message.get("body").cloned().unwrap_or(Value::Null);
+                    match message.get("event").and_then(Value::as_str).unwrap_or("") {
+                        "initialized" => {
+                            let _ = initialized.send(());
+                        }
+                        "stopped" => {
+                            let thread = body.get("threadId").and_then(Value::as_i64).or_else(|| *session.thread.lock().ok()?).unwrap_or(1);
+                            if let Ok(mut t) = session.thread.lock() {
+                                *t = Some(thread);
+                            }
+                            // Reading the stack waits on answers this thread reads, so it is read on another.
+                            let s = Arc::clone(&session);
+                            std::thread::spawn(move || s.stopped(thread, body.get("reason").and_then(Value::as_str).unwrap_or("pause"), body.get("description").and_then(Value::as_str)));
+                        }
+                        "continued" => {
+                            if let Ok(mut last) = session.last.lock() {
+                                *last = Value::Null;
+                            }
+                            session.say("continued", json!({}));
+                        }
+                        "output" => {
+                            let category = body.get("category").and_then(Value::as_str).unwrap_or("console");
+                            if category != "telemetry"
+                                && let Some(text) = body.get("output").and_then(Value::as_str)
+                                && !(session.name == "gdb" && gdb_says(text))
+                            {
+                                session.say("output", json!({ "category": category, "text": text }));
+                            }
+                        }
+                        "breakpoint" => {
+                            let b = body.get("breakpoint").cloned().unwrap_or_default();
+                            if let (Some(path), Some(line)) = (b.pointer("/source/path").and_then(Value::as_str), b.get("line").and_then(Value::as_i64)) {
+                                session.say("breakpoint", json!({ "path": project_path(&session.dir, path), "line": line, "verified": b.get("verified").and_then(Value::as_bool).unwrap_or(false) }));
+                            }
+                        }
+                        "exited" => session.end(body.get("exitCode").and_then(Value::as_i64)),
+                        "terminated" => session.end(None),
+                        _ => {}
+                    }
+                }
+                _ => {}
+            }
+        }
+        session.alive.store(false, Ordering::SeqCst);
+        if let Ok(mut waiting) = session.waiting.lock() {
+            waiting.clear();
+        }
+        session.end(None);
+    });
+}
+
+/// gdb's own notes about breakpoints, which it prints as the program's output.
+fn gdb_says(text: &str) -> bool {
+    let t = text.trim();
+    t.starts_with("No source file named ") || (t.starts_with("Breakpoint ") && (t.ends_with(" pending.") || t.contains(": file ")))
+}
+
+/// Runs `cargo build` in the project, saying what it printed when it fails.
+fn build(dir: &Path) -> Result<(), String> {
+    let cargo = find_program(dir, "cargo").ok_or("Building needs cargo on this computer")?;
+    let mut child = Command::new(cargo).args(["build", "--message-format", "short"]).current_dir(dir).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped()).spawn().map_err(|e| format!("cargo would not start: {e}"))?;
+    let mut stderr = child.stderr.take().ok_or("no output")?;
+    let said = std::thread::spawn(move || {
+        let mut s = String::new();
+        let _ = stderr.read_to_string(&mut s);
+        s
+    });
+    let t = Instant::now();
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break status,
+            Ok(None) if t.elapsed() < BUILD_TIMEOUT => std::thread::sleep(Duration::from_millis(100)),
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err("The build took too long".into());
+            }
+        }
+    };
+    if status.success() {
+        return Ok(());
+    }
+    let said = said.join().unwrap_or_default();
+    let first = said.lines().find(|l| l.contains("error")).unwrap_or("it stopped with an error");
+    Err(format!("The build failed: {}", first.trim().chars().take(300).collect::<String>()))
+}
+
+/// Every project's debugging session.
+pub struct Debugger {
+    sessions: Mutex<HashMap<String, Arc<Session>>>,
+    emit: Emit,
+}
+
+fn failed(message: impl Into<String>) -> Value {
+    json!({ "ok": false, "message": message.into() })
+}
+
+impl Debugger {
+    pub fn new(emit: Emit) -> Debugger {
+        Debugger { sessions: Mutex::default(), emit }
+    }
+
+    fn session(&self, project: &str) -> Result<Arc<Session>, Value> {
+        self.sessions.lock().ok().and_then(|s| s.get(project).cloned()).filter(|s| s.alive.load(Ordering::SeqCst) && !s.ended.load(Ordering::SeqCst)).ok_or_else(|| failed("Nothing is being debugged"))
+    }
+
+    /// Starts debugging `file`'s program with these breakpoints (`{ path: [line, …] }`, lines from 1), stopping any
+    /// session the project had. Answers once the program runs, with each file's breakpoints as the debugger took them.
+    pub fn start(&self, dir: &Path, project: &str, file: &str, breakpoints: &Value) -> Value {
+        self.stop(project);
+        let adapter = match adapter_for(dir, file) {
+            Ok(a) => a,
+            Err(message) => return json!({ "ok": false, "message": message, "missing": true }),
+        };
+        if adapter.build {
+            (self.emit)("mobius:code-debug", json!({ "project": project, "kind": "output", "category": "console", "text": "Building with cargo…\n" }));
+            if let Err(message) = build(dir) {
+                return failed(message);
+            }
+        }
+        let mut cmd = Command::new(&adapter.program);
+        cmd.args(&adapter.args).current_dir(dir).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            cmd.creation_flags(0x0800_0000);
+        }
+        let mut child = match cmd.spawn() {
+            Ok(c) => c,
+            Err(e) => return failed(format!("{} would not start: {e}", adapter.name)),
+        };
+        let (Some(input), Some(output)) = (child.stdin.take(), child.stdout.take()) else {
+            let _ = child.kill();
+            return failed(format!("{} could not be started", adapter.name));
+        };
+        let session = Arc::new(Session {
+            name: adapter.name,
+            project: project.to_owned(),
+            dir: dir.to_owned(),
+            child: Mutex::new(child),
+            input: Mutex::new(input),
+            seq: AtomicI64::new(1),
+            waiting: Arc::default(),
+            alive: AtomicBool::new(true),
+            thread: Mutex::new(None),
+            last: Mutex::new(Value::Null),
+            ended: AtomicBool::new(false),
+            emit: Arc::clone(&self.emit),
+        });
+        let (initialized, heard) = mpsc::channel();
+        listen(&session, output, initialized);
+        match self.begin(&session, &adapter, breakpoints, &heard) {
+            Ok(set) => {
+                if let Ok(mut sessions) = self.sessions.lock() {
+                    sessions.insert(project.to_owned(), Arc::clone(&session));
+                }
+                session.say("started", json!({ "adapter": adapter.name, "file": file }));
+                json!({ "ok": true, "adapter": adapter.name, "breakpoints": set })
+            }
+            Err(message) => {
+                session.ended.store(true, Ordering::SeqCst);
+                session.kill();
+                failed(message)
+            }
+        }
+    }
+
+    /// The protocol's start: initialize, launch, breakpoints once the debugger is ready for them, then go. A launch is
+    /// answered only after the go by some debuggers, so it is waited for last.
+    fn begin(&self, session: &Session, adapter: &Adapter, breakpoints: &Value, heard: &mpsc::Receiver<()>) -> Result<Value, String> {
+        let init = json!({ "clientID": "mobius", "clientName": "Mobius", "adapterID": adapter.name, "linesStartAt1": true, "columnsStartAt1": true, "pathFormat": "path", "supportsVariableType": true, "supportsRunInTerminalRequest": false });
+        let answer = session.send("initialize", init)?;
+        session.wait(&answer, START_TIMEOUT)?;
+        let failure = |reply: &Value| reply.pointer("/body/error/format").or_else(|| reply.get("message")).and_then(Value::as_str).unwrap_or("the program could not be launched").to_owned();
+        let configure = || -> Result<Value, String> {
+            let mut set = serde_json::Map::new();
+            for (path, lines) in breakpoints.as_object().into_iter().flatten() {
+                set.insert(path.clone(), set_breakpoints(session, path, lines)?);
+            }
+            session.ask("configurationDone", json!({}))?;
+            Ok(Value::Object(set))
+        };
+        // gdb is ready for breakpoints at once and runs the program on launch, so they go first; debugpy and lldb-dap
+        // get ready only once asked to launch, and some answer the launch only after the go.
+        if heard.recv_timeout(Duration::from_millis(700)).is_ok() {
+            let set = configure()?;
+            let launch = session.send("launch", adapter.launch.clone())?;
+            let reply = launch.recv_timeout(START_TIMEOUT).map_err(|_| format!("{} did not launch the program", adapter.name))?;
+            return if reply.get("success").and_then(Value::as_bool) == Some(false) { Err(failure(&reply)) } else { Ok(set) };
+        }
+        let launch = session.send("launch", adapter.launch.clone())?;
+        let t = Instant::now();
+        // The launch's own failure (no such program) can come before the debugger says it is ready.
+        loop {
+            if heard.recv_timeout(Duration::from_millis(50)).is_ok() {
+                break;
+            }
+            if let Ok(reply) = launch.try_recv() {
+                if reply.get("success").and_then(Value::as_bool) == Some(false) {
+                    return Err(failure(&reply));
+                }
+                if heard.recv_timeout(START_TIMEOUT).is_err() {
+                    return Err(format!("{} did not get ready", adapter.name));
+                }
+                break;
+            }
+            if t.elapsed() > START_TIMEOUT {
+                return Err(format!("{} did not get ready", adapter.name));
+            }
+        }
+        let set = configure()?;
+        // A launch that already answered left nothing to wait for.
+        match launch.recv_timeout(START_TIMEOUT) {
+            Ok(reply) if reply.get("success").and_then(Value::as_bool) == Some(false) => Err(failure(&reply)),
+            _ => Ok(set),
+        }
+    }
+
+    /// Sets a file's breakpoints (lines from 1) in a running session; answers each line as the debugger took it.
+    pub fn breakpoints(&self, project: &str, file: &str, lines: &Value) -> Value {
+        match self.session(project) {
+            Ok(s) => match set_breakpoints(&s, file, lines) {
+                Ok(set) => json!({ "ok": true, "breakpoints": set }),
+                Err(message) => failed(message),
+            },
+            // Without a session the editor keeps them until the next start.
+            Err(_) => json!({ "ok": true, "breakpoints": null }),
+        }
+    }
+
+    /// Continue, step over (`next`), step into (`stepIn`), step out (`stepOut`) or pause.
+    pub fn step(&self, project: &str, kind: &str) -> Value {
+        if !matches!(kind, "continue" | "next" | "stepIn" | "stepOut" | "pause") {
+            return failed("no such step");
+        }
+        let session = match self.session(project) {
+            Ok(s) => s,
+            Err(v) => return v,
+        };
+        let thread = session.thread.lock().ok().and_then(|t| *t).unwrap_or(1);
+        // The answer is not waited for long: what follows comes back as events.
+        match session.send(kind, json!({ "threadId": thread })).and_then(|a| session.wait(&a, Duration::from_secs(5))) {
+            Ok(_) => json!({ "ok": true }),
+            Err(message) => failed(message),
+        }
+    }
+
+    /// The scopes of another frame of the stopped program.
+    pub fn frame(&self, project: &str, frame: i64) -> Value {
+        match self.session(project).and_then(|s| s.frame(frame).map_err(failed)) {
+            Ok(scopes) => json!({ "ok": true, "scopes": scopes }),
+            Err(v) => v,
+        }
+    }
+
+    /// What a variable that opens to more holds.
+    pub fn variables(&self, project: &str, reference: i64) -> Value {
+        match self.session(project).and_then(|s| s.ask("variables", json!({ "variablesReference": reference })).map_err(failed)) {
+            Ok(body) => json!({ "ok": true, "variables": variables_of(&body) }),
+            Err(v) => v,
+        }
+    }
+
+    /// The value of an expression in a frame of the stopped program, as the Debug console asks.
+    pub fn evaluate(&self, project: &str, expression: &str, frame: Option<i64>) -> Value {
+        // "watch", not "repl": gdb and lldb take what is typed in a repl as their own commands, not the program's code.
+        let mut args = json!({ "expression": expression, "context": "watch" });
+        if let Some(f) = frame {
+            args["frameId"] = json!(f);
+        }
+        match self.session(project).and_then(|s| s.ask("evaluate", args).map_err(failed)) {
+            Ok(body) => json!({ "ok": true, "value": body.get("result").cloned().unwrap_or(Value::Null), "ref": body.get("variablesReference").and_then(Value::as_i64).unwrap_or(0) }),
+            Err(v) => v,
+        }
+    }
+
+    /// Whether the project is being debugged, and where it stopped if it did.
+    pub fn state(&self, project: &str) -> Value {
+        match self.session(project) {
+            Ok(s) => json!({ "running": true, "adapter": s.name, "stopped": s.last.lock().map(|l| l.clone()).unwrap_or(Value::Null) }),
+            Err(_) => json!({ "running": false }),
+        }
+    }
+
+    pub fn stop(&self, project: &str) -> Value {
+        let session = self.sessions.lock().ok().and_then(|mut s| s.remove(project));
+        if let Some(s) = session {
+            s.kill();
+        }
+        json!({ "ok": true })
+    }
+
+    pub fn stop_all(&self) {
+        let all: Vec<Arc<Session>> = self.sessions.lock().map(|mut s| s.drain().map(|(_, v)| v).collect()).unwrap_or_default();
+        for s in all {
+            s.kill();
+        }
+    }
+}
+
+impl Drop for Debugger {
+    fn drop(&mut self) {
+        self.stop_all();
+    }
+}
+
+fn set_breakpoints(session: &Session, file: &str, lines: &Value) -> Result<Value, String> {
+    let lines: Vec<i64> = lines.as_array().map(|a| a.iter().filter_map(Value::as_i64).collect()).unwrap_or_default();
+    let body = session.ask("setBreakpoints", json!({ "source": { "path": session.dir.join(file) }, "breakpoints": lines.iter().map(|l| json!({ "line": l })).collect::<Vec<_>>() }))?;
+    let set = body.get("breakpoints").and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default();
+    Ok(Value::Array(
+        lines
+            .iter()
+            .enumerate()
+            .map(|(i, asked)| {
+                let b = set.get(i);
+                json!({ "line": b.and_then(|b| b.get("line")).and_then(Value::as_i64).unwrap_or(*asked), "verified": b.and_then(|b| b.get("verified")).and_then(Value::as_bool).unwrap_or(false) })
+            })
+            .collect(),
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn gdbs_notes_are_not_the_programs_output() {
+        assert!(gdb_says("No source file named /p/main.c.\n"));
+        assert!(gdb_says("Breakpoint 1 (-source /p/main.c -line 4) pending.\n"));
+        assert!(gdb_says("Breakpoint 1 at 0x55555555515c: file main.c, line 4.\n"));
+        assert!(!gdb_says("total 10\n"));
+    }
+
+    #[test]
+    fn cargo_names_its_package() {
+        assert_eq!(cargo_name("[workspace]\nname = \"no\"\n[package]\nversion = \"1\"\nname = \"site-tool\"\n"), Some("site-tool".into()));
+        assert_eq!(cargo_name("[dependencies]\nname = \"x\"\n"), None);
+    }
+
+    #[test]
+    fn languages_without_a_debugger_say_so() {
+        let dir = tempfile::tempdir().unwrap();
+        assert!(adapter_for(dir.path(), "app.ts").unwrap_err().contains("JavaScript"));
+        assert!(adapter_for(dir.path(), "notes.md").unwrap_err().contains("Python"));
+        if find_program(dir.path(), "gdb").is_some() || find_program(dir.path(), "lldb-dap").is_some() {
+            assert!(adapter_for(dir.path(), "main.c").unwrap_err().contains("Build the program first"));
+            assert!(adapter_for(dir.path(), "src/main.rs").unwrap_err().contains("Cargo"));
+        }
+    }
+
+    #[test]
+    fn frames_and_variables_read_as_the_editor_shows_them() {
+        let dir = tempfile::tempdir().unwrap();
+        let inside = dir.path().join("app.py").to_string_lossy().into_owned();
+        std::fs::write(&inside, "").unwrap();
+        let frames = frames_of(dir.path(), &json!({ "stackFrames": [{ "id": 3, "name": "main", "line": 4, "column": 1, "source": { "path": inside } }, { "id": 4, "name": "<module>", "line": 9, "column": 1 }] }));
+        assert_eq!(frames[0], json!({ "id": 3, "name": "main", "path": "app.py", "line": 4, "column": 1 }));
+        assert_eq!(frames[1]["path"], Value::Null);
+        let vars = variables_of(&json!({ "variables": [{ "name": "total", "value": "12", "type": "int", "variablesReference": 0 }, { "name": "items", "value": "[1, 2]", "variablesReference": 7 }] }));
+        assert_eq!(vars, json!([{ "name": "total", "value": "12", "type": "int", "ref": 0 }, { "name": "items", "value": "[1, 2]", "type": null, "ref": 7 }]));
+    }
+
+    /// The whole round with debugpy, when this computer has it (set MOBIUS_TEST_PYTHON to a Python that does).
+    #[test]
+    fn a_python_program_stops_at_a_breakpoint_and_steps() {
+        let dir = tempfile::tempdir().unwrap();
+        let Some(python) = std::env::var_os("MOBIUS_TEST_PYTHON").map(PathBuf::from) else { return };
+        std::fs::create_dir_all(dir.path().join(".venv/bin")).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let stand_in = dir.path().join(".venv/bin/python");
+            std::fs::write(&stand_in, format!("#!/bin/sh\nexec '{}' \"$@\"\n", python.display())).unwrap();
+            std::fs::set_permissions(&stand_in, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        std::fs::write(dir.path().join("app.py"), "def add(a, b):\n    total = a + b\n    return total\n\nprint(add(2, 3))\n").unwrap();
+        let heard: Arc<Mutex<Vec<Value>>> = Arc::default();
+        let kept = Arc::clone(&heard);
+        let debugger = Debugger::new(Arc::new(move |_: &str, v: Value| kept.lock().unwrap().push(v)));
+        let wait_for = |kind: &str| {
+            let t = Instant::now();
+            loop {
+                if let Some(v) = heard.lock().unwrap().iter().rev().find(|v| v["kind"] == kind).cloned() {
+                    return v;
+                }
+                assert!(t.elapsed() < Duration::from_secs(20), "no {kind} in {:?}", heard.lock().unwrap());
+                std::thread::sleep(Duration::from_millis(50));
+            }
+        };
+        let started = debugger.start(dir.path(), "site", "app.py", &json!({ "app.py": [3] }));
+        assert_eq!(started["ok"], true, "{started}");
+        assert_eq!(started["breakpoints"]["app.py"][0]["verified"], true);
+        let stopped = wait_for("stopped");
+        assert_eq!((stopped["frames"][0]["path"].as_str(), stopped["frames"][0]["line"].as_i64()), (Some("app.py"), Some(3)));
+        let locals = &stopped["scopes"][0]["variables"];
+        assert!(locals.as_array().unwrap().iter().any(|v| v["name"] == "total" && v["value"] == "5"), "{locals}");
+        let frame = stopped["frames"][0]["id"].as_i64();
+        assert_eq!(debugger.evaluate("site", "total * 2", frame)["value"], "10");
+        heard.lock().unwrap().clear();
+        assert_eq!(debugger.step("site", "continue")["ok"], true);
+        wait_for("ended");
+        assert!(heard.lock().unwrap().iter().any(|v| v["kind"] == "output" && v["text"].as_str().is_some_and(|t| t.contains('5'))));
+        assert_eq!(debugger.state("site")["running"], false);
+    }
+
+    /// The same with gdb and a C program, when this computer has gdb and a C compiler.
+    #[cfg(unix)]
+    #[test]
+    fn a_c_program_stops_under_gdb() {
+        let dir = tempfile::tempdir().unwrap();
+        if find_program(dir.path(), "gdb").is_none() || find_program(dir.path(), "lldb-dap").is_some() {
+            return;
+        }
+        std::fs::write(dir.path().join("main.c"), "#include <stdio.h>\nint main(void) {\n    int total = 2 + 3;\n    printf(\"%d\\n\", total);\n    return 0;\n}\n").unwrap();
+        let Ok(built) = Command::new("cc").args(["-g", "-O0", "-o", "main", "main.c"]).current_dir(dir.path()).status() else { return };
+        assert!(built.success());
+        let heard: Arc<Mutex<Vec<Value>>> = Arc::default();
+        let kept = Arc::clone(&heard);
+        let debugger = Debugger::new(Arc::new(move |_: &str, v: Value| kept.lock().unwrap().push(v)));
+        let started = debugger.start(dir.path(), "tool", "main.c", &json!({ "main.c": [4] }));
+        if started["message"].as_str().is_some_and(|m| m.contains("not answer") || m.contains("stopped")) {
+            return; // a gdb older than 14, without the protocol
+        }
+        assert_eq!(started["ok"], true, "{started}");
+        let t = Instant::now();
+        let stopped = loop {
+            if let Some(v) = heard.lock().unwrap().iter().find(|v| v["kind"] == "stopped").cloned() {
+                break v;
+            }
+            assert!(t.elapsed() < Duration::from_secs(20), "{:?}", heard.lock().unwrap());
+            std::thread::sleep(Duration::from_millis(50));
+        };
+        assert_eq!((stopped["frames"][0]["path"].as_str(), stopped["frames"][0]["line"].as_i64()), (Some("main.c"), Some(4)));
+        let all: Vec<Value> = stopped["scopes"].as_array().unwrap().iter().flat_map(|s| s["variables"].as_array().cloned().unwrap_or_default()).collect();
+        assert!(all.iter().any(|v| v["name"] == "total" && v["value"] == "5"), "{stopped}");
+        debugger.stop("tool");
+        assert_eq!(debugger.state("tool")["running"], false);
+    }
+}

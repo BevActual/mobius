@@ -183,7 +183,7 @@ function diffSpan(before: string, after: string): { from: number; to: number; in
  * and Ctrl+Alt+Up or Down add cursors, Alt+Up or Down move lines, Shift+Alt+Up or Down copy them, Ctrl+Shift+K
  * deletes them, Ctrl+L selects a line, Esc goes back to one cursor.
  */
-export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, base, runner, onFix }: { /** Asks Mobius to fix a problem (the hover's Fix with Mobius, Ctrl+.); left out while Mobius is busy. */ onFix?: (problem: CodeProblem) => void; /** Run buttons beside the file's tests. */ runner?: { results: ReadonlyMap<string, TestResult>; running: boolean; keyOf: (mark: TestMark) => string; run: (mark: TestMark) => void; label: (mark: TestMark) => string }; code: CodeState; lang: Lang; bar: BarMode | null; setBar: (bar: BarMode | null) => void; /** Set to Go to line, for the Outline panel. */ jump?: MutableRefObject<((line: number) => void) | null>; /** Language smarts, when the project has them. */ lsp?: LanguageState; onShowProblems?: () => void; /** The file as the last commit has it, for the change marks; undefined when there is none. */ base?: string }) {
+export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, base, runner, onFix, debug }: { /** Breakpoints in the gutter (lines from 0; a click on a line's number sets or clears one), and the line a stopped program is at. */ debug?: { lines: readonly number[]; at: number | null; toggle: (line: number) => void }; /** Asks Mobius to fix a problem (the hover's Fix with Mobius, Ctrl+.); left out while Mobius is busy. */ onFix?: (problem: CodeProblem) => void; /** Run buttons beside the file's tests. */ runner?: { results: ReadonlyMap<string, TestResult>; running: boolean; keyOf: (mark: TestMark) => string; run: (mark: TestMark) => void; label: (mark: TestMark) => string }; code: CodeState; lang: Lang; bar: BarMode | null; setBar: (bar: BarMode | null) => void; /** Set to Go to line, for the Outline panel. */ jump?: MutableRefObject<((line: number) => void) | null>; /** Language smarts, when the project has them. */ lsp?: LanguageState; onShowProblems?: () => void; /** The file as the last commit has it, for the change marks; undefined when there is none. */ base?: string }) {
   const path = code.open?.path ?? '';
   const doc = useRef<DocState>(docOf(code.draft));
   const history = useRef(new History());
@@ -431,6 +431,8 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, b
     if (key === 'F12' && !mod && !e.altKey && !e.shiftKey) { handled(); void goDefinition(primary.head); return; }
     if (key === 'F2' && !mod && !e.altKey && !e.shiftKey) { handled(); startRename(); return; }
     if (key === 'F5' && e.altKey && !mod) { handled(); nextChange(e.shiftKey ? -1 : 1); return; }
+    // F9 sets or clears a breakpoint on the caret's line, as in VS Code.
+    if (key === 'F9' && debug && !mod && !e.altKey && !e.shiftKey) { handled(); debug.toggle(lineOf(geo.current.starts, primary.head)); return; }
     if (peek !== null && key === 'Escape') { handled(); setPeek(null); return; }
     if (key === 'F8' && !mod && !e.altKey) { handled(); nextProblem(e.shiftKey ? -1 : 1); return; }
     // Ctrl+. (VS Code's quick fix): Mobius fixes the problem at the cursor. Without one, the key is left for the app.
@@ -1035,7 +1037,8 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, b
   const topRow = Math.max(0, Math.floor((view.top - PAD_TOP) / LINE));
   let sticky = view.top > PAD_TOP ? stickyScopes(rows[topRow] ?? 0, regions) : [];
   if (sticky.length > 0) sticky = stickyScopes(rows[Math.min(rows.length - 1, topRow + sticky.length)] ?? 0, regions);
-  const gutterWidth = `${String(lines.length).length + (testMarks.size > 0 ? 6 : 4)}ch`;
+  const gutterWidth = `${String(lines.length).length + (testMarks.size > 0 ? 6 : 4) + (debug ? 2 : 0)}ch`;
+  const breaks = new Set(debug?.lines ?? []);
   const height = PAD_TOP + rows.length * LINE + PAD_BOTTOM;
   const width = PAD_LEFT + widest * cw + 6 * cw;
   const picked = state.sels.reduce((n, s) => n + selTo(s) - selFrom(s), 0);
@@ -1049,7 +1052,8 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, b
           <div style={{ height, transform: `translateY(${-view.top}px)` }}>
             {changeBars}
             {inView.map((i) => (
-              <span key={i} className="ed-n" style={{ top: yOf(i) }} data-current={i === caretLine || undefined}>
+              <span key={i} className="ed-n" style={{ top: yOf(i) }} data-current={i === caretLine || undefined} data-debug={debug ? '' : undefined} data-break={breaks.has(i) || undefined} data-paused={debug?.at === i || undefined} title={debug ? (breaks.has(i) ? `Breakpoint at line ${i + 1}: click to clear` : `Click to stop here when debugging (line ${i + 1})`) : undefined} onMouseDown={debug ? (e) => { if ((e.target as HTMLElement).closest('button')) return; e.preventDefault(); debug.toggle(i); } : undefined}>
+                {debug && (breaks.has(i) || debug.at === i) && <span className="ed-bp" aria-label={debug.at === i ? `Paused at line ${i + 1}` : `Breakpoint at line ${i + 1}`} />}
                 <span aria-hidden="true">{i + 1}</span>
                 {runner && testMarks.has(i) && (() => {
                   const m = testMarks.get(i)!;
@@ -1094,6 +1098,7 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, b
           )}
           <div className="ed-content" ref={content} style={{ height, width }} onMouseDown={onMouseDown} onMouseMove={onMouseMove} onMouseLeave={() => { window.clearTimeout(hoverTimer.current); setHover(null); }}>
             <span className="ed-measure" ref={measure} aria-hidden="true">{'M'.repeat(20)}</span>
+            {debug?.at != null && <div className="ed-paused-line" style={{ top: yOf(debug.at) }} aria-hidden="true" />}
             {guides}
             {marks}
             {selRects}
