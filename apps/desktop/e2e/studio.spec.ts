@@ -2213,6 +2213,47 @@ test('an audio clip in the Detail panel: Warp, its mode, and a Pitch heard only 
   await expect(shell().getByRole('option', { name: 'Transposition', exact: true })).toBeVisible();
 });
 
+test('warp markers in an audio clip’s Detail: a double-click pins a moment of the sound, and it can be moved and taken out', async () => {
+  const samples = path.join(path.dirname(file()), 'Samples');
+  fs.mkdirSync(samples, { recursive: true });
+  fs.writeFileSync(path.join(samples, 'tune.wav'), melodyWav([[57, 0.4], [60, 0.3], [64.2, 0.5], [69, 0.4]]));
+  const take = { id: 'a1', start: 0, length: 4, name: 'Tune', notes: [], audio: { file: 'Samples/tune.wav', warp: true, mode: 'complex', bpm: 120 } };
+  const VOX = { id: 't2', name: 'Vox', kind: 'audio', instrument: 'piano', volume: 0.8, pan: 0, muted: false, solo: false, color: 'teal', clips: [take] };
+  fs.writeFileSync(file(), JSON.stringify({ ...SONG, tracks: [...SONG.tracks, VOX] }));
+  await start();
+  await tracks().getByRole('listitem', { name: 'Vox' }).getByRole('button', { name: /^Tune, .*audio/ }).dblclick();
+  const detail = shell().getByRole('group', { name: 'Audio clip Tune' });
+  const strip = detail.getByRole('group', { name: 'Warp markers' });
+  await expect(strip).toBeVisible({ timeout: 15_000 });
+  // (Once the Detail panel has settled to its width.)
+  let box = (await strip.boundingBox())!;
+  await expect.poll(async () => { const was = box.width; box = (await strip.boundingBox())!; return box.width === was && box.width > 300; }, { intervals: [300] }).toBe(true);
+  await strip.dblclick({ position: { x: box.width / 2, y: box.height / 2 } });
+  type Audio = { markers?: { beat: number; sample: number }[] };
+  const audio = () => (saved().tracks[1] as unknown as { clips: { audio: Audio }[] }).clips[0]!.audio;
+  // The first marker also pins the clip's start; each pins the frame playing there now, so nothing moves yet.
+  await expect.poll(() => audio().markers?.length).toBe(2);
+  const [first, second] = audio().markers!;
+  expect(first).toEqual({ beat: 0, sample: 0 });
+  expect(second!.beat).toBeCloseTo(2, 0);
+  expect(second!.sample).toBeCloseTo(second!.beat * 24_000, -1);
+  const marker = strip.getByRole('button', { name: /^Warp marker at / }).nth(1);
+  // Dragged, it takes that moment of the sound later, stretching the sound before it (its text not dragged instead).
+  const mb = (await marker.boundingBox())!;
+  await shell().mouse.move(mb.x + mb.width / 2, mb.y + mb.height / 2);
+  await shell().mouse.down();
+  await shell().mouse.move(box.x + box.width * 0.7, mb.y + mb.height / 2, { steps: 8 });
+  await shell().mouse.up();
+  await expect.poll(() => audio().markers![1]!.beat).toBeCloseTo(2.8, 1);
+  const dragged = audio().markers![1]!.beat;
+  await expect(marker).toBeFocused();
+  await shell().keyboard.press('ArrowRight');
+  await expect.poll(() => audio().markers![1]!.beat).toBeCloseTo(dragged + 0.25);
+  expect(audio().markers![1]!.sample).toBe(second!.sample);
+  await shell().keyboard.press('Delete');
+  await expect.poll(() => audio().markers?.length).toBe(1);
+});
+
 /** A WAV (16-bit mono, 48 kHz) of a sung-like melody: each note (MIDI pitch, seconds) a tone with a few harmonics, a short gap after. */
 function melodyWav(notes: [number, number][]): Buffer {
   const rate = 48_000;

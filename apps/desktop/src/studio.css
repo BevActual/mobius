@@ -547,7 +547,7 @@
 .studio-page .studio-env-unlinked { position: absolute; top: var(--sp-1); right: var(--sp-2); z-index: 3; display: flex; gap: var(--sp-2); padding: 0 var(--sp-1); background: var(--paper); border-radius: var(--radius-small); }
 
 /* An audio clip in the Detail panel (Live 12, 8.4): its Sample settings in a row, its waveform, its envelope below. */
-.studio-audio-clip { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; color: var(--tc); }
+.studio-audio-clip { flex: 1 1 0; min-height: 0; min-width: 0; contain: inline-size; display: flex; flex-direction: column; color: var(--tc); }
 .studio-audio-props { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); padding: var(--sp-2) var(--sp-3); border-bottom: var(--hairline-w) solid var(--line); color: var(--ink); }
 .studio-audio-pitch { display: inline-flex; align-items: center; gap: var(--sp-2); }
 .studio-audio-why { margin: 0; }
@@ -754,3 +754,11 @@
 .studio-take-sel { position: absolute; top: 0; bottom: 0; background: color-mix(in srgb, var(--ink) 14%, transparent); border-left: var(--hairline-w) solid var(--ink); border-right: var(--hairline-w) solid var(--ink); pointer-events: none; }
 /* On a main-lane clip comped from a take, the take's name, small, after the clip's. */
 .studio-clip-take { position: relative; margin-left: var(--sp-1); font-size: var(--fs-floor); line-height: 1.8; opacity: 0.75; white-space: nowrap; }
+/* Warp markers (Live 12, 9.2): a strip over a warped clip's waveform, each marker a small flag on its beat. */
+.studio-audio-wave .studio-warp-strip { user-select: none; position: absolute; top: 0; left: 0; right: 0; height: var(--sp-4); z-index: 1; cursor: copy; border-bottom: var(--hairline-w) solid var(--line-soft); }
+.studio-audio-wave:has(.studio-warp-strip) { overflow: hidden; }
+.studio-audio-wave:has(.studio-warp-strip) .studio-clip-wave { top: calc(var(--sp-4) + var(--sp-1)); }
+.studio-warp-marker { position: absolute; top: 0; width: var(--sp-3); height: var(--sp-4); margin-left: calc(var(--sp-3) / -2); padding: 0; border: 0; background: none; cursor: ew-resize; touch-action: none; }
+.studio-warp-marker::before { content: ''; position: absolute; left: 50%; top: 0; width: var(--sp-2); height: var(--sp-2); transform: translateX(-50%); clip-path: polygon(0 0, 100% 0, 50% 100%); background: var(--ink); }
+.studio-warp-marker::after { content: ''; position: absolute; left: 50%; top: var(--sp-2); bottom: calc(-100vh); width: var(--hairline-w); background: color-mix(in srgb, var(--ink) 35%, transparent); pointer-events: none; }
+.studio-warp-marker:focus-visible { outline: var(--focus-w) solid var(--ink); outline-offset: 1px; border-radius: var(--radius-small); }
