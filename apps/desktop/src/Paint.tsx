@@ -15,6 +15,8 @@ import { BrushPicker, ColorPicker } from './PaintPickers';
 import { FONTS, LINE_HEIGHT, TEXT_SIZES, fontOf, textBox, type TextAlign, type TextSpec } from './paint-text';
 import { alphaBounds, applyPlacement, clipTo, combine, cornersOf, degrees, dragHandle, floodMask, insidePolygon, isUnmoved, maskFrom, modeOf, placedBounds, placementOf, selectAll, selectionOf, shapeMask, turnTo, type Box, type Placement, type SelectMode, type SelectShape, type Selection } from './paint-select';
 import { healStroke } from './paint-heal';
+import { fillName, fillRegion } from './paint-fill';
+import { FILL_MAX } from './photo-edit';
 import { ADJUST_SLIDERS, isPlainAdjust, plainAdjust } from './paint-adjust';
 import { blankCanvas, composite, masked, textCanvas, type PaintLayer, type PaintState } from './usePaint';
 import { onCommand } from './commands';
@@ -893,6 +895,61 @@ function PaintCanvas({ paint, onNew }: { paint: PaintState; onNew: () => void })
     commitOver(s.layer, s.canvas, s.alpha, s.erase, s.bounds, s.onMask ? (s.erase ? 'Hide' : 'Show') : s.erase ? 'Erase' : 'Paint', s.onMask);
   };
 
+  // Generative fill: the selection filled by the Images model, as a new layer to keep, try again or discard.
+  const [fillAsk, setFillAsk] = useState<string | null>(null);
+  const [fillBusy, setFillBusy] = useState(false);
+  const [fillMade, setFillMade] = useState<string | null>(null);
+  const paintNow = useRef(paint);
+  paintNow.current = paint;
+  const runFill = async (prompt: string, replace?: string) => {
+    const S = selRef.current;
+    if (!S) { paint.setMessage('Select the part to fill first.'); return; }
+    const api = window.mobius?.photos;
+    if (!api?.fill) { paint.setMessage('Fill needs the Mobius app.'); return; }
+    setFillBusy(true);
+    try {
+      const r = fillRegion(S.bounds, open.width, open.height, FILL_MAX);
+      const pic = blankCanvas(r.sw, r.sh);
+      const pg = pic.getContext('2d')!;
+      pg.fillStyle = '#ffffff'; pg.fillRect(0, 0, r.sw, r.sh);
+      pg.imageSmoothingQuality = 'high';
+      pg.drawImage(composite(paint.layers, open.width, open.height), r.x, r.y, r.w, r.h, 0, 0, r.sw, r.sh);
+      const m = blankCanvas(r.sw, r.sh);
+      const mg = m.getContext('2d', { willReadFrequently: true })!;
+      mg.drawImage(S.mask, r.x, r.y, r.w, r.h, 0, 0, r.sw, r.sh);
+      const sel = mg.getImageData(0, 0, r.sw, r.sh).data;
+      // As Photo's Fill sends them: see-through where it may change, and that part white on black.
+      const clear = new ImageData(r.sw, r.sh), marked = new ImageData(r.sw, r.sh);
+      for (let i = 3; i < sel.length; i += 4) {
+        const on = sel[i]! > 5;
+        clear.data[i] = on ? 0 : 255;
+        marked.data[i - 3] = marked.data[i - 2] = marked.data[i - 1] = on ? 255 : 0;
+        marked.data[i] = 255;
+      }
+      const png = (d: ImageData) => { const c = blankCanvas(d.width, d.height); c.getContext('2d')!.putImageData(d, 0, 0); return c.toDataURL('image/png').replace(/^data:[^,]*,/, ''); };
+      const made = await api.fill(pic.toDataURL('image/png').replace(/^data:[^,]*,/, ''), png(clear), png(marked), prompt.trim());
+      if (!made.ok) { paintNow.current.setMessage(made.message); return; }
+      const img = await new Promise<HTMLImageElement>((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('The fill could not be read.')); i.src = `data:image/png;base64,${made.data}`; });
+      const out = blankCanvas(open.width, open.height);
+      const og = out.getContext('2d')!;
+      og.imageSmoothingQuality = 'high';
+      og.drawImage(img, r.x, r.y, r.w, r.h);
+      og.globalCompositeOperation = 'destination-in';
+      og.drawImage(S.mask, 0, 0);
+      // The picture as it is now, not as it was when the fill was asked for.
+      setFillMade(paintNow.current.addLayerFrom(out, fillName(prompt), 'Generative fill', replace, true));
+    } catch (e) {
+      paint.setMessage(e instanceof Error ? e.message : 'The fill could not be made.');
+    } finally {
+      setFillBusy(false);
+    }
+  };
+  const fillCmd = {
+    keep: () => { setFillMade(null); setFillAsk(null); },
+    discard: () => { if (fillMade) paint.deleteLayer(fillMade); setFillMade(null); },
+    another: () => { void runFill(fillAsk ?? '', fillMade ?? undefined); },
+  };
+
   // The Select menu's commands, and the pixels in the selection.
   const W = open.width, H = open.height;
   const selectCmd = {
@@ -1087,6 +1144,7 @@ function PaintCanvas({ paint, onNew }: { paint: PaintState; onNew: () => void })
         { label: 'Invert selection', keys: 'Ctrl+Shift+I', run: selectCmd.invert },
         { label: 'Fill with colour', keys: 'Alt+Backspace', separated: true, run: selectCmd.fill },
         { label: 'Clear selection', keys: 'Delete', disabled: !sel, run: selectCmd.clear },
+        { label: 'Generative fill…', disabled: !sel || fillBusy, run: () => { setFillMade(null); setFillAsk((a) => a ?? ''); } },
         { label: sel ? 'Layer via copy' : 'Duplicate layer', keys: 'Ctrl+J', run: selectCmd.copyToLayer },
         { label: 'New adjustment layer', disabled: paint.layers.length >= MAX_LAYERS, run: selectCmd.adjust },
         { label: layer?.clip ? 'Release clipping mask' : 'Clip to layer below', keys: 'Ctrl+Alt+G', disabled: !layer || paint.layers.indexOf(layer) >= paint.layers.length - 1, run: selectCmd.clip },
@@ -1117,6 +1175,25 @@ function PaintCanvas({ paint, onNew }: { paint: PaintState; onNew: () => void })
             />
           );
         })()}
+        {!lifting && (fillAsk !== null || fillMade) && (
+          <div className="paint-transform-bar paint-fill-bar" role="toolbar" aria-label="Generative fill">
+            {fillMade ? (
+              <>
+                <span className="paint-transform-read">{paint.layers.find((l) => l.id === fillMade)?.name ?? 'Fill'}</span>
+                <Button kind="quiet" disabled={fillBusy} onClick={fillCmd.discard}>Discard</Button>
+                <Button kind="quiet" disabled={fillBusy} onClick={fillCmd.another}>Try another</Button>
+                <Button kind="primary" disabled={fillBusy} onClick={fillCmd.keep}>Keep</Button>
+              </>
+            ) : (
+              <form className="paint-fill-form" onSubmit={(e) => { e.preventDefault(); if (sel) void runFill(fillAsk ?? ''); }}>
+                <input className="paint-fill-ask" aria-label="What goes there" placeholder={sel ? 'What goes there? Leave empty to remove' : 'Select the part to fill first'} value={fillAsk ?? ''} maxLength={1000} autoFocus disabled={fillBusy}
+                  onChange={(e) => setFillAsk(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setFillAsk(null); } }} />
+                <Button kind="quiet" disabled={fillBusy} onClick={() => setFillAsk(null)}>Cancel</Button>
+                <Button kind="primary" type="submit" disabled={fillBusy || !sel}>{fillBusy ? 'Filling…' : 'Fill'}</Button>
+              </form>
+            )}
+          </div>
+        )}
         {lifting && lift.current && (
           <div className="paint-transform-bar" role="toolbar" aria-label="Transform">
             <span className="paint-transform-read">

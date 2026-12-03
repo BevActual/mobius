@@ -92,8 +92,9 @@ export function clipRect(r: { x0: number; y0: number; x1: number; y1: number }, 
 }
 
 /** A layer's name not yet used: "Layer 2", "Layer 3" and so on. */
-export function freshLayerName(names: readonly string[], base = 'Layer'): string {
+export function freshLayerName(names: readonly string[], base = 'Layer', bare = false): string {
   const taken = new Set(names.map((n) => n.toLowerCase()));
+  if (bare && !taken.has(base.toLowerCase())) return base;
   for (let n = 1; ; n++) if (!taken.has(`${base} ${n}`.toLowerCase())) return `${base} ${n}`;
 }
 
