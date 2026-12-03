@@ -292,6 +292,8 @@ function PaintPage({ paint }: { paint: PaintState }) {
 /** The Paint menu's picture rows: new, and export. */
 const fileEntries = (paint: PaintState, onNew: () => void): MenuEntry[] => [
   { label: 'New picture…', keys: 'Ctrl+N', run: onNew },
+  // Opened from Photo (Edit in Paint): kept beside that photo, over what was saved there before.
+  ...(paint.open?.source ? [{ label: 'Save back to Photo', keys: 'Ctrl+S', separated: true, run: () => void paint.saveBack() }] : []),
   { label: 'Export as PNG to Photo', disabled: !paint.open, separated: true, run: () => void paint.exportPicture('png') },
   { label: 'Export as JPEG to Photo', disabled: !paint.open, run: () => void paint.exportPicture('jpg') },
 ];
@@ -368,8 +370,14 @@ function PaintCanvas({ paint, onNew }: { paint: PaintState; onNew: () => void })
   const fit = useCallback(() => {
     if (!box.w || !box.h) return;
     const z = fitZoom(open.width, open.height, box.w, box.h);
-    setView({ zoom: z, x: (box.w - open.width * z) / 2, y: (box.h - open.height * z) / 2 });
+    const v = { zoom: z, x: (box.w - open.width * z) / 2, y: (box.h - open.height * z) / 2 };
+    fitView.current = v;
+    setView(v);
   }, [box.w, box.h, open.width, open.height]);
+  // While the view is still as fitted (not zoomed or moved since), it fits again when the view's size changes: a
+  // picture opened while Paint was out of sight (Edit in Paint from Photo) is fitted to the room it then gets.
+  const fitView = useRef<typeof view | null>(null);
+  useEffect(() => { if (box.w && view === fitView.current) fit(); }, [box.w, box.h]); // eslint-disable-line react-hooks/exhaustive-deps
   const fitted = useRef<string | null>(null);
   // Fitted again when another picture opens or this one changes size (crop, canvas size).
   const fitKey = `${open.name}:${open.width}x${open.height}`;
@@ -984,6 +992,7 @@ function PaintCanvas({ paint, onNew }: { paint: PaintState; onNew: () => void })
       if (mod && e.shiftKey && k === 'd') { e.preventDefault(); c.again(); return; }
       if (mod && e.shiftKey && k === 'i') { e.preventDefault(); c.invert(); return; }
       if (mod && !e.shiftKey && k === 'j') { e.preventDefault(); c.copyToLayer(); return; }
+      if (mod && !e.shiftKey && k === 's' && paint.open?.source) { e.preventDefault(); void paint.saveBack(); return; }
       if (mod && e.altKey && !e.shiftKey && k === 'g') { e.preventDefault(); c.clip(); return; }
       if (mod && !e.shiftKey && k === 't') { e.preventDefault(); c.transform(); return; }
       if (lift.current && e.key === 'Enter') { e.preventDefault(); liftRef.current.commitLift(); return; }
@@ -1121,6 +1130,7 @@ function PaintCanvas({ paint, onNew }: { paint: PaintState; onNew: () => void })
       {sizing && <SizeDialog paint={paint} kind={sizing} onClose={() => setSizing(null)} />}
       <p className="paint-foot" aria-live="polite">
         <span>{open.width} × {open.height}</span>
+        {open.source && <span title={open.savedTo ? `Saved back as ${open.savedTo}` : 'Save back to Photo (Ctrl+S) to keep it beside the photo'}>From {open.source.split('/').pop()}</span>}
         {sel && <span>Selection {sel.bounds.w} × {sel.bounds.h}</span>}
         {onMask && <span>Painting on {layer!.name}'s mask</span>}
         <span>{layer ? layer.name : ''}{layer?.locked ? ' · locked' : ''}</span>

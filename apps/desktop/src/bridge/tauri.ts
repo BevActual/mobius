@@ -495,6 +495,7 @@ export function createTauriBridge(): MobiusBridge {
       delete: (name) => call('paint', 'delete', [name], () => ({ ok: false as const, message: 'Paint is not available.' })),
       recover: (name) => call('paint', 'recover', [name], () => ({ ok: false as const, message: 'Paint is not available.' })),
       export: (file, data) => call('paint', 'export', [file, data], () => ({ ok: false as const, message: 'Paint is not available.' })),
+      saveBack: (source, previous, data) => call('paint', 'saveBack', [source, previous, data], () => ({ ok: false as const, message: 'Paint is not available.' })),
     },
     photos: {
       albums: () => call('photos', 'albums', [], () => []),

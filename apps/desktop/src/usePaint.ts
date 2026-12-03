@@ -24,7 +24,7 @@ export interface PaintLayer {
   /** Clipped to the layer below it: it shows only where that layer has pixels. */
   clip?: boolean;
 }
-export interface OpenPicture { name: string; width: number; height: number; /** When the file was read or last written: a file changed since is not written over. */ base: number | null }
+export interface OpenPicture { name: string; width: number; height: number; /** When the file was read or last written: a file changed since is not written over. */ base: number | null; /** The photo it was opened from (Edit in Paint), and the picture last saved back beside it. */ source?: string; savedTo?: string }
 interface Step { label: string; undo: () => void; redo: () => void }
 
 const SAVE_DELAY_MS = 1200;
@@ -181,7 +181,7 @@ export function usePaint(active = true) {
     tg.imageSmoothingQuality = 'high';
     tg.drawImage(merged, 0, 0, thumb.width, thumb.height);
     const doc: PaintDoc = {
-      width: pic.width, height: pic.height, merged: pngOf(merged), thumbnail: pngOf(thumb),
+      width: pic.width, height: pic.height, merged: pngOf(merged), thumbnail: pngOf(thumb), ...(pic.source ? { source: pic.source } : {}), ...(pic.savedTo ? { savedTo: pic.savedTo } : {}),
       layers: ls.map((l) => {
         const png = (c: HTMLCanvasElement) => { let d = kept.current.get(c); if (!d) { d = pngOf(c); kept.current.set(c, d); } return d; };
         return { name: l.name, x: 0, y: 0, opacity: l.opacity, visible: l.visible, locked: l.locked, blend: blendToFile(l.blend), data: png(l.canvas), ...(l.mask ? { mask: png(l.mask), maskOff: !!l.maskOff } : {}), ...(l.text ? { text: JSON.stringify(l.text) } : {}), ...(l.adjust ? { adjust: JSON.stringify(l.adjust) } : {}), ...(l.clip ? { clip: true } : {}) };
@@ -240,7 +240,7 @@ export function usePaint(active = true) {
       ls.push({ id: newId(), name: l.name, canvas, ...(text ? { text } : {}), ...(adjust ? { adjust } : {}), ...(l.clip ? { clip: true } : {}), opacity: l.opacity, visible: l.visible, locked: !!l.locked, blend: blendFromFile(l.blend), ...(mask ? { mask, maskOff: !!l.maskOff } : {}) });
     }
     if (ls.length === 0) ls.push({ id: newId(), name: 'Layer 1', canvas: blankCanvas(got.width, got.height), opacity: 1, visible: true, locked: false, blend: 'source-over' });
-    start({ name: got.name, width: got.width, height: got.height, base: got.modified }, ls, ls[0]!.id);
+    start({ name: got.name, width: got.width, height: got.height, base: got.modified, ...(got.source ? { source: got.source } : {}), ...(got.savedTo ? { savedTo: got.savedTo } : {}) }, ls, ls[0]!.id);
     return true;
   }, [api, save, start]);
 
@@ -273,6 +273,48 @@ export function usePaint(active = true) {
     await save();
     return fresh.name;
   }, [api, save, start]);
+
+  /** A new picture holding `pixels` (a photo as Photo shows it, for Edit in Paint), remembering the photo it came from. */
+  const createFrom = useCallback(async (name: string, pixels: HTMLCanvasElement, source: string) => {
+    if (!api) { setMessage('Paint needs the Mobius app.'); return null; }
+    if (!live.current.saved) await save();
+    const fresh = await api.freshName(name);
+    if (isNotesFailure(fresh)) { setMessage(fresh.message); return null; }
+    const width = pixels.width, height = pixels.height;
+    const canvas = blankCanvas(width, height);
+    canvas.getContext('2d')!.drawImage(pixels, 0, 0);
+    const ls: PaintLayer[] = [{ id: newId(), name: 'Photo', canvas, opacity: 1, visible: true, locked: false, blend: 'source-over' }];
+    const pic: OpenPicture = { name: fresh.name, width, height, base: null, source };
+    start(pic, ls, ls[0]!.id);
+    live.current = { open: pic, layers: ls, saved: false };
+    await save();
+    await refresh();
+    return fresh.name;
+  }, [api, save, start, refresh]);
+
+  /** The picture flattened and kept beside the photo it came from, over the one saved there before. */
+  const backing = useRef<Promise<unknown>>(Promise.resolve());
+  const saveBack = useCallback(async (): Promise<string | null> => {
+    // One at a time, so a second press writes over the first's file rather than beside it.
+    const turn = backing.current.then(() => saveBackRef.current());
+    backing.current = turn.catch(() => null);
+    return turn;
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const saveBackNow = async () => {
+    const pic = live.current.open;
+    if (!api || !pic?.source) return null;
+    const data = pngOf(composite(live.current.layers, pic.width, pic.height));
+    const done = await api.saveBack(pic.source, pic.savedTo ?? null, data).catch((e: Error): NotesFailure => ({ ok: false, message: e.message }));
+    if (isNotesFailure(done)) { setMessage(done.message); return null; }
+    const next = { ...pic, savedTo: done.path };
+    setOpen(next);
+    live.current = { ...live.current, open: next, saved: false };
+    await save();
+    setMessage(`Saved to Photo as ${done.path}`);
+    return done.path;
+  };
+  const saveBackRef = useRef(saveBackNow);
+  saveBackRef.current = saveBackNow;
 
   const rename = useCallback(async (name: string, to: string) => {
     if (!api) return;
@@ -461,7 +503,7 @@ export function usePaint(active = true) {
     addTextLayer, setTextLayer, rasterize, addAdjustLayer,
     selection, setSelection, editMask, setEditMask, addMask, deleteMask, resizePicture,
     available: api !== undefined, list, refresh, open, layers, current, setCurrent, version, touched, message, setMessage, saved, save,
-    openPicture, create, rename, remove, exportPicture,
+    openPicture, create, createFrom, saveBack, rename, remove, exportPicture,
     addLayer, addLayerFrom, duplicateLayer, deleteLayer, moveLayer, setLayer, recordPixels,
     undo, redo, canUndo: past.current.length > 0, canRedo: future.current.length > 0, undoLabel: past.current[past.current.length - 1]?.label, redoLabel: future.current[future.current.length - 1]?.label,
   };

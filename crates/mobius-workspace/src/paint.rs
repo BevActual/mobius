@@ -199,7 +199,17 @@ impl Paint {
             }
             layers.push(layer);
         }
-        Ok(json!({ "ok": true, "name": name.trim(), "width": w, "height": h, "modified": modified_ms(&path), "layers": layers }))
+        let mut doc = json!({ "ok": true, "name": name.trim(), "width": w, "height": h, "modified": modified_ms(&path), "layers": layers });
+        // A picture opened from Photo (Edit in Paint) remembers the photo, and the picture it saved back beside it.
+        if let Some(image) = tags(&stack, "image").into_iter().next() {
+            if let Some(source) = attr(&image, "mobius:source") {
+                doc["source"] = json!(source);
+            }
+            if let Some(saved) = attr(&image, "mobius:saved-to") {
+                doc["savedTo"] = json!(saved);
+            }
+        }
+        Ok(doc)
     }
 
     /// The picture's thumbnail (`Thumbnails/thumbnail.png`), as base64.
@@ -239,7 +249,9 @@ impl Paint {
             let z = |e: zip::result::ZipError| e.to_string();
             zip.start_file("mimetype", stored).map_err(z)?;
             zip.write_all(MIMETYPE.as_bytes()).map_err(|e| e.to_string())?;
-            let mut stack = format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<image version=\"0.0.6\" w=\"{w}\" h=\"{h}\" xres=\"72\" yres=\"72\" xmlns:mobius=\"https://mobiusworkspace.com/ns/ora\">\n <stack>\n");
+            let mut stack = format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<image version=\"0.0.6\" w=\"{w}\" h=\"{h}\" xres=\"72\" yres=\"72\" xmlns:mobius=\"https://mobiusworkspace.com/ns/ora\"{}{}>\n <stack>\n",
+                doc["source"].as_str().filter(|t| t.len() <= 1024).map(|t| format!(" mobius:source=\"{}\"", escape(t))).unwrap_or_default(),
+                doc["savedTo"].as_str().filter(|t| t.len() <= 1024).map(|t| format!(" mobius:saved-to=\"{}\"", escape(t))).unwrap_or_default());
             for (i, l) in layers.iter().enumerate() {
                 let data = base64_decode(l["data"].as_str().ok_or("a layer has no picture")?)?;
                 if !data.starts_with(b"\x89PNG") {
