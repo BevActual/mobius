@@ -2823,15 +2823,18 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
     const missing = found.using !== null && !found.inputs.some((i) => i.name === found.using);
     // Its channels (Live's Input Channel chooser): the first two as a pair, or any one alone on both sides.
     const channels = Math.min(8, heardInput?.channels || found.inputs.find((i) => i.name === found.using)?.channels || found.inputs[0]?.channels || 2);
-    const channel = (c: number | null) => setTrack(t.id, (x) => { delete x.resample; if (c === null) delete x.input; else x.input = c; });
+    const channel = (c: number | null) => setTrack(t.id, (x) => { delete x.resample; delete x.audioFrom; if (c === null) delete x.input; else x.input = c; });
+    // Another track of the song (Live's Audio From a track): what it sends to Main, recorded as it plays.
+    const others = song.tracks.filter((o) => o.id !== t.id);
     setMenu({ x, y, label: 'Audio From', items: [
       { label: 'Computer default', checked: found.using === null, run: () => pick(null) },
       ...found.inputs.map((i, n) => ({ label: i.name, checked: found.using === i.name, separated: n === 0, run: () => pick(i.name) })),
       ...(missing ? [{ label: `${found.using} (not connected)`, checked: true, disabled: true, separated: true, run: () => {} }] : []),
-      { label: channels > 1 ? 'Inputs 1/2' : 'Input 1', checked: !t.resample && t.input === undefined, separated: true, run: () => channel(null) },
-      ...Array.from({ length: channels > 1 ? channels : 0 }, (_, c) => ({ label: `Input ${c + 1}`, checked: !t.resample && t.input === c, run: () => channel(c) })),
+      { label: channels > 1 ? 'Inputs 1/2' : 'Input 1', checked: !t.resample && !t.audioFrom && t.input === undefined, separated: true, run: () => channel(null) },
+      ...Array.from({ length: channels > 1 ? channels : 0 }, (_, c) => ({ label: `Input ${c + 1}`, checked: !t.resample && !t.audioFrom && t.input === c, run: () => channel(c) })),
       // Live's Resampling: what Main plays, recorded as it plays; the track hears no input, so nothing feeds back.
-      { label: 'Resampling (what Main plays)', checked: t.resample === true, separated: true, run: () => setTrack(t.id, (x) => { x.resample = true; }) },
+      { label: 'Resampling (what Main plays)', checked: t.resample === true, separated: true, run: () => setTrack(t.id, (x) => { x.resample = true; delete x.audioFrom; }) },
+      ...others.map((o, n) => ({ label: o.name, checked: !t.resample && t.audioFrom === o.id, separated: n === 0, run: () => setTrack(t.id, (x) => { delete x.resample; x.audioFrom = o.id; }) })),
       // A channel chosen on an input with more of them stays chosen, and is used once that input is back.
       ...(t.input !== undefined && t.input >= Math.max(channels, 2) ? [{ label: `Input ${t.input + 1} (not on this input)`, checked: true, disabled: true, run: () => {} }] : []),
     ] });
@@ -4060,7 +4063,11 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
                   {t.frozen && <span className="studio-track-frozen" title="Frozen: it plays its render. Unfreeze it from its menu to edit">Frozen</span>}
                   {t.kind === 'sampler' && <span className="studio-track-sub" title={t.sampler?.file}>{t.sampler ? sampleName(t.sampler.file) : 'No sample'}</span>}
                   {t.kind === 'plugin' && t.plugin && <span className="studio-track-sub" title={t.plugin.plugin.vendor}>{t.plugin.plugin.name || t.plugin.plugin.id}</span>}
-                  {t.kind === 'audio' && armedAudio.includes(t.id) && heardInput && (heardInput.input !== null && !heardInput.problem
+                  {t.kind === 'audio' && armedAudio.includes(t.id) && (t.resample || t.audioFrom) && (
+                    // Recording the song itself: no input is used, so none is named.
+                    <button type="button" className="studio-track-sub studio-track-input" title={`Records ${t.resample ? 'what Main plays' : song.tracks.find((o) => o.id === t.audioFrom)?.name ?? 'a track'}: choose another`} onClick={(e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); void inputMenu(t, r.left, r.bottom); }}>{t.resample ? 'Resampling' : `From ${song.tracks.find((o) => o.id === t.audioFrom)?.name ?? 'a track'}`}</button>
+                  )}
+                  {t.kind === 'audio' && armedAudio.includes(t.id) && !t.resample && !t.audioFrom && heardInput && (heardInput.input !== null && !heardInput.problem
                     ? <button type="button" className="studio-track-sub studio-track-input" title="The sound input and channels this track records: choose others" onClick={(e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); void inputMenu(t, r.left, r.bottom); }}>{heardInput.input} · {t.input === undefined ? ((heardInput.channels ?? 2) > 1 ? '1/2' : '1') : t.input + 1}</button>
                     : <button type="button" className="studio-track-sub studio-track-input" data-problem title={`${heardInput.problem ?? 'No sound input'}. Choose an input`} onClick={(e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); void inputMenu(t, r.left, r.bottom); }}>{heardInput.input === null ? 'No input' : `No input ${(t.input ?? 0) + 1}`}</button>)}
                   <div className="studio-track-buttons" data-on={t.muted || t.solo || undefined}>

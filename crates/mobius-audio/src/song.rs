@@ -186,6 +186,10 @@ pub struct Track {
     /// An audio track that records what Main plays in place of an input (Live 12's Resampling, 19.1).
     #[serde(default)]
     pub resample: bool,
+    /// An audio track that records another track's sound (Live 12's Audio From a track, 19.1), by its id, in place
+    /// of an input: what that track sends to Main, after its effects, volume and pan.
+    #[serde(default)]
+    pub audio_from: Option<String>,
     /// An audio track has none; one from an older window is a piano.
     #[serde(default)]
     pub instrument: Instrument,

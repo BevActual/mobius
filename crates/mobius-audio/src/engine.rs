@@ -105,10 +105,35 @@ pub type Pick = Option<u32>;
 /// The pick that records what Main plays (Live 12's Resampling) in place of the input.
 pub const RESAMPLE: u32 = u32::MAX;
 
-/// What a track records: its input's channels, or Main with `resample`.
-#[must_use]
-pub fn pick_of(track: &crate::song::Track) -> Pick {
-    if track.resample { Some(RESAMPLE) } else { track.input }
+/// Picks from here up to [`RESAMPLE`] record a track of the song (Audio From a track): its lane, counted from here.
+pub const FROM_TRACK: u32 = 0x4000_0000;
+
+/// Whether a pick records the song as it plays (Main, or a track of it) rather than the sound input.
+fn internal(pick: Pick) -> bool {
+    pick.is_some_and(|c| c >= FROM_TRACK)
+}
+
+/// The lane a pick records, when it records a track of the song.
+fn lane_picked(pick: Pick) -> Option<usize> {
+    pick.filter(|c| (FROM_TRACK..RESAMPLE).contains(c)).map(|c| (c - FROM_TRACK) as usize)
+}
+
+/// What a track of `song` records: its input's channels, Main with `resample`, or the track it takes audio from.
+///
+/// # Errors
+/// When the track it takes audio from is not in the song or is not heard.
+pub fn pick_of(song: &crate::song::Song, track: &crate::song::Track) -> Result<Pick, String> {
+    if track.resample {
+        return Ok(Some(RESAMPLE));
+    }
+    match track.audio_from.as_deref() {
+        Some(id) => {
+            let name = song.tracks.iter().find(|t| t.id == id).map_or_else(|| "The track it records from".to_owned(), |t| t.name.clone().unwrap_or_else(|| "The track it records from".to_owned()));
+            let lane = crate::render::lane_index(song, id).filter(|_| id != track.id).ok_or_else(|| format!("{name} isn't playing, so there is nothing to record from it."))?;
+            Ok(Some(FROM_TRACK + u32::try_from(lane).unwrap_or(0)))
+        }
+        None => Ok(track.input),
+    }
 }
 
 /// An armed audio track heard from the sound input (Live 12 manual, 19.2 "Monitoring"). While the song plays, what
@@ -411,7 +436,7 @@ impl AudioSide {
                         self.take_started = true;
                         self.shared.take_beat.store(beat.to_bits(), Ordering::Release);
                     }
-                    for (pick, take) in self.takes.iter_mut().filter(|(p, _)| *p != Some(RESAMPLE)) {
+                    for (pick, take) in self.takes.iter_mut().filter(|(p, _)| !internal(*p)) {
                         let (l, r) = picked(&self.ins, self.in_channels, *pick);
                         for i in 0..n {
                             if take.slots() < 2 {
@@ -424,20 +449,26 @@ impl AudioSide {
                     }
                 }
             }
-            // Resampling: what Main plays, as it is made, before the window's own sounds go in.
-            if let Some(beat) = at.filter(|_| self.takes.iter().any(|(p, _)| *p == Some(RESAMPLE))) {
+            // Resampling: what Main plays, as it is made, before the window's own sounds go in; or what a track of it
+            // sends to Main.
+            if let Some(beat) = at.filter(|_| self.takes.iter().any(|(p, _)| internal(*p))) {
                 if !self.take_started {
                     self.take_started = true;
                     self.shared.take_beat.store(beat.to_bits(), Ordering::Release);
                 }
-                for (_, take) in self.takes.iter_mut().filter(|(p, _)| *p == Some(RESAMPLE)) {
+                let renderer = self.playing.as_deref();
+                for (pick, take) in self.takes.iter_mut().filter(|(p, _)| internal(*p)) {
+                    let (l, r): (&[f32], &[f32]) = match lane_picked(*pick) {
+                        Some(lane) => renderer.and_then(|r| r.lane_stem(lane, n)).unwrap_or((&[], &[])),
+                        None => (&left[..], &right[..]),
+                    };
                     for i in 0..n {
                         if take.slots() < 2 {
                             self.shared.take_lost.store(true, Ordering::Relaxed);
                             break;
                         }
-                        let _ = take.push(left[i]);
-                        let _ = take.push(right[i]);
+                        let _ = take.push(l.get(i).copied().unwrap_or(0.0));
+                        let _ = take.push(r.get(i).copied().unwrap_or(0.0));
                     }
                 }
             }
@@ -1396,7 +1427,7 @@ impl Engine {
     /// When the open input does not have channel `pick` (counted from 0), why. Fine with none open.
     fn has_channel(&self, pick: Pick) -> Result<(), String> {
         match (lock(&self.input).as_ref(), pick) {
-            (Some((name, _, channels, _)), Some(c)) if c != RESAMPLE && c as usize >= *channels => Err(format!("{name} has {channels} input{}; input {} is not one of them.", if *channels == 1 { "" } else { "s" }, c + 1)),
+            (Some((name, _, channels, _)), Some(c)) if !internal(Some(c)) && c as usize >= *channels => Err(format!("{name} has {channels} input{}; input {} is not one of them.", if *channels == 1 { "" } else { "s" }, c + 1)),
             _ => Ok(()),
         }
     }
@@ -1492,7 +1523,7 @@ impl Engine {
         self.shared.take_beat.store(f64::NAN.to_bits(), Ordering::Release);
         self.shared.take_lost.store(false, Ordering::Relaxed);
         self.send(Command::Record(queues))?;
-        *lock(&self.resampled) = takes.iter().map(|(p, _)| *p == Some(RESAMPLE)).collect();
+        *lock(&self.resampled) = takes.iter().map(|(p, _)| internal(*p)).collect();
         *recording = recorders;
         Ok(())
     }
@@ -2466,8 +2497,8 @@ mod tests {
         let (engine, mut audio) = Engine::pair(48_000, "test".into());
         let mut song = Song::parse(r#"{"version":2,"tempo":120,"bars":2,"main":{"volume":1},"tracks":[{"id":"s","kind":"audio","volume":1,"pan":0,"clips":[{"id":"c","start":0,"length":8,"notes":[],"audio":{"file":"a.wav"}}]},{"id":"r","kind":"audio","resample":true,"volume":1,"pan":0}]}"#).unwrap();
         song.sounds.insert("a.wav".into(), Arc::new(crate::wav::Sound { rate: 48_000.0, left: vec![0.5; 48_000], right: vec![0.25; 48_000] }));
-        assert_eq!(pick_of(&song.tracks[1]), Some(RESAMPLE));
-        assert_eq!(pick_of(&song.tracks[0]), None);
+        assert_eq!(pick_of(&song, &song.tracks[1]), Ok(Some(RESAMPLE)));
+        assert_eq!(pick_of(&song, &song.tracks[0]), Ok(None));
         let dir = std::env::temp_dir().join(format!("mobius-engine-resample-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let file = dir.join("main.wav");
@@ -2495,6 +2526,45 @@ mod tests {
         let played: Vec<f32> = heard.chunks(2).map(|f| f[0]).collect();
         assert!(played[2_000] > 0.1, "{}", played[2_000]);
         assert_eq!(&sound.left[..4_800], &played[..4_800]);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_track_records_another_tracks_sound_and_not_the_rest_of_the_song() {
+        let (engine, mut audio) = Engine::pair(48_000, "test".into());
+        let clip = |file: &str| format!(r#"[{{"id":"c","start":0,"length":8,"notes":[],"audio":{{"file":"{file}"}}}}]"#);
+        let mut song = Song::parse(&format!(r#"{{"version":2,"tempo":120,"bars":2,"main":{{"volume":1}},"tracks":[{{"id":"s","name":"Source","kind":"audio","volume":0.5,"pan":0,"clips":{}}},{{"id":"o","kind":"audio","volume":1,"pan":0,"clips":{}}},{{"id":"r","kind":"audio","audioFrom":"s","volume":1,"pan":0}}]}}"#, clip("a.wav"), clip("b.wav"))).unwrap();
+        song.sounds.insert("a.wav".into(), Arc::new(crate::wav::Sound { rate: 48_000.0, left: vec![0.6; 48_000], right: vec![0.6; 48_000] }));
+        song.sounds.insert("b.wav".into(), Arc::new(crate::wav::Sound { rate: 48_000.0, left: vec![0.2; 48_000], right: vec![0.2; 48_000] }));
+        let pick = pick_of(&song, &song.tracks[2]);
+        assert_eq!(pick, Ok(Some(FROM_TRACK)));
+        // A track that isn't heard has nothing to record.
+        let mut quiet = song.clone();
+        quiet.tracks[0].muted = true;
+        assert!(pick_of(&quiet, &quiet.tracks[2]).is_err_and(|e| e.contains("Source")));
+        let dir = std::env::temp_dir().join(format!("mobius-engine-from-track-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("from.wav");
+        engine.play(&song, Playing::default()).unwrap();
+        engine.start_takes(&[(pick.unwrap(), file.as_path())]).unwrap();
+        let mut buffer = vec![0f32; 480 * 2];
+        for _ in 0..10 {
+            audio.fill(&mut buffer, 2);
+        }
+        let takes = std::thread::scope(|s| {
+            let ending = s.spawn(|| engine.end_takes());
+            while !ending.is_finished() {
+                audio.fill(&mut buffer, 2);
+                std::thread::sleep(std::time::Duration::from_millis(1));
+            }
+            ending.join().unwrap().unwrap()
+        });
+        let take = takes[0].as_ref().unwrap();
+        assert_eq!((take.beat, take.offset), (0.0, 0.0));
+        let sound = crate::wav::read(&std::fs::read(&file).unwrap()).unwrap();
+        // Only the source, at its own volume (after a moment for its clip's fade in).
+        let late = &sound.left[2_000..4_000];
+        assert!(late.iter().all(|x| (x - 0.3).abs() < 0.02), "{:?}", &late[..4]);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

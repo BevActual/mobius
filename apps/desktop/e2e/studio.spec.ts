@@ -2916,6 +2916,29 @@ test('an audio track arms with its Arm button, not by being chosen, and Record a
   await expect(tracks().getByRole('listitem', { name: 'Keys' }).getByRole('button', { name: 'Arm Keys' })).toHaveCount(0);
 });
 
+test('an audio track can record another track: Audio From names it, kept in the song', async () => {
+  const VOX = { id: 't2', name: 'Vox', kind: 'audio', instrument: 'piano', volume: 0.8, pan: 0, muted: false, solo: false, color: 'teal', notes: [], clips: [] };
+  fs.writeFileSync(file(), JSON.stringify({ ...SONG, tracks: [...SONG.tracks, VOX] }));
+  await start();
+  await resizeWindow(mobius!.app, 1600, 900);
+  const vox = tracks().getByRole('listitem', { name: 'Vox' });
+  await vox.getByRole('button', { name: 'Arm Vox' }).click();
+  const chip = vox.locator('.studio-track-input');
+  await chip.click();
+  await shell().getByRole('menuitemcheckbox', { name: 'Keys' }).click();
+  const vox2 = () => saved().tracks.find((t) => t.id === 't2') as { audioFrom?: string; resample?: boolean } | undefined;
+  await expect.poll(() => vox2()?.audioFrom).toBe('t1');
+  await expect(chip).toHaveText('From Keys');
+  // Resampling and an input each take its place.
+  await chip.click();
+  await shell().getByRole('menuitemcheckbox', { name: /^Resampling/ }).click();
+  await expect.poll(() => [vox2()?.resample, vox2()?.audioFrom]).toEqual([true, undefined]);
+  await expect(chip).toHaveText('Resampling');
+  await chip.click();
+  await shell().getByRole('menuitemcheckbox', { name: /^Input/ }).first().click();
+  await expect.poll(() => [vox2()?.resample, vox2()?.audioFrom]).toEqual([undefined, undefined]);
+});
+
 test('the song tempo changes along a line on Main: the playhead reads it, and Clear takes it away', async () => {
   await start();
   await resizeWindow(mobius!.app, 1600, 900);
