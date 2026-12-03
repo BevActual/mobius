@@ -139,6 +139,7 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 .launcher-icon svg[data-app="database"] { background: var(--app-database); }
 .launcher-icon svg[data-app="terminal"] { background: var(--app-terminal); }
 .launcher-icon svg[data-app="photo"] { background: var(--app-photo); }
+.launcher-icon svg[data-app="paint"] { background: var(--app-paint); }
 .launcher-icon svg[data-app="studio"] { background: var(--app-studio); }
 .launcher-icon svg[data-app="video"] { background: var(--app-video); }
 .launcher-icon svg[data-app="review"] { background: var(--app-review); }
@@ -710,6 +711,7 @@ html[data-density='compact'] .dl-item { padding: 3px 8px; }
 .hub-icon[data-app="code"] { background: var(--app-code); }
 .hub-icon[data-app="design"] { background: var(--app-design); }
 .hub-icon[data-app="photo"] { background: var(--app-photo); }
+.hub-icon[data-app="paint"] { background: var(--app-paint); }
 .hub-icon[data-app="studio"] { background: var(--app-studio); }
 .hub-icon[data-app="video"] { background: var(--app-video); }
 .hub-icon[data-app="skills"] { background: var(--app-skills); }
@@ -856,6 +858,7 @@ html[data-density='compact'] .dl-item { padding: 3px 8px; }
 .access-app svg[data-app="design"] { background: var(--app-design); }
 .access-app svg[data-app="canvas"] { background: var(--app-canvas); }
 .access-app svg[data-app="photo"] { background: var(--app-photo); }
+.access-app svg[data-app="paint"] { background: var(--app-paint); }
 .access-app svg[data-app="studio"] { background: var(--app-studio); }
 .access-app svg[data-app="video"] { background: var(--app-video); }
 .access-app svg[data-app="skills"] { background: var(--app-skills); }
@@ -1412,6 +1415,7 @@ li:hover > .list-pin, .list-pin:focus-visible { opacity: 1; }
 .review-filter svg[data-app="reader"], .review-file > svg[data-app="reader"] { background: var(--app-reader); }
 .review-filter svg[data-app="database"], .review-file > svg[data-app="database"] { background: var(--app-database); }
 .review-filter svg[data-app="photo"], .review-file > svg[data-app="photo"] { background: var(--app-photo); }
+.review-filter svg[data-app="paint"], .review-file > svg[data-app="paint"] { background: var(--app-paint); }
 .review-filter svg[data-app="studio"], .review-file > svg[data-app="studio"] { background: var(--app-studio); }
 .review-filter svg[data-app="video"], .review-file > svg[data-app="video"] { background: var(--app-video); }
 .review-filter svg[data-app="skills"], .review-file > svg[data-app="skills"] { background: var(--app-skills); }
