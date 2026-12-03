@@ -215,6 +215,62 @@ export function sideBySide(rows: readonly DiffRow[]): SideRow[] {
   return out;
 }
 
+/** A part of a file git left in conflict: plain lines, or a conflict with both sides (and the common base, in diff3). */
+export type ConflictPart = { kind: 'text'; lines: string[] } | { kind: 'conflict'; ours: string[]; theirs: string[]; base: string[] | null; oursName: string; theirsName: string };
+
+/**
+ * A file split at git's conflict markers (`<<<<<<<`, `|||||||`, `=======`, `>>>>>>>`), or null when it has none. A
+ * marker left without its end is kept as text, so nothing of the file is lost.
+ */
+export function conflictParts(text: string): ConflictPart[] | null {
+  const lines = text.split('\n');
+  const parts: ConflictPart[] = [];
+  let plain: string[] = [];
+  let found = false;
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i]!;
+    if (line.startsWith('<<<<<<<')) {
+      const ours: string[] = []; const theirs: string[] = []; let base: string[] | null = null;
+      let side: 'ours' | 'base' | 'theirs' = 'ours';
+      let end = -1;
+      for (let j = i + 1; j < lines.length; j += 1) {
+        const l = lines[j]!;
+        if (side === 'ours' && l.startsWith('|||||||')) { side = 'base'; base = []; continue; }
+        if (side !== 'theirs' && l.startsWith('=======') && l.trim() === '=======') { side = 'theirs'; continue; }
+        if (side === 'theirs' && l.startsWith('>>>>>>>')) { end = j; break; }
+        (side === 'ours' ? ours : side === 'base' ? base! : theirs).push(l);
+      }
+      if (end < 0) { plain.push(line); continue; }
+      if (plain.length) parts.push({ kind: 'text', lines: plain });
+      plain = [];
+      parts.push({ kind: 'conflict', ours, theirs, base, oursName: line.slice(7).trim(), theirsName: lines[end]!.slice(7).trim() });
+      found = true;
+      i = end;
+      continue;
+    }
+    plain.push(line);
+  }
+  if (plain.length) parts.push({ kind: 'text', lines: plain });
+  return found ? parts : null;
+}
+
+/** The file with one conflict settled: its own side, theirs, or both (its own first); the others stay as they are. */
+export function settleConflict(parts: readonly ConflictPart[], index: number, take: 'ours' | 'theirs' | 'both'): string {
+  let n = -1;
+  const out: string[] = [];
+  for (const p of parts) {
+    if (p.kind === 'text') { out.push(...p.lines); continue; }
+    n += 1;
+    if (n !== index) {
+      out.push(`<<<<<<< ${p.oursName}`.trimEnd(), ...p.ours, ...(p.base ? ['|||||||', ...p.base] : []), '=======', ...p.theirs, `>>>>>>> ${p.theirsName}`.trimEnd());
+      continue;
+    }
+    if (take !== 'theirs') out.push(...p.ours);
+    if (take !== 'ours') out.push(...p.theirs);
+  }
+  return out.join('\n');
+}
+
 /** The groups of changed rows, as [first, last] indexes into the rows, for Keep and Discard beside each. */
 export function changeGroups(rows: readonly DiffRow[]): [number, number][] {
   const out: [number, number][] = [];
