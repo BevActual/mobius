@@ -440,6 +440,35 @@ mod browser {
     }
 
     #[test]
+    fn mobius_checks_a_code_preview_itself_and_code_hears_it() {
+        let (b, engine, br, events, _d) = with_browser(None);
+        call(&b, "code", "createProject", json!(["site"]));
+        call(&b, "code", "save", json!(["site", "index.html", "<h1>Hi</h1>", null]));
+        assert!(b.host_request("host.tool", &json!({ "tool": "code.preview", "arguments": { "project": "site", "page": "../secret" } })).unwrap_err().contains("inside the project"));
+        engine.answer("innerText", Ok(json!({ "text": "Hi", "title": "Site", "url": "x" })));
+        let text = std::thread::scope(|s| {
+            let check = s.spawn(|| b.host_request("host.tool", &json!({ "call_id": "k", "tool": "code.preview", "arguments": { "project": "site" } })));
+            // The page opens in a tab of its own on the project's preview, and loads.
+            let opened = (0..200).find_map(|_| {
+                std::thread::sleep(Duration::from_millis(20));
+                engine.calls().into_iter().find_map(|c| c.strip_prefix("open tab-1 ").map(str::to_owned))
+            });
+            let url = opened.expect("the preview opened in the Browser");
+            assert!(url.starts_with("http://127.0.0.1:"), "{url}");
+            br.navigated("tab-1", &url, false, false);
+            br.loading("tab-1", false);
+            check.join().unwrap().unwrap()
+        });
+        let text = text.as_str().unwrap().to_owned();
+        assert!(text.starts_with("index.html loaded (title: Site). It reported no errors."), "{text}");
+        assert!(text.ends_with("Hi"));
+        let checked = events.lock().unwrap().iter().rev().find(|(n, v)| n == "mobius:code-preview" && v["kind"] == "checked").map(|(_, v)| v.clone()).unwrap();
+        assert_eq!((checked["project"].as_str(), checked["page"].as_str(), checked["errors"].as_u64()), (Some("site"), Some("index.html"), Some(0)));
+        // The Code app's own Preview gets the same server.
+        assert_eq!(call(&b, "code", "preview", json!(["site"]))["url"], checked["url"]);
+    }
+
+    #[test]
     fn a_tab_says_who_is_using_it_and_changes_hands_on_take_over_and_hand_back() {
         let (b, engine, br, _e, _d) = with_browser(None);
         engine.answer("innerText", Ok(json!({ "text": "A page", "title": "A", "url": "https://a.example/" })));

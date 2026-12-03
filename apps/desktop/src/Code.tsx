@@ -877,8 +877,17 @@ function PreviewNotice({ code, lsp, preview, onAsk, onDraft }: { code: CodeState
         <span className="ed-hover-mark" aria-hidden="true" />
         <span className="code-preview-text">The page has an error: {error.message}{where ? ` · ${where}` : ''}{more}</span>
         {file && <Button kind="quiet" onClick={() => void lsp.goTo({ path: file, line: Math.max(0, (error.line ?? 1) - 1), character: Math.max(0, (error.column ?? 1) - 1) })}>Go to it</Button>}
-        {onAsk && <Button kind="quiet" onClick={() => { onAsk(`The preview of the Code project "${project}" shows this error:\n${error.message}${where ? `\nat ${where}${error.column ? `:${error.column}` : ''}` : ''}${error.stack ? `\n${error.stack}` : ''}\nFind the cause in the project and fix it.`); preview.clearErrors(); }}>Fix with Mobius</Button>}
+        {onAsk && <Button kind="quiet" onClick={() => { onAsk(`The preview of the Code project "${project}" shows this error:\n${error.message}${where ? `\nat ${where}${error.column ? `:${error.column}` : ''}` : ''}${error.stack ? `\n${error.stack}` : ''}\nFind the cause in the project and fix it, then check the page with code.preview.`); preview.clearErrors(); }}>Fix with Mobius</Button>}
         <button type="button" className="ed-peek-close" aria-label="Dismiss" onClick={preview.clearErrors}>×</button>
+      </div>
+    );
+  }
+  // Mobius looked at the page itself and it was clean (an error it saw shows above, as the page's own).
+  if (preview.checked && preview.checked.errors === 0) {
+    return (
+      <div className="code-preview-note" role="status" data-kind="checked">
+        <span className="code-preview-text">Mobius checked {preview.checked.page}: no errors</span>
+        <button type="button" className="ed-peek-close" aria-label="Dismiss" onClick={preview.clearChecked}>×</button>
       </div>
     );
   }

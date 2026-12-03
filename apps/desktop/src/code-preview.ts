@@ -91,6 +91,8 @@ export function useCodePreview(code: CodeState) {
   const [picking, setPicking] = useState(false);
   const [picked, setPicked] = useState<PreviewPick | null>(null);
   const [message, setMessage] = useState('');
+  /** Mobius's last look at a page (`code.preview`), until the next save, error or pick. */
+  const [checked, setChecked] = useState<{ page: string; errors: number } | null>(null);
   /** The Browser tab showing it, and the screen that tab gives the page (null: its own). */
   const [tab, setTab] = useState<{ id: string; emulation: BrowserEmulation | null } | null>(null);
   const live = useRef({ project, url });
@@ -119,7 +121,7 @@ export function useCodePreview(code: CodeState) {
 
   // Another project: its preview stops, and nothing of the last one shows.
   useEffect(() => {
-    setUrl(null); setErrors([]); setPicking(false); setPicked(null); setMessage('');
+    setUrl(null); setErrors([]); setPicking(false); setPicked(null); setMessage(''); setChecked(null);
     return () => { if (project) void api?.stopPreview?.(project).catch(() => null); };
   }, [api, project]);
 
@@ -128,7 +130,11 @@ export function useCodePreview(code: CodeState) {
     return api.onPreview((report) => {
       if (report.project !== live.current.project) return;
       if (report.kind === 'error') setErrors((was) => [...was, report].slice(-MAX_ERRORS));
-      else if (report.kind === 'pick') { setPicking(false); setPicked(report); }
+      else if (report.kind === 'checked') {
+        // Mobius showed the page itself: from now on saves reload it, as if Preview had been pressed.
+        setUrl((was) => was ?? report.url);
+        setChecked({ page: report.page, errors: report.errors });
+      } else if (report.kind === 'pick') { setPicking(false); setChecked(null); setPicked(report); }
       else if (report.kind === 'pickCancelled') setPicking(false);
     });
   }, [api]);
@@ -150,7 +156,7 @@ export function useCodePreview(code: CodeState) {
     const now = live.current;
     if (!api?.previewSay || !now.project || !now.url) return 0;
     // A page loaded again starts with no errors; those it still has come back as it runs.
-    if (what === 'reload') setErrors([]);
+    if (what === 'reload') { setErrors([]); setChecked(null); }
     const done = await api.previewSay(now.project, what).catch(() => null);
     return done && !isNotesFailure(done) ? done.pages : 0;
   }, [api]);
@@ -183,6 +189,6 @@ export function useCodePreview(code: CodeState) {
     else setMessage('Open the preview first, then pick.');
   }, [open, picking, say]);
 
-  return { url, tab, screen, errors, clearErrors: () => setErrors([]), picking, picked, clearPicked: () => setPicked(null), message, open, reload: () => say('reload'), pick };
+  return { url, tab, screen, checked, clearChecked: () => setChecked(null), errors, clearErrors: () => setErrors([]), picking, picked, clearPicked: () => setPicked(null), message, open, reload: () => say('reload'), pick };
 }
 export type PreviewState = ReturnType<typeof useCodePreview>;

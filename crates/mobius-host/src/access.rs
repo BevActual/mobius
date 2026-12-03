@@ -55,8 +55,9 @@ pub fn rules(access: &Value) -> Value {
             "calendar" => &["calendar.suggest"],
             "mail" => &["mail.draft"],
             // Running the tests runs only the command the person chose; reading or stopping a running command
-            // changes nothing it did not already do. Starting one is process.exec, asked every time.
-            "code" => &["code.test", "code.output"],
+            // changes nothing it did not already do, nor does looking at the preview. Starting a command is
+            // process.exec, asked every time.
+            "code" => &["code.test", "code.output", "code.preview"],
             _ => &[],
         };
         for capability in suggest {
@@ -78,7 +79,7 @@ mod tests {
 
     #[test]
     fn each_level_becomes_the_rules_it_says() {
-        assert_eq!(rules(&mobius_store::preferences::app_access_default()), json!({ "rules": [{ "capability": "calendar.suggest", "effect": "allow" }, { "capability": "mail.draft", "effect": "allow" }, { "capability": "code.test", "effect": "allow" }, { "capability": "code.output", "effect": "allow" }] }));
+        assert_eq!(rules(&mobius_store::preferences::app_access_default()), json!({ "rules": [{ "capability": "calendar.suggest", "effect": "allow" }, { "capability": "mail.draft", "effect": "allow" }, { "capability": "code.test", "effect": "allow" }, { "capability": "code.output", "effect": "allow" }, { "capability": "code.preview", "effect": "allow" }] }));
         let r = rules(&json!({ "browser": "follow", "notes": "always", "tasks": "off" }));
         assert_eq!(r["rules"], json!([
             { "capability": "files.read", "resource": "notes/*", "effect": "ask" },
@@ -90,6 +91,7 @@ mod tests {
             { "capability": "mail.draft", "effect": "allow" },
             { "capability": "code.test", "effect": "allow" },
             { "capability": "code.output", "effect": "allow" },
+            { "capability": "code.preview", "effect": "allow" },
         ]));
         let off = rules(&json!({ "browser": "follow", "notes": "follow", "tasks": "follow", "calendar": "off" }));
         assert_eq!(off["rules"][0], json!({ "capability": "calendar.suggest", "effect": "deny" }));

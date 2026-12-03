@@ -206,6 +206,8 @@ export type CodePreviewReport = { project: string } & (
   | { kind: 'pick'; selector?: string; tag?: string; text?: string; html?: string; path?: string }
   | { kind: 'pickCancelled' }
   | { kind: 'loaded'; path?: string; title?: string }
+  /** Mobius looked at a page itself (`code.preview`): the preview's address, the page, and how many errors it saw. */
+  | { kind: 'checked'; url: string; page: string; errors: number }
 );
 export interface NotesFailure { ok: false; message: string; conflict?: boolean }
 /** `undo` is something put back from the review strip: open pages reload, as for the assistant, without new marks. */

@@ -39,6 +39,7 @@ schedules.list
 schedules.add
 code.test
 code.run
+code.preview
 code.commit
 code.push
 skills.list

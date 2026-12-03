@@ -124,6 +124,7 @@ export function describeAction(name: string, args: unknown): string | null {
     case 'code.test': return `run the tests of ${quote(s('project') || 'a project')}`;
     case 'code.run': return s('command') ? `run ${quote(s('command'), 60)} in ${quote(s('project') || 'a project')}` : 'run a command';
     case 'code.start': return s('command') ? `start ${quote(s('command'), 60)} in ${quote(s('project') || 'a project')} and keep it running` : 'start a command that keeps running';
+    case 'code.preview': return `look at ${s('page') ? quote(s('page')) : 'the page'} of ${quote(s('project') || 'a project')} in the preview`;
     case 'code.output': return 'read what a running command printed';
     case 'code.stop': return 'stop a running command';
     case 'code.commit': return s('message') ? `commit in ${quote(s('project') || 'a project')}: ${quote(s('message'), 60)}` : 'commit the changes';
