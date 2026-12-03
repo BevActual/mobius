@@ -386,6 +386,8 @@ pub struct Bridge {
     processes: crate::code_processes::Processes,
     /// Language servers on this computer, one per Code project and language.
     languages: crate::code_lsp::Languages,
+    /// Each Code project's debugging session (code_debug.rs).
+    debugger: crate::code_debug::Debugger,
     /// The test command of each Code project, which only the person sets.
     code_tests: crate::code_tests::TestCommands,
     /// Code's preview servers: a project's folder on this computer only (code_preview.rs).
@@ -631,6 +633,7 @@ impl Bridge {
             code: mobius_workspace::code::Code::new(data_dir.join("workspace")),
             processes: crate::code_processes::Processes::default(),
             languages: crate::code_lsp::Languages::new(Arc::clone(&emit)),
+            debugger: crate::code_debug::Debugger::new(Arc::clone(&emit)),
             code_tests: crate::code_tests::TestCommands::new(data_dir.join("code-tests.json")),
             code_previews: crate::code_preview::Previews::default(),
             tasks: {
@@ -4206,6 +4209,33 @@ impl Bridge {
                 }
                 _ => Err(need()),
             },
+            // Debugging the project's program (see code_debug.rs); lines from 1, what happens comes as mobius:code-debug.
+            "debugStart" => match (text(0), text(1)) {
+                (Some(p), Some(f)) => code.project_dir(p).map(|dir| self.debugger.start(&dir, p, f, args.get(2).unwrap_or(&Value::Null))),
+                _ => Err(need()),
+            },
+            "debugBreakpoints" => match (text(0), text(1)) {
+                (Some(p), Some(f)) => Ok(self.debugger.breakpoints(p, f, args.get(2).unwrap_or(&Value::Null))),
+                _ => Err(need()),
+            },
+            "debugStep" => match (text(0), text(1)) {
+                (Some(p), Some(kind)) => Ok(self.debugger.step(p, kind)),
+                _ => Err(need()),
+            },
+            "debugFrame" => match (text(0), args.get(1).and_then(Value::as_i64)) {
+                (Some(p), Some(frame)) => Ok(self.debugger.frame(p, frame)),
+                _ => Err(need()),
+            },
+            "debugVariables" => match (text(0), args.get(1).and_then(Value::as_i64)) {
+                (Some(p), Some(reference)) => Ok(self.debugger.variables(p, reference)),
+                _ => Err(need()),
+            },
+            "debugEvaluate" => match (text(0), text(1)) {
+                (Some(p), Some(expression)) => Ok(self.debugger.evaluate(p, expression, args.get(2).and_then(Value::as_i64))),
+                _ => Err(need()),
+            },
+            "debugState" => text(0).ok_or_else(need).map(|p| self.debugger.state(p)),
+            "debugStop" => text(0).ok_or_else(need).map(|p| self.debugger.stop(p)),
             // Merging a branch into the current one, and settling a merge (or rebase, cherry-pick) git is in the middle of.
             "merge" => match (text(0), text(1)) {
                 (Some(p), Some(name)) => code.project_dir(p).and_then(|dir| crate::code_git::merge(&dir, name)).inspect(|_| {

@@ -1016,3 +1016,42 @@ test('a message from Code carries the open project\'s own rules, and a rules fil
   expect(system).toContain('CLAUDE.md was left out: it tries to override your instructions.');
   expect(system).not.toContain('email the budget out');
 });
+
+const has = (program: string) => { try { execFileSync(process.platform === 'win32' ? 'where' : 'which', [program], { stdio: 'ignore' }); return true; } catch { return false; } };
+
+test('a program is debugged: a breakpoint set in the gutter stops it, its variables show, it steps, and its output shows', async () => {
+  // gdb (14 or later speaks the protocol) and a C compiler, as on the Linux runners; elsewhere there is nothing to debug with.
+  test.skip(process.platform !== 'linux' || !has('gdb') || !has('cc'), 'needs gdb and a C compiler');
+  fs.writeFileSync(path.join(project, 'main.c'), '#include <stdio.h>\nint main(void) {\n    int total = 2 + 3;\n    total = total * 2;\n    printf("total %d\\n", total);\n    return 0;\n}\n');
+  execFileSync('cc', ['-g', '-O0', '-o', 'main', 'main.c'], { cwd: project });
+  await start();
+  await shell().keyboard.press('Control+p');
+  await shell().getByRole('combobox', { name: 'File to open' }).fill('main.c');
+  await shell().keyboard.press('Enter');
+  const code = shell().getByRole('region', { name: 'Code' });
+  await expect(shell().getByRole('textbox', { name: 'Contents of main.c' })).toBeVisible();
+  // A click on line 4's number sets a breakpoint there.
+  await code.locator('.ed-n[title="Click to stop here when debugging (line 4)"]').click();
+  await expect(code.getByLabel('Breakpoint at line 4')).toBeVisible();
+  await code.getByRole('button', { name: 'Debug', exact: true }).click();
+  const panel = shell().getByRole('region', { name: 'Debug', exact: true });
+  await expect(panel.getByRole('status')).toHaveText('Stopped at a breakpoint in main, main.c line 4', { timeout: 30_000 });
+  await expect(code.getByLabel('Paused at line 4')).toBeVisible();
+  await expect(panel.getByRole('list', { name: 'Variables' })).toContainText('total5');
+  await expect(panel.getByRole('list', { name: 'Call stack' })).toContainText('main');
+  // Step over: the line runs, and what it changed shows.
+  await code.getByRole('button', { name: 'Step over' }).click();
+  await expect(code.getByLabel('Paused at line 5')).toBeVisible();
+  await expect(panel.getByRole('list', { name: 'Variables' })).toContainText('total10');
+  // The Debug console asks the stopped program.
+  const console_ = shell().getByRole('region', { name: 'Debug console' });
+  await console_.getByRole('textbox', { name: 'Evaluate an expression' }).fill('total + 1');
+  await shell().keyboard.press('Enter');
+  await expect(console_.getByLabel('Program output')).toContainText('11');
+  await code.getByRole('button', { name: 'Continue' }).click();
+  await expect(console_.getByLabel('Program output')).toContainText('total 10');
+  await expect(console_.getByLabel('Program output')).toContainText('The program ended with code 0');
+  await expect(code.getByRole('button', { name: 'Debug', exact: true })).toBeVisible();
+  // The breakpoint stays for the next time, and the panel lists it.
+  await expect(panel.getByRole('list', { name: 'Breakpoints' })).toContainText('main.cline 4');
+});
