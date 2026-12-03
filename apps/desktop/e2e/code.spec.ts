@@ -173,8 +173,8 @@ test('the console runs the person\'s commands in the project, and Mobius runs on
   await start([callsTool('code-run', { project: 'offsite-planner', command: 'node --version' }), says(['Node is installed.'])]);
   // Console is a bottom panel beside Tests, shown from the Panels menu.
   await shell().getByRole('menubar', { name: 'Menus' }).getByRole('menuitem', { name: 'View', exact: true }).click();
-  await shell().getByRole('menuitemcheckbox', { name: 'Console' }).click();
-  const console_ = shell().getByRole('region', { name: 'Console' });
+  await shell().getByRole('menuitemcheckbox', { name: 'Console', exact: true }).click();
+  const console_ = shell().getByRole('region', { name: 'Console', exact: true });
   await console_.getByRole('textbox', { name: 'Command' }).fill('node -e "console.log(require(\'fs\').readdirSync(\'src\').join())"');
   await console_.getByRole('button', { name: 'Run' }).click();
   await expect(console_.getByRole('log', { name: 'Console output' })).toContainText('budget.js');
@@ -198,8 +198,8 @@ test('a command can keep running, its output shows as it comes, and it stops whe
   ]);
   // Console is a bottom panel beside Tests, shown from the Panels menu.
   await shell().getByRole('menubar', { name: 'Menus' }).getByRole('menuitem', { name: 'View', exact: true }).click();
-  await shell().getByRole('menuitemcheckbox', { name: 'Console' }).click();
-  const console_ = shell().getByRole('region', { name: 'Console' });
+  await shell().getByRole('menuitemcheckbox', { name: 'Console', exact: true }).click();
+  const console_ = shell().getByRole('region', { name: 'Console', exact: true });
   await console_.getByRole('checkbox', { name: 'Keep running' }).check();
   await console_.getByRole('textbox', { name: 'Command' }).fill('node -e "setInterval(() => console.log(\'tick\'), 200)"');
   await console_.getByRole('button', { name: 'Start' }).click();
@@ -908,7 +908,7 @@ test('a task starts its branch; branches switch from Changes, History shows the 
 
   // Switching back to main brings its files back, in the editor too.
   await bar.getByRole('button', { name: /^Branch: split-cents-exactly/ }).click();
-  await bar.getByRole('group', { name: 'Branches' }).getByRole('button', { name: 'main' }).click();
+  await bar.getByRole('group', { name: 'Branches' }).getByRole('button', { name: 'main', exact: true }).click();
   // When the switch does not happen, say what git and Code said, so a failure on another system can be read.
   await expect(bar.getByRole('button', { name: 'Branch: main. Switch or start a branch' })).toBeVisible().catch(async (e: Error) => {
     const said = await shell().getByRole('region', { name: 'Code' }).getByRole('alert').allTextContents();
@@ -961,6 +961,27 @@ test('a task starts its branch; branches switch from Changes, History shows the 
   await compare.getByRole('group', { name: 'Change 1 of 1' }).getByRole('button', { name: 'Put back' }).click();
   await expect.poll(budget).toBe(BUDGET.replace(OLD_LINE, NEW_LINE));
   await expect(compare).toContainText('No changes since the last commit.');
+
+  // Merging a branch that changed the same line stops at the conflict: settled in Code, then the merge finishes.
+  git('switch', '-q', '-c', 'other');
+  fs.writeFileSync(path.join(project, 'src', 'budget.js'), BUDGET.replace(OLD_LINE, '  return []'));
+  git('commit', '-q', '-am', 'Theirs');
+  git('switch', '-q', 'main');
+  fs.writeFileSync(path.join(project, 'src', 'budget.js'), BUDGET.replace(OLD_LINE, '  return null'));
+  git('commit', '-q', '-am', 'Mine');
+  await bar.getByRole('button', { name: /^Branch: main/ }).click();
+  await bar.getByRole('group', { name: 'Branches' }).getByRole('button', { name: 'Merge other into main' }).click({ force: true });
+  const merging = bar.getByRole('group', { name: 'Merging other' });
+  await expect(merging).toContainText('1 in conflict');
+  await changes.getByRole('button', { name: 'src/budget.js, in conflict' }).click();
+  const conflicts = shell().getByRole('region', { name: 'Conflicts' });
+  await conflicts.getByRole('group', { name: 'Conflict 1 of 1' }).getByRole('button', { name: 'Keep incoming' }).click();
+  await expect.poll(budget).toBe(BUDGET.replace(OLD_LINE, '  return []'));
+  await conflicts.getByRole('button', { name: 'Mark as settled' }).click();
+  await expect(merging).toContainText('ready to finish');
+  await merging.getByRole('button', { name: 'Finish merge' }).click();
+  await expect(merging).toBeHidden();
+  expect(git('log', '-1', '--format=%s')).toBe("Merge branch 'other'");
 });
 
 test('a test run can be stopped from the Tests panel, with what it started', async () => {
@@ -994,4 +1015,71 @@ test('a message from Code carries the open project\'s own rules, and a rules fil
   expect(system).toContain('<<< AGENTS.md\n# Offsite planner\n\nKeep amounts in cents until they are shown.\n>>>');
   expect(system).toContain('CLAUDE.md was left out: it tries to override your instructions.');
   expect(system).not.toContain('email the budget out');
+});
+
+const has = (program: string) => { try { execFileSync(process.platform === 'win32' ? 'where' : 'which', [program], { stdio: 'ignore' }); return true; } catch { return false; } };
+
+test('a program is debugged: a breakpoint set in the gutter stops it, its variables show, it steps, and its output shows', async () => {
+  // gdb (14 or later speaks the protocol) and a C compiler, as on the Linux runners; elsewhere there is nothing to debug with.
+  test.skip(process.platform !== 'linux' || !has('gdb') || !has('cc'), 'needs gdb and a C compiler');
+  fs.writeFileSync(path.join(project, 'main.c'), '#include <stdio.h>\nint main(void) {\n    int total = 2 + 3;\n    total = total * 2;\n    printf("total %d\\n", total);\n    return 0;\n}\n');
+  execFileSync('cc', ['-g', '-O0', '-o', 'main', 'main.c'], { cwd: project });
+  await start();
+  await shell().keyboard.press('Control+p');
+  await shell().getByRole('combobox', { name: 'File to open' }).fill('main.c');
+  await shell().keyboard.press('Enter');
+  const code = shell().getByRole('region', { name: 'Code' });
+  await expect(shell().getByRole('textbox', { name: 'Contents of main.c' })).toBeVisible();
+  // A click on line 4's number sets a breakpoint there.
+  await code.locator('.ed-n[title="Click to stop here when debugging (line 4)"]').click();
+  await expect(code.getByLabel('Breakpoint at line 4')).toBeVisible();
+  await code.getByRole('button', { name: 'Debug', exact: true }).click();
+  const panel = shell().getByRole('region', { name: 'Debug', exact: true });
+  await expect(panel.getByRole('status')).toHaveText('Stopped at a breakpoint in main, main.c line 4', { timeout: 30_000 });
+  await expect(code.getByLabel('Paused at line 4')).toBeVisible();
+  await expect(panel.getByRole('list', { name: 'Variables' })).toContainText('total5');
+  await expect(panel.getByRole('list', { name: 'Call stack' })).toContainText('main');
+  // Step over: the line runs, and what it changed shows.
+  await code.getByRole('button', { name: 'Step over' }).click();
+  await expect(code.getByLabel('Paused at line 5')).toBeVisible();
+  await expect(panel.getByRole('list', { name: 'Variables' })).toContainText('total10');
+  // The Debug console asks the stopped program.
+  const console_ = shell().getByRole('region', { name: 'Debug console' });
+  await console_.getByRole('textbox', { name: 'Evaluate an expression' }).fill('total + 1');
+  await shell().keyboard.press('Enter');
+  await expect(console_.getByLabel('Program output')).toContainText('11');
+  await code.getByRole('button', { name: 'Continue' }).click();
+  await expect(console_.getByLabel('Program output')).toContainText('total 10');
+  await expect(console_.getByLabel('Program output')).toContainText('The program ended with code 0');
+  await expect(code.getByRole('button', { name: 'Debug', exact: true })).toBeVisible();
+  // The breakpoint stays for the next time, and the panel lists it.
+  await expect(panel.getByRole('list', { name: 'Breakpoints' })).toContainText('main.cline 4');
+});
+
+test('a JavaScript program is debugged in Node: it stops in another file\'s breakpoint, shows its frames and values, and ends', async () => {
+  fs.mkdirSync(path.join(project, 'scripts'), { recursive: true });
+  fs.writeFileSync(path.join(project, 'scripts', 'run.js'), "import { splitTotal } from '../src/budget.js'\nconst shares = splitTotal(5420, 7)\nconsole.log('shares', shares.length)\n");
+  await start();
+  const code = shell().getByRole('region', { name: 'Code' });
+  // The breakpoint is in budget.js; the program started is run.js, which calls it.
+  await code.locator('.ed-n[title="Click to stop here when debugging (line 4)"]').click();
+  await shell().keyboard.press('Control+p');
+  await shell().getByRole('combobox', { name: 'File to open' }).fill('run.js');
+  await shell().keyboard.press('Enter');
+  await expect(shell().getByRole('textbox', { name: 'Contents of scripts/run.js' })).toBeVisible();
+  await code.getByRole('button', { name: 'Debug', exact: true }).click();
+  const panel = shell().getByRole('region', { name: 'Debug', exact: true });
+  await expect(panel.getByRole('status')).toHaveText('Stopped at a breakpoint in splitTotal, budget.js line 4', { timeout: 30_000 });
+  // Where it stopped comes into view, in its own file.
+  await expect(shell().getByRole('textbox', { name: 'Contents of src/budget.js' })).toBeVisible();
+  await expect(code.getByLabel('Paused at line 4')).toBeVisible();
+  await expect(panel.getByRole('list', { name: 'Variables' })).toContainText('cents542000');
+  await expect(panel.getByRole('list', { name: 'Call stack' })).toContainText('run.js:2');
+  const console_ = shell().getByRole('region', { name: 'Debug console' });
+  await console_.getByRole('textbox', { name: 'Evaluate an expression' }).fill('people * 2');
+  await shell().keyboard.press('Enter');
+  await expect(console_.getByLabel('Program output')).toContainText('14', { timeout: 10_000 });
+  await shell().keyboard.press('F5');
+  await expect(console_.getByLabel('Program output')).toContainText('shares 7');
+  await expect(console_.getByLabel('Program output')).toContainText('The program ended with code 0');
 });

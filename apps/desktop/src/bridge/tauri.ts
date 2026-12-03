@@ -1,6 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import type { ClipboardEntry, CodePreviewReport, DeviceSoundStatus, DeviceVoiceStatus, PluginWindowNote, LauncherAnswer, MeetingEvent, MailFollowUp, SystemApp, SystemCommand, SystemFile, UpdateInfo, WindowState } from '@mobius/shared';
+import type { ClipboardEntry, CodePreviewReport, CodeDebugEvent, DeviceSoundStatus, DeviceVoiceStatus, PluginWindowNote, LauncherAnswer, MeetingEvent, MailFollowUp, SystemApp, SystemCommand, SystemFile, UpdateInfo, WindowState } from '@mobius/shared';
 import { parseLauncherAnswer } from '@mobius/shared';
 import { toListeningWav } from './wav';
 import { coalesced } from './coalesce';
@@ -485,6 +485,17 @@ export function createTauriBridge(): MobiusBridge {
       bringInRepo: (repo, ref, folder) => call('skills', 'bringInRepo', [repo, ref, folder], () => ({ ok: false as const, message: 'Skills is not available.' })),
       onChanged: (listener) => on<{ name: string | null; by: string }>('mobius:skills-changed', listener),
     },
+    paint: {
+      list: () => call('paint', 'list', [], () => []),
+      freshName: (name) => call('paint', 'freshName', [name], () => ({ ok: false as const, message: 'Paint is not available.' })),
+      read: (name) => call('paint', 'read', [name], () => ({ ok: false as const, message: 'Paint is not available.' })),
+      thumbnail: (name) => call('paint', 'thumbnail', [name], () => ({ ok: false as const, message: 'Paint is not available.' })),
+      save: (name, doc, base) => call('paint', 'save', [name, doc, base], () => ({ ok: false as const, message: 'Paint is not available.' })),
+      rename: (name, to) => call('paint', 'rename', [name, to], () => ({ ok: false as const, message: 'Paint is not available.' })),
+      delete: (name) => call('paint', 'delete', [name], () => ({ ok: false as const, message: 'Paint is not available.' })),
+      recover: (name) => call('paint', 'recover', [name], () => ({ ok: false as const, message: 'Paint is not available.' })),
+      export: (file, data) => call('paint', 'export', [file, data], () => ({ ok: false as const, message: 'Paint is not available.' })),
+    },
     photos: {
       albums: () => call('photos', 'albums', [], () => []),
       createAlbum: (name) => call('photos', 'createAlbum', [name], () => ({ ok: false as const, message: 'Photo is not available.' })),
@@ -538,6 +549,20 @@ export function createTauriBridge(): MobiusBridge {
       history: (project) => call('code', 'history', [project], () => ({ repo: false as const })),
       showCommit: (project, id) => call('code', 'showCommit', [project, id], () => ({ ok: false as const, message: 'Code is not available.' })),
       discard: (project, path) => call('code', 'discard', [project, path], () => ({ ok: false as const, message: 'Code is not available.' })),
+      search: (project, query) => call('code', 'search', [project, query], () => ({ ok: false as const, message: 'Code is not available.' })),
+      replace: (project, query, replacement, files) => call('code', 'replace', [project, query, replacement, files ?? null], () => ({ ok: false as const, message: 'Code is not available.' })),
+      debugStart: (project, path, breakpoints) => call('code', 'debugStart', [project, path, breakpoints], () => ({ ok: false as const, message: 'Code is not available.' })),
+      debugBreakpoints: (project, path, lines) => call('code', 'debugBreakpoints', [project, path, lines], () => ({ ok: false as const, message: 'Code is not available.' })),
+      debugStep: (project, step) => call('code', 'debugStep', [project, step], () => ({ ok: false as const, message: 'Code is not available.' })),
+      debugFrame: (project, frame) => call('code', 'debugFrame', [project, frame], () => ({ ok: false as const, message: 'Code is not available.' })),
+      debugVariables: (project, ref) => call('code', 'debugVariables', [project, ref], () => ({ ok: false as const, message: 'Code is not available.' })),
+      debugEvaluate: (project, expression, frame) => call('code', 'debugEvaluate', [project, expression, frame ?? null], () => ({ ok: false as const, message: 'Code is not available.' })),
+      debugState: (project) => call('code', 'debugState', [project], () => ({ running: false as const })),
+      debugStop: (project) => call('code', 'debugStop', [project], () => ({ ok: true as const })),
+      onDebug: (listener) => on<CodeDebugEvent>('mobius:code-debug', listener),
+      merge: (project, branch) => call('code', 'merge', [project, branch], () => ({ ok: false as const, message: 'Code is not available.' })),
+      mergeFinish: (project) => call('code', 'mergeFinish', [project], () => ({ ok: false as const, message: 'Code is not available.' })),
+      mergeAbort: (project) => call('code', 'mergeAbort', [project], () => ({ ok: false as const, message: 'Code is not available.' })),
       stage: (project, paths) => call('code', 'stage', [project, paths], () => ({ ok: false as const, message: 'Code is not available.' })),
       unstage: (project, paths) => call('code', 'unstage', [project, paths], () => ({ ok: false as const, message: 'Code is not available.' })),
       processes: (project) => call('code', 'processes', [project], () => []),

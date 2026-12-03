@@ -858,6 +858,27 @@ export const barBeats = (s: { signature?: Signature } | null | undefined): numbe
 export const DRUMS: { pitch: number; name: string }[] = [
   { pitch: 46, name: 'Open hat' }, { pitch: 42, name: 'Closed hat' }, { pitch: 45, name: 'Tom' }, { pitch: 39, name: 'Clap' }, { pitch: 38, name: 'Snare' }, { pitch: 36, name: 'Kick' },
 ];
+/**
+ * The kit's sixteen pads, as Live 12's Drum Rack shows a bank of sixteen (25.6): General MIDI's drums from the kick on
+ * 36 to the ride on 51, low to high. The kit plays each (crates/mobius-audio/src/drum.rs); a pad can play a sample or a
+ * Drum Synth instead. `DRUMS` are the six the editor always shows.
+ */
+export const PADS: { pitch: number; name: string }[] = [
+  { pitch: 36, name: 'Kick' }, { pitch: 37, name: 'Rim' }, { pitch: 38, name: 'Snare' }, { pitch: 39, name: 'Clap' },
+  { pitch: 40, name: 'Snare 2' }, { pitch: 41, name: 'Floor tom' }, { pitch: 42, name: 'Closed hat' }, { pitch: 43, name: 'Low tom' },
+  { pitch: 44, name: 'Pedal hat' }, { pitch: 45, name: 'Tom' }, { pitch: 46, name: 'Open hat' }, { pitch: 47, name: 'Mid tom' },
+  { pitch: 48, name: 'High tom' }, { pitch: 49, name: 'Crash' }, { pitch: 50, name: 'Top tom' }, { pitch: 51, name: 'Ride' },
+];
+/** A drum's name by its pitch: its pad's, or the note's. */
+export const drumName = (pitch: number): string => PADS.find((d) => d.pitch === pitch)?.name ?? noteName(pitch);
+/**
+ * The drums a drums track's editor shows, top to bottom: the six always there, and any other pad that has notes in
+ * `notes` or a sound or settings of its own (Live 12's Fold, 13.4, keeps the rows in use).
+ */
+export function drumRows(t: Pick<Track, 'pads'> | null | undefined, notes: readonly { pitch: number }[]): { pitch: number; name: string }[] {
+  const used = new Set([...DRUMS.map((d) => d.pitch), ...notes.map((n) => n.pitch), ...Object.keys(t?.pads ?? {}).map(Number)]);
+  return PADS.filter((d) => used.has(d.pitch)).reverse();
+}
 export const KEYS = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'].flatMap((n) => [`${n} major`, `${n} minor`]);
 
 /** Each setting's range, so a value from a file (or Mobius) is kept to what the panel can show. */
@@ -884,7 +905,7 @@ export const kitOf = (t: Track): KitSound | null => (t.instrument === 'drums' ? 
  * One drum's own settings on top of the kit: `tune` in semitones (-12 to 12), `decay` as a multiple (0.25 to 4),
  * `level` (0 to 1) and `pan` (-1 left to 1 right). Kept per drum pitch in `pads`; a drum at its defaults is left out.
  */
-export interface DrumPad { tune: number; decay: number; level: number; pan: number; /** A sample the pad plays in place of its drum (Live 12, 25.6.1), at its own pitch moved by the kit's and pad's tune. */ sample?: SamplerSound; /** A Drum Synth it plays in place of its kit drum (Live 12, 33.1). */ synth?: DrumSynth; /** Its choke group, 1 to 16 (Live 12, 25.6): playing it silences the others in the group. */ choke?: number }
+export interface DrumPad { tune: number; decay: number; level: number; pan: number; /** A sample the pad plays in place of its drum (Live 12, 25.6.1), at its own pitch moved by the kit's and pad's tune. */ sample?: SamplerSound; /** A Drum Synth it plays in place of its kit drum (Live 12, 33.1). */ synth?: DrumSynth; /** Its choke group, 1 to 16 (Live 12, 25.6): playing it silences the others in the group. */ choke?: number; /** Its own effects (Live 12, 25.6: each pad holds a chain), before the track's; no stacks among them. */ fx?: Effect[] }
 /** The Drum Synths (Live 12 manual, 33.1.1 to 33.1.8; crates/mobius-audio/src/ds.rs). */
 export const DS_TYPES = ['kick', 'snare', 'clap', 'hat', 'tom', 'cymbal', 'fm', 'clang'] as const;
 export type DsType = (typeof DS_TYPES)[number];
@@ -936,7 +957,7 @@ export function readDrumSynth(v: unknown): DrumSynth | null {
 }
 export const MAX_CHOKE = 16;
 /** A pad's settings that are numbers. */
-export type PadSetting = Exclude<keyof DrumPad, 'sample' | 'synth' | 'choke'>;
+export type PadSetting = Exclude<keyof DrumPad, 'sample' | 'synth' | 'choke' | 'fx'>;
 export const PAD_RANGE: Record<PadSetting, { lo: number; hi: number }> = { tune: { lo: -12, hi: 12 }, decay: { lo: 0.25, hi: 4 }, level: { lo: 0, hi: 1 }, pan: { lo: -1, hi: 1 } };
 export const PAD_DEFAULTS: DrumPad = { tune: 0, decay: 1, level: 1, pan: 0 };
 /** A drum's own settings, or its defaults. */
@@ -1098,7 +1119,7 @@ export function parseSong(text: string): { song: Song } | { error: string } {
     }
     if (track.instrument === 'drums' && to.pads && typeof to.pads === 'object') {
       const pads: Record<number, DrumPad> = {};
-      for (const d of DRUMS) {
+      for (const d of PADS) {
         const po = (to.pads as Record<string, unknown>)[String(d.pitch)];
         if (!po || typeof po !== 'object') continue;
         const o = po as Record<string, unknown>;
@@ -1108,6 +1129,8 @@ export function parseSong(text: string): { song: Song } | { error: string } {
         const synth = readDrumSynth(o.synth);
         if (synth) pad.synth = synth;
         if (typeof o.choke === 'number' && Number.isInteger(o.choke) && o.choke >= 1 && o.choke <= MAX_CHOKE) pad.choke = o.choke;
+        const padFx = readFx(o.fx, `Track “${track.name}”, ${d.name} pad`, (why) => { refused ??= why; }, true);
+        if (padFx.length > 0) pad.fx = padFx;
         pads[d.pitch] = pad;
       }
       if (Object.keys(pads).length > 0) track.pads = pads;
@@ -1351,7 +1374,7 @@ export function writeSong(song: Song): string {
     if (t.frozen) head.frozen = t.frozen;
     if (t.kit && t.instrument === 'drums') head.kit = t.kit;
     if (t.pads && t.instrument === 'drums') {
-      const pads = Object.fromEntries(Object.entries(t.pads).filter(([, p]) => p.sample || p.synth || p.choke || (Object.keys(PAD_RANGE) as PadSetting[]).some((k) => p[k] !== PAD_DEFAULTS[k])));
+      const pads = Object.fromEntries(Object.entries(t.pads).filter(([, p]) => p.sample || p.synth || p.choke || p.fx?.length || (Object.keys(PAD_RANGE) as PadSetting[]).some((k) => p[k] !== PAD_DEFAULTS[k])));
       if (Object.keys(pads).length > 0) head.pads = pads;
     }
     if (t.fx && t.fx.length > 0) head.fx = t.fx;
