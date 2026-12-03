@@ -927,6 +927,10 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
   // Show original: held from the toolbar or with M; it lets go on blur and when the window hides, so it never sticks.
   const hold = useHold('m', true, HOLD_ALSO);
   const before = hold.held;
+  // Compare (Y, as Lightroom's Before/After): the photo before its adjustments on the left of a line, after on the right.
+  const [comparing, setComparing] = useState(false);
+  const [split, setSplit] = useState(0.5);
+  const beforeCanvas = useRef<HTMLCanvasElement>(null);
   const [busy, setBusy] = useState('');
   // The toolbar's Adjust, Filters and Crop bring the right panel's Adjust tab forward, opening the panel if it is shut.
   const showPanel = useShowPanelTab();
@@ -996,6 +1000,13 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
       target.width = c.width;
       target.height = c.height;
       target.getContext('2d')!.drawImage(c, 0, 0);
+      // The before side: the same crop, turn and spots, with no adjustments or placed pictures.
+      const was = beforeCanvas.current;
+      if (was && comparing && !before && !cropping) {
+        const b = render(img, PREVIEW_MAX, { ...edits, adjustments: [], images: [] }, false);
+        was.width = b.width; was.height = b.height;
+        was.getContext('2d')!.drawImage(b, 0, 0);
+      }
       // Clipping warnings: what is blown to white or crushed to black, shown over the picture.
       const over = clipCanvas.current;
       if (over && clip && !cropping) {
@@ -1017,7 +1028,7 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
       }
     });
     return () => cancelAnimationFrame(id);
-  }, [img, edits, before, cropping, placed, clip]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [img, edits, before, cropping, placed, clip, comparing]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The filters, each shown on a small copy of the photo as it is now.
   useEffect(() => {
@@ -1485,6 +1496,7 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
     else if (e.key === 'ArrowRight') { e.preventDefault(); go(1); }
     else if (e.key === 'z' || e.key === 'Z') setZoomed((z) => !z);
     else if ((e.key === 'j' || e.key === 'J') && !e.repeat) setClip((on) => !on);
+    else if ((e.key === 'y' || e.key === 'Y') && !e.repeat) setComparing((on) => !on);
   };
   useEffect(() => {
     const down = (e: KeyboardEvent) => keys.current(e, true);
@@ -1558,6 +1570,9 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
         <span className="photo-tb-spacer" aria-hidden="true" />
         {/* Holding M still shows the original when this button has moved into the ⋯ menu, where a row cannot be held. */}
         <ToolbarItem priority="low" menu={[]}><HoldButton hold={hold} /></ToolbarItem>
+        <ToolbarItem priority="low" menu={[{ label: comparing ? 'Stop comparing' : 'Compare before and after', keys: 'Y', run: () => setComparing((c) => !c) }]}>
+          <button type="button" className="strip-btn photo-tb" aria-pressed={comparing} aria-label="Compare before and after" title="Compare before and after (Y)" onClick={() => setComparing((c) => !c)}><Icon d="M10 3v14M4.5 5.5h11v9h-11z" /></button>
+        </ToolbarItem>
         <ToolbarItem priority="low" menu={[
           { label: 'Copy edits', keys: 'Ctrl+Shift+C', run: () => copyNow(copyParts()) },
           { label: 'Paste edits', keys: 'Ctrl+Shift+V', disabled: !photos.copied, run: () => pasteNow() },
@@ -1604,6 +1619,28 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
                 style={{ left: `${(pick.x - pickBox.w / 2) * 100}%`, top: `${(pick.y - pickBox.h / 2) * 100}%`, width: `${pickBox.w * 100}%`, height: `${pickBox.h * 100}%`, transform: pick.turn ? `rotate(${pick.turn}deg)` : undefined }}
                 onPointerDown={placeDown('move')} onPointerMove={placeMove} onPointerUp={placeUp} onPointerCancel={placeUp} onKeyDown={nudgePicture}>
                 <span className="photo-crop-handle" data-h="se" aria-hidden="true" onPointerDown={placeDown('size')} onPointerMove={placeMove} onPointerUp={placeUp} onPointerCancel={placeUp} />
+              </div>
+            )}
+            {comparing && !before && !cropping && (
+              <div className="photo-compare" style={{ ['--split' as string]: `${split * 100}%` }}>
+                <canvas ref={beforeCanvas} className="photo-compare-before" role="img" aria-label="The photo before adjustments" />
+                <span className="photo-compare-tag" data-side="before" aria-hidden="true">Before</span>
+                <span className="photo-compare-tag" data-side="after" aria-hidden="true">After</span>
+                <span className="photo-compare-line" role="slider" tabIndex={0} aria-label="Compare line" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(split * 100)}
+                  onPointerDown={(e) => { if (e.button !== 0) return; e.preventDefault(); e.stopPropagation(); e.currentTarget.setPointerCapture(e.pointerId); }}
+                  onPointerMove={(e) => {
+                    if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
+                    const b = e.currentTarget.parentElement!.getBoundingClientRect();
+                    setSplit(Math.min(1, Math.max(0, (e.clientX - b.left) / b.width)));
+                  }}
+                  onDoubleClick={(e) => { e.stopPropagation(); setSplit(0.5); }}
+                  onKeyDown={(e) => {
+                    const by = e.shiftKey ? 0.1 : 0.02;
+                    const d = e.key === 'ArrowLeft' ? -by : e.key === 'ArrowRight' ? by : null;
+                    if (d === null) return;
+                    e.preventDefault(); e.stopPropagation();
+                    setSplit((v) => Math.min(1, Math.max(0, Math.round((v + d) * 100) / 100)));
+                  }} />
               </div>
             )}
             {clip && !cropping && <canvas ref={clipCanvas} className="photo-clip" aria-hidden="true" />}
