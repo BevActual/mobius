@@ -77,6 +77,11 @@ Your pictures, with edits you can always take back.
   **Export**. The picture's name, size and edits show along the foot of the page.
 - **Recently Deleted** keeps deleted photos, with their edits, until you empty it; right-click one to put it back in
   its album. Deleting an album moves its photos there.
+- **Crop** also has **Lens corrections** and **Transform**, as Lightroom's panels of those names: **Distortion**
+  straightens lines a lens bowed (positive for barrel, negative for pincushion), **Vignetting** brightens corners the lens
+  left dark (its **Midpoint** says how far in it starts), and **Vertical** and **Horizontal** straighten lines that lean
+  because the camera was tilted, such as a building's sides. The picture is enlarged just enough that no empty edge shows;
+  **Reset lens** takes them all away.
 - **Snapshots**, a tab beside Adjust, keeps the photo's look under a name to come back to, as Lightroom's Snapshots
   panel: **Take a snapshot** (there or in the **Photo** menu) and name it, try something else, then click the snapshot to
   put that look back (Undo takes it away again). The one the photo shows now is marked; double-click to rename one, or
