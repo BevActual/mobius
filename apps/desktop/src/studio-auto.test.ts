@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { stackTargets, autoChoices, envelopeChoices, setEnvelope, setUnlinked, fromLane, laneEmpty, override, overrideEffect, reEnable, setAuto, toLane } from './studio-auto';
+import { stackTargets, autoChoices, envelopeChoices, setEnvelope, setUnlinked, fromLane, laneEmpty, override, overrideEffect, reEnable, setAuto, toLane, movedSettings } from './studio-auto';
 import { newEffect, newStack, type Track } from './song-format';
 
 const track = (more: Partial<Track> = {}): Track => ({ id: 'a', name: 'A', instrument: 'pad', volume: 0.8, pan: 0.5, muted: false, solo: false, color: 'blue', clips: [], ...more } as Track);
@@ -68,5 +68,22 @@ describe('a track automation lane', () => {
     expect(names).toContain('Stack Chain 1 Delay Mix');
     expect(names).toContain('Stack Air Reverb Mix');
     expect(stackTargets(stack).map((t) => t.target)).toEqual(['fx:fx1-1:time', 'fx:fx1-1:feedback', 'fx:fx1-1:mix', 'fx:fx1-2:mix']);
+  });
+});
+
+describe('movedSettings', () => {
+  it('names what moves each setting: automation, overridden automation, clip envelopes, then modulators', () => {
+    const t = track({
+      auto: { volume: [{ beat: 0, value: 0.5 }], 'fx:d1:mix': [{ beat: 0, value: 0.2 }], pan: [] },
+      autoOff: ['fx:d1:mix'],
+      slots: [{ name: 'A', bars: 1, notes: [], envelopes: { 'fx:d1:feedback': [{ beat: 0, value: 0.3 }] } }, null],
+      mods: [{ kind: 'lfo', target: 'fx:d1:time', amount: 0.1 }, { kind: 'lfo', target: 'volume', amount: 0.1 }, { kind: 'lfo', target: 'pan', amount: 0.1, on: false }],
+    });
+    const moved = movedSettings(t);
+    expect(moved.get('volume')).toBe('automation');
+    expect(moved.get('fx:d1:mix')).toBe('overridden');
+    expect(moved.get('fx:d1:feedback')).toBe('automation');
+    expect(moved.get('fx:d1:time')).toBe('modulator');
+    expect(moved.has('pan')).toBe(false);
   });
 });
