@@ -276,6 +276,10 @@ A code editor for projects in your workspace.
   show as you type or with Ctrl+Space, resting the pointer on a word shows what it is, F12 or Ctrl+click goes to its
   definition, F2 renames it everywhere, and Shift+Alt+F formats (**Format on save** is a switch in the status line). A
   server that is missing or would not start says so in the status line, with Retry.
+- **Formatting** uses the project's own formatter when it has one, with the project's settings: Prettier installed in
+  the project (`npm i -D prettier`) for JavaScript, TypeScript, CSS, HTML, JSON, Markdown and YAML, and Ruff or Black
+  (in the project's `.venv` or on your path) for Python. It works without a language server. Otherwise the language
+  server formats.
 - **Run buttons** sit beside each test and group of tests in a test file (Vitest, Jest, cargo, pytest and go test).
   One saves the file, runs your test command narrowed to that test, and turns green or red with how it went. Your
   chosen command stays as it is; a runner Code does not know runs the whole command. **Stop** on the Tests panel, or the
