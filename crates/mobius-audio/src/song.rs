@@ -714,7 +714,7 @@ const fn one() -> f64 {
 }
 
 /// A note, in beats from the song's start.
-#[derive(Debug, Clone, Copy, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 pub struct Note {
     pub pitch: u8,
     pub start: f64,
@@ -729,6 +729,39 @@ pub struct Note {
     /// For one of a note's repeats: where the note it came from starts, so all of them share one roll of its chance.
     #[serde(skip)]
     pub from: Option<f64>,
+    /// How it moves while it sounds (MPE, Live 12's Note Expression): its own pitch bend, slide and pressure.
+    #[serde(flatten)]
+    pub expression: Expression,
+}
+
+/// A note's own expression (Live 12 manual, "MPE" and Note Expression), each a line in beats from the note's start:
+/// `bend` in semitones (-48 to 48) moves its pitch, `slide` (0 to 1, MPE's Y) opens its filter, `pressure` (0 to 1)
+/// makes it louder as it is pressed. Shared, so copying a note to play it copies no points.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct Expression {
+    #[serde(default, deserialize_with = "shared_points")]
+    pub bend: Option<std::sync::Arc<[AutoPoint]>>,
+    #[serde(default, deserialize_with = "shared_points")]
+    pub slide: Option<std::sync::Arc<[AutoPoint]>>,
+    #[serde(default, deserialize_with = "shared_points")]
+    pub pressure: Option<std::sync::Arc<[AutoPoint]>>,
+}
+
+impl Expression {
+    /// Whether it has any line at all.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.bend.is_none() && self.slide.is_none() && self.pressure.is_none()
+    }
+}
+
+/// Up to 64 points, sorted by beat; none when there are none.
+fn shared_points<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<std::sync::Arc<[AutoPoint]>>, D::Error> {
+    let mut points: Vec<AutoPoint> = Vec::deserialize(d)?;
+    points.retain(|p| p.beat.is_finite() && p.value.is_finite());
+    points.truncate(64);
+    points.sort_by(|a, b| a.beat.total_cmp(&b.beat));
+    Ok((!points.is_empty()).then(|| points.into()))
 }
 
 /// The most times a note repeats.
@@ -739,7 +772,7 @@ impl Note {
     pub fn repeats(&self) -> impl Iterator<Item = Note> + '_ {
         let times = self.repeat.clamp(1, MAX_REPEAT);
         let part = self.length / f64::from(times);
-        (0..times).map(move |k| if times == 1 { *self } else { Note { start: self.start + part * f64::from(k), length: part, repeat: 1, from: Some(self.from.unwrap_or(self.start)), ..*self } })
+        (0..times).map(move |k| if times == 1 { self.clone() } else { Note { start: self.start + part * f64::from(k), length: part, repeat: 1, from: Some(self.from.unwrap_or(self.start)), ..self.clone() } })
     }
 
     /// Whether it plays when it comes round at `beat` on the track whose dice are `dice`: always at full chance, else
@@ -884,7 +917,7 @@ impl Song {
     /// round a clip's loop), or a version 1 track's notes as they are.
     #[must_use]
     pub fn notes_of(track: &Track) -> Vec<Note> {
-        let mut out: Vec<Note> = track.notes.iter().filter(|n| n.length > 0.0).copied().collect();
+        let mut out: Vec<Note> = track.notes.iter().filter(|n| n.length > 0.0).cloned().collect();
         for clip in track.clips.iter().filter(|c| !c.muted && c.length > 0.0) {
             let (from, to) = match clip.cycle {
                 Some(c) if c.end > c.start => (c.start, c.end),
@@ -903,7 +936,7 @@ impl Song {
                     }
                     let at = clip.start + played + (n.start - own);
                     let length = n.length.min(clip.start + played + span - at);
-                    out.push(Note { start: at, length, ..*n });
+                    out.push(Note { start: at, length, ..n.clone() });
                 }
                 played += span;
                 own = if looped { from } else { own + span };

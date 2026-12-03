@@ -314,6 +314,11 @@ impl Wavetable {
     }
 
     /// The next sample, about -1 to 1.
+    /// Moves its pitch (a note's own bend): the frequency every oscillator is tuned from.
+    pub fn set_base(&mut self, base: f64) {
+        self.base = base;
+    }
+
     pub fn sample(&mut self) -> f64 {
         let s = self.sound;
         let dt = 1.0 / self.rate;

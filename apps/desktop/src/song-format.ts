@@ -109,7 +109,12 @@ export function readWavetable(v: unknown): WavetableSound {
   return out;
 }
 export const INSTRUMENT_NAMES: Record<Instrument, string> = { piano: 'Piano', bass: 'Bass', pad: 'Pad', lead: 'Lead', drums: 'Drums', string: 'String', mallet: 'Mallet', electric: 'Electric', wavetable: 'Wavetable', device: 'Instrument Device' };
-export interface SongNote { pitch: number; start: number; length: number; velocity: number; /** The chance it plays each time it comes round, 0 to 1 (Live 12's note Chance); left out, always. */ chance?: number; /** How many times it plays, evenly over its length (Live 13's step Repeat), 2 to 8; left out, once. */ repeat?: number; /** The word it is sung to (Sing, studio-sing.ts), up to 40 letters; `-` holds the word before. Left out, none. */ word?: string }
+export interface SongNote { pitch: number; start: number; length: number; velocity: number; /** The chance it plays each time it comes round, 0 to 1 (Live 12's note Chance); left out, always. */ chance?: number; /** How many times it plays, evenly over its length (Live 13's step Repeat), 2 to 8; left out, once. */ repeat?: number; /** The word it is sung to (Sing, studio-sing.ts), up to 40 letters; `-` holds the word before. Left out, none. */ word?: string; /** Its own pitch bend (MPE, Live 12's Note Expression), in semitones (-48 to 48), along beats from its start. */ bend?: AutoPoint[]; /** Its own slide (MPE's Y), 0 to 1 from its start: above the middle opens its filter, below closes it. */ slide?: AutoPoint[]; /** Its own pressure, 0 to 1 from its start: it swells from 30% of its level at none to all of it. */ pressure?: AutoPoint[] }
+/** A note's expression lines (MPE), each with what its values may be. */
+export const EXPRESSIONS = { bend: { lo: -48, hi: 48 }, slide: { lo: 0, hi: 1 }, pressure: { lo: 0, hi: 1 } } as const;
+export type ExpressionName = keyof typeof EXPRESSIONS;
+/** The most points one expression line holds. */
+export const MAX_EXPRESSION_POINTS = 64;
 /** A Session clip's follow actions (Live 12 manual, 16.7): A or B by `chance` (A's, 0 to 1), after `time` beats or, left out, after the clip `times` over (linked); Jump goes to slot `jump`. */
 export interface Follow { a: FollowAction; b: FollowAction; chance: number; time?: number; times?: number; jump?: number }
 export const FOLLOW_ACTIONS = ['none', 'stop', 'again', 'previous', 'next', 'first', 'last', 'any', 'other', 'jump'] as const;
@@ -134,8 +139,13 @@ export const MAX_REPEAT = 8;
 /** A note's word as kept: one word, no spaces, at most 40 letters. */
 export const noteWord = (w: string): string => (w.trim().split(/\s+/)[0] ?? '').slice(0, 40);
 /** A note's chance and repeat from a file, kept only when they change how it plays. */
-export function noteExtras(v: Record<string, unknown>): Pick<SongNote, 'chance' | 'repeat' | 'word'> {
-  const out: Pick<SongNote, 'chance' | 'repeat' | 'word'> = {};
+export function noteExtras(v: Record<string, unknown>): Pick<SongNote, 'chance' | 'repeat' | 'word' | ExpressionName> {
+  const out: Pick<SongNote, 'chance' | 'repeat' | 'word' | ExpressionName> = {};
+  const length = typeof v.length === 'number' && Number.isFinite(v.length) ? Math.max(0, v.length) : 64;
+  for (const k of Object.keys(EXPRESSIONS) as ExpressionName[]) {
+    const points = readAuto(v[k], length, EXPRESSIONS[k]).slice(0, MAX_EXPRESSION_POINTS);
+    if (points.length > 0) out[k] = points;
+  }
   const word = typeof v.word === 'string' ? noteWord(v.word) : '';
   if (word) out.word = word;
   if (typeof v.chance === 'number' && Number.isFinite(v.chance) && v.chance < 1) out.chance = Math.round(Math.max(0, v.chance) * 100) / 100;

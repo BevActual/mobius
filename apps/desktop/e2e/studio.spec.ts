@@ -2873,6 +2873,32 @@ test('automation draws a volume or pan line under a track with points, kept in t
   await expect(lane).toHaveCount(0);
 });
 
+test('a picked note has its own pitch bend, slide and pressure, drawn under the roll (Live 12’s Note Expression, MPE)', async () => {
+  await start();
+  await openNotes('Keys');
+  const roll = shell().getByRole('grid', { name: 'Notes of Keys' });
+  // Off until asked for, so the roll keeps its height; then it waits for one note.
+  await shell().getByRole('button', { name: 'Expression', exact: true }).click();
+  await expect(shell().getByRole('group', { name: 'Note expression' })).toContainText('Pick one note');
+  await roll.getByLabel('C4 at beat 1, 4 beats').click();
+  const expr = shell().getByRole('group', { name: 'Expression of C4' });
+  const plot = expr.getByRole('group', { name: 'Pitch bend of C4 automation' }).locator('.ui-lane-plot');
+  const box = (await plot.boundingBox())!;
+  await plot.click({ position: { x: box.width * 0.5, y: box.height * 0.1 } });
+  type Expr = { pitch: number; bend?: { beat: number; value: number }[]; pressure?: { beat: number; value: number }[] };
+  const c4 = () => (saved().tracks[0]!.notes as Expr[]).find((n) => n.pitch === 60);
+  await expect.poll(() => c4()?.bend?.[0]?.value ?? 0).toBeGreaterThan(8);
+  expect(c4()!.bend![0]!.beat).toBeCloseTo(2, 0);
+  // Its name chooses the line: Pressure, 0 to 1.
+  await expr.getByRole('button', { name: 'Note expression: Pitch bend' }).click();
+  await shell().getByRole('menuitemcheckbox', { name: /^Pressure/ }).click();
+  await expr.getByRole('group', { name: 'Pressure of C4 automation' }).locator('.ui-lane-plot').click({ position: { x: box.width * 0.6, y: box.height * 0.9 } });
+  await expect.poll(() => c4()?.pressure?.[0]?.value ?? 1).toBeLessThan(0.3);
+  // Another note has lines of its own.
+  await roll.getByLabel('A3 at beat 1, 4 beats').click();
+  await expect(shell().getByRole('group', { name: 'Expression of A3' })).toBeVisible();
+});
+
 test('a clip envelope moves the open clip’s volume or pan in its own beats, kept with the clip', async () => {
   await start();
   await openNotes('Keys');

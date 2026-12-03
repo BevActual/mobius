@@ -688,3 +688,16 @@ describe('the instrument filter in a song', () => {
     expect(t.mods?.[0]?.target).toBe('synth:cutoff');
   });
 });
+
+describe('a note’s own expression (MPE)', () => {
+  it('keeps bend, slide and pressure lines in range, within the note, and writes them back', () => {
+    const read = song(JSON.stringify({ version: 1, tempo: 120, bars: 1, tracks: [{ id: 't1', name: 'Lead', instrument: 'lead', notes: [
+      { pitch: 60, start: 0, length: 2, velocity: 0.8, bend: [{ beat: 1, value: 60 }, { beat: 0, value: 0 }, { beat: 9, value: -2 }], slide: [{ beat: 0, value: 2 }], pressure: 'no' },
+    ] }] }));
+    const n = trackNotes(read.tracks[0]!)[0]!;
+    expect(n.bend).toEqual([{ beat: 0, value: 0 }, { beat: 1, value: 48 }, { beat: 2, value: -2 }]);
+    expect(n.slide).toEqual([{ beat: 0, value: 1 }]);
+    expect(n.pressure).toBeUndefined();
+    expect(trackNotes(song(writeSong(read)).tracks[0]!)[0]!.bend).toEqual(n.bend);
+  });
+});
