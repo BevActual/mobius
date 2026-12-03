@@ -47,7 +47,8 @@ import { makeClipOf, putPart, putRework, type MakeArrange } from './studio-make'
 import { StudioWorkbench } from './StudioBench';
 import { effectName, recordOver, duplicateClip as duplicateArrange, followScroll, moveClip, resizeClip, toggleClipLoop, setClipLoop, scaleClipLoop, GRIDS, deviceSettingText, notesDiffer, soundChanges, recordedNote, joinNotes, splitNotes, keyboardDrum, keyboardPitch, nudgeKeyVelocity, spellIn, scaleRows, stepOctave, addNote, clipsOf, setStep, stepCells, effectText, eqBands, eqFromBand, type EqEffect, cycleOf, duplicateNotes, nudgeVelocity, isBlack, moveNotes, notesIn, pasteNotes, position, removeNotes, setVelocity, setChance, setWord, setStepExtra, setRowStep, setRowStepExtra, setRowLength, ROW_LENGTH_MIN, stepsPerBar, stepMark, stepNotes, snap, soundText, kitText, panText, stretchNotes, type Cycle, type Picked } from './studio-view';
 import { secondsAt, setTempoLine, tempoAt, tempoChanges, tempoLine, TEMPO_MAX, TEMPO_MIN } from './studio-tempo';
-import { type AutoChoice, stackTargets, autoChoices, envelopeChoices, fromLane, laneEmpty, override, overrideEffect, reEnable, setAuto, setEnvelope, setUnlinked, toLane } from './studio-auto';
+import { type AutoChoice, stackTargets, autoChoices, envelopeChoices, fromLane, laneEmpty, override, overrideEffect, reEnable, setAuto, setEnvelope, setUnlinked, toLane, movedSettings } from './studio-auto';
+import { effectHelp, PAD_HELP, TRACK_HELP } from './studio-help';
 import { MIDI_EFFECT_NAMES, followKey, midiEffectName } from './midi-effects';
 import { ROLL_FOLDS, foldedRows, type RollFold } from './studio-fold';
 import { DeviceOverview, type OverviewDevice } from './StudioDeviceOverview';
@@ -55,7 +56,7 @@ import { useChainMeters } from './StudioChainMeters';
 import { copyAb, settingsOf, switchAb } from './studio-ab';
 import { applyEffectPreset, applyInstrumentPreset, effectDevice, FX_PRESETS, instrumentDevice, instrumentPresets, instrumentSettings } from './studio-presets';
 import { PresetPicker } from './StudioPresets';
-import { AppSidebar, Button, Confirm, PadGrid, StepGrid, DeviceChain, DeviceFrame, Knob, EqGraph, EnvelopeGraph, FilterGraph, IconButton, Menu, NumberField, Segmented, Swatches, Switch, PanelLayout, PanelTab, ParamCell, Readout, ParamGrid, Select, SidebarRow, SidebarSearch, SidebarSection, Slider, TapTempo, TOOL_ICONS, ToolbarControls, ToolbarItem, Transport, UndoToast, useKeyboardClaim, AutomationLane, ViewSwitch, type MenuEntry, type PanelSpec, type DeviceEdit } from './ui';
+import { AppSidebar, Button, Confirm, PadGrid, StepGrid, DeviceChain, DeviceFrame, Knob, EqGraph, EnvelopeGraph, FilterGraph, IconButton, Menu, NumberField, Segmented, Swatches, Switch, PanelLayout, PanelTab, ParamCell, Readout, ParamGrid, Select, SidebarRow, SidebarSearch, SidebarSection, Slider, TapTempo, TOOL_ICONS, ToolbarControls, ToolbarItem, Transport, UndoToast, useKeyboardClaim, AutomationLane, ViewSwitch, InfoCorner, type Moved, type MenuEntry, type PanelSpec, type DeviceEdit } from './ui';
 import { SideNew } from './SideNew';
 import { draggedPlugin, isInstrument, PLUGIN_DRAG, dropPluginInstrument, freshPluginId, instrumentKey, newPluginEffect, newPluginInstrument, PluginBlock, PluginBody, pluginEffects, putPluginInstrument, type FoundPlugin, usePluginList, usePlugins } from './StudioPlugin';
 import { statusText } from './notes-state';
@@ -698,6 +699,8 @@ function StackBlock({ effect, at, onChange, onRemove, onEdit, folded, onFold }: 
   onRemove: () => void;
 }) {
   const targets = stackTargets(effect);
+  // The settings its macros move: green rings on them inside the stack (Live 12, 25.7).
+  const macroMoved = new Map<string, Moved>(effect.macros.flatMap((m) => m.maps.map((x): [string, Moved] => [x.target, 'macro'])));
   const labelOf = (t: string) => targets.find((x) => x.target === t)?.label ?? 'A setting no longer in the stack';
   const toggleMap = (k: number, t: { target: string; lo: number; hi: number }) => onChange((s) => {
     const m = s.macros[k];
@@ -789,7 +792,7 @@ function StackBlock({ effect, at, onChange, onRemove, onEdit, folded, onFold }: 
                   <Knob label="Pan" value={c.pan ?? 0} min={-1} max={1} step={0.01} origin={0} reset={0} format={panText} onChange={(v) => setChain(ci, (x) => { const p = Math.round(v * 100) / 100; if (p === 0) delete x.pan; else x.pan = p; }, `stack-pan:${ci}`)} />
                 </ParamGrid>
                 {c.fx.map((e, i) => (
-                  <EffectBlock key={e.id} effect={e} at={i} folded={false} onFold={() => {}}
+                  <EffectBlock key={e.id} effect={e} at={i} folded={false} onFold={() => {}} moved={macroMoved}
                     onChange={(fn, tag) => setChain(ci, (x) => { const y = x.fx.find((f) => f.id === e.id); if (y) fn(y); }, tag ? `${tag}:${e.id}` : '')}
                     onRemove={() => onChange((s) => {
                       const x = s.chains[ci];
@@ -820,8 +823,10 @@ function AbSwitch({ name, b, onSwitch }: { name: string; b: boolean; onSwitch: (
   return <button type="button" className="studio-ab-switch" aria-label={`${name}: showing ${shown}, switch to ${other}`} title={`Switch to ${other} (P)`} data-b={b || undefined} onClick={onSwitch}>{shown}</button>;
 }
 
-function EffectBlock({ effect, at, onChange, onRemove, onEdit, onOpen, folded, onFold, proposed, sources = [] }: {
+function EffectBlock({ effect, at, onChange, onRemove, onEdit, onOpen, folded, onFold, proposed, moved, sources = [] }: {
   effect: Effect; at: number;
+  /** What moves its settings as the song plays, by `fx:<id>:<setting>`: rings on those knobs. */
+  moved?: ReadonlyMap<string, Moved>;
   /** The tracks that can key its compressors (sidechain). */
   sources?: readonly SideSource[];
   /** Opens the effect in the Workbench (none inside a stack). */
@@ -835,11 +840,11 @@ function EffectBlock({ effect, at, onChange, onRemove, onEdit, onOpen, folded, o
 }) {
   if (effect.kind === 'stack') return <StackBlock effect={effect} at={at} folded={folded} onFold={onFold} onRemove={onRemove} onEdit={onEdit} onChange={(fn, tag) => onChange((e) => { if (e.kind === 'stack') fn(e); }, tag)} />;
   if (effect.kind === 'plugin') return <PluginBlock effect={effect} at={at} folded={folded} onFold={onFold} onChange={onChange} onRemove={onRemove} onEdit={onEdit} proposed={proposed} />;
-  if (effect.kind === 'device') return <DeviceBlock effect={effect} at={at} sources={sources} onChange={onChange} onRemove={onRemove} onEdit={onEdit} onOpen={onOpen} folded={folded} onFold={onFold} proposed={proposed} />;
+  if (effect.kind === 'device') return <DeviceBlock effect={effect} at={at} sources={sources} moved={moved} onChange={onChange} onRemove={onRemove} onEdit={onEdit} onOpen={onOpen} folded={folded} onFold={onFold} proposed={proposed} />;
   const name = EFFECT_NAMES[effect.kind];
   const values = effect as unknown as Record<string, number>;
   return (
-    <DeviceFrame className={`studio-fx studio-fx-${effect.kind}`} title={name} index={at} onRemove={onRemove} onEdit={onEdit} on={effect.on} proposed={proposed?.has(`fx:${effect.id}`)} onToggle={(on) => onChange((e) => { e.on = on; })} collapsed={folded} onCollapse={onFold}
+    <DeviceFrame className={`studio-fx studio-fx-${effect.kind}`} title={name} help={EFFECT_DETAILS[effect.kind]} index={at} onRemove={onRemove} onEdit={onEdit} on={effect.on} proposed={proposed?.has(`fx:${effect.id}`)} onToggle={(on) => onChange((e) => { e.on = on; })} collapsed={folded} onCollapse={onFold}
       onCompare={() => onChange(switchAb, 'ab')}
       actions={<><AbSwitch name={name} b={!!effect.b} onSwitch={() => onChange(switchAb, 'ab')} />
         <PresetPicker name={name} device={effectDevice(effect.kind)} factory={FX_PRESETS[effect.kind]} current={settingsOf(effect)} onApply={(p) => onChange((e) => applyEffectPreset(e, p.settings), 'preset')}>
@@ -876,11 +881,11 @@ function EffectBlock({ effect, at, onChange, onRemove, onEdit, onOpen, folded, o
       {EFFECT_CELLS[effect.kind].length > 0 && <ParamGrid label={`${name} settings`} columns={4}>
         {EFFECT_CELLS[effect.kind].map(({ k, name: cell, step, log, origin }) => {
           const r = EFFECT_PARAMS[effect.kind][k]!;
-          return <Knob key={k} label={cell} value={values[k]!} min={r.lo} max={r.hi} step={step} scale={log ? 'log' : 'linear'} origin={origin} reset={r.start} disabled={idleIn(effect, k)} format={(v) => effectText(effect.kind, k, v)} proposed={proposed?.has(`fx:${effect.id}:${k}`)} onChange={(v) => onChange((e) => { (e as unknown as Record<string, number>)[k] = v; }, `fx:${k}`)} />;
+          return <Knob key={k} label={cell} value={values[k]!} min={r.lo} max={r.hi} step={step} scale={log ? 'log' : 'linear'} origin={origin} reset={r.start} disabled={idleIn(effect, k)} format={(v) => effectText(effect.kind, k, v)} help={effectHelp(effect.kind, k)} moved={moved?.get(`fx:${effect.id}:${k}`)} proposed={proposed?.has(`fx:${effect.id}:${k}`)} onChange={(v) => onChange((e) => { (e as unknown as Record<string, number>)[k] = v; }, `fx:${k}`)} />;
         })}
         {effect.kind === 'chorus' && (
           <Knob label="High-pass" value={Math.max(CHORUS_HIGHPASS.lo, effect.highpass)} min={CHORUS_HIGHPASS.lo} max={CHORUS_HIGHPASS.hi} step={1} scale="log" reset={CHORUS_HIGHPASS.on}
-            disabled={effect.highpass < CHORUS_HIGHPASS.lo} format={(v) => effectText('chorus', 'highpass', v)} proposed={proposed?.has(`fx:${effect.id}:highpass`)}
+            disabled={effect.highpass < CHORUS_HIGHPASS.lo} format={(v) => effectText('chorus', 'highpass', v)} help={effectHelp('chorus', 'highpass')} moved={moved?.get(`fx:${effect.id}:highpass`)} proposed={proposed?.has(`fx:${effect.id}:highpass`)}
             onChange={(v) => onChange((e) => { (e as Chorus).highpass = Math.round(v); }, 'fx:highpass')} />
         )}
       </ParamGrid>}
@@ -916,8 +921,8 @@ function EffectBlock({ effect, at, onChange, onRemove, onEdit, onOpen, folded, o
 }
 
 /** A song's own device on the track: its name, what it is for, and the knobs its file names as controls. */
-function DeviceBlock({ effect, at, onChange, onRemove, onEdit, onOpen, folded, onFold, proposed, sources = [] }: {
-  effect: Extract<Effect, { kind: 'device' }>; at: number; proposed?: ReadonlySet<string>; sources?: readonly SideSource[];
+function DeviceBlock({ effect, at, onChange, onRemove, onEdit, onOpen, folded, onFold, proposed, moved, sources = [] }: {
+  effect: Extract<Effect, { kind: 'device' }>; at: number; proposed?: ReadonlySet<string>; moved?: ReadonlyMap<string, Moved>; sources?: readonly SideSource[];
   onOpen?: () => void;
   folded: boolean; onFold: (folded: boolean) => void;
   onChange: (fn: (e: Effect) => void, tag?: string) => void;
@@ -926,7 +931,7 @@ function DeviceBlock({ effect, at, onChange, onRemove, onEdit, onOpen, folded, o
 }) {
   const { device } = effect;
   return (
-    <DeviceFrame className="studio-fx studio-fx-device" title={device.name} index={at} onRemove={onRemove} onEdit={onEdit} on={effect.on} proposed={proposed?.has(`fx:${effect.id}`)} onToggle={(on) => onChange((e) => { e.on = on; })} collapsed={folded} onCollapse={onFold}
+    <DeviceFrame className="studio-fx studio-fx-device" title={device.name} help={device.about} index={at} onRemove={onRemove} onEdit={onEdit} on={effect.on} proposed={proposed?.has(`fx:${effect.id}`)} onToggle={(on) => onChange((e) => { e.on = on; })} collapsed={folded} onCollapse={onFold}
       actions={<>{onOpen && <BenchButton name={device.name} onOpen={onOpen} />}<IconButton label={`Remove ${device.name}`} icon={<Icon d="M6 6l8 8M14 6l-8 8" />} onClick={onRemove} /></>}>
       <div className="studio-fx-body">
         {device.about && <p className="studio-fx-about">{device.about}</p>}
@@ -935,7 +940,7 @@ function DeviceBlock({ effect, at, onChange, onRemove, onEdit, onOpen, folded, o
             const r = controlRange(device, c);
             if (!r) return null;
             const key = `${c.part}.${c.param}`;
-            return <Knob key={key} label={c.label} value={controlValue(device, c)} min={r.lo} max={r.hi} step={(r.hi - r.lo) / 200} scale={r.unit === 'Hz' ? 'log' : 'linear'} reset={r.start} format={(v) => deviceSettingText(r, v)} proposed={proposed?.has(`fx:${effect.id}:${key}`)}
+            return <Knob key={key} label={c.label} value={controlValue(device, c)} min={r.lo} max={r.hi} step={(r.hi - r.lo) / 200} scale={r.unit === 'Hz' ? 'log' : 'linear'} reset={r.start} format={(v) => deviceSettingText(r, v)} moved={moved?.get(`fx:${effect.id}:${key}`)} proposed={proposed?.has(`fx:${effect.id}:${key}`)}
               onChange={(v) => onChange((e) => { if (e.kind !== 'device') return; const part = e.device.parts.find((p) => p.id === c.part); if (part) part[c.param] = v; }, `fx:${key}`)} />;
           })}
         </ParamGrid>}
@@ -1178,6 +1183,8 @@ export function StudioDevice({ track, tempo = 120, onNotesInOrder, onTrack, onOp
   ];
   const foldable = listed.filter((d) => d.group !== 'mod');
   const allFolded = foldable.length > 0 && foldable.every((d) => folded.has(d.key));
+  // What moves each setting as the song plays: a ring on its control (Live 12's automation LED and modulation ring).
+  const moved = useMemo(() => movedSettings(track), [track]);
   return (
     <div className="studio-device-view" style={{ '--tc': `var(--c-${track.color})` } as CSSProperties}>
     <DeviceOverview devices={listed} row={row} folded={allFolded}
@@ -1188,8 +1195,8 @@ export function StudioDevice({ track, tempo = 120, onNotesInOrder, onTrack, onOp
         <h4 className="studio-dev-head">Track</h4>
         <Swatches label="Colour" value={track.color} colors={TRACK_COLOURS} names={COLOUR_NAMES} onChange={(c) => onTrack((t) => { t.color = c as TrackColour; })} />
         <ParamGrid label="Level" columns={2}>
-          <ParamCell size="compact" label="Volume" value={track.volume} min={0} max={1} step={0.01} reset={0.8} format={(v) => `${Math.round(v * 100)}%`} proposed={proposed?.has('volume')} onChange={(v) => onTrack((t) => { t.volume = v; }, 'volume')} />
-          <Knob label="Pan" value={track.pan} min={-1} max={1} step={0.01} reset={0} format={panText} proposed={proposed?.has('pan')} onChange={(v) => onTrack((t) => { t.pan = v; }, 'pan')} />
+          <ParamCell size="compact" label="Volume" value={track.volume} min={0} max={1} step={0.01} reset={0.8} format={(v) => `${Math.round(v * 100)}%`} help={TRACK_HELP.volume} moved={moved.get('volume')} proposed={proposed?.has('volume')} onChange={(v) => onTrack((t) => { t.volume = v; }, 'volume')} />
+          <Knob label="Pan" value={track.pan} min={-1} max={1} step={0.01} reset={0} format={panText} help={TRACK_HELP.pan} moved={moved.get('pan')} proposed={proposed?.has('pan')} onChange={(v) => onTrack((t) => { t.pan = v; }, 'pan')} />
         </ParamGrid>
       </section>
       {/* Frozen (Live 12, 38.1.4): the instrument and effects are a render now, so they wait, unchangeable, until it is unfrozen. */}
@@ -1347,7 +1354,7 @@ export function StudioDevice({ track, tempo = 120, onNotesInOrder, onTrack, onOp
                   <div className="studio-pad-tab">
                     <ParamGrid label={`${drum.name} settings`} columns={4}>
                       {PAD_CELLS.map(({ k, name, step, log, format }) => (
-                        <Knob key={k} label={name} value={own[k]} min={PAD_RANGE[k].lo} max={PAD_RANGE[k].hi} step={step} scale={log ? 'log' : 'linear'} origin={PAD_DEFAULTS[k]} reset={PAD_DEFAULTS[k]} format={format}
+                        <Knob key={k} label={name} value={own[k]} min={PAD_RANGE[k].lo} max={PAD_RANGE[k].hi} step={step} scale={log ? 'log' : 'linear'} origin={PAD_DEFAULTS[k]} reset={PAD_DEFAULTS[k]} format={format} help={PAD_HELP[k]}
                           onChange={(v) => onTrack((t) => { t.pads = { ...(t.pads ?? {}), [drum.pitch]: { ...padOf(t, drum.pitch), [k]: v } }; }, `pad:${drum.pitch}:${k}`)} />
                       ))}
                     </ParamGrid>
@@ -1426,7 +1433,7 @@ export function StudioDevice({ track, tempo = 120, onNotesInOrder, onTrack, onOp
             onDragOut={(i, e) => { const at = fx[i]; if (!at) return; e.dataTransfer.setData(DEVICE_DRAG, JSON.stringify({ trackId: track.id, effectId: at.id })); e.dataTransfer.effectAllowed = 'copyMove'; }}
             onMove={(from, to) => onTrack((t) => { const list = t.fx ?? []; const [moved] = list.splice(from, 1); if (moved) list.splice(to, 0, moved); })}>
             {fx.map((e, i) => (
-              <EffectBlock key={e.id} effect={e} at={i} sources={sources} proposed={proposed} onOpen={e.kind === 'device' || (e.kind !== 'stack' && e.kind !== 'plugin' && builtinDevice(e)) ? () => onOpen?.(e.id) : undefined} folded={folded.has(`${track.id}:${e.id}`)} onFold={fold(`${track.id}:${e.id}`)}
+              <EffectBlock key={e.id} effect={e} at={i} sources={sources} proposed={proposed} moved={moved} onOpen={e.kind === 'device' || (e.kind !== 'stack' && e.kind !== 'plugin' && builtinDevice(e)) ? () => onOpen?.(e.id) : undefined} folded={folded.has(`${track.id}:${e.id}`)} onFold={fold(`${track.id}:${e.id}`)}
                 onChange={(fn, tag) => onTrack((t) => { const x = t.fx?.find((f) => f.id === e.id); if (x) { const before = { ...x }; fn(x); overrideEffect(t, before, x); } }, tag ? `${tag}:${e.id}` : undefined)}
                 onRemove={() => onTrack((t) => { t.fx = (t.fx ?? []).filter((f) => f.id !== e.id); if (t.fx.length === 0) delete t.fx; })}
                 onEdit={(action) => {
@@ -1477,6 +1484,8 @@ export function StudioDevice({ track, tempo = 120, onNotesInOrder, onTrack, onOp
       </section>
       </div>
     </div>
+    {/* Live 12's Info View: what the setting under the pointer is and does, and what moves it. */}
+    <InfoCorner scope={row} className="studio-dev-info" idle="Point at a setting to see what it does. A ring means something moves it as the song plays." />
     </div>
   );
 }
