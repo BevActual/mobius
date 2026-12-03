@@ -2875,6 +2875,8 @@ test('automation draws a volume or pan line under a track with points, kept in t
 
 test('a picked note has its own pitch bend, slide and pressure, drawn under the roll (Live 12’s Note Expression, MPE)', async () => {
   await start();
+  // The lane takes room from the roll, so the window is big enough for both notes to stay in view above it.
+  await resizeWindow(mobius!.app, 1440, 900);
   await openNotes('Keys');
   const roll = shell().getByRole('grid', { name: 'Notes of Keys' });
   // Off until asked for, so the roll keeps its height; then it waits for one note.
@@ -2895,7 +2897,9 @@ test('a picked note has its own pitch bend, slide and pressure, drawn under the 
   await expr.getByRole('group', { name: 'Pressure of C4 automation' }).locator('.ui-lane-plot').click({ position: { x: box.width * 0.6, y: box.height * 0.9 } });
   await expect.poll(() => c4()?.pressure?.[0]?.value ?? 1).toBeLessThan(0.3);
   // Another note has lines of its own.
-  await roll.getByLabel('A3 at beat 1, 4 beats').click();
+  const a3 = roll.getByLabel('A3 at beat 1, 4 beats');
+  await a3.scrollIntoViewIfNeeded();
+  await a3.click();
   await expect(shell().getByRole('group', { name: 'Expression of A3' })).toBeVisible();
 });
 
