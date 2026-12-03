@@ -4060,6 +4060,7 @@ dependencies = [
  "mobius-workspace",
  "notify",
  "percent-encoding",
+ "regex",
  "ruma",
  "rusqlite",
  "rustls",

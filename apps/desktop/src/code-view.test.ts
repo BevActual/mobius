@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyGroups, changeGroups, codeOutline, gitMark, gitMarks, highlight, langOf, lineDiff, parentsOf, sideBySide, testLineKind, testsGlance } from './code-view';
+import { applyGroups, changeGroups, codeOutline, conflictParts, settleConflict, gitMark, gitMarks, highlight, langOf, lineDiff, parentsOf, sideBySide, testLineKind, testsGlance } from './code-view';
 
 const OLD = `import { Share } from './types'
 
@@ -142,5 +142,24 @@ describe('sideBySide', () => {
       ['4:d', '', true, 1],
     ]);
     expect(changeGroups(lineDiff('a\nb\nc\nd\n', 'a\nB\nB2\nc\n'))).toHaveLength(2);
+  });
+});
+
+describe('conflicts', () => {
+  const FILE = 'a\n<<<<<<< HEAD\nmine\n=======\ntheirs\n>>>>>>> other\nb\n<<<<<<< HEAD\nx\n||||||| base\nw\n=======\ny\n>>>>>>> other\n';
+  it('splits a file at git\'s markers, with diff3 bases, and finds none in a plain file', () => {
+    const parts = conflictParts(FILE)!;
+    expect(parts.map((p) => p.kind)).toEqual(['text', 'conflict', 'text', 'conflict', 'text']);
+    expect(parts[1]).toEqual({ kind: 'conflict', ours: ['mine'], theirs: ['theirs'], base: null, oursName: 'HEAD', theirsName: 'other' });
+    expect(parts[3]).toMatchObject({ ours: ['x'], theirs: ['y'], base: ['w'] });
+    expect(conflictParts('a\n=======\nb\n')).toBeNull();
+    expect(conflictParts('<<<<<<< HEAD\nno end\n')).toBeNull();
+  });
+  it('settles one conflict and leaves the others as git wrote them', () => {
+    const parts = conflictParts(FILE)!;
+    expect(settleConflict(parts, 0, 'theirs')).toBe('a\ntheirs\nb\n<<<<<<< HEAD\nx\n|||||||\nw\n=======\ny\n>>>>>>> other\n');
+    const both = settleConflict(conflictParts(settleConflict(parts, 0, 'ours'))!, 0, 'both');
+    expect(both).toBe('a\nmine\nb\nx\ny\n');
+    expect(conflictParts(both)).toBeNull();
   });
 });

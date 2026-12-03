@@ -858,6 +858,27 @@ export const barBeats = (s: { signature?: Signature } | null | undefined): numbe
 export const DRUMS: { pitch: number; name: string }[] = [
   { pitch: 46, name: 'Open hat' }, { pitch: 42, name: 'Closed hat' }, { pitch: 45, name: 'Tom' }, { pitch: 39, name: 'Clap' }, { pitch: 38, name: 'Snare' }, { pitch: 36, name: 'Kick' },
 ];
+/**
+ * The kit's sixteen pads, as Live 12's Drum Rack shows a bank of sixteen (25.6): General MIDI's drums from the kick on
+ * 36 to the ride on 51, low to high. The kit plays each (crates/mobius-audio/src/drum.rs); a pad can play a sample or a
+ * Drum Synth instead. `DRUMS` are the six the editor always shows.
+ */
+export const PADS: { pitch: number; name: string }[] = [
+  { pitch: 36, name: 'Kick' }, { pitch: 37, name: 'Rim' }, { pitch: 38, name: 'Snare' }, { pitch: 39, name: 'Clap' },
+  { pitch: 40, name: 'Snare 2' }, { pitch: 41, name: 'Floor tom' }, { pitch: 42, name: 'Closed hat' }, { pitch: 43, name: 'Low tom' },
+  { pitch: 44, name: 'Pedal hat' }, { pitch: 45, name: 'Tom' }, { pitch: 46, name: 'Open hat' }, { pitch: 47, name: 'Mid tom' },
+  { pitch: 48, name: 'High tom' }, { pitch: 49, name: 'Crash' }, { pitch: 50, name: 'Top tom' }, { pitch: 51, name: 'Ride' },
+];
+/** A drum's name by its pitch: its pad's, or the note's. */
+export const drumName = (pitch: number): string => PADS.find((d) => d.pitch === pitch)?.name ?? noteName(pitch);
+/**
+ * The drums a drums track's editor shows, top to bottom: the six always there, and any other pad that has notes in
+ * `notes` or a sound or settings of its own (Live 12's Fold, 13.4, keeps the rows in use).
+ */
+export function drumRows(t: Pick<Track, 'pads'> | null | undefined, notes: readonly { pitch: number }[]): { pitch: number; name: string }[] {
+  const used = new Set([...DRUMS.map((d) => d.pitch), ...notes.map((n) => n.pitch), ...Object.keys(t?.pads ?? {}).map(Number)]);
+  return PADS.filter((d) => used.has(d.pitch)).reverse();
+}
 export const KEYS = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'].flatMap((n) => [`${n} major`, `${n} minor`]);
 
 /** Each setting's range, so a value from a file (or Mobius) is kept to what the panel can show. */
@@ -1098,7 +1119,7 @@ export function parseSong(text: string): { song: Song } | { error: string } {
     }
     if (track.instrument === 'drums' && to.pads && typeof to.pads === 'object') {
       const pads: Record<number, DrumPad> = {};
-      for (const d of DRUMS) {
+      for (const d of PADS) {
         const po = (to.pads as Record<string, unknown>)[String(d.pitch)];
         if (!po || typeof po !== 'object') continue;
         const o = po as Record<string, unknown>;
