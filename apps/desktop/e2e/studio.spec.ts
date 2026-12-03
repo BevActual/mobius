@@ -1417,6 +1417,42 @@ test('time commands on the bars looped: Duplicate Time plays them twice, Delete 
   expect(heard()).toEqual([0, 12, 16, 20]);
 });
 
+test('Cut Time takes the bars looped out, and Paste Time puts them in at the playhead\'s bar', async () => {
+  fs.writeFileSync(file(), JSON.stringify({ ...SONG, tracks: [...SONG.tracks, BASS] }));
+  await start();
+  await resizeWindow(mobius!.app, 1440, 900);
+  type Placed = { start: number; length: number; offset?: number; notes: Note[] };
+  const heard = () => ((saved().tracks[1] as { clips: Placed[] }).clips).flatMap((c) => c.notes
+    .filter((n) => n.start >= (c.offset ?? 0) - 1e-9 && n.start < (c.offset ?? 0) + c.length - 1e-9)
+    .map((n) => c.start + n.start - (c.offset ?? 0))).sort((a, b) => a - b);
+  const ruler = shell().getByRole('slider', { name: 'Playhead' });
+  const r = (await ruler.boundingBox())!;
+  const bar = r.width / 4;
+  await shell().mouse.move(r.x + bar * 1.5, r.y + 4);
+  await shell().mouse.down();
+  await shell().mouse.move(r.x + bar * 2.5, r.y + 4, { steps: 4 });
+  await shell().mouse.up();
+  await ruler.focus();
+  await shell().keyboard.press('Control+Shift+x');
+  await expect.poll(() => saved().bars).toBe(2);
+  expect(heard()).toEqual([0, 4]);
+  // The playhead on a bar, to bar 2, then the menu says what pasting will do.
+  await ruler.focus();
+  await shell().keyboard.press('ArrowRight');
+  await expect(shell().getByRole('status', { name: 'Position' })).toHaveText('2 . 1 . 1');
+  await ruler.click({ button: 'right', position: { x: bar * 0.5, y: 16 } });
+  await shell().getByRole('menu', { name: 'Loop' }).getByRole('menuitem', { name: 'Paste Time (2 bars) at Bar 2' }).click();
+  await expect.poll(() => saved().bars).toBe(4);
+  expect(heard()).toEqual([0, 4, 8, 12]);
+  // The pasted bars are picked, ready to copy: Copy Time leaves the song as it is, and pasting again plays them a
+  // third time.
+  await ruler.focus();
+  await shell().keyboard.press('Control+Shift+c');
+  await shell().keyboard.press('Control+Shift+v');
+  await expect.poll(() => saved().bars).toBe(6);
+  expect(heard()).toEqual([0, 4, 8, 12, 16, 20]);
+});
+
 test('clips go between Session and Arrange: dragged or copied either way, and looped bars become a new scene', async () => {
   fs.writeFileSync(file(), JSON.stringify({ ...SONG, tracks: [...SONG.tracks, BASS] }));
   await start();

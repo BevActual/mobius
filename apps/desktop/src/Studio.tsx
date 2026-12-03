@@ -14,7 +14,7 @@ import { StudioStems } from './StudioStems';
 import { StudioVoice } from './StudioVoice';
 import { StudioSing } from './StudioSing';
 import { addSungTrack, singNotes } from './studio-sing';
-import { deleteTime, duplicateTime, insertSilence } from './studio-time';
+import { copyTime, cutTime, deleteTime, duplicateTime, insertSilence, pasteTime, type TimePiece } from './studio-time';
 import { addTake, compFrom, forEngine, keepNotesTake, keepTake, removeTake, renameTake, swapComp } from './studio-takes';
 import { addVoiceTrack, voiceSources, type VoiceSource } from './studio-voice';
 import type { Tune } from './song-format';
@@ -1537,6 +1537,8 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
   const [menu, setMenu] = useState<{ x: number; y: number; label: string; items: ContextMenuItem[] } | null>(null);
   const [click, setClick] = useState(false);
   const [beat, setBeat] = useState(0);
+  /** What Cut Time or Copy Time last took, for Paste Time (Live 12, 6.6). */
+  const [timePiece, setTimePiece] = useState<TimePiece | null>(null);
   // Recording: keys played on the computer keyboard while it plays are written into the chosen track, as one take.
   const [recording, setRecording] = useState(false);
   // What arming the audio tracks found: the input they hear, or why they hear none (Live 12, 19.1).
@@ -2588,8 +2590,26 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
    * Arrange's time commands (Live 12, 6.6: Insert Silence, Delete Time, Duplicate Time) on the bars looped: every track
    * at once, with automation and locators. Duplicate Time moves the loop on to the copy, as Live moves the selection.
    */
-  const timeCommand = (kind: 'insert' | 'delete' | 'duplicate') => {
+  const timeCommand = (kind: 'insert' | 'delete' | 'duplicate' | 'cut' | 'copy' | 'paste') => {
+    // Paste Time goes in at the start of the playhead's bar, the loop or none.
+    if (kind === 'paste') {
+      const piece = timePiece;
+      if (!piece) return;
+      const at = Math.floor(beat / perBar) * perBar;
+      change((s) => { pasteTime(s, piece, at); }, 'time:paste');
+      setRange({ a: Math.round(at / perBar), b: Math.round((at + piece.beats) / perBar) - 1 });
+      return;
+    }
     if (!range) return;
+    if (kind === 'copy') { const cy = cycleOf(range.a, range.b, song.bars, perBar); setTimePiece(copyTime(song, cy.from, cy.to)); return; }
+    if (kind === 'cut') {
+      const cy = cycleOf(range.a, range.b, song.bars, perBar);
+      let piece: TimePiece | null = null;
+      change((s) => { piece = cutTime(s, cy.from, cy.to); }, 'time:cut');
+      setTimePiece(piece);
+      setRange(null); setLoop(false);
+      return;
+    }
     const cy = cycleOf(range.a, range.b, song.bars, perBar);
     const len = cy.to - cy.from, bars = Math.round(len / perBar);
     change((s) => { if (kind === 'insert') insertSilence(s, cy.from, len); else if (kind === 'delete') deleteTime(s, cy.from, cy.to); else duplicateTime(s, cy.from, cy.to); }, `time:${kind}`);
@@ -3113,7 +3133,10 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
       if (!e.shiftKey && k === 'i') { timeCommand('insert'); return true; }
       if (e.shiftKey && k === 'd') { timeCommand('duplicate'); return true; }
       if (e.shiftKey && (e.key === 'Delete' || e.key === 'Backspace')) { timeCommand('delete'); return true; }
+      if (e.shiftKey && k === 'x') { timeCommand('cut'); return true; }
+      if (e.shiftKey && k === 'c') { timeCommand('copy'); return true; }
     }
+    if (view === 'arrange' && timePiece && mod && e.shiftKey && !e.altKey && k === 'v') { timeCommand('paste'); return true; }
     if (track && clip && clipAt !== null && t.closest('.studio-session')) {
       if (mod && k === 'd') { duplicateClip(track.id, clipAt); return true; }
       if (!mod && (e.key === 'Delete' || e.key === 'Backspace')) { deleteClip(track.id, clipAt); return true; }
@@ -3811,6 +3834,9 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
               { label: 'Insert Silence', keys: 'Ctrl+I', separated: true, disabled: !range || song.bars + (range ? Math.abs(range.b - range.a) + 1 : 0) > 512, run: () => timeCommand('insert') },
               { label: 'Delete Time', keys: 'Ctrl+Shift+Delete', disabled: !range || Math.abs(range.b - range.a) + 1 >= song.bars, run: () => timeCommand('delete') },
               { label: 'Duplicate Time', keys: 'Ctrl+Shift+D', disabled: !range || song.bars + (range ? Math.abs(range.b - range.a) + 1 : 0) > 512, run: () => timeCommand('duplicate') },
+              { label: 'Cut Time', keys: 'Ctrl+Shift+X', disabled: !range || Math.abs(range.b - range.a) + 1 >= song.bars, run: () => timeCommand('cut') },
+              { label: 'Copy Time', keys: 'Ctrl+Shift+C', disabled: !range, run: () => timeCommand('copy') },
+              { label: timePiece ? `Paste Time (${Math.round(timePiece.beats / perBar)} bar${Math.round(timePiece.beats / perBar) === 1 ? '' : 's'}) at Bar ${Math.floor(beat / perBar) + 1}` : 'Paste Time', keys: 'Ctrl+Shift+V', disabled: !timePiece || song.bars + timePiece.beats / perBar > 512, run: () => timeCommand('paste') },
               { label: 'Consolidate Loop to New Scene', disabled: !range, run: () => { if (!range) return; const cy = cycleOf(range.a, range.b, song.bars, perBar); change((s) => { consolidateToScene(s, cy.from, cy.to, null); }); } },
               { label: loop ? 'Turn Loop Off' : 'Turn Loop On', keys: 'L', run: () => setLoop((l) => !l) },
               { label: click ? 'Turn Metronome Off' : 'Turn Metronome On', keys: 'K', run: () => setClick((c) => !c) },
