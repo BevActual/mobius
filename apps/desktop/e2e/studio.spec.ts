@@ -2597,7 +2597,8 @@ test('an audio clip shows the notes in it, each moved in pitch, time or formant,
 
 test('an audio track arms with its Arm button, not by being chosen, and Record asks for it first', async () => {
   const VOX = { id: 't2', name: 'Vox', kind: 'audio', instrument: 'piano', volume: 0.8, pan: 0, muted: false, solo: false, color: 'teal', notes: [], clips: [] };
-  fs.writeFileSync(file(), JSON.stringify({ ...SONG, tracks: [...SONG.tracks, VOX] }));
+  const GTR = { ...VOX, id: 't3', name: 'Gtr', color: 'pink', input: 2 };
+  fs.writeFileSync(file(), JSON.stringify({ ...SONG, tracks: [...SONG.tracks, VOX, GTR] }));
   await start();
   await resizeWindow(mobius!.app, 1600, 900);
   const vox = tracks().getByRole('listitem', { name: 'Vox' });
@@ -2611,8 +2612,24 @@ test('an audio track arms with its Arm button, not by being chosen, and Record a
   await expect(rec).toHaveAttribute('aria-pressed', 'false');
   await arm.click();
   await expect(arm).toHaveAttribute('aria-pressed', 'true');
-  await arm.click();
+  // Ctrl+click arms another beside it, so both record (Live 12, 19.1); each says what it hears, or that it hears nothing.
+  const gtr = tracks().getByRole('listitem', { name: 'Gtr' });
+  const armGtr = gtr.getByRole('button', { name: 'Arm Gtr' });
+  await armGtr.click({ modifiers: ['Control'] });
+  await expect(armGtr).toHaveAttribute('aria-pressed', 'true');
+  await expect(arm).toHaveAttribute('aria-pressed', 'true');
+  await expect(vox.locator('.studio-track-input')).toBeVisible();
+  await expect(gtr.locator('.studio-track-input')).toBeVisible();
+  // A plain click arms one alone, as Live's Exclusive Arm does.
+  await armGtr.click();
+  await expect(armGtr).toHaveAttribute('aria-pressed', 'false');
+  await expect(arm).toHaveAttribute('aria-pressed', 'true');
+  await armGtr.click();
+  await expect(armGtr).toHaveAttribute('aria-pressed', 'true');
   await expect(arm).toHaveAttribute('aria-pressed', 'false');
+  await expect(vox.locator('.studio-track-input')).toHaveCount(0);
+  await armGtr.click();
+  await expect(armGtr).toHaveAttribute('aria-pressed', 'false');
   // A MIDI track has no Arm button: choosing it arms it.
   await expect(tracks().getByRole('listitem', { name: 'Keys' }).getByRole('button', { name: 'Arm Keys' })).toHaveCount(0);
 });

@@ -35,13 +35,14 @@ pub(crate) enum Command {
     /// A key pressed or lifted on a keyboard at this moment: placed a block after it, so every note is late by the
     /// same amount and none jitters with where in a block it came.
     Played(Oneshot, std::time::Instant),
-    /// What comes in from the sound input, left and right interleaved, or none. (Rare: letting the old one go may free
-    /// its queue here.)
-    Input(Option<rtrb::Consumer<f32>>),
-    /// The armed audio track's input heard straight out at these gains (its volume and pan), or not.
-    Monitor(Option<(f32, f32)>),
-    /// A take: what comes in is handed to it while the song plays, or the take ends.
-    Record(Option<rtrb::Producer<f32>>),
+    /// What comes in from the sound input, its channels interleaved, and how many there are; or none. (Rare: letting
+    /// the old one go may free its queue here.)
+    Input(Option<(rtrb::Consumer<f32>, usize)>),
+    /// The armed audio tracks' inputs heard straight out, each its channels at its gains (its volume and pan). (Rare:
+    /// the list before is let go here.)
+    Monitor(Vec<(Pick, (f32, f32))>),
+    /// Takes, one for each armed audio track: its channels are handed to its queue while the song plays. None ends them.
+    Record(Vec<(Pick, rtrb::Producer<f32>)>),
     /// The song's Main level, which notes played apart from it go through as its own do, and its metronome's level.
     Levels { main: f32, metronome: f32 },
     /// The plug-in instrument keys and previews play, at its track's volume and pan (rare: the one before is let go
@@ -88,6 +89,13 @@ pub(crate) struct Shared {
     input_frames: AtomicU64,
 }
 
+/// The most channels of a sound input that are kept (a recording interface's first eight).
+pub const MAX_INPUTS: usize = 8;
+
+/// Which channels of the sound input a track records: one (counted from 0) on both sides, or the first two as left and
+/// right (none; the first alone when it has one). Live 12 manual, 19.1 "Choosing what to record".
+pub type Pick = Option<u32>;
+
 /// The most parts of a device (as `Device::new` takes).
 const MAX_PARTS: usize = 24;
 
@@ -130,12 +138,13 @@ pub(crate) struct AudioSide {
     watch_turn: u32,
     left: Vec<f32>,
     right: Vec<f32>,
-    /// The sound input, a block of it, whether it is heard and the take it goes to.
+    /// The sound input and how many channels it has, a block of each channel, the tracks it is heard on and the takes
+    /// it goes to.
     input: Option<rtrb::Consumer<f32>>,
-    in_left: Vec<f32>,
-    in_right: Vec<f32>,
-    monitor: Option<(f32, f32)>,
-    take: Option<rtrb::Producer<f32>>,
+    in_channels: usize,
+    ins: Vec<Vec<f32>>,
+    monitor: Vec<(Pick, (f32, f32))>,
+    takes: Vec<(Pick, rtrb::Producer<f32>)>,
     take_started: bool,
     /// Each meter's held peak, left and right, and the seconds it is held for yet.
     held: Vec<(f32, f32, f64)>,
@@ -188,10 +197,13 @@ impl AudioSide {
                         self.let_go(old);
                     }
                 }
-                Command::Input(input) => self.input = input,
-                Command::Monitor(gains) => self.monitor = gains,
-                Command::Record(take) => {
-                    self.take = take;
+                Command::Input(input) => {
+                    self.in_channels = input.as_ref().map_or(0, |(_, n)| (*n).clamp(1, MAX_INPUTS));
+                    self.input = input.map(|(queue, _)| queue);
+                }
+                Command::Monitor(tracks) => self.monitor = tracks,
+                Command::Record(takes) => {
+                    self.takes = takes;
                     self.take_started = false;
                 }
             }
@@ -209,7 +221,7 @@ impl AudioSide {
                 self.let_go(old);
             }
         }
-        let monitoring = self.monitor.is_some() && self.input.is_some();
+        let monitoring = !self.monitor.is_empty() && self.input.is_some();
         if self.playing.is_none() && !self.oneshots.busy() && !monitoring {
             // Nothing to hear: what came in is let go, so it is not heard late when monitoring starts.
             if let Some(input) = self.input.as_mut() {
@@ -252,25 +264,29 @@ impl AudioSide {
                 }
             }
             if self.input.is_some() {
-                read_input(self.input.as_mut(), &mut self.in_left[..n], &mut self.in_right[..n]);
-                if let Some((gl, gr)) = self.monitor {
+                read_input(self.input.as_mut(), self.in_channels, &mut self.ins, n);
+                for &(pick, (gl, gr)) in &self.monitor {
+                    let (l, r) = picked(&self.ins, self.in_channels, pick);
                     for i in 0..n {
-                        left[i] += self.in_left[i] * gl;
-                        right[i] += self.in_right[i] * gr;
+                        left[i] += l[i] * gl;
+                        right[i] += r[i] * gr;
                     }
                 }
-                if let (Some(take), Some(beat)) = (self.take.as_mut(), at) {
+                if let Some(beat) = at.filter(|_| !self.takes.is_empty()) {
                     if !self.take_started {
                         self.take_started = true;
                         self.shared.take_beat.store(beat.to_bits(), Ordering::Release);
                     }
-                    for i in 0..n {
-                        if take.slots() < 2 {
-                            self.shared.take_lost.store(true, Ordering::Relaxed);
-                            break;
+                    for (pick, take) in &mut self.takes {
+                        let (l, r) = picked(&self.ins, self.in_channels, *pick);
+                        for i in 0..n {
+                            if take.slots() < 2 {
+                                self.shared.take_lost.store(true, Ordering::Relaxed);
+                                break;
+                            }
+                            let _ = take.push(l[i]);
+                            let _ = take.push(r[i]);
                         }
-                        let _ = take.push(self.in_left[i]);
-                        let _ = take.push(self.in_right[i]);
                     }
                 }
             }
@@ -381,26 +397,41 @@ impl AudioSide {
     }
 }
 
-/// The next `left.len()` frames from the input (silence for any it has not given yet). When more has piled up than a
-/// block and a bit, the oldest is let go, so what is heard stays as late as a block and no later.
-fn read_input(input: Option<&mut rtrb::Consumer<f32>>, left: &mut [f32], right: &mut [f32]) {
-    left.fill(0.0);
-    right.fill(0.0);
+/// The next `n` frames of each of the input's `channels` into `ins` (silence for any it has not given yet). When more
+/// has piled up than a block and a bit, the oldest is let go, so what is heard stays as late as a block and no later.
+fn read_input(input: Option<&mut rtrb::Consumer<f32>>, channels: usize, ins: &mut [Vec<f32>], n: usize) {
+    for channel in ins.iter_mut() {
+        channel[..n].fill(0.0);
+    }
     let Some(input) = input else { return };
-    let n = left.len();
-    let extra = (input.slots() / 2).saturating_sub(n + MAX_BLOCK);
+    let channels = channels.max(1);
+    let extra = (input.slots() / channels).saturating_sub(n + MAX_BLOCK);
     if extra > 0 {
-        if let Ok(chunk) = input.read_chunk(extra * 2) {
+        if let Ok(chunk) = input.read_chunk(extra * channels) {
             chunk.commit_all();
         }
     }
-    let have = (input.slots() / 2).min(n);
-    if let Ok(chunk) = input.read_chunk(have * 2) {
+    let have = (input.slots() / channels).min(n);
+    if let Ok(chunk) = input.read_chunk(have * channels) {
         let (a, b) = chunk.as_slices();
         for (k, s) in a.iter().chain(b.iter()).enumerate() {
-            if k % 2 == 0 { left[k / 2] = *s } else { right[k / 2] = *s }
+            if let Some(channel) = ins.get_mut(k % channels) {
+                channel[k / channels] = *s;
+            }
         }
         chunk.commit_all();
+    }
+}
+
+/// The left and right a track hears of the input: its one channel on both sides, or the first two.
+fn picked(ins: &[Vec<f32>], channels: usize, pick: Pick) -> (&[f32], &[f32]) {
+    let last = channels.clamp(1, ins.len()) - 1;
+    match pick {
+        Some(c) => {
+            let c = (c as usize).min(last);
+            (&ins[c], &ins[c])
+        }
+        None => (&ins[0], &ins[1.min(last)]),
     }
 }
 
@@ -785,10 +816,10 @@ pub struct Engine {
     device: String,
     /// Dropped to end the stream.
     _stream: Option<std::sync::mpsc::Sender<()>>,
-    /// The sound input open: its name and channel, and dropped to close it.
+    /// The sound input open: its name and channels, and dropped to close it.
     input: Mutex<Option<OpenInput>>,
-    /// The take being recorded.
-    take: Mutex<Option<crate::record::Recorder>>,
+    /// The takes being recorded, one for each armed audio track.
+    takes: Mutex<Vec<crate::record::Recorder>>,
 }
 
 /// The computer's sound inputs: each one's name and how many channels it has (none on Linux for now).
@@ -804,8 +835,9 @@ pub fn inputs() -> Vec<(String, u16)> {
     }
 }
 
-/// The sound input open: its name, the one asked for (none for the default), its channel, and the end that closes it.
-type OpenInput = (String, Option<String>, Option<u32>, std::sync::mpsc::Sender<()>);
+/// The sound input open: its name, the one asked for (none for the default), how many channels it gives, and the end
+/// that closes it.
+type OpenInput = (String, Option<String>, usize, std::sync::mpsc::Sender<()>);
 
 /// A recorded take: its file, the beat it starts on, and how far into the file that beat is (the time from the
 /// sound being made to it coming back in, which Live also takes off a recording: 19.1.1).
@@ -849,9 +881,9 @@ impl Engine {
         let (commands, consumer) = rtrb::RingBuffer::new(64);
         let (trash_in, trash) = rtrb::RingBuffer::new(64);
         let shared = Arc::new(Shared::new());
-        let audio = AudioSide { commands: consumer, trash: trash_in, shared: Arc::clone(&shared), playing: None, oneshots: Oneshots::default(), rate: f64::from(sample_rate), watch_turn: 0, left: vec![0.0; MAX_BLOCK], right: vec![0.0; MAX_BLOCK], input: None, in_left: vec![0.0; MAX_BLOCK], in_right: vec![0.0; MAX_BLOCK], monitor: None, take: None, take_started: false, held: vec![(0.0, 0.0, 0.0); MAX_METERS + 1] };
+        let audio = AudioSide { commands: consumer, trash: trash_in, shared: Arc::clone(&shared), playing: None, oneshots: Oneshots::default(), rate: f64::from(sample_rate), watch_turn: 0, left: vec![0.0; MAX_BLOCK], right: vec![0.0; MAX_BLOCK], input: None, in_channels: 0, ins: vec![vec![0.0; MAX_BLOCK]; MAX_INPUTS], monitor: Vec::new(), takes: Vec::new(), take_started: false, held: vec![(0.0, 0.0, 0.0); MAX_METERS + 1] };
         let keys = Keys { commands: Arc::new(Mutex::new(commands)), armed: Arc::new(Mutex::new(None)), pressed: Arc::new(Mutex::new(None)), controlled: Arc::new(Mutex::new(None)), noted: Arc::new(Mutex::new(None)), held: Arc::new(Mutex::new((std::collections::HashMap::new(), 0))), arp: Arc::new(Mutex::new(crate::midifx::LiveArp::default())), arp_keys: Arc::new(Mutex::new(std::collections::HashMap::new())), arp_running: Arc::new(std::sync::atomic::AtomicBool::new(false)), epoch: std::time::Instant::now(), tempo: Arc::new(AtomicU64::new(120f64.to_bits())), live: Arc::new(Mutex::new(None)) };
-        let engine = Engine { keys, midi: Mutex::new(None), trash: Mutex::new(trash), shared, tracks: Mutex::new(Vec::new()), session: Mutex::new(Vec::new()), how: Mutex::new(Playing::default()), watching: Mutex::new(None), metering: Mutex::new(None), heard: Mutex::new(None), sample_rate, device, _stream: None, input: Mutex::new(None), take: Mutex::new(None) };
+        let engine = Engine { keys, midi: Mutex::new(None), trash: Mutex::new(trash), shared, tracks: Mutex::new(Vec::new()), session: Mutex::new(Vec::new()), how: Mutex::new(Playing::default()), watching: Mutex::new(None), metering: Mutex::new(None), heard: Mutex::new(None), sample_rate, device, _stream: None, input: Mutex::new(None), takes: Mutex::new(Vec::new()) };
         (engine, audio)
     }
 
@@ -1011,16 +1043,15 @@ impl Engine {
         self.keys.control(channel & 0x0F, number & 0x7F, value & 0x7F);
     }
 
-    /// Opens the sound input called `device` (as [`inputs`] names them), or the computer's default, keeping its
-    /// `channel` (counted from 0) on both sides, or its first two as left and right with none (Live 12 manual, 19.1
-    /// "Choosing what to record"). Returns its name. Open already the same way, it is kept.
+    /// Opens the sound input called `device` (as [`inputs`] names them), or the computer's default, keeping its first
+    /// [`MAX_INPUTS`] channels for the armed tracks to pick from. Returns its name. Open already, it is kept.
     ///
     /// # Errors
     /// When there is no input, it cannot be opened at the engine's rate, or the engine has no output.
-    pub fn open_input(&self, device: Option<&str>, channel: Option<u32>) -> Result<String, String> {
+    pub fn open_input(&self, device: Option<&str>) -> Result<String, String> {
         let mut input = lock(&self.input);
-        if let Some((name, wanted, open, _)) = input.as_ref() {
-            if *open == channel && wanted.as_deref() == device {
+        if let Some((name, wanted, _, _)) = input.as_ref() {
+            if wanted.as_deref() == device {
                 return Ok(name.clone());
             }
         }
@@ -1031,14 +1062,14 @@ impl Engine {
                 return Err("There is no sound output to monitor through.".to_owned());
             }
             self.shared.input_frames.store(0, Ordering::Relaxed);
-            let (name, queue, end) = device::open_input(self.sample_rate, device.map(str::to_owned), channel, Arc::clone(&self.shared))?;
-            self.send(Command::Input(Some(queue)))?;
-            *input = Some((name.clone(), device.map(str::to_owned), channel, end));
+            let (name, queue, channels, end) = device::open_input(self.sample_rate, device.map(str::to_owned), Arc::clone(&self.shared))?;
+            self.send(Command::Input(Some((queue, channels))))?;
+            *input = Some((name.clone(), device.map(str::to_owned), channels, end));
             Ok(name)
         }
         #[cfg(not(any(windows, target_os = "macos")))]
         {
-            let _ = (device, channel);
+            let _ = device;
             Err("Recording audio works on Windows and macOS only for now.".to_owned())
         }
     }
@@ -1054,17 +1085,37 @@ impl Engine {
         Ok(())
     }
 
-    /// Hears the input straight out at `gains` (the armed track's volume and pan), or not: Live's Auto monitoring,
-    /// where an armed audio track is heard (19.2 "Monitoring").
+    /// When the open input does not have channel `pick` (counted from 0), why. Fine with none open.
+    fn has_channel(&self, pick: Pick) -> Result<(), String> {
+        match (lock(&self.input).as_ref(), pick) {
+            (Some((name, _, channels, _)), Some(c)) if c as usize >= *channels => Err(format!("{name} has {channels} input{}; input {} is not one of them.", if *channels == 1 { "" } else { "s" }, c + 1)),
+            _ => Ok(()),
+        }
+    }
+
+    /// Hears each armed audio track's input straight out at its gains (volume and pan), the channels it picks: Live's
+    /// Auto monitoring, where an armed audio track is heard (19.2 "Monitoring"). None hears no input.
     ///
     /// # Errors
-    /// As [`Engine::play`].
-    pub fn monitor(&self, track: Option<(&str, crate::render::Gains)>) -> Result<(), String> {
-        // Stopped, its meter is the one that moves with Main's. Monitoring nothing leaves the armed track's.
-        if let Some((id, _)) = track {
-            *lock(&self.heard) = Some(id.to_owned());
+    /// When the open input lacks a channel a track picks (none is then heard), or as [`Engine::play`].
+    pub fn monitor(&self, tracks: &[(&str, Pick, crate::render::Gains)]) -> Result<(), String> {
+        for (_, pick, _) in tracks {
+            if let Err(why) = self.has_channel(*pick) {
+                self.send(Command::Monitor(Vec::new()))?;
+                return Err(why);
+            }
         }
-        self.send(Command::Monitor(track.map(|(_, gains)| gains)))
+        // Stopped, its meter is the one that moves with Main's. Monitoring nothing leaves the armed track's.
+        if let Some((id, _, _)) = tracks.first() {
+            *lock(&self.heard) = Some((*id).to_owned());
+        }
+        self.send(Command::Monitor(tracks.iter().map(|(_, pick, gains)| (*pick, *gains)).collect()))
+    }
+
+    /// How many channels the open sound input gives (0 when none is open).
+    #[must_use]
+    pub fn input_channels(&self) -> usize {
+        lock(&self.input).as_ref().map_or(0, |(_, _, channels, _)| *channels)
     }
 
     /// Frames the sound input has given since it opened (0 when none is open, or it has not started).
@@ -1079,17 +1130,47 @@ impl Engine {
     /// Starts a take in `file`: what comes in from the input is written to it while the song plays.
     ///
     /// # Errors
-    /// When the file cannot be made, or one is being recorded already.
+    /// As [`Engine::start_takes`].
     pub fn start_take(&self, file: &std::path::Path) -> Result<(), String> {
-        let mut take = lock(&self.take);
-        if take.is_some() {
+        self.start_takes(&[(None, file)])
+    }
+
+    /// Starts a take for each armed audio track, all at once: the channels it picks are written to its file while the
+    /// song plays (Live 12, 19.1: recording on several tracks at once).
+    ///
+    /// # Errors
+    /// When a file cannot be made, the input lacks a channel, or takes are being recorded already.
+    pub fn start_takes(&self, takes: &[(Pick, &std::path::Path)]) -> Result<(), String> {
+        let mut recording = lock(&self.takes);
+        if !recording.is_empty() {
             return Err("A take is being recorded already.".to_owned());
         }
-        let (recorder, queue) = crate::record::Recorder::start(file, self.sample_rate)?;
+        for (pick, _) in takes {
+            self.has_channel(*pick)?;
+        }
+        let (mut recorders, mut queues) = (Vec::with_capacity(takes.len()), Vec::with_capacity(takes.len()));
+        for (pick, file) in takes {
+            match crate::record::Recorder::start(file, self.sample_rate) {
+                Ok((recorder, queue)) => {
+                    recorders.push(recorder);
+                    queues.push((*pick, queue));
+                }
+                Err(e) => {
+                    // The takes started before it are let go, and their empty files removed.
+                    drop(queues);
+                    for recorder in recorders {
+                        if let Ok(written) = recorder.finish() {
+                            let _ = std::fs::remove_file(written.file);
+                        }
+                    }
+                    return Err(e);
+                }
+            }
+        }
         self.shared.take_beat.store(f64::NAN.to_bits(), Ordering::Release);
         self.shared.take_lost.store(false, Ordering::Relaxed);
-        self.send(Command::Record(Some(queue)))?;
-        *take = Some(recorder);
+        self.send(Command::Record(queues))?;
+        *recording = recorders;
         Ok(())
     }
 
@@ -1099,16 +1180,39 @@ impl Engine {
     /// # Errors
     /// When writing it failed.
     pub fn end_take(&self) -> Result<Option<Take>, String> {
-        let Some(recorder) = lock(&self.take).take() else { return Ok(None) };
-        self.send(Command::Record(None))?;
-        let written = recorder.finish()?;
-        let beat = f64::from_bits(self.shared.take_beat.load(Ordering::Acquire));
-        if written.frames == 0 || beat.is_nan() {
-            let _ = std::fs::remove_file(&written.file);
-            return Ok(None);
+        Ok(self.end_takes()?.into_iter().next().flatten())
+    }
+
+    /// Ends every take, once each is written, in the order they were started. A take with nothing in it (the song was
+    /// not playing) is removed, and is `None`.
+    ///
+    /// # Errors
+    /// When writing one failed (the others are still ended).
+    pub fn end_takes(&self) -> Result<Vec<Option<Take>>, String> {
+        let recorders = std::mem::take(&mut *lock(&self.takes));
+        if recorders.is_empty() {
+            return Ok(Vec::new());
         }
+        self.send(Command::Record(Vec::new()))?;
+        let beat = f64::from_bits(self.shared.take_beat.load(Ordering::Acquire));
         let latency = (self.shared.latency_us.load(Ordering::Relaxed) + self.shared.input_latency_us.load(Ordering::Relaxed)) as f64 / 1e6;
-        Ok(Some(Take { written, beat, offset: latency, lost: self.shared.take_lost.load(Ordering::Relaxed) }))
+        let lost = self.shared.take_lost.load(Ordering::Relaxed);
+        let mut ended = Vec::with_capacity(recorders.len());
+        let mut failed = None;
+        for recorder in recorders {
+            match recorder.finish() {
+                Ok(written) if written.frames == 0 || beat.is_nan() => {
+                    let _ = std::fs::remove_file(&written.file);
+                    ended.push(None);
+                }
+                Ok(written) => ended.push(Some(Take { written, beat, offset: latency, lost })),
+                Err(e) => {
+                    failed.get_or_insert(e);
+                    ended.push(None);
+                }
+            }
+        }
+        failed.map_or(Ok(ended), Err)
     }
 
     /// Plays a keyboard on `track` (its instrument and sound, or its samples from the song's `sounds`, at its volume
@@ -1360,19 +1464,20 @@ mod device {
         ready_rx.recv().map_err(|_| "The sound engine could not start.".to_owned())?
     }
 
-    /// What [`open_input`] gives: the input's name, the queue its sound comes through, and the end that closes it.
-    type Opened = (String, rtrb::Consumer<f32>, std::sync::mpsc::Sender<()>);
+    /// What [`open_input`] gives: the input's name, the queue its sound comes through, how many channels are in it,
+    /// and the end that closes it.
+    type Opened = (String, rtrb::Consumer<f32>, usize, std::sync::mpsc::Sender<()>);
 
-    /// The default input at `rate`, its stream kept on a thread of its own as the output's is, its sound (`channel`
-    /// on both sides, or the first two) put into a queue for the audio thread.
-    pub(super) fn open_input(rate: u32, device: Option<String>, channel: Option<u32>, shared: std::sync::Arc<super::Shared>) -> Result<Opened, String> {
-        let (ready_tx, ready_rx) = std::sync::mpsc::channel::<Result<(String, rtrb::Consumer<f32>), String>>();
+    /// The default input at `rate`, its stream kept on a thread of its own as the output's is, its first
+    /// [`super::MAX_INPUTS`] channels put into a queue for the audio thread, interleaved.
+    pub(super) fn open_input(rate: u32, device: Option<String>, shared: std::sync::Arc<super::Shared>) -> Result<Opened, String> {
+        let (ready_tx, ready_rx) = std::sync::mpsc::channel::<Result<(String, rtrb::Consumer<f32>, usize), String>>();
         let (end_tx, end_rx) = std::sync::mpsc::channel::<()>();
         std::thread::Builder::new()
             .name("mobius-audio-in".into())
-            .spawn(move || match start_input(rate, device.as_deref(), channel, shared) {
-                Ok((name, queue, stream)) => {
-                    let _ = ready_tx.send(Ok((name, queue)));
+            .spawn(move || match start_input(rate, device.as_deref(), shared) {
+                Ok((name, queue, channels, stream)) => {
+                    let _ = ready_tx.send(Ok((name, queue, channels)));
                     let _ = end_rx.recv();
                     drop(stream);
                 }
@@ -1381,8 +1486,8 @@ mod device {
                 }
             })
             .map_err(|e| format!("The sound input could not start: {e}"))?;
-        let (name, queue) = ready_rx.recv().map_err(|_| "The sound input could not start.".to_owned())??;
-        Ok((name, queue, end_tx))
+        let (name, queue, channels) = ready_rx.recv().map_err(|_| "The sound input could not start.".to_owned())??;
+        Ok((name, queue, channels, end_tx))
     }
 
     /// The sound inputs, by name, and how many channels each has by default.
@@ -1391,7 +1496,7 @@ mod device {
         devices.filter_map(|d| Some((d.name().ok()?, d.default_input_config().map_or(0, |c| c.channels())))).collect()
     }
 
-    fn start_input(rate: u32, wanted: Option<&str>, channel: Option<u32>, shared: std::sync::Arc<super::Shared>) -> Result<(String, rtrb::Consumer<f32>, cpal::Stream), String> {
+    fn start_input(rate: u32, wanted: Option<&str>, shared: std::sync::Arc<super::Shared>) -> Result<(String, rtrb::Consumer<f32>, usize, cpal::Stream), String> {
         let host = cpal::default_host();
         let device = match wanted {
             Some(want) => host
@@ -1411,16 +1516,17 @@ mod device {
                 _ => ranges.first().copied().map(|r| r.with_max_sample_rate().into()).ok_or_else(|| format!("{name} does not record in a format Mobius takes."))?,
             },
         };
-        let mut resample = crate::record::Resample::new(f64::from(config.sample_rate.0), f64::from(rate));
+        let channels = usize::from(config.channels).max(1);
+        let kept = channels.min(super::MAX_INPUTS);
+        // Its channels resampled in pairs, in step: each pair gives as many frames out as the others.
+        let mut resample: Vec<_> = (0..kept.div_ceil(2)).map(|_| crate::record::Resample::new(f64::from(config.sample_rate.0), f64::from(rate))).collect();
         let failed: std::sync::Arc<std::sync::Mutex<Option<String>>> = std::sync::Arc::default();
         let watch = std::sync::Arc::clone(&shared);
-        let channels = usize::from(config.channels).max(1);
-        let pick = channel.map(|c| c as usize).filter(|c| *c < channels);
-        if channel.is_some() && pick.is_none() {
-            return Err(format!("{name} has {channels} inputs; input {} is not one of them.", channel.unwrap_or(0) + 1));
-        }
         // A quarter of a second of room: the audio thread takes it every block.
-        let (mut producer, consumer) = rtrb::RingBuffer::<f32>::new(rate as usize / 2);
+        let (mut producer, consumer) = rtrb::RingBuffer::<f32>::new(rate as usize / 4 * kept);
+        // The most frames out one frame in can give (a 22.05 kHz input into a 192 kHz song gives 9).
+        const MOST_OUT: usize = 16;
+        let mut outs = [[0f32; super::MAX_INPUTS]; MOST_OUT];
         let stream = device
             .build_input_stream(
                 &config,
@@ -1430,19 +1536,32 @@ mod device {
                     shared.input_latency_us.store(late, Ordering::Relaxed);
                     shared.input_frames.fetch_add((data.len() / channels) as u64, Ordering::Relaxed);
                     for frame in data.chunks_exact(channels) {
-                        if producer.slots() < 2 {
+                        if producer.slots() < kept {
                             break;
                         }
-                        let (l, r) = match pick {
-                            Some(c) => (frame[c], frame[c]),
-                            None => (frame[0], *frame.get(1).unwrap_or(&frame[0])),
-                        };
-                        resample.push((l, r), |(l, r)| {
-                            if producer.slots() >= 2 {
-                                let _ = producer.push(l);
-                                let _ = producer.push(r);
+                        let mut count = 0;
+                        for (p, pair) in resample.iter_mut().enumerate() {
+                            let l = frame[2 * p];
+                            let r = frame.get(2 * p + 1).copied().unwrap_or(l);
+                            let mut k = 0;
+                            pair.push((l, r), |(l, r)| {
+                                if let Some(out) = outs.get_mut(k) {
+                                    out[2 * p] = l;
+                                    if 2 * p + 1 < super::MAX_INPUTS {
+                                        out[2 * p + 1] = r;
+                                    }
+                                }
+                                k += 1;
+                            });
+                            count = k.min(MOST_OUT);
+                        }
+                        for out in &outs[..count] {
+                            if producer.slots() >= kept {
+                                for sample in &out[..kept] {
+                                    let _ = producer.push(*sample);
+                                }
                             }
-                        });
+                        }
                     }
                 },
                 {
@@ -1461,7 +1580,7 @@ mod device {
         let shared = std::sync::Arc::clone(&watch);
         for _ in 0..100 {
             if shared.input_frames.load(Ordering::Relaxed) > 0 {
-                return Ok((name, consumer, stream));
+                return Ok((name, consumer, kept, stream));
             }
             if let Some(e) = failed.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take() {
                 return Err(format!("{name} stopped: {e}"));
@@ -1886,8 +2005,8 @@ mod tests {
                 feed.push(0.5).unwrap();
             }
         };
-        engine.send(Command::Input(Some(queue))).unwrap();
-        engine.monitor(Some(("v", (1.0, 0.5)))).unwrap();
+        engine.send(Command::Input(Some((queue, 2)))).unwrap();
+        engine.monitor(&[("v", None, (1.0, 0.5))]).unwrap();
         // Stopped, the input is heard at the track's gains.
         let mut buffer = vec![0f32; 480 * 2];
         give(480);
@@ -1928,13 +2047,62 @@ mod tests {
     }
 
     #[test]
+    fn several_armed_tracks_each_hear_and_record_their_own_input_channel() {
+        let (engine, mut audio) = Engine::pair(48_000, "test".into());
+        // A four-channel interface: each channel a level of its own.
+        let (mut feed, queue) = rtrb::RingBuffer::<f32>::new(48_000 * 4);
+        let levels = [0.1, 0.2, 0.3, 0.4];
+        let mut give = |frames: usize| {
+            for _ in 0..frames {
+                for level in levels {
+                    feed.push(level).unwrap();
+                }
+            }
+        };
+        engine.send(Command::Input(Some((queue, 4)))).unwrap();
+        // Two tracks heard: one on channel 3 alone, one on the first two.
+        engine.monitor(&[("a", Some(2), (1.0, 1.0)), ("b", None, (1.0, 1.0))]).unwrap();
+        let mut buffer = vec![0f32; 480 * 2];
+        give(480);
+        audio.fill(&mut buffer, 2);
+        assert!((buffer[0] - 0.4).abs() < 1e-6 && (buffer[1] - 0.5).abs() < 1e-6, "{:?}", &buffer[..2]);
+        let dir = std::env::temp_dir().join(format!("mobius-engine-takes-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let song = Song::parse(r#"{"version":2,"tempo":120,"bars":2,"tracks":[]}"#).unwrap();
+        engine.play(&song, Playing::default()).unwrap();
+        let (a, b) = (dir.join("a.wav"), dir.join("b.wav"));
+        engine.start_takes(&[(Some(3), a.as_path()), (None, b.as_path())]).unwrap();
+        assert!(engine.start_take(&dir.join("c.wav")).is_err(), "one set of takes at a time");
+        for _ in 0..10 {
+            give(480);
+            audio.fill(&mut buffer, 2);
+        }
+        let takes = std::thread::scope(|s| {
+            let ending = s.spawn(|| engine.end_takes());
+            while !ending.is_finished() {
+                audio.fill(&mut buffer, 2);
+                std::thread::sleep(std::time::Duration::from_millis(1));
+            }
+            ending.join().unwrap().unwrap()
+        });
+        assert_eq!(takes.len(), 2);
+        assert!(takes.iter().all(|t| t.as_ref().is_some_and(|t| t.beat == 0.0 && t.written.frames >= 4800)), "{takes:?}");
+        let a = crate::wav::read(&std::fs::read(&a).unwrap()).unwrap();
+        let b = crate::wav::read(&std::fs::read(&b).unwrap()).unwrap();
+        assert!(a.left[..4800].iter().chain(&a.right[..4800]).all(|s| (s - 0.4).abs() < 1e-6), "{}", a.left[0]);
+        assert!(b.left[..4800].iter().all(|s| (s - 0.1).abs() < 1e-6) && b.right[..4800].iter().all(|s| (s - 0.2).abs() < 1e-6));
+        assert_eq!(engine.end_takes().unwrap(), vec![]);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
     fn a_key_on_a_sampler_track_plays_its_sound_until_lifted_and_a_pad_sample_rings_out() {
         let (engine, mut audio) = Engine::pair(48_000, "test".into());
         let mut song = Song::parse(r#"{"version":2,"tempo":120,"bars":1,"tracks":[{"id":"s","kind":"sampler","sampler":{"file":"a.wav","loop":true},"sound":{"shape":0,"detune":0,"sub":0,"drive":0,"cutoff":12000,"resonance":0,"envAmount":0,"attack":0.001,"decay":0,"sustain":1,"release":0.05,"vibrato":0,"rate":5}},{"id":"d","instrument":"drums","pads":{"36":{"tune":0,"decay":1,"level":1,"pan":0,"sample":{"file":"a.wav","mode":"oneshot","end":0.05}}}}]}"#).unwrap();
         song.sounds.insert("a.wav".into(), Arc::new(crate::wav::Sound { rate: 48_000.0, left: vec![0.5; 4_800], right: vec![0.5; 4_800] }));
         engine.arm(Some(&song.tracks[0]), &song.sounds);
         // Arming a track that is not audio hears no input, and its keys still move its meter while stopped.
-        engine.monitor(None).unwrap();
+        engine.monitor(&[]).unwrap();
         engine.press(60, 1.0).unwrap();
         let mut block = vec![0f32; 480 * 2];
         // Held for half a second of a tenth-of-a-second sound: its loop keeps it going.

@@ -19,7 +19,7 @@ import { addTake, compFrom, forEngine, keepNotesTake, keepTake, removeTake, rena
 import { addVoiceTrack, voiceSources, type VoiceSource } from './studio-voice';
 import type { Tune } from './song-format';
 import { SAMPLE_DRAG, SampleSlot, sampleName, withFile } from './StudioSample';
-import { pressKey, soundInputs, chooseInput, armKeys, countIn, engineOn, engineReady, loadSong, onTake, play, recordInput, takeClip, type ArmHeard, playSession, previewOn, watchDevice, meterChain, type Player, type SessionPlayer, type SessionPlaying, type SessionQueued } from './studio-engine';
+import { pressKey, soundInputs, chooseInput, armKeys, armInputs, countIn, engineOn, engineReady, loadSong, onTake, play, recordInput, takeClip, type ArmHeard, playSession, previewOn, watchDevice, meterChain, type Player, type SessionPlayer, type SessionPlaying, type SessionQueued } from './studio-engine';
 import { SessionGrid } from './StudioSession';
 import { DeviceKnobs, MidiEffectsChain } from './StudioMidiEffects';
 import { MAX_SHOWN, focusOn, loopedNotes, toggleShown } from './studio-multiclip';
@@ -1476,11 +1476,11 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
   const [beat, setBeat] = useState(0);
   // Recording: keys played on the computer keyboard while it plays are written into the chosen track, as one take.
   const [recording, setRecording] = useState(false);
-  // What arming the chosen audio track found: the input it hears, or why it hears none (Live 12, 19.1).
-  const [armed, setArmed] = useState<(ArmHeard & { track: string }) | null>(null);
-  // The audio track armed with its Arm button. A chosen MIDI track arms itself; an audio track waits for its button,
-  // so choosing one doesn't open the computer's input (Live 12, 19.2: only MIDI tracks arm on selection).
-  const [audioArm, setAudioArm] = useState<string | null>(null);
+  // What arming the audio tracks found: the input they hear, or why they hear none (Live 12, 19.1).
+  const [heardInput, setHeardInput] = useState<ArmHeard | null>(null);
+  // The audio tracks armed with their Arm buttons, any number at once (Live 12, 19.1). A chosen MIDI track arms
+  // itself; an audio track waits for its button, so choosing one doesn't open the computer's input (19.2).
+  const [audioArms, setAudioArms] = useState<string[]>([]);
   // A bar of ticks before recording starts from a stop, as in other studios. On unless turned off; kept for every song.
   const [counts, setCounts] = useState(() => { try { return window.localStorage.getItem(COUNT_IN_KEY) !== '0'; } catch { return true; } });
   const counting = useRef<{ stop(): void } | null>(null);
@@ -1800,8 +1800,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
     if (!song || !track || !recordsIntoSlots(track)) return;
     // An audio track records its input (19.3.2), which it must be armed for and have; it never overdubs.
     const audio = recordsAudio(track);
-    if (audio && armTarget !== track.id) { setExported({ text: `Arm ${track.name} to record its input.`, kind: 'note' }); return; }
-    if (audio && armed?.track === track.id && armed.input === null) { setExported({ text: armed.problem ?? 'There is no sound input to record from.', kind: 'note' }); return; }
+    if (audio && inputTrouble(track)) return;
     if (audio && overdub) return;
     endTake.current();
     const tag = `record:session:${Date.now()}`;
@@ -1816,7 +1815,8 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
     takeNow.current = take;
     setSessionTake(take);
     setClipAt(slot);
-    if (audio) recordInput(true);
+    // Only this track's input goes into its slot; the other armed tracks wait for Arrange's Record.
+    if (audio) recordInput(true, [track.id]);
     else setKeyboard(true);
     page.current?.focus();
   };
@@ -1982,13 +1982,35 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
   const metered = editing && detail === 'device' && !watched ? selected : null;
   useEffect(() => { void engineReady().then(() => meterChain(metered)); }, [metered]);
   const chosenAudio = song?.tracks.find((t) => t.id === selected)?.kind === 'audio';
-  const armTarget = chosenAudio ? (audioArm === selected ? selected : null) : selected;
+  // The keyboard plays the chosen MIDI track; an audio track has no keys to play.
+  const keysTarget = chosenAudio ? null : selected;
   useEffect(() => {
-    setArmed(null);
-    // The engine has the song before a track is armed, or arming right after the window opens finds no input.
+    // The engine has the song before a track is armed.
     const now = song, path = songs.page?.path ?? null;
-    void engineReady().then(() => { if (now) loadSong(forEngine(now, hearing), path); armKeys(armTarget, (heard) => { if (armTarget) setArmed({ track: armTarget, ...heard }); }); });
-  }, [armTarget]); // eslint-disable-line react-hooks/exhaustive-deps
+    void engineReady().then(() => { if (now) loadSong(forEngine(now, hearing), path); armKeys(keysTarget); });
+  }, [keysTarget]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The armed audio tracks still in the song, and the channels each records: a change to either arms them again.
+  const armedAudio = audioArms.filter((id) => song?.tracks.some((t) => t.id === id && t.kind === 'audio'));
+  const armedKey = armedAudio.map((id) => `${id}:${song?.tracks.find((t) => t.id === id)?.input ?? ''}`).join(',');
+  useEffect(() => {
+    if (armedAudio.length === 0) setHeardInput(null);
+    // The engine has the song first, so it knows the tracks; arming right after the window opens finds no input otherwise.
+    const now = song, path = songs.page?.path ?? null;
+    void engineReady().then(() => { if (now) loadSong(forEngine(now, hearing), path); armInputs(armedAudio, setHeardInput); });
+  }, [armedKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  /** Arms or disarms an audio track. Alone, arming one disarms the others (Live's Exclusive Arm); with Ctrl or Shift held
+   *  it is armed beside them, so several record at once (19.1). */
+  const toggleArm = (id: string, several: boolean) => {
+    const on = !armedAudio.includes(id);
+    setAudioArms(on ? (several ? [...armedAudio, id] : [id]) : armedAudio.filter((a) => a !== id));
+    if (on) setSelected(id);
+  };
+  /** Why the armed audio tracks can't record now (none armed when `need` is armed, or no input), said in the status. */
+  const inputTrouble = (need?: Track): boolean => {
+    if (need && !armedAudio.includes(need.id)) { setExported({ text: `Arm ${need.name} to record its input.`, kind: 'note' }); return true; }
+    if (armedAudio.length > 0 && heardInput && (heardInput.input === null || heardInput.problem)) { setExported({ text: heardInput.problem ?? 'There is no sound input to record from.', kind: 'note' }); return true; }
+    return false;
+  };
   // A take the engine saved becomes an audio clip on its track where it was recorded, as one step for undo.
   const changeNow = useRef(change);
   changeNow.current = change;
@@ -2568,12 +2590,19 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
   const inputMenu = async (t: Track, x: number, y: number) => {
     const found = await soundInputs();
     if (!found) { setExported({ text: 'Choosing an input needs the Mobius desktop app.', kind: 'note' }); return; }
-    const pick = (name: string | null) => chooseInput(name, (heard) => setArmed({ track: t.id, ...heard }));
+    const pick = (name: string | null) => chooseInput(name, setHeardInput);
     const missing = found.using !== null && !found.inputs.some((i) => i.name === found.using);
+    // Its channels (Live's Input Channel chooser): the first two as a pair, or any one alone on both sides.
+    const channels = Math.min(8, heardInput?.channels || found.inputs.find((i) => i.name === found.using)?.channels || found.inputs[0]?.channels || 2);
+    const channel = (c: number | null) => setTrack(t.id, (x) => { if (c === null) delete x.input; else x.input = c; });
     setMenu({ x, y, label: 'Audio From', items: [
       { label: 'Computer default', checked: found.using === null, run: () => pick(null) },
       ...found.inputs.map((i, n) => ({ label: i.name, checked: found.using === i.name, separated: n === 0, run: () => pick(i.name) })),
       ...(missing ? [{ label: `${found.using} (not connected)`, checked: true, disabled: true, separated: true, run: () => {} }] : []),
+      { label: channels > 1 ? 'Inputs 1/2' : 'Input 1', checked: t.input === undefined, separated: true, run: () => channel(null) },
+      ...Array.from({ length: channels > 1 ? channels : 0 }, (_, c) => ({ label: `Input ${c + 1}`, checked: t.input === c, run: () => channel(c) })),
+      // A channel chosen on an input with more of them stays chosen, and is used once that input is back.
+      ...(t.input !== undefined && t.input >= Math.max(channels, 2) ? [{ label: `Input ${t.input + 1} (not on this input)`, checked: true, disabled: true, run: () => {} }] : []),
     ] });
   };
   /** Renders a track through the engine into Samples/Processed/Freeze and plays that in its place in Arrange. */
@@ -2888,22 +2917,23 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
   };
   /** Record (F9): plays from the playhead with the computer keyboard on, writing what is played into the chosen track. */
   const record = () => {
-    const audio = track?.kind === 'audio';
+    // Every armed audio track records its input through the engine (19.1); a chosen MIDI track records what is played.
+    const audio = armedAudio.length > 0;
+    const keys = track?.kind !== 'audio';
     if (recording) {
-      if (audio) recordInput(false);
+      recordInput(false);
       finishAll.current?.();
       endPass.current();
       setRecording(false);
       return;
     }
     if (view !== 'arrange' || !track) return;
-    // An audio track records its input through the engine; it says first when it has none to hear.
-    if (audio && armTarget !== track.id) { setExported({ text: `Arm ${track.name} to record its input.`, kind: 'note' }); return; }
-    if (audio && armed?.track === track.id && armed.input === null) { setExported({ text: armed.problem ?? 'There is no sound input to record from.', kind: 'note' }); return; }
+    // It says first when an audio track isn't armed, or the armed ones have no input to hear.
+    if (inputTrouble(!audio && !keys ? track : undefined)) return;
     take.current = `record:${Date.now()}`;
     passNotes.current = [];
-    passTrack.current = track.id;
-    if (!audio) setKeyboard(true);
+    passTrack.current = keys ? track.id : null;
+    if (keys) setKeyboard(true);
     setRecording(true);
     page.current?.focus();
     if (playing) { if (audio) recordInput(true); return; }
@@ -3627,7 +3657,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
               onSelect={(id) => { setSelected(id); setClipAt(null); }} onChoose={chooseClip} onCreate={createClip} onLaunch={launch} onLaunchScene={launchScene} sceneTempo={sceneTempo} onSceneTempo={setSceneTempo} onSceneSetting={(slot, c) => change((s) => { setSceneSetting(s, slot, c); }, `scene-set:${slot}`)}
               onStopAll={stopAll} onSceneName={setSceneName} onAddScene={addScene} onClipMenu={clipMenu}
               onDropClip={(from, to, copy) => change((s) => { moveSlot(s, from, to, copy); })}
-              armed={track && (recordsNotes(track) || (recordsAudio(track) && armTarget === track.id)) ? track.id : null} armedInput={audioArm && audioArm === selected ? audioArm : null} onArm={(id, on) => { setAudioArm(on ? id : null); if (on) { setSelected(id); setClipAt(null); } }} take={sessionTake} onRecord={(_, slot) => beginTake(slot, false)} dropDevice={deviceDrop} />
+              armed={track && (recordsNotes(track) || (recordsAudio(track) && armedAudio.includes(track.id))) ? track.id : null} armedInputs={armedAudio} onArm={(id, several) => { toggleArm(id, several); setClipAt(null); }} take={sessionTake} onRecord={(_, slot) => beginTake(slot, false)} dropDevice={deviceDrop} />
             {floatBar && <div className="studio-float">{floatBar}</div>}
           </>) : <>
           <div className="studio-ruler-row" data-locators={song.locators?.length ? true : undefined}>
@@ -3718,11 +3748,11 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
                   {t.frozen && <span className="studio-track-frozen" title="Frozen: it plays its render. Unfreeze it from its menu to edit">Frozen</span>}
                   {t.kind === 'sampler' && <span className="studio-track-sub" title={t.sampler?.file}>{t.sampler ? sampleName(t.sampler.file) : 'No sample'}</span>}
                   {t.kind === 'plugin' && t.plugin && <span className="studio-track-sub" title={t.plugin.plugin.vendor}>{t.plugin.plugin.name || t.plugin.plugin.id}</span>}
-                  {t.kind === 'audio' && armed?.track === t.id && (armed.input !== null
-                    ? <button type="button" className="studio-track-sub studio-track-input" title="The sound input this track records: choose another" onClick={(e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); void inputMenu(t, r.left, r.bottom); }}>{armed.input}</button>
-                    : <button type="button" className="studio-track-sub studio-track-input" data-problem title={`${armed.problem ?? 'No sound input'}. Choose an input`} onClick={(e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); void inputMenu(t, r.left, r.bottom); }}>No input</button>)}
+                  {t.kind === 'audio' && armedAudio.includes(t.id) && heardInput && (heardInput.input !== null && !heardInput.problem
+                    ? <button type="button" className="studio-track-sub studio-track-input" title="The sound input and channels this track records: choose others" onClick={(e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); void inputMenu(t, r.left, r.bottom); }}>{heardInput.input} · {t.input === undefined ? ((heardInput.channels ?? 2) > 1 ? '1/2' : '1') : t.input + 1}</button>
+                    : <button type="button" className="studio-track-sub studio-track-input" data-problem title={`${heardInput.problem ?? 'No sound input'}. Choose an input`} onClick={(e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); void inputMenu(t, r.left, r.bottom); }}>{heardInput.input === null ? 'No input' : `No input ${(t.input ?? 0) + 1}`}</button>)}
                   <div className="studio-track-buttons" data-on={t.muted || t.solo || undefined}>
-                    {t.kind === 'audio' && <button type="button" className="studio-ms studio-arm" aria-label={`Arm ${t.name}`} title="Arm to record its input" aria-pressed={audioArm === t.id && selected === t.id} onClick={(e) => { e.stopPropagation(); const on = !(audioArm === t.id && selected === t.id); setAudioArm(on ? t.id : null); if (on) setSelected(t.id); }}><svg viewBox="0 0 10 10" width="8" height="8" aria-hidden="true"><circle cx="5" cy="5" r="4" fill="currentColor" /></svg></button>}
+                    {t.kind === 'audio' && <button type="button" className="studio-ms studio-arm" aria-label={`Arm ${t.name}`} title="Arm to record its input (Ctrl+click to arm several)" aria-pressed={armedAudio.includes(t.id)} onClick={(e) => { e.stopPropagation(); toggleArm(t.id, e.ctrlKey || e.metaKey || e.shiftKey); }}><svg viewBox="0 0 10 10" width="8" height="8" aria-hidden="true"><circle cx="5" cy="5" r="4" fill="currentColor" /></svg></button>}
                     <button type="button" className="studio-ms" aria-label={`Mute ${t.name}`} title="Mute (M)" aria-pressed={t.muted} onClick={(e) => { e.stopPropagation(); setTrack(t.id, (x) => { x.muted = !x.muted; }); }}>M</button>
                     <button type="button" className="studio-ms" aria-label={`Solo ${t.name}`} title="Solo (S)" aria-pressed={t.solo} onClick={(e) => { e.stopPropagation(); setTrack(t.id, (x) => { x.solo = !x.solo; }); }}>S</button>
                   </div>

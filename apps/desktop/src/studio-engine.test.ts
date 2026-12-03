@@ -13,7 +13,8 @@ function fakeEngine(opened = true) {
   const music = {
     engine: () => Promise.resolve(opened ? { ok: true as const, device: 'Test', sampleRate: 48000, latencyMs: 10 } : { ok: false as const, message: 'no output' }),
     load: rec('load'), play: rec('play'), playSession: rec('playSession'), launch: rec('launch'), preview: rec('preview'), countIn: rec('countIn'), stop: rec('stop'), seek: rec('seek'), render: rec('render'),
-    arm: rec('arm'), press: rec('press'), listen: (input: string | null) => { calls.push(['listen', input]); return Promise.resolve({ ok: true as const, listening: input }); },
+    arm: rec('arm'), press: rec('press'), record: rec('record'),
+    armInputs: (ids: string[]) => { calls.push(['armInputs', ids]); return Promise.resolve({ ok: true as const, input: 'Interface', channels: 4 }); }, listen: (input: string | null) => { calls.push(['listen', input]); return Promise.resolve({ ok: true as const, listening: input }); },
     midiInputs: () => { calls.push(['midiInputs']); return Promise.resolve({ ok: true as const, inputs: ['Keystation 49', 'Other'], listening: null }); },
     onPosition: (l: (p: MusicPosition) => void) => { listener = l; return () => { listener = null; }; },
   };
@@ -44,6 +45,19 @@ describe('Music on the native engine', () => {
     m.armKeys(null);
     await m.engineIdle();
     expect(e.calls).toEqual([['arm', 't1'], ['midiInputs'], ['listen', 'Keystation 49'], ['arm', 't2'], ['arm', null]]);
+  });
+
+  it('arms several audio tracks at once, says what input they hear, and records only the ones asked for', async () => {
+    const e = fakeEngine();
+    const m = await import('./studio-engine');
+    await m.engineReady();
+    const heard: unknown[] = [];
+    m.armInputs(['v1', 'v2'], (h) => heard.push(h));
+    m.recordInput(true, ['v1']);
+    m.recordInput(false);
+    await m.engineIdle();
+    expect(e.calls).toEqual([['armInputs', ['v1', 'v2']], ['record', true, ['v1']], ['record', false, undefined]]);
+    expect(heard).toEqual([{ input: 'Interface', channels: 4 }]);
   });
 
   it('plays through the engine once it opens: the song loaded, then played round the loop, and stopped', async () => {
