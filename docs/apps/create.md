@@ -75,6 +75,10 @@ Your pictures, with edits you can always take back.
 - The **Albums** panel has a search for albums, **Library** (with Recently Deleted) and **Albums**. An open photo's controls sit
   in the window's toolbar: back to the album, **Adjust**, **Filters** and **Crop**, **Show original**, **Revert** and
   **Export**. The picture's name, size and edits show along the foot of the page.
+- **Raw files** from cameras (DNG, CR2, CR3, NEF, ARW, RAF, ORF, RW2 and more) open like any photo and are never
+  changed. On Windows, the full picture is read with Windows' own camera codecs (Microsoft's free Raw Image Extension
+  adds most cameras); elsewhere, or when no codec knows the camera, Photo shows the JPEG the camera keeps inside the raw
+  file, which is often full size. Thumbnails always use that JPEG, so an album of raw files opens quickly.
 - **Recently Deleted** keeps deleted photos, with their edits, until you empty it; right-click one to put it back in
   its album. Deleting an album moves its photos there.
 - **Crop** also has **Lens corrections** and **Transform**, as Lightroom's panels of those names: **Distortion**
@@ -380,6 +384,12 @@ A code editor for projects in your workspace.
   with its own inspector (TypeScript from Node 22.6). Python uses debugpy from the project's environment; Rust
   (built with cargo first), C and C++ use lldb-dap or gdb 14 or later. Nothing is downloaded: without one, Debug says
   what to install.
+- **Language tools** (a right panel, in View; also from the status bar's "No … server") lists the language servers
+  and debuggers Code uses for each language, found on this computer or what to install. **Add a language server…** and
+  **Add a debugger…** name your own for any file endings: a program that speaks the Language Server Protocol or the
+  Debug Adapter Protocol, with its command as you would type it (and, for a debugger, launch settings with `${file}`
+  and `${folder}`). Yours come before the built-in ones and are kept on this computer (`code-tools.json`). This is how
+  Code takes what an editor's extension would bring, without running extension code.
 - **With no file open**, a start page shows the project, the files you opened lately, and Open a file, New file and
   Run tests.
 - **Shortcuts** live in tooltips and Help, not the status bar, and show as your computer writes them: Ctrl on Windows

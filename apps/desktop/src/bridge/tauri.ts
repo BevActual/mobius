@@ -499,7 +499,7 @@ export function createTauriBridge(): MobiusBridge {
     photos: {
       albums: () => call('photos', 'albums', [], () => []),
       createAlbum: (name) => call('photos', 'createAlbum', [name], () => ({ ok: false as const, message: 'Photo is not available.' })),
-      read: (path) => call('photos', 'read', [path], () => ({ ok: false as const, message: 'Photo is not available.' })),
+      read: (path, small) => call('photos', 'read', [path, small ?? false], () => ({ ok: false as const, message: 'Photo is not available.' })),
       saveEdits: (path, text, base) => call('photos', 'saveEdits', [path, text, base], () => ({ ok: false as const, message: 'Photo is not available.' })),
       add: (album, name, data) => call('photos', 'add', [album, name, data], () => ({ ok: false as const, message: 'Photo is not available.' })),
       fill: (picture, mask, marked, prompt) => call('photos', 'fill', [picture, mask, marked, prompt], () => ({ ok: false as const, message: 'Photo is not available.' })),
@@ -558,6 +558,9 @@ export function createTauriBridge(): MobiusBridge {
       debugState: (project) => call('code', 'debugState', [project], () => ({ running: false as const })),
       debugStop: (project) => call('code', 'debugStop', [project], () => ({ ok: true as const })),
       onDebug: (listener) => on<CodeDebugEvent>('mobius:code-debug', listener),
+      tools: (project) => call('code', 'tools', [project], () => ({ ok: false as const, message: 'Code is not available.' })),
+      addTool: (tool) => call('code', 'addTool', [tool], () => ({ ok: false as const, message: 'Code is not available.' })),
+      removeTool: (kind, name) => call('code', 'removeTool', [kind, name], () => ({ ok: false as const, message: 'Code is not available.' })),
       merge: (project, branch) => call('code', 'merge', [project, branch], () => ({ ok: false as const, message: 'Code is not available.' })),
       mergeFinish: (project) => call('code', 'mergeFinish', [project], () => ({ ok: false as const, message: 'Code is not available.' })),
       mergeAbort: (project) => call('code', 'mergeAbort', [project], () => ({ ok: false as const, message: 'Code is not available.' })),

@@ -16,6 +16,15 @@
 .ui-knob-fill { stroke: var(--ink); stroke-width: 2.7; }
 .ui-knob-tick { stroke: var(--muted); stroke-width: 2.7; stroke-linecap: round; }
 .ui-knob[data-changed] .ui-knob-tick, .ui-knob-dial[data-dragging] .ui-knob-tick { stroke: var(--ink); }
+/* Moved as the song plays (Live 12's automation LED and modulation ring): a thin ring round the dial, and a dot
+   after a cell's name, in red for automation, grey once a hand has overridden it, blue for a modulator, green for a macro. */
+[data-moved] { --moved: var(--red); }
+[data-moved="overridden"] { --moved: var(--muted); }
+[data-moved="modulator"] { --moved: var(--c-blue); }
+[data-moved="macro"] { --moved: var(--c-green); }
+.ui-knob-ring { fill: none; stroke: var(--moved); stroke-width: 1.4; }
+.ui-moved-dot { display: inline-block; width: var(--dot-size); height: var(--dot-size); margin-left: var(--sp-1); border-radius: var(--radius-pill); background: var(--moved); vertical-align: middle; }
+.ui-hidden { position: absolute; width: var(--hairline-w); height: var(--hairline-w); overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .ui-knob-value {
   display: flex; align-items: baseline; gap: 1ch; font: var(--fw-regular) var(--fs-sm) / 1.2 var(--font-mono);
   color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap;
@@ -249,3 +258,11 @@
 .ui-chain:not([data-orientation='vertical']) > .ui-device[data-collapsed] :is(.ui-device-lead, .ui-device-actions) { display: none; }
 .ui-chain:not([data-orientation='vertical']) > .ui-device[data-collapsed] .ui-device-grip { height: calc(var(--hit-min) / 2); width: var(--hit-min); }
 .ui-chain:not([data-orientation='vertical']) > .ui-device[data-collapsed] .ui-device-grip svg { width: auto; height: 60%; rotate: 90deg; }
+
+/* InfoCorner (InfoCorner.tsx): one line under a panel naming what the pointer or focus is on and what it does, as Live's
+   Info View. Fixed height, so moving over controls never moves the panel. */
+.ui-info { display: flex; align-items: center; gap: var(--sp-2); height: var(--info-h); min-width: 0; padding: 0 var(--sp-3); border-top: var(--hairline-w) solid var(--line); color: var(--muted); font-size: var(--fs-xs); white-space: nowrap; overflow: hidden; }
+.ui-info-name { flex: none; color: var(--ink); font-weight: var(--fw-semibold); }
+.ui-info-help { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.ui-info-moved { flex: none; display: inline-flex; align-items: center; gap: var(--sp-1); margin-left: auto; }
+.ui-info-moved .ui-moved-dot { margin-left: 0; }

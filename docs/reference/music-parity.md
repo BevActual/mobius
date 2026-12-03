@@ -203,7 +203,10 @@ How Live lays it out, and what Music takes from it:
   level out of the instrument and each effect while playing; each effect keeps A and B states (23.2.2; its letter or P
   switches, Copy in its presets); every effect and instrument has factory presets and saves your own (`studio-presets.ts`,
   kept on this computer); Ctrl+C, Ctrl+X, Ctrl+V and Ctrl+D on a chosen effect's title copy, cut, paste after it and
-  duplicate, and a copied device pastes onto another track from Add effect. Not yet: presets of MIDI effects, a preset
+  duplicate, and a copied device pastes onto another track from Add effect. A knob or cell that automation moves has a
+  red ring (grey once a hand overrides it), one a modulator moves a blue ring, one a stack's macro moves a green one
+  (Live's automation LED and modulation ring); a line under the devices names the setting under the pointer or focus,
+  says what it does (`studio-help.ts`) and what moves it, as Live's Info View (`ui/InfoCorner.tsx`). Not yet: presets of MIDI effects, a preset
   shown by name in the head, copying the instrument or MIDI effects, Paste carrying automation.
 
 **Still to come from the plan below:** dropping a device between two others in a chain, Q from the Devices tab, Ctrl+[ and Ctrl+], workspace folders as
