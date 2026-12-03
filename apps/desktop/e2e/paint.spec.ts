@@ -116,3 +116,87 @@ test('a new picture is painted on in layers, kept as OpenRaster, undone and expo
   await expect.poll(() => fs.existsSync(exported)).toBe(true);
   expect(fs.readFileSync(exported).subarray(1, 4).toString()).toBe('PNG');
 });
+
+test('a selection keeps paint inside it, and moves, turns and transforms with the pixels', async () => {
+  await start();
+  await shell().getByRole('button', { name: 'New picture' }).first().click();
+  const sheet = shell().getByRole('dialog', { name: 'New picture' });
+  await sheet.getByRole('textbox', { name: 'Name' }).fill('Shapes');
+  await sheet.getByRole('textbox', { name: 'Width' }).fill('400');
+  await sheet.getByRole('textbox', { name: 'Height' }).fill('300');
+  await sheet.getByRole('button', { name: 'Create' }).click();
+  const screen = shell().getByRole('img', { name: 'Shapes, 400 × 300' });
+  await expect(screen).toBeVisible();
+  const box = (await screen.boundingBox())!;
+  const cx = box.x + box.width / 2, cy = box.y + box.height / 2;
+  const at = (dx: number, dy: number) => screen.evaluate((c: HTMLCanvasElement, p: { x: number; y: number }) => {
+    const r = c.getBoundingClientRect();
+    const s = c.width / r.width;
+    const [red, green] = c.getContext('2d')!.getImageData(Math.round((p.x - r.left) * s), Math.round((p.y - r.top) * s), 1, 1).data;
+    const blue = c.getContext('2d')!.getImageData(Math.round((p.x - r.left) * s), Math.round((p.y - r.top) * s), 1, 1).data[2]!;
+    return red! > 200 && green! < 60 && blue < 60 ? 'red' : red! < 60 && blue > 200 ? 'blue' : red! > 240 && green! > 240 ? 'white' : `${red},${green},${blue}`;
+  }, { x: cx + dx, y: cy + dy });
+  const drag = async (from: [number, number], to: [number, number]) => {
+    await shell().mouse.move(cx + from[0], cy + from[1]);
+    await shell().mouse.down();
+    for (let i = 1; i <= 8; i++) await shell().mouse.move(cx + from[0] + ((to[0] - from[0]) * i) / 8, cy + from[1] + ((to[1] - from[1]) * i) / 8);
+    await shell().mouse.up();
+  };
+  await shell().getByRole('button', { name: 'Colour', exact: true }).click();
+  await shell().getByRole('textbox', { name: 'Hex' }).fill('#e01010');
+  await shell().getByRole('textbox', { name: 'Hex' }).press('Enter');
+  await shell().keyboard.press('Escape');
+
+  // A rectangle selected, then filled: only inside it turns red.
+  await shell().getByRole('radio', { name: 'Select' }).click();
+  await expect(shell().getByRole('radiogroup', { name: 'Selection shape' })).toBeVisible();
+  await drag([-60, -60], [0, 60]);
+  await expect(shell().getByText(/^Selection \d+ × \d+$/)).toBeVisible();
+  await shell().keyboard.press('Alt+Backspace');
+  await expect.poll(() => at(-30, 0)).toBe('red');
+  expect(await at(30, 0)).toBe('white');
+
+  // Inverted, a blue stroke from outside into the block paints only outside it.
+  await shell().keyboard.press('Control+Shift+i');
+  await shell().getByRole('button', { name: 'Colour', exact: true }).click();
+  await shell().getByRole('textbox', { name: 'Hex' }).fill('#1010e0');
+  await shell().getByRole('textbox', { name: 'Hex' }).press('Enter');
+  await shell().keyboard.press('Escape');
+  await shell().getByRole('radio', { name: 'Brush' }).click();
+  await drag([-90, 40], [-30, 40]);
+  await expect.poll(() => at(-85, 40)).toBe('blue');
+  expect(await at(-35, 40)).toBe('red');
+  await shell().keyboard.press('Control+d');
+  await expect(shell().getByText(/^Selection \d+ × \d+$/)).toBeHidden();
+  await shell().keyboard.press('Control+z');
+  await expect.poll(() => at(-85, 40)).toBe('white');
+  expect(await at(-35, 40)).toBe('red');
+
+  // The magic wand picks the red block.
+  await shell().getByRole('radio', { name: 'Magic wand' }).click();
+  await shell().mouse.click(cx - 30, cy);
+  await expect(shell().getByText(/^Selection \d+ × \d+$/)).toBeVisible();
+  await shell().keyboard.press('Control+d');
+
+  // Move: the layer's pixels dragged right; undo puts them back.
+  await shell().getByRole('radio', { name: 'Move' }).click();
+  await drag([-30, 0], [70, 0]);
+  await expect.poll(() => at(70, 0)).toBe('red');
+  expect(await at(-30, 0)).toBe('white');
+  await shell().keyboard.press('Control+z');
+  await expect.poll(() => at(-30, 0)).toBe('red');
+
+  // Free transform shows its bar; Escape lets it go unchanged.
+  await shell().keyboard.press('Control+t');
+  const bar = shell().getByRole('toolbar', { name: 'Transform' });
+  await expect(bar).toContainText('0°');
+  await shell().keyboard.press('Escape');
+  await expect(bar).toBeHidden();
+
+  // A quarter turn from the Paint menu: the tall block lies down.
+  expect(await at(-80, 0)).toBe('white');
+  await shell().getByRole('menuitem', { name: 'Paint' }).click();
+  await shell().getByRole('menuitem', { name: 'Rotate 90° clockwise' }).click();
+  await expect.poll(() => at(-80, 0)).toBe('red');
+  expect(await at(-30, -50)).toBe('white');
+});

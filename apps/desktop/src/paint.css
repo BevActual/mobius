@@ -83,3 +83,18 @@
 .paint-color-swatch { aspect-ratio: 1; padding: 0; border: 0; border-radius: var(--radius-small); box-shadow: inset 0 0 0 var(--hairline-w) rgb(0 0 0 / 0.15); cursor: pointer; }
 .paint-color-swatch[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--raised), 0 0 0 3px var(--ink); }
 .paint-color-swatch:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
+
+/* Selections and transform (round 3). */
+.paint-stage[data-tool="select"] .paint-screen, .paint-stage[data-tool="wand"] .paint-screen, .paint-stage[data-tool="gradient"] .paint-screen { cursor: crosshair; }
+.paint-stage[data-tool="move"] .paint-screen, .paint-stage[data-grab="move"] .paint-screen { cursor: move; }
+.paint-stage[data-grab="rotate"] .paint-screen { cursor: alias; }
+.paint-stage[data-grab="nwse-resize"] .paint-screen { cursor: nwse-resize; }
+.paint-stage[data-grab="nesw-resize"] .paint-screen { cursor: nesw-resize; }
+.paint-stage[data-grab="ns-resize"] .paint-screen { cursor: ns-resize; }
+.paint-stage[data-grab="ew-resize"] .paint-screen { cursor: ew-resize; }
+.paint-transform-bar {
+  position: absolute; left: 50%; bottom: var(--sp-3); transform: translateX(-50%); display: flex; align-items: center; gap: var(--sp-2);
+  padding: var(--sp-1) var(--sp-1) var(--sp-1) var(--sp-3); border-radius: var(--radius-panel); background: var(--raised);
+  box-shadow: 0 0 0 var(--hairline-w) var(--line), var(--shadow-menu); font-size: var(--fs-sm);
+}
+.paint-transform-read { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }

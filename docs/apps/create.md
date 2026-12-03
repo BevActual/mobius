@@ -128,8 +128,8 @@ library and for adjusting photos. The plan is in [docs/design/paint.md](../desig
   `workspace/paint/`, a format Krita, MyPaint and GIMP also open. Click **+** (or press **Ctrl+N**) for a new picture:
   pick a size or type your own, up to 8192 pixels a side. A new picture has white **Paper** with an empty layer on top.
   Right-click a picture to rename (**F2**) or delete it; a deleted one waits in `paint/.deleted/`.
-- The tools are in the window's toolbar: **Brush** (**B**), **Eraser** (**E**), **Eyedropper** (**I**, or hold Alt
-  while painting) and **Hand** (**H**, or hold Space). **[** and **]** change the brush's size. Next to the tools are
+- The tools are in the window's toolbar: **Move**, **Select**, **Magic wand**, **Brush** (**B**), **Eraser** (**E**),
+  **Gradient**, **Eyedropper** (**I**, or hold Alt while painting) and **Hand** (**H**, or hold Space). **[** and **]** change the brush's size. Next to the tools are
   the brush, the colour and sliders for **Size** and **Opacity**.
 - **Brush** opens the brushes: Round, Pencil, Ink pen, Marker, Soft round, Airbrush, Chalk and Spatter, each with a
   sample stroke. Under them are the chosen brush's settings: **Flow** (each dab's strength), **Hardness**, **Spacing**,
@@ -139,6 +139,19 @@ library and for adjusting photos. The plan is in [docs/design/paint.md](../desig
 - **Colour** opens the colour picker: drag in the square for saturation and brightness and along the strip for hue (the
   arrow keys work on both), or type a hex colour. Under them are the colours you painted with most recently, then
   swatches.
+- **Select** (**M**) draws a rectangle, an ellipse or a lasso (pick the shape in the toolbar), and the **Magic wand**
+  (**W**) selects the colour you click on the marked layer, within its **Tolerance** (all of that colour when
+  **Contiguous** is off). Hold Shift to add to the selection, Alt to take away, and both to keep only the overlap; a
+  click without a drag lets go of it. While something is selected, painting, filling and the gradient keep inside it.
+  **Paint ›** has **Select all** (**Ctrl+A**), **Deselect** (**Ctrl+D**), **Reselect** (**Ctrl+Shift+D**), **Invert
+  selection** (**Ctrl+Shift+I**), **Fill with colour** (**Alt+Backspace**), **Clear selection** (**Delete**) and
+  **Layer via copy** (**Ctrl+J**).
+- **Move** (**V**) drags the selected pixels, or the whole layer when nothing is selected; the arrow keys nudge them a
+  pixel (ten with Shift). **Free transform** (**Ctrl+T**) puts handles round them: drag a corner to scale (Shift to
+  change the proportions), an edge to stretch, inside to move and outside to turn (Shift for 15° steps). **Enter** or
+  **Apply** puts them down; **Escape** or **Cancel** leaves them as they were. **Paint ›** also flips them and turns them
+  a quarter.
+- **Gradient** (**G**) fades the colour out along the line you drag.
 - Scroll to move around the picture, and hold Ctrl while scrolling to zoom at the pointer. **Ctrl+0** fits the picture
   to the window, and **Ctrl+1** shows it at actual size. **Ctrl+Z** undoes a stroke or a layer change, and
   **Ctrl+Shift+Z** redoes it.
