@@ -536,7 +536,9 @@
 .studio-dev-lock[data-frozen] > * { opacity: 0.5; }
 /* The open clip's envelope (Live 12, 27) under the velocities: the clip's own beats, its span tinted. */
 .studio-page .studio-env { flex: none; position: relative; overflow: hidden; border-top: var(--hairline-w) solid var(--line); background: color-mix(in srgb, var(--ink) 2%, var(--paper)); }
-.studio-page .studio-env-label { padding-top: var(--sp-1); }
+.studio-page .studio-env-label { padding-top: var(--sp-1); padding-left: var(--sp-1); }
+/* A long setting name wraps inside the keys column, three lines at most, rather than running out of its left edge. */
+.studio-page .studio-env-label .studio-auto-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; max-width: 100%; margin-left: auto; overflow: hidden; text-align: right; line-height: 1.25; overflow-wrap: anywhere; hyphens: auto; }
 .studio-page .studio-env-inner { position: absolute; top: 0; bottom: 0; left: var(--keys, 64px); }
 .studio-page .studio-env-clip { position: absolute; top: 0; bottom: 0; background: color-mix(in srgb, var(--tc, var(--ink)) 6%, transparent); }
 .studio-page .studio-env-clip .ui-lane { height: 100%; background: transparent; border-bottom: 0; }
