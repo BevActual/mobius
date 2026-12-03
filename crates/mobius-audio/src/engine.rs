@@ -40,6 +40,8 @@ pub(crate) enum Command {
     Input(Option<(rtrb::Consumer<f32>, usize)>),
     /// The armed audio tracks heard from the input, each through its effects. (Rare: the list before is let go here.)
     Monitor(Vec<Monitored>),
+    /// The track keys play: they go through its effects, then its volume and pan. (Rare: the one before is let go here.)
+    Keys(Option<Box<ArmedKeys>>),
     /// Takes, one for each armed audio track: its channels are handed to its queue while the song plays. None ends them.
     Record(Vec<(Pick, rtrb::Producer<f32>)>),
     /// The song's Main level, which notes played apart from it go through as its own do, and its metronome's level.
@@ -109,6 +111,22 @@ pub struct Monitored {
     fed: bool,
 }
 
+/// The track keys play (Live 12 manual, 19.2: what is played is heard through the track's devices). While the song
+/// plays, keys go into its track as its notes do; stopped, through effects of its own made like the track's, then its
+/// volume and pan. Made on the caller's side, with room for a block.
+pub struct ArmedKeys {
+    track: String,
+    gains: crate::render::Gains,
+    chain: Option<Box<crate::fx::Chain>>,
+    left: Vec<f32>,
+    right: Vec<f32>,
+    /// Samples since a key last sounded, so its effects' tails ring out and then it rests.
+    quiet: usize,
+}
+
+/// How long an armed track's effects ring on after its keys fall silent, in seconds (a long reverb's tail).
+const KEYS_TAIL: f64 = 3.0;
+
 /// The most armed tracks heard in the song as it plays (more are heard apart from it).
 const MAX_FEEDS: usize = 16;
 
@@ -160,6 +178,9 @@ pub(crate) struct AudioSide {
     in_channels: usize,
     ins: Vec<Vec<f32>>,
     monitor: Vec<Monitored>,
+    /// What keys play on the armed track (apart from previews and count-ins), and where it goes.
+    played: Oneshots,
+    keys: Option<Box<ArmedKeys>>,
     takes: Vec<(Pick, rtrb::Producer<f32>)>,
     take_started: bool,
     /// Each meter's held peak, left and right, and the seconds it is held for yet.
@@ -206,7 +227,15 @@ impl AudioSide {
                         Oneshot::PluginNote { key, velocity, seconds, .. } => Oneshot::PluginNote { key, velocity, wait, seconds },
                         other => other,
                     };
-                    self.route(shot);
+                    match shot {
+                        // A key of the armed track's own sound goes through its effects; a plug-in's, to the plug-in.
+                        shot @ (Oneshot::Press { .. } | Oneshot::Hit(..) | Oneshot::Sample { .. } | Oneshot::Voice(..)) => self.played.start(shot, self.rate),
+                        Oneshot::Lift { key, wait } => {
+                            self.played.start(Oneshot::Lift { key, wait }, self.rate);
+                            self.route(Oneshot::Lift { key, wait });
+                        }
+                        shot => self.route(shot),
+                    }
                 }
                 Command::Stop => {
                     if let Some(old) = self.playing.take() {
@@ -218,6 +247,7 @@ impl AudioSide {
                     self.input = input.map(|(queue, _)| queue);
                 }
                 Command::Monitor(tracks) => self.monitor = tracks,
+                Command::Keys(keys) => self.keys = keys,
                 Command::Record(takes) => {
                     self.takes = takes;
                     self.take_started = false;
@@ -238,6 +268,13 @@ impl AudioSide {
             }
         }
         let monitoring = !self.monitor.is_empty() && self.input.is_some();
+        // Keys played on the armed track, and its effects' tail after them.
+        if self.keys.is_none() && self.played.busy() {
+            self.played.start(Oneshot::Hush, self.rate);
+        }
+        let tail = (KEYS_TAIL * self.rate) as usize;
+        let keyed = self.played.busy() || self.keys.as_ref().is_some_and(|k| k.chain.is_some() && k.quiet < tail);
+        let monitoring = monitoring || keyed;
         if self.playing.is_none() && !self.oneshots.busy() && !monitoring {
             // Nothing to hear: what came in is let go, so it is not heard late when monitoring starts.
             if let Some(input) = self.input.as_mut() {
@@ -282,11 +319,28 @@ impl AudioSide {
                     m.fed = false;
                 }
             }
+            let mut keys_fed = false;
+            if keyed {
+                if let Some(k) = self.keys.as_mut() {
+                    k.left[..n].fill(0.0);
+                    k.right[..n].fill(0.0);
+                    self.played.add_to(&mut k.left[..n], &mut k.right[..n], self.rate);
+                    k.quiet = if self.played.busy() { 0 } else { k.quiet.saturating_add(n) };
+                }
+            }
             match self.playing.as_mut() {
                 Some(renderer) => {
-                    // Playing, each armed track hears its input in the song, through all it has there.
+                    // Playing, each armed track hears its input in the song, through all it has there; and keys,
+                    // the track they play.
                     let mut feeds: [crate::render::Feed<'_>; MAX_FEEDS] = [(0, &[], &[]); MAX_FEEDS];
                     let mut count = 0;
+                    if let Some(k) = self.keys.as_ref().filter(|_| keyed) {
+                        if let Some(lane) = renderer.lane_of(&k.track) {
+                            keys_fed = true;
+                            feeds[count] = (lane, &k.left[..n], &k.right[..n]);
+                            count += 1;
+                        }
+                    }
                     if live {
                         for m in &mut self.monitor {
                             if count < MAX_FEEDS {
@@ -303,6 +357,19 @@ impl AudioSide {
                 None => {
                     left.fill(0.0);
                     right.fill(0.0);
+                }
+            }
+            if let Some(k) = self.keys.as_mut().filter(|_| keyed && !keys_fed) {
+                // Stopped (or its track not heard in the song), keys go through its own effects, then its volume and
+                // pan, and Main's level, as the song plays them.
+                if let Some(chain) = k.chain.as_mut() {
+                    chain.process(&mut k.left[..n], &mut k.right[..n], self.rate);
+                }
+                let main = self.oneshots.main;
+                let (gl, gr) = (k.gains.0 * main, k.gains.1 * main);
+                for i in 0..n {
+                    left[i] += k.left[i] * gl;
+                    right[i] += k.right[i] * gr;
                 }
             }
             if live {
@@ -495,9 +562,10 @@ enum Note {
     Plugin(crate::render::Gains, f64),
 }
 
-fn note_of(track: &crate::song::Track, samplers: &crate::sampler::Samplers, pitch: u8, velocity: f64, seconds: f64) -> Note {
-    // Heard at the track's volume and pan, as its notes are when it plays.
-    let gains = crate::render::track_gains(track);
+fn note_of(track: &crate::song::Track, samplers: &crate::sampler::Samplers, pitch: u8, velocity: f64, seconds: f64, bare: bool) -> Note {
+    // Heard at the track's volume and pan, as its notes are when it plays; `bare`, without them (a key played on the
+    // armed track goes through its effects first, then its volume and pan: [`ArmedKeys`]).
+    let gains = if bare { (1.0, 1.0) } else { crate::render::track_gains(track) };
     // A plug-in instrument plays its own note, never the track's own voices in its place.
     if crate::song::Song::plugin_of(track).is_some() {
         return Note::Plugin(gains, velocity);
@@ -518,7 +586,7 @@ fn note_of(track: &crate::song::Track, samplers: &crate::sampler::Samplers, pitc
     } else if !track.chains().is_empty() {
         // Each chain's own volume and pan, then the track's: a panned chain is a stereo sound, so the track's pan is a
         // balance on it, as the lane mixes it.
-        let pan = crate::voice::pan_gains(track.pan);
+        let (pan, volume) = if bare { ((1.0, 1.0), 1.0) } else { (crate::voice::pan_gains(track.pan), track.volume) };
         Note::Voices(
             track
                 .chains()
@@ -526,7 +594,7 @@ fn note_of(track: &crate::song::Track, samplers: &crate::sampler::Samplers, pitc
                 .filter(|c| c.plays(pitch, velocity))
                 .map(|c| {
                     let (l, r) = crate::render::chain_gains(c);
-                    (crate::render::chain_voice(c, pitch, seconds, velocity), ((f64::from(l) * pan.0 * track.volume) as f32, (f64::from(r) * pan.1 * track.volume) as f32))
+                    (crate::render::chain_voice(c, pitch, seconds, velocity), ((f64::from(l) * pan.0 * volume) as f32, (f64::from(r) * pan.1 * volume) as f32))
                 })
                 .collect(),
         )
@@ -711,7 +779,7 @@ impl Keys {
                 held.0.insert(pitch, out.iter().map(|(p, _)| *p).collect());
                 out
             };
-            keys.into_iter().map(|(p, v)| (p, note_of(track, samplers, p, v, crate::voice::HELD_SECONDS))).collect::<Vec<_>>()
+            keys.into_iter().map(|(p, v)| (p, note_of(track, samplers, p, v, crate::voice::HELD_SECONDS, true))).collect::<Vec<_>>()
         };
         for (key, note) in notes {
             for shot in self.shots(key, note, None)? {
@@ -818,7 +886,7 @@ impl Keys {
                         held.0.insert(p | 0x80, out.iter().map(|(q, _)| *q).collect());
                         out
                     };
-                    out.into_iter().map(|(q, v)| (q, note_of(track, samplers, q, v, crate::voice::HELD_SECONDS))).collect::<Vec<_>>()
+                    out.into_iter().map(|(q, v)| (q, note_of(track, samplers, q, v, crate::voice::HELD_SECONDS, true))).collect::<Vec<_>>()
                 };
                 for (key, note) in notes {
                     for shot in self.shots(key, note, None)? {
@@ -928,7 +996,7 @@ impl Engine {
         let (commands, consumer) = rtrb::RingBuffer::new(64);
         let (trash_in, trash) = rtrb::RingBuffer::new(64);
         let shared = Arc::new(Shared::new());
-        let audio = AudioSide { commands: consumer, trash: trash_in, shared: Arc::clone(&shared), playing: None, oneshots: Oneshots::default(), rate: f64::from(sample_rate), watch_turn: 0, left: vec![0.0; MAX_BLOCK], right: vec![0.0; MAX_BLOCK], input: None, in_channels: 0, ins: vec![vec![0.0; MAX_BLOCK]; MAX_INPUTS], monitor: Vec::new(), takes: Vec::new(), take_started: false, held: vec![(0.0, 0.0, 0.0); MAX_METERS + 1] };
+        let audio = AudioSide { commands: consumer, trash: trash_in, shared: Arc::clone(&shared), playing: None, oneshots: Oneshots::default(), rate: f64::from(sample_rate), watch_turn: 0, left: vec![0.0; MAX_BLOCK], right: vec![0.0; MAX_BLOCK], input: None, in_channels: 0, ins: vec![vec![0.0; MAX_BLOCK]; MAX_INPUTS], monitor: Vec::new(), played: Oneshots::default(), keys: None, takes: Vec::new(), take_started: false, held: vec![(0.0, 0.0, 0.0); MAX_METERS + 1] };
         let keys = Keys { commands: Arc::new(Mutex::new(commands)), armed: Arc::new(Mutex::new(None)), pressed: Arc::new(Mutex::new(None)), controlled: Arc::new(Mutex::new(None)), noted: Arc::new(Mutex::new(None)), held: Arc::new(Mutex::new((std::collections::HashMap::new(), 0))), arp: Arc::new(Mutex::new(crate::midifx::LiveArp::default())), arp_keys: Arc::new(Mutex::new(std::collections::HashMap::new())), arp_running: Arc::new(std::sync::atomic::AtomicBool::new(false)), epoch: std::time::Instant::now(), tempo: Arc::new(AtomicU64::new(120f64.to_bits())), live: Arc::new(Mutex::new(None)) };
         let engine = Engine { keys, midi: Mutex::new(None), trash: Mutex::new(trash), shared, tracks: Mutex::new(Vec::new()), session: Mutex::new(Vec::new()), how: Mutex::new(Playing::default()), watching: Mutex::new(None), metering: Mutex::new(None), heard: Mutex::new(None), sample_rate, device, _stream: None, input: Mutex::new(None), takes: Mutex::new(Vec::new()) };
         (engine, audio)
@@ -1060,7 +1128,7 @@ impl Engine {
         if crate::song::Song::plugin_of(track).is_some() {
             self.keys.play_on(Some(track))?;
         }
-        let shots = self.keys.shots(pitch, note_of(track, &crate::sampler::Samplers::of(track, sounds), pitch, velocity, seconds), Some(seconds))?;
+        let shots = self.keys.shots(pitch, note_of(track, &crate::sampler::Samplers::of(track, sounds), pitch, velocity, seconds, false), Some(seconds))?;
         *lock(&self.heard) = Some(track.id.clone()).filter(|id| id != "preview");
         shots.into_iter().try_for_each(|shot| self.send(Command::Oneshot(shot)))
     }
@@ -1290,6 +1358,18 @@ impl Engine {
             }
         }
         *lock(&self.keys.armed) = track.map(|t| (t.clone(), crate::sampler::Samplers::of(t, sounds)));
+        // What its keys play goes through its effects, then its volume and pan.
+        let keys = track.map(|t| {
+            Box::new(ArmedKeys {
+                track: t.id.clone(),
+                gains: crate::render::track_gains(t),
+                chain: if t.frozen.is_some() { None } else { crate::fx::Chain::new(&t.fx, self.sample_rate, self.keys.seconds_per_beat(), true).map(Box::new) },
+                left: vec![0.0; MAX_BLOCK],
+                right: vec![0.0; MAX_BLOCK],
+                quiet: usize::MAX,
+            })
+        });
+        let _ = self.send(Command::Keys(keys));
         // Keys play this track's plug-in instrument, if it has one.
         let _ = self.keys.play_on(track);
         *lock(&self.heard) = track.map(|t| t.id.clone());
@@ -2184,6 +2264,37 @@ mod tests {
         }
         assert!(buffer.iter().all(|s| (s - 0.2).abs() < 1e-5), "playing: {:?}", &buffer[..2]);
         assert!(engine.position().meters.iter().any(|(id, db)| id == "v" && db[0] > -20.0), "{:?}", engine.position().meters);
+    }
+
+    #[test]
+    fn keys_on_the_armed_track_are_heard_through_its_effects_stopped_and_playing() {
+        let half = r#"{"kind":"device","id":"half","device":{"parts":[{"id":"in","kind":"input"},{"id":"g","kind":"gain","gain":0.5},{"id":"out","kind":"output"}],"cables":[["in","g"],["g","out"]]}}"#;
+        let song = |fx: &str| Song::parse(&format!(r#"{{"version":2,"tempo":120,"bars":4,"main":{{"volume":1}},"tracks":[{{"id":"k","instrument":"piano","volume":0.5,"pan":0,"fx":[{fx}]}}]}}"#)).unwrap();
+        // A key held for a tenth of a second, from an engine stopped or playing.
+        let heard = |song: &Song, playing: bool| {
+            let (engine, mut audio) = Engine::pair(48_000, "test".into());
+            if playing {
+                engine.play(song, Playing::default()).unwrap();
+            }
+            engine.arm(Some(&song.tracks[0]), &song.sounds);
+            let mut block = vec![0f32; 480 * 2];
+            audio.fill(&mut block, 2);
+            engine.press(60, 1.0).unwrap();
+            let mut out = Vec::new();
+            for _ in 0..10 {
+                audio.fill(&mut block, 2);
+                out.extend_from_slice(&block);
+            }
+            out
+        };
+        let peak = |s: &[f32]| s.iter().fold(0f32, |p, x| p.max(x.abs()));
+        let dry = heard(&song(""), false);
+        let wet = heard(&song(half), false);
+        assert!(peak(&dry) > 0.01, "the key sounds");
+        assert!((peak(&wet) / peak(&dry) - 0.5).abs() < 0.01, "stopped: {} of {}", peak(&wet), peak(&dry));
+        // Playing, it goes through its track (its volume once, its effects) as stopped.
+        let playing = heard(&song(half), true);
+        assert!((peak(&playing) / peak(&wet) - 1.0).abs() < 0.05, "playing: {} against {}", peak(&playing), peak(&wet));
     }
 
     #[test]
