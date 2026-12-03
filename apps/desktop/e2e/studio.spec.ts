@@ -1718,6 +1718,38 @@ test('a Wavetable track is a wavetable synth: two oscillators on their tables, t
   await expect.poll(wave).toBeUndefined();
 });
 
+test('an FM track is four operators wired by an algorithm, each with its ratio, level and envelope, kept in the song', async () => {
+  await start();
+  await tracks().getByRole('button', { name: 'Add track' }).click();
+  await shell().getByRole('menu', { name: 'Add track' }).getByRole('menuitem', { name: 'FM' }).click();
+  await expect.poll(() => saved().tracks.map((t) => [t.name, (t as { instrument?: string }).instrument])).toEqual([['Keys', 'piano'], ['FM', 'fm']]);
+  const device = await openDevice('FM');
+  // The algorithm drawn: two pairs, operators 1 and 3 heard.
+  const algorithm = device.getByRole('region', { name: 'Algorithm' });
+  await expect(algorithm.getByRole('img', { name: 'Algorithm 5: Two pairs' })).toBeVisible();
+  await expect(device.getByRole('region', { name: 'Operator 2' })).toContainText('Into 1');
+  await expect(device.getByRole('region', { name: 'Operator 3' })).toContainText('Heard');
+  await algorithm.getByRole('combobox', { name: 'Algorithm' }).click();
+  await shell().getByRole('option', { name: '1 · Stack' }).click();
+  type Fm = { algorithm: number; feedback: number; operators: { ratio: number; level: number }[] };
+  const fm = () => (saved().tracks[1] as { fm?: Fm }).fm;
+  await expect.poll(() => fm()?.algorithm).toBe(1);
+  await expect(device.getByRole('region', { name: 'Operator 3' })).toContainText('Into 2');
+  await expect(algorithm.getByRole('img', { name: 'Algorithm 1: Stack' })).toBeVisible();
+  // Operator 2's ratio up a step: its own, the others as they were.
+  const op2 = device.getByRole('region', { name: 'Operator 2' });
+  await expect(op2.getByRole('slider', { name: 'Ratio' })).toHaveAttribute('aria-valuetext', '×1');
+  await op2.getByRole('slider', { name: 'Level' }).focus();
+  await shell().keyboard.press('ArrowUp');
+  await expect.poll(() => fm()?.operators[1]?.level).toBe(0.46);
+  expect(fm()!.operators[0]!.level).toBe(1);
+  // A preset puts a whole sound on it.
+  await device.getByRole('button', { name: /^FM presets/ }).click();
+  await shell().getByRole('dialog', { name: 'FM presets' }).getByRole('button', { name: 'Sine Organ' }).click();
+  await expect.poll(() => fm()?.algorithm).toBe(8);
+  await expect(device.getByRole('region', { name: 'Operator 4' })).toContainText('Heard');
+});
+
 test('a song takes a time signature: bars, the playhead and the ruler count in it, and 4/4 is written as none', async () => {
   await start();
   const meter = shell().getByRole('group', { name: 'Time signature' });

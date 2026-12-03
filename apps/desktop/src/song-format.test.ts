@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { readSampler, putNotes, trackNotes, SOUND_RANGE, autoValueAt, bend, readAuto, writeSong as writeSongForAuto, sceneCount, sceneName, audible, PAD_DEFAULTS, drumKit, EFFECT_PARAMS, freshEffectId, newEffect, newStack, nextColour, TRACK_COLOURS, changedTracks, freshTrackId, keyPitches, noteName, parseSong, songSeconds, writeSong, ownAt, firstPass, type Song, soundOf, stringOf, STRING_DEFAULTS, malletOf, MALLET_DEFAULTS, electricOf, ELECTRIC_DEFAULTS, wavetableOf, WAVETABLE_DEFAULTS, newDrumSynth, readDrumSynth, DS_TYPES, DS_KNOBS, barBeats, meterOf } from './song-format';
+import { readSampler, putNotes, trackNotes, SOUND_RANGE, autoValueAt, bend, readAuto, writeSong as writeSongForAuto, sceneCount, sceneName, audible, PAD_DEFAULTS, drumKit, EFFECT_PARAMS, freshEffectId, newEffect, newStack, nextColour, TRACK_COLOURS, changedTracks, freshTrackId, keyPitches, noteName, parseSong, songSeconds, writeSong, ownAt, firstPass, type Song, soundOf, stringOf, STRING_DEFAULTS, malletOf, MALLET_DEFAULTS, electricOf, ELECTRIC_DEFAULTS, wavetableOf, WAVETABLE_DEFAULTS, fmOf, FM_DEFAULTS, FM_OPERATOR, FM_ALGORITHMS, newDrumSynth, readDrumSynth, DS_TYPES, DS_KNOBS, barBeats, meterOf } from './song-format';
 
 const FILE = JSON.stringify({
   tempo: 112, key: 'A minor', bars: 4,
@@ -592,6 +592,35 @@ describe('an electric piano track', () => {
     if (!('song' in plain)) throw new Error(plain.error);
     expect(electricOf(plain.song.tracks[0]!)).toEqual({ ...ELECTRIC_DEFAULTS, fork: 'reed' });
     expect(electricOf({ instrument: 'piano' })).toBeNull();
+  });
+});
+
+describe('an FM synth track', () => {
+  it('keeps its settings and operators in range, fills the operators left out, and writes them back', () => {
+    const read = parseSong(JSON.stringify({ version: 2, tempo: 120, key: 'C major', bars: 4, tracks: [{ id: 't1', instrument: 'fm', clips: [], sound: { cutoff: 900 },
+      fm: { algorithm: 11, feedback: -1, cutoff: 600, operators: [{ ratio: 40, level: 0.7 }, 'x'] } }] }));
+    if (!('song' in read)) throw new Error(read.error);
+    const t = read.song.tracks[0]!;
+    expect(t.sound).toBeUndefined();
+    expect(t.fm!.algorithm).toBe(8);
+    expect(t.fm!.feedback).toBe(0);
+    expect(t.fm!.cutoff).toBe(600);
+    expect(t.fm!.operators[0]).toEqual({ ...FM_OPERATOR, ratio: 16, level: 0.7 });
+    expect(t.fm!.operators.slice(1)).toEqual(FM_DEFAULTS.operators.slice(1));
+    expect(JSON.parse(writeSong(read.song)).tracks[0].fm).toEqual(t.fm);
+    expect(fmOf({ instrument: 'fm' })).toEqual(FM_DEFAULTS);
+    expect(fmOf({ instrument: 'lead' })).toBeNull();
+  });
+  it('draws the same eight algorithms the engine plays', () => {
+    // fm.rs keeps each as bit masks: `mods` per operator 1 to 4, then `carriers`.
+    const rust = readFileSync(new URL('../../../crates/mobius-audio/src/fm.rs', import.meta.url), 'utf8');
+    const rows = [...rust.matchAll(/Algorithm \{ mods: \[([^\]]*)\], carriers: (0b[01]+) \}/g)];
+    expect(rows).toHaveLength(8);
+    const bits = (n: number) => [1, 2, 3, 4].filter((op) => n & (1 << (op - 1)));
+    rows.forEach((m, i) => {
+      const mods = m[1]!.split(',').map((x) => bits(Number(x.trim())));
+      expect({ mods, carriers: bits(Number(m[2])) }).toEqual(FM_ALGORITHMS[i]);
+    });
   });
 });
 
