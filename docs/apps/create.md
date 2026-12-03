@@ -304,6 +304,10 @@ A code editor for projects in your workspace.
   with **Keep this**, **Keep incoming** or **Keep both**, then **Mark as settled**. A merge, rebase or cherry-pick
   started in the terminal shows the same way. **History** (a bottom panel, in View) lists the branch's commits; one opens to
   its message and files.
+- **Search** (Ctrl+Shift+F, a left panel) finds text in every file of the project, skipping what git ignores: **Aa**
+  matches case, **ab** whole words, **.\*** a regular expression, and **files to include** narrows it to paths that contain some text (`src/` or `.ts`).
+  Results are grouped by file; a click goes to the place. **Replace all** (it asks once) changes every match. Mobius
+  searches the same way with `code.search` before it reads or changes code.
 - **With no file open**, a start page shows the project, the files you opened lately, and Open a file, New file and
   Run tests.
 - **Shortcuts** live in tooltips and Help, not the status bar, and show as your computer writes them: Ctrl on Windows

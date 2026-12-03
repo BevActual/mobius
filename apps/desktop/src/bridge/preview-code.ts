@@ -1,3 +1,5 @@
+import { searchFiles } from '../code-search';
+import type { CodeSearchQuery } from '@mobius/shared';
 /**
  * The preview's Code app: one project kept in memory while the preview is open, so the editor, its tabs, quick open
  * and the tests can be tried without the Rust core. Nothing runs; the test command answers with a fixed result.
@@ -62,6 +64,7 @@ export const PREVIEW_CODE: Record<string, (...args: never[]) => unknown> = {
   'code.git': () => ({ repo: true, branch: 'main', changes: [{ status: 'M', path: 'src/budget.js', staged: staged.has('src/budget.js'), unstaged: !staged.has('src/budget.js') }, { status: staged.has('src/teams.json') ? 'A' : '??', path: 'src/teams.json', staged: staged.has('src/teams.json'), unstaged: !staged.has('src/teams.json') }], ahead: 1 }),
   // The last commit's budget.js: before the comment on split and its zero-people case, for Compare.
   'code.gitBase': ((_project: string, path: string) => ({ repo: true, text: path === 'src/budget.js' ? FILES['src/budget.js']!.replace("/** Each team's share of `total`, by how many people it has. */\n", '').replace('  if (people === 0) return teams.map((t) => ({ ...t, share: 0 }));\n', '').replace('share: roundCents(', 'share: Math.round(') : path === 'src/teams.json' ? null : FILES[path] ?? null })) as never,
+  'code.search': ((_project: string, query: CodeSearchQuery) => searchFiles(FILES, query)) as never,
   'code.stage': ((_project: string, paths: string[]) => { paths.forEach((p) => staged.add(p)); return { ok: true }; }) as never,
   'code.unstage': ((_project: string, paths: string[]) => { paths.forEach((p) => staged.delete(p)); return { ok: true }; }) as never,
 };

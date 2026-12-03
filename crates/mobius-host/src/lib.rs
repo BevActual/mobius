@@ -31,6 +31,7 @@ pub mod code_processes;
 pub mod show;
 pub mod code_lsp;
 pub mod code_format;
+pub mod code_search;
 pub mod web;
 pub mod pages;
 pub mod database;
