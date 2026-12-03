@@ -3098,6 +3098,23 @@ test('a clip envelope moves an effect setting, and an unlinked one keeps its own
   await expect.poll(() => clip()?.unlinked).toBeUndefined();
 });
 
+test('a clip envelope moves the instrument filter while the clip plays, kept with the clip', async () => {
+  await start();
+  await openNotes('Keys');
+  const env = shell().getByRole('group', { name: /^Envelopes of / });
+  await env.getByRole('button', { name: /envelope: Volume/ }).click();
+  await shell().getByRole('menuitemcheckbox', { name: /^Filter cutoff/ }).click();
+  const plot = env.getByRole('group', { name: 'Filter cutoff envelope automation' }).locator('.ui-lane-plot');
+  const box = (await plot.boundingBox())!;
+  await plot.click({ position: { x: box.width * 0.1, y: box.height * 0.9 } });
+  const envelopes = () => (saved().tracks[0]!.clips?.[0] as { envelopes?: Record<string, { value: number }[]> } | undefined)?.envelopes;
+  // In Hz, low in its range: the filter closes while the clip plays.
+  await expect.poll(() => envelopes()?.['synth:cutoff']?.[0]?.value ?? 99_999).toBeLessThan(4000);
+  await env.getByRole('button', { name: /envelope: Filter cutoff/ }).click();
+  await expect(shell().getByRole('menuitemcheckbox', { name: /^Filter resonance/ })).toBeVisible();
+  await shell().keyboard.press('Escape');
+});
+
 test('Export as WAV renders the song and saves it in the Exports folder', async () => {
   await start();
   // Wide enough that Export stays in the toolbar rather than the ⋯ menu (it is the first control to drop).
