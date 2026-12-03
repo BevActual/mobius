@@ -391,6 +391,8 @@ pub struct Bridge {
     debugger: crate::code_debug::Debugger,
     /// The person's own language servers and debuggers (code_tools.rs).
     code_tools: Arc<crate::code_tools::Tools>,
+    /// Snippets (and later colours and themes) from Open VSX extensions (code_extensions.rs).
+    code_extensions: Arc<crate::code_extensions::Extensions>,
     /// The test command of each Code project, which only the person sets.
     code_tests: crate::code_tests::TestCommands,
     /// Code's preview servers: a project's folder on this computer only (code_preview.rs).
@@ -547,6 +549,7 @@ impl Bridge {
             Arc::new(SyncHost { data_dir: data_dir.clone(), drives: drives.clone(), contact_accounts: contact_accounts.clone(), turn_history: turn_history.clone(), emit: emit.clone(), changed_outside }),
         );
         let code_tools = Arc::new(crate::code_tools::Tools::new(data_dir.join("code-tools.json")));
+        let code_extensions = Arc::new(crate::code_extensions::Extensions::new(data_dir.join("code-extensions")));
         let bridge = Bridge {
             mcp_server,
             chatgpt,
@@ -637,9 +640,10 @@ impl Bridge {
             sheets: mobius_workspace::sheets::Sheets::new(data_dir.join("workspace"), data_dir.join("checkpoints")),
             code: mobius_workspace::code::Code::new(data_dir.join("workspace")),
             processes: crate::code_processes::Processes::default(),
-            languages: crate::code_lsp::Languages::new(Arc::clone(&emit), Arc::clone(&code_tools)),
+            languages: crate::code_lsp::Languages::new(Arc::clone(&emit), Arc::clone(&code_tools), Arc::clone(&code_extensions)),
             debugger: crate::code_debug::Debugger::new(Arc::clone(&emit), Arc::clone(&code_tools)),
             code_tools,
+            code_extensions,
             code_tests: crate::code_tests::TestCommands::new(data_dir.join("code-tests.json")),
             code_previews: crate::code_preview::Previews::default(),
             tasks: {
@@ -4285,8 +4289,14 @@ impl Bridge {
             // The person's own language servers and debuggers (code_tools.rs), and the built-in ones as found here.
             "tools" => {
                 let dir = text(0).and_then(|p| code.project_dir(p).ok()).map_or_else(|| self.data_dir.join("workspace"), |d| d);
-                Ok(crate::code_tools::overview(&dir, &self.code_tools))
+                let mut overview = crate::code_tools::overview(&dir, &self.code_tools);
+                overview["extensions"] = self.code_extensions.overview();
+                Ok(overview)
             }
+            // Extensions from Open VSX: found, installed (only their snippets and file endings are taken), removed.
+            "extSearch" => text(0).ok_or_else(need).and_then(|q| self.code_extensions.search(q)),
+            "extInstall" => text(0).ok_or_else(need).and_then(|id| self.code_extensions.install(id)).map(|e| json!({ "ok": true, "id": e.id, "name": e.name })),
+            "extRemove" => text(0).ok_or_else(need).and_then(|id| self.code_extensions.remove(id)).map(|()| json!({ "ok": true })),
             "addTool" => args.first().ok_or_else(need).and_then(|t| self.code_tools.add(t)).map(|tool| {
                 self.languages.tools_changed();
                 json!({ "ok": true, "tool": tool })

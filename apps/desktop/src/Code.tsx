@@ -20,7 +20,7 @@ import { testArgs, testKey, type TestMark } from './code-run';
 import { fixPrompt, reviewRequest } from './code-mobius';
 import { START_BRANCH_EVENT, takeBranchName } from './code-branch';
 import { relativeTime } from './relative-time';
-import { isNotesFailure, type CodeTools, type CodeToolDraft, type CodeDebugScope, type CodeDebugVariable, type CodeSearchQuery, type CodeSearchResult, type CodeBranch, type CodeCommit, type CodeProblem, type ContextItem } from '@mobius/shared';
+import { isNotesFailure, type CodeTools, type CodeToolDraft, type CodeExtension, type CodeExtensionFound, type CodeDebugScope, type CodeDebugVariable, type CodeSearchQuery, type CodeSearchResult, type CodeBranch, type CodeCommit, type CodeProblem, type ContextItem } from '@mobius/shared';
 import { ReviewActions, TurnRunningContext, WhyThis } from './ReviewBar';
 import { SideNew, type Start } from './SideNew';
 import { AppSidebar, Button, KeyCaps, PanelLayout, SidebarRow, SidebarSection, type PanelSpec } from './ui';
@@ -1468,6 +1468,72 @@ function ToolRow({ row }: { row: { name: string; endings: string; uses: string; 
 
 /** Language tools: what Code uses for each language, found here or not, and the person's own servers and debuggers
  * for any file endings (code_tools.rs), in place of an editor's extensions. */
+/** Extensions from Open VSX: found by words, installed for their snippets (none of their code runs), removed. */
+function ExtensionsSection({ installed, onChanged }: { installed: CodeExtension[]; onChanged: () => Promise<void> }) {
+  const [query, setQuery] = useState('');
+  const [found, setFound] = useState<CodeExtensionFound[] | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [problem, setProblem] = useState('');
+  const search = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!query.trim()) return;
+    setBusy('search'); setProblem('');
+    const got = await window.mobius.code?.extSearch?.(query).catch(() => null);
+    setBusy(null);
+    if (!got || isNotesFailure(got)) { setProblem(got?.message ?? 'Open VSX could not be reached.'); setFound(null); return; }
+    setFound(got);
+  };
+  const install = async (id: string) => {
+    setBusy(id); setProblem('');
+    const done = await window.mobius.code?.extInstall?.(id).catch(() => null);
+    setBusy(null);
+    if (!done || isNotesFailure(done)) { setProblem(done?.message ?? 'That extension was not installed.'); return; }
+    setFound((f) => f?.map((x) => (x.id === id ? { ...x, installed: true } : x)) ?? null);
+    await onChanged();
+  };
+  const remove = async (id: string) => {
+    await window.mobius.code?.extRemove?.(id).catch(() => null);
+    setFound((f) => f?.map((x) => (x.id === id ? { ...x, installed: false } : x)) ?? null);
+    await onChanged();
+  };
+  return (
+    <>
+      <h3 className="code-debug-title">Extensions</h3>
+      <p className="code-debug-note">From Open VSX. Code takes an extension&apos;s snippets and the file types it names; none of its code runs. Colours by language come later; Code keeps Mobius&apos;s own themes.</p>
+      {installed.length > 0 && (
+        <ul className="code-debug-list" aria-label="Installed extensions">
+          {installed.map((x) => (
+            <li key={x.id} className="code-tool code-debug-break">
+              <span className="code-tool-name">{x.name} <span className="code-git-where">{x.version}</span></span>
+              <span className="code-tool-summary">{x.summary}</span>
+              <button type="button" className="code-search-dismiss" aria-label={`Remove ${x.name}`} title="Remove" onClick={() => void remove(x.id)}>×</button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <form className="code-ext-search" role="search" aria-label="Search Open VSX" onSubmit={(e) => void search(e)}>
+        <input type="search" value={query} spellCheck={false} placeholder="Search Open VSX" aria-label="Search Open VSX" onChange={(e) => setQuery(e.target.value)} />
+        <Button kind="quiet" type="submit" disabled={!query.trim() || busy === 'search'}>{busy === 'search' ? 'Searching…' : 'Search'}</Button>
+      </form>
+      {problem && <p className="code-debug-note" role="alert">{problem}</p>}
+      {found && found.length === 0 && <p className="code-debug-note">Nothing found</p>}
+      {found && found.length > 0 && (
+        <ul className="code-debug-list" aria-label="Found on Open VSX">
+          {found.map((x) => (
+            <li key={x.id} className="code-tool code-ext-found">
+              <span className="code-tool-name">{x.name} <span className="code-git-where">{x.id}{x.downloads > 0 ? ` · ${x.downloads.toLocaleString()} downloads` : ''}</span></span>
+              {x.description && <span className="code-tool-summary">{x.description}</span>}
+              {x.installed
+                ? <span className="code-git-where">Installed</span>
+                : <Button kind="quiet" disabled={busy !== null} aria-label={`Install ${x.name}`} onClick={() => void install(x.id)}>{busy === x.id ? 'Installing…' : 'Install'}</Button>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
+
 function ToolsPanel({ project, openPath, onChanged }: { project: string | null; openPath: string | undefined; onChanged: () => void }) {
   const [tools, setTools] = useState<CodeTools | null>(null);
   const ending = openPath?.includes('.') ? `.${openPath.split('.').pop()}` : '';
@@ -1527,6 +1593,7 @@ function ToolsPanel({ project, openPath, onChanged }: { project: string | null; 
           <Button kind="quiet" onClick={() => setDraft(blank('debugger'))}>Add a debugger…</Button>
         </span>
       )}
+      {tools && window.mobius.code?.extSearch && <ExtensionsSection installed={tools.extensions ?? []} onChanged={async () => { await load(); onChanged(); }} />}
       {tools && (
         <>
           <h3 className="code-debug-title">Language servers</h3>

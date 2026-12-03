@@ -395,7 +395,7 @@ fn problems_of(params: &Value) -> Value {
 }
 
 /// A snippet as plain text, and where its first stop is: `${1:name}` keeps `name`, `$0` marks where the caret goes.
-fn plain_snippet(snippet: &str) -> (String, Option<usize>) {
+pub(crate) fn plain_snippet(snippet: &str) -> (String, Option<usize>) {
     let mut out = String::new();
     let mut caret = None;
     let mut chars = snippet.chars().peekable();
@@ -563,11 +563,13 @@ pub struct Languages {
     emit: Emit,
     /// The person's own servers, by file ending.
     tools: Arc<crate::code_tools::Tools>,
+    /// Snippets from extensions, offered with the server's completions (or alone, for a file without a server).
+    extensions: Arc<crate::code_extensions::Extensions>,
 }
 
 impl Languages {
-    pub fn new(emit: Emit, tools: Arc<crate::code_tools::Tools>) -> Languages {
-        Languages { servers: Mutex::default(), missing: Mutex::default(), emit, tools }
+    pub fn new(emit: Emit, tools: Arc<crate::code_tools::Tools>, extensions: Arc<crate::code_extensions::Extensions>) -> Languages {
+        Languages { servers: Mutex::default(), missing: Mutex::default(), emit, tools, extensions }
     }
 
     /// Forgets which servers were missing, and stops those that run, so a tool just added or removed is used next.
@@ -635,6 +637,9 @@ impl Languages {
         if let Some(formatter) = crate::code_format::formatter_of(dir, file) {
             answer["formatter"] = json!(formatter.name);
         }
+        if self.extensions.has_snippets(file) {
+            answer["snippets"] = json!(true);
+        }
         answer
     }
 
@@ -671,6 +676,8 @@ impl Languages {
         }
         let server = match self.server(dir, project, file) {
             Ok((server, _)) => server,
+            // Without a server, a file's snippets are still offered.
+            Err(_) if kind == "complete" && self.extensions.has_snippets(file) => return json!({ "ok": true, "items": self.extensions.completions(file) }),
             Err(e) => return e,
         };
         let document = json!({ "uri": file_uri(&dir.join(file)) });
@@ -683,7 +690,13 @@ impl Languages {
                     Some(c) => json!({ "triggerKind": 2, "triggerCharacter": c }),
                     None => json!({ "triggerKind": 1 }),
                 };
-                server.ask_for("textDocument/completion", params, ASK_TIMEOUT).map(|r| json!({ "items": completions_of(&r) }))
+                // Snippets follow the server's own items; a dot asks for members, where snippets have no place.
+                let snippets = if extra == Some(".") { vec![] } else { self.extensions.completions(file) };
+                server.ask_for("textDocument/completion", params, ASK_TIMEOUT).map(|r| {
+                    let mut items = completions_of(&r).as_array().cloned().unwrap_or_default();
+                    items.extend(snippets);
+                    json!({ "items": items })
+                })
             }
             "hover" => server.ask_for("textDocument/hover", at, ASK_TIMEOUT).map(|r| json!({ "text": r.get("contents").map(markdown_of).unwrap_or_default() })),
             "definition" => server.ask_for("textDocument/definition", at, ASK_TIMEOUT).map(|r| json!({ "places": places_of(dir, &r) })),
@@ -810,7 +823,7 @@ mod tests {
         std::fs::write(dir.path().join("a.ts"), "").unwrap();
         let heard: Arc<Mutex<Vec<Value>>> = Arc::default();
         let kept = Arc::clone(&heard);
-        let languages = Languages::new(Arc::new(move |name: &str, value: Value| kept.lock().unwrap().push(json!({ "name": name, "value": value }))), Arc::new(crate::code_tools::Tools::new("/no-such-folder/code-tools.json")));
+        let languages = Languages::new(Arc::new(move |name: &str, value: Value| kept.lock().unwrap().push(json!({ "name": name, "value": value }))), Arc::new(crate::code_tools::Tools::new("/no-such-folder/code-tools.json")), Arc::new(crate::code_extensions::Extensions::with_registry("/no-such-folder/x", "http://127.0.0.1:9")));
         let text = "const total = 1\ntotal.\nTODO\n";
         let started = languages.sync(dir.path(), "demo", "a.ts", text, false);
         assert_eq!(started["server"], "typescript-language-server", "{started}");
@@ -851,7 +864,7 @@ mod tests {
             use std::os::unix::fs::PermissionsExt;
             std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
         }
-        let languages = Languages::new(Arc::new(|_: &str, _: Value| {}), Arc::new(crate::code_tools::Tools::new("/no-such-folder/code-tools.json")));
+        let languages = Languages::new(Arc::new(|_: &str, _: Value| {}), Arc::new(crate::code_tools::Tools::new("/no-such-folder/code-tools.json")), Arc::new(crate::code_extensions::Extensions::with_registry("/no-such-folder/x", "http://127.0.0.1:9")));
         let told = languages.sync(dir.path(), "demo", "a.ts", "", false);
         assert_eq!(told["failed"], true, "{told}");
         assert!(told["message"].as_str().unwrap().contains("needs TypeScript 5"), "{told}");

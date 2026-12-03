@@ -4,7 +4,7 @@
 // and Max within the setting's range, swapped to turn the knob the other way. The mappings are kept in the song.
 import { autoChoices, type AutoChoice } from './studio-auto';
 import type { Effect, MidiMapping, Song, Track } from './song-format';
-import { MAX_MAPPINGS } from './song-format';
+import { MAX_MAPPINGS, SOUND_DEFAULTS, WAVETABLE_DEFAULTS, isSynth } from './song-format';
 export { readMidiMap, MAX_MAPPINGS, type MidiMapping } from './song-format';
 
 /** What a control is called: "CC 74" on channel 1, "CC 7 (ch 2)" on another. */
@@ -33,6 +33,13 @@ export function setSetting(track: Track, name: string, value: number): void {
   if (name === 'volume') { track.volume = value; return; }
   if (name === 'pan') { track.pan = value; return; }
   if (name.startsWith('send:')) { track.sends = { ...track.sends, [name.slice(5)]: value }; return; }
+  // The instrument's own filter.
+  if (name === 'synth:cutoff' || name === 'synth:resonance') {
+    const k = name === 'synth:cutoff' ? 'cutoff' : 'resonance';
+    if (track.instrument === 'wavetable') track.wavetable = { ...WAVETABLE_DEFAULTS, ...track.wavetable, [k]: value };
+    else if (isSynth(track.instrument)) track.sound = { ...(track.sound ?? SOUND_DEFAULTS[track.instrument]), [k]: value };
+    return;
+  }
   // A plug-in instrument's parameter.
   if (name.startsWith('plugin:p')) { if (track.plugin && /^\d+$/.test(name.slice(8))) track.plugin.params[name.slice(8)] = value; return; }
   const [, id, key] = name.split(':');

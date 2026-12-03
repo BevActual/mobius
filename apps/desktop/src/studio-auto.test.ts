@@ -8,7 +8,7 @@ describe('a track automation lane', () => {
   it('offers Volume, Pan, a send per return, and each built-in effect\'s automatable settings', () => {
     const t = track({ sends: { r1: 0.3 }, fx: [newEffect('delay', 'd'), newEffect('reverb', 'v'), newEffect('reverb', 'w')] });
     const choices = autoChoices(t, [{ id: 'r1', volume: 1, pan: 0 }, { id: 'r2', name: 'Verb', volume: 1, pan: 0 }]);
-    expect(choices.map((c) => c.label)).toEqual(['Volume', 'Pan', 'Send A', 'Send Verb', 'Delay Time', 'Delay Feedback', 'Delay Mix', 'Reverb 1 Mix', 'Reverb 2 Mix']);
+    expect(choices.map((c) => c.label)).toEqual(['Volume', 'Pan', 'Send A', 'Send Verb', 'Filter cutoff', 'Filter resonance', 'Delay Time', 'Delay Feedback', 'Delay Mix', 'Reverb 1 Mix', 'Reverb 2 Mix']);
     expect(choices.find((c) => c.name === 'fx:d:feedback')).toMatchObject({ lo: 0, hi: 0.9, own: 0.35 });
     expect(laneEmpty(choices.find((c) => c.name === 'send:r1')!)).toBe(0.3);
     expect(laneEmpty(choices.find((c) => c.name === 'pan')!)).toBe(0.75);
@@ -85,5 +85,20 @@ describe('movedSettings', () => {
     expect(moved.get('fx:d1:feedback')).toBe('automation');
     expect(moved.get('fx:d1:time')).toBe('modulator');
     expect(moved.has('pan')).toBe(false);
+  });
+});
+
+describe('the instrument filter as a target', () => {
+  it('offers a synth’s and the wavetable’s cutoff and resonance, and not a kit’s', () => {
+    const lead = autoChoices(track({ instrument: 'lead' }));
+    expect(lead.find((c) => c.name === 'synth:cutoff')).toMatchObject({ label: 'Filter cutoff', lo: 80, hi: 12000 });
+    expect(lead.find((c) => c.name === 'synth:resonance')).toMatchObject({ label: 'Filter resonance', lo: 0, hi: 1 });
+    expect(autoChoices(track({ instrument: 'wavetable' })).find((c) => c.name === 'synth:cutoff')).toMatchObject({ lo: 30, hi: 18000, own: 12000 });
+    expect(autoChoices(track({ instrument: 'drums' })).some((c) => c.name.startsWith('synth:'))).toBe(false);
+  });
+  it('a hand on the cutoff overrides its line', () => {
+    const t = track({ instrument: 'lead', auto: { 'synth:cutoff': [{ beat: 0, value: 300 }] } });
+    override(t, 'synth:cutoff');
+    expect(t.autoOff).toEqual(['synth:cutoff']);
   });
 });

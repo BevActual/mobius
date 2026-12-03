@@ -111,6 +111,51 @@ struct Lane {
     send_delay: Delay,
     /// Its plug-in instrument's parameters that move (`"plugin:p<param id>"`): by automation or a modulator.
     plugin_auto: Vec<ParamMove>,
+    /// Its instrument's filter moving (`"synth:cutoff"`, `"synth:resonance"`): by automation or a modulator.
+    synth_auto: Vec<SynthMove>,
+    /// Where they move its notes' filters in this block: the cutoff's scale and the resonance's dB (a note starting
+    /// in it starts there).
+    filter_move: Option<(f64, f64)>,
+}
+
+/// One of the instrument filter's settings that moves: the cutoff (Hz) or the resonance (0 to 1), where it rests, its
+/// automation and the modulators on it.
+struct SynthMove {
+    cutoff: bool,
+    rest: f64,
+    points: Vec<AutoPoint>,
+    mods: Vec<usize>,
+}
+
+/// The settings a track's instrument filter can be moved by, and where each rests: the synths' and the wavetable's
+/// cutoff and resonance (none for an instrument without that filter).
+fn synth_rests(t: &crate::song::Track) -> Option<(f64, f64)> {
+    match t.instrument {
+        Instrument::Wavetable => {
+            let w = t.wavetable.unwrap_or_default().clamped();
+            Some((w.cutoff, w.resonance))
+        }
+        Instrument::Piano | Instrument::Bass | Instrument::Pad | Instrument::Lead => t.sound.or_else(|| Sound::default_for(t.instrument)).map(|s| (s.cutoff, s.resonance)),
+        _ => None,
+    }
+}
+
+/// A track's instrument filter settings that move, among `names` (`"synth:cutoff"`, `"synth:resonance"`).
+fn synth_moves<'a>(t: &crate::song::Track, names: impl Iterator<Item = &'a String>, points: impl Fn(&str) -> Vec<AutoPoint>, mods: impl Fn(&str) -> Vec<usize>) -> Vec<SynthMove> {
+    let Some((cutoff, resonance)) = synth_rests(t) else { return Vec::new() };
+    let mut seen = std::collections::BTreeSet::new();
+    names
+        .filter(|name| seen.insert(name.as_str()))
+        .filter_map(|name| {
+            let (is_cutoff, rest) = match name.as_str() {
+                "synth:cutoff" => (true, cutoff),
+                "synth:resonance" => (false, resonance),
+                _ => return None,
+            };
+            let (points, mods) = (points(name), mods(name));
+            (!points.is_empty() || !mods.is_empty()).then_some(SynthMove { cutoff: is_cutoff, rest, points, mods })
+        })
+        .collect()
 }
 
 /// A drum pad's own effects (Live 12 manual, 25.6), and its sound for a block on its way into them.
@@ -686,6 +731,9 @@ impl Lane {
         }
         // A track with no sound of its own plays its instrument's own voices, as the window does.
         let mut voice = Voice::for_note(self.instrument, self.sound.as_ref(), crate::voice::Models { string: self.string.as_ref(), mallet: self.mallet.as_ref(), electric: self.electric.as_ref(), wavetable: self.wavetable.as_ref(), patch: self.patch.as_ref() }, note.pitch, note.length * spb, note.velocity);
+        if let Some((scale, q)) = self.filter_move {
+            voice.move_filter(scale, q);
+        }
         voice.add_to(&mut self.scratch[offset.min(frames)..frames], rate);
         if self.voices.len() >= MAX_VOICES {
             self.voices.remove(0);
@@ -1397,6 +1445,8 @@ impl Renderer {
                     stem: (Vec::new(), Vec::new()),
                     plugin_track: plugin.is_some(),
                     plugin_auto: instrument.as_ref().map(|i| plugin_moves(i, t.auto.keys().chain(mods.iter().map(|(_, m)| &m.target)), |name| arranged(name), modding)).unwrap_or_default(),
+                    synth_auto: synth_moves(t, t.auto.keys().chain(mods.iter().map(|(_, m)| &m.target)), |name| arranged(name), modding),
+                    filter_move: None,
                     plugin: instrument,
                     delay: Delay::default(),
                     send_delay: Delay::default(),
@@ -1852,8 +1902,26 @@ impl Renderer {
                 plugin.begin(from);
                 plugin.set_clock(clock.beat(from), clock.beat(from + 1) - clock.beat(from), rate);
             }
+            // Its instrument's filter where automation and modulators put it at the block's end; each note glides there.
+            lane.filter_move = (!lane.synth_auto.is_empty()).then(|| {
+                let (beat, last) = (clock.beat(from + frames.saturating_sub(1) as u64), frames.saturating_sub(1));
+                let (mut scale, mut q) = (1.0, 0.0);
+                for m in &lane.synth_auto {
+                    let value = if m.points.is_empty() { m.rest } else { auto_value_at(&m.points, beat, m.rest) };
+                    let moved: f64 = m.mods.iter().filter_map(|&k| lane.mods.get(k)).map(|k| k.amount * f64::from(k.values.get(last).copied().unwrap_or(0.0))).sum();
+                    if m.cutoff {
+                        scale = (value + moved).clamp(20.0, 20_000.0) / m.rest.max(1.0);
+                    } else {
+                        q = ((value + moved).clamp(0.0, 1.0) - m.rest) * 14.0;
+                    }
+                }
+                (scale, q)
+            });
             // Voices already sounding, for the whole block.
             for voice in &mut lane.voices {
+                if let Some((scale, q)) = lane.filter_move {
+                    voice.move_filter(scale, q);
+                }
                 voice.add_to(&mut lane.scratch[..frames], rate);
             }
             // Notes starting in this block, each from its own sample. Drum hits wait for the second pass: they can be
@@ -3478,5 +3546,24 @@ mod tests {
         let (d, w) = (snare(&dry).unwrap(), snare(&wet).unwrap());
         assert!((47_900..48_100).contains(&d), "{d}");
         assert!(w > d + 4_000, "the snare comes through its delay: {d} then {w}");
+    }
+
+    #[test]
+    fn automation_and_a_modulator_reach_the_synth_filter() {
+        // A saw held for two seconds: its brightness is how much it changes from one sample to the next.
+        let lead_at = |cutoff: u32, more: &str| render_song(&song(&format!(r#"{{"id":"l","instrument":"lead","volume":1,"sound":{{"shape":1,"detune":0,"sub":0,"drive":0,"cutoff":{cutoff},"resonance":0,"envAmount":0,"attack":0.005,"decay":0.3,"sustain":1,"release":0.05,"vibrato":0,"rate":5}},"notes":[{{"pitch":45,"start":0,"length":4,"velocity":1}}]{more}}}"#)), 48_000).0;
+        let lead = |more: &str| lead_at(5000, more);
+        let bright = |s: &[f32]| s[24_000..72_000].windows(2).map(|w| f64::from(w[1] - w[0]).powi(2)).sum::<f64>();
+        let open = bright(&lead(""));
+        let closed = bright(&lead(r#","auto":{"synth:cutoff":[{"beat":0,"value":300},{"beat":4,"value":300}]}"#));
+        assert!(closed < open * 0.2, "a line holding the cutoff at 300 Hz darkens it: {open} then {closed}");
+        // An LFO opening a 300 Hz cutoff by up to 4 kHz, once a beat, brightens it.
+        let dark = bright(&lead_at(300, ""));
+        let swept = bright(&lead_at(300, r#","mods":[{"kind":"lfo","target":"synth:cutoff","amount":4000,"sync":1}]"#));
+        assert!(swept > dark * 3.0, "the LFO opens it: {dark} then {swept}");
+        // Freezing keeps what moves its sound.
+        let mut frozen = song(r#"{"id":"l","instrument":"lead","volume":1,"notes":[],"auto":{"synth:cutoff":[{"beat":0,"value":300}],"volume":[{"beat":0,"value":0.5}]}}"#);
+        frozen = frozen.for_freezing("l").unwrap();
+        assert!(frozen.tracks[0].auto.contains_key("synth:cutoff") && !frozen.tracks[0].auto.contains_key("volume"));
     }
 }
