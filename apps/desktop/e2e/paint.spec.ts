@@ -851,8 +851,8 @@ test('the Pixel brush paints whole, solid pixels; the pixel grid shows close up'
   await shell().getByRole('button', { name: 'New picture' }).first().click();
   const sheet = shell().getByRole('dialog', { name: 'New picture' });
   await sheet.getByRole('textbox', { name: 'Name' }).fill('Sprite');
-  await sheet.getByRole('textbox', { name: 'Width' }).fill('64');
-  await sheet.getByRole('textbox', { name: 'Height' }).fill('48');
+  await sheet.getByRole('textbox', { name: 'Width' }).fill('32');
+  await sheet.getByRole('textbox', { name: 'Height' }).fill('24');
   await sheet.getByRole('button', { name: 'Create' }).click();
   const file = path.join(paintDir(), 'Sprite.ora');
   await expect.poll(() => fs.existsSync(file)).toBe(true);
@@ -860,8 +860,10 @@ test('the Pixel brush paints whole, solid pixels; the pixel grid shows close up'
   await shell().getByRole('radio', { name: /Pixel/ }).click();
   await shell().keyboard.press('Escape');
   await expect(shell().getByRole('button', { name: 'Brush: Pixel' })).toBeVisible();
-  // A diagonal stroke, at the zoom the picture fits at (far past 8×, so the grid shows).
-  const screen = shell().getByRole('img', { name: 'Sprite, 64 × 48' });
+  // A diagonal stroke, at the zoom the picture fits at: a small picture grows by whole steps (past 8× here, so the
+  // grid shows).
+  await expect(shell().locator('.paint-zoom')).toHaveText(/^(8|12|16|24|32)00%$/);
+  const screen = shell().getByRole('img', { name: 'Sprite, 32 × 24' });
   const box = (await screen.boundingBox())!;
   const c = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
   await shell().mouse.move(c.x - 150, c.y - 100);

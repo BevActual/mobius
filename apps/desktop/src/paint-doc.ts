@@ -47,9 +47,13 @@ export function zoomStep(z: number, by: 1 | -1): number {
   if (by > 0) return ZOOMS.find((s) => s > z * 1.001) ?? ZOOMS[ZOOMS.length - 1]!;
   return [...ZOOMS].reverse().find((s) => s < z * 0.999) ?? ZOOMS[0];
 }
-/** The zoom that fits a `w` × `h` picture in a `vw` × `vh` view with a margin, never above 100%. */
-export const fitZoom = (w: number, h: number, vw: number, vh: number, margin = 48): number =>
-  clampZoom(Math.min(1, Math.max(0.05, Math.min((vw - margin * 2) / w, (vh - margin * 2) / h))));
+/** The zoom that fits a `w` × `h` picture in a `vw` × `vh` view with a margin: a big one shrinks to fit, and a small
+ * one (pixel art, an icon) grows by a whole step of the zoom list (2×, 3×, 4×…), so its pixels stay square. */
+export const fitZoom = (w: number, h: number, vw: number, vh: number, margin = 48): number => {
+  const room = Math.min((vw - margin * 2) / w, (vh - margin * 2) / h);
+  if (room >= 2) return [...ZOOMS].reverse().find((z) => Number.isInteger(z) && z <= room) ?? 1;
+  return clampZoom(Math.min(1, Math.max(0.05, room)));
+};
 export const zoomWords = (z: number): string => `${Math.round(z * 100)}%`;
 
 /** The brush's settings. `size` is its width in picture pixels at full pressure, `hardness` 0 (soft) to 1 (hard). */

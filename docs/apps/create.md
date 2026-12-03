@@ -155,7 +155,7 @@ library and for adjusting photos. The plan is in [docs/design/paint.md](../desig
 - The tools are in the window's toolbar: **Move**, **Select**, **Magic wand**, **Brush** (**B**), **Eraser** (**E**),
   **Clone stamp**, **Healing brush**, **Gradient**, **Text**, **Eyedropper** (**I**, or hold Alt while painting) and **Hand** (**H**, or hold Space). **[** and **]** change the brush's size. Next to the tools are
   the brush, the colour and sliders for **Size** and **Opacity**.
-- **Brush** opens the brushes: Round, Pencil, Ink pen, Marker, Soft round, Airbrush, Chalk and Spatter, each with a
+- **Brush** opens the brushes: Round, Pencil, Ink pen, Marker, Soft round, Airbrush, Chalk, Spatter and Pixel, each with a
   sample stroke. Under them are the chosen brush's settings: **Flow** (each dab's strength), **Hardness**, **Spacing**,
   **Size jitter**, **Scatter**, **Grain** (a dry, papery edge) and **Smoothing**, which lets the line trail the pen to
   steady a shaky hand. With a pen, pressure can set the size, the opacity or both. **Reset brush** puts the preset back.
@@ -218,7 +218,11 @@ library and for adjusting photos. The plan is in [docs/design/paint.md](../desig
   where the layer under it has pixels; an adjustment layer clipped this way changes only that layer. Clipped layers sit
   in from the left with a hooked arrow; the same keys release them.
 - **Paint › Crop to selection** cuts the picture to the selection's box. **Canvas size…** gives the picture more or
-  less room, kept where the anchor says, and **Image size…** scales it. Each is one step to undo.
+  less room, kept where the anchor says, and **Image size…** scales it (tick **Keep pixels sharp** to scale pixel art
+  without blurring it). Each is one step to undo.
+- For pixel art, the **Pixel** brush paints whole, solid square pixels (the eraser follows it), and from 8× zoom a
+  pixel grid shows over the picture; **Paint › Pixel grid** turns it off or on again. A small picture opens zoomed in
+  by a whole step (2×, 3×, 4×… up to 32×), so its pixels stay square.
 - Scroll to move around the picture, and hold Ctrl while scrolling to zoom at the pointer. **Ctrl+0** fits the picture
   to the window, and **Ctrl+1** shows it at actual size. **Ctrl+Z** undoes a stroke or a layer change, and
   **Ctrl+Shift+Z** redoes it.

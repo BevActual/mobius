@@ -20,6 +20,10 @@ describe('paint', () => {
   it('fits, steps and keeps zoom in range', () => {
     expect(fitZoom(1000, 500, 1096, 596)).toBe(1);
     expect(fitZoom(4000, 2000, 1096, 596)).toBe(0.25);
+    // A small picture grows by whole steps, so pixel art stays crisp: 32 × 24 in this view fits at 16×.
+    expect(fitZoom(32, 24, 1096, 596)).toBe(16);
+    expect(fitZoom(16, 16, 4000, 4000)).toBe(32);
+    expect(fitZoom(400, 300, 1096, 596)).toBe(1);
     expect(zoomStep(1, 1)).toBe(1.5);
     expect(zoomStep(1, -1)).toBe(0.75);
     expect(zoomStep(0.3, 1)).toBe(0.33);
