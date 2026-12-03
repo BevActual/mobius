@@ -410,8 +410,11 @@ A code editor for projects in your workspace.
   typescript-language-server`), rust-analyzer, pyright, gopls, clangd, and the vscode CSS, HTML and JSON servers.
   Nothing is downloaded. Problems are underlined and listed in the **Problems** panel (F8 goes to the next), completions
   show as you type or with Ctrl+Space, resting the pointer on a word shows what it is, F12 or Ctrl+click goes to its
-  definition, F2 renames it everywhere, and Shift+Alt+F formats (**Format on save** is a switch in the status line). A
-  server that is missing or would not start says so in the status line, with Retry.
+  definition, Shift+F12 lists every place it is used (narrow the list by file or text, Enter goes there), F2 renames
+  it everywhere, and Shift+Alt+F formats (**Format on save** is a switch in the status line). Ctrl+. (or **Quick fix…**
+  on a problem's hover) lists the server's fixes for the cursor's place, such as adding a missing import; one is a
+  single step to undo. Right-click in the editor for all of these and cut, copy, paste and comment. A server that is
+  missing or would not start says so in the status line, with Retry.
 - **Formatting** uses the project's own formatter when it has one, with the project's settings: Prettier installed in
   the project (`npm i -D prettier`) for JavaScript, TypeScript, CSS, HTML, JSON, Markdown and YAML, and Ruff or Black
   (in the project's `.venv` or on your path) for Python. It works without a language server. Otherwise the language
@@ -421,8 +424,8 @@ A code editor for projects in your workspace.
   chosen command stays as it is; a runner Code does not know runs the whole command. **Stop** on the Tests panel, or the
   running test's own button, ends a run and everything it started.
 - **Split** (Ctrl+\\) puts a second editor beside the first, on the same file or another one; F6 moves between them.
-- **Fix with Mobius**: a problem's hover, its row in Problems, or Ctrl+. on its line sends it to Mobius with its
-  place, to fix as a change you keep or discard.
+- **Fix with Mobius**: a problem's hover, its row in Problems, or Ctrl+. on its line (last in the quick fixes, or
+  straight away when the server has none) sends it to Mobius with its place, to fix as a change you keep or discard.
 - **Review** (in Changes) sends what changed since the last commit to Mobius, which answers with findings by file
   and line and changes nothing.
 - **Review Mobius's change** as removed and added lines, keeping or putting back each one.

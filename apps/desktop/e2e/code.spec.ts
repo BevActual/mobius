@@ -612,6 +612,75 @@ test('a language server on the computer brings problems, completions, hover, go 
   await expect(editor).toHaveValue(text);
 });
 
+test('the language server\'s quick fixes, find references, and the editor\'s right-click menu', async () => {
+  const bin = path.join(project, 'node_modules', '.bin');
+  fs.mkdirSync(bin, { recursive: true });
+  const fake = path.resolve(import.meta.dirname, 'fixtures', 'fake-language-server.js');
+  fs.writeFileSync(path.join(bin, 'typescript-language-server'), `#!/bin/sh\nexec "${process.execPath}" "${fake}" "$@"\n`, { mode: 0o755 });
+  fs.writeFileSync(path.join(bin, 'typescript-language-server.cmd'), `@"${process.execPath}" "${fake}" %*\r\n`);
+  await start();
+  const editor = shell().getByRole('textbox', { name: 'Contents of src/budget.js' });
+  const status = shell().locator('footer.code-status');
+  await expect(editor).toHaveValue(BUDGET);
+  await expect(status.getByRole('button', { name: 'Format on save' })).toBeVisible({ timeout: 15_000 });
+
+  // Ctrl+. lists the server's fixes for the problem, the one it prefers first; a command it would run itself is left out.
+  await editor.focus();
+  await shell().keyboard.press('Control+End');
+  await shell().keyboard.type('// TODO tidy');
+  await expect(shell().locator('.ed-problem')).toHaveCount(1);
+  await shell().keyboard.press('Control+.');
+  const fixes = shell().getByRole('menu', { name: 'Quick fixes' });
+  await expect(fixes.getByRole('menuitem')).toHaveText(['Mark as done', 'Remove this line', 'Fix with Mobius']);
+  await fixes.getByRole('menuitem', { name: 'Mark as done' }).click();
+  await expect(editor).toHaveValue(`${BUDGET}// DONE tidy`);
+  await expect(status).toContainText('Mark as done');
+  // A fix is one step to undo.
+  await shell().keyboard.press('Control+z');
+  await expect(editor).toHaveValue(`${BUDGET}// TODO tidy`);
+  // One whose change the server fills in only when asked, from the problem's hover.
+  await shell().keyboard.press('Control+Home');
+  await shell().keyboard.press('F8');
+  await shell().locator('.ed-hover').getByRole('button', { name: 'Quick fix…' }).click();
+  await fixes.getByRole('menuitem', { name: 'Remove this line' }).click();
+  await expect(editor).toHaveValue(BUDGET);
+
+  // Shift+F12 lists every place a word is used, with its line; choosing one goes there.
+  const text = BUDGET;
+  const at = async (line: number, word: string) => {
+    const box = (await shell().locator('.ed-line').nth(line).boundingBox())!;
+    const cw = await shell().locator('.ed-measure').evaluate((el) => el.getBoundingClientRect().width / 20);
+    const col = text.split('\n')[line]!.indexOf(word) + 1;
+    return { x: box.x + 8 + col * cw, y: box.y + box.height / 2 };
+  };
+  const people = await at(1, 'people');
+  await shell().mouse.click(people.x, people.y);
+  await shell().keyboard.press('Shift+F12');
+  const refs = shell().getByRole('dialog', { name: 'References to people' });
+  await expect(refs).toContainText('3 places');
+  await expect(refs.getByRole('option')).toHaveCount(3);
+  await expect(refs.getByRole('option').nth(2)).toContainText('return Array.from({ length: people }');
+  await refs.getByRole('combobox', { name: 'Narrow the references' }).fill('cents /');
+  await expect(refs.getByRole('option')).toHaveCount(1);
+  await shell().keyboard.press('Enter');
+  await expect(refs).toBeHidden();
+  await expect(status).toContainText(`Ln 4, Col ${BUDGET.split('\n')[3]!.indexOf('people') + 1}`);
+
+  // A right click puts the cursor where it is and opens the editor's menu: the same smarts, the clipboard, comments.
+  const cents = await at(2, 'cents');
+  await shell().mouse.click(cents.x, cents.y, { button: 'right' });
+  const menu = shell().getByRole('menu', { name: 'Editor' });
+  await expect(menu.getByRole('menuitem', { name: /Go to definition/ })).toBeVisible();
+  await expect(menu.getByRole('menuitem', { name: /Rename symbol/ })).toBeVisible();
+  await expect(menu.getByRole('menuitem', { name: /Copy/ })).toBeVisible();
+  await menu.getByRole('menuitem', { name: /Find references/ }).click();
+  await expect(shell().getByRole('dialog', { name: 'References to cents' }).getByRole('option')).toHaveCount(3);
+  await shell().keyboard.press('Escape');
+  await shell().mouse.click(cents.x, cents.y, { button: 'right' });
+  await menu.getByRole('menuitem', { name: /Toggle comment/ }).click();
+  await expect(editor).toHaveValue(BUDGET.replace('  const cents', '  // const cents'));
+});
+
 test('lines changed since the last commit are marked in the gutter, and one change can be put back', async () => {
   const git = (...args: string[]) => execFileSync('git', args, { cwd: project, encoding: 'utf8' }).trim();
   git('init', '-q', '-b', 'main');
@@ -834,12 +903,13 @@ test('Mobius fixes a problem from its hover or Ctrl+., and reviews what changed 
   const asked = (n: number) => JSON.stringify(model!.requests[n] ?? {});
   const log = shell().getByRole('log', { name: 'Conversation' });
 
-  // Ctrl+. on a line with a problem sends it to Mobius with the code around it.
+  // Ctrl+. on a line with a problem offers Fix with Mobius, which sends it with the code around it.
   await editor.focus();
   await shell().keyboard.press('Control+End');
   await shell().keyboard.type('// TODO tidy');
   await expect(shell().locator('.ed-problem')).toHaveCount(1);
   await shell().keyboard.press('Control+.');
+  await shell().getByRole('menu', { name: 'Quick fixes' }).getByRole('menuitem', { name: 'Fix with Mobius' }).click();
   await expect(log.locator('.msg.assistant')).toHaveText('Fixed it.');
   expect(asked(0)).toContain('Fix this error in src/budget.js of the Code project \\"offsite-planner\\", line 7, column 4 (fake)');
   expect(asked(0)).toContain('> Finish this TODO');
