@@ -1091,6 +1091,27 @@ test('a drum kit has a pad per drum with its own settings, and its notes can be 
   await expect.poll(() => saved().tracks[0]!.notes.find((n) => n.pitch === 49)).toMatchObject({ start: 0, length: 0.25 });
 });
 
+test('a pad has effects of its own, before the track’s (Live 12, 25.6)', async () => {
+  fs.writeFileSync(file(), JSON.stringify({ ...SONG, tracks: [{ id: 't1', name: 'Drums', instrument: 'drums', volume: 0.8, notes: [{ pitch: 38, start: 1, length: 0.25, velocity: 0.8 }] }] }));
+  await start([], 'Drums');
+  const device = await openDevice('Drums');
+  type Pads = Record<string, { fx?: { id: string; kind: string; time?: number }[] }>;
+  const pads = () => (saved().tracks[0] as { pads?: Pads }).pads ?? {};
+  await device.getByRole('group', { name: 'Drum pads' }).getByRole('button', { name: 'Snare', exact: true }).click();
+  await shell().getByRole('button', { name: 'Add effect to Snare' }).click();
+  await shell().getByRole('menuitem', { name: /^Delay/ }).click();
+  await expect.poll(() => pads()['38']?.fx?.map((e) => e.kind)).toEqual(['delay']);
+  const chain = shell().getByRole('region', { name: 'Snare pad effects' });
+  await expect(chain.getByRole('slider').first()).toBeVisible();
+  // Another pad has none; the snare's stay its own.
+  await device.getByRole('group', { name: 'Drum pads' }).getByRole('button', { name: 'Kick', exact: true }).click();
+  await expect(shell().getByRole('region', { name: 'Kick pad effects' }).getByRole('slider')).toHaveCount(0);
+  await device.getByRole('group', { name: 'Drum pads' }).getByRole('button', { name: 'Snare', exact: true }).click();
+  await chain.getByRole('button', { name: 'Remove Delay', exact: true }).focus();
+  await shell().keyboard.press('Enter');
+  await expect.poll(() => pads()['38']?.fx).toBeUndefined();
+});
+
 test('a pad plays a Drum Synth in place of its kit drum, and pads in a choke group silence each other (Live 12, 33.1 and 25.6)', async () => {
   fs.writeFileSync(file(), JSON.stringify({ ...SONG, tracks: [{ id: 't1', name: 'Drums', instrument: 'drums', volume: 0.8, notes: [{ pitch: 36, start: 0, length: 0.25, velocity: 0.8 }] }] }));
   await start([], 'Drums');
