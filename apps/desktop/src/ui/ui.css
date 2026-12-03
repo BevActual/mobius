@@ -28,13 +28,13 @@
 .ui-menu-keys { margin-left: auto; padding-left: var(--sp-4); }
 
 /* One motion for everything that pops up (menus, choice menus, popovers): out of the control it hangs from, a little
-   scaled, quick; leaving a touch faster. With Reduce Motion, only the fade. Base UI marks the first and last frames. */
+   scaled, quick. It leaves at once, so nothing half-gone is still there to be read or pressed. With Reduce Motion,
+   only the fade. Base UI marks the first frame. */
 .ui-menu, .ui-popover { transform-origin: var(--transform-origin, top); transition: opacity var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease); }
 .ui-menu[data-starting-style], .ui-popover[data-starting-style] { opacity: 0; transform: scale(0.96); }
-.ui-menu[data-ending-style], .ui-popover[data-ending-style] { opacity: 0; transform: scale(0.98); transition-duration: var(--dur-exit); transition-timing-function: var(--ease-exit); }
 @media (prefers-reduced-motion: reduce) {
   .ui-menu, .ui-popover { transition: opacity var(--dur-fade) linear; }
-  .ui-menu[data-starting-style], .ui-popover[data-starting-style], .ui-menu[data-ending-style], .ui-popover[data-ending-style] { transform: none; }
+  .ui-menu[data-starting-style], .ui-popover[data-starting-style] { transform: none; }
 }
 
 /* UndoToast: an opaque pill bottom-centre of the app's page, above its content, that never takes focus. */
