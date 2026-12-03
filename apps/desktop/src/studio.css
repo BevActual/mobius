@@ -776,3 +776,4 @@
 .studio-warp-marker::before { content: ''; position: absolute; left: 50%; top: 0; width: var(--sp-2); height: var(--sp-2); transform: translateX(-50%); clip-path: polygon(0 0, 100% 0, 50% 100%); background: var(--ink); }
 .studio-warp-marker::after { content: ''; position: absolute; left: 50%; top: var(--sp-2); bottom: calc(-100vh); width: var(--hairline-w); background: color-mix(in srgb, var(--ink) 35%, transparent); pointer-events: none; }
 .studio-warp-marker:focus-visible { outline: var(--focus-w) solid var(--ink); outline-offset: 1px; border-radius: var(--radius-small); }
+.studio-dev-info { flex: none; background: var(--panel); }

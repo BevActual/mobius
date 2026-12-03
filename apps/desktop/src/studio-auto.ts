@@ -147,3 +147,15 @@ export function stackTargets(stack: { chains: readonly { name?: string; fx: read
     return AUTOMATABLE[e.kind].map((k) => ({ target: `fx:${e.id}:${k}`, label: `${c.name ?? `Chain ${ci + 1}`} ${EFFECT_NAMES[e.kind]} ${KIND_SETTING_NAMES[e.kind]?.[k] ?? SETTING_NAMES[k] ?? k}`, lo: EFFECT_PARAMS[e.kind][k]!.lo, hi: EFFECT_PARAMS[e.kind][k]!.hi }));
   }));
 }
+
+/** What moves each of a track's settings as the song plays, by name ("volume", "fx:<id>:<setting>"), for the rings on
+ * its controls: a line in Arrange or a clip envelope (automation, or overridden while a hand holds it), else a modulator. */
+export function movedSettings(track: Track): Map<string, 'automation' | 'overridden' | 'modulator'> {
+  const moved = new Map<string, 'automation' | 'overridden' | 'modulator'>();
+  for (const m of track.mods ?? []) if (m.kind !== 'device' && m.on !== false) moved.set(m.target, 'modulator');
+  const lines = new Set<string>(Object.keys(track.auto ?? {}).filter((n) => track.auto![n]!.length > 0));
+  for (const clip of [...track.clips, ...(track.slots ?? [])]) for (const [n, points] of Object.entries(clip?.envelopes ?? {})) if (points.length > 0) lines.add(n);
+  const off = new Set(track.autoOff ?? []);
+  for (const n of lines) moved.set(n, off.has(n) ? 'overridden' : 'automation');
+  return moved;
+}
