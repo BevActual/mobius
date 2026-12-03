@@ -2,12 +2,22 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { isNotesFailure, type NotesFailure, type PaintDoc, type PaintInfo } from '@mobius/shared';
 import { MAX_LAYERS, blendFromFile, blendToFile, freshLayerName } from './paint-doc';
 import type { Selection } from './paint-select';
+import { drawText, readTextSpec, type TextSpec } from './paint-text';
+
+/** A canvas `w` × `h` with `spec`'s words drawn on it. */
+export function textCanvas(spec: TextSpec, w: number, h: number): HTMLCanvasElement {
+  const c = blankCanvas(w, h);
+  drawText(c.getContext('2d')!, spec);
+  return c;
+}
 
 /** One layer: its pixels (a canvas the picture's size) and how it joins those below. */
 export interface PaintLayer {
   id: string; name: string; canvas: HTMLCanvasElement; opacity: number; visible: boolean; locked: boolean; blend: GlobalCompositeOperation;
   /** Its mask, the picture's size: the alpha is how much of the layer shows. `maskOff` sets it aside without losing it. */
   mask?: HTMLCanvasElement | null; maskOff?: boolean;
+  /** A text layer's words and style: its pixels are drawn from them, so it is changed by editing them. */
+  text?: TextSpec | null;
 }
 export interface OpenPicture { name: string; width: number; height: number; /** When the file was read or last written: a file changed since is not written over. */ base: number | null }
 interface Step { label: string; undo: () => void; redo: () => void }
@@ -115,7 +125,7 @@ export function usePaint(active = true) {
       width: pic.width, height: pic.height, merged: pngOf(merged), thumbnail: pngOf(thumb),
       layers: ls.map((l) => {
         const png = (c: HTMLCanvasElement) => { let d = kept.current.get(c); if (!d) { d = pngOf(c); kept.current.set(c, d); } return d; };
-        return { name: l.name, x: 0, y: 0, opacity: l.opacity, visible: l.visible, locked: l.locked, blend: blendToFile(l.blend), data: png(l.canvas), ...(l.mask ? { mask: png(l.mask), maskOff: !!l.maskOff } : {}) };
+        return { name: l.name, x: 0, y: 0, opacity: l.opacity, visible: l.visible, locked: l.locked, blend: blendToFile(l.blend), data: png(l.canvas), ...(l.mask ? { mask: png(l.mask), maskOff: !!l.maskOff } : {}), ...(l.text ? { text: JSON.stringify(l.text) } : {}) };
       }),
     };
     const done = await api.save(pic.name, doc, pic.base).catch((e: Error): NotesFailure => ({ ok: false, message: e.message }));
@@ -166,7 +176,8 @@ export function usePaint(active = true) {
         const mimg = await loadImage(`data:image/png;base64,${l.mask}`).catch(() => null);
         if (mimg) { mask = blankCanvas(got.width, got.height); mask.getContext('2d')!.drawImage(mimg, 0, 0); }
       }
-      ls.push({ id: newId(), name: l.name, canvas, opacity: l.opacity, visible: l.visible, locked: !!l.locked, blend: blendFromFile(l.blend), ...(mask ? { mask, maskOff: !!l.maskOff } : {}) });
+      const text = l.text ? readTextSpec(l.text) : null;
+      ls.push({ id: newId(), name: l.name, canvas, ...(text ? { text } : {}), opacity: l.opacity, visible: l.visible, locked: !!l.locked, blend: blendFromFile(l.blend), ...(mask ? { mask, maskOff: !!l.maskOff } : {}) });
     }
     if (ls.length === 0) ls.push({ id: newId(), name: 'Layer 1', canvas: blankCanvas(got.width, got.height), opacity: 1, visible: true, locked: false, blend: 'source-over' });
     start({ name: got.name, width: got.width, height: got.height, base: got.modified }, ls, ls[0]!.id);
@@ -314,6 +325,25 @@ export function usePaint(active = true) {
     record(label, () => { g.putImageData(before, x, y); touched([layer]); }, () => { g.putImageData(after, x, y); touched([layer]); });
   }, [record, touched]);
 
+  // Text layers: made, changed and turned into plain pixels, each a step to undo.
+  const addTextLayer = useCallback((spec: TextSpec) => {
+    if (!open || layers.length >= MAX_LAYERS) return null;
+    const words = spec.text.split('\n')[0]!.trim().slice(0, 40) || 'Text';
+    const names = layers.map((l) => l.name.toLowerCase());
+    const name = names.includes(words.toLowerCase()) ? freshLayerName(names, words) : words;
+    const made: PaintLayer = { id: newId(), name, canvas: textCanvas(spec, open.width, open.height), opacity: 1, visible: true, locked: false, blend: 'source-over', text: spec };
+    const at = Math.max(0, layers.findIndex((l) => l.id === current));
+    changeLayers('Add text', [...layers.slice(0, at), made, ...layers.slice(at)], made.id);
+    return made.id;
+  }, [open, layers, current, changeLayers]);
+  const setTextLayer = useCallback((id: string, spec: TextSpec, label = 'Edit text') => {
+    if (!open) return;
+    changeLayers(label, layers.map((l) => (l.id === id ? { ...l, text: spec, canvas: textCanvas(spec, open.width, open.height) } : l)));
+  }, [open, layers, changeLayers]);
+  const rasterize = useCallback((id: string) => {
+    changeLayers('Turn text into pixels', layers.map((l) => (l.id === id ? { ...l, text: null } : l)));
+  }, [layers, changeLayers]);
+
   // Masks: each a step to undo, as the layer is put in again with or without it.
   const addMask = useCallback((id: string, from?: HTMLCanvasElement | null) => {
     const l = layers.find((x) => x.id === id);
@@ -337,11 +367,15 @@ export function usePaint(active = true) {
    * The picture made `width` × `height` (crop, canvas size, image size): each layer's pixels and mask drawn anew by
    * `draw`, as one step that can be undone.
    */
-  const resizePicture = useCallback((label: string, width: number, height: number, draw: (g: CanvasRenderingContext2D, from: HTMLCanvasElement, isMask: boolean) => void) => {
+  const resizePicture = useCallback((label: string, width: number, height: number, draw: (g: CanvasRenderingContext2D, from: HTMLCanvasElement, isMask: boolean) => void, moveText?: (t: TextSpec) => TextSpec) => {
     if (!open) return;
     const redo = (c: HTMLCanvasElement, isMask: boolean) => { const out = blankCanvas(width, height); const g = out.getContext('2d')!; g.imageSmoothingQuality = 'high'; draw(g, c, isMask); return out; };
     const before = layers, was = open;
-    const next = layers.map((l) => ({ ...l, canvas: redo(l.canvas, false), mask: l.mask ? redo(l.mask, true) : l.mask }));
+    // Text stays text when `moveText` says where it goes; else it becomes pixels.
+    const next = layers.map((l) => {
+      const text = l.text && moveText ? moveText(l.text) : null;
+      return { ...l, canvas: text ? textCanvas(text, width, height) : redo(l.canvas, false), mask: l.mask ? redo(l.mask, true) : l.mask, text };
+    });
     const now = { ...open, width, height };
     const put = (pic: OpenPicture, ls: PaintLayer[]) => { setOpen((o) => (o ? { ...o, width: pic.width, height: pic.height } : o)); live.current.open = live.current.open ? { ...live.current.open, width: pic.width, height: pic.height } : null; setLayers(ls); setSelection(null); };
     put(now, next);
@@ -349,6 +383,7 @@ export function usePaint(active = true) {
   }, [open, layers, record, setLayers]);
 
   return {
+    addTextLayer, setTextLayer, rasterize,
     selection, setSelection, editMask, setEditMask, addMask, deleteMask, resizePicture,
     available: api !== undefined, list, refresh, open, layers, current, setCurrent, version, touched, message, setMessage, saved, save,
     openPicture, create, rename, remove, exportPicture,
