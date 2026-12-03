@@ -7,7 +7,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type DragE
 import { KEPT_EVENT, keepTurn, keptTurns, turnId } from './ReviewStrip';
 import { readBefore } from './readBefore';
 import {
-  AMOUNT_GROUPS, AMOUNT_NAMES, FILTERS, FILTER_ID, MAX_SPOTS, applyEdits, averageAround, clipping, neutralBalance, autoAmounts, blankAdjustment, coverScale, describePixels, editsPathFor, filterOf, lookOf, withLook, fromSource, heal, histogram, isPlain, parseEdits, pickSource, plainGeometry, toSource, turnedSize, unedited, withFilter,
+  AMOUNT_GROUPS, AMOUNT_NAMES, ONE_WAY, FILTERS, FILTER_ID, MAX_SPOTS, applyEdits, averageAround, clipping, neutralBalance, autoAmounts, blankAdjustment, coverScale, describePixels, editsPathFor, filterOf, lookOf, withLook, fromSource, heal, histogram, isPlain, parseEdits, pickSource, plainGeometry, toSource, turnedSize, unedited, withFilter,
   MAX_KEYWORDS, MAX_NAME, cleanName, mergeFaces, namesIn, type Face, typedKeywords, withMarks, COPY_PARTS, copyEdits, copiedWords, type CopiedEdits, type CopyPart,
   type Adjustment, type AreaKind, type Stroke, BLENDS, BLEND_NAMES, MAX_IMAGES, newPlaced, placeableFile, placedSize, type Blend, type Placed, BANDS, BAND_NAMES, withBand, type Band, CHANNELS, CHANNEL_NAMES, MAX_CURVE_POINTS, curveAt, straightCurve, withCurve, type Channel, type CurvePoints, MAX_POINTS, MAX_STROKES, brushMask, gridMask, isFound, toGrid, skyMask, base64ToBytes, type MaskGrid, FILL_MAX, fillFileName, fillLayer, fillMasks, keepMasked, type FilterId, type Geometry, type PhotoEdits, type Spot,
 } from './photo-edit';
@@ -1697,7 +1697,7 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
                   <button type="button" className="photo-chip photo-save-look" title="Keep this look in Filters, to use on other photos" onClick={() => { void photos.saveLook(sel).then((name) => { if (name) photos.setMessage(`Saved “${name}” in Filters`); }); }}>Save as filter</button>
                   {AMOUNT_GROUPS.map((g) => (
                     <Section key={g.name} name={g.name} open={!closed.has(g.name)} changed={groupChanged(sel, g.amounts)} onToggle={() => toggleSection(g.name)} onReset={() => set(`reset:${g.name}`, (a) => Object.assign(a, resetGroup(a, g.amounts)))}>
-                      {g.amounts.map((k) => <Slider key={k} label={AMOUNT_NAMES[k]} value={sel[k]} min={k === 'grain' ? 0 : -100} origin={0} onChange={(v) => set(`slider:${k}`, (a) => { a[k] = v; })} />)}
+                      {g.amounts.map((k) => <Slider key={k} label={AMOUNT_NAMES[k]} value={sel[k]} min={ONE_WAY.has(k) ? 0 : -100} origin={0} onChange={(v) => set(`slider:${k}`, (a) => { a[k] = v; })} />)}
                       {g.name === 'Color' && (
                         <button type="button" className="photo-chip photo-eyedropper" aria-pressed={picking} title="Set Warmth and Tint by clicking something that should be grey or white" onClick={() => setPicking((p) => !p)}>
                           <Icon d="M13.5 3.5l3 3M12 5l3 3-7 7H5v-3zM10.5 6.5l3 3" />Pick a neutral

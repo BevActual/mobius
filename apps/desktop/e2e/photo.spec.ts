@@ -745,3 +745,16 @@ test('the eyedropper sets Warmth and Tint from a colour that should be grey, and
   await expect(shell().getByRole('button', { name: 'Show clipping' })).toHaveAttribute('aria-pressed', 'false');
   expect(fs.readFileSync(path.join(album(), 'coastline.png'))).toEqual(PNG);
 });
+
+test('Detail: sharpening and noise reduction go from 0 to 100 and are kept with the adjustment', async () => {
+  await start();
+  await shell().getByRole('tab', { name: 'Adjust', exact: true }).first().click();
+  await panel().getByRole('button', { name: 'Add adjustment' }).click();
+  const detail = panel().getByRole('group', { name: 'Detail' });
+  for (const name of ['Sharpen', 'Noise', 'Color noise']) await expect(detail.getByRole('slider', { name, exact: true })).toHaveAttribute('min', '0');
+  await detail.getByRole('slider', { name: 'Sharpen' }).fill('60');
+  await detail.getByRole('slider', { name: 'Noise', exact: true }).fill('40');
+  await detail.getByRole('slider', { name: 'Color noise' }).fill('25');
+  await expect.poll(() => (fs.existsSync(editsFile()) ? JSON.parse(fs.readFileSync(editsFile(), 'utf8')).adjustments[0] : {})).toMatchObject({ sharpen: 60, noise: 40, colorNoise: 25 });
+  expect(fs.readFileSync(path.join(album(), 'coastline.png'))).toEqual(PNG);
+});

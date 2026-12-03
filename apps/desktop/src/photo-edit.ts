@@ -86,7 +86,7 @@ export type CurvePoints = [number, number][];
 export type Curve = Partial<Record<Channel, CurvePoints>>;
 /** The most points one channel keeps, its ends included. */
 export const MAX_CURVE_POINTS = 16;
-export interface Adjustment { id: string; name: string; exposure: number; highlights: number; shadows: number; contrast: number; saturation: number; warmth: number; tint: number; vignette: number; texture: number; clarity: number; dehaze: number; grain: number; hidden: boolean; area: Area; mix?: Mix; curve?: Curve }
+export interface Adjustment { id: string; name: string; exposure: number; highlights: number; shadows: number; contrast: number; saturation: number; warmth: number; tint: number; vignette: number; texture: number; clarity: number; dehaze: number; sharpen: number; noise: number; colorNoise: number; grain: number; hidden: boolean; area: Area; mix?: Mix; curve?: Curve }
 export interface Crop { x: number; y: number; w: number; h: number }
 export interface Geometry { turns: 0 | 1 | 2 | 3; flip: boolean; straighten: number; crop: Crop }
 export interface Spot { x: number; y: number; r: number; sx: number; sy: number }
@@ -181,14 +181,16 @@ export function newPlaced(id: string, file: string): Placed {
 /** The most spots one photo keeps. */
 export const MAX_SPOTS = 200;
 
-export const AMOUNTS = ['exposure', 'highlights', 'shadows', 'contrast', 'saturation', 'warmth', 'tint', 'texture', 'clarity', 'dehaze', 'vignette', 'grain'] as const;
+export const AMOUNTS = ['exposure', 'highlights', 'shadows', 'contrast', 'saturation', 'warmth', 'tint', 'texture', 'clarity', 'dehaze', 'sharpen', 'noise', 'colorNoise', 'vignette', 'grain'] as const;
+/** Amounts that only go one way, 0 to 100: there is no taking grain away, or sharpening less than none. */
+export const ONE_WAY: ReadonlySet<string> = new Set(['grain', 'sharpen', 'noise', 'colorNoise']);
 export type Amount = (typeof AMOUNTS)[number];
-export const AMOUNT_NAMES: Record<Amount, string> = { exposure: 'Exposure', highlights: 'Highlights', shadows: 'Shadows', contrast: 'Contrast', saturation: 'Saturation', warmth: 'Warmth', tint: 'Tint', texture: 'Texture', clarity: 'Clarity', dehaze: 'Dehaze', vignette: 'Vignette', grain: 'Grain' };
+export const AMOUNT_NAMES: Record<Amount, string> = { exposure: 'Exposure', highlights: 'Highlights', shadows: 'Shadows', contrast: 'Contrast', saturation: 'Saturation', warmth: 'Warmth', tint: 'Tint', texture: 'Texture', clarity: 'Clarity', dehaze: 'Dehaze', sharpen: 'Sharpen', noise: 'Noise', colorNoise: 'Color noise', vignette: 'Vignette', grain: 'Grain' };
 /** The sliders in groups, as Photos shows them. */
 export const AMOUNT_GROUPS: readonly { name: string; amounts: readonly Amount[] }[] = [
   { name: 'Light', amounts: ['exposure', 'highlights', 'shadows', 'contrast'] },
   { name: 'Color', amounts: ['saturation', 'warmth', 'tint'] },
-  { name: 'Detail', amounts: ['texture', 'clarity', 'dehaze'] },
+  { name: 'Detail', amounts: ['texture', 'clarity', 'dehaze', 'sharpen', 'noise', 'colorNoise'] },
   { name: 'Effects', amounts: ['vignette', 'grain'] },
 ];
 
@@ -342,7 +344,7 @@ export function mixPixel(r: number, g: number, b: number, mix: Mix): [number, nu
   return [(r1 + m0) * 255, (g1 + m0) * 255, (b1 + m0) * 255];
 }
 export function blankAdjustment(id: string, name = 'Adjustment'): Adjustment {
-  return { id, name, exposure: 0, highlights: 0, shadows: 0, contrast: 0, saturation: 0, warmth: 0, tint: 0, vignette: 0, texture: 0, clarity: 0, dehaze: 0, grain: 0, hidden: false, area: wholeArea() };
+  return { id, name, exposure: 0, highlights: 0, shadows: 0, contrast: 0, saturation: 0, warmth: 0, tint: 0, vignette: 0, texture: 0, clarity: 0, dehaze: 0, sharpen: 0, noise: 0, colorNoise: 0, grain: 0, hidden: false, area: wholeArea() };
 }
 export const FULL_CROP: Crop = { x: 0, y: 0, w: 1, h: 1 };
 export const plainGeometry = (): Geometry => ({ turns: 0, flip: false, straighten: 0, crop: { ...FULL_CROP } });
@@ -372,7 +374,7 @@ export function parseEdits(text: string | null): PhotoEdits {
     const kind: AreaKind = a.kind === 'below' || a.kind === 'above' || a.kind === 'ellipse' || a.kind === 'brush' || a.kind === 'subject' || a.kind === 'sky' ? a.kind : 'all';
     return {
       id, name: typeof o.name === 'string' && o.name ? o.name.slice(0, 80) : 'Adjustment',
-      exposure: num(o.exposure, 0, -100, 100), highlights: num(o.highlights, 0, -100, 100), shadows: num(o.shadows, 0, -100, 100), contrast: num(o.contrast, 0, -100, 100), saturation: num(o.saturation, 0, -100, 100), warmth: num(o.warmth, 0, -100, 100), tint: num(o.tint, 0, -100, 100), vignette: num(o.vignette, 0, -100, 100), texture: num(o.texture, 0, -100, 100), clarity: num(o.clarity, 0, -100, 100), dehaze: num(o.dehaze, 0, -100, 100), grain: num(o.grain, 0, 0, 100),
+      exposure: num(o.exposure, 0, -100, 100), highlights: num(o.highlights, 0, -100, 100), shadows: num(o.shadows, 0, -100, 100), contrast: num(o.contrast, 0, -100, 100), saturation: num(o.saturation, 0, -100, 100), warmth: num(o.warmth, 0, -100, 100), tint: num(o.tint, 0, -100, 100), vignette: num(o.vignette, 0, -100, 100), texture: num(o.texture, 0, -100, 100), clarity: num(o.clarity, 0, -100, 100), dehaze: num(o.dehaze, 0, -100, 100), sharpen: num(o.sharpen, 0, 0, 100), noise: num(o.noise, 0, 0, 100), colorNoise: num(o.colorNoise, 0, 0, 100), grain: num(o.grain, 0, 0, 100),
       hidden: o.hidden === true,
       ...((m) => (m ? { mix: m } : {}))(parseMix(o.mix)),
       ...((c) => (c ? { curve: c } : {}))(parseCurve(o.curve)),
@@ -746,10 +748,35 @@ export function boxBlur(src: Uint8ClampedArray, width: number, height: number, r
   return a;
 }
 /** One pixel with its Texture (fine detail) and Clarity (local contrast, mostly in the middle tones) moved. */
-function detailPixel(r: number, g: number, b: number, orig: Uint8ClampedArray, i: number, a: Adjustment, fine: Float32Array | null, coarse: Float32Array | null, haze: [number, number, number] | null): [number, number, number] {
+/** The blurred copies of the picture that Detail compares each pixel with, each only when an amount needs it. */
+interface Blurs { fine: Float32Array | null; soft: Float32Array | null; mid: Float32Array | null; coarse: Float32Array | null; haze: [number, number, number] | null }
+
+function detailPixel(r: number, g: number, b: number, orig: Uint8ClampedArray, i: number, a: Adjustment, { fine, soft, mid, coarse, haze }: Blurs): [number, number, number] {
   const j = (i / 4) * 3;
   const px = [orig[i]!, orig[i + 1]!, orig[i + 2]!];
   const out = [r, g, b];
+  const lumOf = (v: ArrayLike<number>, at = 0) => 0.2126 * v[at]! + 0.7152 * v[at + 1]! + 0.0722 * v[at + 2]!;
+  if (soft && a.noise > 0) {
+    // Noise reduction: brightness is smoothed toward its blur where the two are close (grain and speckle), and left
+    // where they differ by more (an edge), as an edge-keeping blur does. More reaches further.
+    const k = a.noise / 100;
+    const d = lumOf(soft, j) - lumOf(px);
+    const reach = 3 + 22 * k;
+    const w = Math.exp(-((d / reach) ** 2));
+    for (let c = 0; c < 3; c++) out[c]! += d * w * Math.min(1, k * 1.4);
+  }
+  if (mid && a.colorNoise > 0) {
+    // Colour noise: each pixel keeps its brightness and takes its colour from a wider blur, so blotches of colour go.
+    const k = a.colorNoise / 100;
+    const lp = lumOf(px), lm = lumOf(mid, j);
+    for (let c = 0; c < 3; c++) out[c]! += ((mid[j + c]! - lm) - (px[c]! - lp)) * k;
+  }
+  if (fine && a.sharpen > 0) {
+    // Sharpening: fine detail is strengthened along edges only, so flat sky and noise are not sharpened with it.
+    const k = (a.sharpen / 100) * 2;
+    const edge = smooth(2, 10, Math.abs(lumOf(px) - lumOf(fine, j)));
+    for (let c = 0; c < 3; c++) out[c]! += k * edge * (px[c]! - fine[j + c]!);
+  }
   if (fine && a.texture !== 0) {
     // Up sharpens; down smooths toward the blur, so noise and fine texture go.
     const k = a.texture > 0 ? (a.texture / 100) * 1.5 : a.texture / 100;
@@ -809,10 +836,13 @@ export function applyEdits(data: Uint8ClampedArray, width: number, height: numbe
   // Texture and Clarity compare each pixel of the picture as it came with a blurred copy: a small blur for fine detail,
   // a large one for local contrast. Sized by the picture, so the preview and the export look alike.
   const long = Math.max(width, height);
-  const fine = live.some((a) => a.texture !== 0) ? boxBlur(data, width, height, Math.max(1, Math.round(long / 800))) : null;
+  const fine = live.some((a) => a.texture !== 0 || a.sharpen > 0) ? boxBlur(data, width, height, Math.max(1, Math.round(long / 800))) : null;
+  const soft = live.some((a) => a.noise > 0) ? boxBlur(data, width, height, Math.max(1, Math.round(long / 500))) : null;
+  const mid = live.some((a) => a.colorNoise > 0) ? boxBlur(data, width, height, Math.max(2, Math.round(long / 150))) : null;
   const coarse = live.some((a) => a.clarity !== 0 || a.dehaze !== 0) ? boxBlur(data, width, height, Math.max(2, Math.round(long / 40))) : null;
-  const orig = fine || coarse ? data.slice() : null;
+  const orig = fine || soft || mid || coarse ? data.slice() : null;
   const haze = coarse && live.some((a) => a.dehaze !== 0) ? hazeColour(coarse) : null;
+  const blurs: Blurs = { fine, soft, mid, coarse, haze };
   // Grain the same size whatever the size of the picture: about 1000 grains across its long side.
   const cellsU = 1000 * width / long, cellsV = 1000 * height / long;
   for (let y = 0; y < height; y++) {
@@ -827,7 +857,7 @@ export function applyEdits(data: Uint8ClampedArray, width: number, height: numbe
         const w0 = mask ? mask[y * width + x]! : weightAt(a.area, u, v);
         const w = a.area.invert ? 1 - w0 : w0;
         if (w <= 0) continue;
-        if (orig && (a.texture !== 0 || a.clarity !== 0 || a.dehaze !== 0)) [r, g, b] = detailPixel(r, g, b, orig, i, a, fine, coarse, haze);
+        if (orig && (a.texture !== 0 || a.clarity !== 0 || a.dehaze !== 0 || a.sharpen > 0 || a.noise > 0 || a.colorNoise > 0)) [r, g, b] = detailPixel(r, g, b, orig, i, a, blurs);
         let [nr, ng, nb] = adjustPixel(r, g, b, a);
         if (a.vignette !== 0) {
           // Darkens (or lightens) toward the corners.

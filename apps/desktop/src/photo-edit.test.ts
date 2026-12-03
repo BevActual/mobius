@@ -465,3 +465,54 @@ describe('white balance and clipping', () => {
     expect(overlay[15]).toBe(0);
   });
 });
+
+describe('sharpening and noise reduction', () => {
+  const W = 64, H = 32;
+  /** A noisy picture: grey on the left, light on the right, each pixel nudged up or down by `jitter`. */
+  const noisy = (jitter: number, tint = 0) => {
+    const d = new Uint8ClampedArray(W * H * 4);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const base = x < W / 2 ? 80 : 180;
+      const n = ((x * 7 + y * 13) % 5 - 2) / 2 * jitter;
+      const t = ((x + y) % 2 ? 1 : -1) * tint;
+      d.set([base + n + t, base + n, base + n - t, 255], (y * W + x) * 4);
+    }
+    return d;
+  };
+  const spread = (d: Uint8ClampedArray, x0: number, x1: number, c = 1) => {
+    let lo = 255, hi = 0;
+    for (let y = 4; y < H - 4; y++) for (let x = x0; x < x1; x++) { const v = d[(y * W + x) * 4 + c]!; lo = Math.min(lo, v); hi = Math.max(hi, v); }
+    return hi - lo;
+  };
+  const run = (d: Uint8ClampedArray, amounts: Partial<Adjustment>) => { const out = d.slice(); applyEdits(out, W, H, { version: 1, adjustments: [{ ...blankAdjustment('a1'), ...amounts }] }); return out; };
+
+  it('noise reduction smooths speckle but keeps the edge between grey and light', () => {
+    const d = noisy(8);
+    const out = run(d, { noise: 100 });
+    expect(spread(out, 4, 26)).toBeLessThan(spread(d, 4, 26) / 2);
+    expect(out[(10 * W + 20) * 4 + 1]! < 100 && out[(10 * W + 44) * 4 + 1]! > 160).toBe(true);
+    expect(out[(10 * W + 31) * 4 + 1]! < 110).toBe(true);
+  });
+
+  it('colour noise takes out blotches of colour and keeps brightness', () => {
+    const d = noisy(0, 20);
+    const out = run(d, { colorNoise: 100 });
+    const red = (a: Uint8ClampedArray) => spread(a, 4, 26, 0);
+    expect(red(out)).toBeLessThan(red(d) / 3);
+    const lum = (a: Uint8ClampedArray, i: number) => 0.2126 * a[i]! + 0.7152 * a[i + 1]! + 0.0722 * a[i + 2]!;
+    expect(Math.abs(lum(out, (10 * W + 10) * 4) - lum(d, (10 * W + 10) * 4))).toBeLessThan(1.5);
+  });
+
+  it('sharpening steepens an edge and leaves a nearly flat area alone', () => {
+    const d = new Uint8ClampedArray(W * H * 4);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const v = x < 30 ? 90 : x > 34 ? 170 : 90 + (x - 30) * 20; d.set([v + (x % 2), v + (x % 2), v + (x % 2), 255], (y * W + x) * 4); }
+    const out = run(d, { sharpen: 100 });
+    const at = (a: Uint8ClampedArray, x: number) => a[(10 * W + x) * 4]!;
+    expect(at(out, 30)).toBeLessThan(at(d, 30));
+    expect(at(out, 34)).toBeGreaterThan(at(d, 34));
+    expect(Math.abs(at(out, 10) - at(d, 10))).toBeLessThan(2);
+    // Nothing happens at 0, and none of these goes below 0.
+    expect(run(d, {})).toEqual(d);
+    expect(parseEdits('{"adjustments":[{"sharpen":-40,"noise":150,"colorNoise":20}]}').adjustments[0]).toMatchObject({ sharpen: 0, noise: 100, colorNoise: 20 });
+  });
+});
