@@ -89,6 +89,23 @@ test('screens: every app, Home, Settings and the Mobius panel, light and dark', 
     // Mobius alone at the right edge; Docs' Outline starts hidden in the inspector.
     await expect(shell.locator('.dock.right > .chat')).toBeVisible();
     await both(shell, 'mobius-beside');
+    // What floats: a title-row menu, and the "?" sheet, over Notes.
+    await open('Notes', 'notes');
+    await shell.getByRole('menubar', { name: 'Menus' }).getByRole('menuitem', { name: 'File', exact: true }).click();
+    await expect(shell.getByRole('menu', { name: 'File' })).toBeVisible();
+    await both(shell, 'menu-open');
+    await shell.keyboard.press('Escape');
+    await shell.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    await shell.keyboard.press('?');
+    await expect(shell.getByRole('dialog', { name: /^Shortcuts in / })).toBeVisible();
+    await both(shell, 'shortcuts');
+    await shell.keyboard.press('Escape');
+    // A smaller laptop's window: Notes and Mail at 1280 wide.
+    await resizeWindow(mobius.app, 1280, 800);
+    await open('Mail', 'mail');
+    await both(shell, 'mail-1280');
+    await open('Notes', 'notes');
+    await both(shell, 'notes-1280');
   } finally {
     await mobius.close();
     await model.close();

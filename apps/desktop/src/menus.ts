@@ -41,6 +41,8 @@ export interface MenuContext {
     closeTab: () => void;
     settings: () => void;
     shortcuts: () => void;
+    /** The "?" sheet: every shortcut of the open app at a glance. */
+    shortcutSheet: () => void;
     learn: () => void;
     profiles: () => void;
     about: () => void;
@@ -137,7 +139,9 @@ export function buildMenus(c: MenuContext): Menu[] {
   ] };
   const help: Menu = { id: 'help', label: 'Help', items: [
     item('learn', 'Learn Mobius', d.learn),
-    item('shortcuts', 'Keyboard shortcuts', d.shortcuts),
+    // No keys here: "?" as a menu accelerator (macOS) would be taken from every text field. The sheet names it.
+    item('shortcut-sheet', 'Shortcuts at a glance', d.shortcutSheet),
+    item('shortcuts', 'Change keyboard shortcuts…', d.shortcuts),
     item('about', 'About Mobius', d.about),
   ] };
   const own = c.place ? null : appMenu(c);

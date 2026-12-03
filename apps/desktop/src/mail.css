@@ -34,7 +34,7 @@
 .mail-row-end { min-width: 4.5em; display: inline-flex; align-items: center; justify-content: flex-end; gap: var(--sp-1); }
 /* A flag is state, so it is ink: colour is kept for Mobius and for danger. */
 .mail-row-flag { display: inline-flex; color: var(--ink); }
-.mail-row-flag svg { width: 12px; height: 12px; fill: currentColor; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; }
+.mail-row-flag svg { width: 12px; height: 12px; fill: currentColor; stroke: currentColor; stroke-width: var(--icon-stroke); stroke-linejoin: round; }
 .mail-when { font-size: var(--fs-sm); font-weight: var(--fw-regular); color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .mail-needs-reply { color: var(--muted); }
 
@@ -74,7 +74,7 @@
 .mail-row:hover .mail-row-end > .mail-when { visibility: hidden; }
 .mail-row-act { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: var(--radius-control, 6px); color: var(--body); }
 .mail-row-act:hover { background: color-mix(in srgb, var(--ink) 10%, transparent); color: var(--ink); }
-.mail-row-act svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.mail-row-act svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: var(--icon-stroke); stroke-linecap: round; stroke-linejoin: round; }
 /* The conversation's earlier messages, one line each, above the one open. */
 .mail-earlier { margin: 0; padding: 0; list-style: none; border-top: var(--hairline-w) solid var(--line); }
 .mail-earlier > li { border-bottom: var(--hairline-w) solid var(--line); }
@@ -99,7 +99,7 @@
 .mail-tools-group + .mail-tools-group { padding-left: var(--sp-2); border-left: var(--hairline-w) solid var(--line); }
 .mail-tools .strip-btn { border-radius: var(--radius-control); color: var(--body); }
 .mail-tools .strip-btn:hover { background: var(--soft); color: var(--ink); }
-.mail-tools .strip-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.mail-tools .strip-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: var(--icon-stroke); stroke-linecap: round; stroke-linejoin: round; }
 .mail-tools .strip-btn[aria-pressed="true"] { background: none; color: var(--ink); }
 .mail-tools .strip-btn[aria-pressed="true"] svg { fill: currentColor; }
 .mail-tools .strip-btn svg [data-dot] { fill: var(--ink); stroke: none; }
@@ -196,7 +196,7 @@
 
 /* The folders' marks in the Mailboxes panel, as Tasks draws its smart lists. */
 .mail-folder-icon { flex: none; display: grid; place-items: center; width: 22px; height: 22px; color: var(--muted); }
-.mail-folder-icon svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.mail-folder-icon svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: var(--icon-stroke); stroke-linecap: round; stroke-linejoin: round; }
 
 /* The compose bar: at the foot of the pane, staying there as the body scrolls. */
 .mail-compose-bar { position: sticky; bottom: calc(-1 * var(--sp-8)); display: flex; align-items: center; gap: var(--sp-2); margin-top: auto; padding: var(--sp-3) 0 var(--sp-4); border-top: var(--hairline-w) solid var(--line); background: var(--paper); }
@@ -220,7 +220,7 @@
 .mail-nudge-fold { border-bottom: var(--hairline-w) solid var(--line); }
 .mail-nudge-fold > .mail-nudges { border-bottom: 0; padding-top: 0; }
 .mail-nudge-head { width: 100%; grid-template-columns: 16px 1fr auto; }
-.mail-nudge-chev svg { width: 12px; height: 12px; fill: none; stroke: var(--muted); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; transition: transform var(--dur-fast) var(--ease); }
+.mail-nudge-chev svg { width: 12px; height: 12px; fill: none; stroke: var(--muted); stroke-width: var(--icon-stroke); stroke-linecap: round; stroke-linejoin: round; transition: transform var(--dur-fast) var(--ease); }
 .mail-nudge-fold[data-open] .mail-nudge-chev svg { transform: rotate(90deg); }
 .mail-nudge-main:hover:not(:disabled) { background: color-mix(in srgb, var(--sel) 35%, transparent); }
 .mail-nudge-what { font-weight: var(--fw-semibold); color: var(--ink); white-space: nowrap; }
@@ -270,7 +270,7 @@ button.mail-fact:hover { background: var(--soft); color: var(--ink); }
 .mail-reply-box { display: flex; align-items: flex-start; gap: var(--sp-2); padding: var(--sp-3); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-panel); background: var(--paper); }
 .mail-reply-start { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-2); padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: text; }
 .mail-reply-head { display: inline-flex; align-items: center; gap: var(--sp-2); margin: 0; font-size: var(--fs-sm); color: var(--body); }
-.mail-reply-head svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.mail-reply-head svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: var(--icon-stroke); stroke-linecap: round; stroke-linejoin: round; }
 .mail-reply-hint { color: var(--muted); }
 .mail-draft-it { flex: none; display: inline-flex; align-items: center; gap: var(--sp-1); }
 .mail-draft-it .mobius-mark { color: var(--mobius); }

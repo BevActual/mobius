@@ -58,3 +58,26 @@ test('searching lessons finds what an app can do', async () => {
   await expect(learn().getByRole('list', { name: 'Lessons' }).getByRole('button')).toHaveCount(1);
   await expect(learn().getByRole('list', { name: 'Lessons' })).toContainText('Tasks');
 });
+
+test('"?" outside a text field shows the open app\'s shortcuts at a glance, read from its menus; Escape closes it', async () => {
+  await expect(mobiusBeside()).toBeVisible({ timeout: 15_000 });
+  // In a text field "?" is only a question mark.
+  await shell().evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await shell().keyboard.press('?');
+  const sheet = shell().getByRole('dialog', { name: /^Shortcuts in / });
+  await expect(sheet).toBeVisible();
+  await expect(sheet.getByRole('region', { name: 'Everywhere' })).toContainText('Show these shortcuts');
+  // The launcher's key, from the Go menu, with its keys as caps.
+  await expect(sheet.getByRole('region', { name: 'Go' })).toContainText('Find apps, pages and commands');
+  await shell().keyboard.press('Escape');
+  await expect(sheet).toBeHidden();
+
+  // Help › Shortcuts at a glance opens the same sheet, and Change shortcuts goes on to Settings › Keyboard.
+  await shell().keyboard.press('Control+K');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Shortcuts at a glance');
+  await shell().getByRole('option', { name: /^Shortcuts at a glance/ }).click();
+  await expect(sheet).toBeVisible();
+  await sheet.getByRole('button', { name: 'Change shortcuts…' }).click();
+  await expect(sheet).toBeHidden();
+  await expect(shell().getByRole('list', { name: 'Keyboard shortcuts' })).toBeVisible();
+});

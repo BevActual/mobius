@@ -3,7 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { MenuBar } from './MenuBar';
 import { buildMenus, type Menu, type MenuContext, type MenuItem, findItem, menusAsData } from './menus';
 import { sendCommand } from './commands';
-import { MAIN_BOT_ID, parseLaunchChoice, withSteps, conversationIdFor, MAX_CONTEXT_ITEM_CHARS, MAX_FAVOURITES, type Favourite, actionForPress, describeCombo, settleBindings, botOfConversation, type ContextItem, type KeyPress, type MailContent, type NoteComment, type CalendarEvent } from '@mobius/shared';
+import { MAIN_BOT_ID, parseLaunchChoice, withSteps, conversationIdFor, MAX_CONTEXT_ITEM_CHARS, MAX_FAVOURITES, type Favourite, actionForPress, describeCombo, FIXED_KEYS, settleBindings, botOfConversation, type ContextItem, type KeyPress, type MailContent, type NoteComment, type CalendarEvent } from '@mobius/shared';
 import { MEETINGS_NOTEBOOK, meetingNote } from './note-insert';
 import { citeWhenOpen, listForSource, noteForSource, pageForSource } from './note-sources';
 import { ClaimSources } from './RichText';
@@ -153,6 +153,8 @@ import { clipToNotes } from './clip';
 import { loadPanes, savePanes, loadByMobius, saveByMobius, leavesSplit, companionFor, followPane, loadShare, saveShare } from './split';
 import { TRY_ANOTHER_ASK, TryAnotherContext, TurnRunningContext } from './ReviewBar';
 import { MobiusMark } from './MobiusMark';
+import { ShortcutSheet } from './ShortcutSheet';
+import { asksForSheet, shortcutSheet } from './shortcut-sheet';
 
 /** Focuses a task's row once its list shows (opened from Ctrl+K), trying for a moment while the list renders. */
 function focusTaskRow(text: string, tries = 20): void {
@@ -791,6 +793,20 @@ export function App() {
   }, [app]);
   // Learn (shell/learn-view): lessons beside the page, in the slot Mobius uses when pinned beside. One at a time.
   const [learnOpen, setLearnOpen] = useState(false);
+  // The "?" sheet, and the app's own menu as the toolbar last had it, so the sheet lists the app's own keys too.
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const sheetOwn = useRef<AppMenuState | null>(null);
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const el = event.target instanceof HTMLElement ? event.target : null;
+      const typing = !!el && (['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName) || el.isContentEditable);
+      if (event.defaultPrevented || !asksForSheet(event, typing)) return;
+      event.preventDefault();
+      setSheetOpen(true);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
   const learnFrom = useRef<HTMLElement | null>(null);
   const [focusToken, setFocusToken] = useState(0);
   const [launcherOpen, setLauncherOpen] = useState(false);
@@ -1762,6 +1778,7 @@ export function App() {
       closeTab: () => { if (active) window.mobius.browser.close(active.id); },
       settings: openSettings,
       shortcuts: () => openSettingsAt('keyboard'),
+      shortcutSheet: () => setSheetOpen(true),
       learn: openLearn,
       profiles: () => openSettingsAt('profiles'),
       about: () => openSettingsAt('about'),
@@ -2566,7 +2583,7 @@ export function App() {
             onReset={() => {}}
           />
         ),
-        trail: (appMenu) => <>
+        trail: (appMenu) => { sheetOwn.current = appMenu; return <>
           <CommentButton on={commenting} count={openComments.length} suggestions={openSuggestions} onToggle={() => setCommenting((on) => !on)} />
           {/* Agents app (marked): Run now, the one filled button, before the More menu. */}
           {shownAgent && agentView?.kind !== 'new' && !(agentView?.kind === 'show' && agentView.editing) && (shownAgent.id === MAIN_BOT_ID
@@ -2576,7 +2593,7 @@ export function App() {
           {/* Mobius at work with its panel closed: what it is doing, with Stop; a press shows it. */}
           {hasRight && !rightOpen && activity && <WorkingPill activity={bringing ? { ...activity, label: bringing } : activity} onOpen={() => { openRight(); setFocusToken((n) => n + 1); }} onStop={conversation.stop} onPause={conversation.takeOver} onResume={() => handBack()} />}
           {hasRight && <MobiusButton open={rightOpen} toggle={toggleMobius} />}
-        </>,
+        </>; },
       }}
     >
       <div className="body" style={layout}>
@@ -2655,6 +2672,13 @@ export function App() {
         {hasRight && rightFloating && !chatOpen && <div className="hotzone right" data-testid="hotzone-right" onPointerEnter={() => { rightFromEdge.current = true; setPeeked(true); setChatOpen(true); }} />}
       </div>
       <SideHeadMenu />
+      <ShortcutSheet
+        open={sheetOpen}
+        app={settingsOpen ? 'Settings' : appName(app)}
+        groups={sheetOpen ? shortcutSheet(withAppMenu(menus, sheetOwn.current), (keys) => describeCombo(keys, window.mobius.platform), FIXED_KEYS) : []}
+        onClose={() => setSheetOpen(false)}
+        onChange={() => { setSheetOpen(false); openSettingsAt('keyboard'); }}
+      />
       <AppHub
         open={hubOpen}
         onClose={closeHub}

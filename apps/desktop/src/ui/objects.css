@@ -137,7 +137,7 @@ button.ui-object-chip:focus-visible { outline: var(--focus-w) solid var(--ink); 
 .ui-menu:has(.ui-menu-item[data-two-line]) { min-width: calc(var(--card-w) - var(--sp-8)); max-width: calc(var(--card-w) + var(--sp-8)); }
 .ui-choice-mark { display: inline-grid; place-items: center; flex: none; width: var(--sp-4); height: var(--sp-4); visibility: hidden; }
 .ui-choice-mark[data-checked] { visibility: visible; }
-.ui-choice-check { width: var(--sp-4); height: var(--sp-4); fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.ui-choice-check { width: var(--sp-4); height: var(--sp-4); fill: none; stroke: currentColor; stroke-width: var(--icon-stroke); stroke-linecap: round; stroke-linejoin: round; }
 .ui-choice[data-checked] .ui-menu-label { font-weight: var(--fw-medium); }
 .ui-choice[data-two-line] .ui-menu-keys { margin-top: calc(var(--hairline-w) * 2); }
 .ui-choice-footer { color: var(--muted); }
@@ -150,7 +150,7 @@ button.ui-object-chip:focus-visible { outline: var(--focus-w) solid var(--ink); 
 }
 .ui-popover-link:hover { background: color-mix(in srgb, var(--sel) 50%, transparent); }
 .ui-popover-link:focus-visible { outline: var(--focus-w) solid var(--ink); outline-offset: calc(var(--focus-w) * -1); }
-.ui-popover-link svg { width: var(--sp-4); height: var(--sp-4); fill: none; stroke: var(--muted); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.ui-popover-link svg { width: var(--sp-4); height: var(--sp-4); fill: none; stroke: var(--muted); stroke-width: var(--icon-stroke); stroke-linecap: round; stroke-linejoin: round; }
 .ui-popover:has(> .ui-popover-link:last-child) { padding-bottom: 0; overflow: hidden; }
 
 /* Dialogs: paper, large corners, the one soft shadow, over a dimmed window. Title, one sentence, buttons trailing. */
@@ -163,7 +163,7 @@ button.ui-object-chip:focus-visible { outline: var(--focus-w) solid var(--ink); 
   background: var(--raised); color: var(--ink); box-shadow: var(--shadow-3); outline: 0; font-size: var(--fs-md);
 }
 .ui-dialog[data-wide] { width: min(calc(var(--dialog-w) * 1.5), calc(100vw - 2 * var(--sp-6))); }
-.ui-dialog-title { margin: 0; font-size: var(--fs-lg); font-weight: var(--fw-semibold); line-height: var(--lh-tight); }
+.ui-dialog-title { margin: 0; font-size: var(--fs-lg); font-weight: var(--fw-semibold); line-height: var(--lh-tight); letter-spacing: var(--tracking-title); }
 .ui-dialog-text { margin: 0; color: var(--body); line-height: var(--lh-body); }
 .ui-dialog-permanent { color: var(--muted); }
 .ui-dialog-body { display: flex; flex-direction: column; gap: var(--sp-3); margin-top: var(--sp-2); }
@@ -202,7 +202,7 @@ button.ui-object-chip:focus-visible { outline: var(--focus-w) solid var(--ink); 
 }
 .ui-tab:hover .ui-tab-close, .ui-tab[data-current] .ui-tab-close, .ui-tab-close[data-unsaved] { visibility: visible; }
 .ui-tab-close:hover { background: var(--sel); color: var(--ink); }
-.ui-tab-close svg { width: var(--sp-3); height: var(--sp-3); fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
+.ui-tab-close svg { width: var(--sp-3); height: var(--sp-3); fill: none; stroke: currentColor; stroke-width: var(--icon-stroke); stroke-linecap: round; }
 .ui-tab-close[data-unsaved] svg { display: none; }
 .ui-tab-close[data-unsaved]::before { content: ""; width: var(--dot-size); height: var(--dot-size); border-radius: var(--radius-pill); background: var(--muted); }
 .ui-tab:hover .ui-tab-close[data-unsaved] svg { display: block; }
@@ -218,7 +218,7 @@ button.ui-object-chip:focus-visible { outline: var(--focus-w) solid var(--ink); 
 .ui-date-trigger[data-empty] .ui-date-value { color: var(--faint); }
 .ui-date-value { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .ui-date-icon { display: inline-grid; place-items: center; flex: none; color: var(--muted); }
-.ui-date-icon svg { width: var(--sp-4); height: var(--sp-4); fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+.ui-date-icon svg { width: var(--sp-4); height: var(--sp-4); fill: none; stroke: currentColor; stroke-width: var(--icon-stroke); stroke-linecap: round; stroke-linejoin: round; }
 .ui-field-box[data-proposed] { border-style: dashed; border-color: var(--mobius); }
 .ui-date-popover { width: var(--card-w); min-width: 0; max-width: none; box-sizing: border-box; padding: var(--sp-2); gap: var(--sp-2); }
 .ui-date-type { display: flex; flex-direction: column; gap: var(--sp-1); padding: 0 var(--sp-2); border-bottom: var(--hairline-w) solid var(--line); margin: 0 calc(var(--sp-2) * -1); padding-bottom: var(--sp-2); }
@@ -327,9 +327,9 @@ button.ui-readout:focus-visible { outline: var(--focus-w) solid var(--ink); outl
 
 /* Transport: icon buttons in a row; filled glyphs for play, pause, stop and record. */
 .ui-tool-group { display: inline-flex; align-items: center; gap: calc(var(--sp-1) / 2); padding: calc(var(--sp-1) / 2); border-radius: var(--radius-control); background: color-mix(in srgb, var(--sel) 45%, transparent); }
-.ui-tool-group svg { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+.ui-tool-group svg { fill: none; stroke: currentColor; stroke-width: var(--icon-stroke); stroke-linecap: round; stroke-linejoin: round; }
 .ui-transport { display: inline-flex; align-items: center; gap: calc(var(--sp-1) / 2); }
-.ui-transport svg { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+.ui-transport svg { fill: none; stroke: currentColor; stroke-width: var(--icon-stroke); stroke-linecap: round; stroke-linejoin: round; }
 .ui-transport svg[data-fill] { fill: currentColor; stroke: none; }
 .ui-transport .ui-transport-record[aria-pressed="true"] { color: var(--red); }
 /* Tap tempo: a small mono "Tap" beside the tempo, hairline like the letter toggles; it flashes ink on each tap. */

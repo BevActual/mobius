@@ -80,10 +80,10 @@
 .ui-select[data-popup-open] { border-color: var(--ink); }
 .ui-select-value { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ui-select-icon { display: inline-grid; place-items: center; flex: none; color: var(--muted); }
-.ui-select-icon svg, .ui-select-tick svg { width: var(--sp-3); height: var(--sp-3); fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.ui-select-icon svg, .ui-select-tick svg { width: var(--sp-3); height: var(--sp-3); fill: none; stroke: currentColor; stroke-width: var(--icon-stroke); stroke-linecap: round; stroke-linejoin: round; }
 .ui-select-menu { background: var(--raised); max-height: var(--available-height); overflow-y: auto; }
 .ui-select-tick { display: inline-grid; place-items: center; flex: none; width: var(--sp-4); visibility: hidden; }
-.ui-select-tick svg { width: var(--sp-4); height: var(--sp-4); stroke-width: 1.6; }
+.ui-select-tick svg { width: var(--sp-4); height: var(--sp-4); stroke-width: var(--icon-stroke); }
 .ui-select-tick[data-selected] { visibility: visible; }
 .ui-menu-item[data-selected] { font-weight: var(--fw-medium); }
 
@@ -260,7 +260,7 @@ button.ui-chip[aria-pressed="true"] { background: var(--sel); border-color: var(
   border-radius: var(--radius-pill); background: transparent; color: var(--muted);
 }
 .ui-chip-x:hover { background: var(--sel); color: var(--ink); }
-.ui-chip-x svg { width: var(--sp-3); height: var(--sp-3); fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
+.ui-chip-x svg { width: var(--sp-3); height: var(--sp-3); fill: none; stroke: currentColor; stroke-width: var(--icon-stroke); stroke-linecap: round; }
 
 .ui-count { flex: none; font-size: var(--fs-xs); color: var(--muted); font-variant-numeric: tabular-nums; }
 .ui-letter {

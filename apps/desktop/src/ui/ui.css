@@ -27,6 +27,16 @@
 .ui-menu-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ui-menu-keys { margin-left: auto; padding-left: var(--sp-4); }
 
+/* One motion for everything that pops up (menus, choice menus, popovers): out of the control it hangs from, a little
+   scaled, quick; leaving a touch faster. With Reduce Motion, only the fade. Base UI marks the first and last frames. */
+.ui-menu, .ui-popover { transform-origin: var(--transform-origin, top); transition: opacity var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease); }
+.ui-menu[data-starting-style], .ui-popover[data-starting-style] { opacity: 0; transform: scale(0.96); }
+.ui-menu[data-ending-style], .ui-popover[data-ending-style] { opacity: 0; transform: scale(0.98); transition-duration: var(--dur-exit); transition-timing-function: var(--ease-exit); }
+@media (prefers-reduced-motion: reduce) {
+  .ui-menu, .ui-popover { transition: opacity var(--dur-fade) linear; }
+  .ui-menu[data-starting-style], .ui-popover[data-starting-style], .ui-menu[data-ending-style], .ui-popover[data-ending-style] { transform: none; }
+}
+
 /* UndoToast: an opaque pill bottom-centre of the app's page, above its content, that never takes focus. */
 .ui-undo {
   position: absolute; z-index: var(--z-toast); left: 50%; bottom: var(--sp-6); transform: translateX(-50%);
@@ -49,7 +59,7 @@
 .ui-undo-btn:hover { background: var(--soft); }
 .ui-undo-x { flex: none; display: grid; place-items: center; width: var(--control-h); height: var(--control-h); padding: 0; border-radius: var(--radius-pill); color: var(--muted); }
 .ui-undo-x:hover { background: var(--soft); color: var(--ink); }
-.ui-undo-x svg { width: var(--sp-4); height: var(--sp-4); fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
+.ui-undo-x svg { width: var(--sp-4); height: var(--sp-4); fill: none; stroke: currentColor; stroke-width: var(--icon-stroke); stroke-linecap: round; }
 @keyframes ui-undo-in { from { opacity: 0; transform: translate(-50%, var(--sp-2)); } }
 @media (prefers-reduced-motion: reduce) { .ui-undo { animation: none; } }
 
@@ -93,7 +103,7 @@
 :is(.dock.left, .ui-dock[data-dock="left"]) .side .ui-side-row-trail.ui-side-row-trail > .list-row,
 :is(.dock.left, .ui-dock[data-dock="left"]) .side .ui-side-row-trail.ui-side-row-trail > .list-row:hover { background: transparent; }
 .ui-side-fold { display: inline-flex; align-items: center; gap: var(--sp-1); padding: 0; border: 0; background: none; color: inherit; font: inherit; }
-.ui-side-fold svg { width: var(--sp-3); height: var(--sp-3); fill: none; stroke: currentColor; stroke-width: 1.5; transition: transform var(--dur-fast) var(--ease); }
+.ui-side-fold svg { width: var(--sp-3); height: var(--sp-3); fill: none; stroke: currentColor; stroke-width: var(--icon-stroke); transition: transform var(--dur-fast) var(--ease); }
 .ui-side-fold[aria-expanded="true"] svg { transform: rotate(90deg); }
 
 /* Panels (PanelLayout): docks beside an app's content. The bottom dock runs under the content only; the right dock
@@ -134,10 +144,10 @@
 .ui-panel-tab:focus-visible { outline: var(--focus-w) solid var(--ink); outline-offset: calc(var(--focus-w) * -1); border-radius: var(--radius-small); }
 .ui-panel-fold { display: inline-grid; place-items: center; width: var(--sp-6); height: var(--sp-6); padding: 0; border: 0; border-radius: var(--radius-control); background: none; color: var(--muted); }
 .ui-panel-fold:hover { background: var(--soft); color: var(--ink); }
-.ui-panel-fold svg { width: var(--sp-3); height: var(--sp-3); fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.ui-panel-fold svg { width: var(--sp-3); height: var(--sp-3); fill: none; stroke: currentColor; stroke-width: var(--icon-stroke); stroke-linecap: round; stroke-linejoin: round; }
 .ui-panel-close { display: inline-grid; place-items: center; width: var(--sp-6); height: var(--sp-6); padding: 0; border: 0; border-radius: var(--radius-control); background: none; color: var(--muted); }
 .ui-panel-close:hover { background: var(--soft); color: var(--ink); }
-.ui-panel-close svg { width: var(--sp-3); height: var(--sp-3); fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
+.ui-panel-close svg { width: var(--sp-3); height: var(--sp-3); fill: none; stroke: currentColor; stroke-width: var(--icon-stroke); stroke-linecap: round; }
 .ui-panel-body { flex: 1; min-height: 0; overflow: auto; background: var(--bg); }
 /* A list on the left (an app's own list, as Mail's mailboxes) sits on the frame, as the lists always have. */
 .ui-dock[data-dock="left"] .ui-panel-body { background: transparent; }
@@ -159,7 +169,7 @@
 .ui-dock-edge:hover::after, .ui-dock-edge:focus-visible::after, .ui-dock-edge[data-dragging]::after { background: var(--muted); transition-delay: 120ms; }
 .ui-dock-edge:focus-visible::before, .ui-dock-edge[data-dragging]::before { opacity: 0.8; transition-delay: 0ms; }
 .ui-dock-edge[data-dragging]::after { transition-delay: 0ms; }
-.ui-menu-tick { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.ui-menu-tick { fill: none; stroke: currentColor; stroke-width: var(--icon-stroke); stroke-linecap: round; stroke-linejoin: round; }
 
 /* Tooltip (Tooltip.tsx): a small ink label, the control's name and then its keys as caps. */
 .ui-tooltip {
@@ -201,7 +211,7 @@
 /* Empty state (Instrument, "Empty state"): a single-weight grey line drawing, one short line, the New action. */
 .ui-empty { display: flex; flex-direction: column; align-items: center; gap: var(--sp-3); padding: var(--sp-8) var(--sp-4); text-align: center; }
 .ui-empty[data-quiet] { flex-direction: row; justify-content: center; gap: var(--sp-3); padding: var(--sp-4); }
-.ui-empty-drawing { display: block; width: calc(var(--sp-8) * 3.5); height: auto; aspect-ratio: 112 / 72; fill: none; stroke: var(--muted); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.ui-empty-drawing { display: block; width: calc(var(--sp-8) * 3.5); height: auto; aspect-ratio: 112 / 72; fill: none; stroke: var(--muted); stroke-width: var(--icon-stroke); stroke-linecap: round; stroke-linejoin: round; }
 .ui-empty-drawing [data-faint] { stroke: var(--faint); }
 .ui-empty-line { margin: 0; max-width: calc(var(--sp-8) * 10); font-size: var(--fs-md); color: var(--muted); }
 .ui-empty[data-quiet] .ui-empty-line { font-size: var(--fs-sm); }
