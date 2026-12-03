@@ -162,7 +162,7 @@ test('a selection keeps paint inside it, and moves, turns and transforms with th
   await shell().getByRole('textbox', { name: 'Hex' }).fill('#1010e0');
   await shell().getByRole('textbox', { name: 'Hex' }).press('Enter');
   await shell().keyboard.press('Escape');
-  await shell().getByRole('radio', { name: 'Brush' }).click();
+  await shell().getByRole('radio', { name: 'Brush', exact: true }).click();
   await drag([-90, 40], [-30, 40]);
   await expect.poll(() => at(-85, 40)).toBe('blue');
   expect(await at(-35, 40)).toBe('red');
@@ -318,7 +318,7 @@ test('text is typed on the picture as a text layer, edited and moved as words; t
   await expect(layers.getByRole('option', { name: /Hello/ })).toBeVisible();
   await expect.poll(() => entries(path.join(paintDir(), 'Poster.ora')), { timeout: 8000 }).toContain('data/layer0.png');
   // Painting on a text layer says how to.
-  await shell().getByRole('radio', { name: 'Brush' }).click();
+  await shell().getByRole('radio', { name: 'Brush', exact: true }).click();
   await shell().mouse.click(cx, cy);
   await expect(shell().getByText(/is text: edit it with the Text tool/)).toBeVisible();
   // Moved with the Move tool, it stays text.
@@ -352,6 +352,12 @@ test('text is typed on the picture as a text layer, edited and moved as words; t
   await shell().keyboard.up('Alt');
   await shell().mouse.move(cx + 55, cy + 50); await shell().mouse.down(); await shell().mouse.move(cx + 65, cy + 50, { steps: 4 }); await shell().mouse.up();
   await expect.poll(() => at(60, 50)).toBe('red');
+
+  // Healing brush: painted over, the copy is filled again from the white around it.
+  await shell().getByRole('radio', { name: 'Healing brush' }).click();
+  await shell().mouse.move(cx + 50, cy + 50); await shell().mouse.down(); await shell().mouse.move(cx + 70, cy + 50, { steps: 6 }); await shell().mouse.up();
+  await expect.poll(() => at(60, 50)).toBe('white');
+  expect(await at(-90, 50)).toBe('red');
 });
 
 test('an adjustment layer changes the layers below, only where its mask lets it; a clipped layer shows only on the one below', async () => {
@@ -412,7 +418,7 @@ test('an adjustment layer changes the layers below, only where its mask lets it;
   await expect.poll(() => rgb(-90, 50)).toBe('grey');
   expect(await rgb(60, 50)).toBe('white');
   // Painting on it paints its mask: there, the colour is back.
-  await shell().getByRole('radio', { name: 'Brush' }).click();
+  await shell().getByRole('radio', { name: 'Brush', exact: true }).click();
   await shell().mouse.move(cx - 100, cy + 50); await shell().mouse.down(); await shell().mouse.move(cx - 80, cy + 50, { steps: 4 }); await shell().mouse.up();
   await expect.poll(() => rgb(-90, 50)).toBe('blue');
   expect(await rgb(-70, 30)).toBe('grey');
