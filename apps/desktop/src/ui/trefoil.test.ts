@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CROSSING, knotAt, trefoilDots, trefoilLevel } from './trefoil';
+import { BAND, CROSSING, knotAt, trefoilDots, trefoilLevel } from './trefoil';
 
 describe('the living trefoil', () => {
   it('lays its dots along the knot, inside the unit box, far ones first', () => {
@@ -33,6 +33,20 @@ describe('the living trefoil', () => {
     expect(trefoilLevel('writing', 0.1, 3)).toBe(1);
     expect(trefoilLevel('writing', 0.9, 3)).toBeLessThan(0.5);
     expect(trefoilLevel('done', 0.3, 5, 2)).toBe(0.9);
+  });
+
+  it('at rest is the mark itself: flat, and the band even all round', () => {
+    const rest = trefoilDots('rest', 3, { order: 'path' });
+    for (const d of rest) { expect(d.size).toBe(1); expect(d.width).toBe(1); }
+    // The traced loop fills the mark's box, as the logo does.
+    expect(Math.max(...rest.map((d) => d.x)) + BAND / 2).toBeCloseTo(1, 1);
+  });
+
+  it('shows its half-twist while it works: the band narrows once round the loop', () => {
+    const band = trefoilDots('working', 4, { order: 'path', since: 4 }).map((d) => d.width);
+    expect(Math.min(...band)).toBeLessThan(0.5);
+    expect(Math.max(...band)).toBeCloseTo(1, 2);
+    expect(band.filter((w) => w < 0.5).length).toBeLessThan(band.length / 3);
   });
 
   it('listening swells with the voice', () => {

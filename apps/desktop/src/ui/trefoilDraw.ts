@@ -1,38 +1,50 @@
 import type { TrefoilDot } from './trefoil';
 
 /**
- * Draws the living trefoil as one ribbon, the way the mark is drawn: where the loop passes over itself, the near pass
- * cuts a small gap in the far one. The loop is many short pieces, far ones first; each first clears a band a little
- * wider than itself (the gap), then draws itself, a hair longer than it is so no seam shows between pieces. Every
- * piece is opaque: how lit it is comes in its colour (`colourOf`), mixed toward the page, never as see-through
- * strokes, which would bead where pieces meet.
+ * Draws the living trefoil as one band, the way the mark is drawn: where the loop passes under itself it stops short
+ * with a rounded end, leaving a small gap either side of the pass on top. Which places are under is worked out each
+ * frame from depth (z), so the crossings stay right as the knot tilts and turns over. The loop is many short pieces,
+ * far ones first, each opaque with round ends so neighbours meet without a seam: how lit a piece is comes in its
+ * colour (`colourOf`), mixed toward the page, never as see-through strokes.
  */
 export function drawTrefoilRibbon(
   ctx: CanvasRenderingContext2D,
   path: readonly TrefoilDot[],
-  box: { cx: number; cy: number; scale: number; width: number },
+  box: { cx: number; cy: number; scale: number; band: number },
   colourOf: (dot: TrefoilDot, level: number) => string,
 ): void {
   const n = path.length;
-  const pieces = path.map((a, i) => ({ a, b: path[(i + 1) % n]!, z: (a.z + path[(i + 1) % n]!.z) / 2 }));
-  pieces.sort((p, q) => p.z - q.z);
-  ctx.lineCap = 'butt';
-  ctx.globalAlpha = 1;
-  for (const { a, b } of pieces) {
-    const x1 = box.cx + a.x * box.scale, y1 = box.cy + a.y * box.scale;
-    const x2 = box.cx + b.x * box.scale, y2 = box.cy + b.y * box.scale;
-    const len = Math.hypot(x2 - x1, y2 - y1) || 1;
-    const ex = ((x2 - x1) / len) * 0.6, ey = ((y2 - y1) / len) * 0.6;
-    const w = box.width * (a.size + b.size) / 2;
-    ctx.globalCompositeOperation = 'destination-out';
-    ctx.lineWidth = w * 1.6;
-    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
-    ctx.globalCompositeOperation = 'source-over';
-    ctx.strokeStyle = colourOf(a, Math.max(0.12, Math.min(1, (a.level + b.level) / 2)));
-    ctx.lineWidth = w;
-    ctx.beginPath(); ctx.moveTo(x1 - ex, y1 - ey); ctx.lineTo(x2 + ex, y2 + ey); ctx.stroke();
+  const px = path.map((d) => box.cx + d.x * box.scale);
+  const py = path.map((d) => box.cy + d.y * box.scale);
+  const w = path.map((d) => box.band * d.width * d.size);
+  // The mark's gap: a little under a quarter of the band, between the rounded end and the pass on top.
+  const gap = box.band * 0.22;
+  const hidden = path.map((d, i) => {
+    for (let j = 0; j < n; j++) {
+      const e = path[j]!;
+      if (e.z <= d.z) continue;
+      const along = Math.abs(d.u - e.u);
+      if (Math.min(along, 1 - along) < 0.12) continue;
+      const reach = (w[i]! + w[j]!) / 2 + gap;
+      if (Math.abs(px[i]! - px[j]!) < reach && Math.hypot(px[i]! - px[j]!, py[i]! - py[j]!) < reach) return true;
+    }
+    return false;
+  });
+  const pieces: { i: number; k: number; z: number }[] = [];
+  for (let i = 0; i < n; i++) {
+    const k = (i + 1) % n;
+    if (!hidden[i] && !hidden[k]) pieces.push({ i, k, z: (path[i]!.z + path[k]!.z) / 2 });
   }
+  pieces.sort((p, q) => p.z - q.z);
+  ctx.lineCap = 'round';
+  ctx.globalAlpha = 1;
   ctx.globalCompositeOperation = 'source-over';
+  for (const { i, k } of pieces) {
+    const a = path[i]!, b = path[k]!;
+    ctx.strokeStyle = colourOf(a, Math.max(0.12, Math.min(1, (a.level + b.level) / 2)));
+    ctx.lineWidth = (w[i]! + w[k]!) / 2;
+    ctx.beginPath(); ctx.moveTo(px[i]!, py[i]!); ctx.lineTo(px[k]!, py[k]!); ctx.stroke();
+  }
 }
 
 /** "rgb(r, g, b)" or "rgba(…)" as numbers; null for anything else. */

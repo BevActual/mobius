@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { trefoilDots, trefoilMoves, type TrefoilMode } from './trefoil';
+import { BAND, trefoilDots, trefoilMoves, type TrefoilMode } from './trefoil';
 import { drawTrefoilRibbon, inkAt, lightnessOf, pageBehind, rgbOf } from './trefoilDraw';
 import { CHARACTER_SIZE, bodyOf, colourOf, dotLevel, faceDots, showsFace, type CharacterColour, type CharacterState, type MatrixMode } from './dotPatterns';
 
@@ -144,9 +144,9 @@ export interface LivingTrefoilProps {
 }
 
 /**
- * The living trefoil (polish pilot, beside the matrix for comparison; ui/trefoil.ts): Mobius's knot as one ribbon that shows
- * what it is doing, the knot turning slowly in place while it works. Ink at rest; while it works, Mobius's colour
- * travels along the loop, the same slow trip round the hues as the mark. Reduce Motion: one still frame.
+ * The living trefoil (polish pilot, beside the matrix for comparison; ui/trefoil.ts): the mark itself, as one Möbius band
+ * that shows what Mobius is doing, turning slowly in place while it works. In ink at rest, exactly the logo; while it
+ * works, every hue runs once round the band and travels, as the mark's three bands do. Reduce Motion: one still frame.
  */
 export function LivingTrefoil({ mode, voice, lean, at, className }: LivingTrefoilProps) {
   const loud = useRef(voice ?? 0);
@@ -163,15 +163,17 @@ export function LivingTrefoil({ mode, voice, lean, at, className }: LivingTrefoi
     const c = styles.getPropertyValue('--mobius-c').trim() || '0.14';
     const still = at !== undefined ? false : reduced();
     const since = changed.current.at < 0 ? t : (performance.now() - changed.current.at) / 1000;
-    const path = trefoilDots(mode, t, { still, since, voice: loud.current, order: 'path', count: 360, turned: changed.current.at < 0 ? 1 : since / 0.9, ...(lean !== undefined ? { lean } : {}) });
+    const path = trefoilDots(mode, t, { still, since, voice: loud.current, order: 'path', count: 240, turned: changed.current.at < 0 ? 1 : since / 0.9, ...(lean !== undefined ? { lean } : {}) });
     const half = Math.min(w, h) / 2;
     const colour = trefoilMoves(mode);
     ctx.clearRect(0, 0, w, h);
     const page = pageBehind(el);
     const inkRgb = rgbOf(ink) ?? [0, 0, 0, 1];
     const pageL = lightnessOf(page);
-    drawTrefoilRibbon(ctx, path, { cx: w / 2, cy: h / 2, scale: half * 0.8, width: half * 0.13 }, (d, level) => colour
-      ? `oklch(${pageL + (Number(l) - pageL) * level} ${Number(c) * level} ${(265 + Math.sin(d.u * Math.PI * 2) * 30 + t * 15) % 360}deg)`
+    drawTrefoilRibbon(ctx, path, { cx: w / 2, cy: h / 2, scale: half * 0.8, band: half * 0.8 * BAND }, (d, level) => colour
+      // Every hue once round the band, travelling at the mark's pace (one trip in --dur-hue-mark, 9 s). Dim places keep
+      // some colour, so the quiet part of the band never turns muddy.
+      ? `oklch(${pageL + (Number(l) - pageL) * (0.45 + 0.55 * level)} ${Number(c) * (0.35 + 0.65 * level)} ${(265 + d.u * 360 + t * 40) % 360}deg)`
       : inkAt([inkRgb[0], inkRgb[1], inkRgb[2]], page, level));
     ctx.globalAlpha = 1;
   }, at, [mode, lean]);
