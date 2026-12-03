@@ -77,6 +77,11 @@ Your pictures, with edits you can always take back.
   **Export**. The picture's name, size and edits show along the foot of the page.
 - **Recently Deleted** keeps deleted photos, with their edits, until you empty it; right-click one to put it back in
   its album. Deleting an album moves its photos there.
+- **Make a copy** (right-click a picture, the **⋯** menu of an open photo, or **Ctrl+'**) gives a photo a second
+  version, as Lightroom's virtual copy: the same picture with edits of its own, starting as the photo's are now. It sits
+  beside the photo marked **Copy 1**, **Copy 2** and so on, and takes no room, since only its edits are kept. A copy goes
+  with its photo when the photo is renamed, moved or deleted; a copy deleted on its own waits in Recently Deleted as a
+  photo of its own.
 - **Adjust** (exposure, highlights, shadows, contrast, saturation, warmth and more), **Filters** and **Crop** (turn,
   flip, straighten) sit in the **Adjust** panel in the
   [inspector](../getting-started/tour.md#the-inspector), open from the start. An adjustment can apply to all of the
@@ -326,6 +331,10 @@ A code editor for projects in your workspace.
   with **Keep this**, **Keep incoming** or **Keep both**, then **Mark as settled**. A merge, rebase or cherry-pick
   started in the terminal shows the same way. **History** (a bottom panel, in View) lists the branch's commits; one opens to
   its message and files.
+- **Search** (Ctrl+Shift+F, a left panel) finds text in every file of the project, skipping what git ignores: **Aa**
+  matches case, **ab** whole words, **.\*** a regular expression, and **files to include** narrows it to paths that contain some text (`src/` or `.ts`).
+  Results are grouped by file; a click goes to the place. **Replace all** (it asks once) changes every match. Mobius
+  searches the same way with `code.search` before it reads or changes code.
 - **With no file open**, a start page shows the project, the files you opened lately, and Open a file, New file and
   Run tests.
 - **Shortcuts** live in tooltips and Help, not the status bar, and show as your computer writes them: Ctrl on Windows

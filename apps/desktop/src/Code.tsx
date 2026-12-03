@@ -14,11 +14,12 @@ import type { CodeState, CodeTests } from './useCode';
 import { useLanguage, type LanguageState } from './code-lsp';
 import { SCREENS, pagePath, pickedLine, sourcePath, useCodePreview, type PreviewState } from './code-preview';
 import { useSideFile, type SideFile } from './code-split';
+import { matchParts, resultsLine } from './code-search';
 import { testArgs, testKey, type TestMark } from './code-run';
 import { fixPrompt, reviewRequest } from './code-mobius';
 import { START_BRANCH_EVENT, takeBranchName } from './code-branch';
 import { relativeTime } from './relative-time';
-import { isNotesFailure, type CodeBranch, type CodeCommit, type CodeProblem, type ContextItem } from '@mobius/shared';
+import { isNotesFailure, type CodeSearchQuery, type CodeSearchResult, type CodeBranch, type CodeCommit, type CodeProblem, type ContextItem } from '@mobius/shared';
 import { ReviewActions, TurnRunningContext, WhyThis } from './ReviewBar';
 import { SideNew, type Start } from './SideNew';
 import { AppSidebar, Button, KeyCaps, PanelLayout, SidebarRow, SidebarSection, type PanelSpec } from './ui';
@@ -846,6 +847,15 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
   const [sideQuick, setSideQuick] = useState(false);
   useEffect(() => { setSideBar(null); }, [side.path]);
   const [showProblems, setShowProblems] = useState(0);
+  // Ctrl+Shift+F shows Search with its box ready.
+  const [showSearch, setShowSearch] = useState(0);
+  useEffect(() => {
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.shiftKey && !e.altKey && e.key.toLowerCase() === 'f' && code.project) { e.preventDefault(); setShowSearch((n) => n + 1); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [code.project]);
   const [showTests, setShowTests] = useState(0);
   /** Fix with Mobius, for a problem in a file (the open one travels with the message; Mobius reads others itself). */
   const fixFor = (path: string, problem: CodeProblem) => { if (onAsk && code.project) onAsk(fixPrompt(code.project, path, problem)); };
@@ -905,9 +915,10 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
   ];
   const lang = code.open ? langOf(code.open.path) : 'plain';
   // Outline (right, hidden until asked for): what the open file defines; a click goes to its line.
+  const searchPanel: PanelSpec | null = window.mobius.code?.search ? { id: 'search', name: 'Search', dock: 'left', shown: false, reveal: showSearch, render: () => <SearchPanel code={code} focus={showSearch} onGo={(path, line, character) => void lsp.goTo({ path, line, character })} /> } : null;
   const outlinePanel: PanelSpec | null = code.open ? { id: 'outline', name: 'Outline', dock: 'right', shown: false, render: () => <OutlinePanel text={code.draft} lang={lang} onGo={(line) => jump.current?.(line)} /> } : null;
   return (
-    <PanelLayout app="code" panels={[...listPanels, ...(outlinePanel ? [outlinePanel] : []), ...bottomPanels]}>
+    <PanelLayout app="code" panels={[...listPanels, ...(searchPanel ? [searchPanel] : []), ...(outlinePanel ? [outlinePanel] : []), ...bottomPanels]}>
     <section className="code-page" aria-label="Code">
       <div className="code-main" data-split={side.state ? '' : undefined}>
        <div className="code-pane code-pane-main">
@@ -1092,6 +1103,105 @@ function PreviewNotice({ code, lsp, preview, onAsk, onDraft }: { code: CodeState
     );
   }
   return null;
+}
+
+/**
+ * Search (left dock, Ctrl+Shift+F): the project's files searched as you type, with Match case, Whole word and a
+ * pattern, only in paths holding "files to include"; each result goes to its place. Replace all asks once.
+ */
+function SearchPanel({ code, onGo, focus }: { code: CodeState; onGo: (path: string, line: number, character: number) => void; focus: number }) {
+  const [q, setQ] = useState<CodeSearchQuery>({ query: '' });
+  const [replacing, setReplacing] = useState(false);
+  const [replacement, setReplacement] = useState('');
+  const [found, setFound] = useState<CodeSearchResult | null>(null);
+  const [problem, setProblem] = useState('');
+  const [confirm, setConfirm] = useState(false);
+  const [closed, setClosed] = useState<ReadonlySet<string>>(new Set());
+  const box = useRef<HTMLInputElement>(null);
+  const project = code.project;
+  // Ctrl+Shift+F again: the box takes the keyboard, its text chosen.
+  useEffect(() => { if (focus > 0) { box.current?.focus(); box.current?.select(); } }, [focus]);
+  const run = useCallback(async () => {
+    const api = window.mobius.code;
+    if (!project || !api?.search || !q.query) { setFound(null); setProblem(''); return; }
+    const got = await api.search(project, q).catch(() => null);
+    if (!got || isNotesFailure(got)) { setFound(null); setProblem(got?.message ?? 'The search did not run.'); return; }
+    setProblem(''); setFound(got);
+  }, [project, q]);
+  // Searched a moment after typing stops, and again when the project's files change.
+  useEffect(() => { const t = window.setTimeout(() => void run(), 250); return () => window.clearTimeout(t); }, [run, code.entries]);
+  const replaceAll = async () => {
+    setConfirm(false);
+    const api = window.mobius.code;
+    if (!project || !api?.replace || !found) return;
+    const files = found.files.map((f) => f.path).filter((p) => !closed.has(p));
+    const done = await api.replace(project, q, replacement, files).catch(() => null);
+    if (!done || isNotesFailure(done)) { setProblem(done?.message ?? 'Nothing was replaced.'); return; }
+    code.setMessage(`Replaced ${done.count} in ${done.files.length} file${done.files.length === 1 ? '' : 's'}.`);
+    await code.reload();
+    void run();
+  };
+  const toggle = (key: 'caseSensitive' | 'wholeWord' | 'regex') => setQ((was) => ({ ...was, [key]: !was[key] }));
+  const shownFiles = found?.files.filter((f) => !closed.has(f.path)) ?? [];
+  const shownCount = shownFiles.reduce((n, f) => n + f.matches.length, 0);
+  return (
+    <section className="code-search" aria-label="Search">
+      <div className="code-search-row">
+        <button type="button" className="code-search-twist" aria-expanded={replacing} aria-label="Replace" title="Replace" onClick={() => setReplacing((r) => !r)}><svg viewBox="0 0 20 20" aria-hidden="true"><path d={replacing ? 'm6 8 4 4 4-4' : 'm8 6 4 4-4 4'} /></svg></button>
+        <div className="code-search-field">
+          <input ref={box} type="search" aria-label="Search the project" placeholder="Search" value={q.query} onChange={(e) => { setQ({ ...q, query: e.target.value }); setClosed(new Set()); }} onKeyDown={(e) => { if (e.key === 'Enter') void run(); if (e.key === 'Escape') setQ({ ...q, query: '' }); }} />
+          <span className="code-search-flags">
+            <button type="button" aria-pressed={!!q.caseSensitive} title="Match case" aria-label="Match case" onClick={() => toggle('caseSensitive')}>Aa</button>
+            <button type="button" aria-pressed={!!q.wholeWord} title="Whole word" aria-label="Whole word" onClick={() => toggle('wholeWord')}><u>ab</u></button>
+            <button type="button" aria-pressed={!!q.regex} title="Regular expression" aria-label="Regular expression" onClick={() => toggle('regex')}>.*</button>
+          </span>
+        </div>
+      </div>
+      {replacing && (
+        <div className="code-search-row code-search-replace">
+          <input type="text" aria-label="Replace with" placeholder="Replace" value={replacement} onChange={(e) => setReplacement(e.target.value)} />
+          <Button kind="quiet" disabled={!found || shownCount === 0} title="Replace every result shown" onClick={() => setConfirm(true)}>Replace all</Button>
+        </div>
+      )}
+      <input className="code-search-include" type="text" aria-label="Files to include" placeholder="Files to include, such as src/ or .ts" value={q.include ?? ''} onChange={(e) => setQ({ ...q, include: e.target.value })} />
+      {confirm && (
+        <div className="code-git-confirm" role="group" aria-label="Replace all?">
+          <span className="code-git-where">Replace {shownCount} in {shownFiles.length} file{shownFiles.length === 1 ? '' : 's'}?</span>
+          <button type="button" className="btn code-git-yes" autoFocus onClick={() => void replaceAll()}>Replace</button>
+          <button type="button" className="btn" onClick={() => setConfirm(false)}>Cancel</button>
+        </div>
+      )}
+      {problem && <p className="code-search-note" role="alert">{problem}</p>}
+      {found && <p className="code-search-note" role="status">{resultsLine({ ...found, files: shownFiles, count: shownCount })}</p>}
+      <ul className="code-search-results" aria-label="Results">
+        {shownFiles.map((f) => {
+          const name = f.path.split('/').pop() ?? f.path;
+          return (
+            <li key={f.path}>
+              <div className="code-search-file">
+                <span className="code-git-name">{name}</span>
+                <span className="code-git-where">{f.path.slice(0, f.path.length - name.length).replace(/\/$/, '')}</span>
+                <span className="code-search-count">{f.matches.length}</span>
+                <button type="button" className="code-search-dismiss" aria-label={`Leave out ${f.path}`} title="Leave this file out (of Replace all too)" onClick={() => setClosed((was) => new Set([...was, f.path]))}>×</button>
+              </div>
+              <ul>
+                {f.matches.map((m, i) => {
+                  const [before, hit, after] = matchParts(m.text, m.start, m.end);
+                  return (
+                    <li key={i}>
+                      <button type="button" className="list-row code-search-hit" aria-label={`${f.path} line ${m.line + 1}: ${m.text.trim()}`} onClick={() => onGo(f.path, m.line, m.start)}>
+                        <span className="code-search-text">{before}<mark>{hit}</mark>{after}</span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
 }
 
 /** History (bottom dock, beside Tests): the branch's commits, newest first; one opens to its message and files. */
