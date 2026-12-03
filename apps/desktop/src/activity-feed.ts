@@ -122,6 +122,7 @@ const DID: Record<string, (on: string) => string> = {
   'comments.resolve': () => 'Resolved a comment',
   'code.run': (on) => (on ? `Ran ${on}` : 'Ran a command'),
   'code.test': () => 'Ran the tests',
+  'code.preview': () => 'Checked the preview',
   'code.commit': () => 'Committed code',
   'code.push': () => 'Pushed code',
   'db.query': (on) => (on ? `Looked in ${on}` : 'Looked in a database'),
