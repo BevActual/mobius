@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blendFromFile, blendToFile, BRUSHES, brushById, clipRect, dabsAlong, fitZoom, freshLayerName, hexOf, hexToRgb, hsvToHex, MAX_RECENT, readBrush, rgbToHsv, sizeAt, spacingFor, stabilise, SWATCHES, withRecent, zoomStep } from './paint-doc';
+import { blendFromFile, blendToFile, BRUSHES, brushById, clipRect, dabsAlong, fitZoom, freshLayerName, hexOf, hexToRgb, hsvToHex, MAX_RECENT, pixelSquare, readBrush, rgbToHsv, sizeAt, spacingFor, stabilise, SWATCHES, withRecent, zoomStep } from './paint-doc';
 
 describe('paint', () => {
   it('spaces dabs evenly along a stroke, carrying the gap from one stretch to the next', () => {
@@ -39,8 +39,17 @@ describe('paint', () => {
 });
 
 describe('brushes and colour', () => {
+  it('puts a pixel dab on whole pixels, as a square of the width, and keeps the Pixel brush pixel', () => {
+    expect(pixelSquare(10.3, 4.6, 1)).toEqual({ x: 10, y: 4, w: 1 });
+    expect(pixelSquare(10.9, 4.2, 1)).toEqual({ x: 10, y: 4, w: 1 });
+    expect(pixelSquare(10, 10, 3)).toEqual({ x: 9, y: 9, w: 3 });
+    expect(pixelSquare(10, 10, 2)).toEqual({ x: 9, y: 9, w: 2 });
+    expect(pixelSquare(0, 0, 0.2).w).toBe(1);
+    expect(readBrush({ size: 2 }, brushById('pixel')).pixel).toBe(true);
+    expect(readBrush({ pixel: true }, brushById('round')).pixel).toBeUndefined();
+  });
   it('has a preset for each brush, each with settings in range', () => {
-    for (const b of BRUSHES) expect(readBrush(b, BRUSHES[0]!)).toEqual(Object.fromEntries(Object.entries(b).filter(([k]) => k !== 'id' && k !== 'name')));
+    for (const b of BRUSHES) expect(readBrush(b, b)).toEqual(Object.fromEntries(Object.entries(b).filter(([k]) => k !== 'id' && k !== 'name')));
     expect(new Set(BRUSHES.map((b) => b.id)).size).toBe(BRUSHES.length);
     expect(brushById('nope').id).toBe('round');
   });

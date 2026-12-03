@@ -9,7 +9,7 @@ import { ContextMenu } from './ContextMenu';
 import { EmptyState } from './EmptyState';
 import { SideNew } from './SideNew';
 import { AppMenu, AppSidebar, Button, Checkbox, Dialog, PanelLayout, Segmented, Select, SidebarSearch, Slider, TextField, ToolbarControls, ToolbarItem, type MenuEntry, type PanelSpec } from './ui';
-import { BLENDS, BRUSH_SIZES, MAX_LAYERS, MAX_SIDE, SIZES, brushById, clampZoom, clipRect, dabsAlong, fitZoom, hexOf, hexToRgb, readBrush, stabilise, withRecent, zoomStep, zoomWords, type BrushSettings, type Dab } from './paint-doc';
+import { BLENDS, BRUSH_SIZES, MAX_LAYERS, MAX_SIDE, SIZES, brushById, pixelSquare, clampZoom, clipRect, dabsAlong, fitZoom, hexOf, hexToRgb, readBrush, stabilise, withRecent, zoomStep, zoomWords, type BrushSettings, type Dab } from './paint-doc';
 import { loadBrush, stampDabs, widthAt, type LoadedBrush } from './paint-brush';
 import { BrushPicker, ColorPicker } from './PaintPickers';
 import { FONTS, LINE_HEIGHT, TEXT_SIZES, fontOf, textBox, type TextAlign, type TextSpec } from './paint-text';
@@ -47,6 +47,9 @@ const TOOLS: readonly { id: Tool; name: string; key: string; icon: string }[] = 
   { id: 'hand', name: 'Hand', key: 'H', icon: 'M7 10V4.8a1.1 1.1 0 0 1 2.2 0V9M9.2 8.5V3.8a1.1 1.1 0 0 1 2.2 0v4.7M11.4 8.6V4.8a1.1 1.1 0 0 1 2.2 0v5M13.6 9.4V7.2a1.1 1.1 0 0 1 2.2 0V12c0 2.8-2 4.5-4.6 4.5H10c-1.6 0-2.6-.6-3.5-1.8L4 11.2a1.1 1.1 0 0 1 1.8-1.3L7 11.5' },
 ];
 const BRUSH_KEY = 'mobius.paint.brush';
+const GRID_KEY = 'mobius.paint.grid';
+/** The zoom from which the pixel grid shows. */
+const GRID_ZOOM = 8;
 const TEXT_KEY = 'mobius.paint.text';
 type TextStyle = Pick<TextSpec, 'font' | 'size' | 'bold' | 'italic' | 'align'>;
 const ALIGNS: readonly { value: TextAlign; label: string }[] = [{ value: 'left', label: 'Left' }, { value: 'center', label: 'Centre' }, { value: 'right', label: 'Right' }];
@@ -230,6 +233,8 @@ function SizeDialog({ paint, kind, onClose }: { paint: PaintState; kind: 'canvas
   const [h, setH] = useState(String(open.height));
   const [linked, setLinked] = useState(kind === 'image');
   const [anchor, setAnchor] = useState(4);
+  // Pixel art scaled up stays blocky: each pixel a square, no blending.
+  const [sharp, setSharp] = useState(false);
   const width = Math.round(Number(w)), height = Math.round(Number(h));
   const ok = width >= 1 && height >= 1 && width <= MAX_SIDE && height <= MAX_SIDE && (width !== open.width || height !== open.height);
   const setWidth = (v: string) => { const d = v.replace(/\D/g, ''); setW(d); if (linked && Number(d)) setH(String(Math.max(1, Math.round((Number(d) * open.height) / open.width)))); };
@@ -239,7 +244,7 @@ function SizeDialog({ paint, kind, onClose }: { paint: PaintState; kind: 'canvas
     onClose();
     if (kind === 'image') {
       const k = width / open.width, kh = height / open.height;
-      paint.resizePicture('Image size', width, height, (g, from) => g.drawImage(from, 0, 0, width, height), (t) => ({ ...t, x: t.x * k, y: t.y * kh, size: Math.max(4, t.size * Math.min(k, kh)) }));
+      paint.resizePicture('Image size', width, height, (g, from) => { g.imageSmoothingEnabled = !sharp; g.drawImage(from, 0, 0, width, height); }, (t) => ({ ...t, x: t.x * k, y: t.y * kh, size: Math.max(4, t.size * Math.min(k, kh)) }));
       return;
     }
     const [ax, ay] = ANCHORS[anchor]!;
@@ -259,6 +264,7 @@ function SizeDialog({ paint, kind, onClose }: { paint: PaintState; kind: 'canvas
         <TextField label="Height" unit="px" inputMode="numeric" value={h} onChange={setHeight} error={height > MAX_SIDE ? 'At most 8192.' : undefined} />
       </div>
       <Checkbox label="Keep proportions" checked={linked} onChange={setLinked} />
+      {kind === 'image' && <Checkbox label="Keep pixels sharp" checked={sharp} onChange={setSharp} />}
       {kind === 'canvas' && (
         <div className="paint-anchor" role="radiogroup" aria-label="Anchor">
           {ANCHORS.map(([, , name], i) => <button key={name} type="button" role="radio" aria-checked={anchor === i} aria-label={name} title={name} className="paint-anchor-cell" onClick={() => setAnchor(i)} />)}
@@ -346,6 +352,9 @@ function PaintCanvas({ paint, onNew, onOpen }: { paint: PaintState; onNew: () =>
   const [brush, setBrush] = useBrush();
   // Symmetry for the brush and eraser, remembered between pictures.
   const [symmetry, setSymmetryState] = useState<Symmetry>(() => { try { const v = window.localStorage.getItem(SYM_KEY); return SYMMETRIES.some((x) => x.value === v) ? (v as Symmetry) : 'off'; } catch { return 'off'; } });
+  // The pixel grid shows from GRID_ZOOM up, unless turned off; remembered between pictures.
+  const [grid, setGridState] = useState(() => { try { return window.localStorage.getItem(GRID_KEY) !== 'off'; } catch { return true; } });
+  const setGrid = (on: boolean) => { setGridState(on); try { window.localStorage.setItem(GRID_KEY, on ? 'on' : 'off'); } catch { /* Not kept. */ } };
   const setSymmetry = (v: Symmetry) => { setSymmetryState(v); try { window.localStorage.setItem(SYM_KEY, v); } catch { /* Not kept. */ } };
   const [tool, setTool] = useState<Tool>('brush');
   const [view, setView] = useState({ zoom: 1, x: 0, y: 0 });
@@ -364,6 +373,7 @@ function PaintCanvas({ paint, onNew, onOpen }: { paint: PaintState; onNew: () =>
   const shownTool: Tool = space ? 'hand' : alt && (tool === 'brush' || tool === 'eraser') ? 'picker' : tool;
   const layer = paint.layers.find((l) => l.id === paint.current) ?? null;
   const size = tool === 'eraser' ? brush.eraserSize : brush.size;
+  const pixelBrush = !!brush.pixel;
   // Selections: the shape the Select tool draws, the wand's tolerance, the selection and the one before it.
   const [shape, setShape] = useState<SelectShape>('rect');
   const [tolerance, setTolerance] = useState(32);
@@ -522,6 +532,15 @@ function PaintCanvas({ paint, onNew, onOpen }: { paint: PaintState; onNew: () =>
     g.imageSmoothingEnabled = v.zoom < 2;
     g.imageSmoothingQuality = 'high';
     g.drawImage(flat.current, v.x, v.y, w, h);
+    // The pixel grid, close up (pixel art).
+    if (grid && v.zoom >= GRID_ZOOM) {
+      g.beginPath();
+      const x0 = Math.max(0, Math.floor(-v.x / v.zoom)), x1 = Math.min(open.width, Math.ceil((box.w - v.x) / v.zoom));
+      const y0 = Math.max(0, Math.floor(-v.y / v.zoom)), y1 = Math.min(open.height, Math.ceil((box.h - v.y) / v.zoom));
+      for (let x = x0; x <= x1; x++) { const sx = Math.round(v.x + x * v.zoom) + 0.5; g.moveTo(sx, v.y + y0 * v.zoom); g.lineTo(sx, v.y + y1 * v.zoom); }
+      for (let y = y0; y <= y1; y++) { const sy = Math.round(v.y + y * v.zoom) + 0.5; g.moveTo(v.x + x0 * v.zoom, sy); g.lineTo(v.x + x1 * v.zoom, sy); }
+      g.lineWidth = 1; g.strokeStyle = 'rgba(128,128,128,0.35)'; g.stroke();
+    }
     g.restore();
     const scr = (x: number, y: number): [number, number] => [v.x + x * v.zoom, v.y + y * v.zoom];
     const ants = (path: () => void) => {
@@ -598,13 +617,20 @@ function PaintCanvas({ paint, onNew, onOpen }: { paint: PaintState; onNew: () =>
       }
       g.restore();
     }
-    if (p && (shownTool === 'brush' || shownTool === 'eraser' || shownTool === 'smudge' || shownTool === 'clone' || shownTool === 'heal')) {
+    if (p && pixelBrush && (shownTool === 'brush' || shownTool === 'eraser')) {
+      // The Pixel brush shows the whole pixels it will paint.
+      const q = pixelSquare((p.x - v.x) / v.zoom, (p.y - v.y) / v.zoom, size);
+      const [sx, sy] = scr(q.x, q.y), side = q.w * v.zoom;
+      g.lineWidth = 1;
+      g.strokeStyle = 'rgba(0,0,0,0.6)'; g.strokeRect(Math.round(sx) - 0.5, Math.round(sy) - 0.5, side + 1, side + 1);
+      g.strokeStyle = 'rgba(255,255,255,0.9)'; g.strokeRect(Math.round(sx) + 0.5, Math.round(sy) + 0.5, Math.max(0, side - 1), Math.max(0, side - 1));
+    } else if (p && (shownTool === 'brush' || shownTool === 'eraser' || shownTool === 'smudge' || shownTool === 'clone' || shownTool === 'heal')) {
       const r = Math.max(1.5, (size * v.zoom) / 2);
       g.lineWidth = 1;
       g.strokeStyle = 'rgba(0,0,0,0.55)'; g.beginPath(); g.arc(p.x, p.y, r + 0.5, 0, Math.PI * 2); g.stroke();
       g.strokeStyle = 'rgba(255,255,255,0.9)'; g.beginPath(); g.arc(p.x, p.y, Math.max(0.5, r - 0.5), 0, Math.PI * 2); g.stroke();
     }
-  }, [box.w, box.h, open.width, open.height, paint.layers, viewLayers, paint.version, shownTool, size, sel, lifting, typing, symmetry]);
+  }, [box.w, box.h, open.width, open.height, paint.layers, viewLayers, paint.version, shownTool, size, pixelBrush, sel, lifting, typing, symmetry, grid]);
   const frame = useRef(0);
   // The frame draws with the newest `draw`, so a change made since asking (new layers, say) isn't drawn over.
   const drawRef = useRef(draw);
@@ -898,7 +924,8 @@ function PaintCanvas({ paint, onNew, onOpen }: { paint: PaintState; onNew: () =>
     // On a mask the brush hides (takes the mask away) and the eraser shows again (puts it back).
     const erase = onMask ? !eraser : eraser;
     // The eraser is a firm round brush of its own size; the brush is the preset as changed.
-    const settings: BrushSettings = eraser ? { ...brushById('round'), hardness: 80, opacity: 100, flow: 100, pressureOpacity: false, stabiliser: brush.stabiliser } : brush;
+    // With the Pixel brush the eraser takes whole pixels too.
+    const settings: BrushSettings = eraser ? (brush.pixel ? brushById('pixel') : { ...brushById('round'), hardness: 80, opacity: 100, flow: 100, pressureOpacity: false, stabiliser: brush.stabiliser }) : brush;
     // The healing brush shows where it has been in grey; the healing is done when it is lifted.
     const loaded = loadBrush(settings, onMask ? '#000000' : heal ? '#7c8594' : brush.color, erase);
     const pressure = pen ? e.pressure : 1;
@@ -1302,7 +1329,8 @@ function PaintCanvas({ paint, onNew, onOpen }: { paint: PaintState; onNew: () =>
         { label: 'Crop to selection', separated: true, disabled: !sel, run: selectCmd.crop },
         { label: 'Canvas size…', run: () => setSizing('canvas') },
         { label: 'Image size…', run: () => setSizing('image') },
-        { label: 'Animation frames', checked: !!anim, separated: true, run: () => { setPlaying(false); paint.setAnimation(anim ? null : ANIMATION); } },
+        { label: 'Pixel grid', checked: grid, separated: true, run: () => setGrid(!grid) },
+        { label: 'Animation frames', checked: !!anim, run: () => { setPlaying(false); paint.setAnimation(anim ? null : ANIMATION); } },
         ...(anim ? [{ label: 'Export animation to Photo', disabled: frames.length === 0, run: () => void paint.exportAnimation() }] : []),
         { label: lifting ? 'Apply transform' : 'Free transform', keys: lifting ? 'Enter' : 'Ctrl+T', separated: true, run: selectCmd.transform },
         { label: 'Flip horizontal', run: selectCmd.flipH },

@@ -56,7 +56,7 @@ export function BrushPicker({ brush, color = '#1f2430', onChange }: { brush: Bru
       <PopoverTitle>Brushes</PopoverTitle>
       <div className="paint-brush-list" role="radiogroup" aria-label="Brushes">
         {BRUSHES.map((b) => (
-          <button key={b.id} type="button" role="radio" aria-checked={b.id === brush.preset} className="paint-brush-row" onClick={() => onChange({ ...b, preset: b.id })}>
+          <button key={b.id} type="button" role="radio" aria-checked={b.id === brush.preset} className="paint-brush-row" onClick={() => onChange({ ...b, pixel: !!b.pixel, preset: b.id })}>
             <span className="paint-brush-name">{b.name}</span>
             <StrokePreview settings={b} color={color} />
           </button>
