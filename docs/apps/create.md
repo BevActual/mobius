@@ -189,6 +189,10 @@ library and for adjusting photos. The plan is in [docs/design/paint.md](../desig
   remove what is there). The Images model you chose in Settings (as for Photo's Fill) makes it, and it comes in as a
   new layer, inside the selection only, named for what you asked. **Keep** it, **Discard** it, or **Try another**,
   which asks again and puts the new one in its place. Kept, it is an ordinary layer to mask, move or undo.
+- **Mobius in Paint**: ask Mobius (its panel opens beside the picture) to block in flats, add a title or warm the
+  picture up. It reads what the picture is made of and adds new layers on top: shapes of flat colour to paint over,
+  text, or an adjustment. They show dashed in Layers until you **Keep** or **Discard** them, from the bar under the
+  picture; nothing else in the picture changes.
 - **Masks**: **Add mask** in Layers (or right-click a layer) gives the layer a mask, made from the selection when there
   is one. The mask's picture sits beside the layer's: click it to paint on the mask, where the brush hides the layer and
   the eraser shows it again (fill, clear and the gradient work on it too), and click the layer's own picture to paint on

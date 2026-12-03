@@ -1203,6 +1203,13 @@ function PaintCanvas({ paint, onNew }: { paint: PaintState; onNew: () => void })
             <Button kind="primary" onClick={commitLift}>Apply</Button>
           </div>
         )}
+        {!lifting && paint.proposed.length > 0 && (
+          <div className="paint-transform-bar paint-review-bar" role="group" aria-label="Mobius's change">
+            <span className="paint-transform-read">{paint.proposed.length === 1 ? `Mobius added ${paint.proposed[0]!.name}, dashed.` : `Mobius added ${paint.proposed.length} layers, dashed.`}</span>
+            <Button kind="quiet" onClick={paint.discardProposed}>Discard</Button>
+            <Button kind="primary" onClick={paint.keepProposed}>Keep</Button>
+          </div>
+        )}
       </div>
       {sizing && <SizeDialog paint={paint} kind={sizing} onClose={() => setSizing(null)} />}
       <p className="paint-foot" aria-live="polite">
@@ -1237,7 +1244,7 @@ function LayersPanel({ paint }: { paint: PaintState }) {
       </div>
       <ul className="paint-layer-list" role="listbox" aria-label="Layers">
         {paint.layers.map((l) => (
-          <li key={l.id} role="option" aria-selected={l.id === paint.current} className="paint-layer" data-hidden={!l.visible || undefined} data-clip={l.clip || undefined}
+          <li key={l.id} role="option" aria-selected={l.id === paint.current} className="paint-layer" data-hidden={!l.visible || undefined} data-clip={l.clip || undefined} data-proposed={l.proposed ? true : undefined} title={l.proposed ? 'Added by Mobius: keep or discard it below the picture' : undefined}
             onClick={() => { paint.setCurrent(l.id); paint.setEditMask(false); }} onDoubleClick={() => setRenaming(l.id)}
             onContextMenu={(e) => { e.preventDefault(); paint.setCurrent(l.id); setMenu({ id: l.id, x: e.clientX, y: e.clientY }); }}>
             <button type="button" className="paint-eye" aria-label={l.visible ? `Hide ${l.name}` : `Show ${l.name}`} aria-pressed={!l.visible} title={l.visible ? 'Hide' : 'Show'}

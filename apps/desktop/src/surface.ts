@@ -15,7 +15,7 @@ export interface Suggestion {
   /** What is sent. */
   prompt: string;
   /** What it needs attached first. */
-  attach?: 'page' | 'note' | 'tasks' | 'sheet' | 'mail' | 'chat' | 'code' | 'photo' | 'cut' | 'album';
+  attach?: 'page' | 'note' | 'tasks' | 'sheet' | 'mail' | 'chat' | 'code' | 'photo' | 'cut' | 'album' | 'picture';
   /** For a starter: the words put in the box for the person to finish, instead of the prompt itself. What they type
    * after them goes on the end of the prompt, which is sent behind Details. */
   box?: string;
@@ -58,6 +58,8 @@ export interface SurfaceState {
   tasks?: { title: string; text: string } | null;
   /** The sheet open in Sheets, as values with their formulas, if Sheets is open. */
   sheet?: { title: string; source: string; text: string } | null;
+  /** The picture open in Paint: its size and layers, for paint.read and paint.add_layers. */
+  picture?: { title: string; source: string; text: string } | null;
   /** The Video project open: its clips with their lengths, and its cut. */
   cut?: { title: string; source: string; text: string } | null;
   /** The photo open in Photo: described in words, with its edits file. */
@@ -211,6 +213,14 @@ export function suggestionsFor(state: SurfaceState): Suggestion[] {
             { label: 'What is missing?', prompt: 'Read this deck and tell me what an audience would still want to see.', attach: 'note' },
           ]
         : [{ label: 'Make a deck', prompt: 'Make a deck in my Slides about ' }];
+    case 'paint':
+      return state.picture
+        ? [
+            { label: 'Block in the flats', prompt: 'Block in this picture\'s main areas as flat colour on new layers (an underpainting I can paint over): a sky, the ground and the main shapes, in a quiet, harmonious palette.', attach: 'picture' },
+            { label: 'Add a title', prompt: 'Add a short title to this picture as a text layer, placed where it reads well.', attach: 'picture' },
+            { label: 'Warm it up', prompt: 'Add an adjustment layer that makes this picture a little warmer and richer.', attach: 'picture' },
+          ]
+        : [];
     case 'video':
       return state.cut
         ? [
@@ -409,7 +419,7 @@ export interface Here {
 const NOTE_WORDS: Record<string, string> = { docs: 'document', slides: 'deck', designs: 'design', studio: 'song', boards: 'board', views: 'view', research: 'report', reading: 'article', databases: 'database', terminal: 'terminal' };
 
 /** A chip already says what kind of thing it is (Email, Photo, Cut), so its name drops that word. */
-const bare = (title: string) => title.replace(/^(Email|Photo|Video): /, '');
+const bare = (title: string) => title.replace(/^(Email|Photo|Video|Picture): /, '');
 
 export function hereOf(s: SurfaceState | undefined): Here | null {
   if (!s) return null;
@@ -418,6 +428,7 @@ export function hereOf(s: SurfaceState | undefined): Here | null {
   if (s.sheet) return { key: `sheet:${s.sheet.source}`, label: s.sheet.title, what: 'this sheet', item: sheetItem(s.sheet) };
   if (s.mail) return { key: `mail:${s.mail.id}`, label: bare(s.mail.title), what: 'this email', item: mailItem(s.mail) };
   if (s.photo) return { key: `photo:${s.photo.source}`, label: bare(s.photo.title), what: 'this photo', item: sheetItem(s.photo) };
+  if (s.picture) return { key: `picture:${s.picture.source}`, label: bare(s.picture.title), what: 'this picture', item: sheetItem(s.picture) };
   if (s.cut) return { key: `cut:${s.cut.source}`, label: bare(s.cut.title), what: 'this cut', item: sheetItem(s.cut) };
   if (s.code) return { key: `code:${s.code.source}`, label: s.code.title, what: 'this file', item: sheetItem(s.code) };
   if (s.chat) return { key: `chat:${s.chat.id}`, label: s.chat.title, what: 'this conversation', item: s.chat.item };

@@ -4,8 +4,9 @@ import os from 'node:os';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { launch, resizeWindow, startFixture, type Fixture, type Launched, removeTestData } from './harness';
-import { startModel, type ModelFixture } from './model-fixture';
+import { callsTool, says, startModel, type ModelFixture, type ModelReply } from './model-fixture';
 
 let fixture: Fixture;
 let model: ModelFixture | undefined;
@@ -34,8 +35,22 @@ const entries = (file: string) => [...fs.readFileSync(file).toString('latin1').m
   return buf.subarray(at + 46, at + 46 + len).toString('utf8');
 });
 
-async function start(env: Record<string, string> = {}): Promise<void> {
-  model = await startModel([]);
+/** One file inside an OpenRaster zip, as text. */
+const entryText = (file: string, name: string) => {
+  const buf = fs.readFileSync(file);
+  for (let at = buf.indexOf('PK\x01\x02', 0, 'latin1'); at >= 0; at = buf.indexOf('PK\x01\x02', at + 4, 'latin1')) {
+    const len = buf.readUInt16LE(at + 28);
+    if (buf.subarray(at + 46, at + 46 + len).toString('utf8') !== name) continue;
+    const method = buf.readUInt16LE(at + 10), size = buf.readUInt32LE(at + 20), local = buf.readUInt32LE(at + 42);
+    const start = local + 30 + buf.readUInt16LE(local + 26) + buf.readUInt16LE(local + 28);
+    const data = buf.subarray(start, start + size);
+    return (method === 8 ? zlib.inflateRawSync(data) : data).toString('utf8');
+  }
+  return '';
+};
+
+async function start(replies: ModelReply[] = [], env: Record<string, string> = {}): Promise<void> {
+  model = await startModel(replies);
   mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model', ...env } });
   await resizeWindow(mobius.app, 1440, 900);
   await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
@@ -429,6 +444,65 @@ test('an adjustment layer changes the layers below, only where its mask lets it;
   await expect.poll(() => entries(path.join(paintDir(), 'Tone.ora')), { timeout: 8000 }).toContain('data/mask0.png');
 });
 
+test('Mobius adds layers to the open picture, dashed until kept or discarded, and reads what it is made of', async () => {
+  const flats = { picture: 'Field', layers: [
+    { name: 'Sky', shapes: [{ shape: 'rect', x: 0, y: 0, w: 400, h: 150, color: '#3060d0' }] },
+    { name: 'Title', text: { text: 'Field', x: 20, y: 200, size: 40, color: '#e01010' } },
+  ] };
+  await start([callsTool('paint-add_layers', flats), says(['Blocked in the sky, with a title.']), callsTool('paint-add_layers', flats), says(['Here it is again.'])]);
+  await shell().evaluate(() => window.mobius.preferences.set({ approvalMode: 'off' }));
+  await shell().getByRole('button', { name: 'New picture' }).first().click();
+  const sheet = shell().getByRole('dialog', { name: 'New picture' });
+  await sheet.getByRole('textbox', { name: 'Name' }).fill('Field');
+  await sheet.getByRole('textbox', { name: 'Width' }).fill('400');
+  await sheet.getByRole('textbox', { name: 'Height' }).fill('300');
+  await sheet.getByRole('button', { name: 'Create' }).click();
+  const screen = shell().getByRole('img', { name: 'Field, 400 × 300' });
+  await expect(screen).toBeVisible();
+  const file = path.join(paintDir(), 'Field.ora');
+  await expect.poll(() => fs.existsSync(file)).toBe(true);
+  // The colour a little above the middle of the picture, where the sky goes (the view moves as Mobius's panel opens).
+  const sky = () => screen.evaluate((c: HTMLCanvasElement) => {
+    const r = c.getBoundingClientRect();
+    const s = c.width / r.width;
+    const [red, g, b] = c.getContext('2d')!.getImageData(Math.round((r.width / 2) * s), Math.round((r.height / 2 - 60) * s), 1, 1).data;
+    return b! > 180 && red! < 80 ? 'blue' : red! > 240 && g! > 240 && b! > 240 ? 'white' : `${red},${g},${b}`;
+  });
+  const ask = async (words: string) => {
+    if (!(await shell().getByRole('textbox', { name: 'Message Mobius' }).isVisible())) await shell().getByRole('button', { name: 'Show Mobius' }).click();
+    await shell().getByRole('textbox', { name: 'Message Mobius' }).fill(words);
+    await shell().getByRole('textbox', { name: 'Message Mobius' }).press('Enter');
+  };
+  const layers = shell().getByRole('listbox', { name: 'Layers' });
+  const change = shell().getByRole('group', { name: "Mobius's change" });
+
+  // The new layers come in on top of the open picture, dashed, and the sky shows.
+  await ask('block in a sky and a title');
+  await expect(change).toContainText('Mobius added 2 layers');
+  await expect(layers.getByRole('option')).toHaveText([/Sky/, /Title/, /Layer 1/, /Paper/]);
+  await expect(layers.getByRole('option', { name: /Sky/ })).toHaveAttribute('data-proposed', 'true');
+  await expect.poll(() => sky()).toBe('blue');
+  // Discard takes them away again.
+  await change.getByRole('button', { name: 'Discard' }).click();
+  await expect(layers.getByRole('option')).toHaveText([/Layer 1/, /Paper/]);
+  await expect.poll(() => sky()).toBe('white');
+
+  // Kept, they are ordinary layers, saved without the mark; the text layer is words to edit.
+  await ask('again please');
+  await expect(change).toContainText('Mobius added 2 layers');
+  await change.getByRole('button', { name: 'Keep' }).click();
+  await expect(change).toHaveCount(0);
+  await expect(layers.getByRole('option', { name: /Sky/ })).not.toHaveAttribute('data-proposed');
+  await expect(layers.getByRole('option', { name: /Title/ })).toContainText('Text');
+  await expect(shell().locator('.paint-foot')).toContainText('Saved');
+  const stack = () => entryText(file, 'stack.xml');
+  await expect.poll(stack).toContain('name="Sky"');
+  await expect.poll(stack).not.toContain('mobius:proposed');
+  // What the model was told the tool did.
+  const told = JSON.stringify(model!.requests[1]!.messages);
+  expect(told).toContain('Added 2 layers to Field');
+});
+
 test('generative fill puts what the image model made into the selection as a new layer, kept, discarded or tried again', async () => {
   // A stand-in for the image model: it answers every fill with a red picture.
   const RED = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEUlEQVR4nGO4IyKCFTEMLQkAmD9BAZzFjLYAAAAASUVORK5CYII=', 'base64');
@@ -443,7 +517,7 @@ test('generative fill puts what the image model made into the selection as a new
   });
   await new Promise<void>((r) => images.listen(0, '127.0.0.1', () => r()));
   try {
-    await start({ MOBIUS_TEST_PROVIDER: `openai=http://127.0.0.1:${(images.address() as AddressInfo).port}/v1` });
+    await start([], { MOBIUS_TEST_PROVIDER: `openai=http://127.0.0.1:${(images.address() as AddressInfo).port}/v1` });
     await shell().evaluate(async () => { await window.mobius.providers!.setKey('openai', 'sk-e2e-images-12345678'); await window.mobius.providers!.useImages!('openai', 'gpt-image-1'); });
     await shell().getByRole('button', { name: 'New picture' }).first().click();
     const sheet = shell().getByRole('dialog', { name: 'New picture' });
