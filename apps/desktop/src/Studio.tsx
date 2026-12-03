@@ -1025,7 +1025,7 @@ const ELECTRIC_CELLS: { k: Exclude<keyof ElectricSound, 'fork'>; name: string; l
   { k: 'bell', name: 'Bell', format: pct },
   { k: 'drive', name: 'Drive', format: pct },
 ];
-const TABLE_CHOICES = TABLES.map((t) => ({ value: t, label: TABLE_NAMES[t] }));
+const TABLE_CHOICES = [...TABLES, 'user' as const].map((t) => ({ value: t, label: TABLE_NAMES[t] }));
 const SUB_OCTAVE_CHOICES = [{ value: '-1', label: '-1 oct' }, { value: '-2', label: '-2 oct' }] as const;
 const secs = (v: number) => (v < 1 ? `${Math.round(v * 1000)} ms` : `${v.toFixed(2)} s`);
 const semis = (v: number) => `${v > 0 ? '+' : ''}${Math.round(v)} st`;
@@ -1312,6 +1312,25 @@ export function StudioDevice({ track, tempo = 120, onNotesInOrder, onTrack, onOp
             </section>
           )}
           {/* A wavetable synth (Live 12's Wavetable): two oscillators sweeping their tables, then what shapes them. */}
+          {/* Its own table (Live 12's Wavetable takes a dropped sample): one cycle from each of 16 places along it. */}
+          {waved && own && (
+            <section className="studio-dev-section studio-dev-col" aria-label="Your table">
+              <h4 className="studio-dev-head">Your table</h4>
+              <SampleSlot label="Table sample" songPath={songPath} sample={own.userTable} onSample={(next) => onTrack((t) => {
+                if (t.instrument !== 'wavetable') return;
+                const w = { ...WAVETABLE_DEFAULTS, ...t.wavetable };
+                if (next) {
+                  t.userTable = { file: next.file };
+                  // A new table is heard at once: oscillator 1 reads it unless one already does.
+                  if (w.table1 !== 'user' && w.table2 !== 'user') t.wavetable = { ...w, table1: 'user' };
+                } else {
+                  delete t.userTable;
+                  t.wavetable = { ...w, table1: w.table1 === 'user' ? 'basic' : w.table1, table2: w.table2 === 'user' ? 'harmonics' : w.table2 };
+                }
+              }, 'wavetable:userTable')} />
+              <p className="studio-dev-note">{own.userTable ? 'Pick Your sample as an oscillator\'s table; Position moves along the sample.' : 'Drop a sound to make a table of its own: one cycle from each of 16 places along it.'}</p>
+            </section>
+          )}
           {waved && ([1, 2] as const).map((n) => (
             <section key={n} className="studio-dev-section studio-dev-col" aria-label={`Oscillator ${n}`}>
               <h4 className="studio-dev-head">{`Oscillator ${n}`}</h4>

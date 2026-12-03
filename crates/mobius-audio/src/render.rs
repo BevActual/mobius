@@ -38,6 +38,8 @@ struct Lane {
     electric: Option<crate::electric::ElectricSound>,
     /// A wavetable track's settings.
     wavetable: Option<crate::wavetable::WavetableSound>,
+    /// A wavetable track's own table.
+    user_table: Option<std::sync::Arc<crate::wavetable::Frames>>,
     /// An instrument device track's device.
     patch: Option<std::sync::Arc<crate::patch::PatchSynth>>,
     instrument: Instrument,
@@ -730,7 +732,7 @@ impl Lane {
             return;
         }
         // A track with no sound of its own plays its instrument's own voices, as the window does.
-        let mut voice = Voice::for_note(self.instrument, self.sound.as_ref(), crate::voice::Models { string: self.string.as_ref(), mallet: self.mallet.as_ref(), electric: self.electric.as_ref(), wavetable: self.wavetable.as_ref(), patch: self.patch.as_ref() }, note.pitch, note.length * spb, note.velocity).with_expression(&note.expression, spb);
+        let mut voice = Voice::for_note(self.instrument, self.sound.as_ref(), crate::voice::Models { string: self.string.as_ref(), mallet: self.mallet.as_ref(), electric: self.electric.as_ref(), wavetable: self.wavetable.as_ref(), user_table: self.user_table.as_ref(), patch: self.patch.as_ref() }, note.pitch, note.length * spb, note.velocity).with_expression(&note.expression, spb);
         if let Some((scale, q)) = self.filter_move {
             voice.move_filter(scale, q);
         }
@@ -1403,6 +1405,7 @@ impl Renderer {
                     mallet: t.mallet,
                     electric: t.electric,
                     wavetable: t.wavetable,
+                    user_table: t.user_frames.clone(),
                     patch: t.patch.clone(),
                     instrument: t.instrument,
                     chains: if is_frozen { Vec::new() } else { t.chains().to_vec() },

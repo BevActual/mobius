@@ -611,6 +611,19 @@ describe('a wavetable synth track', () => {
     expect(plain.song.tracks[0]!.wavetable).toBeUndefined();
     expect(wavetableOf(plain.song.tracks[0]!)).toEqual(WAVETABLE_DEFAULTS);
     expect(wavetableOf({ instrument: 'lead' })).toBeNull();
+  });  it('reads its own table sample and the user table, and only on a wavetable track', () => {
+    const read = parseSong(JSON.stringify({ version: 2, tempo: 120, key: 'C major', bars: 4, tracks: [
+      { id: 't1', instrument: 'wavetable', clips: [], wavetable: { table1: 'user', table2: 'user' }, userTable: { file: 'Samples/vox.wav' } },
+      { id: 't2', instrument: 'wavetable', clips: [], userTable: { file: '' } },
+      { id: 't3', instrument: 'lead', clips: [], userTable: { file: 'Samples/vox.wav' } },
+    ] }));
+    if (!('song' in read)) throw new Error(read.error);
+    const [one, two, three] = read.song.tracks;
+    expect(one!.wavetable).toMatchObject({ table1: 'user', table2: 'user' });
+    expect(one!.userTable).toEqual({ file: 'Samples/vox.wav' });
+    expect(JSON.parse(writeSong(read.song)).tracks[0].userTable).toEqual({ file: 'Samples/vox.wav' });
+    expect(two!.userTable).toBeUndefined();
+    expect(three!.userTable).toBeUndefined();
   });
 });
 

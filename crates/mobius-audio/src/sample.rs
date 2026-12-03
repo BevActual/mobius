@@ -61,7 +61,9 @@ impl Samples {
         });
         // And frozen tracks' files, their Session clips' included.
         let frozen = song.tracks.iter().filter_map(|t| t.frozen.as_ref()).flat_map(|f| std::iter::once(&f.file).chain(f.slots.iter().flatten()).cloned());
-        let files: Vec<String> = clips.chain(samplers).chain(frozen).collect();
+        // And wavetable tracks' own tables.
+        let tables = song.tracks.iter().filter(|t| t.instrument == crate::song::Instrument::Wavetable).filter_map(|t| t.user_table.as_ref()).map(|u| u.file.clone());
+        let files: Vec<String> = clips.chain(samplers).chain(frozen).chain(tables).collect();
         let mut kept = self.kept.lock().unwrap_or_else(PoisonError::into_inner);
         let mut used = Vec::new();
         let mut problems = Vec::new();
@@ -99,6 +101,10 @@ impl Samples {
             song.sounds.insert(key, sound);
         }
         tuned.retain(|key, _| keys.contains(key));
+        // A wavetable track's table, cut from its sound once and kept while the sound is.
+        for t in &mut song.tracks {
+            t.user_frames = t.user_table.as_ref().and_then(|u| song.sounds.get(&u.file)).and_then(crate::wavetable::user);
+        }
         // Only the song's own sounds stay kept.
         kept.retain(|path, _| used.contains(path));
         problems
