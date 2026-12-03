@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { deleteTime, duplicateTime, insertSilence } from './studio-time';
+import { copyTime, cutTime, deleteTime, duplicateTime, insertSilence, pasteTime } from './studio-time';
 import type { Song } from './song-format';
 
 const note = (start: number, length = 1) => ({ pitch: 60, start, length, velocity: 0.8 });
@@ -51,6 +51,42 @@ describe('Arrange time commands', () => {
     expect(s.bars).toBe(9);
     expect(s.tracks[0]!.auto!.pan!.map((p) => p.beat)).toEqual([6, 10, 22]);
     expect(s.locators!.map((l) => l.beat)).toEqual([0, 12, 20]);
+  });
+
+  it('Cut Time takes a stretch out and Paste Time puts it back in elsewhere, clips and automation with it', () => {
+    const s = song();
+    const piece = cutTime(s, 16, 20);
+    expect(piece).not.toBeNull();
+    // Bar 5 (c2 and the pan point at 18) went; the rest closed up.
+    expect(s.tracks[0]!.clips.map((x) => x.id)).toEqual(['c1']);
+    expect(s.bars).toBe(7);
+    expect(s.tracks[0]!.auto!.pan!.map((p) => p.beat)).toEqual([6]);
+    // Pasted at bar 1: it plays first and the song moves on by a bar.
+    expect(pasteTime(s, piece!, 0)).toBe(true);
+    const c = s.tracks[0]!.clips;
+    expect(c.map((x) => [x.start, x.length, x.notes.length])).toEqual([[0, 4, 1], [4, 12, 3]]);
+    expect(new Set(c.map((x) => x.id)).size).toBe(2);
+    expect(s.bars).toBe(8);
+    expect(s.tracks[0]!.auto!.pan!.map((p) => [p.beat, p.value])).toEqual([[2, 1], [10, 0]]);
+    expect(s.locators!.map((l) => l.beat)).toEqual([4, 12]);
+  });
+
+  it('Copy Time leaves the song as it is, cuts clips at its edges, and pastes on tracks still there', () => {
+    const s = song();
+    const before = structuredClone(s);
+    const piece = copyTime(s, 4, 8)!;
+    expect(s).toEqual(before);
+    expect(piece.beats).toBe(4);
+    expect(piece.lanes.t1![0]!.map((x) => [x.start, x.length, x.offset ?? 0])).toEqual([[0, 4, 4]]);
+    expect(piece.auto.t1).toEqual({ pan: [{ beat: 2, value: 0 }] });
+    expect(piece.auto['']).toEqual({});
+    // A track that has gone since is skipped; the time still goes in.
+    const other = song();
+    other.tracks[0]!.id = 't9';
+    expect(pasteTime(other, piece, 32)).toBe(true);
+    expect(other.tracks[0]!.clips).toHaveLength(2);
+    expect(other.bars).toBe(9);
+    expect(copyTime(s, 4, 4)).toBeNull();
   });
 
   it('keeps the song within its longest', () => {

@@ -146,6 +146,8 @@ pub enum Instrument {
     Electric,
     /// A wavetable synth (Live 12's Wavetable): its `wavetable` settings.
     Wavetable,
+    /// An FM synth (after Live 12's Operator): its `fm` settings.
+    Fm,
     /// An instrument device built in the Workbench (Live's Max Instrument): its `device`.
     Device,
 }
@@ -222,6 +224,9 @@ pub struct Track {
     /// That table once made from the sound read for it.
     #[serde(skip)]
     pub user_frames: Option<std::sync::Arc<crate::wavetable::Frames>>,
+    /// An FM track's settings (`instrument` "fm"); none plays its own.
+    #[serde(default)]
+    pub fm: Option<crate::fm::FmSound>,
     /// An instrument device's file (`instrument` "device"), and the device read from it when the song is.
     #[serde(default)]
     pub device: Option<serde_json::Value>,
@@ -845,7 +850,7 @@ impl Sound {
             Instrument::Bass => Some(s(1.0, 0.0, 700.0, 0.1, 0.3, 1.0, 0.005, 0.08)),
             Instrument::Pad => Some(s(1.0, 14.0, 1800.0, 0.1, 0.3, 1.0, 0.25, 0.5)),
             Instrument::Lead => Some(s(0.7, 0.0, 5000.0, 0.1, 0.3, 1.0, 0.005, 0.08)),
-            Instrument::Drums | Instrument::String | Instrument::Mallet | Instrument::Electric | Instrument::Wavetable | Instrument::Device => None,
+            Instrument::Drums | Instrument::String | Instrument::Mallet | Instrument::Electric | Instrument::Wavetable | Instrument::Fm | Instrument::Device => None,
         }
     }
 }

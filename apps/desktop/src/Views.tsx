@@ -128,7 +128,7 @@ export function ViewPage({ views, apps, review, onOpen, now: fixedNow }: Props) 
     const none = views.notebooks.every((nb) => nb.pages.length === 0);
     return (
       <section className="views-page" aria-label="Views">
-        <EmptyState app="views" title={none ? 'No views yet' : 'Choose a view on the left'} action={{ label: 'New view', run: () => newView(views) }} />
+        <EmptyState app="views" title={none ? 'No views yet' : 'Choose a view on the left'} line={none ? 'A view puts your tasks, calendar, notes and tables on one page.' : undefined} action={{ label: 'New view', run: () => newView(views) }} />
       </section>
     );
   }

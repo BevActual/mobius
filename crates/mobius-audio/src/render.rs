@@ -40,6 +40,8 @@ struct Lane {
     wavetable: Option<crate::wavetable::WavetableSound>,
     /// A wavetable track's own table.
     user_table: Option<std::sync::Arc<crate::wavetable::Frames>>,
+    /// An FM track's settings.
+    fm: Option<crate::fm::FmSound>,
     /// An instrument device track's device.
     patch: Option<std::sync::Arc<crate::patch::PatchSynth>>,
     instrument: Instrument,
@@ -129,13 +131,17 @@ struct SynthMove {
     mods: Vec<usize>,
 }
 
-/// The settings a track's instrument filter can be moved by, and where each rests: the synths' and the wavetable's
+/// The settings a track's instrument filter can be moved by, and where each rests: the synths', the wavetable's and FM's
 /// cutoff and resonance (none for an instrument without that filter).
 fn synth_rests(t: &crate::song::Track) -> Option<(f64, f64)> {
     match t.instrument {
         Instrument::Wavetable => {
             let w = t.wavetable.unwrap_or_default().clamped();
             Some((w.cutoff, w.resonance))
+        }
+        Instrument::Fm => {
+            let f = t.fm.unwrap_or_default().clamped();
+            Some((f.cutoff, f.resonance))
         }
         Instrument::Piano | Instrument::Bass | Instrument::Pad | Instrument::Lead => t.sound.or_else(|| Sound::default_for(t.instrument)).map(|s| (s.cutoff, s.resonance)),
         _ => None,
@@ -732,7 +738,7 @@ impl Lane {
             return;
         }
         // A track with no sound of its own plays its instrument's own voices, as the window does.
-        let mut voice = Voice::for_note(self.instrument, self.sound.as_ref(), crate::voice::Models { string: self.string.as_ref(), mallet: self.mallet.as_ref(), electric: self.electric.as_ref(), wavetable: self.wavetable.as_ref(), user_table: self.user_table.as_ref(), patch: self.patch.as_ref() }, note.pitch, note.length * spb, note.velocity).with_expression(&note.expression, spb);
+        let mut voice = Voice::for_note(self.instrument, self.sound.as_ref(), crate::voice::Models { string: self.string.as_ref(), mallet: self.mallet.as_ref(), electric: self.electric.as_ref(), wavetable: self.wavetable.as_ref(), user_table: self.user_table.as_ref(), fm: self.fm.as_ref(), patch: self.patch.as_ref() }, note.pitch, note.length * spb, note.velocity).with_expression(&note.expression, spb);
         if let Some((scale, q)) = self.filter_move {
             voice.move_filter(scale, q);
         }
@@ -1406,6 +1412,7 @@ impl Renderer {
                     electric: t.electric,
                     wavetable: t.wavetable,
                     user_table: t.user_frames.clone(),
+                    fm: t.fm,
                     patch: t.patch.clone(),
                     instrument: t.instrument,
                     chains: if is_frozen { Vec::new() } else { t.chains().to_vec() },
@@ -2727,6 +2734,17 @@ mod tests {
         let b = &bell[2_400..12_000];
         assert!(at(b, 110.0) > 5.0 * at(b, 150.0), "{} {}", at(b, 110.0), at(b, 150.0));
         assert!(bar.iter().chain(&bell).all(|v| v.is_finite() && v.abs() <= 1.0));
+    }
+
+    #[test]
+    fn an_fm_track_plays_its_note_and_lets_it_go_through_its_carriers() {
+        let rms = |x: &[f32]| (x.iter().map(|v| f64::from(*v).powi(2)).sum::<f64>() / x.len() as f64).sqrt();
+        // Half a second at 120 BPM, then the carriers' release (0.2 s) and nothing after.
+        let x = render_song(&song(r#"{"id":"t","instrument":"fm","fm":{"algorithm":1,"operators":[{"ratio":1,"level":1,"attack":0,"decay":1,"sustain":1,"release":0.2},{"ratio":2,"level":0.5,"attack":0,"decay":1,"sustain":1,"release":0.2}]},"notes":[{"pitch":57,"start":0,"length":1,"velocity":0.9}]}"#), 48_000).0;
+        assert!(rms(&x[2_000..20_000]) > 0.05, "{}", rms(&x[2_000..20_000]));
+        assert!(x.len() > 24_000 + 9_600);
+        assert!(x[24_000 + 12_500..].iter().all(|v| v.abs() < 1e-4));
+        assert!(x.iter().all(|v| v.is_finite() && v.abs() <= 1.0));
     }
 
     #[test]

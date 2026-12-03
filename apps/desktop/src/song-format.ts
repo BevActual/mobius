@@ -14,10 +14,10 @@ import { FILTER_TYPES, LFO_SHAPES, newInstrumentDevice, parseDevice, PART_KINDS,
  * number (60 is middle C); `velocity` runs from 0 to 1. On a drums track the pitch picks the drum: 36 kick, 38 snare,
  * 42 closed hat, 46 open hat, 39 clap, 45 tom. Mobius writes notes, never audio over recordings.
  */
-export type Instrument = 'piano' | 'bass' | 'pad' | 'lead' | 'drums' | 'string' | 'mallet' | 'electric' | 'wavetable' | 'device';
-export const INSTRUMENTS: Instrument[] = ['piano', 'bass', 'pad', 'lead', 'drums', 'string', 'mallet', 'electric', 'wavetable', 'device'];
+export type Instrument = 'piano' | 'bass' | 'pad' | 'lead' | 'drums' | 'string' | 'mallet' | 'electric' | 'wavetable' | 'fm' | 'device';
+export const INSTRUMENTS: Instrument[] = ['piano', 'bass', 'pad', 'lead', 'drums', 'string', 'mallet', 'electric', 'wavetable', 'fm', 'device'];
 /** The modelled instruments, each with settings of its own in place of a `sound`. */
-export const MODELLED = ['string', 'mallet', 'electric', 'wavetable'] as const;
+export const MODELLED = ['string', 'mallet', 'electric', 'wavetable', 'fm'] as const;
 /** The instruments made of oscillators, with a `sound` to set: not drums (a kit), a modelled one (its own settings) or an instrument device. */
 export type SynthInstrument = Exclude<Instrument, 'drums' | 'device' | (typeof MODELLED)[number]>;
 export const isSynth = (i: Instrument): i is SynthInstrument => i !== 'drums' && i !== 'device' && !(MODELLED as readonly string[]).includes(i);
@@ -110,7 +110,55 @@ export function readWavetable(v: unknown): WavetableSound {
   out.subOctave = w.subOctave === -2 ? -2 : -1;
   return out;
 }
-export const INSTRUMENT_NAMES: Record<Instrument, string> = { piano: 'Piano', bass: 'Bass', pad: 'Pad', lead: 'Lead', drums: 'Drums', string: 'String', mallet: 'Mallet', electric: 'Electric', wavetable: 'Wavetable', device: 'Instrument Device' };
+/**
+ * One FM operator (crates/mobius-audio/src/fm.rs): a sine at `ratio` times the note's pitch (0.5 to 16; whole numbers
+ * stay in tune, others ring like a bell), at `level`, shaped by its own envelope (seconds, `sustain` 0 to 1). A
+ * modulator's level is how far it bends what it modulates; a carrier's is how loud it is.
+ */
+export interface FmOperator { ratio: number; level: number; attack: number; decay: number; sustain: number; release: number }
+/**
+ * An FM synth track's settings (after Live 12's Operator): four operators wired by one of eight algorithms, operator 4's
+ * feedback into itself, and a low-pass filter after them.
+ */
+export interface FmSound { algorithm: number; feedback: number; cutoff: number; resonance: number; operators: [FmOperator, FmOperator, FmOperator, FmOperator] }
+const op = (ratio: number, level: number, attack: number, decay: number, sustain: number, release: number): FmOperator => ({ ratio, level, attack, decay, sustain, release });
+export const FM_DEFAULTS: FmSound = { algorithm: 5, feedback: 0, cutoff: 12000, resonance: 0.1, operators: [op(1, 1, 0.002, 1.6, 0, 0.4), op(1, 0.45, 0.002, 0.9, 0.1, 0.4), op(1, 0.5, 0.002, 0.6, 0, 0.3), op(14, 0.25, 0.001, 0.12, 0, 0.1)] };
+/** What an operator left out of a file starts as. */
+export const FM_OPERATOR: FmOperator = op(1, 0.5, 0.005, 0.5, 0.6, 0.3);
+export const FM_RANGE = { algorithm: { lo: 1, hi: 8 }, feedback: { lo: 0, hi: 1 }, cutoff: { lo: 30, hi: 18000 }, resonance: { lo: 0, hi: 1 } } as const;
+export const FM_OPERATOR_RANGE: Record<keyof FmOperator, { lo: number; hi: number }> = { ratio: { lo: 0.5, hi: 16 }, level: { lo: 0, hi: 1 }, attack: { lo: 0, hi: 10 }, decay: { lo: 0.001, hi: 10 }, sustain: { lo: 0, hi: 1 }, release: { lo: 0.001, hi: 10 } };
+/**
+ * The eight algorithms, as fm.rs wires them: for operators 1 to 4, the operators modulating each, and those heard.
+ * A modulator is always a higher operator than what it modulates.
+ */
+export const FM_ALGORITHMS: { mods: [number[], number[], number[], number[]]; carriers: number[] }[] = [
+  { mods: [[2], [3], [4], []], carriers: [1] },
+  { mods: [[2], [3, 4], [], []], carriers: [1] },
+  { mods: [[2, 4], [3], [], []], carriers: [1] },
+  { mods: [[2, 3], [], [4], []], carriers: [1] },
+  { mods: [[2], [], [4], []], carriers: [1, 3] },
+  { mods: [[4], [4], [4], []], carriers: [1, 2, 3] },
+  { mods: [[], [], [4], []], carriers: [1, 2, 3] },
+  { mods: [[], [], [], []], carriers: [1, 2, 3, 4] },
+];
+/** An FM track's settings: its own, or the synth's own. */
+export const fmOf = (t: Pick<Track, 'instrument' | 'fm'>): FmSound | null => (t.instrument === 'fm' ? readFm(t.fm ?? FM_DEFAULTS) : null);
+/** A song file's FM settings, each in range; operators left out are the defaults'. */
+export function readFm(v: unknown): FmSound {
+  const w = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>;
+  const fit = (x: unknown, r: { lo: number; hi: number }, or: number) => (typeof x === 'number' && Number.isFinite(x) ? Math.min(r.hi, Math.max(r.lo, x)) : or);
+  const d = FM_DEFAULTS;
+  const read = Array.isArray(w.operators) ? w.operators : [];
+  const ops = d.operators.map((own, i) => {
+    const o = read[i] && typeof read[i] === 'object' ? (read[i] as Record<string, unknown>) : null;
+    if (!o) return { ...own };
+    const out = { ...FM_OPERATOR };
+    for (const k of Object.keys(FM_OPERATOR_RANGE) as (keyof FmOperator)[]) out[k] = fit(o[k], FM_OPERATOR_RANGE[k], FM_OPERATOR[k]);
+    return out;
+  }) as FmSound['operators'];
+  return { algorithm: Math.round(fit(w.algorithm, FM_RANGE.algorithm, d.algorithm)), feedback: fit(w.feedback, FM_RANGE.feedback, d.feedback), cutoff: fit(w.cutoff, FM_RANGE.cutoff, d.cutoff), resonance: fit(w.resonance, FM_RANGE.resonance, d.resonance), operators: ops };
+}
+export const INSTRUMENT_NAMES: Record<Instrument, string> = { piano: 'Piano', bass: 'Bass', pad: 'Pad', lead: 'Lead', drums: 'Drums', string: 'String', mallet: 'Mallet', electric: 'Electric', wavetable: 'Wavetable', fm: 'FM', device: 'Instrument Device' };
 export interface SongNote { pitch: number; start: number; length: number; velocity: number; /** The chance it plays each time it comes round, 0 to 1 (Live 12's note Chance); left out, always. */ chance?: number; /** How many times it plays, evenly over its length (Live 13's step Repeat), 2 to 8; left out, once. */ repeat?: number; /** The word it is sung to (Sing, studio-sing.ts), up to 40 letters; `-` holds the word before. Left out, none. */ word?: string; /** Its own pitch bend (MPE, Live 12's Note Expression), in semitones (-48 to 48), along beats from its start. */ bend?: AutoPoint[]; /** Its own slide (MPE's Y), 0 to 1 from its start: above the middle opens its filter, below closes it. */ slide?: AutoPoint[]; /** Its own pressure, 0 to 1 from its start: it swells from 30% of its level at none to all of it. */ pressure?: AutoPoint[] }
 /** A note's expression lines (MPE), each with what its values may be. */
 export const EXPRESSIONS = { bend: { lo: -48, hi: 48 }, slide: { lo: 0, hi: 1 }, pressure: { lo: 0, hi: 1 } } as const;
@@ -516,7 +564,16 @@ export const MAX_TUNE = 4000;
 /** How a slicing sampler's slices were placed (Live 12, 36.8.3 Slice By): at hits, beat divisions, equal parts, or by hand. */
 export type SliceBy = 'transient' | 'beat' | 'region' | 'manual';
 export type SlicePlayback = 'mono' | 'poly' | 'thru';
-export interface SamplerSound { file: string; mode?: 'classic' | 'oneshot' | 'slice'; /** Slicing: where each slice starts, seconds of the file, in order; slice n plays from note 36 + n (C1 up). */ slices?: number[]; sliceBy?: SliceBy; /** Slice By Transient: 0 to 1, more slices higher. */ sensitivity?: number; /** Slice By Beat: the division in beats (0.25 a sixteenth). */ division?: number; /** Slice By Region: how many equal parts. */ regions?: number; playback?: SlicePlayback; root?: number; gainDb?: number; start?: number; end?: number; loop?: boolean; loopStart?: number; gate?: boolean; fadeIn?: number; fadeOut?: number }
+export interface SamplerSound { file: string; mode?: 'classic' | 'oneshot' | 'slice' | 'grain'; /** Grain: how its grains are read (see `GrainSettings`). */ grain?: GrainSettings; /** Slicing: where each slice starts, seconds of the file, in order; slice n plays from note 36 + n (C1 up). */ slices?: number[]; sliceBy?: SliceBy; /** Slice By Transient: 0 to 1, more slices higher. */ sensitivity?: number; /** Slice By Beat: the division in beats (0.25 a sixteenth). */ division?: number; /** Slice By Region: how many equal parts. */ regions?: number; playback?: SlicePlayback; root?: number; gainDb?: number; start?: number; end?: number; loop?: boolean; loopStart?: number; gate?: boolean; fadeIn?: number; fadeOut?: number }
+
+/**
+ * Grain (sampler.rs): the region read as a cloud of short overlapping grains from around `position` (0 to 1 of the
+ * region), `spray` scattering where (0 to 1 of the region), each `size` seconds long, `density` a second, panned about
+ * by `spread` (0 to 1); `scan` moves the position while a key is held (-1 to 1: at 1, the whole region in a second).
+ */
+export interface GrainSettings { position: number; spray: number; size: number; density: number; scan: number; spread: number }
+export const GRAIN_DEFAULTS: GrainSettings = { position: 0.3, spray: 0.05, size: 0.08, density: 30, scan: 0, spread: 0.3 };
+export const GRAIN_RANGE: Record<keyof GrainSettings, { lo: number; hi: number }> = { position: { lo: 0, hi: 1 }, spray: { lo: 0, hi: 1 }, size: { lo: 0.01, hi: 0.5 }, density: { lo: 1, hi: 100 }, scan: { lo: -1, hi: 1 }, spread: { lo: 0, hi: 1 } };
 
 /** The most slices a sampler has, as Simpler's 64 pads; the first plays from C1 (MIDI 36). */
 export const MAX_SLICES = 64;
@@ -530,7 +587,11 @@ export function readSampler(v: unknown): SamplerSound | undefined {
   if (typeof a.file !== 'string' || !a.file.trim()) return undefined;
   const out: SamplerSound = { file: a.file.slice(0, 400) };
   const secs = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) && x >= 0 ? Math.min(x, 24 * 3600) : undefined);
-  if (a.mode === 'oneshot' || a.mode === 'slice') out.mode = a.mode;
+  if (a.mode === 'oneshot' || a.mode === 'slice' || a.mode === 'grain') out.mode = a.mode;
+  if (out.mode === 'grain' && a.grain && typeof a.grain === 'object') {
+    const g = obj(a.grain);
+    out.grain = Object.fromEntries((Object.keys(GRAIN_RANGE) as (keyof GrainSettings)[]).map((k) => [k, num(g[k], GRAIN_DEFAULTS[k], GRAIN_RANGE[k].lo, GRAIN_RANGE[k].hi)])) as unknown as GrainSettings;
+  }
   if (out.mode === 'slice') {
     if (Array.isArray(a.slices)) out.slices = [...new Set(a.slices.filter((x): x is number => typeof x === 'number' && Number.isFinite(x) && x >= 0).map((x) => Math.round(Math.min(x, 24 * 3600) * 1e5) / 1e5))].sort((x, y) => x - y).slice(0, MAX_SLICES);
     if (a.sliceBy === 'transient' || a.sliceBy === 'beat' || a.sliceBy === 'region' || a.sliceBy === 'manual') out.sliceBy = a.sliceBy;
@@ -750,7 +811,7 @@ export interface ArrangeClip { id: string; start: number; length: number; name?:
 /** A take lane (Live 12's take lanes, for comping): one recorded pass, or a lane made by hand, under its track in Arrange. Only the track's main lane (`clips`) plays. */
 export interface Take { id: string; name: string; clips: ArrangeClip[] }
 
-export interface Track { id: string; name: string; /** "audio" for an audio track (it plays its clips' sounds, not notes); left out, a MIDI track. */ kind?: 'audio' | 'sampler' | 'plugin'; /** A sampler track's sound: its notes play it (none until a sample is dropped on it). */ sampler?: SamplerSound; /** A plug-in track's instrument (`kind` "plugin"): its notes play the plug-in. */ plugin?: PluginInstrument; /** Frozen (Live 12, 38.1.4): this render plays in Arrange in place of its notes, clips and effects, which can't be edited until it is unfrozen. */ frozen?: { file: string }; /** An audio track's input, by channel of the sound input (Live 12, 19.1). */ input?: number; instrument: Instrument; volume: number; pan: number; muted: boolean; solo: boolean; color: TrackColour; /** False when the instrument is switched off (bypassed); the track's effects stay as they are. */ instrumentOn?: false; /** The Arrange view's clips, in time order. */ clips: ArrangeClip[]; sound?: Sound; /** A string track's settings (`instrument` "string"). */ string?: StringSound; /** A mallet track's settings (`instrument` "mallet"). */ mallet?: MalletSound; /** An electric piano track's settings (`instrument` "electric"). */ electric?: ElectricSound; /** A wavetable synth track's settings (`instrument` "wavetable"). */ wavetable?: WavetableSound; /** A wavetable track's own table (Live 12's Wavetable takes a dropped sample): the sample in the song's folder that one cycle from each of 16 places along it is cut from, played by an oscillator on table `user`. */ userTable?: { file: string }; /** An instrument device track's device (`instrument` "device"), built in the Workbench: it plays the notes. */ device?: Device; /** An instrument stack (Live 12's Instrument Rack): see `InstrumentStack`. */ stack?: InstrumentStack; kit?: KitSound; pads?: Record<number, DrumPad>; fx?: Effect[]; /** How the track's settings move along the song, by name ("volume", "pan", "send:<return id>"); none keeps each where it is set. A pre-`auto` file's `volumeAuto` is read as `auto.volume`. */ auto?: Automation; /** Automated settings moved by hand, playing their own value until automation is re-enabled (Live 12, 25.4). */ autoOff?: string[]; /** LFOs and envelope followers moving its settings (Live 12's LFO and Envelope Follower devices). */ mods?: Modulator[]; /** Its MIDI effects (Live 12, 30), in order: its notes go through them before the instrument. */ midiFx?: MidiEffect[]; /** The Session view's clips, one slot per scene; an empty slot is null. */ slots?: (Clip | null)[]; /** How much goes to each return track (0 to 1), after the fader, by the return's id. */ sends?: Record<string, number>; /** The group track it plays into (Live 12, 18.3), by the group's id; left out, Main. */ group?: string; /** Step rows with a length of their own (Live 13's step sequencer), in steps, by pitch; a row left out runs the whole clip. */ stepRows?: Record<string, number>; /** Its take lanes, oldest first (studio-takes.ts); they never play, the main lane does. */ takes?: Take[]; /** Its take lanes are shown under it in Arrange. */ takesShown?: true }
+export interface Track { id: string; name: string; /** "audio" for an audio track (it plays its clips' sounds, not notes); left out, a MIDI track. */ kind?: 'audio' | 'sampler' | 'plugin'; /** A sampler track's sound: its notes play it (none until a sample is dropped on it). */ sampler?: SamplerSound; /** A plug-in track's instrument (`kind` "plugin"): its notes play the plug-in. */ plugin?: PluginInstrument; /** Frozen (Live 12, 38.1.4): this render plays in Arrange in place of its notes, clips and effects, which can't be edited until it is unfrozen. */ frozen?: { file: string }; /** An audio track's input, by channel of the sound input (Live 12, 19.1). */ input?: number; instrument: Instrument; volume: number; pan: number; muted: boolean; solo: boolean; color: TrackColour; /** False when the instrument is switched off (bypassed); the track's effects stay as they are. */ instrumentOn?: false; /** The Arrange view's clips, in time order. */ clips: ArrangeClip[]; sound?: Sound; /** A string track's settings (`instrument` "string"). */ string?: StringSound; /** A mallet track's settings (`instrument` "mallet"). */ mallet?: MalletSound; /** An electric piano track's settings (`instrument` "electric"). */ electric?: ElectricSound; /** A wavetable synth track's settings (`instrument` "wavetable"). */ wavetable?: WavetableSound; /** A wavetable track's own table (Live 12's Wavetable takes a dropped sample): the sample in the song's folder that one cycle from each of 16 places along it is cut from, played by an oscillator on table `user`. */ userTable?: { file: string }; /** An FM synth track's settings (`instrument` "fm"). */ fm?: FmSound; /** An instrument device track's device (`instrument` "device"), built in the Workbench: it plays the notes. */ device?: Device; /** An instrument stack (Live 12's Instrument Rack): see `InstrumentStack`. */ stack?: InstrumentStack; kit?: KitSound; pads?: Record<number, DrumPad>; fx?: Effect[]; /** How the track's settings move along the song, by name ("volume", "pan", "send:<return id>"); none keeps each where it is set. A pre-`auto` file's `volumeAuto` is read as `auto.volume`. */ auto?: Automation; /** Automated settings moved by hand, playing their own value until automation is re-enabled (Live 12, 25.4). */ autoOff?: string[]; /** LFOs and envelope followers moving its settings (Live 12's LFO and Envelope Follower devices). */ mods?: Modulator[]; /** Its MIDI effects (Live 12, 30), in order: its notes go through them before the instrument. */ midiFx?: MidiEffect[]; /** The Session view's clips, one slot per scene; an empty slot is null. */ slots?: (Clip | null)[]; /** How much goes to each return track (0 to 1), after the fader, by the return's id. */ sends?: Record<string, number>; /** The group track it plays into (Live 12, 18.3), by the group's id; left out, Main. */ group?: string; /** Step rows with a length of their own (Live 13's step sequencer), in steps, by pitch; a row left out runs the whole clip. */ stepRows?: Record<string, number>; /** Its take lanes, oldest first (studio-takes.ts); they never play, the main lane does. */ takes?: Take[]; /** Its take lanes are shown under it in Arrange. */ takesShown?: true }
 /** A controller's knob, fader or button mapped to a track's setting (studio-midimap.ts). */
 export interface MidiMapping {
   /** The control change: its channel (0 to 15) and controller number (0 to 127). */
@@ -1096,6 +1157,7 @@ export function parseSong(text: string): { song: Song } | { error: string } {
       const file = (to.userTable as Record<string, unknown>).file;
       if (typeof file === 'string' && file.trim() && file.length <= 400) track.userTable = { file };
     }
+    if (instrument === 'fm' && to.fm && typeof to.fm === 'object') track.fm = readFm(to.fm);
     // An instrument device that breaks a rule is refused with the rule, as a sound device is; none is a new one.
     if (instrument === 'device') {
       const read = to.device === undefined ? { device: newInstrumentDevice() } : parseDevice({ ...obj(to.device), for: 'instrument' });
@@ -1385,6 +1447,7 @@ export function writeSong(song: Song): string {
     if (t.electric && t.instrument === 'electric') head.electric = t.electric;
     if (t.wavetable && t.instrument === 'wavetable') head.wavetable = t.wavetable;
     if (t.userTable && t.instrument === 'wavetable') head.userTable = { file: t.userTable.file };
+    if (t.fm && t.instrument === 'fm') head.fm = t.fm;
     if (t.device && t.instrument === 'device') head.device = t.device;
     if (t.kind === 'sampler' && t.sampler) head.sampler = t.sampler;
     if (t.kind === 'plugin' && t.plugin) head.plugin = t.plugin;

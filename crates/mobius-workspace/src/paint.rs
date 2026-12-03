@@ -186,6 +186,13 @@ impl Paint {
             if let Some(text) = attr(&l, "mobius:text") {
                 layer["text"] = json!(text);
             }
+            // An adjustment layer's settings, and a layer clipped to the one below it (Mobius's own too).
+            if let Some(adjust) = attr(&l, "mobius:adjust") {
+                layer["adjust"] = json!(adjust);
+            }
+            if attr(&l, "mobius:clip") == Some("true") {
+                layer["clip"] = json!(true);
+            }
             if let Some(mask) = mask {
                 layer["mask"] = json!(mask);
                 layer["maskOff"] = json!(attr(&l, "mobius:mask-off") == Some("true"));
@@ -255,6 +262,12 @@ impl Paint {
                 }
                 if let Some(text) = l["text"].as_str().filter(|t| t.len() <= 64 * 1024) {
                     mask.push_str(&format!(" mobius:text=\"{}\"", escape(text)));
+                }
+                if let Some(adjust) = l["adjust"].as_str().filter(|t| t.len() <= 16 * 1024) {
+                    mask.push_str(&format!(" mobius:adjust=\"{}\"", escape(adjust)));
+                }
+                if l["clip"].as_bool() == Some(true) {
+                    mask.push_str(" mobius:clip=\"true\"");
                 }
                 let blend = l["blend"].as_str().filter(|b| BLENDS.contains(b) || *b == "lighter").unwrap_or("src-over");
                 let op = if blend == "lighter" { "svg:plus".to_owned() } else { format!("svg:{blend}") };
@@ -397,6 +410,13 @@ mod tests {
         assert_eq!(back["layers"][0]["maskOff"], true);
         assert!(back["layers"][1].get("mask").is_none());
         assert_eq!(back["layers"][1]["text"], r#"{"text":"a \"b\" <c> & d\nline"}"#);
+        assert!(back["layers"][0].get("clip").is_none());
+        d["layers"][0]["adjust"] = json!(r#"{"exposure":20}"#);
+        d["layers"][0]["clip"] = json!(true);
+        paint.save("Masked", &d, None).unwrap();
+        let back = paint.read("Masked").unwrap();
+        assert_eq!(back["layers"][0]["adjust"], r#"{"exposure":20}"#);
+        assert_eq!(back["layers"][0]["clip"], true);
         d["layers"][0]["mask"] = json!(base64_encode(b"not a png"));
         assert!(paint.save("Masked", &d, None).is_err());
     }
