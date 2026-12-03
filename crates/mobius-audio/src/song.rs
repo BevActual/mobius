@@ -964,8 +964,11 @@ impl Song {
         track.solo = false;
         track.frozen = None;
         track.volume_auto.clear();
-        track.auto.retain(|name, _| name.starts_with("fx:"));
-        track.mods.retain(|m| m.target.starts_with("fx:"));
+        // What goes into its volume, pan and sends stays out of the file; what moves its sound (effects, its
+        // instrument's filter, a plug-in's parameters) is in it.
+        let kept = |name: &str| name != "volume" && name != "pan" && !name.starts_with("send:");
+        track.auto.retain(|name, _| kept(name));
+        track.mods.retain(|m| kept(&m.target));
         track.sends.clear();
         Some(Song { tracks: vec![track], returns: Vec::new(), main: Main { volume: 1.0, ..Main::default() }, ..self.clone() })
     }

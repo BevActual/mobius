@@ -539,6 +539,21 @@ test('an LFO and an envelope follower move a track setting, by a share of its ra
   await expect.poll(() => saved0()?.map((m) => m.kind)).toEqual(['follow']);
 });
 
+test('a modulator reaches the instrument’s own filter, and its Filter shows what moves it (Live 12’s modulators reach instrument settings)', async () => {
+  fs.writeFileSync(file(), JSON.stringify(SONG));
+  await start();
+  const device = await openDevice('Keys');
+  const mods = device.getByRole('region', { name: 'Modulators' });
+  await mods.getByRole('button', { name: 'Add modulator' }).click();
+  await shell().getByRole('menuitem', { name: /^LFO/ }).click();
+  const mod = () => (saved().tracks[0] as { mods?: { target: string; amount: number }[] }).mods?.[0];
+  await mods.getByRole('combobox', { name: 'Moves' }).click();
+  await shell().getByRole('option', { name: 'Filter cutoff', exact: true }).click();
+  // The same share of the cutoff's range (80 Hz to 12 kHz) in hertz.
+  await expect.poll(mod).toMatchObject({ target: 'synth:cutoff', amount: 2980 });
+  await expect(device.getByRole('region', { name: 'Filter' }).getByRole('img', { name: 'A modulator moves it' })).toBeVisible();
+});
+
 test('a Shaper draws its own line, and a Gate\'s sidechain EQ is kept in the song', async () => {
   await start();
   const device = await openDevice('Keys');
