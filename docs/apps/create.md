@@ -312,7 +312,8 @@ A code editor for projects in your workspace.
   **Debug** on the file's bar (F5). The program's line is tinted where it stopped; Continue (F5), Step over (F10), Step
   into (F11), Step out (Shift+F11) and Stop (Shift+F5) sit on the bar. The **Debug** panel shows Variables (open one to
   see inside), the Call stack (a frame goes to its line) and every breakpoint; the **Debug console** shows what the
-  program prints and evaluates an expression where it stopped. Python uses debugpy from the project's environment; Rust
+  program prints and evaluates an expression where it stopped. JavaScript and TypeScript run in this computer's Node
+  with its own inspector (TypeScript from Node 22.6). Python uses debugpy from the project's environment; Rust
   (built with cargo first), C and C++ use lldb-dap or gdb 14 or later. Nothing is downloaded: without one, Debug says
   what to install.
 - **With no file open**, a start page shows the project, the files you opened lately, and Open a file, New file and
