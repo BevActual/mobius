@@ -405,3 +405,30 @@
 .code-page .code-conflict-side[data-side="theirs"] { background: color-mix(in srgb, var(--c-blue) 10%, transparent); box-shadow: inset 3px 0 0 var(--c-blue); }
 .code-page .code-conflict-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); padding: var(--sp-1) 0; font: var(--fs-xs)/var(--lh-tight) var(--font); color: var(--muted); }
 .code-page .code-conflict-both { grid-column: 1 / -1; display: flex; justify-content: center; font-family: var(--font); }
+
+/* Search (left dock): the box with its three switches, Replace, files to include, and results by file. */
+.code-search { display: flex; flex-direction: column; gap: var(--sp-1); min-height: 0; height: 100%; padding: var(--sp-2); font-size: var(--fs-sm); }
+.code-search-row { display: flex; align-items: center; gap: var(--sp-1); }
+.code-search-twist { flex: none; display: grid; place-items: center; width: 20px; height: 28px; padding: 0; border: 0; background: none; color: var(--muted); cursor: pointer; border-radius: var(--radius-small); }
+.code-search-twist svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.code-search-field { position: relative; flex: 1; min-width: 0; }
+.code-search input { width: 100%; height: 28px; padding: 0 var(--sp-2); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-small); background: var(--paper); color: var(--ink); font: inherit; }
+.code-search-field input { padding-right: 76px; }
+.code-search-flags { position: absolute; right: 3px; top: 50%; transform: translateY(-50%); display: flex; gap: 1px; }
+.code-search-flags button { width: 22px; height: 22px; padding: 0; border: 0; border-radius: var(--radius-small); background: none; color: var(--muted); font: var(--fs-xs)/1 var(--font-mono); cursor: pointer; }
+.code-search-flags button[aria-pressed="true"] { background: var(--raised); color: var(--ink); box-shadow: inset 0 0 0 var(--hairline-w) var(--line); }
+.code-search-replace, .code-search-include { margin-left: 21px; }
+.code-search-include { width: calc(100% - 21px) !important; }
+.code-search-replace input { flex: 1; min-width: 0; }
+.code-search-note { margin: var(--sp-1) 0 0 21px; font-size: var(--fs-xs); color: var(--muted); }
+.code-search-results { flex: 1; min-height: 0; overflow: auto; margin: 0; padding: 0; list-style: none; }
+.code-search-results ul { margin: 0; padding: 0; list-style: none; }
+.code-search-file { position: relative; display: flex; align-items: baseline; gap: var(--sp-2); padding: var(--sp-2) var(--sp-1) 2px; }
+.code-search-file .code-git-name { flex: none; max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
+.code-search-file .code-git-where { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-xs); color: var(--muted); }
+.code-search-count { font-size: var(--fs-xs); color: var(--muted); }
+.code-search-dismiss { width: 18px; height: 18px; padding: 0; border: 0; background: none; color: var(--muted); cursor: pointer; opacity: 0; }
+.code-search-file:hover .code-search-dismiss, .code-search-dismiss:focus-visible { opacity: 1; }
+.code-search-hit { width: 100%; padding-left: var(--sp-4); text-align: left; }
+.code-search-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--fs-xs)/1.6 var(--font-mono); color: var(--muted); }
+.code-search-text mark { background: color-mix(in srgb, var(--c-amber) 30%, transparent); color: var(--ink); border-radius: 2px; }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { blankAdjustment } from './photo-edit';
-import { newestFirst, sortPhotos, monthOf, settingsLine, takenAt, takenWords, GRID_SIZES, aspectRatio, dragCrop, emptyHistory, fitAspect, flippedCrop, groupChanged, recorded, redone, resetGroup, stepTo, turnedCrop, undone, zoomStep, markKey, shows, keywordsIn, hasKeyword, readExportSettings, exportMax, exportWords, EXPORT_DEFAULTS } from './photo-view';
+import { newestFirst, photoName, sortPhotos, monthOf, settingsLine, takenAt, takenWords, GRID_SIZES, aspectRatio, dragCrop, emptyHistory, fitAspect, flippedCrop, groupChanged, recorded, redone, resetGroup, stepTo, turnedCrop, undone, zoomStep, markKey, shows, keywordsIn, hasKeyword, readExportSettings, exportMax, exportWords, EXPORT_DEFAULTS } from './photo-view';
 
 describe('history', () => {
   it('undoes and redoes, and a slider dragged undoes as one step', () => {
@@ -148,5 +148,12 @@ describe('when photos were taken', () => {
     expect(settingsLine({ fNumber: 2.8, exposure: 0.004, iso: 200, focal: 35 })).toBe('ƒ/2.8 · 1/250 s · ISO 200 · 35 mm');
     expect(settingsLine({ exposure: 2.5 })).toBe('2.5 s');
     expect(settingsLine({})).toBe('');
+  });
+});
+
+describe('photoName', () => {
+  it('names a copy by its photo and its number', () => {
+    expect(photoName('Lisbon/Coast.jpg')).toBe('Coast.jpg');
+    expect(photoName('Lisbon/Coast.jpg~2')).toBe('Coast.jpg (copy 2)');
   });
 });
