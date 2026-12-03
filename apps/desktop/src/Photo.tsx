@@ -12,7 +12,7 @@ import {
   MAX_KEYWORDS, MAX_NAME, cleanName, mergeFaces, namesIn, type Face, typedKeywords, withMarks, COPY_PARTS, copyEdits, copiedWords, type CopiedEdits, type CopyPart,
   type Adjustment, type AreaKind, type Stroke, BLENDS, BLEND_NAMES, MAX_IMAGES, newPlaced, placeableFile, placedSize, type Blend, type Placed, BANDS, BAND_NAMES, withBand, type Band, CHANNELS, CHANNEL_NAMES, MAX_CURVE_POINTS, curveAt, straightCurve, withCurve, ZONES, ZONE_NAMES, type Zone, type ZoneTint, type Channel, type CurvePoints, MAX_POINTS, MAX_STROKES, brushMask, gridMask, isFound, toGrid, skyMask, base64ToBytes, type MaskGrid, FILL_MAX, fillFileName, fillLayer, fillMasks, keepMasked, type FilterId, type Geometry, type PhotoEdits, type Spot,
 } from './photo-edit';
-import { SMART_FIELDS, MAX_RULES, inSmartAlbum, smartDefault, type SmartAlbum, type SmartField, type SmartRule, photoName, photoFile, PHOTO_ACCEPT, EXPORT_FORMATS, EXPORT_SIZES, exportMax, exportWords, readExportSettings, type ExportSettings, SHOWING, SORTS, monthOf, settingsLine, takenDay, takenWords, hasKeyword, keywordsIn, markKey, shows, type Showing, ASPECTS, GRID_SIZES, HANDLES, aspectRatio, dragCrop, fitAspect, flippedCrop, groupChanged, resetGroup, stepTo, turnedCrop, zoomStep, type AspectId, type Handle } from './photo-view';
+import { SMART_FIELDS, MAX_RULES, inSmartAlbum, smartDefault, type SmartAlbum, type SmartField, type SmartRule, photoName, photoFile, PHOTO_ACCEPT, EXPORT_FORMATS, EXPORT_SIZES, exportMax, exportWords, readExportSettings, type ExportSettings, MAX_WATERMARK, WATERMARK_PLACES, watermarkAt, type WatermarkPlace, SHOWING, SORTS, monthOf, settingsLine, takenDay, takenWords, hasKeyword, keywordsIn, markKey, shows, type Showing, ASPECTS, GRID_SIZES, HANDLES, aspectRatio, dragCrop, fitAspect, flippedCrop, groupChanged, resetGroup, stepTo, turnedCrop, zoomStep, type AspectId, type Handle } from './photo-view';
 import { ALL_PHOTOS, RECENTLY_DELETED, SMART_PREFIX, albumTitle, spansLibrary, type PhotosState } from './usePhotos';
 import type { CameraInfo } from '@mobius/shared';
 import { ReviewActions, WhyThis } from './ReviewBar';
@@ -222,8 +222,27 @@ function useExportSettings(): [ExportSettings, (s: ExportSettings) => void] {
   const [s, setS] = useState<ExportSettings>(() => { try { return readExportSettings(JSON.parse(window.localStorage.getItem(EXPORT_KEY) ?? '{}')); } catch { return readExportSettings({}); } });
   return [s, (next) => { setS(next); try { window.localStorage.setItem(EXPORT_KEY, JSON.stringify(next)); } catch { /* not kept */ } }];
 }
-/** A drawn photo as the export settings say: its file's data (base64) and extension. */
+/** Stamps the export's text watermark on a drawn photo (Lightroom Classic's Watermarking): white, with a soft shadow so
+ * it reads on light and dark alike. */
+function stamp(c: HTMLCanvasElement, s: ExportSettings): void {
+  const text = s.watermark.trim();
+  const g = c.getContext('2d');
+  if (!text || !g) return;
+  const at = watermarkAt(c.width, c.height, s);
+  g.save();
+  g.globalAlpha = s.markOpacity / 100;
+  g.font = `600 ${at.font}px Inter, system-ui, sans-serif`;
+  g.textAlign = at.align;
+  g.textBaseline = at.baseline;
+  g.shadowColor = 'rgba(0, 0, 0, 0.45)';
+  g.shadowBlur = Math.max(2, at.font / 8);
+  g.fillStyle = '#ffffff';
+  g.fillText(text, at.x, at.y, c.width - at.font * 1.6);
+  g.restore();
+}
+/** A drawn photo as the export settings say, watermarked if it has one: its file's data (base64) and extension. */
 function encode(c: HTMLCanvasElement, s: ExportSettings): { data: string; ext: ExportSettings['format'] } {
+  stamp(c, s);
   const type = EXPORT_FORMATS.find((f) => f.value === s.format)!.type;
   return { data: c.toDataURL(type, s.quality / 100).replace(/^data:[^,]*,/, ''), ext: s.format };
 }
@@ -239,6 +258,12 @@ function ExportOptions({ settings, onChange, onExport, count }: { settings: Expo
         <Select label="Format" value={settings.format} choices={EXPORT_FORMATS.map((f) => ({ value: f.value, label: f.label }))} onChange={(v: string) => onChange({ ...settings, format: v as ExportSettings['format'] })} />
         <Select label="Size" value={String(settings.size)} choices={EXPORT_SIZES.map((x) => ({ value: String(x.value), label: x.label }))} onChange={(v: string) => onChange({ ...settings, size: Number(v) })} />
         {settings.format !== 'png' && <UiSlider label="Quality" value={settings.quality} min={40} max={100} step={1} onChange={(v) => onChange({ ...settings, quality: v })} />}
+        <TextField label="Watermark" placeholder="None, or © Your name" value={settings.watermark} maxLength={MAX_WATERMARK} onChange={(v) => onChange({ ...settings, watermark: v })} />
+        {settings.watermark.trim() && <>
+          <Select label="Place" value={settings.markPlace} choices={WATERMARK_PLACES.map((p) => ({ value: p.value, label: p.label }))} onChange={(v: string) => onChange({ ...settings, markPlace: v as WatermarkPlace })} />
+          <UiSlider label="Text size" value={settings.markSize} min={2} max={12} step={1} format={(v) => `${v}%`} onChange={(v) => onChange({ ...settings, markSize: v })} />
+          <UiSlider label="Opacity" value={settings.markOpacity} min={10} max={100} step={5} format={(v) => `${v}%`} onChange={(v) => onChange({ ...settings, markOpacity: v })} />
+        </>}
       </div>
       {onExport && <Button kind="primary" onClick={() => { setOpen(false); onExport(); }}>{count && count > 1 ? `Export ${count} photos` : 'Export'}</Button>}
     </Popover>

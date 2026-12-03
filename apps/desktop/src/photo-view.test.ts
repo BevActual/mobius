@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { blankAdjustment } from './photo-edit';
-import { inSmartAlbum, parseSmartAlbums, smartRuleMatches, writeSmartAlbums, newestFirst, photoName, photoFile, PHOTO_ACCEPT, sortPhotos, monthOf, settingsLine, takenAt, takenWords, GRID_SIZES, aspectRatio, dragCrop, emptyHistory, fitAspect, flippedCrop, groupChanged, recorded, redone, resetGroup, stepTo, turnedCrop, undone, zoomStep, markKey, shows, keywordsIn, hasKeyword, readExportSettings, exportMax, exportWords, EXPORT_DEFAULTS } from './photo-view';
+import { inSmartAlbum, parseSmartAlbums, smartRuleMatches, writeSmartAlbums, newestFirst, photoName, photoFile, PHOTO_ACCEPT, sortPhotos, monthOf, settingsLine, takenAt, takenWords, GRID_SIZES, aspectRatio, dragCrop, emptyHistory, fitAspect, flippedCrop, groupChanged, recorded, redone, resetGroup, stepTo, turnedCrop, undone, zoomStep, markKey, shows, keywordsIn, hasKeyword, readExportSettings, exportMax, exportWords, EXPORT_DEFAULTS, watermarkAt } from './photo-view';
 
 describe('history', () => {
   it('undoes and redoes, and a slider dragged undoes as one step', () => {
@@ -120,12 +120,22 @@ describe('keywords in the album', () => {
 describe('export settings', () => {
   it('reads only what Photo offers, and sizes and words them', () => {
     expect(readExportSettings(null)).toEqual(EXPORT_DEFAULTS);
-    expect(readExportSettings({ format: 'png', size: 2048, quality: 10 })).toEqual({ format: 'png', size: 2048, quality: 40 });
+    expect(readExportSettings({ format: 'png', size: 2048, quality: 10 })).toEqual({ ...EXPORT_DEFAULTS, format: 'png', size: 2048, quality: 40 });
     expect(readExportSettings({ format: 'tiff', size: 999, quality: 'x' })).toEqual(EXPORT_DEFAULTS);
-    expect(exportMax({ format: 'jpg', size: 0, quality: 90 }, 6000)).toBe(6000);
-    expect(exportMax({ format: 'jpg', size: 2048, quality: 90 }, 6000)).toBe(2048);
-    expect(exportWords({ format: 'webp', size: 3840, quality: 80 })).toBe('WebP, 3840 px, quality 80');
-    expect(exportWords({ format: 'png', size: 0, quality: 80 })).toBe('PNG, Full size');
+    expect(exportMax({ ...EXPORT_DEFAULTS, size: 0 }, 6000)).toBe(6000);
+    expect(exportMax({ ...EXPORT_DEFAULTS, size: 2048 }, 6000)).toBe(2048);
+    expect(exportWords({ ...EXPORT_DEFAULTS, format: 'webp', size: 3840, quality: 80 })).toBe('WebP, 3840 px, quality 80');
+    expect(exportWords({ ...EXPORT_DEFAULTS, format: 'png', size: 0, quality: 80, watermark: '© Andrew' })).toBe('PNG, Full size, watermark');
+  });
+  it('keeps a watermark to one line of text, a known place and sizes in range, and places it by its corner', () => {
+    expect(readExportSettings({ watermark: 'a\nb', markPlace: 'middle', markSize: 50, markOpacity: 0 })).toMatchObject({ watermark: 'a b', markPlace: 'bottom-right', markSize: 12, markOpacity: 10 });
+    expect(readExportSettings({ watermark: 'x'.repeat(200) }).watermark).toHaveLength(80);
+    // 4% of the shorter side (1000) is a 40 px font, 32 px in from the corner.
+    expect(watermarkAt(1500, 1000, { markPlace: 'bottom-right', markSize: 4 })).toEqual({ font: 40, x: 1468, y: 968, align: 'right', baseline: 'bottom' });
+    expect(watermarkAt(1500, 1000, { markPlace: 'top-left', markSize: 4 })).toEqual({ font: 40, x: 32, y: 32, align: 'left', baseline: 'top' });
+    expect(watermarkAt(1500, 1000, { markPlace: 'centre', markSize: 4 })).toMatchObject({ x: 750, y: 500, align: 'center' });
+    // Never smaller than 8 px.
+    expect(watermarkAt(100, 80, { markPlace: 'top-right', markSize: 2 }).font).toBe(8);
   });
 });
 
