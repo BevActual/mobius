@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Button, Knob, NumberField, Select, Switch } from './ui';
-import { DRUMS, noteName, type SongNote } from './song-format';
+import { drumName, noteName, type SongNote } from './song-format';
 import { stepPitch } from './studio-clips';
 import {
   CHORD_KINDS, GENERATORS, GENERATOR_DEFAULTS, SHAPES, generate, mergeGenerated, patternCount,
@@ -58,7 +58,7 @@ export function StudioGenerate({ notes, from, span, songKey, drums, onSet, onClo
     onSet(mergeGenerated(base, made));
   };
   const set = <K extends GeneratorId>(k: K, patch: Partial<GeneratorSettings[K]>) => run(id, { ...all, [k]: { ...all[k], ...patch } });
-  const pitchFormat = (v: number) => (drums ? DRUMS.find((d) => d.pitch === Math.round(v))?.name ?? noteName(Math.round(v)) : noteName(Math.round(v)));
+  const pitchFormat = (v: number) => (drums ? drumName(Math.round(v)) : noteName(Math.round(v)));
   const pct = (v: number) => `${Math.round(v * 100)}%`;
   const vel = (v: number) => String(Math.round(v * 127));
   const knob = (label: string, value: number, min: number, max: number, step: number, onChange: (v: number) => void, format?: (v: number) => string) => (

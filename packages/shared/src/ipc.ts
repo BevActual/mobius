@@ -282,7 +282,14 @@ export interface WorkbookInfo { name: string; sheets: string[] }
 export interface SheetsChanged { workbook: string | null; by: 'person' | 'assistant' | 'another app' | 'undo' }
 /** A Code project's file or folder, as a path inside the project, folders first. */
 /** A photo in an album: `path` is `album/name`; `edited` when it has edits beside it. */
-export interface PhotoInfo { path: string; name: string; modified: number; edited: boolean; /** Stars, 1 to 5, when it has any. */ rating?: number; flag?: 'pick' | 'reject'; /** Its keywords, when it has any. */ keywords?: string[]; /** The names of the people in it, when any are named. */ people?: string[]; /** When it was taken, from its EXIF (`2025-07-14T18:22:05`, the camera's clock), when it says. */ taken?: string }
+export interface PhotoInfo { path: string; name: string; modified: number; edited: boolean; /** Stars, 1 to 5, when it has any. */ rating?: number; flag?: 'pick' | 'reject'; /** Its keywords, when it has any. */ keywords?: string[]; /** The names of the people in it, when any are named. */ people?: string[]; /** When it was taken, from its EXIF (`2025-07-14T18:22:05`, the camera's clock), when it says. */ taken?: string; /** A copy of a photo (`album/photo.jpg~1`): its number. Its name says so, as `photo.jpg (copy 1)`. */ copy?: number }
+/** A Paint picture in the list: its name (the file is `paint/<name>.ora`), size and when it last changed. */
+export interface PaintInfo { name: string; modified: number; width: number | null; height: number | null }
+/** One layer as kept: `data` is its PNG as base64. Blend modes are the canvas's own words (`src-over`, `multiply`, …). */
+export interface PaintLayerData { name: string; x: number; y: number; opacity: number; visible: boolean; locked?: boolean; blend: string; data: string }
+/** A picture to keep: its layers top first, and the picture flattened and small (base64 PNGs). */
+export interface PaintDoc { width: number; height: number; layers: PaintLayerData[]; merged?: string; thumbnail?: string }
+export interface PaintContent { name: string; width: number; height: number; modified: number; layers: PaintLayerData[] }
 export interface PhotoAlbum { name: string; photos: PhotoInfo[] }
 /** What a photo's camera wrote in it (EXIF): each only when it is there. `exposure` is in seconds, `focal` in mm. */
 export interface CameraInfo { taken?: string; camera?: string; lens?: string; fNumber?: number; exposure?: number; iso?: number; focal?: number }
@@ -311,6 +318,28 @@ export interface CodeTestRun { ok: true; passed: boolean; code: number | null; o
 export interface CodeProcess { id: number; command: string; by: 'person' | 'assistant'; started: number; running: boolean; code: number | null; output: string }
 /** A change's `staged`: some of it is in the next commit; `unstaged`: some of it is not yet (both, when partly staged). */
 export type CodeGit = { repo: false } | { repo: true; branch: string; changes: { status: string; path: string; staged?: boolean; unstaged?: boolean }[]; ahead: number | null; /** What git is in the middle of, and what it brings in (a branch, or a commit's short id). */ doing?: { kind: 'merge' | 'rebase' | 'cherry-pick' | 'revert'; from: string | null } | null };
+/** A search of a Code project's files: text, a whole word or a pattern, with or without case, in paths containing `include`. */
+export interface CodeSearchQuery { query: string; regex?: boolean; caseSensitive?: boolean; wholeWord?: boolean; include?: string }
+/** What a search found, file by file: each match's line (from 0), its UTF-16 columns and the line's text. */
+/** A variable of a stopped program; `ref` above 0 opens to more (`code.debugVariables`). */
+export interface CodeDebugVariable { name: string; value: string; type: string | null; ref: number }
+/** A frame of a stopped program's stack: lines from 1; `path` is the project's own when the file is in it. */
+export interface CodeDebugFrame { id: number; name: string; path: string | null; line: number; column: number }
+/** A scope of a frame; the first one comes opened, with its variables. */
+export interface CodeDebugScope { name: string; ref: number; variables?: CodeDebugVariable[] }
+/** Where a program stopped and what it holds there. */
+export interface CodeDebugStop { reason: string; description?: string | null; thread: number; frames: CodeDebugFrame[]; scopes: CodeDebugScope[] }
+/** What happens while a Code project is debugged (`code.onDebug`). */
+export type CodeDebugEvent = { project: string } & (
+  | { kind: 'started'; adapter: string; file: string }
+  | ({ kind: 'stopped' } & CodeDebugStop)
+  | { kind: 'continued' }
+  | { kind: 'output'; category: string; text: string }
+  | { kind: 'breakpoint'; path: string; line: number; verified: boolean }
+  | { kind: 'ended'; exitCode: number | null }
+);
+export type CodeDebugStep = 'continue' | 'next' | 'stepIn' | 'stepOut' | 'pause';
+export interface CodeSearchResult { files: { path: string; matches: { line: number; start: number; end: number; text: string }[] }[]; count: number; limited: boolean }
 export interface CodeChanged { project: string | null; path: string | null; by: 'person' | 'assistant' | 'another app' | 'undo' }
 /** A problem a language server found, at lines and UTF-16 columns (as JavaScript counts them). */
 export interface CodeProblem { line: number; character: number; endLine: number; endCharacter: number; severity: 'error' | 'warning' | 'info' | 'hint'; message: string; source?: string | null; code?: string | number | null }
@@ -1312,6 +1341,20 @@ export interface MobiusBridge {
     showCommit?(project: string, id: string): Promise<{ id: string; message: string; files: { path: string; added: number | null; removed: number | null }[] } | NotesFailure>;
     /** Puts a file back as the last commit has it (a new file is removed). */
     discard?(project: string, path: string): Promise<{ ok: true; path: string } | NotesFailure>;
+    /** Searches the project's own files (.gitignore followed). */
+    search?(project: string, query: CodeSearchQuery): Promise<CodeSearchResult | NotesFailure>;
+    /** Replaces every match in `files` (all the project's when not given): how many, and the files changed. */
+    replace?(project: string, query: CodeSearchQuery, replacement: string, files?: string[]): Promise<{ ok: true; count: number; files: string[] } | NotesFailure>;
+    /** Debugging the project's program (Python, Rust, C, C++), with breakpoints as `{ path: [line from 1, …] }`. */
+    debugStart?(project: string, path: string, breakpoints: Record<string, number[]>): Promise<{ ok: true; adapter: string } | (NotesFailure & { missing?: boolean })>;
+    debugBreakpoints?(project: string, path: string, lines: number[]): Promise<{ ok: true } | NotesFailure>;
+    debugStep?(project: string, step: CodeDebugStep): Promise<{ ok: true } | NotesFailure>;
+    debugFrame?(project: string, frame: number): Promise<{ ok: true; scopes: CodeDebugScope[] } | NotesFailure>;
+    debugVariables?(project: string, ref: number): Promise<{ ok: true; variables: CodeDebugVariable[] } | NotesFailure>;
+    debugEvaluate?(project: string, expression: string, frame?: number): Promise<{ ok: true; value: string; ref: number } | NotesFailure>;
+    debugState?(project: string): Promise<{ running: false } | { running: true; adapter: string; stopped: CodeDebugStop | null }>;
+    debugStop?(project: string): Promise<{ ok: true }>;
+    onDebug?(listener: (event: CodeDebugEvent) => void): () => void;
     /** Merges a branch into the current one; with conflicts the merge stays open (`conflicts` files) to settle. */
     merge?(project: string, branch: string): Promise<{ ok: true; conflicts: number } | NotesFailure>;
     /** Finishes the merge (or rebase, cherry-pick) once nothing is in conflict, or gives it up. */
@@ -1388,6 +1431,23 @@ export interface MobiusBridge {
     bringInRepo?(repo: string, ref: string, folder: string): Promise<{ name: string; text: string; modified: number } | NotesFailure>;
     onChanged(listener: (change: { name: string | null; by: string }) => void): () => void;
   };
+  /** The Paint app (docs/design/paint.md): pictures made of layers, kept as OpenRaster files in `paint/`. */
+  paint?: {
+    list(): Promise<PaintInfo[] | NotesFailure>;
+    /** A name no picture has yet: `name`, or `name 2` and so on. */
+    freshName(name: string): Promise<{ name: string } | NotesFailure>;
+    read(name: string): Promise<PaintContent | NotesFailure>;
+    /** The picture small, as base64 PNG. */
+    thumbnail(name: string): Promise<{ data: string } | NotesFailure>;
+    /** Refused with `conflict` when the file changed since `base` (null: a new picture). */
+    save(name: string, doc: PaintDoc, base: number | null): Promise<{ name: string; modified: number } | NotesFailure>;
+    rename(name: string, to: string): Promise<{ name: string } | NotesFailure>;
+    /** To the deleted pictures (`paint/.deleted/`); `recover` puts it back. */
+    delete(name: string): Promise<{ ok: true } | NotesFailure>;
+    recover(name: string): Promise<{ name: string } | NotesFailure>;
+    /** The picture flattened (`file` is its name with the format's ending, `data` base64), kept in Photo's Paint album. */
+    export(file: string, data: string): Promise<{ path: string } | NotesFailure>;
+  };
   /** The Photo app: albums in `photos/`, each photo's edits beside it as `<photo>.edits.json`. Only the Tauri shell has it. */
   photos?: {
     albums(): Promise<PhotoAlbum[] | NotesFailure>;
@@ -1423,6 +1483,10 @@ export interface MobiusBridge {
     rename(path: string, name: string): Promise<{ path: string } | NotesFailure>;
     /** Moves a photo and its edits into another album. */
     move(path: string, album: string): Promise<{ path: string } | NotesFailure>;
+    /** Makes a copy of a photo (Lightroom's virtual copy): the same picture with edits of its own, starting as the
+     *  photo's are, at `album/photo.jpg~N`. A copy is renamed and moved with its photo; deleted, it waits in Recently
+     *  Deleted as a photo of its own. */
+    duplicate?(path: string): Promise<{ path: string } | NotesFailure>;
     /** Moves a photo and its edits to Recently Deleted; `deleted` is its path there. */
     delete(path: string): Promise<{ path: string; deleted: string } | NotesFailure>;
     /** What is in Recently Deleted, each photo with the album it came from (paths are within Recently Deleted). */

@@ -69,6 +69,7 @@ export interface MenuContext {
     video: { newProject: () => void; showFolder: () => void };
     studio: { newSong: () => void; play: () => void };
     photo: { newAlbum: () => void; export: () => void };
+    paint: { newPicture: () => void; exportPng: () => void };
     design: { newDesign: () => void; newFolder: () => void };
     canvas: { newBoard: () => void; newFolder: () => void; newSticky: () => void };
     research: { newResearch: () => void; newFolder: () => void };
@@ -229,6 +230,11 @@ function appMenu(c: MenuContext): Menu | null {
       return { id: 'app', label: 'Music', items: [
         item('new-song', 'New song', d.studio.newSong),
         item('play-song', 'Play or stop', d.studio.play),
+      ] };
+    case 'paint':
+      return { id: 'app', label: 'Paint', items: [
+        item('new-picture', 'New picture…', d.paint.newPicture, { keys: 'mod+n' }),
+        item('export-picture', 'Export to Photo', d.paint.exportPng),
       ] };
     case 'photo':
       return { id: 'app', label: 'Photo', items: [

@@ -4060,6 +4060,7 @@ dependencies = [
  "mobius-workspace",
  "notify",
  "percent-encoding",
+ "regex",
  "ruma",
  "rusqlite",
  "rustls",
@@ -4166,6 +4167,7 @@ dependencies = [
  "serde_json",
  "sha1",
  "tempfile",
+ "zip 2.6.1",
 ]
 
 [[package]]

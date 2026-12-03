@@ -655,3 +655,24 @@ describe('a time signature', () => {
     expect(barBeats(undefined)).toBe(4);
   });
 });
+
+describe('a drum kit’s sixteen pads (Live 12, 25.6)', () => {
+  it('keeps a pad beyond the six, and the editor shows the drums in use top to bottom', async () => {
+    const { drumRows, drumName } = await import('./song-format');
+    const song = parseSong(JSON.stringify({ version: 2, tempo: 120, bars: 1, tracks: [{ id: 'd', name: 'Drums', instrument: 'drums', volume: 0.8, pads: { '49': { tune: 0, decay: 2, level: 1, pan: 0 }, '60': { tune: 1, decay: 1, level: 1, pan: 0 } }, notes: [] }] }));
+    if (!('song' in song)) throw new Error(song.error);
+    const t = song.song.tracks[0]!;
+    expect(Object.keys(t.pads ?? {})).toEqual(['49']);
+    expect(drumRows(t, [{ pitch: 41 }]).map((d) => d.name)).toEqual(['Crash', 'Open hat', 'Tom', 'Closed hat', 'Floor tom', 'Clap', 'Snare', 'Kick']);
+    expect(drumName(51)).toBe('Ride');
+    expect(drumName(60)).toBe('C4');
+  });
+  it('keeps a pad’s own effects, without stacks, and writes them back', async () => {
+    const text = JSON.stringify({ version: 2, tempo: 120, bars: 1, tracks: [{ id: 'd', name: 'Drums', instrument: 'drums', volume: 0.8, notes: [], pads: { '38': { tune: 0, decay: 1, level: 1, pan: 0, fx: [{ id: 'fx1', kind: 'delay', on: true, time: 0.375, feedback: 0.3, mix: 0.4 }, { id: 'fx2', kind: 'stack', chains: [] }] } } }] });
+    const read = parseSong(text);
+    if (!('song' in read)) throw new Error(read.error);
+    const pad = read.song.tracks[0]!.pads?.[38];
+    expect(pad?.fx?.map((e) => e.kind)).toEqual(['delay']);
+    expect(JSON.parse(writeSong(read.song)).tracks[0].pads['38'].fx[0]).toMatchObject({ id: 'fx1', kind: 'delay', mix: 0.4 });
+  });
+});

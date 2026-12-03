@@ -50,6 +50,8 @@ struct Lane {
     /// A drums track's kit and its drums' own settings by pitch.
     kit: Kit,
     pads: Vec<(u8, Pad)>,
+    /// The pads with effects of their own: their hits and samples go through them before the track's.
+    pad_fx: Vec<PadFx>,
     /// Its pan's left and right gains (at `pan`).
     gains: (f64, f64),
     volume: f64,
@@ -110,6 +112,21 @@ struct Lane {
     /// Its plug-in instrument's parameters that move (`"plugin:p<param id>"`): by automation or a modulator.
     plugin_auto: Vec<ParamMove>,
 }
+
+/// A drum pad's own effects (Live 12 manual, 25.6), and its sound for a block on its way into them.
+struct PadFx {
+    pitch: u8,
+    chain: Chain,
+    /// What it was made from, so a song changed while it plays keeps it ringing if unchanged.
+    key: String,
+    left: Vec<f32>,
+    right: Vec<f32>,
+    /// Samples since the pad last sounded: its effects run on for a while after, so echoes and rooms ring out.
+    quiet: usize,
+}
+
+/// How long a pad's effects run on after it last sounds, in seconds.
+const PAD_TAIL: f64 = 8.0;
 
 /// A plug-in instrument's parameter that moves: its place among the instrument's, where it rests, its automation and
 /// the modulators on it.
@@ -647,7 +664,7 @@ impl Lane {
             return;
         }
         if drums {
-            const NO_PAD: Pad = Pad { tune: 0.0, decay: 1.0, level: 1.0, pan: 0.0, sample: None, synth: None, choke: 0 };
+            static NO_PAD: Pad = Pad { tune: 0.0, decay: 1.0, level: 1.0, pan: 0.0, sample: None, synth: None, choke: 0, fx: Vec::new() };
             let pad = pad.unwrap_or(&NO_PAD);
             self.seed = self.seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
             if self.hits.len() >= MAX_VOICES {
@@ -1284,7 +1301,7 @@ impl Renderer {
                 // An audio track's sound comes in with two channels, as a sampler's does.
                 let plugin = if is_frozen { None } else { Song::plugin_of(t) };
                 let instrument = plugin.and_then(|p| crate::plugin::Instrument::new(&crate::plugin::instrument_key(&t.id), Some(p)));
-                let stereo = is_frozen || plugin.is_some() || Song::is_audio(t) || Song::sampler_of(t).is_some() || !samplers.pads.is_empty() || (t.instrument == Instrument::Drums && t.pads.values().any(|p| p.pan.abs() > 1e-9)) || t.chains().iter().any(|c| c.pan.abs() > 1e-9);
+                let stereo = is_frozen || plugin.is_some() || Song::is_audio(t) || Song::sampler_of(t).is_some() || !samplers.pads.is_empty() || (t.instrument == Instrument::Drums && t.pads.values().any(|p| p.pan.abs() > 1e-9 || !p.fx.is_empty())) || t.chains().iter().any(|c| c.pan.abs() > 1e-9);
                 let chain = if is_frozen { None } else { Chain::new(&t.fx, sample_rate, 60.0 / song.tempo, stereo) };
                 // Clip envelopes: what they move gets a level for each sample, as automation does.
                 let enveloped: std::collections::BTreeSet<&str> = t.clips.iter().map(|c| &c.envelopes).chain(t.slots.iter().flatten().map(|c| &c.envelopes)).flat_map(|e| e.keys().map(String::as_str)).collect();
@@ -1338,6 +1355,17 @@ impl Renderer {
                     mono: vec![0.0; MAX_BLOCK],
                     kit: t.kit.unwrap_or_default(),
                     pads: t.pads.iter().filter_map(|(pitch, pad)| Some((pitch.parse().ok()?, pad.clone()))).collect(),
+                    pad_fx: if is_frozen || t.instrument != Instrument::Drums {
+                        Vec::new()
+                    } else {
+                        t.pads
+                            .iter()
+                            .filter_map(|(pitch, pad)| {
+                                let chain = Chain::new(&pad.fx, sample_rate, 60.0 / song.tempo, true)?;
+                                Some(PadFx { pitch: pitch.parse().ok()?, chain, key: serde_json::to_string(&pad.fx).unwrap_or_default(), left: vec![0.0; MAX_BLOCK], right: vec![0.0; MAX_BLOCK], quiet: usize::MAX })
+                            })
+                            .collect()
+                    },
                     gains: pan_gains(t.pan),
                     volume: t.volume,
                     volumes: moves(&auto, "volume"),
@@ -1612,7 +1640,13 @@ impl Renderer {
                 if let (Some(new), Some(old)) = (lane.plugin.as_mut(), was.plugin.as_mut()) {
                     new.adopt(old);
                 }
-                // Effects that are just as they were keep their echoes and rooms ringing.
+                // Effects that are just as they were keep their echoes and rooms ringing, a pad's as the track's.
+                for p in &mut lane.pad_fx {
+                    if let Some(w) = was.pad_fx.iter_mut().find(|w| w.pitch == p.pitch && w.key == p.key) {
+                        std::mem::swap(&mut p.chain, &mut w.chain);
+                        p.quiet = w.quiet;
+                    }
+                }
                 if lane.fx_key == was.fx_key && lane.chain.is_some() {
                     std::mem::swap(&mut lane.chain, &mut was.chain);
                     let_go(lane.chain.as_mut(), was.chain.as_ref(), &was.fx_auto);
@@ -1888,16 +1922,46 @@ impl Renderer {
                     }
                 });
             }
+            // Hits and samples: into their pad's own effects where it has them, else straight in.
+            for p in &mut lane.pad_fx {
+                p.left[..frames].fill(0.0);
+                p.right[..frames].fill(0.0);
+            }
             for hit in &mut lane.hits {
                 let offset = hit.take_wait().min(frames);
-                hit.add_to(&mut scratch[offset..], &mut right_scratch[offset..], rate);
+                match lane.pad_fx.iter_mut().find(|p| p.pitch == hit.pitch()) {
+                    Some(p) => {
+                        p.quiet = 0;
+                        hit.add_to(&mut p.left[offset..frames], &mut p.right[offset..frames], rate);
+                    }
+                    None => hit.add_to(&mut scratch[offset..], &mut right_scratch[offset..], rate),
+                }
             }
             lane.hits.retain(|h| !h.done());
-            for (voice, wait, _) in &mut lane.sample_voices {
+            for (voice, wait, key) in &mut lane.sample_voices {
                 let offset = std::mem::take(wait).min(frames);
-                voice.add_to(&mut scratch[offset..], &mut right_scratch[offset..], rate);
+                match lane.pad_fx.iter_mut().find(|p| p.pitch == *key) {
+                    Some(p) => {
+                        p.quiet = 0;
+                        voice.add_to(&mut p.left[offset..frames], &mut p.right[offset..frames], rate);
+                    }
+                    None => voice.add_to(&mut scratch[offset..], &mut right_scratch[offset..], rate),
+                }
             }
             lane.sample_voices.retain(|(v, _, _)| !v.done());
+            let tail = (PAD_TAIL * rate) as usize;
+            for p in &mut lane.pad_fx {
+                if p.quiet >= tail {
+                    continue;
+                }
+                p.chain.set_clock(beat_of(0), if frames > 1 { beat_of(1) - beat_of(0) } else { 0.0 });
+                p.chain.process(&mut p.left[..frames], &mut p.right[..frames], rate);
+                for i in 0..frames {
+                    scratch[i] += p.left[i];
+                    right_scratch[i] += p.right[i];
+                }
+                p.quiet = p.quiet.saturating_add(frames);
+            }
             for (voice, (gl, gr), wait) in &mut lane.stacked {
                 let offset = std::mem::take(wait).min(frames);
                 let mono = &mut lane.mono[..frames];
@@ -3401,5 +3465,18 @@ mod tests {
         let worst = before.0.iter().zip(&after.0).chain(before.1.iter().zip(&after.1)).map(|(a, b)| (a - b).abs()).fold(0f32, f32::max);
         assert!(worst < 1e-4, "{worst}");
         assert!(before.0.iter().any(|x| x.abs() > 0.05));
+    }
+
+    #[test]
+    fn a_pad_plays_through_its_own_effects_and_the_other_pads_do_not() {
+        // A kick on beat 0 and a snare on beat 2 (1 s in); the snare's pad has a delay all wet, so it comes late.
+        let kit = |fx: &str| render_song(&song(&format!(r#"{{"id":"d","instrument":"drums","volume":1,"pads":{{"38":{{"tune":0,"decay":1,"level":1,"pan":0{fx}}}}},"notes":[{{"pitch":36,"start":0,"length":0.25,"velocity":1}},{{"pitch":38,"start":2,"length":0.25,"velocity":1}}]}}"#)), 48_000).0;
+        let dry = kit("");
+        let wet = kit(r#","fx":[{"id":"d","kind":"delay","time":0.25,"feedback":0,"mix":1}]"#);
+        assert_eq!(onset(&dry, 0.01), onset(&wet, 0.01), "the kick has no effects of its own");
+        let snare = |s: &[f32]| onset(&s[40_000..], 0.01).map(|i| i + 40_000);
+        let (d, w) = (snare(&dry).unwrap(), snare(&wet).unwrap());
+        assert!((47_900..48_100).contains(&d), "{d}");
+        assert!(w > d + 4_000, "the snare comes through its delay: {d} then {w}");
     }
 }

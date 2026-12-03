@@ -787,6 +787,65 @@ test('Color grading: a wheel for shadows, midtones and highlights, by keys or by
   expect(fs.readFileSync(path.join(album(), 'coastline.png'))).toEqual(PNG);
 });
 
+test("Make a copy: a second version of the photo with edits of its own, beside it, taking the photo's edits to start", async () => {
+  fs.writeFileSync(editsFile(), JSON.stringify(WARM));
+  await start();
+  const copy1 = path.join(album(), 'coastline.png~1.edits.json');
+  // Ctrl+' on the open photo, as Lightroom's Create Virtual Copy: the copy opens, starting with the photo's edits.
+  await shell().getByRole('img', { name: 'The photo with edits' }).click();
+  await shell().keyboard.press("Control+'");
+  await expect.poll(() => fs.existsSync(copy1)).toBe(true);
+  expect(JSON.parse(fs.readFileSync(copy1, 'utf8')).adjustments[0].warmth).toBe(40);
+  await expect(shell().getByText(/2 of 2 · Copy 1/)).toBeVisible();
+  // Its edits change alone: Revert on the copy leaves the photo's.
+  await shell().getByRole('button', { name: 'Revert' }).click();
+  await expect.poll(() => JSON.parse(fs.readFileSync(copy1, 'utf8')).adjustments.length).toBe(0);
+  expect(JSON.parse(fs.readFileSync(editsFile(), 'utf8')).adjustments[0].warmth).toBe(40);
+  expect(fs.readdirSync(album()).filter((f) => f.endsWith('.png'))).toEqual(['coastline.png']);
+
+  // In the album it sits beside the photo, marked; it keeps the photo's name, so it is not renamed or moved alone.
+  await shell().keyboard.press('Escape');
+  const grid = shell().getByRole('list', { name: 'Photos in Lisbon' });
+  await expect(grid.getByRole('button', { name: 'coastline.png (copy 1)' })).toContainText('Copy 1');
+  await grid.getByRole('button', { name: 'coastline.png (copy 1)' }).click({ button: 'right' });
+  await expect(shell().getByRole('menuitem', { name: 'Rename' })).toBeDisabled();
+  await expect(shell().getByRole('menuitem', { name: /Move to/ })).toHaveCount(0);
+  // A copy of a copy is the photo's next copy.
+  await shell().getByRole('menuitem', { name: 'Make a copy' }).click();
+  await expect.poll(() => fs.existsSync(path.join(album(), 'coastline.png~2.edits.json'))).toBe(true);
+  await expect(shell().getByText(/3 of 3 · Copy 2/)).toBeVisible();
+});
+
+test('Snapshots keep a look by name, kept in the edits, and a click puts it back as one change undo takes away', async () => {
+  fs.writeFileSync(editsFile(), JSON.stringify(WARM));
+  await start();
+  const saved = () => JSON.parse(fs.readFileSync(editsFile(), 'utf8'));
+  // Take a snapshot from the Photo menu: the Snapshots tab comes forward and asks for its name.
+  await shell().getByRole('menubar', { name: 'Menus' }).getByRole('menuitem', { name: 'Photo', exact: true }).click();
+  await shell().getByRole('menuitem', { name: 'Take a snapshot' }).click();
+  await shell().getByRole('textbox', { name: 'Snapshot name' }).fill('Warm hills');
+  await shell().keyboard.press('Enter');
+  const list = shell().getByRole('list', { name: 'Snapshots of this photo' });
+  await expect(list.getByRole('button', { name: /^Warm hills/ })).toHaveAttribute('aria-current', 'true');
+  await expect.poll(() => saved().snapshots?.[0]?.name).toBe('Warm hills');
+  expect(saved().snapshots[0].look.adjustments[0].warmth).toBe(40);
+
+  // Another look, then the snapshot puts the first back; undo takes it away again.
+  await shell().getByRole('button', { name: 'Revert' }).click();
+  await expect.poll(() => saved().adjustments.length).toBe(0);
+  expect(saved().snapshots).toHaveLength(1);
+  await expect(list.getByRole('button', { name: /^Warm hills/ })).not.toHaveAttribute('aria-current', 'true');
+  await list.getByRole('button', { name: /^Warm hills/ }).click();
+  await expect.poll(() => saved().adjustments[0]?.warmth).toBe(40);
+  await expect(list.getByRole('button', { name: /^Warm hills/ })).toHaveAttribute('aria-current', 'true');
+  await shell().keyboard.press('Control+z');
+  await expect.poll(() => saved().adjustments.length).toBe(0);
+
+  await list.getByRole('button', { name: 'Remove Warm hills' }).click();
+  await expect.poll(() => saved().snapshots).toBeUndefined();
+  await expect(shell().getByText(/A snapshot keeps the photo's look/)).toBeVisible();
+});
+
 test('Compare shows the photo before its adjustments beside it after, split by a line that moves', async () => {
   await start();
   await shell().getByRole('tab', { name: 'Adjust', exact: true }).first().click();
