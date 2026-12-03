@@ -353,3 +353,70 @@ test('text is typed on the picture as a text layer, edited and moved as words; t
   await shell().mouse.move(cx + 55, cy + 50); await shell().mouse.down(); await shell().mouse.move(cx + 65, cy + 50, { steps: 4 }); await shell().mouse.up();
   await expect.poll(() => at(60, 50)).toBe('red');
 });
+
+test('an adjustment layer changes the layers below, only where its mask lets it; a clipped layer shows only on the one below', async () => {
+  await start();
+  await shell().getByRole('button', { name: 'New picture' }).first().click();
+  const sheet = shell().getByRole('dialog', { name: 'New picture' });
+  await sheet.getByRole('textbox', { name: 'Name' }).fill('Tone');
+  await sheet.getByRole('textbox', { name: 'Width' }).fill('400');
+  await sheet.getByRole('textbox', { name: 'Height' }).fill('300');
+  await sheet.getByRole('button', { name: 'Create' }).click();
+  const screen = shell().getByRole('img', { name: 'Tone, 400 × 300' });
+  await expect(screen).toBeVisible();
+  const box = (await screen.boundingBox())!;
+  const cx = box.x + box.width / 2, cy = box.y + box.height / 2;
+  const rgb = (dx: number, dy: number) => screen.evaluate((c: HTMLCanvasElement, p: { x: number; y: number }) => {
+    const r = c.getBoundingClientRect();
+    const s = c.width / r.width;
+    const [red, green, blue] = c.getContext('2d')!.getImageData(Math.round((p.x - r.left) * s), Math.round((p.y - r.top) * s), 1, 1).data;
+    return red! > 230 && green! > 230 && blue! > 230 ? 'white' : blue! > 180 && red! < 80 ? 'blue' : red! > 180 && green! < 80 ? 'red'
+      : Math.max(red!, green!, blue!) - Math.min(red!, green!, blue!) < 12 ? 'grey' : `${red},${green},${blue}`;
+  }, { x: cx + dx, y: cy + dy });
+  const layers = shell().getByRole('listbox', { name: 'Layers' });
+  const colour = async (hex: string) => {
+    await shell().getByRole('button', { name: 'Colour', exact: true }).click();
+    await shell().getByRole('textbox', { name: 'Hex' }).fill(hex);
+    await shell().getByRole('textbox', { name: 'Hex' }).press('Enter');
+    await shell().keyboard.press('Escape');
+    await expect(shell().getByRole('textbox', { name: 'Hex' })).toBeHidden();
+  };
+
+  // A red block on its own layer, then a blue layer over everything.
+  await colour('#e01010');
+  await shell().getByRole('button', { name: 'New layer' }).click();
+  await shell().getByRole('radio', { name: 'Select' }).click();
+  await shell().mouse.move(cx - 120, cy + 20); await shell().mouse.down(); await shell().mouse.move(cx - 60, cy + 80, { steps: 4 }); await shell().mouse.up();
+  await shell().keyboard.press('Alt+Backspace');
+  await shell().keyboard.press('Control+d');
+  await expect.poll(() => rgb(-90, 50)).toBe('red');
+  await colour('#1030e0');
+  await shell().getByRole('button', { name: 'New layer' }).click();
+  await shell().keyboard.press('Control+a');
+  await shell().keyboard.press('Alt+Backspace');
+  await shell().keyboard.press('Control+d');
+  await expect.poll(() => rgb(60, 50)).toBe('blue');
+
+  // Clipped to the block's layer, the blue shows only where the block is.
+  await shell().keyboard.press('Control+Alt+g');
+  await expect(layers.getByRole('option', { name: /Layer 3/ }).getByTitle('Clipped to the layer below')).toBeVisible();
+  await expect.poll(() => rgb(60, 50)).toBe('white');
+  expect(await rgb(-90, 50)).toBe('blue');
+
+  // An adjustment layer takes the colour out of everything below it.
+  await shell().getByRole('button', { name: 'New adjustment layer' }).click();
+  await expect(layers.getByRole('option', { name: /Adjustment 1/ })).toBeVisible();
+  const saturation = shell().getByRole('group', { name: 'Adjustment' }).getByRole('slider', { name: 'Saturation' });
+  await saturation.focus();
+  await saturation.press('Home');
+  await expect.poll(() => rgb(-90, 50)).toBe('grey');
+  expect(await rgb(60, 50)).toBe('white');
+  // Painting on it paints its mask: there, the colour is back.
+  await shell().getByRole('radio', { name: 'Brush' }).click();
+  await shell().mouse.move(cx - 100, cy + 50); await shell().mouse.down(); await shell().mouse.move(cx - 80, cy + 50, { steps: 4 }); await shell().mouse.up();
+  await expect.poll(() => rgb(-90, 50)).toBe('blue');
+  expect(await rgb(-70, 30)).toBe('grey');
+  await shell().keyboard.press('Control+z');
+  await expect.poll(() => rgb(-90, 50)).toBe('grey');
+  await expect.poll(() => entries(path.join(paintDir(), 'Tone.ora')), { timeout: 8000 }).toContain('data/mask0.png');
+});
