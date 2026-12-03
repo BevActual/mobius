@@ -361,10 +361,14 @@ export interface CodeProblems { project: string; path: string; items: CodeProble
 export interface CodeCompletion { label: string; kind: string; detail?: string | null; documentation?: string | null; insert: string; caret: number | null; filter: string; from: { line: number; character: number } | null }
 export interface CodeTextEdit { line: number; character: number; endLine: number; endCharacter: number; text: string }
 export interface CodePlace { path: string; line: number; character: number }
+/** What the Code editor asks its language server about a place. */
+export type CodeAsk = 'complete' | 'hover' | 'definition' | 'references' | 'actions' | 'rename' | 'format';
 /** Which language server answers for a file: none for its language, or one that is not on this computer. */
 /** `formatter`: the project's own formatter for the file (Prettier, Ruff, Black), which formats it with or without a server. */
 export type CodeLanguage = ({ ok: true; server: string } | { ok: false; none: true } | { ok: false; missing: true; language: string; program: string | null } | { ok: false; failed: true; language: string; program: string; message: string } | NotesFailure) & { formatter?: string; /** Snippets from extensions are offered for this file. */ snippets?: boolean };
-export type CodeAnswer = { ok: true; items?: CodeCompletion[]; text?: string; places?: CodePlace[]; files?: { path: string; edits: CodeTextEdit[] }[]; edits?: CodeTextEdit[]; /** The project's formatter that made `edits`, when one did. */ by?: string } | { ok: false; message?: string; missing?: true; none?: true };
+/** A quick fix or refactor a language server offers: its title and the changes it makes, file by file. */
+export interface CodeAction { title: string; kind: string; preferred: boolean; files: { path: string; edits: CodeTextEdit[] }[] }
+export type CodeAnswer = { ok: true; items?: CodeCompletion[]; text?: string; /** Places; for references, each with its line's text. */ places?: (CodePlace & { text?: string })[]; actions?: CodeAction[]; files?: { path: string; edits: CodeTextEdit[] }[]; edits?: CodeTextEdit[]; /** The project's formatter that made `edits`, when one did. */ by?: string } | { ok: false; message?: string; missing?: true; none?: true };
 export interface CodeTestsEvent { project: string; running: boolean; result?: CodeTestRun; command?: string; /** The command as run, when a Run button narrowed it to one test. */ ran?: string; by: 'person' | 'assistant' }
 export interface CellChange { row: number; col: number; text: string }
 /** An event the agent suggests, waiting for the person to Add or Decline. All-day `end` is the last day, included. */
@@ -1399,7 +1403,7 @@ export interface MobiusBridge {
     lspClose(project: string, path: string): Promise<unknown>;
     /** Every problem known in the project, file by file. */
     lspProblems(project: string): Promise<{ path: string; items: CodeProblem[] }[]>;
-    lspAsk(project: string, path: string, kind: 'complete' | 'hover' | 'definition' | 'rename' | 'format', line: number, character: number, extra?: string): Promise<CodeAnswer>;
+    lspAsk(project: string, path: string, kind: CodeAsk, line: number, character: number, extra?: string): Promise<CodeAnswer>;
     /** A rename's changes to other files, made on disk. */
     applyEdits(project: string, files: { path: string; edits: CodeTextEdit[] }[]): Promise<{ ok: true; changed: string[] } | NotesFailure>;
     onProblems(listener: (event: CodeProblems) => void): () => void;

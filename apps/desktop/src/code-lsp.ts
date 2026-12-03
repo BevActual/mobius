@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { CodeAnswer, CodeCompletion, CodeLanguage, CodePlace, CodeProblem, CodeTextEdit } from '@mobius/shared';
+import type { CodeAnswer, CodeAsk, CodeCompletion, CodeLanguage, CodePlace, CodeProblem, CodeTextEdit } from '@mobius/shared';
 import type { CodeState } from './useCode';
 
 /**
  * Language smarts for the Code app, from a language server on this computer (crates/mobius-host/src/code_lsp.rs):
  * the open file's text is sent as it changes, problems come back for every file, and the editor asks about a place
- * (completions, hover, go to definition, rename, format). Places are lines and UTF-16 columns, which is how
+ * (completions, hover, go to definition, references, quick fixes, rename, format). Places are lines and UTF-16 columns, which is how
  * JavaScript counts a string, so an offset is the line's start plus the column.
  */
 
@@ -124,7 +124,7 @@ export function useLanguage(code: CodeState) {
   }, [api, project]);
 
   /** A question about a place in the open file, asked once the server has its latest text. */
-  const ask = useCallback(async (kind: 'complete' | 'hover' | 'definition' | 'rename' | 'format', line: number, character: number, extra?: string): Promise<CodeAnswer> => {
+  const ask = useCallback(async (kind: CodeAsk, line: number, character: number, extra?: string): Promise<CodeAnswer> => {
     const now = live.current;
     if (!api || !now.project || !now.path) return { ok: false };
     await flush();

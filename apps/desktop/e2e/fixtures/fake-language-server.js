@@ -1,7 +1,9 @@
 // A stand-in language server for tests (crates/mobius-host/src/code_lsp.rs and e2e/code.spec.ts): it speaks the
 // protocol over its input and output and answers from the text it was sent, without knowing any language.
 // Problems: each line with TODO. Completion: toFixed and toString. Hover: `const <word>: number`. Definition: the
-// word's first place. Rename: every place of the word. Formatting: trailing spaces removed.
+// word's first place. References and rename: every place of the word. Formatting: trailing spaces removed. Quick
+// fixes for a TODO: "Mark as done" (with its change), "Remove this line" (its change asked for later), and a command
+// of its own that an editor cannot run.
 const texts = new Map();
 let buffer = Buffer.alloc(0);
 
@@ -42,7 +44,7 @@ function answer(message) {
   const text = params?.textDocument ? texts.get(params.textDocument.uri) ?? '' : '';
   const word = params?.position ? wordAt(text, params.position.line, params.position.character) : '';
   switch (method) {
-    case 'initialize': return send({ id, result: { capabilities: { textDocumentSync: 1, completionProvider: { triggerCharacters: ['.'] }, hoverProvider: true, definitionProvider: true, renameProvider: true, documentFormattingProvider: true } } });
+    case 'initialize': return send({ id, result: { capabilities: { textDocumentSync: 1, completionProvider: { triggerCharacters: ['.'] }, hoverProvider: true, definitionProvider: true, renameProvider: true, documentFormattingProvider: true, referencesProvider: true, codeActionProvider: { resolveProvider: true } } } });
     case 'initialized': return;
     case 'textDocument/didOpen': texts.set(params.textDocument.uri, params.textDocument.text); return problems(params.textDocument.uri);
     case 'textDocument/didChange': texts.set(params.textDocument.uri, params.contentChanges.at(-1).text); return problems(params.textDocument.uri);
@@ -53,6 +55,13 @@ function answer(message) {
     ] } });
     case 'textDocument/hover': return send({ id, result: word ? { contents: { kind: 'markdown', value: '```ts\nconst ' + word + ': number\n```' } } : null });
     case 'textDocument/definition': { const first = places(text, word)[0]; return send({ id, result: first ? { uri: params.textDocument.uri, range: first } : null }); }
+    case 'textDocument/references': return send({ id, result: places(text, word).map((range) => ({ uri: params.textDocument.uri, range })) });
+    case 'textDocument/codeAction': return send({ id, result: params.context.diagnostics.filter((d) => d.message === 'Finish this TODO').flatMap((d) => [
+      { title: 'Run the fake fixer', command: 'fake.fix' },
+      { title: 'Remove this line', kind: 'quickfix', data: { uri: params.textDocument.uri, line: d.range.start.line } },
+      { title: 'Mark as done', kind: 'quickfix', isPreferred: true, diagnostics: [d], edit: { changes: { [params.textDocument.uri]: [{ range: d.range, newText: 'DONE' }] } } },
+    ]) });
+    case 'codeAction/resolve': { const { uri, line } = params.data; return send({ id, result: { ...params, edit: { changes: { [uri]: [{ range: { start: { line, character: 0 }, end: { line: line + 1, character: 0 } }, newText: '' }] } } } }); }
     case 'textDocument/rename': return send({ id, result: { changes: { [params.textDocument.uri]: places(text, word).map((range) => ({ range, newText: params.newName })) } } });
     case 'textDocument/formatting': return send({ id, result: text.split('\n').flatMap((row, line) => {
       const kept = row.trimEnd().length;
