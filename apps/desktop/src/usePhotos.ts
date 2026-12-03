@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { isNotesFailure, type PhotoAlbum, type PhotoInfo } from '@mobius/shared';
+import { isNotesFailure, type CameraInfo, type PhotoAlbum, type PhotoInfo } from '@mobius/shared';
 import { freshLookName, lookText, parseEdits, parseLook, pasteEdits, readKeywords, namesIn, withMarks, writeEdits, type Adjustment, type CopiedEdits, type Look, type Marks, type PhotoEdits } from './photo-edit';
-import { emptyHistory, recorded, redone, undone, type History } from './photo-view';
+import { emptyHistory, newestFirst, recorded, redone, sortPhotos, undone, type History, type PhotoSort } from './photo-view';
 
 const LAST_KEY = 'mobius.photos.last';
 const SAVE_DELAY_MS = 400;
 /** The album shown when Recently Deleted is open: no real album's name starts with a dot. */
 export const RECENTLY_DELETED = '.deleted';
+/** The album shown when All Photos is open: every album's photos, newest first. */
+export const ALL_PHOTOS = '.all';
+const SORT_KEY = 'mobius.photos.sort';
 export type DeletedPhoto = PhotoInfo & { album: string };
 export interface OpenPhoto { path: string; dataUrl: string; base: number | null }
 
@@ -15,6 +18,11 @@ export function usePhotos(active = true) {
   const api = window.mobius.photos;
   const [albums, setAlbums] = useState<PhotoAlbum[]>([]);
   const [open, setOpen] = useState<OpenPhoto | null>(null);
+  // What the open photo's camera wrote in it.
+  const [info, setInfo] = useState<CameraInfo>({});
+  // How albums are ordered: by name or by date taken; kept for next time.
+  const [sort, setSortState] = useState<PhotoSort>(() => { try { return window.localStorage.getItem(SORT_KEY) === 'taken' ? 'taken' : 'name'; } catch { return 'name'; } });
+  const setSort = useCallback((s: PhotoSort) => { setSortState(s); try { window.localStorage.setItem(SORT_KEY, s); } catch { /* Not kept. */ } }, []);
   const [edits, setEdits] = useState<PhotoEdits>({ version: 1, adjustments: [] });
   const [saved, setSaved] = useState(true);
   const [message, setMessage] = useState('');
@@ -45,7 +53,9 @@ export function usePhotos(active = true) {
     const got = await api.read(path);
     if (isNotesFailure(got)) { setMessage(got.message); return false; }
     setOpen({ path, dataUrl: got.dataUrl, base: got.editsModified });
-    setAlbum(path.split('/')[0] ?? null);
+    setInfo(got.info ?? {});
+    // Opened from All Photos, it stays there, so the arrows and the way back go through the whole library.
+    setAlbum((cur) => (cur === ALL_PHOTOS ? cur : path.split('/')[0] ?? null));
     const parsed = parseEdits(got.edits);
     setEdits(parsed);
     setSaved(true);
@@ -331,6 +341,11 @@ export function usePhotos(active = true) {
     return true;
   }, [api, change, refresh]);
 
-  return { copied, setCopied, paste, available: api !== undefined, albums, album: album ?? albums[0]?.name ?? null, browsing, showAlbum, setBrowsing, undo: () => step(true), redo: () => step(false), canUndo: (here?.past.length ?? 0) > 0, canRedo: (here?.future.length ?? 0) > 0, read: (path: string) => api?.read(path), open, edits, change, saved, message, setMessage, selected, setSelected, described, setDescribed, openPhoto, reload: () => (live.current.open ? load(live.current.open.path, true) : Promise.resolve(false)), createAlbum, addFiles, exportPicture, fill, addLayer, deleteLayer, findFaces, looks, saveLook, removeLook, refresh, deleted, refreshDeleted, readDeleted, renamePhoto, movePhoto, deletePhoto, recoverPhoto, emptyDeleted, renameAlbum, deleteAlbum, mark };
+  /** The photos an album shows, in the order chosen (All Photos: the whole library, newest first). */
+  const photosIn = useCallback((name: string | null): PhotoInfo[] => {
+    if (name === ALL_PHOTOS) return newestFirst(albums.flatMap((a) => a.photos));
+    return sortPhotos(albums.find((a) => a.name === name)?.photos ?? [], sort);
+  }, [albums, sort]);
+  return { info, sort, setSort, photosIn, copied, setCopied, paste, available: api !== undefined, albums, album: album ?? albums[0]?.name ?? null, browsing, showAlbum, setBrowsing, undo: () => step(true), redo: () => step(false), canUndo: (here?.past.length ?? 0) > 0, canRedo: (here?.future.length ?? 0) > 0, read: (path: string) => api?.read(path), open, edits, change, saved, message, setMessage, selected, setSelected, described, setDescribed, openPhoto, reload: () => (live.current.open ? load(live.current.open.path, true) : Promise.resolve(false)), createAlbum, addFiles, exportPicture, fill, addLayer, deleteLayer, findFaces, looks, saveLook, removeLook, refresh, deleted, refreshDeleted, readDeleted, renamePhoto, movePhoto, deletePhoto, recoverPhoto, emptyDeleted, renameAlbum, deleteAlbum, mark };
 }
 export type PhotosState = ReturnType<typeof usePhotos>;

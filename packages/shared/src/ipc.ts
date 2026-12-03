@@ -280,9 +280,11 @@ export interface WorkbookInfo { name: string; sheets: string[] }
 export interface SheetsChanged { workbook: string | null; by: 'person' | 'assistant' | 'another app' | 'undo' }
 /** A Code project's file or folder, as a path inside the project, folders first. */
 /** A photo in an album: `path` is `album/name`; `edited` when it has edits beside it. */
-export interface PhotoInfo { path: string; name: string; modified: number; edited: boolean; /** Stars, 1 to 5, when it has any. */ rating?: number; flag?: 'pick' | 'reject'; /** Its keywords, when it has any. */ keywords?: string[]; /** The names of the people in it, when any are named. */ people?: string[] }
+export interface PhotoInfo { path: string; name: string; modified: number; edited: boolean; /** Stars, 1 to 5, when it has any. */ rating?: number; flag?: 'pick' | 'reject'; /** Its keywords, when it has any. */ keywords?: string[]; /** The names of the people in it, when any are named. */ people?: string[]; /** When it was taken, from its EXIF (`2025-07-14T18:22:05`, the camera's clock), when it says. */ taken?: string }
 export interface PhotoAlbum { name: string; photos: PhotoInfo[] }
-export interface PhotoContent { path: string; dataUrl: string; edits: string | null; modified: number; editsModified: number | null }
+/** What a photo's camera wrote in it (EXIF): each only when it is there. `exposure` is in seconds, `focal` in mm. */
+export interface CameraInfo { taken?: string; camera?: string; lens?: string; fNumber?: number; exposure?: number; iso?: number; focal?: number }
+export interface PhotoContent { path: string; dataUrl: string; edits: string | null; modified: number; editsModified: number | null; info?: CameraInfo }
 export interface PhotosChanged { path: string | null; by: 'person' | 'assistant' | 'another app' | 'undo' }
 /** A Video project: its clips (footage, never changed) and whether it has a cut yet. */
 export interface VideoProject { name: string; clips: { name: string; bytes: number; kind: 'video' | 'audio'; /** How long it plays, read from its header; null when unknown (WebM and MP3 for now). */ durationMs?: number | null }[]; hasCut: boolean }

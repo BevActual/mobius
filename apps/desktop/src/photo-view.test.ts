@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { blankAdjustment } from './photo-edit';
-import { GRID_SIZES, aspectRatio, dragCrop, emptyHistory, fitAspect, flippedCrop, groupChanged, recorded, redone, resetGroup, stepTo, turnedCrop, undone, zoomStep, markKey, shows, keywordsIn, hasKeyword, readExportSettings, exportMax, exportWords, EXPORT_DEFAULTS } from './photo-view';
+import { newestFirst, sortPhotos, monthOf, settingsLine, takenAt, takenWords, GRID_SIZES, aspectRatio, dragCrop, emptyHistory, fitAspect, flippedCrop, groupChanged, recorded, redone, resetGroup, stepTo, turnedCrop, undone, zoomStep, markKey, shows, keywordsIn, hasKeyword, readExportSettings, exportMax, exportWords, EXPORT_DEFAULTS } from './photo-view';
 
 describe('history', () => {
   it('undoes and redoes, and a slider dragged undoes as one step', () => {
@@ -129,3 +129,24 @@ describe('export settings', () => {
   });
 });
 
+describe('when photos were taken', () => {
+  const at = (y: number, m: number, d: number) => new Date(y, m - 1, d, 9, 30).getTime();
+  const list = [
+    { name: 'b.jpg', taken: '2025-07-14T18:22:05', modified: at(2026, 1, 1) },
+    { name: 'a.jpg', modified: at(2025, 3, 2) },
+    { name: 'c.jpg', taken: '2024-12-31T23:59:00', modified: at(2026, 1, 1) },
+  ];
+  it('orders by name, by date taken (oldest first), or newest first, using the file date when a photo says nothing', () => {
+    expect(takenAt(list[1]!)).toBe('2025-03-02T09:30:00');
+    expect(sortPhotos(list, 'name').map((p) => p.name)).toEqual(['b.jpg', 'a.jpg', 'c.jpg']);
+    expect(sortPhotos(list, 'taken').map((p) => p.name)).toEqual(['c.jpg', 'a.jpg', 'b.jpg']);
+    expect(newestFirst(list).map((p) => p.name)).toEqual(['b.jpg', 'a.jpg', 'c.jpg']);
+    expect(monthOf(list[0]!)).toMatch(/2025/);
+    expect(takenWords('2025-07-14T18:22:05')).toMatch(/2025/);
+  });
+  it("says how a photo was taken as cameras do, and nothing when the camera didn't", () => {
+    expect(settingsLine({ fNumber: 2.8, exposure: 0.004, iso: 200, focal: 35 })).toBe('ƒ/2.8 · 1/250 s · ISO 200 · 35 mm');
+    expect(settingsLine({ exposure: 2.5 })).toBe('2.5 s');
+    expect(settingsLine({})).toBe('');
+  });
+});
