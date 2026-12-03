@@ -90,7 +90,9 @@ pub fn base64_decode(text: &str) -> Res<Vec<u8>> {
 }
 
 /// The amounts an adjustment sets, each from -100 to 100, in the order Photo writes them.
-const AMOUNTS: [&str; 12] = ["exposure", "highlights", "shadows", "contrast", "saturation", "warmth", "tint", "texture", "clarity", "dehaze", "vignette", "grain"];
+const AMOUNTS: [&str; 15] = ["exposure", "highlights", "shadows", "contrast", "saturation", "warmth", "tint", "texture", "clarity", "dehaze", "sharpen", "noise", "colorNoise", "vignette", "grain"];
+/// Amounts that only go one way, from 0 to 100.
+const ONE_WAY: [&str; 4] = ["grain", "sharpen", "noise", "colorNoise"];
 /// The colour mixer's bands, as Photo names them (Lightroom's Color Mixer).
 const BANDS: [&str; 8] = ["red", "orange", "yellow", "green", "aqua", "blue", "purple", "magenta"];
 /// At most this many photos in one `photos.edit`.
@@ -98,19 +100,29 @@ const MAX_BATCH: usize = 200;
 
 pub fn tool_descriptions() -> Vec<Value> {
     let amount = |what: &str| json!({ "type": "number", "minimum": -100, "maximum": 100, "description": what });
-    vec![json!({ "name": "photos.edit", "description": "Give many photos in the Photo app the same look in one call: one adjustment (a named set of amounts) added to each photo's edits, or put in place of the adjustment of the same name it already has. The photos themselves are never changed; each photo's edits are kept beside it and can be put back. Name an album to edit all its photos, or list the photos.", "capability": "files.write",
+    let up = |what: &str| json!({ "type": "number", "minimum": 0, "maximum": 100, "description": what });
+    // The amounts, built apart so the schema stays within json!'s nesting limit.
+    let amounts = json!({
+        "exposure": amount("Brighter or darker."), "highlights": amount("The bright parts."), "shadows": amount("The dark parts."), "contrast": amount("Contrast."),
+        "saturation": amount("Colour strength."), "warmth": amount("Warmer (yellow) or cooler (blue)."), "tint": amount("Green or magenta."), "texture": amount("Sharper fine detail (or smoother, less noise)."), "clarity": amount("More (or less) local contrast in the middle tones."), "dehaze": amount("Less (or more) haze: clearer distance, deeper colour."), "vignette": amount("Darker (or lighter) corners."), "grain": up("Film grain."), "sharpen": up("Sharpening along edges."), "noise": up("Noise reduction: smooths speckle in brightness, keeping edges."), "colorNoise": up("Colour noise reduction: takes out blotches of colour.")
+    });
+    let mut tool = json!({ "name": "photos.edit", "description": "Give many photos in the Photo app the same look in one call: one adjustment (a named set of amounts) added to each photo's edits, or put in place of the adjustment of the same name it already has. The photos themselves are never changed; each photo's edits are kept beside it and can be put back. Name an album to edit all its photos, or list the photos.", "capability": "files.write",
         "input_schema": { "type": "object", "properties": {
             "album": { "type": "string", "description": "An album: every photo in it." },
             "photos": { "type": "array", "items": { "type": "string" }, "description": "Photos as Album/photo.jpg (or file names in `album`)." },
             "adjustment": { "type": "object", "description": "The look, each amount from -100 to 100 (0 changes nothing).", "properties": {
                 "name": { "type": "string", "description": "A short name for it, such as Warm evening." },
-                "exposure": amount("Brighter or darker."), "highlights": amount("The bright parts."), "shadows": amount("The dark parts."), "contrast": amount("Contrast."),
-                "saturation": amount("Colour strength."), "warmth": amount("Warmer (yellow) or cooler (blue)."), "tint": amount("Green or magenta."), "texture": amount("Sharper fine detail (or smoother, less noise)."), "clarity": amount("More (or less) local contrast in the middle tones."), "dehaze": amount("Less (or more) haze: clearer distance, deeper colour."), "vignette": amount("Darker (or lighter) corners."), "grain": { "type": "number", "minimum": 0, "maximum": 100, "description": "Film grain." },
+                "amounts": "see below",
                 "curve": { "type": "object", "description": "A tone curve: keys rgb (all three), r, g or b, each 2 to 16 points [in, out] from 0 to 1, such as { \"rgb\": [[0, 0.05], [0.25, 0.2], [0.75, 0.82], [1, 1]] } for a soft S with lifted blacks." },
                 "mix": { "type": "object", "description": "The colour mixer: one colour at a time. Keys are bands (red, orange, yellow, green, aqua, blue, purple, magenta); each { h, s, l } from -100 to 100 moves that colour's hue, saturation and luminance, such as { \"blue\": { \"s\": 30, \"l\": -20 } } for a deeper sky." },
                 "area": { "type": "object", "description": "Where it applies; all of the photo when left out. kind: all, below or above a line (at from 0 top to 1 bottom, soft), or ellipse (cx, cy, rx, ry, soft).", "properties": { "kind": { "type": "string", "enum": ["all", "below", "above", "ellipse"] }, "at": { "type": "number" }, "soft": { "type": "number" }, "cx": { "type": "number" }, "cy": { "type": "number" }, "rx": { "type": "number" }, "ry": { "type": "number" } } }
             }, "required": ["name"] }
-        }, "required": ["adjustment"] } })]
+        }, "required": ["adjustment"] } });
+    if let (Some(props), Some(add)) = (tool.pointer_mut("/input_schema/properties/adjustment/properties").and_then(Value::as_object_mut), amounts.as_object()) {
+        props.remove("amounts");
+        props.extend(add.clone());
+    }
+    vec![tool]
 }
 
 pub fn is_photo_tool(name: &str) -> bool {
@@ -130,7 +142,7 @@ fn adjustment_line(id: &str, given: &Value) -> Res<Value> {
     out.insert("id".into(), json!(id));
     out.insert("name".into(), json!(name));
     for key in AMOUNTS {
-        let lo = if key == "grain" { 0.0 } else { -100.0 };
+        let lo = if ONE_WAY.contains(&key) { 0.0 } else { -100.0 };
         if let Some(n) = given.get(key).and_then(|v| amount_in(v, lo, 100.0)).filter(|n| *n != 0.0) {
             out.insert(key.into(), json!(n));
         }
@@ -851,6 +863,16 @@ mod tests {
     fn an_adjustment_can_set_texture_and_clarity() {
         let line = adjustment_line("m1", &json!({ "name": "Crisp", "texture": 40, "clarity": -250, "vignette": 0 })).unwrap();
         assert_eq!(line, json!({ "id": "m1", "name": "Crisp", "texture": 40.0, "clarity": -100.0 }));
+    }
+
+    #[test]
+    fn sharpening_and_noise_reduction_only_go_up() {
+        let line = adjustment_line("m1", &json!({ "name": "Clean", "sharpen": 40, "noise": -20, "colorNoise": 150 })).unwrap();
+        assert_eq!(line, json!({ "id": "m1", "name": "Clean", "sharpen": 40.0, "colorNoise": 100.0 }));
+        let tools = tool_descriptions();
+        assert_eq!(tools[0].pointer("/input_schema/properties/adjustment/properties/sharpen/minimum"), Some(&json!(0)));
+        assert!(tools[0].pointer("/input_schema/properties/adjustment/properties/exposure").is_some());
+        assert!(tools[0].pointer("/input_schema/properties/adjustment/properties/amounts").is_none());
     }
 
     #[test]
