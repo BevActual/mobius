@@ -940,6 +940,27 @@ test('a task starts its branch; branches switch from Changes, History shows the 
   await bar.getByRole('button', { name: 'Discard', exact: true }).click();
   await expect(bar.getByRole('status')).toHaveText('Nothing to commit');
   expect(fs.existsSync(path.join(project, 'notes.txt'))).toBe(false);
+
+  // Staged files are all a commit takes; the rest stays changed.
+  fs.writeFileSync(path.join(project, 'src', 'budget.js'), BUDGET.replace(OLD_LINE, NEW_LINE));
+  fs.writeFileSync(path.join(project, 'notes.txt'), 'later\n');
+  await expect(changes.getByRole('listitem')).toHaveCount(2, { timeout: 10_000 });
+  await changes.getByRole('button', { name: 'Stage src/budget.js' }).click({ force: true });
+  await expect(bar.getByRole('list', { name: 'Staged files' }).getByRole('listitem')).toHaveCount(1);
+  await expect(bar.getByRole('status')).toHaveText('1 of 2 staged');
+  await bar.getByRole('button', { name: 'Commit…' }).click();
+  await bar.getByRole('textbox', { name: 'Commit message' }).fill('Split cents exactly');
+  await bar.getByRole('button', { name: 'Commit', exact: true }).click();
+  await expect.poll(() => git('status', '--porcelain')).toBe('?? notes.txt');
+
+  // A changed file opens in Compare, the last commit beside now; Put back undoes that change and saves.
+  fs.writeFileSync(path.join(project, 'src', 'budget.js'), `${BUDGET.replace(OLD_LINE, NEW_LINE)}// scratch\n`);
+  await changes.getByRole('button', { name: 'src/budget.js, modified' }).click({ timeout: 10_000 });
+  const compare = shell().getByRole('region', { name: 'Compare with the last commit' });
+  await expect(compare).toContainText('// scratch');
+  await compare.getByRole('group', { name: 'Change 1 of 1' }).getByRole('button', { name: 'Put back' }).click();
+  await expect.poll(budget).toBe(BUDGET.replace(OLD_LINE, NEW_LINE));
+  await expect(compare).toContainText('No changes since the last commit.');
 });
 
 test('a test run can be stopped from the Tests panel, with what it started', async () => {

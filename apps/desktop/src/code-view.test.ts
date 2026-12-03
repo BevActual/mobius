@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyGroups, changeGroups, codeOutline, gitMark, gitMarks, highlight, langOf, lineDiff, parentsOf, testLineKind, testsGlance } from './code-view';
+import { applyGroups, changeGroups, codeOutline, gitMark, gitMarks, highlight, langOf, lineDiff, parentsOf, sideBySide, testLineKind, testsGlance } from './code-view';
 
 const OLD = `import { Share } from './types'
 
@@ -128,5 +128,19 @@ describe('change marks against the last commit', () => {
       { kind: 'delete', first: 4, last: 4, removed: ['e'], atEnd: true },
     ]);
     expect(changeMarks(lineDiff('a\nb\nc\n', 'a\nc\n'))).toEqual([{ kind: 'delete', first: 1, last: 1, removed: ['b'] }]);
+  });
+});
+
+describe('sideBySide', () => {
+  it('faces old lines with the new ones that replace them, with gaps and both sides numbered', () => {
+    const rows = sideBySide(lineDiff('a\nb\nc\nd\n', 'a\nB\nB2\nc\n'));
+    expect(rows.map((r) => [r.left ? `${r.left.n}:${r.left.text}` : '', r.right ? `${r.right.n}:${r.right.text}` : '', r.changed, r.starts ?? null])).toEqual([
+      ['1:a', '1:a', false, null],
+      ['2:b', '2:B', true, 0],
+      ['', '3:B2', true, null],
+      ['3:c', '4:c', false, null],
+      ['4:d', '', true, 1],
+    ]);
+    expect(changeGroups(lineDiff('a\nb\nc\nd\n', 'a\nB\nB2\nc\n'))).toHaveLength(2);
   });
 });

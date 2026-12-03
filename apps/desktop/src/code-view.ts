@@ -187,6 +187,34 @@ export function lineDiff(before: string, after: string): DiffRow[] {
   return rows;
 }
 
+/** One line of a side-by-side compare: the last commit's line on the left, now's on the right; null is a gap. */
+export interface SideRow { left: { n: number; text: string } | null; right: { n: number; text: string } | null; /** Changed: one side differs (or is a gap). */ changed: boolean; /** The change this row starts, as an index into changeGroups. */ starts?: number }
+
+/**
+ * The rows of a line diff side by side, as GitHub and VS Code show a compare: lines both have face each other, and in
+ * each change the old lines face the new ones that replace them, with gaps where one side has fewer.
+ */
+export function sideBySide(rows: readonly DiffRow[]): SideRow[] {
+  const out: SideRow[] = [];
+  let oldN = 0;
+  let newN = 0;
+  let group = -1;
+  for (let i = 0; i < rows.length;) {
+    const r = rows[i]!;
+    if (r.kind === 'same') { out.push({ left: { n: ++oldN, text: r.text }, right: { n: ++newN, text: r.text }, changed: false }); i += 1; continue; }
+    const dels: string[] = [];
+    const adds: string[] = [];
+    while (i < rows.length && rows[i]!.kind !== 'same') { const x = rows[i]!; (x.kind === 'del' ? dels : adds).push(x.text); i += 1; }
+    group += 1;
+    for (let k = 0; k < Math.max(dels.length, adds.length); k += 1) {
+      const row: SideRow = { left: k < dels.length ? { n: ++oldN, text: dels[k]! } : null, right: k < adds.length ? { n: ++newN, text: adds[k]! } : null, changed: true };
+      if (k === 0) row.starts = group;
+      out.push(row);
+    }
+  }
+  return out;
+}
+
 /** The groups of changed rows, as [first, last] indexes into the rows, for Keep and Discard beside each. */
 export function changeGroups(rows: readonly DiffRow[]): [number, number][] {
   const out: [number, number][] = [];

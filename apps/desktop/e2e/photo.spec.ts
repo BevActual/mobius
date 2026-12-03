@@ -863,3 +863,28 @@ test('Lens corrections and Transform: distortion, vignetting and leaning lines, 
   await crop.getByRole('button', { name: 'Reset lens' }).click();
   await expect.poll(() => saved().lens).toBeUndefined();
 });
+
+test('Compare shows the photo before its adjustments beside it after, split by a line that moves', async () => {
+  await start();
+  await shell().getByRole('tab', { name: 'Adjust', exact: true }).first().click();
+  await panel().getByRole('button', { name: 'Add adjustment' }).click();
+  await panel().getByRole('slider', { name: 'Exposure' }).fill('-100');
+  await shell().getByRole('button', { name: 'Compare before and after' }).click();
+  const was = shell().getByRole('img', { name: 'The photo before adjustments' });
+  await expect(was).toBeVisible();
+  const blue = (name: string) => shell().getByRole('img', { name }).evaluate((c: HTMLCanvasElement) => (c.width > 1 ? c.getContext('2d')!.getImageData(0, 0, 1, 1).data[2]! : -1));
+  // The before side keeps the sky as it was; the photo itself is darkened.
+  await expect.poll(() => blue('The photo before adjustments')).toBeGreaterThan(200);
+  expect(await blue('The photo with edits')).toBeLessThan(150);
+  const line = shell().getByRole('slider', { name: 'Compare line' });
+  await expect(line).toHaveAttribute('aria-valuenow', '50');
+  await line.focus();
+  await shell().keyboard.press('Shift+ArrowRight');
+  await expect(line).toHaveAttribute('aria-valuenow', '60');
+  await expect(was).toHaveCSS('clip-path', /inset\(0px 40%/);
+  // Y turns it off again.
+  await line.evaluate((el) => (el as HTMLElement).blur());
+  await shell().keyboard.press('y');
+  await expect(was).toBeHidden();
+  await expect(shell().getByRole('button', { name: 'Compare before and after' })).toHaveAttribute('aria-pressed', 'false');
+});

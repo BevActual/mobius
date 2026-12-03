@@ -98,6 +98,15 @@
    brush's size (dashed while erasing). */
 .photo-page .photo-brush { position: absolute; inset: 0; cursor: none; touch-action: none; overflow: hidden; }
 .photo-page .photo-brush-mask { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; color: var(--danger); }
+.photo-page .photo-compare { position: absolute; inset: 0; pointer-events: none; user-select: none; }
+.photo-page .photo-compare-before { position: absolute; inset: 0; width: 100%; height: 100%; clip-path: inset(0 calc(100% - var(--split)) 0 0); }
+.photo-page .photo-compare-line { position: absolute; top: 0; bottom: 0; left: var(--split); width: 15px; margin-left: -7.5px; cursor: ew-resize; pointer-events: auto; touch-action: none; }
+.photo-page .photo-compare-line::before { content: ""; position: absolute; top: 0; bottom: 0; left: 7px; width: 1.5px; background: white; box-shadow: 0 0 0 1px color-mix(in srgb, black 30%, transparent); }
+.photo-page .photo-compare-line::after { content: ""; position: absolute; top: 50%; left: 50%; width: 22px; height: 22px; margin: -11px; border-radius: 50%; background: white; box-shadow: 0 1px 4px color-mix(in srgb, black 35%, transparent); }
+.photo-page .photo-compare-line:focus-visible::after { outline: var(--focus-w) solid var(--accent); outline-offset: 2px; }
+.photo-page .photo-compare-tag { position: absolute; top: var(--sp-2); padding: 2px var(--sp-2); border-radius: var(--radius-control); background: color-mix(in srgb, black 55%, transparent); color: white; font-size: var(--fs-sm); }
+.photo-page .photo-compare-tag[data-side="before"] { left: var(--sp-2); }
+.photo-page .photo-compare-tag[data-side="after"] { right: var(--sp-2); }
 .photo-page .photo-clip { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; opacity: 0.9; }
 .photo-page .photo-pick { position: absolute; inset: 0; padding: 0; border: 0; background: transparent; cursor: crosshair; }
 .photo-page .photo-pick:focus-visible { outline: var(--focus-w) solid var(--accent); outline-offset: calc(-1 * var(--focus-w)); }
@@ -275,6 +284,7 @@
 /* Keywords, beside the stars: the button names them, the popover adds and takes them off (portalled, so not under .photo-page). */
 .photo-page .photo-keywords-open { display: inline-flex; flex: none; align-items: center; gap: var(--sp-1); min-width: 0; max-width: calc(var(--sp-4) * 12); height: 22px; padding: 0 var(--sp-2) 0 var(--sp-1); border: 0; border-radius: var(--radius-small); background: none; color: var(--muted); font: inherit; cursor: pointer; }
 .photo-page .photo-keywords-open:hover { background: var(--sel); color: var(--ink); }
+.photo-page .photo-keywords-open[aria-pressed="true"] { background: var(--sel); color: var(--ink); }
 .photo-page .photo-keywords-open svg { flex: none; width: 14px; height: 14px; }
 .photo-keywords { width: calc(var(--sp-4) * 18); }
 .photo-keywords svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
