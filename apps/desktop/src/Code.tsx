@@ -15,11 +15,12 @@ import { useLanguage, type LanguageState } from './code-lsp';
 import { SCREENS, pagePath, pickedLine, sourcePath, useCodePreview, type PreviewState } from './code-preview';
 import { useSideFile, type SideFile } from './code-split';
 import { matchParts, resultsLine } from './code-search';
+import { canDebug, stopReason, stoppedLine, useDebugger, type DebugState } from './code-debug';
 import { testArgs, testKey, type TestMark } from './code-run';
 import { fixPrompt, reviewRequest } from './code-mobius';
 import { START_BRANCH_EVENT, takeBranchName } from './code-branch';
 import { relativeTime } from './relative-time';
-import { isNotesFailure, type CodeSearchQuery, type CodeSearchResult, type CodeBranch, type CodeCommit, type CodeProblem, type ContextItem } from '@mobius/shared';
+import { isNotesFailure, type CodeDebugScope, type CodeDebugVariable, type CodeSearchQuery, type CodeSearchResult, type CodeBranch, type CodeCommit, type CodeProblem, type ContextItem } from '@mobius/shared';
 import { ReviewActions, TurnRunningContext, WhyThis } from './ReviewBar';
 import { SideNew, type Start } from './SideNew';
 import { AppSidebar, Button, KeyCaps, PanelLayout, SidebarRow, SidebarSection, type PanelSpec } from './ui';
@@ -857,6 +858,33 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
     return () => window.removeEventListener('keydown', onKey);
   }, [code.project]);
   const [showTests, setShowTests] = useState(0);
+  // Debugging: breakpoints in the gutter, the Debug panel (left) and Debug console (bottom), F5 and the steps.
+  const debug = useDebugger(code);
+  const [showDebug, setShowDebug] = useState(0);
+  const [showDebugConsole, setShowDebugConsole] = useState(0);
+  const startDebug = (path: string) => { setShowDebug((n) => n + 1); setShowDebugConsole((n) => n + 1); void debug.start(path); };
+  // Where the program stopped comes into view.
+  useEffect(() => {
+    const f = debug.stop?.frames[0];
+    if (debug.stops === 0) return;
+    setShowDebug((n) => n + 1);
+    if (f?.path) void lsp.goTo({ path: f.path, line: f.line - 1, character: 0 });
+  }, [debug.stops]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (!debug.available || !code.project || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === 'F5' && !e.shiftKey) {
+        e.preventDefault();
+        if (debug.running) { if (debug.stop) debug.step('continue'); } else if (code.open && canDebug(code.open.path)) startDebug(code.open.path);
+      } else if (e.key === 'F5' && e.shiftKey && debug.running) { e.preventDefault(); debug.end(); }
+      else if (debug.stop && e.key === 'F10' && !e.shiftKey) { e.preventDefault(); debug.step('next'); }
+      else if (debug.stop && e.key === 'F11') { e.preventDefault(); debug.step(e.shiftKey ? 'stepOut' : 'stepIn'); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+  /** The editor's breakpoints and paused line for a file, when its program can be debugged. */
+  const debugFor = (path: string | undefined): ComponentProps<typeof CodeText>['debug'] => (debug.available && path && canDebug(path) ? { lines: debug.breakpoints.get(path) ?? [], at: stoppedLine(debug.stop, debug.frame, path), toggle: (line: number) => debug.toggle(path, line) } : undefined);
   /** Fix with Mobius, for a problem in a file (the open one travels with the message; Mobius reads others itself). */
   const fixFor = (path: string, problem: CodeProblem) => { if (onAsk && code.project) onAsk(fixPrompt(code.project, path, problem)); };
   const fixIn = (state: CodeState | null) => (onAsk && !busy && state?.open ? (p: CodeProblem) => fixFor(state.open!.path, p) : undefined);
@@ -910,15 +938,17 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
     { id: 'tests', name: 'Tests', dock: 'bottom', group: 'run', shown: true, reveal: showTests, render: () => <TestsPanel code={code} /> },
     { id: 'console', name: 'Console', dock: 'bottom', group: 'run', shown: false, reveal: assistantRuns, render: () => <ConsolePanel code={code} /> },
     ...(code.git.repo ? [{ id: 'history', name: 'History', dock: 'bottom' as const, group: 'run', shown: false, render: () => <HistoryPanel code={code} /> }] : []),
+    ...(debug.available ? [{ id: 'debug-console', name: 'Debug console', dock: 'bottom' as const, group: 'run', shown: false, reveal: showDebugConsole, render: () => <DebugConsole debug={debug} /> }] : []),
     { id: 'problems', name: 'Problems', dock: 'bottom', group: 'run', shown: false, reveal: showProblems, render: () => <ProblemsPanel lsp={lsp} {...(onAsk && !busy ? { onFix: fixFor } : {})} /> },
     ...terminalPanels,
   ];
   const lang = code.open ? langOf(code.open.path) : 'plain';
   // Outline (right, hidden until asked for): what the open file defines; a click goes to its line.
   const searchPanel: PanelSpec | null = window.mobius.code?.search ? { id: 'search', name: 'Search', dock: 'left', shown: false, reveal: showSearch, render: () => <SearchPanel code={code} focus={showSearch} onGo={(path, line, character) => void lsp.goTo({ path, line, character })} /> } : null;
+  const debugPanel: PanelSpec | null = debug.available ? { id: 'debug', name: 'Debug', dock: 'left', shown: false, reveal: showDebug, render: () => <DebugPanel debug={debug} code={code} onStart={startDebug} onGo={(path, line) => void lsp.goTo({ path, line, character: 0 })} /> } : null;
   const outlinePanel: PanelSpec | null = code.open ? { id: 'outline', name: 'Outline', dock: 'right', shown: false, render: () => <OutlinePanel text={code.draft} lang={lang} onGo={(line) => jump.current?.(line)} /> } : null;
   return (
-    <PanelLayout app="code" panels={[...listPanels, ...(searchPanel ? [searchPanel] : []), ...(outlinePanel ? [outlinePanel] : []), ...bottomPanels]}>
+    <PanelLayout app="code" panels={[...listPanels, ...(searchPanel ? [searchPanel] : []), ...(debugPanel ? [debugPanel] : []), ...(outlinePanel ? [outlinePanel] : []), ...bottomPanels]}>
     <section className="code-page" aria-label="Code">
       <div className="code-main" data-split={side.state ? '' : undefined}>
        <div className="code-pane code-pane-main">
@@ -937,6 +967,7 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
               </nav>
               {code.dirty && <span className="code-dirty" role="status">Not saved</span>}
               <span className="code-head-actions">
+                {debug.running ? <DebugBar debug={debug} /> : debug.available && canDebug(code.open.path) && <Button kind="quiet" disabled={debug.starting} title="Run this file's program and stop at its breakpoints; click a line number to set one (F5)" onClick={() => startDebug(code.open!.path)}>{debug.starting ? 'Starting…' : 'Debug'}</Button>}
                 {window.mobius.code?.preview && (
                   <>
                     <Button kind="quiet" pressed={preview.url !== null} title="Show the project's page in the Browser beside Code; saving reloads it" onClick={() => void preview.open().then(() => document.querySelector<HTMLTextAreaElement>('.code-page .ed-input')?.focus({ preventScroll: true }))}>Preview</Button>
@@ -973,14 +1004,14 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
             ) : compare && base !== undefined ? (
               <Compare before={base} after={code.draft} lang={lang} onPutBack={(t) => void code.save(t)} onEdit={() => setCompare(false)} />
             ) : (
-              <CodeText code={code} lang={lang} bar={bar} setBar={setBar} jump={jump} lsp={lsp} onShowProblems={() => setShowProblems((n) => n + 1)} runner={runnerFor(code)} {...(fixIn(code) ? { onFix: fixIn(code)! } : {})} {...(base !== undefined ? { base } : {})} />
+              <CodeText code={code} lang={lang} bar={bar} setBar={setBar} jump={jump} lsp={lsp} onShowProblems={() => setShowProblems((n) => n + 1)} runner={runnerFor(code)} debug={debugFor(code.open.path)} {...(fixIn(code) ? { onFix: fixIn(code)! } : {})} {...(base !== undefined ? { base } : {})} />
             )}
           </>
         ) : (
           <NoFileOpen code={code} onQuick={() => setQuick(true)} />
         )}
        </div>
-        {side.state && <SidePane side={side} lsp={side.shared ? lsp : sideLsp} base={side.shared ? base : sideBase} bar={sideBar} setBar={setSideBar} onQuick={() => setSideQuick(true)} onShowProblems={() => setShowProblems((n) => n + 1)} runner={runnerFor(side.state)} {...(fixIn(side.state) ? { onFix: fixIn(side.state)! } : {})} />}
+        {side.state && <SidePane side={side} lsp={side.shared ? lsp : sideLsp} base={side.shared ? base : sideBase} bar={sideBar} setBar={setSideBar} onQuick={() => setSideQuick(true)} onShowProblems={() => setShowProblems((n) => n + 1)} runner={runnerFor(side.state)} debug={debugFor(side.path ?? undefined)} {...(fixIn(side.state) ? { onFix: fixIn(side.state)! } : {})} />}
       </div>
       {quick && <QuickOpen code={code} onClose={() => setQuick(false)} />}
       {screenMenu && preview.tab && createPortal(<ContextMenu x={screenMenu.x} y={screenMenu.y} label="Preview screen" onClose={() => setScreenMenu(null)} items={[...SCREENS.map((sc) => ({ label: sc.width ? `${sc.name} · ${sc.width}` : sc.name, checked: (preview.tab?.emulation?.width ?? null) === sc.width, run: () => preview.screen({ width: sc.width }) })), { label: "The page's own colours", separated: true, checked: !preview.tab.emulation?.colorScheme, run: () => preview.screen({ colorScheme: null }) }, { label: 'Light', checked: preview.tab.emulation?.colorScheme === 'light', run: () => preview.screen({ colorScheme: 'light' }) }, { label: 'Dark', checked: preview.tab.emulation?.colorScheme === 'dark', run: () => preview.screen({ colorScheme: 'dark' }) }]} />, document.body)}
@@ -1010,7 +1041,7 @@ function useGitBase(code: CodeState): string | undefined {
 }
 
 /** The second editor: its file's name, Open file…, Save and Close, then the file itself. */
-function SidePane({ side, lsp, base, bar, setBar, onQuick, onShowProblems, runner, onFix }: { side: SideFile; lsp: LanguageState; base: string | undefined; bar: BarMode | null; setBar: (bar: BarMode | null) => void; onQuick: () => void; onShowProblems: () => void; runner: ComponentProps<typeof CodeText>['runner']; onFix?: (problem: CodeProblem) => void }) {
+function SidePane({ side, lsp, base, bar, setBar, onQuick, onShowProblems, runner, onFix, debug }: { debug: ComponentProps<typeof CodeText>['debug']; side: SideFile; lsp: LanguageState; base: string | undefined; bar: BarMode | null; setBar: (bar: BarMode | null) => void; onQuick: () => void; onShowProblems: () => void; runner: ComponentProps<typeof CodeText>['runner']; onFix?: (problem: CodeProblem) => void }) {
   const state = side.state;
   if (!state) return null;
   const file = state.open;
@@ -1040,7 +1071,7 @@ function SidePane({ side, lsp, base, bar, setBar, onQuick, onShowProblems, runne
       {file === null ? null : file.text === null ? (
         <p className="note-empty">This file is {file.why ?? 'not shown'}.</p>
       ) : (
-        <CodeText code={state} lang={langOf(file.path)} bar={bar} setBar={setBar} lsp={lsp} onShowProblems={onShowProblems} runner={runner} {...(onFix ? { onFix } : {})} {...(base !== undefined ? { base } : {})} />
+        <CodeText code={state} lang={langOf(file.path)} bar={bar} setBar={setBar} lsp={lsp} onShowProblems={onShowProblems} runner={runner} debug={debug} {...(onFix ? { onFix } : {})} {...(base !== undefined ? { base } : {})} />
       )}
     </div>
   );
@@ -1299,4 +1330,125 @@ export function CodeGlance({ tests, onDebug }: { tests: CodeTests; onDebug: () =
   const facts = testsGlance(tests.last, tests.command);
   if (!slot || !facts || tests.running) return null;
   return <AppGlance slot={slot} title="A test fails" facts={facts} action={{ label: 'Find the cause', run: onDebug }} />;
+}
+
+const Glyph = ({ d }: { d: string }) => <svg viewBox="0 0 20 20" aria-hidden="true"><path d={d} /></svg>;
+
+/** While a program is debugged: Continue (or Pause), Step over, Step into, Step out and Stop, with VS Code's keys. */
+function DebugBar({ debug }: { debug: DebugState }) {
+  const stopped = debug.stop !== null;
+  return (
+    <span className="code-debug-bar" role="toolbar" aria-label="Debugging">
+      {stopped
+        ? <button type="button" className="code-debug-tool" title="Continue (F5)" aria-label="Continue" onClick={() => debug.step('continue')}><Glyph d="M6 4.5v11l9-5.5z" /></button>
+        : <button type="button" className="code-debug-tool" title="Pause" aria-label="Pause" onClick={() => debug.step('pause')}><Glyph d="M7 5v10M13 5v10" /></button>}
+      <button type="button" className="code-debug-tool" disabled={!stopped} title="Step over (F10)" aria-label="Step over" onClick={() => debug.step('next')}><Glyph d="M3.5 10a6.5 6.5 0 0 1 13 0m0 0-2.5-2.5M16.5 10 14 12.5M10 15.5v.01" /></button>
+      <button type="button" className="code-debug-tool" disabled={!stopped} title="Step into (F11)" aria-label="Step into" onClick={() => debug.step('stepIn')}><Glyph d="M10 3v9m0 0-3-3m3 3 3-3M10 16v.01" /></button>
+      <button type="button" className="code-debug-tool" disabled={!stopped} title="Step out (Shift+F11)" aria-label="Step out" onClick={() => debug.step('stepOut')}><Glyph d="M10 12V3m0 0L7 6m3-3 3 3M10 16v.01" /></button>
+      <button type="button" className="code-debug-tool code-debug-stop" title="Stop debugging (Shift+F5)" aria-label="Stop debugging" onClick={debug.end}><Glyph d="M5.5 5.5h9v9h-9z" /></button>
+    </span>
+  );
+}
+
+/** A variable of the stopped program; one that holds more opens to it. */
+function VariableRow({ v, depth, expand }: { v: CodeDebugVariable; depth: number; expand: (ref: number) => Promise<CodeDebugVariable[]> }) {
+  const [open, setOpen] = useState(false);
+  const [inner, setInner] = useState<CodeDebugVariable[] | null>(null);
+  const toggle = async () => {
+    if (v.ref <= 0) return;
+    if (!open && inner === null) setInner(await expand(v.ref));
+    setOpen((o) => !o);
+  };
+  return (
+    <li>
+      <button type="button" className="code-debug-var" style={{ paddingLeft: `calc(${depth * 12}px + var(--sp-1))` }} aria-expanded={v.ref > 0 ? open : undefined} title={v.type ? `${v.name}: ${v.type}` : v.name} onClick={() => void toggle()}>
+        <span className="code-debug-twist">{v.ref > 0 && <Glyph d={open ? 'm6 8 4 4 4-4' : 'm8 6 4 4-4 4'} />}</span>
+        <span className="code-debug-name">{v.name}</span>
+        <span className="code-debug-value">{v.value}</span>
+      </button>
+      {open && inner && <ul>{inner.map((c, i) => <VariableRow key={`${c.name}-${i}`} v={c} depth={depth + 1} expand={expand} />)}</ul>}
+    </li>
+  );
+}
+
+/** A scope (Locals, Globals…): the first comes open. */
+function ScopeRow({ scope, expand }: { scope: CodeDebugScope; expand: (ref: number) => Promise<CodeDebugVariable[]> }) {
+  const [open, setOpen] = useState(scope.variables !== undefined);
+  const [vars, setVars] = useState<CodeDebugVariable[] | null>(scope.variables ?? null);
+  const toggle = async () => {
+    if (!open && vars === null) setVars(await expand(scope.ref));
+    setOpen((o) => !o);
+  };
+  return (
+    <li>
+      <button type="button" className="code-debug-scope" aria-expanded={open} onClick={() => void toggle()}>
+        <span className="code-debug-twist"><Glyph d={open ? 'm6 8 4 4 4-4' : 'm8 6 4 4-4 4'} /></span>{scope.name}
+      </button>
+      {open && vars && (vars.length === 0 ? <p className="code-debug-note">Nothing here</p> : <ul>{vars.map((v, i) => <VariableRow key={`${v.name}-${i}`} v={v} depth={1} expand={expand} />)}</ul>)}
+    </li>
+  );
+}
+
+/** The Debug panel: how the program is, its variables, its call stack, and every breakpoint. */
+function DebugPanel({ debug, code, onStart, onGo }: { debug: DebugState; code: CodeState; onStart: (path: string) => void; onGo: (path: string, line: number) => void }) {
+  const open = code.open?.path;
+  const all = [...debug.breakpoints].flatMap(([path, lines]) => lines.map((line) => ({ path, line })));
+  return (
+    <section className="code-debug" aria-label="Debug">
+      <div className="code-debug-head">
+        {debug.running ? !open && <DebugBar debug={debug} /> : <Button kind="quiet" disabled={!open || !canDebug(open) || debug.starting} title={open && canDebug(open) ? `Debug ${open} (F5)` : 'Open a Python, Rust, C or C++ file to debug it'} onClick={() => open && onStart(open)}>{debug.starting ? 'Starting…' : 'Start debugging'}</Button>}
+      </div>
+      {debug.message && <p className="code-debug-note" role="alert">{debug.message}</p>}
+      <p className="code-debug-note" role="status">{debug.running ? (debug.stop ? stopReason(debug.stop) : 'Running…') : debug.message ? '' : 'Click a line number to set a breakpoint (or F9), then start (F5). Python uses debugpy; Rust, C and C++ use lldb-dap or gdb, from this computer.'}</p>
+      {debug.stop && (
+        <>
+          <h3 className="code-debug-title">Variables</h3>
+          <ul className="code-debug-tree" aria-label="Variables" key={`${debug.stops}-${debug.frame}`}>
+            {debug.scopes.map((s, i) => <ScopeRow key={`${s.name}-${i}`} scope={s} expand={debug.expand} />)}
+          </ul>
+          <h3 className="code-debug-title">Call stack</h3>
+          <ul className="code-debug-list" aria-label="Call stack">
+            {debug.stop.frames.map((f, i) => (
+              <li key={`${f.id}-${i}`}>
+                <button type="button" className="list-row code-debug-frame" aria-current={i === debug.frame || undefined} onClick={() => { debug.selectFrame(i); if (f.path) onGo(f.path, f.line - 1); }}>
+                  <span className="code-debug-name">{f.name}</span>
+                  <span className="code-git-where">{f.path ? `${f.path.split('/').pop()}:${f.line}` : 'not in the project'}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      <h3 className="code-debug-title">Breakpoints</h3>
+      {all.length === 0 ? <p className="code-debug-note">None yet</p> : (
+        <ul className="code-debug-list" aria-label="Breakpoints">
+          {all.map(({ path, line }) => (
+            <li key={`${path}:${line}`} className="code-debug-break">
+              <button type="button" className="list-row" onClick={() => onGo(path, line)}>
+                <span className="code-debug-dot" aria-hidden="true" />
+                <span className="code-debug-name">{path.split('/').pop()}</span>
+                <span className="code-git-where">line {line + 1}</span>
+              </button>
+              <button type="button" className="code-search-dismiss" aria-label={`Clear the breakpoint at ${path} line ${line + 1}`} title="Clear" onClick={() => debug.toggle(path, line)}>×</button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+/** The Debug console: what the program printed, and expressions asked of it while it is stopped. */
+function DebugConsole({ debug }: { debug: DebugState }) {
+  const [text, setText] = useState('');
+  const out = useRef<HTMLPreElement>(null);
+  useEffect(() => { const el = out.current; if (el) el.scrollTop = el.scrollHeight; }, [debug.console]);
+  return (
+    <section className="code-debug-console code-panel" aria-label="Debug console">
+      <pre ref={out} className="code-tests-output" aria-label="Program output">
+        {debug.console.length === 0 ? <span className="code-debug-note">What the program prints shows here.</span> : debug.console.map((l, i) => <span key={i} className={`code-debug-${l.kind}`}>{l.kind === 'ask' ? `› ${l.text}\n` : l.kind === 'answer' ? `${l.text}\n` : l.text}</span>)}
+      </pre>
+      <input type="text" className="code-debug-input" aria-label="Evaluate an expression" placeholder={debug.stop ? 'An expression to evaluate where the program stopped' : 'Evaluate while the program is stopped'} disabled={!debug.stop} value={text} spellCheck={false} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && text.trim()) { void debug.evaluate(text); setText(''); } }} />
+    </section>
+  );
 }

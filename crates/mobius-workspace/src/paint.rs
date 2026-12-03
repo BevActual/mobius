@@ -1,0 +1,368 @@
+//! Paint (docs/design/paint.md): pictures made of layers, each kept as an OpenRaster file (`.ora`) in `paint/`, the
+//! open format Krita, MyPaint and GIMP read. An OpenRaster file is a zip: `mimetype` first and stored, `stack.xml`
+//! naming the layers top first, a PNG per layer under `data/`, the picture flattened as `mergedimage.png` and a small
+//! `Thumbnails/thumbnail.png`. The window draws and encodes the PNGs; this side only packs and unpacks them.
+
+use std::fs;
+use std::io::{Read, Write};
+use std::path::{Path, PathBuf};
+use std::time::UNIX_EPOCH;
+
+use serde_json::{Value, json};
+
+use crate::notes::file_name_for;
+use crate::photos::{base64_decode, base64_encode};
+
+type Res<T> = Result<T, String>;
+
+pub const FOLDER: &str = "paint";
+const EXT: &str = "ora";
+const MIMETYPE: &str = "image/openraster";
+/// The largest picture, a side, in pixels; and the most layers one picture holds.
+pub const MAX_SIDE: u64 = 8192;
+pub const MAX_LAYERS: usize = 100;
+/// The largest file read or written.
+const MAX_FILE: u64 = 1024 * 1024 * 1024;
+/// The largest part of a file read for its size alone (stack.xml).
+const MAX_STACK: u64 = 1024 * 1024;
+const DELETED: &str = ".deleted";
+
+/// The blend modes Paint draws, as OpenRaster names them (`svg:` plus the canvas's own word).
+pub const BLENDS: [&str; 16] = [
+    "src-over", "multiply", "screen", "overlay", "darken", "lighten", "color-dodge", "color-burn", "hard-light", "soft-light", "difference", "exclusion", "hue", "saturation",
+    "color", "luminosity",
+];
+
+fn modified_ms(path: &Path) -> u64 {
+    fs::metadata(path).and_then(|m| m.modified()).ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
+}
+
+fn escape(text: &str) -> String {
+    text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;").replace('\'', "&apos;")
+}
+fn unescape(text: &str) -> String {
+    text.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&apos;", "'").replace("&amp;", "&")
+}
+
+/// The attributes of each `<tag …>` in `xml`, in order: enough of XML for stack.xml, which holds only attributes.
+fn tags<'a>(xml: &'a str, tag: &str) -> Vec<Vec<(&'a str, String)>> {
+    let open = format!("<{tag}");
+    let mut out = Vec::new();
+    let mut rest = xml;
+    while let Some(at) = rest.find(&open) {
+        let after = &rest[at + open.len()..];
+        // `<layer` but not `<layers`.
+        if !after.starts_with(|c: char| c.is_whitespace() || c == '/' || c == '>') {
+            rest = after;
+            continue;
+        }
+        let end = after.find('>').unwrap_or(after.len());
+        let mut attrs = Vec::new();
+        let mut body = &after[..end];
+        while let Some(eq) = body.find('=') {
+            let name = body[..eq].trim().trim_start_matches('/').trim();
+            let value = body[eq + 1..].trim_start();
+            let Some(quote) = value.chars().next().filter(|c| *c == '"' || *c == '\'') else { break };
+            let Some(close) = value[1..].find(quote) else { break };
+            attrs.push((name, unescape(&value[1..1 + close])));
+            body = &value[close + 2..];
+        }
+        out.push(attrs);
+        rest = &after[end..];
+    }
+    out
+}
+fn attr<'a>(attrs: &'a [(&str, String)], name: &str) -> Option<&'a str> {
+    attrs.iter().find(|(n, _)| *n == name).map(|(_, v)| v.as_str())
+}
+
+/// The size a stack.xml gives its picture.
+fn size_of(stack: &str) -> Option<(u64, u64)> {
+    let image = tags(stack, "image").into_iter().next()?;
+    Some((attr(&image, "w")?.parse().ok()?, attr(&image, "h")?.parse().ok()?))
+}
+
+fn read_entry(zip: &mut zip::ZipArchive<fs::File>, name: &str, max: u64) -> Res<Vec<u8>> {
+    let entry = zip.by_name(name).map_err(|_| format!("this picture has no {name}"))?;
+    if entry.size() > max {
+        return Err("this picture is too big".into());
+    }
+    let mut bytes = Vec::with_capacity(usize::try_from(entry.size()).unwrap_or(0));
+    entry.take(max).read_to_end(&mut bytes).map_err(|e| e.to_string())?;
+    Ok(bytes)
+}
+
+pub struct Paint {
+    root: PathBuf,
+}
+
+impl Paint {
+    pub fn new(workspace: impl Into<PathBuf>) -> Paint {
+        Paint { root: workspace.into().join(FOLDER) }
+    }
+
+    /// `name`'s file, when `name` is a plain picture name.
+    fn file(&self, name: &str) -> Res<PathBuf> {
+        let name = name.trim();
+        if name.is_empty() || name != file_name_for(name) || name.starts_with('.') {
+            return Err("that picture is not there".into());
+        }
+        Ok(self.root.join(format!("{name}.{EXT}")))
+    }
+
+    fn open(&self, name: &str) -> Res<(PathBuf, zip::ZipArchive<fs::File>)> {
+        let path = self.file(name)?;
+        let file = fs::File::open(&path).map_err(|_| "that picture is not there".to_owned())?;
+        if file.metadata().map(|m| m.len()).unwrap_or(0) > MAX_FILE {
+            return Err("this picture is too big".into());
+        }
+        let zip = zip::ZipArchive::new(file).map_err(|_| "this is not an OpenRaster picture".to_owned())?;
+        Ok((path, zip))
+    }
+
+    /// Every picture, newest first: its name, size and when it last changed.
+    pub fn list(&self) -> Res<Value> {
+        let Ok(entries) = fs::read_dir(&self.root) else { return Ok(json!([])) };
+        let mut list: Vec<(u64, Value)> = entries
+            .flatten()
+            .filter_map(|e| {
+                let file = e.file_name().to_string_lossy().into_owned();
+                let name = file.strip_suffix(&format!(".{EXT}"))?.to_owned();
+                if name.starts_with('.') || !e.path().is_file() {
+                    return None;
+                }
+                let modified = modified_ms(&e.path());
+                let size = self.open(&name).ok().and_then(|(_, mut zip)| read_entry(&mut zip, "stack.xml", MAX_STACK).ok()).and_then(|s| size_of(&String::from_utf8_lossy(&s)));
+                Some((modified, json!({ "name": name, "modified": modified, "width": size.map(|s| s.0), "height": size.map(|s| s.1) })))
+            })
+            .collect();
+        list.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1["name"].as_str().cmp(&b.1["name"].as_str())));
+        Ok(Value::Array(list.into_iter().map(|(_, v)| v).collect()))
+    }
+
+    /// A name for a new picture: `name`, or `name 2` and so on when that is taken.
+    pub fn fresh_name(&self, name: &str) -> String {
+        let base = file_name_for(if name.trim().is_empty() { "Untitled picture" } else { name });
+        let base = base.trim_start_matches('.').to_owned();
+        let mut chosen = base.clone();
+        let mut n = 2;
+        while self.root.join(format!("{chosen}.{EXT}")).exists() {
+            chosen = format!("{base} {n}");
+            n += 1;
+        }
+        chosen
+    }
+
+    /// The picture's layers, top first, each with its PNG as base64.
+    pub fn read(&self, name: &str) -> Res<Value> {
+        let (path, mut zip) = self.open(name)?;
+        let stack = String::from_utf8_lossy(&read_entry(&mut zip, "stack.xml", MAX_STACK)?).into_owned();
+        let (w, h) = size_of(&stack).ok_or("this picture has no size")?;
+        if w == 0 || h == 0 || w > MAX_SIDE || h > MAX_SIDE {
+            return Err("Paint opens pictures up to 8192 pixels a side".into());
+        }
+        let mut layers = Vec::new();
+        for l in tags(&stack, "layer").into_iter().take(MAX_LAYERS) {
+            let Some(src) = attr(&l, "src") else { continue };
+            let data = read_entry(&mut zip, src, MAX_FILE)?;
+            let blend = attr(&l, "composite-op").map_or("src-over", |op| op.trim_start_matches("svg:"));
+            let blend = BLENDS.iter().find(|b| **b == blend).copied().unwrap_or(if blend == "plus" { "lighter" } else { "src-over" });
+            layers.push(json!({
+                "name": attr(&l, "name").unwrap_or("Layer"),
+                "x": attr(&l, "x").and_then(|v| v.parse::<i64>().ok()).unwrap_or(0),
+                "y": attr(&l, "y").and_then(|v| v.parse::<i64>().ok()).unwrap_or(0),
+                "opacity": attr(&l, "opacity").and_then(|v| v.parse::<f64>().ok()).unwrap_or(1.0).clamp(0.0, 1.0),
+                "visible": attr(&l, "visibility") != Some("hidden"),
+                "locked": attr(&l, "edit-locked") == Some("true"),
+                "blend": blend,
+                "data": base64_encode(&data),
+            }));
+        }
+        Ok(json!({ "ok": true, "name": name.trim(), "width": w, "height": h, "modified": modified_ms(&path), "layers": layers }))
+    }
+
+    /// The picture's thumbnail (`Thumbnails/thumbnail.png`), as base64.
+    pub fn thumbnail(&self, name: &str) -> Res<Value> {
+        let (_, mut zip) = self.open(name)?;
+        let data = read_entry(&mut zip, "Thumbnails/thumbnail.png", 4 * 1024 * 1024).or_else(|_| read_entry(&mut zip, "mergedimage.png", MAX_FILE))?;
+        Ok(json!({ "ok": true, "data": base64_encode(&data) }))
+    }
+
+    /// Keeps the picture `doc` (`{ width, height, layers: [{ name, x, y, opacity, visible, locked, blend, data }],
+    /// merged, thumbnail }`, layers top first, PNGs as base64) as `name`. `base` is when the window read it: a file
+    /// changed since then is not written over. Written beside and then moved into place, so a picture is never half
+    /// written.
+    pub fn save(&self, name: &str, doc: &Value, base: Option<u64>) -> Res<Value> {
+        let path = self.file(name)?;
+        if let Some(base) = base
+            && path.exists()
+            && modified_ms(&path) != base
+        {
+            return Err("changed elsewhere".into());
+        }
+        let (Some(w), Some(h)) = (doc["width"].as_u64(), doc["height"].as_u64()) else { return Err("a picture needs its size".into()) };
+        if w == 0 || h == 0 || w > MAX_SIDE || h > MAX_SIDE {
+            return Err("Paint keeps pictures up to 8192 pixels a side".into());
+        }
+        let layers = doc["layers"].as_array().ok_or("a picture needs its layers")?;
+        if layers.is_empty() || layers.len() > MAX_LAYERS {
+            return Err("a picture has 1 to 100 layers".into());
+        }
+        fs::create_dir_all(&self.root).map_err(|e| e.to_string())?;
+        let part = path.with_extension("ora.part");
+        let written = (|| -> Res<()> {
+            let file = fs::File::create(&part).map_err(|e| e.to_string())?;
+            let mut zip = zip::ZipWriter::new(file);
+            let stored = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+            let deflated = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+            let z = |e: zip::result::ZipError| e.to_string();
+            zip.start_file("mimetype", stored).map_err(z)?;
+            zip.write_all(MIMETYPE.as_bytes()).map_err(|e| e.to_string())?;
+            let mut stack = format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<image version=\"0.0.6\" w=\"{w}\" h=\"{h}\" xres=\"72\" yres=\"72\">\n <stack>\n");
+            for (i, l) in layers.iter().enumerate() {
+                let data = base64_decode(l["data"].as_str().ok_or("a layer has no picture")?)?;
+                if !data.starts_with(b"\x89PNG") {
+                    return Err("a layer's picture is not a PNG".into());
+                }
+                let src = format!("data/layer{i}.png");
+                // PNGs are compressed already.
+                zip.start_file(&src, stored).map_err(z)?;
+                zip.write_all(&data).map_err(|e| e.to_string())?;
+                let blend = l["blend"].as_str().filter(|b| BLENDS.contains(b) || *b == "lighter").unwrap_or("src-over");
+                let op = if blend == "lighter" { "svg:plus".to_owned() } else { format!("svg:{blend}") };
+                stack.push_str(&format!(
+                    "  <layer name=\"{}\" src=\"{src}\" x=\"{}\" y=\"{}\" opacity=\"{:.3}\" visibility=\"{}\" composite-op=\"{op}\"{} />\n",
+                    escape(&l["name"].as_str().unwrap_or("Layer").chars().take(120).collect::<String>()),
+                    l["x"].as_i64().unwrap_or(0),
+                    l["y"].as_i64().unwrap_or(0),
+                    l["opacity"].as_f64().unwrap_or(1.0).clamp(0.0, 1.0),
+                    if l["visible"].as_bool() == Some(false) { "hidden" } else { "visible" },
+                    if l["locked"].as_bool() == Some(true) { " edit-locked=\"true\"" } else { "" },
+                ));
+            }
+            stack.push_str(" </stack>\n</image>\n");
+            zip.start_file("stack.xml", deflated).map_err(z)?;
+            zip.write_all(stack.as_bytes()).map_err(|e| e.to_string())?;
+            for (key, file) in [("merged", "mergedimage.png"), ("thumbnail", "Thumbnails/thumbnail.png")] {
+                if let Some(data) = doc[key].as_str() {
+                    zip.start_file(file, stored).map_err(z)?;
+                    zip.write_all(&base64_decode(data)?).map_err(|e| e.to_string())?;
+                }
+            }
+            zip.finish().map_err(z)?;
+            Ok(())
+        })();
+        if let Err(e) = written {
+            let _ = fs::remove_file(&part);
+            return Err(e);
+        }
+        fs::rename(&part, &path).map_err(|e| e.to_string())?;
+        Ok(json!({ "ok": true, "name": name.trim(), "path": format!("{}.{EXT}", name.trim()), "modified": modified_ms(&path) }))
+    }
+
+    pub fn rename(&self, name: &str, to: &str) -> Res<Value> {
+        let from = self.file(name)?;
+        if !from.is_file() {
+            return Err("that picture is not there".into());
+        }
+        let to = file_name_for(to);
+        let target = self.file(&to)?;
+        if target.exists() && !to.eq_ignore_ascii_case(name.trim()) {
+            return Err("there is a picture with that name".into());
+        }
+        fs::rename(&from, &target).map_err(|e| e.to_string())?;
+        Ok(json!({ "ok": true, "name": to }))
+    }
+
+    /// Moves the picture to `paint/.deleted/`, where it waits; never deleted for good from here.
+    pub fn delete(&self, name: &str) -> Res<Value> {
+        let from = self.file(name)?;
+        if !from.is_file() {
+            return Err("that picture is not there".into());
+        }
+        let bin = self.root.join(DELETED);
+        fs::create_dir_all(&bin).map_err(|e| e.to_string())?;
+        let mut target = bin.join(format!("{}.{EXT}", name.trim()));
+        let mut n = 2;
+        while target.exists() {
+            target = bin.join(format!("{} {n}.{EXT}", name.trim()));
+            n += 1;
+        }
+        fs::rename(&from, &target).map_err(|e| e.to_string())?;
+        Ok(json!({ "ok": true }))
+    }
+
+    /// Puts back the picture deleted last under `name` (Undo after Delete).
+    pub fn recover(&self, name: &str) -> Res<Value> {
+        let back = self.file(name)?;
+        let kept = self.root.join(DELETED).join(format!("{}.{EXT}", name.trim()));
+        if !kept.is_file() {
+            return Err("that picture is not in the deleted pictures".into());
+        }
+        let chosen = if back.exists() { self.fresh_name(name) } else { name.trim().to_owned() };
+        fs::rename(&kept, self.file(&chosen)?).map_err(|e| e.to_string())?;
+        Ok(json!({ "ok": true, "name": chosen }))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const PNG: &[u8] = b"\x89PNG\r\n\x1a\n not really the rest of one";
+
+    fn doc(layers: &[(&str, &str, bool)]) -> Value {
+        json!({
+            "width": 64, "height": 48,
+            "layers": layers.iter().map(|(n, b, v)| json!({ "name": n, "blend": b, "visible": v, "opacity": 0.5, "x": 0, "y": 0, "data": base64_encode(PNG) })).collect::<Vec<_>>(),
+            "merged": base64_encode(PNG), "thumbnail": base64_encode(PNG),
+        })
+    }
+
+    #[test]
+    fn a_picture_is_kept_as_openraster_and_read_back() {
+        let dir = tempfile::tempdir().unwrap();
+        let paint = Paint::new(dir.path());
+        assert_eq!(paint.list().unwrap(), json!([]));
+        let name = paint.fresh_name("Sketch <1>");
+        assert_eq!(name, "Sketch 1");
+        let saved = paint.save(&name, &doc(&[("Ink & line", "multiply", true), ("Paper", "src-over", false)]), None).unwrap();
+        let file = dir.path().join("paint/Sketch 1.ora");
+        // OpenRaster: the mimetype first and stored, so other apps know the file by its first bytes.
+        let bytes = fs::read(&file).unwrap();
+        assert_eq!(&bytes[30..38], b"mimetype");
+        assert_eq!(&bytes[38..54], MIMETYPE.as_bytes());
+        let back = paint.read(&name).unwrap();
+        assert_eq!((back["width"].as_u64(), back["height"].as_u64()), (Some(64), Some(48)));
+        assert_eq!(back["layers"][0]["name"], "Ink & line");
+        assert_eq!(back["layers"][0]["blend"], "multiply");
+        assert_eq!(back["layers"][1]["visible"], false);
+        assert_eq!(back["layers"][0]["opacity"], 0.5);
+        assert_eq!(base64_decode(back["layers"][0]["data"].as_str().unwrap()).unwrap(), PNG);
+        assert_eq!(paint.list().unwrap()[0]["width"], 64);
+        assert_eq!(base64_decode(paint.thumbnail(&name).unwrap()["data"].as_str().unwrap()).unwrap(), PNG);
+        // A file changed since it was read is not written over.
+        assert_eq!(paint.save(&name, &doc(&[("A", "src-over", true)]), Some(saved["modified"].as_u64().unwrap() + 5)).unwrap_err(), "changed elsewhere");
+        assert!(paint.save("../x", &doc(&[("A", "src-over", true)]), None).is_err());
+        assert!(paint.save("x", &json!({ "width": 9000, "height": 10, "layers": [] }), None).is_err());
+        assert_eq!(paint.fresh_name("Sketch 1"), "Sketch 1 2");
+        // Renamed, deleted to the bin and put back.
+        assert_eq!(paint.rename(&name, "Final").unwrap()["name"], "Final");
+        paint.delete("Final").unwrap();
+        assert!(!dir.path().join("paint/Final.ora").exists());
+        assert_eq!(paint.list().unwrap(), json!([]));
+        assert_eq!(paint.recover("Final").unwrap()["name"], "Final");
+        assert!(paint.read("Final").is_ok());
+    }
+
+    #[test]
+    fn stack_xml_from_other_apps_is_read() {
+        let xml = r#"<image w="10" h="20"><stack><layer name="a &amp; b" src="data/1.png" composite-op="svg:plus" visibility='hidden'/><layers/><layer src="data/2.png"/></stack></image>"#;
+        assert_eq!(size_of(xml), Some((10, 20)));
+        let layers = tags(xml, "layer");
+        assert_eq!(layers.len(), 2);
+        assert_eq!(attr(&layers[0], "name"), Some("a & b"));
+        assert_eq!(attr(&layers[0], "visibility"), Some("hidden"));
+        assert_eq!(attr(&layers[1], "src"), Some("data/2.png"));
+    }
+}

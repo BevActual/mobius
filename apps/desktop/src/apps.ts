@@ -1,4 +1,4 @@
-export type AppId = 'browser' | 'agent' | 'code' | 'design' | 'photo' | 'studio' | 'video' | 'skills' | 'docs' | 'sheets' | 'slides' | 'mail' | 'notes' | 'canvas' | 'research' | 'reader' | 'database' | 'terminal' | 'tasks' | 'calendar' | 'files' | 'wiki' | 'projects' | 'views' | 'messages';
+export type AppId = 'browser' | 'agent' | 'code' | 'design' | 'photo' | 'paint' | 'studio' | 'video' | 'skills' | 'docs' | 'sheets' | 'slides' | 'mail' | 'notes' | 'canvas' | 'research' | 'reader' | 'database' | 'terminal' | 'tasks' | 'calendar' | 'files' | 'wiki' | 'projects' | 'views' | 'messages';
 
 /** What an app is for. The hub groups apps this way, so however many there are, they read as a few clear groups. */
 export type AppGroup = 'Assistant' | 'Browse and find' | 'Write and plan' | 'Create' | 'Review';
@@ -26,6 +26,7 @@ export const APPS: readonly AppInfo[] = [
   { id: 'reader', name: 'Reader', available: true, group: 'Browse and find', modeOf: 'browser', also: 'Read later Reading list Articles' },
   { id: 'design', name: 'Design', available: true, group: 'Create' },
   { id: 'photo', name: 'Photo', available: true, group: 'Create' },
+  { id: 'paint', name: 'Paint', available: true, group: 'Create', also: 'Draw Drawing Painting Sketch Brushes Layers Pixels Retouch Photoshop Procreate' },
   { id: 'studio', name: 'Music', available: true, group: 'Create', also: 'Studio songs' },
   { id: 'video', name: 'Video', available: true, group: 'Create' },
   { id: 'code', name: 'Code', available: true, group: 'Create' },
