@@ -388,6 +388,8 @@ pub struct Bridge {
     languages: crate::code_lsp::Languages,
     /// Each Code project's debugging session (code_debug.rs).
     debugger: crate::code_debug::Debugger,
+    /// The person's own language servers and debuggers (code_tools.rs).
+    code_tools: Arc<crate::code_tools::Tools>,
     /// The test command of each Code project, which only the person sets.
     code_tests: crate::code_tests::TestCommands,
     /// Code's preview servers: a project's folder on this computer only (code_preview.rs).
@@ -543,6 +545,7 @@ impl Bridge {
             &data_dir,
             Arc::new(SyncHost { data_dir: data_dir.clone(), drives: drives.clone(), contact_accounts: contact_accounts.clone(), turn_history: turn_history.clone(), emit: emit.clone(), changed_outside }),
         );
+        let code_tools = Arc::new(crate::code_tools::Tools::new(data_dir.join("code-tools.json")));
         let bridge = Bridge {
             mcp_server,
             chatgpt,
@@ -632,8 +635,9 @@ impl Bridge {
             sheets: mobius_workspace::sheets::Sheets::new(data_dir.join("workspace"), data_dir.join("checkpoints")),
             code: mobius_workspace::code::Code::new(data_dir.join("workspace")),
             processes: crate::code_processes::Processes::default(),
-            languages: crate::code_lsp::Languages::new(Arc::clone(&emit)),
-            debugger: crate::code_debug::Debugger::new(Arc::clone(&emit)),
+            languages: crate::code_lsp::Languages::new(Arc::clone(&emit), Arc::clone(&code_tools)),
+            debugger: crate::code_debug::Debugger::new(Arc::clone(&emit), Arc::clone(&code_tools)),
+            code_tools,
             code_tests: crate::code_tests::TestCommands::new(data_dir.join("code-tests.json")),
             code_previews: crate::code_preview::Previews::default(),
             tasks: {
@@ -4232,6 +4236,22 @@ impl Bridge {
             },
             "debugEvaluate" => match (text(0), text(1)) {
                 (Some(p), Some(expression)) => Ok(self.debugger.evaluate(p, expression, args.get(2).and_then(Value::as_i64))),
+                _ => Err(need()),
+            },
+            // The person's own language servers and debuggers (code_tools.rs), and the built-in ones as found here.
+            "tools" => {
+                let dir = text(0).and_then(|p| code.project_dir(p).ok()).map_or_else(|| self.data_dir.join("workspace"), |d| d);
+                Ok(crate::code_tools::overview(&dir, &self.code_tools))
+            }
+            "addTool" => args.first().ok_or_else(need).and_then(|t| self.code_tools.add(t)).map(|tool| {
+                self.languages.tools_changed();
+                json!({ "ok": true, "tool": tool })
+            }),
+            "removeTool" => match (text(0), text(1)) {
+                (Some(kind), Some(name)) => self.code_tools.remove(kind, name).map(|()| {
+                    self.languages.tools_changed();
+                    json!({ "ok": true })
+                }),
                 _ => Err(need()),
             },
             "debugState" => text(0).ok_or_else(need).map(|p| self.debugger.state(p)),

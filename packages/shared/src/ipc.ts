@@ -332,6 +332,13 @@ export type CodeDebugEvent = { project: string } & (
   | { kind: 'ended'; exitCode: number | null }
 );
 export type CodeDebugStep = 'continue' | 'next' | 'stepIn' | 'stepOut' | 'pause';
+/** A built-in language tool, as found on this computer (`found` names the program, or null with what to install). */
+export interface CodeToolRow { name: string; endings: string; uses: string; found: string | null; install: string }
+/** A language server or debugger the person added for some file endings. */
+export interface CodeOwnTool { kind: 'server' | 'debugger'; name: string; endings: string; command: string; languageId?: string | null; launch?: unknown; found: boolean }
+export interface CodeTools { servers: CodeToolRow[]; debuggers: CodeToolRow[]; own: CodeOwnTool[] }
+/** A tool being added: endings as typed (".go .mod"), the command as typed, launch settings as JSON text. */
+export interface CodeToolDraft { kind: 'server' | 'debugger'; name: string; extensions: string; command: string; languageId?: string; launch?: string }
 export interface CodeSearchResult { files: { path: string; matches: { line: number; start: number; end: number; text: string }[] }[]; count: number; limited: boolean }
 export interface CodeChanged { project: string | null; path: string | null; by: 'person' | 'assistant' | 'another app' | 'undo' }
 /** A problem a language server found, at lines and UTF-16 columns (as JavaScript counts them). */
@@ -1348,6 +1355,10 @@ export interface MobiusBridge {
     debugState?(project: string): Promise<{ running: false } | { running: true; adapter: string; stopped: CodeDebugStop | null }>;
     debugStop?(project: string): Promise<{ ok: true }>;
     onDebug?(listener: (event: CodeDebugEvent) => void): () => void;
+    /** The language servers and debuggers Code uses, and the person's own (`code-tools.json` on this computer). */
+    tools?(project: string | null): Promise<CodeTools | NotesFailure>;
+    addTool?(tool: CodeToolDraft): Promise<{ ok: true } | NotesFailure>;
+    removeTool?(kind: 'server' | 'debugger', name: string): Promise<{ ok: true } | NotesFailure>;
     /** Merges a branch into the current one; with conflicts the merge stays open (`conflicts` files) to settle. */
     merge?(project: string, branch: string): Promise<{ ok: true; conflicts: number } | NotesFailure>;
     /** Finishes the merge (or rebase, cherry-pick) once nothing is in conflict, or gives it up. */
