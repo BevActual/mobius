@@ -7,7 +7,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type DragE
 import { KEPT_EVENT, keepTurn, keptTurns, turnId } from './ReviewStrip';
 import { readBefore } from './readBefore';
 import {
-  AMOUNT_GROUPS, AMOUNT_NAMES, ONE_WAY, FILTERS, FILTER_ID, MAX_SPOTS, applyEdits, averageAround, clipping, neutralBalance, autoAmounts, blankAdjustment, coverScale, describePixels, editsPathFor, filterOf, lookOf, withLook, fromSource, heal, histogram, isPlain, parseEdits, pickSource, plainGeometry, toSource, turnedSize, unedited, withFilter,
+  LENS_SLIDERS, correctLens, isPlainLens, plainLens, type Lens, MAX_SNAPSHOTS, changeSnapshot, sameLook, takeSnapshot, withSnapshot, AMOUNT_GROUPS, AMOUNT_NAMES, ONE_WAY, FILTERS, FILTER_ID, MAX_SPOTS, applyEdits, averageAround, clipping, neutralBalance, autoAmounts, blankAdjustment, coverScale, describePixels, editsPathFor, filterOf, lookOf, withLook, fromSource, heal, histogram, isPlain, parseEdits, pickSource, plainGeometry, toSource, turnedSize, unedited, withFilter,
   MAX_KEYWORDS, MAX_NAME, cleanName, mergeFaces, namesIn, type Face, typedKeywords, withMarks, COPY_PARTS, copyEdits, copiedWords, type CopiedEdits, type CopyPart,
   type Adjustment, type AreaKind, type Stroke, BLENDS, BLEND_NAMES, MAX_IMAGES, newPlaced, placeableFile, placedSize, type Blend, type Placed, BANDS, BAND_NAMES, withBand, type Band, CHANNELS, CHANNEL_NAMES, MAX_CURVE_POINTS, curveAt, straightCurve, withCurve, ZONES, ZONE_NAMES, type Zone, type ZoneTint, type Channel, type CurvePoints, MAX_POINTS, MAX_STROKES, brushMask, gridMask, isFound, toGrid, skyMask, base64ToBytes, type MaskGrid, FILL_MAX, fillFileName, fillLayer, fillMasks, keepMasked, type FilterId, type Geometry, type PhotoEdits, type Spot,
 } from './photo-edit';
@@ -372,7 +372,7 @@ function render(img: HTMLImageElement, max: number, edits: PhotoEdits | null, un
   ctx.scale(g.flip ? -s : s, s);
   ctx.rotate((-g.turns * Math.PI) / 2);
   const iw = img.naturalWidth * scale, ih = img.naturalHeight * scale;
-  ctx.drawImage(retouched(img, iw, ih, edits?.retouch), -iw / 2, -ih / 2, iw, ih);
+  ctx.drawImage(lensed(retouched(img, iw, ih, edits?.retouch), iw, ih, edits?.lens), -iw / 2, -ih / 2, iw, ih);
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   if (edits && edits.adjustments.length > 0) {
     const data = ctx.getImageData(0, 0, c.width, c.height);
@@ -461,8 +461,23 @@ function retouched(img: HTMLImageElement, width: number, height: number, spots: 
   return c;
 }
 
-/** How many edits the photo has: its adjustments, and its spots and its crop as one each. */
-const editCount = (e: PhotoEdits) => e.adjustments.length + (e.images?.length ?? 0) + (e.retouch?.length ? 1 : 0) + (isPlain(e.geometry) ? 0 : 1);
+/** The picture (`width` × `height`) with its lens corrections made, or as it was when it has none. */
+function lensed(pic: CanvasImageSource, width: number, height: number, lens: Lens | undefined): CanvasImageSource {
+  if (isPlainLens(lens)) return pic;
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(width));
+  c.height = Math.max(1, Math.round(height));
+  const ctx = c.getContext('2d', { willReadFrequently: true })!;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(pic, 0, 0, c.width, c.height);
+  const data = ctx.getImageData(0, 0, c.width, c.height);
+  data.data.set(correctLens(data.data, c.width, c.height, lens!));
+  ctx.putImageData(data, 0, 0);
+  return c;
+}
+
+/** How many edits the photo has: its adjustments, and its spots, its crop and its lens corrections as one each. */
+const editCount = (e: PhotoEdits) => e.adjustments.length + (e.images?.length ?? 0) + (e.retouch?.length ? 1 : 0) + (isPlain(e.geometry) ? 0 : 1) + (isPlainLens(e.lens) ? 0 : 1);
 
 /** The picture's size in pixels as it will export: turned and cropped. */
 function shownSize(img: HTMLImageElement, g: Geometry): string {
@@ -957,6 +972,10 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
     return next;
   });
   const { open, edits } = photos;
+  // The snapshot whose name is being typed in Snapshots (a new one at once, as Lightroom asks for its name).
+  const [naming, setNaming] = useState<number | null>(null);
+  useEffect(() => setNaming(null), [open?.path]);
+  const snapshot = () => { if ((edits.snapshots?.length ?? 0) >= MAX_SNAPSHOTS) return; photos.change(takeSnapshot(edits, '', Date.now())); setNaming(edits.snapshots?.length ?? 0); showPanel('snapshots'); };
   const geometry = edits.geometry ?? plainGeometry();
   const albumName = open?.path.split('/')[0] ?? '';
   // The pictures placed over this photo, read from its album as they are added.
@@ -1381,6 +1400,9 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
   const discardFill = async () => { if (fillMade) { const made = fillMade; setFillMade(null); await dropFill(made, edits); } };
   const anotherFill = async () => { if (!fillMade) return; const made = fillMade; setFillMade(null); await runFill(await dropFill(made, edits)); };
   const setGeometry = (next: Geometry, tag = '') => photos.change({ ...edits, geometry: isPlain(next) ? undefined : next }, tag);
+  // Lens corrections and transform, kept beside the geometry (none when they change nothing).
+  const lens = edits.lens ?? plainLens();
+  const setLens = (key: keyof Lens, v: number) => { const next = { ...lens, [key]: v }; photos.change({ ...edits, lens: isPlainLens(next) ? undefined : next }, `slider:lens-${key}`); };
   const rotate = () => setGeometry({ ...geometry, turns: ((geometry.turns + 1) % 4) as Geometry['turns'], crop: turnedCrop(geometry.crop) });
   const add = () => {
     const used = new Set(edits.adjustments.map((a) => a.id));
@@ -1447,7 +1469,7 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
   const copyNow = (parts: CopyPart[]) => { if (parts.length) photos.setCopied(copyEdits(edits, parts)); };
   const pasteNow = () => { if (open && photos.copied) void photos.paste(open.path, photos.copied); };
   // Revert takes off every edit; the photo's stars and flag stay, as they never changed the picture.
-  const revert = () => { photos.change(withMarks({ version: 1, adjustments: [] }, { rating: edits.rating, flag: edits.flag, keywords: edits.keywords, people: edits.people ?? null })); photos.setSelected(null); };
+  const revert = () => { photos.change(withMarks({ version: 1, adjustments: [], ...(edits.snapshots ? { snapshots: edits.snapshots } : {}) }, { rating: edits.rating, flag: edits.flag, keywords: edits.keywords, people: edits.people ?? null })); photos.setSelected(null); };
   const [exportSettings, setExportSettings] = useExportSettings();
   const exportIt = async () => {
     if (!img) return;
@@ -1559,7 +1581,7 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
   return (
     <section className="photo-page photo-view" aria-label="Photo" onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
       {/* The photo's controls, in the window's toolbar after its name: where it sits, how it is edited, and what to do. */}
-      {open && <AppMenu label="Photo" entries={[{ label: 'Make a copy', keys: "Ctrl+'", run: () => void photos.duplicatePhoto(open.path) }]} />}
+      {open && <AppMenu label="Photo" entries={[{ label: 'Make a copy', keys: "Ctrl+'", run: () => void photos.duplicatePhoto(open.path) }, { label: 'Take a snapshot', disabled: (edits.snapshots?.length ?? 0) >= MAX_SNAPSHOTS, run: snapshot }]} />}
       <ToolbarControls label="Photo">
         {/* Each control on its own, so a short toolbar moves the least used into the ⋯ menu: the edit switch always stays. */}
         <ToolbarItem priority="low" menu={[{ label: `Back to ${backTo ?? 'the album'}`, keys: 'Esc', run: back }]}>
@@ -1972,6 +1994,18 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
                 </div>
                 <Slider label="Straighten" min={-45} max={45} step={0.5} value={geometry.straighten} onChange={(v) => setGeometry({ ...geometry, straighten: v }, 'slider:straighten')} />
               </fieldset>
+              {/* Lightroom's Lens Corrections (Manual) and Transform: on the whole photo, before it is turned and cropped. */}
+              <fieldset className="photo-group">
+                <legend>Lens corrections</legend>
+                {LENS_SLIDERS.filter((l) => l.key === 'distortion' || l.key === 'vignette' || (l.key === 'midpoint' && lens.vignette !== 0)).map((l) => <Slider key={l.key} label={l.name} min={l.min} max={l.max} value={lens[l.key]} onChange={(v) => setLens(l.key, v)} />)}
+              </fieldset>
+              <fieldset className="photo-group">
+                <legend>Transform</legend>
+                {LENS_SLIDERS.filter((l) => l.key === 'vertical' || l.key === 'horizontal').map((l) => <Slider key={l.key} label={l.name} min={l.min} max={l.max} value={lens[l.key]} onChange={(v) => setLens(l.key, v)} />)}
+                <div className="photo-row">
+                  <button type="button" className="photo-chip" disabled={isPlainLens(edits.lens)} title="Take away the lens corrections and transform" onClick={() => photos.change({ ...edits, lens: undefined })}>Reset lens</button>
+                </div>
+              </fieldset>
               <div className="photo-row">
                 <button type="button" className="photo-chip" disabled={isPlain(edits.geometry)} onClick={() => { setAspect('free'); setGeometry(plainGeometry()); }}>Reset</button>
                 <span className="spacer" />
@@ -1982,7 +2016,55 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
         </aside>
         </div>
         </PanelTab>
+        <PanelTab id="snapshots" name="Snapshots">
+          <div className="photo-page photo-dock"><Snapshots photos={photos} naming={naming} setNaming={setNaming} /></div>
+        </PanelTab>
       </div>
     </section>
+  );
+}
+
+/** When a snapshot was taken, in the person's own way of writing dates: "Dec 3, 6:53 PM". */
+const snapshotWhen = (at: number) => (at > 0 ? new Date(at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '');
+
+/**
+ * Snapshots, a tab of the inspector beside Adjust (Lightroom Classic's Snapshots panel): the photo's look kept under a
+ * name, kept in its edits. A click puts that look back as one change Undo takes back; the one the photo shows now is
+ * marked. `naming` is the snapshot whose name is being typed (a new one, at once).
+ */
+function Snapshots({ photos, naming, setNaming }: { photos: PhotosState; naming: number | null; setNaming: (i: number | null) => void }) {
+  const { edits } = photos;
+  const list = edits.snapshots ?? [];
+  const current = useMemo(() => list.findIndex((s) => sameLook(edits, s.look)), [edits]); // eslint-disable-line react-hooks/exhaustive-deps
+  const take = () => { photos.change(takeSnapshot(edits, '', Date.now())); setNaming(list.length); };
+  return (
+    <aside className="photo-panel photo-snapshots" aria-label="Snapshots">
+      <div className="photo-row">
+        <button type="button" className="photo-chip" disabled={list.length >= MAX_SNAPSHOTS} title={list.length >= MAX_SNAPSHOTS ? `A photo keeps ${MAX_SNAPSHOTS} snapshots` : 'Keep this look under a name, to come back to'} onClick={take}>Take a snapshot</button>
+      </div>
+      {list.length === 0 ? (
+        <p className="photo-hint">A snapshot keeps the photo's look as it is now. Try something else, then click the snapshot to come back to it.</p>
+      ) : (
+        <ul className="photo-snapshot-list" role="list" aria-label="Snapshots of this photo">
+          {list.map((s, i) => (
+            <li key={`${i}:${s.at}`} data-current={i === current || undefined}>
+              {naming === i ? (
+                <RenameField label="Snapshot name" value={s.name} onDone={(n) => { setNaming(null); if (n) photos.change(changeSnapshot(photos.edits, i, n)); }} />
+              ) : (
+                <button type="button" className="photo-snapshot" aria-current={i === current ? 'true' : undefined} title={i === current ? 'The photo looks like this now. Double-click to rename.' : 'Click to put this look back (Undo takes it away). Double-click to rename.'}
+                  onClick={() => { if (i !== current) photos.change(withSnapshot(edits, s), `snapshot:${Date.now()}`); }}
+                  onDoubleClick={() => setNaming(i)}
+                  onKeyDown={(e) => { if (e.key === 'F2') { e.preventDefault(); setNaming(i); } else if (e.key === 'Delete') { e.preventDefault(); photos.change(changeSnapshot(edits, i, null)); } }}
+                >
+                  <span className="photo-snapshot-name">{s.name}</span>
+                  <span className="photo-snapshot-when">{i === current ? 'Showing' : snapshotWhen(s.at)}</span>
+                </button>
+              )}
+              {naming !== i && <button type="button" className="photo-eye" aria-label={`Remove ${s.name}`} title={`Remove ${s.name} (the photo keeps its look)`} onClick={() => photos.change(changeSnapshot(edits, i, null))}><Icon d="M6 6l8 8M14 6l-8 8" /></button>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </aside>
   );
 }
