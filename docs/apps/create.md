@@ -130,6 +130,9 @@ Your pictures, with edits you can always take back.
   Crop, **R** rotates and **Enter** is Done.
 - Edits are kept beside each photo in a small file, so every change can be put back. **Export** writes a new file next
   to the photo.
+- **Photo › Edit in Paint** (**Ctrl+E**) opens the photo, as it shows with its edits, as a new picture in Paint for
+  layers, painting and retouching. There, **Paint › Save back to Photo** (**Ctrl+S**) keeps the result beside the photo
+  as `<name>-edit.png`; saving again writes over that file. The photo itself never changes.
 - **Fill** changes part of a photo with your [Images model](../guide/models-and-gateways.md#a-model-for-each-job)
   (GPT Image, or a picture model through OpenRouter): paint over the part, say what goes there (or leave it empty to
   take away what is there), and press **Fill**. The result is placed over the photo as a layer, dashed until you
@@ -206,6 +209,8 @@ library and for adjusting photos. The plan is in [docs/design/paint.md](../desig
   as Multiply or Screen.
 - The picture is saved by itself a moment after each change; the foot of the page says **Saved**. **Paint › Export as
   PNG** (or JPEG) **to Photo** flattens the picture and puts it in Photo's **Paint** album.
+- A picture opened from Photo says so along the foot (**From** the photo's name), and **Save back to Photo**
+  (**Ctrl+S**) keeps it beside that photo.
 
 ## Music
 

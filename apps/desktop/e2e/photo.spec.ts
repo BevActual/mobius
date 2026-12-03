@@ -978,3 +978,26 @@ test('a slideshow plays the album with its edits, pauses on Space, steps with th
   // Escape ended only the slideshow: the album is still there.
   await expect(grid).toBeVisible();
 });
+
+test('Edit in Paint opens the photo as a Paint picture, and Save back keeps it beside the photo', async () => {
+  await start();
+  await shell().getByRole('img', { name: 'The photo with edits' }).click();
+  await shell().keyboard.press('Control+e');
+  const screen = shell().getByRole('img', { name: 'coastline, 4 × 4' });
+  await expect(screen).toBeVisible({ timeout: 10_000 });
+  await expect(shell().getByText('From coastline.png')).toBeVisible();
+  const paintFile = path.join(userData, 'workspace', 'paint', 'coastline.ora');
+  await expect.poll(() => fs.existsSync(paintFile)).toBe(true);
+  // Saved back: a PNG beside the photo, which never changes; saved again, the same file is written over.
+  await shell().keyboard.press('Control+s');
+  const edit = path.join(album(), 'coastline-edit.png');
+  await expect(shell().getByText('Saved to Photo as Lisbon/coastline-edit.png')).toBeVisible({ timeout: 8000 });
+  expect(fs.existsSync(edit)).toBe(true);
+  expect(fs.readFileSync(edit).subarray(0, 4).toString('latin1')).toBe('\x89PNG');
+  expect(fs.readFileSync(path.join(album(), 'coastline.png'))).toEqual(PNG);
+  await shell().keyboard.press('Control+s');
+  await shell().keyboard.press('Control+s');
+  await expect.poll(() => fs.statSync(edit).mtimeMs > 0).toBe(true);
+  await shell().waitForTimeout(1500);
+  expect(fs.readdirSync(album()).filter((f) => f.startsWith('coastline-edit'))).toEqual(['coastline-edit.png']);
+});

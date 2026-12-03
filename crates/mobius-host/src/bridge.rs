@@ -4073,6 +4073,13 @@ impl Bridge {
                 }
                 _ => Err("a name and a picture are needed".to_owned()),
             },
+            // Edit in Paint: the picture flattened, kept beside the photo it came from (over the one saved before).
+            "saveBack" => match (text(0), text(2)) {
+                (Some(source), Some(data)) => self.photos.save_paint_edit(source, text(1), data).inspect(|v| {
+                    (self.emit)("mobius:photos-changed", json!({ "path": v.get("path"), "by": "person" }));
+                }),
+                _ => Err("a photo and a picture are needed".to_owned()),
+            },
             _ => return json!({ "ok": false, "message": "unknown" }),
         };
         match result {

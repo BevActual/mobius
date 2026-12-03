@@ -35,11 +35,12 @@ const fresh = (name: string) => { let chosen = name.trim() || 'Untitled picture'
 export const PREVIEW_PAINT: Record<string, (...args: never[]) => unknown> = {
   'paint.list': () => { sample(); return [...PICTURES].sort((a, b) => b[1].modified - a[1].modified).map(([name, p]) => ({ name, modified: p.modified, width: p.doc.width, height: p.doc.height })); },
   'paint.freshName': ((name: string) => ({ name: fresh(name) })) as never,
-  'paint.read': ((name: string) => { sample(); const p = PICTURES.get(name); return p ? { name, width: p.doc.width, height: p.doc.height, modified: p.modified, layers: p.doc.layers } : { ok: false, message: 'that picture is not there' }; }) as never,
+  'paint.read': ((name: string) => { sample(); const p = PICTURES.get(name); return p ? { name, width: p.doc.width, height: p.doc.height, modified: p.modified, layers: p.doc.layers, ...(p.doc.source ? { source: p.doc.source } : {}), ...(p.doc.savedTo ? { savedTo: p.doc.savedTo } : {}) } : { ok: false, message: 'that picture is not there' }; }) as never,
   'paint.thumbnail': ((name: string) => { const p = PICTURES.get(name); return p ? { data: p.doc.thumbnail ?? p.doc.merged ?? p.doc.layers[p.doc.layers.length - 1]!.data } : { ok: false, message: 'that picture is not there' }; }) as never,
   'paint.save': ((name: string, doc: PaintDoc) => { const modified = Date.now(); PICTURES.set(name, { doc, modified }); return { name, modified }; }) as never,
   'paint.rename': ((name: string, to: string) => { const p = PICTURES.get(name); if (!p) return { ok: false, message: 'that picture is not there' }; PICTURES.delete(name); PICTURES.set(to, p); return { name: to }; }) as never,
   'paint.delete': ((name: string) => { PICTURES.delete(name); return { ok: true }; }) as never,
   'paint.recover': ((name: string) => ({ ok: false, message: `${name} cannot come back in the preview` })) as never,
   'paint.export': ((file: string) => ({ path: `Paint/${file}` })) as never,
+  'paint.saveBack': ((source: string, previous: string | null) => ({ path: previous ?? source.replace(/(\.[^./]+)?$/, '-edit.png') })) as never,
 };
