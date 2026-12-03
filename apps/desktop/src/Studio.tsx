@@ -56,7 +56,7 @@ import { useChainMeters } from './StudioChainMeters';
 import { copyAb, settingsOf, switchAb } from './studio-ab';
 import { applyEffectPreset, applyInstrumentPreset, effectDevice, FX_PRESETS, instrumentDevice, instrumentPresets, instrumentSettings } from './studio-presets';
 import { PresetPicker } from './StudioPresets';
-import { AppSidebar, Button, Confirm, PadGrid, StepGrid, DeviceChain, DeviceFrame, Knob, EqGraph, EnvelopeGraph, FilterGraph, IconButton, Menu, NumberField, Segmented, Swatches, Switch, PanelLayout, PanelTab, ParamCell, Readout, ParamGrid, Select, SidebarRow, SidebarSearch, SidebarSection, Slider, TapTempo, TOOL_ICONS, ToolbarControls, ToolbarItem, Transport, UndoToast, useKeyboardClaim, AutomationLane, ViewSwitch, InfoCorner, type Moved, type MenuEntry, type PanelSpec, type DeviceEdit } from './ui';
+import { AppSidebar, Button, Confirm, PadGrid, StepGrid, DeviceChain, DeviceFrame, Knob, EqGraph, EnvelopeGraph, FilterGraph, IconButton, Menu, NumberField, Segmented, Swatches, Switch, PanelLayout, PanelTab, ParamCell, Readout, ParamGrid, Select, SidebarRow, SidebarSearch, SidebarSection, Slider, TapTempo, TOOL_ICONS, ToolbarControls, ToolbarItem, Transport, UndoToast, useKeyboardClaim, AutomationLane, ViewSwitch, InfoCorner, MOVED_WORDS, type Moved, type MenuEntry, type PanelSpec, type DeviceEdit } from './ui';
 import { SideNew } from './SideNew';
 import { draggedPlugin, isInstrument, PLUGIN_DRAG, dropPluginInstrument, freshPluginId, instrumentKey, newPluginEffect, newPluginInstrument, PluginBlock, PluginBody, pluginEffects, putPluginInstrument, type FoundPlugin, usePluginList, usePlugins } from './StudioPlugin';
 import { statusText } from './notes-state';
@@ -1149,14 +1149,17 @@ export function StudioDevice({ track, tempo = 120, onNotesInOrder, onTrack, onOp
   const setElectric = (patch: Partial<ElectricSound>, tag: string) => onTrack((t) => { if (t.instrument !== 'electric') return; t.electric = { ...ELECTRIC_DEFAULTS, ...t.electric, ...patch }; }, `electric:${tag}`);
   const waved = own ? wavetableOf(own) : null;
   const built = own && own.instrument === 'device' ? own.device ?? null : null;
-  const setWavetable = (patch: Partial<WavetableSound>, tag: string) => onTrack((t) => { if (t.instrument !== 'wavetable') return; t.wavetable = { ...WAVETABLE_DEFAULTS, ...t.wavetable, ...patch }; }, `wavetable:${tag}`);
+  const setWavetable = (patch: Partial<WavetableSound>, tag: string) => onTrack((t) => { if (t.instrument !== 'wavetable') return; t.wavetable = { ...WAVETABLE_DEFAULTS, ...t.wavetable, ...patch }; overrideFilter(t, patch); }, `wavetable:${tag}`);
   const waveKnob = ({ k, name, log, format }: WaveCell) => (
     <Knob key={k} label={name} value={waved![k]} min={WAVETABLE_RANGE[k].lo} max={WAVETABLE_RANGE[k].hi} step={WAVETABLE_RANGE[k].whole ? 1 : 0.01} scale={log ? 'log' : 'linear'} origin={k === 'envPosition' ? 0 : WAVETABLE_DEFAULTS[k]} reset={WAVETABLE_DEFAULTS[k]} format={format}
+      moved={k === 'cutoff' || k === 'resonance' ? moved.get(`synth:${k}`) : undefined}
       proposed={proposed?.has(`wavetable:${k}`)} onChange={(v) => setWavetable({ [k]: WAVETABLE_RANGE[k].whole ? Math.round(v) : v }, k)} />
   );
   const kit = own ? kitOf(own) : null;
-  const set = (k: keyof Sound, v: number) => onTrack((t) => { if (!isSynth(t.instrument)) return; t.sound = { ...(t.sound ?? SOUND_DEFAULTS[t.instrument]), [k]: v }; }, `sound:${k}`);
-  const setMany = (patch: Partial<Sound>, tag: string) => onTrack((t) => { if (!isSynth(t.instrument)) return; t.sound = { ...(t.sound ?? SOUND_DEFAULTS[t.instrument]), ...patch }; }, `sound:${tag}`);
+  // A hand on the filter overrides its automation until re-enabled (Live 12, 25.4), as on an effect.
+  const overrideFilter = (t: Track, patch: { cutoff?: number; resonance?: number }) => { if (patch.cutoff !== undefined) override(t, 'synth:cutoff'); if (patch.resonance !== undefined) override(t, 'synth:resonance'); };
+  const set = (k: keyof Sound, v: number) => onTrack((t) => { if (!isSynth(t.instrument)) return; t.sound = { ...(t.sound ?? SOUND_DEFAULTS[t.instrument]), [k]: v }; overrideFilter(t, { [k]: v }); }, `sound:${k}`);
+  const setMany = (patch: Partial<Sound>, tag: string) => onTrack((t) => { if (!isSynth(t.instrument)) return; t.sound = { ...(t.sound ?? SOUND_DEFAULTS[t.instrument]), ...patch }; overrideFilter(t, patch); }, `sound:${tag}`);
   // The chosen drum pad, by its pitch, and which of its parts shows.
   const [pad, setPad] = useState(36);
   const [padTab, setPadTab] = useState<'pad' | 'voice' | 'sample'>('pad');
@@ -1185,6 +1188,7 @@ export function StudioDevice({ track, tempo = 120, onNotesInOrder, onTrack, onOp
   const allFolded = foldable.length > 0 && foldable.every((d) => folded.has(d.key));
   // What moves each setting as the song plays: a ring on its control (Live 12's automation LED and modulation ring).
   const moved = useMemo(() => movedSettings(track), [track]);
+  const filterMoved = moved.get('synth:cutoff') ?? moved.get('synth:resonance');
   return (
     <div className="studio-device-view" style={{ '--tc': `var(--c-${track.color})` } as CSSProperties}>
     <DeviceOverview devices={listed} row={row} folded={allFolded}
@@ -1235,7 +1239,7 @@ export function StudioDevice({ track, tempo = 120, onNotesInOrder, onTrack, onOp
           {track.kind === 'sampler' && <SamplerSection track={track} songPath={songPath} tempo={tempo} onTrack={onTrack} onNotesInOrder={onNotesInOrder} />}
           {sound && base && SOUND_GROUPS.filter((g) => track.kind !== 'sampler' || g.name === 'Envelope').map((g) => (
             <section key={g.name} className="studio-dev-section studio-dev-col" data-graph={g.name === 'Filter' || g.name === 'Envelope' || undefined} aria-label={g.name}>
-              <h4 className="studio-dev-head">{g.name}</h4>
+              <h4 className="studio-dev-head">{g.name}{g.name === 'Filter' && filterMoved && <span className="ui-moved-dot" data-moved={filterMoved} role="img" aria-label={MOVED_WORDS[filterMoved]} title={MOVED_WORDS[filterMoved]} />}</h4>
               {g.name === 'Filter' && (
                 <FilterGraph label="Filter curve" value={{ cutoff: sound.cutoff, resonance: sound.resonance }}
                   proposed={proposed && { cutoff: proposed.has('sound:cutoff'), resonance: proposed.has('sound:resonance') }} reset={{ cutoff: base.cutoff, resonance: base.resonance }}

@@ -1,6 +1,6 @@
 // A track's automation in the Arrange view: which settings have a line, the lane's 0-to-1 points for one, and the
 // overrides a hand on a control makes (Ableton Live 12 manual, 25 "Automation and Editing Envelopes", 25.4 overriding).
-import { EFFECT_NAMES, EFFECT_PARAMS, returnName, type AutoPoint, type Effect, type EffectKind, type ReturnTrack, type Track, type Unlinked } from './song-format';
+import { EFFECT_NAMES, EFFECT_PARAMS, SOUND_DEFAULTS, SOUND_RANGE, WAVETABLE_DEFAULTS, WAVETABLE_RANGE, isSynth, returnName, type AutoPoint, type Effect, type EffectKind, type ReturnTrack, type Track, type Unlinked } from './song-format';
 
 /** A setting a track's lane can show: its engine name, its name in the window, its range and its own value now. */
 export interface AutoChoice { name: string; label: string; lo: number; hi: number; own: number; kind?: EffectKind; setting?: string }
@@ -33,6 +33,10 @@ export function autoChoices(track: Track, returns: readonly ReturnTrack[] = []):
     { name: 'pan', label: 'Pan', lo: -1, hi: 1, own: track.pan },
     ...returns.map((r, i) => ({ name: `send:${r.id}`, label: `Send ${returnName(r, i)}`, lo: 0, hi: 1, own: track.sends?.[r.id] ?? 0 })),
   ];
+  // The instrument's own filter (Live 12 lets automation and modulators reach an instrument's settings): a synth's or
+  // the wavetable's cutoff and resonance, as `synth:cutoff` (Hz) and `synth:resonance`.
+  const filter = track.kind === 'plugin' || track.kind === 'sampler' || track.kind === 'audio' ? null : track.instrument === 'wavetable' ? { ...WAVETABLE_DEFAULTS, ...track.wavetable, range: WAVETABLE_RANGE.cutoff } : isSynth(track.instrument) ? { ...(track.sound ?? SOUND_DEFAULTS[track.instrument]), range: SOUND_RANGE.cutoff } : null;
+  if (filter) out.push({ name: 'synth:cutoff', label: 'Filter cutoff', lo: filter.range.lo, hi: filter.range.hi, own: filter.cutoff }, { name: 'synth:resonance', label: 'Filter resonance', lo: 0, hi: 1, own: filter.resonance });
   // A plug-in instrument's parameters, by the names it gave them: `plugin:p<param id>`.
   if (track.kind === 'plugin' && track.plugin) {
     const ins = track.plugin;

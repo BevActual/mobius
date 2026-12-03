@@ -120,6 +120,15 @@ pub struct Voice {
     wavetable: Option<WavetableNote>,
     /// An instrument device in place of the oscillators: the device, its parts once made, and when the key lifts.
     patch: Option<PatchNote>,
+    /// Automation or a modulator moving the track's filter (Live 12 lets them reach an instrument's settings): its
+    /// cutoff times a scale and its resonance plus some dB, from where the last block left them to where this one ends.
+    moved: Option<FilterMove>,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct FilterMove {
+    scale: (f64, f64),
+    q: (f64, f64),
 }
 
 /// A note on an instrument device: the device, what its parts hold once made (at the output's rate), when the key is
@@ -233,6 +242,7 @@ impl Voice {
             electric: None,
             wavetable: None,
             patch: None,
+            moved: None,
         }
     }
 
@@ -307,6 +317,7 @@ impl Voice {
             electric: None,
             wavetable: None,
             patch: None,
+            moved: None,
         }
     }
 
@@ -342,6 +353,7 @@ impl Voice {
             electric: None,
             wavetable: None,
             patch: None,
+            moved: None,
         }
     }
 
@@ -375,6 +387,7 @@ impl Voice {
             electric: None,
             wavetable: None,
             patch: None,
+            moved: None,
         }
     }
 
@@ -414,6 +427,7 @@ impl Voice {
             electric: None,
             wavetable: Some(WavetableNote { sound: s, oscs: None }),
             patch: None,
+            moved: None,
         }
     }
 
@@ -447,6 +461,7 @@ impl Voice {
             electric: Some(ElectricNote { sound: s, velocity: velocity.clamp(0.0, 1.0), tines: None }),
             wavetable: None,
             patch: None,
+            moved: None,
         }
     }
 
@@ -477,6 +492,7 @@ impl Voice {
             electric: None,
             wavetable: None,
             patch: Some(PatchNote { synth: Arc::clone(synth), state: None, off: held, seed: u32::from(pitch).wrapping_mul(2_654_435_761) }),
+            moved: None,
         }
     }
 
@@ -506,10 +522,20 @@ impl Voice {
         self.time >= self.end
     }
 
+    /// Moves its filter for the next block: the cutoff `scale` times where it would be and the resonance `q` dB more,
+    /// gliding there across the block from where the last one left it (a new note starts there).
+    pub fn move_filter(&mut self, scale: f64, q: f64) {
+        self.moved = Some(match self.moved {
+            Some(m) => FilterMove { scale: (m.scale.1, scale), q: (m.q.1, q) },
+            None => FilterMove { scale: (scale, scale), q: (q, q) },
+        });
+    }
+
     /// Adds the next `out.len()` samples of the note into `out`.
     pub fn add_to(&mut self, out: &mut [f32], rate: f64) {
         let dt = 1.0 / rate;
-        for sample in out.iter_mut() {
+        let n = out.len().max(1) as f64;
+        for (i, sample) in out.iter_mut().enumerate() {
             if self.done() {
                 return;
             }
@@ -559,12 +585,17 @@ impl Voice {
             if self.drive > 0.001 {
                 x = shape(x, self.drive);
             }
-            let cutoff = self.cutoff.at(self.time);
+            let (mut cutoff, mut q_db) = (self.cutoff.at(self.time), self.q_db);
+            if let Some(m) = self.moved {
+                let t = (i + 1) as f64 / n;
+                cutoff = (cutoff * (m.scale.0 + (m.scale.1 - m.scale.0) * t)).clamp(20.0, 20_000.0);
+                q_db = (q_db + m.q.0 + (m.q.1 - m.q.0) * t).max(0.0);
+            }
             let gain = match self.fade {
                 Some((from, level)) => level * (-(self.time - from) / (self.release / 4.0)).exp(),
                 None => self.gain.at(self.time),
             };
-            let y = self.filter.run(x, cutoff, self.q_db, rate) * gain;
+            let y = self.filter.run(x, cutoff, q_db, rate) * gain;
             *sample += y as f32;
             self.time += dt;
         }

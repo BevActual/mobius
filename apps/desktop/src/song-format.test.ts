@@ -676,3 +676,15 @@ describe('a drum kit’s sixteen pads (Live 12, 25.6)', () => {
     expect(JSON.parse(writeSong(read.song)).tracks[0].pads['38'].fx[0]).toMatchObject({ id: 'fx1', kind: 'delay', mix: 0.4 });
   });
 });
+
+describe('the instrument filter in a song', () => {
+  it('keeps its automation and modulators, a plug-in instrument’s automation too, in their ranges', () => {
+    const read = song(JSON.stringify({ version: 1, tempo: 120, bars: 4, tracks: [{ id: 't1', name: 'Lead', instrument: 'lead', notes: [],
+      auto: { 'synth:cutoff': [{ beat: 0, value: 50_000 }, { beat: 4, value: 300 }], 'synth:resonance': [{ beat: 0, value: 0.5 }], 'synth:drive': [{ beat: 0, value: 1 }], 'plugin:p7': [{ beat: 0, value: 0.3 }] },
+      mods: [{ kind: 'lfo', target: 'synth:cutoff', amount: 2000 }] }] }));
+    const t = read.tracks[0]! as unknown as { auto?: Record<string, { value: number }[]>; mods?: { target: string }[] };
+    expect(Object.keys(t.auto ?? {}).sort()).toEqual(['plugin:p7', 'synth:cutoff', 'synth:resonance']);
+    expect(t.auto!['synth:cutoff']!.map((p) => p.value)).toEqual([20000, 300]);
+    expect(t.mods?.[0]?.target).toBe('synth:cutoff');
+  });
+});
