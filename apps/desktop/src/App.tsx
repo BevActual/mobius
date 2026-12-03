@@ -124,7 +124,7 @@ import { AppHub, type HubAction } from './AppHub';
 import { SERVICE_NAMES, catchUpAsk, channelLabel, chatItem, isSpaceAccount } from './messages-view';
 import { DEFAULT_LIST_NAME, nest, smartName, smartView } from './tasks-view';
 import type { HubFilter } from './search-hub';
-import { activityOf, appOfTurn } from './activity';
+import { activityOf, appOfTool, appOfTurn } from './activity';
 import { WorkingPill } from './WorkingPill';
 import { usePauseOnTyping } from './pauseOnTyping';
 import { findInSources, sourceCommands } from './launcher-sources';
@@ -805,8 +805,16 @@ export function App() {
     else delete root.dataset.workingLook;
   }, [look]);
   // Where it is at work: the app of the step running now, or between steps the app this turn last worked in.
-  const workingIn = mobiusWorking ? activity?.app ?? appOfTurn(conversation.state) : null;
-  const mobiusHere = look === 'glow' && !!workingIn && (panes[0] === workingIn || panes[1] === workingIn);
+  const busyIn = activity && !activity.paused ? activity.app ?? appOfTurn(conversation.state) : null;
+  const onScreen = (id: AppId | null) => !!id && (panes[0] === id || panes[1] === id);
+  // The glow is one signal from start to review: travelling while Mobius works in the app, amber and still while it
+  // needs you, then (the turn over, its changes not yet kept) Mobius's dashed edge, after one last pass of colour.
+  const reviewIn = !activity && turnMarks.files.some((f) => onScreen(appOfTool('files.write', { path: f })));
+  const mobiusHere: 'working' | 'needs' | 'review' | undefined = look !== 'glow' ? undefined
+    : onScreen(busyIn) ? (activity?.needsYou ? 'needs' : 'working')
+      : reviewIn ? 'review' : undefined;
+  // Working in an app that is not on screen: a small chip beside the app button says where, and goes there.
+  const mobiusElsewhere = look === 'glow' && busyIn && !onScreen(busyIn) ? busyIn : null;
   const sheetOwn = useRef<AppMenuState | null>(null);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -2554,6 +2562,12 @@ export function App() {
         lead: <>
           {/* The Go button (docs/design/panel-layouts.md): where you are, and the way to anywhere else (the launcher). */}
           <GoButton app={settingsOpen ? 'settings' : app === 'reader' ? 'browser' : app} {...(!settingsOpen && app === 'agent' ? { name: inAgents ? 'Agents' : 'Home' } : {})} waiting={waitingTotal} {...(keysReady && bindings.launcher ? { keys: describeCombo(bindings.launcher, window.mobius.platform) } : {})} open={launcherOpen} onOpen={openLauncher} />
+          {mobiusElsewhere && (
+            <button type="button" className="mobius-elsewhere" data-needs-you={activity?.needsYou || undefined} onClick={() => openApp(mobiusElsewhere)} title={`Go to ${appName(mobiusElsewhere)}, where Mobius is working`}>
+              <svg viewBox="0 0 20 20" data-app={mobiusElsewhere} aria-hidden="true">{APP_ICONS[mobiusElsewhere]}</svg>
+              <span>{activity?.needsYou ? `Mobius needs you in ${appName(mobiusElsewhere)}` : `Mobius in ${appName(mobiusElsewhere)}`}</span>
+            </button>
+          )}
         </>,
         // The open document's name, or the app's when nothing is open, so the title bar is never blank: the Go button shows
         // only the app's icon (Andrew, 21 November 2026), so the title names Home, Messages and Research too.
@@ -2613,7 +2627,7 @@ export function App() {
       <div className="body" style={layout}>
         {/* An app's own controls go in the toolbar's middle from wherever the app is drawn (ui/AppFrame). */}
         {(inBrowser || inReader) && !settingsOpen && browserChrome}
-        <main className="stage" tabIndex={-1} data-split={split || undefined} data-mobius-here={mobiusHere || undefined} data-edge-right={(hasRight && rightFloating && !chatOpen) || undefined} style={split ? ({ '--split': `${(splitDrag ?? share) * 100}%` } as React.CSSProperties) : undefined}>
+        <main className="stage" tabIndex={-1} data-split={split || undefined} data-mobius-here={mobiusHere} data-edge-right={(hasRight && rightFloating && !chatOpen) || undefined} style={split ? ({ '--split': `${(splitDrag ?? share) * 100}%` } as React.CSSProperties) : undefined}>
           {/* Settings' sections are its own left panel, as an app's list is. */}
           {settingsOpen && (
             <div className="settings-frame">

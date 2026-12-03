@@ -704,6 +704,39 @@ html[data-density='compact'] .dl-item { padding: 3px 8px; }
   animation: edge-turn var(--dur-edge) linear infinite, edge-in var(--dur-slow) var(--ease);
 }
 @keyframes edge-turn { to { --edge-turn: 360deg; } }
+/* Needs you: the edge turns the warning colour and stands still until you answer. */
+.stage[data-mobius-here="needs"] {
+  --edge-stops: var(--warning) 0deg, color-mix(in srgb, var(--warning) 40%, transparent) 90deg, var(--warning) 180deg, color-mix(in srgb, var(--warning) 40%, transparent) 270deg, var(--warning) 360deg;
+}
+.stage[data-mobius-here="needs"]::after, .stage[data-mobius-here="needs"]::before { animation: edge-in var(--dur-slow) var(--ease); }
+.stage[data-mobius-here="needs"]::before { opacity: 0.5; }
+/* Done, its changes waiting for Keep or Discard: one last pass of colour, then Mobius's dashed edge, as everything
+   Mobius made and you have not kept yet is drawn. */
+.stage[data-mobius-here="review"]::after {
+  padding: 0; background: none; -webkit-mask: none; mask: none;
+  border: 1.5px dashed color-mix(in srgb, var(--mobius) 70%, var(--line));
+  animation: edge-in var(--dur-slow) var(--ease) var(--dur-slow) backwards;
+}
+.stage[data-mobius-here="review"]::before { animation: edge-last var(--dur-edge-last) var(--ease) forwards; }
+@keyframes edge-last { from { --edge-turn: 0deg; opacity: 0.85; } to { --edge-turn: 360deg; opacity: 0; } }
+/* The exact things it is changing (the rows its changes land on) glow too while it works, in place of the dash. */
+@property --glow-hue { syntax: '<angle>'; inherits: false; initial-value: 265deg; }
+:root[data-working-look="glow"][data-mobius-working] :is(.note-row, .list-row, .task, .code-file)[data-proposed] {
+  outline: none;
+  box-shadow: inset 0 0 0 1.5px oklch(var(--mobius-l) calc(var(--mobius-c) + 0.04) var(--glow-hue)), 0 0 14px -3px oklch(var(--mobius-l) var(--mobius-c) var(--glow-hue) / 0.6);
+  animation: glow-hue var(--dur-hue-mark) linear infinite;
+}
+@keyframes glow-hue { to { --glow-hue: 625deg; } }
+/* Mobius at work in an app that is not on screen: a chip beside the app button, its ring travelling, that goes there. */
+.mobius-elsewhere {
+  display: inline-flex; align-items: center; gap: var(--sp-2); height: 26px; padding: 0 var(--sp-3) 0 var(--sp-2); margin-left: var(--sp-2);
+  border: 1.5px solid transparent; border-radius: var(--radius-pill); font-size: var(--fs-sm); color: var(--ink); white-space: nowrap; cursor: pointer;
+  background: linear-gradient(var(--raised), var(--raised)) padding-box,
+    conic-gradient(from var(--edge-turn), oklch(var(--mobius-l) calc(var(--mobius-c) + 0.04) 265deg), oklch(var(--mobius-l) calc(var(--mobius-c) + 0.04) 25deg), oklch(var(--mobius-l) calc(var(--mobius-c) + 0.04) 145deg), oklch(var(--mobius-l) calc(var(--mobius-c) + 0.04) 265deg)) border-box;
+  animation: edge-turn var(--dur-edge) linear infinite, edge-in var(--dur-slow) var(--ease);
+}
+.mobius-elsewhere svg { width: 15px; height: 15px; }
+.mobius-elsewhere[data-needs-you] { background: linear-gradient(var(--raised), var(--raised)) padding-box, linear-gradient(var(--warning), var(--warning)) border-box; animation: edge-in var(--dur-slow) var(--ease); }
 @keyframes edge-in { from { opacity: 0; } }
 :root[data-working-look="glow"] .composer[data-working="agent"] .working-label,
 :root[data-working-look="glow"] .work-now-word,
@@ -715,7 +748,9 @@ html[data-density='compact'] .dl-item { padding: 3px 8px; }
 }
 @keyframes caption-shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
 @media (prefers-reduced-motion: reduce) {
-  .stage[data-mobius-here]::after, .stage[data-mobius-here]::before { animation: none; --edge-turn: 200deg; }
+  .stage[data-mobius-here]::after, .stage[data-mobius-here]::before, .mobius-elsewhere { animation: none; --edge-turn: 200deg; }
+  .stage[data-mobius-here="review"]::before { display: none; }
+  :root[data-working-look="glow"][data-mobius-working] :is(.note-row, .list-row, .task, .code-file)[data-proposed] { animation: none; }
   :root[data-working-look="glow"] .composer[data-working="agent"] .working-label,
   :root[data-working-look="glow"] .work-now-word,
   :root[data-working-look="glow"] .working-pill .working-pill-label { animation: none; background: none; -webkit-text-fill-color: currentColor; }
