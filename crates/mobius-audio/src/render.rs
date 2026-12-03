@@ -951,6 +951,13 @@ impl Oneshots {
         }
     }
 
+    /// Bends, slides or swells `key`'s held notes (not yet let go) to `e`, as the keyboard moved it.
+    pub fn express(&mut self, key: u8, e: crate::voice::LiveExpression) {
+        for held in self.held.iter_mut().filter(|h| h.key == key && h.lift.is_none()) {
+            held.voice.express(e);
+        }
+    }
+
     /// Lets go of `key`'s held note `wait` samples from now.
     fn lift(&mut self, key: u8, wait: usize) {
         for held in self.held.iter_mut().filter(|h| h.key == key && h.lift.is_none()) {

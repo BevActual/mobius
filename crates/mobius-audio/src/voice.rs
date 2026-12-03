@@ -134,6 +134,31 @@ struct NoteExpr {
     seconds_per_beat: f64,
     /// The pitch as a ratio, the cutoff as a scale and the level as a share, as last read.
     now: (f64, f64, f64),
+    /// Where a keyboard has moved them to while the note is held, in place of the lines: `now` glides there.
+    target: Option<(f64, f64, f64)>,
+}
+
+/// A held key's expression from a keyboard as it moves: its bend in semitones, slide (0 to 1, 0.5 at rest) and
+/// pressure (0 to 1), none until the keyboard sends one, so a keyboard without it plays at full level.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct LiveExpression {
+    pub bend: f64,
+    pub slide: f64,
+    pub pressure: Option<f64>,
+}
+
+impl Default for LiveExpression {
+    fn default() -> LiveExpression {
+        LiveExpression { bend: 0.0, slide: 0.5, pressure: None }
+    }
+}
+
+/// How long a keyboard's expression takes to glide to where it moved (most of the way), so its steps never click.
+const EXPR_GLIDE: f64 = 0.005;
+
+/// The pitch ratio, cutoff scale and level share a note plays at for `bend` semitones, `slide` and `pressure`.
+fn expression_now(bend: f64, slide: f64, pressure: Option<f64>) -> (f64, f64, f64) {
+    (2f64.powf(bend.clamp(-48.0, 48.0) / 12.0), 2f64.powf((slide.clamp(0.0, 1.0) - 0.5) * 4.0), pressure.map_or(1.0, |p| 0.3 + 0.7 * p.clamp(0.0, 1.0)))
 }
 
 /// How many samples go by between readings of a note's expression.
@@ -549,9 +574,27 @@ impl Voice {
     #[must_use]
     pub fn with_expression(mut self, lines: &Expression, seconds_per_beat: f64) -> Voice {
         if !lines.is_empty() && seconds_per_beat > 0.0 {
-            self.expr = Some(Box::new(NoteExpr { lines: lines.clone(), seconds_per_beat, now: (1.0, 1.0, 1.0) }));
+            self.expr = Some(Box::new(NoteExpr { lines: lines.clone(), seconds_per_beat, now: (1.0, 1.0, 1.0), target: None }));
         }
         self
+    }
+
+    /// Made ready to follow a keyboard while its key is held ([`Voice::express`]): the room for it is made here, off
+    /// the audio thread.
+    #[must_use]
+    pub fn listening(mut self) -> Voice {
+        if self.expr.is_none() {
+            self.expr = Some(Box::new(NoteExpr { lines: Expression::default(), seconds_per_beat: 0.5, now: (1.0, 1.0, 1.0), target: None }));
+        }
+        self
+    }
+
+    /// Bends, slides or swells it to `e`, as a keyboard moved it, as [`Voice::with_expression`] says for a note's lines.
+    /// Only a voice made [`Voice::listening`] follows.
+    pub fn express(&mut self, e: LiveExpression) {
+        if let Some(x) = self.expr.as_deref_mut() {
+            x.target = Some(expression_now(e.bend, e.slide, e.pressure));
+        }
     }
 
     /// Moves its filter for the next block: the cutoff `scale` times where it would be and the resonance `q` dB more,
@@ -573,13 +616,14 @@ impl Voice {
             }
             if let Some(e) = self.expr.as_deref_mut() {
                 if i % EXPR_EVERY == 0 {
-                    let beat = self.time / e.seconds_per_beat;
-                    let at = |line: &Option<std::sync::Arc<[AutoPoint]>>, rest: f64| line.as_deref().map_or(rest, |p| auto_value_at(p, beat, rest));
-                    e.now = (
-                        2f64.powf(at(&e.lines.bend, 0.0).clamp(-48.0, 48.0) / 12.0),
-                        2f64.powf((at(&e.lines.slide, 0.5).clamp(0.0, 1.0) - 0.5) * 4.0),
-                        e.lines.pressure.as_ref().map_or(1.0, |_| 0.3 + 0.7 * at(&e.lines.pressure, 1.0).clamp(0.0, 1.0)),
-                    );
+                    if let Some(t) = e.target {
+                        let k = 1.0 - (-(EXPR_EVERY as f64) / (rate * EXPR_GLIDE)).exp();
+                        e.now = (e.now.0 + (t.0 - e.now.0) * k, e.now.1 + (t.1 - e.now.1) * k, e.now.2 + (t.2 - e.now.2) * k);
+                    } else if !e.lines.is_empty() {
+                        let beat = self.time / e.seconds_per_beat;
+                        let at = |line: &Option<std::sync::Arc<[AutoPoint]>>, rest: f64| line.as_deref().map_or(rest, |p| auto_value_at(p, beat, rest));
+                        e.now = expression_now(at(&e.lines.bend, 0.0), at(&e.lines.slide, 0.5), e.lines.pressure.as_ref().map(|_| at(&e.lines.pressure, 1.0)));
+                    }
                 }
             }
             let (bend, slide, press) = self.expr.as_ref().map_or((1.0, 1.0, 1.0), |e| e.now);

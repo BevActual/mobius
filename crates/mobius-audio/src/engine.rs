@@ -51,6 +51,8 @@ pub(crate) enum Command {
     Live(Option<Box<crate::plugin::Instrument>>, crate::render::Gains),
     /// The live plug-in's track volume and pan moved.
     LiveGains(crate::render::Gains),
+    /// A held key's note bent, slid or pressed (a keyboard's wheel, slide or pressure; one key's own on an MPE one).
+    Express(u8, crate::voice::LiveExpression),
 }
 
 /// What the audio thread reports.
@@ -213,6 +215,10 @@ impl AudioSide {
                 Command::Oneshot(shot) => self.route(shot),
                 Command::Live(live, gains) => self.oneshots.play_on(live, gains),
                 Command::LiveGains(gains) => self.oneshots.live_gains(gains),
+                Command::Express(key, e) => {
+                    self.played.express(key, e);
+                    self.oneshots.express(key, e);
+                }
                 Command::Levels { main, metronome } => {
                     self.oneshots.main = main;
                     self.oneshots.metronome = metronome;
@@ -659,7 +665,94 @@ pub(crate) struct Keys {
     /// The plug-in instrument keys and previews play: its key, its running plug-in (by address) and its track's
     /// volume and pan, as last sent.
     live: Arc<Mutex<Option<(String, usize, crate::render::Gains)>>>,
+    /// The wheel, slide and pressure on each channel, and the channel each held key came on.
+    expressing: Arc<Mutex<Expressing>>,
+    /// Told of each held key's expression as it moves, so the window can record it.
+    expressed: Arc<Mutex<Option<Expressed>>>,
 }
+
+/// What moved on a keyboard: the wheel (-1 to 1), slide (controller 74) or pressure on a channel (0 to 15), or one
+/// key's own pressure.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum Moved {
+    Bend(u8, f64),
+    Slide(u8, f64),
+    Pressure(u8, f64),
+    KeyPressure(u8, f64),
+}
+
+/// The wheel, slide and pressure on each channel a keyboard plays on, and the channel each held key came on with its
+/// own pressure (polyphonic aftertouch), if it sent one.
+///
+/// An MPE keyboard plays each note on a channel of its own (2 to 16, the lower zone), so what moves there moves that
+/// note only, with the wheel reaching 48 semitones as MPE sets by default; channel 1 is the zone's own, its wheel
+/// bending every note 2 semitones. A keyboard is taken for an MPE one once notes have come on two of those channels.
+/// Any other keyboard's wheel bends every note on its channel 2 semitones, as a synth's pitch wheel does.
+#[derive(Debug, Default)]
+pub(crate) struct Expressing {
+    bend: [f64; 16],
+    slide: [Option<f64>; 16],
+    pressure: [Option<f64>; 16],
+    keys: std::collections::HashMap<u8, (u8, Option<f64>)>,
+    /// The channels other than the first that notes have come on, one bit each.
+    members: u16,
+}
+
+impl Expressing {
+    fn mpe(&self) -> bool {
+        (self.members & !1).count_ones() >= 2
+    }
+
+    /// `pitch`'s expression now, while it is held.
+    pub(crate) fn of(&self, pitch: u8) -> Option<crate::voice::LiveExpression> {
+        let &(channel, own) = self.keys.get(&pitch)?;
+        let c = usize::from(channel & 0x0F);
+        let member = channel != 0 && self.mpe();
+        let bend = self.bend[c] * if member { 48.0 } else { 2.0 } + if member { self.bend[0] * 2.0 } else { 0.0 };
+        Some(crate::voice::LiveExpression { bend, slide: self.slide[c].unwrap_or(0.5), pressure: own.or(self.pressure[c]) })
+    }
+
+    pub(crate) fn press(&mut self, channel: u8, pitch: u8) {
+        self.keys.insert(pitch, (channel & 0x0F, None));
+        self.members |= 1 << (channel & 0x0F);
+    }
+
+    pub(crate) fn lift(&mut self, pitch: u8) {
+        self.keys.remove(&pitch);
+    }
+
+    /// Takes in what moved; the held keys it moves.
+    pub(crate) fn apply(&mut self, moved: Moved) -> Vec<u8> {
+        let channel = match moved {
+            Moved::Bend(c, v) => {
+                self.bend[usize::from(c & 0x0F)] = v.clamp(-1.0, 1.0);
+                c & 0x0F
+            }
+            Moved::Slide(c, v) => {
+                self.slide[usize::from(c & 0x0F)] = Some(v.clamp(0.0, 1.0));
+                c & 0x0F
+            }
+            Moved::Pressure(c, v) => {
+                self.pressure[usize::from(c & 0x0F)] = Some(v.clamp(0.0, 1.0));
+                c & 0x0F
+            }
+            Moved::KeyPressure(pitch, v) => {
+                let Some(key) = self.keys.get_mut(&pitch) else { return Vec::new() };
+                key.1 = Some(v.clamp(0.0, 1.0));
+                return vec![pitch];
+            }
+        };
+        // The zone's own wheel bends every note of an MPE keyboard.
+        let every = channel == 0 && matches!(moved, Moved::Bend(..)) && self.mpe();
+        let mut moved: Vec<u8> = self.keys.iter().filter(|(_, (c, _))| every || *c == channel).map(|(p, _)| *p).collect();
+        moved.sort_unstable();
+        moved
+    }
+}
+
+/// Called with a held key's expression as it moves: its pitch, bend in semitones, slide (0 to 1, 0.5 at rest) and
+/// pressure (0 to 1, none until the keyboard sends one).
+pub type Expressed = Arc<dyn Fn(u8, f64, f64, Option<f64>) + Send + Sync>;
 
 /// Each key held and the pitches it sounds, and how many keys have been pressed.
 type Held = (std::collections::HashMap<u8, Vec<u8>>, usize);
@@ -779,7 +872,16 @@ impl Keys {
                 held.0.insert(pitch, out.iter().map(|(p, _)| *p).collect());
                 out
             };
-            keys.into_iter().map(|(p, v)| (p, note_of(track, samplers, p, v, crate::voice::HELD_SECONDS, true))).collect::<Vec<_>>()
+            // Each voice made ready here for what the keyboard moves while it is held, so the audio thread makes nothing.
+            keys.into_iter()
+                .map(|(p, v)| {
+                    let note = match note_of(track, samplers, p, v, crate::voice::HELD_SECONDS, true) {
+                        Note::Voices(voices) => Note::Voices(voices.into_iter().map(|(voice, gains)| (voice.listening(), gains)).collect()),
+                        other => other,
+                    };
+                    (p, note)
+                })
+                .collect::<Vec<_>>()
         };
         for (key, note) in notes {
             for shot in self.shots(key, note, None)? {
@@ -793,8 +895,50 @@ impl Keys {
         Ok(())
     }
 
+    /// `pitch` pressed on `channel` of a MIDI keyboard: its note follows what moves on that channel (see [`Expressing`]),
+    /// from where it already is.
+    pub(crate) fn press_on(&self, channel: u8, pitch: u8, velocity: f64, at: std::time::Instant) -> Result<(), String> {
+        let now = {
+            let mut e = lock(&self.expressing);
+            e.press(channel, pitch);
+            e.of(pitch)
+        };
+        self.press(pitch, velocity, at)?;
+        match now {
+            Some(e) if e != crate::voice::LiveExpression::default() => self.express_key(pitch, e),
+            _ => Ok(()),
+        }
+    }
+
+    /// Something moved on the keyboard: the held keys it reaches bend, slide or swell.
+    pub(crate) fn express(&self, moved: Moved) -> Result<(), String> {
+        let reached: Vec<(u8, crate::voice::LiveExpression)> = {
+            let mut e = lock(&self.expressing);
+            let keys = e.apply(moved);
+            keys.into_iter().filter_map(|p| Some((p, e.of(p)?))).collect()
+        };
+        for (pitch, e) in reached {
+            self.express_key(pitch, e)?;
+        }
+        Ok(())
+    }
+
+    /// `pitch`'s note (or the notes the track's MIDI effects made of it) moved to `e`, and whoever records it told.
+    fn express_key(&self, pitch: u8, e: crate::voice::LiveExpression) -> Result<(), String> {
+        let keys = lock(&self.held).0.get(&pitch).cloned().unwrap_or_else(|| vec![pitch]);
+        for key in keys {
+            self.send(Command::Express(key, e))?;
+        }
+        let told = lock(&self.expressed).clone();
+        if let Some(told) = told {
+            told(pitch, e.bend, e.slide, e.pressure);
+        }
+        Ok(())
+    }
+
     /// `pitch` lifted `at`.
     pub(crate) fn lift(&self, pitch: u8, at: std::time::Instant) -> Result<(), String> {
+        lock(&self.expressing).lift(pitch);
         if let Some(fed) = lock(&self.arp_keys).remove(&pitch) {
             let fx = lock(&self.armed).as_ref().map(|(t, _)| crate::midifx::read(&t.midi_fx)).unwrap_or_default();
             if let Some((_, a)) = crate::midifx::arp_at(&fx) {
@@ -997,7 +1141,7 @@ impl Engine {
         let (trash_in, trash) = rtrb::RingBuffer::new(64);
         let shared = Arc::new(Shared::new());
         let audio = AudioSide { commands: consumer, trash: trash_in, shared: Arc::clone(&shared), playing: None, oneshots: Oneshots::default(), rate: f64::from(sample_rate), watch_turn: 0, left: vec![0.0; MAX_BLOCK], right: vec![0.0; MAX_BLOCK], input: None, in_channels: 0, ins: vec![vec![0.0; MAX_BLOCK]; MAX_INPUTS], monitor: Vec::new(), played: Oneshots::default(), keys: None, takes: Vec::new(), take_started: false, held: vec![(0.0, 0.0, 0.0); MAX_METERS + 1] };
-        let keys = Keys { commands: Arc::new(Mutex::new(commands)), armed: Arc::new(Mutex::new(None)), pressed: Arc::new(Mutex::new(None)), controlled: Arc::new(Mutex::new(None)), noted: Arc::new(Mutex::new(None)), held: Arc::new(Mutex::new((std::collections::HashMap::new(), 0))), arp: Arc::new(Mutex::new(crate::midifx::LiveArp::default())), arp_keys: Arc::new(Mutex::new(std::collections::HashMap::new())), arp_running: Arc::new(std::sync::atomic::AtomicBool::new(false)), epoch: std::time::Instant::now(), tempo: Arc::new(AtomicU64::new(120f64.to_bits())), live: Arc::new(Mutex::new(None)) };
+        let keys = Keys { commands: Arc::new(Mutex::new(commands)), armed: Arc::new(Mutex::new(None)), pressed: Arc::new(Mutex::new(None)), controlled: Arc::new(Mutex::new(None)), noted: Arc::new(Mutex::new(None)), held: Arc::new(Mutex::new((std::collections::HashMap::new(), 0))), arp: Arc::new(Mutex::new(crate::midifx::LiveArp::default())), arp_keys: Arc::new(Mutex::new(std::collections::HashMap::new())), arp_running: Arc::new(std::sync::atomic::AtomicBool::new(false)), epoch: std::time::Instant::now(), tempo: Arc::new(AtomicU64::new(120f64.to_bits())), live: Arc::new(Mutex::new(None)), expressing: Arc::new(Mutex::new(Expressing::default())), expressed: Arc::new(Mutex::new(None)) };
         let engine = Engine { keys, midi: Mutex::new(None), trash: Mutex::new(trash), shared, tracks: Mutex::new(Vec::new()), session: Mutex::new(Vec::new()), how: Mutex::new(Playing::default()), watching: Mutex::new(None), metering: Mutex::new(None), heard: Mutex::new(None), sample_rate, device, _stream: None, input: Mutex::new(None), takes: Mutex::new(Vec::new()) };
         (engine, audio)
     }
@@ -1146,6 +1290,11 @@ impl Engine {
     /// `noted` is called with each note a MIDI keyboard plays (pitch, and velocity 0 when lifted).
     pub fn on_note(&self, noted: Noted) {
         *lock(&self.keys.noted) = Some(noted);
+    }
+
+    /// `expressed` is called as a held key's bend, slide or pressure moves on the keyboard listened to.
+    pub fn on_expression(&self, expressed: Expressed) {
+        *lock(&self.keys.expressed) = Some(expressed);
     }
 
     /// A MIDI message as if the keyboard sent it: for tests without a keyboard.

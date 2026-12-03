@@ -2153,6 +2153,47 @@ test('Record plays from the playhead and writes what is played on the computer k
   expect((saved().tracks[0] as unknown as { takes?: unknown[] }).takes).toBeUndefined();
 });
 
+test('a MIDI keyboard records into the track too, its wheel, slide and pressure kept as the notes’ own expression (MPE)', async () => {
+  await start();
+  await resizeWindow(mobius!.app, 1600, 900);
+  // MIDI messages as the engine hears them from a keyboard: each note of an MPE keyboard on a channel of its own.
+  const send = (...bytes: number[]) => shell().evaluate((b) => (window as unknown as { mobius: { music: { keyboardMessage: (b: number[]) => Promise<unknown> } } }).mobius.music.keyboardMessage(b), bytes);
+  const rec = shell().getByRole('button', { name: 'Record' });
+  await rec.click();
+  await expect(shell().getByRole('button', { name: 'Pause' })).toBeVisible({ timeout: 10_000 });
+  await shell().waitForTimeout(300);
+  // D4 on channel 2 and F4 on channel 3: an MPE keyboard (each channel's wheel reaches 48 semitones).
+  await send(0x91, 62, 100);
+  await send(0x92, 65, 90);
+  await shell().waitForTimeout(150);
+  // D4 bends up a quarter of the way (12 semitones) and is pressed harder; F4 slides up.
+  await send(0xe1, 0, 80);
+  await send(0xd1, 100);
+  await send(0xb2, 74, 120);
+  await shell().waitForTimeout(250);
+  await send(0x81, 62, 0);
+  await send(0x82, 65, 0);
+  await shell().getByRole('button', { name: 'Pause' }).click();
+  await expect(rec).toHaveAttribute('aria-pressed', 'false');
+  type Expr = { pitch: number; length: number; bend?: { beat: number; value: number }[]; slide?: { beat: number; value: number }[]; pressure?: { beat: number; value: number }[] };
+  const note = (pitch: number) => (saved().tracks[0]!.notes as Expr[]).find((n) => n.pitch === pitch);
+  await expect.poll(() => note(62)?.length ?? 0).toBeGreaterThan(0.3);
+  const d4 = note(62)!;
+  expect(d4.bend![0]).toEqual({ beat: 0, value: 0 });
+  expect(d4.bend!.at(-1)!.value).toBe(12);
+  expect(d4.bend!.at(-1)!.beat).toBeGreaterThan(0.1);
+  expect(d4.pressure!.at(-1)!.value).toBeCloseTo(100 / 127, 2);
+  expect(d4.slide).toBeUndefined();
+  const f4 = note(65)!;
+  expect(f4.slide!.at(-1)!.value).toBeCloseTo(120 / 127, 2);
+  expect(f4.bend).toBeUndefined();
+  // The expression lane shows D4's bend.
+  await openNotes('Keys');
+  await shell().getByRole('button', { name: 'Expression', exact: true }).click();
+  await shell().getByRole('grid', { name: 'Notes of Keys' }).getByLabel(/^D4 at beat/).click();
+  await expect(shell().getByRole('group', { name: 'Expression of D4' })).toBeVisible();
+});
+
 test('take lanes: a drag across a take uses that part of it in the track, a take is heard alone, and Alt+Down swaps takes', async () => {
   // Two passes over bars 1 and 2 (beats 0 to 8): Take 1 played C4s, Take 2 D4s; the track plays Take 2.
   const pass = (id: string, pitch: number) => ({ id, start: 0, length: 8, notes: Array.from({ length: 8 }, (_, i) => ({ pitch, start: i, length: 1, velocity: 0.8 })) });
