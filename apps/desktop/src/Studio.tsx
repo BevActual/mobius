@@ -3220,6 +3220,19 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
     keepTemplates(next);
     setExported({ text: `Saved “${name.slice(0, 60)}” as a template. New songs offer it.`, kind: 'note' });
   };
+  /** A new song from a template, in this song's key, beside it in its folder; this one stays as it is. */
+  const startFromTemplate = (id: string) => {
+    const made = parseSong('');
+    if (!('song' in made)) return;
+    const fresh = made.song;
+    fresh.key = song.key;
+    const own = id.startsWith('own:') ? ownTemplates.find((t) => `own:${t.name}` === id) : undefined;
+    const filled = own ? applyOwnTemplate(fresh, own) : applyTemplate(fresh, id);
+    if (!filled) return;
+    const folder = songs.page?.path.split('/')[0] ?? songs.notebooks[0]?.name;
+    void songs.createPage(folder ?? 'Songs', own ? own.name : TEMPLATES.find((t) => t.id === id)?.name ?? 'Untitled', writeSong(fresh));
+  };
+  const browserTemplates = [...TEMPLATES.map((t) => ({ id: t.id, name: t.name, line: `${t.line}`, own: false })), ...ownTemplates.map((t) => ({ id: `own:${t.name}`, name: t.name, line: 'Your template: its tracks, devices, notes and mix', own: true }))];
   const format = EXPORT_FORMATS.find((f) => f.id === exportFormat)!;
   const exportEntries: MenuEntry[] = [
     { label: `Export Main as ${format.word}`, keys: 'Ctrl+Shift+E', disabled: exporting || song.tracks.length === 0, run: () => void exportWav() },
@@ -3451,7 +3464,8 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
   const songsList = listPanels[0];
   const libraryPanel: PanelSpec = { id: 'library', name: 'Browser', dock: 'left', shown: true, size: 420, keys: 'mod+alt+b', render: () => (
     <StudioLibrary songKey={song.key} songTime={{ tempo: song.tempo, signature: meterOf(song) }} target={track ? { name: track.name, drums: track.instrument === 'drums' } : null} onUse={applyLibraryItem} songs={songsList?.render()} songPath={songs.page?.path ?? ''} onUseSample={applySample} arrange={makeArrange}
-      plugins={{ all: pluginList.all, message: pluginList.message, rescan: pluginList.rescan }} onUsePlugin={(found) => applyPlugin(found, track?.id ?? null)} />
+      plugins={{ all: pluginList.all, message: pluginList.message, rescan: pluginList.rescan }} onUsePlugin={(found) => applyPlugin(found, track?.id ?? null)}
+      templates={{ items: browserTemplates, onUse: startFromTemplate }} />
   ) };
   const detailPanel: PanelSpec | null = editing && track ? { id: 'detail', name: detail === 'notes' ? 'Clip' : 'Devices', dock: 'bottom', group: 'bottom', shown: true, size: 340, reveal: detailReveal, onHide: () => setEditing(false), render: () => (
     <div ref={setEditorEl} className="studio-editor" data-instrument={track.instrument} style={{ '--tc': `var(--c-${track.color})` } as CSSProperties} {...deviceDrop(track.id)}>

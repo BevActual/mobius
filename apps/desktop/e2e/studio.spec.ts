@@ -3470,6 +3470,25 @@ test('a Sampler in Slicing mode cuts its sample at its hits or into parts, and a
   await expect.poll(() => sampler().clips[0]?.notes.map((x) => x.pitch)).toEqual([36, 37, 38, 39, 40, 41, 42]);
 });
 
+test('the Browser’s Templates place starts a new song from a template, in the open song’s key, leaving it as it was', async () => {
+  await start();
+  const lib = shell().locator('.studio-library');
+  await lib.getByRole('navigation', { name: 'Places' }).getByRole('button', { name: 'Song templates' }).click();
+  const list = lib.getByRole('listbox', { name: 'Templates' });
+  await expect(list.getByRole('option')).toHaveCount(4);
+  await expect(list.getByRole('option').first()).toContainText('Band');
+  await list.getByRole('option', { name: /^Dance/ }).dblclick();
+  const made = path.join(path.dirname(file()), 'Dance.json');
+  await expect.poll(() => fs.existsSync(made)).toBe(true);
+  type Saved = { tempo: number; key: string; tracks: { name: string }[] };
+  await expect.poll(() => (JSON.parse(fs.readFileSync(made, 'utf8')) as Saved).tracks.length).toBe(4);
+  const dance = JSON.parse(fs.readFileSync(made, 'utf8')) as Saved;
+  expect([dance.tempo, dance.key]).toEqual([124, 'A minor']);
+  await expect(tracks().getByRole('listitem', { name: 'Four on the Floor' })).toBeVisible();
+  // The song open before keeps its one track.
+  expect(saved().tracks).toHaveLength(1);
+});
+
 test('the Library lists the song’s samples, and one put on the song becomes a Sampler track that plays it', async () => {
   const samples = path.join(path.dirname(file()), 'Samples');
   fs.mkdirSync(samples, { recursive: true });
