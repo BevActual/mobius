@@ -77,6 +77,11 @@ Your pictures, with edits you can always take back.
   **Export**. The picture's name, size and edits show along the foot of the page.
 - **Recently Deleted** keeps deleted photos, with their edits, until you empty it; right-click one to put it back in
   its album. Deleting an album moves its photos there.
+- **Crop** also has **Lens corrections** and **Transform**, as Lightroom's panels of those names: **Distortion**
+  straightens lines a lens bowed (positive for barrel, negative for pincushion), **Vignetting** brightens corners the lens
+  left dark (its **Midpoint** says how far in it starts), and **Vertical** and **Horizontal** straighten lines that lean
+  because the camera was tilted, such as a building's sides. The picture is enlarged just enough that no empty edge shows;
+  **Reset lens** takes them all away.
 - **Snapshots**, a tab beside Adjust, keeps the photo's look under a name to come back to, as Lightroom's Snapshots
   panel: **Take a snapshot** (there or in the **Photo** menu) and name it, try something else, then click the snapshot to
   put that look back (Undo takes it away again). The one the photo shows now is marked; double-click to rename one, or
@@ -133,8 +138,16 @@ library and for adjusting photos. The plan is in [docs/design/paint.md](../desig
   pick a size or type your own, up to 8192 pixels a side. A new picture has white **Paper** with an empty layer on top.
   Right-click a picture to rename (**F2**) or delete it; a deleted one waits in `paint/.deleted/`.
 - The tools are in the window's toolbar: **Brush** (**B**), **Eraser** (**E**), **Eyedropper** (**I**, or hold Alt
-  while painting) and **Hand** (**H**, or hold Space). With a pen, pressing harder paints a wider line. **[** and **]**
-  change the brush's size. Next to the tools are the colour and sliders for **Size**, **Opacity** and **Hardness**.
+  while painting) and **Hand** (**H**, or hold Space). **[** and **]** change the brush's size. Next to the tools are
+  the brush, the colour and sliders for **Size** and **Opacity**.
+- **Brush** opens the brushes: Round, Pencil, Ink pen, Marker, Soft round, Airbrush, Chalk and Spatter, each with a
+  sample stroke. Under them are the chosen brush's settings: **Flow** (each dab's strength), **Hardness**, **Spacing**,
+  **Size jitter**, **Scatter**, **Grain** (a dry, papery edge) and **Smoothing**, which lets the line trail the pen to
+  steady a shaky hand. With a pen, pressure can set the size, the opacity or both. **Reset brush** puts the preset back.
+  Your brush and colour are remembered next time.
+- **Colour** opens the colour picker: drag in the square for saturation and brightness and along the strip for hue (the
+  arrow keys work on both), or type a hex colour. Under them are the colours you painted with most recently, then
+  swatches.
 - Scroll to move around the picture, and hold Ctrl while scrolling to zoom at the pointer. **Ctrl+0** fits the picture
   to the window, and **Ctrl+1** shows it at actual size. **Ctrl+Z** undoes a stroke or a layer change, and
   **Ctrl+Shift+Z** redoes it.
@@ -343,7 +356,8 @@ A code editor for projects in your workspace.
   **Debug** on the file's bar (F5). The program's line is tinted where it stopped; Continue (F5), Step over (F10), Step
   into (F11), Step out (Shift+F11) and Stop (Shift+F5) sit on the bar. The **Debug** panel shows Variables (open one to
   see inside), the Call stack (a frame goes to its line) and every breakpoint; the **Debug console** shows what the
-  program prints and evaluates an expression where it stopped. Python uses debugpy from the project's environment; Rust
+  program prints and evaluates an expression where it stopped. JavaScript and TypeScript run in this computer's Node
+  with its own inspector (TypeScript from Node 22.6). Python uses debugpy from the project's environment; Rust
   (built with cargo first), C and C++ use lldb-dap or gdb 14 or later. Nothing is downloaded: without one, Debug says
   what to install.
 - **With no file open**, a start page shows the project, the files you opened lately, and Open a file, New file and

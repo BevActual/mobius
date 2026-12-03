@@ -353,7 +353,7 @@ test('edits copy from one photo and paste on others, from the photo and the grid
   await shell().getByRole('button', { name: 'Copy edits' }).click();
   const box = shell().getByRole('dialog', { name: 'Copy edits' });
   await expect(box.getByRole('checkbox', { name: 'Adjustments and filters' })).toBeChecked();
-  await box.getByRole('checkbox', { name: 'Crop, turn and straighten' }).click();
+  await box.getByRole('checkbox', { name: 'Crop, straighten and lens' }).click();
   await box.getByRole('button', { name: 'Copy', exact: true }).click();
   await expect(shell().getByRole('button', { name: 'Paste edits' })).toHaveAttribute('title', /^Paste 1 adjustment and the crop/);
   // On the next photo, Paste puts them on; its stars are its own.
@@ -844,6 +844,24 @@ test('Snapshots keep a look by name, kept in the edits, and a click puts it back
   await list.getByRole('button', { name: 'Remove Warm hills' }).click();
   await expect.poll(() => saved().snapshots).toBeUndefined();
   await expect(shell().getByText(/A snapshot keeps the photo's look/)).toBeVisible();
+});
+
+test('Lens corrections and Transform: distortion, vignetting and leaning lines, kept beside the crop and reset together', async () => {
+  await start();
+  const saved = () => (fs.existsSync(editsFile()) ? JSON.parse(fs.readFileSync(editsFile(), 'utf8')) : {});
+  await shell().getByRole('tab', { name: 'Crop' }).click();
+  const crop = shell().getByRole('tabpanel', { name: 'Crop' });
+  const lens = crop.getByRole('group', { name: 'Lens corrections' });
+  await expect(lens.getByRole('slider', { name: 'Midpoint' })).toHaveCount(0);
+  await lens.getByRole('slider', { name: 'Distortion' }).fill('30');
+  await lens.getByRole('slider', { name: 'Vignetting' }).fill('40');
+  await lens.getByRole('slider', { name: 'Midpoint' }).fill('20');
+  await crop.getByRole('group', { name: 'Transform' }).getByRole('slider', { name: 'Vertical' }).fill('-25');
+  await expect.poll(() => saved().lens).toEqual({ distortion: 30, vignette: 40, midpoint: 20, vertical: -25, horizontal: 0 });
+  expect(saved().adjustments).toEqual([]);
+  expect(fs.readFileSync(path.join(album(), 'coastline.png'))).toEqual(PNG);
+  await crop.getByRole('button', { name: 'Reset lens' }).click();
+  await expect.poll(() => saved().lens).toBeUndefined();
 });
 
 test('Compare shows the photo before its adjustments beside it after, split by a line that moves', async () => {
