@@ -49,6 +49,9 @@ ruma = { version = "0.17", features = ["client-api-c"] }
 tokio = { version = "1", default-features = false, features = ["rt", "rt-multi-thread"] }
 grammers-client = { version = "0.12", default-features = false }
 grammers-session = { version = "0.12", default-features = false, features = ["serde"] }
+# Reading extension packages (.vsix) from Open VSX for their snippets (code_extensions.rs); also builds a stand-in
+# sound program release in the local sound tests.
+zip = { version = "2", default-features = false, features = ["deflate"] }
 
 [features]
 # The dev bridge (src/dev_bridge.rs): the host behind a web server on 127.0.0.1, for `npm run e2e:local`. Development
@@ -57,8 +60,6 @@ dev-bridge = []
 
 [dev-dependencies]
 tempfile = "3"
-# Building a stand-in sound program release in the local sound tests.
-zip = { version = "2", default-features = false, features = ["deflate"] }
 mobius-browser = { path = "../mobius-browser", features = ["fake"] }
 
 [[bin]]

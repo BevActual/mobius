@@ -242,6 +242,8 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
   const [peek, setPeek] = useState<number | null>(null);
   useEffect(() => { setPeek(null); }, [path]);
   const smart = lsp?.status.kind === 'server';
+  /** Completions come from the server, or from installed snippets alone. */
+  const completes = smart || lsp?.snippets === true;
 
   const lines = useMemo(() => text.split('\n'), [text]);
   const settled = useDeferredValue(text);
@@ -400,7 +402,7 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
   const typed = (ch: string) => {
     const s = doc.current;
     setHover(null);
-    if (smart && ch.length === 1) {
+    if (completes && ch.length === 1) {
       // A dot starts a new list: the one for the word before it goes at once, so it never shows for a moment.
       if (ch === '.') { completeAsk.current += 1; setComplete(null); laterComplete('.'); }
       else if (/[\p{L}_$]/u.test(ch) && !complete) laterComplete();
@@ -695,7 +697,7 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
   };
   const askComplete = async (trigger?: string) => {
     window.clearTimeout(completeTimer.current);
-    if (!lsp || !smart) return;
+    if (!lsp || !completes) return;
     const s = doc.current;
     if (s.sels.length !== 1 || s.sels[0]!.anchor !== s.sels[0]!.head) return;
     const at = s.sels[0]!.head;
@@ -1116,8 +1118,8 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
               style={{ top: yOf(caretLine), left: xOf(caretLine, caretCol) }}
               aria-label={`Contents of ${path || 'the file'}`}
               aria-multiline="true"
-              aria-autocomplete={smart ? 'list' : undefined}
-              aria-expanded={smart ? choices.length > 0 : undefined}
+              aria-autocomplete={completes ? 'list' : undefined}
+              aria-expanded={completes ? choices.length > 0 : undefined}
               aria-controls={choices.length > 0 ? 'ed-complete-list' : undefined}
               aria-activedescendant={choices.length > 0 && complete ? `ed-complete-${Math.min(complete.index, choices.length - 1)}` : undefined}
               spellCheck={false}

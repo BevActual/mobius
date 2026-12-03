@@ -496,3 +496,9 @@ code.code-tool-missing { font-family: var(--font-mono); }
 .code-tool-form label { display: flex; flex-direction: column; gap: 2px; font-size: var(--fs-xs); color: var(--muted); }
 .code-tool-form :is(input, textarea) { padding: var(--sp-1) var(--sp-2); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-small); background: var(--paper); color: var(--ink); font: var(--fs-xs) var(--font-mono); resize: vertical; }
 .code-tool-form input { height: 28px; }
+/* Extensions from Open VSX, in Language tools. */
+.code-tool-summary { font-size: var(--fs-xs); color: var(--muted); overflow-wrap: anywhere; }
+.code-ext-search { display: flex; gap: var(--sp-1); }
+.code-ext-search input { flex: 1; min-width: 0; height: 28px; padding: var(--sp-1) var(--sp-2); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-small); background: var(--paper); color: var(--ink); font-size: var(--fs-xs); }
+.code-ext-found { position: relative; align-items: flex-start; }
+.code-ext-found > :last-child { align-self: flex-start; }
