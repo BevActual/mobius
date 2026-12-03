@@ -41,7 +41,8 @@ export function zip(files: Record<string, string>): Buffer {
 }
 
 const VSIX = zip({
-  'extension/package.json': JSON.stringify({ name: 'lua', displayName: 'Lua Pieces', contributes: { languages: [{ id: 'lua', extensions: ['.lua'] }], grammars: [{ language: 'lua', path: './syntaxes/lua.json' }], snippets: [{ language: 'lua', path: './snippets/lua.json' }] } }),
+  'extension/package.json': JSON.stringify({ name: 'lua', displayName: 'Lua Pieces', contributes: { languages: [{ id: 'lua', extensions: ['.lua'] }], grammars: [{ language: 'lua', path: './syntaxes/lua.json' }], snippets: [{ language: 'lua', path: './snippets/lua.json' }], themes: [{ label: 'Harbour Night', uiTheme: 'vs-dark', path: './themes/night.json' }] } }),
+  'extension/themes/night.json': JSON.stringify({ colors: { 'editor.background': '#0f1720', 'editor.foreground': '#d8e1ea' }, tokenColors: [{ scope: 'keyword', settings: { foreground: '#ff7a90', fontStyle: 'italic' } }, { scope: 'comment', settings: { foreground: '#6b7c8f' } }] }),
   'extension/snippets/lua.json': '{\n  // Comments are allowed here, as in VS Code.\n  "Local function": { "prefix": "lfn", "body": ["local function ${1:name}()", "\\t$0", "end"], "description": "A local function" },\n}',
 });
 

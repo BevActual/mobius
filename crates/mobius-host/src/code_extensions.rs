@@ -50,8 +50,100 @@ pub struct Installed {
     /// Pieces Code does not take yet, counted so the list can say so.
     #[serde(default)]
     pub grammars: usize,
+    /// Themes Code could not read (an old `.tmTheme`, say).
     #[serde(default)]
     pub themes: usize,
+    /// Colour themes, read into the editor's own colours.
+    #[serde(default)]
+    pub color_themes: Vec<ColorTheme>,
+}
+
+/// How one kind of word in the editor looks in a theme.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct TokenStyle {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
+    #[serde(default)]
+    pub italic: bool,
+    #[serde(default)]
+    pub bold: bool,
+}
+
+/// A colour theme as the editor wears it: its background, text, line numbers, selection, current line and caret
+/// (`bg`, `fg`, `gutter`, `gutterActive`, `selection`, `line`, `cursor`), and a style for each kind of word Code
+/// colours (`kw`, `type`, `fn`, `str`, `num`, `com`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ColorTheme {
+    pub label: String,
+    pub dark: bool,
+    pub colors: HashMap<String, String>,
+    pub tokens: HashMap<String, TokenStyle>,
+}
+
+/// A colour as CSS takes it, and nothing else (a theme's text never reaches a style unchecked).
+fn colour(v: Option<&Value>) -> Option<String> {
+    let c = v?.as_str()?.trim();
+    let hex = c.strip_prefix('#')?;
+    ([3, 4, 6, 8].contains(&hex.len()) && hex.chars().all(|ch| ch.is_ascii_hexdigit())).then(|| c.to_owned())
+}
+
+/// The scopes each kind of word is, in TextMate's names, most fitting first.
+const KIND_SCOPES: [(&str, &[&str]); 6] = [
+    ("kw", &["keyword.control", "keyword", "storage.type", "storage.modifier", "storage"]),
+    ("type", &["entity.name.type", "entity.name.class", "support.type", "support.class"]),
+    ("fn", &["entity.name.function", "support.function", "meta.function-call"]),
+    ("str", &["string.quoted", "string"]),
+    ("num", &["constant.numeric", "constant.language", "constant"]),
+    ("com", &["comment.line", "comment"]),
+];
+
+/// The rule of a theme's `tokenColors` that colours a scope: the one with the longest selector that is the scope or a
+/// part of it (`keyword` colours `keyword.control`), the later one on a tie. Selectors with spaces (a scope within
+/// another) are left out, as Code's words have no surroundings.
+fn rule_for<'a>(rules: &'a [Value], scope: &str) -> Option<&'a Value> {
+    let mut best: Option<(usize, &Value)> = None;
+    for rule in rules {
+        let selectors: Vec<String> = match rule.get("scope") {
+            Some(Value::String(s)) => s.split(',').map(|x| x.trim().to_owned()).collect(),
+            Some(Value::Array(a)) => a.iter().filter_map(Value::as_str).flat_map(|s| s.split(',')).map(|x| x.trim().to_owned()).collect(),
+            _ => continue,
+        };
+        for sel in selectors.iter().filter(|s| !s.is_empty() && !s.contains(' ')) {
+            if (scope == sel || scope.starts_with(&format!("{sel}."))) && best.is_none_or(|(n, _)| sel.len() >= n) {
+                best = Some((sel.len(), rule));
+            }
+        }
+    }
+    best.map(|(_, r)| r)
+}
+
+/// A theme file read into the editor's colours. `rules` and `colors` already hold what it includes.
+pub fn color_theme(label: &str, dark: bool, colors: &serde_json::Map<String, Value>, rules: &[Value]) -> ColorTheme {
+    let mut out = HashMap::new();
+    for (key, name) in [("bg", "editor.background"), ("fg", "editor.foreground"), ("gutter", "editorLineNumber.foreground"), ("gutterActive", "editorLineNumber.activeForeground"), ("selection", "editor.selectionBackground"), ("line", "editor.lineHighlightBackground"), ("cursor", "editorCursor.foreground")] {
+        if let Some(c) = colour(colors.get(name)) {
+            out.insert(key.to_owned(), c);
+        }
+    }
+    // The text's colour may be given as a rule with no scope instead.
+    if !out.contains_key("fg")
+        && let Some(c) = rules.iter().filter(|r| r.get("scope").is_none()).find_map(|r| colour(r.pointer("/settings/foreground")))
+    {
+        out.insert("fg".to_owned(), c);
+    }
+    let mut tokens = HashMap::new();
+    for (kind, scopes) in KIND_SCOPES {
+        let Some(rule) = scopes.iter().find_map(|s| rule_for(rules, s).filter(|r| colour(r.pointer("/settings/foreground")).is_some())) else { continue };
+        let style = rule.pointer("/settings/fontStyle").and_then(Value::as_str).unwrap_or("");
+        tokens.insert(kind.to_owned(), TokenStyle { color: colour(rule.pointer("/settings/foreground")), italic: style.contains("italic"), bold: style.contains("bold") });
+    }
+    ColorTheme { label: label.to_owned(), dark, colors: out, tokens }
+}
+
+/// The folder a path in the package is in, joined with a path relative to it.
+fn beside(file: &str, relative: &str) -> String {
+    let folder = file.strip_prefix("extension/").unwrap_or(file).rsplit_once('/').map_or("", |(d, _)| d);
+    if folder.is_empty() { relative.to_owned() } else { format!("{folder}/{relative}") }
 }
 
 /// Language ids by file ending, for the languages Code knows (VS Code's ids, which snippets are written for).
@@ -205,7 +297,9 @@ fn inside(path: &str) -> Option<String> {
     for part in path.split('/') {
         match part {
             "" | "." => {}
-            ".." => return None,
+            ".." => {
+                parts.pop()?;
+            }
             p => parts.push(p),
         }
     }
@@ -242,6 +336,42 @@ pub fn read_vsix(bytes: &[u8], id: &str, name: &str, version: &str, description:
             snippets.entry(language).or_default().push(snippet);
         }
     }
+    let mut color_themes = vec![];
+    let mut unread_themes = 0;
+    for entry in list("themes") {
+        let label = entry.get("label").and_then(Value::as_str).or_else(|| entry.get("id").and_then(Value::as_str)).unwrap_or(name).to_owned();
+        let dark = !matches!(entry.get("uiTheme").and_then(Value::as_str), Some("vs" | "hc-light"));
+        // A theme may include another (its base), whose colours its own override; at most a few deep.
+        let mut colors = serde_json::Map::new();
+        let mut rules: Vec<Value> = vec![];
+        let mut next = entry.get("path").and_then(Value::as_str).and_then(inside);
+        let mut depth = 0;
+        let mut read_any = false;
+        while let Some(path) = next.take() {
+            depth += 1;
+            let Some(file) = read(&path).and_then(|t| loose_json(&t).ok()) else { break };
+            read_any = true;
+            if let Some(own) = file.get("colors").and_then(Value::as_object) {
+                for (k, v) in own {
+                    colors.entry(k.clone()).or_insert_with(|| v.clone());
+                }
+            }
+            if let Some(own) = file.get("tokenColors").and_then(Value::as_array) {
+                // The included file's rules come first, so the including file's win ties.
+                let mut all = own.clone();
+                all.append(&mut rules);
+                rules = all;
+            }
+            if depth < 4 {
+                next = file.get("include").and_then(Value::as_str).and_then(|i| inside(&beside(&path, i)));
+            }
+        }
+        if read_any && path_is_json(entry.get("path")) {
+            color_themes.push(color_theme(&label, dark, &colors, &rules));
+        } else {
+            unread_themes += 1;
+        }
+    }
     let display = package.get("displayName").and_then(Value::as_str).filter(|d| !d.trim().is_empty() && !d.starts_with('%')).unwrap_or(name);
     Ok(Installed {
         id: id.to_owned(),
@@ -251,8 +381,13 @@ pub fn read_vsix(bytes: &[u8], id: &str, name: &str, version: &str, description:
         languages,
         snippets,
         grammars: list("grammars").len(),
-        themes: list("themes").len(),
+        themes: unread_themes,
+        color_themes,
     })
+}
+
+fn path_is_json(path: Option<&Value>) -> bool {
+    path.and_then(Value::as_str).is_some_and(|p| p.to_ascii_lowercase().ends_with(".json"))
 }
 
 /// How many snippets, for which languages, and what is not taken yet, in a line.
@@ -265,9 +400,14 @@ fn summary(e: &Installed) -> String {
         let what = if count == 1 { "1 snippet".to_owned() } else { format!("{count} snippets") };
         parts.push(if langs.is_empty() { what } else { format!("{what} for {}", langs.join(", ")) });
     }
+    match e.color_themes.len() {
+        0 => {}
+        1 => parts.push("1 colour theme".to_owned()),
+        n => parts.push(format!("{n} colour themes")),
+    }
     let later = e.grammars + e.themes;
     if later > 0 {
-        parts.push(format!("{} for later (colours and themes)", if later == 1 { "1 piece".to_owned() } else { format!("{later} pieces") }));
+        parts.push(format!("{} for later (colours by language)", if later == 1 { "1 piece".to_owned() } else { format!("{later} pieces") }));
     }
     if parts.is_empty() {
         "Nothing Code can use yet".to_owned()
@@ -339,6 +479,16 @@ impl Extensions {
     /// The installed extensions, for the Language tools panel.
     pub fn overview(&self) -> Value {
         Value::Array(self.list().iter().map(|e| json!({ "id": e.id, "name": e.name, "version": e.version, "description": e.description, "summary": summary(e) })).collect())
+    }
+
+    /// Every installed colour theme, each named `extension/label`, with the colours the editor wears.
+    pub fn themes(&self) -> Value {
+        Value::Array(
+            self.list()
+                .iter()
+                .flat_map(|e| e.color_themes.iter().map(move |t| json!({ "id": format!("{}/{}", e.id, t.label), "label": t.label, "extension": e.name, "dark": t.dark, "colors": t.colors, "tokens": t.tokens })))
+                .collect(),
+        )
     }
 
     /// Extensions on the registry matching words.
@@ -459,6 +609,7 @@ mod tests {
         assert!(scoped.iter().any(|(l, s)| l == "*" && s.prefix == "log"));
         assert_eq!(inside("./snippets/../../x"), None);
         assert_eq!(inside("./snippets/go.json").as_deref(), Some("extension/snippets/go.json"));
+        assert_eq!(inside(&beside("extension/themes/night.json", "../base.json")).as_deref(), Some("extension/base.json"));
     }
 
     pub(crate) fn vsix() -> Vec<u8> {
@@ -471,7 +622,16 @@ mod tests {
                 "languages": [{ "id": "lua", "extensions": [".lua", ".rockspec"] }],
                 "grammars": [{ "language": "lua", "path": "./syntaxes/lua.json" }],
                 "snippets": [{ "language": "lua", "path": "./snippets/lua.json" }, { "language": "lua", "path": "../outside.json" }], // the last is refused
+                "themes": [{ "label": "Night Lua", "uiTheme": "vs-dark", "path": "./themes/night.json" }, { "label": "Old", "uiTheme": "vs", "path": "./themes/old.tmTheme" }]
             } }"#).unwrap();
+            w.start_file("extension/themes/night.json", options).unwrap();
+            w.write_all(br##"{ "include": "./base.json", "colors": { "editor.background": "#101418" },
+                "tokenColors": [{ "scope": "keyword", "settings": { "foreground": "#ff0000" } }, { "scope": "keyword.control", "settings": { "foreground": "#00ff00", "fontStyle": "italic bold" } }] }"##).unwrap();
+            w.start_file("extension/themes/base.json", options).unwrap();
+            w.write_all(br##"{ "colors": { "editor.background": "#000000", "editor.foreground": "#eeeeee" },
+                "tokenColors": [{ "scope": ["comment"], "settings": { "foreground": "#888888", "fontStyle": "italic" } },
+                  { "scope": "string, string.quoted", "settings": { "foreground": "red;background:url(x)" } },
+                  { "scope": "meta.embedded string", "settings": { "foreground": "#123456" } }] }"##).unwrap();
             w.start_file("extension/snippets/lua.json", options).unwrap();
             w.write_all(br#"{ "Local function": { "prefix": "lfn", "body": ["local function ${1:name}()", "\t$0", "end"], "description": "A local function" } }"#).unwrap();
             w.finish().unwrap();
@@ -520,7 +680,14 @@ mod tests {
         assert!(ext.install("../etc").is_err());
         let installed = ext.install("acme.lua").unwrap();
         assert_eq!((installed.name.as_str(), installed.grammars), ("Lua Pieces", 1));
-        assert_eq!(ext.overview()[0]["summary"], "1 snippet for lua; 1 piece for later (colours and themes)");
+        assert_eq!(ext.overview()[0]["summary"], "1 snippet for lua; 1 colour theme; 2 pieces for later (colours by language)");
+        // The theme, with what its base gives and what it sets itself; a colour that is not one is left out.
+        let theme = &ext.themes()[0];
+        assert_eq!((theme["id"].as_str(), theme["dark"].as_bool()), (Some("acme.lua/Night Lua"), Some(true)));
+        assert_eq!((theme["colors"]["bg"].as_str(), theme["colors"]["fg"].as_str()), (Some("#101418"), Some("#eeeeee")));
+        assert_eq!(theme["tokens"]["kw"], json!({ "color": "#00ff00", "italic": true, "bold": true }));
+        assert_eq!(theme["tokens"]["com"], json!({ "color": "#888888", "italic": true, "bold": false }));
+        assert!(theme["tokens"].get("str").is_none());
         // The language's own ending, and one only the extension claims.
         for file in ["a.lua", "b.rockspec"] {
             let items = ext.completions(file);

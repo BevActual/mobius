@@ -502,3 +502,8 @@ code.code-tool-missing { font-family: var(--font-mono); }
 .code-ext-search input { flex: 1; min-width: 0; height: 28px; padding: var(--sp-1) var(--sp-2); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-small); background: var(--paper); color: var(--ink); font-size: var(--fs-xs); }
 .code-ext-found { position: relative; align-items: flex-start; }
 .code-ext-found > :last-child { align-self: flex-start; }
+/* Editor colours: Mobius's own or an installed theme. */
+.code-theme-list { display: flex; flex-direction: column; }
+.code-theme-row { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-1); border-radius: var(--radius-small); cursor: pointer; }
+.code-theme-row:hover { background: var(--field); }
+.code-theme-row input { margin: 0; accent-color: var(--ink); }

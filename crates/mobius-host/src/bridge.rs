@@ -4252,6 +4252,7 @@ impl Bridge {
             // Extensions from Open VSX: found, installed (only their snippets and file endings are taken), removed.
             "extSearch" => text(0).ok_or_else(need).and_then(|q| self.code_extensions.search(q)),
             "extInstall" => text(0).ok_or_else(need).and_then(|id| self.code_extensions.install(id)).map(|e| json!({ "ok": true, "id": e.id, "name": e.name })),
+            "themes" => Ok(self.code_extensions.themes()),
             "extRemove" => text(0).ok_or_else(need).and_then(|id| self.code_extensions.remove(id)).map(|()| json!({ "ok": true })),
             "addTool" => args.first().ok_or_else(need).and_then(|t| self.code_tools.add(t)).map(|tool| {
                 self.languages.tools_changed();

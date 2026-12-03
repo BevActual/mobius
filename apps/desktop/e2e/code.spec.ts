@@ -1115,7 +1115,7 @@ test('Language tools: a language server the person adds for a file ending brings
   expect(JSON.parse(fs.readFileSync(path.join(userData, 'code-tools.json'), 'utf8'))).toEqual([]);
 });
 
-test('Extensions: snippets from an Open VSX extension complete in a file with no language server, and go when it is removed', async () => {
+test('Extensions: snippets and a colour theme from an Open VSX extension, in a file with no language server, gone when it is removed', async () => {
   fs.writeFileSync(path.join(project, 'deploy.lua'), 'print(1)\n');
   const registry = await startOpenVsx();
   try {
@@ -1131,7 +1131,7 @@ test('Extensions: snippets from an Open VSX extension complete in a file with no
     await found.getByRole('button', { name: 'Install Lua Pieces' }).click();
     await expect(found).toContainText('Installed');
     // What it brings now, and what waits for a later round.
-    await expect(tools.getByRole('list', { name: 'Installed extensions' })).toContainText('1 snippet for lua; 1 piece for later (colours and themes)');
+    await expect(tools.getByRole('list', { name: 'Installed extensions' })).toContainText('1 snippet for lua; 1 colour theme; 1 piece for later (colours by language)');
     await shell().keyboard.press('Control+p');
     await shell().getByRole('combobox', { name: 'File to open' }).fill('deploy.lua');
     await shell().keyboard.press('Enter');
@@ -1144,6 +1144,14 @@ test('Extensions: snippets from an Open VSX extension complete in a file with no
     await expect(list).toContainText('lfn');
     await shell().keyboard.press('Enter');
     await expect(editor).toHaveValue('print(1)\nlocal function name()\n\t\nend');
+    // Its colour theme dresses the editor, and Mobius's own colours come back with a click.
+    const colours = tools.getByRole('radiogroup', { name: 'Editor colours' });
+    await colours.getByRole('radio', { name: /Harbour Night/ }).check();
+    const ed = shell().locator('.code-page .ed').first();
+    await expect(ed).toHaveCSS('background-color', 'rgb(15, 23, 32)');
+    await expect(ed).toHaveCSS('--tok-kw', '#ff7a90');
+    await colours.getByRole('radio', { name: /Mobius/ }).check();
+    await expect(shell().locator('.code-page[data-editor-theme]')).toHaveCount(0);
     // Removed, it offers nothing more.
     await tools.getByRole('button', { name: 'Remove Lua Pieces' }).click();
     await expect(tools.getByRole('list', { name: 'Installed extensions' })).toHaveCount(0);

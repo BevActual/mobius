@@ -325,7 +325,9 @@ A code editor for projects in your workspace.
 - **Extensions** (in Language tools) searches Open VSX, the open registry of VS Code extensions, and installs an
   extension's snippets and the file types it names. Nothing else is taken from the package and none of its code runs.
   Snippets join completions (type their prefix, or Ctrl+Space), also in files no language server knows. An
-  extension's colours and themes are counted for a later round. Kept on this computer (`code-extensions/`).
+  extension's colour themes appear under **Editor colours**: pick one and the editor (not the rest of Code) wears its
+  background, text, selection, caret and word colours; Mobius follows the app's own theme. Colours by language
+  (TextMate grammars) are counted for a later round. Kept on this computer (`code-extensions/`).
 - **With no file open**, a start page shows the project, the files you opened lately, and Open a file, New file and
   Run tests.
 - **Shortcuts** live in tooltips and Help, not the status bar, and show as your computer writes them: Ctrl on Windows

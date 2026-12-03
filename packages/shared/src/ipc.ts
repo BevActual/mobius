@@ -340,6 +340,16 @@ export interface CodeTools { servers: CodeToolRow[]; debuggers: CodeToolRow[]; o
 /** An extension installed from Open VSX: only its snippets and file endings are taken; none of its code runs. */
 export interface CodeExtension { id: string; name: string; version: string; description: string; /** What Code takes from it, in a line. */ summary: string }
 /** An extension found on Open VSX. */
+/** A colour theme from an installed extension, read into the editor's own colours (hex only). */
+export interface CodeColorTheme {
+  /** `extension/label`. */
+  id: string;
+  label: string;
+  extension: string;
+  dark: boolean;
+  colors: Partial<Record<'bg' | 'fg' | 'gutter' | 'gutterActive' | 'selection' | 'line' | 'cursor', string>>;
+  tokens: Partial<Record<'kw' | 'type' | 'fn' | 'str' | 'num' | 'com', { color?: string; italic: boolean; bold: boolean }>>;
+}
 export interface CodeExtensionFound { id: string; name: string; description: string; version: string | null; downloads: number; installed: boolean }
 /** A tool being added: endings as typed (".go .mod"), the command as typed, launch settings as JSON text. */
 export interface CodeToolDraft { kind: 'server' | 'debugger'; name: string; extensions: string; command: string; languageId?: string; launch?: string }
@@ -1368,6 +1378,8 @@ export interface MobiusBridge {
     /** Downloads an extension (`namespace.name`) and keeps its snippets; none of its code runs. */
     extInstall?(id: string): Promise<{ ok: true; id: string; name: string } | NotesFailure>;
     extRemove?(id: string): Promise<{ ok: true } | NotesFailure>;
+    /** Colour themes from installed extensions. */
+    themes?(): Promise<CodeColorTheme[] | NotesFailure>;
     /** Merges a branch into the current one; with conflicts the merge stays open (`conflicts` files) to settle. */
     merge?(project: string, branch: string): Promise<{ ok: true; conflicts: number } | NotesFailure>;
     /** Finishes the merge (or rebase, cherry-pick) once nothing is in conflict, or gives it up. */

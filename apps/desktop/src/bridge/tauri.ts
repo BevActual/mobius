@@ -552,6 +552,7 @@ export function createTauriBridge(): MobiusBridge {
       extSearch: (query) => call('code', 'extSearch', [query], () => ({ ok: false as const, message: 'Code is not available.' })),
       extInstall: (id) => call('code', 'extInstall', [id], () => ({ ok: false as const, message: 'Code is not available.' })),
       extRemove: (id) => call('code', 'extRemove', [id], () => ({ ok: false as const, message: 'Code is not available.' })),
+      themes: () => call('code', 'themes', [], () => []),
       merge: (project, branch) => call('code', 'merge', [project, branch], () => ({ ok: false as const, message: 'Code is not available.' })),
       mergeFinish: (project) => call('code', 'mergeFinish', [project], () => ({ ok: false as const, message: 'Code is not available.' })),
       mergeAbort: (project) => call('code', 'mergeAbort', [project], () => ({ ok: false as const, message: 'Code is not available.' })),

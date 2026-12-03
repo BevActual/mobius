@@ -20,6 +20,7 @@ import { testArgs, testKey, type TestMark } from './code-run';
 import { fixPrompt, reviewRequest } from './code-mobius';
 import { START_BRANCH_EVENT, takeBranchName } from './code-branch';
 import { relativeTime } from './relative-time';
+import { themeCss, useEditorThemes, type EditorThemes } from './code-theme';
 import { isNotesFailure, type CodeTools, type CodeToolDraft, type CodeExtension, type CodeExtensionFound, type CodeDebugScope, type CodeDebugVariable, type CodeSearchQuery, type CodeSearchResult, type CodeBranch, type CodeCommit, type CodeProblem, type ContextItem } from '@mobius/shared';
 import { ReviewActions, TurnRunningContext, WhyThis } from './ReviewBar';
 import { SideNew, type Start } from './SideNew';
@@ -860,6 +861,7 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
   const [showTests, setShowTests] = useState(0);
   // Debugging: breakpoints in the gutter, the Debug panel (left) and Debug console (bottom), F5 and the steps.
   const debug = useDebugger(code);
+  const editorThemes = useEditorThemes();
   const [showDebug, setShowDebug] = useState(0);
   const [showDebugConsole, setShowDebugConsole] = useState(0);
   const [showTools, setShowTools] = useState(0);
@@ -948,11 +950,12 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
   const searchPanel: PanelSpec | null = window.mobius.code?.search ? { id: 'search', name: 'Search', dock: 'left', shown: false, reveal: showSearch, render: () => <SearchPanel code={code} focus={showSearch} onGo={(path, line, character) => void lsp.goTo({ path, line, character })} /> } : null;
   const debugPanel: PanelSpec | null = debug.available ? { id: 'debug', name: 'Debug', dock: 'left', shown: false, reveal: showDebug, render: () => <DebugPanel debug={debug} code={code} onTools={() => setShowTools((n) => n + 1)} onStart={startDebug} onGo={(path, line) => void lsp.goTo({ path, line, character: 0 })} /> } : null;
   // Language tools (right, hidden until asked for): the language servers and debuggers Code uses, and the person's own.
-  const toolsPanel: PanelSpec | null = window.mobius.code?.tools ? { id: 'tools', name: 'Language tools', dock: 'right', shown: false, reveal: showTools, render: () => <ToolsPanel project={code.project} openPath={code.open?.path} onChanged={() => void lsp.retry()} /> } : null;
+  const toolsPanel: PanelSpec | null = window.mobius.code?.tools ? { id: 'tools', name: 'Language tools', dock: 'right', shown: false, reveal: showTools, render: () => <ToolsPanel project={code.project} openPath={code.open?.path} onChanged={() => { void lsp.retry(); void editorThemes.reload(); }} themes={editorThemes} /> } : null;
   const outlinePanel: PanelSpec | null = code.open ? { id: 'outline', name: 'Outline', dock: 'right', shown: false, render: () => <OutlinePanel text={code.draft} lang={lang} onGo={(line) => jump.current?.(line)} /> } : null;
   return (
     <PanelLayout app="code" panels={[...listPanels, ...(searchPanel ? [searchPanel] : []), ...(debugPanel ? [debugPanel] : []), ...(outlinePanel ? [outlinePanel] : []), ...(toolsPanel ? [toolsPanel] : []), ...bottomPanels]}>
-    <section className="code-page" aria-label="Code">
+    <section className="code-page" aria-label="Code" data-editor-theme={editorThemes.chosen?.id}>
+      {editorThemes.chosen && <style>{themeCss(editorThemes.chosen)}</style>}
       <div className="code-main" data-split={side.state ? '' : undefined}>
        <div className="code-pane code-pane-main">
         {code.open ? (
@@ -1469,6 +1472,25 @@ function ToolRow({ row }: { row: { name: string; endings: string; uses: string; 
 /** Language tools: what Code uses for each language, found here or not, and the person's own servers and debuggers
  * for any file endings (code_tools.rs), in place of an editor's extensions. */
 /** Extensions from Open VSX: found by words, installed for their snippets (none of their code runs), removed. */
+/** The editor's colour: Mobius's own, or a theme from an installed extension. */
+function ThemeChoice({ themes }: { themes: EditorThemes }) {
+  if (themes.themes.length === 0) return null;
+  const pick = (id: string | null) => themes.choose(id);
+  return (
+    <>
+      <h3 className="code-debug-title">Editor colours</h3>
+      <div className="code-theme-list" role="radiogroup" aria-label="Editor colours">
+        {[{ id: null, label: 'Mobius', note: 'Follows the app' }, ...themes.themes.map((t) => ({ id: t.id, label: t.label, note: `${t.extension} · ${t.dark ? 'dark' : 'light'}` }))].map((t) => (
+          <label key={t.id ?? ''} className="code-theme-row">
+            <input type="radio" name="code-theme" checked={(themes.chosen?.id ?? null) === t.id} onChange={() => pick(t.id)} />
+            <span className="code-tool-name">{t.label} <span className="code-git-where">{t.note}</span></span>
+          </label>
+        ))}
+      </div>
+    </>
+  );
+}
+
 function ExtensionsSection({ installed, onChanged }: { installed: CodeExtension[]; onChanged: () => Promise<void> }) {
   const [query, setQuery] = useState('');
   const [found, setFound] = useState<CodeExtensionFound[] | null>(null);
@@ -1499,7 +1521,7 @@ function ExtensionsSection({ installed, onChanged }: { installed: CodeExtension[
   return (
     <>
       <h3 className="code-debug-title">Extensions</h3>
-      <p className="code-debug-note">From Open VSX. Code takes an extension&apos;s snippets and the file types it names; none of its code runs. Colours and themes come later.</p>
+      <p className="code-debug-note">From Open VSX. Code takes an extension&apos;s snippets, colour themes and the file types it names; none of its code runs. Colours by language come later.</p>
       {installed.length > 0 && (
         <ul className="code-debug-list" aria-label="Installed extensions">
           {installed.map((x) => (
@@ -1534,7 +1556,7 @@ function ExtensionsSection({ installed, onChanged }: { installed: CodeExtension[
   );
 }
 
-function ToolsPanel({ project, openPath, onChanged }: { project: string | null; openPath: string | undefined; onChanged: () => void }) {
+function ToolsPanel({ project, openPath, onChanged, themes }: { project: string | null; openPath: string | undefined; onChanged: () => void; themes: EditorThemes }) {
   const [tools, setTools] = useState<CodeTools | null>(null);
   const ending = openPath?.includes('.') ? `.${openPath.split('.').pop()}` : '';
   const blank = (kind: CodeToolDraft['kind']): CodeToolDraft => ({ kind, name: '', extensions: ending, command: '', languageId: '', launch: '' });
@@ -1593,6 +1615,7 @@ function ToolsPanel({ project, openPath, onChanged }: { project: string | null; 
           <Button kind="quiet" onClick={() => setDraft(blank('debugger'))}>Add a debugger…</Button>
         </span>
       )}
+      <ThemeChoice themes={themes} />
       {tools && window.mobius.code?.extSearch && <ExtensionsSection installed={tools.extensions ?? []} onChanged={async () => { await load(); onChanged(); }} />}
       {tools && (
         <>
