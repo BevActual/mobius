@@ -845,3 +845,59 @@ test('animation frames: layers become frames with onion skin, play, and export a
   expect(bytes.readUInt32BE(actl + 4)).toBe(2);
   await expect(shell().locator('.paint-message')).toContainText('Exported 2 frames');
 });
+
+test('the Pixel brush paints whole, solid pixels; the pixel grid shows close up', async () => {
+  await start();
+  await shell().getByRole('button', { name: 'New picture' }).first().click();
+  const sheet = shell().getByRole('dialog', { name: 'New picture' });
+  await sheet.getByRole('textbox', { name: 'Name' }).fill('Sprite');
+  await sheet.getByRole('textbox', { name: 'Width' }).fill('32');
+  await sheet.getByRole('textbox', { name: 'Height' }).fill('24');
+  await sheet.getByRole('button', { name: 'Create' }).click();
+  const file = path.join(paintDir(), 'Sprite.ora');
+  await expect.poll(() => fs.existsSync(file)).toBe(true);
+  await shell().getByRole('button', { name: /^Brush: / }).click();
+  await shell().getByRole('radio', { name: /Pixel/ }).click();
+  await shell().keyboard.press('Escape');
+  await expect(shell().getByRole('button', { name: 'Brush: Pixel' })).toBeVisible();
+  // A diagonal stroke, at the zoom the picture fits at: a small picture grows by whole steps (past 8× here, so the
+  // grid shows).
+  await expect(shell().locator('.paint-zoom')).toHaveText(/^(8|12|16|24|32)00%$/);
+  const screen = shell().getByRole('img', { name: 'Sprite, 32 × 24' });
+  const box = (await screen.boundingBox())!;
+  const c = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  await shell().mouse.move(c.x - 150, c.y - 100);
+  await shell().mouse.down();
+  for (let i = 1; i <= 20; i++) await shell().mouse.move(c.x - 150 + i * 15, c.y - 100 + i * 10);
+  await shell().mouse.up();
+  await expect(shell().locator('.paint-foot')).toContainText('Saved');
+  const saved = async () => {
+    const buf = fs.readFileSync(file);
+    for (let at = buf.indexOf('PK\x01\x02', 0, 'latin1'); at >= 0; at = buf.indexOf('PK\x01\x02', at + 4, 'latin1')) {
+      const len = buf.readUInt16LE(at + 28);
+      if (buf.subarray(at + 46, at + 46 + len).toString('utf8') !== 'data/layer0.png') continue;
+      const method = buf.readUInt16LE(at + 10), size = buf.readUInt32LE(at + 20), local = buf.readUInt32LE(at + 42);
+      const begin = local + 30 + buf.readUInt16LE(local + 26) + buf.readUInt16LE(local + 28);
+      const data = buf.subarray(begin, begin + size);
+      return (method === 8 ? zlib.inflateRawSync(data) : data).toString('base64');
+    }
+    return '';
+  };
+  // Every pixel of Layer 1 is either painted fully or not at all: no soft edge.
+  const alphas = await shell().evaluate(async (b64: string) => {
+    const img = new Image();
+    img.src = `data:image/png;base64,${b64}`;
+    await img.decode();
+    const cv = document.createElement('canvas'); cv.width = img.width; cv.height = img.height;
+    const g = cv.getContext('2d')!; g.drawImage(img, 0, 0);
+    const d = g.getImageData(0, 0, cv.width, cv.height).data;
+    const seen: Record<number, number> = {};
+    for (let i = 3; i < d.length; i += 4) seen[d[i]!] = (seen[d[i]!] ?? 0) + 1;
+    return seen;
+  }, await saved());
+  expect(Object.keys(alphas).sort()).toEqual(['0', '255']);
+  expect(alphas[255]).toBeGreaterThan(10);
+  await shell().getByRole('menuitem', { name: 'Paint' }).click();
+  await expect(shell().getByRole('menuitemcheckbox', { name: 'Pixel grid' }).or(shell().getByRole('menuitem', { name: 'Pixel grid' }))).toBeVisible();
+  await shell().keyboard.press('Escape');
+});

@@ -1,5 +1,5 @@
 /** Paint's brush engine (docs/design/paint.md): each stroke is a run of dabs, each dab a small round picture stamped on. */
-import { spacingFor, type BrushSettings, type Dab } from './paint-doc';
+import { pixelSquare, spacingFor, type BrushSettings, type Dab } from './paint-doc';
 
 const SPRITE = 128;
 /** A round dab in `color` at a hardness (0 soft to 1 hard), with a grainy edge when `grain` is above 0. */
@@ -30,10 +30,10 @@ export function dabSprite(hardness: number, color: string, grain = 0, seed = 1):
 }
 
 /** A brush ready to paint with: its settings and the dab pictures it stamps (a few, turned, so grain does not repeat). */
-export interface LoadedBrush { settings: BrushSettings; sprites: HTMLCanvasElement[]; erase: boolean }
+export interface LoadedBrush { settings: BrushSettings; sprites: HTMLCanvasElement[]; erase: boolean; color: string }
 export function loadBrush(settings: BrushSettings, color: string, erase: boolean): LoadedBrush {
   const n = settings.grain > 0 ? 4 : 1;
-  return { settings, erase, sprites: Array.from({ length: n }, (_, i) => dabSprite(settings.hardness / 100, erase ? '#000000' : color, settings.grain, i + 1)) };
+  return { settings, erase, color: erase ? '#000000' : color, sprites: Array.from({ length: n }, (_, i) => dabSprite(settings.hardness / 100, erase ? '#000000' : color, settings.grain, i + 1)) };
 }
 
 /** The dab width at a pen's pressure, as the brush says (a mouse presses fully). */
@@ -50,6 +50,18 @@ export { spacingFor };
 export function stampDabs(g: CanvasRenderingContext2D, brush: LoadedBrush, dabs: readonly Dab[], random: () => number = Math.random): { x0: number; y0: number; x1: number; y1: number } {
   const s = brush.settings;
   const box = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
+  if (s.pixel) {
+    // Pixel art: whole pixels, solid, no soft edge and nothing at random.
+    g.globalAlpha = 1;
+    g.fillStyle = brush.color;
+    for (const d of dabs) {
+      const q = pixelSquare(d.x, d.y, d.width);
+      g.fillRect(q.x, q.y, q.w, q.w);
+      box.x0 = Math.min(box.x0, q.x - 1); box.y0 = Math.min(box.y0, q.y - 1);
+      box.x1 = Math.max(box.x1, q.x + q.w + 1); box.y1 = Math.max(box.y1, q.y + q.w + 1);
+    }
+    return box;
+  }
   for (const d of dabs) {
     const w = Math.max(1, d.width * (1 - s.jitter * random()));
     const a = random() * Math.PI * 2, r = s.scatter * d.width * random();

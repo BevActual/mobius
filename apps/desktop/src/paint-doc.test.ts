@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blendFromFile, blendToFile, BRUSHES, brushById, clipRect, dabsAlong, fitZoom, freshLayerName, hexOf, hexToRgb, hsvToHex, MAX_RECENT, readBrush, rgbToHsv, sizeAt, spacingFor, stabilise, SWATCHES, withRecent, zoomStep } from './paint-doc';
+import { blendFromFile, blendToFile, BRUSHES, brushById, clipRect, dabsAlong, fitZoom, freshLayerName, hexOf, hexToRgb, hsvToHex, MAX_RECENT, pixelSquare, readBrush, rgbToHsv, sizeAt, spacingFor, stabilise, SWATCHES, withRecent, zoomStep } from './paint-doc';
 
 describe('paint', () => {
   it('spaces dabs evenly along a stroke, carrying the gap from one stretch to the next', () => {
@@ -20,6 +20,10 @@ describe('paint', () => {
   it('fits, steps and keeps zoom in range', () => {
     expect(fitZoom(1000, 500, 1096, 596)).toBe(1);
     expect(fitZoom(4000, 2000, 1096, 596)).toBe(0.25);
+    // A small picture grows by whole steps, so pixel art stays crisp: 32 × 24 in this view fits at 16×.
+    expect(fitZoom(32, 24, 1096, 596)).toBe(16);
+    expect(fitZoom(16, 16, 4000, 4000)).toBe(32);
+    expect(fitZoom(400, 300, 1096, 596)).toBe(1);
     expect(zoomStep(1, 1)).toBe(1.5);
     expect(zoomStep(1, -1)).toBe(0.75);
     expect(zoomStep(0.3, 1)).toBe(0.33);
@@ -39,8 +43,17 @@ describe('paint', () => {
 });
 
 describe('brushes and colour', () => {
+  it('puts a pixel dab on whole pixels, as a square of the width, and keeps the Pixel brush pixel', () => {
+    expect(pixelSquare(10.3, 4.6, 1)).toEqual({ x: 10, y: 4, w: 1 });
+    expect(pixelSquare(10.9, 4.2, 1)).toEqual({ x: 10, y: 4, w: 1 });
+    expect(pixelSquare(10, 10, 3)).toEqual({ x: 9, y: 9, w: 3 });
+    expect(pixelSquare(10, 10, 2)).toEqual({ x: 9, y: 9, w: 2 });
+    expect(pixelSquare(0, 0, 0.2).w).toBe(1);
+    expect(readBrush({ size: 2 }, brushById('pixel')).pixel).toBe(true);
+    expect(readBrush({ pixel: true }, brushById('round')).pixel).toBeUndefined();
+  });
   it('has a preset for each brush, each with settings in range', () => {
-    for (const b of BRUSHES) expect(readBrush(b, BRUSHES[0]!)).toEqual(Object.fromEntries(Object.entries(b).filter(([k]) => k !== 'id' && k !== 'name')));
+    for (const b of BRUSHES) expect(readBrush(b, b)).toEqual(Object.fromEntries(Object.entries(b).filter(([k]) => k !== 'id' && k !== 'name')));
     expect(new Set(BRUSHES.map((b) => b.id)).size).toBe(BRUSHES.length);
     expect(brushById('nope').id).toBe('round');
   });

@@ -47,9 +47,13 @@ export function zoomStep(z: number, by: 1 | -1): number {
   if (by > 0) return ZOOMS.find((s) => s > z * 1.001) ?? ZOOMS[ZOOMS.length - 1]!;
   return [...ZOOMS].reverse().find((s) => s < z * 0.999) ?? ZOOMS[0];
 }
-/** The zoom that fits a `w` × `h` picture in a `vw` × `vh` view with a margin, never above 100%. */
-export const fitZoom = (w: number, h: number, vw: number, vh: number, margin = 48): number =>
-  clampZoom(Math.min(1, Math.max(0.05, Math.min((vw - margin * 2) / w, (vh - margin * 2) / h))));
+/** The zoom that fits a `w` × `h` picture in a `vw` × `vh` view with a margin: a big one shrinks to fit, and a small
+ * one (pixel art, an icon) grows by a whole step of the zoom list (2×, 3×, 4×…), so its pixels stay square. */
+export const fitZoom = (w: number, h: number, vw: number, vh: number, margin = 48): number => {
+  const room = Math.min((vw - margin * 2) / w, (vh - margin * 2) / h);
+  if (room >= 2) return [...ZOOMS].reverse().find((z) => Number.isInteger(z) && z <= room) ?? 1;
+  return clampZoom(Math.min(1, Math.max(0.05, room)));
+};
 export const zoomWords = (z: number): string => `${Math.round(z * 100)}%`;
 
 /** The brush's settings. `size` is its width in picture pixels at full pressure, `hardness` 0 (soft) to 1 (hard). */
@@ -117,6 +121,8 @@ export interface BrushSettings {
   pressureSize: boolean; pressureOpacity: boolean;
   /** How much the line trails the pen to smooth a shaky hand (0 to 0.95). */
   stabiliser: number;
+  /** Pixel art: square dabs on whole pixels, no soft edge (the Pixel brush). */
+  pixel?: boolean;
 }
 export interface BrushPreset extends BrushSettings { id: string; name: string }
 export const BRUSHES: readonly BrushPreset[] = [
@@ -127,6 +133,7 @@ export const BRUSHES: readonly BrushPreset[] = [
   { id: 'soft', name: 'Soft round', size: 60, opacity: 100, flow: 35, hardness: 0, spacing: 0.08, jitter: 0, scatter: 0, grain: 0, pressureSize: true, pressureOpacity: true, stabiliser: 0.2 },
   { id: 'airbrush', name: 'Airbrush', size: 120, opacity: 100, flow: 8, hardness: 0, spacing: 0.05, jitter: 0, scatter: 0, grain: 0, pressureSize: false, pressureOpacity: true, stabiliser: 0 },
   { id: 'chalk', name: 'Chalk', size: 30, opacity: 100, flow: 80, hardness: 60, spacing: 0.15, jitter: 0.2, scatter: 0.1, grain: 0.85, pressureSize: true, pressureOpacity: true, stabiliser: 0.1 },
+  { id: 'pixel', name: 'Pixel', size: 1, opacity: 100, flow: 100, hardness: 100, spacing: 0.25, jitter: 0, scatter: 0, grain: 0, pressureSize: false, pressureOpacity: false, stabiliser: 0, pixel: true },
   { id: 'spray', name: 'Spatter', size: 14, opacity: 100, flow: 90, hardness: 90, spacing: 0.6, jitter: 0.6, scatter: 1.6, grain: 0, pressureSize: false, pressureOpacity: true, stabiliser: 0 },
 ];
 export const brushById = (id: string): BrushPreset => BRUSHES.find((b) => b.id === id) ?? BRUSHES[0]!;
@@ -139,6 +146,7 @@ export function readBrush(saved: unknown, preset: BrushPreset): BrushSettings {
     size: n('size', BRUSH_SIZES.min, BRUSH_SIZES.max), opacity: n('opacity', 1, 100), flow: n('flow', 1, 100), hardness: n('hardness', 0, 100),
     spacing: n('spacing', 0.02, 1), jitter: n('jitter', 0, 1), scatter: n('scatter', 0, 2), grain: n('grain', 0, 1),
     pressureSize: b('pressureSize'), pressureOpacity: b('pressureOpacity'), stabiliser: n('stabiliser', 0, 0.95),
+    ...(preset.pixel ? { pixel: true } : {}),
   };
 }
 /** Where the line is drawn to when the pen is at `to`: it trails behind by `amount` (0 follows exactly). */
@@ -170,3 +178,9 @@ export const SWATCHES = ['#1f2430', '#ffffff', '#8a8f98', '#3d4250', '#e5484d', 
 export const MAX_RECENT = 10;
 /** The recent colours with `color` first, once each. */
 export const withRecent = (recent: readonly string[], color: string): string[] => [color.toLowerCase(), ...recent.filter((c) => c.toLowerCase() !== color.toLowerCase())].slice(0, MAX_RECENT);
+
+/** The whole pixels a pixel dab of width `w` at (`x`, `y`) covers: a square, its corner on the pixel grid. */
+export function pixelSquare(x: number, y: number, w: number): { x: number; y: number; w: number } {
+  const side = Math.max(1, Math.round(w));
+  return { x: Math.floor(x - side / 2 + 0.5), y: Math.floor(y - side / 2 + 0.5), w: side };
+}
