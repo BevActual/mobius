@@ -38,9 +38,8 @@ pub(crate) enum Command {
     /// What comes in from the sound input, its channels interleaved, and how many there are; or none. (Rare: letting
     /// the old one go may free its queue here.)
     Input(Option<(rtrb::Consumer<f32>, usize)>),
-    /// The armed audio tracks' inputs heard straight out, each its channels at its gains (its volume and pan). (Rare:
-    /// the list before is let go here.)
-    Monitor(Vec<(Pick, (f32, f32))>),
+    /// The armed audio tracks heard from the input, each through its effects. (Rare: the list before is let go here.)
+    Monitor(Vec<Monitored>),
     /// Takes, one for each armed audio track: its channels are handed to its queue while the song plays. None ends them.
     Record(Vec<(Pick, rtrb::Producer<f32>)>),
     /// The song's Main level, which notes played apart from it go through as its own do, and its metronome's level.
@@ -96,6 +95,23 @@ pub const MAX_INPUTS: usize = 8;
 /// right (none; the first alone when it has one). Live 12 manual, 19.1 "Choosing what to record".
 pub type Pick = Option<u32>;
 
+/// An armed audio track heard from the sound input (Live 12 manual, 19.2 "Monitoring"). While the song plays, what
+/// comes in goes into its track as its clips do, through its volume, effects, pan and sends; stopped, through effects
+/// of its own made like the track's, then its volume and pan. Made on the caller's side, with room for a block.
+pub struct Monitored {
+    track: String,
+    pick: Pick,
+    gains: crate::render::Gains,
+    chain: Option<Box<crate::fx::Chain>>,
+    left: Vec<f32>,
+    right: Vec<f32>,
+    /// Heard in its track this block (it plays), not apart from it.
+    fed: bool,
+}
+
+/// The most armed tracks heard in the song as it plays (more are heard apart from it).
+const MAX_FEEDS: usize = 16;
+
 /// The most parts of a device (as `Device::new` takes).
 const MAX_PARTS: usize = 24;
 
@@ -143,7 +159,7 @@ pub(crate) struct AudioSide {
     input: Option<rtrb::Consumer<f32>>,
     in_channels: usize,
     ins: Vec<Vec<f32>>,
-    monitor: Vec<(Pick, (f32, f32))>,
+    monitor: Vec<Monitored>,
     takes: Vec<(Pick, rtrb::Producer<f32>)>,
     take_started: bool,
     /// Each meter's held peak, left and right, and the seconds it is held for yet.
@@ -256,20 +272,51 @@ impl AudioSide {
             let (left, right) = (&mut self.left[..n], &mut self.right[..n]);
             // The beat this block starts on, while the song plays (a take keeps only what is played over).
             let at = self.playing.as_ref().filter(|r| !r.past_end()).map(|r| r.beat());
+            let live = self.input.is_some();
+            if live {
+                read_input(self.input.as_mut(), self.in_channels, &mut self.ins, n);
+                for m in &mut self.monitor {
+                    let (l, r) = picked(&self.ins, self.in_channels, m.pick);
+                    m.left[..n].copy_from_slice(&l[..n]);
+                    m.right[..n].copy_from_slice(&r[..n]);
+                    m.fed = false;
+                }
+            }
             match self.playing.as_mut() {
-                Some(renderer) => renderer.render(left, right),
+                Some(renderer) => {
+                    // Playing, each armed track hears its input in the song, through all it has there.
+                    let mut feeds: [crate::render::Feed<'_>; MAX_FEEDS] = [(0, &[], &[]); MAX_FEEDS];
+                    let mut count = 0;
+                    if live {
+                        for m in &mut self.monitor {
+                            if count < MAX_FEEDS {
+                                if let Some(lane) = renderer.lane_of(&m.track) {
+                                    m.fed = true;
+                                    feeds[count] = (lane, &m.left[..n], &m.right[..n]);
+                                    count += 1;
+                                }
+                            }
+                        }
+                    }
+                    renderer.render_fed(left, right, &feeds[..count]);
+                }
                 None => {
                     left.fill(0.0);
                     right.fill(0.0);
                 }
             }
-            if self.input.is_some() {
-                read_input(self.input.as_mut(), self.in_channels, &mut self.ins, n);
-                for &(pick, (gl, gr)) in &self.monitor {
-                    let (l, r) = picked(&self.ins, self.in_channels, pick);
+            if live {
+                // Stopped (or its track not heard in the song), through its own effects, then its volume and pan, and
+                // Main's level, as the song plays it.
+                let main = self.oneshots.main;
+                for m in self.monitor.iter_mut().filter(|m| !m.fed) {
+                    if let Some(chain) = m.chain.as_mut() {
+                        chain.process(&mut m.left[..n], &mut m.right[..n], self.rate);
+                    }
+                    let (gl, gr) = (m.gains.0 * main, m.gains.1 * main);
                     for i in 0..n {
-                        left[i] += l[i] * gl;
-                        right[i] += r[i] * gr;
+                        left[i] += m.left[i] * gl;
+                        right[i] += m.right[i] * gr;
                     }
                 }
                 if let Some(beat) = at.filter(|_| !self.takes.is_empty()) {
@@ -1093,23 +1140,37 @@ impl Engine {
         }
     }
 
-    /// Hears each armed audio track's input straight out at its gains (volume and pan), the channels it picks: Live's
-    /// Auto monitoring, where an armed audio track is heard (19.2 "Monitoring"). None hears no input.
+    /// Hears each armed audio track's input, the channels it picks, through its effects (Live's Auto monitoring, 19.2
+    /// "Monitoring"): in the song while it plays, and through a copy of its effects at `tempo` while stopped. None
+    /// hears no input.
     ///
     /// # Errors
     /// When the open input lacks a channel a track picks (none is then heard), or as [`Engine::play`].
-    pub fn monitor(&self, tracks: &[(&str, Pick, crate::render::Gains)]) -> Result<(), String> {
-        for (_, pick, _) in tracks {
-            if let Err(why) = self.has_channel(*pick) {
+    pub fn monitor(&self, tracks: &[&crate::song::Track], tempo: f64) -> Result<(), String> {
+        for t in tracks {
+            if let Err(why) = self.has_channel(t.input) {
                 self.send(Command::Monitor(Vec::new()))?;
                 return Err(why);
             }
         }
         // Stopped, its meter is the one that moves with Main's. Monitoring nothing leaves the armed track's.
-        if let Some((id, _, _)) = tracks.first() {
-            *lock(&self.heard) = Some((*id).to_owned());
+        if let Some(t) = tracks.first() {
+            *lock(&self.heard) = Some(t.id.clone());
         }
-        self.send(Command::Monitor(tracks.iter().map(|(_, pick, gains)| (*pick, *gains)).collect()))
+        let per = if tempo > 0.0 { 60.0 / tempo } else { 0.5 };
+        let heard = tracks
+            .iter()
+            .map(|t| Monitored {
+                track: t.id.clone(),
+                pick: t.input,
+                gains: crate::render::track_gains(t),
+                chain: crate::fx::Chain::new(&t.fx, self.sample_rate, per, true).map(Box::new),
+                left: vec![0.0; MAX_BLOCK],
+                right: vec![0.0; MAX_BLOCK],
+                fed: false,
+            })
+            .collect();
+        self.send(Command::Monitor(heard))
     }
 
     /// How many channels the open sound input gives (0 when none is open).
@@ -2006,12 +2067,13 @@ mod tests {
             }
         };
         engine.send(Command::Input(Some((queue, 2)))).unwrap();
-        engine.monitor(&[("v", None, (1.0, 0.5))]).unwrap();
+        let armed = Song::parse(r#"{"version":2,"tempo":120,"bars":1,"tracks":[{"id":"v","kind":"audio","volume":0.5,"pan":0}]}"#).unwrap();
+        engine.monitor(&[&armed.tracks[0]], 120.0).unwrap();
         // Stopped, the input is heard at the track's gains.
         let mut buffer = vec![0f32; 480 * 2];
         give(480);
         audio.fill(&mut buffer, 2);
-        assert!((buffer[0] - 0.5).abs() < 1e-6 && (buffer[1] - 0.25).abs() < 1e-6, "{:?}", &buffer[..2]);
+        assert!((buffer[0] - 0.25).abs() < 1e-6 && (buffer[1] - 0.25).abs() < 1e-6, "{:?}", &buffer[..2]);
         // Not playing, a take gets nothing and is removed.
         let dir = std::env::temp_dir().join(format!("mobius-engine-take-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
@@ -2061,7 +2123,8 @@ mod tests {
         };
         engine.send(Command::Input(Some((queue, 4)))).unwrap();
         // Two tracks heard: one on channel 3 alone, one on the first two.
-        engine.monitor(&[("a", Some(2), (1.0, 1.0)), ("b", None, (1.0, 1.0))]).unwrap();
+        let armed = Song::parse(r#"{"version":2,"tempo":120,"bars":1,"tracks":[{"id":"a","kind":"audio","input":2,"volume":1,"pan":0},{"id":"b","kind":"audio","volume":1,"pan":0}]}"#).unwrap();
+        engine.monitor(&[&armed.tracks[0], &armed.tracks[1]], 120.0).unwrap();
         let mut buffer = vec![0f32; 480 * 2];
         give(480);
         audio.fill(&mut buffer, 2);
@@ -2096,13 +2159,41 @@ mod tests {
     }
 
     #[test]
+    fn an_armed_track_is_heard_through_its_effects_stopped_and_playing() {
+        let (engine, mut audio) = Engine::pair(48_000, "test".into());
+        let (mut feed, queue) = rtrb::RingBuffer::<f32>::new(48_000 * 2);
+        let mut give = |frames: usize| {
+            for _ in 0..frames * 2 {
+                feed.push(0.8).unwrap();
+            }
+        };
+        engine.send(Command::Input(Some((queue, 2)))).unwrap();
+        // Its effect halves it; its volume halves it again.
+        let half = r#"{"kind":"device","id":"half","device":{"parts":[{"id":"in","kind":"input"},{"id":"g","kind":"gain","gain":0.5},{"id":"out","kind":"output"}],"cables":[["in","g"],["g","out"]]}}"#;
+        let song = Song::parse(&format!(r#"{{"version":2,"tempo":120,"bars":4,"main":{{"volume":1}},"tracks":[{{"id":"v","kind":"audio","volume":0.5,"pan":0,"fx":[{half}]}}]}}"#)).unwrap();
+        engine.monitor(&[&song.tracks[0]], 120.0).unwrap();
+        let mut buffer = vec![0f32; 480 * 2];
+        give(480);
+        audio.fill(&mut buffer, 2);
+        assert!(buffer.iter().all(|s| (s - 0.2).abs() < 1e-5), "stopped: {:?}", &buffer[..2]);
+        // Playing, it is heard in its track (one way, not twice), and its meter moves.
+        engine.play(&song, Playing::default()).unwrap();
+        for _ in 0..4 {
+            give(480);
+            audio.fill(&mut buffer, 2);
+        }
+        assert!(buffer.iter().all(|s| (s - 0.2).abs() < 1e-5), "playing: {:?}", &buffer[..2]);
+        assert!(engine.position().meters.iter().any(|(id, db)| id == "v" && db[0] > -20.0), "{:?}", engine.position().meters);
+    }
+
+    #[test]
     fn a_key_on_a_sampler_track_plays_its_sound_until_lifted_and_a_pad_sample_rings_out() {
         let (engine, mut audio) = Engine::pair(48_000, "test".into());
         let mut song = Song::parse(r#"{"version":2,"tempo":120,"bars":1,"tracks":[{"id":"s","kind":"sampler","sampler":{"file":"a.wav","loop":true},"sound":{"shape":0,"detune":0,"sub":0,"drive":0,"cutoff":12000,"resonance":0,"envAmount":0,"attack":0.001,"decay":0,"sustain":1,"release":0.05,"vibrato":0,"rate":5}},{"id":"d","instrument":"drums","pads":{"36":{"tune":0,"decay":1,"level":1,"pan":0,"sample":{"file":"a.wav","mode":"oneshot","end":0.05}}}}]}"#).unwrap();
         song.sounds.insert("a.wav".into(), Arc::new(crate::wav::Sound { rate: 48_000.0, left: vec![0.5; 4_800], right: vec![0.5; 4_800] }));
         engine.arm(Some(&song.tracks[0]), &song.sounds);
         // Arming a track that is not audio hears no input, and its keys still move its meter while stopped.
-        engine.monitor(&[]).unwrap();
+        engine.monitor(&[], 120.0).unwrap();
         engine.press(60, 1.0).unwrap();
         let mut block = vec![0f32; 480 * 2];
         // Held for half a second of a tenth-of-a-second sound: its loop keeps it going.

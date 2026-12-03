@@ -257,7 +257,7 @@ impl Music {
             }
             // The armed audio tracks are heard at their volumes and pans, and from their channels, as now edited.
             if e.input_channels() > 0 {
-                let _ = e.monitor(&monitored(&song, &lock(&self.inputs_armed)));
+                let _ = e.monitor(&monitored(&song, &lock(&self.inputs_armed)), song.tempo);
             }
         }
         *lock(&self.song) = Some(song);
@@ -406,12 +406,12 @@ impl Music {
         let song = lock(&self.song);
         let heard = song.as_ref().map(|s| monitored(s, &lock(&self.inputs_armed))).unwrap_or_default();
         if heard.is_empty() {
-            engine.monitor(&[])?;
+            engine.monitor(&[], 120.0)?;
             engine.close_input()?;
             return Ok(json!({ "ok": true, "input": null, "channels": 0 }));
         }
         let found = match engine.open_input(lock(&self.input_device).as_deref()) {
-            Ok(name) => match engine.monitor(&heard) {
+            Ok(name) => match engine.monitor(&heard, song.as_ref().map_or(120.0, |s| s.tempo)) {
                 Ok(()) => {
                     // Heard while stopped: its meters go to the window as a preview's do.
                     self.report(engine.clone());
@@ -731,9 +731,9 @@ impl Music {
 }
 
 /// Sends the position about 30 times a second while it plays or sounds, on a thread of its own (one at a time).
-/// The armed audio tracks of `song` as the engine hears them: each one's id, the channels it picks and its gains.
-fn monitored<'a>(song: &'a Song, armed: &[String]) -> Vec<(&'a str, mobius_audio::engine::Pick, mobius_audio::render::Gains)> {
-    song.tracks.iter().filter(|t| Song::is_audio(t) && armed.contains(&t.id)).map(|t| (t.id.as_str(), t.input, mobius_audio::render::track_gains(t))).collect()
+/// The armed audio tracks of `song`, which the engine hears from the input.
+fn monitored<'a>(song: &'a Song, armed: &[String]) -> Vec<&'a mobius_audio::song::Track> {
+    song.tracks.iter().filter(|t| Song::is_audio(t) && armed.contains(&t.id)).collect()
 }
 
 fn report(reporting: &Arc<AtomicBool>, emit: &crate::bridge::Emit, engine: Arc<Engine>) {

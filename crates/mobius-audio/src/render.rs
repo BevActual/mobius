@@ -1011,6 +1011,10 @@ impl Oneshots {
     }
 }
 
+/// Sound coming in live to a track while the song plays: its lane, then its left and right for the block given to
+/// [`Renderer::render_fed`].
+pub type Feed<'a> = (usize, &'a [f32], &'a [f32]);
+
 /// Plays a song from a beat, a block at a time. Everything it needs is made when it is made, so `render` allocates
 /// nothing and can run on the audio thread.
 pub struct Renderer {
@@ -1672,6 +1676,19 @@ impl Renderer {
 
     /// Makes the next block: `left` and `right` are overwritten, and must be the same length.
     pub fn render(&mut self, left: &mut [f32], right: &mut [f32]) {
+        self.render_fed(left, right, &[]);
+    }
+
+    /// The lane playing the track `id`, if it is heard.
+    #[must_use]
+    pub fn lane_of(&self, id: &str) -> Option<usize> {
+        self.lanes.iter().position(|l| l.id == id)
+    }
+
+    /// As [`Renderer::render`], with sound coming in live to some tracks (an armed audio track's input, Live 12 manual
+    /// 19.2 "Monitoring"): each feed's frames go into its lane as its clips do, so the track's volume, effects, pan and
+    /// sends are heard on it.
+    pub fn render_fed(&mut self, left: &mut [f32], right: &mut [f32], feeds: &[Feed<'_>]) {
         let frames = left.len().min(right.len());
         self.peak = (0.0, 0.0);
         for lane in &mut self.lanes {
@@ -1708,7 +1725,7 @@ impl Renderer {
                     }
                 }
             }
-            self.piece(&mut left[done..done + n], &mut right[done..done + n]);
+            self.piece(&mut left[done..done + n], &mut right[done..done + n], feeds, done);
             done += n;
             if follow == Some(self.sample) {
                 self.follow();
@@ -1733,7 +1750,7 @@ impl Renderer {
         }
     }
 
-    fn piece(&mut self, left: &mut [f32], right: &mut [f32]) {
+    fn piece(&mut self, left: &mut [f32], right: &mut [f32], feeds: &[Feed<'_>], at: usize) {
         left.fill(0.0);
         right.fill(0.0);
         let frames = left.len();
@@ -1918,6 +1935,13 @@ impl Renderer {
                             right_scratch[i] += r;
                         }
                     }
+                }
+            }
+            // What comes in live to it, as its clips play.
+            for (_, l, r) in feeds.iter().filter(|(lane, _, _)| *lane == index) {
+                for (i, (a, b)) in scratch.iter_mut().zip(right_scratch.iter_mut()).enumerate() {
+                    *a += l.get(at + i).copied().unwrap_or(0.0);
+                    *b += r.get(at + i).copied().unwrap_or(0.0);
                 }
             }
             // Its modulators, from the sound as it is now (before its volume), then what they move.
