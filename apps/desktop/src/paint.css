@@ -1,0 +1,64 @@
+/* Paint (docs/design/paint.md) in the panel look: the picture on the frame's grey, the tools in the window's toolbar,
+   the Pictures list at the left and Layers at the right. Sizes and colours come from tokens.css; the checkerboard and
+   the brush outline are drawn on the canvas itself. */
+
+.stage .paint-page { position: absolute; z-index: 1; inset: 0; display: flex; flex-direction: column; background: var(--frame); }
+.paint-page svg, .paint-side svg, .paint-layers svg, .context-strip .paint-tool svg, .context-strip .paint-tb svg {
+  width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; flex: none;
+}
+.paint-stage { position: relative; flex: 1; min-height: 0; overflow: hidden; touch-action: none; }
+.paint-screen { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+.paint-stage[data-tool="brush"] .paint-screen, .paint-stage[data-tool="eraser"] .paint-screen { cursor: none; }
+.paint-stage[data-tool="picker"] .paint-screen { cursor: crosshair; }
+.paint-stage[data-tool="hand"] .paint-screen { cursor: grab; }
+.paint-stage[data-panning] .paint-screen { cursor: grabbing; }
+.paint-foot {
+  display: flex; align-items: center; gap: var(--sp-4); margin: 0; height: var(--row-h); padding: 0 var(--sp-4); border-top: var(--hairline-w) solid var(--line);
+  background: var(--paper); color: var(--muted); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.paint-foot span:last-child { margin-left: auto; }
+.paint-message { position: absolute; left: 50%; bottom: calc(var(--row-h) + var(--sp-3)); transform: translateX(-50%); margin: 0; padding: var(--sp-1) var(--sp-3); border-radius: var(--radius-pill); background: var(--raised); box-shadow: 0 0 0 var(--hairline-w) var(--line); color: var(--ink); font-size: var(--fs-sm); }
+.paint-page > .empty-state { margin: auto; }
+
+/* Toolbar. */
+.context-strip .paint-tools { display: flex; gap: 2px; }
+.context-strip .paint-tool[aria-checked="true"] { background: var(--sel); color: var(--ink); }
+.context-strip .paint-color { position: relative; display: grid; place-items: center; width: 28px; height: 28px; border-radius: var(--radius-control); cursor: pointer; }
+.context-strip .paint-color:hover { background: var(--sel); }
+.context-strip .paint-swatch { width: 18px; height: 18px; border-radius: var(--radius-pill); box-shadow: 0 0 0 var(--hairline-w) var(--line), inset 0 0 0 1px rgb(255 255 255 / 0.25); }
+.context-strip .paint-color input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; }
+.context-strip .paint-slider { width: 196px; grid-template-columns: max-content minmax(64px, 1fr) 46px; font-size: var(--fs-sm); }
+.context-strip .paint-slider .ui-slider-name { color: var(--muted); }
+.context-strip .paint-tb-spacer { flex: 1; }
+.context-strip .paint-zoom { min-width: 52px; font-variant-numeric: tabular-nums; }
+
+/* Pictures. */
+.paint-side .paint-row { display: flex; align-items: center; gap: var(--sp-2); }
+.paint-side .paint-thumb { width: 32px; height: 24px; flex: none; display: grid; place-items: center; border-radius: var(--radius-small); background: var(--frame); overflow: hidden; }
+.paint-side .paint-thumb img { max-width: 100%; max-height: 100%; }
+.paint-side .paint-size { margin-left: auto; color: var(--muted); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.paint-rename { flex: 1; min-width: 0; font: inherit; color: var(--ink); background: var(--paper); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-small); padding: 2px var(--sp-1); }
+
+/* New picture. */
+.paint-new .ui-dialog-body { display: grid; gap: var(--sp-3); }
+.paint-new-size { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-3); }
+
+/* Layers. */
+.paint-layers { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.paint-layers-empty { margin: var(--sp-4); color: var(--muted); font-size: var(--fs-sm); }
+.paint-layer-tools { display: flex; gap: 2px; padding: var(--sp-1) var(--sp-2); border-bottom: var(--hairline-w) solid var(--line); }
+.paint-layer-tools .strip-btn:disabled { opacity: 0.4; }
+.paint-layer-list { list-style: none; margin: 0; padding: var(--sp-1); flex: 1; min-height: 0; overflow: auto; }
+.paint-layer { display: flex; align-items: center; gap: var(--sp-2); min-height: calc(var(--row-h) + 12px); padding: 0 var(--sp-2) 0 var(--sp-1); border-radius: var(--radius-control); cursor: default; user-select: none; }
+.paint-layer:hover { background: color-mix(in srgb, var(--sel) 55%, transparent); }
+.paint-layer[aria-selected="true"] { background: var(--sel); }
+.paint-layer[data-hidden] .paint-layer-name, .paint-layer[data-hidden] .paint-layer-thumb { opacity: 0.45; }
+.paint-eye { display: grid; place-items: center; width: 26px; height: 26px; flex: none; border: 0; border-radius: var(--radius-control); background: none; color: var(--muted); }
+.paint-eye:hover { color: var(--ink); }
+.paint-layer-thumb {
+  width: 40px; height: 40px; flex: none; object-fit: contain; border-radius: var(--radius-small); box-shadow: 0 0 0 var(--hairline-w) var(--line);
+  background: repeating-conic-gradient(#e6e6e6 0 25%, #ffffff 0 50%) 0 0 / 8px 8px;
+}
+.paint-layer-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.paint-layer-blend, .paint-layer-lock { color: var(--muted); font-size: var(--fs-xs); white-space: nowrap; }
+.paint-layer-props { display: grid; gap: var(--sp-3); padding: var(--sp-3); border-top: var(--hairline-w) solid var(--line); }
