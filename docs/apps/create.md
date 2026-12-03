@@ -150,8 +150,16 @@ library and for adjusting photos. The plan is in [docs/design/paint.md](../desig
   pick a size or type your own, up to 8192 pixels a side. A new picture has white **Paper** with an empty layer on top.
   Right-click a picture to rename (**F2**) or delete it; a deleted one waits in `paint/.deleted/`.
 - The tools are in the window's toolbar: **Brush** (**B**), **Eraser** (**E**), **Eyedropper** (**I**, or hold Alt
-  while painting) and **Hand** (**H**, or hold Space). With a pen, pressing harder paints a wider line. **[** and **]**
-  change the brush's size. Next to the tools are the colour and sliders for **Size**, **Opacity** and **Hardness**.
+  while painting) and **Hand** (**H**, or hold Space). **[** and **]** change the brush's size. Next to the tools are
+  the brush, the colour and sliders for **Size** and **Opacity**.
+- **Brush** opens the brushes: Round, Pencil, Ink pen, Marker, Soft round, Airbrush, Chalk and Spatter, each with a
+  sample stroke. Under them are the chosen brush's settings: **Flow** (each dab's strength), **Hardness**, **Spacing**,
+  **Size jitter**, **Scatter**, **Grain** (a dry, papery edge) and **Smoothing**, which lets the line trail the pen to
+  steady a shaky hand. With a pen, pressure can set the size, the opacity or both. **Reset brush** puts the preset back.
+  Your brush and colour are remembered next time.
+- **Colour** opens the colour picker: drag in the square for saturation and brightness and along the strip for hue (the
+  arrow keys work on both), or type a hex colour. Under them are the colours you painted with most recently, then
+  swatches.
 - Scroll to move around the picture, and hold Ctrl while scrolling to zoom at the pointer. **Ctrl+0** fits the picture
   to the window, and **Ctrl+1** shows it at actual size. **Ctrl+Z** undoes a stroke or a layer change, and
   **Ctrl+Shift+Z** redoes it.
@@ -364,6 +372,12 @@ A code editor for projects in your workspace.
   with its own inspector (TypeScript from Node 22.6). Python uses debugpy from the project's environment; Rust
   (built with cargo first), C and C++ use lldb-dap or gdb 14 or later. Nothing is downloaded: without one, Debug says
   what to install.
+- **Language tools** (a right panel, in View; also from the status bar's "No … server") lists the language servers
+  and debuggers Code uses for each language, found on this computer or what to install. **Add a language server…** and
+  **Add a debugger…** name your own for any file endings: a program that speaks the Language Server Protocol or the
+  Debug Adapter Protocol, with its command as you would type it (and, for a debugger, launch settings with `${file}`
+  and `${folder}`). Yours come before the built-in ones and are kept on this computer (`code-tools.json`). This is how
+  Code takes what an editor's extension would bring, without running extension code.
 - **With no file open**, a start page shows the project, the files you opened lately, and Open a file, New file and
   Run tests.
 - **Shortcuts** live in tooltips and Help, not the status bar, and show as your computer writes them: Ctrl on Windows

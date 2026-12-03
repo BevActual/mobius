@@ -8,7 +8,9 @@ import { isNotesFailure } from '@mobius/shared';
 import { ContextMenu } from './ContextMenu';
 import { EmptyState } from './EmptyState';
 import { AppMenu, AppSidebar, Button, Dialog, PanelLayout, Select, SidebarSearch, SidebarSection, Slider, TextField, ToolbarControls, ToolbarItem, type PanelSpec } from './ui';
-import { BLENDS, BRUSH_SIZES, MAX_LAYERS, MAX_SIDE, SIZES, clampZoom, clipRect, dabsAlong, fitZoom, hexOf, sizeAt, zoomStep, zoomWords, type Dab } from './paint-doc';
+import { BLENDS, BRUSH_SIZES, MAX_LAYERS, MAX_SIDE, SIZES, brushById, clampZoom, clipRect, dabsAlong, fitZoom, hexOf, hexToRgb, readBrush, stabilise, withRecent, zoomStep, zoomWords, type BrushSettings, type Dab } from './paint-doc';
+import { loadBrush, stampDabs, widthAt, type LoadedBrush } from './paint-brush';
+import { BrushPicker, ColorPicker } from './PaintPickers';
 import { blankCanvas, composite, type PaintLayer, type PaintState } from './usePaint';
 import { onCommand } from './commands';
 import './paint.css';
@@ -25,28 +27,21 @@ const Icon = ({ d }: { d: string }) => <svg viewBox="0 0 20 20" aria-hidden="tru
 const PLUS = 'M10 4v12M4 10h12';
 const typing = (t: EventTarget | null) => t instanceof HTMLElement && (['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName) || t.isContentEditable);
 
-interface BrushState { size: number; opacity: number; hardness: number; color: string; eraserSize: number }
-function useBrush(): [BrushState, (b: Partial<BrushState>) => void] {
-  const [b, setB] = useState<BrushState>(() => {
-    const plain = { size: 12, opacity: 100, hardness: 80, color: '#1f2430', eraserSize: 40 };
-    try { return { ...plain, ...(JSON.parse(window.localStorage.getItem(BRUSH_KEY) ?? '{}') as Partial<BrushState>) }; } catch { return plain; }
-  });
-  return [b, (change) => setB((was) => { const next = { ...was, ...change }; try { window.localStorage.setItem(BRUSH_KEY, JSON.stringify(next)); } catch { /* Not kept. */ } return next; })];
+/** The brush in hand: its preset and settings (changed from the preset's as the person likes), colour and recent colours. */
+type BrushState = BrushSettings & { preset: string; color: string; eraserSize: number; recent: string[] };
+function readBrushState(saved: unknown): BrushState {
+  const o = (saved && typeof saved === 'object' ? saved : {}) as Record<string, unknown>;
+  const preset = brushById(typeof o.preset === 'string' ? o.preset : 'round');
+  return {
+    ...readBrush(o, preset), preset: preset.id,
+    color: typeof o.color === 'string' && hexToRgb(o.color) ? o.color : '#1f2430',
+    eraserSize: Math.min(BRUSH_SIZES.max, Math.max(BRUSH_SIZES.min, Number(o.eraserSize) || 40)),
+    recent: Array.isArray(o.recent) ? o.recent.filter((c): c is string => typeof c === 'string' && !!hexToRgb(c)).slice(0, 10) : [],
+  };
 }
-
-/** A round dab, white, at a hardness: drawn once and scaled to each dab's width, then tinted for the brush's colour. */
-function dabSprite(hardness: number, color: string): HTMLCanvasElement {
-  const s = 128;
-  const c = blankCanvas(s, s);
-  const g = c.getContext('2d')!;
-  const grad = g.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2);
-  const h = Math.min(0.99, Math.max(0, hardness));
-  grad.addColorStop(0, color);
-  grad.addColorStop(h, color);
-  grad.addColorStop(1, `${color}00`);
-  g.fillStyle = grad;
-  g.fillRect(0, 0, s, s);
-  return c;
+function useBrush(): [BrushState, (b: Partial<BrushState>) => void] {
+  const [b, setB] = useState<BrushState>(() => { try { return readBrushState(JSON.parse(window.localStorage.getItem(BRUSH_KEY) ?? '{}')); } catch { return readBrushState({}); } });
+  return [b, (change) => setB((was) => { const next = { ...was, ...change }; try { window.localStorage.setItem(BRUSH_KEY, JSON.stringify(next)); } catch { /* Not kept. */ } return next; })];
 }
 
 /** The pictures, newest first, each with a small picture of itself. */
@@ -199,7 +194,7 @@ function PaintCanvas({ paint }: { paint: PaintState }) {
   const [box, setBox] = useState({ w: 0, h: 0 });
   // The whole picture drawn together, kept between frames; and the stroke being drawn, before it joins its layer.
   const flat = useRef<HTMLCanvasElement | null>(null);
-  const stroke = useRef<{ layer: PaintLayer; canvas: HTMLCanvasElement; last: Dab; carry: number; bounds: { x0: number; y0: number; x1: number; y1: number }; erase: boolean; sprite: HTMLCanvasElement; alpha: number } | null>(null);
+  const stroke = useRef<{ layer: PaintLayer; canvas: HTMLCanvasElement; last: Dab; carry: number; bounds: { x0: number; y0: number; x1: number; y1: number }; erase: boolean; brush: LoadedBrush; alpha: number; pen: boolean; size: number; raw: Dab } | null>(null);
   const pointer = useRef<{ x: number; y: number } | null>(null);
   const pan = useRef<{ x: number; y: number; vx: number; vy: number } | null>(null);
   const [space, setSpace] = useState(false);
@@ -293,13 +288,17 @@ function PaintCanvas({ paint }: { paint: PaintState }) {
     if (d[3]! > 0) setBrush({ color: hexOf(d[0]!, d[1]!, d[2]!) });
   };
   const stamp = (s: NonNullable<typeof stroke.current>, dabs: readonly Dab[]) => {
-    const g = s.canvas.getContext('2d')!;
-    for (const d of dabs) {
-      const w = Math.max(1, d.width);
-      g.drawImage(s.sprite, d.x - w / 2, d.y - w / 2, w, w);
-      s.bounds.x0 = Math.min(s.bounds.x0, d.x - w / 2 - 1); s.bounds.y0 = Math.min(s.bounds.y0, d.y - w / 2 - 1);
-      s.bounds.x1 = Math.max(s.bounds.x1, d.x + w / 2 + 1); s.bounds.y1 = Math.max(s.bounds.y1, d.y + w / 2 + 1);
-    }
+    const b = stampDabs(s.canvas.getContext('2d')!, s.brush, dabs);
+    s.bounds.x0 = Math.min(s.bounds.x0, b.x0); s.bounds.y0 = Math.min(s.bounds.y0, b.y0);
+    s.bounds.x1 = Math.max(s.bounds.x1, b.x1); s.bounds.y1 = Math.max(s.bounds.y1, b.y1);
+  };
+  /** The stroke on to `to`: through the stabiliser (unless `exact`), then dabs spaced along the way. */
+  const lineTo = (s: NonNullable<typeof stroke.current>, to: Dab, exact = false) => {
+    const at = exact ? to : { ...to, ...stabilise(s.last, to, s.brush.settings.stabiliser) };
+    const along = dabsAlong(s.last, at, s.carry, s.brush.settings.spacing);
+    stamp(s, along.dabs);
+    s.carry = along.carry;
+    s.last = at;
   };
   const onDown = (e: ReactPointerEvent<HTMLCanvasElement>) => {
     if (e.button === 1 || (e.button === 0 && shownTool === 'hand')) {
@@ -316,10 +315,14 @@ function PaintCanvas({ paint }: { paint: PaintState }) {
     e.currentTarget.setPointerCapture(e.pointerId);
     const pen = e.pointerType === 'pen';
     const erase = shownTool === 'eraser';
-    const first: Dab = { x: p.x, y: p.y, width: sizeAt(size, e.pressure, pen) };
-    const s = { layer, canvas: blankCanvas(open.width, open.height), last: first, carry: 0, bounds: { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity }, erase, sprite: dabSprite(erase ? 0.8 : brush.hardness / 100, erase ? '#000000' : brush.color), alpha: brush.opacity / 100 };
+    // The eraser is a firm round brush of its own size; the brush is the preset as changed.
+    const settings: BrushSettings = erase ? { ...brushById('round'), hardness: 80, opacity: 100, flow: 100, pressureOpacity: false, stabiliser: brush.stabiliser } : brush;
+    const loaded = loadBrush(settings, brush.color, erase);
+    const pressure = pen ? e.pressure : 1;
+    const first: Dab = { x: p.x, y: p.y, width: widthAt(settings, size, pressure, pen), pressure };
+    const s = { layer, canvas: blankCanvas(open.width, open.height), last: first, carry: 0, bounds: { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity }, erase, brush: loaded, alpha: settings.opacity / 100, pen, size, raw: first };
     stroke.current = s;
-    const along = dabsAlong(first, first, 0);
+    const along = dabsAlong(first, first, 0, settings.spacing);
     stamp(s, along.dabs);
     s.carry = along.carry;
     redraw();
@@ -334,16 +337,13 @@ function PaintCanvas({ paint }: { paint: PaintState }) {
     }
     const s = stroke.current;
     if (s) {
-      const pen = e.pointerType === 'pen';
       // Every point the pen gave since the last frame, not only the last, so fast curves stay round.
       const events = e.nativeEvent.getCoalescedEvents?.() ?? [];
       for (const ev of events.length ? events : [e.nativeEvent]) {
         const q = toPicture(ev);
-        const next: Dab = { x: q.x, y: q.y, width: sizeAt(size, ev.pressure, pen) };
-        const along = dabsAlong(s.last, next, s.carry);
-        stamp(s, along.dabs);
-        s.carry = along.carry;
-        s.last = next;
+        const pressure = s.pen ? ev.pressure : 1;
+        s.raw = { x: q.x, y: q.y, width: widthAt(s.brush.settings, s.size, pressure, s.pen), pressure };
+        lineTo(s, s.raw);
       }
     }
     redraw();
@@ -352,7 +352,10 @@ function PaintCanvas({ paint }: { paint: PaintState }) {
     pan.current = null;
     const s = stroke.current;
     if (!s) return;
+    // The stabilised line catches up with the pen where it was lifted.
+    if (s.brush.settings.stabiliser > 0) lineTo(s, s.raw, true);
     stroke.current = null;
+    if (!s.erase) setBrush({ recent: withRecent(brush.recent, brush.color) });
     const r = clipRect(s.bounds, open.width, open.height);
     if (!r) { redraw(); return; }
     const g = s.layer.canvas.getContext('2d')!;
@@ -421,10 +424,8 @@ function PaintCanvas({ paint }: { paint: PaintState }) {
           </div>
         </ToolbarItem>
         <ToolbarItem priority="keep">
-          <label className="paint-color" title="Colour">
-            <span className="paint-swatch" style={{ background: brush.color }} aria-hidden="true" />
-            <input type="color" aria-label="Colour" value={brush.color} onChange={(e) => setBrush({ color: e.target.value })} />
-          </label>
+          <BrushPicker brush={brush} color={brush.color} onChange={(b) => { setBrush(b); if (tool !== 'brush') setTool('brush'); }} />
+          <ColorPicker color={brush.color} recent={brush.recent} onChange={(color) => setBrush({ color })} />
         </ToolbarItem>
         <ToolbarItem priority="normal">
           <Slider className="paint-slider" label="Size" min={BRUSH_SIZES.min} max={BRUSH_SIZES.max} scale="log" value={size} format={(v) => `${Math.round(v)} px`}
@@ -432,9 +433,6 @@ function PaintCanvas({ paint }: { paint: PaintState }) {
         </ToolbarItem>
         <ToolbarItem priority="normal">
           <Slider className="paint-slider" label="Opacity" min={1} max={100} value={brush.opacity} format={(v) => `${Math.round(v)}%`} onChange={(v) => setBrush({ opacity: Math.round(v) })} />
-        </ToolbarItem>
-        <ToolbarItem priority="low">
-          <Slider className="paint-slider" label="Hardness" min={0} max={100} value={brush.hardness} format={(v) => `${Math.round(v)}%`} onChange={(v) => setBrush({ hardness: Math.round(v) })} />
         </ToolbarItem>
         <span className="paint-tb-spacer" aria-hidden="true" />
         <ToolbarItem priority="low" menu={[{ label: 'Zoom to fit', keys: 'Ctrl+0', run: fit }, { label: 'Actual size', keys: 'Ctrl+1', run: () => zoomTo(1) }]}>
