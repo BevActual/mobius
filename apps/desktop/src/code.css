@@ -182,6 +182,15 @@
 .code-page .code-quick li[aria-selected="true"] .code-quick-name { font-weight: var(--fw-medium); }
 .code-page .code-quick-where { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-xs); color: var(--muted); }
 .code-page .code-quick-none { color: var(--muted); font-size: var(--fs-sm); }
+.code-page .code-refs { width: min(720px, calc(100% - var(--sp-8))); }
+.code-page .code-refs-head { display: flex; align-items: baseline; gap: var(--sp-2); padding: var(--sp-3) var(--sp-4) 0; }
+.code-page .code-refs-word { font-family: var(--font-mono); font-size: var(--fs-md); font-weight: var(--fw-medium); color: var(--ink); }
+.code-page .code-refs-count { font-size: var(--fs-xs); color: var(--muted); }
+.code-page .code-refs li[data-first]:not(:first-child) { margin-top: var(--sp-1); }
+.code-page .code-refs-file { flex: 0 0 11rem; max-width: 30%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sm); color: var(--ink); }
+.code-page .code-refs-folder { color: var(--muted); font-size: var(--fs-xs); }
+.code-page .code-refs-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: pre; font-family: var(--font-mono); font-variant-ligatures: none; font-feature-settings: "liga" 0, "calt" 0; font-size: var(--fs-sm); color: var(--ink); }
+.code-page .code-refs .code-quick-where { flex: none; }
 
 /* The panel under the file: Tests and Console */
 
