@@ -84,6 +84,9 @@ Your pictures, with edits you can always take back.
   taken in the last so many days, in album), matching all of them or any. The sheet counts the photos that match as you
   go. The album keeps itself up to date: rate a photo and it appears. Right-click one to edit or delete it; deleting a
   smart album never touches its photos. The rules are kept in `workspace/photos/.smart.json`.
+- **Play slideshow** (the **Photo** menu, or **Ctrl+Enter**) shows the album, or the photos the grid shows, one after
+  another with their edits, filling the screen on black; it starts from the picture you're on. **Space** pauses, the
+  arrows step, **Escape** ends it. Move the mouse for the controls, where you can choose 3, 5 or 10 seconds each.
 - **Recently Deleted** keeps deleted photos, with their edits, until you empty it; right-click one to put it back in
   its album. Deleting an album moves its photos there.
 - **Crop** also has **Lens corrections** and **Transform**, as Lightroom's panels of those names: **Distortion**

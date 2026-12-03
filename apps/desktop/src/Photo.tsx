@@ -296,6 +296,124 @@ function SmartAlbumDialog({ photos, album, onClose }: { photos: PhotosState; alb
   );
 }
 
+/** How long each picture of a slideshow stays, in seconds. */
+const SLIDE_TIMES = [3, 5, 10] as const;
+const SLIDE_KEY = 'mobius.photos.slides';
+/** The largest a slideshow draws a picture: the screen's longer side in device pixels, up to 3200. */
+const slideMax = () => Math.min(3200, Math.round(Math.max(window.screen.width, window.screen.height) * (window.devicePixelRatio || 1)));
+/** Whether to start a slideshow: Ctrl+Enter, as Lightroom's impromptu slideshow, when nothing is being typed. */
+const slideKey = (e: KeyboardEvent) => (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key === 'Enter' && !typing(e.target);
+
+/**
+ * A slideshow of photos with their edits (Lightroom's impromptu slideshow, Photos' Play): each picture fills the screen
+ * on black, the next fades in after a few seconds. Space pauses, the arrows step, Escape ends it. The controls show when
+ * the mouse moves and hide again by themselves.
+ */
+function Slideshow({ photos, list, start, onClose }: { photos: PhotosState; list: readonly { path: string; name: string }[]; start: number; onClose: () => void }) {
+  const [at, setAt] = useState(Math.max(0, Math.min(list.length - 1, start)));
+  const [playing, setPlaying] = useState(true);
+  const [seconds, setSecondsState] = useState<number>(() => { try { const v = Number(window.localStorage.getItem(SLIDE_KEY)); return SLIDE_TIMES.includes(v as never) ? v : 5; } catch { return 5; } });
+  const setSeconds = (v: number) => { setSecondsState(v); try { window.localStorage.setItem(SLIDE_KEY, String(v)); } catch { /* Not kept. */ } };
+  const [pictures, setPictures] = useState<ReadonlyMap<string, string>>(new Map());
+  const [shown, setShown] = useState(true);
+  const root = useRef<HTMLDivElement>(null);
+  // The latest way out, so the screen and keys are set up once, not again on every draw of the page behind.
+  const close = useRef(onClose);
+  close.current = onClose;
+  const here = list[at];
+  // The picture shown and the next one, drawn with their edits; drawn once each while the slideshow is open.
+  const drawn = useRef(new Map<string, Promise<string | null>>());
+  const draw = useCallback((path: string) => {
+    let got = drawn.current.get(path);
+    if (!got) {
+      got = (async () => {
+        const file = await photos.read(path)?.catch(() => null);
+        if (!file || !('dataUrl' in file)) return null;
+        const img = await loadImage(file.dataUrl).catch(() => null);
+        if (!img) return null;
+        const edits = parseEdits(file.edits);
+        const placed = edits.images ? await placedFor(edits, path.split('/')[0] ?? '', photos.read) : undefined;
+        return render(img, slideMax(), edits, false, placed).toDataURL('image/jpeg', 0.92);
+      })();
+      drawn.current.set(path, got);
+    }
+    return got;
+  }, [photos]);
+  useEffect(() => {
+    let live = true;
+    for (const p of [list[at], list[(at + 1) % list.length]]) {
+      if (p) void draw(p.path).then((url) => { if (live && url) setPictures((m) => (m.get(p.path) === url ? m : new Map(m).set(p.path, url))); });
+    }
+    return () => { live = false; };
+  }, [at, list, draw]);
+  // Playing: the next picture after the time chosen, once this one is drawn; the last goes back to the first.
+  const ready = !!here && pictures.has(here.path);
+  useEffect(() => {
+    if (!playing || !ready || list.length < 2) return undefined;
+    const t = window.setTimeout(() => setAt((i) => (i + 1) % list.length), seconds * 1000);
+    return () => window.clearTimeout(t);
+  }, [playing, ready, at, seconds, list.length]);
+  // The controls show on a mouse move or key, and hide after two seconds still.
+  const wake = useCallback(() => setShown(true), []);
+  useEffect(() => {
+    if (!shown) return undefined;
+    const t = window.setTimeout(() => setShown(false), 2000);
+    return () => window.clearTimeout(t);
+  }, [shown, at, playing]);
+  const step = useCallback((by: number) => setAt((i) => (i + by + list.length) % list.length), [list.length]);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const k = e.key;
+      if (k === 'Escape') close.current();
+      else if (k === ' ') setPlaying((p) => !p);
+      else if (k === 'ArrowRight' || k === 'ArrowDown' || k === 'PageDown') step(1);
+      else if (k === 'ArrowLeft' || k === 'ArrowUp' || k === 'PageUp') step(-1);
+      else if (k === 'Home') setAt(0);
+      else if (k === 'End') setAt(list.length - 1);
+      else return;
+      e.preventDefault();
+      e.stopPropagation();
+      setShown(true);
+    };
+    // First, before the app's own keys, so Escape ends the slideshow and does not also leave the photo.
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [step, list.length]);
+  // It fills the screen where the window can, and ends when the screen is left.
+  useEffect(() => {
+    const el = root.current;
+    el?.focus();
+    let full = false;
+    void el?.requestFullscreen?.().then(() => { full = true; }).catch(() => {});
+    const left = () => { if (full && !document.fullscreenElement) close.current(); };
+    document.addEventListener('fullscreenchange', left);
+    return () => { document.removeEventListener('fullscreenchange', left); if (document.fullscreenElement) void document.exitFullscreen().catch(() => {}); };
+  }, []);
+  return createPortal(
+    <div ref={root} className="photo-slides" role="dialog" aria-modal="true" aria-label="Slideshow" tabIndex={-1} data-controls={shown || !playing || undefined} onMouseMove={wake}>
+      {list.map((p) => {
+        const url = pictures.get(p.path);
+        return url ? <img key={p.path} className="photo-slide" src={url} alt={p.name} data-shown={p.path === here?.path || undefined} aria-hidden={p.path !== here?.path || undefined} /> : null;
+      })}
+      {!ready && <span className="photo-slides-wait">Getting the picture ready…</span>}
+      <div className="photo-slides-bar" role="toolbar" aria-label="Slideshow controls">
+        <span className="photo-slides-name">{here?.name}</span>
+        <button type="button" className="photo-slides-btn" aria-label="Previous photo" title="Previous photo (←)" onClick={() => step(-1)}><Icon d="M12.5 4.5L7 10l5.5 5.5" /></button>
+        <button type="button" className="photo-slides-btn" aria-label={playing ? 'Pause' : 'Play'} title={`${playing ? 'Pause' : 'Play'} (Space)`} onClick={() => setPlaying((v) => !v)}>
+          <Icon d={playing ? 'M7 5v10M13 5v10' : 'M7 4.5v11l8.5-5.5z'} fill={!playing} />
+        </button>
+        <button type="button" className="photo-slides-btn" aria-label="Next photo" title="Next photo (→)" onClick={() => step(1)}><Icon d="M7.5 4.5L13 10l-5.5 5.5" /></button>
+        <span className="photo-slides-count">{list.length ? `${at + 1} of ${list.length}` : ''}</span>
+        <div className="photo-slides-times" role="radiogroup" aria-label="Seconds each">
+          {SLIDE_TIMES.map((t) => <button key={t} type="button" role="radio" aria-checked={seconds === t} className="photo-slides-time" onClick={() => setSeconds(t)}>{t}s</button>)}
+        </div>
+        <button type="button" className="photo-slides-btn" aria-label="End slideshow" title="End slideshow (Esc)" onClick={() => close.current()}><Icon d={CLOSE} /></button>
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
 /** A name typed in place (a photo or an album): Enter keeps it, Escape or leaving puts the old one back. */
 function RenameField({ label, value, onDone }: { label: string; value: string; onDone: (name: string | null) => void }) {
   const [text, setText] = useState(value);
@@ -644,6 +762,19 @@ function PhotoGrid({ photos, onDrop, changed }: { photos: PhotosState; onDrop: (
     if (where && !quiet) photos.setMessage(`Saved as ${where.split('/').pop()}`);
     return where;
   };
+  // A slideshow of the photos shown, from the one with the focus (or the first).
+  const [slides, setSlides] = useState<number | null>(null);
+  const playFrom = () => {
+    if (bin || list.length === 0) return;
+    const focused = document.activeElement instanceof HTMLElement && grid.current?.contains(document.activeElement) ? [...grid.current.querySelectorAll('.photo-tile')].indexOf(document.activeElement) : -1;
+    setSlides(Math.max(0, focused));
+  };
+  useEffect(() => {
+    // First, before the grid's own keys, so Enter on a picture does not also open it.
+    const onKey = (e: KeyboardEvent) => { if (slideKey(e) && !bin && list.length > 0 && slides === null) { e.preventDefault(); e.stopPropagation(); playFrom(); } };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  });
   const [exporting, setExporting] = useState(false);
   /** Saves every photo shown, one after another, then lists the album once. */
   const exportShown = async () => {
@@ -691,6 +822,8 @@ function PhotoGrid({ photos, onDrop, changed }: { photos: PhotosState; onDrop: (
   }
   return (
     <section className="photo-page photo-library" aria-label="Photo" onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
+      {!bin && <AppMenu label="Photo" entries={[{ label: 'Play slideshow', keys: 'Ctrl+Enter', disabled: list.length === 0, run: playFrom }]} />}
+      {slides !== null && <Slideshow photos={photos} list={list} start={slides} onClose={() => setSlides(null)} />}
       {/* The album's own controls sit in the window's toolbar, after its name: how many photos, their size, and adding. */}
       <ToolbarControls label="Album">
         <ToolbarItem priority="low" menu={[]}>
@@ -1645,6 +1778,14 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
     setGeometry({ ...geometry, crop: dragCrop(geometry.crop, 'move', d[0]!, d[1]!, null) }, 'crop:keys');
   };
 
+  // A slideshow of the album, from this photo.
+  const [slides, setSlides] = useState<number | null>(null);
+  const slideList = photos.photosIn(photos.album);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (slideKey(e) && slides === null && at >= 0) { e.preventDefault(); e.stopPropagation(); setSlides(at); } };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  });
   if (!open) return null;
   const area = sel?.area;
   const showReview = changed.size > 0;
@@ -1658,7 +1799,8 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
   return (
     <section className="photo-page photo-view" aria-label="Photo" onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
       {/* The photo's controls, in the window's toolbar after its name: where it sits, how it is edited, and what to do. */}
-      {open && <AppMenu label="Photo" entries={[{ label: 'Make a copy', keys: "Ctrl+'", run: () => void photos.duplicatePhoto(open.path) }, { label: 'Take a snapshot', disabled: (edits.snapshots?.length ?? 0) >= MAX_SNAPSHOTS, run: snapshot }]} />}
+      {open && <AppMenu label="Photo" entries={[{ label: 'Make a copy', keys: "Ctrl+'", run: () => void photos.duplicatePhoto(open.path) }, { label: 'Take a snapshot', disabled: (edits.snapshots?.length ?? 0) >= MAX_SNAPSHOTS, run: snapshot }, { label: 'Play slideshow', keys: 'Ctrl+Enter', separated: true, disabled: at < 0, run: () => setSlides(Math.max(0, at)) }]} />}
+      {slides !== null && <Slideshow photos={photos} list={slideList} start={slides} onClose={() => setSlides(null)} />}
       <ToolbarControls label="Photo">
         {/* Each control on its own, so a short toolbar moves the least used into the ⋯ menu: the edit switch always stays. */}
         <ToolbarItem priority="low" menu={[{ label: `Back to ${backTo ?? 'the album'}`, keys: 'Esc', run: back }]}>

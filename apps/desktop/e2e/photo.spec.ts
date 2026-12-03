@@ -945,3 +945,32 @@ test('a smart album gathers photos from every album that match its rules, and ke
   expect(kept()).toEqual([]);
   expect(fs.existsSync(path.join(porto, 'bridge.png'))).toBe(true);
 });
+
+test('a slideshow plays the album with its edits, pauses on Space, steps with the arrows and ends on Escape', async () => {
+  fs.writeFileSync(path.join(album(), 'harbour.png'), PNG);
+  fs.writeFileSync(path.join(album(), 'tower.png'), PNG);
+  await start();
+  await shell().keyboard.press('Escape');
+  const grid = shell().getByRole('list', { name: 'Photos in Lisbon' });
+  await grid.getByRole('button', { name: 'harbour.png' }).focus();
+  await shell().keyboard.press('Control+Enter');
+  const show = shell().getByRole('dialog', { name: 'Slideshow' });
+  await expect(show).toBeVisible();
+  const count = show.getByText(/^\d of 3$/);
+  await expect(count).toHaveText('2 of 3');
+  await expect(show.locator('img[alt="harbour.png"]')).toHaveAttribute('data-shown', 'true');
+  await shell().keyboard.press('Space');
+  await expect(show.getByRole('button', { name: 'Play' })).toBeVisible();
+  await shell().keyboard.press('ArrowRight');
+  await expect(count).toHaveText('3 of 3');
+  await shell().keyboard.press('ArrowRight');
+  await expect(count).toHaveText('1 of 3');
+  // Playing again moves on by itself after the time chosen.
+  await show.getByRole('radio', { name: '3s' }).click();
+  await show.getByRole('button', { name: 'Play' }).click();
+  await expect(count).toHaveText('2 of 3', { timeout: 8000 });
+  await shell().keyboard.press('Escape');
+  await expect(show).toHaveCount(0);
+  // Escape ended only the slideshow: the album is still there.
+  await expect(grid).toBeVisible();
+});
