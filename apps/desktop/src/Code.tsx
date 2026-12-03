@@ -1396,10 +1396,10 @@ function DebugPanel({ debug, code, onStart, onGo }: { debug: DebugState; code: C
   return (
     <section className="code-debug" aria-label="Debug">
       <div className="code-debug-head">
-        {debug.running ? !open && <DebugBar debug={debug} /> : <Button kind="quiet" disabled={!open || !canDebug(open) || debug.starting} title={open && canDebug(open) ? `Debug ${open} (F5)` : 'Open a Python, Rust, C or C++ file to debug it'} onClick={() => open && onStart(open)}>{debug.starting ? 'Starting…' : 'Start debugging'}</Button>}
+        {debug.running ? !open && <DebugBar debug={debug} /> : <Button kind="quiet" disabled={!open || !canDebug(open) || debug.starting} title={open && canDebug(open) ? `Debug ${open} (F5)` : 'Open a JavaScript, TypeScript, Python, Rust, C or C++ file to debug it'} onClick={() => open && onStart(open)}>{debug.starting ? 'Starting…' : 'Start debugging'}</Button>}
       </div>
       {debug.message && <p className="code-debug-note" role="alert">{debug.message}</p>}
-      <p className="code-debug-note" role="status">{debug.running ? (debug.stop ? stopReason(debug.stop) : 'Running…') : debug.message ? '' : 'Click a line number to set a breakpoint (or F9), then start (F5). Python uses debugpy; Rust, C and C++ use lldb-dap or gdb, from this computer.'}</p>
+      <p className="code-debug-note" role="status">{debug.running ? (debug.stop ? stopReason(debug.stop) : 'Running…') : debug.message ? '' : 'Click a line number to set a breakpoint (or F9), then start (F5). JavaScript and TypeScript run in Node; Python uses debugpy; Rust, C and C++ use lldb-dap or gdb, from this computer.'}</p>
       {debug.stop && (
         <>
           <h3 className="code-debug-title">Variables</h3>

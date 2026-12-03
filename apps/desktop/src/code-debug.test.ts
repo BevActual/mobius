@@ -28,8 +28,9 @@ describe('debugging', () => {
     expect(lines).toEqual([{ kind: 'out', text: 'total 5\n' }, { kind: 'out', text: 'next' }, { kind: 'ask', text: 'total' }]);
   });
 
-  it('debugs Python, Rust, C and C++', () => {
-    expect(['app.py', 'src/main.rs', 'main.c', 'x.cpp'].every(canDebug)).toBe(true);
-    expect(canDebug('app.js')).toBe(false);
+  it('debugs JavaScript, TypeScript, Python, Rust, C and C++', () => {
+    expect(['app.js', 'server.mjs', 'src/cli.ts', 'app.py', 'src/main.rs', 'main.c', 'x.cpp'].every(canDebug)).toBe(true);
+    expect(canDebug('src/App.tsx')).toBe(false);
+    expect(canDebug('README.md')).toBe(false);
   });
 });

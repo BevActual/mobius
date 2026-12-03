@@ -1152,8 +1152,9 @@ export function StudioDevice({ track, tempo = 120, onNotesInOrder, onTrack, onOp
   const kit = own ? kitOf(own) : null;
   const set = (k: keyof Sound, v: number) => onTrack((t) => { if (!isSynth(t.instrument)) return; t.sound = { ...(t.sound ?? SOUND_DEFAULTS[t.instrument]), [k]: v }; }, `sound:${k}`);
   const setMany = (patch: Partial<Sound>, tag: string) => onTrack((t) => { if (!isSynth(t.instrument)) return; t.sound = { ...(t.sound ?? SOUND_DEFAULTS[t.instrument]), ...patch }; }, `sound:${tag}`);
-  // The chosen drum pad, by its pitch.
+  // The chosen drum pad, by its pitch, and which of its parts shows.
   const [pad, setPad] = useState(36);
+  const [padTab, setPadTab] = useState<'pad' | 'voice' | 'sample'>('pad');
   // Folded devices, by track and device, so a long chain fits: the head stays, with its switch and name.
   const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
   const fold = (key: string) => (on: boolean) => setFolded((f) => { const next = new Set(f); if (on) next.add(key); else next.delete(key); return next; });
@@ -1169,6 +1170,8 @@ export function StudioDevice({ track, tempo = 120, onNotesInOrder, onTrack, onOp
   const listed: (OverviewDevice & { key: string })[] = [
     ...(track.kind !== 'audio' ? (track.midiFx ?? []).map((e, i) => ({ name: midiEffectName(e), on: e.on, group: 'midi' as const, key: `${track.id}:midi${i}` })) : []),
     ...(track.kind === 'audio' ? [] : [{ name: instrumentName, on: track.instrumentOn !== false, group: 'instrument' as const, key: `${track.id}:instrument` }]),
+    // A drum kit's chosen pad's own effects come next: they are what that pad plays into (Live 12, 25.6).
+    ...(track.instrument === 'drums' && track.kind === undefined ? (padOf(track, pad).fx ?? []).map((e) => ({ name: `${drumName(pad)} · ${effectName(e)}`, on: e.on, group: 'pad' as const, key: `${track.id}:pad${pad}:${e.id}` })) : []),
     ...(track.stack ? [{ name: 'Instrument Stack', on: track.instrumentOn !== false, group: 'instrument' as const, key: `${track.id}:stack` }] : []),
     ...fx.map((e) => ({ name: effectName(e), on: e.on, group: 'audio' as const, key: `${track.id}:${e.id}` })),
     ...(track.mods ?? []).map((m, i) => ({ name: m.kind === 'device' ? m.device.name : MOD_NAMES[m.kind], on: m.on !== false, group: 'mod' as const, key: `${track.id}:mod${i}` })),
@@ -1315,59 +1318,74 @@ export function StudioDevice({ track, tempo = 120, onNotesInOrder, onTrack, onOp
               <p className="studio-dev-note">Every drum together. Each drum also has its own pad.</p>
             </section>
           )}
-          {kit && (() => {
-            const drum = PADS.find((d) => d.pitch === pad) ?? PADS[0]!;
-            const own = padOf(track, drum.pitch);
-            return (
-              <section className="studio-dev-section studio-dev-col" data-wide aria-label="Pads">
-                <h4 className="studio-dev-head">Pads</h4>
-                <div className="studio-pads">
-                  <PadGrid fill label="Drum pads" columns={4} chosen={PAD_BANK.indexOf(drum)} onChoose={(i) => setPad(PAD_BANK[i]!.pitch)}
-                    pads={PAD_BANK.map((d, i) => ({ id: String(d.pitch), name: d.name, color: track.color, key: PAD_KEYS[i] }))}
-                    onPlay={(i, v) => { const d = PAD_BANK[i]!; previewOn(track, d.pitch, v, undefined, padOf(track, d.pitch)); }} />
-                  <ParamGrid label={`${drum.name} settings`} columns={2}>
-                    {PAD_CELLS.map(({ k, name, step, log, format }) => (
-                      <Knob key={k} label={name} value={own[k]} min={PAD_RANGE[k].lo} max={PAD_RANGE[k].hi} step={step} scale={log ? 'log' : 'linear'} origin={PAD_DEFAULTS[k]} reset={PAD_DEFAULTS[k]} format={format}
-                        onChange={(v) => onTrack((t) => { t.pads = { ...(t.pads ?? {}), [drum.pitch]: { ...padOf(t, drum.pitch), [k]: v } }; }, `pad:${drum.pitch}:${k}`)} />
-                    ))}
-                  </ParamGrid>
-                  <SampleSlot label={`${drum.name} sample`} songPath={songPath} sample={own.sample}
-                    onSample={(next) => onTrack((t) => { const p = { ...padOf(t, drum.pitch) }; if (next) p.sample = next; else delete p.sample; t.pads = { ...(t.pads ?? {}), [drum.pitch]: p }; })} />
-                </div>
-              </section>
-            );
-          })()}
-          {/* The chosen pad's voice (Live 12's Drum Synths, 33.1) and its choke group (25.6). */}
+          {kit && (
+            <section className="studio-dev-section studio-dev-col studio-pads" aria-label="Pads">
+              <h4 className="studio-dev-head">Pads</h4>
+              <PadGrid fill label="Drum pads" columns={4} chosen={PAD_BANK.findIndex((d) => d.pitch === pad)} onChoose={(i) => setPad(PAD_BANK[i]!.pitch)}
+                pads={PAD_BANK.map((d, i) => ({ id: String(d.pitch), name: d.name, color: track.color, key: PAD_KEYS[i] }))}
+                onPlay={(i, v) => { const d = PAD_BANK[i]!; previewOn(track, d.pitch, v, undefined, padOf(track, d.pitch)); }} />
+            </section>
+          )}
+          {/* The chosen pad (Live 12, 25.6), its parts behind tabs so the kit stays one panel high: its own knobs and choke
+              group, its voice (the kit's drum or a Drum Synth, 33.1), and a sample in place of either. */}
           {kit && (() => {
             const drum = PADS.find((d) => d.pitch === pad) ?? PADS[0]!;
             const own = padOf(track, drum.pitch);
             const synth = own.synth;
             const setOwn = (fn: (p: DrumPad) => void, tag: string) => onTrack((t) => { const p = { ...padOf(t, drum.pitch) }; fn(p); t.pads = { ...(t.pads ?? {}), [drum.pitch]: p }; }, `pad:${drum.pitch}:${tag}`);
             return (
-              <section className="studio-dev-section studio-dev-col" data-wide aria-label="Drum Synth">
-                <h4 className="studio-dev-head">{`${drum.name} voice`}</h4>
-                <div className="studio-dev-selects">
-                <Select label="Voice" value={synth?.type ?? 'kit'} choices={DS_CHOICES}
-                  onChange={(v) => setOwn((p) => { if (v === 'kit') delete p.synth; else if (p.synth?.type !== v) p.synth = newDrumSynth(v as DsType); }, 'synth')} />
-                <Select label="Choke" value={String(own.choke ?? 0)} choices={CHOKE_CHOICES}
-                  onChange={(v) => setOwn((p) => { const n = Number(v); if (n >= 1) p.choke = n; else delete p.choke; }, 'choke')} />
-                {synth && DS_SWITCHES[synth.type].map((w) => (
-                  <Select key={w.k} label={w.name} value={String(synth[w.k] ?? w.def)} choices={w.values.map((x) => ({ value: String(x.value), label: x.label }))}
-                    onChange={(v) => setOwn((p) => { const x = w.values.find((c) => String(c.value) === v); if (p.synth && x) p.synth = { ...p.synth, [w.k]: x.value }; }, `synth:${w.k}`)} />
-                ))}
+              <section className="studio-dev-section studio-dev-col studio-pad-detail" data-wide aria-label={`${drum.name} pad`}>
+                <div className="studio-pad-detail-head">
+                  <h4 className="studio-dev-head">{drum.name}</h4>
+                  <Segmented label={`${drum.name} pad`} value={padTab} onChange={setPadTab} choices={[
+                    { value: 'pad', label: 'Pad' },
+                    { value: 'voice', label: synth ? DS_NAMES[synth.type] : 'Voice' },
+                    { value: 'sample', label: own.sample ? 'Sample •' : 'Sample' },
+                  ]} />
                 </div>
-                {synth && (
-                  <ParamGrid label={DS_NAMES[synth.type]} columns={4}>
-                    {DS_KNOBS[synth.type].map((n) => {
-                      const v = typeof synth[n.k] === 'number' ? (synth[n.k] as number) : n.def;
-                      return (
-                        <Knob key={n.k} label={n.name} value={v} min={n.lo} max={n.hi} step={n.unit === 'hz' || n.unit === 'st' ? 1 : 0.01} scale={n.unit === 's' || (n.unit === 'hz' && n.hi / n.lo > 4) ? 'log' : 'linear'} origin={n.def} reset={n.def} format={(x) => dsText(n.unit, x)}
-                          proposed={proposed?.has(`pad:${drum.pitch}:synth:${n.k}`)} onChange={(x) => setOwn((p) => { if (p.synth) p.synth = { ...p.synth, [n.k]: x }; }, `synth:${n.k}`)} />
-                      );
-                    })}
-                  </ParamGrid>
+                {padTab === 'pad' && (
+                  <div className="studio-pad-tab">
+                    <ParamGrid label={`${drum.name} settings`} columns={4}>
+                      {PAD_CELLS.map(({ k, name, step, log, format }) => (
+                        <Knob key={k} label={name} value={own[k]} min={PAD_RANGE[k].lo} max={PAD_RANGE[k].hi} step={step} scale={log ? 'log' : 'linear'} origin={PAD_DEFAULTS[k]} reset={PAD_DEFAULTS[k]} format={format}
+                          onChange={(v) => onTrack((t) => { t.pads = { ...(t.pads ?? {}), [drum.pitch]: { ...padOf(t, drum.pitch), [k]: v } }; }, `pad:${drum.pitch}:${k}`)} />
+                      ))}
+                    </ParamGrid>
+                    <Select label="Choke" value={String(own.choke ?? 0)} choices={CHOKE_CHOICES}
+                      onChange={(v) => setOwn((p) => { const n = Number(v); if (n >= 1) p.choke = n; else delete p.choke; }, 'choke')} />
+                  </div>
                 )}
-                <p className="studio-dev-note">{synth ? DS_NOTES[synth.type] : 'The kit’s own drum. Choose a Drum Synth to build this pad’s sound from oscillators and noise.'}</p>
+                {padTab === 'voice' && (
+                  <section className="studio-pad-tab" aria-label="Drum Synth">
+                    <div className="studio-dev-selects">
+                      <Select label="Voice" value={synth?.type ?? 'kit'} choices={DS_CHOICES}
+                        onChange={(v) => setOwn((p) => { if (v === 'kit') delete p.synth; else if (p.synth?.type !== v) p.synth = newDrumSynth(v as DsType); }, 'synth')} />
+                      {synth && DS_SWITCHES[synth.type].map((w) => (
+                        <Select key={w.k} label={w.name} value={String(synth[w.k] ?? w.def)} choices={w.values.map((x) => ({ value: String(x.value), label: x.label }))}
+                          onChange={(v) => setOwn((p) => { const x = w.values.find((c) => String(c.value) === v); if (p.synth && x) p.synth = { ...p.synth, [w.k]: x.value }; }, `synth:${w.k}`)} />
+                      ))}
+                    </div>
+                    {synth && (
+                      <ParamGrid label={DS_NAMES[synth.type]} columns={4}>
+                        {DS_KNOBS[synth.type].map((n) => {
+                          const v = typeof synth[n.k] === 'number' ? (synth[n.k] as number) : n.def;
+                          return (
+                            <Knob key={n.k} label={n.name} value={v} min={n.lo} max={n.hi} step={n.unit === 'hz' || n.unit === 'st' ? 1 : 0.01} scale={n.unit === 's' || (n.unit === 'hz' && n.hi / n.lo > 4) ? 'log' : 'linear'} origin={n.def} reset={n.def} format={(x) => dsText(n.unit, x)}
+                              proposed={proposed?.has(`pad:${drum.pitch}:synth:${n.k}`)} onChange={(x) => setOwn((p) => { if (p.synth) p.synth = { ...p.synth, [n.k]: x }; }, `synth:${n.k}`)} />
+                          );
+                        })}
+                      </ParamGrid>
+                    )}
+                    <p className="studio-dev-note">{synth ? DS_NOTES[synth.type] : 'The kit’s own drum. Choose a Drum Synth to build this pad’s sound from oscillators and noise.'}</p>
+                  </section>
+                )}
+                {padTab === 'sample' && (
+                  <div className="studio-pad-tab">
+                    <SampleSlot label={`${drum.name} sample`} songPath={songPath} sample={own.sample}
+                      onSample={(next) => onTrack((t) => { const p = { ...padOf(t, drum.pitch) }; if (next) p.sample = next; else delete p.sample; t.pads = { ...(t.pads ?? {}), [drum.pitch]: p }; })} />
+                    <p className="studio-dev-note">A sample plays in place of the pad’s voice, tuned by the kit and the pad.</p>
+                  </div>
+                )}
               </section>
             );
           })()}
