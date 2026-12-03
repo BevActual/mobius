@@ -1,5 +1,6 @@
-//! One drum hit, as studio-audio.ts `drum` makes it. The kick and the tom are a sine falling in pitch; the others are
-//! noise through a filter (high-pass for the hats, band-pass for the clap and snare), each dying away exponentially.
+//! One drum hit on one of the kit's sixteen pads (General MIDI's notes 36 to 51). The kick and the toms are a sine falling
+//! in pitch; the others are noise through a filter (high-pass for the hats and cymbals, band-pass for the snares, clap
+//! and rim), each dying away exponentially.
 //! The kit's tune, decay and tone and the drum's own pad (tune, decay, level, pan) shape it.
 
 use crate::param::Param;
@@ -54,21 +55,44 @@ impl Hit {
             let end = voice.end;
             return Hit { body: Body::Synth(Box::new(voice)), freq: Param::new(0.0), gain: Param::new(1.0), sides, end, time: 0.0, wait: 0, choke, cut: None };
         }
-        if pitch == 36 || pitch == 45 {
-            let kick = pitch == 36;
+        // The kick and the toms (General MIDI's six, low to high): a sine falling in pitch.
+        let tom = match pitch {
+            41 => Some(150.0),
+            43 => Some(185.0),
+            45 => Some(220.0),
+            47 => Some(260.0),
+            48 => Some(310.0),
+            50 => Some(370.0),
+            _ => None,
+        };
+        if pitch == 36 || tom.is_some() {
+            let (high, low) = tom.map_or((140.0, 45.0), |f| (f, f * 90.0 / 220.0));
             let ring = 0.35 * decay;
-            let freq = Param::new((if kick { 140.0 } else { 220.0 }) * tune).set((if kick { 140.0 } else { 220.0 }) * tune, 0.0).exponential((if kick { 45.0 } else { 90.0 }) * tune, 0.15 * decay);
+            let freq = Param::new(high * tune).set(high * tune, 0.0).exponential(low * tune, 0.15 * decay);
             let gain = Param::new(velocity).set(velocity, 0.0).exponential(0.001, ring);
             return Hit { body: Body::Sine { phase: 0.0 }, freq, gain, sides, end: ring + 0.05, time: 0.0, wait: 0, choke, cut: None };
         }
-        let open = pitch == 46;
-        let hat = pitch == 42 || open;
-        let base = if hat { 7000.0 } else if pitch == 39 { 1500.0 } else { 1800.0 };
-        let len = (if hat { if open { 0.3 } else { 0.05 } } else { 0.18 }) * decay;
-        let level = velocity * if hat { 0.35 } else { 0.7 };
+        // The rest are noise: the hats, pedal hat, crash and ride through a high-pass; the snares, clap and rim through
+        // a band-pass. The crash and ride ring on past the window's half second of noise.
+        let cymbal = pitch == 49 || pitch == 51;
+        let hat = matches!(pitch, 42 | 44 | 46) || cymbal;
+        let (base, seconds, loud) = match pitch {
+            46 => (7000.0, 0.3, 0.35),
+            42 => (7000.0, 0.05, 0.35),
+            44 => (6000.0, 0.035, 0.3),
+            49 => (5000.0, 1.6, 0.3),
+            51 => (9000.0, 0.9, 0.22),
+            39 => (1500.0, 0.18, 0.7),
+            37 => (2600.0, 0.035, 0.75),
+            40 => (2200.0, 0.14, 0.7),
+            _ => (1800.0, 0.18, 0.7),
+        };
+        let len = seconds * decay;
+        let level = velocity * loud;
         let gain = Param::new(level).set(level, 0.0).exponential(0.001, len);
         let body = Body::Noise { high: hat, freq: (base * tune * bright).min(16_000.0), seed: seed | 1, x1: 0.0, x2: 0.0, y1: 0.0, y2: 0.0 };
-        Hit { body, freq: Param::new(0.0), gain, sides, end: (len + 0.05).min(NOISE_SECONDS), time: 0.0, wait: 0, choke, cut: None }
+        let most = if cymbal { 4.0 * decay.max(1.0) } else { NOISE_SECONDS };
+        Hit { body, freq: Param::new(0.0), gain, sides, end: (len + 0.05).min(most), time: 0.0, wait: 0, choke, cut: None }
     }
 
     /// The same hit, starting `samples` into the block it is next played in.
@@ -223,5 +247,28 @@ mod tests {
         // The fall is to a fixed 0.001, as the window's, so half the level is a little more than half as loud.
         let ratio = rms(&half) / rms(&full);
         assert!(ratio > 0.5 && ratio < 0.75, "{ratio}");
+    }
+
+    #[test]
+    fn the_sixteen_pads_each_sound_the_toms_rise_and_the_cymbals_ring_longest() {
+        let kit = Kit { tune: 0.0, decay: 1.0, tone: 0.5 };
+        let pad = Pad::default();
+        let length = |pitch: u8| {
+            let (l, _) = run(Hit::new(pitch, 1.0, kit, &pad, 7), 4.0);
+            l.iter().rposition(|x| x.abs() > 1e-3).unwrap_or(0) as f64 / 48_000.0
+        };
+        for pitch in 36..=51 {
+            let (l, _) = run(Hit::new(pitch, 1.0, kit, &pad, 7), 0.05);
+            assert!(rms(&l) > 0.01, "pad {pitch} is silent");
+        }
+        // Each tom is higher than the one below it: count zero crossings in its first 50 ms.
+        let crossings = |pitch: u8| {
+            let (l, _) = run(Hit::new(pitch, 1.0, kit, &pad, 7), 0.05);
+            l.windows(2).filter(|w| (w[0] < 0.0) != (w[1] < 0.0)).count()
+        };
+        let toms = [41, 43, 45, 47, 48, 50].map(crossings);
+        assert!(toms.windows(2).all(|w| w[1] > w[0]), "{toms:?}");
+        assert!(length(49) > 1.0 && length(51) > 0.5, "crash {} ride {}", length(49), length(51));
+        assert!(length(44) < length(42) + 0.01 && length(42) < 0.1);
     }
 }
