@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { historyStep, promptPath, tail } from './terminal-view';
 import type { TerminalState } from './useTerminal';
+import { FileIcon, placeIcon } from './file-icons';
 
 /** Places to go to, and the commands that keep running. */
 export function TerminalSidebar({ term, pin }: { term: TerminalState; pin: ReactNode }) {
@@ -15,8 +16,10 @@ export function TerminalSidebar({ term, pin }: { term: TerminalState; pin: React
       <ul className="term-places" aria-label="Places">
         {term.places.map((p) => (
           <li key={p.cwd}>
-            <button type="button" className="note-row term-place" data-within={p.within ? true : undefined} aria-current={term.cwd === p.cwd ? 'page' : undefined} title={promptPath(p.cwd)} onClick={() => void term.go(`/${p.cwd}`)}>
-              {p.name}
+            {/* The side rows every app's list has: 28px, a 16px icon, then the name. */}
+            <button type="button" className="list-row term-place" data-within={p.within ? true : undefined} aria-current={term.cwd === p.cwd ? 'page' : undefined} title={promptPath(p.cwd)} onClick={() => void term.go(`/${p.cwd}`)}>
+              {p.cwd === '' ? placeIcon('workspace') : <FileIcon path={p.cwd} type="folder" size="side" />}
+              <span className="ui-side-name">{p.name}</span>
             </button>
           </li>
         ))}

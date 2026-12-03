@@ -13,7 +13,7 @@ import { emptyHistory, recorded, redone, undone, type History } from './photo-vi
 import { dropIndex, duplicateShot, filmstrip, insertClip, moveShot, nextEdit, parseTimecode, removeShot, rulerLabel, rulerMarks, splitAt, trimShot } from './video-view';
 import { exportFormat, exportName, renderCut, toBase64 } from './video-export';
 import { isNotesFailure } from '@mobius/shared';
-import { AppSidebar, PanelLayout, PanelTab, SidebarRow, SidebarSection, ToolbarControls, ToolbarItem, useShowPanelTab, type PanelSpec } from './ui';
+import { AppSidebar, PanelLayout, PanelTab, SidebarRow, SidebarSearch, SidebarSection, ToolbarControls, ToolbarItem, useShowPanelTab, type PanelSpec } from './ui';
 import './video.css';
 import { afterPaint } from './ui/frame';
 
@@ -132,9 +132,15 @@ export function VideoSidebar({ video, pin, changed }: { video: VideoState; pin?:
   };
   const files = useRef<HTMLInputElement>(null);
   const addFootage = () => files.current?.click();
+  // Search matches a project's name or a clip's, as every app's list search does.
+  const [query, setQuery] = useState('');
+  const q = query.trim().toLowerCase();
+  const shownProjects = q ? video.projects.filter((p) => p.name.toLowerCase().includes(q)) : video.projects;
+  const shownClips = q ? video.clips.filter((c) => c.name.toLowerCase().includes(q)) : video.clips;
   return (
     <AppSidebar label="Videos" className="video-side">
       <SideNew item="project" onNew={() => setNaming(true)} />
+      <SidebarSearch label="Search videos" value={query} onChange={setQuery} />
       {naming && (
         <form className="notes-name" onSubmit={(e) => void submit(e)}>
           <input autoFocus aria-label="Project name" placeholder="Project name" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') setNaming(false); }} />
@@ -143,7 +149,8 @@ export function VideoSidebar({ video, pin, changed }: { video: VideoState; pin?:
       )}
       <SidebarSection title="Projects" action={pin}>
         {video.projects.length === 0 && !naming && <li className="side-empty">No projects yet.</li>}
-        {video.projects.map((p) => (
+        {q && video.projects.length > 0 && shownProjects.length === 0 && <li className="side-empty">No projects match.</li>}
+        {shownProjects.map((p) => (
           <SidebarRow key={p.name} label={p.name} count={p.clips.length} current={video.project === p.name}
             proposed={changed?.has(p.name) === true} title={changed?.has(p.name) ? 'Cut changed by Mobius in its last turn' : undefined}
             onSelect={() => void video.open(p.name)} />
@@ -157,7 +164,9 @@ export function VideoSidebar({ video, pin, changed }: { video: VideoState; pin?:
               <button type="button" className="btn" onClick={addFootage}>Add footage…</button>
             </li>
           )}
-          {video.clips.map((c, i) => {
+          {q && video.clips.length > 0 && shownClips.length === 0 && <li className="side-empty">No footage matches.</li>}
+          {shownClips.map((c) => {
+            const i = video.clips.indexOf(c);
             const len = video.lengthOf(c.name);
             const poster = c.kind === 'video' && len ? frame(c.name, Math.round(Math.min(len / 2, 1) * 4) / 4) : undefined;
             return (
