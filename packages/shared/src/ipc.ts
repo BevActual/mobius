@@ -314,6 +314,24 @@ export type CodeGit = { repo: false } | { repo: true; branch: string; changes: {
 /** A search of a Code project's files: text, a whole word or a pattern, with or without case, in paths containing `include`. */
 export interface CodeSearchQuery { query: string; regex?: boolean; caseSensitive?: boolean; wholeWord?: boolean; include?: string }
 /** What a search found, file by file: each match's line (from 0), its UTF-16 columns and the line's text. */
+/** A variable of a stopped program; `ref` above 0 opens to more (`code.debugVariables`). */
+export interface CodeDebugVariable { name: string; value: string; type: string | null; ref: number }
+/** A frame of a stopped program's stack: lines from 1; `path` is the project's own when the file is in it. */
+export interface CodeDebugFrame { id: number; name: string; path: string | null; line: number; column: number }
+/** A scope of a frame; the first one comes opened, with its variables. */
+export interface CodeDebugScope { name: string; ref: number; variables?: CodeDebugVariable[] }
+/** Where a program stopped and what it holds there. */
+export interface CodeDebugStop { reason: string; description?: string | null; thread: number; frames: CodeDebugFrame[]; scopes: CodeDebugScope[] }
+/** What happens while a Code project is debugged (`code.onDebug`). */
+export type CodeDebugEvent = { project: string } & (
+  | { kind: 'started'; adapter: string; file: string }
+  | ({ kind: 'stopped' } & CodeDebugStop)
+  | { kind: 'continued' }
+  | { kind: 'output'; category: string; text: string }
+  | { kind: 'breakpoint'; path: string; line: number; verified: boolean }
+  | { kind: 'ended'; exitCode: number | null }
+);
+export type CodeDebugStep = 'continue' | 'next' | 'stepIn' | 'stepOut' | 'pause';
 export interface CodeSearchResult { files: { path: string; matches: { line: number; start: number; end: number; text: string }[] }[]; count: number; limited: boolean }
 export interface CodeChanged { project: string | null; path: string | null; by: 'person' | 'assistant' | 'another app' | 'undo' }
 /** A problem a language server found, at lines and UTF-16 columns (as JavaScript counts them). */
@@ -1320,6 +1338,16 @@ export interface MobiusBridge {
     search?(project: string, query: CodeSearchQuery): Promise<CodeSearchResult | NotesFailure>;
     /** Replaces every match in `files` (all the project's when not given): how many, and the files changed. */
     replace?(project: string, query: CodeSearchQuery, replacement: string, files?: string[]): Promise<{ ok: true; count: number; files: string[] } | NotesFailure>;
+    /** Debugging the project's program (Python, Rust, C, C++), with breakpoints as `{ path: [line from 1, …] }`. */
+    debugStart?(project: string, path: string, breakpoints: Record<string, number[]>): Promise<{ ok: true; adapter: string } | (NotesFailure & { missing?: boolean })>;
+    debugBreakpoints?(project: string, path: string, lines: number[]): Promise<{ ok: true } | NotesFailure>;
+    debugStep?(project: string, step: CodeDebugStep): Promise<{ ok: true } | NotesFailure>;
+    debugFrame?(project: string, frame: number): Promise<{ ok: true; scopes: CodeDebugScope[] } | NotesFailure>;
+    debugVariables?(project: string, ref: number): Promise<{ ok: true; variables: CodeDebugVariable[] } | NotesFailure>;
+    debugEvaluate?(project: string, expression: string, frame?: number): Promise<{ ok: true; value: string; ref: number } | NotesFailure>;
+    debugState?(project: string): Promise<{ running: false } | { running: true; adapter: string; stopped: CodeDebugStop | null }>;
+    debugStop?(project: string): Promise<{ ok: true }>;
+    onDebug?(listener: (event: CodeDebugEvent) => void): () => void;
     /** Merges a branch into the current one; with conflicts the merge stays open (`conflicts` files) to settle. */
     merge?(project: string, branch: string): Promise<{ ok: true; conflicts: number } | NotesFailure>;
     /** Finishes the merge (or rebase, cherry-pick) once nothing is in conflict, or gives it up. */
