@@ -55,8 +55,10 @@ export function DeviceChain({ label, count, onMove, onDragOut, meter, orientatio
 export type DeviceEdit = 'copy' | 'cut' | 'paste' | 'duplicate' | 'group' | 'ungroup';
 const EDIT_KEYS: Record<string, DeviceEdit | undefined> = { c: 'copy', x: 'cut', v: 'paste', d: 'duplicate', g: 'group' };
 
-export function DeviceFrame({ title, index, on, onToggle, collapsed, onCollapse, onRemove, onCompare, onEdit, lead, actions, meter, proposed, children, className }: {
+export function DeviceFrame({ title, help, index, on, onToggle, collapsed, onCollapse, onRemove, onCompare, onEdit, lead, actions, meter, proposed, children, className }: {
   title: string;
+  /** What the device does, in a sentence: the info corner (`InfoCorner`) shows it with the title's keys. */
+  help?: string;
   /** Where it is in its chain, from 0. */
   index: number;
   on: boolean;
@@ -91,6 +93,7 @@ export function DeviceFrame({ title, index, on, onToggle, collapsed, onCollapse,
     ...(onCompare ? [{ label: 'Switch A/B', keys: 'P', separated: true, run: onCompare }] : []),
     ...(onRemove ? [{ label: `Remove ${title}`, keys: 'Delete', danger: true, separated: true, run: onRemove }] : []),
   ];
+  const hints = [chain?.dragOut && `Drag ${title} by its title onto another track to move it there (Ctrl copies)`, onCollapse && 'Double-click to fold', onRemove && 'Delete to remove', onEdit && 'Ctrl+C copies, Ctrl+X cuts, Ctrl+V pastes after it, Ctrl+D duplicates', entries.length > 0 && 'Right-click for more'].filter(Boolean).join('. ');
   const target = useRef(index);
   // Where the pointer would drop it: past the middle of a neighbour (across, or down in a stacked chain) moves it there.
   const slot = (at: number) => {
@@ -159,7 +162,9 @@ export function DeviceFrame({ title, index, on, onToggle, collapsed, onCollapse,
           className="ui-device-title"
           {...(chain?.dragOut ? { draggable: true, 'data-draggable': true, onDragStart: (e: DragEvent<HTMLHeadingElement>) => chain.dragOut?.(index, e) } : {})}
           {...(onRemove || onCollapse ? { tabIndex: 0 } : {})}
-          title={[chain?.dragOut && `Drag ${title} by its title onto another track to move it there (Ctrl copies)`, onCollapse && 'Double-click to fold', onRemove && 'Delete to remove', onEdit && 'Ctrl+C copies, Ctrl+X cuts, Ctrl+V pastes after it, Ctrl+D duplicates', entries.length > 0 && 'Right-click for more'].filter(Boolean).join('. ') || undefined}
+          title={hints || undefined}
+          data-info={title}
+          data-help={[help, hints].filter(Boolean).join('. ') || undefined}
           onDoubleClick={onCollapse ? () => onCollapse(!collapsed) : undefined}
           onContextMenu={entries.length ? (e) => { e.preventDefault(); setMenu({ x: e.clientX, y: e.clientY }); } : undefined}
           onKeyDown={(e) => {

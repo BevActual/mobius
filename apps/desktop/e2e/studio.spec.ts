@@ -450,6 +450,41 @@ test('a Note Echo repeats each note: synced time, free milliseconds, input and p
   await expect.poll(echo).toMatchObject({ sync: false, ms: 250, pitch: 7, mute: true });
 });
 
+test('rings show what moves a setting, and the info corner says what the setting under the pointer does (Live 12’s Info View and automation LEDs)', async () => {
+  const reverb = { id: 'fx1-1', kind: 'reverb', on: true, size: 2, damp: 0.4, mix: 0.25 };
+  const stackFx = { id: 'fx1', kind: 'stack', on: true, chains: [{ fx: [reverb] }], macros: [{ value: 0, maps: [{ target: 'fx:fx1-1:mix', min: 0, max: 1 }] }] };
+  const delay = { id: 'fx2', kind: 'delay', on: true, time: 0.75, feedback: 0.3, mix: 0.3 };
+  const keys = { ...SONG.tracks[0], fx: [stackFx, delay], auto: { volume: [{ beat: 0, value: 0.5 }, { beat: 8, value: 0.9 }], 'fx:fx2:mix': [{ beat: 0, value: 0.1 }, { beat: 8, value: 0.6 }] },
+    mods: [{ kind: 'lfo', target: 'fx:fx2:feedback', amount: 0.2, sync: 4 }] };
+  fs.writeFileSync(file(), JSON.stringify({ ...SONG, tracks: [keys] }));
+  await start();
+  const device = await openDevice('Keys');
+  const info = device.locator('.studio-dev-info');
+  await expect(info).toContainText('Point at a setting');
+  const echo = device.getByRole('listitem', { name: 'Delay' });
+  const knob = (where: Locator, name: string) => where.locator('.ui-knob').filter({ has: where.page().getByRole('slider', { name, exact: true }) });
+  // Automation, a modulator and a macro each ring the knob they move; the track's automated Volume gets a dot.
+  await expect(knob(echo, 'Mix')).toHaveAttribute('data-moved', 'automation');
+  await expect(knob(echo, 'Feedback')).toHaveAttribute('data-moved', 'modulator');
+  await expect(knob(device.getByRole('region', { name: 'Track' }), 'Pan')).not.toHaveAttribute('data-moved');
+  await expect(device.getByRole('region', { name: 'Track' }).locator('.ui-param[data-moved="automation"]')).toHaveCount(1);
+  await expect(device.locator('.studio-stack-chain .ui-knob[data-moved="macro"]')).toHaveCount(1);
+  await expect(echo.getByRole('slider', { name: 'Mix', exact: true })).toHaveAccessibleDescription(/Automated.*How loud the echoes are/);
+  // Pointing at a knob names it, says what it does and what moves it; pointing at a title says what the device does.
+  await echo.getByRole('slider', { name: 'Feedback', exact: true }).hover();
+  await expect(info).toContainText('Feedback');
+  await expect(info).toContainText('more repeats');
+  await expect(info).toContainText('Modulated');
+  await echo.locator('.ui-device-title').hover();
+  await expect(info).toContainText('Echoes that fade, in time with the song');
+  // Moving an automated knob by hand overrides its automation: the ring turns grey until it is re-enabled.
+  await echo.getByRole('slider', { name: 'Mix', exact: true }).focus();
+  await shell().keyboard.press('ArrowUp');
+  await expect.poll(() => (saved().tracks[0] as unknown as { autoOff?: string[] }).autoOff).toEqual(['fx:fx2:mix']);
+  await expect(knob(echo, 'Mix')).toHaveAttribute('data-moved', 'overridden');
+  await expect(info).toContainText('Automation overridden');
+});
+
 test('the Device View lists a track\'s devices to go to, folds them all, and a chosen title folds on a double-click and goes with Delete (Live 12, 23.1, 23.2, 25.3)', async () => {
   const keys = { ...SONG.tracks[0], instrument: 'lead', midiFx: [{ kind: 'chord', shifts: [{ shift: 7 }] }], fx: [{ id: 'fx1', kind: 'delay' }, { id: 'fx2', kind: 'reverb' }] };
   fs.writeFileSync(file(), JSON.stringify({ ...SONG, tracks: [keys] }));

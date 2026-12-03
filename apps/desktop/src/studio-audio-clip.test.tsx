@@ -6,7 +6,7 @@ import type { ArrangeClip, ClipAudio, Track } from './song-format';
 
 const track: Track = { id: 'v', name: 'Vox', kind: 'audio', instrument: 'piano', volume: 0.8, pan: 0, muted: false, solo: false, color: 'teal', clips: [] };
 /** The Pitch knob, switched off. */
-const PITCH_OFF = /data-disabled="true"><span class="ui-knob-name"[^>]*>Pitch</;
+const PITCH_OFF = /data-disabled="true"[^>]*><span class="ui-knob-name"[^>]*>Pitch</;
 const show = (audio: ClipAudio) => renderToStaticMarkup(
   <AudioClipDetail clip={{ id: 'a1', start: 0, length: 4, name: 'Take', notes: [], audio } as ArrangeClip & { audio: ClipAudio }} track={track} returns={[]} tempo={120} songPath="" onClip={() => {}} />,
 );

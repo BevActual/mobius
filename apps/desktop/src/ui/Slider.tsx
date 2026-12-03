@@ -42,7 +42,22 @@ export interface SliderProps {
   proposed?: boolean;
   disabled?: boolean;
   className?: string;
+  /** What it does, in a sentence: the info corner (`InfoCorner`) shows it while the pointer or focus is on it. */
+  help?: string;
+  /** Something else moves it as the song plays (Live 12's automation LED and modulation ring): a ring in that one's colour. */
+  moved?: Moved;
 }
+
+/** What moves a setting as the song plays: its automation, automation a hand has overridden, a modulator or a macro. */
+export type Moved = 'automation' | 'overridden' | 'modulator' | 'macro';
+export const MOVED_WORDS: Record<Moved, string> = {
+  automation: 'Automated: its line moves it as the song plays',
+  overridden: 'Automation overridden: it plays this value until automation is re-enabled',
+  modulator: 'A modulator moves it around this value',
+  macro: 'A macro moves it',
+};
+/** What a screen reader hears after a setting's name and value: what moves it, then what it does. */
+export const aboutSetting = (moved?: Moved, help?: string): string => [moved && MOVED_WORDS[moved], help].filter(Boolean).join('. ');
 
 const SPAN = 1000;
 
@@ -223,18 +238,20 @@ export function ParamCell({ label, unit, keyHint, wide, size, ...slider }: Omit<
   size?: 'regular' | 'compact';
 }) {
   const id = useId();
-  const { value, format, min = 0, max = 100, step = 1, scale = 'linear', className, disabled, proposed, onChange } = slider;
+  const { value, format, min = 0, max = 100, step = 1, scale = 'linear', className, disabled, proposed, onChange, help, moved } = slider;
   const own = useRef<number | null>(null);
   const send = (v: number) => { own.current = v; onChange(v); };
   const display = useGlide(value, own);
   const seen = display === value ? value : snap(display, step, min);
   const shown = format ? format(seen) : String(seen);
   return (
-    <div className={className ? `ui-param ${className}` : 'ui-param'} data-proposed={proposed || undefined} data-disabled={disabled || undefined} data-wide={wide || undefined} data-size={size === 'compact' ? 'compact' : undefined}>
-      <label className="ui-param-name" htmlFor={id}>{label}</label>
+    <div className={className ? `ui-param ${className}` : 'ui-param'} data-proposed={proposed || undefined} data-disabled={disabled || undefined} data-wide={wide || undefined} data-size={size === 'compact' ? 'compact' : undefined}
+      data-info={label} data-help={help} data-moved={moved}>
+      <label className="ui-param-name" htmlFor={id}>{label}{moved && <span className="ui-moved-dot" aria-hidden="true" />}</label>
+      {(moved || help) && <span id={`${id}-about`} className="ui-hidden">{aboutSetting(moved, help)}</span>}
       {keyHint && <span className="ui-param-key" aria-hidden="true">{keyHint}</span>}
       <output className="ui-param-value" htmlFor={id}>{shown}{unit && <span className="ui-param-unit">{unit}</span>}</output>
-      <Track id={id} {...slider} display={display} onChange={send} min={min} max={max} step={step} scale={scale} label={label} format={format ? (v) => `${format(v)}${unit ? ` ${unit}` : ''}` : unit ? (v) => `${v} ${unit}` : undefined} thin />
+      <Track id={id} {...slider} display={display} onChange={send} min={min} max={max} step={step} scale={scale} label={label} format={format ? (v) => `${format(v)}${unit ? ` ${unit}` : ''}` : unit ? (v) => `${v} ${unit}` : undefined} thin describedBy={moved || help ? `${id}-about` : undefined} />
     </div>
   );
 }
