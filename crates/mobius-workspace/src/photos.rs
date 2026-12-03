@@ -68,6 +68,9 @@ fn layer_ok(path: &str) -> Option<(&str, &str)> {
 
 /// The person's own filters (looks saved from an adjustment), one JSON file each, in a folder the albums hide.
 pub const PRESETS: &str = ".presets";
+/// The person's smart albums (rules that pick photos from every album), one file the albums hide.
+const SMART: &str = ".smart.json";
+const MAX_SMART: usize = 64 * 1024;
 const MAX_PRESETS: usize = 200;
 const MAX_PRESET: usize = 64 * 1024;
 
@@ -953,6 +956,39 @@ impl Photos {
         Ok(json!({ "file": file, "look": look }))
     }
 
+    /// The person's smart albums: the text of `photos/.smart.json` (a list of names, how to match and rules, read by the
+    /// window), or `[]` when there are none.
+    pub fn smart_albums(&self) -> Res<Value> {
+        let file = self.root.join(SMART);
+        if fs::symlink_metadata(&file).is_ok_and(|m| m.file_type().is_symlink()) {
+            return Err("the smart albums file is a link, which Photo does not follow".into());
+        }
+        let text = fs::read_to_string(&file).ok().filter(|t| t.len() <= MAX_SMART && serde_json::from_str::<Value>(t).is_ok_and(|v| v.is_array()));
+        Ok(json!({ "text": text.unwrap_or_else(|| "[]".to_owned()) }))
+    }
+
+    /// Keeps the smart albums (the whole list, as JSON text).
+    pub fn save_smart_albums(&self, text: &str) -> Res<Value> {
+        if text.len() > MAX_SMART {
+            return Err("those smart albums are too long to keep".into());
+        }
+        if !serde_json::from_str::<Value>(text).is_ok_and(|v| v.is_array()) {
+            return Err("those are not smart albums".into());
+        }
+        fs::create_dir_all(&self.root).map_err(|e| e.to_string())?;
+        let file = self.root.join(SMART);
+        if fs::symlink_metadata(&file).is_ok_and(|m| m.file_type().is_symlink()) {
+            return Err("the smart albums file is a link, which Photo does not follow".into());
+        }
+        let temp = self.root.join(format!("{SMART}.mobius-tmp"));
+        fs::write(&temp, text).map_err(|e| e.to_string())?;
+        fs::rename(&temp, &file).map_err(|e| {
+            let _ = fs::remove_file(&temp);
+            e.to_string()
+        })?;
+        Ok(json!({ "saved": true }))
+    }
+
     /// Takes one of the person's filters away, by its file's name.
     pub fn remove_preset(&self, file: &str) -> Res<Value> {
         if file != file_name_for(file) || !file.ends_with(".json") || file.starts_with('.') {
@@ -1384,5 +1420,18 @@ mod tests {
         assert_eq!(photos.export("Lisbon/DSC_0042.NEF", &base64_encode(b"jpeg"), None).unwrap()["path"], "Lisbon/DSC_0042 edited.jpg");
         photos.add("Lisbon", "empty.dng", &base64_encode(b"II*\0 nothing to show")).unwrap();
         assert!(photos.read("Lisbon/empty.dng").is_err());
+    }
+
+    #[test]
+    fn smart_albums_are_kept_in_one_hidden_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let photos = Photos::new(dir.path());
+        assert_eq!(photos.smart_albums().unwrap()["text"], "[]");
+        let text = r#"[{"name":"Best","match":"all","rules":[{"field":"rating","value":"4"}]}]"#;
+        photos.save_smart_albums(text).unwrap();
+        assert_eq!(photos.smart_albums().unwrap()["text"], text);
+        assert!(photos.save_smart_albums("{}").is_err());
+        assert!(photos.save_smart_albums("not json").is_err());
+        assert_eq!(photos.albums().unwrap().as_array().unwrap().len(), 0, "the file is no album");
     }
 }

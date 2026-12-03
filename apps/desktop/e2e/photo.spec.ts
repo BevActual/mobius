@@ -908,3 +908,40 @@ test("a camera's raw file shows the picture inside it, edits like any photo, and
   await expect.poll(() => fs.existsSync(path.join(album(), 'DSC_0042.NEF.edits.json'))).toBe(true);
   expect(fs.readFileSync(path.join(album(), 'DSC_0042.NEF'))).toEqual(raw);
 });
+
+test('a smart album gathers photos from every album that match its rules, and keeps its rules in one hidden file', async () => {
+  fs.writeFileSync(path.join(album(), 'coastline.png.edits.json'), JSON.stringify({ version: 1, adjustments: [], rating: 5 }));
+  fs.writeFileSync(path.join(album(), 'harbour.png'), PNG);
+  const porto = path.join(userData, 'workspace', 'photos', 'Porto');
+  fs.mkdirSync(porto, { recursive: true });
+  fs.writeFileSync(path.join(porto, 'bridge.png'), PNG);
+  fs.writeFileSync(path.join(porto, 'bridge.png.edits.json'), JSON.stringify({ version: 1, adjustments: [], rating: 4 }));
+  await start();
+  await shell().keyboard.press('Escape');
+  await shell().getByRole('button', { name: 'New smart album' }).click();
+  const sheet = shell().getByRole('dialog', { name: 'New Smart Album' });
+  await sheet.getByRole('textbox', { name: 'Name' }).fill('Best');
+  // A new smart album starts with Stars at least ★★★★: two photos match.
+  await expect(sheet.getByText('2 photos match')).toBeVisible();
+  await sheet.getByRole('combobox', { name: 'Rule 1 value' }).click();
+  await shell().getByRole('option', { name: '★★★★★', exact: true }).click();
+  await expect(sheet.getByText('1 photo matches')).toBeVisible();
+  await sheet.getByRole('button', { name: 'Create' }).click();
+  const grid = shell().getByRole('list', { name: 'Photos in Best' });
+  await expect(grid.getByRole('button', { name: 'coastline.png' })).toBeVisible();
+  await expect(grid.getByRole('button')).toHaveCount(1);
+  const kept = () => JSON.parse(fs.readFileSync(path.join(userData, 'workspace', 'photos', '.smart.json'), 'utf8'));
+  expect(kept()).toEqual([{ name: 'Best', match: 'all', rules: [{ field: 'rating', value: '5' }] }]);
+  // Rating another photo puts it in by itself.
+  await shell().getByRole('button', { name: 'All Photos' }).click();
+  await shell().getByRole('list', { name: 'Photos in All Photos' }).getByRole('button', { name: 'bridge.png' }).focus();
+  await shell().keyboard.press('5');
+  const row = shell().getByRole('button', { name: /^Best/ });
+  await expect(row).toContainText('2');
+  // Its menu deletes it, and only its rules go.
+  await row.click({ button: 'right' });
+  await shell().getByRole('menuitem', { name: 'Delete Smart Album' }).click();
+  await expect(row).toHaveCount(0);
+  expect(kept()).toEqual([]);
+  expect(fs.existsSync(path.join(porto, 'bridge.png'))).toBe(true);
+});

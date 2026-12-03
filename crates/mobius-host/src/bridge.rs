@@ -4069,6 +4069,8 @@ impl Bridge {
                 _ => Err("a picture and its size are needed".to_owned()),
             },
             "presets" => p.presets().map(|list| json!({ "ok": true, "presets": list })),
+            "smartAlbums" => p.smart_albums(),
+            "saveSmartAlbums" => text(0).ok_or_else(|| "the smart albums are needed".to_owned()).and_then(|t| p.save_smart_albums(t)),
             "savePreset" => text(0).ok_or_else(|| "a filter is needed".to_owned()).and_then(|t| p.save_preset(t)),
             "removePreset" => text(0).ok_or_else(|| "a filter is needed".to_owned()).and_then(|f| p.remove_preset(f)),
             "export" => match (text(0), text(1)) {

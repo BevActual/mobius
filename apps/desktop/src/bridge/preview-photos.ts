@@ -82,6 +82,8 @@ const read = (path: string, shows: string | undefined) => {
 };
 
 /** The person's own filters, by file. */
+/** The person's smart albums, as the file keeps them: one to start with. */
+const SMART = { text: '[{"name":"Summer 2025","match":"all","rules":[{"field":"year","value":"2025"},{"field":"album","value":"Lisbon"}]},{"name":"Picks","match":"all","rules":[{"field":"flag","value":"pick"}]}]' };
 const PRESETS: Record<string, Record<string, unknown>> = { 'Golden hour.json': { name: 'Golden hour', exposure: 6, warmth: 35, saturation: 15, grain: 15 } };
 
 const albums = () => [...ALBUMS.keys()].sort((a, b) => a.localeCompare(b)).map((name) => ({ name, photos: (ALBUMS.get(name) ?? []).map((path) => ({ path, name: shownName(path), modified: MODIFIED, edited: path in EDITS, ...(copyOf(path)[1] ? { copy: copyOf(path)[1] } : {}), ...(TAKEN[SHOWS[path] ?? path] ? { taken: TAKEN[SHOWS[path] ?? path] } : {}) })) }));
@@ -119,6 +121,8 @@ export const PREVIEW_PHOTOS: Record<string, (...args: never[]) => unknown> = {
     PRESETS[file] = look;
     return { file, look };
   }) as never,
+  'photos.smartAlbums': () => ({ text: SMART.text }),
+  'photos.saveSmartAlbums': ((text: string) => { SMART.text = text; return { saved: true }; }) as never,
   'photos.removePreset': ((file: string) => { delete PRESETS[file]; return { file }; }) as never,
   'photos.saveEdits': ((path: string, text: string) => { EDITS[path] = text; EDITED[path] = Date.now(); (window as unknown as { savedEdits?: string }).savedEdits = text; return { path, editsModified: EDITED[path] }; }) as never,
   'photos.add': ((album: string, name: string, data: string) => {

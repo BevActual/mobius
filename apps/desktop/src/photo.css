@@ -385,3 +385,10 @@
 .photo-page .photo-snapshot-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .photo-page .photo-snapshot[aria-current="true"] .photo-snapshot-name { font-weight: var(--fw-medium); }
 .photo-page .photo-snapshot-when { flex: none; color: var(--muted); font-size: var(--fs-sm); }
+
+/* Smart albums: the rule editor (Lightroom's Smart Collection sheet), one rule per row. */
+.photo-smart .ui-dialog-body { display: grid; gap: var(--sp-3); }
+.photo-smart-rules { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-2); }
+.photo-smart-rule { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: var(--sp-2); align-items: center; }
+.photo-smart-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); }
+.photo-smart-count { color: var(--muted); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }

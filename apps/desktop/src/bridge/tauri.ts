@@ -499,6 +499,8 @@ export function createTauriBridge(): MobiusBridge {
       presets: () => call('photos', 'presets', [], () => ({ ok: false as const, message: 'Photo is not available.' })),
       savePreset: (text) => call('photos', 'savePreset', [text], () => ({ ok: false as const, message: 'Photo is not available.' })),
       removePreset: (file) => call('photos', 'removePreset', [file], () => ({ ok: false as const, message: 'Photo is not available.' })),
+      smartAlbums: () => call('photos', 'smartAlbums', [], () => ({ ok: false as const, message: 'Photo is not available.' })),
+      saveSmartAlbums: (text) => call('photos', 'saveSmartAlbums', [text], () => ({ ok: false as const, message: 'Photo is not available.' })),
       export: (path, data, ext) => call('photos', 'export', [path, data, ext ?? null], () => ({ ok: false as const, message: 'Photo is not available.' })),
       rename: (path, name) => call('photos', 'rename', [path, name], () => ({ ok: false as const, message: 'Photo is not available.' })),
       move: (path, album) => call('photos', 'move', [path, album], () => ({ ok: false as const, message: 'Photo is not available.' })),

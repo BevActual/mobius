@@ -252,3 +252,71 @@ export function photoFile(f: { name: string; type: string }): boolean {
 }
 /** What the file picker offers: pictures and raw files. */
 export const PHOTO_ACCEPT = `image/jpeg,image/png,image/webp,image/gif,${RAW_EXTENSIONS.map((e) => `.${e}`).join(',')}`;
+
+/**
+ * Smart albums (Lightroom's smart collections, Photos' smart albums): photos from every album that match rules, kept
+ * up to date by themselves. Kept as `photos/.smart.json`, a list of `{ name, match: "all" | "any", rules }`, each rule
+ * a field and a value (as text, so every rule is edited the same way).
+ */
+export type SmartField = 'rating' | 'flag' | 'keyword' | 'person' | 'edited' | 'raw' | 'copy' | 'year' | 'recent' | 'album';
+export interface SmartRule { field: SmartField; value: string }
+export interface SmartAlbum { name: string; match: 'all' | 'any'; rules: SmartRule[] }
+/** Each field: its words, and the values it offers (none: typed). */
+export const SMART_FIELDS: readonly { field: SmartField; name: string; values?: readonly { value: string; label: string }[]; placeholder?: string }[] = [
+  { field: 'rating', name: 'Stars at least', values: [1, 2, 3, 4, 5].map((n) => ({ value: String(n), label: '★'.repeat(n) })) },
+  { field: 'flag', name: 'Flag is', values: [{ value: 'pick', label: 'Picked' }, { value: 'reject', label: 'Rejected' }, { value: 'none', label: 'Not flagged' }] },
+  { field: 'keyword', name: 'Keyword is', placeholder: 'beach' },
+  { field: 'person', name: 'Person is', placeholder: 'Name' },
+  { field: 'edited', name: 'Edited', values: [{ value: 'yes', label: 'Yes' }, { value: 'no', label: 'No' }] },
+  { field: 'raw', name: 'Raw file', values: [{ value: 'yes', label: 'Yes' }, { value: 'no', label: 'No' }] },
+  { field: 'copy', name: 'A copy', values: [{ value: 'yes', label: 'Yes' }, { value: 'no', label: 'No' }] },
+  { field: 'year', name: 'Taken in year', placeholder: '2025' },
+  { field: 'recent', name: 'Taken in the last days', placeholder: '30' },
+  { field: 'album', name: 'In album', placeholder: 'Album' },
+];
+export const MAX_SMART = 50, MAX_RULES = 12;
+const SMART_KEYS = new Set<string>(SMART_FIELDS.map((f) => f.field));
+/** The smart albums in a file's text: names cleaned and unique, rules of known fields only. */
+export function parseSmartAlbums(text: string | null): SmartAlbum[] {
+  let raw: unknown = [];
+  try { raw = text ? JSON.parse(text) : []; } catch { raw = []; }
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  return raw.slice(0, MAX_SMART).flatMap((v): SmartAlbum[] => {
+    const o = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>;
+    const name = typeof o.name === 'string' ? o.name.replace(/\s+/g, ' ').trim().slice(0, 80) : '';
+    if (!name || seen.has(name.toLowerCase())) return [];
+    seen.add(name.toLowerCase());
+    const rules = (Array.isArray(o.rules) ? o.rules : []).slice(0, MAX_RULES).flatMap((r): SmartRule[] => {
+      const x = (r && typeof r === 'object' ? r : {}) as Record<string, unknown>;
+      return typeof x.field === 'string' && SMART_KEYS.has(x.field) ? [{ field: x.field as SmartField, value: String(x.value ?? '').slice(0, 80) }] : [];
+    });
+    return [{ name, match: o.match === 'any' ? 'any' : 'all', rules }];
+  });
+}
+export const writeSmartAlbums = (list: readonly SmartAlbum[]): string => `${JSON.stringify(list.map((s) => ({ name: s.name, match: s.match, rules: s.rules.map((r) => ({ field: r.field, value: r.value })) })), null, 2)}\n`;
+/** The value a new rule of `field` starts with. */
+export const smartDefault = (field: SmartField): string => SMART_FIELDS.find((f) => f.field === field)?.values?.[0]?.value ?? '';
+type Matchable = { path: string; name: string; modified: number; taken?: string; rating?: number; flag?: string; keywords?: string[]; people?: string[]; edited: boolean; copy?: number };
+/** Whether photo `p` matches one rule; a typed rule left empty matches every photo. `now` is in ms. */
+export function smartRuleMatches(p: Matchable, r: SmartRule, now: number): boolean {
+  const v = r.value.trim().toLowerCase();
+  const yes = v !== 'no';
+  switch (r.field) {
+    case 'rating': return (p.rating ?? 0) >= Number(v || 0);
+    case 'flag': return v === 'none' ? !p.flag : p.flag === v;
+    case 'keyword': return !v || (p.keywords ?? []).some((k) => k.toLowerCase() === v);
+    case 'person': return !v || (p.people ?? []).some((n) => n.toLowerCase() === v);
+    case 'edited': return p.edited === yes;
+    case 'raw': return /\.(dng|cr2|cr3|nef|nrw|arw|raf|orf|rw2|pef|srw|x3f)(~\d+)?$/i.test(p.path) === yes;
+    case 'copy': return !!p.copy === yes;
+    case 'year': return !v || takenAt(p).slice(0, 4) === v;
+    case 'recent': { const days = Number(v); if (!v || !Number.isFinite(days)) return true; const at = Date.parse(takenAt(p)); return Number.isFinite(at) && now - at <= days * 86_400_000; }
+    case 'album': return !v || p.path.slice(0, p.path.indexOf('/')).toLowerCase() === v;
+  }
+}
+/** Whether photo `p` belongs in smart album `s`: all its rules, or any (an album with no rules holds every photo). */
+export function inSmartAlbum(p: Matchable, s: SmartAlbum, now: number): boolean {
+  if (s.rules.length === 0) return true;
+  return s.match === 'any' ? s.rules.some((r) => smartRuleMatches(p, r, now)) : s.rules.every((r) => smartRuleMatches(p, r, now));
+}

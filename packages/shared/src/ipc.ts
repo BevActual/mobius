@@ -1413,6 +1413,10 @@ export interface MobiusBridge {
     /** Keeps a look (JSON text, with a name) as a filter: `<name>.json`, or with a number when that is taken. */
     savePreset?(text: string): Promise<{ file: string; look: Record<string, unknown> } | NotesFailure>;
     removePreset?(file: string): Promise<{ file: string } | NotesFailure>;
+    /** The person's smart albums: the text of the hidden `photos/.smart.json` (`[]` when there are none). */
+    smartAlbums?(): Promise<{ text: string } | NotesFailure>;
+    /** Keeps the smart albums, the whole list as JSON text. */
+    saveSmartAlbums?(text: string): Promise<{ saved: true } | NotesFailure>;
     /** Saves a picture made from photo `path` beside it as `<name> edited.<ext>` (`ext` jpg, the default, png or webp). */
     export(path: string, data: string, ext?: 'jpg' | 'png' | 'webp'): Promise<{ path: string } | NotesFailure>;
     /** Renames a photo in its album (its edits go with it); a name already taken gets a number. */
