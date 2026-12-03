@@ -183,6 +183,8 @@ library and for adjusting photos. The plan is in [docs/design/paint.md](../desig
   layers keep their words in the `.ora` file; other apps see their pixels.
 - **Healing brush** (**J**): paint over a mark (a spot, a stray line); when you let go, what you painted is filled
   from the nearby patch that looks most like its surroundings, its colour matched to what is around the mark.
+- **Symmetry**: with the brush or eraser, the toolbar's symmetry choice paints each stroke again mirrored left and
+  right, top and bottom, four ways, or turned round the centre 6 or 8 ways. Faint dashed lines show the axes.
 - **Smudge** (**R**): drag through the paint to pull its colour along, as a finger through wet paint; it thins out the
   further it goes. The brush's size and hardness shape it, and its opacity is how strongly it pulls.
 - **Filters**: **Paint › Blur…**, **Sharpen…** and **Add noise…** change the marked layer (inside the selection, when

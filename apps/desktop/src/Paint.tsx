@@ -16,6 +16,7 @@ import { FONTS, LINE_HEIGHT, TEXT_SIZES, fontOf, textBox, type TextAlign, type T
 import { alphaBounds, applyPlacement, clipTo, combine, cornersOf, degrees, dragHandle, floodMask, insidePolygon, isUnmoved, maskFrom, modeOf, placedBounds, placementOf, selectAll, selectionOf, shapeMask, turnTo, type Box, type Placement, type SelectMode, type SelectShape, type Selection } from './paint-select';
 import { healStroke } from './paint-heal';
 import { smudgeDab, type Carried } from './paint-smudge';
+import { SYMMETRIES, symmetric, symmetryGuides, type Symmetry } from './paint-symmetry';
 import { applyFilter, FILTERS, within, type FilterKind } from './paint-filter';
 import { fillName, fillRegion } from './paint-fill';
 import { FILL_MAX } from './photo-edit';
@@ -26,6 +27,7 @@ import './paint.css';
 
 /** Smudge's dabs, a fraction of the brush's width apart: close, so the colour is pulled smoothly. */
 const SMUDGE_SPACING = 0.08;
+const SYM_KEY = 'mobius.paint.symmetry';
 type Tool = 'move' | 'select' | 'wand' | 'brush' | 'eraser' | 'smudge' | 'clone' | 'heal' | 'gradient' | 'text' | 'picker' | 'hand';
 const TOOLS: readonly { id: Tool; name: string; key: string; icon: string }[] = [
   { id: 'move', name: 'Move', key: 'V', icon: 'M10 2.5v15M2.5 10h15M10 2.5 8 4.5M10 2.5l2 2M10 17.5l-2-2M10 17.5l2-2M2.5 10l2-2M2.5 10l2 2M17.5 10l-2-2M17.5 10l-2 2' },
@@ -309,6 +311,9 @@ const fileEntries = (paint: PaintState, onNew: () => void): MenuEntry[] => [
 function PaintCanvas({ paint, onNew }: { paint: PaintState; onNew: () => void }) {
   const open = paint.open!;
   const [brush, setBrush] = useBrush();
+  // Symmetry for the brush and eraser, remembered between pictures.
+  const [symmetry, setSymmetryState] = useState<Symmetry>(() => { try { const v = window.localStorage.getItem(SYM_KEY); return SYMMETRIES.some((x) => x.value === v) ? (v as Symmetry) : 'off'; } catch { return 'off'; } });
+  const setSymmetry = (v: Symmetry) => { setSymmetryState(v); try { window.localStorage.setItem(SYM_KEY, v); } catch { /* Not kept. */ } };
   const [tool, setTool] = useState<Tool>('brush');
   const [view, setView] = useState({ zoom: 1, x: 0, y: 0 });
   const viewRef = useRef(view);
@@ -318,7 +323,7 @@ function PaintCanvas({ paint, onNew }: { paint: PaintState; onNew: () => void })
   const [box, setBox] = useState({ w: 0, h: 0 });
   // The whole picture drawn together, kept between frames; and the stroke being drawn, before it joins its layer.
   const flat = useRef<HTMLCanvasElement | null>(null);
-  const stroke = useRef<{ layer: PaintLayer; canvas: HTMLCanvasElement; last: Dab; carry: number; bounds: { x0: number; y0: number; x1: number; y1: number }; erase: boolean; brush: LoadedBrush; alpha: number; pen: boolean; size: number; raw: Dab; onMask: boolean; clone?: { from: HTMLCanvasElement; dx: number; dy: number }; heal?: boolean; smudge?: { data: ImageData; before: Uint8ClampedArray; carried: Carried | null; R: number; hardness: number; strength: number; inside: Uint8ClampedArray | null } } | null>(null);
+  const stroke = useRef<{ layer: PaintLayer; canvas: HTMLCanvasElement; last: Dab; carry: number; bounds: { x0: number; y0: number; x1: number; y1: number }; erase: boolean; brush: LoadedBrush; alpha: number; pen: boolean; size: number; raw: Dab; onMask: boolean; clone?: { from: HTMLCanvasElement; dx: number; dy: number }; heal?: boolean; sym?: Symmetry; smudge?: { data: ImageData; before: Uint8ClampedArray; carried: Carried | null; R: number; hardness: number; strength: number; inside: Uint8ClampedArray | null } } | null>(null);
   const pointer = useRef<{ x: number; y: number } | null>(null);
   const pan = useRef<{ x: number; y: number; vx: number; vy: number } | null>(null);
   const [space, setSpace] = useState(false);
@@ -525,13 +530,25 @@ function PaintCanvas({ paint, onNew }: { paint: PaintState; onNew: () => void })
         g.restore();
       }
     }
+    // Symmetry's lines, faint and dashed, while the brush or eraser is out.
+    if ((shownTool === 'brush' || shownTool === 'eraser') && symmetry !== 'off') {
+      g.save();
+      g.beginPath(); g.rect(v.x, v.y, open.width * v.zoom, open.height * v.zoom); g.clip();
+      g.lineWidth = 1; g.setLineDash([6, 6]);
+      for (const [c, off] of [['rgba(255,255,255,0.7)', 6], ['rgba(0,0,0,0.45)', 0]] as const) {
+        g.strokeStyle = c; g.lineDashOffset = off; g.beginPath();
+        for (const [x1, y1, x2, y2] of symmetryGuides(symmetry, open.width, open.height)) { g.moveTo(v.x + x1 * v.zoom, v.y + y1 * v.zoom); g.lineTo(v.x + x2 * v.zoom, v.y + y2 * v.zoom); }
+        g.stroke();
+      }
+      g.restore();
+    }
     if (p && (shownTool === 'brush' || shownTool === 'eraser' || shownTool === 'smudge' || shownTool === 'clone' || shownTool === 'heal')) {
       const r = Math.max(1.5, (size * v.zoom) / 2);
       g.lineWidth = 1;
       g.strokeStyle = 'rgba(0,0,0,0.55)'; g.beginPath(); g.arc(p.x, p.y, r + 0.5, 0, Math.PI * 2); g.stroke();
       g.strokeStyle = 'rgba(255,255,255,0.9)'; g.beginPath(); g.arc(p.x, p.y, Math.max(0.5, r - 0.5), 0, Math.PI * 2); g.stroke();
     }
-  }, [box.w, box.h, open.width, open.height, paint.layers, paint.version, shownTool, size, sel, lifting, typing]);
+  }, [box.w, box.h, open.width, open.height, paint.layers, paint.version, shownTool, size, sel, lifting, typing, symmetry]);
   const frame = useRef(0);
   // The frame draws with the newest `draw`, so a change made since asking (new layers, say) isn't drawn over.
   const drawRef = useRef(draw);
@@ -567,7 +584,7 @@ function PaintCanvas({ paint, onNew }: { paint: PaintState; onNew: () => void })
       return;
     }
     const sg = s.canvas.getContext('2d')!;
-    const b = stampDabs(sg, s.brush, dabs);
+    const b = stampDabs(sg, s.brush, s.sym ? symmetric(dabs, s.sym, open.width, open.height) : dabs);
     // Painting keeps inside the selection.
     if (selRef.current && b.x1 > b.x0) clipTo(sg, selRef.current, { x: Math.floor(b.x0), y: Math.floor(b.y0), w: Math.ceil(b.x1 - b.x0) + 2, h: Math.ceil(b.y1 - b.y0) + 2 });
     s.bounds.x0 = Math.min(s.bounds.x0, b.x0); s.bounds.y0 = Math.min(s.bounds.y0, b.y0);
@@ -838,6 +855,7 @@ function PaintCanvas({ paint, onNew }: { paint: PaintState; onNew: () => void })
       // Dabs close together, so the colour is pulled smoothly; the brush's opacity is how strongly it pulls.
       Object.assign(s, { erase: false, alpha: 1, smudge: { data, before: data.data.slice(), carried: null, R: Math.ceil(widthAt(settings, size, 1, false) / 2), hardness: settings.hardness, strength: Math.min(0.95, settings.opacity / 100), inside } });
     }
+    if ((shownTool === 'brush' || shownTool === 'eraser') && symmetry !== 'off') Object.assign(s, { sym: symmetry });
     stroke.current = s;
     const along0 = dabsAlong(first, first, 0, smudging ? Math.min(settings.spacing, SMUDGE_SPACING) : settings.spacing);
     stamp(s, along0.dabs);
@@ -1193,6 +1211,9 @@ function PaintCanvas({ paint, onNew }: { paint: PaintState; onNew: () => void })
             <Checkbox label="Contiguous" checked={contiguous} onChange={setContiguous} />
           </ToolbarItem>
         )}
+        {(tool === 'brush' || tool === 'eraser') && <ToolbarItem priority="normal">
+          <Select label="Symmetry" hideLabel value={symmetry} choices={SYMMETRIES.map((x) => ({ value: x.value, label: x.label }))} onChange={(v: Symmetry) => { setSymmetry(v); redraw(); }} />
+        </ToolbarItem>}
         {(tool === 'brush' || tool === 'eraser' || tool === 'smudge' || tool === 'clone' || tool === 'heal') && <ToolbarItem priority="normal">
           <Slider className="paint-slider" label="Size" min={BRUSH_SIZES.min} max={BRUSH_SIZES.max} scale="log" value={size} format={(v) => `${Math.round(v)} px`}
             onChange={(v) => (tool === 'eraser' ? setBrush({ eraserSize: Math.round(v) }) : setBrush({ size: Math.round(v) }))} />
