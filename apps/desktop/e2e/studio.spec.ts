@@ -1417,6 +1417,42 @@ test('time commands on the bars looped: Duplicate Time plays them twice, Delete 
   expect(heard()).toEqual([0, 12, 16, 20]);
 });
 
+test('Cut Time takes the bars looped out, and Paste Time puts them in at the playhead\'s bar', async () => {
+  fs.writeFileSync(file(), JSON.stringify({ ...SONG, tracks: [...SONG.tracks, BASS] }));
+  await start();
+  await resizeWindow(mobius!.app, 1440, 900);
+  type Placed = { start: number; length: number; offset?: number; notes: Note[] };
+  const heard = () => ((saved().tracks[1] as { clips: Placed[] }).clips).flatMap((c) => c.notes
+    .filter((n) => n.start >= (c.offset ?? 0) - 1e-9 && n.start < (c.offset ?? 0) + c.length - 1e-9)
+    .map((n) => c.start + n.start - (c.offset ?? 0))).sort((a, b) => a - b);
+  const ruler = shell().getByRole('slider', { name: 'Playhead' });
+  const r = (await ruler.boundingBox())!;
+  const bar = r.width / 4;
+  await shell().mouse.move(r.x + bar * 1.5, r.y + 4);
+  await shell().mouse.down();
+  await shell().mouse.move(r.x + bar * 2.5, r.y + 4, { steps: 4 });
+  await shell().mouse.up();
+  await ruler.focus();
+  await shell().keyboard.press('Control+Shift+x');
+  await expect.poll(() => saved().bars).toBe(2);
+  expect(heard()).toEqual([0, 4]);
+  // The playhead on a bar, to bar 2, then the menu says what pasting will do.
+  await ruler.focus();
+  await shell().keyboard.press('ArrowRight');
+  await expect(shell().getByRole('status', { name: 'Position' })).toHaveText('2 . 1 . 1');
+  await ruler.click({ button: 'right', position: { x: bar * 0.5, y: 16 } });
+  await shell().getByRole('menu', { name: 'Loop' }).getByRole('menuitem', { name: 'Paste Time (2 bars) at Bar 2' }).click();
+  await expect.poll(() => saved().bars).toBe(4);
+  expect(heard()).toEqual([0, 4, 8, 12]);
+  // The pasted bars are picked, ready to copy: Copy Time leaves the song as it is, and pasting again plays them a
+  // third time.
+  await ruler.focus();
+  await shell().keyboard.press('Control+Shift+c');
+  await shell().keyboard.press('Control+Shift+v');
+  await expect.poll(() => saved().bars).toBe(6);
+  expect(heard()).toEqual([0, 4, 8, 12, 16, 20]);
+});
+
 test('clips go between Session and Arrange: dragged or copied either way, and looped bars become a new scene', async () => {
   fs.writeFileSync(file(), JSON.stringify({ ...SONG, tracks: [...SONG.tracks, BASS] }));
   await start();
@@ -1716,6 +1752,38 @@ test('a Wavetable track is a wavetable synth: two oscillators on their tables, t
   await device.getByRole('button', { name: 'Swap instrument' }).click();
   await shell().getByRole('menuitemcheckbox', { name: 'Lead', exact: true }).click();
   await expect.poll(wave).toBeUndefined();
+});
+
+test('an FM track is four operators wired by an algorithm, each with its ratio, level and envelope, kept in the song', async () => {
+  await start();
+  await tracks().getByRole('button', { name: 'Add track' }).click();
+  await shell().getByRole('menu', { name: 'Add track' }).getByRole('menuitem', { name: 'FM' }).click();
+  await expect.poll(() => saved().tracks.map((t) => [t.name, (t as { instrument?: string }).instrument])).toEqual([['Keys', 'piano'], ['FM', 'fm']]);
+  const device = await openDevice('FM');
+  // The algorithm drawn: two pairs, operators 1 and 3 heard.
+  const algorithm = device.getByRole('region', { name: 'Algorithm' });
+  await expect(algorithm.getByRole('img', { name: 'Algorithm 5: Two pairs' })).toBeVisible();
+  await expect(device.getByRole('region', { name: 'Operator 2' })).toContainText('Into 1');
+  await expect(device.getByRole('region', { name: 'Operator 3' })).toContainText('Heard');
+  await algorithm.getByRole('combobox', { name: 'Algorithm' }).click();
+  await shell().getByRole('option', { name: '1 · Stack' }).click();
+  type Fm = { algorithm: number; feedback: number; operators: { ratio: number; level: number }[] };
+  const fm = () => (saved().tracks[1] as { fm?: Fm }).fm;
+  await expect.poll(() => fm()?.algorithm).toBe(1);
+  await expect(device.getByRole('region', { name: 'Operator 3' })).toContainText('Into 2');
+  await expect(algorithm.getByRole('img', { name: 'Algorithm 1: Stack' })).toBeVisible();
+  // Operator 2's ratio up a step: its own, the others as they were.
+  const op2 = device.getByRole('region', { name: 'Operator 2' });
+  await expect(op2.getByRole('slider', { name: 'Ratio' })).toHaveAttribute('aria-valuetext', '×1');
+  await op2.getByRole('slider', { name: 'Level' }).focus();
+  await shell().keyboard.press('ArrowUp');
+  await expect.poll(() => fm()?.operators[1]?.level).toBe(0.46);
+  expect(fm()!.operators[0]!.level).toBe(1);
+  // A preset puts a whole sound on it.
+  await device.getByRole('button', { name: /^FM presets/ }).click();
+  await shell().getByRole('dialog', { name: 'FM presets' }).getByRole('button', { name: 'Sine Organ' }).click();
+  await expect.poll(() => fm()?.algorithm).toBe(8);
+  await expect(device.getByRole('region', { name: 'Operator 4' })).toContainText('Heard');
 });
 
 test('a song takes a time signature: bars, the playhead and the ruler count in it, and 4/4 is written as none', async () => {
@@ -3282,6 +3350,41 @@ function wav(seconds: number): Buffer {
   for (let i = 0; i < n; i++) b.writeInt16LE(Math.round(Math.sin((i / rate) * 2 * Math.PI * 220) * 8000), 44 + i * 2);
   return b;
 }
+
+test('a Sampler in Grain mode reads its sample as a cloud of grains, its position, spray, size, density, scan and spread kept in the song', async () => {
+  // A second of a rising tone (16-bit mono at 48 kHz).
+  const rate = 48_000, n = rate;
+  const wav = Buffer.alloc(44 + n * 2);
+  wav.write('RIFF', 0); wav.writeUInt32LE(36 + n * 2, 4); wav.write('WAVE', 8); wav.write('fmt ', 12);
+  wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22); wav.writeUInt32LE(rate, 24); wav.writeUInt32LE(rate * 2, 28); wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34);
+  wav.write('data', 36); wav.writeUInt32LE(n * 2, 40);
+  for (let i = 0; i < n; i++) wav.writeInt16LE(Math.round(Math.sin((i * (200 + i / 200)) / rate * Math.PI * 2) * 20_000), 44 + i * 2);
+  const samples = path.join(path.dirname(file()), 'Samples');
+  fs.mkdirSync(samples, { recursive: true });
+  fs.writeFileSync(path.join(samples, 'Tone.wav'), wav);
+  const CLOUD = { id: 't2', name: 'Cloud', kind: 'sampler', instrument: 'piano', volume: 0.8, pan: 0, muted: false, solo: false, color: 'teal', clips: [], sampler: { file: 'Samples/Tone.wav' } };
+  fs.writeFileSync(file(), JSON.stringify({ ...SONG, tracks: [...SONG.tracks, CLOUD] }));
+  await start();
+  await resizeWindow(mobius!.app, 1600, 900);
+  const device = await openDevice('Cloud');
+  await device.getByRole('radiogroup', { name: 'Playback' }).getByRole('radio', { name: 'Grain' }).click();
+  type Sampler = { mode?: string; grain?: { position: number; density: number; scan: number } };
+  const sampler = () => (saved().tracks as unknown as { id: string; sampler?: Sampler }[]).find((t) => t.id === 't2')!.sampler!;
+  await expect.poll(() => sampler().mode).toBe('grain');
+  const grain = device.getByRole('group', { name: 'Grain' });
+  await expect(grain.getByRole('slider', { name: 'Position' })).toHaveAttribute('aria-valuetext', '30%');
+  await expect(grain.getByRole('slider', { name: 'Scan' })).toHaveAttribute('aria-valuetext', 'Still');
+  // The loop switch is Classic's; Grain goes round its region by itself.
+  await expect(device.getByRole('switch', { name: 'Loop while held' })).toHaveCount(0);
+  await grain.getByRole('slider', { name: 'Density' }).focus();
+  await shell().keyboard.press('ArrowUp');
+  await expect.poll(() => sampler().grain?.density ?? 0).toBeGreaterThan(30);
+  expect(sampler().grain!.position).toBe(0.3);
+  // Back to Classic: the grains' knobs go.
+  await device.getByRole('radiogroup', { name: 'Playback' }).getByRole('radio', { name: 'Classic' }).click();
+  await expect.poll(() => sampler().mode).toBeUndefined();
+  await expect(device.getByRole('group', { name: 'Grain' })).toHaveCount(0);
+});
 
 test('a Sampler in Slicing mode cuts its sample at its hits or into parts, and a clip plays the slices back in order', async () => {
   // Two seconds of a drum hit every quarter second (16-bit mono at 48 kHz): eight hits.

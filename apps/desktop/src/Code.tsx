@@ -69,10 +69,11 @@ export function CodeSidebar({ code, pin, changed, starts, onStart, onReview }: {
         </form>
       )}
       {code.projects.length === 0 && !naming && (
-        <div className="side-empty notes-empty">
-          <p>No projects yet.</p>
-          <button type="button" className="btn primary" onClick={() => setNaming('project')}>New project</button>
-        </div>
+        <>
+          {/* The same New row every app's list starts with, then the quiet line. */}
+          <SideNew item="project" onNew={() => setNaming('project')} />
+          <p className="side-empty notes-empty">No projects yet.</p>
+        </>
       )}
       {code.projects.length > 0 && (
         <SidebarSection title="Projects" action={<>

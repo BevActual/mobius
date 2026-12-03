@@ -185,6 +185,14 @@ library and for adjusting photos. The plan is in [docs/design/paint.md](../desig
   the eraser shows it again (fill, clear and the gradient work on it too), and click the layer's own picture to paint on
   it again. Right-click to turn the mask off, apply it to the pixels, or delete it. Masks are kept in the `.ora` file
   beside their layer; other apps open the layer without it.
+- **Adjustment layers**: **New adjustment layer** in Layers (or the Paint menu) adds a layer that changes the layers
+  below it with Photo's sliders (Exposure, Contrast, Highlights, Shadows, Warmth, Tint, Saturation); they show in Layers
+  when it is marked. It has no pixels of its own, only a mask (from the selection, when there is one): painting on it
+  paints the mask, so the brush takes the change away there and the eraser brings it back. Its opacity sets how strong
+  the change is. In the `.ora` file it is an empty layer with the settings beside it.
+- **Clipping masks**: **Clip to layer below** (**Ctrl+Alt+G**, the Paint menu or right-click a layer) shows a layer only
+  where the layer under it has pixels; an adjustment layer clipped this way changes only that layer. Clipped layers sit
+  in from the left with a hooked arrow; the same keys release them.
 - **Paint › Crop to selection** cuts the picture to the selection's box. **Canvas size…** gives the picture more or
   less room, kept where the anchor says, and **Image size…** scales it. Each is one step to undo.
 - Scroll to move around the picture, and hold Ctrl while scrolling to zoom at the pointer. **Ctrl+0** fits the picture

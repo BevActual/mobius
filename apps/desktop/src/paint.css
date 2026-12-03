@@ -117,3 +117,13 @@
 }
 .paint-stage[data-tool="text"] .paint-screen { cursor: text; }
 .paint-stage[data-tool="clone"] .paint-screen { cursor: none; }
+
+/* Adjustment layers: an icon where the thumbnail would be (they have no pixels); their sliders above Opacity. */
+.paint-layer-adjust { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: var(--radius-small); background: var(--wash); color: var(--ink); }
+.paint-layer-adjust svg { width: 20px; height: 20px; }
+.paint-layer[data-hidden] .paint-layer-adjust { opacity: 0.45; }
+.paint-adjust { display: grid; gap: var(--sp-3); padding-bottom: var(--sp-3); border-bottom: var(--hairline-w) solid var(--line); }
+/* A clipped layer sits in from the layer it shows through, with a hooked arrow down to it. */
+.paint-layer[data-clip] { padding-left: var(--sp-3); }
+.paint-layer-clip { display: grid; place-items: center; flex: none; width: 14px; margin-right: calc(var(--sp-1) * -1); color: var(--muted); }
+.paint-layer-clip svg { width: 14px; height: 14px; }

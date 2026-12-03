@@ -5,6 +5,7 @@
 use crate::param::Param;
 use crate::song::{auto_value_at, AutoPoint, Expression, Instrument, Sound};
 use crate::electric::{ElectricSound, Tines};
+use crate::fm::{FmNote, FmSound};
 use crate::wavetable::{Wavetable, WavetableSound};
 use crate::mallet::{MalletSound, Modes};
 use crate::string::{Exciter, Strand, StringSound};
@@ -23,7 +24,7 @@ pub fn peak_of(instrument: Instrument) -> f64 {
         Instrument::String => 0.5,
         Instrument::Mallet => 0.4,
         Instrument::Electric => 0.45,
-        Instrument::Wavetable | Instrument::Device => 0.3,
+        Instrument::Wavetable | Instrument::Fm | Instrument::Device => 0.3,
     }
 }
 
@@ -34,6 +35,7 @@ pub struct Models<'a> {
     pub mallet: Option<&'a MalletSound>,
     pub electric: Option<&'a ElectricSound>,
     pub wavetable: Option<&'a WavetableSound>,
+    pub fm: Option<&'a FmSound>,
     pub patch: Option<&'a Arc<PatchSynth>>,
 }
 
@@ -118,6 +120,8 @@ pub struct Voice {
     electric: Option<ElectricNote>,
     /// A wavetable synth's oscillators in place of the plain ones: its settings, and its tables once read.
     wavetable: Option<WavetableNote>,
+    /// An FM synth's operators in place of the oscillators: their settings, envelopes and phases.
+    fm: Option<FmNote>,
     /// An instrument device in place of the oscillators: the device, its parts once made, and when the key lifts.
     patch: Option<PatchNote>,
     /// Automation or a modulator moving the track's filter (Live 12 lets them reach an instrument's settings): its
@@ -280,6 +284,7 @@ impl Voice {
             mallet: None,
             electric: None,
             wavetable: None,
+            fm: None,
             patch: None,
             moved: None,
             expr: None,
@@ -294,6 +299,7 @@ impl Voice {
             (Instrument::String, _) => Voice::string(&models.string.copied().unwrap_or_default(), pitch, seconds, velocity),
             (Instrument::Mallet, _) => Voice::mallet(&models.mallet.copied().unwrap_or_default(), pitch, seconds, velocity),
             (Instrument::Electric, _) => Voice::electric(&models.electric.copied().unwrap_or_default(), pitch, seconds, velocity),
+            (Instrument::Fm, _) => Voice::fm(&models.fm.copied().unwrap_or_default(), pitch, seconds, velocity),
             (Instrument::Wavetable, _) => Voice::wavetable(&models.wavetable.copied().unwrap_or_default(), pitch, seconds, velocity),
             (Instrument::Device, _) => match models.patch {
                 Some(synth) => Voice::patch(synth, pitch, seconds, velocity),
@@ -327,7 +333,7 @@ impl Voice {
             Instrument::Bass => &[osc(Wave::Saw, 1.0, 0.0)],
             Instrument::Pad => &[osc(Wave::Saw, 1.0, -7.0), osc(Wave::Saw, 1.0, 7.0)],
             Instrument::Lead => &[osc(Wave::Square, 1.0, 0.0)],
-            Instrument::Piano | Instrument::Drums | Instrument::String | Instrument::Mallet | Instrument::Electric | Instrument::Wavetable | Instrument::Device => &[osc(Wave::Triangle, 1.0, 0.0), osc(Wave::Sine, 2.0, 0.0)],
+            Instrument::Piano | Instrument::Drums | Instrument::String | Instrument::Mallet | Instrument::Electric | Instrument::Wavetable | Instrument::Fm | Instrument::Device => &[osc(Wave::Triangle, 1.0, 0.0), osc(Wave::Sine, 2.0, 0.0)],
         };
         oscs[..list.len()].copy_from_slice(list);
         let cutoff = match instrument {
@@ -356,6 +362,7 @@ impl Voice {
             mallet: None,
             electric: None,
             wavetable: None,
+            fm: None,
             patch: None,
             moved: None,
             expr: None,
@@ -393,6 +400,7 @@ impl Voice {
             mallet: None,
             electric: None,
             wavetable: None,
+            fm: None,
             patch: None,
             moved: None,
             expr: None,
@@ -428,6 +436,7 @@ impl Voice {
             mallet: Some(MalletNote { sound: s, velocity: velocity.clamp(0.0, 1.0), modes: None }),
             electric: None,
             wavetable: None,
+            fm: None,
             patch: None,
             moved: None,
             expr: None,
@@ -469,6 +478,42 @@ impl Voice {
             mallet: None,
             electric: None,
             wavetable: Some(WavetableNote { sound: s, oscs: None }),
+            fm: None,
+            patch: None,
+            moved: None,
+            expr: None,
+        }
+    }
+
+    /// A note on the FM synth: its operators, each through its own envelope, wired by its algorithm, then its low-pass
+    /// filter. Its carriers' envelopes are its level, so it is let go through them (see [`Voice::release`]).
+    #[must_use]
+    pub fn fm(sound: &FmSound, pitch: u8, seconds: f64, velocity: f64) -> Voice {
+        let s = sound.clamped();
+        let held = seconds.max(0.01);
+        let release = s.release();
+        let peak = velocity.clamp(0.0, 1.0) * peak_of(Instrument::Fm);
+        Voice {
+            oscs: [SILENT; 5],
+            count: 0,
+            base: hz(f64::from(pitch)),
+            gain: Param::new(peak).set(peak, 0.0),
+            cutoff: Param::new(s.cutoff).set(s.cutoff, 0.0),
+            q_db: 0.7 + s.resonance * 14.0,
+            drive: 0.0,
+            vibrato: 0.0,
+            rate: 5.0,
+            lfo: 0.0,
+            filter: LowPass::default(),
+            end: held + release + 0.05,
+            time: 0.0,
+            release,
+            fade: None,
+            string: None,
+            mallet: None,
+            electric: None,
+            wavetable: None,
+            fm: Some(FmNote::new(s, velocity, held)),
             patch: None,
             moved: None,
             expr: None,
@@ -504,6 +549,7 @@ impl Voice {
             mallet: None,
             electric: Some(ElectricNote { sound: s, velocity: velocity.clamp(0.0, 1.0), tines: None }),
             wavetable: None,
+            fm: None,
             patch: None,
             moved: None,
             expr: None,
@@ -536,6 +582,7 @@ impl Voice {
             mallet: None,
             electric: None,
             wavetable: None,
+            fm: None,
             patch: Some(PatchNote { synth: Arc::clone(synth), state: None, off: held, seed: u32::from(pitch).wrapping_mul(2_654_435_761) }),
             moved: None,
             expr: None,
@@ -547,6 +594,14 @@ impl Voice {
     pub fn release(&mut self) {
         if let Some(strand) = self.string.as_mut().and_then(|n| n.strand.as_mut()) {
             strand.lift();
+        }
+        // FM's operators' envelopes let go on their own.
+        if let Some(note) = &mut self.fm {
+            if self.time < note.off {
+                note.off = self.time;
+                self.end = self.end.min(self.time + self.release + 0.05);
+            }
+            return;
         }
         // An instrument device's envelopes let go on their own.
         if let Some(note) = &mut self.patch {
@@ -649,6 +704,10 @@ impl Voice {
                 let oscs = note.oscs.get_or_insert_with(|| Box::new(Wavetable::new(sound, base, rate)));
                 oscs.set_base(base * bend);
                 x = oscs.sample();
+            }
+            if let Some(note) = &mut self.fm {
+                // The last few milliseconds fade out, so a ring cut off at its end never clicks.
+                x = note.sample(self.time, self.base * bend, rate, i) * ((self.end - self.time) / 0.005).clamp(0.0, 1.0);
             }
             if let Some(note) = &mut self.patch {
                 let (synth, seed, off) = (&note.synth, note.seed, note.off);
