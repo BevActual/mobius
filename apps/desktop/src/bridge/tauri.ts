@@ -535,6 +535,8 @@ export function createTauriBridge(): MobiusBridge {
       history: (project) => call('code', 'history', [project], () => ({ repo: false as const })),
       showCommit: (project, id) => call('code', 'showCommit', [project, id], () => ({ ok: false as const, message: 'Code is not available.' })),
       discard: (project, path) => call('code', 'discard', [project, path], () => ({ ok: false as const, message: 'Code is not available.' })),
+      search: (project, query) => call('code', 'search', [project, query], () => ({ ok: false as const, message: 'Code is not available.' })),
+      replace: (project, query, replacement, files) => call('code', 'replace', [project, query, replacement, files ?? null], () => ({ ok: false as const, message: 'Code is not available.' })),
       merge: (project, branch) => call('code', 'merge', [project, branch], () => ({ ok: false as const, message: 'Code is not available.' })),
       mergeFinish: (project) => call('code', 'mergeFinish', [project], () => ({ ok: false as const, message: 'Code is not available.' })),
       mergeAbort: (project) => call('code', 'mergeAbort', [project], () => ({ ok: false as const, message: 'Code is not available.' })),
