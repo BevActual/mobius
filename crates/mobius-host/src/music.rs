@@ -513,7 +513,7 @@ impl Music {
             let song = lock(&self.song);
             let armed = lock(&self.inputs_armed);
             song.as_ref()
-                .map(|s| s.tracks.iter().filter(|t| Song::is_audio(t) && armed.contains(&t.id) && only.as_ref().is_none_or(|o| o.contains(&t.id))).map(|t| (t.id.clone(), t.name.clone().unwrap_or_else(|| "Audio".to_owned()), t.input)).collect())
+                .map(|s| s.tracks.iter().filter(|t| Song::is_audio(t) && armed.contains(&t.id) && only.as_ref().is_none_or(|o| o.contains(&t.id))).map(|t| (t.id.clone(), t.name.clone().unwrap_or_else(|| "Audio".to_owned()), mobius_audio::engine::pick_of(t))).collect())
                 .unwrap_or_default()
         };
         if tracks.is_empty() {
@@ -743,7 +743,8 @@ impl Music {
 /// Sends the position about 30 times a second while it plays or sounds, on a thread of its own (one at a time).
 /// The armed audio tracks of `song`, which the engine hears from the input.
 fn monitored<'a>(song: &'a Song, armed: &[String]) -> Vec<&'a mobius_audio::song::Track> {
-    song.tracks.iter().filter(|t| Song::is_audio(t) && armed.contains(&t.id)).collect()
+    // A track resampling Main hears no input.
+    song.tracks.iter().filter(|t| Song::is_audio(t) && !t.resample && armed.contains(&t.id)).collect()
 }
 
 fn report(reporting: &Arc<AtomicBool>, emit: &crate::bridge::Emit, engine: Arc<Engine>) {

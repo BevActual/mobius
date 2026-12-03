@@ -177,6 +177,9 @@ pub struct Track {
     /// An audio track's input, by its place in the sound input's channels (chapter 19.1 "Choosing what to record").
     #[serde(default)]
     pub input: Option<u32>,
+    /// An audio track that records what Main plays in place of an input (Live 12's Resampling, 19.1).
+    #[serde(default)]
+    pub resample: bool,
     /// An audio track has none; one from an older window is a piano.
     #[serde(default)]
     pub instrument: Instrument,

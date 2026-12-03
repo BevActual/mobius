@@ -99,6 +99,15 @@ pub const MAX_INPUTS: usize = 8;
 /// right (none; the first alone when it has one). Live 12 manual, 19.1 "Choosing what to record".
 pub type Pick = Option<u32>;
 
+/// The pick that records what Main plays (Live 12's Resampling) in place of the input.
+pub const RESAMPLE: u32 = u32::MAX;
+
+/// What a track records: its input's channels, or Main with `resample`.
+#[must_use]
+pub fn pick_of(track: &crate::song::Track) -> Pick {
+    if track.resample { Some(RESAMPLE) } else { track.input }
+}
+
 /// An armed audio track heard from the sound input (Live 12 manual, 19.2 "Monitoring"). While the song plays, what
 /// comes in goes into its track as its clips do, through its volume, effects, pan and sends; stopped, through effects
 /// of its own made like the track's, then its volume and pan. Made on the caller's side, with room for a block.
@@ -397,7 +406,7 @@ impl AudioSide {
                         self.take_started = true;
                         self.shared.take_beat.store(beat.to_bits(), Ordering::Release);
                     }
-                    for (pick, take) in &mut self.takes {
+                    for (pick, take) in self.takes.iter_mut().filter(|(p, _)| *p != Some(RESAMPLE)) {
                         let (l, r) = picked(&self.ins, self.in_channels, *pick);
                         for i in 0..n {
                             if take.slots() < 2 {
@@ -407,6 +416,23 @@ impl AudioSide {
                             let _ = take.push(l[i]);
                             let _ = take.push(r[i]);
                         }
+                    }
+                }
+            }
+            // Resampling: what Main plays, as it is made, before the window's own sounds go in.
+            if let Some(beat) = at.filter(|_| self.takes.iter().any(|(p, _)| *p == Some(RESAMPLE))) {
+                if !self.take_started {
+                    self.take_started = true;
+                    self.shared.take_beat.store(beat.to_bits(), Ordering::Release);
+                }
+                for (_, take) in self.takes.iter_mut().filter(|(p, _)| *p == Some(RESAMPLE)) {
+                    for i in 0..n {
+                        if take.slots() < 2 {
+                            self.shared.take_lost.store(true, Ordering::Relaxed);
+                            break;
+                        }
+                        let _ = take.push(left[i]);
+                        let _ = take.push(right[i]);
                     }
                 }
             }
@@ -1079,6 +1105,8 @@ pub struct Engine {
     input: Mutex<Option<OpenInput>>,
     /// The takes being recorded, one for each armed audio track.
     takes: Mutex<Vec<crate::record::Recorder>>,
+    /// Which of the takes record what Main plays: written as it is made, with no input latency to take off.
+    resampled: Mutex<Vec<bool>>,
 }
 
 /// The computer's sound inputs: each one's name and how many channels it has (none on Linux for now).
@@ -1142,7 +1170,7 @@ impl Engine {
         let shared = Arc::new(Shared::new());
         let audio = AudioSide { commands: consumer, trash: trash_in, shared: Arc::clone(&shared), playing: None, oneshots: Oneshots::default(), rate: f64::from(sample_rate), watch_turn: 0, left: vec![0.0; MAX_BLOCK], right: vec![0.0; MAX_BLOCK], input: None, in_channels: 0, ins: vec![vec![0.0; MAX_BLOCK]; MAX_INPUTS], monitor: Vec::new(), played: Oneshots::default(), keys: None, takes: Vec::new(), take_started: false, held: vec![(0.0, 0.0, 0.0); MAX_METERS + 1] };
         let keys = Keys { commands: Arc::new(Mutex::new(commands)), armed: Arc::new(Mutex::new(None)), pressed: Arc::new(Mutex::new(None)), controlled: Arc::new(Mutex::new(None)), noted: Arc::new(Mutex::new(None)), held: Arc::new(Mutex::new((std::collections::HashMap::new(), 0))), arp: Arc::new(Mutex::new(crate::midifx::LiveArp::default())), arp_keys: Arc::new(Mutex::new(std::collections::HashMap::new())), arp_running: Arc::new(std::sync::atomic::AtomicBool::new(false)), epoch: std::time::Instant::now(), tempo: Arc::new(AtomicU64::new(120f64.to_bits())), live: Arc::new(Mutex::new(None)), expressing: Arc::new(Mutex::new(Expressing::default())), expressed: Arc::new(Mutex::new(None)) };
-        let engine = Engine { keys, midi: Mutex::new(None), trash: Mutex::new(trash), shared, tracks: Mutex::new(Vec::new()), session: Mutex::new(Vec::new()), how: Mutex::new(Playing::default()), watching: Mutex::new(None), metering: Mutex::new(None), heard: Mutex::new(None), sample_rate, device, _stream: None, input: Mutex::new(None), takes: Mutex::new(Vec::new()) };
+        let engine = Engine { keys, midi: Mutex::new(None), trash: Mutex::new(trash), shared, tracks: Mutex::new(Vec::new()), session: Mutex::new(Vec::new()), how: Mutex::new(Playing::default()), watching: Mutex::new(None), metering: Mutex::new(None), heard: Mutex::new(None), sample_rate, device, _stream: None, input: Mutex::new(None), takes: Mutex::new(Vec::new()), resampled: Mutex::new(Vec::new()) };
         (engine, audio)
     }
 
@@ -1352,7 +1380,7 @@ impl Engine {
     /// When the open input does not have channel `pick` (counted from 0), why. Fine with none open.
     fn has_channel(&self, pick: Pick) -> Result<(), String> {
         match (lock(&self.input).as_ref(), pick) {
-            (Some((name, _, channels, _)), Some(c)) if c as usize >= *channels => Err(format!("{name} has {channels} input{}; input {} is not one of them.", if *channels == 1 { "" } else { "s" }, c + 1)),
+            (Some((name, _, channels, _)), Some(c)) if c != RESAMPLE && c as usize >= *channels => Err(format!("{name} has {channels} input{}; input {} is not one of them.", if *channels == 1 { "" } else { "s" }, c + 1)),
             _ => Ok(()),
         }
     }
@@ -1448,6 +1476,7 @@ impl Engine {
         self.shared.take_beat.store(f64::NAN.to_bits(), Ordering::Release);
         self.shared.take_lost.store(false, Ordering::Relaxed);
         self.send(Command::Record(queues))?;
+        *lock(&self.resampled) = takes.iter().map(|(p, _)| *p == Some(RESAMPLE)).collect();
         *recording = recorders;
         Ok(())
     }
@@ -1477,13 +1506,15 @@ impl Engine {
         let lost = self.shared.take_lost.load(Ordering::Relaxed);
         let mut ended = Vec::with_capacity(recorders.len());
         let mut failed = None;
-        for recorder in recorders {
+        let resampled = std::mem::take(&mut *lock(&self.resampled));
+        for (k, recorder) in recorders.into_iter().enumerate() {
+            let offset = if resampled.get(k).copied().unwrap_or(false) { 0.0 } else { latency };
             match recorder.finish() {
                 Ok(written) if written.frames == 0 || beat.is_nan() => {
                     let _ = std::fs::remove_file(&written.file);
                     ended.push(None);
                 }
-                Ok(written) => ended.push(Some(Take { written, beat, offset: latency, lost })),
+                Ok(written) => ended.push(Some(Take { written, beat, offset, lost })),
                 Err(e) => {
                     failed.get_or_insert(e);
                     ended.push(None);
@@ -2384,6 +2415,43 @@ mod tests {
         assert!(a.left[..4800].iter().chain(&a.right[..4800]).all(|s| (s - 0.4).abs() < 1e-6), "{}", a.left[0]);
         assert!(b.left[..4800].iter().all(|s| (s - 0.1).abs() < 1e-6) && b.right[..4800].iter().all(|s| (s - 0.2).abs() < 1e-6));
         assert_eq!(engine.end_takes().unwrap(), vec![]);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_resampling_track_records_what_main_plays_with_no_input_open() {
+        let (engine, mut audio) = Engine::pair(48_000, "test".into());
+        let mut song = Song::parse(r#"{"version":2,"tempo":120,"bars":2,"main":{"volume":1},"tracks":[{"id":"s","kind":"audio","volume":1,"pan":0,"clips":[{"id":"c","start":0,"length":8,"notes":[],"audio":{"file":"a.wav"}}]},{"id":"r","kind":"audio","resample":true,"volume":1,"pan":0}]}"#).unwrap();
+        song.sounds.insert("a.wav".into(), Arc::new(crate::wav::Sound { rate: 48_000.0, left: vec![0.5; 48_000], right: vec![0.25; 48_000] }));
+        assert_eq!(pick_of(&song.tracks[1]), Some(RESAMPLE));
+        assert_eq!(pick_of(&song.tracks[0]), None);
+        let dir = std::env::temp_dir().join(format!("mobius-engine-resample-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("main.wav");
+        engine.play(&song, Playing::default()).unwrap();
+        engine.start_takes(&[(Some(RESAMPLE), file.as_path())]).unwrap();
+        let mut buffer = vec![0f32; 480 * 2];
+        let mut heard = Vec::new();
+        for _ in 0..10 {
+            audio.fill(&mut buffer, 2);
+            heard.extend_from_slice(&buffer);
+        }
+        let takes = std::thread::scope(|s| {
+            let ending = s.spawn(|| engine.end_takes());
+            while !ending.is_finished() {
+                audio.fill(&mut buffer, 2);
+                std::thread::sleep(std::time::Duration::from_millis(1));
+            }
+            ending.join().unwrap().unwrap()
+        });
+        let take = takes[0].as_ref().unwrap();
+        // From the song's start, with no input latency taken off: what was heard, sample for sample.
+        assert_eq!((take.beat, take.offset), (0.0, 0.0));
+        let sound = crate::wav::read(&std::fs::read(&file).unwrap()).unwrap();
+        assert!(sound.left.len() >= 4_800);
+        let played: Vec<f32> = heard.chunks(2).map(|f| f[0]).collect();
+        assert!(played[2_000] > 0.1, "{}", played[2_000]);
+        assert_eq!(&sound.left[..4_800], &played[..4_800]);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

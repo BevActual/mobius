@@ -468,6 +468,17 @@ describe('Main and return tracks (Live 12 calls the master Main)', () => {
 });
 
 describe('audio tracks', () => {
+  it('keeps an audio track that resamples Main, and only on an audio track', () => {
+    const read = parseSong(JSON.stringify({ version: 2, tempo: 120, key: 'C major', bars: 4, tracks: [
+      { id: 'r', kind: 'audio', resample: true, instrument: 'piano', clips: [] },
+      { id: 'k', instrument: 'piano', resample: true, clips: [] },
+      { id: 'n', kind: 'audio', resample: 'yes', instrument: 'piano', clips: [] },
+    ] }));
+    if (!('song' in read)) throw new Error(read.error);
+    expect(read.song.tracks.map((t) => t.resample)).toEqual([true, undefined, undefined]);
+    expect(JSON.parse(writeSong(read.song)).tracks.map((t: { resample?: boolean }) => t.resample)).toEqual([true, undefined, undefined]);
+  });
+
   it('keeps an audio track, its input and each clip’s sound through a read and a write, as the engine reads them', () => {
     const text = JSON.stringify({ version: 2, bars: 4, tracks: [{ id: 'a1', name: 'Vox', kind: 'audio', input: 1, instrument: 'piano', clips: [
       { id: 'c1', start: 0, length: 8, notes: [], audio: { file: 'Samples/Recorded/take 1.wav', gainDb: -3, transpose: -7.25, offset: 1.25, warp: true, mode: 'repitch', bpm: 96, markers: [{ sample: 0, beat: 0 }, { sample: 44100, beat: 2 }] } },
