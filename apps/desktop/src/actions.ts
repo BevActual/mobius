@@ -140,6 +140,8 @@ export function describeAction(name: string, args: unknown): string | null {
     // The design by its name, not its path ("designs/Charging.design" reads "Charging").
     case 'design.edit': { const n = (s('design').split('/').pop() ?? '').replace(/\.[^.]+$/, ''); return n ? `change the design ${quote(n)}` : 'change a design'; }
     case 'photos.edit': { const n = Array.isArray(a.photos) ? a.photos.length : 0; return `change the look of ${n === 1 ? 'a photo' : n > 1 ? `${n} photos` : 'photos'}${s('album') ? ` in ${quote(s('album'))}` : ''}`; }
+    case 'paint.read': return s('picture') ? `look at the picture ${quote(s('picture'))}` : 'see your pictures';
+    case 'paint.add_layers': { const n = Array.isArray(a.layers) ? a.layers.length : 0; return `add ${n === 1 ? 'a layer' : n > 1 ? `${n} layers` : 'layers'} to ${s('picture') ? `the picture ${quote(s('picture'))}` : 'a picture'}`; }
     case 'skills.list': return 'see your skills';
     case 'skills.read': return s('name') ? `read the skill ${quote(s('name'))}` : 'read a skill';
     default: return null;

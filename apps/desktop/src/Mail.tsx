@@ -852,13 +852,13 @@ export function MailPage({ mail, onDraftReply }: { mail: MailState; onDraftReply
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
-  if (!mail.available) return <section className="mail-page empty" aria-label="Mail"><AppEmptyState app="mail" title="Mail is not available here" /></section>;
+  if (!mail.available) return <section className="mail-page empty" aria-label="Mail"><EmptyState kind="mail">Mail is not available here.</EmptyState></section>;
   // With no account and no drafts there is nothing to show; a draft Mobius kept before any account was added is shown.
   if (mail.accounts.length === 0 && mail.drafts.length === 0) {
     return (
       <section className="mail-page empty" aria-label="Mail">
-        {/* The same empty state as every other app: icon, what is missing, one line, the one thing to do. */}
-        <AppEmptyState app="mail" title="No account yet" line="Add an account to see your mail here. Mobius reads and drafts; only you send." action={{ label: 'Add a mail account…', run: () => setAdding(true) }} />
+        {/* First run reads as every app's empty page does: its icon, a title, a line and the button. */}
+        <AppEmptyState app="mail" label="No account yet" title="No account yet" line="Add an account to see your mail here. Mobius reads and drafts; only you send." action={{ label: 'Add a mail account…', run: () => setAdding(true) }} />
         {adding && <AccountDialog connect={mail.connect} onClose={() => setAdding(false)} />}
       </section>
     );

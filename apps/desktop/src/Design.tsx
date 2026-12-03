@@ -535,7 +535,8 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
   // Design opens on a design, never on an empty window: the last one (useNotes remembers it), else the newest.
   // Only with no designs at all is there nothing to show: New design is right there, as Notes and Sheets have it, so
   // the person never has to find the Designs panel first (it may be closed).
-  if (!designs.page) return <section className="design-page empty" aria-label="Design"><EmptyState icon={<path d={ICON.frame} fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" />} label="No designs yet" title="No designs yet" line="A design is frames and their layers, kept as a file Mobius can read and change too." action={{ label: 'New design', run: () => newItemIn(designs, null, DESIGN_WORDS.defaultGroup) }} /></section>;
+  // The list stays on the left with its New row, as every app's does when nothing is open.
+  if (!designs.page) return <PanelLayout app="design" panels={listPanels}><section className="design-page empty" aria-label="Design"><EmptyState icon={<path d={ICON.frame} fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" />} label="No designs yet" title="No designs yet" line="A design is frames and their layers, kept as a file Mobius can read and change too." action={{ label: 'New design', run: () => newItemIn(designs, null, DESIGN_WORDS.defaultGroup) }} /></section></PanelLayout>;
   if (!doc) {
     return (
       <section className="design-page empty" aria-label="Design">

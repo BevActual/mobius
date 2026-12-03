@@ -72,32 +72,82 @@ export function deleteTime(song: Song, from: number, to: number): boolean {
 }
 
 /**
+ * A stretch of the song taken by Copy Time or Cut Time (Live 12, 6.6): its length, and what was in it on each track
+ * (by track id, each lane: the main lane then the take lanes) and in each automation (by track id, Main as ""), in
+ * beats from its start.
+ */
+export interface TimePiece {
+  beats: number;
+  lanes: Record<string, ArrangeClip[][]>;
+  auto: Record<string, Automation>;
+}
+
+/** What is in the time from `from` to `to`, clips cut at its edges; the song is left as it is. */
+export function copyTime(song: Song, from: number, to: number): TimePiece | null {
+  const beats = to - from;
+  if (beats <= 1e-9) return null;
+  const lanes: Record<string, ArrangeClip[][]> = {};
+  const auto: Record<string, Automation> = {};
+  const inside = (clips: readonly ArrangeClip[]) => {
+    const next = namer(clips);
+    // Cut at both edges, then keep what starts inside, moved to start from 0.
+    const cut = recordOver(recordOver(structuredClone(clips as ArrangeClip[]), from, from, song.tempo, next), to, to, song.tempo, next);
+    return cut.filter((c) => c.start >= from - 1e-9 && c.start < to - 1e-9).map((c) => ({ ...c, start: r4(c.start - from) }));
+  };
+  const points = (a: Automation | undefined): Automation =>
+    Object.fromEntries(Object.entries(a ?? {}).map(([k, pts]) => [k, pts.filter((p) => p.beat >= from - 1e-9 && p.beat < to - 1e-9).map((p) => ({ ...p, beat: r4(p.beat - from) }))]).filter(([, pts]) => (pts as unknown[]).length > 0));
+  for (const t of song.tracks) {
+    lanes[t.id] = [inside(t.clips), ...(t.takes ?? []).map((k) => inside(k.clips))];
+    auto[t.id] = points(t.auto);
+  }
+  auto[''] = points(song.main?.auto);
+  return { beats, lanes, auto };
+}
+
+/**
+ * Puts a piece of time in at `at` (Paste Time): silence first, then what the piece held, on the tracks that are still
+ * in the song. Returns false when the song would pass its longest.
+ */
+export function pasteTime(song: Song, piece: TimePiece, at: number): boolean {
+  if (!insertSilence(song, at, piece.beats)) return false;
+  const end = at + piece.beats;
+  for (const t of song.tracks) {
+    const lanes = piece.lanes[t.id];
+    if (!lanes) continue;
+    let lane = 0;
+    mapLanes(t, (clips) => {
+      const next = namer(clips);
+      // A clip that ran past the piece's end when it was taken is cut there, as the original was.
+      const made = (lanes[lane++] ?? []).map((c) => ({ ...structuredClone(c), id: next(), start: r4(c.start + at) }));
+      return [...clips, ...recordOver(made, end, end + 1e6, song.tempo, next)].sort((a, b) => a.start - b.start);
+    });
+  }
+  const put = (a: Automation | undefined, add: Automation | undefined) => {
+    if (!a || !add) return;
+    for (const [k, pts] of Object.entries(add)) a[k] = [...(a[k] ?? []), ...pts.map((p) => ({ ...p, beat: r4(p.beat + at) }))].sort((x, y) => x.beat - y.beat);
+  };
+  for (const t of song.tracks) {
+    const add = piece.auto[t.id];
+    if (add && Object.keys(add).length) { t.auto ??= {}; put(t.auto, add); }
+  }
+  if (piece.auto[''] && Object.keys(piece.auto['']).length && song.main) { song.main.auto ??= {}; put(song.main.auto, piece.auto['']); }
+  return true;
+}
+
+/** Takes the time from `from` to `to` out of the song (Cut Time), handing back what was in it. */
+export function cutTime(song: Song, from: number, to: number): TimePiece | null {
+  const piece = copyTime(song, from, to);
+  return piece && deleteTime(song, from, to) ? piece : null;
+}
+
+/**
  * Plays the time from `from` to `to` twice: silence is put in at `to` and filled with a copy of what is in the
  * stretch, clips (cut at its edges) and automation alike. Returns false when the song would pass its longest.
  */
 export function duplicateTime(song: Song, from: number, to: number): boolean {
-  const len = to - from;
-  if (len <= 1e-9) return false;
-  // Cut at the stretch's start so a clip coming into it is copied only from there. Take lanes are copied as the main
-  // lane is.
+  const piece = copyTime(song, from, to);
+  if (!piece || song.bars + piece.beats / barBeats(song) > MAX_BARS + 1e-9) return false;
+  // The original is cut at the stretch's start too, so it reads as the copy does.
   for (const t of song.tracks) mapLanes(t, (clips) => recordOver(clips, from, from, song.tempo, namer(clips)));
-  const within = (clips: readonly ArrangeClip[]) => clips.filter((c) => c.start >= from - 1e-9 && c.start < to - 1e-9);
-  const copies = song.tracks.map((t) => [within(t.clips), ...(t.takes ?? []).map((k) => within(k.clips))]);
-  const points = automations(song).map((a) => (a ? Object.fromEntries(Object.entries(a).map(([k, pts]) => [k, pts.filter((p) => p.beat >= from - 1e-9 && p.beat < to - 1e-9)])) : null));
-  if (!insertSilence(song, to, len)) return false;
-  song.tracks.forEach((t, i) => {
-    let lane = 0;
-    mapLanes(t, (clips) => {
-      const next = namer(clips);
-      // A copy is cut at the stretch's end, as the original's tail is.
-      const made = (copies[i]![lane++] ?? []).map((c) => ({ ...structuredClone(c), id: next(), start: r4(c.start + len) }));
-      return [...clips, ...recordOver(made, to + len, to + len + 1e6, song.tempo, next)].sort((a, b) => a.start - b.start);
-    });
-  });
-  automations(song).forEach((a, i) => {
-    const add = points[i];
-    if (!a || !add) return;
-    for (const [k, pts] of Object.entries(add)) a[k] = [...(a[k] ?? []), ...pts.map((p) => ({ ...p, beat: r4(p.beat + len) }))].sort((x, y) => x.beat - y.beat);
-  });
-  return true;
+  return piece ? pasteTime(song, piece, to) : false;
 }

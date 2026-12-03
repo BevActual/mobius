@@ -468,6 +468,17 @@ describe('Main and return tracks (Live 12 calls the master Main)', () => {
 });
 
 describe('audio tracks', () => {
+  it('keeps an audio track that resamples Main, and only on an audio track', () => {
+    const read = parseSong(JSON.stringify({ version: 2, tempo: 120, key: 'C major', bars: 4, tracks: [
+      { id: 'r', kind: 'audio', resample: true, instrument: 'piano', clips: [] },
+      { id: 'k', instrument: 'piano', resample: true, clips: [] },
+      { id: 'n', kind: 'audio', resample: 'yes', instrument: 'piano', clips: [] },
+    ] }));
+    if (!('song' in read)) throw new Error(read.error);
+    expect(read.song.tracks.map((t) => t.resample)).toEqual([true, undefined, undefined]);
+    expect(JSON.parse(writeSong(read.song)).tracks.map((t: { resample?: boolean }) => t.resample)).toEqual([true, undefined, undefined]);
+  });
+
   it('keeps an audio track, its input and each clip’s sound through a read and a write, as the engine reads them', () => {
     const text = JSON.stringify({ version: 2, bars: 4, tracks: [{ id: 'a1', name: 'Vox', kind: 'audio', input: 1, instrument: 'piano', clips: [
       { id: 'c1', start: 0, length: 8, notes: [], audio: { file: 'Samples/Recorded/take 1.wav', gainDb: -3, transpose: -7.25, offset: 1.25, warp: true, mode: 'repitch', bpm: 96, markers: [{ sample: 0, beat: 0 }, { sample: 44100, beat: 2 }] } },
@@ -513,6 +524,11 @@ describe('samplers', () => {
   it('drops what the engine would not read: no file, a classic mode and root 60 left out', () => {
     expect(readSampler({ mode: 'oneshot' })).toBeUndefined();
     expect(readSampler({ file: 'a.wav', mode: 'classic', root: 60, gainDb: 0, start: 0 })).toEqual({ file: 'a.wav' });
+  });
+  it('reads Grain mode with its grain settings in range, and leaves them off any other mode', () => {
+    expect(readSampler({ file: 'a.wav', mode: 'grain', grain: { position: 2, size: 0.001, density: 12.4, scan: -0.5, spray: 'x' } })).toEqual({ file: 'a.wav', mode: 'grain', grain: { position: 1, spray: 0.05, size: 0.01, density: 12.4, scan: -0.5, spread: 0.3 } });
+    expect(readSampler({ file: 'a.wav', mode: 'grain' })).toEqual({ file: 'a.wav', mode: 'grain' });
+    expect(readSampler({ file: 'a.wav', mode: 'oneshot', grain: { position: 0.5 } })).toEqual({ file: 'a.wav', mode: 'oneshot' });
   });
 });
 
@@ -640,6 +656,19 @@ describe('a wavetable synth track', () => {
     expect(plain.song.tracks[0]!.wavetable).toBeUndefined();
     expect(wavetableOf(plain.song.tracks[0]!)).toEqual(WAVETABLE_DEFAULTS);
     expect(wavetableOf({ instrument: 'lead' })).toBeNull();
+  });  it('reads its own table sample and the user table, and only on a wavetable track', () => {
+    const read = parseSong(JSON.stringify({ version: 2, tempo: 120, key: 'C major', bars: 4, tracks: [
+      { id: 't1', instrument: 'wavetable', clips: [], wavetable: { table1: 'user', table2: 'user' }, userTable: { file: 'Samples/vox.wav' } },
+      { id: 't2', instrument: 'wavetable', clips: [], userTable: { file: '' } },
+      { id: 't3', instrument: 'lead', clips: [], userTable: { file: 'Samples/vox.wav' } },
+    ] }));
+    if (!('song' in read)) throw new Error(read.error);
+    const [one, two, three] = read.song.tracks;
+    expect(one!.wavetable).toMatchObject({ table1: 'user', table2: 'user' });
+    expect(one!.userTable).toEqual({ file: 'Samples/vox.wav' });
+    expect(JSON.parse(writeSong(read.song)).tracks[0].userTable).toEqual({ file: 'Samples/vox.wav' });
+    expect(two!.userTable).toBeUndefined();
+    expect(three!.userTable).toBeUndefined();
   });
 });
 

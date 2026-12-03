@@ -9,7 +9,8 @@ import type { DatabasesState, DbView } from './useDatabases';
 import { ReviewActions, WhyThis } from './ReviewBar';
 import { EmptyState } from './EmptyState';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
-import { PanelLayout, ToolbarControls, UndoToast, ViewSwitch, type PanelSpec } from './ui';
+import { PanelLayout, SidebarSearch, ToolbarControls, UndoToast, ViewSwitch, type PanelSpec } from './ui';
+import { SideNew } from './SideNew';
 import './database.css';
 import { afterPaint } from './ui/frame';
 
@@ -109,7 +110,9 @@ export function DatabaseSidebar({ db, pin, changed, views, onDatabase }: { db: D
   const rowsIn = (d: string) => db.list.find((x) => x.name === d)?.tables.reduce((n, t) => n + Math.max(0, t.rows), 0) ?? 0;
   return (
     <aside className="side db-side" aria-label="Tables">
-      {db.list.length > 0 && <input className="side-search" type="search" aria-label="Search databases and tables" placeholder="Search" value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') setQuery(''); }} />}
+      {/* In Views the list holds its own New row (the frame gives Database's); then the search every app's list has. */}
+      {views && onDatabase && <SideNew item="view" onNew={views.onNew} />}
+      <SidebarSearch label={views ? 'Search databases, tables and views' : 'Search databases and tables'} value={query} onChange={setQuery} />
       <div className="side-head">
         <span className="side-title">Databases</span>
         <span className="side-actions">

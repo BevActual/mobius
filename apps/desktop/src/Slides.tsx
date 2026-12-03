@@ -469,10 +469,13 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
   const endDrag = () => { setDragFrom(null); setDropAt(null); };
 
   if (!deck.page) {
+    // The list stays on the left with its New row, as every app's does when nothing is open.
     return (
-      <section className="slides-page empty" aria-label="Deck">
-        <EmptyState app="slides" label="No deck open" title={deck.notebooks.some((n) => n.pages.length) ? 'No deck open' : 'No decks yet'} line="Choose one on the left, or start a new one." action={{ label: 'New deck', run: () => newItemIn(deck, null, SLIDES_WORDS.defaultGroup) }} />
-      </section>
+      <PanelLayout app="slides" panels={listPanels}>
+        <section className="slides-page empty" aria-label="Deck">
+          <EmptyState app="slides" label="No deck open" title={deck.notebooks.some((n) => n.pages.length) ? 'No deck open' : 'No decks yet'} line="Choose one on the left, or start a new one." action={{ label: 'New deck', run: () => newItemIn(deck, null, SLIDES_WORDS.defaultGroup) }} />
+        </section>
+      </PanelLayout>
     );
   }
   const proposing = review && !kept && changed.size > 0;

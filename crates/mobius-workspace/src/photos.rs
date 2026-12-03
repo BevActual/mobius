@@ -663,6 +663,27 @@ impl Photos {
         Ok(json!({ "path": format!("{album}/{chosen}") }))
     }
 
+    /// Keeps a picture edited in Paint from photo `source` beside it (`<name>-edit.png`, as Lightroom's Edit in
+    /// Photoshop does). Saved again, it writes over `previous` (the one it made before) when that is still a PNG in the
+    /// same album; otherwise a new one is added, never over another photo.
+    pub fn save_paint_edit(&self, source: &str, previous: Option<&str>, base64: &str) -> Res<Value> {
+        let (album, name) = photo_ok(source).ok_or("that is not a photo")?;
+        if let Some((pa, pn)) = previous.and_then(photo_ok) {
+            let file = self.root.join(pa).join(pn);
+            let link = fs::symlink_metadata(&file).map(|m| m.file_type().is_symlink()).unwrap_or(true);
+            if pa == album && pn.ends_with(".png") && split_copy(pn).1.is_none() && file.is_file() && !link {
+                if base64.len() as u64 > MAX_PHOTO / 3 * 4 + 8 {
+                    return Err("that photo is too big".into());
+                }
+                fs::write(&file, base64_decode(base64)?).map_err(|e| e.to_string())?;
+                return Ok(json!({ "path": format!("{pa}/{pn}") }));
+            }
+        }
+        let base = split_copy(name).0;
+        let stem = base.rsplit_once('.').map_or(base, |(s, _)| s);
+        self.add(album, &format!("{stem}-edit.png"), base64)
+    }
+
     /// Keeps a picture made for a photo in `album` (a fill) in the album's hidden layers folder, never over another;
     /// `file` is how the photo's edits place it (`.layers/<name>`).
     pub fn add_layer(&self, album: &str, name: &str, base64: &str) -> Res<Value> {
@@ -1042,6 +1063,23 @@ impl Photos {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_paint_edit_is_kept_beside_its_photo_and_saved_over_after() {
+        let dir = tempfile::tempdir().unwrap();
+        let photos = Photos::new(dir.path());
+        photos.create_album("Trip").unwrap();
+        let png = base64_encode(b"\x89PNG\r\n\x1a\none");
+        let first = photos.save_paint_edit("Trip/beach.jpg", None, &png).unwrap();
+        assert_eq!(first["path"], "Trip/beach-edit.png");
+        let again = photos.save_paint_edit("Trip/beach.jpg", Some("Trip/beach-edit.png"), &base64_encode(b"\x89PNG\r\n\x1a\ntwo")).unwrap();
+        assert_eq!(again["path"], "Trip/beach-edit.png");
+        assert_eq!(fs::read(dir.path().join("photos/Trip/beach-edit.png")).unwrap(), b"\x89PNG\r\n\x1a\ntwo");
+        // Never over a photo of another album, or a photo it didn't make.
+        let other = photos.save_paint_edit("Trip/beach.jpg", Some("Else/x.png"), &png).unwrap();
+        assert_eq!(other["path"], "Trip/beach-edit 2.png");
+        assert!(photos.save_paint_edit("../x.jpg", None, &png).is_err());
+    }
 
     #[test]
     fn an_adjustment_can_set_texture_and_clarity() {

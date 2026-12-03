@@ -3,6 +3,7 @@ import { RowMark } from './RowMark';
 import { ContextMenu } from './ContextMenu';
 import { FromMobius } from './FromMobius';
 import { EmptyState } from './EmptyState';
+import { SideNew } from './SideNew';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { KEPT_EVENT, keepTurn, keptTurns, turnId } from './ReviewStrip';
 import { readBefore } from './readBefore';
@@ -25,6 +26,8 @@ import './photo.css';
 const HOLD_ALSO = ['\\'] as const;
 const PREVIEW_MAX = 1600;
 const EXPORT_MAX = 6000;
+/** Paint's largest side. */
+const PAINT_MAX = 8192;
 const THUMB_MAX = 480;
 const ZOOM_KEY = 'mobius.photos.zoom';
 const SHOW_KEY = 'mobius.photos.showing';
@@ -452,12 +455,19 @@ export function PhotoSidebar({ photos, pin, changed }: { photos: PhotosState; pi
     const made = await photos.createAlbum(name.trim() || 'Album');
     if (made) { setNaming(false); setName(''); photos.showAlbum(made); }
   };
+  // Ctrl+N starts a new album here, as New does in every app's list.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'n' && !typing(e.target)) { e.preventDefault(); setNaming(true); } };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
   // The search narrows the albums by name, as the sidebar's search does in every app.
   const [query, setQuery] = useState('');
   const shownAlbums = query.trim() ? photos.albums.filter((a) => a.name.toLowerCase().includes(query.trim().toLowerCase())) : photos.albums;
   return (
     <AppSidebar label="Albums" className="photo-side">
-      {photos.albums.length > 0 && <SidebarSearch label="Search albums" placeholder="Search albums" value={query} onChange={setQuery} />}
+      <SideNew item="album" onNew={() => setNaming(true)} />
+      <SidebarSearch label="Search albums" placeholder="Search albums" value={query} onChange={setQuery} />
       {(photos.albums.length > 0 || photos.deleted.length > 0) && (
         <SidebarSection title="Library">
           {photos.albums.length > 0 && (
@@ -493,7 +503,10 @@ export function PhotoSidebar({ photos, pin, changed }: { photos: PhotosState; pi
           ))}
         </SidebarSection>
       )}
-      <SidebarSection title="Albums" action={<>{pin}<button type="button" className="strip-btn" aria-label="New album" title="New album" onClick={() => setNaming(true)}><Icon d={PLUS} /></button></>}>
+      {/* "Albums" heads the list only beside the Library and Smart Albums; alone, the panel's own title says it. */}
+      {(() => {
+        const rows = (
+          <>
         {naming && (
           <li>
             <form className="notes-name" onSubmit={(e) => void submit(e)}>
@@ -502,8 +515,7 @@ export function PhotoSidebar({ photos, pin, changed }: { photos: PhotosState; pi
             </form>
           </li>
         )}
-        {/* One New album on screen, the page's: the list only says it is empty, as every other app's list does. */}
-        {photos.albums.length === 0 && !naming && <li className="side-empty">No albums yet.</li>}
+        {query.trim() && shownAlbums.length === 0 && <li className="side-empty">No albums match.</li>}
         {shownAlbums.map((a) => (
           <li key={a.name} {...dropOn(a.name)} data-drop={over === a.name || undefined}>
             {renaming === a.name ? (
@@ -522,7 +534,12 @@ export function PhotoSidebar({ photos, pin, changed }: { photos: PhotosState; pi
             </button>}
           </li>
         ))}
-      </SidebarSection>
+          </>
+        );
+        return photos.albums.length > 0 || photos.deleted.length > 0
+          ? <SidebarSection title="Albums" {...(pin ? { action: pin } : {})}>{rows}</SidebarSection>
+          : <ul role="list" className="ui-side-list" aria-label="Albums">{rows}</ul>;
+      })()}
       {menu && createPortal(
         <ContextMenu x={menu.x} y={menu.y} label={menu.album} onClose={() => setMenu(null)} items={[
           { action: 'rename', label: 'Rename Album', keys: 'F2', run: () => setRenaming(menu.album) },
@@ -1108,7 +1125,7 @@ const TAB_LABELS: Record<Tab, string> = { adjust: 'Adjustments', filters: 'Filte
 
 /** The open photo: the album's grid, or one photo with Adjust, Filters and Crop beside it, and Mobius's change to keep. */
 /** `working`: Mobius's turn is still running, so its change shows as it lands and Keep and Discard wait for the end. */
-export function PhotoEditor({ photos, review, working = false, changed, listPanels = [] }: { photos: PhotosState; review?: { conversation: string } | null; working?: boolean; /** Photos Mobius edited, waiting for Keep. */ changed?: ReadonlySet<string>; /** The app's list, from the frame: its left panel. */ listPanels?: readonly PanelSpec[] }) {
+export function PhotoEditor({ photos, review, working = false, changed, listPanels = [], onEditInPaint }: { photos: PhotosState; review?: { conversation: string } | null; working?: boolean; /** Edit in Paint: the photo as it shows (edits and all), full size, for a new Paint picture. */ onEditInPaint?: (pixels: HTMLCanvasElement, source: string, name: string) => Promise<unknown> | void; /** Photos Mobius edited, waiting for Keep. */ changed?: ReadonlySet<string>; /** The app's list, from the frame: its left panel. */ listPanels?: readonly PanelSpec[] }) {
   const onDrop = (e: DragEvent) => {
     e.preventDefault();
     const files = [...e.dataTransfer.files].filter(photoFile);
@@ -1119,7 +1136,7 @@ export function PhotoEditor({ photos, review, working = false, changed, listPane
   if (photos.browsing || !photos.open) return <PanelLayout app="photo" panels={listPanels}><PhotoGrid photos={photos} onDrop={onDrop} changed={changed} /></PanelLayout>;
   // Filmstrip (bottom dock, shown): the album's photos in a row under the open one, to step through them.
   const filmstrip: PanelSpec = { id: 'filmstrip', name: 'Filmstrip', dock: 'bottom', shown: true, size: 112, render: () => <Filmstrip photos={photos} changed={changed} /> };
-  return <PanelLayout app="photo" panels={[...listPanels, filmstrip]}><PhotoView photos={photos} review={review} working={working} onDrop={onDrop} /></PanelLayout>;
+  return <PanelLayout app="photo" panels={[...listPanels, filmstrip]}><PhotoView photos={photos} {...(onEditInPaint ? { onEditInPaint } : {})} review={review} working={working} onDrop={onDrop} /></PanelLayout>;
 }
 
 /** The open photo's album as a row of small pictures; the open one is marked, and a click opens another. */
@@ -1148,7 +1165,7 @@ function Filmstrip({ photos, changed }: { photos: PhotosState; changed?: Readonl
   );
 }
 
-function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; review?: { conversation: string } | null; working: boolean; onDrop: (e: DragEvent) => void }) {
+function PhotoView({ photos, review, working, onDrop, onEditInPaint }: { photos: PhotosState; review?: { conversation: string } | null; working: boolean; onDrop: (e: DragEvent) => void; onEditInPaint?: (pixels: HTMLCanvasElement, source: string, name: string) => Promise<unknown> | void }) {
   const shown = useRef<HTMLCanvasElement>(null);
   const frame = useRef<HTMLDivElement>(null);
   const [img, setImg] = useState<HTMLImageElement | null>(null);
@@ -1691,6 +1708,16 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
     setBusy(where ? `Saved as ${where.split('/').pop()}` : '');
   };
 
+  // Edit in Paint, as Lightroom's Edit in Photoshop: the photo as it shows, full size, as a new picture in Paint.
+  const editInPaint = async () => {
+    if (!img || !open || !onEditInPaint) return;
+    setBusy('Opening in Paint…');
+    await new Promise((r) => setTimeout(r, 30));
+    const c = render(img, PAINT_MAX, edits, false, await placedFor(edits, albumName, photos.read));
+    await onEditInPaint(c, open.path, (open.path.split('/').pop() ?? 'Photo').replace(/~\d+$/, '').replace(/\.[^.]+$/, ''));
+    setBusy('');
+  };
+
   // Stepping through the album, and back to its grid with the thumbnail brought up to date.
   const order = photos.photosIn(photos.album).map((p) => p.path);
   const backTo = albumTitle(photos.album);
@@ -1782,7 +1809,11 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
   const [slides, setSlides] = useState<number | null>(null);
   const slideList = photos.photosIn(photos.album);
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (slideKey(e) && slides === null && at >= 0) { e.preventDefault(); e.stopPropagation(); setSlides(at); } };
+    const onKey = (e: KeyboardEvent) => {
+      if (slideKey(e) && slides === null && at >= 0) { e.preventDefault(); e.stopPropagation(); setSlides(at); }
+      // Ctrl+E: Edit in Paint, Lightroom's key for Edit in Photoshop.
+      else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'e' && !typing(e.target) && onEditInPaint && slides === null) { e.preventDefault(); e.stopPropagation(); void editInPaint(); }
+    };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
   });
@@ -1799,7 +1830,7 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
   return (
     <section className="photo-page photo-view" aria-label="Photo" onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
       {/* The photo's controls, in the window's toolbar after its name: where it sits, how it is edited, and what to do. */}
-      {open && <AppMenu label="Photo" entries={[{ label: 'Make a copy', keys: "Ctrl+'", run: () => void photos.duplicatePhoto(open.path) }, { label: 'Take a snapshot', disabled: (edits.snapshots?.length ?? 0) >= MAX_SNAPSHOTS, run: snapshot }, { label: 'Play slideshow', keys: 'Ctrl+Enter', separated: true, disabled: at < 0, run: () => setSlides(Math.max(0, at)) }]} />}
+      {open && <AppMenu label="Photo" entries={[{ label: 'Make a copy', keys: "Ctrl+'", run: () => void photos.duplicatePhoto(open.path) }, { label: 'Take a snapshot', disabled: (edits.snapshots?.length ?? 0) >= MAX_SNAPSHOTS, run: snapshot }, ...(onEditInPaint ? [{ label: 'Edit in Paint', keys: 'Ctrl+E', separated: true, run: () => void editInPaint() }] : []), { label: 'Play slideshow', keys: 'Ctrl+Enter', separated: true, disabled: at < 0, run: () => setSlides(Math.max(0, at)) }]} />}
       {slides !== null && <Slideshow photos={photos} list={slideList} start={slides} onClose={() => setSlides(null)} />}
       <ToolbarControls label="Photo">
         {/* Each control on its own, so a short toolbar moves the least used into the ⋯ menu: the edit switch always stays. */}

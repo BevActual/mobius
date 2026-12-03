@@ -7,25 +7,37 @@ import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as
 import { isNotesFailure } from '@mobius/shared';
 import { ContextMenu } from './ContextMenu';
 import { EmptyState } from './EmptyState';
-import { AppMenu, AppSidebar, Button, Checkbox, Dialog, PanelLayout, Segmented, Select, SidebarSearch, SidebarSection, Slider, TextField, ToolbarControls, ToolbarItem, type MenuEntry, type PanelSpec } from './ui';
+import { SideNew } from './SideNew';
+import { AppMenu, AppSidebar, Button, Checkbox, Dialog, PanelLayout, Segmented, Select, SidebarSearch, Slider, TextField, ToolbarControls, ToolbarItem, type MenuEntry, type PanelSpec } from './ui';
 import { BLENDS, BRUSH_SIZES, MAX_LAYERS, MAX_SIDE, SIZES, brushById, clampZoom, clipRect, dabsAlong, fitZoom, hexOf, hexToRgb, readBrush, stabilise, withRecent, zoomStep, zoomWords, type BrushSettings, type Dab } from './paint-doc';
 import { loadBrush, stampDabs, widthAt, type LoadedBrush } from './paint-brush';
 import { BrushPicker, ColorPicker } from './PaintPickers';
 import { FONTS, LINE_HEIGHT, TEXT_SIZES, fontOf, textBox, type TextAlign, type TextSpec } from './paint-text';
 import { alphaBounds, applyPlacement, clipTo, combine, cornersOf, degrees, dragHandle, floodMask, insidePolygon, isUnmoved, maskFrom, modeOf, placedBounds, placementOf, selectAll, selectionOf, shapeMask, turnTo, type Box, type Placement, type SelectMode, type SelectShape, type Selection } from './paint-select';
+import { healStroke } from './paint-heal';
+import { smudgeDab, type Carried } from './paint-smudge';
+import { SYMMETRIES, symmetric, symmetryGuides, type Symmetry } from './paint-symmetry';
+import { applyFilter, FILTERS, within, type FilterKind } from './paint-filter';
+import { fillName, fillRegion } from './paint-fill';
+import { FILL_MAX } from './photo-edit';
 import { ADJUST_SLIDERS, isPlainAdjust, plainAdjust } from './paint-adjust';
 import { blankCanvas, composite, masked, textCanvas, type PaintLayer, type PaintState } from './usePaint';
 import { onCommand } from './commands';
 import './paint.css';
 
-type Tool = 'move' | 'select' | 'wand' | 'brush' | 'eraser' | 'clone' | 'gradient' | 'text' | 'picker' | 'hand';
+/** Smudge's dabs, a fraction of the brush's width apart: close, so the colour is pulled smoothly. */
+const SMUDGE_SPACING = 0.08;
+const SYM_KEY = 'mobius.paint.symmetry';
+type Tool = 'move' | 'select' | 'wand' | 'brush' | 'eraser' | 'smudge' | 'clone' | 'heal' | 'gradient' | 'text' | 'picker' | 'hand';
 const TOOLS: readonly { id: Tool; name: string; key: string; icon: string }[] = [
   { id: 'move', name: 'Move', key: 'V', icon: 'M10 2.5v15M2.5 10h15M10 2.5 8 4.5M10 2.5l2 2M10 17.5l-2-2M10 17.5l2-2M2.5 10l2-2M2.5 10l2 2M17.5 10l-2-2M17.5 10l-2 2' },
   { id: 'select', name: 'Select', key: 'M', icon: 'M3.5 6V3.5H6M9 3.5h2M14 3.5h2.5V6M16.5 9v2M16.5 14v2.5H14M11 16.5H9M6 16.5H3.5V14M3.5 11V9' },
   { id: 'wand', name: 'Magic wand', key: 'W', icon: 'M3.5 16.5l9-9M11 6l1.5-1.5M14.5 3v2M17 5.5h-2M14.5 8v-.5M9 3.5v1.5M17 11h-1.5' },
   { id: 'brush', name: 'Brush', key: 'B', icon: 'M15.8 3.6a1.4 1.4 0 0 1 0 2l-6.3 6.3-2-2 6.3-6.3a1.4 1.4 0 0 1 2 0zM7.5 9.9c-1.6-.4-3 .7-3 2.4 0 1.5-.7 2.4-1.5 2.9 2.2.9 5.5.5 6.3-1.6.4-1 .1-2.1-.6-2.7' },
   { id: 'eraser', name: 'Eraser', key: 'E', icon: 'M8 16.5h8M3.8 12.2l7.4-7.4a1.5 1.5 0 0 1 2.1 0l2.9 2.9a1.5 1.5 0 0 1 0 2.1l-6.7 6.7H6.8zM8 8l5 5' },
+  { id: 'smudge', name: 'Smudge', key: 'R', icon: 'M8.2 11V4.6a1.2 1.2 0 0 1 2.4 0V10M10.6 9.2V7.4a1.2 1.2 0 0 1 2.4 0v2M13 9.4a1.2 1.2 0 0 1 2.4 0v2.3c0 2.8-1.9 4.8-4.6 4.8-2 0-3.2-.9-4.2-2.6l-1.4-2.4a1.1 1.1 0 0 1 1.9-1.1l1.1 1.6M2.5 6.5c1.5-.6 2.8-.6 4 0' },
   { id: 'clone', name: 'Clone stamp', key: 'S', icon: 'M7.5 9.5V7a2.5 2.5 0 0 1 5 0v2.5M5 9.5h10v3H5zM4 15.5h12' },
+  { id: 'heal', name: 'Healing brush', key: 'J', icon: 'M6.2 13.8 13.8 6.2a2.4 2.4 0 0 1 3.4 3.4l-7.6 7.6a2.4 2.4 0 0 1-3.4-3.4zM2.8 10.4 10.4 2.8a2.4 2.4 0 0 1 3.4 3.4M9 10l1 1M11 8l1 1M8 12l1 1' },
   { id: 'gradient', name: 'Gradient', key: 'G', icon: 'M3.5 3.5h13v13h-13zM3.5 16.5l13-13M7.5 16.5l9-9M11.5 16.5l5-5' },
   { id: 'text', name: 'Text', key: 'T', icon: 'M4.5 5.5V4h11v1.5M10 4v12M7.5 16h5' },
   { id: 'picker', name: 'Eyedropper', key: 'I', icon: 'M12.5 3.5l4 4M14.5 5.5l-8.8 8.8-2.2.5.5-2.2 8.8-8.8M11 7l2 2' },
@@ -109,9 +121,12 @@ export function PaintSidebar({ paint }: { paint: PaintState }) {
   const thumbs = useThumbs(paint);
   return (
     <AppSidebar label="Pictures" className="paint-side">
-      {paint.list.length > 0 && <SidebarSearch label="Search pictures" placeholder="Search pictures" value={query} onChange={setQuery} />}
-      <SidebarSection title="Pictures" action={<button type="button" className="strip-btn" aria-label="New picture" title="New picture (Ctrl+N)" onClick={() => setMaking(true)}><Icon d={PLUS} /></button>}>
-        {paint.list.length === 0 && <li className="side-empty">No pictures yet.</li>}
+      <SideNew item="picture" onNew={() => setMaking(true)} />
+      <SidebarSearch label="Search pictures" placeholder="Search pictures" value={query} onChange={setQuery} />
+      <nav aria-label="Pictures">
+        {query.trim() && shown.length === 0 && <p className="side-empty">No pictures match.</p>}
+        {/* No "Pictures" heading under a panel already called Pictures; an empty list says nothing, the page does. */}
+        {shown.length > 0 && <ul role="list" className="ui-side-list">
         {shown.map((p) => (
           <li key={p.name}>
             {renaming === p.name ? (
@@ -129,7 +144,8 @@ export function PaintSidebar({ paint }: { paint: PaintState }) {
             )}
           </li>
         ))}
-      </SidebarSection>
+        </ul>}
+      </nav>
       {menu && createPortal(
         <ContextMenu x={menu.x} y={menu.y} label={menu.name} onClose={() => setMenu(null)} items={[
           { action: 'open', label: 'Open', run: () => void paint.openPicture(menu.name) },
@@ -285,6 +301,8 @@ function PaintPage({ paint }: { paint: PaintState }) {
 /** The Paint menu's picture rows: new, and export. */
 const fileEntries = (paint: PaintState, onNew: () => void): MenuEntry[] => [
   { label: 'New picture…', keys: 'Ctrl+N', run: onNew },
+  // Opened from Photo (Edit in Paint): kept beside that photo, over what was saved there before.
+  ...(paint.open?.source ? [{ label: 'Save back to Photo', keys: 'Ctrl+S', separated: true, run: () => void paint.saveBack() }] : []),
   { label: 'Export as PNG to Photo', disabled: !paint.open, separated: true, run: () => void paint.exportPicture('png') },
   { label: 'Export as JPEG to Photo', disabled: !paint.open, run: () => void paint.exportPicture('jpg') },
 ];
@@ -293,6 +311,9 @@ const fileEntries = (paint: PaintState, onNew: () => void): MenuEntry[] => [
 function PaintCanvas({ paint, onNew }: { paint: PaintState; onNew: () => void }) {
   const open = paint.open!;
   const [brush, setBrush] = useBrush();
+  // Symmetry for the brush and eraser, remembered between pictures.
+  const [symmetry, setSymmetryState] = useState<Symmetry>(() => { try { const v = window.localStorage.getItem(SYM_KEY); return SYMMETRIES.some((x) => x.value === v) ? (v as Symmetry) : 'off'; } catch { return 'off'; } });
+  const setSymmetry = (v: Symmetry) => { setSymmetryState(v); try { window.localStorage.setItem(SYM_KEY, v); } catch { /* Not kept. */ } };
   const [tool, setTool] = useState<Tool>('brush');
   const [view, setView] = useState({ zoom: 1, x: 0, y: 0 });
   const viewRef = useRef(view);
@@ -302,7 +323,7 @@ function PaintCanvas({ paint, onNew }: { paint: PaintState; onNew: () => void })
   const [box, setBox] = useState({ w: 0, h: 0 });
   // The whole picture drawn together, kept between frames; and the stroke being drawn, before it joins its layer.
   const flat = useRef<HTMLCanvasElement | null>(null);
-  const stroke = useRef<{ layer: PaintLayer; canvas: HTMLCanvasElement; last: Dab; carry: number; bounds: { x0: number; y0: number; x1: number; y1: number }; erase: boolean; brush: LoadedBrush; alpha: number; pen: boolean; size: number; raw: Dab; onMask: boolean; clone?: { from: HTMLCanvasElement; dx: number; dy: number } } | null>(null);
+  const stroke = useRef<{ layer: PaintLayer; canvas: HTMLCanvasElement; last: Dab; carry: number; bounds: { x0: number; y0: number; x1: number; y1: number }; erase: boolean; brush: LoadedBrush; alpha: number; pen: boolean; size: number; raw: Dab; onMask: boolean; clone?: { from: HTMLCanvasElement; dx: number; dy: number }; heal?: boolean; sym?: Symmetry; smudge?: { data: ImageData; before: Uint8ClampedArray; carried: Carried | null; R: number; hardness: number; strength: number; inside: Uint8ClampedArray | null } } | null>(null);
   const pointer = useRef<{ x: number; y: number } | null>(null);
   const pan = useRef<{ x: number; y: number; vx: number; vy: number } | null>(null);
   const [space, setSpace] = useState(false);
@@ -361,8 +382,14 @@ function PaintCanvas({ paint, onNew }: { paint: PaintState; onNew: () => void })
   const fit = useCallback(() => {
     if (!box.w || !box.h) return;
     const z = fitZoom(open.width, open.height, box.w, box.h);
-    setView({ zoom: z, x: (box.w - open.width * z) / 2, y: (box.h - open.height * z) / 2 });
+    const v = { zoom: z, x: (box.w - open.width * z) / 2, y: (box.h - open.height * z) / 2 };
+    fitView.current = v;
+    setView(v);
   }, [box.w, box.h, open.width, open.height]);
+  // While the view is still as fitted (not zoomed or moved since), it fits again when the view's size changes: a
+  // picture opened while Paint was out of sight (Edit in Paint from Photo) is fitted to the room it then gets.
+  const fitView = useRef<typeof view | null>(null);
+  useEffect(() => { if (box.w && view === fitView.current) fit(); }, [box.w, box.h]); // eslint-disable-line react-hooks/exhaustive-deps
   const fitted = useRef<string | null>(null);
   // Fitted again when another picture opens or this one changes size (crop, canvas size).
   const fitKey = `${open.name}:${open.width}x${open.height}`;
@@ -503,13 +530,25 @@ function PaintCanvas({ paint, onNew }: { paint: PaintState; onNew: () => void })
         g.restore();
       }
     }
-    if (p && (shownTool === 'brush' || shownTool === 'eraser' || shownTool === 'clone')) {
+    // Symmetry's lines, faint and dashed, while the brush or eraser is out.
+    if ((shownTool === 'brush' || shownTool === 'eraser') && symmetry !== 'off') {
+      g.save();
+      g.beginPath(); g.rect(v.x, v.y, open.width * v.zoom, open.height * v.zoom); g.clip();
+      g.lineWidth = 1; g.setLineDash([6, 6]);
+      for (const [c, off] of [['rgba(255,255,255,0.7)', 6], ['rgba(0,0,0,0.45)', 0]] as const) {
+        g.strokeStyle = c; g.lineDashOffset = off; g.beginPath();
+        for (const [x1, y1, x2, y2] of symmetryGuides(symmetry, open.width, open.height)) { g.moveTo(v.x + x1 * v.zoom, v.y + y1 * v.zoom); g.lineTo(v.x + x2 * v.zoom, v.y + y2 * v.zoom); }
+        g.stroke();
+      }
+      g.restore();
+    }
+    if (p && (shownTool === 'brush' || shownTool === 'eraser' || shownTool === 'smudge' || shownTool === 'clone' || shownTool === 'heal')) {
       const r = Math.max(1.5, (size * v.zoom) / 2);
       g.lineWidth = 1;
       g.strokeStyle = 'rgba(0,0,0,0.55)'; g.beginPath(); g.arc(p.x, p.y, r + 0.5, 0, Math.PI * 2); g.stroke();
       g.strokeStyle = 'rgba(255,255,255,0.9)'; g.beginPath(); g.arc(p.x, p.y, Math.max(0.5, r - 0.5), 0, Math.PI * 2); g.stroke();
     }
-  }, [box.w, box.h, open.width, open.height, paint.layers, paint.version, shownTool, size, sel, lifting, typing]);
+  }, [box.w, box.h, open.width, open.height, paint.layers, paint.version, shownTool, size, sel, lifting, typing, symmetry]);
   const frame = useRef(0);
   // The frame draws with the newest `draw`, so a change made since asking (new layers, say) isn't drawn over.
   const drawRef = useRef(draw);
@@ -529,8 +568,23 @@ function PaintCanvas({ paint, onNew }: { paint: PaintState; onNew: () => void })
     if (d[3]! > 0) setBrush({ color: hexOf(d[0]!, d[1]!, d[2]!) });
   };
   const stamp = (s: NonNullable<typeof stroke.current>, dabs: readonly Dab[]) => {
+    const S = s.smudge;
+    if (S) {
+      // Smudge changes the layer as it goes: each dab drags what the brush carries on to the next.
+      let box: { x0: number; y0: number; x1: number; y1: number } | null = null;
+      for (const d of dabs) {
+        const r = smudgeDab(S.data.data, S.data.width, S.data.height, S.carried, { x: d.x, y: d.y, r: d.width / 2 }, S.R, S.hardness, S.strength, S.inside);
+        S.carried = r.carried;
+        if (r.box) box = box ? { x0: Math.min(box.x0, r.box.x0), y0: Math.min(box.y0, r.box.y0), x1: Math.max(box.x1, r.box.x1), y1: Math.max(box.y1, r.box.y1) } : r.box;
+      }
+      if (!box) return;
+      s.layer.canvas.getContext('2d')!.putImageData(S.data, 0, 0, box.x0, box.y0, box.x1 - box.x0 + 1, box.y1 - box.y0 + 1);
+      s.bounds.x0 = Math.min(s.bounds.x0, box.x0); s.bounds.y0 = Math.min(s.bounds.y0, box.y0);
+      s.bounds.x1 = Math.max(s.bounds.x1, box.x1 + 1); s.bounds.y1 = Math.max(s.bounds.y1, box.y1 + 1);
+      return;
+    }
     const sg = s.canvas.getContext('2d')!;
-    const b = stampDabs(sg, s.brush, dabs);
+    const b = stampDabs(sg, s.brush, s.sym ? symmetric(dabs, s.sym, open.width, open.height) : dabs);
     // Painting keeps inside the selection.
     if (selRef.current && b.x1 > b.x0) clipTo(sg, selRef.current, { x: Math.floor(b.x0), y: Math.floor(b.y0), w: Math.ceil(b.x1 - b.x0) + 2, h: Math.ceil(b.y1 - b.y0) + 2 });
     s.bounds.x0 = Math.min(s.bounds.x0, b.x0); s.bounds.y0 = Math.min(s.bounds.y0, b.y0);
@@ -539,7 +593,7 @@ function PaintCanvas({ paint, onNew }: { paint: PaintState; onNew: () => void })
   /** The stroke on to `to`: through the stabiliser (unless `exact`), then dabs spaced along the way. */
   const lineTo = (s: NonNullable<typeof stroke.current>, to: Dab, exact = false) => {
     const at = exact ? to : { ...to, ...stabilise(s.last, to, s.brush.settings.stabiliser) };
-    const along = dabsAlong(s.last, at, s.carry, s.brush.settings.spacing);
+    const along = dabsAlong(s.last, at, s.carry, s.smudge ? Math.min(s.brush.settings.spacing, SMUDGE_SPACING) : s.brush.settings.spacing);
     stamp(s, along.dabs);
     s.carry = along.carry;
     s.last = at;
@@ -710,6 +764,7 @@ function PaintCanvas({ paint, onNew }: { paint: PaintState; onNew: () => void })
   };
 
   const onDown = (e: ReactPointerEvent<HTMLCanvasElement>) => {
+    if (filt) return;
     if (e.button === 1 || (e.button === 0 && shownTool === 'hand')) {
       e.preventDefault();
       e.currentTarget.setPointerCapture(e.pointerId);
@@ -777,6 +832,10 @@ function PaintCanvas({ paint, onNew }: { paint: PaintState; onNew: () => void })
       from.getContext('2d')!.drawImage(layer.canvas, 0, 0);
       clone = { from, ...cloneOffset.current };
     }
+    const heal = shownTool === 'heal';
+    if (heal && (onMask || layer.adjust)) { paint.setMessage('The healing brush works on a layer\'s own pixels: pick a picture layer.'); return; }
+    const smudging = shownTool === 'smudge';
+    if (smudging && (onMask || layer.adjust)) { paint.setMessage('Smudge works on a layer\'s own pixels: pick a picture layer.'); return; }
     e.currentTarget.setPointerCapture(e.pointerId);
     const pen = e.pointerType === 'pen';
     const eraser = shownTool === 'eraser';
@@ -784,12 +843,21 @@ function PaintCanvas({ paint, onNew }: { paint: PaintState; onNew: () => void })
     const erase = onMask ? !eraser : eraser;
     // The eraser is a firm round brush of its own size; the brush is the preset as changed.
     const settings: BrushSettings = eraser ? { ...brushById('round'), hardness: 80, opacity: 100, flow: 100, pressureOpacity: false, stabiliser: brush.stabiliser } : brush;
-    const loaded = loadBrush(settings, onMask ? '#000000' : brush.color, erase);
+    // The healing brush shows where it has been in grey; the healing is done when it is lifted.
+    const loaded = loadBrush(settings, onMask ? '#000000' : heal ? '#7c8594' : brush.color, erase);
     const pressure = pen ? e.pressure : 1;
     const first: Dab = { x: p.x, y: p.y, width: widthAt(settings, size, pressure, pen), pressure };
-    const s = { layer, canvas: blankCanvas(open.width, open.height), last: first, carry: 0, bounds: { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity }, erase, brush: loaded, alpha: settings.opacity / 100, pen, size, raw: first, onMask: clone ? false : onMask, ...(clone ? { clone, erase: false } : {}) };
+    const s = { layer, canvas: blankCanvas(open.width, open.height), last: first, carry: 0, bounds: { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity }, erase, brush: loaded, alpha: settings.opacity / 100, pen, size, raw: first, onMask: clone || heal ? false : onMask, ...(clone ? { clone, erase: false } : {}), ...(heal ? { heal, erase: false, alpha: 0.55 } : {}) };
+    if (smudging) {
+      const data = layer.canvas.getContext('2d', { willReadFrequently: true })!.getImageData(0, 0, open.width, open.height);
+      const sel = selRef.current;
+      const inside = sel ? sel.mask.getContext('2d', { willReadFrequently: true })!.getImageData(0, 0, open.width, open.height).data : null;
+      // Dabs close together, so the colour is pulled smoothly; the brush's opacity is how strongly it pulls.
+      Object.assign(s, { erase: false, alpha: 1, smudge: { data, before: data.data.slice(), carried: null, R: Math.ceil(widthAt(settings, size, 1, false) / 2), hardness: settings.hardness, strength: Math.min(0.95, settings.opacity / 100), inside } });
+    }
+    if ((shownTool === 'brush' || shownTool === 'eraser') && symmetry !== 'off') Object.assign(s, { sym: symmetry });
     stroke.current = s;
-    const along0 = dabsAlong(first, first, 0, settings.spacing);
+    const along0 = dabsAlong(first, first, 0, smudging ? Math.min(settings.spacing, SMUDGE_SPACING) : settings.spacing);
     stamp(s, along0.dabs);
     s.carry = along0.carry;
     redraw();
@@ -860,8 +928,117 @@ function PaintCanvas({ paint, onNew }: { paint: PaintState; onNew: () => void })
     if (s.brush.settings.stabiliser > 0) lineTo(s, s.raw, true);
     stroke.current = null;
     if (s.clone) { commitOver(s.layer, cloned(s.canvas, s.clone), s.alpha, false, s.bounds, 'Clone'); return; }
+    if (s.smudge) {
+      if (!(s.bounds.x1 > s.bounds.x0)) { redraw(); return; }
+      const { x0, y0 } = s.bounds, w = s.bounds.x1 - x0, h = s.bounds.y1 - y0, W0 = open.width;
+      const before = new ImageData(w, h), after = new ImageData(w, h);
+      for (let y = 0; y < h; y++) {
+        const from = ((y0 + y) * W0 + x0) * 4;
+        before.data.set(s.smudge.before.subarray(from, from + w * 4), y * w * 4);
+        after.data.set(s.smudge.data.data.subarray(from, from + w * 4), y * w * 4);
+      }
+      paint.recordPixels(s.layer, x0, y0, before, after, 'Smudge');
+      return;
+    }
+    if (s.heal) {
+      const W0 = open.width, H0 = open.height;
+      const done = healStroke(s.layer.canvas.getContext('2d')!.getImageData(0, 0, W0, H0).data, W0, H0, s.canvas.getContext('2d')!.getImageData(0, 0, W0, H0).data, s.bounds);
+      if (!done) { paint.setMessage('There was nothing nearby to heal from.'); redraw(); return; }
+      const g = s.layer.canvas.getContext('2d')!;
+      const before = g.getImageData(done.x, done.y, done.w, done.h);
+      const after = new ImageData(done.pixels, done.w, done.h);
+      g.putImageData(after, done.x, done.y);
+      paint.recordPixels(s.layer, done.x, done.y, before, after, 'Heal');
+      return;
+    }
     if (!s.erase && !s.onMask) setBrush({ recent: withRecent(brush.recent, brush.color) });
     commitOver(s.layer, s.canvas, s.alpha, s.erase, s.bounds, s.onMask ? (s.erase ? 'Hide' : 'Show') : s.erase ? 'Erase' : 'Paint', s.onMask);
+  };
+
+  // Generative fill: the selection filled by the Images model, as a new layer to keep, try again or discard.
+  const [fillAsk, setFillAsk] = useState<string | null>(null);
+  const [fillBusy, setFillBusy] = useState(false);
+  const [fillMade, setFillMade] = useState<string | null>(null);
+  const paintNow = useRef(paint);
+  paintNow.current = paint;
+  const runFill = async (prompt: string, replace?: string) => {
+    const S = selRef.current;
+    if (!S) { paint.setMessage('Select the part to fill first.'); return; }
+    const api = window.mobius?.photos;
+    if (!api?.fill) { paint.setMessage('Fill needs the Mobius app.'); return; }
+    setFillBusy(true);
+    try {
+      const r = fillRegion(S.bounds, open.width, open.height, FILL_MAX);
+      const pic = blankCanvas(r.sw, r.sh);
+      const pg = pic.getContext('2d')!;
+      pg.fillStyle = '#ffffff'; pg.fillRect(0, 0, r.sw, r.sh);
+      pg.imageSmoothingQuality = 'high';
+      pg.drawImage(composite(paint.layers, open.width, open.height), r.x, r.y, r.w, r.h, 0, 0, r.sw, r.sh);
+      const m = blankCanvas(r.sw, r.sh);
+      const mg = m.getContext('2d', { willReadFrequently: true })!;
+      mg.drawImage(S.mask, r.x, r.y, r.w, r.h, 0, 0, r.sw, r.sh);
+      const sel = mg.getImageData(0, 0, r.sw, r.sh).data;
+      // As Photo's Fill sends them: see-through where it may change, and that part white on black.
+      const clear = new ImageData(r.sw, r.sh), marked = new ImageData(r.sw, r.sh);
+      for (let i = 3; i < sel.length; i += 4) {
+        const on = sel[i]! > 5;
+        clear.data[i] = on ? 0 : 255;
+        marked.data[i - 3] = marked.data[i - 2] = marked.data[i - 1] = on ? 255 : 0;
+        marked.data[i] = 255;
+      }
+      const png = (d: ImageData) => { const c = blankCanvas(d.width, d.height); c.getContext('2d')!.putImageData(d, 0, 0); return c.toDataURL('image/png').replace(/^data:[^,]*,/, ''); };
+      const made = await api.fill(pic.toDataURL('image/png').replace(/^data:[^,]*,/, ''), png(clear), png(marked), prompt.trim());
+      if (!made.ok) { paintNow.current.setMessage(made.message); return; }
+      const img = await new Promise<HTMLImageElement>((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('The fill could not be read.')); i.src = `data:image/png;base64,${made.data}`; });
+      const out = blankCanvas(open.width, open.height);
+      const og = out.getContext('2d')!;
+      og.imageSmoothingQuality = 'high';
+      og.drawImage(img, r.x, r.y, r.w, r.h);
+      og.globalCompositeOperation = 'destination-in';
+      og.drawImage(S.mask, 0, 0);
+      // The picture as it is now, not as it was when the fill was asked for.
+      setFillMade(paintNow.current.addLayerFrom(out, fillName(prompt), 'Generative fill', replace, true));
+    } catch (e) {
+      paint.setMessage(e instanceof Error ? e.message : 'The fill could not be made.');
+    } finally {
+      setFillBusy(false);
+    }
+  };
+  // Filters: blur, sharpen or noise on the marked layer (inside the selection), shown as the amount changes, kept on
+  // Apply as one step.
+  const [filt, setFilt] = useState<{ kind: FilterKind; amount: number; layer: PaintLayer; before: ImageData; inside: Uint8ClampedArray | null } | null>(null);
+  const startFilter = (kind: FilterKind) => {
+    if (!usable(layer) || !layer) return;
+    if (layer.adjust || paint.editMask) { paint.setMessage('Filters work on a layer\'s own pixels: pick a picture layer.'); return; }
+    const before = layer.canvas.getContext('2d', { willReadFrequently: true })!.getImageData(0, 0, open.width, open.height);
+    const sel = selRef.current;
+    const inside = sel ? sel.mask.getContext('2d', { willReadFrequently: true })!.getImageData(0, 0, open.width, open.height).data : null;
+    setFilt({ kind, amount: FILTERS.find((f) => f.kind === kind)!.amount.start, layer, before, inside });
+  };
+  const filtered = (f: NonNullable<typeof filt>) => {
+    const out = applyFilter(f.before.data, f.before.width, f.before.height, f.kind, f.amount);
+    if (f.inside) within(f.before.data, out, f.inside);
+    return new ImageData(out, f.before.width, f.before.height);
+  };
+  useEffect(() => {
+    if (!filt) return undefined;
+    const t = window.setTimeout(() => { filt.layer.canvas.getContext('2d')!.putImageData(filtered(filt), 0, 0); redraw(); }, 40);
+    return () => window.clearTimeout(t);
+  }, [filt]); // eslint-disable-line react-hooks/exhaustive-deps
+  const filterCmd = {
+    cancel: () => { if (!filt) return; filt.layer.canvas.getContext('2d')!.putImageData(filt.before, 0, 0); setFilt(null); redraw(); },
+    apply: () => {
+      if (!filt) return;
+      const after = filtered(filt);
+      filt.layer.canvas.getContext('2d')!.putImageData(after, 0, 0);
+      paint.recordPixels(filt.layer, 0, 0, filt.before, after, FILTERS.find((f) => f.kind === filt.kind)!.name);
+      setFilt(null);
+    },
+  };
+  const fillCmd = {
+    keep: () => { setFillMade(null); setFillAsk(null); },
+    discard: () => { if (fillMade) paint.deleteLayer(fillMade); setFillMade(null); },
+    another: () => { void runFill(fillAsk ?? '', fillMade ?? undefined); },
   };
 
   // The Select menu's commands, and the pixels in the selection.
@@ -963,6 +1140,7 @@ function PaintCanvas({ paint, onNew }: { paint: PaintState; onNew: () => void })
       if (mod && e.shiftKey && k === 'd') { e.preventDefault(); c.again(); return; }
       if (mod && e.shiftKey && k === 'i') { e.preventDefault(); c.invert(); return; }
       if (mod && !e.shiftKey && k === 'j') { e.preventDefault(); c.copyToLayer(); return; }
+      if (mod && !e.shiftKey && k === 's' && paint.open?.source) { e.preventDefault(); void paint.saveBack(); return; }
       if (mod && e.altKey && !e.shiftKey && k === 'g') { e.preventDefault(); c.clip(); return; }
       if (mod && !e.shiftKey && k === 't') { e.preventDefault(); c.transform(); return; }
       if (lift.current && e.key === 'Enter') { e.preventDefault(); liftRef.current.commitLift(); return; }
@@ -1033,11 +1211,14 @@ function PaintCanvas({ paint, onNew }: { paint: PaintState; onNew: () => void })
             <Checkbox label="Contiguous" checked={contiguous} onChange={setContiguous} />
           </ToolbarItem>
         )}
-        {(tool === 'brush' || tool === 'eraser' || tool === 'clone') && <ToolbarItem priority="normal">
+        {(tool === 'brush' || tool === 'eraser') && <ToolbarItem priority="normal">
+          <Select label="Symmetry" hideLabel value={symmetry} choices={SYMMETRIES.map((x) => ({ value: x.value, label: x.label }))} onChange={(v: Symmetry) => { setSymmetry(v); redraw(); }} />
+        </ToolbarItem>}
+        {(tool === 'brush' || tool === 'eraser' || tool === 'smudge' || tool === 'clone' || tool === 'heal') && <ToolbarItem priority="normal">
           <Slider className="paint-slider" label="Size" min={BRUSH_SIZES.min} max={BRUSH_SIZES.max} scale="log" value={size} format={(v) => `${Math.round(v)} px`}
             onChange={(v) => (tool === 'eraser' ? setBrush({ eraserSize: Math.round(v) }) : setBrush({ size: Math.round(v) }))} />
         </ToolbarItem>}
-        {(tool === 'brush' || tool === 'eraser' || tool === 'clone' || tool === 'gradient') && <ToolbarItem priority="normal">
+        {(tool === 'brush' || tool === 'eraser' || tool === 'smudge' || tool === 'clone' || tool === 'heal' || tool === 'gradient') && <ToolbarItem priority="normal">
           <Slider className="paint-slider" label="Opacity" min={1} max={100} value={brush.opacity} format={(v) => `${Math.round(v)}%`} onChange={(v) => setBrush({ opacity: Math.round(v) })} />
         </ToolbarItem>}
         <span className="paint-tb-spacer" aria-hidden="true" />
@@ -1057,9 +1238,11 @@ function PaintCanvas({ paint, onNew }: { paint: PaintState; onNew: () => void })
         { label: 'Invert selection', keys: 'Ctrl+Shift+I', run: selectCmd.invert },
         { label: 'Fill with colour', keys: 'Alt+Backspace', separated: true, run: selectCmd.fill },
         { label: 'Clear selection', keys: 'Delete', disabled: !sel, run: selectCmd.clear },
+        { label: 'Generative fill…', disabled: !sel || fillBusy, run: () => { setFillMade(null); setFillAsk((a) => a ?? ''); } },
         { label: sel ? 'Layer via copy' : 'Duplicate layer', keys: 'Ctrl+J', run: selectCmd.copyToLayer },
         { label: 'New adjustment layer', disabled: paint.layers.length >= MAX_LAYERS, run: selectCmd.adjust },
         { label: layer?.clip ? 'Release clipping mask' : 'Clip to layer below', keys: 'Ctrl+Alt+G', disabled: !layer || paint.layers.indexOf(layer) >= paint.layers.length - 1, run: selectCmd.clip },
+        ...FILTERS.map((f, i): MenuEntry => ({ label: `${f.name}…`, separated: i === 0, disabled: !!filt || !layer || !!layer.adjust, run: () => startFilter(f.kind) })),
         { label: 'Crop to selection', separated: true, disabled: !sel, run: selectCmd.crop },
         { label: 'Canvas size…', run: () => setSizing('canvas') },
         { label: 'Image size…', run: () => setSizing('image') },
@@ -1087,6 +1270,37 @@ function PaintCanvas({ paint, onNew }: { paint: PaintState; onNew: () => void })
             />
           );
         })()}
+        {!lifting && (fillAsk !== null || fillMade) && (
+          <div className="paint-transform-bar paint-fill-bar" role="toolbar" aria-label="Generative fill">
+            {fillMade ? (
+              <>
+                <span className="paint-transform-read">{paint.layers.find((l) => l.id === fillMade)?.name ?? 'Fill'}</span>
+                <Button kind="quiet" disabled={fillBusy} onClick={fillCmd.discard}>Discard</Button>
+                <Button kind="quiet" disabled={fillBusy} onClick={fillCmd.another}>Try another</Button>
+                <Button kind="primary" disabled={fillBusy} onClick={fillCmd.keep}>Keep</Button>
+              </>
+            ) : (
+              <form className="paint-fill-form" onSubmit={(e) => { e.preventDefault(); if (sel) void runFill(fillAsk ?? ''); }}>
+                <input className="paint-fill-ask" aria-label="What goes there" placeholder={sel ? 'What goes there? Leave empty to remove' : 'Select the part to fill first'} value={fillAsk ?? ''} maxLength={1000} autoFocus disabled={fillBusy}
+                  onChange={(e) => setFillAsk(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setFillAsk(null); } }} />
+                <Button kind="quiet" disabled={fillBusy} onClick={() => setFillAsk(null)}>Cancel</Button>
+                <Button kind="primary" type="submit" disabled={fillBusy || !sel}>{fillBusy ? 'Filling…' : 'Fill'}</Button>
+              </form>
+            )}
+          </div>
+        )}
+        {filt && (() => {
+          const spec = FILTERS.find((f) => f.kind === filt.kind)!;
+          return (
+            <div className="paint-transform-bar paint-filter-bar" role="toolbar" aria-label={spec.name}
+              onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); filterCmd.cancel(); } else if (e.key === 'Enter') { e.preventDefault(); filterCmd.apply(); } }}>
+              <Slider label={spec.amount.label} min={spec.amount.min} max={spec.amount.max} value={filt.amount} format={(v) => `${Math.round(v)}${spec.amount.unit === '%' ? '%' : ` ${spec.amount.unit}`}`} reset={spec.amount.start}
+                onChange={(v) => setFilt((f) => (f ? { ...f, amount: Math.round(v) } : f))} />
+              <Button kind="quiet" onClick={filterCmd.cancel}>Cancel</Button>
+              <Button kind="primary" onClick={filterCmd.apply}>Apply</Button>
+            </div>
+          );
+        })()}
         {lifting && lift.current && (
           <div className="paint-transform-bar" role="toolbar" aria-label="Transform">
             <span className="paint-transform-read">
@@ -1096,10 +1310,18 @@ function PaintCanvas({ paint, onNew }: { paint: PaintState; onNew: () => void })
             <Button kind="primary" onClick={commitLift}>Apply</Button>
           </div>
         )}
+        {!lifting && paint.proposed.length > 0 && (
+          <div className="paint-transform-bar paint-review-bar" role="group" aria-label="Mobius's change">
+            <span className="paint-transform-read">{paint.proposed.length === 1 ? `Mobius added ${paint.proposed[0]!.name}, dashed.` : `Mobius added ${paint.proposed.length} layers, dashed.`}</span>
+            <Button kind="quiet" onClick={paint.discardProposed}>Discard</Button>
+            <Button kind="primary" onClick={paint.keepProposed}>Keep</Button>
+          </div>
+        )}
       </div>
       {sizing && <SizeDialog paint={paint} kind={sizing} onClose={() => setSizing(null)} />}
       <p className="paint-foot" aria-live="polite">
         <span>{open.width} × {open.height}</span>
+        {open.source && <span title={open.savedTo ? `Saved back as ${open.savedTo}` : 'Save back to Photo (Ctrl+S) to keep it beside the photo'}>From {open.source.split('/').pop()}</span>}
         {sel && <span>Selection {sel.bounds.w} × {sel.bounds.h}</span>}
         {onMask && <span>Painting on {layer!.name}'s mask</span>}
         <span>{layer ? layer.name : ''}{layer?.locked ? ' · locked' : ''}</span>
@@ -1129,7 +1351,7 @@ function LayersPanel({ paint }: { paint: PaintState }) {
       </div>
       <ul className="paint-layer-list" role="listbox" aria-label="Layers">
         {paint.layers.map((l) => (
-          <li key={l.id} role="option" aria-selected={l.id === paint.current} className="paint-layer" data-hidden={!l.visible || undefined} data-clip={l.clip || undefined}
+          <li key={l.id} role="option" aria-selected={l.id === paint.current} className="paint-layer" data-hidden={!l.visible || undefined} data-clip={l.clip || undefined} data-proposed={l.proposed ? true : undefined} title={l.proposed ? 'Added by Mobius: keep or discard it below the picture' : undefined}
             onClick={() => { paint.setCurrent(l.id); paint.setEditMask(false); }} onDoubleClick={() => setRenaming(l.id)}
             onContextMenu={(e) => { e.preventDefault(); paint.setCurrent(l.id); setMenu({ id: l.id, x: e.clientX, y: e.clientY }); }}>
             <button type="button" className="paint-eye" aria-label={l.visible ? `Hide ${l.name}` : `Show ${l.name}`} aria-pressed={!l.visible} title={l.visible ? 'Hide' : 'Show'}
