@@ -40,7 +40,7 @@ import { addGroove, commitGroove, extractGroove } from './studio-groove';
 import { applyScene, sceneFollowAsk, sceneFollowTarget, sceneSettingsOf, setSceneSetting } from './studio-scenes';
 import { deleteGroup, groupRows, groupTracks, leaveGroup, soloInside, tracksIn, ungroup } from './studio-groups';
 import { DEVICES_CHANGED, type LibraryItem } from './studio-library';
-import { TEMPLATES, applyTemplate } from './studio-templates';
+import { TEMPLATES, applyTemplate, applyOwnTemplate, deleteOwnTemplate, readOwnTemplates, saveOwnTemplate, OWN_TEMPLATES_KEY, type OwnTemplate } from './studio-templates';
 import { canRandomize, deleteVariation, duplicateVariation, groupIntoStack, invertMap, launchVariation, overwriteVariation, randomizeMacros, renameMacro, renameVariation, showMacros, shownMacros, storeVariation, ungroupStack } from './studio-macros';
 import { runTransform, type ArpStyle, type TransformId, type TransformSettings } from './note-transform';
 import { StudioTransform, loadTransformSettings } from './StudioTransform';
@@ -1728,6 +1728,8 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
   const [drawLength, setDrawLength] = useState(1);
   // Draw mode (B): a press or a drag on the roll writes notes a grid step long; on a note, it takes notes out.
   const [exportFormat, setExportFormat] = useState<ExportFormat>(savedExportFormat);
+  /** Your own templates (Live 12's Save Live Set As Template), kept on this computer. */
+  const [ownTemplates, setOwnTemplates] = useState<OwnTemplate[]>(() => { try { return readOwnTemplates(JSON.parse(window.localStorage.getItem(OWN_TEMPLATES_KEY) ?? '[]')); } catch { return []; } });
   const [draw, setDraw] = useState(false);
   // The Generate panel (Live 12's generative tools, studio-generate.ts), open over the notes editor.
   const [generating, setGenerating] = useState(false);
@@ -3207,11 +3209,22 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
       setExported({ text: `Couldn’t export: ${err instanceof Error ? err.message : String(err)}`, kind: 'note' });
     } finally { setExporting(false); }
   };
+  /** Your own templates (Live 12's Save Live Set As Template), kept on this computer. */
+  const keepTemplates = (next: OwnTemplate[]) => { setOwnTemplates(next); try { window.localStorage.setItem(OWN_TEMPLATES_KEY, JSON.stringify(next)); } catch { /* not kept */ } };
+  const saveTemplate = () => {
+    const name = songs.page?.title.trim() || 'Template';
+    const next = saveOwnTemplate(ownTemplates, name, song);
+    if (next === 'too big') { setExported({ text: 'This song is too big to keep as a template.', kind: 'note' }); return; }
+    keepTemplates(next);
+    setExported({ text: `Saved “${name.slice(0, 60)}” as a template. New songs offer it.`, kind: 'note' });
+  };
   const format = EXPORT_FORMATS.find((f) => f.id === exportFormat)!;
   const exportEntries: MenuEntry[] = [
     { label: `Export Main as ${format.word}`, keys: 'Ctrl+Shift+E', disabled: exporting || song.tracks.length === 0, run: () => void exportWav() },
     { label: `Export All Tracks as ${format.word}s (stems)`, disabled: exporting || song.tracks.length === 0, run: () => void exportStems() },
     ...EXPORT_FORMATS.map((f, i) => ({ label: f.label, checked: f.id === exportFormat, separated: i === 0, run: () => { setExportFormat(f.id); try { window.localStorage.setItem(EXPORT_FORMAT, f.id); } catch { /* not kept */ } } })),
+    // Sounds from files stay with the song: a template keeps its tracks, devices, notes and mix.
+    { label: 'Save Song as Template', separated: true, disabled: song.tracks.length === 0, run: saveTemplate },
   ];
   const exportWav = async () => {
     if (exporting || !songs.page) return;
@@ -4098,6 +4111,13 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
                 <div className="studio-templates">
                   {TEMPLATES.map((t) => <Button key={t.id} title={`${t.line}, in ${song.key}`} onClick={() => change((s) => { applyTemplate(s, t.id); })}>{t.name}</Button>)}
                 </div>
+                {ownTemplates.length > 0 && <>
+                  <p className="studio-none">Or one of yours:</p>
+                  <div className="studio-templates" role="group" aria-label="Your templates">
+                    {ownTemplates.map((t) => <Button key={t.name} title="Your template: its tracks, devices, notes and mix. Right-click to delete it." onClick={() => change((s) => { applyOwnTemplate(s, t); }, 'template')}
+                      onContextMenu={(e) => { e.preventDefault(); setMenu({ x: e.clientX, y: e.clientY, label: t.name, items: [{ label: 'Delete Template', run: () => keepTemplates(deleteOwnTemplate(ownTemplates, t.name)) }] }); }}>{t.name}</Button>)}
+                  </div>
+                </>}
               </div>
             )}
             {/* Under the tracks, centred on what is in view however far the arrangement scrolls. */}

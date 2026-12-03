@@ -130,7 +130,7 @@ and XL needs a new foundation first (named under "Shaping Music" below).
 | Hot-swap a device or sample in place | Swap instrument from a menu | Swap from the Library | S |
 | Keyboard navigation of every part of the window | Partial | Kept with each round | — |
 | Info view (what the pointer is over) | Key-hint bar (Next, shell) | Shell | — |
-| Undo history, saved sets, templates | Undo; songs are files | Templates | S |
+| Undo history, saved sets, templates | Undo; songs are files; four built-in templates, and Save Song as Template (Export menu) keeps your own on this computer, offered to an empty song (right-click to delete) | Templates in the Browser; a default template for new songs | S |
 
 ### The Library panel (moved up: right after the layout round)
 
@@ -175,8 +175,10 @@ How Live lays it out, and what Music takes from it:
   instead. Not yet: dropping a clip into a Session slot or at a point in time, and your own clips saved to the Library.
 - **Templates (built).** An empty song offers four starting points (`studio-templates.ts`): Band, Beat, Dance and
   Ambient. Each one is built from the starter clips and Library sounds in the song's own key and signature, at its own
-  tempo. It fills eight bars with its parts going round, with a few effects, as one Undo. Not yet: templates in the
-  Browser, and saving your own song as a template.
+  tempo. It fills eight bars with its parts going round, with a few effects, as one Undo. Save Song as Template (in
+  the Export menu, after Live 12's Save Live Set As Template) keeps the song on this computer under its name, less what
+  plays from files (audio clips, frozen renders, take lanes, samples), and an empty song offers it under "Or one of
+  yours", as it was saved. Not yet: templates in the Browser, and a default template for new songs.
 
 **Shipped in the first cut:**
 - The Browser is one panel in the left dock (Ctrl+Alt+B), as in Live 12 ([Working with the Browser](https://www.ableton.com/en/live-manual/12/working-with-the-browser/)): search on top, then the sidebar (Collections, Library, Places) beside the results, and the preview strip with Similar sounds at the foot. Songs is a Place there, holding the songs list (the panel look, docs/design/panel-look.md); the place the person picks is remembered. Similar sounds lists the same kind with the same tags.
