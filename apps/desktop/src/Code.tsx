@@ -8,17 +8,19 @@ import { onCommand, sendCommand } from './commands';
 import { KEPT_EVENT, keepTurn, keptTurns, turnId } from './ReviewStrip';
 import { readBefore } from './readBefore';
 import { IS_MAC, cursorAt, deletePair, findAll, indentLines, keyLabel, langName, lineStart, newLine, rankFiles, toggleComment, typePair, type Edit } from './code-edit';
-import { applyGroups, changeGroups, codeOutline, gitMarks, highlight, langOf, lineDiff, sideBySide, testLineKind, testsGlance, type DiffRow, type GitMark, type Lang } from './code-view';
+import { applyGroups, changeGroups, codeOutline, conflictParts, gitMark, gitMarks, settleConflict, highlight, langOf, lineDiff, sideBySide, testLineKind, testsGlance, type DiffRow, type GitMark, type Lang } from './code-view';
 import { RowMark } from './RowMark';
 import type { CodeState, CodeTests } from './useCode';
 import { useLanguage, type LanguageState } from './code-lsp';
 import { SCREENS, pagePath, pickedLine, sourcePath, useCodePreview, type PreviewState } from './code-preview';
 import { useSideFile, type SideFile } from './code-split';
+import { matchParts, resultsLine } from './code-search';
+import { canDebug, stopReason, stoppedLine, useDebugger, type DebugState } from './code-debug';
 import { testArgs, testKey, type TestMark } from './code-run';
 import { fixPrompt, reviewRequest } from './code-mobius';
 import { START_BRANCH_EVENT, takeBranchName } from './code-branch';
 import { relativeTime } from './relative-time';
-import { isNotesFailure, type CodeBranch, type CodeCommit, type CodeProblem, type ContextItem } from '@mobius/shared';
+import { isNotesFailure, type CodeDebugScope, type CodeDebugVariable, type CodeSearchQuery, type CodeSearchResult, type CodeBranch, type CodeCommit, type CodeProblem, type ContextItem } from '@mobius/shared';
 import { ReviewActions, TurnRunningContext, WhyThis } from './ReviewBar';
 import { SideNew, type Start } from './SideNew';
 import { AppSidebar, Button, KeyCaps, PanelLayout, SidebarRow, SidebarSection, type PanelSpec } from './ui';
@@ -177,6 +179,8 @@ function GitBar({ code, onReview }: { code: CodeState; onReview?: (prompt: strin
   const [list, setList] = useState<CodeBranch[]>([]);
   /** The changed file whose Discard is waiting for a yes. */
   const [confirm, setConfirm] = useState<string | null>(null);
+  /** Abort of a merge, waiting for a yes. */
+  const [aborting, setAborting] = useState(false);
   const repo = code.git.repo;
   const openBranches = useCallback(async (name: string | null = null) => {
     setPicking(true);
@@ -195,7 +199,7 @@ function GitBar({ code, onReview }: { code: CodeState; onReview?: (prompt: strin
     return () => window.removeEventListener(START_BRANCH_EVENT, take);
   }, [repo, openBranches]);
   if (!code.git.repo) return null;
-  const { branch, changes, ahead } = code.git;
+  const { branch, changes, ahead, doing } = code.git;
   const switchTo = async (name: string, create: boolean) => {
     const project = code.project;
     if (!project || !window.mobius.code?.switchBranch) return;
@@ -214,6 +218,31 @@ function GitBar({ code, onReview }: { code: CodeState; onReview?: (prompt: strin
     const done = await window.mobius.code.discard(project, path).catch(() => null);
     if (!done || isNotesFailure(done)) { code.setMessage(done?.message ?? 'That file could not be put back.'); return; }
     await code.refresh();
+  };
+  /** Merges a branch into this one; with conflicts the merge stays open to settle, as the banner says. */
+  const mergeIn = async (name: string) => {
+    const project = code.project;
+    if (!project || !window.mobius.code?.merge) return;
+    setBusy(true);
+    const done = await window.mobius.code.merge(project, name).catch(() => null);
+    setBusy(false);
+    if (!done || isNotesFailure(done)) { code.setMessage(done?.message ?? 'Git would not merge.'); return; }
+    setPicking(false);
+    code.setMessage(done.conflicts > 0 ? `${done.conflicts === 1 ? 'One file conflicts' : `${done.conflicts} files conflict`}: settle each, then Finish merge.` : `Merged ${name}.`);
+    await code.reload();
+  };
+  /** Finishes the merge (or rebase, cherry-pick), or gives it up. */
+  const settleMerge = async (how: 'finish' | 'abort') => {
+    const project = code.project;
+    const api = window.mobius.code;
+    setAborting(false);
+    if (!project || !api?.mergeFinish || !api.mergeAbort) return;
+    setBusy(true);
+    const done = await (how === 'finish' ? api.mergeFinish(project) : api.mergeAbort(project)).catch(() => null);
+    setBusy(false);
+    if (!done || isNotesFailure(done)) { code.setMessage(done?.message ?? 'Git would not do that.'); return; }
+    code.setMessage('');
+    await code.reload();
   };
   /** Stages files for the next commit, or takes them out of it; nothing else changes. */
   const stage = async (paths: string[], on: boolean) => {
@@ -248,7 +277,8 @@ function GitBar({ code, onReview }: { code: CodeState; onReview?: (prompt: strin
     onReview(prompt, item);
   };
   const status = `${changes.length === 0 ? 'Nothing to commit' : stagedMarks.length > 0 ? `${stagedMarks.length} of ${changes.length} staged` : changes.length === 1 ? '1 change' : `${changes.length} changes`}${ahead ? ` · ${ahead} to push` : ''}`;
-  const open = (path: string) => { void code.openFile(path); askCompare(path); };
+  // A file in conflict opens to its conflicts; another changed file opens in Compare.
+  const open = (path: string, mark?: GitMark) => { void code.openFile(path); if (mark?.letter !== 'C') askCompare(path); };
   const stageButton = (path: string, on: boolean) => (
     <button type="button" className="code-git-stage" aria-label={`${on ? 'Stage' : 'Unstage'} ${path}`} title={on ? 'Stage: put this file in the next commit as it is now' : 'Unstage: leave this file out of the next commit'} onClick={() => void stage([path], on)}>
       <svg viewBox="0 0 20 20" aria-hidden="true">{on ? <path d="M10 5v10M5 10h10" /> : <path d="M5 10h10" />}</svg>
@@ -263,6 +293,27 @@ function GitBar({ code, onReview }: { code: CodeState; onReview?: (prompt: strin
           <Button kind="quiet" disabled={busy} onClick={() => { setBusy(true); void code.push().finally(() => setBusy(false)); }}>Push</Button>
         </div>
       </div>
+      {doing && (() => {
+        const verb = { merge: 'Merging', rebase: 'Rebasing onto', 'cherry-pick': 'Picking', revert: 'Reverting' }[doing.kind];
+        const left = changes.filter((c) => gitMark(c.status).letter === 'C').length;
+        return (
+          <div className="code-git-doing" role="group" aria-label={`${verb} ${doing.from ?? ''}`.trim()}>
+            <span className="code-git-doing-text">{verb} {doing.from ?? 'a commit'}{left > 0 ? ` · ${left} in conflict` : ' · ready to finish'}</span>
+            {aborting ? (
+              <>
+                <span className="code-git-where">Put everything back as before?</span>
+                <button type="button" className="btn code-git-yes" autoFocus onClick={() => void settleMerge('abort')}>Abort</button>
+                <button type="button" className="btn" onClick={() => setAborting(false)}>Keep going</button>
+              </>
+            ) : (
+              <>
+                <Button kind={left > 0 ? 'quiet' : 'primary'} disabled={busy || left > 0} title={left > 0 ? 'Settle and stage each file in conflict first' : 'Make the merge\'s commit'} onClick={() => void settleMerge('finish')}>Finish {doing.kind === 'merge' ? 'merge' : doing.kind}</Button>
+                <Button kind="quiet" disabled={busy} onClick={() => setAborting(true)}>Abort</Button>
+              </>
+            )}
+          </div>
+        );
+      })()}
       <div className="code-git-head">
         <button type="button" className="code-git-branch" aria-expanded={picking} aria-label={`Branch: ${branch || 'none'}. Switch or start a branch`} title="Switch branch, or start a new one from here" onClick={() => (picking ? setPicking(false) : void openBranches())}><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="6" cy="4.5" r="1.8" /><circle cx="6" cy="15.5" r="1.8" /><circle cx="14" cy="7" r="1.8" /><path d="M6 6.3v7.4M14 8.8c0 3-3 3.2-8 4.9" /></svg><span>{branch || 'no branch'}</span><svg className="code-git-caret" viewBox="0 0 20 20" aria-hidden="true"><path d="m6 8 4 4 4-4" /></svg></button>
         <span className="code-git-count" role="status">{status}</span>
@@ -279,11 +330,14 @@ function GitBar({ code, onReview }: { code: CodeState; onReview?: (prompt: strin
           )}
           <ul className="ui-side-list" aria-label="Switch to">
             {list.map((b) => (
-              <li key={b.name}>
+              <li key={b.name} className="code-git-row">
                 <button type="button" className="list-row code-git-change" aria-current={b.current || undefined} disabled={busy} onClick={() => (b.current ? setPicking(false) : void switchTo(b.name, false))}>
                   <span className="code-git-name">{b.name}</span>
                   {b.current && <span className="code-git-where">current</span>}
                 </button>
+                {!b.current && window.mobius.code?.merge && !doing && (
+                  <button type="button" className="code-git-merge" disabled={busy} aria-label={`Merge ${b.name} into ${branch || 'this branch'}`} title={`Merge ${b.name} into ${branch || 'this branch'}`} onClick={() => void mergeIn(b.name)}>Merge</button>
+                )}
               </li>
             ))}
           </ul>
@@ -304,7 +358,7 @@ function GitBar({ code, onReview }: { code: CodeState; onReview?: (prompt: strin
               const where = path.includes('/') ? path.slice(0, path.length - name.length - 1) : '';
               return (
                 <li key={path} className="code-git-row" data-staged="">
-                  <button type="button" className="list-row code-git-change" aria-label={`${path}, ${mark.label.toLowerCase()}, staged`} disabled={mark.letter === 'D'} title={path} onClick={() => open(path)}>
+                  <button type="button" className="list-row code-git-change" aria-label={`${path}, ${mark.label.toLowerCase()}, staged`} disabled={mark.letter === 'D'} title={path} onClick={() => open(path, mark)}>
                     <span className="code-git-name">{name}</span>
                     {where && <span className="code-git-where">{where}</span>}
                     <GitLetter mark={mark} />
@@ -332,7 +386,7 @@ function GitBar({ code, onReview }: { code: CodeState; onReview?: (prompt: strin
                   </div>
                 ) : (
                   <>
-                    <button type="button" className="list-row code-git-change" aria-label={`${path}, ${mark.label.toLowerCase()}`} disabled={mark.letter === 'D'} title={path} onClick={() => open(path)}>
+                    <button type="button" className="list-row code-git-change" aria-label={`${path}, ${mark.label.toLowerCase()}`} disabled={mark.letter === 'D'} title={path} onClick={() => open(path, mark)}>
                       <span className="code-git-name">{name}</span>
                       {where && <span className="code-git-where">{where}</span>}
                       <GitLetter mark={mark} />
@@ -357,6 +411,43 @@ function GitBar({ code, onReview }: { code: CodeState; onReview?: (prompt: strin
         </button>
       )}
     </section>
+  );
+}
+
+/**
+ * A file git left in conflict: each conflict with its two sides, this branch's and the one coming in, and Keep this /
+ * Keep incoming / Keep both. Each choice saves the file; once none is left, Mark as settled stages it for the merge.
+ */
+function Conflicts({ text, lang, incoming, onWrite, onSettled, onEdit }: { text: string; lang: Lang; incoming: string; onWrite: (text: string) => void; onSettled: () => void; onEdit: () => void }) {
+  const parts = useMemo(() => conflictParts(text), [text]);
+  const total = parts?.filter((p) => p.kind === 'conflict').length ?? 0;
+  let n = -1;
+  return (
+    <div className="code-conflicts" role="region" aria-label="Conflicts" tabIndex={-1} onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); onEdit(); } }}>
+      <div className="code-conflicts-bar" role="status">
+        {total > 0 ? <span>{total === 1 ? 'One conflict' : `${total} conflicts`} with {incoming}: choose what stays in each</span> : <span>No conflicts left in this file</span>}
+        {total === 0 && <Button kind="primary" onClick={onSettled}>Mark as settled</Button>}
+        <Button kind="quiet" title="Edit the file as text, markers and all (Esc)" onClick={onEdit}>Edit as text</Button>
+      </div>
+      {parts?.map((p, i) => {
+        if (p.kind === 'text') return <div key={i} className="code-conflicts-text">{p.lines.map((l, k) => <div key={k} className="code-conflicts-line"><Line text={l} lang={lang} /></div>)}</div>;
+        n += 1;
+        const at = n;
+        return (
+          <div key={i} className="code-conflict" role="group" aria-label={`Conflict ${at + 1} of ${total}`}>
+            <div className="code-conflict-side" data-side="ours">
+              <div className="code-conflict-head"><span>This branch{p.oursName && p.oursName !== 'HEAD' ? ` (${p.oursName})` : ''}</span><button type="button" className="review-btn" onClick={() => onWrite(settleConflict(parts, at, 'ours'))}>Keep this</button></div>
+              {p.ours.map((l, k) => <div key={k} className="code-conflicts-line"><Line text={l} lang={lang} /></div>)}
+            </div>
+            <div className="code-conflict-side" data-side="theirs">
+              <div className="code-conflict-head"><span>Incoming{p.theirsName ? ` (${p.theirsName})` : ''}</span><button type="button" className="review-btn" onClick={() => onWrite(settleConflict(parts, at, 'theirs'))}>Keep incoming</button></div>
+              {p.theirs.map((l, k) => <div key={k} className="code-conflicts-line"><Line text={l} lang={lang} /></div>)}
+            </div>
+            <div className="code-conflict-both"><button type="button" className="review-btn" onClick={() => onWrite(settleConflict(parts, at, 'both'))}>Keep both</button></div>
+          </div>
+        );
+      })}
+    </div>
   );
 }
 
@@ -682,6 +773,21 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
   useEffect(() => { setBar(null); }, [code.open?.path]);
   // Compare: the open file beside the last commit's. Opened from Changes, or with Compare on the file's bar.
   const [compare, setCompare] = useState(false);
+  /** A file in conflict shows its conflicts to settle, until Edit as text. */
+  const [rawConflict, setRawConflict] = useState(false);
+  useEffect(() => { setRawConflict(false); }, [code.open?.path]);
+  const openMark = code.open && code.git.repo ? code.git.changes.find((c) => c.path === code.open!.path) : undefined;
+  const inConflict = openMark !== undefined && gitMark(openMark.status).letter === 'C';
+  /** Stages the open file once its conflicts are settled: git takes it as resolved. */
+  const markSettled = async () => {
+    const project = code.project;
+    const path = code.open?.path;
+    if (!project || !path || !window.mobius.code?.stage) return;
+    if (code.dirty) await code.save();
+    const done = await window.mobius.code.stage(project, [path]).catch(() => null);
+    if (!done || isNotesFailure(done)) { code.setMessage(done?.message ?? 'Git would not take the file.'); return; }
+    await code.reload();
+  };
   useEffect(() => {
     const take = () => { if (comparePath !== null && comparePath === code.open?.path) { comparePath = null; setCompare(true); } };
     setCompare(false);
@@ -742,7 +848,43 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
   const [sideQuick, setSideQuick] = useState(false);
   useEffect(() => { setSideBar(null); }, [side.path]);
   const [showProblems, setShowProblems] = useState(0);
+  // Ctrl+Shift+F shows Search with its box ready.
+  const [showSearch, setShowSearch] = useState(0);
+  useEffect(() => {
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.shiftKey && !e.altKey && e.key.toLowerCase() === 'f' && code.project) { e.preventDefault(); setShowSearch((n) => n + 1); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [code.project]);
   const [showTests, setShowTests] = useState(0);
+  // Debugging: breakpoints in the gutter, the Debug panel (left) and Debug console (bottom), F5 and the steps.
+  const debug = useDebugger(code);
+  const [showDebug, setShowDebug] = useState(0);
+  const [showDebugConsole, setShowDebugConsole] = useState(0);
+  const startDebug = (path: string) => { setShowDebug((n) => n + 1); setShowDebugConsole((n) => n + 1); void debug.start(path); };
+  // Where the program stopped comes into view.
+  useEffect(() => {
+    const f = debug.stop?.frames[0];
+    if (debug.stops === 0) return;
+    setShowDebug((n) => n + 1);
+    if (f?.path) void lsp.goTo({ path: f.path, line: f.line - 1, character: 0 });
+  }, [debug.stops]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (!debug.available || !code.project || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === 'F5' && !e.shiftKey) {
+        e.preventDefault();
+        if (debug.running) { if (debug.stop) debug.step('continue'); } else if (code.open && canDebug(code.open.path)) startDebug(code.open.path);
+      } else if (e.key === 'F5' && e.shiftKey && debug.running) { e.preventDefault(); debug.end(); }
+      else if (debug.stop && e.key === 'F10' && !e.shiftKey) { e.preventDefault(); debug.step('next'); }
+      else if (debug.stop && e.key === 'F11') { e.preventDefault(); debug.step(e.shiftKey ? 'stepOut' : 'stepIn'); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+  /** The editor's breakpoints and paused line for a file, when its program can be debugged. */
+  const debugFor = (path: string | undefined): ComponentProps<typeof CodeText>['debug'] => (debug.available && path && canDebug(path) ? { lines: debug.breakpoints.get(path) ?? [], at: stoppedLine(debug.stop, debug.frame, path), toggle: (line: number) => debug.toggle(path, line) } : undefined);
   /** Fix with Mobius, for a problem in a file (the open one travels with the message; Mobius reads others itself). */
   const fixFor = (path: string, problem: CodeProblem) => { if (onAsk && code.project) onAsk(fixPrompt(code.project, path, problem)); };
   const fixIn = (state: CodeState | null) => (onAsk && !busy && state?.open ? (p: CodeProblem) => fixFor(state.open!.path, p) : undefined);
@@ -796,14 +938,17 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
     { id: 'tests', name: 'Tests', dock: 'bottom', group: 'run', shown: true, reveal: showTests, render: () => <TestsPanel code={code} /> },
     { id: 'console', name: 'Console', dock: 'bottom', group: 'run', shown: false, reveal: assistantRuns, render: () => <ConsolePanel code={code} /> },
     ...(code.git.repo ? [{ id: 'history', name: 'History', dock: 'bottom' as const, group: 'run', shown: false, render: () => <HistoryPanel code={code} /> }] : []),
+    ...(debug.available ? [{ id: 'debug-console', name: 'Debug console', dock: 'bottom' as const, group: 'run', shown: false, reveal: showDebugConsole, render: () => <DebugConsole debug={debug} /> }] : []),
     { id: 'problems', name: 'Problems', dock: 'bottom', group: 'run', shown: false, reveal: showProblems, render: () => <ProblemsPanel lsp={lsp} {...(onAsk && !busy ? { onFix: fixFor } : {})} /> },
     ...terminalPanels,
   ];
   const lang = code.open ? langOf(code.open.path) : 'plain';
   // Outline (right, hidden until asked for): what the open file defines; a click goes to its line.
+  const searchPanel: PanelSpec | null = window.mobius.code?.search ? { id: 'search', name: 'Search', dock: 'left', shown: false, reveal: showSearch, render: () => <SearchPanel code={code} focus={showSearch} onGo={(path, line, character) => void lsp.goTo({ path, line, character })} /> } : null;
+  const debugPanel: PanelSpec | null = debug.available ? { id: 'debug', name: 'Debug', dock: 'left', shown: false, reveal: showDebug, render: () => <DebugPanel debug={debug} code={code} onStart={startDebug} onGo={(path, line) => void lsp.goTo({ path, line, character: 0 })} /> } : null;
   const outlinePanel: PanelSpec | null = code.open ? { id: 'outline', name: 'Outline', dock: 'right', shown: false, render: () => <OutlinePanel text={code.draft} lang={lang} onGo={(line) => jump.current?.(line)} /> } : null;
   return (
-    <PanelLayout app="code" panels={[...listPanels, ...(outlinePanel ? [outlinePanel] : []), ...bottomPanels]}>
+    <PanelLayout app="code" panels={[...listPanels, ...(searchPanel ? [searchPanel] : []), ...(debugPanel ? [debugPanel] : []), ...(outlinePanel ? [outlinePanel] : []), ...bottomPanels]}>
     <section className="code-page" aria-label="Code">
       <div className="code-main" data-split={side.state ? '' : undefined}>
        <div className="code-pane code-pane-main">
@@ -822,6 +967,7 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
               </nav>
               {code.dirty && <span className="code-dirty" role="status">Not saved</span>}
               <span className="code-head-actions">
+                {debug.running ? <DebugBar debug={debug} /> : debug.available && canDebug(code.open.path) && <Button kind="quiet" disabled={debug.starting} title="Run this file's program and stop at its breakpoints; click a line number to set one (F5)" onClick={() => startDebug(code.open!.path)}>{debug.starting ? 'Starting…' : 'Debug'}</Button>}
                 {window.mobius.code?.preview && (
                   <>
                     <Button kind="quiet" pressed={preview.url !== null} title="Show the project's page in the Browser beside Code; saving reloads it" onClick={() => void preview.open().then(() => document.querySelector<HTMLTextAreaElement>('.code-page .ed-input')?.focus({ preventScroll: true }))}>Preview</Button>
@@ -853,17 +999,19 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
               <p className="note-empty">This file is {code.open.why ?? 'not shown'}.</p>
             ) : showSuggestion && rows ? (
               <Suggestion rows={rows} lang={lang} endsWithNewline={code.open.text.endsWith('\n')} onWrite={(t) => void code.write(t)} onKeepAll={() => void keepAll()} onDiscardAll={() => void discardAll()} {...(review ? { conversation: review.conversation } : {})} />
+            ) : inConflict && !rawConflict ? (
+              <Conflicts text={code.draft} lang={lang} incoming={code.git.repo && code.git.doing?.from ? code.git.doing.from : 'the incoming change'} onWrite={(t) => void code.save(t)} onSettled={() => void markSettled()} onEdit={() => setRawConflict(true)} />
             ) : compare && base !== undefined ? (
               <Compare before={base} after={code.draft} lang={lang} onPutBack={(t) => void code.save(t)} onEdit={() => setCompare(false)} />
             ) : (
-              <CodeText code={code} lang={lang} bar={bar} setBar={setBar} jump={jump} lsp={lsp} onShowProblems={() => setShowProblems((n) => n + 1)} runner={runnerFor(code)} {...(fixIn(code) ? { onFix: fixIn(code)! } : {})} {...(base !== undefined ? { base } : {})} />
+              <CodeText code={code} lang={lang} bar={bar} setBar={setBar} jump={jump} lsp={lsp} onShowProblems={() => setShowProblems((n) => n + 1)} runner={runnerFor(code)} debug={debugFor(code.open.path)} {...(fixIn(code) ? { onFix: fixIn(code)! } : {})} {...(base !== undefined ? { base } : {})} />
             )}
           </>
         ) : (
           <NoFileOpen code={code} onQuick={() => setQuick(true)} />
         )}
        </div>
-        {side.state && <SidePane side={side} lsp={side.shared ? lsp : sideLsp} base={side.shared ? base : sideBase} bar={sideBar} setBar={setSideBar} onQuick={() => setSideQuick(true)} onShowProblems={() => setShowProblems((n) => n + 1)} runner={runnerFor(side.state)} {...(fixIn(side.state) ? { onFix: fixIn(side.state)! } : {})} />}
+        {side.state && <SidePane side={side} lsp={side.shared ? lsp : sideLsp} base={side.shared ? base : sideBase} bar={sideBar} setBar={setSideBar} onQuick={() => setSideQuick(true)} onShowProblems={() => setShowProblems((n) => n + 1)} runner={runnerFor(side.state)} debug={debugFor(side.path ?? undefined)} {...(fixIn(side.state) ? { onFix: fixIn(side.state)! } : {})} />}
       </div>
       {quick && <QuickOpen code={code} onClose={() => setQuick(false)} />}
       {screenMenu && preview.tab && createPortal(<ContextMenu x={screenMenu.x} y={screenMenu.y} label="Preview screen" onClose={() => setScreenMenu(null)} items={[...SCREENS.map((sc) => ({ label: sc.width ? `${sc.name} · ${sc.width}` : sc.name, checked: (preview.tab?.emulation?.width ?? null) === sc.width, run: () => preview.screen({ width: sc.width }) })), { label: "The page's own colours", separated: true, checked: !preview.tab.emulation?.colorScheme, run: () => preview.screen({ colorScheme: null }) }, { label: 'Light', checked: preview.tab.emulation?.colorScheme === 'light', run: () => preview.screen({ colorScheme: 'light' }) }, { label: 'Dark', checked: preview.tab.emulation?.colorScheme === 'dark', run: () => preview.screen({ colorScheme: 'dark' }) }]} />, document.body)}
@@ -893,7 +1041,7 @@ function useGitBase(code: CodeState): string | undefined {
 }
 
 /** The second editor: its file's name, Open file…, Save and Close, then the file itself. */
-function SidePane({ side, lsp, base, bar, setBar, onQuick, onShowProblems, runner, onFix }: { side: SideFile; lsp: LanguageState; base: string | undefined; bar: BarMode | null; setBar: (bar: BarMode | null) => void; onQuick: () => void; onShowProblems: () => void; runner: ComponentProps<typeof CodeText>['runner']; onFix?: (problem: CodeProblem) => void }) {
+function SidePane({ side, lsp, base, bar, setBar, onQuick, onShowProblems, runner, onFix, debug }: { debug: ComponentProps<typeof CodeText>['debug']; side: SideFile; lsp: LanguageState; base: string | undefined; bar: BarMode | null; setBar: (bar: BarMode | null) => void; onQuick: () => void; onShowProblems: () => void; runner: ComponentProps<typeof CodeText>['runner']; onFix?: (problem: CodeProblem) => void }) {
   const state = side.state;
   if (!state) return null;
   const file = state.open;
@@ -923,7 +1071,7 @@ function SidePane({ side, lsp, base, bar, setBar, onQuick, onShowProblems, runne
       {file === null ? null : file.text === null ? (
         <p className="note-empty">This file is {file.why ?? 'not shown'}.</p>
       ) : (
-        <CodeText code={state} lang={langOf(file.path)} bar={bar} setBar={setBar} lsp={lsp} onShowProblems={onShowProblems} runner={runner} {...(onFix ? { onFix } : {})} {...(base !== undefined ? { base } : {})} />
+        <CodeText code={state} lang={langOf(file.path)} bar={bar} setBar={setBar} lsp={lsp} onShowProblems={onShowProblems} runner={runner} debug={debug} {...(onFix ? { onFix } : {})} {...(base !== undefined ? { base } : {})} />
       )}
     </div>
   );
@@ -986,6 +1134,105 @@ function PreviewNotice({ code, lsp, preview, onAsk, onDraft }: { code: CodeState
     );
   }
   return null;
+}
+
+/**
+ * Search (left dock, Ctrl+Shift+F): the project's files searched as you type, with Match case, Whole word and a
+ * pattern, only in paths holding "files to include"; each result goes to its place. Replace all asks once.
+ */
+function SearchPanel({ code, onGo, focus }: { code: CodeState; onGo: (path: string, line: number, character: number) => void; focus: number }) {
+  const [q, setQ] = useState<CodeSearchQuery>({ query: '' });
+  const [replacing, setReplacing] = useState(false);
+  const [replacement, setReplacement] = useState('');
+  const [found, setFound] = useState<CodeSearchResult | null>(null);
+  const [problem, setProblem] = useState('');
+  const [confirm, setConfirm] = useState(false);
+  const [closed, setClosed] = useState<ReadonlySet<string>>(new Set());
+  const box = useRef<HTMLInputElement>(null);
+  const project = code.project;
+  // Ctrl+Shift+F again: the box takes the keyboard, its text chosen.
+  useEffect(() => { if (focus > 0) { box.current?.focus(); box.current?.select(); } }, [focus]);
+  const run = useCallback(async () => {
+    const api = window.mobius.code;
+    if (!project || !api?.search || !q.query) { setFound(null); setProblem(''); return; }
+    const got = await api.search(project, q).catch(() => null);
+    if (!got || isNotesFailure(got)) { setFound(null); setProblem(got?.message ?? 'The search did not run.'); return; }
+    setProblem(''); setFound(got);
+  }, [project, q]);
+  // Searched a moment after typing stops, and again when the project's files change.
+  useEffect(() => { const t = window.setTimeout(() => void run(), 250); return () => window.clearTimeout(t); }, [run, code.entries]);
+  const replaceAll = async () => {
+    setConfirm(false);
+    const api = window.mobius.code;
+    if (!project || !api?.replace || !found) return;
+    const files = found.files.map((f) => f.path).filter((p) => !closed.has(p));
+    const done = await api.replace(project, q, replacement, files).catch(() => null);
+    if (!done || isNotesFailure(done)) { setProblem(done?.message ?? 'Nothing was replaced.'); return; }
+    code.setMessage(`Replaced ${done.count} in ${done.files.length} file${done.files.length === 1 ? '' : 's'}.`);
+    await code.reload();
+    void run();
+  };
+  const toggle = (key: 'caseSensitive' | 'wholeWord' | 'regex') => setQ((was) => ({ ...was, [key]: !was[key] }));
+  const shownFiles = found?.files.filter((f) => !closed.has(f.path)) ?? [];
+  const shownCount = shownFiles.reduce((n, f) => n + f.matches.length, 0);
+  return (
+    <section className="code-search" aria-label="Search">
+      <div className="code-search-row">
+        <button type="button" className="code-search-twist" aria-expanded={replacing} aria-label="Replace" title="Replace" onClick={() => setReplacing((r) => !r)}><svg viewBox="0 0 20 20" aria-hidden="true"><path d={replacing ? 'm6 8 4 4 4-4' : 'm8 6 4 4-4 4'} /></svg></button>
+        <div className="code-search-field">
+          <input ref={box} type="search" aria-label="Search the project" placeholder="Search" value={q.query} onChange={(e) => { setQ({ ...q, query: e.target.value }); setClosed(new Set()); }} onKeyDown={(e) => { if (e.key === 'Enter') void run(); if (e.key === 'Escape') setQ({ ...q, query: '' }); }} />
+          <span className="code-search-flags">
+            <button type="button" aria-pressed={!!q.caseSensitive} title="Match case" aria-label="Match case" onClick={() => toggle('caseSensitive')}>Aa</button>
+            <button type="button" aria-pressed={!!q.wholeWord} title="Whole word" aria-label="Whole word" onClick={() => toggle('wholeWord')}><u>ab</u></button>
+            <button type="button" aria-pressed={!!q.regex} title="Regular expression" aria-label="Regular expression" onClick={() => toggle('regex')}>.*</button>
+          </span>
+        </div>
+      </div>
+      {replacing && (
+        <div className="code-search-row code-search-replace">
+          <input type="text" aria-label="Replace with" placeholder="Replace" value={replacement} onChange={(e) => setReplacement(e.target.value)} />
+          <Button kind="quiet" disabled={!found || shownCount === 0} title="Replace every result shown" onClick={() => setConfirm(true)}>Replace all</Button>
+        </div>
+      )}
+      <input className="code-search-include" type="text" aria-label="Files to include" placeholder="Files to include, such as src/ or .ts" value={q.include ?? ''} onChange={(e) => setQ({ ...q, include: e.target.value })} />
+      {confirm && (
+        <div className="code-git-confirm" role="group" aria-label="Replace all?">
+          <span className="code-git-where">Replace {shownCount} in {shownFiles.length} file{shownFiles.length === 1 ? '' : 's'}?</span>
+          <button type="button" className="btn code-git-yes" autoFocus onClick={() => void replaceAll()}>Replace</button>
+          <button type="button" className="btn" onClick={() => setConfirm(false)}>Cancel</button>
+        </div>
+      )}
+      {problem && <p className="code-search-note" role="alert">{problem}</p>}
+      {found && <p className="code-search-note" role="status">{resultsLine({ ...found, files: shownFiles, count: shownCount })}</p>}
+      <ul className="code-search-results" aria-label="Results">
+        {shownFiles.map((f) => {
+          const name = f.path.split('/').pop() ?? f.path;
+          return (
+            <li key={f.path}>
+              <div className="code-search-file">
+                <span className="code-git-name">{name}</span>
+                <span className="code-git-where">{f.path.slice(0, f.path.length - name.length).replace(/\/$/, '')}</span>
+                <span className="code-search-count">{f.matches.length}</span>
+                <button type="button" className="code-search-dismiss" aria-label={`Leave out ${f.path}`} title="Leave this file out (of Replace all too)" onClick={() => setClosed((was) => new Set([...was, f.path]))}>×</button>
+              </div>
+              <ul>
+                {f.matches.map((m, i) => {
+                  const [before, hit, after] = matchParts(m.text, m.start, m.end);
+                  return (
+                    <li key={i}>
+                      <button type="button" className="list-row code-search-hit" aria-label={`${f.path} line ${m.line + 1}: ${m.text.trim()}`} onClick={() => onGo(f.path, m.line, m.start)}>
+                        <span className="code-search-text">{before}<mark>{hit}</mark>{after}</span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
 }
 
 /** History (bottom dock, beside Tests): the branch's commits, newest first; one opens to its message and files. */
@@ -1083,4 +1330,125 @@ export function CodeGlance({ tests, onDebug }: { tests: CodeTests; onDebug: () =
   const facts = testsGlance(tests.last, tests.command);
   if (!slot || !facts || tests.running) return null;
   return <AppGlance slot={slot} title="A test fails" facts={facts} action={{ label: 'Find the cause', run: onDebug }} />;
+}
+
+const Glyph = ({ d }: { d: string }) => <svg viewBox="0 0 20 20" aria-hidden="true"><path d={d} /></svg>;
+
+/** While a program is debugged: Continue (or Pause), Step over, Step into, Step out and Stop, with VS Code's keys. */
+function DebugBar({ debug }: { debug: DebugState }) {
+  const stopped = debug.stop !== null;
+  return (
+    <span className="code-debug-bar" role="toolbar" aria-label="Debugging">
+      {stopped
+        ? <button type="button" className="code-debug-tool" title="Continue (F5)" aria-label="Continue" onClick={() => debug.step('continue')}><Glyph d="M6 4.5v11l9-5.5z" /></button>
+        : <button type="button" className="code-debug-tool" title="Pause" aria-label="Pause" onClick={() => debug.step('pause')}><Glyph d="M7 5v10M13 5v10" /></button>}
+      <button type="button" className="code-debug-tool" disabled={!stopped} title="Step over (F10)" aria-label="Step over" onClick={() => debug.step('next')}><Glyph d="M3.5 10a6.5 6.5 0 0 1 13 0m0 0-2.5-2.5M16.5 10 14 12.5M10 15.5v.01" /></button>
+      <button type="button" className="code-debug-tool" disabled={!stopped} title="Step into (F11)" aria-label="Step into" onClick={() => debug.step('stepIn')}><Glyph d="M10 3v9m0 0-3-3m3 3 3-3M10 16v.01" /></button>
+      <button type="button" className="code-debug-tool" disabled={!stopped} title="Step out (Shift+F11)" aria-label="Step out" onClick={() => debug.step('stepOut')}><Glyph d="M10 12V3m0 0L7 6m3-3 3 3M10 16v.01" /></button>
+      <button type="button" className="code-debug-tool code-debug-stop" title="Stop debugging (Shift+F5)" aria-label="Stop debugging" onClick={debug.end}><Glyph d="M5.5 5.5h9v9h-9z" /></button>
+    </span>
+  );
+}
+
+/** A variable of the stopped program; one that holds more opens to it. */
+function VariableRow({ v, depth, expand }: { v: CodeDebugVariable; depth: number; expand: (ref: number) => Promise<CodeDebugVariable[]> }) {
+  const [open, setOpen] = useState(false);
+  const [inner, setInner] = useState<CodeDebugVariable[] | null>(null);
+  const toggle = async () => {
+    if (v.ref <= 0) return;
+    if (!open && inner === null) setInner(await expand(v.ref));
+    setOpen((o) => !o);
+  };
+  return (
+    <li>
+      <button type="button" className="code-debug-var" style={{ paddingLeft: `calc(${depth * 12}px + var(--sp-1))` }} aria-expanded={v.ref > 0 ? open : undefined} title={v.type ? `${v.name}: ${v.type}` : v.name} onClick={() => void toggle()}>
+        <span className="code-debug-twist">{v.ref > 0 && <Glyph d={open ? 'm6 8 4 4 4-4' : 'm8 6 4 4-4 4'} />}</span>
+        <span className="code-debug-name">{v.name}</span>
+        <span className="code-debug-value">{v.value}</span>
+      </button>
+      {open && inner && <ul>{inner.map((c, i) => <VariableRow key={`${c.name}-${i}`} v={c} depth={depth + 1} expand={expand} />)}</ul>}
+    </li>
+  );
+}
+
+/** A scope (Locals, Globals…): the first comes open. */
+function ScopeRow({ scope, expand }: { scope: CodeDebugScope; expand: (ref: number) => Promise<CodeDebugVariable[]> }) {
+  const [open, setOpen] = useState(scope.variables !== undefined);
+  const [vars, setVars] = useState<CodeDebugVariable[] | null>(scope.variables ?? null);
+  const toggle = async () => {
+    if (!open && vars === null) setVars(await expand(scope.ref));
+    setOpen((o) => !o);
+  };
+  return (
+    <li>
+      <button type="button" className="code-debug-scope" aria-expanded={open} onClick={() => void toggle()}>
+        <span className="code-debug-twist"><Glyph d={open ? 'm6 8 4 4 4-4' : 'm8 6 4 4-4 4'} /></span>{scope.name}
+      </button>
+      {open && vars && (vars.length === 0 ? <p className="code-debug-note">Nothing here</p> : <ul>{vars.map((v, i) => <VariableRow key={`${v.name}-${i}`} v={v} depth={1} expand={expand} />)}</ul>)}
+    </li>
+  );
+}
+
+/** The Debug panel: how the program is, its variables, its call stack, and every breakpoint. */
+function DebugPanel({ debug, code, onStart, onGo }: { debug: DebugState; code: CodeState; onStart: (path: string) => void; onGo: (path: string, line: number) => void }) {
+  const open = code.open?.path;
+  const all = [...debug.breakpoints].flatMap(([path, lines]) => lines.map((line) => ({ path, line })));
+  return (
+    <section className="code-debug" aria-label="Debug">
+      <div className="code-debug-head">
+        {debug.running ? !open && <DebugBar debug={debug} /> : <Button kind="quiet" disabled={!open || !canDebug(open) || debug.starting} title={open && canDebug(open) ? `Debug ${open} (F5)` : 'Open a Python, Rust, C or C++ file to debug it'} onClick={() => open && onStart(open)}>{debug.starting ? 'Starting…' : 'Start debugging'}</Button>}
+      </div>
+      {debug.message && <p className="code-debug-note" role="alert">{debug.message}</p>}
+      <p className="code-debug-note" role="status">{debug.running ? (debug.stop ? stopReason(debug.stop) : 'Running…') : debug.message ? '' : 'Click a line number to set a breakpoint (or F9), then start (F5). Python uses debugpy; Rust, C and C++ use lldb-dap or gdb, from this computer.'}</p>
+      {debug.stop && (
+        <>
+          <h3 className="code-debug-title">Variables</h3>
+          <ul className="code-debug-tree" aria-label="Variables" key={`${debug.stops}-${debug.frame}`}>
+            {debug.scopes.map((s, i) => <ScopeRow key={`${s.name}-${i}`} scope={s} expand={debug.expand} />)}
+          </ul>
+          <h3 className="code-debug-title">Call stack</h3>
+          <ul className="code-debug-list" aria-label="Call stack">
+            {debug.stop.frames.map((f, i) => (
+              <li key={`${f.id}-${i}`}>
+                <button type="button" className="list-row code-debug-frame" aria-current={i === debug.frame || undefined} onClick={() => { debug.selectFrame(i); if (f.path) onGo(f.path, f.line - 1); }}>
+                  <span className="code-debug-name">{f.name}</span>
+                  <span className="code-git-where">{f.path ? `${f.path.split('/').pop()}:${f.line}` : 'not in the project'}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      <h3 className="code-debug-title">Breakpoints</h3>
+      {all.length === 0 ? <p className="code-debug-note">None yet</p> : (
+        <ul className="code-debug-list" aria-label="Breakpoints">
+          {all.map(({ path, line }) => (
+            <li key={`${path}:${line}`} className="code-debug-break">
+              <button type="button" className="list-row" onClick={() => onGo(path, line)}>
+                <span className="code-debug-dot" aria-hidden="true" />
+                <span className="code-debug-name">{path.split('/').pop()}</span>
+                <span className="code-git-where">line {line + 1}</span>
+              </button>
+              <button type="button" className="code-search-dismiss" aria-label={`Clear the breakpoint at ${path} line ${line + 1}`} title="Clear" onClick={() => debug.toggle(path, line)}>×</button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+/** The Debug console: what the program printed, and expressions asked of it while it is stopped. */
+function DebugConsole({ debug }: { debug: DebugState }) {
+  const [text, setText] = useState('');
+  const out = useRef<HTMLPreElement>(null);
+  useEffect(() => { const el = out.current; if (el) el.scrollTop = el.scrollHeight; }, [debug.console]);
+  return (
+    <section className="code-debug-console code-panel" aria-label="Debug console">
+      <pre ref={out} className="code-tests-output" aria-label="Program output">
+        {debug.console.length === 0 ? <span className="code-debug-note">What the program prints shows here.</span> : debug.console.map((l, i) => <span key={i} className={`code-debug-${l.kind}`}>{l.kind === 'ask' ? `› ${l.text}\n` : l.kind === 'answer' ? `${l.text}\n` : l.text}</span>)}
+      </pre>
+      <input type="text" className="code-debug-input" aria-label="Evaluate an expression" placeholder={debug.stop ? 'An expression to evaluate where the program stopped' : 'Evaluate while the program is stopped'} disabled={!debug.stop} value={text} spellCheck={false} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && text.trim()) { void debug.evaluate(text); setText(''); } }} />
+    </section>
+  );
 }

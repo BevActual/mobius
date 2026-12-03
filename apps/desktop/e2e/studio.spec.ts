@@ -112,7 +112,7 @@ test('a song is tracks of notes: added by clicking, with tracks to add, mute and
 
   await addTrack('Drums');
   await expect.poll(() => saved().tracks.map((t) => t.instrument)).toEqual(['piano', 'drums']);
-  await expect(shell().getByRole('grid', { name: 'Notes of Drums' }).getByRole('rowheader')).toHaveText(['Open hat', 'Closed hat', 'Tom', 'Clap', 'Snare', 'Kick']);
+  await expect(shell().getByRole('grid', { name: 'Notes of Drums' }).getByRole('rowheader')).toHaveText(['Open hat', 'Tom', 'Closed hat', 'Clap', 'Snare', 'Kick']);
   await tracks().getByRole('button', { name: 'Mute Keys' }).click();
   await expect.poll(() => (saved().tracks[0] as { muted?: boolean }).muted).toBe(true);
   await shell().getByRole('spinbutton', { name: 'Tempo' }).fill('96');
@@ -287,7 +287,8 @@ test('the demo ask: a bass line and a warmer pad come in while the song plays, a
   await expect.poll(() => saved().tracks[2]?.notes[0]?.pitch).toBe(33);
   await expect(shell().getByRole('button', { name: 'Pause' })).toBeVisible();
   await change.getByRole('button', { name: 'Keep' }).click();
-  await expect(tracks().getByRole('listitem', { name: 'Bass' }).getByRole('button', { name: 'Bass, bars 1 to 4' })).not.toHaveAttribute('data-proposed', 'true');
+  // Keep re-reads the turn's changes, which waits on the same checkpoints as the review bar above: 30 s, as for that bar.
+  await expect(tracks().getByRole('listitem', { name: 'Bass' }).getByRole('button', { name: 'Bass, bars 1 to 4' })).not.toHaveAttribute('data-proposed', 'true', { timeout: 30_000 });
 });
 
 test('a track is panned and a drum kit is tuned in its devices, kept in the song', async () => {
@@ -1073,12 +1074,43 @@ test('a drum kit has a pad per drum with its own settings, and its notes can be 
   await tune.focus();
   await shell().keyboard.press('ArrowRight');
   await expect.poll(() => (saved().tracks[0] as { pads?: Record<string, { tune: number }> }).pads?.['38']?.tune).toBe(1);
+  // Sixteen pads, four by four with the kick at the bottom left: a crash given a longer ring gets its own step row.
+  const grid = device.getByRole('group', { name: 'Drum pads' });
+  await expect(grid.getByRole('button')).toHaveCount(16);
+  await expect(grid.getByRole('button').nth(12)).toHaveAccessibleName('Kick');
+  await grid.getByRole('button', { name: 'Crash', exact: true }).click();
+  await device.getByRole('group', { name: 'Crash settings' }).getByRole('slider', { name: 'Decay' }).focus();
+  await shell().keyboard.press('ArrowRight');
+  await expect.poll(() => (saved().tracks[0] as { pads?: Record<string, { decay: number }> }).pads?.['49']?.decay).toBeGreaterThan(1);
   // In the notes, Steps shows a bar of the drums as steps: a click switches one on, as a sixteenth note.
   await shell().getByRole('radiogroup', { name: 'Show' }).getByRole('radio', { name: 'Notes' }).click();
   await shell().getByRole('radiogroup', { name: 'View' }).getByRole('radio', { name: 'Steps' }).click();
   await expect(shell().getByRole('group', { name: 'Kick' }).getByRole('button', { name: /^Kick, step 1, velocity/ })).toBeVisible();
   await shell().getByRole('group', { name: 'Snare' }).getByRole('button', { name: 'Snare, step 5', exact: true }).click();
   await expect.poll(() => saved().tracks[0]!.notes.find((n) => n.pitch === 38)).toMatchObject({ start: 1, length: 0.25 });
+  await shell().getByRole('group', { name: 'Crash' }).getByRole('button', { name: 'Crash, step 1', exact: true }).click();
+  await expect.poll(() => saved().tracks[0]!.notes.find((n) => n.pitch === 49)).toMatchObject({ start: 0, length: 0.25 });
+});
+
+test('a pad has effects of its own, before the track’s (Live 12, 25.6)', async () => {
+  fs.writeFileSync(file(), JSON.stringify({ ...SONG, tracks: [{ id: 't1', name: 'Drums', instrument: 'drums', volume: 0.8, notes: [{ pitch: 38, start: 1, length: 0.25, velocity: 0.8 }] }] }));
+  await start([], 'Drums');
+  const device = await openDevice('Drums');
+  type Pads = Record<string, { fx?: { id: string; kind: string; time?: number }[] }>;
+  const pads = () => (saved().tracks[0] as { pads?: Pads }).pads ?? {};
+  await device.getByRole('group', { name: 'Drum pads' }).getByRole('button', { name: 'Snare', exact: true }).click();
+  await shell().getByRole('button', { name: 'Add effect to Snare' }).click();
+  await shell().getByRole('menuitem', { name: /^Delay/ }).click();
+  await expect.poll(() => pads()['38']?.fx?.map((e) => e.kind)).toEqual(['delay']);
+  const chain = shell().getByRole('region', { name: 'Snare pad effects' });
+  await expect(chain.getByRole('slider').first()).toBeVisible();
+  // Another pad has none; the snare's stay its own.
+  await device.getByRole('group', { name: 'Drum pads' }).getByRole('button', { name: 'Kick', exact: true }).click();
+  await expect(shell().getByRole('region', { name: 'Kick pad effects' }).getByRole('slider')).toHaveCount(0);
+  await device.getByRole('group', { name: 'Drum pads' }).getByRole('button', { name: 'Snare', exact: true }).click();
+  await chain.getByRole('button', { name: 'Remove Delay', exact: true }).focus();
+  await shell().keyboard.press('Enter');
+  await expect.poll(() => pads()['38']?.fx).toBeUndefined();
 });
 
 test('a pad plays a Drum Synth in place of its kit drum, and pads in a choke group silence each other (Live 12, 33.1 and 25.6)', async () => {
