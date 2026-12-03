@@ -3,6 +3,7 @@ import { isNotesFailure, type NotesFailure, type PaintDoc, type PaintInfo } from
 import { MAX_LAYERS, blendFromFile, blendToFile, freshLayerName } from './paint-doc';
 import type { Selection } from './paint-select';
 import { drawText, readTextSpec, type TextSpec } from './paint-text';
+import { adjustPixels, plainAdjust, readAdjust, type AdjustSpec } from './paint-adjust';
 
 /** A canvas `w` × `h` with `spec`'s words drawn on it. */
 export function textCanvas(spec: TextSpec, w: number, h: number): HTMLCanvasElement {
@@ -18,6 +19,10 @@ export interface PaintLayer {
   mask?: HTMLCanvasElement | null; maskOff?: boolean;
   /** A text layer's words and style: its pixels are drawn from them, so it is changed by editing them. */
   text?: TextSpec | null;
+  /** An adjustment layer's settings: it changes the picture below it and has no pixels of its own. */
+  adjust?: AdjustSpec | null;
+  /** Clipped to the layer below it: it shows only where that layer has pixels. */
+  clip?: boolean;
 }
 export interface OpenPicture { name: string; width: number; height: number; /** When the file was read or last written: a file changed since is not written over. */ base: number | null }
 interface Step { label: string; undo: () => void; redo: () => void }
@@ -48,19 +53,73 @@ export function masked(l: PaintLayer, pixels: HTMLCanvasElement): HTMLCanvasElem
   return out;
 }
 
-/** The layers drawn together (top first in `layers`), as the picture shows; `swap` draws one layer differently. */
-export function composite(layers: readonly PaintLayer[], w: number, h: number, into?: HTMLCanvasElement, swap?: { id: string; draw: (g: CanvasRenderingContext2D, layer: PaintLayer) => void }): HTMLCanvasElement {
+const copyOf = (c: HTMLCanvasElement) => { const o = blankCanvas(c.width, c.height); o.getContext('2d')!.drawImage(c, 0, 0); return o; };
+
+/** What an adjustment layer last made of the picture below it, so it isn't worked out again each frame. */
+const adjusted = new WeakMap<PaintLayer, { stamp: number; below: readonly PaintLayer[]; canvas: HTMLCanvasElement }>();
+
+/** `below` (the picture so far) through adjustment layer `l`'s settings; kept while `stamp` and the layers below hold. */
+function adjustedOf(l: PaintLayer, below: HTMLCanvasElement, under: readonly PaintLayer[], stamp: number | undefined, swapped: boolean): HTMLCanvasElement {
+  const kept = adjusted.get(l);
+  if (stamp !== undefined && !swapped && kept && kept.stamp === stamp && kept.canvas.width === below.width && kept.canvas.height === below.height
+    && kept.below.length === under.length && kept.below.every((x, i) => x === under[i])) return kept.canvas;
+  const c = copyOf(below);
+  const g = c.getContext('2d', { willReadFrequently: true })!;
+  const img = g.getImageData(0, 0, c.width, c.height);
+  adjustPixels(img.data, l.adjust!);
+  g.putImageData(img, 0, 0);
+  if (stamp !== undefined && !swapped) adjusted.set(l, { stamp, below: under, canvas: c });
+  return c;
+}
+
+/**
+ * The layers drawn together (top first in `layers`), as the picture shows; `swap` draws one layer differently.
+ * `stamp` is the pixels' version (usePaint's `version`): with it, adjustment layers keep their work between frames.
+ */
+export function composite(layers: readonly PaintLayer[], w: number, h: number, into?: HTMLCanvasElement, swap?: { id: string; draw: (g: CanvasRenderingContext2D, layer: PaintLayer) => void; asLayer?: (layer: PaintLayer) => PaintLayer | null }, stamp?: number): HTMLCanvasElement {
   const out = into ?? blankCanvas(w, h);
   const g = out.getContext('2d')!;
   g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
   g.clearRect(0, 0, w, h);
+  // The layer a clipped layer shows through: its visibility, and what of it is there (null: all of it), worked out
+  // only when a clipped layer needs it.
+  let base: { layer: PaintLayer; alpha?: HTMLCanvasElement | null } | null = null;
+  const alphaOf = (b: { layer: PaintLayer; alpha?: HTMLCanvasElement | null }) =>
+    b.alpha !== undefined ? b.alpha : (b.alpha = b.layer.adjust ? (b.layer.mask && !b.layer.maskOff ? b.layer.mask : null) : masked(b.layer, b.layer.canvas));
+  let swapBelow = false;
   for (let i = layers.length - 1; i >= 0; i--) {
-    const l = layers[i]!;
-    if (!l.visible) continue;
-    if (swap?.id === l.id) { swap.draw(g, l); continue; }
-    g.globalAlpha = l.opacity;
-    g.globalCompositeOperation = l.blend;
-    g.drawImage(masked(l, l.canvas), 0, 0);
+    const at = layers[i]!;
+    // `swap` may give the layer as it is for now (a mask being painted), drawn as any layer is.
+    const stand = swap?.id === at.id ? swap.asLayer?.(at) ?? null : null;
+    const l = stand ?? at;
+    const clipped = !!l.clip && base !== null;
+    if (!clipped) base = { layer: l };
+    if (!l.visible || (clipped && !base!.layer.visible)) continue;
+    const clipAlpha = clipped ? alphaOf(base!) : null;
+    const before = clipAlpha ? copyOf(out) : null;
+    if (swap?.id === l.id && !stand) swap.draw(g, l);
+    else if (l.adjust) {
+      // Everything below, adjusted, laid over itself through the layer's opacity and mask (its alpha unchanged).
+      g.globalAlpha = l.opacity;
+      g.globalCompositeOperation = 'source-atop';
+      g.drawImage(masked(l, adjustedOf(at, out, layers.slice(i + 1), stamp, swapBelow)), 0, 0);
+    } else {
+      g.globalAlpha = l.opacity;
+      g.globalCompositeOperation = l.blend;
+      g.drawImage(masked(l, l.canvas), 0, 0);
+    }
+    if (before && clipAlpha) {
+      // Clipped: the change stays where the base layer is; outside it, the picture as it was.
+      const inside = copyOf(out);
+      const ig = inside.getContext('2d')!;
+      ig.globalCompositeOperation = 'destination-in'; ig.drawImage(clipAlpha, 0, 0);
+      const bg = before.getContext('2d')!;
+      bg.globalCompositeOperation = 'destination-out'; bg.drawImage(clipAlpha, 0, 0);
+      g.globalAlpha = 1; g.globalCompositeOperation = 'copy'; g.drawImage(before, 0, 0);
+      g.globalCompositeOperation = 'lighter'; g.drawImage(inside, 0, 0);
+    }
+    // Whatever is above a layer being changed now can't use what it worked out before.
+    if (swap?.id === at.id) swapBelow = true;
   }
   g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
   return out;
@@ -125,7 +184,7 @@ export function usePaint(active = true) {
       width: pic.width, height: pic.height, merged: pngOf(merged), thumbnail: pngOf(thumb),
       layers: ls.map((l) => {
         const png = (c: HTMLCanvasElement) => { let d = kept.current.get(c); if (!d) { d = pngOf(c); kept.current.set(c, d); } return d; };
-        return { name: l.name, x: 0, y: 0, opacity: l.opacity, visible: l.visible, locked: l.locked, blend: blendToFile(l.blend), data: png(l.canvas), ...(l.mask ? { mask: png(l.mask), maskOff: !!l.maskOff } : {}), ...(l.text ? { text: JSON.stringify(l.text) } : {}) };
+        return { name: l.name, x: 0, y: 0, opacity: l.opacity, visible: l.visible, locked: l.locked, blend: blendToFile(l.blend), data: png(l.canvas), ...(l.mask ? { mask: png(l.mask), maskOff: !!l.maskOff } : {}), ...(l.text ? { text: JSON.stringify(l.text) } : {}), ...(l.adjust ? { adjust: JSON.stringify(l.adjust) } : {}), ...(l.clip ? { clip: true } : {}) };
       }),
     };
     const done = await api.save(pic.name, doc, pic.base).catch((e: Error): NotesFailure => ({ ok: false, message: e.message }));
@@ -177,7 +236,8 @@ export function usePaint(active = true) {
         if (mimg) { mask = blankCanvas(got.width, got.height); mask.getContext('2d')!.drawImage(mimg, 0, 0); }
       }
       const text = l.text ? readTextSpec(l.text) : null;
-      ls.push({ id: newId(), name: l.name, canvas, ...(text ? { text } : {}), opacity: l.opacity, visible: l.visible, locked: !!l.locked, blend: blendFromFile(l.blend), ...(mask ? { mask, maskOff: !!l.maskOff } : {}) });
+      const adjust = l.adjust ? readAdjust(l.adjust) : null;
+      ls.push({ id: newId(), name: l.name, canvas, ...(text ? { text } : {}), ...(adjust ? { adjust } : {}), ...(l.clip ? { clip: true } : {}), opacity: l.opacity, visible: l.visible, locked: !!l.locked, blend: blendFromFile(l.blend), ...(mask ? { mask, maskOff: !!l.maskOff } : {}) });
     }
     if (ls.length === 0) ls.push({ id: newId(), name: 'Layer 1', canvas: blankCanvas(got.width, got.height), opacity: 1, visible: true, locked: false, blend: 'source-over' });
     start({ name: got.name, width: got.width, height: got.height, base: got.modified }, ls, ls[0]!.id);
@@ -302,7 +362,7 @@ export function usePaint(active = true) {
   }, [layers, changeLayers]);
   /** Changes a layer's name, opacity, visibility, lock or blend; a run of the same change (a slider dragged) is one step. */
   const lastProp = useRef<{ key: string; at: number } | null>(null);
-  const setLayer = useCallback((id: string, change: Partial<Pick<PaintLayer, 'name' | 'opacity' | 'visible' | 'locked' | 'blend' | 'maskOff'>>) => {
+  const setLayer = useCallback((id: string, change: Partial<Pick<PaintLayer, 'name' | 'opacity' | 'visible' | 'locked' | 'blend' | 'maskOff' | 'adjust' | 'clip'>>) => {
     const next = layers.map((l) => (l.id === id ? { ...l, ...change } : l));
     const key = `${id}:${Object.keys(change).join(',')}`;
     const now = Date.now();
@@ -344,6 +404,21 @@ export function usePaint(active = true) {
     changeLayers('Turn text into pixels', layers.map((l) => (l.id === id ? { ...l, text: null } : l)));
   }, [layers, changeLayers]);
 
+  /**
+   * A new adjustment layer above the marked one, its settings plain. It comes with a mask (from `from`, the selection,
+   * when there is one), so where it applies is painted as on any mask.
+   */
+  const addAdjustLayer = useCallback((from?: HTMLCanvasElement | null) => {
+    if (!open || layers.length >= MAX_LAYERS) return null;
+    const mask = blankCanvas(open.width, open.height);
+    const mg = mask.getContext('2d')!;
+    if (from) mg.drawImage(from, 0, 0); else mg.fillRect(0, 0, open.width, open.height);
+    const made: PaintLayer = { id: newId(), name: freshLayerName(layers.map((l) => l.name), 'Adjustment'), canvas: blankCanvas(open.width, open.height), opacity: 1, visible: true, locked: false, blend: 'source-over', adjust: plainAdjust(), mask, maskOff: false };
+    const at = Math.max(0, layers.findIndex((l) => l.id === current));
+    changeLayers('Add adjustment layer', [...layers.slice(0, at), made, ...layers.slice(at)], made.id);
+    return made.id;
+  }, [open, layers, current, changeLayers]);
+
   // Masks: each a step to undo, as the layer is put in again with or without it.
   const addMask = useCallback((id: string, from?: HTMLCanvasElement | null) => {
     const l = layers.find((x) => x.id === id);
@@ -383,7 +458,7 @@ export function usePaint(active = true) {
   }, [open, layers, record, setLayers]);
 
   return {
-    addTextLayer, setTextLayer, rasterize,
+    addTextLayer, setTextLayer, rasterize, addAdjustLayer,
     selection, setSelection, editMask, setEditMask, addMask, deleteMask, resizePicture,
     available: api !== undefined, list, refresh, open, layers, current, setCurrent, version, touched, message, setMessage, saved, save,
     openPicture, create, rename, remove, exportPicture,

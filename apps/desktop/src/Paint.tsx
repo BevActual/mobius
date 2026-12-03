@@ -13,6 +13,7 @@ import { loadBrush, stampDabs, widthAt, type LoadedBrush } from './paint-brush';
 import { BrushPicker, ColorPicker } from './PaintPickers';
 import { FONTS, LINE_HEIGHT, TEXT_SIZES, fontOf, textBox, type TextAlign, type TextSpec } from './paint-text';
 import { alphaBounds, applyPlacement, clipTo, combine, cornersOf, degrees, dragHandle, floodMask, insidePolygon, isUnmoved, maskFrom, modeOf, placedBounds, placementOf, selectAll, selectionOf, shapeMask, turnTo, type Box, type Placement, type SelectMode, type SelectShape, type Selection } from './paint-select';
+import { ADJUST_SLIDERS, isPlainAdjust, plainAdjust } from './paint-adjust';
 import { blankCanvas, composite, masked, textCanvas, type PaintLayer, type PaintState } from './usePaint';
 import { onCommand } from './commands';
 import './paint.css';
@@ -78,6 +79,7 @@ const outlineOf = (sel: Selection): Path2D => {
 };
 const Icon = ({ d }: { d: string }) => <svg viewBox="0 0 20 20" aria-hidden="true"><path d={d} /></svg>;
 const PLUS = 'M10 4v12M4 10h12';
+const ADJUST = 'M10 3.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM10 3.5v13M10 6.5h4.8M10 10h6.5M10 13.5h4.8';
 const inField = (t: EventTarget | null) => t instanceof HTMLElement && (['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName) || t.isContentEditable);
 
 /** The brush in hand: its preset and settings (changed from the preset's as the person likes), colour and recent colours. */
@@ -406,21 +408,24 @@ function PaintCanvas({ paint, onNew }: { paint: PaintState; onNew: () => void })
         fg.globalAlpha = l.opacity; fg.globalCompositeOperation = l.blend;
         fg.drawImage(masked(l, tmp), 0, 0);
       },
-    } : s ? {
-      id: s.layer.id,
-      draw: (fg, l) => {
-        // The layer (or its mask) with the stroke on it so far, joined as the layer joins.
-        const on = s.onMask && l.mask ? l.mask : l.canvas;
+    } : s ? (() => {
+      // The layer's pixels (or its mask) with the stroke on it so far.
+      const stroked = (on: HTMLCanvasElement) => {
         const tmp = blankCanvas(open.width, open.height);
         const tg = tmp.getContext('2d')!;
         tg.drawImage(on, 0, 0);
         tg.globalAlpha = s.alpha;
         tg.globalCompositeOperation = s.erase ? 'destination-out' : 'source-over';
         tg.drawImage('clone' in s && s.clone ? cloned(s.canvas, s.clone) : s.canvas, 0, 0);
-        fg.globalAlpha = l.opacity; fg.globalCompositeOperation = l.blend;
-        fg.drawImage(on === l.canvas ? masked(l, tmp) : masked({ ...l, mask: tmp, maskOff: false }, l.canvas), 0, 0);
-      },
-    } : undefined);
+        return tmp;
+      };
+      return {
+        id: s.layer.id,
+        // On a mask, the layer is joined as ever with the mask as it is so far (an adjustment layer too).
+        asLayer: s.onMask ? (l: PaintLayer) => (l.mask ? { ...l, mask: stroked(l.mask), maskOff: false } : null) : undefined,
+        draw: (fg: CanvasRenderingContext2D, l: PaintLayer) => { fg.globalAlpha = l.opacity; fg.globalCompositeOperation = l.blend; fg.drawImage(masked(l, stroked(l.canvas)), 0, 0); },
+      };
+    })() : undefined, paint.version);
     const w = open.width * v.zoom, h = open.height * v.zoom;
     // See-through parts show a checkerboard, as every paint app does.
     g.save();
@@ -504,7 +509,7 @@ function PaintCanvas({ paint, onNew }: { paint: PaintState; onNew: () => void })
       g.strokeStyle = 'rgba(0,0,0,0.55)'; g.beginPath(); g.arc(p.x, p.y, r + 0.5, 0, Math.PI * 2); g.stroke();
       g.strokeStyle = 'rgba(255,255,255,0.9)'; g.beginPath(); g.arc(p.x, p.y, Math.max(0.5, r - 0.5), 0, Math.PI * 2); g.stroke();
     }
-  }, [box.w, box.h, open.width, open.height, paint.layers, shownTool, size, sel, lifting, typing]);
+  }, [box.w, box.h, open.width, open.height, paint.layers, paint.version, shownTool, size, sel, lifting, typing]);
   const frame = useRef(0);
   // The frame draws with the newest `draw`, so a change made since asking (new layers, say) isn't drawn over.
   const drawRef = useRef(draw);
@@ -543,6 +548,7 @@ function PaintCanvas({ paint, onNew }: { paint: PaintState; onNew: () => void })
   const usable = (l: PaintLayer | null): l is PaintLayer => {
     if (!l) return false;
     if (!l.visible || l.locked) { paint.setMessage(l.locked ? `${l.name} is locked.` : `${l.name} is hidden: show it to change it.`); return false; }
+    if (l.adjust && !l.mask) { paint.setMessage(`${l.name} is an adjustment layer: add a mask to paint where it applies.`); return false; }
     if (l.text && !(paint.editMask && l.mask)) { paint.setMessage(`${l.name} is text: edit it with the Text tool, or right-click it in Layers and choose Turn into pixels to paint on it.`); return false; }
     return true;
   };
@@ -592,7 +598,7 @@ function PaintCanvas({ paint, onNew }: { paint: PaintState; onNew: () => void })
     paint.recordPixels(target, r.x, r.y, before, after, pixels === target.canvas ? label : `${label} on mask`, pixels);
   };
   /** Whether painting goes on the marked layer's mask: then the brush hides the layer and the eraser shows it again. */
-  const onMask = !!(paint.editMask && layer?.mask);
+  const onMask = !!(layer?.mask && (paint.editMask || layer.adjust));
   const boxArea = (b: Box) => ({ x0: b.x, y0: b.y, x1: b.x + b.w, y1: b.y + b.h });
   const whole = () => ({ x0: 0, y0: 0, x1: open.width, y1: open.height });
 
@@ -861,6 +867,9 @@ function PaintCanvas({ paint, onNew }: { paint: PaintState; onNew: () => void })
   // The Select menu's commands, and the pixels in the selection.
   const W = open.width, H = open.height;
   const selectCmd = {
+    // Adjustment layers (with a mask from the selection, when there is one) and clipping.
+    adjust: () => { if (paint.addAdjustLayer(selRef.current?.mask)) select(null); },
+    clip: () => { if (layer && paint.layers.indexOf(layer) < paint.layers.length - 1) paint.setLayer(layer.id, { clip: !layer.clip }); },
     all: () => select(selectAll(W, H)),
     none: () => select(null),
     again: () => { if (lastSel.current) select(lastSel.current); },
@@ -954,6 +963,7 @@ function PaintCanvas({ paint, onNew }: { paint: PaintState; onNew: () => void })
       if (mod && e.shiftKey && k === 'd') { e.preventDefault(); c.again(); return; }
       if (mod && e.shiftKey && k === 'i') { e.preventDefault(); c.invert(); return; }
       if (mod && !e.shiftKey && k === 'j') { e.preventDefault(); c.copyToLayer(); return; }
+      if (mod && e.altKey && !e.shiftKey && k === 'g') { e.preventDefault(); c.clip(); return; }
       if (mod && !e.shiftKey && k === 't') { e.preventDefault(); c.transform(); return; }
       if (lift.current && e.key === 'Enter') { e.preventDefault(); liftRef.current.commitLift(); return; }
       if (e.key === 'Escape' && (lift.current || draft.current)) { e.preventDefault(); draft.current = null; liftRef.current.cancelLift(); return; }
@@ -1048,6 +1058,8 @@ function PaintCanvas({ paint, onNew }: { paint: PaintState; onNew: () => void })
         { label: 'Fill with colour', keys: 'Alt+Backspace', separated: true, run: selectCmd.fill },
         { label: 'Clear selection', keys: 'Delete', disabled: !sel, run: selectCmd.clear },
         { label: sel ? 'Layer via copy' : 'Duplicate layer', keys: 'Ctrl+J', run: selectCmd.copyToLayer },
+        { label: 'New adjustment layer', disabled: paint.layers.length >= MAX_LAYERS, run: selectCmd.adjust },
+        { label: layer?.clip ? 'Release clipping mask' : 'Clip to layer below', keys: 'Ctrl+Alt+G', disabled: !layer || paint.layers.indexOf(layer) >= paint.layers.length - 1, run: selectCmd.clip },
         { label: 'Crop to selection', separated: true, disabled: !sel, run: selectCmd.crop },
         { label: 'Canvas size…', run: () => setSizing('canvas') },
         { label: 'Image size…', run: () => setSizing('image') },
@@ -1108,6 +1120,7 @@ function LayersPanel({ paint }: { paint: PaintState }) {
     <div className="paint-layers">
       <div className="paint-layer-tools" role="toolbar" aria-label="Layer tools">
         <button type="button" className="strip-btn" aria-label="New layer" title="New layer (Ctrl+Shift+N)" disabled={paint.layers.length >= MAX_LAYERS} onClick={paint.addLayer}><Icon d={PLUS} /></button>
+        <button type="button" className="strip-btn" aria-label="New adjustment layer" title={paint.selection ? 'New adjustment layer, for the selection' : 'New adjustment layer'} disabled={paint.layers.length >= MAX_LAYERS} onClick={() => { if (paint.addAdjustLayer(paint.selection?.mask)) paint.setSelection(null); }}><Icon d={ADJUST} /></button>
         <button type="button" className="strip-btn" aria-label="Duplicate layer" title="Duplicate layer" disabled={!layer || paint.layers.length >= MAX_LAYERS} onClick={() => layer && paint.duplicateLayer(layer.id)}><Icon d="M7 7V4.5h8.5V13H13M4.5 7H13v8.5H4.5z" /></button>
         <button type="button" className="strip-btn" aria-label="Move layer up" title="Move layer up" disabled={at <= 0} onClick={() => layer && paint.moveLayer(layer.id, -1)}><Icon d="M10 15V5M6 9l4-4 4 4" /></button>
         <button type="button" className="strip-btn" aria-label="Move layer down" title="Move layer down" disabled={at < 0 || at >= paint.layers.length - 1} onClick={() => layer && paint.moveLayer(layer.id, 1)}><Icon d="M10 5v10M6 11l4 4 4-4" /></button>
@@ -1116,16 +1129,19 @@ function LayersPanel({ paint }: { paint: PaintState }) {
       </div>
       <ul className="paint-layer-list" role="listbox" aria-label="Layers">
         {paint.layers.map((l) => (
-          <li key={l.id} role="option" aria-selected={l.id === paint.current} className="paint-layer" data-hidden={!l.visible || undefined}
+          <li key={l.id} role="option" aria-selected={l.id === paint.current} className="paint-layer" data-hidden={!l.visible || undefined} data-clip={l.clip || undefined}
             onClick={() => { paint.setCurrent(l.id); paint.setEditMask(false); }} onDoubleClick={() => setRenaming(l.id)}
             onContextMenu={(e) => { e.preventDefault(); paint.setCurrent(l.id); setMenu({ id: l.id, x: e.clientX, y: e.clientY }); }}>
             <button type="button" className="paint-eye" aria-label={l.visible ? `Hide ${l.name}` : `Show ${l.name}`} aria-pressed={!l.visible} title={l.visible ? 'Hide' : 'Show'}
               onClick={(e) => { e.stopPropagation(); paint.setLayer(l.id, { visible: !l.visible }); }}>
               <Icon d={l.visible ? 'M2.5 10s2.8-5 7.5-5 7.5 5 7.5 5-2.8 5-7.5 5-7.5-5-7.5-5zM10 12.2a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4z' : 'M3.5 3.5l13 13M8 5.3c.6-.2 1.3-.3 2-.3 4.7 0 7.5 5 7.5 5s-.8 1.4-2.3 2.8M12.3 14.5c-.7.3-1.5.5-2.3.5-4.7 0-7.5-5-7.5-5s1-1.8 2.9-3.2'} />
             </button>
-            <LayerThumb layer={l} version={paint.version} width={paint.open!.width} height={paint.open!.height} target={!!l.mask && l.id === paint.current && !paint.editMask} />
+            {l.clip && <span className="paint-layer-clip" title="Clipped to the layer below"><Icon d="M5 5h6.5a2 2 0 0 1 2 2v8.5M10.5 12.5l3 3 3-3" /></span>}
+            {l.adjust
+              ? <span className="paint-layer-adjust" title="An adjustment layer: it changes the layers below"><Icon d={ADJUST} /></span>
+              : <LayerThumb layer={l} version={paint.version} width={paint.open!.width} height={paint.open!.height} target={!!l.mask && l.id === paint.current && !paint.editMask} />}
             {l.mask && (
-              <button type="button" className="paint-mask-thumb" aria-label={`Paint on ${l.name}'s mask`} aria-pressed={l.id === paint.current && paint.editMask} data-off={l.maskOff || undefined}
+              <button type="button" className="paint-mask-thumb" aria-label={`Paint on ${l.name}'s mask`} aria-pressed={l.id === paint.current && (paint.editMask || !!l.adjust)} data-off={l.maskOff || undefined}
                 title={l.maskOff ? 'Mask (turned off)' : 'Mask: the brush hides, the eraser shows'} onClick={(e) => { e.stopPropagation(); paint.setCurrent(l.id); paint.setEditMask(true); }}>
                 <LayerThumb layer={{ ...l, canvas: l.mask }} version={paint.version} width={paint.open!.width} height={paint.open!.height} mask />
               </button>
@@ -1139,8 +1155,16 @@ function LayersPanel({ paint }: { paint: PaintState }) {
       </ul>
       {layer && (
         <div className="paint-layer-props">
+          {layer.adjust && (
+            <div className="paint-adjust" role="group" aria-label="Adjustment">
+              {ADJUST_SLIDERS.map(({ key, label }) => (
+                <Slider key={key} label={label} min={-100} max={100} value={layer.adjust![key]} format={(v) => `${v > 0 ? '+' : ''}${Math.round(v)}`} reset={0}
+                  onChange={(v) => paint.setLayer(layer.id, { adjust: { ...layer.adjust!, [key]: Math.round(v) } })} />
+              ))}
+            </div>
+          )}
           <Slider label="Opacity" min={0} max={100} value={Math.round(layer.opacity * 100)} format={(v) => `${Math.round(v)}%`} onChange={(v) => paint.setLayer(layer.id, { opacity: v / 100 })} />
-          <Select label="Blend" value={layer.blend} choices={BLENDS.map((b) => ({ value: b.value, label: b.label }))} onChange={(v: GlobalCompositeOperation) => paint.setLayer(layer.id, { blend: v })} />
+          {!layer.adjust && <Select label="Blend" value={layer.blend} choices={BLENDS.map((b) => ({ value: b.value, label: b.label }))} onChange={(v: GlobalCompositeOperation) => paint.setLayer(layer.id, { blend: v })} />}
         </div>
       )}
       {menu && createPortal(
@@ -1150,8 +1174,11 @@ function LayersPanel({ paint }: { paint: PaintState }) {
           ...(() => {
             const l = paint.layers.find((x) => x.id === menu.id);
             if (!l) return [];
+            const below = paint.layers.indexOf(l) < paint.layers.length - 1;
             const text = l.text ? [{ label: 'Turn into pixels', separated: true, run: () => paint.rasterize(l.id) }] : [];
-            return [...text, ...(l.mask ? [
+            const adjust = l.adjust ? [{ label: 'Reset adjustment', separated: true, disabled: isPlainAdjust(l.adjust), run: () => paint.setLayer(l.id, { adjust: plainAdjust() }) }] : [];
+            const clip = [{ label: l.clip ? 'Release clipping mask' : 'Clip to layer below', keys: 'Ctrl+Alt+G', separated: true, disabled: !below, run: () => paint.setLayer(l.id, { clip: !l.clip }) }];
+            return [...text, ...adjust, ...clip, ...(l.mask ? [
               { label: l.maskOff ? 'Turn mask on' : 'Turn mask off', separated: true, run: () => paint.setLayer(l.id, { maskOff: !l.maskOff }) },
               { label: 'Apply mask', run: () => paint.deleteMask(l.id, true) },
               { label: 'Delete mask', run: () => paint.deleteMask(l.id, false) },
