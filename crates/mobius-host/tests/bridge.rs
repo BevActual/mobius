@@ -1452,6 +1452,23 @@ fn a_server_that_is_no_provider_is_offered_as_this_server() {
     assert_eq!(groups[0]["active"], true);
 }
 
+#[cfg(unix)]
+#[test]
+fn code_formats_with_the_projects_own_prettier_without_a_language_server() {
+    use std::os::unix::fs::PermissionsExt;
+    let (b, _core, _events, data) = bridge_in(tempfile::tempdir().unwrap());
+    call(&b, "code", "createProject", json!(["site"]));
+    // No formatter yet: nothing says one.
+    assert_eq!(call(&b, "code", "lspSync", json!(["site", "notes.md", "# Hi", false])).get("formatter"), None);
+    let bin = data.path().join("workspace/code/site").join("node_modules/.bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    std::fs::write(bin.join("prettier"), "#!/bin/sh\nsed 's/  */ /g'\n").unwrap();
+    std::fs::set_permissions(bin.join("prettier"), std::fs::Permissions::from_mode(0o755)).unwrap();
+    assert_eq!(call(&b, "code", "lspSync", json!(["site", "notes.md", "# Hi", false]))["formatter"], "Prettier");
+    let answer = call(&b, "code", "lspAsk", json!(["site", "notes.md", "format", 0, 0, "a\nb   c\nd\n"]));
+    assert_eq!(answer, json!({ "ok": true, "by": "Prettier", "edits": [{ "line": 1, "character": 0, "endLine": 2, "endCharacter": 0, "text": "b c\n" }] }));
+}
+
 #[test]
 fn code_projects_run_only_the_test_command_the_person_chose() {
     let (b, _core, events, _d) = bridge_in(tempfile::tempdir().unwrap());

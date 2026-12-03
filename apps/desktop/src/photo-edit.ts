@@ -86,7 +86,7 @@ export type CurvePoints = [number, number][];
 export type Curve = Partial<Record<Channel, CurvePoints>>;
 /** The most points one channel keeps, its ends included. */
 export const MAX_CURVE_POINTS = 16;
-export interface Adjustment { id: string; name: string; exposure: number; highlights: number; shadows: number; contrast: number; saturation: number; warmth: number; tint: number; vignette: number; texture: number; clarity: number; dehaze: number; sharpen: number; noise: number; colorNoise: number; grain: number; hidden: boolean; area: Area; mix?: Mix; curve?: Curve }
+export interface Adjustment { id: string; name: string; exposure: number; highlights: number; shadows: number; contrast: number; saturation: number; warmth: number; tint: number; vignette: number; texture: number; clarity: number; dehaze: number; sharpen: number; noise: number; colorNoise: number; grain: number; hidden: boolean; area: Area; mix?: Mix; curve?: Curve; grade?: Grade }
 export interface Crop { x: number; y: number; w: number; h: number }
 export interface Geometry { turns: 0 | 1 | 2 | 3; flip: boolean; straighten: number; crop: Crop }
 export interface Spot { x: number; y: number; r: number; sx: number; sy: number }
@@ -224,6 +224,66 @@ export function parseMix(v: unknown): Mix | undefined {
   }
   return Object.keys(out).length > 0 ? out : undefined;
 }
+/** Colour grading's three ranges of brightness, as Lightroom's Color Grading wheels are. */
+export const ZONES = ['shadows', 'midtones', 'highlights'] as const;
+export type Zone = (typeof ZONES)[number];
+export const ZONE_NAMES: Record<Zone, string> = { shadows: 'Shadows', midtones: 'Midtones', highlights: 'Highlights' };
+/** One range's colour: its hue (degrees, 0 red, 120 green, 240 blue) and how strongly it is tinted (0 to 100). */
+export interface ZoneTint { h: number; s: number }
+/** Colour grading: a tint for each range that has one, `balance` (-100 to 100, toward the shadows or the highlights:
+ *  where the ranges meet) and `blend` (0 to 100, how much they overlap; 50 when left out). */
+export interface Grade { shadows?: ZoneTint; midtones?: ZoneTint; highlights?: ZoneTint; balance?: number; blend?: number }
+
+/** Grading read from the edits file: ranges with no strength left out, and nothing at all when it changes nothing. */
+export function parseGrade(v: unknown): Grade | undefined {
+  const o = obj(v);
+  const out: Grade = {};
+  for (const z of ZONES) {
+    const x = obj(o[z]);
+    const t = { h: Math.round(((num(x.h, 0, -1e6, 1e6) % 360) + 360) % 360), s: num(x.s, 0, 0, 100) };
+    if (t.s > 0) out[z] = t;
+  }
+  if (!ZONES.some((z) => out[z])) return undefined;
+  const balance = num(o.balance, 0, -100, 100), blend = num(o.blend, 50, 0, 100);
+  if (balance !== 0) out.balance = balance;
+  if (blend !== 50) out.blend = blend;
+  return out;
+}
+
+/** How much of each range a brightness (0 to 1) is in, each 0 to 1. */
+export function zoneWeights(y: number, grade: Grade): Record<Zone, number> {
+  // Balance moves where the ranges meet; blend widens how far each reaches into the next.
+  const p = clamp(0.5 - (grade.balance ?? 0) / 250, 0.1, 0.9);
+  const reach = 0.15 + 0.35 * ((grade.blend ?? 50) / 100);
+  const shadows = 1 - smooth(Math.max(0, p - reach * 1.5), p + reach, y);
+  const highlights = smooth(p - reach, Math.min(1, p + reach * 1.5), y);
+  const midtones = Math.max(0, 1 - ((y - p) / (reach + 0.25)) ** 2);
+  return { shadows, midtones, highlights };
+}
+
+/** A pure colour's offset from grey at the same brightness, for hue `h` degrees: about -1 to 1 in each colour. */
+export function hueOffset(h: number): [number, number, number] {
+  const f = (n: number) => { const k = (n + h / 30) % 12; return 0.5 - 0.5 * Math.max(-1, Math.min(k - 3, 9 - k, 1)); };
+  const c = [f(0), f(8), f(4)];
+  const l = 0.2126 * c[0]! + 0.7152 * c[1]! + 0.0722 * c[2]!;
+  return [c[0]! - l, c[1]! - l, c[2]! - l];
+}
+
+/** One pixel (0 to 255 each) tinted by colour grading: each range adds its colour, keeping the pixel's brightness. */
+export function gradePixel(r: number, g: number, b: number, grade: Grade): [number, number, number] {
+  const y = clamp((0.2126 * r + 0.7152 * g + 0.0722 * b) / 255, 0, 1);
+  const w = zoneWeights(y, grade);
+  let dr = 0, dg = 0, db = 0;
+  for (const z of ZONES) {
+    const t = grade[z];
+    if (!t || w[z] <= 0) continue;
+    const [or, og, ob] = hueOffset(t.h);
+    const k = (t.s / 100) * w[z] * 90;
+    dr += or * k; dg += og * k; db += ob * k;
+  }
+  return [r + dr, g + dg, b + db];
+}
+
 /** A straight curve, which changes nothing. */
 export const straightCurve = (): CurvePoints => [[0, 0], [1, 1]];
 const isStraight = (p: CurvePoints) => p.every(([x, y]) => Math.abs(x - y) < 1e-6);
@@ -289,7 +349,7 @@ export function curvePixel(r: number, g: number, b: number, curve: Curve): [numb
   return [r, g, b];
 }
 /** Whether an adjustment changes anything: an amount, a band of its colour mixer, or its curve. */
-export const adjusts = (a: Adjustment): boolean => AMOUNTS.some((k) => a[k] !== 0) || !!a.mix || !!a.curve;
+export const adjusts = (a: Adjustment): boolean => AMOUNTS.some((k) => a[k] !== 0) || !!a.mix || !!a.curve || !!a.grade;
 /** The adjustment with one band of its mixer set (a band put back to 0 is left out). */
 export function withBand(a: Adjustment, band: Band, shift: BandShift): Adjustment {
   const { mix: _old, ...rest } = a;
@@ -378,6 +438,7 @@ export function parseEdits(text: string | null): PhotoEdits {
       hidden: o.hidden === true,
       ...((m) => (m ? { mix: m } : {}))(parseMix(o.mix)),
       ...((c) => (c ? { curve: c } : {}))(parseCurve(o.curve)),
+      ...((v) => (v ? { grade: v } : {}))(parseGrade(o.grade)),
       area: { kind, at: num(a.at, 0.5, 0, 1), soft: num(a.soft, 0.1, 0, 1), cx: num(a.cx, 0.5, 0, 1), cy: num(a.cy, 0.5, 0, 1), rx: num(a.rx, 0.3, 0.01, 2), ry: num(a.ry, 0.3, 0.01, 2), strokes: kind === 'brush' ? parseStrokes(a.strokes) : [], grid: isFound(kind) ? parseGrid(a) : null, invert: kind !== 'all' && a.invert === true },
     };
   });
@@ -415,6 +476,7 @@ function lookFields(a: Adjustment): Record<string, unknown> {
   const out: Record<string, unknown> = { name: a.name };
   for (const k of AMOUNTS) if (a[k] !== 0) out[k] = a[k];
   if (a.mix) out.mix = Object.fromEntries(BANDS.filter((b) => a.mix![b]).map((b) => [b, Object.fromEntries(Object.entries(a.mix![b]!).filter(([, v]) => v !== 0))]));
+  if (a.grade) out.grade = a.grade;
   if (a.curve) out.curve = Object.fromEntries(CHANNELS.filter((c) => a.curve![c]).map((c) => [c, a.curve![c]]));
   return out;
 }
@@ -669,6 +731,8 @@ export function adjustPixel(r: number, g: number, b: number, a: Adjustment): [nu
   const l = 0.2126 * r + 0.7152 * g + 0.0722 * b;
   const s = 1 + a.saturation / 100;
   r = l + (r - l) * s; g = l + (g - l) * s; b = l + (b - l) * s;
+  // Colour grading: shadows, midtones and highlights each tinted their own colour.
+  if (a.grade) [r, g, b] = gradePixel(r, g, b, a.grade);
   // The colour mixer, one colour at a time.
   if (a.mix) [r, g, b] = mixPixel(clamp(r, 0, 255), clamp(g, 0, 255), clamp(b, 0, 255), a.mix);
   // The tone curve, last, as in Lightroom.

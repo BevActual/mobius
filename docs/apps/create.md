@@ -82,7 +82,9 @@ Your pictures, with edits you can always take back.
   [inspector](../getting-started/tour.md#the-inspector), open from the start. An adjustment can apply to all of the
   picture or to part of it: the subject or the sky, a line, an ellipse, or where you paint. **The subject** is found by
   a small model built into Mobius and **The sky** from the picture's colours, both on your computer; **Find again** looks
-  once more after cropping, and **Invert** applies an adjustment everywhere but its area (the background, say). **Curve** bends the tones (all three colours or one) by dragging points on a tone curve. **Color mixer** changes one colour at a time (its hue, saturation and luminance), such
+  once more after cropping, and **Invert** applies an adjustment everywhere but its area (the background, say). **Color grading** has a colour wheel each for the shadows, midtones and highlights (drag
+  the dot away from the middle for a stronger colour; double-click to take it away), with Balance and Blending for where
+  they meet. **Curve** bends the tones (all three colours or one) by dragging points on a tone curve. **Color mixer** changes one colour at a time (its hue, saturation and luminance), such
   as a deeper blue sky or softer greens. **Pick a neutral**, under Color, sets Warmth and Tint when you click something in the photo that should be grey or white. The warning button on the histogram (or **J**) shows clipping on the photo: red where highlights blow out (faint where only one or two colours do), blue where shadows go black. **Detail** has Texture (sharper or smoother fine detail), Clarity (more or less local contrast), Dehaze
   (takes haze away, or adds it), Sharpen (along edges only, so flat sky stays smooth), Noise (smooths speckle while
   keeping edges) and Color noise (takes out blotches of colour). **Effects** has Vignette and film Grain.
@@ -274,6 +276,10 @@ A code editor for projects in your workspace.
   show as you type or with Ctrl+Space, resting the pointer on a word shows what it is, F12 or Ctrl+click goes to its
   definition, F2 renames it everywhere, and Shift+Alt+F formats (**Format on save** is a switch in the status line). A
   server that is missing or would not start says so in the status line, with Retry.
+- **Formatting** uses the project's own formatter when it has one, with the project's settings: Prettier installed in
+  the project (`npm i -D prettier`) for JavaScript, TypeScript, CSS, HTML, JSON, Markdown and YAML, and Ruff or Black
+  (in the project's `.venv` or on your path) for Python. It works without a language server. Otherwise the language
+  server formats.
 - **Run buttons** sit beside each test and group of tests in a test file (Vitest, Jest, cargo, pytest and go test).
   One saves the file, runs your test command narrowed to that test, and turns green or red with how it went. Your
   chosen command stays as it is; a runner Code does not know runs the whole command. **Stop** on the Tests panel, or the

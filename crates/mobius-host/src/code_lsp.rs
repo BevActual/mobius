@@ -583,13 +583,18 @@ impl Languages {
         if again && let Ok(mut m) = self.missing.lock() {
             m.retain(|k, _| k.0 != project);
         }
-        match self.server(dir, project, file) {
+        let mut answer = match self.server(dir, project, file) {
             Ok((server, language_id)) => {
                 server.sync(&dir.join(file), language_id, text);
                 json!({ "ok": true, "server": server.program })
             }
             Err(e) => e,
+        };
+        // The project's own formatter, which formats this file with or without a server.
+        if let Some(formatter) = crate::code_format::formatter_of(dir, file) {
+            answer["formatter"] = json!(formatter.name);
         }
+        answer
     }
 
     pub fn close(&self, dir: &Path, project: &str, file: &str) -> Value {
@@ -613,8 +618,16 @@ impl Languages {
     }
 
     /// A question about a place in a file: `complete`, `hover`, `definition`, `rename` (with the new name) or
-    /// `format` (the whole file).
+    /// `format` (the whole file: by the project's own formatter when it has one, given the file's text as `extra`).
     pub fn ask(&self, dir: &Path, project: &str, file: &str, kind: &str, (line, character): (u64, u64), extra: Option<&str>) -> Value {
+        if kind == "format"
+            && let (Some(text), Some(formatter)) = (extra, crate::code_format::formatter_of(dir, file))
+        {
+            return match crate::code_format::run(dir, &formatter, text) {
+                Ok(formatted) => json!({ "ok": true, "edits": crate::code_format::edits_between(text, &formatted), "by": formatter.name }),
+                Err(message) => json!({ "ok": false, "message": message }),
+            };
+        }
         let server = match self.server(dir, project, file) {
             Ok((server, _)) => server,
             Err(e) => return e,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { averageAround, clipping, neutralBalance, GRID_SIDE, gridMask, skyMask, toGrid, mergeFaces, namesIn, readPeople, withMarks as marked, freshLookName, lookOf, lookText, parseLook, withLook, FILTER_ID, grainAt, hazeColour, boxBlur, curveAt, curvePixel, parseCurve, withCurve, straightCurve, bandWeights, mixPixel, parseMix, withBand, adjusts, fillMasks, keepMasked, fillLayer, fillFileName, FILL_MAX, copyEdits, pasteEdits, copiedWords, readKeywords, typedKeywords, MAX_KEYWORDS, withMarks, newPlaced, placedSize, placeableFile, brushMask, fromSource, heal, pickSource, toSource, unedited, adjustPixel, applyEdits, autoAmounts, blankAdjustment, coverScale, filterOf, histogram, parseEdits, plainGeometry, turnedSize, weightAt, withFilter, writeEdits, describePixels , type Adjustment } from './photo-edit';
+import { gradePixel, hueOffset, zoneWeights, lookText as lookTextOf, averageAround, clipping, neutralBalance, GRID_SIDE, gridMask, skyMask, toGrid, mergeFaces, namesIn, readPeople, withMarks as marked, freshLookName, lookOf, lookText, parseLook, withLook, FILTER_ID, grainAt, hazeColour, boxBlur, curveAt, curvePixel, parseCurve, withCurve, straightCurve, bandWeights, mixPixel, parseMix, withBand, adjusts, fillMasks, keepMasked, fillLayer, fillFileName, FILL_MAX, copyEdits, pasteEdits, copiedWords, readKeywords, typedKeywords, MAX_KEYWORDS, withMarks, newPlaced, placedSize, placeableFile, brushMask, fromSource, heal, pickSource, toSource, unedited, adjustPixel, applyEdits, autoAmounts, blankAdjustment, coverScale, filterOf, histogram, parseEdits, plainGeometry, turnedSize, weightAt, withFilter, writeEdits, describePixels , type Adjustment } from './photo-edit';
 
 describe('photo edits', () => {
   it('read and write adjustments, with defaults and limits', () => {
@@ -514,5 +514,37 @@ describe('sharpening and noise reduction', () => {
     // Nothing happens at 0, and none of these goes below 0.
     expect(run(d, {})).toEqual(d);
     expect(parseEdits('{"adjustments":[{"sharpen":-40,"noise":150,"colorNoise":20}]}').adjustments[0]).toMatchObject({ sharpen: 0, noise: 100, colorNoise: 20 });
+  });
+});
+
+describe('colour grading', () => {
+  it('reads, writes and leaves out what changes nothing', () => {
+    const e = parseEdits(JSON.stringify({ adjustments: [{ id: 'a1', grade: { shadows: { h: 560, s: 25 }, midtones: { h: 10, s: 0 }, highlights: { h: 40, s: 140 }, balance: 20, blend: 50 } }] }));
+    expect(e.adjustments[0]!.grade).toEqual({ shadows: { h: 200, s: 25 }, highlights: { h: 40, s: 100 }, balance: 20 });
+    expect(parseEdits(writeEdits(e))).toEqual(e);
+    expect(parseEdits(JSON.stringify({ adjustments: [{ id: 'a1', grade: { balance: 40 } }] })).adjustments[0]!.grade).toBeUndefined();
+    expect(adjusts({ ...blankAdjustment('a1'), grade: { shadows: { h: 200, s: 10 } } })).toBe(true);
+    expect(lookTextOf({ ...blankAdjustment('a1'), grade: { shadows: { h: 200, s: 10 } } }, 'Teal')).toContain('"grade"');
+  });
+
+  it('tints the shadows and highlights their own colours, keeping brightness, and balance moves where they meet', () => {
+    const grade = { shadows: { h: 220, s: 60 }, highlights: { h: 35, s: 60 } };
+    const [dr, , db] = gradePixel(40, 40, 40, grade);
+    expect(db - dr).toBeGreaterThan(15);
+    const [hr, , hb] = gradePixel(220, 220, 220, grade);
+    expect(hr - hb).toBeGreaterThan(15);
+    const lum = ([r, g, b]: [number, number, number]) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    expect(Math.abs(lum(gradePixel(40, 40, 40, grade)) - 40)).toBeLessThan(1);
+    const w = zoneWeights(0.05, {});
+    expect(w.shadows).toBeCloseTo(1, 1);
+    expect(w.highlights).toBe(0);
+    expect(zoneWeights(0.95, {}).highlights).toBeCloseTo(1, 1);
+    expect(zoneWeights(0.5, {}).midtones).toBe(1);
+    // Balance toward the highlights gives them more of the range: a grey just under the middle counts as highlight.
+    expect(zoneWeights(0.45, { balance: 80 }).highlights).toBeGreaterThan(zoneWeights(0.45, {}).highlights);
+    expect(zoneWeights(0.45, { balance: -80 }).shadows).toBeGreaterThan(zoneWeights(0.45, {}).shadows);
+    const red = hueOffset(0);
+    expect(red[0]).toBeGreaterThan(0.5);
+    expect(red[1]! < 0 && red[2]! < 0).toBe(true);
   });
 });

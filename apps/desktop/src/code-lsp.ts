@@ -66,6 +66,8 @@ export function useLanguage(code: CodeState) {
   const project = code.project;
   const path = code.open?.text != null ? code.open.path : null;
   const [status, setStatus] = useState<LanguageStatus>({ kind: 'none' });
+  /** The project's own formatter for the open file (Prettier, Ruff, Black), if it has one. */
+  const [formatter, setFormatter] = useState<string | null>(null);
   const [problems, setProblems] = useState<ReadonlyMap<string, CodeProblem[]>>(new Map());
   const [formatOnSave, setFormatOnSaveState] = useState<boolean>(() => { try { return window.localStorage.getItem(FORMAT_KEY) === '1'; } catch { return false; } });
   const setFormatOnSave = (on: boolean) => { setFormatOnSaveState(on); try { window.localStorage.setItem(FORMAT_KEY, on ? '1' : '0'); } catch { /* Not kept. */ } };
@@ -87,12 +89,12 @@ export function useLanguage(code: CodeState) {
     if (!again && sent.current?.key === key && sent.current.text === now.draft) return;
     sent.current = { key, text: now.draft };
     const answer = await api.lspSync(now.project, now.path, now.draft, again).catch(() => null);
-    if (answer && live.current.path === now.path) setStatus(statusOf(answer));
+    if (answer && live.current.path === now.path) { setStatus(statusOf(answer)); setFormatter(answer.formatter ?? null); }
   }, [api]);
 
   // The open file is sent when it opens and a moment after each change; closed when another one opens.
   useEffect(() => {
-    if (!project || !path) { setStatus({ kind: 'none' }); return undefined; }
+    if (!project || !path) { setStatus({ kind: 'none' }); setFormatter(null); return undefined; }
     void flush(true);
     return () => {
       sent.current = null;
@@ -124,7 +126,8 @@ export function useLanguage(code: CodeState) {
     const now = live.current;
     if (!api || !now.project || !now.path) return { ok: false };
     await flush();
-    return api.lspAsk(now.project, now.path, kind, line, character, extra).catch(() => ({ ok: false as const }));
+    // Formatting gives the file's text, for a project's own formatter to format.
+    return api.lspAsk(now.project, now.path, kind, line, character, kind === 'format' ? now.draft : extra).catch(() => ({ ok: false as const }));
   }, [api, flush]);
 
   const retry = useCallback(() => flush(true), [flush]);
@@ -150,10 +153,12 @@ export function useLanguage(code: CodeState) {
     if (done && !done.ok) code.setMessage(done.message);
   }, [api, code]);
 
-  /** Save, formatted first when Format on save is on and a server can format. */
+  /** Whether the open file can be formatted: by the project's own formatter, or its language server. */
+  const canFormat = formatter !== null || status.kind === 'server';
+  /** Save, formatted first when Format on save is on and the file can be formatted. */
   const save = useCallback(async () => {
     const now = live.current;
-    if (formatOnSave && status.kind === 'server' && now.path) {
+    if (formatOnSave && canFormat && now.path) {
       const answer = await ask('format', 0, 0);
       if (answer.ok && answer.edits && answer.edits.length > 0) {
         const text = live.current.draft;
@@ -164,11 +169,11 @@ export function useLanguage(code: CodeState) {
       }
     }
     return code.save();
-  }, [ask, code, formatOnSave, status.kind]);
+  }, [ask, code, formatOnSave, canFormat]);
 
   const counts = { errors: 0, warnings: 0 };
   for (const items of problems.values()) for (const p of items) { if (p.severity === 'error') counts.errors += 1; else if (p.severity === 'warning') counts.warnings += 1; }
 
-  return { retry, status, problems, counts, ask, goTo, takePending, pendingVersion, applyElsewhere, save, formatOnSave, setFormatOnSave };
+  return { retry, status, formatter, canFormat, problems, counts, ask, goTo, takePending, pendingVersion, applyElsewhere, save, formatOnSave, setFormatOnSave };
 }
 export type LanguageState = ReturnType<typeof useLanguage>;
