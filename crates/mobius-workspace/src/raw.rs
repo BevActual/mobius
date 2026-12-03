@@ -108,6 +108,7 @@ mod wic {
     use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx, STATFLAG_NONAME, STREAM_SEEK_SET};
 
     /// The raw file's full picture, read by WIC and written as a JPEG (WIC's own quality, 0.9).
+    #[allow(unsafe_code)]
     pub fn to_jpeg(bytes: &[u8]) -> Result<Vec<u8>, String> {
         let e = |e: windows::core::Error| e.message().to_string();
         // SAFETY: plain COM calls on this thread; every pointer handed over lives until the call returns.
