@@ -1,7 +1,7 @@
 import { LIBRARY } from './studio-library';
 import {
   EFFECT_FLAGS, EFFECT_PARAMS, EFFECT_WORDS, ELECTRIC_DEFAULTS, ELECTRIC_RANGE, FORKS, MALLET_DEFAULTS, MALLET_RANGE, RESONATORS,
-  SOUND_DEFAULTS, SOUND_RANGE, STRING_DEFAULTS, STRING_RANGE, EXCITERS, TABLES, WAVETABLE_DEFAULTS, WAVETABLE_RANGE, isSynth, newEffect,
+  SOUND_DEFAULTS, SOUND_RANGE, STRING_DEFAULTS, STRING_RANGE, EXCITERS, TABLES, WAVETABLE_DEFAULTS, WAVETABLE_RANGE, FM_DEFAULTS, readFm, fmOf, isSynth, newEffect,
   type Effect, type EffectKind, type Instrument, type Track,
 } from './song-format';
 import { hasAb, settingsOf } from './studio-ab';
@@ -102,6 +102,12 @@ export const FX_PRESETS: { [K in EffectKind]: Preset[] } = {
 };
 
 /** Each modelled instrument's factory presets; a synth's are the Library's sounds made with it. */
+/** An FM preset: its algorithm, feedback, cutoff, and each operator as [ratio, level, attack, decay, sustain, release]. */
+function fmPreset(name: string, algorithm: number, feedback: number, cutoff: number, ops: number[][]): Preset {
+  const operators = ops.map(([ratio, level, attack, decay, sustain, release]) => ({ ratio, level, attack, decay, sustain, release }));
+  return fx(name, { algorithm, feedback, cutoff, operators });
+}
+
 const MODELLED_PRESETS: Partial<Record<Instrument, Preset[]>> = {
   string: [
     fx('Nylon Guitar', { exciter: 'pluck', decay: 2.5, damping: 0.55, position: 0.15, tone: 0.45 }),
@@ -128,6 +134,15 @@ const MODELLED_PRESETS: Partial<Record<Instrument, Preset[]>> = {
     fx('Sync Lead', { table1: 'sync', position1: 0.3, envPosition: 0.6, modDecay: 0.4, cutoff: 10000, resonance: 0.2 }),
     fx('Sub Bass', { table1: 'basic', position1: 0, sub: 0.8, cutoff: 600, decay: 0.3, sustain: 0.9, release: 0.1 }),
     fx('Fold Pluck', { table1: 'fold', position1: 0.2, envPosition: 0.8, modDecay: 0.25, attack: 0.002, decay: 0.35, sustain: 0, release: 0.3, cutoff: 6000, filterEnv: 0.4 }),
+  ],
+  // Operators: ratio, level, attack, decay, sustain, release.
+  fm: [
+    fmPreset('Tine Piano', FM_DEFAULTS.algorithm, 0, FM_DEFAULTS.cutoff, FM_DEFAULTS.operators.map((o) => [o.ratio, o.level, o.attack, o.decay, o.sustain, o.release])),
+    fmPreset('Bell', 5, 0, 14000, [[1, 1, 0.001, 5, 0, 2.5], [3.5, 0.55, 0.001, 4, 0, 2], [1, 0.6, 0.001, 3, 0, 1.5], [5.19, 0.3, 0.001, 1.5, 0, 1]]),
+    fmPreset('Punch Bass', 1, 0.3, 3000, [[1, 1, 0.002, 0.4, 0.7, 0.1], [1, 0.7, 0.001, 0.25, 0.3, 0.1], [0.5, 0, 0.005, 0.5, 0.6, 0.3], [1, 0, 0.005, 0.5, 0.6, 0.3]]),
+    fmPreset('Brass', 1, 0.2, 8000, [[1, 1, 0.06, 0.3, 0.8, 0.2], [1, 0.65, 0.08, 0.4, 0.6, 0.2], [1, 0, 0.005, 0.5, 0.6, 0.3], [1, 0, 0.005, 0.5, 0.6, 0.3]]),
+    fmPreset('Sine Organ', 8, 0, 12000, [[0.5, 0.7, 0.005, 1, 1, 0.08], [1, 0.8, 0.005, 1, 1, 0.08], [2, 0.5, 0.005, 1, 1, 0.08], [3, 0.35, 0.005, 1, 1, 0.08]]),
+    fmPreset('Metal Pluck', 2, 0.4, 10000, [[1, 1, 0.001, 0.5, 0, 0.3], [1.41, 0.6, 0.001, 0.3, 0, 0.2], [3.73, 0.4, 0.001, 0.2, 0, 0.1], [7, 0.3, 0.001, 0.1, 0, 0.1]]),
   ],
 };
 
@@ -223,6 +238,7 @@ export function instrumentSettings(t: Track): Settings | null {
   if (t.instrument === 'mallet') return { ...MALLET_DEFAULTS, ...t.mallet };
   if (t.instrument === 'electric') return { ...ELECTRIC_DEFAULTS, ...t.electric };
   if (t.instrument === 'wavetable') return { ...WAVETABLE_DEFAULTS, ...t.wavetable };
+  if (t.instrument === 'fm') return { ...fmOf(t)! } as unknown as Settings;
   return null;
 }
 
@@ -262,6 +278,8 @@ export function readSettings(device: string, v: unknown): Settings {
     const read = readMidiEffects([{ ...at, kind }])?.[0];
     return read && read.kind !== 'device' ? Object.fromEntries(Object.entries(midiSettings(read)).filter(([k]) => k in at)) : {};
   }
+  // FM's operators are a list, read as a song file reads them; then the settings the preset names are kept.
+  if (device === instrumentDevice('fm')) return Object.fromEntries(Object.entries(readFm(at)).filter(([k]) => k in at)) as Settings;
   const shape = shapeOf(device);
   const out: Settings = {};
   if (!shape) return out;
@@ -292,6 +310,7 @@ export function applyInstrumentPreset(t: Track, settings: Settings): void {
   else if (t.instrument === 'mallet') t.mallet = { ...MALLET_DEFAULTS, ...read };
   else if (t.instrument === 'electric') t.electric = { ...ELECTRIC_DEFAULTS, ...read };
   else if (t.instrument === 'wavetable') t.wavetable = { ...WAVETABLE_DEFAULTS, ...read };
+  else if (t.instrument === 'fm') t.fm = readFm({ ...FM_DEFAULTS, ...read });
 }
 
 /** Whether a device's settings are a preset's: every setting the preset names, and the rest at the device's defaults. */
@@ -317,7 +336,7 @@ export function defaultsOf(device: string): Settings {
   }
   const inst = device.slice(11) as Instrument;
   if (isSynth(inst)) return { ...SOUND_DEFAULTS[inst] };
-  const modelled: Partial<Record<Instrument, object>> = { string: STRING_DEFAULTS, mallet: MALLET_DEFAULTS, electric: ELECTRIC_DEFAULTS, wavetable: WAVETABLE_DEFAULTS };
+  const modelled: Partial<Record<Instrument, object>> = { string: STRING_DEFAULTS, mallet: MALLET_DEFAULTS, electric: ELECTRIC_DEFAULTS, wavetable: WAVETABLE_DEFAULTS, fm: FM_DEFAULTS };
   return { ...(modelled[inst] as Settings | undefined) };
 }
 
