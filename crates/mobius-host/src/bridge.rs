@@ -4185,6 +4185,18 @@ impl Bridge {
                 (Some(p), Some(id)) => code.project_dir(p).and_then(|dir| crate::code_git::show(&dir, id)),
                 _ => Err(need()),
             },
+            // Merging a branch into the current one, and settling a merge (or rebase, cherry-pick) git is in the middle of.
+            "merge" => match (text(0), text(1)) {
+                (Some(p), Some(name)) => code.project_dir(p).and_then(|dir| crate::code_git::merge(&dir, name)).inspect(|_| {
+                    (self.emit)("mobius:code-changed", json!({ "project": p, "path": null, "by": "person" }));
+                }),
+                _ => Err("a project and a branch are needed".to_owned()),
+            },
+            "mergeFinish" | "mergeAbort" => text(0).ok_or_else(need).and_then(|p| {
+                code.project_dir(p).and_then(|dir| if method == "mergeFinish" { crate::code_git::finish(&dir) } else { crate::code_git::abort(&dir) }).inspect(|_| {
+                    (self.emit)("mobius:code-changed", json!({ "project": p, "path": null, "by": "person" }));
+                })
+            }),
             // Staging for the next commit (`stage`) or taking files out of it (`unstage`); the files stay as they are.
             "stage" | "unstage" => match (text(0), args.get(1).and_then(Value::as_array)) {
                 (Some(p), Some(files)) => {

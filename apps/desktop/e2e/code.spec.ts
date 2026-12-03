@@ -961,6 +961,27 @@ test('a task starts its branch; branches switch from Changes, History shows the 
   await compare.getByRole('group', { name: 'Change 1 of 1' }).getByRole('button', { name: 'Put back' }).click();
   await expect.poll(budget).toBe(BUDGET.replace(OLD_LINE, NEW_LINE));
   await expect(compare).toContainText('No changes since the last commit.');
+
+  // Merging a branch that changed the same line stops at the conflict: settled in Code, then the merge finishes.
+  git('switch', '-q', '-c', 'other');
+  fs.writeFileSync(path.join(project, 'src', 'budget.js'), BUDGET.replace(OLD_LINE, '  return []'));
+  git('commit', '-q', '-am', 'Theirs');
+  git('switch', '-q', 'main');
+  fs.writeFileSync(path.join(project, 'src', 'budget.js'), BUDGET.replace(OLD_LINE, '  return null'));
+  git('commit', '-q', '-am', 'Mine');
+  await bar.getByRole('button', { name: /^Branch: main/ }).click();
+  await bar.getByRole('group', { name: 'Branches' }).getByRole('button', { name: 'Merge other into main' }).click({ force: true });
+  const merging = bar.getByRole('group', { name: 'Merging other' });
+  await expect(merging).toContainText('1 in conflict');
+  await changes.getByRole('button', { name: 'src/budget.js, in conflict' }).click();
+  const conflicts = shell().getByRole('region', { name: 'Conflicts' });
+  await conflicts.getByRole('group', { name: 'Conflict 1 of 1' }).getByRole('button', { name: 'Keep incoming' }).click();
+  await expect.poll(budget).toBe(BUDGET.replace(OLD_LINE, '  return []'));
+  await conflicts.getByRole('button', { name: 'Mark as settled' }).click();
+  await expect(merging).toContainText('ready to finish');
+  await merging.getByRole('button', { name: 'Finish merge' }).click();
+  await expect(merging).toBeHidden();
+  expect(git('log', '-1', '--format=%s')).toBe("Merge branch 'other'");
 });
 
 test('a test run can be stopped from the Tests panel, with what it started', async () => {
