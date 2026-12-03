@@ -2034,6 +2034,26 @@ test('an empty song offers templates that fill eight bars from the starter clips
   await shell().keyboard.press('Control+z');
   await expect.poll(() => (saved() as unknown as Saved).tracks).toHaveLength(0);
   await expect(templates).toBeVisible();
+  // Your own: the song saved as a template (from the Export menu) is offered to an empty song, and can be deleted.
+  await templates.getByRole('button', { name: 'Beat' }).click();
+  await expect.poll(() => (saved() as unknown as Saved).tracks).toHaveLength(3);
+  await shell().getByRole('button', { name: 'Export' }).click();
+  await shell().getByRole('menuitem', { name: 'Save Song as Template' }).click();
+  await expect(shell().getByText('Saved “Night Drive” as a template. New songs offer it.')).toBeVisible();
+  await shell().locator('.studio-page').focus();
+  await shell().keyboard.press('Control+z');
+  await expect.poll(() => (saved() as unknown as Saved).tracks).toHaveLength(0);
+  const yours = shell().getByRole('group', { name: 'Your templates' });
+  await expect(yours.getByRole('button')).toHaveText(['Night Drive']);
+  await yours.getByRole('button', { name: 'Night Drive' }).click();
+  await expect.poll(() => (saved() as unknown as Saved).tracks.length).toBe(3);
+  expect((saved() as unknown as Saved).tempo).toBe(92);
+  await shell().locator('.studio-page').focus();
+  await shell().keyboard.press('Control+z');
+  await expect.poll(() => (saved() as unknown as Saved).tracks).toHaveLength(0);
+  await yours.getByRole('button', { name: 'Night Drive' }).click({ button: 'right' });
+  await shell().getByRole('menuitem', { name: 'Delete Template' }).click();
+  await expect(yours).toHaveCount(0);
 });
 
 test('the Mixer opens beside the Detail with a strip per track: the fader and Mute change the track in the song', async () => {
