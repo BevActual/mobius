@@ -757,7 +757,7 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, b
     setNote(files.length > 1 ? `Renamed in ${files.length} files` : 'Renamed');
   };
   const format = async () => {
-    if (!lsp || !smart) return;
+    if (!lsp?.canFormat) return;
     const answer = await lsp.ask('format', 0, 0);
     if (!answer.ok) { setNote(answer.message ?? 'This file cannot be formatted'); return; }
     const s = doc.current;
@@ -1137,8 +1137,8 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, b
             <span className="code-status-warn" aria-hidden="true" />{lsp.counts.warnings}
           </button>
         )}
-        {lsp?.status.kind === 'server' && (
-          <button type="button" className="code-status-btn" aria-pressed={lsp.formatOnSave} title="Format this file each time it is saved (Shift+Alt+F formats now)" onClick={() => lsp.setFormatOnSave(!lsp.formatOnSave)}>Format on save</button>
+        {lsp?.canFormat && (
+          <button type="button" className="code-status-btn" aria-pressed={lsp.formatOnSave} title={`Format this file${lsp.formatter ? ` with the project's ${lsp.formatter}` : ''} each time it is saved (Shift+Alt+F formats now)`} onClick={() => lsp.setFormatOnSave(!lsp.formatOnSave)}>Format on save</button>
         )}
         {lsp?.status.kind === 'failed' && (
           <span className="code-status-missing" title={`${lsp.status.program} would not start: ${lsp.status.message}`}>
