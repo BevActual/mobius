@@ -264,6 +264,9 @@
 /* ---------- Effects: each a block in the chain, its head a row of on/off, name and moves ---------- */
 .studio-fx-chain { flex: none; display: flex; align-items: flex-start; gap: var(--sp-2); }
 .studio-fx-chain .ui-device { width: calc(var(--sp-8) * 9); }
+/* A drum pad's own effects, set apart from the track's: its name standing up at the left, a line after them. */
+.studio-pad-fx { padding-inline-end: var(--sp-2); border-inline-end: var(--hairline-w) solid var(--line); }
+.studio-pad-fx-head { align-self: stretch; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap; }
 .studio-fx-chain .studio-fx-eq { width: calc(var(--sp-8) * 12); }
 .studio-fx-body { display: grid; gap: var(--sp-3); }
 /* A compressor's Sidechain section (Live 12, 29.9.1), under its own settings, set off by a hairline. */
