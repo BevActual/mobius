@@ -283,11 +283,65 @@ fn keywords_of(raw: &Value) -> Vec<String> {
 
 pub struct Photos {
     root: PathBuf,
+    /// When each photo was taken, as last read from it, with the file's modified time it was read at.
+    taken: std::sync::Mutex<std::collections::HashMap<PathBuf, (u64, Option<String>)>>,
+}
+
+/// What a photo's camera wrote in it (its EXIF), as Photo shows it: when it was taken (`2025-07-14T18:22:05`, the
+/// camera's own clock), the camera and lens, and how (f-number, exposure in seconds, ISO, focal length in mm). Only
+/// what is there; empty for a picture with none.
+pub fn camera_info(reader: &mut (impl std::io::BufRead + std::io::Seek)) -> Value {
+    use exif::{In, Tag};
+    let Ok(found) = exif::Reader::new().read_from_container(reader) else { return json!({}) };
+    let field = |tag: Tag| found.get_field(tag, In::PRIMARY);
+    let text = |tag: Tag| {
+        field(tag).and_then(|f| match &f.value {
+            exif::Value::Ascii(parts) => parts.first().map(|b| String::from_utf8_lossy(b).trim().trim_end_matches('\0').trim().to_owned()),
+            _ => None,
+        })
+        .filter(|s| !s.is_empty())
+    };
+    let number = |tag: Tag| {
+        field(tag).and_then(|f| match &f.value {
+            exif::Value::Rational(v) => v.first().filter(|r| r.denom != 0).map(|r| r.to_f64()),
+            exif::Value::SRational(v) => v.first().filter(|r| r.denom != 0).map(|r| r.to_f64()),
+            _ => f.value.get_uint(0).map(f64::from),
+        })
+        .filter(|n| n.is_finite() && *n > 0.0)
+    };
+    let mut out = serde_json::Map::new();
+    if let Some(taken) = text(Tag::DateTimeOriginal).or_else(|| text(Tag::DateTime)).and_then(|t| taken_of(&t)) {
+        out.insert("taken".into(), json!(taken));
+    }
+    let make = text(Tag::Make).unwrap_or_default();
+    let model = text(Tag::Model).unwrap_or_default();
+    let camera = if model.to_lowercase().starts_with(&make.to_lowercase()) { model } else { format!("{make} {model}").trim().to_owned() };
+    if !camera.is_empty() {
+        out.insert("camera".into(), json!(camera.chars().take(80).collect::<String>()));
+    }
+    if let Some(lens) = text(Tag::LensModel) {
+        out.insert("lens".into(), json!(lens.chars().take(80).collect::<String>()));
+    }
+    let r = |n: f64, places: i32| (n * 10f64.powi(places)).round() / 10f64.powi(places);
+    for (key, tag, places) in [("fNumber", Tag::FNumber, 1), ("exposure", Tag::ExposureTime, 6), ("iso", Tag::PhotographicSensitivity, 0), ("focal", Tag::FocalLength, 1)] {
+        if let Some(n) = number(tag) {
+            out.insert(key.into(), json!(r(n, places)));
+        }
+    }
+    Value::Object(out)
+}
+
+/// An EXIF date (`2025:07:14 18:22:05`) as Photo keeps it (`2025-07-14T18:22:05`); None when it is not one.
+fn taken_of(text: &str) -> Option<String> {
+    let b = text.as_bytes();
+    let digits = |r: std::ops::Range<usize>| b.get(r).is_some_and(|s| s.iter().all(u8::is_ascii_digit));
+    let ok = b.len() >= 19 && digits(0..4) && digits(5..7) && digits(8..10) && digits(11..13) && digits(14..16) && digits(17..19) && &text[0..4] != "0000";
+    ok.then(|| format!("{}-{}-{}T{}", &text[0..4], &text[5..7], &text[8..10], &text[11..19]))
 }
 
 impl Photos {
     pub fn new(workspace: impl Into<PathBuf>) -> Photos {
-        Photos { root: workspace.into().join(FOLDER) }
+        Photos { root: workspace.into().join(FOLDER), taken: Default::default() }
     }
 
     fn photo(&self, path: &str) -> Res<PathBuf> {
@@ -328,7 +382,11 @@ impl Photos {
                 let edits = fs::read_to_string(dir.path().join(format!("{name}{EDITS_SUFFIX}"))).ok();
                 let (edited, rating, flag, keywords) = marks_of(edits.as_deref());
                 let people = edits.as_deref().and_then(|t| serde_json::from_str::<Value>(t).ok()).map(|raw| people_of(&raw)).unwrap_or_default();
-                let mut photo = json!({ "path": path, "name": name, "modified": modified_ms(&f.path()), "edited": edited });
+                let modified = modified_ms(&f.path());
+                let mut photo = json!({ "path": path, "name": name, "modified": modified, "edited": edited });
+                if let Some(taken) = self.taken_at(&f.path(), modified) {
+                    photo["taken"] = json!(taken);
+                }
                 if rating > 0 {
                     photo["rating"] = json!(rating);
                 }
@@ -369,10 +427,22 @@ impl Photos {
             return Err("that photo is too big to open here".into());
         }
         let bytes = fs::read(&file).map_err(|e| e.to_string())?;
+        let info = camera_info(&mut std::io::Cursor::new(&bytes));
         let kind = media_type(path).unwrap_or("image/jpeg");
         let edits_file = PathBuf::from(format!("{}{EDITS_SUFFIX}", file.display()));
         let edits = fs::read_to_string(&edits_file).ok();
-        Ok(json!({ "path": path, "dataUrl": format!("data:{kind};base64,{}", base64_encode(&bytes)), "edits": edits, "modified": modified_ms(&file), "editsModified": if edits.is_some() { json!(modified_ms(&edits_file)) } else { Value::Null } }))
+        Ok(json!({ "path": path, "dataUrl": format!("data:{kind};base64,{}", base64_encode(&bytes)), "edits": edits, "modified": modified_ms(&file), "editsModified": if edits.is_some() { json!(modified_ms(&edits_file)) } else { Value::Null }, "info": info }))
+    }
+
+    /// When a photo was taken, from its EXIF, read once for each time the file changes.
+    fn taken_at(&self, file: &Path, modified: u64) -> Option<String> {
+        let mut known = self.taken.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some((_, taken)) = known.get(file).filter(|(at, _)| *at == modified) {
+            return taken.clone();
+        }
+        let taken = fs::File::open(file).ok().and_then(|f| camera_info(&mut std::io::BufReader::new(f))["taken"].as_str().map(str::to_owned));
+        known.insert(file.to_owned(), (modified, taken.clone()));
+        taken
     }
 
     /// Writes a photo's edits; `base` is the `editsModified` read (null for none yet), refused if they changed since.
@@ -547,7 +617,7 @@ fn move_with_edits(from: &Path, to: &Path) -> Res<()> {
 impl Photos {
     /// The photos in Recently Deleted, in albums as they were.
     fn bin(&self) -> Photos {
-        Photos { root: self.root.join(DELETED) }
+        Photos { root: self.root.join(DELETED), taken: Default::default() }
     }
 
     fn album_dir(&self, album: &str) -> Res<PathBuf> {
@@ -914,6 +984,26 @@ mod tests {
         photos.save_edits("Lisbon/a.png", r#"{"version":1,"adjustments":[],"rating":5}"#, None).unwrap();
         let a = &photos.albums().unwrap()[0]["photos"][0];
         assert_eq!((a["edited"].as_bool(), a["rating"].as_u64(), a.get("flag")), (Some(false), Some(5), None));
+    }
+
+    /// An 8 × 6 JPEG with the EXIF a camera writes: a FUJIFILM X-T5, 2025-07-14 18:22:05, f/2.8, 1/250 s, ISO 200, 35 mm.
+    const EXIF_JPEG: &str = "/9j/4AAQSkZJRgABAQAAAQABAAD/4QDSRXhpZgAATU0AKgAAAAgAAwEPAAIAAAAJAAAAMgEQAAIAAAAFAAAAPIdpAAQAAAABAAAAQgAAAABGVUpJRklMTQAAWC1UNQAAAAaCmgAFAAAAAQAAAJCCnQAFAAAAAQAAAJiIJwADAAAAAQDIAACQAwACAAAAFAAAAKCSCgAFAAAAAQAAALSkNAACAAAADQAAALwAAAAAAAAAAQAAAPoAAAAOAAAABTIwMjU6MDc6MTQgMTg6MjI6MDUAAAAAIwAAAAFYRjM1bW1GMS40IFIAAP/bAEMABgQFBgUEBgYFBgcHBggKEAoKCQkKFA4PDBAXFBgYFxQWFhodJR8aGyMcFhYgLCAjJicpKikZHy0wLSgwJSgpKP/bAEMBBwcHCggKEwoKEygaFhooKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKP/AABEIAAYACAMBIgACEQEDEQH/xAAfAAABBQEBAQEBAQAAAAAAAAAAAQIDBAUGBwgJCgv/xAC1EAACAQMDAgQDBQUEBAAAAX0BAgMABBEFEiExQQYTUWEHInEUMoGRoQgjQrHBFVLR8CQzYnKCCQoWFxgZGiUmJygpKjQ1Njc4OTpDREVGR0hJSlNUVVZXWFlaY2RlZmdoaWpzdHV2d3h5eoOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4eLj5OXm5+jp6vHy8/T19vf4+fr/xAAfAQADAQEBAQEBAQEBAAAAAAAAAQIDBAUGBwgJCgv/xAC1EQACAQIEBAMEBwUEBAABAncAAQIDEQQFITEGEkFRB2FxEyIygQgUQpGhscEJIzNS8BVictEKFiQ04SXxFxgZGiYnKCkqNTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqCg4SFhoeIiYqSk5SVlpeYmZqio6Slpqeoqaqys7S1tre4ubrCw8TFxsfIycrS09TV1tfY2dri4+Tl5ufo6ery8/T19vf4+fr/2gAMAwEAAhEDEQA/AJaKKK+rPnT/2Q==";
+
+    #[test]
+    fn when_and_how_a_photo_was_taken_is_read_from_it_and_a_picture_without_says_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let photos = Photos::new(dir.path());
+        photos.create_album("Lisbon").unwrap();
+        fs::write(dir.path().join("photos/Lisbon/a.jpg"), base64_decode(EXIF_JPEG).unwrap()).unwrap();
+        fs::write(dir.path().join("photos/Lisbon/b.png"), b"not a picture").unwrap();
+        let read = photos.read("Lisbon/a.jpg").unwrap();
+        assert_eq!(read["info"], json!({ "taken": "2025-07-14T18:22:05", "camera": "FUJIFILM X-T5", "lens": "XF35mmF1.4 R", "fNumber": 2.8, "exposure": 0.004, "iso": 200.0, "focal": 35.0 }));
+        assert_eq!(photos.read("Lisbon/b.png").unwrap()["info"], json!({}));
+        let list = photos.albums().unwrap()[0]["photos"].clone();
+        assert_eq!(list[0]["taken"], "2025-07-14T18:22:05");
+        assert!(list[1].get("taken").is_none());
+        assert_eq!(taken_of("0000:00:00 00:00:00"), None);
+        assert_eq!(taken_of("2024:01:02 03:04:05"), Some("2024-01-02T03:04:05".to_owned()));
     }
 
     #[test]
