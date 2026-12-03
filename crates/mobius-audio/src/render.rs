@@ -790,6 +790,46 @@ pub struct Oneshots {
     live_quiet: usize,
     /// The song is playing that plug-in: it is heard through its track, and keys go there instead.
     pub live_elsewhere: bool,
+    /// The drum pads with effects of their own on the track played or previewed: their hits go through them.
+    pads: Vec<KeyPad>,
+    /// How long a pad's effects ring on, in samples, at the rate last played.
+    pad_tail: usize,
+}
+
+/// A drum pad's own effects for keys and previews (Live 12 manual, 25.6), as the song plays them: its pitch, what
+/// it was made from (so the same pad keeps ringing when made again), and its sound for a block on its way in.
+pub struct KeyPad {
+    pitch: u8,
+    key: String,
+    chain: Box<Chain>,
+    left: Vec<f32>,
+    right: Vec<f32>,
+    quiet: usize,
+}
+
+/// The pads of drum track `t` that have effects of their own, made on the caller's side, with room for a block.
+#[must_use]
+pub fn key_pads(t: &crate::song::Track, sample_rate: u32, seconds_per_beat: f64) -> Vec<KeyPad> {
+    if t.instrument != Instrument::Drums || t.frozen.is_some() {
+        return Vec::new();
+    }
+    t.pads
+        .iter()
+        .filter(|(_, pad)| !pad.fx.is_empty())
+        .filter_map(|(pitch, pad)| {
+            let chain = Chain::new(&pad.fx, sample_rate, seconds_per_beat, true)?;
+            Some(KeyPad { pitch: pitch.parse().ok()?, key: serde_json::to_string(&pad.fx).unwrap_or_default(), chain: Box::new(chain), left: vec![0.0; MAX_BLOCK], right: vec![0.0; MAX_BLOCK], quiet: usize::MAX })
+        })
+        .collect()
+}
+
+/// What makes the pads of drum track `t`: the same means its pads' effects carry on as they are.
+#[must_use]
+pub fn key_pads_key(t: &crate::song::Track) -> String {
+    if t.instrument != Instrument::Drums || t.frozen.is_some() {
+        return String::new();
+    }
+    t.pads.iter().filter(|(_, pad)| !pad.fx.is_empty()).map(|(pitch, pad)| format!("{pitch}:{}", serde_json::to_string(&pad.fx).unwrap_or_default())).collect::<Vec<_>>().join(";")
 }
 
 /// How long a plug-in instrument played apart from the song goes on after its last key is let go, for its release.
@@ -880,11 +920,22 @@ const ONESHOTS: usize = 32;
 
 impl Default for Oneshots {
     fn default() -> Oneshots {
-        Oneshots { voices: Vec::with_capacity(ONESHOTS), held: Vec::with_capacity(ONESHOTS), hits: Vec::with_capacity(ONESHOTS), samples: Vec::with_capacity(ONESHOTS), ticks: Vec::with_capacity(ONESHOTS), main: 1.0, metronome: 0.8, mono: vec![0.0; MAX_BLOCK], left: vec![0.0; MAX_BLOCK], right: vec![0.0; MAX_BLOCK], live: None, live_at: 0, live_quiet: 0, live_elsewhere: false }
+        Oneshots { voices: Vec::with_capacity(ONESHOTS), held: Vec::with_capacity(ONESHOTS), hits: Vec::with_capacity(ONESHOTS), samples: Vec::with_capacity(ONESHOTS), ticks: Vec::with_capacity(ONESHOTS), main: 1.0, metronome: 0.8, mono: vec![0.0; MAX_BLOCK], left: vec![0.0; MAX_BLOCK], right: vec![0.0; MAX_BLOCK], live: None, live_at: 0, live_quiet: 0, live_elsewhere: false, pads: Vec::new(), pad_tail: 0 }
     }
 }
 
 impl Oneshots {
+    /// Plays hits through these pads' effects, in place of those before; a pad made the same keeps its own, ringing
+    /// on. (Rare: the ones let go free their memory here.)
+    pub(crate) fn set_pads(&mut self, mut pads: Vec<KeyPad>) {
+        for p in &mut pads {
+            if let Some(old) = self.pads.iter_mut().find(|o| o.pitch == p.pitch && o.key == p.key) {
+                std::mem::swap(p, old);
+            }
+        }
+        self.pads = pads;
+    }
+
     /// Plays keys and previews on plug-in instrument `live` at `gains`, in place of the one before (which ends here,
     /// letting its memory go: rare, as it changes only with the track played). The same running plug-in keeps what
     /// it holds.
@@ -947,6 +998,9 @@ impl Oneshots {
                 self.held.clear();
                 self.hits.clear();
                 self.samples.clear();
+                for p in &mut self.pads {
+                    p.quiet = usize::MAX;
+                }
             }
             Oneshot::Press { key, voice, gains, wait, layer } => {
                 if !layer {
@@ -997,7 +1051,7 @@ impl Oneshots {
     /// Whether anything is sounding or waiting to.
     #[must_use]
     pub fn busy(&self) -> bool {
-        self.live_sounding() || !(self.voices.is_empty() && self.held.is_empty() && self.hits.is_empty() && self.samples.is_empty() && self.ticks.is_empty())
+        self.live_sounding() || self.pads.iter().any(|p| p.quiet < self.pad_tail) || !(self.voices.is_empty() && self.held.is_empty() && self.hits.is_empty() && self.samples.is_empty() && self.ticks.is_empty())
     }
 
     /// The song stopped playing the live plug-in (or started): what it held there is gone.
@@ -1068,15 +1122,31 @@ impl Oneshots {
                 }
             }
             let (hl, hr) = (&mut self.left[..n], &mut self.right[..n]);
-            for (h, (gl, gr)) in &mut self.hits {
+            for p in &mut self.pads {
+                p.left[..n].fill(0.0);
+                p.right[..n].fill(0.0);
+            }
+            // A hit or sample of a pad with effects of its own goes into them, else straight out.
+            let pads = &mut self.pads;
+            let mut into = |key: u8, l: &mut [f32], r: &mut [f32], x: &[f32], y: &[f32], (gl, gr): Gains| {
+                let (out_l, out_r) = match pads.iter_mut().find(|p| p.pitch == key) {
+                    Some(p) => {
+                        p.quiet = 0;
+                        (&mut p.left[..n], &mut p.right[..n])
+                    }
+                    None => (l, r),
+                };
+                for (((a, b), x), y) in out_l.iter_mut().zip(out_r.iter_mut()).zip(x).zip(y) {
+                    *a += *x * gl * main;
+                    *b += *y * gr * main;
+                }
+            };
+            for (h, gains) in &mut self.hits {
                 hl.fill(0.0);
                 hr.fill(0.0);
                 let wait = h.wait_within(n);
                 h.add_to(&mut hl[wait..], &mut hr[wait..], rate);
-                for (((a, b), x), y) in l.iter_mut().zip(r.iter_mut()).zip(hl.iter()).zip(hr.iter()) {
-                    *a += *x * *gl * main;
-                    *b += *y * *gr * main;
-                }
+                into(h.pitch(), l, r, hl, hr, *gains);
             }
             for h in &mut self.samples {
                 hl.fill(0.0);
@@ -1095,10 +1165,16 @@ impl Oneshots {
                     }
                 }
                 h.wait -= start;
-                for (((a, b), x), y) in l.iter_mut().zip(r.iter_mut()).zip(hl.iter()).zip(hr.iter()) {
-                    *a += *x * h.gains.0 * main;
-                    *b += *y * h.gains.1 * main;
+                into(h.key, l, r, hl, hr, h.gains);
+            }
+            self.pad_tail = (PAD_TAIL * rate) as usize;
+            for p in self.pads.iter_mut().filter(|p| p.quiet < self.pad_tail) {
+                p.chain.process(&mut p.left[..n], &mut p.right[..n], rate);
+                for (((a, b), x), y) in l.iter_mut().zip(r.iter_mut()).zip(&p.left[..n]).zip(&p.right[..n]) {
+                    *a += *x;
+                    *b += *y;
                 }
+                p.quiet = p.quiet.saturating_add(n);
             }
             self.ticks.retain_mut(|t| !t.add_to(l, r, rate));
         }

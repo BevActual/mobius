@@ -51,6 +51,9 @@ pub(crate) enum Command {
     Live(Option<Box<crate::plugin::Instrument>>, crate::render::Gains),
     /// The live plug-in's track volume and pan moved.
     LiveGains(crate::render::Gains),
+    /// The drum pads with effects of their own that keys (true) or previews (false) play through. (Rare: the ones
+    /// before are let go here.)
+    Pads(bool, Vec<crate::render::KeyPad>),
     /// A held key's note bent, slid or pressed (a keyboard's wheel, slide or pressure; one key's own on an MPE one).
     Express(u8, crate::voice::LiveExpression),
 }
@@ -263,6 +266,8 @@ impl AudioSide {
                 }
                 Command::Monitor(tracks) => self.monitor = tracks,
                 Command::Keys(keys) => self.keys = keys,
+                Command::Pads(true, pads) => self.played.set_pads(pads),
+                Command::Pads(false, pads) => self.oneshots.set_pads(pads),
                 Command::Record(takes) => {
                     self.takes = takes;
                     self.take_started = false;
@@ -1097,6 +1102,9 @@ pub struct Engine {
     metering: Mutex<Option<Metering>>,
     /// The track whose notes sound while stopped (the armed one, or the last previewed): the master's level is its own.
     heard: Mutex<Option<String>>,
+    /// What made the pads previews play through last ([`crate::render::key_pads_key`]), so they are made again only
+    /// when they change and a pad's effects ring on from one preview to the next.
+    preview_pads: Mutex<String>,
     sample_rate: u32,
     device: String,
     /// Dropped to end the stream.
@@ -1170,7 +1178,7 @@ impl Engine {
         let shared = Arc::new(Shared::new());
         let audio = AudioSide { commands: consumer, trash: trash_in, shared: Arc::clone(&shared), playing: None, oneshots: Oneshots::default(), rate: f64::from(sample_rate), watch_turn: 0, left: vec![0.0; MAX_BLOCK], right: vec![0.0; MAX_BLOCK], input: None, in_channels: 0, ins: vec![vec![0.0; MAX_BLOCK]; MAX_INPUTS], monitor: Vec::new(), played: Oneshots::default(), keys: None, takes: Vec::new(), take_started: false, held: vec![(0.0, 0.0, 0.0); MAX_METERS + 1] };
         let keys = Keys { commands: Arc::new(Mutex::new(commands)), armed: Arc::new(Mutex::new(None)), pressed: Arc::new(Mutex::new(None)), controlled: Arc::new(Mutex::new(None)), noted: Arc::new(Mutex::new(None)), held: Arc::new(Mutex::new((std::collections::HashMap::new(), 0))), arp: Arc::new(Mutex::new(crate::midifx::LiveArp::default())), arp_keys: Arc::new(Mutex::new(std::collections::HashMap::new())), arp_running: Arc::new(std::sync::atomic::AtomicBool::new(false)), epoch: std::time::Instant::now(), tempo: Arc::new(AtomicU64::new(120f64.to_bits())), live: Arc::new(Mutex::new(None)), expressing: Arc::new(Mutex::new(Expressing::default())), expressed: Arc::new(Mutex::new(None)) };
-        let engine = Engine { keys, midi: Mutex::new(None), trash: Mutex::new(trash), shared, tracks: Mutex::new(Vec::new()), session: Mutex::new(Vec::new()), how: Mutex::new(Playing::default()), watching: Mutex::new(None), metering: Mutex::new(None), heard: Mutex::new(None), sample_rate, device, _stream: None, input: Mutex::new(None), takes: Mutex::new(Vec::new()), resampled: Mutex::new(Vec::new()) };
+        let engine = Engine { keys, midi: Mutex::new(None), trash: Mutex::new(trash), shared, tracks: Mutex::new(Vec::new()), session: Mutex::new(Vec::new()), how: Mutex::new(Playing::default()), watching: Mutex::new(None), metering: Mutex::new(None), heard: Mutex::new(None), preview_pads: Mutex::new(String::new()), sample_rate, device, _stream: None, input: Mutex::new(None), takes: Mutex::new(Vec::new()), resampled: Mutex::new(Vec::new()) };
         (engine, audio)
     }
 
@@ -1300,6 +1308,14 @@ impl Engine {
         if crate::song::Song::plugin_of(track).is_some() {
             self.keys.play_on(Some(track))?;
         }
+        // A drum pad heard through its own effects, as the song plays it (Live 12 manual, 25.6).
+        let made = crate::render::key_pads_key(track);
+        let mut pads = lock(&self.preview_pads);
+        if *pads != made {
+            self.send(Command::Pads(false, crate::render::key_pads(track, self.sample_rate, self.keys.seconds_per_beat())))?;
+            *pads = made;
+        }
+        drop(pads);
         let shots = self.keys.shots(pitch, note_of(track, &crate::sampler::Samplers::of(track, sounds), pitch, velocity, seconds, false), Some(seconds))?;
         *lock(&self.heard) = Some(track.id.clone()).filter(|id| id != "preview");
         shots.into_iter().try_for_each(|shot| self.send(Command::Oneshot(shot)))
@@ -1550,6 +1566,8 @@ impl Engine {
             })
         });
         let _ = self.send(Command::Keys(keys));
+        // A drum pad's hits go through its own effects first (Live 12 manual, 25.6).
+        let _ = self.send(Command::Pads(true, track.map(|t| crate::render::key_pads(t, self.sample_rate, self.keys.seconds_per_beat())).unwrap_or_default()));
         // Keys play this track's plug-in instrument, if it has one.
         let _ = self.keys.play_on(track);
         *lock(&self.heard) = track.map(|t| t.id.clone());
@@ -2027,6 +2045,31 @@ mod tests {
         audio.fill(&mut buffer, 2);
         assert_eq!(engine.position().session[0].1.queued, Some(Some(1)));
         assert!(engine.launch("nope", None).is_err());
+    }
+
+    #[test]
+    fn a_previewed_or_played_pad_sounds_through_its_own_effects() {
+        // A snare whose pad has a delay all wet: heard a quarter beat (an eighth of a second) late, and the kick, without effects, at once.
+        let song = Song::parse(r#"{"version":2,"tempo":120,"bars":1,"tracks":[{"id":"d","instrument":"drums","volume":1,"pads":{"38":{"tune":0,"decay":1,"level":1,"pan":0,"fx":[{"id":"e","kind":"delay","time":0.25,"feedback":0,"mix":1}]}}}]}"#).unwrap();
+        let heard = |pitch: u8, armed: bool| {
+            let (engine, mut audio) = Engine::pair(48_000, "test".into());
+            if armed {
+                engine.arm(Some(&song.tracks[0]), &song.sounds);
+                engine.press(pitch, 1.0).unwrap();
+            } else {
+                engine.preview(&song.tracks[0], &song.sounds, pitch, 1.0, 0.35).unwrap();
+            }
+            let mut out = vec![0f32; 24_000 * 2];
+            for chunk in out.chunks_mut(480 * 2) {
+                audio.fill(chunk, 2);
+            }
+            out.iter().step_by(2).position(|s| s.abs() > 0.01)
+        };
+        for armed in [false, true] {
+            let (kick, snare) = (heard(36, armed), heard(38, armed));
+            assert!(kick.is_some_and(|k| k < 2_400), "the kick at once ({armed}): {kick:?}");
+            assert!(snare.is_some_and(|k| k > 5_000), "the snare through its delay ({armed}): {snare:?}");
+        }
     }
 
     #[test]
