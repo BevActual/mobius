@@ -676,6 +676,51 @@ html[data-density='compact'] .dl-item { padding: 3px 8px; }
   .working-label { -webkit-text-fill-color: var(--ink); background: none; }
 }
 
+/* Polish pilot, the glow look (View › Glow and shimmer): Mobius shows it is at work on the thing it is touching. The
+   app it works in gets a band of colour travelling round its edge, every hue in turn like the mark's three bands, with
+   a soft light just inside; the line saying what it is doing shimmers. Reduce Motion: the edge stays, still. */
+@property --edge-turn { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+.stage[data-mobius-here] {
+  --edge-hue: oklch(var(--mobius-l) calc(var(--mobius-c) + 0.04) 265deg);
+  --edge-stops: transparent 0deg, var(--edge-hue) 50deg, oklch(var(--mobius-l) calc(var(--mobius-c) + 0.04) 25deg) 110deg, transparent 160deg,
+    transparent 180deg, oklch(var(--mobius-l) calc(var(--mobius-c) + 0.04) 145deg) 230deg, var(--edge-hue) 290deg, transparent 340deg;
+}
+.stage[data-mobius-here]::after, .stage[data-mobius-here]::before { content: ""; position: absolute; inset: 0; z-index: 40; pointer-events: none; border-radius: inherit; }
+/* The crisp edge: the travelling colours, only in a 2px ring. */
+.stage[data-mobius-here]::after {
+  padding: 2px;
+  background: conic-gradient(from var(--edge-turn), var(--edge-stops));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  animation: edge-turn 7s linear infinite, edge-in var(--dur-slow) var(--ease);
+}
+/* The light just inside it: the same colours, blurred, so the glow follows the band round. */
+.stage[data-mobius-here]::before {
+  border: 10px solid transparent;
+  border-image: conic-gradient(from var(--edge-turn), var(--edge-stops)) 1;
+  filter: blur(14px);
+  opacity: 0.75;
+  animation: edge-turn 7s linear infinite, edge-in var(--dur-slow) var(--ease);
+}
+@keyframes edge-turn { to { --edge-turn: 360deg; } }
+@keyframes edge-in { from { opacity: 0; } }
+:root[data-working-look="glow"] .composer[data-working="agent"] .working-label,
+:root[data-working-look="glow"] .work-now-word,
+:root[data-working-look="glow"] .working-pill:not([data-needs-you], [data-paused]) .working-pill-label {
+  background: linear-gradient(100deg, currentColor 0 38%, oklch(var(--mobius-l) calc(var(--mobius-c) + 0.03) 265deg) 46%, oklch(var(--mobius-l) calc(var(--mobius-c) + 0.03) 25deg) 54%, currentColor 62% 100%);
+  background-size: 260% 100%;
+  -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+  animation: label-in var(--dur-med) var(--ease), caption-shimmer 2.6s linear infinite;
+}
+@keyframes caption-shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .stage[data-mobius-here]::after, .stage[data-mobius-here]::before { animation: none; --edge-turn: 200deg; }
+  :root[data-working-look="glow"] .composer[data-working="agent"] .working-label,
+  :root[data-working-look="glow"] .work-now-word,
+  :root[data-working-look="glow"] .working-pill .working-pill-label { animation: none; background: none; -webkit-text-fill-color: currentColor; }
+}
+
 /* Search: one box for everything, centred like a fresh page, results in one quiet list. */
 
 /* The app hub (All apps): on the top layer, under the top bar. */

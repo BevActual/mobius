@@ -797,6 +797,16 @@ export function App() {
   // The "?" sheet, and the app's own menu as the toolbar last had it, so the sheet lists the app's own keys too.
   const [sheetOpen, setSheetOpen] = useState(false);
   const look = useWorkingLook();
+  // Polish pilot, the glow look: the shimmering caption keys off the root; the app Mobius is working in, when it is
+  // on screen, gets a band of colour travelling round its edge (styles.css, .stage[data-mobius-here]).
+  useEffect(() => {
+    const root = document.documentElement;
+    if (look === 'glow') root.dataset.workingLook = 'glow';
+    else delete root.dataset.workingLook;
+  }, [look]);
+  // Where it is at work: the app of the step running now, or between steps the app this turn last worked in.
+  const workingIn = mobiusWorking ? activity?.app ?? appOfTurn(conversation.state) : null;
+  const mobiusHere = look === 'glow' && !!workingIn && (panes[0] === workingIn || panes[1] === workingIn);
   const sheetOwn = useRef<AppMenuState | null>(null);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -1766,7 +1776,7 @@ export function App() {
     apps: APPS.filter((a) => isListed(a) && isAvailable(a.id)),
     keys: bindings,
     state: {
-      commenting, split, canSplit: !narrow, miniOpen, todayBeside: openPieces.some((p) => p.kind === 'calendar.day'), trefoil: look === 'trefoil',
+      commenting, split, canSplit: !narrow, miniOpen, todayBeside: openPieces.some((p) => p.kind === 'calendar.day'), trefoil: look === 'trefoil', glow: look === 'glow',
       zoom: appearance.value.zoom,
       browser: { hasPage: active !== undefined && /^https?:/.test(active.url), canBack: active?.canGoBack ?? false, canForward: active?.canGoForward ?? false, bookmarked: saved, pinned: pagePinned },
       notes: { hasPage: notes.page !== null, pinned: notes.page !== null && pinnedNotes.has(notes.page.path), changed: notes.page !== null && turnMarks.notes.has(notes.page.path), checkedLast: checkedLastOn, sort: notesSort, isTemplate: isTemplate(notes.page?.path), templates: noteTemplates(notes.notebooks) },
@@ -1790,6 +1800,7 @@ export function App() {
       toggleSplit,
       toggleMini,
       toggleTrefoil: () => setWorkingLook(look === 'trefoil' ? 'matrix' : 'trefoil'),
+      toggleGlow: () => setWorkingLook(look === 'glow' ? 'matrix' : 'glow'),
       toggleTodayBeside: () => { if (openPieces.some((p) => p.kind === 'calendar.day')) putAway('calendar.day', 'today'); else showPiece('calendar.day', 'today'); },
       zoom: (zoom) => void appearance.set({ zoom }),
       open: (id) => { closeSettings(); openApp(id); },
@@ -2602,7 +2613,7 @@ export function App() {
       <div className="body" style={layout}>
         {/* An app's own controls go in the toolbar's middle from wherever the app is drawn (ui/AppFrame). */}
         {(inBrowser || inReader) && !settingsOpen && browserChrome}
-        <main className="stage" tabIndex={-1} data-split={split || undefined} data-edge-right={(hasRight && rightFloating && !chatOpen) || undefined} style={split ? ({ '--split': `${(splitDrag ?? share) * 100}%` } as React.CSSProperties) : undefined}>
+        <main className="stage" tabIndex={-1} data-split={split || undefined} data-mobius-here={mobiusHere || undefined} data-edge-right={(hasRight && rightFloating && !chatOpen) || undefined} style={split ? ({ '--split': `${(splitDrag ?? share) * 100}%` } as React.CSSProperties) : undefined}>
           {/* Settings' sections are its own left panel, as an app's list is. */}
           {settingsOpen && (
             <div className="settings-frame">

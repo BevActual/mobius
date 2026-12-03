@@ -30,6 +30,8 @@ export interface MenuContext {
     todayBeside: boolean;
     /** Polish pilot: the living trefoil in place of the dot matrix while Mobius works. */
     trefoil: boolean;
+    /** Polish pilot: the glow round the app Mobius works in, and the shimmering caption. */
+    glow: boolean;
     zoom: number;
     browser: { hasPage: boolean; canBack: boolean; canForward: boolean; bookmarked: boolean; pinned: boolean };
     notes: { hasPage: boolean; pinned: boolean; changed: boolean; checkedLast: boolean; sort: NoteSort; isTemplate: boolean; templates: readonly { name: string }[] };
@@ -55,6 +57,7 @@ export interface MenuContext {
     toggleMini: () => void;
     toggleTodayBeside: () => void;
     toggleTrefoil: () => void;
+    toggleGlow: () => void;
     zoom: (zoom: number) => void;
     open: (app: AppId) => void;
     allApps: () => void;
@@ -126,6 +129,7 @@ export function buildMenus(c: MenuContext): Menu[] {
     item('zoom-reset', 'Actual size', () => d.zoom(1), { disabled: s.zoom === 1 }),
     separator,
     item('trefoil', 'Living trefoil (preview)', d.toggleTrefoil, { checked: s.trefoil }),
+    item('glow', 'Glow and shimmer (preview)', d.toggleGlow, { checked: s.glow }),
   ] };
   const go: Menu = { id: 'go', label: 'Go', items: [
     // Settings and Store are places, not apps: after the apps, on their own.

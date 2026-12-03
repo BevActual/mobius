@@ -63,7 +63,7 @@ export function WorkingIndicator({ state, onStop }: { state: ConversationState; 
   return (
     <div className="work-now" role="status" aria-label="Mobius is working">
       <div className="work-now-head">
-        {look === 'trefoil'
+        {look === 'glow' ? null : look === 'trefoil'
           ? <LivingTrefoil mode={matrixModeOf(state)} />
           : <DotMatrix mode={matrixModeOf(state)} {...(w.of ? { progress: w.steps.filter((x) => x.done).length / w.of } : {})} />}
         <span className="work-now-word">Working</span>
