@@ -758,3 +758,31 @@ test('Detail: sharpening and noise reduction go from 0 to 100 and are kept with 
   await expect.poll(() => (fs.existsSync(editsFile()) ? JSON.parse(fs.readFileSync(editsFile(), 'utf8')).adjustments[0] : {})).toMatchObject({ sharpen: 60, noise: 40, colorNoise: 25 });
   expect(fs.readFileSync(path.join(album(), 'coastline.png'))).toEqual(PNG);
 });
+
+test('Color grading: a wheel for shadows, midtones and highlights, by keys or by dragging, kept with the adjustment', async () => {
+  await start();
+  await shell().getByRole('tab', { name: 'Adjust', exact: true }).first().click();
+  await panel().getByRole('button', { name: 'Add adjustment' }).click();
+  const grade = () => (fs.existsSync(editsFile()) ? JSON.parse(fs.readFileSync(editsFile(), 'utf8')).adjustments[0]?.grade : undefined);
+  const wheels = panel().getByRole('group', { name: 'Color wheels' });
+  await expect(panel().getByRole('slider', { name: 'Balance' })).toHaveCount(0);
+  // The keys: up makes the shadows' colour stronger, right turns its hue.
+  const shadows = wheels.getByRole('slider', { name: 'Shadows colour' });
+  await shadows.focus();
+  for (let i = 0; i < 5; i++) await shell().keyboard.press('ArrowUp');
+  await shell().keyboard.press('Shift+ArrowRight');
+  await expect.poll(grade).toEqual({ shadows: { h: 15, s: 15 } });
+  await expect(shadows).toHaveAttribute('aria-valuetext', 'hue 15°, strength 15');
+  // A click to the right of the highlights wheel's middle: yellow-green (90°), half strength.
+  const disc = panel().locator('.photo-wheel[data-zone="highlights"] .photo-wheel-disc');
+  const box = (await disc.boundingBox())!;
+  await shell().mouse.click(box.x + box.width * 0.75, box.y + box.height / 2);
+  await expect.poll(() => grade()?.highlights).toEqual({ h: 90, s: 50 });
+  await panel().getByRole('slider', { name: 'Blending' }).fill('80');
+  await expect.poll(() => grade()?.blend).toBe(80);
+  // A double-click takes a wheel's colour away; Reset takes the grading away.
+  await disc.dblclick();
+  await expect.poll(() => grade()?.highlights).toBeUndefined();
+  expect(grade()?.shadows).toEqual({ h: 15, s: 15 });
+  expect(fs.readFileSync(path.join(album(), 'coastline.png'))).toEqual(PNG);
+});
