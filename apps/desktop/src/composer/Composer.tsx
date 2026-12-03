@@ -1,5 +1,5 @@
 import { KeyCaps } from '../ui/Tooltip';
-import { TrefoilDots } from '../ui/DotMatrix';
+import { LivingTrefoil } from '../ui/DotMatrix';
 import { useWorkingLook } from '../working-look';
 import { ChoiceMenu } from '../ui/Popover';
 import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type RefObject } from 'react';
@@ -722,7 +722,7 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
         </div>
         <div className="composer-actions">
           {contextUse && <ContextRing used={contextUse.used} limit={contextUse.limit} />}
-          {dictation.state === 'recording' && <span className="rec" role="status" aria-label={`Listening ${clock(dictation.seconds)}`}>{look === 'trefoil' ? <TrefoilDots className="rec-trefoil" mode="listening" voice={dictation.level} /> : <LevelMeter level={dictation.level} />}{clock(dictation.seconds)}</span>}
+          {dictation.state === 'recording' && <span className="rec" role="status" aria-label={`Listening ${clock(dictation.seconds)}`}>{look === 'trefoil' ? <LivingTrefoil className="rec-trefoil" mode="listening" voice={dictation.level} /> : <LevelMeter level={dictation.level} />}{clock(dictation.seconds)}</span>}
           {dictation.state === 'transcribing' && <span className="rec" role="status">Turning speech into text…</span>}
           <button type="button" className="round ghost composer-mic" data-recording={dictation.state === 'recording' || undefined} aria-label={dictation.state === 'recording' ? 'Stop dictation' : 'Dictate'} title={dictation.state === 'recording' ? 'Stop and insert the words (Esc cancels)' : `Dictate (${DICTATE_KEYS})`} disabled={!canType || busy || dictation.state === 'transcribing'} onClick={dictation.toggle}>
             <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="7.5" y="3" width="5" height="9" rx="2.5" /><path d="M5 9.5a5 5 0 0 0 10 0M10 14.5V17" /></svg>

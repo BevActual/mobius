@@ -1,9 +1,9 @@
 import type { MatrixMode } from './dotPatterns';
 
 /**
- * The living trefoil (polish pilot, for comparison with the dot matrix): Mobius's own knot drawn as dots, which show
+ * The living trefoil (polish pilot, for comparison with the dot matrix): Mobius's own knot as one ribbon, which shows
  * what Mobius is doing the way the matrix does, while the knot itself turns slowly in place. Pure functions of mode and
- * time, drawn by TrefoilDots. Coordinates come out in a unit box (about -1 to 1), x right and y down.
+ * time, drawn by LivingTrefoil. Coordinates come out in a unit box (about -1 to 1), x right and y down.
  *
  * - At rest: plain ink, still.
  * - Thinking: a soft pulse travels the loop. Reading: a bright segment sweeps it. Searching: the same, quicker, with a
@@ -95,7 +95,7 @@ export const trefoilMoves = (mode: TrefoilMode) => MOVES.has(mode);
  * Every dot, placed and lit. `still` keeps the knot flat and unmoving (Reduce Motion, or at rest). `lean` is an angle
  * (radians, 0 = right) the nearest lobe reaches toward; `turned` (0..1) is the turn-over after a change of mode.
  */
-export function trefoilDots(mode: TrefoilMode, t: number, opts: { still?: boolean; lean?: number; since?: number; turned?: number; count?: number; voice?: number } = {}): TrefoilDot[] {
+export function trefoilDots(mode: TrefoilMode, t: number, opts: { still?: boolean; lean?: number; since?: number; turned?: number; count?: number; voice?: number; order?: 'depth' | 'path' } = {}): TrefoilDot[] {
   const count = opts.count ?? TREFOIL_DOTS;
   const moving = !opts.still && trefoilMoves(mode);
   const tilt = moving ? 0.38 * Math.sin(t * 0.35) : 0;
@@ -124,6 +124,6 @@ export function trefoilDots(mode: TrefoilMode, t: number, opts: { still?: boolea
     const level = trefoilLevel(mode, u, opts.still ? 1.2 : t, opts.still ? 2 : opts.since ?? t);
     dots.push({ x: x * breath * depth, y: y * breath * depth, z, size: depth, level: level * (0.75 + 0.25 * depth), u });
   }
-  // Far dots first, so near ones draw over them at the crossings.
-  return dots.sort((a, b) => a.z - b.z);
+  // Far dots first, so near ones draw over them at the crossings; or in order round the loop, for drawing a ribbon.
+  return opts.order === 'path' ? dots : dots.sort((a, b) => a.z - b.z);
 }

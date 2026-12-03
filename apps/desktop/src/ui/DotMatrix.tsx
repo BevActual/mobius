@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { trefoilDots, trefoilMoves, type TrefoilMode } from './trefoil';
+import { drawTrefoilRibbon, inkAt, lightnessOf, pageBehind, rgbOf } from './trefoilDraw';
 import { CHARACTER_SIZE, bodyOf, colourOf, dotLevel, faceDots, showsFace, type CharacterColour, type CharacterState, type MatrixMode } from './dotPatterns';
 
 /*
@@ -131,7 +132,7 @@ export function DotCharacter({ name, state, colour, size = 'medium', at, classNa
   );
 }
 
-export interface TrefoilDotsProps {
+export interface LivingTrefoilProps {
   /** What the work is, as for the matrix; 'rest' is the knot in plain ink, still. */
   mode: TrefoilMode;
   /** While listening: how loud the voice is now, 0 to 1. */
@@ -143,11 +144,11 @@ export interface TrefoilDotsProps {
 }
 
 /**
- * The living trefoil (polish pilot, beside the matrix for comparison; ui/trefoil.ts): Mobius's knot as dots that show
+ * The living trefoil (polish pilot, beside the matrix for comparison; ui/trefoil.ts): Mobius's knot as one ribbon that shows
  * what it is doing, the knot turning slowly in place while it works. Ink at rest; while it works, Mobius's colour
  * travels along the loop, the same slow trip round the hues as the mark. Reduce Motion: one still frame.
  */
-export function TrefoilDots({ mode, voice, lean, at, className }: TrefoilDotsProps) {
+export function LivingTrefoil({ mode, voice, lean, at, className }: LivingTrefoilProps) {
   const loud = useRef(voice ?? 0);
   loud.current = voice ?? 0;
   const ref = useRef<HTMLCanvasElement>(null);
@@ -162,16 +163,16 @@ export function TrefoilDots({ mode, voice, lean, at, className }: TrefoilDotsPro
     const c = styles.getPropertyValue('--mobius-c').trim() || '0.14';
     const still = at !== undefined ? false : reduced();
     const since = changed.current.at < 0 ? t : (performance.now() - changed.current.at) / 1000;
-    const dots = trefoilDots(mode, t, { still, since, voice: loud.current, turned: changed.current.at < 0 ? 1 : since / 0.9, ...(lean !== undefined ? { lean } : {}) });
+    const path = trefoilDots(mode, t, { still, since, voice: loud.current, order: 'path', count: 360, turned: changed.current.at < 0 ? 1 : since / 0.9, ...(lean !== undefined ? { lean } : {}) });
     const half = Math.min(w, h) / 2;
-    const scale = half * 0.78;
-    const r = half * 0.052;
     const colour = trefoilMoves(mode);
     ctx.clearRect(0, 0, w, h);
-    for (const d of dots) {
-      ctx.fillStyle = colour ? `oklch(${l} ${c} ${(265 + Math.sin(d.u * Math.PI * 2) * 30 + t * 15) % 360}deg)` : ink;
-      dot(ctx, w / 2 + d.x * scale, h / 2 + d.y * scale, r * d.size, Math.max(0.08, Math.min(1, d.level)));
-    }
+    const page = pageBehind(el);
+    const inkRgb = rgbOf(ink) ?? [0, 0, 0, 1];
+    const pageL = lightnessOf(page);
+    drawTrefoilRibbon(ctx, path, { cx: w / 2, cy: h / 2, scale: half * 0.8, width: half * 0.13 }, (d, level) => colour
+      ? `oklch(${pageL + (Number(l) - pageL) * level} ${Number(c) * level} ${(265 + Math.sin(d.u * Math.PI * 2) * 30 + t * 15) % 360}deg)`
+      : inkAt([inkRgb[0], inkRgb[1], inkRgb[2]], page, level));
     ctx.globalAlpha = 1;
   }, at, [mode, lean]);
   return <canvas ref={ref} className={className ? `ui-trefoil ${className}` : 'ui-trefoil'} data-mode={mode} aria-hidden="true" />;

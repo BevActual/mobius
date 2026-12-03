@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Activity } from './activity';
-import { TrefoilDots } from './ui';
+import { LivingTrefoil } from './ui';
 import { useWorkingLook } from './working-look';
 
 interface Props {
@@ -55,7 +55,7 @@ export function WorkingPill({ activity, onOpen, onStop, onPause, onResume }: Pro
     <div ref={root} className="working-pill" role="status" data-needs-you={activity.needsYou || undefined} data-paused={paused ? '' : undefined}>
       <button ref={openButton} type="button" className="working-pill-open" onClick={onOpen} title={problem ?? 'Show Mobius'}>
         {look === 'trefoil'
-          ? <TrefoilDots className="working-pill-trefoil" mode={activity.needsYou ? 'waiting' : paused ? 'stopped' : 'working'} />
+          ? <LivingTrefoil className="working-pill-trefoil" mode={activity.needsYou ? 'waiting' : paused ? 'stopped' : 'working'} />
           : <span className="working-pill-mark" aria-hidden="true" />}
         <span className="working-pill-label">{activity.needsYou ? 'Mobius needs you' : paused ? 'Paused' : activity.label}</span>
         {step && !activity.needsYou && <span className="working-pill-step">{step}</span>}

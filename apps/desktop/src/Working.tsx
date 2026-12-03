@@ -1,7 +1,7 @@
 import type { ConversationState, Item } from './conversation';
 import { appName } from './apps';
 import { appOfTool, toolLabel } from './activity';
-import { DotMatrix, TrefoilDots, modeOfTool, type MatrixMode } from './ui';
+import { DotMatrix, LivingTrefoil, modeOfTool, type MatrixMode } from './ui';
 import { useWorkingLook } from './working-look';
 
 /**
@@ -64,7 +64,7 @@ export function WorkingIndicator({ state, onStop }: { state: ConversationState; 
     <div className="work-now" role="status" aria-label="Mobius is working">
       <div className="work-now-head">
         {look === 'trefoil'
-          ? <TrefoilDots mode={matrixModeOf(state)} />
+          ? <LivingTrefoil mode={matrixModeOf(state)} />
           : <DotMatrix mode={matrixModeOf(state)} {...(w.of ? { progress: w.steps.filter((x) => x.done).length / w.of } : {})} />}
         <span className="work-now-word">Working</span>
         <span className="work-now-count" aria-label={w.of ? `Step ${w.at} of ${w.of}` : `Step ${w.at}`}>{stepCount(w)}</span>
