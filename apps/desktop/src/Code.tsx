@@ -20,7 +20,7 @@ import { testArgs, testKey, type TestMark } from './code-run';
 import { fixPrompt, reviewRequest } from './code-mobius';
 import { START_BRANCH_EVENT, takeBranchName } from './code-branch';
 import { relativeTime } from './relative-time';
-import { isNotesFailure, type CodeDebugScope, type CodeDebugVariable, type CodeSearchQuery, type CodeSearchResult, type CodeBranch, type CodeCommit, type CodeProblem, type ContextItem } from '@mobius/shared';
+import { isNotesFailure, type CodeTools, type CodeToolDraft, type CodeDebugScope, type CodeDebugVariable, type CodeSearchQuery, type CodeSearchResult, type CodeBranch, type CodeCommit, type CodeProblem, type ContextItem } from '@mobius/shared';
 import { ReviewActions, TurnRunningContext, WhyThis } from './ReviewBar';
 import { SideNew, type Start } from './SideNew';
 import { AppSidebar, Button, KeyCaps, PanelLayout, SidebarRow, SidebarSection, type PanelSpec } from './ui';
@@ -862,6 +862,7 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
   const debug = useDebugger(code);
   const [showDebug, setShowDebug] = useState(0);
   const [showDebugConsole, setShowDebugConsole] = useState(0);
+  const [showTools, setShowTools] = useState(0);
   const startDebug = (path: string) => { setShowDebug((n) => n + 1); setShowDebugConsole((n) => n + 1); void debug.start(path); };
   // Where the program stopped comes into view.
   useEffect(() => {
@@ -945,10 +946,12 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
   const lang = code.open ? langOf(code.open.path) : 'plain';
   // Outline (right, hidden until asked for): what the open file defines; a click goes to its line.
   const searchPanel: PanelSpec | null = window.mobius.code?.search ? { id: 'search', name: 'Search', dock: 'left', shown: false, reveal: showSearch, render: () => <SearchPanel code={code} focus={showSearch} onGo={(path, line, character) => void lsp.goTo({ path, line, character })} /> } : null;
-  const debugPanel: PanelSpec | null = debug.available ? { id: 'debug', name: 'Debug', dock: 'left', shown: false, reveal: showDebug, render: () => <DebugPanel debug={debug} code={code} onStart={startDebug} onGo={(path, line) => void lsp.goTo({ path, line, character: 0 })} /> } : null;
+  const debugPanel: PanelSpec | null = debug.available ? { id: 'debug', name: 'Debug', dock: 'left', shown: false, reveal: showDebug, render: () => <DebugPanel debug={debug} code={code} onTools={() => setShowTools((n) => n + 1)} onStart={startDebug} onGo={(path, line) => void lsp.goTo({ path, line, character: 0 })} /> } : null;
+  // Language tools (right, hidden until asked for): the language servers and debuggers Code uses, and the person's own.
+  const toolsPanel: PanelSpec | null = window.mobius.code?.tools ? { id: 'tools', name: 'Language tools', dock: 'right', shown: false, reveal: showTools, render: () => <ToolsPanel project={code.project} openPath={code.open?.path} onChanged={() => void lsp.retry()} /> } : null;
   const outlinePanel: PanelSpec | null = code.open ? { id: 'outline', name: 'Outline', dock: 'right', shown: false, render: () => <OutlinePanel text={code.draft} lang={lang} onGo={(line) => jump.current?.(line)} /> } : null;
   return (
-    <PanelLayout app="code" panels={[...listPanels, ...(searchPanel ? [searchPanel] : []), ...(debugPanel ? [debugPanel] : []), ...(outlinePanel ? [outlinePanel] : []), ...bottomPanels]}>
+    <PanelLayout app="code" panels={[...listPanels, ...(searchPanel ? [searchPanel] : []), ...(debugPanel ? [debugPanel] : []), ...(outlinePanel ? [outlinePanel] : []), ...(toolsPanel ? [toolsPanel] : []), ...bottomPanels]}>
     <section className="code-page" aria-label="Code">
       <div className="code-main" data-split={side.state ? '' : undefined}>
        <div className="code-pane code-pane-main">
@@ -1004,7 +1007,7 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
             ) : compare && base !== undefined ? (
               <Compare before={base} after={code.draft} lang={lang} onPutBack={(t) => void code.save(t)} onEdit={() => setCompare(false)} />
             ) : (
-              <CodeText code={code} lang={lang} bar={bar} setBar={setBar} jump={jump} lsp={lsp} onShowProblems={() => setShowProblems((n) => n + 1)} runner={runnerFor(code)} debug={debugFor(code.open.path)} {...(fixIn(code) ? { onFix: fixIn(code)! } : {})} {...(base !== undefined ? { base } : {})} />
+              <CodeText code={code} lang={lang} bar={bar} setBar={setBar} jump={jump} lsp={lsp} onShowProblems={() => setShowProblems((n) => n + 1)} onShowTools={() => setShowTools((n) => n + 1)} runner={runnerFor(code)} debug={debugFor(code.open.path)} {...(fixIn(code) ? { onFix: fixIn(code)! } : {})} {...(base !== undefined ? { base } : {})} />
             )}
           </>
         ) : (
@@ -1390,16 +1393,16 @@ function ScopeRow({ scope, expand }: { scope: CodeDebugScope; expand: (ref: numb
 }
 
 /** The Debug panel: how the program is, its variables, its call stack, and every breakpoint. */
-function DebugPanel({ debug, code, onStart, onGo }: { debug: DebugState; code: CodeState; onStart: (path: string) => void; onGo: (path: string, line: number) => void }) {
+function DebugPanel({ debug, code, onStart, onGo, onTools }: { debug: DebugState; code: CodeState; onStart: (path: string) => void; onGo: (path: string, line: number) => void; onTools: () => void }) {
   const open = code.open?.path;
   const all = [...debug.breakpoints].flatMap(([path, lines]) => lines.map((line) => ({ path, line })));
   return (
     <section className="code-debug" aria-label="Debug">
       <div className="code-debug-head">
-        {debug.running ? !open && <DebugBar debug={debug} /> : <Button kind="quiet" disabled={!open || !canDebug(open) || debug.starting} title={open && canDebug(open) ? `Debug ${open} (F5)` : 'Open a Python, Rust, C or C++ file to debug it'} onClick={() => open && onStart(open)}>{debug.starting ? 'Starting…' : 'Start debugging'}</Button>}
+        {debug.running ? !open && <DebugBar debug={debug} /> : <Button kind="quiet" disabled={!open || !canDebug(open) || debug.starting} title={open && canDebug(open) ? `Debug ${open} (F5)` : 'Open a JavaScript, TypeScript, Python, Rust, C or C++ file to debug it'} onClick={() => open && onStart(open)}>{debug.starting ? 'Starting…' : 'Start debugging'}</Button>}
       </div>
-      {debug.message && <p className="code-debug-note" role="alert">{debug.message}</p>}
-      <p className="code-debug-note" role="status">{debug.running ? (debug.stop ? stopReason(debug.stop) : 'Running…') : debug.message ? '' : 'Click a line number to set a breakpoint (or F9), then start (F5). Python uses debugpy; Rust, C and C++ use lldb-dap or gdb, from this computer.'}</p>
+      {debug.message && <p className="code-debug-note" role="alert">{debug.message} <button type="button" className="code-status-btn" onClick={onTools}>Language tools</button></p>}
+      <p className="code-debug-note" role="status">{debug.running ? (debug.stop ? stopReason(debug.stop) : 'Running…') : debug.message ? '' : 'Click a line number to set a breakpoint (or F9), then start (F5). JavaScript and TypeScript run in Node; Python uses debugpy; Rust, C and C++ use lldb-dap or gdb, from this computer.'}</p>
       {debug.stop && (
         <>
           <h3 className="code-debug-title">Variables</h3>
@@ -1449,6 +1452,89 @@ function DebugConsole({ debug }: { debug: DebugState }) {
         {debug.console.length === 0 ? <span className="code-debug-note">What the program prints shows here.</span> : debug.console.map((l, i) => <span key={i} className={`code-debug-${l.kind}`}>{l.kind === 'ask' ? `› ${l.text}\n` : l.kind === 'answer' ? `${l.text}\n` : l.text}</span>)}
       </pre>
       <input type="text" className="code-debug-input" aria-label="Evaluate an expression" placeholder={debug.stop ? 'An expression to evaluate where the program stopped' : 'Evaluate while the program is stopped'} disabled={!debug.stop} value={text} spellCheck={false} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && text.trim()) { void debug.evaluate(text); setText(''); } }} />
+    </section>
+  );
+}
+
+/** One built-in tool: what it is for, and the program it found here or what to install. */
+function ToolRow({ row }: { row: { name: string; endings: string; uses: string; found: string | null; install: string } }) {
+  return (
+    <li className="code-tool">
+      <span className="code-tool-name">{row.name} <span className="code-git-where">{row.endings}</span></span>
+      {row.found ? <span className="code-tool-found">Uses {row.found}</span> : <span className="code-tool-absent">Not installed. {/^(npm|go|rustup|pip) /.test(row.install) ? <code>{row.install}</code> : row.install}</span>}
+    </li>
+  );
+}
+
+/** Language tools: what Code uses for each language, found here or not, and the person's own servers and debuggers
+ * for any file endings (code_tools.rs), in place of an editor's extensions. */
+function ToolsPanel({ project, openPath, onChanged }: { project: string | null; openPath: string | undefined; onChanged: () => void }) {
+  const [tools, setTools] = useState<CodeTools | null>(null);
+  const ending = openPath?.includes('.') ? `.${openPath.split('.').pop()}` : '';
+  const blank = (kind: CodeToolDraft['kind']): CodeToolDraft => ({ kind, name: '', extensions: ending, command: '', languageId: '', launch: '' });
+  const [draft, setDraft] = useState<CodeToolDraft | null>(null);
+  const [problem, setProblem] = useState('');
+  const load = useCallback(async () => {
+    const got = await window.mobius.code?.tools?.(project).catch(() => null);
+    if (got && !isNotesFailure(got)) setTools(got);
+  }, [project]);
+  useEffect(() => { void load(); }, [load]);
+  const save = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!draft) return;
+    const done = await window.mobius.code?.addTool?.(draft).catch(() => null);
+    if (!done || isNotesFailure(done)) { setProblem(done?.message ?? 'That tool was not added.'); return; }
+    setProblem(''); setDraft(null); await load(); onChanged();
+  };
+  const remove = async (kind: 'server' | 'debugger', name: string) => {
+    await window.mobius.code?.removeTool?.(kind, name).catch(() => null);
+    await load(); onChanged();
+  };
+  return (
+    <section className="code-tools" aria-label="Language tools">
+      <p className="code-debug-note">Code uses language servers (completions, problems, go to definition) and debuggers already on this computer, and downloads nothing. Add your own for any file type below.</p>
+      <h3 className="code-debug-title">Your own</h3>
+      {tools && tools.own.length === 0 && !draft && <p className="code-debug-note">None yet</p>}
+      {tools && tools.own.length > 0 && (
+        <ul className="code-debug-list" aria-label="Your own tools">
+          {tools.own.map((t) => (
+            <li key={`${t.kind}:${t.name}`} className="code-tool code-debug-break">
+              <span className="code-tool-name">{t.name} <span className="code-git-where">{t.kind === 'server' ? 'Language server' : 'Debugger'} · {t.endings}</span></span>
+              <code className={t.found ? 'code-tool-found' : 'code-tool-missing'} title={t.found ? undefined : 'This program was not found on this computer'}>{t.command}</code>
+              <button type="button" className="code-search-dismiss" aria-label={`Remove ${t.name}`} title="Remove" onClick={() => void remove(t.kind, t.name)}>×</button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {draft ? (
+        <form className="code-tool-form" aria-label={draft.kind === 'server' ? 'Add a language server' : 'Add a debugger'} onSubmit={(e) => void save(e)}>
+          <label>Name<input autoFocus value={draft.name} placeholder={draft.kind === 'server' ? 'Go' : 'Delve'} onChange={(e) => setDraft({ ...draft, name: e.target.value })} /></label>
+          <label>File endings<input value={draft.extensions} placeholder=".go .mod" onChange={(e) => setDraft({ ...draft, extensions: e.target.value })} /></label>
+          <label>Command<input value={draft.command} spellCheck={false} placeholder={draft.kind === 'server' ? 'gopls' : 'my-debugger --dap'} onChange={(e) => setDraft({ ...draft, command: e.target.value })} /></label>
+          {draft.kind === 'server'
+            ? <label>Language name in the protocol (optional)<input value={draft.languageId ?? ''} spellCheck={false} placeholder="go" onChange={(e) => setDraft({ ...draft, languageId: e.target.value })} /></label>
+            : <label>Launch settings, JSON (optional)<textarea rows={3} value={draft.launch ?? ''} spellCheck={false} placeholder={'{ "program": "${file}", "cwd": "${folder}" }'} onChange={(e) => setDraft({ ...draft, launch: e.target.value })} /></label>}
+          <p className="code-debug-note">{draft.kind === 'server' ? 'A program that speaks the Language Server Protocol over its input and output.' : 'A program that speaks the Debug Adapter Protocol over its input and output.'} It runs on this computer when a file with these endings is open{draft.kind === 'debugger' ? ' and debugged' : ''}.</p>
+          {problem && <p className="code-debug-note" role="alert">{problem}</p>}
+          <span className="code-tool-actions">
+            <Button kind="primary" type="submit" disabled={!draft.name.trim() || !draft.command.trim()}>Add</Button>
+            <Button kind="quiet" onClick={() => { setDraft(null); setProblem(''); }}>Cancel</Button>
+          </span>
+        </form>
+      ) : (
+        <span className="code-tool-actions">
+          <Button kind="quiet" onClick={() => setDraft(blank('server'))}>Add a language server…</Button>
+          <Button kind="quiet" onClick={() => setDraft(blank('debugger'))}>Add a debugger…</Button>
+        </span>
+      )}
+      {tools && (
+        <>
+          <h3 className="code-debug-title">Language servers</h3>
+          <ul className="code-debug-list" aria-label="Language servers">{tools.servers.map((r) => <ToolRow key={r.name} row={r} />)}</ul>
+          <h3 className="code-debug-title">Debuggers</h3>
+          <ul className="code-debug-list" aria-label="Debuggers">{tools.debuggers.map((r) => <ToolRow key={r.name} row={r} />)}</ul>
+        </>
+      )}
     </section>
   );
 }

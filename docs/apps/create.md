@@ -75,8 +75,17 @@ Your pictures, with edits you can always take back.
 - The **Albums** panel has a search for albums, **Library** (with Recently Deleted) and **Albums**. An open photo's controls sit
   in the window's toolbar: back to the album, **Adjust**, **Filters** and **Crop**, **Show original**, **Revert** and
   **Export**. The picture's name, size and edits show along the foot of the page.
+- **Raw files** from cameras (DNG, CR2, CR3, NEF, ARW, RAF, ORF, RW2 and more) open like any photo and are never
+  changed. On Windows, the full picture is read with Windows' own camera codecs (Microsoft's free Raw Image Extension
+  adds most cameras); elsewhere, or when no codec knows the camera, Photo shows the JPEG the camera keeps inside the raw
+  file, which is often full size. Thumbnails always use that JPEG, so an album of raw files opens quickly.
 - **Recently Deleted** keeps deleted photos, with their edits, until you empty it; right-click one to put it back in
   its album. Deleting an album moves its photos there.
+- **Crop** also has **Lens corrections** and **Transform**, as Lightroom's panels of those names: **Distortion**
+  straightens lines a lens bowed (positive for barrel, negative for pincushion), **Vignetting** brightens corners the lens
+  left dark (its **Midpoint** says how far in it starts), and **Vertical** and **Horizontal** straighten lines that lean
+  because the camera was tilted, such as a building's sides. The picture is enlarged just enough that no empty edge shows;
+  **Reset lens** takes them all away.
 - **Snapshots**, a tab beside Adjust, keeps the photo's look under a name to come back to, as Lightroom's Snapshots
   panel: **Take a snapshot** (there or in the **Photo** menu) and name it, try something else, then click the snapshot to
   put that look back (Undo takes it away again). The one the photo shows now is marked; double-click to rename one, or
@@ -132,9 +141,30 @@ library and for adjusting photos. The plan is in [docs/design/paint.md](../desig
   `workspace/paint/`, a format Krita, MyPaint and GIMP also open. Click **+** (or press **Ctrl+N**) for a new picture:
   pick a size or type your own, up to 8192 pixels a side. A new picture has white **Paper** with an empty layer on top.
   Right-click a picture to rename (**F2**) or delete it; a deleted one waits in `paint/.deleted/`.
-- The tools are in the window's toolbar: **Brush** (**B**), **Eraser** (**E**), **Eyedropper** (**I**, or hold Alt
-  while painting) and **Hand** (**H**, or hold Space). With a pen, pressing harder paints a wider line. **[** and **]**
-  change the brush's size. Next to the tools are the colour and sliders for **Size**, **Opacity** and **Hardness**.
+- The tools are in the window's toolbar: **Move**, **Select**, **Magic wand**, **Brush** (**B**), **Eraser** (**E**),
+  **Gradient**, **Eyedropper** (**I**, or hold Alt while painting) and **Hand** (**H**, or hold Space). **[** and **]** change the brush's size. Next to the tools are
+  the brush, the colour and sliders for **Size** and **Opacity**.
+- **Brush** opens the brushes: Round, Pencil, Ink pen, Marker, Soft round, Airbrush, Chalk and Spatter, each with a
+  sample stroke. Under them are the chosen brush's settings: **Flow** (each dab's strength), **Hardness**, **Spacing**,
+  **Size jitter**, **Scatter**, **Grain** (a dry, papery edge) and **Smoothing**, which lets the line trail the pen to
+  steady a shaky hand. With a pen, pressure can set the size, the opacity or both. **Reset brush** puts the preset back.
+  Your brush and colour are remembered next time.
+- **Colour** opens the colour picker: drag in the square for saturation and brightness and along the strip for hue (the
+  arrow keys work on both), or type a hex colour. Under them are the colours you painted with most recently, then
+  swatches.
+- **Select** (**M**) draws a rectangle, an ellipse or a lasso (pick the shape in the toolbar), and the **Magic wand**
+  (**W**) selects the colour you click on the marked layer, within its **Tolerance** (all of that colour when
+  **Contiguous** is off). Hold Shift to add to the selection, Alt to take away, and both to keep only the overlap; a
+  click without a drag lets go of it. While something is selected, painting, filling and the gradient keep inside it.
+  **Paint ›** has **Select all** (**Ctrl+A**), **Deselect** (**Ctrl+D**), **Reselect** (**Ctrl+Shift+D**), **Invert
+  selection** (**Ctrl+Shift+I**), **Fill with colour** (**Alt+Backspace**), **Clear selection** (**Delete**) and
+  **Layer via copy** (**Ctrl+J**).
+- **Move** (**V**) drags the selected pixels, or the whole layer when nothing is selected; the arrow keys nudge them a
+  pixel (ten with Shift). **Free transform** (**Ctrl+T**) puts handles round them: drag a corner to scale (Shift to
+  change the proportions), an edge to stretch, inside to move and outside to turn (Shift for 15° steps). **Enter** or
+  **Apply** puts them down; **Escape** or **Cancel** leaves them as they were. **Paint ›** also flips them and turns them
+  a quarter.
+- **Gradient** (**G**) fades the colour out along the line you drag.
 - Scroll to move around the picture, and hold Ctrl while scrolling to zoom at the pointer. **Ctrl+0** fits the picture
   to the window, and **Ctrl+1** shows it at actual size. **Ctrl+Z** undoes a stroke or a layer change, and
   **Ctrl+Shift+Z** redoes it.
@@ -343,9 +373,16 @@ A code editor for projects in your workspace.
   **Debug** on the file's bar (F5). The program's line is tinted where it stopped; Continue (F5), Step over (F10), Step
   into (F11), Step out (Shift+F11) and Stop (Shift+F5) sit on the bar. The **Debug** panel shows Variables (open one to
   see inside), the Call stack (a frame goes to its line) and every breakpoint; the **Debug console** shows what the
-  program prints and evaluates an expression where it stopped. Python uses debugpy from the project's environment; Rust
+  program prints and evaluates an expression where it stopped. JavaScript and TypeScript run in this computer's Node
+  with its own inspector (TypeScript from Node 22.6). Python uses debugpy from the project's environment; Rust
   (built with cargo first), C and C++ use lldb-dap or gdb 14 or later. Nothing is downloaded: without one, Debug says
   what to install.
+- **Language tools** (a right panel, in View; also from the status bar's "No … server") lists the language servers
+  and debuggers Code uses for each language, found on this computer or what to install. **Add a language server…** and
+  **Add a debugger…** name your own for any file endings: a program that speaks the Language Server Protocol or the
+  Debug Adapter Protocol, with its command as you would type it (and, for a debugger, launch settings with `${file}`
+  and `${folder}`). Yours come before the built-in ones and are kept on this computer (`code-tools.json`). This is how
+  Code takes what an editor's extension would bring, without running extension code.
 - **With no file open**, a start page shows the project, the files you opened lately, and Open a file, New file and
   Run tests.
 - **Shortcuts** live in tooltips and Help, not the status bar, and show as your computer writes them: Ctrl on Windows

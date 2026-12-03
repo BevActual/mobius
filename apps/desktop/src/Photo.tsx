@@ -7,11 +7,11 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type DragE
 import { KEPT_EVENT, keepTurn, keptTurns, turnId } from './ReviewStrip';
 import { readBefore } from './readBefore';
 import {
-  MAX_SNAPSHOTS, changeSnapshot, sameLook, takeSnapshot, withSnapshot, AMOUNT_GROUPS, AMOUNT_NAMES, ONE_WAY, FILTERS, FILTER_ID, MAX_SPOTS, applyEdits, averageAround, clipping, neutralBalance, autoAmounts, blankAdjustment, coverScale, describePixels, editsPathFor, filterOf, lookOf, withLook, fromSource, heal, histogram, isPlain, parseEdits, pickSource, plainGeometry, toSource, turnedSize, unedited, withFilter,
+  LENS_SLIDERS, correctLens, isPlainLens, plainLens, type Lens, MAX_SNAPSHOTS, changeSnapshot, sameLook, takeSnapshot, withSnapshot, AMOUNT_GROUPS, AMOUNT_NAMES, ONE_WAY, FILTERS, FILTER_ID, MAX_SPOTS, applyEdits, averageAround, clipping, neutralBalance, autoAmounts, blankAdjustment, coverScale, describePixels, editsPathFor, filterOf, lookOf, withLook, fromSource, heal, histogram, isPlain, parseEdits, pickSource, plainGeometry, toSource, turnedSize, unedited, withFilter,
   MAX_KEYWORDS, MAX_NAME, cleanName, mergeFaces, namesIn, type Face, typedKeywords, withMarks, COPY_PARTS, copyEdits, copiedWords, type CopiedEdits, type CopyPart,
   type Adjustment, type AreaKind, type Stroke, BLENDS, BLEND_NAMES, MAX_IMAGES, newPlaced, placeableFile, placedSize, type Blend, type Placed, BANDS, BAND_NAMES, withBand, type Band, CHANNELS, CHANNEL_NAMES, MAX_CURVE_POINTS, curveAt, straightCurve, withCurve, ZONES, ZONE_NAMES, type Zone, type ZoneTint, type Channel, type CurvePoints, MAX_POINTS, MAX_STROKES, brushMask, gridMask, isFound, toGrid, skyMask, base64ToBytes, type MaskGrid, FILL_MAX, fillFileName, fillLayer, fillMasks, keepMasked, type FilterId, type Geometry, type PhotoEdits, type Spot,
 } from './photo-edit';
-import { photoName, EXPORT_FORMATS, EXPORT_SIZES, exportMax, exportWords, readExportSettings, type ExportSettings, SHOWING, SORTS, monthOf, settingsLine, takenDay, takenWords, hasKeyword, keywordsIn, markKey, shows, type Showing, ASPECTS, GRID_SIZES, HANDLES, aspectRatio, dragCrop, fitAspect, flippedCrop, groupChanged, resetGroup, stepTo, turnedCrop, zoomStep, type AspectId, type Handle } from './photo-view';
+import { photoName, photoFile, PHOTO_ACCEPT, EXPORT_FORMATS, EXPORT_SIZES, exportMax, exportWords, readExportSettings, type ExportSettings, SHOWING, SORTS, monthOf, settingsLine, takenDay, takenWords, hasKeyword, keywordsIn, markKey, shows, type Showing, ASPECTS, GRID_SIZES, HANDLES, aspectRatio, dragCrop, fitAspect, flippedCrop, groupChanged, resetGroup, stepTo, turnedCrop, zoomStep, type AspectId, type Handle } from './photo-view';
 import { ALL_PHOTOS, RECENTLY_DELETED, type PhotosState } from './usePhotos';
 import type { CameraInfo } from '@mobius/shared';
 import { ReviewActions, WhyThis } from './ReviewBar';
@@ -372,7 +372,7 @@ function render(img: HTMLImageElement, max: number, edits: PhotoEdits | null, un
   ctx.scale(g.flip ? -s : s, s);
   ctx.rotate((-g.turns * Math.PI) / 2);
   const iw = img.naturalWidth * scale, ih = img.naturalHeight * scale;
-  ctx.drawImage(retouched(img, iw, ih, edits?.retouch), -iw / 2, -ih / 2, iw, ih);
+  ctx.drawImage(lensed(retouched(img, iw, ih, edits?.retouch), iw, ih, edits?.lens), -iw / 2, -ih / 2, iw, ih);
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   if (edits && edits.adjustments.length > 0) {
     const data = ctx.getImageData(0, 0, c.width, c.height);
@@ -461,8 +461,23 @@ function retouched(img: HTMLImageElement, width: number, height: number, spots: 
   return c;
 }
 
-/** How many edits the photo has: its adjustments, and its spots and its crop as one each. */
-const editCount = (e: PhotoEdits) => e.adjustments.length + (e.images?.length ?? 0) + (e.retouch?.length ? 1 : 0) + (isPlain(e.geometry) ? 0 : 1);
+/** The picture (`width` × `height`) with its lens corrections made, or as it was when it has none. */
+function lensed(pic: CanvasImageSource, width: number, height: number, lens: Lens | undefined): CanvasImageSource {
+  if (isPlainLens(lens)) return pic;
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(width));
+  c.height = Math.max(1, Math.round(height));
+  const ctx = c.getContext('2d', { willReadFrequently: true })!;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(pic, 0, 0, c.width, c.height);
+  const data = ctx.getImageData(0, 0, c.width, c.height);
+  data.data.set(correctLens(data.data, c.width, c.height, lens!));
+  ctx.putImageData(data, 0, 0);
+  return c;
+}
+
+/** How many edits the photo has: its adjustments, and its spots, its crop and its lens corrections as one each. */
+const editCount = (e: PhotoEdits) => e.adjustments.length + (e.images?.length ?? 0) + (e.retouch?.length ? 1 : 0) + (isPlain(e.geometry) ? 0 : 1) + (isPlainLens(e.lens) ? 0 : 1);
 
 /** The picture's size in pixels as it will export: turned and cropped. */
 function shownSize(img: HTMLImageElement, g: Geometry): string {
@@ -487,7 +502,7 @@ function useThumbs(read: PhotosState['read'], paths: readonly { path: string; mo
       for (const p of paths) {
         const key = `${kind}${p.path}@${p.modified}`;
         if (THUMBS.has(key)) continue;
-        const got = await read(p.path)?.catch(() => null);
+        const got = await read(p.path, true)?.catch(() => null);
         if (!live) return;
         if (!got || !('dataUrl' in got)) continue;
         const img = await loadImage(got.dataUrl).catch(() => null);
@@ -642,7 +657,7 @@ function PhotoGrid({ photos, onDrop, changed }: { photos: PhotosState; onDrop: (
             </label>
           </ToolbarItem>
         )}
-        {album && <input ref={picker} type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple hidden aria-hidden="true" onChange={(e) => { const files = [...(e.target.files ?? [])]; e.target.value = ''; if (files.length) void photos.addFiles(album.name, files); }} />}
+        {album && <input ref={picker} type="file" accept={PHOTO_ACCEPT} multiple hidden aria-hidden="true" onChange={(e) => { const files = [...(e.target.files ?? [])]; e.target.value = ''; if (files.length) void photos.addFiles(album.name, files); }} />}
         {album && list.length > 0 && (
           <ToolbarItem priority="low" menu={[{ label: list.length === 1 ? 'Export 1 photo' : `Export ${list.length} photos`, disabled: exporting, run: () => void exportShown() }]}>
             <button type="button" className="strip-btn photo-tb" disabled={exporting} aria-label={`Export the ${list.length === 1 ? 'photo' : `${list.length} photos`} shown`} title={`Export the photos shown, with their edits: ${exportWords(exportSettings)}`} onClick={() => void exportShown()}><Icon d="M10 3v9M6.5 6.5 10 3l3.5 3.5M4.5 11v4.5h11V11" /><span>Export</span></button>
@@ -886,7 +901,7 @@ const TAB_LABELS: Record<Tab, string> = { adjust: 'Adjustments', filters: 'Filte
 export function PhotoEditor({ photos, review, working = false, changed, listPanels = [] }: { photos: PhotosState; review?: { conversation: string } | null; working?: boolean; /** Photos Mobius edited, waiting for Keep. */ changed?: ReadonlySet<string>; /** The app's list, from the frame: its left panel. */ listPanels?: readonly PanelSpec[] }) {
   const onDrop = (e: DragEvent) => {
     e.preventDefault();
-    const files = [...e.dataTransfer.files].filter((f) => /^image\//.test(f.type));
+    const files = [...e.dataTransfer.files].filter(photoFile);
     const album = photos.album ?? photos.albums[0]?.name;
     if (files.length && album) void photos.addFiles(album, files);
   };
@@ -1385,6 +1400,9 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
   const discardFill = async () => { if (fillMade) { const made = fillMade; setFillMade(null); await dropFill(made, edits); } };
   const anotherFill = async () => { if (!fillMade) return; const made = fillMade; setFillMade(null); await runFill(await dropFill(made, edits)); };
   const setGeometry = (next: Geometry, tag = '') => photos.change({ ...edits, geometry: isPlain(next) ? undefined : next }, tag);
+  // Lens corrections and transform, kept beside the geometry (none when they change nothing).
+  const lens = edits.lens ?? plainLens();
+  const setLens = (key: keyof Lens, v: number) => { const next = { ...lens, [key]: v }; photos.change({ ...edits, lens: isPlainLens(next) ? undefined : next }, `slider:lens-${key}`); };
   const rotate = () => setGeometry({ ...geometry, turns: ((geometry.turns + 1) % 4) as Geometry['turns'], crop: turnedCrop(geometry.crop) });
   const add = () => {
     const used = new Set(edits.adjustments.map((a) => a.id));
@@ -1975,6 +1993,18 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
                   </button>
                 </div>
                 <Slider label="Straighten" min={-45} max={45} step={0.5} value={geometry.straighten} onChange={(v) => setGeometry({ ...geometry, straighten: v }, 'slider:straighten')} />
+              </fieldset>
+              {/* Lightroom's Lens Corrections (Manual) and Transform: on the whole photo, before it is turned and cropped. */}
+              <fieldset className="photo-group">
+                <legend>Lens corrections</legend>
+                {LENS_SLIDERS.filter((l) => l.key === 'distortion' || l.key === 'vignette' || (l.key === 'midpoint' && lens.vignette !== 0)).map((l) => <Slider key={l.key} label={l.name} min={l.min} max={l.max} value={lens[l.key]} onChange={(v) => setLens(l.key, v)} />)}
+              </fieldset>
+              <fieldset className="photo-group">
+                <legend>Transform</legend>
+                {LENS_SLIDERS.filter((l) => l.key === 'vertical' || l.key === 'horizontal').map((l) => <Slider key={l.key} label={l.name} min={l.min} max={l.max} value={lens[l.key]} onChange={(v) => setLens(l.key, v)} />)}
+                <div className="photo-row">
+                  <button type="button" className="photo-chip" disabled={isPlainLens(edits.lens)} title="Take away the lens corrections and transform" onClick={() => photos.change({ ...edits, lens: undefined })}>Reset lens</button>
+                </div>
               </fieldset>
               <div className="photo-row">
                 <button type="button" className="photo-chip" disabled={isPlain(edits.geometry)} onClick={() => { setAspect('free'); setGeometry(plainGeometry()); }}>Reset</button>

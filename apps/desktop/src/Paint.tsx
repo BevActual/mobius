@@ -7,46 +7,81 @@ import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as
 import { isNotesFailure } from '@mobius/shared';
 import { ContextMenu } from './ContextMenu';
 import { EmptyState } from './EmptyState';
-import { AppMenu, AppSidebar, Button, Dialog, PanelLayout, Select, SidebarSearch, SidebarSection, Slider, TextField, ToolbarControls, ToolbarItem, type PanelSpec } from './ui';
-import { BLENDS, BRUSH_SIZES, MAX_LAYERS, MAX_SIDE, SIZES, clampZoom, clipRect, dabsAlong, fitZoom, hexOf, sizeAt, zoomStep, zoomWords, type Dab } from './paint-doc';
+import { AppMenu, AppSidebar, Button, Checkbox, Dialog, PanelLayout, Segmented, Select, SidebarSearch, SidebarSection, Slider, TextField, ToolbarControls, ToolbarItem, type MenuEntry, type PanelSpec } from './ui';
+import { BLENDS, BRUSH_SIZES, MAX_LAYERS, MAX_SIDE, SIZES, brushById, clampZoom, clipRect, dabsAlong, fitZoom, hexOf, hexToRgb, readBrush, stabilise, withRecent, zoomStep, zoomWords, type BrushSettings, type Dab } from './paint-doc';
+import { loadBrush, stampDabs, widthAt, type LoadedBrush } from './paint-brush';
+import { BrushPicker, ColorPicker } from './PaintPickers';
+import { alphaBounds, applyPlacement, clipTo, combine, cornersOf, degrees, dragHandle, floodMask, insidePolygon, isUnmoved, maskFrom, modeOf, placedBounds, placementOf, selectAll, selectionOf, shapeMask, turnTo, type Box, type Placement, type SelectMode, type SelectShape, type Selection } from './paint-select';
 import { blankCanvas, composite, type PaintLayer, type PaintState } from './usePaint';
 import { onCommand } from './commands';
 import './paint.css';
 
-type Tool = 'brush' | 'eraser' | 'picker' | 'hand';
+type Tool = 'move' | 'select' | 'wand' | 'brush' | 'eraser' | 'gradient' | 'picker' | 'hand';
 const TOOLS: readonly { id: Tool; name: string; key: string; icon: string }[] = [
+  { id: 'move', name: 'Move', key: 'V', icon: 'M10 2.5v15M2.5 10h15M10 2.5 8 4.5M10 2.5l2 2M10 17.5l-2-2M10 17.5l2-2M2.5 10l2-2M2.5 10l2 2M17.5 10l-2-2M17.5 10l-2 2' },
+  { id: 'select', name: 'Select', key: 'M', icon: 'M3.5 6V3.5H6M9 3.5h2M14 3.5h2.5V6M16.5 9v2M16.5 14v2.5H14M11 16.5H9M6 16.5H3.5V14M3.5 11V9' },
+  { id: 'wand', name: 'Magic wand', key: 'W', icon: 'M3.5 16.5l9-9M11 6l1.5-1.5M14.5 3v2M17 5.5h-2M14.5 8v-.5M9 3.5v1.5M17 11h-1.5' },
   { id: 'brush', name: 'Brush', key: 'B', icon: 'M15.8 3.6a1.4 1.4 0 0 1 0 2l-6.3 6.3-2-2 6.3-6.3a1.4 1.4 0 0 1 2 0zM7.5 9.9c-1.6-.4-3 .7-3 2.4 0 1.5-.7 2.4-1.5 2.9 2.2.9 5.5.5 6.3-1.6.4-1 .1-2.1-.6-2.7' },
   { id: 'eraser', name: 'Eraser', key: 'E', icon: 'M8 16.5h8M3.8 12.2l7.4-7.4a1.5 1.5 0 0 1 2.1 0l2.9 2.9a1.5 1.5 0 0 1 0 2.1l-6.7 6.7H6.8zM8 8l5 5' },
+  { id: 'gradient', name: 'Gradient', key: 'G', icon: 'M3.5 3.5h13v13h-13zM3.5 16.5l13-13M7.5 16.5l9-9M11.5 16.5l5-5' },
   { id: 'picker', name: 'Eyedropper', key: 'I', icon: 'M12.5 3.5l4 4M14.5 5.5l-8.8 8.8-2.2.5.5-2.2 8.8-8.8M11 7l2 2' },
   { id: 'hand', name: 'Hand', key: 'H', icon: 'M7 10V4.8a1.1 1.1 0 0 1 2.2 0V9M9.2 8.5V3.8a1.1 1.1 0 0 1 2.2 0v4.7M11.4 8.6V4.8a1.1 1.1 0 0 1 2.2 0v5M13.6 9.4V7.2a1.1 1.1 0 0 1 2.2 0V12c0 2.8-2 4.5-4.6 4.5H10c-1.6 0-2.6-.6-3.5-1.8L4 11.2a1.1 1.1 0 0 1 1.8-1.3L7 11.5' },
 ];
 const BRUSH_KEY = 'mobius.paint.brush';
+const SHAPES: readonly { value: SelectShape; label: string }[] = [{ value: 'rect', label: 'Rectangle' }, { value: 'ellipse', label: 'Ellipse' }, { value: 'lasso', label: 'Lasso' }];
+/** The transform's handles: which side each is on, corners and edges' middles. */
+const HANDLES: readonly [number, number][] = [[-1, -1], [0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0]];
+const HANDLE_CURSOR: Record<string, string> = { '-1,-1': 'nwse-resize', '1,1': 'nwse-resize', '1,-1': 'nesw-resize', '-1,1': 'nesw-resize', '0,-1': 'ns-resize', '0,1': 'ns-resize', '-1,0': 'ew-resize', '1,0': 'ew-resize' };
+/** Pixels lifted off a layer to move or transform: the layer without them, them, the selection's part, and where they go. */
+interface Lift { layer: PaintLayer; base: HTMLCanvasElement; content: HTMLCanvasElement; mask: HTMLCanvasElement | null; src: Box; t: Placement; label: string }
+/** A point between the four corners (tl, tr, br, bl) by side: −1, 0 or 1 across and down. */
+const along = (c: [number, number][], hx: number, hy: number): [number, number] => {
+  const u = (hx + 1) / 2, v = (hy + 1) / 2;
+  const top = [c[0]![0] + (c[1]![0] - c[0]![0]) * u, c[0]![1] + (c[1]![1] - c[0]![1]) * u];
+  const bottom = [c[3]![0] + (c[2]![0] - c[3]![0]) * u, c[3]![1] + (c[2]![1] - c[3]![1]) * u];
+  return [top[0]! + (bottom[0]! - top[0]!) * v, top[1]! + (bottom[1]! - top[1]!) * v];
+};
+/** Black and white diagonal stripes, 4 px each, to draw a selection's outline with. */
+let stripes: HTMLCanvasElement | null = null;
+const antsPattern = (g: CanvasRenderingContext2D): CanvasPattern => {
+  if (!stripes) {
+    stripes = document.createElement('canvas');
+    stripes.width = stripes.height = 8;
+    const sg = stripes.getContext('2d')!;
+    for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) { sg.fillStyle = (x + y) % 8 < 4 ? '#000' : '#fff'; sg.fillRect(x, y, 1, 1); }
+  }
+  return g.createPattern(stripes, 'repeat')!;
+};
+/** The selection's outline as a path, made once per selection. */
+const outlines = new WeakMap<Selection, Path2D>();
+const outlineOf = (sel: Selection): Path2D => {
+  let p = outlines.get(sel);
+  if (!p) {
+    p = new Path2D();
+    for (let i = 0; i < sel.edges.length; i += 4) { p.moveTo(sel.edges[i]!, sel.edges[i + 1]!); p.lineTo(sel.edges[i + 2]!, sel.edges[i + 3]!); }
+    outlines.set(sel, p);
+  }
+  return p;
+};
 const Icon = ({ d }: { d: string }) => <svg viewBox="0 0 20 20" aria-hidden="true"><path d={d} /></svg>;
 const PLUS = 'M10 4v12M4 10h12';
 const typing = (t: EventTarget | null) => t instanceof HTMLElement && (['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName) || t.isContentEditable);
 
-interface BrushState { size: number; opacity: number; hardness: number; color: string; eraserSize: number }
-function useBrush(): [BrushState, (b: Partial<BrushState>) => void] {
-  const [b, setB] = useState<BrushState>(() => {
-    const plain = { size: 12, opacity: 100, hardness: 80, color: '#1f2430', eraserSize: 40 };
-    try { return { ...plain, ...(JSON.parse(window.localStorage.getItem(BRUSH_KEY) ?? '{}') as Partial<BrushState>) }; } catch { return plain; }
-  });
-  return [b, (change) => setB((was) => { const next = { ...was, ...change }; try { window.localStorage.setItem(BRUSH_KEY, JSON.stringify(next)); } catch { /* Not kept. */ } return next; })];
+/** The brush in hand: its preset and settings (changed from the preset's as the person likes), colour and recent colours. */
+type BrushState = BrushSettings & { preset: string; color: string; eraserSize: number; recent: string[] };
+function readBrushState(saved: unknown): BrushState {
+  const o = (saved && typeof saved === 'object' ? saved : {}) as Record<string, unknown>;
+  const preset = brushById(typeof o.preset === 'string' ? o.preset : 'round');
+  return {
+    ...readBrush(o, preset), preset: preset.id,
+    color: typeof o.color === 'string' && hexToRgb(o.color) ? o.color : '#1f2430',
+    eraserSize: Math.min(BRUSH_SIZES.max, Math.max(BRUSH_SIZES.min, Number(o.eraserSize) || 40)),
+    recent: Array.isArray(o.recent) ? o.recent.filter((c): c is string => typeof c === 'string' && !!hexToRgb(c)).slice(0, 10) : [],
+  };
 }
-
-/** A round dab, white, at a hardness: drawn once and scaled to each dab's width, then tinted for the brush's colour. */
-function dabSprite(hardness: number, color: string): HTMLCanvasElement {
-  const s = 128;
-  const c = blankCanvas(s, s);
-  const g = c.getContext('2d')!;
-  const grad = g.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2);
-  const h = Math.min(0.99, Math.max(0, hardness));
-  grad.addColorStop(0, color);
-  grad.addColorStop(h, color);
-  grad.addColorStop(1, `${color}00`);
-  g.fillStyle = grad;
-  g.fillRect(0, 0, s, s);
-  return c;
+function useBrush(): [BrushState, (b: Partial<BrushState>) => void] {
+  const [b, setB] = useState<BrushState>(() => { try { return readBrushState(JSON.parse(window.localStorage.getItem(BRUSH_KEY) ?? '{}')); } catch { return readBrushState({}); } });
+  return [b, (change) => setB((was) => { const next = { ...was, ...change }; try { window.localStorage.setItem(BRUSH_KEY, JSON.stringify(next)); } catch { /* Not kept. */ } return next; })];
 }
 
 /** The pictures, newest first, each with a small picture of itself. */
@@ -165,18 +200,14 @@ function PaintPage({ paint }: { paint: PaintState }) {
   }, []);
   // Edit › Undo and Redo in the title row's menus.
   useEffect(() => {
-    const stopUndo = onCommand('undo', () => paint.undo());
+    // Undo is the canvas's own (it lets go of a transform first).
     const stopRedo = onCommand('redo', () => paint.redo());
-    return () => { stopUndo(); stopRedo(); };
+    return () => { stopRedo(); };
   }, [paint]);
   return (
     <section className="paint-page" aria-label="Paint">
-      <AppMenu label="Paint" entries={[
-        { label: 'New picture…', keys: 'Ctrl+N', run: () => setMaking(true) },
-        { label: 'Export as PNG to Photo', disabled: !paint.open, separated: true, run: () => void paint.exportPicture('png') },
-        { label: 'Export as JPEG to Photo', disabled: !paint.open, run: () => void paint.exportPicture('jpg') },
-      ]} />
-      {paint.open ? <PaintCanvas paint={paint} /> : (
+      {!paint.open && <AppMenu label="Paint" entries={fileEntries(paint, () => setMaking(true))} />}
+      {paint.open ? <PaintCanvas paint={paint} onNew={() => setMaking(true)} /> : (
         <EmptyState app="paint" title={paint.list.length ? 'No picture open' : 'No pictures yet'} line={paint.list.length ? 'Open one from Pictures, or start a new one.' : 'Start a picture to paint on, in layers.'}
           action={{ label: 'New picture', run: () => setMaking(true) }} />
       )}
@@ -186,8 +217,15 @@ function PaintPage({ paint }: { paint: PaintState }) {
   );
 }
 
+/** The Paint menu's picture rows: new, and export. */
+const fileEntries = (paint: PaintState, onNew: () => void): MenuEntry[] => [
+  { label: 'New picture…', keys: 'Ctrl+N', run: onNew },
+  { label: 'Export as PNG to Photo', disabled: !paint.open, separated: true, run: () => void paint.exportPicture('png') },
+  { label: 'Export as JPEG to Photo', disabled: !paint.open, run: () => void paint.exportPicture('jpg') },
+];
+
 /** The picture itself: drawn at the view's zoom, painted on with the pointer (a pen's pressure sets the width). */
-function PaintCanvas({ paint }: { paint: PaintState }) {
+function PaintCanvas({ paint, onNew }: { paint: PaintState; onNew: () => void }) {
   const open = paint.open!;
   const [brush, setBrush] = useBrush();
   const [tool, setTool] = useState<Tool>('brush');
@@ -199,7 +237,7 @@ function PaintCanvas({ paint }: { paint: PaintState }) {
   const [box, setBox] = useState({ w: 0, h: 0 });
   // The whole picture drawn together, kept between frames; and the stroke being drawn, before it joins its layer.
   const flat = useRef<HTMLCanvasElement | null>(null);
-  const stroke = useRef<{ layer: PaintLayer; canvas: HTMLCanvasElement; last: Dab; carry: number; bounds: { x0: number; y0: number; x1: number; y1: number }; erase: boolean; sprite: HTMLCanvasElement; alpha: number } | null>(null);
+  const stroke = useRef<{ layer: PaintLayer; canvas: HTMLCanvasElement; last: Dab; carry: number; bounds: { x0: number; y0: number; x1: number; y1: number }; erase: boolean; brush: LoadedBrush; alpha: number; pen: boolean; size: number; raw: Dab } | null>(null);
   const pointer = useRef<{ x: number; y: number } | null>(null);
   const pan = useRef<{ x: number; y: number; vx: number; vy: number } | null>(null);
   const [space, setSpace] = useState(false);
@@ -207,6 +245,28 @@ function PaintCanvas({ paint }: { paint: PaintState }) {
   const shownTool: Tool = space ? 'hand' : alt && (tool === 'brush' || tool === 'eraser') ? 'picker' : tool;
   const layer = paint.layers.find((l) => l.id === paint.current) ?? null;
   const size = tool === 'eraser' ? brush.eraserSize : brush.size;
+  // Selections: the shape the Select tool draws, the wand's tolerance, the selection and the one before it.
+  const [shape, setShape] = useState<SelectShape>('rect');
+  const [tolerance, setTolerance] = useState(32);
+  const [contiguous, setContiguous] = useState(true);
+  const [sel, setSelState] = useState<Selection | null>(null);
+  const selRef = useRef(sel);
+  selRef.current = sel;
+  const lastSel = useRef<Selection | null>(null);
+  const draft = useRef<{ shape: SelectShape; points: [number, number][]; mode: SelectMode } | null>(null);
+  const grad = useRef<{ layer: PaintLayer; canvas: HTMLCanvasElement; a: { x: number; y: number }; b: { x: number; y: number }; alpha: number; erase: false } | null>(null);
+  // Pixels being moved or transformed, and the handle held.
+  const lift = useRef<Lift | null>(null);
+  const [lifting, setLifting] = useState<Placement | null>(null);
+  const grab = useRef<{ kind: 'move' | 'scale' | 'rotate'; hx: number; hy: number; from: { x: number; y: number }; start: Placement; transient: boolean } | null>(null);
+  const [grabHint, setGrabHint] = useState('');
+  const select = useCallback((next: Selection | null) => {
+    if (selRef.current) lastSel.current = selRef.current;
+    selRef.current = next;
+    setSelState(next);
+  }, []);
+  // A new picture starts with nothing selected and nothing lifted.
+  useEffect(() => { selRef.current = null; setSelState(null); lastSel.current = null; lift.current = null; setLifting(null); }, [open.name]);
 
   // The view's size, and the picture fitted to it when it opens.
   useEffect(() => {
@@ -239,8 +299,25 @@ function PaintCanvas({ paint }: { paint: PaintState }) {
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.clearRect(0, 0, box.w, box.h);
     const v = viewRef.current;
-    const s = stroke.current;
-    flat.current = composite(paint.layers, open.width, open.height, flat.current?.width === open.width && flat.current.height === open.height ? flat.current : undefined, s ? {
+    const s = stroke.current ?? grad.current;
+    const L = lift.current;
+    const reuse = flat.current?.width === open.width && flat.current.height === open.height ? flat.current : undefined;
+    flat.current = composite(paint.layers, open.width, open.height, reuse, L ? {
+      id: L.layer.id,
+      draw: (fg, l) => {
+        // The layer without the lifted pixels, and them where they are going.
+        const tmp = blankCanvas(open.width, open.height);
+        const tg = tmp.getContext('2d')!;
+        tg.drawImage(L.base, 0, 0);
+        tg.save();
+        applyPlacement(tg, L.t, L.src.w, L.src.h);
+        tg.imageSmoothingQuality = 'high';
+        tg.drawImage(L.content, 0, 0);
+        tg.restore();
+        fg.globalAlpha = l.opacity; fg.globalCompositeOperation = l.blend;
+        fg.drawImage(tmp, 0, 0);
+      },
+    } : s ? {
       id: s.layer.id,
       draw: (fg, l) => {
         // The layer with the stroke on it so far, joined as the layer joins.
@@ -268,6 +345,52 @@ function PaintCanvas({ paint }: { paint: PaintState }) {
     g.imageSmoothingQuality = 'high';
     g.drawImage(flat.current, v.x, v.y, w, h);
     g.restore();
+    const scr = (x: number, y: number): [number, number] => [v.x + x * v.zoom, v.y + y * v.zoom];
+    const ants = (path: () => void) => {
+      g.save();
+      g.lineWidth = 1;
+      g.setLineDash([]); g.strokeStyle = 'rgba(255,255,255,0.95)'; g.beginPath(); path(); g.stroke();
+      g.setLineDash([4, 4]); g.strokeStyle = 'rgba(0,0,0,0.9)'; g.beginPath(); path(); g.stroke();
+      g.restore();
+    };
+    // The selection's outline, at the view's zoom.
+    const cur = selRef.current;
+    if (cur && !L) {
+      g.save();
+      g.translate(v.x, v.y); g.scale(v.zoom, v.zoom);
+      g.lineWidth = 1 / v.zoom;
+      // The outline is many short pieces, so a dash pattern would start again on each: diagonal black and white
+      // stripes laid over the view give the marching-ants look whatever the pieces.
+      const ants = antsPattern(g);
+      ants.setTransform(new DOMMatrix().scale(1 / v.zoom).translate(-v.x, -v.y));
+      g.strokeStyle = ants; g.stroke(outlineOf(cur));
+      g.restore();
+    }
+    // A selection being drawn.
+    const d = draft.current;
+    if (d && d.points.length) {
+      const [a, b] = [d.points[0]!, d.points[d.points.length - 1]!];
+      ants(() => {
+        if (d.shape === 'lasso') d.points.forEach(([x, y], i) => { const [px, py] = scr(x, y); if (i) g.lineTo(px, py); else g.moveTo(px, py); });
+        else {
+          const [x0, y0] = scr(Math.min(a[0], b[0]), Math.min(a[1], b[1])), [x1, y1] = scr(Math.max(a[0], b[0]), Math.max(a[1], b[1]));
+          if (d.shape === 'rect') g.rect(x0 + 0.5, y0 + 0.5, x1 - x0, y1 - y0);
+          else g.ellipse((x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0) / 2, (y1 - y0) / 2, 0, 0, Math.PI * 2);
+        }
+      });
+    }
+    // The gradient's line while it is dragged.
+    const gr = grad.current;
+    if (gr) ants(() => { const [ax, ay] = scr(gr.a.x, gr.a.y), [bx, by] = scr(gr.b.x, gr.b.y); g.moveTo(ax, ay); g.lineTo(bx, by); });
+    // The transform's box and handles.
+    if (L) {
+      const c = cornersOf(L.t, L.src.w, L.src.h).map(([x, y]) => scr(x, y));
+      ants(() => { c.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); });
+      g.save();
+      g.fillStyle = '#ffffff'; g.strokeStyle = 'rgba(0,0,0,0.85)'; g.lineWidth = 1;
+      for (const [hx, hy] of HANDLES) { const [x, y] = along(c, hx, hy); g.fillRect(x - 4, y - 4, 8, 8); g.strokeRect(x - 3.5, y - 3.5, 7, 7); }
+      g.restore();
+    }
     // The brush's outline where the pointer is.
     const p = pointer.current;
     if (p && (shownTool === 'brush' || shownTool === 'eraser')) {
@@ -276,7 +399,7 @@ function PaintCanvas({ paint }: { paint: PaintState }) {
       g.strokeStyle = 'rgba(0,0,0,0.55)'; g.beginPath(); g.arc(p.x, p.y, r + 0.5, 0, Math.PI * 2); g.stroke();
       g.strokeStyle = 'rgba(255,255,255,0.9)'; g.beginPath(); g.arc(p.x, p.y, Math.max(0.5, r - 0.5), 0, Math.PI * 2); g.stroke();
     }
-  }, [box.w, box.h, open.width, open.height, paint.layers, shownTool, size]);
+  }, [box.w, box.h, open.width, open.height, paint.layers, shownTool, size, sel, lifting]);
   const frame = useRef(0);
   const redraw = useCallback(() => { if (!frame.current) frame.current = requestAnimationFrame(() => { frame.current = 0; draw(); }); }, [draw]);
   useEffect(() => { draw(); }, [draw, view, paint.version]);
@@ -293,14 +416,151 @@ function PaintCanvas({ paint }: { paint: PaintState }) {
     if (d[3]! > 0) setBrush({ color: hexOf(d[0]!, d[1]!, d[2]!) });
   };
   const stamp = (s: NonNullable<typeof stroke.current>, dabs: readonly Dab[]) => {
-    const g = s.canvas.getContext('2d')!;
-    for (const d of dabs) {
-      const w = Math.max(1, d.width);
-      g.drawImage(s.sprite, d.x - w / 2, d.y - w / 2, w, w);
-      s.bounds.x0 = Math.min(s.bounds.x0, d.x - w / 2 - 1); s.bounds.y0 = Math.min(s.bounds.y0, d.y - w / 2 - 1);
-      s.bounds.x1 = Math.max(s.bounds.x1, d.x + w / 2 + 1); s.bounds.y1 = Math.max(s.bounds.y1, d.y + w / 2 + 1);
-    }
+    const sg = s.canvas.getContext('2d')!;
+    const b = stampDabs(sg, s.brush, dabs);
+    // Painting keeps inside the selection.
+    if (selRef.current && b.x1 > b.x0) clipTo(sg, selRef.current, { x: Math.floor(b.x0), y: Math.floor(b.y0), w: Math.ceil(b.x1 - b.x0) + 2, h: Math.ceil(b.y1 - b.y0) + 2 });
+    s.bounds.x0 = Math.min(s.bounds.x0, b.x0); s.bounds.y0 = Math.min(s.bounds.y0, b.y0);
+    s.bounds.x1 = Math.max(s.bounds.x1, b.x1); s.bounds.y1 = Math.max(s.bounds.y1, b.y1);
   };
+  /** The stroke on to `to`: through the stabiliser (unless `exact`), then dabs spaced along the way. */
+  const lineTo = (s: NonNullable<typeof stroke.current>, to: Dab, exact = false) => {
+    const at = exact ? to : { ...to, ...stabilise(s.last, to, s.brush.settings.stabiliser) };
+    const along = dabsAlong(s.last, at, s.carry, s.brush.settings.spacing);
+    stamp(s, along.dabs);
+    s.carry = along.carry;
+    s.last = at;
+  };
+  /** Whether the marked layer can be changed now; says why not when it can't. */
+  const usable = (l: PaintLayer | null): l is PaintLayer => {
+    if (!l) return false;
+    if (!l.visible || l.locked) { paint.setMessage(l.locked ? `${l.name} is locked.` : `${l.name} is hidden: show it to change it.`); return false; }
+    return true;
+  };
+  /** Draws `over` on to `target` (inside `area`) as one step that can be undone. */
+  const commitOver = (target: PaintLayer, over: HTMLCanvasElement, alpha: number, erase: boolean, area: { x0: number; y0: number; x1: number; y1: number }, label: string) => {
+    const r = clipRect(area, open.width, open.height);
+    if (!r) { redraw(); return; }
+    const g = target.canvas.getContext('2d')!;
+    const before = g.getImageData(r.x, r.y, r.w, r.h);
+    g.save();
+    g.globalAlpha = alpha;
+    g.globalCompositeOperation = erase ? 'destination-out' : 'source-over';
+    g.drawImage(over, 0, 0);
+    g.restore();
+    const after = g.getImageData(r.x, r.y, r.w, r.h);
+    paint.recordPixels(target, r.x, r.y, before, after, label);
+  };
+  const boxArea = (b: Box) => ({ x0: b.x, y0: b.y, x1: b.x + b.w, y1: b.y + b.h });
+  const whole = () => ({ x0: 0, y0: 0, x1: open.width, y1: open.height });
+
+  // Moving and transforming: the pixels are lifted off the layer, placed, then put down as one step.
+  const beginLift = (label: string): Lift | null => {
+    if (lift.current) return lift.current;
+    if (!usable(layer)) return null;
+    const W = open.width, H = open.height;
+    const s = selRef.current;
+    const src = s ? s.bounds : alphaBounds(layer.canvas.getContext('2d')!.getImageData(0, 0, W, H).data, W, H);
+    if (!src) { paint.setMessage(`${layer.name} has nothing on it to move.`); return null; }
+    const content = blankCanvas(src.w, src.h);
+    const cg = content.getContext('2d')!;
+    cg.drawImage(layer.canvas, -src.x, -src.y);
+    let mask: HTMLCanvasElement | null = null;
+    if (s) {
+      cg.globalCompositeOperation = 'destination-in'; cg.drawImage(s.mask, -src.x, -src.y);
+      mask = blankCanvas(src.w, src.h); mask.getContext('2d')!.drawImage(s.mask, -src.x, -src.y);
+    }
+    const base = blankCanvas(W, H);
+    const bg = base.getContext('2d')!;
+    bg.drawImage(layer.canvas, 0, 0);
+    bg.globalCompositeOperation = 'destination-out';
+    if (s) bg.drawImage(s.mask, 0, 0); else bg.fillRect(src.x, src.y, src.w, src.h);
+    const L: Lift = { layer, base, content, mask, src, t: placementOf(src), label };
+    lift.current = L;
+    setLifting(L.t);
+    return L;
+  };
+  const place = (t: Placement) => { const L = lift.current; if (!L) return; L.t = t; setLifting(t); redraw(); };
+  const cancelLift = () => { lift.current = null; grab.current = null; setLifting(null); redraw(); };
+  const commitLift = () => {
+    const L = lift.current;
+    if (!L) return;
+    lift.current = null; grab.current = null; setLifting(null);
+    if (isUnmoved(L.t, L.src)) { redraw(); return; }
+    const pb = placedBounds(L.t, L.src.w, L.src.h);
+    const r = clipRect({ x0: Math.min(L.src.x, pb.x), y0: Math.min(L.src.y, pb.y), x1: Math.max(L.src.x + L.src.w, pb.x + pb.w), y1: Math.max(L.src.y + L.src.h, pb.y + pb.h) }, open.width, open.height);
+    if (r) {
+      const g = L.layer.canvas.getContext('2d')!;
+      const before = g.getImageData(r.x, r.y, r.w, r.h);
+      g.save();
+      g.clearRect(r.x, r.y, r.w, r.h);
+      g.beginPath(); g.rect(r.x, r.y, r.w, r.h); g.clip();
+      g.drawImage(L.base, 0, 0);
+      applyPlacement(g, L.t, L.src.w, L.src.h);
+      g.imageSmoothingQuality = 'high';
+      g.drawImage(L.content, 0, 0);
+      g.restore();
+      paint.recordPixels(L.layer, r.x, r.y, before, g.getImageData(r.x, r.y, r.w, r.h), L.label);
+    }
+    // The selection goes where its pixels went.
+    if (L.mask) {
+      const m = blankCanvas(open.width, open.height);
+      const mg = m.getContext('2d')!;
+      applyPlacement(mg, L.t, L.src.w, L.src.h);
+      mg.drawImage(L.mask, 0, 0);
+      selRef.current = selectionOf(m);
+      setSelState(selRef.current);
+    }
+    redraw();
+  };
+  /** Flips or turns a quarter: the transform being made, or the selection (or layer) at once. */
+  const reshape = (label: string, change: (t: Placement) => Placement) => {
+    const was = lift.current;
+    const L = was ?? beginLift(label);
+    if (!L) return;
+    place(change(L.t));
+    if (!was) commitLift();
+  };
+  /** What the pointer is over while transforming: a handle, inside (move) or outside (turn). */
+  const grabAt = (sx: number, sy: number): { kind: 'move' | 'scale' | 'rotate'; hx: number; hy: number } | null => {
+    const L = lift.current;
+    if (!L) return null;
+    const v = viewRef.current;
+    const c = cornersOf(L.t, L.src.w, L.src.h).map(([x, y]) => [v.x + x * v.zoom, v.y + y * v.zoom] as [number, number]);
+    for (const [hx, hy] of HANDLES) { const [x, y] = along(c, hx, hy); if (Math.abs(sx - x) <= 7 && Math.abs(sy - y) <= 7) return { kind: 'scale', hx, hy }; }
+    return insidePolygon(c, sx, sy) ? { kind: 'move', hx: 0, hy: 0 } : { kind: 'rotate', hx: 0, hy: 0 };
+  };
+  const hintFor = (h: ReturnType<typeof grabAt>) => (!h ? '' : h.kind === 'scale' ? HANDLE_CURSOR[`${h.hx},${h.hy}`]! : h.kind);
+
+  // Selecting.
+  const finishDraft = () => {
+    const d = draft.current;
+    draft.current = null;
+    if (!d) return;
+    const [a, b] = [d.points[0]!, d.points[d.points.length - 1]!];
+    const tiny = d.shape === 'lasso' ? d.points.length < 3 : Math.abs(a[0] - b[0]) < 1 || Math.abs(a[1] - b[1]) < 1;
+    // A click without a drag lets go of the selection, as in every paint app.
+    if (tiny) { if (d.mode === 'replace') select(null); redraw(); return; }
+    select(combine(selRef.current, shapeMask(open.width, open.height, d.shape, d.points), d.mode));
+  };
+  const wandAt = (x: number, y: number, mode: SelectMode) => {
+    if (!layer) return;
+    const W = open.width, H = open.height;
+    const data = layer.canvas.getContext('2d')!.getImageData(0, 0, W, H).data;
+    select(combine(selRef.current, maskFrom(floodMask(data, W, H, x, y, tolerance, contiguous), W, H), mode));
+  };
+  const fillGradient = (G: NonNullable<typeof grad.current>) => {
+    const gg = G.canvas.getContext('2d')!;
+    gg.clearRect(0, 0, open.width, open.height);
+    const [r, gn, bl] = hexToRgb(brush.color) ?? [0, 0, 0];
+    const lg = gg.createLinearGradient(G.a.x, G.a.y, G.b.x, G.b.y);
+    lg.addColorStop(0, `rgba(${r},${gn},${bl},1)`);
+    lg.addColorStop(1, `rgba(${r},${gn},${bl},0)`);
+    gg.fillStyle = lg;
+    gg.fillRect(0, 0, open.width, open.height);
+    if (selRef.current) clipTo(gg, selRef.current);
+  };
+
   const onDown = (e: ReactPointerEvent<HTMLCanvasElement>) => {
     if (e.button === 1 || (e.button === 0 && shownTool === 'hand')) {
       e.preventDefault();
@@ -310,18 +570,48 @@ function PaintCanvas({ paint }: { paint: PaintState }) {
     }
     if (e.button !== 0) return;
     const p = toPicture(e);
+    const L = lift.current;
+    if (L) {
+      const h = grabAt(p.sx, p.sy)!;
+      e.currentTarget.setPointerCapture(e.pointerId);
+      grab.current = { ...h, from: { x: p.x, y: p.y }, start: L.t, transient: false };
+      return;
+    }
     if (shownTool === 'picker') { pick(p.x, p.y); return; }
-    if (!layer) return;
-    if (!layer.visible || layer.locked) { paint.setMessage(layer.locked ? `${layer.name} is locked.` : `${layer.name} is hidden: show it to paint on it.`); return; }
+    const mode = modeOf(e.shiftKey, e.altKey);
+    if (shownTool === 'select') {
+      e.currentTarget.setPointerCapture(e.pointerId);
+      draft.current = { shape, points: [[p.x, p.y]], mode };
+      return;
+    }
+    if (shownTool === 'wand') { wandAt(p.x, p.y, mode); return; }
+    if (shownTool === 'move') {
+      const M = beginLift('Move');
+      if (!M) return;
+      e.currentTarget.setPointerCapture(e.pointerId);
+      grab.current = { kind: 'move', hx: 0, hy: 0, from: { x: p.x, y: p.y }, start: M.t, transient: true };
+      return;
+    }
+    if (!usable(layer)) return;
+    if (shownTool === 'gradient') {
+      e.currentTarget.setPointerCapture(e.pointerId);
+      grad.current = { layer, canvas: blankCanvas(open.width, open.height), a: { x: p.x, y: p.y }, b: { x: p.x, y: p.y }, alpha: brush.opacity / 100, erase: false };
+      redraw();
+      return;
+    }
     e.currentTarget.setPointerCapture(e.pointerId);
     const pen = e.pointerType === 'pen';
     const erase = shownTool === 'eraser';
-    const first: Dab = { x: p.x, y: p.y, width: sizeAt(size, e.pressure, pen) };
-    const s = { layer, canvas: blankCanvas(open.width, open.height), last: first, carry: 0, bounds: { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity }, erase, sprite: dabSprite(erase ? 0.8 : brush.hardness / 100, erase ? '#000000' : brush.color), alpha: brush.opacity / 100 };
+    // The eraser is a firm round brush of its own size; the brush is the preset as changed.
+    const settings: BrushSettings = erase ? { ...brushById('round'), hardness: 80, opacity: 100, flow: 100, pressureOpacity: false, stabiliser: brush.stabiliser } : brush;
+    const loaded = loadBrush(settings, brush.color, erase);
+    const pressure = pen ? e.pressure : 1;
+    const first: Dab = { x: p.x, y: p.y, width: widthAt(settings, size, pressure, pen), pressure };
+    const s = { layer, canvas: blankCanvas(open.width, open.height), last: first, carry: 0, bounds: { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity }, erase, brush: loaded, alpha: settings.opacity / 100, pen, size, raw: first };
     stroke.current = s;
-    const along = dabsAlong(first, first, 0);
-    stamp(s, along.dabs);
-    s.carry = along.carry;
+    const along0 = dabsAlong(first, first, 0, settings.spacing);
+    stamp(s, along0.dabs);
+    s.carry = along0.carry;
     redraw();
   };
   const onMove = (e: ReactPointerEvent<HTMLCanvasElement>) => {
@@ -332,39 +622,109 @@ function PaintCanvas({ paint }: { paint: PaintState }) {
       setView((v) => ({ ...v, x: start.vx + e.clientX - start.x, y: start.vy + e.clientY - start.y }));
       return;
     }
+    const held = grab.current, L = lift.current;
+    if (held && L) {
+      if (held.kind === 'move') place({ ...held.start, x: held.start.x + p.x - held.from.x, y: held.start.y + p.y - held.from.y });
+      else if (held.kind === 'scale') place(dragHandle(L.t, L.src.w, L.src.h, held.hx, held.hy, p.x, p.y, e.shiftKey));
+      else place({ ...L.t, angle: turnTo(held.start, held.start.angle, held.from, p, e.shiftKey) });
+      return;
+    }
+    if (L) { const hint = hintFor(grabAt(p.sx, p.sy)); if (hint !== grabHint) setGrabHint(hint); }
+    const d = draft.current;
+    if (d) {
+      if (d.shape === 'lasso') { const q = d.points[d.points.length - 1]!; if (Math.hypot(q[0] - p.x, q[1] - p.y) * viewRef.current.zoom >= 2) d.points.push([p.x, p.y]); }
+      else d.points = [d.points[0]!, [p.x, p.y]];
+      redraw();
+      return;
+    }
+    const G = grad.current;
+    if (G) { G.b = { x: p.x, y: p.y }; fillGradient(G); redraw(); return; }
     const s = stroke.current;
     if (s) {
-      const pen = e.pointerType === 'pen';
       // Every point the pen gave since the last frame, not only the last, so fast curves stay round.
       const events = e.nativeEvent.getCoalescedEvents?.() ?? [];
       for (const ev of events.length ? events : [e.nativeEvent]) {
         const q = toPicture(ev);
-        const next: Dab = { x: q.x, y: q.y, width: sizeAt(size, ev.pressure, pen) };
-        const along = dabsAlong(s.last, next, s.carry);
-        stamp(s, along.dabs);
-        s.carry = along.carry;
-        s.last = next;
+        const pressure = s.pen ? ev.pressure : 1;
+        s.raw = { x: q.x, y: q.y, width: widthAt(s.brush.settings, s.size, pressure, s.pen), pressure };
+        lineTo(s, s.raw);
       }
     }
     redraw();
   };
   const onUp = () => {
     pan.current = null;
+    const held = grab.current;
+    if (held) { grab.current = null; if (held.transient) commitLift(); return; }
+    if (draft.current) { finishDraft(); return; }
+    const G = grad.current;
+    if (G) {
+      grad.current = null;
+      if (Math.hypot(G.b.x - G.a.x, G.b.y - G.a.y) < 1) { redraw(); return; }
+      setBrush({ recent: withRecent(brush.recent, brush.color) });
+      commitOver(G.layer, G.canvas, G.alpha, false, selRef.current ? boxArea(selRef.current.bounds) : whole(), 'Gradient');
+      return;
+    }
     const s = stroke.current;
     if (!s) return;
+    // The stabilised line catches up with the pen where it was lifted.
+    if (s.brush.settings.stabiliser > 0) lineTo(s, s.raw, true);
     stroke.current = null;
-    const r = clipRect(s.bounds, open.width, open.height);
-    if (!r) { redraw(); return; }
-    const g = s.layer.canvas.getContext('2d')!;
-    const before = g.getImageData(r.x, r.y, r.w, r.h);
-    g.save();
-    g.globalAlpha = s.alpha;
-    g.globalCompositeOperation = s.erase ? 'destination-out' : 'source-over';
-    g.drawImage(s.canvas, 0, 0);
-    g.restore();
-    const after = g.getImageData(r.x, r.y, r.w, r.h);
-    paint.recordPixels(s.layer, r.x, r.y, before, after, s.erase ? 'Erase' : 'Paint');
+    if (!s.erase) setBrush({ recent: withRecent(brush.recent, brush.color) });
+    commitOver(s.layer, s.canvas, s.alpha, s.erase, s.bounds, s.erase ? 'Erase' : 'Paint');
   };
+
+  // The Select menu's commands, and the pixels in the selection.
+  const W = open.width, H = open.height;
+  const selectCmd = {
+    all: () => select(selectAll(W, H)),
+    none: () => select(null),
+    again: () => { if (lastSel.current) select(lastSel.current); },
+    invert: () => select(selectAll(W, H, selRef.current)),
+    clear: () => {
+      const s = selRef.current;
+      if (!s || !usable(layer)) return;
+      commitOver(layer, s.mask, 1, true, boxArea(s.bounds), 'Clear');
+    },
+    fill: () => {
+      if (!usable(layer)) return;
+      const s = selRef.current;
+      const c = blankCanvas(W, H);
+      const cg = c.getContext('2d')!;
+      cg.fillStyle = brush.color; cg.fillRect(0, 0, W, H);
+      if (s) clipTo(cg, s);
+      setBrush({ recent: withRecent(brush.recent, brush.color) });
+      commitOver(layer, c, 1, false, s ? boxArea(s.bounds) : whole(), 'Fill');
+    },
+    copyToLayer: () => {
+      if (!layer) return;
+      const s = selRef.current;
+      const c = blankCanvas(W, H);
+      const cg = c.getContext('2d')!;
+      cg.drawImage(layer.canvas, 0, 0);
+      if (s) clipTo(cg, s);
+      paint.addLayerFrom(c, `${layer.name} copy`, s ? 'Layer via copy' : 'Duplicate layer');
+    },
+    transform: () => { if (lift.current) commitLift(); else beginLift('Transform'); },
+    flipH: () => reshape('Flip', (t) => ({ ...t, sx: -t.sx })),
+    flipV: () => reshape('Flip', (t) => ({ ...t, sy: -t.sy })),
+    turn: (by: 1 | -1) => reshape('Rotate', (t) => ({ ...t, angle: t.angle + (by * Math.PI) / 2 })),
+    nudge: (dx: number, dy: number) => reshape('Move', (t) => ({ ...t, x: t.x + dx, y: t.y + dy })),
+  };
+  const cmd = useRef(selectCmd);
+  cmd.current = selectCmd;
+  const liftRef = useRef({ commitLift, cancelLift });
+  liftRef.current = { commitLift, cancelLift };
+  // Changing layer or tool puts down what was being moved.
+  useEffect(() => { liftRef.current.commitLift(); }, [paint.current]);
+  useEffect(() => { if (tool !== 'move') liftRef.current.commitLift(); }, [tool]);
+  // Undo while transforming lets go of the transform first.
+  const undo = useCallback(() => { if (lift.current) { liftRef.current.cancelLift(); return; } paint.undo(); }, [paint]);
+  useEffect(() => {
+    const stopUndo = onCommand('undo', undo);
+    return () => stopUndo();
+  }, [undo]);
+
   const onWheel = useCallback((e: WheelEvent) => {
     e.preventDefault();
     const r = screen.current!.getBoundingClientRect();
@@ -385,7 +745,26 @@ function PaintCanvas({ paint }: { paint: PaintState }) {
       const k = e.key.toLowerCase();
       if (e.key === ' ' && !mod) { e.preventDefault(); setSpace(true); return; }
       if (e.key === 'Alt') { setAlt(true); return; }
-      if (mod && k === 'z') { e.preventDefault(); if (e.shiftKey) paint.redo(); else paint.undo(); return; }
+      if (mod && k === 'z') { e.preventDefault(); if (e.shiftKey) paint.redo(); else undo(); return; }
+      const c = cmd.current;
+      // Selections and transforms, with Photoshop's keys.
+      if (mod && !e.shiftKey && k === 'a') { e.preventDefault(); c.all(); return; }
+      if (mod && !e.shiftKey && k === 'd') { e.preventDefault(); c.none(); return; }
+      if (mod && e.shiftKey && k === 'd') { e.preventDefault(); c.again(); return; }
+      if (mod && e.shiftKey && k === 'i') { e.preventDefault(); c.invert(); return; }
+      if (mod && !e.shiftKey && k === 'j') { e.preventDefault(); c.copyToLayer(); return; }
+      if (mod && !e.shiftKey && k === 't') { e.preventDefault(); c.transform(); return; }
+      if (lift.current && e.key === 'Enter') { e.preventDefault(); liftRef.current.commitLift(); return; }
+      if (e.key === 'Escape' && (lift.current || draft.current)) { e.preventDefault(); draft.current = null; liftRef.current.cancelLift(); return; }
+      if (e.altKey && !mod && e.key === 'Backspace') { e.preventDefault(); c.fill(); return; }
+      if (!mod && !e.altKey && (e.key === 'Delete' || e.key === 'Backspace') && selRef.current && !lift.current) { e.preventDefault(); c.clear(); return; }
+      const arrow = ({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] } as Record<string, [number, number]>)[e.key];
+      if (arrow && !mod && (lift.current || tool === 'move')) {
+        e.preventDefault();
+        const by = e.shiftKey ? 10 : 1;
+        c.nudge(arrow[0] * by, arrow[1] * by);
+        return;
+      }
       if (mod && k === 'y') { e.preventDefault(); paint.redo(); return; }
       if (mod && e.shiftKey && k === 'n') { e.preventDefault(); paint.addLayer(); return; }
       if (mod && (k === '0')) { e.preventDefault(); fit(); return; }
@@ -408,7 +787,7 @@ function PaintCanvas({ paint }: { paint: PaintState }) {
     window.addEventListener('keyup', up);
     window.addEventListener('blur', blur);
     return () => { window.removeEventListener('keydown', down); window.removeEventListener('keyup', up); window.removeEventListener('blur', blur); };
-  }, [paint, fit, zoomTo, tool, brush, setBrush, redraw]);
+  }, [paint, fit, zoomTo, tool, brush, setBrush, redraw, undo]);
 
   return (
     <>
@@ -421,21 +800,27 @@ function PaintCanvas({ paint }: { paint: PaintState }) {
           </div>
         </ToolbarItem>
         <ToolbarItem priority="keep">
-          <label className="paint-color" title="Colour">
-            <span className="paint-swatch" style={{ background: brush.color }} aria-hidden="true" />
-            <input type="color" aria-label="Colour" value={brush.color} onChange={(e) => setBrush({ color: e.target.value })} />
-          </label>
+          <BrushPicker brush={brush} color={brush.color} onChange={(b) => { setBrush(b); if (tool !== 'brush') setTool('brush'); }} />
+          <ColorPicker color={brush.color} recent={brush.recent} onChange={(color) => setBrush({ color })} />
         </ToolbarItem>
-        <ToolbarItem priority="normal">
+        {tool === 'select' && (
+          <ToolbarItem priority="normal">
+            <Segmented label="Selection shape" choices={SHAPES} value={shape} onChange={setShape} />
+          </ToolbarItem>
+        )}
+        {tool === 'wand' && (
+          <ToolbarItem priority="normal">
+            <Slider className="paint-slider" label="Tolerance" min={0} max={255} value={tolerance} onChange={(v) => setTolerance(Math.round(v))} reset={32} />
+            <Checkbox label="Contiguous" checked={contiguous} onChange={setContiguous} />
+          </ToolbarItem>
+        )}
+        {(tool === 'brush' || tool === 'eraser') && <ToolbarItem priority="normal">
           <Slider className="paint-slider" label="Size" min={BRUSH_SIZES.min} max={BRUSH_SIZES.max} scale="log" value={size} format={(v) => `${Math.round(v)} px`}
             onChange={(v) => (tool === 'eraser' ? setBrush({ eraserSize: Math.round(v) }) : setBrush({ size: Math.round(v) }))} />
-        </ToolbarItem>
-        <ToolbarItem priority="normal">
+        </ToolbarItem>}
+        {(tool === 'brush' || tool === 'eraser' || tool === 'gradient') && <ToolbarItem priority="normal">
           <Slider className="paint-slider" label="Opacity" min={1} max={100} value={brush.opacity} format={(v) => `${Math.round(v)}%`} onChange={(v) => setBrush({ opacity: Math.round(v) })} />
-        </ToolbarItem>
-        <ToolbarItem priority="low">
-          <Slider className="paint-slider" label="Hardness" min={0} max={100} value={brush.hardness} format={(v) => `${Math.round(v)}%`} onChange={(v) => setBrush({ hardness: Math.round(v) })} />
-        </ToolbarItem>
+        </ToolbarItem>}
         <span className="paint-tb-spacer" aria-hidden="true" />
         <ToolbarItem priority="low" menu={[{ label: 'Zoom to fit', keys: 'Ctrl+0', run: fit }, { label: 'Actual size', keys: 'Ctrl+1', run: () => zoomTo(1) }]}>
           <button type="button" className="strip-btn paint-zoom" aria-label="Zoom to fit" title="Zoom to fit (Ctrl+0). Ctrl+1 is actual size." onClick={fit}>{zoomWords(view.zoom)}</button>
@@ -445,13 +830,38 @@ function PaintCanvas({ paint }: { paint: PaintState }) {
           <button type="button" className="strip-btn" aria-label="Redo" title="Redo (Ctrl+Shift+Z)" disabled={!paint.canRedo} onClick={paint.redo}><Icon d="M13 5l3.5 3.5L13 12M16 8.5H8.5a4 4 0 0 0 0 8H11" /></button>
         </ToolbarItem>
       </ToolbarControls>
-      <div ref={host} className="paint-stage" data-tool={shownTool} data-panning={pan.current ? true : undefined}>
+      <AppMenu label="Paint" entries={[
+        ...fileEntries(paint, onNew),
+        { label: 'Select all', keys: 'Ctrl+A', separated: true, run: selectCmd.all },
+        { label: 'Deselect', keys: 'Ctrl+D', disabled: !sel, run: selectCmd.none },
+        { label: 'Reselect', keys: 'Ctrl+Shift+D', disabled: !!sel || !lastSel.current, run: selectCmd.again },
+        { label: 'Invert selection', keys: 'Ctrl+Shift+I', run: selectCmd.invert },
+        { label: 'Fill with colour', keys: 'Alt+Backspace', separated: true, run: selectCmd.fill },
+        { label: 'Clear selection', keys: 'Delete', disabled: !sel, run: selectCmd.clear },
+        { label: sel ? 'Layer via copy' : 'Duplicate layer', keys: 'Ctrl+J', run: selectCmd.copyToLayer },
+        { label: lifting ? 'Apply transform' : 'Free transform', keys: lifting ? 'Enter' : 'Ctrl+T', separated: true, run: selectCmd.transform },
+        { label: 'Flip horizontal', run: selectCmd.flipH },
+        { label: 'Flip vertical', run: selectCmd.flipV },
+        { label: 'Rotate 90° clockwise', run: () => selectCmd.turn(1) },
+        { label: 'Rotate 90° anticlockwise', run: () => selectCmd.turn(-1) },
+      ]} />
+      <div ref={host} className="paint-stage" data-tool={lifting ? 'transform' : shownTool} data-grab={lifting ? grabHint || undefined : undefined} data-panning={pan.current ? true : undefined}>
         <canvas ref={screen} className="paint-screen" role="img" aria-label={`${open.name}, ${open.width} × ${open.height}`}
           onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}
           onPointerLeave={() => { if (!stroke.current) { pointer.current = null; redraw(); } }} onContextMenu={(e) => e.preventDefault()} />
+        {lifting && lift.current && (
+          <div className="paint-transform-bar" role="toolbar" aria-label="Transform">
+            <span className="paint-transform-read">
+              {Math.round(lift.current.src.w * Math.abs(lifting.sx))} × {Math.round(lift.current.src.h * Math.abs(lifting.sy))} px · {degrees(lifting.angle)}°
+            </span>
+            <Button kind="quiet" onClick={cancelLift}>Cancel</Button>
+            <Button kind="primary" onClick={commitLift}>Apply</Button>
+          </div>
+        )}
       </div>
       <p className="paint-foot" aria-live="polite">
         <span>{open.width} × {open.height}</span>
+        {sel && <span>Selection {sel.bounds.w} × {sel.bounds.h}</span>}
         <span>{layer ? layer.name : ''}{layer?.locked ? ' · locked' : ''}</span>
         <span>{paint.saved ? 'Saved' : 'Saving…'}</span>
       </p>

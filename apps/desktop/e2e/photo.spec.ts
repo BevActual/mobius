@@ -353,7 +353,7 @@ test('edits copy from one photo and paste on others, from the photo and the grid
   await shell().getByRole('button', { name: 'Copy edits' }).click();
   const box = shell().getByRole('dialog', { name: 'Copy edits' });
   await expect(box.getByRole('checkbox', { name: 'Adjustments and filters' })).toBeChecked();
-  await box.getByRole('checkbox', { name: 'Crop, turn and straighten' }).click();
+  await box.getByRole('checkbox', { name: 'Crop, straighten and lens' }).click();
   await box.getByRole('button', { name: 'Copy', exact: true }).click();
   await expect(shell().getByRole('button', { name: 'Paste edits' })).toHaveAttribute('title', /^Paste 1 adjustment and the crop/);
   // On the next photo, Paste puts them on; its stars are its own.
@@ -846,6 +846,24 @@ test('Snapshots keep a look by name, kept in the edits, and a click puts it back
   await expect(shell().getByText(/A snapshot keeps the photo's look/)).toBeVisible();
 });
 
+test('Lens corrections and Transform: distortion, vignetting and leaning lines, kept beside the crop and reset together', async () => {
+  await start();
+  const saved = () => (fs.existsSync(editsFile()) ? JSON.parse(fs.readFileSync(editsFile(), 'utf8')) : {});
+  await shell().getByRole('tab', { name: 'Crop' }).click();
+  const crop = shell().getByRole('tabpanel', { name: 'Crop' });
+  const lens = crop.getByRole('group', { name: 'Lens corrections' });
+  await expect(lens.getByRole('slider', { name: 'Midpoint' })).toHaveCount(0);
+  await lens.getByRole('slider', { name: 'Distortion' }).fill('30');
+  await lens.getByRole('slider', { name: 'Vignetting' }).fill('40');
+  await lens.getByRole('slider', { name: 'Midpoint' }).fill('20');
+  await crop.getByRole('group', { name: 'Transform' }).getByRole('slider', { name: 'Vertical' }).fill('-25');
+  await expect.poll(() => saved().lens).toEqual({ distortion: 30, vignette: 40, midpoint: 20, vertical: -25, horizontal: 0 });
+  expect(saved().adjustments).toEqual([]);
+  expect(fs.readFileSync(path.join(album(), 'coastline.png'))).toEqual(PNG);
+  await crop.getByRole('button', { name: 'Reset lens' }).click();
+  await expect.poll(() => saved().lens).toBeUndefined();
+});
+
 test('Compare shows the photo before its adjustments beside it after, split by a line that moves', async () => {
   await start();
   await shell().getByRole('tab', { name: 'Adjust', exact: true }).first().click();
@@ -869,4 +887,28 @@ test('Compare shows the photo before its adjustments beside it after, split by a
   await shell().keyboard.press('y');
   await expect(was).toBeHidden();
   await expect(shell().getByRole('button', { name: 'Compare before and after' })).toHaveAttribute('aria-pressed', 'false');
+});
+
+test("a camera's raw file shows the picture inside it, edits like any photo, and is never changed", async () => {
+  // A raw file with a 32 × 24 red JPEG inside, as cameras keep one.
+  const jpeg = Buffer.from('/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAA0JCgsKCA0LCgsODg0PEyAVExISEyccHhcgLikxMC4pLSwzOko+MzZGNywtQFdBRkxOUlNSMj5aYVpQYEpRUk//2wBDAQ4ODhMREyYVFSZPNS01T09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT0//wAARCAAYACADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDOooorzD6kKKKKACiiigAooooA/9k=', 'base64');
+  const raw = Buffer.concat([Buffer.from('II*\0 sensor data '), jpeg, Buffer.from(' more sensor data')]);
+  fs.writeFileSync(path.join(album(), 'DSC_0042.NEF'), raw);
+  await start();
+  await shell().keyboard.press('Escape');
+  const grid = shell().getByRole('list', { name: 'Photos in Lisbon' });
+  await grid.getByRole('button', { name: 'DSC_0042.NEF' }).click();
+  const shown = shell().getByRole('img', { name: 'The photo with edits' });
+  // The canvas shows the photo open before (coastline's green hills) until the raw file's picture is read and drawn,
+  // so this waits for the red picture rather than for any picture.
+  await expect.poll(() => shown.evaluate((c: HTMLCanvasElement) => {
+    if (c.width <= 1) return false;
+    const [r, g] = c.getContext('2d')!.getImageData(c.width >> 1, c.height >> 1, 1, 1).data;
+    return r! > 150 && g! < 110;
+  })).toBe(true);
+  await shell().getByRole('tab', { name: 'Adjust', exact: true }).first().click();
+  await panel().getByRole('button', { name: 'Add adjustment' }).click();
+  await panel().getByRole('slider', { name: 'Exposure' }).fill('20');
+  await expect.poll(() => fs.existsSync(path.join(album(), 'DSC_0042.NEF.edits.json'))).toBe(true);
+  expect(fs.readFileSync(path.join(album(), 'DSC_0042.NEF'))).toEqual(raw);
 });

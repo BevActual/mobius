@@ -242,6 +242,13 @@ export function usePaint(active = true) {
     const copy: PaintLayer = { ...l, id: newId(), name: freshLayerName(layers.map((x) => x.name), `${l.name} copy`), canvas };
     changeLayers('Duplicate layer', [...layers.slice(0, at), copy, ...layers.slice(at)], copy.id);
   }, [open, layers, changeLayers]);
+  /** A new layer holding `canvas`'s pixels, above the marked one (Layer via copy, a cut). */
+  const addLayerFrom = useCallback((canvas: HTMLCanvasElement, base: string, label: string) => {
+    if (!open || layers.length >= MAX_LAYERS) return;
+    const made: PaintLayer = { id: newId(), name: freshLayerName(layers.map((l) => l.name), base), canvas, opacity: 1, visible: true, locked: false, blend: 'source-over' };
+    const at = Math.max(0, layers.findIndex((l) => l.id === current));
+    changeLayers(label, [...layers.slice(0, at), made, ...layers.slice(at)], made.id);
+  }, [open, layers, current, changeLayers]);
   const deleteLayer = useCallback((id: string) => {
     if (layers.length <= 1) return;
     const at = layers.findIndex((l) => l.id === id);
@@ -286,7 +293,7 @@ export function usePaint(active = true) {
   return {
     available: api !== undefined, list, refresh, open, layers, current, setCurrent, version, touched, message, setMessage, saved, save,
     openPicture, create, rename, remove, exportPicture,
-    addLayer, duplicateLayer, deleteLayer, moveLayer, setLayer, recordPixels,
+    addLayer, addLayerFrom, duplicateLayer, deleteLayer, moveLayer, setLayer, recordPixels,
     undo, redo, canUndo: past.current.length > 0, canRedo: future.current.length > 0, undoLabel: past.current[past.current.length - 1]?.label, redoLabel: future.current[future.current.length - 1]?.label,
   };
 }

@@ -4167,6 +4167,7 @@ dependencies = [
  "serde_json",
  "sha1",
  "tempfile",
+ "windows 0.61.3",
  "zip 2.6.1",
 ]
 
