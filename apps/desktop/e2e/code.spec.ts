@@ -174,8 +174,8 @@ test('the console runs the person\'s commands in the project, and Mobius runs on
   await start([callsTool('code-run', { project: 'offsite-planner', command: 'node --version' }), says(['Node is installed.'])]);
   // Console is a bottom panel beside Tests, shown from the Panels menu.
   await shell().getByRole('menubar', { name: 'Menus' }).getByRole('menuitem', { name: 'View', exact: true }).click();
-  await shell().getByRole('menuitemcheckbox', { name: 'Console' }).click();
-  const console_ = shell().getByRole('region', { name: 'Console' });
+  await shell().getByRole('menuitemcheckbox', { name: 'Console', exact: true }).click();
+  const console_ = shell().getByRole('region', { name: 'Console', exact: true });
   await console_.getByRole('textbox', { name: 'Command' }).fill('node -e "console.log(require(\'fs\').readdirSync(\'src\').join())"');
   await console_.getByRole('button', { name: 'Run' }).click();
   await expect(console_.getByRole('log', { name: 'Console output' })).toContainText('budget.js');
@@ -199,8 +199,8 @@ test('a command can keep running, its output shows as it comes, and it stops whe
   ]);
   // Console is a bottom panel beside Tests, shown from the Panels menu.
   await shell().getByRole('menubar', { name: 'Menus' }).getByRole('menuitem', { name: 'View', exact: true }).click();
-  await shell().getByRole('menuitemcheckbox', { name: 'Console' }).click();
-  const console_ = shell().getByRole('region', { name: 'Console' });
+  await shell().getByRole('menuitemcheckbox', { name: 'Console', exact: true }).click();
+  const console_ = shell().getByRole('region', { name: 'Console', exact: true });
   await console_.getByRole('checkbox', { name: 'Keep running' }).check();
   await console_.getByRole('textbox', { name: 'Command' }).fill('node -e "setInterval(() => console.log(\'tick\'), 200)"');
   await console_.getByRole('button', { name: 'Start' }).click();
