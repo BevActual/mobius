@@ -125,5 +125,8 @@
 .paint-adjust { display: grid; gap: var(--sp-3); padding-bottom: var(--sp-3); border-bottom: var(--hairline-w) solid var(--line); }
 /* A clipped layer sits in from the layer it shows through, with a hooked arrow down to it. */
 .paint-layer[data-clip] { padding-left: var(--sp-3); }
+/* Mobius's layers, until kept: dashed, as its changes are everywhere. */
+.paint-layer[data-proposed] { outline: var(--hairline-w) dashed var(--mobius); outline-offset: -2px; }
+.paint-review-bar { box-shadow: var(--shadow-menu); border: var(--hairline-w) dashed var(--mobius); }
 .paint-layer-clip { display: grid; place-items: center; flex: none; width: 14px; margin-right: calc(var(--sp-1) * -1); color: var(--muted); }
 .paint-layer-clip svg { width: 14px; height: 14px; }
