@@ -72,13 +72,18 @@ Your pictures, with edits you can always take back.
   the toolbar (or **−** and **+**) makes the pictures bigger or smaller. Right-click a picture to open, rename (**F2**),
   export, move it to another album or delete it; you can also drag it onto an album in the Albums panel. Right-click an
   album to rename or delete it.
-- The **Albums** panel has a search for albums, **Library** (with Recently Deleted) and **Albums**. An open photo's controls sit
+- The **Albums** panel has a search for albums, **Library** (with Recently Deleted), **Smart Albums** and **Albums**. An open photo's controls sit
   in the window's toolbar: back to the album, **Adjust**, **Filters** and **Crop**, **Show original**, **Revert** and
   **Export**. The picture's name, size and edits show along the foot of the page.
 - **Raw files** from cameras (DNG, CR2, CR3, NEF, ARW, RAF, ORF, RW2 and more) open like any photo and are never
   changed. On Windows, the full picture is read with Windows' own camera codecs (Microsoft's free Raw Image Extension
   adds most cameras); elsewhere, or when no codec knows the camera, Photo shows the JPEG the camera keeps inside the raw
   file, which is often full size. Thumbnails always use that JPEG, so an album of raw files opens quickly.
+- **Smart Albums** gather photos from every album that match rules, as Lightroom's smart collections: click **+** beside
+  Smart Albums, name it, and add rules (stars at least, flag, keyword, person, edited, raw file, a copy, year taken,
+  taken in the last so many days, in album), matching all of them or any. The sheet counts the photos that match as you
+  go. The album keeps itself up to date: rate a photo and it appears. Right-click one to edit or delete it; deleting a
+  smart album never touches its photos. The rules are kept in `workspace/photos/.smart.json`.
 - **Recently Deleted** keeps deleted photos, with their edits, until you empty it; right-click one to put it back in
   its album. Deleting an album moves its photos there.
 - **Crop** also has **Lens corrections** and **Transform**, as Lightroom's panels of those names: **Distortion**

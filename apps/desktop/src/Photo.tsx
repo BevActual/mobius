@@ -11,13 +11,13 @@ import {
   MAX_KEYWORDS, MAX_NAME, cleanName, mergeFaces, namesIn, type Face, typedKeywords, withMarks, COPY_PARTS, copyEdits, copiedWords, type CopiedEdits, type CopyPart,
   type Adjustment, type AreaKind, type Stroke, BLENDS, BLEND_NAMES, MAX_IMAGES, newPlaced, placeableFile, placedSize, type Blend, type Placed, BANDS, BAND_NAMES, withBand, type Band, CHANNELS, CHANNEL_NAMES, MAX_CURVE_POINTS, curveAt, straightCurve, withCurve, ZONES, ZONE_NAMES, type Zone, type ZoneTint, type Channel, type CurvePoints, MAX_POINTS, MAX_STROKES, brushMask, gridMask, isFound, toGrid, skyMask, base64ToBytes, type MaskGrid, FILL_MAX, fillFileName, fillLayer, fillMasks, keepMasked, type FilterId, type Geometry, type PhotoEdits, type Spot,
 } from './photo-edit';
-import { photoName, photoFile, PHOTO_ACCEPT, EXPORT_FORMATS, EXPORT_SIZES, exportMax, exportWords, readExportSettings, type ExportSettings, SHOWING, SORTS, monthOf, settingsLine, takenDay, takenWords, hasKeyword, keywordsIn, markKey, shows, type Showing, ASPECTS, GRID_SIZES, HANDLES, aspectRatio, dragCrop, fitAspect, flippedCrop, groupChanged, resetGroup, stepTo, turnedCrop, zoomStep, type AspectId, type Handle } from './photo-view';
-import { ALL_PHOTOS, RECENTLY_DELETED, type PhotosState } from './usePhotos';
+import { SMART_FIELDS, MAX_RULES, inSmartAlbum, smartDefault, type SmartAlbum, type SmartField, type SmartRule, photoName, photoFile, PHOTO_ACCEPT, EXPORT_FORMATS, EXPORT_SIZES, exportMax, exportWords, readExportSettings, type ExportSettings, SHOWING, SORTS, monthOf, settingsLine, takenDay, takenWords, hasKeyword, keywordsIn, markKey, shows, type Showing, ASPECTS, GRID_SIZES, HANDLES, aspectRatio, dragCrop, fitAspect, flippedCrop, groupChanged, resetGroup, stepTo, turnedCrop, zoomStep, type AspectId, type Handle } from './photo-view';
+import { ALL_PHOTOS, RECENTLY_DELETED, SMART_PREFIX, albumTitle, spansLibrary, type PhotosState } from './usePhotos';
 import type { CameraInfo } from '@mobius/shared';
 import { ReviewActions, WhyThis } from './ReviewBar';
 import { useTurnFileChanged } from './liveMarks';
 import { onCommand } from './commands';
-import { AppMenu, AppSidebar, BeforeAfter, Button, Checkbox, HoldButton, Menu, PanelLayout, Popover, PopoverTitle, TextField, PanelTab, Select, SidebarSearch, SidebarSection, Slider as UiSlider, ToolbarControls, ToolbarItem, useHold, useShowPanelTab, type PanelSpec } from './ui';
+import { AppMenu, AppSidebar, BeforeAfter, Button, Checkbox, Dialog, HoldButton, Menu, PanelLayout, Popover, PopoverTitle, TextField, PanelTab, Select, SidebarSearch, SidebarSection, Slider as UiSlider, ToolbarControls, ToolbarItem, useHold, useShowPanelTab, type PanelSpec } from './ui';
 
 import './photo.css';
 
@@ -252,6 +252,50 @@ const TRASH = 'M4.5 6h11M8 6V4.5h4V6M6 6l.8 10h6.4L14 6M8.5 9v4.5M11.5 9v4.5';
 /** What a photo dragged from the grid carries: its path, so an album in the sidebar can take it. */
 const DRAG_TYPE = 'application/x-mobius-photo';
 
+/** Making or changing a smart album: its name, whether all rules or any must match, and the rules, with a live count. */
+function SmartAlbumDialog({ photos, album, onClose }: { photos: PhotosState; album: SmartAlbum | null; onClose: () => void }) {
+  const [name, setName] = useState(album?.name ?? '');
+  const [match, setMatch] = useState<'all' | 'any'>(album?.match ?? 'all');
+  const [rules, setRules] = useState<SmartRule[]>(album?.rules ?? [{ field: 'rating', value: '4' }]);
+  const draft: SmartAlbum = { name: name.replace(/\s+/g, ' ').trim(), match, rules };
+  const now = Date.now();
+  const count = photos.albums.reduce((n, a) => n + a.photos.filter((p) => inSmartAlbum(p, draft, now)).length, 0);
+  const taken = draft.name && photos.smart.some((s) => s.name.toLowerCase() === draft.name.toLowerCase() && s.name !== album?.name);
+  const setRule = (i: number, r: SmartRule) => setRules((cur) => cur.map((x, j) => (j === i ? r : x)));
+  const save = async () => {
+    if (!draft.name || taken) return;
+    const list = album ? photos.smart.map((s) => (s.name === album.name ? draft : s)) : [...photos.smart, draft];
+    if (await photos.saveSmart(list)) { onClose(); photos.showAlbum(SMART_PREFIX + draft.name); }
+  };
+  return (
+    <Dialog open onOpenChange={(o) => { if (!o) onClose(); }} title={album ? 'Edit Smart Album' : 'New Smart Album'} wide className="photo-smart"
+      description="Photos from every album that match these rules. It keeps itself up to date."
+      actions={<><Button onClick={onClose}>Cancel</Button><Button kind="primary" disabled={!draft.name || !!taken} onClick={() => void save()}>{album ? 'Save' : 'Create'}</Button></>}>
+      <TextField label="Name" placeholder="Best of the year" value={name} maxLength={80} autoFocus error={taken ? 'There is a smart album with that name.' : undefined} onChange={setName}
+        onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void save(); } }} />
+      <Select label="Match" value={match} choices={[{ value: 'all', label: 'All of these rules' }, { value: 'any', label: 'Any of these rules' }]} onChange={setMatch} />
+      <ul className="photo-smart-rules" aria-label="Rules">
+        {rules.map((r, i) => {
+          const field = SMART_FIELDS.find((f) => f.field === r.field)!;
+          return (
+            <li key={i} className="photo-smart-rule">
+              <Select label={`Rule ${i + 1}`} hideLabel value={r.field} choices={SMART_FIELDS.map((f) => ({ value: f.field, label: f.name }))} onChange={(v: SmartField) => setRule(i, { field: v, value: smartDefault(v) })} />
+              {field.values
+                ? <Select label={`Rule ${i + 1} value`} hideLabel value={field.values.some((v) => v.value === r.value) ? r.value : field.values[0]!.value} choices={field.values.map((v) => ({ value: v.value, label: v.label }))} onChange={(v: string) => setRule(i, { ...r, value: v })} />
+                : <TextField label={`Rule ${i + 1} value`} hideLabel placeholder={field.placeholder} value={r.value} maxLength={80} onChange={(v) => setRule(i, { ...r, value: v })} />}
+              <button type="button" className="strip-btn" aria-label={`Remove rule ${i + 1}`} title="Remove rule" onClick={() => setRules((cur) => cur.filter((_, j) => j !== i))}><Icon d={CLOSE} /></button>
+            </li>
+          );
+        })}
+      </ul>
+      <div className="photo-smart-foot">
+        <Button disabled={rules.length >= MAX_RULES} onClick={() => setRules((cur) => [...cur, { field: 'keyword', value: '' }])}>Add rule</Button>
+        <span className="photo-smart-count" aria-live="polite">{count === 1 ? '1 photo matches' : `${count} photos match`}</span>
+      </div>
+    </Dialog>
+  );
+}
+
 /** A name typed in place (a photo or an album): Enter keeps it, Escape or leaving puts the old one back. */
 function RenameField({ label, value, onDone }: { label: string; value: string; onDone: (name: string | null) => void }) {
   const [text, setText] = useState(value);
@@ -275,6 +319,9 @@ export function PhotoSidebar({ photos, pin, changed }: { photos: PhotosState; pi
   const [naming, setNaming] = useState(false);
   const [name, setName] = useState('');
   const [menu, setMenu] = useState<{ album: string; x: number; y: number } | null>(null);
+  // Smart albums: the one being made or changed (null: a new one), and its row's menu.
+  const [editing, setEditing] = useState<SmartAlbum | null | undefined>(undefined);
+  const [smartMenu, setSmartMenu] = useState<{ name: string; x: number; y: number } | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [over, setOver] = useState<string | null>(null);
   const dropOn = (album: string) => ({
@@ -309,6 +356,23 @@ export function PhotoSidebar({ photos, pin, changed }: { photos: PhotosState; pi
               {photos.deleted.length > 0 && <span className="photo-album-count">{photos.deleted.length}</span>}
             </button>
           </li>
+        </SidebarSection>
+      )}
+      {photos.albums.length > 0 && (
+        <SidebarSection title="Smart Albums" action={<button type="button" className="strip-btn" aria-label="New smart album" title="New smart album: photos from every album that match rules" onClick={() => setEditing(null)}><Icon d={PLUS} /></button>}>
+          {photos.smart.length === 0 && <li className="side-empty">Photos that match rules, from every album.</li>}
+          {photos.smart.map((s) => (
+            <li key={s.name}>
+              <button
+                type="button" className="list-row photo-album-row" aria-current={photos.album === SMART_PREFIX + s.name ? 'page' : undefined} onClick={() => photos.showAlbum(SMART_PREFIX + s.name)}
+                onContextMenu={(e) => { e.preventDefault(); setSmartMenu({ name: s.name, x: e.clientX, y: e.clientY }); }}
+                onDoubleClick={() => setEditing(s)}
+              >
+                <span className="list-name">{s.name}</span>
+                <span className="photo-album-count">{photos.photosIn(SMART_PREFIX + s.name).length}</span>
+              </button>
+            </li>
+          ))}
         </SidebarSection>
       )}
       <SidebarSection title="Albums" action={<>{pin}<button type="button" className="strip-btn" aria-label="New album" title="New album" onClick={() => setNaming(true)}><Icon d={PLUS} /></button></>}>
@@ -348,6 +412,17 @@ export function PhotoSidebar({ photos, pin, changed }: { photos: PhotosState; pi
         ]} />,
         document.body,
       )}
+      {smartMenu && createPortal(
+        <ContextMenu x={smartMenu.x} y={smartMenu.y} label={smartMenu.name} onClose={() => setSmartMenu(null)} items={[
+          { label: 'Edit Smart Album', run: () => setEditing(photos.smart.find((s) => s.name === smartMenu.name) ?? null) },
+          {
+            action: 'delete', label: 'Delete Smart Album', danger: true, separated: true,
+            run: () => { const name = smartMenu.name; void photos.saveSmart(photos.smart.filter((s) => s.name !== name)).then((ok) => { if (ok && photos.album === SMART_PREFIX + name) photos.showAlbum(ALL_PHOTOS); }); },
+          },
+        ]} />,
+        document.body,
+      )}
+      {editing !== undefined && <SmartAlbumDialog photos={photos} album={editing} onClose={() => setEditing(undefined)} />}
       <FromMobius items={photos.albums.flatMap((a) => a.photos.filter((p) => changed?.has(p.path)).map((p) => ({ key: p.path, name: p.name, where: a.name, current: photos.open?.path === p.path, onOpen: () => void photos.openPhoto(p.path) })))} />
     </AppSidebar>
   );
@@ -524,10 +599,10 @@ const forgetThumb = (path: string) => { for (const k of THUMBS.keys()) if (k.sta
 function PhotoGrid({ photos, onDrop, changed }: { photos: PhotosState; onDrop: (e: DragEvent) => void; /** Photos Mobius edited, waiting for Keep: dashed. */ changed?: ReadonlySet<string> }) {
   const bin = photos.album === RECENTLY_DELETED;
   // All Photos: every album's photos, newest first, under the month each was taken in.
-  const everything = photos.album === ALL_PHOTOS;
+  const everything = spansLibrary(photos.album);
   const album = photos.albums.find((a) => a.name === photos.album) ?? null;
   const all = bin ? photos.deleted : photos.photosIn(photos.album);
-  const where = everything ? 'All Photos' : album?.name ?? '';
+  const where = everything ? albumTitle(photos.album) : album?.name ?? '';
   const byMonth = everything || (!bin && photos.sort === 'taken');
   // What the grid shows: every photo, or only picks, rejects or photos with so many stars (Lightroom's Library Filter).
   const [showing, setShowingState] = useState<Showing>(() => { try { const v = window.localStorage.getItem(SHOW_KEY); return SHOWING.find((s) => String(s.id) === v)?.id ?? 'all'; } catch { return 'all'; } });
@@ -679,7 +754,9 @@ function PhotoGrid({ photos, onDrop, changed }: { photos: PhotosState; onDrop: (
       ) : list.length === 0 ? (
         bin
           ? <EmptyState app="photo" title="Nothing in Recently Deleted" line="Photos you delete wait here, with their edits, until you empty it." />
-          : <EmptyState app="photo" title={`No photos in ${where}`} line="Drop pictures on the window to add them." action={{ label: 'Add photos', run: () => picker.current?.click() }} />
+          : photos.album?.startsWith(SMART_PREFIX)
+            ? <EmptyState app="photo" title={`No photos in ${where}`} line="No photo matches this smart album's rules yet. Right-click it in Smart Albums to change them." />
+            : <EmptyState app="photo" title={`No photos in ${where}`} line="Drop pictures on the window to add them." action={{ label: 'Add photos', run: () => picker.current?.click() }} />
       ) : (
         <ul ref={grid} className="photo-grid" role="list" aria-label={bin ? 'Photos in Recently Deleted' : `Photos in ${where}`} style={{ ['--tile' as string]: `${GRID_SIZES[zoom]}px` }} onKeyDown={onKey}>
           {list.map((p, i) => {
@@ -914,9 +991,9 @@ export function PhotoEditor({ photos, review, working = false, changed, listPane
 
 /** The open photo's album as a row of small pictures; the open one is marked, and a click opens another. */
 function Filmstrip({ photos, changed }: { photos: PhotosState; changed?: ReadonlySet<string> | undefined }) {
-  const everything = photos.album === ALL_PHOTOS;
-  const album = everything ? { name: 'All Photos' } : photos.albums.find((a) => a.photos.some((p) => p.path === photos.open?.path)) ?? photos.albums.find((a) => a.name === photos.album) ?? null;
-  const list = photos.photosIn(everything ? ALL_PHOTOS : album?.name ?? null);
+  const everything = spansLibrary(photos.album);
+  const album = everything ? { name: albumTitle(photos.album) } : photos.albums.find((a) => a.photos.some((p) => p.path === photos.open?.path)) ?? photos.albums.find((a) => a.name === photos.album) ?? null;
+  const list = photos.photosIn(everything ? photos.album : album?.name ?? null);
   const thumb = useThumbs(photos.read, list);
   const strip = useRef<HTMLUListElement>(null);
   // The open photo scrolls into view when it changes.
@@ -1483,7 +1560,7 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
 
   // Stepping through the album, and back to its grid with the thumbnail brought up to date.
   const order = photos.photosIn(photos.album).map((p) => p.path);
-  const backTo = photos.album === ALL_PHOTOS ? 'All Photos' : photos.album;
+  const backTo = albumTitle(photos.album);
   const at = open ? order.indexOf(open.path) : -1;
   // Editing a copy of a photo says so, as Lightroom marks a virtual copy.
   const copyNumber = open ? Number(/~(\d+)$/.exec(open.path)?.[1] ?? 0) : 0;

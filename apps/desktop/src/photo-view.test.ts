@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { blankAdjustment } from './photo-edit';
-import { newestFirst, photoName, photoFile, PHOTO_ACCEPT, sortPhotos, monthOf, settingsLine, takenAt, takenWords, GRID_SIZES, aspectRatio, dragCrop, emptyHistory, fitAspect, flippedCrop, groupChanged, recorded, redone, resetGroup, stepTo, turnedCrop, undone, zoomStep, markKey, shows, keywordsIn, hasKeyword, readExportSettings, exportMax, exportWords, EXPORT_DEFAULTS } from './photo-view';
+import { inSmartAlbum, parseSmartAlbums, smartRuleMatches, writeSmartAlbums, newestFirst, photoName, photoFile, PHOTO_ACCEPT, sortPhotos, monthOf, settingsLine, takenAt, takenWords, GRID_SIZES, aspectRatio, dragCrop, emptyHistory, fitAspect, flippedCrop, groupChanged, recorded, redone, resetGroup, stepTo, turnedCrop, undone, zoomStep, markKey, shows, keywordsIn, hasKeyword, readExportSettings, exportMax, exportWords, EXPORT_DEFAULTS } from './photo-view';
 
 describe('history', () => {
   it('undoes and redoes, and a slider dragged undoes as one step', () => {
@@ -165,5 +165,41 @@ describe('photoFile', () => {
     expect(photoFile({ name: 'IMG_1.CR3', type: 'image/x-canon-cr3' })).toBe(true);
     expect(photoFile({ name: 'notes.txt', type: 'text/plain' })).toBe(false);
     expect(PHOTO_ACCEPT).toContain('.dng');
+  });
+});
+
+describe('smart albums', () => {
+  const now = Date.parse('2026-12-03T12:00:00Z');
+  const photo = (o: Partial<Parameters<typeof inSmartAlbum>[0]>) => ({ path: 'Trip/a.jpg', name: 'a.jpg', modified: 0, edited: false, ...o });
+  it('reads names cleanly and drops unknown rules and repeats', () => {
+    const got = parseSmartAlbums(JSON.stringify([
+      { name: '  Best   of  ', match: 'any', rules: [{ field: 'rating', value: 4 }, { field: 'colour', value: 'red' }] },
+      { name: 'best of', rules: [] },
+      { name: '', rules: [] },
+      'junk',
+    ]));
+    expect(got).toEqual([{ name: 'Best of', match: 'any', rules: [{ field: 'rating', value: '4' }] }]);
+    expect(parseSmartAlbums('not json')).toEqual([]);
+    expect(parseSmartAlbums(writeSmartAlbums(got))).toEqual(got);
+  });
+  it('matches all rules or any', () => {
+    const best = { name: 'Best', match: 'all' as const, rules: [{ field: 'rating' as const, value: '4' }, { field: 'keyword' as const, value: 'Beach' }] };
+    expect(inSmartAlbum(photo({ rating: 5, keywords: ['beach'] }), best, now)).toBe(true);
+    expect(inSmartAlbum(photo({ rating: 3, keywords: ['beach'] }), best, now)).toBe(false);
+    expect(inSmartAlbum(photo({ rating: 3, keywords: ['beach'] }), { ...best, match: 'any' }, now)).toBe(true);
+    expect(inSmartAlbum(photo({}), { ...best, rules: [] }, now)).toBe(true);
+  });
+  it('knows flags, raw files, copies, albums and dates', () => {
+    const one = (field: Parameters<typeof smartRuleMatches>[1]['field'], value: string, o: Partial<Parameters<typeof inSmartAlbum>[0]>) => smartRuleMatches(photo(o), { field, value }, now);
+    expect(one('flag', 'none', {})).toBe(true);
+    expect(one('flag', 'pick', { flag: 'pick' })).toBe(true);
+    expect(one('raw', 'yes', { path: 'Trip/DSC_1.NEF~2' })).toBe(true);
+    expect(one('raw', 'yes', {})).toBe(false);
+    expect(one('copy', 'yes', { copy: 2 })).toBe(true);
+    expect(one('album', 'trip', {})).toBe(true);
+    expect(one('year', '2026', { taken: '2026:11:30 10:00:00' })).toBe(true);
+    expect(one('recent', '7', { taken: '2026-11-30T10:00:00Z' })).toBe(true);
+    expect(one('recent', '7', { taken: '2026-10-01T10:00:00Z' })).toBe(false);
+    expect(one('keyword', '', {})).toBe(true);
   });
 });
