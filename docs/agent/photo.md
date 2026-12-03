@@ -1,6 +1,6 @@
 # Photo: a photo's edits
 
-A photo's edits are `photos/<album>/<photo>.edits.json`, beside it. Change only that file, never the picture. For the same look on many photos, use `photos.edit`. The person's own filters are looks in `photos/.presets/<name>.json` (a name with amounts, `mix` and `curve`, no id or area): read one to give its look to `photos.edit`. Keep every id you leave alone, and give new things new ids. A copy of a photo (the person's second version of it) is `photos/<album>/<photo>~1.edits.json`: its own edits for the same picture, listed and given to `photos.edit` as `<album>/<photo>~1`.
+A photo's edits are `photos/<album>/<photo>.edits.json`, beside it. Change only that file, never the picture. For the same look on many photos, use `photos.edit`. The person's own filters are looks in `photos/.presets/<name>.json` (a name with amounts, `mix` and `curve`, no id or area): read one to give its look to `photos.edit`. Keep every id you leave alone, and give new things new ids. `snapshots` holds the person's saved looks (each a name, when, and `look`, written as edits are): leave it as it is. A copy of a photo (the person's second version of it) is `photos/<album>/<photo>~1.edits.json`: its own edits for the same picture, listed and given to `photos.edit` as `<album>/<photo>~1`.
 
 ```json
 { "version": 1,

@@ -815,3 +815,33 @@ test("Make a copy: a second version of the photo with edits of its own, beside i
   await expect.poll(() => fs.existsSync(path.join(album(), 'coastline.png~2.edits.json'))).toBe(true);
   await expect(shell().getByText(/3 of 3 · Copy 2/)).toBeVisible();
 });
+
+test('Snapshots keep a look by name, kept in the edits, and a click puts it back as one change undo takes away', async () => {
+  fs.writeFileSync(editsFile(), JSON.stringify(WARM));
+  await start();
+  const saved = () => JSON.parse(fs.readFileSync(editsFile(), 'utf8'));
+  // Take a snapshot from the Photo menu: the Snapshots tab comes forward and asks for its name.
+  await shell().getByRole('menubar', { name: 'Menus' }).getByRole('menuitem', { name: 'Photo', exact: true }).click();
+  await shell().getByRole('menuitem', { name: 'Take a snapshot' }).click();
+  await shell().getByRole('textbox', { name: 'Snapshot name' }).fill('Warm hills');
+  await shell().keyboard.press('Enter');
+  const list = shell().getByRole('list', { name: 'Snapshots of this photo' });
+  await expect(list.getByRole('button', { name: /^Warm hills/ })).toHaveAttribute('aria-current', 'true');
+  await expect.poll(() => saved().snapshots?.[0]?.name).toBe('Warm hills');
+  expect(saved().snapshots[0].look.adjustments[0].warmth).toBe(40);
+
+  // Another look, then the snapshot puts the first back; undo takes it away again.
+  await shell().getByRole('button', { name: 'Revert' }).click();
+  await expect.poll(() => saved().adjustments.length).toBe(0);
+  expect(saved().snapshots).toHaveLength(1);
+  await expect(list.getByRole('button', { name: /^Warm hills/ })).not.toHaveAttribute('aria-current', 'true');
+  await list.getByRole('button', { name: /^Warm hills/ }).click();
+  await expect.poll(() => saved().adjustments[0]?.warmth).toBe(40);
+  await expect(list.getByRole('button', { name: /^Warm hills/ })).toHaveAttribute('aria-current', 'true');
+  await shell().keyboard.press('Control+z');
+  await expect.poll(() => saved().adjustments.length).toBe(0);
+
+  await list.getByRole('button', { name: 'Remove Warm hills' }).click();
+  await expect.poll(() => saved().snapshots).toBeUndefined();
+  await expect(shell().getByText(/A snapshot keeps the photo's look/)).toBeVisible();
+});
