@@ -44,6 +44,9 @@ const entries = () => {
 };
 const fail = (message: string) => ({ ok: false, message });
 
+/** What the preview's Changes has staged. */
+const staged = new Set<string>();
+
 export const PREVIEW_CODE: Record<string, (...args: never[]) => unknown> = {
   'code.projects': () => [{ name: 'offsite-planner', modified: now }],
   'code.tree': ((project: string) => ({ project, entries: entries(), truncated: false })) as never,
@@ -56,5 +59,9 @@ export const PREVIEW_CODE: Record<string, (...args: never[]) => unknown> = {
   'code.runTests': () => ({ ok: true, passed: false, code: 1, seconds: 0.4, timedOut: false, output: '> offsite-planner@0.1.0 test\n> node tests/budget.test.js\n\n✕ shares always add back to the total, got 5420.030000000001\n' }),
   'code.runCommand': ((_project: string, command: string) => ({ ok: true, passed: true, code: 0, seconds: 0.1, timedOut: false, output: `(the preview does not run ${command})` })) as never,
   'code.processes': () => [],
-  'code.git': () => ({ repo: true, branch: 'main', changes: [{ status: 'M', path: 'src/budget.js' }, { status: '??', path: 'src/teams.json' }], ahead: 1 }),
+  'code.git': () => ({ repo: true, branch: 'main', changes: [{ status: 'M', path: 'src/budget.js', staged: staged.has('src/budget.js'), unstaged: !staged.has('src/budget.js') }, { status: staged.has('src/teams.json') ? 'A' : '??', path: 'src/teams.json', staged: staged.has('src/teams.json'), unstaged: !staged.has('src/teams.json') }], ahead: 1 }),
+  // The last commit's budget.js: before the comment on split and its zero-people case, for Compare.
+  'code.gitBase': ((_project: string, path: string) => ({ repo: true, text: path === 'src/budget.js' ? FILES['src/budget.js']!.replace("/** Each team's share of `total`, by how many people it has. */\n", '').replace('  if (people === 0) return teams.map((t) => ({ ...t, share: 0 }));\n', '').replace('share: roundCents(', 'share: Math.round(') : path === 'src/teams.json' ? null : FILES[path] ?? null })) as never,
+  'code.stage': ((_project: string, paths: string[]) => { paths.forEach((p) => staged.add(p)); return { ok: true }; }) as never,
+  'code.unstage': ((_project: string, paths: string[]) => { paths.forEach((p) => staged.delete(p)); return { ok: true }; }) as never,
 };

@@ -8,7 +8,7 @@ import { onCommand, sendCommand } from './commands';
 import { KEPT_EVENT, keepTurn, keptTurns, turnId } from './ReviewStrip';
 import { readBefore } from './readBefore';
 import { IS_MAC, cursorAt, deletePair, findAll, indentLines, keyLabel, langName, lineStart, newLine, rankFiles, toggleComment, typePair, type Edit } from './code-edit';
-import { applyGroups, changeGroups, codeOutline, gitMarks, highlight, langOf, lineDiff, testLineKind, testsGlance, type DiffRow, type GitMark, type Lang } from './code-view';
+import { applyGroups, changeGroups, codeOutline, gitMarks, highlight, langOf, lineDiff, sideBySide, testLineKind, testsGlance, type DiffRow, type GitMark, type Lang } from './code-view';
 import { RowMark } from './RowMark';
 import type { CodeState, CodeTests } from './useCode';
 import { useLanguage, type LanguageState } from './code-lsp';
@@ -156,6 +156,14 @@ function GitLetter({ mark }: { mark: GitMark }) {
 
 const SHOWN_CHANGES = 6;
 
+/** A changed file opened from Changes opens in Compare: the file it is for, until the editor has it open. */
+const COMPARE_EVENT = 'mobius:code-compare';
+let comparePath: string | null = null;
+function askCompare(path: string) {
+  comparePath = path;
+  window.dispatchEvent(new Event(COMPARE_EVENT));
+}
+
 /** The project's branch and what changed since its last commit, with Commit and Push. Mobius asks before either. */
 function GitBar({ code, onReview }: { code: CodeState; onReview?: (prompt: string, item: ContextItem) => void }) {
   const [writing, setWriting] = useState(false);
@@ -207,7 +215,20 @@ function GitBar({ code, onReview }: { code: CodeState; onReview?: (prompt: strin
     if (!done || isNotesFailure(done)) { code.setMessage(done?.message ?? 'That file could not be put back.'); return; }
     await code.refresh();
   };
-  const marks = [...gitMarks(changes)];
+  /** Stages files for the next commit, or takes them out of it; nothing else changes. */
+  const stage = async (paths: string[], on: boolean) => {
+    const project = code.project;
+    const api = window.mobius.code;
+    if (!project || !api?.stage || !api.unstage || paths.length === 0) return;
+    const done = await (on ? api.stage(project, paths) : api.unstage(project, paths)).catch(() => null);
+    if (!done || isNotesFailure(done)) { code.setMessage(done?.message ?? 'Git would not change what is staged.'); return; }
+    await code.reload();
+  };
+  // Staged: in the next commit. A file partly staged is in both lists, as git has it. With nothing staged, a commit
+  // takes everything.
+  const stagedMarks = [...gitMarks(changes.filter((c) => c.staged))];
+  const marks = [...gitMarks(changes.filter((c) => c.unstaged ?? !c.staged))];
+  const canStage = Boolean(window.mobius.code?.stage);
   const shown = showAll ? marks : marks.slice(0, SHOWN_CHANGES);
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -226,13 +247,19 @@ function GitBar({ code, onReview }: { code: CodeState; onReview?: (prompt: strin
     const { prompt, item } = reviewRequest(project, branch, got.diff, got.truncated);
     onReview(prompt, item);
   };
-  const status = `${changes.length === 0 ? 'Nothing to commit' : changes.length === 1 ? '1 change' : `${changes.length} changes`}${ahead ? ` · ${ahead} to push` : ''}`;
+  const status = `${changes.length === 0 ? 'Nothing to commit' : stagedMarks.length > 0 ? `${stagedMarks.length} of ${changes.length} staged` : changes.length === 1 ? '1 change' : `${changes.length} changes`}${ahead ? ` · ${ahead} to push` : ''}`;
+  const open = (path: string) => { void code.openFile(path); askCompare(path); };
+  const stageButton = (path: string, on: boolean) => (
+    <button type="button" className="code-git-stage" aria-label={`${on ? 'Stage' : 'Unstage'} ${path}`} title={on ? 'Stage: put this file in the next commit as it is now' : 'Unstage: leave this file out of the next commit'} onClick={() => void stage([path], on)}>
+      <svg viewBox="0 0 20 20" aria-hidden="true">{on ? <path d="M10 5v10M5 10h10" /> : <path d="M5 10h10" />}</svg>
+    </button>
+  );
   return (
     <section className="ui-side-section code-git" aria-label="Changes">
       <div className="side-head">
         <h3 className="side-title">Changes</h3>
         <div className="side-actions">
-          <Button kind="quiet" disabled={changes.length === 0 || writing} onClick={() => setWriting(true)}>Commit…</Button>
+          <Button kind="quiet" disabled={changes.length === 0 || writing} title={stagedMarks.length > 0 ? 'Commit what is staged' : 'Commit every change'} onClick={() => setWriting(true)}>Commit…</Button>
           <Button kind="quiet" disabled={busy} onClick={() => { setBusy(true); void code.push().finally(() => setBusy(false)); }}>Push</Button>
         </div>
       </div>
@@ -268,6 +295,28 @@ function GitBar({ code, onReview }: { code: CodeState; onReview?: (prompt: strin
           <Button kind="primary" type="submit" disabled={busy || !message.trim()}>Commit</Button>
         </form>
       )}
+      {stagedMarks.length > 0 && (
+        <>
+          <div className="code-git-sub"><span>Staged</span><button type="button" className="code-git-all" onClick={() => void stage(stagedMarks.map(([p]) => p), false)}>Unstage all</button></div>
+          <ul className="ui-side-list code-git-changes" aria-label="Staged files">
+            {stagedMarks.map(([path, mark]) => {
+              const name = path.split('/').pop() ?? path;
+              const where = path.includes('/') ? path.slice(0, path.length - name.length - 1) : '';
+              return (
+                <li key={path} className="code-git-row" data-staged="">
+                  <button type="button" className="list-row code-git-change" aria-label={`${path}, ${mark.label.toLowerCase()}, staged`} disabled={mark.letter === 'D'} title={path} onClick={() => open(path)}>
+                    <span className="code-git-name">{name}</span>
+                    {where && <span className="code-git-where">{where}</span>}
+                    <GitLetter mark={mark} />
+                  </button>
+                  {stageButton(path, false)}
+                </li>
+              );
+            })}
+          </ul>
+          {marks.length > 0 && <div className="code-git-sub"><span>Not staged</span><button type="button" className="code-git-all" onClick={() => void stage(marks.map(([p]) => p), true)}>Stage all</button></div>}
+        </>
+      )}
       {shown.length > 0 && (
         <ul className="ui-side-list code-git-changes" aria-label="Changed files">
           {shown.map(([path, mark]) => {
@@ -283,7 +332,7 @@ function GitBar({ code, onReview }: { code: CodeState; onReview?: (prompt: strin
                   </div>
                 ) : (
                   <>
-                    <button type="button" className="list-row code-git-change" aria-label={`${path}, ${mark.label.toLowerCase()}`} disabled={mark.letter === 'D'} title={path} onClick={() => void code.openFile(path)}>
+                    <button type="button" className="list-row code-git-change" aria-label={`${path}, ${mark.label.toLowerCase()}`} disabled={mark.letter === 'D'} title={path} onClick={() => open(path)}>
                       <span className="code-git-name">{name}</span>
                       {where && <span className="code-git-where">{where}</span>}
                       <GitLetter mark={mark} />
@@ -291,6 +340,7 @@ function GitBar({ code, onReview }: { code: CodeState; onReview?: (prompt: strin
                     <button type="button" className="code-git-discard" aria-label={`Discard changes to ${path}`} title="Discard changes: put the file back as the last commit has it" onClick={() => setConfirm(path)}>
                       <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 8h7a3.5 3.5 0 0 1 0 7H8" /><path d="m8 5-3 3 3 3" /></svg>
                     </button>
+                    {canStage && stageButton(path, true)}
                   </>
                 )}
               </li>
@@ -307,6 +357,38 @@ function GitBar({ code, onReview }: { code: CodeState; onReview?: (prompt: strin
         </button>
       )}
     </section>
+  );
+}
+
+/**
+ * Compare: the file as the last commit has it on the left and as it is now on the right, side by side, each change with
+ * Put back (that change only, the rest stays). Put back saves the file.
+ */
+function Compare({ before, after, lang, onPutBack, onEdit }: { before: string; after: string; lang: Lang; onPutBack: (text: string) => void; onEdit: () => void }) {
+  const rows = useMemo(() => lineDiff(before, after), [before, after]);
+  const side = useMemo(() => sideBySide(rows), [rows]);
+  const groups = changeGroups(rows);
+  const putBack = (g: number) => onPutBack(applyGroups(rows, new Set(groups.map((_, i) => i).filter((i) => i !== g)), after.endsWith('\n')));
+  return (
+    <div className="code-compare" role="region" aria-label="Compare with the last commit" tabIndex={-1} onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); onEdit(); } }}>
+      <div className="code-compare-head" aria-hidden="true"><span>Last commit</span><span>Now</span></div>
+      {groups.length === 0 && <p className="note-empty">No changes since the last commit.</p>}
+      {side.map((r, i) => (
+        <Fragment key={i}>
+          {r.starts !== undefined && (
+            <div className="code-compare-change" role="group" aria-label={`Change ${r.starts + 1} of ${groups.length}`}>
+              <button type="button" className="review-btn" title="Put this change back as the last commit has it, and save" onClick={() => putBack(r.starts!)}>Put back</button>
+            </div>
+          )}
+          <div className="code-compare-row" data-changed={r.changed || undefined}>
+            <span className="code-n" aria-hidden="true">{r.left?.n ?? ''}</span>
+            <span className="code-text" data-kind={r.changed && r.left ? 'del' : undefined}>{r.left ? <Line text={r.left.text} lang={lang} /> : null}</span>
+            <span className="code-n" aria-hidden="true">{r.right?.n ?? ''}</span>
+            <span className="code-text" data-kind={r.changed && r.right ? 'add' : undefined}>{r.right ? <Line text={r.right.text} lang={lang} /> : null}</span>
+          </div>
+        </Fragment>
+      ))}
+    </div>
   );
 }
 
@@ -598,6 +680,15 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
     return () => window.removeEventListener('keydown', onKey);
   }, [code.project, code.open]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { setBar(null); }, [code.open?.path]);
+  // Compare: the open file beside the last commit's. Opened from Changes, or with Compare on the file's bar.
+  const [compare, setCompare] = useState(false);
+  useEffect(() => {
+    const take = () => { if (comparePath !== null && comparePath === code.open?.path) { comparePath = null; setCompare(true); } };
+    setCompare(false);
+    take();
+    window.addEventListener(COMPARE_EVENT, take);
+    return () => window.removeEventListener(COMPARE_EVENT, take);
+  }, [code.open?.path]);
   const splitRef = useRef<() => void>(() => {});
   // A command Mobius runs shows where it can be seen: the Console panel opens for it.
   const assistantRuns = code.consoleRuns.filter((r) => r.by === 'assistant').length;
@@ -742,6 +833,7 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
                     )}
                   </>
                 )}
+                {code.open.text !== null && base !== undefined && <Button kind="quiet" pressed={compare} title="Compare with the last commit, side by side" onClick={() => setCompare((c) => !c)}>Compare</Button>}
                 {code.open.text !== null && !side.state && <Button kind="quiet" title={`Split the editor: a second file beside this one (${keyLabel('\\')})`} onClick={() => splitRef.current()}>Split</Button>}
                 {code.dirty && <button type="button" className="btn" onClick={() => code.setDraft(code.open?.text ?? '')}>Revert</button>}
                 {code.open.text !== null && <Button kind={code.dirty ? 'primary' : 'quiet'} disabled={!code.dirty} title={`Save (${keyLabel('S')})`} onClick={() => void lsp.save()}>Save</Button>}
@@ -761,6 +853,8 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
               <p className="note-empty">This file is {code.open.why ?? 'not shown'}.</p>
             ) : showSuggestion && rows ? (
               <Suggestion rows={rows} lang={lang} endsWithNewline={code.open.text.endsWith('\n')} onWrite={(t) => void code.write(t)} onKeepAll={() => void keepAll()} onDiscardAll={() => void discardAll()} {...(review ? { conversation: review.conversation } : {})} />
+            ) : compare && base !== undefined ? (
+              <Compare before={base} after={code.draft} lang={lang} onPutBack={(t) => void code.save(t)} onEdit={() => setCompare(false)} />
             ) : (
               <CodeText code={code} lang={lang} bar={bar} setBar={setBar} jump={jump} lsp={lsp} onShowProblems={() => setShowProblems((n) => n + 1)} runner={runnerFor(code)} {...(fixIn(code) ? { onFix: fixIn(code)! } : {})} {...(base !== undefined ? { base } : {})} />
             )}

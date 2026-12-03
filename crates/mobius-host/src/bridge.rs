@@ -4186,6 +4186,16 @@ impl Bridge {
                 (Some(p), Some(id)) => code.project_dir(p).and_then(|dir| crate::code_git::show(&dir, id)),
                 _ => Err(need()),
             },
+            // Staging for the next commit (`stage`) or taking files out of it (`unstage`); the files stay as they are.
+            "stage" | "unstage" => match (text(0), args.get(1).and_then(Value::as_array)) {
+                (Some(p), Some(files)) => {
+                    let files: Vec<&str> = files.iter().filter_map(Value::as_str).collect();
+                    code.project_dir(p).and_then(|dir| crate::code_git::stage(&dir, &files, method == "stage")).inspect(|_| {
+                        (self.emit)("mobius:code-changed", json!({ "project": p, "path": null, "by": "person" }));
+                    })
+                }
+                _ => Err(need()),
+            },
             "discard" => match (text(0), text(1)) {
                 (Some(p), Some(f)) => code.project_dir(p).and_then(|dir| crate::code_git::discard(&dir, f)).inspect(|_| {
                     (self.emit)("mobius:code-changed", json!({ "project": p, "path": f, "by": "person" }));
