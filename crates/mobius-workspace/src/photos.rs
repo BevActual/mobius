@@ -114,6 +114,7 @@ pub fn tool_descriptions() -> Vec<Value> {
                 "name": { "type": "string", "description": "A short name for it, such as Warm evening." },
                 "amounts": "see below",
                 "curve": { "type": "object", "description": "A tone curve: keys rgb (all three), r, g or b, each 2 to 16 points [in, out] from 0 to 1, such as { \"rgb\": [[0, 0.05], [0.25, 0.2], [0.75, 0.82], [1, 1]] } for a soft S with lifted blacks." },
+                "grade": { "type": "object", "description": "Colour grading: keys shadows, midtones, highlights, each { h, s } with hue h in degrees (0 red, 120 green, 240 blue) and strength s 0 to 100; balance -100 to 100 moves where they meet toward the shadows or highlights; blend 0 to 100 (50 by default) how much they overlap. Such as { \"shadows\": { \"h\": 200, \"s\": 25 }, \"highlights\": { \"h\": 40, \"s\": 20 } } for teal shadows and warm highlights." },
                 "mix": { "type": "object", "description": "The colour mixer: one colour at a time. Keys are bands (red, orange, yellow, green, aqua, blue, purple, magenta); each { h, s, l } from -100 to 100 moves that colour's hue, saturation and luminance, such as { \"blue\": { \"s\": 30, \"l\": -20 } } for a deeper sky." },
                 "area": { "type": "object", "description": "Where it applies; all of the photo when left out. kind: all, below or above a line (at from 0 top to 1 bottom, soft), or ellipse (cx, cy, rx, ry, soft).", "properties": { "kind": { "type": "string", "enum": ["all", "below", "above", "ellipse"] }, "at": { "type": "number" }, "soft": { "type": "number" }, "cx": { "type": "number" }, "cy": { "type": "number" }, "rx": { "type": "number" }, "ry": { "type": "number" } } }
             }, "required": ["name"] }
@@ -176,6 +177,26 @@ fn adjustment_line(id: &str, given: &Value) -> Res<Value> {
     }
     if !curve.is_empty() {
         out.insert("curve".into(), Value::Object(curve));
+    }
+    // Colour grading: a hue (degrees) and strength (0 to 100) for each range that has one, then balance and blend.
+    let mut grade = serde_json::Map::new();
+    for zone in ["shadows", "midtones", "highlights"] {
+        let Some(tint) = given.get("grade").and_then(|g| g.get(zone)) else { continue };
+        let strength = tint.get("s").and_then(|v| amount_in(v, 0.0, 100.0)).unwrap_or(0.0);
+        let hue = tint.get("h").and_then(Value::as_f64).filter(|h| h.is_finite()).map_or(0.0, |h| h.rem_euclid(360.0).round());
+        if strength > 0.0 {
+            grade.insert(zone.into(), json!({ "h": hue, "s": strength }));
+        }
+    }
+    if !grade.is_empty() {
+        let g = given.get("grade");
+        if let Some(n) = g.and_then(|g| g.get("balance")).and_then(|v| amount_in(v, -100.0, 100.0)).filter(|n| *n != 0.0) {
+            grade.insert("balance".into(), json!(n));
+        }
+        if let Some(n) = g.and_then(|g| g.get("blend")).and_then(|v| amount_in(v, 0.0, 100.0)).filter(|n| *n != 50.0) {
+            grade.insert("blend".into(), json!(n));
+        }
+        out.insert("grade".into(), Value::Object(grade));
     }
     let area = given.get("area").cloned().unwrap_or(Value::Null);
     let num = |k: &str, d: f64, lo: f64, hi: f64| area.get(k).and_then(|v| amount_in(v, lo, hi)).unwrap_or(d);
@@ -863,6 +884,14 @@ mod tests {
     fn an_adjustment_can_set_texture_and_clarity() {
         let line = adjustment_line("m1", &json!({ "name": "Crisp", "texture": 40, "clarity": -250, "vignette": 0 })).unwrap();
         assert_eq!(line, json!({ "id": "m1", "name": "Crisp", "texture": 40.0, "clarity": -100.0 }));
+    }
+
+    #[test]
+    fn colour_grading_keeps_ranges_with_a_strength_and_wraps_hues() {
+        let line = adjustment_line("m1", &json!({ "name": "Teal and orange", "grade": { "shadows": { "h": 560, "s": 25 }, "midtones": { "h": 10, "s": 0 }, "highlights": { "h": 40, "s": 140 }, "balance": 20, "blend": 50 } })).unwrap();
+        assert_eq!(line["grade"], json!({ "shadows": { "h": 200.0, "s": 25.0 }, "highlights": { "h": 40.0, "s": 100.0 }, "balance": 20.0 }));
+        let none = adjustment_line("m1", &json!({ "name": "Plain", "grade": { "balance": 30 } })).unwrap();
+        assert!(none.get("grade").is_none());
     }
 
     #[test]

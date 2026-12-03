@@ -82,7 +82,9 @@ Your pictures, with edits you can always take back.
   [inspector](../getting-started/tour.md#the-inspector), open from the start. An adjustment can apply to all of the
   picture or to part of it: the subject or the sky, a line, an ellipse, or where you paint. **The subject** is found by
   a small model built into Mobius and **The sky** from the picture's colours, both on your computer; **Find again** looks
-  once more after cropping, and **Invert** applies an adjustment everywhere but its area (the background, say). **Curve** bends the tones (all three colours or one) by dragging points on a tone curve. **Color mixer** changes one colour at a time (its hue, saturation and luminance), such
+  once more after cropping, and **Invert** applies an adjustment everywhere but its area (the background, say). **Color grading** has a colour wheel each for the shadows, midtones and highlights (drag
+  the dot away from the middle for a stronger colour; double-click to take it away), with Balance and Blending for where
+  they meet. **Curve** bends the tones (all three colours or one) by dragging points on a tone curve. **Color mixer** changes one colour at a time (its hue, saturation and luminance), such
   as a deeper blue sky or softer greens. **Pick a neutral**, under Color, sets Warmth and Tint when you click something in the photo that should be grey or white. The warning button on the histogram (or **J**) shows clipping on the photo: red where highlights blow out (faint where only one or two colours do), blue where shadows go black. **Detail** has Texture (sharper or smoother fine detail), Clarity (more or less local contrast), Dehaze
   (takes haze away, or adds it), Sharpen (along edges only, so flat sky stays smooth), Noise (smooths speckle while
   keeping edges) and Color noise (takes out blotches of colour). **Effects** has Vignette and film Grain.
