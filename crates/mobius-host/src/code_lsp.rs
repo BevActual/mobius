@@ -62,7 +62,7 @@ pub fn language_of(path: &str) -> Option<(&'static Language, &'static str)> {
 }
 
 /// Where a program is: the project's own `node_modules/.bin` first (a project can bring its server), then the path.
-fn find_program(dir: &Path, program: &str) -> Option<PathBuf> {
+pub(crate) fn find_program(dir: &Path, program: &str) -> Option<PathBuf> {
     let names: Vec<String> = if cfg!(windows) { [".exe", ".cmd", ".bat"].iter().map(|e| format!("{program}{e}")).collect() } else { vec![program.to_owned()] };
     let local = dir.join("node_modules").join(".bin");
     let path = std::env::var_os("PATH").unwrap_or_default();
@@ -81,14 +81,14 @@ fn project_path(dir: &Path, uri: &str) -> Option<String> {
     Some(full.strip_prefix(&root).map_or_else(|_| full.to_string_lossy().into_owned(), |p| p.to_string_lossy().replace('\\', "/")))
 }
 
-fn write_message(out: &mut impl Write, message: &Value) -> std::io::Result<()> {
+pub(crate) fn write_message(out: &mut impl Write, message: &Value) -> std::io::Result<()> {
     let body = message.to_string();
     write!(out, "Content-Length: {}\r\n\r\n{body}", body.len())?;
     out.flush()
 }
 
 /// One message from the server, or `None` when it has ended. Lines that are not headers are passed over.
-fn read_message(input: &mut impl BufRead) -> Option<Value> {
+pub(crate) fn read_message(input: &mut impl BufRead) -> Option<Value> {
     loop {
         let mut length = None;
         loop {
