@@ -930,7 +930,12 @@ impl Photos {
             let Ok(look) = look_of(&given) else { continue };
             rows.push(json!({ "file": file, "look": look }));
         }
-        rows.sort_by_key(|r| r["look"]["name"].as_str().unwrap_or_default().to_lowercase());
+        // By name, then by file ("Warm film" before "Warm film 2"): two filters can share a name, and the folder's own
+        // order differs between file systems.
+        rows.sort_by_key(|r| {
+            let file = r["file"].as_str().unwrap_or_default();
+            (r["look"]["name"].as_str().unwrap_or_default().to_lowercase(), file.strip_suffix(".json").unwrap_or(file).to_lowercase())
+        });
         Ok(Value::Array(rows))
     }
 
