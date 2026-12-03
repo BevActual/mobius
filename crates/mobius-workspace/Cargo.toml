@@ -17,6 +17,8 @@ sha1 = "0.11"
 flate2 = "1"
 # Reading when and how a photo was taken (its EXIF) for Photo. BSD-2-Clause.
 kamadak-exif = "0.6"
+# Paint keeps pictures as OpenRaster files, which are zips. MIT.
+zip = { version = "2", default-features = false, features = ["deflate"] }
 
 # Photo reads raw camera files with Windows' own codecs (WIC) where they are installed. MIT or Apache-2.0.
 [target.'cfg(windows)'.dependencies]

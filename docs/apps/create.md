@@ -132,6 +132,28 @@ Your pictures, with edits you can always take back.
 **Kept in:** `workspace/photos/<album>/`, your original files untouched, with edits beside each in `<photo>.edits.json`
 and fills in the album's hidden `.layers` folder.
 
+## Paint
+
+Paint is for painting and drawing in layers, and later for Photoshop-style editing. Photo stays the place for your
+library and for adjusting photos. The plan is in [docs/design/paint.md](../design/paint.md).
+
+- **Pictures** at the left lists your pictures, newest first. Each is an OpenRaster file (`.ora`) in
+  `workspace/paint/`, a format Krita, MyPaint and GIMP also open. Click **+** (or press **Ctrl+N**) for a new picture:
+  pick a size or type your own, up to 8192 pixels a side. A new picture has white **Paper** with an empty layer on top.
+  Right-click a picture to rename (**F2**) or delete it; a deleted one waits in `paint/.deleted/`.
+- The tools are in the window's toolbar: **Brush** (**B**), **Eraser** (**E**), **Eyedropper** (**I**, or hold Alt
+  while painting) and **Hand** (**H**, or hold Space). With a pen, pressing harder paints a wider line. **[** and **]**
+  change the brush's size. Next to the tools are the colour and sliders for **Size**, **Opacity** and **Hardness**.
+- Scroll to move around the picture, and hold Ctrl while scrolling to zoom at the pointer. **Ctrl+0** fits the picture
+  to the window, and **Ctrl+1** shows it at actual size. **Ctrl+Z** undoes a stroke or a layer change, and
+  **Ctrl+Shift+Z** redoes it.
+- **Layers** at the right lists the layers, top first, and you paint on the one that is marked. You can add
+  (**Ctrl+Shift+N**), duplicate, move up or down, or delete a layer. Hide one with its eye, and double-click it to
+  rename it. Right-click a layer to lock it. Under the list are the marked layer's **Opacity** and **Blend** mode, such
+  as Multiply or Screen.
+- The picture is saved by itself a moment after each change; the foot of the page says **Saved**. **Paint › Export as
+  PNG** (or JPEG) **to Photo** flattens the picture and puts it in Photo's **Paint** album.
+
 ## Music
 
 A small studio for writing songs as notes.
@@ -330,7 +352,8 @@ A code editor for projects in your workspace.
   **Debug** on the file's bar (F5). The program's line is tinted where it stopped; Continue (F5), Step over (F10), Step
   into (F11), Step out (Shift+F11) and Stop (Shift+F5) sit on the bar. The **Debug** panel shows Variables (open one to
   see inside), the Call stack (a frame goes to its line) and every breakpoint; the **Debug console** shows what the
-  program prints and evaluates an expression where it stopped. Python uses debugpy from the project's environment; Rust
+  program prints and evaluates an expression where it stopped. JavaScript and TypeScript run in this computer's Node
+  with its own inspector (TypeScript from Node 22.6). Python uses debugpy from the project's environment; Rust
   (built with cargo first), C and C++ use lldb-dap or gdb 14 or later. Nothing is downloaded: without one, Debug says
   what to install.
 - **With no file open**, a start page shows the project, the files you opened lately, and Open a file, New file and

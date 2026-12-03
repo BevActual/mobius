@@ -3,6 +3,7 @@ import { Switch } from './Switch';
 import { fromPosition, logNudge, toPosition, useGlideMany } from './Slider';
 import { ARROW, HandleDot, clamp, hertzLabel, useGraphDrag, type Handle } from './Instrument';
 import { afterPaint } from './frame';
+import { PointMenu, type MenuEntry } from './Menu';
 
 /**
  * Devices: what an instrument or effect sits in, and the effects' own graphs (Music first).
@@ -48,7 +49,8 @@ export function DeviceChain({ label, count, onMove, onDragOut, meter, orientatio
  * One device: its head (grip, on/off, name, collapse, then any `actions`) over its controls. Off dims the controls but
  * keeps them editable, as a bypassed device does. Collapsed shows the head alone. As in Live (12 manual, 23.1 and
  * 23.2), a double-click on the title folds or opens it, and with `onRemove` the title can be chosen (clicked or
- * tabbed to) and Delete or Backspace takes the device out.
+ * tabbed to) and Delete or Backspace takes the device out. A right-click on the title (or the Menu key on it) lists
+ * what can be done to the device: fold, the edits, remove (Live's device context menu).
  */
 export type DeviceEdit = 'copy' | 'cut' | 'paste' | 'duplicate' | 'group' | 'ungroup';
 const EDIT_KEYS: Record<string, DeviceEdit | undefined> = { c: 'copy', x: 'cut', v: 'paste', d: 'duplicate', g: 'group' };
@@ -81,6 +83,14 @@ export function DeviceFrame({ title, index, on, onToggle, collapsed, onCollapse,
 }) {
   const chain = useContext(Chain);
   const [dragging, setDragging] = useState(false);
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  const entries: MenuEntry[] = [
+    ...(onCollapse ? [{ label: collapsed ? 'Show' : 'Fold', keys: 'Enter', run: () => onCollapse(!collapsed) }] : []),
+    ...(onEdit ? ([['copy', 'Copy', 'Ctrl+C'], ['cut', 'Cut', 'Ctrl+X'], ['paste', 'Paste after it', 'Ctrl+V'], ['duplicate', 'Duplicate', 'Ctrl+D'], ['group', 'Group into a stack', 'Ctrl+G']] as const)
+      .map(([action, label, keys], i): MenuEntry => ({ label, keys, separated: i === 0 && !!onCollapse, run: () => onEdit(action) })) : []),
+    ...(onCompare ? [{ label: 'Switch A/B', keys: 'P', separated: true, run: onCompare }] : []),
+    ...(onRemove ? [{ label: `Remove ${title}`, keys: 'Delete', danger: true, separated: true, run: onRemove }] : []),
+  ];
   const target = useRef(index);
   // Where the pointer would drop it: past the middle of a neighbour (across, or down in a stacked chain) moves it there.
   const slot = (at: number) => {
@@ -149,10 +159,12 @@ export function DeviceFrame({ title, index, on, onToggle, collapsed, onCollapse,
           className="ui-device-title"
           {...(chain?.dragOut ? { draggable: true, 'data-draggable': true, onDragStart: (e: DragEvent<HTMLHeadingElement>) => chain.dragOut?.(index, e) } : {})}
           {...(onRemove || onCollapse ? { tabIndex: 0 } : {})}
-          title={[chain?.dragOut && `Drag ${title} by its title onto another track to move it there (Ctrl copies)`, onCollapse && 'Double-click to fold', onRemove && 'Delete to remove', onEdit && 'Ctrl+C copies, Ctrl+X cuts, Ctrl+V pastes after it, Ctrl+D duplicates'].filter(Boolean).join('. ') || undefined}
+          title={[chain?.dragOut && `Drag ${title} by its title onto another track to move it there (Ctrl copies)`, onCollapse && 'Double-click to fold', onRemove && 'Delete to remove', onEdit && 'Ctrl+C copies, Ctrl+X cuts, Ctrl+V pastes after it, Ctrl+D duplicates', entries.length > 0 && 'Right-click for more'].filter(Boolean).join('. ') || undefined}
           onDoubleClick={onCollapse ? () => onCollapse(!collapsed) : undefined}
+          onContextMenu={entries.length ? (e) => { e.preventDefault(); setMenu({ x: e.clientX, y: e.clientY }); } : undefined}
           onKeyDown={(e) => {
-            if (onRemove && (e.key === 'Delete' || e.key === 'Backspace') && !e.repeat) { e.preventDefault(); onRemove(); }
+            if (entries.length && (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10'))) { e.preventDefault(); const b = e.currentTarget.getBoundingClientRect(); setMenu({ x: b.left, y: b.bottom }); }
+            else if (onRemove && (e.key === 'Delete' || e.key === 'Backspace') && !e.repeat) { e.preventDefault(); onRemove(); }
             else if (onCollapse && e.key === 'Enter') { e.preventDefault(); onCollapse(!collapsed); }
             else if (onEdit && (e.ctrlKey || e.metaKey) && !e.altKey && e.shiftKey && e.key.toLowerCase() === 'g') { e.preventDefault(); e.stopPropagation(); onEdit('ungroup'); }
             else if (onEdit && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && EDIT_KEYS[e.key.toLowerCase()]) { e.preventDefault(); e.stopPropagation(); onEdit(EDIT_KEYS[e.key.toLowerCase()]!); }
@@ -169,6 +181,7 @@ export function DeviceFrame({ title, index, on, onToggle, collapsed, onCollapse,
       </header>
       {!collapsed && <div className="ui-device-body">{children}</div>}
       {meter ?? chain?.meter?.(index)}
+      {menu && <PointMenu x={menu.x} y={menu.y} label={title} entries={entries} onClose={() => setMenu(null)} />}
     </section>
   );
 }

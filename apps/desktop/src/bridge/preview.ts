@@ -17,6 +17,7 @@ import { PREVIEW_RESEARCH } from './preview-research';
 import { PREVIEW_VIEWS } from './preview-views';
 import { PREVIEW_SLIDES } from './preview-slides';
 import { PREVIEW_PHOTOS } from './preview-photos';
+import { PREVIEW_PAINT } from './preview-paint';
 import { PREVIEW_VIDEO } from './preview-video';
 import { PREVIEW_BUDGET_BEFORE, PREVIEW_SHEETS } from './preview-sheets';
 import { PREVIEW_ACTIVITY } from './preview-activity';
@@ -131,6 +132,7 @@ const ANSWERS: Record<string, (...args: never[]) => unknown> = {
   ...PREVIEW_VIEWS,
   ...PREVIEW_SLIDES,
   ...PREVIEW_PHOTOS,
+  ...PREVIEW_PAINT,
   ...PREVIEW_VIDEO,
   ...PREVIEW_ACTIVITY,
   'bots.get': () => ({ bots: [
