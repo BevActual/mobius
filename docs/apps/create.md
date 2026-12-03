@@ -156,6 +156,13 @@ library and for adjusting photos. The plan is in [docs/design/paint.md](../desig
   **Apply** puts them down; **Escape** or **Cancel** leaves them as they were. **Paint ›** also flips them and turns them
   a quarter.
 - **Gradient** (**G**) fades the colour out along the line you drag.
+- **Masks**: **Add mask** in Layers (or right-click a layer) gives the layer a mask, made from the selection when there
+  is one. The mask's picture sits beside the layer's: click it to paint on the mask, where the brush hides the layer and
+  the eraser shows it again (fill, clear and the gradient work on it too), and click the layer's own picture to paint on
+  it again. Right-click to turn the mask off, apply it to the pixels, or delete it. Masks are kept in the `.ora` file
+  beside their layer; other apps open the layer without it.
+- **Paint › Crop to selection** cuts the picture to the selection's box. **Canvas size…** gives the picture more or
+  less room, kept where the anchor says, and **Image size…** scales it. Each is one step to undo.
 - Scroll to move around the picture, and hold Ctrl while scrolling to zoom at the pointer. **Ctrl+0** fits the picture
   to the window, and **Ctrl+1** shows it at actual size. **Ctrl+Z** undoes a stroke or a layer change, and
   **Ctrl+Shift+Z** redoes it.

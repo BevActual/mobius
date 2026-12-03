@@ -286,7 +286,7 @@ export interface PhotoInfo { path: string; name: string; modified: number; edite
 /** A Paint picture in the list: its name (the file is `paint/<name>.ora`), size and when it last changed. */
 export interface PaintInfo { name: string; modified: number; width: number | null; height: number | null }
 /** One layer as kept: `data` is its PNG as base64. Blend modes are the canvas's own words (`src-over`, `multiply`, …). */
-export interface PaintLayerData { name: string; x: number; y: number; opacity: number; visible: boolean; locked?: boolean; blend: string; data: string }
+export interface PaintLayerData { name: string; x: number; y: number; opacity: number; visible: boolean; locked?: boolean; blend: string; data: string; /** A layer mask: its alpha is how much of the layer shows (Mobius's own; other apps ignore it). */ mask?: string; maskOff?: boolean }
 /** A picture to keep: its layers top first, and the picture flattened and small (base64 PNGs). */
 export interface PaintDoc { width: number; height: number; layers: PaintLayerData[]; merged?: string; thumbnail?: string }
 export interface PaintContent { name: string; width: number; height: number; modified: number; layers: PaintLayerData[] }
