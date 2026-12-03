@@ -667,4 +667,12 @@ describe('a drum kit’s sixteen pads (Live 12, 25.6)', () => {
     expect(drumName(51)).toBe('Ride');
     expect(drumName(60)).toBe('C4');
   });
+  it('keeps a pad’s own effects, without stacks, and writes them back', async () => {
+    const text = JSON.stringify({ version: 2, tempo: 120, bars: 1, tracks: [{ id: 'd', name: 'Drums', instrument: 'drums', volume: 0.8, notes: [], pads: { '38': { tune: 0, decay: 1, level: 1, pan: 0, fx: [{ id: 'fx1', kind: 'delay', on: true, time: 0.375, feedback: 0.3, mix: 0.4 }, { id: 'fx2', kind: 'stack', chains: [] }] } } }] });
+    const read = parseSong(text);
+    if (!('song' in read)) throw new Error(read.error);
+    const pad = read.song.tracks[0]!.pads?.[38];
+    expect(pad?.fx?.map((e) => e.kind)).toEqual(['delay']);
+    expect(JSON.parse(writeSong(read.song)).tracks[0].pads['38'].fx[0]).toMatchObject({ id: 'fx1', kind: 'delay', mix: 0.4 });
+  });
 });

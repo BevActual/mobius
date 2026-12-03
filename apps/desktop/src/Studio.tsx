@@ -1373,6 +1373,30 @@ export function StudioDevice({ track, tempo = 120, onNotesInOrder, onTrack, onOp
           })()}
         </div>
       </DeviceFrame>
+      {/* The chosen pad's own effects (Live 12, 25.6: each Drum Rack pad holds a chain): what it plays goes through them
+          before the track's. */}
+      {kit && (() => {
+        const drum = PADS.find((d) => d.pitch === pad) ?? PADS[0]!;
+        const padFx = padOf(track, drum.pitch).fx ?? [];
+        const setPadFx = (fn: (list: Effect[]) => Effect[]) => onTrack((t) => { const p = { ...padOf(t, drum.pitch) }; const next = fn([...(p.fx ?? [])]); if (next.length) p.fx = next; else delete p.fx; t.pads = { ...(t.pads ?? {}), [drum.pitch]: p }; });
+        return (
+          <section className="studio-fx-chain studio-pad-fx" aria-label={`${drum.name} pad effects`}>
+            <h4 className="studio-dev-head studio-pad-fx-head">{`${drum.name} pad`}</h4>
+            {padFx.length > 0 && (
+              <DeviceChain label={`${drum.name} pad effects`} count={padFx.length}
+                onMove={(from, to) => setPadFx((list) => { const [moved] = list.splice(from, 1); if (moved) list.splice(to, 0, moved); return list; })}>
+                {padFx.map((e, i) => (
+                  <EffectBlock key={e.id} effect={e} at={i} folded={folded.has(`${track.id}:pad${drum.pitch}:${e.id}`)} onFold={fold(`${track.id}:pad${drum.pitch}:${e.id}`)}
+                    onChange={(fn, tag) => onTrack((t) => { const x = t.pads?.[drum.pitch]?.fx?.find((f) => f.id === e.id); if (x) fn(x); }, tag ? `pad:${drum.pitch}:${tag}:${e.id}` : undefined)}
+                    onRemove={() => setPadFx((list) => list.filter((f) => f.id !== e.id))} />
+                ))}
+              </DeviceChain>
+            )}
+            {padFx.length < 8 && <Menu label={`Add effect to ${drum.name}`} entries={EFFECT_KINDS.map((k): MenuEntry => ({ label: EFFECT_NAMES[k], detail: EFFECT_DETAILS[k], run: () => setPadFx((list) => [...list, newEffect(k, freshEffectId({ fx: list }))]) }))}
+              trigger={<Button kind="quiet" icon={<Icon d="M10 4.5v11M4.5 10h11" />}>{`Add effect to ${drum.name}`}</Button>} />}
+          </section>
+        );
+      })()}
       {track.stack && <InstrumentStackBlock stack={track.stack} at={0} on={track.instrumentOn !== false} onToggle={(on) => onTrack((t) => { if (on) delete t.instrumentOn; else t.instrumentOn = false; })}
         folded={folded.has(`${track.id}:stack`)} onFold={fold(`${track.id}:stack`)}
         onChange={(fn, tag) => onTrack((t) => { if (t.stack) fn(t.stack); }, tag)}

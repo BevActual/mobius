@@ -38,6 +38,8 @@ pub struct Hit {
     /// Its pad's choke group (0 none), and when another in the group cut it off, in its own seconds.
     choke: u8,
     cut: Option<f64>,
+    /// The pad it was struck on.
+    pitch: u8,
 }
 
 impl Hit {
@@ -53,7 +55,7 @@ impl Hit {
         if let Some(synth) = &pad.synth {
             let voice = crate::ds::Voice::new(synth, velocity, tune, decay, seed);
             let end = voice.end;
-            return Hit { body: Body::Synth(Box::new(voice)), freq: Param::new(0.0), gain: Param::new(1.0), sides, end, time: 0.0, wait: 0, choke, cut: None };
+            return Hit { body: Body::Synth(Box::new(voice)), freq: Param::new(0.0), gain: Param::new(1.0), sides, end, time: 0.0, wait: 0, choke, cut: None, pitch };
         }
         // The kick and the toms (General MIDI's six, low to high): a sine falling in pitch.
         let tom = match pitch {
@@ -70,7 +72,7 @@ impl Hit {
             let ring = 0.35 * decay;
             let freq = Param::new(high * tune).set(high * tune, 0.0).exponential(low * tune, 0.15 * decay);
             let gain = Param::new(velocity).set(velocity, 0.0).exponential(0.001, ring);
-            return Hit { body: Body::Sine { phase: 0.0 }, freq, gain, sides, end: ring + 0.05, time: 0.0, wait: 0, choke, cut: None };
+            return Hit { body: Body::Sine { phase: 0.0 }, freq, gain, sides, end: ring + 0.05, time: 0.0, wait: 0, choke, cut: None, pitch };
         }
         // The rest are noise: the hats, pedal hat, crash and ride through a high-pass; the snares, clap and rim through
         // a band-pass. The crash and ride ring on past the window's half second of noise.
@@ -92,7 +94,7 @@ impl Hit {
         let gain = Param::new(level).set(level, 0.0).exponential(0.001, len);
         let body = Body::Noise { high: hat, freq: (base * tune * bright).min(16_000.0), seed: seed | 1, x1: 0.0, x2: 0.0, y1: 0.0, y2: 0.0 };
         let most = if cymbal { 4.0 * decay.max(1.0) } else { NOISE_SECONDS };
-        Hit { body, freq: Param::new(0.0), gain, sides, end: (len + 0.05).min(most), time: 0.0, wait: 0, choke, cut: None }
+        Hit { body, freq: Param::new(0.0), gain, sides, end: (len + 0.05).min(most), time: 0.0, wait: 0, choke, cut: None, pitch }
     }
 
     /// The same hit, starting `samples` into the block it is next played in.
@@ -112,6 +114,12 @@ impl Hit {
     /// Where in this block it starts (0 once it has started), taken so the next block starts at its beginning.
     pub fn take_wait(&mut self) -> usize {
         std::mem::take(&mut self.wait)
+    }
+
+    /// The pad it was struck on.
+    #[must_use]
+    pub fn pitch(&self) -> u8 {
+        self.pitch
     }
 
     /// Its choke group, 0 for none.
