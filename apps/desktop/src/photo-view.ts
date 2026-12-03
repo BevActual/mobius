@@ -209,12 +209,35 @@ export function keywordsIn(photos: readonly { keywords?: readonly string[] }[]):
 export const hasKeyword = (p: { keywords?: readonly string[] }, keyword: string): boolean => (p.keywords ?? []).some((k) => k.toLowerCase() === keyword.toLowerCase());
 
 /**
- * How a photo is exported (Lightroom Classic's Export dialog, File Settings and Image Sizing): its format, the longest
- * side in pixels (`size` 0: as big as the picture is, up to Photo's largest), and for JPEG and WebP its quality.
+ * How a photo is exported (Lightroom Classic's Export dialog, File Settings, Image Sizing and Watermarking): its format,
+ * the longest side in pixels (`size` 0: as big as the picture is, up to Photo's largest), for JPEG and WebP its quality,
+ * and a text watermark (none when `watermark` is empty): where it sits, its height as a share of the photo's shorter
+ * side (percent) and how opaque it is (percent).
  */
 export type ExportFormat = 'jpg' | 'png' | 'webp';
-export interface ExportSettings { format: ExportFormat; size: number; quality: number }
-export const EXPORT_DEFAULTS: ExportSettings = { format: 'jpg', size: 0, quality: 92 };
+export type WatermarkPlace = 'bottom-right' | 'bottom-left' | 'top-right' | 'top-left' | 'centre';
+export interface ExportSettings { format: ExportFormat; size: number; quality: number; watermark: string; markPlace: WatermarkPlace; markSize: number; markOpacity: number }
+export const EXPORT_DEFAULTS: ExportSettings = { format: 'jpg', size: 0, quality: 92, watermark: '', markPlace: 'bottom-right', markSize: 4, markOpacity: 70 };
+export const WATERMARK_PLACES: readonly { value: WatermarkPlace; label: string }[] = [
+  { value: 'bottom-right', label: 'Bottom right' }, { value: 'bottom-left', label: 'Bottom left' }, { value: 'top-right', label: 'Top right' }, { value: 'top-left', label: 'Top left' }, { value: 'centre', label: 'Centre' },
+];
+/** The longest watermark text kept. */
+export const MAX_WATERMARK = 80;
+/**
+ * Where a watermark goes on a `w` × `h` export: its font size in pixels, and the point its text is drawn from with the
+ * canvas's text alignment and baseline for it, a margin in from the edge it sits by.
+ */
+export function watermarkAt(w: number, h: number, s: Pick<ExportSettings, 'markPlace' | 'markSize'>): { font: number; x: number; y: number; align: 'left' | 'right' | 'center'; baseline: 'top' | 'bottom' | 'middle' } {
+  const font = Math.max(8, Math.round((Math.min(w, h) * s.markSize) / 100));
+  const m = Math.round(font * 0.8);
+  switch (s.markPlace) {
+    case 'bottom-left': return { font, x: m, y: h - m, align: 'left', baseline: 'bottom' };
+    case 'top-right': return { font, x: w - m, y: m, align: 'right', baseline: 'top' };
+    case 'top-left': return { font, x: m, y: m, align: 'left', baseline: 'top' };
+    case 'centre': return { font, x: w / 2, y: h / 2, align: 'center', baseline: 'middle' };
+    default: return { font, x: w - m, y: h - m, align: 'right', baseline: 'bottom' };
+  }
+}
 export const EXPORT_FORMATS: readonly { value: ExportFormat; label: string; type: string }[] = [
   { value: 'jpg', label: 'JPEG', type: 'image/jpeg' }, { value: 'png', label: 'PNG', type: 'image/png' }, { value: 'webp', label: 'WebP', type: 'image/webp' },
 ];
@@ -227,14 +250,17 @@ export function readExportSettings(v: unknown): ExportSettings {
   const format = EXPORT_FORMATS.some((f) => f.value === o.format) ? (o.format as ExportFormat) : EXPORT_DEFAULTS.format;
   const size = EXPORT_SIZES.some((s) => s.value === o.size) ? (o.size as number) : EXPORT_DEFAULTS.size;
   const quality = typeof o.quality === 'number' && Number.isFinite(o.quality) ? Math.round(Math.min(100, Math.max(40, o.quality))) : EXPORT_DEFAULTS.quality;
-  return { format, size, quality };
+  const watermark = typeof o.watermark === 'string' ? o.watermark.replace(/[\r\n\t]+/g, ' ').slice(0, MAX_WATERMARK) : '';
+  const markPlace = WATERMARK_PLACES.some((p) => p.value === o.markPlace) ? (o.markPlace as WatermarkPlace) : EXPORT_DEFAULTS.markPlace;
+  const pct = (v: unknown, lo: number, hi: number, d: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.round(Math.min(hi, Math.max(lo, v))) : d);
+  return { format, size, quality, watermark, markPlace, markSize: pct(o.markSize, 2, 12, EXPORT_DEFAULTS.markSize), markOpacity: pct(o.markOpacity, 10, 100, EXPORT_DEFAULTS.markOpacity) };
 }
 /** The longest side to draw an export at: the size chosen, never more than Photo's largest. */
 export const exportMax = (s: ExportSettings, largest: number): number => (s.size > 0 ? Math.min(s.size, largest) : largest);
 /** The settings in words, for the Export button's tooltip ("JPEG, 2048 px, quality 92"). */
 export function exportWords(s: ExportSettings): string {
   const f = EXPORT_FORMATS.find((x) => x.value === s.format)!;
-  return [f.label, EXPORT_SIZES.find((x) => x.value === s.size)?.label.replace(/ \(.*\)$/, '') ?? 'Full size', ...(s.format === 'png' ? [] : [`quality ${s.quality}`])].join(', ');
+  return [f.label, EXPORT_SIZES.find((x) => x.value === s.size)?.label.replace(/ \(.*\)$/, '') ?? 'Full size', ...(s.format === 'png' ? [] : [`quality ${s.quality}`]), ...(s.watermark.trim() ? ['watermark'] : [])].join(', ');
 }
 
 /** A photo's name as shown, from its path: a copy (`album/photo.jpg~1`) is "photo.jpg (copy 1)". */

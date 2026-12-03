@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
+import zlib from 'node:zlib';
 import type { AddressInfo } from 'node:net';
 import { launch, resizeWindow, startFixture, type Fixture, type Launched, removeTestData } from './harness';
 import { callsTool, says, startModel, type ModelFixture, type ModelReply } from './model-fixture';
@@ -397,6 +398,49 @@ test('export settings choose the format and size, and the album exports every ph
   await expect(shell().getByText('Exported 3 photos')).toBeVisible();
   for (const f of ['coastline edited 2.png', 'harbour edited.png', 'coastline edited edited.png']) expect(fs.existsSync(path.join(album(), f)), f).toBe(true);
   expect(fs.readFileSync(path.join(album(), 'harbour.png'))).toEqual(PNG);
+});
+
+/** A plain grey RGB PNG, `w` × `h`. */
+function greyPng(w: number, h: number): Buffer {
+  const chunk = (type: string, data: Buffer) => { const len = Buffer.alloc(4); len.writeUInt32BE(data.length); const body = Buffer.concat([Buffer.from(type, 'latin1'), data]); const crc = Buffer.alloc(4); crc.writeUInt32BE(zlib.crc32(body)); return Buffer.concat([len, body, crc]); };
+  const head = Buffer.alloc(13); head.writeUInt32BE(w, 0); head.writeUInt32BE(h, 4); head[8] = 8; head[9] = 2;
+  const rows = Buffer.alloc((w * 3 + 1) * h, 0x60); for (let y = 0; y < h; y++) rows[y * (w * 3 + 1)] = 0;
+  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', head), chunk('IDAT', zlib.deflateSync(rows)), chunk('IEND', Buffer.alloc(0))]);
+}
+
+test('an export can carry a text watermark, placed in a corner at the size and opacity chosen', async () => {
+  fs.writeFileSync(path.join(album(), 'coastline.png'), greyPng(300, 200));
+  await start();
+  await shell().getByRole('button', { name: 'Export settings' }).click();
+  const box = shell().getByRole('dialog', { name: 'Export settings' });
+  await box.getByRole('combobox', { name: 'Format' }).click();
+  await shell().getByRole('option', { name: 'PNG', exact: true }).click();
+  await expect(box.getByRole('combobox', { name: 'Place' })).toHaveCount(0);
+  await box.getByRole('textbox', { name: 'Watermark' }).fill('MOBIUS');
+  await box.getByRole('combobox', { name: 'Place' }).click();
+  await shell().getByRole('option', { name: 'Top left' }).click();
+  await box.getByRole('button', { name: 'Export', exact: true }).click();
+  const made = path.join(album(), 'coastline edited.png');
+  await expect.poll(() => fs.existsSync(made)).toBe(true);
+  await expect(shell().getByRole('button', { name: 'Export', exact: true })).toHaveAttribute('title', /PNG, Full size, watermark$/);
+  // The top left has the light text on it; the bottom right is the grey as it was.
+  const bright = await shell().evaluate(async (b64: string) => {
+    const img = new Image();
+    img.src = `data:image/png;base64,${b64}`;
+    await img.decode();
+    const cv = document.createElement('canvas'); cv.width = img.width; cv.height = img.height;
+    const g = cv.getContext('2d')!; g.drawImage(img, 0, 0);
+    const count = (x: number, y: number) => { const d = g.getImageData(x, y, 100, 40).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i]! > 0xb0) n++; return n; };
+    return { size: [img.width, img.height], topLeft: count(0, 0), bottomRight: count(200, 160) };
+  }, fs.readFileSync(made).toString('base64'));
+  expect(bright.size).toEqual([300, 200]);
+  expect(bright.topLeft).toBeGreaterThan(20);
+  expect(bright.bottomRight).toBe(0);
+  // The setting is kept: off again with no text.
+  await shell().getByRole('button', { name: 'Export settings' }).click();
+  await expect(box.getByRole('textbox', { name: 'Watermark' })).toHaveValue('MOBIUS');
+  await box.getByRole('textbox', { name: 'Watermark' }).fill('');
+  await expect(box.getByRole('combobox', { name: 'Place' })).toHaveCount(0);
 });
 
 test('keywords say what is in a photo: added and taken off from its foot, suggested from other photos, kept beside it, and choose what the album shows', async () => {
