@@ -1108,8 +1108,9 @@ test('a pad has effects of its own, before the track’s (Live 12, 25.6)', async
   await device.getByRole('group', { name: 'Drum pads' }).getByRole('button', { name: 'Kick', exact: true }).click();
   await expect(shell().getByRole('region', { name: 'Kick pad effects' }).getByRole('slider')).toHaveCount(0);
   await device.getByRole('group', { name: 'Drum pads' }).getByRole('button', { name: 'Snare', exact: true }).click();
-  await chain.getByRole('button', { name: 'Remove Delay', exact: true }).focus();
-  await shell().keyboard.press('Enter');
+  // A right-click on a device's title lists what can be done to it (Live's device context menu).
+  await chain.getByRole('heading', { name: 'Delay' }).click({ button: 'right' });
+  await shell().getByRole('menuitem', { name: /^Remove Delay/ }).click();
   await expect.poll(() => pads()['38']?.fx).toBeUndefined();
 });
 
@@ -1120,8 +1121,9 @@ test('a pad plays a Drum Synth in place of its kit drum, and pads in a choke gro
   type Pads = Record<string, { synth?: Record<string, unknown>; choke?: number }>;
   const pads = () => (saved().tracks[0] as { pads?: Pads }).pads ?? {};
   await device.getByRole('group', { name: 'Drum pads' }).getByRole('button', { name: 'Tom', exact: true }).click();
+  // The chosen pad's parts are behind tabs: its knobs and choke group, its voice, its sample.
+  await device.getByRole('radiogroup', { name: 'Tom pad' }).getByRole('radio', { name: 'Voice' }).click();
   const voice = device.getByRole('region', { name: 'Drum Synth' });
-  await expect(voice.getByRole('heading', { name: 'Tom voice' })).toBeVisible();
   await voice.getByRole('combobox', { name: 'Voice' }).click();
   await shell().getByRole('option', { name: 'DS Clang' }).click();
   await expect.poll(() => pads()['45']?.synth?.type).toBe('clang');
@@ -1131,15 +1133,17 @@ test('a pad plays a Drum Synth in place of its kit drum, and pads in a choke gro
   await voice.getByRole('slider', { name: 'Repeat' }).focus();
   await shell().keyboard.press('ArrowUp');
   await expect.poll(() => pads()['45']?.synth).toMatchObject({ type: 'clang', clave: true, repeat: 0.01 });
-  // The open and closed hats in choke group 1.
+  // The open and closed hats in choke group 1, on their Pad tabs.
+  await device.getByRole('radiogroup', { name: 'Tom pad' }).getByRole('radio', { name: 'Pad' }).click();
   for (const name of ['Open hat', 'Closed hat']) {
     await device.getByRole('group', { name: 'Drum pads' }).getByRole('button', { name, exact: true }).click();
-    await voice.getByRole('combobox', { name: 'Choke' }).click();
+    await device.getByRole('region', { name: `${name} pad` }).getByRole('combobox', { name: 'Choke' }).click();
     await shell().getByRole('option', { name: '1', exact: true }).click();
   }
   await expect.poll(() => [pads()['46']?.choke, pads()['42']?.choke]).toEqual([1, 1]);
   // Back to the kit drum leaves no synth on the pad.
   await device.getByRole('group', { name: 'Drum pads' }).getByRole('button', { name: 'Tom', exact: true }).click();
+  await device.getByRole('radiogroup', { name: 'Tom pad' }).getByRole('radio', { name: 'DS Clang' }).click();
   await voice.getByRole('combobox', { name: 'Voice' }).click();
   await shell().getByRole('option', { name: 'Kit drum' }).click();
   await expect.poll(() => pads()['45']?.synth).toBeUndefined();

@@ -168,7 +168,12 @@
 .studio-dev-col[data-wide] { width: calc(var(--sp-8) * 10); }
 /* A pad's voice: its choosers two to a row, so its knobs fit under them. */
 .studio-dev-selects { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-2) var(--sp-3); }
-.studio-pads { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--sp-3); align-items: start; }
+.studio-pads { width: calc(var(--sp-8) * 7); }
+/* The chosen pad: its name and tabs over what the tab shows. */
+.studio-pad-detail { min-width: calc(var(--sp-8) * 9); }
+.studio-pad-detail-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); }
+.studio-pad-tab { display: flex; flex-direction: column; gap: var(--sp-2); }
+.studio-pad-tab > :is(.ui-select, label) { align-self: flex-start; }
 /* Sixteen pads, as Live's Drum Rack shows them: wider than tall, so the four rows fit beside the pad's knobs. */
 .studio-pads .ui-pads .ui-pad-cell { height: calc(var(--pad-cell) * 0.7); }
 /* Their keys play them only while the grid has focus, so they show only then, leaving the names room. */
@@ -263,7 +268,8 @@
 
 /* ---------- Effects: each a block in the chain, its head a row of on/off, name and moves ---------- */
 .studio-fx-chain { flex: none; display: flex; align-items: flex-start; gap: var(--sp-2); }
-.studio-fx-chain .ui-device { width: calc(var(--sp-8) * 9); }
+/* Each device as wide as its controls (Live 12, 23.1: devices keep one height, their widths differ), within reason. */
+.studio-fx-chain .ui-device { width: fit-content; min-width: calc(var(--sp-8) * 6); max-width: calc(var(--sp-8) * 16); }
 /* A drum pad's own effects, set apart from the track's: its name standing up at the left, a line after them. */
 .studio-pad-fx { padding-inline-end: var(--sp-2); border-inline-end: var(--hairline-w) solid var(--line); }
 .studio-pad-fx-head { align-self: stretch; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap; }

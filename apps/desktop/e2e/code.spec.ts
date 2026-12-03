@@ -1055,3 +1055,31 @@ test('a program is debugged: a breakpoint set in the gutter stops it, its variab
   // The breakpoint stays for the next time, and the panel lists it.
   await expect(panel.getByRole('list', { name: 'Breakpoints' })).toContainText('main.cline 4');
 });
+
+test('a JavaScript program is debugged in Node: it stops in another file\'s breakpoint, shows its frames and values, and ends', async () => {
+  fs.mkdirSync(path.join(project, 'scripts'), { recursive: true });
+  fs.writeFileSync(path.join(project, 'scripts', 'run.js'), "import { splitTotal } from '../src/budget.js'\nconst shares = splitTotal(5420, 7)\nconsole.log('shares', shares.length)\n");
+  await start();
+  const code = shell().getByRole('region', { name: 'Code' });
+  // The breakpoint is in budget.js; the program started is run.js, which calls it.
+  await code.locator('.ed-n[title="Click to stop here when debugging (line 4)"]').click();
+  await shell().keyboard.press('Control+p');
+  await shell().getByRole('combobox', { name: 'File to open' }).fill('run.js');
+  await shell().keyboard.press('Enter');
+  await expect(shell().getByRole('textbox', { name: 'Contents of scripts/run.js' })).toBeVisible();
+  await code.getByRole('button', { name: 'Debug', exact: true }).click();
+  const panel = shell().getByRole('region', { name: 'Debug', exact: true });
+  await expect(panel.getByRole('status')).toHaveText('Stopped at a breakpoint in splitTotal, budget.js line 4', { timeout: 30_000 });
+  // Where it stopped comes into view, in its own file.
+  await expect(shell().getByRole('textbox', { name: 'Contents of src/budget.js' })).toBeVisible();
+  await expect(code.getByLabel('Paused at line 4')).toBeVisible();
+  await expect(panel.getByRole('list', { name: 'Variables' })).toContainText('cents542000');
+  await expect(panel.getByRole('list', { name: 'Call stack' })).toContainText('run.js:2');
+  const console_ = shell().getByRole('region', { name: 'Debug console' });
+  await console_.getByRole('textbox', { name: 'Evaluate an expression' }).fill('people * 2');
+  await shell().keyboard.press('Enter');
+  await expect(console_.getByLabel('Program output')).toContainText('14', { timeout: 10_000 });
+  await shell().keyboard.press('F5');
+  await expect(console_.getByLabel('Program output')).toContainText('shares 7');
+  await expect(console_.getByLabel('Program output')).toContainText('The program ended with code 0');
+});
