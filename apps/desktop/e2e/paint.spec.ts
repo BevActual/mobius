@@ -691,3 +691,54 @@ test('with symmetry on, one stroke paints its mirror image too', async () => {
   expect(await white(-90, 40)).toBe(true);
   expect(await white(-90, -40)).toBe(false);
 });
+
+test('a layer gets an outline and a drop shadow round what it has, kept in the file', async () => {
+  await start();
+  await shell().getByRole('button', { name: 'New picture' }).first().click();
+  const sheet = shell().getByRole('dialog', { name: 'New picture' });
+  await sheet.getByRole('textbox', { name: 'Name' }).fill('Badge');
+  await sheet.getByRole('textbox', { name: 'Width' }).fill('400');
+  await sheet.getByRole('textbox', { name: 'Height' }).fill('300');
+  await sheet.getByRole('button', { name: 'Create' }).click();
+  const screen = shell().getByRole('img', { name: 'Badge, 400 × 300' });
+  await expect(screen).toBeVisible();
+  const box = (await screen.boundingBox())!;
+  const cx = box.x + box.width / 2, cy = box.y + box.height / 2;
+  // In the picture's pixels from its centre (it shows at 100%).
+  const at = (dx: number, dy: number) => screen.evaluate((c: HTMLCanvasElement, p: { x: number; y: number }) => {
+    const r = c.getBoundingClientRect();
+    const s = c.width / r.width;
+    return [...c.getContext('2d')!.getImageData(Math.round((p.x - r.left) * s), Math.round((p.y - r.top) * s), 1, 1).data.slice(0, 3)];
+  }, { x: cx + dx, y: cy + dy });
+  // A blue block in the middle of Layer 1.
+  await shell().getByRole('button', { name: 'Colour', exact: true }).click();
+  await shell().getByRole('textbox', { name: 'Hex' }).fill('#1040e0');
+  await shell().getByRole('textbox', { name: 'Hex' }).press('Enter');
+  await shell().keyboard.press('Escape');
+  await shell().getByRole('radio', { name: 'Select' }).click();
+  await shell().mouse.move(cx - 50, cy - 50);
+  await shell().mouse.down();
+  for (let i = 1; i <= 8; i++) await shell().mouse.move(cx - 50 + (100 * i) / 8, cy - 50 + (100 * i) / 8);
+  await shell().mouse.up();
+  await shell().keyboard.press('Alt+Backspace');
+  await shell().keyboard.press('Control+d');
+  await expect.poll(() => at(0, 0)).toEqual([16, 64, 224]);
+  expect(await at(53, 0)).toEqual([255, 255, 255]);
+  // The outline, in the brush's colour, round the outside of the block only.
+  const style = shell().getByRole('group', { name: 'Layer style' });
+  await style.getByRole('checkbox', { name: 'Outline' }).check();
+  await expect.poll(() => at(53, 0)).toEqual([16, 64, 224]);
+  expect(await at(70, 0)).toEqual([255, 255, 255]);
+  // A drop shadow falls down and to the right of the block and its outline, and not up and to the left.
+  await style.getByRole('checkbox', { name: 'Drop shadow' }).check();
+  await expect.poll(async () => (await at(62, 62))[0]!).toBeLessThan(240);
+  expect(await at(-62, -62)).toEqual([255, 255, 255]);
+  // Kept beside the layer in the file, and undone like any change to the layer (changes made close together, as a
+  // slider's, are one step).
+  const file = path.join(paintDir(), 'Badge.ora');
+  await expect.poll(() => entryText(file, 'stack.xml')).toContain('mobius:style');
+  await shell().keyboard.press('Control+z');
+  await expect.poll(() => at(62, 62)).toEqual([255, 255, 255]);
+  await expect(style.getByRole('checkbox', { name: 'Drop shadow' })).not.toBeChecked();
+  expect(await at(0, 0)).toEqual([16, 64, 224]);
+});

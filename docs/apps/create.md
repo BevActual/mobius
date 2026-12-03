@@ -200,6 +200,10 @@ library and for adjusting photos. The plan is in [docs/design/paint.md](../desig
   picture up. It reads what the picture is made of and adds new layers on top: shapes of flat colour to paint over,
   text, or an adjustment. They show dashed in Layers until you **Keep** or **Discard** them, from the bar under the
   picture; nothing else in the picture changes.
+- **Layer styles**: under a layer's Opacity and Blend, **Drop shadow** and **Outline** draw round what the layer has,
+  and follow it as it is painted or moved. The shadow's distance, softness and darkness, and the outline's width, can be
+  changed; the outline takes the brush's colour (**Use brush colour** sets it again). They are kept in the `.ora` file
+  beside the layer; other apps show the layer without them.
 - **Masks**: **Add mask** in Layers (or right-click a layer) gives the layer a mask, made from the selection when there
   is one. The mask's picture sits beside the layer's: click it to paint on the mask, where the brush hides the layer and
   the eraser shows it again (fill, clear and the gradient work on it too), and click the layer's own picture to paint on

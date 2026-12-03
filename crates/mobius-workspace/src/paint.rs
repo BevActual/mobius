@@ -199,6 +199,10 @@ impl Paint {
             if let Some(adjust) = attr(&l, "mobius:adjust") {
                 layer["adjust"] = json!(adjust);
             }
+            // A drop shadow and outline (Mobius's own; other apps see the layer plain).
+            if let Some(style) = attr(&l, "mobius:style") {
+                layer["style"] = json!(style);
+            }
             if attr(&l, "mobius:clip") == Some("true") {
                 layer["clip"] = json!(true);
             }
@@ -334,6 +338,9 @@ impl Paint {
                 }
                 if let Some(adjust) = l["adjust"].as_str().filter(|t| t.len() <= 16 * 1024) {
                     mask.push_str(&format!(" mobius:adjust=\"{}\"", escape(adjust)));
+                }
+                if let Some(style) = l["style"].as_str().filter(|t| t.len() <= 4 * 1024) {
+                    mask.push_str(&format!(" mobius:style=\"{}\"", escape(style)));
                 }
                 if l["clip"].as_bool() == Some(true) {
                     mask.push_str(" mobius:clip=\"true\"");
@@ -484,10 +491,12 @@ mod tests {
         assert_eq!(back["layers"][1]["text"], r#"{"text":"a \"b\" <c> & d\nline"}"#);
         assert!(back["layers"][0].get("clip").is_none());
         d["layers"][0]["adjust"] = json!(r#"{"exposure":20}"#);
+        d["layers"][0]["style"] = json!(r#"{"shadow":{"distance":8,"blur":10,"opacity":40}}"#);
         d["layers"][0]["clip"] = json!(true);
         paint.save("Masked", &d, None).unwrap();
         let back = paint.read("Masked").unwrap();
         assert_eq!(back["layers"][0]["adjust"], r#"{"exposure":20}"#);
+        assert_eq!(back["layers"][0]["style"], r#"{"shadow":{"distance":8,"blur":10,"opacity":40}}"#);
         assert_eq!(back["layers"][0]["clip"], true);
         d["layers"][0]["mask"] = json!(base64_encode(b"not a png"));
         assert!(paint.save("Masked", &d, None).is_err());
