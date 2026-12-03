@@ -579,3 +579,74 @@ test('generative fill puts what the image model made into the selection as a new
     images.close();
   }
 });
+
+test('smudge drags colour along the stroke; blur, sharpen and noise change the layer once applied', async () => {
+  await start();
+  await shell().getByRole('button', { name: 'New picture' }).first().click();
+  const sheet = shell().getByRole('dialog', { name: 'New picture' });
+  await sheet.getByRole('textbox', { name: 'Name' }).fill('Wet');
+  await sheet.getByRole('textbox', { name: 'Width' }).fill('400');
+  await sheet.getByRole('textbox', { name: 'Height' }).fill('300');
+  await sheet.getByRole('button', { name: 'Create' }).click();
+  const screen = shell().getByRole('img', { name: 'Wet, 400 × 300' });
+  await expect(screen).toBeVisible();
+  const box = (await screen.boundingBox())!;
+  const cx = box.x + box.width / 2, cy = box.y + box.height / 2;
+  const at = (dx: number, dy: number) => screen.evaluate((c: HTMLCanvasElement, p: { x: number; y: number }) => {
+    const r = c.getBoundingClientRect();
+    const s = c.width / r.width;
+    return [...c.getContext('2d')!.getImageData(Math.round((p.x - r.left) * s), Math.round((p.y - r.top) * s), 1, 1).data.slice(0, 3)];
+  }, { x: cx + dx, y: cy + dy });
+  const drag = async (from: [number, number], to: [number, number]) => {
+    await shell().mouse.move(cx + from[0], cy + from[1]);
+    await shell().mouse.down();
+    for (let i = 1; i <= 12; i++) await shell().mouse.move(cx + from[0] + ((to[0] - from[0]) * i) / 12, cy + from[1] + ((to[1] - from[1]) * i) / 12);
+    await shell().mouse.up();
+  };
+  const menu = async (name: string) => { await shell().getByRole('menuitem', { name: 'Paint' }).click(); await shell().getByRole('menuitem', { name }).click(); };
+  // The left half of Layer 1 red, the right half left white.
+  await shell().getByRole('button', { name: 'Colour', exact: true }).click();
+  await shell().getByRole('textbox', { name: 'Hex' }).fill('#e01010');
+  await shell().getByRole('textbox', { name: 'Hex' }).press('Enter');
+  await shell().keyboard.press('Escape');
+  await shell().getByRole('radio', { name: 'Select' }).click();
+  await drag([-150, -100], [0, 100]);
+  await shell().keyboard.press('Alt+Backspace');
+  await shell().keyboard.press('Control+d');
+  await expect.poll(() => at(-20, 0)).toEqual([224, 16, 16]);
+  expect(await at(20, 0)).toEqual([255, 255, 255]);
+
+  // Smudged from the red into the white: red is pulled over, fading as it goes, and is undone as one step.
+  await shell().getByRole('radio', { name: 'Smudge' }).click();
+  await drag([-30, 0], [60, 0]);
+  await expect.poll(async () => (await at(20, 0))[1]!).toBeLessThan(200);
+  expect((await at(20, 0))[1]!).toBeLessThan((await at(55, 0))[1]!);
+  expect(await at(20, 60)).toEqual([255, 255, 255]);
+  await shell().keyboard.press('Control+z');
+  await expect.poll(() => at(20, 0)).toEqual([255, 255, 255]);
+
+  // Blur shows as its amount changes; Cancel puts the layer back.
+  await menu('Blur…');
+  const blur = shell().getByRole('toolbar', { name: 'Blur' });
+  await expect(blur.getByRole('slider', { name: 'Radius' })).toBeVisible();
+  await expect.poll(async () => (await at(3, 0))[1]!).toBeLessThan(255);
+  await blur.getByRole('button', { name: 'Cancel' }).click();
+  await expect(blur).toHaveCount(0);
+  await expect.poll(() => at(3, 0)).toEqual([255, 255, 255]);
+  // Applied, it stays, and is one step to undo.
+  await menu('Blur…');
+  await shell().getByRole('toolbar', { name: 'Blur' }).getByRole('button', { name: 'Apply' }).click();
+  await expect.poll(async () => (await at(3, 0))[1]!).toBeLessThan(255);
+  await expect(shell().getByRole('button', { name: 'Undo' })).toHaveAttribute('title', /Undo Blur/);
+  await shell().keyboard.press('Control+z');
+  await expect.poll(() => at(3, 0)).toEqual([255, 255, 255]);
+  // Noise makes grain of the flat red (Layer 1 is see-through over the paper, so only its paint shows grain).
+  await menu('Add noise…');
+  await shell().getByRole('toolbar', { name: 'Add noise' }).getByRole('button', { name: 'Apply' }).click();
+  const reds = async () => new Set(await Promise.all([0, 1, 2, 3, 4, 5].map(async (i) => JSON.stringify(await at(-60 - i, 40))))).size;
+  await expect.poll(reds).toBeGreaterThan(2);
+  // Sharpen is there too.
+  await menu('Sharpen…');
+  await expect(shell().getByRole('toolbar', { name: 'Sharpen' }).getByRole('slider', { name: 'Amount' })).toBeVisible();
+  await shell().keyboard.press('Escape');
+});
