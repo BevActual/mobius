@@ -77,6 +77,10 @@ Your pictures, with edits you can always take back.
   **Export**. The picture's name, size and edits show along the foot of the page.
 - **Recently Deleted** keeps deleted photos, with their edits, until you empty it; right-click one to put it back in
   its album. Deleting an album moves its photos there.
+- **Snapshots**, a tab beside Adjust, keeps the photo's look under a name to come back to, as Lightroom's Snapshots
+  panel: **Take a snapshot** (there or in the **Photo** menu) and name it, try something else, then click the snapshot to
+  put that look back (Undo takes it away again). The one the photo shows now is marked; double-click to rename one, or
+  remove it with its **×**. Snapshots are kept in the photo's edits file, up to 20.
 - **Make a copy** (right-click a picture, the **⋯** menu of an open photo, or **Ctrl+'**) gives a photo a second
   version, as Lightroom's virtual copy: the same picture with edits of its own, starting as the photo's are now. It sits
   beside the photo marked **Copy 1**, **Copy 2** and so on, and takes no room, since only its edits are kept. A copy goes
