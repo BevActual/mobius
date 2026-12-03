@@ -3111,8 +3111,12 @@ test('a clip envelope moves the instrument filter while the clip plays, kept wit
   // In Hz, low in its range: the filter closes while the clip plays.
   await expect.poll(() => envelopes()?.['synth:cutoff']?.[0]?.value ?? 99_999).toBeLessThan(4000);
   await env.getByRole('button', { name: /envelope: Filter cutoff/ }).click();
-  await expect(shell().getByRole('menuitemcheckbox', { name: /^Filter resonance/ })).toBeVisible();
-  await shell().keyboard.press('Escape');
+  await shell().getByRole('menuitemcheckbox', { name: /^Filter resonance/ }).click();
+  // A long name wraps inside the keys column rather than running out of the panel's left edge.
+  const name = (await env.getByRole('button', { name: /envelope: Filter resonance/ }).boundingBox())!;
+  expect(name.x).toBeGreaterThanOrEqual((await env.boundingBox())!.x);
+  // The piano roll opened on the clip's notes, not on the top of its range.
+  await expect(shell().getByRole('grid', { name: 'Notes of Keys' }).getByText('C4', { exact: true })).toBeInViewport();
 });
 
 test('Export as WAV renders the song and saves it in the Exports folder', async () => {

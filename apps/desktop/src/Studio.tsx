@@ -2295,7 +2295,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
   // keyboard so the shell's single-letter keys (C for comments) stand down.
   const playKeys = useRef<((e: KeyboardEvent) => boolean) | null>(null);
 
-  // The piano roll opens on the chosen track's highest notes.
+  // The piano roll opens on the chosen track's highest notes, also when its panel opens or comes back to Notes.
   const shownTrack = song ? (song.tracks.find((t) => t.id === selected) ?? song.tracks[0] ?? null) : null;
   useEffect(() => {
     if (!roll.current || !shownTrack || shownTrack.instrument === 'drums' || shownTrack.clips.every((c) => c.notes.length === 0)) return;
@@ -2303,7 +2303,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
     const top = Math.max(...pitches);
     const row = Math.max(0, foldedRows(MELODY_TOP, MELODY_BOTTOM, fold, keyPitches(song?.key ?? 'C major'), pitches).indexOf(top));
     roll.current.scrollTop = Math.max(0, row * ROW_H - 2 * ROW_H);
-  }, [shownTrack?.id, songs.page?.path, fold]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [shownTrack?.id, songs.page?.path, fold, editorEl, detail]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The sidebar's Sounds and the menus' Play or stop reach the open song while Music is on screen.
   useEffect(() => {
@@ -3832,7 +3832,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
     return (
       <div className="studio-env" role="group" aria-label={`Envelopes of ${name}`} style={{ height: ENV_H, ['--keys' as string]: `${keysW}px` }}>
         <span className="studio-vel-label studio-env-label">
-          <button type="button" className="studio-auto-name" aria-haspopup="menu" title="Choose the setting this envelope moves" aria-label={`${name} envelope: ${lane.label}`}
+          <button type="button" className="studio-auto-name" aria-haspopup="menu" title={`${lane.label}: choose the setting this envelope moves`} aria-label={`${name} envelope: ${lane.label}`}
             onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMenu({ x: r.left, y: r.bottom, label: `${name} envelopes`, items: [...choices.map((x) => ({ label: `${x.label}${c.envelopes?.[x.name]?.length ? ' •' : ''}`, checked: x.name === lane.name, run: () => setEnvLane((m) => ({ ...m, [envKey]: x.name })) })),
               { label: `Unlink ${lane.label} from the clip`, checked: !!loop, separated: true, run: () => unlink(loop ? null : { start: 0, end: own }) }] }); }}>{lane.label}</button>
         </span>
