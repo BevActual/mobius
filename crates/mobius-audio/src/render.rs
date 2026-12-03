@@ -131,6 +131,13 @@ struct SynthMove {
     mods: Vec<usize>,
 }
 
+impl SynthMove {
+    /// Its name, as automation and clip envelopes call it.
+    fn name(&self) -> &'static str {
+        if self.cutoff { "synth:cutoff" } else { "synth:resonance" }
+    }
+}
+
 /// The settings a track's instrument filter can be moved by, and where each rests: the synths', the wavetable's and FM's
 /// cutoff and resonance (none for an instrument without that filter).
 fn synth_rests(t: &crate::song::Track) -> Option<(f64, f64)> {
@@ -148,8 +155,9 @@ fn synth_rests(t: &crate::song::Track) -> Option<(f64, f64)> {
     }
 }
 
-/// A track's instrument filter settings that move, among `names` (`"synth:cutoff"`, `"synth:resonance"`).
-fn synth_moves<'a>(t: &crate::song::Track, names: impl Iterator<Item = &'a String>, points: impl Fn(&str) -> Vec<AutoPoint>, mods: impl Fn(&str) -> Vec<usize>) -> Vec<SynthMove> {
+/// A track's instrument filter settings that move, among `names` (`"synth:cutoff"`, `"synth:resonance"`): by
+/// automation, a modulator or a clip envelope.
+fn synth_moves<'a>(t: &crate::song::Track, names: impl Iterator<Item = &'a String>, points: impl Fn(&str) -> Vec<AutoPoint>, mods: impl Fn(&str) -> Vec<usize>, enveloped: impl Fn(&str) -> bool) -> Vec<SynthMove> {
     let Some((cutoff, resonance)) = synth_rests(t) else { return Vec::new() };
     let mut seen = std::collections::BTreeSet::new();
     names
@@ -161,7 +169,7 @@ fn synth_moves<'a>(t: &crate::song::Track, names: impl Iterator<Item = &'a Strin
                 _ => return None,
             };
             let (points, mods) = (points(name), mods(name));
-            (!points.is_empty() || !mods.is_empty()).then_some(SynthMove { cutoff: is_cutoff, rest, points, mods })
+            (!points.is_empty() || !mods.is_empty() || enveloped(name)).then_some(SynthMove { cutoff: is_cutoff, rest, points, mods })
         })
         .collect()
 }
@@ -397,8 +405,9 @@ fn run_mods(mods: &mut [Mod], sound: (&[f32], &[f32]), moving: Moving<'_>, clock
 }
 
 /// A clip's envelopes (Live 12 manual, 27), in its own beats, as they move what its track plays: a share of its
-/// volume, an amount added to its pan, a share of each send (by its place in the track's sends), and its effect
-/// settings themselves (by their place in the track's automated settings).
+/// volume, an amount added to its pan, a share of each send (by its place in the track's sends), its effect
+/// settings themselves (by their place in the track's automated settings) and its instrument's filter itself (by
+/// its place in the track's moving filter settings).
 #[derive(Default)]
 struct Envelopes {
     /// An audio clip's transposition, in semitones added to its own (27.2.2).
@@ -407,6 +416,7 @@ struct Envelopes {
     pan: Env,
     sends: Vec<Env>,
     settings: Vec<Env>,
+    synth: Vec<Env>,
 }
 
 /// One envelope: its points, and, when unlinked from the clip, its own loop (27).
@@ -441,11 +451,19 @@ impl Env {
 
 impl Envelopes {
     /// The envelopes of a clip (`env`, and those of them `unlinked`) that move a track with these `sends` and these
-    /// automated effect `settings`; None when there are none.
-    fn of(env: &BTreeMap<String, Vec<AutoPoint>>, unlinked: &BTreeMap<String, crate::song::Span>, sends: &[Send], settings: &[Move]) -> Option<Envelopes> {
+    /// automated effect `settings` and moving instrument filter `synth`; None when there are none.
+    fn of(env: &BTreeMap<String, Vec<AutoPoint>>, unlinked: &BTreeMap<String, crate::song::Span>, sends: &[Send], settings: &[Move], synth: &[SynthMove]) -> Option<Envelopes> {
         let one = |name: &str| Env::of(env, unlinked, name);
-        let e = Envelopes { transpose: one("transpose"), volume: one("volume"), pan: one("pan"), sends: sends.iter().map(|s| one(&s.name)).collect(), settings: settings.iter().map(|m| one(&m.name)).collect() };
-        (!e.transpose.is_empty() || !e.volume.is_empty() || !e.pan.is_empty() || e.sends.iter().any(|p| !p.is_empty()) || e.settings.iter().any(|p| !p.is_empty())).then_some(e)
+        let e = Envelopes {
+            transpose: one("transpose"),
+            volume: one("volume"),
+            pan: one("pan"),
+            sends: sends.iter().map(|s| one(&s.name)).collect(),
+            settings: settings.iter().map(|m| one(&m.name)).collect(),
+            synth: synth.iter().map(|m| one(m.name())).collect(),
+        };
+        let any = |list: &[Env]| list.iter().any(|p| !p.is_empty());
+        (!e.transpose.is_empty() || !e.volume.is_empty() || !e.pan.is_empty() || any(&e.sends) || any(&e.settings) || any(&e.synth)).then_some(e)
     }
 }
 
@@ -1386,6 +1404,9 @@ impl Renderer {
                 // Its effect settings that move: by automation, a modulator or a clip envelope.
                 let clip_keys = t.clips.iter().map(|c| &c.envelopes).chain(t.slots.iter().flatten().map(|c| &c.envelopes)).flat_map(BTreeMap::keys);
                 let fx_auto = fx_moves(chain.as_ref(), &t.fx, t.auto.keys().chain(mods.iter().map(|(_, m)| &m.target)).chain(clip_keys), |name| arranged(name), modding, |name| enveloped.contains(name), 60.0 / song.tempo);
+                // Its instrument's filter settings that move: by automation, a modulator or a clip envelope.
+                let clip_names = t.clips.iter().map(|c| &c.envelopes).chain(t.slots.iter().flatten().map(|c| &c.envelopes)).flat_map(BTreeMap::keys);
+                let synth_auto = synth_moves(t, t.auto.keys().chain(mods.iter().map(|(_, m)| &m.target)).chain(clip_names), |name| arranged(name), modding, |name| enveloped.contains(name));
                 let mut env_spans: Vec<EnvSpan> = if how.session || is_frozen {
                     Vec::new()
                 } else {
@@ -1393,13 +1414,13 @@ impl Renderer {
                         .iter()
                         .filter(|c| !c.muted && c.length > 0.0)
                         .filter_map(|c| {
-                            Some(EnvSpan { start: c.start, end: c.start + c.length, own: c.offset, cycle: c.cycle.filter(|l| l.end > l.start).map(|l| (l.start, l.end)), env: Envelopes::of(&c.envelopes, &c.unlinked, &sends, &fx_auto)? })
+                            Some(EnvSpan { start: c.start, end: c.start + c.length, own: c.offset, cycle: c.cycle.filter(|l| l.end > l.start).map(|l| (l.start, l.end)), env: Envelopes::of(&c.envelopes, &c.unlinked, &sends, &fx_auto, &synth_auto)? })
                         })
                         .collect()
                 };
                 env_spans.sort_by(|a, b| a.start.total_cmp(&b.start));
                 // A frozen clip's envelopes are in its file.
-                let slot_envs = if how.session && !is_frozen { t.slots.iter().map(|c| c.as_ref().and_then(|c| Envelopes::of(&c.envelopes, &c.unlinked, &sends, &fx_auto))).collect() } else { Vec::new() };
+                let slot_envs = if how.session && !is_frozen { t.slots.iter().map(|c| c.as_ref().and_then(|c| Envelopes::of(&c.envelopes, &c.unlinked, &sends, &fx_auto, &synth_auto))).collect() } else { Vec::new() };
                 Lane {
                     group: None,
                     dice: crate::song::dice_of(&t.id),
@@ -1462,7 +1483,7 @@ impl Renderer {
                     stem: (Vec::new(), Vec::new()),
                     plugin_track: plugin.is_some(),
                     plugin_auto: instrument.as_ref().map(|i| plugin_moves(i, t.auto.keys().chain(mods.iter().map(|(_, m)| &m.target)), |name| arranged(name), modding)).unwrap_or_default(),
-                    synth_auto: synth_moves(t, t.auto.keys().chain(mods.iter().map(|(_, m)| &m.target)), |name| arranged(name), modding),
+                    synth_auto,
                     filter_move: None,
                     plugin: instrument,
                     delay: Delay::default(),
@@ -1920,11 +1941,15 @@ impl Renderer {
                 plugin.set_clock(clock.beat(from), clock.beat(from + 1) - clock.beat(from), rate);
             }
             // Its instrument's filter where automation and modulators put it at the block's end; each note glides there.
+            // The playing clip's envelope on it is the setting itself while the clip plays (Live 12 manual, 27).
             lane.filter_move = (!lane.synth_auto.is_empty()).then(|| {
                 let (beat, last) = (clock.beat(from + frames.saturating_sub(1) as u64), frames.saturating_sub(1));
+                let playing = playing_slot(&lane.slot_envs, clip.map(|(length, _, start, _, slot)| (length, start, slot))).flatten();
+                let enveloped = clip_at(&lane.env_spans, playing, beat);
                 let (mut scale, mut q) = (1.0, 0.0);
-                for m in &lane.synth_auto {
-                    let value = if m.points.is_empty() { m.rest } else { auto_value_at(&m.points, beat, m.rest) };
+                for (k, m) in lane.synth_auto.iter().enumerate() {
+                    let from_clip = enveloped.and_then(|(env, own, played)| env.synth.get(k).filter(|e| !e.is_empty()).map(|e| e.at(own, played)));
+                    let value = from_clip.unwrap_or_else(|| if m.points.is_empty() { m.rest } else { auto_value_at(&m.points, beat, m.rest) });
                     let moved: f64 = m.mods.iter().filter_map(|&k| lane.mods.get(k)).map(|k| k.amount * f64::from(k.values.get(last).copied().unwrap_or(0.0))).sum();
                     if m.cutoff {
                         scale = (value + moved).clamp(20.0, 20_000.0) / m.rest.max(1.0);
@@ -3593,6 +3618,30 @@ mod tests {
         let mut frozen = song(r#"{"id":"l","instrument":"lead","volume":1,"notes":[],"auto":{"synth:cutoff":[{"beat":0,"value":300}],"volume":[{"beat":0,"value":0.5}]}}"#);
         frozen = frozen.for_freezing("l").unwrap();
         assert!(frozen.tracks[0].auto.contains_key("synth:cutoff") && !frozen.tracks[0].auto.contains_key("volume"));
+    }
+
+    #[test]
+    fn a_clip_envelope_moves_the_synth_filter_while_the_clip_plays() {
+        // A saw held through a clip of four beats, then through a plain one (two seconds each at 120).
+        let saw = |env: &str| {
+            let sound = r#""sound":{"shape":1,"detune":0,"sub":0,"drive":0,"cutoff":5000,"resonance":0,"envAmount":0,"attack":0.005,"decay":0.3,"sustain":1,"release":0.05,"vibrato":0,"rate":5}"#;
+            let note = r#""notes":[{"pitch":45,"start":0,"length":4,"velocity":1}]"#;
+            let s = Song::parse(&format!(r#"{{"version":2,"tempo":120,"bars":2,"tracks":[{{"id":"t","instrument":"lead","volume":1,{sound},"clips":[{{"id":"a","start":0,"length":4,{note}{env}}},{{"id":"b","start":4,"length":4,{note}}}]}}]}}"#)).unwrap();
+            render_song(&s, 48_000).0
+        };
+        let bright = |s: &[f32], from: usize| s[from..from + 36_000].windows(2).map(|w| f64::from(w[1] - w[0]).powi(2)).sum::<f64>();
+        let open = saw("");
+        let closed = saw(r#","envelopes":{"synth:cutoff":[{"beat":0,"value":300}]}"#);
+        let (o, c) = (bright(&open, 24_000), bright(&closed, 24_000));
+        assert!(o > 0.0 && c < o * 0.2, "the envelope holds the cutoff at 300 Hz while its clip plays: {o} then {c}");
+        // In the next clip the filter is where the instrument has it again.
+        let (o, c) = (bright(&open, 120_000), bright(&closed, 120_000));
+        assert!(c > o * 0.8, "after the clip it opens again: {o} then {c}");
+        // Resonance too: an envelope alone makes the setting move.
+        let track = Song::parse(r#"{"version":2,"tempo":120,"bars":1,"tracks":[{"id":"t","instrument":"lead","clips":[{"id":"a","start":0,"length":4,"envelopes":{"synth:resonance":[{"beat":0,"value":0.9}]}}]}]}"#).unwrap();
+        let names: Vec<String> = track.tracks.iter().flat_map(|t| t.clips.iter().flat_map(|c| c.envelopes.keys().cloned())).collect();
+        let moves = track.tracks.first().map(|t| synth_moves(t, names.iter(), |_| Vec::new(), |_| Vec::new(), |n| n == "synth:resonance")).unwrap();
+        assert_eq!(moves.iter().map(SynthMove::name).collect::<Vec<_>>(), ["synth:resonance"]);
     }
 
     #[test]
