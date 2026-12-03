@@ -1570,9 +1570,6 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
         <span className="photo-tb-spacer" aria-hidden="true" />
         {/* Holding M still shows the original when this button has moved into the ⋯ menu, where a row cannot be held. */}
         <ToolbarItem priority="low" menu={[]}><HoldButton hold={hold} /></ToolbarItem>
-        <ToolbarItem priority="low" menu={[{ label: comparing ? 'Stop comparing' : 'Compare before and after', keys: 'Y', run: () => setComparing((c) => !c) }]}>
-          <button type="button" className="strip-btn photo-tb" aria-pressed={comparing} aria-label="Compare before and after" title="Compare before and after (Y)" onClick={() => setComparing((c) => !c)}><Icon d="M10 3v14M4.5 5.5h11v9h-11z" /></button>
-        </ToolbarItem>
         <ToolbarItem priority="low" menu={[
           { label: 'Copy edits', keys: 'Ctrl+Shift+C', run: () => copyNow(copyParts()) },
           { label: 'Paste edits', keys: 'Ctrl+Shift+V', disabled: !photos.copied, run: () => pasteNow() },
@@ -1600,6 +1597,7 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
             <Marks rating={edits.rating ?? 0} flag={edits.flag} onMark={(m) => void photos.mark(open.path, m)} />
             <Keywords keywords={edits.keywords ?? []} known={libraryKeywords} onChange={(keywords) => void photos.mark(open.path, { keywords })} />
             <People img={img} faces={edits.people} known={libraryPeople} onFind={findPeople} onChange={(people) => void photos.mark(open.path, { people })} />
+            <button type="button" className="photo-keywords-open" aria-pressed={comparing} aria-label="Compare before and after" title="Compare before and after (Y)" onClick={() => setComparing((c) => !c)}><Icon d="M10 3.5v13M4.5 5.5h11v9h-11z" /><span>Compare</span></button>
             <span>{busy || (photos.saved ? (unedited(edits) ? 'No edits' : `${editCount(edits) === 1 ? '1 edit' : `${editCount(edits)} edits`} · Original kept`) : 'Saving…')}</span>
           </p>
           <div className="photo-frame" ref={frame} onDoubleClick={() => { if (!cropping && !retouching && !filling) setZoomed((z) => !z); }}>
