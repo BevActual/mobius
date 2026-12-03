@@ -15,6 +15,8 @@ import { BrushPicker, ColorPicker } from './PaintPickers';
 import { FONTS, LINE_HEIGHT, TEXT_SIZES, fontOf, textBox, type TextAlign, type TextSpec } from './paint-text';
 import { alphaBounds, applyPlacement, clipTo, combine, cornersOf, degrees, dragHandle, floodMask, insidePolygon, isUnmoved, maskFrom, modeOf, placedBounds, placementOf, selectAll, selectionOf, shapeMask, turnTo, type Box, type Placement, type SelectMode, type SelectShape, type Selection } from './paint-select';
 import { healStroke } from './paint-heal';
+import { fillName, fillRegion } from './paint-fill';
+import { FILL_MAX } from './photo-edit';
 import { ADJUST_SLIDERS, isPlainAdjust, plainAdjust } from './paint-adjust';
 import { blankCanvas, composite, masked, textCanvas, type PaintLayer, type PaintState } from './usePaint';
 import { onCommand } from './commands';
@@ -292,6 +294,8 @@ function PaintPage({ paint }: { paint: PaintState }) {
 /** The Paint menu's picture rows: new, and export. */
 const fileEntries = (paint: PaintState, onNew: () => void): MenuEntry[] => [
   { label: 'New picture…', keys: 'Ctrl+N', run: onNew },
+  // Opened from Photo (Edit in Paint): kept beside that photo, over what was saved there before.
+  ...(paint.open?.source ? [{ label: 'Save back to Photo', keys: 'Ctrl+S', separated: true, run: () => void paint.saveBack() }] : []),
   { label: 'Export as PNG to Photo', disabled: !paint.open, separated: true, run: () => void paint.exportPicture('png') },
   { label: 'Export as JPEG to Photo', disabled: !paint.open, run: () => void paint.exportPicture('jpg') },
 ];
@@ -368,8 +372,14 @@ function PaintCanvas({ paint, onNew }: { paint: PaintState; onNew: () => void })
   const fit = useCallback(() => {
     if (!box.w || !box.h) return;
     const z = fitZoom(open.width, open.height, box.w, box.h);
-    setView({ zoom: z, x: (box.w - open.width * z) / 2, y: (box.h - open.height * z) / 2 });
+    const v = { zoom: z, x: (box.w - open.width * z) / 2, y: (box.h - open.height * z) / 2 };
+    fitView.current = v;
+    setView(v);
   }, [box.w, box.h, open.width, open.height]);
+  // While the view is still as fitted (not zoomed or moved since), it fits again when the view's size changes: a
+  // picture opened while Paint was out of sight (Edit in Paint from Photo) is fitted to the room it then gets.
+  const fitView = useRef<typeof view | null>(null);
+  useEffect(() => { if (box.w && view === fitView.current) fit(); }, [box.w, box.h]); // eslint-disable-line react-hooks/exhaustive-deps
   const fitted = useRef<string | null>(null);
   // Fitted again when another picture opens or this one changes size (crop, canvas size).
   const fitKey = `${open.name}:${open.width}x${open.height}`;
@@ -885,6 +895,61 @@ function PaintCanvas({ paint, onNew }: { paint: PaintState; onNew: () => void })
     commitOver(s.layer, s.canvas, s.alpha, s.erase, s.bounds, s.onMask ? (s.erase ? 'Hide' : 'Show') : s.erase ? 'Erase' : 'Paint', s.onMask);
   };
 
+  // Generative fill: the selection filled by the Images model, as a new layer to keep, try again or discard.
+  const [fillAsk, setFillAsk] = useState<string | null>(null);
+  const [fillBusy, setFillBusy] = useState(false);
+  const [fillMade, setFillMade] = useState<string | null>(null);
+  const paintNow = useRef(paint);
+  paintNow.current = paint;
+  const runFill = async (prompt: string, replace?: string) => {
+    const S = selRef.current;
+    if (!S) { paint.setMessage('Select the part to fill first.'); return; }
+    const api = window.mobius?.photos;
+    if (!api?.fill) { paint.setMessage('Fill needs the Mobius app.'); return; }
+    setFillBusy(true);
+    try {
+      const r = fillRegion(S.bounds, open.width, open.height, FILL_MAX);
+      const pic = blankCanvas(r.sw, r.sh);
+      const pg = pic.getContext('2d')!;
+      pg.fillStyle = '#ffffff'; pg.fillRect(0, 0, r.sw, r.sh);
+      pg.imageSmoothingQuality = 'high';
+      pg.drawImage(composite(paint.layers, open.width, open.height), r.x, r.y, r.w, r.h, 0, 0, r.sw, r.sh);
+      const m = blankCanvas(r.sw, r.sh);
+      const mg = m.getContext('2d', { willReadFrequently: true })!;
+      mg.drawImage(S.mask, r.x, r.y, r.w, r.h, 0, 0, r.sw, r.sh);
+      const sel = mg.getImageData(0, 0, r.sw, r.sh).data;
+      // As Photo's Fill sends them: see-through where it may change, and that part white on black.
+      const clear = new ImageData(r.sw, r.sh), marked = new ImageData(r.sw, r.sh);
+      for (let i = 3; i < sel.length; i += 4) {
+        const on = sel[i]! > 5;
+        clear.data[i] = on ? 0 : 255;
+        marked.data[i - 3] = marked.data[i - 2] = marked.data[i - 1] = on ? 255 : 0;
+        marked.data[i] = 255;
+      }
+      const png = (d: ImageData) => { const c = blankCanvas(d.width, d.height); c.getContext('2d')!.putImageData(d, 0, 0); return c.toDataURL('image/png').replace(/^data:[^,]*,/, ''); };
+      const made = await api.fill(pic.toDataURL('image/png').replace(/^data:[^,]*,/, ''), png(clear), png(marked), prompt.trim());
+      if (!made.ok) { paintNow.current.setMessage(made.message); return; }
+      const img = await new Promise<HTMLImageElement>((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('The fill could not be read.')); i.src = `data:image/png;base64,${made.data}`; });
+      const out = blankCanvas(open.width, open.height);
+      const og = out.getContext('2d')!;
+      og.imageSmoothingQuality = 'high';
+      og.drawImage(img, r.x, r.y, r.w, r.h);
+      og.globalCompositeOperation = 'destination-in';
+      og.drawImage(S.mask, 0, 0);
+      // The picture as it is now, not as it was when the fill was asked for.
+      setFillMade(paintNow.current.addLayerFrom(out, fillName(prompt), 'Generative fill', replace, true));
+    } catch (e) {
+      paint.setMessage(e instanceof Error ? e.message : 'The fill could not be made.');
+    } finally {
+      setFillBusy(false);
+    }
+  };
+  const fillCmd = {
+    keep: () => { setFillMade(null); setFillAsk(null); },
+    discard: () => { if (fillMade) paint.deleteLayer(fillMade); setFillMade(null); },
+    another: () => { void runFill(fillAsk ?? '', fillMade ?? undefined); },
+  };
+
   // The Select menu's commands, and the pixels in the selection.
   const W = open.width, H = open.height;
   const selectCmd = {
@@ -984,6 +1049,7 @@ function PaintCanvas({ paint, onNew }: { paint: PaintState; onNew: () => void })
       if (mod && e.shiftKey && k === 'd') { e.preventDefault(); c.again(); return; }
       if (mod && e.shiftKey && k === 'i') { e.preventDefault(); c.invert(); return; }
       if (mod && !e.shiftKey && k === 'j') { e.preventDefault(); c.copyToLayer(); return; }
+      if (mod && !e.shiftKey && k === 's' && paint.open?.source) { e.preventDefault(); void paint.saveBack(); return; }
       if (mod && e.altKey && !e.shiftKey && k === 'g') { e.preventDefault(); c.clip(); return; }
       if (mod && !e.shiftKey && k === 't') { e.preventDefault(); c.transform(); return; }
       if (lift.current && e.key === 'Enter') { e.preventDefault(); liftRef.current.commitLift(); return; }
@@ -1078,6 +1144,7 @@ function PaintCanvas({ paint, onNew }: { paint: PaintState; onNew: () => void })
         { label: 'Invert selection', keys: 'Ctrl+Shift+I', run: selectCmd.invert },
         { label: 'Fill with colour', keys: 'Alt+Backspace', separated: true, run: selectCmd.fill },
         { label: 'Clear selection', keys: 'Delete', disabled: !sel, run: selectCmd.clear },
+        { label: 'Generative fill…', disabled: !sel || fillBusy, run: () => { setFillMade(null); setFillAsk((a) => a ?? ''); } },
         { label: sel ? 'Layer via copy' : 'Duplicate layer', keys: 'Ctrl+J', run: selectCmd.copyToLayer },
         { label: 'New adjustment layer', disabled: paint.layers.length >= MAX_LAYERS, run: selectCmd.adjust },
         { label: layer?.clip ? 'Release clipping mask' : 'Clip to layer below', keys: 'Ctrl+Alt+G', disabled: !layer || paint.layers.indexOf(layer) >= paint.layers.length - 1, run: selectCmd.clip },
@@ -1108,6 +1175,25 @@ function PaintCanvas({ paint, onNew }: { paint: PaintState; onNew: () => void })
             />
           );
         })()}
+        {!lifting && (fillAsk !== null || fillMade) && (
+          <div className="paint-transform-bar paint-fill-bar" role="toolbar" aria-label="Generative fill">
+            {fillMade ? (
+              <>
+                <span className="paint-transform-read">{paint.layers.find((l) => l.id === fillMade)?.name ?? 'Fill'}</span>
+                <Button kind="quiet" disabled={fillBusy} onClick={fillCmd.discard}>Discard</Button>
+                <Button kind="quiet" disabled={fillBusy} onClick={fillCmd.another}>Try another</Button>
+                <Button kind="primary" disabled={fillBusy} onClick={fillCmd.keep}>Keep</Button>
+              </>
+            ) : (
+              <form className="paint-fill-form" onSubmit={(e) => { e.preventDefault(); if (sel) void runFill(fillAsk ?? ''); }}>
+                <input className="paint-fill-ask" aria-label="What goes there" placeholder={sel ? 'What goes there? Leave empty to remove' : 'Select the part to fill first'} value={fillAsk ?? ''} maxLength={1000} autoFocus disabled={fillBusy}
+                  onChange={(e) => setFillAsk(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setFillAsk(null); } }} />
+                <Button kind="quiet" disabled={fillBusy} onClick={() => setFillAsk(null)}>Cancel</Button>
+                <Button kind="primary" type="submit" disabled={fillBusy || !sel}>{fillBusy ? 'Filling…' : 'Fill'}</Button>
+              </form>
+            )}
+          </div>
+        )}
         {lifting && lift.current && (
           <div className="paint-transform-bar" role="toolbar" aria-label="Transform">
             <span className="paint-transform-read">
@@ -1117,10 +1203,18 @@ function PaintCanvas({ paint, onNew }: { paint: PaintState; onNew: () => void })
             <Button kind="primary" onClick={commitLift}>Apply</Button>
           </div>
         )}
+        {!lifting && paint.proposed.length > 0 && (
+          <div className="paint-transform-bar paint-review-bar" role="group" aria-label="Mobius's change">
+            <span className="paint-transform-read">{paint.proposed.length === 1 ? `Mobius added ${paint.proposed[0]!.name}, dashed.` : `Mobius added ${paint.proposed.length} layers, dashed.`}</span>
+            <Button kind="quiet" onClick={paint.discardProposed}>Discard</Button>
+            <Button kind="primary" onClick={paint.keepProposed}>Keep</Button>
+          </div>
+        )}
       </div>
       {sizing && <SizeDialog paint={paint} kind={sizing} onClose={() => setSizing(null)} />}
       <p className="paint-foot" aria-live="polite">
         <span>{open.width} × {open.height}</span>
+        {open.source && <span title={open.savedTo ? `Saved back as ${open.savedTo}` : 'Save back to Photo (Ctrl+S) to keep it beside the photo'}>From {open.source.split('/').pop()}</span>}
         {sel && <span>Selection {sel.bounds.w} × {sel.bounds.h}</span>}
         {onMask && <span>Painting on {layer!.name}'s mask</span>}
         <span>{layer ? layer.name : ''}{layer?.locked ? ' · locked' : ''}</span>
@@ -1150,7 +1244,7 @@ function LayersPanel({ paint }: { paint: PaintState }) {
       </div>
       <ul className="paint-layer-list" role="listbox" aria-label="Layers">
         {paint.layers.map((l) => (
-          <li key={l.id} role="option" aria-selected={l.id === paint.current} className="paint-layer" data-hidden={!l.visible || undefined} data-clip={l.clip || undefined}
+          <li key={l.id} role="option" aria-selected={l.id === paint.current} className="paint-layer" data-hidden={!l.visible || undefined} data-clip={l.clip || undefined} data-proposed={l.proposed ? true : undefined} title={l.proposed ? 'Added by Mobius: keep or discard it below the picture' : undefined}
             onClick={() => { paint.setCurrent(l.id); paint.setEditMask(false); }} onDoubleClick={() => setRenaming(l.id)}
             onContextMenu={(e) => { e.preventDefault(); paint.setCurrent(l.id); setMenu({ id: l.id, x: e.clientX, y: e.clientY }); }}>
             <button type="button" className="paint-eye" aria-label={l.visible ? `Hide ${l.name}` : `Show ${l.name}`} aria-pressed={!l.visible} title={l.visible ? 'Hide' : 'Show'}

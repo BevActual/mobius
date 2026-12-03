@@ -30,6 +30,8 @@ describe('paint', () => {
     expect(blendFromFile('multiply')).toBe('multiply');
     expect(blendFromFile('svg:nonsense')).toBe('source-over');
     expect(freshLayerName(['Layer 1', 'Paper'])).toBe('Layer 2');
+    expect(freshLayerName(['Paper'], 'Fill: a boat', true)).toBe('Fill: a boat');
+    expect(freshLayerName(['Fill: a boat'], 'Fill: a boat', true)).toBe('Fill: a boat 1');
     expect(clipRect({ x0: -5, y0: 2.5, x1: 50.2, y1: 9 }, 40, 30)).toEqual({ x: 0, y: 2, w: 40, h: 7 });
     expect(clipRect({ x0: 50, y0: 0, x1: 60, y1: 5 }, 40, 30)).toBeNull();
     expect(hexOf(255, 16, 0)).toBe('#ff1000');

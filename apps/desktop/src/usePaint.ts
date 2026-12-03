@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { isNotesFailure, type NotesFailure, type PaintDoc, type PaintInfo } from '@mobius/shared';
+import { isNotesFailure, type NotesFailure, type PaintDoc, type PaintInfo, type PaintLayerData } from '@mobius/shared';
 import { MAX_LAYERS, blendFromFile, blendToFile, freshLayerName } from './paint-doc';
 import type { Selection } from './paint-select';
 import { drawText, readTextSpec, type TextSpec } from './paint-text';
@@ -23,8 +23,28 @@ export interface PaintLayer {
   adjust?: AdjustSpec | null;
   /** Clipped to the layer below it: it shows only where that layer has pixels. */
   clip?: boolean;
+  /** Added by Mobius and not kept yet (shown dashed): the same token for the layers of one change. */
+  proposed?: string;
 }
-export interface OpenPicture { name: string; width: number; height: number; /** When the file was read or last written: a file changed since is not written over. */ base: number | null }
+
+/** A layer as the file holds it, made into one Paint draws. */
+async function layerFrom(l: PaintLayerData, width: number, height: number, kept: WeakMap<HTMLCanvasElement, string>): Promise<PaintLayer> {
+  let canvas = blankCanvas(width, height);
+  const img = await loadImage(`data:image/png;base64,${l.data}`).catch(() => null);
+  if (img) canvas.getContext('2d')!.drawImage(img, l.x, l.y);
+  if (l.x === 0 && l.y === 0 && img && img.naturalWidth === width && img.naturalHeight === height) kept.set(canvas, l.data);
+  let mask: HTMLCanvasElement | null = null;
+  if (l.mask) {
+    const mimg = await loadImage(`data:image/png;base64,${l.mask}`).catch(() => null);
+    if (mimg) { mask = blankCanvas(width, height); mask.getContext('2d')!.drawImage(mimg, 0, 0); }
+  }
+  const text = l.text ? readTextSpec(l.text) : null;
+  // Mobius's text comes with its words alone: its pixels are drawn here.
+  if (text && l.proposed) canvas = textCanvas(text, width, height);
+  const adjust = l.adjust ? readAdjust(l.adjust) : null;
+  return { id: newId(), name: l.name, canvas, ...(text ? { text } : {}), ...(adjust ? { adjust } : {}), ...(l.clip ? { clip: true } : {}), ...(l.proposed ? { proposed: l.proposed } : {}), opacity: l.opacity, visible: l.visible, locked: !!l.locked, blend: blendFromFile(l.blend), ...(mask ? { mask, maskOff: !!l.maskOff } : {}) };
+}
+export interface OpenPicture { name: string; width: number; height: number; /** When the file was read or last written: a file changed since is not written over. */ base: number | null; /** The photo it was opened from (Edit in Paint), and the picture last saved back beside it. */ source?: string; savedTo?: string }
 interface Step { label: string; undo: () => void; redo: () => void }
 
 const SAVE_DELAY_MS = 1200;
@@ -181,10 +201,10 @@ export function usePaint(active = true) {
     tg.imageSmoothingQuality = 'high';
     tg.drawImage(merged, 0, 0, thumb.width, thumb.height);
     const doc: PaintDoc = {
-      width: pic.width, height: pic.height, merged: pngOf(merged), thumbnail: pngOf(thumb),
+      width: pic.width, height: pic.height, merged: pngOf(merged), thumbnail: pngOf(thumb), ...(pic.source ? { source: pic.source } : {}), ...(pic.savedTo ? { savedTo: pic.savedTo } : {}),
       layers: ls.map((l) => {
         const png = (c: HTMLCanvasElement) => { let d = kept.current.get(c); if (!d) { d = pngOf(c); kept.current.set(c, d); } return d; };
-        return { name: l.name, x: 0, y: 0, opacity: l.opacity, visible: l.visible, locked: l.locked, blend: blendToFile(l.blend), data: png(l.canvas), ...(l.mask ? { mask: png(l.mask), maskOff: !!l.maskOff } : {}), ...(l.text ? { text: JSON.stringify(l.text) } : {}), ...(l.adjust ? { adjust: JSON.stringify(l.adjust) } : {}), ...(l.clip ? { clip: true } : {}) };
+        return { name: l.name, x: 0, y: 0, opacity: l.opacity, visible: l.visible, locked: l.locked, blend: blendToFile(l.blend), data: png(l.canvas), ...(l.mask ? { mask: png(l.mask), maskOff: !!l.maskOff } : {}), ...(l.text ? { text: JSON.stringify(l.text) } : {}), ...(l.adjust ? { adjust: JSON.stringify(l.adjust) } : {}), ...(l.clip ? { clip: true } : {}), ...(l.proposed ? { proposed: l.proposed } : {}) };
       }),
     };
     const done = await api.save(pic.name, doc, pic.base).catch((e: Error): NotesFailure => ({ ok: false, message: e.message }));
@@ -225,22 +245,9 @@ export function usePaint(active = true) {
     const got = await api.read(name).catch((e: Error): NotesFailure => ({ ok: false, message: e.message }));
     if (isNotesFailure(got)) { setMessage(got.message); return false; }
     const ls: PaintLayer[] = [];
-    for (const l of got.layers) {
-      const canvas = blankCanvas(got.width, got.height);
-      const img = await loadImage(`data:image/png;base64,${l.data}`).catch(() => null);
-      if (img) canvas.getContext('2d')!.drawImage(img, l.x, l.y);
-      if (l.x === 0 && l.y === 0 && img && img.naturalWidth === got.width && img.naturalHeight === got.height) kept.current.set(canvas, l.data);
-      let mask: HTMLCanvasElement | null = null;
-      if (l.mask) {
-        const mimg = await loadImage(`data:image/png;base64,${l.mask}`).catch(() => null);
-        if (mimg) { mask = blankCanvas(got.width, got.height); mask.getContext('2d')!.drawImage(mimg, 0, 0); }
-      }
-      const text = l.text ? readTextSpec(l.text) : null;
-      const adjust = l.adjust ? readAdjust(l.adjust) : null;
-      ls.push({ id: newId(), name: l.name, canvas, ...(text ? { text } : {}), ...(adjust ? { adjust } : {}), ...(l.clip ? { clip: true } : {}), opacity: l.opacity, visible: l.visible, locked: !!l.locked, blend: blendFromFile(l.blend), ...(mask ? { mask, maskOff: !!l.maskOff } : {}) });
-    }
+    for (const l of got.layers) ls.push(await layerFrom(l, got.width, got.height, kept.current));
     if (ls.length === 0) ls.push({ id: newId(), name: 'Layer 1', canvas: blankCanvas(got.width, got.height), opacity: 1, visible: true, locked: false, blend: 'source-over' });
-    start({ name: got.name, width: got.width, height: got.height, base: got.modified }, ls, ls[0]!.id);
+    start({ name: got.name, width: got.width, height: got.height, base: got.modified, ...(got.source ? { source: got.source } : {}), ...(got.savedTo ? { savedTo: got.savedTo } : {}) }, ls, ls[0]!.id);
     return true;
   }, [api, save, start]);
 
@@ -273,6 +280,48 @@ export function usePaint(active = true) {
     await save();
     return fresh.name;
   }, [api, save, start]);
+
+  /** A new picture holding `pixels` (a photo as Photo shows it, for Edit in Paint), remembering the photo it came from. */
+  const createFrom = useCallback(async (name: string, pixels: HTMLCanvasElement, source: string) => {
+    if (!api) { setMessage('Paint needs the Mobius app.'); return null; }
+    if (!live.current.saved) await save();
+    const fresh = await api.freshName(name);
+    if (isNotesFailure(fresh)) { setMessage(fresh.message); return null; }
+    const width = pixels.width, height = pixels.height;
+    const canvas = blankCanvas(width, height);
+    canvas.getContext('2d')!.drawImage(pixels, 0, 0);
+    const ls: PaintLayer[] = [{ id: newId(), name: 'Photo', canvas, opacity: 1, visible: true, locked: false, blend: 'source-over' }];
+    const pic: OpenPicture = { name: fresh.name, width, height, base: null, source };
+    start(pic, ls, ls[0]!.id);
+    live.current = { open: pic, layers: ls, saved: false };
+    await save();
+    await refresh();
+    return fresh.name;
+  }, [api, save, start, refresh]);
+
+  /** The picture flattened and kept beside the photo it came from, over the one saved there before. */
+  const backing = useRef<Promise<unknown>>(Promise.resolve());
+  const saveBack = useCallback(async (): Promise<string | null> => {
+    // One at a time, so a second press writes over the first's file rather than beside it.
+    const turn = backing.current.then(() => saveBackRef.current());
+    backing.current = turn.catch(() => null);
+    return turn;
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const saveBackNow = async () => {
+    const pic = live.current.open;
+    if (!api || !pic?.source) return null;
+    const data = pngOf(composite(live.current.layers, pic.width, pic.height));
+    const done = await api.saveBack(pic.source, pic.savedTo ?? null, data).catch((e: Error): NotesFailure => ({ ok: false, message: e.message }));
+    if (isNotesFailure(done)) { setMessage(done.message); return null; }
+    const next = { ...pic, savedTo: done.path };
+    setOpen(next);
+    live.current = { ...live.current, open: next, saved: false };
+    await save();
+    setMessage(`Saved to Photo as ${done.path}`);
+    return done.path;
+  };
+  const saveBackRef = useRef(saveBackNow);
+  saveBackRef.current = saveBackNow;
 
   const rename = useCallback(async (name: string, to: string) => {
     if (!api) return;
@@ -322,6 +371,39 @@ export function usePaint(active = true) {
     setLayers(next); setCurrent(now);
     record(label, () => { setLayers(before); setCurrent(was); }, () => { setLayers(next); setCurrent(now); });
   }, [current, record, setLayers]);
+  // Mobius's layers (paint.add_layers): an open picture takes in the new ones on top, as one step, and they stay
+  // dashed until kept or discarded. The file is read for them alone, so nothing painted meanwhile is lost.
+  const changeRef = useRef(changeLayers);
+  changeRef.current = changeLayers;
+  useEffect(() => api?.onChanged?.(({ name, token }) => {
+    void (async () => {
+      const pic = live.current.open;
+      if (!pic || pic.name !== name) { void refresh(); return; }
+      const got = await api.read(name).catch(() => null);
+      if (!got || isNotesFailure(got) || got.width !== pic.width || got.height !== pic.height) return;
+      const have = new Set(live.current.layers.map((l) => l.proposed).filter(Boolean));
+      // Only this change's layers: ones discarded a moment ago may still be in the file until it is saved again.
+      const fresh = got.layers.filter((l) => l.proposed && !have.has(l.proposed) && (!token || l.proposed === token));
+      if (!fresh.length) return;
+      const made: PaintLayer[] = [];
+      for (const l of fresh) made.push(await layerFrom(l, got.width, got.height, kept.current));
+      const now = live.current;
+      if (now.open?.name !== name) return;
+      setOpen((o) => (o && o.name === name ? { ...o, base: got.modified } : o));
+      live.current.open = { ...now.open, base: got.modified };
+      changeRef.current('Mobius added layers', [...made, ...now.layers].slice(0, MAX_LAYERS), made[0]!.id);
+    })();
+  }), [api, refresh]);
+  const proposed = layers.filter((l) => l.proposed);
+  const keepProposed = useCallback(() => {
+    if (!layers.some((l) => l.proposed)) return;
+    changeLayers('Keep Mobius\'s layers', layers.map((l) => (l.proposed ? { ...l, proposed: undefined } : l)));
+  }, [layers, changeLayers]);
+  const discardProposed = useCallback(() => {
+    const next = layers.filter((l) => !l.proposed);
+    if (next.length === layers.length || next.length === 0) return;
+    changeLayers('Discard Mobius\'s layers', next, next.some((l) => l.id === current) ? current : next[0]!.id);
+  }, [layers, current, changeLayers]);
   const addLayer = useCallback(() => {
     if (!open || layers.length >= MAX_LAYERS) return;
     const made: PaintLayer = { id: newId(), name: freshLayerName(layers.map((l) => l.name)), canvas: blankCanvas(open.width, open.height), opacity: 1, visible: true, locked: false, blend: 'source-over' };
@@ -337,12 +419,21 @@ export function usePaint(active = true) {
     const copy: PaintLayer = { ...l, id: newId(), name: freshLayerName(layers.map((x) => x.name), `${l.name} copy`), canvas };
     changeLayers('Duplicate layer', [...layers.slice(0, at), copy, ...layers.slice(at)], copy.id);
   }, [open, layers, changeLayers]);
-  /** A new layer holding `canvas`'s pixels, above the marked one (Layer via copy, a cut). */
-  const addLayerFrom = useCallback((canvas: HTMLCanvasElement, base: string, label: string) => {
-    if (!open || layers.length >= MAX_LAYERS) return;
-    const made: PaintLayer = { id: newId(), name: freshLayerName(layers.map((l) => l.name), base), canvas, opacity: 1, visible: true, locked: false, blend: 'source-over' };
+  /**
+   * A new layer holding `canvas`'s pixels, above the marked one (Layer via copy, a cut), or in place of `replace`. A
+   * `named` layer keeps `base` as it is unless another layer has that name.
+   */
+  const addLayerFrom = useCallback((canvas: HTMLCanvasElement, base: string, label: string, replace?: string, named = false): string | null => {
+    const was = replace ? layers.findIndex((l) => l.id === replace) : -1;
+    if (!open || (was < 0 && layers.length >= MAX_LAYERS)) return null;
+    const made: PaintLayer = { id: newId(), name: freshLayerName(layers.filter((l) => l.id !== replace).map((l) => l.name), base, named), canvas, opacity: 1, visible: true, locked: false, blend: 'source-over' };
+    if (was >= 0) {
+      changeLayers(label, layers.map((l, i) => (i === was ? made : l)), made.id);
+      return made.id;
+    }
     const at = Math.max(0, layers.findIndex((l) => l.id === current));
     changeLayers(label, [...layers.slice(0, at), made, ...layers.slice(at)], made.id);
+    return made.id;
   }, [open, layers, current, changeLayers]);
   const deleteLayer = useCallback((id: string) => {
     if (layers.length <= 1) return;
@@ -458,10 +549,11 @@ export function usePaint(active = true) {
   }, [open, layers, record, setLayers]);
 
   return {
+    proposed, keepProposed, discardProposed,
     addTextLayer, setTextLayer, rasterize, addAdjustLayer,
     selection, setSelection, editMask, setEditMask, addMask, deleteMask, resizePicture,
     available: api !== undefined, list, refresh, open, layers, current, setCurrent, version, touched, message, setMessage, saved, save,
-    openPicture, create, rename, remove, exportPicture,
+    openPicture, create, createFrom, saveBack, rename, remove, exportPicture,
     addLayer, addLayerFrom, duplicateLayer, deleteLayer, moveLayer, setLayer, recordPixels,
     undo, redo, canUndo: past.current.length > 0, canRedo: future.current.length > 0, undoLabel: past.current[past.current.length - 1]?.label, redoLabel: future.current[future.current.length - 1]?.label,
   };

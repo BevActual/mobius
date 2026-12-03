@@ -37,7 +37,7 @@ fn modified_ms(path: &Path) -> u64 {
     fs::metadata(path).and_then(|m| m.modified()).ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
 }
 
-fn escape(text: &str) -> String {
+pub(crate) fn escape(text: &str) -> String {
     text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;").replace('\'', "&apos;")
 }
 fn unescape(text: &str) -> String {
@@ -90,6 +90,15 @@ fn read_entry(zip: &mut zip::ZipArchive<fs::File>, name: &str, max: u64) -> Res<
     let mut bytes = Vec::with_capacity(usize::try_from(entry.size()).unwrap_or(0));
     entry.take(max).read_to_end(&mut bytes).map_err(|e| e.to_string())?;
     Ok(bytes)
+}
+
+/// A picture's stack, as `Paint::stack` reads it.
+pub struct Stack {
+    pub name: String,
+    pub width: u64,
+    pub height: u64,
+    pub stack: String,
+    pub layers: Vec<Vec<(String, String)>>,
 }
 
 pub struct Paint {
@@ -193,13 +202,71 @@ impl Paint {
             if attr(&l, "mobius:clip") == Some("true") {
                 layer["clip"] = json!(true);
             }
+            // Added by Mobius and not kept yet: Paint shows it dashed.
+            if let Some(token) = attr(&l, "mobius:proposed").filter(|t| !t.is_empty() && t.len() <= 64) {
+                layer["proposed"] = json!(token);
+            }
             if let Some(mask) = mask {
                 layer["mask"] = json!(mask);
                 layer["maskOff"] = json!(attr(&l, "mobius:mask-off") == Some("true"));
             }
             layers.push(layer);
         }
-        Ok(json!({ "ok": true, "name": name.trim(), "width": w, "height": h, "modified": modified_ms(&path), "layers": layers }))
+        let mut doc = json!({ "ok": true, "name": name.trim(), "width": w, "height": h, "modified": modified_ms(&path), "layers": layers });
+        // A picture opened from Photo (Edit in Paint) remembers the photo, and the picture it saved back beside it.
+        if let Some(image) = tags(&stack, "image").into_iter().next() {
+            if let Some(source) = attr(&image, "mobius:source") {
+                doc["source"] = json!(source);
+            }
+            if let Some(saved) = attr(&image, "mobius:saved-to") {
+                doc["savedTo"] = json!(saved);
+            }
+        }
+        Ok(doc)
+    }
+
+    /// The picture's stack as written (for Mobius's tools): its size, `stack.xml` and each layer's attributes, top
+    /// first.
+    pub fn stack(&self, name: &str) -> Res<Stack> {
+        let (_, mut zip) = self.open(name)?;
+        let stack = String::from_utf8_lossy(&read_entry(&mut zip, "stack.xml", MAX_STACK)?).into_owned();
+        let (width, height) = size_of(&stack).ok_or("this picture has no size")?;
+        let layers = tags(&stack, "layer").into_iter().map(|l| l.into_iter().map(|(k, v)| (k.to_owned(), v)).collect()).collect();
+        Ok(Stack { name: name.trim().to_owned(), width, height, stack, layers })
+    }
+
+    /// The picture with `stack` in place of its `stack.xml` and `added` files put in, every other file copied as it
+    /// is. Written beside and moved into place, as `save` does.
+    pub fn rewrite(&self, name: &str, stack: &str, added: &[(&str, &[u8])]) -> Res<()> {
+        let (path, mut zip) = self.open(name)?;
+        let part = path.with_extension("ora.part");
+        let written = (|| -> Res<()> {
+            let z = |e: zip::result::ZipError| e.to_string();
+            let mut out = zip::ZipWriter::new(fs::File::create(&part).map_err(|e| e.to_string())?);
+            let stored = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+            let deflated = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+            for i in 0..zip.len() {
+                let file = zip.by_index_raw(i).map_err(z)?;
+                if file.name() == "stack.xml" {
+                    drop(file);
+                    out.start_file("stack.xml", deflated).map_err(z)?;
+                    out.write_all(stack.as_bytes()).map_err(|e| e.to_string())?;
+                    for (src, data) in added {
+                        out.start_file(*src, stored).map_err(z)?;
+                        out.write_all(data).map_err(|e| e.to_string())?;
+                    }
+                } else if !added.iter().any(|(src, _)| *src == file.name()) {
+                    out.raw_copy_file(file).map_err(z)?;
+                }
+            }
+            out.finish().map_err(z)?;
+            Ok(())
+        })();
+        if let Err(e) = written {
+            let _ = fs::remove_file(&part);
+            return Err(e);
+        }
+        fs::rename(&part, &path).map_err(|e| e.to_string())
     }
 
     /// The picture's thumbnail (`Thumbnails/thumbnail.png`), as base64.
@@ -239,7 +306,9 @@ impl Paint {
             let z = |e: zip::result::ZipError| e.to_string();
             zip.start_file("mimetype", stored).map_err(z)?;
             zip.write_all(MIMETYPE.as_bytes()).map_err(|e| e.to_string())?;
-            let mut stack = format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<image version=\"0.0.6\" w=\"{w}\" h=\"{h}\" xres=\"72\" yres=\"72\" xmlns:mobius=\"https://mobiusworkspace.com/ns/ora\">\n <stack>\n");
+            let mut stack = format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<image version=\"0.0.6\" w=\"{w}\" h=\"{h}\" xres=\"72\" yres=\"72\" xmlns:mobius=\"https://mobiusworkspace.com/ns/ora\"{}{}>\n <stack>\n",
+                doc["source"].as_str().filter(|t| t.len() <= 1024).map(|t| format!(" mobius:source=\"{}\"", escape(t))).unwrap_or_default(),
+                doc["savedTo"].as_str().filter(|t| t.len() <= 1024).map(|t| format!(" mobius:saved-to=\"{}\"", escape(t))).unwrap_or_default());
             for (i, l) in layers.iter().enumerate() {
                 let data = base64_decode(l["data"].as_str().ok_or("a layer has no picture")?)?;
                 if !data.starts_with(b"\x89PNG") {
@@ -268,6 +337,9 @@ impl Paint {
                 }
                 if l["clip"].as_bool() == Some(true) {
                     mask.push_str(" mobius:clip=\"true\"");
+                }
+                if let Some(token) = l["proposed"].as_str().filter(|t| !t.is_empty() && t.len() <= 64) {
+                    mask.push_str(&format!(" mobius:proposed=\"{}\"", escape(token)));
                 }
                 let blend = l["blend"].as_str().filter(|b| BLENDS.contains(b) || *b == "lighter").unwrap_or("src-over");
                 let op = if blend == "lighter" { "svg:plus".to_owned() } else { format!("svg:{blend}") };

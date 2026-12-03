@@ -130,6 +130,9 @@ Your pictures, with edits you can always take back.
   Crop, **R** rotates and **Enter** is Done.
 - Edits are kept beside each photo in a small file, so every change can be put back. **Export** writes a new file next
   to the photo.
+- **Photo › Edit in Paint** (**Ctrl+E**) opens the photo, as it shows with its edits, as a new picture in Paint for
+  layers, painting and retouching. There, **Paint › Save back to Photo** (**Ctrl+S**) keeps the result beside the photo
+  as `<name>-edit.png`; saving again writes over that file. The photo itself never changes.
 - **Fill** changes part of a photo with your [Images model](../guide/models-and-gateways.md#a-model-for-each-job)
   (GPT Image, or a picture model through OpenRouter): paint over the part, say what goes there (or leave it empty to
   take away what is there), and press **Fill**. The result is placed over the photo as a layer, dashed until you
@@ -182,6 +185,14 @@ library and for adjusting photos. The plan is in [docs/design/paint.md](../desig
   from the nearby patch that looks most like its surroundings, its colour matched to what is around the mark.
 - **Clone stamp** (**S**): Alt-click where to copy from, then paint: the brush paints a copy of the layer from there,
   keeping the same distance for later strokes until you Alt-click again.
+- **Generative fill**: select a part, then **Paint › Generative fill…** and say what goes there (or leave it empty to
+  remove what is there). The Images model you chose in Settings (as for Photo's Fill) makes it, and it comes in as a
+  new layer, inside the selection only, named for what you asked. **Keep** it, **Discard** it, or **Try another**,
+  which asks again and puts the new one in its place. Kept, it is an ordinary layer to mask, move or undo.
+- **Mobius in Paint**: ask Mobius (its panel opens beside the picture) to block in flats, add a title or warm the
+  picture up. It reads what the picture is made of and adds new layers on top: shapes of flat colour to paint over,
+  text, or an adjustment. They show dashed in Layers until you **Keep** or **Discard** them, from the bar under the
+  picture; nothing else in the picture changes.
 - **Masks**: **Add mask** in Layers (or right-click a layer) gives the layer a mask, made from the selection when there
   is one. The mask's picture sits beside the layer's: click it to paint on the mask, where the brush hides the layer and
   the eraser shows it again (fill, clear and the gradient work on it too), and click the layer's own picture to paint on
@@ -206,6 +217,8 @@ library and for adjusting photos. The plan is in [docs/design/paint.md](../desig
   as Multiply or Screen.
 - The picture is saved by itself a moment after each change; the foot of the page says **Saved**. **Paint › Export as
   PNG** (or JPEG) **to Photo** flattens the picture and puts it in Photo's **Paint** album.
+- A picture opened from Photo says so along the foot (**From** the photo's name), and **Save back to Photo**
+  (**Ctrl+S**) keeps it beside that photo.
 
 ## Music
 
