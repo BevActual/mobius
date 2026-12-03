@@ -1786,6 +1786,32 @@ test('an FM track is four operators wired by an algorithm, each with its ratio, 
   await expect(device.getByRole('region', { name: 'Operator 4' })).toContainText('Heard');
 });
 
+test('a Wavetable takes a sample as its own table: an oscillator reads it at once, and taking it away goes back to the built-in', async () => {
+  await start();
+  await tracks().getByRole('button', { name: 'Add track' }).click();
+  await shell().getByRole('menu', { name: 'Add track' }).getByRole('menuitem', { name: 'Wavetable' }).click();
+  const device = await openDevice('Wavetable');
+  const own = device.getByRole('region', { name: 'Your table' });
+  const slot = own.getByRole('group', { name: 'Table sample' });
+  await expect(slot).toContainText('Drop a WAV file here');
+  // A sample from the Library dropped on it.
+  const dt = await shell().evaluateHandle(() => { const d = new DataTransfer(); d.setData('application/x-mobius-sample', 'Samples/vox.wav'); return d; });
+  await slot.dispatchEvent('dragover', { dataTransfer: dt });
+  await slot.dispatchEvent('drop', { dataTransfer: dt });
+  const track = () => (saved().tracks[1] ?? {}) as { userTable?: { file: string }; wavetable?: { table1: string; table2: string } };
+  await expect.poll(() => track().userTable).toEqual({ file: 'Samples/vox.wav' });
+  await expect.poll(() => track().wavetable?.table1).toBe('user');
+  await expect(slot).toContainText('vox');
+  await expect(device.getByRole('region', { name: 'Oscillator 1' }).getByRole('combobox', { name: 'Table' })).toHaveText(/Your sample/);
+  // Oscillator 2 can read it too.
+  await device.getByRole('region', { name: 'Oscillator 2' }).getByRole('combobox', { name: 'Table' }).click();
+  await shell().getByRole('option', { name: 'Your sample' }).click();
+  await expect.poll(() => track().wavetable?.table2).toBe('user');
+  await slot.getByRole('button', { name: 'Remove' }).click();
+  await expect.poll(() => track().userTable).toBeUndefined();
+  await expect.poll(() => track().wavetable && [track().wavetable!.table1, track().wavetable!.table2]).toEqual(['basic', 'harmonics']);
+});
+
 test('a song takes a time signature: bars, the playhead and the ruler count in it, and 4/4 is written as none', async () => {
   await start();
   const meter = shell().getByRole('group', { name: 'Time signature' });
