@@ -2823,13 +2823,15 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
     const missing = found.using !== null && !found.inputs.some((i) => i.name === found.using);
     // Its channels (Live's Input Channel chooser): the first two as a pair, or any one alone on both sides.
     const channels = Math.min(8, heardInput?.channels || found.inputs.find((i) => i.name === found.using)?.channels || found.inputs[0]?.channels || 2);
-    const channel = (c: number | null) => setTrack(t.id, (x) => { if (c === null) delete x.input; else x.input = c; });
+    const channel = (c: number | null) => setTrack(t.id, (x) => { delete x.resample; if (c === null) delete x.input; else x.input = c; });
     setMenu({ x, y, label: 'Audio From', items: [
       { label: 'Computer default', checked: found.using === null, run: () => pick(null) },
       ...found.inputs.map((i, n) => ({ label: i.name, checked: found.using === i.name, separated: n === 0, run: () => pick(i.name) })),
       ...(missing ? [{ label: `${found.using} (not connected)`, checked: true, disabled: true, separated: true, run: () => {} }] : []),
-      { label: channels > 1 ? 'Inputs 1/2' : 'Input 1', checked: t.input === undefined, separated: true, run: () => channel(null) },
-      ...Array.from({ length: channels > 1 ? channels : 0 }, (_, c) => ({ label: `Input ${c + 1}`, checked: t.input === c, run: () => channel(c) })),
+      { label: channels > 1 ? 'Inputs 1/2' : 'Input 1', checked: !t.resample && t.input === undefined, separated: true, run: () => channel(null) },
+      ...Array.from({ length: channels > 1 ? channels : 0 }, (_, c) => ({ label: `Input ${c + 1}`, checked: !t.resample && t.input === c, run: () => channel(c) })),
+      // Live's Resampling: what Main plays, recorded as it plays; the track hears no input, so nothing feeds back.
+      { label: 'Resampling (what Main plays)', checked: t.resample === true, separated: true, run: () => setTrack(t.id, (x) => { x.resample = true; }) },
       // A channel chosen on an input with more of them stays chosen, and is used once that input is back.
       ...(t.input !== undefined && t.input >= Math.max(channels, 2) ? [{ label: `Input ${t.input + 1} (not on this input)`, checked: true, disabled: true, run: () => {} }] : []),
     ] });
