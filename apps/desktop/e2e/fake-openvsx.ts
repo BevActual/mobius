@@ -41,8 +41,9 @@ export function zip(files: Record<string, string>): Buffer {
 }
 
 const VSIX = zip({
-  'extension/package.json': JSON.stringify({ name: 'lua', displayName: 'Lua Pieces', contributes: { languages: [{ id: 'lua', extensions: ['.lua'] }], grammars: [{ language: 'lua', scopeName: 'source.lua', path: './syntaxes/lua.tmLanguage.json' }], snippets: [{ language: 'lua', path: './snippets/lua.json' }] } }),
+  'extension/package.json': JSON.stringify({ name: 'lua', displayName: 'Lua Pieces', contributes: { languages: [{ id: 'lua', extensions: ['.lua'], configuration: './language-configuration.json' }], grammars: [{ language: 'lua', scopeName: 'source.lua', path: './syntaxes/lua.tmLanguage.json' }], snippets: [{ language: 'lua', path: './snippets/lua.json' }] } }),
   'extension/syntaxes/lua.tmLanguage.json': JSON.stringify({ scopeName: 'source.lua', patterns: [{ match: '--.*$', name: 'comment.line.double-dash.lua' }, { match: '\\b(local|function|end|return)\\b', name: 'keyword.control.lua' }, { begin: '"', end: '"', name: 'string.quoted.double.lua' }] }),
+  'extension/language-configuration.json': JSON.stringify({ comments: { lineComment: '--', blockComment: ['--[[', ']]'] } }),
   'extension/snippets/lua.json': '{\n  // Comments are allowed here, as in VS Code.\n  "Local function": { "prefix": "lfn", "body": ["local function ${1:name}()", "\\t$0", "end"], "description": "A local function" },\n}',
 });
 

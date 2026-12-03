@@ -1146,6 +1146,10 @@ test('Extensions: snippets and colours from an Open VSX extension, for a languag
     await expect(editor).toHaveValue('print(1)\nlocal function name()\n\t\nend');
     // Its grammar colours Lua, which Code does not know itself.
     await expect(shell().locator('.code-page .ed .tok-kw').filter({ hasText: /^local$/ })).toHaveCount(1);
+    // Its language configuration says how Lua is commented: Ctrl+/ uses it.
+    await shell().keyboard.press('Control+Home');
+    await shell().keyboard.press('Control+/');
+    await expect(editor).toHaveValue('-- print(1)\nlocal function name()\n\t\nend');
     await expect(shell().getByText('Lua', { exact: true })).toBeVisible();
     // Removed, it offers nothing more.
     await tools.getByRole('button', { name: 'Remove Lua Pieces' }).click();

@@ -346,8 +346,8 @@ export interface CodeOwnTool { kind: 'server' | 'debugger'; name: string; ending
 export interface CodeTools { servers: CodeToolRow[]; debuggers: CodeToolRow[]; own: CodeOwnTool[]; /** Extensions installed from Open VSX. */ extensions?: CodeExtension[] }
 /** An extension installed from Open VSX: only its snippets and file endings are taken; none of its code runs. */
 export interface CodeExtension { id: string; name: string; version: string; description: string; /** What Code takes from it, in a line. */ summary: string }
-/** A TextMate grammar from an installed extension, as its JSON file has it. */
-export interface CodeGrammar { scope: string; language: string; extension: string; grammar: unknown }
+/** What installed extensions bring for a file's language: a TextMate grammar (as its JSON file has it) and its comments. */
+export interface CodeGrammar { language: string; scope?: string; extension?: string; grammar?: unknown; /** From the language's configuration. */ lineComment?: string | null; blockComment?: [string, string] | null }
 /** An extension found on Open VSX. */
 export interface CodeExtensionFound { id: string; name: string; description: string; version: string | null; downloads: number; installed: boolean }
 /** A tool being added: endings as typed (".go .mod"), the command as typed, launch settings as JSON text. */

@@ -26,10 +26,25 @@ pub struct Snippet {
 
 /// A language an extension names: its id in the protocol and the file endings it claims (without dots, lower case).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Language {
     pub id: String,
     #[serde(default)]
     pub extensions: Vec<String>,
+    /// From the language's configuration: how a line is commented out (`--`), and a block (`--[[`, `]]`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line_comment: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub block_comment: Option<(String, String)>,
+}
+
+/// The comments a language configuration names: `lineComment` (text, or `{ comment }` in newer ones) and
+/// `blockComment` (a pair).
+fn comments_of(config: &Value) -> (Option<String>, Option<(String, String)>) {
+    let c = config.get("comments");
+    let line = c.and_then(|c| c.get("lineComment")).and_then(|l| l.as_str().or_else(|| l.get("comment").and_then(Value::as_str))).map(str::trim).filter(|l| !l.is_empty() && l.len() <= 8).map(str::to_owned);
+    let block = c.and_then(|c| c.get("blockComment")).and_then(Value::as_array).and_then(|b| Some((b.first()?.as_str()?.to_owned(), b.get(1)?.as_str()?.to_owned()))).filter(|(a, b)| !a.is_empty() && !b.is_empty() && a.len() <= 8 && b.len() <= 8);
+    (line, block)
 }
 
 /// An installed extension, as the list keeps it.
@@ -240,14 +255,14 @@ pub fn read_vsix(bytes: &[u8], id: &str, name: &str, version: &str, description:
     let package = loose_json(&package).map_err(|e| format!("The extension's package.json could not be read: {e}"))?;
     let contributes = package.get("contributes").cloned().unwrap_or(Value::Null);
     let list = |k: &str| contributes.get(k).and_then(Value::as_array).cloned().unwrap_or_default();
-    let languages: Vec<Language> = list("languages")
-        .iter()
-        .filter_map(|l| {
-            let id = l.get("id")?.as_str()?.to_owned();
-            let extensions = l.get("extensions").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).map(|e| e.trim_start_matches('.').to_ascii_lowercase()).filter(|e| !e.is_empty()).collect()).unwrap_or_default();
-            Some(Language { id, extensions })
-        })
-        .collect();
+    let mut languages: Vec<Language> = vec![];
+    for l in list("languages") {
+        let Some(id) = l.get("id").and_then(Value::as_str).map(str::to_owned) else { continue };
+        let extensions = l.get("extensions").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).map(|e| e.trim_start_matches('.').to_ascii_lowercase()).filter(|e| !e.is_empty()).collect()).unwrap_or_default();
+        let config = l.get("configuration").and_then(Value::as_str).and_then(inside).and_then(|p| read(&p)).and_then(|t| loose_json(&t).ok());
+        let (line_comment, block_comment) = config.as_ref().map(comments_of).unwrap_or_default();
+        languages.push(Language { id, extensions, line_comment, block_comment });
+    }
     let mut snippets: HashMap<String, Vec<Snippet>> = HashMap::new();
     for entry in list("snippets") {
         let Some(path) = entry.get("path").and_then(Value::as_str).and_then(inside) else { continue };
@@ -437,15 +452,28 @@ impl Extensions {
         self.save(&list)
     }
 
-    /// The grammar that colours a file, if an installed extension has one for its language: `{ scope, grammar }`.
+    /// What installed extensions bring for a file's language: the grammar that colours it (`{ scope, grammar }`) and
+    /// how it is commented (`lineComment`, `blockComment`). Null when they bring neither.
     pub fn grammar_for(&self, file: &str) -> Value {
         let list = self.list();
         let Some(language) = self.language_of(&list, file) else { return Value::Null };
-        let Some((e, g)) = list.iter().find_map(|e| e.grammar_list.iter().find(|g| g.language == language).map(|g| (e, g))) else { return Value::Null };
-        match std::fs::read_to_string(self.dir.join(&e.id).join(&g.file)).ok().and_then(|t| loose_json(&t).ok()) {
-            Some(grammar) => json!({ "scope": g.scope_name, "language": language, "extension": e.name, "grammar": grammar }),
-            None => Value::Null,
+        let mut out = json!({ "language": language });
+        if let Some(l) = list.iter().flat_map(|e| &e.languages).find(|l| l.id == language && (l.line_comment.is_some() || l.block_comment.is_some())) {
+            out["lineComment"] = json!(l.line_comment);
+            out["blockComment"] = json!(l.block_comment);
         }
+        let found = list.iter().find_map(|e| e.grammar_list.iter().find(|g| g.language == language).map(|g| (e, g)));
+        if let Some((e, g)) = found
+            && let Some(grammar) = std::fs::read_to_string(self.dir.join(&e.id).join(&g.file)).ok().and_then(|t| loose_json(&t).ok())
+        {
+            out["scope"] = json!(g.scope_name);
+            out["extension"] = json!(e.name);
+            out["grammar"] = grammar;
+        }
+        if out.get("grammar").is_none() && out.get("lineComment").is_none() && out.get("blockComment").is_none() {
+            return Value::Null;
+        }
+        out
     }
 
     fn save(&self, list: &[Installed]) -> Result<(), String> {
@@ -527,10 +555,13 @@ mod tests {
             let options = zip::write::SimpleFileOptions::default();
             w.start_file("extension/package.json", options).unwrap();
             w.write_all(br#"{ "name": "lua", "displayName": "Lua Pieces", "contributes": {
-                "languages": [{ "id": "lua", "extensions": [".lua", ".rockspec"] }],
+                "languages": [{ "id": "lua", "extensions": [".lua", ".rockspec"], "configuration": "./language-configuration.json" }],
                 "grammars": [{ "language": "lua", "scopeName": "source.lua", "path": "./syntaxes/lua.tmLanguage.json" }, { "language": "lua", "scopeName": "source.lua.old", "path": "./syntaxes/old.tmLanguage" }],
                 "snippets": [{ "language": "lua", "path": "./snippets/lua.json" }, { "language": "lua", "path": "../outside.json" }], // the last is refused
             } }"#).unwrap();
+            w.start_file("extension/language-configuration.json", options).unwrap();
+            w.write_all(br#"{ "comments": { "lineComment": "--", "blockComment": ["--[[", "]]"] }, // and brackets, which Code has
+                "brackets": [["{", "}"]] }"#).unwrap();
             w.start_file("extension/syntaxes/lua.tmLanguage.json", options).unwrap();
             w.write_all(br#"{ "scopeName": "source.lua", "patterns": [{ "match": "--.*$", "name": "comment.line.lua" }] }"#).unwrap();
             w.start_file("extension/snippets/lua.json", options).unwrap();
@@ -585,6 +616,7 @@ mod tests {
         // The grammar is kept beside the list and found for the language's files.
         let grammar = ext.grammar_for("deploy.lua");
         assert_eq!((grammar["scope"].as_str(), grammar["grammar"]["patterns"][0]["name"].as_str()), (Some("source.lua"), Some("comment.line.lua")));
+        assert_eq!((grammar["lineComment"].as_str(), grammar["blockComment"][1].as_str()), (Some("--"), Some("]]")));
         assert!(ext.grammar_for("main.py").is_null());
         // The language's own ending, and one only the extension claims.
         for file in ["a.lua", "b.rockspec"] {

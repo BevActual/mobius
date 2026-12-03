@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { isNotesFailure } from '@mobius/shared';
+import type { CommentMarks } from './code-edit';
 import type { Token, TokenKind } from './code-view';
 
 /**
@@ -423,9 +424,12 @@ export const EXTENSIONS_CHANGED = 'mobius:code-extensions-changed';
 
 const grammars = new Map<string, Grammar>();
 
-/** The grammar that colours a file, from an installed extension; null while there is none (or it is being read). */
-export function useGrammar(path: string): { grammar: Grammar; language: string; extension: string } | null {
-  const [got, setGot] = useState<{ path: string; grammar: Grammar; language: string; extension: string } | null>(null);
+/** What installed extensions bring for a file's language: a grammar that colours it, and how it is commented. */
+export interface LanguageExtras { grammar: Grammar | null; language: string; extension: string; comments: CommentMarks | null }
+
+/** What installed extensions bring for a file's language; null while they bring nothing (or it is being read). */
+export function useGrammar(path: string): LanguageExtras | null {
+  const [got, setGot] = useState<(LanguageExtras & { path: string }) | null>(null);
   const [changed, setChanged] = useState(0);
   useEffect(() => {
     const on = () => setChanged((n) => n + 1);
@@ -438,11 +442,15 @@ export function useGrammar(path: string): { grammar: Grammar; language: string; 
     let live = true;
     void api.grammar(path).then((r) => {
       if (!live) return;
-      if (!r || isNotesFailure(r) || typeof r.grammar !== 'object' || r.grammar === null) { setGot(null); return; }
-      const key = `${r.extension}\u0001${r.scope}\u0001${changed}`;
-      let grammar = grammars.get(key);
-      if (!grammar) { grammar = compileGrammar(r.grammar as GrammarFile); grammars.set(key, grammar); }
-      setGot({ path, grammar, language: r.language, extension: r.extension });
+      if (!r || isNotesFailure(r)) { setGot(null); return; }
+      let grammar: Grammar | null = null;
+      if (typeof r.grammar === 'object' && r.grammar !== null) {
+        const key = `${r.extension ?? ''}\u0001${r.scope ?? ''}\u0001${changed}`;
+        grammar = grammars.get(key) ?? compileGrammar(r.grammar as GrammarFile);
+        grammars.set(key, grammar);
+      }
+      const comments = r.lineComment || r.blockComment ? { line: r.lineComment ?? null, block: r.blockComment ?? null } : null;
+      setGot({ path, grammar, language: r.language, extension: r.extension ?? '', comments });
     }).catch(() => { if (live) setGot(null); });
     return () => { live = false; };
   }, [path, changed]);

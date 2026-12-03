@@ -51,20 +51,32 @@ export function indentLines(text: string, start: number, end: number, out = fals
   return { from, to, insert, select: start === end ? [a, a] : [a, from + insert.length + (end - to)] };
 }
 
-const COMMENT: Partial<Record<Lang, string>> = { ts: '//', rust: '//', go: '//', py: '#', sh: '#' };
+const COMMENT: Partial<Record<Lang, string>> = { ts: '//', rust: '//', go: '//', c: '//', py: '#', sh: '#' };
+const BLOCK_COMMENT: Partial<Record<Lang, [string, string]>> = { css: ['/*', '*/'], html: ['<!--', '-->'], md: ['<!--', '-->'] };
 
-/** Comment out the lines the selection touches, or bring them back when every one is commented. Null where the language has no line comment. */
-export function toggleComment(text: string, start: number, end: number, lang: Lang): Edit | null {
-  const mark = COMMENT[lang];
-  if (!mark) return null;
+/** How a language is commented, when an installed extension says (its language configuration). */
+export interface CommentMarks { line?: string | null; block?: readonly [string, string] | null }
+
+/**
+ * Comment out the lines the selection touches, or bring them back when every one is commented: with the language's
+ * line comment, or wrapped in its block comment when it has none. Null where the language has neither. `own` is what
+ * an installed extension says for the language, used first.
+ */
+export function toggleComment(text: string, start: number, end: number, lang: Lang, own?: CommentMarks): Edit | null {
+  const mark = own?.line ?? (own?.block ? undefined : COMMENT[lang]);
+  if (!mark) {
+    const block = own?.block ?? BLOCK_COMMENT[lang];
+    return block ? toggleBlock(text, start, end, block) : null;
+  }
   const { from, to, lines } = linesOf(text, start, end);
   const filled = lines.filter((l) => l.trim().length > 0);
   if (filled.length === 0) return null;
   const all = filled.every((l) => l.trimStart().startsWith(mark));
   const indent = Math.min(...filled.map((l) => /^[ \t]*/.exec(l)![0].length));
+  const escaped = mark.replace(/[\\^$.*+?()[\]{}|/-]/g, '\\$&');
   const changed = lines.map((l) => {
     if (l.trim().length === 0) return l;
-    if (all) return l.replace(new RegExp(`^([ \\t]*)${mark.replace(/\//g, '\\/')} ?`), '$1');
+    if (all) return l.replace(new RegExp(`^([ \\t]*)${escaped} ?`), '$1');
     return `${l.slice(0, indent)}${mark} ${l.slice(indent)}`;
   });
   const insert = changed.join('\n');
@@ -72,6 +84,29 @@ export function toggleComment(text: string, start: number, end: number, lang: La
   const firstShift = (changed[0]?.length ?? 0) - (lines[0]?.length ?? 0);
   const a = Math.max(from, start + (start - from > indent || !all ? firstShift : 0));
   return { from, to, insert, select: start === end ? [a, a] : [a, end + shift] };
+}
+
+/** Wraps the lines the selection touches in a block comment, or unwraps them when they are one already. */
+function toggleBlock(text: string, start: number, end: number, [open, close]: readonly [string, string]): Edit | null {
+  const { from, to, lines } = linesOf(text, start, end);
+  const body = lines.join('\n');
+  if (body.trim().length === 0) return null;
+  const lead = /^\s*/.exec(body)![0];
+  const trail = /\s*$/.exec(body)![0];
+  const inner = body.slice(lead.length, body.length - trail.length);
+  let insert: string;
+  let caret: number;
+  if (inner.startsWith(open) && inner.endsWith(close) && inner.length >= open.length + close.length) {
+    let middle = inner.slice(open.length, inner.length - close.length);
+    if (middle.startsWith(' ')) middle = middle.slice(1);
+    if (middle.endsWith(' ')) middle = middle.slice(0, -1);
+    insert = `${lead}${middle}${trail}`;
+    caret = Math.max(from, start - open.length - 1);
+  } else {
+    insert = `${lead}${open} ${inner} ${close}${trail}`;
+    caret = start + (start - from >= lead.length ? open.length + 1 : 0);
+  }
+  return { from, to, insert, select: start === end ? [caret, caret] : [from, from + insert.length] };
 }
 
 const PAIRS: Record<string, string> = { '(': ')', '[': ']', '{': '}', '"': '"', "'": "'", '`': '`' };
