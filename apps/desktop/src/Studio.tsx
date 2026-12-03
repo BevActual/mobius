@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { newItemIn, type SidebarWords } from './NotesSidebar';
 import { EmptyState } from './EmptyState';
 import { controlRange, controlValue, newControlDevice, newInstrumentDevice, type Device } from './device-format';
-import { FOLLOW_ACTIONS, FOLLOW_DEFAULT, FOLLOW_NAMES, type Follow, MAIN_VOLUME, heard as isHeard, type GroupTrack, barBeats, meterOf, SIGNATURE_UNITS, isSynth, stringOf, STRING_DEFAULTS, STRING_RANGE, type Exciter, type StringSound, malletOf, MALLET_DEFAULTS, MALLET_RANGE, type MalletSound, type Resonator, electricOf, ELECTRIC_DEFAULTS, ELECTRIC_RANGE, type ElectricSound, type Fork, wavetableOf, WAVETABLE_DEFAULTS, WAVETABLE_RANGE, type WavetableSound, type WavetableKnob, TABLES, TABLE_NAMES, MAX_UNLINKED, builtinDevice, EFFECT_WORDS, VIBRATO_START, type ChorusMode, type EchoFlag, BEATS_PER_BAR, CLIP_BARS, MAX_SCENES, METRONOME_VOLUME, sceneCount, sceneName, type Clip, COLOUR_NAMES, DRUMS, INSTRUMENTS, INSTRUMENT_NAMES, KEYS, KIT_DEFAULTS, EFFECT_KINDS, EFFECT_NAMES, EFFECT_PARAMS, freshEffectId, newEffect, type Effect, type EffectKind, KIT_RANGE, kitOf, PAD_DEFAULTS, PAD_RANGE, padOf, DS_TYPES, DS_NAMES, DS_KNOBS, DS_SWITCHES, MAX_CHOKE, newDrumSynth, type DsType, type DsUnit, type DrumPad, type PadSetting, type SamplerSound, type StackEffect, type PluginEffect, type StackChain, type InstrumentStack, type InstrumentChain, MAX_STACK, MAX_VARIATIONS, newStack, type Modulator, type BuiltinModulator, type DeviceModulator, MOD_RANGE, type ReturnTrack, ownLength, type Sidechain, type SideEq, SIDE_EQ_RANGE, SIDECHAIN_GAIN, TRACK_COLOURS, nextColour, SOUND_DEFAULTS, SOUND_RANGE, changedTracks, freshTrackId, keyPitches, noteName, noteWord, parseSong, putNotes, playedNotes, firstPass, soundOf, trackNotes, writeSong, type ArrangeClip, type ClipAudio, type Instrument, type Song, type SongNote, type KitSound, type Sound, type Track, type TrackColour } from './song-format';
+import { FOLLOW_ACTIONS, FOLLOW_DEFAULT, FOLLOW_NAMES, type Follow, MAIN_VOLUME, heard as isHeard, type GroupTrack, barBeats, meterOf, SIGNATURE_UNITS, isSynth, stringOf, STRING_DEFAULTS, STRING_RANGE, type Exciter, type StringSound, malletOf, MALLET_DEFAULTS, MALLET_RANGE, type MalletSound, type Resonator, electricOf, ELECTRIC_DEFAULTS, ELECTRIC_RANGE, type ElectricSound, type Fork, wavetableOf, WAVETABLE_DEFAULTS, WAVETABLE_RANGE, type WavetableSound, type WavetableKnob, TABLES, TABLE_NAMES, MAX_UNLINKED, builtinDevice, EFFECT_WORDS, VIBRATO_START, type ChorusMode, type EchoFlag, BEATS_PER_BAR, CLIP_BARS, MAX_SCENES, METRONOME_VOLUME, sceneCount, sceneName, type Clip, COLOUR_NAMES, DRUMS, INSTRUMENTS, INSTRUMENT_NAMES, KEYS, KIT_DEFAULTS, EFFECT_KINDS, EFFECT_NAMES, EFFECT_PARAMS, freshEffectId, newEffect, type Effect, type EffectKind, KIT_RANGE, kitOf, PAD_DEFAULTS, PAD_RANGE, padOf, DS_TYPES, DS_NAMES, DS_KNOBS, DS_SWITCHES, MAX_CHOKE, newDrumSynth, type DsType, type DsUnit, type DrumPad, type PadSetting, type SamplerSound, type StackEffect, type PluginEffect, type StackChain, type InstrumentStack, type InstrumentChain, MAX_STACK, MAX_VARIATIONS, newStack, type Modulator, type BuiltinModulator, type DeviceModulator, MOD_RANGE, type ReturnTrack, ownLength, type Sidechain, type SideEq, SIDE_EQ_RANGE, SIDECHAIN_GAIN, TRACK_COLOURS, nextColour, SOUND_DEFAULTS, SOUND_RANGE, changedTracks, freshTrackId, keyPitches, noteName, noteWord, parseSong, putNotes, playedNotes, firstPass, soundOf, trackNotes, writeSong, type ArrangeClip, type ClipAudio, type Instrument, type Song, type SongNote, type KitSound, type Sound, type Take, type Track, type TrackColour } from './song-format';
 import type { CSSProperties } from 'react';
 import { ClipWave, loadPeaks } from './studio-wave';
 import { AudioClipDetail } from './studio-audio-clip';
@@ -15,6 +15,7 @@ import { StudioVoice } from './StudioVoice';
 import { StudioSing } from './StudioSing';
 import { addSungTrack, singNotes } from './studio-sing';
 import { deleteTime, duplicateTime, insertSilence } from './studio-time';
+import { addTake, compFrom, forEngine, keepNotesTake, keepTake, removeTake, renameTake, swapComp } from './studio-takes';
 import { addVoiceTrack, voiceSources, type VoiceSource } from './studio-voice';
 import type { Tune } from './song-format';
 import { SAMPLE_DRAG, SampleSlot, sampleName, withFile } from './StudioSample';
@@ -230,11 +231,78 @@ function transformEntries(drums: boolean, apply: (fn: (n: SongNote[], picked: Re
   ];
 }
 
+/**
+ * A take lane under its track in Arrange (Live 12's take lanes): the pass's clips, drawn as the main lane's are but
+ * not moved, with the stretches the main lane plays from it marked. Dragging across it comps that stretch into the
+ * main lane (to the beat; Alt to a sixteenth); a click comps the clip under the pointer; Enter on a clip comps it.
+ */
+function TakeLane({ track, take, bw, beats, tempo, songPath, hearing, onHear, onRename, onRemove, onComp }: { track: Track; take: Take; bw: number; beats: number; tempo: number; songPath: string; hearing: boolean; onHear: () => void; onRename: (name: string) => void; onRemove: () => void; onComp: (from: number, to: number) => void }) {
+  const [sel, setSel] = useState<{ x: number; a: number; b: number } | null>(null);
+  const pitches = take.clips.flatMap((c) => c.notes.map((n) => n.pitch));
+  const lo = Math.min(...pitches, 127), span = Math.max(1, Math.max(...pitches, 0) - lo);
+  const used = track.clips.filter((c) => c.take === take.id);
+  const at = (e: React.PointerEvent<HTMLElement>, round: (v: number) => number) => {
+    const step = e.altKey ? 0.25 : 1;
+    const v = (e.clientX - e.currentTarget.getBoundingClientRect().left) / bw;
+    return Math.max(0, Math.min(beats, round(v / step) * step));
+  };
+  const name = (c: ArrangeClip) => c.name ?? (c.audio ? fileName(c.audio.file) : take.name);
+  return (
+    <div className="studio-take" role="group" aria-label={`${track.name}: ${take.name}`}>
+      <div className="studio-take-head">
+        <input key={take.name} className="studio-take-name" aria-label="Take name" defaultValue={take.name} maxLength={60}
+          onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') e.currentTarget.blur(); else if (e.key === 'Escape') { e.currentTarget.value = take.name; e.currentTarget.blur(); } }}
+          onBlur={(e) => { if (e.currentTarget.value.trim() && e.currentTarget.value.trim() !== take.name) onRename(e.currentTarget.value); else e.currentTarget.value = take.name; }} />
+        <div className="studio-track-buttons" data-on={hearing || undefined}>
+          <button type="button" className="studio-ms studio-take-hear" aria-label={`Hear ${take.name}`} title="Hear this take in place of the track's main lane" aria-pressed={hearing} onClick={(e) => { e.stopPropagation(); onHear(); }}>
+            <svg viewBox="0 0 12 12" width="10" height="10" aria-hidden="true"><path d="M2 4.5h2l3-2.5v8L4 7.5H2z" fill="currentColor" /><path d="M8.5 4a3 3 0 0 1 0 4" fill="none" stroke="currentColor" strokeWidth="1.2" /></svg>
+          </button>
+          <button type="button" className="studio-ms" aria-label={`Delete ${take.name}`} title="Delete this take lane (what was comped from it stays)" onClick={(e) => { e.stopPropagation(); onRemove(); }}>×</button>
+        </div>
+      </div>
+      <div className="studio-lane studio-take-lane" style={{ width: beats * bw }} data-hearing={hearing || undefined}
+        title="Drag across a take to use that part of it in the track; click a clip to use all of it"
+        onPointerDown={(e) => { if (e.button !== 0) return; e.currentTarget.setPointerCapture(e.pointerId); const b = at(e, Math.floor); setSel({ x: e.clientX, a: b, b }); }}
+        onPointerMove={(e) => { if (sel) setSel({ ...sel, b: at(e, Math.round) }); }}
+        onPointerCancel={() => setSel(null)}
+        onPointerUp={(e) => {
+          if (!sel) return;
+          setSel(null);
+          if (Math.abs(e.clientX - sel.x) < 4) {
+            const beat = (e.clientX - e.currentTarget.getBoundingClientRect().left) / bw;
+            const c = take.clips.find((k) => k.start <= beat && beat < k.start + k.length);
+            if (c) onComp(c.start, c.start + c.length);
+            return;
+          }
+          const from = Math.min(sel.a, sel.b), to = Math.max(sel.a, sel.b);
+          if (to - from > 1e-6) onComp(from, to);
+        }}>
+        {take.clips.map((c) => {
+          const heard = playedNotes({ ...c, start: 0 });
+          return (
+            <button key={c.id} type="button" className="studio-clip studio-take-clip" data-audio={c.audio ? true : undefined}
+              style={{ left: c.start * bw + 1, width: c.length * bw - 3 }}
+              aria-label={`${name(c)}, from beat ${Math.round(c.start * 100) / 100 + 1}: Enter to use it in the track`}
+              onClick={(e) => { if (e.detail === 0) onComp(c.start, c.start + c.length); }}>
+              {c.audio ? <ClipWave songPath={songPath} file={c.audio.file} offset={c.audio.offset ?? 0} seconds={(c.length * 60) / (c.audio.warp && c.audio.bpm ? c.audio.bpm : tempo)} width={c.length * bw - 8} /> : <span className="studio-clip-notes" aria-hidden="true">
+                {heard.map((n, i) => <span key={i} style={{ left: n.start * bw, width: Math.max(1, n.length * bw - 1), top: `${(1 - (n.pitch - lo) / span) * 85}%` }} />)}
+              </span>}
+              <span className="studio-clip-name">{name(c)}</span>
+            </button>
+          );
+        })}
+        {used.map((c) => <span key={c.id} className="studio-take-used" aria-hidden="true" style={{ left: c.start * bw + 1, width: c.length * bw - 3 }} />)}
+        {sel && Math.abs(sel.b - sel.a) > 1e-6 && <span className="studio-take-sel" aria-hidden="true" style={{ left: Math.min(sel.a, sel.b) * bw, width: Math.abs(sel.b - sel.a) * bw }} />}
+      </div>
+    </div>
+  );
+}
+
 /** A clip in Arrange or Session: a button that Space doesn't press, since Space plays the song. */
 const isClip = (t: HTMLElement) => t.closest('.studio-clip, .studio-clip-body') !== null;
 
 /** What a clip in Arrange can be asked to do: moved or stretched by dragging, and the rest from its menu or keys. */
-interface ClipActions { onMove: (id: string, start: number) => void; onResize: (id: string, length: number) => void; onMenu: (id: string, x: number, y: number) => void; onKey: (id: string, key: 'delete' | 'duplicate' | 'mute' | 'double' | 'halve') => void }
+interface ClipActions { onMove: (id: string, start: number) => void; onResize: (id: string, length: number) => void; onMenu: (id: string, x: number, y: number) => void; onKey: (id: string, key: 'delete' | 'duplicate' | 'mute' | 'double' | 'halve' | 'take-up' | 'take-down') => void }
 
 /**
  * A track's clips: solid blocks in the track's colour with the notes drawn small inside, dashed and unfilled while
@@ -293,7 +361,7 @@ function Clips({ track, proposed, bw, onOpen, actions, songPath, tempo, perBar =
             data-frozen={track.frozen ? true : undefined}
             data-dragging={drag?.id === c.id || undefined}
             style={{ left: start * bw + 1, width: length * bw - 3 }}
-            aria-label={`${c.name ?? (c.audio ? fileName(c.audio.file) : track.name)}, ${words}${c.audio ? ', audio' : ''}${c.loop ? ', looped' : ''}${c.muted ? ', muted' : ''}${proposed ? ', proposed by Mobius' : ''}`}
+            aria-label={`${c.name ?? (c.audio ? fileName(c.audio.file) : track.name)}, ${words}${c.take && (track.takes?.length ?? 0) > 1 ? `, from ${track.takes?.find((k) => k.id === c.take)?.name ?? 'a take'}` : ''}${c.audio ? ', audio' : ''}${c.loop ? ', looped' : ''}${c.muted ? ', muted' : ''}${proposed ? ', proposed by Mobius' : ''}`}
             {...(clipTipWanted() ? { title: `Double-click to ${c.audio ? 'open the clip' : 'edit the notes'}. Drag to move, or its right edge to stretch it`, 'data-tip-at': 'pointer' } : {})}
             onPointerDown={(e) => grab(e, c.id, false)}
             onPointerMove={follow}
@@ -310,6 +378,8 @@ function Clips({ track, proposed, bw, onOpen, actions, songPath, tempo, perBar =
               else if (e.key === '0' && !mod) { e.preventDefault(); e.stopPropagation(); actions.onKey(c.id, 'mute'); }
               // Live's Clip View: Ctrl+Up doubles the loop, Ctrl+Down halves it.
               else if (mod && c.loop && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { e.preventDefault(); e.stopPropagation(); actions.onKey(c.id, e.key === 'ArrowUp' ? 'double' : 'halve'); }
+              // A comped stretch: Alt+Up and Alt+Down play the take above or below it there instead.
+              else if (e.altKey && !mod && c.take && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { e.preventDefault(); e.stopPropagation(); actions.onKey(c.id, e.key === 'ArrowUp' ? 'take-up' : 'take-down'); }
             }}
           >
             {/* An audio clip: its sound as a band (the file's waveform comes with the engine's peaks); a MIDI clip: its notes. */}
@@ -320,6 +390,7 @@ function Clips({ track, proposed, bw, onOpen, actions, songPath, tempo, perBar =
             </span>}
             {turns.map((at) => <span key={at} className="studio-clip-turn" aria-hidden="true" style={{ left: at * bw }} />)}
             <span className="studio-clip-name">{c.name ?? (c.audio ? fileName(c.audio.file) : track.name)}</span>
+            {c.take && (track.takes?.length ?? 0) > 1 && <span className="studio-clip-take">{track.takes?.find((k) => k.id === c.take)?.name}</span>}
             {!still && <span className="studio-clip-edge" aria-hidden="true" onPointerDown={(e) => grab(e, c.id, true)} />}
           </button>
         );
@@ -1437,6 +1508,12 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
     if (n.velocity > 0) hear(t, n.pitch, n.velocity); else unhear(t, n.pitch);
   }), [hear, unhear]);
   const take = useRef('');
+  // A MIDI recording pass's notes (in song time) and its track, kept as a take lane when recording stops.
+  const passNotes = useRef<SongNote[]>([]);
+  const passTrack = useRef<string | null>(null);
+  const endPass = useRef<() => void>(() => {});
+  // The take lane heard in place of its track's main lane, while its Hear button is on.
+  const [hearing, setHearing] = useState<{ track: string; take: string } | null>(null);
   const finishKey = useRef<((key: string) => void) | null>(null);
   const finishAll = useRef<(() => void) | null>(null);
   const [grid, setGrid] = useState(0.25);
@@ -1674,6 +1751,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
     endTake.current();
     counting.current?.stop(); counting.current = null;
     finishAll.current?.();
+    endPass.current();
     setRecording(false);
     player.current?.stop(); player.current = null;
     session.current?.stop(); session.current = null;
@@ -1909,7 +1987,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
     setArmed(null);
     // The engine has the song before a track is armed, or arming right after the window opens finds no input.
     const now = song, path = songs.page?.path ?? null;
-    void engineReady().then(() => { if (now) loadSong(now, path); armKeys(armTarget, (heard) => { if (armTarget) setArmed({ track: armTarget, ...heard }); }); });
+    void engineReady().then(() => { if (now) loadSong(forEngine(now, hearing), path); armKeys(armTarget, (heard) => { if (armTarget) setArmed({ track: armTarget, ...heard }); }); });
   }, [armTarget]); // eslint-disable-line react-hooks/exhaustive-deps
   // A take the engine saved becomes an audio clip on its track where it was recorded, as one step for undo.
   const changeNow = useRef(change);
@@ -1937,13 +2015,15 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
       const clip = takeClip(take, s.tempo, nextId());
       // As Live's Arrangement records: the take replaces what it covers on its track, cutting or splitting clips under it.
       t.clips = [...recordOver(t.clips, clip.start, clip.start + clip.length, s.tempo, nextId), clip].sort((a, b) => a.start - b.start);
+      // Each pass is kept as a take lane too, for comping.
+      keepTake(t, clip);
       const end = Math.ceil((clip.start + clip.length) / barBeats(song) - 1e-9);
       if (end > s.bars) s.bars = end;
     }, `take:${take.file}`);
     if (take.lost) setExported({ text: 'The disk fell behind while recording, so the take has gaps.', kind: 'note' });
   }), []);
   // Waits for the engine to open, so a song read before it is ready still reaches it.
-  useEffect(() => { if (!song) return; const now = song, path = songs.page?.path ?? null; void engineReady().then(() => loadSong(now, path)); }, [songs.text]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!song) return; const now = forEngine(song, hearing), path = songs.page?.path ?? null; void engineReady().then(() => loadSong(now, path)); }, [songs.text, hearing]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { stop(); setBeat(0); setSelected(null); setShownWith([]); setPicked(new Set()); setRows(new Set()); setRange(null); setClipAt(null); setMade(null); }, [songs.page?.path, stop]);
   // Each view plays its own way, so switching stops what is playing.
   useEffect(() => { stop(); setBeat(0); setClipAt(null); setPicked(new Set()); }, [view, stop]);
@@ -2339,10 +2419,16 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
     else if (act === 'mute') editClips(trackId, (cs) => cs.map((c) => (c.id !== id ? c : c.muted ? (({ muted: _, ...rest }) => rest)(c) : { ...c, muted: true })), '');
     else editClips(trackId, (cs, beats) => duplicateArrange(cs, id, beats)?.clips ?? cs, '');
   };
+  /** Swaps a comped stretch for the same stretch of the take before or after it (Live's Up and Down in take lanes). */
+  const swapTake = (trackId: string, clipId: string, by: 1 | -1) => {
+    let used: Take | null = null;
+    change((s) => { const t = s.tracks.find((x) => x.id === trackId); if (t) used = swapComp(t, clipId, by, s.tempo); });
+    if (used) setExported({ text: `Using ${(used as Take).name} there`, kind: 'note' });
+  };
   const clipActions = (trackId: string): ClipActions => ({
     onMove: (id, start) => editClips(trackId, (cs, beats) => moveClip(cs, id, start, beats), ''),
     onResize: (id, length) => editClips(trackId, (cs, beats) => resizeClip(cs, id, length, beats), ''),
-    onKey: (id, key) => arrangeClip(trackId, id, key),
+    onKey: (id, key) => { if (key === 'take-up' || key === 'take-down') swapTake(trackId, id, key === 'take-up' ? -1 : 1); else arrangeClip(trackId, id, key); },
     onMenu: (id, x, y) => {
       const c = song.tracks.find((t) => t.id === trackId)?.clips.find((k) => k.id === id);
       if (!c) return;
@@ -2362,6 +2448,11 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
         ...(c.audio ? [{ label: 'Separate Stems to New Audio Tracks', separated: true, run: () => setStemsFor({ track: trackId, clip: id }) }, { label: 'Change Voice…', run: () => setVoiceFor({ track: trackId, clip: id }) }] : []),
         // Live 12 manual, ch. 13: an audio clip's notes on a new MIDI track.
         ...(c.audio ? CONVERSIONS.map((k) => ({ label: k.label, disabled: !!freezing, run: () => { void convertClip(trackId, id, k.kind); } })) : []),
+        // Comping: this stretch from the take lane above or below the one it came from.
+        ...(c.take && (frozenTrack?.takes?.length ?? 0) > 1 ? [
+          { label: 'Use Previous Take Here', keys: 'Alt+Up', separated: true, run: () => swapTake(trackId, id, -1) },
+          { label: 'Use Next Take Here', keys: 'Alt+Down', run: () => swapTake(trackId, id, 1) },
+        ] : []),
         { label: 'Copy to Session', separated: true, run: () => change((s) => { copyToSession(s, trackId, id); }) },
         { label: 'Delete', keys: 'Delete', run: () => arrangeClip(trackId, id, 'delete') },
       ] });
@@ -2513,6 +2604,9 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
     { label: t.muted ? 'Unmute' : 'Mute', keys: 'M', run: () => setTrack(t.id, (v) => { v.muted = !v.muted; }) },
     { label: t.solo ? 'Unsolo' : 'Solo', keys: 'S', run: () => setTrack(t.id, (v) => { v.solo = !v.solo; }) },
     ...(t.autoOff?.length ? [{ label: 'Re-Enable Automation', separated: true, run: () => setTrack(t.id, (v) => reEnable(v)) }] : []),
+    // Take lanes (Live 12's comping): each recorded pass, to pick the best parts of.
+    { label: t.takesShown ? 'Hide Take Lanes' : 'Show Take Lanes', keys: 'Ctrl+Alt+U', separated: true, disabled: !t.takes?.length, run: () => setTrack(t.id, (v) => { if (v.takesShown) delete v.takesShown; else v.takesShown = true; }) },
+    { label: 'Add Take Lane', keys: 'Shift+Alt+T', disabled: !!t.frozen, run: () => setTrack(t.id, (v) => { addTake(v); v.takesShown = true; }) },
     { action: 'delete', label: 'Delete Track', keys: 'Delete', danger: true, separated: true, run: () => deleteTrack(t.id) },
   ] });
   // What Mobius changed, by track and where: "Pad idea, bars 13 to 24", or how it sounds: "Pad: cutoff 4.2 kHz → 1.1 kHz".
@@ -2782,18 +2876,33 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
     const p = player.current;
     if (!p || !song) return;
     const note = recordedNote(held, p.beat(), cycleFor(song), song.bars * perBar);
-    if (note) setNotes((n) => addNote(n, note), take.current);
+    if (note) { setNotes((n) => addNote(n, note), take.current); passNotes.current.push(note); }
   };
   finishAll.current = () => { for (const k of [...takeKeys.current.keys()]) finishKey.current?.(k); };
+  // A MIDI pass is kept as a take lane when recording ends (by Record or by stopping), in the same Undo step as its notes.
+  endPass.current = () => {
+    const notes = passNotes.current, into = passTrack.current;
+    passNotes.current = [];
+    passTrack.current = null;
+    if (into && notes.length > 0) change((s) => { const t = s.tracks.find((x) => x.id === into); if (t && t.kind !== 'audio') keepNotesTake(t, notes, perBar); }, take.current);
+  };
   /** Record (F9): plays from the playhead with the computer keyboard on, writing what is played into the chosen track. */
   const record = () => {
     const audio = track?.kind === 'audio';
-    if (recording) { if (audio) recordInput(false); finishAll.current?.(); setRecording(false); return; }
+    if (recording) {
+      if (audio) recordInput(false);
+      finishAll.current?.();
+      endPass.current();
+      setRecording(false);
+      return;
+    }
     if (view !== 'arrange' || !track) return;
     // An audio track records its input through the engine; it says first when it has none to hear.
     if (audio && armTarget !== track.id) { setExported({ text: `Arm ${track.name} to record its input.`, kind: 'note' }); return; }
     if (audio && armed?.track === track.id && armed.input === null) { setExported({ text: armed.problem ?? 'There is no sound input to record from.', kind: 'note' }); return; }
     take.current = `record:${Date.now()}`;
+    passNotes.current = [];
+    passTrack.current = track.id;
     if (!audio) setKeyboard(true);
     setRecording(true);
     page.current?.focus();
@@ -2862,6 +2971,9 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
     if (mod && e.shiftKey && !e.altKey && k === 'e') { void exportWav(); return true; }
     if (!mod && !e.altKey && e.key === 'F9') { if (view === 'session') recordJam(); else record(); return true; }
     if (!mod && !e.altKey && k === 'a' && view === 'arrange') { setShowAuto((a) => !a); return true; }
+    // Take lanes (Live's keys): Ctrl+Alt+U shows or hides the chosen track's, Shift+Alt+T adds one.
+    if (mod && e.altKey && !e.shiftKey && k === 'u' && view === 'arrange' && track?.takes?.length) { setTrack(track.id, (v) => { if (v.takesShown) delete v.takesShown; else v.takesShown = true; }); return true; }
+    if (!mod && e.altKey && e.shiftKey && k === 't' && view === 'arrange' && track && !track.frozen) { setTrack(track.id, (v) => { addTake(v); v.takesShown = true; }); return true; }
     if (!mod && !e.altKey && k === 'l') { setLoop((l) => !l); return true; }
     if (!mod && !e.altKey && k === 'b' && editing && detail === 'notes' && drumView !== 'steps') { setDraw((d) => !d); return true; }
     if (!mod && !e.altKey && k === 'n' && editing && detail === 'notes' && others.length > 0) { setFocusOthers((f) => !f); return true; }
@@ -3637,6 +3749,14 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
                   }}>
                   <Clips track={t} proposed={(changed.has(t.id) && notesDiffer(wasSong?.tracks.find((w) => w.id === t.id), t)) || !!made?.tracks.includes(t.id)} bw={bw} perBar={perBar} songPath={songs.page?.path ?? ''} tempo={song.tempo} onOpen={(from, id) => openNotes(t.id, from, id)} actions={clipActions(t.id)} />
                 </div>
+                {t.takesShown && t.takes?.map((k) => (
+                  <TakeLane key={k.id} track={t} take={k} bw={bw} beats={total} tempo={song.tempo} songPath={songs.page?.path ?? ''}
+                    hearing={hearing?.track === t.id && hearing.take === k.id}
+                    onHear={() => setHearing((h) => (h?.track === t.id && h.take === k.id ? null : { track: t.id, take: k.id }))}
+                    onRename={(name) => setTrack(t.id, (v) => renameTake(v, k.id, name))}
+                    onRemove={() => { if (hearing?.take === k.id) setHearing(null); setTrack(t.id, (v) => removeTake(v, k.id)); }}
+                    onComp={(from, to) => setTrack(t.id, (v) => { compFrom(v, k.id, from, to, song.tempo); })} />
+                ))}
                 {showAuto && (() => {
                   const choices = autoChoices(t, song.returns);
                   const lane = choices.find((c) => c.name === autoLane[t.id]) ?? choices[0]!;

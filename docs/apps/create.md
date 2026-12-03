@@ -87,6 +87,10 @@ Your pictures, with edits you can always take back.
   (takes haze away, or adds it). **Effects** has Vignette and film Grain.
   Light, Color, Detail, Effects, Curve, Color mixer and Where each fold away, and each has its own reset once you change
   it.
+- **Info**, in the foot of the photo, says when it was taken and with what: camera, lens, and its aperture, shutter
+  speed, ISO and focal length, as the camera wrote them in the photo. **All Photos**, under Library, shows every album's
+  photos together, newest first, under the month each was taken. An album can be sorted **By date taken** (oldest
+  first) instead of by name.
 - **People**, in the foot of the photo beside Keywords, finds the faces in it the first time it is opened. A small
   face model built into Mobius does this on your computer; the photo is never sent anywhere. Type who each one is (names
   from other photos are offered), or remove one that is not a face. **Find again** looks once more and keeps the names.

@@ -330,3 +330,14 @@
 .photo-people .photo-row { display: flex; align-items: center; gap: var(--sp-2); }
 .photo-people .spacer { flex: 1; }
 .photo-face-name::-webkit-calendar-picker-indicator { display: none !important; }
+
+/* All Photos and albums by date: a heading for each month, across the whole grid. */
+.photo-page .photo-grid-month { grid-column: 1 / -1; padding: var(--sp-3) 0 var(--sp-1); }
+.photo-page .photo-grid-month:first-child { padding-top: 0; }
+.photo-page .photo-grid-month h3 { margin: 0; font-size: var(--fs-md); font-weight: var(--fw-medium); color: var(--ink); }
+/* Info: what the camera wrote, as a short list of labels and values. */
+.photo-info-pop { width: calc(var(--sp-4) * 18); }
+.photo-info-pop svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
+.photo-info-list { display: grid; grid-template-columns: auto 1fr; gap: var(--sp-1) var(--sp-3); margin: 0; font-size: var(--fs-sm); }
+.photo-info-list dt { color: var(--muted); }
+.photo-info-list dd { margin: 0; color: var(--ink); overflow-wrap: anywhere; }

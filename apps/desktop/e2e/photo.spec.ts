@@ -660,6 +660,38 @@ test('People: faces are looked for on this computer, named from the foot, kept b
   expect(fs.readFileSync(path.join(album(), 'harbour.png'))).toEqual(PNG);
 });
 
+test('photo info and dates: Info shows when and how a photo was taken, All Photos lists the library newest first by month, and an album sorts by date taken', async () => {
+  // A JPEG as a camera writes it: a FUJIFILM X-T5, 14 July 2025, f/2.8, 1/250 s, ISO 200, 35 mm.
+  fs.writeFileSync(path.join(album(), 'portrait.jpg'), Buffer.from('/9j/4AAQSkZJRgABAQAAAQABAAD/4QDSRXhpZgAATU0AKgAAAAgAAwEPAAIAAAAJAAAAMgEQAAIAAAAFAAAAPIdpAAQAAAABAAAAQgAAAABGVUpJRklMTQAAWC1UNQAAAAaCmgAFAAAAAQAAAJCCnQAFAAAAAQAAAJiIJwADAAAAAQDIAACQAwACAAAAFAAAAKCSCgAFAAAAAQAAALSkNAACAAAADQAAALwAAAAAAAAAAQAAAPoAAAAOAAAABTIwMjU6MDc6MTQgMTg6MjI6MDUAAAAAIwAAAAFYRjM1bW1GMS40IFIAAP/bAEMABgQFBgUEBgYFBgcHBggKEAoKCQkKFA4PDBAXFBgYFxQWFhodJR8aGyMcFhYgLCAjJicpKikZHy0wLSgwJSgpKP/bAEMBBwcHCggKEwoKEygaFhooKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKP/AABEIAAYACAMBIgACEQEDEQH/xAAfAAABBQEBAQEBAQAAAAAAAAAAAQIDBAUGBwgJCgv/xAC1EAACAQMDAgQDBQUEBAAAAX0BAgMABBEFEiExQQYTUWEHInEUMoGRoQgjQrHBFVLR8CQzYnKCCQoWFxgZGiUmJygpKjQ1Njc4OTpDREVGR0hJSlNUVVZXWFlaY2RlZmdoaWpzdHV2d3h5eoOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4eLj5OXm5+jp6vHy8/T19vf4+fr/xAAfAQADAQEBAQEBAQEBAAAAAAAAAQIDBAUGBwgJCgv/xAC1EQACAQIEBAMEBwUEBAABAncAAQIDEQQFITEGEkFRB2FxEyIygQgUQpGhscEJIzNS8BVictEKFiQ04SXxFxgZGiYnKCkqNTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqCg4SFhoeIiYqSk5SVlpeYmZqio6Slpqeoqaqys7S1tre4ubrCw8TFxsfIycrS09TV1tfY2dri4+Tl5ufo6ery8/T19vf4+fr/2gAMAwEAAhEDEQA/AJaKKK+rPnT/2Q==', 'base64'));
+  await start();
+  await shell().getByRole('button', { name: 'Next photo' }).click();
+  await shell().getByRole('button', { name: 'Info', exact: true }).click();
+  const info = shell().getByRole('dialog', { name: 'Info' });
+  await expect(info).toContainText('FUJIFILM X-T5');
+  await expect(info).toContainText('XF35mmF1.4 R');
+  await expect(info).toContainText('ƒ/2.8 · 1/250 s · ISO 200 · 35 mm');
+  await expect(info).toContainText('2025');
+  await shell().keyboard.press('Escape');
+  await shell().keyboard.press('Escape');
+  // All Photos: every album's photos, newest first, under the month each was taken in.
+  await shell().getByRole('button', { name: /^All Photos/ }).click();
+  const grid = shell().getByRole('list', { name: 'Photos in All Photos' });
+  await expect(grid.getByRole('heading')).toHaveCount(2);
+  await expect(grid.getByRole('heading').last()).toContainText('2025');
+  await expect(grid.getByRole('button', { name: /portrait/ })).toHaveAccessibleName(/from Lisbon/);
+  // Opened from All Photos, the way back goes there.
+  await grid.getByRole('button', { name: /portrait/ }).click();
+  await expect(shell().getByRole('button', { name: 'Back to All Photos' })).toBeVisible();
+  await shell().keyboard.press('Escape');
+  // An album by date taken: the photo from 2025 comes before the one made today.
+  await shell().getByRole('button', { name: /^Lisbon \d/ }).click();
+  const lisbon = shell().getByRole('list', { name: 'Photos in Lisbon' });
+  await expect(lisbon.getByRole('button').first()).toHaveAccessibleName(/coastline/);
+  await shell().getByRole('combobox', { name: 'Sort' }).click();
+  await shell().getByRole('option', { name: 'By date taken' }).click();
+  await expect(lisbon.getByRole('button').first()).toHaveAccessibleName(/portrait/);
+});
+
 test('Select sky and Select subject: found in the photo on this computer, kept with the adjustment, and Invert applies everywhere else', async () => {
   await start();
   await shell().getByRole('tab', { name: 'Adjust', exact: true }).first().click();

@@ -149,6 +149,50 @@ export function markKey(key: string): { rating?: number; flag?: 'pick' | 'reject
   return k === 'p' ? { flag: 'pick' } : k === 'x' ? { flag: 'reject' } : k === 'u' ? { flag: null } : null;
 }
 
+/** How an album's grid is ordered: by name, or by when each photo was taken (oldest first, as Lightroom's Capture Time). */
+export type PhotoSort = 'name' | 'taken';
+export const SORTS: readonly { id: PhotoSort; label: string }[] = [{ id: 'name', label: 'By name' }, { id: 'taken', label: 'By date taken' }];
+const pad = (n: number) => String(n).padStart(2, '0');
+/** When a photo was taken, as `2025-07-14T18:22:05`: from its EXIF, else when its file last changed (this computer's clock). */
+export function takenAt(p: { taken?: string; modified: number }): string {
+  if (p.taken) return p.taken;
+  const d = new Date(p.modified);
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+}
+/** Photos in an album's order: by name as listed, or by when taken, oldest first (ties by name). */
+export function sortPhotos<P extends { name: string; taken?: string; modified: number }>(list: readonly P[], sort: PhotoSort): P[] {
+  if (sort === 'name') return [...list];
+  return [...list].sort((a, b) => takenAt(a).localeCompare(takenAt(b)) || a.name.localeCompare(b.name));
+}
+/** Every photo in the library, newest first, as All Photos shows them. */
+export function newestFirst<P extends { name: string; taken?: string; modified: number }>(list: readonly P[]): P[] {
+  return [...list].sort((a, b) => takenAt(b).localeCompare(takenAt(a)) || a.name.localeCompare(b.name));
+}
+/** The month a photo was taken in, as All Photos heads each run of them: "July 2025". */
+export function monthOf(p: { taken?: string; modified: number }): string {
+  const t = takenAt(p);
+  return new Date(Number(t.slice(0, 4)), Number(t.slice(5, 7)) - 1, 1).toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+}
+/** When a photo was taken, in words: "Monday, 14 July 2025 at 18:22" (in the person's own way of writing dates). */
+export function takenWords(taken: string): string {
+  const d = new Date(Number(taken.slice(0, 4)), Number(taken.slice(5, 7)) - 1, Number(taken.slice(8, 10)), Number(taken.slice(11, 13)), Number(taken.slice(14, 16)));
+  return Number.isNaN(d.getTime()) ? taken : d.toLocaleString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+}
+/** The day a photo was taken, short: "14 Jul 2025" (in the person's own way of writing dates). */
+export function takenDay(taken: string): string {
+  const d = new Date(Number(taken.slice(0, 4)), Number(taken.slice(5, 7)) - 1, Number(taken.slice(8, 10)));
+  return Number.isNaN(d.getTime()) ? taken.slice(0, 10) : d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+}
+/** How a photo was taken, as cameras show it: "ƒ/2.8 · 1/250 s · ISO 200 · 35 mm"; empty when its EXIF says nothing. */
+export function settingsLine(info: { fNumber?: number; exposure?: number; iso?: number; focal?: number }): string {
+  const out: string[] = [];
+  if (info.fNumber) out.push(`ƒ/${info.fNumber}`);
+  if (info.exposure) out.push(info.exposure >= 1 ? `${Math.round(info.exposure * 10) / 10} s` : `1/${Math.round(1 / info.exposure)} s`);
+  if (info.iso) out.push(`ISO ${info.iso}`);
+  if (info.focal) out.push(`${Math.round(info.focal)} mm`);
+  return out.join(' · ');
+}
+
 /** The keywords on some photos (an album's, or the library's), each once whatever its case, A to Z, with how many have it. */
 export function keywordsIn(photos: readonly { keywords?: readonly string[] }[]): { keyword: string; count: number }[] {
   const by = new Map<string, { keyword: string; count: number }>();
