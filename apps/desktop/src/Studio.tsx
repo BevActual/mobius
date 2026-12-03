@@ -284,7 +284,7 @@ function TakeLane({ track, take, bw, beats, tempo, songPath, hearing, onHear, on
               style={{ left: c.start * bw + 1, width: c.length * bw - 3 }}
               aria-label={`${name(c)}, from beat ${Math.round(c.start * 100) / 100 + 1}: Enter to use it in the track`}
               onClick={(e) => { if (e.detail === 0) onComp(c.start, c.start + c.length); }}>
-              {c.audio ? <ClipWave songPath={songPath} file={c.audio.file} offset={c.audio.offset ?? 0} seconds={(c.length * 60) / (c.audio.warp && c.audio.bpm ? c.audio.bpm : tempo)} width={c.length * bw - 8} /> : <span className="studio-clip-notes" aria-hidden="true">
+              {c.audio ? <ClipWave songPath={songPath} file={c.audio.file} offset={c.audio.offset ?? 0} seconds={(c.length * 60) / (c.audio.warp && c.audio.bpm ? c.audio.bpm : tempo)} width={c.length * bw - 8} warped={c.loop ? undefined : { audio: c.audio, from: c.offset ?? 0, beats: c.length, tempo }} /> : <span className="studio-clip-notes" aria-hidden="true">
                 {heard.map((n, i) => <span key={i} style={{ left: n.start * bw, width: Math.max(1, n.length * bw - 1), top: `${(1 - (n.pitch - lo) / span) * 85}%` }} />)}
               </span>}
               <span className="studio-clip-name">{name(c)}</span>

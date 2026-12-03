@@ -1,13 +1,14 @@
 // An audio clip in the Detail panel's Clip tab (Ableton Live 12 manual, 8.4 "Audio Clip Properties"): its Warp switch
 // and warp mode (8.4.1, 9.3), its Gain and Pitch (8.4.7 "Clip Gain and Pitch"), its waveform, and its clip envelopes
 // (27), Transposition among them (27.2.2).
-import { useEffect, useState } from 'react';
-import { AutomationLane, Knob, NumberField, Segmented, Select, Switch } from './ui';
+import { useEffect, useRef, useState } from 'react';
+import { AutomationLane, Knob, NumberField, Segmented, Select, Switch, warpBeatLabel } from './ui';
 import { PitchView } from './StudioPitch';
 import type { LayerKind } from './studio-pitch';
 import { envelopeChoices, fromLane, laneEmpty, setEnvelope, toLane } from './studio-auto';
 import { panText } from './studio-view';
-import { ClipWave } from './studio-wave';
+import { ClipWave, loadPeaks } from './studio-wave';
+import { addMarker, markersOf, moveMarker, removeMarker, type Marker } from './studio-warp';
 import { ownLength, type ArrangeClip, type ClipAudio, type Instrument, type ReturnTrack, type SongNote, type Track, type Tune } from './song-format';
 
 /** The warp modes, in the manual's order (9.3.1 to 9.3.5); a clip with none plays as Re-Pitch. */
@@ -53,6 +54,59 @@ function useWidth(): [(el: HTMLElement | null) => void, number] {
     return () => seen.disconnect();
   }, [el]);
   return [setEl, width];
+}
+
+/**
+ * A warped clip's warp markers (Live 12 manual, 9.2), in a strip over its waveform on the clip's beats: double-click
+ * to add one where the sound is now, drag one (or its arrows: a sixteenth, Shift a beat) to move that moment of the
+ * sound to another beat, stretching it on either side, and Delete to take it out.
+ */
+function WarpStrip({ songPath, audio, beats, width, tempo, onMarkers }: {
+  songPath: string; audio: ClipAudio; beats: number; width: number; tempo: number;
+  onMarkers: (markers: Marker[], tag: string) => void;
+}) {
+  // The file's rate, from the engine's reading of it: markers pin its frames.
+  const [rate, setRate] = useState<number | null>(null);
+  useEffect(() => {
+    let live = true;
+    if (songPath) void loadPeaks(songPath, audio.file).then((p) => { if (live) setRate(p?.rate ?? null); });
+    return () => { live = false; };
+  }, [songPath, audio.file]);
+  const drag = useRef<{ index: number; x: number; beat: number } | null>(null);
+  const markers = markersOf(audio);
+  const px = width / Math.max(beats, 1e-6);
+  const fine = (beat: number) => Math.round(beat * 64) / 64;
+  // A drag follows the pointer on the window, so it keeps on past the strip's ends.
+  const follow = useRef<(e: globalThis.PointerEvent) => void>(() => {});
+  follow.current = (e) => { const d = drag.current; if (d) onMarkers(moveMarker(markers, d.index, fine(d.beat + (e.clientX - d.x) / px)), 'warp-move'); };
+  useEffect(() => {
+    const move = (e: globalThis.PointerEvent) => follow.current(e);
+    const up = () => { drag.current = null; };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+    return () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up); };
+  }, []);
+  if (rate === null) return <div className="studio-warp-strip" aria-hidden="true" />;
+  return (
+    <div className="studio-warp-strip" role="group" aria-label="Warp markers" title="Double-click to add a warp marker; drag one to move that moment of the sound to another beat"
+      onDoubleClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); onMarkers(addMarker(audio, fine((e.clientX - r.left) / px), rate, tempo), 'warp-add'); }}
+>
+      {markers.map((m, i) => (
+        <button key={`${i}:${m.sample}`} type="button" className="studio-warp-marker" style={{ left: m.beat * px }} aria-label={`Warp marker at ${warpBeatLabel(m.beat)}`}
+          title="Drag to move this moment of the sound; Delete takes it out"
+          onDoubleClick={(e) => e.stopPropagation()}
+          onPointerDown={(e) => { if (e.button === 0) drag.current = { index: i, x: e.clientX, beat: m.beat }; }}
+          // (No text selection, which the browser would drag instead and cancel this drag; focus is given by hand.)
+          onMouseDown={(e) => { e.preventDefault(); e.currentTarget.focus(); }}
+          onKeyDown={(e) => {
+            const step = e.shiftKey ? 1 : 0.25;
+            if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); onMarkers(moveMarker(markers, i, m.beat + (e.key === 'ArrowLeft' ? -step : step)), 'warp-move'); }
+            else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); e.stopPropagation(); onMarkers(removeMarker(markers, i), 'warp-remove'); }
+          }} />
+      ))}
+    </div>
+  );
 }
 
 export function AudioClipDetail({ clip, track, returns, tempo, songKey = 'C major', songPath, onClip, onLayer, onMelody }: {
@@ -101,7 +155,11 @@ export function AudioClipDetail({ clip, track, returns, tempo, songKey = 'C majo
         {shown === 'pitch'
           ? <PitchView songPath={songPath} file={a.file} offset={a.offset ?? 0} seconds={seconds} beat={seconds / beats} songKey={songKey} width={width} tune={a.tune}
               onTune={(tune, tag) => onClip((c) => { if (!c.audio) return; const next = { ...c.audio }; if (tune) next.tune = tune; else delete next.tune; c.audio = next; }, `${tag}:${clip.id}`)} onLayer={onLayer} onMelody={onMelody} />
-          : <ClipWave songPath={songPath} file={a.file} offset={a.offset ?? 0} seconds={seconds} width={width} />}
+          : <>
+              {a.warp && <WarpStrip songPath={songPath} audio={a} beats={beats} width={width} tempo={tempo}
+                onMarkers={(markers, tag) => onClip((c) => { if (!c.audio) return; const next = { ...c.audio }; if (markers.length) next.markers = markers; else delete next.markers; c.audio = next; }, `${tag}:${clip.id}`)} />}
+              <ClipWave songPath={songPath} file={a.file} offset={a.offset ?? 0} seconds={seconds} width={width} warped={{ audio: a, beats, tempo }} />
+            </>}
       </div>
       <div className="studio-audio-env" role="group" aria-label={`Envelopes of ${clip.name ?? track.name}`}>
         <Select inline label="Envelope" value={lane.name} choices={choices.map((c) => ({ value: c.name, label: `${c.label}${clip.envelopes?.[c.name]?.length ? ' •' : ''}` }))} onChange={setLaneName} />
