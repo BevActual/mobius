@@ -20,6 +20,7 @@ import { SYMMETRIES, symmetric, symmetryGuides, type Symmetry } from './paint-sy
 import { SHADOW, STROKE_SIZE, type LayerStyle } from './paint-style';
 import { applyFilter, FILTERS, within, type FilterKind } from './paint-filter';
 import { fillName, fillRegion } from './paint-fill';
+import { canvasLayers, readPsdFile } from './paint-psd';
 import { FILL_MAX } from './photo-edit';
 import { ADJUST_SLIDERS, isPlainAdjust, plainAdjust } from './paint-adjust';
 import { blankCanvas, composite, masked, textCanvas, type PaintLayer, type PaintState } from './usePaint';
@@ -272,10 +273,37 @@ export function PaintEditor({ paint, listPanels }: { paint: PaintState; listPane
   return <PanelLayout app="paint" panels={[...listPanels, layersPanel]}><PaintPage paint={paint} /></PanelLayout>;
 }
 
+/** Opens a .psd (with its layers) or a PNG, JPEG or WebP (as one layer) as a new picture. */
+async function openFile(paint: PaintState, file: File): Promise<void> {
+  const name = file.name.replace(/\.[^.]+$/, '') || 'Opened picture';
+  try {
+    if (/\.psd$/i.test(file.name)) {
+      const pic = await readPsdFile(await file.arrayBuffer());
+      await paint.createFromLayers(name, pic.width, pic.height, canvasLayers(pic));
+      return;
+    }
+    const bmp = await createImageBitmap(file).catch(() => { throw new Error('That file is not a picture Paint can open.'); });
+    if (bmp.width > MAX_SIDE || bmp.height > MAX_SIDE) throw new Error(`That picture is ${bmp.width} × ${bmp.height}; Paint opens pictures up to ${MAX_SIDE} on a side.`);
+    const c = blankCanvas(bmp.width, bmp.height);
+    c.getContext('2d')!.drawImage(bmp, 0, 0);
+    bmp.close();
+    await paint.createFrom(name, c, undefined, 'Background');
+  } catch (e) {
+    paint.setMessage((e as Error).message);
+  }
+}
+
 function PaintPage({ paint }: { paint: PaintState }) {
   const [making, setMaking] = useState(false);
+  const picker = useRef<HTMLInputElement>(null);
+  const onOpen = () => picker.current?.click();
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'n' && !inField(e.target)) { e.preventDefault(); setMaking(true); } };
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || inField(e.target)) return;
+      const k = e.key.toLowerCase();
+      if (k === 'n') { e.preventDefault(); setMaking(true); }
+      if (k === 'o') { e.preventDefault(); picker.current?.click(); }
+    };
     window.addEventListener('keydown', onKey);
     const stop = onCommand('new-picture', () => setMaking(true));
     return () => { window.removeEventListener('keydown', onKey); stop(); };
@@ -288,8 +316,10 @@ function PaintPage({ paint }: { paint: PaintState }) {
   }, [paint]);
   return (
     <section className="paint-page" aria-label="Paint">
-      {!paint.open && <AppMenu label="Paint" entries={fileEntries(paint, () => setMaking(true))} />}
-      {paint.open ? <PaintCanvas paint={paint} onNew={() => setMaking(true)} /> : (
+      {!paint.open && <AppMenu label="Paint" entries={fileEntries(paint, () => setMaking(true), onOpen)} />}
+      <input ref={picker} type="file" hidden aria-label="Open PSD or image" accept=".psd,image/png,image/jpeg,image/webp"
+        onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void openFile(paint, f); }} />
+      {paint.open ? <PaintCanvas paint={paint} onNew={() => setMaking(true)} onOpen={onOpen} /> : (
         <EmptyState app="paint" title={paint.list.length ? 'No picture open' : 'No pictures yet'} line={paint.list.length ? 'Open one from Pictures, or start a new one.' : 'Start a picture to paint on, in layers.'}
           action={{ label: 'New picture', run: () => setMaking(true) }} />
       )}
@@ -299,9 +329,10 @@ function PaintPage({ paint }: { paint: PaintState }) {
   );
 }
 
-/** The Paint menu's picture rows: new, and export. */
-const fileEntries = (paint: PaintState, onNew: () => void): MenuEntry[] => [
+/** The Paint menu's picture rows: new, open, and export. */
+const fileEntries = (paint: PaintState, onNew: () => void, onOpen: () => void): MenuEntry[] => [
   { label: 'New picture…', keys: 'Ctrl+N', run: onNew },
+  { label: 'Open PSD or image…', keys: 'Ctrl+O', run: onOpen },
   // Opened from Photo (Edit in Paint): kept beside that photo, over what was saved there before.
   ...(paint.open?.source ? [{ label: 'Save back to Photo', keys: 'Ctrl+S', separated: true, run: () => void paint.saveBack() }] : []),
   { label: 'Export as PNG to Photo', disabled: !paint.open, separated: true, run: () => void paint.exportPicture('png') },
@@ -309,7 +340,7 @@ const fileEntries = (paint: PaintState, onNew: () => void): MenuEntry[] => [
 ];
 
 /** The picture itself: drawn at the view's zoom, painted on with the pointer (a pen's pressure sets the width). */
-function PaintCanvas({ paint, onNew }: { paint: PaintState; onNew: () => void }) {
+function PaintCanvas({ paint, onNew, onOpen }: { paint: PaintState; onNew: () => void; onOpen: () => void }) {
   const open = paint.open!;
   const [brush, setBrush] = useBrush();
   // Symmetry for the brush and eraser, remembered between pictures.
@@ -1232,7 +1263,7 @@ function PaintCanvas({ paint, onNew }: { paint: PaintState; onNew: () => void })
         </ToolbarItem>
       </ToolbarControls>
       <AppMenu label="Paint" entries={[
-        ...fileEntries(paint, onNew),
+        ...fileEntries(paint, onNew, onOpen),
         { label: 'Select all', keys: 'Ctrl+A', separated: true, run: selectCmd.all },
         { label: 'Deselect', keys: 'Ctrl+D', disabled: !sel, run: selectCmd.none },
         { label: 'Reselect', keys: 'Ctrl+Shift+D', disabled: !!sel || !lastSel.current, run: selectCmd.again },

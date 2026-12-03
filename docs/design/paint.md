@@ -103,7 +103,8 @@ as `picture-render.ts`. Each piece moves in the round that first needs it, not a
 - **MyPaint's libmypaint** is ISC, which is permissive. Its brush maths may be ported with its notice kept if our
   own engine falls short.
 - **OpenRaster** is an open specification.
-- **ag-psd** (MIT) is the candidate for PSD import in round 6. It would be checked again then.
+- **ag-psd** (MIT, with pako and base64-js, both permissive) reads PSD files for **Open PSD or image…** (round 6). It
+  is loaded only when a PSD is opened.
 - No new model: Select subject reuses the u2netp model Photo ships (Apache-2.0).
 
 ## Not now

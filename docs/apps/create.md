@@ -226,6 +226,10 @@ library and for adjusting photos. The plan is in [docs/design/paint.md](../desig
   (**Ctrl+Shift+N**), duplicate, move up or down, or delete a layer. Hide one with its eye, and double-click it to
   rename it. Right-click a layer to lock it. Under the list are the marked layer's **Opacity** and **Blend** mode, such
   as Multiply or Screen.
+- **Paint › Open PSD or image…** (**Ctrl+O**) opens a Photoshop file as a new picture with its layers: their names,
+  opacity, blend modes, hidden layers, masks and clipping come across, and groups are flattened into their layers.
+  Text, adjustment and smart-object layers come in as the pixels Photoshop saved for them. A PNG, JPEG or WebP opens
+  as a picture with one layer.
 - The picture is saved by itself a moment after each change; the foot of the page says **Saved**. **Paint › Export as
   PNG** (or JPEG) **to Photo** flattens the picture and puts it in Photo's **Paint** album.
 - A picture opened from Photo says so along the foot (**From** the photo's name), and **Save back to Photo**

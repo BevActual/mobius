@@ -5,6 +5,7 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import zlib from 'node:zlib';
+import { writePsdBuffer } from 'ag-psd';
 import { launch, resizeWindow, startFixture, type Fixture, type Launched, removeTestData } from './harness';
 import { callsTool, says, startModel, type ModelFixture, type ModelReply } from './model-fixture';
 
@@ -741,4 +742,43 @@ test('a layer gets an outline and a drop shadow round what it has, kept in the f
   await expect.poll(() => at(62, 62)).toEqual([255, 255, 255]);
   await expect(style.getByRole('checkbox', { name: 'Drop shadow' })).not.toBeChecked();
   expect(await at(0, 0)).toEqual([16, 64, 224]);
+});
+
+test('a PSD opens with its layers, blend modes, opacity and hidden layers; a PNG opens as one layer', async () => {
+  await start();
+  const solid = (w: number, h: number, rgba: number[]) => {
+    const data = new Uint8ClampedArray(w * h * 4);
+    for (let i = 0; i < data.length; i += 4) data.set(rgba, i);
+    return { data, width: w, height: h };
+  };
+  const psd = writePsdBuffer({
+    width: 120, height: 80,
+    children: [
+      { name: 'Paper', top: 0, left: 0, bottom: 80, right: 120, imageData: solid(120, 80, [255, 255, 255, 255]) },
+      { name: 'Shapes', children: [
+        { name: 'Red box', top: 20, left: 30, bottom: 60, right: 90, opacity: 0.5, blendMode: 'multiply', imageData: solid(60, 40, [255, 0, 0, 255]) },
+      ] },
+      { name: 'Notes', hidden: true, top: 0, left: 0, bottom: 10, right: 10, imageData: solid(10, 10, [0, 0, 255, 255]) },
+    ],
+  }, { generateThumbnail: false });
+  const input = shell().locator('input[type=file][aria-label="Open PSD or image"]');
+  await input.setInputFiles({ name: 'Harbour.psd', mimeType: 'image/vnd.adobe.photoshop', buffer: psd });
+  const layers = shell().getByRole('listbox', { name: 'Layers' });
+  await expect(layers.getByRole('option')).toHaveText([/Notes/, /Red box/, /Paper/]);
+  const file = path.join(paintDir(), 'Harbour.ora');
+  await expect.poll(() => fs.existsSync(file)).toBe(true);
+  const stack = () => entryText(file, 'stack.xml');
+  await expect.poll(stack).toContain('name="Red box"');
+  expect(stack()).toMatch(/name="Red box"[^>]*opacity="0\.5/);
+  expect(stack()).toMatch(/name="Red box"[^>]*composite-op="svg:multiply"|composite-op="svg:multiply"[^>]*name="Red box"/);
+  expect(stack()).toMatch(/name="Notes"[^>]*visibility="hidden"|visibility="hidden"[^>]*name="Notes"/);
+  // A PNG opens as one layer, named for the file.
+  const png = await shell().evaluate(async () => {
+    const c = document.createElement('canvas'); c.width = 30; c.height = 20;
+    const g = c.getContext('2d')!; g.fillStyle = '#20a060'; g.fillRect(0, 0, 30, 20);
+    return c.toDataURL('image/png').split(',')[1]!;
+  });
+  await input.setInputFiles({ name: 'Leaf.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') });
+  await expect(layers.getByRole('option')).toHaveText([/Background/]);
+  await expect.poll(() => fs.existsSync(path.join(paintDir(), 'Leaf.ora'))).toBe(true);
 });

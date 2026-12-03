@@ -295,23 +295,28 @@ export function usePaint(active = true) {
     return fresh.name;
   }, [api, save, start]);
 
-  /** A new picture holding `pixels` (a photo as Photo shows it, for Edit in Paint), remembering the photo it came from. */
-  const createFrom = useCallback(async (name: string, pixels: HTMLCanvasElement, source: string) => {
+  /** A new picture of `width` × `height` made of `layers` (top first), as an opened PSD gives them. */
+  const createFromLayers = useCallback(async (name: string, width: number, height: number, layers: Omit<PaintLayer, 'id'>[], source?: string) => {
     if (!api) { setMessage('Paint needs the Mobius app.'); return null; }
     if (!live.current.saved) await save();
     const fresh = await api.freshName(name);
     if (isNotesFailure(fresh)) { setMessage(fresh.message); return null; }
-    const width = pixels.width, height = pixels.height;
-    const canvas = blankCanvas(width, height);
-    canvas.getContext('2d')!.drawImage(pixels, 0, 0);
-    const ls: PaintLayer[] = [{ id: newId(), name: 'Photo', canvas, opacity: 1, visible: true, locked: false, blend: 'source-over' }];
-    const pic: OpenPicture = { name: fresh.name, width, height, base: null, source };
-    start(pic, ls, ls[0]!.id);
+    const ls: PaintLayer[] = layers.map((l) => ({ ...l, id: newId() }));
+    const pic: OpenPicture = { name: fresh.name, width, height, base: null, ...(source ? { source } : {}) };
+    // The top layer that shows is marked, not a hidden sketch above it.
+    start(pic, ls, (ls.find((l) => l.visible) ?? ls[0]!).id);
     live.current = { open: pic, layers: ls, saved: false };
     await save();
     await refresh();
     return fresh.name;
   }, [api, save, start, refresh]);
+
+  /** A new picture holding `pixels` (a photo as Photo shows it, for Edit in Paint), remembering the photo it came from. */
+  const createFrom = useCallback(async (name: string, pixels: HTMLCanvasElement, source?: string, layerName = 'Photo') => {
+    const canvas = blankCanvas(pixels.width, pixels.height);
+    canvas.getContext('2d')!.drawImage(pixels, 0, 0);
+    return createFromLayers(name, pixels.width, pixels.height, [{ name: layerName, canvas, opacity: 1, visible: true, locked: false, blend: 'source-over' }], source);
+  }, [createFromLayers]);
 
   /** The picture flattened and kept beside the photo it came from, over the one saved there before. */
   const backing = useRef<Promise<unknown>>(Promise.resolve());
@@ -567,7 +572,7 @@ export function usePaint(active = true) {
     addTextLayer, setTextLayer, rasterize, addAdjustLayer,
     selection, setSelection, editMask, setEditMask, addMask, deleteMask, resizePicture,
     available: api !== undefined, list, refresh, open, layers, current, setCurrent, version, touched, message, setMessage, saved, save,
-    openPicture, create, createFrom, saveBack, rename, remove, exportPicture,
+    openPicture, create, createFrom, createFromLayers, saveBack, rename, remove, exportPicture,
     addLayer, addLayerFrom, duplicateLayer, deleteLayer, moveLayer, setLayer, recordPixels,
     undo, redo, canUndo: past.current.length > 0, canRedo: future.current.length > 0, undoLabel: past.current[past.current.length - 1]?.label, redoLabel: future.current[future.current.length - 1]?.label,
   };
