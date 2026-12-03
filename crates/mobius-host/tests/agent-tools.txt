@@ -19,6 +19,8 @@ tasks.update
 contacts.search
 contacts.save
 photos.edit
+paint.read
+paint.add_layers
 design.edit
 calendar.list
 calendar.add
