@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { launch, startFixture, type Fixture, type Launched, removeTestData } from './harness';
 import { callsTool, says, startModel, type ModelFixture, type ModelReply } from './model-fixture';
+import { startOpenVsx } from './fake-openvsx';
 
 const OLD_LINE = '  const each = cents / people\n  return Array.from({ length: people }, () => Math.round(each) / 100)';
 const NEW_LINE = '  const each = Math.floor(cents / people)\n  const extra = cents - each * people\n  return Array.from({ length: people }, (_, i) => (each + (i < extra ? 1 : 0)) / 100)';
@@ -51,9 +52,9 @@ const files = (): Locator => shell().getByRole('tree', { name: 'Files in offsite
 const tests = (): Locator => shell().getByRole('region', { name: 'Tests' });
 const budget = () => fs.readFileSync(path.join(project, 'src', 'budget.js'), 'utf8');
 
-async function start(replies: ModelReply[] = []): Promise<void> {
+async function start(replies: ModelReply[] = [], env: Record<string, string> = {}): Promise<void> {
   model = await startModel(replies);
-  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model', ...env } });
   await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
   await shell().keyboard.press('Control+k');
   await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Code');
@@ -1112,4 +1113,42 @@ test('Language tools: a language server the person adds for a file ending brings
   await tools.getByRole('button', { name: 'Remove Lua' }).click();
   await expect(tools.getByText('None yet')).toBeVisible();
   expect(JSON.parse(fs.readFileSync(path.join(userData, 'code-tools.json'), 'utf8'))).toEqual([]);
+});
+
+test('Extensions: snippets from an Open VSX extension complete in a file with no language server, and go when it is removed', async () => {
+  fs.writeFileSync(path.join(project, 'deploy.lua'), 'print(1)\n');
+  const registry = await startOpenVsx();
+  try {
+    await start([], { MOBIUS_OPENVSX_URL: registry.url });
+    await shell().getByRole('menubar', { name: 'Menus' }).getByRole('menuitem', { name: 'View', exact: true }).click();
+    await shell().getByRole('menuitemcheckbox', { name: 'Language tools' }).click();
+    const tools = shell().getByRole('region', { name: 'Language tools' });
+    await tools.getByRole('searchbox', { name: 'Search Open VSX' }).fill('lua');
+    await tools.getByRole('button', { name: 'Search', exact: true }).click();
+    const found = tools.getByRole('list', { name: 'Found on Open VSX' });
+    await expect(found).toContainText('Lua Pieces');
+    await expect(found).toContainText('acme.lua · 4,200 downloads');
+    await found.getByRole('button', { name: 'Install Lua Pieces' }).click();
+    await expect(found).toContainText('Installed');
+    // What it brings now, and what waits for a later round.
+    await expect(tools.getByRole('list', { name: 'Installed extensions' })).toContainText('1 snippet for lua; 1 piece for later (colours and themes)');
+    await shell().keyboard.press('Control+p');
+    await shell().getByRole('combobox', { name: 'File to open' }).fill('deploy.lua');
+    await shell().keyboard.press('Enter');
+    const editor = shell().getByRole('textbox', { name: 'Contents of deploy.lua' });
+    await expect(editor).toBeVisible();
+    await editor.focus();
+    await shell().keyboard.press('Control+End');
+    await shell().keyboard.type('lf');
+    const list = shell().getByRole('listbox', { name: 'Completions' });
+    await expect(list).toContainText('lfn');
+    await shell().keyboard.press('Enter');
+    await expect(editor).toHaveValue('print(1)\nlocal function name()\n\t\nend');
+    // Removed, it offers nothing more.
+    await tools.getByRole('button', { name: 'Remove Lua Pieces' }).click();
+    await expect(tools.getByRole('list', { name: 'Installed extensions' })).toHaveCount(0);
+    expect(JSON.parse(fs.readFileSync(path.join(userData, 'code-extensions', 'installed.json'), 'utf8'))).toEqual([]);
+  } finally {
+    await registry.close();
+  }
 });

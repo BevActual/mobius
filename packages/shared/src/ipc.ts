@@ -336,7 +336,11 @@ export type CodeDebugStep = 'continue' | 'next' | 'stepIn' | 'stepOut' | 'pause'
 export interface CodeToolRow { name: string; endings: string; uses: string; found: string | null; install: string }
 /** A language server or debugger the person added for some file endings. */
 export interface CodeOwnTool { kind: 'server' | 'debugger'; name: string; endings: string; command: string; languageId?: string | null; launch?: unknown; found: boolean }
-export interface CodeTools { servers: CodeToolRow[]; debuggers: CodeToolRow[]; own: CodeOwnTool[] }
+export interface CodeTools { servers: CodeToolRow[]; debuggers: CodeToolRow[]; own: CodeOwnTool[]; /** Extensions installed from Open VSX. */ extensions?: CodeExtension[] }
+/** An extension installed from Open VSX: only its snippets and file endings are taken; none of its code runs. */
+export interface CodeExtension { id: string; name: string; version: string; description: string; /** What Code takes from it, in a line. */ summary: string }
+/** An extension found on Open VSX. */
+export interface CodeExtensionFound { id: string; name: string; description: string; version: string | null; downloads: number; installed: boolean }
 /** A tool being added: endings as typed (".go .mod"), the command as typed, launch settings as JSON text. */
 export interface CodeToolDraft { kind: 'server' | 'debugger'; name: string; extensions: string; command: string; languageId?: string; launch?: string }
 export interface CodeSearchResult { files: { path: string; matches: { line: number; start: number; end: number; text: string }[] }[]; count: number; limited: boolean }
@@ -350,7 +354,7 @@ export interface CodeTextEdit { line: number; character: number; endLine: number
 export interface CodePlace { path: string; line: number; character: number }
 /** Which language server answers for a file: none for its language, or one that is not on this computer. */
 /** `formatter`: the project's own formatter for the file (Prettier, Ruff, Black), which formats it with or without a server. */
-export type CodeLanguage = ({ ok: true; server: string } | { ok: false; none: true } | { ok: false; missing: true; language: string; program: string | null } | { ok: false; failed: true; language: string; program: string; message: string } | NotesFailure) & { formatter?: string };
+export type CodeLanguage = ({ ok: true; server: string } | { ok: false; none: true } | { ok: false; missing: true; language: string; program: string | null } | { ok: false; failed: true; language: string; program: string; message: string } | NotesFailure) & { formatter?: string; /** Snippets from extensions are offered for this file. */ snippets?: boolean };
 export type CodeAnswer = { ok: true; items?: CodeCompletion[]; text?: string; places?: CodePlace[]; files?: { path: string; edits: CodeTextEdit[] }[]; edits?: CodeTextEdit[]; /** The project's formatter that made `edits`, when one did. */ by?: string } | { ok: false; message?: string; missing?: true; none?: true };
 export interface CodeTestsEvent { project: string; running: boolean; result?: CodeTestRun; command?: string; /** The command as run, when a Run button narrowed it to one test. */ ran?: string; by: 'person' | 'assistant' }
 export interface CellChange { row: number; col: number; text: string }
@@ -1359,6 +1363,11 @@ export interface MobiusBridge {
     tools?(project: string | null): Promise<CodeTools | NotesFailure>;
     addTool?(tool: CodeToolDraft): Promise<{ ok: true } | NotesFailure>;
     removeTool?(kind: 'server' | 'debugger', name: string): Promise<{ ok: true } | NotesFailure>;
+    /** Extensions on Open VSX matching words. */
+    extSearch?(query: string): Promise<CodeExtensionFound[] | NotesFailure>;
+    /** Downloads an extension (`namespace.name`) and keeps its snippets; none of its code runs. */
+    extInstall?(id: string): Promise<{ ok: true; id: string; name: string } | NotesFailure>;
+    extRemove?(id: string): Promise<{ ok: true } | NotesFailure>;
     /** Merges a branch into the current one; with conflicts the merge stays open (`conflicts` files) to settle. */
     merge?(project: string, branch: string): Promise<{ ok: true; conflicts: number } | NotesFailure>;
     /** Finishes the merge (or rebase, cherry-pick) once nothing is in conflict, or gives it up. */

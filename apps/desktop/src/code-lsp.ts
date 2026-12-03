@@ -68,6 +68,8 @@ export function useLanguage(code: CodeState) {
   const [status, setStatus] = useState<LanguageStatus>({ kind: 'none' });
   /** The project's own formatter for the open file (Prettier, Ruff, Black), if it has one. */
   const [formatter, setFormatter] = useState<string | null>(null);
+  /** Snippets from extensions are offered for the open file (with or without a server). */
+  const [snippets, setSnippets] = useState(false);
   const [problems, setProblems] = useState<ReadonlyMap<string, CodeProblem[]>>(new Map());
   const [formatOnSave, setFormatOnSaveState] = useState<boolean>(() => { try { return window.localStorage.getItem(FORMAT_KEY) === '1'; } catch { return false; } });
   const setFormatOnSave = (on: boolean) => { setFormatOnSaveState(on); try { window.localStorage.setItem(FORMAT_KEY, on ? '1' : '0'); } catch { /* Not kept. */ } };
@@ -89,12 +91,12 @@ export function useLanguage(code: CodeState) {
     if (!again && sent.current?.key === key && sent.current.text === now.draft) return;
     sent.current = { key, text: now.draft };
     const answer = await api.lspSync(now.project, now.path, now.draft, again).catch(() => null);
-    if (answer && live.current.path === now.path) { setStatus(statusOf(answer)); setFormatter(answer.formatter ?? null); }
+    if (answer && live.current.path === now.path) { setStatus(statusOf(answer)); setFormatter(answer.formatter ?? null); setSnippets(answer.snippets === true); }
   }, [api]);
 
   // The open file is sent when it opens and a moment after each change; closed when another one opens.
   useEffect(() => {
-    if (!project || !path) { setStatus({ kind: 'none' }); setFormatter(null); return undefined; }
+    if (!project || !path) { setStatus({ kind: 'none' }); setFormatter(null); setSnippets(false); return undefined; }
     void flush(true);
     return () => {
       sent.current = null;
@@ -174,6 +176,6 @@ export function useLanguage(code: CodeState) {
   const counts = { errors: 0, warnings: 0 };
   for (const items of problems.values()) for (const p of items) { if (p.severity === 'error') counts.errors += 1; else if (p.severity === 'warning') counts.warnings += 1; }
 
-  return { retry, status, formatter, canFormat, problems, counts, ask, goTo, takePending, pendingVersion, applyElsewhere, save, formatOnSave, setFormatOnSave };
+  return { retry, status, formatter, snippets, canFormat, problems, counts, ask, goTo, takePending, pendingVersion, applyElsewhere, save, formatOnSave, setFormatOnSave };
 }
 export type LanguageState = ReturnType<typeof useLanguage>;

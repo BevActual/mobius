@@ -33,6 +33,7 @@ pub mod code_lsp;
 pub mod code_format;
 pub mod code_debug;
 pub mod code_debug_node;
+pub mod code_extensions;
 pub mod code_search;
 pub mod code_tools;
 pub mod web;
