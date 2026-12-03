@@ -107,7 +107,7 @@
 .msg-rail-chip[data-hue="4"] { --chip: #2f9aa0; }
 .msg-rail-chip[data-hue="5"] { --chip: #7c8591; }
 .messages-side .msg-rail-list { flex: 1 1 auto; min-width: 0; overflow-y: auto; padding: var(--sp-2) var(--sp-1); display: flex; flex-direction: column; gap: var(--sp-1); }
-.ui-panel:has(.messages-side) > .ui-panel-head > .ui-panel-name { font-size: var(--fs-md); font-weight: var(--fw-semibold); color: var(--ink); }
+.ui-panel:has(.messages-side) > .ui-panel-head > .ui-panel-name { font-weight: var(--fw-semibold); color: var(--ink); }
 .messages-page .msg-space-setup { margin: auto; display: grid; justify-items: center; gap: var(--sp-3); width: min(380px, 100%); padding: var(--sp-4); text-align: center; }
 .messages-page .msg-space-setup .msg-space-status { width: 100%; justify-items: center; }
 .messages-page .msg-space-setup progress { width: 100%; }
