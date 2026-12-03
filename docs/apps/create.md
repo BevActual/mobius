@@ -83,7 +83,7 @@ Your pictures, with edits you can always take back.
   picture or to part of it: the subject or the sky, a line, an ellipse, or where you paint. **The subject** is found by
   a small model built into Mobius and **The sky** from the picture's colours, both on your computer; **Find again** looks
   once more after cropping, and **Invert** applies an adjustment everywhere but its area (the background, say). **Curve** bends the tones (all three colours or one) by dragging points on a tone curve. **Color mixer** changes one colour at a time (its hue, saturation and luminance), such
-  as a deeper blue sky or softer greens. **Detail** has Texture (sharper or smoother fine detail), Clarity (more or less local contrast) and Dehaze
+  as a deeper blue sky or softer greens. **Pick a neutral**, under Color, sets Warmth and Tint when you click something in the photo that should be grey or white. The warning button on the histogram (or **J**) shows clipping on the photo: red where highlights blow out (faint where only one or two colours do), blue where shadows go black. **Detail** has Texture (sharper or smoother fine detail), Clarity (more or less local contrast) and Dehaze
   (takes haze away, or adds it). **Effects** has Vignette and film Grain.
   Light, Color, Detail, Effects, Curve, Color mixer and Where each fold away, and each has its own reset once you change
   it.

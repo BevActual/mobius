@@ -96,6 +96,9 @@
    brush's size (dashed while erasing). */
 .photo-page .photo-brush { position: absolute; inset: 0; cursor: none; touch-action: none; overflow: hidden; }
 .photo-page .photo-brush-mask { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; color: var(--danger); }
+.photo-page .photo-clip { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; opacity: 0.9; }
+.photo-page .photo-pick { position: absolute; inset: 0; padding: 0; border: 0; background: transparent; cursor: crosshair; }
+.photo-page .photo-pick:focus-visible { outline: var(--focus-w) solid var(--accent); outline-offset: calc(-1 * var(--focus-w)); }
 .photo-page .photo-brush-ring { position: absolute; display: none; border-radius: 50%; border: 1.5px solid white; box-shadow: 0 0 0 1px color-mix(in srgb, black 35%, transparent); pointer-events: none; }
 .photo-page .photo-brush-ring[data-erase] { border-style: dashed; }
 .photo-page .photo-check { display: inline-flex; align-items: center; gap: var(--sp-1); color: var(--muted); font-size: var(--fs-sm); }
@@ -143,6 +146,14 @@
    Primary text is --fs-md in full ink; section names and values are grey; numbers are tabular. */
 .photo-dock { display: flex; flex-direction: column; min-height: 100%; }
 .photo-page .photo-panel { flex: 1; display: flex; flex-direction: column; gap: var(--sp-3); padding: var(--sp-3) var(--sp-4) var(--sp-4); background: transparent; font-size: var(--fs-md); color: var(--ink); }
+.photo-page .photo-histogram-wrap { position: relative; flex: none; }
+.photo-page .photo-clip-toggle { position: absolute; top: var(--sp-1); right: var(--sp-1); width: 22px; height: 22px; display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--radius-control); background: transparent; color: var(--muted); opacity: 0.7; }
+.photo-page .photo-clip-toggle:hover { opacity: 1; background: color-mix(in srgb, var(--sel) 50%, transparent); }
+.photo-page .photo-clip-toggle[aria-pressed="true"] { opacity: 1; background: var(--sel); color: var(--ink); }
+.photo-page .photo-clip-toggle svg { width: 14px; height: 14px; }
+.photo-page .photo-clip-note { margin: 0; font-size: var(--fs-sm); color: var(--muted); }
+.photo-page .photo-eyedropper { align-self: flex-start; }
+.photo-page .photo-eyedropper svg { width: 14px; height: 14px; }
 .photo-page .photo-histogram { flex: none; height: 64px; display: flex; align-items: flex-end; gap: 1px; padding: var(--sp-2); border-radius: var(--radius-control); background: var(--paper); box-shadow: inset 0 0 0 var(--hairline-w) var(--line); }
 .photo-page .photo-histogram span { flex: 1; min-height: 1px; background: color-mix(in srgb, var(--ink) 28%, transparent); }
 /* Mobius's change, once, at the top: dashed Mobius until it is kept or discarded. */
