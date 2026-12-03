@@ -185,6 +185,10 @@ library and for adjusting photos. The plan is in [docs/design/paint.md](../desig
   from the nearby patch that looks most like its surroundings, its colour matched to what is around the mark.
 - **Clone stamp** (**S**): Alt-click where to copy from, then paint: the brush paints a copy of the layer from there,
   keeping the same distance for later strokes until you Alt-click again.
+- **Generative fill**: select a part, then **Paint › Generative fill…** and say what goes there (or leave it empty to
+  remove what is there). The Images model you chose in Settings (as for Photo's Fill) makes it, and it comes in as a
+  new layer, inside the selection only, named for what you asked. **Keep** it, **Discard** it, or **Try another**,
+  which asks again and puts the new one in its place. Kept, it is an ordinary layer to mask, move or undo.
 - **Mobius in Paint**: ask Mobius (its panel opens beside the picture) to block in flats, add a title or warm the
   picture up. It reads what the picture is made of and adds new layers on top: shapes of flat colour to paint over,
   text, or an adjustment. They show dashed in Layers until you **Keep** or **Discard** them, from the bar under the

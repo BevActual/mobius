@@ -419,12 +419,21 @@ export function usePaint(active = true) {
     const copy: PaintLayer = { ...l, id: newId(), name: freshLayerName(layers.map((x) => x.name), `${l.name} copy`), canvas };
     changeLayers('Duplicate layer', [...layers.slice(0, at), copy, ...layers.slice(at)], copy.id);
   }, [open, layers, changeLayers]);
-  /** A new layer holding `canvas`'s pixels, above the marked one (Layer via copy, a cut). */
-  const addLayerFrom = useCallback((canvas: HTMLCanvasElement, base: string, label: string) => {
-    if (!open || layers.length >= MAX_LAYERS) return;
-    const made: PaintLayer = { id: newId(), name: freshLayerName(layers.map((l) => l.name), base), canvas, opacity: 1, visible: true, locked: false, blend: 'source-over' };
+  /**
+   * A new layer holding `canvas`'s pixels, above the marked one (Layer via copy, a cut), or in place of `replace`. A
+   * `named` layer keeps `base` as it is unless another layer has that name.
+   */
+  const addLayerFrom = useCallback((canvas: HTMLCanvasElement, base: string, label: string, replace?: string, named = false): string | null => {
+    const was = replace ? layers.findIndex((l) => l.id === replace) : -1;
+    if (!open || (was < 0 && layers.length >= MAX_LAYERS)) return null;
+    const made: PaintLayer = { id: newId(), name: freshLayerName(layers.filter((l) => l.id !== replace).map((l) => l.name), base, named), canvas, opacity: 1, visible: true, locked: false, blend: 'source-over' };
+    if (was >= 0) {
+      changeLayers(label, layers.map((l, i) => (i === was ? made : l)), made.id);
+      return made.id;
+    }
     const at = Math.max(0, layers.findIndex((l) => l.id === current));
     changeLayers(label, [...layers.slice(0, at), made, ...layers.slice(at)], made.id);
+    return made.id;
   }, [open, layers, current, changeLayers]);
   const deleteLayer = useCallback((id: string) => {
     if (layers.length <= 1) return;
