@@ -14,6 +14,7 @@ pub mod formula;
 pub mod index;
 pub mod notes;
 pub mod photos;
+pub mod raw;
 pub mod sheets;
 pub mod skills;
 pub mod tasks;

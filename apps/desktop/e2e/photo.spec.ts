@@ -888,3 +888,23 @@ test('Compare shows the photo before its adjustments beside it after, split by a
   await expect(was).toBeHidden();
   await expect(shell().getByRole('button', { name: 'Compare before and after' })).toHaveAttribute('aria-pressed', 'false');
 });
+
+test("a camera's raw file shows the picture inside it, edits like any photo, and is never changed", async () => {
+  // A raw file with a 32 × 24 red JPEG inside, as cameras keep one.
+  const jpeg = Buffer.from('/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAA0JCgsKCA0LCgsODg0PEyAVExISEyccHhcgLikxMC4pLSwzOko+MzZGNywtQFdBRkxOUlNSMj5aYVpQYEpRUk//2wBDAQ4ODhMREyYVFSZPNS01T09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT0//wAARCAAYACADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDOooorzD6kKKKKACiiigAooooA/9k=', 'base64');
+  const raw = Buffer.concat([Buffer.from('II*\0 sensor data '), jpeg, Buffer.from(' more sensor data')]);
+  fs.writeFileSync(path.join(album(), 'DSC_0042.NEF'), raw);
+  await start();
+  await shell().keyboard.press('Escape');
+  const grid = shell().getByRole('list', { name: 'Photos in Lisbon' });
+  await grid.getByRole('button', { name: 'DSC_0042.NEF' }).click();
+  const shown = shell().getByRole('img', { name: 'The photo with edits' });
+  await expect.poll(() => shown.evaluate((c: HTMLCanvasElement) => (c.width > 1 ? [...c.getContext('2d')!.getImageData(c.width >> 1, c.height >> 1, 1, 1).data.slice(0, 3)] : []))).toEqual([expect.any(Number), expect.any(Number), expect.any(Number)]);
+  const [r, g] = await shown.evaluate((c: HTMLCanvasElement) => [...c.getContext('2d')!.getImageData(c.width >> 1, c.height >> 1, 1, 1).data.slice(0, 2)]);
+  expect(r).toBeGreaterThan(150); expect(g).toBeLessThan(110);
+  await shell().getByRole('tab', { name: 'Adjust', exact: true }).first().click();
+  await panel().getByRole('button', { name: 'Add adjustment' }).click();
+  await panel().getByRole('slider', { name: 'Exposure' }).fill('20');
+  await expect.poll(() => fs.existsSync(path.join(album(), 'DSC_0042.NEF.edits.json'))).toBe(true);
+  expect(fs.readFileSync(path.join(album(), 'DSC_0042.NEF'))).toEqual(raw);
+});
