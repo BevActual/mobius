@@ -1115,7 +1115,7 @@ test('Language tools: a language server the person adds for a file ending brings
   expect(JSON.parse(fs.readFileSync(path.join(userData, 'code-tools.json'), 'utf8'))).toEqual([]);
 });
 
-test('Extensions: snippets from an Open VSX extension complete in a file with no language server, and go when it is removed', async () => {
+test('Extensions: snippets and colours from an Open VSX extension, for a language Code does not know, gone when it is removed', async () => {
   fs.writeFileSync(path.join(project, 'deploy.lua'), 'print(1)\n');
   const registry = await startOpenVsx();
   try {
@@ -1131,7 +1131,7 @@ test('Extensions: snippets from an Open VSX extension complete in a file with no
     await found.getByRole('button', { name: 'Install Lua Pieces' }).click();
     await expect(found).toContainText('Installed');
     // What it brings now, and what waits for a later round.
-    await expect(tools.getByRole('list', { name: 'Installed extensions' })).toContainText('1 snippet for lua; 1 piece for later (colours by language)');
+    await expect(tools.getByRole('list', { name: 'Installed extensions' })).toContainText('1 snippet for lua; colours for lua');
     await shell().keyboard.press('Control+p');
     await shell().getByRole('combobox', { name: 'File to open' }).fill('deploy.lua');
     await shell().keyboard.press('Enter');
@@ -1144,9 +1144,13 @@ test('Extensions: snippets from an Open VSX extension complete in a file with no
     await expect(list).toContainText('lfn');
     await shell().keyboard.press('Enter');
     await expect(editor).toHaveValue('print(1)\nlocal function name()\n\t\nend');
+    // Its grammar colours Lua, which Code does not know itself.
+    await expect(shell().locator('.code-page .ed .tok-kw').filter({ hasText: /^local$/ })).toHaveCount(1);
+    await expect(shell().getByText('Lua', { exact: true })).toBeVisible();
     // Removed, it offers nothing more.
     await tools.getByRole('button', { name: 'Remove Lua Pieces' }).click();
     await expect(tools.getByRole('list', { name: 'Installed extensions' })).toHaveCount(0);
+    await expect(shell().locator('.code-page .ed .tok-kw')).toHaveCount(0);
     expect(JSON.parse(fs.readFileSync(path.join(userData, 'code-extensions', 'installed.json'), 'utf8'))).toEqual([]);
   } finally {
     await registry.close();

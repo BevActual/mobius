@@ -396,10 +396,11 @@ A code editor for projects in your workspace.
   and `${folder}`). Yours come before the built-in ones and are kept on this computer (`code-tools.json`). This is how
   Code takes what an editor's extension would bring, without running extension code.
 - **Extensions** (in Language tools) searches Open VSX, the open registry of VS Code extensions, and installs an
-  extension's snippets and the file types it names. Nothing else is taken from the package and none of its code runs.
-  Snippets join completions (type their prefix, or Ctrl+Space), also in files no language server knows. An
-  extension's colours by language are counted for a later round; its colour themes are not used, as Code keeps
-  Mobius's own themes. Kept on this computer (`code-extensions/`).
+  extension's snippets, its colours for languages (TextMate grammars) and the file types it names. Nothing else is
+  taken from the package and none of its code runs. Snippets join completions (type their prefix, or Ctrl+Space), also
+  in files no language server knows. A grammar colours its language in the editor, and the status line names the
+  language; Code's own engine reads the grammar, and a pattern it cannot read is left uncoloured rather than guessed.
+  Colour themes are not used, as Code keeps Mobius's own themes. Kept on this computer (`code-extensions/`).
 - **With no file open**, a start page shows the project, the files you opened lately, and Open a file, New file and
   Run tests.
 - **Shortcuts** live in tooltips and Help, not the status bar, and show as your computer writes them: Ctrl on Windows

@@ -1,5 +1,6 @@
 import { type MutableRefObject, type MouseEvent as ReactMouseEvent, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { IS_MAC, fileScore, findAll, findPattern, indentLines, langName, newLine, replacement, toggleComment, typePair, type FindOptions } from './code-edit';
+import { grammarLines, useGrammar } from './code-grammar';
 import { changeMarks, codeOutline, colourLines, lineDiff, type ChangeMark, type Lang } from './code-view';
 import {
   History, addCursorV, addNextMatch, applyChanges, foldRegions, foldsHiding, mapPos, matchBracket, replaceSpans, stickyScopes, visibleRows, colAt, copyLines, cursor, deleteBy, deleteLines, docOf, editEach, end, home, insertText, lineEnd, lineOf, lineStarts,
@@ -332,7 +333,9 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
   const lastRow = Math.max(0, Math.min(rows.length - 1, Math.ceil((view.top + view.height) / LINE) + OVERSCAN));
   const first = rows[firstRow] ?? 0;
   const last = rows[lastRow] ?? 0;
-  const tokens = useMemo(() => colourLines(lines.slice(0, last + 1), lang), [lines, last, lang]);
+  // An installed extension's grammar colours its language; Code's own colouring otherwise.
+  const grammar = useGrammar(path);
+  const tokens = useMemo(() => (grammar ? grammarLines(grammar.grammar, lines.slice(0, last + 1)) : colourLines(lines.slice(0, last + 1), lang)), [lines, last, lang, grammar]);
 
   const primary = state.sels[state.primary] ?? state.sels[0]!;
   const caretLine = lineOf(starts, primary.head);
@@ -1158,7 +1161,7 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
             ? <button type="button" className="code-status-btn code-status-missing" title={`${lsp.status.program ? `Install ${lsp.status.program} on this computer (or in this project), or add your own` : 'Add a language server'} for completions, problems and go to definition in ${lsp.status.language}. Opens Language tools.`} onClick={onShowTools}>No {lsp.status.language} server</button>
             : <span className="code-status-missing" title={lsp.status.program ? `Install ${lsp.status.program} on this computer (or in this project) for completions, problems and go to definition in ${lsp.status.language}.` : undefined}>No {lsp.status.language} server</span>
         )}
-        <span title={lsp?.status.kind === 'server' ? `Language smarts from ${lsp.status.server}` : undefined}>{langName(path)}</span>
+        <span title={lsp?.status.kind === 'server' ? `Language smarts from ${lsp.status.server}` : grammar ? `Colours from ${grammar.extension}` : undefined}>{langName(path) === 'Plain text' && grammar ? grammar.language.charAt(0).toUpperCase() + grammar.language.slice(1) : langName(path)}</span>
         <span>Spaces: {TAB}</span>
       </footer>
     </div>

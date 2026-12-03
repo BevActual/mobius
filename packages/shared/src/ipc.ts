@@ -346,6 +346,8 @@ export interface CodeOwnTool { kind: 'server' | 'debugger'; name: string; ending
 export interface CodeTools { servers: CodeToolRow[]; debuggers: CodeToolRow[]; own: CodeOwnTool[]; /** Extensions installed from Open VSX. */ extensions?: CodeExtension[] }
 /** An extension installed from Open VSX: only its snippets and file endings are taken; none of its code runs. */
 export interface CodeExtension { id: string; name: string; version: string; description: string; /** What Code takes from it, in a line. */ summary: string }
+/** A TextMate grammar from an installed extension, as its JSON file has it. */
+export interface CodeGrammar { scope: string; language: string; extension: string; grammar: unknown }
 /** An extension found on Open VSX. */
 export interface CodeExtensionFound { id: string; name: string; description: string; version: string | null; downloads: number; installed: boolean }
 /** A tool being added: endings as typed (".go .mod"), the command as typed, launch settings as JSON text. */
@@ -1375,6 +1377,8 @@ export interface MobiusBridge {
     /** Downloads an extension (`namespace.name`) and keeps its snippets; none of its code runs. */
     extInstall?(id: string): Promise<{ ok: true; id: string; name: string } | NotesFailure>;
     extRemove?(id: string): Promise<{ ok: true } | NotesFailure>;
+    /** The TextMate grammar an installed extension has for a file's language, or null. */
+    grammar?(path: string): Promise<CodeGrammar | null | NotesFailure>;
     /** Merges a branch into the current one; with conflicts the merge stays open (`conflicts` files) to settle. */
     merge?(project: string, branch: string): Promise<{ ok: true; conflicts: number } | NotesFailure>;
     /** Finishes the merge (or rebase, cherry-pick) once nothing is in conflict, or gives it up. */

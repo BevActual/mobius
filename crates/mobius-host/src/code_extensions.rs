@@ -47,11 +47,26 @@ pub struct Installed {
     /// Snippets by language id.
     #[serde(default)]
     pub snippets: HashMap<String, Vec<Snippet>>,
-    /// Pieces Code does not take yet, counted so the list can say so.
+    /// Grammars Code could not take (an old `.tmLanguage` plist, or one for no language), counted so the list can say so.
     #[serde(default)]
     pub grammars: usize,
     #[serde(default)]
     pub themes: usize,
+    /// Grammars that colour a language, each kept as a file of its own beside the list.
+    #[serde(default)]
+    pub grammar_list: Vec<GrammarEntry>,
+    /// The grammars' text, between reading the package and keeping it.
+    #[serde(skip)]
+    pub grammar_texts: Vec<(String, String)>,
+}
+
+/// A TextMate grammar for a language, kept in `<extension>/<file>`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GrammarEntry {
+    pub language: String,
+    pub scope_name: String,
+    pub file: String,
 }
 
 /// Language ids by file ending, for the languages Code knows (VS Code's ids, which snippets are written for).
@@ -242,6 +257,21 @@ pub fn read_vsix(bytes: &[u8], id: &str, name: &str, version: &str, description:
             snippets.entry(language).or_default().push(snippet);
         }
     }
+    // Grammars for a language, written as JSON (the old plist kind is counted, not read).
+    let (mut grammar_list, mut grammar_texts, mut unread) = (vec![], vec![], 0);
+    for entry in list("grammars") {
+        let (Some(language), Some(scope), Some(path)) = (entry.get("language").and_then(Value::as_str), entry.get("scopeName").and_then(Value::as_str), entry.get("path").and_then(Value::as_str)) else {
+            unread += 1;
+            continue;
+        };
+        let Some(text) = inside(path).filter(|p| p.to_ascii_lowercase().ends_with(".json")).and_then(|p| read(&p)).filter(|t| loose_json(t).is_ok()) else {
+            unread += 1;
+            continue;
+        };
+        let file = format!("grammar-{}.json", grammar_list.len() + 1);
+        grammar_list.push(GrammarEntry { language: language.to_owned(), scope_name: scope.to_owned(), file: file.clone() });
+        grammar_texts.push((file, text));
+    }
     let display = package.get("displayName").and_then(Value::as_str).filter(|d| !d.trim().is_empty() && !d.starts_with('%')).unwrap_or(name);
     Ok(Installed {
         id: id.to_owned(),
@@ -250,8 +280,10 @@ pub fn read_vsix(bytes: &[u8], id: &str, name: &str, version: &str, description:
         description: description.to_owned(),
         languages,
         snippets,
-        grammars: list("grammars").len(),
+        grammars: unread,
         themes: list("themes").len(),
+        grammar_list,
+        grammar_texts,
     })
 }
 
@@ -265,9 +297,14 @@ fn summary(e: &Installed) -> String {
         let what = if count == 1 { "1 snippet".to_owned() } else { format!("{count} snippets") };
         parts.push(if langs.is_empty() { what } else { format!("{what} for {}", langs.join(", ")) });
     }
+    let mut coloured: Vec<&str> = e.grammar_list.iter().map(|g| g.language.as_str()).collect();
+    coloured.dedup();
+    if !coloured.is_empty() {
+        parts.push(format!("colours for {}", coloured.join(", ")));
+    }
     let later = e.grammars;
     if later > 0 {
-        parts.push(format!("{} for later (colours by language)", if later == 1 { "1 piece".to_owned() } else { format!("{later} pieces") }));
+        parts.push(if later == 1 { "1 grammar Code cannot read".to_owned() } else { format!("{later} grammars Code cannot read") });
     }
     if parts.is_empty() {
         "Nothing Code can use yet".to_owned()
@@ -376,6 +413,14 @@ impl Extensions {
             installed.name = d.to_owned();
         }
         let mut list = self.list.lock().map_err(|_| "busy")?;
+        let folder = self.dir.join(&installed.id);
+        let _ = std::fs::remove_dir_all(&folder);
+        if !installed.grammar_texts.is_empty() {
+            std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+            for (file, text) in std::mem::take(&mut installed.grammar_texts) {
+                std::fs::write(folder.join(file), text).map_err(|e| e.to_string())?;
+            }
+        }
         list.retain(|e| e.id != installed.id);
         list.push(installed.clone());
         list.sort_by_key(|e| e.name.to_lowercase());
@@ -386,7 +431,21 @@ impl Extensions {
     pub fn remove(&self, id: &str) -> Result<(), String> {
         let mut list = self.list.lock().map_err(|_| "busy")?;
         list.retain(|e| e.id != id);
+        if split_id(id).is_some() {
+            let _ = std::fs::remove_dir_all(self.dir.join(id));
+        }
         self.save(&list)
+    }
+
+    /// The grammar that colours a file, if an installed extension has one for its language: `{ scope, grammar }`.
+    pub fn grammar_for(&self, file: &str) -> Value {
+        let list = self.list();
+        let Some(language) = self.language_of(&list, file) else { return Value::Null };
+        let Some((e, g)) = list.iter().find_map(|e| e.grammar_list.iter().find(|g| g.language == language).map(|g| (e, g))) else { return Value::Null };
+        match std::fs::read_to_string(self.dir.join(&e.id).join(&g.file)).ok().and_then(|t| loose_json(&t).ok()) {
+            Some(grammar) => json!({ "scope": g.scope_name, "language": language, "extension": e.name, "grammar": grammar }),
+            None => Value::Null,
+        }
     }
 
     fn save(&self, list: &[Installed]) -> Result<(), String> {
@@ -469,9 +528,11 @@ mod tests {
             w.start_file("extension/package.json", options).unwrap();
             w.write_all(br#"{ "name": "lua", "displayName": "Lua Pieces", "contributes": {
                 "languages": [{ "id": "lua", "extensions": [".lua", ".rockspec"] }],
-                "grammars": [{ "language": "lua", "path": "./syntaxes/lua.json" }],
+                "grammars": [{ "language": "lua", "scopeName": "source.lua", "path": "./syntaxes/lua.tmLanguage.json" }, { "language": "lua", "scopeName": "source.lua.old", "path": "./syntaxes/old.tmLanguage" }],
                 "snippets": [{ "language": "lua", "path": "./snippets/lua.json" }, { "language": "lua", "path": "../outside.json" }], // the last is refused
             } }"#).unwrap();
+            w.start_file("extension/syntaxes/lua.tmLanguage.json", options).unwrap();
+            w.write_all(br#"{ "scopeName": "source.lua", "patterns": [{ "match": "--.*$", "name": "comment.line.lua" }] }"#).unwrap();
             w.start_file("extension/snippets/lua.json", options).unwrap();
             w.write_all(br#"{ "Local function": { "prefix": "lfn", "body": ["local function ${1:name}()", "\t$0", "end"], "description": "A local function" } }"#).unwrap();
             w.finish().unwrap();
@@ -520,7 +581,11 @@ mod tests {
         assert!(ext.install("../etc").is_err());
         let installed = ext.install("acme.lua").unwrap();
         assert_eq!((installed.name.as_str(), installed.grammars), ("Lua Pieces", 1));
-        assert_eq!(ext.overview()[0]["summary"], "1 snippet for lua; 1 piece for later (colours by language)");
+        assert_eq!(ext.overview()[0]["summary"], "1 snippet for lua; colours for lua; 1 grammar Code cannot read");
+        // The grammar is kept beside the list and found for the language's files.
+        let grammar = ext.grammar_for("deploy.lua");
+        assert_eq!((grammar["scope"].as_str(), grammar["grammar"]["patterns"][0]["name"].as_str()), (Some("source.lua"), Some("comment.line.lua")));
+        assert!(ext.grammar_for("main.py").is_null());
         // The language's own ending, and one only the extension claims.
         for file in ["a.lua", "b.rockspec"] {
             let items = ext.completions(file);
@@ -535,6 +600,7 @@ mod tests {
         assert!(again.has_snippets("x.lua"));
         assert_eq!(again.search("lua").unwrap()[0]["installed"], true);
         again.remove("acme.lua").unwrap();
+        assert!(!dir.path().join("code-extensions").join("acme.lua").exists());
         assert!(Extensions::with_registry(dir.path().join("code-extensions"), &base).list().is_empty());
     }
 }

@@ -20,6 +20,7 @@ import { testArgs, testKey, type TestMark } from './code-run';
 import { fixPrompt, reviewRequest } from './code-mobius';
 import { START_BRANCH_EVENT, takeBranchName } from './code-branch';
 import { relativeTime } from './relative-time';
+import { EXTENSIONS_CHANGED } from './code-grammar';
 import { isNotesFailure, type CodeTools, type CodeToolDraft, type CodeExtension, type CodeExtensionFound, type CodeDebugScope, type CodeDebugVariable, type CodeSearchQuery, type CodeSearchResult, type CodeBranch, type CodeCommit, type CodeProblem, type ContextItem } from '@mobius/shared';
 import { ReviewActions, TurnRunningContext, WhyThis } from './ReviewBar';
 import { SideNew, type Start } from './SideNew';
@@ -1489,17 +1490,19 @@ function ExtensionsSection({ installed, onChanged }: { installed: CodeExtension[
     setBusy(null);
     if (!done || isNotesFailure(done)) { setProblem(done?.message ?? 'That extension was not installed.'); return; }
     setFound((f) => f?.map((x) => (x.id === id ? { ...x, installed: true } : x)) ?? null);
+    window.dispatchEvent(new Event(EXTENSIONS_CHANGED));
     await onChanged();
   };
   const remove = async (id: string) => {
     await window.mobius.code?.extRemove?.(id).catch(() => null);
     setFound((f) => f?.map((x) => (x.id === id ? { ...x, installed: false } : x)) ?? null);
+    window.dispatchEvent(new Event(EXTENSIONS_CHANGED));
     await onChanged();
   };
   return (
     <>
       <h3 className="code-debug-title">Extensions</h3>
-      <p className="code-debug-note">From Open VSX. Code takes an extension&apos;s snippets and the file types it names; none of its code runs. Colours by language come later; Code keeps Mobius&apos;s own themes.</p>
+      <p className="code-debug-note">From Open VSX. Code takes an extension&apos;s snippets, its colours for languages and the file types it names; none of its code runs. Code keeps Mobius&apos;s own themes.</p>
       {installed.length > 0 && (
         <ul className="code-debug-list" aria-label="Installed extensions">
           {installed.map((x) => (
