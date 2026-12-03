@@ -786,3 +786,32 @@ test('Color grading: a wheel for shadows, midtones and highlights, by keys or by
   expect(grade()?.shadows).toEqual({ h: 15, s: 15 });
   expect(fs.readFileSync(path.join(album(), 'coastline.png'))).toEqual(PNG);
 });
+
+test("Make a copy: a second version of the photo with edits of its own, beside it, taking the photo's edits to start", async () => {
+  fs.writeFileSync(editsFile(), JSON.stringify(WARM));
+  await start();
+  const copy1 = path.join(album(), 'coastline.png~1.edits.json');
+  // Ctrl+' on the open photo, as Lightroom's Create Virtual Copy: the copy opens, starting with the photo's edits.
+  await shell().getByRole('img', { name: 'The photo with edits' }).click();
+  await shell().keyboard.press("Control+'");
+  await expect.poll(() => fs.existsSync(copy1)).toBe(true);
+  expect(JSON.parse(fs.readFileSync(copy1, 'utf8')).adjustments[0].warmth).toBe(40);
+  await expect(shell().getByText(/2 of 2 · Copy 1/)).toBeVisible();
+  // Its edits change alone: Revert on the copy leaves the photo's.
+  await shell().getByRole('button', { name: 'Revert' }).click();
+  await expect.poll(() => JSON.parse(fs.readFileSync(copy1, 'utf8')).adjustments.length).toBe(0);
+  expect(JSON.parse(fs.readFileSync(editsFile(), 'utf8')).adjustments[0].warmth).toBe(40);
+  expect(fs.readdirSync(album()).filter((f) => f.endsWith('.png'))).toEqual(['coastline.png']);
+
+  // In the album it sits beside the photo, marked; it keeps the photo's name, so it is not renamed or moved alone.
+  await shell().keyboard.press('Escape');
+  const grid = shell().getByRole('list', { name: 'Photos in Lisbon' });
+  await expect(grid.getByRole('button', { name: 'coastline.png (copy 1)' })).toContainText('Copy 1');
+  await grid.getByRole('button', { name: 'coastline.png (copy 1)' }).click({ button: 'right' });
+  await expect(shell().getByRole('menuitem', { name: 'Rename' })).toBeDisabled();
+  await expect(shell().getByRole('menuitem', { name: /Move to/ })).toHaveCount(0);
+  // A copy of a copy is the photo's next copy.
+  await shell().getByRole('menuitem', { name: 'Make a copy' }).click();
+  await expect.poll(() => fs.existsSync(path.join(album(), 'coastline.png~2.edits.json'))).toBe(true);
+  await expect(shell().getByText(/3 of 3 · Copy 2/)).toBeVisible();
+});

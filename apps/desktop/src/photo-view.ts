@@ -236,3 +236,8 @@ export function exportWords(s: ExportSettings): string {
   const f = EXPORT_FORMATS.find((x) => x.value === s.format)!;
   return [f.label, EXPORT_SIZES.find((x) => x.value === s.size)?.label.replace(/ \(.*\)$/, '') ?? 'Full size', ...(s.format === 'png' ? [] : [`quality ${s.quality}`])].join(', ');
 }
+
+/** A photo's name as shown, from its path: a copy (`album/photo.jpg~1`) is "photo.jpg (copy 1)". */
+export function photoName(path: string): string {
+  return path.slice(path.indexOf('/') + 1).replace(/~(\d+)$/, ' (copy $1)');
+}

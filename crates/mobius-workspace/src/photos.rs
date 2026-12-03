@@ -1,6 +1,8 @@
 //! Photos: albums are folders in `<workspace>/photos`, photos are the image files in them, untouched. Edits are kept
 //! beside each photo as `<photo>.edits.json` (adjustments, each to an area of the picture), so the agent changes them
 //! with the ordinary file tools and every change can be put back; Export writes a new file next to the photo.
+//! A copy of a photo (Lightroom's virtual copy) is a second set of edits for the same picture, `<photo>~1.edits.json`,
+//! listed as `album/<photo>~1`: no pixels are copied.
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
@@ -33,10 +35,21 @@ fn media_type(name: &str) -> Option<&'static str> {
     })
 }
 
-/// `album/photo.jpg`: one safe folder name and one safe image file name.
+/// `album/photo.jpg`: one safe folder name and one safe image file name; `album/photo.jpg~2` is that photo's copy 2.
 fn photo_ok(path: &str) -> Option<(&str, &str)> {
     let (album, file) = path.split_once('/')?;
-    (album == file_name_for(album) && !album.starts_with('.') && file == file_name_for(file) && !file.contains('/') && media_type(file).is_some()).then_some((album, file))
+    (album == file_name_for(album) && !album.starts_with('.') && file == file_name_for(file) && !file.contains('/') && media_type(split_copy(file).0).is_some()).then_some((album, file))
+}
+
+/// The most copies one photo may have.
+const MAX_COPIES: u32 = 99;
+
+/// `photo.jpg~2` is copy 2 of `photo.jpg`; any other name is itself, with no copy.
+pub fn split_copy(file: &str) -> (&str, Option<u32>) {
+    match file.rsplit_once('~') {
+        Some((base, n)) if (1..=2).contains(&n.len()) && n.bytes().all(|b| b.is_ascii_digit()) && !n.starts_with('0') && media_type(base).is_some() => (base, n.parse().ok()),
+        _ => (file, None),
+    }
 }
 
 /// Pictures made for an album's photos rather than kept as photos (generative fill), in a folder the album hides.
@@ -109,7 +122,7 @@ pub fn tool_descriptions() -> Vec<Value> {
     let mut tool = json!({ "name": "photos.edit", "description": "Give many photos in the Photo app the same look in one call: one adjustment (a named set of amounts) added to each photo's edits, or put in place of the adjustment of the same name it already has. The photos themselves are never changed; each photo's edits are kept beside it and can be put back. Name an album to edit all its photos, or list the photos.", "capability": "files.write",
         "input_schema": { "type": "object", "properties": {
             "album": { "type": "string", "description": "An album: every photo in it." },
-            "photos": { "type": "array", "items": { "type": "string" }, "description": "Photos as Album/photo.jpg (or file names in `album`)." },
+            "photos": { "type": "array", "items": { "type": "string" }, "description": "Photos as Album/photo.jpg (or file names in `album`); Album/photo.jpg~1 is the photo's copy 1, a second version with edits of its own." },
             "adjustment": { "type": "object", "description": "The look, each amount from -100 to 100 (0 changes nothing).", "properties": {
                 "name": { "type": "string", "description": "A short name for it, such as Warm evening." },
                 "amounts": "see below",
@@ -288,6 +301,29 @@ fn marks_of(text: Option<&str>) -> (bool, u64, Option<&'static str>, Vec<String>
 }
 
 /// The names of the people in a photo (faces named in Photo's People), each once whatever its case.
+/// A photo as the album lists it: its marks and people read from its edits (`edits`, the file's text).
+fn listed(path: &str, name: &str, modified: u64, taken: Option<&str>, edits: Option<&str>) -> Value {
+    let (edited, rating, flag, keywords) = marks_of(edits);
+    let people = edits.and_then(|t| serde_json::from_str::<Value>(t).ok()).map(|raw| people_of(&raw)).unwrap_or_default();
+    let mut photo = json!({ "path": path, "name": name, "modified": modified, "edited": edited });
+    if let Some(taken) = taken {
+        photo["taken"] = json!(taken);
+    }
+    if rating > 0 {
+        photo["rating"] = json!(rating);
+    }
+    if let Some(flag) = flag {
+        photo["flag"] = json!(flag);
+    }
+    if !keywords.is_empty() {
+        photo["keywords"] = json!(keywords);
+    }
+    if !people.is_empty() {
+        photo["people"] = json!(people);
+    }
+    photo
+}
+
 fn people_of(raw: &Value) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for face in raw.get("people").and_then(Value::as_array).into_iter().flatten().take(100) {
@@ -384,11 +420,26 @@ impl Photos {
         if fs::symlink_metadata(&dir).is_ok_and(|m| m.file_type().is_symlink()) {
             return Err("that album is a link, which Photo does not follow".into());
         }
-        let file = self.root.join(path);
+        // A copy shows its photo's picture.
+        let file = match photo_ok(path) {
+            Some((album, name)) => {
+                let (base, copy) = split_copy(name);
+                if copy.is_some() && !self.edits_of(path).is_file() {
+                    return Err("that copy is not there".into());
+                }
+                self.root.join(album).join(base)
+            }
+            None => self.root.join(path),
+        };
         if fs::symlink_metadata(&file).is_ok_and(|m| m.file_type().is_symlink()) {
             return Err("that photo is a link, which Photo does not follow".into());
         }
         Ok(file)
+    }
+
+    /// Where photo `path`'s edits are kept (a copy's are its own).
+    fn edits_of(&self, path: &str) -> PathBuf {
+        PathBuf::from(format!("{}{EDITS_SUFFIX}", self.root.join(path).display()))
     }
 
     /// Every album with its photos, albums by name, photos by name.
@@ -406,38 +457,60 @@ impl Photos {
             let mut photos: Vec<Value> = Vec::new();
             let mut files: Vec<_> = fs::read_dir(dir.path()).map_err(|e| e.to_string())?.flatten().filter(|e| e.file_type().is_ok_and(|t| t.is_file())).collect();
             files.sort_by_key(|e| e.file_name().to_string_lossy().to_lowercase());
-            for f in files {
+            // Each photo's copies, by number: their edits files are all there is of them.
+            let mut copies: std::collections::HashMap<String, Vec<u32>> = Default::default();
+            for f in &files {
+                let name = f.file_name().to_string_lossy().into_owned();
+                if let Some((base, Some(n))) = name.strip_suffix(EDITS_SUFFIX).map(split_copy) {
+                    copies.entry(base.to_owned()).or_default().push(n);
+                }
+            }
+            for f in &files {
                 let name = f.file_name().to_string_lossy().into_owned();
                 let path = format!("{album}/{name}");
-                if photo_ok(&path).is_none() || count >= MAX_PHOTOS {
+                if photo_ok(&path).is_none() || split_copy(&name).1.is_some() || count >= MAX_PHOTOS {
                     continue;
                 }
-                count += 1;
-                let edits = fs::read_to_string(dir.path().join(format!("{name}{EDITS_SUFFIX}"))).ok();
-                let (edited, rating, flag, keywords) = marks_of(edits.as_deref());
-                let people = edits.as_deref().and_then(|t| serde_json::from_str::<Value>(t).ok()).map(|raw| people_of(&raw)).unwrap_or_default();
                 let modified = modified_ms(&f.path());
-                let mut photo = json!({ "path": path, "name": name, "modified": modified, "edited": edited });
-                if let Some(taken) = self.taken_at(&f.path(), modified) {
-                    photo["taken"] = json!(taken);
+                let taken = self.taken_at(&f.path(), modified);
+                let mut numbers = copies.remove(&name).unwrap_or_default();
+                numbers.sort_unstable();
+                for n in std::iter::once(None).chain(numbers.into_iter().map(Some)) {
+                    if count >= MAX_PHOTOS {
+                        break;
+                    }
+                    count += 1;
+                    let (path, shown) = match n {
+                        Some(n) => (format!("{path}~{n}"), format!("{name} (copy {n})")),
+                        None => (path.clone(), name.clone()),
+                    };
+                    let edits = fs::read_to_string(self.edits_of(&path)).ok();
+                    let mut photo = listed(&path, &shown, modified, taken.as_deref(), edits.as_deref());
+                    if let Some(n) = n {
+                        photo["copy"] = json!(n);
+                    }
+                    photos.push(photo);
                 }
-                if rating > 0 {
-                    photo["rating"] = json!(rating);
-                }
-                if let Some(flag) = flag {
-                    photo["flag"] = json!(flag);
-                }
-                if !keywords.is_empty() {
-                    photo["keywords"] = json!(keywords);
-                }
-                if !people.is_empty() {
-                    photo["people"] = json!(people);
-                }
-                photos.push(photo);
             }
             out.push(json!({ "name": album, "photos": photos }));
         }
         Ok(Value::Array(out))
+    }
+
+    /// Makes a copy of photo `path` (Lightroom's virtual copy): the same picture with edits of its own, starting as
+    /// the photo's are now. Nothing of the picture is copied.
+    pub fn duplicate(&self, path: &str) -> Res<Value> {
+        let (album, name) = photo_ok(path).ok_or("that is not a photo")?;
+        if !self.photo(path)?.is_file() {
+            return Err("that photo is not there".into());
+        }
+        let dir = self.album_dir(album)?;
+        let base = split_copy(name).0;
+        let n = (1..=MAX_COPIES).find(|n| !dir.join(format!("{base}~{n}{EDITS_SUFFIX}")).exists()).ok_or("that photo has as many copies as it can")?;
+        let copy = format!("{album}/{base}~{n}");
+        let text = fs::read_to_string(self.edits_of(path)).unwrap_or_else(|_| "{\n  \"version\": 1,\n  \"adjustments\": []\n}\n".to_owned());
+        fs::write(self.edits_of(&copy), text).map_err(|e| e.to_string())?;
+        Ok(json!({ "path": copy }))
     }
 
     pub fn create_album(&self, name: &str) -> Res<Value> {
@@ -462,8 +535,8 @@ impl Photos {
         }
         let bytes = fs::read(&file).map_err(|e| e.to_string())?;
         let info = camera_info(&mut std::io::Cursor::new(&bytes));
-        let kind = media_type(path).unwrap_or("image/jpeg");
-        let edits_file = PathBuf::from(format!("{}{EDITS_SUFFIX}", file.display()));
+        let kind = media_type(split_copy(path).0).unwrap_or("image/jpeg");
+        let edits_file = self.edits_of(path);
         let edits = fs::read_to_string(&edits_file).ok();
         Ok(json!({ "path": path, "dataUrl": format!("data:{kind};base64,{}", base64_encode(&bytes)), "edits": edits, "modified": modified_ms(&file), "editsModified": if edits.is_some() { json!(modified_ms(&edits_file)) } else { Value::Null }, "info": info }))
     }
@@ -488,7 +561,7 @@ impl Photos {
         if !file.is_file() {
             return Err("that photo is not there".into());
         }
-        let edits = PathBuf::from(format!("{}{EDITS_SUFFIX}", file.display()));
+        let edits = self.edits_of(path);
         let now = edits.is_file().then(|| modified_ms(&edits));
         if base != now {
             return Err("changed elsewhere".into());
@@ -534,7 +607,7 @@ impl Photos {
             if !file.is_file() {
                 return Err(format!("{path} is not there"));
             }
-            files.push((path, PathBuf::from(format!("{}{EDITS_SUFFIX}", file.display()))));
+            files.push((path, self.edits_of(path)));
         }
         for (_, edits) in &files {
             let text = with_adjustment(fs::read_to_string(edits).ok().as_deref(), adjustment)?;
@@ -612,12 +685,16 @@ impl Photos {
     pub fn export(&self, path: &str, base64: &str, ext: Option<&str>) -> Res<Value> {
         let (album, file) = photo_ok(path).ok_or("that is not a photo")?;
         self.photo(path)?;
+        let (base, copy) = split_copy(file);
         let ext = match ext.unwrap_or("jpg") {
             e @ ("jpg" | "png" | "webp") => e,
             _ => return Err("a picture is exported as jpg, png or webp".into()),
         };
-        let stem = file.rsplit_once('.').map_or(file, |s| s.0);
-        let name = format!("{stem} edited.{ext}");
+        let stem = base.rsplit_once('.').map_or(base, |s| s.0);
+        let name = match copy {
+            Some(n) => format!("{stem} copy {n} edited.{ext}"),
+            None => format!("{stem} edited.{ext}"),
+        };
         let made = self.add(album, &name, base64)?;
         Ok(made)
     }
@@ -638,14 +715,31 @@ fn free_name(dir: &Path, name: &str) -> String {
     chosen
 }
 
-/// Moves a photo and its edits (when it has them) to `to`.
+/// Moves a photo and its edits (when it has them) to `to`, with its copies.
 fn move_with_edits(from: &Path, to: &Path) -> Res<()> {
     fs::rename(from, to).map_err(|e| e.to_string())?;
     let edits = PathBuf::from(format!("{}{EDITS_SUFFIX}", from.display()));
     if edits.is_file() {
         fs::rename(&edits, format!("{}{EDITS_SUFFIX}", to.display())).map_err(|e| e.to_string())?;
     }
+    let (Some(dir), Some(old)) = (from.parent(), from.file_name().map(|n| n.to_string_lossy().into_owned())) else { return Ok(()) };
+    for f in fs::read_dir(dir).map_err(|e| e.to_string())?.flatten() {
+        let name = f.file_name().to_string_lossy().into_owned();
+        if let Some((base, Some(n))) = name.strip_suffix(EDITS_SUFFIX).map(split_copy) {
+            if base == old {
+                fs::rename(f.path(), format!("{}~{n}{EDITS_SUFFIX}", to.display())).map_err(|e| e.to_string())?;
+            }
+        }
+    }
     Ok(())
+}
+
+/// Refuses a copy where only a photo will do (renaming and moving: a copy goes with its photo).
+fn not_a_copy(name: &str, doing: &str) -> Res<()> {
+    match split_copy(name).1 {
+        Some(_) => Err(format!("a copy keeps its photo's name and album: {doing} the photo and its copies go with it")),
+        None => Ok(()),
+    }
 }
 
 impl Photos {
@@ -668,6 +762,7 @@ impl Photos {
     /// Renames a photo in its album, keeping its kind of file and its edits.
     pub fn rename(&self, path: &str, name: &str) -> Res<Value> {
         let (album, old) = photo_ok(path).ok_or("that is not a photo")?;
+        not_a_copy(old, "rename")?;
         let file = self.photo(path)?;
         if !file.is_file() {
             return Err("that photo is not there".into());
@@ -692,6 +787,7 @@ impl Photos {
     /// Moves a photo, with its edits, into another album.
     pub fn move_to(&self, path: &str, album: &str) -> Res<Value> {
         let (from, name) = photo_ok(path).ok_or("that is not a photo")?;
+        not_a_copy(name, "move")?;
         let file = self.photo(path)?;
         if !file.is_file() {
             return Err("that photo is not there".into());
@@ -714,6 +810,17 @@ impl Photos {
         }
         let dir = self.root.join(DELETED).join(album);
         fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        // A copy waits there as a photo of its own (its picture and its edits), and comes back as one.
+        if let (base, Some(n)) = split_copy(name) {
+            let (stem, ext) = base.rsplit_once('.').unwrap_or((base, "jpg"));
+            let chosen = free_name(&dir, &format!("{stem} copy {n}.{ext}"));
+            fs::copy(&file, dir.join(&chosen)).map_err(|e| e.to_string())?;
+            if let Err(e) = fs::rename(self.edits_of(path), dir.join(format!("{chosen}{EDITS_SUFFIX}"))) {
+                let _ = fs::remove_file(dir.join(&chosen));
+                return Err(e.to_string());
+            }
+            return Ok(json!({ "path": path, "deleted": format!("{album}/{chosen}") }));
+        }
         let chosen = free_name(&dir, name);
         move_with_edits(&file, &dir.join(&chosen))?;
         Ok(json!({ "path": path, "deleted": format!("{album}/{chosen}") }))
@@ -849,8 +956,9 @@ impl Photos {
             if name == LAYERS && f.file_type().is_ok_and(|t| t.is_dir()) {
                 continue;
             }
-            let is_photo = f.file_type().is_ok_and(|t| t.is_file()) && photo_ok(&format!("{album}/{name}")).is_some();
-            let is_edits = name.strip_suffix(EDITS_SUFFIX).is_some_and(|p| dir.join(p).is_file() && photo_ok(&format!("{album}/{p}")).is_some());
+            let is_photo = f.file_type().is_ok_and(|t| t.is_file()) && split_copy(&name).1.is_none() && photo_ok(&format!("{album}/{name}")).is_some();
+            // A photo's edits, or a copy's: they go with the photo.
+            let is_edits = name.strip_suffix(EDITS_SUFFIX).map(|p| split_copy(p).0).is_some_and(|p| dir.join(p).is_file() && photo_ok(&format!("{album}/{p}")).is_some());
             if is_photo {
                 photos.push(name);
             } else if !is_edits {
@@ -1175,5 +1283,54 @@ mod tests {
         assert_eq!(photos.deleted().unwrap().as_array().unwrap().len(), 1);
         photos.empty_deleted().unwrap();
         assert_eq!(photos.deleted().unwrap().as_array().unwrap().len(), 0);
+    }
+
+    #[test]
+    fn a_copy_is_the_same_picture_with_edits_of_its_own() {
+        let dir = tempfile::tempdir().unwrap();
+        let photos = Photos::new(dir.path());
+        photos.create_album("Lisbon").unwrap();
+        photos.create_album("Porto").unwrap();
+        let png = base64_encode(b"\x89PNG fake");
+        photos.add("Lisbon", "coast.png", &png).unwrap();
+        photos.save_edits("Lisbon/coast.png", r#"{"version":1,"rating":3,"adjustments":[{"id":"a1","warmth":10}]}"#, None).unwrap();
+
+        assert_eq!(photos.duplicate("Lisbon/coast.png").unwrap()["path"], "Lisbon/coast.png~1");
+        assert_eq!(photos.duplicate("Lisbon/coast.png~1").unwrap()["path"], "Lisbon/coast.png~2", "a copy of a copy is the photo's next");
+        let copy = photos.read("Lisbon/coast.png~1").unwrap();
+        assert_eq!(copy["dataUrl"], photos.read("Lisbon/coast.png").unwrap()["dataUrl"]);
+        assert!(copy["edits"].as_str().unwrap().contains("warmth"), "it starts with the photo's edits");
+        photos.save_edits("Lisbon/coast.png~1", r#"{"version":1,"adjustments":[]}"#, copy["editsModified"].as_u64()).unwrap();
+        assert!(photos.read("Lisbon/coast.png").unwrap()["edits"].as_str().unwrap().contains("warmth"), "the photo keeps its own");
+        let listed: Vec<Value> = photos.albums().unwrap()[0]["photos"].as_array().unwrap().clone();
+        assert_eq!(listed.iter().map(|p| p["path"].as_str().unwrap()).collect::<Vec<_>>(), ["Lisbon/coast.png", "Lisbon/coast.png~1", "Lisbon/coast.png~2"]);
+        assert_eq!(listed[1]["name"], "coast.png (copy 1)");
+        assert_eq!(listed[1]["copy"], 1);
+        assert_eq!(listed[1]["edited"], false);
+        assert_eq!(listed[2]["rating"], 3);
+        assert!(photos.read("Lisbon/coast.png~3").is_err(), "a copy not made is not there");
+        assert!(photos.save_edits("Lisbon/coast.png~3", "{}", None).is_err());
+        assert!(photos.rename("Lisbon/coast.png~1", "x").is_err());
+        assert!(photos.move_to("Lisbon/coast.png~1", "Porto").is_err());
+        assert_eq!(photos.export("Lisbon/coast.png~2", &base64_encode(b"jpeg"), None).unwrap()["path"], "Lisbon/coast copy 2 edited.jpg");
+
+        // The photo's copies go with it.
+        assert_eq!(photos.rename("Lisbon/coast.png", "Shore").unwrap()["path"], "Lisbon/Shore.png");
+        assert_eq!(photos.move_to("Lisbon/Shore.png", "Porto").unwrap()["path"], "Porto/Shore.png");
+        assert!(photos.read("Porto/Shore.png~2").unwrap()["edits"].as_str().unwrap().contains("warmth"));
+
+        // A copy deleted waits as a photo of its own; the photo deleted takes its copies.
+        assert_eq!(photos.delete("Porto/Shore.png~1").unwrap()["deleted"], "Porto/Shore copy 1.png");
+        assert!(photos.read("Porto/Shore.png~1").is_err());
+        assert_eq!(photos.recover("Porto/Shore copy 1.png").unwrap()["path"], "Porto/Shore copy 1.png");
+        photos.delete("Porto/Shore.png").unwrap();
+        assert_eq!(photos.deleted().unwrap().as_array().unwrap().len(), 2, "the photo and its copy 2");
+        assert_eq!(photos.recover("Porto/Shore.png").unwrap()["path"], "Porto/Shore.png");
+        assert!(photos.read("Porto/Shore.png~2").is_ok());
+        assert_eq!(photos.delete_album("Porto").unwrap()["deleted"], 2, "a copy's edits never keep an album");
+
+        // A file named like a copy is not a photo.
+        std::fs::write(dir.path().join("photos/Lisbon/odd.png~1"), "x").unwrap();
+        assert!(photos.albums().unwrap()[0]["photos"].as_array().unwrap().iter().all(|p| !p["path"].as_str().unwrap().contains("odd")));
     }
 }

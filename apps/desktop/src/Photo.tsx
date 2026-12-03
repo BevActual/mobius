@@ -11,13 +11,13 @@ import {
   MAX_KEYWORDS, MAX_NAME, cleanName, mergeFaces, namesIn, type Face, typedKeywords, withMarks, COPY_PARTS, copyEdits, copiedWords, type CopiedEdits, type CopyPart,
   type Adjustment, type AreaKind, type Stroke, BLENDS, BLEND_NAMES, MAX_IMAGES, newPlaced, placeableFile, placedSize, type Blend, type Placed, BANDS, BAND_NAMES, withBand, type Band, CHANNELS, CHANNEL_NAMES, MAX_CURVE_POINTS, curveAt, straightCurve, withCurve, ZONES, ZONE_NAMES, type Zone, type ZoneTint, type Channel, type CurvePoints, MAX_POINTS, MAX_STROKES, brushMask, gridMask, isFound, toGrid, skyMask, base64ToBytes, type MaskGrid, FILL_MAX, fillFileName, fillLayer, fillMasks, keepMasked, type FilterId, type Geometry, type PhotoEdits, type Spot,
 } from './photo-edit';
-import { EXPORT_FORMATS, EXPORT_SIZES, exportMax, exportWords, readExportSettings, type ExportSettings, SHOWING, SORTS, monthOf, settingsLine, takenDay, takenWords, hasKeyword, keywordsIn, markKey, shows, type Showing, ASPECTS, GRID_SIZES, HANDLES, aspectRatio, dragCrop, fitAspect, flippedCrop, groupChanged, resetGroup, stepTo, turnedCrop, zoomStep, type AspectId, type Handle } from './photo-view';
+import { photoName, EXPORT_FORMATS, EXPORT_SIZES, exportMax, exportWords, readExportSettings, type ExportSettings, SHOWING, SORTS, monthOf, settingsLine, takenDay, takenWords, hasKeyword, keywordsIn, markKey, shows, type Showing, ASPECTS, GRID_SIZES, HANDLES, aspectRatio, dragCrop, fitAspect, flippedCrop, groupChanged, resetGroup, stepTo, turnedCrop, zoomStep, type AspectId, type Handle } from './photo-view';
 import { ALL_PHOTOS, RECENTLY_DELETED, type PhotosState } from './usePhotos';
 import type { CameraInfo } from '@mobius/shared';
 import { ReviewActions, WhyThis } from './ReviewBar';
 import { useTurnFileChanged } from './liveMarks';
 import { onCommand } from './commands';
-import { AppSidebar, BeforeAfter, Button, Checkbox, HoldButton, Menu, PanelLayout, Popover, PopoverTitle, TextField, PanelTab, Select, SidebarSearch, SidebarSection, Slider as UiSlider, ToolbarControls, ToolbarItem, useHold, useShowPanelTab, type PanelSpec } from './ui';
+import { AppMenu, AppSidebar, BeforeAfter, Button, Checkbox, HoldButton, Menu, PanelLayout, Popover, PopoverTitle, TextField, PanelTab, Select, SidebarSearch, SidebarSection, Slider as UiSlider, ToolbarControls, ToolbarItem, useHold, useShowPanelTab, type PanelSpec } from './ui';
 
 import './photo.css';
 
@@ -534,7 +534,7 @@ function PhotoGrid({ photos, onDrop, changed }: { photos: PhotosState; onDrop: (
   const picker = useRef<HTMLInputElement>(null);
   const [zoom, setZoomState] = useState(() => { try { return zoomStep(Number(window.localStorage.getItem(ZOOM_KEY) ?? 2), 0); } catch { return 2; } });
   const setZoom = (z: number) => { setZoomState(z); try { window.localStorage.setItem(ZOOM_KEY, String(z)); } catch { /* Not kept. */ } };
-  const [menu, setMenu] = useState<{ path: string; name: string; modified: number; x: number; y: number } | null>(null);
+  const [menu, setMenu] = useState<{ path: string; name: string; modified: number; copy?: number; x: number; y: number } | null>(null);
   /** Copies a photo's edits from its file, the parts last chosen (Copy edits in the photo's toolbar chooses them). */
   const copyFrom = async (path: string) => {
     const got = await photos.read(path)?.catch(() => null);
@@ -580,7 +580,9 @@ function PhotoGrid({ photos, onDrop, changed }: { photos: PhotosState; onDrop: (
     const here = list[at];
     if (here && bin && e.key === 'Enter') { e.preventDefault(); void photos.recoverPhoto(here.path); return; }
     if (here && !bin && (e.key === 'Delete' || (e.key === 'Backspace' && (e.metaKey || e.ctrlKey)))) { e.preventDefault(); void photos.deletePhoto(here.path).then(() => tiles[Math.min(at, tiles.length - 2)]?.focus()); return; }
-    if (here && !bin && e.key === 'F2') { e.preventDefault(); setRenaming(here.path); return; }
+    if (here && !bin && e.key === 'F2') { e.preventDefault(); if (!here.copy) setRenaming(here.path); return; }
+    // Make a copy, as Lightroom Classic's Create Virtual Copy (Ctrl+').
+    if (here && !bin && (e.ctrlKey || e.metaKey) && e.key === "'") { e.preventDefault(); void photos.duplicatePhoto(here.path); return; }
     if (here && !bin && (e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'c') { e.preventDefault(); void copyFrom(here.path); return; }
     if (here && !bin && (e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'v') { e.preventDefault(); if (photos.copied) void photos.paste(here.path, photos.copied); return; }
     const marks = here && !bin && !e.ctrlKey && !e.metaKey && !e.altKey ? markKey(e.key) : null;
@@ -682,6 +684,7 @@ function PhotoGrid({ photos, onDrop, changed }: { photos: PhotosState; onDrop: (
                 >
                   {src ? <img src={src} alt="" draggable={false} /> : <span className="photo-tile-wait" />}
                   {p.edited && <span className="photo-tile-badge glass-clear" title="Edited"><Icon d="M4 10.5l3.5 3.5L16 5.5" /></span>}
+                  {p.copy && <span className="photo-tile-copy glass-clear" title={`Copy ${p.copy} of ${p.name.replace(/ \(copy \d+\)$/, '')}: the same picture with edits of its own`}>Copy {p.copy}</span>}
                   {!bin && (p.rating || p.flag) && (
                     <span className="photo-tile-marks glass-clear" data-flag={p.flag} aria-label={markLabel(p)}>
                       {p.flag === 'pick' && <Icon d={FLAG} />}{p.flag === 'reject' && <Icon d="M5 5l10 10M15 5L5 15" />}{p.rating ? '★'.repeat(p.rating) : ''}
@@ -710,12 +713,13 @@ function PhotoGrid({ photos, onDrop, changed }: { photos: PhotosState; onDrop: (
           { action: 'undo', label: 'Recover', keys: 'Enter', run: () => void photos.recoverPhoto(menu.path) },
         ] : [
           { action: 'open', keys: 'Enter', run: () => void photos.openPhoto(menu.path) },
-          { action: 'rename', label: 'Rename', keys: 'F2', run: () => setRenaming(menu.path) },
+          { action: 'rename', label: 'Rename', keys: 'F2', disabled: !!menu.copy, run: () => setRenaming(menu.path) },
+          { action: 'duplicate', label: 'Make a copy', keys: "Ctrl+'", run: () => void photos.duplicatePhoto(menu.path) },
           { label: 'Export', action: 'share', run: () => void exportFrom(menu) },
           { action: 'copy', label: 'Copy name', run: () => void navigator.clipboard?.writeText(menu.name).catch(() => {}) },
           { action: 'copy', label: 'Copy edits', keys: 'Ctrl+Shift+C', separated: true, run: () => void copyFrom(menu.path) },
           { action: 'paste', label: 'Paste edits', keys: 'Ctrl+Shift+V', disabled: !photos.copied, run: () => { if (photos.copied) void photos.paste(menu.path, photos.copied); } },
-          ...photos.albums.filter((a) => a.name !== album?.name).slice(0, 8).map((a, i) => ({ action: 'move' as const, label: `Move to ${a.name}`, separated: i === 0, run: () => void photos.movePhoto(menu.path, a.name) })),
+          ...(menu.copy ? [] : photos.albums).filter((a) => a.name !== album?.name).slice(0, 8).map((a, i) => ({ action: 'move' as const, label: `Move to ${a.name}`, separated: i === 0, run: () => void photos.movePhoto(menu.path, a.name) })),
           { action: 'delete', label: 'Delete', keys: 'Delete', danger: true, separated: true, run: () => void photos.deletePhoto(menu.path) },
         ]} />,
         document.body,
@@ -1128,7 +1132,7 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
     if (photos.selected === id) photos.setSelected(left[left.length - 1]?.id ?? null);
   };
   // The other pictures in the album, which can be placed over this one.
-  const others = (photos.albums.find((a) => a.name === albumName)?.photos ?? []).filter((p) => p.path !== open?.path && placeableFile(p.name));
+  const others = (photos.albums.find((a) => a.name === albumName)?.photos ?? []).filter((p) => p.path !== open?.path && !p.copy && placeableFile(p.name));
   // Where the picked picture sits on the photo as shown, as shares of its width and height.
   const pictureAspect = img ? (() => { const [fw, fh] = turnedSize(img.naturalWidth, img.naturalHeight, geometry.turns); return (fw * geometry.crop.w) / (fh * geometry.crop.h); })() : 1;
   const pickBox = pick ? (() => {
@@ -1448,6 +1452,8 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
   const order = photos.photosIn(photos.album).map((p) => p.path);
   const backTo = photos.album === ALL_PHOTOS ? 'All Photos' : photos.album;
   const at = open ? order.indexOf(open.path) : -1;
+  // Editing a copy of a photo says so, as Lightroom marks a virtual copy.
+  const copyNumber = open ? Number(/~(\d+)$/.exec(open.path)?.[1] ?? 0) : 0;
   const go = useCallback((step: number) => {
     const to = stepTo(order, open?.path ?? null, step);
     if (to && to !== open?.path) void photos.openPhoto(to);
@@ -1468,6 +1474,7 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
     // Copy and paste edits, as Lightroom Classic's Copy Settings and Paste Settings.
     if (mod && e.shiftKey && e.key.toLowerCase() === 'c') { e.preventDefault(); copyNow(copyParts()); return; }
     if (mod && e.shiftKey && e.key.toLowerCase() === 'v') { e.preventDefault(); pasteNow(); return; }
+    if (mod && e.key === "'") { e.preventDefault(); if (open) void photos.duplicatePhoto(open.path); return; }
     if (mod) return;
     if (e.key === 'm' || e.key === 'M') return;
     if (e.key === 'Escape' && picking) { e.preventDefault(); setPicking(false); return; }
@@ -1540,13 +1547,14 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
   return (
     <section className="photo-page photo-view" aria-label="Photo" onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
       {/* The photo's controls, in the window's toolbar after its name: where it sits, how it is edited, and what to do. */}
+      {open && <AppMenu label="Photo" entries={[{ label: 'Make a copy', keys: "Ctrl+'", run: () => void photos.duplicatePhoto(open.path) }]} />}
       <ToolbarControls label="Photo">
         {/* Each control on its own, so a short toolbar moves the least used into the ⋯ menu: the edit switch always stays. */}
         <ToolbarItem priority="low" menu={[{ label: `Back to ${backTo ?? 'the album'}`, keys: 'Esc', run: back }]}>
           <button type="button" className="strip-btn photo-tb photo-back" aria-label={`Back to ${backTo ?? 'the album'}`} title={`Back to ${backTo ?? 'the album'} (Esc)`} onClick={back}>
             <Icon d="M12.5 4.5L7 10l5.5 5.5" /><span>{backTo}</span>
           </button>
-          <span className="photo-meta">{at >= 0 ? `${at + 1} of ${order.length}` : ''}</span>
+          <span className="photo-meta">{at >= 0 ? `${at + 1} of ${order.length}` : ''}{copyNumber ? ` · Copy ${copyNumber}` : ''}</span>
         </ToolbarItem>
         <ToolbarItem priority="keep">
           <div className="photo-tabs" role="tablist" aria-label="Edit">
@@ -1580,7 +1588,7 @@ function PhotoView({ photos, review, working, onDrop }: { photos: PhotosState; r
           {!cropping && !retouching && !filling && at >= 0 && at < order.length - 1 && <button type="button" className="photo-step next glass-clear" aria-label="Next photo" title="Next photo (→)" onClick={() => go(1)}><Icon d="M7.5 4.5L13 10l-5.5 5.5" /></button>}
           {/* The photo's facts along the foot of the content, as the mock has them: its name and size as it will export. */}
           <p className="photo-info" role="status">
-            <span>{open.path.split('/').pop()}{img ? ` · ${shownSize(img, geometry)}` : ''}</span>
+            <span>{photoName(open.path)}{img ? ` · ${shownSize(img, geometry)}` : ''}</span>
             <PhotoInfoButton info={photos.info} size={img ? shownSize(img, geometry) : ''} />
             <Marks rating={edits.rating ?? 0} flag={edits.flag} onMark={(m) => void photos.mark(open.path, m)} />
             <Keywords keywords={edits.keywords ?? []} known={libraryKeywords} onChange={(keywords) => void photos.mark(open.path, { keywords })} />
