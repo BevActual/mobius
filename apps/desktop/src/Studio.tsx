@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { newItemIn, type SidebarWords } from './NotesSidebar';
 import { EmptyState } from './EmptyState';
 import { controlRange, controlValue, newControlDevice, newInstrumentDevice, type Device } from './device-format';
-import { FOLLOW_ACTIONS, FOLLOW_DEFAULT, FOLLOW_NAMES, type Follow, MAIN_VOLUME, heard as isHeard, type GroupTrack, barBeats, meterOf, SIGNATURE_UNITS, isSynth, stringOf, STRING_DEFAULTS, STRING_RANGE, type Exciter, type StringSound, malletOf, MALLET_DEFAULTS, MALLET_RANGE, type MalletSound, type Resonator, electricOf, ELECTRIC_DEFAULTS, ELECTRIC_RANGE, type ElectricSound, type Fork, wavetableOf, WAVETABLE_DEFAULTS, WAVETABLE_RANGE, type WavetableSound, type WavetableKnob, TABLES, TABLE_NAMES, MAX_UNLINKED, builtinDevice, EFFECT_WORDS, VIBRATO_START, type ChorusMode, type EchoFlag, BEATS_PER_BAR, CLIP_BARS, MAX_SCENES, METRONOME_VOLUME, sceneCount, sceneName, type Clip, COLOUR_NAMES, DRUMS, PADS, drumName, drumRows, INSTRUMENTS, INSTRUMENT_NAMES, KEYS, KIT_DEFAULTS, EFFECT_KINDS, EFFECT_NAMES, EFFECT_PARAMS, freshEffectId, newEffect, type Effect, type EffectKind, KIT_RANGE, kitOf, PAD_DEFAULTS, PAD_RANGE, padOf, DS_TYPES, DS_NAMES, DS_KNOBS, DS_SWITCHES, MAX_CHOKE, newDrumSynth, type DsType, type DsUnit, type DrumPad, type PadSetting, type SamplerSound, type StackEffect, type PluginEffect, type StackChain, type InstrumentStack, type InstrumentChain, MAX_STACK, MAX_VARIATIONS, newStack, type Modulator, type BuiltinModulator, type DeviceModulator, MOD_RANGE, type ReturnTrack, ownLength, type Sidechain, type SideEq, SIDE_EQ_RANGE, SIDECHAIN_GAIN, TRACK_COLOURS, nextColour, SOUND_DEFAULTS, SOUND_RANGE, changedTracks, freshTrackId, keyPitches, noteName, noteWord, parseSong, putNotes, playedNotes, firstPass, soundOf, trackNotes, writeSong, type ArrangeClip, type ClipAudio, type ExpressionName, MAX_EXPRESSION_POINTS, type Instrument, type Song, type SongNote, type KitSound, type Sound, type Take, type Track, type TrackColour } from './song-format';
+import { FOLLOW_ACTIONS, FOLLOW_DEFAULT, FOLLOW_NAMES, type Follow, MAIN_VOLUME, heard as isHeard, type GroupTrack, barBeats, meterOf, SIGNATURE_UNITS, isSynth, stringOf, STRING_DEFAULTS, STRING_RANGE, type Exciter, type StringSound, malletOf, MALLET_DEFAULTS, MALLET_RANGE, type MalletSound, type Resonator, electricOf, ELECTRIC_DEFAULTS, ELECTRIC_RANGE, type ElectricSound, type Fork, wavetableOf, WAVETABLE_DEFAULTS, WAVETABLE_RANGE, type WavetableSound, type WavetableKnob, GRAIN_DEFAULTS, GRAIN_RANGE, type GrainSettings, TABLES, TABLE_NAMES, MAX_UNLINKED, builtinDevice, EFFECT_WORDS, VIBRATO_START, type ChorusMode, type EchoFlag, BEATS_PER_BAR, CLIP_BARS, MAX_SCENES, METRONOME_VOLUME, sceneCount, sceneName, type Clip, COLOUR_NAMES, DRUMS, PADS, drumName, drumRows, INSTRUMENTS, INSTRUMENT_NAMES, KEYS, KIT_DEFAULTS, EFFECT_KINDS, EFFECT_NAMES, EFFECT_PARAMS, freshEffectId, newEffect, type Effect, type EffectKind, KIT_RANGE, kitOf, PAD_DEFAULTS, PAD_RANGE, padOf, DS_TYPES, DS_NAMES, DS_KNOBS, DS_SWITCHES, MAX_CHOKE, newDrumSynth, type DsType, type DsUnit, type DrumPad, type PadSetting, type SamplerSound, type StackEffect, type PluginEffect, type StackChain, type InstrumentStack, type InstrumentChain, MAX_STACK, MAX_VARIATIONS, newStack, type Modulator, type BuiltinModulator, type DeviceModulator, MOD_RANGE, type ReturnTrack, ownLength, type Sidechain, type SideEq, SIDE_EQ_RANGE, SIDECHAIN_GAIN, TRACK_COLOURS, nextColour, SOUND_DEFAULTS, SOUND_RANGE, changedTracks, freshTrackId, keyPitches, noteName, noteWord, parseSong, putNotes, playedNotes, firstPass, soundOf, trackNotes, writeSong, type ArrangeClip, type ClipAudio, type ExpressionName, MAX_EXPRESSION_POINTS, type Instrument, type Song, type SongNote, type KitSound, type Sound, type Take, type Track, type TrackColour } from './song-format';
 import type { CSSProperties } from 'react';
 import { ClipWave, loadPeaks } from './studio-wave';
 import { AudioClipDetail } from './studio-audio-clip';
@@ -1070,7 +1070,16 @@ const KEY_CHOICES = KEYS.map((k) => ({ value: k, label: k }));
 const FOLLOW_CHOICES = FOLLOW_ACTIONS.map((a) => ({ value: a, label: FOLLOW_NAMES[a] }));
 const GRID_CHOICES = GRIDS.map((g) => ({ value: String(g.beats), label: g.label }));
 
-const SAMPLER_MODES = [{ value: 'classic', label: 'Classic' }, { value: 'oneshot', label: 'One-Shot' }, { value: 'slice', label: 'Slicing' }] as const;
+const SAMPLER_MODES = [{ value: 'classic', label: 'Classic' }, { value: 'oneshot', label: 'One-Shot' }, { value: 'slice', label: 'Slicing' }, { value: 'grain', label: 'Grain' }] as const;
+/** Grain's knobs, each with what it does for the info line under the devices. */
+const GRAIN_CELLS: { k: keyof GrainSettings; name: string; log?: boolean; format: (v: number) => string; help: string }[] = [
+  { k: 'position', name: 'Position', format: pct, help: 'Where in the sample the grains are read from.' },
+  { k: 'spray', name: 'Spray', format: pct, help: 'How far from there each grain may start, at random: more is blurrier.' },
+  { k: 'size', name: 'Size', log: true, format: (v) => `${Math.round(v * 1000)} ms`, help: 'Each grain’s length: short is buzzy and grainy, long is smooth.' },
+  { k: 'density', name: 'Density', log: true, format: (v) => `${Math.round(v)}/s`, help: 'How many grains start a second.' },
+  { k: 'scan', name: 'Scan', format: (v) => (Math.abs(v) < 0.005 ? 'Still' : `${v > 0 ? '+' : ''}${Math.round(v * 100)}%`), help: 'Moves the position through the sample while a key is held, forwards or back.' },
+  { k: 'spread', name: 'Spread', format: pct, help: 'Pans each grain left or right at random.' },
+];
 
 /**
  * A Sampler track's sample and how it plays (Live 12 manual, 36.8 "Working with Samples"): the file, Classic (held
@@ -1082,6 +1091,7 @@ function SamplerSection({ track, songPath, tempo, onTrack, onNotesInOrder }: { t
   const put = (patch: Partial<SamplerSound>, tag: string) => onTrack((t) => { if (!t.sampler) return; t.sampler = { ...t.sampler, ...patch }; for (const [k, v] of Object.entries(patch)) if (v === undefined) delete (t.sampler as unknown as Record<string, unknown>)[k]; }, `sampler:${tag}`);
   const oneShot = s?.mode === 'oneshot';
   const slicing = s?.mode === 'slice';
+  const grained = s?.mode === 'grain' ? { ...GRAIN_DEFAULTS, ...s.grain } : null;
   return (
     <section className="studio-dev-section studio-dev-col" data-wide aria-label="Sample">
       <h4 className="studio-dev-head">Sample</h4>
@@ -1097,7 +1107,15 @@ function SamplerSection({ track, songPath, tempo, onTrack, onNotesInOrder }: { t
             <Knob label="Fade out" value={s.fadeOut ?? 0} min={0} max={2} step={0.001} reset={0} format={(v) => `${Math.round(v * 1000)} ms`} onChange={(v) => put({ fadeOut: v > 0 ? v : undefined }, 'fadeOut')} />
           </> : null}
         </ParamGrid>
-        {oneShot
+        {grained && (
+          <ParamGrid label="Grain" columns={3}>
+            {GRAIN_CELLS.map(({ k, name, log, format, help }) => (
+              <Knob key={k} label={name} value={grained[k]} min={GRAIN_RANGE[k].lo} max={GRAIN_RANGE[k].hi} step={k === 'density' ? 1 : 0.001} scale={log ? 'log' : 'linear'} origin={k === 'scan' ? 0 : GRAIN_DEFAULTS[k]} reset={GRAIN_DEFAULTS[k]} format={format} help={help}
+                onChange={(v) => put({ grain: { ...grained, [k]: k === 'density' ? Math.round(v) : v } }, `grain.${k}`)} />
+            ))}
+          </ParamGrid>
+        )}
+        {grained ? null : oneShot
           ? <Switch label="Gate: stop when the key lifts" checked={s.gate === true} onChange={(on) => put({ gate: on || undefined }, 'gate')} />
           : <Switch label="Loop while held" checked={s.loop === true} onChange={(on) => put({ loop: on || undefined }, 'loop')} />}
         </>}

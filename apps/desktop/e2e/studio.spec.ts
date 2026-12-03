@@ -3263,6 +3263,41 @@ function wav(seconds: number): Buffer {
   return b;
 }
 
+test('a Sampler in Grain mode reads its sample as a cloud of grains, its position, spray, size, density, scan and spread kept in the song', async () => {
+  // A second of a rising tone (16-bit mono at 48 kHz).
+  const rate = 48_000, n = rate;
+  const wav = Buffer.alloc(44 + n * 2);
+  wav.write('RIFF', 0); wav.writeUInt32LE(36 + n * 2, 4); wav.write('WAVE', 8); wav.write('fmt ', 12);
+  wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22); wav.writeUInt32LE(rate, 24); wav.writeUInt32LE(rate * 2, 28); wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34);
+  wav.write('data', 36); wav.writeUInt32LE(n * 2, 40);
+  for (let i = 0; i < n; i++) wav.writeInt16LE(Math.round(Math.sin((i * (200 + i / 200)) / rate * Math.PI * 2) * 20_000), 44 + i * 2);
+  const samples = path.join(path.dirname(file()), 'Samples');
+  fs.mkdirSync(samples, { recursive: true });
+  fs.writeFileSync(path.join(samples, 'Tone.wav'), wav);
+  const CLOUD = { id: 't2', name: 'Cloud', kind: 'sampler', instrument: 'piano', volume: 0.8, pan: 0, muted: false, solo: false, color: 'teal', clips: [], sampler: { file: 'Samples/Tone.wav' } };
+  fs.writeFileSync(file(), JSON.stringify({ ...SONG, tracks: [...SONG.tracks, CLOUD] }));
+  await start();
+  await resizeWindow(mobius!.app, 1600, 900);
+  const device = await openDevice('Cloud');
+  await device.getByRole('radiogroup', { name: 'Playback' }).getByRole('radio', { name: 'Grain' }).click();
+  type Sampler = { mode?: string; grain?: { position: number; density: number; scan: number } };
+  const sampler = () => (saved().tracks as unknown as { id: string; sampler?: Sampler }[]).find((t) => t.id === 't2')!.sampler!;
+  await expect.poll(() => sampler().mode).toBe('grain');
+  const grain = device.getByRole('group', { name: 'Grain' });
+  await expect(grain.getByRole('slider', { name: 'Position' })).toHaveAttribute('aria-valuetext', '30%');
+  await expect(grain.getByRole('slider', { name: 'Scan' })).toHaveAttribute('aria-valuetext', 'Still');
+  // The loop switch is Classic's; Grain goes round its region by itself.
+  await expect(device.getByRole('switch', { name: 'Loop while held' })).toHaveCount(0);
+  await grain.getByRole('slider', { name: 'Density' }).focus();
+  await shell().keyboard.press('ArrowUp');
+  await expect.poll(() => sampler().grain?.density ?? 0).toBeGreaterThan(30);
+  expect(sampler().grain!.position).toBe(0.3);
+  // Back to Classic: the grains' knobs go.
+  await device.getByRole('radiogroup', { name: 'Playback' }).getByRole('radio', { name: 'Classic' }).click();
+  await expect.poll(() => sampler().mode).toBeUndefined();
+  await expect(device.getByRole('group', { name: 'Grain' })).toHaveCount(0);
+});
+
 test('a Sampler in Slicing mode cuts its sample at its hits or into parts, and a clip plays the slices back in order', async () => {
   // Two seconds of a drum hit every quarter second (16-bit mono at 48 kHz): eight hits.
   const rate = 48_000, n = 2 * rate;

@@ -514,6 +514,11 @@ describe('samplers', () => {
     expect(readSampler({ mode: 'oneshot' })).toBeUndefined();
     expect(readSampler({ file: 'a.wav', mode: 'classic', root: 60, gainDb: 0, start: 0 })).toEqual({ file: 'a.wav' });
   });
+  it('reads Grain mode with its grain settings in range, and leaves them off any other mode', () => {
+    expect(readSampler({ file: 'a.wav', mode: 'grain', grain: { position: 2, size: 0.001, density: 12.4, scan: -0.5, spray: 'x' } })).toEqual({ file: 'a.wav', mode: 'grain', grain: { position: 1, spray: 0.05, size: 0.01, density: 12.4, scan: -0.5, spread: 0.3 } });
+    expect(readSampler({ file: 'a.wav', mode: 'grain' })).toEqual({ file: 'a.wav', mode: 'grain' });
+    expect(readSampler({ file: 'a.wav', mode: 'oneshot', grain: { position: 0.5 } })).toEqual({ file: 'a.wav', mode: 'oneshot' });
+  });
 });
 
 describe('frozen tracks', () => {

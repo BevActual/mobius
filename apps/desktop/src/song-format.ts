@@ -514,7 +514,16 @@ export const MAX_TUNE = 4000;
 /** How a slicing sampler's slices were placed (Live 12, 36.8.3 Slice By): at hits, beat divisions, equal parts, or by hand. */
 export type SliceBy = 'transient' | 'beat' | 'region' | 'manual';
 export type SlicePlayback = 'mono' | 'poly' | 'thru';
-export interface SamplerSound { file: string; mode?: 'classic' | 'oneshot' | 'slice'; /** Slicing: where each slice starts, seconds of the file, in order; slice n plays from note 36 + n (C1 up). */ slices?: number[]; sliceBy?: SliceBy; /** Slice By Transient: 0 to 1, more slices higher. */ sensitivity?: number; /** Slice By Beat: the division in beats (0.25 a sixteenth). */ division?: number; /** Slice By Region: how many equal parts. */ regions?: number; playback?: SlicePlayback; root?: number; gainDb?: number; start?: number; end?: number; loop?: boolean; loopStart?: number; gate?: boolean; fadeIn?: number; fadeOut?: number }
+export interface SamplerSound { file: string; mode?: 'classic' | 'oneshot' | 'slice' | 'grain'; /** Grain: how its grains are read (see `GrainSettings`). */ grain?: GrainSettings; /** Slicing: where each slice starts, seconds of the file, in order; slice n plays from note 36 + n (C1 up). */ slices?: number[]; sliceBy?: SliceBy; /** Slice By Transient: 0 to 1, more slices higher. */ sensitivity?: number; /** Slice By Beat: the division in beats (0.25 a sixteenth). */ division?: number; /** Slice By Region: how many equal parts. */ regions?: number; playback?: SlicePlayback; root?: number; gainDb?: number; start?: number; end?: number; loop?: boolean; loopStart?: number; gate?: boolean; fadeIn?: number; fadeOut?: number }
+
+/**
+ * Grain (sampler.rs): the region read as a cloud of short overlapping grains from around `position` (0 to 1 of the
+ * region), `spray` scattering where (0 to 1 of the region), each `size` seconds long, `density` a second, panned about
+ * by `spread` (0 to 1); `scan` moves the position while a key is held (-1 to 1: at 1, the whole region in a second).
+ */
+export interface GrainSettings { position: number; spray: number; size: number; density: number; scan: number; spread: number }
+export const GRAIN_DEFAULTS: GrainSettings = { position: 0.3, spray: 0.05, size: 0.08, density: 30, scan: 0, spread: 0.3 };
+export const GRAIN_RANGE: Record<keyof GrainSettings, { lo: number; hi: number }> = { position: { lo: 0, hi: 1 }, spray: { lo: 0, hi: 1 }, size: { lo: 0.01, hi: 0.5 }, density: { lo: 1, hi: 100 }, scan: { lo: -1, hi: 1 }, spread: { lo: 0, hi: 1 } };
 
 /** The most slices a sampler has, as Simpler's 64 pads; the first plays from C1 (MIDI 36). */
 export const MAX_SLICES = 64;
@@ -528,7 +537,11 @@ export function readSampler(v: unknown): SamplerSound | undefined {
   if (typeof a.file !== 'string' || !a.file.trim()) return undefined;
   const out: SamplerSound = { file: a.file.slice(0, 400) };
   const secs = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) && x >= 0 ? Math.min(x, 24 * 3600) : undefined);
-  if (a.mode === 'oneshot' || a.mode === 'slice') out.mode = a.mode;
+  if (a.mode === 'oneshot' || a.mode === 'slice' || a.mode === 'grain') out.mode = a.mode;
+  if (out.mode === 'grain' && a.grain && typeof a.grain === 'object') {
+    const g = obj(a.grain);
+    out.grain = Object.fromEntries((Object.keys(GRAIN_RANGE) as (keyof GrainSettings)[]).map((k) => [k, num(g[k], GRAIN_DEFAULTS[k], GRAIN_RANGE[k].lo, GRAIN_RANGE[k].hi)])) as unknown as GrainSettings;
+  }
   if (out.mode === 'slice') {
     if (Array.isArray(a.slices)) out.slices = [...new Set(a.slices.filter((x): x is number => typeof x === 'number' && Number.isFinite(x) && x >= 0).map((x) => Math.round(Math.min(x, 24 * 3600) * 1e5) / 1e5))].sort((x, y) => x - y).slice(0, MAX_SLICES);
     if (a.sliceBy === 'transient' || a.sliceBy === 'beat' || a.sliceBy === 'region' || a.sliceBy === 'manual') out.sliceBy = a.sliceBy;
