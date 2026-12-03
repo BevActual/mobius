@@ -168,6 +168,8 @@
   --shadow-3: 0 12px 40px rgba(0, 0, 0, 0.18), 0 0 0 1px var(--line);
   --shadow-menu: var(--shadow-2);
   --z-menu: 950;
+  /* Tooltips sit over everything, the launcher (1000) included: they never take the pointer. */
+  --z-tooltip: 2000;
   --z-toast: 40;
 
   /* Motion. */
