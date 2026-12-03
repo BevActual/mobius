@@ -269,3 +269,87 @@ test('a layer mask hides part of a layer and is kept; the canvas grows, shrinks 
   // Kept at its new size: the Pictures list reads it from the file.
   await expect(shell().getByRole('button', { name: 'Masked 600 × 300' })).toBeVisible({ timeout: 8000 });
 });
+
+test('text is typed on the picture as a text layer, edited and moved as words; the clone stamp copies', async () => {
+  await start();
+  await shell().getByRole('button', { name: 'New picture' }).first().click();
+  const sheet = shell().getByRole('dialog', { name: 'New picture' });
+  await sheet.getByRole('textbox', { name: 'Name' }).fill('Poster');
+  await sheet.getByRole('textbox', { name: 'Width' }).fill('400');
+  await sheet.getByRole('textbox', { name: 'Height' }).fill('300');
+  await sheet.getByRole('button', { name: 'Create' }).click();
+  const screen = shell().getByRole('img', { name: 'Poster, 400 × 300' });
+  await expect(screen).toBeVisible();
+  const box = (await screen.boundingBox())!;
+  const cx = box.x + box.width / 2, cy = box.y + box.height / 2;
+  const at = (dx: number, dy: number) => screen.evaluate((c: HTMLCanvasElement, p: { x: number; y: number }) => {
+    const r = c.getBoundingClientRect();
+    const s = c.width / r.width;
+    const [red, green] = c.getContext('2d')!.getImageData(Math.round((p.x - r.left) * s), Math.round((p.y - r.top) * s), 1, 1).data;
+    return red! > 200 && green! < 60 ? 'red' : red! > 240 && green! > 240 ? 'white' : 'other';
+  }, { x: cx + dx, y: cy + dy });
+  const layers = shell().getByRole('listbox', { name: 'Layers' });
+
+  // Text: typed where clicked, kept as a layer named by its words.
+  await shell().getByRole('radio', { name: 'Text' }).click();
+  await shell().mouse.click(cx - 100, cy - 80);
+  const words = shell().getByRole('textbox', { name: 'Text', exact: true });
+  await expect(words).toBeFocused();
+  await shell().keyboard.type('Hello');
+  await words.press('Escape');
+  await expect(words).toBeHidden();
+  await expect(layers.getByRole('option', { name: /Hello/ })).toContainText('Text');
+  // …and drawn on the picture once kept (not drawn over by a frame that still had the old layers).
+  const inked = () => screen.evaluate((c: HTMLCanvasElement, p: { x: number; y: number }) => {
+    const r = c.getBoundingClientRect();
+    const s = c.width / r.width;
+    const d = c.getContext('2d')!.getImageData(Math.round((p.x - r.left) * s), Math.round((p.y - r.top) * s), Math.round(60 * s), Math.round(30 * s)).data;
+    let n = 0;
+    for (let i = 0; i < d.length; i += 4) if (d[i]! < 120) n++;
+    return n;
+  }, { x: cx - 100, y: cy - 80 });
+  await shell().waitForTimeout(300);
+  expect(await inked()).toBeGreaterThan(10);
+  // Clicking the words again edits them.
+  await shell().mouse.click(cx - 90, cy - 80);
+  await expect(words).toHaveValue('Hello');
+  await words.fill('Hello there');
+  await words.press('Control+Enter');
+  await expect(layers.getByRole('option', { name: /Hello/ })).toBeVisible();
+  await expect.poll(() => entries(path.join(paintDir(), 'Poster.ora')), { timeout: 8000 }).toContain('data/layer0.png');
+  // Painting on a text layer says how to.
+  await shell().getByRole('radio', { name: 'Brush' }).click();
+  await shell().mouse.click(cx, cy);
+  await expect(shell().getByText(/is text: edit it with the Text tool/)).toBeVisible();
+  // Moved with the Move tool, it stays text.
+  await shell().getByRole('radio', { name: 'Move' }).click();
+  await shell().mouse.move(cx - 90, cy - 80);
+  await shell().mouse.down();
+  await shell().mouse.move(cx - 40, cy - 40, { steps: 5 });
+  await shell().mouse.up();
+  await expect(layers.getByRole('option', { name: /Hello/ })).toContainText('Text');
+  await shell().keyboard.press('Control+z');
+
+  // Clone stamp: Alt-click a red block, then paint a copy of it on white.
+  await layers.getByRole('option', { name: /Layer 1/ }).click();
+  await shell().getByRole('button', { name: 'Colour', exact: true }).click();
+  await shell().getByRole('textbox', { name: 'Hex' }).fill('#e01010');
+  await shell().getByRole('textbox', { name: 'Hex' }).press('Enter');
+  await shell().keyboard.press('Escape');
+  await expect(shell().getByRole('textbox', { name: 'Hex' })).toBeHidden();
+  await shell().getByRole('radio', { name: 'Select' }).click();
+  await shell().mouse.move(cx - 120, cy + 20); await shell().mouse.down(); await shell().mouse.move(cx - 60, cy + 80, { steps: 4 }); await shell().mouse.up();
+  await shell().keyboard.press('Alt+Backspace');
+  await shell().keyboard.press('Control+d');
+  await expect.poll(() => at(-90, 50)).toBe('red');
+  expect(await at(60, 50)).toBe('white');
+  await shell().getByRole('radio', { name: 'Clone stamp' }).click();
+  await shell().getByRole('radio', { name: 'Clone stamp' }).click();
+  await shell().mouse.click(cx + 60, cy + 50);
+  await expect(shell().getByText('Alt-click where to copy from first.')).toBeVisible();
+  await shell().keyboard.down('Alt');
+  await shell().mouse.click(cx - 95, cy + 50);
+  await shell().keyboard.up('Alt');
+  await shell().mouse.move(cx + 55, cy + 50); await shell().mouse.down(); await shell().mouse.move(cx + 65, cy + 50, { steps: 4 }); await shell().mouse.up();
+  await expect.poll(() => at(60, 50)).toBe('red');
+});

@@ -46,7 +46,7 @@ function putInstrument(t: Track, it: LibraryItem) {
   if (it.sound) t.sound = { ...it.sound }; else delete t.sound;
   // An instrument device plays its own parts: the one saved, or a new one.
   if (instrument === 'device') t.device = it.device ? structuredClone(it.device) : newInstrumentDevice(); else delete t.device;
-  delete t.string; delete t.mallet; delete t.electric; delete t.wavetable;
+  delete t.string; delete t.mallet; delete t.electric; delete t.wavetable; delete t.fm;
   if (it.kit) t.kit = { ...it.kit }; else if (instrument === 'drums') t.kit = t.kit ?? { ...KIT_DEFAULTS }; else delete t.kit;
   if (instrument !== 'drums') delete t.pads;
   delete t.stack;

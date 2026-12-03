@@ -108,3 +108,12 @@
 .paint-anchor-cell { width: 28px; height: 28px; padding: 0; border: var(--hairline-w) solid var(--line); border-radius: var(--radius-small); background: var(--paper); cursor: pointer; }
 .paint-anchor-cell[aria-checked="true"] { background: var(--ink); border-color: var(--ink); }
 .paint-anchor-cell:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
+
+/* Text being typed on the picture (round 4b). */
+.paint-typing {
+  position: absolute; margin: 0; padding: 0; border: 0; outline: 1px dashed rgb(0 0 0 / 0.6); outline-offset: 2px;
+  background: transparent; resize: none; overflow: hidden; white-space: pre; caret-color: currentColor;
+  box-shadow: 0 0 0 3px rgb(255 255 255 / 0.5);
+}
+.paint-stage[data-tool="text"] .paint-screen { cursor: text; }
+.paint-stage[data-tool="clone"] .paint-screen { cursor: none; }

@@ -11,23 +11,36 @@ import { AppMenu, AppSidebar, Button, Checkbox, Dialog, PanelLayout, Segmented, 
 import { BLENDS, BRUSH_SIZES, MAX_LAYERS, MAX_SIDE, SIZES, brushById, clampZoom, clipRect, dabsAlong, fitZoom, hexOf, hexToRgb, readBrush, stabilise, withRecent, zoomStep, zoomWords, type BrushSettings, type Dab } from './paint-doc';
 import { loadBrush, stampDabs, widthAt, type LoadedBrush } from './paint-brush';
 import { BrushPicker, ColorPicker } from './PaintPickers';
+import { FONTS, LINE_HEIGHT, TEXT_SIZES, fontOf, textBox, type TextAlign, type TextSpec } from './paint-text';
 import { alphaBounds, applyPlacement, clipTo, combine, cornersOf, degrees, dragHandle, floodMask, insidePolygon, isUnmoved, maskFrom, modeOf, placedBounds, placementOf, selectAll, selectionOf, shapeMask, turnTo, type Box, type Placement, type SelectMode, type SelectShape, type Selection } from './paint-select';
-import { blankCanvas, composite, masked, type PaintLayer, type PaintState } from './usePaint';
+import { blankCanvas, composite, masked, textCanvas, type PaintLayer, type PaintState } from './usePaint';
 import { onCommand } from './commands';
 import './paint.css';
 
-type Tool = 'move' | 'select' | 'wand' | 'brush' | 'eraser' | 'gradient' | 'picker' | 'hand';
+type Tool = 'move' | 'select' | 'wand' | 'brush' | 'eraser' | 'clone' | 'gradient' | 'text' | 'picker' | 'hand';
 const TOOLS: readonly { id: Tool; name: string; key: string; icon: string }[] = [
   { id: 'move', name: 'Move', key: 'V', icon: 'M10 2.5v15M2.5 10h15M10 2.5 8 4.5M10 2.5l2 2M10 17.5l-2-2M10 17.5l2-2M2.5 10l2-2M2.5 10l2 2M17.5 10l-2-2M17.5 10l-2 2' },
   { id: 'select', name: 'Select', key: 'M', icon: 'M3.5 6V3.5H6M9 3.5h2M14 3.5h2.5V6M16.5 9v2M16.5 14v2.5H14M11 16.5H9M6 16.5H3.5V14M3.5 11V9' },
   { id: 'wand', name: 'Magic wand', key: 'W', icon: 'M3.5 16.5l9-9M11 6l1.5-1.5M14.5 3v2M17 5.5h-2M14.5 8v-.5M9 3.5v1.5M17 11h-1.5' },
   { id: 'brush', name: 'Brush', key: 'B', icon: 'M15.8 3.6a1.4 1.4 0 0 1 0 2l-6.3 6.3-2-2 6.3-6.3a1.4 1.4 0 0 1 2 0zM7.5 9.9c-1.6-.4-3 .7-3 2.4 0 1.5-.7 2.4-1.5 2.9 2.2.9 5.5.5 6.3-1.6.4-1 .1-2.1-.6-2.7' },
   { id: 'eraser', name: 'Eraser', key: 'E', icon: 'M8 16.5h8M3.8 12.2l7.4-7.4a1.5 1.5 0 0 1 2.1 0l2.9 2.9a1.5 1.5 0 0 1 0 2.1l-6.7 6.7H6.8zM8 8l5 5' },
+  { id: 'clone', name: 'Clone stamp', key: 'S', icon: 'M7.5 9.5V7a2.5 2.5 0 0 1 5 0v2.5M5 9.5h10v3H5zM4 15.5h12' },
   { id: 'gradient', name: 'Gradient', key: 'G', icon: 'M3.5 3.5h13v13h-13zM3.5 16.5l13-13M7.5 16.5l9-9M11.5 16.5l5-5' },
+  { id: 'text', name: 'Text', key: 'T', icon: 'M4.5 5.5V4h11v1.5M10 4v12M7.5 16h5' },
   { id: 'picker', name: 'Eyedropper', key: 'I', icon: 'M12.5 3.5l4 4M14.5 5.5l-8.8 8.8-2.2.5.5-2.2 8.8-8.8M11 7l2 2' },
   { id: 'hand', name: 'Hand', key: 'H', icon: 'M7 10V4.8a1.1 1.1 0 0 1 2.2 0V9M9.2 8.5V3.8a1.1 1.1 0 0 1 2.2 0v4.7M11.4 8.6V4.8a1.1 1.1 0 0 1 2.2 0v5M13.6 9.4V7.2a1.1 1.1 0 0 1 2.2 0V12c0 2.8-2 4.5-4.6 4.5H10c-1.6 0-2.6-.6-3.5-1.8L4 11.2a1.1 1.1 0 0 1 1.8-1.3L7 11.5' },
 ];
 const BRUSH_KEY = 'mobius.paint.brush';
+const TEXT_KEY = 'mobius.paint.text';
+type TextStyle = Pick<TextSpec, 'font' | 'size' | 'bold' | 'italic' | 'align'>;
+const ALIGNS: readonly { value: TextAlign; label: string }[] = [{ value: 'left', label: 'Left' }, { value: 'center', label: 'Centre' }, { value: 'right', label: 'Right' }];
+function readTextStyle(): TextStyle {
+  const d: TextStyle = { font: 'sans', size: 48, bold: false, italic: false, align: 'left' };
+  try {
+    const o = JSON.parse(window.localStorage.getItem(TEXT_KEY) ?? '{}') as Partial<TextStyle>;
+    return { font: FONTS.some((f) => f.id === o.font) ? o.font! : d.font, size: typeof o.size === 'number' ? Math.min(TEXT_SIZES.max, Math.max(TEXT_SIZES.min, o.size)) : d.size, bold: o.bold === true, italic: o.italic === true, align: o.align === 'center' || o.align === 'right' ? o.align : 'left' };
+  } catch { return d; }
+}
 const SHAPES: readonly { value: SelectShape; label: string }[] = [{ value: 'rect', label: 'Rectangle' }, { value: 'ellipse', label: 'Ellipse' }, { value: 'lasso', label: 'Lasso' }];
 /** The transform's handles: which side each is on, corners and edges' middles. */
 const HANDLES: readonly [number, number][] = [[-1, -1], [0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0]];
@@ -65,7 +78,7 @@ const outlineOf = (sel: Selection): Path2D => {
 };
 const Icon = ({ d }: { d: string }) => <svg viewBox="0 0 20 20" aria-hidden="true"><path d={d} /></svg>;
 const PLUS = 'M10 4v12M4 10h12';
-const typing = (t: EventTarget | null) => t instanceof HTMLElement && (['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName) || t.isContentEditable);
+const inField = (t: EventTarget | null) => t instanceof HTMLElement && (['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName) || t.isContentEditable);
 
 /** The brush in hand: its preset and settings (changed from the preset's as the person likes), colour and recent colours. */
 type BrushState = BrushSettings & { preset: string; color: string; eraserSize: number; recent: string[] };
@@ -203,14 +216,18 @@ function SizeDialog({ paint, kind, onClose }: { paint: PaintState; kind: 'canvas
   const apply = () => {
     if (!ok) return;
     onClose();
-    if (kind === 'image') { paint.resizePicture('Image size', width, height, (g, from) => g.drawImage(from, 0, 0, width, height)); return; }
+    if (kind === 'image') {
+      const k = width / open.width, kh = height / open.height;
+      paint.resizePicture('Image size', width, height, (g, from) => g.drawImage(from, 0, 0, width, height), (t) => ({ ...t, x: t.x * k, y: t.y * kh, size: Math.max(4, t.size * Math.min(k, kh)) }));
+      return;
+    }
     const [ax, ay] = ANCHORS[anchor]!;
     const ox = Math.round((width - open.width) * ax), oy = Math.round((height - open.height) * ay);
     paint.resizePicture('Canvas size', width, height, (g, from, isMask) => {
       // New room on a mask shows the layer, as the rest of the mask's white does.
       if (isMask) { g.fillRect(0, 0, width, height); g.clearRect(ox, oy, open.width, open.height); }
       g.drawImage(from, ox, oy);
-    });
+    }, (t) => ({ ...t, x: t.x + ox, y: t.y + oy }));
   };
   return (
     <Dialog open onOpenChange={(o) => { if (!o) onClose(); }} title={kind === 'canvas' ? 'Canvas size' : 'Image size'} className="paint-new"
@@ -239,7 +256,7 @@ export function PaintEditor({ paint, listPanels }: { paint: PaintState; listPane
 function PaintPage({ paint }: { paint: PaintState }) {
   const [making, setMaking] = useState(false);
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'n' && !typing(e.target)) { e.preventDefault(); setMaking(true); } };
+    const onKey = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'n' && !inField(e.target)) { e.preventDefault(); setMaking(true); } };
     window.addEventListener('keydown', onKey);
     const stop = onCommand('new-picture', () => setMaking(true));
     return () => { window.removeEventListener('keydown', onKey); stop(); };
@@ -283,7 +300,7 @@ function PaintCanvas({ paint, onNew }: { paint: PaintState; onNew: () => void })
   const [box, setBox] = useState({ w: 0, h: 0 });
   // The whole picture drawn together, kept between frames; and the stroke being drawn, before it joins its layer.
   const flat = useRef<HTMLCanvasElement | null>(null);
-  const stroke = useRef<{ layer: PaintLayer; canvas: HTMLCanvasElement; last: Dab; carry: number; bounds: { x0: number; y0: number; x1: number; y1: number }; erase: boolean; brush: LoadedBrush; alpha: number; pen: boolean; size: number; raw: Dab; onMask: boolean } | null>(null);
+  const stroke = useRef<{ layer: PaintLayer; canvas: HTMLCanvasElement; last: Dab; carry: number; bounds: { x0: number; y0: number; x1: number; y1: number }; erase: boolean; brush: LoadedBrush; alpha: number; pen: boolean; size: number; raw: Dab; onMask: boolean; clone?: { from: HTMLCanvasElement; dx: number; dy: number } } | null>(null);
   const pointer = useRef<{ x: number; y: number } | null>(null);
   const pan = useRef<{ x: number; y: number; vx: number; vy: number } | null>(null);
   const [space, setSpace] = useState(false);
@@ -309,6 +326,19 @@ function PaintCanvas({ paint, onNew }: { paint: PaintState; onNew: () => void })
   const grab = useRef<{ kind: 'move' | 'scale' | 'rotate'; hx: number; hy: number; from: { x: number; y: number }; start: Placement; transient: boolean } | null>(null);
   const [grabHint, setGrabHint] = useState('');
   const [sizing, setSizing] = useState<'canvas' | 'image' | null>(null);
+  // Text: the style new text takes, the text being typed (a new layer's, or a text layer's), and one being dragged.
+  const [textStyle, setTextStyleState] = useState<TextStyle>(readTextStyle);
+  const [typing, setTyping] = useState<{ id: string | null; spec: TextSpec } | null>(null);
+  const typingRef = useRef(typing);
+  typingRef.current = typing;
+  const textDrag = useRef<{ id: string; start: TextSpec; spec: TextSpec; from: { x: number; y: number } } | null>(null);
+  const setTextStyle = (change: Partial<TextStyle>) => {
+    setTextStyleState((t) => { const next = { ...t, ...change }; try { window.localStorage.setItem(TEXT_KEY, JSON.stringify(next)); } catch { /* Not kept. */ } return next; });
+    setTyping((t) => (t ? { ...t, spec: { ...t.spec, ...change } } : t));
+  };
+  // Clone stamp: where it copies from (Alt-click), and how far from the brush once a stroke has begun.
+  const cloneFrom = useRef<{ x: number; y: number } | null>(null);
+  const cloneOffset = useRef<{ dx: number; dy: number } | null>(null);
   const select = useCallback((next: Selection | null) => {
     if (selRef.current) lastSel.current = selRef.current;
     selRef.current = next;
@@ -353,7 +383,15 @@ function PaintCanvas({ paint, onNew }: { paint: PaintState; onNew: () => void })
     const s = stroke.current ?? grad.current;
     const L = lift.current;
     const reuse = flat.current?.width === open.width && flat.current.height === open.height ? flat.current : undefined;
-    flat.current = composite(paint.layers, open.width, open.height, reuse, L ? {
+    const T = typingRef.current, D = textDrag.current;
+    flat.current = composite(paint.layers, open.width, open.height, reuse, T?.id ? {
+      // The words being typed show in the text box over the picture, not twice.
+      id: T.id,
+      draw: () => undefined,
+    } : D ? {
+      id: D.id,
+      draw: (fg, l) => { fg.globalAlpha = l.opacity; fg.globalCompositeOperation = l.blend; fg.drawImage(masked(l, textCanvas(D.spec, open.width, open.height)), 0, 0); },
+    } : L ? {
       id: L.layer.id,
       draw: (fg, l) => {
         // The layer without the lifted pixels, and them where they are going.
@@ -378,7 +416,7 @@ function PaintCanvas({ paint, onNew }: { paint: PaintState; onNew: () => void })
         tg.drawImage(on, 0, 0);
         tg.globalAlpha = s.alpha;
         tg.globalCompositeOperation = s.erase ? 'destination-out' : 'source-over';
-        tg.drawImage(s.canvas, 0, 0);
+        tg.drawImage('clone' in s && s.clone ? cloned(s.canvas, s.clone) : s.canvas, 0, 0);
         fg.globalAlpha = l.opacity; fg.globalCompositeOperation = l.blend;
         fg.drawImage(on === l.canvas ? masked(l, tmp) : masked({ ...l, mask: tmp, maskOff: false }, l.canvas), 0, 0);
       },
@@ -445,15 +483,33 @@ function PaintCanvas({ paint, onNew }: { paint: PaintState; onNew: () => void })
     }
     // The brush's outline where the pointer is.
     const p = pointer.current;
-    if (p && (shownTool === 'brush' || shownTool === 'eraser')) {
+    // Where the clone stamp copies from.
+    if (p && shownTool === 'clone') {
+      const off = cloneOffset.current, from = cloneFrom.current;
+      const src = off ? { x: p.x - off.dx * v.zoom, y: p.y - off.dy * v.zoom } : from ? { x: v.x + from.x * v.zoom, y: v.y + from.y * v.zoom } : null;
+      if (src) {
+        g.save();
+        g.lineWidth = 1;
+        for (const [c, o] of [['rgba(255,255,255,0.95)', 1], ['rgba(0,0,0,0.85)', 0]] as const) {
+          g.strokeStyle = c; g.beginPath();
+          g.moveTo(src.x - 8 + o, src.y + o); g.lineTo(src.x + 8 + o, src.y + o); g.moveTo(src.x + o, src.y - 8 + o); g.lineTo(src.x + o, src.y + 8 + o);
+          g.stroke();
+        }
+        g.restore();
+      }
+    }
+    if (p && (shownTool === 'brush' || shownTool === 'eraser' || shownTool === 'clone')) {
       const r = Math.max(1.5, (size * v.zoom) / 2);
       g.lineWidth = 1;
       g.strokeStyle = 'rgba(0,0,0,0.55)'; g.beginPath(); g.arc(p.x, p.y, r + 0.5, 0, Math.PI * 2); g.stroke();
       g.strokeStyle = 'rgba(255,255,255,0.9)'; g.beginPath(); g.arc(p.x, p.y, Math.max(0.5, r - 0.5), 0, Math.PI * 2); g.stroke();
     }
-  }, [box.w, box.h, open.width, open.height, paint.layers, shownTool, size, sel, lifting]);
+  }, [box.w, box.h, open.width, open.height, paint.layers, shownTool, size, sel, lifting, typing]);
   const frame = useRef(0);
-  const redraw = useCallback(() => { if (!frame.current) frame.current = requestAnimationFrame(() => { frame.current = 0; draw(); }); }, [draw]);
+  // The frame draws with the newest `draw`, so a change made since asking (new layers, say) isn't drawn over.
+  const drawRef = useRef(draw);
+  drawRef.current = draw;
+  const redraw = useCallback(() => { if (!frame.current) frame.current = requestAnimationFrame(() => { frame.current = 0; drawRef.current(); }); }, []);
   useEffect(() => { draw(); }, [draw, view, paint.version]);
   useEffect(() => () => cancelAnimationFrame(frame.current), []);
 
@@ -487,8 +543,39 @@ function PaintCanvas({ paint, onNew }: { paint: PaintState; onNew: () => void })
   const usable = (l: PaintLayer | null): l is PaintLayer => {
     if (!l) return false;
     if (!l.visible || l.locked) { paint.setMessage(l.locked ? `${l.name} is locked.` : `${l.name} is hidden: show it to change it.`); return false; }
+    if (l.text && !(paint.editMask && l.mask)) { paint.setMessage(`${l.name} is text: edit it with the Text tool, or right-click it in Layers and choose Turn into pixels to paint on it.`); return false; }
     return true;
   };
+  /** The clone stamp's copy: the layer as it was, moved by the offset, kept only where the stroke went. */
+  const cloned = (mask: HTMLCanvasElement, c: { from: HTMLCanvasElement; dx: number; dy: number }) => {
+    const out = blankCanvas(open.width, open.height);
+    const og = out.getContext('2d')!;
+    og.drawImage(c.from, c.dx, c.dy);
+    og.globalCompositeOperation = 'destination-in';
+    og.drawImage(mask, 0, 0);
+    return out;
+  };
+  // Text: typing on the picture, then kept as a text layer.
+  const commitTyping = () => {
+    const t = typingRef.current;
+    if (!t) return;
+    typingRef.current = null;
+    setTyping(null);
+    const blank = !t.spec.text.trim();
+    if (t.id === null) { if (!blank) paint.addTextLayer(t.spec); }
+    else if (blank) paint.deleteLayer(t.id);
+    else {
+      const was = paint.layers.find((l) => l.id === t.id)?.text;
+      if (was && JSON.stringify(was) !== JSON.stringify(t.spec)) paint.setTextLayer(t.id, t.spec);
+    }
+    redraw();
+  };
+  /** The top text layer whose words are under (`x`, `y`). */
+  const textAt = (x: number, y: number) => paint.layers.find((l) => {
+    if (!l.text || !l.visible) return false;
+    const b = textBox(l.text);
+    return x >= b.x - 4 && x <= b.x + b.w + 4 && y >= b.y - 4 && y <= b.y + b.h + 4;
+  });
   /** Draws `over` on to `target` (inside `area`) as one step that can be undone. */
   const commitOver = (target: PaintLayer, over: HTMLCanvasElement, alpha: number, erase: boolean, area: { x0: number; y0: number; x1: number; y1: number }, label: string, onMask = false) => {
     const r = clipRect(area, open.width, open.height);
@@ -640,6 +727,26 @@ function PaintCanvas({ paint, onNew }: { paint: PaintState; onNew: () => void })
       return;
     }
     if (shownTool === 'wand') { wandAt(p.x, p.y, mode); return; }
+    if (shownTool === 'text') {
+      if (typingRef.current) { commitTyping(); return; }
+      const hit = textAt(p.x, p.y);
+      if (hit?.text) {
+        if (hit.locked) { paint.setMessage(`${hit.name} is locked.`); return; }
+        paint.setCurrent(hit.id); paint.setEditMask(false);
+        setTyping({ id: hit.id, spec: hit.text });
+      } else {
+        setTyping({ id: null, spec: { ...textStyle, text: '', color: brush.color, x: Math.round(p.x), y: Math.round(p.y - (textStyle.size * LINE_HEIGHT) / 2) } });
+      }
+      return;
+    }
+    if (shownTool === 'move' && layer?.text && !selRef.current) {
+      // A text layer moves as words: where its box is changes, and it stays text.
+      if (!layer.visible || layer.locked) { usable(layer); return; }
+      e.currentTarget.setPointerCapture(e.pointerId);
+      textDrag.current = { id: layer.id, start: layer.text, spec: layer.text, from: { x: p.x, y: p.y } };
+      redraw();
+      return;
+    }
     if (shownTool === 'move') {
       const M = beginLift('Move');
       if (!M) return;
@@ -654,6 +761,16 @@ function PaintCanvas({ paint, onNew }: { paint: PaintState; onNew: () => void })
       redraw();
       return;
     }
+    let clone: { from: HTMLCanvasElement; dx: number; dy: number } | undefined;
+    if (shownTool === 'clone') {
+      if (e.altKey) { cloneFrom.current = { x: p.x, y: p.y }; cloneOffset.current = null; redraw(); return; }
+      if (!cloneFrom.current) { paint.setMessage('Alt-click where to copy from first.'); return; }
+      // The offset is set by the first stroke after Alt-click and kept, so strokes line up with each other.
+      if (!cloneOffset.current) cloneOffset.current = { dx: p.x - cloneFrom.current.x, dy: p.y - cloneFrom.current.y };
+      const from = blankCanvas(open.width, open.height);
+      from.getContext('2d')!.drawImage(layer.canvas, 0, 0);
+      clone = { from, ...cloneOffset.current };
+    }
     e.currentTarget.setPointerCapture(e.pointerId);
     const pen = e.pointerType === 'pen';
     const eraser = shownTool === 'eraser';
@@ -664,7 +781,7 @@ function PaintCanvas({ paint, onNew }: { paint: PaintState; onNew: () => void })
     const loaded = loadBrush(settings, onMask ? '#000000' : brush.color, erase);
     const pressure = pen ? e.pressure : 1;
     const first: Dab = { x: p.x, y: p.y, width: widthAt(settings, size, pressure, pen), pressure };
-    const s = { layer, canvas: blankCanvas(open.width, open.height), last: first, carry: 0, bounds: { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity }, erase, brush: loaded, alpha: settings.opacity / 100, pen, size, raw: first, onMask };
+    const s = { layer, canvas: blankCanvas(open.width, open.height), last: first, carry: 0, bounds: { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity }, erase, brush: loaded, alpha: settings.opacity / 100, pen, size, raw: first, onMask: clone ? false : onMask, ...(clone ? { clone, erase: false } : {}) };
     stroke.current = s;
     const along0 = dabsAlong(first, first, 0, settings.spacing);
     stamp(s, along0.dabs);
@@ -679,6 +796,8 @@ function PaintCanvas({ paint, onNew }: { paint: PaintState; onNew: () => void })
       setView((v) => ({ ...v, x: start.vx + e.clientX - start.x, y: start.vy + e.clientY - start.y }));
       return;
     }
+    const TD = textDrag.current;
+    if (TD) { TD.spec = { ...TD.start, x: Math.round(TD.start.x + p.x - TD.from.x), y: Math.round(TD.start.y + p.y - TD.from.y) }; redraw(); return; }
     const held = grab.current, L = lift.current;
     if (held && L) {
       if (held.kind === 'move') place({ ...held.start, x: held.start.x + p.x - held.from.x, y: held.start.y + p.y - held.from.y });
@@ -711,6 +830,13 @@ function PaintCanvas({ paint, onNew }: { paint: PaintState; onNew: () => void })
   };
   const onUp = () => {
     pan.current = null;
+    const TD = textDrag.current;
+    if (TD) {
+      textDrag.current = null;
+      if (TD.spec.x !== TD.start.x || TD.spec.y !== TD.start.y) paint.setTextLayer(TD.id, TD.spec, 'Move text');
+      redraw();
+      return;
+    }
     const held = grab.current;
     if (held) { grab.current = null; if (held.transient) commitLift(); return; }
     if (draft.current) { finishDraft(); return; }
@@ -727,6 +853,7 @@ function PaintCanvas({ paint, onNew }: { paint: PaintState; onNew: () => void })
     // The stabilised line catches up with the pen where it was lifted.
     if (s.brush.settings.stabiliser > 0) lineTo(s, s.raw, true);
     stroke.current = null;
+    if (s.clone) { commitOver(s.layer, cloned(s.canvas, s.clone), s.alpha, false, s.bounds, 'Clone'); return; }
     if (!s.erase && !s.onMask) setBrush({ recent: withRecent(brush.recent, brush.color) });
     commitOver(s.layer, s.canvas, s.alpha, s.erase, s.bounds, s.onMask ? (s.erase ? 'Hide' : 'Show') : s.erase ? 'Erase' : 'Paint', s.onMask);
   };
@@ -773,9 +900,12 @@ function PaintCanvas({ paint, onNew }: { paint: PaintState; onNew: () => void })
       if (!s) return;
       if (lift.current) commitLift();
       const b = s.bounds;
-      paint.resizePicture('Crop', b.w, b.h, (g, from) => g.drawImage(from, -b.x, -b.y));
+      paint.resizePicture('Crop', b.w, b.h, (g, from) => g.drawImage(from, -b.x, -b.y), (t) => ({ ...t, x: t.x - b.x, y: t.y - b.y }));
     },
-    nudge: (dx: number, dy: number) => reshape('Move', (t) => ({ ...t, x: t.x + dx, y: t.y + dy })),
+    nudge: (dx: number, dy: number) => {
+      if (layer?.text && !selRef.current && !lift.current) { paint.setTextLayer(layer.id, { ...layer.text, x: layer.text.x + dx, y: layer.text.y + dy }, 'Move text'); return; }
+      reshape('Move', (t) => ({ ...t, x: t.x + dx, y: t.y + dy }));
+    },
   };
   const cmd = useRef(selectCmd);
   cmd.current = selectCmd;
@@ -784,6 +914,11 @@ function PaintCanvas({ paint, onNew }: { paint: PaintState; onNew: () => void })
   // Changing layer or tool puts down what was being moved.
   useEffect(() => { liftRef.current.commitLift(); }, [paint.current]);
   useEffect(() => { if (tool !== 'move') liftRef.current.commitLift(); }, [tool]);
+  // Leaving the Text tool, or the picture, keeps what was typed.
+  const typingDone = useRef(commitTyping);
+  typingDone.current = commitTyping;
+  useEffect(() => { if (tool !== 'text') typingDone.current(); }, [tool]);
+  useEffect(() => () => typingDone.current(), []);
   // Undo while transforming lets go of the transform first.
   const undo = useCallback(() => { if (lift.current) { liftRef.current.cancelLift(); return; } paint.undo(); }, [paint]);
   useEffect(() => {
@@ -806,7 +941,7 @@ function PaintCanvas({ paint, onNew }: { paint: PaintState; onNew: () => void })
   // Keys: tools, size, zoom, undo.
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
-      if (typing(e.target) || document.querySelector('.ui-dialog')) return;
+      if (inField(e.target) || document.querySelector('.ui-dialog')) return;
       const mod = e.ctrlKey || e.metaKey;
       const k = e.key.toLowerCase();
       if (e.key === ' ' && !mod) { e.preventDefault(); setSpace(true); return; }
@@ -867,11 +1002,19 @@ function PaintCanvas({ paint, onNew }: { paint: PaintState; onNew: () => void })
         </ToolbarItem>
         <ToolbarItem priority="keep">
           <BrushPicker brush={brush} color={brush.color} onChange={(b) => { setBrush(b); if (tool !== 'brush') setTool('brush'); }} />
-          <ColorPicker color={brush.color} recent={brush.recent} onChange={(color) => setBrush({ color })} />
+          <ColorPicker color={brush.color} recent={brush.recent} onChange={(color) => { setBrush({ color }); setTyping((t) => (t ? { ...t, spec: { ...t.spec, color } } : t)); }} />
         </ToolbarItem>
         {tool === 'select' && (
           <ToolbarItem priority="normal">
             <Segmented label="Selection shape" choices={SHAPES} value={shape} onChange={setShape} />
+          </ToolbarItem>
+        )}
+        {(tool === 'text' || typing) && (
+          <ToolbarItem priority="normal">
+            <Select label="Font" hideLabel value={typing?.spec.font ?? textStyle.font} choices={FONTS.map((f) => ({ value: f.id, label: f.name }))} onChange={(v: string) => setTextStyle({ font: v })} />
+            <Slider className="paint-slider" label="Size" min={TEXT_SIZES.min} max={TEXT_SIZES.max} scale="log" value={typing?.spec.size ?? textStyle.size} format={(v) => `${Math.round(v)} px`} onChange={(v) => setTextStyle({ size: Math.round(v) })} />
+            <Checkbox label="Bold" checked={typing?.spec.bold ?? textStyle.bold} onChange={(v) => setTextStyle({ bold: v })} />
+            <Segmented label="Text alignment" choices={ALIGNS} value={typing?.spec.align ?? textStyle.align} onChange={(v) => setTextStyle({ align: v })} />
           </ToolbarItem>
         )}
         {tool === 'wand' && (
@@ -880,11 +1023,11 @@ function PaintCanvas({ paint, onNew }: { paint: PaintState; onNew: () => void })
             <Checkbox label="Contiguous" checked={contiguous} onChange={setContiguous} />
           </ToolbarItem>
         )}
-        {(tool === 'brush' || tool === 'eraser') && <ToolbarItem priority="normal">
+        {(tool === 'brush' || tool === 'eraser' || tool === 'clone') && <ToolbarItem priority="normal">
           <Slider className="paint-slider" label="Size" min={BRUSH_SIZES.min} max={BRUSH_SIZES.max} scale="log" value={size} format={(v) => `${Math.round(v)} px`}
             onChange={(v) => (tool === 'eraser' ? setBrush({ eraserSize: Math.round(v) }) : setBrush({ size: Math.round(v) }))} />
         </ToolbarItem>}
-        {(tool === 'brush' || tool === 'eraser' || tool === 'gradient') && <ToolbarItem priority="normal">
+        {(tool === 'brush' || tool === 'eraser' || tool === 'clone' || tool === 'gradient') && <ToolbarItem priority="normal">
           <Slider className="paint-slider" label="Opacity" min={1} max={100} value={brush.opacity} format={(v) => `${Math.round(v)}%`} onChange={(v) => setBrush({ opacity: Math.round(v) })} />
         </ToolbarItem>}
         <span className="paint-tb-spacer" aria-hidden="true" />
@@ -917,7 +1060,21 @@ function PaintCanvas({ paint, onNew }: { paint: PaintState; onNew: () => void })
       <div ref={host} className="paint-stage" data-tool={lifting ? 'transform' : shownTool} data-grab={lifting ? grabHint || undefined : undefined} data-panning={pan.current ? true : undefined}>
         <canvas ref={screen} className="paint-screen" role="img" aria-label={`${open.name}, ${open.width} × ${open.height}`}
           onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}
+          // The click that starts text mustn't then take focus from the box it opened.
+          onMouseDown={(e) => { if (shownTool === 'text' || typingRef.current) e.preventDefault(); }}
           onPointerLeave={() => { if (!stroke.current) { pointer.current = null; redraw(); } }} onContextMenu={(e) => e.preventDefault()} />
+        {typing && (() => {
+          const b = textBox(typing.spec);
+          const v = view;
+          return (
+            <textarea
+              className="paint-typing" aria-label="Text" autoFocus spellCheck={false} value={typing.spec.text} wrap="off"
+              style={{ left: v.x + b.x * v.zoom, top: v.y + b.y * v.zoom, width: b.w * v.zoom + typing.spec.size * v.zoom * 0.6, height: b.h * v.zoom, font: fontOf(typing.spec, v.zoom), lineHeight: LINE_HEIGHT, color: typing.spec.color, textAlign: typing.spec.align }}
+              onChange={(e) => { const text = e.target.value.slice(0, 5000); setTyping((t) => (t ? { ...t, spec: { ...t.spec, text } } : t)); }}
+              onKeyDown={(e) => { if (e.key === 'Escape' || (e.key === 'Enter' && (e.ctrlKey || e.metaKey))) { e.preventDefault(); e.stopPropagation(); commitTyping(); } }}
+            />
+          );
+        })()}
         {lifting && lift.current && (
           <div className="paint-transform-bar" role="toolbar" aria-label="Transform">
             <span className="paint-transform-read">
@@ -974,6 +1131,7 @@ function LayersPanel({ paint }: { paint: PaintState }) {
               </button>
             )}
             {renaming === l.id ? <NameField label="Layer name" value={l.name} onDone={(n) => { setRenaming(null); if (n) paint.setLayer(l.id, { name: n.slice(0, 120) }); }} /> : <span className="paint-layer-name">{l.name}</span>}
+            {l.text && <span className="paint-layer-lock" title="A text layer: edit it with the Text tool">Text</span>}
             {l.locked && <span className="paint-layer-lock" title="Locked">Locked</span>}
             {l.blend !== 'source-over' && <span className="paint-layer-blend">{BLENDS.find((b) => b.value === l.blend)?.label}</span>}
           </li>
@@ -992,14 +1150,15 @@ function LayersPanel({ paint }: { paint: PaintState }) {
           ...(() => {
             const l = paint.layers.find((x) => x.id === menu.id);
             if (!l) return [];
-            return l.mask ? [
+            const text = l.text ? [{ label: 'Turn into pixels', separated: true, run: () => paint.rasterize(l.id) }] : [];
+            return [...text, ...(l.mask ? [
               { label: l.maskOff ? 'Turn mask on' : 'Turn mask off', separated: true, run: () => paint.setLayer(l.id, { maskOff: !l.maskOff }) },
               { label: 'Apply mask', run: () => paint.deleteMask(l.id, true) },
               { label: 'Delete mask', run: () => paint.deleteMask(l.id, false) },
             ] : [
               { label: 'Add mask', separated: true, run: () => paint.addMask(l.id) },
               ...(paint.selection ? [{ label: 'Mask from selection', run: () => paint.addMask(l.id, paint.selection!.mask) }] : []),
-            ];
+            ])];
           })(),
           { label: paint.layers.find((l) => l.id === menu.id)?.locked ? 'Unlock' : 'Lock', separated: true, run: () => { const l = paint.layers.find((x) => x.id === menu.id); if (l) paint.setLayer(l.id, { locked: !l.locked }); } },
           { action: 'delete', label: 'Delete', danger: true, separated: true, disabled: paint.layers.length <= 1, run: () => paint.deleteLayer(menu.id) },

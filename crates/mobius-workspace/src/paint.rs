@@ -182,6 +182,10 @@ impl Paint {
                 "blend": blend,
                 "data": base64_encode(&data),
             });
+            // A text layer keeps its words (Mobius's own; other apps see its pixels).
+            if let Some(text) = attr(&l, "mobius:text") {
+                layer["text"] = json!(text);
+            }
             if let Some(mask) = mask {
                 layer["mask"] = json!(mask);
                 layer["maskOff"] = json!(attr(&l, "mobius:mask-off") == Some("true"));
@@ -248,6 +252,9 @@ impl Paint {
                     zip.start_file(&msrc, stored).map_err(z)?;
                     zip.write_all(&png).map_err(|e| e.to_string())?;
                     mask = format!(" mobius:mask=\"{msrc}\"{}", if l["maskOff"].as_bool() == Some(true) { " mobius:mask-off=\"true\"" } else { "" });
+                }
+                if let Some(text) = l["text"].as_str().filter(|t| t.len() <= 64 * 1024) {
+                    mask.push_str(&format!(" mobius:text=\"{}\"", escape(text)));
                 }
                 let blend = l["blend"].as_str().filter(|b| BLENDS.contains(b) || *b == "lighter").unwrap_or("src-over");
                 let op = if blend == "lighter" { "svg:plus".to_owned() } else { format!("svg:{blend}") };
@@ -383,11 +390,13 @@ mod tests {
         let mut d = doc(&[("Photo", "src-over", true), ("Paper", "src-over", true)]);
         d["layers"][0]["mask"] = json!(base64_encode(PNG));
         d["layers"][0]["maskOff"] = json!(true);
+        d["layers"][1]["text"] = json!(r#"{"text":"a \"b\" <c> & d\nline"}"#);
         paint.save("Masked", &d, None).unwrap();
         let back = paint.read("Masked").unwrap();
         assert_eq!(base64_decode(back["layers"][0]["mask"].as_str().unwrap()).unwrap(), PNG);
         assert_eq!(back["layers"][0]["maskOff"], true);
         assert!(back["layers"][1].get("mask").is_none());
+        assert_eq!(back["layers"][1]["text"], r#"{"text":"a \"b\" <c> & d\nline"}"#);
         d["layers"][0]["mask"] = json!(base64_encode(b"not a png"));
         assert!(paint.save("Masked", &d, None).is_err());
     }
