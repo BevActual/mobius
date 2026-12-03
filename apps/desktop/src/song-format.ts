@@ -747,8 +747,8 @@ export function readMods(v: unknown): Modulator[] | undefined {
 /**
  * A clip's envelopes from a file (Live 12 manual, 27 "Clip Envelopes"), in the clip's own beats: "volume" (0 to 1, a
  * share of the track's volume), "pan" (-1 to 1, added to the track's pan) and "send:<return id>" (0 to 1, a share of
- * that send) and "fx:<effect id>:<setting>" (the setting itself, in its own units, over its automation while the clip
- * plays). They go round the clip's loop with it, unless `unlinked` gives one its own loop (27.3): from `start` to `end`
+ * that send), "fx:<effect id>:<setting>" and "synth:cutoff" / "synth:resonance" (the setting itself, in its own
+ * units, over its automation while the clip plays). They go round the clip's loop with it, unless `unlinked` gives one its own loop (27.3): from `start` to `end`
  * in its own beats, going round from when the clip starts, whatever the clip's loop; its points may run to its end.
  */
 export function readEnvelopes(v: unknown, beats: number, unlinked?: Unlinked): Automation | undefined {

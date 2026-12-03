@@ -55,6 +55,8 @@ describe('a track automation lane', () => {
     // With the track, its effect settings too, in their own units.
     const withFx = envelopeChoices([], track({ fx: [newEffect('reverb', 'fx1')] }));
     expect(withFx.find((c) => c.name === 'fx:fx1:mix')).toMatchObject({ label: 'Reverb Mix', lo: 0, hi: 1 });
+    // And a synth's own filter, in Hz and 0 to 1.
+    expect(envelopeChoices([], track({ instrument: 'lead' })).filter((c) => c.name.startsWith('synth:')).map((c) => c.label)).toEqual(['Filter cutoff', 'Filter resonance']);
     const linked: { unlinked?: Record<string, { start: number; end: number }> } = {};
     setUnlinked(linked, 'volume', { start: 0, end: 6 });
     expect(linked.unlinked).toEqual({ volume: { start: 0, end: 6 } });
