@@ -59,6 +59,7 @@ const APP_PURPOSE: Partial<Record<AppId, string>> = {
   slides: 'Presentations with layouts, presenter notes and a player.',
   design: 'Frames on a canvas, with layers, styles and smart guides.',
   photo: 'Your pictures, with crops, adjustments and filters you can undo.',
+  paint: 'Paint and draw with brushes, in layers, and edit pictures pixel by pixel.',
   studio: 'A small studio for songs: tracks, piano roll and mixer.',
   video: 'Cut footage into a short film on a timeline.',
   code: 'A code editor for projects in your workspace, with git.',

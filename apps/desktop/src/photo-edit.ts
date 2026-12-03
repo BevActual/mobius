@@ -97,7 +97,51 @@ export interface Placed { id: string; name: string; file: string; x: number; y: 
 /** The most pictures one photo has placed over it. */
 export const MAX_IMAGES = 20;
 export type Flag = 'pick' | 'reject';
-export interface PhotoEdits { version: 1; adjustments: Adjustment[]; geometry?: Geometry; retouch?: Spot[]; images?: Placed[]; rating?: number; flag?: Flag; keywords?: string[]; people?: Face[] }
+export interface PhotoEdits { version: 1; adjustments: Adjustment[]; geometry?: Geometry; retouch?: Spot[]; images?: Placed[]; rating?: number; flag?: Flag; keywords?: string[]; people?: Face[]; snapshots?: Snapshot[] }
+/**
+ * A snapshot (Lightroom's Snapshots): the photo's look kept under a name, to come back to. `look` holds only what
+ * changes the picture (adjustments, crop, spots and placed pictures), never the marks or other snapshots; `at` is when
+ * it was taken (ms).
+ */
+export interface Snapshot { name: string; at: number; look: PhotoEdits }
+/** The most snapshots a photo keeps. */
+export const MAX_SNAPSHOTS = 20;
+/** What of the edits changes the picture: the part a snapshot keeps. */
+export function pictureOf(e: PhotoEdits): PhotoEdits {
+  return { version: 1, adjustments: e.adjustments, ...(e.geometry ? { geometry: e.geometry } : {}), ...(e.retouch?.length ? { retouch: e.retouch } : {}), ...(e.images?.length ? { images: e.images } : {}) };
+}
+/** Whether two edits look the same (their pictures' parts, as written). */
+export const sameLook = (a: PhotoEdits, b: PhotoEdits): boolean => writeEdits(pictureOf(a)) === writeEdits(pictureOf(b));
+/** "Snapshot 2", or `name` with a number when a snapshot already has it. */
+function freshSnapshotName(name: string, taken: readonly Snapshot[]): string {
+  const base = cleanName(name) || `Snapshot ${taken.length + 1}`;
+  let chosen = base;
+  for (let n = 2; taken.some((t) => t.name.toLowerCase() === chosen.toLowerCase()); n++) chosen = `${base} ${n}`;
+  return chosen;
+}
+/** The edits with a snapshot of their look added (named `name`, or "Snapshot N"); unchanged when there are already 20. */
+export function takeSnapshot(e: PhotoEdits, name: string, at: number): PhotoEdits {
+  const list = e.snapshots ?? [];
+  if (list.length >= MAX_SNAPSHOTS) return e;
+  return { ...e, snapshots: [...list, { name: freshSnapshotName(name, list), at, look: structuredClone(pictureOf(e)) }] };
+}
+/** The edits with snapshot `s`'s look in place of theirs; the marks and the snapshots stay. */
+export function withSnapshot(e: PhotoEdits, s: Snapshot): PhotoEdits {
+  const { geometry: _g, retouch: _r, images: _i, ...rest } = e;
+  return { ...rest, ...structuredClone(pictureOf(s.look)) };
+}
+/** The edits with snapshot `i` renamed (a name taken gets a number) or, with `name` null, removed. */
+export function changeSnapshot(e: PhotoEdits, i: number, name: string | null): PhotoEdits {
+  const list = e.snapshots ?? [];
+  if (!list[i]) return e;
+  if (name === null) {
+    const { snapshots: _s, ...rest } = e;
+    const left = list.filter((_, j) => j !== i);
+    return left.length ? { ...rest, snapshots: left } : rest;
+  }
+  const others = list.filter((_, j) => j !== i);
+  return { ...e, snapshots: list.map((s, j) => (j === i ? { ...s, name: freshSnapshotName(name || s.name, others) } : s)) };
+}
 /**
  * A face in the photo (Photo's People): its box on the photo as it came (left, top, width, height, each 0 to 1, before
  * any crop or turn) and who it is (empty until named). `people` set, even empty, means the photo was looked at.
@@ -420,7 +464,7 @@ function parseGeometry(v: unknown): Geometry | undefined {
   return isPlain(out) ? undefined : out;
 }
 
-export function parseEdits(text: string | null): PhotoEdits {
+export function parseEdits(text: string | null, depth = 0): PhotoEdits {
   let raw: unknown = {};
   try { raw = text ? JSON.parse(text) : {}; } catch { raw = {}; }
   const list = Array.isArray(obj(raw).adjustments) ? (obj(raw).adjustments as unknown[]) : [];
@@ -464,7 +508,14 @@ export function parseEdits(text: string | null): PhotoEdits {
   const flag: Flag | undefined = f === 'pick' || f === 'reject' ? f : undefined;
   const keywords = readKeywords(obj(raw).keywords);
   const people = Array.isArray(obj(raw).people) ? readPeople(obj(raw).people) : undefined;
-  return { version: 1, adjustments, ...(geometry ? { geometry } : {}), ...(spots.length > 0 ? { retouch: spots } : {}), ...(images.length > 0 ? { images } : {}), ...(rating ? { rating } : {}), ...(flag ? { flag } : {}), ...(keywords.length > 0 ? { keywords } : {}), ...(people ? { people } : {}) };
+  // Each snapshot's look is read as edits are, with nothing in it but the look.
+  const snapshots = depth > 0 || !Array.isArray(obj(raw).snapshots) ? [] : (obj(raw).snapshots as unknown[]).slice(0, MAX_SNAPSHOTS).flatMap((v, i): Snapshot[] => {
+    const o = obj(v);
+    if (!o.look || typeof o.look !== 'object') return [];
+    const at = typeof o.at === 'number' && Number.isFinite(o.at) ? o.at : 0;
+    return [{ name: typeof o.name === 'string' && cleanName(o.name) ? cleanName(o.name) : `Snapshot ${i + 1}`, at, look: pictureOf(parseEdits(JSON.stringify(o.look), 1)) }];
+  });
+  return { version: 1, adjustments, ...(geometry ? { geometry } : {}), ...(spots.length > 0 ? { retouch: spots } : {}), ...(images.length > 0 ? { images } : {}), ...(rating ? { rating } : {}), ...(flag ? { flag } : {}), ...(keywords.length > 0 ? { keywords } : {}), ...(people ? { people } : {}), ...(snapshots.length ? { snapshots } : {}) };
 }
 
 /** Whether the photo has no edits at all. */
@@ -498,7 +549,9 @@ export function writeEdits(edits: PhotoEdits): string {
   const spots = edits.retouch?.length ? `,\n  "retouch": [\n${edits.retouch.map((p) => `    ${JSON.stringify({ x: p.x, y: p.y, r: p.r, sx: p.sx, sy: p.sy })}`).join(',\n')}\n  ]` : '';
   const placed = edits.images?.length ? `,\n  "images": [\n${edits.images.map((p) => `    ${JSON.stringify({ id: p.id, name: p.name, file: p.file, x: p.x, y: p.y, w: p.w, turn: p.turn, opacity: p.opacity, blend: p.blend, ...(p.hidden ? { hidden: true } : {}) })}`).join(',\n')}\n  ]` : '';
   const marks = `${edits.rating ? `,\n  "rating": ${edits.rating}` : ''}${edits.flag ? `,\n  "flag": "${edits.flag}"` : ''}${edits.keywords?.length ? `,\n  "keywords": ${JSON.stringify(edits.keywords)}` : ''}${edits.people ? `,\n  "people": [${edits.people.map((f) => `\n    ${JSON.stringify({ name: f.name, x: f.x, y: f.y, w: f.w, h: f.h })}`).join(',')}${edits.people.length ? '\n  ' : ''}]` : ''}`;
-  return `{\n  "version": 1,\n  "adjustments": [${body ? `\n${body}\n  ` : ''}]${geo}${spots}${placed}${marks}\n}\n`;
+  // Each snapshot on its own line: its name, when, and its look written as edits are.
+  const snaps = edits.snapshots?.length ? `,\n  "snapshots": [\n${edits.snapshots.map((s) => `    ${JSON.stringify({ name: s.name, at: s.at, look: JSON.parse(writeEdits(pictureOf(s.look))) })}`).join(',\n')}\n  ]` : '';
+  return `{\n  "version": 1,\n  "adjustments": [${body ? `\n${body}\n  ` : ''}]${geo}${spots}${placed}${marks}${snaps}\n}\n`;
 }
 
 const smooth = (e0: number, e1: number, x: number) => { if (e1 <= e0) return x >= e1 ? 1 : 0; const t = clamp((x - e0) / (e1 - e0), 0, 1); return t * t * (3 - 2 * t); };

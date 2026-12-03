@@ -1,0 +1,113 @@
+# Paint
+
+Approved by Andrew on 2026-12-03: "our paint app does both painting and photoshop type things". The Photo lead thread
+owns it, one app at a time beside Photo.
+
+## What it is
+
+Paint makes and changes **pictures made of layers**. It covers two jobs:
+
+- **Painting and drawing.** You start from a blank page and use brushes with pressure and tilt, as in Procreate or
+  Krita.
+- **Pixel editing, as in Photoshop.** You combine pictures, cut things out, retouch, add text and use adjustment
+  layers.
+
+Photo does a different job. It is the Lightroom-style library and editor. It keeps every edit beside the photo, never
+changes a picture, and works on one picture at a time. When a photo needs pixel work, such as combining two pictures,
+painting over them or cutting something out, **Edit in Paint** opens it as a Paint picture. That works like
+Lightroom's "Edit in Photoshop". The result is saved back next to the photo as a new file, so the original stays as it
+was.
+
+## The file
+
+- A picture is an **OpenRaster** file (`.ora`), kept in `workspace/paint/`.
+  - OpenRaster is the open standard that Krita, MyPaint and GIMP read.
+  - It is a zip that holds `stack.xml` (the layers, their order, opacity, blend mode and visibility) and one PNG for
+    each layer.
+  - It also holds a flattened `mergedimage.png` and a thumbnail, so Files and any other app can show it.
+- Mobius-only parts go in `stack.xml` under our own namespace, which other apps ignore. These are adjustment
+  layers, text that can still be edited, masks and guides.
+- **Export** gives PNG, JPEG or WebP with Photo's export settings (format, size and quality).
+- **Open** reads PNG, JPEG, WebP and `.ora`. PSD import comes later (see Rounds).
+
+## How it is built
+
+- **Canvas.** A document is a stack of layers. Each layer is an `OffscreenCanvas` the size of the picture, and the
+  view composites them with blend modes.
+  - Canvas 2D does everything up to and including round 3.
+  - WebGL compositing comes in only if very large pictures (8K and up, or many layers) are slow. That is measured
+    first, not assumed.
+- **Brush engine.** It is our own, written in TypeScript.
+  - Each stroke is a run of dabs along the pointer path. Size, opacity and flow follow pressure. Tilt changes the
+    shape. Spacing and jitter follow the brush's settings.
+  - A stabiliser (a trailing average) smooths shaky lines.
+  - Input uses Pointer Events. `getCoalescedEvents` gives the full pen rate, and `pressure` and `tiltX`/`tiltY` come
+    through Windows Ink in WebView2.
+- **Undo** keeps each step as a snapshot of the tiles that changed (256 px tiles). That way a long session doesn't
+  hold a full copy of the picture per step.
+- **Rust side** (`crates/mobius-workspace/src/paint.rs`) lists, reads and writes `.ora` files atomically.
+  - The `zip` crate is already in the workspace.
+  - Layers cross the bridge as PNG data, as Photo's pictures do.
+
+## What it shares with Photo
+
+| Photo already has | Paint uses it for |
+| --- | --- |
+| `render()` adjustments (light, colour, curves, grading, detail, effects) | Adjustment layers: the same sliders, applied to the layers below |
+| Retouch (heal and clone) | Heal and clone brushes on a layer |
+| AI masks (subject via u2netp, sky) | **Select subject** and **Select sky** |
+| Generative fill | Fill a selection from a prompt, as a new layer |
+| Placed image layers | Pictures dropped in become layers |
+| Export settings | Export |
+| Lens corrections, crop and straighten | Crop and canvas size, and Transform |
+
+So that both apps can use these pieces, the Photo code they need moves out of `Photo.tsx` into small modules, such
+as `picture-render.ts`. Each piece moves in the round that first needs it, not all at once.
+
+## Rounds (one branch and one PR each)
+
+1. **Paint opens.**
+   - Paint in the app list (Create group) and a **Pictures** panel that lists `workspace/paint/`.
+   - New picture (size presets), `.ora` read and write, and a **Layers** panel: add, delete, reorder, hide,
+     opacity, blend mode and rename.
+   - A round brush with pressure, an eraser and a colour picker.
+   - Undo and redo, zoom and pan (Space to drag, pinch, Ctrl+0 to fit), and export.
+2. **Brushes and colour.**
+   - Brush presets: pencil, ink, marker, airbrush, soft round and a textured chalk.
+   - Settings for size, opacity, flow, spacing, hardness, jitter and stabiliser, with a brush preview stroke.
+   - A colour wheel with HSV and a hex field, recent colours and swatches.
+   - The eyedropper on Alt, size on `[` and `]`, and the last brush on B.
+3. **Selections and transform.**
+   - Rectangle, ellipse, lasso and magic wand, plus **Select subject** (from Photo).
+   - Move, scale, rotate and flip a selection or a layer, then fill and gradient.
+   - Copy and paste between layers and pictures.
+4. **Photoshop-style editing.**
+   - Layer masks and clipping masks.
+   - Adjustment layers (from Photo), heal and clone, and text layers.
+   - Crop and canvas size.
+5. **Photo and Paint together.**
+   - **Edit in Paint** from Photo, with the result saved back beside the photo.
+   - Generative fill in a selection.
+   - Mobius tools: read a picture's layers, add a layer it proposes (dashed, with Keep or Discard as in every app),
+     and paint an underpainting or flats to paint over.
+6. **Later, in an order picked then.**
+   - Symmetry and perspective guides.
+   - Smudge and blending brushes.
+   - Filters (blur, sharpen, noise) and layer styles (shadow, stroke).
+   - Animation frames with onion skin, and a pixel-art mode.
+   - PSD import.
+
+## Licences
+
+- **Krita** (GPL) and **GIMP** (GPL) are reference only. We read their documentation, never their code.
+- **MyPaint's libmypaint** is ISC, which is permissive. Its brush maths may be ported with its notice kept if our
+  own engine falls short.
+- **OpenRaster** is an open specification.
+- **ag-psd** (MIT) is the candidate for PSD import in round 6. It would be checked again then.
+- No new model: Select subject reuses the u2netp model Photo ships (Apache-2.0).
+
+## Not now
+
+- Accounts, sharing or live collaboration (Mobius is solo for now).
+- Running Photoshop or Krita plugins.
+- Vector drawing, which stays in Design.

@@ -378,6 +378,7 @@ pub struct Bridge {
     /// A meeting heard from the microphone, in parts the window has written down.
     meetings: crate::meeting::Meetings,
     photos: mobius_workspace::photos::Photos,
+    paint: mobius_workspace::paint::Paint,
     skills: mobius_workspace::skills::Skills,
     video: mobius_workspace::video::Video,
     sheets: mobius_workspace::sheets::Sheets,
@@ -386,6 +387,8 @@ pub struct Bridge {
     processes: crate::code_processes::Processes,
     /// Language servers on this computer, one per Code project and language.
     languages: crate::code_lsp::Languages,
+    /// Each Code project's debugging session (code_debug.rs).
+    debugger: crate::code_debug::Debugger,
     /// The test command of each Code project, which only the person sets.
     code_tests: crate::code_tests::TestCommands,
     /// Code's preview servers: a project's folder on this computer only (code_preview.rs).
@@ -606,6 +609,7 @@ impl Bridge {
             docs: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "docs"),
             slides: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "slides").named_by_file().with_files(),
             photos: mobius_workspace::photos::Photos::new(data_dir.join("workspace")),
+            paint: mobius_workspace::paint::Paint::new(data_dir.join("workspace")),
             skills: mobius_workspace::skills::Skills::new(data_dir.join("workspace"), data_dir.join("checkpoints")),
             video: mobius_workspace::video::Video::new(data_dir.join("workspace")),
             music: crate::music::Music::new(emit.clone()),
@@ -631,6 +635,7 @@ impl Bridge {
             code: mobius_workspace::code::Code::new(data_dir.join("workspace")),
             processes: crate::code_processes::Processes::default(),
             languages: crate::code_lsp::Languages::new(Arc::clone(&emit)),
+            debugger: crate::code_debug::Debugger::new(Arc::clone(&emit)),
             code_tests: crate::code_tests::TestCommands::new(data_dir.join("code-tests.json")),
             code_previews: crate::code_preview::Previews::default(),
             tasks: {
@@ -954,6 +959,7 @@ impl Bridge {
             ("sheets", _) => Ok(self.sheets_call(method, args)),
             ("code", _) => Ok(self.code_call(method, args)),
             ("photos", _) => Ok(self.photos_call(method, args)),
+            ("paint", _) => Ok(self.paint_call(method, args)),
             ("skills", _) => Ok(self.skills_call(method, args)),
             ("video", _) => Ok(self.video_call(method, args)),
             ("mail", _) => Ok(self.mail_call(method, args)),
@@ -4030,6 +4036,43 @@ impl Bridge {
         }
     }
 
+    /// The Paint app (docs/design/paint.md): pictures made of layers, kept as OpenRaster files in `paint/`.
+    fn paint_call(&self, method: &str, args: &[Value]) -> Value {
+        let text = |i: usize| args.get(i).and_then(Value::as_str);
+        let p = &self.paint;
+        let result = match method {
+            "list" => p.list(),
+            "freshName" => Ok(json!({ "ok": true, "name": p.fresh_name(text(0).unwrap_or("")) })),
+            "read" => text(0).ok_or_else(|| "a picture is needed".to_owned()).and_then(|n| p.read(n)),
+            "thumbnail" => text(0).ok_or_else(|| "a picture is needed".to_owned()).and_then(|n| p.thumbnail(n)),
+            "save" => match (text(0), args.get(1), args.get(2).unwrap_or(&Value::Null)) {
+                (Some(n), Some(doc), base @ (Value::Null | Value::Number(_))) => p.save(n, doc, base.as_u64()),
+                _ => Err("that picture cannot be saved".to_owned()),
+            },
+            "rename" => match (text(0), text(1)) {
+                (Some(n), Some(to)) => p.rename(n, to),
+                _ => Err("a picture and a name are needed".to_owned()),
+            },
+            "delete" => text(0).ok_or_else(|| "a picture is needed".to_owned()).and_then(|n| p.delete(n)),
+            "recover" => text(0).ok_or_else(|| "a picture is needed".to_owned()).and_then(|n| p.recover(n)),
+            // Export: the picture flattened, kept in Photo's "Paint" album, where it can be edited and shared further.
+            "export" => match (text(0), text(1)) {
+                (Some(file), Some(data)) => {
+                    let known = self.photos.albums().ok().and_then(|a| a.as_array().map(|a| a.iter().any(|x| x["name"] == "Paint"))).unwrap_or(false);
+                    (if known { Ok(Value::Null) } else { self.photos.create_album("Paint") }).and_then(|_| self.photos.add("Paint", file, data)).inspect(|v| {
+                        (self.emit)("mobius:photos-changed", json!({ "path": v.get("path"), "by": "person" }));
+                    })
+                }
+                _ => Err("a name and a picture are needed".to_owned()),
+            },
+            _ => return json!({ "ok": false, "message": "unknown" }),
+        };
+        match result {
+            Ok(value) => value,
+            Err(message) => json!({ "ok": false, "conflict": message == "changed elsewhere", "message": message }),
+        }
+    }
+
     /// The Photo app: albums of pictures in `photos/`, each photo's edits beside it, and exports.
     fn photos_call(&self, method: &str, args: &[Value]) -> Value {
         let text = |i: usize| args.get(i).and_then(Value::as_str);
@@ -4207,6 +4250,33 @@ impl Bridge {
                 }
                 _ => Err(need()),
             },
+            // Debugging the project's program (see code_debug.rs); lines from 1, what happens comes as mobius:code-debug.
+            "debugStart" => match (text(0), text(1)) {
+                (Some(p), Some(f)) => code.project_dir(p).map(|dir| self.debugger.start(&dir, p, f, args.get(2).unwrap_or(&Value::Null))),
+                _ => Err(need()),
+            },
+            "debugBreakpoints" => match (text(0), text(1)) {
+                (Some(p), Some(f)) => Ok(self.debugger.breakpoints(p, f, args.get(2).unwrap_or(&Value::Null))),
+                _ => Err(need()),
+            },
+            "debugStep" => match (text(0), text(1)) {
+                (Some(p), Some(kind)) => Ok(self.debugger.step(p, kind)),
+                _ => Err(need()),
+            },
+            "debugFrame" => match (text(0), args.get(1).and_then(Value::as_i64)) {
+                (Some(p), Some(frame)) => Ok(self.debugger.frame(p, frame)),
+                _ => Err(need()),
+            },
+            "debugVariables" => match (text(0), args.get(1).and_then(Value::as_i64)) {
+                (Some(p), Some(reference)) => Ok(self.debugger.variables(p, reference)),
+                _ => Err(need()),
+            },
+            "debugEvaluate" => match (text(0), text(1)) {
+                (Some(p), Some(expression)) => Ok(self.debugger.evaluate(p, expression, args.get(2).and_then(Value::as_i64))),
+                _ => Err(need()),
+            },
+            "debugState" => text(0).ok_or_else(need).map(|p| self.debugger.state(p)),
+            "debugStop" => text(0).ok_or_else(need).map(|p| self.debugger.stop(p)),
             // Merging a branch into the current one, and settling a merge (or rebase, cherry-pick) git is in the middle of.
             "merge" => match (text(0), text(1)) {
                 (Some(p), Some(name)) => code.project_dir(p).and_then(|dir| crate::code_git::merge(&dir, name)).inspect(|_| {
