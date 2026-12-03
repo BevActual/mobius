@@ -17,6 +17,7 @@ import { alphaBounds, applyPlacement, clipTo, combine, cornersOf, degrees, dragH
 import { healStroke } from './paint-heal';
 import { smudgeDab, type Carried } from './paint-smudge';
 import { SYMMETRIES, symmetric, symmetryGuides, type Symmetry } from './paint-symmetry';
+import { SHADOW, STROKE_SIZE, type LayerStyle } from './paint-style';
 import { applyFilter, FILTERS, within, type FilterKind } from './paint-filter';
 import { fillName, fillRegion } from './paint-fill';
 import { FILL_MAX } from './photo-edit';
@@ -1387,6 +1388,36 @@ function LayersPanel({ paint }: { paint: PaintState }) {
           )}
           <Slider label="Opacity" min={0} max={100} value={Math.round(layer.opacity * 100)} format={(v) => `${Math.round(v)}%`} onChange={(v) => paint.setLayer(layer.id, { opacity: v / 100 })} />
           {!layer.adjust && <Select label="Blend" value={layer.blend} choices={BLENDS.map((b) => ({ value: b.value, label: b.label }))} onChange={(v: GlobalCompositeOperation) => paint.setLayer(layer.id, { blend: v })} />}
+          {!layer.adjust && (() => {
+            // Layer styles: a drop shadow and an outline, each turned on with its defaults and tuned below.
+            const st = layer.style ?? {};
+            // The brush's colour as last kept (the toolbar's own state lives with the picture).
+            const brush = { color: (() => { try { return readBrushState(JSON.parse(window.localStorage.getItem(BRUSH_KEY) ?? '{}')).color; } catch { return '#1f2430'; } })() };
+            const put = (next: LayerStyle) => paint.setLayer(layer.id, { style: next.shadow || next.stroke ? next : null });
+            return (
+              <div className="paint-style" role="group" aria-label="Layer style">
+                <Checkbox label="Drop shadow" checked={!!st.shadow} onChange={(on) => put({ ...st, shadow: on ? { ...SHADOW } : null })} />
+                {st.shadow && (
+                  <>
+                    <Slider label="Distance" min={0} max={100} value={st.shadow.distance} format={(v) => `${Math.round(v)} px`} reset={SHADOW.distance} onChange={(v) => put({ ...st, shadow: { ...st.shadow!, distance: Math.round(v) } })} />
+                    <Slider label="Softness" min={0} max={100} value={st.shadow.blur} format={(v) => `${Math.round(v)} px`} reset={SHADOW.blur} onChange={(v) => put({ ...st, shadow: { ...st.shadow!, blur: Math.round(v) } })} />
+                    <Slider label="Darkness" min={0} max={100} value={st.shadow.opacity} format={(v) => `${Math.round(v)}%`} reset={SHADOW.opacity} onChange={(v) => put({ ...st, shadow: { ...st.shadow!, opacity: Math.round(v) } })} />
+                  </>
+                )}
+                <Checkbox label="Outline" checked={!!st.stroke} onChange={(on) => put({ ...st, stroke: on ? { size: STROKE_SIZE, color: brush.color } : null })} />
+                {st.stroke && (
+                  <>
+                    <Slider label="Width" min={1} max={50} value={st.stroke.size} format={(v) => `${Math.round(v)} px`} reset={STROKE_SIZE} onChange={(v) => put({ ...st, stroke: { ...st.stroke!, size: Math.round(v) } })} />
+                    <div className="paint-style-colour">
+                      <span className="paint-style-swatch" style={{ background: st.stroke.color }} aria-hidden="true" />
+                      <span>{st.stroke.color}</span>
+                      <Button kind="quiet" disabled={st.stroke.color === brush.color} onClick={() => put({ ...st, stroke: { ...st.stroke!, color: brush.color } })}>Use brush colour</Button>
+                    </div>
+                  </>
+                )}
+              </div>
+            );
+          })()}
         </div>
       )}
       {menu && createPortal(

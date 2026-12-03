@@ -4,6 +4,7 @@ import { MAX_LAYERS, blendFromFile, blendToFile, freshLayerName } from './paint-
 import type { Selection } from './paint-select';
 import { drawText, readTextSpec, type TextSpec } from './paint-text';
 import { adjustPixels, plainAdjust, readAdjust, type AdjustSpec } from './paint-adjust';
+import { readStyle, styled, type LayerStyle } from './paint-style';
 
 /** A canvas `w` × `h` with `spec`'s words drawn on it. */
 export function textCanvas(spec: TextSpec, w: number, h: number): HTMLCanvasElement {
@@ -25,6 +26,8 @@ export interface PaintLayer {
   clip?: boolean;
   /** Added by Mobius and not kept yet (shown dashed): the same token for the layers of one change. */
   proposed?: string;
+  /** A drop shadow and outline drawn round what the layer has. */
+  style?: LayerStyle | null;
 }
 
 /** A layer as the file holds it, made into one Paint draws. */
@@ -42,7 +45,8 @@ async function layerFrom(l: PaintLayerData, width: number, height: number, kept:
   // Mobius's text comes with its words alone: its pixels are drawn here.
   if (text && l.proposed) canvas = textCanvas(text, width, height);
   const adjust = l.adjust ? readAdjust(l.adjust) : null;
-  return { id: newId(), name: l.name, canvas, ...(text ? { text } : {}), ...(adjust ? { adjust } : {}), ...(l.clip ? { clip: true } : {}), ...(l.proposed ? { proposed: l.proposed } : {}), opacity: l.opacity, visible: l.visible, locked: !!l.locked, blend: blendFromFile(l.blend), ...(mask ? { mask, maskOff: !!l.maskOff } : {}) };
+  const style = l.style ? readStyle(l.style) : null;
+  return { id: newId(), name: l.name, canvas, ...(style ? { style } : {}), ...(text ? { text } : {}), ...(adjust ? { adjust } : {}), ...(l.clip ? { clip: true } : {}), ...(l.proposed ? { proposed: l.proposed } : {}), opacity: l.opacity, visible: l.visible, locked: !!l.locked, blend: blendFromFile(l.blend), ...(mask ? { mask, maskOff: !!l.maskOff } : {}) };
 }
 export interface OpenPicture { name: string; width: number; height: number; /** When the file was read or last written: a file changed since is not written over. */ base: number | null; /** The photo it was opened from (Edit in Paint), and the picture last saved back beside it. */ source?: string; savedTo?: string }
 interface Step { label: string; undo: () => void; redo: () => void }
@@ -92,6 +96,16 @@ function adjustedOf(l: PaintLayer, below: HTMLCanvasElement, under: readonly Pai
   return c;
 }
 
+/** A styled layer as last drawn, so its shadow and outline aren't worked out again each frame. */
+const styledCache = new WeakMap<PaintLayer, { stamp: number; canvas: HTMLCanvasElement }>();
+function styledOf(l: PaintLayer, pixels: HTMLCanvasElement, stamp: number | undefined): HTMLCanvasElement {
+  const kept = styledCache.get(l);
+  if (stamp !== undefined && kept && kept.stamp === stamp) return kept.canvas;
+  const c = styled(pixels, l.style!, blankCanvas);
+  if (stamp !== undefined) styledCache.set(l, { stamp, canvas: c });
+  return c;
+}
+
 /**
  * The layers drawn together (top first in `layers`), as the picture shows; `swap` draws one layer differently.
  * `stamp` is the pixels' version (usePaint's `version`): with it, adjustment layers keep their work between frames.
@@ -126,7 +140,7 @@ export function composite(layers: readonly PaintLayer[], w: number, h: number, i
     } else {
       g.globalAlpha = l.opacity;
       g.globalCompositeOperation = l.blend;
-      g.drawImage(masked(l, l.canvas), 0, 0);
+      g.drawImage(l.style ? styledOf(at, masked(l, l.canvas), stamp) : masked(l, l.canvas), 0, 0);
     }
     if (before && clipAlpha) {
       // Clipped: the change stays where the base layer is; outside it, the picture as it was.
@@ -204,7 +218,7 @@ export function usePaint(active = true) {
       width: pic.width, height: pic.height, merged: pngOf(merged), thumbnail: pngOf(thumb), ...(pic.source ? { source: pic.source } : {}), ...(pic.savedTo ? { savedTo: pic.savedTo } : {}),
       layers: ls.map((l) => {
         const png = (c: HTMLCanvasElement) => { let d = kept.current.get(c); if (!d) { d = pngOf(c); kept.current.set(c, d); } return d; };
-        return { name: l.name, x: 0, y: 0, opacity: l.opacity, visible: l.visible, locked: l.locked, blend: blendToFile(l.blend), data: png(l.canvas), ...(l.mask ? { mask: png(l.mask), maskOff: !!l.maskOff } : {}), ...(l.text ? { text: JSON.stringify(l.text) } : {}), ...(l.adjust ? { adjust: JSON.stringify(l.adjust) } : {}), ...(l.clip ? { clip: true } : {}), ...(l.proposed ? { proposed: l.proposed } : {}) };
+        return { name: l.name, x: 0, y: 0, opacity: l.opacity, visible: l.visible, locked: l.locked, blend: blendToFile(l.blend), data: png(l.canvas), ...(l.mask ? { mask: png(l.mask), maskOff: !!l.maskOff } : {}), ...(l.text ? { text: JSON.stringify(l.text) } : {}), ...(l.adjust ? { adjust: JSON.stringify(l.adjust) } : {}), ...(l.clip ? { clip: true } : {}), ...(l.proposed ? { proposed: l.proposed } : {}), ...(l.style ? { style: JSON.stringify(l.style) } : {}) };
       }),
     };
     const done = await api.save(pic.name, doc, pic.base).catch((e: Error): NotesFailure => ({ ok: false, message: e.message }));
@@ -453,7 +467,7 @@ export function usePaint(active = true) {
   }, [layers, changeLayers]);
   /** Changes a layer's name, opacity, visibility, lock or blend; a run of the same change (a slider dragged) is one step. */
   const lastProp = useRef<{ key: string; at: number } | null>(null);
-  const setLayer = useCallback((id: string, change: Partial<Pick<PaintLayer, 'name' | 'opacity' | 'visible' | 'locked' | 'blend' | 'maskOff' | 'adjust' | 'clip'>>) => {
+  const setLayer = useCallback((id: string, change: Partial<Pick<PaintLayer, 'name' | 'opacity' | 'visible' | 'locked' | 'blend' | 'maskOff' | 'adjust' | 'clip' | 'style'>>) => {
     const next = layers.map((l) => (l.id === id ? { ...l, ...change } : l));
     const key = `${id}:${Object.keys(change).join(',')}`;
     const now = Date.now();
