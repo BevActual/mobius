@@ -26,6 +26,7 @@ import { MAX_SHOWN, focusOn, loopedNotes, toggleShown } from './studio-multiclip
 import { SliceControls } from './StudioSlices';
 import { Heard, PHRASE_GAP_BARS, capturedClip, lastPhrase } from './studio-capture';
 import { audioTakeClip, finishSessionTake, recordsAudio, recordsIntoSlots, recordsNotes, sessionRecordTarget, startSessionTake, takeNote, type SessionTake } from './studio-session-record';
+import { hearMove, playedLines, withPlayed, type PlayedLines, type PlayedMove } from './studio-played-expression';
 import { DEVICE_DRAG, LIBRARY_DRAG, deviceClipboard, dropLibraryItem, libraryItem, moveDevice, pasteEffect, readDeviceDrag } from './studio-device-drops';
 import { addLocator, locatorName, loopToNext, moveLocator, nextLocator, previousLocator, removeLocator, renameLocator } from './studio-locators';
 import { CLIP_DRAG, consolidateToScene, copyToSession, hearJam, moveSlot, placeInArrange, startJam, writeJam, type Jam } from './studio-moves';
@@ -1549,7 +1550,11 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
   // While playing, Arrange scrolls a page at a time to keep the playhead in sight, until the person scrolls it.
   const following = useRef(true);
   const beatW = useRef(0);
-  const takeKeys = useRef<Map<string, { pitch: number; start: number; velocity: number }>>(new Map());
+  // Keys held while recording, by the computer key (or `midi:<pitch>` for a MIDI keyboard's), with a MIDI keyboard's
+  // expression as it played them (`at` in seconds, for the beats it moved at).
+  const takeKeys = useRef<Map<string, { pitch: number; start: number; velocity: number; at?: number; lines?: PlayedLines }>>(new Map());
+  const midiKey = useRef<((pitch: number, velocity: number) => void) | null>(null);
+  const midiMove = useRef<((moved: { pitch: number } & PlayedMove) => void) | null>(null);
   // Capture (Live 12, 19.10): every note played on the chosen track, recording or not, by the computer keys or a MIDI
   // keyboard, and the computer keys held (each lifts the note it pressed). `heardCount` redraws Capture's button.
   const heardNotes = useRef(new Heard());
@@ -1568,7 +1573,10 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
     const t = chosenTrack.current;
     if (!t) return;
     if (n.velocity > 0) hear(t, n.pitch, n.velocity); else unhear(t, n.pitch);
+    midiKey.current?.(n.pitch, n.velocity);
   }), [hear, unhear]);
+  // Its wheel, slide and pressure on a key held while recording are kept with the note (an MPE keyboard's per note).
+  useEffect(() => window.mobius?.music?.onExpression?.((m) => midiMove.current?.(m)), []);
   const take = useRef('');
   // A MIDI recording pass's notes (in song time) and its track, kept as a take lane when recording stops.
   const passNotes = useRef<SongNote[]>([]);
@@ -1906,7 +1914,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
     takeKeys.current.clear();
     change((s) => {
       const c = s.tracks.find((t) => t.id === take.trackId)?.slots?.[take.slot];
-      if (c && on && on.slot === take.slot) for (const h of held) { const n = takeNote(h, now, on.start, c.bars * barBeats(s), take.overdub); if (n) c.notes.push(n); }
+      if (c && on && on.slot === take.slot) for (const h of held) { const n = takeNote(h, now, on.start, c.bars * barBeats(s), take.overdub); if (n) c.notes.push(withPlayed(n, h, take.overdub ? 0 : Math.max(0, on.start - h.start))); }
       c?.notes.sort((a, b) => a.start - b.start || a.pitch - b.pitch);
       finishSessionTake(s, take, played);
     }, take.tag);
@@ -2967,13 +2975,29 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
       const c = song.tracks.find((t) => t.id === into.trackId)?.slots?.[into.slot];
       if (!on || on.slot !== into.slot || !c) return;
       const note = takeNote(held, session.current.beat(), on.start, c.bars * barBeats(song), into.overdub);
+      if (note) withPlayed(note, held, into.overdub ? 0 : Math.max(0, on.start - held.start));
       if (note) setClip(into.trackId, into.slot, (x) => { x.notes = [...x.notes, note].sort((a, b) => a.start - b.start || a.pitch - b.pitch); }, into.tag);
       return;
     }
     const p = player.current;
     if (!p || !song) return;
     const note = recordedNote(held, p.beat(), cycleFor(song), song.bars * perBar);
+    if (note) withPlayed(note, held, Math.max(0, -held.start));
     if (note) { setNotes((n) => addNote(n, note), take.current); passNotes.current.push(note); }
+  };
+  // A MIDI keyboard's keys record as the computer keys do, into Arrange or the Session take, with their expression.
+  midiKey.current = (pitch, velocity) => {
+    const k = `midi:${pitch}`;
+    if (velocity <= 0) { finishKey.current?.(k); return; }
+    if (!track || track.kind === 'audio') return;
+    const at = performance.now() / 1000;
+    if (recording && player.current) takeKeys.current.set(k, { pitch, start: player.current.beat(), velocity, at, lines: playedLines() });
+    else if (takeNow.current?.trackId === track.id && session.current) takeKeys.current.set(k, { pitch, start: session.current.beat(), velocity, at, lines: playedLines() });
+  };
+  midiMove.current = (m) => {
+    const held = takeKeys.current.get(`midi:${m.pitch}`);
+    if (!held?.lines || held.at === undefined || !song) return;
+    hearMove(held.lines, ((performance.now() / 1000 - held.at) * song.tempo) / 60, m);
   };
   finishAll.current = () => { for (const k of [...takeKeys.current.keys()]) finishKey.current?.(k); };
   // A MIDI pass is kept as a take lane when recording ends (by Record or by stopping), in the same Undo step as its notes.

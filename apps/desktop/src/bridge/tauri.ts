@@ -970,6 +970,8 @@ export function createTauriBridge(): MobiusBridge {
       keyboardNote: (pitch, velocity) => call('music', 'keyboardNote', [pitch, velocity], () => ({ ok: false as const, message: 'Music\'s engine is not available.' })),
       onControl: (listener) => on<{ channel: number; number: number; value: number }>('mobius:music-control', listener),
       onNote: (listener) => on<{ pitch: number; velocity: number }>('mobius:music-note', listener),
+      onExpression: (listener) => on<{ pitch: number; bend: number; slide: number; pressure: number | null }>('mobius:music-expression', listener),
+      keyboardMessage: (bytes) => call('music', 'keyboardMessage', [bytes], () => ({ ok: false as const, message: 'Music\'s engine is not available.' })),
     },
     space: {
       status: () => call('space', 'status', [], () => ({ state: 'failed' as const, message: 'The Mobius space is not available.', offline: false })),

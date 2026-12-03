@@ -1696,6 +1696,11 @@ export interface MobiusBridge {
     onNote?(listener: (note: { pitch: number; velocity: number }) => void): () => void;
     /** A note as if the keyboard played it (velocity 0 to 127; 0 lifts it), for tests without a keyboard. */
     keyboardNote?(pitch: number, velocity: number): Promise<{ ok: true } | NotesFailure>;
+    /** Each move of a held key's expression on the MIDI keyboard (its wheel, slide, pressure; an MPE keyboard's per
+     *  note): bend in semitones, slide 0 to 1 (0.5 at rest), pressure 0 to 1 or null until it sends one. */
+    onExpression?(listener: (moved: { pitch: number; bend: number; slide: number; pressure: number | null }) => void): () => void;
+    /** A MIDI message (its bytes) as if the keyboard sent it, for tests without a keyboard. */
+    keyboardMessage?(bytes: number[]): Promise<{ ok: true } | NotesFailure>;
   };
   /** The local Mobius space's homeserver (Messages): fetched from Mobius's releases the first time it opens, checked
    *  against a pinned SHA-256, and run on 127.0.0.1 only. Only the Tauri shell has it. */

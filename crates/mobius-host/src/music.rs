@@ -90,6 +90,11 @@ impl Music {
         opened.on_note(Arc::new(move |pitch, velocity| {
             noted("mobius:music-note", json!({ "pitch": pitch, "velocity": velocity }));
         }));
+        // A held key bent, slid or pressed on it: sent to the window, so a recording keeps the note's expression.
+        let expressed = self.emit.clone();
+        opened.on_expression(Arc::new(move |pitch, bend, slide, pressure| {
+            expressed("mobius:music-expression", json!({ "pitch": pitch, "bend": bend, "slide": slide, "pressure": pressure }));
+        }));
         let told = self.emit.clone();
         opened.on_control(Arc::new(move |channel, number, value| {
             told("mobius:music-control", json!({ "channel": channel, "number": number, "value": value }));
@@ -145,6 +150,11 @@ impl Music {
                     self.engine().map(|e| e.keyboard(&[0x90, pitch as u8, velocity as u8])).map(|()| json!({ "ok": true }))
                 }
                 _ => Err("a pitch and a velocity (0 to 127) are needed".to_owned()),
+            },
+            // Any MIDI message as if the keyboard sent it (tests without a keyboard): its bytes, each 0 to 255.
+            "keyboardMessage" => match arg(0).as_array().map(|a| a.iter().map(|b| b.as_u64().and_then(|b| u8::try_from(b).ok())).collect::<Option<Vec<u8>>>()) {
+                Some(Some(bytes)) if (1..=3).contains(&bytes.len()) => self.engine().map(|e| e.keyboard(&bytes)).map(|()| json!({ "ok": true })),
+                _ => Err("one to three bytes (0 to 255) are needed".to_owned()),
             },
             // A control change as if the keyboard sent it (on-screen controls, and tests without a keyboard).
             "control" => match (arg(0).as_u64(), arg(1).as_u64(), arg(2).as_u64()) {
