@@ -199,8 +199,9 @@ fn with_adjustment(existing: Option<&str>, given: &Value) -> Res<String> {
     match list.iter().position(|a| a.get("name").and_then(Value::as_str) == Some(name)) {
         Some(i) => {
             let id = list[i].get("id").and_then(Value::as_str).unwrap_or("m1").to_owned();
-            // An area painted with Photo's brush stays when the new look names no area: it cannot be described here.
-            let painted = list[i].get("area").filter(|a| a.get("kind").and_then(Value::as_str) == Some("brush")).cloned();
+            // An area painted with Photo's brush, or its subject or sky as found in the picture, stays when the new look
+            // names no area: it cannot be described here.
+            let painted = list[i].get("area").filter(|a| matches!(a.get("kind").and_then(Value::as_str), Some("brush" | "subject" | "sky"))).cloned();
             let mut line = adjustment_line(&id, given)?;
             if let (Some(area), None, Some(obj)) = (painted, given.get("area"), line.as_object_mut()) {
                 obj.insert("area".into(), area);

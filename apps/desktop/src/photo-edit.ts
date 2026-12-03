@@ -24,6 +24,14 @@
  *
  *     "area": { "kind": "brush", "strokes": [{ "r": 0.04, "soft": 0.5, "amount": 1, "points": [0.2, 0.3, 0.25, 0.32] }] }
  *
+ * A `subject` or `sky` area is found in the picture, as Lightroom's Select Subject and Select Sky are: the subject by a
+ * small model on this computer, the sky from the picture's colours. What was found is kept as a grid of `w` × `h`
+ * values (0 to 255, row by row, in base64) over the cropped picture, at most 128 on its long side, smoothed between:
+ *
+ *     "area": { "kind": "subject", "w": 128, "h": 85, "mask": "AAAA…" }
+ *
+ * Any area but all of the photo may be `invert`ed, to apply everywhere else (the background, say, or the land).
+ *
  * Optional `retouch` cleans up spots (dust, blemishes) first, before the geometry, as Photos' Retouch and Lightroom's
  * Heal do: each spot is filled from a patch nearby, its colour matched to what is around the spot.
  *
@@ -47,9 +55,15 @@
  * does, and optional `keywords` (words or short phrases, in the order they were added) say what is in it, as Lightroom's
  * Keywording panel does. They are not edits: they never change the picture, and Revert leaves them.
  */
-export type AreaKind = 'all' | 'below' | 'above' | 'ellipse' | 'brush';
+export type AreaKind = 'all' | 'below' | 'above' | 'ellipse' | 'brush' | 'subject' | 'sky';
+/** What was found for a subject or sky area: `w` × `h` values from 0 (none) to 255 (all), row by row. */
+export interface MaskGrid { w: number; h: number; data: Uint8Array }
+/** The longest side of a kept grid. */
+export const GRID_SIDE = 128;
+/** Areas found in the picture rather than placed or painted. */
+export const isFound = (kind: AreaKind): kind is 'subject' | 'sky' => kind === 'subject' || kind === 'sky';
 export interface Stroke { r: number; soft: number; amount: number; erase?: true; points: number[] }
-export interface Area { kind: AreaKind; at: number; soft: number; cx: number; cy: number; rx: number; ry: number; strokes: Stroke[] }
+export interface Area { kind: AreaKind; at: number; soft: number; cx: number; cy: number; rx: number; ry: number; strokes: Stroke[]; grid: MaskGrid | null; invert: boolean }
 /** The most strokes one brush area keeps, and points one stroke keeps. */
 export const MAX_STROKES = 200;
 export const MAX_POINTS = 2000;
@@ -182,7 +196,7 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v
 const num = (v: unknown, fallback: number, lo: number, hi: number) => (typeof v === 'number' && Number.isFinite(v) ? clamp(Math.round(v * 1000) / 1000, lo, hi) : fallback);
 const obj = (v: unknown): Record<string, unknown> => (typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
 
-export const wholeArea = (): Area => ({ kind: 'all', at: 0.5, soft: 0.1, cx: 0.5, cy: 0.5, rx: 0.3, ry: 0.3, strokes: [] });
+export const wholeArea = (): Area => ({ kind: 'all', at: 0.5, soft: 0.1, cx: 0.5, cy: 0.5, rx: 0.3, ry: 0.3, strokes: [], grid: null, invert: false });
 
 function parseStrokes(v: unknown): Stroke[] {
   return (Array.isArray(v) ? v : []).slice(0, MAX_STROKES).flatMap((s): Stroke[] => {
@@ -355,14 +369,14 @@ export function parseEdits(text: string | null): PhotoEdits {
     while (taken.has(id)) id = `${id}-${i}`;
     taken.add(id);
     const a = obj(o.area);
-    const kind: AreaKind = a.kind === 'below' || a.kind === 'above' || a.kind === 'ellipse' || a.kind === 'brush' ? a.kind : 'all';
+    const kind: AreaKind = a.kind === 'below' || a.kind === 'above' || a.kind === 'ellipse' || a.kind === 'brush' || a.kind === 'subject' || a.kind === 'sky' ? a.kind : 'all';
     return {
       id, name: typeof o.name === 'string' && o.name ? o.name.slice(0, 80) : 'Adjustment',
       exposure: num(o.exposure, 0, -100, 100), highlights: num(o.highlights, 0, -100, 100), shadows: num(o.shadows, 0, -100, 100), contrast: num(o.contrast, 0, -100, 100), saturation: num(o.saturation, 0, -100, 100), warmth: num(o.warmth, 0, -100, 100), tint: num(o.tint, 0, -100, 100), vignette: num(o.vignette, 0, -100, 100), texture: num(o.texture, 0, -100, 100), clarity: num(o.clarity, 0, -100, 100), dehaze: num(o.dehaze, 0, -100, 100), grain: num(o.grain, 0, 0, 100),
       hidden: o.hidden === true,
       ...((m) => (m ? { mix: m } : {}))(parseMix(o.mix)),
       ...((c) => (c ? { curve: c } : {}))(parseCurve(o.curve)),
-      area: { kind, at: num(a.at, 0.5, 0, 1), soft: num(a.soft, 0.1, 0, 1), cx: num(a.cx, 0.5, 0, 1), cy: num(a.cy, 0.5, 0, 1), rx: num(a.rx, 0.3, 0.01, 2), ry: num(a.ry, 0.3, 0.01, 2), strokes: kind === 'brush' ? parseStrokes(a.strokes) : [] },
+      area: { kind, at: num(a.at, 0.5, 0, 1), soft: num(a.soft, 0.1, 0, 1), cx: num(a.cx, 0.5, 0, 1), cy: num(a.cy, 0.5, 0, 1), rx: num(a.rx, 0.3, 0.01, 2), ry: num(a.ry, 0.3, 0.01, 2), strokes: kind === 'brush' ? parseStrokes(a.strokes) : [], grid: isFound(kind) ? parseGrid(a) : null, invert: kind !== 'all' && a.invert === true },
     };
   });
   const geometry = parseGeometry(obj(raw).geometry);
@@ -410,6 +424,8 @@ export function writeEdits(edits: PhotoEdits): string {
     if (a.area.kind === 'below' || a.area.kind === 'above') out.area = { kind: a.area.kind, at: a.area.at, soft: a.area.soft };
     else if (a.area.kind === 'ellipse') out.area = { kind: 'ellipse', cx: a.area.cx, cy: a.area.cy, rx: a.area.rx, ry: a.area.ry, soft: a.area.soft };
     else if (a.area.kind === 'brush') out.area = { kind: 'brush', strokes: a.area.strokes.map((s) => ({ r: s.r, soft: s.soft, amount: s.amount, ...(s.erase ? { erase: true } : {}), points: s.points })) };
+    else if (isFound(a.area.kind)) out.area = { kind: a.area.kind, ...(a.area.grid ? { w: a.area.grid.w, h: a.area.grid.h, mask: bytesToBase64(a.area.grid.data) } : {}) };
+    if (out.area && a.area.invert) (out.area as Record<string, unknown>).invert = true;
     return JSON.stringify(out);
   };
   const body = edits.adjustments.map((a) => `    ${line(a)}`).join(',\n');
@@ -477,13 +493,150 @@ export function brushMask(strokes: readonly Stroke[], width: number, height: num
   return mask;
 }
 
+/** Bytes as base64, and back (null when the text is not base64). */
+export function bytesToBase64(bytes: Uint8Array): string {
+  let s = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+export function base64ToBytes(text: string): Uint8Array | null {
+  try {
+    const s = atob(text);
+    const out = new Uint8Array(s.length);
+    for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i);
+    return out;
+  } catch { return null; }
+}
+
+function parseGrid(a: Record<string, unknown>): MaskGrid | null {
+  const w = typeof a.w === 'number' && Number.isInteger(a.w) ? a.w : 0, h = typeof a.h === 'number' && Number.isInteger(a.h) ? a.h : 0;
+  if (w < 1 || h < 1 || w > GRID_SIDE || h > GRID_SIDE || typeof a.mask !== 'string') return null;
+  const data = base64ToBytes(a.mask);
+  return data && data.length === w * h ? { w, h, data } : null;
+}
+
+/** A found area (`mask`, `width` × `height` values 0 to 255) made small enough to keep: at most `GRID_SIDE` on its long
+ * side, each value the average of the ones it covers. */
+export function toGrid(mask: Uint8Array, width: number, height: number): MaskGrid {
+  const k = Math.min(1, GRID_SIDE / Math.max(width, height));
+  const w = Math.max(1, Math.round(width * k)), h = Math.max(1, Math.round(height * k));
+  const data = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) {
+    const y0 = Math.floor((y * height) / h), y1 = Math.max(y0 + 1, Math.floor(((y + 1) * height) / h));
+    for (let x = 0; x < w; x++) {
+      const x0 = Math.floor((x * width) / w), x1 = Math.max(x0 + 1, Math.floor(((x + 1) * width) / w));
+      let sum = 0;
+      for (let yy = y0; yy < y1; yy++) for (let xx = x0; xx < x1; xx++) sum += mask[yy * width + xx]!;
+      data[y * w + x] = Math.round(sum / ((y1 - y0) * (x1 - x0)));
+    }
+  }
+  return { w, h, data };
+}
+
+/** How much of a found area reaches each pixel of a `width` × `height` picture, 0 to 1, row by row: the grid read
+ * between its values. No grid reaches nothing. */
+export function gridMask(grid: MaskGrid | null, width: number, height: number): Float32Array {
+  const out = new Float32Array(width * height);
+  if (!grid) return out;
+  const { w, h, data } = grid;
+  for (let y = 0; y < height; y++) {
+    const fy = clamp(((y + 0.5) * h) / height - 0.5, 0, h - 1);
+    const y0 = Math.floor(fy), y1 = Math.min(h - 1, y0 + 1), ty = fy - y0;
+    for (let x = 0; x < width; x++) {
+      const fx = clamp(((x + 0.5) * w) / width - 0.5, 0, w - 1);
+      const x0 = Math.floor(fx), x1 = Math.min(w - 1, x0 + 1), tx = fx - x0;
+      const top = data[y0 * w + x0]! + (data[y0 * w + x1]! - data[y0 * w + x0]!) * tx;
+      const bottom = data[y1 * w + x0]! + (data[y1 * w + x1]! - data[y1 * w + x0]!) * tx;
+      out[y * width + x] = (top + (bottom - top) * ty) / 255;
+    }
+  }
+  return out;
+}
+
+/**
+ * Where the sky is in RGBA pixels, as values 0 to 255 at the picture's size: the part reached from the top edge through
+ * sky-coloured pixels (blue, or bright and grey as an overcast sky is) without crossing an edge, softened a little.
+ * Worked out on a copy at most 160 on its long side.
+ */
+export function skyMask(rgba: Uint8ClampedArray, width: number, height: number): Uint8Array {
+  const k = Math.min(1, 160 / Math.max(width, height));
+  const w = Math.max(1, Math.round(width * k)), h = Math.max(1, Math.round(height * k));
+  const px = new Float32Array(w * h * 3);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const i = (Math.min(height - 1, Math.floor(((y + 0.5) * height) / h)) * width + Math.min(width - 1, Math.floor(((x + 0.5) * width) / w))) * 4;
+      px.set([rgba[i]!, rgba[i + 1]!, rgba[i + 2]!], (y * w + x) * 3);
+    }
+  }
+  const skyish = (n: number) => {
+    const r = px[n * 3]!, g = px[n * 3 + 1]!, b = px[n * 3 + 2]!;
+    const hi = Math.max(r, g, b), lo = Math.min(r, g, b), lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    const blue = b >= r + 8 && b >= g - 10 && lum > 70;
+    const grey = lum > 150 && hi - lo < 40;
+    // Sunset skies: warm and bright toward the horizon.
+    const glow = lum > 120 && r >= b && hi - lo < 140 && (r + g) / 2 > 150;
+    return blue || grey || glow;
+  };
+  const diff = (a: number, b: number) => Math.abs(px[a * 3]! - px[b * 3]!) + Math.abs(px[a * 3 + 1]! - px[b * 3 + 1]!) + Math.abs(px[a * 3 + 2]! - px[b * 3 + 2]!);
+  const seen = new Uint8Array(w * h);
+  const queue: number[] = [];
+  for (let x = 0; x < w; x++) if (skyish(x)) { seen[x] = 1; queue.push(x); }
+  while (queue.length) {
+    const n = queue.pop()!;
+    const x = n % w, y = (n - x) / w;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+      const nx = x + dx, ny = y + dy;
+      if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+      const m = ny * w + nx;
+      if (seen[m] || !skyish(m) || diff(n, m) > 36) continue;
+      seen[m] = 1;
+      queue.push(m);
+    }
+  }
+  // Whatever the sky surrounds without touching the picture's edge (the sun, a bird, a cloud's bright middle) is sky too.
+  const outside = new Uint8Array(w * h);
+  const edge: number[] = [];
+  for (let n = 0; n < w * h; n++) {
+    const x = n % w, y = (n - x) / w;
+    if (!seen[n] && (x === 0 || y === 0 || x === w - 1 || y === h - 1)) { outside[n] = 1; edge.push(n); }
+  }
+  while (edge.length) {
+    const n = edge.pop()!;
+    const x = n % w, y = (n - x) / w;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+      const nx = x + dx, ny = y + dy;
+      if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+      const m = ny * w + nx;
+      if (seen[m] || outside[m]) continue;
+      outside[m] = 1;
+      edge.push(m);
+    }
+  }
+  for (let n = 0; n < w * h; n++) if (!outside[n]) seen[n] = 1;
+  // Small specks of land inside the sky (a wire) are sky; then the edge is softened by a pixel or so.
+  const small = new Float32Array(w * h);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      let sum = 0, cnt = 0;
+      for (let yy = Math.max(0, y - 1); yy <= Math.min(h - 1, y + 1); yy++) for (let xx = Math.max(0, x - 1); xx <= Math.min(w - 1, x + 1); xx++) { sum += seen[yy * w + xx]!; cnt++; }
+      small[y * w + x] = sum / cnt >= 0.75 ? 1 : seen[y * w + x]! ? sum / cnt : 0;
+    }
+  }
+  const out = new Uint8Array(width * height);
+  const grid: MaskGrid = { w, h, data: Uint8Array.from(small, (v) => Math.round(v * 255)) };
+  const up = gridMask(grid, width, height);
+  for (let i = 0; i < out.length; i++) out[i] = Math.round(up[i]! * 255);
+  return out;
+}
+
 /** How much of an adjustment reaches a point (u, v from 0 to 1 across and down the photo): 0 to 1. A brush area is
- * painted rather than worked out, so it is read from `brushMask`. */
+ * painted, and a subject or sky found, rather than worked out, so they are read from `brushMask` and `gridMask`;
+ * `invert` is left to the caller. */
 export function weightAt(area: Area, u: number, v: number): number {
   const half = area.soft / 2;
   switch (area.kind) {
     case 'all': return 1;
-    case 'brush': return 0;
+    case 'brush': case 'subject': case 'sky': return 0;
     case 'below': return smooth(area.at - half, area.at + half, v);
     case 'above': return 1 - smooth(area.at - half, area.at + half, v);
     case 'ellipse': {
@@ -608,7 +761,7 @@ export function applyEdits(data: Uint8ClampedArray, width: number, height: numbe
   const live = edits.adjustments.filter((a) => !a.hidden && adjusts(a));
   const diag = Math.SQRT1_2;
   if (live.length === 0) return;
-  const masks = live.map((a) => (a.area.kind === 'brush' ? brushMask(a.area.strokes, width, height) : null));
+  const masks = live.map((a) => (a.area.kind === 'brush' ? brushMask(a.area.strokes, width, height) : isFound(a.area.kind) ? gridMask(a.area.grid, width, height) : null));
   // Texture and Clarity compare each pixel of the picture as it came with a blurred copy: a small blur for fine detail,
   // a large one for local contrast. Sized by the picture, so the preview and the export look alike.
   const long = Math.max(width, height);
@@ -627,7 +780,8 @@ export function applyEdits(data: Uint8ClampedArray, width: number, height: numbe
       for (let n = 0; n < live.length; n++) {
         const a = live[n]!;
         const mask = masks[n];
-        const w = mask ? mask[y * width + x]! : weightAt(a.area, u, v);
+        const w0 = mask ? mask[y * width + x]! : weightAt(a.area, u, v);
+        const w = a.area.invert ? 1 - w0 : w0;
         if (w <= 0) continue;
         if (orig && (a.texture !== 0 || a.clarity !== 0 || a.dehaze !== 0)) [r, g, b] = detailPixel(r, g, b, orig, i, a, fine, coarse, haze);
         let [nr, ng, nb] = adjustPixel(r, g, b, a);

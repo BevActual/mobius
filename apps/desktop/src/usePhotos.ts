@@ -194,6 +194,14 @@ export function usePhotos(active = true) {
     if (!got.ok) { setMessage(got.message); return null; }
     return got.faces;
   }, [api]);
+  /** Where the subject of an RGB picture (base64, at most 640 each way) is, found on this computer: base64 bytes, one a
+   *  pixel; null when it could not be found. */
+  const findSubject = useCallback(async (rgb: string, width: number, height: number) => {
+    if (!api?.subject) { setMessage('Select subject needs the Mobius app.'); return null; }
+    const got = await api.subject(rgb, width, height).catch((e: Error) => ({ ok: false as const, message: e.message }));
+    if (!got.ok) { setMessage(got.message); return null; }
+    return got.mask;
+  }, [api]);
   // The person's own filters: looks saved from an adjustment, kept in Photos' hidden presets folder.
   const [looks, setLooks] = useState<Look[]>([]);
   const loadLooks = useCallback(async () => {
@@ -346,6 +354,6 @@ export function usePhotos(active = true) {
     if (name === ALL_PHOTOS) return newestFirst(albums.flatMap((a) => a.photos));
     return sortPhotos(albums.find((a) => a.name === name)?.photos ?? [], sort);
   }, [albums, sort]);
-  return { info, sort, setSort, photosIn, copied, setCopied, paste, available: api !== undefined, albums, album: album ?? albums[0]?.name ?? null, browsing, showAlbum, setBrowsing, undo: () => step(true), redo: () => step(false), canUndo: (here?.past.length ?? 0) > 0, canRedo: (here?.future.length ?? 0) > 0, read: (path: string) => api?.read(path), open, edits, change, saved, message, setMessage, selected, setSelected, described, setDescribed, openPhoto, reload: () => (live.current.open ? load(live.current.open.path, true) : Promise.resolve(false)), createAlbum, addFiles, exportPicture, fill, addLayer, deleteLayer, findFaces, looks, saveLook, removeLook, refresh, deleted, refreshDeleted, readDeleted, renamePhoto, movePhoto, deletePhoto, recoverPhoto, emptyDeleted, renameAlbum, deleteAlbum, mark };
+  return { info, sort, setSort, photosIn, copied, setCopied, paste, available: api !== undefined, albums, album: album ?? albums[0]?.name ?? null, browsing, showAlbum, setBrowsing, undo: () => step(true), redo: () => step(false), canUndo: (here?.past.length ?? 0) > 0, canRedo: (here?.future.length ?? 0) > 0, read: (path: string) => api?.read(path), open, edits, change, saved, message, setMessage, selected, setSelected, described, setDescribed, openPhoto, reload: () => (live.current.open ? load(live.current.open.path, true) : Promise.resolve(false)), createAlbum, addFiles, exportPicture, fill, addLayer, deleteLayer, findFaces, findSubject, looks, saveLook, removeLook, refresh, deleted, refreshDeleted, readDeleted, renamePhoto, movePhoto, deletePhoto, recoverPhoto, emptyDeleted, renameAlbum, deleteAlbum, mark };
 }
 export type PhotosState = ReturnType<typeof usePhotos>;

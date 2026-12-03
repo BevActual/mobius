@@ -91,6 +91,17 @@ export const PREVIEW_PHOTOS: Record<string, (...args: never[]) => unknown> = {
   'photos.deleteLayer': ((path: string) => { delete ADDED[path]; return { path }; }) as never,
   // One face, high in the middle of the picture, so People has something to show.
   'photos.faces': () => ({ ok: true, faces: [{ x: 0.56, y: 0.12, w: 0.1, h: 0.16, score: 0.93 }] }),
+  // The subject: a soft upright oval in the middle of the picture.
+  'photos.subject': ((_rgb: string, width: number, height: number) => {
+    const mask = new Uint8Array(width * height);
+    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+      const d = Math.hypot((x / width - 0.5) / 0.22, (y / height - 0.55) / 0.4);
+      mask[y * width + x] = Math.round(255 * Math.min(1, Math.max(0, (1.1 - d) / 0.2)));
+    }
+    let s = '';
+    for (const b of mask) s += String.fromCharCode(b);
+    return { ok: true, mask: btoa(s) };
+  }) as never,
   'photos.presets': () => ({ ok: true, presets: Object.entries(PRESETS).map(([file, look]) => ({ file, look })).sort((a, b) => String(a.look.name).localeCompare(String(b.look.name))) }),
   'photos.savePreset': ((text: string) => {
     const look = JSON.parse(text) as Record<string, unknown>;

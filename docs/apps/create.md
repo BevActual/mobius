@@ -80,7 +80,9 @@ Your pictures, with edits you can always take back.
 - **Adjust** (exposure, highlights, shadows, contrast, saturation, warmth and more), **Filters** and **Crop** (turn,
   flip, straighten) sit in the **Adjust** panel in the
   [inspector](../getting-started/tour.md#the-inspector), open from the start. An adjustment can apply to all of the
-  picture or to part of it. **Curve** bends the tones (all three colours or one) by dragging points on a tone curve. **Color mixer** changes one colour at a time (its hue, saturation and luminance), such
+  picture or to part of it: the subject or the sky, a line, an ellipse, or where you paint. **The subject** is found by
+  a small model built into Mobius and **The sky** from the picture's colours, both on your computer; **Find again** looks
+  once more after cropping, and **Invert** applies an adjustment everywhere but its area (the background, say). **Curve** bends the tones (all three colours or one) by dragging points on a tone curve. **Color mixer** changes one colour at a time (its hue, saturation and luminance), such
   as a deeper blue sky or softer greens. **Detail** has Texture (sharper or smoother fine detail), Clarity (more or less local contrast) and Dehaze
   (takes haze away, or adds it). **Effects** has Vignette and film Grain.
   Light, Color, Detail, Effects, Curve, Color mixer and Where each fold away, and each has its own reset once you change

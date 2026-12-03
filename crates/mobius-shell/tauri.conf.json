@@ -33,7 +33,9 @@
       "../mobius-audio/models/basic-pitch/LICENSE": "licences/basic-pitch/LICENSE.txt",
       "../mobius-audio/models/basic-pitch/NOTICE": "licences/basic-pitch/NOTICE.txt",
       "../mobius-audio/src/mp3/LICENSE-acestep.cpp": "licences/acestep.cpp/LICENSE.txt",
-      "../mobius-host/models/yunet/LICENSE": "licences/yunet/LICENSE.txt"
+      "../mobius-host/models/yunet/LICENSE": "licences/yunet/LICENSE.txt",
+      "../mobius-host/models/u2net/LICENSE": "licences/u2net/LICENSE.txt",
+      "../mobius-host/models/u2net/LICENSE-rembg": "licences/u2net/LICENSE-rembg.txt"
     },
     "shortDescription": "Mobius",
     "windows": {
