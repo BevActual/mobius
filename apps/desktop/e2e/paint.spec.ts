@@ -650,3 +650,44 @@ test('smudge drags colour along the stroke; blur, sharpen and noise change the l
   await expect(shell().getByRole('toolbar', { name: 'Sharpen' }).getByRole('slider', { name: 'Amount' })).toBeVisible();
   await shell().keyboard.press('Escape');
 });
+
+test('with symmetry on, one stroke paints its mirror image too', async () => {
+  await start();
+  await shell().getByRole('button', { name: 'New picture' }).first().click();
+  const sheet = shell().getByRole('dialog', { name: 'New picture' });
+  await sheet.getByRole('textbox', { name: 'Name' }).fill('Mask');
+  await sheet.getByRole('textbox', { name: 'Width' }).fill('400');
+  await sheet.getByRole('textbox', { name: 'Height' }).fill('300');
+  await sheet.getByRole('button', { name: 'Create' }).click();
+  const screen = shell().getByRole('img', { name: 'Mask, 400 × 300' });
+  await expect(screen).toBeVisible();
+  const box = (await screen.boundingBox())!;
+  const cx = box.x + box.width / 2, cy = box.y + box.height / 2;
+  const white = (dx: number, dy: number) => screen.evaluate((c: HTMLCanvasElement, p: { x: number; y: number }) => {
+    const r = c.getBoundingClientRect();
+    const s = c.width / r.width;
+    const [red, g] = c.getContext('2d')!.getImageData(Math.round((p.x - r.left) * s), Math.round((p.y - r.top) * s), 1, 1).data;
+    return red! > 240 && g! > 240;
+  }, { x: cx + dx, y: cy + dy });
+  const stroke = async (x0: number, x1: number, y: number) => {
+    await shell().mouse.move(cx + x0, cy + y);
+    await shell().mouse.down();
+    for (let i = 1; i <= 8; i++) await shell().mouse.move(cx + x0 + ((x1 - x0) * i) / 8, cy + y);
+    await shell().mouse.up();
+  };
+  // Off, a stroke on the left stays there.
+  await stroke(-120, -60, -40);
+  await expect.poll(() => white(-90, -40)).toBe(false);
+  expect(await white(90, -40)).toBe(true);
+  // Mirrored left and right, the same stroke lands on both sides, as one step to undo.
+  await shell().getByRole('combobox', { name: 'Symmetry' }).click();
+  await shell().getByRole('option', { name: 'Mirror left and right' }).click();
+  await stroke(-120, -60, 40);
+  await expect.poll(() => white(90, 40)).toBe(false);
+  expect(await white(-90, 40)).toBe(false);
+  expect(await white(0, 40)).toBe(true);
+  await shell().keyboard.press('Control+z');
+  await expect.poll(() => white(90, 40)).toBe(true);
+  expect(await white(-90, 40)).toBe(true);
+  expect(await white(-90, -40)).toBe(false);
+});
