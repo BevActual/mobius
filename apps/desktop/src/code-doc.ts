@@ -308,6 +308,24 @@ export function wordAt(text: string, at: number): [number, number] {
   return [a, b];
 }
 
+/** The most uses of a word marked in a file. */
+export const MAX_USES = 2000;
+
+/**
+ * Where the word around `at` is used in the text, as whole words ([start, end) each, in order), for marking a
+ * symbol's uses where no language server says; none when the caret is not in a word, or the word is used only once.
+ */
+export function wordUses(text: string, at: number): [number, number][] {
+  const [a, b] = wordAt(text, at);
+  const word = text.slice(a, b);
+  if (!word || /^\d/.test(word)) return [];
+  const out: [number, number][] = [];
+  for (let i = text.indexOf(word); i >= 0 && out.length < MAX_USES; i = text.indexOf(word, i + 1)) {
+    if (!isWord(text[i - 1]) && !isWord(text[i + word.length])) out.push([i, i + word.length]);
+  }
+  return out.length > 1 ? out : [];
+}
+
 /**
  * Ctrl+D: a cursor first selects its word; after that, the next place the selected text appears (wrapping round) is
  * selected too, as a new cursor. Gives back the state unchanged when there is nowhere more.

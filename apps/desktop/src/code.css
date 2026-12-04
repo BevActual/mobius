@@ -521,3 +521,6 @@ code.code-tool-missing { font-family: var(--font-mono); }
 .code-page .ed-signature-count button:hover { background: var(--wash); color: var(--ink); }
 .code-page .ed-signature-param, .code-page .ed-signature-doc { margin-top: var(--sp-1); padding-top: var(--sp-1); border-top: var(--hairline-w) solid var(--line); }
 .code-page .ed-signature-doc { color: var(--body); }
+/* The uses of the symbol at the caret: a soft wash, a write (an assignment) a little stronger and outlined. */
+.code-page .ed-use { position: absolute; height: var(--code-line); border-radius: var(--radius-small); background: color-mix(in srgb, var(--ink) 9%, transparent); pointer-events: none; }
+.code-page .ed-use[data-write] { background: color-mix(in srgb, var(--accent) 16%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent); }

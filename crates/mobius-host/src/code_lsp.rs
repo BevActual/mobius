@@ -247,6 +247,9 @@ impl Server {
                     "completion": { "completionItem": { "snippetSupport": true, "documentationFormat": ["plaintext", "markdown"] }, "contextSupport": true },
                     "hover": { "contentFormat": ["markdown", "plaintext"] },
                     "definition": { "linkSupport": true },
+                    "typeDefinition": { "linkSupport": true },
+                    "implementation": { "linkSupport": true },
+                    "documentHighlight": {},
                     "references": {},
                     "signatureHelp": {
                         "signatureInformation": { "documentationFormat": ["markdown", "plaintext"], "parameterInformation": { "labelOffsetSupport": true }, "activeParameterSupport": true },
@@ -496,6 +499,26 @@ fn markdown_of(contents: &Value) -> String {
         },
         _ => String::new(),
     }
+}
+
+/// How long the uses of a symbol are waited for: they come as the caret rests, so a slow answer is not worth having.
+const HIGHLIGHT_TIMEOUT: Duration = Duration::from_millis(1500);
+/// Most uses of one symbol marked in a file.
+const MAX_HIGHLIGHTS: usize = 2000;
+
+/// A document highlight answer as ranges: `[line, character, end line, end character, kind]`, the kind 1 for text, 2
+/// for a read and 3 for a write (the protocol's numbers; text when the server gives none).
+fn highlights_of(result: &Value) -> Value {
+    let Some(all) = result.as_array() else { return json!([]) };
+    Value::Array(
+        all.iter()
+            .take(MAX_HIGHLIGHTS)
+            .filter_map(|h| {
+                let n = |p: &str| h.pointer(p).and_then(Value::as_u64);
+                Some(json!([n("/range/start/line")?, n("/range/start/character")?, n("/range/end/line")?, n("/range/end/character")?, h.get("kind").and_then(Value::as_u64).unwrap_or(1)]))
+            })
+            .collect(),
+    )
 }
 
 /// Most signatures shown for one call (overloads past these are counted, not listed).
@@ -859,6 +882,10 @@ impl Languages {
                 server.ask_for("textDocument/signatureHelp", params, ASK_TIMEOUT).map(|r| signatures_of(&r))
             }
             "definition" => server.ask_for("textDocument/definition", at, ASK_TIMEOUT).map(|r| json!({ "places": places_of(dir, &r) })),
+            "typeDefinition" => server.ask_for("textDocument/typeDefinition", at, ASK_TIMEOUT).map(|r| json!({ "places": places_of(dir, &r) })),
+            "implementation" => server.ask_for("textDocument/implementation", at, ASK_TIMEOUT).map(|r| json!({ "places": references_of(dir, &r) })),
+            // Every use of the symbol at the caret in this file, each a read, a write or plain text.
+            "highlights" => server.ask_for("textDocument/documentHighlight", at, HIGHLIGHT_TIMEOUT).map(|r| json!({ "ranges": highlights_of(&r) })),
             "references" => {
                 let mut params = at;
                 params["context"] = json!({ "includeDeclaration": true });
@@ -928,6 +955,17 @@ impl Drop for Languages {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn highlights_keep_their_kind() {
+        let r = json!([
+            { "range": { "start": { "line": 1, "character": 2 }, "end": { "line": 1, "character": 7 } }, "kind": 3 },
+            { "range": { "start": { "line": 4, "character": 0 }, "end": { "line": 4, "character": 5 } } },
+            { "bad": true },
+        ]);
+        assert_eq!(highlights_of(&r), json!([[1, 2, 1, 7, 3], [4, 0, 4, 5, 1]]));
+        assert_eq!(highlights_of(&Value::Null), json!([]));
+    }
 
     #[test]
     fn signatures_read_both_kinds_of_parameter_label() {
