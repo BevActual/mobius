@@ -7,7 +7,7 @@ import { Checkbox, PanelLayout, ToolbarControls, type PanelSpec } from './ui';
 import { EmptyState } from './EmptyState';
 import { KEPT_EVENT, keepTurn, keptTurns, turnId } from './ReviewStrip';
 import { readBefore } from './readBefore';
-import { changedIds, componentOf, contrast, copyOf, detach, fontStack, gradientCss, gradientLine, type Gradient, type Shadow, FONTS, freshId, setType, typeOf, type TextStyle, groupLayers, layoutFrame, orderByPlace, ungroup, withGroup, lineEnds, lineFrom, makeComponent, moveLayer, nextFramePlace, withOverride, parseDesign, resolveColor, writeDesign, type Align, type DesignDoc, type DesignFrame, type DesignNode, type Layout, type LineEnds, type NodeType } from './design-format';
+import { addPage, deletePage, moveToPage, pageOf, pagesOf, changedIds, componentOf, contrast, copyOf, detach, fontStack, gradientCss, gradientLine, type Gradient, type Shadow, FONTS, freshId, setType, typeOf, type TextStyle, groupLayers, layoutFrame, orderByPlace, ungroup, withGroup, lineEnds, lineFrom, makeComponent, moveLayer, nextFramePlace, withOverride, parseDesign, resolveColor, writeDesign, type Align, type DesignDoc, type DesignFrame, type DesignNode, type Layout, type LineEnds, type NodeType } from './design-format';
 import type { NotesState } from './useNotes';
 import { onCommand } from './commands';
 import { useUndo } from './useUndo';
@@ -225,6 +225,12 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
   const { before, keep, discard } = useDesignReview(review, file, designs.page?.base);
   const changed = useMemo(() => (doc && before !== undefined ? changedIds(before, doc) : new Set<string>()), [doc, before]);
   const one = selected.length === 1 ? selected[0]! : null;
+  // The page shown: its frames are the canvas and the layer list.
+  const [pageId, setPageId] = useState<string | null>(null);
+  const pages = doc ? pagesOf(doc) : [];
+  const page = pages.find((p) => p.id === pageId)?.id ?? pages[0]?.id ?? 'p1';
+  const onPage = useCallback((f: DesignFrame) => !!doc && pageOf(doc, f) === page, [doc, page]);
+  const shownFrames = useMemo(() => (doc ? doc.frames.filter(onPage) : []), [doc, onPage]);
   // Points are shown for the one path picked; picking anything else puts them away.
   useEffect(() => { if (pointsOf && one !== pointsOf) setPointsOf(null); }, [one, pointsOf]);
   // Frames Mobius added in its change: when there are several (three takes), each can be kept alone or dropped.
@@ -235,6 +241,9 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
     if (!doc) return;
     const next = structuredClone(doc);
     fn(next);
+    // A frame made here is on the page shown.
+    const first = pagesOf(next)[0]!.id;
+    if (page !== first) for (const f of next.frames) if (!doc.frames.some((x) => x.id === f.id) && !f.page) f.page = page;
     // Auto layout frames place their layers again after any change.
     for (const f of next.frames) {
       // A group with no layers left is gone.
@@ -244,7 +253,7 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
     const text = writeDesign(next);
     history.record(designs.text, text);
     designs.edit(text);
-  }, [doc, designs, history]);
+  }, [doc, designs, history, page]);
   const dropTake = (id: string) => change((d) => { d.frames = d.frames.filter((f) => f.id !== id); });
   const keepTake = (id: string) => { change((d) => { d.frames = d.frames.filter((f) => f.id === id || !takes.includes(f.id)); }); void keep(); };
   const historyNow = useRef(history);
@@ -264,9 +273,9 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
     setPan(next.pan);
   }, []);
   const fit = useCallback(() => {
-    if (!doc || doc.frames.length === 0) return;
-    showBox(around(doc.frames)!, 2);
-  }, [doc, showBox]);
+    if (shownFrames.length === 0) return;
+    showBox(around(shownFrames)!, 2);
+  }, [shownFrames, showBox]);
   /** Shift+2: the picked frames and layers fill the view (a layer's place is inside its frame). */
   const zoomToSelection = useCallback(() => {
     if (!doc) return;
@@ -285,17 +294,19 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
   const fitted = useRef<string | null>(null);
   // A new frame from the toolbar can land off screen: the view fits again once it is there.
   const fitNext = useRef(false);
+  const shownPage = useRef(page);
   useLayoutEffect(() => {
-    if (doc && designs.page && fitted.current !== designs.page.path) { fitted.current = designs.page.path; setSelected([]); setTool('move'); fit(); }
+    if (doc && designs.page && fitted.current !== designs.page.path) { fitted.current = designs.page.path; shownPage.current = page; setPageId(null); setSelected([]); setTool('move'); fit(); }
+    else if (doc && shownPage.current !== page) { shownPage.current = page; setSelected([]); fit(); }
     else if (doc && fitNext.current) { fitNext.current = false; fit(); }
-  }, [doc, designs.page, fit]);
+  }, [doc, designs.page, fit, page]);
 
   /** A point on the screen as a place on the canvas. */
   const toWorld = (clientX: number, clientY: number) => {
     const r = view.current?.getBoundingClientRect();
     return { x: (clientX - (r?.left ?? 0) - pan.x) / zoom, y: (clientY - (r?.top ?? 0) - pan.y) / zoom };
   };
-  const frameAt = (d: DesignDoc, x: number, y: number) => [...d.frames].reverse().find((f) => x >= f.x && x <= f.x + f.w && y >= f.y && y <= f.y + f.h) ?? null;
+  const frameAt = (d: DesignDoc, x: number, y: number) => [...d.frames].reverse().find((f) => pageOf(d, f) === page && x >= f.x && x <= f.x + f.w && y >= f.y && y <= f.y + f.h) ?? null;
 
   // Pointer moves are followed live and written once, when the pointer is let go.
   useEffect(() => {
@@ -310,7 +321,7 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
         if (box && !e.altKey) {
           const others = drag.frame
             ? [{ x: 0, y: 0, w: moving[0]!.frame.w, h: moving[0]!.frame.h }, ...moving[0]!.frame.children.filter((c) => !drag.ids.includes(c.id))]
-            : doc.frames.filter((f) => !drag.ids.includes(f.id));
+            : shownFrames.filter((f) => !drag.ids.includes(f.id));
           const snap = snapBox({ ...box, x: box.x + dx, y: box.y + dy }, others, 6 / zoom);
           dx += Math.round(snap.dx); dy += Math.round(snap.dy); guides = snap.guides;
         }
@@ -352,7 +363,7 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
         const box = boxFrom(drag.x0, drag.y0, drag.x1, drag.y1);
         if (!drag.moved) { setSelected(drag.frame ? [drag.frame] : drag.add); return; }
         const f = drag.frame ? doc.frames.find((x) => x.id === drag.frame) : null;
-        const hits = f ? boxesTouching(f.children.filter(canPick), { ...box, x: box.x - f.x, y: box.y - f.y }).map((n) => n.id) : boxesTouching(doc.frames, box).map((x) => x.id);
+        const hits = f ? boxesTouching(f.children.filter(canPick), { ...box, x: box.x - f.x, y: box.y - f.y }).map((n) => n.id) : boxesTouching(shownFrames, box).map((x) => x.id);
         setSelected([...new Set([...drag.add, ...hits])]);
       }
     };
@@ -396,7 +407,7 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
   const add = (type: NodeType | 'frame') => change((d) => {
     if (type === 'frame') {
       const id = freshId(d, 'f');
-      d.frames.push({ id, name: `Frame ${d.frames.length + 1}`, ...nextFramePlace(d), w: 393, h: 852, fill: '#ffffff', radius: 0, stroke: 'transparent', strokeWidth: 0, children: [] });
+      d.frames.push({ id, name: `Frame ${d.frames.length + 1}`, ...nextFramePlace({ ...d, frames: d.frames.filter((x) => pageOf(d, x) === page) }), w: 393, h: 852, fill: '#ffffff', radius: 0, stroke: 'transparent', strokeWidth: 0, children: [] });
       setSelected([id]);
       fitNext.current = true;
       return;
@@ -434,7 +445,7 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
     const attach = window.mobius.designs?.attach;
     if (!doc || !pagePath) return;
     if (!attach) { setNotice('Adding pictures needs the Mobius app.'); return; }
-    const frame = (at ? frameAt(doc, at.x, at.y) : null) ?? findNode(doc, one)?.frame ?? doc.frames.find((f) => !f.component) ?? doc.frames[0];
+    const frame = (at ? frameAt(doc, at.x, at.y) : null) ?? findNode(doc, one)?.frame ?? shownFrames.find((f) => !f.component) ?? shownFrames[0];
     if (!frame) { setNotice('Make a frame first, then add the picture to it.'); return; }
     const pics = files.filter((f) => IMAGE_TYPES.test(f.type));
     if (pics.length === 0) { setNotice('That is not a picture Design can show (PNG, JPEG, GIF, WebP or SVG).'); return; }
@@ -632,7 +643,7 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
       const mod = e.metaKey || e.ctrlKey;
       const key = e.key.toLowerCase();
       if (mod && (key === 'z' || key === 'y')) { e.preventDefault(); if (key === 'y' || e.shiftKey) history.redo(); else history.undo(); return; }
-      if (mod && key === 'a' && doc) { e.preventDefault(); const f = findNode(doc, selected[0] ?? null)?.frame ?? doc.frames[0]; setSelected(f ? f.children.filter(canPick).map((c) => c.id) : []); return; }
+      if (mod && key === 'a' && doc) { e.preventDefault(); const f = findNode(doc, selected[0] ?? null)?.frame ?? shownFrames[0]; setSelected(f ? f.children.filter(canPick).map((c) => c.id) : []); return; }
       if (mod && e.altKey && key === 'k') { e.preventDefault(); createComponent(); return; }
       if (mod && e.shiftKey && key === 'k') { e.preventDefault(); pickFile.current?.click(); return; }
       if (mod && e.shiftKey && (key === 'h' || key === 'l')) { e.preventDefault(); toggle(key === 'h' ? 'hidden' : 'locked'); return; }
@@ -825,7 +836,8 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
         ? { label: 'Insert a copy', separated: true, disabled: !doc.frames.some((f) => !f.component), run: () => insertCopy(frame.id) }
         : { label: 'Make into component', separated: true, disabled: !frame, run: () => { if (frame) setFrame((f) => { f.component = true; }); } };
       const layout: ContextMenuItem = { label: frame?.layout ? 'Remove auto layout' : 'Add auto layout', keys: 'Shift+A', disabled: !frame, run: toggleLayout };
-      return [paste, { action: 'duplicate', keys: 'Ctrl+D', run: duplicate }, rename, asComponent, layout, exportOne, zoomIn, { action: 'delete', label: selected.length > 1 ? 'Delete frames' : 'Delete frame', keys: 'Delete', danger: true, separated: true, run: remove }];
+      const toPages: ContextMenuItem[] = pages.filter((p) => p.id !== page).map((p, i) => ({ label: `Move to ${p.name}`, separated: i === 0, run: () => change((d) => { for (const id of selected) moveToPage(d, id, p.id); }) }));
+      return [paste, { action: 'duplicate', keys: 'Ctrl+D', run: duplicate }, rename, asComponent, layout, exportOne, zoomIn, ...toPages, { action: 'delete', label: selected.length > 1 ? 'Delete frames' : 'Delete frame', keys: 'Delete', danger: true, separated: true, run: remove }];
     }
     const allHidden = picked.every((a) => a.node.hidden), allLocked = picked.every((a) => a.node.locked);
     return [
@@ -1088,14 +1100,17 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
   // Layers (left, under the list of designs): the frames and their layers as a tree, as Figma and Sketch keep them.
   const layersPanel: PanelSpec = { id: 'layers', name: 'Layers', dock: 'left', group: 'side', shown: true, render: () => (
     <nav className="design-layers" aria-label="Layers">
-      {doc.frames.length === 0 && (
+      <PagesList pages={pages} page={page} onPick={setPageId} onAdd={() => { let made = ''; change((d) => { made = addPage(d); }); setPageId(made); }}
+        onRename={(id, name) => change((d) => { const p = pagesOf(d).find((x) => x.id === id); if (!p) return; d.pages = pagesOf(d).map((x) => (x.id === id ? { ...x, name: name.slice(0, 80) } : x)); })}
+        onDelete={(id) => { change((d) => { deletePage(d, id); }); if (id === page) setPageId(null); }} />
+      {shownFrames.length === 0 && (
         <div className="design-layers-empty">
           <p>No frames yet.</p>
           <button type="button" className="btn" title="New frame (F)" onClick={() => add('frame')}>New frame</button>
         </div>
       )}
       <ul role="tree" aria-label="Frames and layers" aria-multiselectable>
-        {doc.frames.map((f) => (
+        {shownFrames.map((f) => (
           <li key={f.id} role="treeitem" aria-selected={isPicked(f.id)} aria-expanded data-drop={moving?.target === f.id || undefined} onDragOver={(e) => { if (!moving) return; e.preventDefault(); if (moving.target !== f.id) setMoving({ id: moving.id, target: f.id, place: 'above' }); }} onDrop={(e) => { e.preventDefault(); dropLayer(); }}>
             {renaming === f.id ? <RenameField name={f.name} onDone={(name) => { setRenaming(null); if (name && name !== f.name) change((d) => { const x = d.frames.find((y) => y.id === f.id); if (x) x.name = name; }); }} /> : (
               <button type="button" className="design-layer" data-frame aria-current={isPicked(f.id) || undefined} data-changed={changed.has(f.id) || undefined} onClick={(e) => pick(f.id, e.shiftKey)} onDoubleClick={() => setRenaming(f.id)} onContextMenu={(e) => openMenu(e, f.id)}>
@@ -1172,7 +1187,7 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
           {tool === 'pen' && <span className="design-tool-hint" role="status">{pen ? 'Click to add points, drag for a curve · click the first point to close · Enter to finish' : 'Click on a frame to start a path, drag for a curve'}</span>}
           {tool !== 'move' && tool !== 'pen' && <span className="design-tool-hint" role="status">Drag on {tool === 'frame' ? 'the canvas' : 'a frame'} to draw {TOOL_NAME[tool]} · Esc to stop</span>}
           <div className="design-world" style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`, ['--z' as string]: zoom }}>
-            {doc.frames.map((f) => {
+            {shownFrames.map((f) => {
               const p = live(f);
               const inThis = one !== null && at?.frame.id === f.id;
               return (
@@ -1568,6 +1583,31 @@ function AlignBar({ onAlign, onSpread }: { onAlign: (how: AlignHow) => void; onS
 }
 
 /** A layer's or frame's new name, typed in the layer list (double-click). */
+/** The design's pages, above its layers: one is shown; + adds one, a double-click renames one, × deletes one and its frames. */
+function PagesList({ pages, page, onPick, onAdd, onRename, onDelete }: { pages: readonly { id: string; name: string }[]; page: string; onPick: (id: string) => void; onAdd: () => void; onRename: (id: string, name: string) => void; onDelete: (id: string) => void }) {
+  const [renaming, setRenaming] = useState<string | null>(null);
+  return (
+    <section className="design-pages" aria-label="Pages">
+      <div className="design-pages-head">
+        <span>Pages</span>
+        <button type="button" className="design-layer-flag" data-on aria-label="Add page" title="Add page" onClick={onAdd}><Icon d="M10 5v10M5 10h10" /></button>
+      </div>
+      <ul>
+        {pages.map((p) => (
+          <li key={p.id}>
+            {renaming === p.id ? <RenameField name={p.name} onDone={(name) => { setRenaming(null); if (name && name !== p.name) onRename(p.id, name); }} /> : (
+              <div className="design-layer-row" aria-current={p.id === page || undefined}>
+                <button type="button" className="design-layer" aria-current={p.id === page ? 'page' : undefined} onClick={() => onPick(p.id)} onDoubleClick={() => setRenaming(p.id)}><span className="design-layer-name">{p.name}</span></button>
+                {pages.length > 1 && <button type="button" className="design-layer-flag" aria-label={`Delete ${p.name}`} title="Delete the page and its frames" onClick={() => onDelete(p.id)}><Icon d="M5 5l10 10M15 5 5 15" /></button>}
+              </div>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 function RenameField({ name, onDone }: { name: string; onDone: (name: string | null) => void }) {
   const [text, setText] = useState(name);
   return <input className="design-rename" aria-label="Layer name" autoFocus value={text} maxLength={80} onFocus={(e) => e.target.select()} onChange={(e) => setText(e.target.value)} onBlur={() => onDone(text.trim() || null)} onKeyDown={(e) => { if (e.key === 'Enter') onDone(text.trim() || null); if (e.key === 'Escape') onDone(null); }} />;
