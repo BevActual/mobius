@@ -19,6 +19,7 @@ import { BOOL_NAME, BOOL_OPS, boundsOf, fitPath, movePathPoint, outlined, pathPo
 
 /** A path's points where they are in its frame, in px. */
 const placedPoints = (n: DesignNode): PathPoint[] => pathPoints(n).map((q) => q.map((v, i) => v + (i % 2 === 0 ? n.x : n.y)) as PathPoint);
+import { Present } from './design-present';
 import './design.css';
 
 export const DESIGN_WORDS: SidebarWords = { app: 'Design', group: 'folder', groups: 'Folders', item: 'design', items: 'designs', about: 'Designs are kept as JSON files in your workspace, frames and their layers, so the agent can read and change them too.', defaultGroup: 'Designs' };
@@ -139,6 +140,7 @@ const ICON = {
   line: 'M4 16 16 4',
   path: 'M4 15c2-8 5-10 8-10M12 5l4 4M16 9c-3 0-5 3-5 7',
   pen: 'M10 3l5 9-5 5-5-5zM10 3v7M10 10.5a1 1 0 1 0 0-.01',
+  play: 'M6 4l10 6-10 6z',
   union: 'M3 3h9v5h5v9H8v-5H3z', subtract: 'M3 3h9v5H8v4H3zM8 8h9v9H8z', intersect: 'M3 3h9v9H3zM8 8h9v9H8zM8 8h4v4H8z', exclude: 'M3 3h9v9H3zM8 8h9v9H8z',
   image: 'M3.5 4.5h13v11h-13zM3.5 13l4-4 3 3 2-2 4 4M13 8.2a1.2 1.2 0 1 0 0-.01',
   alignLeft: 'M4 3v14M7 6h9M7 11h5', alignCenter: 'M10 3v14M5 6h10M7 12h6', alignRight: 'M16 3v14M4 6h9M8 11h5',
@@ -208,6 +210,8 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
   const [editing, setEditing] = useState<string | null>(null);
   /** The path being drawn with the pen: its frame and its points so far, where they are on the canvas. */
   const [pen, setPen] = useState<{ frame: string; points: PathPoint[]; hover?: { x: number; y: number } } | null>(null);
+  /** The frame Present started from, while it is open. */
+  const [presenting, setPresenting] = useState<string | null>(null);
   /** The path whose points are shown to be moved (double-click a path, or Enter). */
   const [pointsOf, setPointsOf] = useState<string | null>(null);
   const lastPress = useRef<{ id: string; t: number; x: number; y: number } | null>(null);
@@ -645,6 +649,7 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
       if (mod && (key === 'z' || key === 'y')) { e.preventDefault(); if (key === 'y' || e.shiftKey) history.redo(); else history.undo(); return; }
       if (mod && key === 'a' && doc) { e.preventDefault(); const f = findNode(doc, selected[0] ?? null)?.frame ?? shownFrames[0]; setSelected(f ? f.children.filter(canPick).map((c) => c.id) : []); return; }
       if (mod && e.altKey && key === 'k') { e.preventDefault(); createComponent(); return; }
+      if (mod && e.altKey && e.key === 'Enter') { e.preventDefault(); present(); return; }
       if (mod && e.shiftKey && key === 'k') { e.preventDefault(); pickFile.current?.click(); return; }
       if (mod && e.shiftKey && (key === 'h' || key === 'l')) { e.preventDefault(); toggle(key === 'h' ? 'hidden' : 'locked'); return; }
       if (mod && key === 'd') { e.preventDefault(); duplicate(); return; }
@@ -809,6 +814,9 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
     const { frameSvg } = await import('./design-svg');
     await navigator.clipboard.writeText(frameSvg(doc, f, pictures, measurer())).then(() => setNotice(`Copied ${f.name} as SVG`), () => setNotice('The SVG could not be copied.'));
   };
+  /** Where Present starts: the frame picked (or the one a picked layer is in), else the page's first. */
+  const presentStart = (): string | null => findNode(doc, selected[0] ?? null)?.frame.id ?? shownFrames.find((f) => !f.component)?.id ?? shownFrames[0]?.id ?? null;
+  const present = () => { const s = presentStart(); if (s) setPresenting(s); };
   /** Ctrl+Alt+K: the picked layers become a component, with a copy left where they were. */
   const createComponent = () => {
     const nodes = picked.filter((a) => a.node.type !== 'instance');
@@ -1080,6 +1088,17 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
               <EffectsSection item={at.node} doc={doc} onShadow={(sh) => setNode((n) => { if (sh) n.shadow = sh; else delete n.shadow; })} onBlur={(b) => setNode((n) => { if (b > 0) n.blur = b; else delete n.blur; })} />
               {at.node.type !== 'text' && at.node.type !== 'instance' && <BorderSection item={at.node} doc={doc} onChange={(stroke, width) => setNode((n) => { n.stroke = stroke; n.strokeWidth = width; })}
                 line={at.node.type === 'line' ? { ends: at.node.ends ?? 'none', dash: at.node.dash === true, onEnds: (ends) => setNode((n) => { if (ends === 'none') delete n.ends; else n.ends = ends; }), onDash: (dash) => setNode((n) => { if (dash) n.dash = true; else delete n.dash; }) } : undefined} />}
+              {at.node.type !== 'line' && (
+                <Section title="Prototype">
+                  <label className="design-text"><span>On click</span>
+                    <select aria-label="On click" value={at.node.link ?? ''} onChange={(e) => setNode((n) => { if (e.target.value) n.link = e.target.value; else delete n.link; })}>
+                      <option value="">Nothing</option>
+                      <option value="back">Go back</option>
+                      {doc.frames.filter((f) => !f.component && f.id !== at.frame.id).map((f) => <option key={f.id} value={f.id}>Go to {f.name}</option>)}
+                    </select>
+                  </label>
+                </Section>
+              )}
               <Section title="Arrange">
                 <div className="design-align design-arrange" role="group" aria-label="Arrange">
                   {([['front', 'Bring to front (Ctrl+Alt+])', ICON.front], [1, 'Bring forward (Ctrl+])', ICON.forward], [-1, 'Send backward (Ctrl+[)', ICON.backward], ['back', 'Send to back (Ctrl+Alt+[)', ICON.back]] as const).map(([by, label, d]) => (
@@ -1182,6 +1201,9 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
             <button type="button" className="strip-btn" aria-label="Zoom in" title="Zoom in (Ctrl+=)" onClick={() => zoomTo(zoom * 1.25)}><Icon d="M5 10h10M10 5v10" /></button>
             <button type="button" className="strip-btn" aria-label="Fit" title="Fit everything (Shift+1)" onClick={fit}><Icon d={ICON.fit} /></button>
           </span>
+          <span className="design-tools-group">
+            <button type="button" className="strip-btn" aria-label="Present" title="Present (Ctrl+Alt+Enter): play the design, its links clickable" disabled={!presentStart()} onClick={present}><Icon d={ICON.play} /></button>
+          </span>
         </div>
       </ToolbarControls>
       <PanelLayout app="design" panels={[...listPanels, layersPanel, assets, ...panels]}>
@@ -1280,6 +1302,19 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
             })}
             {drag?.kind === 'move' && drag.frame === null && drag.guides.map((g, i) => <span key={i} className="design-guide" data-axis={g.axis} style={g.axis === 'x' ? { left: g.at, top: g.from, height: g.to - g.from } : { top: g.at, left: g.from, width: g.to - g.from }} />)}
             {pickBox && !(drag?.kind === 'draw' && drag.tool === 'line') && <div className="design-pick" data-draw={drag?.kind === 'draw' ? drag.tool : undefined} style={{ left: pickBox.x, top: pickBox.y, width: pickBox.w, height: pickBox.h }} />}
+            {at?.node?.link && at.node.link !== 'back' && (() => {
+              const to = shownFrames.find((f) => f.id === at.node!.link);
+              if (!to) return null;
+              const n = at.node, x0 = at.frame.x + n.x + n.w, y0 = at.frame.y + n.y + n.h / 2, x1 = to.x, y1 = to.y + Math.min(to.h / 2, 120);
+              const bend = Math.max(40, Math.abs(x1 - x0) / 2);
+              return (
+                <svg className="design-line design-link" aria-hidden="true" width={1} height={1}>
+                  <path d={`M${x0} ${y0}C${x0 + bend} ${y0} ${x1 - bend} ${y1} ${x1} ${y1}`} strokeWidth={1.5 / zoom} />
+                  <circle cx={x0} cy={y0} r={3 / zoom} />
+                  <path className="design-link-head" d={`M${x1} ${y1}l${-8 / zoom} ${-4 / zoom}v${8 / zoom}z`} />
+                </svg>
+              );
+            })()}
             {pen && (() => {
               const pts: PathPoint[] = pen.hover && !drag ? [...pen.points, [pen.hover.x, pen.hover.y]] : pen.points;
               return (
@@ -1301,6 +1336,7 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
         </div>
       </div>
       </PanelLayout>
+      {presenting && <Present doc={doc} start={presenting} order={shownFrames.filter((f) => !f.component).map((f) => f.id)} pictures={pictures} onClose={() => setPresenting(null)} />}
       {menu && createPortal(<ContextMenu x={menu.x} y={menu.y} label={one && at ? (at.node?.name ?? at.frame.name) : selected.length ? `${selected.length} selected` : 'Canvas'} items={menuItems()} onClose={() => setMenu(null)} />, document.body)}
     </section>
   );
@@ -1378,7 +1414,7 @@ function BoolShape({ frame, group, op, doc }: { frame: DesignFrame; group: strin
   else if (op === 'subtract') body = <path d={first} fill={fill} mask={`url(#m${id})`} />;
   else body = rest.reduce<ReactNode>((inner, _d, i) => <g clipPath={`url(#c${id}-${i})`}>{inner}</g>, <path d={first} fill={fill} />);
   return (
-    <svg className="design-line design-bool" aria-hidden="true" width={Math.max(1, frame.w)} height={Math.max(1, frame.h)} style={{ opacity: base.opacity, ...effectCss({ type: 'path', shadow: base.shadow, blur: base.blur }, doc) }}>
+    <svg className="design-line design-bool" aria-hidden="true" width={Math.max(1, frame.w)} height={Math.max(1, frame.h)} style={{ stroke: 'none', opacity: base.opacity, ...effectCss({ type: 'path', shadow: base.shadow, blur: base.blur }, doc) }}>
       <defs>
         {base.gradient && <SvgGradient id={`g${id}`} g={base.gradient} box={box} doc={doc} />}
         {op === 'subtract' && <mask id={`m${id}`} maskUnits="userSpaceOnUse" x={box.x - 1} y={box.y - 1} width={box.w + 2} height={box.h + 2}><path d={first} fill="white" />{rest.map((d, i) => <path key={i} d={d} fill="black" />)}</mask>}

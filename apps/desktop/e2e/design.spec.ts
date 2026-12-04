@@ -443,6 +443,30 @@ test('a frame is exported as an SVG with its text kept as text, and as a PDF; th
   await expect.poll(() => fs.existsSync(path.join(files, 'Page 1.pdf'))).toBe(true);
 });
 
+test('a layer links to another frame, and Present plays it: the link goes there, Backspace comes back, Esc closes', async () => {
+  await start();
+  await shell().getByRole('button', { name: 'Frame', exact: true }).click();
+  await expect.poll(() => saved().frames.map((f) => f.name)).toEqual(['Home', 'Frame 2']);
+  const tree = shell().getByRole('tree', { name: 'Frames and layers' });
+  await tree.getByRole('button', { name: 'Card', exact: true }).click();
+  await inspector().getByRole('combobox', { name: 'On click' }).selectOption({ label: 'Go to Frame 2' });
+  await expect.poll(() => (saved().frames[0]!.children[1] as { link?: string }).link).toBe(saved().frames[1]!.id);
+  await expect(canvas().locator('.design-link')).toHaveCount(1);
+  // Present starts from the frame the picked layer is in.
+  await shell().getByRole('button', { name: 'Present', exact: true }).click();
+  const show = shell().getByRole('dialog', { name: 'Present' });
+  await expect(show.getByLabel('Frame Home')).toBeVisible();
+  await expect(show.locator('svg text')).toContainText('Lisbon offsite');
+  await show.getByRole('button', { name: 'Card: go to Frame 2' }).click();
+  await expect(show.getByLabel('Frame Frame 2')).toBeVisible();
+  await shell().keyboard.press('Backspace');
+  await expect(show.getByLabel('Frame Home')).toBeVisible();
+  // Backspace and Esc stay with Present: the design is unchanged, and Esc closes it.
+  await shell().keyboard.press('Escape');
+  await expect(show).toHaveCount(0);
+  expect(saved().frames.map((f) => f.name)).toEqual(['Home', 'Frame 2']);
+});
+
 test('a layer gets a border, and is dragged in the layer list to change what is in front', async () => {
   await start();
   await resizeWindow(mobius!.app, 1440, 900);

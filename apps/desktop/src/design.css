@@ -204,3 +204,22 @@
 /* Pages sit above the layers, as in Figma: a short list, the one shown marked. */
 .design-pages { margin-bottom: var(--sp-2); padding-bottom: var(--sp-2); border-bottom: var(--hairline-w) solid var(--line); }
 .design-pages-head { display: flex; align-items: center; justify-content: space-between; padding: 0 var(--sp-2); color: var(--muted); font-size: var(--fs-sm); }
+/* A prototype link from the picked layer to its frame, in the accent. */
+.design-link { z-index: 6; pointer-events: none; }
+.design-link path { fill: none; stroke: var(--accent); }
+.design-link circle, .design-link .design-link-head { fill: var(--accent); stroke: none; }
+/* Present: the design alone on a dark stage, a frame at a time; links show briefly after a click elsewhere. */
+.design-present { position: fixed; inset: 0; z-index: 1000; display: flex; flex-direction: column; background: color-mix(in srgb, black 88%, var(--ink)); color: white; }
+.design-present-bar { display: flex; align-items: center; gap: var(--sp-2); height: calc(var(--sp-6) * 2 - var(--sp-1)); padding: 0 var(--sp-4); font-size: var(--fs-sm); }
+.design-present-name { flex: 1; opacity: 0.75; }
+.design-present-btn { padding: var(--sp-1) var(--sp-3); border: 0; border-radius: var(--radius-control); background: color-mix(in srgb, white 12%, transparent); color: inherit; font: inherit; }
+.design-present-btn:hover:not(:disabled) { background: color-mix(in srgb, white 20%, transparent); }
+.design-present-btn:disabled { opacity: 0.4; }
+.design-present-stage { flex: 1; display: grid; place-items: center; min-height: 0; }
+.design-present-frame { position: relative; overflow: hidden; background: white; animation: design-present-in var(--dur-fast) var(--ease); }
+.design-present-art { transform-origin: 0 0; }
+.design-present-art svg { display: block; width: 100%; height: 100%; fill: black; stroke: none; }
+.design-present-spot { position: absolute; padding: 0; border: 0; background: none; cursor: pointer; }
+.design-present-spot[data-hint] { background: color-mix(in srgb, var(--accent) 25%, transparent); box-shadow: inset 0 0 0 calc(var(--hairline-w) * 2) var(--accent); }
+@keyframes design-present-in { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .design-present-frame { animation: none; } }

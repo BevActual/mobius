@@ -79,6 +79,10 @@ Frames on a canvas, as in Sketch and Figma.
   folder: the SVG keeps text as text and shapes as paths, for other design tools; the PDF has a page per picked frame,
   drawn at twice its size. **Export page as PDF** (right-click the empty canvas) puts every frame on the page in one
   PDF, and **Copy as SVG** copies a frame to paste into another app.
+- **Prototype**: a layer's **On click** (in its inspector) goes to another frame, or back; the picked layer shows its
+  link as a line to the frame. **Present** (the play button, Ctrl+Alt+Enter) plays the design from the picked frame:
+  clicking a linked layer follows it, a click elsewhere shows where the links are, the arrow keys step through the
+  page's frames, Backspace goes back, R starts again and Esc closes.
 - **Assets** (from the **Panels** menu, on the left) shows the design's components, colour styles and text styles. Choose a
   component to place a copy in the first frame, or a colour style to put it on what is picked: a shape's or frame's
   fill, or text's colour.

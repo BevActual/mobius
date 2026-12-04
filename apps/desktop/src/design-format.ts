@@ -44,6 +44,9 @@
  * rectangles, ellipses and paths as one shape, in the fill and effects of its back-most layer (subtract takes the
  * others away from that one).
  *
+ * Prototype: a layer with `"link": "<frame id>"` goes to that frame when clicked in Present, and `"link": "back"`
+ * goes back to the frame before.
+ *
  * Pages: `"pages": [{ "id": "p1", "name": "Screens" }, { "id": "p2", "name": "Ideas" }]` splits the design's frames
  * into canvases of their own; a frame with `"page": "p2"` is on that page, and one with none on the first.
  *
@@ -67,7 +70,7 @@ export interface Type { font: string; size: number; weight: number; lineHeight: 
 /** Fonts every Mobius has (Inter and JetBrains Mono come with it) or nearly every computer does; any other name works where it is installed. */
 export const FONTS = ['Inter', 'JetBrains Mono', 'System UI', 'Arial', 'Helvetica', 'Georgia', 'Times New Roman', 'Verdana', 'Trebuchet MS', 'Courier New'] as const;
 export const DEFAULT_FONT = 'Inter';
-export interface DesignNode { id: string; type: NodeType; name: string; x: number; y: number; w: number; h: number; fill: string; radius: number; opacity: number; text: string; size: number; weight: number; color: string; align: Align; stroke: string; strokeWidth: number; hidden?: boolean; locked?: boolean; of?: string; overrides?: Record<string, Override>; src?: string; flip?: boolean; dash?: boolean; ends?: LineEnds; group?: string; font?: string; lineHeight?: number; letter?: number; decoration?: Decoration; case?: TextCase; textStyle?: string; rotate?: number; shadow?: Shadow; blur?: number; gradient?: Gradient; points?: PathPoint[]; closed?: boolean }
+export interface DesignNode { id: string; type: NodeType; name: string; x: number; y: number; w: number; h: number; fill: string; radius: number; opacity: number; text: string; size: number; weight: number; color: string; align: Align; stroke: string; strokeWidth: number; hidden?: boolean; locked?: boolean; of?: string; overrides?: Record<string, Override>; src?: string; flip?: boolean; dash?: boolean; ends?: LineEnds; group?: string; font?: string; lineHeight?: number; letter?: number; decoration?: Decoration; case?: TextCase; textStyle?: string; rotate?: number; shadow?: Shadow; blur?: number; gradient?: Gradient; points?: PathPoint[]; closed?: boolean; link?: string }
 export interface DesignGroup { id: string; name: string; op?: BoolOp }
 /** A drop shadow: offset, blur and spread in px, and its colour (most often see-through). */
 export interface Shadow { x: number; y: number; blur: number; spread: number; color: string }
@@ -110,6 +113,7 @@ function readNode(v: unknown, i: number, taken: Set<string>): DesignNode {
     ...(type === 'path' ? { points, ...(o.closed === true ? { closed: true } : {}) } : {}),
     ...(type === 'line' ? { ...(o.flip === true ? { flip: true } : {}), ...(o.dash === true ? { dash: true } : {}), ...(o.ends === 'end' || o.ends === 'both' ? { ends: o.ends } : {}) } : {}),
     ...(typeof o.group === 'string' && o.group ? { group: o.group.slice(0, 40) } : {}),
+    ...(typeof o.link === 'string' && o.link ? { link: o.link.slice(0, 40) } : {}),
     ...(type === 'text' ? readType(o) : {}),
     ...readEffects(o, type !== 'line' && type !== 'text' && type !== 'instance' && type !== 'image'),
     ...(typeof o.rotate === 'number' && Number.isFinite(o.rotate) && o.rotate % 360 !== 0 ? { rotate: num(((o.rotate % 360) + 540) % 360 - 180, 0, -180, 180) } : {}),
@@ -258,6 +262,7 @@ export function writeDesign(doc: DesignDoc): string {
     if (n.hidden) out.hidden = true;
     if (n.locked) out.locked = true;
     if (n.group) out.group = n.group;
+    if (n.link) out.link = n.link;
     if (n.rotate) out.rotate = n.rotate;
     if (n.shadow) out.shadow = n.shadow;
     if (n.blur) out.blur = n.blur;
