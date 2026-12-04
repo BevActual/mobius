@@ -20,6 +20,7 @@ import { useTurnFileChanged } from './liveMarks';
 import { onCommand } from './commands';
 import { AppMenu, AppSidebar, BeforeAfter, Button, Checkbox, Dialog, HoldButton, Menu, PanelLayout, Popover, PopoverTitle, TextField, PanelTab, Select, SidebarSearch, SidebarSection, Slider as UiSlider, ToolbarControls, ToolbarItem, useHold, useShowPanelTab, type PanelSpec } from './ui';
 
+import { PrintSheet, type DrawPhoto } from './PhotoPrint';
 import './photo.css';
 
 /** Holding the backslash key also shows the original, as in Lightroom; M is Photos' key. */
@@ -331,6 +332,19 @@ const SLIDE_KEY = 'mobius.photos.slides';
 const slideMax = () => Math.min(3200, Math.round(Math.max(window.screen.width, window.screen.height) * (window.devicePixelRatio || 1)));
 /** Whether to start a slideshow: Ctrl+Enter, as Lightroom's impromptu slideshow, when nothing is being typed. */
 const slideKey = (e: KeyboardEvent) => (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key === 'Enter' && !typing(e.target);
+/** Whether to open Print: Ctrl+P, when nothing is being typed. */
+const printKey = (e: KeyboardEvent) => (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'p' && !typing(e.target);
+/** Draws photos for Print: with their edits, from the small copy for the preview. */
+const drawerFor = (read: PhotosState['read']): DrawPhoto => async (path, max, small) => {
+  const file = await read(path, small)?.catch(() => null);
+  if (!file || !('dataUrl' in file)) return null;
+  const img = await loadImage(file.dataUrl).catch(() => null);
+  if (!img) return null;
+  const edits = parseEdits(file.edits);
+  const placed = edits.images ? await placedFor(edits, path.split('/')[0] ?? '', read) : undefined;
+  const c = render(img, max, edits, false, placed);
+  return { url: c.toDataURL('image/jpeg', 0.92), w: c.width, h: c.height };
+};
 
 /**
  * A slideshow of photos with their edits (Lightroom's impromptu slideshow, Photos' Play): each picture fills the screen
@@ -804,8 +818,10 @@ function PhotoGrid({ photos, onDrop, changed }: { photos: PhotosState; onDrop: (
     if (where && !quiet) photos.setMessage(`Saved as ${where.split('/').pop()}`);
     return where;
   };
-  // A slideshow of the photos shown, from the one with the focus (or the first).
+  // A slideshow of the photos shown, from the one with the focus (or the first); or the photos shown printed.
   const [slides, setSlides] = useState<number | null>(null);
+  const [printing, setPrinting] = useState(false);
+  const draw = drawerFor(photos.read);
   const playFrom = () => {
     if (bin || list.length === 0) return;
     const focused = document.activeElement instanceof HTMLElement && grid.current?.contains(document.activeElement) ? [...grid.current.querySelectorAll('.photo-tile')].indexOf(document.activeElement) : -1;
@@ -813,7 +829,11 @@ function PhotoGrid({ photos, onDrop, changed }: { photos: PhotosState; onDrop: (
   };
   useEffect(() => {
     // First, before the grid's own keys, so Enter on a picture does not also open it.
-    const onKey = (e: KeyboardEvent) => { if (slideKey(e) && !bin && list.length > 0 && slides === null) { e.preventDefault(); e.stopPropagation(); playFrom(); } };
+    const onKey = (e: KeyboardEvent) => {
+      if (bin || list.length === 0 || slides !== null || printing) return;
+      if (slideKey(e)) { e.preventDefault(); e.stopPropagation(); playFrom(); }
+      else if (printKey(e)) { e.preventDefault(); e.stopPropagation(); setPrinting(true); }
+    };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
   });
@@ -864,8 +884,9 @@ function PhotoGrid({ photos, onDrop, changed }: { photos: PhotosState; onDrop: (
   }
   return (
     <section className="photo-page photo-library" aria-label="Photo" onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
-      {!bin && <AppMenu label="Photo" entries={[{ label: 'Play slideshow', keys: 'Ctrl+Enter', disabled: list.length === 0, run: playFrom }]} />}
+      {!bin && <AppMenu label="Photo" entries={[{ label: 'Play slideshow', keys: 'Ctrl+Enter', disabled: list.length === 0, run: playFrom }, { label: 'Print…', keys: 'Ctrl+P', disabled: list.length === 0, run: () => setPrinting(true) }]} />}
       {slides !== null && <Slideshow photos={photos} list={list} start={slides} onClose={() => setSlides(null)} />}
+      {printing && <PrintSheet items={list} draw={draw} onClose={() => setPrinting(false)} />}
       {/* The album's own controls sit in the window's toolbar, after its name: how many photos, their size, and adding. */}
       <ToolbarControls label="Album">
         <ToolbarItem priority="low" menu={[]}>
@@ -1833,11 +1854,16 @@ function PhotoView({ photos, review, working, onDrop, onEditInPaint }: { photos:
   // A slideshow of the album, from this photo.
   const [slides, setSlides] = useState<number | null>(null);
   const slideList = photos.photosIn(photos.album);
+  // This photo printed.
+  const [printing, setPrinting] = useState(false);
+  const draw = drawerFor(photos.read);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (slideKey(e) && slides === null && at >= 0) { e.preventDefault(); e.stopPropagation(); setSlides(at); }
+      if (slides !== null || printing) return;
+      if (slideKey(e) && at >= 0) { e.preventDefault(); e.stopPropagation(); setSlides(at); }
+      else if (printKey(e) && open) { e.preventDefault(); e.stopPropagation(); setPrinting(true); }
       // Ctrl+E: Edit in Paint, Lightroom's key for Edit in Photoshop.
-      else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'e' && !typing(e.target) && onEditInPaint && slides === null) { e.preventDefault(); e.stopPropagation(); void editInPaint(); }
+      else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'e' && !typing(e.target) && onEditInPaint) { e.preventDefault(); e.stopPropagation(); void editInPaint(); }
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
@@ -1855,8 +1881,9 @@ function PhotoView({ photos, review, working, onDrop, onEditInPaint }: { photos:
   return (
     <section className="photo-page photo-view" aria-label="Photo" onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
       {/* The photo's controls, in the window's toolbar after its name: where it sits, how it is edited, and what to do. */}
-      {open && <AppMenu label="Photo" entries={[{ label: 'Make a copy', keys: "Ctrl+'", run: () => void photos.duplicatePhoto(open.path) }, { label: 'Take a snapshot', disabled: (edits.snapshots?.length ?? 0) >= MAX_SNAPSHOTS, run: snapshot }, ...(onEditInPaint ? [{ label: 'Edit in Paint', keys: 'Ctrl+E', separated: true, run: () => void editInPaint() }] : []), { label: 'Play slideshow', keys: 'Ctrl+Enter', separated: true, disabled: at < 0, run: () => setSlides(Math.max(0, at)) }]} />}
+      {open && <AppMenu label="Photo" entries={[{ label: 'Make a copy', keys: "Ctrl+'", run: () => void photos.duplicatePhoto(open.path) }, { label: 'Take a snapshot', disabled: (edits.snapshots?.length ?? 0) >= MAX_SNAPSHOTS, run: snapshot }, ...(onEditInPaint ? [{ label: 'Edit in Paint', keys: 'Ctrl+E', separated: true, run: () => void editInPaint() }] : []), { label: 'Play slideshow', keys: 'Ctrl+Enter', separated: true, disabled: at < 0, run: () => setSlides(Math.max(0, at)) }, { label: 'Print…', keys: 'Ctrl+P', run: () => setPrinting(true) }]} />}
       {slides !== null && <Slideshow photos={photos} list={slideList} start={slides} onClose={() => setSlides(null)} />}
+      {printing && open && <PrintSheet items={[{ path: open.path, name: photoName(open.path) }]} draw={draw} onClose={() => setPrinting(false)} />}
       <ToolbarControls label="Photo">
         {/* Each control on its own, so a short toolbar moves the least used into the ⋯ menu: the edit switch always stays. */}
         <ToolbarItem priority="low" menu={[{ label: `Back to ${backTo ?? 'the album'}`, keys: 'Esc', run: back }]}>

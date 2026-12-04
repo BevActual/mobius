@@ -415,3 +415,27 @@
 .photo-slides-time { height: 26px; padding: 0 var(--sp-2); border: 0; border-radius: var(--radius-pill); background: none; color: rgb(255 255 255 / 0.6); font: inherit; font-variant-numeric: tabular-nums; }
 .photo-slides-time[aria-checked="true"] { background: rgb(255 255 255 / 0.16); color: #fff; }
 @media (prefers-reduced-motion: reduce) { .photo-slides .photo-slide, .photo-slides-bar { transition: none; } }
+
+/* Print: the settings beside the pages as they will come out, and the pages themselves under the window while printing. */
+.photo-print-sheet.ui-dialog[data-wide] { width: min(calc(var(--dialog-w) * 2), calc(100vw - 2 * var(--sp-6))); }
+.photo-print-body { display: grid; grid-template-columns: minmax(200px, 240px) minmax(0, 1fr); gap: var(--sp-4); align-items: start; }
+.photo-print-fields { display: grid; gap: var(--sp-3); }
+.photo-print-preview { display: flex; flex-wrap: wrap; align-content: flex-start; gap: var(--sp-3); min-height: 300px; max-height: min(440px, 56vh); overflow: auto; justify-content: center; padding: var(--sp-3); border-radius: var(--radius-panel); background: var(--soft); }
+.photo-print-preview .photo-print-page { box-shadow: 0 1px 3px rgb(0 0 0 / 0.25); flex: none; }
+.photo-print-more { margin: 0; align-self: center; color: var(--muted); font-size: var(--fs-sm); }
+.photo-print-count { margin-right: auto; align-self: center; color: var(--muted); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+.photo-print-page { position: relative; overflow: hidden; background: #fff; container-type: inline-size; }
+.photo-print-cell { position: absolute; overflow: hidden; background: #eee; }
+.photo-print-cell:has(img) { background: none; }
+.photo-print-cell img { position: absolute; max-width: none; display: block; }
+.photo-print-name { position: absolute; color: #222; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.9; }
+/* Off the screen until the print dialog draws it. */
+.photo-print { position: fixed; left: -100000px; top: 0; }
+@media print {
+  html, body { height: auto !important; overflow: visible !important; background: #fff !important; }
+  body:has(> .photo-print) > *:not(.photo-print) { display: none !important; }
+  .photo-print { position: static; }
+  .photo-print .photo-print-page { break-after: page; }
+  .photo-print .photo-print-page:last-child { break-after: auto; }
+}
+@media (max-width: 720px) { .photo-print-body { grid-template-columns: minmax(0, 1fr); } }
