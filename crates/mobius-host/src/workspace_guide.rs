@@ -6,7 +6,7 @@ pub const GUIDE: &str = r#"Where apps keep things (workspace paths; folders made
 - Research reports: research/<folder>/<report>.md · Reader articles: reading/<list>/<article>.md.
 - Sheets, Tasks, Calendar, Mail, databases: their own tools (sheets.*, tasks.*, calendar.*, mail.*, db.*).
 - Code projects: code/<project>/ · Skills: skills/<name>/SKILL.md.
-- Design: designs/<folder>/<design>.json = {"version":1,"styles":[{"name","color"}],"frames":[{"id","name",x,y,w,h,fill,radius,stroke,strokeWidth,"component"?,"children":[{"id","type":"rect|ellipse|text|line|instance","name",x,y,w,h,fill,radius,stroke,strokeWidth,text,size,weight,color,hidden?,locked?,of,overrides}]}]}; colours #rrggbb or "style:<name>"; stroke = inner border; an instance copies the component frame "of", with overrides {<layer id>:{text,fill,color}}.
+- Design: designs/<folder>/<design>.json, frames of layers. Read skills.read app:design before writing one.
 - Canvas boards: boards/<folder>/<board>.json = {"version":1,"items":[...]}, items: {"id":"s1","type":"sticky","x","y","w":180,"h":180,"color","text"}, {"type":"shape","shape":"rect|ellipse|diamond",x,y,w,h,color,text}, {"type":"text",x,y,w,h,text,"size"}, {"type":"arrow","from":<id>,"to":<id>,"text"}; colours yellow, orange, pink, green, blue, purple, grey, white.
 - Views (dashboards): views/<folder>/<view>.json = {"version":1,"tiles":[{"id","kind":"mobius|tasks|calendar|mail|notes|next","size":"small|wide","title","show" (tasks: today|scheduled|flagged|all; calendar: today|week),"notebook"}]}; tiles show live data, never copy it.
 - Music songs: studio/<folder>/<song>.json, tracks of clips of notes. Read skills.read app:music before writing one.
@@ -16,7 +16,7 @@ pub const GUIDE: &str = r#"Where apps keep things (workspace paths; folders made
 When changing one, keep the ids of what you leave alone; new things get new ids."#;
 
 /// Longer guides to one app's files (`docs/agent/<app>.md`), read only when needed: `skills.read` with `app:<app>`.
-pub const APP_GUIDES: [(&str, &str); 2] = [("music", include_str!("../../../docs/agent/music.md")), ("photo", include_str!("../../../docs/agent/photo.md"))];
+pub const APP_GUIDES: [(&str, &str); 3] = [("music", include_str!("../../../docs/agent/music.md")), ("photo", include_str!("../../../docs/agent/photo.md")), ("design", include_str!("../../../docs/agent/design.md"))];
 
 /// The guide `skills.read` asked for by `app:<name>`, if that is what it asked for.
 #[must_use]
@@ -36,6 +36,7 @@ mod tests {
     fn an_app_guide_is_read_by_its_reserved_name() {
         assert!(super::app_guide("app:music").is_some_and(|t| t.contains("studio/")));
         assert!(super::app_guide("app:photo").is_some_and(|t| t.contains("edits.json")));
+        assert!(super::app_guide("app:design").is_some_and(|t| t.contains("designs/")));
         assert!(super::app_guide("music").is_none(), "a skill of that name is the person's own");
         assert!(super::app_guide("app:nope").is_none());
     }
