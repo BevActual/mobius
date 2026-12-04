@@ -1330,3 +1330,59 @@ test('Extensions: snippets and colours from an Open VSX extension, for a languag
     await registry.close();
   }
 });
+
+test('Edit with Mobius: Ctrl+I on lines puts Mobius\'s change in place, to discard, try again or keep as one undo step', async () => {
+  const flat = NEW_LINE.split('\n').map((l) => l.trimStart()).join('\n');
+  const other = '  const each = Math.trunc(cents / people)\n  return Array.from({ length: people }, () => each / 100)';
+  await start([says(['```js\n', `${flat}\n`, '```']), says([`\`\`\`js\n${NEW_LINE}\n\`\`\``]), says([`Here it is:\n\`\`\`js\n${other}\n\`\`\``])]);
+  const editor = shell().getByRole('textbox', { name: 'Contents of src/budget.js' });
+  await expect(editor).toHaveValue(BUDGET);
+  await editor.focus();
+  // The two lines that work out each share.
+  await shell().keyboard.press('Control+Home');
+  for (let i = 0; i < 3; i += 1) await shell().keyboard.press('ArrowDown');
+  await shell().keyboard.press('Shift+ArrowDown');
+  await shell().keyboard.press('Shift+End');
+  await shell().keyboard.press('Control+i');
+  const box = shell().getByRole('dialog', { name: 'Edit with Mobius' });
+  const ask = box.getByRole('textbox', { name: 'Describe the change' });
+  await expect(ask).toBeFocused();
+  await expect(ask).toHaveAttribute('placeholder', 'Describe the change to lines 4 to 5');
+  await ask.fill('Split the cents exactly');
+  await ask.press('Enter');
+  // Written from the left edge, it is indented as the lines were.
+  const changed = BUDGET.replace(OLD_LINE, NEW_LINE);
+  await expect(editor).toHaveValue(changed);
+  await expect(box.getByRole('status').filter({ hasText: 'Mobius changed lines 4 to 6' })).toBeVisible();
+  await expect(box.getByLabel('What was there')).toContainText('Math.round(each) / 100');
+  await expect(shell().locator('.ed-mobius-lines')).toHaveCount(1);
+  const asked = JSON.stringify(model!.requests.at(-1));
+  expect(asked).toContain('Edit lines 4 to 5 of src/budget.js in the Code project \\"offsite-planner\\"');
+  expect(asked).toContain('Split the cents exactly');
+  // Esc discards: the lines as they were, and the keyboard back in the editor.
+  await shell().keyboard.press('Escape');
+  await expect(box).toHaveCount(0);
+  await expect(editor).toHaveValue(BUDGET);
+  await expect(editor).toBeFocused();
+  await expect(shell().locator('.ed-mobius-lines')).toHaveCount(0);
+
+  // Again, then Try another asks the same chat for a different way, in place of the first.
+  await shell().keyboard.press('Control+i');
+  await box.getByRole('textbox', { name: 'Describe the change' }).fill('Split the cents exactly');
+  await box.getByRole('textbox', { name: 'Describe the change' }).press('Enter');
+  await expect(editor).toHaveValue(changed);
+  await box.getByRole('button', { name: 'Try another' }).click();
+  await expect(editor).toHaveValue(BUDGET.replace(OLD_LINE, other));
+  expect(JSON.stringify(model!.requests.at(-1))).toContain('Write it another way.');
+  await expect(box.getByRole('status').filter({ hasText: 'Mobius changed lines 4 to 5' })).toBeVisible();
+  // Ctrl+Enter keeps it; it is one step for undo, and saved as the person's own typing.
+  await shell().keyboard.press('Control+Enter');
+  await expect(box).toHaveCount(0);
+  await expect(shell().locator('.ed-mobius-lines')).toHaveCount(0);
+  await expect(editor).toBeFocused();
+  await shell().keyboard.press('Control+z');
+  await expect(editor).toHaveValue(BUDGET);
+  await shell().keyboard.press('Control+y');
+  await shell().keyboard.press('Control+s');
+  await expect.poll(budget).toBe(BUDGET.replace(OLD_LINE, other));
+});

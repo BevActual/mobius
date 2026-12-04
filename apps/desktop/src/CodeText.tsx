@@ -11,7 +11,9 @@ import { ContextMenu, type ContextMenuItem } from './ContextMenu';
 import { fitting, offsetOf, spansOf, type LanguageState } from './code-lsp';
 import type { CodeState, TestResult } from './useCode';
 import { testsIn, type TestMark } from './code-run';
-import { problemAt } from './code-mobius';
+import { codeFromAnswer, fitIndent, indentAt, inlinePrompt, inlineSpan, problemAt, type InlineSpan } from './code-mobius';
+import { MAIN_BOT_ID, MAX_CONTEXT_ITEM_CHARS, conversationIdFor } from '@mobius/shared';
+import { MobiusMark } from './MobiusMark';
 
 const LINE = 20;
 const PAD_TOP = 8;
@@ -246,7 +248,23 @@ function diffSpan(before: string, after: string): { from: number; to: number; in
  * and Ctrl+Alt+Up or Down add cursors, Alt+Up or Down move lines, Shift+Alt+Up or Down copy them, Ctrl+Shift+K
  * deletes them, Ctrl+L selects a line, Esc goes back to one cursor.
  */
-export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, onShowTools, base, runner, onFix, debug }: { /** Shows Language tools, where a missing server is added. */ onShowTools?: () => void; /** Breakpoints in the gutter (lines from 0; a click on a line's number sets or clears one), and the line a stopped program is at. */ debug?: { lines: readonly number[]; at: number | null; toggle: (line: number) => void }; /** Asks Mobius to fix a problem (the hover's Fix with Mobius, Ctrl+.); left out while Mobius is busy. */ onFix?: (problem: CodeProblem) => void; /** Run buttons beside the file's tests. */ runner?: { results: ReadonlyMap<string, TestResult>; running: boolean; keyOf: (mark: TestMark) => string; run: (mark: TestMark) => void; label: (mark: TestMark) => string }; code: CodeState; lang: Lang; bar: BarMode | null; setBar: (bar: BarMode | null) => void; /** Set to Go to line, for the Outline panel. */ jump?: MutableRefObject<((line: number) => void) | null>; /** Language smarts, when the project has them. */ lsp?: LanguageState; onShowProblems?: () => void; /** The file as the last commit has it, for the change marks; undefined when there is none. */ base?: string }) {
+/** Edit with Mobius: the lines, what they were, and where the asking is. */
+interface InlineEdit {
+  span: InlineSpan;
+  was: string;
+  chat: string;
+  state: 'asking' | 'working' | 'shown' | 'failed';
+  /** How many times it was asked: the first ask carries the lines, the rest follow on in the same chat. */
+  asks: number;
+  /** The answer as it streams. */
+  answer: string;
+  last?: string;
+  problem?: string | undefined;
+  /** Mobius's change in the file: where its lines are, and the file's text with it. */
+  made?: { from: number; to: number; text: string } | undefined;
+}
+
+export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, onShowTools, base, runner, onFix, debug, canEdit = false }: { /** Edit with Mobius (Ctrl+I) is offered: a model is set up and the file is in a project. */ canEdit?: boolean; /** Shows Language tools, where a missing server is added. */ onShowTools?: () => void; /** Breakpoints in the gutter (lines from 0; a click on a line's number sets or clears one), and the line a stopped program is at. */ debug?: { lines: readonly number[]; at: number | null; toggle: (line: number) => void }; /** Asks Mobius to fix a problem (the hover's Fix with Mobius, Ctrl+.); left out while Mobius is busy. */ onFix?: (problem: CodeProblem) => void; /** Run buttons beside the file's tests. */ runner?: { results: ReadonlyMap<string, TestResult>; running: boolean; keyOf: (mark: TestMark) => string; run: (mark: TestMark) => void; label: (mark: TestMark) => string }; code: CodeState; lang: Lang; bar: BarMode | null; setBar: (bar: BarMode | null) => void; /** Set to Go to line, for the Outline panel. */ jump?: MutableRefObject<((line: number) => void) | null>; /** Language smarts, when the project has them. */ lsp?: LanguageState; onShowProblems?: () => void; /** The file as the last commit has it, for the change marks; undefined when there is none. */ base?: string }) {
   const path = code.open?.path ?? '';
   const doc = useRef<DocState>(docOf(code.draft));
   const history = useRef(new History());
@@ -311,7 +329,13 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
   const [sig, setSig] = useState<{ signatures: CodeSignature[]; index: number; more: number } | null>(null);
   const sigAsk = useRef(0);
   const sigTimer = useRef<number | undefined>(undefined);
-  useEffect(() => { setComplete(null); setHover(null); setRename(null); setNote(null); setMenu(null); setRefs(null); sigAsk.current += 1; setSig(null); }, [path]);
+  // Edit with Mobius (Ctrl+I): a change asked for in words, made in place and marked as Mobius's until it is kept.
+  // Each edit asks in a chat of its own, so a follow-up ("and add a test") knows what came before.
+  const [inline, setInline] = useState<InlineEdit | null>(null);
+  const inlineNow = useRef(inline);
+  inlineNow.current = inline;
+  const inlineField = useRef<HTMLInputElement>(null);
+  useEffect(() => { setComplete(null); setHover(null); setRename(null); setNote(null); setMenu(null); setRefs(null); sigAsk.current += 1; setSig(null); setInline((was) => { if (was?.state === 'working') void window.mobius.agent.cancel(was.chat); return null; }); }, [path]);
   useEffect(() => () => { window.clearTimeout(hoverTimer.current); window.clearTimeout(completeTimer.current); window.clearTimeout(sigTimer.current); }, []);
   const fileProblems = lsp?.problems.get(path) ?? NO_PROBLEMS;
   // Change marks against the last commit, worked out a moment behind the typing; one open shows what was there.
@@ -551,6 +575,8 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
     // Ctrl+F12 goes to the implementations, as in VS Code.
     if (key === 'F12' && mod && !e.altKey && !e.shiftKey && smart) { handled(); void goImplementation(primary.head); return; }
     if (key === 'F2' && !mod && !e.altKey && !e.shiftKey) { handled(); startRename(); return; }
+    // Ctrl+I: Edit with Mobius, as VS Code's inline chat.
+    if (mod && !e.altKey && !e.shiftKey && lower === 'i' && canEdit) { handled(); startInline(); return; }
     if (key === 'F5' && e.altKey && !mod) { handled(); nextChange(e.shiftKey ? -1 : 1); return; }
     // F9 sets or clears a breakpoint on the caret's line, as in VS Code.
     if (key === 'F9' && debug && !mod && !e.altKey && !e.shiftKey) { handled(); debug.toggle(lineOf(geo.current.starts, primary.head)); return; }
@@ -700,7 +726,7 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
   };
   const onMouseDown = (e: ReactMouseEvent) => {
     if (e.button !== 0) return;
-    if ((e.target as HTMLElement).closest('.ed-hover, .ed-complete, .ed-rename, .ed-peek')) return;
+    if ((e.target as HTMLElement).closest('.ed-hover, .ed-complete, .ed-rename, .ed-peek, .ed-inline')) return;
     e.preventDefault();
     window.clearTimeout(hoverTimer.current);
     setHover(null);
@@ -964,7 +990,7 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
   const back = (run: () => void) => () => requestAnimationFrame(() => { input.current?.focus({ preventScroll: true }); run(); });
   /** The editor's right-click menu: language smarts first, then the clipboard. */
   const openMenu = (e: ReactMouseEvent) => {
-    if ((e.target as HTMLElement).closest('.ed-hover, .ed-complete, .ed-rename, .ed-peek')) return;
+    if ((e.target as HTMLElement).closest('.ed-hover, .ed-complete, .ed-rename, .ed-peek, .ed-inline')) return;
     e.preventDefault();
     window.clearTimeout(hoverTimer.current);
     setHover(null);
@@ -989,6 +1015,7 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
         { label: 'Find references', keys: 'Shift+F12', disabled: !smart, run: back(() => void findReferences(head)) },
         { action: 'rename', label: 'Rename symbol', keys: 'F2', disabled: !smart, run: back(startRename) },
         { label: 'Quick fix…', keys: `${mod}.`, disabled: !smart && !(onFix && problem), run: back(() => void quickFix(point)) },
+        { label: 'Edit with Mobius…', keys: `${mod}I`, separated: true, disabled: !canEdit, run: back(startInline) },
         { label: 'Format document', keys: IS_MAC ? '⇧⌥F' : 'Shift+Alt+F', disabled: !lsp?.canFormat, run: back(() => void format()) },
         { action: 'cut', keys: `${mod}X`, separated: true, run: back(() => document.execCommand('cut')) },
         { action: 'copy', keys: `${mod}C`, run: back(() => document.execCommand('copy')) },
@@ -997,6 +1024,91 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
       ],
     });
   };
+  /** Ctrl+I: the lines the selection touches (or the caret's line), and a box to say what to change. */
+  const startInline = () => {
+    if (!canEdit) return;
+    const was = inlineNow.current;
+    if (was) { inlineField.current?.focus(); return; }
+    const s = doc.current;
+    const sel = s.sels[s.primary]!;
+    const span = inlineSpan(s.text, selFrom(sel), selTo(sel));
+    setHover(null);
+    setComplete(null);
+    setSig(null);
+    setInline({ span, was: s.text.slice(span.from, span.to), chat: conversationIdFor(MAIN_BOT_ID, crypto.randomUUID()), state: 'asking', asks: 0, answer: '' });
+  };
+  /** Puts the lines back as they were before Mobius's change (one undo step, when nothing was typed since). */
+  const takeBack = (edit: InlineEdit) => {
+    if (!edit.made || doc.current.text !== edit.made.text) return false;
+    putBack(history.current.undo(doc.current));
+    return doc.current.text.slice(edit.span.from, edit.span.from + edit.was.length) === edit.was;
+  };
+  const askInline = async (words: string) => {
+    const edit = inlineNow.current;
+    const ask = words.trim();
+    if (!edit || !ask || edit.state === 'working') return;
+    if (edit.state === 'shown' && !takeBack(edit)) { setInline(null); return; }
+    const project = code.project ?? '';
+    const ext = /\.([\w+-]+)$/.exec(path)?.[1] ?? '';
+    const prompt = edit.asks === 0
+      ? inlinePrompt({ project, path, lang: ext, span: edit.span, was: edit.was, ask })
+      : `${ask}\n\nAnswer again with only the new code for the same ${edit.span.blank ? 'place' : 'lines'} (as they were before your last answer), in one block.`;
+    const next: InlineEdit = { ...edit, state: 'working', asks: edit.asks + 1, answer: '', last: ask, made: undefined, problem: undefined };
+    setInline(next);
+    inlineNow.current = next;
+    const item = { kind: 'file' as const, title: path, source: `${project} (Code)`, text: doc.current.text.slice(0, MAX_CONTEXT_ITEM_CHARS) };
+    const sent = await window.mobius.agent.send(edit.chat, prompt, [item], { ask: true, app: 'code' }).catch((e: unknown) => ({ ok: false as const, error: e instanceof Error ? e.message : String(e) }));
+    if (!sent.ok && inlineNow.current?.chat === edit.chat) setInline({ ...next, state: 'failed', problem: sent.error });
+  };
+  /** The answer, put in place of the lines as one step of its own, marked until it is kept. */
+  const showInline = (edit: InlineEdit, answer: string) => {
+    const s = doc.current;
+    if (s.text.slice(edit.span.from, edit.span.to) !== edit.was) { setInline({ ...edit, state: 'failed', problem: 'The lines changed while Mobius worked. Ask again.' }); return; }
+    const made = fitIndent(codeFromAnswer(answer), indentAt(s.text, edit.span));
+    if (!made.trim() && edit.span.blank) { setInline({ ...edit, state: 'failed', problem: 'Mobius wrote no code. Try saying it another way.' }); return; }
+    history.current.seal();
+    apply(insertText({ ...s, sels: [{ anchor: edit.span.from, head: edit.span.to }], primary: 0 }, made), 'mobius');
+    history.current.seal();
+    setInline({ ...edit, state: 'shown', made: { from: edit.span.from, to: edit.span.from + made.length, text: doc.current.text } });
+    requestAnimationFrame(() => inlineField.current?.focus({ preventScroll: true }));
+  };
+  const inlineCmd = {
+    keep: () => { setInline(null); input.current?.focus({ preventScroll: true }); },
+    discard: () => {
+      const edit = inlineNow.current;
+      if (edit?.state === 'working') void window.mobius.agent.cancel(edit.chat);
+      if (edit?.state === 'shown') takeBack(edit);
+      setInline(null);
+      input.current?.focus({ preventScroll: true });
+    },
+    another: () => { void askInline('Write it another way.'); },
+    stop: () => { const edit = inlineNow.current; if (edit) void window.mobius.agent.cancel(edit.chat); },
+  };
+  // The answer as it comes; at the end, what the chat kept when nothing streamed (a model that answers at once).
+  const inlineChat = inline?.chat;
+  useEffect(() => {
+    if (!inlineChat) return undefined;
+    return window.mobius.agent.onNotification((n) => {
+      const edit = inlineNow.current;
+      if (!edit || n.params.conversation !== inlineChat || edit.state !== 'working') return;
+      if (n.method === 'agent.delta') { const next = { ...edit, answer: edit.answer + n.params.text }; inlineNow.current = next; setInline(next); return; }
+      if (n.method !== 'agent.event') return;
+      const kind = n.params.event.kind;
+      if (kind === 'done') {
+        void window.mobius.agent.history(inlineChat).then((messages) => {
+          const last = [...messages].reverse().find((m) => m.role === 'assistant' && m.text);
+          const now = inlineNow.current;
+          if (now?.chat === inlineChat && now.state === 'working') showInline(now, last && last.role === 'assistant' ? last.text : now.answer);
+        }, () => { const now = inlineNow.current; if (now?.chat === inlineChat && now.state === 'working') showInline(now, now.answer); });
+      } else if (kind === 'failed' || kind === 'cancelled') {
+        setInline({ ...edit, state: kind === 'cancelled' ? 'asking' : 'failed', problem: kind === 'cancelled' ? undefined : 'Mobius could not make that change. Try again.' });
+      }
+    });
+  }, [inlineChat]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Typing anywhere after the change keeps it, as going on working does.
+  useEffect(() => {
+    if (inline?.state === 'shown' && inline.made && text !== inline.made.text) setInline(null);
+  }, [text, inline]);
   const startRename = () => {
     const s = doc.current;
     const [a, b] = wordAt(s.text, s.sels[s.primary]!.head);
@@ -1096,7 +1208,7 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
   };
   const onMouseMove = (e: ReactMouseEvent) => {
     if (e.buttons || !lsp) return;
-    if ((e.target as HTMLElement).closest('.ed-hover, .ed-complete, .ed-rename')) { window.clearTimeout(hoverTimer.current); return; }
+    if ((e.target as HTMLElement).closest('.ed-hover, .ed-complete, .ed-rename, .ed-inline')) { window.clearTimeout(hoverTimer.current); return; }
     window.clearTimeout(hoverTimer.current);
     const { clientX, clientY } = e;
     hoverTimer.current = window.setTimeout(() => void showHover(posAt(clientX, clientY)), HOVER_DELAY);
@@ -1290,6 +1402,53 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
       />
     );
   }
+  // Edit with Mobius: the box above the lines (below them near the top), and Mobius's lines marked dashed until kept.
+  let inlineBox: React.ReactNode = null;
+  let inlineMark: React.ReactNode = null;
+  if (inline) {
+    const made = inline.state === 'shown' && inline.made && inline.made.text === text ? inline.made : null;
+    const a = lineOf(starts, made ? made.from : Math.min(inline.span.from, text.length));
+    const b = made ? lineOf(starts, Math.max(made.from, made.to - (made.to > made.from && text[made.to - 1] === '\n' ? 1 : 0))) : lineOf(starts, Math.min(inline.span.to, text.length));
+    if (made && made.to > made.from) inlineMark = <div className="ed-mobius-lines" aria-hidden="true" style={{ top: yOf(a), height: yOf(b) - yOf(a) + LINE }} />;
+    const above = yOf(a) - view.top > 150;
+    const lineWord = (x: number, y: number) => (x === y ? `line ${x + 1}` : `lines ${x + 1} to ${y + 1}`);
+    const working = inline.state === 'working';
+    const wasLines = inline.was.split('\n');
+    inlineBox = (
+      <div className="ed-inline" role="dialog" aria-label="Edit with Mobius" data-above={above || undefined} style={{ top: above ? yOf(a) - 4 : yOf(b) + LINE + 4, left: view.left + 8 }}
+        onKeyDown={(e) => {
+          e.stopPropagation();
+          const mod = IS_MAC ? e.metaKey : e.ctrlKey;
+          if (e.key === 'Escape') { e.preventDefault(); inlineCmd.discard(); }
+          else if (e.key === 'Enter' && mod && made) { e.preventDefault(); inlineCmd.keep(); }
+        }}>
+        <form className="ed-inline-ask" onSubmit={(e) => { e.preventDefault(); const f = inlineField.current; if (f && f.value.trim()) { void askInline(f.value); f.value = ''; } }}>
+          <MobiusMark size={14} turning={working} />
+          <input ref={inlineField} autoFocus aria-label="Describe the change" spellCheck={false} disabled={working}
+            placeholder={made ? 'Ask for more, or keep it' : inline.span.blank ? 'Describe the code to write' : `Describe the change to ${lineWord(inline.span.first, inline.span.last)}`} />
+          {working
+            ? <button type="button" className="btn" onMouseDown={(e) => e.preventDefault()} onClick={inlineCmd.stop}>Stop</button>
+            : <button type="button" className="ed-peek-close" aria-label="Close" title="Close (Esc)" onMouseDown={(e) => e.preventDefault()} onClick={inlineCmd.discard}>×</button>}
+        </form>
+        {(working || inline.problem) && (
+          <p className="ed-inline-status" role="status">{working ? (inline.answer ? `Writing… ${codeFromAnswer(inline.answer).split('\n').length} lines` : 'Thinking…') : inline.problem}</p>
+        )}
+        {made && (
+          <>
+            <div className="ed-inline-bar">
+              <span role="status">{inline.span.blank ? `Mobius wrote ${lineWord(a, b)}` : `Mobius changed ${lineWord(a, b)}`}</span>
+              <button type="button" className="btn" onMouseDown={(e) => e.preventDefault()} onClick={inlineCmd.discard} title="Discard (Esc)">Discard</button>
+              <button type="button" className="btn" onMouseDown={(e) => e.preventDefault()} onClick={inlineCmd.another}>Try another</button>
+              <button type="button" className="btn primary" onMouseDown={(e) => e.preventDefault()} onClick={inlineCmd.keep} title={`Keep (${IS_MAC ? '⌘' : 'Ctrl+'}Enter)`}>Keep</button>
+            </div>
+            {!inline.span.blank && (
+              <pre className="ed-peek-was ed-inline-was" aria-label="What was there">{colourLines(wasLines, lang).map((toks, i) => <div key={i}>{toks.map((t, k) => <span key={k} className={`tok-${t.k}`}>{t.t}</span>)}{wasLines[i] === '' ? '​' : null}</div>)}</pre>
+            )}
+          </>
+        )}
+      </div>
+    );
+  }
   // The bracket at the cursor and its partner, boxed; and, with nothing selected, the other uses of the word under the cursor.
   const boxes: React.ReactNode[] = [];
   if (primary.anchor === primary.head && !multi) {
@@ -1399,6 +1558,7 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
             <span className="ed-measure" ref={measure} aria-hidden="true">{'M'.repeat(20)}</span>
             {debug?.at != null && <div className="ed-paused-line" style={{ top: yOf(debug.at) }} aria-hidden="true" />}
             {guides}
+            {inlineMark}
             {useMarks}
             {marks}
             {selRects}
@@ -1411,6 +1571,7 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
             {completeBox}
             {renameBox}
             {peekBox}
+            {inlineBox}
             <textarea
               ref={input}
               className="ed-input"
