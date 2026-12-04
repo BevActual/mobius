@@ -1,0 +1,91 @@
+/**
+ * Run a task (Code, Ctrl+Shift+B): the commands a project already names (its package.json scripts, Cargo's own
+ * commands, its Makefile's targets), and the places in a command's output (`src/a.ts:3:5`, `src/a.ts(3,5)`, Rust's
+ * `--> src/main.rs:3:5`) made into links to that line.
+ */
+
+export interface CodeTask {
+  /** As the list shows it: `npm run build`, `cargo test`, `make lint`. */
+  command: string;
+  /** Where it comes from, said beside it. */
+  from: 'package.json' | 'Cargo.toml' | 'Makefile';
+  /** It keeps running (a dev server, a watcher): started to run alongside, with its output as it comes. */
+  keep: boolean;
+}
+
+/** Scripts and commands that go on until stopped. */
+const KEEPS = /^(dev|start|serve|watch|preview)(:|$)/;
+const KEEP_COMMAND = /\b(--watch|watch|serve|vite(?!\s+build)|next dev|nodemon)\b/;
+
+/** The package manager a project uses, from the lock file it keeps. */
+export function packageManager(paths: readonly string[]): 'npm' | 'pnpm' | 'yarn' | 'bun' {
+  const has = (f: string) => paths.includes(f);
+  return has('pnpm-lock.yaml') ? 'pnpm' : has('yarn.lock') ? 'yarn' : has('bun.lockb') || has('bun.lock') ? 'bun' : 'npm';
+}
+
+/** The project's tasks, from the files at its top (any of them may be missing or not what it says). */
+export function projectTasks(files: { packageJson?: string | null; cargoToml?: string | null; makefile?: string | null }, manager: 'npm' | 'pnpm' | 'yarn' | 'bun' = 'npm'): CodeTask[] {
+  const tasks: CodeTask[] = [];
+  if (files.packageJson) {
+    try {
+      const scripts = (JSON.parse(files.packageJson) as { scripts?: unknown }).scripts;
+      if (scripts && typeof scripts === 'object') {
+        for (const [name, body] of Object.entries(scripts as Record<string, unknown>).slice(0, 60)) {
+          if (typeof body !== 'string' || !/^[\w:.@/-]+$/.test(name) || /^(pre|post)/.test(name)) continue;
+          const run = manager === 'npm' ? `npm run ${name}` : manager === 'yarn' ? `yarn ${name}` : `${manager} run ${name}`;
+          tasks.push({ command: run, from: 'package.json', keep: KEEPS.test(name) || KEEP_COMMAND.test(body) });
+        }
+      }
+    } catch { /* Not JSON: no scripts from it. */ }
+  }
+  if (files.cargoToml && /^\s*\[(package|workspace)\]/m.test(files.cargoToml)) {
+    for (const c of ['build', 'run', 'test', 'check', 'clippy']) tasks.push({ command: `cargo ${c}`, from: 'Cargo.toml', keep: false });
+  }
+  if (files.makefile) {
+    const seen = new Set<string>();
+    for (const m of files.makefile.matchAll(/^([A-Za-z0-9_][\w.-]*)\s*:(?!=)/gm)) {
+      const name = m[1]!;
+      if (seen.has(name) || seen.size >= 40) continue;
+      seen.add(name);
+      tasks.push({ command: `make ${name}`, from: 'Makefile', keep: false });
+    }
+  }
+  return tasks;
+}
+
+/** A place in a command's output that is a file in the project: its text as printed, and where it goes (from 0). */
+export interface OutputPlace { text: string; path: string; line: number; character: number }
+export type OutputPart = string | OutputPlace;
+
+/** `file:line[:col]` or `file(line,col)`, where the file has an ending. */
+const PLACE = /((?:[A-Za-z]:)?[\\/]?(?:[\w@.~-]+[\\/])*[\w@.~-]+\.[A-Za-z][\w]*)(?::(\d+)(?::(\d+))?|\((\d+),(\d+)\))/g;
+
+/**
+ * The project's own path for a path as a tool printed it: as it is, without a leading `./`, or (for one printed in
+ * full) the longest project path it ends with. Null when it is not a file of the project.
+ */
+export function projectFile(printed: string, files: ReadonlySet<string>): string | null {
+  const p = printed.replace(/\\/g, '/').replace(/^\.\//, '');
+  if (files.has(p)) return p;
+  let best: string | null = null;
+  for (const f of files) if (p.endsWith(`/${f}`) && (!best || f.length > best.length)) best = f;
+  return best;
+}
+
+/** One line of output with the project's places in it as links. */
+export function linkOutput(line: string, files: ReadonlySet<string>): OutputPart[] {
+  const parts: OutputPart[] = [];
+  let last = 0;
+  for (const m of line.matchAll(PLACE)) {
+    const path = projectFile(m[1]!, files);
+    if (!path) continue;
+    const row = Number(m[2] ?? m[4]);
+    const col = Number(m[3] ?? m[5] ?? 1);
+    if (!(row >= 1)) continue;
+    if (m.index > last) parts.push(line.slice(last, m.index));
+    parts.push({ text: m[0], path, line: row - 1, character: Math.max(0, col - 1) });
+    last = m.index + m[0].length;
+  }
+  if (last < line.length) parts.push(line.slice(last));
+  return parts;
+}

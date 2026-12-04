@@ -54,7 +54,7 @@ import { SlidesEditor, SlidesSidebar, type SlidesTool } from './Slides';
 import { useMail } from './useMail';
 import { useSheets } from './useSheets';
 import { useCode } from './useCode';
-import { CodeEditor, CodeGlance, CodeSidebar } from './Code';
+import { CODE_RUN_TASK_EVENT, CodeEditor, CodeGlance, CodeSidebar } from './Code';
 import { DesignEditor, DesignSidebar } from './Design';
 import { CanvasBoard, CanvasSidebar } from './Canvas';
 import { PinnedView, ViewPage, newView, usePinnedView } from './Views';
@@ -1935,6 +1935,7 @@ export function App() {
         newFile: () => sendCommand('new-file'),
         save: () => void code.save(),
         runTests: () => void code.runTests(),
+        runTask: () => window.dispatchEvent(new Event(CODE_RUN_TASK_EVENT)),
       },
       sheets: {
         newWorkbook: () => createActions.find((a) => a.id === 'workbook')!.run(),

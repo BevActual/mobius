@@ -76,7 +76,7 @@ export interface MenuContext {
     reader: { newList: () => void };
     database: { newDatabase: () => void; importCsv: () => void };
     terminal: { clear: () => void };
-    code: { newProject: () => void; newFile: () => void; save: () => void; runTests: () => void };
+    code: { newProject: () => void; newFile: () => void; save: () => void; runTests: () => void; runTask: () => void };
     sheets: { newWorkbook: () => void; newSheet: () => void; insertRow: () => void };
     mail: { newMessage: () => void; getMail: () => void };
     slides: { newDeck: () => void };
@@ -274,6 +274,7 @@ function appMenu(c: MenuContext): Menu | null {
         separator,
         item('save-file', 'Save', d.code.save),
         item('run-tests', 'Run tests', d.code.runTests),
+        item('run-task', 'Run task…', d.code.runTask, { keys: 'Ctrl+Shift+B' }),
       ] };
     case 'sheets':
       return { id: 'app', label: 'Sheets', items: [

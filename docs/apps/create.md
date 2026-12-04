@@ -448,6 +448,11 @@ A code editor for projects in your workspace.
   the project (`npm i -D prettier`) for JavaScript, TypeScript, CSS, HTML, JSON, Markdown and YAML, and Ruff or Black
   (in the project's `.venv` or on your path) for Python. It works without a language server. Otherwise the language
   server formats.
+- **Run a task** (Ctrl+Shift+B, the Code menu, or **Tasks…** in the Console) lists what the project names: its
+  package.json scripts (with npm, pnpm, yarn or bun, from its lock file), Cargo's build, run, test, check and clippy,
+  and its Makefile's targets, the one run last first; anything else typed runs as typed. A script that keeps running
+  (dev, start, serve, watch) starts beside the Console with Stop. Places a tool prints in the Console or Tests output
+  (`src/a.ts:3:5`, `src/a.ts(3,5)`, Rust's `--> src/main.rs:3:5`) are links to that line.
 - **Run buttons** sit beside each test and group of tests in a test file (Vitest, Jest, cargo, pytest and go test).
   One saves the file, runs your test command narrowed to that test, and turns green or red with how it went. Your
   chosen command stays as it is; a runner Code does not know runs the whole command. **Stop** on the Tests panel, or the

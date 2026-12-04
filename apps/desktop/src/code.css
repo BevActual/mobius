@@ -543,3 +543,7 @@ code.code-tool-missing { font-family: var(--font-mono); }
 .code-page .ed-ghost[data-cover] { background: var(--code-bg); }
 .code-page .ed-ghost-after { font-style: normal; color: var(--ink); }
 .code-page .ed-ghost-more { right: 0; height: auto; padding-right: var(--sp-2); }
+
+/* A place in a command's output (src/a.ts:3:5): a link to that line. */
+.code-page .code-out-link, .code-panel .code-out-link { display: inline; padding: 0; border: 0; background: none; color: var(--accent, var(--ink)); font: inherit; text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 45%, transparent); text-underline-offset: 2px; cursor: pointer; }
+.code-page .code-out-link:hover, .code-panel .code-out-link:hover { text-decoration-color: currentColor; }
