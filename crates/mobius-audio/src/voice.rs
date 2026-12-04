@@ -160,15 +160,15 @@ impl Default for LiveExpression {
 }
 
 /// How long a keyboard's expression takes to glide to where it moved (most of the way), so its steps never click.
-const EXPR_GLIDE: f64 = 0.005;
+pub(crate) const EXPR_GLIDE: f64 = 0.005;
 
 /// The pitch ratio, cutoff scale and level share a note plays at for `bend` semitones, `slide` and `pressure`.
-fn expression_now(bend: f64, slide: f64, pressure: Option<f64>) -> (f64, f64, f64) {
+pub(crate) fn expression_now(bend: f64, slide: f64, pressure: Option<f64>) -> (f64, f64, f64) {
     (2f64.powf(bend.clamp(-48.0, 48.0) / 12.0), 2f64.powf((slide.clamp(0.0, 1.0) - 0.5) * 4.0), pressure.map_or(1.0, |p| 0.3 + 0.7 * p.clamp(0.0, 1.0)))
 }
 
 /// How many samples go by between readings of a note's expression.
-const EXPR_EVERY: usize = 16;
+pub(crate) const EXPR_EVERY: usize = 16;
 
 #[derive(Debug, Clone, Copy)]
 struct FilterMove {

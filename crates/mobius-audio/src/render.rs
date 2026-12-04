@@ -720,6 +720,7 @@ impl Lane {
         }
         // A sampler track's note, or a pad's own sound.
         if let Some(voice) = self.samplers.note(note.pitch, note.velocity, note.length * spb, self.kit.tune, pad) {
+            let voice = voice.with_expression(&note.expression, spb);
             if self.samplers.monophonic(note.pitch) {
                 // One-Shot is monophonic: a new note cuts the last off (on a pad, the last of that pad's).
                 for (v, _, key) in &mut self.sample_voices {
@@ -1040,6 +1041,9 @@ impl Oneshots {
     /// Bends, slides or swells `key`'s held notes (not yet let go) to `e`, as the keyboard moved it.
     pub fn express(&mut self, key: u8, e: crate::voice::LiveExpression) {
         for held in self.held.iter_mut().filter(|h| h.key == key && h.lift.is_none()) {
+            held.voice.express(e);
+        }
+        for held in self.samples.iter_mut().filter(|h| h.key == key && h.lift.is_none()) {
             held.voice.express(e);
         }
     }
@@ -3498,6 +3502,19 @@ mod tests {
         for at in [12_000usize, 36_000, 60_000, 84_000] {
             assert!((left[at] - at as f32 / 96_000.0).abs() < 1e-4, "{at}: {}", left[at]);
         }
+    }
+
+    #[test]
+    fn a_sampler_note_bends_along_its_expression_line() {
+        // A sampler of a 100 Hz sine; one note at its root, held two beats, bent an octave up over its second beat.
+        let mut song = Song::parse(r#"{"version":2,"tempo":120,"bars":1,"tracks":[{"id":"s","kind":"sampler","sampler":{"file":"sine.wav","loop":true},"sound":{"shape":0,"detune":0,"sub":0,"drive":0,"cutoff":12000,"resonance":0,"envAmount":0,"attack":0.001,"decay":0,"sustain":1,"release":0.05,"vibrato":0,"rate":5},"clips":[{"start":0,"length":4,"notes":[{"pitch":60,"start":0,"length":2,"velocity":1,"bend":[{"beat":0,"value":0},{"beat":1,"value":0},{"beat":1,"value":12}]}]}]}]}"#).unwrap();
+        let sine: Vec<f32> = (0..96_000).map(|n| (std::f64::consts::TAU * 100.0 * f64::from(n) / 48_000.0).sin() as f32).collect();
+        song.sounds.insert("sine.wav".into(), std::sync::Arc::new(crate::wav::Sound { rate: 48_000.0, right: sine.clone(), left: sine }));
+        let (left, _) = render_song(&song, 48_000);
+        let rises = |x: &[f32]| x.windows(2).filter(|w| w[0] <= 0.0 && w[1] > 0.0).count();
+        // At 120 a beat is 24 000 samples: 100 Hz for the first, 200 Hz for the second.
+        assert!((rises(&left[1_000..23_000]) as i64 - 46).abs() <= 1, "{}", rises(&left[1_000..23_000]));
+        assert!((rises(&left[25_000..47_000]) as i64 - 92).abs() <= 1, "{}", rises(&left[25_000..47_000]));
     }
 
     #[test]
