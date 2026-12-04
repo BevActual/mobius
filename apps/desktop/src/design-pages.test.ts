@@ -32,3 +32,11 @@ describe('pages', () => {
     expect(deletePage(d, 'b')).toBe(false);
   });
 });
+
+describe('prototype links', () => {
+  it('keeps a layer’s link to a frame, or back', () => {
+    const d = read({ version: 1, frames: [{ id: 'f1', children: [{ id: 'a', type: 'rect', link: 'f2' }, { id: 'b', type: 'text', link: 'back' }, { id: 'c', type: 'rect', link: 7 }] }, { id: 'f2' }] });
+    expect(d.frames[0]!.children.map((n) => n.link)).toEqual(['f2', 'back', undefined]);
+    expect(read(JSON.parse(writeDesign(d)))).toEqual(d);
+  });
+});
