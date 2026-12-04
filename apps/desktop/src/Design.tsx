@@ -7,7 +7,7 @@ import { Checkbox, PanelLayout, ToolbarControls, type PanelSpec } from './ui';
 import { EmptyState } from './EmptyState';
 import { KEPT_EVENT, keepTurn, keptTurns, turnId } from './ReviewStrip';
 import { readBefore } from './readBefore';
-import { addPage, deletePage, moveToPage, pageOf, pagesOf, changedIds, componentOf, contrast, copyOf, detach, fontStack, gradientCss, gradientLine, type Gradient, type Shadow, FONTS, freshId, setType, typeOf, type TextStyle, groupLayers, layoutFrame, orderByPlace, ungroup, withGroup, lineEnds, lineFrom, makeComponent, moveLayer, nextFramePlace, withOverride, parseDesign, resolveColor, writeDesign, type Align, type DesignDoc, type DesignFrame, type DesignNode, type Layout, type LineEnds, type NodeType } from './design-format';
+import { addVariant, pickVariant, pinned, swapVariant, variantProps, variantsOf, type Pin, type PinX, type PinY, addPage, deletePage, moveToPage, pageOf, pagesOf, changedIds, componentOf, contrast, copyOf, detach, fontStack, gradientCss, gradientLine, type Gradient, type Shadow, FONTS, freshId, setType, typeOf, type TextStyle, groupLayers, layoutFrame, orderByPlace, ungroup, withGroup, lineEnds, lineFrom, makeComponent, moveLayer, nextFramePlace, withOverride, parseDesign, resolveColor, writeDesign, type Align, type DesignDoc, type DesignFrame, type DesignNode, type Layout, type LineEnds, type NodeType } from './design-format';
 import type { NotesState } from './useNotes';
 import { onCommand } from './commands';
 import { useUndo } from './useUndo';
@@ -248,6 +248,15 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
     // A frame made here is on the page shown.
     const first = pagesOf(next)[0]!.id;
     if (page !== first) for (const f of next.frames) if (!doc.frames.some((x) => x.id === f.id) && !f.page) f.page = page;
+    // A frame resized: its layers keep what their constraints say (those moved in the same change stay where they went).
+    for (const f of next.frames) {
+      const was = doc.frames.find((x) => x.id === f.id);
+      if (!was || f.layout || (was.w === f.w && was.h === f.h)) continue;
+      for (const c of f.children) {
+        const old = was.children.find((x) => x.id === c.id);
+        if (c.pin && old && old.x === c.x && old.y === c.y && old.w === c.w && old.h === c.h) Object.assign(c, pinned(c, was, f));
+      }
+    }
     // Auto layout frames place their layers again after any change.
     for (const f of next.frames) {
       // A group with no layers left is gone.
@@ -1032,8 +1041,10 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
                     <p className="design-hint">{(() => { const n = doc.frames.reduce((k, f) => k + f.children.filter((c) => c.type === 'instance' && c.of === at.frame.id).length, 0); return n === 0 ? 'No copies yet. Changes here show in every copy.' : n === 1 ? 'One copy. Changes here show in it too.' : `${n} copies. Changes here show in all of them.`; })()}</p>
                     <div className="design-row">
                       <button type="button" className="btn" disabled={!doc.frames.some((f) => !f.component)} onClick={() => insertCopy(at.frame.id)}>Insert a copy</button>
-                      <button type="button" className="btn" onClick={() => setFrame((f) => { delete f.component; })}>Not a component</button>
+                      <button type="button" className="btn" onClick={() => setFrame((f) => { delete f.component; delete f.variant; })}>Not a component</button>
                     </div>
+                    <VariantFields frame={at.frame} doc={doc} onChange={(fn) => change((d) => { const f = d.frames.find((x) => x.id === at.frame.id); if (f) fn(f, d); })}
+                      onAdd={() => { let made: string | null = null; change((d) => { made = addVariant(d, at.frame.id); }); if (made) setSelected([made]); }} />
                   </>
                 ) : <button type="button" className="btn" onClick={() => setFrame((f) => { f.component = true; })}>Make into component</button>}
               </Section>
@@ -1065,7 +1076,7 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
                   <Field label="Rotation" value={at.node.rotate ?? 0} onChange={(v) => setNode((n) => { const r = Math.round(((((v % 360) + 540) % 360) - 180) * 100) / 100; if (r) n.rotate = r; else delete n.rotate; })} />
                 </div>
               </Section>
-              {at.node.type === 'instance' && <CopySection copy={at.node} main={componentOf(doc, at.node)} doc={doc} onOverride={(id, o) => setNode((n) => { const next = { ...(n.overrides ?? {}) }; if (o) next[id] = { ...next[id], ...o }; else delete next[id]; n.overrides = next; })} onReset={() => setNode((n) => { n.overrides = {}; })} onGo={() => goToComponent(at.node!.id)} onDetach={() => detachCopy(at.node!.id)} />}
+              {at.node.type === 'instance' && <CopySection copy={at.node} main={componentOf(doc, at.node)} doc={doc} onVariant={(prop, value) => setNode((n) => { const from = componentOf(doc, n); if (!from) return; const to = pickVariant(variantsOf(doc, from), from, prop, value); if (to && to.id !== from.id) swapVariant(n, from, to); })} onOverride={(id, o) => setNode((n) => { const next = { ...(n.overrides ?? {}) }; if (o) next[id] = { ...next[id], ...o }; else delete next[id]; n.overrides = next; })} onReset={() => setNode((n) => { n.overrides = {}; })} onGo={() => goToComponent(at.node!.id)} onDetach={() => detachCopy(at.node!.id)} />}
               {at.node.type === 'text' && (
                 <Section title="Text">
                   <label className="design-text"><span>Text</span><textarea aria-label="Text" value={at.node.text} rows={3} maxLength={2000} onChange={(e) => setNode((n) => { n.text = e.target.value; })} /></label>
@@ -1088,6 +1099,22 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
               <EffectsSection item={at.node} doc={doc} onShadow={(sh) => setNode((n) => { if (sh) n.shadow = sh; else delete n.shadow; })} onBlur={(b) => setNode((n) => { if (b > 0) n.blur = b; else delete n.blur; })} />
               {at.node.type !== 'text' && at.node.type !== 'instance' && <BorderSection item={at.node} doc={doc} onChange={(stroke, width) => setNode((n) => { n.stroke = stroke; n.strokeWidth = width; })}
                 line={at.node.type === 'line' ? { ends: at.node.ends ?? 'none', dash: at.node.dash === true, onEnds: (ends) => setNode((n) => { if (ends === 'none') delete n.ends; else n.ends = ends; }), onDash: (dash) => setNode((n) => { if (dash) n.dash = true; else delete n.dash; }) } : undefined} />}
+              {!at.frame.layout && (
+                <Section title="Constraints">
+                  <div className="design-row">
+                    <label className="design-text"><span>Horizontal</span>
+                      <select aria-label="Horizontal constraint" value={at.node.pin?.x ?? 'left'} onChange={(e) => setNode((n) => { const pin: Pin = { ...n.pin, x: e.target.value as PinX }; if (pin.x === 'left') delete pin.x; if (pin.x || pin.y) n.pin = pin; else delete n.pin; })}>
+                        {([['left', 'Left'], ['right', 'Right'], ['both', 'Left and right'], ['center', 'Center'], ['scale', 'Scale']] as const).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                      </select>
+                    </label>
+                    <label className="design-text"><span>Vertical</span>
+                      <select aria-label="Vertical constraint" value={at.node.pin?.y ?? 'top'} onChange={(e) => setNode((n) => { const pin: Pin = { ...n.pin, y: e.target.value as PinY }; if (pin.y === 'top') delete pin.y; if (pin.x || pin.y) n.pin = pin; else delete n.pin; })}>
+                        {([['top', 'Top'], ['bottom', 'Bottom'], ['both', 'Top and bottom'], ['center', 'Center'], ['scale', 'Scale']] as const).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                      </select>
+                    </label>
+                  </div>
+                </Section>
+              )}
               {at.node.type !== 'line' && (
                 <Section title="Prototype">
                   <label className="design-text"><span>On click</span>
@@ -1480,11 +1507,19 @@ function CopyView({ copy, main, styleOf, doc, pictures }: { copy: DesignNode; ma
 }
 
 /** A copy's own text and colours, layer by layer, and the way back to its component. */
-function CopySection({ copy, main, doc, onOverride, onReset, onGo, onDetach }: { copy: DesignNode; main: DesignFrame | null; doc: DesignDoc; onOverride: (id: string, o: { text?: string; fill?: string; color?: string } | null) => void; onReset: () => void; onGo: () => void; onDetach: () => void }) {
+function CopySection({ copy, main, doc, onVariant, onOverride, onReset, onGo, onDetach }: { copy: DesignNode; main: DesignFrame | null; doc: DesignDoc; onVariant: (prop: string, value: string) => void; onOverride: (id: string, o: { text?: string; fill?: string; color?: string } | null) => void; onReset: () => void; onGo: () => void; onDetach: () => void }) {
   if (!main) return <Section title="Component"><p className="design-hint" data-bad>Its component is gone.</p></Section>;
   const changedHere = Object.keys(copy.overrides ?? {}).length > 0;
   return (
     <Section title="Content">
+      {main.variant && variantProps(variantsOf(doc, main)).map((p) => (
+        <label key={p.name} className="design-text"><span>{p.name}</span>
+          <select aria-label={p.name} value={main.variant!.props[p.name] ?? ''} onChange={(e) => onVariant(p.name, e.target.value)}>
+            {!(p.name in main.variant!.props) && <option value="">—</option>}
+            {p.values.map((v) => <option key={v} value={v}>{v}</option>)}
+          </select>
+        </label>
+      ))}
       {main.children.filter((c) => c.type === 'text').map((c) => (
         <label key={c.id} className="design-text"><span>{c.name}</span><textarea aria-label={`${c.name} text`} rows={1} maxLength={2000} value={withOverride(c, copy).text} onChange={(e) => onOverride(c.id, e.target.value === c.text ? null : { text: e.target.value })} /></label>
       ))}
@@ -1497,6 +1532,29 @@ function CopySection({ copy, main, doc, onOverride, onReset, onGo, onDetach }: {
       </div>
       {changedHere && <button type="button" className="btn" onClick={onReset}>Reset to component</button>}
     </Section>
+  );
+}
+
+/** A component's place in its variant set: the set's name and this version's value for each property. */
+function VariantFields({ frame, doc, onChange, onAdd }: { frame: DesignFrame; doc: DesignDoc; onChange: (fn: (f: DesignFrame, d: DesignDoc) => void) => void; onAdd: () => void }) {
+  const v = frame.variant;
+  if (!v) return <button type="button" className="btn" title="Make another version of this component, such as a hover or a dark one" onClick={onAdd}>Add variant</button>;
+  const props = variantProps(variantsOf(doc, frame));
+  return (
+    <div className="design-variant">
+      <label className="design-text"><span>Variant set</span>
+        <input aria-label="Variant set" defaultValue={v.set} key={v.set} onBlur={(e) => { const set = e.target.value.trim(); if (set && set !== v.set) onChange((_f, d) => { for (const x of d.frames) if (x.variant?.set === v.set) x.variant.set = set; }); }} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
+      </label>
+      {props.map((p) => (
+        <label key={p.name} className="design-text"><span>{p.name}</span>
+          <input aria-label={`${p.name} value`} defaultValue={v.props[p.name] ?? ''} key={`${frame.id}-${p.name}-${v.props[p.name] ?? ''}`} onBlur={(e) => { const value = e.target.value.trim(); if (value !== (v.props[p.name] ?? '')) onChange((f) => { if (!f.variant) return; if (value) f.variant.props[p.name] = value; else delete f.variant.props[p.name]; }); }} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
+        </label>
+      ))}
+      <div className="design-row">
+        <button type="button" className="btn" onClick={onAdd}>Add variant</button>
+        <button type="button" className="btn" onClick={() => onChange((f, d) => { const set = variantsOf(d, f); let k = props.length + 1; while (props.some((p) => p.name === `Property ${k}`)) k++; for (const x of set) if (x.variant) x.variant.props[`Property ${k}`] = 'Default'; })}>Add property</button>
+      </div>
+    </div>
   );
 }
 
