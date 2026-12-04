@@ -5,27 +5,45 @@
 //! audio thread with the moment it arrived, so the audio thread only places it: see [`crate::engine::Engine::listen`].
 //! On Windows through its MIDI driver (WinMM) and on macOS through Core MIDI; elsewhere there are no keyboards yet.
 
-/// What a MIDI message asks for: a key pressed (pitch, velocity 0 to 1) or lifted, or a control moved (channel 0 to
-/// 15, controller number, value 0 to 127). Anything else is ignored.
+/// What a MIDI message asks for, with the channel (0 to 15) it came on: a key pressed (pitch, velocity 0 to 1) or
+/// lifted, a control moved (controller number, value 0 to 127), the pitch wheel (-1 to 1, 0 at rest), the channel's
+/// pressure (0 to 1), or one key's own pressure (polyphonic aftertouch). Anything else is ignored.
+///
+/// An MPE keyboard (MIDI Polyphonic Expression) plays each note on a channel of its own, so the wheel, the pressure and
+/// controller 74 (slide, a finger moving up or down the key) on that channel are the note's own.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Message {
-    Press(u8, f64),
-    Lift(u8),
+    Press(u8, u8, f64),
+    Lift(u8, u8),
     Control(u8, u8, u8),
+    Bend(u8, f64),
+    Pressure(u8, f64),
+    KeyPressure(u8, u8, f64),
 }
+
+/// The controller an MPE keyboard sends slide on.
+pub const SLIDE: u8 = 74;
 
 /// Reads a MIDI message on any channel. A note on at velocity 0 is a note off, as keyboards send them.
 #[must_use]
 pub fn message(bytes: &[u8]) -> Option<Message> {
-    let (status, channel, pitch, velocity) = match bytes {
-        [s, p, v, ..] => (s & 0xF0, s & 0x0F, *p & 0x7F, *v & 0x7F),
-        _ => return None,
-    };
-    match status {
-        0x90 if velocity > 0 => Some(Message::Press(pitch, f64::from(velocity) / 127.0)),
-        0x80 | 0x90 => Some(Message::Lift(pitch)),
-        0xB0 => Some(Message::Control(channel, pitch, velocity)),
-        _ => None,
+    let (&status, rest) = bytes.split_first()?;
+    let channel = status & 0x0F;
+    let byte = |i: usize| rest.get(i).map(|b| b & 0x7F);
+    match status & 0xF0 {
+        0xD0 => Some(Message::Pressure(channel, f64::from(byte(0)?) / 127.0)),
+        kind => {
+            let (a, b) = (byte(0)?, byte(1)?);
+            match kind {
+                0x90 if b > 0 => Some(Message::Press(channel, a, f64::from(b) / 127.0)),
+                0x80 | 0x90 => Some(Message::Lift(channel, a)),
+                0xA0 => Some(Message::KeyPressure(channel, a, f64::from(b) / 127.0)),
+                0xB0 => Some(Message::Control(channel, a, b)),
+                // 14 bits, low then high, 8192 at rest.
+                0xE0 => Some(Message::Bend(channel, ((f64::from((u16::from(b) << 7) | u16::from(a))) - 8192.0) / 8192.0)),
+                _ => None,
+            }
+        }
     }
 }
 
@@ -33,18 +51,25 @@ pub fn message(bytes: &[u8]) -> Option<Message> {
 pub(crate) fn play(keys: &crate::engine::Keys, bytes: &[u8], at: std::time::Instant) {
     // A note the engine has no room for is dropped: the next one has room again.
     let _ = match message(bytes) {
-        Some(Message::Press(pitch, velocity)) => {
+        Some(Message::Press(channel, pitch, velocity)) => {
             keys.noted(pitch, velocity);
-            keys.press(pitch, velocity, at)
+            keys.press_on(channel, pitch, velocity, at)
         }
-        Some(Message::Lift(pitch)) => {
+        Some(Message::Lift(_, pitch)) => {
             keys.noted(pitch, 0.0);
             keys.lift(pitch, at)
         }
         Some(Message::Control(channel, number, value)) => {
             keys.control(channel, number, value);
-            Ok(())
+            if number == SLIDE {
+                keys.express(crate::engine::Moved::Slide(channel, f64::from(value) / 127.0))
+            } else {
+                Ok(())
+            }
         }
+        Some(Message::Bend(channel, bend)) => keys.express(crate::engine::Moved::Bend(channel, bend)),
+        Some(Message::Pressure(channel, pressure)) => keys.express(crate::engine::Moved::Pressure(channel, pressure)),
+        Some(Message::KeyPressure(_, pitch, pressure)) => keys.express(crate::engine::Moved::KeyPressure(pitch, pressure)),
         None => Ok(()),
     };
 }
@@ -122,12 +147,25 @@ mod tests {
 
     #[test]
     fn notes_on_and_off_are_read_on_any_channel_and_velocity_0_lifts() {
-        assert_eq!(message(&[0x90, 60, 127]), Some(Message::Press(60, 1.0)));
-        assert_eq!(message(&[0x9F, 61, 0]), Some(Message::Lift(61)));
-        assert_eq!(message(&[0x83, 62, 40]), Some(Message::Lift(62)));
+        assert_eq!(message(&[0x90, 60, 127]), Some(Message::Press(0, 60, 1.0)));
+        assert_eq!(message(&[0x9F, 61, 0]), Some(Message::Lift(15, 61)));
+        assert_eq!(message(&[0x83, 62, 40]), Some(Message::Lift(3, 62)));
         assert_eq!(message(&[0xB3, 74, 127]), Some(Message::Control(3, 74, 127)));
-        assert_eq!(message(&[0xE0, 0, 64]), None);
         assert_eq!(message(&[0x90, 60]), None);
+        assert_eq!(message(&[0xC0, 5]), None);
+    }
+
+    #[test]
+    fn the_wheel_and_pressure_are_read_with_their_channel() {
+        assert_eq!(message(&[0xE0, 0, 64]), Some(Message::Bend(0, 0.0)));
+        assert_eq!(message(&[0xE2, 0, 0]), Some(Message::Bend(2, -1.0)));
+        let up = match message(&[0xE1, 127, 127]) {
+            Some(Message::Bend(1, up)) => up,
+            other => unreachable!("{other:?}"),
+        };
+        assert!((up - 1.0).abs() < 1e-3);
+        assert_eq!(message(&[0xD4, 127]), Some(Message::Pressure(4, 1.0)));
+        assert_eq!(message(&[0xA0, 60, 0]), Some(Message::KeyPressure(0, 60, 0.0)));
     }
 
     #[test]
@@ -200,5 +238,78 @@ mod tests {
         let on = onset(&left[before..], 1e-6).unwrap();
         assert!((47..=49).contains(&on), "{on}");
         assert!(left[before + 14_400..].iter().all(|s| *s == 0.0));
+    }
+
+    /// How many times a run of samples rises through zero.
+    fn rises(samples: &[f32]) -> usize {
+        samples.windows(2).filter(|w| w[0] <= 0.0 && w[1] > 0.0).count()
+    }
+
+    #[test]
+    fn the_wheel_bends_and_pressure_swells_a_held_note_and_each_is_told() {
+        let (engine, mut audio) = Engine::pair(48_000, "test".into());
+        let song = Song::parse(r#"{"version":2,"tempo":120,"bars":1,"tracks":[{"id":"k","instrument":"bass","sound":{"shape":0,"detune":0,"sub":0,"drive":0,"cutoff":12000,"resonance":0,"envAmount":0,"attack":0.001,"decay":0.3,"sustain":1,"release":0.2,"vibrato":0,"rate":5}}]}"#).unwrap();
+        engine.arm(Some(&song.tracks[0]), &song.sounds);
+        let told = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let into = told.clone();
+        engine.on_expression(std::sync::Arc::new(move |p, b, s, v| into.lock().unwrap().push((p, b, s, v))));
+        let keys = engine.keys();
+        let start = Instant::now() + Duration::from_secs(1);
+        let block = |i: u64| start + Duration::from_millis(10 * i);
+        let mut buffer = vec![0f32; 480 * 2];
+        let mut run = |audio: &mut crate::engine::AudioSide, from: u64, to: u64| {
+            let mut left = Vec::new();
+            for i in from..to {
+                audio.fill_at(&mut buffer, 2, block(i));
+                left.extend(buffer.iter().step_by(2));
+            }
+            left
+        };
+        // A4 (440 Hz) held; a quarter second of it.
+        play(&keys, &[0x90, 69, 127], block(0));
+        let _ = run(&mut audio, 0, 10);
+        let plain = run(&mut audio, 10, 35);
+        assert!((108..=112).contains(&rises(&plain)), "{}", rises(&plain));
+        // The wheel all the way up: 2 semitones, to B4 (494 Hz).
+        play(&keys, &[0xE0, 127, 127], block(35));
+        let _ = run(&mut audio, 35, 40);
+        let bent = run(&mut audio, 40, 65);
+        assert!((121..=126).contains(&rises(&bent)), "{}", rises(&bent));
+        // No pressure: 30% of its level.
+        let peak = |x: &[f32]| x.iter().fold(0f32, |m, s| m.max(s.abs()));
+        play(&keys, &[0xD0, 0], block(65));
+        let _ = run(&mut audio, 65, 70);
+        let soft = run(&mut audio, 70, 80);
+        assert!((peak(&soft) / peak(&bent) - 0.3).abs() < 0.03, "{} {}", peak(&soft), peak(&bent));
+        let told = told.lock().unwrap();
+        assert_eq!(told.len(), 2);
+        assert!((told[0].1 - 2.0).abs() < 1e-3 && told[0].3.is_none());
+        assert_eq!(told[1].3, Some(0.0));
+    }
+
+    #[test]
+    fn an_mpe_keyboard_moves_each_note_on_its_own_channel() {
+        use crate::engine::{Expressing, Moved};
+        let mut e = Expressing::default();
+        e.press(1, 60);
+        // One channel only: an ordinary keyboard set to channel 2, its wheel 2 semitones.
+        assert_eq!(e.apply(Moved::Bend(1, 0.5)), vec![60]);
+        assert!((e.of(60).unwrap().bend - 1.0).abs() < 1e-9);
+        // Notes on two channels: an MPE keyboard, each channel's wheel 48 semitones, and only its own note.
+        e.press(2, 64);
+        assert!((e.of(60).unwrap().bend - 24.0).abs() < 1e-9);
+        assert_eq!(e.apply(Moved::Bend(2, -0.25)), vec![64]);
+        assert!((e.of(64).unwrap().bend + 12.0).abs() < 1e-9);
+        assert_eq!(e.apply(Moved::Slide(2, 0.9)), vec![64]);
+        assert_eq!(e.of(60).unwrap().slide, 0.5);
+        assert_eq!(e.apply(Moved::Pressure(1, 0.4)), vec![60]);
+        assert_eq!(e.apply(Moved::KeyPressure(64, 0.7)), vec![64]);
+        assert_eq!(e.of(64).unwrap().pressure, Some(0.7));
+        // The zone's own wheel (channel 1) bends every note 2 semitones more.
+        assert_eq!(e.apply(Moved::Bend(0, 1.0)), vec![60, 64]);
+        assert!((e.of(64).unwrap().bend + 10.0).abs() < 1e-9);
+        e.lift(60);
+        assert!(e.of(60).is_none());
+        assert!(e.apply(Moved::KeyPressure(60, 1.0)).is_empty());
     }
 }

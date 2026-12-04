@@ -72,11 +72,28 @@ Your pictures, with edits you can always take back.
   the toolbar (or **−** and **+**) makes the pictures bigger or smaller. Right-click a picture to open, rename (**F2**),
   export, move it to another album or delete it; you can also drag it onto an album in the Albums panel. Right-click an
   album to rename or delete it.
-- The **Albums** panel has a search for albums, **Library** (with Recently Deleted) and **Albums**. An open photo's controls sit
+- The **Albums** panel has a search for albums, **Library** (with Recently Deleted), **Smart Albums** and **Albums**. An open photo's controls sit
   in the window's toolbar: back to the album, **Adjust**, **Filters** and **Crop**, **Show original**, **Revert** and
   **Export**. The picture's name, size and edits show along the foot of the page.
+- **Raw files** from cameras (DNG, CR2, CR3, NEF, ARW, RAF, ORF, RW2 and more) open like any photo and are never
+  changed. On Windows, the full picture is read with Windows' own camera codecs (Microsoft's free Raw Image Extension
+  adds most cameras); elsewhere, or when no codec knows the camera, Photo shows the JPEG the camera keeps inside the raw
+  file, which is often full size. Thumbnails always use that JPEG, so an album of raw files opens quickly.
+- **Smart Albums** gather photos from every album that match rules, as Lightroom's smart collections: click **+** beside
+  Smart Albums, name it, and add rules (stars at least, flag, keyword, person, edited, raw file, a copy, year taken,
+  taken in the last so many days, in album), matching all of them or any. The sheet counts the photos that match as you
+  go. The album keeps itself up to date: rate a photo and it appears. Right-click one to edit or delete it; deleting a
+  smart album never touches its photos. The rules are kept in `workspace/photos/.smart.json`.
+- **Play slideshow** (the **Photo** menu, or **Ctrl+Enter**) shows the album, or the photos the grid shows, one after
+  another with their edits, filling the screen on black; it starts from the picture you're on. **Space** pauses, the
+  arrows step, **Escape** ends it. Move the mouse for the controls, where you can choose 3, 5 or 10 seconds each.
 - **Recently Deleted** keeps deleted photos, with their edits, until you empty it; right-click one to put it back in
   its album. Deleting an album moves its photos there.
+- **Crop** also has **Lens corrections** and **Transform**, as Lightroom's panels of those names: **Distortion**
+  straightens lines a lens bowed (positive for barrel, negative for pincushion), **Vignetting** brightens corners the lens
+  left dark (its **Midpoint** says how far in it starts), and **Vertical** and **Horizontal** straighten lines that lean
+  because the camera was tilted, such as a building's sides. The picture is enlarged just enough that no empty edge shows;
+  **Reset lens** takes them all away.
 - **Snapshots**, a tab beside Adjust, keeps the photo's look under a name to come back to, as Lightroom's Snapshots
   panel: **Take a snapshot** (there or in the **Photo** menu) and name it, try something else, then click the snapshot to
   put that look back (Undo takes it away again). The one the photo shows now is marked; double-click to rename one, or
@@ -112,7 +129,11 @@ Your pictures, with edits you can always take back.
 - Keys: **←** and **→** step through the album, hold **M** to see the original, **Z** zooms, **Esc** goes back. In
   Crop, **R** rotates and **Enter** is Done.
 - Edits are kept beside each photo in a small file, so every change can be put back. **Export** writes a new file next
-  to the photo.
+  to the photo. The arrow beside it holds the export settings: format, size, quality, and a text **Watermark** (such as
+  © Your name) with its place, size and opacity; leave the watermark empty for none.
+- **Photo › Edit in Paint** (**Ctrl+E**) opens the photo, as it shows with its edits, as a new picture in Paint for
+  layers, painting and retouching. There, **Paint › Save back to Photo** (**Ctrl+S**) keeps the result beside the photo
+  as `<name>-edit.png`; saving again writes over that file. The photo itself never changes.
 - **Fill** changes part of a photo with your [Images model](../guide/models-and-gateways.md#a-model-for-each-job)
   (GPT Image, or a picture model through OpenRouter): paint over the part, say what goes there (or leave it empty to
   take away what is there), and press **Fill**. The result is placed over the photo as a layer, dashed until you
@@ -132,9 +153,81 @@ library and for adjusting photos. The plan is in [docs/design/paint.md](../desig
   `workspace/paint/`, a format Krita, MyPaint and GIMP also open. Click **+** (or press **Ctrl+N**) for a new picture:
   pick a size or type your own, up to 8192 pixels a side. A new picture has white **Paper** with an empty layer on top.
   Right-click a picture to rename (**F2**) or delete it; a deleted one waits in `paint/.deleted/`.
-- The tools are in the window's toolbar: **Brush** (**B**), **Eraser** (**E**), **Eyedropper** (**I**, or hold Alt
-  while painting) and **Hand** (**H**, or hold Space). With a pen, pressing harder paints a wider line. **[** and **]**
-  change the brush's size. Next to the tools are the colour and sliders for **Size**, **Opacity** and **Hardness**.
+- The tools are in the window's toolbar: **Move**, **Select**, **Magic wand**, **Brush** (**B**), **Eraser** (**E**),
+  **Clone stamp**, **Healing brush**, **Gradient**, **Text**, **Eyedropper** (**I**, or hold Alt while painting) and **Hand** (**H**, or hold Space). **[** and **]** change the brush's size. Next to the tools are
+  the brush, the colour and sliders for **Size** and **Opacity**.
+- **Brush** opens the brushes: Round, Pencil, Ink pen, Marker, Soft round, Airbrush, Chalk, Spatter and Pixel, each with a
+  sample stroke. Under them are the chosen brush's settings: **Flow** (each dab's strength), **Hardness**, **Spacing**,
+  **Size jitter**, **Scatter**, **Grain** (a dry, papery edge) and **Smoothing**, which lets the line trail the pen to
+  steady a shaky hand. With a pen, pressure can set the size, the opacity or both. **Reset brush** puts the preset back.
+  Your brush and colour are remembered next time.
+- **Colour** opens the colour picker: drag in the square for saturation and brightness and along the strip for hue (the
+  arrow keys work on both), or type a hex colour. Under them are the colours you painted with most recently, then
+  swatches.
+- **Select** (**M**) draws a rectangle, an ellipse or a lasso (pick the shape in the toolbar), and the **Magic wand**
+  (**W**) selects the colour you click on the marked layer, within its **Tolerance** (all of that colour when
+  **Contiguous** is off). Hold Shift to add to the selection, Alt to take away, and both to keep only the overlap; a
+  click without a drag lets go of it. While something is selected, painting, filling and the gradient keep inside it.
+  **Paint ›** has **Select all** (**Ctrl+A**), **Deselect** (**Ctrl+D**), **Reselect** (**Ctrl+Shift+D**), **Invert
+  selection** (**Ctrl+Shift+I**), **Fill with colour** (**Alt+Backspace**), **Clear selection** (**Delete**) and
+  **Layer via copy** (**Ctrl+J**).
+- **Move** (**V**) drags the selected pixels, or the whole layer when nothing is selected; the arrow keys nudge them a
+  pixel (ten with Shift). **Free transform** (**Ctrl+T**) puts handles round them: drag a corner to scale (Shift to
+  change the proportions), an edge to stretch, inside to move and outside to turn (Shift for 15° steps). **Enter** or
+  **Apply** puts them down; **Escape** or **Cancel** leaves them as they were. **Paint ›** also flips them and turns them
+  a quarter.
+- **Gradient** (**G**) fades the colour out along the line you drag.
+- **Text** (**T**): click on the picture and type; Ctrl+Enter or Escape (or a click elsewhere) keeps it as a text layer
+  named by its words. The toolbar sets the font (Sans, Serif, Mono, Hand), size, bold and alignment, and the colour is
+  the brush's. Click the words again with the Text tool to change them, and drag them with **Move**: a text layer stays
+  words, so it can be changed any time. To paint on it, right-click it in Layers and choose **Turn into pixels**. Text
+  layers keep their words in the `.ora` file; other apps see their pixels.
+- **Healing brush** (**J**): paint over a mark (a spot, a stray line); when you let go, what you painted is filled
+  from the nearby patch that looks most like its surroundings, its colour matched to what is around the mark.
+- **Symmetry**: with the brush or eraser, the toolbar's symmetry choice paints each stroke again mirrored left and
+  right, top and bottom, four ways, or turned round the centre 6 or 8 ways. Faint dashed lines show the axes.
+- **Perspective**: with the brush or eraser, choose 1-, 2- or 3-point perspective in the toolbar. Faint lines fan out
+  of each vanishing point; drag a point (its round handle) to place it, even past the picture's edge. With **Snap to
+  lines** on, a stroke keeps to the guide nearest the way it first goes: towards a point, or (in 1- and 2-point)
+  straight across or up, as with a ruler. Both are remembered for the next picture.
+- **Smudge** (**R**): drag through the paint to pull its colour along, as a finger through wet paint; it thins out the
+  further it goes. The brush's size and hardness shape it, and its opacity is how strongly it pulls.
+- **Filters**: **Paint › Blur…**, **Sharpen…** and **Add noise…** change the marked layer (inside the selection, when
+  there is one). The bar under the picture sets how much, shown as you drag; **Apply** (Enter) keeps it as one step,
+  **Cancel** (Esc) puts the layer back.
+- **Clone stamp** (**S**): Alt-click where to copy from, then paint: the brush paints a copy of the layer from there,
+  keeping the same distance for later strokes until you Alt-click again.
+- **Generative fill**: select a part, then **Paint › Generative fill…** and say what goes there (or leave it empty to
+  remove what is there). The Images model you chose in Settings (as for Photo's Fill) makes it, and it comes in as a
+  new layer, inside the selection only, named for what you asked. **Keep** it, **Discard** it, or **Try another**,
+  which asks again and puts the new one in its place. Kept, it is an ordinary layer to mask, move or undo.
+- **Mobius in Paint**: ask Mobius (its panel opens beside the picture) to block in flats, add a title or warm the
+  picture up. It reads what the picture is made of and adds new layers on top: shapes of flat colour to paint over,
+  text, or an adjustment. They show dashed in Layers until you **Keep** or **Discard** them, from the bar under the
+  picture; nothing else in the picture changes.
+- **Layer styles**: under a layer's Opacity and Blend, **Drop shadow** and **Outline** draw round what the layer has,
+  and follow it as it is painted or moved. The shadow's distance, softness and darkness, and the outline's width, can be
+  changed; the outline takes the brush's colour (**Use brush colour** sets it again). They are kept in the `.ora` file
+  beside the layer; other apps show the layer without them.
+- **Masks**: **Add mask** in Layers (or right-click a layer) gives the layer a mask, made from the selection when there
+  is one. The mask's picture sits beside the layer's: click it to paint on the mask, where the brush hides the layer and
+  the eraser shows it again (fill, clear and the gradient work on it too), and click the layer's own picture to paint on
+  it again. Right-click to turn the mask off, apply it to the pixels, or delete it. Masks are kept in the `.ora` file
+  beside their layer; other apps open the layer without it.
+- **Adjustment layers**: **New adjustment layer** in Layers (or the Paint menu) adds a layer that changes the layers
+  below it with Photo's sliders (Exposure, Contrast, Highlights, Shadows, Warmth, Tint, Saturation); they show in Layers
+  when it is marked. It has no pixels of its own, only a mask (from the selection, when there is one): painting on it
+  paints the mask, so the brush takes the change away there and the eraser brings it back. Its opacity sets how strong
+  the change is. In the `.ora` file it is an empty layer with the settings beside it.
+- **Clipping masks**: **Clip to layer below** (**Ctrl+Alt+G**, the Paint menu or right-click a layer) shows a layer only
+  where the layer under it has pixels; an adjustment layer clipped this way changes only that layer. Clipped layers sit
+  in from the left with a hooked arrow; the same keys release them.
+- **Paint › Crop to selection** cuts the picture to the selection's box. **Canvas size…** gives the picture more or
+  less room, kept where the anchor says, and **Image size…** scales it (tick **Keep pixels sharp** to scale pixel art
+  without blurring it). Each is one step to undo.
+- For pixel art, the **Pixel** brush paints whole, solid square pixels (the eraser follows it), and from 8× zoom a
+  pixel grid shows over the picture; **Paint › Pixel grid** turns it off or on again. A small picture opens zoomed in
+  by a whole step (2×, 3×, 4×… up to 32×), so its pixels stay square.
 - Scroll to move around the picture, and hold Ctrl while scrolling to zoom at the pointer. **Ctrl+0** fits the picture
   to the window, and **Ctrl+1** shows it at actual size. **Ctrl+Z** undoes a stroke or a layer change, and
   **Ctrl+Shift+Z** redoes it.
@@ -142,8 +235,20 @@ library and for adjusting photos. The plan is in [docs/design/paint.md](../desig
   (**Ctrl+Shift+N**), duplicate, move up or down, or delete a layer. Hide one with its eye, and double-click it to
   rename it. Right-click a layer to lock it. Under the list are the marked layer's **Opacity** and **Blend** mode, such
   as Multiply or Screen.
+- **Animation frames**: **Paint › Animation frames** makes each layer a frame, bottom first, like flipbook pages. A
+  strip along the foot shows the frames: click one to draw on it, or press **+** for a new frame after it. The frames
+  either side show faint behind it (**onion skin**: earlier ones red, later ones green; up to 3 each way, or off).
+  **Play** runs them at the **Speed** set (1 to 24 frames a second). The bottom layer stays under every frame as the
+  **Background** (untick it to make it a frame too), and hidden layers are left out. **Paint › Export animation to
+  Photo** saves an animated PNG, which plays wherever pictures show.
+- **Paint › Open PSD or image…** (**Ctrl+O**) opens a Photoshop file as a new picture with its layers: their names,
+  opacity, blend modes, hidden layers, masks and clipping come across, and groups are flattened into their layers.
+  Text, adjustment and smart-object layers come in as the pixels Photoshop saved for them. A PNG, JPEG or WebP opens
+  as a picture with one layer.
 - The picture is saved by itself a moment after each change; the foot of the page says **Saved**. **Paint › Export as
   PNG** (or JPEG) **to Photo** flattens the picture and puts it in Photo's **Paint** album.
+- A picture opened from Photo says so along the foot (**From** the photo's name), and **Save back to Photo**
+  (**Ctrl+S**) keeps it beside that photo.
 
 ## Music
 
@@ -295,7 +400,7 @@ A code editor for projects in your workspace.
 - **The Explorer panel** lists your **Projects** as rows, then **Changes** (the branch, each changed file, and quiet **Commit…** and **Push**), then the open project's **Files** as a tree.
 - **Projects** keep their files as a tree. Files Mobius changed in its last turn have the same dot as in every app.
 - **The editor** types like a text field and reads like code, as in Xcode: the current line is lit, brackets and quotes
-  close themselves, Tab and Shift+Tab indent, Ctrl+/ comments lines, Ctrl+F finds and Ctrl+G goes to a line. Every
+  close themselves, Tab and Shift+Tab indent, Ctrl+/ comments lines (in a block comment for CSS, HTML and Markdown), Ctrl+F finds and Ctrl+G goes to a line. Every
   change can be undone with Ctrl+Z.
 - **Many cursors and big files**: Ctrl+D adds the next match, Alt+click and Ctrl+Alt+Up/Down add cursors, Alt+Up/Down
   move lines. Regions fold from the gutter or Ctrl+Shift+[ and ], the scope you are in stays at the top while you
@@ -305,8 +410,11 @@ A code editor for projects in your workspace.
   typescript-language-server`), rust-analyzer, pyright, gopls, clangd, and the vscode CSS, HTML and JSON servers.
   Nothing is downloaded. Problems are underlined and listed in the **Problems** panel (F8 goes to the next), completions
   show as you type or with Ctrl+Space, resting the pointer on a word shows what it is, F12 or Ctrl+click goes to its
-  definition, F2 renames it everywhere, and Shift+Alt+F formats (**Format on save** is a switch in the status line). A
-  server that is missing or would not start says so in the status line, with Retry.
+  definition, Shift+F12 lists every place it is used (narrow the list by file or text, Enter goes there), F2 renames
+  it everywhere, and Shift+Alt+F formats (**Format on save** is a switch in the status line). Ctrl+. (or **Quick fix…**
+  on a problem's hover) lists the server's fixes for the cursor's place, such as adding a missing import; one is a
+  single step to undo. Right-click in the editor for all of these and cut, copy, paste and comment. A server that is
+  missing or would not start says so in the status line, with Retry.
 - **Formatting** uses the project's own formatter when it has one, with the project's settings: Prettier installed in
   the project (`npm i -D prettier`) for JavaScript, TypeScript, CSS, HTML, JSON, Markdown and YAML, and Ruff or Black
   (in the project's `.venv` or on your path) for Python. It works without a language server. Otherwise the language
@@ -316,8 +424,8 @@ A code editor for projects in your workspace.
   chosen command stays as it is; a runner Code does not know runs the whole command. **Stop** on the Tests panel, or the
   running test's own button, ends a run and everything it started.
 - **Split** (Ctrl+\\) puts a second editor beside the first, on the same file or another one; F6 moves between them.
-- **Fix with Mobius**: a problem's hover, its row in Problems, or Ctrl+. on its line sends it to Mobius with its
-  place, to fix as a change you keep or discard.
+- **Fix with Mobius**: a problem's hover, its row in Problems, or Ctrl+. on its line (last in the quick fixes, or
+  straight away when the server has none) sends it to Mobius with its place, to fix as a change you keep or discard.
 - **Review** (in Changes) sends what changed since the last commit to Mobius, which answers with findings by file
   and line and changes nothing.
 - **Review Mobius's change** as removed and added lines, keeping or putting back each one.
@@ -343,9 +451,22 @@ A code editor for projects in your workspace.
   **Debug** on the file's bar (F5). The program's line is tinted where it stopped; Continue (F5), Step over (F10), Step
   into (F11), Step out (Shift+F11) and Stop (Shift+F5) sit on the bar. The **Debug** panel shows Variables (open one to
   see inside), the Call stack (a frame goes to its line) and every breakpoint; the **Debug console** shows what the
-  program prints and evaluates an expression where it stopped. Python uses debugpy from the project's environment; Rust
+  program prints and evaluates an expression where it stopped. JavaScript and TypeScript run in this computer's Node
+  with its own inspector (TypeScript from Node 22.6). Python uses debugpy from the project's environment; Rust
   (built with cargo first), C and C++ use lldb-dap or gdb 14 or later. Nothing is downloaded: without one, Debug says
   what to install.
+- **Language tools** (a right panel, in View; also from the status bar's "No … server") lists the language servers
+  and debuggers Code uses for each language, found on this computer or what to install. **Add a language server…** and
+  **Add a debugger…** name your own for any file endings: a program that speaks the Language Server Protocol or the
+  Debug Adapter Protocol, with its command as you would type it (and, for a debugger, launch settings with `${file}`
+  and `${folder}`). Yours come before the built-in ones and are kept on this computer (`code-tools.json`). This is how
+  Code takes what an editor's extension would bring, without running extension code.
+- **Extensions** (in Language tools) searches Open VSX, the open registry of VS Code extensions, and installs an
+  extension's snippets, its colours for languages (TextMate grammars) and the file types it names. Nothing else is
+  taken from the package and none of its code runs. Snippets join completions (type their prefix, or Ctrl+Space), also
+  in files no language server knows. A grammar colours its language in the editor, the language's own comment marks
+  are what **Ctrl+/** uses, and the status line names the language; Code's own engine reads the grammar, and a pattern it cannot read is left uncoloured rather than guessed.
+  Colour themes are not used, as Code keeps Mobius's own themes. Kept on this computer (`code-extensions/`).
 - **With no file open**, a start page shows the project, the files you opened lately, and Open a file, New file and
   Run tests.
 - **Shortcuts** live in tooltips and Help, not the status bar, and show as your computer writes them: Ctrl on Windows

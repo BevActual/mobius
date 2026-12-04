@@ -1,6 +1,6 @@
 // A track's automation in the Arrange view: which settings have a line, the lane's 0-to-1 points for one, and the
 // overrides a hand on a control makes (Ableton Live 12 manual, 25 "Automation and Editing Envelopes", 25.4 overriding).
-import { EFFECT_NAMES, EFFECT_PARAMS, returnName, type AutoPoint, type Effect, type EffectKind, type ReturnTrack, type Track, type Unlinked } from './song-format';
+import { EFFECT_NAMES, EFFECT_PARAMS, FM_RANGE, SOUND_DEFAULTS, SOUND_RANGE, WAVETABLE_DEFAULTS, WAVETABLE_RANGE, fmOf, isSynth, returnName, type AutoPoint, type Effect, type EffectKind, type ReturnTrack, type Track, type Unlinked } from './song-format';
 
 /** A setting a track's lane can show: its engine name, its name in the window, its range and its own value now. */
 export interface AutoChoice { name: string; label: string; lo: number; hi: number; own: number; kind?: EffectKind; setting?: string }
@@ -33,6 +33,10 @@ export function autoChoices(track: Track, returns: readonly ReturnTrack[] = []):
     { name: 'pan', label: 'Pan', lo: -1, hi: 1, own: track.pan },
     ...returns.map((r, i) => ({ name: `send:${r.id}`, label: `Send ${returnName(r, i)}`, lo: 0, hi: 1, own: track.sends?.[r.id] ?? 0 })),
   ];
+  // The instrument's own filter (Live 12 lets automation and modulators reach an instrument's settings): a synth's or
+  // the wavetable's or FM's cutoff and resonance, as `synth:cutoff` (Hz) and `synth:resonance`.
+  const filter = track.kind === 'plugin' || track.kind === 'sampler' || track.kind === 'audio' ? null : track.instrument === 'wavetable' ? { ...WAVETABLE_DEFAULTS, ...track.wavetable, range: WAVETABLE_RANGE.cutoff } : track.instrument === 'fm' ? { ...fmOf(track)!, range: FM_RANGE.cutoff } : isSynth(track.instrument) ? { ...(track.sound ?? SOUND_DEFAULTS[track.instrument]), range: SOUND_RANGE.cutoff } : null;
+  if (filter) out.push({ name: 'synth:cutoff', label: 'Filter cutoff', lo: filter.range.lo, hi: filter.range.hi, own: filter.cutoff }, { name: 'synth:resonance', label: 'Filter resonance', lo: 0, hi: 1, own: filter.resonance });
   // A plug-in instrument's parameters, by the names it gave them: `plugin:p<param id>`.
   if (track.kind === 'plugin' && track.plugin) {
     const ins = track.plugin;
@@ -113,15 +117,16 @@ export function reEnable(track: Track, name?: string): void {
 }
 
 /** The settings a clip's envelopes can move (Live 12, 27): volume and sends as a share of the track's, pan added to it,
- * an audio clip's transposition in semitones added to its own (27.2.2), and the track's effect settings themselves. */
+ * an audio clip's transposition in semitones added to its own (27.2.2), and the instrument's filter and the track's
+ * effect settings themselves. */
 export function envelopeChoices(returns: readonly ReturnTrack[] = [], track?: Track, audio = false): AutoChoice[] {
   return [
     { name: 'volume', label: 'Volume', lo: 0, hi: 1, own: 1 },
     { name: 'pan', label: 'Pan', lo: -1, hi: 1, own: 0 },
     ...(audio ? [{ name: 'transpose', label: 'Transposition', lo: -48, hi: 48, own: 0 }] : []),
     ...returns.map((r, i) => ({ name: `send:${r.id}`, label: `Send ${returnName(r, i)}`, lo: 0, hi: 1, own: 1 })),
-    // The track's effect settings, in their own units: the setting itself while the clip plays.
-    ...(track ? autoChoices(track, returns).filter((c) => c.name.startsWith('fx:')) : []),
+    // The instrument's filter and the track's effect settings, in their own units: the setting itself while the clip plays.
+    ...(track ? autoChoices(track, returns).filter((c) => c.name.startsWith('synth:') || c.name.startsWith('fx:')) : []),
   ];
 }
 
@@ -146,4 +151,16 @@ export function stackTargets(stack: { chains: readonly { name?: string; fx: read
     if (e.kind === 'device' || e.kind === 'stack') return [];
     return AUTOMATABLE[e.kind].map((k) => ({ target: `fx:${e.id}:${k}`, label: `${c.name ?? `Chain ${ci + 1}`} ${EFFECT_NAMES[e.kind]} ${KIND_SETTING_NAMES[e.kind]?.[k] ?? SETTING_NAMES[k] ?? k}`, lo: EFFECT_PARAMS[e.kind][k]!.lo, hi: EFFECT_PARAMS[e.kind][k]!.hi }));
   }));
+}
+
+/** What moves each of a track's settings as the song plays, by name ("volume", "fx:<id>:<setting>"), for the rings on
+ * its controls: a line in Arrange or a clip envelope (automation, or overridden while a hand holds it), else a modulator. */
+export function movedSettings(track: Track): Map<string, 'automation' | 'overridden' | 'modulator'> {
+  const moved = new Map<string, 'automation' | 'overridden' | 'modulator'>();
+  for (const m of track.mods ?? []) if (m.kind !== 'device' && m.on !== false) moved.set(m.target, 'modulator');
+  const lines = new Set<string>(Object.keys(track.auto ?? {}).filter((n) => track.auto![n]!.length > 0));
+  for (const clip of [...track.clips, ...(track.slots ?? [])]) for (const [n, points] of Object.entries(clip?.envelopes ?? {})) if (points.length > 0) lines.add(n);
+  const off = new Set(track.autoOff ?? []);
+  for (const n of lines) moved.set(n, off.has(n) ? 'overridden' : 'automation');
+  return moved;
 }

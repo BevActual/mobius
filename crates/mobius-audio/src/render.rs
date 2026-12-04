@@ -38,6 +38,10 @@ struct Lane {
     electric: Option<crate::electric::ElectricSound>,
     /// A wavetable track's settings.
     wavetable: Option<crate::wavetable::WavetableSound>,
+    /// A wavetable track's own table.
+    user_table: Option<std::sync::Arc<crate::wavetable::Frames>>,
+    /// An FM track's settings.
+    fm: Option<crate::fm::FmSound>,
     /// An instrument device track's device.
     patch: Option<std::sync::Arc<crate::patch::PatchSynth>>,
     instrument: Instrument,
@@ -111,6 +115,63 @@ struct Lane {
     send_delay: Delay,
     /// Its plug-in instrument's parameters that move (`"plugin:p<param id>"`): by automation or a modulator.
     plugin_auto: Vec<ParamMove>,
+    /// Its instrument's filter moving (`"synth:cutoff"`, `"synth:resonance"`): by automation or a modulator.
+    synth_auto: Vec<SynthMove>,
+    /// Where they move its notes' filters in this block: the cutoff's scale and the resonance's dB (a note starting
+    /// in it starts there).
+    filter_move: Option<(f64, f64)>,
+}
+
+/// One of the instrument filter's settings that moves: the cutoff (Hz) or the resonance (0 to 1), where it rests, its
+/// automation and the modulators on it.
+struct SynthMove {
+    cutoff: bool,
+    rest: f64,
+    points: Vec<AutoPoint>,
+    mods: Vec<usize>,
+}
+
+impl SynthMove {
+    /// Its name, as automation and clip envelopes call it.
+    fn name(&self) -> &'static str {
+        if self.cutoff { "synth:cutoff" } else { "synth:resonance" }
+    }
+}
+
+/// The settings a track's instrument filter can be moved by, and where each rests: the synths', the wavetable's and FM's
+/// cutoff and resonance (none for an instrument without that filter).
+fn synth_rests(t: &crate::song::Track) -> Option<(f64, f64)> {
+    match t.instrument {
+        Instrument::Wavetable => {
+            let w = t.wavetable.unwrap_or_default().clamped();
+            Some((w.cutoff, w.resonance))
+        }
+        Instrument::Fm => {
+            let f = t.fm.unwrap_or_default().clamped();
+            Some((f.cutoff, f.resonance))
+        }
+        Instrument::Piano | Instrument::Bass | Instrument::Pad | Instrument::Lead => t.sound.or_else(|| Sound::default_for(t.instrument)).map(|s| (s.cutoff, s.resonance)),
+        _ => None,
+    }
+}
+
+/// A track's instrument filter settings that move, among `names` (`"synth:cutoff"`, `"synth:resonance"`): by
+/// automation, a modulator or a clip envelope.
+fn synth_moves<'a>(t: &crate::song::Track, names: impl Iterator<Item = &'a String>, points: impl Fn(&str) -> Vec<AutoPoint>, mods: impl Fn(&str) -> Vec<usize>, enveloped: impl Fn(&str) -> bool) -> Vec<SynthMove> {
+    let Some((cutoff, resonance)) = synth_rests(t) else { return Vec::new() };
+    let mut seen = std::collections::BTreeSet::new();
+    names
+        .filter(|name| seen.insert(name.as_str()))
+        .filter_map(|name| {
+            let (is_cutoff, rest) = match name.as_str() {
+                "synth:cutoff" => (true, cutoff),
+                "synth:resonance" => (false, resonance),
+                _ => return None,
+            };
+            let (points, mods) = (points(name), mods(name));
+            (!points.is_empty() || !mods.is_empty() || enveloped(name)).then_some(SynthMove { cutoff: is_cutoff, rest, points, mods })
+        })
+        .collect()
 }
 
 /// A drum pad's own effects (Live 12 manual, 25.6), and its sound for a block on its way into them.
@@ -344,8 +405,9 @@ fn run_mods(mods: &mut [Mod], sound: (&[f32], &[f32]), moving: Moving<'_>, clock
 }
 
 /// A clip's envelopes (Live 12 manual, 27), in its own beats, as they move what its track plays: a share of its
-/// volume, an amount added to its pan, a share of each send (by its place in the track's sends), and its effect
-/// settings themselves (by their place in the track's automated settings).
+/// volume, an amount added to its pan, a share of each send (by its place in the track's sends), its effect
+/// settings themselves (by their place in the track's automated settings) and its instrument's filter itself (by
+/// its place in the track's moving filter settings).
 #[derive(Default)]
 struct Envelopes {
     /// An audio clip's transposition, in semitones added to its own (27.2.2).
@@ -354,6 +416,7 @@ struct Envelopes {
     pan: Env,
     sends: Vec<Env>,
     settings: Vec<Env>,
+    synth: Vec<Env>,
 }
 
 /// One envelope: its points, and, when unlinked from the clip, its own loop (27).
@@ -388,11 +451,19 @@ impl Env {
 
 impl Envelopes {
     /// The envelopes of a clip (`env`, and those of them `unlinked`) that move a track with these `sends` and these
-    /// automated effect `settings`; None when there are none.
-    fn of(env: &BTreeMap<String, Vec<AutoPoint>>, unlinked: &BTreeMap<String, crate::song::Span>, sends: &[Send], settings: &[Move]) -> Option<Envelopes> {
+    /// automated effect `settings` and moving instrument filter `synth`; None when there are none.
+    fn of(env: &BTreeMap<String, Vec<AutoPoint>>, unlinked: &BTreeMap<String, crate::song::Span>, sends: &[Send], settings: &[Move], synth: &[SynthMove]) -> Option<Envelopes> {
         let one = |name: &str| Env::of(env, unlinked, name);
-        let e = Envelopes { transpose: one("transpose"), volume: one("volume"), pan: one("pan"), sends: sends.iter().map(|s| one(&s.name)).collect(), settings: settings.iter().map(|m| one(&m.name)).collect() };
-        (!e.transpose.is_empty() || !e.volume.is_empty() || !e.pan.is_empty() || e.sends.iter().any(|p| !p.is_empty()) || e.settings.iter().any(|p| !p.is_empty())).then_some(e)
+        let e = Envelopes {
+            transpose: one("transpose"),
+            volume: one("volume"),
+            pan: one("pan"),
+            sends: sends.iter().map(|s| one(&s.name)).collect(),
+            settings: settings.iter().map(|m| one(&m.name)).collect(),
+            synth: synth.iter().map(|m| one(m.name())).collect(),
+        };
+        let any = |list: &[Env]| list.iter().any(|p| !p.is_empty());
+        (!e.transpose.is_empty() || !e.volume.is_empty() || !e.pan.is_empty() || any(&e.sends) || any(&e.settings) || any(&e.synth)).then_some(e)
     }
 }
 
@@ -685,7 +756,10 @@ impl Lane {
             return;
         }
         // A track with no sound of its own plays its instrument's own voices, as the window does.
-        let mut voice = Voice::for_note(self.instrument, self.sound.as_ref(), crate::voice::Models { string: self.string.as_ref(), mallet: self.mallet.as_ref(), electric: self.electric.as_ref(), wavetable: self.wavetable.as_ref(), patch: self.patch.as_ref() }, note.pitch, note.length * spb, note.velocity);
+        let mut voice = Voice::for_note(self.instrument, self.sound.as_ref(), crate::voice::Models { string: self.string.as_ref(), mallet: self.mallet.as_ref(), electric: self.electric.as_ref(), wavetable: self.wavetable.as_ref(), user_table: self.user_table.as_ref(), fm: self.fm.as_ref(), patch: self.patch.as_ref() }, note.pitch, note.length * spb, note.velocity).with_expression(&note.expression, spb);
+        if let Some((scale, q)) = self.filter_move {
+            voice.move_filter(scale, q);
+        }
         voice.add_to(&mut self.scratch[offset.min(frames)..frames], rate);
         if self.voices.len() >= MAX_VOICES {
             self.voices.remove(0);
@@ -716,10 +790,56 @@ pub struct Oneshots {
     live_quiet: usize,
     /// The song is playing that plug-in: it is heard through its track, and keys go there instead.
     pub live_elsewhere: bool,
+    /// The drum pads with effects of their own on the track played or previewed: their hits go through them.
+    pads: Vec<KeyPad>,
+    /// How long a pad's effects ring on, in samples, at the rate last played.
+    pad_tail: usize,
+}
+
+/// A drum pad's own effects for keys and previews (Live 12 manual, 25.6), as the song plays them: its pitch, what
+/// it was made from (so the same pad keeps ringing when made again), and its sound for a block on its way in.
+pub struct KeyPad {
+    pitch: u8,
+    key: String,
+    chain: Box<Chain>,
+    left: Vec<f32>,
+    right: Vec<f32>,
+    quiet: usize,
+}
+
+/// The pads of drum track `t` that have effects of their own, made on the caller's side, with room for a block.
+#[must_use]
+pub fn key_pads(t: &crate::song::Track, sample_rate: u32, seconds_per_beat: f64) -> Vec<KeyPad> {
+    if t.instrument != Instrument::Drums || t.frozen.is_some() {
+        return Vec::new();
+    }
+    t.pads
+        .iter()
+        .filter(|(_, pad)| !pad.fx.is_empty())
+        .filter_map(|(pitch, pad)| {
+            let chain = Chain::new(&pad.fx, sample_rate, seconds_per_beat, true)?;
+            Some(KeyPad { pitch: pitch.parse().ok()?, key: serde_json::to_string(&pad.fx).unwrap_or_default(), chain: Box::new(chain), left: vec![0.0; MAX_BLOCK], right: vec![0.0; MAX_BLOCK], quiet: usize::MAX })
+        })
+        .collect()
+}
+
+/// What makes the pads of drum track `t`: the same means its pads' effects carry on as they are.
+#[must_use]
+pub fn key_pads_key(t: &crate::song::Track) -> String {
+    if t.instrument != Instrument::Drums || t.frozen.is_some() {
+        return String::new();
+    }
+    t.pads.iter().filter(|(_, pad)| !pad.fx.is_empty()).map(|(pitch, pad)| format!("{pitch}:{}", serde_json::to_string(&pad.fx).unwrap_or_default())).collect::<Vec<_>>().join(";")
 }
 
 /// How long a plug-in instrument played apart from the song goes on after its last key is let go, for its release.
 const LIVE_TAIL: usize = 48_000 * 4;
+
+/// Where track `id` plays among a renderer's lanes for `song` (the tracks heard, as [`Renderer`] makes them).
+#[must_use]
+pub fn lane_index(song: &Song, id: &str) -> Option<usize> {
+    song.audible().filter(|t| t.instrument_on != Some(false)).position(|t| t.id == id)
+}
 
 /// The left and right gains a note is heard at: its track's volume and pan.
 pub type Gains = (f32, f32);
@@ -806,11 +926,22 @@ const ONESHOTS: usize = 32;
 
 impl Default for Oneshots {
     fn default() -> Oneshots {
-        Oneshots { voices: Vec::with_capacity(ONESHOTS), held: Vec::with_capacity(ONESHOTS), hits: Vec::with_capacity(ONESHOTS), samples: Vec::with_capacity(ONESHOTS), ticks: Vec::with_capacity(ONESHOTS), main: 1.0, metronome: 0.8, mono: vec![0.0; MAX_BLOCK], left: vec![0.0; MAX_BLOCK], right: vec![0.0; MAX_BLOCK], live: None, live_at: 0, live_quiet: 0, live_elsewhere: false }
+        Oneshots { voices: Vec::with_capacity(ONESHOTS), held: Vec::with_capacity(ONESHOTS), hits: Vec::with_capacity(ONESHOTS), samples: Vec::with_capacity(ONESHOTS), ticks: Vec::with_capacity(ONESHOTS), main: 1.0, metronome: 0.8, mono: vec![0.0; MAX_BLOCK], left: vec![0.0; MAX_BLOCK], right: vec![0.0; MAX_BLOCK], live: None, live_at: 0, live_quiet: 0, live_elsewhere: false, pads: Vec::new(), pad_tail: 0 }
     }
 }
 
 impl Oneshots {
+    /// Plays hits through these pads' effects, in place of those before; a pad made the same keeps its own, ringing
+    /// on. (Rare: the ones let go free their memory here.)
+    pub(crate) fn set_pads(&mut self, mut pads: Vec<KeyPad>) {
+        for p in &mut pads {
+            if let Some(old) = self.pads.iter_mut().find(|o| o.pitch == p.pitch && o.key == p.key) {
+                std::mem::swap(p, old);
+            }
+        }
+        self.pads = pads;
+    }
+
     /// Plays keys and previews on plug-in instrument `live` at `gains`, in place of the one before (which ends here,
     /// letting its memory go: rare, as it changes only with the track played). The same running plug-in keeps what
     /// it holds.
@@ -873,6 +1004,9 @@ impl Oneshots {
                 self.held.clear();
                 self.hits.clear();
                 self.samples.clear();
+                for p in &mut self.pads {
+                    p.quiet = usize::MAX;
+                }
             }
             Oneshot::Press { key, voice, gains, wait, layer } => {
                 if !layer {
@@ -903,6 +1037,13 @@ impl Oneshots {
         }
     }
 
+    /// Bends, slides or swells `key`'s held notes (not yet let go) to `e`, as the keyboard moved it.
+    pub fn express(&mut self, key: u8, e: crate::voice::LiveExpression) {
+        for held in self.held.iter_mut().filter(|h| h.key == key && h.lift.is_none()) {
+            held.voice.express(e);
+        }
+    }
+
     /// Lets go of `key`'s held note `wait` samples from now.
     fn lift(&mut self, key: u8, wait: usize) {
         for held in self.held.iter_mut().filter(|h| h.key == key && h.lift.is_none()) {
@@ -916,7 +1057,7 @@ impl Oneshots {
     /// Whether anything is sounding or waiting to.
     #[must_use]
     pub fn busy(&self) -> bool {
-        self.live_sounding() || !(self.voices.is_empty() && self.held.is_empty() && self.hits.is_empty() && self.samples.is_empty() && self.ticks.is_empty())
+        self.live_sounding() || self.pads.iter().any(|p| p.quiet < self.pad_tail) || !(self.voices.is_empty() && self.held.is_empty() && self.hits.is_empty() && self.samples.is_empty() && self.ticks.is_empty())
     }
 
     /// The song stopped playing the live plug-in (or started): what it held there is gone.
@@ -987,15 +1128,31 @@ impl Oneshots {
                 }
             }
             let (hl, hr) = (&mut self.left[..n], &mut self.right[..n]);
-            for (h, (gl, gr)) in &mut self.hits {
+            for p in &mut self.pads {
+                p.left[..n].fill(0.0);
+                p.right[..n].fill(0.0);
+            }
+            // A hit or sample of a pad with effects of its own goes into them, else straight out.
+            let pads = &mut self.pads;
+            let mut into = |key: u8, l: &mut [f32], r: &mut [f32], x: &[f32], y: &[f32], (gl, gr): Gains| {
+                let (out_l, out_r) = match pads.iter_mut().find(|p| p.pitch == key) {
+                    Some(p) => {
+                        p.quiet = 0;
+                        (&mut p.left[..n], &mut p.right[..n])
+                    }
+                    None => (l, r),
+                };
+                for (((a, b), x), y) in out_l.iter_mut().zip(out_r.iter_mut()).zip(x).zip(y) {
+                    *a += *x * gl * main;
+                    *b += *y * gr * main;
+                }
+            };
+            for (h, gains) in &mut self.hits {
                 hl.fill(0.0);
                 hr.fill(0.0);
                 let wait = h.wait_within(n);
                 h.add_to(&mut hl[wait..], &mut hr[wait..], rate);
-                for (((a, b), x), y) in l.iter_mut().zip(r.iter_mut()).zip(hl.iter()).zip(hr.iter()) {
-                    *a += *x * *gl * main;
-                    *b += *y * *gr * main;
-                }
+                into(h.pitch(), l, r, hl, hr, *gains);
             }
             for h in &mut self.samples {
                 hl.fill(0.0);
@@ -1014,10 +1171,16 @@ impl Oneshots {
                     }
                 }
                 h.wait -= start;
-                for (((a, b), x), y) in l.iter_mut().zip(r.iter_mut()).zip(hl.iter()).zip(hr.iter()) {
-                    *a += *x * h.gains.0 * main;
-                    *b += *y * h.gains.1 * main;
+                into(h.key, l, r, hl, hr, h.gains);
+            }
+            self.pad_tail = (PAD_TAIL * rate) as usize;
+            for p in self.pads.iter_mut().filter(|p| p.quiet < self.pad_tail) {
+                p.chain.process(&mut p.left[..n], &mut p.right[..n], rate);
+                for (((a, b), x), y) in l.iter_mut().zip(r.iter_mut()).zip(&p.left[..n]).zip(&p.right[..n]) {
+                    *a += *x;
+                    *b += *y;
                 }
+                p.quiet = p.quiet.saturating_add(n);
             }
             self.ticks.retain_mut(|t| !t.add_to(l, r, rate));
         }
@@ -1323,6 +1486,9 @@ impl Renderer {
                 // Its effect settings that move: by automation, a modulator or a clip envelope.
                 let clip_keys = t.clips.iter().map(|c| &c.envelopes).chain(t.slots.iter().flatten().map(|c| &c.envelopes)).flat_map(BTreeMap::keys);
                 let fx_auto = fx_moves(chain.as_ref(), &t.fx, t.auto.keys().chain(mods.iter().map(|(_, m)| &m.target)).chain(clip_keys), |name| arranged(name), modding, |name| enveloped.contains(name), 60.0 / song.tempo);
+                // Its instrument's filter settings that move: by automation, a modulator or a clip envelope.
+                let clip_names = t.clips.iter().map(|c| &c.envelopes).chain(t.slots.iter().flatten().map(|c| &c.envelopes)).flat_map(BTreeMap::keys);
+                let synth_auto = synth_moves(t, t.auto.keys().chain(mods.iter().map(|(_, m)| &m.target)).chain(clip_names), |name| arranged(name), modding, |name| enveloped.contains(name));
                 let mut env_spans: Vec<EnvSpan> = if how.session || is_frozen {
                     Vec::new()
                 } else {
@@ -1330,13 +1496,13 @@ impl Renderer {
                         .iter()
                         .filter(|c| !c.muted && c.length > 0.0)
                         .filter_map(|c| {
-                            Some(EnvSpan { start: c.start, end: c.start + c.length, own: c.offset, cycle: c.cycle.filter(|l| l.end > l.start).map(|l| (l.start, l.end)), env: Envelopes::of(&c.envelopes, &c.unlinked, &sends, &fx_auto)? })
+                            Some(EnvSpan { start: c.start, end: c.start + c.length, own: c.offset, cycle: c.cycle.filter(|l| l.end > l.start).map(|l| (l.start, l.end)), env: Envelopes::of(&c.envelopes, &c.unlinked, &sends, &fx_auto, &synth_auto)? })
                         })
                         .collect()
                 };
                 env_spans.sort_by(|a, b| a.start.total_cmp(&b.start));
                 // A frozen clip's envelopes are in its file.
-                let slot_envs = if how.session && !is_frozen { t.slots.iter().map(|c| c.as_ref().and_then(|c| Envelopes::of(&c.envelopes, &c.unlinked, &sends, &fx_auto))).collect() } else { Vec::new() };
+                let slot_envs = if how.session && !is_frozen { t.slots.iter().map(|c| c.as_ref().and_then(|c| Envelopes::of(&c.envelopes, &c.unlinked, &sends, &fx_auto, &synth_auto))).collect() } else { Vec::new() };
                 Lane {
                     group: None,
                     dice: crate::song::dice_of(&t.id),
@@ -1348,6 +1514,8 @@ impl Renderer {
                     mallet: t.mallet,
                     electric: t.electric,
                     wavetable: t.wavetable,
+                    user_table: t.user_frames.clone(),
+                    fm: t.fm,
                     patch: t.patch.clone(),
                     instrument: t.instrument,
                     chains: if is_frozen { Vec::new() } else { t.chains().to_vec() },
@@ -1397,6 +1565,8 @@ impl Renderer {
                     stem: (Vec::new(), Vec::new()),
                     plugin_track: plugin.is_some(),
                     plugin_auto: instrument.as_ref().map(|i| plugin_moves(i, t.auto.keys().chain(mods.iter().map(|(_, m)| &m.target)), |name| arranged(name), modding)).unwrap_or_default(),
+                    synth_auto,
+                    filter_move: None,
                     plugin: instrument,
                     delay: Delay::default(),
                     send_delay: Delay::default(),
@@ -1404,6 +1574,12 @@ impl Renderer {
             })
             .collect();
         let mut lanes = lanes;
+        // A track another records from (Audio From a track) keeps its own sound for the take.
+        for lane in &mut lanes {
+            if song.tracks.iter().any(|t| t.audio_from.as_deref() == Some(lane.id.as_str())) {
+                lane.stem = (vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]);
+            }
+        }
         let mut returns = returns;
         // Group tracks (18.3): each lane into its group, each group into the one it is in; a group in a loop of groups
         // goes to Main.
@@ -1721,6 +1897,13 @@ impl Renderer {
         self.lanes.iter().position(|l| l.id == id)
     }
 
+    /// The sound lane `lane` sent to Main in the last block of `frames`, when it keeps it (a track another records).
+    #[must_use]
+    pub fn lane_stem(&self, lane: usize, frames: usize) -> Option<(&[f32], &[f32])> {
+        let (l, r) = &self.lanes.get(lane)?.stem;
+        (l.len() >= frames && r.len() >= frames).then(|| (&l[..frames], &r[..frames]))
+    }
+
     /// As [`Renderer::render`], with sound coming in live to some tracks (an armed audio track's input, Live 12 manual
     /// 19.2 "Monitoring"): each feed's frames go into its lane as its clips do, so the track's volume, effects, pan and
     /// sends are heard on it.
@@ -1852,8 +2035,30 @@ impl Renderer {
                 plugin.begin(from);
                 plugin.set_clock(clock.beat(from), clock.beat(from + 1) - clock.beat(from), rate);
             }
+            // Its instrument's filter where automation and modulators put it at the block's end; each note glides there.
+            // The playing clip's envelope on it is the setting itself while the clip plays (Live 12 manual, 27).
+            lane.filter_move = (!lane.synth_auto.is_empty()).then(|| {
+                let (beat, last) = (clock.beat(from + frames.saturating_sub(1) as u64), frames.saturating_sub(1));
+                let playing = playing_slot(&lane.slot_envs, clip.map(|(length, _, start, _, slot)| (length, start, slot))).flatten();
+                let enveloped = clip_at(&lane.env_spans, playing, beat);
+                let (mut scale, mut q) = (1.0, 0.0);
+                for (k, m) in lane.synth_auto.iter().enumerate() {
+                    let from_clip = enveloped.and_then(|(env, own, played)| env.synth.get(k).filter(|e| !e.is_empty()).map(|e| e.at(own, played)));
+                    let value = from_clip.unwrap_or_else(|| if m.points.is_empty() { m.rest } else { auto_value_at(&m.points, beat, m.rest) });
+                    let moved: f64 = m.mods.iter().filter_map(|&k| lane.mods.get(k)).map(|k| k.amount * f64::from(k.values.get(last).copied().unwrap_or(0.0))).sum();
+                    if m.cutoff {
+                        scale = (value + moved).clamp(20.0, 20_000.0) / m.rest.max(1.0);
+                    } else {
+                        q = ((value + moved).clamp(0.0, 1.0) - m.rest) * 14.0;
+                    }
+                }
+                (scale, q)
+            });
             // Voices already sounding, for the whole block.
             for voice in &mut lane.voices {
+                if let Some((scale, q)) = lane.filter_move {
+                    voice.move_filter(scale, q);
+                }
                 voice.add_to(&mut lane.scratch[..frames], rate);
             }
             // Notes starting in this block, each from its own sample. Drum hits wait for the second pass: they can be
@@ -1864,7 +2069,7 @@ impl Renderer {
                     break;
                 }
                 lane.next += 1;
-                let note = *note;
+                let note = note.clone();
                 // A note with less than full chance plays only when its roll says (Live 12's note Chance).
                 if !note.plays(note.start, lane.dice) {
                     continue;
@@ -1884,7 +2089,7 @@ impl Renderer {
                         let sample = clock.sample_of_beat(at);
                         if sample >= from && note.plays(at, lane.dice) {
                             let offset = usize::try_from(sample - from).unwrap_or(frames).min(frames);
-                            let held = Note { length: note.length.min(length - note.start), ..*note };
+                            let held = Note { length: note.length.min(length - note.start), ..note.clone() };
                             lane.start(&held, offset, frames, spb, rate);
                         }
                         at += length;
@@ -2568,7 +2773,7 @@ mod tests {
         let notes = Song::notes_of(&s.tracks[0]);
         assert_eq!(notes.iter().map(|n| (n.start, n.length)).collect::<Vec<_>>(), [(0.0, 0.25), (0.25, 0.25), (0.5, 0.25), (0.75, 0.25)]);
         // A repeated note with a chance plays all its repeats or none.
-        let mut n = notes[0];
+        let mut n = notes[0].clone();
         n.chance = 0.5;
         let parts: Vec<Note> = Note { repeat: 4, ..n }.repeats().collect();
         for at in 0..40 {
@@ -2649,6 +2854,17 @@ mod tests {
         let b = &bell[2_400..12_000];
         assert!(at(b, 110.0) > 5.0 * at(b, 150.0), "{} {}", at(b, 110.0), at(b, 150.0));
         assert!(bar.iter().chain(&bell).all(|v| v.is_finite() && v.abs() <= 1.0));
+    }
+
+    #[test]
+    fn an_fm_track_plays_its_note_and_lets_it_go_through_its_carriers() {
+        let rms = |x: &[f32]| (x.iter().map(|v| f64::from(*v).powi(2)).sum::<f64>() / x.len() as f64).sqrt();
+        // Half a second at 120 BPM, then the carriers' release (0.2 s) and nothing after.
+        let x = render_song(&song(r#"{"id":"t","instrument":"fm","fm":{"algorithm":1,"operators":[{"ratio":1,"level":1,"attack":0,"decay":1,"sustain":1,"release":0.2},{"ratio":2,"level":0.5,"attack":0,"decay":1,"sustain":1,"release":0.2}]},"notes":[{"pitch":57,"start":0,"length":1,"velocity":0.9}]}"#), 48_000).0;
+        assert!(rms(&x[2_000..20_000]) > 0.05, "{}", rms(&x[2_000..20_000]));
+        assert!(x.len() > 24_000 + 9_600);
+        assert!(x[24_000 + 12_500..].iter().all(|v| v.abs() < 1e-4));
+        assert!(x.iter().all(|v| v.is_finite() && v.abs() <= 1.0));
     }
 
     #[test]
@@ -3478,5 +3694,71 @@ mod tests {
         let (d, w) = (snare(&dry).unwrap(), snare(&wet).unwrap());
         assert!((47_900..48_100).contains(&d), "{d}");
         assert!(w > d + 4_000, "the snare comes through its delay: {d} then {w}");
+    }
+
+    #[test]
+    fn automation_and_a_modulator_reach_the_synth_filter() {
+        // A saw held for two seconds: its brightness is how much it changes from one sample to the next.
+        let lead_at = |cutoff: u32, more: &str| render_song(&song(&format!(r#"{{"id":"l","instrument":"lead","volume":1,"sound":{{"shape":1,"detune":0,"sub":0,"drive":0,"cutoff":{cutoff},"resonance":0,"envAmount":0,"attack":0.005,"decay":0.3,"sustain":1,"release":0.05,"vibrato":0,"rate":5}},"notes":[{{"pitch":45,"start":0,"length":4,"velocity":1}}]{more}}}"#)), 48_000).0;
+        let lead = |more: &str| lead_at(5000, more);
+        let bright = |s: &[f32]| s[24_000..72_000].windows(2).map(|w| f64::from(w[1] - w[0]).powi(2)).sum::<f64>();
+        let open = bright(&lead(""));
+        let closed = bright(&lead(r#","auto":{"synth:cutoff":[{"beat":0,"value":300},{"beat":4,"value":300}]}"#));
+        assert!(closed < open * 0.2, "a line holding the cutoff at 300 Hz darkens it: {open} then {closed}");
+        // An LFO opening a 300 Hz cutoff by up to 4 kHz, once a beat, brightens it.
+        let dark = bright(&lead_at(300, ""));
+        let swept = bright(&lead_at(300, r#","mods":[{"kind":"lfo","target":"synth:cutoff","amount":4000,"sync":1}]"#));
+        assert!(swept > dark * 3.0, "the LFO opens it: {dark} then {swept}");
+        // Freezing keeps what moves its sound.
+        let mut frozen = song(r#"{"id":"l","instrument":"lead","volume":1,"notes":[],"auto":{"synth:cutoff":[{"beat":0,"value":300}],"volume":[{"beat":0,"value":0.5}]}}"#);
+        frozen = frozen.for_freezing("l").unwrap();
+        assert!(frozen.tracks[0].auto.contains_key("synth:cutoff") && !frozen.tracks[0].auto.contains_key("volume"));
+    }
+
+    #[test]
+    fn a_clip_envelope_moves_the_synth_filter_while_the_clip_plays() {
+        // A saw held through a clip of four beats, then through a plain one (two seconds each at 120).
+        let saw = |env: &str| {
+            let sound = r#""sound":{"shape":1,"detune":0,"sub":0,"drive":0,"cutoff":5000,"resonance":0,"envAmount":0,"attack":0.005,"decay":0.3,"sustain":1,"release":0.05,"vibrato":0,"rate":5}"#;
+            let note = r#""notes":[{"pitch":45,"start":0,"length":4,"velocity":1}]"#;
+            let s = Song::parse(&format!(r#"{{"version":2,"tempo":120,"bars":2,"tracks":[{{"id":"t","instrument":"lead","volume":1,{sound},"clips":[{{"id":"a","start":0,"length":4,{note}{env}}},{{"id":"b","start":4,"length":4,{note}}}]}}]}}"#)).unwrap();
+            render_song(&s, 48_000).0
+        };
+        let bright = |s: &[f32], from: usize| s[from..from + 36_000].windows(2).map(|w| f64::from(w[1] - w[0]).powi(2)).sum::<f64>();
+        let open = saw("");
+        let closed = saw(r#","envelopes":{"synth:cutoff":[{"beat":0,"value":300}]}"#);
+        let (o, c) = (bright(&open, 24_000), bright(&closed, 24_000));
+        assert!(o > 0.0 && c < o * 0.2, "the envelope holds the cutoff at 300 Hz while its clip plays: {o} then {c}");
+        // In the next clip the filter is where the instrument has it again.
+        let (o, c) = (bright(&open, 120_000), bright(&closed, 120_000));
+        assert!(c > o * 0.8, "after the clip it opens again: {o} then {c}");
+        // Resonance too: an envelope alone makes the setting move.
+        let track = Song::parse(r#"{"version":2,"tempo":120,"bars":1,"tracks":[{"id":"t","instrument":"lead","clips":[{"id":"a","start":0,"length":4,"envelopes":{"synth:resonance":[{"beat":0,"value":0.9}]}}]}]}"#).unwrap();
+        let names: Vec<String> = track.tracks.iter().flat_map(|t| t.clips.iter().flat_map(|c| c.envelopes.keys().cloned())).collect();
+        let moves = track.tracks.first().map(|t| synth_moves(t, names.iter(), |_| Vec::new(), |_| Vec::new(), |n| n == "synth:resonance")).unwrap();
+        assert_eq!(moves.iter().map(SynthMove::name).collect::<Vec<_>>(), ["synth:resonance"]);
+    }
+
+    #[test]
+    fn a_note_bends_slides_and_swells_on_its_own() {
+        // A sine held for four beats (two seconds at 120): A3, 220 Hz.
+        let note = |more: &str| render_song(&song(&format!(r#"{{"id":"l","instrument":"lead","volume":1,"sound":{{"shape":0,"detune":0,"sub":0,"drive":0,"cutoff":12000,"resonance":0,"envAmount":0,"attack":0.005,"decay":0.3,"sustain":1,"release":0.05,"vibrato":0,"rate":5}},"notes":[{{"pitch":57,"start":0,"length":4,"velocity":1{more}}}]}}"#)), 48_000).0;
+        let crossings = |s: &[f32]| s.windows(2).filter(|w| w[0] <= 0.0 && w[1] > 0.0).count();
+        let level = |s: &[f32]| s.iter().map(|x| f64::from(*x).abs()).fold(0.0, f64::max);
+        let plain = note("");
+        // A bend of an octave from the second beat: the second half of a second has twice the cycles of the first.
+        let bent = note(r#","bend":[{"beat":0,"value":0},{"beat":0.99,"value":0},{"beat":1,"value":12}]"#);
+        let (a, b) = (crossings(&plain[48_000..72_000]), crossings(&bent[48_000..72_000]));
+        assert!((108..=112).contains(&a) && (218..=222).contains(&b), "220 Hz then 440 Hz: {a}, {b}");
+        assert_eq!(crossings(&plain[..20_000]), crossings(&bent[..20_000]), "before the bend it plays as written");
+        // Pressure at none leaves it at 30% of its level; rising to full, it ends where a plain note is.
+        let pressed = note(r#","pressure":[{"beat":0,"value":0},{"beat":1,"value":0},{"beat":3,"value":1}]"#);
+        let quiet = level(&pressed[10_000..20_000]) / level(&plain[10_000..20_000]);
+        assert!((0.28..0.32).contains(&quiet), "{quiet}");
+        assert!((level(&pressed[80_000..90_000]) / level(&plain[80_000..90_000]) - 1.0).abs() < 0.02);
+        // Slide at none closes its filter two octaves down (to 750 Hz): a 1.76 kHz sine is mostly gone.
+        let high = |more: &str| render_song(&song(&format!(r#"{{"id":"l","instrument":"lead","volume":1,"sound":{{"shape":0,"detune":0,"sub":0,"drive":0,"cutoff":3000,"resonance":0,"envAmount":0,"attack":0.005,"decay":0.3,"sustain":1,"release":0.05,"vibrato":0,"rate":5}},"notes":[{{"pitch":93,"start":0,"length":4,"velocity":1{more}}}]}}"#)), 48_000).0;
+        let closed = level(&high(r#","slide":[{"beat":0,"value":0}]"#)[20_000..40_000]) / level(&high("")[20_000..40_000]);
+        assert!(closed < 0.4, "{closed}");
     }
 }

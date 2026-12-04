@@ -12,6 +12,7 @@ pub const GUIDE: &str = r#"Where apps keep things (workspace paths; folders made
 - Music songs: studio/<folder>/<song>.json, tracks of clips of notes. Read skills.read app:music before writing one.
 - Video: video/<project>/cut.json = {"version":1,"shots":[{"id","clip","in","out","title"}]}; never change the clips. Exported films: <project>/Exports/.
 - Photo edits: photos/<album>/<photo>.edits.json beside each photo (never change the pictures); photos.edit gives many photos one look. Read skills.read app:photo before writing one.
+- Paint pictures: paint/<picture>.ora (OpenRaster); use paint.read and paint.add_layers, never files.write.
 When changing one, keep the ids of what you leave alone; new things get new ids."#;
 
 /// Longer guides to one app's files (`docs/agent/<app>.md`), read only when needed: `skills.read` with `app:<app>`.

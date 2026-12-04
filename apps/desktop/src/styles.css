@@ -1527,7 +1527,8 @@ li:hover > .list-pin, .list-pin:focus-visible { opacity: 1; }
 .term-input input[aria-label="Command"] { flex: 1; min-width: 0; border: 0; background: none; color: #fff; font: inherit; outline: none; }
 .term-keep { display: inline-flex; align-items: center; gap: 4px; color: #98989f; font: var(--fs-xs) / 1 system-ui, sans-serif; white-space: nowrap; }
 .term-places, .term-procs { list-style: none; margin: 0; padding: 0 var(--sp-2); display: flex; flex-direction: column; gap: 1px; }
-.term-place { width: 100%; height: 28px; padding: 0 8px; text-align: left; color: inherit; font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.term-place { height: 28px; color: inherit; font-size: var(--fs-sm); }
+.term-place .ui-side-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .term-place[data-within] { padding-left: 22px; }
 .term-procs li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 2px 0; }
 .term-proc { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; padding: 4px 6px; border-radius: 6px; color: inherit; text-align: left; font-size: var(--fs-xs); }
@@ -1991,6 +1992,10 @@ li:hover > .list-pin, .list-pin:focus-visible { opacity: 1; }
 .ui-dock[data-dock="left"] :is(.list-count, .note-count) { margin-left: auto; font-size: var(--fs-sm); font-weight: 400; color: var(--muted); font-variant-numeric: tabular-nums; }
 .ui-dock[data-dock="left"] .list-divider { height: 0.5px; margin: 6px 8px; background: var(--hairline); }
 .ui-dock[data-dock="left"] .side-new-row { gap: 8px; padding: 0 8px; }
+/* The other New row (Home's New chat, Terminal's New command, Database's New database) is the same row: one height, one inset, one icon. */
+.ui-dock[data-dock="left"] .app-side-new { gap: 8px; width: 100%; height: auto; min-height: var(--row-side-panel, 28px); margin: 0 0 4px; padding: 0 8px; font-size: var(--fs-md); border-radius: var(--row-radius, 8px); }
+.ui-dock[data-dock="left"] .app-side-new:hover { background: var(--side-hover); }
+.ui-dock[data-dock="left"] .app-side-new svg { width: 16px; height: 16px; fill: none; stroke: var(--accent); stroke-width: 1.6; stroke-linecap: round; color: inherit; }
 .ui-dock[data-dock="left"] .side-starts { padding: 2px 8px 6px 32px; }
 .ui-dock[data-dock="left"] .side-search { height: 28px; margin: 0 4px 6px; font-size: var(--fs-md); border-radius: 8px; }
 
@@ -2890,7 +2895,18 @@ body { font-variant-numeric: tabular-nums; }
 :root { --panel-gap: 8px; --panel-card-shadow: inset 0 1px 0 var(--panel-highlight), 0 1px 2px rgba(0, 0, 0, 0.04); }
 @media (prefers-color-scheme: dark) { :root { --panel-card-shadow: inset 0 1px 0 var(--panel-highlight), 0 8px 24px rgba(0, 0, 0, 0.35); } }
 :root:not([data-panels="flat"]) { --panel-head-h: 40px; }
-:root:not([data-panels="flat"])[data-density="compact"] { --panel-head-h: 34px; }
+:root:not([data-panels="flat"])[data-density="compact"], :root:not([data-panels="flat"]) .app[data-density="compact"] { --panel-head-h: 34px; }
+/* One frame in every app. A pro app's compact start (COMPACT_APPS) tightens its own panels, not the title row, the tool
+   row or Mobius's panel, so moving between apps never makes the frame jump. Compact chosen in Settings (on html) still
+   tightens everything. */
+html:not([data-density="compact"]) .app[data-density="compact"] { --context: 44px; }
+html:not([data-density="compact"]) .app[data-density="compact"] :is(.title-row, .context-strip, .chat:not(.full)) {
+  --fs-xs: 12px; --fs-sm: 13px; --fs-md: 14px; --fs-lg: 15px;
+  --button-h: 30px; --icon-button: 32px; --control-h: 28px; --control-h-lg: 36px; --menu-row-h: 30px;
+  --toolbar-h: 44px; --row-h: 36px; --tab-h: 36px; --pro-h: 28px;
+  font-size: var(--fs-md);
+}
+html:not([data-density="compact"]) .app[data-density="compact"] .chat:not(.full) { --panel-head-h: 40px; }
 :root:not([data-panels="flat"]) .app { background: var(--frame); }
 :root:not([data-panels="flat"]) :is(.title-row, .context-strip) { background: transparent; border-bottom: 0; }
 :root:not([data-panels="flat"]) .body { padding: 0 var(--panel-gap) var(--panel-gap); }

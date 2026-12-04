@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { blankAdjustment } from './photo-edit';
-import { newestFirst, photoName, sortPhotos, monthOf, settingsLine, takenAt, takenWords, GRID_SIZES, aspectRatio, dragCrop, emptyHistory, fitAspect, flippedCrop, groupChanged, recorded, redone, resetGroup, stepTo, turnedCrop, undone, zoomStep, markKey, shows, keywordsIn, hasKeyword, readExportSettings, exportMax, exportWords, EXPORT_DEFAULTS } from './photo-view';
+import { inSmartAlbum, parseSmartAlbums, smartRuleMatches, writeSmartAlbums, newestFirst, photoName, photoFile, PHOTO_ACCEPT, sortPhotos, monthOf, settingsLine, takenAt, takenWords, GRID_SIZES, aspectRatio, dragCrop, emptyHistory, fitAspect, flippedCrop, groupChanged, recorded, redone, resetGroup, stepTo, turnedCrop, undone, zoomStep, markKey, shows, keywordsIn, hasKeyword, readExportSettings, exportMax, exportWords, EXPORT_DEFAULTS, watermarkAt } from './photo-view';
 
 describe('history', () => {
   it('undoes and redoes, and a slider dragged undoes as one step', () => {
@@ -120,12 +120,22 @@ describe('keywords in the album', () => {
 describe('export settings', () => {
   it('reads only what Photo offers, and sizes and words them', () => {
     expect(readExportSettings(null)).toEqual(EXPORT_DEFAULTS);
-    expect(readExportSettings({ format: 'png', size: 2048, quality: 10 })).toEqual({ format: 'png', size: 2048, quality: 40 });
+    expect(readExportSettings({ format: 'png', size: 2048, quality: 10 })).toEqual({ ...EXPORT_DEFAULTS, format: 'png', size: 2048, quality: 40 });
     expect(readExportSettings({ format: 'tiff', size: 999, quality: 'x' })).toEqual(EXPORT_DEFAULTS);
-    expect(exportMax({ format: 'jpg', size: 0, quality: 90 }, 6000)).toBe(6000);
-    expect(exportMax({ format: 'jpg', size: 2048, quality: 90 }, 6000)).toBe(2048);
-    expect(exportWords({ format: 'webp', size: 3840, quality: 80 })).toBe('WebP, 3840 px, quality 80');
-    expect(exportWords({ format: 'png', size: 0, quality: 80 })).toBe('PNG, Full size');
+    expect(exportMax({ ...EXPORT_DEFAULTS, size: 0 }, 6000)).toBe(6000);
+    expect(exportMax({ ...EXPORT_DEFAULTS, size: 2048 }, 6000)).toBe(2048);
+    expect(exportWords({ ...EXPORT_DEFAULTS, format: 'webp', size: 3840, quality: 80 })).toBe('WebP, 3840 px, quality 80');
+    expect(exportWords({ ...EXPORT_DEFAULTS, format: 'png', size: 0, quality: 80, watermark: '© Andrew' })).toBe('PNG, Full size, watermark');
+  });
+  it('keeps a watermark to one line of text, a known place and sizes in range, and places it by its corner', () => {
+    expect(readExportSettings({ watermark: 'a\nb', markPlace: 'middle', markSize: 50, markOpacity: 0 })).toMatchObject({ watermark: 'a b', markPlace: 'bottom-right', markSize: 12, markOpacity: 10 });
+    expect(readExportSettings({ watermark: 'x'.repeat(200) }).watermark).toHaveLength(80);
+    // 4% of the shorter side (1000) is a 40 px font, 32 px in from the corner.
+    expect(watermarkAt(1500, 1000, { markPlace: 'bottom-right', markSize: 4 })).toEqual({ font: 40, x: 1468, y: 968, align: 'right', baseline: 'bottom' });
+    expect(watermarkAt(1500, 1000, { markPlace: 'top-left', markSize: 4 })).toEqual({ font: 40, x: 32, y: 32, align: 'left', baseline: 'top' });
+    expect(watermarkAt(1500, 1000, { markPlace: 'centre', markSize: 4 })).toMatchObject({ x: 750, y: 500, align: 'center' });
+    // Never smaller than 8 px.
+    expect(watermarkAt(100, 80, { markPlace: 'top-right', markSize: 2 }).font).toBe(8);
   });
 });
 
@@ -155,5 +165,51 @@ describe('photoName', () => {
   it('names a copy by its photo and its number', () => {
     expect(photoName('Lisbon/Coast.jpg')).toBe('Coast.jpg');
     expect(photoName('Lisbon/Coast.jpg~2')).toBe('Coast.jpg (copy 2)');
+  });
+});
+
+describe('photoFile', () => {
+  it('takes pictures and raw camera files, whatever type they come with', () => {
+    expect(photoFile({ name: 'a.jpg', type: 'image/jpeg' })).toBe(true);
+    expect(photoFile({ name: 'DSC_0042.NEF', type: '' })).toBe(true);
+    expect(photoFile({ name: 'IMG_1.CR3', type: 'image/x-canon-cr3' })).toBe(true);
+    expect(photoFile({ name: 'notes.txt', type: 'text/plain' })).toBe(false);
+    expect(PHOTO_ACCEPT).toContain('.dng');
+  });
+});
+
+describe('smart albums', () => {
+  const now = Date.parse('2026-12-03T12:00:00Z');
+  const photo = (o: Partial<Parameters<typeof inSmartAlbum>[0]>) => ({ path: 'Trip/a.jpg', name: 'a.jpg', modified: 0, edited: false, ...o });
+  it('reads names cleanly and drops unknown rules and repeats', () => {
+    const got = parseSmartAlbums(JSON.stringify([
+      { name: '  Best   of  ', match: 'any', rules: [{ field: 'rating', value: 4 }, { field: 'colour', value: 'red' }] },
+      { name: 'best of', rules: [] },
+      { name: '', rules: [] },
+      'junk',
+    ]));
+    expect(got).toEqual([{ name: 'Best of', match: 'any', rules: [{ field: 'rating', value: '4' }] }]);
+    expect(parseSmartAlbums('not json')).toEqual([]);
+    expect(parseSmartAlbums(writeSmartAlbums(got))).toEqual(got);
+  });
+  it('matches all rules or any', () => {
+    const best = { name: 'Best', match: 'all' as const, rules: [{ field: 'rating' as const, value: '4' }, { field: 'keyword' as const, value: 'Beach' }] };
+    expect(inSmartAlbum(photo({ rating: 5, keywords: ['beach'] }), best, now)).toBe(true);
+    expect(inSmartAlbum(photo({ rating: 3, keywords: ['beach'] }), best, now)).toBe(false);
+    expect(inSmartAlbum(photo({ rating: 3, keywords: ['beach'] }), { ...best, match: 'any' }, now)).toBe(true);
+    expect(inSmartAlbum(photo({}), { ...best, rules: [] }, now)).toBe(true);
+  });
+  it('knows flags, raw files, copies, albums and dates', () => {
+    const one = (field: Parameters<typeof smartRuleMatches>[1]['field'], value: string, o: Partial<Parameters<typeof inSmartAlbum>[0]>) => smartRuleMatches(photo(o), { field, value }, now);
+    expect(one('flag', 'none', {})).toBe(true);
+    expect(one('flag', 'pick', { flag: 'pick' })).toBe(true);
+    expect(one('raw', 'yes', { path: 'Trip/DSC_1.NEF~2' })).toBe(true);
+    expect(one('raw', 'yes', {})).toBe(false);
+    expect(one('copy', 'yes', { copy: 2 })).toBe(true);
+    expect(one('album', 'trip', {})).toBe(true);
+    expect(one('year', '2026', { taken: '2026:11:30 10:00:00' })).toBe(true);
+    expect(one('recent', '7', { taken: '2026-11-30T10:00:00Z' })).toBe(true);
+    expect(one('recent', '7', { taken: '2026-10-01T10:00:00Z' })).toBe(false);
+    expect(one('keyword', '', {})).toBe(true);
   });
 });

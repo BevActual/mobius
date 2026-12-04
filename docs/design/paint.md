@@ -91,10 +91,10 @@ as `picture-render.ts`. Each piece moves in the round that first needs it, not a
    - Mobius tools: read a picture's layers, add a layer it proposes (dashed, with Keep or Discard as in every app),
      and paint an underpainting or flats to paint over.
 6. **Later, in an order picked then.**
-   - Symmetry and perspective guides.
+   - Symmetry and perspective guides (perspective: 1-, 2- or 3-point, draggable points, strokes snap to the lines).
    - Smudge and blending brushes.
    - Filters (blur, sharpen, noise) and layer styles (shadow, stroke).
-   - Animation frames with onion skin, and a pixel-art mode.
+   - Animation frames with onion skin (round 7: layers as frames, Play, animated PNG export). A pixel-art mode later.
    - PSD import.
 
 ## Licences
@@ -103,7 +103,8 @@ as `picture-render.ts`. Each piece moves in the round that first needs it, not a
 - **MyPaint's libmypaint** is ISC, which is permissive. Its brush maths may be ported with its notice kept if our
   own engine falls short.
 - **OpenRaster** is an open specification.
-- **ag-psd** (MIT) is the candidate for PSD import in round 6. It would be checked again then.
+- **ag-psd** (MIT, with pako and base64-js, both permissive) reads PSD files for **Open PSD or image…** (round 6). It
+  is loaded only when a PSD is opened.
 - No new model: Select subject reuses the u2netp model Photo ships (Apache-2.0).
 
 ## Not now

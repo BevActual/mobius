@@ -1,4 +1,4 @@
-import { barBeats, freshEffectId, newEffect, type EffectKind, type Song } from './song-format';
+import { barBeats, freshEffectId, newEffect, parseSong, writeSong, type EffectKind, type Song } from './song-format';
 import { dropLibraryItem, libraryItem } from './studio-device-drops';
 
 /**
@@ -48,4 +48,64 @@ export function applyTemplate(song: Song, id: string): boolean {
   }
   song.bars = TEMPLATE_BARS;
   return song.tracks.length > 0;
+}
+
+/* --------------------------------------------------------------------------------------------- Your own templates */
+
+/**
+ * Your own templates (Live 12's Save Live Set As Template), kept on this computer as your presets are: a song saved
+ * as it is, to start new songs from. Sounds from files stay with the song they came from, so a template keeps no
+ * audio clips, frozen renders, take lanes or samples (its sampler tracks and pads are kept, empty).
+ */
+export interface OwnTemplate { name: string; song: string }
+export const OWN_TEMPLATES_KEY = 'mobius.music.templates';
+const MAX_TEMPLATES = 40;
+/** The most a template's song may hold, in characters (storage on this computer is small). */
+export const MAX_TEMPLATE_SIZE = 600_000;
+
+/** The song as a template keeps it: everything but what plays from files. */
+export function templateOf(song: Song): Song {
+  const s = structuredClone(song);
+  for (const t of s.tracks) {
+    t.clips = t.clips.filter((c) => !c.audio);
+    if (t.slots) t.slots = t.slots.map((c) => (c?.audio ? null : c));
+    delete t.frozen;
+    delete t.takes;
+    delete t.takesShown;
+    delete t.sampler;
+    delete (t as { userTable?: unknown }).userTable;
+    if (t.pads) for (const p of Object.values(t.pads)) delete p.sample;
+  }
+  return s;
+}
+
+/** Your templates from storage: each with a name and a song that reads. */
+export function readOwnTemplates(v: unknown): OwnTemplate[] {
+  if (!Array.isArray(v)) return [];
+  return v.flatMap((x): OwnTemplate[] => {
+    if (!x || typeof x !== 'object') return [];
+    const { name, song } = x as Record<string, unknown>;
+    const n = typeof name === 'string' ? name.trim().slice(0, 60) : '';
+    return n && typeof song === 'string' && song.length <= MAX_TEMPLATE_SIZE && 'song' in parseSong(song) ? [{ name: n, song }] : [];
+  }).slice(0, MAX_TEMPLATES);
+}
+
+/** Keeps the song as a template under a name; the same name again replaces it. A song too big to keep is refused. */
+export function saveOwnTemplate(list: readonly OwnTemplate[], name: string, song: Song): OwnTemplate[] | 'too big' {
+  const n = name.trim().slice(0, 60) || 'Template';
+  const text = writeSong(templateOf(song));
+  if (text.length > MAX_TEMPLATE_SIZE) return 'too big';
+  return [...list.filter((t) => t.name.toLowerCase() !== n.toLowerCase()), { name: n, song: text }].slice(-MAX_TEMPLATES);
+}
+
+export const deleteOwnTemplate = (list: readonly OwnTemplate[], name: string): OwnTemplate[] => list.filter((t) => t.name !== name);
+
+/** Fills an empty song from one of your templates: it becomes the song as saved. Returns whether it was filled. */
+export function applyOwnTemplate(song: Song, template: OwnTemplate): boolean {
+  if (song.tracks.length) return false;
+  const read = parseSong(template.song);
+  if (!('song' in read)) return false;
+  for (const k of Object.keys(song)) delete (song as unknown as Record<string, unknown>)[k];
+  Object.assign(song, read.song);
+  return true;
 }

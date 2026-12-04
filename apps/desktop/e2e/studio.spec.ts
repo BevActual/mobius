@@ -450,6 +450,41 @@ test('a Note Echo repeats each note: synced time, free milliseconds, input and p
   await expect.poll(echo).toMatchObject({ sync: false, ms: 250, pitch: 7, mute: true });
 });
 
+test('rings show what moves a setting, and the info corner says what the setting under the pointer does (Live 12’s Info View and automation LEDs)', async () => {
+  const reverb = { id: 'fx1-1', kind: 'reverb', on: true, size: 2, damp: 0.4, mix: 0.25 };
+  const stackFx = { id: 'fx1', kind: 'stack', on: true, chains: [{ fx: [reverb] }], macros: [{ value: 0, maps: [{ target: 'fx:fx1-1:mix', min: 0, max: 1 }] }] };
+  const delay = { id: 'fx2', kind: 'delay', on: true, time: 0.75, feedback: 0.3, mix: 0.3 };
+  const keys = { ...SONG.tracks[0], fx: [stackFx, delay], auto: { volume: [{ beat: 0, value: 0.5 }, { beat: 8, value: 0.9 }], 'fx:fx2:mix': [{ beat: 0, value: 0.1 }, { beat: 8, value: 0.6 }] },
+    mods: [{ kind: 'lfo', target: 'fx:fx2:feedback', amount: 0.2, sync: 4 }] };
+  fs.writeFileSync(file(), JSON.stringify({ ...SONG, tracks: [keys] }));
+  await start();
+  const device = await openDevice('Keys');
+  const info = device.locator('.studio-dev-info');
+  await expect(info).toContainText('Point at a setting');
+  const echo = device.getByRole('listitem', { name: 'Delay' });
+  const knob = (where: Locator, name: string) => where.locator('.ui-knob').filter({ has: where.page().getByRole('slider', { name, exact: true }) });
+  // Automation, a modulator and a macro each ring the knob they move; the track's automated Volume gets a dot.
+  await expect(knob(echo, 'Mix')).toHaveAttribute('data-moved', 'automation');
+  await expect(knob(echo, 'Feedback')).toHaveAttribute('data-moved', 'modulator');
+  await expect(knob(device.getByRole('region', { name: 'Track' }), 'Pan')).not.toHaveAttribute('data-moved');
+  await expect(device.getByRole('region', { name: 'Track' }).locator('.ui-param[data-moved="automation"]')).toHaveCount(1);
+  await expect(device.locator('.studio-stack-chain .ui-knob[data-moved="macro"]')).toHaveCount(1);
+  await expect(echo.getByRole('slider', { name: 'Mix', exact: true })).toHaveAccessibleDescription(/Automated.*How loud the echoes are/);
+  // Pointing at a knob names it, says what it does and what moves it; pointing at a title says what the device does.
+  await echo.getByRole('slider', { name: 'Feedback', exact: true }).hover();
+  await expect(info).toContainText('Feedback');
+  await expect(info).toContainText('more repeats');
+  await expect(info).toContainText('Modulated');
+  await echo.locator('.ui-device-title').hover();
+  await expect(info).toContainText('Echoes that fade, in time with the song');
+  // Moving an automated knob by hand overrides its automation: the ring turns grey until it is re-enabled.
+  await echo.getByRole('slider', { name: 'Mix', exact: true }).focus();
+  await shell().keyboard.press('ArrowUp');
+  await expect.poll(() => (saved().tracks[0] as unknown as { autoOff?: string[] }).autoOff).toEqual(['fx:fx2:mix']);
+  await expect(knob(echo, 'Mix')).toHaveAttribute('data-moved', 'overridden');
+  await expect(info).toContainText('Automation overridden');
+});
+
 test('the Device View lists a track\'s devices to go to, folds them all, and a chosen title folds on a double-click and goes with Delete (Live 12, 23.1, 23.2, 25.3)', async () => {
   const keys = { ...SONG.tracks[0], instrument: 'lead', midiFx: [{ kind: 'chord', shifts: [{ shift: 7 }] }], fx: [{ id: 'fx1', kind: 'delay' }, { id: 'fx2', kind: 'reverb' }] };
   fs.writeFileSync(file(), JSON.stringify({ ...SONG, tracks: [keys] }));
@@ -503,6 +538,21 @@ test('an LFO and an envelope follower move a track setting, by a share of its ra
   await expect.poll(() => saved0()?.map((m) => m.kind)).toEqual(['lfo', 'follow']);
   await mods.getByRole('button', { name: 'Remove LFO' }).click();
   await expect.poll(() => saved0()?.map((m) => m.kind)).toEqual(['follow']);
+});
+
+test('a modulator reaches the instrument’s own filter, and its Filter shows what moves it (Live 12’s modulators reach instrument settings)', async () => {
+  fs.writeFileSync(file(), JSON.stringify(SONG));
+  await start();
+  const device = await openDevice('Keys');
+  const mods = device.getByRole('region', { name: 'Modulators' });
+  await mods.getByRole('button', { name: 'Add modulator' }).click();
+  await shell().getByRole('menuitem', { name: /^LFO/ }).click();
+  const mod = () => (saved().tracks[0] as { mods?: { target: string; amount: number }[] }).mods?.[0];
+  await mods.getByRole('combobox', { name: 'Moves' }).click();
+  await shell().getByRole('option', { name: 'Filter cutoff', exact: true }).click();
+  // The same share of the cutoff's range (80 Hz to 12 kHz) in hertz.
+  await expect.poll(mod).toMatchObject({ target: 'synth:cutoff', amount: 2980 });
+  await expect(device.getByRole('region', { name: 'Filter' }).getByRole('img', { name: 'A modulator moves it' })).toBeVisible();
 });
 
 test('a Shaper draws its own line, and a Gate\'s sidechain EQ is kept in the song', async () => {
@@ -1367,6 +1417,42 @@ test('time commands on the bars looped: Duplicate Time plays them twice, Delete 
   expect(heard()).toEqual([0, 12, 16, 20]);
 });
 
+test('Cut Time takes the bars looped out, and Paste Time puts them in at the playhead\'s bar', async () => {
+  fs.writeFileSync(file(), JSON.stringify({ ...SONG, tracks: [...SONG.tracks, BASS] }));
+  await start();
+  await resizeWindow(mobius!.app, 1440, 900);
+  type Placed = { start: number; length: number; offset?: number; notes: Note[] };
+  const heard = () => ((saved().tracks[1] as { clips: Placed[] }).clips).flatMap((c) => c.notes
+    .filter((n) => n.start >= (c.offset ?? 0) - 1e-9 && n.start < (c.offset ?? 0) + c.length - 1e-9)
+    .map((n) => c.start + n.start - (c.offset ?? 0))).sort((a, b) => a - b);
+  const ruler = shell().getByRole('slider', { name: 'Playhead' });
+  const r = (await ruler.boundingBox())!;
+  const bar = r.width / 4;
+  await shell().mouse.move(r.x + bar * 1.5, r.y + 4);
+  await shell().mouse.down();
+  await shell().mouse.move(r.x + bar * 2.5, r.y + 4, { steps: 4 });
+  await shell().mouse.up();
+  await ruler.focus();
+  await shell().keyboard.press('Control+Shift+x');
+  await expect.poll(() => saved().bars).toBe(2);
+  expect(heard()).toEqual([0, 4]);
+  // The playhead on a bar, to bar 2, then the menu says what pasting will do.
+  await ruler.focus();
+  await shell().keyboard.press('ArrowRight');
+  await expect(shell().getByRole('status', { name: 'Position' })).toHaveText('2 . 1 . 1');
+  await ruler.click({ button: 'right', position: { x: bar * 0.5, y: 16 } });
+  await shell().getByRole('menu', { name: 'Loop' }).getByRole('menuitem', { name: 'Paste Time (2 bars) at Bar 2' }).click();
+  await expect.poll(() => saved().bars).toBe(4);
+  expect(heard()).toEqual([0, 4, 8, 12]);
+  // The pasted bars are picked, ready to copy: Copy Time leaves the song as it is, and pasting again plays them a
+  // third time.
+  await ruler.focus();
+  await shell().keyboard.press('Control+Shift+c');
+  await shell().keyboard.press('Control+Shift+v');
+  await expect.poll(() => saved().bars).toBe(6);
+  expect(heard()).toEqual([0, 4, 8, 12, 16, 20]);
+});
+
 test('clips go between Session and Arrange: dragged or copied either way, and looped bars become a new scene', async () => {
   fs.writeFileSync(file(), JSON.stringify({ ...SONG, tracks: [...SONG.tracks, BASS] }));
   await start();
@@ -1666,6 +1752,64 @@ test('a Wavetable track is a wavetable synth: two oscillators on their tables, t
   await device.getByRole('button', { name: 'Swap instrument' }).click();
   await shell().getByRole('menuitemcheckbox', { name: 'Lead', exact: true }).click();
   await expect.poll(wave).toBeUndefined();
+});
+
+test('an FM track is four operators wired by an algorithm, each with its ratio, level and envelope, kept in the song', async () => {
+  await start();
+  await tracks().getByRole('button', { name: 'Add track' }).click();
+  await shell().getByRole('menu', { name: 'Add track' }).getByRole('menuitem', { name: 'FM' }).click();
+  await expect.poll(() => saved().tracks.map((t) => [t.name, (t as { instrument?: string }).instrument])).toEqual([['Keys', 'piano'], ['FM', 'fm']]);
+  const device = await openDevice('FM');
+  // The algorithm drawn: two pairs, operators 1 and 3 heard.
+  const algorithm = device.getByRole('region', { name: 'Algorithm' });
+  await expect(algorithm.getByRole('img', { name: 'Algorithm 5: Two pairs' })).toBeVisible();
+  await expect(device.getByRole('region', { name: 'Operator 2' })).toContainText('Into 1');
+  await expect(device.getByRole('region', { name: 'Operator 3' })).toContainText('Heard');
+  await algorithm.getByRole('combobox', { name: 'Algorithm' }).click();
+  await shell().getByRole('option', { name: '1 · Stack' }).click();
+  type Fm = { algorithm: number; feedback: number; operators: { ratio: number; level: number }[] };
+  const fm = () => (saved().tracks[1] as { fm?: Fm }).fm;
+  await expect.poll(() => fm()?.algorithm).toBe(1);
+  await expect(device.getByRole('region', { name: 'Operator 3' })).toContainText('Into 2');
+  await expect(algorithm.getByRole('img', { name: 'Algorithm 1: Stack' })).toBeVisible();
+  // Operator 2's ratio up a step: its own, the others as they were.
+  const op2 = device.getByRole('region', { name: 'Operator 2' });
+  await expect(op2.getByRole('slider', { name: 'Ratio' })).toHaveAttribute('aria-valuetext', '×1');
+  await op2.getByRole('slider', { name: 'Level' }).focus();
+  await shell().keyboard.press('ArrowUp');
+  await expect.poll(() => fm()?.operators[1]?.level).toBe(0.46);
+  expect(fm()!.operators[0]!.level).toBe(1);
+  // A preset puts a whole sound on it.
+  await device.getByRole('button', { name: /^FM presets/ }).click();
+  await shell().getByRole('dialog', { name: 'FM presets' }).getByRole('button', { name: 'Sine Organ' }).click();
+  await expect.poll(() => fm()?.algorithm).toBe(8);
+  await expect(device.getByRole('region', { name: 'Operator 4' })).toContainText('Heard');
+});
+
+test('a Wavetable takes a sample as its own table: an oscillator reads it at once, and taking it away goes back to the built-in', async () => {
+  await start();
+  await tracks().getByRole('button', { name: 'Add track' }).click();
+  await shell().getByRole('menu', { name: 'Add track' }).getByRole('menuitem', { name: 'Wavetable' }).click();
+  const device = await openDevice('Wavetable');
+  const own = device.getByRole('region', { name: 'Your table' });
+  const slot = own.getByRole('group', { name: 'Table sample' });
+  await expect(slot).toContainText('Drop a WAV file here');
+  // A sample from the Library dropped on it.
+  const dt = await shell().evaluateHandle(() => { const d = new DataTransfer(); d.setData('application/x-mobius-sample', 'Samples/vox.wav'); return d; });
+  await slot.dispatchEvent('dragover', { dataTransfer: dt });
+  await slot.dispatchEvent('drop', { dataTransfer: dt });
+  const track = () => (saved().tracks[1] ?? {}) as { userTable?: { file: string }; wavetable?: { table1: string; table2: string } };
+  await expect.poll(() => track().userTable).toEqual({ file: 'Samples/vox.wav' });
+  await expect.poll(() => track().wavetable?.table1).toBe('user');
+  await expect(slot).toContainText('vox');
+  await expect(device.getByRole('region', { name: 'Oscillator 1' }).getByRole('combobox', { name: 'Table' })).toHaveText(/Your sample/);
+  // Oscillator 2 can read it too.
+  await device.getByRole('region', { name: 'Oscillator 2' }).getByRole('combobox', { name: 'Table' }).click();
+  await shell().getByRole('option', { name: 'Your sample' }).click();
+  await expect.poll(() => track().wavetable?.table2).toBe('user');
+  await slot.getByRole('button', { name: 'Remove' }).click();
+  await expect.poll(() => track().userTable).toBeUndefined();
+  await expect.poll(() => track().wavetable && [track().wavetable!.table1, track().wavetable!.table2]).toEqual(['basic', 'harmonics']);
 });
 
 test('a song takes a time signature: bars, the playhead and the ruler count in it, and 4/4 is written as none', async () => {
@@ -1984,6 +2128,26 @@ test('an empty song offers templates that fill eight bars from the starter clips
   await shell().keyboard.press('Control+z');
   await expect.poll(() => (saved() as unknown as Saved).tracks).toHaveLength(0);
   await expect(templates).toBeVisible();
+  // Your own: the song saved as a template (from the Export menu) is offered to an empty song, and can be deleted.
+  await templates.getByRole('button', { name: 'Beat' }).click();
+  await expect.poll(() => (saved() as unknown as Saved).tracks).toHaveLength(3);
+  await shell().getByRole('button', { name: 'Export' }).click();
+  await shell().getByRole('menuitem', { name: 'Save Song as Template' }).click();
+  await expect(shell().getByText('Saved “Night Drive” as a template. New songs offer it.')).toBeVisible();
+  await shell().locator('.studio-page').focus();
+  await shell().keyboard.press('Control+z');
+  await expect.poll(() => (saved() as unknown as Saved).tracks).toHaveLength(0);
+  const yours = shell().getByRole('group', { name: 'Your templates' });
+  await expect(yours.getByRole('button')).toHaveText(['Night Drive']);
+  await yours.getByRole('button', { name: 'Night Drive' }).click();
+  await expect.poll(() => (saved() as unknown as Saved).tracks.length).toBe(3);
+  expect((saved() as unknown as Saved).tempo).toBe(92);
+  await shell().locator('.studio-page').focus();
+  await shell().keyboard.press('Control+z');
+  await expect.poll(() => (saved() as unknown as Saved).tracks).toHaveLength(0);
+  await yours.getByRole('button', { name: 'Night Drive' }).click({ button: 'right' });
+  await shell().getByRole('menuitem', { name: 'Delete Template' }).click();
+  await expect(yours).toHaveCount(0);
 });
 
 test('the Mixer opens beside the Detail with a strip per track: the fader and Mute change the track in the song', async () => {
@@ -2101,6 +2265,47 @@ test('Record plays from the playhead and writes what is played on the computer k
   await shell().keyboard.press('Control+z');
   await expect.poll(() => saved().tracks[0]!.notes).toHaveLength(2);
   expect((saved().tracks[0] as unknown as { takes?: unknown[] }).takes).toBeUndefined();
+});
+
+test('a MIDI keyboard records into the track too, its wheel, slide and pressure kept as the notes’ own expression (MPE)', async () => {
+  await start();
+  await resizeWindow(mobius!.app, 1600, 900);
+  // MIDI messages as the engine hears them from a keyboard: each note of an MPE keyboard on a channel of its own.
+  const send = (...bytes: number[]) => shell().evaluate((b) => (window as unknown as { mobius: { music: { keyboardMessage: (b: number[]) => Promise<unknown> } } }).mobius.music.keyboardMessage(b), bytes);
+  const rec = shell().getByRole('button', { name: 'Record' });
+  await rec.click();
+  await expect(shell().getByRole('button', { name: 'Pause' })).toBeVisible({ timeout: 10_000 });
+  await shell().waitForTimeout(300);
+  // D4 on channel 2 and F4 on channel 3: an MPE keyboard (each channel's wheel reaches 48 semitones).
+  await send(0x91, 62, 100);
+  await send(0x92, 65, 90);
+  await shell().waitForTimeout(150);
+  // D4 bends up a quarter of the way (12 semitones) and is pressed harder; F4 slides up.
+  await send(0xe1, 0, 80);
+  await send(0xd1, 100);
+  await send(0xb2, 74, 120);
+  await shell().waitForTimeout(250);
+  await send(0x81, 62, 0);
+  await send(0x82, 65, 0);
+  await shell().getByRole('button', { name: 'Pause' }).click();
+  await expect(rec).toHaveAttribute('aria-pressed', 'false');
+  type Expr = { pitch: number; length: number; bend?: { beat: number; value: number }[]; slide?: { beat: number; value: number }[]; pressure?: { beat: number; value: number }[] };
+  const note = (pitch: number) => (saved().tracks[0]!.notes as Expr[]).find((n) => n.pitch === pitch);
+  await expect.poll(() => note(62)?.length ?? 0).toBeGreaterThan(0.3);
+  const d4 = note(62)!;
+  expect(d4.bend![0]).toEqual({ beat: 0, value: 0 });
+  expect(d4.bend!.at(-1)!.value).toBe(12);
+  expect(d4.bend!.at(-1)!.beat).toBeGreaterThan(0.1);
+  expect(d4.pressure!.at(-1)!.value).toBeCloseTo(100 / 127, 2);
+  expect(d4.slide).toBeUndefined();
+  const f4 = note(65)!;
+  expect(f4.slide!.at(-1)!.value).toBeCloseTo(120 / 127, 2);
+  expect(f4.bend).toBeUndefined();
+  // The expression lane shows D4's bend.
+  await openNotes('Keys');
+  await shell().getByRole('button', { name: 'Expression', exact: true }).click();
+  await shell().getByRole('grid', { name: 'Notes of Keys' }).getByLabel(/^D4 at beat/).click();
+  await expect(shell().getByRole('group', { name: 'Expression of D4' })).toBeVisible();
 });
 
 test('take lanes: a drag across a take uses that part of it in the track, a take is heard alone, and Alt+Down swaps takes', async () => {
@@ -2711,6 +2916,29 @@ test('an audio track arms with its Arm button, not by being chosen, and Record a
   await expect(tracks().getByRole('listitem', { name: 'Keys' }).getByRole('button', { name: 'Arm Keys' })).toHaveCount(0);
 });
 
+test('an audio track can record another track: Audio From names it, kept in the song', async () => {
+  const VOX = { id: 't2', name: 'Vox', kind: 'audio', instrument: 'piano', volume: 0.8, pan: 0, muted: false, solo: false, color: 'teal', notes: [], clips: [] };
+  fs.writeFileSync(file(), JSON.stringify({ ...SONG, tracks: [...SONG.tracks, VOX] }));
+  await start();
+  await resizeWindow(mobius!.app, 1600, 900);
+  const vox = tracks().getByRole('listitem', { name: 'Vox' });
+  await vox.getByRole('button', { name: 'Arm Vox' }).click();
+  const chip = vox.locator('.studio-track-input');
+  await chip.click();
+  await shell().getByRole('menuitemcheckbox', { name: 'Keys' }).click();
+  const vox2 = () => saved().tracks.find((t) => t.id === 't2') as { audioFrom?: string; resample?: boolean } | undefined;
+  await expect.poll(() => vox2()?.audioFrom).toBe('t1');
+  await expect(chip).toHaveText('From Keys');
+  // Resampling and an input each take its place.
+  await chip.click();
+  await shell().getByRole('menuitemcheckbox', { name: /^Resampling/ }).click();
+  await expect.poll(() => [vox2()?.resample, vox2()?.audioFrom]).toEqual([true, undefined]);
+  await expect(chip).toHaveText('Resampling');
+  await chip.click();
+  await shell().getByRole('menuitemcheckbox', { name: /^Input/ }).first().click();
+  await expect.poll(() => [vox2()?.resample, vox2()?.audioFrom]).toEqual([undefined, undefined]);
+});
+
 test('the song tempo changes along a line on Main: the playhead reads it, and Clear takes it away', async () => {
   await start();
   await resizeWindow(mobius!.app, 1600, 900);
@@ -2823,6 +3051,37 @@ test('automation draws a volume or pan line under a track with points, kept in t
   await expect(lane).toHaveCount(0);
 });
 
+test('a picked note has its own pitch bend, slide and pressure, drawn under the roll (Live 12’s Note Expression, MPE)', async () => {
+  await start();
+  // A small window: the lanes take room from the roll, which keeps enough height to pick notes in.
+  await resizeWindow(mobius!.app, 1024, 640);
+  await openNotes('Keys');
+  const roll = shell().getByRole('grid', { name: 'Notes of Keys' });
+  // Off until asked for, so the roll keeps its height; then it waits for one note.
+  await shell().getByRole('button', { name: 'Expression', exact: true }).click();
+  await expect(shell().getByRole('group', { name: 'Note expression' })).toContainText('Pick one note');
+  await roll.getByLabel('C4 at beat 1, 4 beats').click();
+  const expr = shell().getByRole('group', { name: 'Expression of C4' });
+  const plot = expr.getByRole('group', { name: 'Pitch bend of C4 automation' }).locator('.ui-lane-plot');
+  const box = (await plot.boundingBox())!;
+  await plot.click({ position: { x: box.width * 0.5, y: box.height * 0.1 } });
+  type Expr = { pitch: number; bend?: { beat: number; value: number }[]; pressure?: { beat: number; value: number }[] };
+  const c4 = () => (saved().tracks[0]!.notes as Expr[]).find((n) => n.pitch === 60);
+  await expect.poll(() => c4()?.bend?.[0]?.value ?? 0).toBeGreaterThan(8);
+  expect(c4()!.bend![0]!.beat).toBeCloseTo(2, 0);
+  // Its name chooses the line: Pressure, 0 to 1.
+  await expr.getByRole('button', { name: 'Note expression: Pitch bend' }).click();
+  await shell().getByRole('menuitemcheckbox', { name: /^Pressure/ }).click();
+  await expr.getByRole('group', { name: 'Pressure of C4 automation' }).locator('.ui-lane-plot').click({ position: { x: box.width * 0.6, y: box.height * 0.9 } });
+  await expect.poll(() => c4()?.pressure?.[0]?.value ?? 1).toBeLessThan(0.3);
+  // Another note has lines of its own.
+  const a3 = roll.getByLabel('A3 at beat 1, 4 beats');
+  // Centred in the roll, clear of the toolbar above and the lanes below, however small the window.
+  await a3.evaluate((el) => el.scrollIntoView({ block: 'center', inline: 'nearest' }));
+  await a3.click({ position: { x: 6, y: 3 } });
+  await expect(shell().getByRole('group', { name: 'Expression of A3' })).toBeVisible();
+});
+
 test('a clip envelope moves the open clip’s volume or pan in its own beats, kept with the clip', async () => {
   await start();
   await openNotes('Keys');
@@ -2860,6 +3119,27 @@ test('a clip envelope moves an effect setting, and an unlinked one keeps its own
   await env.getByRole('button', { name: /envelope: Reverb Mix/ }).click();
   await shell().getByRole('menuitemcheckbox', { name: 'Unlink Reverb Mix from the clip' }).click();
   await expect.poll(() => clip()?.unlinked).toBeUndefined();
+});
+
+test('a clip envelope moves the instrument filter while the clip plays, kept with the clip', async () => {
+  await start();
+  await openNotes('Keys');
+  const env = shell().getByRole('group', { name: /^Envelopes of / });
+  await env.getByRole('button', { name: /envelope: Volume/ }).click();
+  await shell().getByRole('menuitemcheckbox', { name: /^Filter cutoff/ }).click();
+  const plot = env.getByRole('group', { name: 'Filter cutoff envelope automation' }).locator('.ui-lane-plot');
+  const box = (await plot.boundingBox())!;
+  await plot.click({ position: { x: box.width * 0.1, y: box.height * 0.9 } });
+  const envelopes = () => (saved().tracks[0]!.clips?.[0] as { envelopes?: Record<string, { value: number }[]> } | undefined)?.envelopes;
+  // In Hz, low in its range: the filter closes while the clip plays.
+  await expect.poll(() => envelopes()?.['synth:cutoff']?.[0]?.value ?? 99_999).toBeLessThan(4000);
+  await env.getByRole('button', { name: /envelope: Filter cutoff/ }).click();
+  await shell().getByRole('menuitemcheckbox', { name: /^Filter resonance/ }).click();
+  // A long name wraps inside the keys column rather than running out of the panel's left edge.
+  const name = (await env.getByRole('button', { name: /envelope: Filter resonance/ }).boundingBox())!;
+  expect(name.x).toBeGreaterThanOrEqual((await env.boundingBox())!.x);
+  // The piano roll opened on the clip's notes, not on the top of its range.
+  await expect(shell().getByRole('grid', { name: 'Notes of Keys' }).getByText('C4', { exact: true })).toBeInViewport();
 });
 
 test('Export as WAV renders the song and saves it in the Exports folder', async () => {
@@ -3141,6 +3421,41 @@ function wav(seconds: number): Buffer {
   return b;
 }
 
+test('a Sampler in Grain mode reads its sample as a cloud of grains, its position, spray, size, density, scan and spread kept in the song', async () => {
+  // A second of a rising tone (16-bit mono at 48 kHz).
+  const rate = 48_000, n = rate;
+  const wav = Buffer.alloc(44 + n * 2);
+  wav.write('RIFF', 0); wav.writeUInt32LE(36 + n * 2, 4); wav.write('WAVE', 8); wav.write('fmt ', 12);
+  wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22); wav.writeUInt32LE(rate, 24); wav.writeUInt32LE(rate * 2, 28); wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34);
+  wav.write('data', 36); wav.writeUInt32LE(n * 2, 40);
+  for (let i = 0; i < n; i++) wav.writeInt16LE(Math.round(Math.sin((i * (200 + i / 200)) / rate * Math.PI * 2) * 20_000), 44 + i * 2);
+  const samples = path.join(path.dirname(file()), 'Samples');
+  fs.mkdirSync(samples, { recursive: true });
+  fs.writeFileSync(path.join(samples, 'Tone.wav'), wav);
+  const CLOUD = { id: 't2', name: 'Cloud', kind: 'sampler', instrument: 'piano', volume: 0.8, pan: 0, muted: false, solo: false, color: 'teal', clips: [], sampler: { file: 'Samples/Tone.wav' } };
+  fs.writeFileSync(file(), JSON.stringify({ ...SONG, tracks: [...SONG.tracks, CLOUD] }));
+  await start();
+  await resizeWindow(mobius!.app, 1600, 900);
+  const device = await openDevice('Cloud');
+  await device.getByRole('radiogroup', { name: 'Playback' }).getByRole('radio', { name: 'Grain' }).click();
+  type Sampler = { mode?: string; grain?: { position: number; density: number; scan: number } };
+  const sampler = () => (saved().tracks as unknown as { id: string; sampler?: Sampler }[]).find((t) => t.id === 't2')!.sampler!;
+  await expect.poll(() => sampler().mode).toBe('grain');
+  const grain = device.getByRole('group', { name: 'Grain' });
+  await expect(grain.getByRole('slider', { name: 'Position' })).toHaveAttribute('aria-valuetext', '30%');
+  await expect(grain.getByRole('slider', { name: 'Scan' })).toHaveAttribute('aria-valuetext', 'Still');
+  // The loop switch is Classic's; Grain goes round its region by itself.
+  await expect(device.getByRole('switch', { name: 'Loop while held' })).toHaveCount(0);
+  await grain.getByRole('slider', { name: 'Density' }).focus();
+  await shell().keyboard.press('ArrowUp');
+  await expect.poll(() => sampler().grain?.density ?? 0).toBeGreaterThan(30);
+  expect(sampler().grain!.position).toBe(0.3);
+  // Back to Classic: the grains' knobs go.
+  await device.getByRole('radiogroup', { name: 'Playback' }).getByRole('radio', { name: 'Classic' }).click();
+  await expect.poll(() => sampler().mode).toBeUndefined();
+  await expect(device.getByRole('group', { name: 'Grain' })).toHaveCount(0);
+});
+
 test('a Sampler in Slicing mode cuts its sample at its hits or into parts, and a clip plays the slices back in order', async () => {
   // Two seconds of a drum hit every quarter second (16-bit mono at 48 kHz): eight hits.
   const rate = 48_000, n = 2 * rate;
@@ -3176,6 +3491,25 @@ test('a Sampler in Slicing mode cuts its sample at its hits or into parts, and a
   // Notes in order: a clip playing each slice where it falls, at the song's tempo.
   await device.getByRole('button', { name: 'Notes in order' }).click();
   await expect.poll(() => sampler().clips[0]?.notes.map((x) => x.pitch)).toEqual([36, 37, 38, 39, 40, 41, 42]);
+});
+
+test('the Browser’s Templates place starts a new song from a template, in the open song’s key, leaving it as it was', async () => {
+  await start();
+  const lib = shell().locator('.studio-library');
+  await lib.getByRole('navigation', { name: 'Places' }).getByRole('button', { name: 'Song templates' }).click();
+  const list = lib.getByRole('listbox', { name: 'Templates' });
+  await expect(list.getByRole('option')).toHaveCount(4);
+  await expect(list.getByRole('option').first()).toContainText('Band');
+  await list.getByRole('option', { name: /^Dance/ }).dblclick();
+  const made = path.join(path.dirname(file()), 'Dance.json');
+  await expect.poll(() => fs.existsSync(made)).toBe(true);
+  type Saved = { tempo: number; key: string; tracks: { name: string }[] };
+  await expect.poll(() => (JSON.parse(fs.readFileSync(made, 'utf8')) as Saved).tracks.length).toBe(4);
+  const dance = JSON.parse(fs.readFileSync(made, 'utf8')) as Saved;
+  expect([dance.tempo, dance.key]).toEqual([124, 'A minor']);
+  await expect(tracks().getByRole('listitem', { name: 'Four on the Floor' })).toBeVisible();
+  // The song open before keeps its one track.
+  expect(saved().tracks).toHaveLength(1);
 });
 
 test('the Library lists the song’s samples, and one put on the song becomes a Sampler track that plays it', async () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { stackTargets, autoChoices, envelopeChoices, setEnvelope, setUnlinked, fromLane, laneEmpty, override, overrideEffect, reEnable, setAuto, toLane } from './studio-auto';
+import { stackTargets, autoChoices, envelopeChoices, setEnvelope, setUnlinked, fromLane, laneEmpty, override, overrideEffect, reEnable, setAuto, toLane, movedSettings } from './studio-auto';
 import { newEffect, newStack, type Track } from './song-format';
 
 const track = (more: Partial<Track> = {}): Track => ({ id: 'a', name: 'A', instrument: 'pad', volume: 0.8, pan: 0.5, muted: false, solo: false, color: 'blue', clips: [], ...more } as Track);
@@ -8,7 +8,7 @@ describe('a track automation lane', () => {
   it('offers Volume, Pan, a send per return, and each built-in effect\'s automatable settings', () => {
     const t = track({ sends: { r1: 0.3 }, fx: [newEffect('delay', 'd'), newEffect('reverb', 'v'), newEffect('reverb', 'w')] });
     const choices = autoChoices(t, [{ id: 'r1', volume: 1, pan: 0 }, { id: 'r2', name: 'Verb', volume: 1, pan: 0 }]);
-    expect(choices.map((c) => c.label)).toEqual(['Volume', 'Pan', 'Send A', 'Send Verb', 'Delay Time', 'Delay Feedback', 'Delay Mix', 'Reverb 1 Mix', 'Reverb 2 Mix']);
+    expect(choices.map((c) => c.label)).toEqual(['Volume', 'Pan', 'Send A', 'Send Verb', 'Filter cutoff', 'Filter resonance', 'Delay Time', 'Delay Feedback', 'Delay Mix', 'Reverb 1 Mix', 'Reverb 2 Mix']);
     expect(choices.find((c) => c.name === 'fx:d:feedback')).toMatchObject({ lo: 0, hi: 0.9, own: 0.35 });
     expect(laneEmpty(choices.find((c) => c.name === 'send:r1')!)).toBe(0.3);
     expect(laneEmpty(choices.find((c) => c.name === 'pan')!)).toBe(0.75);
@@ -55,6 +55,8 @@ describe('a track automation lane', () => {
     // With the track, its effect settings too, in their own units.
     const withFx = envelopeChoices([], track({ fx: [newEffect('reverb', 'fx1')] }));
     expect(withFx.find((c) => c.name === 'fx:fx1:mix')).toMatchObject({ label: 'Reverb Mix', lo: 0, hi: 1 });
+    // And a synth's own filter, in Hz and 0 to 1.
+    expect(envelopeChoices([], track({ instrument: 'lead' })).filter((c) => c.name.startsWith('synth:')).map((c) => c.label)).toEqual(['Filter cutoff', 'Filter resonance']);
     const linked: { unlinked?: Record<string, { start: number; end: number }> } = {};
     setUnlinked(linked, 'volume', { start: 0, end: 6 });
     expect(linked.unlinked).toEqual({ volume: { start: 0, end: 6 } });
@@ -68,5 +70,37 @@ describe('a track automation lane', () => {
     expect(names).toContain('Stack Chain 1 Delay Mix');
     expect(names).toContain('Stack Air Reverb Mix');
     expect(stackTargets(stack).map((t) => t.target)).toEqual(['fx:fx1-1:time', 'fx:fx1-1:feedback', 'fx:fx1-1:mix', 'fx:fx1-2:mix']);
+  });
+});
+
+describe('movedSettings', () => {
+  it('names what moves each setting: automation, overridden automation, clip envelopes, then modulators', () => {
+    const t = track({
+      auto: { volume: [{ beat: 0, value: 0.5 }], 'fx:d1:mix': [{ beat: 0, value: 0.2 }], pan: [] },
+      autoOff: ['fx:d1:mix'],
+      slots: [{ name: 'A', bars: 1, notes: [], envelopes: { 'fx:d1:feedback': [{ beat: 0, value: 0.3 }] } }, null],
+      mods: [{ kind: 'lfo', target: 'fx:d1:time', amount: 0.1 }, { kind: 'lfo', target: 'volume', amount: 0.1 }, { kind: 'lfo', target: 'pan', amount: 0.1, on: false }],
+    });
+    const moved = movedSettings(t);
+    expect(moved.get('volume')).toBe('automation');
+    expect(moved.get('fx:d1:mix')).toBe('overridden');
+    expect(moved.get('fx:d1:feedback')).toBe('automation');
+    expect(moved.get('fx:d1:time')).toBe('modulator');
+    expect(moved.has('pan')).toBe(false);
+  });
+});
+
+describe('the instrument filter as a target', () => {
+  it('offers a synth’s and the wavetable’s cutoff and resonance, and not a kit’s', () => {
+    const lead = autoChoices(track({ instrument: 'lead' }));
+    expect(lead.find((c) => c.name === 'synth:cutoff')).toMatchObject({ label: 'Filter cutoff', lo: 80, hi: 12000 });
+    expect(lead.find((c) => c.name === 'synth:resonance')).toMatchObject({ label: 'Filter resonance', lo: 0, hi: 1 });
+    expect(autoChoices(track({ instrument: 'wavetable' })).find((c) => c.name === 'synth:cutoff')).toMatchObject({ lo: 30, hi: 18000, own: 12000 });
+    expect(autoChoices(track({ instrument: 'drums' })).some((c) => c.name.startsWith('synth:'))).toBe(false);
+  });
+  it('a hand on the cutoff overrides its line', () => {
+    const t = track({ instrument: 'lead', auto: { 'synth:cutoff': [{ beat: 0, value: 300 }] } });
+    override(t, 'synth:cutoff');
+    expect(t.autoOff).toEqual(['synth:cutoff']);
   });
 });

@@ -3,8 +3,9 @@
 //! an attack, decay, sustain and release envelope, with vibrato on every oscillator.
 
 use crate::param::Param;
-use crate::song::{Instrument, Sound};
+use crate::song::{auto_value_at, AutoPoint, Expression, Instrument, Sound};
 use crate::electric::{ElectricSound, Tines};
+use crate::fm::{FmNote, FmSound};
 use crate::wavetable::{Wavetable, WavetableSound};
 use crate::mallet::{MalletSound, Modes};
 use crate::string::{Exciter, Strand, StringSound};
@@ -23,7 +24,7 @@ pub fn peak_of(instrument: Instrument) -> f64 {
         Instrument::String => 0.5,
         Instrument::Mallet => 0.4,
         Instrument::Electric => 0.45,
-        Instrument::Wavetable | Instrument::Device => 0.3,
+        Instrument::Wavetable | Instrument::Fm | Instrument::Device => 0.3,
     }
 }
 
@@ -34,6 +35,9 @@ pub struct Models<'a> {
     pub mallet: Option<&'a MalletSound>,
     pub electric: Option<&'a ElectricSound>,
     pub wavetable: Option<&'a WavetableSound>,
+    /// A wavetable track's own table, cut from its sample.
+    pub user_table: Option<&'a Arc<crate::wavetable::Frames>>,
+    pub fm: Option<&'a FmSound>,
     pub patch: Option<&'a Arc<PatchSynth>>,
 }
 
@@ -118,8 +122,58 @@ pub struct Voice {
     electric: Option<ElectricNote>,
     /// A wavetable synth's oscillators in place of the plain ones: its settings, and its tables once read.
     wavetable: Option<WavetableNote>,
+    /// An FM synth's operators in place of the oscillators: their settings, envelopes and phases.
+    fm: Option<FmNote>,
     /// An instrument device in place of the oscillators: the device, its parts once made, and when the key lifts.
     patch: Option<PatchNote>,
+    /// Automation or a modulator moving the track's filter (Live 12 lets them reach an instrument's settings): its
+    /// cutoff times a scale and its resonance plus some dB, from where the last block left them to where this one ends.
+    moved: Option<FilterMove>,
+    /// Its own expression (MPE): how its pitch, filter and loudness move while it sounds.
+    expr: Option<Box<NoteExpr>>,
+}
+
+/// A note's expression as it plays: its lines, how long a beat is, and where they were last read (every few samples).
+#[derive(Debug, Clone)]
+struct NoteExpr {
+    lines: Expression,
+    seconds_per_beat: f64,
+    /// The pitch as a ratio, the cutoff as a scale and the level as a share, as last read.
+    now: (f64, f64, f64),
+    /// Where a keyboard has moved them to while the note is held, in place of the lines: `now` glides there.
+    target: Option<(f64, f64, f64)>,
+}
+
+/// A held key's expression from a keyboard as it moves: its bend in semitones, slide (0 to 1, 0.5 at rest) and
+/// pressure (0 to 1), none until the keyboard sends one, so a keyboard without it plays at full level.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct LiveExpression {
+    pub bend: f64,
+    pub slide: f64,
+    pub pressure: Option<f64>,
+}
+
+impl Default for LiveExpression {
+    fn default() -> LiveExpression {
+        LiveExpression { bend: 0.0, slide: 0.5, pressure: None }
+    }
+}
+
+/// How long a keyboard's expression takes to glide to where it moved (most of the way), so its steps never click.
+const EXPR_GLIDE: f64 = 0.005;
+
+/// The pitch ratio, cutoff scale and level share a note plays at for `bend` semitones, `slide` and `pressure`.
+fn expression_now(bend: f64, slide: f64, pressure: Option<f64>) -> (f64, f64, f64) {
+    (2f64.powf(bend.clamp(-48.0, 48.0) / 12.0), 2f64.powf((slide.clamp(0.0, 1.0) - 0.5) * 4.0), pressure.map_or(1.0, |p| 0.3 + 0.7 * p.clamp(0.0, 1.0)))
+}
+
+/// How many samples go by between readings of a note's expression.
+const EXPR_EVERY: usize = 16;
+
+#[derive(Debug, Clone, Copy)]
+struct FilterMove {
+    scale: (f64, f64),
+    q: (f64, f64),
 }
 
 /// A note on an instrument device: the device, what its parts hold once made (at the output's rate), when the key is
@@ -135,6 +189,7 @@ struct PatchNote {
 /// A note on the wavetable synth: its settings, and its oscillators once made (at the output's rate).
 struct WavetableNote {
     sound: WavetableSound,
+    user: Option<Arc<crate::wavetable::Frames>>,
     oscs: Option<Box<Wavetable>>,
 }
 
@@ -146,7 +201,7 @@ impl std::fmt::Debug for WavetableNote {
 
 impl Clone for WavetableNote {
     fn clone(&self) -> WavetableNote {
-        WavetableNote { sound: self.sound, oscs: None }
+        WavetableNote { sound: self.sound, user: self.user.clone(), oscs: None }
     }
 }
 
@@ -232,7 +287,10 @@ impl Voice {
             mallet: None,
             electric: None,
             wavetable: None,
+            fm: None,
             patch: None,
+            moved: None,
+            expr: None,
         }
     }
 
@@ -244,7 +302,8 @@ impl Voice {
             (Instrument::String, _) => Voice::string(&models.string.copied().unwrap_or_default(), pitch, seconds, velocity),
             (Instrument::Mallet, _) => Voice::mallet(&models.mallet.copied().unwrap_or_default(), pitch, seconds, velocity),
             (Instrument::Electric, _) => Voice::electric(&models.electric.copied().unwrap_or_default(), pitch, seconds, velocity),
-            (Instrument::Wavetable, _) => Voice::wavetable(&models.wavetable.copied().unwrap_or_default(), pitch, seconds, velocity),
+            (Instrument::Fm, _) => Voice::fm(&models.fm.copied().unwrap_or_default(), pitch, seconds, velocity),
+            (Instrument::Wavetable, _) => Voice::wavetable(&models.wavetable.copied().unwrap_or_default(), models.user_table.cloned(), pitch, seconds, velocity),
             (Instrument::Device, _) => match models.patch {
                 Some(synth) => Voice::patch(synth, pitch, seconds, velocity),
                 None => Voice::legacy(Instrument::Lead, pitch, seconds, velocity),
@@ -277,7 +336,7 @@ impl Voice {
             Instrument::Bass => &[osc(Wave::Saw, 1.0, 0.0)],
             Instrument::Pad => &[osc(Wave::Saw, 1.0, -7.0), osc(Wave::Saw, 1.0, 7.0)],
             Instrument::Lead => &[osc(Wave::Square, 1.0, 0.0)],
-            Instrument::Piano | Instrument::Drums | Instrument::String | Instrument::Mallet | Instrument::Electric | Instrument::Wavetable | Instrument::Device => &[osc(Wave::Triangle, 1.0, 0.0), osc(Wave::Sine, 2.0, 0.0)],
+            Instrument::Piano | Instrument::Drums | Instrument::String | Instrument::Mallet | Instrument::Electric | Instrument::Wavetable | Instrument::Fm | Instrument::Device => &[osc(Wave::Triangle, 1.0, 0.0), osc(Wave::Sine, 2.0, 0.0)],
         };
         oscs[..list.len()].copy_from_slice(list);
         let cutoff = match instrument {
@@ -306,7 +365,10 @@ impl Voice {
             mallet: None,
             electric: None,
             wavetable: None,
+            fm: None,
             patch: None,
+            moved: None,
+            expr: None,
         }
     }
 
@@ -341,7 +403,10 @@ impl Voice {
             mallet: None,
             electric: None,
             wavetable: None,
+            fm: None,
             patch: None,
+            moved: None,
+            expr: None,
         }
     }
 
@@ -374,14 +439,17 @@ impl Voice {
             mallet: Some(MalletNote { sound: s, velocity: velocity.clamp(0.0, 1.0), modes: None }),
             electric: None,
             wavetable: None,
+            fm: None,
             patch: None,
+            moved: None,
+            expr: None,
         }
     }
 
     /// A note on the wavetable synth (Live 12's Wavetable): its oscillators through its own amp envelope and low-pass
     /// filter, the filter opened by the envelope as much as its `filter_env` says.
     #[must_use]
-    pub fn wavetable(sound: &WavetableSound, pitch: u8, seconds: f64, velocity: f64) -> Voice {
+    pub fn wavetable(sound: &WavetableSound, user: Option<Arc<crate::wavetable::Frames>>, pitch: u8, seconds: f64, velocity: f64) -> Voice {
         let s = sound.clamped();
         crate::wavetable::warm(&s);
         let held = s.attack.max(seconds);
@@ -412,8 +480,46 @@ impl Voice {
             string: None,
             mallet: None,
             electric: None,
-            wavetable: Some(WavetableNote { sound: s, oscs: None }),
+            wavetable: Some(WavetableNote { sound: s, user, oscs: None }),
+            fm: None,
             patch: None,
+            moved: None,
+            expr: None,
+        }
+    }
+
+    /// A note on the FM synth: its operators, each through its own envelope, wired by its algorithm, then its low-pass
+    /// filter. Its carriers' envelopes are its level, so it is let go through them (see [`Voice::release`]).
+    #[must_use]
+    pub fn fm(sound: &FmSound, pitch: u8, seconds: f64, velocity: f64) -> Voice {
+        let s = sound.clamped();
+        let held = seconds.max(0.01);
+        let release = s.release();
+        let peak = velocity.clamp(0.0, 1.0) * peak_of(Instrument::Fm);
+        Voice {
+            oscs: [SILENT; 5],
+            count: 0,
+            base: hz(f64::from(pitch)),
+            gain: Param::new(peak).set(peak, 0.0),
+            cutoff: Param::new(s.cutoff).set(s.cutoff, 0.0),
+            q_db: 0.7 + s.resonance * 14.0,
+            drive: 0.0,
+            vibrato: 0.0,
+            rate: 5.0,
+            lfo: 0.0,
+            filter: LowPass::default(),
+            end: held + release + 0.05,
+            time: 0.0,
+            release,
+            fade: None,
+            string: None,
+            mallet: None,
+            electric: None,
+            wavetable: None,
+            fm: Some(FmNote::new(s, velocity, held)),
+            patch: None,
+            moved: None,
+            expr: None,
         }
     }
 
@@ -446,7 +552,10 @@ impl Voice {
             mallet: None,
             electric: Some(ElectricNote { sound: s, velocity: velocity.clamp(0.0, 1.0), tines: None }),
             wavetable: None,
+            fm: None,
             patch: None,
+            moved: None,
+            expr: None,
         }
     }
 
@@ -476,7 +585,10 @@ impl Voice {
             mallet: None,
             electric: None,
             wavetable: None,
+            fm: None,
             patch: Some(PatchNote { synth: Arc::clone(synth), state: None, off: held, seed: u32::from(pitch).wrapping_mul(2_654_435_761) }),
+            moved: None,
+            expr: None,
         }
     }
 
@@ -485,6 +597,14 @@ impl Voice {
     pub fn release(&mut self) {
         if let Some(strand) = self.string.as_mut().and_then(|n| n.strand.as_mut()) {
             strand.lift();
+        }
+        // FM's operators' envelopes let go on their own.
+        if let Some(note) = &mut self.fm {
+            if self.time < note.off {
+                note.off = self.time;
+                self.end = self.end.min(self.time + self.release + 0.05);
+            }
+            return;
         }
         // An instrument device's envelopes let go on their own.
         if let Some(note) = &mut self.patch {
@@ -506,13 +626,65 @@ impl Voice {
         self.time >= self.end
     }
 
+    /// Plays its note's own expression (MPE, Live 12's Note Expression): `bend` in semitones moves its pitch (the
+    /// synths' and the wavetable's oscillators), `slide` opens or closes its filter around the middle (two octaves
+    /// either way), and `pressure` swells it from 30% of its level at none to all of it.
+    #[must_use]
+    pub fn with_expression(mut self, lines: &Expression, seconds_per_beat: f64) -> Voice {
+        if !lines.is_empty() && seconds_per_beat > 0.0 {
+            self.expr = Some(Box::new(NoteExpr { lines: lines.clone(), seconds_per_beat, now: (1.0, 1.0, 1.0), target: None }));
+        }
+        self
+    }
+
+    /// Made ready to follow a keyboard while its key is held ([`Voice::express`]): the room for it is made here, off
+    /// the audio thread.
+    #[must_use]
+    pub fn listening(mut self) -> Voice {
+        if self.expr.is_none() {
+            self.expr = Some(Box::new(NoteExpr { lines: Expression::default(), seconds_per_beat: 0.5, now: (1.0, 1.0, 1.0), target: None }));
+        }
+        self
+    }
+
+    /// Bends, slides or swells it to `e`, as a keyboard moved it, as [`Voice::with_expression`] says for a note's lines.
+    /// Only a voice made [`Voice::listening`] follows.
+    pub fn express(&mut self, e: LiveExpression) {
+        if let Some(x) = self.expr.as_deref_mut() {
+            x.target = Some(expression_now(e.bend, e.slide, e.pressure));
+        }
+    }
+
+    /// Moves its filter for the next block: the cutoff `scale` times where it would be and the resonance `q` dB more,
+    /// gliding there across the block from where the last one left it (a new note starts there).
+    pub fn move_filter(&mut self, scale: f64, q: f64) {
+        self.moved = Some(match self.moved {
+            Some(m) => FilterMove { scale: (m.scale.1, scale), q: (m.q.1, q) },
+            None => FilterMove { scale: (scale, scale), q: (q, q) },
+        });
+    }
+
     /// Adds the next `out.len()` samples of the note into `out`.
     pub fn add_to(&mut self, out: &mut [f32], rate: f64) {
         let dt = 1.0 / rate;
-        for sample in out.iter_mut() {
+        let n = out.len().max(1) as f64;
+        for (i, sample) in out.iter_mut().enumerate() {
             if self.done() {
                 return;
             }
+            if let Some(e) = self.expr.as_deref_mut() {
+                if i % EXPR_EVERY == 0 {
+                    if let Some(t) = e.target {
+                        let k = 1.0 - (-(EXPR_EVERY as f64) / (rate * EXPR_GLIDE)).exp();
+                        e.now = (e.now.0 + (t.0 - e.now.0) * k, e.now.1 + (t.1 - e.now.1) * k, e.now.2 + (t.2 - e.now.2) * k);
+                    } else if !e.lines.is_empty() {
+                        let beat = self.time / e.seconds_per_beat;
+                        let at = |line: &Option<std::sync::Arc<[AutoPoint]>>, rest: f64| line.as_deref().map_or(rest, |p| auto_value_at(p, beat, rest));
+                        e.now = expression_now(at(&e.lines.bend, 0.0), at(&e.lines.slide, 0.5), e.lines.pressure.as_ref().map(|_| at(&e.lines.pressure, 1.0)));
+                    }
+                }
+            }
+            let (bend, slide, press) = self.expr.as_ref().map_or((1.0, 1.0, 1.0), |e| e.now);
             let mut x = 0.0;
             if let Some(note) = &mut self.string {
                 let (sound, velocity, seed, base) = (note.sound, note.velocity, note.seed, self.base);
@@ -531,8 +703,14 @@ impl Voice {
                 x = note.tines.get_or_insert_with(|| Box::new(Tines::new(sound, base, rate, velocity))).sample();
             }
             if let Some(note) = &mut self.wavetable {
-                let (sound, base) = (note.sound, self.base);
-                x = note.oscs.get_or_insert_with(|| Box::new(Wavetable::new(sound, base, rate))).sample();
+                let (sound, base, user) = (note.sound, self.base, &note.user);
+                let oscs = note.oscs.get_or_insert_with(|| Box::new(Wavetable::new(sound, base, rate, user.clone())));
+                oscs.set_base(base * bend);
+                x = oscs.sample();
+            }
+            if let Some(note) = &mut self.fm {
+                // The last few milliseconds fade out, so a ring cut off at its end never clicks.
+                x = note.sample(self.time, self.base * bend, rate, i) * ((self.end - self.time) / 0.005).clamp(0.0, 1.0);
             }
             if let Some(note) = &mut self.patch {
                 let (synth, seed, off) = (&note.synth, note.seed, note.off);
@@ -546,7 +724,7 @@ impl Voice {
             let wobble = if self.vibrato > 0.0 { self.vibrato * (TAU * self.lfo).sin() } else { 0.0 };
             self.lfo = (self.lfo + self.rate * dt).fract();
             for osc in &mut self.oscs[..self.count] {
-                let step = self.base * osc.ratio * 2f64.powf((osc.cents + wobble) / 1200.0) * dt;
+                let step = self.base * bend * osc.ratio * 2f64.powf((osc.cents + wobble) / 1200.0) * dt;
                 x += osc.level * match osc.wave {
                     Wave::Sine => (TAU * osc.phase).sin(),
                     // Web Audio's saw starts at 0 going up, in step with its sine: half a cycle on from one at -1.
@@ -559,12 +737,17 @@ impl Voice {
             if self.drive > 0.001 {
                 x = shape(x, self.drive);
             }
-            let cutoff = self.cutoff.at(self.time);
+            let (mut cutoff, mut q_db) = (self.cutoff.at(self.time) * slide, self.q_db);
+            if let Some(m) = self.moved {
+                let t = (i + 1) as f64 / n;
+                cutoff = (cutoff * (m.scale.0 + (m.scale.1 - m.scale.0) * t)).clamp(20.0, 20_000.0);
+                q_db = (q_db + m.q.0 + (m.q.1 - m.q.0) * t).max(0.0);
+            }
             let gain = match self.fade {
                 Some((from, level)) => level * (-(self.time - from) / (self.release / 4.0)).exp(),
                 None => self.gain.at(self.time),
             };
-            let y = self.filter.run(x, cutoff, self.q_db, rate) * gain;
+            let y = self.filter.run(x, cutoff.clamp(20.0, 20_000.0), q_db, rate) * gain * press;
             *sample += y as f32;
             self.time += dt;
         }

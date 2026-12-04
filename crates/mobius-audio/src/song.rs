@@ -146,8 +146,16 @@ pub enum Instrument {
     Electric,
     /// A wavetable synth (Live 12's Wavetable): its `wavetable` settings.
     Wavetable,
+    /// An FM synth (after Live 12's Operator): its `fm` settings.
+    Fm,
     /// An instrument device built in the Workbench (Live's Max Instrument): its `device`.
     Device,
+}
+
+/// A wavetable track's own table's sample.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct UserTable {
+    pub file: String,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -175,6 +183,13 @@ pub struct Track {
     /// An audio track's input, by its place in the sound input's channels (chapter 19.1 "Choosing what to record").
     #[serde(default)]
     pub input: Option<u32>,
+    /// An audio track that records what Main plays in place of an input (Live 12's Resampling, 19.1).
+    #[serde(default)]
+    pub resample: bool,
+    /// An audio track that records another track's sound (Live 12's Audio From a track, 19.1), by its id, in place
+    /// of an input: what that track sends to Main, after its effects, volume and pan.
+    #[serde(default)]
+    pub audio_from: Option<String>,
     /// An audio track has none; one from an older window is a piano.
     #[serde(default)]
     pub instrument: Instrument,
@@ -209,6 +224,16 @@ pub struct Track {
     /// A wavetable track's settings (`instrument` "wavetable"); none plays its own.
     #[serde(default)]
     pub wavetable: Option<crate::wavetable::WavetableSound>,
+    /// A wavetable track's own table: the sample it is cut from (`{ "file" }`, relative to the song's folder), played
+    /// by an oscillator on table `user`.
+    #[serde(default)]
+    pub user_table: Option<UserTable>,
+    /// That table once made from the sound read for it.
+    #[serde(skip)]
+    pub user_frames: Option<std::sync::Arc<crate::wavetable::Frames>>,
+    /// An FM track's settings (`instrument` "fm"); none plays its own.
+    #[serde(default)]
+    pub fm: Option<crate::fm::FmSound>,
     /// An instrument device's file (`instrument` "device"), and the device read from it when the song is.
     #[serde(default)]
     pub device: Option<serde_json::Value>,
@@ -714,7 +739,7 @@ const fn one() -> f64 {
 }
 
 /// A note, in beats from the song's start.
-#[derive(Debug, Clone, Copy, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 pub struct Note {
     pub pitch: u8,
     pub start: f64,
@@ -729,6 +754,39 @@ pub struct Note {
     /// For one of a note's repeats: where the note it came from starts, so all of them share one roll of its chance.
     #[serde(skip)]
     pub from: Option<f64>,
+    /// How it moves while it sounds (MPE, Live 12's Note Expression): its own pitch bend, slide and pressure.
+    #[serde(flatten)]
+    pub expression: Expression,
+}
+
+/// A note's own expression (Live 12 manual, "MPE" and Note Expression), each a line in beats from the note's start:
+/// `bend` in semitones (-48 to 48) moves its pitch, `slide` (0 to 1, MPE's Y) opens its filter, `pressure` (0 to 1)
+/// makes it louder as it is pressed. Shared, so copying a note to play it copies no points.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct Expression {
+    #[serde(default, deserialize_with = "shared_points")]
+    pub bend: Option<std::sync::Arc<[AutoPoint]>>,
+    #[serde(default, deserialize_with = "shared_points")]
+    pub slide: Option<std::sync::Arc<[AutoPoint]>>,
+    #[serde(default, deserialize_with = "shared_points")]
+    pub pressure: Option<std::sync::Arc<[AutoPoint]>>,
+}
+
+impl Expression {
+    /// Whether it has any line at all.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.bend.is_none() && self.slide.is_none() && self.pressure.is_none()
+    }
+}
+
+/// Up to 64 points, sorted by beat; none when there are none.
+fn shared_points<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<std::sync::Arc<[AutoPoint]>>, D::Error> {
+    let mut points: Vec<AutoPoint> = Vec::deserialize(d)?;
+    points.retain(|p| p.beat.is_finite() && p.value.is_finite());
+    points.truncate(64);
+    points.sort_by(|a, b| a.beat.total_cmp(&b.beat));
+    Ok((!points.is_empty()).then(|| points.into()))
 }
 
 /// The most times a note repeats.
@@ -739,7 +797,7 @@ impl Note {
     pub fn repeats(&self) -> impl Iterator<Item = Note> + '_ {
         let times = self.repeat.clamp(1, MAX_REPEAT);
         let part = self.length / f64::from(times);
-        (0..times).map(move |k| if times == 1 { *self } else { Note { start: self.start + part * f64::from(k), length: part, repeat: 1, from: Some(self.from.unwrap_or(self.start)), ..*self } })
+        (0..times).map(move |k| if times == 1 { self.clone() } else { Note { start: self.start + part * f64::from(k), length: part, repeat: 1, from: Some(self.from.unwrap_or(self.start)), ..self.clone() } })
     }
 
     /// Whether it plays when it comes round at `beat` on the track whose dice are `dice`: always at full chance, else
@@ -799,7 +857,7 @@ impl Sound {
             Instrument::Bass => Some(s(1.0, 0.0, 700.0, 0.1, 0.3, 1.0, 0.005, 0.08)),
             Instrument::Pad => Some(s(1.0, 14.0, 1800.0, 0.1, 0.3, 1.0, 0.25, 0.5)),
             Instrument::Lead => Some(s(0.7, 0.0, 5000.0, 0.1, 0.3, 1.0, 0.005, 0.08)),
-            Instrument::Drums | Instrument::String | Instrument::Mallet | Instrument::Electric | Instrument::Wavetable | Instrument::Device => None,
+            Instrument::Drums | Instrument::String | Instrument::Mallet | Instrument::Electric | Instrument::Wavetable | Instrument::Fm | Instrument::Device => None,
         }
     }
 }
@@ -884,7 +942,7 @@ impl Song {
     /// round a clip's loop), or a version 1 track's notes as they are.
     #[must_use]
     pub fn notes_of(track: &Track) -> Vec<Note> {
-        let mut out: Vec<Note> = track.notes.iter().filter(|n| n.length > 0.0).copied().collect();
+        let mut out: Vec<Note> = track.notes.iter().filter(|n| n.length > 0.0).cloned().collect();
         for clip in track.clips.iter().filter(|c| !c.muted && c.length > 0.0) {
             let (from, to) = match clip.cycle {
                 Some(c) if c.end > c.start => (c.start, c.end),
@@ -903,7 +961,7 @@ impl Song {
                     }
                     let at = clip.start + played + (n.start - own);
                     let length = n.length.min(clip.start + played + span - at);
-                    out.push(Note { start: at, length, ..*n });
+                    out.push(Note { start: at, length, ..n.clone() });
                 }
                 played += span;
                 own = if looped { from } else { own + span };
@@ -964,8 +1022,11 @@ impl Song {
         track.solo = false;
         track.frozen = None;
         track.volume_auto.clear();
-        track.auto.retain(|name, _| name.starts_with("fx:"));
-        track.mods.retain(|m| m.target.starts_with("fx:"));
+        // What goes into its volume, pan and sends stays out of the file; what moves its sound (effects, its
+        // instrument's filter, a plug-in's parameters) is in it.
+        let kept = |name: &str| name != "volume" && name != "pan" && !name.starts_with("send:");
+        track.auto.retain(|name, _| kept(name));
+        track.mods.retain(|m| kept(&m.target));
         track.sends.clear();
         Some(Song { tracks: vec![track], returns: Vec::new(), main: Main { volume: 1.0, ..Main::default() }, ..self.clone() })
     }

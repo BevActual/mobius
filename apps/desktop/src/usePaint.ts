@@ -1,10 +1,55 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { isNotesFailure, type NotesFailure, type PaintDoc, type PaintInfo } from '@mobius/shared';
+import { isNotesFailure, type NotesFailure, type PaintDoc, type PaintInfo, type PaintLayerData } from '@mobius/shared';
 import { MAX_LAYERS, blendFromFile, blendToFile, freshLayerName } from './paint-doc';
+import type { Selection } from './paint-select';
+import { drawText, readTextSpec, type TextSpec } from './paint-text';
+import { adjustPixels, plainAdjust, readAdjust, type AdjustSpec } from './paint-adjust';
+import { readStyle, styled, type LayerStyle } from './paint-style';
+import { animatedPng, frameShows, framesOf, readAnimation, type Animation } from './paint-animation';
+
+/** A canvas `w` × `h` with `spec`'s words drawn on it. */
+export function textCanvas(spec: TextSpec, w: number, h: number): HTMLCanvasElement {
+  const c = blankCanvas(w, h);
+  drawText(c.getContext('2d')!, spec);
+  return c;
+}
 
 /** One layer: its pixels (a canvas the picture's size) and how it joins those below. */
-export interface PaintLayer { id: string; name: string; canvas: HTMLCanvasElement; opacity: number; visible: boolean; locked: boolean; blend: GlobalCompositeOperation }
-export interface OpenPicture { name: string; width: number; height: number; /** When the file was read or last written: a file changed since is not written over. */ base: number | null }
+export interface PaintLayer {
+  id: string; name: string; canvas: HTMLCanvasElement; opacity: number; visible: boolean; locked: boolean; blend: GlobalCompositeOperation;
+  /** Its mask, the picture's size: the alpha is how much of the layer shows. `maskOff` sets it aside without losing it. */
+  mask?: HTMLCanvasElement | null; maskOff?: boolean;
+  /** A text layer's words and style: its pixels are drawn from them, so it is changed by editing them. */
+  text?: TextSpec | null;
+  /** An adjustment layer's settings: it changes the picture below it and has no pixels of its own. */
+  adjust?: AdjustSpec | null;
+  /** Clipped to the layer below it: it shows only where that layer has pixels. */
+  clip?: boolean;
+  /** Added by Mobius and not kept yet (shown dashed): the same token for the layers of one change. */
+  proposed?: string;
+  /** A drop shadow and outline drawn round what the layer has. */
+  style?: LayerStyle | null;
+}
+
+/** A layer as the file holds it, made into one Paint draws. */
+async function layerFrom(l: PaintLayerData, width: number, height: number, kept: WeakMap<HTMLCanvasElement, string>): Promise<PaintLayer> {
+  let canvas = blankCanvas(width, height);
+  const img = await loadImage(`data:image/png;base64,${l.data}`).catch(() => null);
+  if (img) canvas.getContext('2d')!.drawImage(img, l.x, l.y);
+  if (l.x === 0 && l.y === 0 && img && img.naturalWidth === width && img.naturalHeight === height) kept.set(canvas, l.data);
+  let mask: HTMLCanvasElement | null = null;
+  if (l.mask) {
+    const mimg = await loadImage(`data:image/png;base64,${l.mask}`).catch(() => null);
+    if (mimg) { mask = blankCanvas(width, height); mask.getContext('2d')!.drawImage(mimg, 0, 0); }
+  }
+  const text = l.text ? readTextSpec(l.text) : null;
+  // Mobius's text comes with its words alone: its pixels are drawn here.
+  if (text && l.proposed) canvas = textCanvas(text, width, height);
+  const adjust = l.adjust ? readAdjust(l.adjust) : null;
+  const style = l.style ? readStyle(l.style) : null;
+  return { id: newId(), name: l.name, canvas, ...(style ? { style } : {}), ...(text ? { text } : {}), ...(adjust ? { adjust } : {}), ...(l.clip ? { clip: true } : {}), ...(l.proposed ? { proposed: l.proposed } : {}), opacity: l.opacity, visible: l.visible, locked: !!l.locked, blend: blendFromFile(l.blend), ...(mask ? { mask, maskOff: !!l.maskOff } : {}) };
+}
+export interface OpenPicture { name: string; width: number; height: number; /** When the file was read or last written: a file changed since is not written over. */ base: number | null; /** The photo it was opened from (Edit in Paint), and the picture last saved back beside it. */ source?: string; savedTo?: string; /** Set when the picture is an animation: each layer a frame (paint-animation.ts). */ animation?: Animation }
 interface Step { label: string; undo: () => void; redo: () => void }
 
 const SAVE_DELAY_MS = 1200;
@@ -22,19 +67,94 @@ export function blankCanvas(w: number, h: number): HTMLCanvasElement {
 const pngOf = (c: HTMLCanvasElement) => c.toDataURL('image/png').replace(/^data:[^,]*,/, '');
 const loadImage = (src: string) => new Promise<HTMLImageElement>((resolve, reject) => { const img = new Image(); img.onload = () => resolve(img); img.onerror = () => reject(new Error('That layer could not be read.')); img.src = src; });
 
-/** The layers drawn together (top first in `layers`), as the picture shows; `swap` draws one layer differently. */
-export function composite(layers: readonly PaintLayer[], w: number, h: number, into?: HTMLCanvasElement, swap?: { id: string; draw: (g: CanvasRenderingContext2D, layer: PaintLayer) => void }): HTMLCanvasElement {
+/** `pixels` (the layer's, or a stand-in for them) with the layer's mask applied, when it has one turned on. */
+export function masked(l: PaintLayer, pixels: HTMLCanvasElement): HTMLCanvasElement {
+  if (!l.mask || l.maskOff) return pixels;
+  const out = blankCanvas(pixels.width, pixels.height);
+  const g = out.getContext('2d')!;
+  g.drawImage(pixels, 0, 0);
+  g.globalCompositeOperation = 'destination-in';
+  g.drawImage(l.mask, 0, 0);
+  return out;
+}
+
+const copyOf = (c: HTMLCanvasElement) => { const o = blankCanvas(c.width, c.height); o.getContext('2d')!.drawImage(c, 0, 0); return o; };
+
+/** What an adjustment layer last made of the picture below it, so it isn't worked out again each frame. */
+const adjusted = new WeakMap<PaintLayer, { stamp: number; below: readonly PaintLayer[]; canvas: HTMLCanvasElement }>();
+
+/** `below` (the picture so far) through adjustment layer `l`'s settings; kept while `stamp` and the layers below hold. */
+function adjustedOf(l: PaintLayer, below: HTMLCanvasElement, under: readonly PaintLayer[], stamp: number | undefined, swapped: boolean): HTMLCanvasElement {
+  const kept = adjusted.get(l);
+  if (stamp !== undefined && !swapped && kept && kept.stamp === stamp && kept.canvas.width === below.width && kept.canvas.height === below.height
+    && kept.below.length === under.length && kept.below.every((x, i) => x === under[i])) return kept.canvas;
+  const c = copyOf(below);
+  const g = c.getContext('2d', { willReadFrequently: true })!;
+  const img = g.getImageData(0, 0, c.width, c.height);
+  adjustPixels(img.data, l.adjust!);
+  g.putImageData(img, 0, 0);
+  if (stamp !== undefined && !swapped) adjusted.set(l, { stamp, below: under, canvas: c });
+  return c;
+}
+
+/** A styled layer as last drawn, so its shadow and outline aren't worked out again each frame. */
+const styledCache = new WeakMap<PaintLayer, { stamp: number; canvas: HTMLCanvasElement }>();
+function styledOf(l: PaintLayer, pixels: HTMLCanvasElement, stamp: number | undefined): HTMLCanvasElement {
+  const kept = styledCache.get(l);
+  if (stamp !== undefined && kept && kept.stamp === stamp) return kept.canvas;
+  const c = styled(pixels, l.style!, blankCanvas);
+  if (stamp !== undefined) styledCache.set(l, { stamp, canvas: c });
+  return c;
+}
+
+/**
+ * The layers drawn together (top first in `layers`), as the picture shows; `swap` draws one layer differently.
+ * `stamp` is the pixels' version (usePaint's `version`): with it, adjustment layers keep their work between frames.
+ */
+export function composite(layers: readonly PaintLayer[], w: number, h: number, into?: HTMLCanvasElement, swap?: { id: string; draw: (g: CanvasRenderingContext2D, layer: PaintLayer) => void; asLayer?: (layer: PaintLayer) => PaintLayer | null }, stamp?: number): HTMLCanvasElement {
   const out = into ?? blankCanvas(w, h);
   const g = out.getContext('2d')!;
   g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
   g.clearRect(0, 0, w, h);
+  // The layer a clipped layer shows through: its visibility, and what of it is there (null: all of it), worked out
+  // only when a clipped layer needs it.
+  let base: { layer: PaintLayer; alpha?: HTMLCanvasElement | null } | null = null;
+  const alphaOf = (b: { layer: PaintLayer; alpha?: HTMLCanvasElement | null }) =>
+    b.alpha !== undefined ? b.alpha : (b.alpha = b.layer.adjust ? (b.layer.mask && !b.layer.maskOff ? b.layer.mask : null) : masked(b.layer, b.layer.canvas));
+  let swapBelow = false;
   for (let i = layers.length - 1; i >= 0; i--) {
-    const l = layers[i]!;
-    if (!l.visible) continue;
-    if (swap?.id === l.id) { swap.draw(g, l); continue; }
-    g.globalAlpha = l.opacity;
-    g.globalCompositeOperation = l.blend;
-    g.drawImage(l.canvas, 0, 0);
+    const at = layers[i]!;
+    // `swap` may give the layer as it is for now (a mask being painted), drawn as any layer is.
+    const stand = swap?.id === at.id ? swap.asLayer?.(at) ?? null : null;
+    const l = stand ?? at;
+    const clipped = !!l.clip && base !== null;
+    if (!clipped) base = { layer: l };
+    if (!l.visible || (clipped && !base!.layer.visible)) continue;
+    const clipAlpha = clipped ? alphaOf(base!) : null;
+    const before = clipAlpha ? copyOf(out) : null;
+    if (swap?.id === l.id && !stand) swap.draw(g, l);
+    else if (l.adjust) {
+      // Everything below, adjusted, laid over itself through the layer's opacity and mask (its alpha unchanged).
+      g.globalAlpha = l.opacity;
+      g.globalCompositeOperation = 'source-atop';
+      g.drawImage(masked(l, adjustedOf(at, out, layers.slice(i + 1), stamp, swapBelow)), 0, 0);
+    } else {
+      g.globalAlpha = l.opacity;
+      g.globalCompositeOperation = l.blend;
+      g.drawImage(l.style ? styledOf(at, masked(l, l.canvas), stamp) : masked(l, l.canvas), 0, 0);
+    }
+    if (before && clipAlpha) {
+      // Clipped: the change stays where the base layer is; outside it, the picture as it was.
+      const inside = copyOf(out);
+      const ig = inside.getContext('2d')!;
+      ig.globalCompositeOperation = 'destination-in'; ig.drawImage(clipAlpha, 0, 0);
+      const bg = before.getContext('2d')!;
+      bg.globalCompositeOperation = 'destination-out'; bg.drawImage(clipAlpha, 0, 0);
+      g.globalAlpha = 1; g.globalCompositeOperation = 'copy'; g.drawImage(before, 0, 0);
+      g.globalCompositeOperation = 'lighter'; g.drawImage(inside, 0, 0);
+    }
+    // Whatever is above a layer being changed now can't use what it worked out before.
+    if (swap?.id === at.id) swapBelow = true;
   }
   g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
   return out;
@@ -51,6 +171,10 @@ export function usePaint(active = true) {
   const [version, setVersion] = useState(0);
   const [message, setMessage] = useState('');
   const [saved, setSaved] = useState(true);
+  /** What is selected (kept with the picture while it is open, so the Layers panel can make a mask of it). */
+  const [selection, setSelection] = useState<Selection | null>(null);
+  /** Whether painting goes on the marked layer's mask rather than its pixels. */
+  const [editMask, setEditMask] = useState(false);
   const past = useRef<Step[]>([]);
   const future = useRef<Step[]>([]);
   const [, setSteps] = useState(0);
@@ -66,7 +190,7 @@ export function usePaint(active = true) {
   useEffect(() => { if (active) void refresh(); }, [active, refresh]);
 
   const touched = useCallback((changed?: readonly PaintLayer[]) => {
-    for (const l of changed ?? []) kept.current.delete(l.canvas);
+    for (const l of changed ?? []) { kept.current.delete(l.canvas); if (l.mask) kept.current.delete(l.mask); }
     setVersion((v) => v + 1);
     setSaved(false);
   }, []);
@@ -92,11 +216,10 @@ export function usePaint(active = true) {
     tg.imageSmoothingQuality = 'high';
     tg.drawImage(merged, 0, 0, thumb.width, thumb.height);
     const doc: PaintDoc = {
-      width: pic.width, height: pic.height, merged: pngOf(merged), thumbnail: pngOf(thumb),
+      width: pic.width, height: pic.height, merged: pngOf(merged), thumbnail: pngOf(thumb), ...(pic.source ? { source: pic.source } : {}), ...(pic.savedTo ? { savedTo: pic.savedTo } : {}), ...(pic.animation ? { animation: JSON.stringify(pic.animation) } : {}),
       layers: ls.map((l) => {
-        let data = kept.current.get(l.canvas);
-        if (!data) { data = pngOf(l.canvas); kept.current.set(l.canvas, data); }
-        return { name: l.name, x: 0, y: 0, opacity: l.opacity, visible: l.visible, locked: l.locked, blend: blendToFile(l.blend), data };
+        const png = (c: HTMLCanvasElement) => { let d = kept.current.get(c); if (!d) { d = pngOf(c); kept.current.set(c, d); } return d; };
+        return { name: l.name, x: 0, y: 0, opacity: l.opacity, visible: l.visible, locked: l.locked, blend: blendToFile(l.blend), data: png(l.canvas), ...(l.mask ? { mask: png(l.mask), maskOff: !!l.maskOff } : {}), ...(l.text ? { text: JSON.stringify(l.text) } : {}), ...(l.adjust ? { adjust: JSON.stringify(l.adjust) } : {}), ...(l.clip ? { clip: true } : {}), ...(l.proposed ? { proposed: l.proposed } : {}), ...(l.style ? { style: JSON.stringify(l.style) } : {}) };
       }),
     };
     const done = await api.save(pic.name, doc, pic.base).catch((e: Error): NotesFailure => ({ ok: false, message: e.message }));
@@ -127,7 +250,7 @@ export function usePaint(active = true) {
 
   const start = useCallback((pic: OpenPicture, ls: PaintLayer[], at: string | null) => {
     past.current = []; future.current = [];
-    setOpen(pic); setLayersState(ls); setCurrent(at); setVersion((v) => v + 1); setSaved(true); setMessage('');
+    setOpen(pic); setLayersState(ls); setCurrent(at); setVersion((v) => v + 1); setSaved(true); setMessage(''); setSelection(null); setEditMask(false);
     try { window.localStorage.setItem(LAST_KEY, pic.name); } catch { /* Not kept. */ }
   }, []);
 
@@ -137,15 +260,9 @@ export function usePaint(active = true) {
     const got = await api.read(name).catch((e: Error): NotesFailure => ({ ok: false, message: e.message }));
     if (isNotesFailure(got)) { setMessage(got.message); return false; }
     const ls: PaintLayer[] = [];
-    for (const l of got.layers) {
-      const canvas = blankCanvas(got.width, got.height);
-      const img = await loadImage(`data:image/png;base64,${l.data}`).catch(() => null);
-      if (img) canvas.getContext('2d')!.drawImage(img, l.x, l.y);
-      if (l.x === 0 && l.y === 0 && img && img.naturalWidth === got.width && img.naturalHeight === got.height) kept.current.set(canvas, l.data);
-      ls.push({ id: newId(), name: l.name, canvas, opacity: l.opacity, visible: l.visible, locked: !!l.locked, blend: blendFromFile(l.blend) });
-    }
+    for (const l of got.layers) ls.push(await layerFrom(l, got.width, got.height, kept.current));
     if (ls.length === 0) ls.push({ id: newId(), name: 'Layer 1', canvas: blankCanvas(got.width, got.height), opacity: 1, visible: true, locked: false, blend: 'source-over' });
-    start({ name: got.name, width: got.width, height: got.height, base: got.modified }, ls, ls[0]!.id);
+    start({ name: got.name, width: got.width, height: got.height, base: got.modified, ...(got.source ? { source: got.source } : {}), ...(got.savedTo ? { savedTo: got.savedTo } : {}), ...(readAnimation(got.animation) ? { animation: readAnimation(got.animation)! } : {}) }, ls, ls[0]!.id);
     return true;
   }, [api, save, start]);
 
@@ -178,6 +295,53 @@ export function usePaint(active = true) {
     await save();
     return fresh.name;
   }, [api, save, start]);
+
+  /** A new picture of `width` × `height` made of `layers` (top first), as an opened PSD gives them. */
+  const createFromLayers = useCallback(async (name: string, width: number, height: number, layers: Omit<PaintLayer, 'id'>[], source?: string) => {
+    if (!api) { setMessage('Paint needs the Mobius app.'); return null; }
+    if (!live.current.saved) await save();
+    const fresh = await api.freshName(name);
+    if (isNotesFailure(fresh)) { setMessage(fresh.message); return null; }
+    const ls: PaintLayer[] = layers.map((l) => ({ ...l, id: newId() }));
+    const pic: OpenPicture = { name: fresh.name, width, height, base: null, ...(source ? { source } : {}) };
+    // The top layer that shows is marked, not a hidden sketch above it.
+    start(pic, ls, (ls.find((l) => l.visible) ?? ls[0]!).id);
+    live.current = { open: pic, layers: ls, saved: false };
+    await save();
+    await refresh();
+    return fresh.name;
+  }, [api, save, start, refresh]);
+
+  /** A new picture holding `pixels` (a photo as Photo shows it, for Edit in Paint), remembering the photo it came from. */
+  const createFrom = useCallback(async (name: string, pixels: HTMLCanvasElement, source?: string, layerName = 'Photo') => {
+    const canvas = blankCanvas(pixels.width, pixels.height);
+    canvas.getContext('2d')!.drawImage(pixels, 0, 0);
+    return createFromLayers(name, pixels.width, pixels.height, [{ name: layerName, canvas, opacity: 1, visible: true, locked: false, blend: 'source-over' }], source);
+  }, [createFromLayers]);
+
+  /** The picture flattened and kept beside the photo it came from, over the one saved there before. */
+  const backing = useRef<Promise<unknown>>(Promise.resolve());
+  const saveBack = useCallback(async (): Promise<string | null> => {
+    // One at a time, so a second press writes over the first's file rather than beside it.
+    const turn = backing.current.then(() => saveBackRef.current());
+    backing.current = turn.catch(() => null);
+    return turn;
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const saveBackNow = async () => {
+    const pic = live.current.open;
+    if (!api || !pic?.source) return null;
+    const data = pngOf(composite(live.current.layers, pic.width, pic.height));
+    const done = await api.saveBack(pic.source, pic.savedTo ?? null, data).catch((e: Error): NotesFailure => ({ ok: false, message: e.message }));
+    if (isNotesFailure(done)) { setMessage(done.message); return null; }
+    const next = { ...pic, savedTo: done.path };
+    setOpen(next);
+    live.current = { ...live.current, open: next, saved: false };
+    await save();
+    setMessage(`Saved to Photo as ${done.path}`);
+    return done.path;
+  };
+  const saveBackRef = useRef(saveBackNow);
+  saveBackRef.current = saveBackNow;
 
   const rename = useCallback(async (name: string, to: string) => {
     if (!api) return;
@@ -216,6 +380,41 @@ export function usePaint(active = true) {
     return done.path;
   }, [api, open, layers]);
 
+  /** Turns animation frames on (or changes their settings), or off with null. Kept with the picture. */
+  const setAnimation = useCallback((anim: Animation | null) => {
+    setOpen((o) => {
+      if (!o) return o;
+      const { animation: _was, ...rest } = o;
+      return anim ? { ...rest, animation: anim } : rest;
+    });
+    setSaved(false);
+  }, []);
+
+  /** Each frame with the background under it, as Play shows them, in order. */
+  const frameCanvases = useCallback((): HTMLCanvasElement[] => {
+    const pic = live.current.open, ls = live.current.layers;
+    if (!pic?.animation) return [];
+    return framesOf(ls, pic.animation).map((f) => {
+      const shows = frameShows(ls, pic.animation!, f.id, 0);
+      return composite(ls.map((l, i) => (shows[i]!.kind === 'as-is' ? l : { ...l, visible: false })), pic.width, pic.height);
+    });
+  }, []);
+
+  /** The frames as one animated PNG (it plays wherever pictures show), kept in Photo's Paint album. */
+  const exportAnimation = useCallback(async () => {
+    const pic = live.current.open;
+    if (!api || !pic?.animation) return null;
+    const frames = frameCanvases();
+    if (frames.length === 0) { setMessage('There are no frames to export: every layer is hidden.'); return null; }
+    const bytes = animatedPng(frames.map((c) => Uint8Array.from(atob(pngOf(c)), (ch) => ch.charCodeAt(0))), pic.animation.fps);
+    let bin = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    const done = await api.export(`${pic.name}.png`, btoa(bin)).catch((e: Error): NotesFailure => ({ ok: false, message: e.message }));
+    if (isNotesFailure(done)) { setMessage(done.message); return null; }
+    setMessage(`Exported ${frames.length} frames to Photo as ${done.path}`);
+    return done.path;
+  }, [api, frameCanvases]);
+
   // Layers: each change is one step to undo.
   const layerList = useRef(layers);
   layerList.current = layers;
@@ -227,6 +426,39 @@ export function usePaint(active = true) {
     setLayers(next); setCurrent(now);
     record(label, () => { setLayers(before); setCurrent(was); }, () => { setLayers(next); setCurrent(now); });
   }, [current, record, setLayers]);
+  // Mobius's layers (paint.add_layers): an open picture takes in the new ones on top, as one step, and they stay
+  // dashed until kept or discarded. The file is read for them alone, so nothing painted meanwhile is lost.
+  const changeRef = useRef(changeLayers);
+  changeRef.current = changeLayers;
+  useEffect(() => api?.onChanged?.(({ name, token }) => {
+    void (async () => {
+      const pic = live.current.open;
+      if (!pic || pic.name !== name) { void refresh(); return; }
+      const got = await api.read(name).catch(() => null);
+      if (!got || isNotesFailure(got) || got.width !== pic.width || got.height !== pic.height) return;
+      const have = new Set(live.current.layers.map((l) => l.proposed).filter(Boolean));
+      // Only this change's layers: ones discarded a moment ago may still be in the file until it is saved again.
+      const fresh = got.layers.filter((l) => l.proposed && !have.has(l.proposed) && (!token || l.proposed === token));
+      if (!fresh.length) return;
+      const made: PaintLayer[] = [];
+      for (const l of fresh) made.push(await layerFrom(l, got.width, got.height, kept.current));
+      const now = live.current;
+      if (now.open?.name !== name) return;
+      setOpen((o) => (o && o.name === name ? { ...o, base: got.modified } : o));
+      live.current.open = { ...now.open, base: got.modified };
+      changeRef.current('Mobius added layers', [...made, ...now.layers].slice(0, MAX_LAYERS), made[0]!.id);
+    })();
+  }), [api, refresh]);
+  const proposed = layers.filter((l) => l.proposed);
+  const keepProposed = useCallback(() => {
+    if (!layers.some((l) => l.proposed)) return;
+    changeLayers('Keep Mobius\'s layers', layers.map((l) => (l.proposed ? { ...l, proposed: undefined } : l)));
+  }, [layers, changeLayers]);
+  const discardProposed = useCallback(() => {
+    const next = layers.filter((l) => !l.proposed);
+    if (next.length === layers.length || next.length === 0) return;
+    changeLayers('Discard Mobius\'s layers', next, next.some((l) => l.id === current) ? current : next[0]!.id);
+  }, [layers, current, changeLayers]);
   const addLayer = useCallback(() => {
     if (!open || layers.length >= MAX_LAYERS) return;
     const made: PaintLayer = { id: newId(), name: freshLayerName(layers.map((l) => l.name)), canvas: blankCanvas(open.width, open.height), opacity: 1, visible: true, locked: false, blend: 'source-over' };
@@ -242,6 +474,22 @@ export function usePaint(active = true) {
     const copy: PaintLayer = { ...l, id: newId(), name: freshLayerName(layers.map((x) => x.name), `${l.name} copy`), canvas };
     changeLayers('Duplicate layer', [...layers.slice(0, at), copy, ...layers.slice(at)], copy.id);
   }, [open, layers, changeLayers]);
+  /**
+   * A new layer holding `canvas`'s pixels, above the marked one (Layer via copy, a cut), or in place of `replace`. A
+   * `named` layer keeps `base` as it is unless another layer has that name.
+   */
+  const addLayerFrom = useCallback((canvas: HTMLCanvasElement, base: string, label: string, replace?: string, named = false): string | null => {
+    const was = replace ? layers.findIndex((l) => l.id === replace) : -1;
+    if (!open || (was < 0 && layers.length >= MAX_LAYERS)) return null;
+    const made: PaintLayer = { id: newId(), name: freshLayerName(layers.filter((l) => l.id !== replace).map((l) => l.name), base, named), canvas, opacity: 1, visible: true, locked: false, blend: 'source-over' };
+    if (was >= 0) {
+      changeLayers(label, layers.map((l, i) => (i === was ? made : l)), made.id);
+      return made.id;
+    }
+    const at = Math.max(0, layers.findIndex((l) => l.id === current));
+    changeLayers(label, [...layers.slice(0, at), made, ...layers.slice(at)], made.id);
+    return made.id;
+  }, [open, layers, current, changeLayers]);
   const deleteLayer = useCallback((id: string) => {
     if (layers.length <= 1) return;
     const at = layers.findIndex((l) => l.id === id);
@@ -260,7 +508,7 @@ export function usePaint(active = true) {
   }, [layers, changeLayers]);
   /** Changes a layer's name, opacity, visibility, lock or blend; a run of the same change (a slider dragged) is one step. */
   const lastProp = useRef<{ key: string; at: number } | null>(null);
-  const setLayer = useCallback((id: string, change: Partial<Pick<PaintLayer, 'name' | 'opacity' | 'visible' | 'locked' | 'blend'>>) => {
+  const setLayer = useCallback((id: string, change: Partial<Pick<PaintLayer, 'name' | 'opacity' | 'visible' | 'locked' | 'blend' | 'maskOff' | 'adjust' | 'clip' | 'style'>>) => {
     const next = layers.map((l) => (l.id === id ? { ...l, ...change } : l));
     const key = `${id}:${Object.keys(change).join(',')}`;
     const now = Date.now();
@@ -277,16 +525,91 @@ export function usePaint(active = true) {
   }, [layers, changeLayers, setLayers]);
 
   /** A stroke (or any change to a layer's pixels) as one step: `before` and `after` are the changed part's pixels. */
-  const recordPixels = useCallback((layer: PaintLayer, x: number, y: number, before: ImageData, after: ImageData, label = 'Paint') => {
-    const g = layer.canvas.getContext('2d')!;
+  const recordPixels = useCallback((layer: PaintLayer, x: number, y: number, before: ImageData, after: ImageData, label = 'Paint', target: HTMLCanvasElement = layer.canvas) => {
+    const g = target.getContext('2d')!;
     touched([layer]);
     record(label, () => { g.putImageData(before, x, y); touched([layer]); }, () => { g.putImageData(after, x, y); touched([layer]); });
   }, [record, touched]);
 
+  // Text layers: made, changed and turned into plain pixels, each a step to undo.
+  const addTextLayer = useCallback((spec: TextSpec) => {
+    if (!open || layers.length >= MAX_LAYERS) return null;
+    const words = spec.text.split('\n')[0]!.trim().slice(0, 40) || 'Text';
+    const names = layers.map((l) => l.name.toLowerCase());
+    const name = names.includes(words.toLowerCase()) ? freshLayerName(names, words) : words;
+    const made: PaintLayer = { id: newId(), name, canvas: textCanvas(spec, open.width, open.height), opacity: 1, visible: true, locked: false, blend: 'source-over', text: spec };
+    const at = Math.max(0, layers.findIndex((l) => l.id === current));
+    changeLayers('Add text', [...layers.slice(0, at), made, ...layers.slice(at)], made.id);
+    return made.id;
+  }, [open, layers, current, changeLayers]);
+  const setTextLayer = useCallback((id: string, spec: TextSpec, label = 'Edit text') => {
+    if (!open) return;
+    changeLayers(label, layers.map((l) => (l.id === id ? { ...l, text: spec, canvas: textCanvas(spec, open.width, open.height) } : l)));
+  }, [open, layers, changeLayers]);
+  const rasterize = useCallback((id: string) => {
+    changeLayers('Turn text into pixels', layers.map((l) => (l.id === id ? { ...l, text: null } : l)));
+  }, [layers, changeLayers]);
+
+  /**
+   * A new adjustment layer above the marked one, its settings plain. It comes with a mask (from `from`, the selection,
+   * when there is one), so where it applies is painted as on any mask.
+   */
+  const addAdjustLayer = useCallback((from?: HTMLCanvasElement | null) => {
+    if (!open || layers.length >= MAX_LAYERS) return null;
+    const mask = blankCanvas(open.width, open.height);
+    const mg = mask.getContext('2d')!;
+    if (from) mg.drawImage(from, 0, 0); else mg.fillRect(0, 0, open.width, open.height);
+    const made: PaintLayer = { id: newId(), name: freshLayerName(layers.map((l) => l.name), 'Adjustment'), canvas: blankCanvas(open.width, open.height), opacity: 1, visible: true, locked: false, blend: 'source-over', adjust: plainAdjust(), mask, maskOff: false };
+    const at = Math.max(0, layers.findIndex((l) => l.id === current));
+    changeLayers('Add adjustment layer', [...layers.slice(0, at), made, ...layers.slice(at)], made.id);
+    return made.id;
+  }, [open, layers, current, changeLayers]);
+
+  // Masks: each a step to undo, as the layer is put in again with or without it.
+  const addMask = useCallback((id: string, from?: HTMLCanvasElement | null) => {
+    const l = layers.find((x) => x.id === id);
+    if (!open || !l || l.mask) return;
+    const mask = blankCanvas(open.width, open.height);
+    const g = mask.getContext('2d')!;
+    if (from) g.drawImage(from, 0, 0); else g.fillRect(0, 0, open.width, open.height);
+    changeLayers(from ? 'Mask from selection' : 'Add mask', layers.map((x) => (x.id === id ? { ...x, mask, maskOff: false } : x)));
+    setEditMask(true);
+  }, [open, layers, changeLayers]);
+  const deleteMask = useCallback((id: string, apply: boolean) => {
+    const l = layers.find((x) => x.id === id);
+    if (!open || !l?.mask) return;
+    let canvas = l.canvas;
+    if (apply && !l.maskOff) canvas = masked(l, l.canvas);
+    changeLayers(apply ? 'Apply mask' : 'Delete mask', layers.map((x) => (x.id === id ? { ...x, canvas, mask: null, maskOff: false } : x)));
+    setEditMask(false);
+  }, [open, layers, changeLayers]);
+
+  /**
+   * The picture made `width` × `height` (crop, canvas size, image size): each layer's pixels and mask drawn anew by
+   * `draw`, as one step that can be undone.
+   */
+  const resizePicture = useCallback((label: string, width: number, height: number, draw: (g: CanvasRenderingContext2D, from: HTMLCanvasElement, isMask: boolean) => void, moveText?: (t: TextSpec) => TextSpec) => {
+    if (!open) return;
+    const redo = (c: HTMLCanvasElement, isMask: boolean) => { const out = blankCanvas(width, height); const g = out.getContext('2d')!; g.imageSmoothingQuality = 'high'; draw(g, c, isMask); return out; };
+    const before = layers, was = open;
+    // Text stays text when `moveText` says where it goes; else it becomes pixels.
+    const next = layers.map((l) => {
+      const text = l.text && moveText ? moveText(l.text) : null;
+      return { ...l, canvas: text ? textCanvas(text, width, height) : redo(l.canvas, false), mask: l.mask ? redo(l.mask, true) : l.mask, text };
+    });
+    const now = { ...open, width, height };
+    const put = (pic: OpenPicture, ls: PaintLayer[]) => { setOpen((o) => (o ? { ...o, width: pic.width, height: pic.height } : o)); live.current.open = live.current.open ? { ...live.current.open, width: pic.width, height: pic.height } : null; setLayers(ls); setSelection(null); };
+    put(now, next);
+    record(label, () => put(was, before), () => put(now, next));
+  }, [open, layers, record, setLayers]);
+
   return {
+    proposed, keepProposed, discardProposed,
+    addTextLayer, setTextLayer, rasterize, addAdjustLayer,
+    selection, setSelection, editMask, setEditMask, addMask, deleteMask, resizePicture,
     available: api !== undefined, list, refresh, open, layers, current, setCurrent, version, touched, message, setMessage, saved, save,
-    openPicture, create, rename, remove, exportPicture,
-    addLayer, duplicateLayer, deleteLayer, moveLayer, setLayer, recordPixels,
+    openPicture, create, createFrom, createFromLayers, setAnimation, frameCanvases, exportAnimation, saveBack, rename, remove, exportPicture,
+    addLayer, addLayerFrom, duplicateLayer, deleteLayer, moveLayer, setLayer, recordPixels,
     undo, redo, canUndo: past.current.length > 0, canRedo: future.current.length > 0, undoLabel: past.current[past.current.length - 1]?.label, redoLabel: future.current[future.current.length - 1]?.label,
   };
 }

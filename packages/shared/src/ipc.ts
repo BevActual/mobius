@@ -286,14 +286,14 @@ export interface PhotoInfo { path: string; name: string; modified: number; edite
 /** A Paint picture in the list: its name (the file is `paint/<name>.ora`), size and when it last changed. */
 export interface PaintInfo { name: string; modified: number; width: number | null; height: number | null }
 /** One layer as kept: `data` is its PNG as base64. Blend modes are the canvas's own words (`src-over`, `multiply`, …). */
-export interface PaintLayerData { name: string; x: number; y: number; opacity: number; visible: boolean; locked?: boolean; blend: string; data: string }
+export interface PaintLayerData { name: string; x: number; y: number; opacity: number; visible: boolean; locked?: boolean; blend: string; data: string; /** A layer mask: its alpha is how much of the layer shows (Mobius's own; other apps ignore it). */ mask?: string; maskOff?: boolean; /** A text layer's words and style, as JSON (Mobius's own). */ text?: string; /** An adjustment layer's settings, as JSON (Mobius's own). */ adjust?: string; /** Clipped to the layer below it (Mobius's own). */ clip?: boolean; /** Added by Mobius and not kept yet, shown dashed: the same token for the layers of one change (Mobius's own). */ proposed?: string; /** A drop shadow and outline, as JSON (Mobius's own). */ style?: string }
 /** A picture to keep: its layers top first, and the picture flattened and small (base64 PNGs). */
-export interface PaintDoc { width: number; height: number; layers: PaintLayerData[]; merged?: string; thumbnail?: string }
-export interface PaintContent { name: string; width: number; height: number; modified: number; layers: PaintLayerData[] }
+export interface PaintDoc { width: number; height: number; layers: PaintLayerData[]; merged?: string; thumbnail?: string; /** The photo it came from (Edit in Paint), and where it was last saved back. */ source?: string; savedTo?: string; /** Animation frames' settings, as JSON (paint-animation.ts). */ animation?: string }
+export interface PaintContent { name: string; width: number; height: number; modified: number; layers: PaintLayerData[]; source?: string; savedTo?: string; animation?: string }
 export interface PhotoAlbum { name: string; photos: PhotoInfo[] }
 /** What a photo's camera wrote in it (EXIF): each only when it is there. `exposure` is in seconds, `focal` in mm. */
 export interface CameraInfo { taken?: string; camera?: string; lens?: string; fNumber?: number; exposure?: number; iso?: number; focal?: number }
-export interface PhotoContent { path: string; dataUrl: string; edits: string | null; modified: number; editsModified: number | null; info?: CameraInfo }
+export interface PhotoContent { path: string; /** The picture; for a raw camera file, a JPEG made from it (the file is never changed). */ dataUrl: string; /** A raw camera file. */ raw?: boolean; edits: string | null; modified: number; editsModified: number | null; info?: CameraInfo }
 export interface PhotosChanged { path: string | null; by: 'person' | 'assistant' | 'another app' | 'undo' }
 /** A Video project: its clips (footage, never changed) and whether it has a cut yet. */
 export interface VideoProject { name: string; clips: { name: string; bytes: number; kind: 'video' | 'audio'; /** How long it plays, read from its header; null when unknown (WebM and MP3 for now). */ durationMs?: number | null }[]; hasCut: boolean }
@@ -339,6 +339,19 @@ export type CodeDebugEvent = { project: string } & (
   | { kind: 'ended'; exitCode: number | null }
 );
 export type CodeDebugStep = 'continue' | 'next' | 'stepIn' | 'stepOut' | 'pause';
+/** A built-in language tool, as found on this computer (`found` names the program, or null with what to install). */
+export interface CodeToolRow { name: string; endings: string; uses: string; found: string | null; install: string }
+/** A language server or debugger the person added for some file endings. */
+export interface CodeOwnTool { kind: 'server' | 'debugger'; name: string; endings: string; command: string; languageId?: string | null; launch?: unknown; found: boolean }
+export interface CodeTools { servers: CodeToolRow[]; debuggers: CodeToolRow[]; own: CodeOwnTool[]; /** Extensions installed from Open VSX. */ extensions?: CodeExtension[] }
+/** An extension installed from Open VSX: only its snippets and file endings are taken; none of its code runs. */
+export interface CodeExtension { id: string; name: string; version: string; description: string; /** What Code takes from it, in a line. */ summary: string }
+/** What installed extensions bring for a file's language: a TextMate grammar (as its JSON file has it) and its comments. */
+export interface CodeGrammar { language: string; scope?: string; extension?: string; grammar?: unknown; /** From the language's configuration. */ lineComment?: string | null; blockComment?: [string, string] | null }
+/** An extension found on Open VSX. */
+export interface CodeExtensionFound { id: string; name: string; description: string; version: string | null; downloads: number; installed: boolean }
+/** A tool being added: endings as typed (".go .mod"), the command as typed, launch settings as JSON text. */
+export interface CodeToolDraft { kind: 'server' | 'debugger'; name: string; extensions: string; command: string; languageId?: string; launch?: string }
 export interface CodeSearchResult { files: { path: string; matches: { line: number; start: number; end: number; text: string }[] }[]; count: number; limited: boolean }
 export interface CodeChanged { project: string | null; path: string | null; by: 'person' | 'assistant' | 'another app' | 'undo' }
 /** A problem a language server found, at lines and UTF-16 columns (as JavaScript counts them). */
@@ -348,10 +361,14 @@ export interface CodeProblems { project: string; path: string; items: CodeProble
 export interface CodeCompletion { label: string; kind: string; detail?: string | null; documentation?: string | null; insert: string; caret: number | null; filter: string; from: { line: number; character: number } | null }
 export interface CodeTextEdit { line: number; character: number; endLine: number; endCharacter: number; text: string }
 export interface CodePlace { path: string; line: number; character: number }
+/** What the Code editor asks its language server about a place. */
+export type CodeAsk = 'complete' | 'hover' | 'definition' | 'references' | 'actions' | 'rename' | 'format';
 /** Which language server answers for a file: none for its language, or one that is not on this computer. */
 /** `formatter`: the project's own formatter for the file (Prettier, Ruff, Black), which formats it with or without a server. */
-export type CodeLanguage = ({ ok: true; server: string } | { ok: false; none: true } | { ok: false; missing: true; language: string; program: string | null } | { ok: false; failed: true; language: string; program: string; message: string } | NotesFailure) & { formatter?: string };
-export type CodeAnswer = { ok: true; items?: CodeCompletion[]; text?: string; places?: CodePlace[]; files?: { path: string; edits: CodeTextEdit[] }[]; edits?: CodeTextEdit[]; /** The project's formatter that made `edits`, when one did. */ by?: string } | { ok: false; message?: string; missing?: true; none?: true };
+export type CodeLanguage = ({ ok: true; server: string } | { ok: false; none: true } | { ok: false; missing: true; language: string; program: string | null } | { ok: false; failed: true; language: string; program: string; message: string } | NotesFailure) & { formatter?: string; /** Snippets from extensions are offered for this file. */ snippets?: boolean };
+/** A quick fix or refactor a language server offers: its title and the changes it makes, file by file. */
+export interface CodeAction { title: string; kind: string; preferred: boolean; files: { path: string; edits: CodeTextEdit[] }[] }
+export type CodeAnswer = { ok: true; items?: CodeCompletion[]; text?: string; /** Places; for references, each with its line's text. */ places?: (CodePlace & { text?: string })[]; actions?: CodeAction[]; files?: { path: string; edits: CodeTextEdit[] }[]; edits?: CodeTextEdit[]; /** The project's formatter that made `edits`, when one did. */ by?: string } | { ok: false; message?: string; missing?: true; none?: true };
 export interface CodeTestsEvent { project: string; running: boolean; result?: CodeTestRun; command?: string; /** The command as run, when a Run button narrowed it to one test. */ ran?: string; by: 'person' | 'assistant' }
 export interface CellChange { row: number; col: number; text: string }
 /** An event the agent suggests, waiting for the person to Add or Decline. All-day `end` is the last day, included. */
@@ -1355,6 +1372,17 @@ export interface MobiusBridge {
     debugState?(project: string): Promise<{ running: false } | { running: true; adapter: string; stopped: CodeDebugStop | null }>;
     debugStop?(project: string): Promise<{ ok: true }>;
     onDebug?(listener: (event: CodeDebugEvent) => void): () => void;
+    /** The language servers and debuggers Code uses, and the person's own (`code-tools.json` on this computer). */
+    tools?(project: string | null): Promise<CodeTools | NotesFailure>;
+    addTool?(tool: CodeToolDraft): Promise<{ ok: true } | NotesFailure>;
+    removeTool?(kind: 'server' | 'debugger', name: string): Promise<{ ok: true } | NotesFailure>;
+    /** Extensions on Open VSX matching words. */
+    extSearch?(query: string): Promise<CodeExtensionFound[] | NotesFailure>;
+    /** Downloads an extension (`namespace.name`) and keeps its snippets; none of its code runs. */
+    extInstall?(id: string): Promise<{ ok: true; id: string; name: string } | NotesFailure>;
+    extRemove?(id: string): Promise<{ ok: true } | NotesFailure>;
+    /** The TextMate grammar an installed extension has for a file's language, or null. */
+    grammar?(path: string): Promise<CodeGrammar | null | NotesFailure>;
     /** Merges a branch into the current one; with conflicts the merge stays open (`conflicts` files) to settle. */
     merge?(project: string, branch: string): Promise<{ ok: true; conflicts: number } | NotesFailure>;
     /** Finishes the merge (or rebase, cherry-pick) once nothing is in conflict, or gives it up. */
@@ -1375,7 +1403,7 @@ export interface MobiusBridge {
     lspClose(project: string, path: string): Promise<unknown>;
     /** Every problem known in the project, file by file. */
     lspProblems(project: string): Promise<{ path: string; items: CodeProblem[] }[]>;
-    lspAsk(project: string, path: string, kind: 'complete' | 'hover' | 'definition' | 'rename' | 'format', line: number, character: number, extra?: string): Promise<CodeAnswer>;
+    lspAsk(project: string, path: string, kind: CodeAsk, line: number, character: number, extra?: string): Promise<CodeAnswer>;
     /** A rename's changes to other files, made on disk. */
     applyEdits(project: string, files: { path: string; edits: CodeTextEdit[] }[]): Promise<{ ok: true; changed: string[] } | NotesFailure>;
     onProblems(listener: (event: CodeProblems) => void): () => void;
@@ -1447,12 +1475,17 @@ export interface MobiusBridge {
     recover(name: string): Promise<{ name: string } | NotesFailure>;
     /** The picture flattened (`file` is its name with the format's ending, `data` base64), kept in Photo's Paint album. */
     export(file: string, data: string): Promise<{ path: string } | NotesFailure>;
+    /** Edit in Paint: the picture flattened (base64 PNG), kept beside photo `source` as `<name>-edit.png`, over `previous` (the one saved before) when that is still there. */
+    saveBack(source: string, previous: string | null, data: string): Promise<{ path: string } | NotesFailure>;
+    /** A picture changed outside Paint: Mobius added layers to it (paint.add_layers). */
+    onChanged?(listener: (change: { name: string; /** The token its new layers are marked with. */ token?: string | null; by: 'assistant' }) => void): () => void;
   };
   /** The Photo app: albums in `photos/`, each photo's edits beside it as `<photo>.edits.json`. Only the Tauri shell has it. */
   photos?: {
     albums(): Promise<PhotoAlbum[] | NotesFailure>;
     createAlbum(name: string): Promise<{ name: string } | NotesFailure>;
-    read(path: string): Promise<PhotoContent | NotesFailure>;
+    /** `small` (a thumbnail) lets a raw camera file show the JPEG embedded in it, which is quick. */
+    read(path: string, small?: boolean): Promise<PhotoContent | NotesFailure>;
     /** Refused with `conflict` when the edits changed since `base` (null: there were none). */
     saveEdits(path: string, text: string, base: number | null): Promise<{ path: string; editsModified: number } | NotesFailure>;
     /** `data` is the picture as base64. */
@@ -1477,6 +1510,10 @@ export interface MobiusBridge {
     /** Keeps a look (JSON text, with a name) as a filter: `<name>.json`, or with a number when that is taken. */
     savePreset?(text: string): Promise<{ file: string; look: Record<string, unknown> } | NotesFailure>;
     removePreset?(file: string): Promise<{ file: string } | NotesFailure>;
+    /** The person's smart albums: the text of the hidden `photos/.smart.json` (`[]` when there are none). */
+    smartAlbums?(): Promise<{ text: string } | NotesFailure>;
+    /** Keeps the smart albums, the whole list as JSON text. */
+    saveSmartAlbums?(text: string): Promise<{ saved: true } | NotesFailure>;
     /** Saves a picture made from photo `path` beside it as `<name> edited.<ext>` (`ext` jpg, the default, png or webp). */
     export(path: string, data: string, ext?: 'jpg' | 'png' | 'webp'): Promise<{ path: string } | NotesFailure>;
     /** Renames a photo in its album (its edits go with it); a name already taken gets a number. */
@@ -1667,6 +1704,11 @@ export interface MobiusBridge {
     onNote?(listener: (note: { pitch: number; velocity: number }) => void): () => void;
     /** A note as if the keyboard played it (velocity 0 to 127; 0 lifts it), for tests without a keyboard. */
     keyboardNote?(pitch: number, velocity: number): Promise<{ ok: true } | NotesFailure>;
+    /** Each move of a held key's expression on the MIDI keyboard (its wheel, slide, pressure; an MPE keyboard's per
+     *  note): bend in semitones, slide 0 to 1 (0.5 at rest), pressure 0 to 1 or null until it sends one. */
+    onExpression?(listener: (moved: { pitch: number; bend: number; slide: number; pressure: number | null }) => void): () => void;
+    /** A MIDI message (its bytes) as if the keyboard sent it, for tests without a keyboard. */
+    keyboardMessage?(bytes: number[]): Promise<{ ok: true } | NotesFailure>;
   };
   /** The local Mobius space's homeserver (Messages): fetched from Mobius's releases the first time it opens, checked
    *  against a pinned SHA-256, and run on 127.0.0.1 only. Only the Tauri shell has it. */

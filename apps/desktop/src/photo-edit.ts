@@ -17,6 +17,10 @@
  * `turns` are quarter turns to the left, `straighten` is degrees (-45 to 45), and `crop` is the part kept, from 0 to 1
  * across and down the turned and straightened picture. Areas are measured on the cropped picture.
  *
+ * Optional `lens` corrects the photo as it came, before the geometry (Lightroom's Lens Corrections and Transform):
+ *
+ *     "lens": { "distortion": 20, "vignette": 30, "midpoint": 50, "vertical": 15, "horizontal": 0 }
+ *
  * A `brush` area is painted, as Lightroom's Brush mask is: strokes, each a line of points (x, y pairs from 0 to 1
  * across and down the cropped picture) with its radius `r` (a share of the picture's longer side), its softness
  * `soft` (0 a hard edge, 1 fading from the middle), its `amount` (how much of the adjustment it lets through) and
@@ -89,6 +93,95 @@ export const MAX_CURVE_POINTS = 16;
 export interface Adjustment { id: string; name: string; exposure: number; highlights: number; shadows: number; contrast: number; saturation: number; warmth: number; tint: number; vignette: number; texture: number; clarity: number; dehaze: number; sharpen: number; noise: number; colorNoise: number; grain: number; hidden: boolean; area: Area; mix?: Mix; curve?: Curve; grade?: Grade }
 export interface Crop { x: number; y: number; w: number; h: number }
 export interface Geometry { turns: 0 | 1 | 2 | 3; flip: boolean; straighten: number; crop: Crop }
+/**
+ * Lens corrections and transform (Lightroom's Lens Corrections and Transform panels), on the whole photo as it came,
+ * before it is turned and cropped: `distortion` straightens lines a lens bowed (positive for barrel, negative for
+ * pincushion), `vignette` brightens (positive) or darkens the corners a lens left dark, from `midpoint` outwards (0, near
+ * the middle, to 100), and `vertical` and `horizontal` straighten lines that lean because the camera was tilted (a
+ * building's sides). Each from -100 to 100 (midpoint 0 to 100, 50 when left out). The picture is enlarged just enough
+ * that no empty edge shows.
+ */
+export interface Lens { distortion: number; vignette: number; midpoint: number; vertical: number; horizontal: number }
+export const LENS_SLIDERS: readonly { key: keyof Lens; name: string; min: number; max: number }[] = [
+  { key: 'distortion', name: 'Distortion', min: -100, max: 100 },
+  { key: 'vignette', name: 'Vignetting', min: -100, max: 100 },
+  { key: 'midpoint', name: 'Midpoint', min: 0, max: 100 },
+  { key: 'vertical', name: 'Vertical', min: -100, max: 100 },
+  { key: 'horizontal', name: 'Horizontal', min: -100, max: 100 },
+];
+export const plainLens = (): Lens => ({ distortion: 0, vignette: 0, midpoint: 50, vertical: 0, horizontal: 0 });
+/** Whether lens corrections change nothing (the midpoint alone changes nothing without vignetting). */
+export const isPlainLens = (l: Lens | undefined): boolean => !l || (l.distortion === 0 && l.vignette === 0 && l.vertical === 0 && l.horizontal === 0);
+/** Lens corrections from a file, or undefined when they change nothing. */
+export function parseLens(v: unknown): Lens | undefined {
+  const o = obj(v);
+  const l: Lens = { distortion: num(o.distortion, 0, -100, 100), vignette: num(o.vignette, 0, -100, 100), midpoint: num(o.midpoint, 50, 0, 100), vertical: num(o.vertical, 0, -100, 100), horizontal: num(o.horizontal, 0, -100, 100) };
+  return isPlainLens(l) ? undefined : l;
+}
+/** How far each slider at 100 goes: the distortion term (of the radius to the corner, squared) and the tilt. */
+const DISTORT_MAX = 0.25, TILT_MAX = 0.4;
+/**
+ * Where each pixel of the corrected picture (`w` × `h`) comes from on the photo, in pixels: the tilt undone first
+ * (a true perspective change, so straight lines stay straight), then the lens's bowing; scaled by the least that keeps
+ * every edge pixel on the photo.
+ */
+export function lensMap(l: Lens, w: number, h: number): (x: number, y: number) => [number, number] {
+  const k = (-l.distortion / 100) * DISTORT_MAX, tv = (l.vertical / 100) * TILT_MAX, th = (l.horizontal / 100) * TILT_MAX;
+  const hw = w / 2, hh = h / 2, diag = Math.hypot(hw, hh);
+  // From -1..1 across and down the corrected picture, at zoom `z`, to -1..1 on the photo.
+  const at = (u: number, v: number, z: number): [number, number] => {
+    u *= z; v *= z;
+    const d = 1 - tv * v - th * u;
+    let x = u / d, y = v / d;
+    const r2 = ((x * hw) ** 2 + (y * hh) ** 2) / (diag * diag);
+    x *= 1 + k * r2; y *= 1 + k * r2;
+    return [x, y];
+  };
+  // The largest zoom that keeps the picture's edge on the photo.
+  const fits = (z: number) => {
+    for (let i = 0; i <= 32; i++) {
+      const t = -1 + i / 16;
+      for (const [u, v] of [[t, -1], [t, 1], [-1, t], [1, t]] as const) { const [x, y] = at(u, v, z); if (Math.abs(x) > 1.0001 || Math.abs(y) > 1.0001) return false; }
+    }
+    return true;
+  };
+  let lo = 0.2, hi = 1;
+  if (fits(1)) lo = 1; else for (let i = 0; i < 24; i++) { const mid = (lo + hi) / 2; if (fits(mid)) lo = mid; else hi = mid; }
+  const z = lo;
+  return (px, py) => { const [x, y] = at((px + 0.5) / hw - 1, (py + 0.5) / hh - 1, z); return [(x + 1) * hw - 0.5, (y + 1) * hh - 0.5]; };
+}
+/** The vignetting correction's gain at `r`, the distance from the middle over that to a corner (0 to 1). */
+export function lensGain(l: Lens, r: number): number {
+  if (l.vignette === 0) return 1;
+  const start = (l.midpoint / 100) * 0.9;
+  const t = clamp((r - start) / Math.max(0.05, 1 - start), 0, 1);
+  return Math.max(0, 1 + (l.vignette / 100) * t * t * (3 - 2 * t));
+}
+/** RGBA pixels (`w` × `h`) with the lens corrections made, sampled smoothly; the alpha stays as it was. */
+export function correctLens(src: Uint8ClampedArray, w: number, h: number, l: Lens): Uint8ClampedArray {
+  const out = new Uint8ClampedArray(src.length);
+  const geometric = l.distortion !== 0 || l.vertical !== 0 || l.horizontal !== 0;
+  const map = geometric ? lensMap(l, w, h) : null;
+  const hw = w / 2, hh = h / 2, diag = Math.hypot(hw, hh);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const o = (y * w + x) * 4;
+      const gain = lensGain(l, Math.hypot(x + 0.5 - hw, y + 0.5 - hh) / diag);
+      if (!map) { out[o] = src[o]! * gain; out[o + 1] = src[o + 1]! * gain; out[o + 2] = src[o + 2]! * gain; out[o + 3] = src[o + 3]!; continue; }
+      const [sx, sy] = map(x, y);
+      const fx = clamp(sx, 0, w - 1), fy = clamp(sy, 0, h - 1);
+      const x0 = Math.floor(fx), y0 = Math.floor(fy), x1 = Math.min(w - 1, x0 + 1), y1 = Math.min(h - 1, y0 + 1);
+      const ax = fx - x0, ay = fy - y0;
+      const a = (y0 * w + x0) * 4, b = (y0 * w + x1) * 4, c = (y1 * w + x0) * 4, d = (y1 * w + x1) * 4;
+      for (let ch = 0; ch < 4; ch++) {
+        const top = src[a + ch]! + (src[b + ch]! - src[a + ch]!) * ax, bottom = src[c + ch]! + (src[d + ch]! - src[c + ch]!) * ax;
+        const v = top + (bottom - top) * ay;
+        out[o + ch] = ch === 3 ? v : v * gain;
+      }
+    }
+  }
+  return out;
+}
 export interface Spot { x: number; y: number; r: number; sx: number; sy: number }
 export const BLENDS = ['normal', 'multiply', 'screen', 'overlay', 'soft-light', 'darken', 'lighten', 'color', 'luminosity'] as const;
 export type Blend = (typeof BLENDS)[number];
@@ -97,7 +190,7 @@ export interface Placed { id: string; name: string; file: string; x: number; y: 
 /** The most pictures one photo has placed over it. */
 export const MAX_IMAGES = 20;
 export type Flag = 'pick' | 'reject';
-export interface PhotoEdits { version: 1; adjustments: Adjustment[]; geometry?: Geometry; retouch?: Spot[]; images?: Placed[]; rating?: number; flag?: Flag; keywords?: string[]; people?: Face[]; snapshots?: Snapshot[] }
+export interface PhotoEdits { version: 1; adjustments: Adjustment[]; geometry?: Geometry; lens?: Lens; retouch?: Spot[]; images?: Placed[]; rating?: number; flag?: Flag; keywords?: string[]; people?: Face[]; snapshots?: Snapshot[] }
 /**
  * A snapshot (Lightroom's Snapshots): the photo's look kept under a name, to come back to. `look` holds only what
  * changes the picture (adjustments, crop, spots and placed pictures), never the marks or other snapshots; `at` is when
@@ -108,7 +201,7 @@ export interface Snapshot { name: string; at: number; look: PhotoEdits }
 export const MAX_SNAPSHOTS = 20;
 /** What of the edits changes the picture: the part a snapshot keeps. */
 export function pictureOf(e: PhotoEdits): PhotoEdits {
-  return { version: 1, adjustments: e.adjustments, ...(e.geometry ? { geometry: e.geometry } : {}), ...(e.retouch?.length ? { retouch: e.retouch } : {}), ...(e.images?.length ? { images: e.images } : {}) };
+  return { version: 1, adjustments: e.adjustments, ...(e.geometry ? { geometry: e.geometry } : {}), ...(e.lens ? { lens: e.lens } : {}), ...(e.retouch?.length ? { retouch: e.retouch } : {}), ...(e.images?.length ? { images: e.images } : {}) };
 }
 /** Whether two edits look the same (their pictures' parts, as written). */
 export const sameLook = (a: PhotoEdits, b: PhotoEdits): boolean => writeEdits(pictureOf(a)) === writeEdits(pictureOf(b));
@@ -127,7 +220,7 @@ export function takeSnapshot(e: PhotoEdits, name: string, at: number): PhotoEdit
 }
 /** The edits with snapshot `s`'s look in place of theirs; the marks and the snapshots stay. */
 export function withSnapshot(e: PhotoEdits, s: Snapshot): PhotoEdits {
-  const { geometry: _g, retouch: _r, images: _i, ...rest } = e;
+  const { geometry: _g, lens: _l, retouch: _r, images: _i, ...rest } = e;
   return { ...rest, ...structuredClone(pictureOf(s.look)) };
 }
 /** The edits with snapshot `i` renamed (a name taken gets a number) or, with `name` null, removed. */
@@ -487,6 +580,7 @@ export function parseEdits(text: string | null, depth = 0): PhotoEdits {
     };
   });
   const geometry = parseGeometry(obj(raw).geometry);
+  const lens = parseLens(obj(raw).lens);
   const spots = (Array.isArray(obj(raw).retouch) ? (obj(raw).retouch as unknown[]) : []).slice(0, MAX_SPOTS).flatMap((v): Spot[] => {
     const o = obj(v);
     if (typeof o.x !== 'number' || typeof o.y !== 'number') return [];
@@ -515,11 +609,11 @@ export function parseEdits(text: string | null, depth = 0): PhotoEdits {
     const at = typeof o.at === 'number' && Number.isFinite(o.at) ? o.at : 0;
     return [{ name: typeof o.name === 'string' && cleanName(o.name) ? cleanName(o.name) : `Snapshot ${i + 1}`, at, look: pictureOf(parseEdits(JSON.stringify(o.look), 1)) }];
   });
-  return { version: 1, adjustments, ...(geometry ? { geometry } : {}), ...(spots.length > 0 ? { retouch: spots } : {}), ...(images.length > 0 ? { images } : {}), ...(rating ? { rating } : {}), ...(flag ? { flag } : {}), ...(keywords.length > 0 ? { keywords } : {}), ...(people ? { people } : {}), ...(snapshots.length ? { snapshots } : {}) };
+  return { version: 1, adjustments, ...(geometry ? { geometry } : {}), ...(lens ? { lens } : {}), ...(spots.length > 0 ? { retouch: spots } : {}), ...(images.length > 0 ? { images } : {}), ...(rating ? { rating } : {}), ...(flag ? { flag } : {}), ...(keywords.length > 0 ? { keywords } : {}), ...(people ? { people } : {}), ...(snapshots.length ? { snapshots } : {}) };
 }
 
 /** Whether the photo has no edits at all. */
-export const unedited = (e: PhotoEdits): boolean => e.adjustments.length === 0 && isPlain(e.geometry) && !e.retouch?.length && !e.images?.length;
+export const unedited = (e: PhotoEdits): boolean => e.adjustments.length === 0 && isPlain(e.geometry) && isPlainLens(e.lens) && !e.retouch?.length && !e.images?.length;
 
 /** Written with each adjustment on one line, its area only when it is not all of the photo. */
 /** An adjustment's look as the edits write it: its name, the amounts that are not 0, its colour mix and curve. */
@@ -546,12 +640,13 @@ export function writeEdits(edits: PhotoEdits): string {
   const body = edits.adjustments.map((a) => `    ${line(a)}`).join(',\n');
   const g = edits.geometry;
   const geo = g && !isPlain(g) ? `,\n  "geometry": ${JSON.stringify({ turns: g.turns, flip: g.flip, straighten: g.straighten, crop: g.crop })}` : '';
+  const lensLine = edits.lens && !isPlainLens(edits.lens) ? `,\n  "lens": ${JSON.stringify(edits.lens)}` : '';
   const spots = edits.retouch?.length ? `,\n  "retouch": [\n${edits.retouch.map((p) => `    ${JSON.stringify({ x: p.x, y: p.y, r: p.r, sx: p.sx, sy: p.sy })}`).join(',\n')}\n  ]` : '';
   const placed = edits.images?.length ? `,\n  "images": [\n${edits.images.map((p) => `    ${JSON.stringify({ id: p.id, name: p.name, file: p.file, x: p.x, y: p.y, w: p.w, turn: p.turn, opacity: p.opacity, blend: p.blend, ...(p.hidden ? { hidden: true } : {}) })}`).join(',\n')}\n  ]` : '';
   const marks = `${edits.rating ? `,\n  "rating": ${edits.rating}` : ''}${edits.flag ? `,\n  "flag": "${edits.flag}"` : ''}${edits.keywords?.length ? `,\n  "keywords": ${JSON.stringify(edits.keywords)}` : ''}${edits.people ? `,\n  "people": [${edits.people.map((f) => `\n    ${JSON.stringify({ name: f.name, x: f.x, y: f.y, w: f.w, h: f.h })}`).join(',')}${edits.people.length ? '\n  ' : ''}]` : ''}`;
   // Each snapshot on its own line: its name, when, and its look written as edits are.
   const snaps = edits.snapshots?.length ? `,\n  "snapshots": [\n${edits.snapshots.map((s) => `    ${JSON.stringify({ name: s.name, at: s.at, look: JSON.parse(writeEdits(pictureOf(s.look))) })}`).join(',\n')}\n  ]` : '';
-  return `{\n  "version": 1,\n  "adjustments": [${body ? `\n${body}\n  ` : ''}]${geo}${spots}${placed}${marks}${snaps}\n}\n`;
+  return `{\n  "version": 1,\n  "adjustments": [${body ? `\n${body}\n  ` : ''}]${geo}${lensLine}${spots}${placed}${marks}${snaps}\n}\n`;
 }
 
 const smooth = (e0: number, e1: number, x: number) => { if (e1 <= e0) return x >= e1 ? 1 : 0; const t = clamp((x - e0) / (e1 - e0), 0, 1); return t * t * (3 - 2 * t); };
@@ -1233,10 +1328,10 @@ export function heal(data: Uint8ClampedArray, width: number, height: number, spo
 export type CopyPart = 'adjustments' | 'crop' | 'spots';
 export const COPY_PARTS: readonly { part: CopyPart; name: string }[] = [
   { part: 'adjustments', name: 'Adjustments and filters' },
-  { part: 'crop', name: 'Crop, turn and straighten' },
+  { part: 'crop', name: 'Crop, straighten and lens' },
   { part: 'spots', name: 'Spots cleaned up' },
 ];
-export interface CopiedEdits { parts: CopyPart[]; adjustments: Adjustment[]; geometry?: Geometry; retouch?: Spot[] }
+export interface CopiedEdits { parts: CopyPart[]; adjustments: Adjustment[]; geometry?: Geometry; lens?: Lens; retouch?: Spot[] }
 
 /** The parts of a photo's edits to paste elsewhere, as they are now. */
 export function copyEdits(e: PhotoEdits, parts: readonly CopyPart[]): CopiedEdits {
@@ -1245,6 +1340,7 @@ export function copyEdits(e: PhotoEdits, parts: readonly CopyPart[]): CopiedEdit
     parts: COPY_PARTS.map((c) => c.part).filter(has),
     adjustments: has('adjustments') ? structuredClone(e.adjustments) : [],
     ...(has('crop') && e.geometry ? { geometry: structuredClone(e.geometry) } : {}),
+    ...(has('crop') && e.lens ? { lens: structuredClone(e.lens) } : {}),
     ...(has('spots') && e.retouch?.length ? { retouch: structuredClone(e.retouch) } : {}),
   };
 }
@@ -1253,7 +1349,7 @@ export function copyEdits(e: PhotoEdits, parts: readonly CopyPart[]): CopiedEdit
 export function pasteEdits(target: PhotoEdits, c: CopiedEdits): PhotoEdits {
   const next: PhotoEdits = { ...target };
   if (c.parts.includes('adjustments')) next.adjustments = structuredClone(c.adjustments);
-  if (c.parts.includes('crop')) { if (c.geometry && !isPlain(c.geometry)) next.geometry = structuredClone(c.geometry); else delete next.geometry; }
+  if (c.parts.includes('crop')) { if (c.geometry && !isPlain(c.geometry)) next.geometry = structuredClone(c.geometry); else delete next.geometry; if (c.lens && !isPlainLens(c.lens)) next.lens = structuredClone(c.lens); else delete next.lens; }
   if (c.parts.includes('spots')) { if (c.retouch?.length) next.retouch = structuredClone(c.retouch); else delete next.retouch; }
   return next;
 }

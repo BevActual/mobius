@@ -183,6 +183,14 @@
 .studio-dev-head { margin: 0; font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--muted); }
 .studio-dev-section { display: grid; gap: var(--sp-2); }
 .studio-dev-note { margin: var(--sp-2) 0; color: var(--muted); font-size: var(--fs-sm); }
+.studio-fm-role { margin-left: var(--sp-2); font-weight: var(--fw-regular); color: var(--muted); opacity: 0.8; }
+.studio-dev-section[data-heard] > .studio-dev-head { color: var(--ink); }
+.studio-device-view .studio-fm-diagram { display: block; flex: none; width: 132px; height: auto; margin: var(--sp-2) 0; overflow: visible; }
+.studio-fm-diagram line, .studio-fm-diagram path { stroke: var(--muted); stroke-width: 1.25; fill: none; }
+.studio-fm-diagram line[data-out] { stroke: var(--tc, var(--ink)); }
+.studio-fm-diagram rect { fill: var(--paper); stroke: var(--line-strong, var(--muted)); stroke-width: 1; }
+.studio-fm-diagram g[data-heard] rect { fill: color-mix(in srgb, var(--tc, var(--ink)) 18%, var(--paper)); stroke: var(--tc, var(--ink)); }
+.studio-fm-diagram text { font-size: 10px; font-weight: var(--fw-semibold); text-anchor: middle; fill: var(--ink); font-family: var(--font-mono, inherit); }
 /* What Mobius proposes: the dashed Mobius edge every Mobius change carries until it is kept. */
 /* What Mobius proposes: the shared change bar, as a dashed strip above the tracks until it is kept or discarded. */
 .studio-float { position: sticky; left: 0; z-index: 3; display: flex; justify-content: center; margin-top: var(--sp-4); padding: 0 var(--sp-3); box-sizing: border-box; }
@@ -209,7 +217,7 @@
 .studio-picked { font-weight: var(--fw-semibold); white-space: nowrap; }
 .studio-hint { flex: 1 1 0; min-width: 0; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-.studio-page .studio-roll { flex: 0 1 auto; min-height: 0; overflow: auto; border-top: 0; outline: none; background: var(--paper); }
+.studio-page .studio-roll { flex: 0 1 auto; min-height: min(96px, 40%); overflow: auto; border-top: 0; outline: none; background: var(--paper); }
 .studio-page .studio-roll-inner { position: relative; touch-action: none; user-select: none; }
 .studio-page .studio-roll-inner[data-draw], .studio-page .studio-roll-inner[data-draw] .studio-note { cursor: crosshair; }
 .studio-page .studio-row { position: absolute; left: 0; right: 0; display: flex; }
@@ -528,7 +536,9 @@
 .studio-dev-lock[data-frozen] > * { opacity: 0.5; }
 /* The open clip's envelope (Live 12, 27) under the velocities: the clip's own beats, its span tinted. */
 .studio-page .studio-env { flex: none; position: relative; overflow: hidden; border-top: var(--hairline-w) solid var(--line); background: color-mix(in srgb, var(--ink) 2%, var(--paper)); }
-.studio-page .studio-env-label { padding-top: var(--sp-1); }
+.studio-page .studio-env-label { padding-top: var(--sp-1); padding-left: var(--sp-1); }
+/* A long setting name wraps inside the keys column, three lines at most, rather than running out of its left edge. */
+.studio-page .studio-env-label .studio-auto-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; max-width: 100%; margin-left: auto; overflow: hidden; text-align: right; line-height: 1.25; overflow-wrap: anywhere; hyphens: auto; }
 .studio-page .studio-env-inner { position: absolute; top: 0; bottom: 0; left: var(--keys, 64px); }
 .studio-page .studio-env-clip { position: absolute; top: 0; bottom: 0; background: color-mix(in srgb, var(--tc, var(--ink)) 6%, transparent); }
 .studio-page .studio-env-clip .ui-lane { height: 100%; background: transparent; border-bottom: 0; }
@@ -776,3 +786,5 @@
 .studio-warp-marker::before { content: ''; position: absolute; left: 50%; top: 0; width: var(--sp-2); height: var(--sp-2); transform: translateX(-50%); clip-path: polygon(0 0, 100% 0, 50% 100%); background: var(--ink); }
 .studio-warp-marker::after { content: ''; position: absolute; left: 50%; top: var(--sp-2); bottom: calc(-100vh); width: var(--hairline-w); background: color-mix(in srgb, var(--ink) 35%, transparent); pointer-events: none; }
 .studio-warp-marker:focus-visible { outline: var(--focus-w) solid var(--ink); outline-offset: 1px; border-radius: var(--radius-small); }
+.studio-dev-info { flex: none; background: var(--panel); }
+.studio-page .studio-expr-hint { margin: 0; padding: var(--sp-3) var(--sp-4) 0 calc(var(--keys, 64px) + var(--sp-2)); color: var(--muted); font-size: var(--fs-sm); }

@@ -51,6 +51,11 @@ pub(crate) enum Command {
     Live(Option<Box<crate::plugin::Instrument>>, crate::render::Gains),
     /// The live plug-in's track volume and pan moved.
     LiveGains(crate::render::Gains),
+    /// The drum pads with effects of their own that keys (true) or previews (false) play through. (Rare: the ones
+    /// before are let go here.)
+    Pads(bool, Vec<crate::render::KeyPad>),
+    /// A held key's note bent, slid or pressed (a keyboard's wheel, slide or pressure; one key's own on an MPE one).
+    Express(u8, crate::voice::LiveExpression),
 }
 
 /// What the audio thread reports.
@@ -96,6 +101,40 @@ pub const MAX_INPUTS: usize = 8;
 /// Which channels of the sound input a track records: one (counted from 0) on both sides, or the first two as left and
 /// right (none; the first alone when it has one). Live 12 manual, 19.1 "Choosing what to record".
 pub type Pick = Option<u32>;
+
+/// The pick that records what Main plays (Live 12's Resampling) in place of the input.
+pub const RESAMPLE: u32 = u32::MAX;
+
+/// Picks from here up to [`RESAMPLE`] record a track of the song (Audio From a track): its lane, counted from here.
+pub const FROM_TRACK: u32 = 0x4000_0000;
+
+/// Whether a pick records the song as it plays (Main, or a track of it) rather than the sound input.
+fn internal(pick: Pick) -> bool {
+    pick.is_some_and(|c| c >= FROM_TRACK)
+}
+
+/// The lane a pick records, when it records a track of the song.
+fn lane_picked(pick: Pick) -> Option<usize> {
+    pick.filter(|c| (FROM_TRACK..RESAMPLE).contains(c)).map(|c| (c - FROM_TRACK) as usize)
+}
+
+/// What a track of `song` records: its input's channels, Main with `resample`, or the track it takes audio from.
+///
+/// # Errors
+/// When the track it takes audio from is not in the song or is not heard.
+pub fn pick_of(song: &crate::song::Song, track: &crate::song::Track) -> Result<Pick, String> {
+    if track.resample {
+        return Ok(Some(RESAMPLE));
+    }
+    match track.audio_from.as_deref() {
+        Some(id) => {
+            let name = song.tracks.iter().find(|t| t.id == id).map_or_else(|| "The track it records from".to_owned(), |t| t.name.clone().unwrap_or_else(|| "The track it records from".to_owned()));
+            let lane = crate::render::lane_index(song, id).filter(|_| id != track.id).ok_or_else(|| format!("{name} isn't playing, so there is nothing to record from it."))?;
+            Ok(Some(FROM_TRACK + u32::try_from(lane).unwrap_or(0)))
+        }
+        None => Ok(track.input),
+    }
+}
 
 /// An armed audio track heard from the sound input (Live 12 manual, 19.2 "Monitoring"). While the song plays, what
 /// comes in goes into its track as its clips do, through its volume, effects, pan and sends; stopped, through effects
@@ -213,6 +252,10 @@ impl AudioSide {
                 Command::Oneshot(shot) => self.route(shot),
                 Command::Live(live, gains) => self.oneshots.play_on(live, gains),
                 Command::LiveGains(gains) => self.oneshots.live_gains(gains),
+                Command::Express(key, e) => {
+                    self.played.express(key, e);
+                    self.oneshots.express(key, e);
+                }
                 Command::Levels { main, metronome } => {
                     self.oneshots.main = main;
                     self.oneshots.metronome = metronome;
@@ -248,6 +291,8 @@ impl AudioSide {
                 }
                 Command::Monitor(tracks) => self.monitor = tracks,
                 Command::Keys(keys) => self.keys = keys,
+                Command::Pads(true, pads) => self.played.set_pads(pads),
+                Command::Pads(false, pads) => self.oneshots.set_pads(pads),
                 Command::Record(takes) => {
                     self.takes = takes;
                     self.take_started = false;
@@ -391,7 +436,7 @@ impl AudioSide {
                         self.take_started = true;
                         self.shared.take_beat.store(beat.to_bits(), Ordering::Release);
                     }
-                    for (pick, take) in &mut self.takes {
+                    for (pick, take) in self.takes.iter_mut().filter(|(p, _)| !internal(*p)) {
                         let (l, r) = picked(&self.ins, self.in_channels, *pick);
                         for i in 0..n {
                             if take.slots() < 2 {
@@ -401,6 +446,29 @@ impl AudioSide {
                             let _ = take.push(l[i]);
                             let _ = take.push(r[i]);
                         }
+                    }
+                }
+            }
+            // Resampling: what Main plays, as it is made, before the window's own sounds go in; or what a track of it
+            // sends to Main.
+            if let Some(beat) = at.filter(|_| self.takes.iter().any(|(p, _)| internal(*p))) {
+                if !self.take_started {
+                    self.take_started = true;
+                    self.shared.take_beat.store(beat.to_bits(), Ordering::Release);
+                }
+                let renderer = self.playing.as_deref();
+                for (pick, take) in self.takes.iter_mut().filter(|(p, _)| internal(*p)) {
+                    let (l, r): (&[f32], &[f32]) = match lane_picked(*pick) {
+                        Some(lane) => renderer.and_then(|r| r.lane_stem(lane, n)).unwrap_or((&[], &[])),
+                        None => (&left[..], &right[..]),
+                    };
+                    for i in 0..n {
+                        if take.slots() < 2 {
+                            self.shared.take_lost.store(true, Ordering::Relaxed);
+                            break;
+                        }
+                        let _ = take.push(l.get(i).copied().unwrap_or(0.0));
+                        let _ = take.push(r.get(i).copied().unwrap_or(0.0));
                     }
                 }
             }
@@ -599,7 +667,7 @@ fn note_of(track: &crate::song::Track, samplers: &crate::sampler::Samplers, pitc
                 .collect(),
         )
     } else {
-        Note::Voices(vec![(crate::voice::Voice::for_note(track.instrument, track.sound.as_ref(), crate::voice::Models { string: track.string.as_ref(), mallet: track.mallet.as_ref(), electric: track.electric.as_ref(), wavetable: track.wavetable.as_ref(), patch: track.patch.as_ref() }, pitch, seconds, velocity), gains)])
+        Note::Voices(vec![(crate::voice::Voice::for_note(track.instrument, track.sound.as_ref(), crate::voice::Models { string: track.string.as_ref(), mallet: track.mallet.as_ref(), electric: track.electric.as_ref(), wavetable: track.wavetable.as_ref(), user_table: track.user_frames.as_ref(), fm: track.fm.as_ref(), patch: track.patch.as_ref() }, pitch, seconds, velocity), gains)])
     }
 }
 
@@ -659,7 +727,94 @@ pub(crate) struct Keys {
     /// The plug-in instrument keys and previews play: its key, its running plug-in (by address) and its track's
     /// volume and pan, as last sent.
     live: Arc<Mutex<Option<(String, usize, crate::render::Gains)>>>,
+    /// The wheel, slide and pressure on each channel, and the channel each held key came on.
+    expressing: Arc<Mutex<Expressing>>,
+    /// Told of each held key's expression as it moves, so the window can record it.
+    expressed: Arc<Mutex<Option<Expressed>>>,
 }
+
+/// What moved on a keyboard: the wheel (-1 to 1), slide (controller 74) or pressure on a channel (0 to 15), or one
+/// key's own pressure.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum Moved {
+    Bend(u8, f64),
+    Slide(u8, f64),
+    Pressure(u8, f64),
+    KeyPressure(u8, f64),
+}
+
+/// The wheel, slide and pressure on each channel a keyboard plays on, and the channel each held key came on with its
+/// own pressure (polyphonic aftertouch), if it sent one.
+///
+/// An MPE keyboard plays each note on a channel of its own (2 to 16, the lower zone), so what moves there moves that
+/// note only, with the wheel reaching 48 semitones as MPE sets by default; channel 1 is the zone's own, its wheel
+/// bending every note 2 semitones. A keyboard is taken for an MPE one once notes have come on two of those channels.
+/// Any other keyboard's wheel bends every note on its channel 2 semitones, as a synth's pitch wheel does.
+#[derive(Debug, Default)]
+pub(crate) struct Expressing {
+    bend: [f64; 16],
+    slide: [Option<f64>; 16],
+    pressure: [Option<f64>; 16],
+    keys: std::collections::HashMap<u8, (u8, Option<f64>)>,
+    /// The channels other than the first that notes have come on, one bit each.
+    members: u16,
+}
+
+impl Expressing {
+    fn mpe(&self) -> bool {
+        (self.members & !1).count_ones() >= 2
+    }
+
+    /// `pitch`'s expression now, while it is held.
+    pub(crate) fn of(&self, pitch: u8) -> Option<crate::voice::LiveExpression> {
+        let &(channel, own) = self.keys.get(&pitch)?;
+        let c = usize::from(channel & 0x0F);
+        let member = channel != 0 && self.mpe();
+        let bend = self.bend[c] * if member { 48.0 } else { 2.0 } + if member { self.bend[0] * 2.0 } else { 0.0 };
+        Some(crate::voice::LiveExpression { bend, slide: self.slide[c].unwrap_or(0.5), pressure: own.or(self.pressure[c]) })
+    }
+
+    pub(crate) fn press(&mut self, channel: u8, pitch: u8) {
+        self.keys.insert(pitch, (channel & 0x0F, None));
+        self.members |= 1 << (channel & 0x0F);
+    }
+
+    pub(crate) fn lift(&mut self, pitch: u8) {
+        self.keys.remove(&pitch);
+    }
+
+    /// Takes in what moved; the held keys it moves.
+    pub(crate) fn apply(&mut self, moved: Moved) -> Vec<u8> {
+        let channel = match moved {
+            Moved::Bend(c, v) => {
+                self.bend[usize::from(c & 0x0F)] = v.clamp(-1.0, 1.0);
+                c & 0x0F
+            }
+            Moved::Slide(c, v) => {
+                self.slide[usize::from(c & 0x0F)] = Some(v.clamp(0.0, 1.0));
+                c & 0x0F
+            }
+            Moved::Pressure(c, v) => {
+                self.pressure[usize::from(c & 0x0F)] = Some(v.clamp(0.0, 1.0));
+                c & 0x0F
+            }
+            Moved::KeyPressure(pitch, v) => {
+                let Some(key) = self.keys.get_mut(&pitch) else { return Vec::new() };
+                key.1 = Some(v.clamp(0.0, 1.0));
+                return vec![pitch];
+            }
+        };
+        // The zone's own wheel bends every note of an MPE keyboard.
+        let every = channel == 0 && matches!(moved, Moved::Bend(..)) && self.mpe();
+        let mut moved: Vec<u8> = self.keys.iter().filter(|(_, (c, _))| every || *c == channel).map(|(p, _)| *p).collect();
+        moved.sort_unstable();
+        moved
+    }
+}
+
+/// Called with a held key's expression as it moves: its pitch, bend in semitones, slide (0 to 1, 0.5 at rest) and
+/// pressure (0 to 1, none until the keyboard sends one).
+pub type Expressed = Arc<dyn Fn(u8, f64, f64, Option<f64>) + Send + Sync>;
 
 /// Each key held and the pitches it sounds, and how many keys have been pressed.
 type Held = (std::collections::HashMap<u8, Vec<u8>>, usize);
@@ -779,7 +934,16 @@ impl Keys {
                 held.0.insert(pitch, out.iter().map(|(p, _)| *p).collect());
                 out
             };
-            keys.into_iter().map(|(p, v)| (p, note_of(track, samplers, p, v, crate::voice::HELD_SECONDS, true))).collect::<Vec<_>>()
+            // Each voice made ready here for what the keyboard moves while it is held, so the audio thread makes nothing.
+            keys.into_iter()
+                .map(|(p, v)| {
+                    let note = match note_of(track, samplers, p, v, crate::voice::HELD_SECONDS, true) {
+                        Note::Voices(voices) => Note::Voices(voices.into_iter().map(|(voice, gains)| (voice.listening(), gains)).collect()),
+                        other => other,
+                    };
+                    (p, note)
+                })
+                .collect::<Vec<_>>()
         };
         for (key, note) in notes {
             for shot in self.shots(key, note, None)? {
@@ -793,8 +957,50 @@ impl Keys {
         Ok(())
     }
 
+    /// `pitch` pressed on `channel` of a MIDI keyboard: its note follows what moves on that channel (see [`Expressing`]),
+    /// from where it already is.
+    pub(crate) fn press_on(&self, channel: u8, pitch: u8, velocity: f64, at: std::time::Instant) -> Result<(), String> {
+        let now = {
+            let mut e = lock(&self.expressing);
+            e.press(channel, pitch);
+            e.of(pitch)
+        };
+        self.press(pitch, velocity, at)?;
+        match now {
+            Some(e) if e != crate::voice::LiveExpression::default() => self.express_key(pitch, e),
+            _ => Ok(()),
+        }
+    }
+
+    /// Something moved on the keyboard: the held keys it reaches bend, slide or swell.
+    pub(crate) fn express(&self, moved: Moved) -> Result<(), String> {
+        let reached: Vec<(u8, crate::voice::LiveExpression)> = {
+            let mut e = lock(&self.expressing);
+            let keys = e.apply(moved);
+            keys.into_iter().filter_map(|p| Some((p, e.of(p)?))).collect()
+        };
+        for (pitch, e) in reached {
+            self.express_key(pitch, e)?;
+        }
+        Ok(())
+    }
+
+    /// `pitch`'s note (or the notes the track's MIDI effects made of it) moved to `e`, and whoever records it told.
+    fn express_key(&self, pitch: u8, e: crate::voice::LiveExpression) -> Result<(), String> {
+        let keys = lock(&self.held).0.get(&pitch).cloned().unwrap_or_else(|| vec![pitch]);
+        for key in keys {
+            self.send(Command::Express(key, e))?;
+        }
+        let told = lock(&self.expressed).clone();
+        if let Some(told) = told {
+            told(pitch, e.bend, e.slide, e.pressure);
+        }
+        Ok(())
+    }
+
     /// `pitch` lifted `at`.
     pub(crate) fn lift(&self, pitch: u8, at: std::time::Instant) -> Result<(), String> {
+        lock(&self.expressing).lift(pitch);
         if let Some(fed) = lock(&self.arp_keys).remove(&pitch) {
             let fx = lock(&self.armed).as_ref().map(|(t, _)| crate::midifx::read(&t.midi_fx)).unwrap_or_default();
             if let Some((_, a)) = crate::midifx::arp_at(&fx) {
@@ -927,6 +1133,9 @@ pub struct Engine {
     metering: Mutex<Option<Metering>>,
     /// The track whose notes sound while stopped (the armed one, or the last previewed): the master's level is its own.
     heard: Mutex<Option<String>>,
+    /// What made the pads previews play through last ([`crate::render::key_pads_key`]), so they are made again only
+    /// when they change and a pad's effects ring on from one preview to the next.
+    preview_pads: Mutex<String>,
     sample_rate: u32,
     device: String,
     /// Dropped to end the stream.
@@ -935,6 +1144,8 @@ pub struct Engine {
     input: Mutex<Option<OpenInput>>,
     /// The takes being recorded, one for each armed audio track.
     takes: Mutex<Vec<crate::record::Recorder>>,
+    /// Which of the takes record what Main plays: written as it is made, with no input latency to take off.
+    resampled: Mutex<Vec<bool>>,
 }
 
 /// The computer's sound inputs: each one's name and how many channels it has (none on Linux for now).
@@ -997,8 +1208,8 @@ impl Engine {
         let (trash_in, trash) = rtrb::RingBuffer::new(64);
         let shared = Arc::new(Shared::new());
         let audio = AudioSide { commands: consumer, trash: trash_in, shared: Arc::clone(&shared), playing: None, oneshots: Oneshots::default(), rate: f64::from(sample_rate), watch_turn: 0, left: vec![0.0; MAX_BLOCK], right: vec![0.0; MAX_BLOCK], input: None, in_channels: 0, ins: vec![vec![0.0; MAX_BLOCK]; MAX_INPUTS], monitor: Vec::new(), played: Oneshots::default(), keys: None, takes: Vec::new(), take_started: false, held: vec![(0.0, 0.0, 0.0); MAX_METERS + 1] };
-        let keys = Keys { commands: Arc::new(Mutex::new(commands)), armed: Arc::new(Mutex::new(None)), pressed: Arc::new(Mutex::new(None)), controlled: Arc::new(Mutex::new(None)), noted: Arc::new(Mutex::new(None)), held: Arc::new(Mutex::new((std::collections::HashMap::new(), 0))), arp: Arc::new(Mutex::new(crate::midifx::LiveArp::default())), arp_keys: Arc::new(Mutex::new(std::collections::HashMap::new())), arp_running: Arc::new(std::sync::atomic::AtomicBool::new(false)), epoch: std::time::Instant::now(), tempo: Arc::new(AtomicU64::new(120f64.to_bits())), live: Arc::new(Mutex::new(None)) };
-        let engine = Engine { keys, midi: Mutex::new(None), trash: Mutex::new(trash), shared, tracks: Mutex::new(Vec::new()), session: Mutex::new(Vec::new()), how: Mutex::new(Playing::default()), watching: Mutex::new(None), metering: Mutex::new(None), heard: Mutex::new(None), sample_rate, device, _stream: None, input: Mutex::new(None), takes: Mutex::new(Vec::new()) };
+        let keys = Keys { commands: Arc::new(Mutex::new(commands)), armed: Arc::new(Mutex::new(None)), pressed: Arc::new(Mutex::new(None)), controlled: Arc::new(Mutex::new(None)), noted: Arc::new(Mutex::new(None)), held: Arc::new(Mutex::new((std::collections::HashMap::new(), 0))), arp: Arc::new(Mutex::new(crate::midifx::LiveArp::default())), arp_keys: Arc::new(Mutex::new(std::collections::HashMap::new())), arp_running: Arc::new(std::sync::atomic::AtomicBool::new(false)), epoch: std::time::Instant::now(), tempo: Arc::new(AtomicU64::new(120f64.to_bits())), live: Arc::new(Mutex::new(None)), expressing: Arc::new(Mutex::new(Expressing::default())), expressed: Arc::new(Mutex::new(None)) };
+        let engine = Engine { keys, midi: Mutex::new(None), trash: Mutex::new(trash), shared, tracks: Mutex::new(Vec::new()), session: Mutex::new(Vec::new()), how: Mutex::new(Playing::default()), watching: Mutex::new(None), metering: Mutex::new(None), heard: Mutex::new(None), preview_pads: Mutex::new(String::new()), sample_rate, device, _stream: None, input: Mutex::new(None), takes: Mutex::new(Vec::new()), resampled: Mutex::new(Vec::new()) };
         (engine, audio)
     }
 
@@ -1128,6 +1339,14 @@ impl Engine {
         if crate::song::Song::plugin_of(track).is_some() {
             self.keys.play_on(Some(track))?;
         }
+        // A drum pad heard through its own effects, as the song plays it (Live 12 manual, 25.6).
+        let made = crate::render::key_pads_key(track);
+        let mut pads = lock(&self.preview_pads);
+        if *pads != made {
+            self.send(Command::Pads(false, crate::render::key_pads(track, self.sample_rate, self.keys.seconds_per_beat())))?;
+            *pads = made;
+        }
+        drop(pads);
         let shots = self.keys.shots(pitch, note_of(track, &crate::sampler::Samplers::of(track, sounds), pitch, velocity, seconds, false), Some(seconds))?;
         *lock(&self.heard) = Some(track.id.clone()).filter(|id| id != "preview");
         shots.into_iter().try_for_each(|shot| self.send(Command::Oneshot(shot)))
@@ -1146,6 +1365,11 @@ impl Engine {
     /// `noted` is called with each note a MIDI keyboard plays (pitch, and velocity 0 when lifted).
     pub fn on_note(&self, noted: Noted) {
         *lock(&self.keys.noted) = Some(noted);
+    }
+
+    /// `expressed` is called as a held key's bend, slide or pressure moves on the keyboard listened to.
+    pub fn on_expression(&self, expressed: Expressed) {
+        *lock(&self.keys.expressed) = Some(expressed);
     }
 
     /// A MIDI message as if the keyboard sent it: for tests without a keyboard.
@@ -1203,7 +1427,7 @@ impl Engine {
     /// When the open input does not have channel `pick` (counted from 0), why. Fine with none open.
     fn has_channel(&self, pick: Pick) -> Result<(), String> {
         match (lock(&self.input).as_ref(), pick) {
-            (Some((name, _, channels, _)), Some(c)) if c as usize >= *channels => Err(format!("{name} has {channels} input{}; input {} is not one of them.", if *channels == 1 { "" } else { "s" }, c + 1)),
+            (Some((name, _, channels, _)), Some(c)) if !internal(Some(c)) && c as usize >= *channels => Err(format!("{name} has {channels} input{}; input {} is not one of them.", if *channels == 1 { "" } else { "s" }, c + 1)),
             _ => Ok(()),
         }
     }
@@ -1299,6 +1523,7 @@ impl Engine {
         self.shared.take_beat.store(f64::NAN.to_bits(), Ordering::Release);
         self.shared.take_lost.store(false, Ordering::Relaxed);
         self.send(Command::Record(queues))?;
+        *lock(&self.resampled) = takes.iter().map(|(p, _)| internal(*p)).collect();
         *recording = recorders;
         Ok(())
     }
@@ -1328,13 +1553,15 @@ impl Engine {
         let lost = self.shared.take_lost.load(Ordering::Relaxed);
         let mut ended = Vec::with_capacity(recorders.len());
         let mut failed = None;
-        for recorder in recorders {
+        let resampled = std::mem::take(&mut *lock(&self.resampled));
+        for (k, recorder) in recorders.into_iter().enumerate() {
+            let offset = if resampled.get(k).copied().unwrap_or(false) { 0.0 } else { latency };
             match recorder.finish() {
                 Ok(written) if written.frames == 0 || beat.is_nan() => {
                     let _ = std::fs::remove_file(&written.file);
                     ended.push(None);
                 }
-                Ok(written) => ended.push(Some(Take { written, beat, offset: latency, lost })),
+                Ok(written) => ended.push(Some(Take { written, beat, offset, lost })),
                 Err(e) => {
                     failed.get_or_insert(e);
                     ended.push(None);
@@ -1370,6 +1597,8 @@ impl Engine {
             })
         });
         let _ = self.send(Command::Keys(keys));
+        // A drum pad's hits go through its own effects first (Live 12 manual, 25.6).
+        let _ = self.send(Command::Pads(true, track.map(|t| crate::render::key_pads(t, self.sample_rate, self.keys.seconds_per_beat())).unwrap_or_default()));
         // Keys play this track's plug-in instrument, if it has one.
         let _ = self.keys.play_on(track);
         *lock(&self.heard) = track.map(|t| t.id.clone());
@@ -1850,6 +2079,31 @@ mod tests {
     }
 
     #[test]
+    fn a_previewed_or_played_pad_sounds_through_its_own_effects() {
+        // A snare whose pad has a delay all wet: heard a quarter beat (an eighth of a second) late, and the kick, without effects, at once.
+        let song = Song::parse(r#"{"version":2,"tempo":120,"bars":1,"tracks":[{"id":"d","instrument":"drums","volume":1,"pads":{"38":{"tune":0,"decay":1,"level":1,"pan":0,"fx":[{"id":"e","kind":"delay","time":0.25,"feedback":0,"mix":1}]}}}]}"#).unwrap();
+        let heard = |pitch: u8, armed: bool| {
+            let (engine, mut audio) = Engine::pair(48_000, "test".into());
+            if armed {
+                engine.arm(Some(&song.tracks[0]), &song.sounds);
+                engine.press(pitch, 1.0).unwrap();
+            } else {
+                engine.preview(&song.tracks[0], &song.sounds, pitch, 1.0, 0.35).unwrap();
+            }
+            let mut out = vec![0f32; 24_000 * 2];
+            for chunk in out.chunks_mut(480 * 2) {
+                audio.fill(chunk, 2);
+            }
+            out.iter().step_by(2).position(|s| s.abs() > 0.01)
+        };
+        for armed in [false, true] {
+            let (kick, snare) = (heard(36, armed), heard(38, armed));
+            assert!(kick.is_some_and(|k| k < 2_400), "the kick at once ({armed}): {kick:?}");
+            assert!(snare.is_some_and(|k| k > 5_000), "the snare through its delay ({armed}): {snare:?}");
+        }
+    }
+
+    #[test]
     fn a_previewed_note_and_a_count_in_sound_while_stopped_and_a_count_in_can_be_cut_short() {
         let (engine, mut audio) = Engine::pair(48_000, "test".into());
         let song = Song::parse(r#"{"version":2,"tempo":120,"bars":1,"tracks":[{"id":"k","instrument":"piano"},{"id":"d","instrument":"drums"}]}"#).unwrap();
@@ -2235,6 +2489,82 @@ mod tests {
         assert!(a.left[..4800].iter().chain(&a.right[..4800]).all(|s| (s - 0.4).abs() < 1e-6), "{}", a.left[0]);
         assert!(b.left[..4800].iter().all(|s| (s - 0.1).abs() < 1e-6) && b.right[..4800].iter().all(|s| (s - 0.2).abs() < 1e-6));
         assert_eq!(engine.end_takes().unwrap(), vec![]);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_resampling_track_records_what_main_plays_with_no_input_open() {
+        let (engine, mut audio) = Engine::pair(48_000, "test".into());
+        let mut song = Song::parse(r#"{"version":2,"tempo":120,"bars":2,"main":{"volume":1},"tracks":[{"id":"s","kind":"audio","volume":1,"pan":0,"clips":[{"id":"c","start":0,"length":8,"notes":[],"audio":{"file":"a.wav"}}]},{"id":"r","kind":"audio","resample":true,"volume":1,"pan":0}]}"#).unwrap();
+        song.sounds.insert("a.wav".into(), Arc::new(crate::wav::Sound { rate: 48_000.0, left: vec![0.5; 48_000], right: vec![0.25; 48_000] }));
+        assert_eq!(pick_of(&song, &song.tracks[1]), Ok(Some(RESAMPLE)));
+        assert_eq!(pick_of(&song, &song.tracks[0]), Ok(None));
+        let dir = std::env::temp_dir().join(format!("mobius-engine-resample-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("main.wav");
+        engine.play(&song, Playing::default()).unwrap();
+        engine.start_takes(&[(Some(RESAMPLE), file.as_path())]).unwrap();
+        let mut buffer = vec![0f32; 480 * 2];
+        let mut heard = Vec::new();
+        for _ in 0..10 {
+            audio.fill(&mut buffer, 2);
+            heard.extend_from_slice(&buffer);
+        }
+        let takes = std::thread::scope(|s| {
+            let ending = s.spawn(|| engine.end_takes());
+            while !ending.is_finished() {
+                audio.fill(&mut buffer, 2);
+                std::thread::sleep(std::time::Duration::from_millis(1));
+            }
+            ending.join().unwrap().unwrap()
+        });
+        let take = takes[0].as_ref().unwrap();
+        // From the song's start, with no input latency taken off: what was heard, sample for sample.
+        assert_eq!((take.beat, take.offset), (0.0, 0.0));
+        let sound = crate::wav::read(&std::fs::read(&file).unwrap()).unwrap();
+        assert!(sound.left.len() >= 4_800);
+        let played: Vec<f32> = heard.chunks(2).map(|f| f[0]).collect();
+        assert!(played[2_000] > 0.1, "{}", played[2_000]);
+        assert_eq!(&sound.left[..4_800], &played[..4_800]);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_track_records_another_tracks_sound_and_not_the_rest_of_the_song() {
+        let (engine, mut audio) = Engine::pair(48_000, "test".into());
+        let clip = |file: &str| format!(r#"[{{"id":"c","start":0,"length":8,"notes":[],"audio":{{"file":"{file}"}}}}]"#);
+        let mut song = Song::parse(&format!(r#"{{"version":2,"tempo":120,"bars":2,"main":{{"volume":1}},"tracks":[{{"id":"s","name":"Source","kind":"audio","volume":0.5,"pan":0,"clips":{}}},{{"id":"o","kind":"audio","volume":1,"pan":0,"clips":{}}},{{"id":"r","kind":"audio","audioFrom":"s","volume":1,"pan":0}}]}}"#, clip("a.wav"), clip("b.wav"))).unwrap();
+        song.sounds.insert("a.wav".into(), Arc::new(crate::wav::Sound { rate: 48_000.0, left: vec![0.6; 48_000], right: vec![0.6; 48_000] }));
+        song.sounds.insert("b.wav".into(), Arc::new(crate::wav::Sound { rate: 48_000.0, left: vec![0.2; 48_000], right: vec![0.2; 48_000] }));
+        let pick = pick_of(&song, &song.tracks[2]);
+        assert_eq!(pick, Ok(Some(FROM_TRACK)));
+        // A track that isn't heard has nothing to record.
+        let mut quiet = song.clone();
+        quiet.tracks[0].muted = true;
+        assert!(pick_of(&quiet, &quiet.tracks[2]).is_err_and(|e| e.contains("Source")));
+        let dir = std::env::temp_dir().join(format!("mobius-engine-from-track-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("from.wav");
+        engine.play(&song, Playing::default()).unwrap();
+        engine.start_takes(&[(pick.unwrap(), file.as_path())]).unwrap();
+        let mut buffer = vec![0f32; 480 * 2];
+        for _ in 0..10 {
+            audio.fill(&mut buffer, 2);
+        }
+        let takes = std::thread::scope(|s| {
+            let ending = s.spawn(|| engine.end_takes());
+            while !ending.is_finished() {
+                audio.fill(&mut buffer, 2);
+                std::thread::sleep(std::time::Duration::from_millis(1));
+            }
+            ending.join().unwrap().unwrap()
+        });
+        let take = takes[0].as_ref().unwrap();
+        assert_eq!((take.beat, take.offset), (0.0, 0.0));
+        let sound = crate::wav::read(&std::fs::read(&file).unwrap()).unwrap();
+        // Only the source, at its own volume (after a moment for its clip's fade in).
+        let late = &sound.left[2_000..4_000];
+        assert!(late.iter().all(|x| (x - 0.3).abs() < 0.02), "{:?}", &late[..4]);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

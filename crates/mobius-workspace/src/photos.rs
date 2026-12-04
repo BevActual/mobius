@@ -15,6 +15,8 @@ type Res<T> = Result<T, String>;
 
 pub const FOLDER: &str = "photos";
 const MAX_PHOTO: u64 = 40 * 1024 * 1024;
+/// A raw file may be bigger: a 60-megapixel camera writes about 80 MB.
+const MAX_RAW: u64 = 160 * 1024 * 1024;
 const MAX_EDITS: usize = 256 * 1024;
 const MAX_PHOTOS: usize = 2000;
 pub const EDITS_SUFFIX: &str = ".edits.json";
@@ -31,6 +33,8 @@ fn media_type(name: &str) -> Option<&'static str> {
         "png" => "image/png",
         "webp" => "image/webp",
         "gif" => "image/gif",
+        // A camera's raw file: shown by way of a JPEG (`raw::picture`).
+        e if crate::raw::RAW_EXTENSIONS.contains(&e) => "image/x-raw",
         _ => return None,
     })
 }
@@ -64,6 +68,9 @@ fn layer_ok(path: &str) -> Option<(&str, &str)> {
 
 /// The person's own filters (looks saved from an adjustment), one JSON file each, in a folder the albums hide.
 pub const PRESETS: &str = ".presets";
+/// The person's smart albums (rules that pick photos from every album), one file the albums hide.
+const SMART: &str = ".smart.json";
+const MAX_SMART: usize = 64 * 1024;
 const MAX_PRESETS: usize = 200;
 const MAX_PRESET: usize = 64 * 1024;
 
@@ -267,6 +274,7 @@ fn with_adjustment(existing: Option<&str>, given: &Value) -> Res<String> {
     let body: Vec<String> = list.iter().map(|a| format!("    {a}")).collect();
     let lines = if body.is_empty() { String::new() } else { format!("\n{}\n  ", body.join(",\n")) };
     let geometry = raw.get("geometry").filter(|g| g.is_object()).map(|g| format!(",\n  \"geometry\": {g}")).unwrap_or_default();
+    let lens = raw.get("lens").filter(|l| l.is_object()).map(|l| format!(",\n  \"lens\": {l}")).unwrap_or_default();
     let list_of = |key: &str| raw.get(key).and_then(Value::as_array).filter(|s| !s.is_empty()).map(|s| format!(",\n  \"{key}\": [\n{}\n  ]", s.iter().map(|p| format!("    {p}")).collect::<Vec<_>>().join(",\n"))).unwrap_or_default();
     let (retouch, images, snapshots) = (list_of("retouch"), list_of("images"), list_of("snapshots"));
     // The photo's stars, flag, keywords, people and snapshots stay as they were.
@@ -274,7 +282,7 @@ fn with_adjustment(existing: Option<&str>, given: &Value) -> Res<String> {
     let people = raw.get("people").and_then(Value::as_array).map(|list| format!(",\n  \"people\": [{}]", list.iter().map(|p| format!("\n    {p}")).collect::<Vec<_>>().join(",") + if list.is_empty() { "" } else { "\n  " })).unwrap_or_default();
     let rating = raw.get("rating").and_then(Value::as_u64).filter(|r| (1..=5).contains(r)).map(|r| format!(",\n  \"rating\": {r}")).unwrap_or_default();
     let flag = raw.get("flag").and_then(Value::as_str).filter(|f| matches!(*f, "pick" | "reject")).map(|f| format!(",\n  \"flag\": \"{f}\"")).unwrap_or_default();
-    Ok(format!("{{\n  \"version\": 1,\n  \"adjustments\": [{lines}]{geometry}{retouch}{images}{rating}{flag}{keywords}{people}{snapshots}\n}}\n"))
+    Ok(format!("{{\n  \"version\": 1,\n  \"adjustments\": [{lines}]{geometry}{lens}{retouch}{images}{rating}{flag}{keywords}{people}{snapshots}\n}}\n"))
 }
 
 /// From a photo's edits file: whether it changes the picture (adjustments, a crop or turn, spots, placed pictures), its
@@ -290,7 +298,9 @@ fn marks_of(text: Option<&str>) -> (bool, u64, Option<&'static str>, Vec<String>
             || ["x", "y"].iter().any(|k| crop.and_then(|c| c.get(*k)).and_then(Value::as_f64).unwrap_or(0.0) != 0.0)
             || ["w", "h"].iter().any(|k| crop.and_then(|c| c.get(*k)).and_then(Value::as_f64).unwrap_or(1.0) != 1.0)
     });
-    let edited = some("adjustments") || some("retouch") || some("images") || geometry;
+    // Lens corrections change the picture when any of them but the midpoint is set.
+    let lens = raw.get("lens").and_then(Value::as_object).is_some_and(|l| ["distortion", "vignette", "vertical", "horizontal"].iter().any(|k| l.get(*k).and_then(Value::as_f64).unwrap_or(0.0) != 0.0));
+    let edited = some("adjustments") || some("retouch") || some("images") || geometry || lens;
     let rating = raw.get("rating").and_then(Value::as_u64).filter(|r| *r <= 5).unwrap_or(0);
     let flag = match raw.get("flag").and_then(Value::as_str) {
         Some("pick") => Some("pick"),
@@ -528,17 +538,24 @@ impl Photos {
 
     /// The photo as a data URL, with its edits (the file's text, or null) and when each last changed.
     pub fn read(&self, path: &str) -> Res<Value> {
+        self.read_as(path, false)
+    }
+
+    /// `read`, where `small` (a thumbnail) lets a raw file show its embedded JPEG rather than be read in full.
+    pub fn read_as(&self, path: &str, small: bool) -> Res<Value> {
         let file = self.photo(path)?;
+        let raw = crate::raw::is_raw(split_copy(path).0);
         let meta = fs::metadata(&file).map_err(|_| "that photo is not there".to_owned())?;
-        if meta.len() > MAX_PHOTO {
+        if meta.len() > if raw { MAX_RAW } else { MAX_PHOTO } {
             return Err("that photo is too big to open here".into());
         }
         let bytes = fs::read(&file).map_err(|e| e.to_string())?;
         let info = camera_info(&mut std::io::Cursor::new(&bytes));
-        let kind = media_type(split_copy(path).0).unwrap_or("image/jpeg");
+        // A raw file shows as a JPEG; the file itself is never changed.
+        let (kind, shown) = if raw { ("image/jpeg", crate::raw::picture(&bytes, small)?) } else { (media_type(split_copy(path).0).unwrap_or("image/jpeg"), bytes) };
         let edits_file = self.edits_of(path);
         let edits = fs::read_to_string(&edits_file).ok();
-        Ok(json!({ "path": path, "dataUrl": format!("data:{kind};base64,{}", base64_encode(&bytes)), "edits": edits, "modified": modified_ms(&file), "editsModified": if edits.is_some() { json!(modified_ms(&edits_file)) } else { Value::Null }, "info": info }))
+        Ok(json!({ "path": path, "dataUrl": format!("data:{kind};base64,{}", base64_encode(&shown)), "raw": raw, "edits": edits, "modified": modified_ms(&file), "editsModified": if edits.is_some() { json!(modified_ms(&edits_file)) } else { Value::Null }, "info": info }))
     }
 
     /// When a photo was taken, from its EXIF, read once for each time the file changes.
@@ -629,11 +646,11 @@ impl Photos {
         if album != file_name_for(album) || !dir.is_dir() {
             return Err("that album is not there".into());
         }
-        if base64.len() as u64 > MAX_PHOTO / 3 * 4 + 8 {
+        let name = file_name_for(name);
+        if base64.len() as u64 > if crate::raw::is_raw(&name) { MAX_RAW } else { MAX_PHOTO } / 3 * 4 + 8 {
             return Err("that photo is too big".into());
         }
-        let name = file_name_for(name);
-        media_type(&name).ok_or("Photo opens JPEG, PNG, WebP and GIF pictures")?;
+        media_type(&name).ok_or("Photo opens JPEG, PNG, WebP and GIF pictures, and raw files from cameras")?;
         let bytes = base64_decode(base64)?;
         let (stem, ext) = name.rsplit_once('.').unwrap_or((&name, "jpg"));
         let mut chosen = name.clone();
@@ -644,6 +661,27 @@ impl Photos {
         }
         fs::write(dir.join(&chosen), bytes).map_err(|e| e.to_string())?;
         Ok(json!({ "path": format!("{album}/{chosen}") }))
+    }
+
+    /// Keeps a picture edited in Paint from photo `source` beside it (`<name>-edit.png`, as Lightroom's Edit in
+    /// Photoshop does). Saved again, it writes over `previous` (the one it made before) when that is still a PNG in the
+    /// same album; otherwise a new one is added, never over another photo.
+    pub fn save_paint_edit(&self, source: &str, previous: Option<&str>, base64: &str) -> Res<Value> {
+        let (album, name) = photo_ok(source).ok_or("that is not a photo")?;
+        if let Some((pa, pn)) = previous.and_then(photo_ok) {
+            let file = self.root.join(pa).join(pn);
+            let link = fs::symlink_metadata(&file).map(|m| m.file_type().is_symlink()).unwrap_or(true);
+            if pa == album && pn.ends_with(".png") && split_copy(pn).1.is_none() && file.is_file() && !link {
+                if base64.len() as u64 > MAX_PHOTO / 3 * 4 + 8 {
+                    return Err("that photo is too big".into());
+                }
+                fs::write(&file, base64_decode(base64)?).map_err(|e| e.to_string())?;
+                return Ok(json!({ "path": format!("{pa}/{pn}") }));
+            }
+        }
+        let base = split_copy(name).0;
+        let stem = base.rsplit_once('.').map_or(base, |(s, _)| s);
+        self.add(album, &format!("{stem}-edit.png"), base64)
     }
 
     /// Keeps a picture made for a photo in `album` (a fill) in the album's hidden layers folder, never over another;
@@ -939,6 +977,39 @@ impl Photos {
         Ok(json!({ "file": file, "look": look }))
     }
 
+    /// The person's smart albums: the text of `photos/.smart.json` (a list of names, how to match and rules, read by the
+    /// window), or `[]` when there are none.
+    pub fn smart_albums(&self) -> Res<Value> {
+        let file = self.root.join(SMART);
+        if fs::symlink_metadata(&file).is_ok_and(|m| m.file_type().is_symlink()) {
+            return Err("the smart albums file is a link, which Photo does not follow".into());
+        }
+        let text = fs::read_to_string(&file).ok().filter(|t| t.len() <= MAX_SMART && serde_json::from_str::<Value>(t).is_ok_and(|v| v.is_array()));
+        Ok(json!({ "text": text.unwrap_or_else(|| "[]".to_owned()) }))
+    }
+
+    /// Keeps the smart albums (the whole list, as JSON text).
+    pub fn save_smart_albums(&self, text: &str) -> Res<Value> {
+        if text.len() > MAX_SMART {
+            return Err("those smart albums are too long to keep".into());
+        }
+        if !serde_json::from_str::<Value>(text).is_ok_and(|v| v.is_array()) {
+            return Err("those are not smart albums".into());
+        }
+        fs::create_dir_all(&self.root).map_err(|e| e.to_string())?;
+        let file = self.root.join(SMART);
+        if fs::symlink_metadata(&file).is_ok_and(|m| m.file_type().is_symlink()) {
+            return Err("the smart albums file is a link, which Photo does not follow".into());
+        }
+        let temp = self.root.join(format!("{SMART}.mobius-tmp"));
+        fs::write(&temp, text).map_err(|e| e.to_string())?;
+        fs::rename(&temp, &file).map_err(|e| {
+            let _ = fs::remove_file(&temp);
+            e.to_string()
+        })?;
+        Ok(json!({ "saved": true }))
+    }
+
     /// Takes one of the person's filters away, by its file's name.
     pub fn remove_preset(&self, file: &str) -> Res<Value> {
         if file != file_name_for(file) || !file.ends_with(".json") || file.starts_with('.') {
@@ -992,6 +1063,23 @@ impl Photos {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_paint_edit_is_kept_beside_its_photo_and_saved_over_after() {
+        let dir = tempfile::tempdir().unwrap();
+        let photos = Photos::new(dir.path());
+        photos.create_album("Trip").unwrap();
+        let png = base64_encode(b"\x89PNG\r\n\x1a\none");
+        let first = photos.save_paint_edit("Trip/beach.jpg", None, &png).unwrap();
+        assert_eq!(first["path"], "Trip/beach-edit.png");
+        let again = photos.save_paint_edit("Trip/beach.jpg", Some("Trip/beach-edit.png"), &base64_encode(b"\x89PNG\r\n\x1a\ntwo")).unwrap();
+        assert_eq!(again["path"], "Trip/beach-edit.png");
+        assert_eq!(fs::read(dir.path().join("photos/Trip/beach-edit.png")).unwrap(), b"\x89PNG\r\n\x1a\ntwo");
+        // Never over a photo of another album, or a photo it didn't make.
+        let other = photos.save_paint_edit("Trip/beach.jpg", Some("Else/x.png"), &png).unwrap();
+        assert_eq!(other["path"], "Trip/beach-edit 2.png");
+        assert!(photos.save_paint_edit("../x.jpg", None, &png).is_err());
+    }
 
     #[test]
     fn an_adjustment_can_set_texture_and_clarity() {
@@ -1144,6 +1232,11 @@ mod tests {
         let snap = r#"{"version":1,"adjustments":[],"snapshots":[{"name":"Before","at":1,"look":{"version":1,"adjustments":[]}}]}"#;
         let out: Value = serde_json::from_str(&with_adjustment(Some(snap), &json!({ "name": "Warm" })).unwrap()).unwrap();
         assert_eq!(out["snapshots"][0]["name"], "Before", "snapshots stay");
+        let lensed = r#"{"version":1,"adjustments":[],"lens":{"distortion":20,"vignette":0,"midpoint":50,"vertical":0,"horizontal":0}}"#;
+        assert!(marks_of(Some(lensed)).0, "lens corrections are edits");
+        assert!(!marks_of(Some(r#"{"version":1,"adjustments":[],"lens":{"midpoint":80}}"#)).0);
+        let out: Value = serde_json::from_str(&with_adjustment(Some(lensed), &json!({ "name": "Warm" })).unwrap()).unwrap();
+        assert_eq!(out["lens"]["distortion"], 20, "lens corrections stay");
 
         let dir = tempfile::tempdir().unwrap();
         let photos = Photos::new(dir.path());
@@ -1340,5 +1433,43 @@ mod tests {
         // A file named like a copy is not a photo.
         std::fs::write(dir.path().join("photos/Lisbon/odd.png~1"), "x").unwrap();
         assert!(photos.albums().unwrap()[0]["photos"].as_array().unwrap().iter().all(|p| !p["path"].as_str().unwrap().contains("odd")));
+    }
+
+    #[test]
+    fn a_raw_file_is_listed_and_shows_the_jpeg_inside_it_unchanged() {
+        let dir = tempfile::tempdir().unwrap();
+        let photos = Photos::new(dir.path());
+        photos.create_album("Lisbon").unwrap();
+        // A baseline JPEG 64 × 48 inside some "sensor data".
+        let mut jpeg = vec![0xFF, 0xD8, 0xFF, 0xDB, 0x00, 0x43, 0x00];
+        jpeg.extend([1u8; 64]);
+        jpeg.extend([0xFF, 0xC0, 0x00, 0x11, 0x08, 0, 48, 0, 64, 0x03, 1, 0x11, 0, 2, 0x11, 1, 3, 0x11, 1]);
+        jpeg.extend([0xFF, 0xDA, 0x00, 0x0C, 0x03, 1, 0, 2, 0x11, 3, 0x11, 0, 0x3F, 0, 0x12, 0xFF, 0xD9]);
+        let mut raw = b"II*\0 sensor ".to_vec();
+        raw.extend(&jpeg);
+        raw.extend(b" more sensor data");
+        assert_eq!(photos.add("Lisbon", "DSC_0042.NEF", &base64_encode(&raw)).unwrap()["path"], "Lisbon/DSC_0042.NEF");
+        assert_eq!(photos.albums().unwrap()[0]["photos"][0]["name"], "DSC_0042.NEF");
+        let read = photos.read_as("Lisbon/DSC_0042.NEF", true).unwrap();
+        assert_eq!(read["raw"], true);
+        assert_eq!(read["dataUrl"], format!("data:image/jpeg;base64,{}", base64_encode(&jpeg)));
+        assert_eq!(std::fs::read(dir.path().join("photos/Lisbon/DSC_0042.NEF")).unwrap(), raw, "the raw file is never changed");
+        photos.save_edits("Lisbon/DSC_0042.NEF", r#"{"version":1,"adjustments":[]}"#, None).unwrap();
+        assert_eq!(photos.export("Lisbon/DSC_0042.NEF", &base64_encode(b"jpeg"), None).unwrap()["path"], "Lisbon/DSC_0042 edited.jpg");
+        photos.add("Lisbon", "empty.dng", &base64_encode(b"II*\0 nothing to show")).unwrap();
+        assert!(photos.read("Lisbon/empty.dng").is_err());
+    }
+
+    #[test]
+    fn smart_albums_are_kept_in_one_hidden_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let photos = Photos::new(dir.path());
+        assert_eq!(photos.smart_albums().unwrap()["text"], "[]");
+        let text = r#"[{"name":"Best","match":"all","rules":[{"field":"rating","value":"4"}]}]"#;
+        photos.save_smart_albums(text).unwrap();
+        assert_eq!(photos.smart_albums().unwrap()["text"], text);
+        assert!(photos.save_smart_albums("{}").is_err());
+        assert!(photos.save_smart_albums("not json").is_err());
+        assert_eq!(photos.albums().unwrap().as_array().unwrap().len(), 0, "the file is no album");
     }
 }

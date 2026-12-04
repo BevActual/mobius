@@ -389,6 +389,10 @@ pub struct Bridge {
     languages: crate::code_lsp::Languages,
     /// Each Code project's debugging session (code_debug.rs).
     debugger: crate::code_debug::Debugger,
+    /// The person's own language servers and debuggers (code_tools.rs).
+    code_tools: Arc<crate::code_tools::Tools>,
+    /// Snippets (and later colours and themes) from Open VSX extensions (code_extensions.rs).
+    code_extensions: Arc<crate::code_extensions::Extensions>,
     /// The test command of each Code project, which only the person sets.
     code_tests: crate::code_tests::TestCommands,
     /// Code's preview servers: a project's folder on this computer only (code_preview.rs).
@@ -544,6 +548,8 @@ impl Bridge {
             &data_dir,
             Arc::new(SyncHost { data_dir: data_dir.clone(), drives: drives.clone(), contact_accounts: contact_accounts.clone(), turn_history: turn_history.clone(), emit: emit.clone(), changed_outside }),
         );
+        let code_tools = Arc::new(crate::code_tools::Tools::new(data_dir.join("code-tools.json")));
+        let code_extensions = Arc::new(crate::code_extensions::Extensions::new(data_dir.join("code-extensions")));
         let bridge = Bridge {
             mcp_server,
             chatgpt,
@@ -634,8 +640,10 @@ impl Bridge {
             sheets: mobius_workspace::sheets::Sheets::new(data_dir.join("workspace"), data_dir.join("checkpoints")),
             code: mobius_workspace::code::Code::new(data_dir.join("workspace")),
             processes: crate::code_processes::Processes::default(),
-            languages: crate::code_lsp::Languages::new(Arc::clone(&emit)),
-            debugger: crate::code_debug::Debugger::new(Arc::clone(&emit)),
+            languages: crate::code_lsp::Languages::new(Arc::clone(&emit), Arc::clone(&code_tools), Arc::clone(&code_extensions)),
+            debugger: crate::code_debug::Debugger::new(Arc::clone(&emit), Arc::clone(&code_tools)),
+            code_tools,
+            code_extensions,
             code_tests: crate::code_tests::TestCommands::new(data_dir.join("code-tests.json")),
             code_previews: crate::code_preview::Previews::default(),
             tasks: {
@@ -1974,7 +1982,7 @@ impl Bridge {
         wait_for_marks(&self.marking);
         slow("tool", "waiting for the checkpoint before the turn", waited);
         stage.store(1, std::sync::atomic::Ordering::Relaxed);
-        let tool = params.get("tool").and_then(Value::as_str).filter(|t| mobius_mcp::hub::is_mcp_tool(t) || mobius_workspace::files::is_file_tool(t) || mobius_workspace::tasks::is_task_tool(t) || mobius_workspace::contacts::is_contact_tool(t) || mobius_workspace::photos::is_photo_tool(t) || mobius_workspace::design::is_design_tool(t) || mobius_workspace::calendar::is_calendar_tool(t) || mobius_workspace::sheets::is_sheet_tool(t) || crate::mail::store::is_mail_tool(t) || crate::memory::is_memory_tool(t) || crate::schedules::is_schedule_tool(t) || crate::code_tests::is_code_tool(t) || crate::code_preview::is_preview_tool(t) || crate::code_search::is_search_tool(t) || crate::code_git::is_git_tool(t) || mobius_workspace::skills::is_skill_tool(t) || crate::web::is_web_tool(t) || crate::code_processes::is_process_tool(t) || crate::show::is_show_tool(t) || crate::database::is_db_tool(t) || crate::comments::is_comment_tool(t) || crate::images::is_image_tool(t) || mobius_workspace::video::is_video_tool(t) || crate::drives::is_drive_tool(t) || crate::day::is_day_tool(t) || crate::bass::is_bass_tool(t) || crate::messages_tools::is_messages_tool(t) || tool_descriptions().iter().any(|d| d["name"] == *t)).ok_or("unknown tool")?;
+        let tool = params.get("tool").and_then(Value::as_str).filter(|t| mobius_mcp::hub::is_mcp_tool(t) || mobius_workspace::files::is_file_tool(t) || mobius_workspace::tasks::is_task_tool(t) || mobius_workspace::contacts::is_contact_tool(t) || mobius_workspace::photos::is_photo_tool(t) || mobius_workspace::paint_tools::is_paint_tool(t) || mobius_workspace::design::is_design_tool(t) || mobius_workspace::calendar::is_calendar_tool(t) || mobius_workspace::sheets::is_sheet_tool(t) || crate::mail::store::is_mail_tool(t) || crate::memory::is_memory_tool(t) || crate::schedules::is_schedule_tool(t) || crate::code_tests::is_code_tool(t) || crate::code_preview::is_preview_tool(t) || crate::code_search::is_search_tool(t) || crate::code_git::is_git_tool(t) || mobius_workspace::skills::is_skill_tool(t) || crate::web::is_web_tool(t) || crate::code_processes::is_process_tool(t) || crate::show::is_show_tool(t) || crate::database::is_db_tool(t) || crate::comments::is_comment_tool(t) || crate::images::is_image_tool(t) || mobius_workspace::video::is_video_tool(t) || crate::drives::is_drive_tool(t) || crate::day::is_day_tool(t) || crate::bass::is_bass_tool(t) || crate::messages_tools::is_messages_tool(t) || tool_descriptions().iter().any(|d| d["name"] == *t)).ok_or("unknown tool")?;
         let args = params.get("arguments").cloned().unwrap_or(Value::Null);
         if mobius_mcp::hub::is_mcp_tool(tool) {
             return self.mcp.run(tool, &args).map(Value::String);
@@ -2098,6 +2106,14 @@ impl Bridge {
                 (self.emit)("mobius:photos-changed", json!({ "path": null, "by": "assistant" }));
             }
             return result;
+        }
+        if mobius_workspace::paint_tools::is_paint_tool(tool) {
+            let ran = mobius_workspace::paint_tools::run(&self.paint, tool, &args)?;
+            if let Some(name) = ran.changed {
+                // Paint reads the picture again and shows the new layers dashed.
+                (self.emit)("mobius:paint-changed", json!({ "name": name, "token": ran.token, "by": "assistant" }));
+            }
+            return Ok(Value::String(ran.said));
         }
         if mobius_workspace::design::is_design_tool(tool) {
             let result = mobius_workspace::design::Designs::new(self.data_dir.join("workspace")).run(tool, &args).map(Value::String);
@@ -2774,7 +2790,7 @@ impl Bridge {
     }
 
     fn register_tools(&self) {
-        for tool in tool_descriptions().into_iter().chain(mobius_workspace::files::tool_descriptions()).chain(mobius_workspace::tasks::tool_descriptions()).chain(mobius_workspace::contacts::tool_descriptions()).chain(mobius_workspace::photos::tool_descriptions()).chain(mobius_workspace::design::tool_descriptions()).chain(mobius_workspace::calendar::tool_descriptions()).chain(mobius_workspace::sheets::tool_descriptions()).chain(crate::mail::store::tool_descriptions()).chain(crate::memory::tool_descriptions()).chain(crate::schedules::tool_descriptions()).chain(crate::code_tests::tool_descriptions()).chain(crate::code_preview::tool_descriptions()).chain(crate::code_search::tool_descriptions()).chain(crate::code_git::tool_descriptions()).chain(mobius_workspace::skills::tool_descriptions()).chain(crate::web::tool_descriptions()).chain(crate::code_processes::tool_descriptions()).chain(crate::show::tool_descriptions()).chain(crate::database::tool_descriptions()).chain(crate::comments::tool_descriptions()).chain(crate::images::tool_descriptions()).chain(mobius_workspace::video::tool_descriptions()).chain(crate::drives::tool_descriptions()).chain(crate::day::tool_descriptions()).chain(crate::bass::tool_descriptions()).chain(crate::messages_tools::tool_descriptions()) {
+        for tool in tool_descriptions().into_iter().chain(mobius_workspace::files::tool_descriptions()).chain(mobius_workspace::tasks::tool_descriptions()).chain(mobius_workspace::contacts::tool_descriptions()).chain(mobius_workspace::photos::tool_descriptions()).chain(mobius_workspace::paint_tools::tool_descriptions()).chain(mobius_workspace::design::tool_descriptions()).chain(mobius_workspace::calendar::tool_descriptions()).chain(mobius_workspace::sheets::tool_descriptions()).chain(crate::mail::store::tool_descriptions()).chain(crate::memory::tool_descriptions()).chain(crate::schedules::tool_descriptions()).chain(crate::code_tests::tool_descriptions()).chain(crate::code_preview::tool_descriptions()).chain(crate::code_search::tool_descriptions()).chain(crate::code_git::tool_descriptions()).chain(mobius_workspace::skills::tool_descriptions()).chain(crate::web::tool_descriptions()).chain(crate::code_processes::tool_descriptions()).chain(crate::show::tool_descriptions()).chain(crate::database::tool_descriptions()).chain(crate::comments::tool_descriptions()).chain(crate::images::tool_descriptions()).chain(mobius_workspace::video::tool_descriptions()).chain(crate::drives::tool_descriptions()).chain(crate::day::tool_descriptions()).chain(crate::bass::tool_descriptions()).chain(crate::messages_tools::tool_descriptions()) {
             let _ = self.core.call("tools.register_external", tool, Duration::from_secs(5));
         }
         self.mcp.begin(self.data_dir.join("mcp.json"), self.core.clone());
@@ -4065,6 +4081,13 @@ impl Bridge {
                 }
                 _ => Err("a name and a picture are needed".to_owned()),
             },
+            // Edit in Paint: the picture flattened, kept beside the photo it came from (over the one saved before).
+            "saveBack" => match (text(0), text(2)) {
+                (Some(source), Some(data)) => self.photos.save_paint_edit(source, text(1), data).inspect(|v| {
+                    (self.emit)("mobius:photos-changed", json!({ "path": v.get("path"), "by": "person" }));
+                }),
+                _ => Err("a photo and a picture are needed".to_owned()),
+            },
             _ => return json!({ "ok": false, "message": "unknown" }),
         };
         match result {
@@ -4080,7 +4103,8 @@ impl Bridge {
         let result = match method {
             "albums" => p.albums(),
             "createAlbum" => text(0).ok_or_else(|| "a name is needed".to_owned()).and_then(|n| p.create_album(n)),
-            "read" => text(0).ok_or_else(|| "a photo is needed".to_owned()).and_then(|f| p.read(f)),
+            // A thumbnail asks for `small`: a raw file then shows its embedded JPEG, which is quick.
+            "read" => text(0).ok_or_else(|| "a photo is needed".to_owned()).and_then(|f| p.read_as(f, args.get(1).and_then(Value::as_bool).unwrap_or(false))),
             "saveEdits" => match (text(0), text(1), args.get(2).unwrap_or(&Value::Null)) {
                 (Some(f), Some(t), base @ (Value::Null | Value::Number(_))) => p.save_edits(f, t, base.as_u64()),
                 _ => Err("those edits cannot be saved".to_owned()),
@@ -4118,6 +4142,8 @@ impl Bridge {
                 _ => Err("a picture and its size are needed".to_owned()),
             },
             "presets" => p.presets().map(|list| json!({ "ok": true, "presets": list })),
+            "smartAlbums" => p.smart_albums(),
+            "saveSmartAlbums" => text(0).ok_or_else(|| "the smart albums are needed".to_owned()).and_then(|t| p.save_smart_albums(t)),
             "savePreset" => text(0).ok_or_else(|| "a filter is needed".to_owned()).and_then(|t| p.save_preset(t)),
             "removePreset" => text(0).ok_or_else(|| "a filter is needed".to_owned()).and_then(|f| p.remove_preset(f)),
             "export" => match (text(0), text(1)) {
@@ -4273,6 +4299,29 @@ impl Bridge {
             },
             "debugEvaluate" => match (text(0), text(1)) {
                 (Some(p), Some(expression)) => Ok(self.debugger.evaluate(p, expression, args.get(2).and_then(Value::as_i64))),
+                _ => Err(need()),
+            },
+            // The person's own language servers and debuggers (code_tools.rs), and the built-in ones as found here.
+            "tools" => {
+                let dir = text(0).and_then(|p| code.project_dir(p).ok()).map_or_else(|| self.data_dir.join("workspace"), |d| d);
+                let mut overview = crate::code_tools::overview(&dir, &self.code_tools);
+                overview["extensions"] = self.code_extensions.overview();
+                Ok(overview)
+            }
+            // Extensions from Open VSX: found, installed (only their snippets and file endings are taken), removed.
+            "extSearch" => text(0).ok_or_else(need).and_then(|q| self.code_extensions.search(q)),
+            "extInstall" => text(0).ok_or_else(need).and_then(|id| self.code_extensions.install(id)).map(|e| json!({ "ok": true, "id": e.id, "name": e.name })),
+            "grammar" => text(0).ok_or_else(need).map(|file| self.code_extensions.grammar_for(file)),
+            "extRemove" => text(0).ok_or_else(need).and_then(|id| self.code_extensions.remove(id)).map(|()| json!({ "ok": true })),
+            "addTool" => args.first().ok_or_else(need).and_then(|t| self.code_tools.add(t)).map(|tool| {
+                self.languages.tools_changed();
+                json!({ "ok": true, "tool": tool })
+            }),
+            "removeTool" => match (text(0), text(1)) {
+                (Some(kind), Some(name)) => self.code_tools.remove(kind, name).map(|()| {
+                    self.languages.tools_changed();
+                    json!({ "ok": true })
+                }),
                 _ => Err(need()),
             },
             "debugState" => text(0).ok_or_else(need).map(|p| self.debugger.state(p)),

@@ -1,9 +1,13 @@
 import { expect, test } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
 import path from 'node:path';
+import zlib from 'node:zlib';
+import { writePsdBuffer } from 'ag-psd';
 import { launch, resizeWindow, startFixture, type Fixture, type Launched, removeTestData } from './harness';
-import { startModel, type ModelFixture } from './model-fixture';
+import { callsTool, says, startModel, type ModelFixture, type ModelReply } from './model-fixture';
 
 let fixture: Fixture;
 let model: ModelFixture | undefined;
@@ -32,9 +36,23 @@ const entries = (file: string) => [...fs.readFileSync(file).toString('latin1').m
   return buf.subarray(at + 46, at + 46 + len).toString('utf8');
 });
 
-async function start(): Promise<void> {
-  model = await startModel([]);
-  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+/** One file inside an OpenRaster zip, as text. */
+const entryText = (file: string, name: string) => {
+  const buf = fs.readFileSync(file);
+  for (let at = buf.indexOf('PK\x01\x02', 0, 'latin1'); at >= 0; at = buf.indexOf('PK\x01\x02', at + 4, 'latin1')) {
+    const len = buf.readUInt16LE(at + 28);
+    if (buf.subarray(at + 46, at + 46 + len).toString('utf8') !== name) continue;
+    const method = buf.readUInt16LE(at + 10), size = buf.readUInt32LE(at + 20), local = buf.readUInt32LE(at + 42);
+    const start = local + 30 + buf.readUInt16LE(local + 26) + buf.readUInt16LE(local + 28);
+    const data = buf.subarray(start, start + size);
+    return (method === 8 ? zlib.inflateRawSync(data) : data).toString('utf8');
+  }
+  return '';
+};
+
+async function start(replies: ModelReply[] = [], env: Record<string, string> = {}): Promise<void> {
+  model = await startModel(replies);
+  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model', ...env } });
   await resizeWindow(mobius.app, 1440, 900);
   await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
   await shell().keyboard.press('Control+k');
@@ -60,11 +78,13 @@ test('a new picture is painted on in layers, kept as OpenRaster, undone and expo
   await expect(layers.getByRole('option', { name: /Layer 1/ })).toHaveAttribute('aria-selected', 'true');
 
   // A stroke across the middle in red.
-  await shell().getByRole('textbox', { name: 'Colour' }).or(shell().locator('input[type="color"]')).first().evaluate((el: HTMLInputElement) => {
-    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
-    set.call(el, '#e01010');
-    el.dispatchEvent(new Event('input', { bubbles: true }));
-  });
+  // The colour picker: a hex typed in, then a recent colour remembered once painted with.
+  await shell().getByRole('button', { name: 'Colour', exact: true }).click();
+  const hex = shell().getByRole('textbox', { name: 'Hex' });
+  await hex.fill('#e01010');
+  await hex.press('Enter');
+  await shell().keyboard.press('Escape');
+  await expect(shell().getByRole('textbox', { name: 'Hex' })).toBeHidden();
   const screen = shell().getByRole('img', { name: 'Boats, 400 × 300' });
   const box = (await screen.boundingBox())!;
   const middle = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
@@ -83,6 +103,15 @@ test('a new picture is painted on in layers, kept as OpenRaster, undone and expo
   const was = fs.statSync(file).mtimeMs;
   await expect.poll(() => fs.statSync(file).mtimeMs, { timeout: 8000 }).toBeGreaterThan(was);
   await expect(shell().getByText('Saved', { exact: true })).toBeVisible();
+  await shell().getByRole('button', { name: 'Colour', exact: true }).click();
+  await expect(shell().getByRole('group', { name: 'Recent colours' }).getByRole('button', { name: '#e01010' })).toBeVisible();
+  await shell().keyboard.press('Escape');
+
+  // Brush presets: the picker names the brush; choosing Chalk keeps it.
+  await shell().getByRole('button', { name: 'Brush: Round' }).click();
+  await shell().getByRole('radio', { name: /Chalk/ }).click();
+  await shell().keyboard.press('Escape');
+  await expect(shell().getByRole('button', { name: 'Brush: Chalk' })).toBeVisible();
 
   // Undo takes the stroke away; Redo puts it back.
   await shell().keyboard.press('Control+z');
@@ -104,4 +133,847 @@ test('a new picture is painted on in layers, kept as OpenRaster, undone and expo
   const exported = path.join(userData, 'workspace', 'photos', 'Paint', 'Boats.png');
   await expect.poll(() => fs.existsSync(exported)).toBe(true);
   expect(fs.readFileSync(exported).subarray(1, 4).toString()).toBe('PNG');
+});
+
+test('a selection keeps paint inside it, and moves, turns and transforms with the pixels', async () => {
+  await start();
+  await shell().getByRole('button', { name: 'New picture' }).first().click();
+  const sheet = shell().getByRole('dialog', { name: 'New picture' });
+  await sheet.getByRole('textbox', { name: 'Name' }).fill('Shapes');
+  await sheet.getByRole('textbox', { name: 'Width' }).fill('400');
+  await sheet.getByRole('textbox', { name: 'Height' }).fill('300');
+  await sheet.getByRole('button', { name: 'Create' }).click();
+  const screen = shell().getByRole('img', { name: 'Shapes, 400 × 300' });
+  await expect(screen).toBeVisible();
+  const box = (await screen.boundingBox())!;
+  const cx = box.x + box.width / 2, cy = box.y + box.height / 2;
+  const at = (dx: number, dy: number) => screen.evaluate((c: HTMLCanvasElement, p: { x: number; y: number }) => {
+    const r = c.getBoundingClientRect();
+    const s = c.width / r.width;
+    const [red, green] = c.getContext('2d')!.getImageData(Math.round((p.x - r.left) * s), Math.round((p.y - r.top) * s), 1, 1).data;
+    const blue = c.getContext('2d')!.getImageData(Math.round((p.x - r.left) * s), Math.round((p.y - r.top) * s), 1, 1).data[2]!;
+    return red! > 200 && green! < 60 && blue < 60 ? 'red' : red! < 60 && blue > 200 ? 'blue' : red! > 240 && green! > 240 ? 'white' : `${red},${green},${blue}`;
+  }, { x: cx + dx, y: cy + dy });
+  const drag = async (from: [number, number], to: [number, number]) => {
+    await shell().mouse.move(cx + from[0], cy + from[1]);
+    await shell().mouse.down();
+    for (let i = 1; i <= 8; i++) await shell().mouse.move(cx + from[0] + ((to[0] - from[0]) * i) / 8, cy + from[1] + ((to[1] - from[1]) * i) / 8);
+    await shell().mouse.up();
+  };
+  await shell().getByRole('button', { name: 'Colour', exact: true }).click();
+  await shell().getByRole('textbox', { name: 'Hex' }).fill('#e01010');
+  await shell().getByRole('textbox', { name: 'Hex' }).press('Enter');
+  await shell().keyboard.press('Escape');
+
+  // A rectangle selected, then filled: only inside it turns red.
+  await shell().getByRole('radio', { name: 'Select' }).click();
+  await expect(shell().getByRole('radiogroup', { name: 'Selection shape' })).toBeVisible();
+  await drag([-60, -60], [0, 60]);
+  await expect(shell().getByText(/^Selection \d+ × \d+$/)).toBeVisible();
+  await shell().keyboard.press('Alt+Backspace');
+  await expect.poll(() => at(-30, 0)).toBe('red');
+  expect(await at(30, 0)).toBe('white');
+
+  // Inverted, a blue stroke from outside into the block paints only outside it.
+  await shell().keyboard.press('Control+Shift+i');
+  await shell().getByRole('button', { name: 'Colour', exact: true }).click();
+  await shell().getByRole('textbox', { name: 'Hex' }).fill('#1010e0');
+  await shell().getByRole('textbox', { name: 'Hex' }).press('Enter');
+  await shell().keyboard.press('Escape');
+  await shell().getByRole('radio', { name: 'Brush', exact: true }).click();
+  await drag([-90, 40], [-30, 40]);
+  await expect.poll(() => at(-85, 40)).toBe('blue');
+  expect(await at(-35, 40)).toBe('red');
+  await shell().keyboard.press('Control+d');
+  await expect(shell().getByText(/^Selection \d+ × \d+$/)).toBeHidden();
+  await shell().keyboard.press('Control+z');
+  await expect.poll(() => at(-85, 40)).toBe('white');
+  expect(await at(-35, 40)).toBe('red');
+
+  // The magic wand picks the red block.
+  await shell().getByRole('radio', { name: 'Magic wand' }).click();
+  await shell().mouse.click(cx - 30, cy);
+  await expect(shell().getByText(/^Selection \d+ × \d+$/)).toBeVisible();
+  await shell().keyboard.press('Control+d');
+
+  // Move: the layer's pixels dragged right; undo puts them back.
+  await shell().getByRole('radio', { name: 'Move' }).click();
+  await drag([-30, 0], [70, 0]);
+  await expect.poll(() => at(70, 0)).toBe('red');
+  expect(await at(-30, 0)).toBe('white');
+  await shell().keyboard.press('Control+z');
+  await expect.poll(() => at(-30, 0)).toBe('red');
+
+  // Free transform shows its bar; Escape lets it go unchanged.
+  await shell().keyboard.press('Control+t');
+  const bar = shell().getByRole('toolbar', { name: 'Transform' });
+  await expect(bar).toContainText('0°');
+  await shell().keyboard.press('Escape');
+  await expect(bar).toBeHidden();
+
+  // A quarter turn from the Paint menu: the tall block lies down.
+  expect(await at(-80, 0)).toBe('white');
+  await shell().getByRole('menuitem', { name: 'Paint' }).click();
+  await shell().getByRole('menuitem', { name: 'Rotate 90° clockwise' }).click();
+  await expect.poll(() => at(-80, 0)).toBe('red');
+  expect(await at(-30, -50)).toBe('white');
+});
+
+test('a layer mask hides part of a layer and is kept; the canvas grows, shrinks and crops', async () => {
+  await start();
+  await shell().getByRole('button', { name: 'New picture' }).first().click();
+  const sheet = shell().getByRole('dialog', { name: 'New picture' });
+  await sheet.getByRole('textbox', { name: 'Name' }).fill('Masked');
+  await sheet.getByRole('textbox', { name: 'Width' }).fill('400');
+  await sheet.getByRole('textbox', { name: 'Height' }).fill('300');
+  await sheet.getByRole('button', { name: 'Create' }).click();
+  const file = path.join(paintDir(), 'Masked.ora');
+  await expect.poll(() => fs.existsSync(file)).toBe(true);
+  const screen = shell().getByRole('img', { name: /^Masked, / });
+  await expect(screen).toHaveAccessibleName('Masked, 400 × 300');
+  const box = (await screen.boundingBox())!;
+  const cx = box.x + box.width / 2, cy = box.y + box.height / 2;
+  const at = (dx: number, dy: number) => screen.evaluate((c: HTMLCanvasElement, p: { x: number; y: number }) => {
+    const r = c.getBoundingClientRect();
+    const s = c.width / r.width;
+    const [red, green] = c.getContext('2d')!.getImageData(Math.round((p.x - r.left) * s), Math.round((p.y - r.top) * s), 1, 1).data;
+    return red! > 200 && green! < 60 ? 'red' : red! > 240 && green! > 240 ? 'white' : `${red},${green}`;
+  }, { x: cx + dx, y: cy + dy });
+  await shell().getByRole('button', { name: 'Colour', exact: true }).click();
+  await shell().getByRole('textbox', { name: 'Hex' }).fill('#e01010');
+  await shell().getByRole('textbox', { name: 'Hex' }).press('Enter');
+  await shell().keyboard.press('Escape');
+  await expect(shell().getByRole('textbox', { name: 'Hex' })).toBeHidden();
+  // Nothing selected: Fill fills the whole layer.
+  await shell().keyboard.press('Alt+Backspace');
+  await expect.poll(() => at(-30, 0)).toBe('red');
+
+  // A mask: clearing a selection on it hides the layer there, and turning it off shows it all again.
+  const layers = shell().getByRole('listbox', { name: 'Layers' });
+  await shell().getByRole('button', { name: 'Add mask' }).click();
+  await expect(layers.getByRole('button', { name: "Paint on Layer 1's mask" })).toHaveAttribute('aria-pressed', 'true');
+  await expect(shell().getByText("Painting on Layer 1's mask")).toBeVisible();
+  await shell().getByRole('radio', { name: 'Select' }).click();
+  await shell().mouse.move(cx - 80, cy - 60);
+  await shell().mouse.down();
+  await shell().mouse.move(cx - 40, cy, { steps: 4 });
+  await shell().mouse.move(cx, cy + 60, { steps: 4 });
+  await shell().mouse.up();
+  await shell().keyboard.press('Delete');
+  await expect.poll(() => at(-30, 0)).toBe('white');
+  expect(await at(30, 0)).toBe('red');
+  await layers.getByRole('option', { name: /Layer 1/ }).click({ button: 'right' });
+  await shell().getByRole('menuitem', { name: 'Turn mask off' }).click();
+  await expect.poll(() => at(-30, 0)).toBe('red');
+  await layers.getByRole('option', { name: /Layer 1/ }).click({ button: 'right' });
+  await shell().getByRole('menuitem', { name: 'Turn mask on' }).click();
+  await expect.poll(() => at(-30, 0)).toBe('white');
+  // Kept in the file beside the layer.
+  await expect.poll(() => entries(file), { timeout: 8000 }).toContain('data/mask0.png');
+
+  // Crop to the selection, then undo; Canvas size makes more room.
+  await shell().getByRole('menuitem', { name: 'Paint' }).click();
+  await shell().getByRole('menuitem', { name: 'Crop to selection' }).click();
+  await expect(screen).toHaveAccessibleName(/^Masked, (79|80|81) × (119|120|121|122)$/);
+  await shell().keyboard.press('Control+z');
+  await expect(screen).toHaveAccessibleName('Masked, 400 × 300');
+  await shell().getByRole('menuitem', { name: 'Paint' }).click();
+  await shell().getByRole('menuitem', { name: 'Canvas size…' }).click();
+  const size = shell().getByRole('dialog', { name: 'Canvas size' });
+  await size.getByRole('textbox', { name: 'Width' }).fill('600');
+  await size.getByRole('radio', { name: 'Left', exact: true }).click();
+  await size.getByRole('button', { name: 'Change size' }).click();
+  await expect(screen).toHaveAccessibleName('Masked, 600 × 300');
+  // Kept at its new size: the Pictures list reads it from the file.
+  await expect(shell().getByRole('button', { name: 'Masked 600 × 300' })).toBeVisible({ timeout: 8000 });
+});
+
+test('text is typed on the picture as a text layer, edited and moved as words; the clone stamp copies', async () => {
+  await start();
+  await shell().getByRole('button', { name: 'New picture' }).first().click();
+  const sheet = shell().getByRole('dialog', { name: 'New picture' });
+  await sheet.getByRole('textbox', { name: 'Name' }).fill('Poster');
+  await sheet.getByRole('textbox', { name: 'Width' }).fill('400');
+  await sheet.getByRole('textbox', { name: 'Height' }).fill('300');
+  await sheet.getByRole('button', { name: 'Create' }).click();
+  const screen = shell().getByRole('img', { name: 'Poster, 400 × 300' });
+  await expect(screen).toBeVisible();
+  const box = (await screen.boundingBox())!;
+  const cx = box.x + box.width / 2, cy = box.y + box.height / 2;
+  const at = (dx: number, dy: number) => screen.evaluate((c: HTMLCanvasElement, p: { x: number; y: number }) => {
+    const r = c.getBoundingClientRect();
+    const s = c.width / r.width;
+    const [red, green] = c.getContext('2d')!.getImageData(Math.round((p.x - r.left) * s), Math.round((p.y - r.top) * s), 1, 1).data;
+    return red! > 200 && green! < 60 ? 'red' : red! > 240 && green! > 240 ? 'white' : 'other';
+  }, { x: cx + dx, y: cy + dy });
+  const layers = shell().getByRole('listbox', { name: 'Layers' });
+
+  // Text: typed where clicked, kept as a layer named by its words.
+  await shell().getByRole('radio', { name: 'Text' }).click();
+  await shell().mouse.click(cx - 100, cy - 80);
+  const words = shell().getByRole('textbox', { name: 'Text', exact: true });
+  await expect(words).toBeFocused();
+  await shell().keyboard.type('Hello');
+  await words.press('Escape');
+  await expect(words).toBeHidden();
+  await expect(layers.getByRole('option', { name: /Hello/ })).toContainText('Text');
+  // …and drawn on the picture once kept (not drawn over by a frame that still had the old layers).
+  const inked = () => screen.evaluate((c: HTMLCanvasElement, p: { x: number; y: number }) => {
+    const r = c.getBoundingClientRect();
+    const s = c.width / r.width;
+    const d = c.getContext('2d')!.getImageData(Math.round((p.x - r.left) * s), Math.round((p.y - r.top) * s), Math.round(60 * s), Math.round(30 * s)).data;
+    let n = 0;
+    for (let i = 0; i < d.length; i += 4) if (d[i]! < 120) n++;
+    return n;
+  }, { x: cx - 100, y: cy - 80 });
+  await shell().waitForTimeout(300);
+  expect(await inked()).toBeGreaterThan(10);
+  // Clicking the words again edits them.
+  await shell().mouse.click(cx - 90, cy - 80);
+  await expect(words).toHaveValue('Hello');
+  await words.fill('Hello there');
+  await words.press('Control+Enter');
+  await expect(layers.getByRole('option', { name: /Hello/ })).toBeVisible();
+  await expect.poll(() => entries(path.join(paintDir(), 'Poster.ora')), { timeout: 8000 }).toContain('data/layer0.png');
+  // Painting on a text layer says how to.
+  await shell().getByRole('radio', { name: 'Brush', exact: true }).click();
+  await shell().mouse.click(cx, cy);
+  await expect(shell().getByText(/is text: edit it with the Text tool/)).toBeVisible();
+  // Moved with the Move tool, it stays text.
+  await shell().getByRole('radio', { name: 'Move' }).click();
+  await shell().mouse.move(cx - 90, cy - 80);
+  await shell().mouse.down();
+  await shell().mouse.move(cx - 40, cy - 40, { steps: 5 });
+  await shell().mouse.up();
+  await expect(layers.getByRole('option', { name: /Hello/ })).toContainText('Text');
+  await shell().keyboard.press('Control+z');
+
+  // Clone stamp: Alt-click a red block, then paint a copy of it on white.
+  await layers.getByRole('option', { name: /Layer 1/ }).click();
+  await shell().getByRole('button', { name: 'Colour', exact: true }).click();
+  await shell().getByRole('textbox', { name: 'Hex' }).fill('#e01010');
+  await shell().getByRole('textbox', { name: 'Hex' }).press('Enter');
+  await shell().keyboard.press('Escape');
+  await expect(shell().getByRole('textbox', { name: 'Hex' })).toBeHidden();
+  await shell().getByRole('radio', { name: 'Select' }).click();
+  await shell().mouse.move(cx - 120, cy + 20); await shell().mouse.down(); await shell().mouse.move(cx - 60, cy + 80, { steps: 4 }); await shell().mouse.up();
+  await shell().keyboard.press('Alt+Backspace');
+  await shell().keyboard.press('Control+d');
+  await expect.poll(() => at(-90, 50)).toBe('red');
+  expect(await at(60, 50)).toBe('white');
+  await shell().getByRole('radio', { name: 'Clone stamp' }).click();
+  await shell().getByRole('radio', { name: 'Clone stamp' }).click();
+  await shell().mouse.click(cx + 60, cy + 50);
+  await expect(shell().getByText('Alt-click where to copy from first.')).toBeVisible();
+  await shell().keyboard.down('Alt');
+  await shell().mouse.click(cx - 95, cy + 50);
+  await shell().keyboard.up('Alt');
+  await shell().mouse.move(cx + 55, cy + 50); await shell().mouse.down(); await shell().mouse.move(cx + 65, cy + 50, { steps: 4 }); await shell().mouse.up();
+  await expect.poll(() => at(60, 50)).toBe('red');
+
+  // Healing brush: painted over, the copy is filled again from the white around it.
+  await shell().getByRole('radio', { name: 'Healing brush' }).click();
+  await shell().mouse.move(cx + 50, cy + 50); await shell().mouse.down(); await shell().mouse.move(cx + 70, cy + 50, { steps: 6 }); await shell().mouse.up();
+  await expect.poll(() => at(60, 50)).toBe('white');
+  expect(await at(-90, 50)).toBe('red');
+});
+
+test('an adjustment layer changes the layers below, only where its mask lets it; a clipped layer shows only on the one below', async () => {
+  await start();
+  await shell().getByRole('button', { name: 'New picture' }).first().click();
+  const sheet = shell().getByRole('dialog', { name: 'New picture' });
+  await sheet.getByRole('textbox', { name: 'Name' }).fill('Tone');
+  await sheet.getByRole('textbox', { name: 'Width' }).fill('400');
+  await sheet.getByRole('textbox', { name: 'Height' }).fill('300');
+  await sheet.getByRole('button', { name: 'Create' }).click();
+  const screen = shell().getByRole('img', { name: 'Tone, 400 × 300' });
+  await expect(screen).toBeVisible();
+  const box = (await screen.boundingBox())!;
+  const cx = box.x + box.width / 2, cy = box.y + box.height / 2;
+  const rgb = (dx: number, dy: number) => screen.evaluate((c: HTMLCanvasElement, p: { x: number; y: number }) => {
+    const r = c.getBoundingClientRect();
+    const s = c.width / r.width;
+    const [red, green, blue] = c.getContext('2d')!.getImageData(Math.round((p.x - r.left) * s), Math.round((p.y - r.top) * s), 1, 1).data;
+    return red! > 230 && green! > 230 && blue! > 230 ? 'white' : blue! > 180 && red! < 80 ? 'blue' : red! > 180 && green! < 80 ? 'red'
+      : Math.max(red!, green!, blue!) - Math.min(red!, green!, blue!) < 12 ? 'grey' : `${red},${green},${blue}`;
+  }, { x: cx + dx, y: cy + dy });
+  const layers = shell().getByRole('listbox', { name: 'Layers' });
+  const colour = async (hex: string) => {
+    await shell().getByRole('button', { name: 'Colour', exact: true }).click();
+    await shell().getByRole('textbox', { name: 'Hex' }).fill(hex);
+    await shell().getByRole('textbox', { name: 'Hex' }).press('Enter');
+    await shell().keyboard.press('Escape');
+    await expect(shell().getByRole('textbox', { name: 'Hex' })).toBeHidden();
+  };
+
+  // A red block on its own layer, then a blue layer over everything.
+  await colour('#e01010');
+  await shell().getByRole('button', { name: 'New layer' }).click();
+  await shell().getByRole('radio', { name: 'Select' }).click();
+  await shell().mouse.move(cx - 120, cy + 20); await shell().mouse.down(); await shell().mouse.move(cx - 60, cy + 80, { steps: 4 }); await shell().mouse.up();
+  await shell().keyboard.press('Alt+Backspace');
+  await shell().keyboard.press('Control+d');
+  await expect.poll(() => rgb(-90, 50)).toBe('red');
+  await colour('#1030e0');
+  await shell().getByRole('button', { name: 'New layer' }).click();
+  await shell().keyboard.press('Control+a');
+  await shell().keyboard.press('Alt+Backspace');
+  await shell().keyboard.press('Control+d');
+  await expect.poll(() => rgb(60, 50)).toBe('blue');
+
+  // Clipped to the block's layer, the blue shows only where the block is.
+  await shell().keyboard.press('Control+Alt+g');
+  await expect(layers.getByRole('option', { name: /Layer 3/ }).getByTitle('Clipped to the layer below')).toBeVisible();
+  await expect.poll(() => rgb(60, 50)).toBe('white');
+  expect(await rgb(-90, 50)).toBe('blue');
+
+  // An adjustment layer takes the colour out of everything below it.
+  await shell().getByRole('button', { name: 'New adjustment layer' }).click();
+  await expect(layers.getByRole('option', { name: /Adjustment 1/ })).toBeVisible();
+  const saturation = shell().getByRole('group', { name: 'Adjustment' }).getByRole('slider', { name: 'Saturation' });
+  await saturation.focus();
+  await saturation.press('Home');
+  await expect.poll(() => rgb(-90, 50)).toBe('grey');
+  expect(await rgb(60, 50)).toBe('white');
+  // Painting on it paints its mask: there, the colour is back.
+  await shell().getByRole('radio', { name: 'Brush', exact: true }).click();
+  await shell().mouse.move(cx - 100, cy + 50); await shell().mouse.down(); await shell().mouse.move(cx - 80, cy + 50, { steps: 4 }); await shell().mouse.up();
+  await expect.poll(() => rgb(-90, 50)).toBe('blue');
+  expect(await rgb(-70, 30)).toBe('grey');
+  await shell().keyboard.press('Control+z');
+  await expect.poll(() => rgb(-90, 50)).toBe('grey');
+  await expect.poll(() => entries(path.join(paintDir(), 'Tone.ora')), { timeout: 8000 }).toContain('data/mask0.png');
+});
+
+test('Mobius adds layers to the open picture, dashed until kept or discarded, and reads what it is made of', async () => {
+  const flats = { picture: 'Field', layers: [
+    { name: 'Sky', shapes: [{ shape: 'rect', x: 0, y: 0, w: 400, h: 150, color: '#3060d0' }] },
+    { name: 'Title', text: { text: 'Field', x: 20, y: 200, size: 40, color: '#e01010' } },
+  ] };
+  await start([callsTool('paint-add_layers', flats), says(['Blocked in the sky, with a title.']), callsTool('paint-add_layers', flats), says(['Here it is again.'])]);
+  await shell().evaluate(() => window.mobius.preferences.set({ approvalMode: 'off' }));
+  await shell().getByRole('button', { name: 'New picture' }).first().click();
+  const sheet = shell().getByRole('dialog', { name: 'New picture' });
+  await sheet.getByRole('textbox', { name: 'Name' }).fill('Field');
+  await sheet.getByRole('textbox', { name: 'Width' }).fill('400');
+  await sheet.getByRole('textbox', { name: 'Height' }).fill('300');
+  await sheet.getByRole('button', { name: 'Create' }).click();
+  const screen = shell().getByRole('img', { name: 'Field, 400 × 300' });
+  await expect(screen).toBeVisible();
+  const file = path.join(paintDir(), 'Field.ora');
+  await expect.poll(() => fs.existsSync(file)).toBe(true);
+  // The colour a little above the middle of the picture, where the sky goes (the view moves as Mobius's panel opens).
+  const sky = () => screen.evaluate((c: HTMLCanvasElement) => {
+    const r = c.getBoundingClientRect();
+    const s = c.width / r.width;
+    const [red, g, b] = c.getContext('2d')!.getImageData(Math.round((r.width / 2) * s), Math.round((r.height / 2 - 60) * s), 1, 1).data;
+    return b! > 180 && red! < 80 ? 'blue' : red! > 240 && g! > 240 && b! > 240 ? 'white' : `${red},${g},${b}`;
+  });
+  const ask = async (words: string) => {
+    if (!(await shell().getByRole('textbox', { name: 'Message Mobius' }).isVisible())) await shell().getByRole('button', { name: 'Show Mobius' }).click();
+    await shell().getByRole('textbox', { name: 'Message Mobius' }).fill(words);
+    await shell().getByRole('textbox', { name: 'Message Mobius' }).press('Enter');
+  };
+  const layers = shell().getByRole('listbox', { name: 'Layers' });
+  const change = shell().getByRole('group', { name: "Mobius's change" });
+
+  // The new layers come in on top of the open picture, dashed, and the sky shows.
+  await ask('block in a sky and a title');
+  await expect(change).toContainText('Mobius added 2 layers');
+  await expect(layers.getByRole('option')).toHaveText([/Sky/, /Title/, /Layer 1/, /Paper/]);
+  await expect(layers.getByRole('option', { name: /Sky/ })).toHaveAttribute('data-proposed', 'true');
+  await expect.poll(() => sky()).toBe('blue');
+  // Discard takes them away again.
+  await change.getByRole('button', { name: 'Discard' }).click();
+  await expect(layers.getByRole('option')).toHaveText([/Layer 1/, /Paper/]);
+  await expect.poll(() => sky()).toBe('white');
+
+  // Kept, they are ordinary layers, saved without the mark; the text layer is words to edit.
+  await ask('again please');
+  await expect(change).toContainText('Mobius added 2 layers');
+  await change.getByRole('button', { name: 'Keep' }).click();
+  await expect(change).toHaveCount(0);
+  await expect(layers.getByRole('option', { name: /Sky/ })).not.toHaveAttribute('data-proposed');
+  await expect(layers.getByRole('option', { name: /Title/ })).toContainText('Text');
+  await expect(shell().locator('.paint-foot')).toContainText('Saved');
+  const stack = () => entryText(file, 'stack.xml');
+  await expect.poll(stack).toContain('name="Sky"');
+  await expect.poll(stack).not.toContain('mobius:proposed');
+  // What the model was told the tool did.
+  const told = JSON.stringify(model!.requests[1]!.messages);
+  expect(told).toContain('Added 2 layers to Field');
+});
+
+test('generative fill puts what the image model made into the selection as a new layer, kept, discarded or tried again', async () => {
+  // A stand-in for the image model: it answers every fill with a red picture.
+  const RED = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEUlEQVR4nGO4IyKCFTEMLQkAmD9BAZzFjLYAAAAASUVORK5CYII=', 'base64');
+  const asked: string[] = [];
+  const images = http.createServer((req, res) => {
+    const parts: Buffer[] = [];
+    req.on('data', (c: Buffer) => parts.push(c));
+    req.on('end', () => {
+      asked.push(`${req.url} ${Buffer.concat(parts).toString('latin1')}`);
+      res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ data: [{ b64_json: RED.toString('base64') }] }));
+    });
+  });
+  await new Promise<void>((r) => images.listen(0, '127.0.0.1', () => r()));
+  try {
+    await start([], { MOBIUS_TEST_PROVIDER: `openai=http://127.0.0.1:${(images.address() as AddressInfo).port}/v1` });
+    await shell().evaluate(async () => { await window.mobius.providers!.setKey('openai', 'sk-e2e-images-12345678'); await window.mobius.providers!.useImages!('openai', 'gpt-image-1'); });
+    await shell().getByRole('button', { name: 'New picture' }).first().click();
+    const sheet = shell().getByRole('dialog', { name: 'New picture' });
+    await sheet.getByRole('textbox', { name: 'Name' }).fill('Field');
+    await sheet.getByRole('textbox', { name: 'Width' }).fill('400');
+    await sheet.getByRole('textbox', { name: 'Height' }).fill('300');
+    await sheet.getByRole('button', { name: 'Create' }).click();
+    const screen = shell().getByRole('img', { name: 'Field, 400 × 300' });
+    await expect(screen).toBeVisible();
+    const box = (await screen.boundingBox())!;
+    const cx = box.x + box.width / 2, cy = box.y + box.height / 2;
+    const at = (dx: number, dy: number) => screen.evaluate((c: HTMLCanvasElement, p: { x: number; y: number }) => {
+      const r = c.getBoundingClientRect();
+      const s = c.width / r.width;
+      const [red, green, blue] = c.getContext('2d')!.getImageData(Math.round((p.x - r.left) * s), Math.round((p.y - r.top) * s), 1, 1).data;
+      return red! > 200 && green! < 60 && blue! < 60 ? 'red' : red! > 240 && green! > 240 && blue! > 240 ? 'white' : `${red},${green},${blue}`;
+    }, { x: cx + dx, y: cy + dy });
+    const menu = async (name: string) => { await shell().getByRole('menuitem', { name: 'Paint' }).click(); await shell().getByRole('menuitem', { name }).click(); };
+    // With nothing selected there is nothing to fill.
+    await shell().getByRole('menuitem', { name: 'Paint' }).click();
+    await expect(shell().getByRole('menuitem', { name: 'Generative fill…' })).toBeDisabled();
+    await shell().keyboard.press('Escape');
+    await shell().getByRole('radio', { name: 'Select' }).click();
+    await shell().mouse.move(cx - 60, cy - 40);
+    await shell().mouse.down();
+    for (let i = 1; i <= 8; i++) await shell().mouse.move(cx - 60 + (60 * i) / 8, cy - 40 + (80 * i) / 8);
+    await shell().mouse.up();
+    await expect(shell().getByText(/^Selection \d+ × \d+$/)).toBeVisible();
+    await menu('Generative fill…');
+    const bar = shell().getByRole('toolbar', { name: 'Generative fill' });
+    await bar.getByRole('textbox', { name: 'What goes there' }).fill('a red barn');
+    await bar.getByRole('button', { name: 'Fill', exact: true }).click();
+    // The answer lands inside the selection only, as a layer named for what was asked.
+    const layers = shell().getByRole('listbox', { name: 'Layers' });
+    await expect(layers.getByRole('option').first()).toHaveText(/Fill: a red barn$/);
+    expect(asked[0]).toMatch(/^\/v1\/images\/edits /);
+    expect(asked[0]).toContain('a red barn');
+    await expect.poll(() => at(-30, 0)).toBe('red');
+    expect(await at(30, 0)).toBe('white');
+    expect(await at(-30, -60)).toBe('white');
+    // Try another asks again and replaces it; Discard takes it away.
+    await bar.getByRole('button', { name: 'Try another' }).click();
+    await expect.poll(() => asked.length).toBe(2);
+    await expect(layers.getByRole('option', { name: /Fill: a red barn/ })).toHaveCount(1);
+    await bar.getByRole('button', { name: 'Discard' }).click();
+    await expect(layers.getByRole('option', { name: /Fill:/ })).toHaveCount(0);
+    await expect.poll(() => at(-30, 0)).toBe('white');
+    // Left empty, the fill removes what is there; kept, it stays and is undone like any change.
+    await expect(bar.getByRole('textbox', { name: 'What goes there' })).toHaveValue('a red barn');
+    await bar.getByRole('textbox', { name: 'What goes there' }).fill('');
+    await bar.getByRole('button', { name: 'Fill', exact: true }).click();
+    await expect(layers.getByRole('option').first()).toHaveText(/Fill: removed/);
+    await bar.getByRole('button', { name: 'Keep' }).click();
+    await expect(bar).toHaveCount(0);
+    await expect.poll(() => at(-30, 0)).toBe('red');
+    await shell().keyboard.press('Control+z');
+    await expect(layers.getByRole('option', { name: /Fill:/ })).toHaveCount(0);
+  } finally {
+    images.close();
+  }
+});
+
+test('smudge drags colour along the stroke; blur, sharpen and noise change the layer once applied', async () => {
+  await start();
+  await shell().getByRole('button', { name: 'New picture' }).first().click();
+  const sheet = shell().getByRole('dialog', { name: 'New picture' });
+  await sheet.getByRole('textbox', { name: 'Name' }).fill('Wet');
+  await sheet.getByRole('textbox', { name: 'Width' }).fill('400');
+  await sheet.getByRole('textbox', { name: 'Height' }).fill('300');
+  await sheet.getByRole('button', { name: 'Create' }).click();
+  const screen = shell().getByRole('img', { name: 'Wet, 400 × 300' });
+  await expect(screen).toBeVisible();
+  const box = (await screen.boundingBox())!;
+  const cx = box.x + box.width / 2, cy = box.y + box.height / 2;
+  const at = (dx: number, dy: number) => screen.evaluate((c: HTMLCanvasElement, p: { x: number; y: number }) => {
+    const r = c.getBoundingClientRect();
+    const s = c.width / r.width;
+    return [...c.getContext('2d')!.getImageData(Math.round((p.x - r.left) * s), Math.round((p.y - r.top) * s), 1, 1).data.slice(0, 3)];
+  }, { x: cx + dx, y: cy + dy });
+  const drag = async (from: [number, number], to: [number, number]) => {
+    await shell().mouse.move(cx + from[0], cy + from[1]);
+    await shell().mouse.down();
+    for (let i = 1; i <= 12; i++) await shell().mouse.move(cx + from[0] + ((to[0] - from[0]) * i) / 12, cy + from[1] + ((to[1] - from[1]) * i) / 12);
+    await shell().mouse.up();
+  };
+  const menu = async (name: string) => { await shell().getByRole('menuitem', { name: 'Paint' }).click(); await shell().getByRole('menuitem', { name }).click(); };
+  // The left half of Layer 1 red, the right half left white.
+  await shell().getByRole('button', { name: 'Colour', exact: true }).click();
+  await shell().getByRole('textbox', { name: 'Hex' }).fill('#e01010');
+  await shell().getByRole('textbox', { name: 'Hex' }).press('Enter');
+  await shell().keyboard.press('Escape');
+  await shell().getByRole('radio', { name: 'Select' }).click();
+  await drag([-150, -100], [0, 100]);
+  await shell().keyboard.press('Alt+Backspace');
+  await shell().keyboard.press('Control+d');
+  await expect.poll(() => at(-20, 0)).toEqual([224, 16, 16]);
+  expect(await at(20, 0)).toEqual([255, 255, 255]);
+
+  // Smudged from the red into the white: red is pulled over, fading as it goes, and is undone as one step.
+  await shell().getByRole('radio', { name: 'Smudge' }).click();
+  await drag([-30, 0], [60, 0]);
+  await expect.poll(async () => (await at(20, 0))[1]!).toBeLessThan(200);
+  expect((await at(20, 0))[1]!).toBeLessThan((await at(55, 0))[1]!);
+  expect(await at(20, 60)).toEqual([255, 255, 255]);
+  await shell().keyboard.press('Control+z');
+  await expect.poll(() => at(20, 0)).toEqual([255, 255, 255]);
+
+  // Blur shows as its amount changes; Cancel puts the layer back.
+  await menu('Blur…');
+  const blur = shell().getByRole('toolbar', { name: 'Blur' });
+  await expect(blur.getByRole('slider', { name: 'Radius' })).toBeVisible();
+  await expect.poll(async () => (await at(3, 0))[1]!).toBeLessThan(255);
+  await blur.getByRole('button', { name: 'Cancel' }).click();
+  await expect(blur).toHaveCount(0);
+  await expect.poll(() => at(3, 0)).toEqual([255, 255, 255]);
+  // Applied, it stays, and is one step to undo.
+  await menu('Blur…');
+  await shell().getByRole('toolbar', { name: 'Blur' }).getByRole('button', { name: 'Apply' }).click();
+  await expect.poll(async () => (await at(3, 0))[1]!).toBeLessThan(255);
+  await expect(shell().getByRole('button', { name: 'Undo' })).toHaveAttribute('title', /Undo Blur/);
+  await shell().keyboard.press('Control+z');
+  await expect.poll(() => at(3, 0)).toEqual([255, 255, 255]);
+  // Noise makes grain of the flat red (Layer 1 is see-through over the paper, so only its paint shows grain).
+  await menu('Add noise…');
+  await shell().getByRole('toolbar', { name: 'Add noise' }).getByRole('button', { name: 'Apply' }).click();
+  const reds = async () => new Set(await Promise.all([0, 1, 2, 3, 4, 5].map(async (i) => JSON.stringify(await at(-60 - i, 40))))).size;
+  await expect.poll(reds).toBeGreaterThan(2);
+  // Sharpen is there too.
+  await menu('Sharpen…');
+  await expect(shell().getByRole('toolbar', { name: 'Sharpen' }).getByRole('slider', { name: 'Amount' })).toBeVisible();
+  await shell().keyboard.press('Escape');
+});
+
+test('with symmetry on, one stroke paints its mirror image too', async () => {
+  await start();
+  await shell().getByRole('button', { name: 'New picture' }).first().click();
+  const sheet = shell().getByRole('dialog', { name: 'New picture' });
+  await sheet.getByRole('textbox', { name: 'Name' }).fill('Mask');
+  await sheet.getByRole('textbox', { name: 'Width' }).fill('400');
+  await sheet.getByRole('textbox', { name: 'Height' }).fill('300');
+  await sheet.getByRole('button', { name: 'Create' }).click();
+  const screen = shell().getByRole('img', { name: 'Mask, 400 × 300' });
+  await expect(screen).toBeVisible();
+  const box = (await screen.boundingBox())!;
+  const cx = box.x + box.width / 2, cy = box.y + box.height / 2;
+  const white = (dx: number, dy: number) => screen.evaluate((c: HTMLCanvasElement, p: { x: number; y: number }) => {
+    const r = c.getBoundingClientRect();
+    const s = c.width / r.width;
+    const [red, g] = c.getContext('2d')!.getImageData(Math.round((p.x - r.left) * s), Math.round((p.y - r.top) * s), 1, 1).data;
+    return red! > 240 && g! > 240;
+  }, { x: cx + dx, y: cy + dy });
+  const stroke = async (x0: number, x1: number, y: number) => {
+    await shell().mouse.move(cx + x0, cy + y);
+    await shell().mouse.down();
+    for (let i = 1; i <= 8; i++) await shell().mouse.move(cx + x0 + ((x1 - x0) * i) / 8, cy + y);
+    await shell().mouse.up();
+  };
+  // Off, a stroke on the left stays there.
+  await stroke(-120, -60, -40);
+  await expect.poll(() => white(-90, -40)).toBe(false);
+  expect(await white(90, -40)).toBe(true);
+  // Mirrored left and right, the same stroke lands on both sides, as one step to undo.
+  await shell().getByRole('button', { name: 'Guides: Guides' }).click();
+  await shell().getByRole('menu', { name: 'Guides' }).getByRole('menuitemcheckbox', { name: 'Mirror left and right' }).click();
+  await expect(shell().getByRole('button', { name: 'Guides: Mirror' })).toBeVisible();
+  await stroke(-120, -60, 40);
+  await expect.poll(() => white(90, 40)).toBe(false);
+  expect(await white(-90, 40)).toBe(false);
+  expect(await white(0, 40)).toBe(true);
+  await shell().keyboard.press('Control+z');
+  await expect.poll(() => white(90, 40)).toBe(true);
+  expect(await white(-90, 40)).toBe(true);
+  expect(await white(-90, -40)).toBe(false);
+});
+
+test('perspective guides: a stroke keeps to the line to the vanishing point, and the point can be dragged', async () => {
+  await start();
+  await shell().getByRole('button', { name: 'New picture' }).first().click();
+  const sheet = shell().getByRole('dialog', { name: 'New picture' });
+  await sheet.getByRole('textbox', { name: 'Name' }).fill('Street');
+  await sheet.getByRole('textbox', { name: 'Width' }).fill('400');
+  await sheet.getByRole('textbox', { name: 'Height' }).fill('300');
+  await sheet.getByRole('button', { name: 'Create' }).click();
+  const screen = shell().getByRole('img', { name: 'Street, 400 × 300' });
+  await expect(screen).toBeVisible();
+  const box = (await screen.boundingBox())!;
+  // A place in the picture, on the screen: it opens at actual size, in the middle.
+  await expect(shell().locator('.paint-zoom')).toHaveText('100%');
+  const at = (x: number, y: number) => ({ x: box.x + box.width / 2 - 200 + x, y: box.y + box.height / 2 - 150 + y });
+  const white = (x: number, y: number) => screen.evaluate((c: HTMLCanvasElement, p: { x: number; y: number }) => {
+    const r = c.getBoundingClientRect();
+    const s = c.width / r.width;
+    const [red, g] = c.getContext('2d')!.getImageData(Math.round((p.x - r.left) * s), Math.round((p.y - r.top) * s), 1, 1).data;
+    return red! > 240 && g! > 240;
+  }, at(x, y));
+  /** A wobbly stroke through the given points, each pushed 30 pixels down or up in turn (`first` says which first). */
+  const wobbly = async (points: [number, number][], first = 1) => {
+    const start = at(...points[0]!);
+    await shell().mouse.move(start.x, start.y);
+    await shell().mouse.down();
+    for (let i = 1; i < points.length; i++) {
+      const [x, y] = points[i]!;
+      const q = at(x, y + (i % 2 ? 30 : -30) * first);
+      await shell().mouse.move(q.x, q.y, { steps: 3 });
+    }
+    const [lx, ly] = points[points.length - 1]!;
+    const last = at(lx, ly);
+    await shell().mouse.move(last.x, last.y, { steps: 3 });
+    await shell().mouse.up();
+  };
+
+  // One-point perspective: its point starts a little above the middle, at (200, 126).
+  await shell().getByRole('button', { name: 'Guides: Guides' }).click();
+  const guides = shell().getByRole('menu', { name: 'Guides' });
+  await guides.getByRole('menuitemcheckbox', { name: '1-point perspective' }).click();
+  await expect(shell().getByRole('button', { name: 'Guides: 1-point' })).toBeVisible();
+  await expect(guides).toHaveCount(0);
+  // A stroke heading for it, wobbling either side, lands on the straight line from (40, 26) to the point.
+  await wobbly([[40, 26], [72, 46], [104, 66], [136, 86], [168, 106]]);
+  // Guides hide with another tool out, so the picture is read as it is.
+  await shell().keyboard.press('v');
+  await expect.poll(() => white(104, 66)).toBe(false);
+  expect(await white(136, 86)).toBe(false);
+  expect(await white(72, 76)).toBe(true);
+  expect(await white(136, 56)).toBe(true);
+
+  // Dragging the point moves it, and the next stroke keeps to its new place, (320, 126).
+  await shell().keyboard.press('b');
+  const vp = at(200, 126), to = at(320, 126);
+  await shell().mouse.move(vp.x, vp.y);
+  await shell().mouse.down();
+  await shell().mouse.move(to.x, to.y, { steps: 5 });
+  await shell().mouse.up();
+  // Nothing was painted by the drag.
+  await shell().keyboard.press('v');
+  await expect.poll(() => white(260, 126)).toBe(true);
+  await shell().keyboard.press('b');
+  await wobbly([[40, 266], [110, 231], [180, 196], [250, 161]], -1);
+  await shell().keyboard.press('v');
+  await expect.poll(() => white(180, 196)).toBe(false);
+  expect(await white(110, 231)).toBe(false);
+  expect(await white(180, 226)).toBe(true);
+  // Kept for the next picture, and off again when chosen.
+  await shell().keyboard.press('b');
+  await shell().getByRole('button', { name: 'Guides: 1-point' }).click();
+  await expect(guides.getByRole('menuitemcheckbox', { name: 'Snap strokes to perspective' })).toHaveAttribute('aria-checked', 'true');
+  await guides.getByRole('menuitemcheckbox', { name: 'No perspective' }).click();
+  await expect(shell().getByRole('button', { name: 'Guides: Guides' })).toBeVisible();
+});
+
+test('a layer gets an outline and a drop shadow round what it has, kept in the file', async () => {
+  await start();
+  await shell().getByRole('button', { name: 'New picture' }).first().click();
+  const sheet = shell().getByRole('dialog', { name: 'New picture' });
+  await sheet.getByRole('textbox', { name: 'Name' }).fill('Badge');
+  await sheet.getByRole('textbox', { name: 'Width' }).fill('400');
+  await sheet.getByRole('textbox', { name: 'Height' }).fill('300');
+  await sheet.getByRole('button', { name: 'Create' }).click();
+  const screen = shell().getByRole('img', { name: 'Badge, 400 × 300' });
+  await expect(screen).toBeVisible();
+  const box = (await screen.boundingBox())!;
+  const cx = box.x + box.width / 2, cy = box.y + box.height / 2;
+  // In the picture's pixels from its centre (it shows at 100%).
+  const at = (dx: number, dy: number) => screen.evaluate((c: HTMLCanvasElement, p: { x: number; y: number }) => {
+    const r = c.getBoundingClientRect();
+    const s = c.width / r.width;
+    return [...c.getContext('2d')!.getImageData(Math.round((p.x - r.left) * s), Math.round((p.y - r.top) * s), 1, 1).data.slice(0, 3)];
+  }, { x: cx + dx, y: cy + dy });
+  // A blue block in the middle of Layer 1.
+  await shell().getByRole('button', { name: 'Colour', exact: true }).click();
+  await shell().getByRole('textbox', { name: 'Hex' }).fill('#1040e0');
+  await shell().getByRole('textbox', { name: 'Hex' }).press('Enter');
+  await shell().keyboard.press('Escape');
+  await shell().getByRole('radio', { name: 'Select' }).click();
+  await shell().mouse.move(cx - 50, cy - 50);
+  await shell().mouse.down();
+  for (let i = 1; i <= 8; i++) await shell().mouse.move(cx - 50 + (100 * i) / 8, cy - 50 + (100 * i) / 8);
+  await shell().mouse.up();
+  await shell().keyboard.press('Alt+Backspace');
+  await shell().keyboard.press('Control+d');
+  await expect.poll(() => at(0, 0)).toEqual([16, 64, 224]);
+  expect(await at(53, 0)).toEqual([255, 255, 255]);
+  // The outline, in the brush's colour, round the outside of the block only.
+  const style = shell().getByRole('group', { name: 'Layer style' });
+  await style.getByRole('checkbox', { name: 'Outline' }).check();
+  await expect.poll(() => at(53, 0)).toEqual([16, 64, 224]);
+  expect(await at(70, 0)).toEqual([255, 255, 255]);
+  // A drop shadow falls down and to the right of the block and its outline, and not up and to the left.
+  await style.getByRole('checkbox', { name: 'Drop shadow' }).check();
+  await expect.poll(async () => (await at(62, 62))[0]!).toBeLessThan(240);
+  expect(await at(-62, -62)).toEqual([255, 255, 255]);
+  // Kept beside the layer in the file, and undone like any change to the layer (changes made close together, as a
+  // slider's, are one step).
+  const file = path.join(paintDir(), 'Badge.ora');
+  await expect.poll(() => entryText(file, 'stack.xml')).toContain('mobius:style');
+  await shell().keyboard.press('Control+z');
+  await expect.poll(() => at(62, 62)).toEqual([255, 255, 255]);
+  await expect(style.getByRole('checkbox', { name: 'Drop shadow' })).not.toBeChecked();
+  expect(await at(0, 0)).toEqual([16, 64, 224]);
+});
+
+test('a PSD opens with its layers, blend modes, opacity and hidden layers; a PNG opens as one layer', async () => {
+  await start();
+  const solid = (w: number, h: number, rgba: number[]) => {
+    const data = new Uint8ClampedArray(w * h * 4);
+    for (let i = 0; i < data.length; i += 4) data.set(rgba, i);
+    return { data, width: w, height: h };
+  };
+  const psd = writePsdBuffer({
+    width: 120, height: 80,
+    children: [
+      { name: 'Paper', top: 0, left: 0, bottom: 80, right: 120, imageData: solid(120, 80, [255, 255, 255, 255]) },
+      { name: 'Shapes', children: [
+        { name: 'Red box', top: 20, left: 30, bottom: 60, right: 90, opacity: 0.5, blendMode: 'multiply', imageData: solid(60, 40, [255, 0, 0, 255]) },
+      ] },
+      { name: 'Notes', hidden: true, top: 0, left: 0, bottom: 10, right: 10, imageData: solid(10, 10, [0, 0, 255, 255]) },
+    ],
+  }, { generateThumbnail: false });
+  const input = shell().locator('input[type=file][aria-label="Open PSD or image"]');
+  await input.setInputFiles({ name: 'Harbour.psd', mimeType: 'image/vnd.adobe.photoshop', buffer: psd });
+  const layers = shell().getByRole('listbox', { name: 'Layers' });
+  await expect(layers.getByRole('option')).toHaveText([/Notes/, /Red box/, /Paper/]);
+  const file = path.join(paintDir(), 'Harbour.ora');
+  await expect.poll(() => fs.existsSync(file)).toBe(true);
+  const stack = () => entryText(file, 'stack.xml');
+  await expect.poll(stack).toContain('name="Red box"');
+  expect(stack()).toMatch(/name="Red box"[^>]*opacity="0\.5/);
+  expect(stack()).toMatch(/name="Red box"[^>]*composite-op="svg:multiply"|composite-op="svg:multiply"[^>]*name="Red box"/);
+  expect(stack()).toMatch(/name="Notes"[^>]*visibility="hidden"|visibility="hidden"[^>]*name="Notes"/);
+  // A PNG opens as one layer, named for the file.
+  const png = await shell().evaluate(async () => {
+    const c = document.createElement('canvas'); c.width = 30; c.height = 20;
+    const g = c.getContext('2d')!; g.fillStyle = '#20a060'; g.fillRect(0, 0, 30, 20);
+    return c.toDataURL('image/png').split(',')[1]!;
+  });
+  await input.setInputFiles({ name: 'Leaf.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') });
+  await expect(layers.getByRole('option')).toHaveText([/Background/]);
+  await expect.poll(() => fs.existsSync(path.join(paintDir(), 'Leaf.ora'))).toBe(true);
+});
+
+test('animation frames: layers become frames with onion skin, play, and export as an animated PNG', async () => {
+  await start();
+  await shell().getByRole('button', { name: 'New picture' }).first().click();
+  const sheet = shell().getByRole('dialog', { name: 'New picture' });
+  await sheet.getByRole('textbox', { name: 'Name' }).fill('Bounce');
+  await sheet.getByRole('textbox', { name: 'Width' }).fill('400');
+  await sheet.getByRole('textbox', { name: 'Height' }).fill('300');
+  await sheet.getByRole('button', { name: 'Create' }).click();
+  const file = path.join(paintDir(), 'Bounce.ora');
+  await expect.poll(() => fs.existsSync(file)).toBe(true);
+  await shell().getByRole('menuitem', { name: 'Paint' }).click();
+  await shell().getByRole('menuitemcheckbox', { name: 'Animation frames' }).or(shell().getByRole('menuitem', { name: 'Animation frames' })).click();
+  const strip = shell().getByRole('group', { name: 'Animation frames' });
+  const frames = strip.getByRole('listbox', { name: 'Frames' });
+  // Layer 1 is the one frame; Paper is the background under every frame.
+  await expect(frames.getByRole('option')).toHaveText(['1']);
+  await expect(strip.getByRole('checkbox', { name: 'Background' })).toBeChecked();
+  await expect.poll(() => entryText(file, 'stack.xml')).toContain('mobius:animation');
+
+  // A stroke on frame 1, then a new frame: frame 1 shows behind it faint and red.
+  const screen = shell().getByRole('img', { name: 'Bounce, 400 × 300' });
+  const box = (await screen.boundingBox())!;
+  const middle = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  const at = () => screen.evaluate((c: HTMLCanvasElement, p: { x: number; y: number }) => {
+    const r = c.getBoundingClientRect();
+    const s = c.width / r.width;
+    return [...c.getContext('2d')!.getImageData(Math.round((p.x - r.left) * s), Math.round((p.y - r.top) * s), 1, 1).data.slice(0, 3)];
+  }, middle);
+  await shell().mouse.move(middle.x - 60, middle.y);
+  await shell().mouse.down();
+  for (let i = 1; i <= 12; i++) await shell().mouse.move(middle.x - 60 + i * 10, middle.y);
+  await shell().mouse.up();
+  await expect.poll(async () => (await at())[0]!).toBeLessThan(100);
+  await strip.getByRole('button', { name: 'New frame' }).click();
+  await expect(frames.getByRole('option')).toHaveText(['1', '2']);
+  await expect(frames.getByRole('option', { name: /^Frame 2/ })).toHaveAttribute('aria-selected', 'true');
+  await expect.poll(async () => { const [r, g] = await at(); return r! - g!; }).toBeGreaterThan(30);
+  await expect(shell().locator('.paint-foot')).toContainText('Frame 2 of 2');
+  // Onion skin off: frame 2 alone over the paper.
+  await strip.getByRole('combobox', { name: 'Onion skin' }).click();
+  await shell().getByRole('option', { name: 'No onion skin' }).click();
+  await expect.poll(at).toEqual([255, 255, 255]);
+  // Frame 1 picked again shows its stroke.
+  await frames.getByRole('option', { name: /^Frame 1/ }).click();
+  await expect.poll(async () => (await at())[0]!).toBeLessThan(100);
+
+  // Play and pause.
+  await strip.getByRole('button', { name: 'Play' }).click();
+  await expect(strip.getByRole('button', { name: 'Pause' })).toBeVisible();
+  await strip.getByRole('button', { name: 'Pause' }).click();
+
+  // Export: one animated PNG of both frames in Photo's Paint album.
+  await shell().getByRole('menuitem', { name: 'Paint' }).click();
+  await shell().getByRole('menuitem', { name: 'Export animation to Photo' }).click();
+  const exported = path.join(userData, 'workspace', 'photos', 'Paint', 'Bounce.png');
+  await expect.poll(() => fs.existsSync(exported)).toBe(true);
+  const bytes = fs.readFileSync(exported);
+  const actl = bytes.indexOf('acTL', 0, 'latin1');
+  expect(actl).toBeGreaterThan(0);
+  expect(bytes.readUInt32BE(actl + 4)).toBe(2);
+  await expect(shell().locator('.paint-message')).toContainText('Exported 2 frames');
+});
+
+test('the Pixel brush paints whole, solid pixels; the pixel grid shows close up', async () => {
+  await start();
+  await shell().getByRole('button', { name: 'New picture' }).first().click();
+  const sheet = shell().getByRole('dialog', { name: 'New picture' });
+  await sheet.getByRole('textbox', { name: 'Name' }).fill('Sprite');
+  await sheet.getByRole('textbox', { name: 'Width' }).fill('32');
+  await sheet.getByRole('textbox', { name: 'Height' }).fill('24');
+  await sheet.getByRole('button', { name: 'Create' }).click();
+  const file = path.join(paintDir(), 'Sprite.ora');
+  await expect.poll(() => fs.existsSync(file)).toBe(true);
+  await shell().getByRole('button', { name: /^Brush: / }).click();
+  await shell().getByRole('radio', { name: /Pixel/ }).click();
+  await shell().keyboard.press('Escape');
+  await expect(shell().getByRole('button', { name: 'Brush: Pixel' })).toBeVisible();
+  // A diagonal stroke, at the zoom the picture fits at: a small picture grows by whole steps (past 8× here, so the
+  // grid shows).
+  await expect(shell().locator('.paint-zoom')).toHaveText(/^(8|12|16|24|32)00%$/);
+  const screen = shell().getByRole('img', { name: 'Sprite, 32 × 24' });
+  const box = (await screen.boundingBox())!;
+  const c = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  await shell().mouse.move(c.x - 150, c.y - 100);
+  await shell().mouse.down();
+  for (let i = 1; i <= 20; i++) await shell().mouse.move(c.x - 150 + i * 15, c.y - 100 + i * 10);
+  await shell().mouse.up();
+  await expect(shell().locator('.paint-foot')).toContainText('Saved');
+  const saved = async () => {
+    const buf = fs.readFileSync(file);
+    for (let at = buf.indexOf('PK\x01\x02', 0, 'latin1'); at >= 0; at = buf.indexOf('PK\x01\x02', at + 4, 'latin1')) {
+      const len = buf.readUInt16LE(at + 28);
+      if (buf.subarray(at + 46, at + 46 + len).toString('utf8') !== 'data/layer0.png') continue;
+      const method = buf.readUInt16LE(at + 10), size = buf.readUInt32LE(at + 20), local = buf.readUInt32LE(at + 42);
+      const begin = local + 30 + buf.readUInt16LE(local + 26) + buf.readUInt16LE(local + 28);
+      const data = buf.subarray(begin, begin + size);
+      return (method === 8 ? zlib.inflateRawSync(data) : data).toString('base64');
+    }
+    return '';
+  };
+  // Every pixel of Layer 1 is either painted fully or not at all: no soft edge.
+  const alphas = await shell().evaluate(async (b64: string) => {
+    const img = new Image();
+    img.src = `data:image/png;base64,${b64}`;
+    await img.decode();
+    const cv = document.createElement('canvas'); cv.width = img.width; cv.height = img.height;
+    const g = cv.getContext('2d')!; g.drawImage(img, 0, 0);
+    const d = g.getImageData(0, 0, cv.width, cv.height).data;
+    const seen: Record<number, number> = {};
+    for (let i = 3; i < d.length; i += 4) seen[d[i]!] = (seen[d[i]!] ?? 0) + 1;
+    return seen;
+  }, await saved());
+  expect(Object.keys(alphas).sort()).toEqual(['0', '255']);
+  expect(alphas[255]).toBeGreaterThan(10);
+  await shell().getByRole('menuitem', { name: 'Paint' }).click();
+  await expect(shell().getByRole('menuitemcheckbox', { name: 'Pixel grid' }).or(shell().getByRole('menuitem', { name: 'Pixel grid' }))).toBeVisible();
+  await shell().keyboard.press('Escape');
 });

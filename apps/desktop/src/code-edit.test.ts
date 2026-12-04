@@ -38,6 +38,22 @@ describe('comments', () => {
   it('uses # where that is the comment, and nothing where there is none', () => {
     expect(apply('x = 1', toggleComment('x = 1', 0, 0, 'py')!)).toBe('# x = 1');
     expect(toggleComment('{}', 0, 0, 'json')).toBeNull();
+    // C-like languages, and a language's own marks from an installed extension.
+    expect(apply('int x;', toggleComment('int x;', 0, 0, 'c')!)).toBe('// int x;');
+    const lua = 'local a = 1\n  print(a)';
+    const on = apply(lua, toggleComment(lua, 0, lua.length, 'plain', { line: '--' })!);
+    expect(on).toBe('-- local a = 1\n--   print(a)');
+    expect(apply(on, toggleComment(on, 0, on.length, 'plain', { line: '--' })!)).toBe(lua);
+    expect(toggleComment(lua, 0, 0, 'plain')).toBeNull();
+  });
+
+  it('wraps lines in a block comment where a language has only that', () => {
+    const css = '  a { color: red; }';
+    const on = apply(css, toggleComment(css, 3, 3, 'css')!);
+    expect(on).toBe('  /* a { color: red; } */');
+    expect(apply(on, toggleComment(on, 5, 5, 'css')!)).toBe(css);
+    expect(apply('<p>hi</p>', toggleComment('<p>hi</p>', 0, 9, 'html')!)).toBe('<!-- <p>hi</p> -->');
+    expect(apply('x', toggleComment('x', 0, 0, 'plain', { block: ['(*', '*)'] })!)).toBe('(* x *)');
   });
 });
 

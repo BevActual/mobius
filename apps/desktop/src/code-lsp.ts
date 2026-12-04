@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { CodeAnswer, CodeCompletion, CodeLanguage, CodePlace, CodeProblem, CodeTextEdit } from '@mobius/shared';
+import type { CodeAnswer, CodeAsk, CodeCompletion, CodeLanguage, CodePlace, CodeProblem, CodeTextEdit } from '@mobius/shared';
 import type { CodeState } from './useCode';
 
 /**
  * Language smarts for the Code app, from a language server on this computer (crates/mobius-host/src/code_lsp.rs):
  * the open file's text is sent as it changes, problems come back for every file, and the editor asks about a place
- * (completions, hover, go to definition, rename, format). Places are lines and UTF-16 columns, which is how
+ * (completions, hover, go to definition, references, quick fixes, rename, format). Places are lines and UTF-16 columns, which is how
  * JavaScript counts a string, so an offset is the line's start plus the column.
  */
 
@@ -68,6 +68,8 @@ export function useLanguage(code: CodeState) {
   const [status, setStatus] = useState<LanguageStatus>({ kind: 'none' });
   /** The project's own formatter for the open file (Prettier, Ruff, Black), if it has one. */
   const [formatter, setFormatter] = useState<string | null>(null);
+  /** Snippets from extensions are offered for the open file (with or without a server). */
+  const [snippets, setSnippets] = useState(false);
   const [problems, setProblems] = useState<ReadonlyMap<string, CodeProblem[]>>(new Map());
   const [formatOnSave, setFormatOnSaveState] = useState<boolean>(() => { try { return window.localStorage.getItem(FORMAT_KEY) === '1'; } catch { return false; } });
   const setFormatOnSave = (on: boolean) => { setFormatOnSaveState(on); try { window.localStorage.setItem(FORMAT_KEY, on ? '1' : '0'); } catch { /* Not kept. */ } };
@@ -89,12 +91,12 @@ export function useLanguage(code: CodeState) {
     if (!again && sent.current?.key === key && sent.current.text === now.draft) return;
     sent.current = { key, text: now.draft };
     const answer = await api.lspSync(now.project, now.path, now.draft, again).catch(() => null);
-    if (answer && live.current.path === now.path) { setStatus(statusOf(answer)); setFormatter(answer.formatter ?? null); }
+    if (answer && live.current.path === now.path) { setStatus(statusOf(answer)); setFormatter(answer.formatter ?? null); setSnippets(answer.snippets === true); }
   }, [api]);
 
   // The open file is sent when it opens and a moment after each change; closed when another one opens.
   useEffect(() => {
-    if (!project || !path) { setStatus({ kind: 'none' }); setFormatter(null); return undefined; }
+    if (!project || !path) { setStatus({ kind: 'none' }); setFormatter(null); setSnippets(false); return undefined; }
     void flush(true);
     return () => {
       sent.current = null;
@@ -122,7 +124,7 @@ export function useLanguage(code: CodeState) {
   }, [api, project]);
 
   /** A question about a place in the open file, asked once the server has its latest text. */
-  const ask = useCallback(async (kind: 'complete' | 'hover' | 'definition' | 'rename' | 'format', line: number, character: number, extra?: string): Promise<CodeAnswer> => {
+  const ask = useCallback(async (kind: CodeAsk, line: number, character: number, extra?: string): Promise<CodeAnswer> => {
     const now = live.current;
     if (!api || !now.project || !now.path) return { ok: false };
     await flush();
@@ -174,6 +176,6 @@ export function useLanguage(code: CodeState) {
   const counts = { errors: 0, warnings: 0 };
   for (const items of problems.values()) for (const p of items) { if (p.severity === 'error') counts.errors += 1; else if (p.severity === 'warning') counts.warnings += 1; }
 
-  return { retry, status, formatter, canFormat, problems, counts, ask, goTo, takePending, pendingVersion, applyElsewhere, save, formatOnSave, setFormatOnSave };
+  return { retry, status, formatter, snippets, canFormat, problems, counts, ask, goTo, takePending, pendingVersion, applyElsewhere, save, formatOnSave, setFormatOnSave };
 }
 export type LanguageState = ReturnType<typeof useLanguage>;

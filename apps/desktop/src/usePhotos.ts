@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { isNotesFailure, type CameraInfo, type PhotoAlbum, type PhotoInfo } from '@mobius/shared';
 import { freshLookName, lookText, parseEdits, parseLook, pasteEdits, readKeywords, namesIn, withMarks, writeEdits, type Adjustment, type CopiedEdits, type Look, type Marks, type PhotoEdits } from './photo-edit';
-import { emptyHistory, newestFirst, photoName, recorded, redone, sortPhotos, undone, type History, type PhotoSort } from './photo-view';
+import { inSmartAlbum, parseSmartAlbums, writeSmartAlbums, type SmartAlbum, emptyHistory, newestFirst, photoName, recorded, redone, sortPhotos, undone, type History, type PhotoSort } from './photo-view';
 
 const LAST_KEY = 'mobius.photos.last';
 const SAVE_DELAY_MS = 400;
@@ -9,6 +9,12 @@ const SAVE_DELAY_MS = 400;
 export const RECENTLY_DELETED = '.deleted';
 /** The album shown when All Photos is open: every album's photos, newest first. */
 export const ALL_PHOTOS = '.all';
+/** A smart album is shown as `.smart:<name>`: photos from every album that match its rules. */
+export const SMART_PREFIX = '.smart:';
+/** Whether the album shown spans the whole library (All Photos or a smart album), so a photo opened there stays in it. */
+export const spansLibrary = (album: string | null): boolean => album === ALL_PHOTOS || !!album?.startsWith(SMART_PREFIX);
+/** The album shown, in words: All Photos, Recently Deleted, a smart album's name, or the album's own. */
+export const albumTitle = (album: string | null): string => (album === ALL_PHOTOS ? 'All Photos' : album === RECENTLY_DELETED ? 'Recently Deleted' : album?.startsWith(SMART_PREFIX) ? album.slice(SMART_PREFIX.length) : album ?? '');
 const SORT_KEY = 'mobius.photos.sort';
 export type DeletedPhoto = PhotoInfo & { album: string };
 export interface OpenPhoto { path: string; dataUrl: string; base: number | null }
@@ -55,7 +61,7 @@ export function usePhotos(active = true) {
     setOpen({ path, dataUrl: got.dataUrl, base: got.editsModified });
     setInfo(got.info ?? {});
     // Opened from All Photos, it stays there, so the arrows and the way back go through the whole library.
-    setAlbum((cur) => (cur === ALL_PHOTOS ? cur : path.split('/')[0] ?? null));
+    setAlbum((cur) => (spansLibrary(cur) ? cur : path.split('/')[0] ?? null));
     const parsed = parseEdits(got.edits);
     setEdits(parsed);
     setSaved(true);
@@ -229,6 +235,21 @@ export function usePhotos(active = true) {
 
   const showAlbum = useCallback((name: string) => { setAlbum(name); setBrowsing(true); }, []);
 
+  // Smart albums: rules kept in one hidden file, matched against the library here.
+  const [smart, setSmart] = useState<SmartAlbum[]>([]);
+  useEffect(() => {
+    if (!active) return;
+    void api?.smartAlbums?.().then((got) => { if (got && !isNotesFailure(got)) setSmart(parseSmartAlbums(got.text)); }).catch(() => {});
+  }, [active, api]);
+  /** Keeps the smart albums as given; answers whether they were kept. */
+  const saveSmart = useCallback(async (list: SmartAlbum[]) => {
+    if (!api?.saveSmartAlbums) { setMessage('Smart albums need the Mobius app.'); return false; }
+    const done = await api.saveSmartAlbums(writeSmartAlbums(list)).catch((e: Error) => ({ ok: false as const, message: e.message }));
+    if (isNotesFailure(done)) { setMessage(done.message); return false; }
+    setSmart(list);
+    return true;
+  }, [api]);
+
   // Managing the library: renaming, moving and deleting photos and albums. Deleted photos wait in Recently Deleted.
   const [deleted, setDeleted] = useState<DeletedPhoto[]>([]);
   const refreshDeleted = useCallback(async () => {
@@ -363,8 +384,13 @@ export function usePhotos(active = true) {
   /** The photos an album shows, in the order chosen (All Photos: the whole library, newest first). */
   const photosIn = useCallback((name: string | null): PhotoInfo[] => {
     if (name === ALL_PHOTOS) return newestFirst(albums.flatMap((a) => a.photos));
+    if (name?.startsWith(SMART_PREFIX)) {
+      const s = smart.find((x) => x.name === name.slice(SMART_PREFIX.length));
+      const now = Date.now();
+      return s ? newestFirst(albums.flatMap((a) => a.photos).filter((p) => inSmartAlbum(p, s, now))) : [];
+    }
     return sortPhotos(albums.find((a) => a.name === name)?.photos ?? [], sort);
-  }, [albums, sort]);
-  return { info, sort, setSort, photosIn, copied, setCopied, paste, available: api !== undefined, albums, album: album ?? albums[0]?.name ?? null, browsing, showAlbum, setBrowsing, undo: () => step(true), redo: () => step(false), canUndo: (here?.past.length ?? 0) > 0, canRedo: (here?.future.length ?? 0) > 0, read: (path: string) => api?.read(path), open, edits, change, saved, message, setMessage, selected, setSelected, described, setDescribed, openPhoto, reload: () => (live.current.open ? load(live.current.open.path, true) : Promise.resolve(false)), createAlbum, addFiles, exportPicture, fill, addLayer, deleteLayer, findFaces, findSubject, looks, saveLook, removeLook, refresh, deleted, refreshDeleted, readDeleted, renamePhoto, movePhoto, duplicatePhoto, deletePhoto, recoverPhoto, emptyDeleted, renameAlbum, deleteAlbum, mark };
+  }, [albums, sort, smart]);
+  return { smart, saveSmart, info, sort, setSort, photosIn, copied, setCopied, paste, available: api !== undefined, albums, album: album ?? albums[0]?.name ?? null, browsing, showAlbum, setBrowsing, undo: () => step(true), redo: () => step(false), canUndo: (here?.past.length ?? 0) > 0, canRedo: (here?.future.length ?? 0) > 0, read: (path: string, small = false) => api?.read(path, small), open, edits, change, saved, message, setMessage, selected, setSelected, described, setDescribed, openPhoto, reload: () => (live.current.open ? load(live.current.open.path, true) : Promise.resolve(false)), createAlbum, addFiles, exportPicture, fill, addLayer, deleteLayer, findFaces, findSubject, looks, saveLook, removeLook, refresh, deleted, refreshDeleted, readDeleted, renamePhoto, movePhoto, duplicatePhoto, deletePhoto, recoverPhoto, emptyDeleted, renameAlbum, deleteAlbum, mark };
 }
 export type PhotosState = ReturnType<typeof usePhotos>;

@@ -3,7 +3,8 @@ import { showPiece, usePieces } from './pieces';
 import { openWebLink } from './web-link';
 import { useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { AppMenu, AppSidebar, Button, EmptyState, IconButton, KeyHintBar, ListenButton, Menu, PointMenu, SidebarRow, SidebarSearch, SidebarSection, TOOL_ICONS, ToolbarControls, ToolGroup, UndoToast, type EmptyKind } from './ui';
+import { EmptyState as AppEmptyState } from './EmptyState';
+import { AppMenu, AppSidebar, Button, EmptyState, IconButton, KeyHintBar, ListenButton, Menu, PointMenu, SidebarRow, SidebarSearch, SidebarSection, TOOL_ICONS, ToolbarControls, ToolGroup, UndoToast } from './ui';
 import { useAddressSuggestions, useMeetingsWith } from './ContactPanel';
 import { isNotesFailure, type MailCategory, type MailContent, type MailDraft, type MailFollowUp, type MailMessage } from '@mobius/shared';
 import { backAt, IMPORTANT, type MailBox, type MailState, type MailView } from './useMail';
@@ -724,20 +725,22 @@ export function listEndLine(v: MailState['view'], count: number, query: string):
   return 'Your inbox is empty.';
 }
 
-/** The drawing an empty list shows: what was searched for, a cleared inbox, or the kind of thing missing. */
-export function listEndKind(v: MailState['view'], query: string): EmptyKind {
-  if (query) return 'search';
-  if ((v.kind === 'box' && v.box === 'inbox') || v.kind === 'waiting') return 'done';
-  return 'mail';
+/** An empty view's line as the shared empty state's words: its first sentence is the title, the rest the line under it. */
+export function listEndWords(line: string): { title: string; line?: string } {
+  const cut = line.indexOf('. ');
+  if (cut < 0) return { title: line.replace(/\.$/, '') };
+  return { title: line.slice(0, cut), line: line.slice(cut + 2) };
 }
 
 function ListEnd({ mail, count }: { mail: MailState; count: number }) {
-  const canWrite = mail.accounts.length > 0;
+  const said = listEndLine(mail.view, count, mail.query);
+  // Under a short list, one quiet line. With nothing to list, the same empty state as every other app.
+  if (count > 0) return <EmptyState className="mail-list-end" quiet>{said}</EmptyState>;
+  const canWrite = mail.accounts.length > 0 && !mail.query;
   return (
-    <EmptyState className="mail-list-end" quiet={count > 0} kind={listEndKind(mail.view, mail.query)}
-      action={canWrite && count === 0 && !mail.query ? <Button keys={newKeys()} onClick={mail.compose}>New message</Button> : undefined}>
-      {listEndLine(mail.view, count, mail.query)}
-    </EmptyState>
+    <div className="mail-list-end">
+      <AppEmptyState app="mail" {...listEndWords(said)} {...(canWrite ? { action: { label: 'New message', run: mail.compose, keys: newKeys() } } : {})} />
+    </div>
   );
 }
 
@@ -851,12 +854,13 @@ export function MailPage({ mail, onDraftReply }: { mail: MailState; onDraftReply
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
-  if (!mail.available) return <section className="mail-page empty" aria-label="Mail"><EmptyState kind="mail">Mail is not available here.</EmptyState></section>;
+  if (!mail.available) return <section className="mail-page empty" aria-label="Mail"><AppEmptyState app="mail" label="Mail is not available here" title="Mail is not available here" /></section>;
   // With no account and no drafts there is nothing to show; a draft Mobius kept before any account was added is shown.
   if (mail.accounts.length === 0 && mail.drafts.length === 0) {
     return (
       <section className="mail-page empty" aria-label="Mail">
-        <EmptyState kind="mail" action={<Button kind="primary" onClick={() => setAdding(true)}>Add a mail account…</Button>}>Add an account to see your mail here. Mobius reads and drafts; only you send.</EmptyState>
+        {/* First run reads as every app's empty page does: its icon, a title, a line and the button. */}
+        <AppEmptyState app="mail" label="No account yet" title="No account yet" line="Add an account to see your mail here. Mobius reads and drafts; only you send." action={{ label: 'Add a mail account…', run: () => setAdding(true) }} />
         {adding && <AccountDialog connect={mail.connect} onClose={() => setAdding(false)} />}
       </section>
     );
@@ -898,7 +902,7 @@ export function MailPage({ mail, onDraftReply }: { mail: MailState; onDraftReply
         {mail.editing && !replying && !inPiece ? <DraftEditor key={mail.editing.id || 'new'} mail={mail} draft={mail.editing} />
           : mail.open ? <Reader mail={mail} content={mail.open} replying={replying} {...(onDraftReply ? { onDraftReply } : {})} />
             : mail.accounts.length === 0
-              ? <EmptyState kind="mail" action={<Button kind="primary" onClick={() => setAdding(true)}>Add a mail account…</Button>}>Drafts are kept here on this computer. Add an account to send them.</EmptyState>
+              ? <AppEmptyState app="mail" title="No account yet" line="Drafts are kept here on this computer. Add an account to send them." action={{ label: 'Add a mail account…', run: () => setAdding(true) }} />
               // Nothing open: the list says where things stand; the reading panel waits quietly with the keys.
               : count > 0 && <p className="mail-reading-idle">↑ ↓ or J K to open a message</p>}
         {laterFor && <LaterPicker onPick={pickLater} onClose={() => {

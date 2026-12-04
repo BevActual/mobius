@@ -153,6 +153,7 @@ const DID: Record<string, (on: string) => string> = {
 const DID_TOOL: Record<string, (on: string) => string> = {
   'design.edit': (on) => (on ? `Changed the design ${on}` : 'Changed a design'),
   'photos.edit': () => 'Edited photos',
+  'paint.add_layers': () => 'Added layers to a picture',
 };
 
 /** What a question or an approval was about, as Mobius would ask it: "send email". */

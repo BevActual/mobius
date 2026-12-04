@@ -1,11 +1,13 @@
 import { type MutableRefObject, type MouseEvent as ReactMouseEvent, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { IS_MAC, fileScore, findAll, findPattern, indentLines, langName, newLine, replacement, toggleComment, typePair, type FindOptions } from './code-edit';
+import { grammarLines, useGrammar } from './code-grammar';
 import { changeMarks, codeOutline, colourLines, lineDiff, type ChangeMark, type Lang } from './code-view';
 import {
   History, addCursorV, addNextMatch, applyChanges, foldRegions, foldsHiding, mapPos, matchBracket, replaceSpans, stickyScopes, visibleRows, colAt, copyLines, cursor, deleteBy, deleteLines, docOf, editEach, end, home, insertText, lineEnd, lineOf, lineStarts,
   moveH, moveLines, moveV, normalize, selFrom, selTo, selectAll, selectLine, single, visualCol, wordAt, type DocState, type Step,
 } from './code-doc';
-import type { CodeCompletion, CodeProblem } from '@mobius/shared';
+import type { CodeAction, CodeCompletion, CodePlace, CodeProblem } from '@mobius/shared';
+import { ContextMenu, type ContextMenuItem } from './ContextMenu';
 import { fitting, offsetOf, spansOf, type LanguageState } from './code-lsp';
 import type { CodeState, TestResult } from './useCode';
 import { testsIn, type TestMark } from './code-run';
@@ -165,6 +167,65 @@ function SymbolPicker({ text, lang, onGo, onClose }: { text: string; lang: Lang;
   );
 }
 
+type CodeReference = CodePlace & { text?: string };
+
+/** Find references (Shift+F12): every place the word is used, file by file, narrowed as you type; Enter goes there. */
+function ReferencesPicker({ word, places, here, onGo, onClose }: { word: string; places: readonly CodeReference[]; here: string; onGo: (place: CodePlace) => void; onClose: () => void }) {
+  const [query, setQuery] = useState('');
+  const [lit, setLit] = useState(0);
+  // The open file's uses first, then the others by name, each in line order.
+  const sorted = useMemo(() => [...places].sort((a, b) => (a.path === here ? 0 : 1) - (b.path === here ? 0 : 1) || a.path.localeCompare(b.path) || a.line - b.line || a.character - b.character), [places, here]);
+  const found = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return (q ? sorted.filter((p) => p.path.toLowerCase().includes(q) || (p.text ?? '').toLowerCase().includes(q)) : sorted).slice(0, 300);
+  }, [sorted, query]);
+  const files = new Set(places.map((p) => p.path)).size;
+  const choose = (i: number) => { const p = found[i]; onClose(); if (p) onGo(p); };
+  return (
+    <div className="code-quick-wrap" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="code-quick code-refs" role="dialog" aria-label={`References to ${word}`}>
+        <div className="code-refs-head">
+          <span className="code-refs-word">{word}</span>
+          <span className="code-refs-count">{places.length === 1 ? '1 place' : `${places.length} places`}{files > 1 ? ` in ${files} files` : ''}</span>
+        </div>
+        <input
+          autoFocus
+          aria-label="Narrow the references"
+          placeholder="Narrow by file or text"
+          value={query}
+          spellCheck={false}
+          role="combobox"
+          aria-expanded
+          aria-controls="code-ref-list"
+          aria-activedescendant={found[lit] ? `code-ref-${lit}` : undefined}
+          onChange={(e) => { setQuery(e.target.value); setLit(0); }}
+          onKeyDown={(e) => {
+            if (e.key === 'ArrowDown') { e.preventDefault(); setLit((i) => Math.min(found.length - 1, i + 1)); }
+            else if (e.key === 'ArrowUp') { e.preventDefault(); setLit((i) => Math.max(0, i - 1)); }
+            else if (e.key === 'Enter') { e.preventDefault(); choose(lit); }
+            else if (e.key === 'Escape') { e.preventDefault(); onClose(); }
+          }}
+        />
+        <ul id="code-ref-list" role="listbox" aria-label="References">
+          {found.map((p, i) => {
+            const name = p.path.split('/').pop() ?? p.path;
+            const folder = p.path.slice(0, p.path.length - name.length).replace(/\/$/, '');
+            const head = i === 0 || found[i - 1]!.path !== p.path;
+            return (
+              <li key={`${p.path}:${p.line}:${p.character}`} id={`code-ref-${i}`} role="option" aria-selected={i === lit} data-first={head || undefined} onMouseEnter={() => setLit(i)} onMouseDown={(ev) => ev.preventDefault()} onClick={() => choose(i)}>
+                <span className="code-refs-file" aria-hidden={!head || undefined}>{head ? <>{name}{folder && <span className="code-refs-folder"> {folder}</span>}</> : null}</span>
+                <span className="code-refs-text">{p.text || `${name}, line ${p.line + 1}`}</span>
+                <span className="code-quick-where">line {p.line + 1}</span>
+              </li>
+            );
+          })}
+          {found.length === 0 && <li className="code-quick-none" role="presentation">Nothing matches “{query}”.</li>}
+        </ul>
+      </div>
+    </div>
+  );
+}
+
 /** The span where two texts differ, for input the editor did not make itself (a word chosen in an input method, a fill). */
 function diffSpan(before: string, after: string): { from: number; to: number; insert: string } | null {
   if (before === after) return null;
@@ -183,7 +244,7 @@ function diffSpan(before: string, after: string): { from: number; to: number; in
  * and Ctrl+Alt+Up or Down add cursors, Alt+Up or Down move lines, Shift+Alt+Up or Down copy them, Ctrl+Shift+K
  * deletes them, Ctrl+L selects a line, Esc goes back to one cursor.
  */
-export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, base, runner, onFix, debug }: { /** Breakpoints in the gutter (lines from 0; a click on a line's number sets or clears one), and the line a stopped program is at. */ debug?: { lines: readonly number[]; at: number | null; toggle: (line: number) => void }; /** Asks Mobius to fix a problem (the hover's Fix with Mobius, Ctrl+.); left out while Mobius is busy. */ onFix?: (problem: CodeProblem) => void; /** Run buttons beside the file's tests. */ runner?: { results: ReadonlyMap<string, TestResult>; running: boolean; keyOf: (mark: TestMark) => string; run: (mark: TestMark) => void; label: (mark: TestMark) => string }; code: CodeState; lang: Lang; bar: BarMode | null; setBar: (bar: BarMode | null) => void; /** Set to Go to line, for the Outline panel. */ jump?: MutableRefObject<((line: number) => void) | null>; /** Language smarts, when the project has them. */ lsp?: LanguageState; onShowProblems?: () => void; /** The file as the last commit has it, for the change marks; undefined when there is none. */ base?: string }) {
+export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, onShowTools, base, runner, onFix, debug }: { /** Shows Language tools, where a missing server is added. */ onShowTools?: () => void; /** Breakpoints in the gutter (lines from 0; a click on a line's number sets or clears one), and the line a stopped program is at. */ debug?: { lines: readonly number[]; at: number | null; toggle: (line: number) => void }; /** Asks Mobius to fix a problem (the hover's Fix with Mobius, Ctrl+.); left out while Mobius is busy. */ onFix?: (problem: CodeProblem) => void; /** Run buttons beside the file's tests. */ runner?: { results: ReadonlyMap<string, TestResult>; running: boolean; keyOf: (mark: TestMark) => string; run: (mark: TestMark) => void; label: (mark: TestMark) => string }; code: CodeState; lang: Lang; bar: BarMode | null; setBar: (bar: BarMode | null) => void; /** Set to Go to line, for the Outline panel. */ jump?: MutableRefObject<((line: number) => void) | null>; /** Language smarts, when the project has them. */ lsp?: LanguageState; onShowProblems?: () => void; /** The file as the last commit has it, for the change marks; undefined when there is none. */ base?: string }) {
   const path = code.open?.path ?? '';
   const doc = useRef<DocState>(docOf(code.draft));
   const history = useRef(new History());
@@ -232,16 +293,24 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, b
   const [hover, setHover] = useState<{ at: number; text: string; problems: CodeProblem[] } | null>(null);
   const [rename, setRename] = useState<{ from: number; to: number } | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  /** A menu at a point: the quick fixes, or the editor's own right-click menu. */
+  const [menu, setMenuState] = useState<{ id: number; x: number; y: number; label: string; items: ContextMenuItem[] } | null>(null);
+  const menuId = useRef(0);
+  // Each menu is new, so one opened while the last is still fading out is not closed with it.
+  const setMenu = (m: { x: number; y: number; label: string; items: ContextMenuItem[] } | null) => setMenuState(m ? { ...m, id: (menuId.current += 1) } : null);
+  const [refs, setRefs] = useState<{ word: string; places: CodeReference[] } | null>(null);
   const hoverTimer = useRef<number | undefined>(undefined);
   const completeTimer = useRef<number | undefined>(undefined);
   const completeAsk = useRef(0);
-  useEffect(() => { setComplete(null); setHover(null); setRename(null); setNote(null); }, [path]);
+  useEffect(() => { setComplete(null); setHover(null); setRename(null); setNote(null); setMenu(null); setRefs(null); }, [path]);
   useEffect(() => () => { window.clearTimeout(hoverTimer.current); window.clearTimeout(completeTimer.current); }, []);
   const fileProblems = lsp?.problems.get(path) ?? NO_PROBLEMS;
   // Change marks against the last commit, worked out a moment behind the typing; one open shows what was there.
   const [peek, setPeek] = useState<number | null>(null);
   useEffect(() => { setPeek(null); }, [path]);
   const smart = lsp?.status.kind === 'server';
+  /** Completions come from the server, or from installed snippets alone. */
+  const completes = smart || lsp?.snippets === true;
 
   const lines = useMemo(() => text.split('\n'), [text]);
   const settled = useDeferredValue(text);
@@ -330,7 +399,10 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, b
   const lastRow = Math.max(0, Math.min(rows.length - 1, Math.ceil((view.top + view.height) / LINE) + OVERSCAN));
   const first = rows[firstRow] ?? 0;
   const last = rows[lastRow] ?? 0;
-  const tokens = useMemo(() => colourLines(lines.slice(0, last + 1), lang), [lines, last, lang]);
+  // An installed extension's grammar colours its language; Code's own colouring otherwise.
+  const extras = useGrammar(path);
+  const grammar = extras?.grammar ? { ...extras, grammar: extras.grammar } : null;
+  const tokens = useMemo(() => (grammar ? grammarLines(grammar.grammar, lines.slice(0, last + 1)) : colourLines(lines.slice(0, last + 1), lang)), [lines, last, lang, grammar?.grammar]);
 
   const primary = state.sels[state.primary] ?? state.sels[0]!;
   const caretLine = lineOf(starts, primary.head);
@@ -400,7 +472,7 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, b
   const typed = (ch: string) => {
     const s = doc.current;
     setHover(null);
-    if (smart && ch.length === 1) {
+    if (completes && ch.length === 1) {
       // A dot starts a new list: the one for the word before it goes at once, so it never shows for a moment.
       if (ch === '.') { completeAsk.current += 1; setComplete(null); laterComplete('.'); }
       else if (/[\p{L}_$]/u.test(ch) && !complete) laterComplete();
@@ -429,17 +501,18 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, b
     }
     if (e.ctrlKey && !e.altKey && !e.shiftKey && (key === ' ' || e.code === 'Space')) { handled(); void askComplete(); return; }
     if (key === 'F12' && !mod && !e.altKey && !e.shiftKey) { handled(); void goDefinition(primary.head); return; }
+    if (key === 'F12' && !mod && !e.altKey && e.shiftKey && smart) { handled(); void findReferences(primary.head); return; }
     if (key === 'F2' && !mod && !e.altKey && !e.shiftKey) { handled(); startRename(); return; }
     if (key === 'F5' && e.altKey && !mod) { handled(); nextChange(e.shiftKey ? -1 : 1); return; }
     // F9 sets or clears a breakpoint on the caret's line, as in VS Code.
     if (key === 'F9' && debug && !mod && !e.altKey && !e.shiftKey) { handled(); debug.toggle(lineOf(geo.current.starts, primary.head)); return; }
     if (peek !== null && key === 'Escape') { handled(); setPeek(null); return; }
     if (key === 'F8' && !mod && !e.altKey) { handled(); nextProblem(e.shiftKey ? -1 : 1); return; }
-    // Ctrl+. (VS Code's quick fix): Mobius fixes the problem at the cursor. Without one, the key is left for the app.
-    if (onFix && mod && !e.altKey && !e.shiftKey && e.code === 'Period') {
+    // Ctrl+. (VS Code's quick fix): the language server's fixes for the cursor's place, and Mobius for its problem.
+    // With neither a server nor a problem, the key is left for the app.
+    if (mod && !e.altKey && !e.shiftKey && e.code === 'Period') {
       const l = lineOf(starts, primary.head);
-      const found = problemAt(fileProblems, l, primary.head - starts[l]!);
-      if (found) { handled(); setHover(null); onFix(found); return; }
+      if (smart || (onFix && problemAt(fileProblems, l, primary.head - starts[l]!))) { handled(); setHover(null); void quickFix(); return; }
     }
     if (e.shiftKey && e.altKey && !mod && e.code === 'KeyF') { handled(); void format(); return; }
     if (mod && !e.altKey && lower === 's') { handled(); void (lsp ? lsp.save() : code.save()); return; }
@@ -454,7 +527,7 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, b
     if (mod && !e.altKey && !e.shiftKey && lower === 'd') { handled(); place(addNextMatch(s)); return; }
     if (mod && !e.altKey && !e.shiftKey && lower === 'l') { handled(); place(selectLine(s)); return; }
     if (mod && e.shiftKey && !e.altKey && lower === 'k') { handled(); apply(deleteLines(s), 'lines'); return; }
-    if (mod && !e.altKey && (key === '/' || e.code === 'Slash')) { handled(); apply(editEach(s, (sel, t) => toggleComment(t, selFrom(sel), selTo(sel), lang)), 'comment'); return; }
+    if (mod && !e.altKey && (key === '/' || e.code === 'Slash')) { handled(); apply(editEach(s, (sel, t) => toggleComment(t, selFrom(sel), selTo(sel), lang, extras?.comments ?? undefined)), 'comment'); return; }
     if (mod && !e.altKey && (key === ']' || key === '[')) { handled(); apply(editEach(s, (sel, t) => indentLines(t, selFrom(sel), selTo(sel), key === '[')), 'indent'); return; }
     if (key === 'Escape' && s.sels.length > 1) { handled(); place(single(s)); return; }
     if (key === 'Tab' && !mod && !e.altKey) {
@@ -695,7 +768,7 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, b
   };
   const askComplete = async (trigger?: string) => {
     window.clearTimeout(completeTimer.current);
-    if (!lsp || !smart) return;
+    if (!lsp || !completes) return;
     const s = doc.current;
     if (s.sels.length !== 1 || s.sels[0]!.anchor !== s.sels[0]!.head) return;
     const at = s.sels[0]!.head;
@@ -730,6 +803,106 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, b
     if (!place) { setNote(answer.ok ? 'No definition found' : answer.message ?? 'No definition found'); return; }
     if (place.path.startsWith('/') || /^[A-Za-z]:[\\/]/.test(place.path)) { setNote(`Defined outside this project, in ${place.path.split(/[\\/]/).pop()}`); return; }
     void lsp.goTo(place);
+  };
+  /** Where a menu opened from the keys goes: just under the cursor. */
+  const caretPoint = (): { x: number; y: number } => {
+    const r = content.current?.getBoundingClientRect();
+    const s = doc.current;
+    const st = lineStarts(s.text);
+    const h = s.sels[s.primary]!.head;
+    const l = lineOf(st, h);
+    return { x: (r?.left ?? 0) + xOf(l, h - st[l]!), y: (r?.top ?? 0) + yOf(l) + LINE };
+  };
+  const findReferences = async (at: number) => {
+    if (!lsp || !smart) return;
+    const [a, b] = wordAt(doc.current.text, at);
+    const word = doc.current.text.slice(a, b);
+    const [line, character] = placeOf(at);
+    const answer = await lsp.ask('references', line, character);
+    if (!answer.ok) { setNote(answer.message ?? 'No references found'); return; }
+    // The open file's lines as typed, not as last saved.
+    const now = doc.current.text.split('\n');
+    const places = (answer.places ?? []).map((p) => (p.path === path ? { ...p, text: (now[p.line] ?? '').trim() } : p));
+    if (places.length === 0) { setNote(word ? `No references to ${word}` : 'No references found'); return; }
+    setHover(null);
+    setRefs({ word: word || 'this', places });
+  };
+  /** A quick fix's changes: this file's as one step to undo, other files' on disk. */
+  const applyAction = async (action: CodeAction) => {
+    input.current?.focus({ preventScroll: true });
+    const here = action.files.filter((f) => f.path === path).flatMap((f) => f.edits);
+    if (here.length > 0) {
+      const s = doc.current;
+      const spans = spansOf(s.text, lineStarts(s.text), here);
+      apply(replaceSpans(s, spans.map((x) => [x.from, x.to]), spans.map((x) => x.insert)), 'fix');
+    }
+    await lsp?.applyElsewhere(action.files.filter((f) => f.path !== path && f.edits.length > 0));
+    setNote(action.title);
+  };
+  /** Ctrl+.: the server's quick fixes for the selection or the cursor's place, with Fix with Mobius last for a problem. */
+  const quickFix = async (at?: { x: number; y: number }) => {
+    const s = doc.current;
+    const sel = s.sels[s.primary]!;
+    const st = lineStarts(s.text);
+    const l = lineOf(st, sel.head);
+    const problem = problemAt(fileProblems, l, sel.head - st[l]!);
+    const mobius = onFix && problem ? () => { setHover(null); onFix(problem); } : null;
+    let actions: CodeAction[] = [];
+    if (lsp && smart) {
+      const [line, character] = placeOf(sel.anchor);
+      const [endLine, endCharacter] = placeOf(sel.head);
+      const answer = await lsp.ask('actions', line, character, `${endLine}:${endCharacter}`);
+      if (answer.ok) actions = answer.actions ?? [];
+    }
+    if (actions.length === 0) {
+      if (mobius) mobius();
+      else setNote('No quick fixes here');
+      return;
+    }
+    const point = at ?? caretPoint();
+    setMenu({
+      ...point,
+      label: 'Quick fixes',
+      items: [
+        ...actions.map((a) => ({ label: a.title, run: back(() => void applyAction(a)) })),
+        ...(mobius ? [{ label: 'Fix with Mobius', separated: true, run: back(mobius) }] : []),
+      ],
+    });
+  };
+  /** A menu row's action, run once the menu has gone, with the keys back in the editor (a rename box then takes them). */
+  const back = (run: () => void) => () => requestAnimationFrame(() => { input.current?.focus({ preventScroll: true }); run(); });
+  /** The editor's right-click menu: language smarts first, then the clipboard. */
+  const openMenu = (e: ReactMouseEvent) => {
+    if ((e.target as HTMLElement).closest('.ed-hover, .ed-complete, .ed-rename, .ed-peek')) return;
+    e.preventDefault();
+    window.clearTimeout(hoverTimer.current);
+    setHover(null);
+    input.current?.focus({ preventScroll: true });
+    // A click outside the selection moves the cursor there first, as in VS Code.
+    const at = posAt(e.clientX, e.clientY);
+    const s = doc.current;
+    if (!s.sels.some((x) => selFrom(x) <= at && at <= selTo(x))) place({ ...s, sels: [cursor(at)], primary: 0 });
+    const head = doc.current.sels[doc.current.primary]!.head;
+    const st = lineStarts(doc.current.text);
+    const l = lineOf(st, head);
+    const problem = problemAt(fileProblems, l, head - st[l]!);
+    const mod = IS_MAC ? '⌘' : 'Ctrl+';
+    const point = { x: e.clientX, y: e.clientY };
+    setMenu({
+      ...point,
+      label: 'Editor',
+      items: [
+        { label: 'Go to definition', keys: 'F12', disabled: !smart, run: back(() => void goDefinition(head)) },
+        { label: 'Find references', keys: 'Shift+F12', disabled: !smart, run: back(() => void findReferences(head)) },
+        { action: 'rename', label: 'Rename symbol', keys: 'F2', disabled: !smart, run: back(startRename) },
+        { label: 'Quick fix…', keys: `${mod}.`, disabled: !smart && !(onFix && problem), run: back(() => void quickFix(point)) },
+        { label: 'Format document', keys: IS_MAC ? '⇧⌥F' : 'Shift+Alt+F', disabled: !lsp?.canFormat, run: back(() => void format()) },
+        { action: 'cut', keys: `${mod}X`, separated: true, run: back(() => document.execCommand('cut')) },
+        { action: 'copy', keys: `${mod}C`, run: back(() => document.execCommand('copy')) },
+        { action: 'paste', keys: `${mod}V`, run: back(() => void navigator.clipboard?.readText().then((t) => { if (t) apply(insertText(doc.current, t), 'paste'); }).catch(() => setNote('Paste with the keys here'))) },
+        { label: 'Toggle comment', keys: `${mod}/`, separated: true, run: back(() => apply(editEach(doc.current, (sel, t) => toggleComment(t, selFrom(sel), selTo(sel), lang, extras?.comments ?? undefined)), 'comment')) },
+      ],
+    });
   };
   const startRename = () => {
     const s = doc.current;
@@ -935,9 +1108,10 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, b
           {hover.problems.map((p, i) => (
             <p key={i} className="ed-hover-problem" data-severity={p.severity}><span className="ed-hover-mark" aria-hidden="true" />{p.message}{p.source ? <span className="ed-hover-source"> {p.source}{p.code != null ? `(${p.code})` : ''}</span> : null}</p>
           ))}
-          {onFix && hover.problems[0] && (
+          {(onFix || smart) && hover.problems[0] && (
             <p className="ed-hover-actions">
-              <button type="button" className="btn" title={`Mobius reads the file and fixes it (${IS_MAC ? '⌘' : 'Ctrl+'}.)`} onMouseDown={(e) => e.preventDefault()} onClick={() => { const first = hover.problems[0]!; setHover(null); onFix(first); }}>Fix with Mobius</button>
+              {smart && <button type="button" className="btn" title={`The language server's fixes for this (${IS_MAC ? '⌘' : 'Ctrl+'}.)`} onMouseDown={(e) => e.preventDefault()} onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); const at = hover.at; setHover(null); place({ ...doc.current, sels: [cursor(at)], primary: 0 }); void quickFix({ x: r.left, y: r.bottom + 2 }); }}>Quick fix…</button>}
+              {onFix && <button type="button" className="btn" title={`Mobius reads the file and fixes it (${IS_MAC ? '⌘' : 'Ctrl+'}.)`} onMouseDown={(e) => e.preventDefault()} onClick={() => { const first = hover.problems[0]!; setHover(null); onFix(first); }}>Fix with Mobius</button>}
             </p>
           )}
           {hover.text && <HoverText text={hover.text} lang={lang} />}
@@ -1046,6 +1220,8 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, b
   return (
     <div className="code-editor">
       {bar && <EditorBar key={bar} mode={bar} text={text} onClose={closeBar} onFind={onFind} onLine={goLine} onReplace={onReplace} onReplaceAll={onReplaceAll} onSelectAll={onSelectAll} />}
+      {refs && <ReferencesPicker word={refs.word} places={refs.places} here={path} onGo={(p) => void lsp?.goTo(p)} onClose={() => { setRefs(null); requestAnimationFrame(() => input.current?.focus({ preventScroll: true })); }} />}
+      {menu && <ContextMenu key={menu.id} x={menu.x} y={menu.y} label={menu.label} items={menu.items} onClose={() => { const id = menu.id; setMenuState((m) => (m?.id === id ? null : m)); }} />}
       {symbols && <SymbolPicker text={text} lang={lang} onGo={goLine} onClose={() => { setSymbols(false); requestAnimationFrame(() => input.current?.focus({ preventScroll: true })); }} />}
       <div className="ed" data-focused={focused || undefined}>
         <div className="ed-gutter" style={{ width: gutterWidth }}>
@@ -1096,7 +1272,7 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, b
               ))}
             </div>
           )}
-          <div className="ed-content" ref={content} style={{ height, width }} onMouseDown={onMouseDown} onMouseMove={onMouseMove} onMouseLeave={() => { window.clearTimeout(hoverTimer.current); setHover(null); }}>
+          <div className="ed-content" ref={content} style={{ height, width }} onMouseDown={onMouseDown} onContextMenu={openMenu} onMouseMove={onMouseMove} onMouseLeave={() => { window.clearTimeout(hoverTimer.current); setHover(null); }}>
             <span className="ed-measure" ref={measure} aria-hidden="true">{'M'.repeat(20)}</span>
             {debug?.at != null && <div className="ed-paused-line" style={{ top: yOf(debug.at) }} aria-hidden="true" />}
             {guides}
@@ -1116,8 +1292,8 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, b
               style={{ top: yOf(caretLine), left: xOf(caretLine, caretCol) }}
               aria-label={`Contents of ${path || 'the file'}`}
               aria-multiline="true"
-              aria-autocomplete={smart ? 'list' : undefined}
-              aria-expanded={smart ? choices.length > 0 : undefined}
+              aria-autocomplete={completes ? 'list' : undefined}
+              aria-expanded={completes ? choices.length > 0 : undefined}
               aria-controls={choices.length > 0 ? 'ed-complete-list' : undefined}
               aria-activedescendant={choices.length > 0 && complete ? `ed-complete-${Math.min(complete.index, choices.length - 1)}` : undefined}
               spellCheck={false}
@@ -1152,9 +1328,11 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, b
           </span>
         )}
         {lsp?.status.kind === 'missing' && (
-          <span className="code-status-missing" title={lsp.status.program ? `Install ${lsp.status.program} on this computer (or in this project) for completions, problems and go to definition in ${lsp.status.language}.` : undefined}>No {lsp.status.language} server</span>
+          onShowTools
+            ? <button type="button" className="code-status-btn code-status-missing" title={`${lsp.status.program ? `Install ${lsp.status.program} on this computer (or in this project), or add your own` : 'Add a language server'} for completions, problems and go to definition in ${lsp.status.language}. Opens Language tools.`} onClick={onShowTools}>No {lsp.status.language} server</button>
+            : <span className="code-status-missing" title={lsp.status.program ? `Install ${lsp.status.program} on this computer (or in this project) for completions, problems and go to definition in ${lsp.status.language}.` : undefined}>No {lsp.status.language} server</span>
         )}
-        <span title={lsp?.status.kind === 'server' ? `Language smarts from ${lsp.status.server}` : undefined}>{langName(path)}</span>
+        <span title={lsp?.status.kind === 'server' ? `Language smarts from ${lsp.status.server}` : grammar ? `Colours from ${grammar.extension}` : undefined}>{langName(path) === 'Plain text' && extras ? extras.language.charAt(0).toUpperCase() + extras.language.slice(1) : langName(path)}</span>
         <span>Spaces: {TAB}</span>
       </footer>
     </div>

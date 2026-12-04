@@ -59,6 +59,6 @@ describe('devices', () => {
   });
   it('puts a lead control right after the title', () => {
     const html = renderToStaticMarkup(<DeviceFrame title="Instrument" index={0} on onToggle={noop} lead={<button type="button">Pad</button>}>x</DeviceFrame>);
-    expect(html).toMatch(/ui-device-title">Instrument<\/h3><span class="ui-device-lead"><button type="button">Pad<\/button>/);
+    expect(html).toMatch(/ui-device-title"[^>]*>Instrument<\/h3><span class="ui-device-lead"><button type="button">Pad<\/button>/);
   });
 });

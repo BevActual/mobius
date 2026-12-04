@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { readSampler, putNotes, trackNotes, SOUND_RANGE, autoValueAt, bend, readAuto, writeSong as writeSongForAuto, sceneCount, sceneName, audible, PAD_DEFAULTS, drumKit, EFFECT_PARAMS, freshEffectId, newEffect, newStack, nextColour, TRACK_COLOURS, changedTracks, freshTrackId, keyPitches, noteName, parseSong, songSeconds, writeSong, ownAt, firstPass, type Song, soundOf, stringOf, STRING_DEFAULTS, malletOf, MALLET_DEFAULTS, electricOf, ELECTRIC_DEFAULTS, wavetableOf, WAVETABLE_DEFAULTS, newDrumSynth, readDrumSynth, DS_TYPES, DS_KNOBS, barBeats, meterOf } from './song-format';
+import { readSampler, putNotes, trackNotes, SOUND_RANGE, autoValueAt, bend, readAuto, writeSong as writeSongForAuto, sceneCount, sceneName, audible, PAD_DEFAULTS, drumKit, EFFECT_PARAMS, freshEffectId, newEffect, newStack, nextColour, TRACK_COLOURS, changedTracks, freshTrackId, keyPitches, noteName, parseSong, songSeconds, writeSong, ownAt, firstPass, type Song, soundOf, stringOf, STRING_DEFAULTS, malletOf, MALLET_DEFAULTS, electricOf, ELECTRIC_DEFAULTS, wavetableOf, WAVETABLE_DEFAULTS, fmOf, FM_DEFAULTS, FM_OPERATOR, FM_ALGORITHMS, newDrumSynth, readDrumSynth, DS_TYPES, DS_KNOBS, barBeats, meterOf } from './song-format';
 
 const FILE = JSON.stringify({
   tempo: 112, key: 'A minor', bars: 4,
@@ -468,6 +468,28 @@ describe('Main and return tracks (Live 12 calls the master Main)', () => {
 });
 
 describe('audio tracks', () => {
+  it('keeps an audio track that resamples Main, and only on an audio track', () => {
+    const read = parseSong(JSON.stringify({ version: 2, tempo: 120, key: 'C major', bars: 4, tracks: [
+      { id: 'r', kind: 'audio', resample: true, instrument: 'piano', clips: [] },
+      { id: 'k', instrument: 'piano', resample: true, clips: [] },
+      { id: 'n', kind: 'audio', resample: 'yes', instrument: 'piano', clips: [] },
+    ] }));
+    if (!('song' in read)) throw new Error(read.error);
+    expect(read.song.tracks.map((t) => t.resample)).toEqual([true, undefined, undefined]);
+    expect(JSON.parse(writeSong(read.song)).tracks.map((t: { resample?: boolean }) => t.resample)).toEqual([true, undefined, undefined]);
+  });
+
+  it('keeps an audio track that records another track, not itself, and only on an audio track', () => {
+    const read = parseSong(JSON.stringify({ version: 2, tempo: 120, key: 'C major', bars: 4, tracks: [
+      { id: 'a', kind: 'audio', audioFrom: 'k', instrument: 'piano', clips: [] },
+      { id: 'b', kind: 'audio', audioFrom: 'b', instrument: 'piano', clips: [] },
+      { id: 'k', instrument: 'piano', audioFrom: 'a', clips: [] },
+    ] }));
+    if (!('song' in read)) throw new Error(read.error);
+    expect(read.song.tracks.map((t) => t.audioFrom)).toEqual(['k', undefined, undefined]);
+    expect(JSON.parse(writeSong(read.song)).tracks.map((t: { audioFrom?: string }) => t.audioFrom)).toEqual(['k', undefined, undefined]);
+  });
+
   it('keeps an audio track, its input and each clip’s sound through a read and a write, as the engine reads them', () => {
     const text = JSON.stringify({ version: 2, bars: 4, tracks: [{ id: 'a1', name: 'Vox', kind: 'audio', input: 1, instrument: 'piano', clips: [
       { id: 'c1', start: 0, length: 8, notes: [], audio: { file: 'Samples/Recorded/take 1.wav', gainDb: -3, transpose: -7.25, offset: 1.25, warp: true, mode: 'repitch', bpm: 96, markers: [{ sample: 0, beat: 0 }, { sample: 44100, beat: 2 }] } },
@@ -513,6 +535,11 @@ describe('samplers', () => {
   it('drops what the engine would not read: no file, a classic mode and root 60 left out', () => {
     expect(readSampler({ mode: 'oneshot' })).toBeUndefined();
     expect(readSampler({ file: 'a.wav', mode: 'classic', root: 60, gainDb: 0, start: 0 })).toEqual({ file: 'a.wav' });
+  });
+  it('reads Grain mode with its grain settings in range, and leaves them off any other mode', () => {
+    expect(readSampler({ file: 'a.wav', mode: 'grain', grain: { position: 2, size: 0.001, density: 12.4, scan: -0.5, spray: 'x' } })).toEqual({ file: 'a.wav', mode: 'grain', grain: { position: 1, spray: 0.05, size: 0.01, density: 12.4, scan: -0.5, spread: 0.3 } });
+    expect(readSampler({ file: 'a.wav', mode: 'grain' })).toEqual({ file: 'a.wav', mode: 'grain' });
+    expect(readSampler({ file: 'a.wav', mode: 'oneshot', grain: { position: 0.5 } })).toEqual({ file: 'a.wav', mode: 'oneshot' });
   });
 });
 
@@ -595,6 +622,35 @@ describe('an electric piano track', () => {
   });
 });
 
+describe('an FM synth track', () => {
+  it('keeps its settings and operators in range, fills the operators left out, and writes them back', () => {
+    const read = parseSong(JSON.stringify({ version: 2, tempo: 120, key: 'C major', bars: 4, tracks: [{ id: 't1', instrument: 'fm', clips: [], sound: { cutoff: 900 },
+      fm: { algorithm: 11, feedback: -1, cutoff: 600, operators: [{ ratio: 40, level: 0.7 }, 'x'] } }] }));
+    if (!('song' in read)) throw new Error(read.error);
+    const t = read.song.tracks[0]!;
+    expect(t.sound).toBeUndefined();
+    expect(t.fm!.algorithm).toBe(8);
+    expect(t.fm!.feedback).toBe(0);
+    expect(t.fm!.cutoff).toBe(600);
+    expect(t.fm!.operators[0]).toEqual({ ...FM_OPERATOR, ratio: 16, level: 0.7 });
+    expect(t.fm!.operators.slice(1)).toEqual(FM_DEFAULTS.operators.slice(1));
+    expect(JSON.parse(writeSong(read.song)).tracks[0].fm).toEqual(t.fm);
+    expect(fmOf({ instrument: 'fm' })).toEqual(FM_DEFAULTS);
+    expect(fmOf({ instrument: 'lead' })).toBeNull();
+  });
+  it('draws the same eight algorithms the engine plays', () => {
+    // fm.rs keeps each as bit masks: `mods` per operator 1 to 4, then `carriers`.
+    const rust = readFileSync(new URL('../../../crates/mobius-audio/src/fm.rs', import.meta.url), 'utf8');
+    const rows = [...rust.matchAll(/Algorithm \{ mods: \[([^\]]*)\], carriers: (0b[01]+) \}/g)];
+    expect(rows).toHaveLength(8);
+    const bits = (n: number) => [1, 2, 3, 4].filter((op) => n & (1 << (op - 1)));
+    rows.forEach((m, i) => {
+      const mods = m[1]!.split(',').map((x) => bits(Number(x.trim())));
+      expect({ mods, carriers: bits(Number(m[2])) }).toEqual(FM_ALGORITHMS[i]);
+    });
+  });
+});
+
 describe('a wavetable synth track', () => {
   it('keeps its settings in range, whole where they step, writes them back, and has no synth sound', () => {
     const read = parseSong(JSON.stringify({ version: 2, tempo: 120, key: 'C major', bars: 4, tracks: [{ id: 't1', instrument: 'wavetable', clips: [], sound: { cutoff: 900 }, electric: { decay: 2 },
@@ -611,6 +667,19 @@ describe('a wavetable synth track', () => {
     expect(plain.song.tracks[0]!.wavetable).toBeUndefined();
     expect(wavetableOf(plain.song.tracks[0]!)).toEqual(WAVETABLE_DEFAULTS);
     expect(wavetableOf({ instrument: 'lead' })).toBeNull();
+  });  it('reads its own table sample and the user table, and only on a wavetable track', () => {
+    const read = parseSong(JSON.stringify({ version: 2, tempo: 120, key: 'C major', bars: 4, tracks: [
+      { id: 't1', instrument: 'wavetable', clips: [], wavetable: { table1: 'user', table2: 'user' }, userTable: { file: 'Samples/vox.wav' } },
+      { id: 't2', instrument: 'wavetable', clips: [], userTable: { file: '' } },
+      { id: 't3', instrument: 'lead', clips: [], userTable: { file: 'Samples/vox.wav' } },
+    ] }));
+    if (!('song' in read)) throw new Error(read.error);
+    const [one, two, three] = read.song.tracks;
+    expect(one!.wavetable).toMatchObject({ table1: 'user', table2: 'user' });
+    expect(one!.userTable).toEqual({ file: 'Samples/vox.wav' });
+    expect(JSON.parse(writeSong(read.song)).tracks[0].userTable).toEqual({ file: 'Samples/vox.wav' });
+    expect(two!.userTable).toBeUndefined();
+    expect(three!.userTable).toBeUndefined();
   });
 });
 
@@ -674,5 +743,30 @@ describe('a drum kit’s sixteen pads (Live 12, 25.6)', () => {
     const pad = read.song.tracks[0]!.pads?.[38];
     expect(pad?.fx?.map((e) => e.kind)).toEqual(['delay']);
     expect(JSON.parse(writeSong(read.song)).tracks[0].pads['38'].fx[0]).toMatchObject({ id: 'fx1', kind: 'delay', mix: 0.4 });
+  });
+});
+
+describe('the instrument filter in a song', () => {
+  it('keeps its automation and modulators, a plug-in instrument’s automation too, in their ranges', () => {
+    const read = song(JSON.stringify({ version: 1, tempo: 120, bars: 4, tracks: [{ id: 't1', name: 'Lead', instrument: 'lead', notes: [],
+      auto: { 'synth:cutoff': [{ beat: 0, value: 50_000 }, { beat: 4, value: 300 }], 'synth:resonance': [{ beat: 0, value: 0.5 }], 'synth:drive': [{ beat: 0, value: 1 }], 'plugin:p7': [{ beat: 0, value: 0.3 }] },
+      mods: [{ kind: 'lfo', target: 'synth:cutoff', amount: 2000 }] }] }));
+    const t = read.tracks[0]! as unknown as { auto?: Record<string, { value: number }[]>; mods?: { target: string }[] };
+    expect(Object.keys(t.auto ?? {}).sort()).toEqual(['plugin:p7', 'synth:cutoff', 'synth:resonance']);
+    expect(t.auto!['synth:cutoff']!.map((p) => p.value)).toEqual([20000, 300]);
+    expect(t.mods?.[0]?.target).toBe('synth:cutoff');
+  });
+});
+
+describe('a note’s own expression (MPE)', () => {
+  it('keeps bend, slide and pressure lines in range, within the note, and writes them back', () => {
+    const read = song(JSON.stringify({ version: 1, tempo: 120, bars: 1, tracks: [{ id: 't1', name: 'Lead', instrument: 'lead', notes: [
+      { pitch: 60, start: 0, length: 2, velocity: 0.8, bend: [{ beat: 1, value: 60 }, { beat: 0, value: 0 }, { beat: 9, value: -2 }], slide: [{ beat: 0, value: 2 }], pressure: 'no' },
+    ] }] }));
+    const n = trackNotes(read.tracks[0]!)[0]!;
+    expect(n.bend).toEqual([{ beat: 0, value: 0 }, { beat: 1, value: 48 }, { beat: 2, value: -2 }]);
+    expect(n.slide).toEqual([{ beat: 0, value: 1 }]);
+    expect(n.pressure).toBeUndefined();
+    expect(trackNotes(song(writeSong(read)).tracks[0]!)[0]!.bend).toEqual(n.bend);
   });
 });

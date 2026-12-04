@@ -66,6 +66,8 @@ const LABELS: Record<string, string> = {
   'calendar.free': 'Looking for a free time',
   'design.edit': 'Changing a design',
   'photos.edit': 'Changing the look of photos',
+  'paint.read': 'Looking at a picture',
+  'paint.add_layers': 'Adding layers to a picture',
   'sheets.list': 'Looking at your workbooks',
   'sheets.read': 'Reading a sheet',
   'sheets.write': 'Changing a sheet',

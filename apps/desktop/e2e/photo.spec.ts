@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
+import zlib from 'node:zlib';
 import type { AddressInfo } from 'node:net';
 import { launch, resizeWindow, startFixture, type Fixture, type Launched, removeTestData } from './harness';
 import { callsTool, says, startModel, type ModelFixture, type ModelReply } from './model-fixture';
@@ -353,7 +354,7 @@ test('edits copy from one photo and paste on others, from the photo and the grid
   await shell().getByRole('button', { name: 'Copy edits' }).click();
   const box = shell().getByRole('dialog', { name: 'Copy edits' });
   await expect(box.getByRole('checkbox', { name: 'Adjustments and filters' })).toBeChecked();
-  await box.getByRole('checkbox', { name: 'Crop, turn and straighten' }).click();
+  await box.getByRole('checkbox', { name: 'Crop, straighten and lens' }).click();
   await box.getByRole('button', { name: 'Copy', exact: true }).click();
   await expect(shell().getByRole('button', { name: 'Paste edits' })).toHaveAttribute('title', /^Paste 1 adjustment and the crop/);
   // On the next photo, Paste puts them on; its stars are its own.
@@ -397,6 +398,49 @@ test('export settings choose the format and size, and the album exports every ph
   await expect(shell().getByText('Exported 3 photos')).toBeVisible();
   for (const f of ['coastline edited 2.png', 'harbour edited.png', 'coastline edited edited.png']) expect(fs.existsSync(path.join(album(), f)), f).toBe(true);
   expect(fs.readFileSync(path.join(album(), 'harbour.png'))).toEqual(PNG);
+});
+
+/** A plain grey RGB PNG, `w` × `h`. */
+function greyPng(w: number, h: number): Buffer {
+  const chunk = (type: string, data: Buffer) => { const len = Buffer.alloc(4); len.writeUInt32BE(data.length); const body = Buffer.concat([Buffer.from(type, 'latin1'), data]); const crc = Buffer.alloc(4); crc.writeUInt32BE(zlib.crc32(body)); return Buffer.concat([len, body, crc]); };
+  const head = Buffer.alloc(13); head.writeUInt32BE(w, 0); head.writeUInt32BE(h, 4); head[8] = 8; head[9] = 2;
+  const rows = Buffer.alloc((w * 3 + 1) * h, 0x60); for (let y = 0; y < h; y++) rows[y * (w * 3 + 1)] = 0;
+  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', head), chunk('IDAT', zlib.deflateSync(rows)), chunk('IEND', Buffer.alloc(0))]);
+}
+
+test('an export can carry a text watermark, placed in a corner at the size and opacity chosen', async () => {
+  fs.writeFileSync(path.join(album(), 'coastline.png'), greyPng(300, 200));
+  await start();
+  await shell().getByRole('button', { name: 'Export settings' }).click();
+  const box = shell().getByRole('dialog', { name: 'Export settings' });
+  await box.getByRole('combobox', { name: 'Format' }).click();
+  await shell().getByRole('option', { name: 'PNG', exact: true }).click();
+  await expect(box.getByRole('combobox', { name: 'Place' })).toHaveCount(0);
+  await box.getByRole('textbox', { name: 'Watermark' }).fill('MOBIUS');
+  await box.getByRole('combobox', { name: 'Place' }).click();
+  await shell().getByRole('option', { name: 'Top left' }).click();
+  await box.getByRole('button', { name: 'Export', exact: true }).click();
+  const made = path.join(album(), 'coastline edited.png');
+  await expect.poll(() => fs.existsSync(made)).toBe(true);
+  await expect(shell().getByRole('button', { name: 'Export', exact: true })).toHaveAttribute('title', /PNG, Full size, watermark$/);
+  // The top left has the light text on it; the bottom right is the grey as it was.
+  const bright = await shell().evaluate(async (b64: string) => {
+    const img = new Image();
+    img.src = `data:image/png;base64,${b64}`;
+    await img.decode();
+    const cv = document.createElement('canvas'); cv.width = img.width; cv.height = img.height;
+    const g = cv.getContext('2d')!; g.drawImage(img, 0, 0);
+    const count = (x: number, y: number) => { const d = g.getImageData(x, y, 100, 40).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i]! > 0xb0) n++; return n; };
+    return { size: [img.width, img.height], topLeft: count(0, 0), bottomRight: count(200, 160) };
+  }, fs.readFileSync(made).toString('base64'));
+  expect(bright.size).toEqual([300, 200]);
+  expect(bright.topLeft).toBeGreaterThan(20);
+  expect(bright.bottomRight).toBe(0);
+  // The setting is kept: off again with no text.
+  await shell().getByRole('button', { name: 'Export settings' }).click();
+  await expect(box.getByRole('textbox', { name: 'Watermark' })).toHaveValue('MOBIUS');
+  await box.getByRole('textbox', { name: 'Watermark' }).fill('');
+  await expect(box.getByRole('combobox', { name: 'Place' })).toHaveCount(0);
 });
 
 test('keywords say what is in a photo: added and taken off from its foot, suggested from other photos, kept beside it, and choose what the album shows', async () => {
@@ -846,6 +890,24 @@ test('Snapshots keep a look by name, kept in the edits, and a click puts it back
   await expect(shell().getByText(/A snapshot keeps the photo's look/)).toBeVisible();
 });
 
+test('Lens corrections and Transform: distortion, vignetting and leaning lines, kept beside the crop and reset together', async () => {
+  await start();
+  const saved = () => (fs.existsSync(editsFile()) ? JSON.parse(fs.readFileSync(editsFile(), 'utf8')) : {});
+  await shell().getByRole('tab', { name: 'Crop' }).click();
+  const crop = shell().getByRole('tabpanel', { name: 'Crop' });
+  const lens = crop.getByRole('group', { name: 'Lens corrections' });
+  await expect(lens.getByRole('slider', { name: 'Midpoint' })).toHaveCount(0);
+  await lens.getByRole('slider', { name: 'Distortion' }).fill('30');
+  await lens.getByRole('slider', { name: 'Vignetting' }).fill('40');
+  await lens.getByRole('slider', { name: 'Midpoint' }).fill('20');
+  await crop.getByRole('group', { name: 'Transform' }).getByRole('slider', { name: 'Vertical' }).fill('-25');
+  await expect.poll(() => saved().lens).toEqual({ distortion: 30, vignette: 40, midpoint: 20, vertical: -25, horizontal: 0 });
+  expect(saved().adjustments).toEqual([]);
+  expect(fs.readFileSync(path.join(album(), 'coastline.png'))).toEqual(PNG);
+  await crop.getByRole('button', { name: 'Reset lens' }).click();
+  await expect.poll(() => saved().lens).toBeUndefined();
+});
+
 test('Compare shows the photo before its adjustments beside it after, split by a line that moves', async () => {
   await start();
   await shell().getByRole('tab', { name: 'Adjust', exact: true }).first().click();
@@ -869,4 +931,117 @@ test('Compare shows the photo before its adjustments beside it after, split by a
   await shell().keyboard.press('y');
   await expect(was).toBeHidden();
   await expect(shell().getByRole('button', { name: 'Compare before and after' })).toHaveAttribute('aria-pressed', 'false');
+});
+
+test("a camera's raw file shows the picture inside it, edits like any photo, and is never changed", async () => {
+  // A raw file with a 32 × 24 red JPEG inside, as cameras keep one.
+  const jpeg = Buffer.from('/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAA0JCgsKCA0LCgsODg0PEyAVExISEyccHhcgLikxMC4pLSwzOko+MzZGNywtQFdBRkxOUlNSMj5aYVpQYEpRUk//2wBDAQ4ODhMREyYVFSZPNS01T09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT0//wAARCAAYACADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDOooorzD6kKKKKACiiigAooooA/9k=', 'base64');
+  const raw = Buffer.concat([Buffer.from('II*\0 sensor data '), jpeg, Buffer.from(' more sensor data')]);
+  fs.writeFileSync(path.join(album(), 'DSC_0042.NEF'), raw);
+  await start();
+  await shell().keyboard.press('Escape');
+  const grid = shell().getByRole('list', { name: 'Photos in Lisbon' });
+  await grid.getByRole('button', { name: 'DSC_0042.NEF' }).click();
+  const shown = shell().getByRole('img', { name: 'The photo with edits' });
+  // The canvas shows the photo open before (coastline's green hills) until the raw file's picture is read and drawn,
+  // so this waits for the red picture rather than for any picture.
+  await expect.poll(() => shown.evaluate((c: HTMLCanvasElement) => {
+    if (c.width <= 1) return false;
+    const [r, g] = c.getContext('2d')!.getImageData(c.width >> 1, c.height >> 1, 1, 1).data;
+    return r! > 150 && g! < 110;
+  })).toBe(true);
+  await shell().getByRole('tab', { name: 'Adjust', exact: true }).first().click();
+  await panel().getByRole('button', { name: 'Add adjustment' }).click();
+  await panel().getByRole('slider', { name: 'Exposure' }).fill('20');
+  await expect.poll(() => fs.existsSync(path.join(album(), 'DSC_0042.NEF.edits.json'))).toBe(true);
+  expect(fs.readFileSync(path.join(album(), 'DSC_0042.NEF'))).toEqual(raw);
+});
+
+test('a smart album gathers photos from every album that match its rules, and keeps its rules in one hidden file', async () => {
+  fs.writeFileSync(path.join(album(), 'coastline.png.edits.json'), JSON.stringify({ version: 1, adjustments: [], rating: 5 }));
+  fs.writeFileSync(path.join(album(), 'harbour.png'), PNG);
+  const porto = path.join(userData, 'workspace', 'photos', 'Porto');
+  fs.mkdirSync(porto, { recursive: true });
+  fs.writeFileSync(path.join(porto, 'bridge.png'), PNG);
+  fs.writeFileSync(path.join(porto, 'bridge.png.edits.json'), JSON.stringify({ version: 1, adjustments: [], rating: 4 }));
+  await start();
+  await shell().keyboard.press('Escape');
+  await shell().getByRole('button', { name: 'New smart album' }).click();
+  const sheet = shell().getByRole('dialog', { name: 'New Smart Album' });
+  await sheet.getByRole('textbox', { name: 'Name' }).fill('Best');
+  // A new smart album starts with Stars at least ★★★★: two photos match.
+  await expect(sheet.getByText('2 photos match')).toBeVisible();
+  await sheet.getByRole('combobox', { name: 'Rule 1 value' }).click();
+  await shell().getByRole('option', { name: '★★★★★', exact: true }).click();
+  await expect(sheet.getByText('1 photo matches')).toBeVisible();
+  await sheet.getByRole('button', { name: 'Create' }).click();
+  const grid = shell().getByRole('list', { name: 'Photos in Best' });
+  await expect(grid.getByRole('button', { name: 'coastline.png' })).toBeVisible();
+  await expect(grid.getByRole('button')).toHaveCount(1);
+  const kept = () => JSON.parse(fs.readFileSync(path.join(userData, 'workspace', 'photos', '.smart.json'), 'utf8'));
+  expect(kept()).toEqual([{ name: 'Best', match: 'all', rules: [{ field: 'rating', value: '5' }] }]);
+  // Rating another photo puts it in by itself.
+  await shell().getByRole('button', { name: 'All Photos' }).click();
+  await shell().getByRole('list', { name: 'Photos in All Photos' }).getByRole('button', { name: 'bridge.png' }).focus();
+  await shell().keyboard.press('5');
+  const row = shell().getByRole('button', { name: /^Best/ });
+  await expect(row).toContainText('2');
+  // Its menu deletes it, and only its rules go.
+  await row.click({ button: 'right' });
+  await shell().getByRole('menuitem', { name: 'Delete Smart Album' }).click();
+  await expect(row).toHaveCount(0);
+  expect(kept()).toEqual([]);
+  expect(fs.existsSync(path.join(porto, 'bridge.png'))).toBe(true);
+});
+
+test('a slideshow plays the album with its edits, pauses on Space, steps with the arrows and ends on Escape', async () => {
+  fs.writeFileSync(path.join(album(), 'harbour.png'), PNG);
+  fs.writeFileSync(path.join(album(), 'tower.png'), PNG);
+  await start();
+  await shell().keyboard.press('Escape');
+  const grid = shell().getByRole('list', { name: 'Photos in Lisbon' });
+  await grid.getByRole('button', { name: 'harbour.png' }).focus();
+  await shell().keyboard.press('Control+Enter');
+  const show = shell().getByRole('dialog', { name: 'Slideshow' });
+  await expect(show).toBeVisible();
+  const count = show.getByText(/^\d of 3$/);
+  await expect(count).toHaveText('2 of 3');
+  await expect(show.locator('img[alt="harbour.png"]')).toHaveAttribute('data-shown', 'true');
+  await shell().keyboard.press('Space');
+  await expect(show.getByRole('button', { name: 'Play' })).toBeVisible();
+  await shell().keyboard.press('ArrowRight');
+  await expect(count).toHaveText('3 of 3');
+  await shell().keyboard.press('ArrowRight');
+  await expect(count).toHaveText('1 of 3');
+  // Playing again moves on by itself after the time chosen.
+  await show.getByRole('radio', { name: '3s' }).click();
+  await show.getByRole('button', { name: 'Play' }).click();
+  await expect(count).toHaveText('2 of 3', { timeout: 8000 });
+  await shell().keyboard.press('Escape');
+  await expect(show).toHaveCount(0);
+  // Escape ended only the slideshow: the album is still there.
+  await expect(grid).toBeVisible();
+});
+
+test('Edit in Paint opens the photo as a Paint picture, and Save back keeps it beside the photo', async () => {
+  await start();
+  await shell().getByRole('img', { name: 'The photo with edits' }).click();
+  await shell().keyboard.press('Control+e');
+  const screen = shell().getByRole('img', { name: 'coastline, 4 × 4' });
+  await expect(screen).toBeVisible({ timeout: 10_000 });
+  await expect(shell().getByText('From coastline.png')).toBeVisible();
+  const paintFile = path.join(userData, 'workspace', 'paint', 'coastline.ora');
+  await expect.poll(() => fs.existsSync(paintFile)).toBe(true);
+  // Saved back: a PNG beside the photo, which never changes; saved again, the same file is written over.
+  await shell().keyboard.press('Control+s');
+  const edit = path.join(album(), 'coastline-edit.png');
+  await expect(shell().getByText('Saved to Photo as Lisbon/coastline-edit.png')).toBeVisible({ timeout: 8000 });
+  expect(fs.existsSync(edit)).toBe(true);
+  expect(fs.readFileSync(edit).subarray(0, 4).toString('latin1')).toBe('\x89PNG');
+  expect(fs.readFileSync(path.join(album(), 'coastline.png'))).toEqual(PNG);
+  await shell().keyboard.press('Control+s');
+  await shell().keyboard.press('Control+s');
+  await expect.poll(() => fs.statSync(edit).mtimeMs > 0).toBe(true);
+  await shell().waitForTimeout(1500);
+  expect(fs.readdirSync(album()).filter((f) => f.startsWith('coastline-edit'))).toEqual(['coastline-edit.png']);
 });

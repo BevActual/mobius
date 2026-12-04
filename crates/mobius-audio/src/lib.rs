@@ -45,4 +45,5 @@ pub mod transcribe;
 pub mod vocoder;
 pub mod voice;
 pub mod wavetable;
+pub mod fm;
 pub mod wav;

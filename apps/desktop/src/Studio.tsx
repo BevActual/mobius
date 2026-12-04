@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { newItemIn, type SidebarWords } from './NotesSidebar';
 import { EmptyState } from './EmptyState';
 import { controlRange, controlValue, newControlDevice, newInstrumentDevice, type Device } from './device-format';
-import { FOLLOW_ACTIONS, FOLLOW_DEFAULT, FOLLOW_NAMES, type Follow, MAIN_VOLUME, heard as isHeard, type GroupTrack, barBeats, meterOf, SIGNATURE_UNITS, isSynth, stringOf, STRING_DEFAULTS, STRING_RANGE, type Exciter, type StringSound, malletOf, MALLET_DEFAULTS, MALLET_RANGE, type MalletSound, type Resonator, electricOf, ELECTRIC_DEFAULTS, ELECTRIC_RANGE, type ElectricSound, type Fork, wavetableOf, WAVETABLE_DEFAULTS, WAVETABLE_RANGE, type WavetableSound, type WavetableKnob, TABLES, TABLE_NAMES, MAX_UNLINKED, builtinDevice, EFFECT_WORDS, VIBRATO_START, type ChorusMode, type EchoFlag, BEATS_PER_BAR, CLIP_BARS, MAX_SCENES, METRONOME_VOLUME, sceneCount, sceneName, type Clip, COLOUR_NAMES, DRUMS, PADS, drumName, drumRows, INSTRUMENTS, INSTRUMENT_NAMES, KEYS, KIT_DEFAULTS, EFFECT_KINDS, EFFECT_NAMES, EFFECT_PARAMS, freshEffectId, newEffect, type Effect, type EffectKind, KIT_RANGE, kitOf, PAD_DEFAULTS, PAD_RANGE, padOf, DS_TYPES, DS_NAMES, DS_KNOBS, DS_SWITCHES, MAX_CHOKE, newDrumSynth, type DsType, type DsUnit, type DrumPad, type PadSetting, type SamplerSound, type StackEffect, type PluginEffect, type StackChain, type InstrumentStack, type InstrumentChain, MAX_STACK, MAX_VARIATIONS, newStack, type Modulator, type BuiltinModulator, type DeviceModulator, MOD_RANGE, type ReturnTrack, ownLength, type Sidechain, type SideEq, SIDE_EQ_RANGE, SIDECHAIN_GAIN, TRACK_COLOURS, nextColour, SOUND_DEFAULTS, SOUND_RANGE, changedTracks, freshTrackId, keyPitches, noteName, noteWord, parseSong, putNotes, playedNotes, firstPass, soundOf, trackNotes, writeSong, type ArrangeClip, type ClipAudio, type Instrument, type Song, type SongNote, type KitSound, type Sound, type Take, type Track, type TrackColour } from './song-format';
+import { FOLLOW_ACTIONS, FOLLOW_DEFAULT, FOLLOW_NAMES, type Follow, MAIN_VOLUME, heard as isHeard, type GroupTrack, barBeats, meterOf, SIGNATURE_UNITS, isSynth, stringOf, STRING_DEFAULTS, STRING_RANGE, type Exciter, type StringSound, malletOf, MALLET_DEFAULTS, MALLET_RANGE, type MalletSound, type Resonator, electricOf, ELECTRIC_DEFAULTS, ELECTRIC_RANGE, type ElectricSound, type Fork, wavetableOf, WAVETABLE_DEFAULTS, WAVETABLE_RANGE, type WavetableSound, type WavetableKnob, fmOf, FM_ALGORITHMS, FM_DEFAULTS, FM_OPERATOR_RANGE, FM_RANGE, type FmOperator, type FmSound, GRAIN_DEFAULTS, GRAIN_RANGE, type GrainSettings, TABLES, TABLE_NAMES, MAX_UNLINKED, builtinDevice, EFFECT_WORDS, VIBRATO_START, type ChorusMode, type EchoFlag, BEATS_PER_BAR, CLIP_BARS, MAX_SCENES, METRONOME_VOLUME, sceneCount, sceneName, type Clip, COLOUR_NAMES, DRUMS, PADS, drumName, drumRows, INSTRUMENTS, INSTRUMENT_NAMES, KEYS, KIT_DEFAULTS, EFFECT_KINDS, EFFECT_NAMES, EFFECT_PARAMS, freshEffectId, newEffect, type Effect, type EffectKind, KIT_RANGE, kitOf, PAD_DEFAULTS, PAD_RANGE, padOf, DS_TYPES, DS_NAMES, DS_KNOBS, DS_SWITCHES, MAX_CHOKE, newDrumSynth, type DsType, type DsUnit, type DrumPad, type PadSetting, type SamplerSound, type StackEffect, type PluginEffect, type StackChain, type InstrumentStack, type InstrumentChain, MAX_STACK, MAX_VARIATIONS, newStack, type Modulator, type BuiltinModulator, type DeviceModulator, MOD_RANGE, type ReturnTrack, ownLength, type Sidechain, type SideEq, SIDE_EQ_RANGE, SIDECHAIN_GAIN, TRACK_COLOURS, nextColour, SOUND_DEFAULTS, SOUND_RANGE, changedTracks, freshTrackId, keyPitches, noteName, noteWord, parseSong, putNotes, playedNotes, firstPass, soundOf, trackNotes, writeSong, type ArrangeClip, type ClipAudio, type ExpressionName, MAX_EXPRESSION_POINTS, type Instrument, type Song, type SongNote, type KitSound, type Sound, type Take, type Track, type TrackColour } from './song-format';
 import type { CSSProperties } from 'react';
 import { ClipWave, loadPeaks } from './studio-wave';
 import { AudioClipDetail } from './studio-audio-clip';
@@ -14,7 +14,7 @@ import { StudioStems } from './StudioStems';
 import { StudioVoice } from './StudioVoice';
 import { StudioSing } from './StudioSing';
 import { addSungTrack, singNotes } from './studio-sing';
-import { deleteTime, duplicateTime, insertSilence } from './studio-time';
+import { copyTime, cutTime, deleteTime, duplicateTime, insertSilence, pasteTime, type TimePiece } from './studio-time';
 import { addTake, compFrom, forEngine, keepNotesTake, keepTake, removeTake, renameTake, swapComp } from './studio-takes';
 import { addVoiceTrack, voiceSources, type VoiceSource } from './studio-voice';
 import type { Tune } from './song-format';
@@ -26,6 +26,7 @@ import { MAX_SHOWN, focusOn, loopedNotes, toggleShown } from './studio-multiclip
 import { SliceControls } from './StudioSlices';
 import { Heard, PHRASE_GAP_BARS, capturedClip, lastPhrase } from './studio-capture';
 import { audioTakeClip, finishSessionTake, recordsAudio, recordsIntoSlots, recordsNotes, sessionRecordTarget, startSessionTake, takeNote, type SessionTake } from './studio-session-record';
+import { hearMove, playedLines, withPlayed, type PlayedLines, type PlayedMove } from './studio-played-expression';
 import { DEVICE_DRAG, LIBRARY_DRAG, deviceClipboard, dropLibraryItem, libraryItem, moveDevice, pasteEffect, readDeviceDrag } from './studio-device-drops';
 import { addLocator, locatorName, loopToNext, moveLocator, nextLocator, previousLocator, removeLocator, renameLocator } from './studio-locators';
 import { CLIP_DRAG, consolidateToScene, copyToSession, hearJam, moveSlot, placeInArrange, startJam, writeJam, type Jam } from './studio-moves';
@@ -39,7 +40,7 @@ import { addGroove, commitGroove, extractGroove } from './studio-groove';
 import { applyScene, sceneFollowAsk, sceneFollowTarget, sceneSettingsOf, setSceneSetting } from './studio-scenes';
 import { deleteGroup, groupRows, groupTracks, leaveGroup, soloInside, tracksIn, ungroup } from './studio-groups';
 import { DEVICES_CHANGED, type LibraryItem } from './studio-library';
-import { TEMPLATES, applyTemplate } from './studio-templates';
+import { TEMPLATES, applyTemplate, applyOwnTemplate, deleteOwnTemplate, readOwnTemplates, saveOwnTemplate, OWN_TEMPLATES_KEY, type OwnTemplate } from './studio-templates';
 import { canRandomize, deleteVariation, duplicateVariation, groupIntoStack, invertMap, launchVariation, overwriteVariation, randomizeMacros, renameMacro, renameVariation, showMacros, shownMacros, storeVariation, ungroupStack } from './studio-macros';
 import { runTransform, type ArpStyle, type TransformId, type TransformSettings } from './note-transform';
 import { StudioTransform, loadTransformSettings } from './StudioTransform';
@@ -47,7 +48,8 @@ import { makeClipOf, putPart, putRework, type MakeArrange } from './studio-make'
 import { StudioWorkbench } from './StudioBench';
 import { effectName, recordOver, duplicateClip as duplicateArrange, followScroll, moveClip, resizeClip, toggleClipLoop, setClipLoop, scaleClipLoop, GRIDS, deviceSettingText, notesDiffer, soundChanges, recordedNote, joinNotes, splitNotes, keyboardDrum, keyboardPitch, nudgeKeyVelocity, spellIn, scaleRows, stepOctave, addNote, clipsOf, setStep, stepCells, effectText, eqBands, eqFromBand, type EqEffect, cycleOf, duplicateNotes, nudgeVelocity, isBlack, moveNotes, notesIn, pasteNotes, position, removeNotes, setVelocity, setChance, setWord, setStepExtra, setRowStep, setRowStepExtra, setRowLength, ROW_LENGTH_MIN, stepsPerBar, stepMark, stepNotes, snap, soundText, kitText, panText, stretchNotes, type Cycle, type Picked } from './studio-view';
 import { secondsAt, setTempoLine, tempoAt, tempoChanges, tempoLine, TEMPO_MAX, TEMPO_MIN } from './studio-tempo';
-import { type AutoChoice, stackTargets, autoChoices, envelopeChoices, fromLane, laneEmpty, override, overrideEffect, reEnable, setAuto, setEnvelope, setUnlinked, toLane } from './studio-auto';
+import { type AutoChoice, stackTargets, autoChoices, envelopeChoices, fromLane, laneEmpty, override, overrideEffect, reEnable, setAuto, setEnvelope, setUnlinked, toLane, movedSettings } from './studio-auto';
+import { effectHelp, PAD_HELP, TRACK_HELP } from './studio-help';
 import { MIDI_EFFECT_NAMES, followKey, midiEffectName } from './midi-effects';
 import { ROLL_FOLDS, foldedRows, type RollFold } from './studio-fold';
 import { DeviceOverview, type OverviewDevice } from './StudioDeviceOverview';
@@ -55,7 +57,7 @@ import { useChainMeters } from './StudioChainMeters';
 import { copyAb, settingsOf, switchAb } from './studio-ab';
 import { applyEffectPreset, applyInstrumentPreset, effectDevice, FX_PRESETS, instrumentDevice, instrumentPresets, instrumentSettings } from './studio-presets';
 import { PresetPicker } from './StudioPresets';
-import { AppSidebar, Button, Confirm, PadGrid, StepGrid, DeviceChain, DeviceFrame, Knob, EqGraph, EnvelopeGraph, FilterGraph, IconButton, Menu, NumberField, Segmented, Swatches, Switch, PanelLayout, PanelTab, ParamCell, Readout, ParamGrid, Select, SidebarRow, SidebarSearch, SidebarSection, Slider, TapTempo, TOOL_ICONS, ToolbarControls, ToolbarItem, Transport, UndoToast, useKeyboardClaim, AutomationLane, ViewSwitch, type MenuEntry, type PanelSpec, type DeviceEdit } from './ui';
+import { AppSidebar, Button, Confirm, PadGrid, StepGrid, DeviceChain, DeviceFrame, Knob, EqGraph, EnvelopeGraph, FilterGraph, IconButton, Menu, NumberField, Segmented, Swatches, Switch, PanelLayout, PanelTab, ParamCell, Readout, ParamGrid, Select, SidebarRow, SidebarSearch, SidebarSection, Slider, TapTempo, TOOL_ICONS, ToolbarControls, ToolbarItem, Transport, UndoToast, useKeyboardClaim, AutomationLane, ViewSwitch, InfoCorner, MOVED_WORDS, type Moved, type MenuEntry, type PanelSpec, type DeviceEdit } from './ui';
 import { SideNew } from './SideNew';
 import { draggedPlugin, isInstrument, PLUGIN_DRAG, dropPluginInstrument, freshPluginId, instrumentKey, newPluginEffect, newPluginInstrument, PluginBlock, PluginBody, pluginEffects, putPluginInstrument, type FoundPlugin, usePluginList, usePlugins } from './StudioPlugin';
 import { statusText } from './notes-state';
@@ -96,7 +98,7 @@ function savedExportFormat(): ExportFormat {
 }
 type RenderStems = (path: string, name: string, song?: unknown, format?: ExportFormat) => Promise<{ ok: true; saved: string; path: string; files: { file: string; peakDb: number; over: boolean }[] } | { ok: false; message: string }>;
 /** The order the sidebar lists sounds in: drums first, as most songs start with a beat. */
-const SOUNDS: Instrument[] = ['drums', 'bass', 'piano', 'pad', 'lead', 'string', 'mallet', 'electric', 'wavetable', 'device'];
+const SOUNDS: Instrument[] = ['drums', 'bass', 'piano', 'pad', 'lead', 'string', 'mallet', 'electric', 'wavetable', 'fm', 'device'];
 
 /** When a song was last changed, short: the time today, the weekday this week, else the date ("3 Nov"). */
 function whenShort(at: number, now: number): string {
@@ -174,6 +176,11 @@ const DRUM_ROW_H = 26;
 const DRUM_KEYS_W = 96;
 /** The velocity lane under the roll. */
 const VEL_H = 64;
+/** A note's expression lines as the lane draws them: bend a semitone a step within an octave either way (a file may
+ * bend further, to 48), slide and pressure 0 to 1. */
+const EXPR_LANES: Record<ExpressionName, { lo: number; hi: number }> = { bend: { lo: -12, hi: 12 }, slide: { lo: 0, hi: 1 }, pressure: { lo: 0, hi: 1 } };
+const EXPR_NAMES: Record<ExpressionName, string> = { bend: 'Pitch bend', slide: 'Slide', pressure: 'Pressure' };
+const exprText = (k: ExpressionName, v: number) => (k === 'bend' ? `${v > 0 ? '+' : ''}${v.toFixed(1)} st` : `${Math.round(v * 100)}%`);
 /** The clip envelope lane under the velocities (Live 12, 27). */
 const ENV_H = 64;
 
@@ -698,6 +705,8 @@ function StackBlock({ effect, at, onChange, onRemove, onEdit, folded, onFold }: 
   onRemove: () => void;
 }) {
   const targets = stackTargets(effect);
+  // The settings its macros move: green rings on them inside the stack (Live 12, 25.7).
+  const macroMoved = new Map<string, Moved>(effect.macros.flatMap((m) => m.maps.map((x): [string, Moved] => [x.target, 'macro'])));
   const labelOf = (t: string) => targets.find((x) => x.target === t)?.label ?? 'A setting no longer in the stack';
   const toggleMap = (k: number, t: { target: string; lo: number; hi: number }) => onChange((s) => {
     const m = s.macros[k];
@@ -789,7 +798,7 @@ function StackBlock({ effect, at, onChange, onRemove, onEdit, folded, onFold }: 
                   <Knob label="Pan" value={c.pan ?? 0} min={-1} max={1} step={0.01} origin={0} reset={0} format={panText} onChange={(v) => setChain(ci, (x) => { const p = Math.round(v * 100) / 100; if (p === 0) delete x.pan; else x.pan = p; }, `stack-pan:${ci}`)} />
                 </ParamGrid>
                 {c.fx.map((e, i) => (
-                  <EffectBlock key={e.id} effect={e} at={i} folded={false} onFold={() => {}}
+                  <EffectBlock key={e.id} effect={e} at={i} folded={false} onFold={() => {}} moved={macroMoved}
                     onChange={(fn, tag) => setChain(ci, (x) => { const y = x.fx.find((f) => f.id === e.id); if (y) fn(y); }, tag ? `${tag}:${e.id}` : '')}
                     onRemove={() => onChange((s) => {
                       const x = s.chains[ci];
@@ -820,8 +829,10 @@ function AbSwitch({ name, b, onSwitch }: { name: string; b: boolean; onSwitch: (
   return <button type="button" className="studio-ab-switch" aria-label={`${name}: showing ${shown}, switch to ${other}`} title={`Switch to ${other} (P)`} data-b={b || undefined} onClick={onSwitch}>{shown}</button>;
 }
 
-function EffectBlock({ effect, at, onChange, onRemove, onEdit, onOpen, folded, onFold, proposed, sources = [] }: {
+function EffectBlock({ effect, at, onChange, onRemove, onEdit, onOpen, folded, onFold, proposed, moved, sources = [] }: {
   effect: Effect; at: number;
+  /** What moves its settings as the song plays, by `fx:<id>:<setting>`: rings on those knobs. */
+  moved?: ReadonlyMap<string, Moved>;
   /** The tracks that can key its compressors (sidechain). */
   sources?: readonly SideSource[];
   /** Opens the effect in the Workbench (none inside a stack). */
@@ -835,11 +846,11 @@ function EffectBlock({ effect, at, onChange, onRemove, onEdit, onOpen, folded, o
 }) {
   if (effect.kind === 'stack') return <StackBlock effect={effect} at={at} folded={folded} onFold={onFold} onRemove={onRemove} onEdit={onEdit} onChange={(fn, tag) => onChange((e) => { if (e.kind === 'stack') fn(e); }, tag)} />;
   if (effect.kind === 'plugin') return <PluginBlock effect={effect} at={at} folded={folded} onFold={onFold} onChange={onChange} onRemove={onRemove} onEdit={onEdit} proposed={proposed} />;
-  if (effect.kind === 'device') return <DeviceBlock effect={effect} at={at} sources={sources} onChange={onChange} onRemove={onRemove} onEdit={onEdit} onOpen={onOpen} folded={folded} onFold={onFold} proposed={proposed} />;
+  if (effect.kind === 'device') return <DeviceBlock effect={effect} at={at} sources={sources} moved={moved} onChange={onChange} onRemove={onRemove} onEdit={onEdit} onOpen={onOpen} folded={folded} onFold={onFold} proposed={proposed} />;
   const name = EFFECT_NAMES[effect.kind];
   const values = effect as unknown as Record<string, number>;
   return (
-    <DeviceFrame className={`studio-fx studio-fx-${effect.kind}`} title={name} index={at} onRemove={onRemove} onEdit={onEdit} on={effect.on} proposed={proposed?.has(`fx:${effect.id}`)} onToggle={(on) => onChange((e) => { e.on = on; })} collapsed={folded} onCollapse={onFold}
+    <DeviceFrame className={`studio-fx studio-fx-${effect.kind}`} title={name} help={EFFECT_DETAILS[effect.kind]} index={at} onRemove={onRemove} onEdit={onEdit} on={effect.on} proposed={proposed?.has(`fx:${effect.id}`)} onToggle={(on) => onChange((e) => { e.on = on; })} collapsed={folded} onCollapse={onFold}
       onCompare={() => onChange(switchAb, 'ab')}
       actions={<><AbSwitch name={name} b={!!effect.b} onSwitch={() => onChange(switchAb, 'ab')} />
         <PresetPicker name={name} device={effectDevice(effect.kind)} factory={FX_PRESETS[effect.kind]} current={settingsOf(effect)} onApply={(p) => onChange((e) => applyEffectPreset(e, p.settings), 'preset')}>
@@ -876,11 +887,11 @@ function EffectBlock({ effect, at, onChange, onRemove, onEdit, onOpen, folded, o
       {EFFECT_CELLS[effect.kind].length > 0 && <ParamGrid label={`${name} settings`} columns={4}>
         {EFFECT_CELLS[effect.kind].map(({ k, name: cell, step, log, origin }) => {
           const r = EFFECT_PARAMS[effect.kind][k]!;
-          return <Knob key={k} label={cell} value={values[k]!} min={r.lo} max={r.hi} step={step} scale={log ? 'log' : 'linear'} origin={origin} reset={r.start} disabled={idleIn(effect, k)} format={(v) => effectText(effect.kind, k, v)} proposed={proposed?.has(`fx:${effect.id}:${k}`)} onChange={(v) => onChange((e) => { (e as unknown as Record<string, number>)[k] = v; }, `fx:${k}`)} />;
+          return <Knob key={k} label={cell} value={values[k]!} min={r.lo} max={r.hi} step={step} scale={log ? 'log' : 'linear'} origin={origin} reset={r.start} disabled={idleIn(effect, k)} format={(v) => effectText(effect.kind, k, v)} help={effectHelp(effect.kind, k)} moved={moved?.get(`fx:${effect.id}:${k}`)} proposed={proposed?.has(`fx:${effect.id}:${k}`)} onChange={(v) => onChange((e) => { (e as unknown as Record<string, number>)[k] = v; }, `fx:${k}`)} />;
         })}
         {effect.kind === 'chorus' && (
           <Knob label="High-pass" value={Math.max(CHORUS_HIGHPASS.lo, effect.highpass)} min={CHORUS_HIGHPASS.lo} max={CHORUS_HIGHPASS.hi} step={1} scale="log" reset={CHORUS_HIGHPASS.on}
-            disabled={effect.highpass < CHORUS_HIGHPASS.lo} format={(v) => effectText('chorus', 'highpass', v)} proposed={proposed?.has(`fx:${effect.id}:highpass`)}
+            disabled={effect.highpass < CHORUS_HIGHPASS.lo} format={(v) => effectText('chorus', 'highpass', v)} help={effectHelp('chorus', 'highpass')} moved={moved?.get(`fx:${effect.id}:highpass`)} proposed={proposed?.has(`fx:${effect.id}:highpass`)}
             onChange={(v) => onChange((e) => { (e as Chorus).highpass = Math.round(v); }, 'fx:highpass')} />
         )}
       </ParamGrid>}
@@ -916,8 +927,8 @@ function EffectBlock({ effect, at, onChange, onRemove, onEdit, onOpen, folded, o
 }
 
 /** A song's own device on the track: its name, what it is for, and the knobs its file names as controls. */
-function DeviceBlock({ effect, at, onChange, onRemove, onEdit, onOpen, folded, onFold, proposed, sources = [] }: {
-  effect: Extract<Effect, { kind: 'device' }>; at: number; proposed?: ReadonlySet<string>; sources?: readonly SideSource[];
+function DeviceBlock({ effect, at, onChange, onRemove, onEdit, onOpen, folded, onFold, proposed, moved, sources = [] }: {
+  effect: Extract<Effect, { kind: 'device' }>; at: number; proposed?: ReadonlySet<string>; moved?: ReadonlyMap<string, Moved>; sources?: readonly SideSource[];
   onOpen?: () => void;
   folded: boolean; onFold: (folded: boolean) => void;
   onChange: (fn: (e: Effect) => void, tag?: string) => void;
@@ -926,7 +937,7 @@ function DeviceBlock({ effect, at, onChange, onRemove, onEdit, onOpen, folded, o
 }) {
   const { device } = effect;
   return (
-    <DeviceFrame className="studio-fx studio-fx-device" title={device.name} index={at} onRemove={onRemove} onEdit={onEdit} on={effect.on} proposed={proposed?.has(`fx:${effect.id}`)} onToggle={(on) => onChange((e) => { e.on = on; })} collapsed={folded} onCollapse={onFold}
+    <DeviceFrame className="studio-fx studio-fx-device" title={device.name} help={device.about} index={at} onRemove={onRemove} onEdit={onEdit} on={effect.on} proposed={proposed?.has(`fx:${effect.id}`)} onToggle={(on) => onChange((e) => { e.on = on; })} collapsed={folded} onCollapse={onFold}
       actions={<>{onOpen && <BenchButton name={device.name} onOpen={onOpen} />}<IconButton label={`Remove ${device.name}`} icon={<Icon d="M6 6l8 8M14 6l-8 8" />} onClick={onRemove} /></>}>
       <div className="studio-fx-body">
         {device.about && <p className="studio-fx-about">{device.about}</p>}
@@ -935,7 +946,7 @@ function DeviceBlock({ effect, at, onChange, onRemove, onEdit, onOpen, folded, o
             const r = controlRange(device, c);
             if (!r) return null;
             const key = `${c.part}.${c.param}`;
-            return <Knob key={key} label={c.label} value={controlValue(device, c)} min={r.lo} max={r.hi} step={(r.hi - r.lo) / 200} scale={r.unit === 'Hz' ? 'log' : 'linear'} reset={r.start} format={(v) => deviceSettingText(r, v)} proposed={proposed?.has(`fx:${effect.id}:${key}`)}
+            return <Knob key={key} label={c.label} value={controlValue(device, c)} min={r.lo} max={r.hi} step={(r.hi - r.lo) / 200} scale={r.unit === 'Hz' ? 'log' : 'linear'} reset={r.start} format={(v) => deviceSettingText(r, v)} moved={moved?.get(`fx:${effect.id}:${key}`)} proposed={proposed?.has(`fx:${effect.id}:${key}`)}
               onChange={(v) => onChange((e) => { if (e.kind !== 'device') return; const part = e.device.parts.find((p) => p.id === c.part); if (part) part[c.param] = v; }, `fx:${key}`)} />;
           })}
         </ParamGrid>}
@@ -1014,7 +1025,7 @@ const ELECTRIC_CELLS: { k: Exclude<keyof ElectricSound, 'fork'>; name: string; l
   { k: 'bell', name: 'Bell', format: pct },
   { k: 'drive', name: 'Drive', format: pct },
 ];
-const TABLE_CHOICES = TABLES.map((t) => ({ value: t, label: TABLE_NAMES[t] }));
+const TABLE_CHOICES = [...TABLES, 'user' as const].map((t) => ({ value: t, label: TABLE_NAMES[t] }));
 const SUB_OCTAVE_CHOICES = [{ value: '-1', label: '-1 oct' }, { value: '-2', label: '-2 oct' }] as const;
 const secs = (v: number) => (v < 1 ? `${Math.round(v * 1000)} ms` : `${v.toFixed(2)} s`);
 const semis = (v: number) => `${v > 0 ? '+' : ''}${Math.round(v)} st`;
@@ -1026,6 +1037,59 @@ const oscCells = (n: 1 | 2): WaveCell[] => [
   { k: `transpose${n}`, name: 'Transpose', format: semis },
   { k: `detune${n}`, name: 'Detune', format: cents },
 ];
+/** FM's operator knobs, each with what it does for the info line under the devices. */
+const FM_CELLS: { k: keyof FmOperator; name: string; log?: boolean; format: (v: number) => string; help: string }[] = [
+  { k: 'ratio', name: 'Ratio', log: true, format: (v) => `×${Number(v.toFixed(2))}`, help: 'Its pitch as a multiple of the note’s: whole numbers stay in tune, others ring like a bell.' },
+  { k: 'level', name: 'Level', format: pct, help: 'A carrier’s loudness; a modulator’s, how far it bends what it modulates: more is brighter.' },
+  { k: 'attack', name: 'Attack', log: true, format: secs, help: 'How long its level takes to rise.' },
+  { k: 'decay', name: 'Decay', log: true, format: secs, help: 'How long it takes to fall to Sustain.' },
+  { k: 'sustain', name: 'Sustain', format: pct, help: 'Where it stays while the key is held.' },
+  { k: 'release', name: 'Release', log: true, format: secs, help: 'How long it takes to fade once the key is let go.' },
+];
+const FM_NAMES = ['Stack', 'Two into one', 'Branch', 'Y', 'Two pairs', 'One into three', 'Three and one', 'Organ'];
+const FM_CHOICES = FM_NAMES.map((name, i) => ({ value: String(i + 1), label: `${i + 1} · ${name}` }));
+/** What an operator does in algorithm `a` (1 to 8): heard, or modulating others. */
+function fmRole(a: number, op: number): string {
+  const alg = FM_ALGORITHMS[a - 1]!;
+  const into = alg.mods.map((m, i) => (m.includes(op) ? i + 1 : 0)).filter(Boolean);
+  const heard = alg.carriers.includes(op);
+  if (heard && into.length === 0) return 'Heard';
+  if (into.length === 0) return 'Silent here';
+  return `${heard ? 'Heard, and into' : 'Into'} ${into.join(' and ')}`;
+}
+/**
+ * The algorithm drawn: operators as numbered boxes, the heard ones along the bottom, each modulator over what it
+ * modulates, and operator 4's feedback as a loop.
+ */
+function FmDiagram({ algorithm, feedback }: { algorithm: number; feedback: number }) {
+  const alg = FM_ALGORITHMS[algorithm - 1]!;
+  // How far up each operator sits: heard at 0, a modulator one above the highest it modulates.
+  const row = [0, 0, 0, 0];
+  for (let op = 1; op <= 4; op++) {
+    const targets = alg.mods.map((m, i) => (m.includes(op) ? i : -1)).filter((i) => i >= 0);
+    if (targets.length > 0) row[op - 1] = 1 + Math.max(...targets.map((i) => row[i]!));
+  }
+  const rows = Math.max(...row) + 1;
+  const W = 132, gap = 36, H = 14 + rows * gap, box = 18;
+  const pos = [1, 2, 3, 4].map((op) => {
+    const same = [1, 2, 3, 4].filter((o) => row[o - 1] === row[op - 1]);
+    const k = same.indexOf(op);
+    return { x: ((k + 1) * W) / (same.length + 1), y: H - 20 - row[op - 1]! * gap };
+  });
+  return (
+    <svg className="studio-fm-diagram" viewBox={`0 0 ${W} ${H}`} width={W} height={H} role="img" aria-label={`Algorithm ${algorithm}: ${FM_NAMES[algorithm - 1]}`}>
+      {alg.mods.flatMap((m, i) => m.map((from) => <line key={`${from}-${i}`} x1={pos[from - 1]!.x} y1={pos[from - 1]!.y + box / 2} x2={pos[i]!.x} y2={pos[i]!.y - box / 2} />))}
+      {alg.carriers.map((c) => <line key={`out${c}`} x1={pos[c - 1]!.x} y1={pos[c - 1]!.y + box / 2} x2={pos[c - 1]!.x} y2={H - 1} data-out="true" />)}
+      {feedback > 0 && <path d={`M ${pos[3]!.x + box / 2} ${pos[3]!.y} h 7 v ${-box / 2 - 4} h ${-box / 2 - 7} v 4`} data-loop="true" />}
+      {pos.map((p, i) => (
+        <g key={i} data-heard={alg.carriers.includes(i + 1) || undefined}>
+          <rect x={p.x - box / 2} y={p.y - box / 2} width={box} height={box} rx={4} />
+          <text x={p.x} y={p.y + 4}>{i + 1}</text>
+        </g>
+      ))}
+    </svg>
+  );
+}
 /** Wavetable's panel (Live 12's Wavetable): its two oscillators, then the sub and unison, filter, envelope and modulation. */
 const WAVETABLE_GROUPS: { name: string; cells: WaveCell[] }[] = [
   { name: 'Sub and Unison', cells: [
@@ -1059,7 +1123,16 @@ const KEY_CHOICES = KEYS.map((k) => ({ value: k, label: k }));
 const FOLLOW_CHOICES = FOLLOW_ACTIONS.map((a) => ({ value: a, label: FOLLOW_NAMES[a] }));
 const GRID_CHOICES = GRIDS.map((g) => ({ value: String(g.beats), label: g.label }));
 
-const SAMPLER_MODES = [{ value: 'classic', label: 'Classic' }, { value: 'oneshot', label: 'One-Shot' }, { value: 'slice', label: 'Slicing' }] as const;
+const SAMPLER_MODES = [{ value: 'classic', label: 'Classic' }, { value: 'oneshot', label: 'One-Shot' }, { value: 'slice', label: 'Slicing' }, { value: 'grain', label: 'Grain' }] as const;
+/** Grain's knobs, each with what it does for the info line under the devices. */
+const GRAIN_CELLS: { k: keyof GrainSettings; name: string; log?: boolean; format: (v: number) => string; help: string }[] = [
+  { k: 'position', name: 'Position', format: pct, help: 'Where in the sample the grains are read from.' },
+  { k: 'spray', name: 'Spray', format: pct, help: 'How far from there each grain may start, at random: more is blurrier.' },
+  { k: 'size', name: 'Size', log: true, format: (v) => `${Math.round(v * 1000)} ms`, help: 'Each grain’s length: short is buzzy and grainy, long is smooth.' },
+  { k: 'density', name: 'Density', log: true, format: (v) => `${Math.round(v)}/s`, help: 'How many grains start a second.' },
+  { k: 'scan', name: 'Scan', format: (v) => (Math.abs(v) < 0.005 ? 'Still' : `${v > 0 ? '+' : ''}${Math.round(v * 100)}%`), help: 'Moves the position through the sample while a key is held, forwards or back.' },
+  { k: 'spread', name: 'Spread', format: pct, help: 'Pans each grain left or right at random.' },
+];
 
 /**
  * A Sampler track's sample and how it plays (Live 12 manual, 36.8 "Working with Samples"): the file, Classic (held
@@ -1071,6 +1144,7 @@ function SamplerSection({ track, songPath, tempo, onTrack, onNotesInOrder }: { t
   const put = (patch: Partial<SamplerSound>, tag: string) => onTrack((t) => { if (!t.sampler) return; t.sampler = { ...t.sampler, ...patch }; for (const [k, v] of Object.entries(patch)) if (v === undefined) delete (t.sampler as unknown as Record<string, unknown>)[k]; }, `sampler:${tag}`);
   const oneShot = s?.mode === 'oneshot';
   const slicing = s?.mode === 'slice';
+  const grained = s?.mode === 'grain' ? { ...GRAIN_DEFAULTS, ...s.grain } : null;
   return (
     <section className="studio-dev-section studio-dev-col" data-wide aria-label="Sample">
       <h4 className="studio-dev-head">Sample</h4>
@@ -1086,7 +1160,15 @@ function SamplerSection({ track, songPath, tempo, onTrack, onNotesInOrder }: { t
             <Knob label="Fade out" value={s.fadeOut ?? 0} min={0} max={2} step={0.001} reset={0} format={(v) => `${Math.round(v * 1000)} ms`} onChange={(v) => put({ fadeOut: v > 0 ? v : undefined }, 'fadeOut')} />
           </> : null}
         </ParamGrid>
-        {oneShot
+        {grained && (
+          <ParamGrid label="Grain" columns={3}>
+            {GRAIN_CELLS.map(({ k, name, log, format, help }) => (
+              <Knob key={k} label={name} value={grained[k]} min={GRAIN_RANGE[k].lo} max={GRAIN_RANGE[k].hi} step={k === 'density' ? 1 : 0.001} scale={log ? 'log' : 'linear'} origin={k === 'scan' ? 0 : GRAIN_DEFAULTS[k]} reset={GRAIN_DEFAULTS[k]} format={format} help={help}
+                onChange={(v) => put({ grain: { ...grained, [k]: k === 'density' ? Math.round(v) : v } }, `grain.${k}`)} />
+            ))}
+          </ParamGrid>
+        )}
+        {grained ? null : oneShot
           ? <Switch label="Gate: stop when the key lifts" checked={s.gate === true} onChange={(on) => put({ gate: on || undefined }, 'gate')} />
           : <Switch label="Loop while held" checked={s.loop === true} onChange={(on) => put({ loop: on || undefined }, 'loop')} />}
         </>}
@@ -1143,15 +1225,25 @@ export function StudioDevice({ track, tempo = 120, onNotesInOrder, onTrack, onOp
   const keyed = own ? electricOf(own) : null;
   const setElectric = (patch: Partial<ElectricSound>, tag: string) => onTrack((t) => { if (t.instrument !== 'electric') return; t.electric = { ...ELECTRIC_DEFAULTS, ...t.electric, ...patch }; }, `electric:${tag}`);
   const waved = own ? wavetableOf(own) : null;
+  const fmd = own ? fmOf(own) : null;
+  const setFm = (patch: Partial<FmSound>, tag: string) => onTrack((t) => { if (t.instrument !== 'fm') return; t.fm = { ...(fmOf(t) ?? FM_DEFAULTS), ...patch }; overrideFilter(t, patch); }, `fm:${tag}`);
+  const setOperator = (i: number, patch: Partial<FmOperator>, tag: string) => onTrack((t) => {
+    if (t.instrument !== 'fm') return;
+    const f = fmOf(t) ?? FM_DEFAULTS;
+    t.fm = { ...f, operators: f.operators.map((o, k) => (k === i ? { ...o, ...patch } : { ...o })) as FmSound['operators'] };
+  }, `fm:op${i + 1}.${tag}`);
   const built = own && own.instrument === 'device' ? own.device ?? null : null;
-  const setWavetable = (patch: Partial<WavetableSound>, tag: string) => onTrack((t) => { if (t.instrument !== 'wavetable') return; t.wavetable = { ...WAVETABLE_DEFAULTS, ...t.wavetable, ...patch }; }, `wavetable:${tag}`);
+  const setWavetable = (patch: Partial<WavetableSound>, tag: string) => onTrack((t) => { if (t.instrument !== 'wavetable') return; t.wavetable = { ...WAVETABLE_DEFAULTS, ...t.wavetable, ...patch }; overrideFilter(t, patch); }, `wavetable:${tag}`);
   const waveKnob = ({ k, name, log, format }: WaveCell) => (
     <Knob key={k} label={name} value={waved![k]} min={WAVETABLE_RANGE[k].lo} max={WAVETABLE_RANGE[k].hi} step={WAVETABLE_RANGE[k].whole ? 1 : 0.01} scale={log ? 'log' : 'linear'} origin={k === 'envPosition' ? 0 : WAVETABLE_DEFAULTS[k]} reset={WAVETABLE_DEFAULTS[k]} format={format}
+      moved={k === 'cutoff' || k === 'resonance' ? moved.get(`synth:${k}`) : undefined}
       proposed={proposed?.has(`wavetable:${k}`)} onChange={(v) => setWavetable({ [k]: WAVETABLE_RANGE[k].whole ? Math.round(v) : v }, k)} />
   );
   const kit = own ? kitOf(own) : null;
-  const set = (k: keyof Sound, v: number) => onTrack((t) => { if (!isSynth(t.instrument)) return; t.sound = { ...(t.sound ?? SOUND_DEFAULTS[t.instrument]), [k]: v }; }, `sound:${k}`);
-  const setMany = (patch: Partial<Sound>, tag: string) => onTrack((t) => { if (!isSynth(t.instrument)) return; t.sound = { ...(t.sound ?? SOUND_DEFAULTS[t.instrument]), ...patch }; }, `sound:${tag}`);
+  // A hand on the filter overrides its automation until re-enabled (Live 12, 25.4), as on an effect.
+  const overrideFilter = (t: Track, patch: { cutoff?: number; resonance?: number }) => { if (patch.cutoff !== undefined) override(t, 'synth:cutoff'); if (patch.resonance !== undefined) override(t, 'synth:resonance'); };
+  const set = (k: keyof Sound, v: number) => onTrack((t) => { if (!isSynth(t.instrument)) return; t.sound = { ...(t.sound ?? SOUND_DEFAULTS[t.instrument]), [k]: v }; overrideFilter(t, { [k]: v }); }, `sound:${k}`);
+  const setMany = (patch: Partial<Sound>, tag: string) => onTrack((t) => { if (!isSynth(t.instrument)) return; t.sound = { ...(t.sound ?? SOUND_DEFAULTS[t.instrument]), ...patch }; overrideFilter(t, patch); }, `sound:${tag}`);
   // The chosen drum pad, by its pitch, and which of its parts shows.
   const [pad, setPad] = useState(36);
   const [padTab, setPadTab] = useState<'pad' | 'voice' | 'sample'>('pad');
@@ -1178,6 +1270,9 @@ export function StudioDevice({ track, tempo = 120, onNotesInOrder, onTrack, onOp
   ];
   const foldable = listed.filter((d) => d.group !== 'mod');
   const allFolded = foldable.length > 0 && foldable.every((d) => folded.has(d.key));
+  // What moves each setting as the song plays: a ring on its control (Live 12's automation LED and modulation ring).
+  const moved = useMemo(() => movedSettings(track), [track]);
+  const filterMoved = moved.get('synth:cutoff') ?? moved.get('synth:resonance');
   return (
     <div className="studio-device-view" style={{ '--tc': `var(--c-${track.color})` } as CSSProperties}>
     <DeviceOverview devices={listed} row={row} folded={allFolded}
@@ -1188,8 +1283,8 @@ export function StudioDevice({ track, tempo = 120, onNotesInOrder, onTrack, onOp
         <h4 className="studio-dev-head">Track</h4>
         <Swatches label="Colour" value={track.color} colors={TRACK_COLOURS} names={COLOUR_NAMES} onChange={(c) => onTrack((t) => { t.color = c as TrackColour; })} />
         <ParamGrid label="Level" columns={2}>
-          <ParamCell size="compact" label="Volume" value={track.volume} min={0} max={1} step={0.01} reset={0.8} format={(v) => `${Math.round(v * 100)}%`} proposed={proposed?.has('volume')} onChange={(v) => onTrack((t) => { t.volume = v; }, 'volume')} />
-          <Knob label="Pan" value={track.pan} min={-1} max={1} step={0.01} reset={0} format={panText} proposed={proposed?.has('pan')} onChange={(v) => onTrack((t) => { t.pan = v; }, 'pan')} />
+          <ParamCell size="compact" label="Volume" value={track.volume} min={0} max={1} step={0.01} reset={0.8} format={(v) => `${Math.round(v * 100)}%`} help={TRACK_HELP.volume} moved={moved.get('volume')} proposed={proposed?.has('volume')} onChange={(v) => onTrack((t) => { t.volume = v; }, 'volume')} />
+          <Knob label="Pan" value={track.pan} min={-1} max={1} step={0.01} reset={0} format={panText} help={TRACK_HELP.pan} moved={moved.get('pan')} proposed={proposed?.has('pan')} onChange={(v) => onTrack((t) => { t.pan = v; }, 'pan')} />
         </ParamGrid>
       </section>
       {/* Frozen (Live 12, 38.1.4): the instrument and effects are a render now, so they wait, unchangeable, until it is unfrozen. */}
@@ -1202,7 +1297,7 @@ export function StudioDevice({ track, tempo = 120, onNotesInOrder, onTrack, onOp
         collapsed={folded.has(`${track.id}:instrument`)} onCollapse={fold(`${track.id}:instrument`)}
         lead={track.kind === 'sampler' ? undefined : (
           // Hot-swap (Live 12, 23.2.4): another instrument in its place, right by its name.
-          <Menu label="Swap instrument" entries={[...INSTRUMENT_CHOICES.map((c): MenuEntry => ({ label: c.label, checked: !plugged && c.value === track.instrument, run: () => { onTrack((t) => { if (t.kind !== 'plugin' && t.instrument === c.value) return; dropPluginInstrument(t); t.instrument = c.value; delete t.sound; delete t.kit; delete t.pads; delete t.string; delete t.mallet; delete t.electric; delete t.wavetable; delete t.device; if (c.value === 'device') t.device = newInstrumentDevice(); }); if (c.value === 'device' && track.instrument !== 'device') onOpen?.('instrument'); } })),
+          <Menu label="Swap instrument" entries={[...INSTRUMENT_CHOICES.map((c): MenuEntry => ({ label: c.label, checked: !plugged && c.value === track.instrument, run: () => { onTrack((t) => { if (t.kind !== 'plugin' && t.instrument === c.value) return; dropPluginInstrument(t); t.instrument = c.value; delete t.sound; delete t.kit; delete t.pads; delete t.string; delete t.mallet; delete t.electric; delete t.wavetable; delete t.fm; delete t.device; if (c.value === 'device') t.device = newInstrumentDevice(); }); if (c.value === 'device' && track.instrument !== 'device') onOpen?.('instrument'); } })),
             // Plug-in instruments found on this computer (docs/design/plugins.md), by maker.
             ...(onPluginInstrument ? instruments.map((p, i): MenuEntry => ({ label: p.name, detail: p.vendor ? `Plug-in by ${p.vendor}` : 'Plug-in', separated: i === 0, checked: plugged?.plugin.file === p.file && plugged.plugin.id === p.id,
               run: () => { setSwapNote(null); void onPluginInstrument(p).then(setSwapNote); } })) : [])]}
@@ -1228,7 +1323,7 @@ export function StudioDevice({ track, tempo = 120, onNotesInOrder, onTrack, onOp
           {track.kind === 'sampler' && <SamplerSection track={track} songPath={songPath} tempo={tempo} onTrack={onTrack} onNotesInOrder={onNotesInOrder} />}
           {sound && base && SOUND_GROUPS.filter((g) => track.kind !== 'sampler' || g.name === 'Envelope').map((g) => (
             <section key={g.name} className="studio-dev-section studio-dev-col" data-graph={g.name === 'Filter' || g.name === 'Envelope' || undefined} aria-label={g.name}>
-              <h4 className="studio-dev-head">{g.name}</h4>
+              <h4 className="studio-dev-head">{g.name}{g.name === 'Filter' && filterMoved && <span className="ui-moved-dot" data-moved={filterMoved} role="img" aria-label={MOVED_WORDS[filterMoved]} title={MOVED_WORDS[filterMoved]} />}</h4>
               {g.name === 'Filter' && (
                 <FilterGraph label="Filter curve" value={{ cutoff: sound.cutoff, resonance: sound.resonance }}
                   proposed={proposed && { cutoff: proposed.has('sound:cutoff'), resonance: proposed.has('sound:resonance') }} reset={{ cutoff: base.cutoff, resonance: base.resonance }}
@@ -1295,6 +1390,25 @@ export function StudioDevice({ track, tempo = 120, onNotesInOrder, onTrack, onOp
             </section>
           )}
           {/* A wavetable synth (Live 12's Wavetable): two oscillators sweeping their tables, then what shapes them. */}
+          {/* Its own table (Live 12's Wavetable takes a dropped sample): one cycle from each of 16 places along it. */}
+          {waved && own && (
+            <section className="studio-dev-section studio-dev-col" aria-label="Your table">
+              <h4 className="studio-dev-head">Your table</h4>
+              <SampleSlot label="Table sample" songPath={songPath} sample={own.userTable} onSample={(next) => onTrack((t) => {
+                if (t.instrument !== 'wavetable') return;
+                const w = { ...WAVETABLE_DEFAULTS, ...t.wavetable };
+                if (next) {
+                  t.userTable = { file: next.file };
+                  // A new table is heard at once: oscillator 1 reads it unless one already does.
+                  if (w.table1 !== 'user' && w.table2 !== 'user') t.wavetable = { ...w, table1: 'user' };
+                } else {
+                  delete t.userTable;
+                  t.wavetable = { ...w, table1: w.table1 === 'user' ? 'basic' : w.table1, table2: w.table2 === 'user' ? 'harmonics' : w.table2 };
+                }
+              }, 'wavetable:userTable')} />
+              <p className="studio-dev-note">{own.userTable ? 'Pick Your sample as an oscillator\'s table; Position moves along the sample.' : 'Drop a sound to make a table of its own: one cycle from each of 16 places along it.'}</p>
+            </section>
+          )}
           {waved && ([1, 2] as const).map((n) => (
             <section key={n} className="studio-dev-section studio-dev-col" aria-label={`Oscillator ${n}`}>
               <h4 className="studio-dev-head">{`Oscillator ${n}`}</h4>
@@ -1309,6 +1423,40 @@ export function StudioDevice({ track, tempo = 120, onNotesInOrder, onTrack, onOp
               <ParamGrid label={g.name} columns={2}>{g.cells.map(waveKnob)}</ParamGrid>
             </section>
           ))}
+          {/* An FM synth (after Live 12's Operator): the algorithm drawn, then each operator, then the filter. */}
+          {fmd && (
+            <section className="studio-dev-section studio-dev-col" aria-label="Algorithm">
+              <h4 className="studio-dev-head">Algorithm</h4>
+              <Select label="Algorithm" hideLabel value={String(fmd.algorithm)} choices={FM_CHOICES} onChange={(a) => setFm({ algorithm: Number(a) }, 'algorithm')} />
+              <FmDiagram algorithm={fmd.algorithm} feedback={fmd.feedback} />
+              <ParamGrid label="Algorithm" columns={2}>
+                <Knob label="Feedback" value={fmd.feedback} min={FM_RANGE.feedback.lo} max={FM_RANGE.feedback.hi} step={0.01} origin={0} reset={FM_DEFAULTS.feedback} format={pct}
+                  help="Operator 4 into itself: from a sine towards a saw, then noise." proposed={proposed?.has('fm:feedback')} onChange={(v) => setFm({ feedback: v }, 'feedback')} />
+              </ParamGrid>
+            </section>
+          )}
+          {fmd && fmd.operators.map((o, i) => (
+            <section key={i} className="studio-dev-section studio-dev-col" aria-label={`Operator ${i + 1}`} data-heard={FM_ALGORITHMS[fmd.algorithm - 1]!.carriers.includes(i + 1) || undefined}>
+              <h4 className="studio-dev-head">{`Operator ${i + 1}`}<span className="studio-fm-role">{fmRole(fmd.algorithm, i + 1)}</span></h4>
+              <ParamGrid label={`Operator ${i + 1}`} columns={2}>
+                {FM_CELLS.map(({ k, name, log, format, help }) => (
+                  <Knob key={k} label={name} value={o[k]} min={FM_OPERATOR_RANGE[k].lo} max={FM_OPERATOR_RANGE[k].hi} step={0.01} scale={log ? 'log' : 'linear'} origin={k === 'level' ? 0 : FM_DEFAULTS.operators[i]![k]} reset={FM_DEFAULTS.operators[i]![k]} format={format}
+                    help={help} proposed={proposed?.has(`fm:op${i + 1}.${k}`)} onChange={(v) => setOperator(i, { [k]: v }, k)} />
+                ))}
+              </ParamGrid>
+            </section>
+          ))}
+          {fmd && (
+            <section className="studio-dev-section studio-dev-col" aria-label="Filter">
+              <h4 className="studio-dev-head">Filter{filterMoved && <span className="ui-moved-dot" data-moved={filterMoved} role="img" aria-label={MOVED_WORDS[filterMoved]} title={MOVED_WORDS[filterMoved]} />}</h4>
+              <ParamGrid label="Filter" columns={2}>
+                <Knob label="Cutoff" value={fmd.cutoff} min={FM_RANGE.cutoff.lo} max={FM_RANGE.cutoff.hi} step={1} scale="log" origin={FM_DEFAULTS.cutoff} reset={FM_DEFAULTS.cutoff} format={(v) => (v < 1000 ? `${Math.round(v)} Hz` : `${(v / 1000).toFixed(1)} kHz`)}
+                  moved={moved.get('synth:cutoff')} proposed={proposed?.has('fm:cutoff')} onChange={(v) => setFm({ cutoff: v }, 'cutoff')} />
+                <Knob label="Resonance" value={fmd.resonance} min={0} max={1} step={0.01} origin={FM_DEFAULTS.resonance} reset={FM_DEFAULTS.resonance} format={pct}
+                  moved={moved.get('synth:resonance')} proposed={proposed?.has('fm:resonance')} onChange={(v) => setFm({ resonance: v }, 'resonance')} />
+              </ParamGrid>
+            </section>
+          )}
           {kit && (
             <section className="studio-dev-section studio-dev-col" aria-label="Kit">
               <h4 className="studio-dev-head">Kit</h4>
@@ -1347,7 +1495,7 @@ export function StudioDevice({ track, tempo = 120, onNotesInOrder, onTrack, onOp
                   <div className="studio-pad-tab">
                     <ParamGrid label={`${drum.name} settings`} columns={4}>
                       {PAD_CELLS.map(({ k, name, step, log, format }) => (
-                        <Knob key={k} label={name} value={own[k]} min={PAD_RANGE[k].lo} max={PAD_RANGE[k].hi} step={step} scale={log ? 'log' : 'linear'} origin={PAD_DEFAULTS[k]} reset={PAD_DEFAULTS[k]} format={format}
+                        <Knob key={k} label={name} value={own[k]} min={PAD_RANGE[k].lo} max={PAD_RANGE[k].hi} step={step} scale={log ? 'log' : 'linear'} origin={PAD_DEFAULTS[k]} reset={PAD_DEFAULTS[k]} format={format} help={PAD_HELP[k]}
                           onChange={(v) => onTrack((t) => { t.pads = { ...(t.pads ?? {}), [drum.pitch]: { ...padOf(t, drum.pitch), [k]: v } }; }, `pad:${drum.pitch}:${k}`)} />
                       ))}
                     </ParamGrid>
@@ -1426,7 +1574,7 @@ export function StudioDevice({ track, tempo = 120, onNotesInOrder, onTrack, onOp
             onDragOut={(i, e) => { const at = fx[i]; if (!at) return; e.dataTransfer.setData(DEVICE_DRAG, JSON.stringify({ trackId: track.id, effectId: at.id })); e.dataTransfer.effectAllowed = 'copyMove'; }}
             onMove={(from, to) => onTrack((t) => { const list = t.fx ?? []; const [moved] = list.splice(from, 1); if (moved) list.splice(to, 0, moved); })}>
             {fx.map((e, i) => (
-              <EffectBlock key={e.id} effect={e} at={i} sources={sources} proposed={proposed} onOpen={e.kind === 'device' || (e.kind !== 'stack' && e.kind !== 'plugin' && builtinDevice(e)) ? () => onOpen?.(e.id) : undefined} folded={folded.has(`${track.id}:${e.id}`)} onFold={fold(`${track.id}:${e.id}`)}
+              <EffectBlock key={e.id} effect={e} at={i} sources={sources} proposed={proposed} moved={moved} onOpen={e.kind === 'device' || (e.kind !== 'stack' && e.kind !== 'plugin' && builtinDevice(e)) ? () => onOpen?.(e.id) : undefined} folded={folded.has(`${track.id}:${e.id}`)} onFold={fold(`${track.id}:${e.id}`)}
                 onChange={(fn, tag) => onTrack((t) => { const x = t.fx?.find((f) => f.id === e.id); if (x) { const before = { ...x }; fn(x); overrideEffect(t, before, x); } }, tag ? `${tag}:${e.id}` : undefined)}
                 onRemove={() => onTrack((t) => { t.fx = (t.fx ?? []).filter((f) => f.id !== e.id); if (t.fx.length === 0) delete t.fx; })}
                 onEdit={(action) => {
@@ -1477,6 +1625,8 @@ export function StudioDevice({ track, tempo = 120, onNotesInOrder, onTrack, onOp
       </section>
       </div>
     </div>
+    {/* Live 12's Info View: what the setting under the pointer is and does, and what moves it. */}
+    <InfoCorner scope={row} className="studio-dev-info" idle="Point at a setting to see what it does. A ring means something moves it as the song plays." />
     </div>
   );
 }
@@ -1518,6 +1668,8 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
   const [menu, setMenu] = useState<{ x: number; y: number; label: string; items: ContextMenuItem[] } | null>(null);
   const [click, setClick] = useState(false);
   const [beat, setBeat] = useState(0);
+  /** What Cut Time or Copy Time last took, for Paste Time (Live 12, 6.6). */
+  const [timePiece, setTimePiece] = useState<TimePiece | null>(null);
   // Recording: keys played on the computer keyboard while it plays are written into the chosen track, as one take.
   const [recording, setRecording] = useState(false);
   // What arming the audio tracks found: the input they hear, or why they hear none (Live 12, 19.1).
@@ -1531,7 +1683,11 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
   // While playing, Arrange scrolls a page at a time to keep the playhead in sight, until the person scrolls it.
   const following = useRef(true);
   const beatW = useRef(0);
-  const takeKeys = useRef<Map<string, { pitch: number; start: number; velocity: number }>>(new Map());
+  // Keys held while recording, by the computer key (or `midi:<pitch>` for a MIDI keyboard's), with a MIDI keyboard's
+  // expression as it played them (`at` in seconds, for the beats it moved at).
+  const takeKeys = useRef<Map<string, { pitch: number; start: number; velocity: number; at?: number; lines?: PlayedLines }>>(new Map());
+  const midiKey = useRef<((pitch: number, velocity: number) => void) | null>(null);
+  const midiMove = useRef<((moved: { pitch: number } & PlayedMove) => void) | null>(null);
   // Capture (Live 12, 19.10): every note played on the chosen track, recording or not, by the computer keys or a MIDI
   // keyboard, and the computer keys held (each lifts the note it pressed). `heardCount` redraws Capture's button.
   const heardNotes = useRef(new Heard());
@@ -1550,7 +1706,10 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
     const t = chosenTrack.current;
     if (!t) return;
     if (n.velocity > 0) hear(t, n.pitch, n.velocity); else unhear(t, n.pitch);
+    midiKey.current?.(n.pitch, n.velocity);
   }), [hear, unhear]);
+  // Its wheel, slide and pressure on a key held while recording are kept with the note (an MPE keyboard's per note).
+  useEffect(() => window.mobius?.music?.onExpression?.((m) => midiMove.current?.(m)), []);
   const take = useRef('');
   // A MIDI recording pass's notes (in song time) and its track, kept as a take lane when recording stops.
   const passNotes = useRef<SongNote[]>([]);
@@ -1569,6 +1728,8 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
   const [drawLength, setDrawLength] = useState(1);
   // Draw mode (B): a press or a drag on the roll writes notes a grid step long; on a note, it takes notes out.
   const [exportFormat, setExportFormat] = useState<ExportFormat>(savedExportFormat);
+  /** Your own templates (Live 12's Save Live Set As Template), kept on this computer. */
+  const [ownTemplates, setOwnTemplates] = useState<OwnTemplate[]>(() => { try { return readOwnTemplates(JSON.parse(window.localStorage.getItem(OWN_TEMPLATES_KEY) ?? '[]')); } catch { return []; } });
   const [draw, setDraw] = useState(false);
   // The Generate panel (Live 12's generative tools, studio-generate.ts), open over the notes editor.
   const [generating, setGenerating] = useState(false);
@@ -1580,6 +1741,10 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
   const [autoLane, setAutoLane] = useState<Record<string, string>>({});
   // The setting each clip's envelope lane shows, by clip (Volume when not chosen).
   const [envLane, setEnvLane] = useState<Record<string, string>>({});
+  // Which of the picked note's own expression lines (MPE) the lane under the roll shows.
+  const [exprLane, setExprLane] = useState<ExpressionName>('bend');
+  // Whether that lane shows (Live keeps Note Expression on a tab of its own): off, the roll keeps its height.
+  const [showExpr, setShowExpr] = useState(false);
   // The track being frozen, while its render runs (a hook, so above the early returns).
   const [freezing, setFreezing] = useState<string | null>(null);
   /** The audio clip whose stems are being separated (Live 12, ch. 22). */
@@ -1884,7 +2049,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
     takeKeys.current.clear();
     change((s) => {
       const c = s.tracks.find((t) => t.id === take.trackId)?.slots?.[take.slot];
-      if (c && on && on.slot === take.slot) for (const h of held) { const n = takeNote(h, now, on.start, c.bars * barBeats(s), take.overdub); if (n) c.notes.push(n); }
+      if (c && on && on.slot === take.slot) for (const h of held) { const n = takeNote(h, now, on.start, c.bars * barBeats(s), take.overdub); if (n) c.notes.push(withPlayed(n, h, take.overdub ? 0 : Math.max(0, on.start - h.start))); }
       c?.notes.sort((a, b) => a.start - b.start || a.pitch - b.pitch);
       finishSessionTake(s, take, played);
     }, take.tag);
@@ -2130,7 +2295,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
   // keyboard so the shell's single-letter keys (C for comments) stand down.
   const playKeys = useRef<((e: KeyboardEvent) => boolean) | null>(null);
 
-  // The piano roll opens on the chosen track's highest notes.
+  // The piano roll opens on the chosen track's highest notes, also when its panel opens or comes back to Notes.
   const shownTrack = song ? (song.tracks.find((t) => t.id === selected) ?? song.tracks[0] ?? null) : null;
   useEffect(() => {
     if (!roll.current || !shownTrack || shownTrack.instrument === 'drums' || shownTrack.clips.every((c) => c.notes.length === 0)) return;
@@ -2138,7 +2303,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
     const top = Math.max(...pitches);
     const row = Math.max(0, foldedRows(MELODY_TOP, MELODY_BOTTOM, fold, keyPitches(song?.key ?? 'C major'), pitches).indexOf(top));
     roll.current.scrollTop = Math.max(0, row * ROW_H - 2 * ROW_H);
-  }, [shownTrack?.id, songs.page?.path, fold]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [shownTrack?.id, songs.page?.path, fold, editorEl, detail]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The sidebar's Sounds and the menus' Play or stop reach the open song while Music is on screen.
   useEffect(() => {
@@ -2558,8 +2723,26 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
    * Arrange's time commands (Live 12, 6.6: Insert Silence, Delete Time, Duplicate Time) on the bars looped: every track
    * at once, with automation and locators. Duplicate Time moves the loop on to the copy, as Live moves the selection.
    */
-  const timeCommand = (kind: 'insert' | 'delete' | 'duplicate') => {
+  const timeCommand = (kind: 'insert' | 'delete' | 'duplicate' | 'cut' | 'copy' | 'paste') => {
+    // Paste Time goes in at the start of the playhead's bar, the loop or none.
+    if (kind === 'paste') {
+      const piece = timePiece;
+      if (!piece) return;
+      const at = Math.floor(beat / perBar) * perBar;
+      change((s) => { pasteTime(s, piece, at); }, 'time:paste');
+      setRange({ a: Math.round(at / perBar), b: Math.round((at + piece.beats) / perBar) - 1 });
+      return;
+    }
     if (!range) return;
+    if (kind === 'copy') { const cy = cycleOf(range.a, range.b, song.bars, perBar); setTimePiece(copyTime(song, cy.from, cy.to)); return; }
+    if (kind === 'cut') {
+      const cy = cycleOf(range.a, range.b, song.bars, perBar);
+      let piece: TimePiece | null = null;
+      change((s) => { piece = cutTime(s, cy.from, cy.to); }, 'time:cut');
+      setTimePiece(piece);
+      setRange(null); setLoop(false);
+      return;
+    }
     const cy = cycleOf(range.a, range.b, song.bars, perBar);
     const len = cy.to - cy.from, bars = Math.round(len / perBar);
     change((s) => { if (kind === 'insert') insertSilence(s, cy.from, len); else if (kind === 'delete') deleteTime(s, cy.from, cy.to); else duplicateTime(s, cy.from, cy.to); }, `time:${kind}`);
@@ -2640,13 +2823,18 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
     const missing = found.using !== null && !found.inputs.some((i) => i.name === found.using);
     // Its channels (Live's Input Channel chooser): the first two as a pair, or any one alone on both sides.
     const channels = Math.min(8, heardInput?.channels || found.inputs.find((i) => i.name === found.using)?.channels || found.inputs[0]?.channels || 2);
-    const channel = (c: number | null) => setTrack(t.id, (x) => { if (c === null) delete x.input; else x.input = c; });
+    const channel = (c: number | null) => setTrack(t.id, (x) => { delete x.resample; delete x.audioFrom; if (c === null) delete x.input; else x.input = c; });
+    // Another track of the song (Live's Audio From a track): what it sends to Main, recorded as it plays.
+    const others = song.tracks.filter((o) => o.id !== t.id);
     setMenu({ x, y, label: 'Audio From', items: [
       { label: 'Computer default', checked: found.using === null, run: () => pick(null) },
       ...found.inputs.map((i, n) => ({ label: i.name, checked: found.using === i.name, separated: n === 0, run: () => pick(i.name) })),
       ...(missing ? [{ label: `${found.using} (not connected)`, checked: true, disabled: true, separated: true, run: () => {} }] : []),
-      { label: channels > 1 ? 'Inputs 1/2' : 'Input 1', checked: t.input === undefined, separated: true, run: () => channel(null) },
-      ...Array.from({ length: channels > 1 ? channels : 0 }, (_, c) => ({ label: `Input ${c + 1}`, checked: t.input === c, run: () => channel(c) })),
+      { label: channels > 1 ? 'Inputs 1/2' : 'Input 1', checked: !t.resample && !t.audioFrom && t.input === undefined, separated: true, run: () => channel(null) },
+      ...Array.from({ length: channels > 1 ? channels : 0 }, (_, c) => ({ label: `Input ${c + 1}`, checked: !t.resample && !t.audioFrom && t.input === c, run: () => channel(c) })),
+      // Live's Resampling: what Main plays, recorded as it plays; the track hears no input, so nothing feeds back.
+      { label: 'Resampling (what Main plays)', checked: t.resample === true, separated: true, run: () => setTrack(t.id, (x) => { x.resample = true; delete x.audioFrom; }) },
+      ...others.map((o, n) => ({ label: o.name, checked: !t.resample && t.audioFrom === o.id, separated: n === 0, run: () => setTrack(t.id, (x) => { delete x.resample; x.audioFrom = o.id; }) })),
       // A channel chosen on an input with more of them stays chosen, and is used once that input is back.
       ...(t.input !== undefined && t.input >= Math.max(channels, 2) ? [{ label: `Input ${t.input + 1} (not on this input)`, checked: true, disabled: true, run: () => {} }] : []),
     ] });
@@ -2945,13 +3133,29 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
       const c = song.tracks.find((t) => t.id === into.trackId)?.slots?.[into.slot];
       if (!on || on.slot !== into.slot || !c) return;
       const note = takeNote(held, session.current.beat(), on.start, c.bars * barBeats(song), into.overdub);
+      if (note) withPlayed(note, held, into.overdub ? 0 : Math.max(0, on.start - held.start));
       if (note) setClip(into.trackId, into.slot, (x) => { x.notes = [...x.notes, note].sort((a, b) => a.start - b.start || a.pitch - b.pitch); }, into.tag);
       return;
     }
     const p = player.current;
     if (!p || !song) return;
     const note = recordedNote(held, p.beat(), cycleFor(song), song.bars * perBar);
+    if (note) withPlayed(note, held, Math.max(0, -held.start));
     if (note) { setNotes((n) => addNote(n, note), take.current); passNotes.current.push(note); }
+  };
+  // A MIDI keyboard's keys record as the computer keys do, into Arrange or the Session take, with their expression.
+  midiKey.current = (pitch, velocity) => {
+    const k = `midi:${pitch}`;
+    if (velocity <= 0) { finishKey.current?.(k); return; }
+    if (!track || track.kind === 'audio') return;
+    const at = performance.now() / 1000;
+    if (recording && player.current) takeKeys.current.set(k, { pitch, start: player.current.beat(), velocity, at, lines: playedLines() });
+    else if (takeNow.current?.trackId === track.id && session.current) takeKeys.current.set(k, { pitch, start: session.current.beat(), velocity, at, lines: playedLines() });
+  };
+  midiMove.current = (m) => {
+    const held = takeKeys.current.get(`midi:${m.pitch}`);
+    if (!held?.lines || held.at === undefined || !song) return;
+    hearMove(held.lines, ((performance.now() / 1000 - held.at) * song.tempo) / 60, m);
   };
   finishAll.current = () => { for (const k of [...takeKeys.current.keys()]) finishKey.current?.(k); };
   // A MIDI pass is kept as a take lane when recording ends (by Record or by stopping), in the same Undo step as its notes.
@@ -3010,11 +3214,35 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
       setExported({ text: `Couldn’t export: ${err instanceof Error ? err.message : String(err)}`, kind: 'note' });
     } finally { setExporting(false); }
   };
+  /** Your own templates (Live 12's Save Live Set As Template), kept on this computer. */
+  const keepTemplates = (next: OwnTemplate[]) => { setOwnTemplates(next); try { window.localStorage.setItem(OWN_TEMPLATES_KEY, JSON.stringify(next)); } catch { /* not kept */ } };
+  const saveTemplate = () => {
+    const name = songs.page?.title.trim() || 'Template';
+    const next = saveOwnTemplate(ownTemplates, name, song);
+    if (next === 'too big') { setExported({ text: 'This song is too big to keep as a template.', kind: 'note' }); return; }
+    keepTemplates(next);
+    setExported({ text: `Saved “${name.slice(0, 60)}” as a template. New songs offer it.`, kind: 'note' });
+  };
+  /** A new song from a template, in this song's key, beside it in its folder; this one stays as it is. */
+  const startFromTemplate = (id: string) => {
+    const made = parseSong('');
+    if (!('song' in made)) return;
+    const fresh = made.song;
+    fresh.key = song.key;
+    const own = id.startsWith('own:') ? ownTemplates.find((t) => `own:${t.name}` === id) : undefined;
+    const filled = own ? applyOwnTemplate(fresh, own) : applyTemplate(fresh, id);
+    if (!filled) return;
+    const folder = songs.page?.path.split('/')[0] ?? songs.notebooks[0]?.name;
+    void songs.createPage(folder ?? 'Songs', own ? own.name : TEMPLATES.find((t) => t.id === id)?.name ?? 'Untitled', writeSong(fresh));
+  };
+  const browserTemplates = [...TEMPLATES.map((t) => ({ id: t.id, name: t.name, line: `${t.line}`, own: false })), ...ownTemplates.map((t) => ({ id: `own:${t.name}`, name: t.name, line: 'Your template: its tracks, devices, notes and mix', own: true }))];
   const format = EXPORT_FORMATS.find((f) => f.id === exportFormat)!;
   const exportEntries: MenuEntry[] = [
     { label: `Export Main as ${format.word}`, keys: 'Ctrl+Shift+E', disabled: exporting || song.tracks.length === 0, run: () => void exportWav() },
     { label: `Export All Tracks as ${format.word}s (stems)`, disabled: exporting || song.tracks.length === 0, run: () => void exportStems() },
     ...EXPORT_FORMATS.map((f, i) => ({ label: f.label, checked: f.id === exportFormat, separated: i === 0, run: () => { setExportFormat(f.id); try { window.localStorage.setItem(EXPORT_FORMAT, f.id); } catch { /* not kept */ } } })),
+    // Sounds from files stay with the song: a template keeps its tracks, devices, notes and mix.
+    { label: 'Save Song as Template', separated: true, disabled: song.tracks.length === 0, run: saveTemplate },
   ];
   const exportWav = async () => {
     if (exporting || !songs.page) return;
@@ -3067,7 +3295,10 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
       if (!e.shiftKey && k === 'i') { timeCommand('insert'); return true; }
       if (e.shiftKey && k === 'd') { timeCommand('duplicate'); return true; }
       if (e.shiftKey && (e.key === 'Delete' || e.key === 'Backspace')) { timeCommand('delete'); return true; }
+      if (e.shiftKey && k === 'x') { timeCommand('cut'); return true; }
+      if (e.shiftKey && k === 'c') { timeCommand('copy'); return true; }
     }
+    if (view === 'arrange' && timePiece && mod && e.shiftKey && !e.altKey && k === 'v') { timeCommand('paste'); return true; }
     if (track && clip && clipAt !== null && t.closest('.studio-session')) {
       if (mod && k === 'd') { duplicateClip(track.id, clipAt); return true; }
       if (!mod && (e.key === 'Delete' || e.key === 'Backspace')) { deleteClip(track.id, clipAt); return true; }
@@ -3236,7 +3467,8 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
   const songsList = listPanels[0];
   const libraryPanel: PanelSpec = { id: 'library', name: 'Browser', dock: 'left', shown: true, size: 420, keys: 'mod+alt+b', render: () => (
     <StudioLibrary songKey={song.key} songTime={{ tempo: song.tempo, signature: meterOf(song) }} target={track ? { name: track.name, drums: track.instrument === 'drums' } : null} onUse={applyLibraryItem} songs={songsList?.render()} songPath={songs.page?.path ?? ''} onUseSample={applySample} arrange={makeArrange}
-      plugins={{ all: pluginList.all, message: pluginList.message, rescan: pluginList.rescan }} onUsePlugin={(found) => applyPlugin(found, track?.id ?? null)} />
+      plugins={{ all: pluginList.all, message: pluginList.message, rescan: pluginList.rescan }} onUsePlugin={(found) => applyPlugin(found, track?.id ?? null)}
+      templates={{ items: browserTemplates, onUse: startFromTemplate }} />
   ) };
   const detailPanel: PanelSpec | null = editing && track ? { id: 'detail', name: detail === 'notes' ? 'Clip' : 'Devices', dock: 'bottom', group: 'bottom', shown: true, size: 340, reveal: detailReveal, onHide: () => setEditing(false), render: () => (
     <div ref={setEditorEl} className="studio-editor" data-instrument={track.instrument} style={{ '--tc': `var(--c-${track.color})` } as CSSProperties} {...deviceDrop(track.id)}>
@@ -3321,6 +3553,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
           <Menu label="Show tracks" trigger={<Button kind="quiet" pressed={others.length > 0} title="Show other tracks’ notes here too, to edit them side by side (up to eight)">Tracks</Button>}
             entries={song.tracks.filter((t) => t.id !== track.id && t.kind !== 'audio').map((t) => ({ label: t.name, checked: others.some((o) => o.track.id === t.id), run: () => setShownWith((s) => toggleShown(s.filter((x) => x !== track.id), t.id, track.id)) }))} />
         )}
+        {!drums && <Button kind="quiet" pressed={showExpr} title="Each note’s own pitch bend, slide and pressure (MPE), drawn under the roll for the picked note" onClick={() => setShowExpr((x) => !x)}>Expression</Button>}
         {!(drumView === 'steps') && <Button kind="quiet" pressed={generating} title="Write notes with a generator: Rhythm, Seed, Shape, Stacks or Euclidean" icon={<Icon d={ICONS.generate} />} onClick={() => { setTransforming(false); setGenerating((g) => !g); }}>Generate</Button>}
         <span className="studio-gap" />
         {velocity !== null && !(drumView === 'steps') ? (
@@ -3555,6 +3788,39 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
       {rollBeat >= 0 && <span className="studio-playhead" style={{ left: rollBeat * rbw }} aria-hidden="true" />}
     </div>
   </div>
+  {/* The picked note's own expression (Live 12's Note Expression, MPE): its bend, slide or pressure drawn over its length. */}
+  {!drums && showExpr && pickedNotes.length !== 1 && (
+    <div className="studio-env studio-expr" role="group" aria-label="Note expression" style={{ height: ENV_H, ['--keys' as string]: `${keysW}px` }}>
+      <p className="studio-expr-hint">Pick one note to draw its own pitch bend, slide or pressure.</p>
+    </div>
+  )}
+  {!drums && showExpr && pickedNotes.length === 1 && (() => {
+    const at = [...picked][0]!, n = notes[at]!;
+    const range = EXPR_LANES[exprLane];
+    const was = n[exprLane] ?? [];
+    const label = `${EXPR_NAMES[exprLane]} of ${noteName(n.pitch)}`;
+    return (
+      <div className="studio-env studio-expr" role="group" aria-label={`Expression of ${noteName(n.pitch)}`} style={{ height: ENV_H, ['--keys' as string]: `${keysW}px` }}>
+        <span className="studio-vel-label studio-env-label">
+          <button type="button" className="studio-auto-name" aria-haspopup="menu" title="Choose the note's expression line: its own pitch bend, slide or pressure (MPE)" aria-label={`Note expression: ${EXPR_NAMES[exprLane]}`}
+            onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMenu({ x: r.left, y: r.bottom, label: 'Note expression', items: (Object.keys(EXPR_NAMES) as ExpressionName[]).map((k) => ({ label: `${EXPR_NAMES[k]}${n[k]?.length ? ' •' : ''}`, checked: k === exprLane, run: () => setExprLane(k) })) }); }}>{EXPR_NAMES[exprLane]}</button>
+        </span>
+        <div className="studio-env-inner" style={{ width: span * rbw, transform: `translateX(${-scrollX}px)` }}>
+          <div className="studio-env-clip" style={{ left: n.start * rbw, width: n.length * rbw }}>
+            <AutomationLane className="studio-env-lane" label={label} head={false} color={track.color} points={toLane(was, range)} beats={n.length} pxPerBeat={rbw} grid={grid / 4} empty={exprLane === 'bend' ? 0.5 : exprLane === 'slide' ? 0.5 : 1}
+              format={(v) => exprText(exprLane, range.lo + v * (range.hi - range.lo))}
+              onChange={(next) => setNotes((ns) => ns.map((x, j) => {
+                if (j !== at) return x;
+                const y = { ...x };
+                const points = fromLane(next, was, range).slice(0, MAX_EXPRESSION_POINTS);
+                if (points.length > 0) y[exprLane] = points; else delete y[exprLane];
+                return y;
+              }), `expr:${exprLane}`)} />
+          </div>
+        </div>
+      </div>
+    );
+  })()}
   {(clip || arrClip) && (() => {
     // The open clip's envelope (Live 12, 27), in its own beats: a Session clip fills the editor; an Arrange clip's own
     // beat 0 sits where its start would be, its offset back, and the lane shows its first time round its loop.
@@ -3583,7 +3849,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
     return (
       <div className="studio-env" role="group" aria-label={`Envelopes of ${name}`} style={{ height: ENV_H, ['--keys' as string]: `${keysW}px` }}>
         <span className="studio-vel-label studio-env-label">
-          <button type="button" className="studio-auto-name" aria-haspopup="menu" title="Choose the setting this envelope moves" aria-label={`${name} envelope: ${lane.label}`}
+          <button type="button" className="studio-auto-name" aria-haspopup="menu" title={`${lane.label}: choose the setting this envelope moves`} aria-label={`${name} envelope: ${lane.label}`}
             onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMenu({ x: r.left, y: r.bottom, label: `${name} envelopes`, items: [...choices.map((x) => ({ label: `${x.label}${c.envelopes?.[x.name]?.length ? ' •' : ''}`, checked: x.name === lane.name, run: () => setEnvLane((m) => ({ ...m, [envKey]: x.name })) })),
               { label: `Unlink ${lane.label} from the clip`, checked: !!loop, separated: true, run: () => unlink(loop ? null : { start: 0, end: own }) }] }); }}>{lane.label}</button>
         </span>
@@ -3731,6 +3997,9 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
               { label: 'Insert Silence', keys: 'Ctrl+I', separated: true, disabled: !range || song.bars + (range ? Math.abs(range.b - range.a) + 1 : 0) > 512, run: () => timeCommand('insert') },
               { label: 'Delete Time', keys: 'Ctrl+Shift+Delete', disabled: !range || Math.abs(range.b - range.a) + 1 >= song.bars, run: () => timeCommand('delete') },
               { label: 'Duplicate Time', keys: 'Ctrl+Shift+D', disabled: !range || song.bars + (range ? Math.abs(range.b - range.a) + 1 : 0) > 512, run: () => timeCommand('duplicate') },
+              { label: 'Cut Time', keys: 'Ctrl+Shift+X', disabled: !range || Math.abs(range.b - range.a) + 1 >= song.bars, run: () => timeCommand('cut') },
+              { label: 'Copy Time', keys: 'Ctrl+Shift+C', disabled: !range, run: () => timeCommand('copy') },
+              { label: timePiece ? `Paste Time (${Math.round(timePiece.beats / perBar)} bar${Math.round(timePiece.beats / perBar) === 1 ? '' : 's'}) at Bar ${Math.floor(beat / perBar) + 1}` : 'Paste Time', keys: 'Ctrl+Shift+V', disabled: !timePiece || song.bars + timePiece.beats / perBar > 512, run: () => timeCommand('paste') },
               { label: 'Consolidate Loop to New Scene', disabled: !range, run: () => { if (!range) return; const cy = cycleOf(range.a, range.b, song.bars, perBar); change((s) => { consolidateToScene(s, cy.from, cy.to, null); }); } },
               { label: loop ? 'Turn Loop Off' : 'Turn Loop On', keys: 'L', run: () => setLoop((l) => !l) },
               { label: click ? 'Turn Metronome Off' : 'Turn Metronome On', keys: 'K', run: () => setClick((c) => !c) },
@@ -3794,7 +4063,11 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
                   {t.frozen && <span className="studio-track-frozen" title="Frozen: it plays its render. Unfreeze it from its menu to edit">Frozen</span>}
                   {t.kind === 'sampler' && <span className="studio-track-sub" title={t.sampler?.file}>{t.sampler ? sampleName(t.sampler.file) : 'No sample'}</span>}
                   {t.kind === 'plugin' && t.plugin && <span className="studio-track-sub" title={t.plugin.plugin.vendor}>{t.plugin.plugin.name || t.plugin.plugin.id}</span>}
-                  {t.kind === 'audio' && armedAudio.includes(t.id) && heardInput && (heardInput.input !== null && !heardInput.problem
+                  {t.kind === 'audio' && armedAudio.includes(t.id) && (t.resample || t.audioFrom) && (
+                    // Recording the song itself: no input is used, so none is named.
+                    <button type="button" className="studio-track-sub studio-track-input" title={`Records ${t.resample ? 'what Main plays' : song.tracks.find((o) => o.id === t.audioFrom)?.name ?? 'a track'}: choose another`} onClick={(e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); void inputMenu(t, r.left, r.bottom); }}>{t.resample ? 'Resampling' : `From ${song.tracks.find((o) => o.id === t.audioFrom)?.name ?? 'a track'}`}</button>
+                  )}
+                  {t.kind === 'audio' && armedAudio.includes(t.id) && !t.resample && !t.audioFrom && heardInput && (heardInput.input !== null && !heardInput.problem
                     ? <button type="button" className="studio-track-sub studio-track-input" title="The sound input and channels this track records: choose others" onClick={(e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); void inputMenu(t, r.left, r.bottom); }}>{heardInput.input} · {t.input === undefined ? ((heardInput.channels ?? 2) > 1 ? '1/2' : '1') : t.input + 1}</button>
                     : <button type="button" className="studio-track-sub studio-track-input" data-problem title={`${heardInput.problem ?? 'No sound input'}. Choose an input`} onClick={(e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); void inputMenu(t, r.left, r.bottom); }}>{heardInput.input === null ? 'No input' : `No input ${(t.input ?? 0) + 1}`}</button>)}
                   <div className="studio-track-buttons" data-on={t.muted || t.solo || undefined}>
@@ -3861,6 +4134,13 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
                 <div className="studio-templates">
                   {TEMPLATES.map((t) => <Button key={t.id} title={`${t.line}, in ${song.key}`} onClick={() => change((s) => { applyTemplate(s, t.id); })}>{t.name}</Button>)}
                 </div>
+                {ownTemplates.length > 0 && <>
+                  <p className="studio-none">Or one of yours:</p>
+                  <div className="studio-templates" role="group" aria-label="Your templates">
+                    {ownTemplates.map((t) => <Button key={t.name} title="Your template: its tracks, devices, notes and mix. Right-click to delete it." onClick={() => change((s) => { applyOwnTemplate(s, t); }, 'template')}
+                      onContextMenu={(e) => { e.preventDefault(); setMenu({ x: e.clientX, y: e.clientY, label: t.name, items: [{ label: 'Delete Template', run: () => keepTemplates(deleteOwnTemplate(ownTemplates, t.name)) }] }); }}>{t.name}</Button>)}
+                  </div>
+                </>}
               </div>
             )}
             {/* Under the tracks, centred on what is in view however far the arrangement scrolls. */}

@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type WheelEvent } from 'react';
-import { fromPosition, logNudge, toPosition, useGlide, useGlideMany, type SliderProps } from './Slider';
+import { aboutSetting as about, fromPosition, logNudge, toPosition, useGlide, useGlideMany, type SliderProps } from './Slider';
 import { NumberField } from './Pro';
 
 /**
@@ -60,7 +60,7 @@ function arc(from: number, to: number) {
  * filled in ink from the origin (zero, or the lowest value) to the value. Drag up or down to turn it (Shift for fine),
  * arrows nudge, Home and End go to the ends, double-click resets.
  */
-export function Knob({ label, value, onChange: change, onCommit, min = 0, max = 100, step = 1, bigStep, origin, reset, scale = 'linear', format, unit, proposed, disabled, className }: KnobProps) {
+export function Knob({ label, value, onChange: change, onCommit, min = 0, max = 100, step = 1, bigStep, origin, reset, scale = 'linear', format, unit, proposed, disabled, className, help, moved }: KnobProps) {
   const id = useId();
   const zero = origin ?? (min < 0 && max > 0 ? 0 : min);
   const back = reset ?? zero;
@@ -106,13 +106,16 @@ export function Knob({ label, value, onChange: change, onCommit, min = 0, max = 
   const a0 = -SWEEP / 2, lo = a0 + SWEEP * Math.min(drawn, from), hi = a0 + SWEEP * Math.max(drawn, from), now = a0 + SWEEP * drawn;
   const r = ((now - 90) * Math.PI) / 180;
   return (
-    <div className={className ? `ui-knob ${className}` : 'ui-knob'} data-changed={value !== zero || undefined} data-proposed={proposed || undefined} data-disabled={disabled || undefined}>
+    <div className={className ? `ui-knob ${className}` : 'ui-knob'} data-changed={value !== zero || undefined} data-proposed={proposed || undefined} data-disabled={disabled || undefined}
+      data-info={label} data-help={help} data-moved={moved}>
       <span className="ui-knob-name" id={`${id}-name`}>{label}</span>
+      {(moved || help) && <span id={`${id}-about`} className="ui-hidden">{about(moved, help)}</span>}
       <div
         className="ui-knob-dial"
         role="slider"
         tabIndex={disabled ? -1 : 0}
         aria-labelledby={`${id}-name`}
+        aria-describedby={moved || help ? `${id}-about` : undefined}
         aria-valuemin={min}
         aria-valuemax={max}
         aria-valuenow={value}
@@ -129,6 +132,7 @@ export function Knob({ label, value, onChange: change, onCommit, min = 0, max = 
         onDoubleClick={() => { if (!disabled) { onChange(back); onCommit?.(back); } }}
       >
         <svg viewBox="0 0 32 32" aria-hidden="true">
+          {moved && <circle className="ui-knob-ring" cx="16" cy="16" r="15.5" />}
           <path className="ui-knob-track" d={arc(a0, a0 + SWEEP)} />
           {hi - lo > 0.5 && <path className="ui-knob-fill" d={arc(lo, hi)} />}
           <line className="ui-knob-tick" x1={16 + 5 * Math.cos(r)} y1={16 + 5 * Math.sin(r)} x2={16 + 11 * Math.cos(r)} y2={16 + 11 * Math.sin(r)} />

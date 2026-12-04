@@ -37,7 +37,7 @@ fn modified_ms(path: &Path) -> u64 {
     fs::metadata(path).and_then(|m| m.modified()).ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
 }
 
-fn escape(text: &str) -> String {
+pub(crate) fn escape(text: &str) -> String {
     text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;").replace('\'', "&apos;")
 }
 fn unescape(text: &str) -> String {
@@ -90,6 +90,15 @@ fn read_entry(zip: &mut zip::ZipArchive<fs::File>, name: &str, max: u64) -> Res<
     let mut bytes = Vec::with_capacity(usize::try_from(entry.size()).unwrap_or(0));
     entry.take(max).read_to_end(&mut bytes).map_err(|e| e.to_string())?;
     Ok(bytes)
+}
+
+/// A picture's stack, as `Paint::stack` reads it.
+pub struct Stack {
+    pub name: String,
+    pub width: u64,
+    pub height: u64,
+    pub stack: String,
+    pub layers: Vec<Vec<(String, String)>>,
 }
 
 pub struct Paint {
@@ -167,7 +176,12 @@ impl Paint {
             let data = read_entry(&mut zip, src, MAX_FILE)?;
             let blend = attr(&l, "composite-op").map_or("src-over", |op| op.trim_start_matches("svg:"));
             let blend = BLENDS.iter().find(|b| **b == blend).copied().unwrap_or(if blend == "plus" { "lighter" } else { "src-over" });
-            layers.push(json!({
+            // A layer mask is Mobius's own (OpenRaster has none): its PNG's alpha is how much of the layer shows.
+            let mask = match attr(&l, "mobius:mask") {
+                Some(m) => Some(base64_encode(&read_entry(&mut zip, m, MAX_FILE)?)),
+                None => None,
+            };
+            let mut layer = json!({
                 "name": attr(&l, "name").unwrap_or("Layer"),
                 "x": attr(&l, "x").and_then(|v| v.parse::<i64>().ok()).unwrap_or(0),
                 "y": attr(&l, "y").and_then(|v| v.parse::<i64>().ok()).unwrap_or(0),
@@ -176,9 +190,91 @@ impl Paint {
                 "locked": attr(&l, "edit-locked") == Some("true"),
                 "blend": blend,
                 "data": base64_encode(&data),
-            }));
+            });
+            // A text layer keeps its words (Mobius's own; other apps see its pixels).
+            if let Some(text) = attr(&l, "mobius:text") {
+                layer["text"] = json!(text);
+            }
+            // An adjustment layer's settings, and a layer clipped to the one below it (Mobius's own too).
+            if let Some(adjust) = attr(&l, "mobius:adjust") {
+                layer["adjust"] = json!(adjust);
+            }
+            // A drop shadow and outline (Mobius's own; other apps see the layer plain).
+            if let Some(style) = attr(&l, "mobius:style") {
+                layer["style"] = json!(style);
+            }
+            if attr(&l, "mobius:clip") == Some("true") {
+                layer["clip"] = json!(true);
+            }
+            // Added by Mobius and not kept yet: Paint shows it dashed.
+            if let Some(token) = attr(&l, "mobius:proposed").filter(|t| !t.is_empty() && t.len() <= 64) {
+                layer["proposed"] = json!(token);
+            }
+            if let Some(mask) = mask {
+                layer["mask"] = json!(mask);
+                layer["maskOff"] = json!(attr(&l, "mobius:mask-off") == Some("true"));
+            }
+            layers.push(layer);
         }
-        Ok(json!({ "ok": true, "name": name.trim(), "width": w, "height": h, "modified": modified_ms(&path), "layers": layers }))
+        let mut doc = json!({ "ok": true, "name": name.trim(), "width": w, "height": h, "modified": modified_ms(&path), "layers": layers });
+        // A picture opened from Photo (Edit in Paint) remembers the photo, and the picture it saved back beside it.
+        if let Some(image) = tags(&stack, "image").into_iter().next() {
+            if let Some(source) = attr(&image, "mobius:source") {
+                doc["source"] = json!(source);
+            }
+            if let Some(saved) = attr(&image, "mobius:saved-to") {
+                doc["savedTo"] = json!(saved);
+            }
+            // Animation frames (Mobius's own): its frames per second, onion skin and background.
+            if let Some(anim) = attr(&image, "mobius:animation").filter(|t| t.len() <= 256) {
+                doc["animation"] = json!(anim);
+            }
+        }
+        Ok(doc)
+    }
+
+    /// The picture's stack as written (for Mobius's tools): its size, `stack.xml` and each layer's attributes, top
+    /// first.
+    pub fn stack(&self, name: &str) -> Res<Stack> {
+        let (_, mut zip) = self.open(name)?;
+        let stack = String::from_utf8_lossy(&read_entry(&mut zip, "stack.xml", MAX_STACK)?).into_owned();
+        let (width, height) = size_of(&stack).ok_or("this picture has no size")?;
+        let layers = tags(&stack, "layer").into_iter().map(|l| l.into_iter().map(|(k, v)| (k.to_owned(), v)).collect()).collect();
+        Ok(Stack { name: name.trim().to_owned(), width, height, stack, layers })
+    }
+
+    /// The picture with `stack` in place of its `stack.xml` and `added` files put in, every other file copied as it
+    /// is. Written beside and moved into place, as `save` does.
+    pub fn rewrite(&self, name: &str, stack: &str, added: &[(&str, &[u8])]) -> Res<()> {
+        let (path, mut zip) = self.open(name)?;
+        let part = path.with_extension("ora.part");
+        let written = (|| -> Res<()> {
+            let z = |e: zip::result::ZipError| e.to_string();
+            let mut out = zip::ZipWriter::new(fs::File::create(&part).map_err(|e| e.to_string())?);
+            let stored = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+            let deflated = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+            for i in 0..zip.len() {
+                let file = zip.by_index_raw(i).map_err(z)?;
+                if file.name() == "stack.xml" {
+                    drop(file);
+                    out.start_file("stack.xml", deflated).map_err(z)?;
+                    out.write_all(stack.as_bytes()).map_err(|e| e.to_string())?;
+                    for (src, data) in added {
+                        out.start_file(*src, stored).map_err(z)?;
+                        out.write_all(data).map_err(|e| e.to_string())?;
+                    }
+                } else if !added.iter().any(|(src, _)| *src == file.name()) {
+                    out.raw_copy_file(file).map_err(z)?;
+                }
+            }
+            out.finish().map_err(z)?;
+            Ok(())
+        })();
+        if let Err(e) = written {
+            let _ = fs::remove_file(&part);
+            return Err(e);
+        }
+        fs::rename(&part, &path).map_err(|e| e.to_string())
     }
 
     /// The picture's thumbnail (`Thumbnails/thumbnail.png`), as base64.
@@ -218,7 +314,10 @@ impl Paint {
             let z = |e: zip::result::ZipError| e.to_string();
             zip.start_file("mimetype", stored).map_err(z)?;
             zip.write_all(MIMETYPE.as_bytes()).map_err(|e| e.to_string())?;
-            let mut stack = format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<image version=\"0.0.6\" w=\"{w}\" h=\"{h}\" xres=\"72\" yres=\"72\">\n <stack>\n");
+            let mut stack = format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<image version=\"0.0.6\" w=\"{w}\" h=\"{h}\" xres=\"72\" yres=\"72\" xmlns:mobius=\"https://mobiusworkspace.com/ns/ora\"{}{}{}>\n <stack>\n",
+                doc["source"].as_str().filter(|t| t.len() <= 1024).map(|t| format!(" mobius:source=\"{}\"", escape(t))).unwrap_or_default(),
+                doc["savedTo"].as_str().filter(|t| t.len() <= 1024).map(|t| format!(" mobius:saved-to=\"{}\"", escape(t))).unwrap_or_default(),
+                doc["animation"].as_str().filter(|t| t.len() <= 256).map(|t| format!(" mobius:animation=\"{}\"", escape(t))).unwrap_or_default());
             for (i, l) in layers.iter().enumerate() {
                 let data = base64_decode(l["data"].as_str().ok_or("a layer has no picture")?)?;
                 if !data.starts_with(b"\x89PNG") {
@@ -228,10 +327,36 @@ impl Paint {
                 // PNGs are compressed already.
                 zip.start_file(&src, stored).map_err(z)?;
                 zip.write_all(&data).map_err(|e| e.to_string())?;
+                let mut mask = String::new();
+                if let Some(m) = l["mask"].as_str() {
+                    let png = base64_decode(m)?;
+                    if !png.starts_with(b"\x89PNG") {
+                        return Err("a layer's mask is not a PNG".into());
+                    }
+                    let msrc = format!("data/mask{i}.png");
+                    zip.start_file(&msrc, stored).map_err(z)?;
+                    zip.write_all(&png).map_err(|e| e.to_string())?;
+                    mask = format!(" mobius:mask=\"{msrc}\"{}", if l["maskOff"].as_bool() == Some(true) { " mobius:mask-off=\"true\"" } else { "" });
+                }
+                if let Some(text) = l["text"].as_str().filter(|t| t.len() <= 64 * 1024) {
+                    mask.push_str(&format!(" mobius:text=\"{}\"", escape(text)));
+                }
+                if let Some(adjust) = l["adjust"].as_str().filter(|t| t.len() <= 16 * 1024) {
+                    mask.push_str(&format!(" mobius:adjust=\"{}\"", escape(adjust)));
+                }
+                if let Some(style) = l["style"].as_str().filter(|t| t.len() <= 4 * 1024) {
+                    mask.push_str(&format!(" mobius:style=\"{}\"", escape(style)));
+                }
+                if l["clip"].as_bool() == Some(true) {
+                    mask.push_str(" mobius:clip=\"true\"");
+                }
+                if let Some(token) = l["proposed"].as_str().filter(|t| !t.is_empty() && t.len() <= 64) {
+                    mask.push_str(&format!(" mobius:proposed=\"{}\"", escape(token)));
+                }
                 let blend = l["blend"].as_str().filter(|b| BLENDS.contains(b) || *b == "lighter").unwrap_or("src-over");
                 let op = if blend == "lighter" { "svg:plus".to_owned() } else { format!("svg:{blend}") };
                 stack.push_str(&format!(
-                    "  <layer name=\"{}\" src=\"{src}\" x=\"{}\" y=\"{}\" opacity=\"{:.3}\" visibility=\"{}\" composite-op=\"{op}\"{} />\n",
+                    "  <layer name=\"{}\" src=\"{src}\" x=\"{}\" y=\"{}\" opacity=\"{:.3}\" visibility=\"{}\" composite-op=\"{op}\"{}{mask} />\n",
                     escape(&l["name"].as_str().unwrap_or("Layer").chars().take(120).collect::<String>()),
                     l["x"].as_i64().unwrap_or(0),
                     l["y"].as_i64().unwrap_or(0),
@@ -353,6 +478,45 @@ mod tests {
         assert_eq!(paint.list().unwrap(), json!([]));
         assert_eq!(paint.recover("Final").unwrap()["name"], "Final");
         assert!(paint.read("Final").is_ok());
+    }
+
+    #[test]
+    fn animation_settings_are_kept_on_the_image() {
+        let dir = tempfile::tempdir().unwrap();
+        let paint = Paint::new(dir.path());
+        let mut d = doc(&[("Frame 1", "src-over", true), ("Paper", "src-over", true)]);
+        d["animation"] = json!(r#"{"fps":12,"onion":2,"background":true}"#);
+        paint.save("Walk", &d, None).unwrap();
+        assert_eq!(paint.read("Walk").unwrap()["animation"], r#"{"fps":12,"onion":2,"background":true}"#);
+        paint.save("Still", &doc(&[("A", "src-over", true)]), None).unwrap();
+        assert!(paint.read("Still").unwrap().get("animation").is_none());
+    }
+
+    #[test]
+    fn a_layer_mask_is_kept_beside_its_layer() {
+        let dir = tempfile::tempdir().unwrap();
+        let paint = Paint::new(dir.path());
+        let mut d = doc(&[("Photo", "src-over", true), ("Paper", "src-over", true)]);
+        d["layers"][0]["mask"] = json!(base64_encode(PNG));
+        d["layers"][0]["maskOff"] = json!(true);
+        d["layers"][1]["text"] = json!(r#"{"text":"a \"b\" <c> & d\nline"}"#);
+        paint.save("Masked", &d, None).unwrap();
+        let back = paint.read("Masked").unwrap();
+        assert_eq!(base64_decode(back["layers"][0]["mask"].as_str().unwrap()).unwrap(), PNG);
+        assert_eq!(back["layers"][0]["maskOff"], true);
+        assert!(back["layers"][1].get("mask").is_none());
+        assert_eq!(back["layers"][1]["text"], r#"{"text":"a \"b\" <c> & d\nline"}"#);
+        assert!(back["layers"][0].get("clip").is_none());
+        d["layers"][0]["adjust"] = json!(r#"{"exposure":20}"#);
+        d["layers"][0]["style"] = json!(r#"{"shadow":{"distance":8,"blur":10,"opacity":40}}"#);
+        d["layers"][0]["clip"] = json!(true);
+        paint.save("Masked", &d, None).unwrap();
+        let back = paint.read("Masked").unwrap();
+        assert_eq!(back["layers"][0]["adjust"], r#"{"exposure":20}"#);
+        assert_eq!(back["layers"][0]["style"], r#"{"shadow":{"distance":8,"blur":10,"opacity":40}}"#);
+        assert_eq!(back["layers"][0]["clip"], true);
+        d["layers"][0]["mask"] = json!(base64_encode(b"not a png"));
+        assert!(paint.save("Masked", &d, None).is_err());
     }
 
     #[test]

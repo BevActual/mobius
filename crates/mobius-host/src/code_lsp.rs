@@ -17,6 +17,8 @@ use crate::bridge::Emit;
 
 /// How long a question waits for its answer; a server still starting up can be slow to answer the first.
 const ASK_TIMEOUT: Duration = Duration::from_secs(8);
+/// Filling in one quick fix's changes: short, as several may be asked for while the menu waits.
+const RESOLVE_TIMEOUT: Duration = Duration::from_secs(2);
 const START_TIMEOUT: Duration = Duration::from_secs(30);
 /// A program that was not found is looked for again after this long, not on every keystroke.
 const MISSING_AGAIN: Duration = Duration::from_secs(60);
@@ -37,6 +39,36 @@ const C: Language = Language { key: "c", name: "C and C++", programs: &[("clangd
 const CSS: Language = Language { key: "css", name: "CSS", programs: &[("vscode-css-language-server", &["--stdio"])] };
 const HTML: Language = Language { key: "html", name: "HTML", programs: &[("vscode-html-language-server", &["--stdio"])] };
 const JSON: Language = Language { key: "json", name: "JSON", programs: &[("vscode-json-language-server", &["--stdio"])] };
+
+/// The built-in languages, for the Language tools panel.
+pub(crate) const LANGUAGES: &[&Language] = &[&TYPESCRIPT, &PYTHON, &RUST, &GO, &C, &CSS, &HTML, &JSON];
+
+impl Language {
+    /// The programs that bring it, in the order they are tried, as commands.
+    pub(crate) fn commands(&self) -> Vec<String> {
+        self.programs.iter().map(|(p, a)| std::iter::once(*p).chain(a.iter().copied()).collect::<Vec<_>>().join(" ")).collect()
+    }
+}
+
+/// What starts a file's language server: a built-in language's programs, or the one the person named for its ending
+/// (code_tools.rs), which comes first.
+pub(crate) struct Plan {
+    key: String,
+    name: String,
+    language_id: String,
+    programs: Vec<(String, Vec<String>)>,
+}
+
+pub(crate) fn plan_of(file: &str, tools: &crate::code_tools::Tools) -> Option<Plan> {
+    if let Some(tool) = tools.for_file("server", file) {
+        let mut words = crate::code_tools::words(&tool.command);
+        let program = words.remove(0);
+        let ext = Path::new(file).extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+        return Some(Plan { key: format!("own:{}", tool.name), name: tool.name.clone(), language_id: tool.language_id.clone().unwrap_or(ext), programs: vec![(program, words)] });
+    }
+    let (language, id) = language_of(file)?;
+    Some(Plan { key: language.key.to_owned(), name: language.name.to_owned(), language_id: id.to_owned(), programs: language.programs.iter().map(|(p, a)| ((*p).to_owned(), a.iter().map(|x| (*x).to_owned()).collect())).collect() })
+}
 
 /// The language of a file, and the name the protocol gives it.
 pub fn language_of(path: &str) -> Option<(&'static Language, &'static str)> {
@@ -121,8 +153,8 @@ type Waiting = Arc<Mutex<HashMap<i64, mpsc::Sender<Value>>>>;
 
 /// Why a server is not running: no program for it on this computer, or one that would not start (and what it said).
 enum StartError {
-    Missing(Option<&'static str>),
-    Failed(&'static str, String),
+    Missing(Option<String>),
+    Failed(String, String),
 }
 
 struct Server {
@@ -137,11 +169,13 @@ struct Server {
     versions: Mutex<HashMap<String, i64>>,
     /// The latest problems of each file, by its project path.
     problems: Arc<Mutex<HashMap<String, Value>>>,
+    /// The same problems as the server sent them, given back to it when asking for a line's quick fixes.
+    diagnostics: Arc<Mutex<HashMap<String, Vec<Value>>>>,
 }
 
 impl Server {
-    fn start(dir: &Path, project: &str, language: &Language, emit: &Emit) -> Result<Server, StartError> {
-        let (program, args, path) = language.programs.iter().find_map(|(p, a)| find_program(dir, p).map(|path| (*p, *a, path))).ok_or(StartError::Missing(language.programs.first().map(|p| p.0)))?;
+    fn start(dir: &Path, project: &str, plan: &Plan, emit: &Emit) -> Result<Server, StartError> {
+        let (program, args, path) = plan.programs.iter().find_map(|(p, a)| crate::code_tools::program_of(dir, p).map(|path| (p.clone(), a.clone(), path))).ok_or_else(|| StartError::Missing(plan.programs.first().map(|p| p.0.clone())))?;
         let mut cmd = Command::new(&path);
         cmd.args(args).current_dir(dir).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
         #[cfg(windows)]
@@ -158,12 +192,12 @@ impl Server {
                     tries += 1;
                     std::thread::sleep(Duration::from_millis(50));
                 }
-                other => break other.map_err(|e| StartError::Failed(program, e.to_string()))?,
+                other => break other.map_err(|e| StartError::Failed(program.clone(), e.to_string()))?,
             }
         };
         let (Some(input), Some(output), Some(mut errors)) = (child.stdin.take(), child.stdout.take(), child.stderr.take()) else {
             let _ = child.kill();
-            return Err(StartError::Failed(program, "it could not be started".into()));
+            return Err(StartError::Failed(program.clone(), "it could not be started".into()));
         };
         // Its error output is read so it never fills up and stops the server; the last of it says why one would not start.
         let said: Arc<Mutex<String>> = Arc::default();
@@ -187,7 +221,7 @@ impl Server {
             }
         });
         let server = Server {
-            program: program.to_owned(),
+            program: program.clone(),
             dir: dir.to_owned(),
             child: Mutex::new(child),
             input: Arc::new(Mutex::new(input)),
@@ -196,6 +230,7 @@ impl Server {
             alive: Arc::new(AtomicBool::new(true)),
             versions: Mutex::default(),
             problems: Arc::default(),
+            diagnostics: Arc::default(),
         };
         server.listen(output, project, emit);
         let root = file_uri(dir);
@@ -212,6 +247,11 @@ impl Server {
                     "completion": { "completionItem": { "snippetSupport": true, "documentationFormat": ["plaintext", "markdown"] }, "contextSupport": true },
                     "hover": { "contentFormat": ["markdown", "plaintext"] },
                     "definition": { "linkSupport": true },
+                    "references": {},
+                    "codeAction": {
+                        "codeActionLiteralSupport": { "codeActionKind": { "valueSet": ["", "quickfix", "refactor", "refactor.extract", "refactor.inline", "refactor.rewrite", "source", "source.organizeImports", "source.fixAll"] } },
+                        "isPreferredSupport": true, "disabledSupport": true, "dataSupport": true, "resolveSupport": { "properties": ["edit"] },
+                    },
                     "rename": { "prepareSupport": false },
                     "formatting": {},
                     "publishDiagnostics": { "relatedInformation": false },
@@ -232,8 +272,16 @@ impl Server {
     /// Reads what the server sends: answers go to whoever asked, problems to the window, and its own questions get
     /// the plain answers an editor without settings gives.
     fn listen(&self, output: std::process::ChildStdout, project: &str, emit: &Emit) {
-        let (waiting, alive, input, problems, dir, emit, project) =
-            (Arc::clone(&self.waiting), Arc::clone(&self.alive), Arc::clone(&self.input), Arc::clone(&self.problems), self.dir.clone(), Arc::clone(emit), project.to_owned());
+        let (waiting, alive, input, problems, diagnostics, dir, emit, project) = (
+            Arc::clone(&self.waiting),
+            Arc::clone(&self.alive),
+            Arc::clone(&self.input),
+            Arc::clone(&self.problems),
+            Arc::clone(&self.diagnostics),
+            self.dir.clone(),
+            Arc::clone(emit),
+            project.to_owned(),
+        );
         std::thread::spawn(move || {
             let mut reader = BufReader::new(output);
             while let Some(message) = read_message(&mut reader) {
@@ -260,6 +308,9 @@ impl Server {
                         let items = problems_of(&params);
                         if let Ok(mut all) = problems.lock() {
                             all.insert(path.clone(), items.clone());
+                        }
+                        if let Ok(mut all) = diagnostics.lock() {
+                            all.insert(path.clone(), params.get("diagnostics").and_then(Value::as_array).cloned().unwrap_or_default());
                         }
                         emit("mobius:code-problems", json!({ "project": project, "path": path, "items": items }));
                     }
@@ -365,7 +416,7 @@ fn problems_of(params: &Value) -> Value {
 }
 
 /// A snippet as plain text, and where its first stop is: `${1:name}` keeps `name`, `$0` marks where the caret goes.
-fn plain_snippet(snippet: &str) -> (String, Option<usize>) {
+pub(crate) fn plain_snippet(snippet: &str) -> (String, Option<usize>) {
     let mut out = String::new();
     let mut caret = None;
     let mut chars = snippet.chars().peekable();
@@ -491,6 +542,78 @@ fn workspace_edit_of(dir: &Path, edit: &Value) -> Value {
     Value::Array(files)
 }
 
+/// The places a symbol is used, each with its line's text (read from the file as saved), nearest files first as the
+/// server gave them. Places outside the project are left out: they cannot be opened here.
+fn references_of(dir: &Path, result: &Value) -> Value {
+    let mut texts: HashMap<String, Vec<String>> = HashMap::new();
+    let mut out = vec![];
+    for place in places_of(dir, result).as_array().into_iter().flatten().take(MAX_ITEMS) {
+        let Some(path) = place.get("path").and_then(Value::as_str) else { continue };
+        if Path::new(path).is_absolute() || path.starts_with('/') {
+            continue;
+        }
+        let lines = texts.entry(path.to_owned()).or_insert_with(|| std::fs::read_to_string(dir.join(path)).map(|t| t.lines().map(str::to_owned).collect()).unwrap_or_default());
+        let line = place.get("line").and_then(Value::as_u64).and_then(|l| usize::try_from(l).ok()).and_then(|l| lines.get(l));
+        let mut place = place.clone();
+        place["text"] = json!(line.map(|t| t.trim().chars().take(200).collect::<String>()).unwrap_or_default());
+        out.push(place);
+    }
+    Value::Array(out)
+}
+
+/// The problems a server sent for a file that touch lines `from` to `to`, to give back when asking for quick fixes.
+fn diagnostics_on(all: &[Value], from: u64, to: u64) -> Vec<Value> {
+    all.iter()
+        .filter(|d| {
+            let a = d.pointer("/range/start/line").and_then(Value::as_u64).unwrap_or(0);
+            let b = d.pointer("/range/end/line").and_then(Value::as_u64).unwrap_or(a);
+            a <= to && b >= from
+        })
+        .cloned()
+        .collect()
+}
+
+/// A selection's end sent as `line:character`.
+fn place_of(extra: Option<&str>) -> Option<(u64, u64)> {
+    let (l, c) = extra?.split_once(':')?;
+    Some((l.trim().parse().ok()?, c.trim().parse().ok()?))
+}
+
+/// The most quick fixes asked to fill in their changes (`codeAction/resolve`) in one go.
+const MAX_RESOLVED: usize = 12;
+
+/// Quick fixes and refactors that change text: each with its title and the changes it makes, file by file. Those
+/// that only run a command of the server's own are left out, as are those the server says cannot be used here; one
+/// that leaves its changes to be asked for is asked once.
+fn actions_of(dir: &Path, result: &Value, resolve: &mut dyn FnMut(&Value) -> Option<Value>) -> Value {
+    let mut out = vec![];
+    let mut resolved = 0;
+    for action in result.as_array().into_iter().flatten() {
+        // A bare command has a string `command`; a code action's command, if any, is an object.
+        let Some(title) = action.get("title").and_then(Value::as_str) else { continue };
+        if action.get("command").is_some_and(Value::is_string) || action.get("disabled").is_some() {
+            continue;
+        }
+        let edit = match action.get("edit") {
+            Some(edit) => Some(edit.clone()),
+            None if action.get("data").is_some() && resolved < MAX_RESOLVED => {
+                resolved += 1;
+                resolve(action).and_then(|r| r.get("edit").cloned())
+            }
+            None => None,
+        };
+        let files = edit.map(|e| workspace_edit_of(dir, &e)).unwrap_or_else(|| json!([]));
+        if !files.as_array().is_some_and(|f| f.iter().any(|f| f.get("edits").and_then(Value::as_array).is_some_and(|e| !e.is_empty()))) {
+            continue;
+        }
+        out.push(json!({ "title": title, "kind": action.get("kind").and_then(Value::as_str).unwrap_or(""), "preferred": action.get("isPreferred").and_then(Value::as_bool).unwrap_or(false), "files": files }));
+    }
+    // Preferred fixes first, then quick fixes, then the rest, each in the server's order.
+    let rank = |a: &Value| if a["preferred"] == json!(true) { 0 } else if a["kind"].as_str().is_some_and(|k| k.starts_with("quickfix")) { 1 } else { 2 };
+    out.sort_by_key(rank);
+    Value::Array(out)
+}
+
 /// Changes given as lines and UTF-16 columns, made to a text (last first, so earlier places stay put).
 pub fn apply_edits(text: &str, edits: &[Value]) -> String {
     let starts: Vec<usize> = std::iter::once(0).chain(text.match_indices('\n').map(|(i, _)| i + 1)).collect();
@@ -523,7 +646,7 @@ pub fn apply_edits(text: &str, edits: &[Value]) -> String {
     out
 }
 
-type Key = (String, &'static str);
+type Key = (String, String);
 
 pub struct Languages {
     servers: Mutex<HashMap<Key, Arc<Server>>>,
@@ -531,24 +654,37 @@ pub struct Languages {
     /// while (opening a file, or Retry, tries again at once).
     missing: Mutex<HashMap<Key, (Instant, Value)>>,
     emit: Emit,
+    /// The person's own servers, by file ending.
+    tools: Arc<crate::code_tools::Tools>,
+    /// Snippets from extensions, offered with the server's completions (or alone, for a file without a server).
+    extensions: Arc<crate::code_extensions::Extensions>,
 }
 
 impl Languages {
-    pub fn new(emit: Emit) -> Languages {
-        Languages { servers: Mutex::default(), missing: Mutex::default(), emit }
+    pub fn new(emit: Emit, tools: Arc<crate::code_tools::Tools>, extensions: Arc<crate::code_extensions::Extensions>) -> Languages {
+        Languages { servers: Mutex::default(), missing: Mutex::default(), emit, tools, extensions }
+    }
+
+    /// Forgets which servers were missing, and stops those that run, so a tool just added or removed is used next.
+    pub fn tools_changed(&self) {
+        if let Ok(mut m) = self.missing.lock() {
+            m.clear();
+        }
+        self.stop_all();
     }
 
     /// The running server for a file's language in a project, started if it is not running yet.
-    fn server(&self, dir: &Path, project: &str, file: &str) -> Result<(Arc<Server>, &'static str), Value> {
-        let (language, language_id) = language_of(file).ok_or_else(|| json!({ "ok": false, "none": true }))?;
-        let key = (project.to_owned(), language.key);
+    fn server(&self, dir: &Path, project: &str, file: &str) -> Result<(Arc<Server>, String), Value> {
+        let plan = plan_of(file, &self.tools).ok_or_else(|| json!({ "ok": false, "none": true }))?;
+        let language_id = plan.language_id.clone();
+        let key = (project.to_owned(), plan.key.clone());
         if let Some(server) = self.servers.lock().ok().and_then(|s| s.get(&key).cloned()).filter(|s| s.alive.load(Ordering::SeqCst)) {
             return Ok((server, language_id));
         }
         if let Some((_, told)) = self.missing.lock().ok().and_then(|m| m.get(&key).cloned()).filter(|(t, _)| t.elapsed() < MISSING_AGAIN) {
             return Err(told);
         }
-        match Server::start(dir, project, language, &self.emit) {
+        match Server::start(dir, project, &plan, &self.emit) {
             Ok(server) => {
                 let server = Arc::new(server);
                 let mut servers = self.servers.lock().map_err(|_| json!({ "ok": false, "message": "busy" }))?;
@@ -566,8 +702,8 @@ impl Languages {
             }
             Err(why) => {
                 let told = match why {
-                    StartError::Missing(program) => json!({ "ok": false, "missing": true, "language": language.name, "program": program }),
-                    StartError::Failed(program, message) => json!({ "ok": false, "failed": true, "language": language.name, "program": program, "message": message.chars().take(1000).collect::<String>() }),
+                    StartError::Missing(program) => json!({ "ok": false, "missing": true, "language": plan.name, "program": program }),
+                    StartError::Failed(program, message) => json!({ "ok": false, "failed": true, "language": plan.name, "program": program, "message": message.chars().take(1000).collect::<String>() }),
                 };
                 if let Ok(mut m) = self.missing.lock() {
                     m.insert(key, (Instant::now(), told.clone()));
@@ -585,7 +721,7 @@ impl Languages {
         }
         let mut answer = match self.server(dir, project, file) {
             Ok((server, language_id)) => {
-                server.sync(&dir.join(file), language_id, text);
+                server.sync(&dir.join(file), &language_id, text);
                 json!({ "ok": true, "server": server.program })
             }
             Err(e) => e,
@@ -594,11 +730,14 @@ impl Languages {
         if let Some(formatter) = crate::code_format::formatter_of(dir, file) {
             answer["formatter"] = json!(formatter.name);
         }
+        if self.extensions.has_snippets(file) {
+            answer["snippets"] = json!(true);
+        }
         answer
     }
 
     pub fn close(&self, dir: &Path, project: &str, file: &str) -> Value {
-        let key = language_of(file).map(|(l, _)| (project.to_owned(), l.key));
+        let key = plan_of(file, &self.tools).map(|p| (project.to_owned(), p.key));
         if let Some(server) = key.and_then(|k| self.servers.lock().ok()?.get(&k).cloned()) {
             server.close(&dir.join(file));
         }
@@ -617,7 +756,8 @@ impl Languages {
         Value::Array(all)
     }
 
-    /// A question about a place in a file: `complete`, `hover`, `definition`, `rename` (with the new name) or
+    /// A question about a place in a file: `complete`, `hover`, `definition`, `references`, `actions` (quick fixes,
+    /// with a selection's end as `line:character`), `rename` (with the new name) or
     /// `format` (the whole file: by the project's own formatter when it has one, given the file's text as `extra`).
     pub fn ask(&self, dir: &Path, project: &str, file: &str, kind: &str, (line, character): (u64, u64), extra: Option<&str>) -> Value {
         if kind == "format"
@@ -630,6 +770,8 @@ impl Languages {
         }
         let server = match self.server(dir, project, file) {
             Ok((server, _)) => server,
+            // Without a server, a file's snippets are still offered.
+            Err(_) if kind == "complete" && self.extensions.has_snippets(file) => return json!({ "ok": true, "items": self.extensions.completions(file) }),
             Err(e) => return e,
         };
         let document = json!({ "uri": file_uri(&dir.join(file)) });
@@ -642,10 +784,37 @@ impl Languages {
                     Some(c) => json!({ "triggerKind": 2, "triggerCharacter": c }),
                     None => json!({ "triggerKind": 1 }),
                 };
-                server.ask_for("textDocument/completion", params, ASK_TIMEOUT).map(|r| json!({ "items": completions_of(&r) }))
+                // Snippets follow the server's own items; a dot asks for members, where snippets have no place.
+                let snippets = if extra == Some(".") { vec![] } else { self.extensions.completions(file) };
+                server.ask_for("textDocument/completion", params, ASK_TIMEOUT).map(|r| {
+                    let mut items = completions_of(&r).as_array().cloned().unwrap_or_default();
+                    items.extend(snippets);
+                    json!({ "items": items })
+                })
             }
             "hover" => server.ask_for("textDocument/hover", at, ASK_TIMEOUT).map(|r| json!({ "text": r.get("contents").map(markdown_of).unwrap_or_default() })),
             "definition" => server.ask_for("textDocument/definition", at, ASK_TIMEOUT).map(|r| json!({ "places": places_of(dir, &r) })),
+            "references" => {
+                let mut params = at;
+                params["context"] = json!({ "includeDeclaration": true });
+                server.ask_for("textDocument/references", params, ASK_TIMEOUT).map(|r| json!({ "places": references_of(dir, &r) }))
+            }
+            // Quick fixes for a selection (its end as `line:character` in `extra`, or the caret), given the problems
+            // on its lines.
+            "actions" => {
+                let (end_line, end_character) = place_of(extra).unwrap_or((line, character));
+                let ((a, b), (c, d)) = if (end_line, end_character) < (line, character) { ((end_line, end_character), (line, character)) } else { ((line, character), (end_line, end_character)) };
+                let diagnostics = server.diagnostics.lock().ok().and_then(|all| all.get(file).map(|d| diagnostics_on(d, a, c))).unwrap_or_default();
+                let params = json!({
+                    "textDocument": document,
+                    "range": { "start": { "line": a, "character": b }, "end": { "line": c, "character": d } },
+                    "context": { "diagnostics": diagnostics, "triggerKind": 1 },
+                });
+                server.ask_for("textDocument/codeAction", params, ASK_TIMEOUT).map(|r| {
+                    let mut resolve = |action: &Value| server.ask_for("codeAction/resolve", action.clone(), RESOLVE_TIMEOUT).ok();
+                    json!({ "actions": actions_of(dir, &r, &mut resolve) })
+                })
+            }
             "rename" => {
                 let Some(name) = extra.map(str::trim).filter(|n| !n.is_empty()) else { return json!({ "ok": false, "message": "a new name is needed" }) };
                 let mut params = at;
@@ -732,6 +901,17 @@ mod tests {
     }
 
     #[test]
+    fn the_persons_own_server_comes_before_the_built_in_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let tools = crate::code_tools::Tools::new(dir.path().join("t.json"));
+        assert_eq!(plan_of("main.go", &tools).map(|p| p.programs[0].0.clone()), Some("gopls".into()));
+        tools.add(&json!({ "kind": "server", "name": "My Go", "extensions": "go", "command": "my-gopls --stdio", "languageId": "golang" })).unwrap();
+        let plan = plan_of("cmd/main.go", &tools).unwrap();
+        assert_eq!((plan.name.as_str(), plan.language_id.as_str(), plan.programs[0].0.as_str(), plan.programs[0].1.clone()), ("My Go", "golang", "my-gopls", vec!["--stdio".to_owned()]));
+        assert!(plan_of("notes.txt", &tools).is_none());
+    }
+
+    #[test]
     fn languages_come_from_the_file_name() {
         assert_eq!(language_of("src/App.tsx").map(|l| (l.0.key, l.1)), Some(("typescript", "typescriptreact")));
         assert_eq!(language_of("main.rs").map(|l| l.1), Some("rust"));
@@ -755,10 +935,10 @@ mod tests {
             use std::os::unix::fs::PermissionsExt;
             std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
         }
-        std::fs::write(dir.path().join("a.ts"), "").unwrap();
+        std::fs::write(dir.path().join("a.ts"), "const total = 1\ntotal.\nTODO\n").unwrap();
         let heard: Arc<Mutex<Vec<Value>>> = Arc::default();
         let kept = Arc::clone(&heard);
-        let languages = Languages::new(Arc::new(move |name: &str, value: Value| kept.lock().unwrap().push(json!({ "name": name, "value": value }))));
+        let languages = Languages::new(Arc::new(move |name: &str, value: Value| kept.lock().unwrap().push(json!({ "name": name, "value": value }))), Arc::new(crate::code_tools::Tools::new("/no-such-folder/code-tools.json")), Arc::new(crate::code_extensions::Extensions::with_registry("/no-such-folder/x", "http://127.0.0.1:9")));
         let text = "const total = 1\ntotal.\nTODO\n";
         let started = languages.sync(dir.path(), "demo", "a.ts", text, false);
         assert_eq!(started["server"], "typescript-language-server", "{started}");
@@ -776,6 +956,16 @@ mod tests {
         assert_eq!(items["items"][0]["insert"], "toFixed(digits)");
         assert_eq!(languages.ask(dir.path(), "demo", "a.ts", "hover", (0, 7), None)["text"], "```ts\nconst total: number\n```");
         assert_eq!(languages.ask(dir.path(), "demo", "a.ts", "definition", (1, 2), None)["places"][0]["line"], 0);
+        let used = languages.ask(dir.path(), "demo", "a.ts", "references", (0, 7), None);
+        assert_eq!(used["places"], json!([{ "path": "a.ts", "line": 0, "character": 6, "text": "const total = 1" }, { "path": "a.ts", "line": 1, "character": 0, "text": "total." }]));
+        // Quick fixes on the TODO's line: the preferred one first, one filled in when asked, a bare command left out.
+        let fixes = languages.ask(dir.path(), "demo", "a.ts", "actions", (2, 1), None);
+        let titles: Vec<&str> = fixes["actions"].as_array().unwrap().iter().filter_map(|a| a["title"].as_str()).collect();
+        assert_eq!(titles, ["Mark as done", "Remove this line"], "{fixes}");
+        assert_eq!(apply_edits(text, fixes["actions"][0]["files"][0]["edits"].as_array().unwrap()), "const total = 1\ntotal.\nDONE\n");
+        assert_eq!(apply_edits(text, fixes["actions"][1]["files"][0]["edits"].as_array().unwrap()), "const total = 1\ntotal.\n");
+        // Away from a problem there are none.
+        assert_eq!(languages.ask(dir.path(), "demo", "a.ts", "actions", (0, 1), Some("0:3"))["actions"], json!([]));
         let renamed = languages.ask(dir.path(), "demo", "a.ts", "rename", (0, 7), Some("sum"));
         assert_eq!(apply_edits(text, renamed["files"][0]["edits"].as_array().unwrap()), "const sum = 1\nsum.\nTODO\n");
         assert_eq!(languages.sync(dir.path(), "demo", "notes.md", "", false)["none"], true);
@@ -799,7 +989,7 @@ mod tests {
             use std::os::unix::fs::PermissionsExt;
             std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
         }
-        let languages = Languages::new(Arc::new(|_: &str, _: Value| {}));
+        let languages = Languages::new(Arc::new(|_: &str, _: Value| {}), Arc::new(crate::code_tools::Tools::new("/no-such-folder/code-tools.json")), Arc::new(crate::code_extensions::Extensions::with_registry("/no-such-folder/x", "http://127.0.0.1:9")));
         let told = languages.sync(dir.path(), "demo", "a.ts", "", false);
         assert_eq!(told["failed"], true, "{told}");
         assert!(told["message"].as_str().unwrap().contains("needs TypeScript 5"), "{told}");

@@ -23,10 +23,6 @@
 /* Toolbar. */
 .context-strip .paint-tools { display: flex; gap: 2px; }
 .context-strip .paint-tool[aria-checked="true"] { background: var(--sel); color: var(--ink); }
-.context-strip .paint-color { position: relative; display: grid; place-items: center; width: 28px; height: 28px; border-radius: var(--radius-control); cursor: pointer; }
-.context-strip .paint-color:hover { background: var(--sel); }
-.context-strip .paint-swatch { width: 18px; height: 18px; border-radius: var(--radius-pill); box-shadow: 0 0 0 var(--hairline-w) var(--line), inset 0 0 0 1px rgb(255 255 255 / 0.25); }
-.context-strip .paint-color input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; }
 .context-strip .paint-slider { width: 196px; grid-template-columns: max-content minmax(64px, 1fr) 46px; font-size: var(--fs-sm); }
 .context-strip .paint-slider .ui-slider-name { color: var(--muted); }
 .context-strip .paint-tb-spacer { flex: 1; }
@@ -62,3 +58,109 @@
 .paint-layer-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .paint-layer-blend, .paint-layer-lock { color: var(--muted); font-size: var(--fs-xs); white-space: nowrap; }
 .paint-layer-props { display: grid; gap: var(--sp-3); padding: var(--sp-3); border-top: var(--hairline-w) solid var(--line); }
+
+/* Brush and colour pickers (round 2). */
+.context-strip .paint-brush-trigger { display: inline-flex; align-items: center; gap: var(--sp-1); height: 28px; padding: 0 var(--sp-2); border: 0; border-radius: var(--radius-control); background: none; color: var(--ink); font: inherit; font-size: var(--fs-sm); white-space: nowrap; cursor: pointer; }
+.context-strip .paint-brush-trigger:hover, .context-strip .paint-brush-trigger[data-popup-open] { background: var(--sel); }
+.context-strip .paint-brush-trigger svg { width: 12px; height: 12px; fill: none; stroke: var(--muted); stroke-width: 1.5; }
+.context-strip .paint-color-trigger { width: 22px; height: 22px; margin: 3px; padding: 0; border: 0; border-radius: var(--radius-pill); box-shadow: 0 0 0 var(--hairline-w) var(--line), inset 0 0 0 1px rgb(255 255 255 / 0.25); cursor: pointer; }
+.context-strip .paint-color-trigger:hover, .context-strip .paint-color-trigger[data-popup-open] { box-shadow: 0 0 0 2px var(--sel), 0 0 0 calc(2px + var(--hairline-w)) var(--line); }
+.paint-brush-pop { width: 300px; max-height: min(640px, calc(100vh - 96px)); overflow-y: auto; }
+.paint-brush-list { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; }
+.paint-brush-row { display: flex; flex-direction: column; align-items: stretch; gap: 2px; padding: var(--sp-1); border: 0; border-radius: var(--radius-control); background: none; color: var(--ink); font: inherit; font-size: var(--fs-sm); text-align: left; cursor: pointer; }
+.paint-brush-row:hover { background: color-mix(in srgb, var(--sel) 55%, transparent); }
+.paint-brush-row[aria-checked="true"] { background: var(--sel); }
+.paint-brush-row:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+.paint-brush-preview { width: 100%; height: 36px; border-radius: var(--radius-small); background: var(--paper); box-shadow: inset 0 0 0 var(--hairline-w) var(--line); }
+.paint-brush-settings { display: flex; flex-direction: column; gap: var(--sp-1); font-size: var(--fs-sm); }
+.paint-brush-foot { display: flex; justify-content: flex-end; padding-top: var(--sp-1); border-top: var(--hairline-w) solid var(--line); }
+.paint-color-pop { width: 248px; }
+.paint-color-square { position: relative; height: 160px; border-radius: var(--radius-small); cursor: crosshair; touch-action: none; }
+.paint-color-hue { position: relative; height: 14px; margin: var(--sp-2) 0; border-radius: var(--radius-pill); background: linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00); cursor: ew-resize; touch-action: none; }
+.paint-color-square:focus-visible, .paint-color-hue:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.paint-color-thumb { position: absolute; width: 14px; height: 14px; border-radius: 50%; transform: translate(-50%, -50%); box-shadow: 0 0 0 2px #fff, 0 0 0 3px rgb(0 0 0 / 0.35); pointer-events: none; }
+.paint-color-swatches { display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; }
+.paint-color-swatch { aspect-ratio: 1; padding: 0; border: 0; border-radius: var(--radius-small); box-shadow: inset 0 0 0 var(--hairline-w) rgb(0 0 0 / 0.15); cursor: pointer; }
+.paint-color-swatch[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--raised), 0 0 0 3px var(--ink); }
+.paint-color-swatch:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
+
+/* Selections and transform (round 3). */
+.paint-stage[data-tool="select"] .paint-screen, .paint-stage[data-tool="wand"] .paint-screen, .paint-stage[data-tool="gradient"] .paint-screen { cursor: crosshair; }
+.paint-stage[data-tool="move"] .paint-screen, .paint-stage[data-grab="move"] .paint-screen { cursor: move; }
+.paint-stage[data-grab="rotate"] .paint-screen { cursor: alias; }
+.paint-stage[data-grab="nwse-resize"] .paint-screen { cursor: nwse-resize; }
+.paint-stage[data-grab="nesw-resize"] .paint-screen { cursor: nesw-resize; }
+.paint-stage[data-grab="ns-resize"] .paint-screen { cursor: ns-resize; }
+.paint-stage[data-grab="ew-resize"] .paint-screen { cursor: ew-resize; }
+.paint-transform-bar {
+  position: absolute; left: 50%; bottom: var(--sp-3); transform: translateX(-50%); display: flex; align-items: center; gap: var(--sp-2);
+  padding: var(--sp-1) var(--sp-1) var(--sp-1) var(--sp-3); border-radius: var(--radius-panel); background: var(--raised);
+  box-shadow: 0 0 0 var(--hairline-w) var(--line), var(--shadow-menu); font-size: var(--fs-sm);
+}
+.paint-transform-read { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* Layer masks and sizes (round 4). */
+.paint-mask-thumb { display: grid; place-items: center; flex: none; padding: 0; border: 0; border-radius: var(--radius-small); background: none; cursor: pointer; }
+.paint-mask-thumb[data-off] .paint-layer-thumb { opacity: 0.4; }
+.paint-mask-thumb[aria-pressed="true"] .paint-layer-thumb, .paint-layer-thumb[data-target] { box-shadow: 0 0 0 2px var(--ink); }
+.paint-size-now { margin: 0; color: var(--muted); font-size: var(--fs-sm); }
+.paint-anchor { display: grid; grid-template-columns: repeat(3, 28px); gap: 4px; }
+.paint-anchor-cell { width: 28px; height: 28px; padding: 0; border: var(--hairline-w) solid var(--line); border-radius: var(--radius-small); background: var(--paper); cursor: pointer; }
+.paint-anchor-cell[aria-checked="true"] { background: var(--ink); border-color: var(--ink); }
+.paint-anchor-cell:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
+
+/* Text being typed on the picture (round 4b). */
+.paint-typing {
+  position: absolute; margin: 0; padding: 0; border: 0; outline: 1px dashed rgb(0 0 0 / 0.6); outline-offset: 2px;
+  background: transparent; resize: none; overflow: hidden; white-space: pre; caret-color: currentColor;
+  box-shadow: 0 0 0 3px rgb(255 255 255 / 0.5);
+}
+.paint-stage[data-tool="text"] .paint-screen { cursor: text; }
+.paint-stage[data-tool="clone"] .paint-screen { cursor: none; }
+
+/* Adjustment layers: an icon where the thumbnail would be (they have no pixels); their sliders above Opacity. */
+.paint-layer-adjust { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: var(--radius-small); background: var(--wash); color: var(--ink); }
+.paint-layer-adjust svg { width: 20px; height: 20px; }
+.paint-layer[data-hidden] .paint-layer-adjust { opacity: 0.45; }
+.paint-adjust { display: grid; gap: var(--sp-3); padding-bottom: var(--sp-3); border-bottom: var(--hairline-w) solid var(--line); }
+/* A clipped layer sits in from the layer it shows through, with a hooked arrow down to it. */
+.paint-layer[data-clip] { padding-left: var(--sp-3); }
+/* Mobius's layers, until kept: dashed, as its changes are everywhere. */
+.paint-layer[data-proposed] { outline: var(--hairline-w) dashed var(--mobius); outline-offset: -2px; }
+.paint-review-bar { box-shadow: var(--shadow-menu); border: var(--hairline-w) dashed var(--mobius); }
+.paint-layer-clip { display: grid; place-items: center; flex: none; width: 14px; margin-right: calc(var(--sp-1) * -1); color: var(--muted); }
+.paint-layer-clip svg { width: 14px; height: 14px; }
+
+/* Generative fill: what goes in the selection, asked in the bar over the picture, then Keep, Try another or Discard. */
+.paint-fill-form { display: flex; align-items: center; gap: var(--sp-2); }
+.paint-fill-ask { width: min(420px, 50vw); height: 30px; padding: 0 var(--sp-2); border: 0; border-radius: var(--radius-control); background: var(--wash); color: var(--ink); font: inherit; }
+.paint-fill-ask:focus-visible { outline: 2px solid var(--focus, var(--ink)); outline-offset: 0; }
+
+/* A filter's amount, beside its Cancel and Apply. */
+.paint-filter-bar .ui-slider, .paint-filter-bar > :first-child { min-width: 240px; }
+
+/* Layer styles: the shadow's and outline's settings under the layer's own. */
+.paint-style { display: flex; flex-direction: column; gap: var(--sp-2); padding-top: var(--sp-2); border-top: var(--hairline-w) solid var(--line); }
+.paint-style-colour { display: flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-sm); color: var(--muted); font-variant-numeric: tabular-nums; }
+.paint-style-swatch { width: 16px; height: 16px; border-radius: var(--radius-control); box-shadow: inset 0 0 0 var(--hairline-w) var(--line); }
+.paint-style-colour > :last-child { margin-left: auto; }
+
+/* Animation frames (round 7): the strip along the foot of the picture. */
+.paint-frames {
+  display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-2) var(--sp-3); border-top: var(--hairline-w) solid var(--line);
+  background: var(--paper); font-size: var(--fs-sm); min-width: 0;
+}
+.paint-frame-list { display: flex; align-items: center; gap: var(--sp-1); flex: 1; min-width: 0; overflow-x: auto; padding: 2px; }
+.paint-frame {
+  position: relative; display: grid; place-items: center; flex: none; width: 52px; height: 52px; padding: 0; border: 0; border-radius: var(--radius-small);
+  background: var(--paper); box-shadow: 0 0 0 var(--hairline-w) var(--line); color: var(--muted); cursor: pointer;
+}
+.paint-frame[aria-selected='true'] { box-shadow: 0 0 0 2px var(--accent); color: var(--text); }
+.paint-frame > span {
+  position: absolute; right: 2px; bottom: 1px; font-size: 10px; line-height: 1; padding: 1px 3px; border-radius: 3px;
+  background: var(--raised); font-variant-numeric: tabular-nums;
+}
+.paint-frame .paint-layer-thumb { max-width: 44px; max-height: 44px; background: #fff; }
+.paint-frame-new { background: none; box-shadow: inset 0 0 0 var(--hairline-w) var(--line); }
+.paint-frame-new:disabled, .paint-play:disabled { opacity: 0.4; cursor: default; }
+.paint-frames .paint-slider { width: 140px; flex: none; }

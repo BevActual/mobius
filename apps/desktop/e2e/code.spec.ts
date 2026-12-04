@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { launch, startFixture, type Fixture, type Launched, removeTestData } from './harness';
 import { callsTool, says, startModel, type ModelFixture, type ModelReply } from './model-fixture';
+import { startOpenVsx } from './fake-openvsx';
 
 const OLD_LINE = '  const each = cents / people\n  return Array.from({ length: people }, () => Math.round(each) / 100)';
 const NEW_LINE = '  const each = Math.floor(cents / people)\n  const extra = cents - each * people\n  return Array.from({ length: people }, (_, i) => (each + (i < extra ? 1 : 0)) / 100)';
@@ -51,9 +52,9 @@ const files = (): Locator => shell().getByRole('tree', { name: 'Files in offsite
 const tests = (): Locator => shell().getByRole('region', { name: 'Tests' });
 const budget = () => fs.readFileSync(path.join(project, 'src', 'budget.js'), 'utf8');
 
-async function start(replies: ModelReply[] = []): Promise<void> {
+async function start(replies: ModelReply[] = [], env: Record<string, string> = {}): Promise<void> {
   model = await startModel(replies);
-  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model', ...env } });
   await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
   await shell().keyboard.press('Control+k');
   await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Code');
@@ -611,6 +612,75 @@ test('a language server on the computer brings problems, completions, hover, go 
   await expect(editor).toHaveValue(text);
 });
 
+test('the language server\'s quick fixes, find references, and the editor\'s right-click menu', async () => {
+  const bin = path.join(project, 'node_modules', '.bin');
+  fs.mkdirSync(bin, { recursive: true });
+  const fake = path.resolve(import.meta.dirname, 'fixtures', 'fake-language-server.js');
+  fs.writeFileSync(path.join(bin, 'typescript-language-server'), `#!/bin/sh\nexec "${process.execPath}" "${fake}" "$@"\n`, { mode: 0o755 });
+  fs.writeFileSync(path.join(bin, 'typescript-language-server.cmd'), `@"${process.execPath}" "${fake}" %*\r\n`);
+  await start();
+  const editor = shell().getByRole('textbox', { name: 'Contents of src/budget.js' });
+  const status = shell().locator('footer.code-status');
+  await expect(editor).toHaveValue(BUDGET);
+  await expect(status.getByRole('button', { name: 'Format on save' })).toBeVisible({ timeout: 15_000 });
+
+  // Ctrl+. lists the server's fixes for the problem, the one it prefers first; a command it would run itself is left out.
+  await editor.focus();
+  await shell().keyboard.press('Control+End');
+  await shell().keyboard.type('// TODO tidy');
+  await expect(shell().locator('.ed-problem')).toHaveCount(1);
+  await shell().keyboard.press('Control+.');
+  const fixes = shell().getByRole('menu', { name: 'Quick fixes' });
+  await expect(fixes.getByRole('menuitem')).toHaveText(['Mark as done', 'Remove this line', 'Fix with Mobius']);
+  await fixes.getByRole('menuitem', { name: 'Mark as done' }).click();
+  await expect(editor).toHaveValue(`${BUDGET}// DONE tidy`);
+  await expect(status).toContainText('Mark as done');
+  // A fix is one step to undo.
+  await shell().keyboard.press('Control+z');
+  await expect(editor).toHaveValue(`${BUDGET}// TODO tidy`);
+  // One whose change the server fills in only when asked, from the problem's hover.
+  await shell().keyboard.press('Control+Home');
+  await shell().keyboard.press('F8');
+  await shell().locator('.ed-hover').getByRole('button', { name: 'Quick fix…' }).click();
+  await fixes.getByRole('menuitem', { name: 'Remove this line' }).click();
+  await expect(editor).toHaveValue(BUDGET);
+
+  // Shift+F12 lists every place a word is used, with its line; choosing one goes there.
+  const text = BUDGET;
+  const at = async (line: number, word: string) => {
+    const box = (await shell().locator('.ed-line').nth(line).boundingBox())!;
+    const cw = await shell().locator('.ed-measure').evaluate((el) => el.getBoundingClientRect().width / 20);
+    const col = text.split('\n')[line]!.indexOf(word) + 1;
+    return { x: box.x + 8 + col * cw, y: box.y + box.height / 2 };
+  };
+  const people = await at(1, 'people');
+  await shell().mouse.click(people.x, people.y);
+  await shell().keyboard.press('Shift+F12');
+  const refs = shell().getByRole('dialog', { name: 'References to people' });
+  await expect(refs).toContainText('3 places');
+  await expect(refs.getByRole('option')).toHaveCount(3);
+  await expect(refs.getByRole('option').nth(2)).toContainText('return Array.from({ length: people }');
+  await refs.getByRole('combobox', { name: 'Narrow the references' }).fill('cents /');
+  await expect(refs.getByRole('option')).toHaveCount(1);
+  await shell().keyboard.press('Enter');
+  await expect(refs).toBeHidden();
+  await expect(status).toContainText(`Ln 4, Col ${BUDGET.split('\n')[3]!.indexOf('people') + 1}`);
+
+  // A right click puts the cursor where it is and opens the editor's menu: the same smarts, the clipboard, comments.
+  const cents = await at(2, 'cents');
+  await shell().mouse.click(cents.x, cents.y, { button: 'right' });
+  const menu = shell().getByRole('menu', { name: 'Editor' });
+  await expect(menu.getByRole('menuitem', { name: /Go to definition/ })).toBeVisible();
+  await expect(menu.getByRole('menuitem', { name: /Rename symbol/ })).toBeVisible();
+  await expect(menu.getByRole('menuitem', { name: /Copy/ })).toBeVisible();
+  await menu.getByRole('menuitem', { name: /Find references/ }).click();
+  await expect(shell().getByRole('dialog', { name: 'References to cents' }).getByRole('option')).toHaveCount(3);
+  await shell().keyboard.press('Escape');
+  await shell().mouse.click(cents.x, cents.y, { button: 'right' });
+  await menu.getByRole('menuitem', { name: /Toggle comment/ }).click();
+  await expect(editor).toHaveValue(BUDGET.replace('  const cents', '  // const cents'));
+});
+
 test('lines changed since the last commit are marked in the gutter, and one change can be put back', async () => {
   const git = (...args: string[]) => execFileSync('git', args, { cwd: project, encoding: 'utf8' }).trim();
   git('init', '-q', '-b', 'main');
@@ -833,12 +903,13 @@ test('Mobius fixes a problem from its hover or Ctrl+., and reviews what changed 
   const asked = (n: number) => JSON.stringify(model!.requests[n] ?? {});
   const log = shell().getByRole('log', { name: 'Conversation' });
 
-  // Ctrl+. on a line with a problem sends it to Mobius with the code around it.
+  // Ctrl+. on a line with a problem offers Fix with Mobius, which sends it with the code around it.
   await editor.focus();
   await shell().keyboard.press('Control+End');
   await shell().keyboard.type('// TODO tidy');
   await expect(shell().locator('.ed-problem')).toHaveCount(1);
   await shell().keyboard.press('Control+.');
+  await shell().getByRole('menu', { name: 'Quick fixes' }).getByRole('menuitem', { name: 'Fix with Mobius' }).click();
   await expect(log.locator('.msg.assistant')).toHaveText('Fixed it.');
   expect(asked(0)).toContain('Fix this error in src/budget.js of the Code project \\"offsite-planner\\", line 7, column 4 (fake)');
   expect(asked(0)).toContain('> Finish this TODO');
@@ -1054,4 +1125,108 @@ test('a program is debugged: a breakpoint set in the gutter stops it, its variab
   await expect(code.getByRole('button', { name: 'Debug', exact: true })).toBeVisible();
   // The breakpoint stays for the next time, and the panel lists it.
   await expect(panel.getByRole('list', { name: 'Breakpoints' })).toContainText('main.cline 4');
+});
+
+test('a JavaScript program is debugged in Node: it stops in another file\'s breakpoint, shows its frames and values, and ends', async () => {
+  fs.mkdirSync(path.join(project, 'scripts'), { recursive: true });
+  fs.writeFileSync(path.join(project, 'scripts', 'run.js'), "import { splitTotal } from '../src/budget.js'\nconst shares = splitTotal(5420, 7)\nconsole.log('shares', shares.length)\n");
+  await start();
+  const code = shell().getByRole('region', { name: 'Code' });
+  // The breakpoint is in budget.js; the program started is run.js, which calls it.
+  await code.locator('.ed-n[title="Click to stop here when debugging (line 4)"]').click();
+  await shell().keyboard.press('Control+p');
+  await shell().getByRole('combobox', { name: 'File to open' }).fill('run.js');
+  await shell().keyboard.press('Enter');
+  await expect(shell().getByRole('textbox', { name: 'Contents of scripts/run.js' })).toBeVisible();
+  await code.getByRole('button', { name: 'Debug', exact: true }).click();
+  const panel = shell().getByRole('region', { name: 'Debug', exact: true });
+  await expect(panel.getByRole('status')).toHaveText('Stopped at a breakpoint in splitTotal, budget.js line 4', { timeout: 30_000 });
+  // Where it stopped comes into view, in its own file.
+  await expect(shell().getByRole('textbox', { name: 'Contents of src/budget.js' })).toBeVisible();
+  await expect(code.getByLabel('Paused at line 4')).toBeVisible();
+  await expect(panel.getByRole('list', { name: 'Variables' })).toContainText('cents542000');
+  await expect(panel.getByRole('list', { name: 'Call stack' })).toContainText('run.js:2');
+  const console_ = shell().getByRole('region', { name: 'Debug console' });
+  await console_.getByRole('textbox', { name: 'Evaluate an expression' }).fill('people * 2');
+  await shell().keyboard.press('Enter');
+  await expect(console_.getByLabel('Program output')).toContainText('14', { timeout: 10_000 });
+  await shell().keyboard.press('F5');
+  await expect(console_.getByLabel('Program output')).toContainText('shares 7');
+  await expect(console_.getByLabel('Program output')).toContainText('The program ended with code 0');
+});
+
+test('Language tools: a language server the person adds for a file ending brings its smarts, and can be taken away', async () => {
+  fs.writeFileSync(path.join(project, 'build.lua'), 'local total = 1\n-- TODO tidy\n');
+  await start();
+  await shell().getByRole('menubar', { name: 'Menus' }).getByRole('menuitem', { name: 'View', exact: true }).click();
+  await shell().getByRole('menuitemcheckbox', { name: 'Language tools' }).click();
+  const tools = shell().getByRole('region', { name: 'Language tools' });
+  // What Code uses for the languages it knows, found on this computer or not.
+  await expect(tools.getByRole('list', { name: 'Language servers' })).toContainText('TypeScript and JavaScript');
+  await expect(tools.getByRole('list', { name: 'Debuggers' })).toContainText('JavaScript and TypeScript .js .mjs .tsUses node');
+  // A stand-in server, named for .lua files with its command as a person would type it.
+  const fake = path.resolve(import.meta.dirname, 'fixtures', 'fake-language-server.js');
+  await tools.getByRole('button', { name: 'Add a language server…' }).click();
+  const form = tools.getByRole('form', { name: 'Add a language server' });
+  await form.getByRole('textbox', { name: 'Name', exact: true }).fill('Lua');
+  await form.getByRole('textbox', { name: 'File endings' }).fill('.lua');
+  await form.getByRole('textbox', { name: 'Command' }).fill(`"${process.execPath}" "${fake}"`);
+  await form.getByRole('button', { name: 'Add' }).click();
+  await expect(tools.getByRole('list', { name: 'Your own tools' })).toContainText('Lua');
+  expect(JSON.parse(fs.readFileSync(path.join(userData, 'code-tools.json'), 'utf8'))[0]).toMatchObject({ kind: 'server', name: 'Lua', extensions: ['lua'] });
+  await shell().keyboard.press('Control+p');
+  await shell().getByRole('combobox', { name: 'File to open' }).fill('build.lua');
+  await shell().keyboard.press('Enter');
+  await expect(shell().getByRole('textbox', { name: 'Contents of build.lua' })).toBeVisible();
+  // The stand-in finds the TODO: the server runs for .lua files now.
+  await expect(shell().locator('.ed-problem')).toHaveCount(1, { timeout: 15_000 });
+  await tools.getByRole('button', { name: 'Remove Lua' }).click();
+  await expect(tools.getByText('None yet')).toBeVisible();
+  expect(JSON.parse(fs.readFileSync(path.join(userData, 'code-tools.json'), 'utf8'))).toEqual([]);
+});
+
+test('Extensions: snippets and colours from an Open VSX extension, for a language Code does not know, gone when it is removed', async () => {
+  fs.writeFileSync(path.join(project, 'deploy.lua'), 'print(1)\n');
+  const registry = await startOpenVsx();
+  try {
+    await start([], { MOBIUS_OPENVSX_URL: registry.url });
+    await shell().getByRole('menubar', { name: 'Menus' }).getByRole('menuitem', { name: 'View', exact: true }).click();
+    await shell().getByRole('menuitemcheckbox', { name: 'Language tools' }).click();
+    const tools = shell().getByRole('region', { name: 'Language tools' });
+    await tools.getByRole('searchbox', { name: 'Search Open VSX' }).fill('lua');
+    await tools.getByRole('button', { name: 'Search', exact: true }).click();
+    const found = tools.getByRole('list', { name: 'Found on Open VSX' });
+    await expect(found).toContainText('Lua Pieces');
+    await expect(found).toContainText('acme.lua · 4,200 downloads');
+    await found.getByRole('button', { name: 'Install Lua Pieces' }).click();
+    await expect(found).toContainText('Installed');
+    // What it brings now, and what waits for a later round.
+    await expect(tools.getByRole('list', { name: 'Installed extensions' })).toContainText('1 snippet for lua; colours for lua');
+    await shell().keyboard.press('Control+p');
+    await shell().getByRole('combobox', { name: 'File to open' }).fill('deploy.lua');
+    await shell().keyboard.press('Enter');
+    const editor = shell().getByRole('textbox', { name: 'Contents of deploy.lua' });
+    await expect(editor).toBeVisible();
+    await editor.focus();
+    await shell().keyboard.press('Control+End');
+    await shell().keyboard.type('lf');
+    const list = shell().getByRole('listbox', { name: 'Completions' });
+    await expect(list).toContainText('lfn');
+    await shell().keyboard.press('Enter');
+    await expect(editor).toHaveValue('print(1)\nlocal function name()\n\t\nend');
+    // Its grammar colours Lua, which Code does not know itself.
+    await expect(shell().locator('.code-page .ed .tok-kw').filter({ hasText: /^local$/ })).toHaveCount(1);
+    // Its language configuration says how Lua is commented: Ctrl+/ uses it.
+    await shell().keyboard.press('Control+Home');
+    await shell().keyboard.press('Control+/');
+    await expect(editor).toHaveValue('-- print(1)\nlocal function name()\n\t\nend');
+    await expect(shell().getByText('Lua', { exact: true })).toBeVisible();
+    // Removed, it offers nothing more.
+    await tools.getByRole('button', { name: 'Remove Lua Pieces' }).click();
+    await expect(tools.getByRole('list', { name: 'Installed extensions' })).toHaveCount(0);
+    await expect(shell().locator('.code-page .ed .tok-kw')).toHaveCount(0);
+    expect(JSON.parse(fs.readFileSync(path.join(userData, 'code-extensions', 'installed.json'), 'utf8'))).toEqual([]);
+  } finally {
+    await registry.close();
+  }
 });

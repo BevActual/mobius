@@ -90,6 +90,11 @@ impl Music {
         opened.on_note(Arc::new(move |pitch, velocity| {
             noted("mobius:music-note", json!({ "pitch": pitch, "velocity": velocity }));
         }));
+        // A held key bent, slid or pressed on it: sent to the window, so a recording keeps the note's expression.
+        let expressed = self.emit.clone();
+        opened.on_expression(Arc::new(move |pitch, bend, slide, pressure| {
+            expressed("mobius:music-expression", json!({ "pitch": pitch, "bend": bend, "slide": slide, "pressure": pressure }));
+        }));
         let told = self.emit.clone();
         opened.on_control(Arc::new(move |channel, number, value| {
             told("mobius:music-control", json!({ "channel": channel, "number": number, "value": value }));
@@ -145,6 +150,11 @@ impl Music {
                     self.engine().map(|e| e.keyboard(&[0x90, pitch as u8, velocity as u8])).map(|()| json!({ "ok": true }))
                 }
                 _ => Err("a pitch and a velocity (0 to 127) are needed".to_owned()),
+            },
+            // Any MIDI message as if the keyboard sent it (tests without a keyboard): its bytes, each 0 to 255.
+            "keyboardMessage" => match arg(0).as_array().map(|a| a.iter().map(|b| b.as_u64().and_then(|b| u8::try_from(b).ok())).collect::<Option<Vec<u8>>>()) {
+                Some(Some(bytes)) if (1..=3).contains(&bytes.len()) => self.engine().map(|e| e.keyboard(&bytes)).map(|()| json!({ "ok": true })),
+                _ => Err("one to three bytes (0 to 255) are needed".to_owned()),
             },
             // A control change as if the keyboard sent it (on-screen controls, and tests without a keyboard).
             "control" => match (arg(0).as_u64(), arg(1).as_u64(), arg(2).as_u64()) {
@@ -502,9 +512,15 @@ impl Music {
         let tracks: Vec<(String, String, mobius_audio::engine::Pick)> = {
             let song = lock(&self.song);
             let armed = lock(&self.inputs_armed);
-            song.as_ref()
-                .map(|s| s.tracks.iter().filter(|t| Song::is_audio(t) && armed.contains(&t.id) && only.as_ref().is_none_or(|o| o.contains(&t.id))).map(|t| (t.id.clone(), t.name.clone().unwrap_or_else(|| "Audio".to_owned()), t.input)).collect())
-                .unwrap_or_default()
+            match song.as_ref() {
+                Some(s) => s
+                    .tracks
+                    .iter()
+                    .filter(|t| Song::is_audio(t) && armed.contains(&t.id) && only.as_ref().is_none_or(|o| o.contains(&t.id)))
+                    .map(|t| Ok((t.id.clone(), t.name.clone().unwrap_or_else(|| "Audio".to_owned()), mobius_audio::engine::pick_of(s, t)?)))
+                    .collect::<Result<_, String>>()?,
+                None => Vec::new(),
+            }
         };
         if tracks.is_empty() {
             return Err("Arm an audio track to record on.".to_owned());
@@ -733,7 +749,8 @@ impl Music {
 /// Sends the position about 30 times a second while it plays or sounds, on a thread of its own (one at a time).
 /// The armed audio tracks of `song`, which the engine hears from the input.
 fn monitored<'a>(song: &'a Song, armed: &[String]) -> Vec<&'a mobius_audio::song::Track> {
-    song.tracks.iter().filter(|t| Song::is_audio(t) && armed.contains(&t.id)).collect()
+    // A track resampling Main hears no input.
+    song.tracks.iter().filter(|t| Song::is_audio(t) && !t.resample && t.audio_from.is_none() && armed.contains(&t.id)).collect()
 }
 
 fn report(reporting: &Arc<AtomicBool>, emit: &crate::bridge::Emit, engine: Arc<Engine>) {

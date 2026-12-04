@@ -50,7 +50,10 @@ function audition(item: LibraryItem, key: string, db: number) {
 }
 
 /** Where the Browser is: a Library category, a collection (by its key, 1 to 7), or the Songs place. */
-type Place = LibraryCategory | `c${number}` | 'songs' | 'samples' | 'make' | 'plugins';
+type Place = LibraryCategory | `c${number}` | 'songs' | 'templates' | 'samples' | 'make' | 'plugins';
+
+/** A song template the Templates place lists: Mobius's own or one you saved, by its id there. */
+export interface BrowserTemplate { id: string; name: string; line: string; own: boolean }
 
 /**
  * Music's Browser, after Live 12's (docs/reference/music-parity.md, "The Library panel"; Live 12 manual, Working with
@@ -59,7 +62,9 @@ type Place = LibraryCategory | `c${number}` | 'songs' | 'samples' | 'make' | 'pl
  * Enter or a double-click puts the chosen item on the chosen track (a sound replaces its sound, an effect is added), or
  * on a new track when the kinds don't match.
  */
-export function StudioLibrary({ songKey, songTime, target, onUse, songs, songPath = '', onUseSample, plugins, onUsePlugin, arrange }: {
+export function StudioLibrary({ songKey, songTime, target, onUse, songs, songPath = '', onUseSample, plugins, onUsePlugin, arrange, templates }: {
+  /** Song templates (Live 12's Templates label), Mobius's and yours: choosing one starts a new song from it. */
+  templates?: { items: readonly BrowserTemplate[]; onUse: (id: string) => void };
   /** What Make can do in the arrangement: a part for the time selection, the open audio clip made again or longer. */
   arrange?: MakeArrange;
   /** The plug-ins on this computer, listed by the Plug-ins place, with why they couldn't be read and a way to look again. */
@@ -81,7 +86,7 @@ export function StudioLibrary({ songKey, songTime, target, onUse, songs, songPat
   songs?: ReactNode;
 }) {
   const [place, setPlace] = useState<Place>(() => load<Place>(PLACE, 'all'));
-  const category: LibraryCategory | `c${number}` = place === 'songs' || place === 'samples' || place === 'make' || place === 'plugins' ? 'all' : place;
+  const category: LibraryCategory | `c${number}` = place === 'songs' || place === 'templates' || place === 'samples' || place === 'make' || place === 'plugins' ? 'all' : place;
   // The Plug-ins place: the one chosen, and what happened when one was put on a track.
   const [pluginAt, setPluginAt] = useState<string | null>(null);
   const [pluginNote, setPluginNote] = useState<string | null>(null);
@@ -107,6 +112,8 @@ export function StudioLibrary({ songKey, songTime, target, onUse, songs, songPat
   // After the search it filters by (read during render, so it must be declared first).
   const shownSamples = (samples ?? []).filter((f) => !query.trim() || f.toLowerCase().includes(query.trim().toLowerCase()));
   const shownPlugins = pluginMatches(plugins?.all ?? [], query);
+  const shownTemplates = (templates?.items ?? []).filter((t) => !query.trim() || `${t.name} ${t.line}`.toLowerCase().includes(query.trim().toLowerCase()));
+  const [templateAt, setTemplateAt] = useState<string | null>(null);
   const pluginKey = (p: FoundPlugin) => `${p.file}#${p.id}`;
   const usePlugin = (p: FoundPlugin) => {
     if (!onUsePlugin) return;
@@ -202,6 +209,7 @@ export function StudioLibrary({ songKey, songTime, target, onUse, songs, songPat
           <p className="studio-browser-title">Places</p>
           <ul>
             {songs && row('songs', <span>Songs</span>, 'Songs')}
+            {templates && row('templates', <span>Templates</span>, 'Song templates', templates.items.length)}
             {row('samples', <span>Samples</span>, 'Samples in this song')}
             {row('make', <span>Make</span>, 'Make a sound from words')}
             {plugins && row('plugins', <span>Plug-ins</span>, 'Plug-ins on this computer', plugins.all.length)}
@@ -237,6 +245,27 @@ export function StudioLibrary({ songKey, songTime, target, onUse, songs, songPat
               <span className="studio-browser-note" role="status">{pluginNote ?? ''}</span>
               <Button title="Look for plug-ins again, after installing one" onClick={() => { setPluginNote(null); plugins.rescan(); }}>Look again</Button>
             </div>
+          </div>
+        ) : place === 'templates' && templates ? (
+          <div className="studio-browser-main">
+            <div className="studio-library-cols" aria-hidden="true"><span>Name</span><span>Type</span></div>
+            <ul className="studio-library-results" role="listbox" aria-label="Templates">
+              {shownTemplates.length === 0 && <li className="side-empty" role="presentation">Nothing matches.</li>}
+              {shownTemplates.map((t, i) => (
+                <li key={t.id} data-id={t.id} role="option" aria-selected={t.id === templateAt} tabIndex={t.id === (templateAt ?? shownTemplates[0]?.id) || (!templateAt && i === 0) ? 0 : -1}
+                  className="studio-library-row" title={`${t.line}. Start a new song from it (Enter or double-click)`}
+                  onClick={() => setTemplateAt(t.id)} onDoubleClick={() => templates.onUse(t.id)}
+                  onKeyDown={(e) => {
+                    const at = shownTemplates.indexOf(t);
+                    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const next = shownTemplates[Math.max(0, Math.min(shownTemplates.length - 1, at + (e.key === 'ArrowDown' ? 1 : -1)))]; if (next) { setTemplateAt(next.id); window.requestAnimationFrame(() => (e.currentTarget.parentElement?.querySelector<HTMLElement>(`[data-id="${CSS.escape(next.id)}"]`))?.focus()); } }
+                    else if (e.key === 'Enter') { e.preventDefault(); templates.onUse(t.id); }
+                  }}>
+                  <span className="studio-library-name">{t.name}<span className="studio-library-maker"> {t.line}</span></span>
+                  <span className="studio-library-dots" />
+                  <span className="studio-library-kind">{t.own ? 'Yours' : 'Template'}</span>
+                </li>
+              ))}
+            </ul>
           </div>
         ) : place === 'samples' ? (
           <div className="studio-browser-main">
