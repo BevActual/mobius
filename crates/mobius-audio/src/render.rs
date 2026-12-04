@@ -700,7 +700,7 @@ impl Lane {
     fn start(&mut self, note: &Note, offset: usize, frames: usize, spb: f64, rate: f64) {
         if self.plugin_track {
             if let Some(plugin) = self.plugin.as_mut() {
-                plugin.note(note.pitch, note.velocity, offset.min(frames), (note.length * spb * rate).max(1.0) as u64);
+                plugin.note(note.pitch, note.velocity, offset.min(frames), (note.length * spb * rate).max(1.0) as u64, Some((&note.expression, 1.0 / (spb * rate))));
             }
             return;
         }
@@ -1039,7 +1039,10 @@ impl Oneshots {
     }
 
     /// Bends, slides or swells `key`'s held notes (not yet let go) to `e`, as the keyboard moved it.
-    pub fn express(&mut self, key: u8, e: crate::voice::LiveExpression) {
+    pub fn express(&mut self, key: u8, e: crate::voice::LiveExpression, rate: f64) {
+        if let Some((plugin, _)) = self.live.as_mut() {
+            plugin.express(key, e, rate);
+        }
         for held in self.held.iter_mut().filter(|h| h.key == key && h.lift.is_none()) {
             held.voice.express(e);
         }

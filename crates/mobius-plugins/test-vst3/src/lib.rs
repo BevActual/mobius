@@ -52,6 +52,9 @@ struct Processor {
     tone: bool,
     volume: AtomicU64,
     held: Cell<Option<(i16, f32)>>,
+    /// The held note's id, which its pressure and expression name; and its tuning (normalised), once one came.
+    held_id: Cell<i32>,
+    tuned: Cell<Option<f64>>,
 }
 
 impl Class for Processor {
@@ -193,6 +196,22 @@ impl IAudioProcessorTrait for Processor {
                         let on = unsafe { e.__field0.noteOn };
                         changes[changed] = (at, Some((on.pitch, on.velocity)));
                         changed += 1;
+                        self.held_id.set(on.noteId);
+                        self.tuned.set(None);
+                    }
+                    // The held note's pressure sets its level, from its sample; its tuning is shown on the right.
+                    t if t == Event_::EventTypes_::kPolyPressureEvent as u32 => {
+                        let p = unsafe { e.__field0.polyPressure };
+                        if p.noteId == self.held_id.get() {
+                            changes[changed] = (at, Some((p.pitch, p.pressure)));
+                            changed += 1;
+                        }
+                    }
+                    t if t == Event_::EventTypes_::kNoteExpressionValueEvent as u32 => {
+                        let x = unsafe { e.__field0.noteExpressionValue };
+                        if x.noteId == self.held_id.get() && x.typeId == NoteExpressionTypeIDs_::kTuningTypeID as NoteExpressionTypeID {
+                            self.tuned.set(Some(x.value));
+                        }
                     }
                     t if t == Event_::EventTypes_::kNoteOffEvent as u32 => {
                         let off = unsafe { e.__field0.noteOff };
@@ -229,6 +248,9 @@ impl IAudioProcessorTrait for Processor {
             let v = self.held.get().map_or(0.0, |(_, v)| v);
             left[from..].fill(v);
             right[from..].fill(v);
+            if let (Some(_), Some(tuned)) = (self.held.get(), self.tuned.get()) {
+                right.fill(tuned as f32);
+            }
             // With no note held while the song plays, it says where the song is: the beat over 1000 on the left, the
             // tempo over 1000 on the right, so a test can read the context it was given.
             if let Some(c) = unsafe { data.processContext.as_ref() }
@@ -468,7 +490,7 @@ impl IPluginFactoryTrait for Factory {
         let cid = unsafe { *(cid as *const TUID) };
         let tone = cid == TONE_CID || cid == TONE_CTRL_CID;
         let made = if cid == GAIN_CID || cid == TONE_CID {
-            ComWrapper::new(Processor { tone, volume: AtomicU64::new(0.5f64.to_bits()), held: Cell::new(None) }).to_com_ptr::<FUnknown>()
+            ComWrapper::new(Processor { tone, volume: AtomicU64::new(0.5f64.to_bits()), held: Cell::new(None), held_id: Cell::new(-1), tuned: Cell::new(None) }).to_com_ptr::<FUnknown>()
         } else if cid == GAIN_CTRL_CID || cid == TONE_CTRL_CID {
             ComWrapper::new(Controller { tone, volume: Rc::new(Cell::new(0.5)), handler: Rc::new(RefCell::new(None)) }).to_com_ptr::<FUnknown>()
         } else {

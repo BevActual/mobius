@@ -253,8 +253,14 @@ impl AudioSide {
                 Command::Live(live, gains) => self.oneshots.play_on(live, gains),
                 Command::LiveGains(gains) => self.oneshots.live_gains(gains),
                 Command::Express(key, e) => {
-                    self.played.express(key, e);
-                    self.oneshots.express(key, e);
+                    self.played.express(key, e, self.rate);
+                    self.oneshots.express(key, e, self.rate);
+                    // A plug-in instrument the song plays, played from the keyboard: its held note too.
+                    if let (Some(live), Some(r)) = (self.oneshots.live(), self.playing.as_mut()) {
+                        if let Some(p) = r.plugin_like(live) {
+                            p.express(key, e, self.rate);
+                        }
+                    }
                 }
                 Command::Levels { main, metronome } => {
                     self.oneshots.main = main;

@@ -218,6 +218,40 @@ fn an_instrument_plays_the_notes_it_is_sent_and_stops_on_their_note_offs() {
 }
 
 #[test]
+fn a_held_notes_tuning_and_pressure_reach_it_as_note_expressions() {
+    use mobius_plugin_link::Expressing;
+    let mut plugin = Plugin::start(program(), test_synth(), "com.mobiusworkspace.test-synth", RATE, 256).expect("the test synth starts");
+    let mut audio = plugin.take_audio().unwrap();
+    audio.wait = Duration::from_secs(2);
+    // Sign changes over ten blocks: about twice the frequency times the time.
+    let crossings = |audio: &mut mobius_plugin_link::Audio, first: &[Event]| {
+        let (mut count, mut last, mut peak) = (0, 0.0f32, 0.0f32);
+        for k in 0..10 {
+            let (_, left, _) = run(audio, 0.0, 256, if k == 0 { first } else { &[] });
+            for s in left {
+                if s != 0.0 && last != 0.0 && (s > 0.0) != (last > 0.0) {
+                    count += 1;
+                }
+                if s != 0.0 {
+                    last = s;
+                }
+                peak = peak.max(s.abs());
+            }
+        }
+        (count, peak)
+    };
+    let on = Event::NoteOn { time: 0, channel: 0, key: 69, velocity: 1.0 };
+    let (at_440, loud) = crossings(&mut audio, &[on]);
+    assert!((45..=49).contains(&at_440), "440 Hz: {at_440}");
+    let up = Event::Expression { time: 0, channel: 0, key: 69, what: Expressing::Tuning, value: 12.0 };
+    let (at_880, _) = crossings(&mut audio, &[up]);
+    assert!((92..=97).contains(&at_880), "an octave up: {at_880}");
+    let soft = Event::Expression { time: 0, channel: 0, key: 69, what: Expressing::Pressure, value: 0.25 };
+    let (_, quiet) = crossings(&mut audio, &[soft]);
+    assert!((quiet / loud - 0.25).abs() < 0.02, "{quiet} {loud}");
+}
+
+#[test]
 fn an_instrument_is_told_the_songs_tempo_and_beat() {
     let mut plugin = Plugin::start(program(), test_synth(), "com.mobiusworkspace.test-synth", RATE, 256).expect("the test synth starts");
     let mut audio = plugin.take_audio().unwrap();

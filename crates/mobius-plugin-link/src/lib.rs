@@ -6,7 +6,7 @@
 pub mod block;
 mod scan;
 
-pub use block::{Event, Transport, CHANNELS, MAX_EVENTS};
+pub use block::{Event, Expressing, Transport, CHANNELS, MAX_EVENTS};
 pub use scan::{bundles_in, is_vst3, scan_all, scan_file, standard_folders, Found, Scanned};
 
 use base64::Engine as _;

@@ -14,12 +14,12 @@ use clack_extensions::params::{
 use clack_extensions::state::{HostState, HostStateImpl, PluginState};
 use clack_host::events::spaces::CoreEventSpace;
 use clack_host::events::Match;
-use clack_host::events::event_types::{NoteOffEvent, NoteOnEvent, ParamValueEvent, TransportEvent, TransportFlags};
+use clack_host::events::event_types::{NoteExpressionEvent, NoteExpressionType, NoteOffEvent, NoteOnEvent, ParamValueEvent, TransportEvent, TransportFlags};
 use clack_host::events::{EventFlags, EventHeader};
 use clack_host::utils::BeatTime;
 use clack_host::prelude::*;
 use mobius_plugin_link::block::Block;
-use mobius_plugin_link::{Control, Event, Hello, Note, Param, Reply, CHANNELS};
+use mobius_plugin_link::{Control, Event, Expressing, Hello, Note, Param, Reply, CHANNELS};
 use std::cell::Cell;
 use std::ffi::CString;
 use std::io::{BufRead, Write};
@@ -314,6 +314,15 @@ pub fn run(bundle: &Path, id: &str, block_path: &Path, rate: f64) -> Result<(), 
                         }
                         Event::Param { id, value, .. } => {
                             clap_events.push(&ParamValueEvent::new(time, ClapId::new(id), Pckn::match_all(), value))
+                        }
+                        // CLAP's note expressions: tuning in semitones, pressure and brightness from 0 to 1.
+                        Event::Expression { channel, key, what, value, .. } => {
+                            let kind = match what {
+                                Expressing::Tuning => NoteExpressionType::Tuning,
+                                Expressing::Pressure => NoteExpressionType::Pressure,
+                                Expressing::Brightness => NoteExpressionType::Brightness,
+                            };
+                            clap_events.push(&NoteExpressionEvent::new(time, Pckn::new(0u16, channel, key, Match::All), kind, value))
                         }
                     }
                 }
