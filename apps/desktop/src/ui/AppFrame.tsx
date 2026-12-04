@@ -64,8 +64,6 @@ export function AppFrame({ toolbar, children, style, data, openRight, mobiusAske
   const [appMenu, setAppMenu] = useAppMenuHost();
   const dropped = useToolbarFit(slot);
   const titled = toolbar.menus !== undefined;
-  // While the app is covered (Settings open), only what is drawn over it shows, so the row counts only that.
-  const noTools = useEmpty(slot, toolbar.appControls === false);
   // Controls that did not fit come first in the one ⋯, above the app's own commands, with a line after them. With a
   // title row the app's commands are in its menu there, so the ⋯ holds only what did not fit.
   const menu = useMemo<AppMenuState | null>(() => {
@@ -84,7 +82,7 @@ export function AppFrame({ toolbar, children, style, data, openRight, mobiusAske
       <div className="app" style={style} {...data}>
         {titled ? <>
           {/* The title row: the Go icon and the menus at the start, what is open in the middle; the window's own buttons
-              are the system's, above. An app with no tools has its trailing end here too, and no second row. */}
+              are the system's, above. The tool row below is always there, in every app, so the frame never moves between apps. */}
           <div className="title-row" data-tauri-drag-region>
             <div className="title-start" data-tauri-drag-region>
               <div className="strip-left" role="group" aria-label="Window">{toolbar.lead}</div>
@@ -96,14 +94,13 @@ export function AppFrame({ toolbar, children, style, data, openRight, mobiusAske
             </div>
             <div className="title-end" data-tauri-drag-region>
               {toolbar.status}
-              {noTools && <div className="strip-right" role="group" aria-label="Applications">{trail}</div>}
               <WindowButtons />
             </div>
           </div>
-          <header className="context-strip" data-titled hidden={noTools}>
+          <header className="context-strip" data-titled>
             {toolbar.middle}
             <div ref={setSlot} className="ui-toolbar-slot" data-covered={toolbar.appControls === false || undefined} />
-            {!noTools && <div className="strip-right" role="group" aria-label="Applications">{trail}</div>}
+            <div className="strip-right" role="group" aria-label="Applications">{trail}</div>
           </header>
         </> : (
         <header className="context-strip" data-tauri-drag-region>
@@ -136,20 +133,6 @@ export function ToolbarControls({ label, children, above }: { label: string; chi
   const slot = useContext(ToolbarSlot);
   if (!slot) return null;
   return createPortal(<div className="ui-toolbar-group" role="group" aria-label={label} data-above={above || undefined}>{children}</div>, slot);
-}
-
-/** Whether an element has no children, kept up to date as they come and go (an app's tools, portalled in). */
-function useEmpty(el: HTMLElement | null, covered = false): boolean {
-  const [empty, setEmpty] = useState(true);
-  useEffect(() => {
-    if (!el) return undefined;
-    const check = () => setEmpty(covered ? !el.querySelector(':scope > [data-above]') : el.childElementCount === 0);
-    check();
-    const watch = new MutationObserver(check);
-    watch.observe(el, { childList: true });
-    return () => watch.disconnect();
-  }, [el, covered]);
-  return empty;
 }
 
 /** Menu rows a ToolbarItem gives for itself when it drops into the ⋯ menu, by its element. */
