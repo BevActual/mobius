@@ -15,7 +15,7 @@ import { StudioVoice } from './StudioVoice';
 import { StudioSing } from './StudioSing';
 import { addSungTrack, singNotes } from './studio-sing';
 import { copyTime, cutTime, deleteTime, duplicateTime, insertSilence, pasteTime, type TimePiece } from './studio-time';
-import { addTake, compFrom, forEngine, keepNotesTake, keepTake, removeTake, renameTake, swapComp } from './studio-takes';
+import { addTake, compFrom, forEngine, keepNotesTake, keepTake, loopPasses, removeTake, renameTake, swapComp } from './studio-takes';
 import { addVoiceTrack, voiceSources, type VoiceSource } from './studio-voice';
 import type { Tune } from './song-format';
 import { SAMPLE_DRAG, SampleSlot, sampleName, withFile } from './StudioSample';
@@ -1719,6 +1719,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
   const [hearing, setHearing] = useState<{ track: string; take: string } | null>(null);
   const finishKey = useRef<((key: string) => void) | null>(null);
   const finishAll = useRef<(() => void) | null>(null);
+  const recordCycle = useRef<Cycle | null>(null);
   const [grid, setGrid] = useState(0.25);
   /** A drums track's notes as a piano roll, or as a bar of steps. */
   const [drumView, setDrumView] = useState<'notes' | 'steps'>('notes');
@@ -2245,13 +2246,19 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
       const taken = new Set(t.clips.map((c) => c.id));
       let n = t.clips.length + 1;
       const nextId = () => { while (taken.has(`c${n}`)) n++; taken.add(`c${n}`); return `c${n}`; };
-      const clip = takeClip(take, s.tempo, nextId());
-      // As Live's Arrangement records: the take replaces what it covers on its track, cutting or splitting clips under it.
-      t.clips = [...recordOver(t.clips, clip.start, clip.start + clip.length, s.tempo, nextId), clip].sort((a, b) => a.start - b.start);
-      // Each pass is kept as a take lane too, for comping.
-      keepTake(t, clip);
-      const end = Math.ceil((clip.start + clip.length) / barBeats(song) - 1e-9);
-      if (end > s.bars) s.bars = end;
+      const whole = takeClip(take, s.tempo, '');
+      // With the loop on, each time round is its own pass (Live 12, 19.4): a take lane each, the latest on top in the
+      // main lane, so the last pass plays and an earlier one shows through where a short last pass stops.
+      for (const pass of loopPasses(whole.start, whole.length, recordCycle.current)) {
+        const seconds = (pass.skip * 60) / s.tempo;
+        const clip = { ...whole, id: nextId(), start: pass.start, length: pass.length, audio: { ...whole.audio!, ...((whole.audio!.offset ?? 0) + seconds > 0 ? { offset: (whole.audio!.offset ?? 0) + seconds } : {}) } };
+        // As Live's Arrangement records: the take replaces what it covers on its track, cutting or splitting clips under it.
+        t.clips = [...recordOver(t.clips, clip.start, clip.start + clip.length, s.tempo, nextId), clip].sort((a, b) => a.start - b.start);
+        // Each pass is kept as a take lane too, for comping.
+        keepTake(t, clip);
+        const end = Math.ceil((clip.start + clip.length) / barBeats(song) - 1e-9);
+        if (end > s.bars) s.bars = end;
+      }
     }, `take:${take.file}`);
     if (take.lost) setExported({ text: 'The disk fell behind while recording, so the take has gaps.', kind: 'note' });
   }), []);
@@ -3191,6 +3198,8 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
     // It says first when an audio track isn't armed, or the armed ones have no input to hear.
     if (inputTrouble(!audio && !keys ? track : undefined)) return;
     take.current = `record:${Date.now()}`;
+    // The loop as recording starts: an audio take made while it plays is cut into its passes when it lands.
+    recordCycle.current = cycleFor(song);
     passNotes.current = [];
     passTrack.current = keys ? track.id : null;
     if (keys) setKeyboard(true);

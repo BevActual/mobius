@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { addTake, compFrom, forEngine, keepTake, nextTakeName, removeTake, renameTake, swapComp, takeStretch } from './studio-takes';
+import { loopPasses } from './studio-takes';
 import { duplicateTime, insertSilence } from './studio-time';
 import { parseSong, writeSong, MAX_TAKES, type ArrangeClip, type Song, type Track } from './song-format';
 
@@ -128,5 +129,23 @@ describe('take lanes', () => {
     expect(s.tracks[0]!.takes![0]!.clips.map((c) => [c.start, c.length])).toEqual([[0, 4], [8, 4]]);
     duplicateTime(s, 0, 4);
     expect(s.tracks[0]!.takes![0]!.clips.map((c) => [c.start, c.length])).toEqual([[0, 4], [4, 4], [12, 4]]);
+  });
+});
+
+describe('loopPasses', () => {
+  it('cuts a take made while the loop played into one pass per time round, the last stopping where it did', () => {
+    // Loop over beats 4 to 12; started at beat 6, recorded for 21 beats: 6, then 8, then 7.
+    expect(loopPasses(6, 21, { from: 4, to: 12 })).toEqual([
+      { start: 6, length: 6, skip: 0 },
+      { start: 4, length: 8, skip: 6 },
+      { start: 4, length: 7, skip: 14 },
+    ]);
+  });
+
+  it('keeps a take whole without a loop, when it started outside it, or never went round; and lets slivers go', () => {
+    expect(loopPasses(6, 21, null)).toEqual([{ start: 6, length: 21, skip: 0 }]);
+    expect(loopPasses(14, 4, { from: 4, to: 12 })).toEqual([{ start: 14, length: 4, skip: 0 }]);
+    expect(loopPasses(5, 6, { from: 4, to: 12 })).toEqual([{ start: 5, length: 6, skip: 0 }]);
+    expect(loopPasses(4, 8.01, { from: 4, to: 12 })).toEqual([{ start: 4, length: 8, skip: 0 }]);
   });
 });
