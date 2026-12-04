@@ -1,6 +1,7 @@
+import { expandAbbreviation } from './code-emmet';
 import { KEYS_EVENT, mapKeyEvent, readKeyMap, type KeyMap } from './code-keys';
 import { type MutableRefObject, type MouseEvent as ReactMouseEvent, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { IS_MAC, fileScore, findAll, findPattern, indentLines, langName, newLine, replacement, toggleComment, typePair, type FindOptions } from './code-edit';
+import { IS_MAC, fileScore, findAll, findPattern, indentLines, langName, newLine, pasteIndented, replacement, toggleComment, typePair, type FindOptions } from './code-edit';
 import { grammarLines, useGrammar } from './code-grammar';
 import { changeMarks, codeOutline, colourLines, definitionsIn, nameColumn, lineDiff, pairColours, semanticKind, withSemantic, type ChangeMark, type Lang, type Token, type TokenKind } from './code-view';
 import {
@@ -345,6 +346,8 @@ const BLAME_DELAY = 700;
 const LENS_KEY = 'mobius.code.references';
 const HINTS_KEY = 'mobius.code.inlayHints';
 const SEMANTIC_KEY = 'mobius.code.semantic';
+const EMMET_KEY = 'mobius.code.emmet';
+const PASTE_FIT_KEY = 'mobius.code.pasteIndent';
 const VIM_KEY = 'mobius.code.vim';
 /** How long typing rests before reference counts are asked again, and the most definitions counted in a file. */
 const LENS_DELAY = 1200;
@@ -374,6 +377,13 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
   const TAB = code.style.size;
   const UNIT = code.style.tabs ? '\t' : ' '.repeat(TAB);
   const [keyMap, setKeyMap] = useState<KeyMap>(readKeyMap);
+  const [emmetOn, setEmmetOnState] = useState<boolean>(() => { try { return window.localStorage.getItem(EMMET_KEY) !== '0'; } catch { return true; } });
+  const setEmmetOn = (on: boolean) => { setEmmetOnState(on); try { window.localStorage.setItem(EMMET_KEY, on ? '1' : '0'); } catch { /* Not kept. */ } };
+  const [pasteFit, setPasteFitState] = useState<boolean>(() => { try { return window.localStorage.getItem(PASTE_FIT_KEY) !== '0'; } catch { return true; } });
+  const setPasteFit = (on: boolean) => { setPasteFitState(on); try { window.localStorage.setItem(PASTE_FIT_KEY, on ? '1' : '0'); } catch { /* Not kept. */ } };
+  const pasteFitRef = useRef(pasteFit);
+  pasteFitRef.current = pasteFit;
+  const emmetMode: 'html' | 'jsx' | 'css' | null = /\.(html?|vue|svelte|astro)$/i.test(code.open?.path ?? '') ? 'html' : /\.(jsx|tsx)$/i.test(code.open?.path ?? '') ? 'jsx' : /\.(css|scss|less)$/i.test(code.open?.path ?? '') ? 'css' : null;
   useEffect(() => { const take = () => setKeyMap(readKeyMap()); window.addEventListener(KEYS_EVENT, take); return () => window.removeEventListener(KEYS_EVENT, take); }, []);
   const path = code.open?.path ?? '';
   const doc = useRef<DocState>(docOf(code.draft));
@@ -934,6 +944,11 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
     if (mod && !e.altKey && (key === '/' || e.code === 'Slash')) { handled(); apply(editEach(s, (sel, t) => toggleComment(t, selFrom(sel), selTo(sel), lang, extras?.comments ?? undefined)), 'comment'); return; }
     if (mod && !e.altKey && (key === ']' || key === '[')) { handled(); apply(editEach(s, (sel, t) => indentLines(t, selFrom(sel), selTo(sel), key === '[', UNIT)), 'indent'); return; }
     if (key === 'Escape' && s.sels.length > 1) { handled(); place(single(s)); return; }
+    if (key === 'Tab' && !mod && !e.altKey && !e.shiftKey && emmetMode && emmetOn && s.sels.length === 1 && s.sels[0]!.anchor === s.sels[0]!.head) {
+      // Emmet: an abbreviation right before the caret is written out (ul>li*3, .card, m10); otherwise Tab indents.
+      const out = expandAbbreviation(s.text, s.sels[0]!.head, emmetMode, UNIT);
+      if (out) { handled(); apply(editEach(s, () => ({ from: out.from, to: out.to, insert: out.insert, select: [out.caret, out.caret] })), 'type'); return; }
+    }
     if (key === 'Tab' && !mod && !e.altKey) {
       handled();
       if (e.shiftKey || s.sels.some((x) => x.anchor !== x.head)) apply(editEach(s, (sel, t) => indentLines(t, selFrom(sel), selTo(sel), e.shiftKey, UNIT)), 'indent');
@@ -1010,7 +1025,9 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
       const t = e.clipboardData?.getData('text/plain');
       if (t === undefined) return;
       e.preventDefault();
-      apply(insertText(doc.current, t), 'paste');
+      // Several lines pasted at one caret fit the indent where they land (Fit indent on paste in the editor's menu).
+      if (pasteFitRef.current && t.includes('\n') && doc.current.sels.length === 1) apply(editEach(doc.current, (sel, txt) => pasteIndented(txt, selFrom(sel), selTo(sel), t)), 'paste');
+      else apply(insertText(doc.current, t), 'paste');
     };
     const copy = (e: ClipboardEvent, cut: boolean) => {
       const s = doc.current;
@@ -1366,6 +1383,8 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
         ...(smart ? [{ label: 'Reference counts', checked: lensOn, run: back(() => setLensOn(!lensOn)) }] : []),
         ...(smart ? [{ label: 'Inlay hints', checked: hintsOn, run: back(() => setHintsOn(!hintsOn)) }] : []),
         ...(smart ? [{ label: 'Semantic colours', checked: semanticOn, run: back(() => setSemanticOn(!semanticOn)) }] : []),
+        ...(emmetMode ? [{ label: 'Emmet (Tab expands)', checked: emmetOn, run: back(() => setEmmetOn(!emmetOn)) }] : []),
+        { label: 'Fit indent on paste', checked: pasteFit, run: back(() => setPasteFit(!pasteFit)) },
         { label: 'Edit with Mobius…', keys: `${mod}I`, separated: true, disabled: !canEdit, run: back(startInline) },
         { label: 'Format document', keys: IS_MAC ? '⇧⌥F' : 'Shift+Alt+F', disabled: !lsp?.canFormat, run: back(() => void format()) },
         { label: 'Organize imports', keys: IS_MAC ? '⇧⌥O' : 'Shift+Alt+O', disabled: lsp?.status.kind !== 'server', run: back(() => void organize()) },

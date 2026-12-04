@@ -1954,3 +1954,34 @@ test('Pull requests: an open one shows its changes, line comments and conversati
   await expect(pr.getByRole('status')).toHaveText('Switched to fix/cents.');
   expect(git('branch', '--show-current')).toBe('fix/cents');
 });
+
+test('Emmet writes out an abbreviation on Tab in HTML, and pasted lines fit the indent where they land', async () => {
+  fs.writeFileSync(path.join(project, 'index.html'), '<body>\n  \n</body>\n');
+  await start();
+  await files().getByRole('treeitem', { name: 'index.html' }).click();
+  const editor = shell().getByRole('textbox', { name: 'Contents of index.html' });
+  await editor.focus();
+  await shell().keyboard.press('Control+Home');
+  await shell().keyboard.press('ArrowDown');
+  await shell().keyboard.press('End');
+  await shell().keyboard.type('ul>li.item*2');
+  await shell().keyboard.press('Tab');
+  await expect(editor).toHaveValue('<body>\n  <ul>\n    <li class="item"></li>\n    <li class="item"></li>\n  </ul>\n</body>\n');
+  // The caret is in the first item: typing goes there.
+  await shell().keyboard.type('One');
+  await expect(editor).toHaveValue(/<li class="item">One<\/li>/);
+  // A plain word is not an abbreviation: Tab indents.
+  await shell().keyboard.press('End');
+  await shell().keyboard.press('Enter');
+  await shell().keyboard.type('hello');
+  await shell().keyboard.press('Tab');
+  await expect(editor).toHaveValue(/ {4}hello {2}\n/);
+  // Pasted at an indented line, copied lines take its indent.
+  await shell().keyboard.press('Enter');
+  await editor.evaluate((el) => {
+    const data = new DataTransfer();
+    data.setData('text/plain', '<p>\n  Hi\n</p>');
+    el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+  });
+  await expect(editor).toHaveValue(/\n {4}<p>\n {6}Hi\n {4}<\/p>/);
+});

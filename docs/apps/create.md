@@ -485,6 +485,11 @@ A code editor for projects in your workspace.
 - **Semantic colours**: with a language server that gives them, parameters, properties, constants, types and
   functions are coloured by what they are, over the text's own colours; **Semantic colours** in the editor's menu
   turns them off.
+- **Emmet**: in HTML (and Vue, Svelte, JSX and TSX at a line's start or after a tag) Tab after an abbreviation such as
+  `ul>li.item*3`, `.card` or `a[href=/x]` writes the elements out with the caret in the first; in CSS, `m10`, `w100p`
+  or `df` writes the property. Other words are left for Tab to indent. **Emmet** in the editor's menu turns it off.
+- **Fit indent on paste** (editor's menu, on): several pasted lines lose their shared indent and take the indent of the
+  line they land on.
 - **Pull requests** (View menu, in a project that is a git repository): its open pull requests on GitHub, through
   your own GitHub CLI (`gh`, signed in with `gh auth login`; Mobius keeps no GitHub token). One opens to its description,
   its changes file by file with the comments on their lines (each thread with a reply box), and its conversation, with a

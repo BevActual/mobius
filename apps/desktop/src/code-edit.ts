@@ -242,3 +242,23 @@ export const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test
 export function keyLabel(key: string, mac = IS_MAC): string {
   return mac ? `⌘${key}` : `Ctrl+${key}`;
 }
+
+/**
+ * Pasted lines fitted to where they land: their shared indent taken off, and each line after the first given the
+ * indent of the line the caret is on (as editors do on paste). One line is pasted as it is.
+ */
+export function pasteIndented(text: string, start: number, end: number, pasted: string): Edit {
+  const rows = pasted.replace(/\r\n?/g, '\n').split('\n');
+  if (rows.length < 2) return { from: start, to: end, insert: pasted, select: [start + pasted.length, start + pasted.length] };
+  const lineStart = text.lastIndexOf('\n', start - 1) + 1;
+  const base = /^[ \t]*/.exec(text.slice(lineStart, start))![0];
+  // The first line's own indent counts only when it was copied from its line's start (it then has some).
+  const later = rows.slice(1).filter((r) => r.trim() !== '');
+  const indents = later.map((r) => /^[ \t]*/.exec(r)![0].length);
+  const firstIndent = /^[ \t]*/.exec(rows[0]!)![0].length;
+  const common = Math.min(...indents, ...(firstIndent > 0 ? [firstIndent] : []), Infinity);
+  const cut = Number.isFinite(common) ? common : 0;
+  const first = rows[0]!.slice(Math.min(firstIndent, cut));
+  const insert = [first, ...rows.slice(1).map((r) => (r.trim() === '' ? '' : base + r.slice(cut)))].join('\n');
+  return { from: start, to: end, insert, select: [start + insert.length, start + insert.length] };
+}
