@@ -589,6 +589,7 @@ export function createTauriBridge(): MobiusBridge {
       lspClose: (project, path) => call('code', 'lspClose', [project, path], () => ({ ok: true })),
       lspProblems: (project) => call('code', 'lspProblems', [project], () => []),
       lspAsk: (project, path, kind, line, character, extra) => call('code', 'lspAsk', [project, path, kind, line, character, extra ?? null], () => ({ ok: false as const, none: true as const })),
+      suggest: (path, before, after) => call('code', 'suggest', [path, before, after], () => ({ ok: false as const, reason: 'failed' as const, message: 'Code is not available.' })),
       applyEdits: (project, files) => call('code', 'applyEdits', [project, files], () => ({ ok: false as const, message: 'Code is not available.' })),
       onProblems: (listener) => on<CodeProblems>('mobius:code-problems', listener),
     },

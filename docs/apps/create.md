@@ -439,6 +439,10 @@ A code editor for projects in your workspace.
   there shown struck through below the box. **Keep** (Ctrl+Enter) or carry on typing keeps it; **Discard** (Esc) puts
   the lines back; **Try another** asks again; typing another request ("and handle the empty list") changes it further.
   Mobius only answers here (it changes no files itself), and each edit has a chat of its own.
+- **Suggestions** (the switch in the status line, off at first) show the code a model running on this computer would
+  write next, as grey text at the cursor a moment after you stop typing at the end of a line. Tab takes it, Ctrl+Right
+  (Alt+Right on a Mac) takes its next word, typing what it says keeps the rest showing, and Esc puts it away. It needs a
+  coder model with fill-in-the-middle, such as Qwen2.5-Coder, started in Settings, Models; nothing leaves the computer.
 - **Formatting** uses the project's own formatter when it has one, with the project's settings: Prettier installed in
   the project (`npm i -D prettier`) for JavaScript, TypeScript, CSS, HTML, JSON, Markdown and YAML, and Ruff or Black
   (in the project's `.venv` or on your path) for Python. It works without a language server. Otherwise the language

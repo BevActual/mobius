@@ -362,6 +362,8 @@ export interface CodeCompletion { label: string; kind: string; detail?: string |
 export interface CodeTextEdit { line: number; character: number; endLine: number; endCharacter: number; text: string }
 export interface CodePlace { path: string; line: number; character: number }
 /** What the Code editor asks its language server about a place. */
+/** A suggestion as you type, or why there is none: no model running here, or one that cannot fill in code. */
+export type CodeSuggestion = { ok: true; text: string } | { ok: false; reason: 'no-model' | 'no-fill' | 'failed'; message: string };
 export type CodeAsk = 'complete' | 'hover' | 'signature' | 'highlights' | 'definition' | 'typeDefinition' | 'implementation' | 'references' | 'actions' | 'rename' | 'format';
 /** Which language server answers for a file: none for its language, or one that is not on this computer. */
 /** `formatter`: the project's own formatter for the file (Prettier, Ruff, Black), which formats it with or without a server. */
@@ -1406,6 +1408,8 @@ export interface MobiusBridge {
     /** Every problem known in the project, file by file. */
     lspProblems(project: string): Promise<{ path: string; items: CodeProblem[] }[]>;
     lspAsk(project: string, path: string, kind: CodeAsk, line: number, character: number, extra?: string): Promise<CodeAnswer>;
+    /** Suggestions as you type: the code the model running on this computer would write between `before` and `after`. */
+    suggest(path: string, before: string, after: string): Promise<CodeSuggestion>;
     /** A rename's changes to other files, made on disk. */
     applyEdits(project: string, files: { path: string; edits: CodeTextEdit[] }[]): Promise<{ ok: true; changed: string[] } | NotesFailure>;
     onProblems(listener: (event: CodeProblems) => void): () => void;

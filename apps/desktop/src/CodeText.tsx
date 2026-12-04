@@ -11,6 +11,7 @@ import { ContextMenu, type ContextMenuItem } from './ContextMenu';
 import { fitting, offsetOf, spansOf, type LanguageState } from './code-lsp';
 import type { CodeState, TestResult } from './useCode';
 import { testsIn, type TestMark } from './code-run';
+import { afterTyping, ghostFrom, nextWord, suggestsHere } from './code-suggest';
 import { codeFromAnswer, fitIndent, indentAt, inlinePrompt, inlineSpan, problemAt, type InlineSpan } from './code-mobius';
 import { MAIN_BOT_ID, MAX_CONTEXT_ITEM_CHARS, conversationIdFor } from '@mobius/shared';
 import { MobiusMark } from './MobiusMark';
@@ -248,6 +249,9 @@ function diffSpan(before: string, after: string): { from: number; to: number; in
  * and Ctrl+Alt+Up or Down add cursors, Alt+Up or Down move lines, Shift+Alt+Up or Down copy them, Ctrl+Shift+K
  * deletes them, Ctrl+L selects a line, Esc goes back to one cursor.
  */
+/** How long typing rests before a suggestion is asked for. */
+const SUGGEST_DELAY = 350;
+
 /** Edit with Mobius: the lines, what they were, and where the asking is. */
 interface InlineEdit {
   span: InlineSpan;
@@ -463,6 +467,42 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
     })(), USES_DELAY);
     return () => window.clearTimeout(t);
   }, [text, caretAt, smart]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Suggestions as you type (when turned on): a moment after typing stops at the end of a line, the model on this
+  // computer is asked what comes next, and its answer shows as grey text at the cursor. Tab takes it, Ctrl+Right a word.
+  const [ghost, setGhost] = useState<{ at: number; text: string; doc: string } | null>(null);
+  const suggestAsk = useRef(0);
+  const suggestTold = useRef(false);
+  const suggesting = !!lsp?.suggestOn && focused;
+  useEffect(() => {
+    if (ghost && (ghost.doc !== text || ghost.at !== caretAt)) setGhost(null);
+    if (!suggesting || caretAt < 0 || (ghost && ghost.doc === text && ghost.at === caretAt)) return undefined;
+    const ask = (suggestAsk.current += 1);
+    const lineAfter = text.slice(caretAt, lineEnd(text, starts, lineOf(starts, caretAt)));
+    if (!suggestsHere(lineAfter) || text.slice(0, caretAt).trim() === '') return undefined;
+    const t = window.setTimeout(() => {
+      void lsp!.suggest(text.slice(0, caretAt), text.slice(caretAt)).then((got) => {
+        if (ask !== suggestAsk.current || doc.current.text !== text) return;
+        if (!got.ok) {
+          // Said once: a model that cannot help is not news on every pause.
+          if (got.reason !== 'failed' && !suggestTold.current) { suggestTold.current = true; setNote(got.message); }
+          return;
+        }
+        const shown = ghostFrom(got.text, lineAfter);
+        if (shown) setGhost({ at: caretAt, text: shown, doc: text });
+      });
+    }, SUGGEST_DELAY);
+    return () => window.clearTimeout(t);
+  }, [text, caretAt, suggesting]); // eslint-disable-line react-hooks/exhaustive-deps
+  /** Takes the suggestion, or its next word, as typing. */
+  const takeGhost = (word: boolean) => {
+    if (!ghost) return;
+    const part = word ? nextWord(ghost.text) : ghost.text;
+    const rest = ghost.text.slice(part.length);
+    suggestAsk.current += 1;
+    apply(insertText(single(doc.current), part), 'suggest');
+    history.current.seal();
+    setGhost(rest.trim() ? { at: ghost.at + part.length, text: rest, doc: doc.current.text } : null);
+  };
   const caretLine = lineOf(starts, primary.head);
   const caretCol = primary.head - starts[caretLine]!;
   const xOf = (line: number, col: number) => PAD_LEFT + visualCol(lines[line] ?? '', col, TAB) * cw;
@@ -470,6 +510,9 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
   const choices: CodeCompletion[] = complete && state.sels.length === 1 && primary.anchor === primary.head && caretLine === complete.line && primary.head >= complete.min
     ? fitting(complete.items, text.slice(wordStartBefore(text, primary.head), primary.head)).slice(0, 60)
     : [];
+
+  /** The suggestion, while it still fits where the cursor is and nothing else is offered there. */
+  const ghostShown = ghost && focused && ghost.doc === text && ghost.at === caretAt && choices.length === 0 && !inline ? ghost : null;
 
   // The hidden field holds the whole text with the primary selection, for input methods and screen readers.
   useLayoutEffect(() => {
@@ -540,8 +583,11 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
     // An opening bracket or a comma asks for the call's signature; while it shows, each key asks again, as the
     // parameter moves on or the call closes.
     if (smart && ch.length === 1 && (ch === '(' || ch === ',' || sig)) laterSignature(ch === '(' || ch === ',' ? ch : undefined);
+    // Typing what the suggestion says keeps the rest of it showing.
+    const left = ghost && ghost.doc === s.text && ghost.at === caretAt ? afterTyping(ghost.text, ch) : null;
     if (ch.length === 1) apply(editEach(s, (sel, t) => typePair(t, selFrom(sel), selTo(sel), ch) ?? { from: selFrom(sel), to: selTo(sel), insert: ch, select: [selFrom(sel) + 1, selFrom(sel) + 1] }), 'type');
     else apply(insertText(s, ch), 'type');
+    if (left && ghost) setGhost({ at: ghost.at + ch.length, text: left, doc: doc.current.text });
   };
 
   const onKey = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -568,6 +614,12 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
       if ((key === 'ArrowDown' || key === 'ArrowUp') && sig.signatures.length > 1 && !mod && !e.altKey && !e.shiftKey) { handled(); setSig({ ...sig, index: (sig.index + (key === 'ArrowDown' ? 1 : -1) + sig.signatures.length) % sig.signatures.length }); return; }
     }
     if (sig && (key === 'ArrowLeft' || key === 'ArrowRight' || key === 'Home' || key === 'End' || key === 'Backspace' || key === 'Delete' || key === 'Enter')) laterSignature();
+    // A suggestion showing: Tab takes it, Ctrl+Right (Alt+Right on a Mac) its next word, Esc puts it away.
+    if (ghostShown) {
+      if (key === 'Tab' && !mod && !e.altKey && !e.shiftKey) { handled(); takeGhost(false); return; }
+      if (key === 'ArrowRight' && wordMod && !e.shiftKey) { handled(); takeGhost(true); return; }
+      if (key === 'Escape') { handled(); suggestAsk.current += 1; setGhost(null); return; }
+    }
     if (e.ctrlKey && !e.altKey && e.shiftKey && (key === ' ' || e.code === 'Space') && smart) { handled(); void askSignature(); return; }
     if (e.ctrlKey && !e.altKey && !e.shiftKey && (key === ' ' || e.code === 'Space')) { handled(); void askComplete(); return; }
     if (key === 'F12' && !mod && !e.altKey && !e.shiftKey) { handled(); void goDefinition(primary.head); return; }
@@ -1449,6 +1501,20 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
       </div>
     );
   }
+  // The suggestion: its first line at the cursor (what the line already has after the cursor moved along after it),
+  // and its other lines below, over the lines there until it is taken or put away.
+  let ghostBox: React.ReactNode = null;
+  if (ghostShown && shown(caretLine)) {
+    const [first, ...more] = ghostShown.text.split('\n');
+    const after = text.slice(caretAt, lineEnd(text, starts, caretLine));
+    ghostBox = (
+      <>
+        <span className="ed-ghost" aria-hidden="true" data-cover={after ? true : undefined} style={{ top: yOf(caretLine), left: xOf(caretLine, caretCol) }}>{first}{after && <span className="ed-ghost-after">{after}</span>}</span>
+        {more.length > 0 && <div className="ed-ghost ed-ghost-more" data-cover aria-hidden="true" style={{ top: yOf(caretLine) + LINE, left: PAD_LEFT }}>{more.join('\n')}</div>}
+        <span className="sr-only" role="status">{`Suggestion: ${ghostShown.text.split('\n').length > 1 ? `${ghostShown.text.split('\n').length} lines` : first}. Tab to take it.`}</span>
+      </>
+    );
+  }
   // The bracket at the cursor and its partner, boxed; and, with nothing selected, the other uses of the word under the cursor.
   const boxes: React.ReactNode[] = [];
   if (primary.anchor === primary.head && !multi) {
@@ -1572,6 +1638,7 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
             {renameBox}
             {peekBox}
             {inlineBox}
+            {ghostBox}
             <textarea
               ref={input}
               className="ed-input"
@@ -1606,6 +1673,9 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
         )}
         {lsp?.canFormat && (
           <button type="button" className="code-status-btn" aria-pressed={lsp.formatOnSave} title={`Format this file${lsp.formatter ? ` with the project's ${lsp.formatter}` : ''} each time it is saved (Shift+Alt+F formats now)`} onClick={() => lsp.setFormatOnSave(!lsp.formatOnSave)}>Format on save</button>
+        )}
+        {lsp && (
+          <button type="button" className="code-status-btn" aria-pressed={lsp.suggestOn} title="Suggest code as you type, from the model running on this computer (a coder model, such as Qwen2.5-Coder). Tab takes a suggestion, Ctrl+Right a word of it, Esc puts it away." onClick={() => { suggestTold.current = false; lsp.setSuggestOn(!lsp.suggestOn); }}>Suggestions</button>
         )}
         {lsp?.status.kind === 'failed' && (
           <span className="code-status-missing" title={`${lsp.status.program} would not start: ${lsp.status.message}`}>
