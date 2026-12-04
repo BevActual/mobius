@@ -33,6 +33,7 @@ import { NotebookView } from './Notebook';
 import { CheckpointsPanel } from './CodeCheckpoints';
 import { LocalHistoryPanel } from './CodeLocalHistory';
 import { KeysPanel } from './CodeKeys';
+import { PullRequestsPanel } from './CodePullRequests';
 import { afterPaint } from './ui/frame';
 
 /** Projects, and the open project's files as a tree, with the ones the agent changed in its last turn marked. */
@@ -1122,6 +1123,7 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
   const bottomPanels: PanelSpec[] = [
     { id: 'tests', name: 'Tests', dock: 'bottom', group: 'run', shown: true, reveal: showTests, render: () => <TestsPanel code={code} cover={cover} onGo={(p) => void lsp.goTo(p)} /> },
     { id: 'console', name: 'Console', dock: 'bottom', group: 'run', shown: false, reveal: assistantRuns + showConsole, render: () => <ConsolePanel code={code} onGo={(p) => void lsp.goTo(p)} onTasks={() => setTasks(true)} /> },
+    ...(code.git.repo && window.mobius.code?.prList ? [{ id: 'pulls', name: 'Pull requests', dock: 'bottom' as const, group: 'run', shown: false, render: () => <PullRequestsPanel code={code} /> }] : []),
     ...(code.git.repo ? [{ id: 'history', name: 'History', dock: 'bottom' as const, group: 'run', shown: false, reveal: historyAsk?.n ?? 0, render: () => <HistoryPanel code={code} ask={historyAsk} /> }] : []),
     ...(debug.available ? [{ id: 'debug-console', name: 'Debug console', dock: 'bottom' as const, group: 'run', shown: false, reveal: showDebugConsole, render: () => <DebugConsole debug={debug} /> }] : []),
     { id: 'problems', name: 'Problems', dock: 'bottom', group: 'run', shown: false, reveal: showProblems, render: () => <ProblemsPanel lsp={lsp} {...(onAsk && !busy ? { onFix: fixFor } : {})} /> },

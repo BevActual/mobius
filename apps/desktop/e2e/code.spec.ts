@@ -1923,3 +1923,34 @@ test('.editorconfig sets indents and tidies saves, and a shortcut the person cha
   await keys.getByRole('button', { name: 'Reset Delete the line' }).click();
   await expect(keys.getByRole('button', { name: /^Delete the line: Ctrl\+Shift\+K/ })).toBeVisible();
 });
+
+test('Pull requests: an open one shows its changes, line comments and conversation; a reply and a comment are posted, and Check out switches branch', async () => {
+  const git = (...args: string[]) => execFileSync('git', args, { cwd: project, encoding: 'utf8' }).trim();
+  git('init', '-q', '-b', 'main');
+  git('config', 'user.email', 'test@example.com');
+  git('config', 'user.name', 'Test');
+  git('add', '-A');
+  git('commit', '-q', '-m', 'Start');
+  const posts = path.join(userData, 'gh-posts.jsonl');
+  await start([], { MOBIUS_GH: path.resolve(import.meta.dirname, 'fixtures', 'fake-gh.js'), FAKE_GH_POSTS: posts });
+  await shell().getByRole('menubar', { name: 'Menus' }).getByRole('menuitem', { name: 'View', exact: true }).click();
+  await shell().getByRole('menuitemcheckbox', { name: 'Pull requests' }).click();
+  await shell().getByRole('list', { name: 'Pull requests' }).getByRole('button', { name: /Split cents exactly/ }).click();
+  const pr = shell().getByRole('region', { name: 'Pull request 7' });
+  await expect(pr.getByText('Shares now add back to the')).toBeVisible();
+  const changes = pr.getByRole('region', { name: 'Changes to src/budget.js' });
+  await expect(changes.locator('.code-line[data-kind="add"]')).toContainText('Math.floor(cents / people)');
+  const thread = changes.getByRole('group', { name: 'Comments on line 4' });
+  await expect(thread).toContainText('Why floor here?');
+  await thread.getByRole('textbox', { name: 'Reply' }).fill('So the shares never add up past the total.');
+  await thread.getByRole('button', { name: 'Reply' }).click();
+  await expect(thread).toContainText('So the shares never add up past the total.');
+  await pr.getByRole('textbox', { name: 'Comment' }).fill('Ready for another look.');
+  await pr.getByRole('button', { name: 'Comment', exact: true }).click();
+  await expect(pr.getByRole('list', { name: 'Conversation' })).toContainText('Ready for another look.');
+  const sent = fs.readFileSync(posts, 'utf8').trim().split('\n').map((l) => JSON.parse(l) as { path: string; body: string });
+  expect(sent.map((p) => p.path)).toEqual(['repos/{owner}/{repo}/pulls/7/comments/11/replies', 'repos/{owner}/{repo}/issues/7/comments']);
+  await pr.getByRole('button', { name: 'Check out' }).click();
+  await expect(pr.getByRole('status')).toHaveText('Switched to fix/cents.');
+  expect(git('branch', '--show-current')).toBe('fix/cents');
+});

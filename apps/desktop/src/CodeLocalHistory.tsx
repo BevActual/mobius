@@ -35,7 +35,7 @@ export function LocalHistoryPanel({ code }: { code: CodeState }) {
   if (versions === null) return null;
   if (versions.length === 0) return <p className="code-cp-empty muted">No saved versions of {path.split('/').pop()} yet. Each save keeps one here for 30 days.</p>;
   return (
-    <div className="code-cp">
+    <div className="code-cp code-panel">
       <ol className="code-cp-list" aria-label="Saved versions">
         {versions.map((v, i) => (
           <li key={v.when} className="code-cp-row" aria-label={`Saved ${label(v.when)}`}>

@@ -485,6 +485,10 @@ A code editor for projects in your workspace.
 - **Semantic colours**: with a language server that gives them, parameters, properties, constants, types and
   functions are coloured by what they are, over the text's own colours; **Semantic colours** in the editor's menu
   turns them off.
+- **Pull requests** (View menu, in a project that is a git repository): its open pull requests on GitHub, through
+  your own GitHub CLI (`gh`, signed in with `gh auth login`; Mobius keeps no GitHub token). One opens to its description,
+  its changes file by file with the comments on their lines (each thread with a reply box), and its conversation, with a
+  box to comment; **Check out** switches the project to its branch.
 - **Blame**: in a project that is a git repository, the end of the cursor's line says who last changed it, when and
   why (the commit's subject), or that it is not committed yet; **Blame** in the status line turns it off. A click on it,
   or **File history** in the editor's menu, opens History on the open file (its commits, followed across renames) with

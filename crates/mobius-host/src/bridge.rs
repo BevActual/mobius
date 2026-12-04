@@ -4322,6 +4322,26 @@ impl Bridge {
                 _ => Err(need()),
             },
             // A notebook's cell, run in its own kernel (see code_notebook.rs); Stop ends the kernel and a cell running.
+            // Pull requests, through the person's own gh (code_github.rs). Answers are given as they are, failures too.
+            "prList" => return text(0).ok_or_else(need).and_then(|p| code.project_dir(p)).map_or_else(|e| json!({ "ok": false, "message": e }), |dir| crate::code_github::list(&dir)),
+            "prView" => return match (text(0).map(|p| code.project_dir(p)), text(1)) {
+                (Some(Ok(dir)), Some(n)) => crate::code_github::view(&dir, n),
+                _ => json!({ "ok": false, "message": "Which pull request?" }),
+            },
+            "prCheckout" => {
+                let out = match (text(0).map(|p| code.project_dir(p)), text(1)) {
+                    (Some(Ok(dir)), Some(n)) => crate::code_github::checkout(&dir, n),
+                    _ => json!({ "ok": false, "message": "Which pull request?" }),
+                };
+                if out["ok"] == json!(true) {
+                    (self.emit)("mobius:code-changed", json!({ "project": text(0), "by": "person" }));
+                }
+                return out;
+            }
+            "prComment" => return match (text(0).map(|p| code.project_dir(p)), text(1), text(2)) {
+                (Some(Ok(dir)), Some(n), Some(body)) => crate::code_github::comment(&dir, n, body, args.get(3).and_then(Value::as_u64)),
+                _ => json!({ "ok": false, "message": "Which pull request?" }),
+            },
             "localHistory" => match (text(0), text(1)) {
                 (Some(p), Some(f)) => code.project_dir(p).map(|_| crate::code_history::list(&history, p, f)),
                 _ => Err(need()),

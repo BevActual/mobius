@@ -67,7 +67,7 @@ export function CheckpointsPanel({ code, version }: { code: CodeState; /** Chang
   if (!project) return null;
   if (all === null) return <p className="code-cp-empty muted">Reading Mobius’s changes…</p>;
   return (
-    <div className="code-cp">
+    <div className="code-cp code-panel">
       {turns.length === 0 && <p className="code-cp-empty muted">Mobius has not changed this project yet. Each time it does, a checkpoint shows here to go back to.</p>}
       <ol className="code-cp-list" aria-label="Checkpoints">
         {turns.map((t, i) => {

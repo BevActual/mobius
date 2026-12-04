@@ -23,7 +23,7 @@ export function KeysPanel() {
   const clash = (id: string, keys: string) => KEY_COMMANDS.find((c) => c.id !== id && normalChord(map[c.id] ?? c.keys) === normalChord(keys));
   const shownList = KEY_COMMANDS.filter((c) => !filter.trim() || c.label.toLowerCase().includes(filter.trim().toLowerCase()));
   return (
-    <div className="code-keys">
+    <div className="code-keys code-panel">
       <input className="side-search" type="search" aria-label="Filter shortcuts" placeholder="Filter" value={filter} onChange={(e) => setFilter(e.target.value)} />
       <ul className="code-keys-list" aria-label="Keyboard shortcuts">
         {shownList.map((c) => {
