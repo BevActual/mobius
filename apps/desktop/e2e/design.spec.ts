@@ -494,6 +494,36 @@ test('constraints keep a layer to its frame’s edges when it is resized; a comp
   await expect.poll(() => (copyId() as { of?: string }).of).toBe(second.id);
 });
 
+test('a turned layer shows a turned selection; a boolean group takes its back layer’s border on its outline', async () => {
+  await start();
+  const tree = shell().getByRole('tree', { name: 'Frames and layers' });
+  await tree.getByRole('button', { name: 'Card', exact: true }).click();
+  const rot = inspector().getByRole('textbox', { name: 'Rotation', exact: true });
+  await rot.fill('30');
+  await rot.press('Enter');
+  await expect(canvas().locator('.design-handles').first()).toHaveCSS('transform', /^matrix\(0\.866/);
+  await rot.fill('0');
+  await rot.press('Enter');
+  await inspector().getByRole('button', { name: 'Add border' }).click();
+  await tree.getByRole('button', { name: 'Title', exact: true }).click({ modifiers: ['Shift'] });
+  await expect(inspector()).toContainText('2 layers');
+  // Text can't join a boolean group; a drawn ellipse can.
+  await expect(inspector().getByRole('button', { name: 'Union' })).toHaveCount(0);
+  await tree.getByRole('button', { name: 'Card', exact: true }).click();
+  await canvas().focus();
+  await shell().keyboard.press('o');
+  const box = (await canvas().getByLabel('Rectangle Card').boundingBox())!;
+  await shell().mouse.move(box.x + box.width * 0.7, box.y + box.height * 0.5);
+  await shell().mouse.down();
+  await shell().mouse.move(box.x + box.width * 1.0, box.y + box.height * 0.9, { steps: 4 });
+  await shell().mouse.up();
+  await tree.getByRole('button', { name: 'Card', exact: true }).click({ modifiers: ['Shift'] });
+  await canvas().focus();
+  await shell().keyboard.press('Control+Alt+u');
+  await expect.poll(() => (saved().frames[0] as { groups?: { op?: string }[] }).groups?.[0]?.op).toBe('union');
+  await expect(canvas().locator('.design-bool feMorphology')).toHaveCount(1);
+});
+
 test('a layer gets a border, and is dragged in the layer list to change what is in front', async () => {
   await start();
   await resizeWindow(mobius!.app, 1440, 900);

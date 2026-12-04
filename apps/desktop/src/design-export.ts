@@ -102,8 +102,11 @@ function drawBool(ctx: CanvasRenderingContext2D, doc: DesignDoc, nodes: readonly
     o.globalCompositeOperation = op === 'union' ? 'source-over' : op === 'subtract' ? 'destination-out' : 'destination-in';
     for (const p of paths.slice(1)) o.fill(p);
   }
-  ctx.save();
   const scale = ctx.getTransform().a;
+  o.setTransform(1, 0, 0, 1, 0, 0);
+  o.globalCompositeOperation = 'source-over';
+  if (base.strokeWidth > 0 && base.stroke !== 'transparent') o.drawImage(ringOf(off, base.strokeWidth * scale, resolveColor(base.stroke, doc.styles)), 0, 0);
+  ctx.save();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.globalAlpha *= base.opacity;
   if (base.shadow) {
@@ -115,6 +118,26 @@ function drawBool(ctx: CanvasRenderingContext2D, doc: DesignDoc, nodes: readonly
   if (base.blur) ctx.filter = `blur(${base.blur * scale}px)`;
   ctx.drawImage(off, 0, 0);
   ctx.restore();
+}
+
+/**
+ * The edge of what is drawn on a canvas, `r` pixels in from it, in one colour: the drawing worn away (kept only where
+ * it is still there `r` away in every direction) and taken from itself.
+ */
+function ringOf(src: HTMLCanvasElement, r: number, colour: string): HTMLCanvasElement {
+  const make = () => { const c = document.createElement('canvas'); c.width = src.width; c.height = src.height; return c; };
+  const inner = make(), ic = inner.getContext('2d')!;
+  ic.drawImage(src, 0, 0);
+  ic.globalCompositeOperation = 'destination-in';
+  for (const k of [1, 0.5]) for (let i = 0; i < 24; i++) { const a = (i / 24) * Math.PI * 2; ic.drawImage(src, Math.cos(a) * r * k, Math.sin(a) * r * k); }
+  const ring = make(), rc = ring.getContext('2d')!;
+  rc.drawImage(src, 0, 0);
+  rc.globalCompositeOperation = 'destination-out';
+  rc.drawImage(inner, 0, 0);
+  rc.globalCompositeOperation = 'source-in';
+  rc.fillStyle = colour;
+  rc.fillRect(0, 0, ring.width, ring.height);
+  return ring;
 }
 
 /** Draws layers in order; a copy of a component draws the component's layers in its box, with its own text and colours. */

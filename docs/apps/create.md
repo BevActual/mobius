@@ -72,7 +72,8 @@ Frames on a canvas, as in Sketch and Figma.
   and handles; **Closed** in its inspector opens or closes it.
 - **Boolean** (in the inspector when two or more rectangles, ellipses or paths are picked): **Union** (Ctrl+Alt+U),
   **Subtract** (Ctrl+Alt+S), **Intersect** (Ctrl+Alt+I) or **Exclude** (Ctrl+Alt+X) groups them as one shape in the
-  back-most layer's fill. The layers stay as they are, so the result can be changed or ungrouped (Ctrl+Shift+G).
+  back-most layer's fill, and its border on the outline they make. The layers stay as they are, so the result can be
+  changed or ungrouped (Ctrl+Shift+G).
 - **Pages** (above the layers) split a design into canvases of their own. **+** adds one, a double-click renames it,
   **×** deletes it with its frames. A frame moves to another page from its right-click menu.
 - **Export as SVG** and **Export as PDF** (a frame's right-click menu) save the frame beside the design, in its files

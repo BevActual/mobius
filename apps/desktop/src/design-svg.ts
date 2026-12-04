@@ -68,6 +68,12 @@ export function frameSvg(doc: DesignDoc, frame: DesignFrame, pictures: Readonly<
       body = `<path d="${first}" ${fill}/>`;
       for (const d of rest) { const id = uid('c'); defs.push(`<clipPath id="${id}"><path d="${d}"/></clipPath>`); body = `<g clip-path="url(#${id})">${body}</g>`; }
     }
+    if (base.strokeWidth > 0 && base.stroke !== 'transparent') {
+      // The border is only on the outline the group makes: its shape worn away by the width, and the rest coloured.
+      const id = uid('b');
+      defs.push(`<filter id="${id}" filterUnits="userSpaceOnUse" x="0" y="0" width="${frame.w}" height="${frame.h}"><feMorphology in="SourceAlpha" operator="erode" radius="${base.strokeWidth}" result="inner"/><feComposite in="SourceAlpha" in2="inner" operator="out" result="ring"/><feFlood ${paint(base.stroke, 'flood')}/><feComposite in2="ring" operator="in"/></filter>`);
+      body += `<g filter="url(#${id})">${body}</g>`;
+    }
     return effects({ ...base, rotate: undefined }, body);
   };
 
