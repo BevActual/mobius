@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { changedIds, componentOf, contrast, copyOf, coverCrop, detach, freshId, lineEnds, lineFrom, makeComponent, moveLayer, nextFramePlace, withOverride, parseDesign, resolveColor, writeDesign, type DesignDoc } from './design-format';
+import { changedIds, componentOf, contrast, copyOf, coverCrop, detach, freshId, groupLayers, layoutFrame, lineEnds, orderByPlace, ungroup, withGroup, lineFrom, makeComponent, moveLayer, nextFramePlace, withOverride, parseDesign, resolveColor, writeDesign, type DesignDoc } from './design-format';
 
 const FILE = JSON.stringify({
   version: 1,
@@ -133,5 +133,56 @@ describe('designs', () => {
   it('crops a picture to fill its box', () => {
     expect(coverCrop({ w: 400, h: 200 }, { w: 100, h: 100 })).toEqual({ sx: 100, sy: 0, sw: 200, sh: 200 });
     expect(coverCrop({ w: 100, h: 300 }, { w: 100, h: 100 })).toEqual({ sx: 0, sy: 100, sw: 100, sh: 100 });
+  });
+});
+
+describe('groups and auto layout', () => {
+  const rect = (id: string, x: number, y: number, w: number, h: number, extra = {}) => ({ id, type: 'rect', name: id, x, y, w, h, ...extra });
+  const read = (frame: object) => { const r = parseDesign(JSON.stringify({ version: 1, frames: [frame] })); if (!('doc' in r)) throw new Error(r.error); return r.doc; };
+
+  it('places layers in a row, gap apart and pad in, lined up across; a group moves as one', () => {
+    const doc = read({ id: 'f1', x: 0, y: 0, w: 400, h: 100, layout: { dir: 'row', gap: 10, pad: 20, align: 'center' }, groups: [{ id: 'g1', name: 'Pair' }], children: [
+      rect('a', 300, 300, 40, 20),
+      rect('b', 0, 0, 30, 60, { group: 'g1' }), rect('c', 30, 10, 30, 30, { group: 'g1' }),
+      rect('d', 5, 5, 10, 10, { hidden: true }),
+    ] });
+    const [a, b, c, d] = doc.frames[0]!.children;
+    expect([a!.x, a!.y]).toEqual([20, 40]);
+    // The group is 60 wide and 60 high: after a (20 + 40 + 10), centred across (100 - 40 - 60) / 2 + 20.
+    expect([b!.x, b!.y, c!.x, c!.y]).toEqual([70, 20, 100, 30]);
+    expect([d!.x, d!.y]).toEqual([5, 5]);
+    expect(doc.frames[0]!.groups).toEqual([{ id: 'g1', name: 'Pair' }]);
+  });
+
+  it('hugs its layers in a column, and keeps the layout and groups through a write', () => {
+    const doc = read({ id: 'f1', x: 0, y: 0, w: 999, h: 999, layout: { dir: 'column', gap: 8, pad: 12, align: 'end', hug: true }, children: [rect('a', 0, 0, 100, 20), rect('b', 0, 0, 60, 30, { group: 'g9' })] });
+    const f = doc.frames[0]!;
+    expect([f.w, f.h]).toEqual([124, 82]);
+    expect(f.children.map((n) => [n.x, n.y])).toEqual([[12, 12], [52, 40]]);
+    // An unnamed group gets a name.
+    expect(f.groups).toEqual([{ id: 'g9', name: 'Group 1' }]);
+    const again = read(JSON.parse(writeDesign(doc)).frames[0]);
+    expect(again.frames[0]!.layout).toEqual({ dir: 'column', gap: 8, pad: 12, align: 'end', hug: true });
+    expect(again.frames[0]!.children[1]!.group).toBe('g9');
+  });
+
+  it('groups picked layers together where the front-most was, and ungroups them', () => {
+    const doc = read({ id: 'f1', children: [rect('a', 0, 0, 1, 1), rect('b', 0, 0, 1, 1), rect('c', 0, 0, 1, 1), rect('d', 0, 0, 1, 1)] });
+    const g = groupLayers(doc, ['a', 'c'])!;
+    expect(doc.frames[0]!.children.map((n) => n.id)).toEqual(['b', 'a', 'c', 'd']);
+    expect(withGroup(doc, 'a')).toEqual(['a', 'c']);
+    expect(withGroup(doc, 'b')).toEqual(['b']);
+    expect(doc.frames[0]!.groups).toEqual([{ id: g, name: 'Group 1' }]);
+    expect(ungroup(doc, g)).toEqual(['a', 'c']);
+    expect(doc.frames[0]!.groups).toBeUndefined();
+  });
+
+  it('after a drag, orders an auto layout frame by where its layers are', () => {
+    const doc = read({ id: 'f1', layout: { dir: 'row', gap: 0, pad: 0, align: 'start' }, children: [rect('a', 0, 0, 10, 10), rect('b', 0, 0, 10, 10), rect('c', 0, 0, 10, 10)] });
+    const f = doc.frames[0]!;
+    f.children[0]!.x = 25; // a dropped after c's middle
+    orderByPlace(f);
+    layoutFrame(f);
+    expect(f.children.map((n) => `${n.id}${n.x}`)).toEqual(['b0', 'c10', 'a20']);
   });
 });

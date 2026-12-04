@@ -233,6 +233,49 @@ test('a layer is hidden, locked and arranged from its row and its right-click me
   await expect.poll(() => saved().frames[0]!.children[1]).not.toHaveProperty('locked');
 });
 
+test('layers are grouped and picked as one, and a frame with auto layout places its layers one under another', async () => {
+  await start();
+  const tree = shell().getByRole('tree', { name: 'Frames and layers' });
+  // Ctrl+G groups what is picked: the group shows in the list, with its layers under it.
+  await tree.getByRole('button', { name: 'Title', exact: true }).click();
+  await tree.getByRole('button', { name: 'Card', exact: true }).click({ modifiers: ['Shift'] });
+  await canvas().focus();
+  await shell().keyboard.press('Control+g');
+  await expect.poll(() => saved().frames[0]!.children.map((c) => (c as { group?: string }).group)).toEqual(['g4', 'g4']);
+  expect((saved().frames[0] as { groups?: unknown }).groups).toEqual([{ id: 'g4', name: 'Group 1' }]);
+  await expect(tree.getByRole('button', { name: 'Group 1', exact: true })).toBeVisible();
+  // A click on one of its layers on the canvas picks the whole group; Ctrl picks just that layer.
+  await shell().keyboard.press('Escape');
+  await canvas().focus();
+  await shell().keyboard.press('Shift+Digit1');
+  await canvas().getByLabel('Rectangle Card').click({ position: { x: 20, y: 140 } });
+  await expect(inspector().getByText('2 layers')).toBeVisible();
+  await canvas().getByLabel('Rectangle Card').click({ position: { x: 20, y: 140 }, modifiers: ['Control'] });
+  await expect(inspector().getByText('2 layers')).toHaveCount(0);
+  // Ctrl+Shift+G takes them out of it again.
+  await tree.getByRole('button', { name: 'Group 1', exact: true }).click();
+  await canvas().focus();
+  await shell().keyboard.press('Control+Shift+G');
+  await expect.poll(() => saved().frames[0]!.children.some((c) => 'group' in c)).toBe(false);
+  // Auto layout on the frame: a column, 24 in and 16 apart.
+  await tree.getByRole('button', { name: 'Home', exact: true }).click();
+  await inspector().getByRole('button', { name: 'Add auto layout' }).click();
+  await expect.poll(() => saved().frames[0]!.children.map((c) => [c.x, c.y])).toEqual([[24, 24], [24, 80]]);
+  const gap = inspector().getByRole('textbox', { name: 'Gap' });
+  await gap.fill('8');
+  await gap.press('Enter');
+  await expect.poll(() => saved().frames[0]!.children[1]!.y).toBe(72);
+  // Across, centred, and the frame hugging what is in it.
+  await inspector().getByRole('radio', { name: 'Across' }).click();
+  await inspector().getByRole('radio', { name: 'Centre' }).click();
+  await inspector().getByRole('checkbox', { name: 'Hug contents' }).click();
+  await expect.poll(() => { const f = saved().frames[0]!; return [f.w, f.h, f.children.map((c) => [c.x, c.y])]; }).toEqual([746, 228, [[24, 94], [377, 24]]]);
+  // Shift+A takes it off; the layers stay where they are.
+  await canvas().focus();
+  await shell().keyboard.press('Shift+A');
+  await expect.poll(() => 'layout' in saved().frames[0]!).toBe(false);
+});
+
 test('a layer gets a border, and is dragged in the layer list to change what is in front', async () => {
   await start();
   await resizeWindow(mobius!.app, 1440, 900);
