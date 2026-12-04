@@ -956,6 +956,25 @@ impl Languages {
                     json!({ "actions": actions_of(dir, &r, &mut resolve) })
                 })
             }
+            // The file's imports sorted and the unused ones taken out (`source.organizeImports`), as edits to it.
+            "organize" => {
+                let params = json!({
+                    "textDocument": document,
+                    "range": { "start": { "line": 0, "character": 0 }, "end": { "line": line.max(1), "character": 0 } },
+                    "context": { "diagnostics": [], "only": ["source.organizeImports"], "triggerKind": 1 },
+                });
+                server.ask_for("textDocument/codeAction", params, ASK_TIMEOUT).map(|r| {
+                    let mut resolve = |action: &Value| server.ask_for("codeAction/resolve", action.clone(), RESOLVE_TIMEOUT).ok();
+                    let actions = actions_of(dir, &r, &mut resolve);
+                    let edits = actions.as_array().into_iter().flatten()
+                        .filter(|a| a["kind"].as_str().is_some_and(|k| k.starts_with("source.organizeImports")))
+                        .flat_map(|a| a["files"].as_array().cloned().unwrap_or_default())
+                        .find(|f| f["path"].as_str() == Some(file))
+                        .and_then(|f| f.get("edits").cloned())
+                        .unwrap_or_else(|| json!([]));
+                    json!({ "edits": edits })
+                })
+            }
             "rename" => {
                 let Some(name) = extra.map(str::trim).filter(|n| !n.is_empty()) else { return json!({ "ok": false, "message": "a new name is needed" }) };
                 let mut params = at;

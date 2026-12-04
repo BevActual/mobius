@@ -102,7 +102,14 @@ function answer(message) {
     case 'callHierarchy/incomingCalls': { const item = params.item; return send({ id, result: places(texts.get(item.uri) ?? '', item.name).slice(1).map((range) => ({ from: { name: 'caller', kind: 12, uri: item.uri, range, selectionRange: range }, fromRanges: [range] })) }); }
     case 'textDocument/definition': { const first = places(text, word)[0]; return send({ id, result: first ? { uri: params.textDocument.uri, range: first } : null }); }
     case 'textDocument/references': return send({ id, result: places(text, word).map((range) => ({ uri: params.textDocument.uri, range })) });
-    case 'textDocument/codeAction': return send({ id, result: params.context.diagnostics.filter((d) => d.message === 'Finish this TODO').flatMap((d) => [
+    case 'textDocument/codeAction': if (params.context.only?.includes('source.organizeImports')) {
+      // The file's first lines of imports, sorted.
+      const rows = text.split('\n');
+      let n = 0;
+      while (n < rows.length && rows[n].startsWith('import ')) n += 1;
+      const sorted = rows.slice(0, n).sort();
+      return send({ id, result: n > 1 && sorted.join('\n') !== rows.slice(0, n).join('\n') ? [{ title: 'Organize imports', kind: 'source.organizeImports', edit: { changes: { [params.textDocument.uri]: [{ range: { start: { line: 0, character: 0 }, end: { line: n, character: 0 } }, newText: `${sorted.join('\n')}\n` }] } } }] : [] });
+    } else return send({ id, result: params.context.diagnostics.filter((d) => d.message === 'Finish this TODO').flatMap((d) => [
       { title: 'Run the fake fixer', command: 'fake.fix' },
       { title: 'Remove this line', kind: 'quickfix', data: { uri: params.textDocument.uri, line: d.range.start.line } },
       { title: 'Mark as done', kind: 'quickfix', isPreferred: true, diagnostics: [d], edit: { changes: { [params.textDocument.uri]: [{ range: d.range, newText: 'DONE' }] } } },

@@ -18,7 +18,7 @@ export function langOf(path: string): Lang {
 }
 
 /** What a file is called in the editor's badge. */
-export type TokenKind = 'kw' | 'type' | 'fn' | 'str' | 'num' | 'com' | 'plain';
+export type TokenKind = 'kw' | 'type' | 'fn' | 'str' | 'num' | 'com' | 'plain' | 'b1' | 'b2' | 'b3';
 export interface Token { t: string; k: TokenKind }
 
 const KEYWORDS: Record<Lang, string[]> = {
@@ -423,4 +423,38 @@ export function codeOutline(text: string, lang: Lang, limit = 400): OutlineEntry
     }
   }
   return out;
+}
+
+const OPENS = '([{';
+const CLOSES = ')]}';
+
+/**
+ * Brackets in code (not in strings or comments) coloured by how deep they are, in three colours that repeat, so a pair
+ * shares a colour (VS Code's bracket pair colours). A closer with no opener stays plain. Lines are from the file's top,
+ * so the depth carries from one line to the next.
+ */
+export function pairColours(lines: readonly (readonly Token[])[]): Token[][] {
+  const open: string[] = [];
+  const kind = (depth: number): TokenKind => (['b1', 'b2', 'b3'] as const)[depth % 3]!;
+  return lines.map((toks) => {
+    const out: Token[] = [];
+    for (const tok of toks) {
+      if (tok.k !== 'plain' || !/[()[\]{}]/.test(tok.t)) { out.push(tok); continue; }
+      let plain = '';
+      for (const c of tok.t) {
+        const o = OPENS.indexOf(c);
+        const x = CLOSES.indexOf(c);
+        let k: TokenKind | null = null;
+        if (o >= 0) { k = kind(open.length); open.push(c); }
+        else if (x >= 0 && open.length > 0) {
+          // A closer that does not match the last opener still closes it: one typo does not recolour the rest.
+          open.pop();
+          k = kind(open.length);
+        }
+        if (k) { if (plain) out.push({ t: plain, k: 'plain' }); plain = ''; out.push({ t: c, k }); } else plain += c;
+      }
+      if (plain) out.push({ t: plain, k: 'plain' });
+    }
+    return out;
+  });
 }

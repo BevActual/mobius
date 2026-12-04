@@ -1604,3 +1604,27 @@ test('Ctrl+` opens the terminal in the project, output shows as it comes and sto
   await shell().keyboard.press('Control+`');
   await expect(panel).toHaveCount(0);
 });
+
+test('Shift+Alt+O organizes imports, and Organize imports on save does it as the file is saved', async () => {
+  const bin = path.join(project, 'node_modules', '.bin');
+  fs.mkdirSync(bin, { recursive: true });
+  const fake = path.resolve(import.meta.dirname, 'fixtures', 'fake-language-server.js');
+  fs.writeFileSync(path.join(bin, 'typescript-language-server'), `#!/bin/sh\nexec "${process.execPath}" "${fake}" "$@"\n`, { mode: 0o755 });
+  fs.writeFileSync(path.join(bin, 'typescript-language-server.cmd'), `@"${process.execPath}" "${fake}" %*\r\n`);
+  fs.writeFileSync(path.join(project, 'src', 'budget.js'), `import { b } from './b'\nimport { a } from './a'\n${BUDGET}`);
+  await start();
+  const editor = shell().getByRole('textbox', { name: 'Contents of src/budget.js' });
+  await expect(shell().locator('footer.code-status').getByRole('button', { name: 'Format on save' })).toBeVisible({ timeout: 15_000 });
+  await editor.focus();
+  await shell().keyboard.press('Shift+Alt+O');
+  await expect(editor).toHaveValue(`import { a } from './a'\nimport { b } from './b'\n${BUDGET}`);
+  // On save, from the editor's menu.
+  await shell().keyboard.press('Control+Home');
+  await shell().keyboard.type("import { c } from './c'\n");
+  const box = (await shell().locator('.ed-content').boundingBox())!;
+  await shell().mouse.click(box.x + 120, box.y + 10, { button: 'right' });
+  await shell().getByRole('menu', { name: 'Editor' }).getByRole('menuitemcheckbox', { name: 'Organize imports on save' }).click();
+  await editor.focus();
+  await shell().keyboard.press('Control+s');
+  await expect.poll(budget).toBe(`import { a } from './a'\nimport { b } from './b'\nimport { c } from './c'\n${BUDGET}`);
+});

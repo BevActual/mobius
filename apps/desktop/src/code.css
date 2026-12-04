@@ -12,6 +12,10 @@
   --tok-str: color-mix(in srgb, var(--c-coral) 60%, var(--ink));
   --tok-num: color-mix(in srgb, var(--c-amber) 60%, var(--ink));
   --tok-com: var(--muted);
+  /* Bracket pairs by depth: three colours that repeat, quieter than the words around them. */
+  --tok-b1: color-mix(in srgb, var(--c-amber) 70%, var(--ink));
+  --tok-b2: color-mix(in srgb, var(--c-pink) 65%, var(--ink));
+  --tok-b3: color-mix(in srgb, var(--c-blue) 65%, var(--ink));
   --code-line: 20px;
   --code-font: var(--fs-md)/var(--code-line) var(--font-mono);
 }
@@ -25,6 +29,9 @@
 .code-page .tok-str { color: var(--tok-str); }
 .code-page .tok-num { color: var(--tok-num); }
 .code-page .tok-com { color: var(--tok-com); font-style: italic; }
+.code-page .tok-b1 { color: var(--tok-b1); }
+.code-page .tok-b2 { color: var(--tok-b2); }
+.code-page .tok-b3 { color: var(--tok-b3); }
 
 /* A quiet button: text on the frame, a fill only under the pointer (Save before a change, Change, Commit…, Push). */
 .code-page .btn { height: var(--control-h); padding: 0 var(--sp-3); font-size: var(--fs-sm); }

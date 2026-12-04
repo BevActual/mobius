@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyGroups, changeGroups, codeOutline, conflictParts, settleConflict, gitMark, gitMarks, highlight, langOf, lineDiff, parentsOf, sideBySide, testLineKind, testsGlance } from './code-view';
+import { applyGroups, changeGroups, codeOutline, colourLines, conflictParts, pairColours, settleConflict, gitMark, gitMarks, highlight, langOf, lineDiff, parentsOf, sideBySide, testLineKind, testsGlance } from './code-view';
 
 const OLD = `import { Share } from './types'
 
@@ -161,5 +161,15 @@ describe('conflicts', () => {
     const both = settleConflict(conflictParts(settleConflict(parts, 0, 'ours'))!, 0, 'both');
     expect(both).toBe('a\nmine\nb\nx\ny\n');
     expect(conflictParts(both)).toBeNull();
+  });
+});
+
+describe('pairColours', () => {
+  it('colours brackets by depth across lines, leaving strings, comments and a stray closer alone', () => {
+    const lines = colourLines(['f(a[0], { b: "(" })', '  g()', ')', '} // )'], 'ts');
+    const brackets = pairColours(lines).map((toks) => toks.filter((t) => t.k.startsWith('b')).map((t) => `${t.t}${t.k}`).join(' '));
+    expect(brackets).toEqual(['(b1 [b2 ]b2 {b2 }b2 )b1', '(b1 )b1', '', '']);
+    const deep = pairColours(colourLines(['(((()))'], 'ts'))[0]!.filter((t) => t.k !== 'plain' && t.k !== 'fn').map((t) => t.k);
+    expect(deep).toEqual(['b1', 'b2', 'b3', 'b1', 'b1', 'b3', 'b2']);
   });
 });

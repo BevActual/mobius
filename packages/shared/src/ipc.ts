@@ -366,7 +366,7 @@ export interface CodePlace { path: string; line: number; character: number }
 export type CodeSuggestion = { ok: true; text: string } | { ok: false; reason: 'no-model' | 'no-fill' | 'failed'; message: string };
 /** A file's blame: each line's commit (short id, "" for a line not committed yet) and each commit's author, time (seconds) and subject. */
 export type CodeBlame = { ok: true; lines: string[]; commits: Record<string, { author: string; when: number; subject: string }> };
-export type CodeAsk = 'complete' | 'hover' | 'signature' | 'highlights' | 'definition' | 'typeDefinition' | 'implementation' | 'references' | 'callers' | 'symbols' | 'actions' | 'rename' | 'format';
+export type CodeAsk = 'complete' | 'hover' | 'signature' | 'highlights' | 'definition' | 'typeDefinition' | 'implementation' | 'references' | 'callers' | 'symbols' | 'actions' | 'rename' | 'format' | 'organize';
 /** A symbol found in the project (Go to symbol in project): its name, kind, what it is inside, and its place. */
 export type CodeSymbol = CodePlace & { name: string; kind: string; container: string };
 /** Which language server answers for a file: none for its language, or one that is not on this computer. */

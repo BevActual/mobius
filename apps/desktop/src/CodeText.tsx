@@ -1,7 +1,7 @@
 import { type MutableRefObject, type MouseEvent as ReactMouseEvent, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { IS_MAC, fileScore, findAll, findPattern, indentLines, langName, newLine, replacement, toggleComment, typePair, type FindOptions } from './code-edit';
 import { grammarLines, useGrammar } from './code-grammar';
-import { changeMarks, codeOutline, colourLines, lineDiff, type ChangeMark, type Lang } from './code-view';
+import { changeMarks, codeOutline, colourLines, lineDiff, pairColours, type ChangeMark, type Lang } from './code-view';
 import {
   History, addCursorV, addNextMatch, applyChanges, foldRegions, foldsHiding, mapPos, matchBracket, replaceSpans, stickyScopes, visibleRows, colAt, copyLines, cursor, deleteBy, deleteLines, docOf, editEach, end, home, insertText, lineEnd, lineOf, lineStarts,
   moveH, moveLines, moveV, normalize, selFrom, selTo, selectAll, selectLine, single, visualCol, wordAt, wordUses, type DocState, type Step,
@@ -508,7 +508,11 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
   // An installed extension's grammar colours its language; Code's own colouring otherwise.
   const extras = useGrammar(path);
   const grammar = extras?.grammar ? { ...extras, grammar: extras.grammar } : null;
-  const tokens = useMemo(() => (grammar ? grammarLines(grammar.grammar, lines.slice(0, last + 1)) : colourLines(lines.slice(0, last + 1), lang)), [lines, last, lang, grammar?.grammar]);
+  const tokens = useMemo(() => {
+    const toks = grammar ? grammarLines(grammar.grammar, lines.slice(0, last + 1)) : colourLines(lines.slice(0, last + 1), lang);
+    // Brackets coloured by depth in code; prose (Markdown, plain text) keeps them plain.
+    return lang === 'md' || (!grammar && lang === 'plain') ? toks : pairColours(toks);
+  }, [lines, last, lang, grammar?.grammar]);
 
   const primary = state.sels[state.primary] ?? state.sels[0]!;
   // As the caret rests in a word, its uses are asked for (the language server's, else the same word's).
@@ -726,6 +730,7 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
       if (smart || (onFix && problemAt(fileProblems, l, primary.head - starts[l]!))) { handled(); setHover(null); void quickFix(); return; }
     }
     if (e.shiftKey && e.altKey && !mod && e.code === 'KeyF') { handled(); void format(); return; }
+    if (e.shiftKey && e.altKey && !mod && e.code === 'KeyO') { handled(); void organize(); return; }
     if (mod && !e.altKey && lower === 's') { handled(); void (lsp ? lsp.save() : code.save()); return; }
     if (mod && !e.altKey && !e.shiftKey && lower === 'f') { handled(); setBar('find'); return; }
     if (mod && !e.altKey && !e.shiftKey && lower === 'g') { handled(); setBar('line'); return; }
@@ -1174,6 +1179,8 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
         ...(onHistory ? [{ label: 'File history', run: back(() => onHistory()) }] : []),
         { label: 'Edit with Mobius…', keys: `${mod}I`, separated: true, disabled: !canEdit, run: back(startInline) },
         { label: 'Format document', keys: IS_MAC ? '⇧⌥F' : 'Shift+Alt+F', disabled: !lsp?.canFormat, run: back(() => void format()) },
+        { label: 'Organize imports', keys: IS_MAC ? '⇧⌥O' : 'Shift+Alt+O', disabled: lsp?.status.kind !== 'server', run: back(() => void organize()) },
+        ...(lsp?.status.kind === 'server' ? [{ label: 'Organize imports on save', checked: lsp.organizeOnSave, run: back(() => lsp.setOrganizeOnSave(!lsp.organizeOnSave)) }] : []),
         { action: 'cut', keys: `${mod}X`, separated: true, run: back(() => document.execCommand('cut')) },
         { action: 'copy', keys: `${mod}C`, run: back(() => document.execCommand('copy')) },
         { action: 'paste', keys: `${mod}V`, run: back(() => void navigator.clipboard?.readText().then((t) => { if (t) apply(insertText(doc.current, t), 'paste'); }).catch(() => setNote('Paste with the keys here'))) },
@@ -1321,6 +1328,17 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
     const spans = spansOf(s.text, lineStarts(s.text), answer.edits ?? []);
     if (spans.length === 0) { setNote('Already formatted'); return; }
     apply(replaceSpans(s, spans.map((x) => [x.from, x.to]), spans.map((x) => x.insert)), 'format');
+  };
+  /** Shift+Alt+O: the file's imports sorted and the unused ones taken out, by its language server. */
+  const organize = async () => {
+    if (lsp?.status.kind !== 'server') { setNote('Organizing imports needs a language server for this file'); return; }
+    const s0 = doc.current;
+    const answer = await lsp.ask('organize', lineStarts(s0.text).length, 0);
+    if (!answer.ok) { setNote(answer.message ?? 'Imports could not be organized'); return; }
+    const s = doc.current;
+    const spans = spansOf(s.text, lineStarts(s.text), answer.edits ?? []);
+    if (spans.length === 0) { setNote('Imports already organized'); return; }
+    apply(replaceSpans(s, spans.map((x) => [x.from, x.to]), spans.map((x) => x.insert)), 'organize');
   };
   /** F8 and Shift+F8: the next problem in this file, its message shown where it is. */
   const nextProblem = (dir: 1 | -1) => {

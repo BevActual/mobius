@@ -10,6 +10,7 @@ import type { CodeState } from './useCode';
  */
 
 const FORMAT_KEY = 'mobius.code.formatOnSave';
+const ORGANIZE_KEY = 'mobius.code.organizeOnSave';
 const SUGGEST_KEY = 'mobius.code.suggest';
 const SYNC_DELAY = 250;
 
@@ -74,6 +75,8 @@ export function useLanguage(code: CodeState) {
   const [problems, setProblems] = useState<ReadonlyMap<string, CodeProblem[]>>(new Map());
   const [formatOnSave, setFormatOnSaveState] = useState<boolean>(() => { try { return window.localStorage.getItem(FORMAT_KEY) === '1'; } catch { return false; } });
   const setFormatOnSave = (on: boolean) => { setFormatOnSaveState(on); try { window.localStorage.setItem(FORMAT_KEY, on ? '1' : '0'); } catch { /* Not kept. */ } };
+  const [organizeOnSave, setOrganizeOnSaveState] = useState<boolean>(() => { try { return window.localStorage.getItem(ORGANIZE_KEY) === '1'; } catch { return false; } });
+  const setOrganizeOnSave = (on: boolean) => { setOrganizeOnSaveState(on); try { window.localStorage.setItem(ORGANIZE_KEY, on ? '1' : '0'); } catch { /* Not kept. */ } };
   // Suggestions as you type, from the model running on this computer: off until the person turns them on.
   const [suggestOn, setSuggestOnState] = useState<boolean>(() => { try { return window.localStorage.getItem(SUGGEST_KEY) === '1'; } catch { return false; } });
   const setSuggestOn = (on: boolean) => { setSuggestOnState(on); try { window.localStorage.setItem(SUGGEST_KEY, on ? '1' : '0'); } catch { /* Not kept. */ } };
@@ -164,25 +167,35 @@ export function useLanguage(code: CodeState) {
 
   /** Whether the open file can be formatted: by the project's own formatter, or its language server. */
   const canFormat = formatter !== null || status.kind === 'server';
-  /** Save, formatted first when Format on save is on and the file can be formatted. */
+  /** Save: its imports organized first when Organize imports on save is on (by the language server), then formatted
+   *  when Format on save is on and the file can be formatted. */
   const save = useCallback(async () => {
     const now = live.current;
+    const was = now.draft;
+    let text = was;
+    const edited = (edits: CodeTextEdit[] | undefined) => {
+      if (!edits || edits.length === 0) return;
+      const starts = [0];
+      for (let i = 0; i < text.length; i += 1) if (text.charCodeAt(i) === 10) starts.push(i + 1);
+      text = applyTextEdits(text, starts, edits);
+      // The next question is asked about this text.
+      live.current = { ...live.current, draft: text };
+    };
+    if (organizeOnSave && status.kind === 'server' && now.path) {
+      const answer = await ask('organize', text.split('\n').length, 0);
+      if (answer.ok) edited(answer.edits);
+    }
     if (formatOnSave && canFormat && now.path) {
       const answer = await ask('format', 0, 0);
-      if (answer.ok && answer.edits && answer.edits.length > 0) {
-        const text = live.current.draft;
-        const starts = [0];
-        for (let i = 0; i < text.length; i += 1) if (text.charCodeAt(i) === 10) starts.push(i + 1);
-        const formatted = applyTextEdits(text, starts, answer.edits);
-        if (formatted !== text) { code.setDraft(formatted); return code.save(formatted); }
-      }
+      if (answer.ok) edited(answer.edits);
     }
+    if (text !== was) { code.setDraft(text); return code.save(text); }
     return code.save();
-  }, [ask, code, formatOnSave, canFormat]);
+  }, [ask, code, formatOnSave, organizeOnSave, canFormat, status.kind]);
 
   const counts = { errors: 0, warnings: 0 };
   for (const items of problems.values()) for (const p of items) { if (p.severity === 'error') counts.errors += 1; else if (p.severity === 'warning') counts.warnings += 1; }
 
-  return { retry, status, formatter, snippets, canFormat, problems, counts, ask, goTo, takePending, pendingVersion, applyElsewhere, save, formatOnSave, setFormatOnSave, suggestOn, setSuggestOn, suggest };
+  return { retry, status, formatter, snippets, canFormat, problems, counts, ask, goTo, takePending, pendingVersion, applyElsewhere, save, formatOnSave, setFormatOnSave, organizeOnSave, setOrganizeOnSave, suggestOn, setSuggestOn, suggest };
 }
 export type LanguageState = ReturnType<typeof useLanguage>;
