@@ -14,7 +14,7 @@ import { useUndo } from './useUndo';
 import { ReviewActions, WhyThis } from './ReviewBar';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
 import { alignBoxes, around, boxFrom, boxesTouching, distributeBoxes, HANDLES, resizeBox, snapBox, zoomOnto, type AlignHow, type Guide, type Handle } from './design-view';
-import { EXPORT_ALBUM, exportFrame, loadPictures } from './design-export';
+import { EXPORT_ALBUM, exportFrame, exportPdf, exportSvg, loadPictures, measurer } from './design-export';
 import { BOOL_NAME, BOOL_OPS, boundsOf, fitPath, movePathPoint, outlined, pathPoints, placedSegs, pointSegs, segsD, shapeSegs, type BoolOp, type PathPoint } from './design-path';
 
 /** A path's points where they are in its frame, in px. */
@@ -789,6 +789,26 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
     const done = await loadPictures(pictures).then((loaded) => exportFrame(doc, f, exportScale, loaded)).catch((e: unknown) => ({ error: e instanceof Error ? e.message : 'The picture could not be saved.' }));
     setExported('error' in done ? { frame: id, text: done.error, bad: true } : { frame: id, text: `Saved to Photo › ${EXPORT_ALBUM} as ${done.path.slice(EXPORT_ALBUM.length + 1)}` });
   };
+  /** Saves frames beside the design as an SVG (one frame) or a PDF (a page each), and says where. */
+  const exportAs = async (kind: 'svg' | 'pdf', ids: readonly string[], name?: string) => {
+    const frames = doc.frames.filter((f) => ids.includes(f.id));
+    const path = designs.page?.path;
+    if (frames.length === 0 || !path) return;
+    const at = frames[0]!.id;
+    setExported({ frame: at, text: 'Exporting…' });
+    const done = await (kind === 'svg' ? exportSvg(doc, frames[0]!, path, pictures) : loadPictures(pictures).then((loaded) => exportPdf(doc, frames, name ?? frames[0]!.name, path, loaded)))
+      .catch((e: unknown) => ({ error: e instanceof Error ? e.message : 'The file could not be saved.' }));
+    const msg = 'error' in done ? done.error : `Saved beside the design as ${done.path.split('/').pop()}`;
+    setExported('error' in done ? { frame: at, text: msg, bad: true } : { frame: at, text: msg });
+    setNotice(msg);
+  };
+  /** Copies a frame as SVG, to paste into another app. */
+  const copySvg = async (id: string) => {
+    const f = doc.frames.find((x) => x.id === id);
+    if (!f) return;
+    const { frameSvg } = await import('./design-svg');
+    await navigator.clipboard.writeText(frameSvg(doc, f, pictures, measurer())).then(() => setNotice(`Copied ${f.name} as SVG`), () => setNotice('The SVG could not be copied.'));
+  };
   /** Ctrl+Alt+K: the picked layers become a component, with a copy left where they were. */
   const createComponent = () => {
     const nodes = picked.filter((a) => a.node.type !== 'instance');
@@ -826,18 +846,23 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
   };
   const menuItems = (): ContextMenuItem[] => {
     const paste: ContextMenuItem = { action: 'paste', keys: 'Ctrl+V', disabled: !copied.current, run: () => { if (copied.current) pasteNodes(copied.current, 16); } };
-    if (selected.length === 0) return [paste, { label: 'Zoom to fit', keys: 'Shift+1', separated: true, run: fit }];
+    if (selected.length === 0) return [paste, { label: 'Zoom to fit', keys: 'Shift+1', separated: true, run: fit }, { label: 'Export page as PDF', separated: true, disabled: shownFrames.length === 0, run: () => void exportAs('pdf', shownFrames.map((f) => f.id), pages.find((p) => p.id === page)?.name) }];
     const zoomIn: ContextMenuItem = { label: 'Zoom to selection', keys: 'Shift+2', separated: true, run: zoomToSelection };
     const rename: ContextMenuItem = { action: 'rename', label: 'Rename…', keys: 'F2', disabled: !one, run: () => { if (one) setRenaming(one); } };
     if (picked.length === 0) {
       const exportOne: ContextMenuItem = { label: 'Export as PNG', separated: true, disabled: !one, run: () => { if (one) void exportPng(one); } };
+      const exportMore: ContextMenuItem[] = [
+        { label: 'Export as SVG', disabled: !one, run: () => { if (one) void exportAs('svg', [one]); } },
+        { label: selected.length > 1 ? 'Export as PDF (a page each)' : 'Export as PDF', run: () => void exportAs('pdf', selected) },
+        { label: 'Copy as SVG', disabled: !one, run: () => { if (one) void copySvg(one); } },
+      ];
       const frame = one ? doc.frames.find((f) => f.id === one) : null;
       const asComponent: ContextMenuItem = frame?.component
         ? { label: 'Insert a copy', separated: true, disabled: !doc.frames.some((f) => !f.component), run: () => insertCopy(frame.id) }
         : { label: 'Make into component', separated: true, disabled: !frame, run: () => { if (frame) setFrame((f) => { f.component = true; }); } };
       const layout: ContextMenuItem = { label: frame?.layout ? 'Remove auto layout' : 'Add auto layout', keys: 'Shift+A', disabled: !frame, run: toggleLayout };
       const toPages: ContextMenuItem[] = pages.filter((p) => p.id !== page).map((p, i) => ({ label: `Move to ${p.name}`, separated: i === 0, run: () => change((d) => { for (const id of selected) moveToPage(d, id, p.id); }) }));
-      return [paste, { action: 'duplicate', keys: 'Ctrl+D', run: duplicate }, rename, asComponent, layout, exportOne, zoomIn, ...toPages, { action: 'delete', label: selected.length > 1 ? 'Delete frames' : 'Delete frame', keys: 'Delete', danger: true, separated: true, run: remove }];
+      return [paste, { action: 'duplicate', keys: 'Ctrl+D', run: duplicate }, rename, asComponent, layout, exportOne, ...exportMore, zoomIn, ...toPages, { action: 'delete', label: selected.length > 1 ? 'Delete frames' : 'Delete frame', keys: 'Delete', danger: true, separated: true, run: remove }];
     }
     const allHidden = picked.every((a) => a.node.hidden), allLocked = picked.every((a) => a.node.locked);
     return [

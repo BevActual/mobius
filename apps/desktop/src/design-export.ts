@@ -289,3 +289,47 @@ export async function exportFrame(doc: DesignDoc, frame: DesignFrame, scale = 2,
   if (isNotesFailure(saved) || !saved?.path) return { error: (isNotesFailure(saved) && saved.message) || 'The picture could not be saved.' };
   return { path: saved.path };
 }
+
+/** Bytes as base64, in pieces so a big file does not overflow the call stack. */
+export function toBase64(bytes: Uint8Array): string {
+  let s = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+
+/** A file name from a frame's or page's name. */
+const fileName = (name: string, fallback: string) => name.replace(/[\\/:*?"<>|]+/g, ' ').trim() || fallback;
+
+/** Keeps a file in the design's files folder (beside it, where its pictures are), and says what it was named. */
+async function keepBeside(designPath: string, name: string, bytes: Uint8Array): Promise<{ path: string } | { error: string }> {
+  const attach = window.mobius.designs?.attach;
+  if (!attach) return { error: 'Exporting needs the Mobius app.' };
+  const saved = await attach(designPath, name, toBase64(bytes)).catch(() => null);
+  if (!saved || isNotesFailure(saved)) return { error: (saved && isNotesFailure(saved) && saved.message) || 'The file could not be saved.' };
+  return { path: decodeURIComponent(saved.ref) };
+}
+
+/** How wide a run of text is in a CSS font, as the canvas measures it. */
+export function measurer(): (text: string, font: string) => number {
+  const ctx = document.createElement('canvas').getContext('2d')!;
+  return (text, font) => { ctx.font = font; return ctx.measureText(text).width; };
+}
+
+/** Saves a frame as an SVG beside the design. */
+export async function exportSvg(doc: DesignDoc, frame: DesignFrame, designPath: string, pictures: Readonly<Record<string, string>>): Promise<{ path: string } | { error: string }> {
+  const { frameSvg } = await import('./design-svg');
+  return keepBeside(designPath, `${fileName(frame.name, 'Frame')}.svg`, new TextEncoder().encode(frameSvg(doc, frame, pictures, measurer())));
+}
+
+/** Saves frames as a PDF beside the design, a page each, drawn at twice their size. */
+export async function exportPdf(doc: DesignDoc, frames: readonly DesignFrame[], name: string, designPath: string, pictures: Pictures = new Map()): Promise<{ path: string } | { error: string }> {
+  if (frames.length === 0) return { error: 'There are no frames to export.' };
+  const { makePdf, rgbOf } = await import('./design-pdf');
+  const font = getComputedStyle(document.body).fontFamily || 'system-ui, sans-serif';
+  const pages = frames.map((f) => {
+    const canvas = drawFrame(doc, f, 2, font, pictures);
+    const data = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height).data;
+    return { width: f.w * 0.75, height: f.h * 0.75, rgb: rgbOf(data), pixelsWide: canvas.width, pixelsHigh: canvas.height };
+  });
+  return keepBeside(designPath, `${fileName(name, 'Design')}.pdf`, await makePdf(pages, name));
+}

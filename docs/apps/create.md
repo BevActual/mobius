@@ -75,6 +75,10 @@ Frames on a canvas, as in Sketch and Figma.
   back-most layer's fill. The layers stay as they are, so the result can be changed or ungrouped (Ctrl+Shift+G).
 - **Pages** (above the layers) split a design into canvases of their own. **+** adds one, a double-click renames it,
   **×** deletes it with its frames. A frame moves to another page from its right-click menu.
+- **Export as SVG** and **Export as PDF** (a frame's right-click menu) save the frame beside the design, in its files
+  folder: the SVG keeps text as text and shapes as paths, for other design tools; the PDF has a page per picked frame,
+  drawn at twice its size. **Export page as PDF** (right-click the empty canvas) puts every frame on the page in one
+  PDF, and **Copy as SVG** copies a frame to paste into another app.
 - **Assets** (from the **Panels** menu, on the left) shows the design's components, colour styles and text styles. Choose a
   component to place a copy in the first frame, or a colour style to put it on what is picked: a shape's or frame's
   fill, or text's colour.
