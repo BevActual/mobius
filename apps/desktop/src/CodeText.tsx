@@ -1,12 +1,12 @@
 import { type MutableRefObject, type MouseEvent as ReactMouseEvent, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { IS_MAC, fileScore, findAll, findPattern, indentLines, langName, newLine, replacement, toggleComment, typePair, type FindOptions } from './code-edit';
 import { grammarLines, useGrammar } from './code-grammar';
-import { changeMarks, codeOutline, colourLines, lineDiff, type ChangeMark, type Lang } from './code-view';
+import { changeMarks, codeOutline, colourLines, definitionsIn, nameColumn, lineDiff, pairColours, type ChangeMark, type Lang, type Token } from './code-view';
 import {
   History, addCursorV, addNextMatch, applyChanges, foldRegions, foldsHiding, mapPos, matchBracket, replaceSpans, stickyScopes, visibleRows, colAt, copyLines, cursor, deleteBy, deleteLines, docOf, editEach, end, home, insertText, lineEnd, lineOf, lineStarts,
-  moveH, moveLines, moveV, normalize, selFrom, selTo, selectAll, selectLine, single, visualCol, wordAt, wordUses, type DocState, type Step,
+  moveH, moveLines, moveV, normalize, selFrom, selTo, selectAll, selectLine, single, visualCol, wordAt, wordUses, type Cells, type DocState, type Step,
 } from './code-doc';
-import type { CodeBlame, CodeAction, CodeAnswer, CodeCompletion, CodePlace, CodeProblem, CodeSignature, CodeSymbol } from '@mobius/shared';
+import type { CodeBlame, CodeInlayHint, CodeAction, CodeAnswer, CodeCompletion, CodePlace, CodeProblem, CodeSignature, CodeSymbol } from '@mobius/shared';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
 import { fitting, offsetOf, spansOf, type LanguageState } from './code-lsp';
 import type { CodeState, TestResult } from './useCode';
@@ -315,7 +315,36 @@ function diffSpan(before: string, after: string): { from: number; to: number; in
 /** Inline blame is on unless the person turned it off. */
 const BLAME_KEY = 'mobius.code.blame';
 /** How long typing rests before the blame is read again. */
+/** A line's tokens with its inlay hints between them, each in the cells it takes. */
+function withHints(toks: readonly Token[], hints: readonly (Cells & { label: string; kind: number })[], cw: number): React.ReactNode[] {
+  const out: React.ReactNode[] = [];
+  let at = 0;
+  let h = 0;
+  const hint = (x: Cells & { label: string; kind: number }) => out.push(<span key={`h${h}`} className="ed-hint" data-kind={x.kind === 2 ? 'param' : x.kind === 1 ? 'type' : undefined} style={{ width: x.w * cw }} aria-hidden="true">{x.label.trim()}</span>);
+  toks.forEach((t, k) => {
+    let rest = t.t;
+    let part = 0;
+    while (h < hints.length && hints[h]!.col < at + rest.length) {
+      const cut = hints[h]!.col - at;
+      if (cut > 0) out.push(<span key={`${k}.${part++}`} className={`tok-${t.k}`}>{rest.slice(0, cut)}</span>);
+      rest = rest.slice(Math.max(0, cut));
+      at += Math.max(0, cut);
+      hint(hints[h]!);
+      h += 1;
+    }
+    if (rest) out.push(<span key={`${k}.${part}`} className={`tok-${t.k}`}>{rest}</span>);
+    at += rest.length;
+  });
+  while (h < hints.length) { hint(hints[h]!); h += 1; }
+  return out;
+}
+
 const BLAME_DELAY = 700;
+const LENS_KEY = 'mobius.code.references';
+const HINTS_KEY = 'mobius.code.inlayHints';
+/** How long typing rests before reference counts are asked again, and the most definitions counted in a file. */
+const LENS_DELAY = 1200;
+const LENS_MAX = 40;
 
 /** How long typing rests before a suggestion is asked for. */
 const SUGGEST_DELAY = 350;
@@ -508,7 +537,11 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
   // An installed extension's grammar colours its language; Code's own colouring otherwise.
   const extras = useGrammar(path);
   const grammar = extras?.grammar ? { ...extras, grammar: extras.grammar } : null;
-  const tokens = useMemo(() => (grammar ? grammarLines(grammar.grammar, lines.slice(0, last + 1)) : colourLines(lines.slice(0, last + 1), lang)), [lines, last, lang, grammar?.grammar]);
+  const tokens = useMemo(() => {
+    const toks = grammar ? grammarLines(grammar.grammar, lines.slice(0, last + 1)) : colourLines(lines.slice(0, last + 1), lang);
+    // Brackets coloured by depth in code; prose (Markdown, plain text) keeps them plain.
+    return lang === 'md' || (!grammar && lang === 'plain') ? toks : pairColours(toks);
+  }, [lines, last, lang, grammar?.grammar]);
 
   const primary = state.sels[state.primary] ?? state.sels[0]!;
   // As the caret rests in a word, its uses are asked for (the language server's, else the same word's).
@@ -578,6 +611,61 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
     }, blame?.path === path ? BLAME_DELAY : 0);
     return () => { live = false; window.clearTimeout(t); };
   }, [text, path, blameOn, tracked]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Reference counts (VS Code's code lens): at the end of each definition's line, how many places use it, from the
+  // language server; a click lists them. Asked a moment after typing rests, for definitions the outline finds.
+  const [lensOn, setLensOnState] = useState<boolean>(() => { try { return window.localStorage.getItem(LENS_KEY) !== '0'; } catch { return true; } });
+  const setLensOn = (on: boolean) => { setLensOnState(on); try { window.localStorage.setItem(LENS_KEY, on ? '1' : '0'); } catch { /* Not kept. */ } };
+  const [lenses, setLenses] = useState<{ path: string; text: string; counts: Map<number, { at: number; n: number; name: string }> } | null>(null);
+  const lensServer = lsp?.status.kind === 'server';
+  useEffect(() => {
+    if (!lensOn || !lensServer || !lsp || !path || lang === 'md') { setLenses(null); return undefined; }
+    let live = true;
+    const t = window.setTimeout(() => void (async () => {
+      const rows = text.split('\n');
+      const defs = definitionsIn(text, lang).slice(0, LENS_MAX);
+      const counts = new Map<number, { at: number; n: number; name: string }>();
+      for (const d of defs) {
+        const col = nameColumn(rows[d.line] ?? '', d.name);
+        if (col < 0) continue;
+        const answer = await lsp.ask('references', d.line, col);
+        if (!live) return;
+        // The definition itself is one of the places.
+        if (answer.ok && answer.places) counts.set(d.line, { at: col, n: Math.max(0, answer.places.length - 1), name: d.name });
+      }
+      if (live) setLenses({ path, text, counts });
+    })(), lenses?.path === path ? LENS_DELAY : 300);
+    return () => { live = false; window.clearTimeout(t); };
+  }, [text, path, lensOn, lensServer]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Inlay hints: types and parameter names from the language server, drawn in the line in cells of their own. A line
+  // keeps its hints while its text is as it was when they were asked for; typed in, it waits for the next answer.
+  const [hintsOn, setHintsOnState] = useState<boolean>(() => { try { return window.localStorage.getItem(HINTS_KEY) !== '0'; } catch { return true; } });
+  const setHintsOn = (on: boolean) => { setHintsOnState(on); try { window.localStorage.setItem(HINTS_KEY, on ? '1' : '0'); } catch { /* Not kept. */ } };
+  const [hintsGot, setHintsGot] = useState<{ path: string; lines: string[]; hints: CodeInlayHint[] } | null>(null);
+  useEffect(() => {
+    if (!hintsOn || !lensServer || !lsp || !path || lang === 'md') { setHintsGot(null); return undefined; }
+    let live = true;
+    const t = window.setTimeout(() => {
+      const rows = text.split('\n');
+      void lsp.ask('inlayHints', 0, 0, String(Math.min(rows.length, 5000))).then((answer) => { if (live && answer.ok) setHintsGot({ path, lines: rows, hints: answer.hints ?? [] }); });
+    }, hintsGot?.path === path ? 400 : 150);
+    return () => { live = false; window.clearTimeout(t); };
+  }, [text, path, hintsOn, lensServer]); // eslint-disable-line react-hooks/exhaustive-deps
+  const hintCells = useMemo(() => {
+    const byLine = new Map<number, (Cells & { label: string; kind: number })[]>();
+    if (!hintsGot || hintsGot.path !== path || hintsGot.lines.length !== lines.length) return byLine;
+    for (const h of hintsGot.hints) {
+      const row = lines[h.line];
+      // Tabs would move with a hint before them; such lines go without.
+      if (row === undefined || row !== hintsGot.lines[h.line] || row.includes('\t') || h.character > row.length) continue;
+      const list = byLine.get(h.line) ?? [];
+      list.push({ col: h.character, w: h.label.length, label: h.label, kind: h.kind });
+      byLine.set(h.line, list);
+    }
+    for (const list of byLine.values()) list.sort((a, b) => a.col - b.col);
+    return byLine;
+  }, [hintsGot, lines, path]);
+  const hintsRef = useRef(hintCells);
+  hintsRef.current = hintCells;
   /** Takes the suggestion, or its next word, as typing. */
   const takeGhost = (word: boolean) => {
     if (!ghost) return;
@@ -590,7 +678,7 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
   };
   const caretLine = lineOf(starts, primary.head);
   const caretCol = primary.head - starts[caretLine]!;
-  const xOf = (line: number, col: number) => PAD_LEFT + visualCol(lines[line] ?? '', col, TAB) * cw;
+  const xOf = (line: number, col: number) => PAD_LEFT + visualCol(lines[line] ?? '', col, TAB, hintCells.get(line)) * cw;
   // The completions that fit what is typed since the list was asked for; none once the cursor leaves that word.
   const choices: CodeCompletion[] = complete && state.sels.length === 1 && primary.anchor === primary.head && caretLine === complete.line && primary.head >= complete.min
     ? fitting(complete.items, text.slice(wordStartBefore(text, primary.head), primary.head)).slice(0, 60)
@@ -620,7 +708,7 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
     else if (top < el.scrollTop) el.scrollTop = top - PAD_TOP;
     else if (top + LINE > el.scrollTop + el.clientHeight) el.scrollTop = top + LINE - el.clientHeight + PAD_TOP;
     const lineText = doc.current.text.slice(st[line], lineEnd(doc.current.text, st, line));
-    const x = PAD_LEFT + visualCol(lineText, s.head - st[line]!, TAB) * cw;
+    const x = PAD_LEFT + visualCol(lineText, s.head - st[line]!, TAB, hintsRef.current.get(line)) * cw;
     if (x < el.scrollLeft + PAD_LEFT) el.scrollLeft = Math.max(0, x - 4 * cw);
     else if (x > el.scrollLeft + el.clientWidth - 4 * cw) el.scrollLeft = x - el.clientWidth + 4 * cw;
   };
@@ -726,6 +814,7 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
       if (smart || (onFix && problemAt(fileProblems, l, primary.head - starts[l]!))) { handled(); setHover(null); void quickFix(); return; }
     }
     if (e.shiftKey && e.altKey && !mod && e.code === 'KeyF') { handled(); void format(); return; }
+    if (e.shiftKey && e.altKey && !mod && e.code === 'KeyO') { handled(); void organize(); return; }
     if (mod && !e.altKey && lower === 's') { handled(); void (lsp ? lsp.save() : code.save()); return; }
     if (mod && !e.altKey && !e.shiftKey && lower === 'f') { handled(); setBar('find'); return; }
     if (mod && !e.altKey && !e.shiftKey && lower === 'g') { handled(); setBar('line'); return; }
@@ -862,7 +951,7 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
     const row = Math.max(0, Math.min(g.rows.length - 1, Math.floor((clientY - r.top - PAD_TOP) / LINE)));
     const line = Math.min(st.length - 1, g.rows[row] ?? 0);
     const lineText = doc.current.text.slice(st[line], lineEnd(doc.current.text, st, line));
-    return st[line]! + colAt(lineText, (clientX - r.left - PAD_LEFT) / cw, TAB);
+    return st[line]! + colAt(lineText, (clientX - r.left - PAD_LEFT) / cw, TAB, hintsRef.current.get(line));
   };
   const onMouseDown = (e: ReactMouseEvent) => {
     if (e.button !== 0) return;
@@ -1172,8 +1261,12 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
         { action: 'rename', label: 'Rename symbol', keys: 'F2', disabled: !smart, run: back(startRename) },
         { label: 'Quick fix…', keys: `${mod}.`, disabled: !smart && !(onFix && problem), run: back(() => void quickFix(point)) },
         ...(onHistory ? [{ label: 'File history', run: back(() => onHistory()) }] : []),
+        ...(smart ? [{ label: 'Reference counts', checked: lensOn, run: back(() => setLensOn(!lensOn)) }] : []),
+        ...(smart ? [{ label: 'Inlay hints', checked: hintsOn, run: back(() => setHintsOn(!hintsOn)) }] : []),
         { label: 'Edit with Mobius…', keys: `${mod}I`, separated: true, disabled: !canEdit, run: back(startInline) },
         { label: 'Format document', keys: IS_MAC ? '⇧⌥F' : 'Shift+Alt+F', disabled: !lsp?.canFormat, run: back(() => void format()) },
+        { label: 'Organize imports', keys: IS_MAC ? '⇧⌥O' : 'Shift+Alt+O', disabled: lsp?.status.kind !== 'server', run: back(() => void organize()) },
+        ...(lsp?.status.kind === 'server' ? [{ label: 'Organize imports on save', checked: lsp.organizeOnSave, run: back(() => lsp.setOrganizeOnSave(!lsp.organizeOnSave)) }] : []),
         { action: 'cut', keys: `${mod}X`, separated: true, run: back(() => document.execCommand('cut')) },
         { action: 'copy', keys: `${mod}C`, run: back(() => document.execCommand('copy')) },
         { action: 'paste', keys: `${mod}V`, run: back(() => void navigator.clipboard?.readText().then((t) => { if (t) apply(insertText(doc.current, t), 'paste'); }).catch(() => setNote('Paste with the keys here'))) },
@@ -1322,6 +1415,17 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
     if (spans.length === 0) { setNote('Already formatted'); return; }
     apply(replaceSpans(s, spans.map((x) => [x.from, x.to]), spans.map((x) => x.insert)), 'format');
   };
+  /** Shift+Alt+O: the file's imports sorted and the unused ones taken out, by its language server. */
+  const organize = async () => {
+    if (lsp?.status.kind !== 'server') { setNote('Organizing imports needs a language server for this file'); return; }
+    const s0 = doc.current;
+    const answer = await lsp.ask('organize', lineStarts(s0.text).length, 0);
+    if (!answer.ok) { setNote(answer.message ?? 'Imports could not be organized'); return; }
+    const s = doc.current;
+    const spans = spansOf(s.text, lineStarts(s.text), answer.edits ?? []);
+    if (spans.length === 0) { setNote('Imports already organized'); return; }
+    apply(replaceSpans(s, spans.map((x) => [x.from, x.to]), spans.map((x) => x.insert)), 'organize');
+  };
   /** F8 and Shift+F8: the next problem in this file, its message shown where it is. */
   const nextProblem = (dir: 1 | -1) => {
     const s = doc.current;
@@ -1400,7 +1504,7 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
   const multi = state.sels.length > 1;
   const lineDiv = (i: number) => (
     <>
-      {(tokens[i] ?? []).map((t, k) => <span key={k} className={`tok-${t.k}`}>{t.t}</span>)}
+      {hintCells.has(i) ? withHints(tokens[i] ?? [], hintCells.get(i)!, cw) : (tokens[i] ?? []).map((t, k) => <span key={k} className={`tok-${t.k}`}>{t.t}</span>)}
       {foldedLines.has(i) && <span className="ed-fold-more" data-line={i} title="Folded lines: click to open (Ctrl+Shift+])">⋯</span>}
     </>
   );
@@ -1640,6 +1744,22 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
       </>
     );
   }
+  // Reference counts at the ends of definitions' lines (from the last count; a line whose name moved waits for the next).
+  const lensBoxes: React.ReactNode[] = [];
+  if (lenses && lenses.path === path && !inline) {
+    for (const [l, c] of lenses.counts) {
+      if (l < first || l > last || !shown(l) || (l === caretLine && blame) || !(lines[l] ?? '').startsWith(c.name, c.at)) continue;
+      const said = c.n === 0 ? 'No references' : c.n === 1 ? '1 reference' : `${c.n} references`;
+      const at = starts[l]! + c.at;
+      lensBoxes.push(
+        <button key={`lens${l}`} type="button" tabIndex={-1} className="ed-lens" data-none={c.n === 0 || undefined} style={{ top: yOf(l), left: xOf(l, (lines[l] ?? '').length) + 3 * cw }}
+          title={c.n === 0 ? 'Nothing else in the project uses this' : 'List the places that use this (Shift+F12)'}
+          onMouseDown={(e) => { e.preventDefault(); e.stopPropagation(); if (c.n > 0) void findReferences(at); }}>
+          {said}
+        </button>,
+      );
+    }
+  }
   // The caret line's blame, after its text: hidden while a suggestion or Mobius's edit is there, or the blame is old.
   let blameBox: React.ReactNode = null;
   if (blame && blame.path === path && blame.text === text && caretAt >= 0 && !ghostShown && !inline && shown(caretLine)) {
@@ -1782,6 +1902,7 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
             {inlineBox}
             {ghostBox}
             {blameBox}
+            {lensBoxes}
             <textarea
               ref={input}
               className="ed-input"

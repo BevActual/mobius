@@ -234,7 +234,15 @@ impl Server {
         };
         server.listen(output, project, emit);
         let root = file_uri(dir);
+        // TypeScript's server gives inlay hints only when asked for them by name (its preferences).
+        let hints = json!({
+            "includeInlayParameterNameHints": "literals", "includeInlayParameterNameHintsWhenArgumentMatchesName": false,
+            "includeInlayFunctionParameterTypeHints": true, "includeInlayVariableTypeHints": true, "includeInlayVariableTypeHintsWhenTypeMatchesName": false,
+            "includeInlayPropertyDeclarationTypeHints": true, "includeInlayFunctionLikeReturnTypeHints": true, "includeInlayEnumMemberValueHints": true,
+        });
+        let options = if program.contains("typescript") { json!({ "preferences": hints }) } else { Value::Null };
         let init = json!({
+            "initializationOptions": options,
             "processId": std::process::id(),
             "clientInfo": { "name": "Mobius" },
             "rootUri": root,
@@ -262,6 +270,7 @@ impl Server {
                     },
                     "rename": { "prepareSupport": false },
                     "formatting": {},
+                    "inlayHint": {},
                     "publishDiagnostics": { "relatedInformation": false },
                 },
             },
@@ -623,6 +632,28 @@ fn places_of(dir: &Path, result: &Value) -> Value {
     )
 }
 
+/// Inlay hints as `{ line, character, label, kind }` (kind 1 a type, 2 a parameter), a label made of parts joined, and
+/// the hint's padding as spaces in its label.
+fn hints_of(result: &Value) -> Value {
+    let mut out = vec![];
+    for h in result.as_array().into_iter().flatten() {
+        let (Some(line), Some(character)) = (h.pointer("/position/line").and_then(Value::as_u64), h.pointer("/position/character").and_then(Value::as_u64)) else { continue };
+        let label = match h.get("label") {
+            Some(Value::String(s)) => s.clone(),
+            Some(Value::Array(parts)) => parts.iter().filter_map(|p| p.get("value").and_then(Value::as_str)).collect(),
+            _ => continue,
+        };
+        let label = label.replace(['\n', '\r', '\t'], " ");
+        if label.trim().is_empty() || label.chars().count() > 60 {
+            continue;
+        }
+        let pad = |k: &str| h.get(k).and_then(Value::as_bool).unwrap_or(false);
+        let label = format!("{}{}{}", if pad("paddingLeft") { " " } else { "" }, label.trim(), if pad("paddingRight") { " " } else { "" });
+        out.push(json!({ "line": line, "character": character, "label": label, "kind": h.get("kind").and_then(Value::as_u64).unwrap_or(0) }));
+    }
+    Value::Array(out)
+}
+
 fn edits_of(edits: &Value) -> Value {
     Value::Array(
         edits
@@ -956,6 +987,31 @@ impl Languages {
                     json!({ "actions": actions_of(dir, &r, &mut resolve) })
                 })
             }
+            // The file's imports sorted and the unused ones taken out (`source.organizeImports`), as edits to it.
+            "organize" => {
+                let params = json!({
+                    "textDocument": document,
+                    "range": { "start": { "line": 0, "character": 0 }, "end": { "line": line.max(1), "character": 0 } },
+                    "context": { "diagnostics": [], "only": ["source.organizeImports"], "triggerKind": 1 },
+                });
+                server.ask_for("textDocument/codeAction", params, ASK_TIMEOUT).map(|r| {
+                    let mut resolve = |action: &Value| server.ask_for("codeAction/resolve", action.clone(), RESOLVE_TIMEOUT).ok();
+                    let actions = actions_of(dir, &r, &mut resolve);
+                    let edits = actions.as_array().into_iter().flatten()
+                        .filter(|a| a["kind"].as_str().is_some_and(|k| k.starts_with("source.organizeImports")))
+                        .flat_map(|a| a["files"].as_array().cloned().unwrap_or_default())
+                        .find(|f| f["path"].as_str() == Some(file))
+                        .and_then(|f| f.get("edits").cloned())
+                        .unwrap_or_else(|| json!([]));
+                    json!({ "edits": edits })
+                })
+            }
+            // Inlay hints (types and parameter names shown in the text) for lines `line` to `extra`.
+            "inlayHints" => {
+                let end = extra.and_then(|e| e.parse::<u64>().ok()).unwrap_or(line + 200);
+                let params = json!({ "textDocument": document, "range": { "start": { "line": line, "character": 0 }, "end": { "line": end + 1, "character": 0 } } });
+                server.ask_for("textDocument/inlayHint", params, ASK_TIMEOUT).map(|r| json!({ "hints": hints_of(&r) }))
+            }
             "rename" => {
                 let Some(name) = extra.map(str::trim).filter(|n| !n.is_empty()) else { return json!({ "ok": false, "message": "a new name is needed" }) };
                 let mut params = at;
@@ -1103,6 +1159,20 @@ mod tests {
         let plan = plan_of("cmd/main.go", &tools).unwrap();
         assert_eq!((plan.name.as_str(), plan.language_id.as_str(), plan.programs[0].0.as_str(), plan.programs[0].1.clone()), ("My Go", "golang", "my-gopls", vec!["--stdio".to_owned()]));
         assert!(plan_of("notes.txt", &tools).is_none());
+    }
+
+    #[test]
+    fn inlay_hints_read_their_labels_and_padding() {
+        let got = hints_of(&json!([
+            { "position": { "line": 2, "character": 9 }, "label": ": number", "kind": 1 },
+            { "position": { "line": 3, "character": 4 }, "label": [{ "value": "total" }, { "value": ":" }], "kind": 2, "paddingRight": true },
+            { "position": { "line": 4 }, "label": "no place" },
+            { "position": { "line": 5, "character": 0 }, "label": "  " },
+        ]));
+        assert_eq!(got, json!([
+            { "line": 2, "character": 9, "label": ": number", "kind": 1 },
+            { "line": 3, "character": 4, "label": "total: ", "kind": 2 },
+        ]));
     }
 
     #[test]

@@ -431,7 +431,8 @@ A code editor for projects in your workspace.
   definition, Ctrl+F12 to its implementation (a list when there are several), the editor's menu to its type's
   definition, Shift+F12 lists every place it is used (narrow the list by file or text, Enter goes there), Shift+Alt+H
   lists what calls the function, Ctrl+T goes to a function, class or type in any file of the project, F2 renames
-  it everywhere, and Shift+Alt+F formats (**Format on save** is a switch in the status line). Ctrl+. (or **Quick fix…**
+  it everywhere, Shift+Alt+F formats (**Format on save** is a switch in the status line) and Shift+Alt+O organizes
+  the file's imports (**Organize imports on save** is in the editor's menu). Ctrl+. (or **Quick fix…**
   on a problem's hover) lists the server's fixes for the cursor's place, such as adding a missing import; one is a
   single step to undo. Right-click in the editor for all of these and cut, copy, paste and comment. A server that is
   missing or would not start says so in the status line, with Retry.
@@ -448,6 +449,11 @@ A code editor for projects in your workspace.
   the project (`npm i -D prettier`) for JavaScript, TypeScript, CSS, HTML, JSON, Markdown and YAML, and Ruff or Black
   (in the project's `.venv` or on your path) for Python. It works without a language server. Otherwise the language
   server formats.
+- **Reference counts**: with a language server, the end of each function, class or type's line says how many places
+  use it; a click lists them (Shift+F12). **Reference counts** in the editor's menu turns them off.
+- **Inlay hints**: with a language server that gives them (TypeScript, Rust, Go and others), types and parameter names
+  show faintly in the line; **Inlay hints** in the editor's menu turns them off.
+- **Bracket colours**: brackets in code take one of three colours by how deep they are, so a pair shares a colour.
 - **Blame**: in a project that is a git repository, the end of the cursor's line says who last changed it, when and
   why (the commit's subject), or that it is not committed yet; **Blame** in the status line turns it off. A click on it,
   or **File history** in the editor's menu, opens History on the open file (its commits, followed across renames) with

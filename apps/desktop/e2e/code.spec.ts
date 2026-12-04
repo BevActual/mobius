@@ -582,8 +582,13 @@ test('a language server on the computer brings problems, completions, hover, go 
     const box = (await shell().locator('.ed-line').nth(line).boundingBox())!;
     const cw = await shell().locator('.ed-measure').evaluate((el) => el.getBoundingClientRect().width / 20);
     const col = text.split('\n')[line]!.indexOf(word) + 1;
-    return { x: box.x + 8 + col * cw, y: box.y + box.height / 2 };
+    // Inlay hints before the word take room of their own.
+    let x = box.x + 8 + col * cw;
+    for (const h of await shell().locator('.ed-line').nth(line).locator('.ed-hint').evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).map((r) => ({ left: r.left, width: r.width })))) if (h.left <= x) x += h.width;
+    return { x, y: box.y + box.height / 2 };
   };
+  // The line's type hint (after `each`) is back once the server has answered for the text as it is now.
+  await expect(shell().locator('.ed-line').nth(3).locator('.ed-hint')).toHaveCount(1);
   const cents = await at(3, 'cents');
   await shell().mouse.move(cents.x, cents.y);
   await expect(shell().locator('.ed-hover')).toContainText('const cents: number');
@@ -1603,4 +1608,83 @@ test('Ctrl+` opens the terminal in the project, output shows as it comes and sto
   // Ctrl+` hides it again.
   await shell().keyboard.press('Control+`');
   await expect(panel).toHaveCount(0);
+});
+
+test('Shift+Alt+O organizes imports, and Organize imports on save does it as the file is saved', async () => {
+  const bin = path.join(project, 'node_modules', '.bin');
+  fs.mkdirSync(bin, { recursive: true });
+  const fake = path.resolve(import.meta.dirname, 'fixtures', 'fake-language-server.js');
+  fs.writeFileSync(path.join(bin, 'typescript-language-server'), `#!/bin/sh\nexec "${process.execPath}" "${fake}" "$@"\n`, { mode: 0o755 });
+  fs.writeFileSync(path.join(bin, 'typescript-language-server.cmd'), `@"${process.execPath}" "${fake}" %*\r\n`);
+  fs.writeFileSync(path.join(project, 'src', 'budget.js'), `import { b } from './b'\nimport { a } from './a'\n${BUDGET}`);
+  await start();
+  const editor = shell().getByRole('textbox', { name: 'Contents of src/budget.js' });
+  await expect(shell().locator('footer.code-status').getByRole('button', { name: 'Format on save' })).toBeVisible({ timeout: 15_000 });
+  await editor.focus();
+  await shell().keyboard.press('Shift+Alt+O');
+  await expect(editor).toHaveValue(`import { a } from './a'\nimport { b } from './b'\n${BUDGET}`);
+  // On save, from the editor's menu.
+  await shell().keyboard.press('Control+Home');
+  await shell().keyboard.type("import { c } from './c'\n");
+  const box = (await shell().locator('.ed-content').boundingBox())!;
+  await shell().mouse.click(box.x + 120, box.y + 10, { button: 'right' });
+  await shell().getByRole('menu', { name: 'Editor' }).getByRole('menuitemcheckbox', { name: 'Organize imports on save' }).click();
+  await editor.focus();
+  await shell().keyboard.press('Control+s');
+  await expect.poll(budget).toBe(`import { a } from './a'\nimport { b } from './b'\nimport { c } from './c'\n${BUDGET}`);
+});
+
+test('reference counts show at the end of each definition, and one lists the places that use it', async () => {
+  const bin = path.join(project, 'node_modules', '.bin');
+  fs.mkdirSync(bin, { recursive: true });
+  const fake = path.resolve(import.meta.dirname, 'fixtures', 'fake-language-server.js');
+  fs.writeFileSync(path.join(bin, 'typescript-language-server'), `#!/bin/sh\nexec "${process.execPath}" "${fake}" "$@"\n`, { mode: 0o755 });
+  fs.writeFileSync(path.join(bin, 'typescript-language-server.cmd'), `@"${process.execPath}" "${fake}" %*\r\n`);
+  await start();
+  const editor = shell().getByRole('textbox', { name: 'Contents of src/budget.js' });
+  await expect(shell().locator('footer.code-status').getByRole('button', { name: 'Format on save' })).toBeVisible({ timeout: 15_000 });
+  const lens = shell().locator('.ed-lens');
+  await expect(lens).toHaveText(['No references']);
+  // Used twice, the count follows once typing rests.
+  await editor.focus();
+  await shell().keyboard.press('Control+End');
+  await shell().keyboard.type('splitTotal(10, 2)\nsplitTotal(20, 4)\n');
+  await expect(lens).toHaveText(['2 references']);
+  await lens.click();
+  await expect(shell().getByRole('dialog', { name: 'References to splitTotal' }).getByRole('option')).toHaveCount(3);
+  await shell().keyboard.press('Escape');
+  // Turned off from the editor's menu.
+  const box = (await shell().locator('.ed-content').boundingBox())!;
+  await shell().mouse.click(box.x + 120, box.y + 10, { button: 'right' });
+  await shell().getByRole('menu', { name: 'Editor' }).getByRole('menuitemcheckbox', { name: 'Reference counts' }).click();
+  await expect(lens).toHaveCount(0);
+});
+
+test('inlay hints show types and parameter names in the line, and clicks and the caret keep to the text around them', async () => {
+  const bin = path.join(project, 'node_modules', '.bin');
+  fs.mkdirSync(bin, { recursive: true });
+  const fake = path.resolve(import.meta.dirname, 'fixtures', 'fake-language-server.js');
+  fs.writeFileSync(path.join(bin, 'typescript-language-server'), `#!/bin/sh\nexec "${process.execPath}" "${fake}" "$@"\n`, { mode: 0o755 });
+  fs.writeFileSync(path.join(bin, 'typescript-language-server.cmd'), `@"${process.execPath}" "${fake}" %*\r\n`);
+  await start();
+  const editor = shell().getByRole('textbox', { name: 'Contents of src/budget.js' });
+  await expect(shell().locator('footer.code-status').getByRole('button', { name: 'Format on save' })).toBeVisible({ timeout: 15_000 });
+  const hints = shell().locator('.ed-hint');
+  await expect(hints).toHaveText([': number', ': number']);
+  // A click just inside the M of `Math` (three cells past the hint after `cents`) puts the caret before it.
+  const hint = (await hints.first().boundingBox())!;
+  const cell = hint.width / ': number'.length;
+  await shell().mouse.click(hint.x + hint.width + 3 * cell + cell * 0.25, hint.y + hint.height / 2);
+  await expect(shell().getByText('Ln 3, Col 17')).toBeVisible();
+  // A parameter's name before the argument of a call typed below.
+  await editor.focus();
+  await shell().keyboard.press('Control+End');
+  await shell().keyboard.type('splitTotal(10, 2)');
+  await expect(hints).toHaveText([': number', ': number', 'total:']);
+  await expect(editor).toHaveValue(`${BUDGET}splitTotal(10, 2)`);
+  // Off from the editor's menu.
+  const box = (await shell().locator('.ed-content').boundingBox())!;
+  await shell().mouse.click(box.x + 120, box.y + 10, { button: 'right' });
+  await shell().getByRole('menu', { name: 'Editor' }).getByRole('menuitemcheckbox', { name: 'Inlay hints' }).click();
+  await expect(hints).toHaveCount(0);
 });

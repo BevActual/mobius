@@ -366,7 +366,7 @@ export interface CodePlace { path: string; line: number; character: number }
 export type CodeSuggestion = { ok: true; text: string } | { ok: false; reason: 'no-model' | 'no-fill' | 'failed'; message: string };
 /** A file's blame: each line's commit (short id, "" for a line not committed yet) and each commit's author, time (seconds) and subject. */
 export type CodeBlame = { ok: true; lines: string[]; commits: Record<string, { author: string; when: number; subject: string }> };
-export type CodeAsk = 'complete' | 'hover' | 'signature' | 'highlights' | 'definition' | 'typeDefinition' | 'implementation' | 'references' | 'callers' | 'symbols' | 'actions' | 'rename' | 'format';
+export type CodeAsk = 'complete' | 'hover' | 'signature' | 'highlights' | 'definition' | 'typeDefinition' | 'implementation' | 'references' | 'callers' | 'symbols' | 'actions' | 'rename' | 'format' | 'organize' | 'inlayHints';
 /** A symbol found in the project (Go to symbol in project): its name, kind, what it is inside, and its place. */
 export type CodeSymbol = CodePlace & { name: string; kind: string; container: string };
 /** Which language server answers for a file: none for its language, or one that is not on this computer. */
@@ -376,7 +376,9 @@ export type CodeLanguage = ({ ok: true; server: string } | { ok: false; none: tr
 export interface CodeAction { title: string; kind: string; preferred: boolean; files: { path: string; edits: CodeTextEdit[] }[] }
 /** A call's signature: its label, each parameter as [start, end) in it, the current parameter, and their words. */
 export interface CodeSignature { label: string; params: [number, number][]; parameter: number | null; doc: string; parameterDoc: string }
-export type CodeAnswer = { ok: true; items?: CodeCompletion[]; symbols?: CodeSymbol[]; /** The call the caret is in: its signatures and which one is current; `more` past those listed. */ signatures?: CodeSignature[]; active?: number; more?: number; /** A symbol's uses in the file: [line, character, end line, end character, kind (1 text, 2 read, 3 write)]. */ ranges?: [number, number, number, number, number][]; text?: string; /** Places; for references, each with its line's text. */ places?: (CodePlace & { text?: string })[]; actions?: CodeAction[]; files?: { path: string; edits: CodeTextEdit[] }[]; edits?: CodeTextEdit[]; /** The project's formatter that made `edits`, when one did. */ by?: string } | { ok: false; message?: string; missing?: true; none?: true };
+/** An inlay hint: text shown in the line before a place (lines and UTF-16 columns from 0); kind 1 a type, 2 a parameter's name. */
+export interface CodeInlayHint { line: number; character: number; label: string; kind: number }
+export type CodeAnswer = { ok: true; hints?: CodeInlayHint[]; items?: CodeCompletion[]; symbols?: CodeSymbol[]; /** The call the caret is in: its signatures and which one is current; `more` past those listed. */ signatures?: CodeSignature[]; active?: number; more?: number; /** A symbol's uses in the file: [line, character, end line, end character, kind (1 text, 2 read, 3 write)]. */ ranges?: [number, number, number, number, number][]; text?: string; /** Places; for references, each with its line's text. */ places?: (CodePlace & { text?: string })[]; actions?: CodeAction[]; files?: { path: string; edits: CodeTextEdit[] }[]; edits?: CodeTextEdit[]; /** The project's formatter that made `edits`, when one did. */ by?: string } | { ok: false; message?: string; missing?: true; none?: true };
 export interface CodeTestsEvent { project: string; running: boolean; result?: CodeTestRun; command?: string; /** The command as run, when a Run button narrowed it to one test. */ ran?: string; by: 'person' | 'assistant' }
 export interface CellChange { row: number; col: number; text: string }
 /** An event the agent suggests, waiting for the person to Add or Decline. All-day `end` is the last day, included. */
