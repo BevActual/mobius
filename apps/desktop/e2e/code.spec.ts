@@ -1862,3 +1862,26 @@ test('Checkpoints: Mobius’s turns that changed the project are listed, and goi
   // Read again until it is there: Undo writes the files in turn.
   await expect.poll(() => { try { return fs.readFileSync(path.join(project, 'src', 'extra.js'), 'utf8'); } catch { return null; } }).toBe('export const extra = 1\n');
 });
+
+test('Local history: each save of a file is kept, what one differs by shows, and Restore puts it back in the editor', async () => {
+  await start();
+  const editor = shell().getByRole('textbox', { name: 'Contents of src/budget.js' });
+  await editor.focus();
+  await shell().keyboard.press('Control+End');
+  await shell().keyboard.type('export const people = 7\n');
+  await shell().keyboard.press('Control+s');
+  await expect.poll(budget).toBe(`${BUDGET}export const people = 7\n`);
+  await shell().keyboard.type('export const total = 5420\n');
+  await shell().keyboard.press('Control+s');
+  await expect.poll(budget).toContain('total = 5420');
+  await shell().getByRole('menubar', { name: 'Menus' }).getByRole('menuitem', { name: 'View', exact: true }).click();
+  await shell().getByRole('menuitemcheckbox', { name: 'Local history' }).click();
+  const saved = shell().getByRole('list', { name: 'Saved versions' });
+  // The file as it was before its first save here, and each save.
+  await expect(saved.getByRole('listitem')).toHaveCount(3);
+  const oldest = saved.getByRole('listitem').last();
+  await oldest.getByRole('button').first().click();
+  await expect(oldest.getByLabel('Differences from now')).toContainText('export const people = 7');
+  await oldest.getByRole('button', { name: 'Restore' }).click();
+  await expect(editor).toHaveValue(BUDGET);
+});

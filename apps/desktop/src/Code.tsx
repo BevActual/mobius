@@ -31,6 +31,7 @@ import './code.css';
 import { CodeText, type BarMode } from './CodeText';
 import { NotebookView } from './Notebook';
 import { CheckpointsPanel } from './CodeCheckpoints';
+import { LocalHistoryPanel } from './CodeLocalHistory';
 import { afterPaint } from './ui/frame';
 
 /** Projects, and the open project's files as a tree, with the ones the agent changed in its last turn marked. */
@@ -1035,6 +1036,7 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
   const [showDebug, setShowDebug] = useState(0);
   const [showDebugConsole, setShowDebugConsole] = useState(0);
   const [showTools, setShowTools] = useState(0);
+  const [showLocalHistory, setShowLocalHistory] = useState(0);
   const startDebug = (path: string) => { setShowDebug((n) => n + 1); setShowDebugConsole((n) => n + 1); void debug.start(path); };
   // Where the program stopped comes into view.
   useEffect(() => {
@@ -1132,9 +1134,10 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
   const toolsPanel: PanelSpec | null = window.mobius.code?.tools ? { id: 'tools', name: 'Language tools', dock: 'right', shown: false, reveal: showTools, render: () => <ToolsPanel project={code.project} openPath={code.open?.path} onChanged={() => void lsp.retry()} /> } : null;
   // Checkpoints (right, hidden until asked for): Mobius's turns that changed this project, to go back to before one.
   const checkpointsPanel: PanelSpec | null = window.mobius.changes ? { id: 'checkpoints', name: 'Checkpoints', dock: 'right', shown: false, render: () => <CheckpointsPanel code={code} version={`${review?.conversation ?? ''}:${String(review?.settled ?? '')}:${code.entries.length}`} /> } : null;
+  const localHistoryPanel: PanelSpec | null = window.mobius.code?.localHistory ? { id: 'local-history', name: 'Local history', dock: 'right', shown: false, reveal: showLocalHistory, render: () => <LocalHistoryPanel code={code} /> } : null;
   const outlinePanel: PanelSpec | null = code.open ? { id: 'outline', name: 'Outline', dock: 'right', shown: false, render: () => <OutlinePanel text={code.draft} lang={lang} onGo={(line) => jump.current?.(line)} /> } : null;
   return (
-    <PanelLayout app="code" panels={[...listPanels, ...(searchPanel ? [searchPanel] : []), ...(debugPanel ? [debugPanel] : []), ...(outlinePanel ? [outlinePanel] : []), ...(toolsPanel ? [toolsPanel] : []), ...(checkpointsPanel ? [checkpointsPanel] : []), ...bottomPanels]}>
+    <PanelLayout app="code" panels={[...listPanels, ...(searchPanel ? [searchPanel] : []), ...(debugPanel ? [debugPanel] : []), ...(outlinePanel ? [outlinePanel] : []), ...(toolsPanel ? [toolsPanel] : []), ...(checkpointsPanel ? [checkpointsPanel] : []), ...(localHistoryPanel ? [localHistoryPanel] : []), ...bottomPanels]}>
     <section className="code-page" aria-label="Code">
       <div className="code-main" data-split={side.state ? '' : undefined}>
        <div className="code-pane code-pane-main">
@@ -1192,7 +1195,7 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
             ) : compare && base !== undefined ? (
               <Compare before={base} after={code.draft} lang={lang} onPutBack={(t) => void code.save(t)} onEdit={() => setCompare(false)} />
             ) : (
-              <CodeText code={code} lang={lang} bar={bar} setBar={setBar} jump={jump} lsp={lsp} canEdit={!!onAsk && !!code.project} {...(code.git.repo && code.open ? { onHistory: (commit?: string) => fileHistory(code.open!.path, commit) } : {})} onShowProblems={() => setShowProblems((n) => n + 1)} onShowTools={() => setShowTools((n) => n + 1)} runner={runnerFor(code)} debug={debugFor(code.open.path)} coverage={cover.shown ? cover.coverage?.files.get(code.open.path) ?? null : null} {...(fixIn(code) ? { onFix: fixIn(code)! } : {})} {...(base !== undefined ? { base } : {})} />
+              <CodeText code={code} lang={lang} bar={bar} setBar={setBar} jump={jump} lsp={lsp} canEdit={!!onAsk && !!code.project} {...(code.git.repo && code.open ? { onHistory: (commit?: string) => fileHistory(code.open!.path, commit) } : {})} onLocalHistory={() => setShowLocalHistory((n) => n + 1)} onShowProblems={() => setShowProblems((n) => n + 1)} onShowTools={() => setShowTools((n) => n + 1)} runner={runnerFor(code)} debug={debugFor(code.open.path)} coverage={cover.shown ? cover.coverage?.files.get(code.open.path) ?? null : null} {...(fixIn(code) ? { onFix: fixIn(code)! } : {})} {...(base !== undefined ? { base } : {})} />
             )}
           </>
         ) : (

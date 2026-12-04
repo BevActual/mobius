@@ -475,6 +475,9 @@ A code editor for projects in your workspace.
   newest first, with the files it changed. **Go back to before this** puts every file that turn or a later one changed
   back as it was before it, in one step, and **Undo** brings them back. Changes Mobius makes, keeps or puts back in a
   remote folder are written to its remote as well.
+- **Local history** (View menu, or the editor's menu): each saved version of the open file, kept on this computer for
+  30 days (the last 50), along with how it was before its first save here. Picking one shows what differs from now;
+  **Restore** puts it in the editor, to save or not. It works without git.
 - **Blame**: in a project that is a git repository, the end of the cursor's line says who last changed it, when and
   why (the commit's subject), or that it is not committed yet; **Blame** in the status line turns it off. A click on it,
   or **File history** in the editor's menu, opens History on the open file (its commits, followed across renames) with

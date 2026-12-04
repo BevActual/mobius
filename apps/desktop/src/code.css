@@ -651,3 +651,9 @@ code.code-tool-missing { font-family: var(--font-mono); }
 .code-cp-paths button { display: block; width: 100%; padding: 2px var(--sp-2); border: 0; border-radius: 4px; background: none; color: var(--ink); font: inherit; font-family: var(--font-mono); font-size: var(--fs-xs); text-align: left; cursor: pointer; }
 .code-cp-paths button:hover { background: var(--soft); }
 .code-cp-row .code-confirm { margin-top: var(--sp-2); }
+
+/* Local history: the open file's saved versions, and what one differs by from now. */
+.code-lh-pick { flex: 1; min-width: 0; padding: 0; border: 0; background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.code-lh-pick:hover { text-decoration: underline; text-underline-offset: 3px; }
+.code-page .code-lh-diff { margin: var(--sp-2) 0 0; max-height: 240px; overflow: auto; font-family: var(--font-mono); font-size: var(--fs-xs); background: var(--code-bg); border-radius: var(--radius-control); }
+.code-page .code-lh-diff .code-line { grid-template-columns: 16px 1fr; }

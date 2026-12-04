@@ -556,6 +556,8 @@ export function createTauriBridge(): MobiusBridge {
       replace: (project, query, replacement, files) => call('code', 'replace', [project, query, replacement, files ?? null], () => ({ ok: false as const, message: 'Code is not available.' })),
       notebookRun: (project, path, code) => call('code', 'notebookRun', [project, path, code], () => ({ ok: false as const, message: 'Code is not available.' })),
       notebookStop: (project, path) => call('code', 'notebookStop', [project, path], () => null),
+      localHistory: (project, path) => call('code', 'localHistory', [project, path], () => ({ ok: false as const, message: 'Code is not available.' })),
+      localVersion: (project, path, when) => call('code', 'localVersion', [project, path, when], () => ({ ok: false as const, message: 'Code is not available.' })),
       remoteOpen: (name, kind, target, path) => call('code', 'remoteOpen', [name, kind, target, path], () => ({ ok: false as const, message: 'Code is not available.' })),
       remotePull: (project) => call('code', 'remotePull', [project], () => ({ ok: false as const, message: 'Code is not available.' })),
       remoteInfo: (project) => call('code', 'remoteInfo', [project], () => ({ remote: null })),

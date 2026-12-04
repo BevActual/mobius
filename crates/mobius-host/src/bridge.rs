@@ -4205,6 +4205,14 @@ impl Bridge {
         let text = |i: usize| args.get(i).and_then(Value::as_str);
         let code = &self.code;
         let need = || "a project and a file are needed".to_owned();
+        // Local history (code_history.rs): what a file held before its first save here is kept first.
+        let history = self.data_dir.join("code-history");
+        if let ("save", Some(p), Some(f)) = (method, text(0), text(1))
+            && let Ok(dir) = code.project_dir(p)
+            && mobius_workspace::checkpoints::is_inner_path(f)
+        {
+            crate::code_history::before_save(&history, p, f, &dir.join(f));
+        }
         let result = match method {
             "projects" => code.projects(),
             "createProject" => text(0).ok_or_else(|| "a name is needed".to_owned()).and_then(|n| code.create_project(n)),
@@ -4314,6 +4322,14 @@ impl Bridge {
                 _ => Err(need()),
             },
             // A notebook's cell, run in its own kernel (see code_notebook.rs); Stop ends the kernel and a cell running.
+            "localHistory" => match (text(0), text(1)) {
+                (Some(p), Some(f)) => code.project_dir(p).map(|_| crate::code_history::list(&history, p, f)),
+                _ => Err(need()),
+            },
+            "localVersion" => match (text(0), text(1), args.get(2).and_then(Value::as_u64)) {
+                (Some(p), Some(f), Some(when)) => code.project_dir(p).and_then(|_| crate::code_history::read(&history, p, f, when)),
+                _ => Err(need()),
+            },
             "notebookRun" => match (text(0), text(1), text(2)) {
                 (Some(p), Some(f), Some(c)) => code.project_dir(p).map(|dir| self.notebooks.run(&dir, &format!("{p}/{f}"), c)),
                 _ => Err(need()),
@@ -4483,6 +4499,11 @@ impl Bridge {
             },
             _ => return json!({ "ok": false, "message": "unknown" }),
         };
+        if let ("save", Ok(_), Some(p), Some(f)) = (method, &result, text(0), text(1))
+            && let Ok(dir) = code.project_dir(p)
+        {
+            crate::code_history::after_save(&history, p, f, &dir.join(f));
+        }
         // A remote project's files go to its remote as they are saved, made or removed here.
         let result = match (method, &result, text(0), text(1)) {
             ("save" | "createFile" | "removeFile", Ok(_), Some(p), Some(f)) => match code.project_dir(p).ok().and_then(|dir| crate::code_remote::find(&dir).map(|(r, root, _)| (r, root))) {

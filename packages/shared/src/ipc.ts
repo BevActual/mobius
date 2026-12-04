@@ -1381,6 +1381,10 @@ export interface MobiusBridge {
     notebookRun?(project: string, path: string, code: string): Promise<CodeCellResult | (NotesFailure & { stopped?: true })>;
     /** Stops the notebook's kernel (and a cell running); the next run starts a new one. */
     notebookStop?(project: string, path: string): Promise<unknown>;
+    /** Local history: each saved version of a file kept on this computer, newest first (`when` in ms). */
+    localHistory?(project: string, path: string): Promise<{ ok: true; versions: { when: number; size: number }[] } | NotesFailure>;
+    /** One kept version's text. */
+    localVersion?(project: string, path: string, when: number): Promise<{ ok: true; text: string } | NotesFailure>;
     /** Opens a folder on another machine (over SSH, or in WSL) as a project: copied here, its commands run there, saves written back. */
     remoteOpen?(name: string, kind: 'ssh' | 'wsl', target: string, path: string): Promise<{ ok: true; name: string; remote: string } | NotesFailure>;
     /** Copies a remote project's folder here again, over what is here. */
