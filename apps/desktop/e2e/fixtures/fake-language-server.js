@@ -72,7 +72,7 @@ function answer(message) {
   const text = params?.textDocument ? texts.get(params.textDocument.uri) ?? '' : '';
   const word = params?.position ? wordAt(text, params.position.line, params.position.character) : '';
   switch (method) {
-    case 'initialize': return send({ id, result: { capabilities: { textDocumentSync: 1, completionProvider: { triggerCharacters: ['.'] }, hoverProvider: true, definitionProvider: true, renameProvider: true, documentFormattingProvider: true, referencesProvider: true, documentHighlightProvider: true, typeDefinitionProvider: true, implementationProvider: true, workspaceSymbolProvider: true, callHierarchyProvider: true, signatureHelpProvider: { triggerCharacters: ['(', ','] }, codeActionProvider: { resolveProvider: true } } } });
+    case 'initialize': return send({ id, result: { capabilities: { textDocumentSync: 1, completionProvider: { triggerCharacters: ['.'] }, hoverProvider: true, definitionProvider: true, renameProvider: true, documentFormattingProvider: true, referencesProvider: true, documentHighlightProvider: true, typeDefinitionProvider: true, implementationProvider: true, workspaceSymbolProvider: true, callHierarchyProvider: true, signatureHelpProvider: { triggerCharacters: ['(', ','] }, codeActionProvider: { resolveProvider: true }, inlayHintProvider: true } } });
     case 'initialized': return;
     case 'textDocument/didOpen': texts.set(params.textDocument.uri, params.textDocument.text); return problems(params.textDocument.uri);
     case 'textDocument/didChange': texts.set(params.textDocument.uri, params.contentChanges.at(-1).text); return problems(params.textDocument.uri);
@@ -115,6 +115,13 @@ function answer(message) {
       { title: 'Mark as done', kind: 'quickfix', isPreferred: true, diagnostics: [d], edit: { changes: { [params.textDocument.uri]: [{ range: d.range, newText: 'DONE' }] } } },
     ]) });
     case 'codeAction/resolve': { const { uri, line } = params.data; return send({ id, result: { ...params, edit: { changes: { [uri]: [{ range: { start: { line, character: 0 }, end: { line: line + 1, character: 0 } }, newText: '' }] } } } }); }
+    case 'textDocument/inlayHint': return send({ id, result: text.split('\n').flatMap((row, line) => {
+      // A type after each `const name =`, and the first parameter's name in each call of splitTotal.
+      const hints = [];
+      for (const m of row.matchAll(/const (\w+) =/g)) hints.push({ position: { line, character: m.index + 6 + m[1].length }, label: ': number', kind: 1 });
+      for (const m of row.matchAll(/(?<!function )splitTotal\(/g)) hints.push({ position: { line, character: m.index + m[0].length }, label: [{ value: 'total' }, { value: ':' }], kind: 2, paddingRight: true });
+      return hints;
+    }) });
     case 'textDocument/rename': return send({ id, result: { changes: { [params.textDocument.uri]: places(text, word).map((range) => ({ range, newText: params.newName })) } } });
     case 'textDocument/formatting': return send({ id, result: text.split('\n').flatMap((row, line) => {
       const kept = row.trimEnd().length;

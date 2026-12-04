@@ -558,6 +558,7 @@ code.code-tool-missing { font-family: var(--font-mono); }
 /* Inline blame: who last changed the cursor's line, quiet at its end. */
 .code-page .ed-blame { position: absolute; z-index: 1; height: var(--code-line); padding: 0; border: 0; background: none; color: color-mix(in srgb, var(--muted) 80%, transparent); font: var(--fs-sm)/var(--code-line) var(--font); white-space: pre; cursor: pointer; max-width: 60ch; overflow: hidden; text-overflow: ellipsis; }
 .code-page .ed-blame:hover { color: var(--ink); }
+.code-page .ed-hint { display: inline-block; box-sizing: border-box; height: var(--code-line); padding: 2px 1px; vertical-align: top; background: color-mix(in srgb, var(--ink) 6%, transparent); background-clip: content-box; border-radius: 4px; color: color-mix(in srgb, var(--muted) 90%, transparent); font: var(--fs-xs)/calc(var(--code-line) - 4px) var(--font-mono); text-align: center; white-space: pre; overflow: hidden; user-select: none; pointer-events: none; }
 .code-page .ed-lens { position: absolute; z-index: 1; height: var(--code-line); padding: 0; border: 0; background: none; color: color-mix(in srgb, var(--muted) 80%, transparent); font: var(--fs-xs)/var(--code-line) var(--font); white-space: pre; cursor: pointer; }
 .code-page .ed-lens:hover:not([data-none]) { color: var(--accent, var(--ink)); text-decoration: underline; text-underline-offset: 2px; }
 .code-page .ed-lens[data-none] { cursor: default; }

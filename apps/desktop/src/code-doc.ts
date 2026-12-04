@@ -190,16 +190,23 @@ export function lineOf(starts: readonly number[], pos: number): number {
 export const lineEnd = (text: string, starts: readonly number[], line: number): number => (line + 1 < starts.length ? starts[line + 1]! - 1 : text.length);
 
 /** How far across the screen a place in a line is, in character widths, with tabs reaching the next stop. */
-export function visualCol(line: string, col: number, tab = 2): number {
+export function visualCol(line: string, col: number, tab = 2, hints?: readonly Cells[]): number {
   let v = 0;
   for (let i = 0; i < col && i < line.length; i += 1) v = line[i] === '\t' ? v + tab - (v % tab) : v + 1;
+  // Inlay hints before the place take their cells (one at the place itself is drawn after the cursor there).
+  if (hints) for (const h of hints) if (h.col < col) v += h.w;
   return v;
 }
 
+/** An inlay hint's room in a line: drawn before the character at `col`, `w` character cells wide. */
+export interface Cells { col: number; w: number }
+
 /** The place in a line nearest a distance across the screen, in character widths. */
-export function colAt(line: string, v: number, tab = 2): number {
+export function colAt(line: string, v: number, tab = 2, hints?: readonly Cells[]): number {
   let x = 0;
   for (let i = 0; i < line.length; i += 1) {
+    // A click on a hint is a click at its place.
+    for (const h of hints ?? []) if (h.col === i) { if (v < x + h.w) return i; x += h.w; }
     const w = line[i] === '\t' ? tab - (x % tab) : 1;
     if (v < x + w / 2) return i;
     x += w;
