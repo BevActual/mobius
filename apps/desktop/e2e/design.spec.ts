@@ -418,6 +418,31 @@ test('pages: a new page has frames of its own, a frame moves to it, and deleting
   expect((saved() as { pages?: unknown }).pages).toEqual([{ id: 'p1', name: 'Page 1' }]);
 });
 
+test('a frame is exported as an SVG with its text kept as text, and as a PDF; the whole page too', async () => {
+  await start();
+  const files = path.join(userData, 'workspace', 'designs', 'Trip app', 'Home files');
+  const frameMenu = async () => {
+    await canvas().getByLabel('Frame Home').locator('.design-frame-name').click({ button: 'right' });
+    return shell().getByRole('menu', { name: 'Home' });
+  };
+  await (await frameMenu()).getByRole('menuitem', { name: 'Export as SVG' }).click();
+  await expect.poll(() => fs.existsSync(path.join(files, 'Home.svg'))).toBe(true);
+  const svg = fs.readFileSync(path.join(files, 'Home.svg'), 'utf8');
+  expect(svg).toContain('<svg xmlns="http://www.w3.org/2000/svg" width="393" height="852"');
+  expect(svg).toContain('>Lisbon offsite</tspan>');
+  await expect(shell().getByText('Saved beside the design as Home.svg').first()).toBeVisible();
+  await (await frameMenu()).getByRole('menuitem', { name: 'Export as PDF' }).click();
+  await expect.poll(() => fs.existsSync(path.join(files, 'Home.pdf'))).toBe(true);
+  const pdf = fs.readFileSync(path.join(files, 'Home.pdf'));
+  expect(pdf.subarray(0, 8).toString('latin1')).toBe('%PDF-1.4');
+  expect(pdf.toString('latin1')).toContain('/MediaBox [0 0 294.75 639]');
+  // On the canvas, away from any frame: the page as a PDF.
+  const view = (await canvas().boundingBox())!;
+  await shell().mouse.click(view.x + 8, view.y + view.height - 8, { button: 'right' });
+  await shell().getByRole('menuitem', { name: 'Export page as PDF' }).click();
+  await expect.poll(() => fs.existsSync(path.join(files, 'Page 1.pdf'))).toBe(true);
+});
+
 test('a layer gets a border, and is dragged in the layer list to change what is in front', async () => {
   await start();
   await resizeWindow(mobius!.app, 1440, 900);
