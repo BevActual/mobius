@@ -1130,6 +1130,46 @@ test('Merge to HDR fuses the bracket taken together into a new photo that keeps 
   expect(tones.sky).toBeGreaterThan(tones.ground);
 });
 
+test('Merge to Panorama joins overlapping shots of a wide view into one wider photo', async () => {
+  // Three shots along one textured view, each overlapping the next by about half.
+  const hash = (x: number, y: number) => { let h = (x * 374761393 + y * 668265263) | 0; h = (h ^ (h >>> 13)) * 1274126177; return ((h ^ (h >>> 16)) >>> 0) / 4294967295; };
+  const view = (u: number, v: number) => hash(Math.floor(u / 9), Math.floor(v / 9)) * 0.8 + 0.1 * Math.sin(u / 40) + 0.1;
+  const shots = [0, 130, 260].map((ox) => greyPng(240, 160, (x, y) => view(x + ox, y)).toString('base64'));
+  const dir = album();
+  ['pier-1.png', 'pier-2.png', 'pier-3.png'].forEach((name, i) => fs.writeFileSync(path.join(dir, name), Buffer.from(shots[i]!, 'base64')));
+  await start();
+  await shell().keyboard.press('Escape');
+  const grid = shell().getByRole('list', { name: 'Photos in Lisbon' });
+  await expect(grid.getByRole('button', { name: /^pier-/ })).toHaveCount(3);
+  await grid.getByRole('button', { name: 'pier-1.png' }).focus();
+  await shell().getByRole('menubar', { name: 'Menus' }).getByRole('menuitem', { name: 'Photo', exact: true }).click();
+  await shell().getByRole('menuitem', { name: 'Merge to Panorama…' }).click();
+  const sheet = shell().getByRole('dialog', { name: 'Merge to Panorama' });
+  await expect(sheet).toBeVisible();
+  // With no times to go by, the photo and the two after it are the sweep.
+  await expect(sheet.getByRole('checkbox', { name: /^pier-\d\.png$/, checked: true })).toHaveCount(3);
+  await expect(sheet.getByText('3 shots')).toBeVisible();
+  await sheet.getByRole('radio', { name: 'Perspective' }).click();
+  await expect(sheet.getByRole('radio', { name: 'Perspective' })).toHaveAttribute('aria-checked', 'true');
+  await expect(sheet.getByRole('img', { name: 'The joined picture' })).toBeVisible({ timeout: 20_000 });
+  await sheet.getByRole('button', { name: 'Merge' }).click();
+  await expect(sheet).toHaveCount(0);
+  // The panorama is a new photo beside the shots; the shots are untouched.
+  const made = path.join(dir, 'pier-1 Panorama.png');
+  await expect.poll(() => fs.existsSync(made), { timeout: 20_000 }).toBe(true);
+  expect(fs.readFileSync(path.join(dir, 'pier-1.png')).toString('base64')).toBe(shots[0]);
+  const size = await shell().evaluate(async (data) => {
+    const img = new Image();
+    img.src = `data:image/png;base64,${data}`;
+    await img.decode();
+    return [img.width, img.height];
+  }, fs.readFileSync(made).toString('base64'));
+  // About 500 wide (240 + 130 + 130), cropped to the part every row covers.
+  expect(Math.abs(size[0]! - 500)).toBeLessThan(16);
+  expect(size[1]).toBeGreaterThan(140);
+  expect(size[1]).toBeLessThanOrEqual(166);
+});
+
 test('Edit in Paint opens the photo as a Paint picture, and Save back keeps it beside the photo', async () => {
   await start();
   await shell().getByRole('img', { name: 'The photo with edits' }).click();
