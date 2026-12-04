@@ -276,6 +276,37 @@ test('layers are grouped and picked as one, and a frame with auto layout places 
   await expect.poll(() => 'layout' in saved().frames[0]!).toBe(false);
 });
 
+test('a text layer takes a font, line height, letter spacing, case, and a text style made from it', async () => {
+  await start();
+  const tree = shell().getByRole('tree', { name: 'Frames and layers' });
+  await tree.getByRole('button', { name: 'Title', exact: true }).click();
+  await inspector().getByRole('combobox', { name: 'Font' }).selectOption('Georgia');
+  await expect.poll(() => (saved().frames[0]!.children[0] as { font?: string }).font).toBe('Georgia');
+  for (const [name, value] of [['Line height', '150'], ['Letter', '2']] as const) {
+    const field = inspector().getByRole('textbox', { name, exact: true });
+    await field.fill(value);
+    await field.press('Enter');
+  }
+  await inspector().getByRole('radio', { name: 'Uppercase' }).click();
+  await expect.poll(() => saved().frames[0]!.children[0]).toMatchObject({ font: 'Georgia', lineHeight: 1.5, letter: 2, case: 'upper' });
+  // The canvas draws it so.
+  const title = canvas().getByLabel('Text Title');
+  await expect(title).toHaveCSS('font-family', /Georgia/);
+  await expect(title).toHaveCSS('text-transform', 'uppercase');
+  await expect(title).toHaveCSS('letter-spacing', '2px');
+  // + beside Style makes a text style of it, which the layer then uses.
+  await inspector().getByRole('button', { name: 'New text style' }).click();
+  await expect.poll(() => (saved() as { textStyles?: unknown[] }).textStyles).toEqual([{ name: 'Text 1', font: 'Georgia', size: 32, weight: 700, lineHeight: 1.5, letter: 2 }]);
+  expect((saved().frames[0]!.children[0] as { textStyle?: string }).textStyle).toBe('Text 1');
+  await expect(inspector().getByRole('combobox', { name: 'Text style' })).toHaveValue('Text 1');
+  // A size of its own takes it off the style.
+  const size = inspector().getByRole('textbox', { name: 'Size', exact: true });
+  await size.fill('40');
+  await size.press('Enter');
+  await expect.poll(() => saved().frames[0]!.children[0]).toMatchObject({ size: 40, font: 'Georgia' });
+  expect(saved().frames[0]!.children[0]).not.toHaveProperty('textStyle');
+});
+
 test('a layer gets a border, and is dragged in the layer list to change what is in front', async () => {
   await start();
   await resizeWindow(mobius!.app, 1440, 900);
