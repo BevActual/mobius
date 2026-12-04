@@ -47,3 +47,25 @@ describe('SVG and PDF export', () => {
     offsets.forEach((o, i) => expect(text.slice(o, o + `${i + 1} 0 obj`.length)).toBe(`${i + 1} 0 obj`));
   });
 });
+
+describe('turned layers and boolean borders', () => {
+  it('resizes a turned layer along its own sides, keeping the opposite side in place', async () => {
+    const { turnedResize, unturn } = await import('./design-view');
+    expect(unturn(90, 10, 0).map((v) => Math.round(v) + 0)).toEqual([0, -10]);
+    // Turned a half turn, its east handle is on the left on screen: dragging it right takes that side in, the other stays.
+    const b = turnedResize({ x: 0, y: 0, w: 100, h: 50, rotate: 180 }, 'e', 10, 0, false);
+    expect([b.x, b.y, b.w, b.h].map((v) => v + 0)).toEqual([10, 0, 90, 50]);
+    expect(turnedResize({ x: 0, y: 0, w: 100, h: 50 }, 'e', 10, 0, false)).toEqual({ x: 0, y: 0, w: 110, h: 50 });
+  });
+
+  it('gives a boolean group a border only on its outline', () => {
+    const d = read({ version: 1, frames: [{ id: 'f1', w: 100, h: 100, groups: [{ id: 'g1', op: 'union' }], children: [
+      { id: 'a', type: 'rect', w: 50, h: 50, group: 'g1', stroke: '#ff0000', strokeWidth: 3 },
+      { id: 'b', type: 'ellipse', x: 25, y: 25, w: 50, h: 50, group: 'g1' },
+    ] }] });
+    const svg = frameSvg(d, d.frames[0]!, {}, () => 0);
+    expect(svg).toContain('<feMorphology in="SourceAlpha" operator="erode" radius="3"');
+    expect(svg).toContain('flood-color="#ff0000"');
+    expect(svg.match(/<g filter="url\(#b\d+\)">/g)).toHaveLength(1);
+  });
+});

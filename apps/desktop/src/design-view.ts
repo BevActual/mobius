@@ -121,3 +121,23 @@ export function zoomOnto(box: Box, w: number, h: number, margin = 40, most = 2):
   const zoom = Math.round(z * 100) / 100;
   return { zoom, pan: { x: Math.round((w - box.w * zoom) / 2 - box.x * zoom), y: Math.round((h - box.h * zoom) / 2 - box.y * zoom) } };
 }
+
+/**
+ * A resize of a layer that may be turned: the pointer's move is taken along the layer's own sides, and the box is
+ * placed so the side or corner opposite the handle stays where it is on the canvas.
+ */
+export function turnedResize(t: { x: number; y: number; w: number; h: number; rotate?: number }, handle: Handle, dx: number, dy: number, keep: boolean) {
+  if (!t.rotate) return resizeBox(t, handle, dx, dy, keep);
+  const a = (t.rotate * Math.PI) / 180, cos = Math.cos(a), sin = Math.sin(a);
+  const next = resizeBox(t, handle, dx * cos + dy * sin, -dx * sin + dy * cos, keep);
+  // The middle moved by c along the unturned sides; on the canvas it moves by c turned.
+  const cx = next.x + next.w / 2 - (t.x + t.w / 2), cy = next.y + next.h / 2 - (t.y + t.h / 2);
+  return { ...next, x: Math.round(next.x + cx * cos - cy * sin - cx), y: Math.round(next.y + cx * sin + cy * cos - cy) };
+}
+
+/** A move on the canvas taken along a turned layer's own sides. */
+export function unturn(rotate: number | undefined, dx: number, dy: number): [number, number] {
+  if (!rotate) return [dx, dy];
+  const a = (rotate * Math.PI) / 180, cos = Math.cos(a), sin = Math.sin(a);
+  return [dx * cos + dy * sin, -dx * sin + dy * cos];
+}

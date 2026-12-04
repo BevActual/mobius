@@ -13,7 +13,7 @@ import { onCommand } from './commands';
 import { useUndo } from './useUndo';
 import { ReviewActions, WhyThis } from './ReviewBar';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
-import { alignBoxes, around, boxFrom, boxesTouching, distributeBoxes, HANDLES, resizeBox, snapBox, zoomOnto, type AlignHow, type Guide, type Handle } from './design-view';
+import { turnedResize, unturn, alignBoxes, around, boxFrom, boxesTouching, distributeBoxes, HANDLES, resizeBox, snapBox, zoomOnto, type AlignHow, type Guide, type Handle } from './design-view';
 import { EXPORT_ALBUM, exportFrame, exportPdf, exportSvg, loadPictures, measurer } from './design-export';
 import { BOOL_NAME, BOOL_OPS, boundsOf, fitPath, movePathPoint, outlined, pathPoints, placedSegs, pointSegs, segsD, shapeSegs, type BoolOp, type PathPoint } from './design-path';
 
@@ -367,7 +367,7 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
           for (const f of d.frames) if (f.layout && f.children.some((c) => drag.ids.includes(c.id))) orderByPlace(f);
         });
       } else if (drag.kind === 'resize' && (drag.dx || drag.dy)) {
-        change((d) => { const a = findNode(d, drag.id); const t = a?.node ?? a?.frame; if (t) Object.assign(t, resizeBox(t, drag.handle, drag.dx, drag.dy, drag.keep)); });
+        change((d) => { const a = findNode(d, drag.id); const t = a?.node ?? a?.frame; if (t) Object.assign(t, turnedResize(t, drag.handle, drag.dx, drag.dy, drag.keep)); });
       } else if (drag.kind === 'draw') {
         draw(drag);
       } else if (drag.kind === 'point' && (drag.dx || drag.dy)) {
@@ -640,7 +640,16 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
   const movePoint = (d: Extract<Drag, { kind: 'point' }>) => change((doc2) => {
     const n = findNode(doc2, d.id)?.node;
     if (!n || n.type !== 'path' || !n.points) return;
-    Object.assign(n, fitPath(movePathPoint(placedPoints(n), d.i, d.part, d.dx, d.dy)));
+    const [dx, dy] = unturn(n.rotate, d.dx, d.dy);
+    const next = fitPath(movePathPoint(placedPoints(n), d.i, d.part, dx, dy));
+    // A turned path keeps its turn about its old middle: the new box is placed so nothing else moves on the canvas.
+    if (n.rotate) {
+      const a = (n.rotate * Math.PI) / 180, cos = Math.cos(a), sin = Math.sin(a);
+      const cx = next.x + next.w / 2 - (n.x + n.w / 2), cy = next.y + next.h / 2 - (n.y + n.h / 2);
+      next.x = Math.round((next.x + cx * cos - cy * sin - cx) * 100) / 100;
+      next.y = Math.round((next.y + cx * sin + cy * cos - cy) * 100) / 100;
+    }
+    Object.assign(n, next);
   });
   const spread = (axis: 'x' | 'y') => change((d) => {
     const nodes = pickedNodes(d);
@@ -720,7 +729,12 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
   /** Where a frame or layer is drawn right now, with any move or resize under way. */
   const live = (t: { id: string; x: number; y: number; w: number; h: number }) => {
     if (drag?.kind === 'move' && drag.ids.includes(t.id)) return { x: t.x + drag.dx, y: t.y + drag.dy, w: t.w, h: t.h };
-    if (drag?.kind === 'resize' && drag.id === t.id) return resizeBox(t, drag.handle, drag.dx, drag.dy, drag.keep);
+    if (drag?.kind === 'resize' && drag.id === t.id) return turnedResize(t, drag.handle, drag.dx, drag.dy, drag.keep);
+    // While a frame is resized, its layers follow their constraints as they will when it is let go.
+    if (drag?.kind === 'resize' && 'pin' in t && t.pin) {
+      const f = doc.frames.find((x) => x.id === drag.id);
+      if (f && !f.layout && f.children.some((c) => c.id === t.id)) return pinned(t as DesignNode, f, resizeBox(f, drag.handle, drag.dx, drag.dy, drag.keep));
+    }
     return { x: t.x, y: t.y, w: t.w, h: t.h };
   };
   const nodeStyle = (n: DesignNode): CSSProperties => {
@@ -783,7 +797,8 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
   };
   const handleBox = (t: { id: string; x: number; y: number; w: number; h: number }, inFrame: boolean) => {
     const q = live(t);
-    return inFrame ? { left: q.x, top: q.y, width: q.w, height: q.h } : { left: 0, top: 0, width: q.w, height: q.h };
+    const turn = inFrame && 'rotate' in t && typeof t.rotate === 'number' && t.rotate ? { transform: `rotate(${t.rotate}deg)` } : {};
+    return inFrame ? { left: q.x, top: q.y, width: q.w, height: q.h, ...turn } : { left: 0, top: 0, width: q.w, height: q.h };
   };
   const pickBox = drag?.kind === 'pick' && drag.moved ? boxFrom(drag.x0, drag.y0, drag.x1, drag.y1) : drag?.kind === 'draw' ? boxFrom(drag.x0, drag.y0, drag.x1, drag.y1) : null;
   const editingNode = editing ? findNode(doc, editing) : null;
@@ -1296,10 +1311,11 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
                   {selected.filter((id) => f.children.some((c) => c.id === id)).length > 1 && f.children.filter((c) => isPicked(c.id)).map((c) => <div key={c.id} className="design-handles" data-many style={handleBox(c, true)} />)}
                   {pointsOf && inThis && at?.node?.id === pointsOf && at.node.type === 'path' && (() => {
                     const n = at.node;
-                    const pts = drag?.kind === 'point' && drag.id === n.id ? movePathPoint(placedPoints(n), drag.i, drag.part, drag.dx, drag.dy) : placedPoints(n);
+                    const pts = drag?.kind === 'point' && drag.id === n.id ? movePathPoint(placedPoints(n), drag.i, drag.part, ...unturn(n.rotate, drag.dx, drag.dy)) : placedPoints(n);
                     const grab = (e: ReactPointerEvent, i: number, part: 0 | 1 | 2) => { if (e.button !== 0) return; e.stopPropagation(); setDrag({ kind: 'point', id: n.id, i, part, startX: e.clientX, startY: e.clientY, dx: 0, dy: 0 }); };
                     return (
                       <svg className="design-line design-points" role="group" aria-label="Path points" width={1} height={1} onPointerDown={(e) => e.stopPropagation()}>
+                        <g transform={n.rotate ? `rotate(${n.rotate} ${n.x + n.w / 2} ${n.y + n.h / 2})` : undefined}>
                         <path d={segsD(pointSegs(pts, !!n.closed))} strokeWidth={1 / zoom} />
                         {pts.map((q, i) => (
                           <g key={i}>
@@ -1311,6 +1327,7 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
                             <rect aria-label={`Point ${i + 1}`} x={q[0] - 4 / zoom} y={q[1] - 4 / zoom} width={8 / zoom} height={8 / zoom} strokeWidth={1 / zoom} onPointerDown={(e) => grab(e, i, 0)} />
                           </g>
                         ))}
+                        </g>
                       </svg>
                     );
                   })()}
@@ -1410,6 +1427,21 @@ function SvgGradient({ id, g, box, doc }: { id: string; g: Gradient; box: { x: n
   );
 }
 
+/**
+ * A border inside a boolean group's edge: its shape worn away by the border's width, and what was worn away drawn in
+ * the border's colour, so only the outline the group makes has one (not the edges of its layers inside it).
+ */
+function BorderFilter({ id, width, color, w, h }: { id: string; width: number; color: string; w: number; h: number }) {
+  return (
+    <filter id={id} filterUnits="userSpaceOnUse" x={0} y={0} width={w} height={h}>
+      <feMorphology in="SourceAlpha" operator="erode" radius={width} result="inner" />
+      <feComposite in="SourceAlpha" in2="inner" operator="out" result="ring" />
+      <feFlood floodColor={color} />
+      <feComposite in2="ring" operator="in" />
+    </filter>
+  );
+}
+
 /** A path layer: filled when closed, and stroked along its line. */
 function PathArt({ node, doc }: { node: DesignNode; doc: DesignDoc }) {
   const id = `grad${useId().replace(/:/g, '')}`;
@@ -1433,6 +1465,7 @@ function BoolShape({ frame, group, op, doc }: { frame: DesignFrame; group: strin
   if (!base) return null;
   const ds = nodes.map((n) => segsD(placedSegs(n)));
   const box = boundsOf(nodes);
+  const edge = base.strokeWidth > 0 && base.stroke !== 'transparent';
   const fill = base.gradient ? `url(#g${id})` : resolveColor(base.fill, doc.styles);
   const [first, ...rest] = ds;
   let body: ReactNode;
@@ -1446,8 +1479,10 @@ function BoolShape({ frame, group, op, doc }: { frame: DesignFrame; group: strin
         {base.gradient && <SvgGradient id={`g${id}`} g={base.gradient} box={box} doc={doc} />}
         {op === 'subtract' && <mask id={`m${id}`} maskUnits="userSpaceOnUse" x={box.x - 1} y={box.y - 1} width={box.w + 2} height={box.h + 2}><path d={first} fill="white" />{rest.map((d, i) => <path key={i} d={d} fill="black" />)}</mask>}
         {op === 'intersect' && rest.map((d, i) => <clipPath key={i} id={`c${id}-${i}`}><path d={d} /></clipPath>)}
+        {edge && <BorderFilter id={`b${id}`} width={base.strokeWidth} color={resolveColor(base.stroke, doc.styles)} w={frame.w} h={frame.h} />}
       </defs>
       {body}
+      {edge && <g filter={`url(#b${id})`}>{body}</g>}
     </svg>
   );
 }
