@@ -83,6 +83,11 @@ Frames on a canvas, as in Sketch and Figma.
   link as a line to the frame. **Present** (the play button, Ctrl+Alt+Enter) plays the design from the picked frame:
   clicking a linked layer follows it, a click elsewhere shows where the links are, the arrow keys step through the
   page's frames, Backspace goes back, R starts again and Esc closes.
+- **Constraints** (a layer's inspector, in a frame without auto layout): Left, Right, Left and right (stretches),
+  Center or Scale, and the same up and down, say where the layer stays when its frame is resized.
+- **Variants**: **Add variant** on a component makes another version of it beside it (a hover or a dark one), in a
+  **Variant set** with properties (Variant, and more from **Add property**). A copy of any version switches between
+  them from its inspector, keeping its own text and colours on the layers of the same name.
 - **Assets** (from the **Panels** menu, on the left) shows the design's components, colour styles and text styles. Choose a
   component to place a copy in the first frame, or a colour style to put it on what is picked: a shape's or frame's
   fill, or text's colour.

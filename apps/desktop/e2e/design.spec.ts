@@ -467,6 +467,33 @@ test('a layer links to another frame, and Present plays it: the link goes there,
   expect(saved().frames.map((f) => f.name)).toEqual(['Home', 'Frame 2']);
 });
 
+test('constraints keep a layer to its frame’s edges when it is resized; a component gets a variant a copy switches to', async () => {
+  await start();
+  const tree = shell().getByRole('tree', { name: 'Frames and layers' });
+  await tree.getByRole('button', { name: 'Card', exact: true }).click();
+  await inspector().getByRole('combobox', { name: 'Horizontal constraint' }).selectOption('both');
+  await expect.poll(() => (saved().frames[0]!.children[1] as { pin?: unknown }).pin).toEqual({ x: 'both' });
+  await tree.getByRole('button', { name: 'Home', exact: true }).click();
+  const w = inspector().getByRole('textbox', { name: 'W', exact: true });
+  await w.fill('493');
+  await w.press('Enter');
+  await expect.poll(() => saved().frames[0]!.children[1]!.w).toBe(445);
+  expect(saved().frames[0]!.children[0]!.w).toBe(345);
+  // Card becomes a component; Add variant makes a second version, and the copy switches to it.
+  await tree.getByRole('button', { name: 'Card', exact: true }).click();
+  await inspector().getByRole('button', { name: 'Create component' }).click();
+  await inspector().getByRole('button', { name: 'Go to main' }).click();
+  await inspector().getByRole('button', { name: 'Add variant' }).click();
+  await expect.poll(() => saved().frames.filter((f) => (f as { variant?: unknown }).variant).map((f) => (f as { variant?: unknown }).variant)).toEqual([
+    { set: 'Card', props: { Variant: 'Default' } }, { set: 'Card', props: { Variant: 'Variant 2' } },
+  ]);
+  const second = saved().frames.find((f) => (f as { variant?: { props: Record<string, string> } }).variant?.props.Variant === 'Variant 2')!;
+  const copyId = () => saved().frames[0]!.children.find((c) => c.type === 'instance')!;
+  await tree.getByRole('treeitem').filter({ has: shell().getByRole('button', { name: 'Home', exact: true }) }).first().getByRole('button', { name: copyId().name, exact: true }).click();
+  await inspector().getByRole('combobox', { name: 'Variant', exact: true }).selectOption('Variant 2');
+  await expect.poll(() => (copyId() as { of?: string }).of).toBe(second.id);
+});
+
 test('a layer gets a border, and is dragged in the layer list to change what is in front', async () => {
   await start();
   await resizeWindow(mobius!.app, 1440, 900);

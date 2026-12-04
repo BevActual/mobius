@@ -44,6 +44,13 @@
  * rectangles, ellipses and paths as one shape, in the fill and effects of its back-most layer (subtract takes the
  * others away from that one).
  *
+ * Constraints: a layer's `"pin": { "x": "left" | "right" | "both" | "center" | "scale", "y": "top" | "bottom" | "both" |
+ * "center" | "scale" }` says what it keeps when its frame is resized (left and top when left out): its distance from
+ * an edge, from both (it stretches), its place in the middle, or its share of the frame.
+ *
+ * Variants: component frames with the same `"variant": { "set": "Button", "props": { "State": "Hover" } }` set are
+ * one component in different versions; a copy of one can switch to another by its properties.
+ *
  * Prototype: a layer with `"link": "<frame id>"` goes to that frame when clicked in Present, and `"link": "back"`
  * goes back to the frame before.
  *
@@ -70,7 +77,13 @@ export interface Type { font: string; size: number; weight: number; lineHeight: 
 /** Fonts every Mobius has (Inter and JetBrains Mono come with it) or nearly every computer does; any other name works where it is installed. */
 export const FONTS = ['Inter', 'JetBrains Mono', 'System UI', 'Arial', 'Helvetica', 'Georgia', 'Times New Roman', 'Verdana', 'Trebuchet MS', 'Courier New'] as const;
 export const DEFAULT_FONT = 'Inter';
-export interface DesignNode { id: string; type: NodeType; name: string; x: number; y: number; w: number; h: number; fill: string; radius: number; opacity: number; text: string; size: number; weight: number; color: string; align: Align; stroke: string; strokeWidth: number; hidden?: boolean; locked?: boolean; of?: string; overrides?: Record<string, Override>; src?: string; flip?: boolean; dash?: boolean; ends?: LineEnds; group?: string; font?: string; lineHeight?: number; letter?: number; decoration?: Decoration; case?: TextCase; textStyle?: string; rotate?: number; shadow?: Shadow; blur?: number; gradient?: Gradient; points?: PathPoint[]; closed?: boolean; link?: string }
+export interface DesignNode { id: string; type: NodeType; name: string; x: number; y: number; w: number; h: number; fill: string; radius: number; opacity: number; text: string; size: number; weight: number; color: string; align: Align; stroke: string; strokeWidth: number; hidden?: boolean; locked?: boolean; of?: string; overrides?: Record<string, Override>; src?: string; flip?: boolean; dash?: boolean; ends?: LineEnds; group?: string; font?: string; lineHeight?: number; letter?: number; decoration?: Decoration; case?: TextCase; textStyle?: string; rotate?: number; shadow?: Shadow; blur?: number; gradient?: Gradient; points?: PathPoint[]; closed?: boolean; link?: string; pin?: Pin }
+export type PinX = 'left' | 'right' | 'both' | 'center' | 'scale';
+export type PinY = 'top' | 'bottom' | 'both' | 'center' | 'scale';
+/** What a layer keeps when its frame is resized: see the top of this file. */
+export interface Pin { x?: PinX; y?: PinY }
+/** A component that is one version of a set: the set's name and its own values for the set's properties. */
+export interface Variant { set: string; props: Record<string, string> }
 export interface DesignGroup { id: string; name: string; op?: BoolOp }
 /** A drop shadow: offset, blur and spread in px, and its colour (most often see-through). */
 export interface Shadow { x: number; y: number; blur: number; spread: number; color: string }
@@ -79,7 +92,7 @@ export interface Gradient { angle: number; from: string; to: string }
 export type LayoutAlign = 'start' | 'center' | 'end';
 /** A frame's auto layout: see the top of this file. */
 export interface Layout { dir: 'row' | 'column'; gap: number; pad: number; align: LayoutAlign; hug?: boolean }
-export interface DesignFrame { id: string; name: string; x: number; y: number; w: number; h: number; fill: string; radius: number; stroke: string; strokeWidth: number; component?: boolean; groups?: DesignGroup[]; layout?: Layout; shadow?: Shadow; gradient?: Gradient; page?: string; children: DesignNode[] }
+export interface DesignFrame { id: string; name: string; x: number; y: number; w: number; h: number; fill: string; radius: number; stroke: string; strokeWidth: number; component?: boolean; groups?: DesignGroup[]; layout?: Layout; shadow?: Shadow; gradient?: Gradient; page?: string; variant?: Variant; children: DesignNode[] }
 export interface DesignPage { id: string; name: string }
 export interface DesignDoc { version: 1; styles: DesignStyle[]; textStyles?: TextStyle[]; pages?: DesignPage[]; frames: DesignFrame[] }
 
@@ -114,11 +127,28 @@ function readNode(v: unknown, i: number, taken: Set<string>): DesignNode {
     ...(type === 'line' ? { ...(o.flip === true ? { flip: true } : {}), ...(o.dash === true ? { dash: true } : {}), ...(o.ends === 'end' || o.ends === 'both' ? { ends: o.ends } : {}) } : {}),
     ...(typeof o.group === 'string' && o.group ? { group: o.group.slice(0, 40) } : {}),
     ...(typeof o.link === 'string' && o.link ? { link: o.link.slice(0, 40) } : {}),
+    ...readPin(o.pin),
     ...(type === 'text' ? readType(o) : {}),
     ...readEffects(o, type !== 'line' && type !== 'text' && type !== 'instance' && type !== 'image'),
     ...(typeof o.rotate === 'number' && Number.isFinite(o.rotate) && o.rotate % 360 !== 0 ? { rotate: num(((o.rotate % 360) + 540) % 360 - 180, 0, -180, 180) } : {}),
     ...(typeof o.blur === 'number' && o.blur > 0 ? { blur: num(o.blur, 0, 0, 500) } : {}),
   };
+}
+
+const PIN_X: readonly PinX[] = ['left', 'right', 'both', 'center', 'scale'];
+const PIN_Y: readonly PinY[] = ['top', 'bottom', 'both', 'center', 'scale'];
+function readPin(v: unknown): { pin?: Pin } {
+  const o = obj(v);
+  const x = PIN_X.includes(o.x as PinX) && o.x !== 'left' ? (o.x as PinX) : undefined;
+  const y = PIN_Y.includes(o.y as PinY) && o.y !== 'top' ? (o.y as PinY) : undefined;
+  return x || y ? { pin: { ...(x ? { x } : {}), ...(y ? { y } : {}) } } : {};
+}
+
+function readVariant(v: unknown): { variant?: Variant } {
+  const o = obj(v);
+  if (typeof o.set !== 'string' || !o.set.trim()) return {};
+  const props = Object.fromEntries(Object.entries(obj(o.props)).filter(([k, x]) => k.trim() && typeof x === 'string').slice(0, 20).map(([k, x]) => [k.slice(0, 40), (x as string).slice(0, 60)]));
+  return { variant: { set: o.set.trim().slice(0, 80), props } };
 }
 
 /** A path's points: two numbers (a corner) or six (with handles) each, kept to fractions near its box. */
@@ -229,6 +259,7 @@ export function parseDesign(text: string): { doc: DesignDoc } | { error: string 
       ...(fo.component === true ? { component: true } : {}),
       ...readEffects(fo, true),
       ...(typeof fo.page === 'string' && fo.page ? { page: fo.page.slice(0, 40) } : {}),
+      ...(fo.component === true ? readVariant(fo.variant) : {}),
       children: (Array.isArray(fo.children) ? fo.children : []).slice(0, 2000).map((n, j) => readNode(n, j, taken)),
     };
   });
@@ -263,13 +294,14 @@ export function writeDesign(doc: DesignDoc): string {
     if (n.locked) out.locked = true;
     if (n.group) out.group = n.group;
     if (n.link) out.link = n.link;
+    if (n.pin) out.pin = n.pin;
     if (n.rotate) out.rotate = n.rotate;
     if (n.shadow) out.shadow = n.shadow;
     if (n.blur) out.blur = n.blur;
     if (n.gradient) out.gradient = n.gradient;
     return out;
   };
-  const frames = doc.frames.map((f) => ({ id: f.id, ...(f.page ? { page: f.page } : {}), name: f.name, x: f.x, y: f.y, w: f.w, h: f.h, fill: f.fill, radius: f.radius, ...(f.strokeWidth > 0 && f.stroke !== 'transparent' ? { stroke: f.stroke, strokeWidth: f.strokeWidth } : {}), ...(f.component ? { component: true } : {}), ...(f.groups?.length ? { groups: f.groups } : {}), ...(f.layout ? { layout: f.layout } : {}), ...(f.shadow ? { shadow: f.shadow } : {}), ...(f.gradient ? { gradient: f.gradient } : {}), children: f.children.map(node) }));
+  const frames = doc.frames.map((f) => ({ id: f.id, ...(f.page ? { page: f.page } : {}), name: f.name, x: f.x, y: f.y, w: f.w, h: f.h, fill: f.fill, radius: f.radius, ...(f.strokeWidth > 0 && f.stroke !== 'transparent' ? { stroke: f.stroke, strokeWidth: f.strokeWidth } : {}), ...(f.component ? { component: true } : {}), ...(f.variant ? { variant: f.variant } : {}), ...(f.groups?.length ? { groups: f.groups } : {}), ...(f.layout ? { layout: f.layout } : {}), ...(f.shadow ? { shadow: f.shadow } : {}), ...(f.gradient ? { gradient: f.gradient } : {}), children: f.children.map(node) }));
   // One layer per line: readable, and a change shows as the lines of the layers it touched.
   const lines = ['{', '  "version": 1,', `  "styles": [${doc.styles.length ? `\n${doc.styles.map((s) => `    ${JSON.stringify(s)}`).join(',\n')}\n  ` : ''}],`, ...(doc.textStyles?.length ? [`  "textStyles": [\n${doc.textStyles.map((t) => `    ${JSON.stringify(t)}`).join(',\n')}\n  ],`] : []), ...(doc.pages?.length ? [`  "pages": ${JSON.stringify(doc.pages)},`] : []), '  "frames": ['];
   frames.forEach((f, i) => {
@@ -607,4 +639,82 @@ export function moveToPage(doc: DesignDoc, frameId: string, page: string): void 
   if (!f || !pagesOf(doc).some((p) => p.id === page)) return;
   f.page = page;
   tidyPages(doc);
+}
+
+/**
+ * A layer's place in a frame resized from `was` to `now`, as its constraints say: kept from the left or right edge,
+ * from both (stretched), in the middle, or scaled with the frame.
+ */
+export function pinned(n: Pick<DesignNode, 'x' | 'y' | 'w' | 'h' | 'pin'>, was: { w: number; h: number }, now: { w: number; h: number }): { x: number; y: number; w: number; h: number } {
+  const axis = (at: number, size: number, from: number, to: number, how: string | undefined): [number, number] => {
+    if (how === 'right' || how === 'bottom') return [at + to - from, size];
+    if (how === 'both') return [at, Math.max(1, size + to - from)];
+    if (how === 'center') return [at + (to - from) / 2, size];
+    if (how === 'scale') return [(at * to) / (from || 1), Math.max(1, (size * to) / (from || 1))];
+    return [at, size];
+  };
+  const [x, w] = axis(n.x, n.w, was.w, now.w, n.pin?.x);
+  const [y, h] = axis(n.y, n.h, was.h, now.h, n.pin?.y);
+  const r = (v: number) => Math.round(v * 100) / 100;
+  return { x: r(x), y: r(y), w: r(w), h: r(h) };
+}
+
+/** The other versions in a component's variant set, itself included, in the design's order. */
+export function variantsOf(doc: DesignDoc, main: DesignFrame): DesignFrame[] {
+  return main.variant ? doc.frames.filter((f) => f.component && f.variant?.set === main.variant!.set) : [main];
+}
+
+/** Each property of a variant set, with the values its versions give it. */
+export function variantProps(set: readonly DesignFrame[]): { name: string; values: string[] }[] {
+  const out = new Map<string, Set<string>>();
+  for (const f of set) for (const [k, v] of Object.entries(f.variant?.props ?? {})) (out.get(k) ?? out.set(k, new Set()).get(k)!).add(v);
+  return [...out].map(([name, values]) => ({ name, values: [...values] }));
+}
+
+/** The version of a set that has `prop` set to `value` and is otherwise most like `from`. */
+export function pickVariant(set: readonly DesignFrame[], from: DesignFrame, prop: string, value: string): DesignFrame | null {
+  const want = { ...(from.variant?.props ?? {}), [prop]: value };
+  const fits = set.filter((f) => f.variant?.props[prop] === value);
+  const score = (f: DesignFrame) => Object.entries(want).filter(([k, v]) => f.variant?.props[k] === v).length;
+  return fits.sort((a, b) => score(b) - score(a))[0] ?? null;
+}
+
+/**
+ * A new version of a component, to the right of its set: a copy of it with new ids, its own value for the set's first
+ * property. The first time, the component becomes a set named after it. Returns the new frame's id.
+ */
+export function addVariant(doc: DesignDoc, frameId: string): string | null {
+  const main = doc.frames.find((f) => f.id === frameId && f.component);
+  if (!main) return null;
+  if (!main.variant) main.variant = { set: main.name, props: { Variant: 'Default' } };
+  const set = variantsOf(doc, main);
+  const prop = Object.keys(main.variant.props)[0] ?? 'Variant';
+  const taken = new Set(set.map((f) => f.variant?.props[prop]));
+  let k = set.length + 1;
+  while (taken.has(`Variant ${k}`)) k++;
+  const copy = structuredClone(main);
+  copy.id = freshId(doc, 'f');
+  doc.frames.push(copy);
+  const ids = new Map<string, string>();
+  for (const c of copy.children) { const id = freshId(doc, 'n'); ids.set(c.id, id); c.id = id; }
+  for (const g of copy.groups ?? []) { const id = freshId(doc, 'g'); for (const c of copy.children) if (c.group === g.id) c.group = id; g.id = id; }
+  copy.variant = { set: main.variant.set, props: { ...main.variant.props, [prop]: `Variant ${k}` } };
+  copy.name = `${main.variant.set} / Variant ${k}`;
+  const right = Math.max(...set.map((f) => f.x + f.w));
+  copy.x = right + 40;
+  copy.y = main.y;
+  return copy.id;
+}
+
+/** A copy switched to another version of its set: its changes kept on the layers of the same name. */
+export function swapVariant(copy: DesignNode, from: DesignFrame, to: DesignFrame): void {
+  const byName = new Map(to.children.map((c) => [c.name, c.id]));
+  const overrides: Record<string, Override> = {};
+  for (const [id, o] of Object.entries(copy.overrides ?? {})) {
+    const name = from.children.find((c) => c.id === id)?.name;
+    const next = name !== undefined ? byName.get(name) : undefined;
+    if (next) overrides[next] = o;
+  }
+  copy.of = to.id;
+  copy.overrides = overrides;
 }
