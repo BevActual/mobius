@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { History, addCursorV, addNextMatch, colAt, copyLines, deleteBy, deleteLines, docOf, end, home, insertText, invertChanges, applyChanges, moveH, moveLines, moveV, normalize, selectLine, single, visualCol, wordStep, type DocState } from './code-doc';
+import { History, addCursorV, addNextMatch, colAt, copyLines, deleteBy, deleteLines, docOf, end, home, insertText, invertChanges, applyChanges, moveH, moveLines, moveV, normalize, selectLine, single, visualCol, wordStep, wordUses, type DocState } from './code-doc';
 
 const at = (text: string, ...heads: number[]): DocState => ({ text, sels: heads.map((h) => ({ anchor: h, head: h })), primary: heads.length - 1 });
 const heads = (s: DocState) => s.sels.map((x) => x.head);
@@ -154,5 +154,14 @@ describe('folding', () => {
     const { foldRegions, stickyScopes } = await import('./code-doc');
     expect(stickyScopes(2, foldRegions(src))).toEqual([0, 1]);
     expect(stickyScopes(7, foldRegions(src))).toEqual([]);
+  });
+
+  it('finds the uses of the word at the caret, whole words only', () => {
+    const text = 'const total = 1;\nlet totals = total + total2;\nreturn total;';
+    expect(wordUses(text, 8)).toEqual([[6, 11], [30, 35], [53, 58]]);
+    // A number, no word, or a word used once: nothing.
+    expect(wordUses(text, 14)).toEqual([]);
+    expect(wordUses(text, 5)).toEqual([]);
+    expect(wordUses(text, 21)).toEqual([]);
   });
 });

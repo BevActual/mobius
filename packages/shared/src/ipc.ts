@@ -362,7 +362,7 @@ export interface CodeCompletion { label: string; kind: string; detail?: string |
 export interface CodeTextEdit { line: number; character: number; endLine: number; endCharacter: number; text: string }
 export interface CodePlace { path: string; line: number; character: number }
 /** What the Code editor asks its language server about a place. */
-export type CodeAsk = 'complete' | 'hover' | 'signature' | 'definition' | 'references' | 'actions' | 'rename' | 'format';
+export type CodeAsk = 'complete' | 'hover' | 'signature' | 'highlights' | 'definition' | 'typeDefinition' | 'implementation' | 'references' | 'actions' | 'rename' | 'format';
 /** Which language server answers for a file: none for its language, or one that is not on this computer. */
 /** `formatter`: the project's own formatter for the file (Prettier, Ruff, Black), which formats it with or without a server. */
 export type CodeLanguage = ({ ok: true; server: string } | { ok: false; none: true } | { ok: false; missing: true; language: string; program: string | null } | { ok: false; failed: true; language: string; program: string; message: string } | NotesFailure) & { formatter?: string; /** Snippets from extensions are offered for this file. */ snippets?: boolean };
@@ -370,7 +370,7 @@ export type CodeLanguage = ({ ok: true; server: string } | { ok: false; none: tr
 export interface CodeAction { title: string; kind: string; preferred: boolean; files: { path: string; edits: CodeTextEdit[] }[] }
 /** A call's signature: its label, each parameter as [start, end) in it, the current parameter, and their words. */
 export interface CodeSignature { label: string; params: [number, number][]; parameter: number | null; doc: string; parameterDoc: string }
-export type CodeAnswer = { ok: true; items?: CodeCompletion[]; /** The call the caret is in: its signatures and which one is current; `more` past those listed. */ signatures?: CodeSignature[]; active?: number; more?: number; text?: string; /** Places; for references, each with its line's text. */ places?: (CodePlace & { text?: string })[]; actions?: CodeAction[]; files?: { path: string; edits: CodeTextEdit[] }[]; edits?: CodeTextEdit[]; /** The project's formatter that made `edits`, when one did. */ by?: string } | { ok: false; message?: string; missing?: true; none?: true };
+export type CodeAnswer = { ok: true; items?: CodeCompletion[]; /** The call the caret is in: its signatures and which one is current; `more` past those listed. */ signatures?: CodeSignature[]; active?: number; more?: number; /** A symbol's uses in the file: [line, character, end line, end character, kind (1 text, 2 read, 3 write)]. */ ranges?: [number, number, number, number, number][]; text?: string; /** Places; for references, each with its line's text. */ places?: (CodePlace & { text?: string })[]; actions?: CodeAction[]; files?: { path: string; edits: CodeTextEdit[] }[]; edits?: CodeTextEdit[]; /** The project's formatter that made `edits`, when one did. */ by?: string } | { ok: false; message?: string; missing?: true; none?: true };
 export interface CodeTestsEvent { project: string; running: boolean; result?: CodeTestRun; command?: string; /** The command as run, when a Run button narrowed it to one test. */ ran?: string; by: 'person' | 'assistant' }
 export interface CellChange { row: number; col: number; text: string }
 /** An event the agent suggests, waiting for the person to Add or Decline. All-day `end` is the last day, included. */

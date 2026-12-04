@@ -655,6 +655,63 @@ test('signature help shows the call being typed, its parameter in bold, and step
   await expect(editor).toHaveValue(`${BUDGET}\nshow(12, 2)`);
 });
 
+test('the uses of the symbol at the cursor are marked, and it goes to its type and implementations', async () => {
+  const bin = path.join(project, 'node_modules', '.bin');
+  fs.mkdirSync(bin, { recursive: true });
+  const fake = path.resolve(import.meta.dirname, 'fixtures', 'fake-language-server.js');
+  fs.writeFileSync(path.join(bin, 'typescript-language-server'), `#!/bin/sh\nexec "${process.execPath}" "${fake}" "$@"\n`, { mode: 0o755 });
+  fs.writeFileSync(path.join(bin, 'typescript-language-server.cmd'), `@"${process.execPath}" "${fake}" %*\r\n`);
+  await start();
+  const editor = shell().getByRole('textbox', { name: 'Contents of src/budget.js' });
+  await expect(editor).toHaveValue(BUDGET);
+  await expect(shell().locator('footer.code-status').getByRole('button', { name: 'Format on save' })).toBeVisible({ timeout: 15_000 });
+  const at = async (line: number, word: string) => {
+    const box = (await shell().locator('.ed-line').nth(line).boundingBox())!;
+    const cw = await shell().locator('.ed-measure').evaluate((el) => el.getBoundingClientRect().width / 20);
+    const col = BUDGET.split('\n')[line]!.indexOf(word) + 1;
+    return { x: box.x + 8 + col * cw, y: box.y + box.height / 2 };
+  };
+  // Resting on `cents` marks its three uses; where it is set is marked as a write.
+  const cents = await at(2, 'cents');
+  await shell().mouse.click(cents.x, cents.y);
+  const uses = shell().locator('.ed-use');
+  await expect(uses).toHaveCount(3);
+  await expect(shell().locator('.ed-use[data-write]')).toHaveCount(1);
+  // Typing clears them until the cursor rests again.
+  await shell().keyboard.press('End');
+  await expect(uses).toHaveCount(0);
+  // Go to type definition, from the editor's menu.
+  await shell().mouse.click(cents.x, cents.y, { button: 'right' });
+  await shell().getByRole('menuitem', { name: 'Go to type definition' }).click();
+  await expect(shell().getByText('Ln 4, Col 16')).toBeVisible();
+  // Ctrl+F12: more than one implementation is a list to pick from.
+  await shell().keyboard.press('Control+F12');
+  const list = shell().getByRole('dialog', { name: 'Implementations of cents' });
+  await expect(list).toContainText('2 places');
+  await shell().keyboard.press('Enter');
+  await expect(list).toHaveCount(0);
+  await expect(shell().getByText('Ln 3, Col 9')).toBeVisible();
+});
+
+test('without a language server, the word at the cursor is marked where else it appears', async () => {
+  await start();
+  const editor = shell().getByRole('textbox', { name: 'Contents of src/budget.js' });
+  await expect(editor).toHaveValue(BUDGET);
+  await editor.focus();
+  await shell().keyboard.press('Control+Home');
+  await shell().keyboard.press('ArrowDown');
+  await shell().keyboard.press('ArrowDown');
+  await shell().keyboard.press('Home');
+  for (let i = 0; i < 9; i++) await shell().keyboard.press('ArrowRight');
+  // On `cents`: the comment's word, the constant, and its use.
+  await expect(shell().locator('.ed-use')).toHaveCount(3);
+  await expect(shell().locator('.ed-use[data-write]')).toHaveCount(0);
+  // A word used once is not marked.
+  await shell().keyboard.press('End');
+  await shell().keyboard.press('ArrowLeft');
+  await expect(shell().locator('.ed-use')).toHaveCount(0);
+});
+
 test('the language server\'s quick fixes, find references, and the editor\'s right-click menu', async () => {
   const bin = path.join(project, 'node_modules', '.bin');
   fs.mkdirSync(bin, { recursive: true });

@@ -426,7 +426,9 @@ A code editor for projects in your workspace.
   Nothing is downloaded. Problems are underlined and listed in the **Problems** panel (F8 goes to the next), completions
   show as you type or with Ctrl+Space, typing a call shows its signature above the cursor with the parameter you are
   on in bold (the arrows step through its overloads, Esc hides it, Ctrl+Shift+Space brings it back), resting the
-  pointer on a word shows what it is, F12 or Ctrl+click goes to its
+  pointer on a word shows what it is, resting the cursor on a word marks its other uses in the file (where it is set
+  marked more strongly; without a server, the same word's other places), F12 or Ctrl+click goes to its
+  definition, Ctrl+F12 to its implementation (a list when there are several), the editor's menu to its type's
   definition, Shift+F12 lists every place it is used (narrow the list by file or text, Enter goes there), F2 renames
   it everywhere, and Shift+Alt+F formats (**Format on save** is a switch in the status line). Ctrl+. (or **Quick fix…**
   on a problem's hover) lists the server's fixes for the cursor's place, such as adding a missing import; one is a

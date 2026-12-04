@@ -4,7 +4,7 @@ import { grammarLines, useGrammar } from './code-grammar';
 import { changeMarks, codeOutline, colourLines, lineDiff, type ChangeMark, type Lang } from './code-view';
 import {
   History, addCursorV, addNextMatch, applyChanges, foldRegions, foldsHiding, mapPos, matchBracket, replaceSpans, stickyScopes, visibleRows, colAt, copyLines, cursor, deleteBy, deleteLines, docOf, editEach, end, home, insertText, lineEnd, lineOf, lineStarts,
-  moveH, moveLines, moveV, normalize, selFrom, selTo, selectAll, selectLine, single, visualCol, wordAt, type DocState, type Step,
+  moveH, moveLines, moveV, normalize, selFrom, selTo, selectAll, selectLine, single, visualCol, wordAt, wordUses, type DocState, type Step,
 } from './code-doc';
 import type { CodeAction, CodeCompletion, CodePlace, CodeProblem, CodeSignature } from '@mobius/shared';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
@@ -24,6 +24,8 @@ const NO_PROBLEMS: CodeProblem[] = [];
 /** How long the pointer rests on a word before what the language server says about it shows. */
 const HOVER_DELAY = 450;
 const COMPLETE_DELAY = 120;
+/** How long the caret rests before its word's uses are marked. */
+const USES_DELAY = 250;
 const wordStartBefore = (t: string, at: number): number => { let a = at; while (a > 0 && /[\p{L}\p{N}_$]/u.test(t[a - 1]!)) a -= 1; return a; };
 const KIND_MARK: Record<string, string> = { method: 'm', function: 'f', constructor: 'c', field: 'p', variable: 'v', class: 'C', interface: 'I', module: 'M', property: 'p', enum: 'E', keyword: 'k', snippet: 's', constant: 'K', struct: 'S', type: 'T', file: 'F', folder: 'F' };
 
@@ -170,7 +172,7 @@ function SymbolPicker({ text, lang, onGo, onClose }: { text: string; lang: Lang;
 type CodeReference = CodePlace & { text?: string };
 
 /** Find references (Shift+F12): every place the word is used, file by file, narrowed as you type; Enter goes there. */
-function ReferencesPicker({ word, places, here, onGo, onClose }: { word: string; places: readonly CodeReference[]; here: string; onGo: (place: CodePlace) => void; onClose: () => void }) {
+function ReferencesPicker({ word, places, here, onGo, onClose, kind = 'References' }: { word: string; places: readonly CodeReference[]; here: string; onGo: (place: CodePlace) => void; onClose: () => void; /** What the places are: References, or Implementations. */ kind?: string }) {
   const [query, setQuery] = useState('');
   const [lit, setLit] = useState(0);
   // The open file's uses first, then the others by name, each in line order.
@@ -183,7 +185,7 @@ function ReferencesPicker({ word, places, here, onGo, onClose }: { word: string;
   const choose = (i: number) => { const p = found[i]; onClose(); if (p) onGo(p); };
   return (
     <div className="code-quick-wrap" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="code-quick code-refs" role="dialog" aria-label={`References to ${word}`}>
+      <div className="code-quick code-refs" role="dialog" aria-label={`${kind} ${kind === 'References' ? 'to' : 'of'} ${word}`}>
         <div className="code-refs-head">
           <span className="code-refs-word">{word}</span>
           <span className="code-refs-count">{places.length === 1 ? '1 place' : `${places.length} places`}{files > 1 ? ` in ${files} files` : ''}</span>
@@ -298,7 +300,10 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
   const menuId = useRef(0);
   // Each menu is new, so one opened while the last is still fading out is not closed with it.
   const setMenu = (m: { x: number; y: number; label: string; items: ContextMenuItem[] } | null) => setMenuState(m ? { ...m, id: (menuId.current += 1) } : null);
-  const [refs, setRefs] = useState<{ word: string; places: CodeReference[] } | null>(null);
+  const [refs, setRefs] = useState<{ word: string; places: CodeReference[]; kind?: string } | null>(null);
+  // The uses of the symbol at the caret, marked as it rests (from the language server, or the word's own uses), for
+  // the text they were found in.
+  const [uses, setUses] = useState<{ text: string; ranges: [number, number, number][] } | null>(null);
   const hoverTimer = useRef<number | undefined>(undefined);
   const completeTimer = useRef<number | undefined>(undefined);
   const completeAsk = useRef(0);
@@ -409,6 +414,31 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
   const tokens = useMemo(() => (grammar ? grammarLines(grammar.grammar, lines.slice(0, last + 1)) : colourLines(lines.slice(0, last + 1), lang)), [lines, last, lang, grammar?.grammar]);
 
   const primary = state.sels[state.primary] ?? state.sels[0]!;
+  // As the caret rests in a word, its uses are asked for (the language server's, else the same word's).
+  const usesAsk = useRef(0);
+  const caretAt = state.sels.length === 1 && primary.anchor === primary.head ? primary.head : -1;
+  useEffect(() => {
+    usesAsk.current += 1;
+    if (caretAt < 0) { setUses(null); return undefined; }
+    const n = usesAsk.current;
+    const t = window.setTimeout(() => void (async () => {
+      const now = doc.current.text;
+      const [a, b] = wordAt(now, caretAt);
+      if (a === b) { setUses(null); return; }
+      if (smart && lsp) {
+        const st = lineStarts(now);
+        const l = lineOf(st, caretAt);
+        const answer = await lsp.ask('highlights', l, caretAt - st[l]!);
+        if (n !== usesAsk.current) return;
+        if (answer.ok && answer.ranges) {
+          setUses({ text: now, ranges: answer.ranges.map(([sl, sc, el, ec, kind]) => [offsetOf(st, now.length, sl, sc), offsetOf(st, now.length, el, ec), kind]) });
+          return;
+        }
+      }
+      setUses({ text: now, ranges: wordUses(now, caretAt).map(([x, y]) => [x, y, 1]) });
+    })(), USES_DELAY);
+    return () => window.clearTimeout(t);
+  }, [text, caretAt, smart]); // eslint-disable-line react-hooks/exhaustive-deps
   const caretLine = lineOf(starts, primary.head);
   const caretCol = primary.head - starts[caretLine]!;
   const xOf = (line: number, col: number) => PAD_LEFT + visualCol(lines[line] ?? '', col, TAB) * cw;
@@ -518,6 +548,8 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
     if (e.ctrlKey && !e.altKey && !e.shiftKey && (key === ' ' || e.code === 'Space')) { handled(); void askComplete(); return; }
     if (key === 'F12' && !mod && !e.altKey && !e.shiftKey) { handled(); void goDefinition(primary.head); return; }
     if (key === 'F12' && !mod && !e.altKey && e.shiftKey && smart) { handled(); void findReferences(primary.head); return; }
+    // Ctrl+F12 goes to the implementations, as in VS Code.
+    if (key === 'F12' && mod && !e.altKey && !e.shiftKey && smart) { handled(); void goImplementation(primary.head); return; }
     if (key === 'F2' && !mod && !e.altKey && !e.shiftKey) { handled(); startRename(); return; }
     if (key === 'F5' && e.altKey && !mod) { handled(); nextChange(e.shiftKey ? -1 : 1); return; }
     // F9 sets or clears a breakpoint on the caret's line, as in VS Code.
@@ -839,6 +871,30 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
     if (place.path.startsWith('/') || /^[A-Za-z]:[\\/]/.test(place.path)) { setNote(`Defined outside this project, in ${place.path.split(/[\\/]/).pop()}`); return; }
     void lsp.goTo(place);
   };
+  const goTypeDefinition = async (at: number) => {
+    if (!lsp || !smart) return;
+    const [line, character] = placeOf(at);
+    const answer = await lsp.ask('typeDefinition', line, character);
+    const place = answer.ok ? answer.places?.[0] : undefined;
+    if (!place) { setNote(answer.ok ? 'No type definition found' : answer.message ?? 'No type definition found'); return; }
+    if (place.path.startsWith('/') || /^[A-Za-z]:[\\/]/.test(place.path)) { setNote(`The type is outside this project, in ${place.path.split(/[\\/]/).pop()}`); return; }
+    void lsp.goTo(place);
+  };
+  /** One implementation goes straight there; more are listed as references are. */
+  const goImplementation = async (at: number) => {
+    if (!lsp || !smart) return;
+    const [a, b] = wordAt(doc.current.text, at);
+    const word = doc.current.text.slice(a, b);
+    const [line, character] = placeOf(at);
+    const answer = await lsp.ask('implementation', line, character);
+    if (!answer.ok) { setNote(answer.message ?? 'No implementations found'); return; }
+    const places = (answer.places ?? []).filter((p) => !(p.path.startsWith('/') || /^[A-Za-z]:[\\/]/.test(p.path)));
+    if (places.length === 0) { setNote(word ? `No implementations of ${word}` : 'No implementations found'); return; }
+    if (places.length === 1) { void lsp.goTo(places[0]!); return; }
+    const now = doc.current.text.split('\n');
+    setHover(null);
+    setRefs({ word: word || 'this', kind: 'Implementations', places: places.map((p) => (p.path === path ? { ...p, text: (now[p.line] ?? '').trim() } : p)) });
+  };
   /** Where a menu opened from the keys goes: just under the cursor. */
   const caretPoint = (): { x: number; y: number } => {
     const r = content.current?.getBoundingClientRect();
@@ -928,6 +984,8 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
       label: 'Editor',
       items: [
         { label: 'Go to definition', keys: 'F12', disabled: !smart, run: back(() => void goDefinition(head)) },
+        { label: 'Go to type definition', disabled: !smart, run: back(() => void goTypeDefinition(head)) },
+        { label: 'Go to implementation', keys: `${mod}F12`, disabled: !smart, run: back(() => void goImplementation(head)) },
         { label: 'Find references', keys: 'Shift+F12', disabled: !smart, run: back(() => void findReferences(head)) },
         { action: 'rename', label: 'Rename symbol', keys: 'F2', disabled: !smart, run: back(startRename) },
         { label: 'Quick fix…', keys: `${mod}.`, disabled: !smart && !(onFix && problem), run: back(() => void quickFix(point)) },
@@ -1083,6 +1141,13 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
     const hl = lineOf(starts, s.head);
     if (hl >= first && hl <= last && shown(hl)) cursors.push(<div key={`c${n}`} className="ed-cursor" style={{ top: yOf(hl), left: xOf(hl, s.head - starts[hl]!) }} />);
   });
+  // The symbol's uses, behind the text: a write stronger than a read.
+  const useMarks = uses && uses.text === text && uses.ranges.length > 0 ? uses.ranges.map(([a, b, kind]) => {
+    const l = lineOf(starts, a);
+    if (l < first || l > last || !shown(l)) return null;
+    const x1 = xOf(l, a - starts[l]!);
+    return <span key={`u${a}`} className="ed-use" data-write={kind === 3 || undefined} style={{ top: yOf(l), left: x1, width: Math.max(cw / 2, xOf(l, Math.min(b, lineEnd(text, starts, l)) - starts[l]!) - x1) }} />;
+  }) : null;
   const marks = found.marks.slice(0, 5000).map(([a, b], i) => {
     const l = lineOf(starts, a);
     if (l < first || l > last || !shown(l)) return null;
@@ -1278,7 +1343,7 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
   return (
     <div className="code-editor">
       {bar && <EditorBar key={bar} mode={bar} text={text} onClose={closeBar} onFind={onFind} onLine={goLine} onReplace={onReplace} onReplaceAll={onReplaceAll} onSelectAll={onSelectAll} />}
-      {refs && <ReferencesPicker word={refs.word} places={refs.places} here={path} onGo={(p) => void lsp?.goTo(p)} onClose={() => { setRefs(null); requestAnimationFrame(() => input.current?.focus({ preventScroll: true })); }} />}
+      {refs && <ReferencesPicker word={refs.word} places={refs.places} kind={refs.kind} here={path} onGo={(p) => void lsp?.goTo(p)} onClose={() => { setRefs(null); requestAnimationFrame(() => input.current?.focus({ preventScroll: true })); }} />}
       {menu && <ContextMenu key={menu.id} x={menu.x} y={menu.y} label={menu.label} items={menu.items} onClose={() => { const id = menu.id; setMenuState((m) => (m?.id === id ? null : m)); }} />}
       {symbols && <SymbolPicker text={text} lang={lang} onGo={goLine} onClose={() => { setSymbols(false); requestAnimationFrame(() => input.current?.focus({ preventScroll: true })); }} />}
       <div className="ed" data-focused={focused || undefined}>
@@ -1334,6 +1399,7 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
             <span className="ed-measure" ref={measure} aria-hidden="true">{'M'.repeat(20)}</span>
             {debug?.at != null && <div className="ed-paused-line" style={{ top: yOf(debug.at) }} aria-hidden="true" />}
             {guides}
+            {useMarks}
             {marks}
             {selRects}
             {boxes}
