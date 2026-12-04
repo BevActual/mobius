@@ -30,6 +30,7 @@ pub mod code_git;
 pub mod code_processes;
 pub mod show;
 pub mod code_lsp;
+pub mod code_suggest;
 pub mod code_format;
 pub mod code_debug;
 pub mod code_debug_node;

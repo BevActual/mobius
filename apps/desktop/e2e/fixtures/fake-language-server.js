@@ -6,6 +6,8 @@
 // of its own that an editor cannot run. Signature help: inside an open call on the line, two signatures of the word
 // before its bracket, the parameter after as many commas as were typed. Highlights: every place of the word, a write
 // where `=` follows it. Type definition: the word's last place. Implementations: every place but the first.
+// Project symbols: each `function` and `const` in the open files whose name holds the words. Callers: every place
+// of the function's name but its first.
 const texts = new Map();
 let buffer = Buffer.alloc(0);
 
@@ -70,7 +72,7 @@ function answer(message) {
   const text = params?.textDocument ? texts.get(params.textDocument.uri) ?? '' : '';
   const word = params?.position ? wordAt(text, params.position.line, params.position.character) : '';
   switch (method) {
-    case 'initialize': return send({ id, result: { capabilities: { textDocumentSync: 1, completionProvider: { triggerCharacters: ['.'] }, hoverProvider: true, definitionProvider: true, renameProvider: true, documentFormattingProvider: true, referencesProvider: true, documentHighlightProvider: true, typeDefinitionProvider: true, implementationProvider: true, signatureHelpProvider: { triggerCharacters: ['(', ','] }, codeActionProvider: { resolveProvider: true } } } });
+    case 'initialize': return send({ id, result: { capabilities: { textDocumentSync: 1, completionProvider: { triggerCharacters: ['.'] }, hoverProvider: true, definitionProvider: true, renameProvider: true, documentFormattingProvider: true, referencesProvider: true, documentHighlightProvider: true, typeDefinitionProvider: true, implementationProvider: true, workspaceSymbolProvider: true, callHierarchyProvider: true, signatureHelpProvider: { triggerCharacters: ['(', ','] }, codeActionProvider: { resolveProvider: true } } } });
     case 'initialized': return;
     case 'textDocument/didOpen': texts.set(params.textDocument.uri, params.textDocument.text); return problems(params.textDocument.uri);
     case 'textDocument/didChange': texts.set(params.textDocument.uri, params.contentChanges.at(-1).text); return problems(params.textDocument.uri);
@@ -84,6 +86,20 @@ function answer(message) {
     case 'textDocument/documentHighlight': return send({ id, result: places(text, word).map((range) => ({ range, kind: /^\s*=[^=]/.test(text.split('\n')[range.start.line].slice(range.end.character)) ? 3 : 2 })) });
     case 'textDocument/typeDefinition': { const last = places(text, word).at(-1); return send({ id, result: last ? [{ uri: params.textDocument.uri, range: last }] : null }); }
     case 'textDocument/implementation': return send({ id, result: places(text, word).slice(1).map((range) => ({ uri: params.textDocument.uri, range })) });
+    case 'workspace/symbol': {
+      const q = String(params.query ?? '').toLowerCase();
+      const found = [];
+      for (const [uri, t] of texts) t.split('\n').forEach((row, line) => {
+        for (const m of row.matchAll(/\b(function|const)\s+(\w+)/g)) {
+          if (!m[2].toLowerCase().includes(q)) continue;
+          const character = m.index + m[0].length - m[2].length;
+          found.push({ name: m[2], kind: m[1] === 'function' ? 12 : 14, containerName: uri.split('/').pop(), location: { uri, range: { start: { line, character }, end: { line, character: character + m[2].length } } } });
+        }
+      });
+      return send({ id, result: found });
+    }
+    case 'textDocument/prepareCallHierarchy': { const first = places(text, word)[0]; return send({ id, result: word && first ? [{ name: word, kind: 12, uri: params.textDocument.uri, range: first, selectionRange: first }] : null }); }
+    case 'callHierarchy/incomingCalls': { const item = params.item; return send({ id, result: places(texts.get(item.uri) ?? '', item.name).slice(1).map((range) => ({ from: { name: 'caller', kind: 12, uri: item.uri, range, selectionRange: range }, fromRanges: [range] })) }); }
     case 'textDocument/definition': { const first = places(text, word)[0]; return send({ id, result: first ? { uri: params.textDocument.uri, range: first } : null }); }
     case 'textDocument/references': return send({ id, result: places(text, word).map((range) => ({ uri: params.textDocument.uri, range })) });
     case 'textDocument/codeAction': return send({ id, result: params.context.diagnostics.filter((d) => d.message === 'Finish this TODO').flatMap((d) => [

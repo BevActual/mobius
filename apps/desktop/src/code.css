@@ -537,3 +537,9 @@ code.code-tool-missing { font-family: var(--font-mono); }
 .code-page .ed-inline-bar > span { margin-right: auto; color: var(--muted); }
 .code-page .ed-inline-was { max-height: calc(8 * var(--lh-code, 20px)); border-radius: 0 0 var(--radius-panel) var(--radius-panel); }
 .code-page .ed-mobius-lines { position: absolute; left: 0; right: 0; pointer-events: none; border: 1px dashed color-mix(in srgb, var(--mobius) 70%, var(--line)); border-radius: 3px; background: color-mix(in srgb, var(--mobius) 6%, transparent); }
+
+/* Suggestions as you type: grey text at the cursor, and its further lines over the ones below until taken. */
+.code-page .ed-ghost { position: absolute; z-index: 2; height: var(--code-line); color: var(--muted); font-style: italic; pointer-events: none; }
+.code-page .ed-ghost[data-cover] { background: var(--code-bg); }
+.code-page .ed-ghost-after { font-style: normal; color: var(--ink); }
+.code-page .ed-ghost-more { right: 0; height: auto; padding-right: var(--sp-2); }

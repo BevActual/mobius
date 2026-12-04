@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { CodeAnswer, CodeAsk, CodeCompletion, CodeLanguage, CodePlace, CodeProblem, CodeTextEdit } from '@mobius/shared';
+import type { CodeAnswer, CodeAsk, CodeCompletion, CodeLanguage, CodePlace, CodeProblem, CodeSuggestion, CodeTextEdit } from '@mobius/shared';
 import type { CodeState } from './useCode';
 
 /**
@@ -10,6 +10,7 @@ import type { CodeState } from './useCode';
  */
 
 const FORMAT_KEY = 'mobius.code.formatOnSave';
+const SUGGEST_KEY = 'mobius.code.suggest';
 const SYNC_DELAY = 250;
 
 export function offsetOf(starts: readonly number[], textLength: number, line: number, character: number): number {
@@ -73,6 +74,12 @@ export function useLanguage(code: CodeState) {
   const [problems, setProblems] = useState<ReadonlyMap<string, CodeProblem[]>>(new Map());
   const [formatOnSave, setFormatOnSaveState] = useState<boolean>(() => { try { return window.localStorage.getItem(FORMAT_KEY) === '1'; } catch { return false; } });
   const setFormatOnSave = (on: boolean) => { setFormatOnSaveState(on); try { window.localStorage.setItem(FORMAT_KEY, on ? '1' : '0'); } catch { /* Not kept. */ } };
+  // Suggestions as you type, from the model running on this computer: off until the person turns them on.
+  const [suggestOn, setSuggestOnState] = useState<boolean>(() => { try { return window.localStorage.getItem(SUGGEST_KEY) === '1'; } catch { return false; } });
+  const setSuggestOn = (on: boolean) => { setSuggestOnState(on); try { window.localStorage.setItem(SUGGEST_KEY, on ? '1' : '0'); } catch { /* Not kept. */ } };
+  const suggest = (before: string, after: string): Promise<CodeSuggestion> => (path && api?.suggest
+    ? api.suggest(path, before.slice(-12_000), after.slice(0, 3_000)).catch(() => ({ ok: false as const, reason: 'failed' as const, message: 'Mobius could not reach the local model.' }))
+    : Promise.resolve({ ok: false as const, reason: 'failed' as const, message: 'Suggestions are not available here.' }));
   /** A place to go to once its file is open (go to definition in another file, a problem in the list). */
   const pending = useRef<CodePlace | null>(null);
   const [pendingVersion, setPendingVersion] = useState(0);
@@ -176,6 +183,6 @@ export function useLanguage(code: CodeState) {
   const counts = { errors: 0, warnings: 0 };
   for (const items of problems.values()) for (const p of items) { if (p.severity === 'error') counts.errors += 1; else if (p.severity === 'warning') counts.warnings += 1; }
 
-  return { retry, status, formatter, snippets, canFormat, problems, counts, ask, goTo, takePending, pendingVersion, applyElsewhere, save, formatOnSave, setFormatOnSave };
+  return { retry, status, formatter, snippets, canFormat, problems, counts, ask, goTo, takePending, pendingVersion, applyElsewhere, save, formatOnSave, setFormatOnSave, suggestOn, setSuggestOn, suggest };
 }
 export type LanguageState = ReturnType<typeof useLanguage>;

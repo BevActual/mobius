@@ -1,6 +1,7 @@
 import { expect, test, type Locator } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
+import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { launch, startFixture, type Fixture, type Launched, removeTestData } from './harness';
@@ -1385,4 +1386,104 @@ test('Edit with Mobius: Ctrl+I on lines puts Mobius\'s change in place, to disca
   await shell().keyboard.press('Control+y');
   await shell().keyboard.press('Control+s');
   await expect.poll(budget).toBe(BUDGET.replace(OLD_LINE, other));
+});
+
+test('suggestions as you type, from the model on this computer: off at first, Tab takes one, Ctrl+Right a word, Esc puts it away', async () => {
+  // A stand-in for llama-server's /infill: the code after "= " is the exact share; a model without fill-in says so.
+  const asked: Array<Record<string, unknown>> = [];
+  const server = http.createServer((req, res) => {
+    let body = '';
+    req.on('data', (c: Buffer) => { body += c.toString(); });
+    req.on('end', () => {
+      const ask = JSON.parse(body || '{}') as Record<string, unknown>;
+      asked.push({ url: req.url, ...ask });
+      const prompt = String(ask.prompt ?? '');
+      res.setHeader('Content-Type', 'application/json');
+      if (prompt.includes('nofill')) { res.statusCode = 501; res.end(JSON.stringify({ error: { code: 501, message: 'Infill is not supported by this model' } })); return; }
+      res.end(JSON.stringify({ content: prompt.endsWith('= ') ? 'Math.floor(cents / people)\n\n' : '' }));
+    });
+  });
+  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+  const port = (server.address() as { port: number }).port;
+  try {
+    await start([], { MOBIUS_CODE_SUGGEST_URL: `http://127.0.0.1:${port}/v1` });
+    const editor = shell().getByRole('textbox', { name: 'Contents of src/budget.js' });
+    await expect(editor).toHaveValue(BUDGET);
+    const ghost = shell().locator('.ed-ghost').first();
+    // Off until turned on: typing asks nothing.
+    await editor.focus();
+    await shell().keyboard.press('Control+End');
+    await shell().keyboard.type('const first = ');
+    await shell().waitForTimeout(700);
+    expect(asked).toHaveLength(0);
+    await shell().getByRole('button', { name: 'Suggestions' }).click();
+    await expect(shell().getByRole('button', { name: 'Suggestions' })).toHaveAttribute('aria-pressed', 'true');
+    await editor.focus();
+    await shell().keyboard.press('Control+End');
+    await shell().keyboard.type('\nconst share = ');
+    await expect(ghost).toHaveText('Math.floor(cents / people)');
+    expect(asked.at(-1)).toMatchObject({ url: '/infill', prompt: 'const share = ', input_extra: [{ filename: 'src/budget.js', text: '' }] });
+    expect(String(asked.at(-1)!.input_prefix)).toContain('const first = \n');
+    // Typing what it says keeps the rest showing; Ctrl+Right takes the next word, Tab the rest.
+    await shell().keyboard.type('Math');
+    await expect(ghost).toHaveText('.floor(cents / people)');
+    await shell().keyboard.press('Control+ArrowRight');
+    await shell().keyboard.press('Control+ArrowRight');
+    await expect(ghost).toHaveText('(cents / people)');
+    await shell().keyboard.press('Tab');
+    await expect(shell().locator('.ed-ghost')).toHaveCount(0);
+    await expect(editor).toHaveValue(`${BUDGET}const first = \nconst share = Math.floor(cents / people)`);
+    // Esc puts one away, the text as it was.
+    await shell().keyboard.type('\nconst again = ');
+    await expect(ghost).toHaveText('Math.floor(cents / people)');
+    await shell().keyboard.press('Escape');
+    await expect(shell().locator('.ed-ghost')).toHaveCount(0);
+    await expect(editor).toHaveValue(`${BUDGET}const first = \nconst share = Math.floor(cents / people)\nconst again = `);
+    // A model that cannot fill in code says so, once.
+    await shell().keyboard.type('nofill');
+    await expect(shell().getByRole('status').filter({ hasText: 'cannot fill in code' })).toBeVisible();
+  } finally {
+    server.close();
+  }
+});
+
+test('Ctrl+T goes to a symbol anywhere in the project, and Shift+Alt+H lists what calls a function', async () => {
+  const bin = path.join(project, 'node_modules', '.bin');
+  fs.mkdirSync(bin, { recursive: true });
+  const fake = path.resolve(import.meta.dirname, 'fixtures', 'fake-language-server.js');
+  fs.writeFileSync(path.join(bin, 'typescript-language-server'), `#!/bin/sh\nexec "${process.execPath}" "${fake}" "$@"\n`, { mode: 0o755 });
+  fs.writeFileSync(path.join(bin, 'typescript-language-server.cmd'), `@"${process.execPath}" "${fake}" %*\r\n`);
+  await start();
+  const editor = shell().getByRole('textbox', { name: 'Contents of src/budget.js' });
+  await expect(editor).toHaveValue(BUDGET);
+  await expect(shell().locator('footer.code-status').getByRole('button', { name: 'Format on save' })).toBeVisible({ timeout: 15_000 });
+  await editor.focus();
+  await shell().keyboard.press('Control+End');
+  await shell().keyboard.type('const shares = splitTotal(10, 2)');
+  await shell().waitForTimeout(800);
+  // Ctrl+T: the server's symbols for the words typed, with their kind and file; Enter goes there.
+  await shell().keyboard.press('Control+t');
+  const picker = shell().getByRole('dialog', { name: 'Go to a symbol in the project' });
+  await picker.getByRole('combobox', { name: 'Symbol in the project' }).fill('split');
+  const found = picker.getByRole('option');
+  await expect(found).toHaveCount(1);
+  await expect(found.first()).toContainText('splitTotal');
+  await expect(found.first()).toContainText('function · src/budget.js:2');
+  await picker.getByRole('combobox', { name: 'Symbol in the project' }).fill('zzz');
+  await expect(picker).toContainText('Nothing in the project matches “zzz”.');
+  await picker.getByRole('combobox', { name: 'Symbol in the project' }).fill('shar');
+  await expect(found.first()).toContainText('constant · src/budget.js:7');
+  // Enter straight after typing goes to the first match for what was typed, not to the last list.
+  await picker.getByRole('combobox', { name: 'Symbol in the project' }).fill('split');
+  await shell().keyboard.press('Enter');
+  await expect(picker).toHaveCount(0);
+  await expect(shell().getByText('Ln 2, Col 17')).toBeVisible();
+  // Shift+Alt+H on the function: its callers, as a list to go through.
+  await shell().keyboard.press('Shift+Alt+H');
+  const callers = shell().getByRole('dialog', { name: 'Callers of splitTotal' });
+  await expect(callers).toContainText('1 place');
+  await expect(callers).toContainText('const shares = splitTotal(10, 2)');
+  await shell().keyboard.press('Enter');
+  await expect(callers).toHaveCount(0);
+  await expect(shell().getByText('Ln 7, Col 16')).toBeVisible();
 });

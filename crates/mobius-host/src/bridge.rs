@@ -4399,6 +4399,21 @@ impl Bridge {
                 self.languages.stop_project(p);
                 json!({ "ok": true })
             }),
+            // Suggestions as you type, from the model running on this computer (see code_suggest.rs). MOBIUS_CODE_SUGGEST_URL
+            // points them at another server (the tests' stand-in).
+            "suggest" => match (text(0), text(1), text(2)) {
+                (Some(f), Some(before), Some(after)) => {
+                    let base = std::env::var("MOBIUS_CODE_SUGGEST_URL").ok().filter(|u| !u.trim().is_empty()).or_else(|| {
+                        let status = self.models.get()?.status();
+                        (status.pointer("/runtime/state").and_then(Value::as_str) == Some("ready")).then(|| status.pointer("/runtime/baseUrl").and_then(Value::as_str).map(str::to_owned)).flatten()
+                    });
+                    Ok(match base {
+                        Some(url) => crate::code_suggest::suggest(&url, f, before, after),
+                        None => json!({ "ok": false, "reason": "no-model", "message": "No model is running on this computer. Start a coder model, such as Qwen2.5-Coder, in Settings, Models." }),
+                    })
+                }
+                _ => Err(need()),
+            },
             "lspAsk" => match (text(0), text(1), text(2), args.get(3).and_then(Value::as_u64), args.get(4).and_then(Value::as_u64)) {
                 (Some(p), Some(f), Some(kind), Some(line), Some(character)) => code.project_dir(p).map(|dir| self.languages.ask(&dir, p, f, kind, (line, character), text(5))),
                 _ => Err(need()),
