@@ -1,7 +1,7 @@
 import { type MutableRefObject, type MouseEvent as ReactMouseEvent, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { IS_MAC, fileScore, findAll, findPattern, indentLines, langName, newLine, replacement, toggleComment, typePair, type FindOptions } from './code-edit';
 import { grammarLines, useGrammar } from './code-grammar';
-import { changeMarks, codeOutline, colourLines, lineDiff, pairColours, type ChangeMark, type Lang } from './code-view';
+import { changeMarks, codeOutline, colourLines, definitionsIn, nameColumn, lineDiff, pairColours, type ChangeMark, type Lang } from './code-view';
 import {
   History, addCursorV, addNextMatch, applyChanges, foldRegions, foldsHiding, mapPos, matchBracket, replaceSpans, stickyScopes, visibleRows, colAt, copyLines, cursor, deleteBy, deleteLines, docOf, editEach, end, home, insertText, lineEnd, lineOf, lineStarts,
   moveH, moveLines, moveV, normalize, selFrom, selTo, selectAll, selectLine, single, visualCol, wordAt, wordUses, type DocState, type Step,
@@ -316,6 +316,10 @@ function diffSpan(before: string, after: string): { from: number; to: number; in
 const BLAME_KEY = 'mobius.code.blame';
 /** How long typing rests before the blame is read again. */
 const BLAME_DELAY = 700;
+const LENS_KEY = 'mobius.code.references';
+/** How long typing rests before reference counts are asked again, and the most definitions counted in a file. */
+const LENS_DELAY = 1200;
+const LENS_MAX = 40;
 
 /** How long typing rests before a suggestion is asked for. */
 const SUGGEST_DELAY = 350;
@@ -582,6 +586,31 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
     }, blame?.path === path ? BLAME_DELAY : 0);
     return () => { live = false; window.clearTimeout(t); };
   }, [text, path, blameOn, tracked]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Reference counts (VS Code's code lens): at the end of each definition's line, how many places use it, from the
+  // language server; a click lists them. Asked a moment after typing rests, for definitions the outline finds.
+  const [lensOn, setLensOnState] = useState<boolean>(() => { try { return window.localStorage.getItem(LENS_KEY) !== '0'; } catch { return true; } });
+  const setLensOn = (on: boolean) => { setLensOnState(on); try { window.localStorage.setItem(LENS_KEY, on ? '1' : '0'); } catch { /* Not kept. */ } };
+  const [lenses, setLenses] = useState<{ path: string; text: string; counts: Map<number, { at: number; n: number; name: string }> } | null>(null);
+  const lensServer = lsp?.status.kind === 'server';
+  useEffect(() => {
+    if (!lensOn || !lensServer || !lsp || !path || lang === 'md') { setLenses(null); return undefined; }
+    let live = true;
+    const t = window.setTimeout(() => void (async () => {
+      const rows = text.split('\n');
+      const defs = definitionsIn(text, lang).slice(0, LENS_MAX);
+      const counts = new Map<number, { at: number; n: number; name: string }>();
+      for (const d of defs) {
+        const col = nameColumn(rows[d.line] ?? '', d.name);
+        if (col < 0) continue;
+        const answer = await lsp.ask('references', d.line, col);
+        if (!live) return;
+        // The definition itself is one of the places.
+        if (answer.ok && answer.places) counts.set(d.line, { at: col, n: Math.max(0, answer.places.length - 1), name: d.name });
+      }
+      if (live) setLenses({ path, text, counts });
+    })(), lenses?.path === path ? LENS_DELAY : 300);
+    return () => { live = false; window.clearTimeout(t); };
+  }, [text, path, lensOn, lensServer]); // eslint-disable-line react-hooks/exhaustive-deps
   /** Takes the suggestion, or its next word, as typing. */
   const takeGhost = (word: boolean) => {
     if (!ghost) return;
@@ -1177,6 +1206,7 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
         { action: 'rename', label: 'Rename symbol', keys: 'F2', disabled: !smart, run: back(startRename) },
         { label: 'Quick fix…', keys: `${mod}.`, disabled: !smart && !(onFix && problem), run: back(() => void quickFix(point)) },
         ...(onHistory ? [{ label: 'File history', run: back(() => onHistory()) }] : []),
+        ...(smart ? [{ label: 'Reference counts', checked: lensOn, run: back(() => setLensOn(!lensOn)) }] : []),
         { label: 'Edit with Mobius…', keys: `${mod}I`, separated: true, disabled: !canEdit, run: back(startInline) },
         { label: 'Format document', keys: IS_MAC ? '⇧⌥F' : 'Shift+Alt+F', disabled: !lsp?.canFormat, run: back(() => void format()) },
         { label: 'Organize imports', keys: IS_MAC ? '⇧⌥O' : 'Shift+Alt+O', disabled: lsp?.status.kind !== 'server', run: back(() => void organize()) },
@@ -1658,6 +1688,22 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
       </>
     );
   }
+  // Reference counts at the ends of definitions' lines (from the last count; a line whose name moved waits for the next).
+  const lensBoxes: React.ReactNode[] = [];
+  if (lenses && lenses.path === path && !inline) {
+    for (const [l, c] of lenses.counts) {
+      if (l < first || l > last || !shown(l) || (l === caretLine && blame) || !(lines[l] ?? '').startsWith(c.name, c.at)) continue;
+      const said = c.n === 0 ? 'No references' : c.n === 1 ? '1 reference' : `${c.n} references`;
+      const at = starts[l]! + c.at;
+      lensBoxes.push(
+        <button key={`lens${l}`} type="button" tabIndex={-1} className="ed-lens" data-none={c.n === 0 || undefined} style={{ top: yOf(l), left: xOf(l, (lines[l] ?? '').length) + 3 * cw }}
+          title={c.n === 0 ? 'Nothing else in the project uses this' : 'List the places that use this (Shift+F12)'}
+          onMouseDown={(e) => { e.preventDefault(); e.stopPropagation(); if (c.n > 0) void findReferences(at); }}>
+          {said}
+        </button>,
+      );
+    }
+  }
   // The caret line's blame, after its text: hidden while a suggestion or Mobius's edit is there, or the blame is old.
   let blameBox: React.ReactNode = null;
   if (blame && blame.path === path && blame.text === text && caretAt >= 0 && !ghostShown && !inline && shown(caretLine)) {
@@ -1800,6 +1846,7 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
             {inlineBox}
             {ghostBox}
             {blameBox}
+            {lensBoxes}
             <textarea
               ref={input}
               className="ed-input"

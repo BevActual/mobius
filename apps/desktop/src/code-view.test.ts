@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyGroups, changeGroups, codeOutline, colourLines, conflictParts, pairColours, settleConflict, gitMark, gitMarks, highlight, langOf, lineDiff, parentsOf, sideBySide, testLineKind, testsGlance } from './code-view';
+import { applyGroups, changeGroups, codeOutline, colourLines, definitionsIn, nameColumn, conflictParts, pairColours, settleConflict, gitMark, gitMarks, highlight, langOf, lineDiff, parentsOf, sideBySide, testLineKind, testsGlance } from './code-view';
 
 const OLD = `import { Share } from './types'
 
@@ -171,5 +171,16 @@ describe('pairColours', () => {
     expect(brackets).toEqual(['(b1 [b2 ]b2 {b2 }b2 )b1', '(b1 )b1', '', '']);
     const deep = pairColours(colourLines(['(((()))'], 'ts'))[0]!.filter((t) => t.k !== 'plain' && t.k !== 'fn').map((t) => t.k);
     expect(deep).toEqual(['b1', 'b2', 'b3', 'b1', 'b1', 'b3', 'b2']);
+  });
+});
+
+describe('definitionsIn and nameColumn', () => {
+  it('finds the definitions to count uses of, and where each name starts', () => {
+    const text = 'export function splitTotal(total) {}\nconst add = (a, b) => a + b\nclass Box {}\n';
+    expect(definitionsIn(text, 'ts').map((d) => [d.name, d.line])).toEqual([['splitTotal', 0], ['add', 1], ['Box', 2]]);
+    expect(nameColumn('export function splitTotal(total) {}', 'splitTotal')).toBe(16);
+    expect(nameColumn('const $el = 1', '$el')).toBe(6);
+    expect(nameColumn('const totals = total', 'total')).toBe(15);
+    expect(definitionsIn('# Title', 'md')).toEqual([]);
   });
 });

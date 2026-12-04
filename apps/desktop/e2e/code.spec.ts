@@ -1628,3 +1628,29 @@ test('Shift+Alt+O organizes imports, and Organize imports on save does it as the
   await shell().keyboard.press('Control+s');
   await expect.poll(budget).toBe(`import { a } from './a'\nimport { b } from './b'\nimport { c } from './c'\n${BUDGET}`);
 });
+
+test('reference counts show at the end of each definition, and one lists the places that use it', async () => {
+  const bin = path.join(project, 'node_modules', '.bin');
+  fs.mkdirSync(bin, { recursive: true });
+  const fake = path.resolve(import.meta.dirname, 'fixtures', 'fake-language-server.js');
+  fs.writeFileSync(path.join(bin, 'typescript-language-server'), `#!/bin/sh\nexec "${process.execPath}" "${fake}" "$@"\n`, { mode: 0o755 });
+  fs.writeFileSync(path.join(bin, 'typescript-language-server.cmd'), `@"${process.execPath}" "${fake}" %*\r\n`);
+  await start();
+  const editor = shell().getByRole('textbox', { name: 'Contents of src/budget.js' });
+  await expect(shell().locator('footer.code-status').getByRole('button', { name: 'Format on save' })).toBeVisible({ timeout: 15_000 });
+  const lens = shell().locator('.ed-lens');
+  await expect(lens).toHaveText(['No references']);
+  // Used twice, the count follows once typing rests.
+  await editor.focus();
+  await shell().keyboard.press('Control+End');
+  await shell().keyboard.type('splitTotal(10, 2)\nsplitTotal(20, 4)\n');
+  await expect(lens).toHaveText(['2 references']);
+  await lens.click();
+  await expect(shell().getByRole('dialog', { name: 'References to splitTotal' }).getByRole('option')).toHaveCount(3);
+  await shell().keyboard.press('Escape');
+  // Turned off from the editor's menu.
+  const box = (await shell().locator('.ed-content').boundingBox())!;
+  await shell().mouse.click(box.x + 120, box.y + 10, { button: 'right' });
+  await shell().getByRole('menu', { name: 'Editor' }).getByRole('menuitemcheckbox', { name: 'Reference counts' }).click();
+  await expect(lens).toHaveCount(0);
+});

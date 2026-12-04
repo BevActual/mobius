@@ -458,3 +458,15 @@ export function pairColours(lines: readonly (readonly Token[])[]): Token[][] {
     return out;
   });
 }
+
+/** The file's definitions that uses can be counted for (not Rust's `impl` blocks), at most `limit`; lines from 0. */
+export function definitionsIn(text: string, lang: Lang, limit = 400): OutlineEntry[] {
+  if (lang === 'md' || lang === 'plain') return [];
+  return codeOutline(text, lang, limit).filter((e) => e.kind !== 'impl' && e.kind !== 'heading').map((e) => ({ ...e, line: e.line - 1 }));
+}
+
+/** Where a definition's name starts in its line: the first time it appears as a whole word; -1 when it is not there. */
+export function nameColumn(line: string, name: string): number {
+  const re = new RegExp(`(?<![\\w$])${name.replace(/[$]/g, '\\$')}(?![\\w$])`);
+  return re.exec(line)?.index ?? -1;
+}

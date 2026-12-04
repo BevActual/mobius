@@ -449,6 +449,8 @@ A code editor for projects in your workspace.
   the project (`npm i -D prettier`) for JavaScript, TypeScript, CSS, HTML, JSON, Markdown and YAML, and Ruff or Black
   (in the project's `.venv` or on your path) for Python. It works without a language server. Otherwise the language
   server formats.
+- **Reference counts**: with a language server, the end of each function, class or type's line says how many places
+  use it; a click lists them (Shift+F12). **Reference counts** in the editor's menu turns them off.
 - **Bracket colours**: brackets in code take one of three colours by how deep they are, so a pair shares a colour.
 - **Blame**: in a project that is a git repository, the end of the cursor's line says who last changed it, when and
   why (the commit's subject), or that it is not committed yet; **Blame** in the status line turns it off. A click on it,
