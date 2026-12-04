@@ -4234,7 +4234,7 @@ impl Bridge {
                     if dir.exists() {
                         return Err(format!("there is a project called {name} already"));
                     }
-                    crate::code_remote::pull(&r, &dir).map_err(|e| { let _ = std::fs::remove_dir_all(&dir); e })?;
+                    crate::code_remote::pull(&r, &dir).inspect_err(|_| { let _ = std::fs::remove_dir_all(&dir); })?;
                     Ok(json!({ "ok": true, "name": name, "remote": r.label() }))
                 }),
                 _ => Err("a name, a kind, a host and a folder are needed".to_owned()),

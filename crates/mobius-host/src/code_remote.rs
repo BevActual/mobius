@@ -3,6 +3,7 @@
 //! - copies it from the remote when opened and on Pull (`tar` over the connection);
 //! - writes each saved file back at once;
 //! - runs the project's commands (tests, the Console, tasks, the terminal in it) there, in the same folder.
+//!
 //! The connection is the system's own `ssh` (OpenSSH, with the person's keys and config) or `wsl.exe`; Mobius keeps no
 //! passwords. A project is remote when its folder holds `.mobius-remote.json`.
 
