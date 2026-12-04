@@ -1717,8 +1717,15 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
   const passOf = useRef<number[]>([]);
   const passNo = useRef(0);
   const passBeat = useRef(0);
-  /** Counts the times round: the playhead going back while recording is the loop starting again. */
-  const tickPass = (at: number) => { if (at < passBeat.current - 1e-6) passNo.current += 1; passBeat.current = at; };
+  /** Counts the times round: with the loop on, the playhead going back by more than half the loop, from its second
+   *  half, is the loop starting again. Without the loop, or before the song plays (a count-in), nothing counts. */
+  const tickPass = (at: number) => {
+    const cycle = recordCycle.current;
+    if (!cycle || !player.current) return;
+    const half = (cycle.to - cycle.from) / 2;
+    if (passBeat.current >= 0 && at < passBeat.current - half && passBeat.current >= cycle.from + half - 1e-6) passNo.current += 1;
+    passBeat.current = at;
+  };
   const passTrack = useRef<string | null>(null);
   const endPass = useRef<() => void>(() => {});
   // The take lane heard in place of its track's main lane, while its Hear button is on.
