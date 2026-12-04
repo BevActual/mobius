@@ -32,6 +32,11 @@
  * "lineHeight": 1.2, "letter": -0.5 }]`, is used by `"textStyle": "Heading"`: the style's type then wins, and changing
  * the style changes every layer using it.
  *
+ * Effects: a layer can be turned `"rotate": 15` degrees about its middle, and a layer or frame can have a drop shadow,
+ * `"shadow": { "x": 0, "y": 4, "blur": 12, "spread": 0, "color": "#00000033" }`, a `"blur": 4` (px, the layer
+ * itself), and a gradient in place of its fill, `"gradient": { "angle": 90, "from": "#ff7a59", "to": "style:Primary" }`
+ * (90 runs left to right, 180 top to bottom).
+ *
  * Auto layout (Figma's): a frame with `"layout": { "dir": "row" | "column", "gap": 8, "pad": 16, "align": "start" |
  * "center" | "end", "hug": true }` places its shown layers one after another in their order, `gap` apart, `pad` in from
  * its edges, lined up across by `align`; a group counts as one. With `hug` the frame fits around them.
@@ -52,12 +57,16 @@ export interface Type { font: string; size: number; weight: number; lineHeight: 
 /** Fonts every Mobius has (Inter and JetBrains Mono come with it) or nearly every computer does; any other name works where it is installed. */
 export const FONTS = ['Inter', 'JetBrains Mono', 'System UI', 'Arial', 'Helvetica', 'Georgia', 'Times New Roman', 'Verdana', 'Trebuchet MS', 'Courier New'] as const;
 export const DEFAULT_FONT = 'Inter';
-export interface DesignNode { id: string; type: NodeType; name: string; x: number; y: number; w: number; h: number; fill: string; radius: number; opacity: number; text: string; size: number; weight: number; color: string; align: Align; stroke: string; strokeWidth: number; hidden?: boolean; locked?: boolean; of?: string; overrides?: Record<string, Override>; src?: string; flip?: boolean; dash?: boolean; ends?: LineEnds; group?: string; font?: string; lineHeight?: number; letter?: number; decoration?: Decoration; case?: TextCase; textStyle?: string }
+export interface DesignNode { id: string; type: NodeType; name: string; x: number; y: number; w: number; h: number; fill: string; radius: number; opacity: number; text: string; size: number; weight: number; color: string; align: Align; stroke: string; strokeWidth: number; hidden?: boolean; locked?: boolean; of?: string; overrides?: Record<string, Override>; src?: string; flip?: boolean; dash?: boolean; ends?: LineEnds; group?: string; font?: string; lineHeight?: number; letter?: number; decoration?: Decoration; case?: TextCase; textStyle?: string; rotate?: number; shadow?: Shadow; blur?: number; gradient?: Gradient }
 export interface DesignGroup { id: string; name: string }
+/** A drop shadow: offset, blur and spread in px, and its colour (most often see-through). */
+export interface Shadow { x: number; y: number; blur: number; spread: number; color: string }
+/** A straight gradient across a fill, at `angle` degrees (CSS's: 90 runs left to right), between two colours. */
+export interface Gradient { angle: number; from: string; to: string }
 export type LayoutAlign = 'start' | 'center' | 'end';
 /** A frame's auto layout: see the top of this file. */
 export interface Layout { dir: 'row' | 'column'; gap: number; pad: number; align: LayoutAlign; hug?: boolean }
-export interface DesignFrame { id: string; name: string; x: number; y: number; w: number; h: number; fill: string; radius: number; stroke: string; strokeWidth: number; component?: boolean; groups?: DesignGroup[]; layout?: Layout; children: DesignNode[] }
+export interface DesignFrame { id: string; name: string; x: number; y: number; w: number; h: number; fill: string; radius: number; stroke: string; strokeWidth: number; component?: boolean; groups?: DesignGroup[]; layout?: Layout; shadow?: Shadow; gradient?: Gradient; children: DesignNode[] }
 export interface DesignDoc { version: 1; styles: DesignStyle[]; textStyles?: TextStyle[]; frames: DesignFrame[] }
 
 const num = (v: unknown, fallback: number, min = -100_000, max = 100_000) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, Math.round(v * 100) / 100)) : fallback);
@@ -86,7 +95,20 @@ function readNode(v: unknown, i: number, taken: Set<string>): DesignNode {
     ...(type === 'line' ? { ...(o.flip === true ? { flip: true } : {}), ...(o.dash === true ? { dash: true } : {}), ...(o.ends === 'end' || o.ends === 'both' ? { ends: o.ends } : {}) } : {}),
     ...(typeof o.group === 'string' && o.group ? { group: o.group.slice(0, 40) } : {}),
     ...(type === 'text' ? readType(o) : {}),
+    ...readEffects(o, type !== 'line' && type !== 'text' && type !== 'instance' && type !== 'image'),
+    ...(typeof o.rotate === 'number' && Number.isFinite(o.rotate) && o.rotate % 360 !== 0 ? { rotate: num(((o.rotate % 360) + 540) % 360 - 180, 0, -180, 180) } : {}),
+    ...(typeof o.blur === 'number' && o.blur > 0 ? { blur: num(o.blur, 0, 0, 500) } : {}),
   };
+}
+
+/** A shadow, and a gradient where the thing has a fill to put one in. */
+function readEffects(o: Record<string, unknown>, filled: boolean): { shadow?: Shadow; gradient?: Gradient } {
+  const out: { shadow?: Shadow; gradient?: Gradient } = {};
+  const sh = obj(o.shadow);
+  if (Object.keys(sh).length) out.shadow = { x: num(sh.x, 0), y: num(sh.y, 4), blur: num(sh.blur, 12, 0, 1000), spread: num(sh.spread, 0, -1000, 1000), color: color(sh.color, '#00000040') };
+  const g = obj(o.gradient);
+  if (filled && Object.keys(g).length) out.gradient = { angle: num(g.angle, 180, -360, 360), from: color(g.from, '#ffffff'), to: color(g.to, '#000000') };
+  return out;
 }
 
 /** A text layer's own type and text style, where they differ from the plain defaults. */
@@ -176,6 +198,7 @@ export function parseDesign(text: string): { doc: DesignDoc } | { error: string 
       id, name: str(fo.name, `Frame ${i + 1}`, 80), x: num(fo.x, i * 460), y: num(fo.y, 0), w: num(fo.w, 393, 1), h: num(fo.h, 852, 1),
       fill: color(fo.fill, '#ffffff'), radius: num(fo.radius, 0, 0, 10_000), stroke: color(fo.stroke, 'transparent'), strokeWidth: num(fo.strokeWidth, 0, 0, 1000),
       ...(fo.component === true ? { component: true } : {}),
+      ...readEffects(fo, true),
       children: (Array.isArray(fo.children) ? fo.children : []).slice(0, 2000).map((n, j) => readNode(n, j, taken)),
     };
   });
@@ -204,9 +227,13 @@ export function writeDesign(doc: DesignDoc): string {
     if (n.hidden) out.hidden = true;
     if (n.locked) out.locked = true;
     if (n.group) out.group = n.group;
+    if (n.rotate) out.rotate = n.rotate;
+    if (n.shadow) out.shadow = n.shadow;
+    if (n.blur) out.blur = n.blur;
+    if (n.gradient) out.gradient = n.gradient;
     return out;
   };
-  const frames = doc.frames.map((f) => ({ id: f.id, name: f.name, x: f.x, y: f.y, w: f.w, h: f.h, fill: f.fill, radius: f.radius, ...(f.strokeWidth > 0 && f.stroke !== 'transparent' ? { stroke: f.stroke, strokeWidth: f.strokeWidth } : {}), ...(f.component ? { component: true } : {}), ...(f.groups?.length ? { groups: f.groups } : {}), ...(f.layout ? { layout: f.layout } : {}), children: f.children.map(node) }));
+  const frames = doc.frames.map((f) => ({ id: f.id, name: f.name, x: f.x, y: f.y, w: f.w, h: f.h, fill: f.fill, radius: f.radius, ...(f.strokeWidth > 0 && f.stroke !== 'transparent' ? { stroke: f.stroke, strokeWidth: f.strokeWidth } : {}), ...(f.component ? { component: true } : {}), ...(f.groups?.length ? { groups: f.groups } : {}), ...(f.layout ? { layout: f.layout } : {}), ...(f.shadow ? { shadow: f.shadow } : {}), ...(f.gradient ? { gradient: f.gradient } : {}), children: f.children.map(node) }));
   // One layer per line: readable, and a change shows as the lines of the layers it touched.
   const lines = ['{', '  "version": 1,', `  "styles": [${doc.styles.length ? `\n${doc.styles.map((s) => `    ${JSON.stringify(s)}`).join(',\n')}\n  ` : ''}],`, ...(doc.textStyles?.length ? [`  "textStyles": [\n${doc.textStyles.map((t) => `    ${JSON.stringify(t)}`).join(',\n')}\n  ],`] : []), '  "frames": ['];
   frames.forEach((f, i) => {
@@ -480,4 +507,20 @@ export function withGroup(doc: DesignDoc, id: string): string[] {
     if (n) return n.group ? f.children.filter((c) => c.group === n.group).map((c) => c.id) : [id];
   }
   return [id];
+}
+
+/** A gradient as CSS. */
+export function gradientCss(g: Gradient, styles: readonly DesignStyle[]): string {
+  return `linear-gradient(${g.angle}deg, ${resolveColor(g.from, styles)}, ${resolveColor(g.to, styles)})`;
+}
+
+/**
+ * Where a gradient at CSS's `angle` starts and ends across a box w by h, as a canvas draws one: through the middle,
+ * long enough that its ends just reach the far corners.
+ */
+export function gradientLine(angle: number, w: number, h: number): { x0: number; y0: number; x1: number; y1: number } {
+  const a = (angle * Math.PI) / 180;
+  const dx = Math.sin(a), dy = -Math.cos(a);
+  const half = (Math.abs(w * dx) + Math.abs(h * dy)) / 2;
+  return { x0: w / 2 - dx * half, y0: h / 2 - dy * half, x1: w / 2 + dx * half, y1: h / 2 + dy * half };
 }

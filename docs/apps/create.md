@@ -64,6 +64,9 @@ Frames on a canvas, as in Sketch and Figma.
   the other common ones are on nearly every computer), size, weight, **Line height** (in %), **Letter** spacing,
   underline or strikethrough, and case. **+** beside **Style** makes a **text style** from it; other text can use the
   style from the inspector or Assets, and changing a layer's own type takes it off the style.
+- **Rotation** (in Position) turns a layer about its middle. **Fill** can be **Solid** or a **Gradient** (from, to and
+  angle) on frames and shapes. **Effects** adds a **drop shadow** (offset, blur, spread, colour) to a frame or layer, and
+  **Layer blur** softens a layer. PNG export draws all of them.
 - **Assets** (from the **Panels** menu, on the left) shows the design's components, colour styles and text styles. Choose a
   component to place a copy in the first frame, or a colour style to put it on what is picked: a shape's or frame's
   fill, or text's colour.

@@ -1,5 +1,5 @@
 import { isNotesFailure } from '@mobius/shared';
-import { componentOf, coverCrop, DEFAULT_FONT, fontStack, lineEnds, resolveColor, typeOf, withOverride, type DesignDoc, type DesignFrame, type DesignNode } from './design-format';
+import { componentOf, coverCrop, DEFAULT_FONT, fontStack, gradientLine, type Gradient, lineEnds, resolveColor, typeOf, withOverride, type DesignDoc, type DesignFrame, type DesignNode } from './design-format';
 
 /** The design's pictures, loaded, by the `src` each image layer keeps. */
 export type Pictures = ReadonlyMap<string, CanvasImageSource & { naturalWidth: number; naturalHeight: number }>;
@@ -52,12 +52,39 @@ function border(ctx: CanvasRenderingContext2D, t: { type?: DesignNode['type']; x
   ctx.stroke();
 }
 
+/** A gradient across a box, as the canvas shows it. */
+function gradientFill(ctx: CanvasRenderingContext2D, g: Gradient, b: { x: number; y: number; w: number; h: number }, doc: DesignDoc): CanvasGradient {
+  const l = gradientLine(g.angle, b.w, b.h);
+  const out = ctx.createLinearGradient(b.x + l.x0, b.y + l.y0, b.x + l.x1, b.y + l.y1);
+  out.addColorStop(0, resolveColor(g.from, doc.styles));
+  out.addColorStop(1, resolveColor(g.to, doc.styles));
+  return out;
+}
+
+/** A layer turned about its middle, its drop shadow and its blur, set on the canvas before it is drawn. */
+function effects(ctx: CanvasRenderingContext2D, n: DesignNode, doc: DesignDoc) {
+  if (n.rotate) {
+    const cx = n.x + n.w / 2, cy = n.y + n.h / 2;
+    ctx.translate(cx, cy);
+    ctx.rotate((n.rotate * Math.PI) / 180);
+    ctx.translate(-cx, -cy);
+  }
+  if (n.shadow) {
+    ctx.shadowColor = resolveColor(n.shadow.color, doc.styles);
+    ctx.shadowBlur = n.shadow.blur;
+    ctx.shadowOffsetX = n.shadow.x;
+    ctx.shadowOffsetY = n.shadow.y;
+  }
+  if (n.blur) ctx.filter = `blur(${n.blur}px)`;
+}
+
 /** Draws layers in order; a copy of a component draws the component's layers in its box, with its own text and colours. */
 function drawLayers(ctx: CanvasRenderingContext2D, doc: DesignDoc, layers: readonly DesignNode[], font: string, depth: number, pictures: Pictures) {
   for (const n of layers) {
     if (n.hidden) continue;
     ctx.save();
     ctx.globalAlpha *= n.opacity;
+    effects(ctx, n, doc);
     if (n.type === 'instance') {
       const main = componentOf(doc, n);
       if (main && depth < 4) {
@@ -72,7 +99,10 @@ function drawLayers(ctx: CanvasRenderingContext2D, doc: DesignDoc, layers: reado
       continue;
     }
     if (n.type === 'line') { drawLine(ctx, n, doc); ctx.restore(); continue; }
-    if (n.fill !== 'transparent') { ctx.fillStyle = resolveColor(n.fill, doc.styles); shape(ctx, n); ctx.fill(); }
+    if (n.gradient && n.type !== 'text') { ctx.fillStyle = gradientFill(ctx, n.gradient, n, doc); shape(ctx, n); ctx.fill(); }
+    else if (n.fill !== 'transparent') { ctx.fillStyle = resolveColor(n.fill, doc.styles); shape(ctx, n); ctx.fill(); }
+    // The shadow is cast once, by the fill (or, with none, by what is drawn next).
+    if (n.fill !== 'transparent' || n.gradient) ctx.shadowColor = 'transparent';
     if (n.type === 'image') {
       const pic = n.src ? pictures.get(n.src) : undefined;
       if (pic) {
@@ -153,7 +183,8 @@ export function drawFrame(doc: DesignDoc, frame: DesignFrame, scale: number, fon
   const box = { x: 0, y: 0, w: frame.w, h: frame.h, radius: frame.radius };
   shape(ctx, box);
   ctx.clip();
-  if (frame.fill !== 'transparent') { ctx.fillStyle = resolveColor(frame.fill, doc.styles); ctx.fill(); }
+  if (frame.gradient) { ctx.fillStyle = gradientFill(ctx, frame.gradient, box, doc); ctx.fill(); }
+  else if (frame.fill !== 'transparent') { ctx.fillStyle = resolveColor(frame.fill, doc.styles); ctx.fill(); }
   drawLayers(ctx, doc, frame.children, font, 0, pictures);
   border(ctx, { ...box, stroke: frame.stroke, strokeWidth: frame.strokeWidth }, doc);
   return canvas;

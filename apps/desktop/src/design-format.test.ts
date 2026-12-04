@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { changedIds, fontStack, setType, typeOf, componentOf, contrast, copyOf, coverCrop, detach, freshId, groupLayers, layoutFrame, lineEnds, orderByPlace, ungroup, withGroup, lineFrom, makeComponent, moveLayer, nextFramePlace, withOverride, parseDesign, resolveColor, writeDesign, type DesignDoc } from './design-format';
+import { changedIds, gradientCss, gradientLine, fontStack, setType, typeOf, componentOf, contrast, copyOf, coverCrop, detach, freshId, groupLayers, layoutFrame, lineEnds, orderByPlace, ungroup, withGroup, lineFrom, makeComponent, moveLayer, nextFramePlace, withOverride, parseDesign, resolveColor, writeDesign, type DesignDoc } from './design-format';
 
 const FILE = JSON.stringify({
   version: 1,
@@ -220,5 +220,43 @@ describe('text type and text styles', () => {
     expect(fontStack('Courier New')).toBe('"Courier New", monospace');
     expect(fontStack('Inter')).toBe('"Inter", sans-serif');
     expect(fontStack('System UI')).toBe('system-ui, sans-serif');
+  });
+});
+
+describe('rotation, shadows, blur and gradients', () => {
+  const read = () => { const r = parseDesign(JSON.stringify({ version: 1, styles: [{ name: 'Primary', color: '#5856d6' }], frames: [{ id: 'f1', gradient: { angle: 90, from: '#ffffff', to: 'style:Primary' }, shadow: { y: 8 }, children: [
+    { id: 'a', type: 'rect', name: 'A', rotate: 270, shadow: { x: 2, y: 6, blur: 20, spread: 1, color: '#00000080' }, blur: 4, gradient: { angle: 45, from: '#ff0000', to: '#0000ff' } },
+    { id: 'b', type: 'text', name: 'B', text: 'Hi', rotate: 720, gradient: { angle: 0, from: '#ffffff', to: '#000000' }, shadow: { blur: 2 } },
+    { id: 'c', type: 'rect', name: 'C', blur: -3 },
+  ] }] })); if (!('doc' in r)) throw new Error(r.error); return r.doc; };
+
+  it('reads effects, keeping rotation within a half turn either way', () => {
+    const d = read();
+    const [a, b, c] = d.frames[0]!.children;
+    expect(a!.rotate).toBe(-90);
+    expect(a!.shadow).toEqual({ x: 2, y: 6, blur: 20, spread: 1, color: '#00000080' });
+    expect(a!.blur).toBe(4);
+    expect(a!.gradient).toEqual({ angle: 45, from: '#ff0000', to: '#0000ff' });
+    expect(b!.rotate).toBeUndefined();
+    expect(b!.gradient).toBeUndefined();
+    expect(b!.shadow?.blur).toBe(2);
+    expect(c!.blur).toBeUndefined();
+    expect(d.frames[0]!.shadow).toEqual({ x: 0, y: 8, blur: 12, spread: 0, color: '#00000040' });
+  });
+
+  it('writes effects back as they were read', () => {
+    const d = read();
+    const again = parseDesign(writeDesign(d));
+    if (!('doc' in again)) throw new Error(again.error);
+    expect(again.doc.frames[0]).toEqual(d.frames[0]);
+  });
+
+  it('draws a gradient across the whole box at its angle', () => {
+    const d = read();
+    expect(gradientCss(d.frames[0]!.gradient!, d.styles)).toBe('linear-gradient(90deg, #ffffff, #5856d6)');
+    const down = gradientLine(180, 100, 50);
+    expect([down.x0, down.y0, down.x1, down.y1].map(v => Math.round(v) + 0)).toEqual([50, 0, 50, 50]);
+    const right = gradientLine(90, 100, 50);
+    expect([right.x0, right.y0, right.x1, right.y1].map(v => Math.round(v) + 0)).toEqual([0, 25, 100, 25]);
   });
 });
