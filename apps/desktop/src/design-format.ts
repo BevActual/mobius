@@ -37,11 +37,18 @@
  * itself), and a gradient in place of its fill, `"gradient": { "angle": 90, "from": "#ff7a59", "to": "style:Primary" }`
  * (90 runs left to right, 180 top to bottom).
  *
+ * Paths (the pen tool): `{ "type": "path", "points": [[0, 1], [0.5, 0, 0.3, 0, 0.7, 0], [1, 1]], "closed": true }`.
+ * Each point is a fraction of the layer's box, so the path stretches with it: `[x, y]` for a corner, or `[x, y, inX,
+ * inY, outX, outY]` for a smooth point and its two handles. An open path is drawn in its `stroke`; a closed one is
+ * filled too. Boolean groups: a group with `"op": "union" | "subtract" | "intersect" | "exclude"` draws its
+ * rectangles, ellipses and paths as one shape, in the fill and effects of its back-most layer (subtract takes the
+ * others away from that one).
+ *
  * Auto layout (Figma's): a frame with `"layout": { "dir": "row" | "column", "gap": 8, "pad": 16, "align": "start" |
  * "center" | "end", "hug": true }` places its shown layers one after another in their order, `gap` apart, `pad` in from
  * its edges, lined up across by `align`; a group counts as one. With `hug` the frame fits around them.
  */
-export type NodeType = 'rect' | 'ellipse' | 'text' | 'instance' | 'image' | 'line';
+export type NodeType = 'rect' | 'ellipse' | 'text' | 'instance' | 'image' | 'line' | 'path';
 /** Where a line has arrowheads. */
 export type LineEnds = 'none' | 'end' | 'both';
 /** What a copy of a component changes in one of the component's layers. */
@@ -57,8 +64,8 @@ export interface Type { font: string; size: number; weight: number; lineHeight: 
 /** Fonts every Mobius has (Inter and JetBrains Mono come with it) or nearly every computer does; any other name works where it is installed. */
 export const FONTS = ['Inter', 'JetBrains Mono', 'System UI', 'Arial', 'Helvetica', 'Georgia', 'Times New Roman', 'Verdana', 'Trebuchet MS', 'Courier New'] as const;
 export const DEFAULT_FONT = 'Inter';
-export interface DesignNode { id: string; type: NodeType; name: string; x: number; y: number; w: number; h: number; fill: string; radius: number; opacity: number; text: string; size: number; weight: number; color: string; align: Align; stroke: string; strokeWidth: number; hidden?: boolean; locked?: boolean; of?: string; overrides?: Record<string, Override>; src?: string; flip?: boolean; dash?: boolean; ends?: LineEnds; group?: string; font?: string; lineHeight?: number; letter?: number; decoration?: Decoration; case?: TextCase; textStyle?: string; rotate?: number; shadow?: Shadow; blur?: number; gradient?: Gradient }
-export interface DesignGroup { id: string; name: string }
+export interface DesignNode { id: string; type: NodeType; name: string; x: number; y: number; w: number; h: number; fill: string; radius: number; opacity: number; text: string; size: number; weight: number; color: string; align: Align; stroke: string; strokeWidth: number; hidden?: boolean; locked?: boolean; of?: string; overrides?: Record<string, Override>; src?: string; flip?: boolean; dash?: boolean; ends?: LineEnds; group?: string; font?: string; lineHeight?: number; letter?: number; decoration?: Decoration; case?: TextCase; textStyle?: string; rotate?: number; shadow?: Shadow; blur?: number; gradient?: Gradient; points?: PathPoint[]; closed?: boolean }
+export interface DesignGroup { id: string; name: string; op?: BoolOp }
 /** A drop shadow: offset, blur and spread in px, and its colour (most often see-through). */
 export interface Shadow { x: number; y: number; blur: number; spread: number; color: string }
 /** A straight gradient across a fill, at `angle` degrees (CSS's: 90 runs left to right), between two colours. */
@@ -69,6 +76,9 @@ export interface Layout { dir: 'row' | 'column'; gap: number; pad: number; align
 export interface DesignFrame { id: string; name: string; x: number; y: number; w: number; h: number; fill: string; radius: number; stroke: string; strokeWidth: number; component?: boolean; groups?: DesignGroup[]; layout?: Layout; shadow?: Shadow; gradient?: Gradient; children: DesignNode[] }
 export interface DesignDoc { version: 1; styles: DesignStyle[]; textStyles?: TextStyle[]; frames: DesignFrame[] }
 
+import type { BoolOp, PathPoint } from './design-path';
+import { BOOL_OPS } from './design-path';
+
 const num = (v: unknown, fallback: number, min = -100_000, max = 100_000) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, Math.round(v * 100) / 100)) : fallback);
 const str = (v: unknown, fallback: string, max = 2000) => (typeof v === 'string' ? v.slice(0, max) : fallback);
 const COLOR = /^(#[0-9a-f]{3}|#[0-9a-f]{6}|#[0-9a-f]{8}|style:.{1,60}|transparent)$/i;
@@ -77,7 +87,8 @@ const obj = (v: unknown): Record<string, unknown> => (typeof v === 'object' && v
 
 function readNode(v: unknown, i: number, taken: Set<string>): DesignNode {
   const o = obj(v);
-  const type: NodeType = o.type === 'ellipse' || o.type === 'text' || o.type === 'line' ? o.type : o.type === 'instance' && typeof o.of === 'string' && o.of ? 'instance' : o.type === 'image' && typeof o.src === 'string' && o.src ? 'image' : 'rect';
+  const points = o.type === 'path' ? readPoints(o.points) : [];
+  const type: NodeType = o.type === 'path' && points.length >= 2 ? 'path' : o.type === 'ellipse' || o.type === 'text' || o.type === 'line' ? o.type : o.type === 'instance' && typeof o.of === 'string' && o.of ? 'instance' : o.type === 'image' && typeof o.src === 'string' && o.src ? 'image' : 'rect';
   let id = str(o.id, '', 40) || `n${i + 1}`;
   while (taken.has(id)) id = `${id}-${i}`;
   taken.add(id);
@@ -85,13 +96,14 @@ function readNode(v: unknown, i: number, taken: Set<string>): DesignNode {
     id, type, name: str(o.name, NAMES[type], 80),
     // A line can lie flat or stand straight up, so one side of its box may be nothing.
     x: num(o.x, 0), y: num(o.y, 0), w: num(o.w, 100, type === 'line' ? 0 : 1), h: num(o.h, type === 'text' ? 24 : type === 'line' ? 0 : 100, type === 'line' ? 0 : 1),
-    fill: color(o.fill, type === 'rect' || type === 'ellipse' ? '#d9d9de' : 'transparent'), radius: num(o.radius, 0, 0, 10_000), opacity: num(o.opacity, 1, 0, 1),
+    fill: color(o.fill, type === 'rect' || type === 'ellipse' || (type === 'path' && o.closed === true) ? '#d9d9de' : 'transparent'), radius: num(o.radius, 0, 0, 10_000), opacity: num(o.opacity, 1, 0, 1),
     text: str(o.text, type === 'text' ? 'Text' : ''), size: num(o.size, 16, 4, 400), weight: num(o.weight, 400, 100, 900), color: color(o.color, '#1d1d1f'),
     align: o.align === 'center' || o.align === 'right' ? o.align : 'left',
-    stroke: color(o.stroke, type === 'line' ? '#1d1d1f' : 'transparent'), strokeWidth: num(o.strokeWidth, type === 'line' ? 2 : 0, 0, 1000),
+    stroke: color(o.stroke, type === 'line' || (type === 'path' && o.closed !== true) ? '#1d1d1f' : 'transparent'), strokeWidth: num(o.strokeWidth, type === 'line' || (type === 'path' && o.closed !== true) ? 2 : 0, 0, 1000),
     ...(o.hidden === true ? { hidden: true } : {}), ...(o.locked === true ? { locked: true } : {}),
     ...(type === 'instance' ? { of: str(o.of, '', 40), overrides: readOverrides(o.overrides) } : {}),
     ...(type === 'image' ? { src: str(o.src, '', 500) } : {}),
+    ...(type === 'path' ? { points, ...(o.closed === true ? { closed: true } : {}) } : {}),
     ...(type === 'line' ? { ...(o.flip === true ? { flip: true } : {}), ...(o.dash === true ? { dash: true } : {}), ...(o.ends === 'end' || o.ends === 'both' ? { ends: o.ends } : {}) } : {}),
     ...(typeof o.group === 'string' && o.group ? { group: o.group.slice(0, 40) } : {}),
     ...(type === 'text' ? readType(o) : {}),
@@ -99,6 +111,14 @@ function readNode(v: unknown, i: number, taken: Set<string>): DesignNode {
     ...(typeof o.rotate === 'number' && Number.isFinite(o.rotate) && o.rotate % 360 !== 0 ? { rotate: num(((o.rotate % 360) + 540) % 360 - 180, 0, -180, 180) } : {}),
     ...(typeof o.blur === 'number' && o.blur > 0 ? { blur: num(o.blur, 0, 0, 500) } : {}),
   };
+}
+
+/** A path's points: two numbers (a corner) or six (with handles) each, kept to fractions near its box. */
+function readPoints(v: unknown): PathPoint[] {
+  const f = (x: unknown) => Math.round(Math.min(10, Math.max(-10, x as number)) * 10_000) / 10_000;
+  return (Array.isArray(v) ? v : []).slice(0, 5000)
+    .filter((p): p is number[] => Array.isArray(p) && (p.length === 2 || p.length === 6) && p.every((x) => typeof x === 'number' && Number.isFinite(x)))
+    .map((p) => p.map(f) as PathPoint);
 }
 
 /** A shadow, and a gradient where the thing has a fill to put one in. */
@@ -164,10 +184,11 @@ function readLayout(v: unknown): Layout | undefined {
 function readGroups(v: unknown, children: DesignNode[]): DesignGroup[] {
   const named = new Map((Array.isArray(v) ? v : []).map((g) => obj(g)).filter((g) => typeof g.id === 'string' && g.id).map((g) => [str(g.id, '', 40), str(g.name, '', 80)] as const));
   const used = [...new Set(children.map((c) => c.group).filter((g): g is string => !!g))];
-  return used.map((id, i) => ({ id, name: named.get(id) || `Group ${i + 1}` }));
+  const ops = new Map((Array.isArray(v) ? v : []).map((g) => obj(g)).filter((g) => typeof g.id === 'string' && BOOL_OPS.includes(g.op as BoolOp)).map((g) => [g.id as string, g.op as BoolOp] as const));
+  return used.map((id, i) => ({ id, name: named.get(id) || `Group ${i + 1}`, ...(ops.has(id) ? { op: ops.get(id)! } : {}) }));
 }
 
-const NAMES: Record<NodeType, string> = { text: 'Text', ellipse: 'Ellipse', instance: 'Copy', rect: 'Rectangle', image: 'Image', line: 'Line' };
+const NAMES: Record<NodeType, string> = { path: 'Path', text: 'Text', ellipse: 'Ellipse', instance: 'Copy', rect: 'Rectangle', image: 'Image', line: 'Line' };
 
 function readOverrides(v: unknown): Record<string, Override> {
   const out: Record<string, Override> = {};
@@ -216,14 +237,15 @@ export function parseDesign(text: string): { doc: DesignDoc } | { error: string 
 export function writeDesign(doc: DesignDoc): string {
   const node = (n: DesignNode) => {
     const out: Record<string, unknown> = { id: n.id, type: n.type, name: n.name, x: n.x, y: n.y, w: n.w, h: n.h };
-    if (n.type === 'rect' || n.type === 'ellipse' || n.fill !== 'transparent') out.fill = n.fill;
+    if (n.type === 'rect' || n.type === 'ellipse' || n.type === 'path' || n.fill !== 'transparent') out.fill = n.fill;
     if (n.type === 'image') out.src = n.src;
+    if (n.type === 'path') Object.assign(out, { points: n.points }, n.closed ? { closed: true } : {});
     if (n.type === 'line') Object.assign(out, { stroke: n.stroke, strokeWidth: n.strokeWidth }, n.flip ? { flip: true } : {}, n.dash ? { dash: true } : {}, n.ends && n.ends !== 'none' ? { ends: n.ends } : {});
     if (n.type === 'instance') Object.assign(out, { of: n.of }, n.overrides && Object.keys(n.overrides).length ? { overrides: n.overrides } : {});
     if (n.radius) out.radius = n.radius;
     if (n.opacity !== 1) out.opacity = n.opacity;
     if (n.type === 'text') Object.assign(out, { text: n.text, size: n.size, weight: n.weight, color: n.color }, n.align !== 'left' ? { align: n.align } : {}, n.font ? { font: n.font } : {}, n.lineHeight !== undefined ? { lineHeight: n.lineHeight } : {}, n.letter ? { letter: n.letter } : {}, n.decoration ? { decoration: n.decoration } : {}, n.case ? { case: n.case } : {}, n.textStyle ? { textStyle: n.textStyle } : {});
-    if (n.type !== 'line' && n.strokeWidth > 0 && n.stroke !== 'transparent') Object.assign(out, { stroke: n.stroke, strokeWidth: n.strokeWidth });
+    if (n.type === 'path' || (n.type !== 'line' && n.strokeWidth > 0 && n.stroke !== 'transparent')) Object.assign(out, { stroke: n.stroke, strokeWidth: n.strokeWidth });
     if (n.hidden) out.hidden = true;
     if (n.locked) out.locked = true;
     if (n.group) out.group = n.group;

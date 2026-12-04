@@ -338,6 +338,57 @@ test('a layer is turned, filled with a gradient, given a drop shadow and blurred
   expect(saved().frames[0]!.children[1]).not.toHaveProperty('gradient');
 });
 
+test('the pen draws a path, closed on its first point, whose points move; two shapes become a boolean group', async () => {
+  await start();
+  await resizeWindow(mobius!.app, 1440, 900);
+  await canvas().focus();
+  await shell().keyboard.press('p');
+  const whole = (await canvas().getByLabel('Frame Home').boundingBox())!;
+  const view = (await canvas().boundingBox())!;
+  const left = Math.max(whole.x, view.x), top = Math.max(whole.y, view.y);
+  const w = Math.min(whole.x + whole.width, view.x + view.width) - left, h = Math.min(whole.y + whole.height, view.y + view.height) - top;
+  const at = (fx: number, fy: number) => ({ x: left + w * fx, y: top + h * fy });
+  // Three clicks, a drag for a curve on the second, and a click back on the first closes it.
+  const a = at(0.2, 0.6), b = at(0.5, 0.45), c = at(0.8, 0.6);
+  await shell().mouse.click(a.x, a.y);
+  await shell().mouse.move(b.x, b.y);
+  await shell().mouse.down();
+  await shell().mouse.move(b.x + 40, b.y, { steps: 4 });
+  await shell().mouse.up();
+  await shell().mouse.click(c.x, c.y);
+  await shell().mouse.click(a.x, a.y);
+  await expect.poll(() => saved().frames[0]!.children.map((n) => n.type)).toEqual(['text', 'rect', 'path']);
+  const path = () => saved().frames[0]!.children[2] as unknown as { closed?: boolean; points: number[][]; fill: string; x: number; y: number };
+  expect(path()).toMatchObject({ closed: true, fill: '#d9d9de' });
+  expect(path().points.map((q) => q.length)).toEqual([2, 6, 2]);
+  await expect(canvas().getByLabel('Path Path').locator('path')).toHaveAttribute('d', /C/);
+  // Enter shows its points; dragging the first moves it, and the box is fitted again.
+  await canvas().focus();
+  await shell().keyboard.press('Enter');
+  const first = canvas().getByRole('group', { name: 'Path points' }).getByLabel('Point 1', { exact: true });
+  const p1 = (await first.boundingBox())!;
+  const was = path().x;
+  await shell().mouse.move(p1.x + p1.width / 2, p1.y + p1.height / 2);
+  await shell().mouse.down();
+  await shell().mouse.move(p1.x - 30, p1.y + p1.height / 2, { steps: 4 });
+  await shell().mouse.up();
+  await expect.poll(() => path().x).toBeLessThan(was);
+  // The path and the card, picked together, become a boolean group: the card with the path taken away.
+  await shell().keyboard.press('Escape');
+  const tree = shell().getByRole('tree', { name: 'Frames and layers' });
+  await tree.getByRole('button', { name: 'Card', exact: true }).click();
+  await tree.getByRole('button', { name: 'Path', exact: true }).click({ modifiers: ['Shift'] });
+  await inspector().getByRole('button', { name: 'Subtract' }).click();
+  await expect.poll(() => (saved().frames[0] as { groups?: unknown }).groups).toMatchObject([{ name: 'Subtract', op: 'subtract' }]);
+  await expect(canvas().locator('.design-bool mask path')).toHaveCount(2);
+  await expect(tree.getByRole('button', { name: 'Subtract', exact: true })).toBeVisible();
+  // Ctrl+Alt+U changes it to a union.
+  await canvas().focus();
+  await shell().keyboard.press('Control+Alt+u');
+  await expect.poll(() => (saved().frames[0] as { groups?: { op: string; name: string }[] }).groups?.[0]).toMatchObject({ op: 'union', name: 'Union' });
+  await expect(inspector().getByRole('button', { name: 'Union' })).toHaveAttribute('aria-pressed', 'true');
+});
+
 test('a layer gets a border, and is dragged in the layer list to change what is in front', async () => {
   await start();
   await resizeWindow(mobius!.app, 1440, 900);

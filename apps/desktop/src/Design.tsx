@@ -7,7 +7,7 @@ import { Checkbox, PanelLayout, ToolbarControls, type PanelSpec } from './ui';
 import { EmptyState } from './EmptyState';
 import { KEPT_EVENT, keepTurn, keptTurns, turnId } from './ReviewStrip';
 import { readBefore } from './readBefore';
-import { changedIds, componentOf, contrast, copyOf, detach, fontStack, gradientCss, type Gradient, type Shadow, FONTS, freshId, setType, typeOf, type TextStyle, groupLayers, layoutFrame, orderByPlace, ungroup, withGroup, lineEnds, lineFrom, makeComponent, moveLayer, nextFramePlace, withOverride, parseDesign, resolveColor, writeDesign, type Align, type DesignDoc, type DesignFrame, type DesignNode, type Layout, type LineEnds, type NodeType } from './design-format';
+import { changedIds, componentOf, contrast, copyOf, detach, fontStack, gradientCss, gradientLine, type Gradient, type Shadow, FONTS, freshId, setType, typeOf, type TextStyle, groupLayers, layoutFrame, orderByPlace, ungroup, withGroup, lineEnds, lineFrom, makeComponent, moveLayer, nextFramePlace, withOverride, parseDesign, resolveColor, writeDesign, type Align, type DesignDoc, type DesignFrame, type DesignNode, type Layout, type LineEnds, type NodeType } from './design-format';
 import type { NotesState } from './useNotes';
 import { onCommand } from './commands';
 import { useUndo } from './useUndo';
@@ -15,6 +15,10 @@ import { ReviewActions, WhyThis } from './ReviewBar';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
 import { alignBoxes, around, boxFrom, boxesTouching, distributeBoxes, HANDLES, resizeBox, snapBox, zoomOnto, type AlignHow, type Guide, type Handle } from './design-view';
 import { EXPORT_ALBUM, exportFrame, loadPictures } from './design-export';
+import { BOOL_NAME, BOOL_OPS, boundsOf, fitPath, movePathPoint, outlined, pathPoints, placedSegs, pointSegs, segsD, shapeSegs, type BoolOp, type PathPoint } from './design-path';
+
+/** A path's points where they are in its frame, in px. */
+const placedPoints = (n: DesignNode): PathPoint[] => pathPoints(n).map((q) => q.map((v, i) => v + (i % 2 === 0 ? n.x : n.y)) as PathPoint);
 import './design.css';
 
 export const DESIGN_WORDS: SidebarWords = { app: 'Design', group: 'folder', groups: 'Folders', item: 'design', items: 'designs', about: 'Designs are kept as JSON files in your workspace, frames and their layers, so the agent can read and change them too.', defaultGroup: 'Designs' };
@@ -111,9 +115,9 @@ function ColorField({ label, value, doc, onChange, bare }: { label: string; valu
   );
 }
 
-type Tool = 'move' | 'frame' | 'rect' | 'ellipse' | 'line' | 'text';
-const TOOL_KEYS: Record<string, Tool> = { v: 'move', f: 'frame', a: 'frame', r: 'rect', o: 'ellipse', l: 'line', t: 'text' };
-const TOOL_NAME: Record<Exclude<Tool, 'move'>, string> = { frame: 'a frame', rect: 'a rectangle', ellipse: 'an ellipse', line: 'a line (Shift keeps it to 45°)', text: 'a text box' };
+type Tool = 'move' | 'frame' | 'rect' | 'ellipse' | 'line' | 'text' | 'pen';
+const TOOL_KEYS: Record<string, Tool> = { v: 'move', f: 'frame', a: 'frame', r: 'rect', o: 'ellipse', l: 'line', t: 'text', p: 'pen' };
+const TOOL_NAME: Record<Exclude<Tool, 'move' | 'pen'>, string> = { frame: 'a frame', rect: 'a rectangle', ellipse: 'an ellipse', line: 'a line (Shift keeps it to 45°)', text: 'a text box' };
 /** The pictures a design can take: what a browser can show. */
 const IMAGE_TYPES = /^image\/(png|jpeg|gif|webp|svg\+xml)$/;
 
@@ -121,7 +125,9 @@ type Drag =
   | { kind: 'pan'; startX: number; startY: number; panX: number; panY: number }
   | { kind: 'move'; ids: string[]; startX: number; startY: number; dx: number; dy: number; guides: Guide[]; frame: string | null; moved: boolean }
   | { kind: 'resize'; id: string; handle: Handle; startX: number; startY: number; dx: number; dy: number; keep: boolean }
-  | { kind: 'draw'; tool: Exclude<Tool, 'move'>; frame: string | null; x0: number; y0: number; x1: number; y1: number; snap?: boolean }
+  | { kind: 'draw'; tool: Exclude<Tool, 'move' | 'pen'>; frame: string | null; x0: number; y0: number; x1: number; y1: number; snap?: boolean }
+  | { kind: 'pen'; x0: number; y0: number }
+  | { kind: 'point'; id: string; i: number; part: 0 | 1 | 2; startX: number; startY: number; dx: number; dy: number }
   | { kind: 'pick'; frame: string | null; x0: number; y0: number; x1: number; y1: number; add: string[]; moved: boolean };
 
 const ICON = {
@@ -131,6 +137,9 @@ const ICON = {
   ellipse: 'M10 4.5c3.6 0 6.5 2.5 6.5 5.5s-2.9 5.5-6.5 5.5S3.5 13 3.5 10 6.4 4.5 10 4.5z',
   text: 'M5 5h10M10 5v11M8 16h4',
   line: 'M4 16 16 4',
+  path: 'M4 15c2-8 5-10 8-10M12 5l4 4M16 9c-3 0-5 3-5 7',
+  pen: 'M10 3l5 9-5 5-5-5zM10 3v7M10 10.5a1 1 0 1 0 0-.01',
+  union: 'M3 3h9v5h5v9H8v-5H3z', subtract: 'M3 3h9v5H8v4H3zM8 8h9v9H8z', intersect: 'M3 3h9v9H3zM8 8h9v9H8zM8 8h4v4H8z', exclude: 'M3 3h9v9H3zM8 8h9v9H8z',
   image: 'M3.5 4.5h13v11h-13zM3.5 13l4-4 3 3 2-2 4 4M13 8.2a1.2 1.2 0 1 0 0-.01',
   alignLeft: 'M4 3v14M7 6h9M7 11h5', alignCenter: 'M10 3v14M5 6h10M7 12h6', alignRight: 'M16 3v14M4 6h9M8 11h5',
   alignTop: 'M3 4h14M6 7v9M11 7v5', alignMiddle: 'M3 10h14M6 5v10M12 7v6', alignBottom: 'M3 16h14M6 4v9M11 8v5',
@@ -146,7 +155,7 @@ const ICON = {
   front: 'M6 3h8v6H6zM4 12h12M4 15h12', forward: 'M10 15V5M6 9l4-4 4 4', backward: 'M10 5v10M6 11l4 4 4-4', back: 'M4 5h12M4 8h12M6 11h8v6H6z',
 } as const;
 const Icon = ({ d }: { d: string }) => <svg viewBox="0 0 20 20" aria-hidden="true"><path d={d} /></svg>;
-const KIND: Record<NodeType, string> = { text: 'Text', ellipse: 'Ellipse', rect: 'Rectangle', instance: 'Copy', image: 'Image', line: 'Line' };
+const KIND: Record<NodeType, string> = { path: 'Path', text: 'Text', ellipse: 'Ellipse', rect: 'Rectangle', instance: 'Copy', image: 'Image', line: 'Line' };
 
 /**
  * A layer's or frame's effects as CSS: turned about its middle, its drop shadow (a box shadow on a shape, so it can
@@ -159,7 +168,7 @@ function effectCss(n: { type?: NodeType; rotate?: number; shadow?: Shadow; blur?
   const sh = n.shadow;
   if (sh) {
     const c = resolveColor(sh.color, doc.styles);
-    if (n.type === 'text' || n.type === 'line') filters.push(`drop-shadow(${sh.x}px ${sh.y}px ${sh.blur / 2}px ${c})`);
+    if (n.type === 'text' || n.type === 'line' || n.type === 'path') filters.push(`drop-shadow(${sh.x}px ${sh.y}px ${sh.blur / 2}px ${c})`);
     else out.boxShadow = `${sh.x}px ${sh.y}px ${sh.blur}px ${sh.spread}px ${c}`;
   }
   if (n.blur) filters.push(`blur(${n.blur}px)`);
@@ -197,6 +206,10 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
   const [pan, setPan] = useState({ x: 40, y: 40 });
   const [drag, setDrag] = useState<Drag | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
+  /** The path being drawn with the pen: its frame and its points so far, where they are on the canvas. */
+  const [pen, setPen] = useState<{ frame: string; points: PathPoint[]; hover?: { x: number; y: number } } | null>(null);
+  /** The path whose points are shown to be moved (double-click a path, or Enter). */
+  const [pointsOf, setPointsOf] = useState<string | null>(null);
   const lastPress = useRef<{ id: string; t: number; x: number; y: number } | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [space, setSpace] = useState(false);
@@ -212,6 +225,8 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
   const { before, keep, discard } = useDesignReview(review, file, designs.page?.base);
   const changed = useMemo(() => (doc && before !== undefined ? changedIds(before, doc) : new Set<string>()), [doc, before]);
   const one = selected.length === 1 ? selected[0]! : null;
+  // Points are shown for the one path picked; picking anything else puts them away.
+  useEffect(() => { if (pointsOf && one !== pointsOf) setPointsOf(null); }, [one, pointsOf]);
   // Frames Mobius added in its change: when there are several (three takes), each can be kept alone or dropped.
   const takes = useMemo(() => (doc && before ? doc.frames.filter((f) => !before.frames.some((b) => b.id === f.id)).map((f) => f.id) : []), [doc, before]);
 
@@ -303,7 +318,19 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
         return;
       }
       if (drag.kind === 'resize') { setDrag({ ...drag, dx: Math.round((e.clientX - drag.startX) / zoom), dy: Math.round((e.clientY - drag.startY) / zoom), keep: e.shiftKey }); return; }
+      if (drag.kind === 'point') { setDrag({ ...drag, dx: Math.round((e.clientX - drag.startX) / zoom), dy: Math.round((e.clientY - drag.startY) / zoom) }); return; }
       const p = toWorld(e.clientX, e.clientY);
+      if (drag.kind === 'pen') {
+        // Dragging out from a new point makes it smooth: its handles follow the pointer, the other one opposite.
+        setPen((was) => {
+          if (!was?.points.length) return was;
+          const pts = was.points.slice();
+          const [x, y] = pts[pts.length - 1]!;
+          pts[pts.length - 1] = Math.hypot(p.x - x, p.y - y) * zoom < 3 ? [x, y] : [x, y, 2 * x - p.x, 2 * y - p.y, p.x, p.y];
+          return { ...was, points: pts, hover: undefined };
+        });
+        return;
+      }
       if (drag.kind === 'draw') setDrag({ ...drag, x1: p.x, y1: p.y, snap: e.shiftKey });
       else setDrag({ ...drag, x1: p.x, y1: p.y, moved: true });
     };
@@ -319,6 +346,8 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
         change((d) => { const a = findNode(d, drag.id); const t = a?.node ?? a?.frame; if (t) Object.assign(t, resizeBox(t, drag.handle, drag.dx, drag.dy, drag.keep)); });
       } else if (drag.kind === 'draw') {
         draw(drag);
+      } else if (drag.kind === 'point' && (drag.dx || drag.dy)) {
+        movePoint(drag);
       } else if (drag.kind === 'pick') {
         const box = boxFrom(drag.x0, drag.y0, drag.x1, drag.y1);
         if (!drag.moved) { setSelected(drag.frame ? [drag.frame] : drag.add); return; }
@@ -551,6 +580,44 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
     if (!f) return;
     change((d) => { const x = d.frames.find((y) => y.id === f.id)!; if (x.layout) delete x.layout; else x.layout = { dir: 'column', gap: 16, pad: 24, align: 'start' }; });
   };
+  /** The pen's path becomes a layer: closed (filled) when it ended on its first point, open (a stroke) otherwise. */
+  const finishPen = (closed: boolean) => {
+    const p = pen;
+    setPen(null);
+    setTool('move');
+    if (!p || p.points.length < 2) return;
+    change((d) => {
+      const f = d.frames.find((x) => x.id === p.frame);
+      if (!f) return;
+      const fit = fitPath(p.points.map((q) => q.map((v, i) => v - (i % 2 === 0 ? f.x : f.y)) as PathPoint));
+      const id = freshId(d, 'n');
+      f.children.push({ id, type: 'path', name: 'Path', ...fit, ...(closed ? { closed: true } : {}), fill: closed ? '#d9d9de' : 'transparent', radius: 0, opacity: 1, text: '', size: 16, weight: 400, color: '#1d1d1f', align: 'left', stroke: '#1d1d1f', strokeWidth: closed ? 0 : 2 });
+      setSelected([id]);
+    });
+  };
+  /** Ctrl+Alt+U, S, I or X: the picked shapes become one boolean group (or the picked boolean group changes how). */
+  const boolPicked = (op: BoolOp) => {
+    if (!doc) return;
+    const nodes = pickedNodes(doc);
+    if (nodes.length < 2 || !nodes.every((a) => outlined(a.node.type) && a.frame.id === nodes[0]!.frame.id)) return;
+    const was = pickedGroup(doc);
+    const ids = nodes.map((a) => a.node.id);
+    change((d) => {
+      const g = was ?? groupLayers(d, ids);
+      const f = d.frames.find((x) => x.groups?.some((y) => y.id === g));
+      const group = f?.groups?.find((y) => y.id === g);
+      if (!group) return;
+      if (!was || /^(Group|Union|Subtract|Intersect|Exclude)( \d+)?$/.test(group.name)) group.name = BOOL_NAME[op];
+      group.op = op;
+    });
+    setSelected(ids);
+  };
+  /** A point (or one of its handles) of a path, moved: the path's box is fitted around its points again. */
+  const movePoint = (d: Extract<Drag, { kind: 'point' }>) => change((doc2) => {
+    const n = findNode(doc2, d.id)?.node;
+    if (!n || n.type !== 'path' || !n.points) return;
+    Object.assign(n, fitPath(movePathPoint(placedPoints(n), d.i, d.part, d.dx, d.dy)));
+  });
   const spread = (axis: 'x' | 'y') => change((d) => {
     const nodes = pickedNodes(d);
     const places = distributeBoxes(nodes.map((a) => a.node), axis);
@@ -572,6 +639,10 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
       if (mod && key === 'd') { e.preventDefault(); duplicate(); return; }
       if (mod && key === 'g') { e.preventDefault(); if (e.shiftKey) ungroupPicked(); else groupPicked(); return; }
       if (!mod && e.shiftKey && key === 'a') { e.preventDefault(); toggleLayout(); return; }
+      if (mod && e.altKey && (key === 'u' || key === 's' || key === 'i' || key === 'x')) { e.preventDefault(); boolPicked(({ u: 'union', s: 'subtract', i: 'intersect', x: 'exclude' } as const)[key]); return; }
+      if (pen && (e.key === 'Enter' || e.key === 'Escape')) { e.preventDefault(); finishPen(false); return; }
+      if (pen && (e.key === 'Backspace' || e.key === 'Delete')) { e.preventDefault(); setPen(pen.points.length > 1 ? { ...pen, points: pen.points.slice(0, -1) } : null); return; }
+      if (pointsOf && (e.key === 'Enter' || e.key === 'Escape')) { e.preventDefault(); setPointsOf(null); return; }
       if (mod && key === 'c') { if (copyPicked()) e.preventDefault(); return; }
       if (mod && key === 'x') { if (copyPicked()) { e.preventDefault(); remove(); } return; }
       if (mod && key === 'v' && copied.current) { e.preventDefault(); pasteNodes(copied.current, 16); return; }
@@ -582,11 +653,12 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
       if (e.shiftKey && e.code === 'Digit2') { e.preventDefault(); zoomToSelection(); return; }
       if (e.shiftKey && e.code === 'Digit0') { e.preventDefault(); zoomTo(1); return; }
       if (e.key === ' ' && !e.repeat) { setSpace(true); e.preventDefault(); return; }
-      if (!mod && !e.altKey && TOOL_KEYS[key] && !e.shiftKey) { e.preventDefault(); setTool(TOOL_KEYS[key]!); return; }
+      if (!mod && !e.altKey && TOOL_KEYS[key] && !e.shiftKey) { e.preventDefault(); if (pen) finishPen(false); setTool(TOOL_KEYS[key]!); return; }
       if (e.key === 'Escape') { if (tool !== 'move') setTool('move'); else setSelected([]); return; }
       if (selected.length === 0) return;
       const step = e.shiftKey ? 10 : 1;
       if (e.key === 'Enter' && one && doc && findNode(doc, one)?.node?.type === 'text') { e.preventDefault(); setEditing(one); }
+      if (e.key === 'Enter' && one && doc && findNode(doc, one)?.node?.type === 'path') { e.preventDefault(); setPointsOf(one); }
       if (e.key === 'F2' && one) { e.preventDefault(); setRenaming(one); }
       else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); remove(); }
       else if (e.key === 'ArrowLeft') { e.preventDefault(); nudge(-step, 0); }
@@ -630,10 +702,10 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
     const p = live(n);
     return {
       left: p.x, top: p.y, width: p.w, height: p.h, opacity: n.opacity,
-      background: n.gradient ? gradientCss(n.gradient, doc.styles) : n.fill === 'transparent' ? undefined : resolveColor(n.fill, doc.styles),
+      background: n.type === 'path' ? undefined : n.gradient ? gradientCss(n.gradient, doc.styles) : n.fill === 'transparent' ? undefined : resolveColor(n.fill, doc.styles),
       ...effectCss(n, doc),
-      borderRadius: n.type === 'ellipse' ? '50%' : n.radius,
-      ...(n.type !== 'text' && n.type !== 'line' ? strokeStyle(n, doc) : {}),
+      borderRadius: n.type === 'ellipse' ? '50%' : n.type === 'path' ? 0 : n.radius,
+      ...(n.type !== 'text' && n.type !== 'line' && n.type !== 'path' ? strokeStyle(n, doc) : {}),
       ...(n.type === 'text' ? textCss(n, doc) : {}),
     };
   };
@@ -667,6 +739,15 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
     if (e.button !== 0) return;
     const p = toWorld(e.clientX, e.clientY);
     const f = frameAt(doc, p.x, p.y);
+    if (tool === 'pen') {
+      const first = pen?.points[0];
+      if (pen && first && pen.points.length > 2 && Math.hypot(p.x - first[0], p.y - first[1]) * zoom < 8) { finishPen(true); return; }
+      const frame = pen?.frame ?? f?.id;
+      if (!frame) return;
+      setPen({ frame, points: [...(pen?.points ?? []), [Math.round(p.x), Math.round(p.y)]] });
+      setDrag({ kind: 'pen', x0: p.x, y0: p.y });
+      return;
+    }
     if (tool !== 'move') {
       if (tool !== 'frame' && !f) return;
       setDrag({ kind: 'draw', tool, frame: f?.id ?? null, x0: p.x, y0: p.y, x1: p.x, y1: p.y });
@@ -863,6 +944,17 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
               {picked.length > 0 && (pickedGroup(doc)
                 ? <button type="button" className="btn" title="Ungroup (Ctrl+Shift+G)" onClick={ungroupPicked}>Ungroup</button>
                 : <button type="button" className="btn" title="Group selection (Ctrl+G)" onClick={groupPicked}>Group</button>)}
+              {picked.length > 1 && picked.every((a) => outlined(a.node.type) && a.frame.id === picked[0]!.frame.id) && (() => {
+                const g = pickedGroup(doc);
+                const now = g ? picked[0]!.frame.groups?.find((x) => x.id === g)?.op : undefined;
+                return (
+                  <Section title="Boolean">
+                    <div className="design-align" role="group" aria-label="Boolean">
+                      {BOOL_OPS.map((op) => <button key={op} type="button" aria-label={BOOL_NAME[op]} aria-pressed={now === op} title={`${BOOL_NAME[op]} (Ctrl+Alt+${op === 'exclude' ? 'X' : op[0]!.toUpperCase()})`} onClick={() => boolPicked(op)}><Icon d={ICON[op]} /></button>)}
+                    </div>
+                  </Section>
+                );
+              })()}
               {picked.some((a) => a.node.type !== 'instance') && <button type="button" className="btn" title="Create component (Ctrl+Alt+K)" onClick={createComponent}>Create component</button>}
               <button type="button" className="btn danger" onClick={remove}>{picked.length > 0 ? 'Delete layers' : 'Delete frames'}</button>
             </>
@@ -942,6 +1034,12 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
               {at.node.type !== 'instance' && at.node.type !== 'image' && at.node.type !== 'line' && (at.node.type === 'text'
                 ? <Section title="Fill"><ColorField label="Fill" bare value={at.node.fill} doc={doc} onChange={(c) => setNode((n) => { n.fill = c; })} /></Section>
                 : <FillSection fill={at.node.fill} gradient={at.node.gradient} doc={doc} onFill={(c) => setNode((n) => { n.fill = c; })} onGradient={(g) => setNode((n) => { if (g) n.gradient = g; else delete n.gradient; })} />)}
+              {at.node.type === 'path' && (
+                <Section title="Path">
+                  <Checkbox label="Closed" checked={at.node.closed === true} onChange={(on) => setNode((n) => { if (on) n.closed = true; else delete n.closed; })} />
+                  <button type="button" className="btn" aria-pressed={pointsOf === at.node.id} title="Move its points and handles (Enter)" onClick={() => setPointsOf(pointsOf === at.node!.id ? null : at.node!.id)}>{pointsOf === at.node.id ? 'Done' : 'Edit points'}</button>
+                </Section>
+              )}
               <EffectsSection item={at.node} doc={doc} onShadow={(sh) => setNode((n) => { if (sh) n.shadow = sh; else delete n.shadow; })} onBlur={(b) => setNode((n) => { if (b > 0) n.blur = b; else delete n.blur; })} />
               {at.node.type !== 'text' && at.node.type !== 'instance' && <BorderSection item={at.node} doc={doc} onChange={(stroke, width) => setNode((n) => { n.stroke = stroke; n.strokeWidth = width; })}
                 line={at.node.type === 'line' ? { ends: at.node.ends ?? 'none', dash: at.node.dash === true, onEnds: (ends) => setNode((n) => { if (ends === 'none') delete n.ends; else n.ends = ends; }), onDash: (dash) => setNode((n) => { if (dash) n.dash = true; else delete n.dash; }) } : undefined} />}
@@ -961,7 +1059,7 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
 
   /** A frame's layer list, front-most first: layers alone, and each group with its layers under it. */
   const layerRows = (f: DesignFrame) => {
-    const rows: ({ kind: 'layer'; node: DesignNode } | { kind: 'group'; group: { id: string; name: string }; nodes: DesignNode[] })[] = [];
+    const rows: ({ kind: 'layer'; node: DesignNode } | { kind: 'group'; group: { id: string; name: string; op?: BoolOp }; nodes: DesignNode[] })[] = [];
     const seen = new Set<string>();
     for (const n of [...f.children].reverse()) {
       if (!n.group) { rows.push({ kind: 'layer', node: n }); continue; }
@@ -1009,7 +1107,7 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
                 <li key={row.group.id} role="treeitem" aria-selected={row.nodes.every((n) => isPicked(n.id))} aria-expanded>
                   {renaming === row.group.id ? <RenameField name={row.group.name} onDone={(name) => { setRenaming(null); if (name && name !== row.group.name) change((d) => { const g = d.frames.find((x) => x.id === f.id)?.groups?.find((x) => x.id === row.group.id); if (g) g.name = name.slice(0, 80); }); }} /> : (
                     <button type="button" className="design-layer" data-group aria-current={row.nodes.every((n) => isPicked(n.id)) || undefined} onClick={(e) => { const ids = row.nodes.map((n) => n.id); setSelected(e.shiftKey ? [...new Set([...selected, ...ids])] : ids); }} onDoubleClick={() => setRenaming(row.group.id)} onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); setSelected(row.nodes.map((n) => n.id)); setMenu({ x: e.clientX, y: e.clientY }); }}>
-                      <span className="design-layer-kind" aria-hidden="true"><Icon d={ICON.group} /></span><span className="design-layer-name">{row.group.name}</span>
+                      <span className="design-layer-kind" aria-hidden="true"><Icon d={ICON[row.group.op ?? 'group']} /></span><span className="design-layer-name">{row.group.name}</span>
                     </button>
                   )}
                   <ul role="group" className="design-layer-members">{row.nodes.map((n) => layerRow(n))}</ul>
@@ -1033,6 +1131,7 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
             <button type="button" className="strip-btn design-tool" aria-pressed={tool === 'rect'} aria-label="Rectangle" title="Rectangle (R): click to add one, or press R and drag" disabled={doc.frames.length === 0} onClick={() => add('rect')}><Icon d={ICON.rect} /></button>
             <button type="button" className="strip-btn design-tool" aria-pressed={tool === 'ellipse'} aria-label="Ellipse" title="Ellipse (O): click to add one, or press O and drag" disabled={doc.frames.length === 0} onClick={() => add('ellipse')}><Icon d={ICON.ellipse} /></button>
             <button type="button" className="strip-btn design-tool" aria-pressed={tool === 'line'} aria-label="Line" title="Line (L): click to add one, or press L and drag; Shift keeps it to 45°" disabled={doc.frames.length === 0} onClick={() => add('line')}><Icon d={ICON.line} /></button>
+            <button type="button" className="strip-btn design-tool" aria-pressed={tool === 'pen'} aria-label="Pen" title="Pen (P): click to add points, drag for curves" disabled={doc.frames.length === 0} onClick={() => setTool('pen')}><Icon d={ICON.pen} /></button>
             <button type="button" className="strip-btn design-tool" aria-pressed={tool === 'text'} aria-label="Text" title="Text (T): click to add one, or press T and drag" disabled={doc.frames.length === 0} onClick={() => add('text')}><Icon d={ICON.text} /></button>
             <button type="button" className="strip-btn design-tool" aria-label="Image" title="Image (Ctrl+Shift+K): pick a picture, or paste or drop one on a frame" disabled={doc.frames.length === 0} onClick={() => pickFile.current?.click()}><Icon d={ICON.image} /></button>
             <input ref={pickFile} type="file" accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml" multiple hidden aria-hidden="true" tabIndex={-1} onChange={(e) => { const files = [...(e.target.files ?? [])]; e.target.value = ''; if (files.length) void placePictures(files); }} />
@@ -1055,7 +1154,7 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
           tabIndex={0}
           data-tool={tool}
           data-panning={space || drag?.kind === 'pan' || undefined}
-          onPointerDown={onCanvasDown}
+          onPointerDown={onCanvasDown} onPointerMove={(e) => { if (pen && !drag) setPen({ ...pen, hover: toWorld(e.clientX, e.clientY) }); }}
           onContextMenu={(e) => { const p = toWorld(e.clientX, e.clientY); openMenu(e, frameAt(doc, p.x, p.y)?.id ?? null); }}
           onDragOver={(e) => { if ([...e.dataTransfer.types].includes('Files')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } }}
           onDrop={(e) => { const files = [...e.dataTransfer.files]; if (files.length === 0) return; e.preventDefault(); void placePictures(files, toWorld(e.clientX, e.clientY)); }}
@@ -1070,7 +1169,8 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
           }}
         >
           {notice && tool === 'move' && <span className="design-tool-hint" role="status" data-bad>{notice}</span>}
-          {tool !== 'move' && <span className="design-tool-hint" role="status">Drag on {tool === 'frame' ? 'the canvas' : 'a frame'} to draw {TOOL_NAME[tool]} · Esc to stop</span>}
+          {tool === 'pen' && <span className="design-tool-hint" role="status">{pen ? 'Click to add points, drag for a curve · click the first point to close · Enter to finish' : 'Click on a frame to start a path, drag for a curve'}</span>}
+          {tool !== 'move' && tool !== 'pen' && <span className="design-tool-hint" role="status">Drag on {tool === 'frame' ? 'the canvas' : 'a frame'} to draw {TOOL_NAME[tool]} · Esc to stop</span>}
           <div className="design-world" style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`, ['--z' as string]: zoom }}>
             {doc.frames.map((f) => {
               const p = live(f);
@@ -1085,13 +1185,19 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
                   )}
                   <span className="design-frame-name" style={{ fontSize: 12 / zoom, top: -18 / zoom }} onPointerDown={(e) => startMove(e, f.id, null)} onDoubleClick={() => setRenaming(f.id)} onContextMenu={(e) => openMenu(e, f.id)}>{f.name}</span>
                   <div className="design-clip" style={{ borderRadius: f.radius }}>
-                    {f.children.filter((n) => !n.hidden).map((n) => (
-                      <div key={n.id} className="design-node" data-type={n.type} data-locked={n.locked || undefined} data-selected={isPicked(n.id) || undefined} data-proposed={changed.has(n.id) || undefined} data-editing={editing === n.id || undefined} aria-label={`${KIND[n.type]} ${n.name}`} style={nodeStyle(n)} onPointerDown={(e) => startMove(e, n.id, f.id)} onContextMenu={(e) => openMenu(e, n.id)} onDoubleClick={() => { if (n.type === 'text' && editing !== n.id) setEditing(n.id); }}>
+                    {f.children.filter((n) => !n.hidden).map((n) => {
+                      const bool = n.group ? f.groups?.find((g) => g.id === n.group && g.op) : undefined;
+                      const inBool = !!bool && outlined(n.type);
+                      return [
+                      inBool && f.children.find((c) => c.group === bool.id && !c.hidden && outlined(c.type)) === n && <BoolShape key={`bool-${bool.id}`} frame={{ ...f, children: f.children.map((c) => ({ ...c, ...live(c) })) }} group={bool.id} op={bool.op!} doc={doc} />,
+                      <div key={n.id} className="design-node" data-type={n.type} data-in-bool={inBool || undefined} data-locked={n.locked || undefined} data-selected={isPicked(n.id) || undefined} data-proposed={changed.has(n.id) || undefined} data-editing={editing === n.id || undefined} aria-label={`${KIND[n.type]} ${n.name}`} style={inBool ? { ...nodeStyle(n), background: undefined, boxShadow: undefined, filter: undefined } : nodeStyle(n)} onPointerDown={(e) => startMove(e, n.id, f.id)} onContextMenu={(e) => openMenu(e, n.id)} onDoubleClick={() => { if (n.type === 'text' && editing !== n.id) setEditing(n.id); if (n.type === 'path') { setSelected([n.id]); setPointsOf(n.id); } }}>
                         {n.type === 'text' && editing !== n.id ? n.text : null}
                         {n.type === 'instance' && <CopyView copy={n} main={componentOf(doc, n)} styleOf={nodeStyle} doc={doc} pictures={pictures} />}
                         {(n.type === 'image' || n.type === 'line') && <NodeArt node={{ ...n, ...live(n) }} doc={doc} pictures={pictures} hit={12 / zoom} />}
-                      </div>
-                    ))}
+                        {n.type === 'path' && !inBool && <PathArt node={{ ...n, ...live(n) }} doc={doc} />}
+                      </div>,
+                      ];
+                    })}
                     {editingNode?.node && editingNode.frame.id === f.id && (
                       <TextOnCanvas key={editingNode.node.id} node={editingNode.node} style={nodeStyle(editingNode.node)} onDone={(text) => { const id = editing; setEditing(null); if (text !== null && id) change((d) => { const n = findNode(d, id)?.node; if (n) n.text = text; }); }} />
                     )}
@@ -1099,12 +1205,32 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
                   {f.strokeWidth > 0 && f.stroke !== 'transparent' && <div className="design-frame-stroke" aria-hidden="true" style={{ borderRadius: f.radius, ...strokeStyle(f, doc) }} />}
                   {drag?.kind === 'move' && drag.frame === f.id && drag.guides.map((g, i) => <span key={i} className="design-guide" data-axis={g.axis} style={g.axis === 'x' ? { left: g.at, top: g.from, height: g.to - g.from } : { top: g.at, left: g.from, width: g.to - g.from }} />)}
                   {selected.filter((id) => f.children.some((c) => c.id === id)).length > 1 && f.children.filter((c) => isPicked(c.id)).map((c) => <div key={c.id} className="design-handles" data-many style={handleBox(c, true)} />)}
+                  {pointsOf && inThis && at?.node?.id === pointsOf && at.node.type === 'path' && (() => {
+                    const n = at.node;
+                    const pts = drag?.kind === 'point' && drag.id === n.id ? movePathPoint(placedPoints(n), drag.i, drag.part, drag.dx, drag.dy) : placedPoints(n);
+                    const grab = (e: ReactPointerEvent, i: number, part: 0 | 1 | 2) => { if (e.button !== 0) return; e.stopPropagation(); setDrag({ kind: 'point', id: n.id, i, part, startX: e.clientX, startY: e.clientY, dx: 0, dy: 0 }); };
+                    return (
+                      <svg className="design-line design-points" role="group" aria-label="Path points" width={1} height={1} onPointerDown={(e) => e.stopPropagation()}>
+                        <path d={segsD(pointSegs(pts, !!n.closed))} strokeWidth={1 / zoom} />
+                        {pts.map((q, i) => (
+                          <g key={i}>
+                            {q.length === 6 && <>
+                              <line x1={q[2]} y1={q[3]} x2={q[4]} y2={q[5]} strokeWidth={1 / zoom} />
+                              <circle data-handle aria-label={`Point ${i + 1} in handle`} cx={q[2]} cy={q[3]} r={3 / zoom} strokeWidth={1 / zoom} onPointerDown={(e) => grab(e, i, 1)} />
+                              <circle data-handle aria-label={`Point ${i + 1} out handle`} cx={q[4]} cy={q[5]} r={3 / zoom} strokeWidth={1 / zoom} onPointerDown={(e) => grab(e, i, 2)} />
+                            </>}
+                            <rect aria-label={`Point ${i + 1}`} x={q[0] - 4 / zoom} y={q[1] - 4 / zoom} width={8 / zoom} height={8 / zoom} strokeWidth={1 / zoom} onPointerDown={(e) => grab(e, i, 0)} />
+                          </g>
+                        ))}
+                      </svg>
+                    );
+                  })()}
                   {((inThis && at?.node) || one === f.id) && (() => {
                     const t = at!.node ?? at!.frame;
                     const q = live(t);
                     return (
                       <div className="design-handles" style={handleBox(t, at!.node !== null)}>
-                        {HANDLES.filter((h) => handleShown(h, q.w * zoom, q.h * zoom)).map((h) => <span key={h} className="design-handle" data-handle={h} onPointerDown={(e) => { if (e.button !== 0) return; e.stopPropagation(); setDrag({ kind: 'resize', id: t.id, handle: h, startX: e.clientX, startY: e.clientY, dx: 0, dy: 0, keep: e.shiftKey }); }} aria-hidden="true" />)}
+                        {pointsOf !== t.id && HANDLES.filter((h) => handleShown(h, q.w * zoom, q.h * zoom)).map((h) => <span key={h} className="design-handle" data-handle={h} onPointerDown={(e) => { if (e.button !== 0) return; e.stopPropagation(); setDrag({ kind: 'resize', id: t.id, handle: h, startX: e.clientX, startY: e.clientY, dx: 0, dy: 0, keep: e.shiftKey }); }} aria-hidden="true" />)}
                         {drag && (drag.kind === 'move' || drag.kind === 'resize') && <span className="design-size">{drag.kind === 'move' ? `${q.x}, ${q.y}` : `${q.w} × ${q.h}`}</span>}
                       </div>
                     );
@@ -1114,6 +1240,15 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
             })}
             {drag?.kind === 'move' && drag.frame === null && drag.guides.map((g, i) => <span key={i} className="design-guide" data-axis={g.axis} style={g.axis === 'x' ? { left: g.at, top: g.from, height: g.to - g.from } : { top: g.at, left: g.from, width: g.to - g.from }} />)}
             {pickBox && !(drag?.kind === 'draw' && drag.tool === 'line') && <div className="design-pick" data-draw={drag?.kind === 'draw' ? drag.tool : undefined} style={{ left: pickBox.x, top: pickBox.y, width: pickBox.w, height: pickBox.h }} />}
+            {pen && (() => {
+              const pts: PathPoint[] = pen.hover && !drag ? [...pen.points, [pen.hover.x, pen.hover.y]] : pen.points;
+              return (
+                <svg className="design-line design-pen" aria-hidden="true" width={1} height={1}>
+                  <path d={segsD(pointSegs(pts, false))} strokeWidth={1.5 / zoom} />
+                  {pen.points.map((q, i) => <circle key={i} cx={q[0]} cy={q[1]} r={(i === 0 && pen.points.length > 2 ? 5 : 3.5) / zoom} strokeWidth={1.5 / zoom} />)}
+                </svg>
+              );
+            })()}
             {drag?.kind === 'draw' && drag.tool === 'line' && (() => { const l = lineFrom(drag.x0, drag.y0, drag.x1, drag.y1, drag.snap); const e = lineEnds(l); return <svg className="design-line design-line-draft" aria-hidden="true" style={{ left: l.x, top: l.y }} width={Math.max(1, l.w)} height={Math.max(1, l.h)}><line x1={e.x1} y1={e.y1} x2={e.x2} y2={e.y2} strokeWidth={2} /></svg>; })()}
           </div>
           {showReview && (
@@ -1157,6 +1292,59 @@ function NodeArt({ node, doc, pictures, hit }: { node: DesignNode; doc: DesignDo
       <line x1={x1} y1={y1} x2={x2} y2={y2} stroke={colour} strokeWidth={width} strokeLinecap={ends === 'none' ? 'round' : 'butt'} strokeDasharray={node.dash ? `${width * 3} ${width * 2}` : undefined}
         markerEnd={ends !== 'none' ? `url(#arrow${marker})` : undefined} markerStart={ends === 'both' ? `url(#arrow${marker})` : undefined} />
       {hit !== undefined && <line className="design-line-hit" x1={x1} y1={y1} x2={x2} y2={y2} strokeWidth={Math.max(hit, width + hit / 2)} />}
+    </svg>
+  );
+}
+
+/** A gradient for an SVG fill, running across the box at its angle as CSS draws it. */
+function SvgGradient({ id, g, box, doc }: { id: string; g: Gradient; box: { x: number; y: number; w: number; h: number }; doc: DesignDoc }) {
+  const l = gradientLine(g.angle, box.w, box.h);
+  return (
+    <linearGradient id={id} gradientUnits="userSpaceOnUse" x1={box.x + l.x0} y1={box.y + l.y0} x2={box.x + l.x1} y2={box.y + l.y1}>
+      <stop offset="0" stopColor={resolveColor(g.from, doc.styles)} />
+      <stop offset="1" stopColor={resolveColor(g.to, doc.styles)} />
+    </linearGradient>
+  );
+}
+
+/** A path layer: filled when closed, and stroked along its line. */
+function PathArt({ node, doc }: { node: DesignNode; doc: DesignDoc }) {
+  const id = `grad${useId().replace(/:/g, '')}`;
+  const fill = node.gradient ? `url(#${id})` : node.fill === 'transparent' ? 'none' : resolveColor(node.fill, doc.styles);
+  return (
+    <svg className="design-line" aria-hidden="true" width={Math.max(1, node.w)} height={Math.max(1, node.h)}>
+      {node.gradient && <defs><SvgGradient id={id} g={node.gradient} box={{ x: 0, y: 0, w: node.w, h: node.h }} doc={doc} /></defs>}
+      <path d={segsD(shapeSegs(node))} fill={fill} stroke={node.strokeWidth > 0 ? resolveColor(node.stroke, doc.styles) : 'none'} strokeWidth={node.strokeWidth} strokeLinejoin="round" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+/**
+ * A boolean group, drawn as one shape in its back-most layer's fill and effects: together (union), the others taken
+ * away from it (subtract), only where all overlap (intersect), or where an odd number do (exclude).
+ */
+function BoolShape({ frame, group, op, doc }: { frame: DesignFrame; group: string; op: BoolOp; doc: DesignDoc }) {
+  const id = useId().replace(/:/g, '');
+  const nodes = frame.children.filter((c) => c.group === group && !c.hidden && outlined(c.type));
+  const base = nodes[0];
+  if (!base) return null;
+  const ds = nodes.map((n) => segsD(placedSegs(n)));
+  const box = boundsOf(nodes);
+  const fill = base.gradient ? `url(#g${id})` : resolveColor(base.fill, doc.styles);
+  const [first, ...rest] = ds;
+  let body: ReactNode;
+  if (op === 'union') body = <g fill={fill}>{ds.map((d, i) => <path key={i} d={d} />)}</g>;
+  else if (op === 'exclude') body = <path d={ds.join('')} fill={fill} fillRule="evenodd" />;
+  else if (op === 'subtract') body = <path d={first} fill={fill} mask={`url(#m${id})`} />;
+  else body = rest.reduce<ReactNode>((inner, _d, i) => <g clipPath={`url(#c${id}-${i})`}>{inner}</g>, <path d={first} fill={fill} />);
+  return (
+    <svg className="design-line design-bool" aria-hidden="true" width={Math.max(1, frame.w)} height={Math.max(1, frame.h)} style={{ opacity: base.opacity, ...effectCss({ type: 'path', shadow: base.shadow, blur: base.blur }, doc) }}>
+      <defs>
+        {base.gradient && <SvgGradient id={`g${id}`} g={base.gradient} box={box} doc={doc} />}
+        {op === 'subtract' && <mask id={`m${id}`} maskUnits="userSpaceOnUse" x={box.x - 1} y={box.y - 1} width={box.w + 2} height={box.h + 2}><path d={first} fill="white" />{rest.map((d, i) => <path key={i} d={d} fill="black" />)}</mask>}
+        {op === 'intersect' && rest.map((d, i) => <clipPath key={i} id={`c${id}-${i}`}><path d={d} /></clipPath>)}
+      </defs>
+      {body}
     </svg>
   );
 }
@@ -1209,7 +1397,7 @@ function CopyView({ copy, main, styleOf, doc, pictures }: { copy: DesignNode; ma
     <div className="design-copy" aria-hidden="true" style={{ width: main.w, height: main.h, transform: `scale(${copy.w / (main.w || 1)}, ${copy.h / (main.h || 1)})`, background: main.fill === 'transparent' ? undefined : resolveColor(main.fill, doc.styles), borderRadius: main.radius }}>
       {main.children.filter((c) => !c.hidden && c.type !== 'instance').map((c) => {
         const shown = withOverride(c, copy);
-        return <div key={c.id} className="design-node" data-type={c.type} style={{ ...styleOf(shown), left: c.x, top: c.y, width: c.w, height: c.h }}>{c.type === 'text' ? shown.text : null}{(c.type === 'image' || c.type === 'line') && <NodeArt node={shown} doc={doc} pictures={pictures} />}</div>;
+        return <div key={c.id} className="design-node" data-type={c.type} style={{ ...styleOf(shown), left: c.x, top: c.y, width: c.w, height: c.h }}>{c.type === 'text' ? shown.text : null}{(c.type === 'image' || c.type === 'line') && <NodeArt node={shown} doc={doc} pictures={pictures} />}{c.type === 'path' && <PathArt node={shown} doc={doc} />}</div>;
       })}
     </div>
   );

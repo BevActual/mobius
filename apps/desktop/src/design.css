@@ -191,3 +191,13 @@
 .design-tool-hint[data-bad] { color: var(--ink); }
 .design-line-options .design-segment { flex: 1; }
 .design-line-options .design-segment:last-child { grid-template-columns: repeat(2, 1fr); }
+/* The pen's path while it is drawn, and a path's points while they are moved: handles in the accent. */
+.design-pen { z-index: 6; pointer-events: none; }
+.design-pen path { fill: none; stroke: var(--accent); }
+.design-pen circle { fill: var(--paper, var(--bg)); stroke: var(--accent); }
+.design-points { z-index: 7; pointer-events: none; }
+.design-points path, .design-points line { fill: none; stroke: var(--accent); }
+.design-points rect, .design-points circle { fill: var(--paper, var(--bg)); stroke: var(--accent); pointer-events: all; cursor: move; }
+.design-node[data-type="path"] { overflow: visible; }
+.design-bool { pointer-events: none; }
+.design-node[data-in-bool]:hover:not([data-selected]) { box-shadow: none; }
