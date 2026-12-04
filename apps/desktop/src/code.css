@@ -8,6 +8,9 @@
   --code-gutter: var(--faint);
   --tok-kw: color-mix(in srgb, var(--c-violet) 55%, var(--ink));
   --tok-type: color-mix(in srgb, var(--c-teal) 55%, var(--ink));
+  --tok-param: color-mix(in srgb, var(--c-coral) 38%, var(--ink));
+  --tok-prop: color-mix(in srgb, var(--ink) 78%, var(--muted));
+  --tok-const: color-mix(in srgb, var(--tok-num) 80%, var(--ink));
   --tok-fn: color-mix(in srgb, var(--c-blue) 55%, var(--ink));
   --tok-str: color-mix(in srgb, var(--c-coral) 60%, var(--ink));
   --tok-num: color-mix(in srgb, var(--c-amber) 60%, var(--ink));
@@ -30,6 +33,10 @@
 .code-page .tok-num { color: var(--tok-num); }
 .code-page .tok-com { color: var(--tok-com); font-style: italic; }
 .code-page .tok-b1 { color: var(--tok-b1); }
+/* Semantic colours (from the language server): parameters, properties and constants. */
+.code-page .tok-param { color: var(--tok-param); font-style: italic; }
+.code-page .tok-prop { color: var(--tok-prop); }
+.code-page .tok-const { color: var(--tok-const); }
 .code-page .tok-b2 { color: var(--tok-b2); }
 .code-page .tok-b3 { color: var(--tok-b3); }
 

@@ -2,7 +2,7 @@ import { KEYS_EVENT, mapKeyEvent, readKeyMap, type KeyMap } from './code-keys';
 import { type MutableRefObject, type MouseEvent as ReactMouseEvent, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { IS_MAC, fileScore, findAll, findPattern, indentLines, langName, newLine, replacement, toggleComment, typePair, type FindOptions } from './code-edit';
 import { grammarLines, useGrammar } from './code-grammar';
-import { changeMarks, codeOutline, colourLines, definitionsIn, nameColumn, lineDiff, pairColours, type ChangeMark, type Lang, type Token } from './code-view';
+import { changeMarks, codeOutline, colourLines, definitionsIn, nameColumn, lineDiff, pairColours, semanticKind, withSemantic, type ChangeMark, type Lang, type Token, type TokenKind } from './code-view';
 import {
   History, addCursorV, addNextMatch, applyChanges, foldRegions, foldsHiding, mapPos, matchBracket, replaceSpans, stickyScopes, visibleRows, colAt, copyLines, cursor, deleteBy, deleteLines, docOf, editEach, end, home, insertText, lineEnd, lineOf, lineStarts,
   moveH, moveLines, moveV, normalize, selFrom, selTo, selectAll, selectLine, single, visualCol, wordAt, wordUses, type Cells, type DocState, type Step,
@@ -344,6 +344,7 @@ function withHints(toks: readonly Token[], hints: readonly (Cells & { label: str
 const BLAME_DELAY = 700;
 const LENS_KEY = 'mobius.code.references';
 const HINTS_KEY = 'mobius.code.inlayHints';
+const SEMANTIC_KEY = 'mobius.code.semantic';
 const VIM_KEY = 'mobius.code.vim';
 /** How long typing rests before reference counts are asked again, and the most definitions counted in a file. */
 const LENS_DELAY = 1200;
@@ -674,6 +675,34 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
   }, [hintsGot, lines, path]);
   const hintsRef = useRef(hintCells);
   hintsRef.current = hintCells;
+  // Semantic colours: parameters, properties, constants, types and functions as the language server knows them, laid
+  // over the text's own colours. A line keeps them while it is as it was when they were asked for.
+  const [semanticOn, setSemanticOnState] = useState<boolean>(() => { try { return window.localStorage.getItem(SEMANTIC_KEY) !== '0'; } catch { return true; } });
+  const setSemanticOn = (on: boolean) => { setSemanticOnState(on); try { window.localStorage.setItem(SEMANTIC_KEY, on ? '1' : '0'); } catch { /* Not kept. */ } };
+  const [semGot, setSemGot] = useState<{ path: string; lines: string[]; tokens: [number, number, number, string, string[]][] } | null>(null);
+  useEffect(() => {
+    if (!semanticOn || !lensServer || !lsp || !path || lang === 'md') { setSemGot(null); return undefined; }
+    let live = true;
+    const t = window.setTimeout(() => {
+      const rows = text.split('\n');
+      void lsp.ask('semanticTokens', 0, 0).then((answer) => { if (live && answer.ok) setSemGot({ path, lines: rows, tokens: answer.tokens ?? [] }); });
+    }, semGot?.path === path ? 500 : 150);
+    return () => { live = false; window.clearTimeout(t); };
+  }, [text, path, semanticOn, lensServer]); // eslint-disable-line react-hooks/exhaustive-deps
+  const semLines = useMemo(() => {
+    const byLine = new Map<number, { start: number; length: number; k: TokenKind }[]>();
+    if (!semGot || semGot.path !== path) return byLine;
+    for (const [line, start, length, type, mods] of semGot.tokens) {
+      const k = semanticKind(type, mods);
+      if (!k || lines[line] === undefined || lines[line] !== semGot.lines[line]) continue;
+      const list = byLine.get(line) ?? [];
+      list.push({ start, length, k });
+      byLine.set(line, list);
+    }
+    return byLine;
+  }, [semGot, lines, path]);
+  /** A line's tokens as shown: its own colours, with the server's meanings over them. */
+  const shownTokens = (i: number): Token[] => { const sp = semLines.get(i); const own = tokens[i] ?? []; return sp ? withSemantic(own, sp) : own; };
   /** Takes the suggestion, or its next word, as typing. */
   const takeGhost = (word: boolean) => {
     if (!ghost) return;
@@ -1336,6 +1365,7 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
         ...(onLocalHistory ? [{ label: 'Local history', run: back(() => onLocalHistory()) }] : []),
         ...(smart ? [{ label: 'Reference counts', checked: lensOn, run: back(() => setLensOn(!lensOn)) }] : []),
         ...(smart ? [{ label: 'Inlay hints', checked: hintsOn, run: back(() => setHintsOn(!hintsOn)) }] : []),
+        ...(smart ? [{ label: 'Semantic colours', checked: semanticOn, run: back(() => setSemanticOn(!semanticOn)) }] : []),
         { label: 'Edit with Mobius…', keys: `${mod}I`, separated: true, disabled: !canEdit, run: back(startInline) },
         { label: 'Format document', keys: IS_MAC ? '⇧⌥F' : 'Shift+Alt+F', disabled: !lsp?.canFormat, run: back(() => void format()) },
         { label: 'Organize imports', keys: IS_MAC ? '⇧⌥O' : 'Shift+Alt+O', disabled: lsp?.status.kind !== 'server', run: back(() => void organize()) },
@@ -1577,7 +1607,7 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
   const multi = state.sels.length > 1;
   const lineDiv = (i: number) => (
     <>
-      {hintCells.has(i) ? withHints(tokens[i] ?? [], hintCells.get(i)!, cw) : (tokens[i] ?? []).map((t, k) => <span key={k} className={`tok-${t.k}`}>{t.t}</span>)}
+      {hintCells.has(i) ? withHints(shownTokens(i), hintCells.get(i)!, cw) : shownTokens(i).map((t, k) => <span key={k} className={`tok-${t.k}`}>{t.t}</span>)}
       {foldedLines.has(i) && <span className="ed-fold-more" data-line={i} title="Folded lines: click to open (Ctrl+Shift+])">⋯</span>}
     </>
   );

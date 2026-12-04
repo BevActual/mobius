@@ -72,7 +72,7 @@ function answer(message) {
   const text = params?.textDocument ? texts.get(params.textDocument.uri) ?? '' : '';
   const word = params?.position ? wordAt(text, params.position.line, params.position.character) : '';
   switch (method) {
-    case 'initialize': return send({ id, result: { capabilities: { textDocumentSync: 1, completionProvider: { triggerCharacters: ['.'] }, hoverProvider: true, definitionProvider: true, renameProvider: true, documentFormattingProvider: true, referencesProvider: true, documentHighlightProvider: true, typeDefinitionProvider: true, implementationProvider: true, workspaceSymbolProvider: true, callHierarchyProvider: true, signatureHelpProvider: { triggerCharacters: ['(', ','] }, codeActionProvider: { resolveProvider: true }, inlayHintProvider: true } } });
+    case 'initialize': return send({ id, result: { capabilities: { textDocumentSync: 1, completionProvider: { triggerCharacters: ['.'] }, hoverProvider: true, definitionProvider: true, renameProvider: true, documentFormattingProvider: true, referencesProvider: true, documentHighlightProvider: true, typeDefinitionProvider: true, implementationProvider: true, workspaceSymbolProvider: true, callHierarchyProvider: true, signatureHelpProvider: { triggerCharacters: ['(', ','] }, codeActionProvider: { resolveProvider: true }, inlayHintProvider: true, semanticTokensProvider: { legend: { tokenTypes: ['parameter', 'function'], tokenModifiers: ['declaration'] }, full: true } } } });
     case 'initialized': return;
     case 'textDocument/didOpen': texts.set(params.textDocument.uri, params.textDocument.text); return problems(params.textDocument.uri);
     case 'textDocument/didChange': texts.set(params.textDocument.uri, params.contentChanges.at(-1).text); return problems(params.textDocument.uri);
@@ -122,6 +122,18 @@ function answer(message) {
       for (const m of row.matchAll(/(?<!function )splitTotal\(/g)) hints.push({ position: { line, character: m.index + m[0].length }, label: [{ value: 'total' }, { value: ':' }], kind: 2, paddingRight: true });
       return hints;
     }) });
+    case 'textDocument/semanticTokens/full': {
+      // Each use of `people` is a parameter: packed as the protocol has it, line and start relative to the one before.
+      const data = [];
+      let last = { line: 0, character: 0 };
+      text.split('\n').forEach((row, line) => {
+        for (const m of row.matchAll(/\bpeople\b/g)) {
+          data.push(line - last.line, line === last.line ? m.index - last.character : m.index, 6, 0, 0);
+          last = { line, character: m.index };
+        }
+      });
+      return send({ id, result: { data } });
+    }
     case 'textDocument/rename': return send({ id, result: { changes: { [params.textDocument.uri]: places(text, word).map((range) => ({ range, newText: params.newName })) } } });
     case 'textDocument/formatting': return send({ id, result: text.split('\n').flatMap((row, line) => {
       const kept = row.trimEnd().length;

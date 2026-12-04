@@ -18,7 +18,7 @@ export function langOf(path: string): Lang {
 }
 
 /** What a file is called in the editor's badge. */
-export type TokenKind = 'kw' | 'type' | 'fn' | 'str' | 'num' | 'com' | 'plain' | 'b1' | 'b2' | 'b3';
+export type TokenKind = 'kw' | 'type' | 'fn' | 'str' | 'num' | 'com' | 'plain' | 'b1' | 'b2' | 'b3' | 'param' | 'prop' | 'const';
 export interface Token { t: string; k: TokenKind }
 
 const KEYWORDS: Record<Lang, string[]> = {
@@ -469,4 +469,43 @@ export function definitionsIn(text: string, lang: Lang, limit = 400): OutlineEnt
 export function nameColumn(line: string, name: string): number {
   const re = new RegExp(`(?<![\\w$])${name.replace(/[$]/g, '\\$')}(?![\\w$])`);
   return re.exec(line)?.index ?? -1;
+}
+
+/** The colour a language server's semantic token type (and modifiers) takes here; null keeps the text's own. */
+export function semanticKind(type: string, modifiers: readonly string[]): TokenKind | null {
+  switch (type) {
+    case 'parameter': return 'param';
+    case 'property': return modifiers.includes('readonly') ? 'const' : 'prop';
+    case 'enumMember': return 'const';
+    case 'variable': return modifiers.includes('readonly') || modifiers.includes('defaultLibrary') ? 'const' : null;
+    case 'function': case 'method': case 'macro': case 'decorator': return 'fn';
+    case 'namespace': case 'type': case 'class': case 'enum': case 'interface': case 'struct': case 'typeParameter': return 'type';
+    default: return null;
+  }
+}
+
+/**
+ * A line's tokens with the language server's meanings laid over them: each span (start and length in the line) takes
+ * its kind, splitting the tokens it falls in. Strings, comments and keywords keep their own colour.
+ */
+export function withSemantic(toks: readonly Token[], spans: readonly { start: number; length: number; k: TokenKind }[]): Token[] {
+  if (spans.length === 0) return [...toks];
+  const out: Token[] = [];
+  let at = 0;
+  for (const t of toks) {
+    const end = at + t.t.length;
+    const keep = t.k === 'str' || t.k === 'com' || t.k === 'kw';
+    let pos = at;
+    for (const s of keep ? [] : spans) {
+      const a = Math.max(s.start, pos);
+      const b = Math.min(s.start + s.length, end);
+      if (b <= a) continue;
+      if (a > pos) out.push({ t: t.t.slice(pos - at, a - at), k: t.k });
+      out.push({ t: t.t.slice(a - at, b - at), k: s.k });
+      pos = b;
+    }
+    if (pos < end) out.push({ t: t.t.slice(pos - at), k: t.k });
+    at = end;
+  }
+  return out;
 }

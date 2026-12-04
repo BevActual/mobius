@@ -1075,7 +1075,7 @@ test('a task starts its branch; branches switch from Changes, History shows the 
   fs.writeFileSync(path.join(project, 'src', 'budget.js'), BUDGET.replace(OLD_LINE, NEW_LINE));
   git('commit', '-q', '-am', 'Split cents exactly');
   await shell().getByRole('menubar', { name: 'Menus' }).getByRole('menuitem', { name: 'View', exact: true }).click();
-  await shell().getByRole('menuitemcheckbox', { name: 'History' }).click();
+  await shell().getByRole('menuitemcheckbox', { name: 'History', exact: true }).click();
   const history = shell().getByRole('region', { name: 'History' });
   const commits = history.getByRole('list', { name: 'Commits' });
   await expect(commits.locator(':scope > li')).toHaveCount(2);
@@ -1671,6 +1671,8 @@ test('inlay hints show types and parameter names in the line, and clicks and the
   await expect(shell().locator('footer.code-status').getByRole('button', { name: 'Format on save' })).toBeVisible({ timeout: 15_000 });
   const hints = shell().locator('.ed-hint');
   await expect(hints).toHaveText([': number', ': number']);
+  // Semantic colours: the server says each `people` is a parameter, so it takes the parameter colour.
+  await expect(shell().locator('.ed .tok-param')).toHaveText(['people', 'people', 'people']);
   // A click just inside the M of `Math` (three cells past the hint after `cents`) puts the caret before it.
   const hint = (await hints.first().boundingBox())!;
   const cell = hint.width / ': number'.length;
@@ -1687,6 +1689,9 @@ test('inlay hints show types and parameter names in the line, and clicks and the
   await shell().mouse.click(box.x + 120, box.y + 10, { button: 'right' });
   await shell().getByRole('menu', { name: 'Editor' }).getByRole('menuitemcheckbox', { name: 'Inlay hints' }).click();
   await expect(hints).toHaveCount(0);
+  await shell().mouse.click(box.x + 120, box.y + 10, { button: 'right' });
+  await shell().getByRole('menu', { name: 'Editor' }).getByRole('menuitemcheckbox', { name: 'Semantic colours' }).click();
+  await expect(shell().locator('.ed .tok-param')).toHaveCount(0);
 });
 
 test('Run with coverage marks the lines the tests ran in the margin, with the share in Tests', async () => {
