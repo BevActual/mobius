@@ -1688,3 +1688,21 @@ test('inlay hints show types and parameter names in the line, and clicks and the
   await shell().getByRole('menu', { name: 'Editor' }).getByRole('menuitemcheckbox', { name: 'Inlay hints' }).click();
   await expect(hints).toHaveCount(0);
 });
+
+test('Run with coverage marks the lines the tests ran in the margin, with the share in Tests', async () => {
+  fs.writeFileSync(path.join(userData, 'code-tests.json'), JSON.stringify({ 'offsite-planner': 'node --test' }));
+  await start();
+  const panel = tests();
+  await panel.getByRole('button', { name: 'Run with coverage' }).click();
+  const share = panel.getByRole('status', { name: 'Coverage' });
+  await expect(share).toContainText(/Coverage \d+%/, { timeout: 30_000 });
+  await expect(share).toContainText('from lcov.info');
+  expect(fs.existsSync(path.join(project, 'lcov.info'))).toBe(true);
+  // budget.js ran when its test imported it.
+  const ran = shell().locator('.ed-n[data-cov="ran"]');
+  await expect(ran.first()).toBeVisible();
+  await share.getByRole('button', { name: 'In the margin' }).click();
+  await expect(ran).toHaveCount(0);
+  await share.getByRole('button', { name: 'In the margin' }).click();
+  await expect(ran.first()).toBeVisible();
+});

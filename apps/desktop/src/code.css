@@ -566,3 +566,13 @@ code.code-tool-missing { font-family: var(--font-mono); }
 .code-history-modes { display: flex; gap: var(--sp-1); padding: var(--sp-1) var(--sp-2); border-bottom: var(--hairline-w) solid var(--line); }
 .code-history-modes .btn[aria-pressed="true"] { background: var(--sel); border-color: transparent; }
 .code-history-modes .btn { height: 24px; }
+
+/* Test coverage in the margin: a bar at the numbers' edge, green where the last run with coverage ran the line, red where
+   it did not. */
+.code-page .ed-n[data-cov="ran"] { box-shadow: inset -3px 0 0 color-mix(in srgb, var(--c-green) 70%, transparent); }
+.code-page .ed-n[data-cov="missed"] { box-shadow: inset -3px 0 0 color-mix(in srgb, var(--c-coral) 75%, transparent); }
+.code-panel .code-tests-coverage { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); margin: 0; padding: var(--sp-1) var(--sp-3); border-bottom: var(--hairline-w) solid var(--hairline); color: var(--muted); font-size: var(--fs-sm); }
+.code-panel .code-tests-coverage strong { color: var(--ink); font-weight: var(--fw-semibold); }
+.code-panel .code-tests-coverage code { font-family: var(--font-mono); font-size: var(--fs-xs); }
+.code-panel .code-tests-coverage .code-status-btn { height: 22px; padding: 0 var(--sp-2); border: var(--hairline-w) solid var(--hairline); border-radius: var(--radius-control); background: transparent; color: var(--muted); font: inherit; font-size: var(--fs-xs); cursor: pointer; }
+.code-panel .code-tests-coverage .code-status-btn[aria-pressed="true"] { color: var(--ink); background: color-mix(in srgb, var(--ink) 6%, transparent); }

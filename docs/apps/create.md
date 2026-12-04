@@ -454,6 +454,9 @@ A code editor for projects in your workspace.
 - **Inlay hints**: with a language server that gives them (TypeScript, Rust, Go and others), types and parameter names
   show faintly in the line; **Inlay hints** in the editor's menu turns them off.
 - **Bracket colours**: brackets in code take one of three colours by how deep they are, so a pair shares a colour.
+- **Coverage**: **Run with coverage** in Tests runs the test command so it also writes which lines ran (Vitest, Jest,
+  `node --test`, pytest with pytest-cov, `go test`). The margin shows them green, and lines that did not run red; Tests
+  gives the share. Code also reads `coverage/lcov.info`, `lcov.info` or `coverage.out` written by any other tool.
 - **Blame**: in a project that is a git repository, the end of the cursor's line says who last changed it, when and
   why (the commit's subject), or that it is not committed yet; **Blame** in the status line turns it off. A click on it,
   or **File history** in the editor's menu, opens History on the open file (its commits, followed across renames) with
