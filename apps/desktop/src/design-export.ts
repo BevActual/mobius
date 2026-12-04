@@ -1,5 +1,6 @@
 import { isNotesFailure } from '@mobius/shared';
-import { componentOf, coverCrop, DEFAULT_FONT, fontStack, gradientLine, type Gradient, lineEnds, resolveColor, typeOf, withOverride, type DesignDoc, type DesignFrame, type DesignNode } from './design-format';
+import { componentOf, coverCrop, DEFAULT_FONT, fontStack, gradientLine, type Gradient, lineEnds, resolveColor, typeOf, withOverride, type DesignDoc, type DesignFrame, type DesignGroup, type DesignNode } from './design-format';
+import { boundsOf, outlined, placedSegs, segsD, shapeSegs, type BoolOp } from './design-path';
 
 /** The design's pictures, loaded, by the `src` each image layer keeps. */
 export type Pictures = ReadonlyMap<string, CanvasImageSource & { naturalWidth: number; naturalHeight: number }>;
@@ -78,10 +79,54 @@ function effects(ctx: CanvasRenderingContext2D, n: DesignNode, doc: DesignDoc) {
   if (n.blur) ctx.filter = `blur(${n.blur}px)`;
 }
 
+/**
+ * A boolean group as one shape, drawn apart and then onto the frame: the back-most layer, then each other one added,
+ * taken away, kept where they overlap, or flipped (exclude), in the back-most layer's fill and effects.
+ */
+function drawBool(ctx: CanvasRenderingContext2D, doc: DesignDoc, nodes: readonly DesignNode[], op: BoolOp) {
+  const base = nodes[0];
+  if (!base) return;
+  const off = document.createElement('canvas');
+  off.width = ctx.canvas.width;
+  off.height = ctx.canvas.height;
+  const o = off.getContext('2d')!;
+  o.setTransform(ctx.getTransform());
+  o.fillStyle = base.gradient ? gradientFill(o, base.gradient, boundsOf(nodes), doc) : resolveColor(base.fill, doc.styles);
+  const paths = nodes.map((n) => new Path2D(segsD(placedSegs(n))));
+  if (op === 'exclude') {
+    const all = new Path2D();
+    for (const p of paths) all.addPath(p);
+    o.fill(all, 'evenodd');
+  } else {
+    o.fill(paths[0]!);
+    o.globalCompositeOperation = op === 'union' ? 'source-over' : op === 'subtract' ? 'destination-out' : 'destination-in';
+    for (const p of paths.slice(1)) o.fill(p);
+  }
+  ctx.save();
+  const scale = ctx.getTransform().a;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalAlpha *= base.opacity;
+  if (base.shadow) {
+    ctx.shadowColor = resolveColor(base.shadow.color, doc.styles);
+    ctx.shadowBlur = base.shadow.blur * scale;
+    ctx.shadowOffsetX = base.shadow.x * scale;
+    ctx.shadowOffsetY = base.shadow.y * scale;
+  }
+  if (base.blur) ctx.filter = `blur(${base.blur * scale}px)`;
+  ctx.drawImage(off, 0, 0);
+  ctx.restore();
+}
+
 /** Draws layers in order; a copy of a component draws the component's layers in its box, with its own text and colours. */
-function drawLayers(ctx: CanvasRenderingContext2D, doc: DesignDoc, layers: readonly DesignNode[], font: string, depth: number, pictures: Pictures) {
+function drawLayers(ctx: CanvasRenderingContext2D, doc: DesignDoc, layers: readonly DesignNode[], font: string, depth: number, pictures: Pictures, groups: readonly DesignGroup[] = []) {
+  const drawn = new Set<string>();
   for (const n of layers) {
     if (n.hidden) continue;
+    const bool = n.group && outlined(n.type) ? groups.find((g) => g.id === n.group && g.op) : undefined;
+    if (bool) {
+      if (!drawn.has(bool.id)) { drawn.add(bool.id); drawBool(ctx, doc, layers.filter((c) => c.group === bool.id && !c.hidden && outlined(c.type)), bool.op!); }
+      continue;
+    }
     ctx.save();
     ctx.globalAlpha *= n.opacity;
     effects(ctx, n, doc);
@@ -93,12 +138,30 @@ function drawLayers(ctx: CanvasRenderingContext2D, doc: DesignDoc, layers: reado
         shape(ctx, { x: 0, y: 0, w: main.w, h: main.h, radius: main.radius });
         ctx.clip();
         if (main.fill !== 'transparent') { ctx.fillStyle = resolveColor(main.fill, doc.styles); ctx.fill(); }
-        drawLayers(ctx, doc, main.children.map((c) => withOverride(c, n)), font, depth + 1, pictures);
+        drawLayers(ctx, doc, main.children.map((c) => withOverride(c, n)), font, depth + 1, pictures, main.groups);
       }
       ctx.restore();
       continue;
     }
     if (n.type === 'line') { drawLine(ctx, n, doc); ctx.restore(); continue; }
+    if (n.type === 'path') {
+      ctx.translate(n.x, n.y);
+      const p = new Path2D(segsD(shapeSegs(n)));
+      if (n.gradient || n.fill !== 'transparent') {
+        ctx.fillStyle = n.gradient ? gradientFill(ctx, n.gradient, { x: 0, y: 0, w: n.w, h: n.h }, doc) : resolveColor(n.fill, doc.styles);
+        ctx.fill(p);
+        ctx.shadowColor = 'transparent';
+      }
+      if (n.strokeWidth > 0 && n.stroke !== 'transparent') {
+        ctx.strokeStyle = resolveColor(n.stroke, doc.styles);
+        ctx.lineWidth = n.strokeWidth;
+        ctx.lineJoin = 'round';
+        ctx.lineCap = 'round';
+        ctx.stroke(p);
+      }
+      ctx.restore();
+      continue;
+    }
     if (n.gradient && n.type !== 'text') { ctx.fillStyle = gradientFill(ctx, n.gradient, n, doc); shape(ctx, n); ctx.fill(); }
     else if (n.fill !== 'transparent') { ctx.fillStyle = resolveColor(n.fill, doc.styles); shape(ctx, n); ctx.fill(); }
     // The shadow is cast once, by the fill (or, with none, by what is drawn next).
@@ -185,7 +248,7 @@ export function drawFrame(doc: DesignDoc, frame: DesignFrame, scale: number, fon
   ctx.clip();
   if (frame.gradient) { ctx.fillStyle = gradientFill(ctx, frame.gradient, box, doc); ctx.fill(); }
   else if (frame.fill !== 'transparent') { ctx.fillStyle = resolveColor(frame.fill, doc.styles); ctx.fill(); }
-  drawLayers(ctx, doc, frame.children, font, 0, pictures);
+  drawLayers(ctx, doc, frame.children, font, 0, pictures, frame.groups);
   border(ctx, { ...box, stroke: frame.stroke, strokeWidth: frame.strokeWidth }, doc);
   return canvas;
 }

@@ -67,6 +67,12 @@ Frames on a canvas, as in Sketch and Figma.
 - **Rotation** (in Position) turns a layer about its middle. **Fill** can be **Solid** or a **Gradient** (from, to and
   angle) on frames and shapes. **Effects** adds a **drop shadow** (offset, blur, spread, colour) to a frame or layer, and
   **Layer blur** softens a layer. PNG export draws all of them.
+- The **Pen** (P) draws a path: click to add corners, drag to pull out a curve, click the first point to close it
+  (filled) or press Enter to leave it open (a stroke). Double-click a path, or press Enter on it, to move its points
+  and handles; **Closed** in its inspector opens or closes it.
+- **Boolean** (in the inspector when two or more rectangles, ellipses or paths are picked): **Union** (Ctrl+Alt+U),
+  **Subtract** (Ctrl+Alt+S), **Intersect** (Ctrl+Alt+I) or **Exclude** (Ctrl+Alt+X) groups them as one shape in the
+  back-most layer's fill. The layers stay as they are, so the result can be changed or ungrouped (Ctrl+Shift+G).
 - **Assets** (from the **Panels** menu, on the left) shows the design's components, colour styles and text styles. Choose a
   component to place a copy in the first frame, or a colour style to put it on what is picked: a shape's or frame's
   fill, or text's colour.
