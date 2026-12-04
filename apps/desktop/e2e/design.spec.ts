@@ -307,6 +307,37 @@ test('a text layer takes a font, line height, letter spacing, case, and a text s
   expect(saved().frames[0]!.children[0]).not.toHaveProperty('textStyle');
 });
 
+test('a layer is turned, filled with a gradient, given a drop shadow and blurred', async () => {
+  await start();
+  const tree = shell().getByRole('tree', { name: 'Frames and layers' });
+  await tree.getByRole('button', { name: 'Card', exact: true }).click();
+  const set = async (name: string, value: string) => {
+    const field = inspector().getByRole('textbox', { name, exact: true });
+    await field.fill(value);
+    await field.press('Enter');
+  };
+  await set('Rotation', '370');
+  await expect.poll(() => (saved().frames[0]!.children[1] as { rotate?: number }).rotate).toBe(10);
+  await inspector().getByRole('radio', { name: 'Gradient' }).click();
+  await set('Angle', '90');
+  await expect.poll(() => (saved().frames[0]!.children[1] as { gradient?: unknown }).gradient).toEqual({ angle: 90, from: '#f2f2f7', to: '#5856d6' });
+  await inspector().getByRole('button', { name: 'Add drop shadow' }).click();
+  await set('Offset Y', '10');
+  await set('Layer blur', '2');
+  await expect.poll(() => saved().frames[0]!.children[1]).toMatchObject({ shadow: { x: 0, y: 10, blur: 12, spread: 0, color: '#00000040' }, blur: 2 });
+  // The canvas draws it so.
+  const card = canvas().getByLabel('Rectangle Card');
+  await expect(card).toHaveCSS('background-image', /linear-gradient\(90deg/);
+  await expect(card).toHaveCSS('box-shadow', /10px 12px/);
+  await expect(card).toHaveCSS('filter', 'blur(2px)');
+  await expect(card).toHaveCSS('transform', /^matrix/);
+  // Solid and Remove drop shadow take them off again.
+  await inspector().getByRole('radio', { name: 'Solid' }).click();
+  await inspector().getByRole('button', { name: 'Remove drop shadow' }).click();
+  await expect.poll(() => Object.keys(saved().frames[0]!.children[1]!)).not.toContain('shadow');
+  expect(saved().frames[0]!.children[1]).not.toHaveProperty('gradient');
+});
+
 test('a layer gets a border, and is dragged in the layer list to change what is in front', async () => {
   await start();
   await resizeWindow(mobius!.app, 1440, 900);

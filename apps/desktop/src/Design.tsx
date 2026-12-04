@@ -7,7 +7,7 @@ import { Checkbox, PanelLayout, ToolbarControls, type PanelSpec } from './ui';
 import { EmptyState } from './EmptyState';
 import { KEPT_EVENT, keepTurn, keptTurns, turnId } from './ReviewStrip';
 import { readBefore } from './readBefore';
-import { changedIds, componentOf, contrast, copyOf, detach, fontStack, FONTS, freshId, setType, typeOf, type TextStyle, groupLayers, layoutFrame, orderByPlace, ungroup, withGroup, lineEnds, lineFrom, makeComponent, moveLayer, nextFramePlace, withOverride, parseDesign, resolveColor, writeDesign, type Align, type DesignDoc, type DesignFrame, type DesignNode, type Layout, type LineEnds, type NodeType } from './design-format';
+import { changedIds, componentOf, contrast, copyOf, detach, fontStack, gradientCss, type Gradient, type Shadow, FONTS, freshId, setType, typeOf, type TextStyle, groupLayers, layoutFrame, orderByPlace, ungroup, withGroup, lineEnds, lineFrom, makeComponent, moveLayer, nextFramePlace, withOverride, parseDesign, resolveColor, writeDesign, type Align, type DesignDoc, type DesignFrame, type DesignNode, type Layout, type LineEnds, type NodeType } from './design-format';
 import type { NotesState } from './useNotes';
 import { onCommand } from './commands';
 import { useUndo } from './useUndo';
@@ -147,6 +147,25 @@ const ICON = {
 } as const;
 const Icon = ({ d }: { d: string }) => <svg viewBox="0 0 20 20" aria-hidden="true"><path d={d} /></svg>;
 const KIND: Record<NodeType, string> = { text: 'Text', ellipse: 'Ellipse', rect: 'Rectangle', instance: 'Copy', image: 'Image', line: 'Line' };
+
+/**
+ * A layer's or frame's effects as CSS: turned about its middle, its drop shadow (a box shadow on a shape, so it can
+ * spread; on text and lines, around what is drawn), and blurred.
+ */
+function effectCss(n: { type?: NodeType; rotate?: number; shadow?: Shadow; blur?: number }, doc: DesignDoc): CSSProperties {
+  const out: CSSProperties = {};
+  if (n.rotate) out.transform = `rotate(${n.rotate}deg)`;
+  const filters: string[] = [];
+  const sh = n.shadow;
+  if (sh) {
+    const c = resolveColor(sh.color, doc.styles);
+    if (n.type === 'text' || n.type === 'line') filters.push(`drop-shadow(${sh.x}px ${sh.y}px ${sh.blur / 2}px ${c})`);
+    else out.boxShadow = `${sh.x}px ${sh.y}px ${sh.blur}px ${sh.spread}px ${c}`;
+  }
+  if (n.blur) filters.push(`blur(${n.blur}px)`);
+  if (filters.length) out.filter = filters.join(' ');
+  return out;
+}
 
 /** A text layer's look on the canvas: its type (or its text style's), colour, alignment, decoration and case. */
 function textCss(n: DesignNode, doc: DesignDoc): CSSProperties {
@@ -611,7 +630,8 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
     const p = live(n);
     return {
       left: p.x, top: p.y, width: p.w, height: p.h, opacity: n.opacity,
-      background: n.fill === 'transparent' ? undefined : resolveColor(n.fill, doc.styles),
+      background: n.gradient ? gradientCss(n.gradient, doc.styles) : n.fill === 'transparent' ? undefined : resolveColor(n.fill, doc.styles),
+      ...effectCss(n, doc),
       borderRadius: n.type === 'ellipse' ? '50%' : n.radius,
       ...(n.type !== 'text' && n.type !== 'line' ? strokeStyle(n, doc) : {}),
       ...(n.type === 'text' ? textCss(n, doc) : {}),
@@ -865,7 +885,8 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
                   ))}
                 </div>
               </Section>
-              <Section title="Fill"><ColorField label="Fill" bare value={at.frame.fill} doc={doc} onChange={(c) => setFrame((f) => { f.fill = c; })} /></Section>
+              <FillSection fill={at.frame.fill} gradient={at.frame.gradient} doc={doc} onFill={(c) => setFrame((f) => { f.fill = c; })} onGradient={(g) => setFrame((f) => { if (g) f.gradient = g; else delete f.gradient; })} />
+              <EffectsSection item={at.frame} doc={doc} onShadow={(sh) => setFrame((f) => { if (sh) f.shadow = sh; else delete f.shadow; })} />
               <LayoutSection layout={at.frame.layout} onChange={(l) => setFrame((f) => { if (l) f.layout = l; else delete f.layout; })} />
               <BorderSection item={at.frame} doc={doc} onChange={(stroke, width) => setFrame((f) => { f.stroke = stroke; f.strokeWidth = width; })} />
               <Section title="Component">
@@ -904,6 +925,7 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
                   <Field label="H" value={at.node.h} min={1} onChange={(v) => setNode((n) => { n.h = v; })} />
                   {(at.node.type === 'rect' || at.node.type === 'image') && <Field label="Radius" value={at.node.radius} min={0} onChange={(v) => setNode((n) => { n.radius = v; })} />}
                   <Field label="Opacity" value={Math.round(at.node.opacity * 100)} min={0} onChange={(v) => setNode((n) => { n.opacity = Math.min(100, v) / 100; })} />
+                  <Field label="Rotation" value={at.node.rotate ?? 0} onChange={(v) => setNode((n) => { const r = Math.round(((((v % 360) + 540) % 360) - 180) * 100) / 100; if (r) n.rotate = r; else delete n.rotate; })} />
                 </div>
               </Section>
               {at.node.type === 'instance' && <CopySection copy={at.node} main={componentOf(doc, at.node)} doc={doc} onOverride={(id, o) => setNode((n) => { const next = { ...(n.overrides ?? {}) }; if (o) next[id] = { ...next[id], ...o }; else delete next[id]; n.overrides = next; })} onReset={() => setNode((n) => { n.overrides = {}; })} onGo={() => goToComponent(at.node!.id)} onDetach={() => detachCopy(at.node!.id)} />}
@@ -917,7 +939,10 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
                   {textContrast !== null && <p className="design-hint" data-bad={textContrast < 4.5 || undefined}>Contrast with the frame {textContrast}:1 · {textContrast >= 4.5 ? 'passes AA' : 'below AA (4.5:1)'}</p>}
                 </Section>
               )}
-              {at.node.type !== 'instance' && at.node.type !== 'image' && at.node.type !== 'line' && <Section title="Fill"><ColorField label="Fill" bare value={at.node.fill} doc={doc} onChange={(c) => setNode((n) => { n.fill = c; })} /></Section>}
+              {at.node.type !== 'instance' && at.node.type !== 'image' && at.node.type !== 'line' && (at.node.type === 'text'
+                ? <Section title="Fill"><ColorField label="Fill" bare value={at.node.fill} doc={doc} onChange={(c) => setNode((n) => { n.fill = c; })} /></Section>
+                : <FillSection fill={at.node.fill} gradient={at.node.gradient} doc={doc} onFill={(c) => setNode((n) => { n.fill = c; })} onGradient={(g) => setNode((n) => { if (g) n.gradient = g; else delete n.gradient; })} />)}
+              <EffectsSection item={at.node} doc={doc} onShadow={(sh) => setNode((n) => { if (sh) n.shadow = sh; else delete n.shadow; })} onBlur={(b) => setNode((n) => { if (b > 0) n.blur = b; else delete n.blur; })} />
               {at.node.type !== 'text' && at.node.type !== 'instance' && <BorderSection item={at.node} doc={doc} onChange={(stroke, width) => setNode((n) => { n.stroke = stroke; n.strokeWidth = width; })}
                 line={at.node.type === 'line' ? { ends: at.node.ends ?? 'none', dash: at.node.dash === true, onEnds: (ends) => setNode((n) => { if (ends === 'none') delete n.ends; else n.ends = ends; }), onDash: (dash) => setNode((n) => { if (dash) n.dash = true; else delete n.dash; }) } : undefined} />}
               <Section title="Arrange">
@@ -1051,7 +1076,7 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
               const p = live(f);
               const inThis = one !== null && at?.frame.id === f.id;
               return (
-                <div key={f.id} className="design-frame" data-selected={isPicked(f.id) || undefined} data-proposed={changed.has(f.id) || undefined} aria-label={`Frame ${f.name}`} style={{ left: p.x, top: p.y, width: p.w, height: p.h, background: resolveColor(f.fill, doc.styles), borderRadius: f.radius }}>
+                <div key={f.id} className="design-frame" data-selected={isPicked(f.id) || undefined} data-proposed={changed.has(f.id) || undefined} aria-label={`Frame ${f.name}`} style={{ left: p.x, top: p.y, width: p.w, height: p.h, background: f.gradient ? gradientCss(f.gradient, doc.styles) : resolveColor(f.fill, doc.styles), borderRadius: f.radius, ...effectCss(f, doc) }}>
                   {takes.length > 1 && takes.includes(f.id) && (
                     <div className="design-take" role="group" aria-label={`Take ${f.name}`} style={{ top: `calc(100% + ${8 / zoom}px)`, transform: `scale(${1 / zoom})` }} onPointerDown={(e) => e.stopPropagation()}>
                       <button type="button" className="review-btn" data-kind="keep" onClick={() => keepTake(f.id)}>Keep this one</button>
@@ -1258,6 +1283,47 @@ function TypeFields({ node, doc, onType, onNode, onStyle, onNewStyle }: { node: 
         </div>
       </div>
     </>
+  );
+}
+
+/** A shape's or frame's fill: one colour, or a gradient between two at an angle. */
+function FillSection({ fill, gradient, doc, onFill, onGradient }: { fill: string; gradient: Gradient | undefined; doc: DesignDoc; onFill: (c: string) => void; onGradient: (g: Gradient | null) => void }) {
+  return (
+    <Section title="Fill">
+      <div className="design-segment" role="radiogroup" aria-label="Fill kind">
+        <button type="button" role="radio" aria-checked={!gradient} onClick={() => onGradient(null)}>Solid</button>
+        <button type="button" role="radio" aria-checked={!!gradient} onClick={() => { if (!gradient) onGradient({ angle: 180, from: fill === 'transparent' ? '#ffffff' : fill, to: '#5856d6' }); }}>Gradient</button>
+      </div>
+      {gradient ? (
+        <>
+          <ColorField label="From" value={gradient.from} doc={doc} onChange={(c) => onGradient({ ...gradient, from: c })} />
+          <ColorField label="To" value={gradient.to} doc={doc} onChange={(c) => onGradient({ ...gradient, to: c })} />
+          <div className="design-grid"><Field label="Angle" value={gradient.angle} onChange={(v) => onGradient({ ...gradient, angle: Math.max(-360, Math.min(360, v)) })} /></div>
+        </>
+      ) : <ColorField label="Fill" bare value={fill} doc={doc} onChange={onFill} />}
+    </Section>
+  );
+}
+
+/** A drop shadow (offset, blur, spread, colour), added and taken off, and for a layer its own blur. */
+function EffectsSection({ item, doc, onShadow, onBlur }: { item: { shadow?: Shadow; blur?: number; type?: NodeType }; doc: DesignDoc; onShadow: (s: Shadow | null) => void; onBlur?: (px: number) => void }) {
+  const sh = item.shadow;
+  return (
+    <Section title="Effects">
+      {sh ? (
+        <>
+          <div className="design-row"><span className="design-hint">Drop shadow</span><button type="button" className="strip-btn" aria-label="Remove drop shadow" title="Remove drop shadow" onClick={() => onShadow(null)}><Icon d="M5 10h10" /></button></div>
+          <div className="design-grid">
+            <Field label="Offset X" value={sh.x} onChange={(v) => onShadow({ ...sh, x: v })} />
+            <Field label="Offset Y" value={sh.y} onChange={(v) => onShadow({ ...sh, y: v })} />
+            <Field label="Blur" value={sh.blur} min={0} onChange={(v) => onShadow({ ...sh, blur: v })} />
+            {item.type !== 'text' && item.type !== 'line' && <Field label="Spread" value={sh.spread} onChange={(v) => onShadow({ ...sh, spread: v })} />}
+          </div>
+          <ColorField label="Shadow" value={sh.color} doc={doc} onChange={(c) => onShadow({ ...sh, color: c })} />
+        </>
+      ) : <button type="button" className="btn" onClick={() => onShadow({ x: 0, y: 4, blur: 12, spread: 0, color: '#00000040' })}>Add drop shadow</button>}
+      {onBlur && <div className="design-grid"><Field label="Layer blur" value={item.blur ?? 0} min={0} onChange={(v) => onBlur(Math.min(500, v))} wide /></div>}
+    </Section>
   );
 }
 
