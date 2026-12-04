@@ -1792,18 +1792,21 @@ test('a notebook opens as cells: Shift+Enter runs one in its own Python, values 
 });
 
 test('a remote folder opens as a project: copied here, a save is written there, and Pull brings back its changes', async () => {
-  // MOBIUS_REMOTE_LOCAL makes "the remote" this computer's own shell, so the far folder is a local one.
+  // MOBIUS_REMOTE_LOCAL makes "the remote" this computer's own POSIX shell (Git's sh on Windows), so the far folder is
+  // a local one, named as that shell names it (/d/a/… for D:\a\…), as a real remote's folder is a POSIX path.
+  test.skip(!(() => { try { execFileSync('sh', ['-c', 'true'], { stdio: 'ignore' }); return true; } catch { return false; } })(), 'needs a POSIX sh as the stand-in remote');
   const far = path.join(userData, 'far-box', 'app');
   fs.mkdirSync(path.join(far, 'node_modules', 'left'), { recursive: true });
   fs.writeFileSync(path.join(far, 'notes.txt'), 'first line\n');
+  const farThere = process.platform === 'win32' ? far.replace(/^([A-Za-z]):/, (_, d: string) => `/${d.toLowerCase()}`).replace(/\\/g, '/') : far;
   await start([], { MOBIUS_REMOTE_LOCAL: '1' });
   await shell().getByRole('button', { name: 'Open remote folder' }).click();
   const form = shell().getByRole('form', { name: 'Open remote folder' });
   await form.getByRole('textbox', { name: 'Host' }).fill('dev@box');
-  await form.getByRole('textbox', { name: 'Folder on the remote' }).fill(far);
+  await form.getByRole('textbox', { name: 'Folder on the remote' }).fill(farThere);
   await form.getByRole('textbox', { name: 'Project name' }).fill('far-app');
   await form.getByRole('button', { name: 'Open' }).click();
-  await expect(shell().getByRole('group', { name: 'Remote folder' })).toContainText(`On dev@box:${far}`);
+  await expect(shell().getByRole('group', { name: 'Remote folder' })).toContainText(`On dev@box:${farThere}`);
   const tree = shell().getByRole('tree', { name: 'Files in far-app' });
   await expect(tree.getByRole('treeitem', { name: 'notes.txt' })).toBeVisible();
   // Installed packages stay on the machine they were made on.
@@ -1856,5 +1859,6 @@ test('Checkpoints: Mobius’s turns that changed the project are listed, and goi
   // Undo brings both back.
   await shell().getByRole('button', { name: 'Undo', exact: true }).click();
   await expect.poll(budget).toBe(BUDGET.replace(OLD_LINE, NEW_LINE));
-  await expect.poll(() => fs.readFileSync(path.join(project, 'src', 'extra.js'), 'utf8')).toBe('export const extra = 1\n');
+  // Read again until it is there: Undo writes the files in turn.
+  await expect.poll(() => { try { return fs.readFileSync(path.join(project, 'src', 'extra.js'), 'utf8'); } catch { return null; } }).toBe('export const extra = 1\n');
 });
