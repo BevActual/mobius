@@ -29,6 +29,8 @@ struct Lane {
     notes: Vec<Note>,
     /// The first note not yet started.
     next: usize,
+    /// An audio track monitoring In (Live 12, 19.2): it plays what comes in live, not its clips.
+    input_only: bool,
     sound: Option<Sound>,
     /// A string track's settings.
     string: Option<crate::string::StringSound>,
@@ -1516,6 +1518,7 @@ impl Renderer {
                     id: t.id.clone(),
                     notes,
                     next,
+                    input_only: Song::is_audio(t) && t.monitor == crate::song::Monitor::In && !t.resample && t.audio_from.is_none(),
                     sound: t.sound,
                     string: t.string,
                     mallet: t.mallet,
@@ -2187,7 +2190,7 @@ impl Renderer {
             lane.stacked.retain(|(v, _, _)| !v.done());
             // Audio clips, sample by sample at the file's frame for each beat.
             let slot_audio = clip.and_then(|(length, _, start, audio, slot)| Some((length, start, audio?, slot)));
-            if !lane.audio.is_empty() || slot_audio.is_some() {
+            if !lane.input_only && (!lane.audio.is_empty() || slot_audio.is_some()) {
                 // A Session clip's transposition envelope, as it goes round.
                 let slot_transpose = slot_audio.and_then(|(_, _, _, slot)| lane.slot_envs.get(slot)?.as_ref()).map(|e| &e.transpose).filter(|e| !e.is_empty());
                 for i in 0..frames {
@@ -3518,6 +3521,31 @@ mod tests {
         // At 120 a beat is 24 000 samples: 100 Hz for the first, 200 Hz for the second.
         assert!((rises(&left[1_000..23_000]) as i64 - 46).abs() <= 1, "{}", rises(&left[1_000..23_000]));
         assert!((rises(&left[25_000..47_000]) as i64 - 92).abs() <= 1, "{}", rises(&left[25_000..47_000]));
+    }
+
+    #[test]
+    fn a_track_monitoring_in_plays_its_input_in_place_of_its_clips() {
+        // Live 12, 19.2: In hears the input, armed or not, and not the track's clips; Auto plays both.
+        let clip = r#"{"start":0,"length":2,"audio":{"file":"take.wav","gainDb":0}}"#;
+        let input = vec![0.125f32; 512];
+        let heard = |song: &Song| {
+            let mut renderer = Renderer::new(song, 48_000, 0.0);
+            let lane = renderer.lane_of("v").unwrap();
+            let (mut left, mut right) = (vec![0f32; 512], vec![0f32; 512]);
+            // Past the clip's 4 ms fade in.
+            for _ in 0..2 {
+                renderer.render_fed(&mut left, &mut right, &[(lane, &input, &input)]);
+            }
+            left[256]
+        };
+        let auto = audio_song(clip, "");
+        assert!((heard(&auto) - 0.625).abs() < 1e-4, "{}", heard(&auto));
+        let mut monitored = audio_song(clip, "");
+        monitored.tracks[0].monitor = crate::song::Monitor::In;
+        assert!((heard(&monitored) - 0.125).abs() < 1e-4, "{}", heard(&monitored));
+        // Off is the window's and host's to keep from feeding it: its clips play as on Auto.
+        let off = Song::parse(r#"{"version":2,"tempo":120,"bars":1,"tracks":[{"id":"v","kind":"audio","monitor":"off"}]}"#).unwrap();
+        assert_eq!(off.tracks[0].monitor, crate::song::Monitor::Off);
     }
 
     #[test]

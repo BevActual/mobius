@@ -402,8 +402,9 @@ impl Music {
         Ok(json!({ "ok": true }))
     }
 
-    /// Arm these audio tracks to record their inputs, or none: each is heard from the channels it picks (Live's Auto
-    /// monitoring), and Record records a take on each. Arming none closes the input.
+    /// Arm these audio tracks to record their inputs, or none: each is heard from the channels it picks as its Monitor
+    /// says (Live 12, 19.2), and Record records a take on each. With none armed and none on Monitor In, the input
+    /// closes. The window calls it again when a track's Monitor changes.
     fn arm_inputs(&self, tracks: Vec<String>) -> Result<Value, String> {
         let engine = self.engine()?;
         *lock(&self.inputs_armed) = tracks;
@@ -414,8 +415,9 @@ impl Music {
     /// or null), inputProblem, channels, inputFrames }`.
     fn hear_inputs(&self, engine: &Arc<Engine>) -> Result<Value, String> {
         let song = lock(&self.song);
-        let heard = song.as_ref().map(|s| monitored(s, &lock(&self.inputs_armed))).unwrap_or_default();
-        if heard.is_empty() {
+        let armed = lock(&self.inputs_armed).clone();
+        let heard = song.as_ref().map(|s| monitored(s, &armed)).unwrap_or_default();
+        if !song.as_ref().is_some_and(|s| wants_input(s, &armed)) {
             engine.monitor(&[], 120.0)?;
             engine.close_input()?;
             return Ok(json!({ "ok": true, "input": null, "channels": 0 }));
@@ -748,9 +750,20 @@ impl Music {
 
 /// Sends the position about 30 times a second while it plays or sounds, on a thread of its own (one at a time).
 /// The armed audio tracks of `song`, which the engine hears from the input.
+/// The audio tracks heard from the sound input: armed ones on Auto, and those on In armed or not (Live 12, 19.2).
 fn monitored<'a>(song: &'a Song, armed: &[String]) -> Vec<&'a mobius_audio::song::Track> {
-    // A track resampling Main hears no input.
-    song.tracks.iter().filter(|t| Song::is_audio(t) && !t.resample && t.audio_from.is_none() && armed.contains(&t.id)).collect()
+    use mobius_audio::song::Monitor;
+    song.tracks.iter().filter(|t| takes_input(t) && match t.monitor { Monitor::Auto => armed.contains(&t.id), Monitor::In => true, Monitor::Off => false }).collect()
+}
+
+/// Whether the sound input is wanted open: for a track heard from it, or armed to record it.
+fn wants_input(song: &Song, armed: &[String]) -> bool {
+    song.tracks.iter().any(|t| takes_input(t) && (armed.contains(&t.id) || t.monitor == mobius_audio::song::Monitor::In))
+}
+
+/// An audio track that records from the sound input: one resampling Main, or another track, hears no input.
+fn takes_input(t: &mobius_audio::song::Track) -> bool {
+    Song::is_audio(t) && !t.resample && t.audio_from.is_none()
 }
 
 fn report(reporting: &Arc<AtomicBool>, emit: &crate::bridge::Emit, engine: Arc<Engine>) {
@@ -856,6 +869,20 @@ mod tests {
     use super::*;
 
     const SONG: &str = r#"{"version":2,"tempo":120,"bars":1,"tracks":[{"id":"t1","instrument":"bass","clips":[{"start":0,"length":4,"notes":[{"pitch":36,"start":0,"length":1,"velocity":0.8}]}]}]}"#;
+
+    #[test]
+    fn each_audio_tracks_monitor_says_when_its_input_is_heard() {
+        let song = Song::parse(r#"{"version":2,"tempo":120,"bars":1,"tracks":[{"id":"a","kind":"audio"},{"id":"i","kind":"audio","monitor":"in"},{"id":"o","kind":"audio","monitor":"off"},{"id":"r","kind":"audio","monitor":"in","resample":true}]}"#).unwrap();
+        let ids = |armed: &[&str]| monitored(&song, &armed.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>()).iter().map(|t| t.id.clone()).collect::<Vec<_>>();
+        // In is heard unarmed; Auto once armed; Off never; a track resampling Main hears no input at all.
+        assert_eq!(ids(&[]), ["i"]);
+        assert_eq!(ids(&["a", "o", "r"]), ["a", "i"]);
+        // The input stays open for an armed Off track, which still records; nothing armed and nothing on In closes it.
+        let off_only = Song::parse(r#"{"version":2,"tempo":120,"bars":1,"tracks":[{"id":"o","kind":"audio","monitor":"off"}]}"#).unwrap();
+        assert!(wants_input(&off_only, &["o".to_owned()]));
+        assert!(!wants_input(&off_only, &[]));
+        assert!(wants_input(&song, &[]));
+    }
 
     fn music() -> Music {
         Music::new(Arc::new(|_: &str, _: Value| {}))

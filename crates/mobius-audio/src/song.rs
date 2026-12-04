@@ -190,6 +190,10 @@ pub struct Track {
     /// of an input: what that track sends to Main, after its effects, volume and pan.
     #[serde(default)]
     pub audio_from: Option<String>,
+    /// When an audio track hears its input (Live 12's Monitor switch, 19.2): `auto` while armed, `in` always and in
+    /// place of its clips, `off` never (an armed one still records).
+    #[serde(default)]
+    pub monitor: Monitor,
     /// An audio track has none; one from an older window is a piano.
     #[serde(default)]
     pub instrument: Instrument,
@@ -1100,3 +1104,15 @@ mod tests {
     }
 }
 
+/// When an audio track hears its input (Live 12, 19.2 "Monitoring").
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Deserialize, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Monitor {
+    /// While it is armed.
+    #[default]
+    Auto,
+    /// Always, armed or not; its clips are not heard.
+    In,
+    /// Never: an armed track records what it isn't heard playing.
+    Off,
+}

@@ -2939,6 +2939,38 @@ test('an audio track can record another track: Audio From names it, kept in the 
   await expect.poll(() => [vox2()?.resample, vox2()?.audioFrom]).toEqual([undefined, undefined]);
 });
 
+test('an audio track’s Monitor is chosen from its menu: In or Off shows on its header, Auto shows nothing', async () => {
+  const VOX = { id: 't2', name: 'Vox', kind: 'audio', instrument: 'piano', volume: 0.8, pan: 0, muted: false, solo: false, color: 'teal', notes: [], clips: [] };
+  fs.writeFileSync(file(), JSON.stringify({ ...SONG, tracks: [...SONG.tracks, VOX] }));
+  await start();
+  await resizeWindow(mobius!.app, 1600, 900);
+  const vox = tracks().getByRole('listitem', { name: 'Vox' });
+  const vox2 = () => saved().tracks.find((t) => t.id === 't2') as { monitor?: string } | undefined;
+  const badge = vox.locator('.studio-track-monitor');
+  await expect(badge).toHaveCount(0);
+  // From the track's menu, unarmed: In hears its input armed or not.
+  await vox.locator('.studio-track-head').click({ button: 'right', position: { x: 30, y: 8 } });
+  await expect(shell().getByRole('menuitemcheckbox', { name: 'Monitor Auto' })).toHaveAttribute('aria-checked', 'true');
+  await shell().getByRole('menuitemcheckbox', { name: 'Monitor In' }).click();
+  await expect.poll(() => vox2()?.monitor).toBe('in');
+  await expect(badge).toHaveText('In');
+  // From its Audio From menu once armed: Off.
+  await vox.getByRole('button', { name: 'Arm Vox' }).click();
+  await vox.locator('.studio-track-input').click();
+  await shell().getByRole('menuitemcheckbox', { name: 'Monitor Off' }).click();
+  await expect.poll(() => vox2()?.monitor).toBe('off');
+  await expect(badge).toHaveText('Off');
+  // Back to Auto, which the song leaves out.
+  await vox.locator('.studio-track-head').click({ button: 'right', position: { x: 30, y: 8 } });
+  await shell().getByRole('menuitemcheckbox', { name: 'Monitor Auto' }).click();
+  await expect.poll(() => vox2() && 'monitor' in vox2()!).toBe(false);
+  await expect(badge).toHaveCount(0);
+  // A MIDI track has no Monitor.
+  await tracks().getByRole('listitem', { name: 'Keys' }).locator('.studio-track-head').click({ button: 'right', position: { x: 30, y: 8 } });
+  await expect(shell().getByRole('menuitemcheckbox', { name: 'Monitor In' })).toHaveCount(0);
+  await shell().keyboard.press('Escape');
+});
+
 test('the song tempo changes along a line on Main: the playhead reads it, and Clear takes it away', async () => {
   await start();
   await resizeWindow(mobius!.app, 1600, 900);

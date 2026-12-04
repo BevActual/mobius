@@ -355,7 +355,10 @@ A small studio for writing songs as notes.
   keyboard on and writes what you play into the chosen track as notes, as you play them; Record or Stop ends the take,
   and one Undo takes the take back. It records in the Arrange view for now. A chosen MIDI track is armed for its notes;
   an audio track records its input only once its **Arm** button (the dot by M and S) is on, so choosing one never opens
-  the computer's input (Live 12, 19.2).
+  the computer's input (Live 12, 19.2). An audio track's **Monitor** (in its right-click menu and its Audio From menu)
+  says when you hear its input: **Auto** while it is armed; **In** always, armed or not, in place of its clips (to play
+  a guitar through the track's effects); **Off** never, though an armed track still records (for when you listen
+  through an interface). The track's header shows In or Off when it isn't on Auto.
 - **Expression** (the Expression button over the notes editor, Live 12's Note Expression): each note's own pitch bend,
   slide and pressure, drawn under the roll for the picked note, and recorded from a MIDI keyboard's wheel, slide and
   pressure (an MPE keyboard's per note). Synths and sampler tracks play it: on a sampler, bend changes how fast the
