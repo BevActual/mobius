@@ -87,6 +87,10 @@ Your pictures, with edits you can always take back.
 - **Play slideshow** (the **Photo** menu, or **Ctrl+Enter**) shows the album, or the photos the grid shows, one after
   another with their edits, filling the screen on black; it starts from the picture you're on. **Space** pauses, the
   arrows step, **Escape** ends it. Move the mouse for the controls, where you can choose 3, 5 or 10 seconds each.
+- **Print…** (the **Photo** menu, or **Ctrl+P**) prints the photos the grid shows, or the open photo, with their
+  edits: choose the paper (Letter, A4, A3, 4 × 6, 5 × 7, 8 × 10), one photo to a page (the whole photo, or filling the
+  page) or a contact sheet of 2 to 8 across, the margin, and names under the photos, and see the pages as they will
+  come out. Print opens the system's print dialog, which also saves the pages as a PDF. Up to 400 photos at once.
 - **Recently Deleted** keeps deleted photos, with their edits, until you empty it; right-click one to put it back in
   its album. Deleting an album moves its photos there.
 - **Crop** also has **Lens corrections** and **Transform**, as Lightroom's panels of those names: **Distortion**

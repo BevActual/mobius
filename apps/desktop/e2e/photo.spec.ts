@@ -1023,6 +1023,59 @@ test('a slideshow plays the album with its edits, pauses on Space, steps with th
   await expect(grid).toBeVisible();
 });
 
+test('Print lays the photos out on pages of the paper chosen, as one to a page or a contact sheet, and prints them', async () => {
+  fs.writeFileSync(path.join(album(), 'harbour.png'), PNG);
+  fs.writeFileSync(path.join(album(), 'tower.png'), PNG);
+  await start();
+  await shell().keyboard.press('Escape');
+  await expect(shell().getByRole('list', { name: 'Photos in Lisbon' })).toBeVisible();
+  // The print dialog is stood in for: what it would print is noted instead.
+  await shell().evaluate(() => {
+    const w = window as unknown as { printed: unknown[] };
+    w.printed = [];
+    window.print = () => {
+      const sheet = document.querySelector('.photo-print')!;
+      w.printed.push({
+        pages: [...sheet.querySelectorAll('.photo-print-page')].map((p) => (p as HTMLElement).style.width + ' ' + (p as HTMLElement).style.height),
+        drawn: [...sheet.querySelectorAll('img')].filter((i) => i.complete && i.naturalWidth > 0).length,
+        names: [...sheet.querySelectorAll('.photo-print-name')].map((n) => n.textContent),
+        style: sheet.querySelector('style')?.textContent ?? '',
+      });
+    };
+  });
+  await shell().keyboard.press('Control+p');
+  const sheet = shell().getByRole('dialog', { name: 'Print' });
+  await expect(sheet).toBeVisible();
+  // One to a page by default: three pages of Letter, each photo drawn.
+  await expect(sheet.getByText('3 pages on Letter')).toBeVisible();
+  await expect(sheet.getByRole('img', { name: /^Page \d$/ })).toHaveCount(3);
+  await expect(sheet.locator('.photo-print-cell img')).toHaveCount(3);
+  // A contact sheet puts them all on one page, with their names.
+  await sheet.getByRole('combobox', { name: 'Layout' }).click();
+  await shell().getByRole('option', { name: 'Contact sheet' }).click();
+  await sheet.getByRole('checkbox', { name: 'Names under photos' }).click();
+  await expect(sheet.getByText('1 page on Letter')).toBeVisible();
+  await expect(sheet.locator('.photo-print-name')).toHaveText(['coastline.png', 'harbour.png', 'tower.png']);
+  await sheet.getByRole('combobox', { name: 'Paper' }).click();
+  await shell().getByRole('option', { name: /^A4/ }).click();
+  await expect(sheet.getByText('1 page on A4')).toBeVisible();
+  await sheet.getByRole('button', { name: 'Print…' }).click();
+  await expect(sheet).toHaveCount(0);
+  const printed = await shell().evaluate(() => (window as unknown as { printed: { pages: string[]; drawn: number; names: string[]; style: string }[] }).printed);
+  expect(printed).toHaveLength(1);
+  expect(printed[0]!.pages).toHaveLength(1);
+  expect(printed[0]!.pages[0]).toMatch(/^8\.26\d*in 11\.69\d*in$/);
+  expect(printed[0]!.drawn).toBe(3);
+  expect(printed[0]!.names).toEqual(['coastline.png', 'harbour.png', 'tower.png']);
+  expect(printed[0]!.style).toMatch(/@page photo-print-0 \{ size: 8\.26\d*in 11\.69\d*in; margin: 0; \}/);
+  // The pages are gone once printed, and the settings are kept for next time.
+  await expect(shell().locator('.photo-print')).toHaveCount(0);
+  await shell().keyboard.press('Control+p');
+  await expect(sheet.getByText('1 page on A4')).toBeVisible();
+  await sheet.getByRole('button', { name: 'Cancel' }).click();
+  await expect(sheet).toHaveCount(0);
+});
+
 test('Edit in Paint opens the photo as a Paint picture, and Save back keeps it beside the photo', async () => {
   await start();
   await shell().getByRole('img', { name: 'The photo with edits' }).click();
