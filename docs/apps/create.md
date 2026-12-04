@@ -186,6 +186,10 @@ library and for adjusting photos. The plan is in [docs/design/paint.md](../desig
   from the nearby patch that looks most like its surroundings, its colour matched to what is around the mark.
 - **Symmetry**: with the brush or eraser, the toolbar's symmetry choice paints each stroke again mirrored left and
   right, top and bottom, four ways, or turned round the centre 6 or 8 ways. Faint dashed lines show the axes.
+- **Perspective**: with the brush or eraser, choose 1-, 2- or 3-point perspective in the toolbar. Faint lines fan out
+  of each vanishing point; drag a point (its round handle) to place it, even past the picture's edge. With **Snap to
+  lines** on, a stroke keeps to the guide nearest the way it first goes: towards a point, or (in 1- and 2-point)
+  straight across or up, as with a ruler. Both are remembered for the next picture.
 - **Smudge** (**R**): drag through the paint to pull its colour along, as a finger through wet paint; it thins out the
   further it goes. The brush's size and hardness shape it, and its opacity is how strongly it pulls.
 - **Filters**: **Paint › Blur…**, **Sharpen…** and **Add noise…** change the marked layer (inside the selection, when

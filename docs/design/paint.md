@@ -91,7 +91,7 @@ as `picture-render.ts`. Each piece moves in the round that first needs it, not a
    - Mobius tools: read a picture's layers, add a layer it proposes (dashed, with Keep or Discard as in every app),
      and paint an underpainting or flats to paint over.
 6. **Later, in an order picked then.**
-   - Symmetry and perspective guides.
+   - Symmetry and perspective guides (perspective: 1-, 2- or 3-point, draggable points, strokes snap to the lines).
    - Smudge and blending brushes.
    - Filters (blur, sharpen, noise) and layer styles (shadow, stroke).
    - Animation frames with onion skin (round 7: layers as frames, Play, animated PNG export). A pixel-art mode later.

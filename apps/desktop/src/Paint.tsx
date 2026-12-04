@@ -8,7 +8,7 @@ import { isNotesFailure } from '@mobius/shared';
 import { ContextMenu } from './ContextMenu';
 import { EmptyState } from './EmptyState';
 import { SideNew } from './SideNew';
-import { AppMenu, AppSidebar, Button, Checkbox, Dialog, PanelLayout, Segmented, Select, SidebarSearch, Slider, TextField, ToolbarControls, ToolbarItem, type MenuEntry, type PanelSpec } from './ui';
+import { AppMenu, AppSidebar, Button, Checkbox, Dialog, Menu, PanelLayout, Segmented, Select, SidebarSearch, Slider, TextField, ToolbarControls, ToolbarItem, type MenuEntry, type PanelSpec } from './ui';
 import { BLENDS, BRUSH_SIZES, MAX_LAYERS, MAX_SIDE, SIZES, brushById, pixelSquare, clampZoom, clipRect, dabsAlong, fitZoom, hexOf, hexToRgb, readBrush, stabilise, withRecent, zoomStep, zoomWords, type BrushSettings, type Dab } from './paint-doc';
 import { loadBrush, stampDabs, widthAt, type LoadedBrush } from './paint-brush';
 import { BrushPicker, ColorPicker } from './PaintPickers';
@@ -16,7 +16,8 @@ import { FONTS, LINE_HEIGHT, TEXT_SIZES, fontOf, textBox, type TextAlign, type T
 import { alphaBounds, applyPlacement, clipTo, combine, cornersOf, degrees, dragHandle, floodMask, insidePolygon, isUnmoved, maskFrom, modeOf, placedBounds, placementOf, selectAll, selectionOf, shapeMask, turnTo, type Box, type Placement, type SelectMode, type SelectShape, type Selection } from './paint-select';
 import { healStroke } from './paint-heal';
 import { smudgeDab, type Carried } from './paint-smudge';
-import { SYMMETRIES, symmetric, symmetryGuides, type Symmetry } from './paint-symmetry';
+import { SYMMETRIES, SYMMETRY_WORDS, symmetric, symmetryGuides, type Symmetry } from './paint-symmetry';
+import { PERSPECTIVES, PERSPECTIVE_OFF, PERSPECTIVE_WORDS, PICK_AFTER, guidesOf, nearestGuide, onGuide, perspectiveGuides, pointsIn, readPerspective, withKind, type Guide, type Perspective, type PerspectiveKind } from './paint-perspective';
 import { SHADOW, STROKE_SIZE, type LayerStyle } from './paint-style';
 import { applyFilter, FILTERS, within, type FilterKind } from './paint-filter';
 import { fillName, fillRegion } from './paint-fill';
@@ -48,6 +49,9 @@ const TOOLS: readonly { id: Tool; name: string; key: string; icon: string }[] = 
 ];
 const BRUSH_KEY = 'mobius.paint.brush';
 const GRID_KEY = 'mobius.paint.grid';
+const PERSP_KEY = 'mobius.paint.perspective';
+/** How near, in screen pixels, a press must be to a vanishing point to drag it. */
+const HANDLE_REACH = 10;
 /** The zoom from which the pixel grid shows. */
 const GRID_ZOOM = 8;
 const TEXT_KEY = 'mobius.paint.text';
@@ -356,6 +360,18 @@ function PaintCanvas({ paint, onNew, onOpen }: { paint: PaintState; onNew: () =>
   const [grid, setGridState] = useState(() => { try { return window.localStorage.getItem(GRID_KEY) !== 'off'; } catch { return true; } });
   const setGrid = (on: boolean) => { setGridState(on); try { window.localStorage.setItem(GRID_KEY, on ? 'on' : 'off'); } catch { /* Not kept. */ } };
   const setSymmetry = (v: Symmetry) => { setSymmetryState(v); try { window.localStorage.setItem(SYM_KEY, v); } catch { /* Not kept. */ } };
+  // Perspective guides for the brush and eraser: their points and whether strokes snap, remembered between pictures.
+  const [persp, setPerspState] = useState<Perspective>(() => { try { return readPerspective(JSON.parse(window.localStorage.getItem(PERSP_KEY) ?? 'null')); } catch { return PERSPECTIVE_OFF; } });
+  const setPersp = (v: Perspective) => { setPerspState(v); try { window.localStorage.setItem(PERSP_KEY, JSON.stringify(v)); } catch { /* Not kept. */ } };
+  // Symmetry and perspective, in one menu: the toolbar says which are on.
+  const guideWords = [symmetry !== 'off' ? SYMMETRY_WORDS[symmetry] : '', persp.kind !== 'off' ? PERSPECTIVE_WORDS[persp.kind] : ''].filter(Boolean).join(', ') || 'Guides';
+  const guideRows: MenuEntry[] = [
+    ...SYMMETRIES.map((x) => ({ label: x.label, checked: symmetry === x.value, run: () => setSymmetry(x.value) })),
+    ...PERSPECTIVES.map((x, i) => ({ label: x.label, separated: i === 0, checked: persp.kind === x.value, run: () => setPersp(withKind(persp, x.value)) })),
+    { label: 'Snap strokes to perspective', separated: true, disabled: persp.kind === 'off', checked: persp.snap, run: () => setPersp({ ...persp, snap: !persp.snap }) },
+  ];
+  /** A vanishing point being dragged. */
+  const vpDrag = useRef<{ index: number; points: { x: number; y: number }[] } | null>(null);
   const [tool, setTool] = useState<Tool>('brush');
   const [view, setView] = useState({ zoom: 1, x: 0, y: 0 });
   const viewRef = useRef(view);
@@ -365,7 +381,7 @@ function PaintCanvas({ paint, onNew, onOpen }: { paint: PaintState; onNew: () =>
   const [box, setBox] = useState({ w: 0, h: 0 });
   // The whole picture drawn together, kept between frames; and the stroke being drawn, before it joins its layer.
   const flat = useRef<HTMLCanvasElement | null>(null);
-  const stroke = useRef<{ layer: PaintLayer; canvas: HTMLCanvasElement; last: Dab; carry: number; bounds: { x0: number; y0: number; x1: number; y1: number }; erase: boolean; brush: LoadedBrush; alpha: number; pen: boolean; size: number; raw: Dab; onMask: boolean; clone?: { from: HTMLCanvasElement; dx: number; dy: number }; heal?: boolean; sym?: Symmetry; smudge?: { data: ImageData; before: Uint8ClampedArray; carried: Carried | null; R: number; hardness: number; strength: number; inside: Uint8ClampedArray | null } } | null>(null);
+  const stroke = useRef<{ layer: PaintLayer; canvas: HTMLCanvasElement; last: Dab; carry: number; bounds: { x0: number; y0: number; x1: number; y1: number }; erase: boolean; brush: LoadedBrush; alpha: number; pen: boolean; size: number; raw: Dab; onMask: boolean; clone?: { from: HTMLCanvasElement; dx: number; dy: number }; heal?: boolean; sym?: Symmetry; persp?: { from: { x: number; y: number }; guides: Guide[]; guide: Guide | null }; smudge?: { data: ImageData; before: Uint8ClampedArray; carried: Carried | null; R: number; hardness: number; strength: number; inside: Uint8ClampedArray | null } } | null>(null);
   const pointer = useRef<{ x: number; y: number } | null>(null);
   const pan = useRef<{ x: number; y: number; vx: number; vy: number } | null>(null);
   const [space, setSpace] = useState(false);
@@ -617,6 +633,29 @@ function PaintCanvas({ paint, onNew, onOpen }: { paint: PaintState; onNew: () =>
       }
       g.restore();
     }
+    // Perspective: faint lines fanning out of each vanishing point, the horizon a little stronger, and the points as
+    // handles to drag (they may sit past the picture's edges).
+    if ((shownTool === 'brush' || shownTool === 'eraser') && persp.kind !== 'off') {
+      const guides = perspectiveGuides(persp, open.width, open.height);
+      g.save();
+      g.beginPath(); g.rect(v.x, v.y, open.width * v.zoom, open.height * v.zoom); g.clip();
+      g.lineWidth = 1;
+      guides.forEach(([x1, y1, x2, y2], i) => {
+        for (const [c, o] of [['rgba(255,255,255,0.35)', 1], [i === 0 ? 'rgba(0,0,0,0.5)' : 'rgba(0,0,0,0.22)', 0]] as const) {
+          g.strokeStyle = c; g.beginPath();
+          g.moveTo(v.x + x1 * v.zoom + o, v.y + y1 * v.zoom + o); g.lineTo(v.x + x2 * v.zoom + o, v.y + y2 * v.zoom + o);
+          g.stroke();
+        }
+      });
+      g.restore();
+      for (const q of pointsIn(persp, open.width, open.height)) {
+        const [hx, hy] = scr(q.x, q.y);
+        g.lineWidth = 1.5;
+        g.fillStyle = 'rgba(255,255,255,0.95)'; g.strokeStyle = 'rgba(0,0,0,0.7)';
+        g.beginPath(); g.arc(hx, hy, 5.5, 0, Math.PI * 2); g.fill(); g.stroke();
+        g.fillStyle = 'rgba(0,0,0,0.7)'; g.beginPath(); g.arc(hx, hy, 1.6, 0, Math.PI * 2); g.fill();
+      }
+    }
     if (p && pixelBrush && (shownTool === 'brush' || shownTool === 'eraser')) {
       // The Pixel brush shows the whole pixels it will paint.
       const q = pixelSquare((p.x - v.x) / v.zoom, (p.y - v.y) / v.zoom, size);
@@ -630,7 +669,7 @@ function PaintCanvas({ paint, onNew, onOpen }: { paint: PaintState; onNew: () =>
       g.strokeStyle = 'rgba(0,0,0,0.55)'; g.beginPath(); g.arc(p.x, p.y, r + 0.5, 0, Math.PI * 2); g.stroke();
       g.strokeStyle = 'rgba(255,255,255,0.9)'; g.beginPath(); g.arc(p.x, p.y, Math.max(0.5, r - 0.5), 0, Math.PI * 2); g.stroke();
     }
-  }, [box.w, box.h, open.width, open.height, paint.layers, viewLayers, paint.version, shownTool, size, pixelBrush, sel, lifting, typing, symmetry, grid]);
+  }, [box.w, box.h, open.width, open.height, paint.layers, viewLayers, paint.version, shownTool, size, pixelBrush, sel, lifting, typing, symmetry, persp, grid]);
   const frame = useRef(0);
   // The frame draws with the newest `draw`, so a change made since asking (new layers, say) isn't drawn over.
   const drawRef = useRef(draw);
@@ -862,6 +901,17 @@ function PaintCanvas({ paint, onNew, onOpen }: { paint: PaintState; onNew: () =>
       grab.current = { ...h, from: { x: p.x, y: p.y }, start: L.t, transient: false };
       return;
     }
+    if ((shownTool === 'brush' || shownTool === 'eraser') && persp.kind !== 'off') {
+      // A press on a vanishing point drags it instead of painting.
+      const v = viewRef.current;
+      const pts = pointsIn(persp, open.width, open.height);
+      const index = pts.findIndex((q) => Math.hypot(v.x + q.x * v.zoom - p.sx, v.y + q.y * v.zoom - p.sy) <= HANDLE_REACH);
+      if (index >= 0) {
+        e.currentTarget.setPointerCapture(e.pointerId);
+        vpDrag.current = { index, points: [...persp.points] };
+        return;
+      }
+    }
     if (shownTool === 'picker') { pick(p.x, p.y); return; }
     const mode = modeOf(e.shiftKey, e.altKey);
     if (shownTool === 'select') {
@@ -939,6 +989,7 @@ function PaintCanvas({ paint, onNew, onOpen }: { paint: PaintState; onNew: () =>
       Object.assign(s, { erase: false, alpha: 1, smudge: { data, before: data.data.slice(), carried: null, R: Math.ceil(widthAt(settings, size, 1, false) / 2), hardness: settings.hardness, strength: Math.min(0.95, settings.opacity / 100), inside } });
     }
     if ((shownTool === 'brush' || shownTool === 'eraser') && symmetry !== 'off') Object.assign(s, { sym: symmetry });
+    if ((shownTool === 'brush' || shownTool === 'eraser') && persp.kind !== 'off' && persp.snap) Object.assign(s, { persp: { from: { x: p.x, y: p.y }, guides: guidesOf(persp, open.width, open.height), guide: null } });
     stroke.current = s;
     const along0 = dabsAlong(first, first, 0, smudging ? Math.min(settings.spacing, SMUDGE_SPACING) : settings.spacing);
     stamp(s, along0.dabs);
@@ -951,6 +1002,12 @@ function PaintCanvas({ paint, onNew, onOpen }: { paint: PaintState; onNew: () =>
     if (pan.current) {
       const start = pan.current;
       setView((v) => ({ ...v, x: start.vx + e.clientX - start.x, y: start.vy + e.clientY - start.y }));
+      return;
+    }
+    const VP = vpDrag.current;
+    if (VP) {
+      VP.points[VP.index] = { x: p.x / open.width, y: p.y / open.height };
+      setPerspState((was) => ({ ...was, points: [...VP.points] }));
       return;
     }
     const TD = textDrag.current;
@@ -977,7 +1034,14 @@ function PaintCanvas({ paint, onNew, onOpen }: { paint: PaintState; onNew: () =>
       // Every point the pen gave since the last frame, not only the last, so fast curves stay round.
       const events = e.nativeEvent.getCoalescedEvents?.() ?? [];
       for (const ev of events.length ? events : [e.nativeEvent]) {
-        const q = toPicture(ev);
+        let q: { x: number; y: number } = toPicture(ev);
+        const P = s.persp;
+        if (P) {
+          // The stroke keeps to the guide nearest the way it first went, picked once it has moved a little.
+          if (!P.guide && Math.hypot(q.x - P.from.x, q.y - P.from.y) * viewRef.current.zoom >= PICK_AFTER) P.guide = nearestGuide(P.guides, P.from, q);
+          if (!P.guide) continue;
+          q = onGuide(P.guide, P.from, q);
+        }
         const pressure = s.pen ? ev.pressure : 1;
         s.raw = { x: q.x, y: q.y, width: widthAt(s.brush.settings, s.size, pressure, s.pen), pressure };
         lineTo(s, s.raw);
@@ -987,6 +1051,7 @@ function PaintCanvas({ paint, onNew, onOpen }: { paint: PaintState; onNew: () =>
   };
   const onUp = () => {
     pan.current = null;
+    if (vpDrag.current) { vpDrag.current = null; setPersp(persp); redraw(); return; }
     const TD = textDrag.current;
     if (TD) {
       textDrag.current = null;
@@ -1294,8 +1359,10 @@ function PaintCanvas({ paint, onNew, onOpen }: { paint: PaintState; onNew: () =>
             <Checkbox label="Contiguous" checked={contiguous} onChange={setContiguous} />
           </ToolbarItem>
         )}
-        {(tool === 'brush' || tool === 'eraser') && <ToolbarItem priority="normal">
-          <Select label="Symmetry" hideLabel value={symmetry} choices={SYMMETRIES.map((x) => ({ value: x.value, label: x.label }))} onChange={(v: Symmetry) => { setSymmetry(v); redraw(); }} />
+        {(tool === 'brush' || tool === 'eraser') && <ToolbarItem priority="normal" menu={guideRows}>
+          <Menu label="Guides" entries={guideRows} trigger={
+            <button type="button" className="paint-brush-trigger" aria-label={`Guides: ${guideWords}`} title="Symmetry and perspective guides" data-on={symmetry !== 'off' || persp.kind !== 'off' || undefined}>{guideWords}<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5 8 10l3.5-3.5" /></svg></button>
+          } />
         </ToolbarItem>}
         {(tool === 'brush' || tool === 'eraser' || tool === 'smudge' || tool === 'clone' || tool === 'heal') && <ToolbarItem priority="normal">
           <Slider className="paint-slider" label="Size" min={BRUSH_SIZES.min} max={BRUSH_SIZES.max} scale="log" value={size} format={(v) => `${Math.round(v)} px`}

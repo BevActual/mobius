@@ -15,6 +15,9 @@ export const SYMMETRIES: readonly { value: Symmetry; label: string }[] = [
   { value: 'radial8', label: 'Radial, 8 ways' },
 ];
 
+/** Short words for the toolbar. */
+export const SYMMETRY_WORDS: Record<Symmetry, string> = { off: '', mirror: 'Mirror', flip: 'Mirror up and down', quad: 'Mirror 4 ways', radial6: 'Radial 6', radial8: 'Radial 8' };
+
 /** Every dab and its copies, for a picture `w` × `h` (mirrored and turned round its centre). */
 export function symmetric(dabs: readonly Dab[], sym: Symmetry, w: number, h: number): Dab[] {
   if (sym === 'off') return [...dabs];
