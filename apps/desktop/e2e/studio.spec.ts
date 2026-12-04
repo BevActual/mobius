@@ -2267,6 +2267,33 @@ test('Record plays from the playhead and writes what is played on the computer k
   expect((saved().tracks[0] as unknown as { takes?: unknown[] }).takes).toBeUndefined();
 });
 
+test('with the loop on, each time round a MIDI recording goes is its own take lane', async () => {
+  // One bar at 240: the loop goes round once a second.
+  fs.writeFileSync(file(), JSON.stringify({ ...SONG, tempo: 240, bars: 1, tracks: [{ ...SONG.tracks[0], notes: [{ pitch: 40, start: 3.5, length: 0.25, velocity: 0.7 }] }] }));
+  await start();
+  await resizeWindow(mobius!.app, 1600, 900);
+  await shell().getByRole('button', { name: 'Loop', exact: true }).click();
+  const rec = shell().getByRole('button', { name: 'Record' });
+  await rec.click();
+  await expect(shell().getByRole('button', { name: 'Pause' })).toBeVisible({ timeout: 10_000 });
+  // A in the first pass, H in a later one.
+  await shell().waitForTimeout(150);
+  await shell().keyboard.down('a');
+  await shell().waitForTimeout(100);
+  await shell().keyboard.up('a');
+  await shell().waitForTimeout(1300);
+  await shell().keyboard.down('h');
+  await shell().waitForTimeout(100);
+  await shell().keyboard.up('h');
+  await shell().getByRole('button', { name: 'Pause' }).click();
+  await expect(rec).toHaveAttribute('aria-pressed', 'false');
+  // Both play in the track (MIDI recording adds), and each pass has its own lane.
+  await expect.poll(() => saved().tracks[0]!.notes.map((n) => n.pitch).sort()).toEqual([40, 60, 69]);
+  const takes = (saved().tracks[0] as unknown as { takes?: { name: string; clips: SavedClip[] }[] }).takes;
+  expect(takes?.map((k) => k.clips.flatMap((c) => c.notes.map((n) => n.pitch)))).toEqual([[60], [69]]);
+  expect(takes?.map((k) => k.name)).toEqual(['Take 1', 'Take 2']);
+});
+
 test('a MIDI keyboard records into the track too, its wheel, slide and pressure kept as the notes’ own expression (MPE)', async () => {
   await start();
   await resizeWindow(mobius!.app, 1600, 900);

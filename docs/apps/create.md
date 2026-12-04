@@ -360,7 +360,8 @@ A small studio for writing songs as notes.
   a guitar through the track's effects); **Off** never, though an armed track still records (for when you listen
   through an interface). The track's header shows In or Off when it isn't on Auto.
   Audio recorded with the loop on goes round with it: each time round is its own take lane, and the track plays the
-  latest pass, so you can record several tries in one go and comp the best parts afterwards.
+  latest pass, so you can record several tries in one go and comp the best parts afterwards. Notes recorded with the
+  loop on keep a take lane per pass too, while the track keeps every pass's notes, as MIDI recording adds.
 - **Expression** (the Expression button over the notes editor, Live 12's Note Expression): each note's own pitch bend,
   slide and pressure, drawn under the roll for the picked note, and recorded from a MIDI keyboard's wheel, slide and
   pressure (an MPE keyboard's per note). Synths and sampler tracks play it: on a sampler, bend changes how fast the
