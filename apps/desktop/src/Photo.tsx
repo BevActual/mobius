@@ -21,6 +21,7 @@ import { onCommand } from './commands';
 import { AppMenu, AppSidebar, BeforeAfter, Button, Checkbox, Dialog, HoldButton, Menu, PanelLayout, Popover, PopoverTitle, TextField, PanelTab, Select, SidebarSearch, SidebarSection, Slider as UiSlider, ToolbarControls, ToolbarItem, useHold, useShowPanelTab, type PanelSpec } from './ui';
 
 import { PrintSheet, type DrawPhoto } from './PhotoPrint';
+import { HdrSheet } from './PhotoHdr';
 import './photo.css';
 
 /** Holding the backslash key also shows the original, as in Lightroom; M is Photos' key. */
@@ -822,6 +823,11 @@ function PhotoGrid({ photos, onDrop, changed }: { photos: PhotosState; onDrop: (
   const [slides, setSlides] = useState<number | null>(null);
   const [printing, setPrinting] = useState(false);
   const draw = drawerFor(photos.read);
+  // Merge to HDR, from the photo with the focus (or the first).
+  const [hdr, setHdr] = useState<number | null>(null);
+  // The tile last given the focus, as a menu takes it away from the grid.
+  const lastTile = useRef(-1);
+  const focusedAt = () => (document.activeElement instanceof HTMLElement && grid.current?.contains(document.activeElement) ? [...grid.current.querySelectorAll('.photo-tile')].indexOf(document.activeElement) : lastTile.current);
   const playFrom = () => {
     if (bin || list.length === 0) return;
     const focused = document.activeElement instanceof HTMLElement && grid.current?.contains(document.activeElement) ? [...grid.current.querySelectorAll('.photo-tile')].indexOf(document.activeElement) : -1;
@@ -884,7 +890,8 @@ function PhotoGrid({ photos, onDrop, changed }: { photos: PhotosState; onDrop: (
   }
   return (
     <section className="photo-page photo-library" aria-label="Photo" onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
-      {!bin && <AppMenu label="Photo" entries={[{ label: 'Play slideshow', keys: 'Ctrl+Enter', disabled: list.length === 0, run: playFrom }, { label: 'Print…', keys: 'Ctrl+P', disabled: list.length === 0, run: () => setPrinting(true) }]} />}
+      {!bin && <AppMenu label="Photo" entries={[{ label: 'Play slideshow', keys: 'Ctrl+Enter', disabled: list.length === 0, run: playFrom }, { label: 'Print…', keys: 'Ctrl+P', disabled: list.length === 0, run: () => setPrinting(true) }, { label: 'Merge to HDR…', separated: true, disabled: list.length < 2, run: () => setHdr(Math.max(0, focusedAt())) }]} />}
+      {hdr !== null && <HdrSheet photos={photos} list={list} at={hdr} onClose={() => setHdr(null)} />}
       {slides !== null && <Slideshow photos={photos} list={list} start={slides} onClose={() => setSlides(null)} />}
       {printing && <PrintSheet items={list} draw={draw} onClose={() => setPrinting(false)} />}
       {/* The album's own controls sit in the window's toolbar, after its name: how many photos, their size, and adding. */}
@@ -954,7 +961,7 @@ function PhotoGrid({ photos, onDrop, changed }: { photos: PhotosState; onDrop: (
             ? <EmptyState app="photo" title={`No photos in ${where}`} line="No photo matches this smart album's rules yet. Right-click it in Smart Albums to change them." />
             : <EmptyState app="photo" title={`No photos in ${where}`} line="Drop pictures on the window to add them." action={{ label: 'Add photos', run: () => picker.current?.click() }} />
       ) : (
-        <ul ref={grid} className="photo-grid" role="list" aria-label={bin ? 'Photos in Recently Deleted' : `Photos in ${where}`} style={{ ['--tile' as string]: `${GRID_SIZES[zoom]}px` }} onKeyDown={onKey}>
+        <ul ref={grid} className="photo-grid" role="list" aria-label={bin ? 'Photos in Recently Deleted' : `Photos in ${where}`} style={{ ['--tile' as string]: `${GRID_SIZES[zoom]}px` }} onKeyDown={onKey} onFocus={(e) => { const i = [...(grid.current?.querySelectorAll('.photo-tile') ?? [])].indexOf(e.target); if (i >= 0) lastTile.current = i; }}>
           {list.map((p, i) => {
             const src = thumb(p);
             const from = bin || everything ? ` from ${p.path.split('/')[0]}` : '';
@@ -1854,8 +1861,9 @@ function PhotoView({ photos, review, working, onDrop, onEditInPaint }: { photos:
   // A slideshow of the album, from this photo.
   const [slides, setSlides] = useState<number | null>(null);
   const slideList = photos.photosIn(photos.album);
-  // This photo printed.
+  // This photo printed, or merged with the shots of its bracket.
   const [printing, setPrinting] = useState(false);
+  const [hdr, setHdr] = useState(false);
   const draw = drawerFor(photos.read);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -1881,7 +1889,8 @@ function PhotoView({ photos, review, working, onDrop, onEditInPaint }: { photos:
   return (
     <section className="photo-page photo-view" aria-label="Photo" onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
       {/* The photo's controls, in the window's toolbar after its name: where it sits, how it is edited, and what to do. */}
-      {open && <AppMenu label="Photo" entries={[{ label: 'Make a copy', keys: "Ctrl+'", run: () => void photos.duplicatePhoto(open.path) }, { label: 'Take a snapshot', disabled: (edits.snapshots?.length ?? 0) >= MAX_SNAPSHOTS, run: snapshot }, ...(onEditInPaint ? [{ label: 'Edit in Paint', keys: 'Ctrl+E', separated: true, run: () => void editInPaint() }] : []), { label: 'Play slideshow', keys: 'Ctrl+Enter', separated: true, disabled: at < 0, run: () => setSlides(Math.max(0, at)) }, { label: 'Print…', keys: 'Ctrl+P', run: () => setPrinting(true) }]} />}
+      {open && <AppMenu label="Photo" entries={[{ label: 'Make a copy', keys: "Ctrl+'", run: () => void photos.duplicatePhoto(open.path) }, { label: 'Take a snapshot', disabled: (edits.snapshots?.length ?? 0) >= MAX_SNAPSHOTS, run: snapshot }, ...(onEditInPaint ? [{ label: 'Edit in Paint', keys: 'Ctrl+E', separated: true, run: () => void editInPaint() }] : []), { label: 'Play slideshow', keys: 'Ctrl+Enter', separated: true, disabled: at < 0, run: () => setSlides(Math.max(0, at)) }, { label: 'Print…', keys: 'Ctrl+P', run: () => setPrinting(true) }, { label: 'Merge to HDR…', disabled: slideList.length < 2 || at < 0, run: () => setHdr(true) }]} />}
+      {hdr && at >= 0 && <HdrSheet photos={photos} list={slideList} at={at} onClose={() => setHdr(false)} />}
       {slides !== null && <Slideshow photos={photos} list={slideList} start={slides} onClose={() => setSlides(null)} />}
       {printing && open && <PrintSheet items={[{ path: open.path, name: photoName(open.path) }]} draw={draw} onClose={() => setPrinting(false)} />}
       <ToolbarControls label="Photo">

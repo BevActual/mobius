@@ -400,11 +400,15 @@ test('export settings choose the format and size, and the album exports every ph
   expect(fs.readFileSync(path.join(album(), 'harbour.png'))).toEqual(PNG);
 });
 
-/** A plain grey RGB PNG, `w` × `h`. */
-function greyPng(w: number, h: number): Buffer {
+/** A grey RGB PNG, `w` × `h`: plain, or each pixel from `f` (0 to 1). */
+function greyPng(w: number, h: number, f?: (x: number, y: number) => number): Buffer {
   const chunk = (type: string, data: Buffer) => { const len = Buffer.alloc(4); len.writeUInt32BE(data.length); const body = Buffer.concat([Buffer.from(type, 'latin1'), data]); const crc = Buffer.alloc(4); crc.writeUInt32BE(zlib.crc32(body)); return Buffer.concat([len, body, crc]); };
   const head = Buffer.alloc(13); head.writeUInt32BE(w, 0); head.writeUInt32BE(h, 4); head[8] = 8; head[9] = 2;
-  const rows = Buffer.alloc((w * 3 + 1) * h, 0x60); for (let y = 0; y < h; y++) rows[y * (w * 3 + 1)] = 0;
+  const rows = Buffer.alloc((w * 3 + 1) * h, 0x60);
+  for (let y = 0; y < h; y++) {
+    rows[y * (w * 3 + 1)] = 0;
+    if (f) for (let x = 0; x < w; x++) rows.fill(Math.round(Math.min(1, Math.max(0, f(x, y))) * 255), y * (w * 3 + 1) + 1 + x * 3, y * (w * 3 + 1) + 4 + x * 3);
+  }
   return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', head), chunk('IDAT', zlib.deflateSync(rows)), chunk('IEND', Buffer.alloc(0))]);
 }
 
@@ -1074,6 +1078,56 @@ test('Print lays the photos out on pages of the paper chosen, as one to a page o
   await expect(sheet.getByText('1 page on A4')).toBeVisible();
   await sheet.getByRole('button', { name: 'Cancel' }).click();
   await expect(sheet).toHaveCount(0);
+});
+
+test('Merge to HDR fuses the bracket taken together into a new photo that keeps the shadows and the sky', async () => {
+  // A bracket of one scene, a dark ground under a bright sky, shot at three exposures.
+  const shots = [0.3, 1, 3].map((gain) => greyPng(96, 64, (x, y) => Math.min(1, ((y < 32 ? 0.9 : 0.08) + 0.05 * Math.sin(x / 2) * Math.cos(y / 3)) * gain)).toString('base64'));
+  const bracket = album();
+  ['dusk-1.png', 'dusk-2.png', 'dusk-3.png'].forEach((name, i) => fs.writeFileSync(path.join(bracket, name), Buffer.from(shots[i]!, 'base64')));
+  await start();
+  await shell().keyboard.press('Escape');
+  const grid = shell().getByRole('list', { name: 'Photos in Lisbon' });
+  await expect(grid.getByRole('button', { name: /^dusk-/ })).toHaveCount(3);
+  await grid.getByRole('button', { name: 'dusk-1.png' }).focus();
+  await shell().getByRole('menubar', { name: 'Menus' }).getByRole('menuitem', { name: 'Photo', exact: true }).click();
+  await shell().getByRole('menuitem', { name: 'Merge to HDR…' }).click();
+  const sheet = shell().getByRole('dialog', { name: 'Merge to HDR' });
+  await expect(sheet).toBeVisible();
+  // With no times to go by, the photo and the two after it are the bracket.
+  await expect(sheet.getByRole('checkbox', { name: /^dusk-\d\.png$/, checked: true })).toHaveCount(3);
+  await expect(sheet.getByText('3 shots')).toBeVisible();
+  await expect(sheet.getByRole('img', { name: 'The merged picture' })).toBeVisible({ timeout: 10_000 });
+  // One shot is not a bracket.
+  await sheet.getByRole('checkbox', { name: 'dusk-2.png' }).click();
+  await sheet.getByRole('checkbox', { name: 'dusk-3.png' }).click();
+  await expect(sheet.getByText('Choose at least 2 shots')).toBeVisible();
+  await expect(sheet.getByRole('button', { name: 'Merge' })).toBeDisabled();
+  await sheet.getByRole('checkbox', { name: 'dusk-2.png' }).click();
+  await sheet.getByRole('checkbox', { name: 'dusk-3.png' }).click();
+  await sheet.getByRole('button', { name: 'Merge' }).click();
+  await expect(sheet).toHaveCount(0);
+  // The merge is a new photo beside the shots, opened; the shots are untouched.
+  await expect.poll(() => fs.existsSync(path.join(bracket, 'dusk-1 HDR.png')), { timeout: 15_000 }).toBe(true);
+  expect(fs.readFileSync(path.join(bracket, 'dusk-1.png')).toString('base64')).toBe(shots[0]);
+  // Both the sky (blown out in the bright shot) and the ground (black in the dark one) keep their middle tones.
+  const tones = await shell().evaluate(async (data) => {
+    const img = new Image();
+    img.src = `data:image/png;base64,${data}`;
+    await img.decode();
+    const c = document.createElement('canvas');
+    c.width = img.width;
+    c.height = img.height;
+    const g = c.getContext('2d')!;
+    g.drawImage(img, 0, 0);
+    const at = (x: number, y: number) => g.getImageData(x, y, 1, 1).data[0]!;
+    return { size: [img.width, img.height], sky: at(48, 10), ground: at(48, 54) };
+  }, fs.readFileSync(path.join(bracket, 'dusk-1 HDR.png')).toString('base64'));
+  expect(tones.size).toEqual([96, 64]);
+  expect(tones.sky).toBeGreaterThan(60);
+  expect(tones.sky).toBeLessThan(250);
+  expect(tones.ground).toBeGreaterThan(40);
+  expect(tones.sky).toBeGreaterThan(tones.ground);
 });
 
 test('Edit in Paint opens the photo as a Paint picture, and Save back keeps it beside the photo', async () => {
