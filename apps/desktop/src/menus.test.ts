@@ -35,7 +35,7 @@ function context(app: MenuContext['app'], over: Partial<MenuContext['state']> = 
       reader: { newList: noop },
       database: { newDatabase: noop, importCsv: noop },
       terminal: { clear: noop },
-      code: { newProject: noop, newFile: noop, save: noop, runTests: noop },
+      code: { newProject: noop, newFile: noop, save: noop, runTests: noop, runTask: noop },
       sheets: { newWorkbook: noop, newSheet: noop, insertRow: noop },
       mail: { newMessage: noop, getMail: noop },
       slides: { newDeck: noop },

@@ -1487,3 +1487,42 @@ test('Ctrl+T goes to a symbol anywhere in the project, and Shift+Alt+H lists wha
   await expect(callers).toHaveCount(0);
   await expect(shell().getByText('Ln 7, Col 16')).toBeVisible();
 });
+
+test('Ctrl+Shift+B runs one of the project\'s tasks in the Console, and places in the output go to their line', async () => {
+  fs.writeFileSync(path.join(project, 'package.json'), JSON.stringify({ type: 'module', scripts: {
+    where: 'node -e "console.log(\'tests/budget.test.js:2:7: sum is off\')"',
+    dev: 'node -e "setInterval(() => {}, 1000)"',
+    pretest: 'echo never',
+  } }, null, 2));
+  fs.writeFileSync(path.join(project, 'Makefile'), 'all:\n\techo made\n');
+  await start();
+  const editor = shell().getByRole('textbox', { name: 'Contents of src/budget.js' });
+  await expect(editor).toHaveValue(BUDGET);
+  await editor.focus();
+  await shell().keyboard.press('Control+Shift+B');
+  const picker = shell().getByRole('dialog', { name: 'Run a task' });
+  await expect(picker.getByRole('option')).toHaveText([/npm run where\s*package\.json$/, /npm run dev\s*package\.json · keeps running/, /make all\s*Makefile/]);
+  await picker.getByRole('option', { name: /npm run where/ }).click();
+  const consoleOut = shell().getByRole('log', { name: 'Console output' });
+  // npm prints the script too, so the place shows twice: the output's own is the last.
+  const link = consoleOut.getByRole('button', { name: 'tests/budget.test.js:2:7' }).last();
+  await expect(link).toBeVisible({ timeout: 15_000 });
+  await link.click();
+  await expect(shell().getByRole('textbox', { name: 'Contents of tests/budget.test.js' })).toBeVisible();
+  await expect(shell().getByText('Ln 2, Col 7')).toBeVisible();
+  // The task run last comes first; what is typed that is not a task runs as typed.
+  await shell().keyboard.press('Control+Shift+B');
+  await expect(picker.getByRole('option').first()).toContainText('npm run where');
+  await picker.getByRole('combobox', { name: 'Task to run' }).fill('echo typed-here');
+  await expect(picker.getByRole('option')).toHaveText([/echo typed-here\s*run as typed/]);
+  await shell().keyboard.press('Enter');
+  await expect(consoleOut).toContainText('typed-here', { timeout: 15_000 });
+  // One that keeps running starts beside, with Stop; the Code menu opens the list too.
+  await shell().getByRole('menubar', { name: 'Menus' }).getByRole('menuitem', { name: 'Code', exact: true }).click();
+  await shell().getByRole('menuitem', { name: /Run task…/ }).click();
+  await picker.getByRole('option', { name: /npm run dev/ }).click();
+  const running = shell().getByRole('list', { name: 'Running' });
+  await expect(running).toContainText('npm run dev');
+  await running.getByRole('button', { name: 'Stop npm run dev' }).click();
+  await expect(running.getByRole('button', { name: 'Stop npm run dev' })).toHaveCount(0, { timeout: 15_000 });
+});

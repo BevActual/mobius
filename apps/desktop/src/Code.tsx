@@ -18,6 +18,7 @@ import { matchParts, resultsLine } from './code-search';
 import { canDebug, stopReason, stoppedLine, useDebugger, type DebugState } from './code-debug';
 import { testArgs, testKey, type TestMark } from './code-run';
 import { fixPrompt, reviewRequest } from './code-mobius';
+import { linkOutput, packageManager, projectTasks, type CodeTask, type OutputPlace } from './code-tasks';
 import { START_BRANCH_EVENT, takeBranchName } from './code-branch';
 import { relativeTime } from './relative-time';
 import { EXTENSIONS_CHANGED } from './code-grammar';
@@ -521,6 +522,92 @@ function Suggestion({ rows, lang, endsWithNewline, onWrite, onKeepAll, onDiscard
   );
 }
 
+/** The Code menu's Run task…, heard by the open Code app. */
+export const CODE_RUN_TASK_EVENT = 'mobius:code-run-task';
+const LAST_TASK_KEY = 'mobius.code.lastTask';
+const lastTasks = (): Record<string, string> => { try { const v = JSON.parse(window.localStorage.getItem(LAST_TASK_KEY) ?? '{}') as unknown; return v && typeof v === 'object' ? v as Record<string, string> : {}; } catch { return {}; } };
+
+/**
+ * Run a task (Ctrl+Shift+B): the commands the project names (package.json scripts, Cargo, Makefile targets), the one
+ * run last first. One that keeps running (a dev server, a watcher) starts beside; the rest run in the Console.
+ */
+function RunTaskPicker({ code, onRun, onClose }: { code: CodeState; onRun: (task: CodeTask) => void; onClose: () => void }) {
+  const [query, setQuery] = useState('');
+  const [lit, setLit] = useState(0);
+  const [tasks, setTasks] = useState<CodeTask[] | null>(null);
+  useEffect(() => {
+    const project = code.project;
+    const api = window.mobius.code;
+    if (!project || !api) { setTasks([]); return; }
+    const paths = code.entries.filter((e) => !e.folder).map((e) => e.path);
+    const read = (f: string) => (paths.includes(f) ? api.read(project, f).then((r) => (isNotesFailure(r) ? null : r.text ?? null)).catch(() => null) : Promise.resolve(null));
+    void Promise.all([read('package.json'), read('Cargo.toml'), read('Makefile')]).then(([packageJson, cargoToml, makefile]) => {
+      const found = projectTasks({ packageJson, cargoToml, makefile }, packageManager(paths));
+      const last = lastTasks()[project];
+      setTasks(last ? [...found.filter((t) => t.command === last), ...found.filter((t) => t.command !== last)] : found);
+    });
+  }, [code.project]); // eslint-disable-line react-hooks/exhaustive-deps
+  const found = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return (tasks ?? []).filter((t) => !q || t.command.toLowerCase().includes(q));
+  }, [tasks, query]);
+  // What is typed that is not one of them runs as typed.
+  const typed = query.trim() && !found.some((t) => t.command === query.trim()) ? { command: query.trim(), from: 'typed' as const, keep: false } : null;
+  const rows: (CodeTask | NonNullable<typeof typed>)[] = typed ? [...found, typed] : found;
+  const choose = (i: number) => { const t = rows[i]; onClose(); if (t) onRun({ command: t.command, from: t.from === 'typed' ? 'package.json' : t.from, keep: t.keep }); };
+  return (
+    <div className="code-quick-wrap" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="code-quick" role="dialog" aria-label="Run a task">
+        <input
+          autoFocus
+          aria-label="Task to run"
+          placeholder="Run a script, cargo or make target, or type a command"
+          value={query}
+          spellCheck={false}
+          role="combobox"
+          aria-expanded
+          aria-controls="code-task-list"
+          aria-activedescendant={rows[lit] ? `code-task-${lit}` : undefined}
+          onChange={(e) => { setQuery(e.target.value); setLit(0); }}
+          onKeyDown={(e) => {
+            if (e.key === 'ArrowDown') { e.preventDefault(); setLit((i) => Math.min(rows.length - 1, i + 1)); }
+            else if (e.key === 'ArrowUp') { e.preventDefault(); setLit((i) => Math.max(0, i - 1)); }
+            else if (e.key === 'Enter') { e.preventDefault(); choose(lit); }
+            else if (e.key === 'Escape') { e.preventDefault(); onClose(); }
+          }}
+        />
+        <ul id="code-task-list" role="listbox" aria-label="Tasks">
+          {rows.map((t, i) => (
+            <li key={`${t.from}:${t.command}`} id={`code-task-${i}`} role="option" aria-selected={i === lit} onMouseEnter={() => setLit(i)} onMouseDown={(e) => e.preventDefault()} onClick={() => choose(i)}>
+              <span className="code-quick-name">{t.command}</span>
+              <span className="code-quick-where">{t.from === 'typed' ? 'run as typed' : `${t.from}${t.keep ? ' · keeps running' : ''}`}</span>
+            </li>
+          ))}
+          {tasks !== null && rows.length === 0 && <li className="code-quick-none" role="presentation">This project names no tasks. Type a command to run.</li>}
+        </ul>
+      </div>
+    </div>
+  );
+}
+
+/** A command's output with the project's places in it (`src/a.ts:3:5`) as links to that line. */
+function LinkedOutput({ text, files, onGo }: { text: string; files: ReadonlySet<string>; onGo?: (place: OutputPlace) => void }) {
+  if (!onGo || files.size === 0) return <>{text}</>;
+  const lines = text.split('\n');
+  return (
+    <>
+      {lines.map((line, i) => (
+        <Fragment key={i}>
+          {linkOutput(line, files).map((part, k) => (typeof part === 'string'
+            ? <Fragment key={k}>{part}</Fragment>
+            : <button key={k} type="button" className="code-out-link" title={`Go to ${part.path}, line ${part.line + 1}`} onClick={() => onGo(part)}>{part.text}</button>))}
+          {i < lines.length - 1 ? '\n' : null}
+        </Fragment>
+      ))}
+    </>
+  );
+}
+
 /** Quick open (Ctrl+P): type part of a file's name, then Enter opens it. */
 function QuickOpen({ code, onClose }: { code: CodeState; onClose: () => void }) {
   const [query, setQuery] = useState('');
@@ -594,7 +681,8 @@ function FileTabs({ code }: { code: CodeState }) {
 }
 
 /** The test command (the person's to choose) and what the last run printed. */
-function TestsPanel({ code }: { code: CodeState }) {
+function TestsPanel({ code, onGo }: { code: CodeState; onGo?: (place: OutputPlace) => void }) {
+  const files = useMemo(() => new Set(code.entries.filter((e) => !e.folder).map((e) => e.path)), [code.entries]);
   const { tests } = code;
   const [editing, setEditing] = useState(false);
   const [command, setCommand] = useState('');
@@ -626,7 +714,7 @@ function TestsPanel({ code }: { code: CodeState }) {
       {!editing && !tests.command && !last && <p className="code-tests-note">Choose the command that runs this project’s tests{tests.suggested ? `, such as ${tests.suggested}` : ''}. Mobius can then run it to check a change before you keep it.</p>}
       {last && (
         <pre className="code-tests-output" aria-label="Test output">
-          {last.output.split('\n').map((l, i) => <span key={i} data-kind={testLineKind(l)}>{l}{'\n'}</span>)}
+          {last.output.split('\n').map((l, i) => <span key={i} data-kind={testLineKind(l)}><LinkedOutput text={l} files={files} {...(onGo ? { onGo } : {})} />{'\n'}</span>)}
         </pre>
       )}
     </section>
@@ -634,7 +722,9 @@ function TestsPanel({ code }: { code: CodeState }) {
 }
 
 /** Commands run in the project's folder: the person's, typed here, and Mobius's, each of which it asked to run. */
-function ConsolePanel({ code }: { code: CodeState }) {
+function ConsolePanel({ code, onGo, onTasks }: { code: CodeState; onGo?: (place: OutputPlace) => void; onTasks?: () => void }) {
+  const files = useMemo(() => new Set(code.entries.filter((e) => !e.folder).map((e) => e.path)), [code.entries]);
+  const linked = onGo ? { onGo } : {};
   const [command, setCommand] = useState('');
   const [keep, setKeep] = useState(false);
   const out = useRef<HTMLDivElement>(null);
@@ -654,7 +744,7 @@ function ConsolePanel({ code }: { code: CodeState }) {
                 <span className="photo-meta" role="status">{p.running ? 'Running' : p.code === null ? 'Stopped' : `Exited with ${p.code}`}</span>
                 {p.running && <button type="button" className="btn" aria-label={`Stop ${p.command}`} onClick={() => void code.stopProcess(p.id)}>Stop</button>}
               </div>
-              <pre aria-label={`Output of ${p.command}`}>{p.output.split('\n').slice(-8).join('\n')}</pre>
+              <pre aria-label={`Output of ${p.command}`}><LinkedOutput text={p.output.split('\n').slice(-8).join('\n')} files={files} {...linked} /></pre>
             </li>
           ))}
         </ul>
@@ -664,7 +754,7 @@ function ConsolePanel({ code }: { code: CodeState }) {
         {code.consoleRuns.map((r, i) => (
           <div key={i} className="code-console-run" data-by={r.by}>
             <div className="code-console-cmd"><span aria-hidden="true">{r.by === 'assistant' ? 'Mobius ›' : '›'}</span> {r.command}</div>
-            {r.result === null ? <div className="code-tests-note" role="status">Running…</div> : <pre>{r.result.output || (r.result.passed ? '(no output)' : `exited with ${r.result.code ?? 'no code'}`)}</pre>}
+            {r.result === null ? <div className="code-tests-note" role="status">Running…</div> : <pre>{r.result.output ? <LinkedOutput text={r.result.output} files={files} {...linked} /> : r.result.passed ? '(no output)' : `exited with ${r.result.code ?? 'no code'}`}</pre>}
           </div>
         ))}
       </div>
@@ -673,6 +763,7 @@ function ConsolePanel({ code }: { code: CodeState }) {
         <input aria-label="Command" placeholder="A command to run in this project" value={command} maxLength={2000} spellCheck={false} autoCapitalize="off" onChange={(e) => setCommand(e.target.value)} />
         <label className="code-keep"><input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} /> Keep running</label>
         <button type="submit" className="btn" disabled={(running && !keep) || !command.trim()}>{keep ? 'Start' : 'Run'}</button>
+        {onTasks && <button type="button" className="btn" title={`The project's scripts and targets (${keyLabel('Shift+B')})`} onClick={onTasks}>Tasks…</button>}
       </form>
     </section>
   );
@@ -749,9 +840,25 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
   const file = code.open && code.project ? `code/${code.project}/${code.open.path}` : null;
   const [bar, setBar] = useState<BarMode | null>(null);
   const [quick, setQuick] = useState(false);
+  // Run a task (Ctrl+Shift+B, or the Code menu): the picker, and the Console shown for what it runs.
+  const [tasks, setTasks] = useState(false);
+  const [showConsole, setShowConsole] = useState(0);
+  useEffect(() => {
+    const open = () => { if (code.project) setTasks(true); };
+    window.addEventListener(CODE_RUN_TASK_EVENT, open);
+    return () => window.removeEventListener(CODE_RUN_TASK_EVENT, open);
+  }, [code.project]);
+  const runTask = (task: CodeTask) => {
+    const project = code.project;
+    if (!project) return;
+    try { window.localStorage.setItem(LAST_TASK_KEY, JSON.stringify({ ...lastTasks(), [project]: task.command })); } catch { /* Not kept. */ }
+    setShowConsole((n) => n + 1);
+    void (task.keep ? code.startProcess(task.command) : code.runCommand(task.command));
+  };
   // Ctrl+P opens a file by name from anywhere in the app.
   useEffect(() => {
     const onKey = (e: globalThis.KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && e.shiftKey && e.key.toLowerCase() === 'b' && code.project) { e.preventDefault(); setTasks(true); return; }
       if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'p' && code.project) {
         e.preventDefault();
         // In the second editor, Ctrl+P opens a file there.
@@ -938,8 +1045,8 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
   if (!code.project) return <PanelLayout app="code" panels={[...listPanels, ...terminalPanels]}><section className="code-page empty" aria-label="Code"><EmptyState app="code" title="No project open" line="A project is a folder of files Mobius can read, suggest changes to and test." action={{ label: 'New project', run: () => void code.createProject('Project') }} /></section></PanelLayout>;
   // Tests and Console (bottom dock, side by side): the test run and a shell in the project.
   const bottomPanels: PanelSpec[] = [
-    { id: 'tests', name: 'Tests', dock: 'bottom', group: 'run', shown: true, reveal: showTests, render: () => <TestsPanel code={code} /> },
-    { id: 'console', name: 'Console', dock: 'bottom', group: 'run', shown: false, reveal: assistantRuns, render: () => <ConsolePanel code={code} /> },
+    { id: 'tests', name: 'Tests', dock: 'bottom', group: 'run', shown: true, reveal: showTests, render: () => <TestsPanel code={code} onGo={(p) => void lsp.goTo(p)} /> },
+    { id: 'console', name: 'Console', dock: 'bottom', group: 'run', shown: false, reveal: assistantRuns + showConsole, render: () => <ConsolePanel code={code} onGo={(p) => void lsp.goTo(p)} onTasks={() => setTasks(true)} /> },
     ...(code.git.repo ? [{ id: 'history', name: 'History', dock: 'bottom' as const, group: 'run', shown: false, render: () => <HistoryPanel code={code} /> }] : []),
     ...(debug.available ? [{ id: 'debug-console', name: 'Debug console', dock: 'bottom' as const, group: 'run', shown: false, reveal: showDebugConsole, render: () => <DebugConsole debug={debug} /> }] : []),
     { id: 'problems', name: 'Problems', dock: 'bottom', group: 'run', shown: false, reveal: showProblems, render: () => <ProblemsPanel lsp={lsp} {...(onAsk && !busy ? { onFix: fixFor } : {})} /> },
@@ -1019,6 +1126,7 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
         {side.state && <SidePane canEdit={!!onAsk && !!code.project} side={side} lsp={side.shared ? lsp : sideLsp} base={side.shared ? base : sideBase} bar={sideBar} setBar={setSideBar} onQuick={() => setSideQuick(true)} onShowProblems={() => setShowProblems((n) => n + 1)} runner={runnerFor(side.state)} debug={debugFor(side.path ?? undefined)} {...(fixIn(side.state) ? { onFix: fixIn(side.state)! } : {})} />}
       </div>
       {quick && <QuickOpen code={code} onClose={() => setQuick(false)} />}
+      {tasks && <RunTaskPicker code={code} onRun={runTask} onClose={() => setTasks(false)} />}
       {screenMenu && preview.tab && createPortal(<ContextMenu x={screenMenu.x} y={screenMenu.y} label="Preview screen" onClose={() => setScreenMenu(null)} items={[...SCREENS.map((sc) => ({ label: sc.width ? `${sc.name} · ${sc.width}` : sc.name, checked: (preview.tab?.emulation?.width ?? null) === sc.width, run: () => preview.screen({ width: sc.width }) })), { label: "The page's own colours", separated: true, checked: !preview.tab.emulation?.colorScheme, run: () => preview.screen({ colorScheme: null }) }, { label: 'Light', checked: preview.tab.emulation?.colorScheme === 'light', run: () => preview.screen({ colorScheme: 'light' }) }, { label: 'Dark', checked: preview.tab.emulation?.colorScheme === 'dark', run: () => preview.screen({ colorScheme: 'dark' }) }]} />, document.body)}
       {sideQuick && side.state && <QuickOpen code={{ ...side.state, openFile: (p: string) => side.open(p) }} onClose={() => { setSideQuick(false); requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('.code-pane-side .ed-input')?.focus({ preventScroll: true })); }} />}
     </section>
