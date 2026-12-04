@@ -439,3 +439,19 @@
   .photo-print .photo-print-page:last-child { break-after: auto; }
 }
 @media (max-width: 720px) { .photo-print-body { grid-template-columns: minmax(0, 1fr); } }
+
+/* Merge to HDR: the bracket's shots to pick beside the merged picture. */
+.photo-hdr-sheet.ui-dialog[data-wide] { width: min(calc(var(--dialog-w) * 2), calc(100vw - 2 * var(--sp-6))); }
+.photo-hdr-body { display: grid; grid-template-columns: minmax(200px, 250px) minmax(0, 1fr); gap: var(--sp-4); align-items: start; }
+.photo-hdr-side { display: grid; gap: var(--sp-3); }
+.photo-hdr-shots { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-2); max-height: 320px; overflow: auto; }
+.photo-hdr-shot { position: relative; display: block; width: 100%; aspect-ratio: 1; padding: 0; border: var(--hairline-w) solid var(--line); border-radius: var(--radius-control); overflow: hidden; background: var(--soft); cursor: pointer; opacity: 0.55; transition: opacity var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease); }
+.photo-hdr-shot img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.photo-hdr-shot[data-on] { opacity: 1; box-shadow: 0 0 0 2px var(--accent); }
+.photo-hdr-shot[data-on]::after { content: ''; position: absolute; top: 4px; right: 4px; width: 14px; height: 14px; border-radius: 50%; background: var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='M3.5 7.2l2.2 2.2 4.8-4.8' fill='none' stroke='white' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 14px no-repeat; }
+.photo-hdr-shot:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.photo-hdr-wait { display: block; width: 100%; height: 100%; background: var(--soft); }
+.photo-hdr-preview { display: grid; place-items: center; min-height: 320px; max-height: min(440px, 56vh); border-radius: var(--radius-panel); background: var(--soft); overflow: hidden; }
+.photo-hdr-preview img { max-width: 100%; max-height: min(440px, 56vh); display: block; }
+.photo-hdr-preview p { margin: 0; color: var(--muted); font-size: var(--fs-sm); }
+@media (max-width: 720px) { .photo-hdr-body { grid-template-columns: minmax(0, 1fr); } }
