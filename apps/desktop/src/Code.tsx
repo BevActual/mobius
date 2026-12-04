@@ -29,6 +29,7 @@ import { SideNew, type Start } from './SideNew';
 import { AppSidebar, Button, KeyCaps, PanelLayout, SidebarRow, SidebarSection, type PanelSpec } from './ui';
 import './code.css';
 import { CodeText, type BarMode } from './CodeText';
+import { NotebookView } from './Notebook';
 import { afterPaint } from './ui/frame';
 
 /** Projects, and the open project's files as a tree, with the ones the agent changed in its last turn marked. */
@@ -992,6 +993,8 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
   const jump = useRef<((line: number) => void) | null>(null);
   const lsp = useLanguage(code);
   const cover = useCoverage(code);
+  // A notebook shows as cells; Edit as JSON shows its file as text until another file opens.
+  const [rawNotebook, setRawNotebook] = useState<string | null>(null);
   const termFiles = useMemo(() => new Set(code.entries.filter((e) => !e.folder).map((e) => e.path)), [code.entries]);
   const preview = useCodePreview(code);
   const [screenMenu, setScreenMenu] = useState<{ x: number; y: number } | null>(null);
@@ -1169,6 +1172,8 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
               <Suggestion rows={rows} lang={lang} endsWithNewline={code.open.text.endsWith('\n')} onWrite={(t) => void code.write(t)} onKeepAll={() => void keepAll()} onDiscardAll={() => void discardAll()} {...(review ? { conversation: review.conversation } : {})} />
             ) : inConflict && !rawConflict ? (
               <Conflicts text={code.draft} lang={lang} incoming={code.git.repo && code.git.doing?.from ? code.git.doing.from : 'the incoming change'} onWrite={(t) => void code.save(t)} onSettled={() => void markSettled()} onEdit={() => setRawConflict(true)} />
+            ) : code.open.path.endsWith('.ipynb') && rawNotebook !== code.open.path && window.mobius.code?.notebookRun ? (
+              <NotebookView code={code} onSave={() => void lsp.save()} onRaw={() => setRawNotebook(code.open?.path ?? null)} />
             ) : compare && base !== undefined ? (
               <Compare before={base} after={code.draft} lang={lang} onPutBack={(t) => void code.save(t)} onEdit={() => setCompare(false)} />
             ) : (

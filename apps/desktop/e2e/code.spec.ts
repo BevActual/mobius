@@ -1748,3 +1748,45 @@ test('Vim keys: Normal mode moves and edits, Insert mode types, Visual line dele
   await status.getByRole('button', { name: 'Vim' }).click();
   await expect(mode).toHaveCount(0);
 });
+
+test('a notebook opens as cells: Shift+Enter runs one in its own Python, values and errors show, and saving keeps them', async () => {
+  test.skip(!['python3', 'python'].some((p) => { try { execFileSync(p, ['--version'], { stdio: 'ignore' }); return true; } catch { return false; } }), 'needs Python');
+  fs.writeFileSync(path.join(project, 'analysis.ipynb'), JSON.stringify({
+    cells: [
+      { cell_type: 'markdown', id: 'm1', metadata: {}, source: ['# Shares\n', 'How the total splits.'] },
+      { cell_type: 'code', id: 'c1', metadata: {}, execution_count: null, source: ['total = 5420\n', "print('people:', 7)"], outputs: [] },
+      { cell_type: 'code', id: 'c2', metadata: {}, execution_count: null, source: ['round(total / 7, 2)'], outputs: [] },
+    ],
+    metadata: { kernelspec: { name: 'python3', display_name: 'Python 3', language: 'python' } },
+    nbformat: 4,
+    nbformat_minor: 5,
+  }));
+  await start();
+  await files().getByRole('treeitem', { name: 'analysis.ipynb' }).click();
+  const nb = shell().getByRole('region', { name: 'Notebook' });
+  await expect(nb.getByRole('heading', { name: 'Shares' })).toBeVisible();
+  const first = nb.getByRole('listitem', { name: 'Cell 2' });
+  await first.getByRole('textbox', { name: 'Code' }).click();
+  await shell().keyboard.press('Shift+Enter');
+  await expect(nb.getByLabel('Output of cell 2')).toHaveText('people: 7', { timeout: 20_000 });
+  await expect(first.getByLabel('Run number')).toHaveText('[1]');
+  // The next cell has the focus, and sees what the first one defined.
+  await expect(nb.getByRole('listitem', { name: 'Cell 3' }).getByRole('textbox', { name: 'Code' })).toBeFocused();
+  await shell().keyboard.press('Control+Enter');
+  await expect(nb.getByLabel('Output of cell 3')).toHaveText('774.29');
+  // A new cell with an error.
+  await nb.getByRole('button', { name: '+ Code' }).click();
+  await shell().keyboard.type('1 / 0');
+  await shell().keyboard.press('Control+Enter');
+  await expect(nb.getByLabel('Output of cell 4')).toContainText('ZeroDivisionError: division by zero');
+  // Saved, the outputs are in the file as Jupyter keeps them.
+  await shell().keyboard.press('Control+s');
+  await expect.poll(() => { try { return JSON.parse(fs.readFileSync(path.join(project, 'analysis.ipynb'), 'utf8')).cells.length; } catch { return 0; } }).toBe(4);
+  const saved = JSON.parse(fs.readFileSync(path.join(project, 'analysis.ipynb'), 'utf8'));
+  expect(saved.cells[2].outputs[0]).toMatchObject({ output_type: 'execute_result', data: { 'text/plain': ['774.29'] } });
+  expect(saved.cells[3].outputs[0]).toMatchObject({ output_type: 'error', ename: 'ZeroDivisionError' });
+  expect(saved.metadata.kernelspec.name).toBe('python3');
+  // Edit as JSON shows the file's text.
+  await nb.getByRole('button', { name: 'Edit as JSON' }).click();
+  await expect(shell().getByRole('textbox', { name: 'Contents of analysis.ipynb' })).toBeVisible();
+});

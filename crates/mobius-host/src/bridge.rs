@@ -389,6 +389,7 @@ pub struct Bridge {
     languages: crate::code_lsp::Languages,
     /// Each Code project's debugging session (code_debug.rs).
     debugger: crate::code_debug::Debugger,
+    notebooks: crate::code_notebook::Notebooks,
     /// The person's own language servers and debuggers (code_tools.rs).
     code_tools: Arc<crate::code_tools::Tools>,
     /// Snippets (and later colours and themes) from Open VSX extensions (code_extensions.rs).
@@ -642,6 +643,7 @@ impl Bridge {
             processes: crate::code_processes::Processes::default(),
             languages: crate::code_lsp::Languages::new(Arc::clone(&emit), Arc::clone(&code_tools), Arc::clone(&code_extensions)),
             debugger: crate::code_debug::Debugger::new(Arc::clone(&emit), Arc::clone(&code_tools)),
+            notebooks: crate::code_notebook::Notebooks::default(),
             code_tools,
             code_extensions,
             code_tests: crate::code_tests::TestCommands::new(data_dir.join("code-tests.json")),
@@ -4279,6 +4281,15 @@ impl Bridge {
                         (self.emit)("mobius:code-changed", json!({ "project": p, "path": null, "by": "person" }));
                     })
                 }
+                _ => Err(need()),
+            },
+            // A notebook's cell, run in its own kernel (see code_notebook.rs); Stop ends the kernel and a cell running.
+            "notebookRun" => match (text(0), text(1), text(2)) {
+                (Some(p), Some(f), Some(c)) => code.project_dir(p).map(|dir| self.notebooks.run(&dir, &format!("{p}/{f}"), c)),
+                _ => Err(need()),
+            },
+            "notebookStop" => match (text(0), text(1)) {
+                (Some(p), Some(f)) => Ok(self.notebooks.stop(&format!("{p}/{f}"))),
                 _ => Err(need()),
             },
             // Debugging the project's program (see code_debug.rs); lines from 1, what happens comes as mobius:code-debug.

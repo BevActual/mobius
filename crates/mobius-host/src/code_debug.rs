@@ -42,7 +42,7 @@ fn exe(name: &str) -> String {
 }
 
 /// The project's own Python (a `.venv` or `venv` in it) or this computer's.
-fn python(dir: &Path) -> Option<PathBuf> {
+pub(crate) fn python(dir: &Path) -> Option<PathBuf> {
     let own = [".venv", "venv"].iter().map(|v| if cfg!(windows) { dir.join(v).join("Scripts").join("python.exe") } else { dir.join(v).join("bin").join("python") }).find(|p| p.is_file());
     own.or_else(|| find_program(dir, "python3")).or_else(|| find_program(dir, "python"))
 }
