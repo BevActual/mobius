@@ -1713,6 +1713,19 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
   const take = useRef('');
   // A MIDI recording pass's notes (in song time) and its track, kept as a take lane when recording stops.
   const passNotes = useRef<SongNote[]>([]);
+  // With the loop on, which time round each of those notes was played in (Live 12, 19.4): a take lane each.
+  const passOf = useRef<number[]>([]);
+  const passNo = useRef(0);
+  const passBeat = useRef(0);
+  /** Counts the times round: with the loop on, the playhead going back by more than half the loop, from its second
+   *  half, is the loop starting again. Without the loop, or before the song plays (a count-in), nothing counts. */
+  const tickPass = (at: number) => {
+    const cycle = recordCycle.current;
+    if (!cycle || !player.current) return;
+    const half = (cycle.to - cycle.from) / 2;
+    if (passBeat.current >= 0 && at < passBeat.current - half && passBeat.current >= cycle.from + half - 1e-6) passNo.current += 1;
+    passBeat.current = at;
+  };
   const passTrack = useRef<string | null>(null);
   const endPass = useRef<() => void>(() => {});
   // The take lane heard in place of its track's main lane, while its Hear button is on.
@@ -1948,6 +1961,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
   const endTake = useRef<() => void>(() => {});
   /** The scene launched last whose follow action is waiting (Live 12, 16.7): its slot, and the beat to ask for it. */
   const sceneRun = useRef<{ slot: number; ask: number } | null>(null);
+  useEffect(() => { if (recording) tickPass(beat); }, [beat, recording]); // eslint-disable-line react-hooks/exhaustive-deps
   const fireScene = useRef<(slot: number) => void>(() => {});
   // A scene's follow action, asked for the bar before it is due so it lands on time.
   useEffect(() => {
@@ -3156,9 +3170,15 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
     }
     const p = player.current;
     if (!p || !song) return;
+    tickPass(p.beat());
     const note = recordedNote(held, p.beat(), cycleFor(song), song.bars * perBar);
     if (note) withPlayed(note, held, Math.max(0, -held.start));
-    if (note) { setNotes((n) => addNote(n, note), take.current); passNotes.current.push(note); }
+    if (note) {
+      setNotes((n) => addNote(n, note), take.current);
+      passNotes.current.push(note);
+      // A note that starts after where the playhead is now was begun before the loop went round.
+      passOf.current.push(note.start > p.beat() + 1e-6 ? Math.max(0, passNo.current - 1) : passNo.current);
+    }
   };
   // A MIDI keyboard's keys record as the computer keys do, into Arrange or the Session take, with their expression.
   midiKey.current = (pitch, velocity) => {
@@ -3177,10 +3197,13 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
   finishAll.current = () => { for (const k of [...takeKeys.current.keys()]) finishKey.current?.(k); };
   // A MIDI pass is kept as a take lane when recording ends (by Record or by stopping), in the same Undo step as its notes.
   endPass.current = () => {
-    const notes = passNotes.current, into = passTrack.current;
+    const notes = passNotes.current, into = passTrack.current, passes = passOf.current;
     passNotes.current = [];
+    passOf.current = [];
     passTrack.current = null;
-    if (into && notes.length > 0) change((s) => { const t = s.tracks.find((x) => x.id === into); if (t && t.kind !== 'audio') keepNotesTake(t, notes, perBar); }, take.current);
+    // One take lane for each time round the loop that had notes played in it, in order.
+    const byPass = [...new Set(passes)].sort((a, b) => a - b).map((k) => notes.filter((_, i) => passes[i] === k));
+    if (into && notes.length > 0) change((s) => { const t = s.tracks.find((x) => x.id === into); if (t && t.kind !== 'audio') for (const pass of byPass) keepNotesTake(t, pass, perBar); }, take.current);
   };
   /** Record (F9): plays from the playhead with the computer keyboard on, writing what is played into the chosen track. */
   const record = () => {
@@ -3201,6 +3224,9 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
     // The loop as recording starts: an audio take made while it plays is cut into its passes when it lands.
     recordCycle.current = cycleFor(song);
     passNotes.current = [];
+    passOf.current = [];
+    passNo.current = 0;
+    passBeat.current = -1;
     passTrack.current = keys ? track.id : null;
     if (keys) setKeyboard(true);
     setRecording(true);
