@@ -6,15 +6,16 @@ import {
   History, addCursorV, addNextMatch, applyChanges, foldRegions, foldsHiding, mapPos, matchBracket, replaceSpans, stickyScopes, visibleRows, colAt, copyLines, cursor, deleteBy, deleteLines, docOf, editEach, end, home, insertText, lineEnd, lineOf, lineStarts,
   moveH, moveLines, moveV, normalize, selFrom, selTo, selectAll, selectLine, single, visualCol, wordAt, wordUses, type DocState, type Step,
 } from './code-doc';
-import type { CodeAction, CodeAnswer, CodeCompletion, CodePlace, CodeProblem, CodeSignature, CodeSymbol } from '@mobius/shared';
+import type { CodeBlame, CodeAction, CodeAnswer, CodeCompletion, CodePlace, CodeProblem, CodeSignature, CodeSymbol } from '@mobius/shared';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
 import { fitting, offsetOf, spansOf, type LanguageState } from './code-lsp';
 import type { CodeState, TestResult } from './useCode';
 import { testsIn, type TestMark } from './code-run';
 import { afterTyping, ghostFrom, nextWord, suggestsHere } from './code-suggest';
 import { codeFromAnswer, fitIndent, indentAt, inlinePrompt, inlineSpan, problemAt, type InlineSpan } from './code-mobius';
-import { MAIN_BOT_ID, MAX_CONTEXT_ITEM_CHARS, conversationIdFor } from '@mobius/shared';
+import { MAIN_BOT_ID, MAX_CONTEXT_ITEM_CHARS, conversationIdFor, isNotesFailure } from '@mobius/shared';
 import { MobiusMark } from './MobiusMark';
+import { relativeTime } from './relative-time';
 
 const LINE = 20;
 const PAD_TOP = 8;
@@ -311,6 +312,11 @@ function diffSpan(before: string, after: string): { from: number; to: number; in
  * and Ctrl+Alt+Up or Down add cursors, Alt+Up or Down move lines, Shift+Alt+Up or Down copy them, Ctrl+Shift+K
  * deletes them, Ctrl+L selects a line, Esc goes back to one cursor.
  */
+/** Inline blame is on unless the person turned it off. */
+const BLAME_KEY = 'mobius.code.blame';
+/** How long typing rests before the blame is read again. */
+const BLAME_DELAY = 700;
+
 /** How long typing rests before a suggestion is asked for. */
 const SUGGEST_DELAY = 350;
 
@@ -330,7 +336,7 @@ interface InlineEdit {
   made?: { from: number; to: number; text: string } | undefined;
 }
 
-export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, onShowTools, base, runner, onFix, debug, canEdit = false }: { /** Edit with Mobius (Ctrl+I) is offered: a model is set up and the file is in a project. */ canEdit?: boolean; /** Shows Language tools, where a missing server is added. */ onShowTools?: () => void; /** Breakpoints in the gutter (lines from 0; a click on a line's number sets or clears one), and the line a stopped program is at. */ debug?: { lines: readonly number[]; at: number | null; toggle: (line: number) => void }; /** Asks Mobius to fix a problem (the hover's Fix with Mobius, Ctrl+.); left out while Mobius is busy. */ onFix?: (problem: CodeProblem) => void; /** Run buttons beside the file's tests. */ runner?: { results: ReadonlyMap<string, TestResult>; running: boolean; keyOf: (mark: TestMark) => string; run: (mark: TestMark) => void; label: (mark: TestMark) => string }; code: CodeState; lang: Lang; bar: BarMode | null; setBar: (bar: BarMode | null) => void; /** Set to Go to line, for the Outline panel. */ jump?: MutableRefObject<((line: number) => void) | null>; /** Language smarts, when the project has them. */ lsp?: LanguageState; onShowProblems?: () => void; /** The file as the last commit has it, for the change marks; undefined when there is none. */ base?: string }) {
+export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, onShowTools, base, runner, onFix, debug, canEdit = false, onHistory }: { /** Shows the file's history (from the blame at the caret: with that commit open). */ onHistory?: (commit?: string) => void; /** Edit with Mobius (Ctrl+I) is offered: a model is set up and the file is in a project. */ canEdit?: boolean; /** Shows Language tools, where a missing server is added. */ onShowTools?: () => void; /** Breakpoints in the gutter (lines from 0; a click on a line's number sets or clears one), and the line a stopped program is at. */ debug?: { lines: readonly number[]; at: number | null; toggle: (line: number) => void }; /** Asks Mobius to fix a problem (the hover's Fix with Mobius, Ctrl+.); left out while Mobius is busy. */ onFix?: (problem: CodeProblem) => void; /** Run buttons beside the file's tests. */ runner?: { results: ReadonlyMap<string, TestResult>; running: boolean; keyOf: (mark: TestMark) => string; run: (mark: TestMark) => void; label: (mark: TestMark) => string }; code: CodeState; lang: Lang; bar: BarMode | null; setBar: (bar: BarMode | null) => void; /** Set to Go to line, for the Outline panel. */ jump?: MutableRefObject<((line: number) => void) | null>; /** Language smarts, when the project has them. */ lsp?: LanguageState; onShowProblems?: () => void; /** The file as the last commit has it, for the change marks; undefined when there is none. */ base?: string }) {
   const path = code.open?.path ?? '';
   const doc = useRef<DocState>(docOf(code.draft));
   const history = useRef(new History());
@@ -556,6 +562,22 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
     }, SUGGEST_DELAY);
     return () => window.clearTimeout(t);
   }, [text, caretAt, suggesting]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Inline blame (as GitLens shows it): who last changed the caret's line, when, and why, at the line's end. Read again
+  // a moment after typing rests, for the text as typed; a line changed since shows as not committed yet.
+  const [blameOn, setBlameOnState] = useState<boolean>(() => { try { return window.localStorage.getItem(BLAME_KEY) !== '0'; } catch { return true; } });
+  const setBlameOn = (on: boolean) => { setBlameOnState(on); try { window.localStorage.setItem(BLAME_KEY, on ? '1' : '0'); } catch { /* Not kept. */ } };
+  const [blame, setBlame] = useState<{ path: string; text: string; data: CodeBlame } | null>(null);
+  const tracked = base !== undefined;
+  useEffect(() => {
+    const api = window.mobius.code;
+    const project = code.project;
+    if (!blameOn || !tracked || !project || !path || !api?.blame) { setBlame(null); return undefined; }
+    let live = true;
+    const t = window.setTimeout(() => {
+      void api.blame!(project, path, text).then((got) => { if (live && !isNotesFailure(got) && got.ok) setBlame({ path, text, data: got }); }, () => undefined);
+    }, blame?.path === path ? BLAME_DELAY : 0);
+    return () => { live = false; window.clearTimeout(t); };
+  }, [text, path, blameOn, tracked]); // eslint-disable-line react-hooks/exhaustive-deps
   /** Takes the suggestion, or its next word, as typing. */
   const takeGhost = (word: boolean) => {
     if (!ghost) return;
@@ -1149,6 +1171,7 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
         { label: 'Go to symbol in project…', keys: `${mod}T`, disabled: !smart, run: back(() => setProjectSymbols(true)) },
         { action: 'rename', label: 'Rename symbol', keys: 'F2', disabled: !smart, run: back(startRename) },
         { label: 'Quick fix…', keys: `${mod}.`, disabled: !smart && !(onFix && problem), run: back(() => void quickFix(point)) },
+        ...(onHistory ? [{ label: 'File history', run: back(() => onHistory()) }] : []),
         { label: 'Edit with Mobius…', keys: `${mod}I`, separated: true, disabled: !canEdit, run: back(startInline) },
         { label: 'Format document', keys: IS_MAC ? '⇧⌥F' : 'Shift+Alt+F', disabled: !lsp?.canFormat, run: back(() => void format()) },
         { action: 'cut', keys: `${mod}X`, separated: true, run: back(() => document.execCommand('cut')) },
@@ -1597,6 +1620,22 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
       </>
     );
   }
+  // The caret line's blame, after its text: hidden while a suggestion or Mobius's edit is there, or the blame is old.
+  let blameBox: React.ReactNode = null;
+  if (blame && blame.path === path && blame.text === text && caretAt >= 0 && !ghostShown && !inline && shown(caretLine)) {
+    const id = blame.data.lines[caretLine];
+    const commit = id ? blame.data.commits[id] : undefined;
+    if (id !== undefined) {
+      const said = commit ? `${commit.author}, ${relativeTime(commit.when * 1000, Date.now()).replace(/^Just/, 'just')} · ${commit.subject}` : 'Not committed yet';
+      blameBox = (
+        <button type="button" tabIndex={-1} className="ed-blame" style={{ top: yOf(caretLine), left: xOf(caretLine, (lines[caretLine] ?? '').length) + 3 * cw }}
+          title={commit ? `${id} · ${commit.author} · ${new Date(commit.when * 1000).toLocaleString()}\n${commit.subject}${onHistory ? '\nClick for the file’s history' : ''}` : 'This line changed since the last commit'}
+          onMouseDown={(e) => { e.preventDefault(); e.stopPropagation(); if (onHistory) onHistory(id || undefined); }}>
+          {said}
+        </button>
+      );
+    }
+  }
   // The bracket at the cursor and its partner, boxed; and, with nothing selected, the other uses of the word under the cursor.
   const boxes: React.ReactNode[] = [];
   if (primary.anchor === primary.head && !multi) {
@@ -1722,6 +1761,7 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
             {peekBox}
             {inlineBox}
             {ghostBox}
+            {blameBox}
             <textarea
               ref={input}
               className="ed-input"
@@ -1756,6 +1796,9 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
         )}
         {lsp?.canFormat && (
           <button type="button" className="code-status-btn" aria-pressed={lsp.formatOnSave} title={`Format this file${lsp.formatter ? ` with the project's ${lsp.formatter}` : ''} each time it is saved (Shift+Alt+F formats now)`} onClick={() => lsp.setFormatOnSave(!lsp.formatOnSave)}>Format on save</button>
+        )}
+        {tracked && window.mobius.code?.blame && (
+          <button type="button" className="code-status-btn" aria-pressed={blameOn} title="Show who last changed the cursor's line, when and why, at the line's end (from git)" onClick={() => setBlameOn(!blameOn)}>Blame</button>
         )}
         {lsp && (
           <button type="button" className="code-status-btn" aria-pressed={lsp.suggestOn} title="Suggest code as you type, from the model running on this computer (a coder model, such as Qwen2.5-Coder). Tab takes a suggestion, Ctrl+Right a word of it, Esc puts it away." onClick={() => { suggestTold.current = false; lsp.setSuggestOn(!lsp.suggestOn); }}>Suggestions</button>

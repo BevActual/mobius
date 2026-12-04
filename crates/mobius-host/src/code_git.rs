@@ -288,12 +288,17 @@ pub fn switch(dir: &Path, name: &str, create: bool) -> Result<Value, String> {
 }
 
 /// The branch's latest commits, newest first: id, subject, author, when (seconds), and whether it is pushed.
-pub fn history(dir: &Path, limit: usize) -> Value {
+pub fn history(dir: &Path, limit: usize, path: Option<&str>) -> Value {
     if !dir.join(".git").exists() {
         return json!({ "repo": false });
     }
     let n = format!("-n{}", limit.clamp(1, 500));
-    let out = git(dir, &["log", &n, "--format=%h%x09%ct%x09%an%x09%s"], QUICK).unwrap_or_default();
+    // One file's history follows it across renames.
+    let mut args = vec!["log", &n, "--format=%h%x09%ct%x09%an%x09%s"];
+    if let Some(p) = path.filter(|p| safe_path(p)) {
+        args.extend(["--follow", "--", p]);
+    }
+    let out = git(dir, &args, QUICK).unwrap_or_default();
     let upstream = git(dir, &["rev-parse", "--abbrev-ref", "@{u}"], QUICK).is_ok();
     let pushed: std::collections::HashSet<String> = if upstream {
         git(dir, &["rev-list", "--abbrev-commit", &n, "@{u}"], QUICK).map(|o| o.lines().map(str::to_owned).collect()).unwrap_or_default()
@@ -309,6 +314,54 @@ pub fn history(dir: &Path, limit: usize) -> Value {
         })
         .collect();
     json!({ "repo": true, "commits": commits })
+}
+
+/// Who last changed each line of a file as it is typed now (`text`, which may differ from the file on disk): for
+/// each line the commit's short id, or "" for a line not committed yet, and each commit's author, time and subject.
+pub fn blame(dir: &Path, path: &str, text: &str) -> Result<Value, String> {
+    if !dir.join(".git").exists() || !safe_path(path) {
+        return Err("This file is not in a repository.".into());
+    }
+    let tmp = std::env::temp_dir().join(format!("mobius-blame-{}-{}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos())));
+    std::fs::write(&tmp, text).map_err(|e| e.to_string())?;
+    let contents = tmp.to_string_lossy().into_owned();
+    let out = git(dir, &["blame", "--porcelain", "--contents", &contents, "--", path], QUICK);
+    let _ = std::fs::remove_file(&tmp);
+    Ok(blame_of(&out?))
+}
+
+/// `git blame --porcelain` as lines and commits.
+pub fn blame_of(porcelain: &str) -> Value {
+    let mut lines: Vec<Value> = Vec::new();
+    let mut commits = serde_json::Map::new();
+    let mut current = String::new();
+    let mut about: (String, i64, String) = (String::new(), 0, String::new());
+    for line in porcelain.lines() {
+        if line.starts_with('\t') {
+            let short: String = if current.chars().all(|c| c == '0') { String::new() } else { current.chars().take(7).collect() };
+            if !short.is_empty() && !commits.contains_key(&short) && !about.0.is_empty() {
+                commits.insert(short.clone(), json!({ "author": about.0, "when": about.1, "subject": about.2 }));
+            }
+            lines.push(json!(short));
+            continue;
+        }
+        let mut words = line.splitn(2, ' ');
+        let (head, rest) = (words.next().unwrap_or(""), words.next().unwrap_or(""));
+        if head.len() == 40 && head.chars().all(|c| c.is_ascii_hexdigit()) {
+            if head != current {
+                current = head.to_owned();
+                about = (String::new(), 0, String::new());
+            }
+            continue;
+        }
+        match head {
+            "author" => about.0 = rest.chars().take(100).collect(),
+            "author-time" => about.1 = rest.parse().unwrap_or(0),
+            "summary" => about.2 = rest.chars().take(200).collect(),
+            _ => {}
+        }
+    }
+    json!({ "ok": true, "lines": lines, "commits": commits })
 }
 
 /// One commit: its whole message and the files it changed, with lines added and removed.
@@ -451,7 +504,7 @@ mod tests {
         let names: Vec<(String, bool)> = branches(d).unwrap()["branches"].as_array().unwrap().iter().map(|b| (b["name"].as_str().unwrap().to_owned(), b["current"].as_bool().unwrap())).collect();
         assert_eq!(names, [("main".to_owned(), true), ("fix/split-cents".to_owned(), false)]);
         switch(d, "fix/split-cents", false).unwrap();
-        let h = history(d, 10);
+        let h = history(d, 10, None);
         let commits = h["commits"].as_array().unwrap();
         assert_eq!(commits.len(), 2);
         assert_eq!((commits[0]["subject"].as_str(), commits[0]["author"].as_str(), commits[0]["pushed"].as_bool()), (Some("Second"), Some("Test"), Some(false)));
@@ -598,4 +651,14 @@ mod tests {
         assert_eq!(head_text(d, "../x")["text"], Value::Null);
         assert_eq!(head_text(&d.join("src"), "a.js"), json!({ "repo": false }));
     }
+
+    #[test]
+    fn blame_reads_lines_and_commits() {
+        let a = "a".repeat(40);
+        let z = "0".repeat(40);
+        let porcelain = format!("{a} 1 1 2\nauthor Ann\nauthor-time 100\nsummary First\nfilename x\n\tone\n{a} 2 2\n\ttwo\n{z} 3 3 1\nauthor Not Committed Yet\nauthor-time 200\nsummary Version of x\n\tthree\n");
+        assert_eq!(blame_of(&porcelain), json!({ "ok": true, "lines": ["aaaaaaa", "aaaaaaa", ""], "commits": { "aaaaaaa": { "author": "Ann", "when": 100, "subject": "First" } } }));
+        assert!(!safe_path("../x") && !safe_path("-n") && !safe_path("/etc") && safe_path("src/a.ts"));
+    }
 }
+

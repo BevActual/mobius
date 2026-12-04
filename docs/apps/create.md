@@ -448,6 +448,10 @@ A code editor for projects in your workspace.
   the project (`npm i -D prettier`) for JavaScript, TypeScript, CSS, HTML, JSON, Markdown and YAML, and Ruff or Black
   (in the project's `.venv` or on your path) for Python. It works without a language server. Otherwise the language
   server formats.
+- **Blame**: in a project that is a git repository, the end of the cursor's line says who last changed it, when and
+  why (the commit's subject), or that it is not committed yet; **Blame** in the status line turns it off. A click on it,
+  or **File history** in the editor's menu, opens History on the open file (its commits, followed across renames) with
+  that commit open; **Branch** shows every commit again.
 - **Run a task** (Ctrl+Shift+B, the Code menu, or **Tasks…** in the Console) lists what the project names: its
   package.json scripts (with npm, pnpm, yarn or bun, from its lock file), Cargo's build, run, test, check and clippy,
   and its Makefile's targets, the one run last first; anything else typed runs as typed. A script that keeps running
