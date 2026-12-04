@@ -5475,7 +5475,16 @@ impl Bridge {
         wait_for_marks(&self.ending);
         slow("changes", "waiting for the turn's end to be saved", waited);
         let started = std::time::Instant::now();
+        // Putting something back writes files here; in a remote project (code_remote.rs) they go to its remote too.
+        let writes = matches!(method, "undo" | "undoFile" | "undoFiles" | "undoStep" | "undoTurnFile" | "rewind" | "undoRewind");
+        let before = if writes && crate::code_remote::any(self.workspace.root()) { self.workspace.mark("before putting back").ok().flatten() } else { None };
         let out = self.changes_answer(method, conversation, args);
+        if let Some(before) = before
+            && let Ok(Some(after)) = self.workspace.mark("after putting back")
+            && let Ok(changed) = self.workspace.changed_between(&before, &after)
+        {
+            crate::code_remote::send_changes(self.workspace.root(), &changed);
+        }
         slow("changes", method, started);
         out
     }
@@ -6025,6 +6034,10 @@ impl Bridge {
                         let started = std::time::Instant::now();
                         if let Ok(Some(end)) = workspace.mark("after the agent's turn") {
                             history.ended_turn(&conversation, &start, &end);
+                            // What the turn changed in a remote project (code_remote.rs) goes to its remote too.
+                            if let Ok(changed) = workspace.changed_between(&start, &end) {
+                                crate::code_remote::send_changes(workspace.root(), &changed);
+                            }
                         }
                         slow("turn", "checkpoint after the turn", started);
                     }

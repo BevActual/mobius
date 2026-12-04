@@ -176,6 +176,34 @@ pub fn remove(r: &Remote, path: &str) -> Result<(), String> {
     if out.status.success() { Ok(()) } else { Err(failed("Removing on the remote", &out)) }
 }
 
+/// Whether any Code project in the workspace is a remote folder.
+pub fn any(workspace: &Path) -> bool {
+    std::fs::read_dir(workspace.join("code")).is_ok_and(|list| list.flatten().any(|e| e.path().join(MARKER).is_file()))
+}
+
+/// Sends what Mobius changed in the workspace (paths like `code/<project>/src/a.ts`) to the remotes of the projects
+/// that are remote: each file still there is written, each one gone is removed. Failures are only logged: the person
+/// still has the change here, and Pull or the next save sends it.
+pub fn send_changes(workspace: &Path, changed: &[String]) {
+    let mut remotes: std::collections::HashMap<String, Option<(Remote, PathBuf)>> = std::collections::HashMap::new();
+    for path in changed {
+        let mut parts = path.splitn(3, '/');
+        let (Some("code"), Some(project), Some(inner)) = (parts.next(), parts.next(), parts.next()) else { continue };
+        if inner == MARKER || inner.is_empty() {
+            continue;
+        }
+        let at = remotes.entry(project.to_owned()).or_insert_with(|| {
+            let dir = workspace.join("code").join(project);
+            std::fs::read_to_string(dir.join(MARKER)).ok().and_then(|_| find(&dir)).map(|(r, root, _)| (r, root))
+        });
+        let Some((r, root)) = at else { continue };
+        let sent = if root.join(inner).is_file() { push(r, root, inner) } else { remove(r, inner) };
+        if let Err(e) = sent {
+            eprintln!("[code remote] {project}/{inner}: {e}");
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -226,5 +254,15 @@ mod tests {
         assert!(said.contains("far/src") && said.contains("a.txt"), "{said}");
         remove(&r, "docs/b.txt").unwrap();
         assert!(!far.join("docs/b.txt").exists());
+        // What Mobius changed in the workspace goes there too: a new file written, a removed one removed.
+        let workspace = dir.path().join("ws");
+        std::fs::create_dir_all(workspace.join("code")).unwrap();
+        pull(&r, &workspace.join("code/app")).unwrap();
+        std::fs::write(workspace.join("code/app/new.txt"), "by Mobius").unwrap();
+        std::fs::remove_file(workspace.join("code/app/src/a.txt")).unwrap();
+        assert!(any(&workspace));
+        send_changes(&workspace, &["code/app/new.txt".into(), "code/app/src/a.txt".into(), "notes/x.md".into()]);
+        assert_eq!(std::fs::read_to_string(far.join("new.txt")).unwrap(), "by Mobius");
+        assert!(!far.join("src/a.txt").exists());
     }
 }

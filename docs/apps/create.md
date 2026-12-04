@@ -471,6 +471,10 @@ A code editor for projects in your workspace.
   each saved, new or deleted file is written there at once, and tests, the Console, tasks and the terminal run there, in
   the same folder, with that machine's login shell. **Pull** copies it here again. Git's folder is copied the first time
   only, so commits made here stay this copy's.
+- **Checkpoints** (View menu, right panel): every turn of Mobius's that changed the project, from any conversation,
+  newest first, with the files it changed. **Go back to before this** puts every file that turn or a later one changed
+  back as it was before it, in one step, and **Undo** brings them back. Changes Mobius makes, keeps or puts back in a
+  remote folder are written to its remote as well.
 - **Blame**: in a project that is a git repository, the end of the cursor's line says who last changed it, when and
   why (the commit's subject), or that it is not committed yet; **Blame** in the status line turns it off. A click on it,
   or **File history** in the editor's menu, opens History on the open file (its commits, followed across renames) with

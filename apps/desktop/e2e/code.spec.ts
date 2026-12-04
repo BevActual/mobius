@@ -1820,3 +1820,41 @@ test('a remote folder opens as a project: copied here, a save is written there, 
   await shell().getByRole('group', { name: 'Remote folder' }).getByRole('button', { name: 'Pull' }).click();
   await expect(editor).toHaveValue('changed there\n');
 });
+
+test('Checkpoints: Mobius’s turns that changed the project are listed, and going back before one puts every file back, undoably', async () => {
+  await start([
+    callsTool('files-edit', { path: 'code/offsite-planner/src/budget.js', old: OLD_LINE, new: NEW_LINE }),
+    says(['Split exactly.']),
+    callsTool('files-write', { path: 'code/offsite-planner/src/extra.js', content: 'export const extra = 1\n' }),
+    says(['Added extra.js.']),
+  ]);
+  const composer = shell().getByRole('textbox', { name: 'Message Mobius' });
+  const log = shell().getByRole('log', { name: 'Conversation' });
+  await composer.fill('Split the cents exactly');
+  await composer.press('Enter');
+  await log.getByRole('group', { name: 'Approval needed: files.edit' }).getByRole('button', { name: 'Allow once' }).click();
+  await expect(log.locator('.msg.assistant')).toContainText('Split exactly.');
+  await composer.fill('Add an extra file');
+  await composer.press('Enter');
+  await log.getByRole('group', { name: 'Approval needed: files.write' }).getByRole('button', { name: 'Allow once' }).click();
+  await expect(log.locator('.msg.assistant').last()).toContainText('Added extra.js.');
+  await expect.poll(() => fs.existsSync(path.join(project, 'src', 'extra.js'))).toBe(true);
+
+  await shell().getByRole('menubar', { name: 'Menus' }).getByRole('menuitem', { name: 'View', exact: true }).click();
+  await shell().getByRole('menuitemcheckbox', { name: 'Checkpoints' }).click();
+  const list = shell().getByRole('list', { name: 'Checkpoints' });
+  await expect(list.getByRole('listitem')).toHaveCount(2);
+  const first = list.getByRole('listitem', { name: 'Split the cents exactly' });
+  await first.getByRole('button', { name: '1 file' }).click();
+  await expect(first.getByRole('list', { name: 'Files it changed' })).toHaveText('src/budget.js');
+  // Going back before the first turn takes out both: budget.js as it was, extra.js gone.
+  await first.getByRole('button', { name: 'Go back to before this' }).click();
+  await expect(first.getByRole('alertdialog')).toContainText('Put 2 files back as they were before this, undoing the later checkpoint too?');
+  await first.getByRole('button', { name: 'Go back', exact: true }).click();
+  await expect.poll(budget).toBe(BUDGET);
+  await expect.poll(() => fs.existsSync(path.join(project, 'src', 'extra.js'))).toBe(false);
+  // Undo brings both back.
+  await shell().getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect.poll(budget).toBe(BUDGET.replace(OLD_LINE, NEW_LINE));
+  await expect.poll(() => fs.readFileSync(path.join(project, 'src', 'extra.js'), 'utf8')).toBe('export const extra = 1\n');
+});

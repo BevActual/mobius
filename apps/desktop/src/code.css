@@ -631,3 +631,23 @@ code.code-tool-missing { font-family: var(--font-mono); }
 .code-side .code-remote-open { margin: 0 var(--sp-2) var(--sp-2); }
 .code-side .code-remote { display: flex; align-items: center; gap: var(--sp-2); margin: 0 var(--sp-2) var(--sp-2); padding: var(--sp-1) var(--sp-2); border: 1px solid var(--line); border-radius: var(--radius-control); font-size: var(--fs-small, 12px); color: var(--muted); }
 .code-side .code-remote-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-mono, monospace); }
+
+/* Checkpoints: Mobius's turns that changed this project, newest first, each one to go back to before. */
+.code-cp { display: flex; flex-direction: column; min-height: 0; }
+.code-cp-empty { margin: 0; padding: var(--sp-3); font-size: var(--fs-small, 12px); }
+.code-cp-list { list-style: none; margin: 0; padding: var(--sp-1) 0; overflow: auto; }
+.code-cp-row { padding: var(--sp-2) var(--sp-3); border-bottom: 1px solid var(--line); }
+.code-cp-row:last-child { border-bottom: 0; }
+.code-cp-head { display: flex; align-items: baseline; gap: var(--sp-2); }
+.code-cp-ask { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
+.code-cp-when { color: var(--muted); font-size: var(--fs-xs); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.code-cp-meta { display: flex; align-items: center; gap: var(--sp-2); margin-top: 2px; font-size: var(--fs-small, 12px); }
+.code-cp-meta .muted { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.code-cp-gap { flex: 1; }
+.code-cp-files { padding: 0; border: 0; background: none; color: var(--muted); font: inherit; cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; white-space: nowrap; }
+.code-cp-files:hover { color: var(--ink); }
+.code-cp-meta .btn { white-space: nowrap; }
+.code-cp-paths { list-style: none; margin: var(--sp-1) 0 0; padding: 0; }
+.code-cp-paths button { display: block; width: 100%; padding: 2px var(--sp-2); border: 0; border-radius: 4px; background: none; color: var(--ink); font: inherit; font-family: var(--font-mono); font-size: var(--fs-xs); text-align: left; cursor: pointer; }
+.code-cp-paths button:hover { background: var(--soft); }
+.code-cp-row .code-confirm { margin-top: var(--sp-2); }
