@@ -60,7 +60,11 @@ Frames on a canvas, as in Sketch and Figma.
 - **Auto layout** (Shift+A on a frame, or **Add auto layout** in its inspector) places the frame's layers one under
   another or side by side, with a gap between them and padding around them, lined up to one side or the middle. A
   group counts as one. Drag a layer to a new place and the rest make room; **Hug contents** sizes the frame around them.
-- **Assets** (from the **Panels** menu, on the left) shows the design's components and colour styles. Choose a
+- **Text**: a text layer's inspector sets its **Font** (Inter and JetBrains Mono come with Mobius; Arial, Georgia and
+  the other common ones are on nearly every computer), size, weight, **Line height** (in %), **Letter** spacing,
+  underline or strikethrough, and case. **+** beside **Style** makes a **text style** from it; other text can use the
+  style from the inspector or Assets, and changing a layer's own type takes it off the style.
+- **Assets** (from the **Panels** menu, on the left) shows the design's components, colour styles and text styles. Choose a
   component to place a copy in the first frame, or a colour style to put it on what is picked: a shape's or frame's
   fill, or text's colour.
 - Mobius's changes are dashed to keep or discard. It can also make pictures with your

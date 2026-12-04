@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { changedIds, componentOf, contrast, copyOf, coverCrop, detach, freshId, groupLayers, layoutFrame, lineEnds, orderByPlace, ungroup, withGroup, lineFrom, makeComponent, moveLayer, nextFramePlace, withOverride, parseDesign, resolveColor, writeDesign, type DesignDoc } from './design-format';
+import { changedIds, fontStack, setType, typeOf, componentOf, contrast, copyOf, coverCrop, detach, freshId, groupLayers, layoutFrame, lineEnds, orderByPlace, ungroup, withGroup, lineFrom, makeComponent, moveLayer, nextFramePlace, withOverride, parseDesign, resolveColor, writeDesign, type DesignDoc } from './design-format';
 
 const FILE = JSON.stringify({
   version: 1,
@@ -184,5 +184,41 @@ describe('groups and auto layout', () => {
     orderByPlace(f);
     layoutFrame(f);
     expect(f.children.map((n) => `${n.id}${n.x}`)).toEqual(['b0', 'c10', 'a20']);
+  });
+});
+
+describe('text type and text styles', () => {
+  const doc = () => { const r = parseDesign(JSON.stringify({ version: 1, textStyles: [{ name: 'Heading', font: 'Georgia', size: 32, weight: 700, lineHeight: 1.1, letter: -0.5 }], frames: [{ id: 'f1', children: [
+    { id: 'a', type: 'text', name: 'A', text: 'Hi', size: 14, font: 'JetBrains Mono', lineHeight: 1.6, letter: 1, decoration: 'underline', case: 'upper' },
+    { id: 'b', type: 'text', name: 'B', text: 'Title', textStyle: 'Heading' },
+    { id: 'c', type: 'rect', name: 'C', font: 'Arial' },
+  ] }] })); if (!('doc' in r)) throw new Error(r.error); return r.doc; };
+
+  it('reads a text layer’s own type, and a text style’s for one that uses it', () => {
+    const d = doc();
+    const [a, b, c] = d.frames[0]!.children;
+    expect(typeOf(a!, d)).toEqual({ font: 'JetBrains Mono', size: 14, weight: 400, lineHeight: 1.6, letter: 1 });
+    expect([a!.decoration, a!.case]).toEqual(['underline', 'upper']);
+    expect(typeOf(b!, d)).toEqual({ font: 'Georgia', size: 32, weight: 700, lineHeight: 1.1, letter: -0.5 });
+    expect(c!.font).toBeUndefined();
+    const again = parseDesign(writeDesign(d));
+    if (!('doc' in again)) throw new Error(again.error);
+    expect(again.doc.textStyles).toEqual(d.textStyles);
+    expect(again.doc.frames[0]!.children[0]).toEqual(a);
+  });
+
+  it('changing the type of a styled layer takes it off the style, keeping the rest of the style’s type', () => {
+    const d = doc();
+    const b = d.frames[0]!.children[1]!;
+    setType(b, d, { size: 40 });
+    expect(b.textStyle).toBeUndefined();
+    expect(typeOf(b, d)).toEqual({ font: 'Georgia', size: 40, weight: 700, lineHeight: 1.1, letter: -0.5 });
+  });
+
+  it('gives each family a fallback of its kind', () => {
+    expect(fontStack('Georgia')).toBe('"Georgia", serif');
+    expect(fontStack('Courier New')).toBe('"Courier New", monospace');
+    expect(fontStack('Inter')).toBe('"Inter", sans-serif');
+    expect(fontStack('System UI')).toBe('system-ui, sans-serif');
   });
 });

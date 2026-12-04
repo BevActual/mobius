@@ -1,5 +1,5 @@
 import { isNotesFailure } from '@mobius/shared';
-import { componentOf, coverCrop, lineEnds, resolveColor, withOverride, type DesignDoc, type DesignFrame, type DesignNode } from './design-format';
+import { componentOf, coverCrop, DEFAULT_FONT, fontStack, lineEnds, resolveColor, typeOf, withOverride, type DesignDoc, type DesignFrame, type DesignNode } from './design-format';
 
 /** The design's pictures, loaded, by the `src` each image layer keeps. */
 export type Pictures = ReadonlyMap<string, CanvasImageSource & { naturalWidth: number; naturalHeight: number }>;
@@ -85,15 +85,28 @@ function drawLayers(ctx: CanvasRenderingContext2D, doc: DesignDoc, layers: reado
       }
       border(ctx, n, doc);
     } else if (n.type === 'text') {
-      ctx.font = `${n.weight} ${n.size}px ${font}`;
+      const t = typeOf(n, doc);
+      // A family the computer has is drawn in it; the page's own font stands in for the rest.
+      ctx.font = `${t.weight} ${t.size}px ${t.font === DEFAULT_FONT ? font : `${fontStack(t.font)}, ${font}`}`;
+      if (t.letter) ctx.letterSpacing = `${t.letter}px`;
       ctx.fillStyle = resolveColor(n.color, doc.styles);
       ctx.textBaseline = 'middle';
       ctx.textAlign = n.align;
-      const lineHeight = n.size * 1.25;
+      const lineHeight = t.size * t.lineHeight;
       const x = n.align === 'center' ? n.x + n.w / 2 : n.align === 'right' ? n.x + n.w : n.x;
       shape(ctx, { ...n, radius: 0 });
       ctx.clip();
-      wrapText(n.text, n.w, (s) => ctx.measureText(s).width).forEach((line, i) => ctx.fillText(line, x, n.y + lineHeight * i + lineHeight / 2));
+      const text = n.case === 'upper' ? n.text.toUpperCase() : n.case === 'lower' ? n.text.toLowerCase() : n.text;
+      wrapText(text, n.w, (s) => ctx.measureText(s).width).forEach((line, i) => {
+        const y = n.y + lineHeight * i + lineHeight / 2;
+        ctx.fillText(line, x, y);
+        if (n.decoration) {
+          // Underline under the letters, strike through their middle, as wide as the line is drawn.
+          const w = ctx.measureText(line).width, from = n.align === 'center' ? x - w / 2 : n.align === 'right' ? x - w : x;
+          const at = n.decoration === 'underline' ? y + t.size * 0.42 : y + t.size * 0.05;
+          ctx.fillRect(from, at, w, Math.max(1, t.size / 14));
+        }
+      });
     } else border(ctx, n, doc);
     ctx.restore();
   }

@@ -7,7 +7,7 @@ import { Checkbox, PanelLayout, ToolbarControls, type PanelSpec } from './ui';
 import { EmptyState } from './EmptyState';
 import { KEPT_EVENT, keepTurn, keptTurns, turnId } from './ReviewStrip';
 import { readBefore } from './readBefore';
-import { changedIds, componentOf, contrast, copyOf, detach, freshId, groupLayers, layoutFrame, orderByPlace, ungroup, withGroup, lineEnds, lineFrom, makeComponent, moveLayer, nextFramePlace, withOverride, parseDesign, resolveColor, writeDesign, type Align, type DesignDoc, type DesignFrame, type DesignNode, type Layout, type LineEnds, type NodeType } from './design-format';
+import { changedIds, componentOf, contrast, copyOf, detach, fontStack, FONTS, freshId, setType, typeOf, type TextStyle, groupLayers, layoutFrame, orderByPlace, ungroup, withGroup, lineEnds, lineFrom, makeComponent, moveLayer, nextFramePlace, withOverride, parseDesign, resolveColor, writeDesign, type Align, type DesignDoc, type DesignFrame, type DesignNode, type Layout, type LineEnds, type NodeType } from './design-format';
 import type { NotesState } from './useNotes';
 import { onCommand } from './commands';
 import { useUndo } from './useUndo';
@@ -147,6 +147,17 @@ const ICON = {
 } as const;
 const Icon = ({ d }: { d: string }) => <svg viewBox="0 0 20 20" aria-hidden="true"><path d={d} /></svg>;
 const KIND: Record<NodeType, string> = { text: 'Text', ellipse: 'Ellipse', rect: 'Rectangle', instance: 'Copy', image: 'Image', line: 'Line' };
+
+/** A text layer's look on the canvas: its type (or its text style's), colour, alignment, decoration and case. */
+function textCss(n: DesignNode, doc: DesignDoc): CSSProperties {
+  const t = typeOf(n, doc);
+  return {
+    color: resolveColor(n.color, doc.styles), fontFamily: fontStack(t.font), fontSize: t.size, fontWeight: t.weight, textAlign: n.align, lineHeight: t.lineHeight,
+    ...(t.letter ? { letterSpacing: t.letter } : {}),
+    ...(n.decoration ? { textDecoration: n.decoration === 'strike' ? 'line-through' : 'underline' } : {}),
+    ...(n.case ? { textTransform: n.case === 'upper' ? 'uppercase' : 'lowercase' } : {}),
+  };
+}
 
 /**
  * One design, as Sketch and Figma work: frames on a canvas, layers drawn with a tool (V, F, R, O, T) or added from the
@@ -603,7 +614,7 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
       background: n.fill === 'transparent' ? undefined : resolveColor(n.fill, doc.styles),
       borderRadius: n.type === 'ellipse' ? '50%' : n.radius,
       ...(n.type !== 'text' && n.type !== 'line' ? strokeStyle(n, doc) : {}),
-      ...(n.type === 'text' ? { color: resolveColor(n.color, doc.styles), fontSize: n.size, fontWeight: n.weight, textAlign: n.align, lineHeight: 1.25 } : {}),
+      ...(n.type === 'text' ? textCss(n, doc) : {}),
     };
   };
   const pick = (id: string, shift: boolean) => setSelected((was) => (shift ? (was.includes(id) ? was.filter((x) => x !== id) : [...was.filter((x) => findNode(doc, x)?.node != null === (findNode(doc, id)?.node != null)), id]) : [id]));
@@ -744,6 +755,14 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
       else if (hit) hit.frame.fill = `style:${name}`;
     }
   });
+  /** A text style on the picked text layers. */
+  const applyTextStyle = (name: string) => change((d) => { for (const id of selected) { const n = findNode(d, id)?.node; if (n?.type === 'text') n.textStyle = name; } });
+  /** A text style deleted: text that used it keeps the type it had. */
+  const deleteTextStyle = (name: string) => change((d) => {
+    for (const f of d.frames) for (const n of f.children) if (n.textStyle === name) setType(n, d, typeOf(n, d));
+    d.textStyles = (d.textStyles ?? []).filter((t) => t.name !== name);
+    if (d.textStyles.length === 0) delete d.textStyles;
+  });
   const components = doc.frames.filter((f) => f.component);
   const canPlace = doc.frames.some((f) => !f.component);
   // Assets (left dock, as in Figma): the design's components to place, and its colour styles to use on what is picked.
@@ -776,6 +795,22 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
                   <span className="design-asset-name">{st.name}</span>
                   <code className="design-asset-size">{st.color}</code>
                 </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      <div className="design-panel-title">Text styles</div>
+      {!doc.textStyles?.length
+        ? <p className="design-hint">None yet. Pick a text layer and choose + beside Style to make one from its type.</p>
+        : (
+          <ul className="design-asset-list" aria-label="Text styles">
+            {doc.textStyles.map((ts) => (
+              <li key={ts.name} className="design-asset-row">
+                <button type="button" className="design-asset" disabled={!picked.some((a) => a.node.type === 'text')} title={picked.some((a) => a.node.type === 'text') ? `Use ${ts.name} on the picked text` : 'Pick a text layer first'} aria-label={`Use ${ts.name}`} onClick={() => applyTextStyle(ts.name)}>
+                  <span className="design-asset-name" style={{ fontFamily: fontStack(ts.font), fontWeight: ts.weight }}>{ts.name}</span>
+                  <span className="design-asset-size">{ts.font} · {ts.size}</span>
+                </button>
+                <button type="button" className="design-layer-flag" aria-label={`Delete ${ts.name}`} title="Delete the style: text using it keeps its type" onClick={() => deleteTextStyle(ts.name)}><Icon d="M5 5l10 10M15 5 5 15" /></button>
               </li>
             ))}
           </ul>
@@ -875,22 +910,9 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
               {at.node.type === 'text' && (
                 <Section title="Text">
                   <label className="design-text"><span>Text</span><textarea aria-label="Text" value={at.node.text} rows={3} maxLength={2000} onChange={(e) => setNode((n) => { n.text = e.target.value; })} /></label>
-                  <div className="design-grid">
-                    <Field label="Size" value={at.node.size} min={4} onChange={(v) => setNode((n) => { n.size = v; })} />
-                    <label className="design-field" data-wide><span>Weight</span>
-                      <select aria-label="Weight" value={at.node.weight} onChange={(e) => setNode((n) => { n.weight = Number(e.target.value); })}>
-                        {[[300, 'Light'], [400, 'Regular'], [500, 'Medium'], [600, 'Semibold'], [700, 'Bold'], [800, 'Heavy']].map(([w, name]) => <option key={w} value={w}>{name}</option>)}
-                        {![300, 400, 500, 600, 700, 800].includes(at.node.weight) && <option value={at.node.weight}>{at.node.weight}</option>}
-                      </select>
-                    </label>
-                  </div>
-                  <div className="design-segment" role="radiogroup" aria-label="Align">
-                    {(['left', 'center', 'right'] as Align[]).map((a) => (
-                      <button key={a} type="button" role="radio" aria-checked={at.node!.align === a} aria-label={a === 'center' ? 'Centre' : a === 'left' ? 'Left' : 'Right'} title={`Align text ${a === 'center' ? 'centre' : a}`} onClick={() => setNode((n) => { n.align = a; })}>
-                        <Icon d={a === 'left' ? 'M3 5h14M3 9h9M3 13h14M3 17h9' : a === 'center' ? 'M3 5h14M5.5 9h9M3 13h14M5.5 17h9' : 'M3 5h14M8 9h9M3 13h14M8 17h9'} />
-                      </button>
-                    ))}
-                  </div>
+                  <TypeFields node={at.node} doc={doc} onType={(part) => setNode((n) => setType(n, doc, part))} onNode={setNode}
+                    onStyle={(name) => setNode((n) => { if (name) n.textStyle = name; else { const t = typeOf(n, doc); delete n.textStyle; setType(n, doc, t); } })}
+                    onNewStyle={() => { const t = typeOf(at.node!, doc); let k = (doc.textStyles?.length ?? 0) + 1; while (doc.textStyles?.some((x) => x.name === `Text ${k}`)) k++; const name = `Text ${k}`; change((d) => { d.textStyles = [...(d.textStyles ?? []), { name, ...t }]; const n = findNode(d, one)?.node; if (n) n.textStyle = name; }); }} />
                   <ColorField label="Colour" value={at.node.color} doc={doc} onChange={(c) => setNode((n) => { n.color = c; })} />
                   {textContrast !== null && <p className="design-hint" data-bad={textContrast < 4.5 || undefined}>Contrast with the frame {textContrast}:1 · {textContrast >= 4.5 ? 'passes AA' : 'below AA (4.5:1)'}</p>}
                 </Section>
@@ -1186,6 +1208,56 @@ function CopySection({ copy, main, doc, onOverride, onReset, onGo, onDetach }: {
       </div>
       {changedHere && <button type="button" className="btn" onClick={onReset}>Reset to component</button>}
     </Section>
+  );
+}
+
+const WEIGHTS = [[100, 'Thin'], [300, 'Light'], [400, 'Regular'], [500, 'Medium'], [600, 'Semibold'], [700, 'Bold'], [800, 'Heavy'], [900, 'Black']] as const;
+
+/** A text layer's type: its text style (or none), font, size, weight, line height, letter spacing, decoration and case. */
+function TypeFields({ node, doc, onType, onNode, onStyle, onNewStyle }: { node: DesignNode; doc: DesignDoc; onType: (part: Partial<{ font: string; size: number; weight: number; lineHeight: number; letter: number }>) => void; onNode: (fn: (n: DesignNode) => void) => void; onStyle: (name: string | null) => void; onNewStyle: () => void }) {
+  const t = typeOf(node, doc);
+  const styled = node.textStyle && doc.textStyles?.some((x) => x.name === node.textStyle) ? node.textStyle : '';
+  return (
+    <>
+      <div className="design-row">
+        <label className="design-field" data-wide><span>Style</span>
+          <select aria-label="Text style" value={styled} onChange={(e) => onStyle(e.target.value || null)}>
+            <option value="">None</option>
+            {(doc.textStyles ?? []).map((x) => <option key={x.name} value={x.name}>{x.name}</option>)}
+          </select>
+        </label>
+        {!styled && <button type="button" className="strip-btn" aria-label="New text style" title="Make a text style from this layer's type" onClick={onNewStyle}><Icon d="M10 4v12M4 10h12" /></button>}
+      </div>
+      <label className="design-field" data-wide><span>Font</span>
+        <select aria-label="Font" value={t.font} onChange={(e) => onType({ font: e.target.value })}>
+          {FONTS.map((f) => <option key={f} value={f} style={{ fontFamily: fontStack(f) }}>{f}</option>)}
+          {!(FONTS as readonly string[]).includes(t.font) && <option value={t.font}>{t.font}</option>}
+        </select>
+      </label>
+      <div className="design-grid">
+        <Field label="Size" value={t.size} min={4} onChange={(v) => onType({ size: v })} />
+        <label className="design-field"><span>Weight</span>
+          <select aria-label="Weight" value={t.weight} onChange={(e) => onType({ weight: Number(e.target.value) })}>
+            {WEIGHTS.map(([w, name]) => <option key={w} value={w}>{name}</option>)}
+            {!WEIGHTS.some(([w]) => w === t.weight) && <option value={t.weight}>{t.weight}</option>}
+          </select>
+        </label>
+        <Field label="Line height" value={Math.round(t.lineHeight * 100)} min={50} onChange={(v) => onType({ lineHeight: Math.min(400, v) / 100 })} />
+        <Field label="Letter" value={t.letter} step={0.1} onChange={(v) => onType({ letter: Math.max(-50, Math.min(200, v)) })} />
+      </div>
+      <div className="design-row">
+        <div className="design-segment" role="radiogroup" aria-label="Decoration">
+          {([[undefined, 'None', 'M5 15h10'], ['underline', 'Underline', 'M6 4v6a4 4 0 0 0 8 0V4M5 17h10'], ['strike', 'Strikethrough', 'M6 6.5a4 2.5 0 0 1 8 0M14 13.5a4 2.5 0 0 1-8 0M4 10h12']] as const).map(([d, label, icon]) => (
+            <button key={label} type="button" role="radio" aria-checked={node.decoration === d} aria-label={label} title={label} onClick={() => onNode((n) => { if (d) n.decoration = d; else delete n.decoration; })}><Icon d={icon} /></button>
+          ))}
+        </div>
+        <div className="design-segment" role="radiogroup" aria-label="Case">
+          {([[undefined, 'As typed', 'Aa'], ['upper', 'Uppercase', 'AA'], ['lower', 'Lowercase', 'aa']] as const).map(([c, label, shown]) => (
+            <button key={label} type="button" role="radio" aria-checked={node.case === c} aria-label={label} title={label} onClick={() => onNode((n) => { if (c) n.case = c; else delete n.case; })}>{shown}</button>
+          ))}
+        </div>
+      </div>
+    </>
   );
 }
 

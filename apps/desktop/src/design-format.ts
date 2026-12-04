@@ -26,6 +26,12 @@
  * Groups: layers of one frame with the same `"group": "<id>"` are picked and moved together; the frame names its
  * groups in `"groups": [{ "id": "g1", "name": "Card" }]`.
  *
+ * Text: a text layer can have `"font"` (a family: one of FONTS, or any the computer has), `"lineHeight"` (times its
+ * size; 1.25 left out), `"letter"` (spacing in px), `"decoration": "underline" | "strike"` and `"case": "upper" |
+ * "lower"`. A text style, `"textStyles": [{ "name": "Heading", "font": "Inter", "size": 28, "weight": 700,
+ * "lineHeight": 1.2, "letter": -0.5 }]`, is used by `"textStyle": "Heading"`: the style's type then wins, and changing
+ * the style changes every layer using it.
+ *
  * Auto layout (Figma's): a frame with `"layout": { "dir": "row" | "column", "gap": 8, "pad": 16, "align": "start" |
  * "center" | "end", "hug": true }` places its shown layers one after another in their order, `gap` apart, `pad` in from
  * its edges, lined up across by `align`; a group counts as one. With `hug` the frame fits around them.
@@ -37,13 +43,22 @@ export type LineEnds = 'none' | 'end' | 'both';
 export interface Override { text?: string; fill?: string; color?: string }
 export type Align = 'left' | 'center' | 'right';
 export interface DesignStyle { name: string; color: string }
-export interface DesignNode { id: string; type: NodeType; name: string; x: number; y: number; w: number; h: number; fill: string; radius: number; opacity: number; text: string; size: number; weight: number; color: string; align: Align; stroke: string; strokeWidth: number; hidden?: boolean; locked?: boolean; of?: string; overrides?: Record<string, Override>; src?: string; flip?: boolean; dash?: boolean; ends?: LineEnds; group?: string }
+export type Decoration = 'underline' | 'strike';
+export type TextCase = 'upper' | 'lower';
+/** A text style: the type a text layer takes when it uses it. */
+export interface TextStyle { name: string; font: string; size: number; weight: number; lineHeight: number; letter: number }
+/** How a text layer is set: its own type, or its text style's. */
+export interface Type { font: string; size: number; weight: number; lineHeight: number; letter: number }
+/** Fonts every Mobius has (Inter and JetBrains Mono come with it) or nearly every computer does; any other name works where it is installed. */
+export const FONTS = ['Inter', 'JetBrains Mono', 'System UI', 'Arial', 'Helvetica', 'Georgia', 'Times New Roman', 'Verdana', 'Trebuchet MS', 'Courier New'] as const;
+export const DEFAULT_FONT = 'Inter';
+export interface DesignNode { id: string; type: NodeType; name: string; x: number; y: number; w: number; h: number; fill: string; radius: number; opacity: number; text: string; size: number; weight: number; color: string; align: Align; stroke: string; strokeWidth: number; hidden?: boolean; locked?: boolean; of?: string; overrides?: Record<string, Override>; src?: string; flip?: boolean; dash?: boolean; ends?: LineEnds; group?: string; font?: string; lineHeight?: number; letter?: number; decoration?: Decoration; case?: TextCase; textStyle?: string }
 export interface DesignGroup { id: string; name: string }
 export type LayoutAlign = 'start' | 'center' | 'end';
 /** A frame's auto layout: see the top of this file. */
 export interface Layout { dir: 'row' | 'column'; gap: number; pad: number; align: LayoutAlign; hug?: boolean }
 export interface DesignFrame { id: string; name: string; x: number; y: number; w: number; h: number; fill: string; radius: number; stroke: string; strokeWidth: number; component?: boolean; groups?: DesignGroup[]; layout?: Layout; children: DesignNode[] }
-export interface DesignDoc { version: 1; styles: DesignStyle[]; frames: DesignFrame[] }
+export interface DesignDoc { version: 1; styles: DesignStyle[]; textStyles?: TextStyle[]; frames: DesignFrame[] }
 
 const num = (v: unknown, fallback: number, min = -100_000, max = 100_000) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, Math.round(v * 100) / 100)) : fallback);
 const str = (v: unknown, fallback: string, max = 2000) => (typeof v === 'string' ? v.slice(0, max) : fallback);
@@ -70,7 +85,51 @@ function readNode(v: unknown, i: number, taken: Set<string>): DesignNode {
     ...(type === 'image' ? { src: str(o.src, '', 500) } : {}),
     ...(type === 'line' ? { ...(o.flip === true ? { flip: true } : {}), ...(o.dash === true ? { dash: true } : {}), ...(o.ends === 'end' || o.ends === 'both' ? { ends: o.ends } : {}) } : {}),
     ...(typeof o.group === 'string' && o.group ? { group: o.group.slice(0, 40) } : {}),
+    ...(type === 'text' ? readType(o) : {}),
   };
+}
+
+/** A text layer's own type and text style, where they differ from the plain defaults. */
+function readType(o: Record<string, unknown>): Partial<DesignNode> {
+  const out: Partial<DesignNode> = {};
+  if (typeof o.font === 'string' && o.font.trim()) out.font = o.font.trim().slice(0, 60);
+  if (typeof o.lineHeight === 'number' && Number.isFinite(o.lineHeight) && o.lineHeight !== 1.25) out.lineHeight = num(o.lineHeight, 1.25, 0.5, 4);
+  if (typeof o.letter === 'number' && Number.isFinite(o.letter) && o.letter !== 0) out.letter = num(o.letter, 0, -50, 200);
+  if (o.decoration === 'underline' || o.decoration === 'strike') out.decoration = o.decoration;
+  if (o.case === 'upper' || o.case === 'lower') out.case = o.case;
+  if (typeof o.textStyle === 'string' && o.textStyle) out.textStyle = o.textStyle.slice(0, 60);
+  return out;
+}
+
+function readTextStyle(v: unknown): TextStyle | null {
+  const o = obj(v);
+  if (typeof o.name !== 'string' || !o.name) return null;
+  return { name: str(o.name, '', 60), font: str(o.font, DEFAULT_FONT, 60) || DEFAULT_FONT, size: num(o.size, 16, 4, 400), weight: num(o.weight, 400, 100, 900), lineHeight: num(o.lineHeight, 1.25, 0.5, 4), letter: num(o.letter, 0, -50, 200) };
+}
+
+/** How a text layer is set: by its text style while it uses one that is there, else by its own type. */
+export function typeOf(n: DesignNode, doc: Pick<DesignDoc, 'textStyles'>): Type {
+  const s = n.textStyle ? doc.textStyles?.find((t) => t.name === n.textStyle) : undefined;
+  if (s) return { font: s.font, size: s.size, weight: s.weight, lineHeight: s.lineHeight, letter: s.letter };
+  return { font: n.font ?? DEFAULT_FONT, size: n.size, weight: n.weight, lineHeight: n.lineHeight ?? 1.25, letter: n.letter ?? 0 };
+}
+
+/** A family as CSS: quoted, with a fallback of its kind. */
+export function fontStack(font: string): string {
+  if (font === 'System UI') return 'system-ui, sans-serif';
+  const kind = /mono|courier/i.test(font) ? 'monospace' : /georgia|times|serif$/i.test(font) && !/sans/i.test(font) ? 'serif' : 'sans-serif';
+  return `"${font.replace(/["\\]/g, '')}", ${kind}`;
+}
+
+/** Sets a text layer's type: it no longer follows a text style, and keeps that style's type as its own first. */
+export function setType(n: DesignNode, doc: Pick<DesignDoc, 'textStyles'>, part: Partial<Type>): void {
+  const t = { ...typeOf(n, doc), ...part };
+  delete n.textStyle;
+  n.size = t.size;
+  n.weight = t.weight;
+  if (t.font === DEFAULT_FONT) delete n.font; else n.font = t.font;
+  if (t.lineHeight === 1.25) delete n.lineHeight; else n.lineHeight = t.lineHeight;
+  if (t.letter === 0) delete n.letter; else n.letter = t.letter;
 }
 
 function readLayout(v: unknown): Layout | undefined {
@@ -107,6 +166,7 @@ export function parseDesign(text: string): { doc: DesignDoc } | { error: string 
   const o = obj(raw);
   const taken = new Set<string>();
   const styles = (Array.isArray(o.styles) ? o.styles : []).map((s) => obj(s)).filter((s) => typeof s.name === 'string' && s.name).slice(0, 100).map((s) => ({ name: str(s.name, '', 60), color: color(s.color, '#000000') }));
+  const textStyles = (Array.isArray(o.textStyles) ? o.textStyles : []).slice(0, 100).map(readTextStyle).filter((t): t is TextStyle => t !== null);
   const frames = (Array.isArray(o.frames) ? o.frames : []).slice(0, 200).map((f, i): DesignFrame => {
     const fo = obj(f);
     let id = str(fo.id, '', 40) || `f${i + 1}`;
@@ -126,7 +186,7 @@ export function parseDesign(text: string): { doc: DesignDoc } | { error: string 
     const layout = readLayout(fo.layout);
     if (layout) { f.layout = layout; layoutFrame(f); }
   }
-  return { doc: { version: 1, styles, frames } };
+  return { doc: { version: 1, styles, ...(textStyles.length ? { textStyles } : {}), frames } };
 }
 
 /** Written back with only what differs from the defaults on each layer, so the file stays short and readable. */
@@ -139,7 +199,7 @@ export function writeDesign(doc: DesignDoc): string {
     if (n.type === 'instance') Object.assign(out, { of: n.of }, n.overrides && Object.keys(n.overrides).length ? { overrides: n.overrides } : {});
     if (n.radius) out.radius = n.radius;
     if (n.opacity !== 1) out.opacity = n.opacity;
-    if (n.type === 'text') Object.assign(out, { text: n.text, size: n.size, weight: n.weight, color: n.color }, n.align !== 'left' ? { align: n.align } : {});
+    if (n.type === 'text') Object.assign(out, { text: n.text, size: n.size, weight: n.weight, color: n.color }, n.align !== 'left' ? { align: n.align } : {}, n.font ? { font: n.font } : {}, n.lineHeight !== undefined ? { lineHeight: n.lineHeight } : {}, n.letter ? { letter: n.letter } : {}, n.decoration ? { decoration: n.decoration } : {}, n.case ? { case: n.case } : {}, n.textStyle ? { textStyle: n.textStyle } : {});
     if (n.type !== 'line' && n.strokeWidth > 0 && n.stroke !== 'transparent') Object.assign(out, { stroke: n.stroke, strokeWidth: n.strokeWidth });
     if (n.hidden) out.hidden = true;
     if (n.locked) out.locked = true;
@@ -148,7 +208,7 @@ export function writeDesign(doc: DesignDoc): string {
   };
   const frames = doc.frames.map((f) => ({ id: f.id, name: f.name, x: f.x, y: f.y, w: f.w, h: f.h, fill: f.fill, radius: f.radius, ...(f.strokeWidth > 0 && f.stroke !== 'transparent' ? { stroke: f.stroke, strokeWidth: f.strokeWidth } : {}), ...(f.component ? { component: true } : {}), ...(f.groups?.length ? { groups: f.groups } : {}), ...(f.layout ? { layout: f.layout } : {}), children: f.children.map(node) }));
   // One layer per line: readable, and a change shows as the lines of the layers it touched.
-  const lines = ['{', '  "version": 1,', `  "styles": [${doc.styles.length ? `\n${doc.styles.map((s) => `    ${JSON.stringify(s)}`).join(',\n')}\n  ` : ''}],`, '  "frames": ['];
+  const lines = ['{', '  "version": 1,', `  "styles": [${doc.styles.length ? `\n${doc.styles.map((s) => `    ${JSON.stringify(s)}`).join(',\n')}\n  ` : ''}],`, ...(doc.textStyles?.length ? [`  "textStyles": [\n${doc.textStyles.map((t) => `    ${JSON.stringify(t)}`).join(',\n')}\n  ],`] : []), '  "frames": ['];
   frames.forEach((f, i) => {
     const { children, ...head } = f;
     const headText = JSON.stringify(head).slice(0, -1);
