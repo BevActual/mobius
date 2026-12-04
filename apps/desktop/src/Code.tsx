@@ -32,6 +32,7 @@ import { CodeText, type BarMode } from './CodeText';
 import { NotebookView } from './Notebook';
 import { CheckpointsPanel } from './CodeCheckpoints';
 import { LocalHistoryPanel } from './CodeLocalHistory';
+import { KeysPanel } from './CodeKeys';
 import { afterPaint } from './ui/frame';
 
 /** Projects, and the open project's files as a tree, with the ones the agent changed in its last turn marked. */
@@ -1135,9 +1136,10 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
   // Checkpoints (right, hidden until asked for): Mobius's turns that changed this project, to go back to before one.
   const checkpointsPanel: PanelSpec | null = window.mobius.changes ? { id: 'checkpoints', name: 'Checkpoints', dock: 'right', shown: false, render: () => <CheckpointsPanel code={code} version={`${review?.conversation ?? ''}:${String(review?.settled ?? '')}:${code.entries.length}`} /> } : null;
   const localHistoryPanel: PanelSpec | null = window.mobius.code?.localHistory ? { id: 'local-history', name: 'Local history', dock: 'right', shown: false, reveal: showLocalHistory, render: () => <LocalHistoryPanel code={code} /> } : null;
+  const keysPanel: PanelSpec = { id: 'keys', name: 'Keyboard shortcuts', dock: 'right', shown: false, render: () => <KeysPanel /> };
   const outlinePanel: PanelSpec | null = code.open ? { id: 'outline', name: 'Outline', dock: 'right', shown: false, render: () => <OutlinePanel text={code.draft} lang={lang} onGo={(line) => jump.current?.(line)} /> } : null;
   return (
-    <PanelLayout app="code" panels={[...listPanels, ...(searchPanel ? [searchPanel] : []), ...(debugPanel ? [debugPanel] : []), ...(outlinePanel ? [outlinePanel] : []), ...(toolsPanel ? [toolsPanel] : []), ...(checkpointsPanel ? [checkpointsPanel] : []), ...(localHistoryPanel ? [localHistoryPanel] : []), ...bottomPanels]}>
+    <PanelLayout app="code" panels={[...listPanels, ...(searchPanel ? [searchPanel] : []), ...(debugPanel ? [debugPanel] : []), ...(outlinePanel ? [outlinePanel] : []), ...(toolsPanel ? [toolsPanel] : []), ...(checkpointsPanel ? [checkpointsPanel] : []), ...(localHistoryPanel ? [localHistoryPanel] : []), keysPanel, ...bottomPanels]}>
     <section className="code-page" aria-label="Code">
       <div className="code-main" data-split={side.state ? '' : undefined}>
        <div className="code-pane code-pane-main">

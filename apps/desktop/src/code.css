@@ -657,3 +657,15 @@ code.code-tool-missing { font-family: var(--font-mono); }
 .code-lh-pick:hover { text-decoration: underline; text-underline-offset: 3px; }
 .code-page .code-lh-diff { margin: var(--sp-2) 0 0; max-height: 240px; overflow: auto; font-family: var(--font-mono); font-size: var(--fs-xs); background: var(--code-bg); border-radius: var(--radius-control); }
 .code-page .code-lh-diff .code-line { grid-template-columns: 16px 1fr; }
+
+/* Keyboard shortcuts: each editor command and its keys, changed by pressing new ones. */
+.code-keys { display: flex; flex-direction: column; min-height: 0; padding: var(--sp-2) 0; }
+.code-keys .side-search { margin: 0 var(--sp-2) var(--sp-2); }
+.code-keys-list { list-style: none; margin: 0; padding: 0; overflow: auto; }
+.code-keys-row { display: flex; align-items: center; gap: var(--sp-2); padding: 3px var(--sp-3); }
+.code-keys-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.code-keys-keys { padding: 2px var(--sp-2); border: 1px solid transparent; border-radius: var(--radius-control); background: none; color: var(--muted); font: inherit; cursor: pointer; white-space: nowrap; }
+.code-keys-keys:hover { border-color: var(--line); color: var(--ink); }
+.code-keys-keys[data-changed] { color: var(--ink); }
+.code-keys-keys kbd { font-family: var(--font-mono); font-size: var(--fs-xs); }
+.code-keys-take { width: 120px; height: var(--control-h); padding: 0 var(--sp-2); border: 1px solid var(--accent, var(--ink)); border-radius: var(--radius-control); background: var(--bg); font-family: var(--font-mono); font-size: var(--fs-xs); }

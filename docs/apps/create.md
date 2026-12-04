@@ -478,6 +478,10 @@ A code editor for projects in your workspace.
 - **Local history** (View menu, or the editor's menu): each saved version of the open file, kept on this computer for
   30 days (the last 50), along with how it was before its first save here. Picking one shows what differs from now;
   **Restore** puts it in the editor, to save or not. It works without git.
+- **.editorconfig**: a project's `.editorconfig` files set each file's indent (spaces or tabs, and how wide), and on
+  save trim trailing spaces and add or take off the last newline. The status line shows the indent in use.
+- **Keyboard shortcuts** (View menu): the editor's commands and their keys. **Change** takes the next keys pressed, and
+  the command then answers those only; a warning marks keys two commands share; **Reset** gives the usual keys back.
 - **Blame**: in a project that is a git repository, the end of the cursor's line says who last changed it, when and
   why (the commit's subject), or that it is not committed yet; **Blame** in the status line turns it off. A click on it,
   or **File history** in the editor's menu, opens History on the open file (its commits, followed across renames) with

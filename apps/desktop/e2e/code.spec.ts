@@ -1871,6 +1871,8 @@ test('Local history: each save of a file is kept, what one differs by shows, and
   await shell().keyboard.type('export const people = 7\n');
   await shell().keyboard.press('Control+s');
   await expect.poll(budget).toBe(`${BUDGET}export const people = 7\n`);
+  // The editor has taken the save in (Save is greyed) before more is typed.
+  await expect(shell().getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
   await shell().keyboard.type('export const total = 5420\n');
   await shell().keyboard.press('Control+s');
   await expect.poll(budget).toContain('total = 5420');
@@ -1884,4 +1886,35 @@ test('Local history: each save of a file is kept, what one differs by shows, and
   await expect(oldest.getByLabel('Differences from now')).toContainText('export const people = 7');
   await oldest.getByRole('button', { name: 'Restore' }).click();
   await expect(editor).toHaveValue(BUDGET);
+});
+
+test('.editorconfig sets indents and tidies saves, and a shortcut the person changes answers its new keys only', async () => {
+  fs.writeFileSync(path.join(project, '.editorconfig'), 'root = true\n\n[*.js]\nindent_style = space\nindent_size = 4\ntrim_trailing_whitespace = true\ninsert_final_newline = true\n');
+  await start();
+  const editor = shell().getByRole('textbox', { name: 'Contents of src/budget.js' });
+  await expect(shell().getByText('Spaces: 4')).toBeVisible();
+  await editor.focus();
+  await shell().keyboard.press('Control+End');
+  await shell().keyboard.type('function f() {');
+  await shell().keyboard.press('Enter');
+  await shell().keyboard.type('return 1   ');
+  await shell().keyboard.press('Control+s');
+  // Indented four, the trailing spaces trimmed and a newline at the end, as the project asks.
+  await expect.poll(budget).toBe(`${BUDGET}function f() {\n    return 1\n}\n`);
+
+  await shell().getByRole('menubar', { name: 'Menus' }).getByRole('menuitem', { name: 'View', exact: true }).click();
+  await shell().getByRole('menuitemcheckbox', { name: 'Keyboard shortcuts' }).click();
+  const keys = shell().getByRole('list', { name: 'Keyboard shortcuts' });
+  await keys.getByRole('button', { name: /^Delete the line: Ctrl\+Shift\+K/ }).click();
+  await shell().keyboard.press('Control+e');
+  await expect(keys.getByRole('button', { name: /^Delete the line: Ctrl\+E/ })).toBeVisible();
+  await editor.focus();
+  // The usual keys now do nothing; the new ones delete the line.
+  await shell().keyboard.press('Control+Shift+k');
+  await shell().waitForTimeout(300);
+  await expect(editor).toHaveValue(/return 1/);
+  await shell().keyboard.press('Control+e');
+  await expect(editor).not.toHaveValue(/return 1/);
+  await keys.getByRole('button', { name: 'Reset Delete the line' }).click();
+  await expect(keys.getByRole('button', { name: /^Delete the line: Ctrl\+Shift\+K/ })).toBeVisible();
 });
