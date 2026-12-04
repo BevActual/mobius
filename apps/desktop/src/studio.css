@@ -70,6 +70,9 @@
 .studio-track-input { text-align: left; background: none; border: 0; padding: 0; font: inherit; cursor: pointer; }
 .studio-track-input:hover { color: var(--ink); }
 .studio-track-input:focus-visible { outline: 2px solid var(--focus, var(--ink)); outline-offset: 1px; border-radius: 2px; }
+/* Monitor In or Off (Live 12, 19.2); Auto shows nothing. In is live input, so it takes the record colour. */
+.studio-track-monitor { flex: none; padding: 0 var(--sp-1); border-radius: var(--radius-small); border: var(--hairline-w) solid var(--line); font-size: var(--fs-xs); line-height: 1.4; }
+.studio-track-monitor[data-monitor='in'] { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 50%, transparent); }
 .studio-track-buttons { flex: none; display: flex; gap: 2px; margin-left: auto; opacity: 0.45; }
 /* M and S are on every track, faint until the row is hovered or chosen, so rows never change shape. */
 .studio-track:hover .studio-track-buttons, .studio-track[aria-current] .studio-track-buttons, .studio-track-buttons[data-on], .studio-track-buttons:focus-within { opacity: 1; }

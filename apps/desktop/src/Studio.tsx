@@ -2200,9 +2200,11 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
   }, [keysTarget]); // eslint-disable-line react-hooks/exhaustive-deps
   // The armed audio tracks still in the song, and the channels each records: a change to either arms them again.
   const armedAudio = audioArms.filter((id) => song?.tracks.some((t) => t.id === id && t.kind === 'audio'));
-  const armedKey = armedAudio.map((id) => `${id}:${song?.tracks.find((t) => t.id === id)?.input ?? ''}`).join(',');
+  // Tracks on Monitor In hear their input armed or not; one switched to In or back opens or closes it (Live 12, 19.2).
+  const monitorKey = (song?.tracks ?? []).filter((t) => t.kind === 'audio' && t.monitor).map((t) => `${t.id}:${t.monitor}:${t.input ?? ''}`).join(',');
+  const armedKey = `${armedAudio.map((id) => `${id}:${song?.tracks.find((t) => t.id === id)?.input ?? ''}`).join(',')}|${monitorKey}`;
   useEffect(() => {
-    if (armedAudio.length === 0) setHeardInput(null);
+    if (armedAudio.length === 0 && !song?.tracks.some((t) => t.kind === 'audio' && t.monitor === 'in')) setHeardInput(null);
     // The engine has the song first, so it knows the tracks; arming right after the window opens finds no input otherwise.
     const now = song, path = songs.page?.path ?? null;
     void engineReady().then(() => { if (now) loadSong(forEngine(now, hearing), path); armInputs(armedAudio, setHeardInput); });
@@ -2837,6 +2839,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
       ...others.map((o, n) => ({ label: o.name, checked: !t.resample && t.audioFrom === o.id, separated: n === 0, run: () => setTrack(t.id, (x) => { delete x.resample; x.audioFrom = o.id; }) })),
       // A channel chosen on an input with more of them stays chosen, and is used once that input is back.
       ...(t.input !== undefined && t.input >= Math.max(channels, 2) ? [{ label: `Input ${t.input + 1} (not on this input)`, checked: true, disabled: true, run: () => {} }] : []),
+      ...monitorItems(t),
     ] });
   };
   /** Renders a track through the engine into Samples/Processed/Freeze and plays that in its place in Arrange. */
@@ -2857,6 +2860,12 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
     } finally { setFreezing(null); }
   };
   const unfreeze = (trackId: string) => setTrack(trackId, (t) => { delete t.frozen; });
+  /** An audio track's Monitor choices (Live 12, 19.2): Auto hears its input while armed, In always and in place of
+   *  its clips, Off never (armed, it still records). A track recording the song itself has no input to hear. */
+  const monitorItems = (t: Track) => t.kind !== 'audio' || t.resample || t.audioFrom ? [] : (['in', undefined, 'off'] as const).map((m, n) => ({
+    label: m === 'in' ? 'Monitor In' : m === 'off' ? 'Monitor Off' : 'Monitor Auto', checked: t.monitor === m, separated: n === 0,
+    run: () => setTrack(t.id, (v) => { if (m) v.monitor = m; else delete v.monitor; }),
+  }));
   const trackMenu = (t: Track, x: number, y: number) => setMenu({ x, y, label: t.name, items: [
     { label: 'Edit Notes', keys: 'Enter', disabled: !!t.frozen, run: () => openNotes(t.id) },
     // Freeze (Live 12, 38.1.4): renders the track and plays that, to spare the computer; its mix stays live.
@@ -2870,6 +2879,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
     // Take lanes (Live 12's comping): each recorded pass, to pick the best parts of.
     { label: t.takesShown ? 'Hide Take Lanes' : 'Show Take Lanes', keys: 'Ctrl+Alt+U', separated: true, disabled: !t.takes?.length, run: () => setTrack(t.id, (v) => { if (v.takesShown) delete v.takesShown; else v.takesShown = true; }) },
     { label: 'Add Take Lane', keys: 'Shift+Alt+T', disabled: !!t.frozen, run: () => setTrack(t.id, (v) => { addTake(v); v.takesShown = true; }) },
+    ...monitorItems(t),
     { action: 'delete', label: 'Delete Track', keys: 'Delete', danger: true, separated: true, run: () => deleteTrack(t.id) },
   ] });
   // What Mobius changed, by track and where: "Pad idea, bars 13 to 24", or how it sounds: "Pad: cutoff 4.2 kHz → 1.1 kHz".
@@ -4070,6 +4080,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
                   {t.kind === 'audio' && armedAudio.includes(t.id) && !t.resample && !t.audioFrom && heardInput && (heardInput.input !== null && !heardInput.problem
                     ? <button type="button" className="studio-track-sub studio-track-input" title="The sound input and channels this track records: choose others" onClick={(e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); void inputMenu(t, r.left, r.bottom); }}>{heardInput.input} · {t.input === undefined ? ((heardInput.channels ?? 2) > 1 ? '1/2' : '1') : t.input + 1}</button>
                     : <button type="button" className="studio-track-sub studio-track-input" data-problem title={`${heardInput.problem ?? 'No sound input'}. Choose an input`} onClick={(e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); void inputMenu(t, r.left, r.bottom); }}>{heardInput.input === null ? 'No input' : `No input ${(t.input ?? 0) + 1}`}</button>)}
+                  {t.kind === 'audio' && t.monitor && !t.resample && !t.audioFrom && <span className="studio-track-sub studio-track-monitor" data-monitor={t.monitor} title={t.monitor === 'in' ? 'Monitor In: it plays its input, armed or not, in place of its clips. Change it from its menu' : 'Monitor Off: its input is not heard, though armed it still records. Change it from its menu'}>{t.monitor === 'in' ? 'In' : 'Off'}</span>}
                   <div className="studio-track-buttons" data-on={t.muted || t.solo || undefined}>
                     {t.kind === 'audio' && <button type="button" className="studio-ms studio-arm" aria-label={`Arm ${t.name}`} title="Arm to record its input (Ctrl+click to arm several)" aria-pressed={armedAudio.includes(t.id)} onClick={(e) => { e.stopPropagation(); toggleArm(t.id, e.ctrlKey || e.metaKey || e.shiftKey); }}><svg viewBox="0 0 10 10" width="8" height="8" aria-hidden="true"><circle cx="5" cy="5" r="4" fill="currentColor" /></svg></button>}
                     <button type="button" className="studio-ms" aria-label={`Mute ${t.name}`} title="Mute (M)" aria-pressed={t.muted} onClick={(e) => { e.stopPropagation(); setTrack(t.id, (x) => { x.muted = !x.muted; }); }}>M</button>

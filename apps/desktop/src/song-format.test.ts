@@ -490,6 +490,18 @@ describe('audio tracks', () => {
     expect(JSON.parse(writeSong(read.song)).tracks.map((t: { audioFrom?: string }) => t.audioFrom)).toEqual(['k', undefined, undefined]);
   });
 
+  it('keeps an audio track’s Monitor (In or Off; Auto is left out), and only on an audio track', () => {
+    const read = parseSong(JSON.stringify({ version: 2, tempo: 120, key: 'C major', bars: 4, tracks: [
+      { id: 'a', kind: 'audio', monitor: 'in', instrument: 'piano', clips: [] },
+      { id: 'b', kind: 'audio', monitor: 'off', instrument: 'piano', clips: [] },
+      { id: 'c', kind: 'audio', monitor: 'auto', instrument: 'piano', clips: [] },
+      { id: 'k', instrument: 'piano', monitor: 'in', clips: [] },
+    ] }));
+    if (!('song' in read)) throw new Error(read.error);
+    expect(read.song.tracks.map((t) => t.monitor)).toEqual(['in', 'off', undefined, undefined]);
+    expect(JSON.parse(writeSong(read.song)).tracks.map((t: { monitor?: string }) => t.monitor)).toEqual(['in', 'off', undefined, undefined]);
+  });
+
   it('keeps an audio track, its input and each clip’s sound through a read and a write, as the engine reads them', () => {
     const text = JSON.stringify({ version: 2, bars: 4, tracks: [{ id: 'a1', name: 'Vox', kind: 'audio', input: 1, instrument: 'piano', clips: [
       { id: 'c1', start: 0, length: 8, notes: [], audio: { file: 'Samples/Recorded/take 1.wav', gainDb: -3, transpose: -7.25, offset: 1.25, warp: true, mode: 'repitch', bpm: 96, markers: [{ sample: 0, beat: 0 }, { sample: 44100, beat: 2 }] } },
