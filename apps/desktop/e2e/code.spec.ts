@@ -1790,3 +1790,33 @@ test('a notebook opens as cells: Shift+Enter runs one in its own Python, values 
   await nb.getByRole('button', { name: 'Edit as JSON' }).click();
   await expect(shell().getByRole('textbox', { name: 'Contents of analysis.ipynb' })).toBeVisible();
 });
+
+test('a remote folder opens as a project: copied here, a save is written there, and Pull brings back its changes', async () => {
+  // MOBIUS_REMOTE_LOCAL makes "the remote" this computer's own shell, so the far folder is a local one.
+  const far = path.join(userData, 'far-box', 'app');
+  fs.mkdirSync(path.join(far, 'node_modules', 'left'), { recursive: true });
+  fs.writeFileSync(path.join(far, 'notes.txt'), 'first line\n');
+  await start([], { MOBIUS_REMOTE_LOCAL: '1' });
+  await shell().getByRole('button', { name: 'Open remote folder' }).click();
+  const form = shell().getByRole('form', { name: 'Open remote folder' });
+  await form.getByRole('textbox', { name: 'Host' }).fill('dev@box');
+  await form.getByRole('textbox', { name: 'Folder on the remote' }).fill(far);
+  await form.getByRole('textbox', { name: 'Project name' }).fill('far-app');
+  await form.getByRole('button', { name: 'Open' }).click();
+  await expect(shell().getByRole('group', { name: 'Remote folder' })).toContainText(`On dev@box:${far}`);
+  const tree = shell().getByRole('tree', { name: 'Files in far-app' });
+  await expect(tree.getByRole('treeitem', { name: 'notes.txt' })).toBeVisible();
+  // Installed packages stay on the machine they were made on.
+  await expect(tree.getByRole('treeitem', { name: 'node_modules' })).toHaveCount(0);
+  await tree.getByRole('treeitem', { name: 'notes.txt' }).click();
+  const editor = shell().getByRole('textbox', { name: 'Contents of notes.txt' });
+  await editor.focus();
+  await shell().keyboard.press('Control+End');
+  await shell().keyboard.type('typed here\n');
+  await shell().keyboard.press('Control+s');
+  await expect.poll(() => fs.readFileSync(path.join(far, 'notes.txt'), 'utf8')).toBe('first line\ntyped here\n');
+  // Changed on the remote, Pull brings it here.
+  fs.writeFileSync(path.join(far, 'notes.txt'), 'changed there\n');
+  await shell().getByRole('group', { name: 'Remote folder' }).getByRole('button', { name: 'Pull' }).click();
+  await expect(editor).toHaveValue('changed there\n');
+});

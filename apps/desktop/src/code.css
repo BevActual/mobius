@@ -620,3 +620,14 @@ code.code-tool-missing { font-family: var(--font-mono); }
 .code-page .nb-actions button:hover:not(:disabled) { color: var(--ink); background: color-mix(in srgb, var(--ink) 8%, var(--code-bg)); }
 .code-page .nb-actions button:disabled { opacity: 0.35; cursor: default; }
 .code-page .nb-bad { padding: var(--sp-6); }
+
+/* Remote folders: the form that opens one, and the line saying where the open project lives. */
+.code-side .code-remote-form { display: flex; flex-direction: column; gap: var(--sp-2); margin: 0 var(--sp-2) var(--sp-2); padding: var(--sp-2); border: 1px solid var(--line); border-radius: var(--radius-control); }
+.code-side .code-remote-form input { height: var(--control-h); padding: 0 var(--sp-2); border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--bg); min-width: 0; }
+.code-side .code-remote-kinds { display: flex; gap: var(--sp-1); }
+.code-side .code-remote-kinds .btn[data-on] { background: color-mix(in srgb, var(--ink) 10%, transparent); color: var(--ink); }
+.code-side .code-remote-note { margin: 0; font-size: var(--fs-small, 12px); color: var(--muted); }
+.code-side .code-remote-actions { display: flex; justify-content: flex-end; gap: var(--sp-2); }
+.code-side .code-remote-open { margin: 0 var(--sp-2) var(--sp-2); }
+.code-side .code-remote { display: flex; align-items: center; gap: var(--sp-2); margin: 0 var(--sp-2) var(--sp-2); padding: var(--sp-1) var(--sp-2); border: 1px solid var(--line); border-radius: var(--radius-control); font-size: var(--fs-small, 12px); color: var(--muted); }
+.code-side .code-remote-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-mono, monospace); }

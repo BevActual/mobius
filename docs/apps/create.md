@@ -465,6 +465,12 @@ A code editor for projects in your workspace.
   on, Ctrl+Enter runs it and stays, Alt+Enter adds a cell below. What it printed, its last value, matplotlib figures
   and errors show under it, and are saved in the file as Jupyter keeps them. Markdown cells show as text until
   double-clicked. **Run all**, **Stop**, **Restart** (variables cleared) and **Edit as JSON** are above the cells.
+- **Remote folders**: the screen button by **Projects** opens a folder on another machine over SSH (the system's own
+  `ssh`, with your keys and `~/.ssh/config`; no password is asked or kept) or in WSL on Windows. Code copies it here (not
+  `node_modules`, `target` or virtual environments), so the editor, search and language servers work on real files;
+  each saved, new or deleted file is written there at once, and tests, the Console, tasks and the terminal run there, in
+  the same folder, with that machine's login shell. **Pull** copies it here again. Git's folder is copied the first time
+  only, so commits made here stay this copy's.
 - **Blame**: in a project that is a git repository, the end of the cursor's line says who last changed it, when and
   why (the commit's subject), or that it is not committed yet; **Blame** in the status line turns it off. A click on it,
   or **File history** in the editor's menu, opens History on the open file (its commits, followed across renames) with

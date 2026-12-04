@@ -43,6 +43,7 @@ export function CodeSidebar({ code, pin, changed, starts, onStart, onReview }: {
     const ok = naming === 'project' ? (await code.createProject(name.trim() || 'Project')) !== null : await code.createFile(name.trim());
     if (ok) { setNaming(null); setName(''); }
   };
+  const [remoteForm, setRemoteForm] = useState(false);
   const [filter, setFilter] = useState('');
   const [menu, setMenu] = useState<{ path: string; x: number; y: number } | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
@@ -71,16 +72,21 @@ export function CodeSidebar({ code, pin, changed, starts, onStart, onReview }: {
           <button type="submit" className="btn primary">Create</button>
         </form>
       )}
+      {remoteForm && <RemoteForm code={code} onDone={() => setRemoteForm(false)} />}
       {code.projects.length === 0 && !naming && (
         <>
           {/* The same New row every app's list starts with, then the quiet line. */}
           <SideNew item="project" onNew={() => setNaming('project')} />
+          {!remoteForm && <button type="button" className="btn quiet code-remote-open" onClick={() => setRemoteForm(true)}>Open remote folder…</button>}
           <p className="side-empty notes-empty">No projects yet.</p>
         </>
       )}
       {code.projects.length > 0 && (
         <SidebarSection title="Projects" action={<>
           {pin}
+          <button type="button" className="strip-btn" aria-label="Open remote folder" title="Open a folder on another machine (SSH or WSL)" onClick={() => { setNaming(null); setRemoteForm(true); }}>
+            <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="4" width="14" height="9" rx="1.5" /><path d="M7 16.5h6M10 13v3.5" /></svg>
+          </button>
           <button type="button" className="strip-btn" aria-label="New project" title="New project" onClick={() => { setNaming('project'); setName(''); }}>
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12" /></svg>
           </button>
@@ -92,6 +98,12 @@ export function CodeSidebar({ code, pin, changed, starts, onStart, onReview }: {
       {code.project && (
         <nav className="ui-side-section code-tree" aria-label="Files">
           <div className="side-head"><h3 className="side-title">Files</h3></div>
+          {code.remote && (
+            <div className="code-remote" role="group" aria-label="Remote folder">
+              <span className="code-remote-label" title={`${code.remote}: commands, tests and the terminal run there, and each saved file is written there`}>On {code.remote}</span>
+              <Button kind="quiet" disabled={code.pulling} title="Copy the remote folder here again, over what is here" onClick={() => void code.pullRemote()}>{code.pulling ? 'Pulling…' : 'Pull'}</Button>
+            </div>
+          )}
           <ul role="tree" aria-label={`Files in ${code.project}`}>
             {shown.map((e) => {
               const name = e.path.split('/').pop() ?? e.path;
@@ -1788,5 +1800,38 @@ function ToolsPanel({ project, openPath, onChanged }: { project: string | null; 
         </>
       )}
     </section>
+  );
+}
+
+/** Opens a folder on another machine as a project: SSH (the system's own ssh, keys only) or WSL on Windows. */
+function RemoteForm({ code, onDone }: { code: CodeState; onDone: () => void }) {
+  const [kind, setKind] = useState<'ssh' | 'wsl'>('ssh');
+  const [target, setTarget] = useState('');
+  const [path, setPath] = useState('');
+  const [name, setName] = useState('');
+  const [busy, setBusy] = useState(false);
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (busy || !path.trim()) return;
+    setBusy(true);
+    const fallback = path.trim().replace(/\/+$/, '').split('/').pop() || 'Remote';
+    const made = await code.openRemote(name.trim() || fallback, kind, target.trim(), path.trim());
+    setBusy(false);
+    if (made) onDone();
+  };
+  return (
+    <form className="code-remote-form" aria-label="Open remote folder" onSubmit={(e) => void submit(e)} onKeyDown={(e) => { if (e.key === 'Escape') onDone(); }}>
+      <div className="code-remote-kinds" role="radiogroup" aria-label="Connection">
+        {(['ssh', 'wsl'] as const).map((k) => <button key={k} type="button" role="radio" aria-checked={kind === k} className="btn quiet" data-on={kind === k || undefined} onClick={() => setKind(k)}>{k === 'ssh' ? 'SSH' : 'WSL'}</button>)}
+      </div>
+      <input autoFocus aria-label={kind === 'ssh' ? 'Host' : 'Distribution'} placeholder={kind === 'ssh' ? 'dev@example.com' : 'Ubuntu (empty for the default)'} value={target} maxLength={200} onChange={(e) => setTarget(e.target.value)} />
+      <input aria-label="Folder on the remote" placeholder="/home/me/app" value={path} maxLength={500} onChange={(e) => setPath(e.target.value)} />
+      <input aria-label="Project name" placeholder="Name here (the folder's own)" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} />
+      <p className="code-remote-note">{kind === 'ssh' ? 'Uses your own ssh and its keys; no passwords are asked or kept.' : 'Runs in WSL on this computer.'}</p>
+      <div className="code-remote-actions">
+        <button type="button" className="btn" onClick={onDone}>Cancel</button>
+        <button type="submit" className="btn primary" disabled={busy || !path.trim() || (kind === 'ssh' && !target.trim())}>{busy ? 'Copying…' : 'Open'}</button>
+      </div>
+    </form>
   );
 }

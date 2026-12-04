@@ -162,6 +162,11 @@ pub fn narrowing(extra: &str) -> Result<String, String> {
 
 /// A command line run by the system's shell in `dir`, with its output piped and no window.
 pub fn shell_command(dir: &Path, command: &str) -> Command {
+    // A remote project's commands run on its remote, in the same folder (see code_remote.rs).
+    if let Some(mut cmd) = crate::code_remote::wrap(dir, command) {
+        cmd.current_dir(dir).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+        return cmd;
+    }
     let mut cmd = if cfg!(windows) {
         let mut c = Command::new("cmd");
         // cmd reads its command line itself, not as C-style arguments: passed as typed, in /S /C "...", so quotes

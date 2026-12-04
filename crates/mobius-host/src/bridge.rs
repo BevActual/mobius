@@ -4208,7 +4208,13 @@ impl Bridge {
         let result = match method {
             "projects" => code.projects(),
             "createProject" => text(0).ok_or_else(|| "a name is needed".to_owned()).and_then(|n| code.create_project(n)),
-            "tree" => text(0).ok_or_else(need).and_then(|p| code.tree(p)),
+            // A remote project's note of where it lives (code_remote.rs) is Mobius's, not one of its files.
+            "tree" => text(0).ok_or_else(need).and_then(|p| code.tree(p)).map(|mut t| {
+                if let Some(list) = t["entries"].as_array_mut() {
+                    list.retain(|e| e["path"].as_str() != Some(crate::code_remote::MARKER));
+                }
+                t
+            }),
             "read" => match (text(0), text(1)) {
                 (Some(p), Some(f)) => code.read(p, f),
                 _ => Err(need()),
@@ -4217,6 +4223,30 @@ impl Bridge {
                 (Some(p), Some(f), Some(t), base @ (Value::Null | Value::Number(_))) => code.save(p, f, t, base.as_u64()),
                 _ => Err("that cannot be saved".to_owned()),
             },
+            // Remote folders (see code_remote.rs): one copied here as a project, copied again on Pull, and where it is.
+            "remoteOpen" => match (text(0), text(1), text(2), text(3)) {
+                (Some(name), Some(kind), Some(target), Some(path)) => crate::code_remote::remote_of(kind, target, path).and_then(|r| {
+                    let name = name.trim();
+                    if !mobius_workspace::code::project_ok(name) {
+                        return Err("a project name is one folder name".to_owned());
+                    }
+                    let dir = code.root().join(name);
+                    if dir.exists() {
+                        return Err(format!("there is a project called {name} already"));
+                    }
+                    crate::code_remote::pull(&r, &dir).map_err(|e| { let _ = std::fs::remove_dir_all(&dir); e })?;
+                    Ok(json!({ "ok": true, "name": name, "remote": r.label() }))
+                }),
+                _ => Err("a name, a kind, a host and a folder are needed".to_owned()),
+            },
+            "remotePull" => text(0).ok_or_else(need).and_then(|p| code.project_dir(p)).and_then(|dir| match crate::code_remote::find(&dir) {
+                Some((r, root, _)) => crate::code_remote::pull(&r, &root).map(|()| json!({ "ok": true, "project": text(0) })),
+                None => Err("this project is not a remote folder".to_owned()),
+            }),
+            "remoteInfo" => text(0).ok_or_else(need).and_then(|p| code.project_dir(p)).map(|dir| match crate::code_remote::find(&dir) {
+                Some((r, _, _)) => json!({ "remote": r.to_json(), "label": r.label() }),
+                None => json!({ "remote": null }),
+            }),
             "createFile" => match (text(0), text(1)) {
                 (Some(p), Some(f)) => code.create_file(p, f),
                 _ => Err(need()),
@@ -4453,9 +4483,20 @@ impl Bridge {
             },
             _ => return json!({ "ok": false, "message": "unknown" }),
         };
+        // A remote project's files go to its remote as they are saved, made or removed here.
+        let result = match (method, &result, text(0), text(1)) {
+            ("save" | "createFile" | "removeFile", Ok(_), Some(p), Some(f)) => match code.project_dir(p).ok().and_then(|dir| crate::code_remote::find(&dir).map(|(r, root, _)| (r, root))) {
+                Some((r, root)) => {
+                    let sent = if method == "removeFile" { crate::code_remote::remove(&r, f) } else { crate::code_remote::push(&r, &root, f) };
+                    sent.map_err(|e| format!("Saved on this computer, but not on {}: {e}", r.label())).and(result)
+                }
+                None => result,
+            },
+            _ => result,
+        };
         match result {
             Ok(value) => {
-                if matches!(method, "createProject" | "save" | "createFile" | "removeFile" | "commit" | "push") {
+                if matches!(method, "createProject" | "save" | "createFile" | "removeFile" | "commit" | "push" | "remoteOpen" | "remotePull") {
                     (self.emit)("mobius:code-changed", json!({ "project": value.get("project").or_else(|| value.get("name")), "path": value.get("path"), "by": "person" }));
                 }
                 value

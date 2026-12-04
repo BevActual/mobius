@@ -1377,11 +1377,17 @@ export interface MobiusBridge {
     search?(project: string, query: CodeSearchQuery): Promise<CodeSearchResult | NotesFailure>;
     /** Replaces every match in `files` (all the project's when not given): how many, and the files changed. */
     replace?(project: string, query: CodeSearchQuery, replacement: string, files?: string[]): Promise<{ ok: true; count: number; files: string[] } | NotesFailure>;
-    /** Debugging the project's program (Python, Rust, C, C++), with breakpoints as `{ path: [line from 1, …] }`. */
     /** Runs a notebook cell's code in the notebook's own Python kernel: what it printed, its last value, figures (PNG, base64), an error. */
     notebookRun?(project: string, path: string, code: string): Promise<CodeCellResult | (NotesFailure & { stopped?: true })>;
     /** Stops the notebook's kernel (and a cell running); the next run starts a new one. */
     notebookStop?(project: string, path: string): Promise<unknown>;
+    /** Opens a folder on another machine (over SSH, or in WSL) as a project: copied here, its commands run there, saves written back. */
+    remoteOpen?(name: string, kind: 'ssh' | 'wsl', target: string, path: string): Promise<{ ok: true; name: string; remote: string } | NotesFailure>;
+    /** Copies a remote project's folder here again, over what is here. */
+    remotePull?(project: string): Promise<{ ok: true } | NotesFailure>;
+    /** Where a remote project lives (`remote` null for a project on this computer). */
+    remoteInfo?(project: string): Promise<{ remote: { kind: string; target: string; path: string } | null; label?: string } | NotesFailure>;
+    /** Debugging the project's program (Python, Rust, C, C++), with breakpoints as `{ path: [line from 1, …] }`. */
     debugStart?(project: string, path: string, breakpoints: Record<string, number[]>): Promise<{ ok: true; adapter: string } | (NotesFailure & { missing?: boolean })>;
     debugBreakpoints?(project: string, path: string, lines: number[]): Promise<{ ok: true } | NotesFailure>;
     debugStep?(project: string, step: CodeDebugStep): Promise<{ ok: true } | NotesFailure>;
