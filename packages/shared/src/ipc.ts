@@ -364,6 +364,8 @@ export interface CodePlace { path: string; line: number; character: number }
 /** What the Code editor asks its language server about a place. */
 /** A suggestion as you type, or why there is none: no model running here, or one that cannot fill in code. */
 export type CodeSuggestion = { ok: true; text: string } | { ok: false; reason: 'no-model' | 'no-fill' | 'failed'; message: string };
+/** A file's blame: each line's commit (short id, "" for a line not committed yet) and each commit's author, time (seconds) and subject. */
+export type CodeBlame = { ok: true; lines: string[]; commits: Record<string, { author: string; when: number; subject: string }> };
 export type CodeAsk = 'complete' | 'hover' | 'signature' | 'highlights' | 'definition' | 'typeDefinition' | 'implementation' | 'references' | 'callers' | 'symbols' | 'actions' | 'rename' | 'format';
 /** A symbol found in the project (Go to symbol in project): its name, kind, what it is inside, and its place. */
 export type CodeSymbol = CodePlace & { name: string; kind: string; container: string };
@@ -1360,7 +1362,10 @@ export interface MobiusBridge {
     /** Switches to a branch, or starts one from here (`create`); what is not committed comes along, as with git switch. */
     switchBranch?(project: string, name: string, create?: boolean): Promise<{ ok: true; branch: string } | NotesFailure>;
     /** The branch's latest commits, newest first. */
-    history?(project: string): Promise<{ repo: false } | { repo: true; commits: CodeCommit[] } | NotesFailure>;
+    /** The branch's commits, newest first; with `path`, only those that changed that file (followed across renames). */
+    history?(project: string, path?: string): Promise<{ repo: false } | { repo: true; commits: CodeCommit[] } | NotesFailure>;
+    /** Who last changed each line of a file as typed now: each line's commit id ("" when not committed yet), and each commit. */
+    blame?(project: string, path: string, text: string): Promise<CodeBlame | NotesFailure>;
     showCommit?(project: string, id: string): Promise<{ id: string; message: string; files: { path: string; added: number | null; removed: number | null }[] } | NotesFailure>;
     /** Puts a file back as the last commit has it (a new file is removed). */
     discard?(project: string, path: string): Promise<{ ok: true; path: string } | NotesFailure>;

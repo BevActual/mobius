@@ -51,7 +51,8 @@ test.afterEach(async ({}, info) => {
 const shell = () => mobius!.shell;
 const files = (): Locator => shell().getByRole('tree', { name: 'Files in offsite-planner' });
 const tests = (): Locator => shell().getByRole('region', { name: 'Tests' });
-const budget = () => fs.readFileSync(path.join(project, 'src', 'budget.js'), 'utf8');
+// Git puts a file back by writing it anew, so for a moment it may not be there: read as null, and polled again.
+const budget = () => { try { return fs.readFileSync(path.join(project, 'src', 'budget.js'), 'utf8'); } catch { return null; } };
 
 async function start(replies: ModelReply[] = [], env: Record<string, string> = {}): Promise<void> {
   model = await startModel(replies);
@@ -1525,4 +1526,47 @@ test('Ctrl+Shift+B runs one of the project\'s tasks in the Console, and places i
   await expect(running).toContainText('npm run dev');
   await running.getByRole('button', { name: 'Stop npm run dev' }).click();
   await expect(running.getByRole('button', { name: 'Stop npm run dev' })).toHaveCount(0, { timeout: 15_000 });
+});
+
+test('inline blame shows who last changed the cursor\'s line, and a click opens the file\'s history at that commit', async () => {
+  const git = (...args: string[]) => execFileSync('git', args, { cwd: project, encoding: 'utf8' }).trim();
+  git('init', '-q', '-b', 'main');
+  git('config', 'user.email', 'test@example.com');
+  git('config', 'user.name', 'Test');
+  git('add', '-A');
+  git('commit', '-q', '-m', 'Start');
+  fs.writeFileSync(path.join(project, 'src', 'budget.js'), BUDGET.replace('Math.round(total * 100)', 'Math.round(total * 100) // in cents'));
+  git('commit', '-q', '-am', 'Say the unit');
+  fs.writeFileSync(path.join(project, 'tests', 'other.txt'), 'x\n');
+  git('add', '-A');
+  git('commit', '-q', '-m', 'Another file');
+  await start();
+  const editor = shell().getByRole('textbox', { name: 'Contents of src/budget.js' });
+  await expect(editor).toContainText('// in cents');
+  await editor.focus();
+  await shell().keyboard.press('Control+Home');
+  await shell().keyboard.press('ArrowDown');
+  await shell().keyboard.press('ArrowDown');
+  const blame = shell().locator('.ed-blame');
+  await expect(blame).toHaveText(/^Test, .* · Say the unit$/);
+  await shell().keyboard.press('ArrowUp');
+  await expect(blame).toHaveText(/^Test, .* · Start$/);
+  // A line changed since the last commit says so, once typing rests.
+  await shell().keyboard.press('End');
+  await shell().keyboard.type(' ');
+  await expect(blame).toHaveText('Not committed yet');
+  await shell().keyboard.press('Control+z');
+  await shell().keyboard.press('ArrowDown');
+  await expect(blame).toHaveText(/Say the unit$/);
+  // A click opens History on this file, with that commit open; Branch shows them all again.
+  await blame.click();
+  const history = shell().getByRole('region', { name: 'History' });
+  const commits = history.getByRole('list', { name: 'Commits that changed src/budget.js' });
+  await expect(commits.getByRole('button', { name: /Say the unit|Start/ })).toHaveCount(2);
+  await expect(history.getByRole('list', { name: /^Files in / })).toContainText('src/budget.js');
+  await history.getByRole('button', { name: 'Branch' }).click();
+  await expect(history.getByRole('list', { name: 'Commits' }).getByRole('button', { name: /Another file/ })).toBeVisible();
+  // The status line turns it off.
+  await shell().locator('footer.code-status').getByRole('button', { name: 'Blame' }).click();
+  await expect(blame).toHaveCount(0);
 });

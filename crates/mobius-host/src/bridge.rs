@@ -4257,7 +4257,12 @@ impl Bridge {
                 }),
                 _ => Err("a project and a branch are needed".to_owned()),
             },
-            "history" => text(0).ok_or_else(need).and_then(|p| code.project_dir(p)).map(|dir| crate::code_git::history(&dir, 100)),
+            "history" => text(0).ok_or_else(need).and_then(|p| code.project_dir(p)).map(|dir| crate::code_git::history(&dir, 100, text(1))),
+            // Who last changed each line of a file, as it is typed now.
+            "blame" => match (text(0), text(1), text(2)) {
+                (Some(p), Some(f), Some(t)) => code.project_dir(p).and_then(|dir| crate::code_git::blame(&dir, f, t)),
+                _ => Err(need()),
+            },
             "showCommit" => match (text(0), text(1)) {
                 (Some(p), Some(id)) => code.project_dir(p).and_then(|dir| crate::code_git::show(&dir, id)),
                 _ => Err(need()),

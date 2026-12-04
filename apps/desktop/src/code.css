@@ -547,3 +547,11 @@ code.code-tool-missing { font-family: var(--font-mono); }
 /* A place in a command's output (src/a.ts:3:5): a link to that line. */
 .code-page .code-out-link, .code-panel .code-out-link { display: inline; padding: 0; border: 0; background: none; color: var(--accent, var(--ink)); font: inherit; text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 45%, transparent); text-underline-offset: 2px; cursor: pointer; }
 .code-page .code-out-link:hover, .code-panel .code-out-link:hover { text-decoration-color: currentColor; }
+
+/* Inline blame: who last changed the cursor's line, quiet at its end. */
+.code-page .ed-blame { position: absolute; z-index: 1; height: var(--code-line); padding: 0; border: 0; background: none; color: color-mix(in srgb, var(--muted) 80%, transparent); font: var(--fs-sm)/var(--code-line) var(--font); white-space: pre; cursor: pointer; max-width: 60ch; overflow: hidden; text-overflow: ellipsis; }
+.code-page .ed-blame:hover { color: var(--ink); }
+/* History: the branch's commits, or one file's. */
+.code-history-modes { display: flex; gap: var(--sp-1); padding: var(--sp-1) var(--sp-2); border-bottom: var(--hairline-w) solid var(--line); }
+.code-history-modes .btn[aria-pressed="true"] { background: var(--sel); border-color: transparent; }
+.code-history-modes .btn { height: 24px; }

@@ -842,6 +842,9 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
   const [quick, setQuick] = useState(false);
   // Run a task (Ctrl+Shift+B, or the Code menu): the picker, and the Console shown for what it runs.
   const [tasks, setTasks] = useState(false);
+  // File history (the editor's menu, a click on a line's blame): the History panel, on the open file.
+  const [historyAsk, setHistoryAsk] = useState<{ n: number; path: string; commit?: string } | null>(null);
+  const fileHistory = (path: string, commit?: string) => setHistoryAsk((was) => ({ n: (was?.n ?? 0) + 1, path, ...(commit ? { commit } : {}) }));
   const [showConsole, setShowConsole] = useState(0);
   useEffect(() => {
     const open = () => { if (code.project) setTasks(true); };
@@ -1047,7 +1050,7 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
   const bottomPanels: PanelSpec[] = [
     { id: 'tests', name: 'Tests', dock: 'bottom', group: 'run', shown: true, reveal: showTests, render: () => <TestsPanel code={code} onGo={(p) => void lsp.goTo(p)} /> },
     { id: 'console', name: 'Console', dock: 'bottom', group: 'run', shown: false, reveal: assistantRuns + showConsole, render: () => <ConsolePanel code={code} onGo={(p) => void lsp.goTo(p)} onTasks={() => setTasks(true)} /> },
-    ...(code.git.repo ? [{ id: 'history', name: 'History', dock: 'bottom' as const, group: 'run', shown: false, render: () => <HistoryPanel code={code} /> }] : []),
+    ...(code.git.repo ? [{ id: 'history', name: 'History', dock: 'bottom' as const, group: 'run', shown: false, reveal: historyAsk?.n ?? 0, render: () => <HistoryPanel code={code} ask={historyAsk} /> }] : []),
     ...(debug.available ? [{ id: 'debug-console', name: 'Debug console', dock: 'bottom' as const, group: 'run', shown: false, reveal: showDebugConsole, render: () => <DebugConsole debug={debug} /> }] : []),
     { id: 'problems', name: 'Problems', dock: 'bottom', group: 'run', shown: false, reveal: showProblems, render: () => <ProblemsPanel lsp={lsp} {...(onAsk && !busy ? { onFix: fixFor } : {})} /> },
     ...terminalPanels,
@@ -1116,7 +1119,7 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
             ) : compare && base !== undefined ? (
               <Compare before={base} after={code.draft} lang={lang} onPutBack={(t) => void code.save(t)} onEdit={() => setCompare(false)} />
             ) : (
-              <CodeText code={code} lang={lang} bar={bar} setBar={setBar} jump={jump} lsp={lsp} canEdit={!!onAsk && !!code.project} onShowProblems={() => setShowProblems((n) => n + 1)} onShowTools={() => setShowTools((n) => n + 1)} runner={runnerFor(code)} debug={debugFor(code.open.path)} {...(fixIn(code) ? { onFix: fixIn(code)! } : {})} {...(base !== undefined ? { base } : {})} />
+              <CodeText code={code} lang={lang} bar={bar} setBar={setBar} jump={jump} lsp={lsp} canEdit={!!onAsk && !!code.project} {...(code.git.repo && code.open ? { onHistory: (commit?: string) => fileHistory(code.open!.path, commit) } : {})} onShowProblems={() => setShowProblems((n) => n + 1)} onShowTools={() => setShowTools((n) => n + 1)} runner={runnerFor(code)} debug={debugFor(code.open.path)} {...(fixIn(code) ? { onFix: fixIn(code)! } : {})} {...(base !== undefined ? { base } : {})} />
             )}
           </>
         ) : (
@@ -1349,28 +1352,40 @@ function SearchPanel({ code, onGo, focus }: { code: CodeState; onGo: (path: stri
 }
 
 /** History (bottom dock, beside Tests): the branch's commits, newest first; one opens to its message and files. */
-function HistoryPanel({ code }: { code: CodeState }) {
+function HistoryPanel({ code, ask }: { code: CodeState; /** From the editor (File history, a click on a line's blame): the open file's history, with a commit opened. */ ask?: { n: number; path: string; commit?: string } | null }) {
   const [commits, setCommits] = useState<CodeCommit[] | null>(null);
   const [open, setOpen] = useState<{ id: string; message: string; files: { path: string; added: number | null; removed: number | null }[] } | null>(null);
+  // The branch's commits, or only those that changed one file.
+  const [file, setFile] = useState<string | null>(ask?.path ?? null);
+  useEffect(() => { if (ask) { setFile(ask.path); if (ask.commit) void show(ask.commit, true); } }, [ask?.n]); // eslint-disable-line react-hooks/exhaustive-deps
+  const openPath = code.open?.path ?? null;
   const key = code.git.repo ? `${code.git.branch}\u0001${code.git.ahead ?? ''}\u0001${code.git.changes.length}` : '';
   useEffect(() => {
     const project = code.project;
     if (!project || !window.mobius.code?.history) return undefined;
     let on = true;
-    void window.mobius.code.history(project).catch(() => null).then((got) => { if (on) setCommits(got && 'repo' in got && got.repo ? got.commits : []); });
+    setCommits(null);
+    void window.mobius.code.history(project, file ?? undefined).catch(() => null).then((got) => { if (on) setCommits(got && 'repo' in got && got.repo ? got.commits : []); });
     return () => { on = false; };
-  }, [code.project, key]);
-  const show = async (id: string) => {
-    if (open?.id === id) { setOpen(null); return; }
+  }, [code.project, key, file]);
+  const show = async (id: string, keepOpen = false) => {
+    if (open?.id === id && !keepOpen) { setOpen(null); return; }
     const got = code.project ? await window.mobius.code?.showCommit?.(code.project, id).catch(() => null) : null;
     if (got && !isNotesFailure(got)) setOpen(got);
   };
-  if (commits === null) return <p className="code-panel code-problems-empty">Reading the history…</p>;
-  if (commits.length === 0) return <p className="code-panel code-problems-empty">No commits on this branch yet. Commit from Changes, in the Explorer.</p>;
+  const modes = (
+    <div className="code-history-modes" role="group" aria-label="Whose history">
+      <button type="button" className="btn" aria-pressed={file === null} onClick={() => setFile(null)}>Branch</button>
+      <button type="button" className="btn" aria-pressed={file !== null} disabled={!openPath && file === null} title={file ?? openPath ?? undefined} onClick={() => setFile(openPath ?? file)}>{file ? (file.split('/').pop() ?? file) : 'This file'}</button>
+    </div>
+  );
+  if (commits === null) return <div className="code-panel code-history">{modes}<p className="code-problems-empty">Reading the history…</p></div>;
+  if (commits.length === 0) return <div className="code-panel code-history">{modes}<p className="code-problems-empty">{file ? `No commits have changed ${file} yet.` : 'No commits on this branch yet. Commit from Changes, in the Explorer.'}</p></div>;
   const now = Date.now();
   return (
     <div className="code-panel code-history">
-      <ul aria-label="Commits">
+      {modes}
+      <ul aria-label={file ? `Commits that changed ${file}` : 'Commits'}>
         {commits.map((c) => (
           <li key={c.id}>
             <button type="button" className="code-commit" aria-expanded={open?.id === c.id} onClick={() => void show(c.id)}>
