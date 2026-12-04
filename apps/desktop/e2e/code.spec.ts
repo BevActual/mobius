@@ -1075,7 +1075,7 @@ test('a task starts its branch; branches switch from Changes, History shows the 
   fs.writeFileSync(path.join(project, 'src', 'budget.js'), BUDGET.replace(OLD_LINE, NEW_LINE));
   git('commit', '-q', '-am', 'Split cents exactly');
   await shell().getByRole('menubar', { name: 'Menus' }).getByRole('menuitem', { name: 'View', exact: true }).click();
-  await shell().getByRole('menuitemcheckbox', { name: 'History' }).click();
+  await shell().getByRole('menuitemcheckbox', { name: 'History', exact: true }).click();
   const history = shell().getByRole('region', { name: 'History' });
   const commits = history.getByRole('list', { name: 'Commits' });
   await expect(commits.locator(':scope > li')).toHaveCount(2);
@@ -1671,6 +1671,8 @@ test('inlay hints show types and parameter names in the line, and clicks and the
   await expect(shell().locator('footer.code-status').getByRole('button', { name: 'Format on save' })).toBeVisible({ timeout: 15_000 });
   const hints = shell().locator('.ed-hint');
   await expect(hints).toHaveText([': number', ': number']);
+  // Semantic colours: the server says each `people` is a parameter, so it takes the parameter colour.
+  await expect(shell().locator('.ed .tok-param')).toHaveText(['people', 'people', 'people']);
   // A click just inside the M of `Math` (three cells past the hint after `cents`) puts the caret before it.
   const hint = (await hints.first().boundingBox())!;
   const cell = hint.width / ': number'.length;
@@ -1687,6 +1689,9 @@ test('inlay hints show types and parameter names in the line, and clicks and the
   await shell().mouse.click(box.x + 120, box.y + 10, { button: 'right' });
   await shell().getByRole('menu', { name: 'Editor' }).getByRole('menuitemcheckbox', { name: 'Inlay hints' }).click();
   await expect(hints).toHaveCount(0);
+  await shell().mouse.click(box.x + 120, box.y + 10, { button: 'right' });
+  await shell().getByRole('menu', { name: 'Editor' }).getByRole('menuitemcheckbox', { name: 'Semantic colours' }).click();
+  await expect(shell().locator('.ed .tok-param')).toHaveCount(0);
 });
 
 test('Run with coverage marks the lines the tests ran in the margin, with the share in Tests', async () => {
@@ -1861,4 +1866,91 @@ test('Checkpoints: Mobius’s turns that changed the project are listed, and goi
   await expect.poll(budget).toBe(BUDGET.replace(OLD_LINE, NEW_LINE));
   // Read again until it is there: Undo writes the files in turn.
   await expect.poll(() => { try { return fs.readFileSync(path.join(project, 'src', 'extra.js'), 'utf8'); } catch { return null; } }).toBe('export const extra = 1\n');
+});
+
+test('Local history: each save of a file is kept, what one differs by shows, and Restore puts it back in the editor', async () => {
+  await start();
+  const editor = shell().getByRole('textbox', { name: 'Contents of src/budget.js' });
+  await editor.focus();
+  await shell().keyboard.press('Control+End');
+  await shell().keyboard.type('export const people = 7\n');
+  await shell().keyboard.press('Control+s');
+  await expect.poll(budget).toBe(`${BUDGET}export const people = 7\n`);
+  // The editor has taken the save in (Save is greyed) before more is typed.
+  await expect(shell().getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
+  await shell().keyboard.type('export const total = 5420\n');
+  await shell().keyboard.press('Control+s');
+  await expect.poll(budget).toContain('total = 5420');
+  await shell().getByRole('menubar', { name: 'Menus' }).getByRole('menuitem', { name: 'View', exact: true }).click();
+  await shell().getByRole('menuitemcheckbox', { name: 'Local history' }).click();
+  const saved = shell().getByRole('list', { name: 'Saved versions' });
+  // The file as it was before its first save here, and each save.
+  await expect(saved.getByRole('listitem')).toHaveCount(3);
+  const oldest = saved.getByRole('listitem').last();
+  await oldest.getByRole('button').first().click();
+  await expect(oldest.getByLabel('Differences from now')).toContainText('export const people = 7');
+  await oldest.getByRole('button', { name: 'Restore' }).click();
+  await expect(editor).toHaveValue(BUDGET);
+});
+
+test('.editorconfig sets indents and tidies saves, and a shortcut the person changes answers its new keys only', async () => {
+  fs.writeFileSync(path.join(project, '.editorconfig'), 'root = true\n\n[*.js]\nindent_style = space\nindent_size = 4\ntrim_trailing_whitespace = true\ninsert_final_newline = true\n');
+  await start();
+  const editor = shell().getByRole('textbox', { name: 'Contents of src/budget.js' });
+  await expect(shell().getByText('Spaces: 4')).toBeVisible();
+  await editor.focus();
+  await shell().keyboard.press('Control+End');
+  await shell().keyboard.type('function f() {');
+  await shell().keyboard.press('Enter');
+  await shell().keyboard.type('return 1   ');
+  await shell().keyboard.press('Control+s');
+  // Indented four, the trailing spaces trimmed and a newline at the end, as the project asks.
+  await expect.poll(budget).toBe(`${BUDGET}function f() {\n    return 1\n}\n`);
+
+  await shell().getByRole('menubar', { name: 'Menus' }).getByRole('menuitem', { name: 'View', exact: true }).click();
+  await shell().getByRole('menuitemcheckbox', { name: 'Keyboard shortcuts' }).click();
+  const keys = shell().getByRole('list', { name: 'Keyboard shortcuts' });
+  await keys.getByRole('button', { name: /^Delete the line: Ctrl\+Shift\+K/ }).click();
+  await shell().keyboard.press('Control+e');
+  await expect(keys.getByRole('button', { name: /^Delete the line: Ctrl\+E/ })).toBeVisible();
+  await editor.focus();
+  // The usual keys now do nothing; the new ones delete the line.
+  await shell().keyboard.press('Control+Shift+k');
+  await shell().waitForTimeout(300);
+  await expect(editor).toHaveValue(/return 1/);
+  await shell().keyboard.press('Control+e');
+  await expect(editor).not.toHaveValue(/return 1/);
+  await keys.getByRole('button', { name: 'Reset Delete the line' }).click();
+  await expect(keys.getByRole('button', { name: /^Delete the line: Ctrl\+Shift\+K/ })).toBeVisible();
+});
+
+test('Pull requests: an open one shows its changes, line comments and conversation; a reply and a comment are posted, and Check out switches branch', async () => {
+  const git = (...args: string[]) => execFileSync('git', args, { cwd: project, encoding: 'utf8' }).trim();
+  git('init', '-q', '-b', 'main');
+  git('config', 'user.email', 'test@example.com');
+  git('config', 'user.name', 'Test');
+  git('add', '-A');
+  git('commit', '-q', '-m', 'Start');
+  const posts = path.join(userData, 'gh-posts.jsonl');
+  await start([], { MOBIUS_GH: path.resolve(import.meta.dirname, 'fixtures', 'fake-gh.js'), FAKE_GH_POSTS: posts });
+  await shell().getByRole('menubar', { name: 'Menus' }).getByRole('menuitem', { name: 'View', exact: true }).click();
+  await shell().getByRole('menuitemcheckbox', { name: 'Pull requests' }).click();
+  await shell().getByRole('list', { name: 'Pull requests' }).getByRole('button', { name: /Split cents exactly/ }).click();
+  const pr = shell().getByRole('region', { name: 'Pull request 7' });
+  await expect(pr.getByText('Shares now add back to the')).toBeVisible();
+  const changes = pr.getByRole('region', { name: 'Changes to src/budget.js' });
+  await expect(changes.locator('.code-line[data-kind="add"]')).toContainText('Math.floor(cents / people)');
+  const thread = changes.getByRole('group', { name: 'Comments on line 4' });
+  await expect(thread).toContainText('Why floor here?');
+  await thread.getByRole('textbox', { name: 'Reply' }).fill('So the shares never add up past the total.');
+  await thread.getByRole('button', { name: 'Reply' }).click();
+  await expect(thread).toContainText('So the shares never add up past the total.');
+  await pr.getByRole('textbox', { name: 'Comment' }).fill('Ready for another look.');
+  await pr.getByRole('button', { name: 'Comment', exact: true }).click();
+  await expect(pr.getByRole('list', { name: 'Conversation' })).toContainText('Ready for another look.');
+  const sent = fs.readFileSync(posts, 'utf8').trim().split('\n').map((l) => JSON.parse(l) as { path: string; body: string });
+  expect(sent.map((p) => p.path)).toEqual(['repos/{owner}/{repo}/pulls/7/comments/11/replies', 'repos/{owner}/{repo}/issues/7/comments']);
+  await pr.getByRole('button', { name: 'Check out' }).click();
+  await expect(pr.getByRole('status')).toHaveText('Switched to fix/cents.');
+  expect(git('branch', '--show-current')).toBe('fix/cents');
 });

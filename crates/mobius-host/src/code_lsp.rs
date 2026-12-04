@@ -171,6 +171,8 @@ struct Server {
     problems: Arc<Mutex<HashMap<String, Value>>>,
     /// The same problems as the server sent them, given back to it when asking for a line's quick fixes.
     diagnostics: Arc<Mutex<HashMap<String, Vec<Value>>>>,
+    /// The names of its semantic token types and modifiers (`semanticTokensProvider.legend`), when it gives them.
+    legend: Mutex<Option<(Vec<String>, Vec<String>)>>,
 }
 
 impl Server {
@@ -231,6 +233,7 @@ impl Server {
             versions: Mutex::default(),
             problems: Arc::default(),
             diagnostics: Arc::default(),
+            legend: Mutex::default(),
         };
         server.listen(output, project, emit);
         let root = file_uri(dir);
@@ -271,17 +274,30 @@ impl Server {
                     "rename": { "prepareSupport": false },
                     "formatting": {},
                     "inlayHint": {},
+                    "semanticTokens": {
+                        "requests": { "full": true },
+                        "tokenTypes": ["namespace", "type", "class", "enum", "interface", "struct", "typeParameter", "parameter", "variable", "property", "enumMember", "event", "function", "method", "macro", "keyword", "modifier", "comment", "string", "number", "regexp", "operator", "decorator"],
+                        "tokenModifiers": ["declaration", "definition", "readonly", "static", "deprecated", "abstract", "async", "modification", "documentation", "defaultLibrary"],
+                        "formats": ["relative"],
+                        "multilineTokenSupport": false,
+                        "overlappingTokenSupport": false,
+                    },
                     "publishDiagnostics": { "relatedInformation": false },
                 },
             },
         });
-        server.ask_for("initialize", init, START_TIMEOUT).map_err(|message| {
+        let started = server.ask_for("initialize", init, START_TIMEOUT).map_err(|message| {
             server.stop();
             // A server that ended has said all it will once its error output closes; waited for a moment, not longer.
             let _ = heard_all.recv_timeout(Duration::from_millis(500));
             let stderr = said.lock().map(|s| s.trim().lines().rev().take(6).collect::<Vec<_>>().into_iter().rev().collect::<Vec<_>>().join("\n")).unwrap_or_default();
             StartError::Failed(program, if stderr.is_empty() || message.contains("TypeScript") { message } else { format!("{message}: {stderr}") })
         })?;
+        let legend = &started["capabilities"]["semanticTokensProvider"]["legend"];
+        let names = |v: &Value| v.as_array().map(|a| a.iter().map(|x| x.as_str().unwrap_or("").to_owned()).collect::<Vec<_>>());
+        if let (Some(types), Some(mods)) = (names(&legend["tokenTypes"]), names(&legend["tokenModifiers"])) {
+            *server.legend.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some((types, mods));
+        }
         server.tell("initialized", json!({}));
         Ok(server)
     }
@@ -634,6 +650,27 @@ fn places_of(dir: &Path, result: &Value) -> Value {
 
 /// Inlay hints as `{ line, character, label, kind }` (kind 1 a type, 2 a parameter), a label made of parts joined, and
 /// the hint's padding as spaces in its label.
+/// Semantic tokens as the server packs them (five numbers each, line and start relative to the one before) as
+/// `[line, start, length, type, [modifiers]]`, at most 50,000.
+fn semantic_of(result: &Value, legend: &(Vec<String>, Vec<String>)) -> Value {
+    let data: Vec<u64> = result["data"].as_array().map(|a| a.iter().filter_map(Value::as_u64).collect()).unwrap_or_default();
+    let (mut line, mut start) = (0u64, 0u64);
+    let mut out = Vec::new();
+    for chunk in data.chunks_exact(5).take(50_000) {
+        let [dl, ds, len, kind, mods] = [chunk[0], chunk[1], chunk[2], chunk[3], chunk[4]];
+        if dl > 0 {
+            line += dl;
+            start = ds;
+        } else {
+            start += ds;
+        }
+        let Some(name) = usize::try_from(kind).ok().and_then(|k| legend.0.get(k)) else { continue };
+        let modifiers: Vec<&str> = legend.1.iter().enumerate().filter(|(i, _)| *i < 64 && mods & (1 << i) != 0).map(|(_, m)| m.as_str()).collect();
+        out.push(json!([line, start, len, name, modifiers]));
+    }
+    Value::Array(out)
+}
+
 fn hints_of(result: &Value) -> Value {
     let mut out = vec![];
     for h in result.as_array().into_iter().flatten() {
@@ -1012,6 +1049,14 @@ impl Languages {
                 let params = json!({ "textDocument": document, "range": { "start": { "line": line, "character": 0 }, "end": { "line": end + 1, "character": 0 } } });
                 server.ask_for("textDocument/inlayHint", params, ASK_TIMEOUT).map(|r| json!({ "hints": hints_of(&r) }))
             }
+            // Colours by meaning (`textDocument/semanticTokens/full`): each token's line, start, length, type and modifiers.
+            "semanticTokens" => {
+                let legend = server.legend.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
+                match legend {
+                    None => Ok(json!({ "tokens": [] })),
+                    Some(legend) => server.ask_for("textDocument/semanticTokens/full", json!({ "textDocument": document }), ASK_TIMEOUT).map(|r| json!({ "tokens": semantic_of(&r, &legend) })),
+                }
+            }
             "rename" => {
                 let Some(name) = extra.map(str::trim).filter(|n| !n.is_empty()) else { return json!({ "ok": false, "message": "a new name is needed" }) };
                 let mut params = at;
@@ -1159,6 +1204,13 @@ mod tests {
         let plan = plan_of("cmd/main.go", &tools).unwrap();
         assert_eq!((plan.name.as_str(), plan.language_id.as_str(), plan.programs[0].0.as_str(), plan.programs[0].1.clone()), ("My Go", "golang", "my-gopls", vec!["--stdio".to_owned()]));
         assert!(plan_of("notes.txt", &tools).is_none());
+    }
+
+    #[test]
+    fn semantic_tokens_unpack_against_the_legend() {
+        let legend = (vec!["variable".to_owned(), "parameter".to_owned(), "function".to_owned()], vec!["declaration".to_owned(), "readonly".to_owned()]);
+        let got = semantic_of(&json!({ "data": [1, 4, 3, 2, 1, 0, 5, 2, 1, 0, 2, 2, 4, 0, 3, 0, 0, 1, 9, 0] }), &legend);
+        assert_eq!(got, json!([[1, 4, 3, "function", ["declaration"]], [1, 9, 2, "parameter", []], [3, 2, 4, "variable", ["declaration", "readonly"]]]));
     }
 
     #[test]

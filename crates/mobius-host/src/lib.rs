@@ -34,6 +34,8 @@ pub mod code_suggest;
 pub mod code_format;
 pub mod code_debug;
 pub mod code_notebook;
+pub mod code_github;
+pub mod code_history;
 pub mod code_remote;
 pub mod code_debug_node;
 pub mod code_extensions;

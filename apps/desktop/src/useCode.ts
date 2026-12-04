@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { parseEditorConfig, styleFor, tidyForSave, type EditorConfig } from './code-editorconfig';
 import { isNotesFailure, type CodeEntry, type CodeFile, type CodeGit, type CodeProcess, type CodeTestRun } from '@mobius/shared';
 import { parentsOf, testLineKind } from './code-view';
 
@@ -180,10 +181,31 @@ export function useCode(active = true) {
   }, [active, api]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** Saves what was typed, or `text` when given (a formatted copy of it, set as the draft at the same time). */
+  /** The project's `.editorconfig` files, read whenever its files are listed again. */
+  const [configs, setConfigs] = useState<EditorConfig[]>([]);
+  const configsRef = useRef(configs);
+  configsRef.current = configs;
+  const configKey = entries.filter((e) => !e.folder && (e.path === '.editorconfig' || e.path.endsWith('/.editorconfig'))).map((e) => e.path).join('\n');
+  useEffect(() => {
+    setConfigs([]);
+    if (!api || !project || !configKey) return undefined;
+    let gone = false;
+    void Promise.all(configKey.split('\n').map(async (p) => {
+      const got = await api.read(project, p).catch(() => null);
+      return got && !isNotesFailure(got) && got.text !== null ? parseEditorConfig(got.text, p.split('/').slice(0, -1).join('/')) : null;
+    })).then((list) => { if (!gone) setConfigs(list.filter((c): c is EditorConfig => c !== null)); });
+    return () => { gone = true; };
+  }, [api, project, configKey, open?.path === '.editorconfig' || open?.path.endsWith('/.editorconfig') ? open.modified : 0]); // eslint-disable-line react-hooks/exhaustive-deps
+  /** How the open file is indented and ends, from `.editorconfig` (two spaces when it says nothing). */
+  const style = useMemo(() => styleFor(configs, open?.path ?? ''), [configs, open?.path]);
+
   const save = useCallback(async (text?: string) => {
     const now = live.current;
     if (!api || !now.project || !now.open || now.open.text === null) return false;
-    const draft = text ?? now.draft;
+    // As the project's .editorconfig asks: trailing spaces trimmed, the last newline added or taken off.
+    const given = text ?? now.draft;
+    const draft = tidyForSave(given, styleFor(configsRef.current, now.open.path));
+    if (draft !== given) setDraft(draft);
     const done = await api.save(now.project, now.open.path, draft, now.open.modified);
     if (isNotesFailure(done)) {
       if (done.conflict) setClash(now.open.path);
@@ -411,7 +433,7 @@ export function useCode(active = true) {
   return {
     available: api !== undefined, projects, project, recent, entries, open, draft, setDraft, dirty, tabs, closeTab, unsaved, message, setMessage, clash: open && clash === open.path ? clash : null, settleClash, expanded, toggle, tests,
     git, commit, push, consoleRuns, runCommand, processes, startProcess, stopProcess, refresh, openProject, openFile, save, write, reload, createProject, createFile, removeFile, setTestCommand, runTests, stopTests,
-    openRemote, remote, pullRemote, pulling,
+    openRemote, remote, pullRemote, pulling, style,
   };
 }
 export type CodeState = ReturnType<typeof useCode>;

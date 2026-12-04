@@ -8,6 +8,9 @@
   --code-gutter: var(--faint);
   --tok-kw: color-mix(in srgb, var(--c-violet) 55%, var(--ink));
   --tok-type: color-mix(in srgb, var(--c-teal) 55%, var(--ink));
+  --tok-param: color-mix(in srgb, var(--c-coral) 38%, var(--ink));
+  --tok-prop: color-mix(in srgb, var(--ink) 78%, var(--muted));
+  --tok-const: color-mix(in srgb, var(--tok-num) 80%, var(--ink));
   --tok-fn: color-mix(in srgb, var(--c-blue) 55%, var(--ink));
   --tok-str: color-mix(in srgb, var(--c-coral) 60%, var(--ink));
   --tok-num: color-mix(in srgb, var(--c-amber) 60%, var(--ink));
@@ -30,6 +33,10 @@
 .code-page .tok-num { color: var(--tok-num); }
 .code-page .tok-com { color: var(--tok-com); font-style: italic; }
 .code-page .tok-b1 { color: var(--tok-b1); }
+/* Semantic colours (from the language server): parameters, properties and constants. */
+.code-page .tok-param { color: var(--tok-param); font-style: italic; }
+.code-page .tok-prop { color: var(--tok-prop); }
+.code-page .tok-const { color: var(--tok-const); }
 .code-page .tok-b2 { color: var(--tok-b2); }
 .code-page .tok-b3 { color: var(--tok-b3); }
 
@@ -651,3 +658,64 @@ code.code-tool-missing { font-family: var(--font-mono); }
 .code-cp-paths button { display: block; width: 100%; padding: 2px var(--sp-2); border: 0; border-radius: 4px; background: none; color: var(--ink); font: inherit; font-family: var(--font-mono); font-size: var(--fs-xs); text-align: left; cursor: pointer; }
 .code-cp-paths button:hover { background: var(--soft); }
 .code-cp-row .code-confirm { margin-top: var(--sp-2); }
+
+/* Local history: the open file's saved versions, and what one differs by from now. */
+.code-lh-pick { flex: 1; min-width: 0; padding: 0; border: 0; background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.code-lh-pick:hover { text-decoration: underline; text-underline-offset: 3px; }
+.code-lh-diff { margin: var(--sp-2) 0 0; max-height: 240px; overflow: auto; font-family: var(--font-mono); font-size: var(--fs-xs); background: var(--code-bg); border-radius: var(--radius-control); }
+
+
+/* Keyboard shortcuts: each editor command and its keys, changed by pressing new ones. */
+.code-keys { display: flex; flex-direction: column; min-height: 0; padding: var(--sp-2) 0; }
+.code-keys .side-search { margin: 0 var(--sp-2) var(--sp-2); }
+.code-keys-list { list-style: none; margin: 0; padding: 0; overflow: auto; }
+.code-keys-row { display: flex; align-items: center; gap: var(--sp-2); padding: 3px var(--sp-3); }
+.code-keys-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.code-keys-keys { padding: 2px var(--sp-2); border: 1px solid transparent; border-radius: var(--radius-control); background: none; color: var(--muted); font: inherit; cursor: pointer; white-space: nowrap; }
+.code-keys-keys:hover { border-color: var(--line); color: var(--ink); }
+.code-keys-keys[data-changed] { color: var(--ink); }
+.code-keys-keys kbd { font-family: var(--font-mono); font-size: var(--fs-xs); }
+.code-keys-take { width: 120px; height: var(--control-h); padding: 0 var(--sp-2); border: 1px solid var(--accent, var(--ink)); border-radius: var(--radius-control); background: var(--bg); font-family: var(--font-mono); font-size: var(--fs-xs); }
+
+/* Pull requests: the project's open ones, and one with its changes, line comments and conversation. */
+.code-pr { display: flex; flex-direction: column; min-height: 0; height: 100%; overflow: auto; }
+.code-pr-bar { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-1) var(--sp-3); background: var(--panel, var(--bg)); border-bottom: 1px solid var(--line); font-size: var(--fs-small, 12px); }
+.code-pr-list { list-style: none; margin: 0; padding: var(--sp-1) 0; }
+.code-pr-row { display: flex; flex-direction: column; gap: 2px; width: 100%; padding: var(--sp-2) var(--sp-3); border: 0; background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.code-pr-row:hover { background: var(--soft); }
+.code-pr-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.code-pr-tag { margin-left: var(--sp-2); padding: 0 6px; border: 1px solid var(--line); border-radius: 999px; font-size: var(--fs-xs); color: var(--muted); }
+.code-pr-meta { margin: 0; font-size: var(--fs-small, 12px); }
+.code-pr-note { margin: var(--sp-2) var(--sp-3) 0; font-size: var(--fs-small, 12px); }
+.code-pr-body { padding: var(--sp-2) var(--sp-3) var(--sp-4); }
+.code-pr-head { margin: var(--sp-1) 0 2px; font-size: var(--fs-md, 15px); font-weight: var(--fw-semibold); }
+.code-pr-desc, .code-pr-text { font-size: var(--fs-small, 13px); }
+.code-pr-desc { margin-top: var(--sp-2); }
+.code-pr-sub { margin: var(--sp-4) 0 var(--sp-2); font-size: var(--fs-xs); font-weight: var(--fw-semibold); color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.code-pr-add { color: var(--success); font-variant-numeric: tabular-nums; }
+.code-pr-del { color: var(--danger, #c33); font-variant-numeric: tabular-nums; }
+.code-pr-file { margin-bottom: var(--sp-3); border: 1px solid var(--line); border-radius: var(--radius-control); overflow: hidden; }
+.code-pr-file-head { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-1) var(--sp-2); background: var(--soft); font-size: var(--fs-small, 12px); }
+.code-pr-path { padding: 0; border: 0; background: none; color: var(--ink); font-family: var(--font-mono); font-size: var(--fs-xs); cursor: pointer; }
+.code-pr-path:hover { text-decoration: underline; }
+.code-pr-diff { font-family: var(--font-mono); font-size: var(--fs-xs); background: var(--code-bg); overflow-x: auto; }
+.code-pr-hunk { padding: 2px var(--sp-2); color: var(--muted); background: color-mix(in srgb, var(--ink) 5%, var(--code-bg)); }
+.code-pr-thread { margin: var(--sp-1) var(--sp-2) var(--sp-2) 64px; padding: var(--sp-2); border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--bg); font-family: var(--font-ui, inherit); font-size: var(--fs-small, 12px); white-space: normal; }
+.code-pr-comment + .code-pr-comment { margin-top: var(--sp-2); padding-top: var(--sp-2); border-top: 1px solid var(--line); }
+.code-pr-talk { list-style: none; margin: 0; padding: 0; }
+.code-pr-talk .code-pr-comment { padding: var(--sp-2) 0; }
+.code-pr-reply, .code-pr-write { display: flex; gap: var(--sp-2); margin-top: var(--sp-2); align-items: flex-end; }
+.code-pr-reply input, .code-pr-write textarea { flex: 1; min-width: 0; padding: var(--sp-1) var(--sp-2); border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--bg); color: var(--ink); font: inherit; }
+.code-pr-reply input { height: var(--control-h); }
+.code-pr-write textarea { resize: vertical; }
+
+/* Diff rows in panels (Pull requests, Local history), which sit outside the editor's page. */
+.code-pr-diff .code-line, .code-lh-diff .code-line { display: grid; grid-template-columns: 40px 16px 1fr; white-space: pre; font-family: var(--font-mono); }
+.code-lh-diff .code-line { grid-template-columns: 16px 1fr; }
+.code-pr-diff .code-n { color: var(--code-gutter); text-align: right; padding-right: var(--sp-2); user-select: none; }
+.code-pr-diff .code-sign, .code-lh-diff .code-sign { text-align: center; user-select: none; }
+.code-pr-diff .code-line[data-kind="add"], .code-lh-diff .code-line[data-kind="add"] { background: var(--success-wash); }
+.code-pr-diff .code-line[data-kind="add"] .code-sign, .code-lh-diff .code-line[data-kind="add"] .code-sign { color: var(--success); }
+.code-pr-diff .code-line[data-kind="del"], .code-lh-diff .code-line[data-kind="del"] { background: var(--danger-wash, color-mix(in srgb, var(--danger, #c33) 12%, transparent)); }
+.code-pr-diff .code-line[data-kind="del"] .code-sign, .code-lh-diff .code-line[data-kind="del"] .code-sign { color: var(--danger, #c33); }
+.code-pr-bar a.btn { text-decoration: none; color: inherit; }

@@ -368,7 +368,15 @@ export interface CodePlace { path: string; line: number; character: number }
 export type CodeSuggestion = { ok: true; text: string } | { ok: false; reason: 'no-model' | 'no-fill' | 'failed'; message: string };
 /** A file's blame: each line's commit (short id, "" for a line not committed yet) and each commit's author, time (seconds) and subject. */
 export type CodeBlame = { ok: true; lines: string[]; commits: Record<string, { author: string; when: number; subject: string }> };
-export type CodeAsk = 'complete' | 'hover' | 'signature' | 'highlights' | 'definition' | 'typeDefinition' | 'implementation' | 'references' | 'callers' | 'symbols' | 'actions' | 'rename' | 'format' | 'organize' | 'inlayHints';
+export interface CodePullSummary { number: number; title: string; author: { login: string }; headRefName: string; isDraft: boolean; updatedAt: string; reviewDecision: string }
+export interface CodePull extends CodePullSummary {
+  body: string; baseRefName: string; url: string; state: string; additions: number; deletions: number;
+  comments: { author: { login: string }; body: string; createdAt: string }[];
+  reviews: { author: { login: string }; body: string; state: string; submittedAt: string }[];
+  lineComments: { id: number; path: string; line: number | null; body: string; author: string; when: string; replyTo: number | null }[];
+  patch: string;
+}
+export type CodeAsk = 'complete' | 'hover' | 'signature' | 'highlights' | 'definition' | 'typeDefinition' | 'implementation' | 'references' | 'callers' | 'symbols' | 'actions' | 'rename' | 'format' | 'organize' | 'inlayHints' | 'semanticTokens';
 /** A symbol found in the project (Go to symbol in project): its name, kind, what it is inside, and its place. */
 export type CodeSymbol = CodePlace & { name: string; kind: string; container: string };
 /** Which language server answers for a file: none for its language, or one that is not on this computer. */
@@ -380,7 +388,7 @@ export interface CodeAction { title: string; kind: string; preferred: boolean; f
 export interface CodeSignature { label: string; params: [number, number][]; parameter: number | null; doc: string; parameterDoc: string }
 /** An inlay hint: text shown in the line before a place (lines and UTF-16 columns from 0); kind 1 a type, 2 a parameter's name. */
 export interface CodeInlayHint { line: number; character: number; label: string; kind: number }
-export type CodeAnswer = { ok: true; hints?: CodeInlayHint[]; items?: CodeCompletion[]; symbols?: CodeSymbol[]; /** The call the caret is in: its signatures and which one is current; `more` past those listed. */ signatures?: CodeSignature[]; active?: number; more?: number; /** A symbol's uses in the file: [line, character, end line, end character, kind (1 text, 2 read, 3 write)]. */ ranges?: [number, number, number, number, number][]; text?: string; /** Places; for references, each with its line's text. */ places?: (CodePlace & { text?: string })[]; actions?: CodeAction[]; files?: { path: string; edits: CodeTextEdit[] }[]; edits?: CodeTextEdit[]; /** The project's formatter that made `edits`, when one did. */ by?: string } | { ok: false; message?: string; missing?: true; none?: true };
+export type CodeAnswer = { ok: true; hints?: CodeInlayHint[]; /** Colours by meaning: [line, start, length (UTF-16), type, modifiers]. */ tokens?: [number, number, number, string, string[]][]; items?: CodeCompletion[]; symbols?: CodeSymbol[]; /** The call the caret is in: its signatures and which one is current; `more` past those listed. */ signatures?: CodeSignature[]; active?: number; more?: number; /** A symbol's uses in the file: [line, character, end line, end character, kind (1 text, 2 read, 3 write)]. */ ranges?: [number, number, number, number, number][]; text?: string; /** Places; for references, each with its line's text. */ places?: (CodePlace & { text?: string })[]; actions?: CodeAction[]; files?: { path: string; edits: CodeTextEdit[] }[]; edits?: CodeTextEdit[]; /** The project's formatter that made `edits`, when one did. */ by?: string } | { ok: false; message?: string; missing?: true; none?: true };
 export interface CodeTestsEvent { project: string; running: boolean; result?: CodeTestRun; command?: string; /** The command as run, when a Run button narrowed it to one test. */ ran?: string; by: 'person' | 'assistant' }
 export interface CellChange { row: number; col: number; text: string }
 /** An event the agent suggests, waiting for the person to Add or Decline. All-day `end` is the last day, included. */
@@ -1381,6 +1389,17 @@ export interface MobiusBridge {
     notebookRun?(project: string, path: string, code: string): Promise<CodeCellResult | (NotesFailure & { stopped?: true })>;
     /** Stops the notebook's kernel (and a cell running); the next run starts a new one. */
     notebookStop?(project: string, path: string): Promise<unknown>;
+    /** The project's open pull requests, through the person's own GitHub CLI (`missing` when gh is not installed). */
+    prList?(project: string): Promise<{ ok: true; prs: CodePullSummary[] } | (NotesFailure & { missing?: true; signedOut?: boolean })>;
+    /** One pull request: description, conversation, reviews, line comments and its changes as a patch. */
+    prView?(project: string, n: number): Promise<({ ok: true } & CodePull) | NotesFailure>;
+    prCheckout?(project: string, n: number): Promise<{ ok: true } | NotesFailure>;
+    /** A comment on its conversation, or (with `replyTo`) a reply on a line comment's thread. */
+    prComment?(project: string, n: number, body: string, replyTo?: number): Promise<{ ok: true } | NotesFailure>;
+    /** Local history: each saved version of a file kept on this computer, newest first (`when` in ms). */
+    localHistory?(project: string, path: string): Promise<{ ok: true; versions: { when: number; size: number }[] } | NotesFailure>;
+    /** One kept version's text. */
+    localVersion?(project: string, path: string, when: number): Promise<{ ok: true; text: string } | NotesFailure>;
     /** Opens a folder on another machine (over SSH, or in WSL) as a project: copied here, its commands run there, saves written back. */
     remoteOpen?(name: string, kind: 'ssh' | 'wsl', target: string, path: string): Promise<{ ok: true; name: string; remote: string } | NotesFailure>;
     /** Copies a remote project's folder here again, over what is here. */

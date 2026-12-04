@@ -1,7 +1,8 @@
+import { KEYS_EVENT, mapKeyEvent, readKeyMap, type KeyMap } from './code-keys';
 import { type MutableRefObject, type MouseEvent as ReactMouseEvent, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { IS_MAC, fileScore, findAll, findPattern, indentLines, langName, newLine, replacement, toggleComment, typePair, type FindOptions } from './code-edit';
 import { grammarLines, useGrammar } from './code-grammar';
-import { changeMarks, codeOutline, colourLines, definitionsIn, nameColumn, lineDiff, pairColours, type ChangeMark, type Lang, type Token } from './code-view';
+import { changeMarks, codeOutline, colourLines, definitionsIn, nameColumn, lineDiff, pairColours, semanticKind, withSemantic, type ChangeMark, type Lang, type Token, type TokenKind } from './code-view';
 import {
   History, addCursorV, addNextMatch, applyChanges, foldRegions, foldsHiding, mapPos, matchBracket, replaceSpans, stickyScopes, visibleRows, colAt, copyLines, cursor, deleteBy, deleteLines, docOf, editEach, end, home, insertText, lineEnd, lineOf, lineStarts,
   moveH, moveLines, moveV, normalize, selFrom, selTo, selectAll, selectLine, single, visualCol, wordAt, wordUses, type Cells, type DocState, type Step,
@@ -25,7 +26,6 @@ const PAD_LEFT = 8;
 const PAD_BOTTOM = 40;
 /** Lines drawn past each edge of the view, so a quick scroll never shows a gap. */
 const OVERSCAN = 30;
-const TAB = 2;
 const NO_PROBLEMS: CodeProblem[] = [];
 /** How long the pointer rests on a word before what the language server says about it shows. */
 const HOVER_DELAY = 450;
@@ -344,6 +344,7 @@ function withHints(toks: readonly Token[], hints: readonly (Cells & { label: str
 const BLAME_DELAY = 700;
 const LENS_KEY = 'mobius.code.references';
 const HINTS_KEY = 'mobius.code.inlayHints';
+const SEMANTIC_KEY = 'mobius.code.semantic';
 const VIM_KEY = 'mobius.code.vim';
 /** How long typing rests before reference counts are asked again, and the most definitions counted in a file. */
 const LENS_DELAY = 1200;
@@ -368,7 +369,12 @@ interface InlineEdit {
   made?: { from: number; to: number; text: string } | undefined;
 }
 
-export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, onShowTools, base, runner, onFix, debug, canEdit = false, onHistory, coverage }: { /** The lines the last run with coverage ran and missed (from 0), marked in the margin. */ coverage?: FileCoverage | null; /** Shows the file's history (from the blame at the caret: with that commit open). */ onHistory?: (commit?: string) => void; /** Edit with Mobius (Ctrl+I) is offered: a model is set up and the file is in a project. */ canEdit?: boolean; /** Shows Language tools, where a missing server is added. */ onShowTools?: () => void; /** Breakpoints in the gutter (lines from 0; a click on a line's number sets or clears one), and the line a stopped program is at. */ debug?: { lines: readonly number[]; at: number | null; toggle: (line: number) => void }; /** Asks Mobius to fix a problem (the hover's Fix with Mobius, Ctrl+.); left out while Mobius is busy. */ onFix?: (problem: CodeProblem) => void; /** Run buttons beside the file's tests. */ runner?: { results: ReadonlyMap<string, TestResult>; running: boolean; keyOf: (mark: TestMark) => string; run: (mark: TestMark) => void; label: (mark: TestMark) => string }; code: CodeState; lang: Lang; bar: BarMode | null; setBar: (bar: BarMode | null) => void; /** Set to Go to line, for the Outline panel. */ jump?: MutableRefObject<((line: number) => void) | null>; /** Language smarts, when the project has them. */ lsp?: LanguageState; onShowProblems?: () => void; /** The file as the last commit has it, for the change marks; undefined when there is none. */ base?: string }) {
+export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, onShowTools, base, runner, onFix, debug, canEdit = false, onHistory, onLocalHistory, coverage }: { /** Shows the open file's saved versions (Local history). */ onLocalHistory?: () => void; /** The lines the last run with coverage ran and missed (from 0), marked in the margin. */ coverage?: FileCoverage | null; /** Shows the file's history (from the blame at the caret: with that commit open). */ onHistory?: (commit?: string) => void; /** Edit with Mobius (Ctrl+I) is offered: a model is set up and the file is in a project. */ canEdit?: boolean; /** Shows Language tools, where a missing server is added. */ onShowTools?: () => void; /** Breakpoints in the gutter (lines from 0; a click on a line's number sets or clears one), and the line a stopped program is at. */ debug?: { lines: readonly number[]; at: number | null; toggle: (line: number) => void }; /** Asks Mobius to fix a problem (the hover's Fix with Mobius, Ctrl+.); left out while Mobius is busy. */ onFix?: (problem: CodeProblem) => void; /** Run buttons beside the file's tests. */ runner?: { results: ReadonlyMap<string, TestResult>; running: boolean; keyOf: (mark: TestMark) => string; run: (mark: TestMark) => void; label: (mark: TestMark) => string }; code: CodeState; lang: Lang; bar: BarMode | null; setBar: (bar: BarMode | null) => void; /** Set to Go to line, for the Outline panel. */ jump?: MutableRefObject<((line: number) => void) | null>; /** Language smarts, when the project has them. */ lsp?: LanguageState; onShowProblems?: () => void; /** The file as the last commit has it, for the change marks; undefined when there is none. */ base?: string }) {
+  // Indents as the project's .editorconfig asks (two spaces when it says nothing).
+  const TAB = code.style.size;
+  const UNIT = code.style.tabs ? '\t' : ' '.repeat(TAB);
+  const [keyMap, setKeyMap] = useState<KeyMap>(readKeyMap);
+  useEffect(() => { const take = () => setKeyMap(readKeyMap()); window.addEventListener(KEYS_EVENT, take); return () => window.removeEventListener(KEYS_EVENT, take); }, []);
   const path = code.open?.path ?? '';
   const doc = useRef<DocState>(docOf(code.draft));
   const history = useRef(new History());
@@ -457,7 +463,7 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
   const [foldsVersion, setFoldsVersion] = useState(0);
   const [symbols, setSymbols] = useState(false);
   const [projectSymbols, setProjectSymbols] = useState(false);
-  const regions = useMemo(() => foldRegions(lines, TAB), [lines]);
+  const regions = useMemo(() => foldRegions(lines, TAB), [lines, TAB]);
   const testMarks = useMemo(() => (runner ? new Map(testsIn(text, lang, path).map((m) => [m.line, m])) : new Map<number, TestMark>()), [runner !== undefined, text, lang, path]); // eslint-disable-line react-hooks/exhaustive-deps
   const foldedLines = useMemo(() => {
     const out = new Set<number>();
@@ -513,7 +519,7 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
     if (t >= g.rows.length) return g.rowOf.length;
     return g.rows[t]!;
   };
-  const widest = useMemo(() => lines.reduce((m, l) => Math.max(m, l.includes('\t') ? visualCol(l, l.length, TAB) : l.length), 0), [lines]);
+  const widest = useMemo(() => lines.reduce((m, l) => Math.max(m, l.includes('\t') ? visualCol(l, l.length, TAB) : l.length), 0), [lines, TAB]);
 
   // The width of one character, measured in the editor's own font, and the size of the view.
   useLayoutEffect(() => {
@@ -669,6 +675,34 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
   }, [hintsGot, lines, path]);
   const hintsRef = useRef(hintCells);
   hintsRef.current = hintCells;
+  // Semantic colours: parameters, properties, constants, types and functions as the language server knows them, laid
+  // over the text's own colours. A line keeps them while it is as it was when they were asked for.
+  const [semanticOn, setSemanticOnState] = useState<boolean>(() => { try { return window.localStorage.getItem(SEMANTIC_KEY) !== '0'; } catch { return true; } });
+  const setSemanticOn = (on: boolean) => { setSemanticOnState(on); try { window.localStorage.setItem(SEMANTIC_KEY, on ? '1' : '0'); } catch { /* Not kept. */ } };
+  const [semGot, setSemGot] = useState<{ path: string; lines: string[]; tokens: [number, number, number, string, string[]][] } | null>(null);
+  useEffect(() => {
+    if (!semanticOn || !lensServer || !lsp || !path || lang === 'md') { setSemGot(null); return undefined; }
+    let live = true;
+    const t = window.setTimeout(() => {
+      const rows = text.split('\n');
+      void lsp.ask('semanticTokens', 0, 0).then((answer) => { if (live && answer.ok) setSemGot({ path, lines: rows, tokens: answer.tokens ?? [] }); });
+    }, semGot?.path === path ? 500 : 150);
+    return () => { live = false; window.clearTimeout(t); };
+  }, [text, path, semanticOn, lensServer]); // eslint-disable-line react-hooks/exhaustive-deps
+  const semLines = useMemo(() => {
+    const byLine = new Map<number, { start: number; length: number; k: TokenKind }[]>();
+    if (!semGot || semGot.path !== path) return byLine;
+    for (const [line, start, length, type, mods] of semGot.tokens) {
+      const k = semanticKind(type, mods);
+      if (!k || lines[line] === undefined || lines[line] !== semGot.lines[line]) continue;
+      const list = byLine.get(line) ?? [];
+      list.push({ start, length, k });
+      byLine.set(line, list);
+    }
+    return byLine;
+  }, [semGot, lines, path]);
+  /** A line's tokens as shown: its own colours, with the server's meanings over them. */
+  const shownTokens = (i: number): Token[] => { const sp = semLines.get(i); const own = tokens[i] ?? []; return sp ? withSemantic(own, sp) : own; };
   /** Takes the suggestion, or its next word, as typing. */
   const takeGhost = (word: boolean) => {
     if (!ghost) return;
@@ -780,7 +814,7 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
     const visual = vimMode === 'visual' || vimMode === 'visual-line';
     // The editor's selection in a Visual mode holds the character under the caret; Vim's caret is on it.
     const head = visual && sel.head > sel.anchor ? sel.head - 1 : sel.head;
-    const out = vimKey({ text: s.text, head, anchor: vim.current.anchor, mode: replay ? 'normal' : vimMode, pending: replay ? vimPendingRef.current : vimPending, reg: vim.current.reg, search: vim.current.search, key, indent: ' '.repeat(TAB), goal: vim.current.goal });
+    const out = vimKey({ text: s.text, head, anchor: vim.current.anchor, mode: replay ? 'normal' : vimMode, pending: replay ? vimPendingRef.current : vimPending, reg: vim.current.reg, search: vim.current.search, key, indent: UNIT, goal: vim.current.goal });
     if (replay) vimPendingRef.current = out.pending; else setVimPending(out.pending);
     if (out.reg) vim.current.reg = out.reg;
     if (out.search) vim.current.search = out.search;
@@ -819,8 +853,11 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
     }
   };
   const vimPendingRef = useRef('');
-  const onKey = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (composing.current || e.nativeEvent.isComposing) return;
+  const onKey = (given: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (composing.current || given.nativeEvent.isComposing) return;
+    // The person's own keys (Keyboard shortcuts) stand for the command's usual ones; its usual ones then do nothing.
+    const e = mapKeyEvent(given, keyMap, IS_MAC);
+    if (!e) return;
     const mod = IS_MAC ? e.metaKey : e.ctrlKey;
     const wordMod = IS_MAC ? e.altKey : e.ctrlKey;
     const key = e.key;
@@ -895,15 +932,15 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
     if (mod && !e.altKey && !e.shiftKey && lower === 'l') { handled(); place(selectLine(s)); return; }
     if (mod && e.shiftKey && !e.altKey && lower === 'k') { handled(); apply(deleteLines(s), 'lines'); return; }
     if (mod && !e.altKey && (key === '/' || e.code === 'Slash')) { handled(); apply(editEach(s, (sel, t) => toggleComment(t, selFrom(sel), selTo(sel), lang, extras?.comments ?? undefined)), 'comment'); return; }
-    if (mod && !e.altKey && (key === ']' || key === '[')) { handled(); apply(editEach(s, (sel, t) => indentLines(t, selFrom(sel), selTo(sel), key === '[')), 'indent'); return; }
+    if (mod && !e.altKey && (key === ']' || key === '[')) { handled(); apply(editEach(s, (sel, t) => indentLines(t, selFrom(sel), selTo(sel), key === '[', UNIT)), 'indent'); return; }
     if (key === 'Escape' && s.sels.length > 1) { handled(); place(single(s)); return; }
     if (key === 'Tab' && !mod && !e.altKey) {
       handled();
-      if (e.shiftKey || s.sels.some((x) => x.anchor !== x.head)) apply(editEach(s, (sel, t) => indentLines(t, selFrom(sel), selTo(sel), e.shiftKey)), 'indent');
-      else apply(insertText(s, ' '.repeat(TAB)), 'type');
+      if (e.shiftKey || s.sels.some((x) => x.anchor !== x.head)) apply(editEach(s, (sel, t) => indentLines(t, selFrom(sel), selTo(sel), e.shiftKey, UNIT)), 'indent');
+      else apply(insertText(s, UNIT), 'type');
       return;
     }
-    if (key === 'Enter' && !mod && !e.altKey) { handled(); apply(editEach(s, (sel, t) => newLine(t, selFrom(sel), selTo(sel))), 'enter'); return; }
+    if (key === 'Enter' && !mod && !e.altKey) { handled(); apply(editEach(s, (sel, t) => newLine(t, selFrom(sel), selTo(sel), UNIT)), 'enter'); return; }
     if (key === 'Backspace' || key === 'Delete') {
       handled();
       // ⌘⌫ on a Mac deletes back to the start of the line.
@@ -956,7 +993,7 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
     const before = (e: InputEvent) => {
       if (e.isComposing || composing.current) return;
       if (e.inputType === 'insertText' && e.data) { e.preventDefault(); typed(e.data); }
-      else if (e.inputType === 'insertLineBreak' || e.inputType === 'insertParagraph') { e.preventDefault(); apply(editEach(doc.current, (sel, t) => newLine(t, selFrom(sel), selTo(sel))), 'enter'); }
+      else if (e.inputType === 'insertLineBreak' || e.inputType === 'insertParagraph') { e.preventDefault(); apply(editEach(doc.current, (sel, t) => newLine(t, selFrom(sel), selTo(sel), UNIT)), 'enter'); }
       else if (e.inputType === 'historyUndo') { e.preventDefault(); putBack(history.current.undo(doc.current)); }
       else if (e.inputType === 'historyRedo') { e.preventDefault(); putBack(history.current.redo(doc.current)); }
     };
@@ -1325,8 +1362,10 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
         { action: 'rename', label: 'Rename symbol', keys: 'F2', disabled: !smart, run: back(startRename) },
         { label: 'Quick fix…', keys: `${mod}.`, disabled: !smart && !(onFix && problem), run: back(() => void quickFix(point)) },
         ...(onHistory ? [{ label: 'File history', run: back(() => onHistory()) }] : []),
+        ...(onLocalHistory ? [{ label: 'Local history', run: back(() => onLocalHistory()) }] : []),
         ...(smart ? [{ label: 'Reference counts', checked: lensOn, run: back(() => setLensOn(!lensOn)) }] : []),
         ...(smart ? [{ label: 'Inlay hints', checked: hintsOn, run: back(() => setHintsOn(!hintsOn)) }] : []),
+        ...(smart ? [{ label: 'Semantic colours', checked: semanticOn, run: back(() => setSemanticOn(!semanticOn)) }] : []),
         { label: 'Edit with Mobius…', keys: `${mod}I`, separated: true, disabled: !canEdit, run: back(startInline) },
         { label: 'Format document', keys: IS_MAC ? '⇧⌥F' : 'Shift+Alt+F', disabled: !lsp?.canFormat, run: back(() => void format()) },
         { label: 'Organize imports', keys: IS_MAC ? '⇧⌥O' : 'Shift+Alt+O', disabled: lsp?.status.kind !== 'server', run: back(() => void organize()) },
@@ -1568,7 +1607,7 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
   const multi = state.sels.length > 1;
   const lineDiv = (i: number) => (
     <>
-      {hintCells.has(i) ? withHints(tokens[i] ?? [], hintCells.get(i)!, cw) : (tokens[i] ?? []).map((t, k) => <span key={k} className={`tok-${t.k}`}>{t.t}</span>)}
+      {hintCells.has(i) ? withHints(shownTokens(i), hintCells.get(i)!, cw) : shownTokens(i).map((t, k) => <span key={k} className={`tok-${t.k}`}>{t.t}</span>)}
       {foldedLines.has(i) && <span className="ed-fold-more" data-line={i} title="Folded lines: click to open (Ctrl+Shift+])">⋯</span>}
     </>
   );
@@ -2022,7 +2061,7 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
             : <span className="code-status-missing" title={lsp.status.program ? `Install ${lsp.status.program} on this computer (or in this project) for completions, problems and go to definition in ${lsp.status.language}.` : undefined}>No {lsp.status.language} server</span>
         )}
         <span title={lsp?.status.kind === 'server' ? `Language smarts from ${lsp.status.server}` : grammar ? `Colours from ${grammar.extension}` : undefined}>{langName(path) === 'Plain text' && extras ? extras.language.charAt(0).toUpperCase() + extras.language.slice(1) : langName(path)}</span>
-        <span>Spaces: {TAB}</span>
+        <span title={code.style.tabs || code.style.size !== 2 || code.style.trimTrailing || code.style.finalNewline !== null ? 'From the project’s .editorconfig' : undefined}>{code.style.tabs ? 'Tab size' : 'Spaces'}: {TAB}</span>
       </footer>
     </div>
   );
