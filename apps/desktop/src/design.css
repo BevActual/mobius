@@ -201,3 +201,6 @@
 .design-node[data-type="path"] { overflow: visible; }
 .design-bool { pointer-events: none; }
 .design-node[data-in-bool]:hover:not([data-selected]) { box-shadow: none; }
+/* Pages sit above the layers, as in Figma: a short list, the one shown marked. */
+.design-pages { margin-bottom: var(--sp-2); padding-bottom: var(--sp-2); border-bottom: var(--hairline-w) solid var(--line); }
+.design-pages-head { display: flex; align-items: center; justify-content: space-between; padding: 0 var(--sp-2); color: var(--muted); font-size: var(--fs-sm); }

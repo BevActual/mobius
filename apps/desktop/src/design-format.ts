@@ -44,6 +44,9 @@
  * rectangles, ellipses and paths as one shape, in the fill and effects of its back-most layer (subtract takes the
  * others away from that one).
  *
+ * Pages: `"pages": [{ "id": "p1", "name": "Screens" }, { "id": "p2", "name": "Ideas" }]` splits the design's frames
+ * into canvases of their own; a frame with `"page": "p2"` is on that page, and one with none on the first.
+ *
  * Auto layout (Figma's): a frame with `"layout": { "dir": "row" | "column", "gap": 8, "pad": 16, "align": "start" |
  * "center" | "end", "hug": true }` places its shown layers one after another in their order, `gap` apart, `pad` in from
  * its edges, lined up across by `align`; a group counts as one. With `hug` the frame fits around them.
@@ -73,8 +76,9 @@ export interface Gradient { angle: number; from: string; to: string }
 export type LayoutAlign = 'start' | 'center' | 'end';
 /** A frame's auto layout: see the top of this file. */
 export interface Layout { dir: 'row' | 'column'; gap: number; pad: number; align: LayoutAlign; hug?: boolean }
-export interface DesignFrame { id: string; name: string; x: number; y: number; w: number; h: number; fill: string; radius: number; stroke: string; strokeWidth: number; component?: boolean; groups?: DesignGroup[]; layout?: Layout; shadow?: Shadow; gradient?: Gradient; children: DesignNode[] }
-export interface DesignDoc { version: 1; styles: DesignStyle[]; textStyles?: TextStyle[]; frames: DesignFrame[] }
+export interface DesignFrame { id: string; name: string; x: number; y: number; w: number; h: number; fill: string; radius: number; stroke: string; strokeWidth: number; component?: boolean; groups?: DesignGroup[]; layout?: Layout; shadow?: Shadow; gradient?: Gradient; page?: string; children: DesignNode[] }
+export interface DesignPage { id: string; name: string }
+export interface DesignDoc { version: 1; styles: DesignStyle[]; textStyles?: TextStyle[]; pages?: DesignPage[]; frames: DesignFrame[] }
 
 import type { BoolOp, PathPoint } from './design-path';
 import { BOOL_OPS } from './design-path';
@@ -220,6 +224,7 @@ export function parseDesign(text: string): { doc: DesignDoc } | { error: string 
       fill: color(fo.fill, '#ffffff'), radius: num(fo.radius, 0, 0, 10_000), stroke: color(fo.stroke, 'transparent'), strokeWidth: num(fo.strokeWidth, 0, 0, 1000),
       ...(fo.component === true ? { component: true } : {}),
       ...readEffects(fo, true),
+      ...(typeof fo.page === 'string' && fo.page ? { page: fo.page.slice(0, 40) } : {}),
       children: (Array.isArray(fo.children) ? fo.children : []).slice(0, 2000).map((n, j) => readNode(n, j, taken)),
     };
   });
@@ -230,7 +235,11 @@ export function parseDesign(text: string): { doc: DesignDoc } | { error: string 
     const layout = readLayout(fo.layout);
     if (layout) { f.layout = layout; layoutFrame(f); }
   }
-  return { doc: { version: 1, styles, ...(textStyles.length ? { textStyles } : {}), frames } };
+  const seen = new Set<string>();
+  const pages = (Array.isArray(o.pages) ? o.pages : []).slice(0, 100).map((p) => obj(p)).filter((p) => typeof p.id === 'string' && p.id && !seen.has(p.id) && seen.add(p.id)).map((p, i) => ({ id: str(p.id, '', 40), name: str(p.name, '', 80) || `Page ${i + 1}` }));
+  const doc: DesignDoc = { version: 1, styles, ...(textStyles.length ? { textStyles } : {}), ...(pages.length ? { pages } : {}), frames };
+  tidyPages(doc);
+  return { doc };
 }
 
 /** Written back with only what differs from the defaults on each layer, so the file stays short and readable. */
@@ -255,9 +264,9 @@ export function writeDesign(doc: DesignDoc): string {
     if (n.gradient) out.gradient = n.gradient;
     return out;
   };
-  const frames = doc.frames.map((f) => ({ id: f.id, name: f.name, x: f.x, y: f.y, w: f.w, h: f.h, fill: f.fill, radius: f.radius, ...(f.strokeWidth > 0 && f.stroke !== 'transparent' ? { stroke: f.stroke, strokeWidth: f.strokeWidth } : {}), ...(f.component ? { component: true } : {}), ...(f.groups?.length ? { groups: f.groups } : {}), ...(f.layout ? { layout: f.layout } : {}), ...(f.shadow ? { shadow: f.shadow } : {}), ...(f.gradient ? { gradient: f.gradient } : {}), children: f.children.map(node) }));
+  const frames = doc.frames.map((f) => ({ id: f.id, ...(f.page ? { page: f.page } : {}), name: f.name, x: f.x, y: f.y, w: f.w, h: f.h, fill: f.fill, radius: f.radius, ...(f.strokeWidth > 0 && f.stroke !== 'transparent' ? { stroke: f.stroke, strokeWidth: f.strokeWidth } : {}), ...(f.component ? { component: true } : {}), ...(f.groups?.length ? { groups: f.groups } : {}), ...(f.layout ? { layout: f.layout } : {}), ...(f.shadow ? { shadow: f.shadow } : {}), ...(f.gradient ? { gradient: f.gradient } : {}), children: f.children.map(node) }));
   // One layer per line: readable, and a change shows as the lines of the layers it touched.
-  const lines = ['{', '  "version": 1,', `  "styles": [${doc.styles.length ? `\n${doc.styles.map((s) => `    ${JSON.stringify(s)}`).join(',\n')}\n  ` : ''}],`, ...(doc.textStyles?.length ? [`  "textStyles": [\n${doc.textStyles.map((t) => `    ${JSON.stringify(t)}`).join(',\n')}\n  ],`] : []), '  "frames": ['];
+  const lines = ['{', '  "version": 1,', `  "styles": [${doc.styles.length ? `\n${doc.styles.map((s) => `    ${JSON.stringify(s)}`).join(',\n')}\n  ` : ''}],`, ...(doc.textStyles?.length ? [`  "textStyles": [\n${doc.textStyles.map((t) => `    ${JSON.stringify(t)}`).join(',\n')}\n  ],`] : []), ...(doc.pages?.length ? [`  "pages": ${JSON.stringify(doc.pages)},`] : []), '  "frames": ['];
   frames.forEach((f, i) => {
     const { children, ...head } = f;
     const headText = JSON.stringify(head).slice(0, -1);
@@ -545,4 +554,52 @@ export function gradientLine(angle: number, w: number, h: number): { x0: number;
   const dx = Math.sin(a), dy = -Math.cos(a);
   const half = (Math.abs(w * dx) + Math.abs(h * dy)) / 2;
   return { x0: w / 2 - dx * half, y0: h / 2 - dy * half, x1: w / 2 + dx * half, y1: h / 2 + dy * half };
+}
+
+/** The design's pages: its own, or the one page every design has. */
+export function pagesOf(doc: Pick<DesignDoc, 'pages'>): DesignPage[] {
+  return doc.pages?.length ? doc.pages : [{ id: 'p1', name: 'Page 1' }];
+}
+
+/** The page a frame is on. */
+export function pageOf(doc: Pick<DesignDoc, 'pages'>, f: Pick<DesignFrame, 'page'>): string {
+  const pages = pagesOf(doc);
+  return f.page && pages.some((p) => p.id === f.page) ? f.page : pages[0]!.id;
+}
+
+/** Frames on a page they do not name, or on the first, say no page. */
+export function tidyPages(doc: DesignDoc): void {
+  const first = pagesOf(doc)[0]!.id;
+  for (const f of doc.frames) if (f.page && (f.page === first || !doc.pages?.some((p) => p.id === f.page))) delete f.page;
+}
+
+/** A new page at the end, named for its place. Returns its id. */
+export function addPage(doc: DesignDoc): string {
+  const pages = pagesOf(doc).slice();
+  let n = pages.length + 1;
+  while (pages.some((p) => p.id === `p${n}`)) n++;
+  const id = `p${n}`;
+  let k = pages.length + 1;
+  while (pages.some((p) => p.name === `Page ${k}`)) k++;
+  doc.pages = [...pages, { id, name: `Page ${k}` }];
+  return id;
+}
+
+/** Deletes a page and the frames on it; the last page stays. */
+export function deletePage(doc: DesignDoc, id: string): boolean {
+  const pages = pagesOf(doc);
+  if (pages.length < 2 || !pages.some((p) => p.id === id)) return false;
+  // Frames with no page are on the first; when it goes, they go with it, and the next page's frames become the first's.
+  doc.frames = doc.frames.filter((f) => pageOf(doc, f) !== id);
+  doc.pages = pages.filter((p) => p.id !== id);
+  tidyPages(doc);
+  return true;
+}
+
+/** Moves a frame to another page. */
+export function moveToPage(doc: DesignDoc, frameId: string, page: string): void {
+  const f = doc.frames.find((x) => x.id === frameId);
+  if (!f || !pagesOf(doc).some((p) => p.id === page)) return;
+  f.page = page;
+  tidyPages(doc);
 }

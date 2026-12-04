@@ -389,6 +389,35 @@ test('the pen draws a path, closed on its first point, whose points move; two sh
   await expect(inspector().getByRole('button', { name: 'Union' })).toHaveAttribute('aria-pressed', 'true');
 });
 
+test('pages: a new page has frames of its own, a frame moves to it, and deleting it deletes them', async () => {
+  await start();
+  const pages = shell().getByRole('region', { name: 'Pages' });
+  await pages.getByRole('button', { name: 'Add page' }).click();
+  await expect.poll(() => (saved() as { pages?: unknown }).pages).toEqual([{ id: 'p1', name: 'Page 1' }, { id: 'p2', name: 'Page 2' }]);
+  // Page 2 is shown, and empty: its first frame is its own.
+  await expect(pages.getByRole('button', { name: 'Page 2', exact: true })).toHaveAttribute('aria-current', 'page');
+  await expect(canvas().getByLabel('Frame Home')).toHaveCount(0);
+  await shell().getByRole('button', { name: 'New frame', exact: true }).click();
+  await expect.poll(() => saved().frames.map((f) => [f.name, (f as { page?: string }).page])).toEqual([['Home', undefined], ['Frame 2', 'p2']]);
+  await expect(canvas().getByLabel('Frame Frame 2')).toBeVisible();
+  // Back on Page 1, Home moves to Page 2 from its menu.
+  await pages.getByRole('button', { name: 'Page 1', exact: true }).click();
+  await expect(canvas().getByLabel('Frame Home')).toBeVisible();
+  await expect(canvas().getByLabel('Frame Frame 2')).toHaveCount(0);
+  await canvas().getByLabel('Frame Home').locator('.design-frame-name').click({ button: 'right' });
+  await shell().getByRole('menu', { name: 'Home' }).getByRole('menuitem', { name: 'Move to Page 2' }).click();
+  await expect.poll(() => (saved().frames[0] as { page?: string }).page).toBe('p2');
+  await expect(canvas().getByLabel('Frame Home')).toHaveCount(0);
+  // A double-click renames a page; × deletes it and its frames.
+  await pages.getByRole('button', { name: 'Page 2', exact: true }).dblclick();
+  await pages.getByRole('textbox').fill('Ideas');
+  await pages.getByRole('textbox').press('Enter');
+  await expect.poll(() => (saved() as { pages?: { name: string }[] }).pages?.[1]?.name).toBe('Ideas');
+  await pages.getByRole('button', { name: 'Delete Ideas' }).click();
+  await expect.poll(() => saved().frames.length).toBe(0);
+  expect((saved() as { pages?: unknown }).pages).toEqual([{ id: 'p1', name: 'Page 1' }]);
+});
+
 test('a layer gets a border, and is dragged in the layer list to change what is in front', async () => {
   await start();
   await resizeWindow(mobius!.app, 1440, 900);
