@@ -91,6 +91,11 @@ Your pictures, with edits you can always take back.
   edits: choose the paper (Letter, A4, A3, 4 × 6, 5 × 7, 8 × 10), one photo to a page (the whole photo, or filling the
   page) or a contact sheet of 2 to 8 across, the margin, and names under the photos, and see the pages as they will
   come out. Print opens the system's print dialog, which also saves the pages as a PDF. Up to 400 photos at once.
+- **Merge to HDR…** (the **Photo** menu) fuses bracketed shots of one scene, taken at different exposures, into one
+  photo that keeps detail in both the shadows and the sky (exposure fusion, so no tone mapping is needed). The shots
+  taken within a few seconds of the photo you're on are picked for you; click a shot to add or leave it out. **Auto
+  align** lines up shots taken by hand. The preview follows your choice, and **Merge** saves `<name> HDR.png` beside
+  the shots, which are never changed.
 - **Recently Deleted** keeps deleted photos, with their edits, until you empty it; right-click one to put it back in
   its album. Deleting an album moves its photos there.
 - **Crop** also has **Lens corrections** and **Transform**, as Lightroom's panels of those names: **Distortion**
