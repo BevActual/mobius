@@ -54,6 +54,12 @@ Frames on a canvas, as in Sketch and Figma.
   purple, and a copy takes their place. Insert more copies from the component's inspector. Change the component and
   every copy follows; a copy can still have its own text and colours. **Go to main** selects the component, and
   **Detach** turns a copy back into plain layers.
+- **Groups**: pick layers and press **Ctrl+G** (or right-click › Group selection). A click on any of them picks the
+  whole group, and Ctrl+click picks one layer inside it. The layer list shows each group with its layers under it;
+  double-click to rename it. **Ctrl+Shift+G** ungroups.
+- **Auto layout** (Shift+A on a frame, or **Add auto layout** in its inspector) places the frame's layers one under
+  another or side by side, with a gap between them and padding around them, lined up to one side or the middle. A
+  group counts as one. Drag a layer to a new place and the rest make room; **Hug contents** sizes the frame around them.
 - **Assets** (from the **Panels** menu, on the left) shows the design's components and colour styles. Choose a
   component to place a copy in the first frame, or a colour style to put it on what is picked: a shape's or frame's
   fill, or text's colour.

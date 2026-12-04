@@ -22,6 +22,13 @@
  * left (or, with `"flip": true`, from the bottom left), in its `stroke` and `strokeWidth`, with `"dash": true` for a
  * dashed one and `"ends": "end"` or `"both"` for arrowheads. Anything missing takes a plain default,
  * so a hand-written file still opens.
+ *
+ * Groups: layers of one frame with the same `"group": "<id>"` are picked and moved together; the frame names its
+ * groups in `"groups": [{ "id": "g1", "name": "Card" }]`.
+ *
+ * Auto layout (Figma's): a frame with `"layout": { "dir": "row" | "column", "gap": 8, "pad": 16, "align": "start" |
+ * "center" | "end", "hug": true }` places its shown layers one after another in their order, `gap` apart, `pad` in from
+ * its edges, lined up across by `align`; a group counts as one. With `hug` the frame fits around them.
  */
 export type NodeType = 'rect' | 'ellipse' | 'text' | 'instance' | 'image' | 'line';
 /** Where a line has arrowheads. */
@@ -30,8 +37,12 @@ export type LineEnds = 'none' | 'end' | 'both';
 export interface Override { text?: string; fill?: string; color?: string }
 export type Align = 'left' | 'center' | 'right';
 export interface DesignStyle { name: string; color: string }
-export interface DesignNode { id: string; type: NodeType; name: string; x: number; y: number; w: number; h: number; fill: string; radius: number; opacity: number; text: string; size: number; weight: number; color: string; align: Align; stroke: string; strokeWidth: number; hidden?: boolean; locked?: boolean; of?: string; overrides?: Record<string, Override>; src?: string; flip?: boolean; dash?: boolean; ends?: LineEnds }
-export interface DesignFrame { id: string; name: string; x: number; y: number; w: number; h: number; fill: string; radius: number; stroke: string; strokeWidth: number; component?: boolean; children: DesignNode[] }
+export interface DesignNode { id: string; type: NodeType; name: string; x: number; y: number; w: number; h: number; fill: string; radius: number; opacity: number; text: string; size: number; weight: number; color: string; align: Align; stroke: string; strokeWidth: number; hidden?: boolean; locked?: boolean; of?: string; overrides?: Record<string, Override>; src?: string; flip?: boolean; dash?: boolean; ends?: LineEnds; group?: string }
+export interface DesignGroup { id: string; name: string }
+export type LayoutAlign = 'start' | 'center' | 'end';
+/** A frame's auto layout: see the top of this file. */
+export interface Layout { dir: 'row' | 'column'; gap: number; pad: number; align: LayoutAlign; hug?: boolean }
+export interface DesignFrame { id: string; name: string; x: number; y: number; w: number; h: number; fill: string; radius: number; stroke: string; strokeWidth: number; component?: boolean; groups?: DesignGroup[]; layout?: Layout; children: DesignNode[] }
 export interface DesignDoc { version: 1; styles: DesignStyle[]; frames: DesignFrame[] }
 
 const num = (v: unknown, fallback: number, min = -100_000, max = 100_000) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, Math.round(v * 100) / 100)) : fallback);
@@ -58,7 +69,21 @@ function readNode(v: unknown, i: number, taken: Set<string>): DesignNode {
     ...(type === 'instance' ? { of: str(o.of, '', 40), overrides: readOverrides(o.overrides) } : {}),
     ...(type === 'image' ? { src: str(o.src, '', 500) } : {}),
     ...(type === 'line' ? { ...(o.flip === true ? { flip: true } : {}), ...(o.dash === true ? { dash: true } : {}), ...(o.ends === 'end' || o.ends === 'both' ? { ends: o.ends } : {}) } : {}),
+    ...(typeof o.group === 'string' && o.group ? { group: o.group.slice(0, 40) } : {}),
   };
+}
+
+function readLayout(v: unknown): Layout | undefined {
+  const o = obj(v);
+  if (o.dir !== 'row' && o.dir !== 'column') return undefined;
+  return { dir: o.dir, gap: num(o.gap, 0, -10_000, 10_000), pad: num(o.pad, 0, 0, 10_000), align: o.align === 'center' || o.align === 'end' ? o.align : 'start', ...(o.hug === true ? { hug: true } : {}) };
+}
+
+/** A frame's groups as it uses them: one named for each group its layers name, and none it does not use. */
+function readGroups(v: unknown, children: DesignNode[]): DesignGroup[] {
+  const named = new Map((Array.isArray(v) ? v : []).map((g) => obj(g)).filter((g) => typeof g.id === 'string' && g.id).map((g) => [str(g.id, '', 40), str(g.name, '', 80)] as const));
+  const used = [...new Set(children.map((c) => c.group).filter((g): g is string => !!g))];
+  return used.map((id, i) => ({ id, name: named.get(id) || `Group ${i + 1}` }));
 }
 
 const NAMES: Record<NodeType, string> = { text: 'Text', ellipse: 'Ellipse', instance: 'Copy', rect: 'Rectangle', image: 'Image', line: 'Line' };
@@ -94,6 +119,13 @@ export function parseDesign(text: string): { doc: DesignDoc } | { error: string 
       children: (Array.isArray(fo.children) ? fo.children : []).slice(0, 2000).map((n, j) => readNode(n, j, taken)),
     };
   });
+  for (const [i, f] of frames.entries()) {
+    const fo = obj((o.frames as unknown[])[i]);
+    const groups = readGroups(fo.groups, f.children);
+    if (groups.length) f.groups = groups;
+    const layout = readLayout(fo.layout);
+    if (layout) { f.layout = layout; layoutFrame(f); }
+  }
   return { doc: { version: 1, styles, frames } };
 }
 
@@ -111,9 +143,10 @@ export function writeDesign(doc: DesignDoc): string {
     if (n.type !== 'line' && n.strokeWidth > 0 && n.stroke !== 'transparent') Object.assign(out, { stroke: n.stroke, strokeWidth: n.strokeWidth });
     if (n.hidden) out.hidden = true;
     if (n.locked) out.locked = true;
+    if (n.group) out.group = n.group;
     return out;
   };
-  const frames = doc.frames.map((f) => ({ id: f.id, name: f.name, x: f.x, y: f.y, w: f.w, h: f.h, fill: f.fill, radius: f.radius, ...(f.strokeWidth > 0 && f.stroke !== 'transparent' ? { stroke: f.stroke, strokeWidth: f.strokeWidth } : {}), ...(f.component ? { component: true } : {}), children: f.children.map(node) }));
+  const frames = doc.frames.map((f) => ({ id: f.id, name: f.name, x: f.x, y: f.y, w: f.w, h: f.h, fill: f.fill, radius: f.radius, ...(f.strokeWidth > 0 && f.stroke !== 'transparent' ? { stroke: f.stroke, strokeWidth: f.strokeWidth } : {}), ...(f.component ? { component: true } : {}), ...(f.groups?.length ? { groups: f.groups } : {}), ...(f.layout ? { layout: f.layout } : {}), children: f.children.map(node) }));
   // One layer per line: readable, and a change shows as the lines of the layers it touched.
   const lines = ['{', '  "version": 1,', `  "styles": [${doc.styles.length ? `\n${doc.styles.map((s) => `    ${JSON.stringify(s)}`).join(',\n')}\n  ` : ''}],`, '  "frames": ['];
   frames.forEach((f, i) => {
@@ -153,8 +186,8 @@ export function changedIds(before: DesignDoc | null, after: DesignDoc): Set<stri
 }
 
 /** An id not used anywhere in the design yet. */
-export function freshId(doc: DesignDoc, prefix: 'f' | 'n'): string {
-  const used = new Set(doc.frames.flatMap((f) => [f.id, ...f.children.map((c) => c.id)]));
+export function freshId(doc: DesignDoc, prefix: 'f' | 'n' | 'g'): string {
+  const used = new Set(doc.frames.flatMap((f) => [f.id, ...f.children.map((c) => c.id), ...(f.groups ?? []).map((g) => g.id)]));
   let n = used.size + 1;
   while (used.has(`${prefix}${n}`)) n++;
   return `${prefix}${n}`;
@@ -194,7 +227,13 @@ export function moveLayer(doc: DesignDoc, id: string, target: string, place: 'ab
   from.children = from.children.filter((c) => c !== node);
   if (from !== toFrame) { node.x += from.x - toFrame.x; node.y += from.y - toFrame.y; }
   const at = toFrame.id === target ? toFrame.children.length : toFrame.children.findIndex((c) => c.id === target) + (place === 'above' ? 1 : 0);
+  // Dropped beside a grouped layer it joins that group; anywhere else it leaves its own.
+  const beside = toFrame.children.find((c) => c.id === target);
+  if (beside?.group) node.group = beside.group; else delete node.group;
   toFrame.children.splice(at, 0, node);
+  const named = from.groups?.find((g) => g.id === node.group);
+  if (node.group && from !== toFrame && named && !toFrame.groups?.some((g) => g.id === node.group)) toFrame.groups = [...(toFrame.groups ?? []), named];
+  if (from.groups) { from.groups = from.groups.filter((g) => from.children.some((c) => c.group === g.id)); if (!from.groups.length) delete from.groups; }
   return true;
 }
 
@@ -281,4 +320,104 @@ export function coverCrop(natural: { w: number; h: number }, box: { w: number; h
   const scale = Math.max(box.w / (natural.w || 1), box.h / (natural.h || 1));
   const sw = box.w / scale, sh = box.h / scale;
   return { sx: (natural.w - sw) / 2, sy: (natural.h - sh) / 2, sw, sh };
+}
+
+/** A frame's layers as auto layout places them: each layer alone, or a group's layers together, in their order. */
+export function layoutItems(f: DesignFrame): DesignNode[][] {
+  const items: DesignNode[][] = [];
+  const byGroup = new Map<string, DesignNode[]>();
+  for (const c of f.children) {
+    if (c.hidden) continue;
+    if (!c.group) { items.push([c]); continue; }
+    const had = byGroup.get(c.group);
+    if (had) { had.push(c); continue; }
+    const fresh = [c];
+    byGroup.set(c.group, fresh);
+    items.push(fresh);
+  }
+  return items;
+}
+
+const boxAround = (nodes: readonly DesignNode[]) => {
+  const x = Math.min(...nodes.map((n) => n.x)), y = Math.min(...nodes.map((n) => n.y));
+  return { x, y, w: Math.max(...nodes.map((n) => n.x + n.w)) - x, h: Math.max(...nodes.map((n) => n.y + n.h)) - y };
+};
+
+/**
+ * Places a frame's layers by its auto layout (Figma's): one after another along `dir`, `gap` apart and `pad` in from
+ * its edges, lined up across by `align`; a group moves as one. With `hug` the frame takes the size around them. A frame
+ * without a layout is left as it is.
+ */
+export function layoutFrame(f: DesignFrame): void {
+  const l = f.layout;
+  if (!l) return;
+  const items = layoutItems(f).map((nodes) => ({ nodes, box: boxAround(nodes) }));
+  const row = l.dir === 'row';
+  const main = (b: { w: number; h: number }) => (row ? b.w : b.h), cross = (b: { w: number; h: number }) => (row ? b.h : b.w);
+  const across = items.reduce((m, it) => Math.max(m, cross(it.box)), 0);
+  const along = items.reduce((t, it) => t + main(it.box), 0) + Math.max(0, items.length - 1) * l.gap;
+  if (l.hug && items.length) {
+    if (row) { f.w = Math.max(1, Math.round(along + l.pad * 2)); f.h = Math.max(1, Math.round(across + l.pad * 2)); }
+    else { f.w = Math.max(1, Math.round(across + l.pad * 2)); f.h = Math.max(1, Math.round(along + l.pad * 2)); }
+  }
+  const room = (row ? f.h : f.w) - l.pad * 2;
+  let at = l.pad;
+  for (const it of items) {
+    const c = l.align === 'start' ? l.pad : l.align === 'center' ? l.pad + (room - cross(it.box)) / 2 : l.pad + room - cross(it.box);
+    const dx = Math.round(row ? at : c) - it.box.x, dy = Math.round(row ? c : at) - it.box.y;
+    for (const n of it.nodes) { n.x += dx; n.y += dy; }
+    at += main(it.box) + l.gap;
+  }
+}
+
+/**
+ * After a drag in an auto layout frame: its layers put in the order of where they now are along the layout, so the
+ * one dragged lands between the two it was dropped between. A group keeps its layers together.
+ */
+export function orderByPlace(f: DesignFrame): void {
+  const l = f.layout;
+  if (!l) return;
+  const centre = (nodes: readonly DesignNode[]) => { const b = boxAround(nodes); return l.dir === 'row' ? b.x + b.w / 2 : b.y + b.h / 2; };
+  const items = layoutItems(f).map((nodes, i) => ({ nodes, at: centre(nodes), i })).sort((a, b) => a.at - b.at || a.i - b.i);
+  const hidden = f.children.filter((c) => c.hidden);
+  f.children = [...items.flatMap((it) => it.nodes), ...hidden];
+}
+
+/** Puts layers of one frame in a new group, together in the layer order where the front-most of them was. Returns its id. */
+export function groupLayers(doc: DesignDoc, ids: readonly string[]): string | null {
+  const frame = doc.frames.find((f) => f.children.some((c) => ids.includes(c.id)));
+  if (!frame) return null;
+  const members = frame.children.filter((c) => ids.includes(c.id));
+  if (members.length === 0) return null;
+  const id = freshId(doc, 'g');
+  const at = frame.children.indexOf(members[members.length - 1]!);
+  const before = frame.children.slice(0, at + 1).filter((c) => !members.includes(c));
+  const after = frame.children.slice(at + 1);
+  for (const m of members) m.group = id;
+  frame.children = [...before, ...members, ...after];
+  // A group whose layers all moved to the new one is gone.
+  const kept = (frame.groups ?? []).filter((g) => frame.children.some((c) => c.group === g.id));
+  let n = kept.length + 1;
+  while (kept.some((g) => g.name === `Group ${n}`)) n++;
+  frame.groups = [...kept, { id, name: `Group ${n}` }];
+  return id;
+}
+
+/** Takes the layers out of their group, which is then gone. Returns the layers' ids. */
+export function ungroup(doc: DesignDoc, groupId: string): string[] {
+  const out: string[] = [];
+  for (const f of doc.frames) {
+    for (const c of f.children) if (c.group === groupId) { delete c.group; out.push(c.id); }
+    if (f.groups) { f.groups = f.groups.filter((g) => g.id !== groupId); if (f.groups.length === 0) delete f.groups; }
+  }
+  return out;
+}
+
+/** The layers picked together with `id`: its group's, or just it. */
+export function withGroup(doc: DesignDoc, id: string): string[] {
+  for (const f of doc.frames) {
+    const n = f.children.find((c) => c.id === id);
+    if (n) return n.group ? f.children.filter((c) => c.group === n.group).map((c) => c.id) : [id];
+  }
+  return [id];
 }

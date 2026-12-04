@@ -3,11 +3,11 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useSta
 import { isNotesFailure } from '@mobius/shared';
 import { newItemIn, NotesSidebar, type SidebarWords } from './NotesSidebar';
 import { newestPage } from './useNotes';
-import { PanelLayout, ToolbarControls, type PanelSpec } from './ui';
+import { Checkbox, PanelLayout, ToolbarControls, type PanelSpec } from './ui';
 import { EmptyState } from './EmptyState';
 import { KEPT_EVENT, keepTurn, keptTurns, turnId } from './ReviewStrip';
 import { readBefore } from './readBefore';
-import { changedIds, componentOf, contrast, copyOf, detach, freshId, lineEnds, lineFrom, makeComponent, moveLayer, nextFramePlace, withOverride, parseDesign, resolveColor, writeDesign, type Align, type DesignDoc, type DesignFrame, type DesignNode, type LineEnds, type NodeType } from './design-format';
+import { changedIds, componentOf, contrast, copyOf, detach, freshId, groupLayers, layoutFrame, orderByPlace, ungroup, withGroup, lineEnds, lineFrom, makeComponent, moveLayer, nextFramePlace, withOverride, parseDesign, resolveColor, writeDesign, type Align, type DesignDoc, type DesignFrame, type DesignNode, type Layout, type LineEnds, type NodeType } from './design-format';
 import type { NotesState } from './useNotes';
 import { onCommand } from './commands';
 import { useUndo } from './useUndo';
@@ -141,6 +141,7 @@ const ICON = {
   unlocked: 'M5.5 9h9v7.5h-9zM7.5 9V6.5a2.5 2.5 0 0 1 4.9-.7',
   component: 'M10 2.5 13.5 6 10 9.5 6.5 6zM10 10.5l3.5 3.5-3.5 3.5-3.5-3.5zM2.5 10 6 6.5 9.5 10 6 13.5zM10.5 10 14 6.5l3.5 3.5-3.5 3.5z',
   instance: 'M10 3l7 7-7 7-7-7z',
+  group: 'M3.5 5.5h13v9h-13zM3.5 5.5l2-2h4l2 2',
   fit: 'M3 7V3h4M13 3h4v4M17 13v4h-4M7 17H3v-4',
   front: 'M6 3h8v6H6zM4 12h12M4 15h12', forward: 'M10 15V5M6 9l4-4 4 4', backward: 'M10 5v10M6 11l4 4 4-4', back: 'M4 5h12M4 8h12M6 11h8v6H6z',
 } as const;
@@ -189,6 +190,12 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
     if (!doc) return;
     const next = structuredClone(doc);
     fn(next);
+    // Auto layout frames place their layers again after any change.
+    for (const f of next.frames) {
+      // A group with no layers left is gone.
+      if (f.groups) { f.groups = f.groups.filter((g) => f.children.some((c) => c.group === g.id)); if (f.groups.length === 0) delete f.groups; }
+      layoutFrame(f);
+    }
     const text = writeDesign(next);
     history.record(designs.text, text);
     designs.edit(text);
@@ -273,7 +280,11 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
     const up = () => {
       setDrag(null);
       if (drag.kind === 'move' && drag.moved && (drag.dx || drag.dy)) {
-        change((d) => { for (const id of drag.ids) { const a = findNode(d, id); const t = a?.node ?? a?.frame; if (t) { t.x += drag.dx; t.y += drag.dy; } } });
+        change((d) => {
+          for (const id of drag.ids) { const a = findNode(d, id); const t = a?.node ?? a?.frame; if (t) { t.x += drag.dx; t.y += drag.dy; } }
+          // In an auto layout frame a drag changes the order: the layer lands between the two it was dropped between.
+          for (const f of d.frames) if (f.layout && f.children.some((c) => drag.ids.includes(c.id))) orderByPlace(f);
+        });
       } else if (drag.kind === 'resize' && (drag.dx || drag.dy)) {
         change((d) => { const a = findNode(d, drag.id); const t = a?.node ?? a?.frame; if (t) Object.assign(t, resizeBox(t, drag.handle, drag.dx, drag.dy, drag.keep)); });
       } else if (drag.kind === 'draw') {
@@ -485,6 +496,31 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
     const places = alignBoxes(nodes.map((a) => a.node), how);
     nodes.forEach((a, i) => Object.assign(a.node, places[i]));
   });
+  /** Ctrl+G: the picked layers of one frame become a group. */
+  const groupPicked = () => {
+    if (!doc || pickedNodes(doc).length === 0) return;
+    let made: string | null = null;
+    change((d) => { made = groupLayers(d, pickedNodes(d).map((a) => a.node.id)); });
+    if (made) setSelected(pickedNodes(doc).map((a) => a.node.id));
+  };
+  /** The group the picked layers make up, when they are exactly one group's layers. */
+  const pickedGroup = (d: DesignDoc): string | null => {
+    const nodes = pickedNodes(d);
+    const g = nodes[0]?.node.group;
+    if (!g || nodes.some((a) => a.node.group !== g)) return null;
+    return nodes[0]!.frame.children.filter((c) => c.group === g).length === nodes.length ? g : null;
+  };
+  /** Ctrl+Shift+G: the picked group's layers stay picked, no longer grouped. */
+  const ungroupPicked = () => {
+    const g = doc && pickedGroup(doc);
+    if (g) change((d) => { ungroup(d, g); });
+  };
+  /** Shift+A on a frame: auto layout on (a column, as Figma starts a stack) or off. */
+  const toggleLayout = () => {
+    const f = doc && one ? doc.frames.find((x) => x.id === one) : null;
+    if (!f) return;
+    change((d) => { const x = d.frames.find((y) => y.id === f.id)!; if (x.layout) delete x.layout; else x.layout = { dir: 'column', gap: 16, pad: 24, align: 'start' }; });
+  };
   const spread = (axis: 'x' | 'y') => change((d) => {
     const nodes = pickedNodes(d);
     const places = distributeBoxes(nodes.map((a) => a.node), axis);
@@ -504,6 +540,8 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
       if (mod && e.shiftKey && key === 'k') { e.preventDefault(); pickFile.current?.click(); return; }
       if (mod && e.shiftKey && (key === 'h' || key === 'l')) { e.preventDefault(); toggle(key === 'h' ? 'hidden' : 'locked'); return; }
       if (mod && key === 'd') { e.preventDefault(); duplicate(); return; }
+      if (mod && key === 'g') { e.preventDefault(); if (e.shiftKey) ungroupPicked(); else groupPicked(); return; }
+      if (!mod && e.shiftKey && key === 'a') { e.preventDefault(); toggleLayout(); return; }
       if (mod && key === 'c') { if (copyPicked()) e.preventDefault(); return; }
       if (mod && key === 'x') { if (copyPicked()) { e.preventDefault(); remove(); } return; }
       if (mod && key === 'v' && copied.current) { e.preventDefault(); pasteNodes(copied.current, 16); return; }
@@ -583,8 +621,12 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
       window.addEventListener('pointerup', () => setEditing(id), { once: true });
       return;
     }
-    const ids = selected.includes(id) && !e.shiftKey ? selected : e.shiftKey ? (selected.includes(id) ? selected.filter((x) => x !== id) : [...selected, id]) : [id];
-    if (!selected.includes(id) || e.shiftKey) pick(id, e.shiftKey);
+    // A layer in a group picks its whole group; Ctrl picks the one layer inside it (Figma's deep select).
+    const unit = frame !== null && !(e.ctrlKey || e.metaKey) ? withGroup(doc, id) : [id];
+    const deep = frame !== null && (e.ctrlKey || e.metaKey) && !e.shiftKey;
+    if (deep) { setSelected([id]); setDrag({ kind: 'move', ids: [id], startX: e.clientX, startY: e.clientY, dx: 0, dy: 0, guides: [], frame, moved: false }); return; }
+    const ids = selected.includes(id) && !e.shiftKey ? selected : e.shiftKey ? (selected.includes(id) ? selected.filter((x) => !unit.includes(x)) : [...selected, ...unit]) : unit;
+    if (!selected.includes(id) || e.shiftKey) { if (unit.length > 1) setSelected(e.shiftKey ? [...new Set(ids)] : unit); else pick(id, e.shiftKey); }
     if (e.shiftKey && selected.includes(id)) return;
     setDrag({ kind: 'move', ids: ids.filter((x) => (findNode(doc, x)?.node != null) === (frame !== null)), startX: e.clientX, startY: e.clientY, dx: 0, dy: 0, guides: [], frame, moved: false });
   };
@@ -670,7 +712,8 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
       const asComponent: ContextMenuItem = frame?.component
         ? { label: 'Insert a copy', separated: true, disabled: !doc.frames.some((f) => !f.component), run: () => insertCopy(frame.id) }
         : { label: 'Make into component', separated: true, disabled: !frame, run: () => { if (frame) setFrame((f) => { f.component = true; }); } };
-      return [paste, { action: 'duplicate', keys: 'Ctrl+D', run: duplicate }, rename, asComponent, exportOne, zoomIn, { action: 'delete', label: selected.length > 1 ? 'Delete frames' : 'Delete frame', keys: 'Delete', danger: true, separated: true, run: remove }];
+      const layout: ContextMenuItem = { label: frame?.layout ? 'Remove auto layout' : 'Add auto layout', keys: 'Shift+A', disabled: !frame, run: toggleLayout };
+      return [paste, { action: 'duplicate', keys: 'Ctrl+D', run: duplicate }, rename, asComponent, layout, exportOne, zoomIn, { action: 'delete', label: selected.length > 1 ? 'Delete frames' : 'Delete frame', keys: 'Delete', danger: true, separated: true, run: remove }];
     }
     const allHidden = picked.every((a) => a.node.hidden), allLocked = picked.every((a) => a.node.locked);
     return [
@@ -679,6 +722,7 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
       paste,
       { action: 'duplicate', keys: 'Ctrl+D', run: duplicate },
       rename,
+      pickedGroup(doc) ? { label: 'Ungroup', keys: 'Ctrl+Shift+G', separated: true, run: ungroupPicked } : { label: 'Group selection', keys: 'Ctrl+G', separated: true, run: groupPicked },
       { label: 'Bring to front', keys: 'Ctrl+Alt+]', separated: true, run: () => arrange('front') },
       { label: 'Send to back', keys: 'Ctrl+Alt+[', run: () => arrange('back') },
       one && at?.node?.type === 'instance'
@@ -761,6 +805,9 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
             <>
               <div className="design-panel-title">{picked.length > 0 ? `${picked.length} layers` : `${selected.length} frames`}</div>
               {picked.length > 1 && <AlignBar onAlign={line} onSpread={picked.length > 2 ? spread : undefined} />}
+              {picked.length > 0 && (pickedGroup(doc)
+                ? <button type="button" className="btn" title="Ungroup (Ctrl+Shift+G)" onClick={ungroupPicked}>Ungroup</button>
+                : <button type="button" className="btn" title="Group selection (Ctrl+G)" onClick={groupPicked}>Group</button>)}
               {picked.some((a) => a.node.type !== 'instance') && <button type="button" className="btn" title="Create component (Ctrl+Alt+K)" onClick={createComponent}>Create component</button>}
               <button type="button" className="btn danger" onClick={remove}>{picked.length > 0 ? 'Delete layers' : 'Delete frames'}</button>
             </>
@@ -784,6 +831,7 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
                 </div>
               </Section>
               <Section title="Fill"><ColorField label="Fill" bare value={at.frame.fill} doc={doc} onChange={(c) => setFrame((f) => { f.fill = c; })} /></Section>
+              <LayoutSection layout={at.frame.layout} onChange={(l) => setFrame((f) => { if (l) f.layout = l; else delete f.layout; })} />
               <BorderSection item={at.frame} doc={doc} onChange={(stroke, width) => setFrame((f) => { f.stroke = stroke; f.strokeWidth = width; })} />
               <Section title="Component">
                 {at.frame.component ? (
@@ -864,6 +912,34 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
     </div>
   ) }];
 
+  /** A frame's layer list, front-most first: layers alone, and each group with its layers under it. */
+  const layerRows = (f: DesignFrame) => {
+    const rows: ({ kind: 'layer'; node: DesignNode } | { kind: 'group'; group: { id: string; name: string }; nodes: DesignNode[] })[] = [];
+    const seen = new Set<string>();
+    for (const n of [...f.children].reverse()) {
+      if (!n.group) { rows.push({ kind: 'layer', node: n }); continue; }
+      if (seen.has(n.group)) continue;
+      seen.add(n.group);
+      rows.push({ kind: 'group', group: f.groups?.find((g) => g.id === n.group) ?? { id: n.group, name: 'Group' }, nodes: [...f.children].reverse().filter((c) => c.group === n.group) });
+    }
+    return rows;
+  };
+  const layerRow = (n: DesignNode) => (
+    <li key={n.id} role="treeitem" aria-selected={isPicked(n.id)} data-drop={moving?.target === n.id ? moving.place : undefined}
+                  draggable={renaming !== n.id} onDragStart={(e) => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', n.name); setMoving({ id: n.id }); }} onDragEnd={() => setMoving(null)}
+                  onDragOver={(e) => { if (!moving) return; e.preventDefault(); e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); const place = e.clientY < r.top + r.height / 2 ? 'above' : 'below'; if (moving.target !== n.id || moving.place !== place) setMoving({ id: moving.id, target: n.id, place }); }}
+                  onDrop={(e) => { e.preventDefault(); e.stopPropagation(); dropLayer(); }}>
+                  {renaming === n.id ? <RenameField name={n.name} onDone={(name) => { setRenaming(null); if (name && name !== n.name) change((d) => { const x = findNode(d, n.id)?.node; if (x) x.name = name; }); }} /> : (
+                    <div className="design-layer-row" aria-current={isPicked(n.id) || undefined} data-hidden={n.hidden || undefined}>
+                      <button type="button" className="design-layer" aria-current={isPicked(n.id) || undefined} data-changed={changed.has(n.id) || undefined} onClick={(e) => pick(n.id, e.shiftKey)} onDoubleClick={() => setRenaming(n.id)} onContextMenu={(e) => openMenu(e, n.id)}>
+                        <span className="design-layer-kind" aria-hidden="true" data-component={n.type === 'instance' || undefined}><Icon d={ICON[n.type]} /></span><span className="design-layer-name">{n.name}</span>
+                      </button>
+                      <button type="button" className="design-layer-flag" data-on={n.locked || undefined} aria-label={`${n.locked ? 'Unlock' : 'Lock'} ${n.name}`} title={n.locked ? 'Unlock (Ctrl+Shift+L)' : 'Lock (Ctrl+Shift+L)'} onClick={() => toggle('locked', [n.id])}><Icon d={n.locked ? ICON.locked : ICON.unlocked} /></button>
+                      <button type="button" className="design-layer-flag" data-on={n.hidden || undefined} aria-label={`${n.hidden ? 'Show' : 'Hide'} ${n.name}`} title={n.hidden ? 'Show (Ctrl+Shift+H)' : 'Hide (Ctrl+Shift+H)'} onClick={() => toggle('hidden', [n.id])}><Icon d={n.hidden ? ICON.hidden : ICON.shown} /></button>
+                    </div>
+                  )}
+                </li>
+  );
   // Layers (left, under the list of designs): the frames and their layers as a tree, as Figma and Sketch keep them.
   const layersPanel: PanelSpec = { id: 'layers', name: 'Layers', dock: 'left', group: 'side', shown: true, render: () => (
     <nav className="design-layers" aria-label="Layers">
@@ -882,20 +958,14 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
               </button>
             )}
             <ul role="group">
-              {[...f.children].reverse().map((n) => (
-                <li key={n.id} role="treeitem" aria-selected={isPicked(n.id)} data-drop={moving?.target === n.id ? moving.place : undefined}
-                  draggable={renaming !== n.id} onDragStart={(e) => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', n.name); setMoving({ id: n.id }); }} onDragEnd={() => setMoving(null)}
-                  onDragOver={(e) => { if (!moving) return; e.preventDefault(); e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); const place = e.clientY < r.top + r.height / 2 ? 'above' : 'below'; if (moving.target !== n.id || moving.place !== place) setMoving({ id: moving.id, target: n.id, place }); }}
-                  onDrop={(e) => { e.preventDefault(); e.stopPropagation(); dropLayer(); }}>
-                  {renaming === n.id ? <RenameField name={n.name} onDone={(name) => { setRenaming(null); if (name && name !== n.name) change((d) => { const x = findNode(d, n.id)?.node; if (x) x.name = name; }); }} /> : (
-                    <div className="design-layer-row" aria-current={isPicked(n.id) || undefined} data-hidden={n.hidden || undefined}>
-                      <button type="button" className="design-layer" aria-current={isPicked(n.id) || undefined} data-changed={changed.has(n.id) || undefined} onClick={(e) => pick(n.id, e.shiftKey)} onDoubleClick={() => setRenaming(n.id)} onContextMenu={(e) => openMenu(e, n.id)}>
-                        <span className="design-layer-kind" aria-hidden="true" data-component={n.type === 'instance' || undefined}><Icon d={ICON[n.type]} /></span><span className="design-layer-name">{n.name}</span>
-                      </button>
-                      <button type="button" className="design-layer-flag" data-on={n.locked || undefined} aria-label={`${n.locked ? 'Unlock' : 'Lock'} ${n.name}`} title={n.locked ? 'Unlock (Ctrl+Shift+L)' : 'Lock (Ctrl+Shift+L)'} onClick={() => toggle('locked', [n.id])}><Icon d={n.locked ? ICON.locked : ICON.unlocked} /></button>
-                      <button type="button" className="design-layer-flag" data-on={n.hidden || undefined} aria-label={`${n.hidden ? 'Show' : 'Hide'} ${n.name}`} title={n.hidden ? 'Show (Ctrl+Shift+H)' : 'Hide (Ctrl+Shift+H)'} onClick={() => toggle('hidden', [n.id])}><Icon d={n.hidden ? ICON.hidden : ICON.shown} /></button>
-                    </div>
+              {layerRows(f).map((row) => row.kind === 'layer' ? layerRow(row.node) : (
+                <li key={row.group.id} role="treeitem" aria-selected={row.nodes.every((n) => isPicked(n.id))} aria-expanded>
+                  {renaming === row.group.id ? <RenameField name={row.group.name} onDone={(name) => { setRenaming(null); if (name && name !== row.group.name) change((d) => { const g = d.frames.find((x) => x.id === f.id)?.groups?.find((x) => x.id === row.group.id); if (g) g.name = name.slice(0, 80); }); }} /> : (
+                    <button type="button" className="design-layer" data-group aria-current={row.nodes.every((n) => isPicked(n.id)) || undefined} onClick={(e) => { const ids = row.nodes.map((n) => n.id); setSelected(e.shiftKey ? [...new Set([...selected, ...ids])] : ids); }} onDoubleClick={() => setRenaming(row.group.id)} onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); setSelected(row.nodes.map((n) => n.id)); setMenu({ x: e.clientX, y: e.clientY }); }}>
+                      <span className="design-layer-kind" aria-hidden="true"><Icon d={ICON.group} /></span><span className="design-layer-name">{row.group.name}</span>
+                    </button>
                   )}
+                  <ul role="group" className="design-layer-members">{row.nodes.map((n) => layerRow(n))}</ul>
                 </li>
               ))}
             </ul>
@@ -1115,6 +1185,42 @@ function CopySection({ copy, main, doc, onOverride, onReset, onGo, onDetach }: {
         <button type="button" className="btn" onClick={onDetach}>Detach</button>
       </div>
       {changedHere && <button type="button" className="btn" onClick={onReset}>Reset to component</button>}
+    </Section>
+  );
+}
+
+/** A frame's auto layout (Figma's): which way its layers run, the gap between them, the padding, how they line up across, and whether the frame hugs them. */
+function LayoutSection({ layout, onChange }: { layout: Layout | undefined; onChange: (l: Layout | null) => void }) {
+  if (!layout) {
+    return (
+      <Section title="Auto layout">
+        <p className="design-hint">Place this frame's layers one after another, so they move up when one grows.</p>
+        <button type="button" className="btn" title="Add auto layout (Shift+A)" onClick={() => onChange({ dir: 'column', gap: 16, pad: 24, align: 'start' })}>Add auto layout</button>
+      </Section>
+    );
+  }
+  const set = (part: Partial<Layout>) => onChange({ ...layout, ...part });
+  return (
+    <Section title="Auto layout">
+      <div className="design-row">
+        <div className="design-segment" role="radiogroup" aria-label="Direction">
+          <button type="button" role="radio" aria-checked={layout.dir === 'column'} aria-label="Down" title="One under another" onClick={() => set({ dir: 'column' })}><Icon d="M10 3v14M6 13l4 4 4-4" /></button>
+          <button type="button" role="radio" aria-checked={layout.dir === 'row'} aria-label="Across" title="Side by side" onClick={() => set({ dir: 'row' })}><Icon d="M3 10h14M13 6l4 4-4 4" /></button>
+        </div>
+        <div className="design-segment" role="radiogroup" aria-label="Line up">
+          {(['start', 'center', 'end'] as const).map((a) => (
+            <button key={a} type="button" role="radio" aria-checked={layout.align === a} aria-label={a === 'start' ? (layout.dir === 'row' ? 'Top' : 'Left') : a === 'center' ? 'Centre' : layout.dir === 'row' ? 'Bottom' : 'Right'} onClick={() => set({ align: a })}>
+              <Icon d={layout.dir === 'row' ? (a === 'start' ? ICON.alignTop : a === 'center' ? ICON.alignMiddle : ICON.alignBottom) : (a === 'start' ? ICON.alignLeft : a === 'center' ? ICON.alignCenter : ICON.alignRight)} />
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="design-grid">
+        <Field label="Gap" value={layout.gap} onChange={(v) => set({ gap: v })} />
+        <Field label="Padding" value={layout.pad} min={0} onChange={(v) => set({ pad: v })} />
+      </div>
+      <Checkbox label="Hug contents" checked={layout.hug === true} onChange={(on) => { const { hug: _h, ...rest } = layout; onChange(on ? { ...rest, hug: true } : rest); }} />
+      <button type="button" className="btn" title="Remove auto layout (Shift+A)" onClick={() => onChange(null)}>Remove auto layout</button>
     </Section>
   );
 }
