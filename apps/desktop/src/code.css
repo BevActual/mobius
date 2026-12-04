@@ -511,3 +511,13 @@ code.code-tool-missing { font-family: var(--font-mono); }
 .code-ext-search input { flex: 1; min-width: 0; height: 28px; padding: var(--sp-1) var(--sp-2); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-small); background: var(--paper); color: var(--ink); font-size: var(--fs-xs); }
 .code-ext-found { position: relative; align-items: flex-start; }
 .code-ext-found > :last-child { align-self: flex-start; }
+/* Signature help: the call's signature above the caret, the parameter being typed in bold. */
+.code-page .ed-signature { max-width: min(560px, 72vw); max-height: 200px; }
+.code-page .ed-signature-head { display: flex; align-items: baseline; gap: var(--sp-2); }
+.code-page .ed-signature-label { font: var(--fs-sm)/1.45 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.code-page .ed-signature-label strong { font-weight: var(--fw-semibold); color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
+.code-page .ed-signature-count { flex: none; display: inline-flex; align-items: center; gap: 2px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.code-page .ed-signature-count button { border: 0; background: none; color: inherit; padding: 0 3px; border-radius: var(--radius-small); cursor: pointer; font: inherit; }
+.code-page .ed-signature-count button:hover { background: var(--wash); color: var(--ink); }
+.code-page .ed-signature-param, .code-page .ed-signature-doc { margin-top: var(--sp-1); padding-top: var(--sp-1); border-top: var(--hairline-w) solid var(--line); }
+.code-page .ed-signature-doc { color: var(--body); }
