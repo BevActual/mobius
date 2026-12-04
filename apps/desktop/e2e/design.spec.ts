@@ -524,6 +524,25 @@ test('a turned layer shows a turned selection; a boolean group takes its back la
   await expect(canvas().locator('.design-bool feMorphology')).toHaveCount(1);
 });
 
+test('while a frame is resized, a layer stretched to both its sides grows with it', async () => {
+  await start();
+  await resizeWindow(mobius!.app, 1440, 900);
+  const tree = shell().getByRole('tree', { name: 'Frames and layers' });
+  await tree.getByRole('button', { name: 'Card', exact: true }).click();
+  await inspector().getByRole('combobox', { name: 'Horizontal constraint' }).selectOption('both');
+  await tree.getByRole('button', { name: 'Home', exact: true }).click();
+  const card = canvas().getByLabel('Rectangle Card');
+  const before = (await card.boundingBox())!.width;
+  const handle = (await canvas().locator('.design-handle[data-handle="e"]').boundingBox())!;
+  await shell().mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
+  await shell().mouse.down();
+  await shell().mouse.move(handle.x + 60, handle.y + handle.height / 2, { steps: 5 });
+  // Still held: the card is already wider.
+  await expect.poll(async () => (await card.boundingBox())!.width).toBeGreaterThan(before + 40);
+  await shell().mouse.up();
+  await expect.poll(() => saved().frames[0]!.children[1]!.w).toBeGreaterThan(345);
+});
+
 test('a layer gets a border, and is dragged in the layer list to change what is in front', async () => {
   await start();
   await resizeWindow(mobius!.app, 1440, 900);

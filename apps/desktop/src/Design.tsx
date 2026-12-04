@@ -730,6 +730,11 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
   const live = (t: { id: string; x: number; y: number; w: number; h: number }) => {
     if (drag?.kind === 'move' && drag.ids.includes(t.id)) return { x: t.x + drag.dx, y: t.y + drag.dy, w: t.w, h: t.h };
     if (drag?.kind === 'resize' && drag.id === t.id) return turnedResize(t, drag.handle, drag.dx, drag.dy, drag.keep);
+    // While a frame is resized, its layers follow their constraints as they will when it is let go.
+    if (drag?.kind === 'resize' && 'pin' in t && t.pin) {
+      const f = doc.frames.find((x) => x.id === drag.id);
+      if (f && !f.layout && f.children.some((c) => c.id === t.id)) return pinned(t as DesignNode, f, resizeBox(f, drag.handle, drag.dx, drag.dy, drag.keep));
+    }
     return { x: t.x, y: t.y, w: t.w, h: t.h };
   };
   const nodeStyle = (n: DesignNode): CSSProperties => {
