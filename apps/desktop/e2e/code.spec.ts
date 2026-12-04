@@ -1688,3 +1688,177 @@ test('inlay hints show types and parameter names in the line, and clicks and the
   await shell().getByRole('menu', { name: 'Editor' }).getByRole('menuitemcheckbox', { name: 'Inlay hints' }).click();
   await expect(hints).toHaveCount(0);
 });
+
+test('Run with coverage marks the lines the tests ran in the margin, with the share in Tests', async () => {
+  fs.writeFileSync(path.join(userData, 'code-tests.json'), JSON.stringify({ 'offsite-planner': 'node --test' }));
+  await start();
+  const panel = tests();
+  await panel.getByRole('button', { name: 'Run with coverage' }).click();
+  const share = panel.getByRole('status', { name: 'Coverage' });
+  await expect(share).toContainText(/Coverage \d+%/, { timeout: 30_000 });
+  await expect(share).toContainText('from lcov.info');
+  expect(fs.existsSync(path.join(project, 'lcov.info'))).toBe(true);
+  // budget.js ran when its test imported it.
+  const ran = shell().locator('.ed-n[data-cov="ran"]');
+  await expect(ran.first()).toBeVisible();
+  await share.getByRole('button', { name: 'In the margin' }).click();
+  await expect(ran).toHaveCount(0);
+  await share.getByRole('button', { name: 'In the margin' }).click();
+  await expect(ran.first()).toBeVisible();
+});
+
+test('Vim keys: Normal mode moves and edits, Insert mode types, Visual line deletes, u undoes and :w saves', async () => {
+  await start();
+  const editor = shell().getByRole('textbox', { name: 'Contents of src/budget.js' });
+  await expect(editor).toHaveValue(BUDGET);
+  const status = shell().locator('footer.code-status');
+  await status.getByRole('button', { name: 'Vim' }).click();
+  const mode = status.getByRole('status', { name: 'Vim mode' });
+  await expect(mode).toHaveText('NORMAL');
+  await editor.focus();
+  await shell().keyboard.press('Control+Home');
+  // dd takes the comment line; letters typed in Normal mode are commands, not text.
+  await shell().keyboard.type('dd');
+  let text = BUDGET.split('\n').slice(1).join('\n');
+  await expect(editor).toHaveValue(text);
+  // cw changes a word: `total` becomes `amount` (f( then l onto it).
+  await shell().keyboard.type('f(l');
+  await shell().keyboard.type('cw');
+  await expect(mode).toHaveText('-- INSERT --');
+  await shell().keyboard.type('amount');
+  await shell().keyboard.press('Escape');
+  await expect(mode).toHaveText('NORMAL');
+  text = text.replace('splitTotal(total,', 'splitTotal(amount,');
+  await expect(editor).toHaveValue(text);
+  // . changes nothing it cannot repeat; Visual line takes the next two lines.
+  await shell().keyboard.type('jVj');
+  await expect(mode).toHaveText('-- VISUAL LINE --');
+  await shell().keyboard.type('d');
+  const rows = text.split('\n');
+  const without = [rows[0], ...rows.slice(3)].join('\n');
+  await expect(editor).toHaveValue(without);
+  // u undoes it, and :w saves.
+  await shell().keyboard.type('u');
+  await expect(editor).toHaveValue(text);
+  await shell().keyboard.type(':w');
+  await expect(mode).toHaveText(':w');
+  await shell().keyboard.press('Enter');
+  await expect.poll(budget).toBe(text);
+  // Off again: keys type.
+  await status.getByRole('button', { name: 'Vim' }).click();
+  await expect(mode).toHaveCount(0);
+});
+
+test('a notebook opens as cells: Shift+Enter runs one in its own Python, values and errors show, and saving keeps them', async () => {
+  test.skip(!['python3', 'python'].some((p) => { try { execFileSync(p, ['--version'], { stdio: 'ignore' }); return true; } catch { return false; } }), 'needs Python');
+  fs.writeFileSync(path.join(project, 'analysis.ipynb'), JSON.stringify({
+    cells: [
+      { cell_type: 'markdown', id: 'm1', metadata: {}, source: ['# Shares\n', 'How the total splits.'] },
+      { cell_type: 'code', id: 'c1', metadata: {}, execution_count: null, source: ['total = 5420\n', "print('people:', 7)"], outputs: [] },
+      { cell_type: 'code', id: 'c2', metadata: {}, execution_count: null, source: ['round(total / 7, 2)'], outputs: [] },
+    ],
+    metadata: { kernelspec: { name: 'python3', display_name: 'Python 3', language: 'python' } },
+    nbformat: 4,
+    nbformat_minor: 5,
+  }));
+  await start();
+  await files().getByRole('treeitem', { name: 'analysis.ipynb' }).click();
+  const nb = shell().getByRole('region', { name: 'Notebook' });
+  await expect(nb.getByRole('heading', { name: 'Shares' })).toBeVisible();
+  const first = nb.getByRole('listitem', { name: 'Cell 2' });
+  await first.getByRole('textbox', { name: 'Code' }).click();
+  await shell().keyboard.press('Shift+Enter');
+  await expect(nb.getByLabel('Output of cell 2')).toHaveText('people: 7', { timeout: 20_000 });
+  await expect(first.getByLabel('Run number')).toHaveText('[1]');
+  // The next cell has the focus, and sees what the first one defined.
+  await expect(nb.getByRole('listitem', { name: 'Cell 3' }).getByRole('textbox', { name: 'Code' })).toBeFocused();
+  await shell().keyboard.press('Control+Enter');
+  await expect(nb.getByLabel('Output of cell 3')).toHaveText('774.29');
+  // A new cell with an error.
+  await nb.getByRole('button', { name: '+ Code' }).click();
+  await shell().keyboard.type('1 / 0');
+  await shell().keyboard.press('Control+Enter');
+  await expect(nb.getByLabel('Output of cell 4')).toContainText('ZeroDivisionError: division by zero');
+  // Saved, the outputs are in the file as Jupyter keeps them.
+  await shell().keyboard.press('Control+s');
+  await expect.poll(() => { try { return JSON.parse(fs.readFileSync(path.join(project, 'analysis.ipynb'), 'utf8')).cells.length; } catch { return 0; } }).toBe(4);
+  const saved = JSON.parse(fs.readFileSync(path.join(project, 'analysis.ipynb'), 'utf8'));
+  expect(saved.cells[2].outputs[0]).toMatchObject({ output_type: 'execute_result', data: { 'text/plain': ['774.29'] } });
+  expect(saved.cells[3].outputs[0]).toMatchObject({ output_type: 'error', ename: 'ZeroDivisionError' });
+  expect(saved.metadata.kernelspec.name).toBe('python3');
+  // Edit as JSON shows the file's text.
+  await nb.getByRole('button', { name: 'Edit as JSON' }).click();
+  await expect(shell().getByRole('textbox', { name: 'Contents of analysis.ipynb' })).toBeVisible();
+});
+
+test('a remote folder opens as a project: copied here, a save is written there, and Pull brings back its changes', async () => {
+  // MOBIUS_REMOTE_LOCAL makes "the remote" this computer's own POSIX shell (Git's sh on Windows), so the far folder is
+  // a local one, named as that shell names it (/d/a/… for D:\a\…), as a real remote's folder is a POSIX path.
+  test.skip(!(() => { try { execFileSync('sh', ['-c', 'true'], { stdio: 'ignore' }); return true; } catch { return false; } })(), 'needs a POSIX sh as the stand-in remote');
+  const far = path.join(userData, 'far-box', 'app');
+  fs.mkdirSync(path.join(far, 'node_modules', 'left'), { recursive: true });
+  fs.writeFileSync(path.join(far, 'notes.txt'), 'first line\n');
+  const farThere = process.platform === 'win32' ? far.replace(/^([A-Za-z]):/, (_, d: string) => `/${d.toLowerCase()}`).replace(/\\/g, '/') : far;
+  await start([], { MOBIUS_REMOTE_LOCAL: '1' });
+  await shell().getByRole('button', { name: 'Open remote folder' }).click();
+  const form = shell().getByRole('form', { name: 'Open remote folder' });
+  await form.getByRole('textbox', { name: 'Host' }).fill('dev@box');
+  await form.getByRole('textbox', { name: 'Folder on the remote' }).fill(farThere);
+  await form.getByRole('textbox', { name: 'Project name' }).fill('far-app');
+  await form.getByRole('button', { name: 'Open' }).click();
+  await expect(shell().getByRole('group', { name: 'Remote folder' })).toContainText(`On dev@box:${farThere}`);
+  const tree = shell().getByRole('tree', { name: 'Files in far-app' });
+  await expect(tree.getByRole('treeitem', { name: 'notes.txt' })).toBeVisible();
+  // Installed packages stay on the machine they were made on.
+  await expect(tree.getByRole('treeitem', { name: 'node_modules' })).toHaveCount(0);
+  await tree.getByRole('treeitem', { name: 'notes.txt' }).click();
+  const editor = shell().getByRole('textbox', { name: 'Contents of notes.txt' });
+  await editor.focus();
+  await shell().keyboard.press('Control+End');
+  await shell().keyboard.type('typed here\n');
+  await shell().keyboard.press('Control+s');
+  await expect.poll(() => fs.readFileSync(path.join(far, 'notes.txt'), 'utf8')).toBe('first line\ntyped here\n');
+  // Changed on the remote, Pull brings it here.
+  fs.writeFileSync(path.join(far, 'notes.txt'), 'changed there\n');
+  await shell().getByRole('group', { name: 'Remote folder' }).getByRole('button', { name: 'Pull' }).click();
+  await expect(editor).toHaveValue('changed there\n');
+});
+
+test('Checkpoints: Mobius’s turns that changed the project are listed, and going back before one puts every file back, undoably', async () => {
+  await start([
+    callsTool('files-edit', { path: 'code/offsite-planner/src/budget.js', old: OLD_LINE, new: NEW_LINE }),
+    says(['Split exactly.']),
+    callsTool('files-write', { path: 'code/offsite-planner/src/extra.js', content: 'export const extra = 1\n' }),
+    says(['Added extra.js.']),
+  ]);
+  const composer = shell().getByRole('textbox', { name: 'Message Mobius' });
+  const log = shell().getByRole('log', { name: 'Conversation' });
+  await composer.fill('Split the cents exactly');
+  await composer.press('Enter');
+  await log.getByRole('group', { name: 'Approval needed: files.edit' }).getByRole('button', { name: 'Allow once' }).click();
+  await expect(log.locator('.msg.assistant')).toContainText('Split exactly.');
+  await composer.fill('Add an extra file');
+  await composer.press('Enter');
+  await log.getByRole('group', { name: 'Approval needed: files.write' }).getByRole('button', { name: 'Allow once' }).click();
+  await expect(log.locator('.msg.assistant').last()).toContainText('Added extra.js.');
+  await expect.poll(() => fs.existsSync(path.join(project, 'src', 'extra.js'))).toBe(true);
+
+  await shell().getByRole('menubar', { name: 'Menus' }).getByRole('menuitem', { name: 'View', exact: true }).click();
+  await shell().getByRole('menuitemcheckbox', { name: 'Checkpoints' }).click();
+  const list = shell().getByRole('list', { name: 'Checkpoints' });
+  await expect(list.getByRole('listitem')).toHaveCount(2);
+  const first = list.getByRole('listitem', { name: 'Split the cents exactly' });
+  await first.getByRole('button', { name: '1 file' }).click();
+  await expect(first.getByRole('list', { name: 'Files it changed' })).toHaveText('src/budget.js');
+  // Going back before the first turn takes out both: budget.js as it was, extra.js gone.
+  await first.getByRole('button', { name: 'Go back to before this' }).click();
+  await expect(first.getByRole('alertdialog')).toContainText('Put 2 files back as they were before this, undoing the later checkpoint too?');
+  await first.getByRole('button', { name: 'Go back', exact: true }).click();
+  await expect.poll(budget).toBe(BUDGET);
+  await expect.poll(() => fs.existsSync(path.join(project, 'src', 'extra.js'))).toBe(false);
+  // Undo brings both back.
+  await shell().getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect.poll(budget).toBe(BUDGET.replace(OLD_LINE, NEW_LINE));
+  // Read again until it is there: Undo writes the files in turn.
+  await expect.poll(() => { try { return fs.readFileSync(path.join(project, 'src', 'extra.js'), 'utf8'); } catch { return null; } }).toBe('export const extra = 1\n');
+});

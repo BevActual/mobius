@@ -18,6 +18,7 @@ import { matchParts, resultsLine } from './code-search';
 import { canDebug, stopReason, stoppedLine, useDebugger, type DebugState } from './code-debug';
 import { testArgs, testKey, type TestMark } from './code-run';
 import { fixPrompt, reviewRequest } from './code-mobius';
+import { COVERAGE_FILES, coverageArgs, readCoverage, type Coverage } from './code-coverage';
 import { linkOutput, packageManager, projectTasks, type CodeTask, type OutputPlace } from './code-tasks';
 import { START_BRANCH_EVENT, takeBranchName } from './code-branch';
 import { relativeTime } from './relative-time';
@@ -28,6 +29,8 @@ import { SideNew, type Start } from './SideNew';
 import { AppSidebar, Button, KeyCaps, PanelLayout, SidebarRow, SidebarSection, type PanelSpec } from './ui';
 import './code.css';
 import { CodeText, type BarMode } from './CodeText';
+import { NotebookView } from './Notebook';
+import { CheckpointsPanel } from './CodeCheckpoints';
 import { afterPaint } from './ui/frame';
 
 /** Projects, and the open project's files as a tree, with the ones the agent changed in its last turn marked. */
@@ -41,6 +44,7 @@ export function CodeSidebar({ code, pin, changed, starts, onStart, onReview }: {
     const ok = naming === 'project' ? (await code.createProject(name.trim() || 'Project')) !== null : await code.createFile(name.trim());
     if (ok) { setNaming(null); setName(''); }
   };
+  const [remoteForm, setRemoteForm] = useState(false);
   const [filter, setFilter] = useState('');
   const [menu, setMenu] = useState<{ path: string; x: number; y: number } | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
@@ -69,16 +73,21 @@ export function CodeSidebar({ code, pin, changed, starts, onStart, onReview }: {
           <button type="submit" className="btn primary">Create</button>
         </form>
       )}
+      {remoteForm && <RemoteForm code={code} onDone={() => setRemoteForm(false)} />}
       {code.projects.length === 0 && !naming && (
         <>
           {/* The same New row every app's list starts with, then the quiet line. */}
           <SideNew item="project" onNew={() => setNaming('project')} />
+          {!remoteForm && <button type="button" className="btn quiet code-remote-open" onClick={() => setRemoteForm(true)}>Open remote folder…</button>}
           <p className="side-empty notes-empty">No projects yet.</p>
         </>
       )}
       {code.projects.length > 0 && (
         <SidebarSection title="Projects" action={<>
           {pin}
+          <button type="button" className="strip-btn" aria-label="Open remote folder" title="Open a folder on another machine (SSH or WSL)" onClick={() => { setNaming(null); setRemoteForm(true); }}>
+            <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="4" width="14" height="9" rx="1.5" /><path d="M7 16.5h6M10 13v3.5" /></svg>
+          </button>
           <button type="button" className="strip-btn" aria-label="New project" title="New project" onClick={() => { setNaming('project'); setName(''); }}>
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12" /></svg>
           </button>
@@ -90,6 +99,12 @@ export function CodeSidebar({ code, pin, changed, starts, onStart, onReview }: {
       {code.project && (
         <nav className="ui-side-section code-tree" aria-label="Files">
           <div className="side-head"><h3 className="side-title">Files</h3></div>
+          {code.remote && (
+            <div className="code-remote" role="group" aria-label="Remote folder">
+              <span className="code-remote-label" title={`${code.remote}: commands, tests and the terminal run there, and each saved file is written there`}>On {code.remote}</span>
+              <Button kind="quiet" disabled={code.pulling} title="Copy the remote folder here again, over what is here" onClick={() => void code.pullRemote()}>{code.pulling ? 'Pulling…' : 'Pull'}</Button>
+            </div>
+          )}
           <ul role="tree" aria-label={`Files in ${code.project}`}>
             {shown.map((e) => {
               const name = e.path.split('/').pop() ?? e.path;
@@ -684,7 +699,38 @@ function FileTabs({ code }: { code: CodeState }) {
 }
 
 /** The test command (the person's to choose) and what the last run printed. */
-function TestsPanel({ code, onGo }: { code: CodeState; onGo?: (place: OutputPlace) => void }) {
+const COVER_KEY = 'mobius.code.coverage';
+/** The project's test coverage: read from the file its test tool wrote, again after each test run. */
+function useCoverage(code: CodeState) {
+  const files = useMemo(() => new Set(code.entries.filter((e) => !e.folder).map((e) => e.path)), [code.entries]);
+  const [coverage, setCoverage] = useState<Coverage | null>(null);
+  const [script, setScript] = useState<string | undefined>(undefined);
+  const [shown, setShownState] = useState<boolean>(() => { try { return window.localStorage.getItem(COVER_KEY) !== '0'; } catch { return true; } });
+  const setShown = (on: boolean) => { setShownState(on); try { window.localStorage.setItem(COVER_KEY, on ? '1' : '0'); } catch { /* Not kept. */ } };
+  const project = code.project;
+  const ranAt = code.tests.last;
+  useEffect(() => {
+    const api = window.mobius.code;
+    if (!api || !project) { setCoverage(null); setScript(undefined); return undefined; }
+    let live = true;
+    void (async () => {
+      const pkg = await api.read(project, 'package.json').catch(() => null);
+      try { if (live) setScript(pkg && !isNotesFailure(pkg) && pkg.text ? (JSON.parse(pkg.text) as { scripts?: { test?: string } }).scripts?.test : undefined); } catch { if (live) setScript(undefined); }
+      for (const from of COVERAGE_FILES) {
+        const got = await api.read(project, from).catch(() => null);
+        if (!live) return;
+        if (got && !isNotesFailure(got) && typeof got.text === 'string') { setCoverage(readCoverage(from, got.text, files)); return; }
+      }
+      setCoverage(null);
+    })();
+    return () => { live = false; };
+  }, [project, ranAt, files]);
+  const args = code.tests.command ? coverageArgs(code.tests.command, script) : null;
+  return { coverage, shown, setShown, args };
+}
+type CoverageState = ReturnType<typeof useCoverage>;
+
+function TestsPanel({ code, onGo, cover }: { code: CodeState; onGo?: (place: OutputPlace) => void; cover?: CoverageState }) {
   const files = useMemo(() => new Set(code.entries.filter((e) => !e.folder).map((e) => e.path)), [code.entries]);
   const { tests } = code;
   const [editing, setEditing] = useState(false);
@@ -701,6 +747,7 @@ function TestsPanel({ code, onGo }: { code: CodeState; onGo?: (place: OutputPlac
         <span className="code-tests-actions">
           {!editing && tests.command && <code className="code-tests-command" title={tests.ran && !tests.running ? 'What the last run ran: your test command narrowed to one test' : "The command Mobius runs for this project's tests"}>{tests.ran && !tests.running ? tests.ran : tests.command}</code>}
           {!editing && <Button kind="quiet" onClick={start}>{tests.command ? 'Change' : 'Choose command'}</Button>}
+          {!editing && tests.command && !tests.running && cover?.args && <button type="button" className="btn" title="Run the tests so they also write which lines they ran, shown in the editor's margin" onClick={() => void code.runTests({ key: '\u0001coverage', args: cover.args })}>Run with coverage</button>}
           {!editing && tests.command && (tests.running && tests.by === 'person'
             ? <button type="button" className="btn" onClick={() => void code.stopTests()}>Stop</button>
             : <button type="button" className="btn primary" disabled={tests.running} onClick={() => void code.runTests()}>Run</button>)}
@@ -715,6 +762,12 @@ function TestsPanel({ code, onGo }: { code: CodeState; onGo?: (place: OutputPlac
         </form>
       )}
       {!editing && !tests.command && !last && <p className="code-tests-note">Choose the command that runs this project’s tests{tests.suggested ? `, such as ${tests.suggested}` : ''}. Mobius can then run it to check a change before you keep it.</p>}
+      {cover?.coverage && cover.coverage.lines > 0 && (
+        <p className="code-tests-coverage" role="status" aria-label="Coverage">
+          <span>Coverage <strong>{Math.round((cover.coverage.covered / cover.coverage.lines) * 100)}%</strong> · {cover.coverage.covered} of {cover.coverage.lines} lines ran · from <code>{cover.coverage.from}</code></span>
+          <button type="button" className="code-status-btn" aria-pressed={cover.shown} title="Show which lines ran (green) and which did not (red) in the editor's margin" onClick={() => cover.setShown(!cover.shown)}>In the margin</button>
+        </p>
+      )}
       {last && (
         <pre className="code-tests-output" aria-label="Test output">
           {last.output.split('\n').map((l, i) => <span key={i} data-kind={testLineKind(l)}><LinkedOutput text={l} files={files} {...(onGo ? { onGo } : {})} />{'\n'}</span>)}
@@ -952,6 +1005,9 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
   const running = useContext(TurnRunningContext);
   const jump = useRef<((line: number) => void) | null>(null);
   const lsp = useLanguage(code);
+  const cover = useCoverage(code);
+  // A notebook shows as cells; Edit as JSON shows its file as text until another file opens.
+  const [rawNotebook, setRawNotebook] = useState<string | null>(null);
   const termFiles = useMemo(() => new Set(code.entries.filter((e) => !e.folder).map((e) => e.path)), [code.entries]);
   const preview = useCodePreview(code);
   const [screenMenu, setScreenMenu] = useState<{ x: number; y: number } | null>(null);
@@ -1061,7 +1117,7 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
   if (!code.project) return <PanelLayout app="code" panels={[...listPanels, ...terminalPanels]}><section className="code-page empty" aria-label="Code"><EmptyState app="code" title="No project open" line="A project is a folder of files Mobius can read, suggest changes to and test." action={{ label: 'New project', run: () => void code.createProject('Project') }} /></section></PanelLayout>;
   // Tests and Console (bottom dock, side by side): the test run and a shell in the project.
   const bottomPanels: PanelSpec[] = [
-    { id: 'tests', name: 'Tests', dock: 'bottom', group: 'run', shown: true, reveal: showTests, render: () => <TestsPanel code={code} onGo={(p) => void lsp.goTo(p)} /> },
+    { id: 'tests', name: 'Tests', dock: 'bottom', group: 'run', shown: true, reveal: showTests, render: () => <TestsPanel code={code} cover={cover} onGo={(p) => void lsp.goTo(p)} /> },
     { id: 'console', name: 'Console', dock: 'bottom', group: 'run', shown: false, reveal: assistantRuns + showConsole, render: () => <ConsolePanel code={code} onGo={(p) => void lsp.goTo(p)} onTasks={() => setTasks(true)} /> },
     ...(code.git.repo ? [{ id: 'history', name: 'History', dock: 'bottom' as const, group: 'run', shown: false, reveal: historyAsk?.n ?? 0, render: () => <HistoryPanel code={code} ask={historyAsk} /> }] : []),
     ...(debug.available ? [{ id: 'debug-console', name: 'Debug console', dock: 'bottom' as const, group: 'run', shown: false, reveal: showDebugConsole, render: () => <DebugConsole debug={debug} /> }] : []),
@@ -1074,9 +1130,11 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
   const debugPanel: PanelSpec | null = debug.available ? { id: 'debug', name: 'Debug', dock: 'left', shown: false, reveal: showDebug, render: () => <DebugPanel debug={debug} code={code} onTools={() => setShowTools((n) => n + 1)} onStart={startDebug} onGo={(path, line) => void lsp.goTo({ path, line, character: 0 })} /> } : null;
   // Language tools (right, hidden until asked for): the language servers and debuggers Code uses, and the person's own.
   const toolsPanel: PanelSpec | null = window.mobius.code?.tools ? { id: 'tools', name: 'Language tools', dock: 'right', shown: false, reveal: showTools, render: () => <ToolsPanel project={code.project} openPath={code.open?.path} onChanged={() => void lsp.retry()} /> } : null;
+  // Checkpoints (right, hidden until asked for): Mobius's turns that changed this project, to go back to before one.
+  const checkpointsPanel: PanelSpec | null = window.mobius.changes ? { id: 'checkpoints', name: 'Checkpoints', dock: 'right', shown: false, render: () => <CheckpointsPanel code={code} version={`${review?.conversation ?? ''}:${String(review?.settled ?? '')}:${code.entries.length}`} /> } : null;
   const outlinePanel: PanelSpec | null = code.open ? { id: 'outline', name: 'Outline', dock: 'right', shown: false, render: () => <OutlinePanel text={code.draft} lang={lang} onGo={(line) => jump.current?.(line)} /> } : null;
   return (
-    <PanelLayout app="code" panels={[...listPanels, ...(searchPanel ? [searchPanel] : []), ...(debugPanel ? [debugPanel] : []), ...(outlinePanel ? [outlinePanel] : []), ...(toolsPanel ? [toolsPanel] : []), ...bottomPanels]}>
+    <PanelLayout app="code" panels={[...listPanels, ...(searchPanel ? [searchPanel] : []), ...(debugPanel ? [debugPanel] : []), ...(outlinePanel ? [outlinePanel] : []), ...(toolsPanel ? [toolsPanel] : []), ...(checkpointsPanel ? [checkpointsPanel] : []), ...bottomPanels]}>
     <section className="code-page" aria-label="Code">
       <div className="code-main" data-split={side.state ? '' : undefined}>
        <div className="code-pane code-pane-main">
@@ -1129,10 +1187,12 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
               <Suggestion rows={rows} lang={lang} endsWithNewline={code.open.text.endsWith('\n')} onWrite={(t) => void code.write(t)} onKeepAll={() => void keepAll()} onDiscardAll={() => void discardAll()} {...(review ? { conversation: review.conversation } : {})} />
             ) : inConflict && !rawConflict ? (
               <Conflicts text={code.draft} lang={lang} incoming={code.git.repo && code.git.doing?.from ? code.git.doing.from : 'the incoming change'} onWrite={(t) => void code.save(t)} onSettled={() => void markSettled()} onEdit={() => setRawConflict(true)} />
+            ) : code.open.path.endsWith('.ipynb') && rawNotebook !== code.open.path && window.mobius.code?.notebookRun ? (
+              <NotebookView code={code} onSave={() => void lsp.save()} onRaw={() => setRawNotebook(code.open?.path ?? null)} />
             ) : compare && base !== undefined ? (
               <Compare before={base} after={code.draft} lang={lang} onPutBack={(t) => void code.save(t)} onEdit={() => setCompare(false)} />
             ) : (
-              <CodeText code={code} lang={lang} bar={bar} setBar={setBar} jump={jump} lsp={lsp} canEdit={!!onAsk && !!code.project} {...(code.git.repo && code.open ? { onHistory: (commit?: string) => fileHistory(code.open!.path, commit) } : {})} onShowProblems={() => setShowProblems((n) => n + 1)} onShowTools={() => setShowTools((n) => n + 1)} runner={runnerFor(code)} debug={debugFor(code.open.path)} {...(fixIn(code) ? { onFix: fixIn(code)! } : {})} {...(base !== undefined ? { base } : {})} />
+              <CodeText code={code} lang={lang} bar={bar} setBar={setBar} jump={jump} lsp={lsp} canEdit={!!onAsk && !!code.project} {...(code.git.repo && code.open ? { onHistory: (commit?: string) => fileHistory(code.open!.path, commit) } : {})} onShowProblems={() => setShowProblems((n) => n + 1)} onShowTools={() => setShowTools((n) => n + 1)} runner={runnerFor(code)} debug={debugFor(code.open.path)} coverage={cover.shown ? cover.coverage?.files.get(code.open.path) ?? null : null} {...(fixIn(code) ? { onFix: fixIn(code)! } : {})} {...(base !== undefined ? { base } : {})} />
             )}
           </>
         ) : (
@@ -1743,5 +1803,38 @@ function ToolsPanel({ project, openPath, onChanged }: { project: string | null; 
         </>
       )}
     </section>
+  );
+}
+
+/** Opens a folder on another machine as a project: SSH (the system's own ssh, keys only) or WSL on Windows. */
+function RemoteForm({ code, onDone }: { code: CodeState; onDone: () => void }) {
+  const [kind, setKind] = useState<'ssh' | 'wsl'>('ssh');
+  const [target, setTarget] = useState('');
+  const [path, setPath] = useState('');
+  const [name, setName] = useState('');
+  const [busy, setBusy] = useState(false);
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (busy || !path.trim()) return;
+    setBusy(true);
+    const fallback = path.trim().replace(/\/+$/, '').split('/').pop() || 'Remote';
+    const made = await code.openRemote(name.trim() || fallback, kind, target.trim(), path.trim());
+    setBusy(false);
+    if (made) onDone();
+  };
+  return (
+    <form className="code-remote-form" aria-label="Open remote folder" onSubmit={(e) => void submit(e)} onKeyDown={(e) => { if (e.key === 'Escape') onDone(); }}>
+      <div className="code-remote-kinds" role="radiogroup" aria-label="Connection">
+        {(['ssh', 'wsl'] as const).map((k) => <button key={k} type="button" role="radio" aria-checked={kind === k} className="btn quiet" data-on={kind === k || undefined} onClick={() => setKind(k)}>{k === 'ssh' ? 'SSH' : 'WSL'}</button>)}
+      </div>
+      <input autoFocus aria-label={kind === 'ssh' ? 'Host' : 'Distribution'} placeholder={kind === 'ssh' ? 'dev@example.com' : 'Ubuntu (empty for the default)'} value={target} maxLength={200} onChange={(e) => setTarget(e.target.value)} />
+      <input aria-label="Folder on the remote" placeholder="/home/me/app" value={path} maxLength={500} onChange={(e) => setPath(e.target.value)} />
+      <input aria-label="Project name" placeholder="Name here (the folder's own)" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} />
+      <p className="code-remote-note">{kind === 'ssh' ? 'Uses your own ssh and its keys; no passwords are asked or kept.' : 'Runs in WSL on this computer.'}</p>
+      <div className="code-remote-actions">
+        <button type="button" className="btn" onClick={onDone}>Cancel</button>
+        <button type="submit" className="btn primary" disabled={busy || !path.trim() || (kind === 'ssh' && !target.trim())}>{busy ? 'Copying…' : 'Open'}</button>
+      </div>
+    </form>
   );
 }

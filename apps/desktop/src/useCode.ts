@@ -242,6 +242,36 @@ export function useCode(active = true) {
     return made.name;
   }, [api, refresh, openProject]);
 
+  /** A folder on another machine opened as a project (see code_remote.rs): copied here, its commands run there. */
+  const openRemote = useCallback(async (name: string, kind: 'ssh' | 'wsl', target: string, path: string) => {
+    const made = await api?.remoteOpen?.(name, kind, target, path);
+    if (!made || isNotesFailure(made)) { setMessage(made ? made.message : 'Remote folders are not available.'); return null; }
+    await refresh();
+    await openProject(made.name);
+    return made.name;
+  }, [api, refresh, openProject]);
+  /** Where the open project lives when it is a remote folder, as a person reads it (`dev@box:/srv/app`). */
+  const [remote, setRemote] = useState<string | null>(null);
+  useEffect(() => {
+    setRemote(null);
+    if (!project || !api?.remoteInfo) return undefined;
+    let gone = false;
+    void api.remoteInfo(project).then((got) => { if (!gone && got && !isNotesFailure(got) && got.remote) setRemote(got.label ?? null); });
+    return () => { gone = true; };
+  }, [api, project]);
+  const [pulling, setPulling] = useState(false);
+  /** Copies the remote folder here again, then reads the tree and the open file again. */
+  const pullRemote = useCallback(async () => {
+    const now = live.current.project;
+    if (!now || !api?.remotePull) return false;
+    setPulling(true);
+    const got = await api.remotePull(now);
+    setPulling(false);
+    if (isNotesFailure(got)) { setMessage(got.message); return false; }
+    await reload();
+    return true;
+  }, [api, reload]);
+
   const createFile = useCallback(async (path: string) => {
     const now = live.current;
     if (!api || !now.project) return false;
@@ -381,6 +411,7 @@ export function useCode(active = true) {
   return {
     available: api !== undefined, projects, project, recent, entries, open, draft, setDraft, dirty, tabs, closeTab, unsaved, message, setMessage, clash: open && clash === open.path ? clash : null, settleClash, expanded, toggle, tests,
     git, commit, push, consoleRuns, runCommand, processes, startProcess, stopProcess, refresh, openProject, openFile, save, write, reload, createProject, createFile, removeFile, setTestCommand, runTests, stopTests,
+    openRemote, remote, pullRemote, pulling,
   };
 }
 export type CodeState = ReturnType<typeof useCode>;

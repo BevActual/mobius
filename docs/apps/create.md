@@ -454,6 +454,27 @@ A code editor for projects in your workspace.
 - **Inlay hints**: with a language server that gives them (TypeScript, Rust, Go and others), types and parameter names
   show faintly in the line; **Inlay hints** in the editor's menu turns them off.
 - **Bracket colours**: brackets in code take one of three colours by how deep they are, so a pair shares a colour.
+- **Coverage**: **Run with coverage** in Tests runs the test command so it also writes which lines ran (Vitest, Jest,
+  `node --test`, pytest with pytest-cov, `go test`). The margin shows them green, and lines that did not run red; Tests
+  gives the share. Code also reads `coverage/lcov.info`, `lcov.info` or `coverage.out` written by any other tool.
+- **Vim**: **Vim** in the status line turns on Vim's keys: Normal, Insert, Visual and Visual line modes; counts; h j k l,
+  w b e, 0 ^ $, gg G, f t %, { }; the d c y > < operators and dd cc yy; x p P r J ~ o O; u and Ctrl+R; `.` for the last
+  change; / ? n N * #; and :w and :<line>. The mode shows in the status line, and Ctrl shortcuts still work.
+- **Notebooks**: a `.ipynb` file opens as cells. Code cells run in the notebook's own Python (the project's `.venv`, or
+  this computer's), one namespace for all its cells, so no Jupyter install is needed: Shift+Enter runs a cell and moves
+  on, Ctrl+Enter runs it and stays, Alt+Enter adds a cell below. What it printed, its last value, matplotlib figures
+  and errors show under it, and are saved in the file as Jupyter keeps them. Markdown cells show as text until
+  double-clicked. **Run all**, **Stop**, **Restart** (variables cleared) and **Edit as JSON** are above the cells.
+- **Remote folders**: the screen button by **Projects** opens a folder on another machine over SSH (the system's own
+  `ssh`, with your keys and `~/.ssh/config`; no password is asked or kept) or in WSL on Windows. Code copies it here (not
+  `node_modules`, `target` or virtual environments), so the editor, search and language servers work on real files;
+  each saved, new or deleted file is written there at once, and tests, the Console, tasks and the terminal run there, in
+  the same folder, with that machine's login shell. **Pull** copies it here again. Git's folder is copied the first time
+  only, so commits made here stay this copy's.
+- **Checkpoints** (View menu, right panel): every turn of Mobius's that changed the project, from any conversation,
+  newest first, with the files it changed. **Go back to before this** puts every file that turn or a later one changed
+  back as it was before it, in one step, and **Undo** brings them back. Changes Mobius makes, keeps or puts back in a
+  remote folder are written to its remote as well.
 - **Blame**: in a project that is a git repository, the end of the cursor's line says who last changed it, when and
   why (the commit's subject), or that it is not committed yet; **Blame** in the status line turns it off. A click on it,
   or **File history** in the editor's menu, opens History on the open file (its commits, followed across renames) with
