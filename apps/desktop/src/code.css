@@ -576,3 +576,9 @@ code.code-tool-missing { font-family: var(--font-mono); }
 .code-panel .code-tests-coverage code { font-family: var(--font-mono); font-size: var(--fs-xs); }
 .code-panel .code-tests-coverage .code-status-btn { height: 22px; padding: 0 var(--sp-2); border: var(--hairline-w) solid var(--hairline); border-radius: var(--radius-control); background: transparent; color: var(--muted); font: inherit; font-size: var(--fs-xs); cursor: pointer; }
 .code-panel .code-tests-coverage .code-status-btn[aria-pressed="true"] { color: var(--ink); background: color-mix(in srgb, var(--ink) 6%, transparent); }
+
+/* Vim keys: a block caret in Normal mode (on the character it is on), none in the Visual modes, whose selection shows
+   the place; the mode and the keys typed so far in the status line. */
+.code-page .ed[data-vim="normal"] .ed-cursor { width: var(--cw); margin-left: 0; background: color-mix(in srgb, var(--ink) 35%, transparent); animation: none; }
+.code-page .ed[data-vim="visual"] .ed-cursor, .code-page .ed[data-vim="visual-line"] .ed-cursor { display: none; }
+.code-page .code-status-vim { font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--ink); white-space: pre; }

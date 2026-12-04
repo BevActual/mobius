@@ -1706,3 +1706,45 @@ test('Run with coverage marks the lines the tests ran in the margin, with the sh
   await share.getByRole('button', { name: 'In the margin' }).click();
   await expect(ran.first()).toBeVisible();
 });
+
+test('Vim keys: Normal mode moves and edits, Insert mode types, Visual line deletes, u undoes and :w saves', async () => {
+  await start();
+  const editor = shell().getByRole('textbox', { name: 'Contents of src/budget.js' });
+  await expect(editor).toHaveValue(BUDGET);
+  const status = shell().locator('footer.code-status');
+  await status.getByRole('button', { name: 'Vim' }).click();
+  const mode = status.getByRole('status', { name: 'Vim mode' });
+  await expect(mode).toHaveText('NORMAL');
+  await editor.focus();
+  await shell().keyboard.press('Control+Home');
+  // dd takes the comment line; letters typed in Normal mode are commands, not text.
+  await shell().keyboard.type('dd');
+  let text = BUDGET.split('\n').slice(1).join('\n');
+  await expect(editor).toHaveValue(text);
+  // cw changes a word: `total` becomes `amount` (f( then l onto it).
+  await shell().keyboard.type('f(l');
+  await shell().keyboard.type('cw');
+  await expect(mode).toHaveText('-- INSERT --');
+  await shell().keyboard.type('amount');
+  await shell().keyboard.press('Escape');
+  await expect(mode).toHaveText('NORMAL');
+  text = text.replace('splitTotal(total,', 'splitTotal(amount,');
+  await expect(editor).toHaveValue(text);
+  // . changes nothing it cannot repeat; Visual line takes the next two lines.
+  await shell().keyboard.type('jVj');
+  await expect(mode).toHaveText('-- VISUAL LINE --');
+  await shell().keyboard.type('d');
+  const rows = text.split('\n');
+  const without = [rows[0], ...rows.slice(3)].join('\n');
+  await expect(editor).toHaveValue(without);
+  // u undoes it, and :w saves.
+  await shell().keyboard.type('u');
+  await expect(editor).toHaveValue(text);
+  await shell().keyboard.type(':w');
+  await expect(mode).toHaveText(':w');
+  await shell().keyboard.press('Enter');
+  await expect.poll(budget).toBe(text);
+  // Off again: keys type.
+  await status.getByRole('button', { name: 'Vim' }).click();
+  await expect(mode).toHaveCount(0);
+});

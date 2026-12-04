@@ -12,6 +12,7 @@ import { fitting, offsetOf, spansOf, type LanguageState } from './code-lsp';
 import type { CodeState, TestResult } from './useCode';
 import { testsIn, type TestMark } from './code-run';
 import type { FileCoverage } from './code-coverage';
+import { vimKey, vimStatus, type VimMode, type VimReg } from './code-vim';
 import { afterTyping, ghostFrom, nextWord, suggestsHere } from './code-suggest';
 import { codeFromAnswer, fitIndent, indentAt, inlinePrompt, inlineSpan, problemAt, type InlineSpan } from './code-mobius';
 import { MAIN_BOT_ID, MAX_CONTEXT_ITEM_CHARS, conversationIdFor, isNotesFailure } from '@mobius/shared';
@@ -343,6 +344,7 @@ function withHints(toks: readonly Token[], hints: readonly (Cells & { label: str
 const BLAME_DELAY = 700;
 const LENS_KEY = 'mobius.code.references';
 const HINTS_KEY = 'mobius.code.inlayHints';
+const VIM_KEY = 'mobius.code.vim';
 /** How long typing rests before reference counts are asked again, and the most definitions counted in a file. */
 const LENS_DELAY = 1200;
 const LENS_MAX = 40;
@@ -764,6 +766,59 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
     if (left && ghost) setGhost({ at: ghost.at + ch.length, text: left, doc: doc.current.text });
   };
 
+  // Vim keys (a switch in the status line): the mode and keys typed toward a command show there; what was yanked, the
+  // last search and the last change (for .) are kept while the editor is open.
+  const [vimOn, setVimOnState] = useState<boolean>(() => { try { return window.localStorage.getItem(VIM_KEY) === '1'; } catch { return false; } });
+  const [vimMode, setVimMode] = useState<VimMode>('normal');
+  const [vimPending, setVimPending] = useState('');
+  const vim = useRef<{ anchor: number; reg: VimReg | null; search: { text: string; back: boolean } | null; goal: number | null; last: string }>({ anchor: 0, reg: null, search: null, goal: null, last: '' });
+  const setVimOn = (on: boolean) => { setVimOnState(on); setVimMode('normal'); setVimPending(''); try { window.localStorage.setItem(VIM_KEY, on ? '1' : '0'); } catch { /* Not kept. */ } };
+  /** One key in Vim's Normal or Visual mode (or Esc in Insert); false when it is the editor's to handle. */
+  const vimStep = (key: string, replay = false): void => {
+    const s = doc.current;
+    const sel = s.sels[s.primary]!;
+    const visual = vimMode === 'visual' || vimMode === 'visual-line';
+    // The editor's selection in a Visual mode holds the character under the caret; Vim's caret is on it.
+    const head = visual && sel.head > sel.anchor ? sel.head - 1 : sel.head;
+    const out = vimKey({ text: s.text, head, anchor: vim.current.anchor, mode: replay ? 'normal' : vimMode, pending: replay ? vimPendingRef.current : vimPending, reg: vim.current.reg, search: vim.current.search, key, indent: ' '.repeat(TAB), goal: vim.current.goal });
+    if (replay) vimPendingRef.current = out.pending; else setVimPending(out.pending);
+    if (out.reg) vim.current.reg = out.reg;
+    if (out.search) vim.current.search = out.search;
+    vim.current.goal = out.goal !== undefined ? out.goal : null;
+    if (out.note) setNote(out.note);
+    if (out.repeat && !replay) vim.current.last = out.repeat;
+    const mode = out.mode ?? (replay ? 'normal' : vimMode);
+    if (out.mode && !replay) setVimMode(out.mode);
+    if (out.anchor !== undefined) vim.current.anchor = out.anchor;
+    else if (out.mode === 'visual' || out.mode === 'visual-line') vim.current.anchor = head;
+    if (out.act === 'undo') { putBack(history.current.undo(doc.current)); return; }
+    if (out.act === 'redo') { putBack(history.current.redo(doc.current)); return; }
+    if (out.act === 'save') { void (lsp ? lsp.save() : code.save()); return; }
+    if (out.act === 'repeat') { const keys = vim.current.last; vimPendingRef.current = ''; for (const k of keys.match(/Ctrl\+.|./gsu) ?? []) vimStep(k, true); return; }
+    if (out.edit) {
+      const { from, to, insert, caret } = out.edit;
+      const step = replaceSpans({ ...doc.current, sels: [{ anchor: from, head: from }], primary: 0 }, [[from, to]], [insert]);
+      history.current.seal();
+      apply({ ...step, state: { ...step.state, sels: [cursor(caret)], primary: 0 } }, 'vim');
+      history.current.seal();
+      return;
+    }
+    if (out.head !== undefined || out.mode) {
+      const h = out.head ?? head;
+      const a = vim.current.anchor;
+      const t = doc.current.text;
+      let next = { anchor: h, head: h };
+      if (mode === 'visual') next = h >= a ? { anchor: a, head: Math.min(t.length, h + 1) } : { anchor: Math.min(t.length, a + 1), head: h };
+      else if (mode === 'visual-line') {
+        const st = lineStarts(t);
+        const [x, y] = [lineOf(st, Math.min(a, h)), lineOf(st, Math.max(a, h))];
+        const end = lineEnd(t, st, y);
+        next = h >= a ? { anchor: st[x]!, head: end } : { anchor: end, head: st[x]! };
+      }
+      place({ ...doc.current, sels: [next], primary: 0 }, out.goal !== undefined && out.goal !== null);
+    }
+  };
+  const vimPendingRef = useRef('');
   const onKey = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (composing.current || e.nativeEvent.isComposing) return;
     const mod = IS_MAC ? e.metaKey : e.ctrlKey;
@@ -773,6 +828,13 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
     const s = doc.current;
     const handled = () => { e.preventDefault(); e.stopPropagation(); };
     if (note) setNote(null);
+    // Vim's Normal and Visual modes take the keys (Ctrl+R, Ctrl+D and Ctrl+U too); the editor's own shortcuts still work.
+    if (vimOn && vimMode !== 'insert' && !e.altKey && !e.metaKey && (!e.ctrlKey || ['r', 'd', 'u'].includes(lower)) && !/^F\d+$/.test(key) && key !== 'Tab') {
+      if (key === 'Shift' || key === 'Control') return;
+      handled();
+      vimStep(e.ctrlKey ? `Ctrl+${lower}` : key);
+      return;
+    }
     if (hover && key !== 'Shift' && key !== 'Control' && key !== 'Alt' && key !== 'Meta') setHover(null);
     // The completion list, while it shows, takes the arrows, Enter, Tab and Esc.
     if (choices.length > 0 && complete) {
@@ -794,6 +856,7 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
       if (key === 'ArrowRight' && wordMod && !e.shiftKey) { handled(); takeGhost(true); return; }
       if (key === 'Escape') { handled(); suggestAsk.current += 1; setGhost(null); return; }
     }
+    if (vimOn && vimMode === 'insert' && key === 'Escape') { handled(); history.current.seal(); vimStep('Escape'); return; }
     if (e.ctrlKey && !e.altKey && e.shiftKey && (key === ' ' || e.code === 'Space') && smart) { handled(); void askSignature(); return; }
     if (e.ctrlKey && !e.altKey && !e.shiftKey && (key === ' ' || e.code === 'Space')) { handled(); void askComplete(); return; }
     if (key === 'F12' && !mod && !e.altKey && !e.shiftKey) { handled(); void goDefinition(primary.head); return; }
@@ -1834,7 +1897,7 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
       {menu && <ContextMenu key={menu.id} x={menu.x} y={menu.y} label={menu.label} items={menu.items} onClose={() => { const id = menu.id; setMenuState((m) => (m?.id === id ? null : m)); }} />}
       {projectSymbols && lsp && <ProjectSymbolPicker ask={(q) => lsp.ask('symbols', 0, 0, q)} onGo={(p) => void lsp.goTo(p)} onClose={() => { setProjectSymbols(false); requestAnimationFrame(() => input.current?.focus({ preventScroll: true })); }} />}
       {symbols && <SymbolPicker text={text} lang={lang} onGo={goLine} onClose={() => { setSymbols(false); requestAnimationFrame(() => input.current?.focus({ preventScroll: true })); }} />}
-      <div className="ed" data-focused={focused || undefined}>
+      <div className="ed" data-focused={focused || undefined} data-vim={vimOn ? vimMode : undefined} style={{ ['--cw' as string]: `${cw}px` }}>
         <div className="ed-gutter" style={{ width: gutterWidth }}>
           <div style={{ height, transform: `translateY(${-view.top}px)` }}>
             {changeBars}
@@ -1929,6 +1992,7 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
       </div>
       <footer className="code-status" aria-label="Where the cursor is">
         <span>Ln {caretLine + 1}, Col {caretCol + 1}{picked > 0 ? ` (${picked} selected)` : ''}{multi ? ` · ${state.sels.length} cursors` : ''}</span>
+        {vimOn && <span className="code-status-vim" role="status" aria-label="Vim mode">{vimStatus(vimMode, vimPending)}</span>}
         {note && <span role="status" className="code-status-note">{note}</span>}
         {lsp?.status.kind === 'server' && (
           <button type="button" className="code-status-btn" aria-label={`Problems: ${lsp.counts.errors} errors, ${lsp.counts.warnings} warnings`} title="Problems (F8 goes to the next one in this file)" onClick={onShowProblems}>
@@ -1939,6 +2003,7 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
         {lsp?.canFormat && (
           <button type="button" className="code-status-btn" aria-pressed={lsp.formatOnSave} title={`Format this file${lsp.formatter ? ` with the project's ${lsp.formatter}` : ''} each time it is saved (Shift+Alt+F formats now)`} onClick={() => lsp.setFormatOnSave(!lsp.formatOnSave)}>Format on save</button>
         )}
+        <button type="button" className="code-status-btn" aria-pressed={vimOn} title="Vim keys: Normal, Insert and Visual modes (Esc, i, v), motions, operators and : commands" onClick={() => { setVimOn(!vimOn); input.current?.focus({ preventScroll: true }); }}>Vim</button>
         {tracked && window.mobius.code?.blame && (
           <button type="button" className="code-status-btn" aria-pressed={blameOn} title="Show who last changed the cursor's line, when and why, at the line's end (from git)" onClick={() => setBlameOn(!blameOn)}>Blame</button>
         )}

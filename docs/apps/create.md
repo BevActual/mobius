@@ -457,6 +457,9 @@ A code editor for projects in your workspace.
 - **Coverage**: **Run with coverage** in Tests runs the test command so it also writes which lines ran (Vitest, Jest,
   `node --test`, pytest with pytest-cov, `go test`). The margin shows them green, and lines that did not run red; Tests
   gives the share. Code also reads `coverage/lcov.info`, `lcov.info` or `coverage.out` written by any other tool.
+- **Vim**: **Vim** in the status line turns on Vim's keys: Normal, Insert, Visual and Visual line modes; counts; h j k l,
+  w b e, 0 ^ $, gg G, f t %, { }; the d c y > < operators and dd cc yy; x p P r J ~ o O; u and Ctrl+R; `.` for the last
+  change; / ? n N * #; and :w and :<line>. The mode shows in the status line, and Ctrl shortcuts still work.
 - **Blame**: in a project that is a git repository, the end of the cursor's line says who last changed it, when and
   why (the commit's subject), or that it is not committed yet; **Blame** in the status line turns it off. A click on it,
   or **File history** in the editor's menu, opens History on the open file (its commits, followed across renames) with
