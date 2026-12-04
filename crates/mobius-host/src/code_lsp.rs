@@ -248,6 +248,10 @@ impl Server {
                     "hover": { "contentFormat": ["markdown", "plaintext"] },
                     "definition": { "linkSupport": true },
                     "references": {},
+                    "signatureHelp": {
+                        "signatureInformation": { "documentationFormat": ["markdown", "plaintext"], "parameterInformation": { "labelOffsetSupport": true }, "activeParameterSupport": true },
+                        "contextSupport": true,
+                    },
                     "codeAction": {
                         "codeActionLiteralSupport": { "codeActionKind": { "valueSet": ["", "quickfix", "refactor", "refactor.extract", "refactor.inline", "refactor.rewrite", "source", "source.organizeImports", "source.fixAll"] } },
                         "isPreferredSupport": true, "disabledSupport": true, "dataSupport": true, "resolveSupport": { "properties": ["edit"] },
@@ -492,6 +496,57 @@ fn markdown_of(contents: &Value) -> String {
         },
         _ => String::new(),
     }
+}
+
+/// Most signatures shown for one call (overloads past these are counted, not listed).
+const MAX_SIGNATURES: usize = 12;
+
+/// A signature help answer as the editor shows it: each signature's label, its parameters as [start, end) in the
+/// label (UTF-16 units, as the page counts), its documentation, and which signature and parameter are current.
+fn signatures_of(result: &Value) -> Value {
+    let Some(all) = result.get("signatures").and_then(Value::as_array) else { return json!({ "signatures": [] }) };
+    let active = result.get("activeSignature").and_then(Value::as_u64).unwrap_or(0) as usize;
+    let active = if active < all.len() { active } else { 0 };
+    let call_parameter = result.get("activeParameter").and_then(Value::as_u64);
+    let signatures: Vec<Value> = all
+        .iter()
+        .take(MAX_SIGNATURES)
+        .map(|sig| {
+            let label = sig.get("label").and_then(Value::as_str).unwrap_or_default();
+            let utf16 = |byte: usize| label[..byte].encode_utf16().count();
+            let mut from = 0;
+            let params: Vec<Value> = sig
+                .get("parameters")
+                .and_then(Value::as_array)
+                .map(|ps| {
+                    ps.iter()
+                        .map(|p| match p.get("label") {
+                            Some(Value::Array(se)) if se.len() == 2 => json!([se[0].as_u64().unwrap_or(0), se[1].as_u64().unwrap_or(0)]),
+                            // A name to find in the label, after the parameter before it.
+                            Some(Value::String(name)) if !name.is_empty() => match label[from..].find(name.as_str()) {
+                                Some(i) => {
+                                    let start = from + i;
+                                    from = start + name.len();
+                                    json!([utf16(start), utf16(from)])
+                                }
+                                None => json!([0, 0]),
+                            },
+                            _ => json!([0, 0]),
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            let parameter = sig.get("activeParameter").and_then(Value::as_u64).or(call_parameter);
+            let doc = sig.get("documentation").map(markdown_of).unwrap_or_default();
+            // The current parameter's own words, when it has some.
+            let parameter_doc = parameter
+                .and_then(|i| sig.pointer(&format!("/parameters/{i}/documentation")))
+                .map(markdown_of)
+                .unwrap_or_default();
+            json!({ "label": label, "params": params, "parameter": parameter, "doc": doc, "parameterDoc": parameter_doc })
+        })
+        .collect();
+    json!({ "signatures": signatures, "active": active.min(signatures.len().saturating_sub(1)), "more": all.len().saturating_sub(MAX_SIGNATURES) })
 }
 
 fn places_of(dir: &Path, result: &Value) -> Value {
@@ -793,6 +848,16 @@ impl Languages {
                 })
             }
             "hover" => server.ask_for("textDocument/hover", at, ASK_TIMEOUT).map(|r| json!({ "text": r.get("contents").map(markdown_of).unwrap_or_default() })),
+            // The call the caret is in: its signatures, which one and which parameter. `extra` is the character
+            // typed that asked (an opening bracket or a comma), if one did.
+            "signature" => {
+                let mut params = at;
+                params["context"] = match extra.filter(|c| !c.is_empty()) {
+                    Some(c) => json!({ "triggerKind": 2, "triggerCharacter": c, "isRetrigger": false }),
+                    None => json!({ "triggerKind": 1, "isRetrigger": false }),
+                };
+                server.ask_for("textDocument/signatureHelp", params, ASK_TIMEOUT).map(|r| signatures_of(&r))
+            }
             "definition" => server.ask_for("textDocument/definition", at, ASK_TIMEOUT).map(|r| json!({ "places": places_of(dir, &r) })),
             "references" => {
                 let mut params = at;
@@ -863,6 +928,30 @@ impl Drop for Languages {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn signatures_read_both_kinds_of_parameter_label() {
+        let r = json!({
+            "activeSignature": 1, "activeParameter": 1,
+            "signatures": [
+                { "label": "f()" },
+                { "label": "fit(wé: number, w: number)", "documentation": { "kind": "markdown", "value": "Fits **it**." },
+                  "parameters": [{ "label": "wé" }, { "label": "w", "documentation": "The width." }] },
+                { "label": "g(a)", "parameters": [{ "label": [2, 3] }], "activeParameter": 0 },
+            ],
+        });
+        let got = signatures_of(&r);
+        assert_eq!(got["active"], 1);
+        let fit = &got["signatures"][1];
+        // Names are found in order: the second `w` is the one after `wé: number, `, counted in UTF-16.
+        assert_eq!(fit["params"], json!([[4, 6], [16, 17]]));
+        assert_eq!(fit["parameter"], 1);
+        assert_eq!(fit["doc"], "Fits **it**.");
+        assert_eq!(fit["parameterDoc"], "The width.");
+        assert_eq!(got["signatures"][2]["params"], json!([[2, 3]]));
+        assert_eq!(got["signatures"][2]["parameter"], 0);
+        assert_eq!(signatures_of(&Value::Null), json!({ "signatures": [] }));
+    }
 
     #[test]
     fn messages_are_framed_and_read_back_past_stray_lines() {

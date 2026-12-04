@@ -6,7 +6,7 @@ import {
   History, addCursorV, addNextMatch, applyChanges, foldRegions, foldsHiding, mapPos, matchBracket, replaceSpans, stickyScopes, visibleRows, colAt, copyLines, cursor, deleteBy, deleteLines, docOf, editEach, end, home, insertText, lineEnd, lineOf, lineStarts,
   moveH, moveLines, moveV, normalize, selFrom, selTo, selectAll, selectLine, single, visualCol, wordAt, type DocState, type Step,
 } from './code-doc';
-import type { CodeAction, CodeCompletion, CodePlace, CodeProblem } from '@mobius/shared';
+import type { CodeAction, CodeCompletion, CodePlace, CodeProblem, CodeSignature } from '@mobius/shared';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
 import { fitting, offsetOf, spansOf, type LanguageState } from './code-lsp';
 import type { CodeState, TestResult } from './useCode';
@@ -302,8 +302,12 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
   const hoverTimer = useRef<number | undefined>(undefined);
   const completeTimer = useRef<number | undefined>(undefined);
   const completeAsk = useRef(0);
-  useEffect(() => { setComplete(null); setHover(null); setRename(null); setNote(null); setMenu(null); setRefs(null); }, [path]);
-  useEffect(() => () => { window.clearTimeout(hoverTimer.current); window.clearTimeout(completeTimer.current); }, []);
+  // Signature help: the call the caret is in, shown above it while its arguments are typed.
+  const [sig, setSig] = useState<{ signatures: CodeSignature[]; index: number; more: number } | null>(null);
+  const sigAsk = useRef(0);
+  const sigTimer = useRef<number | undefined>(undefined);
+  useEffect(() => { setComplete(null); setHover(null); setRename(null); setNote(null); setMenu(null); setRefs(null); sigAsk.current += 1; setSig(null); }, [path]);
+  useEffect(() => () => { window.clearTimeout(hoverTimer.current); window.clearTimeout(completeTimer.current); window.clearTimeout(sigTimer.current); }, []);
   const fileProblems = lsp?.problems.get(path) ?? NO_PROBLEMS;
   // Change marks against the last commit, worked out a moment behind the typing; one open shows what was there.
   const [peek, setPeek] = useState<number | null>(null);
@@ -476,8 +480,12 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
       // A dot starts a new list: the one for the word before it goes at once, so it never shows for a moment.
       if (ch === '.') { completeAsk.current += 1; setComplete(null); laterComplete('.'); }
       else if (/[\p{L}_$]/u.test(ch) && !complete) laterComplete();
-      else if (!/[\p{L}\p{N}_$]/u.test(ch)) { completeAsk.current += 1; setComplete(null); }
+      // Any other character ends the word: a list still waiting to be asked for is not asked.
+      else if (!/[\p{L}\p{N}_$]/u.test(ch)) { window.clearTimeout(completeTimer.current); completeAsk.current += 1; setComplete(null); }
     }
+    // An opening bracket or a comma asks for the call's signature; while it shows, each key asks again, as the
+    // parameter moves on or the call closes.
+    if (smart && ch.length === 1 && (ch === '(' || ch === ',' || sig)) laterSignature(ch === '(' || ch === ',' ? ch : undefined);
     if (ch.length === 1) apply(editEach(s, (sel, t) => typePair(t, selFrom(sel), selTo(sel), ch) ?? { from: selFrom(sel), to: selTo(sel), insert: ch, select: [selFrom(sel) + 1, selFrom(sel) + 1] }), 'type');
     else apply(insertText(s, ch), 'type');
   };
@@ -499,6 +507,14 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
       if (key === 'Escape') { handled(); completeAsk.current += 1; setComplete(null); return; }
       if (key.length > 1 && key !== 'Backspace' && key !== 'Shift') { completeAsk.current += 1; setComplete(null); }
     }
+    // Signature help: Esc puts it away, the arrows step through a call's overloads, and other keys that move the
+    // caret ask again. Ctrl+Shift+Space brings it back, as in VS Code.
+    if (sig && !complete) {
+      if (key === 'Escape') { handled(); sigAsk.current += 1; setSig(null); return; }
+      if ((key === 'ArrowDown' || key === 'ArrowUp') && sig.signatures.length > 1 && !mod && !e.altKey && !e.shiftKey) { handled(); setSig({ ...sig, index: (sig.index + (key === 'ArrowDown' ? 1 : -1) + sig.signatures.length) % sig.signatures.length }); return; }
+    }
+    if (sig && (key === 'ArrowLeft' || key === 'ArrowRight' || key === 'Home' || key === 'End' || key === 'Backspace' || key === 'Delete' || key === 'Enter')) laterSignature();
+    if (e.ctrlKey && !e.altKey && e.shiftKey && (key === ' ' || e.code === 'Space') && smart) { handled(); void askSignature(); return; }
     if (e.ctrlKey && !e.altKey && !e.shiftKey && (key === ' ' || e.code === 'Space')) { handled(); void askComplete(); return; }
     if (key === 'F12' && !mod && !e.altKey && !e.shiftKey) { handled(); void goDefinition(primary.head); return; }
     if (key === 'F12' && !mod && !e.altKey && e.shiftKey && smart) { handled(); void findReferences(primary.head); return; }
@@ -657,6 +673,7 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
     window.clearTimeout(hoverTimer.current);
     setHover(null);
     if (complete) { completeAsk.current += 1; setComplete(null); }
+    if (sig) { sigAsk.current += 1; setSig(null); }
     // Ctrl+click (⌘-click on a Mac) goes to where the word is defined, as in VS Code.
     if ((IS_MAC ? e.metaKey : e.ctrlKey) && !e.altKey && !e.shiftKey && smart) { input.current?.focus({ preventScroll: true }); const at = posAt(e.clientX, e.clientY); place({ ...doc.current, sels: [cursor(at)], primary: 0 }); void goDefinition(at); return; }
     const more = (e.target as HTMLElement).closest<HTMLElement>('.ed-fold-more');
@@ -778,6 +795,24 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
     if (n !== completeAsk.current) return;
     if (!answer.ok || !answer.items?.length) { setComplete(null); return; }
     setComplete({ items: answer.items, line, min: wordStartBefore(s.text, at), index: 0 });
+  };
+  const askSignature = async (trigger?: string) => {
+    window.clearTimeout(sigTimer.current);
+    if (!lsp || !smart) return;
+    const s = doc.current;
+    if (s.sels.length !== 1 || s.sels[0]!.anchor !== s.sels[0]!.head) { sigAsk.current += 1; setSig(null); return; }
+    const [line, character] = placeOf(s.sels[0]!.head);
+    const n = ++sigAsk.current;
+    const answer = await lsp.ask('signature', line, character, trigger);
+    if (n !== sigAsk.current) return;
+    if (!answer.ok || !answer.signatures?.length) { setSig(null); return; }
+    const signatures = answer.signatures;
+    // The same call keeps the overload stepped to; a new one starts at the server's choice.
+    setSig((was) => ({ signatures, more: answer.more ?? 0, index: was && was.signatures.length === signatures.length && was.signatures.every((x, i) => x.label === signatures[i]!.label) ? was.index : Math.min(answer.active ?? 0, signatures.length - 1) }));
+  };
+  const laterSignature = (trigger?: string) => {
+    window.clearTimeout(sigTimer.current);
+    sigTimer.current = window.setTimeout(() => void askSignature(trigger), COMPLETE_DELAY);
   };
   const laterComplete = (trigger?: string) => {
     window.clearTimeout(completeTimer.current);
@@ -1119,6 +1154,29 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
       );
     }
   }
+  let sigBox: React.ReactNode = null;
+  if (sig && shown(caretLine)) {
+    const one = sig.signatures[Math.min(sig.index, sig.signatures.length - 1)]!;
+    const span = one.parameter != null ? one.params[one.parameter] : undefined;
+    const [a, b] = span && span[1] > span[0] ? span : [0, 0];
+    const below = yOf(caretLine) - view.top < 90;
+    sigBox = (
+      <div className="ed-hover ed-signature" role="status" aria-label="Signature" data-below={below || undefined} style={{ top: below ? yOf(caretLine) + LINE + 2 : yOf(caretLine) - 2, left: Math.max(view.left + 4, xOf(caretLine, primary.head - starts[caretLine]!) - 40) }}>
+        <div className="ed-signature-head">
+          {sig.signatures.length > 1 && (
+            <span className="ed-signature-count">
+              <button type="button" aria-label="Previous signature" onMouseDown={(e) => e.preventDefault()} onClick={() => setSig({ ...sig, index: (sig.index - 1 + sig.signatures.length) % sig.signatures.length })}>‹</button>
+              {sig.index + 1}/{sig.signatures.length}{sig.more > 0 ? '+' : ''}
+              <button type="button" aria-label="Next signature" onMouseDown={(e) => e.preventDefault()} onClick={() => setSig({ ...sig, index: (sig.index + 1) % sig.signatures.length })}>›</button>
+            </span>
+          )}
+          <code className="ed-signature-label">{one.label.slice(0, a)}{b > a && <strong>{one.label.slice(a, b)}</strong>}{one.label.slice(b)}</code>
+        </div>
+        {one.parameterDoc && <div className="ed-signature-param"><HoverText text={one.parameterDoc} lang={lang} /></div>}
+        {one.doc && <div className="ed-signature-doc"><HoverText text={one.doc} lang={lang} /></div>}
+      </div>
+    );
+  }
   let completeBox: React.ReactNode = null;
   if (choices.length > 0 && complete) {
     const at = Math.min(complete.index, choices.length - 1);
@@ -1283,6 +1341,7 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
             {squiggles}
             {focused && cursors}
             {hoverBox}
+            {sigBox}
             {completeBox}
             {renameBox}
             {peekBox}

@@ -612,6 +612,49 @@ test('a language server on the computer brings problems, completions, hover, go 
   await expect(editor).toHaveValue(text);
 });
 
+test('signature help shows the call being typed, its parameter in bold, and steps through its overloads', async () => {
+  const bin = path.join(project, 'node_modules', '.bin');
+  fs.mkdirSync(bin, { recursive: true });
+  const fake = path.resolve(import.meta.dirname, 'fixtures', 'fake-language-server.js');
+  fs.writeFileSync(path.join(bin, 'typescript-language-server'), `#!/bin/sh\nexec "${process.execPath}" "${fake}" "$@"\n`, { mode: 0o755 });
+  fs.writeFileSync(path.join(bin, 'typescript-language-server.cmd'), `@"${process.execPath}" "${fake}" %*\r\n`);
+  await start();
+  const editor = shell().getByRole('textbox', { name: 'Contents of src/budget.js' });
+  await expect(editor).toHaveValue(BUDGET);
+  await expect(shell().locator('footer.code-status').getByRole('button', { name: 'Format on save' })).toBeVisible({ timeout: 15_000 });
+  await editor.focus();
+  await shell().keyboard.press('Control+End');
+  await shell().keyboard.press('Enter');
+  // An opening bracket asks: the first parameter is the one being typed.
+  await shell().keyboard.type('show(');
+  const sig = shell().getByRole('status', { name: 'Signature' });
+  await expect(sig.locator('.ed-signature-label')).toHaveText('show(amount: number, places: number): string');
+  await expect(sig.locator('strong')).toHaveText('amount');
+  await expect(sig).toContainText('The amount, in cents.');
+  await expect(sig).toContainText('Formats an amount with show.');
+  await expect(sig).toContainText('1/2');
+  // A comma moves on to the next.
+  await shell().keyboard.type('12, ');
+  await expect(sig.locator('strong')).toHaveText('places');
+  await expect(sig).toContainText('Digits after the point.');
+  // The arrows step through the overloads, without moving the caret.
+  await shell().keyboard.press('ArrowDown');
+  await expect(sig.locator('.ed-signature-label')).toHaveText('show(amount: number): string');
+  await expect(sig).toContainText('2/2');
+  await shell().keyboard.type('2');
+  await expect(sig).toContainText('2/2');
+  await expect(editor).toHaveValue(`${BUDGET}\nshow(12, 2)`);
+  // Esc puts it away; Ctrl+Shift+Space brings it back.
+  await shell().keyboard.press('Escape');
+  await expect(sig).toHaveCount(0);
+  await shell().keyboard.press('Control+Shift+Space');
+  await expect(sig.locator('strong')).toHaveText('places');
+  // Closing the call ends it.
+  await shell().keyboard.type(')');
+  await expect(sig).toHaveCount(0);
+  await expect(editor).toHaveValue(`${BUDGET}\nshow(12, 2)`);
+});
+
 test('the language server\'s quick fixes, find references, and the editor\'s right-click menu', async () => {
   const bin = path.join(project, 'node_modules', '.bin');
   fs.mkdirSync(bin, { recursive: true });

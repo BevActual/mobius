@@ -3,7 +3,8 @@
 // Problems: each line with TODO. Completion: toFixed and toString. Hover: `const <word>: number`. Definition: the
 // word's first place. References and rename: every place of the word. Formatting: trailing spaces removed. Quick
 // fixes for a TODO: "Mark as done" (with its change), "Remove this line" (its change asked for later), and a command
-// of its own that an editor cannot run.
+// of its own that an editor cannot run. Signature help: inside an open call on the line, two signatures of the word
+// before its bracket, the parameter after as many commas as were typed.
 const texts = new Map();
 let buffer = Buffer.alloc(0);
 
@@ -30,6 +31,30 @@ function places(text, word) {
   return found;
 }
 
+function signatureAt(text, line, character) {
+  const row = (text.split('\n')[line] ?? '').slice(0, character);
+  let depth = 0;
+  let commas = 0;
+  for (let i = row.length - 1; i >= 0; i--) {
+    const c = row[i];
+    if (c === ')') depth++;
+    else if (c === '(' && depth > 0) depth--;
+    else if (c === ',' && depth === 0) commas++;
+    else if (c === '(') {
+      const name = (row.slice(0, i).match(/(\w+)$/) ?? [])[1];
+      if (!name) return null;
+      return {
+        activeSignature: 0, activeParameter: commas,
+        signatures: [
+          { label: `${name}(amount: number, places: number): string`, documentation: { kind: 'markdown', value: `Formats an amount with ${name}.` }, parameters: [{ label: 'amount', documentation: 'The amount, in cents.' }, { label: 'places', documentation: 'Digits after the point.' }] },
+          { label: `${name}(amount: number): string`, parameters: [{ label: [name.length + 1, name.length + 7] }] },
+        ],
+      };
+    }
+  }
+  return null;
+}
+
 function problems(uri) {
   const diagnostics = [];
   (texts.get(uri) ?? '').split('\n').forEach((row, line) => {
@@ -44,7 +69,7 @@ function answer(message) {
   const text = params?.textDocument ? texts.get(params.textDocument.uri) ?? '' : '';
   const word = params?.position ? wordAt(text, params.position.line, params.position.character) : '';
   switch (method) {
-    case 'initialize': return send({ id, result: { capabilities: { textDocumentSync: 1, completionProvider: { triggerCharacters: ['.'] }, hoverProvider: true, definitionProvider: true, renameProvider: true, documentFormattingProvider: true, referencesProvider: true, codeActionProvider: { resolveProvider: true } } } });
+    case 'initialize': return send({ id, result: { capabilities: { textDocumentSync: 1, completionProvider: { triggerCharacters: ['.'] }, hoverProvider: true, definitionProvider: true, renameProvider: true, documentFormattingProvider: true, referencesProvider: true, signatureHelpProvider: { triggerCharacters: ['(', ','] }, codeActionProvider: { resolveProvider: true } } } });
     case 'initialized': return;
     case 'textDocument/didOpen': texts.set(params.textDocument.uri, params.textDocument.text); return problems(params.textDocument.uri);
     case 'textDocument/didChange': texts.set(params.textDocument.uri, params.contentChanges.at(-1).text); return problems(params.textDocument.uri);
@@ -54,6 +79,7 @@ function answer(message) {
       { label: 'toString', kind: 2, detail: '() => string', insertText: 'toString()', sortText: '1' },
     ] } });
     case 'textDocument/hover': return send({ id, result: word ? { contents: { kind: 'markdown', value: '```ts\nconst ' + word + ': number\n```' } } : null });
+    case 'textDocument/signatureHelp': return send({ id, result: signatureAt(text, params.position.line, params.position.character) });
     case 'textDocument/definition': { const first = places(text, word)[0]; return send({ id, result: first ? { uri: params.textDocument.uri, range: first } : null }); }
     case 'textDocument/references': return send({ id, result: places(text, word).map((range) => ({ uri: params.textDocument.uri, range })) });
     case 'textDocument/codeAction': return send({ id, result: params.context.diagnostics.filter((d) => d.message === 'Finish this TODO').flatMap((d) => [
