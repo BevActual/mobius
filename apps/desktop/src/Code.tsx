@@ -1009,14 +1009,14 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
             ) : compare && base !== undefined ? (
               <Compare before={base} after={code.draft} lang={lang} onPutBack={(t) => void code.save(t)} onEdit={() => setCompare(false)} />
             ) : (
-              <CodeText code={code} lang={lang} bar={bar} setBar={setBar} jump={jump} lsp={lsp} onShowProblems={() => setShowProblems((n) => n + 1)} onShowTools={() => setShowTools((n) => n + 1)} runner={runnerFor(code)} debug={debugFor(code.open.path)} {...(fixIn(code) ? { onFix: fixIn(code)! } : {})} {...(base !== undefined ? { base } : {})} />
+              <CodeText code={code} lang={lang} bar={bar} setBar={setBar} jump={jump} lsp={lsp} canEdit={!!onAsk && !!code.project} onShowProblems={() => setShowProblems((n) => n + 1)} onShowTools={() => setShowTools((n) => n + 1)} runner={runnerFor(code)} debug={debugFor(code.open.path)} {...(fixIn(code) ? { onFix: fixIn(code)! } : {})} {...(base !== undefined ? { base } : {})} />
             )}
           </>
         ) : (
           <NoFileOpen code={code} onQuick={() => setQuick(true)} />
         )}
        </div>
-        {side.state && <SidePane side={side} lsp={side.shared ? lsp : sideLsp} base={side.shared ? base : sideBase} bar={sideBar} setBar={setSideBar} onQuick={() => setSideQuick(true)} onShowProblems={() => setShowProblems((n) => n + 1)} runner={runnerFor(side.state)} debug={debugFor(side.path ?? undefined)} {...(fixIn(side.state) ? { onFix: fixIn(side.state)! } : {})} />}
+        {side.state && <SidePane canEdit={!!onAsk && !!code.project} side={side} lsp={side.shared ? lsp : sideLsp} base={side.shared ? base : sideBase} bar={sideBar} setBar={setSideBar} onQuick={() => setSideQuick(true)} onShowProblems={() => setShowProblems((n) => n + 1)} runner={runnerFor(side.state)} debug={debugFor(side.path ?? undefined)} {...(fixIn(side.state) ? { onFix: fixIn(side.state)! } : {})} />}
       </div>
       {quick && <QuickOpen code={code} onClose={() => setQuick(false)} />}
       {screenMenu && preview.tab && createPortal(<ContextMenu x={screenMenu.x} y={screenMenu.y} label="Preview screen" onClose={() => setScreenMenu(null)} items={[...SCREENS.map((sc) => ({ label: sc.width ? `${sc.name} · ${sc.width}` : sc.name, checked: (preview.tab?.emulation?.width ?? null) === sc.width, run: () => preview.screen({ width: sc.width }) })), { label: "The page's own colours", separated: true, checked: !preview.tab.emulation?.colorScheme, run: () => preview.screen({ colorScheme: null }) }, { label: 'Light', checked: preview.tab.emulation?.colorScheme === 'light', run: () => preview.screen({ colorScheme: 'light' }) }, { label: 'Dark', checked: preview.tab.emulation?.colorScheme === 'dark', run: () => preview.screen({ colorScheme: 'dark' }) }]} />, document.body)}
@@ -1046,7 +1046,7 @@ function useGitBase(code: CodeState): string | undefined {
 }
 
 /** The second editor: its file's name, Open file…, Save and Close, then the file itself. */
-function SidePane({ side, lsp, base, bar, setBar, onQuick, onShowProblems, runner, onFix, debug }: { debug: ComponentProps<typeof CodeText>['debug']; side: SideFile; lsp: LanguageState; base: string | undefined; bar: BarMode | null; setBar: (bar: BarMode | null) => void; onQuick: () => void; onShowProblems: () => void; runner: ComponentProps<typeof CodeText>['runner']; onFix?: (problem: CodeProblem) => void }) {
+function SidePane({ side, lsp, base, bar, setBar, onQuick, onShowProblems, runner, onFix, debug, canEdit }: { canEdit: boolean; debug: ComponentProps<typeof CodeText>['debug']; side: SideFile; lsp: LanguageState; base: string | undefined; bar: BarMode | null; setBar: (bar: BarMode | null) => void; onQuick: () => void; onShowProblems: () => void; runner: ComponentProps<typeof CodeText>['runner']; onFix?: (problem: CodeProblem) => void }) {
   const state = side.state;
   if (!state) return null;
   const file = state.open;
@@ -1076,7 +1076,7 @@ function SidePane({ side, lsp, base, bar, setBar, onQuick, onShowProblems, runne
       {file === null ? null : file.text === null ? (
         <p className="note-empty">This file is {file.why ?? 'not shown'}.</p>
       ) : (
-        <CodeText code={state} lang={langOf(file.path)} bar={bar} setBar={setBar} lsp={lsp} onShowProblems={onShowProblems} runner={runner} debug={debug} {...(onFix ? { onFix } : {})} {...(base !== undefined ? { base } : {})} />
+        <CodeText code={state} lang={langOf(file.path)} bar={bar} setBar={setBar} lsp={lsp} canEdit={canEdit} onShowProblems={onShowProblems} runner={runner} debug={debug} {...(onFix ? { onFix } : {})} {...(base !== undefined ? { base } : {})} />
       )}
     </div>
   );

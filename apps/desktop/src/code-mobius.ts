@@ -1,4 +1,5 @@
 import { MAX_CONTEXT_ITEM_CHARS, type CodeProblem, type ContextItem } from '@mobius/shared';
+import { withoutToolTags } from './markdown';
 
 /**
  * What Code asks Mobius: to fix a problem a language server found (Fix with Mobius, Ctrl+.), and to review what
@@ -39,4 +40,81 @@ export function problemAt(problems: readonly CodeProblem[], line: number, charac
   const onLine = problems.filter((p) => p.line <= line && p.endLine >= line);
   const pick = (list: CodeProblem[]) => list.sort((a, b) => rank(a) - rank(b))[0] ?? null;
   return pick(onLine.filter(covers)) ?? pick([...onLine]);
+}
+
+/**
+ * Edit with Mobius (Ctrl+I, as in VS Code and Cursor): the whole lines a selection touches, or the caret's line
+ * with nothing selected. A blank caret line is where new code goes; any other is edited.
+ */
+export interface InlineSpan { from: number; to: number; first: number; last: number; blank: boolean }
+
+export function inlineSpan(text: string, selFrom: number, selTo: number): InlineSpan {
+  const startOf = (at: number) => text.lastIndexOf('\n', at - 1) + 1;
+  const endOf = (at: number) => { const n = text.indexOf('\n', at); return n < 0 ? text.length : n; };
+  // A selection that ends at the start of a line leaves that line out, as a whole-line selection does.
+  const end = selTo > selFrom && selTo === startOf(selTo) ? selTo - 1 : selTo;
+  const from = startOf(selFrom);
+  const to = endOf(Math.max(from, end));
+  const lineNo = (at: number) => text.slice(0, at).split('\n').length - 1;
+  return { from, to, first: lineNo(from), last: lineNo(to), blank: text.slice(from, to).trim() === '' };
+}
+
+/** What Code sends: the instruction, the lines (or the place for new code), and how to answer. The file goes as the message's attachment. */
+export function inlinePrompt(o: { project: string; path: string; lang: string; span: InlineSpan; was: string; ask: string }): string {
+  const fence = '```';
+  const where = o.span.first === o.span.last ? `line ${o.span.first + 1}` : `lines ${o.span.first + 1} to ${o.span.last + 1}`;
+  return (o.span.blank
+    ? [
+      `Write code for ${o.path} of the Code project "${o.project}", to go at ${where} (the file is attached):`,
+      '',
+      o.ask.trim(),
+    ]
+    : [
+      `Edit ${where} of ${o.path} in the Code project "${o.project}" (the file is attached):`,
+      '',
+      o.ask.trim(),
+      '',
+      `The lines now:`,
+      `${fence}${o.lang}`,
+      o.was,
+      fence,
+    ]).concat([
+    '',
+    `Answer with only the new code for ${o.span.blank ? 'that place' : 'those lines'}, in one ${fence}${o.lang} block, indented as the file is. Do not change any files, and add no other words.`,
+  ]).join('\n');
+}
+
+/** The code in an answer: its first fenced block, or the whole answer when it has none. */
+export function codeFromAnswer(markdown: string): string {
+  const text = withoutToolTags(markdown).replace(/\r\n?/g, '\n');
+  const open = /^[ \t]*(```+|~~~+)[^\n]*\n/m.exec(text);
+  if (!open) return text.replace(/^\n+|\s+$/g, '');
+  const rest = text.slice(open.index + open[0].length);
+  const close = new RegExp(`^[ \\t]*${open[1]!.replace(/~/g, '\\~')}[ \\t]*$`, 'm').exec(rest);
+  return (close ? rest.slice(0, close.index) : rest).replace(/\n+$/, '');
+}
+
+const leading = (line: string) => /^[ \t]*/.exec(line)![0];
+
+/**
+ * The new code indented where it goes: when the model dropped the indentation the lines had (it often starts
+ * from the left edge), every line moves in by the first line's indentation; otherwise it stands as written.
+ */
+export function fitIndent(code: string, indent: string): string {
+  if (!indent) return code;
+  const lines = code.split('\n');
+  const filled = lines.filter((l) => l.trim() !== '');
+  if (filled.length === 0 || leading(filled[0]!).length > 0) return code;
+  return lines.map((l) => (l.trim() === '' ? l : indent + l)).join('\n');
+}
+
+/** The indentation new code takes at a span: its first line's own, or for a blank line the nearest line above that has some text. */
+export function indentAt(text: string, span: InlineSpan): string {
+  const lines = text.split('\n');
+  for (let l = span.first; l >= 0; l -= 1) {
+    const line = lines[l] ?? '';
+    if (line.trim() !== '') return leading(line);
+    if (l === span.first && line.length > 0) return line;
+  }
+  return '';
 }

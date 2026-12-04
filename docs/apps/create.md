@@ -434,6 +434,11 @@ A code editor for projects in your workspace.
   on a problem's hover) lists the server's fixes for the cursor's place, such as adding a missing import; one is a
   single step to undo. Right-click in the editor for all of these and cut, copy, paste and comment. A server that is
   missing or would not start says so in the status line, with Retry.
+- **Edit with Mobius** (Ctrl+I, or the editor's menu): select some lines, or put the cursor on a blank line, and say
+  what to change or write. Mobius puts its answer in place of those lines, marked with its dashed edge, with what was
+  there shown struck through below the box. **Keep** (Ctrl+Enter) or carry on typing keeps it; **Discard** (Esc) puts
+  the lines back; **Try another** asks again; typing another request ("and handle the empty list") changes it further.
+  Mobius only answers here (it changes no files itself), and each edit has a chat of its own.
 - **Formatting** uses the project's own formatter when it has one, with the project's settings: Prettier installed in
   the project (`npm i -D prettier`) for JavaScript, TypeScript, CSS, HTML, JSON, Markdown and YAML, and Ruff or Black
   (in the project's `.venv` or on your path) for Python. It works without a language server. Otherwise the language
