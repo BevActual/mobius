@@ -241,7 +241,7 @@ impl Server {
             "workspaceFolders": [{ "uri": root, "name": project }],
             "capabilities": {
                 "general": { "positionEncodings": ["utf-16"] },
-                "workspace": { "configuration": true, "workspaceFolders": true, "applyEdit": false },
+                "workspace": { "configuration": true, "workspaceFolders": true, "applyEdit": false, "symbol": {} },
                 "textDocument": {
                     "synchronization": { "didSave": false },
                     "completion": { "completionItem": { "snippetSupport": true, "documentationFormat": ["plaintext", "markdown"] }, "contextSupport": true },
@@ -250,6 +250,7 @@ impl Server {
                     "typeDefinition": { "linkSupport": true },
                     "implementation": { "linkSupport": true },
                     "documentHighlight": {},
+                    "callHierarchy": {},
                     "references": {},
                     "signatureHelp": {
                         "signatureInformation": { "documentationFormat": ["markdown", "plaintext"], "parameterInformation": { "labelOffsetSupport": true }, "activeParameterSupport": true },
@@ -517,6 +518,39 @@ fn highlights_of(result: &Value) -> Value {
                 let n = |p: &str| h.pointer(p).and_then(Value::as_u64);
                 Some(json!([n("/range/start/line")?, n("/range/start/character")?, n("/range/end/line")?, n("/range/end/character")?, h.get("kind").and_then(Value::as_u64).unwrap_or(1)]))
             })
+            .collect(),
+    )
+}
+
+/// The protocol's symbol kinds by number, as the editor names them.
+const SYMBOL_KINDS: [&str; 26] = ["file", "module", "namespace", "package", "class", "method", "property", "field", "constructor", "enum", "interface", "function", "variable", "constant", "string", "number", "boolean", "array", "object", "key", "null", "enum member", "struct", "event", "operator", "type parameter"];
+/// Most symbols listed for one search.
+const MAX_SYMBOLS: usize = 300;
+
+/// A workspace symbol answer as places with names: the project's own files only (not its dependencies), each with
+/// its name, kind and what it is inside.
+fn symbols_of(dir: &Path, result: &Value) -> Value {
+    let Some(all) = result.as_array() else { return json!([]) };
+    Value::Array(
+        all.iter()
+            .filter_map(|s| {
+                let uri = s.pointer("/location/uri")?.as_str()?;
+                let path = project_path(dir, uri)?;
+                if path.starts_with('/') || Path::new(&path).is_absolute() || path.split('/').any(|p| p == "node_modules" || p == "target" || p == ".git") {
+                    return None;
+                }
+                let n = |p: &str| s.pointer(p).and_then(Value::as_u64).unwrap_or(0);
+                let kind = usize::try_from(n("/kind")).ok().and_then(|k| SYMBOL_KINDS.get(k.wrapping_sub(1))).copied().unwrap_or("symbol");
+                Some(json!({
+                    "name": s.get("name")?.as_str()?.chars().take(200).collect::<String>(),
+                    "kind": kind,
+                    "container": s.get("containerName").and_then(Value::as_str).unwrap_or("").chars().take(200).collect::<String>(),
+                    "path": path,
+                    "line": n("/location/range/start/line"),
+                    "character": n("/location/range/start/character"),
+                }))
+            })
+            .take(MAX_SYMBOLS)
             .collect(),
     )
 }
@@ -886,6 +920,21 @@ impl Languages {
             "implementation" => server.ask_for("textDocument/implementation", at, ASK_TIMEOUT).map(|r| json!({ "places": references_of(dir, &r) })),
             // Every use of the symbol at the caret in this file, each a read, a write or plain text.
             "highlights" => server.ask_for("textDocument/documentHighlight", at, HIGHLIGHT_TIMEOUT).map(|r| json!({ "ranges": highlights_of(&r) })),
+            // Go to a symbol anywhere in the project (Ctrl+T): what the server finds for the words in `extra`.
+            "symbols" => server.ask_for("workspace/symbol", json!({ "query": extra.unwrap_or("") }), ASK_TIMEOUT).map(|r| json!({ "symbols": symbols_of(dir, &r) })),
+            // The calls to the function at the caret (Shift+Alt+H): the function found first, then what calls it,
+            // each place with its line's text.
+            "callers" => server.ask_for("textDocument/prepareCallHierarchy", at, ASK_TIMEOUT).and_then(|items| match items.as_array().and_then(|a| a.first()) {
+                None => Ok(json!({ "places": [] })),
+                Some(item) => server.ask_for("callHierarchy/incomingCalls", json!({ "item": item }), ASK_TIMEOUT).map(|calls| {
+                    let places: Vec<Value> = calls.as_array().into_iter().flatten().filter_map(|c| {
+                        let uri = c.pointer("/from/uri")?;
+                        let range = c.pointer("/fromRanges/0").or_else(|| c.pointer("/from/selectionRange"))?;
+                        Some(json!({ "uri": uri, "range": range }))
+                    }).collect();
+                    json!({ "places": references_of(dir, &Value::Array(places)) })
+                }),
+            }),
             "references" => {
                 let mut params = at;
                 params["context"] = json!({ "includeDeclaration": true });
@@ -955,6 +1004,24 @@ impl Drop for Languages {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn symbols_are_the_projects_own_with_their_kind() {
+        let dir = std::env::temp_dir().join(format!("mobius-symbols-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("src")).unwrap();
+        let uri = |p: &str| url::Url::from_file_path(dir.canonicalize().unwrap().join(p)).unwrap().to_string();
+        let r = json!([
+            { "name": "splitTotal", "kind": 12, "containerName": "budget", "location": { "uri": uri("src/budget.js"), "range": { "start": { "line": 1, "character": 16 }, "end": { "line": 1, "character": 26 } } } },
+            { "name": "inDeps", "kind": 12, "location": { "uri": uri("node_modules/x/index.js"), "range": { "start": { "line": 0, "character": 0 } } } },
+            { "name": "odd", "kind": 99, "location": { "uri": uri("src/budget.js") } },
+        ]);
+        let all = symbols_of(&dir, &r);
+        assert_eq!(all, json!([
+            { "name": "splitTotal", "kind": "function", "container": "budget", "path": "src/budget.js", "line": 1, "character": 16 },
+            { "name": "odd", "kind": "symbol", "container": "", "path": "src/budget.js", "line": 0, "character": 0 },
+        ]));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn highlights_keep_their_kind() {

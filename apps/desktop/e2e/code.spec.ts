@@ -1446,3 +1446,44 @@ test('suggestions as you type, from the model on this computer: off at first, Ta
     server.close();
   }
 });
+
+test('Ctrl+T goes to a symbol anywhere in the project, and Shift+Alt+H lists what calls a function', async () => {
+  const bin = path.join(project, 'node_modules', '.bin');
+  fs.mkdirSync(bin, { recursive: true });
+  const fake = path.resolve(import.meta.dirname, 'fixtures', 'fake-language-server.js');
+  fs.writeFileSync(path.join(bin, 'typescript-language-server'), `#!/bin/sh\nexec "${process.execPath}" "${fake}" "$@"\n`, { mode: 0o755 });
+  fs.writeFileSync(path.join(bin, 'typescript-language-server.cmd'), `@"${process.execPath}" "${fake}" %*\r\n`);
+  await start();
+  const editor = shell().getByRole('textbox', { name: 'Contents of src/budget.js' });
+  await expect(editor).toHaveValue(BUDGET);
+  await expect(shell().locator('footer.code-status').getByRole('button', { name: 'Format on save' })).toBeVisible({ timeout: 15_000 });
+  await editor.focus();
+  await shell().keyboard.press('Control+End');
+  await shell().keyboard.type('const shares = splitTotal(10, 2)');
+  await shell().waitForTimeout(800);
+  // Ctrl+T: the server's symbols for the words typed, with their kind and file; Enter goes there.
+  await shell().keyboard.press('Control+t');
+  const picker = shell().getByRole('dialog', { name: 'Go to a symbol in the project' });
+  await picker.getByRole('combobox', { name: 'Symbol in the project' }).fill('split');
+  const found = picker.getByRole('option');
+  await expect(found).toHaveCount(1);
+  await expect(found.first()).toContainText('splitTotal');
+  await expect(found.first()).toContainText('function · src/budget.js:2');
+  await picker.getByRole('combobox', { name: 'Symbol in the project' }).fill('zzz');
+  await expect(picker).toContainText('Nothing in the project matches “zzz”.');
+  await picker.getByRole('combobox', { name: 'Symbol in the project' }).fill('shar');
+  await expect(found.first()).toContainText('constant · src/budget.js:7');
+  // Enter straight after typing goes to the first match for what was typed, not to the last list.
+  await picker.getByRole('combobox', { name: 'Symbol in the project' }).fill('split');
+  await shell().keyboard.press('Enter');
+  await expect(picker).toHaveCount(0);
+  await expect(shell().getByText('Ln 2, Col 17')).toBeVisible();
+  // Shift+Alt+H on the function: its callers, as a list to go through.
+  await shell().keyboard.press('Shift+Alt+H');
+  const callers = shell().getByRole('dialog', { name: 'Callers of splitTotal' });
+  await expect(callers).toContainText('1 place');
+  await expect(callers).toContainText('const shares = splitTotal(10, 2)');
+  await shell().keyboard.press('Enter');
+  await expect(callers).toHaveCount(0);
+  await expect(shell().getByText('Ln 7, Col 16')).toBeVisible();
+});

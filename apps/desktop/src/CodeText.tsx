@@ -6,7 +6,7 @@ import {
   History, addCursorV, addNextMatch, applyChanges, foldRegions, foldsHiding, mapPos, matchBracket, replaceSpans, stickyScopes, visibleRows, colAt, copyLines, cursor, deleteBy, deleteLines, docOf, editEach, end, home, insertText, lineEnd, lineOf, lineStarts,
   moveH, moveLines, moveV, normalize, selFrom, selTo, selectAll, selectLine, single, visualCol, wordAt, wordUses, type DocState, type Step,
 } from './code-doc';
-import type { CodeAction, CodeCompletion, CodePlace, CodeProblem, CodeSignature } from '@mobius/shared';
+import type { CodeAction, CodeAnswer, CodeCompletion, CodePlace, CodeProblem, CodeSignature, CodeSymbol } from '@mobius/shared';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
 import { fitting, offsetOf, spansOf, type LanguageState } from './code-lsp';
 import type { CodeState, TestResult } from './useCode';
@@ -166,6 +166,68 @@ function SymbolPicker({ text, lang, onGo, onClose }: { text: string; lang: Lang;
             </li>
           ))}
           {found.length === 0 && <li className="code-quick-none" role="presentation">{all.length === 0 ? 'This file defines nothing Mobius can list.' : `Nothing matches “${query}”.`}</li>}
+        </ul>
+      </div>
+    </div>
+  );
+}
+
+/** Go to symbol in project (Ctrl+T): the language server's symbols for what is typed, from every file; Enter goes there. */
+function ProjectSymbolPicker({ ask, onGo, onClose }: { ask: (query: string) => Promise<CodeAnswer>; onGo: (place: CodePlace) => void; onClose: () => void }) {
+  const [query, setQuery] = useState('');
+  const [lit, setLit] = useState(0);
+  const [found, setFound] = useState<{ query: string; symbols: CodeSymbol[] } | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const asked = useRef(0);
+  const enterWaiting = useRef(false);
+  // Asked a moment after typing rests; an answer to older words is dropped.
+  useEffect(() => {
+    const n = (asked.current += 1);
+    const t = window.setTimeout(() => {
+      void ask(query.trim()).then((a) => {
+        if (n !== asked.current) return;
+        if (!a.ok) { setProblem(a.message ?? 'The language server could not search the project.'); return; }
+        setProblem(null);
+        setFound({ query, symbols: a.symbols ?? [] });
+        setLit(0);
+        // Enter pressed before these words were answered goes to the first answer to them.
+        if (enterWaiting.current) { enterWaiting.current = false; const p = a.symbols?.[0]; if (p) { onClose(); onGo(p); } }
+      });
+    }, query ? 150 : 0);
+    return () => window.clearTimeout(t);
+  }, [query]); // eslint-disable-line react-hooks/exhaustive-deps
+  const list = found?.symbols ?? [];
+  const choose = (i: number) => { const p = list[i]; onClose(); if (p) onGo(p); };
+  return (
+    <div className="code-quick-wrap" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="code-quick" role="dialog" aria-label="Go to a symbol in the project">
+        <input
+          autoFocus
+          aria-label="Symbol in the project"
+          placeholder="Go to a function, class or type in any file"
+          value={query}
+          spellCheck={false}
+          role="combobox"
+          aria-expanded
+          aria-controls="code-project-symbols"
+          aria-activedescendant={list[lit] ? `code-project-symbol-${lit}` : undefined}
+          onChange={(e) => setQuery(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'ArrowDown') { e.preventDefault(); setLit((i) => Math.min(list.length - 1, i + 1)); }
+            else if (e.key === 'ArrowUp') { e.preventDefault(); setLit((i) => Math.max(0, i - 1)); }
+            else if (e.key === 'Enter') { e.preventDefault(); if (found?.query === query) choose(lit); else enterWaiting.current = true; }
+            else if (e.key === 'Escape') { e.preventDefault(); onClose(); }
+          }}
+        />
+        <ul id="code-project-symbols" role="listbox" aria-label="Symbols in the project">
+          {list.map((p, i) => (
+            <li key={`${p.path}:${p.line}:${p.character}:${p.name}`} id={`code-project-symbol-${i}`} role="option" aria-selected={i === lit} onMouseEnter={() => setLit(i)} onMouseDown={(ev) => ev.preventDefault()} onClick={() => choose(i)}>
+              <span className="code-quick-name">{p.name}{p.container && <span className="code-refs-folder"> {p.container}</span>}</span>
+              <span className="code-quick-where">{p.kind} · {p.path}:{p.line + 1}</span>
+            </li>
+          ))}
+          {problem && <li className="code-quick-none" role="presentation">{problem}</li>}
+          {!problem && found && list.length === 0 && <li className="code-quick-none" role="presentation">{found.query.trim() ? `Nothing in the project matches “${found.query.trim()}”.` : 'Type part of a name.'}</li>}
         </ul>
       </div>
     </div>
@@ -356,6 +418,7 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
   // Folding: closed regions kept as the places their first lines start, so they move with changes above them.
   const [foldsVersion, setFoldsVersion] = useState(0);
   const [symbols, setSymbols] = useState(false);
+  const [projectSymbols, setProjectSymbols] = useState(false);
   const regions = useMemo(() => foldRegions(lines, TAB), [lines]);
   const testMarks = useMemo(() => (runner ? new Map(testsIn(text, lang, path).map((m) => [m.line, m])) : new Map<number, TestMark>()), [runner !== undefined, text, lang, path]); // eslint-disable-line react-hooks/exhaustive-deps
   const foldedLines = useMemo(() => {
@@ -646,6 +709,9 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
     if (mod && !e.altKey && !e.shiftKey && lower === 'g') { handled(); setBar('line'); return; }
     if (mod && !e.altKey && !e.shiftKey && lower === 'h') { handled(); setBar('replace'); return; }
     if (mod && e.shiftKey && !e.altKey && lower === 'o') { handled(); setSymbols(true); return; }
+    // Ctrl+T: a symbol anywhere in the project; Shift+Alt+H: what calls the function at the cursor (as in VS Code).
+    if (mod && !e.shiftKey && !e.altKey && lower === 't' && smart) { handled(); setProjectSymbols(true); return; }
+    if (e.shiftKey && e.altKey && !mod && e.code === 'KeyH' && smart) { handled(); void findCallers(primary.head); return; }
     if (mod && e.shiftKey && !e.altKey && (e.code === 'BracketLeft' || e.code === 'BracketRight')) { handled(); foldAt(lineOf(geo.current.starts, primary.head), e.code === 'BracketLeft'); return; }
     if (mod && !e.altKey && ((lower === 'z' && e.shiftKey) || (lower === 'y' && !IS_MAC))) { handled(); putBack(history.current.redo(s)); return; }
     if (mod && !e.altKey && lower === 'z') { handled(); putBack(history.current.undo(s)); return; }
@@ -973,6 +1039,20 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
     setHover(null);
     setRefs({ word: word || 'this', kind: 'Implementations', places: places.map((p) => (p.path === path ? { ...p, text: (now[p.line] ?? '').trim() } : p)) });
   };
+  /** Shift+Alt+H: the calls to the function at the cursor, as a list to go through (always a list, even of one). */
+  const findCallers = async (at: number) => {
+    if (!lsp || !smart) return;
+    const [a, b] = wordAt(doc.current.text, at);
+    const word = doc.current.text.slice(a, b);
+    const [line, character] = placeOf(at);
+    const answer = await lsp.ask('callers', line, character);
+    if (!answer.ok) { setNote(answer.message ?? 'No calls found'); return; }
+    const places = (answer.places ?? []).filter((p) => !(p.path.startsWith('/') || /^[A-Za-z]:[\\/]/.test(p.path)));
+    if (places.length === 0) { setNote(word ? `Nothing calls ${word}` : 'No calls found'); return; }
+    const now = doc.current.text.split('\n');
+    setHover(null);
+    setRefs({ word: word || 'this', kind: 'Callers', places: places.map((p) => (p.path === path ? { ...p, text: (now[p.line] ?? '').trim() } : p)) });
+  };
   /** Where a menu opened from the keys goes: just under the cursor. */
   const caretPoint = (): { x: number; y: number } => {
     const r = content.current?.getBoundingClientRect();
@@ -1065,6 +1145,8 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
         { label: 'Go to type definition', disabled: !smart, run: back(() => void goTypeDefinition(head)) },
         { label: 'Go to implementation', keys: `${mod}F12`, disabled: !smart, run: back(() => void goImplementation(head)) },
         { label: 'Find references', keys: 'Shift+F12', disabled: !smart, run: back(() => void findReferences(head)) },
+        { label: 'Find callers', keys: IS_MAC ? '⇧⌥H' : 'Shift+Alt+H', disabled: !smart, run: back(() => void findCallers(head)) },
+        { label: 'Go to symbol in project…', keys: `${mod}T`, disabled: !smart, run: back(() => setProjectSymbols(true)) },
         { action: 'rename', label: 'Rename symbol', keys: 'F2', disabled: !smart, run: back(startRename) },
         { label: 'Quick fix…', keys: `${mod}.`, disabled: !smart && !(onFix && problem), run: back(() => void quickFix(point)) },
         { label: 'Edit with Mobius…', keys: `${mod}I`, separated: true, disabled: !canEdit, run: back(startInline) },
@@ -1570,6 +1652,7 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
       {bar && <EditorBar key={bar} mode={bar} text={text} onClose={closeBar} onFind={onFind} onLine={goLine} onReplace={onReplace} onReplaceAll={onReplaceAll} onSelectAll={onSelectAll} />}
       {refs && <ReferencesPicker word={refs.word} places={refs.places} kind={refs.kind} here={path} onGo={(p) => void lsp?.goTo(p)} onClose={() => { setRefs(null); requestAnimationFrame(() => input.current?.focus({ preventScroll: true })); }} />}
       {menu && <ContextMenu key={menu.id} x={menu.x} y={menu.y} label={menu.label} items={menu.items} onClose={() => { const id = menu.id; setMenuState((m) => (m?.id === id ? null : m)); }} />}
+      {projectSymbols && lsp && <ProjectSymbolPicker ask={(q) => lsp.ask('symbols', 0, 0, q)} onGo={(p) => void lsp.goTo(p)} onClose={() => { setProjectSymbols(false); requestAnimationFrame(() => input.current?.focus({ preventScroll: true })); }} />}
       {symbols && <SymbolPicker text={text} lang={lang} onGo={goLine} onClose={() => { setSymbols(false); requestAnimationFrame(() => input.current?.focus({ preventScroll: true })); }} />}
       <div className="ed" data-focused={focused || undefined}>
         <div className="ed-gutter" style={{ width: gutterWidth }}>

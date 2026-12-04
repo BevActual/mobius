@@ -429,7 +429,8 @@ A code editor for projects in your workspace.
   pointer on a word shows what it is, resting the cursor on a word marks its other uses in the file (where it is set
   marked more strongly; without a server, the same word's other places), F12 or Ctrl+click goes to its
   definition, Ctrl+F12 to its implementation (a list when there are several), the editor's menu to its type's
-  definition, Shift+F12 lists every place it is used (narrow the list by file or text, Enter goes there), F2 renames
+  definition, Shift+F12 lists every place it is used (narrow the list by file or text, Enter goes there), Shift+Alt+H
+  lists what calls the function, Ctrl+T goes to a function, class or type in any file of the project, F2 renames
   it everywhere, and Shift+Alt+F formats (**Format on save** is a switch in the status line). Ctrl+. (or **Quick fix…**
   on a problem's hover) lists the server's fixes for the cursor's place, such as adding a missing import; one is a
   single step to undo. Right-click in the editor for all of these and cut, copy, paste and comment. A server that is
