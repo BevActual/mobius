@@ -7,6 +7,9 @@
 //! MIDI map and macros name them `fx:<effect id>:p<param id>`).
 
 use crate::fx::QUANTUM;
+use crate::song::{auto_value_at, Expression};
+use crate::voice::LiveExpression;
+use mobius_plugin_link::Expressing;
 pub use mobius_plugin_link::{Event, Outcome, Transport};
 use serde_json::Value;
 use std::collections::HashMap;
@@ -255,7 +258,30 @@ pub(crate) struct Instrument {
     /// Keys pressed and lifted on a keyboard, not yet placed: how many samples from the next piece's start, the key,
     /// and its velocity and how long it lasts in samples (none until lifted), or none for a lift.
     played: Vec<(usize, u8, Option<Press>)>,
+    /// Held notes whose expression moves: their lines or a keyboard's, sent at the start of each chunk they change in.
+    expressing: Vec<NoteExpression>,
+    /// The share of the way a keyboard's expression glides in one chunk, at the rate the engine plays.
+    glide: f64,
 }
+
+/// A held note's expression (MPE: bend, slide, pressure), sent to the plug-in as the note's own (CLAP's note
+/// expressions; VST3's note expression and polyphonic pressure).
+#[derive(Debug, Clone)]
+struct NoteExpression {
+    key: u16,
+    /// The sample the note starts on.
+    start: u64,
+    /// Its lines, and the beats a sample, read from its start.
+    lines: Option<(Expression, f64)>,
+    /// Where a keyboard has moved it, glided to.
+    live: Option<LiveExpression>,
+    /// Bend in semitones, slide and pressure (NaN until it has one), now and as last sent.
+    now: [f64; 3],
+    sent: [f64; 3],
+}
+
+/// How far a dimension moves before it is sent again: a hundredth of a semitone, a five-hundredth of the others.
+const EXPRESSION_STEP: [f64; 3] = [0.01, 0.002, 0.002];
 
 /// A key pressed: its velocity, and how long it lasts in samples (none until lifted).
 type Press = (f64, Option<u64>);
@@ -288,6 +314,8 @@ impl Instrument {
             out: [[0.0; QUANTUM]; 2],
             chunk: Vec::with_capacity(mobius_plugin_link::MAX_EVENTS),
             played: Vec::with_capacity(64),
+            expressing: Vec::with_capacity(128),
+            glide: 0.25,
         })
     }
 
@@ -296,6 +324,7 @@ impl Instrument {
     pub(crate) fn adopt(&mut self, old: &mut Instrument) {
         if Arc::ptr_eq(&self.slot, &old.slot) {
             std::mem::swap(&mut self.held, &mut old.held);
+            std::mem::swap(&mut self.expressing, &mut old.expressing);
             self.fresh = old.fresh;
             old.fresh = true;
             for p in &mut self.params {
@@ -312,6 +341,7 @@ impl Instrument {
     /// Something else played the plug-in since: what this held is gone, and its next block clears any note left.
     pub(crate) fn reset(&mut self) {
         self.held.clear();
+        self.expressing.clear();
         self.played.clear();
         self.fresh = true;
         for p in &mut self.params {
@@ -329,6 +359,54 @@ impl Instrument {
     pub(crate) fn press(&mut self, pitch: u8, velocity: f64, wait: usize, samples: Option<u64>) {
         if self.played.len() < self.played.capacity() {
             self.played.push((wait, pitch, Some((velocity, samples))));
+        }
+    }
+
+    /// A keyboard moved `pitch`'s held note to `e`: it glides there over the coming chunks, as notes of our own do
+    /// at `rate`.
+    pub(crate) fn express(&mut self, pitch: u8, e: LiveExpression, rate: f64) {
+        self.glide = 1.0 - (-(QUANTUM as f64) / (rate.max(1.0) * crate::voice::EXPR_GLIDE)).exp();
+        let key = u16::from(pitch.min(127));
+        if let Some(n) = self.expressing.iter_mut().find(|n| n.key == key) {
+            n.live = Some(e);
+            n.lines = None;
+        } else if self.expressing.len() < self.expressing.capacity() {
+            self.expressing.push(NoteExpression { key, start: 0, lines: None, live: Some(e), now: [0.0, 0.5, f64::NAN], sent: [f64::NAN; 3] });
+        }
+    }
+
+    /// The held notes' expression for the `len` samples from sample `now`, sent into this chunk where it moved: from
+    /// a note's own lines, or gliding towards where a keyboard put it. A note starting in the chunk gets its first
+    /// values on its own sample, after it starts.
+    fn send_expression(&mut self, now: u64, len: usize) {
+        let (held, played, glide) = (&self.held, &self.played, self.glide);
+        // Notes let go (and not about to start) take theirs with them.
+        self.expressing.retain(|n| held.iter().any(|h| h.0 == n.key) || played.iter().any(|p| u16::from(p.1) == n.key) || n.start > now);
+        for n in &mut self.expressing {
+            if n.start >= now + len as u64 {
+                continue;
+            }
+            let (now, time) = if n.start > now { (n.start, (n.start - now) as u32) } else { (now, 0) };
+            if let Some(t) = n.live {
+                let target = [t.bend.clamp(-48.0, 48.0), t.slide.clamp(0.0, 1.0), t.pressure.map_or(f64::NAN, |p| p.clamp(0.0, 1.0))];
+                for (v, t) in n.now.iter_mut().zip(target) {
+                    *v = if t.is_nan() { f64::NAN } else if v.is_nan() { t } else { *v + (t - *v) * glide };
+                }
+            } else if let Some((lines, per)) = &n.lines {
+                let beat = (now - n.start) as f64 * per;
+                let at = |line: &Option<Arc<[crate::song::AutoPoint]>>, rest: f64| line.as_deref().map(|p| auto_value_at(p, beat, rest));
+                n.now = [at(&lines.bend, 0.0).unwrap_or(0.0), at(&lines.slide, 0.5).unwrap_or(0.5), at(&lines.pressure, 1.0).unwrap_or(f64::NAN)];
+            }
+            for (i, what) in [Expressing::Tuning, Expressing::Brightness, Expressing::Pressure].into_iter().enumerate() {
+                let (v, was) = (n.now[i], n.sent[i]);
+                // Only what it has: a note never bent sends no tuning, one never pressed no pressure.
+                let rests = [0.0, 0.5, f64::NAN][i];
+                let moved = if was.is_nan() { !v.is_nan() && (rests.is_nan() || (v - rests).abs() >= EXPRESSION_STEP[i]) } else { !v.is_nan() && (v - was).abs() >= EXPRESSION_STEP[i] };
+                if moved && self.chunk.len() < mobius_plugin_link::MAX_EVENTS {
+                    self.chunk.push(Event::Expression { time, channel: 0, key: n.key, what, value: v });
+                    n.sent[i] = v;
+                }
+            }
         }
     }
 
@@ -351,10 +429,18 @@ impl Instrument {
         self.clock = Some((beat, per, rate));
     }
 
-    /// A note of `pitch` at `velocity` (0 to 1) starting `offset` samples into this piece, lasting `samples`.
-    pub(crate) fn note(&mut self, pitch: u8, velocity: f64, offset: usize, samples: u64) {
+    /// A note of `pitch` at `velocity` (0 to 1) starting `offset` samples into this piece, lasting `samples`; its
+    /// expression lines, if it has some, read at `beats_per_sample`.
+    pub(crate) fn note(&mut self, pitch: u8, velocity: f64, offset: usize, samples: u64, expression: Option<(&Expression, f64)>) {
         let key = u16::from(pitch.min(127));
         let at = self.from + offset as u64;
+        // The key's earlier note takes its lines with it; a keyboard's hold on the key stays (it is this note's).
+        self.expressing.retain(|e| e.key != key || (e.live.is_some() && expression.is_none_or(|(l, _)| l.is_empty())));
+        if let Some((lines, per)) = expression.filter(|(l, _)| !l.is_empty())
+            && self.expressing.len() < self.expressing.capacity()
+        {
+            self.expressing.push(NoteExpression { key, start: at, lines: Some((lines.clone(), per)), live: None, now: [0.0, 0.5, f64::NAN], sent: [f64::NAN; 3] });
+        }
         // The same key again ends the one held first.
         if let Some(k) = self.held.iter().position(|h| h.0 == key) {
             self.held.swap_remove(k);
@@ -407,7 +493,7 @@ impl Instrument {
             }
             self.played.remove(k);
             match press {
-                Some((velocity, samples)) => self.note(pitch, velocity, wait, samples.unwrap_or(HELD_SAMPLES)),
+                Some((velocity, samples)) => self.note(pitch, velocity, wait, samples.unwrap_or(HELD_SAMPLES), None),
                 None => {
                     let key = u16::from(pitch.min(127));
                     self.held.retain(|h| h.0 != key);
@@ -450,6 +536,11 @@ impl Instrument {
                 self.chunk.push(retimed(e, time as u32));
                 next += 1;
             }
+            if !self.expressing.is_empty() {
+                self.send_expression(from + at as u64, n);
+                // A note's expression comes after it starts on the same sample.
+                self.chunk.sort_by_key(|e| (e.time(), rank(e)));
+            }
             let hosted = if offline { self.slot.hosted.lock().ok() } else { self.slot.hosted.try_lock().ok() };
             let transport = self.clock.and_then(|(beat, per, rate)| transport_at(Some((beat + at as f64 * per, per)), rate));
             let outcome = hosted.map(|mut h| {
@@ -484,6 +575,7 @@ fn rank(e: &Event) -> u8 {
         Event::Param { .. } => 0,
         Event::NoteOff { .. } => 1,
         Event::NoteOn { .. } => 2,
+        Event::Expression { .. } => 3,
     }
 }
 
@@ -493,6 +585,7 @@ fn retimed(e: &Event, time: u32) -> Event {
         Event::NoteOn { channel, key, velocity, .. } => Event::NoteOn { time, channel, key, velocity },
         Event::NoteOff { channel, key, velocity, .. } => Event::NoteOff { time, channel, key, velocity },
         Event::Param { id, value, .. } => Event::Param { time, id, value },
+        Event::Expression { channel, key, what, value, .. } => Event::Expression { time, channel, key, what, value },
     }
 }
 
@@ -577,7 +670,7 @@ pub(crate) mod tests {
                         Event::NoteOn { key, velocity, .. } => self.held.push((key, velocity)),
                         Event::NoteOff { key, .. } => self.held.retain(|h| h.0 != key),
                         Event::Param { id: 1, value, .. } => self.level = value,
-                        Event::Param { .. } => {}
+                        Event::Param { .. } | Event::Expression { .. } => {}
                     }
                 }
                 let v = (self.held.iter().map(|h| h.1).sum::<f64>() * self.level) as f32;
@@ -654,7 +747,7 @@ pub(crate) mod tests {
         let mut inst = Instrument::new("plugin-test-synth", Some(&value)).unwrap();
         let (mut l, mut r) = (vec![0.0f32; 300], vec![0.0f32; 300]);
         inst.begin(0);
-        inst.note(60, 1.0, 10, 400);
+        inst.note(60, 1.0, 10, 400, None);
         inst.render(&mut l, &mut r);
         assert!(l[..10].iter().all(|&s| s == 0.0));
         assert!(l[10..].iter().all(|&s| s == 0.5), "on its sample, at the song's setting");
@@ -683,8 +776,8 @@ pub(crate) mod tests {
         let mut inst = Instrument::new("plugin-test-again", None).unwrap();
         let (mut l, mut r) = (vec![0.0f32; 100], vec![0.0f32; 100]);
         inst.begin(0);
-        inst.note(60, 1.0, 0, 1000);
-        inst.note(60, 1.0, 50, 1000);
+        inst.note(60, 1.0, 0, 1000, None);
+        inst.note(60, 1.0, 50, 1000, None);
         inst.render(&mut l, &mut r);
         assert!(l.iter().all(|&s| s == 1.0), "one note of that key at a time");
         assert_eq!(inst.held.len(), 1);
@@ -696,6 +789,50 @@ pub(crate) mod tests {
         assert!(seen.lock().unwrap().is_empty(), "taken over: no clearing, the note rings on");
         assert_eq!(next.held.len(), 1);
         remove("plugin-test-again");
+    }
+
+    #[test]
+    fn a_notes_expression_lines_and_a_keyboards_moves_reach_the_plugin_as_its_own() {
+        let seen = synth("plugin-test-expression");
+        let mut inst = Instrument::new("plugin-test-expression", None).unwrap();
+        // A note bending from 0 to +2 over its first beat (a beat is 1000 samples here), pressed at 0.6 throughout.
+        let lines: Expression = serde_json::from_value(serde_json::json!({ "bend": [{ "beat": 0.0, "value": 0.0 }, { "beat": 1.0, "value": 2.0 }], "pressure": [{ "beat": 0.0, "value": 0.6 }] })).unwrap();
+        let (mut l, mut r) = (vec![0.0f32; 512], vec![0.0f32; 512]);
+        inst.begin(0);
+        inst.note(60, 1.0, 100, 5000, Some((&lines, 1.0 / 1000.0)));
+        inst.render(&mut l, &mut r);
+        let sent: Vec<Event> = seen.lock().unwrap().iter().copied().filter(|e| matches!(e, Event::NoteOn { .. } | Event::Expression { .. })).collect();
+        // The note starts on sample 100, its pressure right after on the same sample; it has no slide line, so no
+        // brightness is sent. Tuning follows the line at each chunk's start: 156 samples in at sample 256, and so on.
+        assert!(matches!(sent[0], Event::NoteOn { key: 60, .. }));
+        assert!(matches!(sent[1], Event::Expression { what: Expressing::Pressure, value, .. } if (value - 0.6).abs() < 1e-9), "{sent:?}");
+        let tunings: Vec<f64> = sent.iter().filter_map(|e| match *e { Event::Expression { what: Expressing::Tuning, value, key: 60, .. } => Some(value), _ => None }).collect();
+        assert_eq!(tunings.len(), 3, "{tunings:?}");
+        assert!((tunings[0] - 0.056).abs() < 1e-9 && (tunings[2] - 0.568).abs() < 1e-9, "{tunings:?}");
+        assert!(!sent.iter().any(|e| matches!(e, Event::Expression { what: Expressing::Brightness, .. })));
+
+        // A keyboard's slide glides there over the following chunks, and stays once it arrives.
+        seen.lock().unwrap().clear();
+        inst.express(60, LiveExpression { bend: 0.0, slide: 1.0, pressure: None }, 48_000.0);
+        let mut slides = Vec::new();
+        for k in 0..40 {
+            inst.begin(512 + k * 512);
+            inst.render(&mut l, &mut r);
+        }
+        for e in seen.lock().unwrap().iter() {
+            if let Event::Expression { what: Expressing::Brightness, value, .. } = *e {
+                slides.push(value);
+            }
+        }
+        assert!(slides.windows(2).all(|w| w[1] > w[0]), "rising: {slides:?}");
+        assert!((slides.last().unwrap() - 1.0).abs() < 0.01, "{slides:?}");
+        // Once the note ends, nothing more is sent for it.
+        seen.lock().unwrap().clear();
+        inst.begin(30_000);
+        inst.render(&mut l, &mut r);
+        assert!(!seen.lock().unwrap().iter().any(|e| matches!(e, Event::Expression { .. })));
+        assert!(inst.expressing.is_empty());
+        remove("plugin-test-expression");
     }
 
     #[test]

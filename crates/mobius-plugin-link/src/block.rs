@@ -80,19 +80,32 @@ pub const MAX_EVENTS: usize = 512;
 /// Every plug-in is hosted in stereo for now: a mono plug-in gets the left channel, a mono output is copied to both.
 pub const CHANNELS: usize = 2;
 
-/// One timed event in a block, the same three kinds our own devices receive.
+/// What a note's expression moves (MPE's three dimensions, as CLAP's and VST3's note expressions name them).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Expressing {
+    /// Semitones away from the note's pitch (-48 to 48).
+    Tuning,
+    /// How hard it is pressed, 0 to 1.
+    Pressure,
+    /// MPE's slide (its Y), 0 to 1, a half at rest.
+    Brightness,
+}
+
+/// One timed event in a block: the three kinds our own devices receive, and a held note's expression.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Event {
     NoteOn { time: u32, channel: u16, key: u16, velocity: f64 },
     NoteOff { time: u32, channel: u16, key: u16, velocity: f64 },
     /// A parameter set to a plain value (in the plug-in's own range, as its parameter list gives it).
     Param { time: u32, id: u32, value: f64 },
+    /// A held note's bend, pressure or slide moved to `value`.
+    Expression { time: u32, channel: u16, key: u16, what: Expressing, value: f64 },
 }
 
 impl Event {
     pub fn time(&self) -> u32 {
         match *self {
-            Event::NoteOn { time, .. } | Event::NoteOff { time, .. } | Event::Param { time, .. } => time,
+            Event::NoteOn { time, .. } | Event::NoteOff { time, .. } | Event::Param { time, .. } | Event::Expression { time, .. } => time,
         }
     }
 
@@ -101,6 +114,15 @@ impl Event {
             Event::NoteOn { time, channel, key, velocity } => (1u32, time, u32::from(key), u32::from(channel), velocity),
             Event::NoteOff { time, channel, key, velocity } => (2, time, u32::from(key), u32::from(channel), velocity),
             Event::Param { time, id, value } => (3, time, id, 0, value),
+            // What moves rides above the channel.
+            Event::Expression { time, channel, key, what, value } => {
+                let what = match what {
+                    Expressing::Tuning => 0u32,
+                    Expressing::Pressure => 1,
+                    Expressing::Brightness => 2,
+                };
+                (4, time, u32::from(key), u32::from(channel) | (what << 16), value)
+            }
         };
         out[0..4].copy_from_slice(&kind.to_le_bytes());
         out[4..8].copy_from_slice(&time.to_le_bytes());
@@ -115,12 +137,21 @@ impl Event {
         value.copy_from_slice(&bytes[16..24]);
         let value = f64::from_le_bytes(value);
         let (time, a, b) = (word(4), word(8), word(12));
-        let key = u16::try_from(a).ok()?;
-        let channel = u16::try_from(b).ok()?;
+        // A parameter's id is any 32-bit number (VST3 ids often are large), so only notes read a key and channel.
+        let note = || Some((u16::try_from(a).ok()?, u16::try_from(b & 0xFFFF).ok()?));
         match word(0) {
-            1 => Some(Event::NoteOn { time, channel, key, velocity: value }),
-            2 => Some(Event::NoteOff { time, channel, key, velocity: value }),
+            1 => note().map(|(key, channel)| Event::NoteOn { time, channel, key, velocity: value }),
+            2 => note().map(|(key, channel)| Event::NoteOff { time, channel, key, velocity: value }),
             3 => Some(Event::Param { time, id: a, value }),
+            4 => {
+                let what = match b >> 16 {
+                    0 => Expressing::Tuning,
+                    1 => Expressing::Pressure,
+                    2 => Expressing::Brightness,
+                    _ => return None,
+                };
+                note().map(|(key, channel)| Event::Expression { time, channel, key, what, value })
+            }
             _ => None,
         }
     }
@@ -342,9 +373,13 @@ mod tests {
         let events = [
             Event::NoteOn { time: 0, channel: 1, key: 60, velocity: 0.8 },
             Event::Param { time: 4, id: 7, value: 0.5 },
+            // VST3 parameter ids are often past 16 bits.
+            Event::Param { time: 5, id: 0x9A3B_10C7, value: 0.25 },
+            Event::Expression { time: 6, channel: 1, key: 60, what: Expressing::Tuning, value: -1.5 },
+            Event::Expression { time: 6, channel: 1, key: 60, what: Expressing::Brightness, value: 0.7 },
             Event::NoteOff { time: 7, channel: 1, key: 60, velocity: 0.0 },
         ];
-        assert_eq!(engine.write_events(&events), 3);
+        assert_eq!(engine.write_events(&events), 6);
         engine.send(1);
 
         assert_eq!(host.seq_in(), 1);

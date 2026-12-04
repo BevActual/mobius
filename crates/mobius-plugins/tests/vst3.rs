@@ -171,6 +171,30 @@ fn an_instrument_plays_the_notes_it_is_sent() {
 }
 
 #[test]
+fn a_held_notes_pressure_and_tuning_reach_it_by_its_note_id() {
+    use mobius_plugin_link::Expressing;
+    let mut plugin = start("Mobius Test Tone");
+    let mut audio = plugin.take_audio().unwrap();
+    audio.wait = Duration::from_secs(2);
+    let on = Event::NoteOn { time: 0, channel: 0, key: 60, velocity: 0.75 };
+    let (_, left, _) = run(&mut audio, 0.0, 64, &[on]);
+    assert!((left[0] - 0.75).abs() < 1e-6);
+    // Pressure, as polyphonic pressure, sets the level from its sample.
+    let pressed = Event::Expression { time: 32, channel: 0, key: 60, what: Expressing::Pressure, value: 0.25 };
+    let (_, left, right) = run(&mut audio, 0.0, 64, &[pressed]);
+    assert!((left[0] - 0.75).abs() < 1e-6 && (left[40] - 0.25).abs() < 1e-6, "{} {}", left[0], left[40]);
+    assert_eq!(left, right);
+    // Tuning, as a note expression over ±120 semitones: +12 is 0.55.
+    let tuned = Event::Expression { time: 0, channel: 0, key: 60, what: Expressing::Tuning, value: 12.0 };
+    let (_, _, right) = run(&mut audio, 0.0, 64, &[tuned]);
+    assert!((right[0] - 0.55).abs() < 1e-6, "{}", right[0]);
+    // Another key's expression is not this note's.
+    let other = Event::Expression { time: 0, channel: 0, key: 61, what: Expressing::Pressure, value: 0.9 };
+    let (_, left, _) = run(&mut audio, 0.0, 64, &[other]);
+    assert!((left[0] - 0.25).abs() < 1e-6);
+}
+
+#[test]
 fn an_instrument_is_told_the_songs_tempo_and_beat() {
     let mut plugin = start("Mobius Test Tone");
     let mut audio = plugin.take_audio().unwrap();

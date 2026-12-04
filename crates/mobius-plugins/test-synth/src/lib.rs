@@ -1,11 +1,12 @@
 //! A plug-in instrument for testing `mobius-plugins`, written on clack's gain example (MIT or Apache-2.0, Copyright
 //! (c) 2021 Adrien Prokopowicz; see LICENSE-MIT-clack). Every held note plays a sine at its pitch and velocity, into
-//! one stereo output; a note off ends it at once.
+//! one stereo output; a note off ends it at once. A note's tuning expression moves its pitch by that many semitones,
+//! and its pressure sets its level in place of its velocity.
 
 use clack_extensions::{audio_ports::*, note_ports::*};
 use clack_plugin::events::spaces::CoreEventSpace;
 use clack_plugin::prelude::*;
-use clack_plugin::events::event_types::TransportFlags;
+use clack_plugin::events::event_types::{NoteExpressionType, TransportFlags};
 
 pub struct TestSynth;
 
@@ -37,10 +38,10 @@ impl DefaultPluginFactory for TestSynth {
     }
 }
 
-/// The notes held: key, velocity and where its sine is (0 to 1).
+/// The notes held: key, velocity (or pressure), where its sine is (0 to 1), and its tuning in semitones.
 pub struct Processor {
     rate: f64,
-    held: Vec<(i16, f64, f64)>,
+    held: Vec<(i16, f64, f64, f64)>,
 }
 
 impl<'a> PluginAudioProcessor<'a, Shared, MainThread> for Processor {
@@ -58,11 +59,21 @@ impl<'a> PluginAudioProcessor<'a, Shared, MainThread> for Processor {
                     Some(CoreEventSpace::NoteOn(e)) => {
                         let key = e.pckn().raw_key();
                         self.held.retain(|n| n.0 != key);
-                        self.held.push((key, e.velocity(), 0.0));
+                        self.held.push((key, e.velocity(), 0.0, 0.0));
                     }
                     Some(CoreEventSpace::NoteOff(e)) => {
                         let key = e.pckn().raw_key();
                         self.held.retain(|n| key >= 0 && n.0 != key);
+                    }
+                    Some(CoreEventSpace::NoteExpression(e)) => {
+                        let key = e.pckn().raw_key();
+                        for n in self.held.iter_mut().filter(|n| key < 0 || n.0 == key) {
+                            match e.expression_type() {
+                                Some(NoteExpressionType::Tuning) => n.3 = e.value(),
+                                Some(NoteExpressionType::Pressure) => n.1 = e.value(),
+                                _ => {}
+                            }
+                        }
                     }
                     _ => {}
                 }
@@ -70,9 +81,9 @@ impl<'a> PluginAudioProcessor<'a, Shared, MainThread> for Processor {
             let bounds = batch.sample_bounds();
             for i in (0..frames).filter(|i| std::ops::RangeBounds::contains(&bounds, i)) {
                 let mut sample = 0.0;
-                for (key, velocity, phase) in &mut self.held {
+                for (key, velocity, phase, tuning) in &mut self.held {
                     sample += (*phase * std::f64::consts::TAU).sin() * *velocity * 0.2;
-                    *phase = (*phase + 440.0 * 2f64.powf((f64::from(*key) - 69.0) / 12.0) / self.rate).fract();
+                    *phase = (*phase + 440.0 * 2f64.powf((f64::from(*key) + *tuning - 69.0) / 12.0) / self.rate).fract();
                 }
                 for channel in channels.iter_mut() {
                     if let Some(s) = channel.get_mut(i) {

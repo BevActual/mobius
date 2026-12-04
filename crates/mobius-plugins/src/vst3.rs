@@ -16,7 +16,7 @@
 
 use base64::Engine as _;
 use mobius_plugin_link::block::Block;
-use mobius_plugin_link::{CHANNELS, Control, Event as LinkEvent, Found, Hello, Note, Param, Reply};
+use mobius_plugin_link::{CHANNELS, Control, Event as LinkEvent, Expressing, Found, Hello, Note, Param, Reply};
 use std::cell::{Cell, RefCell};
 use std::ffi::{c_char, c_void};
 use std::io::{BufRead, Write};
@@ -27,6 +27,11 @@ use std::time::Duration;
 use vst3::Steinberg::Vst::*;
 use vst3::Steinberg::*;
 use vst3::{Class, ComPtr, ComWrapper, Interface};
+
+/// A note's id for VST3, which ties its expression to it: one per key and channel.
+fn note_id(channel: u16, key: u16) -> int32 {
+    int32::from(channel) * 128 + int32::from(key)
+}
 
 /// The library inside a `.vst3`: the bundle's own for this system, or the file itself.
 pub fn library_of(path: &Path) -> Result<PathBuf, String> {
@@ -836,16 +841,40 @@ pub fn run(path: &Path, id: &str, block_path: &Path, rate: f64) -> Result<(), St
                                 ev.sampleOffset = time;
                                 if on {
                                     ev.r#type = Event_::EventTypes_::kNoteOnEvent as u16;
-                                    ev.__field0.noteOn = NoteOnEvent { channel: channel as int16, pitch: key as int16, tuning: 0.0, velocity: velocity as f32, length: 0, noteId: -1 };
+                                    ev.__field0.noteOn = NoteOnEvent { channel: channel as int16, pitch: key as int16, tuning: 0.0, velocity: velocity as f32, length: 0, noteId: note_id(channel, key) };
                                 } else {
                                     ev.r#type = Event_::EventTypes_::kNoteOffEvent as u16;
-                                    ev.__field0.noteOff = NoteOffEvent { channel: channel as int16, pitch: key as int16, velocity: velocity as f32, noteId: -1, tuning: 0.0 };
+                                    ev.__field0.noteOff = NoteOffEvent { channel: channel as int16, pitch: key as int16, velocity: velocity as f32, noteId: note_id(channel, key), tuning: 0.0 };
                                 }
                                 if list.len() < list.capacity() {
                                     list.push(ev);
                                 }
                             }
                             LinkEvent::Param { id, value, .. } => changes.add(id, time, value),
+                            // Pressure as polyphonic pressure, which most instruments take; tuning and brightness as
+                            // VST3's note expressions (tuning normalised over ±120 semitones), for those that have them.
+                            LinkEvent::Expression { channel, key, what, value, .. } => {
+                                let mut ev: Event = unsafe { std::mem::zeroed() };
+                                ev.sampleOffset = time;
+                                let id = note_id(channel, key);
+                                match what {
+                                    Expressing::Pressure => {
+                                        ev.r#type = Event_::EventTypes_::kPolyPressureEvent as u16;
+                                        ev.__field0.polyPressure = PolyPressureEvent { channel: channel as int16, pitch: key as int16, pressure: value.clamp(0.0, 1.0) as f32, noteId: id };
+                                    }
+                                    Expressing::Tuning | Expressing::Brightness => {
+                                        let (type_id, value) = match what {
+                                            Expressing::Tuning => (NoteExpressionTypeIDs_::kTuningTypeID, (0.5 + value / 240.0).clamp(0.0, 1.0)),
+                                            _ => (NoteExpressionTypeIDs_::kBrightnessTypeID, value.clamp(0.0, 1.0)),
+                                        };
+                                        ev.r#type = Event_::EventTypes_::kNoteExpressionValueEvent as u16;
+                                        ev.__field0.noteExpressionValue = NoteExpressionValueEvent { typeId: type_id as NoteExpressionTypeID, noteId: id, value };
+                                    }
+                                }
+                                if list.len() < list.capacity() {
+                                    list.push(ev);
+                                }
+                            }
                         }
                     }
                 }

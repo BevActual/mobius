@@ -349,7 +349,9 @@ A small studio for writing songs as notes.
 - **Expression** (the Expression button over the notes editor, Live 12's Note Expression): each note's own pitch bend,
   slide and pressure, drawn under the roll for the picked note, and recorded from a MIDI keyboard's wheel, slide and
   pressure (an MPE keyboard's per note). Synths and sampler tracks play it: on a sampler, bend changes how fast the
-  sound plays, pressure swells it and slide below the middle darkens its tone.
+  sound plays, pressure swells it and slide below the middle darkens its tone. Plug-in instruments get it as each
+  note's own expression (CLAP note expressions; VST3 note expression and polyphonic pressure), so instruments that
+  support MPE bend, press and brighten each note on its own.
 - **Automation** (the line button in the toolbar, or A): a line under each track in the Arrange view. Its name (Volume
   at first) chooses the setting it moves: Volume, Pan, a send, or a setting of one of the track's effects (EQ bands, delay time,
   feedback and mix, compressor makeup, reverb mix, and the newer effects' main settings). Click the line to add a point and drag to place it, drag
