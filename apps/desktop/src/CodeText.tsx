@@ -1227,7 +1227,6 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
     apply(insertText({ ...s, sels: [{ anchor: edit.span.from, head: edit.span.to }], primary: 0 }, made), 'mobius');
     history.current.seal();
     setInline({ ...edit, state: 'shown', made: { from: edit.span.from, to: edit.span.from + made.length, text: doc.current.text } });
-    requestAnimationFrame(() => inlineField.current?.focus({ preventScroll: true }));
   };
   const inlineCmd = {
     keep: () => { setInline(null); input.current?.focus({ preventScroll: true }); },
@@ -1241,6 +1240,27 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
     another: () => { void askInline('Write it another way.'); },
     stop: () => { const edit = inlineNow.current; if (edit) void window.mobius.agent.cancel(edit.chat); },
   };
+  const inlineCmdRef = useRef(inlineCmd);
+  inlineCmdRef.current = inlineCmd;
+  // The box keeps the keyboard while it is open (its field is read-only while Mobius works, so focus stays in it), and
+  // takes it back once the change shows, after that render, so Esc and Ctrl+Enter reach it.
+  const inlineState = inline?.state;
+  useEffect(() => {
+    if (inlineState === 'shown' || inlineState === 'failed') inlineField.current?.focus({ preventScroll: true });
+  }, [inlineState]);
+  // Esc with the keyboard elsewhere in the page (nothing else open) still discards it.
+  useEffect(() => {
+    if (!inlineState) return undefined;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      const at = document.activeElement;
+      if (at && at !== document.body && !content.current?.contains(at) && at !== input.current) return;
+      e.preventDefault();
+      inlineCmdRef.current.discard();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [inlineState]);
   // The answer as it comes; at the end, what the chat kept when nothing streamed (a model that answers at once).
   const inlineChat = inline?.chat;
   useEffect(() => {
@@ -1579,9 +1599,9 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
           if (e.key === 'Escape') { e.preventDefault(); inlineCmd.discard(); }
           else if (e.key === 'Enter' && mod && made) { e.preventDefault(); inlineCmd.keep(); }
         }}>
-        <form className="ed-inline-ask" onSubmit={(e) => { e.preventDefault(); const f = inlineField.current; if (f && f.value.trim()) { void askInline(f.value); f.value = ''; } }}>
+        <form className="ed-inline-ask" onSubmit={(e) => { e.preventDefault(); const f = inlineField.current; if (f && f.value.trim() && !working) { void askInline(f.value); f.value = ''; } }}>
           <MobiusMark size={14} turning={working} />
-          <input ref={inlineField} autoFocus aria-label="Describe the change" spellCheck={false} disabled={working}
+          <input ref={inlineField} autoFocus aria-label="Describe the change" spellCheck={false} readOnly={working} aria-busy={working || undefined}
             placeholder={made ? 'Ask for more, or keep it' : inline.span.blank ? 'Describe the code to write' : `Describe the change to ${lineWord(inline.span.first, inline.span.last)}`} />
           {working
             ? <button type="button" className="btn" onMouseDown={(e) => e.preventDefault()} onClick={inlineCmd.stop}>Stop</button>

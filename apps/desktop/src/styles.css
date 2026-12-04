@@ -1522,6 +1522,10 @@ li:hover > .list-pin, .list-pin:focus-visible { opacity: 1; }
 .term-out { margin: 2px 0 0; white-space: pre-wrap; word-break: break-word; font: inherit; color: #d1d1d6; }
 .term-note { color: #98989f; }
 .term-exit { color: #ff6961; }
+.term-running { display: flex; align-items: center; gap: 8px; margin-top: 2px; }
+.term-running button { padding: 1px 8px; border-radius: 6px; border: 1px solid rgba(255, 255, 255, 0.16); color: #e5e5ea; font: var(--fs-xs) / 1.6 system-ui, sans-serif; }
+.term-running button:hover:not(:disabled) { background: rgba(255, 255, 255, 0.1); color: #fff; }
+.term-out .code-out-link { display: inline; padding: 0; border: 0; background: none; font: inherit; cursor: pointer; color: #a5a2ff; text-decoration: underline; text-decoration-color: rgba(165, 162, 255, 0.4); text-underline-offset: 2px; }
 .term-entry[data-failed] .term-command { color: #ffb4ae; }
 .term-input { display: flex; align-items: center; gap: 8px; padding: 8px 16px 12px; border-top: 1px solid rgba(255, 255, 255, 0.08); }
 .term-input input[aria-label="Command"] { flex: 1; min-width: 0; border: 0; background: none; color: #fff; font: inherit; outline: none; }

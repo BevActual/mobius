@@ -1570,3 +1570,37 @@ test('inline blame shows who last changed the cursor\'s line, and a click opens 
   await shell().locator('footer.code-status').getByRole('button', { name: 'Blame' }).click();
   await expect(blame).toHaveCount(0);
 });
+
+test('Ctrl+` opens the terminal in the project, output shows as it comes and stops with Ctrl+C, and file:line places open', async () => {
+  await start();
+  await shell().getByRole('textbox', { name: 'Contents of src/budget.js' }).focus();
+  await shell().keyboard.press('Control+`');
+  const panel = shell().locator('.term-panel');
+  const line = panel.getByRole('textbox', { name: 'Command' });
+  await expect(line).toBeFocused();
+  // It starts in the open project.
+  await expect(panel.locator('.term-input .term-prompt')).toHaveText('~/code/offsite-planner $');
+  // A place in what it prints opens in the editor; from inside src, a bare file name is still the project's.
+  await line.fill('cd src');
+  await line.press('Enter');
+  await expect(panel.locator('.term-input .term-prompt')).toHaveText('~/code/offsite-planner/src $');
+  await line.fill('node -e "console.log(\'budget.js:2:3 needs a look\')"');
+  await line.press('Enter');
+  const link = panel.getByRole('button', { name: 'budget.js:2:3' });
+  await expect(link).toBeVisible();
+  await link.click();
+  await expect(shell().getByText('Ln 2, Col 3')).toBeVisible();
+  // A long command shows what it prints while it runs, and Ctrl+C stops it.
+  await line.click();
+  await line.fill('node -e "let i = 0; setInterval(() => console.log(\'tick \' + i++), 100)"');
+  await line.press('Enter');
+  const last = panel.locator('.term-entry').last();
+  await expect(last.locator('.term-out')).toContainText('tick 3');
+  await expect(last.getByRole('button', { name: 'Stop' })).toBeVisible();
+  await line.press('Control+c');
+  await expect(last.locator('.term-exit')).toHaveText('Stopped');
+  await expect(line).toBeEditable();
+  // Ctrl+` hides it again.
+  await shell().keyboard.press('Control+`');
+  await expect(panel).toHaveCount(0);
+});

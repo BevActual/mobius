@@ -32,5 +32,8 @@ describe('Run a task', () => {
       'at f (', { text: '/w/p/lib/util.js:4:1', path: 'lib/util.js', line: 3, character: 0 }, ') and x.js:1:1 and ', { text: 'src/a.ts:7', path: 'src/a.ts', line: 6, character: 0 },
     ]);
     expect(linkOutput('no places here', files)).toEqual(['no places here']);
+    // From a terminal inside the project's src folder.
+    expect(projectFile('a.ts', files, 'src')).toBe('src/a.ts');
+    expect(linkOutput('a.ts:2:1 - error', files, 'src')).toEqual([{ text: 'a.ts:2:1', path: 'src/a.ts', line: 1, character: 0 }, ' - error']);
   });
 });

@@ -838,6 +838,8 @@ export function createTauriBridge(): MobiusBridge {
       resolve: (cwd, target) => call('terminal', 'resolve', [cwd, target], () => ({ ok: false as const, message: 'Terminal is not available.' })),
       run: (cwd, command) => call('terminal', 'run', [cwd, command], () => ({ ok: false as const, message: 'Terminal is not available.' })),
       start: (cwd, command) => call('terminal', 'start', [cwd, command], () => ({ ok: false as const, message: 'Terminal is not available.' })),
+      begin: (cwd, command) => call('terminal', 'begin', [cwd, command], () => ({ ok: false as const, message: 'Terminal is not available.' })),
+      output: (id) => call('terminal', 'output', [id], () => ({ ok: false as const, message: 'Terminal is not available.' })),
       processes: () => call('terminal', 'processes', [], () => []),
       stop: (id) => call('terminal', 'stop', [id], () => null),
     },
