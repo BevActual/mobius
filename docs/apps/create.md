@@ -96,6 +96,11 @@ Your pictures, with edits you can always take back.
   taken within a few seconds of the photo you're on are picked for you; click a shot to add or leave it out. **Auto
   align** lines up shots taken by hand. The preview follows your choice, and **Merge** saves `<name> HDR.png` beside
   the shots, which are never changed.
+- **Merge to Panorama…** (the **Photo** menu) joins overlapping shots of a wide view, taken turning in one place,
+  into one picture, left to right (2 to 12 shots, each sharing about a third with the next). The shots taken in one
+  sweep around the photo you're on are picked for you. **Cylindrical** suits a wide turn, as the sides don't stretch;
+  **Perspective** keeps straight lines straight for a narrower view. **Auto crop** trims the uneven edges. **Merge**
+  saves `<name> Panorama.png` beside the shots, which are never changed. Shots that don't overlap are named.
 - **Recently Deleted** keeps deleted photos, with their edits, until you empty it; right-click one to put it back in
   its album. Deleting an album moves its photos there.
 - **Crop** also has **Lens corrections** and **Transform**, as Lightroom's panels of those names: **Distortion**
