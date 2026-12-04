@@ -163,3 +163,22 @@ export function mapLanes(track: Track, fn: (clips: ArrangeClip[]) => ArrangeClip
   track.clips = fn(track.clips);
   if (track.takes) for (const t of track.takes) t.clips = fn(t.clips);
 }
+
+/** One pass of a recording made with the loop on: where it lands in the song (beats), and how far into the take it
+ *  starts (beats of the take). */
+export interface LoopPass { start: number; length: number; skip: number }
+
+/**
+ * A take recorded while the loop played (Live 12, 19.4 "Recording in the Arrangement with the loop on"), cut into the
+ * passes it made: the first from where it started to the loop's end, then one per time round from the loop's start,
+ * the last stopping where the take does. A take that started outside the loop, or that never went round, is one pass.
+ * Slivers under a sixty-fourth note are let go.
+ */
+export function loopPasses(start: number, length: number, cycle: { from: number; to: number } | null): LoopPass[] {
+  const whole = [{ start, length, skip: 0 }];
+  if (!cycle || cycle.to - cycle.from <= 1e-6 || start < cycle.from - 1e-6 || start >= cycle.to - 1e-6 || start + length <= cycle.to + 1e-6) return whole;
+  const loop = cycle.to - cycle.from;
+  const passes: LoopPass[] = [{ start, length: cycle.to - start, skip: 0 }];
+  for (let skip = cycle.to - start; skip < length - 1 / 16; skip += loop) passes.push({ start: cycle.from, length: Math.min(loop, length - skip), skip });
+  return passes;
+}
