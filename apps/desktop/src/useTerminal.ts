@@ -2,7 +2,13 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { isNotesFailure, type CodeProcess, type CodeTestRun } from '@mobius/shared';
 import { cdTarget, isClear } from './terminal-view';
 
-export interface TerminalEntry { id: number; cwd: string; command: string; result: CodeTestRun | null; note?: string }
+export interface TerminalEntry {
+  id: number; cwd: string; command: string; result: CodeTestRun | null; note?: string;
+  /** While it runs: its process (to stop it) and what it has printed so far. */
+  proc?: number; live?: string;
+  /** It was stopped before it finished. */
+  stopped?: boolean;
+}
 
 const CWD_KEY = 'mobius.terminal.cwd';
 const HISTORY_KEY = 'mobius.terminal.history';
@@ -19,6 +25,8 @@ export function useTerminal() {
   const [places, setPlaces] = useState<{ cwd: string; name: string; within?: string }[]>([]);
   const [processes, setProcesses] = useState<CodeProcess[]>([]);
   const next = useRef(1);
+  const entriesRef = useRef(entries);
+  entriesRef.current = entries;
   const live = useRef(cwd);
   live.current = cwd;
 
@@ -70,6 +78,24 @@ export function useTerminal() {
       return;
     }
     const id = add({ cwd: here, command, result: null });
+    const set = (change: Partial<TerminalEntry>) => setEntries((was) => was.map((e) => (e.id === id ? { ...e, ...change } : e)));
+    if (api.begin && api.output) {
+      // What it prints shows as it comes, and it can be stopped (Ctrl+C).
+      const begun = Date.now();
+      const started = await api.begin(here, command);
+      if (isNotesFailure(started)) { set({ result: { ok: true, passed: false, code: null, output: started.message, seconds: 0, timedOut: false } }); return; }
+      set({ proc: started.id, live: '' });
+      for (let wait = 60; ; wait = Math.min(400, wait * 2)) {
+        await new Promise((r) => window.setTimeout(r, wait));
+        const now = await api.output(started.id);
+        if (isNotesFailure(now)) { set({ proc: undefined, result: { ok: true, passed: false, code: null, output: now.message, seconds: 0, timedOut: false } }); break; }
+        if (now.running) { set({ live: now.output }); continue; }
+        set({ proc: undefined, live: undefined, result: { ok: true, passed: now.code === 0, code: now.code, output: now.output, seconds: (Date.now() - begun) / 1000, timedOut: false } });
+        break;
+      }
+      void loadPlaces();
+      return;
+    }
     const got = await api.run(here, command);
     const result: CodeTestRun = isNotesFailure(got) ? { ok: true, passed: false, code: null, output: got.message, seconds: 0, timedOut: false } : got;
     setEntries((was) => was.map((e) => (e.id === id ? { ...e, result } : e)));
@@ -77,7 +103,14 @@ export function useTerminal() {
   }, [api, go, loadPlaces, loadProcesses]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const stop = useCallback(async (id: number) => { await api?.stop(id); await loadProcesses(); }, [api, loadProcesses]);
+  /** Stops the command typed at the prompt that is still running. */
+  const interrupt = useCallback(async (entry: number) => {
+    const e = entriesRef.current.find((x) => x.id === entry);
+    if (e?.proc === undefined) return;
+    setEntries((was) => was.map((x) => (x.id === entry ? { ...x, stopped: true } : x)));
+    await api?.stop(e.proc);
+  }, [api]);
 
-  return { available: api !== undefined, cwd, entries, history, places, processes, run, go: async (t: string) => { const r = await go(t); if (r === true) await loadPlaces(); return r; }, stop, clear: () => setEntries([]) };
+  return { available: api !== undefined, cwd, entries, history, places, processes, run, interrupt, go: async (t: string) => { const r = await go(t); if (r === true) await loadPlaces(); return r; }, stop, clear: () => setEntries([]) };
 }
 export type TerminalState = ReturnType<typeof useTerminal>;

@@ -5374,6 +5374,14 @@ impl Bridge {
                 (Err(e), _) => failed(e),
                 (_, None) => failed("a command is one line".into()),
             },
+            // A command typed at the prompt: run as a process of its own, so what it prints shows as it comes and it
+            // can be stopped; it is not one of the commands that keep running.
+            "begin" => match (crate::terminal::resolve(&root, text(0), ""), one_line(text(1))) {
+                (Ok(cwd), Some(command)) => self.processes.start(&crate::terminal::dir(&root, &cwd), ":terminal-line", &command, "person").unwrap_or_else(failed),
+                (Err(e), _) => failed(e),
+                (_, None) => failed("a command is one line".into()),
+            },
+            "output" => args.first().and_then(Value::as_u64).map_or_else(|| failed("which one?".into()), |id| self.processes.output(id).unwrap_or_else(failed)),
             "processes" => self.processes.list(KEY),
             "stop" => args.first().and_then(Value::as_u64).map_or_else(|| failed("which one?".into()), |id| self.processes.stop(id).unwrap_or_else(failed)),
             _ => failed("unknown call".into()),

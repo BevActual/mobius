@@ -48,7 +48,7 @@ export function TerminalSidebar({ term, pin }: { term: TerminalState; pin: React
 }
 
 /** The terminal: what was run and what it printed, and the line to type the next command on. */
-export function TerminalPage({ term, focusToken, onAsk }: { term: TerminalState; focusToken?: number; /** Puts a block beside the message box, for a question about it. */ onAsk?: (title: string, text: string) => void }) {
+export function TerminalPage({ term, focusToken, onAsk, linkify }: { term: TerminalState; focusToken?: number; /** Puts a block beside the message box, for a question about it. */ onAsk?: (title: string, text: string) => void; /** Output with places in it as links (Code: `src/a.ts:3` opens that line). */ linkify?: (text: string, cwd: string) => ReactNode }) {
   const [copied, setCopied] = useState<string | null>(null);
   const copy = (key: string, text: string) => { void navigator.clipboard?.writeText(text).then(() => { setCopied(key); window.setTimeout(() => setCopied(null), 1400); }); };
   const [line, setLine] = useState('');
@@ -88,12 +88,14 @@ export function TerminalPage({ term, focusToken, onAsk }: { term: TerminalState;
                 </span>
               </div>
               {e.note && <div className="term-note">{e.note}</div>}
-              {!e.result && e.note === undefined && <div className="term-note">Running…</div>}
+              {!e.result && e.note === undefined && !e.live && <div className="term-note">Running…</div>}
+              {!e.result && e.live && <pre className="term-out" aria-live="off">{linkify ? linkify(tail(e.live.replace(/\s+$/, '')).text, e.cwd) : tail(e.live.replace(/\s+$/, '')).text}</pre>}
+              {!e.result && e.proc !== undefined && <div className="term-running"><span className="term-note">{e.stopped ? 'Stopping…' : 'Running'}</span><button type="button" disabled={e.stopped} onClick={() => void term.interrupt(e.id)} title="Stop it (Ctrl+C)">Stop</button></div>}
               {out && (
                 <>
                   {out.hidden > 0 && <div className="term-note">{out.hidden} earlier lines not shown</div>}
-                  {out.text && <pre className="term-out">{out.text}</pre>}
-                  {!e.result!.passed && <div className="term-exit">{e.result!.timedOut ? 'Stopped: it took too long' : `Exit code ${e.result!.code ?? 'none'}`}</div>}
+                  {out.text && <pre className="term-out">{linkify ? linkify(out.text, e.cwd) : out.text}</pre>}
+                  {!e.result!.passed && <div className="term-exit">{e.stopped ? 'Stopped' : e.result!.timedOut ? 'Stopped: it took too long' : `Exit code ${e.result!.code ?? 'none'}`}</div>}
                 </>
               )}
             </div>
@@ -109,9 +111,14 @@ export function TerminalPage({ term, focusToken, onAsk }: { term: TerminalState;
           autoComplete="off"
           spellCheck={false}
           value={line}
-          disabled={busy}
+          readOnly={busy}
+          aria-busy={busy || undefined}
           onChange={(e) => { setLine(e.target.value); setAt(-1); }}
           onKeyDown={(e) => {
+            const running = term.entries.findLast((x) => x.proc !== undefined && !x.result);
+            // Ctrl+C stops what is running, when nothing in the line is selected to copy.
+            if (e.key === 'c' && e.ctrlKey && !e.shiftKey && running && e.currentTarget.selectionStart === e.currentTarget.selectionEnd) { e.preventDefault(); void term.interrupt(running.id); return; }
+            if (busy) { if (e.key === 'Enter') e.preventDefault(); return; }
             if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
               e.preventDefault();
               const n = historyStep(term.history, at, e.key === 'ArrowUp');
@@ -126,14 +133,24 @@ export function TerminalPage({ term, focusToken, onAsk }: { term: TerminalState;
   );
 }
 
+/** The project Code's terminal last moved to, so a `cd` elsewhere stays until another project is opened. */
+let followed: string | null = null;
+
 /**
  * The terminal as Code's bottom panel (Terminal folded into Code, as in VS Code): the same terminal, with its places
  * and what keeps running beside it.
  */
-export function TerminalPanel({ term, onAsk }: { term: TerminalState; onAsk?: (title: string, text: string) => void }) {
+export function TerminalPanel({ term, onAsk, project, linkify }: { term: TerminalState; onAsk?: (title: string, text: string) => void; /** Code's open project: the terminal moves there once each time another one is opened. */ project?: string | null; linkify?: (text: string, cwd: string) => ReactNode }) {
+  useEffect(() => {
+    if (!project || followed === project) return;
+    followed = project;
+    const home = `code/${project}`;
+    if (term.cwd === home || term.cwd.startsWith(`${home}/`)) return;
+    void term.go(`/${home}`);
+  }, [project]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className="term-panel">
-      <TerminalPage term={term} onAsk={onAsk} />
+      <TerminalPage term={term} onAsk={onAsk} {...(linkify ? { linkify } : {})} />
       <TerminalSidebar term={term} pin={null} />
     </div>
   );

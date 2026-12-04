@@ -590,15 +590,18 @@ function RunTaskPicker({ code, onRun, onClose }: { code: CodeState; onRun: (task
   );
 }
 
+/** What Code gives its terminal: the open project (the terminal starts there) and links from output to its files. */
+export interface CodeTerminalTools { project: string | null; linkify: (text: string, cwd: string) => ReactNode }
+
 /** A command's output with the project's places in it (`src/a.ts:3:5`) as links to that line. */
-function LinkedOutput({ text, files, onGo }: { text: string; files: ReadonlySet<string>; onGo?: (place: OutputPlace) => void }) {
+export function LinkedOutput({ text, files, onGo, within = '' }: { text: string; files: ReadonlySet<string>; onGo?: (place: OutputPlace) => void; /** The project folder it was printed from. */ within?: string }) {
   if (!onGo || files.size === 0) return <>{text}</>;
   const lines = text.split('\n');
   return (
     <>
       {lines.map((line, i) => (
         <Fragment key={i}>
-          {linkOutput(line, files).map((part, k) => (typeof part === 'string'
+          {linkOutput(line, files, within).map((part, k) => (typeof part === 'string'
             ? <Fragment key={k}>{part}</Fragment>
             : <button key={k} type="button" className="code-out-link" title={`Go to ${part.path}, line ${part.line + 1}`} onClick={() => onGo(part)}>{part.text}</button>))}
           {i < lines.length - 1 ? '\n' : null}
@@ -836,7 +839,7 @@ function NoFileOpen({ code, onQuick }: { code: CodeState; onQuick: () => void })
 
 
 /** The open file: as Mobius changed it (to keep or discard) or as you type it, and the project's tests below. */
-export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onDraft, busy = false }: { /** Mobius is working: Fix with Mobius waits, and Ctrl+. is left to stop it. */ busy?: boolean; /** Sends a request to Mobius (Fix with Mobius). */ onAsk?: (prompt: string) => void; /** Puts a request in Mobius's box for the person to finish (Ask Mobius about a picked element). */ onDraft?: (prompt: string) => void; code: CodeState; review?: { conversation: string; settled?: boolean } | null; /** The app's list, from the frame: its left panel. */ listPanels?: readonly PanelSpec[]; /** The workspace's terminal, Code's Terminal panel (the Terminal app folded in). */ terminal?: ReactNode }) {
+export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onDraft, busy = false }: { /** Mobius is working: Fix with Mobius waits, and Ctrl+. is left to stop it. */ busy?: boolean; /** Sends a request to Mobius (Fix with Mobius). */ onAsk?: (prompt: string) => void; /** Puts a request in Mobius's box for the person to finish (Ask Mobius about a picked element). */ onDraft?: (prompt: string) => void; code: CodeState; review?: { conversation: string; settled?: boolean } | null; /** The app's list, from the frame: its left panel. */ listPanels?: readonly PanelSpec[]; /** The workspace's terminal, Code's Terminal panel (the Terminal app folded in): given the open project, and links from its output to the project's files. */ terminal?: (tools: CodeTerminalTools) => ReactNode }) {
   const file = code.open && code.project ? `code/${code.project}/${code.open.path}` : null;
   const [bar, setBar] = useState<BarMode | null>(null);
   const [quick, setQuick] = useState(false);
@@ -949,6 +952,7 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
   const running = useContext(TurnRunningContext);
   const jump = useRef<((line: number) => void) | null>(null);
   const lsp = useLanguage(code);
+  const termFiles = useMemo(() => new Set(code.entries.filter((e) => !e.folder).map((e) => e.path)), [code.entries]);
   const preview = useCodePreview(code);
   const [screenMenu, setScreenMenu] = useState<{ x: number; y: number } | null>(null);
   const base = useGitBase(code);
@@ -1043,7 +1047,16 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
   }); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Terminal (bottom dock, beside Tests and Console): the workspace's own terminal, there with or without a project.
-  const terminalPanels: PanelSpec[] = terminal ? [{ id: 'terminal', name: 'Terminal', dock: 'bottom', group: 'run', shown: false, render: () => terminal }] : [];
+  // Ctrl+` shows and hides it, as in VS Code; its output's `file:line` places open in the editor.
+  const termTools: CodeTerminalTools = {
+    project: code.project,
+    linkify: (text, cwd) => {
+      const home = code.project ? `code/${code.project}` : null;
+      const within = home && cwd.startsWith(`${home}/`) ? cwd.slice(home.length + 1) : '';
+      return <LinkedOutput text={text} files={termFiles} within={within} onGo={(p) => void lsp.goTo(p)} />;
+    },
+  };
+  const terminalPanels: PanelSpec[] = terminal ? [{ id: 'terminal', name: 'Terminal', dock: 'bottom', group: 'run', shown: false, keys: 'Mod+`', render: () => terminal(termTools) }] : [];
   if (!code.available) return <PanelLayout app="code" panels={[...listPanels, ...terminalPanels]}><section className="code-page empty" aria-label="Code"><EmptyState app="code" title="Code is not available here" /></section></PanelLayout>;
   if (!code.project) return <PanelLayout app="code" panels={[...listPanels, ...terminalPanels]}><section className="code-page empty" aria-label="Code"><EmptyState app="code" title="No project open" line="A project is a folder of files Mobius can read, suggest changes to and test." action={{ label: 'New project', run: () => void code.createProject('Project') }} /></section></PanelLayout>;
   // Tests and Console (bottom dock, side by side): the test run and a shell in the project.

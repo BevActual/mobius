@@ -1747,6 +1747,9 @@ export interface MobiusBridge {
     resolve(cwd: string, target: string): Promise<{ ok: true; cwd: string } | NotesFailure>;
     run(cwd: string, command: string): Promise<(CodeTestRun & { cwd: string }) | NotesFailure>;
     start(cwd: string, command: string): Promise<{ id: number } | NotesFailure>;
+    /** Starts a command typed at the prompt; what it prints comes from `output` as it runs, and `stop` stops it. */
+    begin?(cwd: string, command: string): Promise<{ id: number } | NotesFailure>;
+    output?(id: number): Promise<CodeProcess | NotesFailure>;
     processes(): Promise<CodeProcess[]>;
     stop(id: number): Promise<unknown>;
   };

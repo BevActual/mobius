@@ -62,10 +62,13 @@ const PLACE = /((?:[A-Za-z]:)?[\\/]?(?:[\w@.~-]+[\\/])*[\w@.~-]+\.[A-Za-z][\w]*)
 
 /**
  * The project's own path for a path as a tool printed it: as it is, without a leading `./`, or (for one printed in
- * full) the longest project path it ends with. Null when it is not a file of the project.
+ * full) the longest project path it ends with. Null when it is not a file of the project. `within` is the project
+ * folder it was printed from, when not the project's own.
  */
-export function projectFile(printed: string, files: ReadonlySet<string>): string | null {
+export function projectFile(printed: string, files: ReadonlySet<string>, within = ''): string | null {
   const p = printed.replace(/\\/g, '/').replace(/^\.\//, '');
+  // Printed from a folder inside the project (a terminal there): relative to that folder first.
+  if (within && !/^(?:[A-Za-z]:)?\//.test(p) && files.has(`${within}/${p}`)) return `${within}/${p}`;
   if (files.has(p)) return p;
   let best: string | null = null;
   for (const f of files) if (p.endsWith(`/${f}`) && (!best || f.length > best.length)) best = f;
@@ -73,11 +76,11 @@ export function projectFile(printed: string, files: ReadonlySet<string>): string
 }
 
 /** One line of output with the project's places in it as links. */
-export function linkOutput(line: string, files: ReadonlySet<string>): OutputPart[] {
+export function linkOutput(line: string, files: ReadonlySet<string>, within = ''): OutputPart[] {
   const parts: OutputPart[] = [];
   let last = 0;
   for (const m of line.matchAll(PLACE)) {
-    const path = projectFile(m[1]!, files);
+    const path = projectFile(m[1]!, files, within);
     if (!path) continue;
     const row = Number(m[2] ?? m[4]);
     const col = Number(m[3] ?? m[5] ?? 1);

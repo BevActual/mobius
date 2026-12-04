@@ -522,6 +522,9 @@ Run commands in a folder of your workspace.
 
 - `cd` never goes past the workspace.
 - Long-running commands are listed in the Sessions panel so you can come back to them.
+- What a command prints shows as it comes. **Stop**, or Ctrl+C on the prompt, stops it.
+- In Code, the terminal is a bottom panel: **Ctrl+`** shows and hides it, it starts in the open project's folder, and a
+  place it prints (`src/app.ts:12:5`) opens that line in the editor.
 - When Mobius wants to run a command, it asks every time.
 
 ## Canvas
