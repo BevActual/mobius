@@ -939,6 +939,7 @@ impl Keys {
                 .map(|(p, v)| {
                     let note = match note_of(track, samplers, p, v, crate::voice::HELD_SECONDS, true) {
                         Note::Voices(voices) => Note::Voices(voices.into_iter().map(|(voice, gains)| (voice.listening(), gains)).collect()),
+                        Note::Sample(voice, gains, cuts) => Note::Sample(voice.listening(), gains, cuts),
                         other => other,
                     };
                     (p, note)

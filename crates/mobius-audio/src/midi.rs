@@ -288,6 +288,37 @@ mod tests {
     }
 
     #[test]
+    fn the_wheel_bends_a_held_sampler_note_too() {
+        let (engine, mut audio) = Engine::pair(48_000, "test".into());
+        let mut song = Song::parse(r#"{"version":2,"tempo":120,"bars":1,"tracks":[{"id":"s","kind":"sampler","sampler":{"file":"sine.wav","loop":true},"sound":{"shape":0,"detune":0,"sub":0,"drive":0,"cutoff":12000,"resonance":0,"envAmount":0,"attack":0.001,"decay":0,"sustain":1,"release":0.05,"vibrato":0,"rate":5}}]}"#).unwrap();
+        // A second of 440 Hz, played from its root (60).
+        let sine: Vec<f32> = (0..48_000).map(|n| (std::f64::consts::TAU * 440.0 * f64::from(n) / 48_000.0).sin() as f32).collect();
+        song.sounds.insert("sine.wav".into(), std::sync::Arc::new(crate::wav::Sound { rate: 48_000.0, right: sine.clone(), left: sine }));
+        engine.arm(Some(&song.tracks[0]), &song.sounds);
+        let keys = engine.keys();
+        let start = Instant::now() + Duration::from_secs(1);
+        let block = |i: u64| start + Duration::from_millis(10 * i);
+        let mut buffer = vec![0f32; 480 * 2];
+        let mut run = |audio: &mut crate::engine::AudioSide, from: u64, to: u64| {
+            let mut left = Vec::new();
+            for i in from..to {
+                audio.fill_at(&mut buffer, 2, block(i));
+                left.extend(buffer.iter().step_by(2));
+            }
+            left
+        };
+        play(&keys, &[0x90, 60, 127], block(0));
+        let _ = run(&mut audio, 0, 10);
+        let plain = run(&mut audio, 10, 35);
+        assert!((108..=112).contains(&rises(&plain)), "{}", rises(&plain));
+        // The wheel all the way up: 2 semitones higher (494 Hz).
+        play(&keys, &[0xE0, 127, 127], block(35));
+        let _ = run(&mut audio, 35, 40);
+        let bent = run(&mut audio, 40, 65);
+        assert!((121..=126).contains(&rises(&bent)), "{}", rises(&bent));
+    }
+
+    #[test]
     fn an_mpe_keyboard_moves_each_note_on_its_own_channel() {
         use crate::engine::{Expressing, Moved};
         let mut e = Expressing::default();

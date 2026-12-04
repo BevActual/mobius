@@ -27,6 +27,7 @@ use std::sync::Arc;
 use serde::Deserialize;
 
 use crate::wav::Sound;
+use crate::song::{auto_value_at, AutoPoint, Expression};
 
 /// A sampler's settings in the song file.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -287,6 +288,7 @@ impl Sampler {
             done: false,
             sides: (1.0, 1.0),
             choked: None,
+            expr: None,
         }
     }
 }
@@ -363,7 +365,61 @@ pub struct SampleVoice {
     choked: Option<f64>,
     /// Grain: the note's grains.
     cloud: Option<Cloud>,
+    /// Its own expression, when it has lines or follows a keyboard.
+    expr: Option<Box<SampleExpr>>,
 }
+
+/// A sampler note's own expression (MPE, Live 12's Note Expression), as a synth note has it: its lines, or where a
+/// keyboard has moved it to while held. `bend` moves its pitch (how fast it reads the sound), `slide` closes a tone
+/// filter below the middle (open at and above it), and `pressure` swells it from 30% of its level to all of it.
+#[derive(Debug, Clone)]
+struct SampleExpr {
+    lines: Expression,
+    seconds_per_beat: f64,
+    /// The pitch as a ratio, the tone as a scale and the level as a share, as last read.
+    now: (f64, f64, f64),
+    target: Option<(f64, f64, f64)>,
+    /// The tone filter's two stages, left and right.
+    tone: [f32; 4],
+}
+
+impl SampleExpr {
+    /// Reads the lines (or glides towards the keyboard's place) `time` seconds into the note.
+    fn read(&mut self, time: f64, rate: f64) {
+        if let Some(t) = self.target {
+            let k = 1.0 - (-(crate::voice::EXPR_EVERY as f64) / (rate * crate::voice::EXPR_GLIDE)).exp();
+            self.now = (self.now.0 + (t.0 - self.now.0) * k, self.now.1 + (t.1 - self.now.1) * k, self.now.2 + (t.2 - self.now.2) * k);
+        } else if !self.lines.is_empty() {
+            let beat = time / self.seconds_per_beat;
+            let at = |line: &Option<Arc<[AutoPoint]>>, rest: f64| line.as_deref().map_or(rest, |p| auto_value_at(p, beat, rest));
+            self.now = crate::voice::expression_now(at(&self.lines.bend, 0.0), at(&self.lines.slide, 0.5), self.lines.pressure.as_ref().map(|_| at(&self.lines.pressure, 1.0)));
+        }
+    }
+
+    /// The tone filter's step for now: none (open) at the middle and above, closing to about 1.5 kHz at the bottom.
+    fn tone_step(&self, rate: f64) -> Option<f32> {
+        let cutoff = TONE_OPEN * self.now.1 * self.now.1;
+        (cutoff < rate * 0.45).then(|| (1.0 - (-std::f64::consts::TAU * cutoff / rate).exp()) as f32)
+    }
+
+    /// `l` and `r` through the tone filter (two gentle stages), with `step` from [`SampleExpr::tone_step`].
+    fn tone(&mut self, l: f32, r: f32, step: Option<f32>) -> (f32, f32) {
+        let Some(a) = step else {
+            // Open: the stages follow the sound, so closing again starts from where it is, without a click.
+            self.tone = [l, l, r, r];
+            return (l, r);
+        };
+        let t = &mut self.tone;
+        t[0] += a * (l - t[0]);
+        t[1] += a * (t[0] - t[1]);
+        t[2] += a * (r - t[2]);
+        t[3] += a * (t[2] - t[3]);
+        (t[1], t[3])
+    }
+}
+
+/// The tone filter's cutoff with the slide at its middle: past the top of hearing, so it is open there.
+const TONE_OPEN: f64 = 24_000.0;
 
 /// Seconds a note cut off by the next fades over, so it does not click.
 const CHOKE: f64 = 0.005;
@@ -380,6 +436,45 @@ impl SampleVoice {
         let (l, r) = crate::voice::pan_gains(pan);
         self.sides = (l as f32, r as f32);
         self
+    }
+
+    /// Plays its note's own expression lines, as [`crate::voice::Voice::with_expression`] does for a synth's note.
+    #[must_use]
+    pub fn with_expression(mut self, lines: &Expression, seconds_per_beat: f64) -> SampleVoice {
+        if !lines.is_empty() && seconds_per_beat > 0.0 {
+            self.expr = Some(Box::new(SampleExpr { lines: lines.clone(), seconds_per_beat, now: (1.0, 1.0, 1.0), target: None, tone: [0.0; 4] }));
+        }
+        self
+    }
+
+    /// Made ready to follow a keyboard while its key is held ([`SampleVoice::express`]), off the audio thread.
+    #[must_use]
+    pub fn listening(mut self) -> SampleVoice {
+        if self.expr.is_none() {
+            self.expr = Some(Box::new(SampleExpr { lines: Expression::default(), seconds_per_beat: 0.5, now: (1.0, 1.0, 1.0), target: None, tone: [0.0; 4] }));
+        }
+        self
+    }
+
+    /// Bends, slides or swells it to `e`, as a keyboard moved it. Only a voice made [`SampleVoice::listening`] follows.
+    pub fn express(&mut self, e: crate::voice::LiveExpression) {
+        if let Some(x) = self.expr.as_deref_mut() {
+            x.target = Some(crate::voice::expression_now(e.bend, e.slide, e.pressure));
+        }
+    }
+
+    /// The expression for the next sample, `i` samples into the block: the pitch ratio, level share and tone step.
+    fn expressed(&mut self, i: usize, rate: f64) -> (f64, f64, Option<f32>) {
+        let time = self.time;
+        match self.expr.as_deref_mut() {
+            Some(e) => {
+                if i % crate::voice::EXPR_EVERY == 0 {
+                    e.read(time, rate);
+                }
+                (e.now.0, e.now.2, e.tone_step(rate))
+            }
+            None => (1.0, 1.0, None),
+        }
     }
 
     /// Cuts the note off (quickly faded), as the next note of a monophonic sampler does.
@@ -403,10 +498,11 @@ impl SampleVoice {
         let (sl, sr) = (&sound.left, &sound.right);
         // File frames each output frame: the note's step, and the file's rate against the output's.
         let advance = self.step * sound.rate / rate;
-        for (l, r) in left.iter_mut().zip(right.iter_mut()) {
+        for (n, (l, r)) in left.iter_mut().zip(right.iter_mut()).enumerate() {
             if self.done {
                 return;
             }
+            let (bend, press, tone) = self.expressed(n, rate);
             if self.at >= end - 1.0 {
                 match loop_start {
                     Some(from) if self.released.is_none() && self.time < self.held => self.at = from + (self.at - (end - 1.0)),
@@ -429,10 +525,15 @@ impl SampleVoice {
             let i = self.at as usize;
             let t = (self.at - i as f64) as f32;
             let j = (i + 1).min(sl.len() - 1);
-            let g = (env * self.level) as f32;
-            *l += (sl[i] + (sl[j] - sl[i]) * t) * g * self.sides.0;
-            *r += (sr[i] + (sr[j] - sr[i]) * t) * g * self.sides.1;
-            self.at += advance;
+            let g = (env * self.level * press) as f32;
+            let (x, y) = (sl[i] + (sl[j] - sl[i]) * t, sr[i] + (sr[j] - sr[i]) * t);
+            let (x, y) = match self.expr.as_deref_mut() {
+                Some(e) => e.tone(x, y, tone),
+                None => (x, y),
+            };
+            *l += x * g * self.sides.0;
+            *r += y * g * self.sides.1;
+            self.at += advance * bend;
             self.time += 1.0 / rate;
             if let Some((_, since)) = self.released.as_mut() {
                 *since += 1.0 / rate;
@@ -455,7 +556,7 @@ impl SampleVoice {
         // Grains overlapping sum louder: as many at once as density times size, so each is quieter by its root.
         let level = self.level / (g.density * g.size).max(1.0).sqrt();
         let scan = g.scan * span / rate;
-        for (l, r) in left.iter_mut().zip(right.iter_mut()) {
+        for (n, (l, r)) in left.iter_mut().zip(right.iter_mut()).enumerate() {
             if self.done {
                 break;
             }
@@ -475,6 +576,7 @@ impl SampleVoice {
                     *free = Grain { at, age: 0.0, len, sides: (pl as f32, pr as f32) };
                 }
             }
+            let (bend, press, tone) = self.expressed(n, rate);
             let (mut x, mut y) = (0f32, 0f32);
             for grain in cloud.grains.iter_mut().filter(|x| x.age < x.len) {
                 // A Hann window: in and out without a click.
@@ -485,13 +587,17 @@ impl SampleVoice {
                 let i = i.min(sl.len() - 1);
                 x += (sl[i] + (sl[j] - sl[i]) * t) * w * grain.sides.0;
                 y += (sr[i] + (sr[j] - sr[i]) * t) * w * grain.sides.1;
-                grain.at = wrap(grain.at + advance);
+                grain.at = wrap(grain.at + advance * bend);
                 grain.age += 1.0;
             }
             if self.released.is_none() {
                 cloud.head = wrap(cloud.head + scan);
             }
-            let gain = (env * level) as f32;
+            let (x, y) = match self.expr.as_deref_mut() {
+                Some(e) => e.tone(x, y, tone),
+                None => (x, y),
+            };
+            let gain = (env * level * press) as f32;
             *l += x * gain * self.sides.0;
             *r += y * gain * self.sides.1;
             self.time += 1.0 / rate;
@@ -587,6 +693,72 @@ mod tests {
         // Twice the pitch, and over in half the time.
         assert!((crossings(&up[..24_000]) as i64 - 100).abs() <= 1);
         assert!(up[30_000..].iter().all(|x| *x == 0.0));
+    }
+
+    fn line(points: &[(f64, f64)]) -> Option<Arc<[AutoPoint]>> {
+        Some(points.iter().map(|&(beat, value)| AutoPoint { beat, value, curve: 0.0 }).collect::<Vec<_>>().into())
+    }
+
+    fn peak(s: &[f32]) -> f32 {
+        s.iter().fold(0.0, |m, x| m.max(x.abs()))
+    }
+
+    #[test]
+    fn a_sampler_note_plays_its_expression_lines() {
+        let s = Sampler::new(&settings(r#"{"file":"a.wav"}"#), sine(), Adsr::default());
+        // Bent up an octave: twice the pitch, as the note an octave up.
+        let bent = Expression { bend: line(&[(0.0, 12.0)]), ..Expression::default() };
+        let up = play(&mut s.note(60, 0.0, 1.0, 10.0).with_expression(&bent, 0.5), 24_000);
+        assert!((crossings(&up) as i64 - 100).abs() <= 1, "{}", crossings(&up));
+        // Bent an octave down: half the pitch.
+        let half = Expression { bend: line(&[(0.0, -12.0)]), ..Expression::default() };
+        let down = play(&mut s.note(60, 0.0, 1.0, 10.0).with_expression(&half, 0.5), 48_000);
+        assert!((crossings(&down) as i64 - 50).abs() <= 1, "{}", crossings(&down));
+        // No pressure plays at 30% of its level; full pressure at all of it.
+        let soft = Expression { pressure: line(&[(0.0, 0.0)]), ..Expression::default() };
+        let quiet = peak(&play(&mut s.note(60, 0.0, 1.0, 10.0).with_expression(&soft, 0.5), 4_800));
+        let full = peak(&play(&mut s.note(60, 0.0, 1.0, 10.0), 4_800));
+        assert!((quiet / full - 0.3).abs() < 0.02, "{quiet} {full}");
+        // No lines: exactly as before.
+        let plain = play(&mut s.note(60, 0.0, 1.0, 10.0).with_expression(&Expression::default(), 0.5), 4_800);
+        assert_eq!(plain, play(&mut s.note(60, 0.0, 1.0, 10.0), 4_800));
+    }
+
+    #[test]
+    fn slide_closes_a_tone_filter_below_the_middle_and_leaves_it_open_at_the_middle() {
+        // A bright sound: 9 kHz.
+        let left: Vec<f32> = (0..48_000).map(|n| (std::f64::consts::TAU * 9_000.0 * f64::from(n) / 48_000.0).sin() as f32).collect();
+        let bright = Arc::new(Sound { rate: 48_000.0, right: left.clone(), left });
+        let s = Sampler::new(&settings(r#"{"file":"a.wav"}"#), bright, Adsr::default());
+        let at = |slide: f64| {
+            let e = Expression { slide: line(&[(0.0, slide)]), ..Expression::default() };
+            peak(&play(&mut s.note(60, 0.0, 1.0, 10.0).with_expression(&e, 0.5), 9_600)[4_800..])
+        };
+        let open = peak(&play(&mut s.note(60, 0.0, 1.0, 10.0), 9_600)[4_800..]);
+        assert!((at(0.5) - open).abs() < 1e-6);
+        assert!((at(1.0) - open).abs() < 1e-6);
+        assert!(at(0.0) < open * 0.1, "{} {open}", at(0.0));
+        assert!(at(0.25) < open * 0.8 && at(0.25) > at(0.0));
+    }
+
+    #[test]
+    fn a_held_sampler_note_follows_the_keyboard() {
+        let s = Sampler::new(&settings(r#"{"file":"a.wav"}"#), sine(), Adsr::default());
+        // Not listening: a keyboard's bend does nothing.
+        let mut deaf = s.note(60, 0.0, 1.0, 10.0);
+        deaf.express(crate::voice::LiveExpression { bend: 12.0, ..Default::default() });
+        assert!((crossings(&play(&mut deaf, 48_000)) as i64 - 100).abs() <= 1);
+        // Listening: bent an octave up while held, it glides there and plays twice as fast.
+        let mut v = s.note(60, 0.0, 1.0, 10.0).listening();
+        let before = play(&mut v, 4_800);
+        assert!((crossings(&before) as i64 - 10).abs() <= 1);
+        v.express(crate::voice::LiveExpression { bend: 12.0, ..Default::default() });
+        let after = play(&mut v, 4_800);
+        assert!((crossings(&after[480..]) as i64 - 18).abs() <= 1, "{}", crossings(&after[480..]));
+        // Pressure from the keyboard swells it.
+        v.express(crate::voice::LiveExpression { bend: 12.0, slide: 0.5, pressure: Some(0.0) });
+        let soft = play(&mut v, 4_800);
+        assert!(peak(&soft[2_400..]) < 0.35, "{}", peak(&soft[2_400..]));
     }
 
     #[test]
