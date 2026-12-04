@@ -216,7 +216,7 @@
 .design-present-btn:hover:not(:disabled) { background: color-mix(in srgb, white 20%, transparent); }
 .design-present-btn:disabled { opacity: 0.4; }
 .design-present-stage { flex: 1; display: grid; place-items: center; min-height: 0; }
-.design-present-frame { position: relative; overflow: hidden; background: white; animation: design-present-in var(--dur-fast, 140ms) ease-out; }
+.design-present-frame { position: relative; overflow: hidden; background: white; animation: design-present-in var(--dur-fast) var(--ease); }
 .design-present-art { transform-origin: 0 0; }
 .design-present-art svg { display: block; width: 100%; height: 100%; fill: black; stroke: none; }
 .design-present-spot { position: absolute; padding: 0; border: 0; background: none; cursor: pointer; }
