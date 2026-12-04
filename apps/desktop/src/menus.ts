@@ -28,6 +28,10 @@ export interface MenuContext {
     miniOpen: boolean;
     /** Today's piece is beside the work (docs/design/pieces.md). */
     todayBeside: boolean;
+    /** Polish pilot: the living trefoil in place of the dot matrix while Mobius works. */
+    trefoil: boolean;
+    /** Polish pilot: the glow round the app Mobius works in, and the shimmering caption. */
+    glow: boolean;
     zoom: number;
     browser: { hasPage: boolean; canBack: boolean; canForward: boolean; bookmarked: boolean; pinned: boolean };
     notes: { hasPage: boolean; pinned: boolean; changed: boolean; checkedLast: boolean; sort: NoteSort; isTemplate: boolean; templates: readonly { name: string }[] };
@@ -41,6 +45,8 @@ export interface MenuContext {
     closeTab: () => void;
     settings: () => void;
     shortcuts: () => void;
+    /** The "?" sheet: every shortcut of the open app at a glance. */
+    shortcutSheet: () => void;
     learn: () => void;
     profiles: () => void;
     about: () => void;
@@ -50,6 +56,8 @@ export interface MenuContext {
     toggleSplit: () => void;
     toggleMini: () => void;
     toggleTodayBeside: () => void;
+    toggleTrefoil: () => void;
+    toggleGlow: () => void;
     zoom: (zoom: number) => void;
     open: (app: AppId) => void;
     allApps: () => void;
@@ -120,6 +128,9 @@ export function buildMenus(c: MenuContext): Menu[] {
     item('zoom-in', 'Zoom in', () => d.zoom(nextZoom(s.zoom, 1)), { disabled: s.zoom >= ZOOM_STEPS.at(-1)! }),
     item('zoom-out', 'Zoom out', () => d.zoom(nextZoom(s.zoom, -1)), { disabled: s.zoom <= ZOOM_STEPS[0] }),
     item('zoom-reset', 'Actual size', () => d.zoom(1), { disabled: s.zoom === 1 }),
+    separator,
+    item('trefoil', 'Living trefoil (preview)', d.toggleTrefoil, { checked: s.trefoil }),
+    item('glow', 'Glow and shimmer (preview)', d.toggleGlow, { checked: s.glow }),
   ] };
   const go: Menu = { id: 'go', label: 'Go', items: [
     // Settings and Store are places, not apps: after the apps, on their own.
@@ -138,7 +149,9 @@ export function buildMenus(c: MenuContext): Menu[] {
   ] };
   const help: Menu = { id: 'help', label: 'Help', items: [
     item('learn', 'Learn Mobius', d.learn),
-    item('shortcuts', 'Keyboard shortcuts', d.shortcuts),
+    // No keys here: "?" as a menu accelerator (macOS) would be taken from every text field. The sheet names it.
+    item('shortcut-sheet', 'Shortcuts at a glance', d.shortcutSheet),
+    item('shortcuts', 'Change keyboard shortcuts…', d.shortcuts),
     item('about', 'About Mobius', d.about),
   ] };
   const own = c.place ? null : appMenu(c);

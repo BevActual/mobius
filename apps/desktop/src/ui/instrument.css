@@ -145,7 +145,7 @@
 .ui-device-head .ui-device-grip:hover:not(:disabled), .ui-device-head .ui-device-fold:hover:not(:disabled) { background: var(--sel); color: var(--ink); }
 .ui-device-grip:focus-visible, .ui-device-fold:focus-visible { outline: var(--focus-w) solid var(--ink); outline-offset: calc(var(--focus-w) * -1); }
 .ui-device-grip svg { width: 40%; fill: currentColor; }
-.ui-device-fold svg { width: 50%; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.ui-device-fold svg { width: 50%; fill: none; stroke: currentColor; stroke-width: var(--icon-stroke); stroke-linecap: round; stroke-linejoin: round; }
 .ui-device-body { padding: var(--sp-3); }
 .ui-device[data-off] .ui-device-body { opacity: 0.45; }
 /* Off dims every value the same: the grey for a value still at its reset would read as dimmer still. */

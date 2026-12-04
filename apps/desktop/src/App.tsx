@@ -3,7 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { MenuBar } from './MenuBar';
 import { buildMenus, type Menu, type MenuContext, type MenuItem, findItem, menusAsData } from './menus';
 import { sendCommand } from './commands';
-import { MAIN_BOT_ID, parseLaunchChoice, withSteps, conversationIdFor, MAX_CONTEXT_ITEM_CHARS, MAX_FAVOURITES, type Favourite, actionForPress, describeCombo, settleBindings, botOfConversation, type ContextItem, type KeyPress, type MailContent, type NoteComment, type CalendarEvent } from '@mobius/shared';
+import { MAIN_BOT_ID, parseLaunchChoice, withSteps, conversationIdFor, MAX_CONTEXT_ITEM_CHARS, MAX_FAVOURITES, type Favourite, actionForPress, describeCombo, FIXED_KEYS, settleBindings, botOfConversation, type ContextItem, type KeyPress, type MailContent, type NoteComment, type CalendarEvent } from '@mobius/shared';
 import { MEETINGS_NOTEBOOK, meetingNote } from './note-insert';
 import { citeWhenOpen, listForSource, noteForSource, pageForSource } from './note-sources';
 import { ClaimSources } from './RichText';
@@ -127,7 +127,7 @@ import { AppHub, type HubAction } from './AppHub';
 import { SERVICE_NAMES, catchUpAsk, channelLabel, chatItem, isSpaceAccount } from './messages-view';
 import { DEFAULT_LIST_NAME, nest, smartName, smartView } from './tasks-view';
 import type { HubFilter } from './search-hub';
-import { activityOf, appOfTurn } from './activity';
+import { activityOf, appOfTool, appOfTurn } from './activity';
 import { WorkingPill } from './WorkingPill';
 import { usePauseOnTyping } from './pauseOnTyping';
 import { findInSources, sourceCommands } from './launcher-sources';
@@ -156,6 +156,9 @@ import { clipToNotes } from './clip';
 import { loadPanes, savePanes, loadByMobius, saveByMobius, leavesSplit, companionFor, followPane, loadShare, saveShare } from './split';
 import { TRY_ANOTHER_ASK, TryAnotherContext, TurnRunningContext } from './ReviewBar';
 import { MobiusMark } from './MobiusMark';
+import { ShortcutSheet } from './ShortcutSheet';
+import { asksForSheet, shortcutSheet } from './shortcut-sheet';
+import { setWorkingLook, useWorkingLook } from './working-look';
 
 /** Focuses a task's row once its list shows (opened from Ctrl+K), trying for a moment while the list renders. */
 function focusTaskRow(text: string, tries = 20): void {
@@ -798,6 +801,39 @@ export function App() {
   }, [app]);
   // Learn (shell/learn-view): lessons beside the page, in the slot Mobius uses when pinned beside. One at a time.
   const [learnOpen, setLearnOpen] = useState(false);
+  // The "?" sheet, and the app's own menu as the toolbar last had it, so the sheet lists the app's own keys too.
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const look = useWorkingLook();
+  // Polish pilot, the glow look: the shimmering caption keys off the root; the app Mobius is working in, when it is
+  // on screen, gets a band of colour travelling round its edge (styles.css, .stage[data-mobius-here]).
+  useEffect(() => {
+    const root = document.documentElement;
+    if (look === 'glow') root.dataset.workingLook = 'glow';
+    else delete root.dataset.workingLook;
+  }, [look]);
+  // Where it is at work: the app of the step running now, or between steps the app this turn last worked in.
+  const busyIn = activity && !activity.paused ? activity.app ?? appOfTurn(conversation.state) : null;
+  const onScreen = (id: AppId | null) => !!id && (panes[0] === id || panes[1] === id);
+  // The glow is one signal from start to review: travelling while Mobius works in the app, amber and still while it
+  // needs you, then (the turn over, its changes not yet kept) Mobius's dashed edge, after one last pass of colour.
+  const reviewIn = !activity && turnMarks.files.some((f) => onScreen(appOfTool('files.write', { path: f })));
+  const mobiusHere: 'working' | 'needs' | 'review' | undefined = look !== 'glow' ? undefined
+    : onScreen(busyIn) ? (activity?.needsYou ? 'needs' : 'working')
+      : reviewIn ? 'review' : undefined;
+  // Working in an app that is not on screen: a small chip beside the app button says where, and goes there.
+  const mobiusElsewhere = look === 'glow' && busyIn && !onScreen(busyIn) ? busyIn : null;
+  const sheetOwn = useRef<AppMenuState | null>(null);
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const el = event.target instanceof HTMLElement ? event.target : null;
+      const typing = !!el && (['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName) || el.isContentEditable);
+      if (event.defaultPrevented || !asksForSheet(event, typing)) return;
+      event.preventDefault();
+      setSheetOpen(true);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
   const learnFrom = useRef<HTMLElement | null>(null);
   const [focusToken, setFocusToken] = useState(0);
   const [launcherOpen, setLauncherOpen] = useState(false);
@@ -1758,7 +1794,7 @@ export function App() {
     apps: APPS.filter((a) => isListed(a) && isAvailable(a.id)),
     keys: bindings,
     state: {
-      commenting, split, canSplit: !narrow, miniOpen, todayBeside: openPieces.some((p) => p.kind === 'calendar.day'),
+      commenting, split, canSplit: !narrow, miniOpen, todayBeside: openPieces.some((p) => p.kind === 'calendar.day'), trefoil: look === 'trefoil', glow: look === 'glow',
       zoom: appearance.value.zoom,
       browser: { hasPage: active !== undefined && /^https?:/.test(active.url), canBack: active?.canGoBack ?? false, canForward: active?.canGoForward ?? false, bookmarked: saved, pinned: pagePinned },
       notes: { hasPage: notes.page !== null, pinned: notes.page !== null && pinnedNotes.has(notes.page.path), changed: notes.page !== null && turnMarks.notes.has(notes.page.path), checkedLast: checkedLastOn, sort: notesSort, isTemplate: isTemplate(notes.page?.path), templates: noteTemplates(notes.notebooks) },
@@ -1772,6 +1808,7 @@ export function App() {
       closeTab: () => { if (active) window.mobius.browser.close(active.id); },
       settings: openSettings,
       shortcuts: () => openSettingsAt('keyboard'),
+      shortcutSheet: () => setSheetOpen(true),
       learn: openLearn,
       profiles: () => openSettingsAt('profiles'),
       about: () => openSettingsAt('about'),
@@ -1780,6 +1817,8 @@ export function App() {
       toggleComments: () => setCommenting((on) => !on),
       toggleSplit,
       toggleMini,
+      toggleTrefoil: () => setWorkingLook(look === 'trefoil' ? 'matrix' : 'trefoil'),
+      toggleGlow: () => setWorkingLook(look === 'glow' ? 'matrix' : 'glow'),
       toggleTodayBeside: () => { if (openPieces.some((p) => p.kind === 'calendar.day')) putAway('calendar.day', 'today'); else showPiece('calendar.day', 'today'); },
       zoom: (zoom) => void appearance.set({ zoom }),
       open: (id) => { closeSettings(); openApp(id); },
@@ -2539,6 +2578,12 @@ export function App() {
         lead: <>
           {/* The Go button (docs/design/panel-layouts.md): where you are, and the way to anywhere else (the launcher). */}
           <GoButton app={settingsOpen ? 'settings' : app === 'reader' ? 'browser' : app} {...(!settingsOpen && app === 'agent' ? { name: inAgents ? 'Agents' : 'Home' } : {})} waiting={waitingTotal} {...(keysReady && bindings.launcher ? { keys: describeCombo(bindings.launcher, window.mobius.platform) } : {})} open={launcherOpen} onOpen={openLauncher} />
+          {mobiusElsewhere && (
+            <button type="button" className="mobius-elsewhere" data-needs-you={activity?.needsYou || undefined} onClick={() => openApp(mobiusElsewhere)} title={`Go to ${appName(mobiusElsewhere)}, where Mobius is working`}>
+              <svg viewBox="0 0 20 20" data-app={mobiusElsewhere} aria-hidden="true">{APP_ICONS[mobiusElsewhere]}</svg>
+              <span>{activity?.needsYou ? `Mobius needs you in ${appName(mobiusElsewhere)}` : `Mobius in ${appName(mobiusElsewhere)}`}</span>
+            </button>
+          )}
         </>,
         // The open document's name, or the app's when nothing is open, so the title bar is never blank: the Go button shows
         // only the app's icon (Andrew, 21 November 2026), so the title names Home, Messages and Research too.
@@ -2582,7 +2627,7 @@ export function App() {
             onReset={() => {}}
           />
         ),
-        trail: (appMenu) => <>
+        trail: (appMenu) => { sheetOwn.current = appMenu; return <>
           <CommentButton on={commenting} count={openComments.length} suggestions={openSuggestions} onToggle={() => setCommenting((on) => !on)} />
           {/* Agents app (marked): Run now, the one filled button, before the More menu. */}
           {shownAgent && agentView?.kind !== 'new' && !(agentView?.kind === 'show' && agentView.editing) && (shownAgent.id === MAIN_BOT_ID
@@ -2592,13 +2637,13 @@ export function App() {
           {/* Mobius at work with its panel closed: what it is doing, with Stop; a press shows it. */}
           {hasRight && !rightOpen && activity && <WorkingPill activity={bringing ? { ...activity, label: bringing } : activity} onOpen={() => { openRight(); setFocusToken((n) => n + 1); }} onStop={conversation.stop} onPause={conversation.takeOver} onResume={() => handBack()} />}
           {hasRight && <MobiusButton open={rightOpen} toggle={toggleMobius} />}
-        </>,
+        </>; },
       }}
     >
       <div className="body" style={layout}>
         {/* An app's own controls go in the toolbar's middle from wherever the app is drawn (ui/AppFrame). */}
         {(inBrowser || inReader) && !settingsOpen && browserChrome}
-        <main className="stage" tabIndex={-1} data-split={split || undefined} data-edge-right={(hasRight && rightFloating && !chatOpen) || undefined} style={split ? ({ '--split': `${(splitDrag ?? share) * 100}%` } as React.CSSProperties) : undefined}>
+        <main className="stage" tabIndex={-1} data-split={split || undefined} data-mobius-here={mobiusHere} data-edge-right={(hasRight && rightFloating && !chatOpen) || undefined} style={split ? ({ '--split': `${(splitDrag ?? share) * 100}%` } as React.CSSProperties) : undefined}>
           {/* Settings' sections are its own left panel, as an app's list is. */}
           {settingsOpen && (
             <div className="settings-frame">
@@ -2671,6 +2716,13 @@ export function App() {
         {hasRight && rightFloating && !chatOpen && <div className="hotzone right" data-testid="hotzone-right" onPointerEnter={() => { rightFromEdge.current = true; setPeeked(true); setChatOpen(true); }} />}
       </div>
       <SideHeadMenu />
+      <ShortcutSheet
+        open={sheetOpen}
+        app={settingsOpen ? 'Settings' : appName(app)}
+        groups={sheetOpen ? shortcutSheet(withAppMenu(menus, sheetOwn.current), (keys) => describeCombo(keys, window.mobius.platform), FIXED_KEYS) : []}
+        onClose={() => setSheetOpen(false)}
+        onChange={() => { setSheetOpen(false); openSettingsAt('keyboard'); }}
+      />
       <AppHub
         open={hubOpen}
         onClose={closeHub}

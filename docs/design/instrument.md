@@ -38,7 +38,7 @@ on 13 November 2026.
 
 - The frame from [Panel layouts](panel-layouts.md): top bar, content, the app's own docks, and Mobius alone at the right
   edge, never a tab.
-- The neutral frame, three flat surfaces, hairlines, and no glass or blur.
+- The neutral frame, three flat surfaces, hairlines, and no glass or blur in the frame; only what floats over it is softly blurred.
 - Ink for state, a dashed edge for Mobius (ink at rest, a travelling colour while it works), and colour for the user's content.
 - The four themes, Inter, single-weight line icons, and two densities.
 - Motion only for live state, with today's timings, and today's accessibility rules.
@@ -935,8 +935,8 @@ Rules on a page drift. These make drift hard.
 
 ## What we don't do
 
-- No glass, blur, gradients or drop shadows on the frame. Shadows are only for things that float: menus, the launcher
-  and sheets.
+- No glass, blur, gradients or drop shadows on the frame. Shadows and a soft blur of the page behind (`--float-bg`,
+  `--float-blur`) are only for things that float: menus, the launcher and sheets.
 - No coloured icon tiles in the frame. Icons are single-weight lines.
 - No skeuomorphic knobs, fake hardware or pixel fonts. We borrow Teenage Engineering's clarity, not its toys.
 - No cards around things that are simply rows.

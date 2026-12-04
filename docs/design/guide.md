@@ -202,7 +202,8 @@ place as tabs), `fixed` and `size`. Mobius is added by the frame; no app can put
   highlight. **Light:** a light grey frame and white panels, the same structure.
 - **Themes:** Light, Mid grey, Dark and Cool dark, from the same token names; Follow the system is on by default. A
   theme may only change token values; it never adds tokens.
-- No glass, no blur, no gradients in the frame. App icon tiles with colour appear only in the command window and on
+- No glass, no blur, no gradients in the frame. What floats over it (menus, pop-ups, the launcher, sheets) is a touch
+  see-through with the page softly blurred behind it, so it reads as above the work (Andrew, polish pilot #1153). App icon tiles with colour appear only in the command window and on
   Home.
 
 ### Mobius marks

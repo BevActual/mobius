@@ -1,7 +1,8 @@
 import type { ConversationState, Item } from './conversation';
 import { appName } from './apps';
 import { appOfTool, toolLabel } from './activity';
-import { DotMatrix, modeOfTool, type MatrixMode } from './ui';
+import { DotMatrix, LivingTrefoil, modeOfTool, type MatrixMode } from './ui';
+import { useWorkingLook } from './working-look';
 
 /**
  * The working indicator (Instrument, "The Mobius panel, improved"): while Mobius works, the panel shows a dot-matrix
@@ -58,10 +59,13 @@ const SHOWN = 4;
 export function WorkingIndicator({ state, onStop }: { state: ConversationState; onStop: () => void }) {
   const w = workingOf(state);
   const hidden = Math.max(0, w.steps.length - SHOWN);
+  const look = useWorkingLook();
   return (
     <div className="work-now" role="status" aria-label="Mobius is working">
       <div className="work-now-head">
-        <DotMatrix mode={matrixModeOf(state)} {...(w.of ? { progress: w.steps.filter((x) => x.done).length / w.of } : {})} />
+        {look === 'glow' ? null : look === 'trefoil'
+          ? <LivingTrefoil mode={matrixModeOf(state)} />
+          : <DotMatrix mode={matrixModeOf(state)} {...(w.of ? { progress: w.steps.filter((x) => x.done).length / w.of } : {})} />}
         <span className="work-now-word">Working</span>
         <span className="work-now-count" aria-label={w.of ? `Step ${w.at} of ${w.of}` : `Step ${w.at}`}>{stepCount(w)}</span>
         {/* The same Stop as the composer's, for the pointer: hidden from the keyboard and screen readers, which have that one. */}
