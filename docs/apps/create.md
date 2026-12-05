@@ -103,6 +103,9 @@ Frames on a canvas, as in Sketch and Figma.
   screen that tall and the rest scrolls.
 - **Constraints** (a layer's inspector, in a frame without auto layout): Left, Right, Left and right (stretches),
   Center or Scale, and the same up and down, say where the layer stays when its frame is resized.
+- **Properties**: pick a layer inside a component and choose **Text property**, **Show/hide property** or (on a copy
+  inside it) **Swap property**. Each copy then shows that property under Content: its own text, a tick to show or hide
+  the layer, or which component to use. Renaming a property renames it on every copy.
 - **Variants**: **Add variant** on a component makes another version of it beside it (a hover or a dark one), in a
   **Variant set** with properties (Variant, and more from **Add property**). A copy of any version switches between
   them from its inspector, keeping its own text and colours on the layers of the same name.

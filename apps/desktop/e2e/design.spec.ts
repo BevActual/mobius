@@ -617,6 +617,36 @@ test('layers become a component; a copy keeps its own text, and detaches back in
   await expect.poll(() => saved().frames[0]!.children.map((c) => [c.type, c.text ?? ''])).toEqual([['text', 'Porto offsite'], ['rect', '']]);
 });
 
+test('a component layer becomes a property, and each copy sets it: its own text, a layer hidden', async () => {
+  fs.writeFileSync(file(), JSON.stringify({ version: 1, styles: [], frames: [
+    { id: 'f1', name: 'Home', x: 0, y: 0, w: 393, h: 852, fill: '#ffffff', children: [{ id: 'c1', type: 'instance', name: 'Book', of: 'b', x: 40, y: 40, w: 160, h: 48 }] },
+    { id: 'b', name: 'Button', x: 473, y: 0, w: 160, h: 48, fill: '#0a84ff', radius: 12, component: true, children: [
+      { id: 'dot', type: 'ellipse', name: 'Badge', x: 136, y: 4, w: 16, h: 16, fill: '#ff3b30' },
+      { id: 'label', type: 'text', name: 'Label', x: 0, y: 12, w: 160, h: 24, text: 'Book', color: '#ffffff', align: 'center' },
+    ] },
+  ] }));
+  await start();
+  const tree = shell().getByRole('tree', { name: 'Frames and layers' });
+  await tree.getByRole('button', { name: 'Label', exact: true }).click();
+  await inspector().getByRole('button', { name: 'Text property' }).click();
+  await expect.poll(() => (saved().frames[1]!.children[1] as { bind?: unknown }).bind).toEqual({ text: 'Label' });
+  await tree.getByRole('button', { name: 'Badge', exact: true }).click();
+  await inspector().getByRole('button', { name: 'Show/hide property' }).click();
+  await expect.poll(() => (saved().frames[1]!.children[0] as { bind?: unknown }).bind).toEqual({ show: 'Show Badge' });
+  // The copy offers both; its own values are kept on it and show on the canvas.
+  await tree.getByRole('button', { name: 'Book', exact: true }).click();
+  await inspector().getByRole('textbox', { name: 'Label', exact: true }).fill('Cancel');
+  await inspector().getByRole('checkbox', { name: 'Show Badge' }).uncheck();
+  await expect.poll(() => (saved().frames[0]!.children[0] as { props?: unknown }).props).toEqual({ Label: 'Cancel', 'Show Badge': false });
+  await expect(canvas().getByLabel('Copy Book')).toContainText('Cancel');
+  await expect(canvas().getByLabel('Copy Book').locator('.design-node[data-type="ellipse"]')).toHaveCount(0);
+  // Renaming the property on the component renames it on the copy.
+  await tree.getByRole('button', { name: 'Label', exact: true }).click();
+  await inspector().getByRole('textbox', { name: 'Text property name' }).fill('Text');
+  await inspector().getByRole('textbox', { name: 'Text property name' }).press('Enter');
+  await expect.poll(() => (saved().frames[0]!.children[0] as { props?: unknown }).props).toEqual({ Text: 'Cancel', 'Show Badge': false });
+});
+
 test('Assets places a copy of a component and puts a colour style on what is picked', async () => {
   await start();
   const tree = shell().getByRole('tree', { name: 'Frames and layers' });
