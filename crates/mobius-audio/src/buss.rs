@@ -93,6 +93,15 @@ pub struct Buss {
     boom: Biquad,
 }
 
+/// What comes after the clipper (Crunch, Transients, the low end) can push past it, so the output goes through a soft
+/// ceiling: untouched up to 0.9, bent smoothly above it, never past -0.1 dBFS.
+fn ceiling(x: f64) -> f64 {
+    const KNEE: f64 = 0.9;
+    const TOP: f64 = 0.988_6;
+    let a = x.abs();
+    if a <= KNEE { x } else { x.signum() * (KNEE + (TOP - KNEE) * ((a - KNEE) / (TOP - KNEE)).tanh()) }
+}
+
 /// The nearest note's frequency to `hz` (Force To Note).
 #[must_use]
 pub fn to_note(hz: f64) -> f64 {
@@ -120,7 +129,8 @@ impl Buss {
             distortion,
             crunch: num("crunch", 0.0).clamp(0.0, 1.0),
             damp: (damp < 19_999.0).then(|| Biquad::low(damp, 0.707, rate)),
-            comp_follow: Follow::new(0.001, 0.1, rate),
+            // A 10 ms attack lets each hit's front through before it holds the rest down, keeping the punch.
+            comp_follow: Follow::new(0.01, 0.1, rate),
             bass: Biquad::low(100.0, 0.707, rate),
             crunch_low: Biquad::low(1000.0, 0.707, rate),
             split: Biquad::low(100.0, 0.707, rate),
@@ -151,11 +161,11 @@ impl Buss {
     pub fn process(&mut self, (l, r): (f32, f32), [drive, transients, boom]: [f64; 3]) -> (f32, f32) {
         let mut x = [f64::from(l), f64::from(r)];
         if self.comp {
-            // Fast attack, medium release, a moderate ratio (4:1 over -18 dB) and ample makeup (+8 dB).
+            // Medium attack and release, a moderate ratio (4:1 over -18 dB) and some makeup (+4 dB).
             let level = self.comp_follow.run(x[0].abs().max(x[1].abs()));
             let db = 20.0 * level.max(1e-9).log10();
             let over = (db + 18.0).max(0.0);
-            let gain = 10f64.powf((-over * 0.75 + 8.0) / 20.0);
+            let gain = 10f64.powf((-over * 0.75 + 4.0) / 20.0);
             x = [x[0] * gain, x[1] * gain];
         }
         let g = 10f64.powf(drive.clamp(0.0, 1.0) * 24.0 / 20.0);
@@ -183,7 +193,7 @@ impl Buss {
             if t != 0.0 {
                 let (f, s) = (self.fast[ch].run(high.abs()), self.slow[ch].run(high.abs()));
                 let attack = if f > 1e-9 { ((f - s) / f).clamp(0.0, 1.0) } else { 0.0 };
-                high *= 1.0 + t.abs() * 1.5 * attack + t * 0.8 * (1.0 - attack);
+                high *= 1.0 + t.abs() * 0.8 * attack + t * 0.8 * (1.0 - attack);
             }
             low_sum += self.lows.run(ch, low + high) * 0.5;
             out[ch] = low + high;
@@ -194,7 +204,7 @@ impl Buss {
         let tail = (1.0 - attack) * (1.0 - decay) * 0.7;
         let ring = self.boom.run(0, low_sum) * boom.clamp(0.0, 1.0) * 6.0;
         for o in &mut out {
-            *o = *o - low_sum * tail + ring;
+            *o = ceiling(*o - low_sum * tail + ring);
         }
         (out[0] as f32, out[1] as f32)
     }
@@ -239,6 +249,28 @@ mod tests {
         assert!(soft != medium && medium != hard);
         // More drive, more level into the clipping.
         assert!(rms(&soft) > rms(&run(&json!({}), [0.0, 0.0, 0.0], &input)));
+    }
+
+    #[test]
+    fn nothing_it_does_goes_over_and_comp_with_drive_stays_near_the_level_without() {
+        // Full-scale hits, as a loud drum group sends it.
+        let input: Vec<f32> = hits(2.0).iter().map(|x| x * 2.0).collect();
+        let cases = [
+            (json!({}), [0.2, 0.0, 0.0]),
+            (json!({ "type": "hard" }), [1.0, 0.0, 0.0]),
+            (json!({ "type": "medium" }), [1.0, 0.0, 0.0]),
+            (json!({}), [0.2, 0.5, 0.0]),
+            (json!({}), [0.2, 1.0, 1.0]),
+            (json!({ "comp": true, "crunch": 1.0 }), [0.4, 1.0, 1.0]),
+        ];
+        for (p, settings) in &cases {
+            let out = run(p, *settings, &input);
+            let peak = out.iter().fold(0f32, |m, x| m.max(x.abs()));
+            assert!(peak <= 0.9887, "{p} {settings:?}: {:.2} dBFS", 20.0 * peak.log10());
+        }
+        let plain = rms(&run(&json!({}), [0.2, 0.0, 0.0], &input));
+        let comped = rms(&run(&json!({ "comp": true }), [0.4, 0.0, 0.0], &input));
+        assert!(20.0 * (comped / plain).log10() < 6.0, "{:.1} dB", 20.0 * (comped / plain).log10());
     }
 
     #[test]
