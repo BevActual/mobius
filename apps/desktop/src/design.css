@@ -38,6 +38,10 @@
 .design-layer-kind { width: var(--sp-4); display: grid; place-items: center; color: var(--muted); }
 .design-layer-kind svg { width: var(--sp-3); height: var(--sp-3); fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .design-layer[aria-current] .design-layer-kind { color: inherit; }
+.design-layer-twist { margin-left: auto; width: var(--sp-4); display: grid; place-items: center; color: var(--muted); border-radius: var(--radius-control); }
+.design-layer-twist:hover { color: var(--ink); background: var(--sel); }
+.design-layer-twist svg { width: var(--sp-3); height: var(--sp-3); fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; transition: transform var(--dur-med) var(--ease); }
+.design-layer-twist[data-open] svg { transform: rotate(90deg); }
 .design-layer-row { display: flex; align-items: center; border-radius: var(--radius-control); }
 .design-layer-row .design-layer { flex: 1; min-width: 0; background: none; }
 .design-layer-row:hover { background: var(--soft); }
@@ -178,7 +182,8 @@
 .design-frame { position: absolute; box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.08), 0 1px 3px rgba(0, 0, 0, 0.1), 0 10px 30px rgba(0, 0, 0, 0.07); }
 .design-frame[data-selected] { box-shadow: 0 0 0 calc(1.5px / var(--z, 1)) var(--accent), 0 0 0 calc(2.5px / var(--z, 1)) var(--paper), 0 10px 30px rgba(0, 0, 0, 0.07); }
 .design-clip { position: absolute; inset: 0; overflow: hidden; cursor: default; }
-.design-frame-name { position: absolute; left: 0; white-space: nowrap; color: var(--muted); cursor: default; user-select: none; line-height: 1; }
+.design-thumb { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; user-select: none; }
+.design-frame-name { position: absolute; left: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--muted); cursor: default; user-select: none; line-height: 1; }
 .design-frame-name:hover { color: var(--ink); }
 /* Under each of several new frames Mobius added (three takes): keep that one alone, or drop it. */
 .design-take { position: absolute; left: 0; display: flex; gap: var(--sp-2); transform-origin: top left; white-space: nowrap; }

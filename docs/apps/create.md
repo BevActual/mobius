@@ -103,6 +103,16 @@ Frames on a canvas, as in Sketch and Figma.
   **Export tokens** (with nothing picked, under Colour styles) saves the styles beside the design as
   `<design> tokens.css` (custom properties, a block per mode, a class per text style) and `<design> tokens.json`
   (Design Tokens format).
+- **React to frame**: paste a React component's code onto the canvas, or pick a file with **Import React component…**
+  (the canvas's right-click menu), and it becomes a new frame of layers: inline styles, text, images, inline SVG (as
+  paths) and the components the file defines, laid out as a browser would for absolute positions, block flow and
+  flexbox. Each element with children is a group named after it, and colour custom properties become colour styles.
+  Parts worked out as the code runs (conditions, lists, props it cannot see) are left out, and Design says how many.
+- **Screenshot to layers**: a picture layer's **Rebuild as layers** (in its inspector or right-click menu) sends the
+  picture to Mobius, which rebuilds what it shows as editable layers over it and hides the picture.
+- **Big designs**: a design can hold up to 16 MB (200 frames of up to 2,000 layers). On a page of more than 12 frames,
+  frames far from the view are drawn without their layers, frames seen from far out (under 30%) are one picture each
+  until something in them is picked, and the layer list shows a frame's layers when its arrow opens it.
 - **Version history** (the clock in the toolbar): a version is kept every few minutes as you work and before Mobius
   changes the design. **Save version** names the design as it is now, and a name keeps a version for good; double-click
   an autosave (or **Name it**) to name it. Picking a version shows its frames and what restoring it would change
