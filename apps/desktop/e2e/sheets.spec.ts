@@ -30,6 +30,7 @@ test.afterEach(async () => {
 const shell = () => mobius!.shell;
 const grid = (): Locator => shell().getByRole('grid');
 const cell = (name: string): Locator => grid().getByRole('gridcell', { name, exact: true });
+const tab = (name: string): Locator => shell().getByRole('tablist', { name: 'Toolbar' }).getByRole('tab', { name, exact: true });
 const file = (sheet: string) => path.join(userData, 'workspace', 'sheets', 'Offsite budget', `${sheet}.csv`);
 
 async function start(replies: ModelReply[] = []): Promise<void> {
@@ -300,10 +301,11 @@ test('filter on the header row, freeze the first column, and find and replace, a
   await shell().keyboard.press('Control+Shift+L');
   await expect(grid().getByRole('button', { name: 'Filter Item' })).toHaveCount(0);
 
-  // Freeze first column, from the Table menu.
-  await shell().getByRole('button', { name: 'Table' }).click();
-  await shell().getByRole('menuitem', { name: /Freeze first column/ }).click();
+  // Freeze first column, from the Data tab.
+  await tab('Data').click();
+  await shell().getByRole('group', { name: 'Table' }).getByRole('button', { name: 'Freeze first column' }).click();
   await expect(grid()).toHaveAttribute('data-freeze', 'true');
+  await tab('Home').click();
 
   // Ctrl+H: Find and Replace; Replace all is one step, and Undo takes it back.
   await cell('A1').click();
@@ -316,4 +318,63 @@ test('filter on the header row, freeze the first column, and find and replace, a
   await expect(shell().getByRole('status').filter({ hasText: 'Replaced one cell' })).toBeVisible();
   await shell().getByRole('button', { name: 'Undo' }).click();
   await expect.poll(() => fs.readFileSync(file('Budget'), 'utf8')).toContain('Terrace venue,1,620');
+});
+
+test('the top bar’s tabs: AutoSum and Next error in Formulas, Remove duplicates in Data, a chart from Insert with its own tab, and the bar at chosen cells', async () => {
+  const book = path.join(userData, 'workspace', 'sheets', 'Offsite budget');
+  fs.writeFileSync(path.join(book, 'Budget.csv'), 'Item,Qty,Unit\nHotel,14,320\nLunch,8,40\nHotel,14,320\nTaxi,=1/0,30\n');
+  await start();
+  const labels = shell().getByRole('tablist', { name: 'Toolbar' }).locator('.bar-tab-label');
+  await expect(labels).toHaveText(['Home', 'Insert', 'Formulas', 'Data', 'View']);
+  const shot = async (name: string) => {
+    if (!process.env.MOBIUS_SCREENS) return;
+    await shell().waitForTimeout(400);
+    await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, `sheets-${name}.png`) });
+  };
+  await shot('home');
+
+  // Formulas: the error in B5 is found; AutoSum totals the chosen numbers under them.
+  await tab('Formulas').click();
+  await shell().getByRole('group', { name: 'Check' }).getByRole('button', { name: 'Next error (1)' }).click();
+  await expect(shell().getByLabel('Selected cell')).toHaveText('B5');
+  await cell('C2').click();
+  await cell('C3').click({ modifiers: ['Shift'] });
+  await shot('formulas');
+  await shell().getByRole('group', { name: 'AutoSum' }).getByRole('button', { name: 'AutoSum' }).click();
+  await expect.poll(() => fs.readFileSync(file('Budget'), 'utf8')).toContain('=SUM(C2:C3)');
+  await shell().getByRole('group', { name: 'History' }).getByRole('button', { name: 'Undo' }).click();
+  await expect.poll(() => fs.readFileSync(file('Budget'), 'utf8')).not.toContain('=SUM(C2:C3)');
+
+  // Data: the second Hotel row goes and Taxi moves up into its place.
+  await tab('Data').click();
+  await cell('A1').click();
+  await shell().getByRole('group', { name: 'Tools' }).getByRole('button', { name: 'Remove duplicates' }).click();
+  await expect(shell().getByRole('status').filter({ hasText: 'Removed one duplicate row' })).toBeVisible();
+  await expect.poll(() => fs.readFileSync(file('Budget'), 'utf8').trim().split('\n')).toEqual(['Item,Qty,Unit', 'Hotel,14,320', 'Lunch,8,40', 'Taxi,=1/0,30']);
+  await shot('data');
+
+  // The bar at a chosen block: Sum, Chart, Ask Mobius.
+  await cell('A1').click();
+  await cell('C3').click({ modifiers: ['Shift'] });
+  const bar = shell().getByRole('toolbar', { name: 'Chosen cells' });
+  await expect(bar.getByRole('button')).toHaveText(['Copy', 'Sum', 'Sort', 'Chart', 'Clear', 'Ask Mobius']);
+  await shot('selection-bar');
+
+  // Insert › Line chart draws the block beside the grid and brings the Chart tab, chosen.
+  await tab('Insert').click();
+  await shell().getByRole('group', { name: 'Chart' }).getByRole('button', { name: 'Line chart' }).click();
+  await expect(shell().getByRole('group', { name: 'Charts' }).locator('.sheet-chart')).toHaveCount(1);
+  await expect(tab('Chart')).toHaveAttribute('aria-selected', 'true');
+  const charts = () => JSON.parse(fs.readFileSync(path.join(book, '.charts.json'), 'utf8')) as { kind: string; range: string; at: string }[];
+  expect(charts()).toEqual([{ sheet: 'Budget', kind: 'line', range: 'A1:C3', at: 'E1' }]);
+  await shot('chart');
+  await shell().getByRole('group', { name: 'Chart type' }).getByRole('button', { name: 'Column' }).click();
+  await expect.poll(() => charts()[0]?.kind).toBe('column');
+  // Back in the grid, the Chart tab goes; choosing the chart brings it back, and Remove chart takes it away.
+  await cell('A4').click();
+  await expect(tab('Chart')).toHaveCount(0);
+  await shell().getByRole('figure', { name: /^Chart/ }).click();
+  await shell().getByRole('group', { name: 'Remove' }).getByRole('button', { name: 'Remove chart' }).click();
+  await expect(shell().getByRole('group', { name: 'Charts' })).toHaveCount(0);
+  await expect(tab('Chart')).toHaveCount(0);
 });

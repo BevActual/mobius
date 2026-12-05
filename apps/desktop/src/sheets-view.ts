@@ -276,6 +276,40 @@ export function sortedRows(cells: readonly (readonly string[])[], values: readon
   return out;
 }
 
+/**
+ * Remove duplicates (Data tab), as Excel's: of rows r0..r1 that read the same in every column, the first stays; the
+ * rows under it move up to close the gaps (their formulas moving with them) and the rows left over at the bottom are
+ * cleared. Answers the cell changes, as one undo step, and how many rows went.
+ */
+export function withoutDuplicates(cells: readonly (readonly string[])[], values: readonly (readonly string[])[], r0: number, r1: number): { changes: { row: number; col: number; text: string }[]; removed: number } {
+  const width = Math.max(0, ...cells.slice(r0, r1 + 1).map((r) => r.length));
+  const seen = new Set<string>();
+  const kept: number[] = [];
+  for (let r = r0; r <= r1; r++) {
+    const key = JSON.stringify(Array.from({ length: width }, (_, c) => values[r]?.[c] ?? cells[r]?.[c] ?? ''));
+    if (seen.has(key)) continue;
+    seen.add(key);
+    kept.push(r);
+  }
+  const changes: { row: number; col: number; text: string }[] = [];
+  for (let to = r0; to <= r1; to++) {
+    const from = kept[to - r0];
+    for (let c = 0; c < width; c++) {
+      const text = from === undefined ? '' : shiftFormula(cells[from]?.[c] ?? '', to - from, 0, from);
+      if (text !== (cells[to]?.[c] ?? '')) changes.push({ row: to, col: c, text });
+    }
+  }
+  return { changes, removed: r1 - r0 + 1 - kept.length };
+}
+
+/** The next cell after `from` (left to right, then down, wrapping) whose value is an error, for Formulas › Next error. */
+export function nextError(values: readonly (readonly string[])[], from: { r: number; c: number }): { r: number; c: number } | null {
+  const all: { r: number; c: number }[] = [];
+  values.forEach((row, r) => row.forEach((v, c) => { if (isError(v)) all.push({ r, c }); }));
+  if (all.length === 0) return null;
+  return all.find((p) => p.r > from.r || (p.r === from.r && p.c > from.c)) ?? all[0]!;
+}
+
 /** The functions formulas can use, with how to call them, for the list shown while one is typed. */
 export const FUNCTIONS: readonly { name: string; args: string; about: string }[] = [
   { name: 'SUM', args: 'numbers…', about: 'Adds up the numbers.' },

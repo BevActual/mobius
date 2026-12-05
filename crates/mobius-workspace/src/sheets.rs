@@ -244,6 +244,13 @@ impl Sheets {
         fs::write(file, serde_json::to_string_pretty(charts).map_err(|e| e.to_string())?).map_err(|e| e.to_string())
     }
 
+    /// The person's own chart change from the Sheets window (Insert › Chart, the Chart tab): the same rules as
+    /// Mobius's, then the sheet as it is now.
+    pub fn set_sheet_charts(&self, workbook: &str, sheet: &str, asked: &[Value]) -> Res<Value> {
+        self.change_charts(workbook, sheet, asked)?;
+        self.read(workbook, sheet)
+    }
+
     /// Adds, replaces (by the cell it is placed at) or removes charts on one sheet, checked before anything is kept.
     fn change_charts(&self, workbook: &str, sheet: &str, asked: &[Value]) -> Res<Vec<Value>> {
         let mut charts = self.charts(workbook);
@@ -556,6 +563,20 @@ mod tests {
         s.run("sheets.write", &json!({ "workbook": "Trip", "sheet": "Spend", "charts": [{ "at": "D2", "remove": true }] })).unwrap();
         assert!(!s.root.join("Trip").join(CHARTS).exists());
         assert!(s.run("sheets.write", &json!({ "workbook": "Trip" })).is_err());
+    }
+
+    #[test]
+    fn the_person_adds_changes_and_removes_a_chart_and_gets_the_sheet_back() {
+        let (_d, s) = store();
+        s.run("sheets.write", &json!({ "workbook": "Trip", "cells": { "A1": "Month", "B1": "Spend", "A2": "Jan", "B2": "10" } })).unwrap();
+        let got = s.set_sheet_charts("Trip", "Sheet 1", &[json!({ "kind": "column", "range": "A1:B2", "at": "D2" })]).unwrap();
+        assert_eq!(got["charts"], json!([{ "sheet": "Sheet 1", "kind": "column", "range": "A1:B2", "at": "D2" }]));
+        assert_eq!(got["cells"][1][1], "10");
+        let got = s.set_sheet_charts("Trip", "Sheet 1", &[json!({ "kind": "line", "range": "A1:B2", "at": "D2", "title": "Spend" })]).unwrap();
+        assert_eq!(got["charts"][0]["kind"], "line");
+        assert!(s.set_sheet_charts("Trip", "Sheet 1", &[json!({ "kind": "pie", "range": "A1:B2", "at": "D2" })]).is_err());
+        let got = s.set_sheet_charts("Trip", "Sheet 1", &[json!({ "at": "D2", "remove": true })]).unwrap();
+        assert_eq!(got["charts"], json!([]));
     }
 
     #[test]

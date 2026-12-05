@@ -1664,17 +1664,22 @@ export function App() {
     const id = itemChatFor(here);
     return id === conversation.state.conversation && conversation.state.busy ? fresh() : id;
   };
+  // Opens the card on what is chosen now (the key, or an app's own Ask Mobius button); false when nothing is chosen.
+  const askHereNow = useRef<() => boolean>(() => false);
+  askHereNow.current = () => {
+    const picked = pickedNow();
+    if (!picked) return false;
+    const selection = document.getSelection();
+    setAskHere({ picked, back: document.activeElement, range: selection && selection.rangeCount > 0 ? selection.getRangeAt(0).cloneRange() : null, chat: askChatFor.current() });
+    return true;
+  };
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.defaultPrevented || !pressIs('mod+shift+j', event, window.mobius.platform === 'darwin')) return;
       // Open already: the key takes the keyboard back to its question.
       const open = document.querySelector<HTMLElement>('.ask-here input');
       if (open) { event.preventDefault(); open.focus(); return; }
-      const picked = pickedNow();
-      if (!picked) return;
-      event.preventDefault();
-      const selection = document.getSelection();
-      setAskHere({ picked, back: document.activeElement, range: selection && selection.rangeCount > 0 ? selection.getRangeAt(0).cloneRange() : null, chat: askChatFor.current() });
+      if (askHereNow.current()) event.preventDefault();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -2380,7 +2385,7 @@ export function App() {
       case 'messages':
         return <MessagesPage messages={chat} listPanels={listFor('messages')} onAddAccount={() => openSettingsAt('messages')} />;
       case 'sheets':
-        return <SheetGrid sheets={sheets} review={sheets.data && liveMarks.sheets.has(sheets.data.workbook) ? { conversation: conversation.state.conversation } : null} working={conversation.state.busy} />;
+        return <SheetGrid sheets={sheets} onAsk={() => { askHereNow.current(); }} review={sheets.data && liveMarks.sheets.has(sheets.data.workbook) ? { conversation: conversation.state.conversation } : null} working={conversation.state.busy} />;
       case 'calendar':
         return <CalendarPage calendar={calendar} newToken={eventToken} show={showEvent} me={myAddresses} onMeeting={(event) => void recordMeeting(event)} review={liveMarks.calendars.size > 0 ? { conversation: conversation.state.conversation, calendars: [...liveMarks.calendars] } : null} working={conversation.state.busy} />; // Calendar app: what Mobius's last turn changed
       case 'agent':
