@@ -122,6 +122,21 @@
 .design-page .design-review .review-actions { flex-wrap: wrap; justify-content: center; margin-left: 0; }
 .design-tool-hint { position: absolute; z-index: 3; left: 50%; bottom: var(--sp-3); transform: translateX(-50%); padding: var(--sp-1) var(--sp-3); border-radius: var(--radius-control); background: var(--paper, var(--bg)); box-shadow: 0 0 0 var(--hairline-w) var(--line); font-size: var(--fs-sm); color: var(--muted); pointer-events: none; white-space: nowrap; }
 
+.design-code {
+  margin: 0;
+  padding: var(--sp-2);
+  max-height: calc(var(--control-h) * 8);
+  overflow: auto;
+  font-family: var(--font-mono);
+  font-size: var(--fs-sm);
+  color: var(--ink);
+  background: var(--field);
+  border-radius: var(--radius-control);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
 /* Canvas: the person's design, its handles and guides. Its sizes follow the zoom, so they are its own. Selection is
    an ink line with a paper edge each side, so it reads on light and dark frames in every theme. */
 .design-view { position: relative; overflow: hidden; cursor: default; touch-action: none; outline: none; background-color: var(--paper, var(--bg)); background-image: radial-gradient(var(--line) 1px, transparent 1px); background-size: 20px 20px; }

@@ -913,6 +913,28 @@ test('a card gets a drop shadow and an inner one, a blend, and frosted glass ove
   await expect.poll(() => (saved().frames[0]!.children[1] as { shadow?: { inner?: boolean }; shadows?: unknown }).shadow?.inner).toBe(true);
 });
 
+test('a layer shows its CSS and exports alone as a PNG; the styles export as CSS and JSON tokens', async () => {
+  await start();
+  const tree = shell().getByRole('tree', { name: 'Frames and layers' });
+  await tree.getByRole('button', { name: 'Card', exact: true }).click();
+  await inspector().getByRole('button', { name: 'Show CSS' }).click();
+  await expect(inspector().getByLabel('CSS', { exact: true })).toContainText('width: 345px;');
+  await expect(inspector().getByLabel('CSS', { exact: true })).toContainText('border-radius: 20px;');
+  // The card alone, at 2×.
+  await inspector().getByRole('radio', { name: '2×' }).click();
+  await inspector().getByRole('button', { name: 'Export PNG' }).click();
+  await expect(inspector().getByRole('status')).toContainText('Saved to Photo › Design exports as Card @2x.png');
+  const bytes = fs.readFileSync(path.join(userData, 'workspace', 'photos', 'Design exports', 'Card @2x.png'));
+  expect([bytes.readUInt32BE(16), bytes.readUInt32BE(20)]).toEqual([690, 360]);
+  // With nothing picked, the styles go beside the design as tokens.
+  await canvas().focus();
+  await shell().keyboard.press('Escape');
+  await inspector().getByRole('button', { name: 'Export tokens' }).click();
+  const files = path.join(userData, 'workspace', 'designs', 'Trip app', 'Home files');
+  await expect.poll(() => fs.existsSync(path.join(files, 'Home tokens.json'))).toBe(true);
+  expect(fs.readFileSync(path.join(files, 'Home tokens.css'), 'utf8')).toContain('--ink: #1d1d1f;');
+});
+
 test('with no designs at all, the empty page starts one itself: New design is right there', async () => {
   fs.rmSync(path.join(userData, 'workspace', 'designs'), { recursive: true, force: true });
   model = await startModel([]);

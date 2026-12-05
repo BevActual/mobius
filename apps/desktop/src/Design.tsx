@@ -17,7 +17,8 @@ import { ReviewActions, WhyThis } from './ReviewBar';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
 import { distances, gridBoxes, rulerStep, turnedResize, unturn, alignBoxes, around, boxFrom, boxesTouching, distributeBoxes, HANDLES, resizeBox, snapBox, zoomOnto, type AlignHow, type Guide, type Handle } from './design-view';
 import { placeSvg, readSvg } from './design-svg-import';
-import { EXPORT_ALBUM, exportFrame, exportPdf, exportSvg, loadPictures, measurer, wrapText } from './design-export';
+import { EXPORT_ALBUM, exportFrame, exportLayer, exportPdf, exportSvg, exportTokens, loadPictures, measurer, wrapText } from './design-export';
+import { frameReact, layerCss } from './design-react';
 import { fitText, pieces, rangeHas, shiftRuns, styleRange } from './design-text';
 import { BOOL_NAME, BOOL_OPS, boundsOf, fitPath, movePathPoint, outlined, pathPoints, placedSegs, pointSegs, segsD, shapeSegs, type BoolOp, type PathPoint } from './design-path';
 
@@ -104,6 +105,25 @@ function RichTextFields({ node, doc, onText, onRuns }: { node: DesignNode; doc: 
 function setShadows(n: { shadow?: Shadow; shadows?: Shadow[] }, list: readonly Shadow[]): void {
   if (list[0]) n.shadow = list[0]; else delete n.shadow;
   if (list.length > 1) n.shadows = list.slice(1); else delete n.shadows;
+}
+
+/** A layer's CSS, as a developer would write it, to read or copy (Figma's Dev Mode inspect). */
+function InspectSection({ doc, frame, node, onNotice }: { doc: DesignDoc; frame: DesignFrame; node: DesignNode; onNotice: (text: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const css = open ? layerCss(doc, frame, node.id) : null;
+  return (
+    <Section title="Code">
+      {!open ? <button type="button" className="btn" onClick={() => setOpen(true)}>Show CSS</button> : css === null ? <p className="design-hint">This layer is drawn as part of its group.</p> : (
+        <>
+          <pre className="design-code" aria-label="CSS">{css}</pre>
+          <div className="design-row">
+            <button type="button" className="btn" onClick={() => void navigator.clipboard.writeText(css).then(() => onNotice(`Copied the CSS of ${node.name}`), () => onNotice('The CSS could not be copied.'))}>Copy CSS</button>
+            <button type="button" className="btn" onClick={() => setOpen(false)}>Hide</button>
+          </div>
+        </>
+      )}
+    </Section>
+  );
 }
 
 /** A layer that a click or a box on the canvas can pick: not hidden, not locked. */
@@ -1066,6 +1086,22 @@ export function DesignEditor({ designs, review, listPanels = [], onOpenInCode }:
     setMenu({ x: e.clientX, y: e.clientY });
   };
   /** Draws the frame and saves it as a PNG in Photo's Design exports album. */
+  /** A layer alone as a PNG into Photo, at the export size. */
+  const exportLayerPng = async (frameId: string, id: string) => {
+    const f = doc.frames.find((x) => x.id === frameId);
+    if (!f) return;
+    setExported({ frame: id, text: 'Exporting…' });
+    const done = await loadPictures(pictures).then((loaded) => exportLayer(doc, f, id, exportScale, loaded)).catch((e: unknown) => ({ error: e instanceof Error ? e.message : 'The picture could not be saved.' }));
+    setExported('error' in done ? { frame: id, text: done.error, bad: true } : { frame: id, text: `Saved to Photo › ${EXPORT_ALBUM} as ${done.path.slice(EXPORT_ALBUM.length + 1)}` });
+  };
+  /** The design's styles saved beside it as CSS and JSON tokens. */
+  const saveTokens = async () => {
+    const path = designs.page?.path;
+    if (!path) return;
+    const name = (path.split('/').pop() ?? 'Design').replace(/\.json$/i, '');
+    const done = await exportTokens(doc, path, name).catch((e: unknown) => ({ error: e instanceof Error ? e.message : 'The tokens could not be saved.' }));
+    setNotice('error' in done ? done.error : `Saved beside the design as ${name} tokens.css and .json`);
+  };
   const exportPng = async (id: string) => {
     const f = doc.frames.find((x) => x.id === id);
     if (!f) return;
@@ -1097,7 +1133,6 @@ export function DesignEditor({ designs, review, listPanels = [], onOpenInCode }:
   const asReact = async (id: string, to: 'copy' | 'code') => {
     const f = doc.frames.find((x) => x.id === id);
     if (!f) return;
-    const { frameReact } = await import('./design-react');
     const made = frameReact(doc, f);
     if (to === 'copy') { await navigator.clipboard.writeText(made.text).then(() => setNotice(`Copied ${f.name} as React`), () => setNotice('The code could not be copied.')); return; }
     const wrong = onOpenInCode ? await onOpenInCode(made.file, made.text, (designs.page?.path.split('/').pop() ?? 'Design').replace(/\.json$/i, '')) : 'Code is not available.';
@@ -1322,6 +1357,7 @@ export function DesignEditor({ designs, review, listPanels = [], onOpenInCode }:
               </ul>
               {!(doc.modes && doc.modes.length > 1) && doc.styles.length > 0 && <button type="button" className="btn" title="Give each colour style a second colour, and frames a mode to show them in" onClick={() => change((d) => { addMode(d); })}>Add dark mode</button>}
               {doc.modes && doc.modes.length > 1 && <button type="button" className="btn" onClick={() => change((d) => { addMode(d); })}>Add mode</button>}
+              {(doc.styles.length > 0 || (doc.textStyles?.length ?? 0) > 0) && <button type="button" className="btn" title="Save the colour and text styles beside the design as CSS custom properties and design tokens (JSON), for code" onClick={() => void saveTokens()}>Export tokens</button>}
               <button type="button" className="side-new-row design-add-style" onClick={() => change((d) => { let n = d.styles.length + 1; while (d.styles.some((s) => s.name === `Colour ${n}`)) n++; d.styles.push({ name: `Colour ${n}`, color: '#5856d6' }); })}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" /></svg>Add style</button>
             </>
           )}
@@ -1473,6 +1509,16 @@ export function DesignEditor({ designs, review, listPanels = [], onOpenInCode }:
               <EffectsSection item={at.node} doc={doc} onShadows={(list) => setNode((n) => setShadows(n, list))} onBlur={(b) => setNode((n) => { if (b > 0) n.blur = b; else delete n.blur; })}
                 onBlend={(b) => setNode((n) => { if (b) n.blend = b; else delete n.blend; })}
                 onBackdrop={at.node.type === 'rect' || at.node.type === 'ellipse' || at.node.type === 'path' ? (px) => setNode((n) => { if (px > 0) n.backdrop = px; else delete n.backdrop; }) : undefined} />
+              <InspectSection doc={doc} frame={at.frame} node={at.node} onNotice={setNotice} />
+              <Section title="Export">
+                <div className="design-export">
+                  <div className="design-segment" role="radiogroup" aria-label="Export size">
+                    {[1, 2, 3].map((x) => <button key={x} type="button" role="radio" aria-checked={exportScale === x} onClick={() => setExportScale(x)}>{x}×</button>)}
+                  </div>
+                  <button type="button" className="btn" onClick={() => void exportLayerPng(at.frame.id, at.node!.id)}>Export PNG</button>
+                </div>
+                {exported?.frame === at.node.id && <p className="design-hint" role="status" data-bad={exported.bad || undefined}>{exported.text}</p>}
+              </Section>
               {at.node.type !== 'text' && at.node.type !== 'instance' && <BorderSection item={at.node} doc={doc} onChange={(stroke, width) => setNode((n) => { n.stroke = stroke; n.strokeWidth = width; })}
                 line={at.node.type === 'line' ? { ends: at.node.ends ?? 'none', dash: at.node.dash === true, onEnds: (ends) => setNode((n) => { if (ends === 'none') delete n.ends; else n.ends = ends; }), onDash: (dash) => setNode((n) => { if (dash) n.dash = true; else delete n.dash; }) } : undefined} />}
               {placedBy(at.frame, { node: at.node }) && <StretchSection stretch={at.node.stretch} onChange={(st) => setNode((n) => { if (st) n.stretch = st; else delete n.stretch; })}
