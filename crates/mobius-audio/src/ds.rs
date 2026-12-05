@@ -336,7 +336,7 @@ impl Voice {
             DrumSynth::Clang(c) if c.clave => decay * 0.3 + 4.0 * REPEAT_GAP,
             _ => decay,
         } + 0.01;
-        let level = velocity.clamp(0.0, 1.0) * synth.volume();
+        let level = velocity.clamp(0.0, 1.0) * synth.volume() * synth.trim();
         Voice { synth, tune, decay, level, time: 0.0, rate: 0.0, seed: seed | 1, pink: [0.0; 3], phases: [0.0; 6], feedback: 0.0, filters: [Biquad::default(); 3], end }
     }
 
@@ -540,6 +540,23 @@ impl Voice {
         };
         self.time += dt;
         (l * self.level, r * self.level)
+    }
+}
+
+impl DrumSynth {
+    /// Its level against the kit drum it stands in for, so swapping a pad to a Drum Synth keeps the mix where it was
+    /// (matched by loudness over a hit's first 100 ms at default settings, peaks kept under -1 dBFS at full velocity).
+    #[must_use]
+    pub fn trim(&self) -> f64 {
+        let db: f64 = match self {
+            DrumSynth::Kick(_) | DrumSynth::Tom(_) => -2.0,
+            DrumSynth::Snare(_) => -11.5,
+            DrumSynth::Clap(_) => -3.5,
+            DrumSynth::Hat(_) => -5.0,
+            DrumSynth::Cymbal(_) => -2.5,
+            DrumSynth::Fm(_) | DrumSynth::Clang(_) => -2.0,
+        };
+        10f64.powf(db / 20.0)
     }
 }
 
