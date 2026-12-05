@@ -54,6 +54,9 @@
  * Prototype: a layer with `"link": "<frame id>"` goes to that frame when clicked in Present, and `"link": "back"`
  * goes back to the frame before.
  *
+ * Libraries: a design with `"library": true` shares its components and styles; one brought in from it keeps
+ * `"from": { "design", "id" }` (see design-library.ts).
+ *
  * Pages: `"pages": [{ "id": "p1", "name": "Screens" }, { "id": "p2", "name": "Ideas" }]` splits the design's frames
  * into canvases of their own; a frame with `"page": "p2"` is on that page, and one with none on the first.
  *
@@ -105,9 +108,11 @@ export interface Gradient { angle: number; from: string; to: string }
 export type LayoutAlign = 'start' | 'center' | 'end';
 /** A frame's auto layout: see the top of this file. */
 export interface Layout { dir: 'row' | 'column'; gap: number; pad: number; align: LayoutAlign; hug?: boolean }
-export interface DesignFrame { id: string; name: string; x: number; y: number; w: number; h: number; fill: string; radius: number; stroke: string; strokeWidth: number; component?: boolean; groups?: DesignGroup[]; layout?: Layout; shadow?: Shadow; gradient?: Gradient; page?: string; variant?: Variant; children: DesignNode[] }
+/** Where a component came from: another design (a library, by its path) and the component's id there. */
+export interface LibraryRef { design: string; id: string }
+export interface DesignFrame { from?: LibraryRef; id: string; name: string; x: number; y: number; w: number; h: number; fill: string; radius: number; stroke: string; strokeWidth: number; component?: boolean; groups?: DesignGroup[]; layout?: Layout; shadow?: Shadow; gradient?: Gradient; page?: string; variant?: Variant; children: DesignNode[] }
 export interface DesignPage { id: string; name: string }
-export interface DesignDoc { version: 1; styles: DesignStyle[]; textStyles?: TextStyle[]; pages?: DesignPage[]; frames: DesignFrame[] }
+export interface DesignDoc { version: 1; /** Shared with other designs: its components and styles show in their Assets. */ library?: boolean; styles: DesignStyle[]; textStyles?: TextStyle[]; pages?: DesignPage[]; frames: DesignFrame[] }
 
 import type { BoolOp, PathPoint } from './design-path';
 import { BOOL_OPS } from './design-path';
@@ -306,6 +311,7 @@ export function parseDesign(text: string): { doc: DesignDoc } | { error: string 
       ...readEffects(fo, true),
       ...(typeof fo.page === 'string' && fo.page ? { page: fo.page.slice(0, 40) } : {}),
       ...(fo.component === true ? readVariant(fo.variant) : {}),
+      ...(fo.component === true && typeof obj(fo.from).design === 'string' && typeof obj(fo.from).id === 'string' ? { from: { design: str(obj(fo.from).design, '', 500), id: str(obj(fo.from).id, '', 40) } } : {}),
       children: (Array.isArray(fo.children) ? fo.children : []).slice(0, 2000).map((n, j) => readNode(n, j, taken)),
     };
   });
@@ -319,7 +325,7 @@ export function parseDesign(text: string): { doc: DesignDoc } | { error: string 
   }
   const seen = new Set<string>();
   const pages = (Array.isArray(o.pages) ? o.pages : []).slice(0, 100).map((p) => obj(p)).filter((p) => typeof p.id === 'string' && p.id && !seen.has(p.id) && seen.add(p.id)).map((p, i) => ({ id: str(p.id, '', 40), name: str(p.name, '', 80) || `Page ${i + 1}` }));
-  const doc: DesignDoc = { version: 1, styles, ...(textStyles.length ? { textStyles } : {}), ...(pages.length ? { pages } : {}), frames };
+  const doc: DesignDoc = { version: 1, ...(o.library === true ? { library: true } : {}), styles, ...(textStyles.length ? { textStyles } : {}), ...(pages.length ? { pages } : {}), frames };
   tidyPages(doc);
   return { doc };
 }
@@ -349,9 +355,9 @@ export function writeDesign(doc: DesignDoc): string {
     if (n.gradient) out.gradient = n.gradient;
     return out;
   };
-  const frames = doc.frames.map((f) => ({ id: f.id, ...(f.page ? { page: f.page } : {}), name: f.name, x: f.x, y: f.y, w: f.w, h: f.h, fill: f.fill, radius: f.radius, ...(f.strokeWidth > 0 && f.stroke !== 'transparent' ? { stroke: f.stroke, strokeWidth: f.strokeWidth } : {}), ...(f.component ? { component: true } : {}), ...(f.variant ? { variant: f.variant } : {}), ...(f.groups?.length ? { groups: f.groups } : {}), ...(f.layout ? { layout: f.layout } : {}), ...(f.shadow ? { shadow: f.shadow } : {}), ...(f.gradient ? { gradient: f.gradient } : {}), children: f.children.map(node) }));
+  const frames = doc.frames.map((f) => ({ id: f.id, ...(f.page ? { page: f.page } : {}), name: f.name, x: f.x, y: f.y, w: f.w, h: f.h, fill: f.fill, radius: f.radius, ...(f.strokeWidth > 0 && f.stroke !== 'transparent' ? { stroke: f.stroke, strokeWidth: f.strokeWidth } : {}), ...(f.component ? { component: true } : {}), ...(f.variant ? { variant: f.variant } : {}), ...(f.from ? { from: f.from } : {}), ...(f.groups?.length ? { groups: f.groups } : {}), ...(f.layout ? { layout: f.layout } : {}), ...(f.shadow ? { shadow: f.shadow } : {}), ...(f.gradient ? { gradient: f.gradient } : {}), children: f.children.map(node) }));
   // One layer per line: readable, and a change shows as the lines of the layers it touched.
-  const lines = ['{', '  "version": 1,', `  "styles": [${doc.styles.length ? `\n${doc.styles.map((s) => `    ${JSON.stringify(s)}`).join(',\n')}\n  ` : ''}],`, ...(doc.textStyles?.length ? [`  "textStyles": [\n${doc.textStyles.map((t) => `    ${JSON.stringify(t)}`).join(',\n')}\n  ],`] : []), ...(doc.pages?.length ? [`  "pages": ${JSON.stringify(doc.pages)},`] : []), '  "frames": ['];
+  const lines = ['{', '  "version": 1,', ...(doc.library ? ['  "library": true,'] : []), `  "styles": [${doc.styles.length ? `\n${doc.styles.map((s) => `    ${JSON.stringify(s)}`).join(',\n')}\n  ` : ''}],`, ...(doc.textStyles?.length ? [`  "textStyles": [\n${doc.textStyles.map((t) => `    ${JSON.stringify(t)}`).join(',\n')}\n  ],`] : []), ...(doc.pages?.length ? [`  "pages": ${JSON.stringify(doc.pages)},`] : []), '  "frames": ['];
   frames.forEach((f, i) => {
     const { children, ...head } = f;
     const headText = JSON.stringify(head).slice(0, -1);

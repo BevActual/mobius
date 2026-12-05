@@ -7,6 +7,7 @@ import { Checkbox, PanelLayout, ToolbarControls, type PanelSpec } from './ui';
 import { EmptyState } from './EmptyState';
 import { KEPT_EVENT, keepTurn, keptTurns, turnId } from './ReviewStrip';
 import { readBefore } from './readBefore';
+import { bringAllStyles, bringIn, outOfDate, shared, takeUpdates } from './design-library';
 import { addVariant, pickVariant, pinned, swapVariant, variantProps, variantsOf, type Pin, type PinX, type PinY, addPage, deletePage, moveToPage, pageOf, pagesOf, changedIds, componentOf, contrast, copyOf, detach, fontStack, gradientCss, gradientLine, type Gradient, type Shadow, FONTS, freshId, setType, typeOf, type TextStyle, groupLayers, groupChain, layoutFrame, membersOf, orderByPlace, placedBy, stackLayers, tidyGroups, ungroup, withGroup, type DesignGroup, type Stretch, lineEnds, lineFrom, makeComponent, moveLayer, nextFramePlace, withOverride, parseDesign, resolveColor, writeDesign, type Align, type DesignDoc, type DesignFrame, type DesignNode, type Layout, type LineEnds, type NodeType } from './design-format';
 import type { NotesState } from './useNotes';
 import { onCommand } from './commands';
@@ -22,6 +23,8 @@ const placedPoints = (n: DesignNode): PathPoint[] => pathPoints(n).map((q) => q.
 import { Present } from './design-present';
 import './design.css';
 
+/** Another design shared as a library: where it is, its name, and what it holds. */
+interface Library { path: string; title: string; doc: DesignDoc }
 export const DESIGN_WORDS: SidebarWords = { app: 'Design', group: 'folder', groups: 'Folders', item: 'design', items: 'designs', about: 'Designs are kept as JSON files in your workspace, frames and their layers, so the agent can read and change them too.', defaultGroup: 'Designs' };
 
 export function DesignSidebar(props: { designs: NotesState; pin: ReactNode; changed?: ReadonlySet<string>; starts?: readonly import('./SideNew').Start[]; onStart?: (prompt: string) => void }) {
@@ -243,6 +246,31 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
   const takes = useMemo(() => (doc && before ? doc.frames.filter((f) => !before.frames.some((b) => b.id === f.id)).map((f) => f.id) : []), [doc, before]);
 
   const history = useUndo(designs.page?.path ?? null, designs.text, designs.edit);
+  // The other designs shared as libraries, read again when any design changes.
+  const [libraries, setLibraries] = useState<Library[]>([]);
+  const [libraryEdits, setLibraryEdits] = useState(0);
+  useEffect(() => {
+    // Read again when another design changes here, or when the window comes back (it may have changed elsewhere).
+    const again = () => setLibraryEdits((n) => n + 1);
+    window.addEventListener('focus', again);
+    const off = window.mobius.designs?.onChanged((c) => { if (c.path !== designs.page?.path) again(); });
+    return () => { window.removeEventListener('focus', again); off?.(); };
+  }, [designs.page?.path]);
+  const allPages = designs.notebooks.flatMap((n) => n.pages);
+  const pagesKey = allPages.map((p) => `${p.path}:${p.modified}`).join('|');
+  useEffect(() => {
+    const api = window.mobius.designs;
+    if (!api) return undefined;
+    let gone = false;
+    const others = allPages.filter((p) => p.path !== designs.page?.path).slice(0, 200);
+    void Promise.all(others.map(async (p): Promise<Library | null> => {
+      const got = await api.read(p.path).catch(() => null);
+      if (!got || !('content' in got)) return null;
+      const r = parseDesign(got.content);
+      return 'doc' in r && r.doc.library ? { path: p.path, title: p.title, doc: r.doc } : null;
+    })).then((list) => { if (!gone) setLibraries(list.filter((l): l is Library => l !== null)); });
+    return () => { gone = true; };
+  }, [pagesKey, designs.page?.path, libraryEdits]); // eslint-disable-line react-hooks/exhaustive-deps
   const change = useCallback((fn: (d: DesignDoc) => void) => {
     if (!doc) return;
     const next = structuredClone(doc);
@@ -875,11 +903,14 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
     if (made) setSelected([(made as { copy: string }).copy]);
   };
   /** A new copy of a component in the middle of the first frame that is not a component. */
-  const insertCopy = (componentId: string) => {
+  /** A copy of a component placed in the picked frame (or the page's first): one of this design's, or a library's, brought in first. */
+  const insertCopy = (componentId: string, lib?: Library) => {
     let id: string | null = null;
     change((d) => {
-      const main = d.frames.find((f) => f.id === componentId);
-      const into = d.frames.find((f) => !f.component);
+      const mainId = lib ? bringIn(d, lib.doc, lib.path, componentId) : componentId;
+      const main = d.frames.find((f) => f.id === mainId);
+      const here = findNode(d, selected[0] ?? null)?.frame;
+      const into = here && !here.component ? here : d.frames.find((f) => !f.component && shownFrames.some((x) => x.id === f.id)) ?? d.frames.find((f) => !f.component);
       if (!main || !into) return;
       const copy = copyOf(d, main, (into.w - main.w) / 2, (into.h - main.h) / 2);
       into.children.push(copy);
@@ -962,6 +993,33 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
   // Assets (left dock, as in Figma): the design's components to place, and its colour styles to use on what is picked.
   const assets: PanelSpec = { id: 'assets', name: 'Assets', dock: 'left', group: 'side', shown: false, render: () => (
     <div className="design-assets">
+      <Checkbox label="Share as a library" checked={doc.library === true} onChange={(on) => change((d) => { if (on) d.library = true; else delete d.library; })} />
+      {libraries.length > 0 && <div className="design-panel-title">Libraries</div>}
+      {libraries.map((lib) => {
+        const { components: libComponents } = shared(lib.doc);
+        const stale = outOfDate(doc, lib.doc, lib.path).length;
+        return (
+          <section key={lib.path} className="design-library" aria-label={`Library ${lib.title}`}>
+            <div className="design-library-head">
+              <span className="design-asset-name">{lib.title}</span>
+              {stale > 0 && <button type="button" className="btn" title={`Take ${lib.title}'s changes into the components brought in from it`} onClick={() => change((d) => { takeUpdates(d, lib.doc, lib.path); })}>{stale === 1 ? 'Take 1 update' : `Take ${stale} updates`}</button>}
+              <button type="button" className="btn" title={`Add ${lib.title}'s colour and text styles to this design`} onClick={() => change((d) => { bringAllStyles(d, lib.doc); })}>Add styles</button>
+            </div>
+            {libComponents.length > 0 && (
+              <ul className="design-asset-list" aria-label={`${lib.title} components`}>
+                {libComponents.map((c) => (
+                  <li key={c.id}>
+                    <button type="button" className="design-asset" disabled={!canPlace} title={canPlace ? `Place a copy of ${c.name} from ${lib.title}` : 'Make a frame first'} aria-label={`Place ${c.name} from ${lib.title}`} onClick={() => insertCopy(c.id, lib)}>
+                      <span className="design-asset-name">{c.name}</span>
+                      <span className="design-asset-size">{c.w} × {c.h}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        );
+      })}
       <div className="design-panel-title">Components</div>
       {components.length === 0
         ? <p className="design-hint">None yet. Pick layers and choose Create component to reuse them.</p>

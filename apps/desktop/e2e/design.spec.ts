@@ -638,6 +638,34 @@ test('Assets places a copy of a component and puts a colour style on what is pic
   await expect.poll(() => saved().frames[0]!.fill).toBe('style:Ink');
 });
 
+test('a design shared as a library offers its components to another, which takes its later changes', async () => {
+  const lib = path.join(userData, 'workspace', 'designs', 'Trip app', 'Kit.json');
+  const kit = (radius: number) => JSON.stringify({ version: 1, library: true, styles: [{ name: 'Brand', color: '#5856d6' }], frames: [
+    { id: 'b1', name: 'Button', x: 0, y: 0, w: 120, h: 40, fill: 'style:Brand', radius, component: true, children: [{ id: 't1', type: 'text', name: 'Label', x: 12, y: 10, w: 96, h: 20, text: 'Go' }] },
+  ] });
+  fs.writeFileSync(lib, kit(8));
+  await start();
+  await shell().getByRole('menubar', { name: 'Menus' }).getByRole('menuitem', { name: 'View', exact: true }).click();
+  await shell().getByRole('menuitemcheckbox', { name: 'Assets' }).click();
+  const assets = shell().getByRole('region', { name: 'Assets', exact: true });
+  // Kit is a library, so its Button is offered here; placing it brings the component in on a Library page.
+  await assets.getByRole('button', { name: 'Place Button from Kit' }).click();
+  await expect.poll(() => saved().frames.map((f) => [f.name, (f as { from?: unknown }).from ?? null])).toEqual([['Home', null], ['Button', { design: 'Trip app/Kit.json', id: 'b1' }]]);
+  expect(saved().frames[0]!.children.map((c) => c.type)).toEqual(['text', 'rect', 'instance']);
+  expect(saved().styles.map((s: { name: string }) => s.name)).toEqual(['Ink', 'Brand']);
+  // The library changes (here, as if edited in it and come back from): this design offers to take it.
+  fs.writeFileSync(lib, kit(20));
+  const list = shell().getByRole('region', { name: 'Designs', exact: true });
+  await list.getByRole('button', { name: /^Kit/ }).click();
+  await list.getByRole('button', { name: /^Home/ }).click();
+  await assets.getByRole('button', { name: 'Take 1 update' }).click();
+  await expect.poll(() => saved().frames[1]!.radius).toBe(20);
+  await expect(assets.getByRole('button', { name: 'Take 1 update' })).toHaveCount(0);
+  // This design can be shared too.
+  await assets.getByRole('checkbox', { name: 'Share as a library' }).click();
+  await expect.poll(() => (saved() as { library?: boolean }).library).toBe(true);
+});
+
 test('with no designs at all, the empty page starts one itself: New design is right there', async () => {
   fs.rmSync(path.join(userData, 'workspace', 'designs'), { recursive: true, force: true });
   model = await startModel([]);
