@@ -381,7 +381,10 @@ export function useNotes(kind: NotesKind = 'notes', active = true) {
     void load(path, title);
   }, [load]);
 
-  return { kind, openIfIdle, available: api !== undefined, loaded, notebooks, page, text, status, message, reloads, open, edit, resolve, createNotebook, createPage, remove, search,
+  /** What was typed, written now (Design names the design as it is: the file must hold it first). */
+  const flush = useCallback((): Promise<boolean> => (live.current.status === 'unsaved' || live.current.status === 'error' ? save() : saving.current), [save]);
+
+  return { kind, openIfIdle, flush, available: api !== undefined, loaded, notebooks, page, text, status, message, reloads, open, edit, resolve, createNotebook, createPage, remove, search,
     // Notes' notebooks and Trash; absent (undefined) where the app's pages are not kept that way.
     trashed, justTrashed, clearJustTrashed: () => setJustTrashed(null), trash: api?.trash ? trash : undefined, trashNotebook: api?.trashNotebook ? trashNotebook : undefined,
     renameNotebook: api?.renameNotebook ? renameNotebook : undefined, move: api?.move ? move : undefined, restore, forget };

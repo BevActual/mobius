@@ -36,6 +36,8 @@ pub struct Notes {
     keeps_versions: bool,
     /// Music's library of Workbench devices is the `Devices` folder beside the songs' folders: not a folder of songs.
     keeps_devices: bool,
+    /// Whether saves of another kind of file (designs) keep versions too, as Markdown pages always do.
+    typed_versions: bool,
 }
 
 /// Remove a folder: now, or, while Windows still has something in it open (a virus scan or the search index reading a new
@@ -342,7 +344,7 @@ impl Notes {
     /// The same kind of store in another folder of the workspace: Docs keeps its documents in `docs/<folder>/<doc>.md`.
     pub fn in_folder(workspace: impl Into<PathBuf>, checkpoint_store: impl Into<PathBuf>, folder: &str) -> Notes {
         let workspace = workspace.into();
-        Notes { root: workspace.join(folder), checkpoints: Checkpoints::new(checkpoint_store), workspace, named_by_file: false, takes_files: false, ext: "md", starter: markdown_starter, keeps_versions: true, keeps_devices: false }
+        Notes { root: workspace.join(folder), checkpoints: Checkpoints::new(checkpoint_store), workspace, named_by_file: false, takes_files: false, ext: "md", starter: markdown_starter, keeps_versions: true, keeps_devices: false, typed_versions: false }
     }
 
     /// Saves keep no versions of their own: the store's history comes from the workspace checkpoints alone.
@@ -374,6 +376,12 @@ impl Notes {
         self.ext = ext;
         self.starter = starter;
         self.named_by_file = true;
+        self
+    }
+
+    /// Saves of these files keep what they held before, and versions can be named, as Design's version history does.
+    pub fn with_versions(mut self) -> Notes {
+        self.typed_versions = true;
         self
     }
 
@@ -471,7 +479,7 @@ impl Notes {
         {
             return Err("changed elsewhere".into());
         }
-        if self.ext == "md"
+        if (self.ext == "md" || self.typed_versions)
             && self.keeps_versions
             && let Ok(before) = fs::read_to_string(&file)
             && before != content
@@ -564,27 +572,74 @@ impl Notes {
         Ok(Value::Array(hits.into_iter().take(MAX_HITS).map(|h| h.1).collect()))
     }
 
-    /// Where a page's kept versions live: `<folder>/.versions/<notebook>/<page>/<ms>.md`. The leading dot keeps the
-    /// folder out of the notebook list.
+    /// Where a page's kept versions live: `<folder>/.versions/<notebook>/<page>/<ms>.md` (`.json` for designs). The
+    /// leading dot keeps the folder out of the notebook list. Names given to versions are in `names.json` beside them.
     fn versions_folder(&self, path: &str) -> Option<PathBuf> {
         let (notebook, file) = page_ok(path, self.ext)?;
-        Some(self.root.join(VERSIONS).join(notebook).join(file.strip_suffix(".md")?))
+        Some(self.root.join(VERSIONS).join(notebook).join(file.strip_suffix(&format!(".{}", self.ext))?))
+    }
+
+    fn version_names(folder: &Path) -> serde_json::Map<String, Value> {
+        fs::read_to_string(folder.join(NAMES)).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()).and_then(|v| v.as_object().cloned()).unwrap_or_default()
+    }
+
+    /// Name a version so it is kept for good: the page as it is now (`when` left out), or one already kept. An empty name
+    /// takes the name off, and the version is kept only as long as an unnamed one.
+    pub fn name_version(&self, path: &str, name: &str, when: Option<u64>) -> Res<Value> {
+        let file = self.page(path)?;
+        let folder = self.versions_folder(path).ok_or("that is not a page")?;
+        let name: String = name.trim().chars().take(MAX_VERSION_NAME).collect();
+        let mut names = Self::version_names(&folder);
+        let when = match when {
+            Some(w) => {
+                if !kept_times(&folder, self.ext).contains(&w) {
+                    return Err("that version is not there".into());
+                }
+                w
+            }
+            None => {
+                if name.is_empty() {
+                    return Err("a name is needed".into());
+                }
+                if names.len() >= MAX_NAMED {
+                    return Err("too many named versions".into());
+                }
+                let now = fs::read_to_string(&file).map_err(|_| "that page is not there".to_owned())?;
+                let mut w = modified_ms(&file).max(kept_times(&folder, self.ext).last().map_or(0, |l| l + 1));
+                while folder.join(format!("{w}.{}", self.ext)).exists() {
+                    w += 1;
+                }
+                fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+                fs::write(folder.join(format!("{w}.{}", self.ext)), now).map_err(|e| e.to_string())?;
+                w
+            }
+        };
+        if name.is_empty() {
+            names.remove(&when.to_string());
+        } else {
+            names.insert(when.to_string(), Value::String(name.clone()));
+        }
+        fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+        fs::write(folder.join(NAMES), Value::Object(names).to_string()).map_err(|e| e.to_string())?;
+        Ok(json!({ "whenMs": when, "name": name }))
     }
 
     /// Keep what a page held before a save, at most one version every few minutes (typing saves often), and only the
     /// newest `MAX_KEPT`.
     fn keep_version(&self, path: &str, before: &str, when_ms: u64) {
         let Some(folder) = self.versions_folder(path) else { return };
-        let mut kept = kept_times(&folder);
-        if kept.last().is_some_and(|last| when_ms.saturating_sub(*last) < KEEP_EVERY_MS) {
+        let names = Self::version_names(&folder);
+        // Named versions are kept for good and do not count towards the few minutes between kept ones.
+        let mut kept: Vec<u64> = kept_times(&folder, self.ext).into_iter().filter(|w| !names.contains_key(&w.to_string())).collect();
+        if kept.last().is_some_and(|last| when_ms.saturating_sub(*last) < KEEP_EVERY_MS) || folder.join(format!("{when_ms}.{}", self.ext)).exists() {
             return;
         }
-        if fs::create_dir_all(&folder).is_err() || fs::write(folder.join(format!("{when_ms}.md")), before).is_err() {
+        if fs::create_dir_all(&folder).is_err() || fs::write(folder.join(format!("{when_ms}.{}", self.ext)), before).is_err() {
             return;
         }
         kept.push(when_ms);
         for old in kept.iter().take(kept.len().saturating_sub(MAX_KEPT)) {
-            let _ = fs::remove_file(folder.join(format!("{old}.md")));
+            let _ = fs::remove_file(folder.join(format!("{old}.{}", self.ext)));
         }
     }
 
@@ -595,9 +650,11 @@ impl Notes {
         let file = self.page(path)?;
         let now = fs::read_to_string(&file).map_err(|_| "that page is not there".to_owned())?;
         let mut found: Vec<(u64, String, &str)> = Vec::new();
+        let mut names = serde_json::Map::new();
         if let Some(folder) = self.versions_folder(path) {
-            for when in kept_times(&folder) {
-                if let Ok(text) = fs::read_to_string(folder.join(format!("{when}.md"))) {
+            names = Self::version_names(&folder);
+            for when in kept_times(&folder, self.ext) {
+                if let Ok(text) = fs::read_to_string(folder.join(format!("{when}.{}", self.ext))) {
                     found.push((when, text, "kept"));
                 }
             }
@@ -613,15 +670,21 @@ impl Notes {
         found.sort_by_key(|b| std::cmp::Reverse(b.0));
         let mut out = Vec::new();
         let mut last = now.clone();
+        let mut unnamed = 0;
         for (when, text, source) in found {
-            if text == last || text == now {
+            // A named version is always listed, even when it is the same as the page now.
+            let name = if source == "kept" { names.get(&when.to_string()).and_then(Value::as_str) } else { None };
+            if name.is_none() && (text == last || text == now || unnamed >= MAX_VERSIONS) {
                 continue;
             }
-            out.push(json!({ "whenMs": when, "content": text, "source": source }));
-            last = text;
-            if out.len() >= MAX_VERSIONS {
-                break;
+            match name {
+                Some(name) => out.push(json!({ "whenMs": when, "content": text, "source": source, "name": name })),
+                None => {
+                    out.push(json!({ "whenMs": when, "content": text, "source": source }));
+                    unnamed += 1;
+                }
             }
+            last = text;
         }
         Ok(Value::Array(out))
     }
@@ -999,6 +1062,9 @@ const MAX_COMMENTS: usize = 500;
 const KEEP_EVERY_MS: u64 = 5 * 60 * 1000;
 const MAX_KEPT: usize = 50;
 const MAX_VERSIONS: usize = 30;
+const NAMES: &str = "names.json";
+const MAX_NAMED: usize = 200;
+const MAX_VERSION_NAME: usize = 120;
 pub const MAX_ATTACHMENT: usize = 20 * 1024 * 1024;
 
 /// A link's `%XX` escapes written out (`%20` is a space); `None` if they do not make UTF-8 text.
@@ -1027,8 +1093,9 @@ pub fn files_folder_name(page_stem: &str) -> String {
 }
 
 /// The times of a page's kept versions, oldest first.
-fn kept_times(folder: &Path) -> Vec<u64> {
-    let mut times: Vec<u64> = fs::read_dir(folder).into_iter().flatten().filter_map(Result::ok).filter_map(|e| e.file_name().to_str()?.strip_suffix(".md")?.parse().ok()).collect();
+fn kept_times(folder: &Path, ext: &str) -> Vec<u64> {
+    let dot = format!(".{ext}");
+    let mut times: Vec<u64> = fs::read_dir(folder).into_iter().flatten().filter_map(Result::ok).filter_map(|e| e.file_name().to_str()?.strip_suffix(dot.as_str())?.parse().ok()).collect();
     times.sort_unstable();
     times
 }
@@ -1285,6 +1352,33 @@ mod tests {
         assert_eq!(list[0]["pages"].as_array().unwrap().len(), 1);
         assert_eq!(list[0]["pages"][0]["title"], "Home");
         assert!(designs.read("Trip app/notes.md").is_err());
+    }
+
+    #[test]
+    fn designs_keep_versions_and_a_named_one_is_kept_for_good() {
+        let dir = TempDir::new().unwrap();
+        let designs = Notes::in_folder(dir.path().join("work"), dir.path().join("store"), "designs").of_files("json", design_starter).with_versions();
+        designs.create_notebook("App").unwrap();
+        let path = designs.create_page("App", "Home").unwrap()["path"].as_str().unwrap().to_owned();
+        designs.save(&path, "{\"v\":1}", None).unwrap();
+        let named = designs.name_version(&path, "  Before the redesign ", None).unwrap();
+        assert_eq!(named["name"], "Before the redesign");
+        designs.save(&path, "{\"v\":2}", None).unwrap();
+        let v = designs.versions(&path).unwrap();
+        let v = v.as_array().unwrap();
+        assert_eq!(v[0]["name"], "Before the redesign");
+        assert_eq!(v[0]["content"], "{\"v\":1}");
+        // The kept files are JSON, and names live beside them, never listed as a design.
+        let folder = dir.path().join("work/designs/.versions/App/Home");
+        assert!(folder.join("names.json").exists());
+        assert!(std::fs::read_dir(&folder).unwrap().filter_map(Result::ok).any(|e| e.file_name().to_string_lossy().ends_with(".json") && e.file_name() != "names.json"));
+        assert_eq!(designs.list().unwrap()[0]["pages"].as_array().unwrap().len(), 1);
+        // An unnamed version is named, and a name taken off again.
+        let when = v[0]["whenMs"].as_u64().unwrap();
+        designs.name_version(&path, "", Some(when)).unwrap();
+        assert!(designs.versions(&path).unwrap().as_array().unwrap().iter().all(|x| x.get("name").is_none()));
+        assert!(designs.name_version(&path, "x", Some(1)).is_err());
+        assert!(designs.name_version(&path, " ", None).is_err());
     }
 
     #[test]

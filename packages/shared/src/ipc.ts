@@ -245,7 +245,7 @@ export interface MemoryItem { text: string; category: MemoryCategory; source: st
 /** A change offered to the Wiki: a line for a page, waiting in Shared with this wiki until it is kept or declined. */
 export interface WikiChange { id: string; from: string; page: string; text: string; whenMs: number }
 /** A page as it was earlier: kept as the person typed, or read from a workspace checkpoint. */
-export interface NoteVersion { whenMs: number; content: string; source?: 'kept' | 'checkpoint'; checkpoint?: string }
+export interface NoteVersion { whenMs: number; content: string; source?: 'kept' | 'checkpoint'; checkpoint?: string; /** Given in Design's version history: kept for good. */ name?: string }
 /** A file added beside a page; `ref` is the link to it from the page, `image` whether it shows in the page. */
 /** An image model Settings can offer: on a gateway with a key. */
 export interface ImageModelChoice { gateway: string; gatewayName: string; model: string; label: string }
@@ -1765,7 +1765,10 @@ export interface MobiusBridge {
     onStatus(listener: (status: SpaceStatus) => void): () => void;
   };
   /** The Design app: designs kept like notes, as JSON in `designs/<folder>/<design>.json`. Only the Tauri shell has it. */
-  designs?: NonNullable<MobiusBridge['notes']>;
+  designs?: NonNullable<MobiusBridge['notes']> & {
+    /** Name the design as it is now (`whenMs` left out) or a kept version, so it is kept for good; an empty name takes it off. */
+    nameVersion?(path: string, name: string, whenMs?: number): Promise<{ whenMs: number; name: string } | NotesFailure>;
+  };
   /** The Canvas app: boards kept like notes, as JSON in `boards/<folder>/<board>.json`. Only the Tauri shell has it. */
   boards?: NonNullable<MobiusBridge['notes']>;
   /** The Views app: dashboards kept like notes, as JSON in `views/<folder>/<view>.json`. Only the Tauri shell has it. */

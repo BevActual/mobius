@@ -447,3 +447,20 @@ export async function exportPdf(doc: DesignDoc, frames: readonly DesignFrame[], 
   });
   return keepBeside(designPath, `${fileName(name, 'Design')}.pdf`, await makePdf(pages, name));
 }
+
+/** A design's styles saved beside it as tokens for code: `<design> tokens.css` and `<design> tokens.json`. */
+export async function exportTokens(doc: DesignDoc, designPath: string, name: string): Promise<{ path: string } | { error: string }> {
+  const { tokensCss, tokensJson } = await import('./design-tokens');
+  const css = await keepBeside(designPath, `${fileName(name, 'Design')} tokens.css`, new TextEncoder().encode(tokensCss(doc)));
+  if ('error' in css) return css;
+  return keepBeside(designPath, `${fileName(name, 'Design')} tokens.json`, new TextEncoder().encode(tokensJson(doc)));
+}
+
+/** One layer exported alone as a PNG into Photo, at its own size times `scale`, on nothing (its frame is not drawn). */
+export function exportLayer(doc: DesignDoc, frame: DesignFrame, id: string, scale = 2, pictures: Pictures = new Map()): Promise<{ path: string } | { error: string }> {
+  const n = frame.children.find((c) => c.id === id);
+  if (!n) return Promise.resolve({ error: 'That layer is not there.' });
+  const alone: DesignFrame = { id: `${frame.id}-export`, name: n.name || 'Layer', x: 0, y: 0, w: Math.max(1, n.w), h: Math.max(1, n.h), fill: 'transparent', radius: 0, stroke: 'transparent', strokeWidth: 0, ...(frame.mode ? { mode: frame.mode } : {}), children: [{ ...n, x: 0, y: 0, group: undefined }] };
+  delete alone.children[0]!.group;
+  return exportFrame(doc, alone, scale, pictures);
+}

@@ -122,6 +122,52 @@
 .design-page .design-review .review-actions { flex-wrap: wrap; justify-content: center; margin-left: 0; }
 .design-tool-hint { position: absolute; z-index: 3; left: 50%; bottom: var(--sp-3); transform: translateX(-50%); padding: var(--sp-1) var(--sp-3); border-radius: var(--radius-control); background: var(--paper, var(--bg)); box-shadow: 0 0 0 var(--hairline-w) var(--line); font-size: var(--fs-sm); color: var(--muted); pointer-events: none; white-space: nowrap; }
 
+.design-code {
+  margin: 0;
+  padding: var(--sp-2);
+  max-height: calc(var(--control-h) * 8);
+  overflow: auto;
+  font-family: var(--font-mono);
+  font-size: var(--fs-sm);
+  color: var(--ink);
+  background: var(--field);
+  border-radius: var(--radius-control);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+/* Version history: over the canvas, its versions down the side and the chosen one's frames as pictures. */
+.design-history { position: absolute; inset: 0; z-index: 20; display: flex; flex-direction: column; background: var(--paper, var(--bg)); animation: note-sheet-in var(--dur-med) var(--ease); }
+.design-history-head { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); border-bottom: var(--hairline-w) solid var(--line); }
+.design-history-head h2 { margin: 0; font-size: var(--fs-md); font-weight: var(--fw-semibold); white-space: nowrap; }
+.design-history-head .btn { flex: none; white-space: nowrap; }
+.design-history-name { display: flex; gap: var(--sp-1); min-width: 0; }
+.design-history-name .field { width: calc(var(--control-h) * 8); min-width: 0; }
+.design-history .spacer { flex: 1; }
+.design-history-problem { margin: 0; padding: var(--sp-1) var(--sp-3); color: var(--danger, var(--ink)); font-size: var(--fs-sm); }
+.design-history-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(calc(var(--control-h) * 6), var(--sidebar-w)) 1fr; }
+.design-history-list { display: grid; align-content: start; gap: var(--sp-1); overflow: auto; padding: var(--sp-2); border-right: var(--hairline-w) solid var(--line); }
+.design-history-list h3 { margin: var(--sp-3) var(--sp-2) var(--sp-1); color: var(--muted); font-size: var(--fs-xs); font-weight: var(--fw-semibold); }
+.design-history-list [role="group"]:first-child h3 { margin-top: 0; }
+.design-history-row { display: grid; align-content: center; width: 100%; height: var(--row-reading); padding: 0 var(--sp-2); border: 0; border-radius: var(--radius-control); background: none; color: var(--ink); font: inherit; text-align: left; line-height: var(--lh-tight); }
+.design-history-row:hover, .design-history-row[aria-current="true"] { background: var(--sel); }
+.design-history-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+.design-history-row[data-named] .design-history-label { color: var(--ink); font-weight: var(--fw-semibold); }
+.design-history-time { color: var(--muted); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
+.design-history-rename { width: 100%; }
+.design-history-view { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.design-history-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); font-size: var(--fs-sm); }
+.design-history-counts { color: var(--muted); font-variant-numeric: tabular-nums; }
+.design-history-shots { flex: 1; min-height: 0; overflow: auto; display: flex; flex-wrap: wrap; align-content: flex-start; gap: var(--sp-6); padding: var(--sp-4) var(--sp-6); background: var(--field); }
+.design-history-shot { margin: 0; display: grid; gap: var(--sp-1); width: calc(var(--control-h) * 9); }
+.design-history-shot img { width: 100%; height: auto; border-radius: var(--radius-control); box-shadow: 0 0 0 var(--hairline-w) var(--line), var(--shadow-1, none); background: var(--paper, var(--bg)); }
+.design-history-shot figcaption { font-size: var(--fs-xs); color: var(--muted); }
+.design-history-empty { flex: 1; display: grid; place-content: center; gap: var(--sp-1); color: var(--muted); text-align: center; }
+.design-history-empty p { margin: 0; }
+.design-history-hint { max-width: 36ch; font-size: var(--fs-sm); }
+@media (prefers-reduced-motion: reduce) { .design-history { animation: none; } }
+
 /* Canvas: the person's design, its handles and guides. Its sizes follow the zoom, so they are its own. Selection is
    an ink line with a paper edge each side, so it reads on light and dark frames in every theme. */
 .design-view { position: relative; overflow: hidden; cursor: default; touch-action: none; outline: none; background-color: var(--paper, var(--bg)); background-image: radial-gradient(var(--line) 1px, transparent 1px); background-size: 20px 20px; }

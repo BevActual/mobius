@@ -17,13 +17,15 @@ import { ReviewActions, WhyThis } from './ReviewBar';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
 import { distances, gridBoxes, rulerStep, turnedResize, unturn, alignBoxes, around, boxFrom, boxesTouching, distributeBoxes, HANDLES, resizeBox, snapBox, zoomOnto, type AlignHow, type Guide, type Handle } from './design-view';
 import { placeSvg, readSvg } from './design-svg-import';
-import { EXPORT_ALBUM, exportFrame, exportPdf, exportSvg, loadPictures, measurer, wrapText } from './design-export';
+import { EXPORT_ALBUM, exportFrame, exportLayer, exportPdf, exportSvg, exportTokens, loadPictures, measurer, wrapText } from './design-export';
+import { frameReact, layerCss } from './design-react';
 import { fitText, pieces, rangeHas, shiftRuns, styleRange } from './design-text';
 import { BOOL_NAME, BOOL_OPS, boundsOf, fitPath, movePathPoint, outlined, pathPoints, placedSegs, pointSegs, segsD, shapeSegs, type BoolOp, type PathPoint } from './design-path';
 
 /** A path's points where they are in its frame, in px. */
 const placedPoints = (n: DesignNode): PathPoint[] => pathPoints(n).map((q) => q.map((v, i) => v + (i % 2 === 0 ? n.x : n.y)) as PathPoint);
 import { Present } from './design-present';
+import { DesignHistory } from './design-history';
 import './design.css';
 
 /** Another design shared as a library: where it is, its name, and what it holds. */
@@ -104,6 +106,25 @@ function RichTextFields({ node, doc, onText, onRuns }: { node: DesignNode; doc: 
 function setShadows(n: { shadow?: Shadow; shadows?: Shadow[] }, list: readonly Shadow[]): void {
   if (list[0]) n.shadow = list[0]; else delete n.shadow;
   if (list.length > 1) n.shadows = list.slice(1); else delete n.shadows;
+}
+
+/** A layer's CSS, as a developer would write it, to read or copy (Figma's Dev Mode inspect). */
+function InspectSection({ doc, frame, node, onNotice }: { doc: DesignDoc; frame: DesignFrame; node: DesignNode; onNotice: (text: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const css = open ? layerCss(doc, frame, node.id) : null;
+  return (
+    <Section title="Code">
+      {!open ? <button type="button" className="btn" onClick={() => setOpen(true)}>Show CSS</button> : css === null ? <p className="design-hint">This layer is drawn as part of its group.</p> : (
+        <>
+          <pre className="design-code" aria-label="CSS">{css}</pre>
+          <div className="design-row">
+            <button type="button" className="btn" onClick={() => void navigator.clipboard.writeText(css).then(() => onNotice(`Copied the CSS of ${node.name}`), () => onNotice('The CSS could not be copied.'))}>Copy CSS</button>
+            <button type="button" className="btn" onClick={() => setOpen(false)}>Hide</button>
+          </div>
+        </>
+      )}
+    </Section>
+  );
 }
 
 /** A layer that a click or a box on the canvas can pick: not hidden, not locked. */
@@ -199,6 +220,7 @@ type Drag =
   | { kind: 'pick'; frame: string | null; x0: number; y0: number; x1: number; y1: number; add: string[]; moved: boolean };
 
 const ICON = {
+  history: 'M10 3.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 1 0 0-13zM10 6.5V10l2.5 1.5',
   move: 'M5 3l10 6.5-4.5 1L13 16l-2 1-2.5-5.5L5 15z',
   frame: 'M6 3v14M14 3v14M3 6h14M3 14h14',
   rect: 'M4 5h12v10H4z',
@@ -314,6 +336,9 @@ export function DesignEditor({ designs, review, listPanels = [], onOpenInCode }:
   const [pen, setPen] = useState<{ frame: string; points: PathPoint[]; hover?: { x: number; y: number } } | null>(null);
   /** The frame Present started from, while it is open. */
   const [presenting, setPresenting] = useState<string | null>(null);
+  /** Version history, over the canvas, while it is open. */
+  const [versionsOpen, setVersionsOpen] = useState(false);
+  useEffect(() => setVersionsOpen(false), [designs.page?.path]);
   /** The path whose points are shown to be moved (double-click a path, or Enter). */
   const [pointsOf, setPointsOf] = useState<string | null>(null);
   const lastPress = useRef<{ id: string; t: number; x: number; y: number } | null>(null);
@@ -1066,6 +1091,22 @@ export function DesignEditor({ designs, review, listPanels = [], onOpenInCode }:
     setMenu({ x: e.clientX, y: e.clientY });
   };
   /** Draws the frame and saves it as a PNG in Photo's Design exports album. */
+  /** A layer alone as a PNG into Photo, at the export size. */
+  const exportLayerPng = async (frameId: string, id: string) => {
+    const f = doc.frames.find((x) => x.id === frameId);
+    if (!f) return;
+    setExported({ frame: id, text: 'Exporting…' });
+    const done = await loadPictures(pictures).then((loaded) => exportLayer(doc, f, id, exportScale, loaded)).catch((e: unknown) => ({ error: e instanceof Error ? e.message : 'The picture could not be saved.' }));
+    setExported('error' in done ? { frame: id, text: done.error, bad: true } : { frame: id, text: `Saved to Photo › ${EXPORT_ALBUM} as ${done.path.slice(EXPORT_ALBUM.length + 1)}` });
+  };
+  /** The design's styles saved beside it as CSS and JSON tokens. */
+  const saveTokens = async () => {
+    const path = designs.page?.path;
+    if (!path) return;
+    const name = (path.split('/').pop() ?? 'Design').replace(/\.json$/i, '');
+    const done = await exportTokens(doc, path, name).catch((e: unknown) => ({ error: e instanceof Error ? e.message : 'The tokens could not be saved.' }));
+    setNotice('error' in done ? done.error : `Saved beside the design as ${name} tokens.css and .json`);
+  };
   const exportPng = async (id: string) => {
     const f = doc.frames.find((x) => x.id === id);
     if (!f) return;
@@ -1097,7 +1138,6 @@ export function DesignEditor({ designs, review, listPanels = [], onOpenInCode }:
   const asReact = async (id: string, to: 'copy' | 'code') => {
     const f = doc.frames.find((x) => x.id === id);
     if (!f) return;
-    const { frameReact } = await import('./design-react');
     const made = frameReact(doc, f);
     if (to === 'copy') { await navigator.clipboard.writeText(made.text).then(() => setNotice(`Copied ${f.name} as React`), () => setNotice('The code could not be copied.')); return; }
     const wrong = onOpenInCode ? await onOpenInCode(made.file, made.text, (designs.page?.path.split('/').pop() ?? 'Design').replace(/\.json$/i, '')) : 'Code is not available.';
@@ -1322,6 +1362,7 @@ export function DesignEditor({ designs, review, listPanels = [], onOpenInCode }:
               </ul>
               {!(doc.modes && doc.modes.length > 1) && doc.styles.length > 0 && <button type="button" className="btn" title="Give each colour style a second colour, and frames a mode to show them in" onClick={() => change((d) => { addMode(d); })}>Add dark mode</button>}
               {doc.modes && doc.modes.length > 1 && <button type="button" className="btn" onClick={() => change((d) => { addMode(d); })}>Add mode</button>}
+              {(doc.styles.length > 0 || (doc.textStyles?.length ?? 0) > 0) && <button type="button" className="btn" title="Save the colour and text styles beside the design as CSS custom properties and design tokens (JSON), for code" onClick={() => void saveTokens()}>Export tokens</button>}
               <button type="button" className="side-new-row design-add-style" onClick={() => change((d) => { let n = d.styles.length + 1; while (d.styles.some((s) => s.name === `Colour ${n}`)) n++; d.styles.push({ name: `Colour ${n}`, color: '#5856d6' }); })}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" /></svg>Add style</button>
             </>
           )}
@@ -1473,6 +1514,16 @@ export function DesignEditor({ designs, review, listPanels = [], onOpenInCode }:
               <EffectsSection item={at.node} doc={doc} onShadows={(list) => setNode((n) => setShadows(n, list))} onBlur={(b) => setNode((n) => { if (b > 0) n.blur = b; else delete n.blur; })}
                 onBlend={(b) => setNode((n) => { if (b) n.blend = b; else delete n.blend; })}
                 onBackdrop={at.node.type === 'rect' || at.node.type === 'ellipse' || at.node.type === 'path' ? (px) => setNode((n) => { if (px > 0) n.backdrop = px; else delete n.backdrop; }) : undefined} />
+              <InspectSection doc={doc} frame={at.frame} node={at.node} onNotice={setNotice} />
+              <Section title="Export">
+                <div className="design-export">
+                  <div className="design-segment" role="radiogroup" aria-label="Export size">
+                    {[1, 2, 3].map((x) => <button key={x} type="button" role="radio" aria-checked={exportScale === x} onClick={() => setExportScale(x)}>{x}×</button>)}
+                  </div>
+                  <button type="button" className="btn" onClick={() => void exportLayerPng(at.frame.id, at.node!.id)}>Export PNG</button>
+                </div>
+                {exported?.frame === at.node.id && <p className="design-hint" role="status" data-bad={exported.bad || undefined}>{exported.text}</p>}
+              </Section>
               {at.node.type !== 'text' && at.node.type !== 'instance' && <BorderSection item={at.node} doc={doc} onChange={(stroke, width) => setNode((n) => { n.stroke = stroke; n.strokeWidth = width; })}
                 line={at.node.type === 'line' ? { ends: at.node.ends ?? 'none', dash: at.node.dash === true, onEnds: (ends) => setNode((n) => { if (ends === 'none') delete n.ends; else n.ends = ends; }), onDash: (dash) => setNode((n) => { if (dash) n.dash = true; else delete n.dash; }) } : undefined} />}
               {placedBy(at.frame, { node: at.node }) && <StretchSection stretch={at.node.stretch} onChange={(st) => setNode((n) => { if (st) n.stretch = st; else delete n.stretch; })}
@@ -1624,6 +1675,7 @@ export function DesignEditor({ designs, review, listPanels = [], onOpenInCode }:
           </span>
           <span className="design-tools-group">
             <button type="button" className="strip-btn" aria-label="Present" title="Present (Ctrl+Alt+Enter): play the design, its links clickable" disabled={!presentStart()} onClick={present}><Icon d={ICON.play} /></button>
+            {window.mobius.designs?.versions && <button type="button" className="strip-btn" aria-label="Version history" aria-pressed={versionsOpen} title="Version history: name this version, look back at earlier ones and restore one" onClick={() => setVersionsOpen((o) => !o)}><Icon d={ICON.history} /></button>}
           </span>
         </div>
       </ToolbarControls>
@@ -1779,6 +1831,11 @@ export function DesignEditor({ designs, review, listPanels = [], onOpenInCode }:
         </div>
       </div>
       </PanelLayout>
+      {versionsOpen && designs.page && (
+        <DesignHistory path={designs.page.path} doc={doc} pictures={pictures} flush={designs.flush}
+          onRestore={(content) => { history.record(designs.text, content); designs.edit(content); setSelected([]); setVersionsOpen(false); setNotice('Restored that version. Undo puts the design back as it was.'); }}
+          onClose={() => setVersionsOpen(false)} />
+      )}
       {presenting && <Present doc={doc} start={presenting} order={shownFrames.filter((f) => !f.component).map((f) => f.id)} pictures={pictures} onClose={() => setPresenting(null)} />}
       {menu && createPortal(<ContextMenu x={menu.x} y={menu.y} label={one && at ? (at.node?.name ?? at.frame.name) : selected.length ? `${selected.length} selected` : 'Canvas'} items={menuItems()} onClose={() => setMenu(null)} />, document.body)}
     </section>

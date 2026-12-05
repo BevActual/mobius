@@ -812,6 +812,8 @@ export function createTauriBridge(): MobiusBridge {
       search: (query) => call('designs', 'search', [query], () => []),
       attach: (path, name, base64) => call('designs', 'attach', [path, name, base64], () => ({ ok: false as const, message: 'Design is not available.' })),
       asset: (path, reference) => call('designs', 'asset', [path, reference], () => ({ ok: false as const, message: 'Design is not available.' })),
+      versions: (path) => call('designs', 'versions', [path], () => []),
+      nameVersion: (path, name, whenMs) => call('designs', 'nameVersion', whenMs === undefined ? [path, name] : [path, name, whenMs], () => ({ ok: false as const, message: 'Design is not available.' })),
       onChanged: (listener) => on<NotesChange>('mobius:designs-changed', listener),
     },
     boards: {

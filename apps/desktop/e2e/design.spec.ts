@@ -913,6 +913,54 @@ test('a card gets a drop shadow and an inner one, a blend, and frosted glass ove
   await expect.poll(() => (saved().frames[0]!.children[1] as { shadow?: { inner?: boolean }; shadows?: unknown }).shadow?.inner).toBe(true);
 });
 
+test('a layer shows its CSS and exports alone as a PNG; the styles export as CSS and JSON tokens', async () => {
+  await start();
+  const tree = shell().getByRole('tree', { name: 'Frames and layers' });
+  await tree.getByRole('button', { name: 'Card', exact: true }).click();
+  await inspector().getByRole('button', { name: 'Show CSS' }).click();
+  await expect(inspector().getByLabel('CSS', { exact: true })).toContainText('width: 345px;');
+  await expect(inspector().getByLabel('CSS', { exact: true })).toContainText('border-radius: 20px;');
+  // The card alone, at 2×.
+  await inspector().getByRole('radio', { name: '2×' }).click();
+  await inspector().getByRole('button', { name: 'Export PNG' }).click();
+  await expect(inspector().getByRole('status')).toContainText('Saved to Photo › Design exports as Card @2x.png');
+  const bytes = fs.readFileSync(path.join(userData, 'workspace', 'photos', 'Design exports', 'Card @2x.png'));
+  expect([bytes.readUInt32BE(16), bytes.readUInt32BE(20)]).toEqual([690, 360]);
+  // With nothing picked, the styles go beside the design as tokens.
+  await canvas().focus();
+  await shell().keyboard.press('Escape');
+  await inspector().getByRole('button', { name: 'Export tokens' }).click();
+  const files = path.join(userData, 'workspace', 'designs', 'Trip app', 'Home files');
+  await expect.poll(() => fs.existsSync(path.join(files, 'Home tokens.json'))).toBe(true);
+  expect(fs.readFileSync(path.join(files, 'Home tokens.css'), 'utf8')).toContain('--ink: #1d1d1f;');
+});
+
+test('a version is named, a layer deleted after it, and the named version restored brings the layer back', async () => {
+  await start();
+  const tree = shell().getByRole('tree', { name: 'Frames and layers' });
+  await shell().getByRole('button', { name: 'Version history' }).click();
+  const history = shell().getByRole('dialog', { name: 'Version history' });
+  await history.getByRole('textbox', { name: 'Version name' }).fill('Before the trim');
+  await history.getByRole('button', { name: 'Save version' }).click();
+  await expect(history.getByRole('navigation', { name: 'Versions' })).toContainText('Before the trim');
+  await history.getByRole('button', { name: 'Done' }).click();
+  await tree.getByRole('button', { name: 'Card', exact: true }).click();
+  await canvas().focus();
+  await shell().keyboard.press('Delete');
+  await expect(tree.getByRole('button', { name: 'Card', exact: true })).toHaveCount(0);
+  await shell().getByRole('button', { name: 'Version history' }).click();
+  await history.getByRole('button', { name: /Before the trim/ }).click();
+  await expect(history).toContainText('1 layer comes back');
+  await expect(history.getByRole('img', { name: 'Home' })).toBeVisible();
+  await history.getByRole('button', { name: 'Restore this version' }).click();
+  await expect(history).toHaveCount(0);
+  await expect(tree.getByRole('button', { name: 'Card', exact: true })).toHaveCount(1);
+  // Undo puts the design back as it was before the restore.
+  await canvas().focus();
+  await shell().keyboard.press('Control+z');
+  await expect(tree.getByRole('button', { name: 'Card', exact: true })).toHaveCount(0);
+});
+
 test('with no designs at all, the empty page starts one itself: New design is right there', async () => {
   fs.rmSync(path.join(userData, 'workspace', 'designs'), { recursive: true, force: true });
   model = await startModel([]);

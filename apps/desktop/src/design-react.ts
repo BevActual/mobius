@@ -27,7 +27,7 @@ type Style = Record<string, string | number>;
 const styleJsx = (s: Style): string => `{{ ${Object.entries(s).map(([k, v]) => `${/^[a-zA-Z]\w*$/.test(k) ? k : `'${k}'`}: ${typeof v === 'number' ? r2(v) : `'${v.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`}`).join(', ')} }}`;
 const attr = (v: string) => JSON.stringify(v);
 
-export function frameReact(source: DesignDoc, frame: DesignFrame): { name: string; file: string; text: string } {
+export function frameReact(source: DesignDoc, frame: DesignFrame, onStyle?: (id: string, style: Readonly<Record<string, string | number>>) => void): { name: string; file: string; text: string } {
   const doc = inMode(source, frame.mode);
   const styles = new Map<string, string>();
   /** A colour as CSS: a style's custom property (with its colour, so it shows without the theme), or the colour. */
@@ -78,8 +78,9 @@ export function frameReact(source: DesignDoc, frame: DesignFrame): { name: strin
   };
 
   /** An inline SVG at a box, drawing paths given in the frame's coordinates. */
-  const svgAt = (b: { x: number; y: number; w: number; h: number }, inner: string, s: Style, flow: boolean, pad = 0): string => {
+  const svgAt = (b: { x: number; y: number; w: number; h: number; id?: string }, inner: string, s: Style, flow: boolean, pad = 0): string => {
     const at = { x: b.x - pad, y: b.y - pad, w: b.w + pad * 2, h: b.h + pad * 2 };
+    if (b.id) onStyle?.(b.id, { ...box(at, flow), ...s });
     return `<svg width={${r2(at.w)}} height={${r2(at.h)}} viewBox=${attr(`${r2(at.x)} ${r2(at.y)} ${r2(at.w)} ${r2(at.h)}`)} style=${styleJsx({ ...box(at, flow), overflow: 'visible', ...s })}>${inner}</svg>`;
   };
   const paintAttrs = (fill: string, stroke: string, width: number) => {
@@ -118,6 +119,7 @@ export function frameReact(source: DesignDoc, frame: DesignFrame): { name: strin
         ...effects(n), ...clip(f, n),
       };
       delete s.height;
+      onStyle?.(n.id, s);
       const words = n.runs?.length
         ? pieces(n.text, n.runs).map((p) => {
             const look: Style = { ...(p.weight ? { fontWeight: p.weight } : {}), ...(p.italic ? { fontStyle: 'italic' } : {}), ...(p.color ? { color: colour(p.color) } : {}), ...(p.decoration ? { textDecoration: p.decoration === 'strike' ? 'line-through' : 'underline' } : {}) };
@@ -136,7 +138,9 @@ export function frameReact(source: DesignDoc, frame: DesignFrame): { name: strin
     }
     if (n.type === 'image') {
       const file = decodeURIComponent((n.src ?? '').split('/').pop() ?? '');
-      return `${pad}<img src=${attr(file)} alt=${attr(n.name)} style=${styleJsx({ ...box(n, flow), objectFit: n.fit === 'contain' ? 'contain' : n.fit === 'stretch' ? 'fill' : 'cover', ...(n.radius ? { borderRadius: n.radius } : {}), ...border(n), ...effects(n), ...clip(f, n) })} />`;
+      const look: Style = { ...box(n, flow), objectFit: n.fit === 'contain' ? 'contain' : n.fit === 'stretch' ? 'fill' : 'cover', ...(n.radius ? { borderRadius: n.radius } : {}), ...border(n), ...effects(n), ...clip(f, n) };
+      onStyle?.(n.id, look);
+      return `${pad}<img src=${attr(file)} alt=${attr(n.name)} style=${styleJsx(look)} />`;
     }
     if (n.type === 'instance') {
       const comp = componentOf(doc, n);
@@ -155,6 +159,7 @@ export function frameReact(source: DesignDoc, frame: DesignFrame): { name: strin
       return `${pad}<div${label} style=${styleJsx(place)}>\n${frameBody(comp, depth + 1, (c) => withOverride(c, n), `${pad}  `)}\n${pad}</div>`;
     }
     const shape: Style = { ...box(n, flow), ...fills(n), ...(n.type === 'ellipse' ? { borderRadius: '50%' } : n.radius ? { borderRadius: n.radius } : {}), ...border(n), ...effects(n), ...clip(f, n) };
+    onStyle?.(n.id, shape);
     return `${pad}<div${label} style=${styleJsx(shape)} />`;
   };
 
@@ -196,4 +201,20 @@ export function frameReact(source: DesignDoc, frame: DesignFrame): { name: strin
     '',
   ];
   return { name: main, file: `${main}.tsx`, text: parts.join('\n') };
+}
+
+/** Numbers CSS takes without a unit. */
+const UNITLESS = new Set(['opacity', 'fontWeight', 'lineHeight', 'flexShrink', 'zIndex']);
+
+/**
+ * A layer's CSS as a developer reads it in an inspect panel: what the React code gives it, one property a line, with
+ * the colour styles it uses noted at the top. Null for a layer drawn only inside another (a boolean group's).
+ */
+export function layerCss(doc: DesignDoc, frame: DesignFrame, id: string): string | null {
+  let found: Readonly<Record<string, string | number>> | null = null;
+  const made = frameReact(doc, frame, (at, style) => { if (at === id) found = style; });
+  if (!found) return null;
+  const lines = Object.entries(found as Record<string, string | number>).map(([k, v]) => `${k.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}: ${typeof v === 'number' && !UNITLESS.has(k) ? `${r2(v)}px` : v};`);
+  const used = [...made.text.matchAll(/'(--[a-z0-9-]+)': '([^']+)'/g)].filter(([, name]) => lines.some((l) => l.includes(`var(${name})`)));
+  return [...used.map(([, name, value]) => `/* ${name}: ${value} */`), ...lines].join('\n');
 }

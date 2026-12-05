@@ -30,12 +30,37 @@ const HOME: DesignDoc = {
 const TEXT: Record<string, string> = { 'Trip app/Home.json': writeDesign(HOME) };
 const MODIFIED: Record<string, number> = { 'Trip app/Home.json': now - 3_600_000 };
 const FILES: Record<string, string> = {};
+/** Versions kept as the preview is used: what a design held before a save (one every few minutes), and named ones. */
+const VERSIONS: Record<string, { whenMs: number; content: string; source: 'kept'; name?: string }[]> = {};
 const title = (path: string) => path.slice(path.indexOf('/') + 1, -5);
 
 export const PREVIEW_DESIGNS: Record<string, (...args: never[]) => unknown> = {
   'designs.list': () => [{ name: 'Trip app', pages: Object.keys(TEXT).map((path) => ({ path, title: title(path), modified: MODIFIED[path] ?? now })) }],
   'designs.read': ((path: string) => (path in TEXT ? { path, content: TEXT[path], modified: MODIFIED[path] ?? now } : { ok: false, message: 'that design is not there' })) as never,
-  'designs.save': ((path: string, content: string) => { TEXT[path] = content; MODIFIED[path] = Date.now(); return { path, modified: MODIFIED[path] }; }) as never,
+  'designs.save': ((path: string, content: string) => {
+    const before = TEXT[path], kept = (VERSIONS[path] ??= []), last = kept.filter((v) => !v.name).at(-1);
+    if (before !== undefined && before !== content && (!last || Date.now() - last.whenMs > 5 * 60_000)) kept.push({ whenMs: MODIFIED[path] ?? now, content: before, source: 'kept' });
+    TEXT[path] = content; MODIFIED[path] = Date.now();
+    return { path, modified: MODIFIED[path] };
+  }) as never,
+  'designs.versions': ((path: string) => {
+    const list = [...(VERSIONS[path] ?? [])].sort((a, b) => b.whenMs - a.whenMs);
+    return list.filter((v) => v.name || v.content !== TEXT[path]).map((v) => ({ ...v }));
+  }) as never,
+  'designs.nameVersion': ((path: string, name: string, whenMs?: number) => {
+    const kept = (VERSIONS[path] ??= []);
+    name = name.trim().slice(0, 120);
+    if (whenMs === undefined) {
+      if (!name) return { ok: false, message: 'a name is needed' };
+      const at = Math.max(Date.now(), (kept.at(-1)?.whenMs ?? 0) + 1);
+      kept.push({ whenMs: at, content: TEXT[path] ?? '', source: 'kept', name });
+      return { whenMs: at, name };
+    }
+    const v = kept.find((x) => x.whenMs === whenMs);
+    if (!v) return { ok: false, message: 'that version is not there' };
+    if (name) v.name = name; else delete v.name;
+    return { whenMs, name };
+  }) as never,
   'designs.createPage': ((folder: string, name?: string) => {
     const path = `${folder}/${(name ?? '').trim() || 'Untitled design'}.json`;
     TEXT[path] = writeDesign({ version: 1, styles: [], frames: [{ id: 'f1', name: 'Frame 1', x: 0, y: 0, w: 393, h: 852, fill: '#ffffff', radius: 0, stroke: 'transparent', strokeWidth: 0, children: [] }] });
