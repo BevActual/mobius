@@ -16,6 +16,7 @@ import { useUndo } from './useUndo';
 import { ReviewActions, WhyThis } from './ReviewBar';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
 import { distances, gridBoxes, rulerStep, turnedResize, unturn, alignBoxes, around, boxFrom, boxesTouching, distributeBoxes, HANDLES, resizeBox, snapBox, zoomOnto, type AlignHow, type Guide, type Handle } from './design-view';
+import { placeSvg, readSvg } from './design-svg-import';
 import { EXPORT_ALBUM, exportFrame, exportPdf, exportSvg, loadPictures, measurer } from './design-export';
 import { BOOL_NAME, BOOL_OPS, boundsOf, fitPath, movePathPoint, outlined, pathPoints, placedSegs, pointSegs, segsD, shapeSegs, type BoolOp, type PathPoint } from './design-path';
 
@@ -543,7 +544,15 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
     if (!attach) { setNotice('Adding pictures needs the Mobius app.'); return; }
     const frame = (at ? frameAt(doc, at.x, at.y) : null) ?? findNode(doc, one)?.frame ?? shownFrames.find((f) => !f.component) ?? shownFrames[0];
     if (!frame) { setNotice('Make a frame first, then add the picture to it.'); return; }
-    const pics = files.filter((f) => IMAGE_TYPES.test(f.type));
+    // SVG comes in as layers you can change; one that has no shapes Design can read is placed as a picture.
+    const vectors: string[] = [];
+    const pics: File[] = [];
+    for (const file of files.filter((f) => IMAGE_TYPES.test(f.type))) {
+      const text = file.type === 'image/svg+xml' ? await file.text().catch(() => '') : '';
+      const ids = text ? placeSvgText(text, at, file.name.replace(/\.svg$/i, '')) : null;
+      if (ids) vectors.push(...ids); else pics.push(file);
+    }
+    if (pics.length === 0 && vectors.length) { setSelected(vectors); setTool('move'); return; }
     if (pics.length === 0) { setNotice('That is not a picture Design can show (PNG, JPEG, GIF, WebP or SVG).'); return; }
     const placed: { src: string; name: string; w: number; h: number; dataUrl: string }[] = [];
     for (const file of pics.slice(0, 20)) {
@@ -568,10 +577,24 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
         ids.push(id);
       });
     });
-    setSelected(ids);
+    setSelected([...vectors, ...ids]);
     setTool('move');
   };
+  /** SVG text (pasted, or from a file) placed as layers in the frame under `at` or the picked one. Returns their ids. */
+  const placeSvgText = (text: string, at?: { x: number; y: number }, name?: string): string[] | null => {
+    if (!doc) return null;
+    const frame = (at ? frameAt(doc, at.x, at.y) : null) ?? findNode(doc, one)?.frame ?? shownFrames.find((f) => !f.component) ?? shownFrames[0];
+    if (!frame || !readSvg(text)) return null;
+    let ids: string[] | null = null;
+    change((d) => {
+      const f = d.frames.find((x) => x.id === frame.id);
+      if (f) ids = placeSvg(d, f, text, at ? { x: at.x - f.x, y: at.y - f.y } : undefined, name || 'Vector');
+    });
+    return ids;
+  };
   const placeRef = useRef(placePictures);
+  const svgRef = useRef(placeSvgText);
+  svgRef.current = placeSvgText;
   placeRef.current = placePictures;
   // A picture pasted from another app. Layers copied here are pasted by Ctrl+V itself, until the window is left.
   useEffect(() => {
@@ -580,7 +603,15 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
       if (!t?.closest('.design-page') && t !== document.body) return;
       const files = [...(e.clipboardData?.files ?? [])].filter((f) => f.type.startsWith('image/'));
-      if (files.length === 0) return;
+      if (files.length === 0) {
+        // SVG copied as text (from a code editor, or an icon site's Copy SVG) comes in as layers.
+        const text = e.clipboardData?.getData('text/plain') ?? '';
+        if (!/<svg[\s>]/i.test(text)) return;
+        e.preventDefault();
+        const ids = svgRef.current(text);
+        if (ids) { setSelected(ids); setTool('move'); } else setNotice('That SVG has no shapes Design can read, or there is no frame to put it in.');
+        return;
+      }
       e.preventDefault();
       void placeRef.current(files);
     };

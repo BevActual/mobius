@@ -39,6 +39,10 @@ Frames on a canvas, as in Sketch and Figma.
 - **Images**: paste a picture, drop one on a frame, or use the toolbar's **Image** button (Ctrl+Shift+K). It fills its
   box and is cropped to it, and takes a corner radius like a rectangle. Pictures are kept beside the design, in
   `<design> files/`.
+- **SVG** comes in as layers you can change: paste SVG text (an icon site's Copy SVG), or drop or pick an `.svg` file.
+  Each shape becomes a path with its fill and border, a shape with holes becomes an Exclude group so the holes stay,
+  and the whole picture one group named after its title or file. Gradients, text and filters are left out; an SVG
+  with no shapes Design can read is placed as a picture instead.
 - The **Inspector** is a panel on the right, beside Mobius. Hide or show it from the View menu or with Ctrl+Alt+I.
 - Pick with a click, Shift-click or a box. Move with smart guides, size from any edge, line layers up from the
   inspector, copy and duplicate. Double-click a text layer to type on the canvas.
