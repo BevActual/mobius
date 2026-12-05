@@ -637,7 +637,12 @@ pub struct Clip {
     pub unlinked: std::collections::BTreeMap<String, Span>,
     /// The groove in the Groove Pool it plays with (14: the Clip Groove chooser); none plays it as written.
     #[serde(default)]
-    pub groove: Option<String>,
+    pub groove: Option<String>,    /// An audio clip's fade in and fade out, in beats from its start and to its end (Live 12, 22 "Audio Clip Fades");
+    /// where two clips meet, they crossfade over the longer of the two (see the renderer).
+    #[serde(default, rename = "fadeIn")]
+    pub fade_in: f64,
+    #[serde(default, rename = "fadeOut")]
+    pub fade_out: f64,
 }
 
 /// An audio clip's sound (Live 12 manual, chapter 9): a WAV file in the song's folder, from `offset` seconds in, at

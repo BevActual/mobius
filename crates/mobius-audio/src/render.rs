@@ -537,27 +537,93 @@ struct AudioClip {
     stretch: Stretch,
     /// Whether it fades in and out (a clip does; a frozen track's file, which starts and ends with the song, does not).
     fades: bool,
+    /// Its fade in and fade out, in beats (0 for none), each a raised-cosine curve. Where it meets the clip before it,
+    /// its fade in is the crossfade, centred on where they meet: it starts `head` beats early, while the clip before
+    /// plays `tail` beats on past its end, fading out. Two halves of one sound cut apart play on as one.
+    fade_in: f64,
+    fade_out: f64,
+    head: f64,
+    tail: f64,
     /// Its transposition envelope (27.2.2), in semitones added to its own.
     transpose: Env,
 }
 
 impl AudioClip {
-    /// The clip's own beat at a song beat while it plays, and its declick fade: up to 4 ms in from its start and
-    /// out to its end, as Live's Clip Fade (Live 12 manual, 9.1 "Clip Fade"), at `spb` seconds a beat.
+    /// The clip's own beat at a song beat while it plays, and its gain: a declick of up to 4 ms in from where it
+    /// starts sounding and out to where it stops, as Live's Clip Fade (Live 12 manual, 9.1 "Clip Fade"), at `spb`
+    /// seconds a beat, times its own fades.
     fn own_beat(&self, beat: f64, spb: f64) -> Option<(f64, f32)> {
         let elapsed = beat - self.start;
-        if elapsed < 0.0 || elapsed >= self.length {
+        if elapsed < -self.head || elapsed >= self.length + self.tail {
             return None;
         }
         let own = self.offset + elapsed;
-        let fade = if self.fades { ((elapsed.min(self.length - elapsed) * spb) / AudioClip::FADE).min(1.0) as f32 } else { 1.0 };
+        let (into, left) = (elapsed + self.head, self.length + self.tail - elapsed);
+        // No declick where it crossfades with a clip it meets: the crossfade is its fade there.
+        let declick = |t: f64, joined: bool| {
+            if joined {
+                1.0
+            } else {
+                (t * spb) / AudioClip::FADE
+            }
+        };
+        let mut fade = if self.fades {
+            declick(into, self.head > 0.0)
+                .min(declick(left, self.tail > 0.0))
+                .min(1.0)
+        } else {
+            1.0
+        };
+        // Raised cosine: a fade in and the fade out it crosses add up to one all the way.
+        let curve = |t: f64| {
+            (std::f64::consts::FRAC_PI_2 * t.clamp(0.0, 1.0))
+                .sin()
+                .powi(2)
+        };
+        if self.fade_in > 0.0 {
+            fade *= curve(into / self.fade_in);
+        }
+        if self.fade_out > 0.0 {
+            fade *= curve(left / self.fade_out);
+        }
         Some((
             match self.cycle {
                 Some((from, to)) if own >= to => from + (own - to).rem_euclid(to - from),
                 _ => own,
             },
-            fade,
+            fade as f32,
         ))
+    }
+
+    /// How long two clips that meet crossfade when neither has a fade of its own there, in seconds.
+    const CROSSFADE: f64 = 0.01;
+
+    /// Joins clips (in time order) that meet: each pair crossfades over the longer of the first's fade out and the
+    /// second's fade in, or [`AudioClip::CROSSFADE`] when neither has one, at most the shorter clip, half before where
+    /// they meet and half after.
+    fn crossfade(clips: &mut [AudioClip], spb: f64) {
+        for i in 1..clips.len() {
+            let (a, b) = clips.split_at_mut(i);
+            let (before, after) = (&mut a[i - 1], &mut b[0]);
+            if !before.fades
+                || !after.fades
+                || ((before.start + before.length) - after.start).abs() > 1e-6
+            {
+                continue;
+            }
+            let own = before.fade_out.max(after.fade_in);
+            let x = (if own > 0.0 {
+                own
+            } else {
+                AudioClip::CROSSFADE / spb
+            })
+            .min(before.length)
+            .min(after.length);
+            before.fade_out = x;
+            before.tail = x / 2.0;
+            after.fade_in = x;
+            after.head = x / 2.0;
+        }
     }
 
     const FADE: f64 = 0.004;
@@ -1433,6 +1499,10 @@ impl Renderer {
                     placed: frozen_sound(sound, song.tempo),
                     stretch: Stretch::default(),
                     fades: false,
+                    fade_in: 0.0,
+                    fade_out: 0.0,
+                    head: 0.0,
+                    tail: 0.0,
                     transpose: Env::default(),
                 });
                 let is_frozen = frozen.is_some() || how.session && frozen_slots(t).is_some();
@@ -1445,7 +1515,7 @@ impl Renderer {
                 let pan_auto = arranged("pan");
                 // Notes that started before the play position are not caught up: they begin where they begin.
                 let next = notes.iter().position(|n| clock.sample_of_beat(n.start) >= start).unwrap_or(notes.len());
-                let audio: Vec<AudioClip> = if let Some(frozen) = frozen { vec![frozen] } else if how.session { Vec::new() } else {
+                let mut audio: Vec<AudioClip> = if let Some(frozen) = frozen { vec![frozen] } else if how.session { Vec::new() } else {
                     t.clips
                         .iter()
                         .filter(|c| !c.muted && c.length > 0.0)
@@ -1459,11 +1529,17 @@ impl Renderer {
                                 stretch: Stretch::for_clip(&placed, f64::from(sample_rate)),
                                 placed,
                                 fades: true,
+                                fade_in: c.fade_in.max(0.0).min(c.length),
+                                fade_out: c.fade_out.max(0.0).min(c.length),
+                                head: 0.0,
+                                tail: 0.0,
                                 transpose: Env::of(&c.envelopes, &c.unlinked, "transpose"),
                             })
                         })
                         .collect()
                 };
+                audio.sort_by(|a, b| a.start.total_cmp(&b.start));
+                AudioClip::crossfade(&mut audio, 60.0 / song.tempo.max(1.0));
                 // A sampler track's sound and its drum pads' own sounds, from the files the song has read.
                 let samplers = if is_frozen { Samplers::default() } else { Samplers::of(t, &song.sounds) };
                 // A wavetable track's tables are made here, before any note, not on the audio thread.
@@ -3494,6 +3570,43 @@ mod tests {
         assert!((left[24_096] - 0.25).abs() < 1e-3);
         assert!((left[72_000 - 96] - 0.25).abs() < 1e-2);
         assert_eq!(left[72_000], 0.0);
+    }
+
+    #[test]
+    fn two_clips_that_meet_crossfade_with_no_dip() {
+        // One second of 0.5 cut in two at beat 1 (as comping or a split leaves it): played across the cut, it holds
+        // 0.5 the whole way, where a declick at each side would dip to silence.
+        let song = audio_song(
+            r#"{"start":0,"length":1,"audio":{"file":"take.wav","gainDb":0}},{"start":1,"length":1,"audio":{"file":"take.wav","gainDb":0,"offset":0.5}}"#,
+            "",
+        );
+        let (left, _) = render_song(&song, 48_000);
+        for at in (24_000 - 300..24_000 + 300).step_by(10) {
+            assert!((left[at] - 0.5).abs() < 1e-3, "{at}: {}", left[at]);
+        }
+        // The outer edges still declick.
+        assert!((left[96] - 0.25).abs() < 1e-3);
+    }
+
+    #[test]
+    fn a_clip_fades_in_and_out_over_its_fades() {
+        // A fade in of half a beat (a quarter second) and a fade out of a beat, on a clip of two beats from beat 1.
+        let song = audio_song(
+            r#"{"start":1,"length":2,"fadeIn":0.5,"fadeOut":1,"audio":{"file":"take.wav","gainDb":0}}"#,
+            "",
+        );
+        let (left, _) = render_song(&song, 48_000);
+        // Halfway through the fade in it is at half (a raised cosine), and full from its end to the fade out's start.
+        assert!(
+            (left[24_000 + 6_000] - 0.25).abs() < 2e-3,
+            "{}",
+            left[30_000]
+        );
+        assert!((left[24_000 + 12_000] - 0.5).abs() < 1e-3);
+        assert!((left[48_000] - 0.5).abs() < 1e-3);
+        // Halfway through the fade out, half again; silent at the end.
+        assert!((left[60_000] - 0.25).abs() < 2e-3, "{}", left[60_000]);
+        assert!(left[71_990].abs() < 1e-3);
     }
 
     #[test]
