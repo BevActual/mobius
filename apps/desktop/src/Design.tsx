@@ -9,7 +9,7 @@ import { KEPT_EVENT, keepTurn, keptTurns, turnId } from './ReviewStrip';
 import { readBefore } from './readBefore';
 import { bringAllStyles, bringIn, outOfDate, shared, takeUpdates } from './design-library';
 import { addMode, colourIn, inMode, isMask, masksOf, removeMode, renameMode, FITS, type Fit, type LayoutGrid, type Paint, type Transition } from './design-format';
-import { addVariant, pickVariant, pinned, swapVariant, variantProps, variantsOf, type Pin, type PinX, type PinY, addPage, deletePage, moveToPage, pageOf, pagesOf, changedIds, componentOf, contrast, copyOf, detach, fontStack, gradientCss, gradientLine, type Gradient, type Shadow, FONTS, freshId, setType, typeOf, type TextStyle, groupLayers, groupChain, layoutFrame, membersOf, orderByPlace, placedBy, stackLayers, tidyGroups, ungroup, withGroup, type DesignGroup, type Stretch, lineEnds, lineFrom, makeComponent, moveLayer, nextFramePlace, withOverride, parseDesign, resolveColor, writeDesign, type Align, type DesignDoc, type DesignFrame, type DesignNode, type Layout, type LineEnds, type NodeType } from './design-format';
+import { bindProp, freshPropName, propsOf, renameProp, type PropKind, addVariant, pickVariant, pinned, swapVariant, variantProps, variantsOf, type Pin, type PinX, type PinY, addPage, deletePage, moveToPage, pageOf, pagesOf, changedIds, componentOf, contrast, copyOf, detach, fontStack, gradientCss, gradientLine, type Gradient, type Shadow, FONTS, freshId, setType, typeOf, type TextStyle, groupLayers, groupChain, layoutFrame, membersOf, orderByPlace, placedBy, stackLayers, tidyGroups, ungroup, withGroup, type DesignGroup, type Stretch, lineEnds, lineFrom, makeComponent, moveLayer, nextFramePlace, withOverride, parseDesign, resolveColor, writeDesign, type Align, type DesignDoc, type DesignFrame, type DesignNode, type Layout, type LineEnds, type NodeType } from './design-format';
 import type { NotesState } from './useNotes';
 import { onCommand } from './commands';
 import { useUndo } from './useUndo';
@@ -1348,7 +1348,8 @@ export function DesignEditor({ designs, review, listPanels = [], onOpenInCode }:
                   <Field label="Rotation" value={at.node.rotate ?? 0} onChange={(v) => setNode((n) => { const r = Math.round(((((v % 360) + 540) % 360) - 180) * 100) / 100; if (r) n.rotate = r; else delete n.rotate; })} />
                 </div>
               </Section>
-              {at.node.type === 'instance' && <CopySection copy={at.node} main={componentOf(doc, at.node)} doc={doc} onVariant={(prop, value) => setNode((n) => { const from = componentOf(doc, n); if (!from) return; const to = pickVariant(variantsOf(doc, from), from, prop, value); if (to && to.id !== from.id) swapVariant(n, from, to); })} onOverride={(id, o) => setNode((n) => { const next = { ...(n.overrides ?? {}) }; if (o) next[id] = { ...next[id], ...o }; else delete next[id]; n.overrides = next; })} onReset={() => setNode((n) => { n.overrides = {}; })} onGo={() => goToComponent(at.node!.id)} onDetach={() => detachCopy(at.node!.id)} />}
+              {at.frame.component && <PropSection node={at.node} main={at.frame} onBind={(kind, name) => change((d) => { bindProp(d, at.frame.id, at.node!.id, kind, name); })} onRename={(from, to) => change((d) => renameProp(d, at.frame.id, from, to))} />}
+              {at.node.type === 'instance' && <CopySection copy={at.node} main={componentOf(doc, at.node)} doc={doc} onVariant={(prop, value) => setNode((n) => { const from = componentOf(doc, n); if (!from) return; const to = pickVariant(variantsOf(doc, from), from, prop, value); if (to && to.id !== from.id) swapVariant(n, from, to); })} onOverride={(id, o) => setNode((n) => { const next = { ...(n.overrides ?? {}) }; if (o) next[id] = { ...next[id], ...o }; else delete next[id]; n.overrides = next; })} onProp={(name, value) => setNode((n) => { const next = { ...(n.props ?? {}) }; if (value === null) delete next[name]; else next[name] = value; if (Object.keys(next).length) n.props = next; else delete n.props; })} onReset={() => setNode((n) => { n.overrides = {}; delete n.props; })} onGo={() => goToComponent(at.node!.id)} onDetach={() => detachCopy(at.node!.id)} />}
               {at.node.type === 'text' && (
                 <Section title="Text">
                   <label className="design-text"><span>Text</span><textarea aria-label="Text" value={at.node.text} rows={3} maxLength={2000} onChange={(e) => setNode((n) => { n.text = e.target.value; })} /></label>
@@ -1857,13 +1858,15 @@ function BorderSection({ item, doc, onChange, line }: { item: { stroke: string; 
  * A copy of a component on the canvas: the component's layers as they are now, scaled to the copy's box, with the
  * copy's own text and colours. A copy whose component was removed says so.
  */
-function CopyView({ copy, main, styleOf, doc, pictures }: { copy: DesignNode; main: DesignFrame | null; styleOf: (n: DesignNode) => CSSProperties; doc: DesignDoc; pictures: Readonly<Record<string, string>> }) {
+function CopyView({ copy, main, styleOf, doc, pictures, depth = 0 }: { copy: DesignNode; main: DesignFrame | null; styleOf: (n: DesignNode) => CSSProperties; doc: DesignDoc; pictures: Readonly<Record<string, string>>; depth?: number }) {
   if (!main) return <span className="design-copy-missing">Missing component</span>;
+  if (depth > 4) return null;
   return (
     <div className="design-copy" aria-hidden="true" style={{ width: main.w, height: main.h, transform: `scale(${copy.w / (main.w || 1)}, ${copy.h / (main.h || 1)})`, background: main.fill === 'transparent' ? undefined : resolveColor(main.fill, doc.styles), borderRadius: main.radius }}>
-      {main.children.filter((c) => !c.hidden && c.type !== 'instance').map((c) => {
+      {main.children.map((c) => {
         const shown = withOverride(c, copy);
-        if (isMask(main, c)) return null;
+        if (shown.hidden || isMask(main, c)) return null;
+        if (shown.type === 'instance') return <div key={c.id} className="design-node" data-type="instance" style={{ left: c.x, top: c.y, width: c.w, height: c.h }}><CopyView copy={shown} main={componentOf(doc, shown)} styleOf={styleOf} doc={doc} pictures={pictures} depth={depth + 1} /></div>;
         return <div key={c.id} className="design-node" data-type={c.type} style={{ ...styleOf(shown), left: c.x, top: c.y, width: c.w, height: c.h, ...maskClip(main, c) }}>{c.type === 'text' ? shown.text : null}{(c.type === 'image' || c.type === 'line') && <NodeArt node={shown} doc={doc} pictures={pictures} />}{c.type === 'path' && <PathArt node={shown} doc={doc} />}</div>;
       })}
     </div>
@@ -1871,9 +1874,12 @@ function CopyView({ copy, main, styleOf, doc, pictures }: { copy: DesignNode; ma
 }
 
 /** A copy's own text and colours, layer by layer, and the way back to its component. */
-function CopySection({ copy, main, doc, onVariant, onOverride, onReset, onGo, onDetach }: { copy: DesignNode; main: DesignFrame | null; doc: DesignDoc; onVariant: (prop: string, value: string) => void; onOverride: (id: string, o: { text?: string; fill?: string; color?: string } | null) => void; onReset: () => void; onGo: () => void; onDetach: () => void }) {
+function CopySection({ copy, main, doc, onVariant, onProp, onOverride, onReset, onGo, onDetach }: { copy: DesignNode; main: DesignFrame | null; doc: DesignDoc; onVariant: (prop: string, value: string) => void; onProp: (name: string, value: string | boolean | null) => void; onOverride: (id: string, o: { text?: string; fill?: string; color?: string } | null) => void; onReset: () => void; onGo: () => void; onDetach: () => void }) {
   if (!main) return <Section title="Component"><p className="design-hint" data-bad>Its component is gone.</p></Section>;
-  const changedHere = Object.keys(copy.overrides ?? {}).length > 0;
+  const changedHere = Object.keys(copy.overrides ?? {}).length > 0 || Object.keys(copy.props ?? {}).length > 0;
+  const props = propsOf(main);
+  const bound = new Set(props.filter((p) => p.kind === 'text').flatMap((p) => p.layers));
+  const swaps = doc.frames.filter((f) => f.component && f.id !== main.id);
   return (
     <Section title="Content">
       {main.variant && variantProps(variantsOf(doc, main)).map((p) => (
@@ -1884,7 +1890,19 @@ function CopySection({ copy, main, doc, onVariant, onOverride, onReset, onGo, on
           </select>
         </label>
       ))}
-      {main.children.filter((c) => c.type === 'text').map((c) => (
+      {props.map((p) => {
+        const v = copy.props?.[p.name];
+        if (p.kind === 'text') return <label key={p.name} className="design-text"><span>{p.name}</span><textarea aria-label={p.name} rows={1} maxLength={2000} value={typeof v === 'string' ? v : String(p.value)} onChange={(e) => onProp(p.name, e.target.value === p.value ? null : e.target.value)} /></label>;
+        if (p.kind === 'show') return <Checkbox key={p.name} label={p.name} checked={typeof v === 'boolean' ? v : p.value === true} onChange={(on) => onProp(p.name, on === p.value ? null : on)} />;
+        return (
+          <label key={p.name} className="design-text"><span>{p.name}</span>
+            <select aria-label={p.name} value={typeof v === 'string' ? v : String(p.value)} onChange={(e) => onProp(p.name, e.target.value === p.value ? null : e.target.value)}>
+              {swaps.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
+            </select>
+          </label>
+        );
+      })}
+      {main.children.filter((c) => c.type === 'text' && !bound.has(c.id)).map((c) => (
         <label key={c.id} className="design-text"><span>{c.name}</span><textarea aria-label={`${c.name} text`} rows={1} maxLength={2000} value={withOverride(c, copy).text} onChange={(e) => onOverride(c.id, e.target.value === c.text ? null : { text: e.target.value })} /></label>
       ))}
       {main.children.filter((c) => c.type === 'rect' || c.type === 'ellipse').map((c) => (
@@ -1895,6 +1913,33 @@ function CopySection({ copy, main, doc, onVariant, onOverride, onReset, onGo, on
         <button type="button" className="btn" onClick={onDetach}>Detach</button>
       </div>
       {changedHere && <button type="button" className="btn" onClick={onReset}>Reset to component</button>}
+    </Section>
+  );
+}
+
+const PROP_KIND: Record<PropKind, { add: string; hint: string }> = {
+  text: { add: 'Text property', hint: 'Each copy can set this text' },
+  show: { add: 'Show/hide property', hint: 'Each copy can show or hide this layer' },
+  swap: { add: 'Swap property', hint: 'Each copy can swap this for another component' },
+};
+
+/** A component layer's properties: what each copy may set on it (its text, whether it shows, which component it is). */
+function PropSection({ node, main, onBind, onRename }: { node: DesignNode; main: DesignFrame; onBind: (kind: PropKind, name: string | null) => void; onRename: (from: string, to: string) => void }) {
+  const kinds = (['text', 'show', 'swap'] as const).filter((k) => k === 'show' || (k === 'text' ? node.type === 'text' : node.type === 'instance'));
+  return (
+    <Section title="Property">
+      {kinds.map((k) => {
+        const name = node.bind?.[k];
+        if (!name) return <button key={k} type="button" className="btn" title={PROP_KIND[k].hint} onClick={() => onBind(k, freshPropName(main, k === 'text' ? node.name : k === 'show' ? `Show ${node.name}` : node.name))}>{PROP_KIND[k].add}</button>;
+        return (
+          <div key={k} className="design-row">
+            <label className="design-text"><span>{PROP_KIND[k].add}</span>
+              <input aria-label={`${PROP_KIND[k].add} name`} defaultValue={name} key={name} onBlur={(e) => { if (e.target.value.trim() && e.target.value.trim() !== name) onRename(name, e.target.value); }} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
+            </label>
+            <button type="button" className="btn" aria-label={`Remove ${PROP_KIND[k].add.toLowerCase()}`} title="Remove" onClick={() => onBind(k, null)}>×</button>
+          </div>
+        );
+      })}
     </Section>
   );
 }

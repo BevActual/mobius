@@ -48,6 +48,11 @@
  * "center" | "scale" }` says what it keeps when its frame is resized (left and top when left out): its distance from
  * an edge, from both (it stretches), its place in the middle, or its share of the frame.
  *
+ * Component properties: a component's layer can be bound to a property of the component by name, with `"bind": {
+ * "text": "Label" }` (its text), `"show": "Icon"` (whether it is shown) or `"swap": "Icon"` (on a copy inside the
+ * component, which component it is a copy of). A copy sets them with `"props": { "Label": "Book", "Icon": false }`
+ * (text and swap take a string, show takes true or false); left out, the bound layer is as the component has it.
+ *
  * Variants: component frames with the same `"variant": { "set": "Button", "props": { "State": "Hover" } }` set are
  * one component in different versions; a copy of one can switch to another by its properties.
  *
@@ -88,6 +93,11 @@ export type NodeType = 'rect' | 'ellipse' | 'text' | 'instance' | 'image' | 'lin
 export type LineEnds = 'none' | 'end' | 'both';
 /** What a copy of a component changes in one of the component's layers. */
 export interface Override { text?: string; fill?: string; color?: string }
+/** A component layer's bindings to the component's properties, by property name. */
+export interface Bind { text?: string; show?: string; swap?: string }
+export type PropKind = keyof Bind;
+/** A component property, found from what its layers are bound to, with its value as the component has it. */
+export interface ComponentProp { name: string; kind: PropKind; value: string | boolean; layers: string[] }
 export type Align = 'left' | 'center' | 'right';
 /** A named colour; with modes, `modes` holds its colour in each mode after the first (the first's is `color`). */
 export interface DesignStyle { name: string; color: string; modes?: Record<string, string> }
@@ -100,7 +110,7 @@ export interface Type { font: string; size: number; weight: number; lineHeight: 
 /** Fonts every Mobius has (Inter and JetBrains Mono come with it) or nearly every computer does; any other name works where it is installed. */
 export const FONTS = ['Inter', 'JetBrains Mono', 'System UI', 'Arial', 'Helvetica', 'Georgia', 'Times New Roman', 'Verdana', 'Trebuchet MS', 'Courier New'] as const;
 export const DEFAULT_FONT = 'Inter';
-export interface DesignNode { id: string; type: NodeType; name: string; x: number; y: number; w: number; h: number; fill: string; radius: number; opacity: number; text: string; size: number; weight: number; color: string; align: Align; stroke: string; strokeWidth: number; hidden?: boolean; locked?: boolean; of?: string; overrides?: Record<string, Override>; src?: string; flip?: boolean; dash?: boolean; ends?: LineEnds; group?: string; font?: string; lineHeight?: number; letter?: number; decoration?: Decoration; case?: TextCase; textStyle?: string; rotate?: number; shadow?: Shadow; blur?: number; gradient?: Gradient; points?: PathPoint[]; closed?: boolean; link?: string; pin?: Pin; stretch?: Stretch; fills?: Paint[]; fit?: Fit; transition?: Transition; overlay?: boolean }
+export interface DesignNode { id: string; type: NodeType; name: string; x: number; y: number; w: number; h: number; fill: string; radius: number; opacity: number; text: string; size: number; weight: number; color: string; align: Align; stroke: string; strokeWidth: number; hidden?: boolean; locked?: boolean; of?: string; overrides?: Record<string, Override>; src?: string; flip?: boolean; dash?: boolean; ends?: LineEnds; group?: string; font?: string; lineHeight?: number; letter?: number; decoration?: Decoration; case?: TextCase; textStyle?: string; rotate?: number; shadow?: Shadow; blur?: number; gradient?: Gradient; points?: PathPoint[]; closed?: boolean; link?: string; pin?: Pin; stretch?: Stretch; fills?: Paint[]; fit?: Fit; transition?: Transition; overlay?: boolean; bind?: Bind; props?: Record<string, string | boolean> }
 export type PinX = 'left' | 'right' | 'both' | 'center' | 'scale';
 export type PinY = 'top' | 'bottom' | 'both' | 'center' | 'scale';
 /** What a layer keeps when its frame is resized: see the top of this file. */
@@ -166,7 +176,8 @@ function readNode(v: unknown, i: number, taken: Set<string>): DesignNode {
     align: o.align === 'center' || o.align === 'right' ? o.align : 'left',
     stroke: color(o.stroke, type === 'line' || (type === 'path' && o.closed !== true) ? '#1d1d1f' : 'transparent'), strokeWidth: num(o.strokeWidth, type === 'line' || (type === 'path' && o.closed !== true) ? 2 : 0, 0, 1000),
     ...(o.hidden === true ? { hidden: true } : {}), ...(o.locked === true ? { locked: true } : {}),
-    ...(type === 'instance' ? { of: str(o.of, '', 40), overrides: readOverrides(o.overrides) } : {}),
+    ...(type === 'instance' ? { of: str(o.of, '', 40), overrides: readOverrides(o.overrides), ...readProps(o.props) } : {}),
+    ...readBind(o.bind, type),
     ...(type === 'image' ? { src: str(o.src, '', 500) } : {}),
     ...(type === 'path' ? { points, ...(o.closed === true ? { closed: true } : {}) } : {}),
     ...(type === 'line' ? { ...(o.flip === true ? { flip: true } : {}), ...(o.dash === true ? { dash: true } : {}), ...(o.ends === 'end' || o.ends === 'both' ? { ends: o.ends } : {}) } : {}),
@@ -328,6 +339,21 @@ function readGroups(v: unknown, children: DesignNode[]): DesignGroup[] {
 
 const NAMES: Record<NodeType, string> = { path: 'Path', text: 'Text', ellipse: 'Ellipse', instance: 'Copy', rect: 'Rectangle', image: 'Image', line: 'Line' };
 
+function readBind(v: unknown, type: NodeType): { bind?: Bind } {
+  const o = obj(v), b: Bind = {};
+  const name = (x: unknown) => (typeof x === 'string' && x.trim() ? x.trim().slice(0, 40) : undefined);
+  if (type === 'text' && name(o.text)) b.text = name(o.text);
+  if (name(o.show)) b.show = name(o.show);
+  if (type === 'instance' && name(o.swap)) b.swap = name(o.swap);
+  return Object.keys(b).length ? { bind: b } : {};
+}
+
+function readProps(v: unknown): { props?: Record<string, string | boolean> } {
+  const out: Record<string, string | boolean> = {};
+  for (const [k, x] of Object.entries(obj(v)).slice(0, 50)) if (k.trim() && (typeof x === 'boolean' || typeof x === 'string')) out[k.trim().slice(0, 40)] = typeof x === 'string' ? x.slice(0, 2000) : x;
+  return Object.keys(out).length ? { props: out } : {};
+}
+
 function readOverrides(v: unknown): Record<string, Override> {
   const out: Record<string, Override> = {};
   for (const [id, raw] of Object.entries(obj(v)).slice(0, 500)) {
@@ -394,7 +420,8 @@ export function writeDesign(doc: DesignDoc): string {
     if (n.type === 'image') out.src = n.src;
     if (n.type === 'path') Object.assign(out, { points: n.points }, n.closed ? { closed: true } : {});
     if (n.type === 'line') Object.assign(out, { stroke: n.stroke, strokeWidth: n.strokeWidth }, n.flip ? { flip: true } : {}, n.dash ? { dash: true } : {}, n.ends && n.ends !== 'none' ? { ends: n.ends } : {});
-    if (n.type === 'instance') Object.assign(out, { of: n.of }, n.overrides && Object.keys(n.overrides).length ? { overrides: n.overrides } : {});
+    if (n.type === 'instance') Object.assign(out, { of: n.of }, n.overrides && Object.keys(n.overrides).length ? { overrides: n.overrides } : {}, n.props && Object.keys(n.props).length ? { props: n.props } : {});
+    if (n.bind && Object.keys(n.bind).length) out.bind = n.bind;
     if (n.radius) out.radius = n.radius;
     if (n.opacity !== 1) out.opacity = n.opacity;
     if (n.type === 'text') Object.assign(out, { text: n.text, size: n.size, weight: n.weight, color: n.color }, n.align !== 'left' ? { align: n.align } : {}, n.font ? { font: n.font } : {}, n.lineHeight !== undefined ? { lineHeight: n.lineHeight } : {}, n.letter ? { letter: n.letter } : {}, n.decoration ? { decoration: n.decoration } : {}, n.case ? { case: n.case } : {}, n.textStyle ? { textStyle: n.textStyle } : {});
@@ -557,7 +584,78 @@ export function componentOf(doc: DesignDoc, n: DesignNode): DesignFrame | null {
 /** A component's layer as one copy shows it: with that copy's own text and colours. */
 export function withOverride(layer: DesignNode, copy: DesignNode): DesignNode {
   const o = copy.overrides?.[layer.id];
-  return o ? { ...layer, ...o } : layer;
+  const b = layer.bind, p = copy.props;
+  if (!o && !(b && p)) return layer;
+  const out = { ...layer };
+  if (b && p) {
+    const text = b.text !== undefined ? p[b.text] : undefined, show = b.show !== undefined ? p[b.show] : undefined, swap = b.swap !== undefined ? p[b.swap] : undefined;
+    if (typeof text === 'string') out.text = text;
+    if (typeof show === 'boolean') { if (show) delete out.hidden; else out.hidden = true; }
+    if (typeof swap === 'string' && swap) out.of = swap;
+  }
+  return o ? Object.assign(out, o) : out;
+}
+
+/** A component's properties, from its layers' bindings, in layer order; a name bound by two kinds keeps the first. */
+export function propsOf(main: Pick<DesignFrame, 'children'>): ComponentProp[] {
+  const out: ComponentProp[] = [];
+  for (const n of main.children) {
+    for (const kind of ['text', 'show', 'swap'] as const) {
+      const name = n.bind?.[kind];
+      if (!name) continue;
+      const had = out.find((p) => p.name === name);
+      if (had) { if (had.kind === kind) had.layers.push(n.id); continue; }
+      out.push({ name, kind, value: kind === 'text' ? n.text : kind === 'show' ? !n.hidden : n.of ?? '', layers: [n.id] });
+    }
+  }
+  return out;
+}
+
+/** The component and the other versions in its variant set: properties are shared across them, by name. */
+const propFamily = (doc: DesignDoc, main: DesignFrame) => (main.variant ? doc.frames.filter((f) => f.component && f.variant?.set === main.variant!.set) : [main]);
+
+/** A property renamed on the component (and its variants) and on every copy of them. */
+export function renameProp(doc: DesignDoc, mainId: string, from: string, to: string): void {
+  const main = doc.frames.find((f) => f.id === mainId);
+  const name = to.trim().slice(0, 40);
+  if (!main || !name || name === from) return;
+  const family = propFamily(doc, main);
+  for (const f of family) for (const n of f.children) for (const k of ['text', 'show', 'swap'] as const) if (n.bind?.[k] === from) n.bind[k] = name;
+  const ids = new Set(family.map((f) => f.id));
+  for (const f of doc.frames) for (const n of f.children) if (n.type === 'instance' && ids.has(n.of ?? '') && n.props && from in n.props) { n.props[name] = n.props[from]!; delete n.props[from]; }
+}
+
+/** A layer bound to a property (named, or a fresh name), or let go of one; copies forget a property nothing is bound to. */
+export function bindProp(doc: DesignDoc, mainId: string, layerId: string, kind: PropKind, name: string | null): string | null {
+  const main = doc.frames.find((f) => f.id === mainId);
+  const n = main?.children.find((c) => c.id === layerId);
+  if (!main || !n) return null;
+  const was = n.bind?.[kind];
+  if (name === null) {
+    if (n.bind) { delete n.bind[kind]; if (Object.keys(n.bind).length === 0) delete n.bind; }
+  } else {
+    const other = propsOf(main).find((p) => p.name === name);
+    const chosen = other && other.kind !== kind ? freshPropName(main, name) : name.trim().slice(0, 40) || freshPropName(main, n.name);
+    n.bind = { ...n.bind, [kind]: chosen };
+    name = chosen;
+  }
+  if (was && was !== name) {
+    const family = propFamily(doc, main);
+    if (!family.some((f) => propsOf(f).some((p) => p.name === was))) {
+      const ids = new Set(family.map((f) => f.id));
+      for (const f of doc.frames) for (const c of f.children) if (c.type === 'instance' && ids.has(c.of ?? '') && c.props) { delete c.props[was]; if (Object.keys(c.props).length === 0) delete c.props; }
+    }
+  }
+  return name;
+}
+
+/** A property name not yet used by the component, from a wanted one ("Label", "Label 2", …). */
+export function freshPropName(main: Pick<DesignFrame, 'children'>, want: string): string {
+  const taken = new Set(propsOf(main).map((p) => p.name));
+  const base = want.trim().slice(0, 36) || 'Property';
+  let name = base, k = 2;
+  while (taken.has(name)) name = `${base} ${k++}`;
+  return name;
 }
 
 /**
