@@ -995,6 +995,36 @@ test('a React component pasted as code becomes a frame of layers; a screenshot g
   expect(JSON.stringify(parts)).toContain('Rebuild what it shows as editable layers');
 });
 
+test('a big design (200 frames, 10,000 layers) opens as a picture per frame, draws only what is near the view, and an edit saves', async () => {
+  // Bigger than a page of writing may be (1 MB): the design is JSON and is kept whole.
+  const frames = Array.from({ length: 200 }, (_, f) => ({
+    id: `f${f}`, name: f === 0 ? 'Home' : `Screen ${f}`, x: (f % 20) * 460, y: Math.floor(f / 20) * 900, w: 393, h: 852, fill: '#ffffff',
+    children: Array.from({ length: 50 }, (_, i) => (i % 3 === 0
+      ? { id: `n${f}-${i}`, type: 'text', name: `Label ${i}`, x: 16, y: 16 + i * 16, w: 200, h: 14, text: `Row ${i} of screen ${f}`, size: 11 }
+      : { id: `n${f}-${i}`, type: 'rect', name: i === 1 ? 'Card' : `Box ${i}`, x: 16, y: 16 + i * 16, w: 120, h: 12, fill: '#e5e5ea', radius: 4 })),
+  }));
+  fs.writeFileSync(file(), JSON.stringify({ version: 1, styles: [], frames }));
+  expect(fs.statSync(file()).size).toBeGreaterThan(1024 * 1024);
+  await start();
+  const tree = shell().getByRole('tree', { name: 'Frames and layers' });
+  // Seen whole, each frame is one picture of itself, not its 50 layers; the layer list shows a frame's layers when opened.
+  await expect(canvas().locator('.design-thumb')).toHaveCount(200);
+  expect(await canvas().locator('.design-node').count()).toBe(0);
+  await expect(tree.getByRole('button', { name: 'Card', exact: true })).toHaveCount(0);
+  await tree.getByRole('button', { name: 'Show the layers of Home', exact: true }).click();
+  await tree.getByRole('button', { name: 'Card', exact: true }).click();
+  // Picked, its frame is drawn as layers again; zoomed in on it, frames far from the view are left out.
+  await expect(canvas().getByLabel('Rectangle Card')).toHaveCount(1);
+  await shell().keyboard.press('Shift+2');
+  await expect.poll(async () => canvas().locator('.design-node').count()).toBeLessThan(2000);
+  expect(await canvas().locator('.design-node').count()).toBeGreaterThan(49);
+  const started = Date.now();
+  await canvas().focus();
+  await shell().keyboard.press('Shift+ArrowRight');
+  await expect.poll(() => (saved().frames[0]!.children.find((c) => c.id === 'n0-1') as { x: number }).x, { timeout: 10_000 }).toBe(26);
+  console.log(`[e2e timing] big design nudge saved in ${Date.now() - started} ms`);
+});
+
 test('with no designs at all, the empty page starts one itself: New design is right there', async () => {
   fs.rmSync(path.join(userData, 'workspace', 'designs'), { recursive: true, force: true });
   model = await startModel([]);
