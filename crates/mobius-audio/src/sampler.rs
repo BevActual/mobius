@@ -26,8 +26,8 @@ use std::sync::Arc;
 
 use serde::Deserialize;
 
+use crate::song::{AutoPoint, Expression, auto_value_at};
 use crate::wav::Sound;
-use crate::song::{auto_value_at, AutoPoint, Expression};
 
 /// A sampler's settings in the song file.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -92,14 +92,22 @@ pub struct GrainSettings {
 
 impl Default for GrainSettings {
     fn default() -> GrainSettings {
-        GrainSettings { position: 0.3, spray: 0.05, size: 0.08, density: 30.0, scan: 0.0, spread: 0.3 }
+        GrainSettings {
+            position: 0.3,
+            spray: 0.05,
+            size: 0.08,
+            density: 30.0,
+            scan: 0.0,
+            spread: 0.3,
+        }
     }
 }
 
 impl GrainSettings {
     #[must_use]
     pub fn clamped(self) -> GrainSettings {
-        let fit = |v: f64, lo: f64, hi: f64, or: f64| if v.is_finite() { v.clamp(lo, hi) } else { or };
+        let fit =
+            |v: f64, lo: f64, hi: f64, or: f64| if v.is_finite() { v.clamp(lo, hi) } else { or };
         let d = GrainSettings::default();
         GrainSettings {
             position: fit(self.position, 0.0, 1.0, d.position),
@@ -167,7 +175,12 @@ pub struct Adsr {
 impl Default for Adsr {
     /// Simpler's sound as it comes: a click-free start and a short release.
     fn default() -> Adsr {
-        Adsr { attack: 0.001, decay: 0.0, sustain: 1.0, release: 0.05 }
+        Adsr {
+            attack: 0.001,
+            decay: 0.0,
+            sustain: 1.0,
+            release: 0.05,
+        }
     }
 }
 
@@ -201,10 +214,21 @@ impl Sampler {
         let rate = sound.rate;
         let length = sound.left.len() as f64;
         let start = (settings.start.max(0.0) * rate).min(length);
-        let end = settings.end.map_or(length, |e| (e * rate).clamp(start, length));
+        let end = settings
+            .end
+            .map_or(length, |e| (e * rate).clamp(start, length));
         let slicing = settings.mode.as_deref() == Some("slice");
         // Slices inside the region, in order, each a few frames apart at least.
-        let mut slices: Vec<f64> = if slicing { settings.slices.iter().filter(|s| s.is_finite()).map(|s| (s * rate).clamp(start, end)).collect() } else { Vec::new() };
+        let mut slices: Vec<f64> = if slicing {
+            settings
+                .slices
+                .iter()
+                .filter(|s| s.is_finite())
+                .map(|s| (s * rate).clamp(start, end))
+                .collect()
+        } else {
+            Vec::new()
+        };
         slices.sort_by(f64::total_cmp);
         slices.dedup_by(|a, b| *a - *b < 2.0);
         slices.retain(|s| end - s >= 2.0);
@@ -214,7 +238,9 @@ impl Sampler {
         }
         let playback = settings.playback.as_deref();
         let oneshot = slicing || settings.mode.as_deref() == Some("oneshot");
-        let loop_start = (settings.looped && !oneshot).then(|| (settings.loop_start.unwrap_or(settings.start) * rate).clamp(start, end)).filter(|l| end - l > 1.0);
+        let loop_start = (settings.looped && !oneshot)
+            .then(|| (settings.loop_start.unwrap_or(settings.start) * rate).clamp(start, end))
+            .filter(|l| end - l > 1.0);
         Sampler {
             sound,
             oneshot,
@@ -230,7 +256,8 @@ impl Sampler {
             fade_in: settings.fade_in.max(0.0),
             fade_out: settings.fade_out.max(0.0),
             env,
-            grain: (settings.mode.as_deref() == Some("grain")).then(|| settings.grain.unwrap_or_default().clamped()),
+            grain: (settings.mode.as_deref() == Some("grain"))
+                .then(|| settings.grain.unwrap_or_default().clamped()),
         }
     }
 
@@ -258,7 +285,11 @@ impl Sampler {
     pub fn slice_note(&self, pitch: u8, velocity: f64, seconds: f64) -> Option<SampleVoice> {
         let k = usize::from(pitch.checked_sub(FIRST_SLICE)?);
         let from = *self.slices.get(k)?;
-        let to = if self.thru { self.end } else { self.slices.get(k + 1).copied().unwrap_or(self.end) };
+        let to = if self.thru {
+            self.end
+        } else {
+            self.slices.get(k + 1).copied().unwrap_or(self.end)
+        };
         let mut v = self.note(self.root(), 0.0, velocity, seconds);
         v.at = from;
         v.end = to;
@@ -273,7 +304,10 @@ impl Sampler {
             next: 0.0,
             head: self.start + g.position * (self.end - self.start),
             // Each note's dice its own, so two notes together do not read the same grains.
-            seed: 0x9E37_79B9 ^ (u32::from(pitch) << 16) ^ (velocity * 1000.0) as u32 ^ (tune * 100.0) as u32,
+            seed: 0x9E37_79B9
+                ^ (u32::from(pitch) << 16)
+                ^ (velocity * 1000.0) as u32
+                ^ (tune * 100.0) as u32,
         });
         SampleVoice {
             cloud,
@@ -296,7 +330,11 @@ impl Sampler {
 impl std::fmt::Debug for Sampler {
     // Not the whole sound.
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Sampler").field("frames", &self.sound.left.len()).field("oneshot", &self.oneshot).field("root", &self.root).finish_non_exhaustive()
+        f.debug_struct("Sampler")
+            .field("frames", &self.sound.left.len())
+            .field("oneshot", &self.oneshot)
+            .field("root", &self.root)
+            .finish_non_exhaustive()
     }
 }
 
@@ -312,34 +350,72 @@ pub struct Samplers {
 impl Samplers {
     #[must_use]
     pub fn of(track: &crate::song::Track, sounds: &crate::song::Sounds) -> Samplers {
-        let made = |settings: &SamplerSound, env| sounds.get(&settings.file).map(|sound| Sampler::new(settings, Arc::clone(sound), env));
+        let made = |settings: &SamplerSound, env| {
+            sounds
+                .get(&settings.file)
+                .map(|sound| Sampler::new(settings, Arc::clone(sound), env))
+        };
         if let Some(settings) = crate::song::Song::sampler_of(track) {
-            let env = track.sound.map_or_else(Adsr::default, |s| Adsr { attack: s.attack, decay: s.decay, sustain: s.sustain, release: s.release });
-            return Samplers { track: made(settings, env), pads: Vec::new() };
+            let env = track.sound.map_or_else(Adsr::default, |s| Adsr {
+                attack: s.attack,
+                decay: s.decay,
+                sustain: s.sustain,
+                release: s.release,
+            });
+            return Samplers {
+                track: made(settings, env),
+                pads: Vec::new(),
+            };
         }
         if track.instrument != crate::song::Instrument::Drums {
             return Samplers::default();
         }
-        let pads = track.pads.iter().filter_map(|(pitch, pad)| Some((pitch.parse().ok()?, made(pad.sample.as_ref()?, Adsr::default())?))).collect();
+        let pads = track
+            .pads
+            .iter()
+            .filter_map(|(pitch, pad)| {
+                Some((
+                    pitch.parse().ok()?,
+                    made(pad.sample.as_ref()?, Adsr::default())?,
+                ))
+            })
+            .collect();
         Samplers { track: None, pads }
     }
 
     /// A note of `pitch` on the track, if a sample plays it, panned and at the level its pad gives: a sampler track's
     /// note, or a pad's sound at its own pitch moved by `kit_tune` and the pad's tune.
     #[must_use]
-    pub fn note(&self, pitch: u8, velocity: f64, seconds: f64, kit_tune: f64, pad: Option<&crate::song::Pad>) -> Option<SampleVoice> {
+    pub fn note(
+        &self,
+        pitch: u8,
+        velocity: f64,
+        seconds: f64,
+        kit_tune: f64,
+        pad: Option<&crate::song::Pad>,
+    ) -> Option<SampleVoice> {
         if let Some(s) = &self.track {
-            return if s.slicing() { s.slice_note(pitch, velocity, seconds) } else { Some(s.note(pitch, 0.0, velocity, seconds)) };
+            return if s.slicing() {
+                s.slice_note(pitch, velocity, seconds)
+            } else {
+                Some(s.note(pitch, 0.0, velocity, seconds))
+            };
         }
         let (_, s) = self.pads.iter().find(|(p, _)| *p == pitch)?;
         let (tune, level, pan) = pad.map_or((0.0, 1.0, 0.0), |p| (p.tune, p.level, p.pan));
-        Some(s.note(s.root(), kit_tune + tune, velocity * level, seconds).panned(pan))
+        Some(
+            s.note(s.root(), kit_tune + tune, velocity * level, seconds)
+                .panned(pan),
+        )
     }
 
     /// Whether a note of `pitch` cuts the last off: One-Shot is monophonic (on a pad, for that pad's notes).
     #[must_use]
     pub fn monophonic(&self, pitch: u8) -> bool {
-        self.track.as_ref().map_or_else(|| self.pads.iter().any(|(p, s)| *p == pitch && s.monophonic()), Sampler::monophonic)
+        self.track.as_ref().map_or_else(
+            || self.pads.iter().any(|(p, s)| *p == pitch && s.monophonic()),
+            Sampler::monophonic,
+        )
     }
 }
 
@@ -387,19 +463,35 @@ impl SampleExpr {
     /// Reads the lines (or glides towards the keyboard's place) `time` seconds into the note.
     fn read(&mut self, time: f64, rate: f64) {
         if let Some(t) = self.target {
-            let k = 1.0 - (-(crate::voice::EXPR_EVERY as f64) / (rate * crate::voice::EXPR_GLIDE)).exp();
-            self.now = (self.now.0 + (t.0 - self.now.0) * k, self.now.1 + (t.1 - self.now.1) * k, self.now.2 + (t.2 - self.now.2) * k);
+            let k = 1.0
+                - (-(crate::voice::EXPR_EVERY as f64) / (rate * crate::voice::EXPR_GLIDE)).exp();
+            self.now = (
+                self.now.0 + (t.0 - self.now.0) * k,
+                self.now.1 + (t.1 - self.now.1) * k,
+                self.now.2 + (t.2 - self.now.2) * k,
+            );
         } else if !self.lines.is_empty() {
             let beat = time / self.seconds_per_beat;
-            let at = |line: &Option<Arc<[AutoPoint]>>, rest: f64| line.as_deref().map_or(rest, |p| auto_value_at(p, beat, rest));
-            self.now = crate::voice::expression_now(at(&self.lines.bend, 0.0), at(&self.lines.slide, 0.5), self.lines.pressure.as_ref().map(|_| at(&self.lines.pressure, 1.0)));
+            let at = |line: &Option<Arc<[AutoPoint]>>, rest: f64| {
+                line.as_deref()
+                    .map_or(rest, |p| auto_value_at(p, beat, rest))
+            };
+            self.now = crate::voice::expression_now(
+                at(&self.lines.bend, 0.0),
+                at(&self.lines.slide, 0.5),
+                self.lines
+                    .pressure
+                    .as_ref()
+                    .map(|_| at(&self.lines.pressure, 1.0)),
+            );
         }
     }
 
     /// The tone filter's step for now: none (open) at the middle and above, closing to about 1.5 kHz at the bottom.
     fn tone_step(&self, rate: f64) -> Option<f32> {
         let cutoff = TONE_OPEN * self.now.1 * self.now.1;
-        (cutoff < rate * 0.45).then(|| (1.0 - (-std::f64::consts::TAU * cutoff / rate).exp()) as f32)
+        (cutoff < rate * 0.45)
+            .then(|| (1.0 - (-std::f64::consts::TAU * cutoff / rate).exp()) as f32)
     }
 
     /// `l` and `r` through the tone filter (two gentle stages), with `step` from [`SampleExpr::tone_step`].
@@ -442,7 +534,13 @@ impl SampleVoice {
     #[must_use]
     pub fn with_expression(mut self, lines: &Expression, seconds_per_beat: f64) -> SampleVoice {
         if !lines.is_empty() && seconds_per_beat > 0.0 {
-            self.expr = Some(Box::new(SampleExpr { lines: lines.clone(), seconds_per_beat, now: (1.0, 1.0, 1.0), target: None, tone: [0.0; 4] }));
+            self.expr = Some(Box::new(SampleExpr {
+                lines: lines.clone(),
+                seconds_per_beat,
+                now: (1.0, 1.0, 1.0),
+                target: None,
+                tone: [0.0; 4],
+            }));
         }
         self
     }
@@ -451,7 +549,13 @@ impl SampleVoice {
     #[must_use]
     pub fn listening(mut self) -> SampleVoice {
         if self.expr.is_none() {
-            self.expr = Some(Box::new(SampleExpr { lines: Expression::default(), seconds_per_beat: 0.5, now: (1.0, 1.0, 1.0), target: None, tone: [0.0; 4] }));
+            self.expr = Some(Box::new(SampleExpr {
+                lines: Expression::default(),
+                seconds_per_beat: 0.5,
+                now: (1.0, 1.0, 1.0),
+                target: None,
+                tone: [0.0; 4],
+            }));
         }
         self
     }
@@ -505,7 +609,9 @@ impl SampleVoice {
             let (bend, press, tone) = self.expressed(n, rate);
             if self.at >= end - 1.0 {
                 match loop_start {
-                    Some(from) if self.released.is_none() && self.time < self.held => self.at = from + (self.at - (end - 1.0)),
+                    Some(from) if self.released.is_none() && self.time < self.held => {
+                        self.at = from + (self.at - (end - 1.0))
+                    }
                     _ => {
                         self.done = true;
                         return;
@@ -545,9 +651,14 @@ impl SampleVoice {
     fn add_grains(&mut self, left: &mut [f32], right: &mut [f32], rate: f64) {
         let sound = Arc::clone(&self.sampler.sound);
         let Some(g) = self.sampler.grain else { return };
-        let Some(mut cloud) = self.cloud.take() else { return };
+        let Some(mut cloud) = self.cloud.take() else {
+            return;
+        };
         let (sl, sr) = (&sound.left, &sound.right);
-        let (start, end) = (self.sampler.start, self.sampler.end.max(self.sampler.start + 2.0));
+        let (start, end) = (
+            self.sampler.start,
+            self.sampler.end.max(self.sampler.start + 2.0),
+        );
         let span = end - start;
         let wrap = |x: f64| start + (x - start).rem_euclid(span);
         let advance = self.step * sound.rate / rate;
@@ -573,7 +684,12 @@ impl SampleVoice {
                 let pan = (cloud.roll() * 2.0 - 1.0) * g.spread;
                 let (pl, pr) = crate::voice::pan_gains(pan);
                 if let Some(free) = cloud.grains.iter_mut().find(|x| x.age >= x.len) {
-                    *free = Grain { at, age: 0.0, len, sides: (pl as f32, pr as f32) };
+                    *free = Grain {
+                        at,
+                        age: 0.0,
+                        len,
+                        sides: (pl as f32, pr as f32),
+                    };
                 }
             }
             let (bend, press, tone) = self.expressed(n, rate);
@@ -613,13 +729,25 @@ impl SampleVoice {
         let s = &self.sampler;
         let rate = s.sound.rate;
         if s.oneshot {
-            let fade_in = if s.fade_in > 0.0 { (self.time / s.fade_in).min(1.0) } else { 1.0 };
+            let fade_in = if s.fade_in > 0.0 {
+                (self.time / s.fade_in).min(1.0)
+            } else {
+                1.0
+            };
             let left_in_region = (self.end - self.at) / rate / self.step;
-            let fade_out = if s.fade_out > 0.0 { (left_in_region / s.fade_out).min(1.0) } else { 1.0 };
+            let fade_out = if s.fade_out > 0.0 {
+                (left_in_region / s.fade_out).min(1.0)
+            } else {
+                1.0
+            };
             // Gate: when the note ends it fades over the fade out time (at once with none).
             let gated = if s.gate && self.time >= self.held {
                 let since = self.time - self.held;
-                if s.fade_out > 0.0 { (1.0 - since / s.fade_out).max(0.0) } else { 0.0 }
+                if s.fade_out > 0.0 {
+                    (1.0 - since / s.fade_out).max(0.0)
+                } else {
+                    0.0
+                }
             } else {
                 1.0
             };
@@ -670,8 +798,14 @@ mod tests {
 
     /// A second of a 100 Hz sine at 48 kHz.
     fn sine() -> Arc<Sound> {
-        let left: Vec<f32> = (0..48_000).map(|n| (std::f64::consts::TAU * 100.0 * f64::from(n) / 48_000.0).sin() as f32).collect();
-        Arc::new(Sound { rate: 48_000.0, right: left.clone(), left })
+        let left: Vec<f32> = (0..48_000)
+            .map(|n| (std::f64::consts::TAU * 100.0 * f64::from(n) / 48_000.0).sin() as f32)
+            .collect();
+        Arc::new(Sound {
+            rate: 48_000.0,
+            right: left.clone(),
+            left,
+        })
     }
 
     fn play(v: &mut SampleVoice, frames: usize) -> Vec<f32> {
@@ -696,7 +830,17 @@ mod tests {
     }
 
     fn line(points: &[(f64, f64)]) -> Option<Arc<[AutoPoint]>> {
-        Some(points.iter().map(|&(beat, value)| AutoPoint { beat, value, curve: 0.0 }).collect::<Vec<_>>().into())
+        Some(
+            points
+                .iter()
+                .map(|&(beat, value)| AutoPoint {
+                    beat,
+                    value,
+                    curve: 0.0,
+                })
+                .collect::<Vec<_>>()
+                .into(),
+        )
     }
 
     fn peak(s: &[f32]) -> f32 {
@@ -707,32 +851,77 @@ mod tests {
     fn a_sampler_note_plays_its_expression_lines() {
         let s = Sampler::new(&settings(r#"{"file":"a.wav"}"#), sine(), Adsr::default());
         // Bent up an octave: twice the pitch, as the note an octave up.
-        let bent = Expression { bend: line(&[(0.0, 12.0)]), ..Expression::default() };
-        let up = play(&mut s.note(60, 0.0, 1.0, 10.0).with_expression(&bent, 0.5), 24_000);
-        assert!((crossings(&up) as i64 - 100).abs() <= 1, "{}", crossings(&up));
+        let bent = Expression {
+            bend: line(&[(0.0, 12.0)]),
+            ..Expression::default()
+        };
+        let up = play(
+            &mut s.note(60, 0.0, 1.0, 10.0).with_expression(&bent, 0.5),
+            24_000,
+        );
+        assert!(
+            (crossings(&up) as i64 - 100).abs() <= 1,
+            "{}",
+            crossings(&up)
+        );
         // Bent an octave down: half the pitch.
-        let half = Expression { bend: line(&[(0.0, -12.0)]), ..Expression::default() };
-        let down = play(&mut s.note(60, 0.0, 1.0, 10.0).with_expression(&half, 0.5), 48_000);
-        assert!((crossings(&down) as i64 - 50).abs() <= 1, "{}", crossings(&down));
+        let half = Expression {
+            bend: line(&[(0.0, -12.0)]),
+            ..Expression::default()
+        };
+        let down = play(
+            &mut s.note(60, 0.0, 1.0, 10.0).with_expression(&half, 0.5),
+            48_000,
+        );
+        assert!(
+            (crossings(&down) as i64 - 50).abs() <= 1,
+            "{}",
+            crossings(&down)
+        );
         // No pressure plays at 30% of its level; full pressure at all of it.
-        let soft = Expression { pressure: line(&[(0.0, 0.0)]), ..Expression::default() };
-        let quiet = peak(&play(&mut s.note(60, 0.0, 1.0, 10.0).with_expression(&soft, 0.5), 4_800));
+        let soft = Expression {
+            pressure: line(&[(0.0, 0.0)]),
+            ..Expression::default()
+        };
+        let quiet = peak(&play(
+            &mut s.note(60, 0.0, 1.0, 10.0).with_expression(&soft, 0.5),
+            4_800,
+        ));
         let full = peak(&play(&mut s.note(60, 0.0, 1.0, 10.0), 4_800));
         assert!((quiet / full - 0.3).abs() < 0.02, "{quiet} {full}");
         // No lines: exactly as before.
-        let plain = play(&mut s.note(60, 0.0, 1.0, 10.0).with_expression(&Expression::default(), 0.5), 4_800);
+        let plain = play(
+            &mut s
+                .note(60, 0.0, 1.0, 10.0)
+                .with_expression(&Expression::default(), 0.5),
+            4_800,
+        );
         assert_eq!(plain, play(&mut s.note(60, 0.0, 1.0, 10.0), 4_800));
     }
 
     #[test]
     fn slide_closes_a_tone_filter_below_the_middle_and_leaves_it_open_at_the_middle() {
         // A bright sound: 9 kHz.
-        let left: Vec<f32> = (0..48_000).map(|n| (std::f64::consts::TAU * 9_000.0 * f64::from(n) / 48_000.0).sin() as f32).collect();
-        let bright = Arc::new(Sound { rate: 48_000.0, right: left.clone(), left });
+        let left: Vec<f32> = (0..48_000)
+            .map(|n| (std::f64::consts::TAU * 9_000.0 * f64::from(n) / 48_000.0).sin() as f32)
+            .collect();
+        let bright = Arc::new(Sound {
+            rate: 48_000.0,
+            right: left.clone(),
+            left,
+        });
         let s = Sampler::new(&settings(r#"{"file":"a.wav"}"#), bright, Adsr::default());
         let at = |slide: f64| {
-            let e = Expression { slide: line(&[(0.0, slide)]), ..Expression::default() };
-            peak(&play(&mut s.note(60, 0.0, 1.0, 10.0).with_expression(&e, 0.5), 9_600)[4_800..])
+            let e = Expression {
+                slide: line(&[(0.0, slide)]),
+                ..Expression::default()
+            };
+            peak(
+                &play(
+                    &mut s.note(60, 0.0, 1.0, 10.0).with_expression(&e, 0.5),
+                    9_600,
+                )[4_800..],
+            )
         };
         let open = peak(&play(&mut s.note(60, 0.0, 1.0, 10.0), 9_600)[4_800..]);
         assert!((at(0.5) - open).abs() < 1e-6);
@@ -746,24 +935,47 @@ mod tests {
         let s = Sampler::new(&settings(r#"{"file":"a.wav"}"#), sine(), Adsr::default());
         // Not listening: a keyboard's bend does nothing.
         let mut deaf = s.note(60, 0.0, 1.0, 10.0);
-        deaf.express(crate::voice::LiveExpression { bend: 12.0, ..Default::default() });
+        deaf.express(crate::voice::LiveExpression {
+            bend: 12.0,
+            ..Default::default()
+        });
         assert!((crossings(&play(&mut deaf, 48_000)) as i64 - 100).abs() <= 1);
         // Listening: bent an octave up while held, it glides there and plays twice as fast.
         let mut v = s.note(60, 0.0, 1.0, 10.0).listening();
         let before = play(&mut v, 4_800);
         assert!((crossings(&before) as i64 - 10).abs() <= 1);
-        v.express(crate::voice::LiveExpression { bend: 12.0, ..Default::default() });
+        v.express(crate::voice::LiveExpression {
+            bend: 12.0,
+            ..Default::default()
+        });
         let after = play(&mut v, 4_800);
-        assert!((crossings(&after[480..]) as i64 - 18).abs() <= 1, "{}", crossings(&after[480..]));
+        assert!(
+            (crossings(&after[480..]) as i64 - 18).abs() <= 1,
+            "{}",
+            crossings(&after[480..])
+        );
         // Pressure from the keyboard swells it.
-        v.express(crate::voice::LiveExpression { bend: 12.0, slide: 0.5, pressure: Some(0.0) });
+        v.express(crate::voice::LiveExpression {
+            bend: 12.0,
+            slide: 0.5,
+            pressure: Some(0.0),
+        });
         let soft = play(&mut v, 4_800);
         assert!(peak(&soft[2_400..]) < 0.35, "{}", peak(&soft[2_400..]));
     }
 
     #[test]
     fn a_held_classic_note_goes_round_its_loop_and_releases() {
-        let s = Sampler::new(&settings(r#"{"file":"a.wav","loop":true,"loopStart":0.5}"#), sine(), Adsr { attack: 0.001, decay: 0.0, sustain: 1.0, release: 0.1 });
+        let s = Sampler::new(
+            &settings(r#"{"file":"a.wav","loop":true,"loopStart":0.5}"#),
+            sine(),
+            Adsr {
+                attack: 0.001,
+                decay: 0.0,
+                sustain: 1.0,
+                release: 0.1,
+            },
+        );
         let mut v = s.note(60, 0.0, 1.0, 2.0);
         // Two seconds held from a one-second sound: still sounding at 1.5 s, by the loop.
         let out = play(&mut v, 48_000 * 2);
@@ -778,49 +990,95 @@ mod tests {
     fn each_slice_plays_from_its_own_note_up_to_the_next_slice() {
         // A sound whose value is where in it it is (seconds), so what plays says which part it is.
         let ramp: Vec<f32> = (0..48_000).map(|n| n as f32 / 48_000.0).collect();
-        let ramp = Arc::new(Sound { rate: 48_000.0, right: ramp.clone(), left: ramp });
-        let s = Sampler::new(&settings(r#"{"file":"a.wav","mode":"slice","slices":[0.5,0.0,0.25,0.75,2.0]}"#), Arc::clone(&ramp), Adsr::default());
+        let ramp = Arc::new(Sound {
+            rate: 48_000.0,
+            right: ramp.clone(),
+            left: ramp,
+        });
+        let s = Sampler::new(
+            &settings(r#"{"file":"a.wav","mode":"slice","slices":[0.5,0.0,0.25,0.75,2.0]}"#),
+            Arc::clone(&ramp),
+            Adsr::default(),
+        );
         assert!(s.slicing() && s.monophonic());
-        let samplers = Samplers { track: Some(s), pads: Vec::new() };
+        let samplers = Samplers {
+            track: Some(s),
+            pads: Vec::new(),
+        };
         // C1 is the first slice, D1 the third; a note below C1 or past the slices plays nothing (2.0 is past the end).
         let mut first = samplers.note(36, 1.0, 1.0, 0.0, None).unwrap();
         let out = play(&mut first, 24_000);
-        assert!(out[0].abs() < 1e-3 && (out[11_990] - 0.25).abs() < 1e-3, "{} {}", out[0], out[11_990]);
+        assert!(
+            out[0].abs() < 1e-3 && (out[11_990] - 0.25).abs() < 1e-3,
+            "{} {}",
+            out[0],
+            out[11_990]
+        );
         assert!(out[12_001..].iter().all(|x| *x == 0.0));
         let third = play(&mut samplers.note(38, 1.0, 1.0, 0.0, None).unwrap(), 4);
         assert!((third[0] - 0.5).abs() < 1e-3);
-        assert!(samplers.note(35, 1.0, 1.0, 0.0, None).is_none() && samplers.note(40, 1.0, 1.0, 0.0, None).is_none());
+        assert!(
+            samplers.note(35, 1.0, 1.0, 0.0, None).is_none()
+                && samplers.note(40, 1.0, 1.0, 0.0, None).is_none()
+        );
         // Thru plays on to the region's end; Poly lets slices sound together.
-        let thru = Sampler::new(&settings(r#"{"file":"a.wav","mode":"slice","slices":[0,0.25],"playback":"thru"}"#), Arc::clone(&ramp), Adsr::default());
+        let thru = Sampler::new(
+            &settings(r#"{"file":"a.wav","mode":"slice","slices":[0,0.25],"playback":"thru"}"#),
+            Arc::clone(&ramp),
+            Adsr::default(),
+        );
         let out = play(&mut thru.slice_note(36, 1.0, 0.0).unwrap(), 48_000);
         assert!(out[40_000] > 0.8);
-        let poly = Sampler::new(&settings(r#"{"file":"a.wav","mode":"slice","slices":[0,0.25],"playback":"poly"}"#), ramp, Adsr::default());
+        let poly = Sampler::new(
+            &settings(r#"{"file":"a.wav","mode":"slice","slices":[0,0.25],"playback":"poly"}"#),
+            ramp,
+            Adsr::default(),
+        );
         assert!(!poly.monophonic());
     }
 
     #[test]
     fn a_one_shot_plays_its_region_whatever_the_note_length_unless_gated() {
-        let s = Sampler::new(&settings(r#"{"file":"a.wav","mode":"oneshot","start":0.25,"end":0.5}"#), sine(), Adsr::default());
+        let s = Sampler::new(
+            &settings(r#"{"file":"a.wav","mode":"oneshot","start":0.25,"end":0.5}"#),
+            sine(),
+            Adsr::default(),
+        );
         assert!(s.monophonic());
         let mut v = s.note(60, 0.0, 1.0, 0.01);
         let out = play(&mut v, 24_000);
         // A quarter of a second plays, though the note was 10 ms.
         assert!(out[11_000..11_500].iter().any(|x| x.abs() > 0.5));
         assert!(out[12_100..].iter().all(|x| *x == 0.0));
-        let gated = Sampler::new(&settings(r#"{"file":"a.wav","mode":"oneshot","gate":true,"fadeOut":0.01}"#), sine(), Adsr::default());
+        let gated = Sampler::new(
+            &settings(r#"{"file":"a.wav","mode":"oneshot","gate":true,"fadeOut":0.01}"#),
+            sine(),
+            Adsr::default(),
+        );
         let out = play(&mut gated.note(60, 0.0, 1.0, 0.05), 24_000);
         assert!(out[(0.07 * 48_000.0) as usize..].iter().all(|x| *x == 0.0));
     }
 
     #[test]
     fn grain_reads_the_sound_as_a_cloud_at_the_notes_pitch_and_ends_with_its_release() {
-        let s = Sampler::new(&settings(r#"{"file":"a.wav","mode":"grain","grain":{"position":0.5,"size":0.05,"density":40,"spray":0.1,"spread":0}}"#), sine(), Adsr::default());
+        let s = Sampler::new(
+            &settings(
+                r#"{"file":"a.wav","mode":"grain","grain":{"position":0.5,"size":0.05,"density":40,"spray":0.1,"spread":0}}"#,
+            ),
+            sine(),
+            Adsr::default(),
+        );
         // Held a second: a steady 100 Hz from the grains (a whole second of crossings, give or take the windows).
         let mut v = s.note(60, 0.0, 1.0, 1.0);
         let x = play(&mut v, 48_000);
         let c = crossings(&x[4_800..43_200]);
         assert!((76..=84).contains(&c), "{c}");
-        let rms = (x[4_800..43_200].iter().map(|v| f64::from(*v).powi(2)).sum::<f64>() / 38_400.0).sqrt();
+        let rms = (x[4_800..43_200]
+            .iter()
+            .map(|v| f64::from(*v).powi(2))
+            .sum::<f64>()
+            / 38_400.0)
+            .sqrt();
         assert!(rms > 0.2 && rms < 1.0, "{rms}");
         // An octave up, twice the crossings.
         let mut up = s.note(72, 0.0, 1.0, 1.0);
@@ -835,13 +1093,21 @@ mod tests {
 
     #[test]
     fn grain_spread_pans_grains_apart_and_its_settings_are_kept_in_range() {
-        let s = Sampler::new(&settings(r#"{"file":"a.wav","mode":"grain","grain":{"spread":1,"density":20}}"#), sine(), Adsr::default());
+        let s = Sampler::new(
+            &settings(r#"{"file":"a.wav","mode":"grain","grain":{"spread":1,"density":20}}"#),
+            sine(),
+            Adsr::default(),
+        );
         let mut v = s.note(60, 0.0, 1.0, 0.5);
         let (mut l, mut r) = (vec![0f32; 24_000], vec![0f32; 24_000]);
         v.add_to(&mut l, &mut r, 48_000.0);
         assert!(l.iter().zip(&r).any(|(a, b)| (a - b).abs() > 0.05));
-        let wild: GrainSettings = serde_json::from_str(r#"{"position":4,"size":0,"density":900,"scan":-3}"#).unwrap();
+        let wild: GrainSettings =
+            serde_json::from_str(r#"{"position":4,"size":0,"density":900,"scan":-3}"#).unwrap();
         let c = wild.clamped();
-        assert_eq!((c.position, c.size, c.density, c.scan), (1.0, 0.01, 100.0, -1.0));
+        assert_eq!(
+            (c.position, c.size, c.density, c.scan),
+            (1.0, 0.01, 100.0, -1.0)
+        );
     }
 }

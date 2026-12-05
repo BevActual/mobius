@@ -36,7 +36,9 @@ fn range(kind: &str, param: &str) -> (f64, f64) {
         ("later", "time") => (0.0, 8.0),
         ("echo", "repeats") => (1.0, 16.0),
         ("echo", "time") => (0.0625, 4.0),
-        ("echo", "decay") | ("chance" | "random", "chance") | ("keep", "softest" | "loudest") => (0.0, 1.0),
+        ("echo", "decay") | ("chance" | "random", "chance") | ("keep", "softest" | "loudest") => {
+            (0.0, 1.0)
+        }
         ("echo", "shift") => (-24.0, 24.0),
         ("keep", "lowest" | "highest") => (0.0, 127.0),
         ("scale", "base") => (0.0, 11.0),
@@ -103,9 +105,18 @@ impl TryFrom<RawDevice> for NoteDevice {
                 }
             }
             ids.insert(p.id.clone(), parts.len());
-            parts.push(Part { kind: p.kind.clone(), nums, words });
+            parts.push(Part {
+                kind: p.kind.clone(),
+                nums,
+                words,
+            });
         }
-        let find = |kind: &str| parts.iter().position(|p| p.kind == kind).ok_or_else(|| format!("no {kind} part"));
+        let find = |kind: &str| {
+            parts
+                .iter()
+                .position(|p| p.kind == kind)
+                .ok_or_else(|| format!("no {kind} part"))
+        };
         let (input, output) = (find("input")?, find("output")?);
         let mut from = vec![Vec::new(); parts.len()];
         let mut moved = vec![Vec::new(); parts.len()];
@@ -139,7 +150,14 @@ impl TryFrom<RawDevice> for NoteDevice {
                 }
             }
         }
-        Ok(NoteDevice { parts, order, from, moved, input, output })
+        Ok(NoteDevice {
+            parts,
+            order,
+            from,
+            moved,
+            input,
+            output,
+        })
     }
 }
 
@@ -157,7 +175,9 @@ fn wave_at(shape: &str, rate: f64, beat: f64, seed: usize) -> f64 {
             }
         }
         "saw" => 2.0 * phase - 1.0,
-        "random" => crate::groove::roll(u8::try_from(seed % 128).unwrap_or(0), cycle.floor()) * 2.0 - 1.0,
+        "random" => {
+            crate::groove::roll(u8::try_from(seed % 128).unwrap_or(0), cycle.floor()) * 2.0 - 1.0
+        }
         _ => (phase * std::f64::consts::TAU).sin(),
     }
 }
@@ -172,7 +192,13 @@ impl NoteDevice {
             if param == name {
                 let wp = &self.parts[*w];
                 let get = |k: &str| wp.nums.get(k).copied().unwrap_or(0.0);
-                v += get("depth") * wave_at(wp.words.get("shape").map_or("sine", String::as_str), get("rate"), n.from.unwrap_or(n.start), *w);
+                v += get("depth")
+                    * wave_at(
+                        wp.words.get("shape").map_or("sine", String::as_str),
+                        get("rate"),
+                        n.from.unwrap_or(n.start),
+                        *w,
+                    );
             }
         }
         v.clamp(lo, hi)
@@ -186,9 +212,17 @@ impl NoteDevice {
             let notes: Vec<Note> = if i == self.input {
                 vec![n.clone()]
             } else {
-                self.from[i].iter().flat_map(|&s| held[s].iter().cloned()).take(MAX_NOTES_OUT).collect()
+                self.from[i]
+                    .iter()
+                    .flat_map(|&s| held[s].iter().cloned())
+                    .take(MAX_NOTES_OUT)
+                    .collect()
             };
-            held[i] = notes.iter().flat_map(|m| self.part(i, m, nth)).take(MAX_NOTES_OUT).collect();
+            held[i] = notes
+                .iter()
+                .flat_map(|m| self.part(i, m, nth))
+                .take(MAX_NOTES_OUT)
+                .collect();
         }
         std::mem::take(&mut held[self.output])
     }
@@ -201,21 +235,44 @@ impl NoteDevice {
             u8::try_from(to).ok().filter(|p| *p <= 127)
         };
         // Rolls that come out the same each time the song plays, different for each part.
-        let roll = |salt: u8| crate::groove::roll(n.pitch.wrapping_add(salt).wrapping_add(i as u8 * 31), n.from.unwrap_or(n.start) + nth as f64 * 1e-3);
+        let roll = |salt: u8| {
+            crate::groove::roll(
+                n.pitch.wrapping_add(salt).wrapping_add(i as u8 * 31),
+                n.from.unwrap_or(n.start) + nth as f64 * 1e-3,
+            )
+        };
         match p.kind.as_str() {
-            "transpose" => pitched(num("shift")).map(|pitch| Note { pitch, ..n.clone() }).into_iter().collect(),
+            "transpose" => pitched(num("shift"))
+                .map(|pitch| Note { pitch, ..n.clone() })
+                .into_iter()
+                .collect(),
             "velocity" => {
                 let v = (n.velocity * num("scale") + num("add")).clamp(0.0, 1.0);
                 if v <= 0.0 {
                     Vec::new()
                 } else {
-                    vec![Note { velocity: v, ..n.clone() }]
+                    vec![Note {
+                        velocity: v,
+                        ..n.clone()
+                    }]
                 }
             }
-            "length" => vec![Note { length: (n.length * num("scale")).max(1.0 / 64.0), ..n.clone() }],
-            "later" => vec![Note { start: n.start + num("time"), from: Some(n.from.unwrap_or(n.start)), ..n.clone() }],
+            "length" => vec![Note {
+                length: (n.length * num("scale")).max(1.0 / 64.0),
+                ..n.clone()
+            }],
+            "later" => vec![Note {
+                start: n.start + num("time"),
+                from: Some(n.from.unwrap_or(n.start)),
+                ..n.clone()
+            }],
             "echo" => {
-                let (repeats, time, decay, shift) = (num("repeats").round() as usize, num("time"), num("decay"), num("shift"));
+                let (repeats, time, decay, shift) = (
+                    num("repeats").round() as usize,
+                    num("time"),
+                    num("decay"),
+                    num("shift"),
+                );
                 let mut out = vec![n.clone()];
                 let mut v = n.velocity;
                 for k in 1..=repeats {
@@ -223,15 +280,29 @@ impl NoteDevice {
                     if v < 1.0 / 127.0 {
                         break;
                     }
-                    let Some(pitch) = pitched(shift * k as f64) else { break };
-                    out.push(Note { pitch, start: n.start + time * k as f64, velocity: v, from: Some(n.from.unwrap_or(n.start)), ..n.clone() });
+                    let Some(pitch) = pitched(shift * k as f64) else {
+                        break;
+                    };
+                    out.push(Note {
+                        pitch,
+                        start: n.start + time * k as f64,
+                        velocity: v,
+                        from: Some(n.from.unwrap_or(n.start)),
+                        ..n.clone()
+                    });
                 }
                 out
             }
-            "chance" => (roll(7) < num("chance")).then(|| n.clone()).into_iter().collect(),
+            "chance" => (roll(7) < num("chance"))
+                .then(|| n.clone())
+                .into_iter()
+                .collect(),
             "keep" => {
                 let (pitch, vel) = (f64::from(n.pitch), n.velocity);
-                let keep = pitch >= num("lowest") && pitch <= num("highest") && vel >= num("softest") - 1e-9 && vel <= num("loudest") + 1e-9;
+                let keep = pitch >= num("lowest")
+                    && pitch <= num("highest")
+                    && vel >= num("softest") - 1e-9
+                    && vel <= num("loudest") + 1e-9;
                 keep.then(|| n.clone()).into_iter().collect()
             }
             "scale" => {
@@ -240,16 +311,29 @@ impl NoteDevice {
                 let pitch = i32::from(n.pitch);
                 // The scale's note at or below it.
                 let at = (pitch - base).rem_euclid(12);
-                let step = steps.iter().copied().filter(|s| *s <= at).max().unwrap_or(0);
-                u8::try_from(pitch - (at - step)).ok().map(|pitch| Note { pitch, ..n.clone() }).into_iter().collect()
+                let step = steps
+                    .iter()
+                    .copied()
+                    .filter(|s| *s <= at)
+                    .max()
+                    .unwrap_or(0);
+                u8::try_from(pitch - (at - step))
+                    .ok()
+                    .map(|pitch| Note { pitch, ..n.clone() })
+                    .into_iter()
+                    .collect()
             }
             "random" => {
                 if roll(11) >= num("chance") {
                     return vec![n.clone()];
                 }
                 let amount = num("amount").round();
-                let by = ((roll(13) * (2.0 * amount + 1.0)).floor() - amount).clamp(-amount, amount);
-                vec![Note { pitch: pitched(by).unwrap_or(n.pitch), ..n.clone() }]
+                let by =
+                    ((roll(13) * (2.0 * amount + 1.0)).floor() - amount).clamp(-amount, amount);
+                vec![Note {
+                    pitch: pitched(by).unwrap_or(n.pitch),
+                    ..n.clone()
+                }]
             }
             // Input and output pass notes on; a wave sends none.
             "wave" => Vec::new(),
@@ -267,7 +351,16 @@ mod tests {
         serde_json::from_str(json).unwrap()
     }
     fn note(pitch: u8, start: f64) -> Note {
-        Note { pitch, start, length: 1.0, velocity: 0.8, chance: 1.0, repeat: 0, from: None, expression: crate::song::Expression::default() }
+        Note {
+            pitch,
+            start,
+            length: 1.0,
+            velocity: 0.8,
+            chance: 1.0,
+            repeat: 0,
+            from: None,
+            expression: crate::song::Expression::default(),
+        }
     }
 
     #[test]
@@ -279,8 +372,19 @@ mod tests {
         );
         let mut out = d.play(&note(60, 1.0), 0);
         out.sort_by(|a, b| a.start.total_cmp(&b.start).then(a.pitch.cmp(&b.pitch)));
-        let got: Vec<(u8, f64, f64)> = out.iter().map(|n| (n.pitch, n.start, (n.velocity * 100.0).round() / 100.0)).collect();
-        assert_eq!(got, vec![(60, 1.0, 0.8), (72, 1.0, 0.8), (72, 1.5, 0.4), (72, 2.0, 0.2)]);
+        let got: Vec<(u8, f64, f64)> = out
+            .iter()
+            .map(|n| (n.pitch, n.start, (n.velocity * 100.0).round() / 100.0))
+            .collect();
+        assert_eq!(
+            got,
+            vec![
+                (60, 1.0, 0.8),
+                (72, 1.0, 0.8),
+                (72, 1.5, 0.4),
+                (72, 2.0, 0.2)
+            ]
+        );
     }
 
     #[test]
@@ -291,7 +395,10 @@ mod tests {
                 {"id":"w","kind":"wave","rate":4,"depth":12,"shape":"square"}, {"id":"out","kind":"output"} ],
               "cables": [["in","hi"],["hi","sc"],["sc","t"],["t","out"],["w","t.shift"]] }"#,
         );
-        assert!(d.play(&note(48, 0.0), 0).is_empty(), "below the lowest is kept out");
+        assert!(
+            d.play(&note(48, 0.0), 0).is_empty(),
+            "below the lowest is kept out"
+        );
         // E is not in C minor: down to E flat; the square wave is up for the first half of each four beats.
         assert_eq!(d.play(&note(64, 0.0), 0)[0].pitch, 63 + 12);
         assert_eq!(d.play(&note(64, 2.5), 0)[0].pitch, 63 - 12);
@@ -299,9 +406,15 @@ mod tests {
 
     #[test]
     fn chance_is_the_same_each_time_and_a_flood_is_capped() {
-        let d = device(r#"{ "parts": [ {"id":"in","kind":"input"}, {"id":"c","kind":"chance","chance":0.5}, {"id":"out","kind":"output"} ], "cables": [["in","c"],["c","out"]] }"#);
-        let kept: Vec<usize> = (0..64).map(|k| d.play(&note(60, f64::from(k) * 0.25), k as usize).len()).collect();
-        let again: Vec<usize> = (0..64).map(|k| d.play(&note(60, f64::from(k) * 0.25), k as usize).len()).collect();
+        let d = device(
+            r#"{ "parts": [ {"id":"in","kind":"input"}, {"id":"c","kind":"chance","chance":0.5}, {"id":"out","kind":"output"} ], "cables": [["in","c"],["c","out"]] }"#,
+        );
+        let kept: Vec<usize> = (0..64)
+            .map(|k| d.play(&note(60, f64::from(k) * 0.25), k as usize).len())
+            .collect();
+        let again: Vec<usize> = (0..64)
+            .map(|k| d.play(&note(60, f64::from(k) * 0.25), k as usize).len())
+            .collect();
         assert_eq!(kept, again);
         let some = kept.iter().sum::<usize>();
         assert!(some > 16 && some < 48, "about half: {some}");

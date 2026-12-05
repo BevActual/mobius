@@ -30,8 +30,13 @@ impl Recorder {
     /// # Errors
     /// When the file cannot be made.
     pub fn start(file: &Path, rate: u32) -> Result<(Recorder, rtrb::Producer<f32>), String> {
-        let out = std::fs::OpenOptions::new().write(true).create_new(true).open(file).map_err(|e| format!("The recording could not be saved: {e}"))?;
-        let mut writer = crate::wav::Writer::new(std::io::BufWriter::new(out), rate).map_err(|e| e.to_string())?;
+        let out = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(file)
+            .map_err(|e| format!("The recording could not be saved: {e}"))?;
+        let mut writer = crate::wav::Writer::new(std::io::BufWriter::new(out), rate)
+            .map_err(|e| e.to_string())?;
         let (producer, mut queue) = rtrb::RingBuffer::<f32>::new(rate as usize * 2 * QUEUE_SECONDS);
         let writing = std::thread::Builder::new()
             .name("mobius-take".into())
@@ -43,7 +48,10 @@ impl Recorder {
                     if waiting > 0 {
                         let chunk = queue.read_chunk(waiting).map_err(|e| e.to_string())?;
                         let (a, b) = chunk.as_slices();
-                        writer.write(a).and_then(|()| writer.write(b)).map_err(|e| e.to_string())?;
+                        writer
+                            .write(a)
+                            .and_then(|()| writer.write(b))
+                            .map_err(|e| e.to_string())?;
                         chunk.commit_all();
                     } else if ended {
                         break;
@@ -54,7 +62,14 @@ impl Recorder {
                 writer.finish().map_err(|e| e.to_string())
             })
             .map_err(|e| e.to_string())?;
-        Ok((Recorder { file: file.to_path_buf(), rate, writing }, producer))
+        Ok((
+            Recorder {
+                file: file.to_path_buf(),
+                rate,
+                writing,
+            },
+            producer,
+        ))
     }
 
     /// Waits for the take to be written (once its queue has been let go).
@@ -62,8 +77,15 @@ impl Recorder {
     /// # Errors
     /// When writing failed.
     pub fn finish(self) -> Result<Written, String> {
-        let frames = self.writing.join().map_err(|_| "The recording stopped unexpectedly.".to_owned())??;
-        Ok(Written { file: self.file, frames, rate: self.rate })
+        let frames = self
+            .writing
+            .join()
+            .map_err(|_| "The recording stopped unexpectedly.".to_owned())??;
+        Ok(Written {
+            file: self.file,
+            frames,
+            rate: self.rate,
+        })
     }
 }
 
@@ -81,7 +103,11 @@ pub struct Resample {
 impl Resample {
     #[must_use]
     pub fn new(from: f64, to: f64) -> Resample {
-        Resample { step: from / to, at: 0.0, last: [(0.0, 0.0); 4] }
+        Resample {
+            step: from / to,
+            at: 0.0,
+            last: [(0.0, 0.0); 4],
+        }
     }
 
     /// Takes one input frame, giving `out` each frame out it completes (none, one or more).
@@ -93,7 +119,11 @@ impl Resample {
         self.last = [self.last[1], self.last[2], self.last[3], frame];
         while self.at < 1.0 {
             let t = self.at as f32;
-            let curve = |a: f32, b: f32, c: f32, d: f32| b + 0.5 * t * (c - a + t * (2.0 * a - 5.0 * b + 4.0 * c - d + t * (3.0 * (b - c) + d - a)));
+            let curve = |a: f32, b: f32, c: f32, d: f32| {
+                b + 0.5
+                    * t
+                    * (c - a + t * (2.0 * a - 5.0 * b + 4.0 * c - d + t * (3.0 * (b - c) + d - a)))
+            };
             let [p0, p1, p2, p3] = self.last;
             out((curve(p0.0, p1.0, p2.0, p3.0), curve(p0.1, p1.1, p2.1, p3.1)));
             self.at += self.step;
@@ -118,7 +148,8 @@ pub fn next_take(folder: &Path, name: &str) -> Result<(PathBuf, String), String>
 /// When the folder cannot be made.
 pub fn next_takes(folder: &Path, names: &[&str]) -> Result<Vec<(PathBuf, String)>, String> {
     let recorded = folder.join("Samples").join("Recorded");
-    std::fs::create_dir_all(&recorded).map_err(|e| format!("The Samples folder could not be made: {e}"))?;
+    std::fs::create_dir_all(&recorded)
+        .map_err(|e| format!("The Samples folder could not be made: {e}"))?;
     let mut chosen: Vec<(PathBuf, String)> = Vec::with_capacity(names.len());
     for name in names {
         let stem = file_stem(name, "Audio");
@@ -140,9 +171,22 @@ pub fn next_takes(folder: &Path, names: &[&str]) -> Result<Vec<(PathBuf, String)
 /// or `otherwise` when nothing is left.
 #[must_use]
 pub fn file_stem(name: &str, otherwise: &str) -> String {
-    let clean: String = name.chars().map(|c| if c.is_control() || "/\\:*?\"<>|".contains(c) { ' ' } else { c }).collect();
+    let clean: String = name
+        .chars()
+        .map(|c| {
+            if c.is_control() || "/\\:*?\"<>|".contains(c) {
+                ' '
+            } else {
+                c
+            }
+        })
+        .collect();
     let clean = clean.trim().trim_matches('.').trim();
-    if clean.is_empty() { otherwise.to_owned() } else { clean.chars().take(120).collect() }
+    if clean.is_empty() {
+        otherwise.to_owned()
+    } else {
+        clean.chars().take(120).collect()
+    }
 }
 
 #[cfg(test)]
@@ -160,12 +204,20 @@ mod tests {
         }
         assert!((out.len() as i64 - 44_100).abs() <= 1, "{}", out.len());
         // 1 kHz still: as many upward crossings in the second as before, and the curve stays close to the sine.
-        let ups = out.windows(2).filter(|w| w[0].0 < 0.0 && w[1].0 >= 0.0).count();
+        let ups = out
+            .windows(2)
+            .filter(|w| w[0].0 < 0.0 && w[1].0 >= 0.0)
+            .count();
         assert!((ups as i64 - 1000).abs() <= 1, "{ups}");
         for (i, f) in out.iter().enumerate().skip(10).take(1000) {
             // Two input frames late.
-            let want = (std::f64::consts::TAU * 1000.0 * (i as f64 / 44_100.0 - 2.0 / 48_000.0)).sin() as f32;
-            assert!((f.0 - want).abs() < 0.01 && (f.1 + f.0).abs() < 1e-6, "{i}: {} vs {want}", f.0);
+            let want = (std::f64::consts::TAU * 1000.0 * (i as f64 / 44_100.0 - 2.0 / 48_000.0))
+                .sin() as f32;
+            assert!(
+                (f.0 - want).abs() < 0.01 && (f.1 + f.0).abs() < 1e-6,
+                "{i}: {} vs {want}",
+                f.0
+            );
         }
         // The same rate passes frames straight through.
         let mut same = Vec::new();
@@ -186,13 +238,30 @@ mod tests {
         let written = recorder.finish().unwrap();
         assert_eq!(written.frames, 2);
         let sound = crate::wav::read(&std::fs::read(&file).unwrap()).unwrap();
-        assert_eq!((sound.left, sound.right), (vec![0.5, -0.5], vec![0.25, 0.0]));
+        assert_eq!(
+            (sound.left, sound.right),
+            (vec![0.5, -0.5], vec![0.25, 0.0])
+        );
         // The next take does not overwrite it.
-        assert_eq!(next_take(&dir, "Vocal: lead").unwrap().1, "Samples/Recorded/Vocal  lead 2.wav");
+        assert_eq!(
+            next_take(&dir, "Vocal: lead").unwrap().1,
+            "Samples/Recorded/Vocal  lead 2.wav"
+        );
         assert!(Recorder::start(&file, 48_000).is_err());
         // Two tracks of the same name recording at once get a number each.
-        let both: Vec<String> = next_takes(&dir, &["Vocal: lead", "Guitar", "Vocal: lead"]).unwrap().into_iter().map(|(_, r)| r).collect();
-        assert_eq!(both, ["Samples/Recorded/Vocal  lead 2.wav", "Samples/Recorded/Guitar 1.wav", "Samples/Recorded/Vocal  lead 3.wav"]);
+        let both: Vec<String> = next_takes(&dir, &["Vocal: lead", "Guitar", "Vocal: lead"])
+            .unwrap()
+            .into_iter()
+            .map(|(_, r)| r)
+            .collect();
+        assert_eq!(
+            both,
+            [
+                "Samples/Recorded/Vocal  lead 2.wav",
+                "Samples/Recorded/Guitar 1.wav",
+                "Samples/Recorded/Vocal  lead 3.wav"
+            ]
+        );
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

@@ -36,7 +36,17 @@ pub struct Groove {
 
 impl Default for Groove {
     fn default() -> Groove {
-        Groove { id: String::new(), name: String::new(), base: 0.25, quantize: 0.0, timing: 1.0, random: 0.0, velocity: 0.0, length: 4.0, hits: Vec::new() }
+        Groove {
+            id: String::new(),
+            name: String::new(),
+            base: 0.25,
+            quantize: 0.0,
+            timing: 1.0,
+            random: 0.0,
+            velocity: 0.0,
+            length: 4.0,
+            hits: Vec::new(),
+        }
     }
 }
 
@@ -77,7 +87,11 @@ impl Groove {
     /// The groove's notes' mean velocity, which Velocity measures loud and quiet against.
     fn mean(&self) -> f64 {
         let hits = &self.hits[..self.hits.len().min(MAX_HITS)];
-        if hits.is_empty() { 1.0 } else { hits.iter().map(|h| h.velocity).sum::<f64>() / hits.len() as f64 }
+        if hits.is_empty() {
+            1.0
+        } else {
+            hits.iter().map(|h| h.velocity).sum::<f64>() / hits.len() as f64
+        }
     }
 
     /// Whether it can move anything.
@@ -91,7 +105,11 @@ impl Groove {
         if !self.usable() {
             return notes.to_vec();
         }
-        let amount = if amount.is_finite() { amount.clamp(0.0, MAX_AMOUNT) } else { 1.0 };
+        let amount = if amount.is_finite() {
+            amount.clamp(0.0, MAX_AMOUNT)
+        } else {
+            1.0
+        };
         let quantize = self.quantize.clamp(0.0, 1.0);
         let timing = self.timing.clamp(0.0, 1.0) * amount;
         let random = self.random.clamp(0.0, 1.0) * amount;
@@ -110,7 +128,11 @@ impl Groove {
                 if random > 0.0 {
                     start += (roll(n.pitch, n.start) * 2.0 - 1.0) * random * self.base * 0.25;
                 }
-                Note { start: start.max(0.0), velocity: vel.clamp(0.0, 1.0), ..n.clone() }
+                Note {
+                    start: start.max(0.0),
+                    velocity: vel.clamp(0.0, 1.0),
+                    ..n.clone()
+                }
             })
             .collect()
     }
@@ -119,7 +141,8 @@ impl Groove {
 /// A roll from 0 to 1 for a note, the same each time (studio-groove.ts `roll`).
 #[must_use]
 pub fn roll(pitch: u8, start: f64) -> f64 {
-    let mut x = u64::from(pitch).wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ ((start * 960.0).round() as i64 as u64).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    let mut x = u64::from(pitch).wrapping_mul(0x9E37_79B9_7F4A_7C15)
+        ^ ((start * 960.0).round() as i64 as u64).wrapping_mul(0xBF58_476D_1CE4_E5B9);
     x ^= x >> 30;
     x = x.wrapping_mul(0xBF58_476D_1CE4_E5B9);
     x ^= x >> 27;
@@ -145,7 +168,10 @@ impl Song {
         }
         let amount = self.groove_amount;
         let grooves = std::mem::take(&mut self.grooves);
-        let find = |id: &Option<String>| id.as_deref().and_then(|id| grooves.iter().take(MAX_GROOVES).find(|g| g.id == id));
+        let find = |id: &Option<String>| {
+            id.as_deref()
+                .and_then(|id| grooves.iter().take(MAX_GROOVES).find(|g| g.id == id))
+        };
         for track in &mut self.tracks {
             for clip in &mut track.clips {
                 if let Some(g) = find(&clip.groove) {
@@ -168,12 +194,37 @@ mod tests {
     use super::*;
 
     fn note(start: f64, velocity: f64) -> Note {
-        Note { pitch: 60, start, length: 0.25, velocity, chance: 1.0, repeat: 0, from: None, expression: crate::song::Expression::default() }
+        Note {
+            pitch: 60,
+            start,
+            length: 0.25,
+            velocity,
+            chance: 1.0,
+            repeat: 0,
+            from: None,
+            expression: crate::song::Expression::default(),
+        }
     }
 
     /// An eighth-note swing at 2:1: every second eighth a third of an eighth late, and quieter.
     fn swing() -> Groove {
-        Groove { id: "s".into(), name: "Swing".into(), base: 0.5, length: 1.0, hits: vec![Hit { at: 0.0, velocity: 1.0 }, Hit { at: 2.0 / 3.0, velocity: 0.6 }], ..Groove::default() }
+        Groove {
+            id: "s".into(),
+            name: "Swing".into(),
+            base: 0.5,
+            length: 1.0,
+            hits: vec![
+                Hit {
+                    at: 0.0,
+                    velocity: 1.0,
+                },
+                Hit {
+                    at: 2.0 / 3.0,
+                    velocity: 0.6,
+                },
+            ],
+            ..Groove::default()
+        }
     }
 
     #[test]
@@ -184,7 +235,10 @@ mod tests {
         assert!((out[1].start - 2.0 / 3.0).abs() < 1e-9);
         assert!((out[2].start - (1.0 + 2.0 / 3.0)).abs() < 1e-9);
         // Half the timing, half the way.
-        let half = Groove { timing: 0.5, ..swing() };
+        let half = Groove {
+            timing: 0.5,
+            ..swing()
+        };
         assert!((half.apply(&[note(0.5, 0.8)], 1.0)[0].start - (0.5 + 1.0 / 12.0)).abs() < 1e-9);
         // Global Amount scales it, up to 130%.
         assert!((g.apply(&[note(0.5, 0.8)], 2.0)[0].start - (0.5 + 1.3 / 6.0)).abs() < 1e-9);
@@ -193,24 +247,55 @@ mod tests {
 
     #[test]
     fn quantizes_first_and_follows_velocity_either_way() {
-        let g = Groove { quantize: 1.0, timing: 0.0, ..swing() };
+        let g = Groove {
+            quantize: 1.0,
+            timing: 0.0,
+            ..swing()
+        };
         assert!((g.apply(&[note(0.6, 0.8)], 1.0)[0].start - 0.5).abs() < 1e-9);
-        let loud = Groove { velocity: 1.0, timing: 0.0, ..swing() };
+        let loud = Groove {
+            velocity: 1.0,
+            timing: 0.0,
+            ..swing()
+        };
         let out = loud.apply(&[note(0.0, 0.5), note(0.5, 0.5)], 1.0);
         assert!((out[0].velocity - 0.7).abs() < 1e-9 && (out[1].velocity - 0.3).abs() < 1e-9);
-        let turned = Groove { velocity: -1.0, ..loud };
+        let turned = Groove {
+            velocity: -1.0,
+            ..loud
+        };
         let out = turned.apply(&[note(0.0, 0.5), note(0.5, 0.5)], 1.0);
         assert!((out[0].velocity - 0.3).abs() < 1e-9 && (out[1].velocity - 0.7).abs() < 1e-9);
     }
 
     #[test]
     fn random_pushes_each_note_its_own_way_the_same_each_time() {
-        let g = Groove { random: 1.0, timing: 0.0, ..swing() };
+        let g = Groove {
+            random: 1.0,
+            timing: 0.0,
+            ..swing()
+        };
         let notes: Vec<Note> = (0..16).map(|k| note(f64::from(k) * 0.5, 0.8)).collect();
         let a = g.apply(&notes, 1.0);
-        assert_eq!(a.iter().map(|n| n.start.to_bits()).collect::<Vec<_>>(), g.apply(&notes, 1.0).iter().map(|n| n.start.to_bits()).collect::<Vec<_>>());
-        assert!(a.iter().zip(&notes).all(|(x, n)| (x.start - n.start).abs() <= 0.125 + 1e-9));
-        assert!(a.iter().zip(&notes).filter(|(x, n)| (x.start - n.start).abs() > 1e-6).count() > 8);
+        assert_eq!(
+            a.iter().map(|n| n.start.to_bits()).collect::<Vec<_>>(),
+            g.apply(&notes, 1.0)
+                .iter()
+                .map(|n| n.start.to_bits())
+                .collect::<Vec<_>>()
+        );
+        assert!(
+            a.iter()
+                .zip(&notes)
+                .all(|(x, n)| (x.start - n.start).abs() <= 0.125 + 1e-9)
+        );
+        assert!(
+            a.iter()
+                .zip(&notes)
+                .filter(|(x, n)| (x.start - n.start).abs() > 1e-6)
+                .count()
+                > 8
+        );
         assert!((0.0..1.0).contains(&roll(60, 0.5)));
     }
 
@@ -228,7 +313,10 @@ mod tests {
             "slots":[{"bars":1,"groove":"s","notes":[{"pitch":45,"start":1.5,"length":0.25,"velocity":1}]},{"bars":1,"groove":"gone","notes":[{"pitch":45,"start":1.5,"length":0.25,"velocity":1}]}]}]}"#)
         .unwrap();
         assert!((song.tracks[0].clips[0].notes[0].start - 2.0 / 3.0).abs() < 1e-9);
-        assert!((song.tracks[0].slots[0].as_ref().unwrap().notes[0].start - (1.0 + 2.0 / 3.0)).abs() < 1e-9);
+        assert!(
+            (song.tracks[0].slots[0].as_ref().unwrap().notes[0].start - (1.0 + 2.0 / 3.0)).abs()
+                < 1e-9
+        );
         assert!((song.tracks[0].slots[1].as_ref().unwrap().notes[0].start - 1.5).abs() < 1e-9);
         // Applying again does not move them twice: parse applies it once, and the engine plays what parse gave.
         assert!(song.groove(Some("s")).is_some() && song.groove(Some("gone")).is_none());

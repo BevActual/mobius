@@ -4,7 +4,7 @@
 //! output, and envelopes and LFOs move the parts' settings (an envelope cabled to a gain is how a note fades in and
 //! out). Every setting is moved in its own units, as in a sound device.
 
-use crate::fx::{biquad, filter_named, Coefficients, FilterType};
+use crate::fx::{Coefficients, FilterType, biquad, filter_named};
 use serde_json::Value;
 use std::f64::consts::TAU;
 use std::sync::Arc;
@@ -39,12 +39,28 @@ enum Kind {
 fn settings(kind: Kind) -> &'static [(&'static str, f64, f64, f64)] {
     match kind {
         Kind::Output => &[],
-        Kind::Osc(_) => &[("octave", -3.0, 3.0, 0.0), ("pitch", -48.0, 48.0, 0.0), ("detune", -100.0, 100.0, 0.0), ("level", 0.0, 1.0, 0.8), ("fm", 0.0, 8.0, 1.0)],
+        Kind::Osc(_) => &[
+            ("octave", -3.0, 3.0, 0.0),
+            ("pitch", -48.0, 48.0, 0.0),
+            ("detune", -100.0, 100.0, 0.0),
+            ("level", 0.0, 1.0, 0.8),
+            ("fm", 0.0, 8.0, 1.0),
+        ],
         Kind::Noise => &[("level", 0.0, 1.0, 0.3)],
-        Kind::Env => &[("attack", 0.0, 10.0, 0.01), ("decay", 0.0, 10.0, 0.3), ("sustain", 0.0, 1.0, 0.7), ("release", 0.0, 10.0, 0.3), ("depth", -20_000.0, 20_000.0, 1.0)],
+        Kind::Env => &[
+            ("attack", 0.0, 10.0, 0.01),
+            ("decay", 0.0, 10.0, 0.3),
+            ("sustain", 0.0, 1.0, 0.7),
+            ("release", 0.0, 10.0, 0.3),
+            ("depth", -20_000.0, 20_000.0, 1.0),
+        ],
         Kind::Lfo(_) => &[("rate", 0.01, 40.0, 1.0), ("depth", 0.0, 20_000.0, 0.0)],
         Kind::Gain => &[("gain", 0.0, 16.0, 1.0)],
-        Kind::Filter(_) => &[("cutoff", 20.0, 20_000.0, 1000.0), ("resonance", 0.1, 20.0, 0.7), ("gain", -24.0, 24.0, 0.0)],
+        Kind::Filter(_) => &[
+            ("cutoff", 20.0, 20_000.0, 1000.0),
+            ("resonance", 0.1, 20.0, 0.7),
+            ("gain", -24.0, 24.0, 0.0),
+        ],
         Kind::Drive | Kind::Mix => &[("amount", 0.0, 1.0, 0.3)],
     }
 }
@@ -98,7 +114,12 @@ impl PatchSynth {
         let mut parts = Vec::new();
         let mut ids: Vec<(String, usize)> = Vec::new();
         for p in v.get("parts")?.as_array()?.iter().take(MAX_PARTS) {
-            let (Some(id), Some(kind)) = (p.get("id").and_then(Value::as_str), p.get("kind").and_then(Value::as_str)) else { continue };
+            let (Some(id), Some(kind)) = (
+                p.get("id").and_then(Value::as_str),
+                p.get("kind").and_then(Value::as_str),
+            ) else {
+                continue;
+            };
             let word = |k: &str| p.get(k).and_then(Value::as_str);
             let kind = match kind {
                 "output" => Kind::Output,
@@ -114,7 +135,12 @@ impl PatchSynth {
             };
             let mut base = [0.0; 5];
             for (slot, (name, lo, hi, start)) in settings(kind).iter().enumerate() {
-                base[slot] = p.get(*name).and_then(Value::as_f64).filter(|x| x.is_finite()).unwrap_or(*start).clamp(*lo, *hi);
+                base[slot] = p
+                    .get(*name)
+                    .and_then(Value::as_f64)
+                    .filter(|x| x.is_finite())
+                    .unwrap_or(*start)
+                    .clamp(*lo, *hi);
             }
             if let Kind::Osc(_) = kind {
                 base[0] = base[0].round();
@@ -126,8 +152,19 @@ impl PatchSynth {
         let out = parts.iter().position(|p| p.kind == Kind::Output)?;
         let mut from = vec![Vec::new(); parts.len()];
         let mut moved = vec![Vec::new(); parts.len()];
-        for c in v.get("cables").and_then(Value::as_array).into_iter().flatten().take(MAX_CABLES) {
-            let (Some(a), Some(b)) = (c.get(0).and_then(Value::as_str), c.get(1).and_then(Value::as_str)) else { continue };
+        for c in v
+            .get("cables")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .take(MAX_CABLES)
+        {
+            let (Some(a), Some(b)) = (
+                c.get(0).and_then(Value::as_str),
+                c.get(1).and_then(Value::as_str),
+            ) else {
+                continue;
+            };
             let Some(src) = find(a) else { continue };
             if parts[src].kind == Kind::Output {
                 continue;
@@ -144,12 +181,25 @@ impl PatchSynth {
                         moved[dst].push((src, slot));
                     }
                 }
-                None if !control && matches!(kind, Kind::Output | Kind::Osc(_) | Kind::Gain | Kind::Filter(_) | Kind::Drive) => from[dst].push((src, 0)),
+                None if !control
+                    && matches!(
+                        kind,
+                        Kind::Output | Kind::Osc(_) | Kind::Gain | Kind::Filter(_) | Kind::Drive
+                    ) =>
+                {
+                    from[dst].push((src, 0))
+                }
                 _ => {}
             }
         }
         // Kahn's order over every cable; a loop (which the format refuses) leaves its parts out.
-        let feeds = |j: usize| from[j].iter().map(|(s, _)| *s).chain(moved[j].iter().map(|(s, _)| *s)).collect::<Vec<usize>>();
+        let feeds = |j: usize| {
+            from[j]
+                .iter()
+                .map(|(s, _)| *s)
+                .chain(moved[j].iter().map(|(s, _)| *s))
+                .collect::<Vec<usize>>()
+        };
         let mut waiting: Vec<usize> = (0..parts.len()).map(|j| feeds(j).len()).collect();
         let mut ready: Vec<usize> = (0..parts.len()).filter(|&i| waiting[i] == 0).collect();
         let mut order = Vec::with_capacity(parts.len());
@@ -169,8 +219,19 @@ impl PatchSynth {
         if !order.contains(&out) {
             return None;
         }
-        let release = order.iter().filter(|&&i| parts[i].kind == Kind::Env).map(|&i| parts[i].base[3]).fold(0.005, f64::max);
-        Some(PatchSynth { parts, order, from, moved, out, release })
+        let release = order
+            .iter()
+            .filter(|&&i| parts[i].kind == Kind::Env)
+            .map(|&i| parts[i].base[3])
+            .fold(0.005, f64::max);
+        Some(PatchSynth {
+            parts,
+            order,
+            from,
+            moved,
+            out,
+            release,
+        })
     }
 }
 
@@ -213,7 +274,15 @@ impl PatchVoice {
     #[must_use]
     pub fn new(synth: Arc<PatchSynth>, rate: f64, seed: u32) -> PatchVoice {
         let n = synth.parts.len();
-        PatchVoice { synth, values: vec![0.0; n], phase: vec![0.0; n], filters: vec![[0.0; 4]; n], cached: vec![None; n], seed: seed | 1, rate }
+        PatchVoice {
+            synth,
+            values: vec![0.0; n],
+            phase: vec![0.0; n],
+            filters: vec![[0.0; 4]; n],
+            cached: vec![None; n],
+            seed: seed | 1,
+            rate,
+        }
     }
 
     /// The next sample of a note of `hz`, `t` seconds in and let go at `off`.
@@ -236,7 +305,8 @@ impl PatchVoice {
             self.values[i] = match part.kind {
                 Kind::Output => ins[0],
                 Kind::Osc(w) => {
-                    let step = (hz * 2f64.powf(set[0] + (set[1] + set[2] / 100.0) / 12.0) * dt).min(0.49);
+                    let step =
+                        (hz * 2f64.powf(set[0] + (set[1] + set[2] / 100.0) / 12.0) * dt).min(0.49);
                     // What comes in bends the phase: frequency modulation, as Operator's oscillators do.
                     let p = (self.phase[i] + ins[0] * set[4] / TAU).rem_euclid(1.0);
                     self.phase[i] = (self.phase[i] + step).fract();
@@ -245,7 +315,9 @@ impl PatchVoice {
                             Wave::Sine => (TAU * p).sin(),
                             Wave::Triangle => crate::voice::triangle(p),
                             Wave::Square => crate::voice::square(p, step) * crate::voice::GIBBS,
-                            Wave::Saw => crate::voice::saw((p + 0.5).fract(), step) * crate::voice::GIBBS,
+                            Wave::Saw => {
+                                crate::voice::saw((p + 0.5).fract(), step) * crate::voice::GIBBS
+                            }
                         }
                 }
                 Kind::Noise => {
@@ -315,7 +387,11 @@ mod tests {
         let s = synth(PLAIN);
         assert!((s.release - 0.2).abs() < 1e-12);
         let mut v = PatchVoice::new(Arc::clone(&s), 1000.0, 1);
-        let peak = |v: &mut PatchVoice, from: usize, to: usize| (from..to).map(|k| v.sample(k as f64 / 1000.0, 0.5, 100.0).abs()).fold(0.0, f64::max);
+        let peak = |v: &mut PatchVoice, from: usize, to: usize| {
+            (from..to)
+                .map(|k| v.sample(k as f64 / 1000.0, 0.5, 100.0).abs())
+                .fold(0.0, f64::max)
+        };
         let rising = peak(&mut v, 0, 5);
         let top = peak(&mut v, 5, 30);
         let held = peak(&mut v, 300, 480);
@@ -327,14 +403,18 @@ mod tests {
 
     #[test]
     fn an_lfo_on_detune_and_fm_between_oscillators_change_the_sound() {
-        let plain = synth(r#"{ "parts": [ {"id":"o","kind":"osc","wave":"sine","level":1}, {"id":"out","kind":"output"} ], "cables": [["o","out"]] }"#);
+        let plain = synth(
+            r#"{ "parts": [ {"id":"o","kind":"osc","wave":"sine","level":1}, {"id":"out","kind":"output"} ], "cables": [["o","out"]] }"#,
+        );
         let fm = synth(
             r#"{ "parts": [ {"id":"m","kind":"osc","wave":"sine","octave":1,"level":1}, {"id":"o","kind":"osc","wave":"sine","level":1,"fm":3},
                 {"id":"l","kind":"lfo","rate":5,"depth":50}, {"id":"out","kind":"output"} ], "cables": [["m","o"],["l","o.detune"],["o","out"]] }"#,
         );
         let run = |s: &Arc<PatchSynth>| {
             let mut v = PatchVoice::new(Arc::clone(s), 8000.0, 1);
-            (0..800).map(|k| v.sample(k as f64 / 8000.0, 1.0, 220.0)).collect::<Vec<f64>>()
+            (0..800)
+                .map(|k| v.sample(k as f64 / 8000.0, 1.0, 220.0))
+                .collect::<Vec<f64>>()
         };
         let (a, b) = (run(&plain), run(&fm));
         // The plain sine rises through zero once a cycle: 220 Hz for a tenth of a second is about 22 times.
@@ -346,14 +426,25 @@ mod tests {
 
     #[test]
     fn a_filter_softens_noise_and_a_device_without_an_output_is_left_out() {
-        let open = synth(r#"{ "parts": [ {"id":"n","kind":"noise","level":1}, {"id":"out","kind":"output"} ], "cables": [["n","out"]] }"#);
-        let shut = synth(r#"{ "parts": [ {"id":"n","kind":"noise","level":1}, {"id":"f","kind":"filter","type":"lowpass","cutoff":200}, {"id":"out","kind":"output"} ], "cables": [["n","f"],["f","out"]] }"#);
+        let open = synth(
+            r#"{ "parts": [ {"id":"n","kind":"noise","level":1}, {"id":"out","kind":"output"} ], "cables": [["n","out"]] }"#,
+        );
+        let shut = synth(
+            r#"{ "parts": [ {"id":"n","kind":"noise","level":1}, {"id":"f","kind":"filter","type":"lowpass","cutoff":200}, {"id":"out","kind":"output"} ], "cables": [["n","f"],["f","out"]] }"#,
+        );
         let energy = |s: &Arc<PatchSynth>| {
             let mut v = PatchVoice::new(Arc::clone(s), 48_000.0, 7);
-            (0..4800).map(|k| v.sample(k as f64 / 48_000.0, 1.0, 220.0).powi(2)).sum::<f64>()
+            (0..4800)
+                .map(|k| v.sample(k as f64 / 48_000.0, 1.0, 220.0).powi(2))
+                .sum::<f64>()
         };
         assert!(energy(&shut) < energy(&open) * 0.1);
-        assert!(PatchSynth::read(&serde_json::json!({ "parts": [{"id":"o","kind":"osc"}], "cables": [] })).is_none());
+        assert!(
+            PatchSynth::read(
+                &serde_json::json!({ "parts": [{"id":"o","kind":"osc"}], "cables": [] })
+            )
+            .is_none()
+        );
     }
 
     #[test]

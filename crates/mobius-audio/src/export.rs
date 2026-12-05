@@ -55,7 +55,13 @@ impl Format {
 ///
 /// # Errors
 /// When the render is too long for the format.
-pub fn encode(left: &[f32], right: &[f32], rate: u32, format: Format, seed: u32) -> Result<Vec<u8>, String> {
+pub fn encode(
+    left: &[f32],
+    right: &[f32],
+    rate: u32,
+    format: Format,
+    seed: u32,
+) -> Result<Vec<u8>, String> {
     match format {
         Format::Float => {
             let mut bytes = Vec::with_capacity(left.len() * 8 + 44);
@@ -90,7 +96,9 @@ pub fn quantize(left: &[f32], right: &[f32], bits: u8, seed: u32) -> Vec<i32> {
     let mut out = Vec::with_capacity(frames * 2);
     for i in 0..frames {
         for s in [left[i], right[i]] {
-            let v = (f64::from(s) * top + noise()).round().clamp(-top - 1.0, top);
+            let v = (f64::from(s) * top + noise())
+                .round()
+                .clamp(-top - 1.0, top);
             // Within ±2^23 by the clamp above.
             #[allow(clippy::cast_possible_truncation)]
             out.push(v as i32);
@@ -101,7 +109,8 @@ pub fn quantize(left: &[f32], right: &[f32], bits: u8, seed: u32) -> Vec<i32> {
 
 fn pcm_wav(samples: &[i32], rate: u32, bits: u8) -> Result<Vec<u8>, String> {
     let width = usize::from(bits / 8);
-    let data = u32::try_from(samples.len() * width).map_err(|_| "The render is too long for a WAV file.".to_owned())?;
+    let data = u32::try_from(samples.len() * width)
+        .map_err(|_| "The render is too long for a WAV file.".to_owned())?;
     let block = u16::from(bits / 8) * 2;
     let mut out = Vec::with_capacity(44 + samples.len() * width);
     out.extend_from_slice(b"RIFF");
@@ -125,11 +134,17 @@ fn pcm_wav(samples: &[i32], rate: u32, bits: u8) -> Result<Vec<u8>, String> {
 fn flac(samples: &[i32], rate: u32, bits: u8) -> Result<Vec<u8>, String> {
     use flacenc::component::BitRepr;
     use flacenc::error::Verify;
-    let config = flacenc::config::Encoder::default().into_verified().map_err(|(_, e)| format!("FLAC could not be set up: {e:?}"))?;
-    let source = flacenc::source::MemSource::from_samples(samples, 2, usize::from(bits), rate as usize);
-    let stream = flacenc::encode_with_fixed_block_size(&config, source, config.block_size).map_err(|e| format!("The FLAC file could not be made: {e:?}"))?;
+    let config = flacenc::config::Encoder::default()
+        .into_verified()
+        .map_err(|(_, e)| format!("FLAC could not be set up: {e:?}"))?;
+    let source =
+        flacenc::source::MemSource::from_samples(samples, 2, usize::from(bits), rate as usize);
+    let stream = flacenc::encode_with_fixed_block_size(&config, source, config.block_size)
+        .map_err(|e| format!("The FLAC file could not be made: {e:?}"))?;
     let mut sink = flacenc::bitsink::ByteSink::new();
-    stream.write(&mut sink).map_err(|e| format!("The FLAC file could not be made: {e:?}"))?;
+    stream
+        .write(&mut sink)
+        .map_err(|e| format!("The FLAC file could not be made: {e:?}"))?;
     Ok(sink.as_slice().to_vec())
 }
 
@@ -139,7 +154,9 @@ mod tests {
     use super::*;
 
     fn tone(frames: usize, level: f32) -> Vec<f32> {
-        (0..frames).map(|i| (i as f32 * 0.03).sin() * level).collect()
+        (0..frames)
+            .map(|i| (i as f32 * 0.03).sin() * level)
+            .collect()
     }
 
     #[test]
@@ -160,7 +177,12 @@ mod tests {
             let back = crate::wav::read(&bytes).unwrap();
             assert_eq!(back.left.len(), 4800);
             let step = 1.0 / f32::from(1u16 << 15) * if bits == 16 { 1.0 } else { 1.0 / 256.0 };
-            let worst = back.left.iter().zip(&l).map(|(a, b)| (a - b).abs()).fold(0f32, f32::max);
+            let worst = back
+                .left
+                .iter()
+                .zip(&l)
+                .map(|(a, b)| (a - b).abs())
+                .fold(0f32, f32::max);
             assert!(worst <= step * 2.0, "{bits}-bit is off by {worst}");
         }
     }
@@ -178,7 +200,11 @@ mod tests {
     fn louder_than_full_scale_is_clipped() {
         let loud = vec![1.5f32; 10];
         assert!(quantize(&loud, &loud, 16, 1).iter().all(|s| *s == 32767));
-        assert!(quantize(&[-1.5], &[-1.5], 24, 1).iter().all(|s| *s == -8_388_608));
+        assert!(
+            quantize(&[-1.5], &[-1.5], 24, 1)
+                .iter()
+                .all(|s| *s == -8_388_608)
+        );
     }
 
     #[test]
@@ -188,7 +214,10 @@ mod tests {
         let flac = encode(&l, &l, 48_000, Format::Flac(16), 1).unwrap();
         assert_eq!(&flac[..4], b"fLaC");
         assert!(flac.len() < wav.len(), "{} vs {}", flac.len(), wav.len());
-        assert_eq!(&encode(&l, &l, 48_000, Format::Flac(24), 1).unwrap()[..4], b"fLaC");
+        assert_eq!(
+            &encode(&l, &l, 48_000, Format::Flac(24), 1).unwrap()[..4],
+            b"fLaC"
+        );
     }
 
     #[test]
@@ -198,6 +227,11 @@ mod tests {
         // A frame sync and MPEG-1 Layer III, 320 kbps (index 14), 44.1 kHz.
         assert_eq!((bytes[0], bytes[1] & 0xFE, bytes[2] >> 4), (0xFF, 0xFA, 14));
         let small = encode(&l, &l, 44_100, Format::Mp3(192), 1).unwrap();
-        assert!(small.len() * 5 < bytes.len() * 3 + 2000, "{} vs {}", small.len(), bytes.len());
+        assert!(
+            small.len() * 5 < bytes.len() * 3 + 2000,
+            "{} vs {}",
+            small.len(),
+            bytes.len()
+        );
     }
 }

@@ -791,3 +791,13 @@
 .studio-warp-marker:focus-visible { outline: var(--focus-w) solid var(--ink); outline-offset: 1px; border-radius: var(--radius-small); }
 .studio-dev-info { flex: none; background: var(--panel); }
 .studio-page .studio-expr-hint { margin: 0; padding: var(--sp-3) var(--sp-4) 0 calc(var(--keys, 64px) + var(--sp-2)); color: var(--muted); font-size: var(--fs-sm); }
+
+/* An audio clip's fades (Live 12, 22 "Audio Clip Fades"): what each takes away shaded above its curve, and a small
+   handle at the top corner to drag it, shown on hover or while it has a fade. */
+.studio-clip-fades { position: absolute; top: 0; left: 0; height: 100%; pointer-events: none; }
+.studio-clip:has(> .studio-clip-fades) > .studio-clip-name { z-index: 1; }
+.studio-clip-fades polygon { fill: color-mix(in srgb, var(--frame) 45%, transparent); stroke: color-mix(in srgb, var(--ink) 60%, transparent); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.studio-clip-fade { position: absolute; top: 0; width: 6px; height: 6px; border-radius: 1px; background: var(--ink); opacity: 0; cursor: ew-resize; z-index: 1; transition: opacity var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease); }
+.studio-clip:hover .studio-clip-fade, .studio-clip-fade[data-on] { opacity: 0.85; }
+.studio-clip-fade:hover { opacity: 1; transform: scale(1.3); }
+@media (prefers-reduced-motion: reduce) { .studio-clip-fade { transition: none; } }

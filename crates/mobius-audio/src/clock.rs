@@ -54,13 +54,21 @@ pub struct Clock {
 impl Clock {
     #[must_use]
     pub fn new(sample_rate: u32, tempo: f64) -> Clock {
-        Clock { sample_rate: f64::from(sample_rate), tempo, ramps: None }
+        Clock {
+            sample_rate: f64::from(sample_rate),
+            tempo,
+            ramps: None,
+        }
     }
 
     /// A clock that follows a tempo line: `(beat, bpm)` points, in any order. With none, it keeps to `tempo`.
     #[must_use]
     pub fn with_tempo_line(sample_rate: u32, tempo: f64, points: &[(f64, f64)]) -> Clock {
-        let mut pts: Vec<(f64, f64)> = points.iter().filter(|(b, v)| b.is_finite() && v.is_finite() && *b >= 0.0).map(|&(b, v)| (b, v.clamp(TEMPO_MIN, TEMPO_MAX))).collect();
+        let mut pts: Vec<(f64, f64)> = points
+            .iter()
+            .filter(|(b, v)| b.is_finite() && v.is_finite() && *b >= 0.0)
+            .map(|&(b, v)| (b, v.clamp(TEMPO_MIN, TEMPO_MAX)))
+            .collect();
         if pts.is_empty() {
             return Clock::new(sample_rate, tempo);
         }
@@ -68,7 +76,12 @@ impl Clock {
         // Held at the first point's tempo from the start, ramping between points, held after the last.
         let mut ramps = Vec::with_capacity(pts.len() + 1);
         let first = pts[0];
-        ramps.push(Ramp { beat: 0.0, seconds: 0.0, bpm: first.1, slope: 0.0 });
+        ramps.push(Ramp {
+            beat: 0.0,
+            seconds: 0.0,
+            bpm: first.1,
+            slope: 0.0,
+        });
         for (i, &(beat, bpm)) in pts.iter().enumerate() {
             let slope = match pts.get(i + 1) {
                 Some(&(next, to)) if next - beat > 1e-9 => (to - bpm) / (next - beat),
@@ -79,9 +92,18 @@ impl Clock {
             if beat - last.beat < 1e-12 {
                 ramps.pop();
             }
-            ramps.push(Ramp { beat, seconds, bpm, slope });
+            ramps.push(Ramp {
+                beat,
+                seconds,
+                bpm,
+                slope,
+            });
         }
-        Clock { sample_rate: f64::from(sample_rate), tempo: first.1, ramps: Some(ramps.into()) }
+        Clock {
+            sample_rate: f64::from(sample_rate),
+            tempo: first.1,
+            ramps: Some(ramps.into()),
+        }
     }
 
     /// Whether the tempo changes along the song.
@@ -128,7 +150,9 @@ impl Clock {
         match &self.ramps {
             None => seconds * self.tempo / 60.0,
             Some(r) => {
-                let ramp = r[r.partition_point(|x| x.seconds <= seconds).saturating_sub(1)];
+                let ramp = r[r
+                    .partition_point(|x| x.seconds <= seconds)
+                    .saturating_sub(1)];
                 ramp.beat + ramp.beats_in(seconds - ramp.seconds)
             }
         }
@@ -149,7 +173,9 @@ impl Clock {
     #[must_use]
     pub fn sample_of_beat(&self, beat: f64) -> u64 {
         // A hair under, so a beat that lands exactly on a sample is not pushed to the next by rounding.
-        (self.seconds_of_beat(beat) * self.sample_rate - 1e-7).ceil().max(0.0) as u64
+        (self.seconds_of_beat(beat) * self.sample_rate - 1e-7)
+            .ceil()
+            .max(0.0) as u64
     }
 
     #[must_use]
@@ -176,16 +202,26 @@ mod tests {
         // 120 until beat 4, ramping to 60 by beat 8, then 60.
         let clock = Clock::with_tempo_line(48_000, 100.0, &[(8.0, 60.0), (4.0, 120.0)]);
         assert!(clock.changes());
-        assert!((clock.tempo_at(2.0) - 120.0).abs() < 1e-9 && (clock.tempo_at(6.0) - 90.0).abs() < 1e-9 && (clock.tempo_at(20.0) - 60.0).abs() < 1e-9);
+        assert!(
+            (clock.tempo_at(2.0) - 120.0).abs() < 1e-9
+                && (clock.tempo_at(6.0) - 90.0).abs() < 1e-9
+                && (clock.tempo_at(20.0) - 60.0).abs() < 1e-9
+        );
         // Four beats at 120 are 2 s; the ramp is 60/slope·ln(60/120) with slope -15: 2.7726 s; then a second a beat.
         assert!((clock.seconds_of_beat(4.0) - 2.0).abs() < 1e-9);
         let ramp = 60.0 / -15.0 * (0.5f64).ln();
         assert!((clock.seconds_of_beat(8.0) - (2.0 + ramp)).abs() < 1e-9);
         assert!((clock.seconds_of_beat(10.0) - (4.0 + ramp)).abs() < 1e-9);
         for beat in [0.0, 1.3, 4.0, 5.5, 7.99, 8.0, 12.25] {
-            assert!((clock.beat_of_seconds(clock.seconds_of_beat(beat)) - beat).abs() < 1e-9, "{beat}");
+            assert!(
+                (clock.beat_of_seconds(clock.seconds_of_beat(beat)) - beat).abs() < 1e-9,
+                "{beat}"
+            );
             let s = clock.sample_of_beat(beat);
-            assert!(clock.beat(s) >= beat - 1e-9 && clock.beat(s.saturating_sub(1)) < beat + 1e-9, "{beat}");
+            assert!(
+                clock.beat(s) >= beat - 1e-9 && clock.beat(s.saturating_sub(1)) < beat + 1e-9,
+                "{beat}"
+            );
         }
         // A beat in the ramp is longer than one before it.
         assert!(clock.seconds_between(6.0, 7.0) > clock.seconds_between(1.0, 2.0));

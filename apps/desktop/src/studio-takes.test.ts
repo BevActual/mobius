@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { addTake, compFrom, forEngine, keepTake, nextTakeName, removeTake, renameTake, swapComp, takeStretch } from './studio-takes';
 import { loopPasses } from './studio-takes';
 import { duplicateTime, insertSilence } from './studio-time';
-import { parseSong, writeSong, MAX_TAKES, type ArrangeClip, type Song, type Track } from './song-format';
+import { parseSong, writeSong, MAX_TAKES, fitFades, type ArrangeClip, type Song, type Track } from './song-format';
+import { resizeClip, setClipFades } from './studio-view';
 
 const note = (start: number, pitch = 60) => ({ pitch, start, length: 1, velocity: 0.8 });
 const clip = (id: string, start: number, length: number, pitch: number): ArrangeClip => ({ id, start, length, notes: Array.from({ length }, (_, i) => note(i, pitch)) });
@@ -147,5 +148,47 @@ describe('loopPasses', () => {
     expect(loopPasses(14, 4, { from: 4, to: 12 })).toEqual([{ start: 14, length: 4, skip: 0 }]);
     expect(loopPasses(5, 6, { from: 4, to: 12 })).toEqual([{ start: 5, length: 6, skip: 0 }]);
     expect(loopPasses(4, 8.01, { from: 4, to: 12 })).toEqual([{ start: 4, length: 8, skip: 0 }]);
+  });
+});
+
+describe('audio clip fades', () => {
+  const audio = (id: string, start: number, length: number, fades: Partial<ArrangeClip> = {}): ArrangeClip => ({ id, start, length, notes: [], audio: { file: 'Samples/take.wav' }, ...fades });
+
+  it('sets a fade, keeps the other, and never lets the two pass the clip', () => {
+    let cs = setClipFades([audio('a', 0, 4)], 'a', { fadeIn: 1 });
+    expect(cs[0]).toMatchObject({ fadeIn: 1 });
+    cs = setClipFades(cs, 'a', { fadeOut: 10 });
+    expect(cs[0]).toMatchObject({ fadeIn: 1, fadeOut: 3 });
+    cs = setClipFades(cs, 'a', { fadeIn: 0 });
+    expect(cs[0]!.fadeIn).toBeUndefined();
+    // A MIDI clip has no fades.
+    expect(setClipFades([{ id: 'm', start: 0, length: 4, notes: [] }], 'm', { fadeIn: 1 })[0]!.fadeIn).toBeUndefined();
+  });
+
+  it('a cut leaves no fade where it cuts, so the engine crossfades there', () => {
+    const t = track();
+    t.kind = 'audio';
+    t.clips = [audio('c1', 0, 8, { fadeIn: 1, fadeOut: 1 })];
+    addTake(t, [audio('x', 0, 8)]);
+    expect(compFrom(t, t.takes![0]!.id, 2, 4, 120)).toBe(true);
+    const [before, comped, after] = t.clips;
+    expect(before).toMatchObject({ start: 0, length: 2, fadeIn: 1 });
+    expect(before!.fadeOut).toBeUndefined();
+    expect(comped!.fadeIn).toBeUndefined();
+    expect(after).toMatchObject({ start: 4, length: 4, fadeOut: 1 });
+    expect(after!.fadeIn).toBeUndefined();
+    // Shortened, fades shrink alike to fit.
+    expect(resizeClip([audio('a', 0, 4, { fadeIn: 3, fadeOut: 1 })], 'a', 2, 64)[0]).toMatchObject({ fadeIn: 1.5, fadeOut: 0.5 });
+  });
+
+  it('fades are saved and read back on audio clips only', () => {
+    const t = track();
+    t.kind = 'audio';
+    t.clips = [audio('a', 0, 4, { fadeIn: 0.5, fadeOut: 0.25 })];
+    const read = parseSong(writeSong(song(t)));
+    const back = 'song' in read ? read.song.tracks[0]!.clips[0]! : null;
+    expect(back).toMatchObject({ fadeIn: 0.5, fadeOut: 0.25 });
+    expect(fitFades(3, 3, 4)).toEqual({ fadeIn: 2, fadeOut: 2 });
+    expect(fitFades(-1, 'x', 4)).toEqual({});
   });
 });

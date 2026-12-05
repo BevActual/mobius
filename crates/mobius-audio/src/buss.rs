@@ -36,8 +36,21 @@ impl Biquad {
         let (sin, cos) = w0.sin_cos();
         let alpha = sin / (2.0 * q);
         let a0 = 1.0 + alpha;
-        let (b0, b1, b2) = if band { (alpha, 0.0, -alpha) } else { ((1.0 - cos) / 2.0, 1.0 - cos, (1.0 - cos) / 2.0) };
-        Biquad { c: [b0 / a0, b1 / a0, b2 / a0, -2.0 * cos / a0, (1.0 - alpha) / a0], s: [[0.0; 4]; 2] }
+        let (b0, b1, b2) = if band {
+            (alpha, 0.0, -alpha)
+        } else {
+            ((1.0 - cos) / 2.0, 1.0 - cos, (1.0 - cos) / 2.0)
+        };
+        Biquad {
+            c: [
+                b0 / a0,
+                b1 / a0,
+                b2 / a0,
+                -2.0 * cos / a0,
+                (1.0 - alpha) / a0,
+            ],
+            s: [[0.0; 4]; 2],
+        }
     }
 
     fn run(&mut self, ch: usize, x: f64) -> f64 {
@@ -59,7 +72,11 @@ struct Follow {
 
 impl Follow {
     fn new(attack: f64, release: f64, rate: f64) -> Follow {
-        Follow { up: 1.0 - (-1.0 / (attack * rate)).exp(), down: 1.0 - (-1.0 / (release * rate)).exp(), level: 0.0 }
+        Follow {
+            up: 1.0 - (-1.0 / (attack * rate)).exp(),
+            down: 1.0 - (-1.0 / (release * rate)).exp(),
+            level: 0.0,
+        }
     }
 
     fn run(&mut self, x: f64) -> f64 {
@@ -102,7 +119,12 @@ pub fn to_note(hz: f64) -> f64 {
 impl Buss {
     #[must_use]
     pub fn new(p: &Value, rate: f64) -> Buss {
-        let num = |k: &str, or: f64| p.get(k).and_then(Value::as_f64).filter(|v| v.is_finite()).unwrap_or(or);
+        let num = |k: &str, or: f64| {
+            p.get(k)
+                .and_then(Value::as_f64)
+                .filter(|v| v.is_finite())
+                .unwrap_or(or)
+        };
         let flag = |k: &str| p.get(k).and_then(Value::as_bool).unwrap_or(false);
         let distortion = match p.get("type").and_then(Value::as_str) {
             Some("medium") => Distortion::Medium,
@@ -141,14 +163,22 @@ impl Buss {
             // Limiting: clean to half way, then bent smoothly toward 1.
             Distortion::Medium => {
                 let a = x.abs();
-                if a <= 0.5 { x } else { x.signum() * (0.5 + 0.5 * ((a - 0.5) * 2.0).tanh()) }
+                if a <= 0.5 {
+                    x
+                } else {
+                    x.signum() * (0.5 + 0.5 * ((a - 0.5) * 2.0).tanh())
+                }
             }
             Distortion::Hard => x.clamp(-1.0, 1.0),
         }
     }
 
     /// One sample, left and right, with `drive` (0 to 1), `transients` (-1 to 1) and `boom` (0 to 1).
-    pub fn process(&mut self, (l, r): (f32, f32), [drive, transients, boom]: [f64; 3]) -> (f32, f32) {
+    pub fn process(
+        &mut self,
+        (l, r): (f32, f32),
+        [drive, transients, boom]: [f64; 3],
+    ) -> (f32, f32) {
         let mut x = [f64::from(l), f64::from(r)];
         if self.comp {
             // Fast attack, medium release, a moderate ratio (4:1 over -18 dB) and ample makeup (+8 dB).
@@ -182,15 +212,26 @@ impl Buss {
             let mut high = y - low;
             if t != 0.0 {
                 let (f, s) = (self.fast[ch].run(high.abs()), self.slow[ch].run(high.abs()));
-                let attack = if f > 1e-9 { ((f - s) / f).clamp(0.0, 1.0) } else { 0.0 };
+                let attack = if f > 1e-9 {
+                    ((f - s) / f).clamp(0.0, 1.0)
+                } else {
+                    0.0
+                };
                 high *= 1.0 + t.abs() * 1.5 * attack + t * 0.8 * (1.0 - attack);
             }
             low_sum += self.lows.run(ch, low + high) * 0.5;
             out[ch] = low + high;
         }
         // The low end: Decay shortens what rings after each hit, and Boom adds the resonance it sets going.
-        let (f, s) = (self.low_fast.run(low_sum.abs()), self.low_slow.run(low_sum.abs()));
-        let attack = if f > 1e-9 { ((f - s) / f).clamp(0.0, 1.0) } else { 0.0 };
+        let (f, s) = (
+            self.low_fast.run(low_sum.abs()),
+            self.low_slow.run(low_sum.abs()),
+        );
+        let attack = if f > 1e-9 {
+            ((f - s) / f).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
         let tail = (1.0 - attack) * (1.0 - decay) * 0.7;
         let ring = self.boom.run(0, low_sum) * boom.clamp(0.0, 1.0) * 6.0;
         for o in &mut out {
@@ -213,14 +254,18 @@ mod tests {
         (0..(seconds * RATE) as usize)
             .map(|i| {
                 let t = (i as f64 / RATE) % 0.5;
-                ((TAU * 60.0 * t).sin() * (-t / 0.08).exp() * 0.5 + if t < 0.002 { 0.5 } else { 0.0 }) as f32
+                ((TAU * 60.0 * t).sin() * (-t / 0.08).exp() * 0.5
+                    + if t < 0.002 { 0.5 } else { 0.0 }) as f32
             })
             .collect()
     }
 
     fn run(p: &Value, settings: [f64; 3], input: &[f32]) -> Vec<f32> {
         let mut b = Buss::new(p, RATE);
-        input.iter().map(|x| b.process((*x, *x), settings).0).collect()
+        input
+            .iter()
+            .map(|x| b.process((*x, *x), settings).0)
+            .collect()
     }
 
     fn rms(s: &[f32]) -> f64 {
@@ -245,11 +290,24 @@ mod tests {
     fn boom_adds_a_ringing_low_end_at_its_freq_and_decay_shortens_it() {
         let input = hits(1.0);
         let dry = run(&json!({ "freq": 50 }), [0.0, 0.0, 0.0], &input);
-        let boomed = run(&json!({ "freq": 50, "decay": 0.8 }), [0.0, 0.0, 1.0], &input);
+        let boomed = run(
+            &json!({ "freq": 50, "decay": 0.8 }),
+            [0.0, 0.0, 1.0],
+            &input,
+        );
         // Late in each hit, the boom still rings where the dry has died.
         let late = 9_600..19_200;
-        assert!(rms(&boomed[late.clone()]) > 2.0 * rms(&dry[late.clone()]), "{} {}", rms(&boomed[late.clone()]), rms(&dry[late.clone()]));
-        let short = run(&json!({ "freq": 50, "decay": 0.0 }), [0.0, 0.0, 1.0], &input);
+        assert!(
+            rms(&boomed[late.clone()]) > 2.0 * rms(&dry[late.clone()]),
+            "{} {}",
+            rms(&boomed[late.clone()]),
+            rms(&dry[late.clone()])
+        );
+        let short = run(
+            &json!({ "freq": 50, "decay": 0.0 }),
+            [0.0, 0.0, 1.0],
+            &input,
+        );
         assert!(rms(&short[late.clone()]) < rms(&boomed[late]));
         assert!((to_note(56.0) - 55.0).abs() < 1e-9);
     }

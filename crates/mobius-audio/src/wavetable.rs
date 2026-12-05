@@ -30,7 +30,14 @@ pub enum Table {
     User,
 }
 
-pub const TABLES: [Table; 6] = [Table::Basic, Table::Pulse, Table::Sync, Table::Fold, Table::Harmonics, Table::Formant];
+pub const TABLES: [Table; 6] = [
+    Table::Basic,
+    Table::Pulse,
+    Table::Sync,
+    Table::Fold,
+    Table::Harmonics,
+    Table::Formant,
+];
 
 /// A wavetable track's settings, as the song file has them (a track's `wavetable`).
 #[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
@@ -113,7 +120,8 @@ impl WavetableSound {
     /// The settings kept to their ranges.
     #[must_use]
     pub fn clamped(self) -> WavetableSound {
-        let fit = |v: f64, lo: f64, hi: f64, or: f64| if v.is_finite() { v.clamp(lo, hi) } else { or };
+        let fit =
+            |v: f64, lo: f64, hi: f64, or: f64| if v.is_finite() { v.clamp(lo, hi) } else { or };
         let d = WavetableSound::default();
         WavetableSound {
             table1: self.table1,
@@ -176,15 +184,31 @@ fn shape(table: Table, x: f64, p: f64) -> f64 {
     let sine = (TAU * x).sin();
     match table {
         Table::Basic => {
-            let tri = if x < 0.25 { 4.0 * x } else if x < 0.75 { 2.0 - 4.0 * x } else { 4.0 * x - 4.0 };
+            let tri = if x < 0.25 {
+                4.0 * x
+            } else if x < 0.75 {
+                2.0 - 4.0 * x
+            } else {
+                4.0 * x - 4.0
+            };
             let saw = if x < 0.5 { 2.0 * x } else { 2.0 * x - 2.0 };
             let square = if x < 0.5 { 1.0 } else { -1.0 };
             let s = p * 3.0;
-            let (a, b, t) = if s < 1.0 { (sine, tri, s) } else if s < 2.0 { (tri, saw, s - 1.0) } else { (saw, square, s - 2.0) };
+            let (a, b, t) = if s < 1.0 {
+                (sine, tri, s)
+            } else if s < 2.0 {
+                (tri, saw, s - 1.0)
+            } else {
+                (saw, square, s - 2.0)
+            };
             a + (b - a) * t
         }
         Table::Pulse => {
-            if x < 0.5 - 0.45 * p { 1.0 } else { -1.0 }
+            if x < 0.5 - 0.45 * p {
+                1.0
+            } else {
+                -1.0
+            }
         }
         Table::Sync => {
             let r = 1.0 + 7.0 * p;
@@ -193,11 +217,18 @@ fn shape(table: Table, x: f64, p: f64) -> f64 {
         Table::Fold => (2.0 / PI) * ((PI / 2.0) * sine * (1.0 + 5.0 * p)).sin().asin(),
         Table::Harmonics => {
             let top = 1.0 + 23.0 * p;
-            (1..=24).map(f64::from).filter(|n| *n <= top.ceil()).map(|n| (TAU * n * x).sin() / n.powf(0.7) * (top - n + 1.0).clamp(0.0, 1.0)).sum()
+            (1..=24)
+                .map(f64::from)
+                .filter(|n| *n <= top.ceil())
+                .map(|n| (TAU * n * x).sin() / n.powf(0.7) * (top - n + 1.0).clamp(0.0, 1.0))
+                .sum()
         }
         Table::Formant => {
             let c = 2.0 + 14.0 * p;
-            (1..=40).map(f64::from).map(|n| (TAU * n * x).sin() * ((-((n - c) / 1.5).powi(2)).exp() + 0.3 / n)).sum()
+            (1..=40)
+                .map(f64::from)
+                .map(|n| (TAU * n * x).sin() * ((-((n - c) / 1.5).powi(2)).exp() + 0.3 / n))
+                .sum()
         }
         Table::User => shape(Table::Basic, x, p),
     }
@@ -216,7 +247,9 @@ fn build(table: Table) -> Frames {
 
 /// Builds frames from the wave `fill` writes for each frame (one cycle, `LEN` samples).
 fn build_from(mut fill: impl FnMut(usize, &mut [f64])) -> Frames {
-    let sin: Vec<f64> = (0..LEN).map(|i| (TAU * i as f64 / LEN as f64).sin()).collect();
+    let sin: Vec<f64> = (0..LEN)
+        .map(|i| (TAU * i as f64 / LEN as f64).sin())
+        .collect();
     let cos = |k: usize| sin[(k + LEN / 4) % LEN];
     let mut data = vec![0.0f32; FRAMES * LEVELS * LEN];
     let mut wave = vec![0.0f64; LEN];
@@ -261,7 +294,14 @@ fn build_from(mut fill: impl FnMut(usize, &mut [f64])) -> Frames {
 
 /// A table's frames, made the first time they are asked for and kept.
 pub fn frames(table: Table) -> &'static Frames {
-    static MADE: [OnceLock<Frames>; 6] = [OnceLock::new(), OnceLock::new(), OnceLock::new(), OnceLock::new(), OnceLock::new(), OnceLock::new()];
+    static MADE: [OnceLock<Frames>; 6] = [
+        OnceLock::new(),
+        OnceLock::new(),
+        OnceLock::new(),
+        OnceLock::new(),
+        OnceLock::new(),
+        OnceLock::new(),
+    ];
     let i = TABLES.iter().position(|t| *t == table).unwrap_or(0);
     MADE[i].get_or_init(|| build(table))
 }
@@ -289,7 +329,12 @@ fn period(mono: &[f32], at: usize, rate: f64) -> Option<usize> {
     let mut rising = false;
     for lag in shortest..=longest {
         let b = &mono[from + lag..from + lag + window];
-        let r = a.iter().zip(b).map(|(x, y)| f64::from(*x) * f64::from(*y)).sum::<f64>() / (ea * energy(b)).sqrt().max(1e-12);
+        let r = a
+            .iter()
+            .zip(b)
+            .map(|(x, y)| f64::from(*x) * f64::from(*y))
+            .sum::<f64>()
+            / (ea * energy(b)).sqrt().max(1e-12);
         // The first peak that matches closely is the cycle itself, not a multiple of it.
         if rising && r < last && last > 0.85 && first.is_none() {
             first = Some(lag - 1);
@@ -308,7 +353,12 @@ fn period(mono: &[f32], at: usize, rate: f64) -> Option<usize> {
 /// it is. None when it is too short or silent.
 #[must_use]
 pub fn from_sound(sound: &crate::wav::Sound) -> Option<Frames> {
-    let mono: Vec<f32> = sound.left.iter().zip(sound.right.iter().chain(std::iter::repeat(&0.0))).map(|(l, r)| (l + r) * 0.5).collect();
+    let mono: Vec<f32> = sound
+        .left
+        .iter()
+        .zip(sound.right.iter().chain(std::iter::repeat(&0.0)))
+        .map(|(l, r)| (l + r) * 0.5)
+        .collect();
     if mono.len() < 256 || mono.iter().all(|v| v.abs() < 1e-6) {
         return None;
     }
@@ -318,7 +368,9 @@ pub fn from_sound(sound: &crate::wav::Sound) -> Option<Frames> {
         let (from, len) = match period(&mono, at, sound.rate) {
             // Start each cycle where it rises through zero, so the frames line up as the position moves.
             Some(p) => {
-                let start = (at..at + p).find(|&i| i + 1 < mono.len() && mono[i] <= 0.0 && mono[i + 1] > 0.0).unwrap_or(at);
+                let start = (at..at + p)
+                    .find(|&i| i + 1 < mono.len() && mono[i] <= 0.0 && mono[i + 1] > 0.0)
+                    .unwrap_or(at);
                 (start.min(mono.len() - p), p)
             }
             None => {
@@ -366,7 +418,9 @@ pub fn warm(sound: &WavetableSound) {
 /// keeps every harmonic under the Nyquist, between the two nearest frames.
 fn read(frames: &Frames, phase: f64, position: f64, hz: f64, rate: f64) -> f64 {
     let allowed = (0.45 * rate / hz.max(1.0)).floor() as usize;
-    let level = (0..LEVELS).find(|l| HARMONICS >> l <= allowed).unwrap_or(LEVELS - 1);
+    let level = (0..LEVELS)
+        .find(|l| HARMONICS >> l <= allowed)
+        .unwrap_or(LEVELS - 1);
     let fp = position.clamp(0.0, 1.0) * (FRAMES - 1) as f64;
     let f0 = (fp.floor() as usize).min(FRAMES - 1);
     let f1 = (f0 + 1).min(FRAMES - 1);
@@ -375,7 +429,8 @@ fn read(frames: &Frames, phase: f64, position: f64, hz: f64, rate: f64) -> f64 {
     let i0 = (x.floor() as usize) % LEN;
     let i1 = (i0 + 1) % LEN;
     let t = x - x.floor();
-    let one = |frame: &[f32]| f64::from(frame[i0]) + (f64::from(frame[i1]) - f64::from(frame[i0])) * t;
+    let one =
+        |frame: &[f32]| f64::from(frame[i0]) + (f64::from(frame[i1]) - f64::from(frame[i0])) * t;
     let (a, b) = (one(frames.at(f0, level)), one(frames.at(f1, level)));
     a + (b - a) * ft
 }
@@ -406,18 +461,49 @@ pub struct Wavetable {
 
 impl Wavetable {
     #[must_use]
-    pub fn new(sound: WavetableSound, base: f64, rate: f64, user: Option<Arc<Frames>>) -> Wavetable {
+    pub fn new(
+        sound: WavetableSound,
+        base: f64,
+        rate: f64,
+        user: Option<Arc<Frames>>,
+    ) -> Wavetable {
         let n = sound.unison as usize;
         let voices = |seed: f64| {
-            let mut v = [Unison { phase: 0.0, cents: 0.0 }; 8];
+            let mut v = [Unison {
+                phase: 0.0,
+                cents: 0.0,
+            }; 8];
             for (k, u) in v.iter_mut().enumerate().take(n) {
-                let share = if n == 1 { 0.0 } else { k as f64 / (n - 1) as f64 * 2.0 - 1.0 };
+                let share = if n == 1 {
+                    0.0
+                } else {
+                    k as f64 / (n - 1) as f64 * 2.0 - 1.0
+                };
                 // Spread round the cycle so the voices do not start in step (the same each time).
-                *u = Unison { phase: if n == 1 { 0.0 } else { (seed + k as f64 * 0.618_034).fract() }, cents: share * sound.spread * 25.0 };
+                *u = Unison {
+                    phase: if n == 1 {
+                        0.0
+                    } else {
+                        (seed + k as f64 * 0.618_034).fract()
+                    },
+                    cents: share * sound.spread * 25.0,
+                };
             }
             v
         };
-        Wavetable { sound, base, rate, one: voices(0.0), two: voices(0.37), fm1: 0.0, fm2: 0.0, sub: 0.0, lfo: 0.0, time: 0.0, user }
+        Wavetable {
+            sound,
+            base,
+            rate,
+            one: voices(0.0),
+            two: voices(0.37),
+            fm1: 0.0,
+            fm2: 0.0,
+            sub: 0.0,
+            lfo: 0.0,
+            time: 0.0,
+            user,
+        }
     }
 
     /// The next sample, about -1 to 1.
@@ -429,13 +515,22 @@ impl Wavetable {
     pub fn sample(&mut self) -> f64 {
         let s = self.sound;
         let dt = 1.0 / self.rate;
-        let env = if s.env_position == 0.0 { 0.0 } else { s.env_position * (-self.time / (s.mod_decay / 3.0)).exp() };
-        let lfo = if s.lfo_position > 0.0 { s.lfo_position * 0.5 * (TAU * self.lfo).sin() } else { 0.0 };
+        let env = if s.env_position == 0.0 {
+            0.0
+        } else {
+            s.env_position * (-self.time / (s.mod_decay / 3.0)).exp()
+        };
+        let lfo = if s.lfo_position > 0.0 {
+            s.lfo_position * 0.5 * (TAU * self.lfo).sin()
+        } else {
+            0.0
+        };
         let n = s.unison as usize;
         let mut x = 0.0;
-        for (which, level, table, position, transpose, detune) in
-            [(0, s.level1, s.table1, s.position1, s.transpose1, s.detune1), (1, s.level2, s.table2, s.position2, s.transpose2, s.detune2)]
-        {
+        for (which, level, table, position, transpose, detune) in [
+            (0, s.level1, s.table1, s.position1, s.transpose1, s.detune1),
+            (1, s.level2, s.table2, s.position2, s.transpose2, s.detune2),
+        ] {
             if level <= 0.0 {
                 continue;
             }
@@ -445,14 +540,32 @@ impl Wavetable {
             };
             let position = (position + env + lfo).clamp(0.0, 1.0);
             let hz = self.base * 2f64.powf((transpose * 100.0 + detune) / 1200.0);
-            let fm = if which == 0 { &mut self.fm1 } else { &mut self.fm2 };
-            let push = if s.fm > 0.0 { s.fm * 0.25 * (TAU * *fm).sin() } else { 0.0 };
+            let fm = if which == 0 {
+                &mut self.fm1
+            } else {
+                &mut self.fm2
+            };
+            let push = if s.fm > 0.0 {
+                s.fm * 0.25 * (TAU * *fm).sin()
+            } else {
+                0.0
+            };
             *fm = (*fm + hz * dt).fract();
-            let voices = if which == 0 { &mut self.one } else { &mut self.two };
+            let voices = if which == 0 {
+                &mut self.one
+            } else {
+                &mut self.two
+            };
             let mut sum = 0.0;
             for u in voices.iter_mut().take(n) {
                 let f = hz * 2f64.powf(u.cents / 1200.0);
-                sum += read(frames, (u.phase + push).rem_euclid(1.0), position, f, self.rate);
+                sum += read(
+                    frames,
+                    (u.phase + push).rem_euclid(1.0),
+                    position,
+                    f,
+                    self.rate,
+                );
                 u.phase = (u.phase + f * dt).fract();
             }
             x += level * sum / (n as f64).sqrt();
@@ -484,26 +597,72 @@ mod tests {
         // The last is a square: far from a sine, and peaking at 1.
         let last = t.at(FRAMES - 1, 0);
         assert!((last.iter().fold(0.0f32, |m, v| m.max(v.abs())) - 1.0).abs() < 1e-3);
-        assert!(last.iter().zip(narrow).map(|(a, b)| (a - b).abs()).fold(0.0f32, f32::max) > 0.2);
+        assert!(
+            last.iter()
+                .zip(narrow)
+                .map(|(a, b)| (a - b).abs())
+                .fold(0.0f32, f32::max)
+                > 0.2
+        );
         for table in TABLES {
-            assert!(frames(table).data.iter().all(|v| v.is_finite() && v.abs() <= 1.5), "{table:?}");
+            assert!(
+                frames(table)
+                    .data
+                    .iter()
+                    .all(|v| v.is_finite() && v.abs() <= 1.5),
+                "{table:?}"
+            );
         }
     }
 
     #[test]
     fn a_note_plays_at_its_pitch_and_high_notes_do_not_alias() {
         let rate = 48_000.0;
-        let mut note = Wavetable::new(WavetableSound { position1: 1.0, ..WavetableSound::default() }.clamped(), 440.0, rate, None);
+        let mut note = Wavetable::new(
+            WavetableSound {
+                position1: 1.0,
+                ..WavetableSound::default()
+            }
+            .clamped(),
+            440.0,
+            rate,
+            None,
+        );
         let x: Vec<f64> = (0..9_600).map(|_| note.sample()).collect();
         assert!(rms(&x) > 0.1);
         // 440 Hz: one period is 109.09 samples.
-        let like = |shift: usize| x[2_000..6_000].iter().zip(&x[2_000 + shift..6_000 + shift]).map(|(a, b)| a * b).sum::<f64>() / (rms(&x[2_000..6_000]).powi(2) * 4_000.0);
-        assert!(like(109) > 0.9 && like(55) < 0.0, "{} {}", like(109), like(55));
+        let like = |shift: usize| {
+            x[2_000..6_000]
+                .iter()
+                .zip(&x[2_000 + shift..6_000 + shift])
+                .map(|(a, b)| a * b)
+                .sum::<f64>()
+                / (rms(&x[2_000..6_000]).powi(2) * 4_000.0)
+        };
+        assert!(
+            like(109) > 0.9 && like(55) < 0.0,
+            "{} {}",
+            like(109),
+            like(55)
+        );
         // A square at 7 kHz keeps only its fundamental: it is near a sine, with no folded-back partials.
-        let mut high = Wavetable::new(WavetableSound { position1: 1.0, ..WavetableSound::default() }.clamped(), 7_040.0, rate, None);
+        let mut high = Wavetable::new(
+            WavetableSound {
+                position1: 1.0,
+                ..WavetableSound::default()
+            }
+            .clamped(),
+            7_040.0,
+            rate,
+            None,
+        );
         let y: Vec<f64> = (0..4_800).map(|_| high.sample()).collect();
         let peak = y.iter().fold(0.0f64, |m, v| m.max(v.abs()));
-        assert!((peak / rms(&y) - std::f64::consts::SQRT_2).abs() < 0.1, "{}", peak / rms(&y));
+        assert!(
+            (peak / rms(&y) - std::f64::consts::SQRT_2).abs() < 0.1,
+            "{}",
+            peak / rms(&y)
+        );
     }
 
     #[test]
@@ -515,18 +674,50 @@ mod tests {
         };
         let plain = run(WavetableSound::default());
         for other in [
-            WavetableSound { unison: 4, spread: 1.0, ..WavetableSound::default() },
-            WavetableSound { fm: 1.0, ..WavetableSound::default() },
-            WavetableSound { sub: 1.0, ..WavetableSound::default() },
-            WavetableSound { env_position: -1.0, ..WavetableSound::default() },
-            WavetableSound { level2: 1.0, ..WavetableSound::default() },
+            WavetableSound {
+                unison: 4,
+                spread: 1.0,
+                ..WavetableSound::default()
+            },
+            WavetableSound {
+                fm: 1.0,
+                ..WavetableSound::default()
+            },
+            WavetableSound {
+                sub: 1.0,
+                ..WavetableSound::default()
+            },
+            WavetableSound {
+                env_position: -1.0,
+                ..WavetableSound::default()
+            },
+            WavetableSound {
+                level2: 1.0,
+                ..WavetableSound::default()
+            },
         ] {
             let x = run(other);
             assert!(x.iter().all(|v| v.is_finite() && v.abs() < 4.0));
-            assert!(x.iter().zip(&plain).map(|(a, b)| (a - b).abs()).sum::<f64>() > 10.0, "{other:?}");
+            assert!(
+                x.iter()
+                    .zip(&plain)
+                    .map(|(a, b)| (a - b).abs())
+                    .sum::<f64>()
+                    > 10.0,
+                "{other:?}"
+            );
         }
         // The same note sounds the same each time.
-        assert_eq!(run(WavetableSound { unison: 5, ..WavetableSound::default() }), run(WavetableSound { unison: 5, ..WavetableSound::default() }));
+        assert_eq!(
+            run(WavetableSound {
+                unison: 5,
+                ..WavetableSound::default()
+            }),
+            run(WavetableSound {
+                unison: 5,
+                ..WavetableSound::default()
+            })
+        );
     }
 
     /// A frame's harmonic `n`'s size (its band with every harmonic).
@@ -546,29 +737,76 @@ mod tests {
         let left: Vec<f32> = (0..48_000)
             .map(|i| {
                 let t = f64::from(i) / rate;
-                if i < 24_000 { (TAU * 220.0 * t).sin() as f32 * 0.5 } else { (2.0 * (110.0 * t).fract() - 1.0) as f32 * 0.5 }
+                if i < 24_000 {
+                    (TAU * 220.0 * t).sin() as f32 * 0.5
+                } else {
+                    (2.0 * (110.0 * t).fract() - 1.0) as f32 * 0.5
+                }
             })
             .collect();
-        let sound = Arc::new(crate::wav::Sound { rate, right: left.clone(), left });
+        let sound = Arc::new(crate::wav::Sound {
+            rate,
+            right: left.clone(),
+            left,
+        });
         assert_eq!(period(&sound.left, 1_000, rate), Some(218));
-        let Some(made) = user(&sound) else { unreachable!("a table") };
+        let Some(made) = user(&sound) else {
+            unreachable!("a table")
+        };
         assert!(user(&sound).is_some_and(|again| Arc::ptr_eq(&made, &again)));
         // The first frame is one cycle of the sine: its first harmonic, barely any others.
         assert!(harmonic(&made, 0, 1) > 0.9, "{}", harmonic(&made, 0, 1));
         assert!(harmonic(&made, 0, 2) < 0.05 && harmonic(&made, 0, 3) < 0.05);
         // The last is the saw's: its second harmonic about half its first.
-        let (one, two) = (harmonic(&made, FRAMES - 1, 1), harmonic(&made, FRAMES - 1, 2));
+        let (one, two) = (
+            harmonic(&made, FRAMES - 1, 1),
+            harmonic(&made, FRAMES - 1, 2),
+        );
         assert!((two / one - 0.5).abs() < 0.1, "{one} {two}");
         // An oscillator on it plays at the note's pitch.
-        let mut note = Wavetable::new(WavetableSound { table1: Table::User, position1: 0.0, ..WavetableSound::default() }.clamped(), 440.0, rate, Some(made));
+        let mut note = Wavetable::new(
+            WavetableSound {
+                table1: Table::User,
+                position1: 0.0,
+                ..WavetableSound::default()
+            }
+            .clamped(),
+            440.0,
+            rate,
+            Some(made),
+        );
         let x: Vec<f64> = (0..4_800).map(|_| note.sample()).collect();
         let at = |hz: f64| {
-            let (a, b) = x.iter().enumerate().fold((0.0, 0.0), |(a, b), (i, v)| (a + v * (TAU * hz * i as f64 / rate).sin(), b + v * (TAU * hz * i as f64 / rate).cos()));
+            let (a, b) = x.iter().enumerate().fold((0.0, 0.0), |(a, b), (i, v)| {
+                (
+                    a + v * (TAU * hz * i as f64 / rate).sin(),
+                    b + v * (TAU * hz * i as f64 / rate).cos(),
+                )
+            });
             (a * a + b * b).sqrt() / x.len() as f64
         };
-        assert!(at(440.0) > 0.1 && at(880.0) < at(440.0) * 0.05, "{} {}", at(440.0), at(880.0));
+        assert!(
+            at(440.0) > 0.1 && at(880.0) < at(440.0) * 0.05,
+            "{} {}",
+            at(440.0),
+            at(880.0)
+        );
         // Silence, or too little, makes none.
-        assert!(from_sound(&crate::wav::Sound { rate, left: vec![0.0; 4_800], right: vec![0.0; 4_800] }).is_none());
-        assert!(from_sound(&crate::wav::Sound { rate, left: vec![0.5; 100], right: vec![0.5; 100] }).is_none());
+        assert!(
+            from_sound(&crate::wav::Sound {
+                rate,
+                left: vec![0.0; 4_800],
+                right: vec![0.0; 4_800]
+            })
+            .is_none()
+        );
+        assert!(
+            from_sound(&crate::wav::Sound {
+                rate,
+                left: vec![0.5; 100],
+                right: vec![0.5; 100]
+            })
+            .is_none()
+        );
     }
 }

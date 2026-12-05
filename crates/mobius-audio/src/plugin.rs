@@ -7,13 +7,13 @@
 //! MIDI map and macros name them `fx:<effect id>:p<param id>`).
 
 use crate::fx::QUANTUM;
-use crate::song::{auto_value_at, Expression};
+use crate::song::{Expression, auto_value_at};
 use crate::voice::LiveExpression;
 use mobius_plugin_link::Expressing;
 pub use mobius_plugin_link::{Event, Outcome, Transport};
 use serde_json::Value;
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicU32, AtomicU8, Ordering};
+use std::sync::atomic::{AtomicU8, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
@@ -21,7 +21,13 @@ use std::time::Duration;
 pub trait Hosted: Send {
     /// One block through the effect; a late block comes back dry. `offline` (a render nobody is listening to) waits
     /// as long as the block takes rather than half a block.
-    fn process(&mut self, input: [&[f32]; 2], output: [&mut [f32]; 2], events: &[Event], offline: bool) -> Outcome;
+    fn process(
+        &mut self,
+        input: [&[f32]; 2],
+        output: [&mut [f32]; 2],
+        events: &[Event],
+        offline: bool,
+    ) -> Outcome;
     /// Where the song is at the next block's first sample, for a plug-in synced to tempo; none while stopped.
     fn transport(&mut self, _transport: Option<Transport>) {}
 }
@@ -41,7 +47,11 @@ pub fn mark_realtime() {
 
 /// Sets the time signature plug-ins are told, from a bar's length and a beat's, in quarter notes (7/8 is 3.5 and 0.5).
 pub(crate) fn set_signature(bar: f64, unit: f64) {
-    let unit = if unit.is_finite() && unit > 0.0 { unit } else { 1.0 };
+    let unit = if unit.is_finite() && unit > 0.0 {
+        unit
+    } else {
+        1.0
+    };
     let (num, den) = ((bar / unit).round(), (4.0 / unit).round());
     let ok = (1.0..=64.0).contains(&num) && (1.0..=64.0).contains(&den);
     SIGNATURE.with(|s| s.set(if ok { (num as u16, den as u16) } else { (4, 4) }));
@@ -52,14 +62,25 @@ pub(crate) fn set_signature(bar: f64, unit: f64) {
 fn transport_at(clock: Option<(f64, f64)>, rate: f64) -> Option<Transport> {
     let (beat, per) = clock?;
     let tempo = per * rate * 60.0;
-    (tempo.is_finite() && tempo > 0.0).then(|| Transport { tempo, beat, playing: true, signature: SIGNATURE.with(std::cell::Cell::get) })
+    (tempo.is_finite() && tempo > 0.0).then(|| Transport {
+        tempo,
+        beat,
+        playing: true,
+        signature: SIGNATURE.with(std::cell::Cell::get),
+    })
 }
 
 /// How long a render waits for one block before it goes out dry.
 const OFFLINE_WAIT: Duration = Duration::from_secs(2);
 
 impl Hosted for mobius_plugin_link::Audio {
-    fn process(&mut self, input: [&[f32]; 2], output: [&mut [f32]; 2], events: &[Event], offline: bool) -> Outcome {
+    fn process(
+        &mut self,
+        input: [&[f32]; 2],
+        output: [&mut [f32]; 2],
+        events: &[Event],
+        offline: bool,
+    ) -> Outcome {
         let wait = self.wait;
         if offline {
             self.wait = OFFLINE_WAIT;
@@ -137,7 +158,12 @@ pub fn insert(id: &str, hosted: Box<dyn Hosted>) {
 /// [`insert`] for a plug-in whose sound comes out `latency` samples late (its hello says so); a song made after
 /// this delays its other tracks to match (plug-in delay compensation).
 pub fn insert_late(id: &str, hosted: Box<dyn Hosted>, latency: u32) {
-    let slot = Arc::new(Slot { hosted: Mutex::new(hosted), status: AtomicU8::new(1), late: AtomicU32::new(0), latency });
+    let slot = Arc::new(Slot {
+        hosted: Mutex::new(hosted),
+        status: AtomicU8::new(1),
+        late: AtomicU32::new(0),
+        latency,
+    });
     if let Ok(mut map) = registry().lock() {
         map.insert(id.to_owned(), slot);
     }
@@ -183,7 +209,13 @@ impl Unit {
             .filter_map(|(id, v)| Some((id.parse().ok()?, v.as_f64()?, f64::NAN)))
             .collect();
         params.sort_by_key(|p| p.0);
-        Some(Unit { key, slot, params, events: Vec::with_capacity(mobius_plugin_link::MAX_EVENTS), out: [[0.0; QUANTUM]; 2] })
+        Some(Unit {
+            key,
+            slot,
+            params,
+            events: Vec::with_capacity(mobius_plugin_link::MAX_EVENTS),
+            out: [[0.0; QUANTUM]; 2],
+        })
     }
 
     /// The place of parameter `id` among the ones the song sets, for aiming at it.
@@ -209,18 +241,35 @@ impl Unit {
     /// Runs `l` and `r` (at most [`QUANTUM`] long) through the plug-in, in place. Settings that moved go in as
     /// parameter events at the block's first sample. When the plug-in is busy, late or stopped, the sound passes
     /// through dry.
-    pub(crate) fn process(&mut self, l: &mut [f32], r: &mut [f32], clock: Option<(f64, f64)>, rate: f64) {
+    pub(crate) fn process(
+        &mut self,
+        l: &mut [f32],
+        r: &mut [f32],
+        clock: Option<(f64, f64)>,
+        rate: f64,
+    ) {
         let n = l.len().min(r.len()).min(QUANTUM);
         self.events.clear();
         for p in &mut self.params {
             if p.1.to_bits() != p.2.to_bits() {
-                self.events.push(Event::Param { time: 0, id: p.0, value: p.1 });
+                self.events.push(Event::Param {
+                    time: 0,
+                    id: p.0,
+                    value: p.1,
+                });
             }
         }
-        let Ok(mut hosted) = self.slot.hosted.try_lock() else { return };
+        let Ok(mut hosted) = self.slot.hosted.try_lock() else {
+            return;
+        };
         hosted.transport(transport_at(clock, rate));
         let [ol, or] = &mut self.out;
-        let outcome = hosted.process([&l[..n], &r[..n]], [&mut ol[..n], &mut or[..n]], &self.events, !REALTIME.with(std::cell::Cell::get));
+        let outcome = hosted.process(
+            [&l[..n], &r[..n]],
+            [&mut ol[..n], &mut or[..n]],
+            &self.events,
+            !REALTIME.with(std::cell::Cell::get),
+        );
         drop(hosted);
         self.slot.report(outcome);
         if outcome == Outcome::Done {
@@ -328,7 +377,11 @@ impl Instrument {
             self.fresh = old.fresh;
             old.fresh = true;
             for p in &mut self.params {
-                p.2 = old.params.iter().find(|o| o.0 == p.0).map_or(f64::NAN, |o| o.2);
+                p.2 = old
+                    .params
+                    .iter()
+                    .find(|o| o.0 == p.0)
+                    .map_or(f64::NAN, |o| o.2);
             }
         }
     }
@@ -371,7 +424,14 @@ impl Instrument {
             n.live = Some(e);
             n.lines = None;
         } else if self.expressing.len() < self.expressing.capacity() {
-            self.expressing.push(NoteExpression { key, start: 0, lines: None, live: Some(e), now: [0.0, 0.5, f64::NAN], sent: [f64::NAN; 3] });
+            self.expressing.push(NoteExpression {
+                key,
+                start: 0,
+                lines: None,
+                live: Some(e),
+                now: [0.0, 0.5, f64::NAN],
+                sent: [f64::NAN; 3],
+            });
         }
     }
 
@@ -381,29 +441,70 @@ impl Instrument {
     fn send_expression(&mut self, now: u64, len: usize) {
         let (held, played, glide) = (&self.held, &self.played, self.glide);
         // Notes let go (and not about to start) take theirs with them.
-        self.expressing.retain(|n| held.iter().any(|h| h.0 == n.key) || played.iter().any(|p| u16::from(p.1) == n.key) || n.start > now);
+        self.expressing.retain(|n| {
+            held.iter().any(|h| h.0 == n.key)
+                || played.iter().any(|p| u16::from(p.1) == n.key)
+                || n.start > now
+        });
         for n in &mut self.expressing {
             if n.start >= now + len as u64 {
                 continue;
             }
-            let (now, time) = if n.start > now { (n.start, (n.start - now) as u32) } else { (now, 0) };
+            let (now, time) = if n.start > now {
+                (n.start, (n.start - now) as u32)
+            } else {
+                (now, 0)
+            };
             if let Some(t) = n.live {
-                let target = [t.bend.clamp(-48.0, 48.0), t.slide.clamp(0.0, 1.0), t.pressure.map_or(f64::NAN, |p| p.clamp(0.0, 1.0))];
+                let target = [
+                    t.bend.clamp(-48.0, 48.0),
+                    t.slide.clamp(0.0, 1.0),
+                    t.pressure.map_or(f64::NAN, |p| p.clamp(0.0, 1.0)),
+                ];
                 for (v, t) in n.now.iter_mut().zip(target) {
-                    *v = if t.is_nan() { f64::NAN } else if v.is_nan() { t } else { *v + (t - *v) * glide };
+                    *v = if t.is_nan() {
+                        f64::NAN
+                    } else if v.is_nan() {
+                        t
+                    } else {
+                        *v + (t - *v) * glide
+                    };
                 }
             } else if let Some((lines, per)) = &n.lines {
                 let beat = (now - n.start) as f64 * per;
-                let at = |line: &Option<Arc<[crate::song::AutoPoint]>>, rest: f64| line.as_deref().map(|p| auto_value_at(p, beat, rest));
-                n.now = [at(&lines.bend, 0.0).unwrap_or(0.0), at(&lines.slide, 0.5).unwrap_or(0.5), at(&lines.pressure, 1.0).unwrap_or(f64::NAN)];
+                let at = |line: &Option<Arc<[crate::song::AutoPoint]>>, rest: f64| {
+                    line.as_deref().map(|p| auto_value_at(p, beat, rest))
+                };
+                n.now = [
+                    at(&lines.bend, 0.0).unwrap_or(0.0),
+                    at(&lines.slide, 0.5).unwrap_or(0.5),
+                    at(&lines.pressure, 1.0).unwrap_or(f64::NAN),
+                ];
             }
-            for (i, what) in [Expressing::Tuning, Expressing::Brightness, Expressing::Pressure].into_iter().enumerate() {
+            for (i, what) in [
+                Expressing::Tuning,
+                Expressing::Brightness,
+                Expressing::Pressure,
+            ]
+            .into_iter()
+            .enumerate()
+            {
                 let (v, was) = (n.now[i], n.sent[i]);
                 // Only what it has: a note never bent sends no tuning, one never pressed no pressure.
                 let rests = [0.0, 0.5, f64::NAN][i];
-                let moved = if was.is_nan() { !v.is_nan() && (rests.is_nan() || (v - rests).abs() >= EXPRESSION_STEP[i]) } else { !v.is_nan() && (v - was).abs() >= EXPRESSION_STEP[i] };
+                let moved = if was.is_nan() {
+                    !v.is_nan() && (rests.is_nan() || (v - rests).abs() >= EXPRESSION_STEP[i])
+                } else {
+                    !v.is_nan() && (v - was).abs() >= EXPRESSION_STEP[i]
+                };
                 if moved && self.chunk.len() < mobius_plugin_link::MAX_EVENTS {
-                    self.chunk.push(Event::Expression { time, channel: 0, key: n.key, what, value: v });
+                    self.chunk.push(Event::Expression {
+                        time,
+                        channel: 0,
+                        key: n.key,
+                        what,
+                        value: v,
+                    });
                     n.sent[i] = v;
                 }
             }
@@ -431,22 +532,48 @@ impl Instrument {
 
     /// A note of `pitch` at `velocity` (0 to 1) starting `offset` samples into this piece, lasting `samples`; its
     /// expression lines, if it has some, read at `beats_per_sample`.
-    pub(crate) fn note(&mut self, pitch: u8, velocity: f64, offset: usize, samples: u64, expression: Option<(&Expression, f64)>) {
+    pub(crate) fn note(
+        &mut self,
+        pitch: u8,
+        velocity: f64,
+        offset: usize,
+        samples: u64,
+        expression: Option<(&Expression, f64)>,
+    ) {
         let key = u16::from(pitch.min(127));
         let at = self.from + offset as u64;
         // The key's earlier note takes its lines with it; a keyboard's hold on the key stays (it is this note's).
-        self.expressing.retain(|e| e.key != key || (e.live.is_some() && expression.is_none_or(|(l, _)| l.is_empty())));
+        self.expressing.retain(|e| {
+            e.key != key || (e.live.is_some() && expression.is_none_or(|(l, _)| l.is_empty()))
+        });
         if let Some((lines, per)) = expression.filter(|(l, _)| !l.is_empty())
             && self.expressing.len() < self.expressing.capacity()
         {
-            self.expressing.push(NoteExpression { key, start: at, lines: Some((lines.clone(), per)), live: None, now: [0.0, 0.5, f64::NAN], sent: [f64::NAN; 3] });
+            self.expressing.push(NoteExpression {
+                key,
+                start: at,
+                lines: Some((lines.clone(), per)),
+                live: None,
+                now: [0.0, 0.5, f64::NAN],
+                sent: [f64::NAN; 3],
+            });
         }
         // The same key again ends the one held first.
         if let Some(k) = self.held.iter().position(|h| h.0 == key) {
             self.held.swap_remove(k);
-            self.push(Event::NoteOff { time: offset as u32, channel: 0, key, velocity: 0.0 });
+            self.push(Event::NoteOff {
+                time: offset as u32,
+                channel: 0,
+                key,
+                velocity: 0.0,
+            });
         }
-        self.push(Event::NoteOn { time: offset as u32, channel: 0, key, velocity: velocity.clamp(0.0, 1.0) });
+        self.push(Event::NoteOn {
+            time: offset as u32,
+            channel: 0,
+            key,
+            velocity: velocity.clamp(0.0, 1.0),
+        });
         self.held.push((key, at + samples.max(1)));
     }
 
@@ -479,7 +606,12 @@ impl Instrument {
 
     /// As [`Instrument::render`], with `moved` setting parameters (by their place: id, value, value sent) at the start
     /// of each 128-sample chunk, given how far into the piece it is.
-    pub(crate) fn render_moving(&mut self, left: &mut [f32], right: &mut [f32], mut moved: impl FnMut(usize, &mut [(u32, f64, f64)])) {
+    pub(crate) fn render_moving(
+        &mut self,
+        left: &mut [f32],
+        right: &mut [f32],
+        mut moved: impl FnMut(usize, &mut [(u32, f64, f64)]),
+    ) {
         let frames = left.len().min(right.len());
         let (from, to) = (self.from, self.from + frames as u64);
         // Keys played on a keyboard that fall in this piece.
@@ -493,17 +625,29 @@ impl Instrument {
             }
             self.played.remove(k);
             match press {
-                Some((velocity, samples)) => self.note(pitch, velocity, wait, samples.unwrap_or(HELD_SAMPLES), None),
+                Some((velocity, samples)) => {
+                    self.note(pitch, velocity, wait, samples.unwrap_or(HELD_SAMPLES), None)
+                }
                 None => {
                     let key = u16::from(pitch.min(127));
                     self.held.retain(|h| h.0 != key);
-                    self.push(Event::NoteOff { time: wait as u32, channel: 0, key, velocity: 0.0 });
+                    self.push(Event::NoteOff {
+                        time: wait as u32,
+                        channel: 0,
+                        key,
+                        velocity: 0.0,
+                    });
                 }
             }
         }
         if std::mem::take(&mut self.fresh) {
             for key in 0..128u16 {
-                self.push(Event::NoteOff { time: 0, channel: 0, key, velocity: 0.0 });
+                self.push(Event::NoteOff {
+                    time: 0,
+                    channel: 0,
+                    key,
+                    velocity: 0.0,
+                });
             }
         }
         let mut k = 0;
@@ -511,7 +655,12 @@ impl Instrument {
             let (key, end) = self.held[k];
             if end < to {
                 self.held.swap_remove(k);
-                self.push(Event::NoteOff { time: end.saturating_sub(from) as u32, channel: 0, key, velocity: 0.0 });
+                self.push(Event::NoteOff {
+                    time: end.saturating_sub(from) as u32,
+                    channel: 0,
+                    key,
+                    velocity: 0.0,
+                });
             } else {
                 k += 1;
             }
@@ -527,12 +676,16 @@ impl Instrument {
             // Settings where automation has them at this chunk's start, sent when they moved (first, at its start).
             moved(at, &mut self.params);
             for &(id, value, sent) in &self.params {
-                if value.to_bits() != sent.to_bits() && self.chunk.len() < mobius_plugin_link::MAX_EVENTS / 2 {
+                if value.to_bits() != sent.to_bits()
+                    && self.chunk.len() < mobius_plugin_link::MAX_EVENTS / 2
+                {
                     self.chunk.push(Event::Param { time: 0, id, value });
                 }
             }
             while let Some(e) = self.events.get(next) {
-                let Some(time) = (e.time() as usize).checked_sub(at).filter(|&t| t < n) else { break };
+                let Some(time) = (e.time() as usize).checked_sub(at).filter(|&t| t < n) else {
+                    break;
+                };
                 self.chunk.push(retimed(e, time as u32));
                 next += 1;
             }
@@ -541,12 +694,23 @@ impl Instrument {
                 // A note's expression comes after it starts on the same sample.
                 self.chunk.sort_by_key(|e| (e.time(), rank(e)));
             }
-            let hosted = if offline { self.slot.hosted.lock().ok() } else { self.slot.hosted.try_lock().ok() };
-            let transport = self.clock.and_then(|(beat, per, rate)| transport_at(Some((beat + at as f64 * per, per)), rate));
+            let hosted = if offline {
+                self.slot.hosted.lock().ok()
+            } else {
+                self.slot.hosted.try_lock().ok()
+            };
+            let transport = self.clock.and_then(|(beat, per, rate)| {
+                transport_at(Some((beat + at as f64 * per, per)), rate)
+            });
             let outcome = hosted.map(|mut h| {
                 h.transport(transport);
                 let [ol, or] = &mut self.out;
-                h.process([&self.silent[..n], &self.silent[..n]], [&mut ol[..n], &mut or[..n]], &self.chunk, offline)
+                h.process(
+                    [&self.silent[..n], &self.silent[..n]],
+                    [&mut ol[..n], &mut or[..n]],
+                    &self.chunk,
+                    offline,
+                )
             });
             if let Some(outcome) = outcome {
                 self.slot.report(outcome);
@@ -582,10 +746,42 @@ fn rank(e: &Event) -> u8 {
 /// `e` at `time` in a block of its own.
 fn retimed(e: &Event, time: u32) -> Event {
     match *e {
-        Event::NoteOn { channel, key, velocity, .. } => Event::NoteOn { time, channel, key, velocity },
-        Event::NoteOff { channel, key, velocity, .. } => Event::NoteOff { time, channel, key, velocity },
+        Event::NoteOn {
+            channel,
+            key,
+            velocity,
+            ..
+        } => Event::NoteOn {
+            time,
+            channel,
+            key,
+            velocity,
+        },
+        Event::NoteOff {
+            channel,
+            key,
+            velocity,
+            ..
+        } => Event::NoteOff {
+            time,
+            channel,
+            key,
+            velocity,
+        },
         Event::Param { id, value, .. } => Event::Param { time, id, value },
-        Event::Expression { channel, key, what, value, .. } => Event::Expression { time, channel, key, what, value },
+        Event::Expression {
+            channel,
+            key,
+            what,
+            value,
+            ..
+        } => Event::Expression {
+            time,
+            channel,
+            key,
+            what,
+            value,
+        },
     }
 }
 
@@ -603,7 +799,13 @@ pub(crate) mod tests {
     }
 
     impl Hosted for Gain {
-        fn process(&mut self, input: [&[f32]; 2], output: [&mut [f32]; 2], events: &[Event], _offline: bool) -> Outcome {
+        fn process(
+            &mut self,
+            input: [&[f32]; 2],
+            output: [&mut [f32]; 2],
+            events: &[Event],
+            _offline: bool,
+        ) -> Outcome {
             for e in events {
                 if let Event::Param { id: 1, value, .. } = *e {
                     self.volume = value as f32;
@@ -613,7 +815,11 @@ pub(crate) mod tests {
                 for (o, i) in output.into_iter().zip(input) {
                     o.copy_from_slice(i);
                 }
-                return if self.stopped.load(Ordering::Relaxed) { Outcome::Stopped } else { Outcome::Late };
+                return if self.stopped.load(Ordering::Relaxed) {
+                    Outcome::Stopped
+                } else {
+                    Outcome::Late
+                };
             }
             for (o, i) in output.into_iter().zip(input) {
                 for (o, i) in o.iter_mut().zip(i) {
@@ -625,8 +831,18 @@ pub(crate) mod tests {
     }
 
     pub(crate) fn gain(id: &str) -> (Arc<AtomicBool>, Arc<AtomicBool>) {
-        let (late, stopped) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(false)));
-        insert(id, Box::new(Gain { volume: 1.0, late: late.clone(), stopped: stopped.clone() }));
+        let (late, stopped) = (
+            Arc::new(AtomicBool::new(false)),
+            Arc::new(AtomicBool::new(false)),
+        );
+        insert(
+            id,
+            Box::new(Gain {
+                volume: 1.0,
+                late: late.clone(),
+                stopped: stopped.clone(),
+            }),
+        );
         (late, stopped)
     }
 
@@ -636,7 +852,13 @@ pub(crate) mod tests {
     }
 
     impl Hosted for Late {
-        fn process(&mut self, input: [&[f32]; 2], output: [&mut [f32]; 2], _events: &[Event], _offline: bool) -> Outcome {
+        fn process(
+            &mut self,
+            input: [&[f32]; 2],
+            output: [&mut [f32]; 2],
+            _events: &[Event],
+            _offline: bool,
+        ) -> Outcome {
             let [ol, or] = output;
             for i in 0..input[0].len() {
                 self.held.push_back((input[0][i], input[1][i]));
@@ -649,7 +871,13 @@ pub(crate) mod tests {
     }
 
     pub(crate) fn late(id: &str, n: u32) {
-        insert_late(id, Box::new(Late { held: std::iter::repeat_n((0.0, 0.0), n as usize).collect() }), n);
+        insert_late(
+            id,
+            Box::new(Late {
+                held: std::iter::repeat_n((0.0, 0.0), n as usize).collect(),
+            }),
+            n,
+        );
     }
 
     /// Plays 1 for each note held (times its velocity, times parameter 1 when set), from the note's sample on.
@@ -660,7 +888,13 @@ pub(crate) mod tests {
     }
 
     impl Hosted for Synth {
-        fn process(&mut self, _input: [&[f32]; 2], output: [&mut [f32]; 2], events: &[Event], _offline: bool) -> Outcome {
+        fn process(
+            &mut self,
+            _input: [&[f32]; 2],
+            output: [&mut [f32]; 2],
+            events: &[Event],
+            _offline: bool,
+        ) -> Outcome {
             let [l, r] = output;
             let mut e = events.iter().peekable();
             for i in 0..l.len() {
@@ -683,7 +917,14 @@ pub(crate) mod tests {
 
     pub(crate) fn synth(key: &str) -> Arc<Mutex<Vec<Event>>> {
         let seen = Arc::new(Mutex::new(Vec::new()));
-        insert(key, Box::new(Synth { held: Vec::new(), level: 1.0, seen: seen.clone() }));
+        insert(
+            key,
+            Box::new(Synth {
+                held: Vec::new(),
+                level: 1.0,
+                seen: seen.clone(),
+            }),
+        );
         seen
     }
 
@@ -691,7 +932,13 @@ pub(crate) mod tests {
     struct Clocked(Arc<Mutex<Vec<Option<Transport>>>>);
 
     impl Hosted for Clocked {
-        fn process(&mut self, input: [&[f32]; 2], output: [&mut [f32]; 2], _events: &[Event], _offline: bool) -> Outcome {
+        fn process(
+            &mut self,
+            input: [&[f32]; 2],
+            output: [&mut [f32]; 2],
+            _events: &[Event],
+            _offline: bool,
+        ) -> Outcome {
             for (o, i) in output.into_iter().zip(input) {
                 o.copy_from_slice(&i[..o.len()]);
             }
@@ -750,24 +997,43 @@ pub(crate) mod tests {
         inst.note(60, 1.0, 10, 400, None);
         inst.render(&mut l, &mut r);
         assert!(l[..10].iter().all(|&s| s == 0.0));
-        assert!(l[10..].iter().all(|&s| s == 0.5), "on its sample, at the song's setting");
+        assert!(
+            l[10..].iter().all(|&s| s == 0.5),
+            "on its sample, at the song's setting"
+        );
         assert_eq!(l, r);
         let first = seen.lock().unwrap().clone();
-        assert_eq!(first.iter().filter(|e| matches!(e, Event::NoteOff { .. })).count(), 128, "a fresh player clears held notes");
+        assert_eq!(
+            first
+                .iter()
+                .filter(|e| matches!(e, Event::NoteOff { .. }))
+                .count(),
+            128,
+            "a fresh player clears held notes"
+        );
         assert!(matches!(first[0], Event::Param { id: 1, .. }));
         let (mut l, mut r) = (vec![0.0f32; 300], vec![0.0f32; 300]);
         inst.begin(300);
         inst.render(&mut l, &mut r);
         // 10 + 400 = sample 410, 110 into this piece.
-        assert!(l[..110].iter().all(|&s| s == 0.5) && l[110..].iter().all(|&s| s == 0.0), "let go on its sample");
+        assert!(
+            l[..110].iter().all(|&s| s == 0.5) && l[110..].iter().all(|&s| s == 0.0),
+            "let go on its sample"
+        );
         assert!(inst.held.is_empty());
         seen.lock().unwrap().clear();
         let (mut l, mut r) = (vec![0.0f32; 64], vec![0.0f32; 64]);
         inst.begin(600);
         inst.render(&mut l, &mut r);
-        assert!(seen.lock().unwrap().is_empty(), "nothing moved, nothing sent");
+        assert!(
+            seen.lock().unwrap().is_empty(),
+            "nothing moved, nothing sent"
+        );
         remove("plugin-test-synth");
-        assert!(Instrument::new("plugin-test-synth", Some(&value)).is_none(), "not running here: no player");
+        assert!(
+            Instrument::new("plugin-test-synth", Some(&value)).is_none(),
+            "not running here: no player"
+        );
     }
 
     #[test]
@@ -779,14 +1045,20 @@ pub(crate) mod tests {
         inst.note(60, 1.0, 0, 1000, None);
         inst.note(60, 1.0, 50, 1000, None);
         inst.render(&mut l, &mut r);
-        assert!(l.iter().all(|&s| s == 1.0), "one note of that key at a time");
+        assert!(
+            l.iter().all(|&s| s == 1.0),
+            "one note of that key at a time"
+        );
         assert_eq!(inst.held.len(), 1);
         let mut next = Instrument::new("plugin-test-again", None).unwrap();
         next.adopt(&mut inst);
         seen.lock().unwrap().clear();
         next.begin(100);
         next.render(&mut l, &mut r);
-        assert!(seen.lock().unwrap().is_empty(), "taken over: no clearing, the note rings on");
+        assert!(
+            seen.lock().unwrap().is_empty(),
+            "taken over: no clearing, the note rings on"
+        );
         assert_eq!(next.held.len(), 1);
         remove("plugin-test-again");
     }
@@ -801,26 +1073,68 @@ pub(crate) mod tests {
         inst.begin(0);
         inst.note(60, 1.0, 100, 5000, Some((&lines, 1.0 / 1000.0)));
         inst.render(&mut l, &mut r);
-        let sent: Vec<Event> = seen.lock().unwrap().iter().copied().filter(|e| matches!(e, Event::NoteOn { .. } | Event::Expression { .. })).collect();
+        let sent: Vec<Event> = seen
+            .lock()
+            .unwrap()
+            .iter()
+            .copied()
+            .filter(|e| matches!(e, Event::NoteOn { .. } | Event::Expression { .. }))
+            .collect();
         // The note starts on sample 100, its pressure right after on the same sample; it has no slide line, so no
         // brightness is sent. Tuning follows the line at each chunk's start: 156 samples in at sample 256, and so on.
         assert!(matches!(sent[0], Event::NoteOn { key: 60, .. }));
-        assert!(matches!(sent[1], Event::Expression { what: Expressing::Pressure, value, .. } if (value - 0.6).abs() < 1e-9), "{sent:?}");
-        let tunings: Vec<f64> = sent.iter().filter_map(|e| match *e { Event::Expression { what: Expressing::Tuning, value, key: 60, .. } => Some(value), _ => None }).collect();
+        assert!(
+            matches!(sent[1], Event::Expression { what: Expressing::Pressure, value, .. } if (value - 0.6).abs() < 1e-9),
+            "{sent:?}"
+        );
+        let tunings: Vec<f64> = sent
+            .iter()
+            .filter_map(|e| match *e {
+                Event::Expression {
+                    what: Expressing::Tuning,
+                    value,
+                    key: 60,
+                    ..
+                } => Some(value),
+                _ => None,
+            })
+            .collect();
         assert_eq!(tunings.len(), 3, "{tunings:?}");
-        assert!((tunings[0] - 0.056).abs() < 1e-9 && (tunings[2] - 0.568).abs() < 1e-9, "{tunings:?}");
-        assert!(!sent.iter().any(|e| matches!(e, Event::Expression { what: Expressing::Brightness, .. })));
+        assert!(
+            (tunings[0] - 0.056).abs() < 1e-9 && (tunings[2] - 0.568).abs() < 1e-9,
+            "{tunings:?}"
+        );
+        assert!(!sent.iter().any(|e| matches!(
+            e,
+            Event::Expression {
+                what: Expressing::Brightness,
+                ..
+            }
+        )));
 
         // A keyboard's slide glides there over the following chunks, and stays once it arrives.
         seen.lock().unwrap().clear();
-        inst.express(60, LiveExpression { bend: 0.0, slide: 1.0, pressure: None }, 48_000.0);
+        inst.express(
+            60,
+            LiveExpression {
+                bend: 0.0,
+                slide: 1.0,
+                pressure: None,
+            },
+            48_000.0,
+        );
         let mut slides = Vec::new();
         for k in 0..40 {
             inst.begin(512 + k * 512);
             inst.render(&mut l, &mut r);
         }
         for e in seen.lock().unwrap().iter() {
-            if let Event::Expression { what: Expressing::Brightness, value, .. } = *e {
+            if let Event::Expression {
+                what: Expressing::Brightness,
+                value,
+                ..
+            } = *e
+            {
                 slides.push(value);
             }
         }
@@ -830,7 +1144,13 @@ pub(crate) mod tests {
         seen.lock().unwrap().clear();
         inst.begin(30_000);
         inst.render(&mut l, &mut r);
-        assert!(!seen.lock().unwrap().iter().any(|e| matches!(e, Event::Expression { .. })));
+        assert!(
+            !seen
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|e| matches!(e, Event::Expression { .. }))
+        );
         assert!(inst.expressing.is_empty());
         remove("plugin-test-expression");
     }
@@ -879,7 +1199,10 @@ pub(crate) mod tests {
         let mut chain = Chain::new(&fx, 48_000, 0.5, false).unwrap();
         let (mut l, mut r) = (vec![1.0f32; 300], vec![1.0f32; 300]);
         chain.process(&mut l, &mut r, 48_000.0);
-        assert!(l.iter().chain(&r).all(|&s| s == 0.5), "through the plug-in; the missing one passes the sound on");
+        assert!(
+            l.iter().chain(&r).all(|&s| s == 0.5),
+            "through the plug-in; the missing one passes the sound on"
+        );
 
         let aim = chain.aim(&fx, "plugin-test-chain", "p1", 0.5).unwrap();
         assert_eq!(chain.get(aim), 0.5);
@@ -888,8 +1211,14 @@ pub(crate) mod tests {
         let (mut l, mut r) = (vec![1.0f32; 64], vec![1.0f32; 64]);
         chain.process(&mut l, &mut r, 48_000.0);
         assert_eq!(l[0], 0.25);
-        assert!(chain.aim(&fx, "plugin-test-chain", "p9", 0.5).is_none(), "a parameter the song doesn't set");
-        assert!(chain.aim(&fx, "plugin-test-missing", "p1", 0.5).is_none(), "a plug-in not running here");
+        assert!(
+            chain.aim(&fx, "plugin-test-chain", "p9", 0.5).is_none(),
+            "a parameter the song doesn't set"
+        );
+        assert!(
+            chain.aim(&fx, "plugin-test-missing", "p1", 0.5).is_none(),
+            "a plug-in not running here"
+        );
         remove("plugin-test-chain");
     }
 }
