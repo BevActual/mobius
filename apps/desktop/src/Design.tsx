@@ -9,7 +9,7 @@ import { KEPT_EVENT, keepTurn, keptTurns, turnId } from './ReviewStrip';
 import { readBefore } from './readBefore';
 import { bringAllStyles, bringIn, outOfDate, shared, takeUpdates } from './design-library';
 import { addMode, colourIn, inMode, isMask, masksOf, removeMode, renameMode, FITS, type Fit, type LayoutGrid, type Paint, type Transition } from './design-format';
-import { bindProp, freshPropName, propsOf, renameProp, type PropKind, addVariant, pickVariant, pinned, swapVariant, variantProps, variantsOf, type Pin, type PinX, type PinY, addPage, deletePage, moveToPage, pageOf, pagesOf, changedIds, componentOf, contrast, copyOf, detach, fontStack, gradientCss, gradientLine, type Gradient, type Shadow, FONTS, freshId, setType, typeOf, type TextStyle, groupLayers, groupChain, layoutFrame, membersOf, orderByPlace, placedBy, stackLayers, tidyGroups, ungroup, withGroup, type DesignGroup, type Stretch, lineEnds, lineFrom, makeComponent, moveLayer, nextFramePlace, withOverride, parseDesign, resolveColor, writeDesign, type Align, type DesignDoc, type DesignFrame, type DesignNode, type Layout, type LineEnds, type NodeType, type TextRun, type Decoration } from './design-format';
+import { bindProp, freshPropName, propsOf, renameProp, type PropKind, addVariant, pickVariant, pinned, swapVariant, variantProps, variantsOf, type Pin, type PinX, type PinY, addPage, deletePage, moveToPage, pageOf, pagesOf, changedIds, componentOf, contrast, copyOf, detach, fontStack, gradientCss, gradientLine, type Gradient, type Shadow, FONTS, freshId, setType, typeOf, type TextStyle, groupLayers, groupChain, layoutFrame, membersOf, orderByPlace, placedBy, stackLayers, tidyGroups, ungroup, withGroup, type DesignGroup, type Stretch, lineEnds, lineFrom, makeComponent, moveLayer, nextFramePlace, withOverride, parseDesign, resolveColor, writeDesign, type Align, type DesignDoc, type DesignFrame, type DesignNode, type Layout, type LineEnds, type NodeType, type TextRun, type Decoration, type Limits } from './design-format';
 import type { NotesState } from './useNotes';
 import { onCommand } from './commands';
 import { useUndo } from './useUndo';
@@ -1463,7 +1463,8 @@ export function DesignEditor({ designs, review, listPanels = [], onOpenInCode }:
               <EffectsSection item={at.node} doc={doc} onShadow={(sh) => setNode((n) => { if (sh) n.shadow = sh; else delete n.shadow; })} onBlur={(b) => setNode((n) => { if (b > 0) n.blur = b; else delete n.blur; })} />
               {at.node.type !== 'text' && at.node.type !== 'instance' && <BorderSection item={at.node} doc={doc} onChange={(stroke, width) => setNode((n) => { n.stroke = stroke; n.strokeWidth = width; })}
                 line={at.node.type === 'line' ? { ends: at.node.ends ?? 'none', dash: at.node.dash === true, onEnds: (ends) => setNode((n) => { if (ends === 'none') delete n.ends; else n.ends = ends; }), onDash: (dash) => setNode((n) => { if (dash) n.dash = true; else delete n.dash; }) } : undefined} />}
-              {placedBy(at.frame, { node: at.node }) && <StretchSection stretch={at.node.stretch} onChange={(st) => setNode((n) => { if (st) n.stretch = st; else delete n.stretch; })} />}
+              {placedBy(at.frame, { node: at.node }) && <StretchSection stretch={at.node.stretch} onChange={(st) => setNode((n) => { if (st) n.stretch = st; else delete n.stretch; })}
+                layer={{ node: at.node, onLimits: (l) => setNode((n) => { if (l) n.limits = l; else delete n.limits; }), onAbsolute: (on) => setNode((n) => { if (on) { n.absolute = true; delete n.stretch; } else delete n.absolute; }) }} />}
               {!at.frame.layout && !placedBy(at.frame, { node: at.node }) && (
                 <Section title="Constraints">
                   <div className="design-row">
@@ -2185,13 +2186,24 @@ function GridSection({ grids, shown, onShow, onChange }: { grids: readonly Layou
 }
 
 /** How a layer or group in an auto layout takes its size: its own, or all the room the layout has for it, across or along. */
-function StretchSection({ stretch, onChange }: { stretch: Stretch | undefined; onChange: (s: Stretch | undefined) => void }) {
+function StretchSection({ stretch, onChange, layer }: { stretch: Stretch | undefined; onChange: (s: Stretch | undefined) => void; /** A layer (not a group): its limits, and whether the layout places it at all. */ layer?: { node: DesignNode; onLimits: (l: Limits | undefined) => void; onAbsolute: (on: boolean) => void } }) {
   const w = stretch === 'w' || stretch === 'both', h = stretch === 'h' || stretch === 'both';
   const set = (nw: boolean, nh: boolean) => onChange(nw && nh ? 'both' : nw ? 'w' : nh ? 'h' : undefined);
+  const lim = layer?.node.limits ?? {};
+  const setLimit = (k: keyof Limits, v: number) => { const next = { ...lim }; if (v >= 1) next[k] = v; else delete next[k]; layer?.onLimits(Object.keys(next).length ? next : undefined); };
   return (
     <Section title="Resizing">
-      <Checkbox label="Fill width" checked={w} onChange={(on) => set(on, h)} />
-      <Checkbox label="Fill height" checked={h} onChange={(on) => set(w, on)} />
+      {!layer?.node.absolute && <Checkbox label="Fill width" checked={w} onChange={(on) => set(on, h)} />}
+      {!layer?.node.absolute && <Checkbox label="Fill height" checked={h} onChange={(on) => set(w, on)} />}
+      {layer && !layer.node.absolute && (w || h) && (
+        <div className="design-grid">
+          {w && <Field label="Min W" value={lim.minW ?? 0} min={0} onChange={(v) => setLimit('minW', v)} />}
+          {w && <Field label="Max W" value={lim.maxW ?? 0} min={0} onChange={(v) => setLimit('maxW', v)} />}
+          {h && <Field label="Min H" value={lim.minH ?? 0} min={0} onChange={(v) => setLimit('minH', v)} />}
+          {h && <Field label="Max H" value={lim.maxH ?? 0} min={0} onChange={(v) => setLimit('maxH', v)} />}
+        </div>
+      )}
+      {layer && <Checkbox label="Ignore auto layout" checked={layer.node.absolute === true} onChange={layer.onAbsolute} />}
     </Section>
   );
 }
@@ -2211,7 +2223,7 @@ function LayoutSection({ layout, hint, onChange }: { layout: Layout | undefined;
     <Section title="Auto layout">
       <div className="design-row">
         <div className="design-segment" role="radiogroup" aria-label="Direction">
-          <button type="button" role="radio" aria-checked={layout.dir === 'column'} aria-label="Down" title="One under another" onClick={() => set({ dir: 'column' })}><Icon d="M10 3v14M6 13l4 4 4-4" /></button>
+          <button type="button" role="radio" aria-checked={layout.dir === 'column'} aria-label="Down" title="One under another" onClick={() => { const { wrap: _w, ...rest } = layout; onChange({ ...rest, dir: 'column' }); }}><Icon d="M10 3v14M6 13l4 4 4-4" /></button>
           <button type="button" role="radio" aria-checked={layout.dir === 'row'} aria-label="Across" title="Side by side" onClick={() => set({ dir: 'row' })}><Icon d="M3 10h14M13 6l4 4-4 4" /></button>
         </div>
         <div className="design-segment" role="radiogroup" aria-label="Line up">
@@ -2226,6 +2238,7 @@ function LayoutSection({ layout, hint, onChange }: { layout: Layout | undefined;
         <Field label="Gap" value={layout.gap} onChange={(v) => set({ gap: v })} />
         <Field label="Padding" value={layout.pad} min={0} onChange={(v) => set({ pad: v })} />
       </div>
+      {layout.dir === 'row' && <Checkbox label="Wrap" checked={layout.wrap === true} onChange={(on) => { const { wrap: _w, ...rest } = layout; onChange(on ? { ...rest, wrap: true } : rest); }} />}
       <Checkbox label="Hug contents" checked={layout.hug === true} onChange={(on) => { const { hug: _h, ...rest } = layout; onChange(on ? { ...rest, hug: true } : rest); }} />
       <button type="button" className="btn" title="Remove auto layout (Shift+A)" onClick={() => onChange(null)}>Remove auto layout</button>
     </Section>

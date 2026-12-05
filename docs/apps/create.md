@@ -64,6 +64,9 @@ Frames on a canvas, as in Sketch and Figma.
 - **Auto layout** (Shift+A on a frame, or **Add auto layout** in its inspector) places the frame's layers one under
   another or side by side, with a gap between them and padding around them, lined up to one side or the middle. A
   group counts as one. Drag a layer to a new place and the rest make room; **Hug contents** sizes the frame around them.
+- **Wrap** (a row's auto layout) puts layers that don't fit on a new line below, like tags or a grid of cards. A layer
+  in an auto layout can **Ignore auto layout** (it stays where you put it, such as a badge in a corner), and a layer that
+  fills the width or height can keep to a **Min** and **Max** size.
 - **Nested auto layout**: Shift+A on picked layers stacks them in a card of their own, a **Background** box behind
   them that hugs them, inside the frame (and the frame's own auto layout places the card as one). Cards go inside
   cards: group a card with other layers (Ctrl+G) and give that group auto layout too. A layer or card in an auto

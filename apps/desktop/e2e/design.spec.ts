@@ -874,6 +874,24 @@ test('words picked in a text layer are bolded and made italic on their own; Auto
   expect(w).toBeLessThan(345);
 });
 
+test('a row of tags wraps onto a second line, and a badge set to ignore auto layout stays where it is put', async () => {
+  const tag = (id: string, w: number) => ({ id, type: 'rect', name: id, x: 0, y: 0, w, h: 30, fill: '#e5e5ea' });
+  fs.writeFileSync(file(), JSON.stringify({ version: 1, styles: [], frames: [{ id: 'f1', name: 'Home', x: 0, y: 0, w: 220, h: 200, fill: '#ffffff', layout: { dir: 'row', gap: 10, pad: 10, align: 'start' }, children: [tag('One', 90), tag('Two', 90), tag('Three', 90), { ...tag('Badge', 20), fill: '#ff3b30' }] }] }));
+  await start();
+  const tree = shell().getByRole('tree', { name: 'Frames and layers' });
+  await tree.getByRole('button', { name: 'Home', exact: true }).click();
+  await inspector().getByRole('checkbox', { name: 'Wrap' }).check();
+  const places = () => saved().frames[0]!.children.map((c) => [c.name, c.x, c.y]);
+  await expect.poll(places).toEqual([['One', 10, 10], ['Two', 110, 10], ['Three', 10, 50], ['Badge', 110, 50]]);
+  await tree.getByRole('button', { name: 'Badge', exact: true }).click();
+  await inspector().getByRole('checkbox', { name: 'Ignore auto layout' }).check();
+  await inspector().getByRole('textbox', { name: 'X', exact: true }).fill('190');
+  await inspector().getByRole('textbox', { name: 'X', exact: true }).press('Enter');
+  await inspector().getByRole('textbox', { name: 'Y', exact: true }).fill('4');
+  await inspector().getByRole('textbox', { name: 'Y', exact: true }).press('Enter');
+  await expect.poll(places).toEqual([['One', 10, 10], ['Two', 110, 10], ['Three', 10, 50], ['Badge', 190, 4]]);
+});
+
 test('with no designs at all, the empty page starts one itself: New design is right there', async () => {
   fs.rmSync(path.join(userData, 'workspace', 'designs'), { recursive: true, force: true });
   model = await startModel([]);
