@@ -8,7 +8,7 @@ import { EmptyState } from './EmptyState';
 import { KEPT_EVENT, keepTurn, keptTurns, turnId } from './ReviewStrip';
 import { readBefore } from './readBefore';
 import { bringAllStyles, bringIn, outOfDate, shared, takeUpdates } from './design-library';
-import { addMode, colourIn, inMode, removeMode, renameMode } from './design-format';
+import { addMode, colourIn, inMode, isMask, masksOf, removeMode, renameMode, FITS, type Fit, type Paint } from './design-format';
 import { addVariant, pickVariant, pinned, swapVariant, variantProps, variantsOf, type Pin, type PinX, type PinY, addPage, deletePage, moveToPage, pageOf, pagesOf, changedIds, componentOf, contrast, copyOf, detach, fontStack, gradientCss, gradientLine, type Gradient, type Shadow, FONTS, freshId, setType, typeOf, type TextStyle, groupLayers, groupChain, layoutFrame, membersOf, orderByPlace, placedBy, stackLayers, tidyGroups, ungroup, withGroup, type DesignGroup, type Stretch, lineEnds, lineFrom, makeComponent, moveLayer, nextFramePlace, withOverride, parseDesign, resolveColor, writeDesign, type Align, type DesignDoc, type DesignFrame, type DesignNode, type Layout, type LineEnds, type NodeType } from './design-format';
 import type { NotesState } from './useNotes';
 import { onCommand } from './commands';
@@ -158,6 +158,7 @@ const ICON = {
   instance: 'M10 3l7 7-7 7-7-7z',
   group: 'M3.5 5.5h13v9h-13zM3.5 5.5l2-2h4l2 2',
   stackColumn: 'M4 3.5h12v5H4zM4 11.5h12v5H4z',
+  mask: 'M3.5 3.5h13v13h-13zM10 6.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7',
   stackRow: 'M3.5 4h5v12h-5zM11.5 4h5v12h-5z',
   fit: 'M3 7V3h4M13 3h4v4M17 13v4h-4M7 17H3v-4',
   front: 'M6 3h8v6H6zM4 12h12M4 15h12', forward: 'M10 15V5M6 9l4-4 4 4', backward: 'M10 5v10M6 11l4 4 4-4', back: 'M4 5h12M4 8h12M6 11h8v6H6z',
@@ -182,6 +183,25 @@ function effectCss(n: { type?: NodeType; rotate?: number; shadow?: Shadow; blur?
   if (n.blur) filters.push(`blur(${n.blur}px)`);
   if (filters.length) out.filter = filters.join(' ');
   return out;
+}
+
+/**
+ * The mask over a layer as a CSS clip in its own box: the mask's outline moved, and turned back, into the layer's box.
+ * CSS takes one clip, so the innermost mask; exports clip by every mask a layer is under.
+ */
+function maskClip(f: Pick<DesignFrame, 'groups' | 'children'>, n: DesignNode, place: (m: DesignNode) => DesignNode = (m) => m): CSSProperties {
+  const m = masksOf(f, n)[0];
+  if (!m) return {};
+  const a = (-(n.rotate ?? 0) * Math.PI) / 180, cos = Math.cos(a), sin = Math.sin(a), cx = n.w / 2, cy = n.h / 2;
+  const local = placedSegs(place(m)).map((sg) => {
+    const p: number[] = [];
+    for (let i = 0; i < sg.p.length; i += 2) {
+      const x = sg.p[i]! - n.x - cx, y = sg.p[i + 1]! - n.y - cy;
+      p.push(cx + x * cos - y * sin, cy + x * sin + y * cos);
+    }
+    return { c: sg.c, p };
+  });
+  return { clipPath: `path('${segsD(local)}')` };
 }
 
 /** A text layer's look on the canvas: its type (or its text style's), colour, alignment, decoration and case. */
@@ -688,6 +708,32 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
     });
     setSelected(ids);
   };
+  /**
+   * Ctrl+Alt+M: the picked layers become a mask group, the back-most of them (a shape) clipping the rest, as Figma's
+   * Use as mask; on a mask group, the mask comes off and the group stays.
+   */
+  const maskPicked = () => {
+    if (!doc) return;
+    const nodes = pickedNodes(doc);
+    const f = nodes[0]?.frame;
+    if (!f || nodes.some((a) => a.frame !== f)) return;
+    const was = pickedGroup(doc);
+    const g = was ? f.groups?.find((x) => x.id === was) : undefined;
+    if (g?.mask) { change((d) => { const x = d.frames.find((y) => y.id === f.id)?.groups?.find((y) => y.id === was); if (x) delete x.mask; }); return; }
+    if (nodes.length < 2) return;
+    const back = f.children.find((c) => nodes.some((a) => a.node.id === c.id));
+    if (!back || !outlined(back.type)) { setNotice('The back-most picked layer becomes the mask, so it needs to be a rectangle, ellipse or path.'); return; }
+    const ids = nodes.map((a) => a.node.id);
+    change((d) => {
+      const gid = was && !g?.op ? was : groupLayers(d, ids);
+      const x = d.frames.find((y) => y.groups?.some((z) => z.id === gid))?.groups?.find((z) => z.id === gid);
+      if (!x) return;
+      delete x.op;
+      x.mask = true;
+      if (/^Group( \d+)?$/.test(x.name)) x.name = 'Mask';
+    });
+    setSelected(ids);
+  };
   /** A point (or one of its handles) of a path, moved: the path's box is fitted around its points again. */
   const movePoint = (d: Extract<Drag, { kind: 'point' }>) => change((doc2) => {
     const n = findNode(doc2, d.id)?.node;
@@ -725,6 +771,7 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
       if (mod && key === 'd') { e.preventDefault(); duplicate(); return; }
       if (mod && key === 'g') { e.preventDefault(); if (e.shiftKey) ungroupPicked(); else groupPicked(); return; }
       if (!mod && e.shiftKey && key === 'a') { e.preventDefault(); toggleLayout(); return; }
+      if (mod && e.altKey && key === 'm') { e.preventDefault(); maskPicked(); return; }
       if (mod && e.altKey && (key === 'u' || key === 's' || key === 'i' || key === 'x')) { e.preventDefault(); boolPicked(({ u: 'union', s: 'subtract', i: 'intersect', x: 'exclude' } as const)[key]); return; }
       if (pen && (e.key === 'Enter' || e.key === 'Escape')) { e.preventDefault(); finishPen(false); return; }
       if (pen && (e.key === 'Backspace' || e.key === 'Delete')) { e.preventDefault(); setPen(pen.points.length > 1 ? { ...pen, points: pen.points.slice(0, -1) } : null); return; }
@@ -794,7 +841,11 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
     const p = live(n);
     return {
       left: p.x, top: p.y, width: p.w, height: p.h, opacity: n.opacity,
-      background: n.type === 'path' ? undefined : n.gradient ? gradientCss(n.gradient, doc.styles) : n.fill === 'transparent' ? undefined : resolveColor(n.fill, doc.styles),
+      ...(n.type === 'path' ? {} : n.fills?.length ? {
+        // Extra fills over its own: CSS lists backgrounds top first.
+        backgroundColor: n.gradient || n.fill === 'transparent' ? undefined : resolveColor(n.fill, doc.styles),
+        backgroundImage: [...[...n.fills].reverse().map((p) => ('gradient' in p ? gradientCss(p.gradient, doc.styles) : `linear-gradient(${resolveColor(p.color, doc.styles)}, ${resolveColor(p.color, doc.styles)})`)), ...(n.gradient ? [gradientCss(n.gradient, doc.styles)] : [])].join(', '),
+      } : { background: n.gradient ? gradientCss(n.gradient, doc.styles) : n.fill === 'transparent' ? undefined : resolveColor(n.fill, doc.styles) }),
       ...effectCss(n, doc),
       borderRadius: n.type === 'ellipse' ? '50%' : n.type === 'path' ? 0 : n.radius,
       ...(n.type !== 'text' && n.type !== 'line' && n.type !== 'path' ? strokeStyle(n, doc) : {}),
@@ -961,6 +1012,7 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
       rename,
       pickedGroup(doc) ? { label: 'Ungroup', keys: 'Ctrl+Shift+G', separated: true, run: ungroupPicked } : { label: 'Group selection', keys: 'Ctrl+G', separated: true, run: groupPicked },
       { label: (() => { const g = pickedGroup(doc); return g && picked[0]!.frame.groups?.find((x) => x.id === g)?.layout; })() ? 'Remove auto layout' : 'Add auto layout', keys: 'Shift+A', run: toggleLayout },
+      { label: (() => { const g = pickedGroup(doc); return g && picked[0]!.frame.groups?.find((x) => x.id === g)?.mask; })() ? 'Remove mask' : 'Use as mask', keys: 'Ctrl+Alt+M', disabled: picked.length < 2 && !pickedGroup(doc), run: maskPicked },
       { label: 'Bring to front', keys: 'Ctrl+Alt+]', separated: true, run: () => arrange('front') },
       { label: 'Send to back', keys: 'Ctrl+Alt+[', run: () => arrange('back') },
       one && at?.node?.type === 'instance'
@@ -1223,7 +1275,17 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
               )}
               {at.node.type !== 'instance' && at.node.type !== 'image' && at.node.type !== 'line' && (at.node.type === 'text'
                 ? <Section title="Fill"><ColorField label="Fill" bare value={at.node.fill} doc={doc} onChange={(c) => setNode((n) => { n.fill = c; })} /></Section>
-                : <FillSection fill={at.node.fill} gradient={at.node.gradient} doc={doc} onFill={(c) => setNode((n) => { n.fill = c; })} onGradient={(g) => setNode((n) => { if (g) n.gradient = g; else delete n.gradient; })} />)}
+                : <FillSection fill={at.node.fill} gradient={at.node.gradient} doc={doc} onFill={(c) => setNode((n) => { n.fill = c; })} onGradient={(g) => setNode((n) => { if (g) n.gradient = g; else delete n.gradient; })}
+                    fills={at.node.fills ?? []} onFills={(list) => setNode((n) => { if (list.length) n.fills = list; else delete n.fills; })} />)}
+              {at.node.type === 'image' && (
+                <Section title="Picture">
+                  <label className="design-text"><span>Fit</span>
+                    <select aria-label="Fit" value={at.node.fit ?? 'cover'} onChange={(e) => setNode((n) => { if (e.target.value === 'cover') delete n.fit; else n.fit = e.target.value as Fit; })}>
+                      {FITS.map((f) => <option key={f} value={f}>{({ cover: 'Fill, cropped', contain: 'Fit, all of it', stretch: 'Stretch' } as const)[f]}</option>)}
+                    </select>
+                  </label>
+                </Section>
+              )}
               {at.node.type === 'path' && (
                 <Section title="Path">
                   <Checkbox label="Closed" checked={at.node.closed === true} onChange={(on) => setNode((n) => { if (on) n.closed = true; else delete n.closed; })} />
@@ -1312,7 +1374,7 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
                 <li key={row.group.id} role="treeitem" aria-selected={row.nodes.every((n) => isPicked(n.id))} aria-expanded>
                   {renaming === row.group.id ? <RenameField name={row.group.name} onDone={(name) => { setRenaming(null); if (name && name !== row.group.name) change((d) => { const g = d.frames.find((x) => x.id === f.id)?.groups?.find((x) => x.id === row.group.id); if (g) g.name = name.slice(0, 80); }); }} /> : (
                     <button type="button" className="design-layer" data-group aria-current={row.nodes.every((n) => isPicked(n.id)) || undefined} onClick={(e) => { const ids = row.nodes.map((n) => n.id); setSelected(e.shiftKey ? [...new Set([...selected, ...ids])] : ids); }} onDoubleClick={() => setRenaming(row.group.id)} onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); setSelected(row.nodes.map((n) => n.id)); setMenu({ x: e.clientX, y: e.clientY }); }}>
-                      <span className="design-layer-kind" aria-hidden="true"><Icon d={ICON[row.group.op ?? (row.group.layout ? (row.group.layout.dir === 'row' ? 'stackRow' : 'stackColumn') : 'group')]} /></span><span className="design-layer-name">{row.group.name}</span>
+                      <span className="design-layer-kind" aria-hidden="true"><Icon d={ICON[row.group.op ?? (row.group.mask ? 'mask' : row.group.layout ? (row.group.layout.dir === 'row' ? 'stackRow' : 'stackColumn') : 'group')]} /></span><span className="design-layer-name">{row.group.name}</span>
                     </button>
                   )}
                   <ul role="group" className="design-layer-members">{row.rows.map((r) => rowOf(f, r))}</ul>
@@ -1421,12 +1483,12 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
                       const bool = n.group ? f.groups?.find((g) => g.id === n.group && g.op) : undefined;
                       const inBool = !!bool && outlined(n.type);
                       return [
-                      inBool && f.children.find((c) => c.group === bool.id && !c.hidden && outlined(c.type)) === n && <BoolShape key={`bool-${bool.id}`} frame={{ ...f, children: f.children.map((c) => ({ ...c, ...live(c) })) }} group={bool.id} op={bool.op!} doc={fd} />,
-                      <div key={n.id} className="design-node" data-type={n.type} data-in-bool={inBool || undefined} data-locked={n.locked || undefined} data-selected={isPicked(n.id) || undefined} data-proposed={changed.has(n.id) || undefined} data-editing={editing === n.id || undefined} aria-label={`${KIND[n.type]} ${n.name}`} style={inBool ? { ...nodeStyle(n, fd), background: undefined, boxShadow: undefined, filter: undefined } : nodeStyle(n, fd)} onPointerDown={(e) => startMove(e, n.id, f.id)} onContextMenu={(e) => openMenu(e, n.id)} onDoubleClick={() => { if (n.type === 'text' && editing !== n.id) setEditing(n.id); if (n.type === 'path') { setSelected([n.id]); setPointsOf(n.id); } }}>
+                      inBool && f.children.find((c) => c.group === bool.id && !c.hidden && outlined(c.type)) === n && <BoolShape key={`bool-${bool.id}`} frame={{ ...f, children: f.children.map((c) => ({ ...c, ...live(c) })) }} group={bool.id} op={bool.op!} doc={fd} clip={maskClip(f, { ...n, x: 0, y: 0, w: f.w, h: f.h, rotate: 0 }, (m) => ({ ...m, ...live(m) }))} />,
+                      <div key={n.id} className="design-node" data-type={n.type} data-in-bool={inBool || undefined} data-mask={isMask(f, n) || undefined} data-locked={n.locked || undefined} data-selected={isPicked(n.id) || undefined} data-proposed={changed.has(n.id) || undefined} data-editing={editing === n.id || undefined} aria-label={`${KIND[n.type]} ${n.name}`} style={{ ...(inBool || isMask(f, n) ? { ...nodeStyle(n, fd), background: undefined, backgroundImage: undefined, boxShadow: undefined, filter: undefined, outline: undefined } : nodeStyle(n, fd)), ...maskClip(f, { ...n, ...live(n) }, (m) => ({ ...m, ...live(m) })) }} onPointerDown={(e) => startMove(e, n.id, f.id)} onContextMenu={(e) => openMenu(e, n.id)} onDoubleClick={() => { if (n.type === 'text' && editing !== n.id) setEditing(n.id); if (n.type === 'path') { setSelected([n.id]); setPointsOf(n.id); } }}>
                         {n.type === 'text' && editing !== n.id ? n.text : null}
                         {n.type === 'instance' && <CopyView copy={n} main={componentOf(doc, n)} styleOf={(x) => nodeStyle(x, fd)} doc={fd} pictures={pictures} />}
                         {(n.type === 'image' || n.type === 'line') && <NodeArt node={{ ...n, ...live(n) }} doc={fd} pictures={pictures} hit={12 / zoom} />}
-                        {n.type === 'path' && !inBool && <PathArt node={{ ...n, ...live(n) }} doc={fd} />}
+                        {n.type === 'path' && !inBool && !isMask(f, n) && <PathArt node={{ ...n, ...live(n) }} doc={fd} />}
                       </div>,
                       ];
                     })}
@@ -1522,7 +1584,7 @@ function NodeArt({ node, doc, pictures, hit }: { node: DesignNode; doc: DesignDo
   const marker = useId().replace(/:/g, '');
   if (node.type === 'image') {
     const url = node.src ? pictures[node.src] : undefined;
-    return url ? <img className="design-image" src={url} alt="" draggable={false} /> : <span className="design-image-missing" aria-hidden="true"><Icon d={ICON.image} /></span>;
+    return url ? <img className="design-image" src={url} alt="" draggable={false} style={node.fit === 'contain' || node.fit === 'stretch' ? { objectFit: node.fit === 'stretch' ? 'fill' : 'contain' } : undefined} /> : <span className="design-image-missing" aria-hidden="true"><Icon d={ICON.image} /></span>;
   }
   const { x1, y1, x2, y2 } = lineEnds(node);
   const colour = resolveColor(node.stroke, doc.styles);
@@ -1577,7 +1639,10 @@ function PathArt({ node, doc }: { node: DesignNode; doc: DesignDoc }) {
   return (
     <svg className="design-line" aria-hidden="true" width={Math.max(1, node.w)} height={Math.max(1, node.h)}>
       {node.gradient && <defs><SvgGradient id={id} g={node.gradient} box={{ x: 0, y: 0, w: node.w, h: node.h }} doc={doc} /></defs>}
-      <path d={segsD(shapeSegs(node))} fill={fill} stroke={node.strokeWidth > 0 ? resolveColor(node.stroke, doc.styles) : 'none'} strokeWidth={node.strokeWidth} strokeLinejoin="round" strokeLinecap="round" />
+      {node.fills?.map((p, i) => 'gradient' in p && <defs key={i}><SvgGradient id={`${id}-${i}`} g={p.gradient} box={{ x: 0, y: 0, w: node.w, h: node.h }} doc={doc} /></defs>)}
+      <path d={segsD(shapeSegs(node))} fill={fill} stroke={node.fills?.length || node.strokeWidth <= 0 ? 'none' : resolveColor(node.stroke, doc.styles)} strokeWidth={node.strokeWidth} strokeLinejoin="round" strokeLinecap="round" />
+      {node.fills?.map((p, i) => <path key={i} d={segsD(shapeSegs(node))} fill={'gradient' in p ? `url(#${id}-${i})` : resolveColor(p.color, doc.styles)} stroke="none" />)}
+      {!!node.fills?.length && node.strokeWidth > 0 && <path d={segsD(shapeSegs(node))} fill="none" stroke={resolveColor(node.stroke, doc.styles)} strokeWidth={node.strokeWidth} strokeLinejoin="round" strokeLinecap="round" />}
     </svg>
   );
 }
@@ -1586,7 +1651,7 @@ function PathArt({ node, doc }: { node: DesignNode; doc: DesignDoc }) {
  * A boolean group, drawn as one shape in its back-most layer's fill and effects: together (union), the others taken
  * away from it (subtract), only where all overlap (intersect), or where an odd number do (exclude).
  */
-function BoolShape({ frame, group, op, doc }: { frame: DesignFrame; group: string; op: BoolOp; doc: DesignDoc }) {
+function BoolShape({ frame, group, op, doc, clip }: { frame: DesignFrame; group: string; op: BoolOp; doc: DesignDoc; clip?: CSSProperties }) {
   const id = useId().replace(/:/g, '');
   const nodes = frame.children.filter((c) => c.group === group && !c.hidden && outlined(c.type));
   const base = nodes[0];
@@ -1602,7 +1667,7 @@ function BoolShape({ frame, group, op, doc }: { frame: DesignFrame; group: strin
   else if (op === 'subtract') body = <path d={first} fill={fill} mask={`url(#m${id})`} />;
   else body = rest.reduce<ReactNode>((inner, _d, i) => <g clipPath={`url(#c${id}-${i})`}>{inner}</g>, <path d={first} fill={fill} />);
   return (
-    <svg className="design-line design-bool" aria-hidden="true" width={Math.max(1, frame.w)} height={Math.max(1, frame.h)} style={{ stroke: 'none', opacity: base.opacity, ...effectCss({ type: 'path', shadow: base.shadow, blur: base.blur }, doc) }}>
+    <svg className="design-line design-bool" aria-hidden="true" width={Math.max(1, frame.w)} height={Math.max(1, frame.h)} style={{ stroke: 'none', opacity: base.opacity, ...effectCss({ type: 'path', shadow: base.shadow, blur: base.blur }, doc), ...clip }}>
       <defs>
         {base.gradient && <SvgGradient id={`g${id}`} g={base.gradient} box={box} doc={doc} />}
         {op === 'subtract' && <mask id={`m${id}`} maskUnits="userSpaceOnUse" x={box.x - 1} y={box.y - 1} width={box.w + 2} height={box.h + 2}><path d={first} fill="white" />{rest.map((d, i) => <path key={i} d={d} fill="black" />)}</mask>}
@@ -1663,7 +1728,8 @@ function CopyView({ copy, main, styleOf, doc, pictures }: { copy: DesignNode; ma
     <div className="design-copy" aria-hidden="true" style={{ width: main.w, height: main.h, transform: `scale(${copy.w / (main.w || 1)}, ${copy.h / (main.h || 1)})`, background: main.fill === 'transparent' ? undefined : resolveColor(main.fill, doc.styles), borderRadius: main.radius }}>
       {main.children.filter((c) => !c.hidden && c.type !== 'instance').map((c) => {
         const shown = withOverride(c, copy);
-        return <div key={c.id} className="design-node" data-type={c.type} style={{ ...styleOf(shown), left: c.x, top: c.y, width: c.w, height: c.h }}>{c.type === 'text' ? shown.text : null}{(c.type === 'image' || c.type === 'line') && <NodeArt node={shown} doc={doc} pictures={pictures} />}{c.type === 'path' && <PathArt node={shown} doc={doc} />}</div>;
+        if (isMask(main, c)) return null;
+        return <div key={c.id} className="design-node" data-type={c.type} style={{ ...styleOf(shown), left: c.x, top: c.y, width: c.w, height: c.h, ...maskClip(main, c) }}>{c.type === 'text' ? shown.text : null}{(c.type === 'image' || c.type === 'line') && <NodeArt node={shown} doc={doc} pictures={pictures} />}{c.type === 'path' && <PathArt node={shown} doc={doc} />}</div>;
       })}
     </div>
   );
@@ -1772,7 +1838,7 @@ function TypeFields({ node, doc, onType, onNode, onStyle, onNewStyle }: { node: 
 }
 
 /** A shape's or frame's fill: one colour, or a gradient between two at an angle. */
-function FillSection({ fill, gradient, doc, onFill, onGradient }: { fill: string; gradient: Gradient | undefined; doc: DesignDoc; onFill: (c: string) => void; onGradient: (g: Gradient | null) => void }) {
+function FillSection({ fill, gradient, doc, onFill, onGradient, fills, onFills }: { fill: string; gradient: Gradient | undefined; doc: DesignDoc; onFill: (c: string) => void; onGradient: (g: Gradient | null) => void; /** More fills over it, for shapes. */ fills?: readonly Paint[]; onFills?: (list: Paint[]) => void }) {
   return (
     <Section title="Fill">
       <div className="design-segment" role="radiogroup" aria-label="Fill kind">
@@ -1786,6 +1852,19 @@ function FillSection({ fill, gradient, doc, onFill, onGradient }: { fill: string
           <div className="design-grid"><Field label="Angle" value={gradient.angle} onChange={(v) => onGradient({ ...gradient, angle: Math.max(-360, Math.min(360, v)) })} /></div>
         </>
       ) : <ColorField label="Fill" bare value={fill} doc={doc} onChange={onFill} />}
+      {fills && onFills && (
+        <>
+          {fills.map((p, i) => (
+            <div key={i} className="design-row design-fill-more">
+              {'gradient' in p
+                ? <ColorField label={`Fill ${i + 2} from`} value={p.gradient.from} doc={doc} onChange={(c) => onFills(fills.map((x, j) => (j === i ? { gradient: { ...p.gradient, from: c } } : x)))} />
+                : <ColorField label={`Fill ${i + 2}`} value={p.color} doc={doc} onChange={(c) => onFills(fills.map((x, j) => (j === i ? { color: c } : x)))} />}
+              <button type="button" className="strip-btn" aria-label={`Remove fill ${i + 2}`} title="Remove this fill" onClick={() => onFills(fills.filter((_, j) => j !== i))}><Icon d="M5 10h10" /></button>
+            </div>
+          ))}
+          {fills.length < 8 && <button type="button" className="btn" title="Another fill over this one: a see-through colour tints it" onClick={() => onFills([...fills, { color: '#00000040' }])}>Add fill</button>}
+        </>
+      )}
     </Section>
   );
 }

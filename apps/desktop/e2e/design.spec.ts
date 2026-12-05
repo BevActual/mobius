@@ -683,6 +683,33 @@ test('colour styles get a dark mode, and a frame shown in it takes their dark co
   await expect(canvas().getByLabel('Text Title')).toHaveCSS('color', 'rgb(245, 245, 247)');
 });
 
+test('Use as mask clips layers by the back-most shape, and a shape takes a second fill over its own', async () => {
+  fs.writeFileSync(file(), JSON.stringify({ version: 1, styles: [], frames: [{ id: 'f1', name: 'Home', x: 0, y: 0, w: 393, h: 852, fill: '#ffffff', children: [
+    { id: 'n1', type: 'ellipse', name: 'Circle', x: 40, y: 40, w: 100, h: 100, fill: '#d9d9de' },
+    { id: 'n2', type: 'rect', name: 'Photo', x: 0, y: 0, w: 200, h: 200, fill: '#5856d6' },
+  ] }] }));
+  await start();
+  const tree = shell().getByRole('tree', { name: 'Frames and layers' });
+  await tree.getByRole('button', { name: 'Circle', exact: true }).click();
+  await tree.getByRole('button', { name: 'Photo', exact: true }).click({ modifiers: ['Shift'] });
+  await canvas().focus();
+  await shell().keyboard.press('Control+Alt+M');
+  await expect.poll(() => (saved().frames[0] as { groups?: unknown }).groups).toEqual([{ id: 'g4', name: 'Mask', mask: true }]);
+  await expect(tree.getByRole('button', { name: 'Mask', exact: true })).toBeVisible();
+  // The photo shows only inside the circle; the circle itself is not drawn.
+  await expect(canvas().getByLabel('Rectangle Photo')).toHaveCSS('clip-path', /^path\("M 140 90 C/);
+  await expect(canvas().getByLabel('Ellipse Circle')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  // A second fill over the photo's own.
+  await canvas().getByLabel('Rectangle Photo').click({ position: { x: 90, y: 90 }, modifiers: ['Control'] });
+  await inspector().getByRole('button', { name: 'Add fill' }).click();
+  await expect.poll(() => (saved().frames[0]!.children[1] as { fills?: unknown }).fills).toEqual([{ color: '#00000040' }]);
+  // Ctrl+Alt+M on the mask group takes the mask off; the group stays.
+  await tree.getByRole('button', { name: 'Mask', exact: true }).click();
+  await canvas().focus();
+  await shell().keyboard.press('Control+Alt+M');
+  await expect.poll(() => (saved().frames[0] as { groups?: { mask?: boolean }[] }).groups![0]!.mask).toBeUndefined();
+});
+
 test('with no designs at all, the empty page starts one itself: New design is right there', async () => {
   fs.rmSync(path.join(userData, 'workspace', 'designs'), { recursive: true, force: true });
   model = await startModel([]);

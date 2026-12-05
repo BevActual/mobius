@@ -97,6 +97,12 @@ Frames on a canvas, as in Sketch and Figma.
 - **Assets** (from the **Panels** menu, on the left) shows the design's components, colour styles and text styles. Choose a
   component to place a copy in the picked frame (or the page's first), or a colour style to put it on what is picked:
   a shape's or frame's fill, or text's colour.
+- **Masks**: pick a shape and the layers over it and choose **Use as mask** (Ctrl+Alt+M): the back-most shape (a
+  rectangle, ellipse or path) clips the rest and is not drawn itself, as a round avatar crops its photo. Again on the
+  mask group takes the mask off.
+- **More fills**: **Add fill** under a shape's Fill paints another colour over its own (a see-through one tints it);
+  each has its own row, with − to take it off.
+- **Picture fit**: an image's **Fit** is Fill, cropped (the default), Fit, all of it (room left around it), or Stretch.
 - **Modes** (light and dark): with nothing picked, **Add dark mode** under Colour styles gives every colour style a
   second colour, one swatch per mode. A frame's **Mode** (its inspector) picks which colours it shows, so one screen
   and its components can be seen in both without a second copy. **Add mode** adds more (a high-contrast one, say);

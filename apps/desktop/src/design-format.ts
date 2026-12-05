@@ -54,6 +54,10 @@
  * Prototype: a layer with `"link": "<frame id>"` goes to that frame when clicked in Present, and `"link": "back"`
  * goes back to the frame before.
  *
+ * Masks and fills: a group with `"mask": true` is clipped by its back-most own shape (not drawn); a shape's
+ * `"fills": [{ "color" } | { "gradient" }]` paint over its own fill; an image's `"fit"` is `contain` or `stretch`
+ * (cropped to fill when left out).
+ *
  * Modes: `"modes": ["Light", "Dark"]` gives each colour style a colour per mode, `"modes": { "Dark": "#1c1c1e" }` beside
  * its `color` (the first mode's); a frame with `"mode": "Dark"` shows style colours in that mode.
  *
@@ -89,13 +93,18 @@ export interface Type { font: string; size: number; weight: number; lineHeight: 
 /** Fonts every Mobius has (Inter and JetBrains Mono come with it) or nearly every computer does; any other name works where it is installed. */
 export const FONTS = ['Inter', 'JetBrains Mono', 'System UI', 'Arial', 'Helvetica', 'Georgia', 'Times New Roman', 'Verdana', 'Trebuchet MS', 'Courier New'] as const;
 export const DEFAULT_FONT = 'Inter';
-export interface DesignNode { id: string; type: NodeType; name: string; x: number; y: number; w: number; h: number; fill: string; radius: number; opacity: number; text: string; size: number; weight: number; color: string; align: Align; stroke: string; strokeWidth: number; hidden?: boolean; locked?: boolean; of?: string; overrides?: Record<string, Override>; src?: string; flip?: boolean; dash?: boolean; ends?: LineEnds; group?: string; font?: string; lineHeight?: number; letter?: number; decoration?: Decoration; case?: TextCase; textStyle?: string; rotate?: number; shadow?: Shadow; blur?: number; gradient?: Gradient; points?: PathPoint[]; closed?: boolean; link?: string; pin?: Pin; stretch?: Stretch }
+export interface DesignNode { id: string; type: NodeType; name: string; x: number; y: number; w: number; h: number; fill: string; radius: number; opacity: number; text: string; size: number; weight: number; color: string; align: Align; stroke: string; strokeWidth: number; hidden?: boolean; locked?: boolean; of?: string; overrides?: Record<string, Override>; src?: string; flip?: boolean; dash?: boolean; ends?: LineEnds; group?: string; font?: string; lineHeight?: number; letter?: number; decoration?: Decoration; case?: TextCase; textStyle?: string; rotate?: number; shadow?: Shadow; blur?: number; gradient?: Gradient; points?: PathPoint[]; closed?: boolean; link?: string; pin?: Pin; stretch?: Stretch; fills?: Paint[]; fit?: Fit }
 export type PinX = 'left' | 'right' | 'both' | 'center' | 'scale';
 export type PinY = 'top' | 'bottom' | 'both' | 'center' | 'scale';
 /** What a layer keeps when its frame is resized: see the top of this file. */
 export interface Pin { x?: PinX; y?: PinY }
 /** A component that is one version of a set: the set's name and its own values for the set's properties. */
 export interface Variant { set: string; props: Record<string, string> }
+/** A fill drawn over a shape's own: a colour or a gradient. */
+export type Paint = { color: string } | { gradient: Gradient };
+/** How a picture fills its box: all of the box, cropped (cover); all of the picture, with room left (contain); or squeezed to it (stretch). */
+export type Fit = 'cover' | 'contain' | 'stretch';
+export const FITS: readonly Fit[] = ['cover', 'contain', 'stretch'];
 /** Which way a layer (or a group) fills the room its auto layout gives it: its width, its height, or both. */
 export type Stretch = 'w' | 'h' | 'both';
 const STRETCH: readonly Stretch[] = ['w', 'h', 'both'];
@@ -104,7 +113,7 @@ const STRETCH: readonly Stretch[] = ['w', 'h', 'both'];
  * an auto layout does, inside `box`, one of its layers drawn behind them (a card's background), which hugs them unless
  * the layout says otherwise.
  */
-export interface DesignGroup { id: string; name: string; op?: BoolOp; parent?: string; layout?: Layout; box?: string; stretch?: Stretch }
+export interface DesignGroup { id: string; name: string; op?: BoolOp; /** Its back-most shape clips the rest, and is not drawn. */ mask?: boolean; parent?: string; layout?: Layout; box?: string; stretch?: Stretch }
 /** A drop shadow: offset, blur and spread in px, and its colour (most often see-through). */
 export interface Shadow { x: number; y: number; blur: number; spread: number; color: string }
 /** A straight gradient across a fill, at `angle` degrees (CSS's: 90 runs left to right), between two colours. */
@@ -151,6 +160,8 @@ function readNode(v: unknown, i: number, taken: Set<string>): DesignNode {
     ...(typeof o.link === 'string' && o.link ? { link: o.link.slice(0, 40) } : {}),
     ...readPin(o.pin),
     ...(STRETCH.includes(o.stretch as Stretch) ? { stretch: o.stretch as Stretch } : {}),
+    ...(type === 'image' && FITS.includes(o.fit as Fit) && o.fit !== 'cover' ? { fit: o.fit as Fit } : {}),
+    ...(type === 'rect' || type === 'ellipse' || type === 'path' ? readFills(o.fills) : {}),
     ...(type === 'text' ? readType(o) : {}),
     ...readEffects(o, type !== 'line' && type !== 'text' && type !== 'instance' && type !== 'image'),
     ...(typeof o.rotate === 'number' && Number.isFinite(o.rotate) && o.rotate % 360 !== 0 ? { rotate: num(((o.rotate % 360) + 540) % 360 - 180, 0, -180, 180) } : {}),
@@ -190,6 +201,15 @@ function readEffects(o: Record<string, unknown>, filled: boolean): { shadow?: Sh
   const g = obj(o.gradient);
   if (filled && Object.keys(g).length) out.gradient = { angle: num(g.angle, 180, -360, 360), from: color(g.from, '#ffffff'), to: color(g.to, '#000000') };
   return out;
+}
+
+/** Fills over a shape's own, at most eight. */
+function readFills(v: unknown): { fills?: Paint[] } {
+  const out = (Array.isArray(v) ? v : []).slice(0, 8).map((p) => obj(p)).map((p): Paint | null => {
+    if (Object.keys(obj(p.gradient)).length) return { gradient: readEffects({ gradient: p.gradient }, true).gradient! };
+    return typeof p.color === 'string' && COLOR.test(p.color.trim()) ? { color: p.color.trim() } : null;
+  }).filter((p): p is Paint => p !== null);
+  return out.length ? { fills: out } : {};
 }
 
 /** A text layer's own type and text style, where they differ from the plain defaults. */
@@ -264,7 +284,7 @@ function readGroups(v: unknown, children: DesignNode[]): DesignGroup[] {
     const box = typeof g.box === 'string' && children.some((c) => c.id === g.box && c.group === id) ? g.box : undefined;
     return {
       id, name: str(g.name, '', 80) || `Group ${i + 1}`,
-      ...(BOOL_OPS.includes(g.op as BoolOp) ? { op: g.op as BoolOp } : {}),
+      ...(BOOL_OPS.includes(g.op as BoolOp) ? { op: g.op as BoolOp } : g.mask === true ? { mask: true } : {}),
       ...(typeof g.parent === 'string' && ids.includes(g.parent.slice(0, 40)) ? { parent: g.parent.slice(0, 40) } : {}),
       ...(layout ? { layout } : {}), ...(box ? { box } : {}),
       ...(STRETCH.includes(g.stretch as Stretch) ? { stretch: g.stretch as Stretch } : {}),
@@ -358,6 +378,8 @@ export function writeDesign(doc: DesignDoc): string {
     if (n.link) out.link = n.link;
     if (n.pin) out.pin = n.pin;
     if (n.stretch) out.stretch = n.stretch;
+    if (n.fills?.length) out.fills = n.fills;
+    if (n.fit && n.fit !== 'cover') out.fit = n.fit;
     if (n.rotate) out.rotate = n.rotate;
     if (n.shadow) out.shadow = n.shadow;
     if (n.blur) out.blur = n.blur;
@@ -578,6 +600,13 @@ export function lineFrom(x0: number, y0: number, x1: number, y1: number, snap = 
   return dx * dy < 0 ? { ...box, flip: true } : box;
 }
 
+/** Where a picture of `natural` size sits in `box` when all of it shows (CSS's object-fit: contain), from the box's corner. */
+export function containBox(natural: { w: number; h: number }, box: { w: number; h: number }): { x: number; y: number; w: number; h: number } {
+  const scale = Math.min(box.w / (natural.w || 1), box.h / (natural.h || 1));
+  const w = natural.w * scale, h = natural.h * scale;
+  return { x: (box.w - w) / 2, y: (box.h - h) / 2, w, h };
+}
+
 /** Where to draw a picture of `natural` size so it fills `box` and is cropped to it, as CSS's object-fit: cover. */
 export function coverCrop(natural: { w: number; h: number }, box: { w: number; h: number }): { sx: number; sy: number; sw: number; sh: number } {
   const scale = Math.max(box.w / (natural.w || 1), box.h / (natural.h || 1));
@@ -596,6 +625,28 @@ export function groupChain(f: Pick<DesignFrame, 'groups'>, id: string | undefine
 export function membersOf(f: DesignFrame, id: string): DesignNode[] {
   return f.children.filter((c) => groupChain(f, c.group).includes(id));
 }
+
+/**
+ * The masks over a layer: for each mask group it is in (innermost first), that group's back-most shown shape, which
+ * clips the rest. A mask's own shape is not drawn, so it is not counted for itself.
+ */
+export function masksOf(f: Pick<DesignFrame, 'groups' | 'children'>, n: DesignNode): DesignNode[] {
+  const out: DesignNode[] = [];
+  for (const g of groupChain(f, n.group)) {
+    if (!f.groups?.find((x) => x.id === g)?.mask) continue;
+    const m = maskShape(f, g);
+    if (m && m !== n) out.push(m);
+  }
+  return out;
+}
+
+/** A mask group's shape: its back-most shown rectangle, ellipse or path of its own. */
+export function maskShape(f: Pick<DesignFrame, 'children'>, gid: string): DesignNode | undefined {
+  return f.children.find((c) => c.group === gid && !c.hidden && (c.type === 'rect' || c.type === 'ellipse' || c.type === 'path'));
+}
+
+/** Whether a layer is a mask's shape, drawn only as the edge of what it clips. */
+export const isMask = (f: Pick<DesignFrame, 'groups' | 'children'>, n: DesignNode): boolean => !!n.group && !!f.groups?.find((g) => g.id === n.group)?.mask && maskShape(f, n.group) === n;
 
 /** Groups with nothing in them gone, and what pointed at them let go. */
 export function tidyGroups(f: DesignFrame): void {
