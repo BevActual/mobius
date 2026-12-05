@@ -25,6 +25,7 @@ import { BOOL_NAME, BOOL_OPS, boundsOf, fitPath, movePathPoint, outlined, pathPo
 /** A path's points where they are in its frame, in px. */
 const placedPoints = (n: DesignNode): PathPoint[] => pathPoints(n).map((q) => q.map((v, i) => v + (i % 2 === 0 ? n.x : n.y)) as PathPoint);
 import { Present } from './design-present';
+import { DesignHistory } from './design-history';
 import './design.css';
 
 /** Another design shared as a library: where it is, its name, and what it holds. */
@@ -219,6 +220,7 @@ type Drag =
   | { kind: 'pick'; frame: string | null; x0: number; y0: number; x1: number; y1: number; add: string[]; moved: boolean };
 
 const ICON = {
+  history: 'M10 3.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 1 0 0-13zM10 6.5V10l2.5 1.5',
   move: 'M5 3l10 6.5-4.5 1L13 16l-2 1-2.5-5.5L5 15z',
   frame: 'M6 3v14M14 3v14M3 6h14M3 14h14',
   rect: 'M4 5h12v10H4z',
@@ -334,6 +336,9 @@ export function DesignEditor({ designs, review, listPanels = [], onOpenInCode }:
   const [pen, setPen] = useState<{ frame: string; points: PathPoint[]; hover?: { x: number; y: number } } | null>(null);
   /** The frame Present started from, while it is open. */
   const [presenting, setPresenting] = useState<string | null>(null);
+  /** Version history, over the canvas, while it is open. */
+  const [versionsOpen, setVersionsOpen] = useState(false);
+  useEffect(() => setVersionsOpen(false), [designs.page?.path]);
   /** The path whose points are shown to be moved (double-click a path, or Enter). */
   const [pointsOf, setPointsOf] = useState<string | null>(null);
   const lastPress = useRef<{ id: string; t: number; x: number; y: number } | null>(null);
@@ -1670,6 +1675,7 @@ export function DesignEditor({ designs, review, listPanels = [], onOpenInCode }:
           </span>
           <span className="design-tools-group">
             <button type="button" className="strip-btn" aria-label="Present" title="Present (Ctrl+Alt+Enter): play the design, its links clickable" disabled={!presentStart()} onClick={present}><Icon d={ICON.play} /></button>
+            {window.mobius.designs?.versions && <button type="button" className="strip-btn" aria-label="Version history" aria-pressed={versionsOpen} title="Version history: name this version, look back at earlier ones and restore one" onClick={() => setVersionsOpen((o) => !o)}><Icon d={ICON.history} /></button>}
           </span>
         </div>
       </ToolbarControls>
@@ -1825,6 +1831,11 @@ export function DesignEditor({ designs, review, listPanels = [], onOpenInCode }:
         </div>
       </div>
       </PanelLayout>
+      {versionsOpen && designs.page && (
+        <DesignHistory path={designs.page.path} doc={doc} pictures={pictures} flush={designs.flush}
+          onRestore={(content) => { history.record(designs.text, content); designs.edit(content); setSelected([]); setVersionsOpen(false); setNotice('Restored that version. Undo puts the design back as it was.'); }}
+          onClose={() => setVersionsOpen(false)} />
+      )}
       {presenting && <Present doc={doc} start={presenting} order={shownFrames.filter((f) => !f.component).map((f) => f.id)} pictures={pictures} onClose={() => setPresenting(null)} />}
       {menu && createPortal(<ContextMenu x={menu.x} y={menu.y} label={one && at ? (at.node?.name ?? at.frame.name) : selected.length ? `${selected.length} selected` : 'Canvas'} items={menuItems()} onClose={() => setMenu(null)} />, document.body)}
     </section>

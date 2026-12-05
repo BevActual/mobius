@@ -629,7 +629,7 @@ impl Bridge {
             device_sing: Arc::new(crate::sound_local::DeviceSound::sing(data_dir.join("sound"), emit.clone())),
             meetings: crate::meeting::Meetings::new(data_dir.join("meeting"), emit.clone(), std::env::var_os("MOBIUS_TEST").is_some()),
             songs: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "studio").of_files("json", mobius_workspace::notes::song_starter).with_devices(),
-            designs: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "designs").of_files("json", mobius_workspace::notes::design_starter).with_files(),
+            designs: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "designs").of_files("json", mobius_workspace::notes::design_starter).with_files().with_versions(),
             boards: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "boards").of_files("json", mobius_workspace::notes::board_starter),
             views: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "views").of_files("json", mobius_workspace::notes::view_starter),
             research: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "research"),
@@ -3883,6 +3883,10 @@ impl Bridge {
             "forget" => notes.forget(text(0)),
             // A page's earlier versions, a file added beside it, and one of those files to show.
             "versions" => text(0).ok_or_else(|| "a page is needed".to_owned()).and_then(|p| notes.versions(p)),
+            "nameVersion" => match (text(0), text(1)) {
+                (Some(page), Some(name)) => notes.name_version(page, name, args.get(2).and_then(Value::as_u64)),
+                _ => Err("a page and a name are needed".to_owned()),
+            },
             "attach" => match (text(0), text(1), text(2)) {
                 (Some(page), Some(name), Some(bytes)) => notes.attach(page, name, bytes),
                 _ => Err("a page, a name and the file are needed".to_owned()),
