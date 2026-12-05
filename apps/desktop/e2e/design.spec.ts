@@ -710,6 +710,40 @@ test('Use as mask clips layers by the back-most shape, and a shape takes a secon
   await expect.poll(() => (saved().frames[0] as { groups?: { mask?: boolean }[] }).groups![0]!.mask).toBeUndefined();
 });
 
+test('a frame gets a column grid, a guide dragged from the ruler, and Alt shows distances', async () => {
+  await start();
+  const tree = shell().getByRole('tree', { name: 'Frames and layers' });
+  await tree.getByRole('button', { name: 'Home', exact: true }).click();
+  await inspector().getByRole('button', { name: 'Add layout grid' }).click();
+  await expect.poll(() => (saved().frames[0] as { grids?: unknown }).grids).toEqual([{ type: 'columns', count: 4, gutter: 16, margin: 16 }]);
+  await expect(canvas().locator('.design-grid-band')).toHaveCount(4);
+  // Ctrl+Shift+4 hides the grids, and again shows them.
+  await canvas().focus();
+  await shell().keyboard.press('Control+Shift+Digit4');
+  await expect(canvas().locator('.design-grid-band')).toHaveCount(0);
+  await shell().keyboard.press('Control+Shift+Digit4');
+  await expect(canvas().locator('.design-grid-band')).toHaveCount(4);
+  // Shift+R shows the rulers; dragging down from the top one onto the frame leaves a guide across it.
+  await shell().keyboard.press('Shift+R');
+  const ruler = canvas().locator('.design-ruler[data-axis="x"]');
+  const frame = await canvas().getByLabel('Frame Home').boundingBox();
+  const r = await ruler.boundingBox();
+  await shell().mouse.move(frame!.x + frame!.width / 2, r!.y + 10);
+  await shell().mouse.down();
+  await shell().mouse.move(frame!.x + frame!.width / 2, frame!.y + frame!.height / 2, { steps: 5 });
+  await shell().mouse.up();
+  await expect.poll(() => (saved().frames[0] as { guides?: { axis: string }[] }).guides?.map((g) => g.axis)).toEqual(['y']);
+  await expect(canvas().getByRole('separator', { name: /^Guide at/ })).toHaveCount(1);
+  // With the title picked, Alt over the card shows the gap between them (160 - 136 = 24).
+  await tree.getByRole('button', { name: 'Title', exact: true }).click();
+  const card = await canvas().getByLabel('Rectangle Card').boundingBox();
+  await shell().keyboard.down('Alt');
+  await shell().mouse.move(card!.x + card!.width / 2, card!.y + card!.height / 2 + 30, { steps: 3 });
+  await expect(canvas().locator('.design-measure-label')).toHaveText(['24']);
+  await shell().keyboard.up('Alt');
+  await expect(canvas().locator('.design-measure-label')).toHaveCount(0);
+});
+
 test('with no designs at all, the empty page starts one itself: New design is right there', async () => {
   fs.rmSync(path.join(userData, 'workspace', 'designs'), { recursive: true, force: true });
   model = await startModel([]);

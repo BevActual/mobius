@@ -141,3 +141,48 @@ export function unturn(rotate: number | undefined, dx: number, dy: number): [num
   const a = (rotate * Math.PI) / 180, cos = Math.cos(a), sin = Math.sin(a);
   return [dx * cos + dy * sin, -dx * sin + dy * cos];
 }
+
+/** The columns (or rows) of a layout grid in a frame of size w by h, as boxes from its corner; none for a square grid. */
+export function gridBoxes(g: { type: string; count?: number; gutter?: number; margin?: number }, w: number, h: number): Box[] {
+  if (g.type !== 'columns' && g.type !== 'rows') return [];
+  const count = Math.max(1, g.count ?? 1), gutter = g.gutter ?? 0, margin = g.margin ?? 0;
+  const across = g.type === 'columns' ? w : h, other = g.type === 'columns' ? h : w;
+  const size = Math.max(0, (across - margin * 2 - gutter * (count - 1)) / count);
+  return Array.from({ length: count }, (_, i) => {
+    const at = margin + i * (size + gutter);
+    return g.type === 'columns' ? { x: at, y: 0, w: size, h: other } : { x: 0, y: at, w: other, h: size };
+  });
+}
+
+/** A distance to show: along `axis` from `from` to `to`, drawn at `at` across. */
+export interface Measure { axis: 'x' | 'y'; from: number; to: number; at: number }
+
+/**
+ * The distances between a picked box and another (Alt held over it, as Figma shows them): to each of its edges when
+ * one holds the other, otherwise the gaps between them across and down, drawn through the middle of where they meet.
+ */
+export function distances(a: Box, b: Box): Measure[] {
+  const holds = (o: Box, i: Box) => o.x <= i.x && o.y <= i.y && o.x + o.w >= i.x + i.w && o.y + o.h >= i.y + i.h;
+  if (holds(b, a) || holds(a, b)) {
+    const [o, i] = holds(b, a) ? [b, a] : [a, b];
+    const cx = i.x + i.w / 2, cy = i.y + i.h / 2;
+    return [
+      { axis: 'x' as const, from: o.x, to: i.x, at: cy }, { axis: 'x' as const, from: i.x + i.w, to: o.x + o.w, at: cy },
+      { axis: 'y' as const, from: o.y, to: i.y, at: cx }, { axis: 'y' as const, from: i.y + i.h, to: o.y + o.h, at: cx },
+    ].filter((m) => m.to - m.from > 0);
+  }
+  const mid = (lo1: number, hi1: number, lo2: number, hi2: number) => { const lo = Math.max(lo1, lo2), hi = Math.min(hi1, hi2); return lo <= hi ? (lo + hi) / 2 : (lo1 + hi1) / 2; };
+  const out: Measure[] = [];
+  const atY = mid(a.y, a.y + a.h, b.y, b.y + b.h), atX = mid(a.x, a.x + a.w, b.x, b.x + b.w);
+  if (a.x + a.w <= b.x) out.push({ axis: 'x', from: a.x + a.w, to: b.x, at: atY });
+  else if (b.x + b.w <= a.x) out.push({ axis: 'x', from: b.x + b.w, to: a.x, at: atY });
+  if (a.y + a.h <= b.y) out.push({ axis: 'y', from: a.y + a.h, to: b.y, at: atX });
+  else if (b.y + b.h <= a.y) out.push({ axis: 'y', from: b.y + b.h, to: a.y, at: atX });
+  return out;
+}
+
+/** A step between ruler marks, in canvas px, that keeps them at least `gap` screen px apart. */
+export function rulerStep(zoom: number, gap = 60): number {
+  for (const s of [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000]) if (s * zoom >= gap) return s;
+  return 10000;
+}

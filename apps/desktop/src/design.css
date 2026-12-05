@@ -68,6 +68,8 @@
 .design-section-add:hover { color: var(--ink); background: var(--soft); }
 .design-section-add svg { width: var(--sp-4); height: var(--sp-4); fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
 .design-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--sp-2); }
+.design-grid-row { display: flex; flex-direction: column; gap: var(--sp-1); }
+.design-grid-row .design-row select { flex: 1; min-width: 0; }
 .design-row { display: flex; gap: var(--sp-2); }
 .design-row .btn { flex: 1; }
 .design-field { display: flex; align-items: center; gap: var(--sp-2); height: var(--control-h); padding: 0 var(--sp-2); border-radius: var(--radius-control); background: var(--field); font-size: var(--fs-md); }
@@ -232,3 +234,22 @@
 .design-present-spot[data-hint] { background: color-mix(in srgb, var(--accent) 25%, transparent); box-shadow: inset 0 0 0 calc(var(--hairline-w) * 2) var(--accent); }
 @keyframes design-present-in { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .design-present-frame { animation: none; } }
+
+/* Canvas: layout grids, guides from the rulers, and Alt's distances (red, as Figma's). */
+.design-grids { position: absolute; inset: 0; z-index: 3; overflow: hidden; pointer-events: none; }
+.design-grid-band { position: absolute; background: rgba(255, 45, 85, 0.1); }
+.design-grid-squares { position: absolute; inset: 0; background-image: linear-gradient(to right, rgba(255, 45, 85, 0.18) calc(1px / var(--z, 1)), transparent 0), linear-gradient(to bottom, rgba(255, 45, 85, 0.18) calc(1px / var(--z, 1)), transparent 0); }
+.design-ruler-guide { position: absolute; z-index: 6; background: #00a2ff; }
+.design-ruler-guide[data-axis="x"] { top: 0; bottom: 0; width: calc(1px / var(--z, 1)); cursor: ew-resize; box-shadow: 0 0 0 calc(3px / var(--z, 1)) transparent; }
+.design-ruler-guide[data-axis="y"] { left: 0; right: 0; height: calc(1px / var(--z, 1)); cursor: ns-resize; box-shadow: 0 0 0 calc(3px / var(--z, 1)) transparent; }
+.design-ruler-guide[data-draft] { pointer-events: none; }
+.design-measure { position: absolute; z-index: 7; pointer-events: none; background: #ff2d55; }
+.design-measure[data-axis="x"] { height: calc(1px / var(--z, 1)); }
+.design-measure[data-axis="y"] { width: calc(1px / var(--z, 1)); }
+.design-measure-label { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 0.1em 0.4em; border-radius: 0.3em; background: #ff2d55; color: #fff; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.design-ruler { position: absolute; z-index: 8; overflow: hidden; background: var(--panel, #f5f5f7); color: var(--muted, #8e8e93); font-size: 10px; font-variant-numeric: tabular-nums; user-select: none; }
+.design-ruler[data-axis="x"] { left: 20px; right: 0; top: 0; height: 20px; border-bottom: 1px solid var(--line, #d1d1d6); cursor: ns-resize; }
+.design-ruler[data-axis="y"] { top: 20px; bottom: 0; left: 0; width: 20px; border-right: 1px solid var(--line, #d1d1d6); cursor: ew-resize; }
+.design-ruler span { position: absolute; }
+.design-ruler[data-axis="x"] span { top: 2px; padding-left: 3px; border-left: 1px solid currentColor; height: 16px; margin-left: -20px; }
+.design-ruler[data-axis="y"] span { left: 2px; padding-top: 3px; border-top: 1px solid currentColor; width: 16px; margin-top: -20px; writing-mode: vertical-rl; transform: rotate(180deg); }
