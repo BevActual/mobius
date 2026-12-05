@@ -1,5 +1,5 @@
 import { isNotesFailure } from '@mobius/shared';
-import { inMode, componentOf, coverCrop, DEFAULT_FONT, fontStack, gradientLine, type Gradient, lineEnds, resolveColor, typeOf, withOverride, type DesignDoc, type DesignFrame, type DesignGroup, type DesignNode } from './design-format';
+import { containBox, isMask, masksOf, inMode, componentOf, coverCrop, DEFAULT_FONT, fontStack, gradientLine, type Gradient, lineEnds, resolveColor, typeOf, withOverride, type DesignDoc, type DesignFrame, type DesignGroup, type DesignNode } from './design-format';
 import { boundsOf, outlined, placedSegs, segsD, shapeSegs, type BoolOp } from './design-path';
 
 /** The design's pictures, loaded, by the `src` each image layer keeps. */
@@ -143,14 +143,18 @@ function ringOf(src: HTMLCanvasElement, r: number, colour: string): HTMLCanvasEl
 /** Draws layers in order; a copy of a component draws the component's layers in its box, with its own text and colours. */
 function drawLayers(ctx: CanvasRenderingContext2D, doc: DesignDoc, layers: readonly DesignNode[], font: string, depth: number, pictures: Pictures, groups: readonly DesignGroup[] = []) {
   const drawn = new Set<string>();
+  const here = { groups: groups as DesignGroup[], children: layers as DesignNode[] };
+  /** Clips to the masks a layer is under. */
+  const mask = (n: DesignNode) => { for (const m of masksOf(here, n)) ctx.clip(new Path2D(segsD(placedSegs(m)))); };
   for (const n of layers) {
-    if (n.hidden) continue;
+    if (n.hidden || isMask(here, n)) continue;
     const bool = n.group && outlined(n.type) ? groups.find((g) => g.id === n.group && g.op) : undefined;
     if (bool) {
-      if (!drawn.has(bool.id)) { drawn.add(bool.id); drawBool(ctx, doc, layers.filter((c) => c.group === bool.id && !c.hidden && outlined(c.type)), bool.op!); }
+      if (!drawn.has(bool.id)) { drawn.add(bool.id); ctx.save(); mask(n); drawBool(ctx, doc, layers.filter((c) => c.group === bool.id && !c.hidden && outlined(c.type)), bool.op!); ctx.restore(); }
       continue;
     }
     ctx.save();
+    mask(n);
     ctx.globalAlpha *= n.opacity;
     effects(ctx, n, doc);
     if (n.type === 'instance') {
@@ -175,6 +179,7 @@ function drawLayers(ctx: CanvasRenderingContext2D, doc: DesignDoc, layers: reado
         ctx.fill(p);
         ctx.shadowColor = 'transparent';
       }
+      for (const f of n.fills ?? []) { ctx.fillStyle = 'gradient' in f ? gradientFill(ctx, f.gradient, { x: 0, y: 0, w: n.w, h: n.h }, doc) : resolveColor(f.color, doc.styles); ctx.fill(p); ctx.shadowColor = 'transparent'; }
       if (n.strokeWidth > 0 && n.stroke !== 'transparent') {
         ctx.strokeStyle = resolveColor(n.stroke, doc.styles);
         ctx.lineWidth = n.strokeWidth;
@@ -189,14 +194,17 @@ function drawLayers(ctx: CanvasRenderingContext2D, doc: DesignDoc, layers: reado
     else if (n.fill !== 'transparent') { ctx.fillStyle = resolveColor(n.fill, doc.styles); shape(ctx, n); ctx.fill(); }
     // The shadow is cast once, by the fill (or, with none, by what is drawn next).
     if (n.fill !== 'transparent' || n.gradient) ctx.shadowColor = 'transparent';
+    for (const f of n.fills ?? []) { ctx.fillStyle = 'gradient' in f ? gradientFill(ctx, f.gradient, n, doc) : resolveColor(f.color, doc.styles); shape(ctx, n); ctx.fill(); ctx.shadowColor = 'transparent'; }
     if (n.type === 'image') {
       const pic = n.src ? pictures.get(n.src) : undefined;
       if (pic) {
         ctx.save();
         shape(ctx, n);
         ctx.clip();
-        const c = coverCrop({ w: pic.naturalWidth, h: pic.naturalHeight }, n);
-        ctx.drawImage(pic, c.sx, c.sy, c.sw, c.sh, n.x, n.y, n.w, n.h);
+        const natural = { w: pic.naturalWidth, h: pic.naturalHeight };
+        if (n.fit === 'stretch') ctx.drawImage(pic, n.x, n.y, n.w, n.h);
+        else if (n.fit === 'contain') { const b = containBox(natural, n); ctx.drawImage(pic, n.x + b.x, n.y + b.y, b.w, b.h); }
+        else { const c = coverCrop(natural, n); ctx.drawImage(pic, c.sx, c.sy, c.sw, c.sh, n.x, n.y, n.w, n.h); }
         ctx.restore();
       }
       border(ctx, n, doc);

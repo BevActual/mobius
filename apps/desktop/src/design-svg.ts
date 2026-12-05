@@ -1,4 +1,4 @@
-import { inMode, componentOf, DEFAULT_FONT, fontStack, gradientLine, lineEnds, resolveColor, typeOf, withOverride, type DesignDoc, type DesignFrame, type DesignGroup, type DesignNode, type Gradient } from './design-format';
+import { inMode, isMask, masksOf, componentOf, DEFAULT_FONT, fontStack, gradientLine, lineEnds, resolveColor, typeOf, withOverride, type DesignDoc, type DesignFrame, type DesignGroup, type DesignNode, type Gradient } from './design-format';
 import { boundsOf, outlined, placedSegs, segsD, shapeSegs, type BoolOp } from './design-path';
 import { wrapText } from './design-export';
 
@@ -51,7 +51,8 @@ export function frameSvg(doc: DesignDoc, frame: DesignFrame, pictures: Readonly<
     const inner = { ...n, w: Math.max(0, n.w - n.strokeWidth), h: Math.max(0, n.h - n.strokeWidth), radius: Math.max(0, n.radius - i) };
     return `<path d="${segsD(shapeSegs(inner))}"${at(n.x + i, n.y + i)} fill="none" ${paint(n.stroke, 'stroke')} stroke-width="${n.strokeWidth}"/>`;
   };
-  const fillOf = (n: DesignNode) => (n.gradient ? gradient(n.gradient, n) : paint(n.fill, 'fill'));
+  // The path is moved into place, so its gradient is laid out in its own box.
+  const fillOf = (n: DesignNode) => (n.gradient ? gradient(n.gradient, { x: 0, y: 0, w: n.w, h: n.h }) : paint(n.fill, 'fill'));
 
   const bool = (nodes: DesignNode[], op: BoolOp): string => {
     const base = nodes[0]!;
@@ -105,14 +106,25 @@ export function frameSvg(doc: DesignDoc, frame: DesignFrame, pictures: Readonly<
     return `<line x1="${r2(n.x + e.x1)}" y1="${r2(n.y + e.y1)}" x2="${r2(n.x + e.x2)}" y2="${r2(n.y + e.y2)}" ${paint(n.stroke, 'stroke')} stroke-width="${n.strokeWidth}" stroke-linecap="${ends === 'none' ? 'round' : 'butt'}"${n.dash ? ` stroke-dasharray="${n.strokeWidth * 3} ${n.strokeWidth * 2}"` : ''}${marker}/>`;
   };
 
+  /** Extra fills over a shape's own, each its outline again. */
+  const fillsOf = (n: DesignNode, d: string, move: string): string => (n.fills ?? []).map((p) => `<path d="${d}"${move} ${'gradient' in p ? gradient(p.gradient, { x: 0, y: 0, w: n.w, h: n.h }) : paint(p.color, 'fill')}/>`).join('');
+
   const layers = (list: readonly DesignNode[], groups: readonly DesignGroup[] | undefined, depth: number): string => {
     const out: string[] = [];
     const drawn = new Set<string>();
+    const here = { groups: groups as DesignGroup[] | undefined, children: list as DesignNode[] };
+    const clips = new Map<string, string>();
+    /** What a layer draws, clipped by the masks it is under. */
+    const masked = (n: DesignNode, body: string): string => masksOf(here, n).reduce((b, m) => {
+      let id = clips.get(m.id);
+      if (!id) { id = uid('k'); clips.set(m.id, id); defs.push(`<clipPath id="${id}"><path d="${segsD(placedSegs(m))}"/></clipPath>`); }
+      return `<g clip-path="url(#${id})">${b}</g>`;
+    }, body);
     for (const n of list) {
-      if (n.hidden) continue;
+      if (n.hidden || isMask(here, n)) continue;
       const g = n.group && outlined(n.type) ? groups?.find((x) => x.id === n.group && x.op) : undefined;
       if (g) {
-        if (!drawn.has(g.id)) { drawn.add(g.id); out.push(bool(list.filter((c) => c.group === g.id && !c.hidden && outlined(c.type)), g.op!)); }
+        if (!drawn.has(g.id)) { drawn.add(g.id); out.push(masked(n, bool(list.filter((c) => c.group === g.id && !c.hidden && outlined(c.type)), g.op!))); }
         continue;
       }
       let body = '';
@@ -121,12 +133,13 @@ export function frameSvg(doc: DesignDoc, frame: DesignFrame, pictures: Readonly<
       else if (n.type === 'path') {
         const fill = n.gradient ? gradient(n.gradient, { x: 0, y: 0, w: n.w, h: n.h }) : paint(n.fill, 'fill');
         const stroke = n.strokeWidth > 0 && n.stroke !== 'transparent' ? ` ${paint(n.stroke, 'stroke')} stroke-width="${n.strokeWidth}" stroke-linejoin="round" stroke-linecap="round"` : '';
-        body = `<path d="${segsD(shapeSegs(n))}"${at(n.x, n.y)} ${fill}${stroke}/>`;
+        const d = segsD(shapeSegs(n));
+        body = n.fills?.length ? `<path d="${d}"${at(n.x, n.y)} ${fill}/>${fillsOf(n, d, at(n.x, n.y))}${stroke ? `<path d="${d}"${at(n.x, n.y)} fill="none"${stroke}/>` : ''}` : `<path d="${d}"${at(n.x, n.y)} ${fill}${stroke}/>`;
       } else if (n.type === 'image') {
         const id = uid('c');
         defs.push(`<clipPath id="${id}"><path d="${segsD(shapeSegs(n))}"${at(n.x, n.y)}/></clipPath>`);
         const url = n.src ? pictures[n.src] : undefined;
-        body = (url ? `<image href="${esc(url)}" x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" preserveAspectRatio="xMidYMid slice" clip-path="url(#${id})"/>` : '') + border(n);
+        body = (url ? `<image href="${esc(url)}" x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" preserveAspectRatio="${n.fit === 'contain' ? 'xMidYMid meet' : n.fit === 'stretch' ? 'none' : 'xMidYMid slice'}" clip-path="url(#${id})"/>` : '') + border(n);
       } else if (n.type === 'instance') {
         const main = componentOf(doc, n);
         if (main && depth < 4) {
@@ -136,9 +149,10 @@ export function frameSvg(doc: DesignDoc, frame: DesignFrame, pictures: Readonly<
           body = `<g transform="translate(${n.x} ${n.y}) scale(${r3(n.w / (main.w || 1))} ${r3(n.h / (main.h || 1))})"><g clip-path="url(#${id})">${back}${layers(main.children.map((c) => withOverride(c, n)), main.groups, depth + 1)}</g></g>`;
         }
       } else {
-        body = `<path d="${segsD(shapeSegs(n))}"${at(n.x, n.y)} ${fillOf(n)}/>${border(n)}`;
+        const d = segsD(shapeSegs(n));
+        body = `<path d="${d}"${at(n.x, n.y)} ${fillOf(n)}/>${fillsOf(n, d, at(n.x, n.y))}${border(n)}`;
       }
-      if (body) out.push(effects(n, body));
+      if (body) out.push(masked(n, effects(n, body)));
     }
     return out.join('\n');
   };
