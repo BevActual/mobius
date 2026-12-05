@@ -103,6 +103,10 @@ export type Align = 'left' | 'center' | 'right';
 export interface DesignStyle { name: string; color: string; modes?: Record<string, string> }
 export type Decoration = 'underline' | 'strike';
 export type TextCase = 'upper' | 'lower';
+/** Part of a text layer's text set apart: from one character to before another, bolder, italic, coloured or underlined. */
+export interface TextRun { from: number; to: number; weight?: number; italic?: boolean; color?: string; decoration?: Decoration }
+/** How a text layer's box follows its words: as wide as its longest line, or as tall as its lines at its own width. */
+export type AutoSize = 'width' | 'height';
 /** A text style: the type a text layer takes when it uses it. */
 export interface TextStyle { name: string; font: string; size: number; weight: number; lineHeight: number; letter: number }
 /** How a text layer is set: its own type, or its text style's. */
@@ -110,7 +114,7 @@ export interface Type { font: string; size: number; weight: number; lineHeight: 
 /** Fonts every Mobius has (Inter and JetBrains Mono come with it) or nearly every computer does; any other name works where it is installed. */
 export const FONTS = ['Inter', 'JetBrains Mono', 'System UI', 'Arial', 'Helvetica', 'Georgia', 'Times New Roman', 'Verdana', 'Trebuchet MS', 'Courier New'] as const;
 export const DEFAULT_FONT = 'Inter';
-export interface DesignNode { id: string; type: NodeType; name: string; x: number; y: number; w: number; h: number; fill: string; radius: number; opacity: number; text: string; size: number; weight: number; color: string; align: Align; stroke: string; strokeWidth: number; hidden?: boolean; locked?: boolean; of?: string; overrides?: Record<string, Override>; src?: string; flip?: boolean; dash?: boolean; ends?: LineEnds; group?: string; font?: string; lineHeight?: number; letter?: number; decoration?: Decoration; case?: TextCase; textStyle?: string; rotate?: number; shadow?: Shadow; blur?: number; gradient?: Gradient; points?: PathPoint[]; closed?: boolean; link?: string; pin?: Pin; stretch?: Stretch; fills?: Paint[]; fit?: Fit; transition?: Transition; overlay?: boolean; bind?: Bind; props?: Record<string, string | boolean> }
+export interface DesignNode { id: string; type: NodeType; name: string; x: number; y: number; w: number; h: number; fill: string; radius: number; opacity: number; text: string; size: number; weight: number; color: string; align: Align; stroke: string; strokeWidth: number; hidden?: boolean; locked?: boolean; of?: string; overrides?: Record<string, Override>; src?: string; flip?: boolean; dash?: boolean; ends?: LineEnds; group?: string; font?: string; lineHeight?: number; letter?: number; decoration?: Decoration; case?: TextCase; textStyle?: string; rotate?: number; shadow?: Shadow; blur?: number; gradient?: Gradient; points?: PathPoint[]; closed?: boolean; link?: string; pin?: Pin; stretch?: Stretch; fills?: Paint[]; fit?: Fit; transition?: Transition; overlay?: boolean; bind?: Bind; props?: Record<string, string | boolean>; runs?: TextRun[]; autoSize?: AutoSize }
 export type PinX = 'left' | 'right' | 'both' | 'center' | 'scale';
 export type PinY = 'top' | 'bottom' | 'both' | 'center' | 'scale';
 /** What a layer keeps when its frame is resized: see the top of this file. */
@@ -257,6 +261,19 @@ function readType(o: Record<string, unknown>): Partial<DesignNode> {
   if (o.decoration === 'underline' || o.decoration === 'strike') out.decoration = o.decoration;
   if (o.case === 'upper' || o.case === 'lower') out.case = o.case;
   if (typeof o.textStyle === 'string' && o.textStyle) out.textStyle = o.textStyle.slice(0, 60);
+  if (o.autoSize === 'width' || o.autoSize === 'height') out.autoSize = o.autoSize;
+  const length = typeof o.text === 'string' ? o.text.length : 0;
+  const runs = (Array.isArray(o.runs) ? o.runs : []).slice(0, 500).map((r) => obj(r)).flatMap((r): TextRun[] => {
+    const from = Math.max(0, Math.floor(num(r.from, 0))), to = Math.min(length, Math.floor(num(r.to, 0)));
+    if (to <= from) return [];
+    const run: TextRun = { from, to };
+    if (typeof r.weight === 'number') run.weight = num(r.weight, 400, 100, 900);
+    if (r.italic === true) run.italic = true;
+    if (typeof r.color === 'string' && COLOR.test(r.color.trim())) run.color = r.color.trim();
+    if (r.decoration === 'underline' || r.decoration === 'strike') run.decoration = r.decoration;
+    return Object.keys(run).length > 2 ? [run] : [];
+  }).sort((a, b) => a.from - b.from).filter((r, i, all) => i === 0 || r.from >= all[i - 1]!.to);
+  if (runs.length) out.runs = runs;
   return out;
 }
 
@@ -424,7 +441,7 @@ export function writeDesign(doc: DesignDoc): string {
     if (n.bind && Object.keys(n.bind).length) out.bind = n.bind;
     if (n.radius) out.radius = n.radius;
     if (n.opacity !== 1) out.opacity = n.opacity;
-    if (n.type === 'text') Object.assign(out, { text: n.text, size: n.size, weight: n.weight, color: n.color }, n.align !== 'left' ? { align: n.align } : {}, n.font ? { font: n.font } : {}, n.lineHeight !== undefined ? { lineHeight: n.lineHeight } : {}, n.letter ? { letter: n.letter } : {}, n.decoration ? { decoration: n.decoration } : {}, n.case ? { case: n.case } : {}, n.textStyle ? { textStyle: n.textStyle } : {});
+    if (n.type === 'text') Object.assign(out, { text: n.text, size: n.size, weight: n.weight, color: n.color }, n.align !== 'left' ? { align: n.align } : {}, n.font ? { font: n.font } : {}, n.lineHeight !== undefined ? { lineHeight: n.lineHeight } : {}, n.letter ? { letter: n.letter } : {}, n.decoration ? { decoration: n.decoration } : {}, n.case ? { case: n.case } : {}, n.textStyle ? { textStyle: n.textStyle } : {}, n.runs?.length ? { runs: n.runs } : {}, n.autoSize ? { autoSize: n.autoSize } : {});
     if (n.type === 'path' || (n.type !== 'line' && n.strokeWidth > 0 && n.stroke !== 'transparent')) Object.assign(out, { stroke: n.stroke, strokeWidth: n.strokeWidth });
     if (n.hidden) out.hidden = true;
     if (n.locked) out.locked = true;

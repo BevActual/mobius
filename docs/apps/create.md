@@ -69,6 +69,9 @@ Frames on a canvas, as in Sketch and Figma.
   cards: group a card with other layers (Ctrl+G) and give that group auto layout too. A layer or card in an auto
   layout can **Fill width** or **Fill height** (Resizing in its inspector): it takes the room the layout has left for
   it, so a row's label grows while its icon keeps its size.
+- **Rich text**: pick words in a text layer's Text box and press **B**, **I** or **U** (or Ctrl+B, Ctrl+I, Ctrl+U), or
+  give them a colour of their own under **Picked words**. **Auto width** makes the box as wide as its words, **Auto
+  height** keeps its width and grows down with its lines, and **Fixed** keeps the size you give it.
 - **Text**: a text layer's inspector sets its **Font** (Inter and JetBrains Mono come with Mobius; Arial, Georgia and
   the other common ones are on nearly every computer), size, weight, **Line height** (in %), **Letter** spacing,
   underline or strikethrough, and case. **+** beside **Style** makes a **text style** from it; other text can use the

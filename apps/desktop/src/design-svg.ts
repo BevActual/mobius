@@ -1,3 +1,4 @@
+import { linePieces, pieces, placeLines } from './design-text';
 import { inMode, isMask, masksOf, componentOf, DEFAULT_FONT, fontStack, gradientLine, lineEnds, resolveColor, typeOf, withOverride, type DesignDoc, type DesignFrame, type DesignGroup, type DesignNode, type Gradient } from './design-format';
 import { boundsOf, outlined, placedSegs, segsD, shapeSegs, type BoolOp } from './design-path';
 import { wrapText } from './design-export';
@@ -90,7 +91,10 @@ export function frameSvg(doc: DesignDoc, frame: DesignFrame, pictures: Readonly<
     const anchor = n.align === 'center' ? ' text-anchor="middle"' : n.align === 'right' ? ' text-anchor="end"' : '';
     const deco = n.decoration ? ` text-decoration="${n.decoration === 'strike' ? 'line-through' : 'underline'}"` : '';
     const spacing = t.letter ? ` letter-spacing="${t.letter}"` : '';
-    return `<text font-family="${esc(family)}" font-size="${t.size}" font-weight="${t.weight}" ${paint(n.color, 'fill')}${anchor}${deco}${spacing} dominant-baseline="central">${lines.map((line, i) => `<tspan x="${r2(x)}" y="${r2(n.y + lh * i + lh / 2)}">${esc(line)}</tspan>`).join('')}</text>`;
+    // Parts set apart are spans of their own look inside each line.
+    const all = n.runs?.length ? pieces(shown, n.runs) : null;
+    const inner = (line: { text: string; from: number }) => (all ? linePieces(all, line).map((p) => (p.weight || p.italic || p.color || p.decoration ? `<tspan${p.weight ? ` font-weight="${p.weight}"` : ''}${p.italic ? ' font-style="italic"' : ''}${p.color ? ` ${paint(p.color, 'fill')}` : ''}${p.decoration ? ` text-decoration="${p.decoration === 'strike' ? 'line-through' : 'underline'}"` : ''}>${esc(p.text)}</tspan>` : esc(p.text))).join('') : esc(line.text));
+    return `<text font-family="${esc(family)}" font-size="${t.size}" font-weight="${t.weight}" ${paint(n.color, 'fill')}${anchor}${deco}${spacing} dominant-baseline="central">${placeLines(shown, lines).map((line, i) => `<tspan x="${r2(x)}" y="${r2(n.y + lh * i + lh / 2)}">${inner(line)}</tspan>`).join('')}</text>`;
   };
 
   const line = (n: DesignNode): string => {

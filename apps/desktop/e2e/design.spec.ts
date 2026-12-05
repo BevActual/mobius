@@ -850,6 +850,30 @@ test('a frame opens as a React component in Code, in a project made for it', asy
   await expect(code.getByText('Home.tsx').first()).toBeVisible();
 });
 
+test('words picked in a text layer are bolded and made italic on their own; Auto width fits the box to them', async () => {
+  await start();
+  const tree = shell().getByRole('tree', { name: 'Frames and layers' });
+  await tree.getByRole('button', { name: 'Title', exact: true }).click();
+  const text = inspector().getByRole('textbox', { name: 'Text', exact: true });
+  await text.focus();
+  await text.evaluate((el: HTMLTextAreaElement) => { el.setSelectionRange(0, 6); el.dispatchEvent(new Event('select', { bubbles: true })); });
+  await shell().keyboard.press('Control+b');
+  await expect.poll(() => (saved().frames[0]!.children[0] as { runs?: unknown }).runs).toEqual([{ from: 0, to: 6, weight: 700 }]);
+  await expect(canvas().getByLabel('Text Title').locator('span').first()).toHaveCSS('font-weight', '700');
+  await inspector().getByRole('button', { name: 'Italic' }).click();
+  await expect.poll(() => (saved().frames[0]!.children[0] as { runs?: unknown }).runs).toEqual([{ from: 0, to: 6, weight: 700, italic: true }]);
+  // Typing after it leaves the bold word as it is.
+  await text.press('End');
+  await text.pressSequentially(' soon');
+  await expect.poll(() => (saved().frames[0]!.children[0] as { text?: string; runs?: unknown })).toMatchObject({ text: 'Lisbon offsite soon', runs: [{ from: 0, to: 6, weight: 700, italic: true }] });
+  // Auto width: the box takes the width of its words.
+  await inspector().getByRole('radio', { name: 'Auto width' }).click();
+  await expect.poll(() => (saved().frames[0]!.children[0] as { autoSize?: string; w: number })).toMatchObject({ autoSize: 'width' });
+  const w = (saved().frames[0]!.children[0] as { w: number }).w;
+  expect(w).toBeGreaterThan(150);
+  expect(w).toBeLessThan(345);
+});
+
 test('with no designs at all, the empty page starts one itself: New design is right there', async () => {
   fs.rmSync(path.join(userData, 'workspace', 'designs'), { recursive: true, force: true });
   model = await startModel([]);

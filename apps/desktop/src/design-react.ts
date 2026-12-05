@@ -1,5 +1,6 @@
 import { componentOf, fontStack, inMode, isMask, lineEnds, masksOf, typeOf, withOverride, type DesignDoc, type DesignFrame, type DesignGroup, type DesignNode, type Gradient } from './design-format';
 import { placedSegs, segsD, shapeSegs } from './design-path';
+import { pieces } from './design-text';
 
 /**
  * A frame as a React component (Figma's Dev Mode code, made here): one `.tsx` file with no dependencies beyond React.
@@ -114,7 +115,13 @@ export function frameReact(source: DesignDoc, frame: DesignFrame): { name: strin
         ...effects(n), ...clip(f, n),
       };
       delete s.height;
-      return `${pad}<p style=${styleJsx(s)}>{${JSON.stringify(n.text)}}</p>`;
+      const words = n.runs?.length
+        ? pieces(n.text, n.runs).map((p) => {
+            const look: Style = { ...(p.weight ? { fontWeight: p.weight } : {}), ...(p.italic ? { fontStyle: 'italic' } : {}), ...(p.color ? { color: colour(p.color) } : {}), ...(p.decoration ? { textDecoration: p.decoration === 'strike' ? 'line-through' : 'underline' } : {}) };
+            return Object.keys(look).length ? `<span style=${styleJsx(look)}>{${JSON.stringify(p.text)}}</span>` : `{${JSON.stringify(p.text)}}`;
+          }).join('')
+        : `{${JSON.stringify(n.text)}}`;
+      return `${pad}<p style=${styleJsx(s)}>${words}</p>`;
     }
     if (n.type === 'line') {
       if (n.strokeWidth <= 0 || n.stroke === 'transparent') return '';
