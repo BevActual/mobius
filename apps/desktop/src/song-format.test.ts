@@ -403,6 +403,13 @@ describe('clips in Arrange', () => {
     // A clip whose notes are all taken out goes.
     expect(putNotes(clips, [], 4)).toEqual([]);
   });
+  it('a chord held past a clip\'s end as it was recorded grows the clip to the bar it ends in, short of the next clip', () => {
+    const held = (pitch: number) => ({ pitch, start: 3, length: 3, velocity: 0.8 });
+    const out = putNotes([{ id: 'c1', start: 0, length: 4, notes: [] }], [held(60), held(64)], 8);
+    expect(out[0]).toMatchObject({ start: 0, length: 8 });
+    const near = putNotes([{ id: 'c1', start: 0, length: 4, notes: [] }, { id: 'c2', start: 6, length: 2, notes: [n(60, 0)] }], [held(60), n(60, 6)], 8);
+    expect(near.map((c) => [c.id, c.start, c.length])).toEqual([['c1', 0, 6], ['c2', 6, 2]]);
+  });
 });
 
 describe('clip loops and start markers (as Live, and as the engine plays them)', () => {
