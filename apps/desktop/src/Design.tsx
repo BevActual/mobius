@@ -7,7 +7,7 @@ import { Checkbox, PanelLayout, ToolbarControls, type PanelSpec } from './ui';
 import { EmptyState } from './EmptyState';
 import { KEPT_EVENT, keepTurn, keptTurns, turnId } from './ReviewStrip';
 import { readBefore } from './readBefore';
-import { addVariant, pickVariant, pinned, swapVariant, variantProps, variantsOf, type Pin, type PinX, type PinY, addPage, deletePage, moveToPage, pageOf, pagesOf, changedIds, componentOf, contrast, copyOf, detach, fontStack, gradientCss, gradientLine, type Gradient, type Shadow, FONTS, freshId, setType, typeOf, type TextStyle, groupLayers, layoutFrame, orderByPlace, ungroup, withGroup, lineEnds, lineFrom, makeComponent, moveLayer, nextFramePlace, withOverride, parseDesign, resolveColor, writeDesign, type Align, type DesignDoc, type DesignFrame, type DesignNode, type Layout, type LineEnds, type NodeType } from './design-format';
+import { addVariant, pickVariant, pinned, swapVariant, variantProps, variantsOf, type Pin, type PinX, type PinY, addPage, deletePage, moveToPage, pageOf, pagesOf, changedIds, componentOf, contrast, copyOf, detach, fontStack, gradientCss, gradientLine, type Gradient, type Shadow, FONTS, freshId, setType, typeOf, type TextStyle, groupLayers, groupChain, layoutFrame, membersOf, orderByPlace, placedBy, stackLayers, tidyGroups, ungroup, withGroup, type DesignGroup, type Stretch, lineEnds, lineFrom, makeComponent, moveLayer, nextFramePlace, withOverride, parseDesign, resolveColor, writeDesign, type Align, type DesignDoc, type DesignFrame, type DesignNode, type Layout, type LineEnds, type NodeType } from './design-format';
 import type { NotesState } from './useNotes';
 import { onCommand } from './commands';
 import { useUndo } from './useUndo';
@@ -153,6 +153,8 @@ const ICON = {
   component: 'M10 2.5 13.5 6 10 9.5 6.5 6zM10 10.5l3.5 3.5-3.5 3.5-3.5-3.5zM2.5 10 6 6.5 9.5 10 6 13.5zM10.5 10 14 6.5l3.5 3.5-3.5 3.5z',
   instance: 'M10 3l7 7-7 7-7-7z',
   group: 'M3.5 5.5h13v9h-13zM3.5 5.5l2-2h4l2 2',
+  stackColumn: 'M4 3.5h12v5H4zM4 11.5h12v5H4z',
+  stackRow: 'M3.5 4h5v12h-5zM11.5 4h5v12h-5z',
   fit: 'M3 7V3h4M13 3h4v4M17 13v4h-4M7 17H3v-4',
   front: 'M6 3h8v6H6zM4 12h12M4 15h12', forward: 'M10 15V5M6 9l4-4 4 4', backward: 'M10 5v10M6 11l4 4 4-4', back: 'M4 5h12M4 8h12M6 11h8v6H6z',
 } as const;
@@ -260,7 +262,7 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
     // Auto layout frames place their layers again after any change.
     for (const f of next.frames) {
       // A group with no layers left is gone.
-      if (f.groups) { f.groups = f.groups.filter((g) => f.children.some((c) => c.group === g.id)); if (f.groups.length === 0) delete f.groups; }
+      tidyGroups(f);
       layoutFrame(f);
     }
     const text = writeDesign(next);
@@ -363,8 +365,8 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
       if (drag.kind === 'move' && drag.moved && (drag.dx || drag.dy)) {
         change((d) => {
           for (const id of drag.ids) { const a = findNode(d, id); const t = a?.node ?? a?.frame; if (t) { t.x += drag.dx; t.y += drag.dy; } }
-          // In an auto layout frame a drag changes the order: the layer lands between the two it was dropped between.
-          for (const f of d.frames) if (f.layout && f.children.some((c) => drag.ids.includes(c.id))) orderByPlace(f);
+          // In an auto layout (a frame's or a group's) a drag changes the order: the layer lands between the two it was dropped between.
+          for (const f of d.frames) if (f.children.some((c) => drag.ids.includes(c.id))) orderByPlace(f, drag.ids);
         });
       } else if (drag.kind === 'resize' && (drag.dx || drag.dy)) {
         change((d) => { const a = findNode(d, drag.id); const t = a?.node ?? a?.frame; if (t) Object.assign(t, turnedResize(t, drag.handle, drag.dx, drag.dy, drag.keep)); });
@@ -589,17 +591,38 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
   /** The group the picked layers make up, when they are exactly one group's layers. */
   const pickedGroup = (d: DesignDoc): string | null => {
     const nodes = pickedNodes(d);
-    const g = nodes[0]?.node.group;
-    if (!g || nodes.some((a) => a.node.group !== g)) return null;
-    return nodes[0]!.frame.children.filter((c) => c.group === g).length === nodes.length ? g : null;
+    const f = nodes[0]?.frame;
+    if (!f || nodes.some((a) => a.frame !== f)) return null;
+    const ids = new Set(nodes.map((a) => a.node.id));
+    // The outermost group made of exactly these layers.
+    return groupChain(f, nodes[0]!.node.group).reverse().find((g) => { const m = membersOf(f, g); return m.length === ids.size && m.every((c) => ids.has(c.id)); }) ?? null;
   };
   /** Ctrl+Shift+G: the picked group's layers stay picked, no longer grouped. */
   const ungroupPicked = () => {
     const g = doc && pickedGroup(doc);
     if (g) change((d) => { ungroup(d, g); });
   };
-  /** Shift+A on a frame: auto layout on (a column, as Figma starts a stack) or off. */
+  /**
+   * Shift+A: auto layout on (a column, as Figma starts a stack) or off, on the picked frame or the picked group; on
+   * picked layers that are not one group, they become one with auto layout, in a box that hugs them.
+   */
   const toggleLayout = () => {
+    if (doc && pickedNodes(doc).length > 0) {
+      const g = pickedGroup(doc);
+      const f = pickedNodes(doc)[0]!.frame;
+      const had = g ? f.groups?.find((x) => x.id === g) : undefined;
+      if (had?.layout) { change((d) => { const x = d.frames.find((y) => y.id === f.id)?.groups?.find((y) => y.id === g); if (x) delete x.layout; }); return; }
+      if (had?.op) return;
+      // The box drawn behind them is picked with them.
+      let ids: string[] = [];
+      change((d) => {
+        const made = stackLayers(d, pickedNodes(d).map((a) => a.node.id));
+        const x = made ? d.frames.find((y) => y.groups?.some((z) => z.id === made)) : undefined;
+        if (x && made) ids = membersOf(x, made).map((c) => c.id);
+      });
+      if (ids.length) setSelected(ids);
+      return;
+    }
     const f = doc && one ? doc.frames.find((x) => x.id === one) : null;
     if (!f) return;
     change((d) => { const x = d.frames.find((y) => y.id === f.id)!; if (x.layout) delete x.layout; else x.layout = { dir: 'column', gap: 16, pad: 24, align: 'start' }; });
@@ -904,6 +927,7 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
       { action: 'duplicate', keys: 'Ctrl+D', run: duplicate },
       rename,
       pickedGroup(doc) ? { label: 'Ungroup', keys: 'Ctrl+Shift+G', separated: true, run: ungroupPicked } : { label: 'Group selection', keys: 'Ctrl+G', separated: true, run: groupPicked },
+      { label: (() => { const g = pickedGroup(doc); return g && picked[0]!.frame.groups?.find((x) => x.id === g)?.layout; })() ? 'Remove auto layout' : 'Add auto layout', keys: 'Shift+A', run: toggleLayout },
       { label: 'Bring to front', keys: 'Ctrl+Alt+]', separated: true, run: () => arrange('front') },
       { label: 'Send to back', keys: 'Ctrl+Alt+[', run: () => arrange('back') },
       one && at?.node?.type === 'instance'
@@ -1013,6 +1037,18 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
               {picked.length > 0 && (pickedGroup(doc)
                 ? <button type="button" className="btn" title="Ungroup (Ctrl+Shift+G)" onClick={ungroupPicked}>Ungroup</button>
                 : <button type="button" className="btn" title="Group selection (Ctrl+G)" onClick={groupPicked}>Group</button>)}
+              {picked.length > 0 && (() => {
+                const f = picked[0]!.frame, gid = pickedGroup(doc), g = gid ? f.groups?.find((x) => x.id === gid) : undefined;
+                if (g?.op || picked.some((a) => a.frame !== f)) return null;
+                const setGroup = (fn: (x: DesignGroup) => void) => change((d) => { const x = d.frames.find((y) => y.id === f.id)?.groups?.find((y) => y.id === gid); if (x) fn(x); });
+                return (
+                  <>
+                    <LayoutSection layout={g?.layout} hint="Lays these layers out in a box of their own, inside the frame."
+                      onChange={(l) => { if (!l) setGroup((x) => { delete x.layout; }); else if (g?.box) setGroup((x) => { x.layout = l; }); else toggleLayout(); }} />
+                    {g && placedBy(f, { group: g.id }) && <StretchSection stretch={g.stretch} onChange={(st) => setGroup((x) => { if (st) x.stretch = st; else delete x.stretch; })} />}
+                  </>
+                );
+              })()}
               {picked.length > 1 && picked.every((a) => outlined(a.node.type) && a.frame.id === picked[0]!.frame.id) && (() => {
                 const g = pickedGroup(doc);
                 const now = g ? picked[0]!.frame.groups?.find((x) => x.id === g)?.op : undefined;
@@ -1114,7 +1150,8 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
               <EffectsSection item={at.node} doc={doc} onShadow={(sh) => setNode((n) => { if (sh) n.shadow = sh; else delete n.shadow; })} onBlur={(b) => setNode((n) => { if (b > 0) n.blur = b; else delete n.blur; })} />
               {at.node.type !== 'text' && at.node.type !== 'instance' && <BorderSection item={at.node} doc={doc} onChange={(stroke, width) => setNode((n) => { n.stroke = stroke; n.strokeWidth = width; })}
                 line={at.node.type === 'line' ? { ends: at.node.ends ?? 'none', dash: at.node.dash === true, onEnds: (ends) => setNode((n) => { if (ends === 'none') delete n.ends; else n.ends = ends; }), onDash: (dash) => setNode((n) => { if (dash) n.dash = true; else delete n.dash; }) } : undefined} />}
-              {!at.frame.layout && (
+              {placedBy(at.frame, { node: at.node }) && <StretchSection stretch={at.node.stretch} onChange={(st) => setNode((n) => { if (st) n.stretch = st; else delete n.stretch; })} />}
+              {!at.frame.layout && !placedBy(at.frame, { node: at.node }) && (
                 <Section title="Constraints">
                   <div className="design-row">
                     <label className="design-text"><span>Horizontal</span>
@@ -1155,15 +1192,20 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
     </div>
   ) }];
 
-  /** A frame's layer list, front-most first: layers alone, and each group with its layers under it. */
-  const layerRows = (f: DesignFrame) => {
-    const rows: ({ kind: 'layer'; node: DesignNode } | { kind: 'group'; group: { id: string; name: string; op?: BoolOp }; nodes: DesignNode[] })[] = [];
+  /** A frame's layer list (or a group's), front-most first: layers alone, and each group with its layers and groups under it. */
+  type LayerRowT = { kind: 'layer'; node: DesignNode } | { kind: 'group'; group: DesignGroup; nodes: DesignNode[]; rows: LayerRowT[] };
+  const layerRows = (f: DesignFrame, gid?: string): LayerRowT[] => {
+    const rows: LayerRowT[] = [];
     const seen = new Set<string>();
     for (const n of [...f.children].reverse()) {
-      if (!n.group) { rows.push({ kind: 'layer', node: n }); continue; }
-      if (seen.has(n.group)) continue;
-      seen.add(n.group);
-      rows.push({ kind: 'group', group: f.groups?.find((g) => g.id === n.group) ?? { id: n.group, name: 'Group' }, nodes: [...f.children].reverse().filter((c) => c.group === n.group) });
+      const chain = groupChain(f, n.group);
+      const at = gid ? chain.indexOf(gid) : chain.length;
+      if (at < 0) continue;
+      if (at === 0) { rows.push({ kind: 'layer', node: n }); continue; }
+      const top = chain[at - 1]!;
+      if (seen.has(top)) continue;
+      seen.add(top);
+      rows.push({ kind: 'group', group: f.groups?.find((g) => g.id === top) ?? { id: top, name: 'Group' }, nodes: membersOf(f, top).reverse(), rows: layerRows(f, top) });
     }
     return rows;
   };
@@ -1181,6 +1223,16 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
                       <button type="button" className="design-layer-flag" data-on={n.hidden || undefined} aria-label={`${n.hidden ? 'Show' : 'Hide'} ${n.name}`} title={n.hidden ? 'Show (Ctrl+Shift+H)' : 'Hide (Ctrl+Shift+H)'} onClick={() => toggle('hidden', [n.id])}><Icon d={n.hidden ? ICON.hidden : ICON.shown} /></button>
                     </div>
                   )}
+                </li>
+  );
+  const rowOf = (f: DesignFrame, row: LayerRowT): ReactNode => row.kind === 'layer' ? layerRow(row.node) : (
+                <li key={row.group.id} role="treeitem" aria-selected={row.nodes.every((n) => isPicked(n.id))} aria-expanded>
+                  {renaming === row.group.id ? <RenameField name={row.group.name} onDone={(name) => { setRenaming(null); if (name && name !== row.group.name) change((d) => { const g = d.frames.find((x) => x.id === f.id)?.groups?.find((x) => x.id === row.group.id); if (g) g.name = name.slice(0, 80); }); }} /> : (
+                    <button type="button" className="design-layer" data-group aria-current={row.nodes.every((n) => isPicked(n.id)) || undefined} onClick={(e) => { const ids = row.nodes.map((n) => n.id); setSelected(e.shiftKey ? [...new Set([...selected, ...ids])] : ids); }} onDoubleClick={() => setRenaming(row.group.id)} onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); setSelected(row.nodes.map((n) => n.id)); setMenu({ x: e.clientX, y: e.clientY }); }}>
+                      <span className="design-layer-kind" aria-hidden="true"><Icon d={ICON[row.group.op ?? (row.group.layout ? (row.group.layout.dir === 'row' ? 'stackRow' : 'stackColumn') : 'group')]} /></span><span className="design-layer-name">{row.group.name}</span>
+                    </button>
+                  )}
+                  <ul role="group" className="design-layer-members">{row.rows.map((r) => rowOf(f, r))}</ul>
                 </li>
   );
   // Layers (left, under the list of designs): the frames and their layers as a tree, as Figma and Sketch keep them.
@@ -1204,16 +1256,7 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
               </button>
             )}
             <ul role="group">
-              {layerRows(f).map((row) => row.kind === 'layer' ? layerRow(row.node) : (
-                <li key={row.group.id} role="treeitem" aria-selected={row.nodes.every((n) => isPicked(n.id))} aria-expanded>
-                  {renaming === row.group.id ? <RenameField name={row.group.name} onDone={(name) => { setRenaming(null); if (name && name !== row.group.name) change((d) => { const g = d.frames.find((x) => x.id === f.id)?.groups?.find((x) => x.id === row.group.id); if (g) g.name = name.slice(0, 80); }); }} /> : (
-                    <button type="button" className="design-layer" data-group aria-current={row.nodes.every((n) => isPicked(n.id)) || undefined} onClick={(e) => { const ids = row.nodes.map((n) => n.id); setSelected(e.shiftKey ? [...new Set([...selected, ...ids])] : ids); }} onDoubleClick={() => setRenaming(row.group.id)} onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); setSelected(row.nodes.map((n) => n.id)); setMenu({ x: e.clientX, y: e.clientY }); }}>
-                      <span className="design-layer-kind" aria-hidden="true"><Icon d={ICON[row.group.op ?? 'group']} /></span><span className="design-layer-name">{row.group.name}</span>
-                    </button>
-                  )}
-                  <ul role="group" className="design-layer-members">{row.nodes.map((n) => layerRow(n))}</ul>
-                </li>
-              ))}
+              {layerRows(f).map((row) => rowOf(f, row))}
             </ul>
           </li>
         ))}
@@ -1684,12 +1727,24 @@ function EffectsSection({ item, doc, onShadow, onBlur }: { item: { shadow?: Shad
   );
 }
 
+/** How a layer or group in an auto layout takes its size: its own, or all the room the layout has for it, across or along. */
+function StretchSection({ stretch, onChange }: { stretch: Stretch | undefined; onChange: (s: Stretch | undefined) => void }) {
+  const w = stretch === 'w' || stretch === 'both', h = stretch === 'h' || stretch === 'both';
+  const set = (nw: boolean, nh: boolean) => onChange(nw && nh ? 'both' : nw ? 'w' : nh ? 'h' : undefined);
+  return (
+    <Section title="Resizing">
+      <Checkbox label="Fill width" checked={w} onChange={(on) => set(on, h)} />
+      <Checkbox label="Fill height" checked={h} onChange={(on) => set(w, on)} />
+    </Section>
+  );
+}
+
 /** A frame's auto layout (Figma's): which way its layers run, the gap between them, the padding, how they line up across, and whether the frame hugs them. */
-function LayoutSection({ layout, onChange }: { layout: Layout | undefined; onChange: (l: Layout | null) => void }) {
+function LayoutSection({ layout, hint, onChange }: { layout: Layout | undefined; hint?: string; onChange: (l: Layout | null) => void }) {
   if (!layout) {
     return (
       <Section title="Auto layout">
-        <p className="design-hint">Place this frame's layers one after another, so they move up when one grows.</p>
+        <p className="design-hint">{hint ?? "Place this frame's layers one after another, so they move up when one grows."}</p>
         <button type="button" className="btn" title="Add auto layout (Shift+A)" onClick={() => onChange({ dir: 'column', gap: 16, pad: 24, align: 'start' })}>Add auto layout</button>
       </Section>
     );

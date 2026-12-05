@@ -60,6 +60,11 @@
  * Auto layout (Figma's): a frame with `"layout": { "dir": "row" | "column", "gap": 8, "pad": 16, "align": "start" |
  * "center" | "end", "hug": true }` places its shown layers one after another in their order, `gap` apart, `pad` in from
  * its edges, lined up across by `align`; a group counts as one. With `hug` the frame fits around them.
+ *
+ * Nested auto layout: a group can be inside another, `{ "id": "g2", "parent": "g1" }`, and have a `"layout"` of its own
+ * with a `"box": "<layer id>"`, one of its layers drawn behind the rest (a card's background): they are placed `pad`
+ * inside it, and it hugs them (with `hug`) or keeps its size. A layer or group in an auto layout can have `"stretch":
+ * "w" | "h" | "both"` to fill the room the layout gives it on that side.
  */
 export type NodeType = 'rect' | 'ellipse' | 'text' | 'instance' | 'image' | 'line' | 'path';
 /** Where a line has arrowheads. */
@@ -77,14 +82,22 @@ export interface Type { font: string; size: number; weight: number; lineHeight: 
 /** Fonts every Mobius has (Inter and JetBrains Mono come with it) or nearly every computer does; any other name works where it is installed. */
 export const FONTS = ['Inter', 'JetBrains Mono', 'System UI', 'Arial', 'Helvetica', 'Georgia', 'Times New Roman', 'Verdana', 'Trebuchet MS', 'Courier New'] as const;
 export const DEFAULT_FONT = 'Inter';
-export interface DesignNode { id: string; type: NodeType; name: string; x: number; y: number; w: number; h: number; fill: string; radius: number; opacity: number; text: string; size: number; weight: number; color: string; align: Align; stroke: string; strokeWidth: number; hidden?: boolean; locked?: boolean; of?: string; overrides?: Record<string, Override>; src?: string; flip?: boolean; dash?: boolean; ends?: LineEnds; group?: string; font?: string; lineHeight?: number; letter?: number; decoration?: Decoration; case?: TextCase; textStyle?: string; rotate?: number; shadow?: Shadow; blur?: number; gradient?: Gradient; points?: PathPoint[]; closed?: boolean; link?: string; pin?: Pin }
+export interface DesignNode { id: string; type: NodeType; name: string; x: number; y: number; w: number; h: number; fill: string; radius: number; opacity: number; text: string; size: number; weight: number; color: string; align: Align; stroke: string; strokeWidth: number; hidden?: boolean; locked?: boolean; of?: string; overrides?: Record<string, Override>; src?: string; flip?: boolean; dash?: boolean; ends?: LineEnds; group?: string; font?: string; lineHeight?: number; letter?: number; decoration?: Decoration; case?: TextCase; textStyle?: string; rotate?: number; shadow?: Shadow; blur?: number; gradient?: Gradient; points?: PathPoint[]; closed?: boolean; link?: string; pin?: Pin; stretch?: Stretch }
 export type PinX = 'left' | 'right' | 'both' | 'center' | 'scale';
 export type PinY = 'top' | 'bottom' | 'both' | 'center' | 'scale';
 /** What a layer keeps when its frame is resized: see the top of this file. */
 export interface Pin { x?: PinX; y?: PinY }
 /** A component that is one version of a set: the set's name and its own values for the set's properties. */
 export interface Variant { set: string; props: Record<string, string> }
-export interface DesignGroup { id: string; name: string; op?: BoolOp }
+/** Which way a layer (or a group) fills the room its auto layout gives it: its width, its height, or both. */
+export type Stretch = 'w' | 'h' | 'both';
+const STRETCH: readonly Stretch[] = ['w', 'h', 'both'];
+/**
+ * A group of a frame's layers. `parent` puts it inside another group; `layout` places its own layers and groups as
+ * an auto layout does, inside `box`, one of its layers drawn behind them (a card's background), which hugs them unless
+ * the layout says otherwise.
+ */
+export interface DesignGroup { id: string; name: string; op?: BoolOp; parent?: string; layout?: Layout; box?: string; stretch?: Stretch }
 /** A drop shadow: offset, blur and spread in px, and its colour (most often see-through). */
 export interface Shadow { x: number; y: number; blur: number; spread: number; color: string }
 /** A straight gradient across a fill, at `angle` degrees (CSS's: 90 runs left to right), between two colours. */
@@ -128,6 +141,7 @@ function readNode(v: unknown, i: number, taken: Set<string>): DesignNode {
     ...(typeof o.group === 'string' && o.group ? { group: o.group.slice(0, 40) } : {}),
     ...(typeof o.link === 'string' && o.link ? { link: o.link.slice(0, 40) } : {}),
     ...readPin(o.pin),
+    ...(STRETCH.includes(o.stretch as Stretch) ? { stretch: o.stretch as Stretch } : {}),
     ...(type === 'text' ? readType(o) : {}),
     ...readEffects(o, type !== 'line' && type !== 'text' && type !== 'instance' && type !== 'image'),
     ...(typeof o.rotate === 'number' && Number.isFinite(o.rotate) && o.rotate % 360 !== 0 ? { rotate: num(((o.rotate % 360) + 540) % 360 - 180, 0, -180, 180) } : {}),
@@ -218,12 +232,44 @@ function readLayout(v: unknown): Layout | undefined {
   return { dir: o.dir, gap: num(o.gap, 0, -10_000, 10_000), pad: num(o.pad, 0, 0, 10_000), align: o.align === 'center' || o.align === 'end' ? o.align : 'start', ...(o.hug === true ? { hug: true } : {}) };
 }
 
-/** A frame's groups as it uses them: one named for each group its layers name, and none it does not use. */
+/**
+ * A frame's groups as it uses them: one for each group its layers name (named, or given a name), those that hold other
+ * groups, and none that holds nothing. A group inside one that is not there (or inside itself) is not inside any.
+ */
 function readGroups(v: unknown, children: DesignNode[]): DesignGroup[] {
-  const named = new Map((Array.isArray(v) ? v : []).map((g) => obj(g)).filter((g) => typeof g.id === 'string' && g.id).map((g) => [str(g.id, '', 40), str(g.name, '', 80)] as const));
+  const raw = (Array.isArray(v) ? v : []).slice(0, 1000).map((g) => obj(g)).filter((g) => typeof g.id === 'string' && g.id);
+  const byId = new Map(raw.map((g) => [str(g.id, '', 40), g] as const));
   const used = [...new Set(children.map((c) => c.group).filter((g): g is string => !!g))];
-  const ops = new Map((Array.isArray(v) ? v : []).map((g) => obj(g)).filter((g) => typeof g.id === 'string' && BOOL_OPS.includes(g.op as BoolOp)).map((g) => [g.id as string, g.op as BoolOp] as const));
-  return used.map((id, i) => ({ id, name: named.get(id) || `Group ${i + 1}`, ...(ops.has(id) ? { op: ops.get(id)! } : {}) }));
+  // The groups the layers name, then the groups that hold them, outward.
+  const ids: string[] = [];
+  for (const first of used) {
+    for (let at: string | undefined = first, hops = 0; at && !ids.includes(at) && hops < 50; hops++) {
+      ids.push(at);
+      const p: unknown = byId.get(at)?.parent;
+      at = typeof p === 'string' && byId.has(p.slice(0, 40)) ? p.slice(0, 40) : undefined;
+    }
+  }
+  const groups = ids.map((id, i): DesignGroup => {
+    const g = byId.get(id) ?? {};
+    const layout = readLayout(g.layout);
+    const box = typeof g.box === 'string' && children.some((c) => c.id === g.box && c.group === id) ? g.box : undefined;
+    return {
+      id, name: str(g.name, '', 80) || `Group ${i + 1}`,
+      ...(BOOL_OPS.includes(g.op as BoolOp) ? { op: g.op as BoolOp } : {}),
+      ...(typeof g.parent === 'string' && ids.includes(g.parent.slice(0, 40)) ? { parent: g.parent.slice(0, 40) } : {}),
+      ...(layout ? { layout } : {}), ...(box ? { box } : {}),
+      ...(STRETCH.includes(g.stretch as Stretch) ? { stretch: g.stretch as Stretch } : {}),
+    };
+  });
+  // A loop of groups inside each other is broken where it closes.
+  for (const g of groups) {
+    const seen = new Set<string>([g.id]);
+    for (let p = g.parent; p; p = groups.find((x) => x.id === p)?.parent) {
+      if (seen.has(p)) { delete g.parent; break; }
+      seen.add(p);
+    }
+  }
+  return groups;
 }
 
 const NAMES: Record<NodeType, string> = { path: 'Path', text: 'Text', ellipse: 'Ellipse', instance: 'Copy', rect: 'Rectangle', image: 'Image', line: 'Line' };
@@ -268,7 +314,8 @@ export function parseDesign(text: string): { doc: DesignDoc } | { error: string 
     const groups = readGroups(fo.groups, f.children);
     if (groups.length) f.groups = groups;
     const layout = readLayout(fo.layout);
-    if (layout) { f.layout = layout; layoutFrame(f); }
+    if (layout) f.layout = layout;
+    layoutFrame(f);
   }
   const seen = new Set<string>();
   const pages = (Array.isArray(o.pages) ? o.pages : []).slice(0, 100).map((p) => obj(p)).filter((p) => typeof p.id === 'string' && p.id && !seen.has(p.id) && seen.add(p.id)).map((p, i) => ({ id: str(p.id, '', 40), name: str(p.name, '', 80) || `Page ${i + 1}` }));
@@ -295,6 +342,7 @@ export function writeDesign(doc: DesignDoc): string {
     if (n.group) out.group = n.group;
     if (n.link) out.link = n.link;
     if (n.pin) out.pin = n.pin;
+    if (n.stretch) out.stretch = n.stretch;
     if (n.rotate) out.rotate = n.rotate;
     if (n.shadow) out.shadow = n.shadow;
     if (n.blur) out.blur = n.blur;
@@ -477,20 +525,60 @@ export function coverCrop(natural: { w: number; h: number }, box: { w: number; h
   return { sx: (natural.w - sw) / 2, sy: (natural.h - sh) / 2, sw, sh };
 }
 
-/** A frame's layers as auto layout places them: each layer alone, or a group's layers together, in their order. */
-export function layoutItems(f: DesignFrame): DesignNode[][] {
-  const items: DesignNode[][] = [];
-  const byGroup = new Map<string, DesignNode[]>();
+/** A group and the groups it sits inside, innermost first. */
+export function groupChain(f: Pick<DesignFrame, 'groups'>, id: string | undefined): string[] {
+  const out: string[] = [];
+  for (let at = id; at && !out.includes(at) && out.length < 50; at = f.groups?.find((g) => g.id === at)?.parent) out.push(at);
+  return out;
+}
+
+/** A group's layers, with those of the groups inside it, in layer order. */
+export function membersOf(f: DesignFrame, id: string): DesignNode[] {
+  return f.children.filter((c) => groupChain(f, c.group).includes(id));
+}
+
+/** Groups with nothing in them gone, and what pointed at them let go. */
+export function tidyGroups(f: DesignFrame): void {
+  if (!f.groups) return;
+  f.groups = f.groups.filter((g) => membersOf(f, g.id).length > 0);
+  for (const g of f.groups) {
+    if (g.parent && !f.groups.some((x) => x.id === g.parent)) delete g.parent;
+    if (g.box && !f.children.some((c) => c.id === g.box && c.group === g.id)) delete g.box;
+  }
+  if (f.groups.length === 0) delete f.groups;
+}
+
+/** One thing an auto layout places: a layer alone, or a group (with the groups inside it) as one. */
+interface Item { nodes: DesignNode[]; stretch?: Stretch; group?: DesignGroup }
+
+/**
+ * What an auto layout places, in layer order: the frame's (with no group given) or the group's own shown layers one by
+ * one, and each group just inside it as one. A group's box is drawn behind the rest, not placed among them.
+ */
+function itemsIn(f: DesignFrame, gid?: string): Item[] {
+  const box = gid ? f.groups?.find((g) => g.id === gid)?.box : undefined;
+  const items: Item[] = [];
+  const byGroup = new Map<string, Item>();
   for (const c of f.children) {
-    if (c.hidden) continue;
-    if (!c.group) { items.push([c]); continue; }
-    const had = byGroup.get(c.group);
-    if (had) { had.push(c); continue; }
-    const fresh = [c];
-    byGroup.set(c.group, fresh);
+    if (c.hidden || c.id === box) continue;
+    const chain = groupChain(f, c.group);
+    const at = gid ? chain.indexOf(gid) : chain.length;
+    if (at < 0) continue;
+    if (at === 0) { items.push({ nodes: [c], ...(c.stretch ? { stretch: c.stretch } : {}) }); continue; }
+    const top = chain[at - 1]!;
+    const had = byGroup.get(top);
+    if (had) { had.nodes.push(c); continue; }
+    const group = f.groups?.find((g) => g.id === top);
+    const fresh: Item = { nodes: [c], ...(group?.stretch ? { stretch: group.stretch } : {}), ...(group ? { group } : {}) };
+    byGroup.set(top, fresh);
     items.push(fresh);
   }
   return items;
+}
+
+/** A frame's layers as its auto layout places them: each layer alone, or a group's layers together, in their order. */
+export function layoutItems(f: DesignFrame): DesignNode[][] {
+  return itemsIn(f).map((it) => it.nodes);
 }
 
 const boxAround = (nodes: readonly DesignNode[]) => {
@@ -498,81 +586,202 @@ const boxAround = (nodes: readonly DesignNode[]) => {
   return { x, y, w: Math.max(...nodes.map((n) => n.x + n.w)) - x, h: Math.max(...nodes.map((n) => n.y + n.h)) - y };
 };
 
+type Box = { x: number; y: number; w: number; h: number };
+
+/** Whether an item can take another size: a layer, or a group with a layout of its own to fill it. */
+const sizable = (it: Item) => !it.group || !!it.group.layout;
+
+/** An item given a new size: a layer takes it; a group's layout places its layers in that size again (and its box takes it). */
+function sizeItem(f: DesignFrame, it: Item, w: number | undefined, h: number | undefined): void {
+  if (!it.group) {
+    const n = it.nodes[0]!;
+    if (w !== undefined) n.w = Math.max(1, Math.round(w));
+    if (h !== undefined) n.h = Math.max(1, Math.round(h));
+    return;
+  }
+  layoutGroup(f, it.group, { w, h });
+}
+
 /**
- * Places a frame's layers by its auto layout (Figma's): one after another along `dir`, `gap` apart and `pad` in from
- * its edges, lined up across by `align`; a group moves as one. With `hug` the frame takes the size around them. A frame
- * without a layout is left as it is.
+ * Places items by an auto layout inside `area` (in the frame's own coordinates): one after another along `dir`, `gap`
+ * apart and `pad` in, lined up across by `align`. Items that stretch share the room left along, and take all the room
+ * across; on a side that hugs there is no room to share, so they keep their size there. Returns the size the items
+ * need with the padding, or null when there are none.
+ */
+function arrange(f: DesignFrame, items: Item[], l: Layout, area: Box, hug: { w: boolean; h: boolean }): { w: number; h: number } | null {
+  if (items.length === 0) return null;
+  const row = l.dir === 'row';
+  const mainKey = row ? 'w' : 'h', crossKey = row ? 'h' : 'w';
+  const hugMain = row ? hug.w : hug.h, hugCross = row ? hug.h : hug.w;
+  const fills = (it: Item, key: 'w' | 'h') => sizable(it) && (it.stretch === 'both' || it.stretch === key);
+  // Across first (so a stretched group lays itself out at its new width), then along.
+  const crossRoom = hugCross
+    ? items.filter((it) => !fills(it, crossKey)).reduce((m, it) => Math.max(m, boxAround(it.nodes)[crossKey]), 0)
+    : area[crossKey] - l.pad * 2;
+  for (const it of items) if (fills(it, crossKey) && crossRoom > 0) sizeItem(f, it, row ? undefined : crossRoom, row ? crossRoom : undefined);
+  const growers = hugMain ? [] : items.filter((it) => fills(it, mainKey));
+  if (growers.length) {
+    const fixed = items.filter((it) => !growers.includes(it)).reduce((t, it) => t + boxAround(it.nodes)[mainKey], 0);
+    const each = Math.max(1, (area[mainKey] - l.pad * 2 - (items.length - 1) * l.gap - fixed) / growers.length);
+    for (const it of growers) sizeItem(f, it, row ? each : undefined, row ? undefined : each);
+  }
+  const boxes = items.map((it) => boxAround(it.nodes));
+  const across = boxes.reduce((m, b) => Math.max(m, b[crossKey]), 0);
+  const along = boxes.reduce((t, b) => t + b[mainKey], 0) + (items.length - 1) * l.gap;
+  const need = { w: Math.round((row ? along : across) + l.pad * 2), h: Math.round((row ? across : along) + l.pad * 2) };
+  const room = (hugCross ? across : area[crossKey] - l.pad * 2);
+  let at = l.pad;
+  items.forEach((it, i) => {
+    const b = boxes[i]!;
+    const c = l.align === 'start' ? l.pad : l.align === 'center' ? l.pad + (room - b[crossKey]) / 2 : l.pad + room - b[crossKey];
+    const dx = Math.round(area.x + (row ? at : c)) - b.x, dy = Math.round(area.y + (row ? c : at)) - b.y;
+    if (dx || dy) for (const n of it.nodes) { n.x += dx; n.y += dy; }
+    at += b[mainKey] + l.gap;
+  });
+  return need;
+}
+
+/**
+ * Places a group's layers by its auto layout, groups inside it first. With a box, they sit inside it, `pad` in, and
+ * it hugs them (with `hug`) or keeps its size. Without one, they are placed from where they start and hug. A size
+ * given by the layout around it wins on that side.
+ */
+function layoutGroup(f: DesignFrame, g: DesignGroup, given: { w?: number; h?: number } = {}): void {
+  for (const inner of f.groups ?? []) if (inner.parent === g.id) layoutGroup(f, inner);
+  const l = g.layout;
+  if (!l) return;
+  const items = itemsIn(f, g.id);
+  if (items.length === 0) return;
+  const box = g.box ? f.children.find((c) => c.id === g.box) : undefined;
+  const around = boxAround(items.flatMap((it) => it.nodes));
+  const area: Box = box ? { x: box.x, y: box.y, w: given.w ?? box.w, h: given.h ?? box.h } : { x: around.x - l.pad, y: around.y - l.pad, w: given.w ?? around.w + l.pad * 2, h: given.h ?? around.h + l.pad * 2 };
+  const hug = { w: given.w === undefined && (!box || l.hug === true), h: given.h === undefined && (!box || l.hug === true) };
+  const need = arrange(f, items, l, area, hug);
+  if (!box || !need) return;
+  box.w = Math.max(1, Math.round(hug.w ? need.w : area.w));
+  box.h = Math.max(1, Math.round(hug.h ? need.h : area.h));
+}
+
+/**
+ * Places a frame's layers by its auto layout (Figma's), after each group with a layout of its own has placed its
+ * layers: one after another along `dir`, `gap` apart and `pad` in from its edges, lined up across by `align`; a group
+ * moves as one. With `hug` the frame takes the size around them. A frame without a layout is left as it is.
  */
 export function layoutFrame(f: DesignFrame): void {
+  for (const g of f.groups ?? []) if (!g.parent) layoutGroup(f, g);
   const l = f.layout;
   if (!l) return;
-  const items = layoutItems(f).map((nodes) => ({ nodes, box: boxAround(nodes) }));
-  const row = l.dir === 'row';
-  const main = (b: { w: number; h: number }) => (row ? b.w : b.h), cross = (b: { w: number; h: number }) => (row ? b.h : b.w);
-  const across = items.reduce((m, it) => Math.max(m, cross(it.box)), 0);
-  const along = items.reduce((t, it) => t + main(it.box), 0) + Math.max(0, items.length - 1) * l.gap;
-  if (l.hug && items.length) {
-    if (row) { f.w = Math.max(1, Math.round(along + l.pad * 2)); f.h = Math.max(1, Math.round(across + l.pad * 2)); }
-    else { f.w = Math.max(1, Math.round(across + l.pad * 2)); f.h = Math.max(1, Math.round(along + l.pad * 2)); }
-  }
-  const room = (row ? f.h : f.w) - l.pad * 2;
-  let at = l.pad;
-  for (const it of items) {
-    const c = l.align === 'start' ? l.pad : l.align === 'center' ? l.pad + (room - cross(it.box)) / 2 : l.pad + room - cross(it.box);
-    const dx = Math.round(row ? at : c) - it.box.x, dy = Math.round(row ? c : at) - it.box.y;
-    for (const n of it.nodes) { n.x += dx; n.y += dy; }
-    at += main(it.box) + l.gap;
+  const hug = l.hug === true;
+  const need = arrange(f, itemsIn(f), l, { x: 0, y: 0, w: f.w, h: f.h }, { w: hug, h: hug });
+  if (need && hug) { f.w = Math.max(1, need.w); f.h = Math.max(1, need.h); }
+}
+
+/**
+ * After a drag: the layers of each auto layout that holds what was dragged (the frame's, or a group's) put in the order
+ * of where they now are along it, so the one dragged lands between the two it was dropped between. A group keeps its
+ * layers together, and layers that are not placed keep their places in the order.
+ */
+export function orderByPlace(f: DesignFrame, dragged?: readonly string[]): void {
+  const holders: (string | undefined)[] = [...(f.layout ? [undefined] : []), ...(f.groups ?? []).filter((g) => g.layout).map((g) => g.id)];
+  for (const gid of holders) {
+    const l = gid ? f.groups!.find((g) => g.id === gid)!.layout! : f.layout!;
+    const items = itemsIn(f, gid);
+    if (dragged && !items.some((it) => it.nodes.every((n) => dragged.includes(n.id)))) continue;
+    const centre = (nodes: readonly DesignNode[]) => { const b = boxAround(nodes); return l.dir === 'row' ? b.x + b.w / 2 : b.y + b.h / 2; };
+    const sorted = items.map((it, i) => ({ nodes: it.nodes, at: centre(it.nodes), i })).sort((a, b) => a.at - b.at || a.i - b.i).flatMap((it) => it.nodes);
+    const slots = new Set(items.flatMap((it) => it.nodes));
+    let k = 0;
+    f.children = f.children.map((c) => (slots.has(c) ? sorted[k++]! : c));
   }
 }
 
 /**
- * After a drag in an auto layout frame: its layers put in the order of where they now are along the layout, so the
- * one dragged lands between the two it was dropped between. A group keeps its layers together.
+ * Auto layout on picked layers that are one group, or on new group around them (Figma's Shift+A on a selection): a box
+ * is drawn behind them, `pad` around, and hugs them. Returns the group's id.
  */
-export function orderByPlace(f: DesignFrame): void {
-  const l = f.layout;
-  if (!l) return;
-  const centre = (nodes: readonly DesignNode[]) => { const b = boxAround(nodes); return l.dir === 'row' ? b.x + b.w / 2 : b.y + b.h / 2; };
-  const items = layoutItems(f).map((nodes, i) => ({ nodes, at: centre(nodes), i })).sort((a, b) => a.at - b.at || a.i - b.i);
-  const hidden = f.children.filter((c) => c.hidden);
-  f.children = [...items.flatMap((it) => it.nodes), ...hidden];
+export function stackLayers(doc: DesignDoc, ids: readonly string[], layout: Layout = { dir: 'column', gap: 16, pad: 16, align: 'start', hug: true }): string | null {
+  const frame = doc.frames.find((f) => f.children.some((c) => ids.includes(c.id)));
+  if (!frame) return null;
+  const picked = frame.children.filter((c) => ids.includes(c.id));
+  const whole = (frame.groups ?? []).find((g) => { const m = membersOf(frame, g.id); return m.length === picked.length && m.every((c) => ids.includes(c.id)); });
+  const gid = whole && !whole.op ? whole.id : groupLayers(doc, ids);
+  const g = gid ? frame.groups?.find((x) => x.id === gid) : undefined;
+  if (!g) return null;
+  g.layout = layout;
+  if (!g.box) {
+    const members = membersOf(frame, g.id);
+    const b = boxAround(members.filter((c) => !c.hidden).length ? members.filter((c) => !c.hidden) : members);
+    const id = freshId(doc, 'n');
+    const back: DesignNode = { id, type: 'rect', name: 'Background', x: b.x - layout.pad, y: b.y - layout.pad, w: b.w + layout.pad * 2, h: b.h + layout.pad * 2, fill: '#ffffff', radius: 0, opacity: 1, text: '', size: 16, weight: 400, color: '#1d1d1f', align: 'left', stroke: 'transparent', strokeWidth: 0, group: g.id };
+    frame.children.splice(frame.children.indexOf(members[0]!), 0, back);
+    g.box = id;
+  }
+  layoutFrame(frame);
+  return g.id;
 }
 
-/** Puts layers of one frame in a new group, together in the layer order where the front-most of them was. Returns its id. */
+/** The auto layout that places a layer or a group (and so can stretch it): its group's or its frame's, if they have one. */
+export function placedBy(f: DesignFrame, item: { node?: DesignNode; group?: string }): Layout | null {
+  if (item.node && f.groups?.some((x) => x.box === item.node!.id)) return null;
+  const holder = item.node ? item.node.group : f.groups?.find((x) => x.id === item.group)?.parent;
+  return holder ? f.groups?.find((x) => x.id === holder)?.layout ?? null : f.layout ?? null;
+}
+
+/**
+ * Puts layers of one frame in a new group, together in the layer order where the front-most of them was. A group whose
+ * layers are all picked goes inside the new one whole; the new group sits inside the group that holds all of them.
+ * Returns its id.
+ */
 export function groupLayers(doc: DesignDoc, ids: readonly string[]): string | null {
   const frame = doc.frames.find((f) => f.children.some((c) => ids.includes(c.id)));
   if (!frame) return null;
   const members = frame.children.filter((c) => ids.includes(c.id));
   if (members.length === 0) return null;
+  const all = new Set(members.map((m) => m.id));
+  const full = (g: string) => membersOf(frame, g).every((c) => all.has(c.id));
   const id = freshId(doc, 'g');
+  const parent = groupChain(frame, members[0]!.group).find((g) => !full(g) && members.every((m) => groupChain(frame, m.group).includes(g)));
+  const whole = new Set<string>();
+  const loose: DesignNode[] = [];
+  for (const m of members) {
+    let top: string | undefined;
+    for (const g of groupChain(frame, m.group)) { if (g === parent || !full(g)) break; top = g; }
+    if (top) whole.add(top); else loose.push(m);
+  }
   const at = frame.children.indexOf(members[members.length - 1]!);
-  const before = frame.children.slice(0, at + 1).filter((c) => !members.includes(c));
+  const before = frame.children.slice(0, at + 1).filter((c) => !all.has(c.id));
   const after = frame.children.slice(at + 1);
-  for (const m of members) m.group = id;
+  for (const m of loose) m.group = id;
   frame.children = [...before, ...members, ...after];
+  for (const g of frame.groups ?? []) if (whole.has(g.id)) g.parent = id;
+  let n = (frame.groups ?? []).length + 1;
+  while (frame.groups?.some((g) => g.name === `Group ${n}`)) n++;
+  frame.groups = [...(frame.groups ?? []), { id, name: `Group ${n}`, ...(parent ? { parent } : {}) }];
   // A group whose layers all moved to the new one is gone.
-  const kept = (frame.groups ?? []).filter((g) => frame.children.some((c) => c.group === g.id));
-  let n = kept.length + 1;
-  while (kept.some((g) => g.name === `Group ${n}`)) n++;
-  frame.groups = [...kept, { id, name: `Group ${n}` }];
+  tidyGroups(frame);
   return id;
 }
 
-/** Takes the layers out of their group, which is then gone. Returns the layers' ids. */
+/** A group undone: its layers and the groups in it go to the group it was in, or to none. Returns its layers' ids. */
 export function ungroup(doc: DesignDoc, groupId: string): string[] {
   const out: string[] = [];
   for (const f of doc.frames) {
-    for (const c of f.children) if (c.group === groupId) { delete c.group; out.push(c.id); }
-    if (f.groups) { f.groups = f.groups.filter((g) => g.id !== groupId); if (f.groups.length === 0) delete f.groups; }
+    const g = f.groups?.find((x) => x.id === groupId);
+    if (!g) continue;
+    out.push(...membersOf(f, groupId).map((c) => c.id));
+    for (const c of f.children) if (c.group === groupId) { if (g.parent) c.group = g.parent; else delete c.group; }
+    for (const x of f.groups!) if (x.parent === groupId) { if (g.parent) x.parent = g.parent; else delete x.parent; }
+    f.groups = f.groups!.filter((x) => x.id !== groupId);
+    tidyGroups(f);
   }
   return out;
 }
 
-/** The layers picked together with `id`: its group's, or just it. */
+/** The layers picked together with `id`: those of the outermost group it is in, or just it. */
 export function withGroup(doc: DesignDoc, id: string): string[] {
   for (const f of doc.frames) {
     const n = f.children.find((c) => c.id === id);
-    if (n) return n.group ? f.children.filter((c) => c.group === n.group).map((c) => c.id) : [id];
+    if (n) return n.group ? membersOf(f, groupChain(f, n.group).at(-1)!).map((c) => c.id) : [id];
   }
   return [id];
 }
