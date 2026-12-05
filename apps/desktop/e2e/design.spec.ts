@@ -780,6 +780,30 @@ test('Present: a link opens its frame over this one and Esc closes it; a tall fr
   await expect(show).toHaveCount(0);
 });
 
+test('SVG pasted as text, or picked as a file, comes in as path layers in a group; a ring keeps its hole', async () => {
+  await start();
+  const tree = shell().getByRole('tree', { name: 'Frames and layers' });
+  await tree.getByRole('button', { name: 'Card', exact: true }).click();
+  // Pasted SVG text (an icon site's Copy SVG): its shapes become layers in a group named by its title.
+  await shell().evaluate(() => {
+    const data = new DataTransfer();
+    data.setData('text/plain', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="96" height="96"><title>Ring</title><path id="ring" fill="#ff3b30" d="M12 2a10 10 0 1 0 0 20a10 10 0 1 0 0-20zm0 5a5 5 0 1 1 0 10a5 5 0 1 1 0-10z"/></svg>');
+    document.body.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+  });
+  await expect(tree.getByRole('button', { name: 'Ring', exact: true })).toBeVisible();
+  await expect.poll(() => (saved().frames[0] as { groups?: { name: string; op?: string }[] }).groups?.map((g) => [g.name, g.op ?? ''])).toEqual(expect.arrayContaining([['Ring', ''], ['ring', 'exclude']]));
+  const paths = () => saved().frames[0]!.children.filter((c) => c.type === 'path') as unknown as { w: number; h: number; fill: string; closed?: boolean }[];
+  await expect.poll(() => paths().map((p) => [p.w, p.h, p.fill, p.closed])).toEqual([[80, 80, '#ff3b30', true], [40, 40, '#ff3b30', true]]);
+  // An SVG file picked from Image comes in the same way, named after the file.
+  const chooser = shell().waitForEvent('filechooser');
+  await shell().getByRole('toolbar', { name: 'Design tools' }).getByRole('button', { name: 'Image' }).click();
+  await (await chooser).setFiles({ name: 'arrow.svg', mimeType: 'image/svg+xml', buffer: Buffer.from('<svg width="40" height="20"><polyline points="0,10 30,10" stroke="#000" stroke-width="2"/><polygon points="30,0 40,10 30,20"/></svg>') });
+  await expect(tree.getByRole('button', { name: 'arrow', exact: true })).toBeVisible();
+  await expect.poll(() => paths().length).toBe(4);
+  expect(paths()[2]).toMatchObject({ w: 30, fill: 'transparent' });
+  expect(fs.existsSync(path.join(userData, 'workspace', 'designs', 'Trip app', 'Home files', 'arrow.svg'))).toBe(false);
+});
+
 test('with no designs at all, the empty page starts one itself: New design is right there', async () => {
   fs.rmSync(path.join(userData, 'workspace', 'designs'), { recursive: true, force: true });
   model = await startModel([]);
