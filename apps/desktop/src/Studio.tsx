@@ -2267,7 +2267,11 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
   const armedAudio = audioArms.filter((id) => song?.tracks.some((t) => t.id === id && t.kind === 'audio'));
   // Tracks on Monitor In hear their input armed or not; one switched to In or back opens or closes it (Live 12, 19.2).
   const monitorKey = (song?.tracks ?? []).filter((t) => t.kind === 'audio' && t.monitor).map((t) => `${t.id}:${t.monitor}:${t.input ?? ''}`).join(',');
-  const armedKey = `${armedAudio.map((id) => `${id}:${song?.tracks.find((t) => t.id === id)?.input ?? ''}`).join(',')}|${monitorKey}`;
+  // A track's source is part of it: switching one to Resampling or Audio From closes the input it no longer needs.
+  const sourceOf = (t?: Track) => (t?.resample ? 'main' : t?.audioFrom ? `from:${t.audioFrom}` : `${t?.input ?? ''}`);
+  const armedKey = `${armedAudio.map((id) => `${id}:${sourceOf(song?.tracks.find((t) => t.id === id))}`).join(',')}|${monitorKey}`;
+  // The armed tracks that record the sound input (not Main, nor another track): only they need one.
+  const armedFromInput = armedAudio.filter((id) => { const t = song?.tracks.find((x) => x.id === id); return !!t && !t.resample && !t.audioFrom; });
   useEffect(() => {
     if (armedAudio.length === 0 && !song?.tracks.some((t) => t.kind === 'audio' && t.monitor === 'in')) setHeardInput(null);
     // The engine has the song first, so it knows the tracks; arming right after the window opens finds no input otherwise.
@@ -2284,7 +2288,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
   /** Why the armed audio tracks can't record now (none armed when `need` is armed, or no input), said in the status. */
   const inputTrouble = (need?: Track): boolean => {
     if (need && !armedAudio.includes(need.id)) { setExported({ text: `Arm ${need.name} to record its input.`, kind: 'note' }); return true; }
-    if (armedAudio.length > 0 && heardInput && (heardInput.input === null || heardInput.problem)) { setExported({ text: heardInput.problem ?? 'There is no sound input to record from.', kind: 'note' }); return true; }
+    if (armedFromInput.length > 0 && heardInput && (heardInput.input === null || heardInput.problem)) { setExported({ text: heardInput.problem ?? 'There is no sound input to record from.', kind: 'note' }); return true; }
     return false;
   };
   // A take the engine saved becomes an audio clip on its track where it was recorded, as one step for undo.
@@ -2311,6 +2315,9 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
       let n = t.clips.length + 1;
       const nextId = () => { while (taken.has(`c${n}`)) n++; taken.add(`c${n}`); return `c${n}`; };
       const whole = takeClip(take, s.tempo, '');
+      // What Main or another track played was made at the song's tempo, so it is warped to it from the start (as a
+      // Session take is): it keeps to the beats when the tempo changes.
+      if ((t.resample || t.audioFrom) && whole.audio) whole.audio = { ...whole.audio, warp: true, mode: 'beats', bpm: s.tempo };
       // With the loop on, each time round is its own pass (Live 12, 19.4): a take lane each, the latest on top in the
       // main lane, so the last pass plays and an earlier one shows through where a short last pass stops.
       for (const pass of loopPasses(whole.start, whole.length, recordCycle.current)) {

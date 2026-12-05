@@ -1677,6 +1677,14 @@ export function putNotes(clips: readonly ArrangeClip[], notes: readonly SongNote
     const home = kept.find((c) => n.start >= c.start - 1e-9 && n.start < c.start + c.length - 1e-9);
     // In a looped clip's repeats, a note goes into the loop, so it is heard on every pass (as editing a loop in Live).
     if (home) home.notes.push({ ...n, start: ownAt(home, n.start - home.start) }); else rest.push(n);
+    // A note held past the end of a plain clip it starts in (a chord held over the bar line as it was recorded) grows
+    // the clip to the bar it ends in, as recording in Live's Arrangement does, up to the next clip or the song's end;
+    // else it would be cut where the clip ends.
+    if (home && !home.loop && !home.offset && n.start + n.length > home.start + home.length + 1e-9) {
+      const next = Math.min(bars * perBar, ...kept.filter((c) => c.start > home.start + 1e-9).map((c) => c.start));
+      const want = Math.ceil((n.start + n.length) / perBar - 1e-9) * perBar;
+      home.length = round(Math.max(home.length, Math.min(next, want) - home.start));
+    }
   }
   for (const c of kept) c.notes.sort(byStart);
   const made: ArrangeClip[] = [];
