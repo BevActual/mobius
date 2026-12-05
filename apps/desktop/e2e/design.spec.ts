@@ -961,6 +961,40 @@ test('a version is named, a layer deleted after it, and the named version restor
   await expect(tree.getByRole('button', { name: 'Card', exact: true })).toHaveCount(0);
 });
 
+test('a React component pasted as code becomes a frame of layers; a screenshot goes to Mobius to be rebuilt as layers', async () => {
+  await start([says(['Rebuilt the settings screen as layers.'])]);
+  const tree = shell().getByRole('tree', { name: 'Frames and layers' });
+  await shell().evaluate(() => {
+    const data = new DataTransfer();
+    data.setData('text/plain', `export default function Settings() {
+  return (
+    <main style={{ width: 360, padding: 24, background: '#f2f2f7', display: 'flex', flexDirection: 'column', gap: 16 }}>
+      <h1 style={{ margin: 0 }}>Settings</h1>
+      <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>Wi-Fi</span><span>On</span></div>
+      <button style={{ height: 48, borderRadius: 12, background: '#0a84ff', color: 'white' }}>Save</button>
+    </main>
+  );
+}`);
+    document.body.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+  });
+  await expect(tree.getByRole('button', { name: 'Settings', exact: true }).first()).toBeVisible();
+  await expect.poll(() => saved().frames.find((f) => f.name === 'Settings')?.children.map((c) => c.text).filter(Boolean)).toEqual(['Settings', 'Wi-Fi', 'On', 'Save']);
+  await expect.poll(() => saved().frames.find((f) => f.name === 'Settings')?.fill).toBe('#f2f2f7');
+  // A screenshot placed as a picture: Rebuild as layers sends it to Mobius with the design.
+  await tree.getByRole('button', { name: 'Card', exact: true }).click();
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEElEQVR4nGM4EaABRAwQCgAljgUBqTNxyAAAAABJRU5ErkJggg==', 'base64');
+  const chooser = shell().waitForEvent('filechooser');
+  await shell().getByRole('toolbar', { name: 'Design tools' }).getByRole('button', { name: 'Image' }).click();
+  await (await chooser).setFiles({ name: 'screenshot.png', mimeType: 'image/png', buffer: png });
+  await expect(inspector().getByRole('button', { name: 'Rebuild as layers' })).toBeVisible();
+  await inspector().getByRole('button', { name: 'Rebuild as layers' }).click();
+  await expect(shell().getByRole('log', { name: 'Conversation' }).locator('.msg.assistant')).toContainText('Rebuilt the settings screen as layers.');
+  const user = [...(model!.requests[0]!.messages as { role: string; content: unknown }[])].reverse().find((m) => m.role === 'user')!;
+  const parts = user.content as { type: string; text?: string; image_url?: { url: string } }[];
+  expect(parts.some((p) => p.image_url?.url.startsWith('data:image/'))).toBe(true);
+  expect(JSON.stringify(parts)).toContain('Rebuild what it shows as editable layers');
+});
+
 test('with no designs at all, the empty page starts one itself: New design is right there', async () => {
   fs.rmSync(path.join(userData, 'workspace', 'designs'), { recursive: true, force: true });
   model = await startModel([]);
