@@ -10,7 +10,7 @@ import { LAYOUTS, clock, layoutOf, playOrder, dropIndex, jumpTarget, moveSlide, 
 import type { NotesState } from './useNotes';
 import { ReviewActions, WhyThis } from './ReviewBar';
 import { onCommand } from './commands';
-import { Menu, PanelLayout, PanelTab, ToolbarControls, type PanelSpec } from './ui';
+import { Menu, PanelLayout, PanelTab, ToolbarControls, ToolbarItem, useContextualTab, useToolbarTabs, type MenuEntry, type PanelSpec } from './ui';
 import './slides.css';
 
 export const SLIDES_WORDS: SidebarWords = { app: 'Slides', group: 'folder', groups: 'Folders', item: 'deck', items: 'decks', about: 'Decks are kept as Markdown files in your workspace, a slide between each line of ---, so other apps and the agent can open them too.', defaultGroup: 'Presentations' };
@@ -44,6 +44,23 @@ const ICON = {
   skipped: 'M3 10s2.5-5 7-5 7 5 7 5-2.5 5-7 5-7-5-7-5zM8 10a2 2 0 1 0 4 0 2 2 0 1 0-4 0M3 3l14 14',
   picture: 'M3 5h14v10H3zM3 13l4-4 3 3 2-2 5 5M13 8.5a1 1 0 1 0 0-.01',
 };
+
+/** Slides' own tabs in the top bar (View is the shell's): Home, Insert, Design and Play, as in PowerPoint. */
+const SLIDE_TABS = [{ id: 'home', label: 'Home', key: 'H' }, { id: 'insert', label: 'Insert', key: 'N' }, { id: 'design', label: 'Design', key: 'G' }, { id: 'play', label: 'Play', key: 'S' }] as const;
+function SlideTabs() {
+  useToolbarTabs(SLIDE_TABS);
+  return null;
+}
+const pictureIcon = <svg viewBox="0 0 20 20" aria-hidden="true"><path d={ICON.picture} /></svg>;
+/** The Picture tab, while the slide shown has a picture. */
+function PictureTab({ when }: { when: boolean }) {
+  useContextualTab({ id: 'picture', label: 'Picture', icon: pictureIcon, key: 'J', when });
+  return null;
+}
+const barText = (label: string, title: string, onClick: () => void, extra: { pressed?: boolean; disabled?: boolean; danger?: boolean } = {}) => (
+  <button type="button" className="strip-btn bar-text-btn" title={title} disabled={extra.disabled} data-danger={extra.danger || undefined}
+    {...(extra.pressed === undefined ? {} : { 'aria-pressed': extra.pressed })} onClick={onClick}>{label}</button>
+);
 
 /** The open deck's path, so a slide's picture is read from the files kept beside it. */
 const DeckPath = createContext<string | null>(null);
@@ -377,6 +394,7 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
   };
   const toggleSkip = (i = at) => { if (i === at) change({ skip: !current.skip }); else save(slides.map((s, j) => (j === i ? { ...s, skip: !s.skip } : s))); };
   const pickLayout = (l: Layout) => { insert(l.make()); window.setTimeout(() => titleRef.current?.select(), 0); };
+  const layoutEntries: MenuEntry[] = LAYOUTS.map((l) => ({ label: l.name, icon: <span className="slides-layout-icon" aria-hidden="true"><SlideFace slide={l.make()} /></span>, run: () => pickLayout(l) }));
 
   // What the agent's last turn changed, dashed in the navigator until kept or discarded.
   const [changed, setChanged] = useState<Set<number>>(new Set());
@@ -501,23 +519,64 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
           <button type="button" className="btn primary" onClick={() => void deck.resolve(true)}>Keep mine</button>
         </div>
       )}
+      <SlideTabs />
+      <PictureTab when={!!current.picture} />
+      {/* Home: making, copying and taking out slides, and Play. */}
       <ToolbarControls label="Slides">
-        <span className="slides-tools-group">
-          <button type="button" className="strip-btn" aria-label="Add slide" title="Add slide" onClick={() => insert({ ...blankSlide(), style: current.style })}><Icon d={ICON.add} /></button>
-          <Menu label="Slide layouts" entries={LAYOUTS.map((l) => ({ label: l.name, icon: <span className="slides-layout-icon" aria-hidden="true"><SlideFace slide={l.make()} /></span>, run: () => pickLayout(l) }))}
+        <button type="button" className="strip-btn" aria-label="Add slide" title="Add slide" onClick={() => insert({ ...blankSlide(), style: current.style })}><Icon d={ICON.add} /></button>
+        <ToolbarItem priority="keep" menu={layoutEntries}>
+          <Menu label="Slide layouts" entries={layoutEntries}
             trigger={<button type="button" className="strip-btn slides-more" aria-label="Choose a layout" title="Add a slide from a layout"><Icon d={ICON.chevron} /></button>} />
-        </span>
-        <span className="slides-tools-group">
-          <button type="button" className="strip-btn" aria-label="Duplicate slide" title="Duplicate slide (Ctrl+D)" aria-keyshortcuts="Control+D" onClick={() => duplicate()}><Icon d={ICON.duplicate} /></button>
-          <button type="button" className="strip-btn" aria-label="Delete slide" title="Delete slide (Delete)" aria-keyshortcuts="Delete" disabled={slides.length <= 1} onClick={() => remove()}><Icon d={ICON.trash} /></button>
-        </span>
-        {canPicture && (
-          <span className="slides-tools-group">
-            <button type="button" className="strip-btn" aria-label="Insert picture" title={adding ? 'Adding a picture' : 'Insert picture'} aria-busy={adding || undefined} disabled={adding} onClick={() => picker.current?.click()}><Icon d={ICON.picture} /></button>
-          </span>
-        )}
-        <button type="button" className="slides-play-btn" title="Play (Ctrl+Enter)" aria-keyshortcuts="Control+Enter" onClick={() => setPlaying(at)}><Icon d={ICON.play} /><span>Play</span></button>
+        </ToolbarItem>
+        <button type="button" className="strip-btn" aria-label="Duplicate slide" title="Duplicate slide (Ctrl+D)" aria-keyshortcuts="Control+D" onClick={() => duplicate()}><Icon d={ICON.duplicate} /></button>
+        <button type="button" className="strip-btn" aria-label="Delete slide" title="Delete slide (Delete)" aria-keyshortcuts="Delete" disabled={slides.length <= 1} onClick={() => remove()}><Icon d={ICON.trash} /></button>
+        <ToolbarItem priority="low">{barText('Skip', current.skip ? 'This slide is skipped in Play' : 'Leave this slide out of Play', () => toggleSkip(), { pressed: current.skip })}</ToolbarItem>
       </ToolbarControls>
+      {onTool && (
+        <ToolbarControls label="Mobius">
+          {TOOLS.filter((t) => t.id === 'tighten' || t.id === 'from-doc').map((t) => <ToolbarItem key={t.id} priority="low">{barText(t.label, `Ask Mobius: ${t.label.toLowerCase()}`, () => onTool(t.id, at), { disabled: busy })}</ToolbarItem>)}
+        </ToolbarControls>
+      )}
+      <ToolbarControls label="Play">
+        <ToolbarItem priority="keep" menu={[{ label: 'Play', run: () => setPlaying(at) }]}>
+          <button type="button" className="slides-play-btn" title="Play (Ctrl+Enter)" aria-keyshortcuts="Control+Enter" onClick={() => setPlaying(at)}><Icon d={ICON.play} /><span>Play</span></button>
+        </ToolbarItem>
+      </ToolbarControls>
+      {/* Insert: a picture, and a slide from each layout. */}
+      {canPicture && (
+        <ToolbarControls label="Picture" tab="insert">
+          {barText(adding ? 'Adding…' : 'Picture…', 'Put a picture on this slide', () => picker.current?.click(), { disabled: adding })}
+        </ToolbarControls>
+      )}
+      <ToolbarControls label="Layouts" tab="insert">
+        {LAYOUTS.map((l) => <ToolbarItem key={l.id}>{barText(l.name, `Add a ${l.name} slide after this one`, () => pickLayout(l))}</ToolbarItem>)}
+      </ToolbarControls>
+      {/* Design: the slide's style, the same for every slide, and how it comes in. */}
+      <ToolbarControls label="Style" tab="design">
+        {SLIDE_STYLES.map((st) => <ToolbarItem key={st}>{barText(STYLE_NAMES[st], `The ${STYLE_NAMES[st]} style for this slide`, () => change({ style: st }), { pressed: current.style === st })}</ToolbarItem>)}
+        <ToolbarItem priority="low">{barText('Use on every slide', `Give every slide the ${STYLE_NAMES[current.style]} style`, () => save(slides.map((x) => ({ ...x, style: current.style }))), { disabled: slides.every((x) => x.style === current.style) })}</ToolbarItem>
+      </ToolbarControls>
+      <ToolbarControls label="Transition" tab="design">
+        {TRANSITIONS.map((tr) => <ToolbarItem key={tr}>{barText(TRANSITION_NAMES[tr], `${TRANSITION_NAMES[tr]} into this slide in Play`, () => change({ transition: tr }), { pressed: current.transition === tr })}</ToolbarItem>)}
+      </ToolbarControls>
+      {/* Play: from here or the start, and practice with Mobius. */}
+      <ToolbarControls label="Present" tab="play">
+        {barText('From this slide', 'Play from this slide (Ctrl+Enter)', () => setPlaying(at))}
+        {barText('From the start', 'Play from slide 1', () => setPlaying(0))}
+        <span className="slides-play-facts" aria-hidden="true">{slides.length === 1 ? '1 slide' : `${slides.length} slides`} · about {talkMinutes(slides)} min</span>
+      </ToolbarControls>
+      {onTool && (
+        <ToolbarControls label="Practice" tab="play">
+          {TOOLS.filter((t) => t.id === 'notes' || t.id === 'rehearse').map((t) => <ToolbarItem key={t.id}>{barText(t.label, `Ask Mobius: ${t.label.toLowerCase()}`, () => onTool(t.id, at), { disabled: busy })}</ToolbarItem>)}
+        </ToolbarControls>
+      )}
+      {/* The Picture tab, while this slide has a picture. */}
+      {current.picture && (
+        <ToolbarControls label="Picture" tab="picture">
+          {canPicture && barText('Replace…', 'Put another picture here', () => picker.current?.click(), { disabled: adding })}
+          {barText('Remove picture', 'Take the picture off this slide', () => change({ picture: '' }), { danger: true })}
+        </ToolbarControls>
+      )}
       <input ref={picker} type="file" accept="image/*" hidden onChange={(e) => { void addPicture(e.target.files?.[0]); e.target.value = ''; }} />
       {pictureProblem && <p className="slides-problem" role="alert">{pictureProblem}<button type="button" className="slides-tool" onClick={() => setPictureProblem(null)}>OK</button></p>}
       {proposing && (
