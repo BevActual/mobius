@@ -210,3 +210,7 @@
 /* Page setup: a name over each choice. */
 .doc-setup { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: var(--sp-3) var(--sp-4); }
 .doc-setup-name { font-size: var(--fs-sm); color: var(--muted); }
+
+/* The Picture tab: what the chosen picture shows, as its description (alt text). */
+.doc-bar-alt { display: inline-flex; align-items: center; gap: var(--sp-2); color: var(--muted); font-size: var(--fs-sm); }
+.doc-bar-alt input { width: 18rem; height: calc(var(--hit-min) - 4px); padding: 0 var(--sp-2); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-small); background: var(--field, transparent); color: var(--ink); font: inherit; }

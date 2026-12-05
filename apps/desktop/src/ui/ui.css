@@ -78,6 +78,7 @@
 .ui-toolbar-slot:empty { display: none; }
 .ui-toolbar-slot[hidden] { display: none; }
 .ui-toolbar-group { display: flex; align-items: center; gap: var(--sp-1); min-width: 0; }
+.ui-toolbar-group[hidden] { display: none !important; }
 
 /* The view switch: segmented, the current view on a light fill (timeless: never ink-inverted). */
 .ui-views { display: inline-flex; align-items: center; gap: 0; padding: calc(var(--sp-1) / 2); border-radius: var(--radius-control); background: var(--soft); }

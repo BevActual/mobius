@@ -37,7 +37,7 @@ import { DocFind, findKeyOf } from './DocFind';
 import { linkTo, pageOfLink, pagesMatching } from './note-links';
 import { acceptGroup, placeChanges, COUNT_ORDER, countLabel, docStats, headingInView, type CountShown } from './docs-view';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
-import { AppMenu, Button, Dialog, ListenButton, Menu, PanelTab, Segmented, ToolbarControls, ToolbarItem, ToolbarUndoFrom, UndoToast, useContextualTab, useInspector, type MenuEntry } from './ui';
+import { AppMenu, Button, Dialog, ListenButton, Menu, PanelTab, Segmented, ToolbarControls, ToolbarItem, ToolbarMode, ToolbarUndoFrom, UndoToast, useContextualTab, useInspector, useToolbarTabs, type MenuEntry } from './ui';
 import { APP_ICONS } from './Rail';
 import { timeLabel } from './dates';
 import { relativeTime } from './relative-time';
@@ -201,6 +201,14 @@ function Panel({ label, buttonLabel, title, button, marked, children }: { label:
 /** The styles in the Aa panel, biggest first, as Apple Notes and Pages list them. */
 const STYLES_SHOWN = [STYLES[1], STYLES[2], STYLES[3], STYLES[0], STYLES[4]];
 
+/** Docs' tabs in the window's top bar, with their Alt letters. */
+const DOC_TABS = [{ id: 'home', label: 'Home', key: 'H' }, { id: 'insert', label: 'Insert', key: 'N' }, { id: 'layout', label: 'Layout', key: 'P' }, { id: 'review', label: 'Review', key: 'R' }] as const;
+/** Declares Docs' tabs, only while its toolbar is the window's (the wiki keeps its bar on the page). */
+function DocTabs() {
+  useToolbarTabs(DOC_TABS);
+  return null;
+}
+
 /** Earlier versions' key, as in Google Docs: Ctrl+Alt+Shift+H (⌘⌥⇧H on a Mac). */
 const HISTORY_KEYS = /Mac|iPhone|iPad/.test(typeof navigator === 'undefined' ? '' : navigator.platform) ? '⌘⌥⇧H' : 'Ctrl+Alt+Shift+H';
 const isHistoryKey = (e: KeyboardEvent) => (e.ctrlKey || e.metaKey) && e.altKey && e.shiftKey && e.code === 'KeyH';
@@ -219,7 +227,7 @@ function Toolbar({ editor, onTool, busy, extras, trailing, inFrame, flush = fals
   onTool?: (tool: WritingTool, selection: string | null) => void;
   busy: boolean;
   /** What the document can do beyond writing; absent where the folder does not keep these (the wiki). */
-  extras: { onLink: () => void; onFile?: () => void; onHistory?: () => void; onShare?: (how: ShareHow) => void; outline: boolean; onOutline: () => void; comments: number; commentsOpen: boolean; onComments?: () => void; font: DocFont; onFont: (font: DocFont) => void; mode?: DocMode; onMode?: (mode: DocMode) => void; onPageSetup?: () => void };
+  extras: { onLink: () => void; onFile?: () => void; onHistory?: () => void; onShare?: (how: ShareHow) => void; outline: boolean; onOutline: () => void; comments: number; commentsOpen: boolean; onComments?: () => void; font: DocFont; onFont: (font: DocFont) => void; mode?: DocMode; onMode?: (mode: DocMode) => void; onPageSetup?: () => void; onFind?: () => void; count?: { label: string; next: string; onNext: () => void } };
   /** The folder's own controls at the end of the row (Knowledge's versions). */
   trailing?: ReactNode;
   /** Drawn in the window's toolbar (zone 3 of the frame) rather than above the page. */
@@ -231,6 +239,7 @@ function Toolbar({ editor, onTool, busy, extras, trailing, inFrame, flush = fals
       style: e.isActive('heading', { level: 1 }) ? 'h1' : e.isActive('heading', { level: 2 }) ? 'h2' : e.isActive('heading', { level: 3 }) ? 'h3' : e.isActive('codeBlock') ? 'code' : 'p',
       bold: e.isActive('bold'), italic: e.isActive('italic'), underline: e.isActive('underline'), strike: e.isActive('strike'), code: e.isActive('code'), link: e.isActive('link'),
       bullet: e.isActive('bulletList'), ordered: e.isActive('orderedList'), task: e.isActive('taskList'), quote: e.isActive('blockquote'), table: e.isActive('table'),
+      image: e.isActive('image'), alt: e.isActive('image') ? String(e.getAttributes('image').alt ?? '') : '',
       empty: e.state.selection.empty,
       suggestions: countSuggestions(e.state.doc),
     }),
@@ -258,8 +267,13 @@ function Toolbar({ editor, onTool, busy, extras, trailing, inFrame, flush = fals
     { label: 'Delete the column', run: run((c) => c.deleteColumn()) },
     { label: 'Delete the table', run: run((c) => c.deleteTable()), danger: true },
   ];
+  const imageIcon = <Icon><rect x="3.5" y="4.5" width="13" height="11" rx="1.5" /><circle cx="7.5" cy="8.5" r="1.2" /><path d="m4 14 4-3.5 3 2.5 2-1.5 3.5 2.5" /></Icon>;
+  // The tabs (the window's top bar, docs/design/guide.md): Home for writing, Insert, Layout for the page, and Review for
+  // the document's mode, suggestions, comments, versions and Mobius's read of it.
   // While the caret is in a table, the Table tab comes and is chosen; leaving the table goes back to the tab before.
   useContextualTab({ id: 'table', label: 'Table', icon: tableIcon, key: 'T', when: inFrame && state.table });
+  // A picture chosen on the page: its Picture tab.
+  useContextualTab({ id: 'image', label: 'Picture', icon: imageIcon, key: 'J', when: inFrame && state.image });
   if (inFrame) {
     // The timeless toolbar (Docs on the frame): the style, B I U, then lists, table and link, then Share. What is used
     // less often is at the top of the window's one ⋯ (AppMenu): the other lists and marks, Insert, Mobius's writing tools
@@ -303,59 +317,130 @@ function Toolbar({ editor, onTool, busy, extras, trailing, inFrame, flush = fals
         ? { label: 'Use the sans-serif font', run: () => extras.onFont('sans') }
         : { label: 'Use a serif font', run: () => extras.onFont('serif') },
     ];
+    const text = (label: string, title: string, onClick: () => void, extra: { pressed?: boolean; disabled?: boolean; danger?: boolean } = {}) => (
+      <button type="button" className="strip-btn bar-text-btn" title={title} disabled={extra.disabled} data-danger={extra.danger || undefined}
+        {...(extra.pressed === undefined ? {} : { 'aria-pressed': extra.pressed })} onPointerDown={keep} onClick={onClick}>{label}</button>
+    );
+    const share = extras.onShare && (() => {
+      const onShare = extras.onShare;
+      return (
+        <Menu label="Share" align="end" entries={[
+          { label: 'Copy', run: () => onShare('formatted') },
+          { label: 'Copy as Markdown', run: () => onShare('markdown') },
+          { label: 'Export as web page', run: () => onShare('html'), separated: true },
+          { label: 'Export as Markdown', run: () => onShare('md') },
+          { label: 'Print or save as PDF…', run: () => onShare('print'), separated: true },
+        ]} trigger={<button type="button" className="strip-btn doc-bar-btn" aria-label="Share" title="Copy, export or print this document"><Icon d="M10 3.5v9M6.5 7 10 3.5 13.5 7M5.5 10.5v5h9v-5" /></button>} />
+      );
+    })();
+    const link = () => (state.link ? editor.chain().focus().extendMarkRange('link').unsetLink().run() : extras.onLink());
     return (<>
-      <ToolbarControls label="Docs">
+      <DocTabs />
+      {/* Undo and Redo are the shell's, pinned at the tool row's start on every tab: they press the document's own. */}
+      {!viewing && <ToolbarUndoFrom undo={run((c) => c.undo())} redo={run((c) => c.redo())} />}
+      {extras.mode === 'suggesting' && <ToolbarMode><span>Suggesting</span></ToolbarMode>}
+      <ToolbarControls label="Text">
         <div className="doc-toolbar doc-bar" data-frame data-flush={flush || undefined} data-mode={extras.mode} role="toolbar" aria-label="Format">
           {!viewing && <>
-          {/* Undo and Redo are the shell's, pinned at the tool row's start: they press the document's own. */}
-          <ToolbarUndoFrom undo={run((c) => c.undo())} redo={run((c) => c.redo())} />
           <span className="doc-bar-group">
             <Menu label="Paragraph style" entries={STYLES_SHOWN.map((s) => ({ label: s.label, checked: state.style === s.id, keys: `${mod}Alt+${s.key}`, run: () => setStyle(s.id) }))}
               trigger={<button type="button" className="doc-bar-style" aria-label={`Paragraph style: ${styleName}`} title="Paragraph style"><span>{styleName}</span><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3.5 5 6 7.5 8.5 5" /></svg></button>} />
             {btn('Bold', `Bold (${mod}B)`, state.bold, run((c) => c.toggleBold()), <b>B</b>)}
             {btn('Italic', `Italic (${mod}I)`, state.italic, run((c) => c.toggleItalic()), <i>I</i>)}
             {btn('Underline', `Underline (${mod}U)`, state.underline, run((c) => c.toggleUnderline()), <u>U</u>, { gives: true })}
+            {btn('Strikethrough', `Strikethrough (${mod}Shift+S)`, state.strike, run((c) => c.toggleStrike()), <s>S</s>, { gives: true })}
           </span>
           <span className="doc-bar-group">
             {btn('Bulleted list', `Bulleted list (${mod}Shift+8)`, state.bullet, run((c) => c.toggleBulletList()),
               <Icon><circle cx="5" cy="6" r="1" /><circle cx="5" cy="10" r="1" /><circle cx="5" cy="14" r="1" /><path d="M8.5 6h7M8.5 10h7M8.5 14h7" /></Icon>)}
             {btn('Numbered list', `Numbered list (${mod}Shift+7)`, state.ordered, run((c) => c.toggleOrderedList()),
               <Icon d="M4 5h1.5v3M4 8h3M4 12.5c.5-.8 2.5-.8 2.5.3 0 .8-2.5 1.5-2.5 2.2h2.6M9.5 6h6M9.5 10h6M9.5 14h6" />, { gives: true })}
+            {btn('Checklist', `Checklist (${mod}Shift+9)`, state.task, run((c) => c.toggleTaskList()),
+              <Icon d="M4 5.5h3v3H4zM4 11.5h3v3H4zM9.5 7h6M9.5 13h6" />, { gives: true })}
+            {btn('Quote', `Quote (${mod}Shift+B)`, state.quote, run((c) => c.toggleBlockquote()),
+              <Icon d="M5 8.5c0-2 1-3 2.5-3.5M5 8.5h2.5v3H5zM11 8.5c0-2 1-3 2.5-3.5M11 8.5h2.5v3H11z" />, { gives: true })}
             {/* Table inserts one; in a table, it has the rows and columns. */}
             {state.table
               ? <Menu label="Table" entries={tableRows} trigger={<button type="button" className="strip-btn doc-bar-btn" aria-label="Table" aria-pressed title="Rows and columns">{tableIcon}</button>} />
               : btn('Table', 'Insert a table', undefined, run((c) => c.insertTable({ rows: 3, cols: 3, withHeaderRow: true })), tableIcon, { gives: true })}
-            {btn('Link', state.link ? 'Remove the link' : 'Link to a web page or another document', state.link, () => (state.link ? editor.chain().focus().extendMarkRange('link').unsetLink().run() : extras.onLink()),
+            {btn('Link', state.link ? 'Remove the link' : 'Link to a web page or another document', state.link, link,
               <Icon d="M8.5 11.5a3 3 0 0 0 4.2 0l2.5-2.5a3 3 0 0 0-4.2-4.2l-.8.8M11.5 8.5a3 3 0 0 0-4.2 0L4.8 11a3 3 0 0 0 4.2 4.2l.8-.8" />, { gives: true })}
           </span>
           </>}
-          {/* Editing, Suggesting or Viewing, as Google Docs names them: the mode's name, with the other two under it. */}
-          {extras.mode && extras.onMode && (() => {
-            const onMode = extras.onMode;
-            const now = DOC_MODES.find((m) => m.id === extras.mode) ?? DOC_MODES[0]!;
-            return (
-              <Menu label="Document mode" align="end" entries={DOC_MODES.map((m) => ({ label: m.label, detail: m.line, checked: m.id === now.id, run: () => onMode(m.id) }))}
-                trigger={<button type="button" className="doc-bar-style doc-bar-mode" data-mode={now.id} aria-label={`Document mode: ${now.label}`} title="Editing, Suggesting or Viewing"><span>{now.label}</span><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3.5 5 6 7.5 8.5 5" /></svg></button>} />
-            );
-          })()}
-          <ListenButton id="docs" text={() => editor.getText({ blockSeparator: '\n\n' })} className="strip-btn doc-bar-btn" />
-          {extras.onShare && (() => {
-            const share = extras.onShare;
-            return (
-              <Menu label="Share" align="end" entries={[
-                { label: 'Copy', run: () => share('formatted') },
-                { label: 'Copy as Markdown', run: () => share('markdown') },
-                { label: 'Export as web page', run: () => share('html'), separated: true },
-                { label: 'Export as Markdown', run: () => share('md') },
-                { label: 'Print or save as PDF…', run: () => share('print'), separated: true },
-              ]} trigger={<button type="button" className="strip-btn doc-bar-btn" aria-label="Share" title="Copy, export or print this document"><Icon d="M10 3.5v9M6.5 7 10 3.5 13.5 7M5.5 10.5v5h9v-5" /></button>} />
-            );
-          })()}
+          {extras.onFind && btn('Find', `Find and replace (${mod}F)`, undefined, extras.onFind, <Icon d="M8.5 13.5a5 5 0 1 0 0-10 5 5 0 0 0 0 10ZM12 12l4 4" />, { gives: true })}
+          {share}
           {trailing}
-          {/* The rest is at the top of the toolbar's one ⋯ (the window's), which opens on it. */}
+          {/* Everything Docs does, in one list, as the App menu on Home. */}
           <AppMenu label="Docs" entries={more} />
         </div>
       </ToolbarControls>
+      {/* The other tabs: each group is its own, named, and its buttons give way one by one into ⋯ when short of room. */}
+      {!viewing && <>
+        <ToolbarControls label="Insert" tab="insert">
+          {text('Table', 'Insert a table of three rows and three columns', run((c) => c.insertTable({ rows: 3, cols: 3, withHeaderRow: true })))}
+          {extras.onFile && text('Picture or file…', 'Put a picture or file from this computer in the document', extras.onFile)}
+          {text('Link…', 'Link the chosen words to a web page or another document', link, { pressed: state.link })}
+        </ToolbarControls>
+        <ToolbarControls label="Blocks" tab="insert">
+          {text('Divider', 'A line across the page', run((c) => c.setHorizontalRule()))}
+          {text('Code block', `A block of code (${mod}Alt+C)`, run((c) => c.toggleCodeBlock()), { pressed: state.style === 'code' })}
+          {text('Quote', 'A quoted passage', run((c) => c.toggleBlockquote()), { pressed: state.quote })}
+          {text('Checklist', 'A list to tick off', run((c) => c.toggleTaskList()), { pressed: state.task })}
+        </ToolbarControls>
+      </>}
+      <ToolbarControls label="Page" tab="layout">
+        {extras.onPageSetup && text('Page setup…', 'The paper size and margins the page is as wide as and prints on', extras.onPageSetup)}
+        <Segmented label="Font" value={extras.font} onChange={extras.onFont} choices={[{ value: 'sans', label: 'Sans serif' }, { value: 'serif', label: 'Serif' }]} />
+      </ToolbarControls>
+      <ToolbarControls label="Outline" tab="layout">
+        {text('Outline', extras.outline ? 'Hide the outline' : 'Show the outline of headings', extras.onOutline, { pressed: extras.outline })}
+      </ToolbarControls>
+      {/* Editing, Suggesting or Viewing, as Google Docs names them: the mode's name, with the other two under it. */}
+      {extras.mode && extras.onMode && (() => {
+        const onMode = extras.onMode;
+        const now = DOC_MODES.find((m) => m.id === extras.mode) ?? DOC_MODES[0]!;
+        const rows = DOC_MODES.map((m) => ({ label: m.label, detail: m.line, checked: m.id === now.id, run: () => onMode(m.id) }));
+        return (
+          <ToolbarControls label="Mode" tab="review">
+            <ToolbarItem priority="keep" menu={rows}>
+              <Menu label="Document mode" entries={rows}
+                trigger={<button type="button" className="doc-bar-style doc-bar-mode" data-mode={now.id} aria-label={`Document mode: ${now.label}`} title="Editing, Suggesting or Viewing"><span>{now.label}</span><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3.5 5 6 7.5 8.5 5" /></svg></button>} />
+            </ToolbarItem>
+          </ToolbarControls>
+        );
+      })()}
+      <ToolbarControls label="Suggestions" tab="review">
+        {text(state.suggestions > 0 ? `Accept all (${state.suggestions})` : 'Accept all', 'Keep every suggestion as written', () => { settleAll(editor, true); }, { disabled: state.suggestions === 0 })}
+        {text('Reject all', 'Take every suggestion back', () => { settleAll(editor, false); }, { disabled: state.suggestions === 0 })}
+      </ToolbarControls>
+      <ToolbarControls label="Comments and versions" tab="review">
+        {extras.onComments && text(extras.comments ? `Comments (${extras.comments})` : 'Comments', extras.commentsOpen ? 'Hide comments in the margin' : 'Show comments in the margin', extras.onComments, { pressed: extras.commentsOpen })}
+        {extras.onHistory && text('Earlier versions…', `Earlier versions of this document (${HISTORY_KEYS})`, extras.onHistory)}
+        {extras.count && <ToolbarItem priority="low">{text(extras.count.label, `Show ${extras.count.next} instead`, extras.count.onNext)}</ToolbarItem>}
+        <ListenButton id="docs" text={() => editor.getText({ blockSeparator: '\n\n' })} className="strip-btn doc-bar-btn" />
+      </ToolbarControls>
+      {onTool && !viewing && (
+        <ToolbarControls label="Mobius" tab="review">
+          {WRITING_TOOLS.map((t) => (
+            <ToolbarItem key={t.id} priority="low">
+              <button type="button" className="strip-btn bar-text-btn" disabled={busy} title={t.id === 'summarise' ? 'Have Mobius summarise the document' : `Have Mobius ${t.label.toLowerCase()}: the chosen words, or the whole document`}
+                onPointerDown={keep} onClick={() => onTool(t.id, t.id === 'summarise' ? null : selectedText())}>{t.label}</button>
+            </ToolbarItem>
+          ))}
+        </ToolbarControls>
+      )}
+      {/* The Picture tab, while a picture is chosen: what it says to someone who can't see it, and taking it out. */}
+      {state.image && !viewing && (
+        <ToolbarControls label="Picture" tab="image">
+          <label className="doc-bar-alt">
+            <span>Description</span>
+            <input key={state.alt} defaultValue={state.alt} placeholder="What the picture shows" maxLength={300}
+              onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); } }}
+              onBlur={(e) => { const alt = e.currentTarget.value.trim(); if (alt !== state.alt) editor.chain().updateAttributes('image', { alt }).run(); }} />
+          </label>
+          {text('Remove picture', 'Take the picture out of the document', run((c) => c.deleteSelection()), { danger: true })}
+        </ToolbarControls>
+      )}
       {/* The Table tab, while the caret is in a table: its rows and columns as buttons. */}
       {state.table && (
         <ToolbarControls label="Table" tab="table">
@@ -489,7 +574,7 @@ type ShareHow = 'markdown' | 'formatted' | 'html' | 'md' | 'print';
  * earlier version back; Share copies, exports or prints it. A document the agent changed shows those changes as
  * proposals to keep or discard.
  */
-export function DocEditor({ docs, autoFocus = true, review, onTool, onComments, busy = false, toolbarEnd, inFrame = false, afterPage, flush = false }: {
+export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onComments, busy = false, toolbarEnd, inFrame = false, afterPage, flush = false }: {
   /** The format tools start right after the title in the top bar (Knowledge). */
   flush?: boolean;
   docs: NotesState;
@@ -502,6 +587,8 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onComments, 
   autoFocus?: boolean;
   review?: { conversation: string } | null;
   onTool?: (tool: WritingTool, selection: string | null) => void;
+  /** Starts a message to Mobius with this text in the composer (the selection bar's Ask Mobius). */
+  onAsk?: (text: string) => void;
   /** The open document's comments, as they change, so Mobius knows they are there. */
   onComments?: (comments: NoteComment[]) => void;
   busy?: boolean;
@@ -993,7 +1080,7 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onComments, 
       {editor && (
         <Toolbar editor={editor} busy={busy} inFrame={inFrame} flush={flush} {...(onTool ? { onTool } : {})} trailing={toolbarEnd} extras={{
           font, onFont: setFont,
-          ...(inFrame ? { onPageSetup: () => setSettingUp(true) } : {}),
+          ...(inFrame ? { onPageSetup: () => setSettingUp(true), onFind: () => setFinding((f) => ({ replacing: f?.replacing ?? false, token: (f?.token ?? 0) + 1 })), count: { label: countLabel(count, stats, chosenWords), next: COUNT_NEXT[count], onNext: nextCount } } : {}),
           ...(inFrame && own ? { mode, onMode: (m: DocMode) => { setMode(m); if (m !== 'viewing') editor.commands.focus(); } } : {}),
           onLink: () => setLinking(''),
           ...(own?.attach ? { onFile: () => picker.current?.click() } : {}),
@@ -1088,6 +1175,10 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onComments, 
               <button type="button" className="selection-btn" data-action="shorter" title="Have Mobius make these words shorter" disabled={busy} onPointerDown={keep} onClick={() => { onTool('shorter', selection.text); setSelection(null); }}>Shorter</button>
               <button type="button" className="selection-btn" data-action="friendlier" title="Have Mobius rewrite these words to sound friendlier" disabled={busy} onPointerDown={keep} onClick={() => { onTool('friendlier', selection.text); setSelection(null); }}>Friendlier</button>
             </>
+          )}
+          {onAsk && (
+            <button type="button" className="selection-btn" data-action="ask" title="Start a message to Mobius about these words" onPointerDown={keep}
+              onClick={() => { onAsk(`About this passage:\n\n> ${selection.text.replace(/\s+/g, ' ').trim()}\n\n`); setSelection(null); }}>Ask Mobius</button>
           )}
         </div>
       )}
