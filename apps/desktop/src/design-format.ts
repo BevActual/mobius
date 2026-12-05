@@ -114,7 +114,7 @@ export interface Type { font: string; size: number; weight: number; lineHeight: 
 /** Fonts every Mobius has (Inter and JetBrains Mono come with it) or nearly every computer does; any other name works where it is installed. */
 export const FONTS = ['Inter', 'JetBrains Mono', 'System UI', 'Arial', 'Helvetica', 'Georgia', 'Times New Roman', 'Verdana', 'Trebuchet MS', 'Courier New'] as const;
 export const DEFAULT_FONT = 'Inter';
-export interface DesignNode { id: string; type: NodeType; name: string; x: number; y: number; w: number; h: number; fill: string; radius: number; opacity: number; text: string; size: number; weight: number; color: string; align: Align; stroke: string; strokeWidth: number; hidden?: boolean; locked?: boolean; of?: string; overrides?: Record<string, Override>; src?: string; flip?: boolean; dash?: boolean; ends?: LineEnds; group?: string; font?: string; lineHeight?: number; letter?: number; decoration?: Decoration; case?: TextCase; textStyle?: string; rotate?: number; shadow?: Shadow; blur?: number; gradient?: Gradient; points?: PathPoint[]; closed?: boolean; link?: string; pin?: Pin; stretch?: Stretch; fills?: Paint[]; fit?: Fit; transition?: Transition; overlay?: boolean; bind?: Bind; props?: Record<string, string | boolean>; runs?: TextRun[]; autoSize?: AutoSize }
+export interface DesignNode { id: string; type: NodeType; name: string; x: number; y: number; w: number; h: number; fill: string; radius: number; opacity: number; text: string; size: number; weight: number; color: string; align: Align; stroke: string; strokeWidth: number; hidden?: boolean; locked?: boolean; of?: string; overrides?: Record<string, Override>; src?: string; flip?: boolean; dash?: boolean; ends?: LineEnds; group?: string; font?: string; lineHeight?: number; letter?: number; decoration?: Decoration; case?: TextCase; textStyle?: string; rotate?: number; shadow?: Shadow; blur?: number; gradient?: Gradient; points?: PathPoint[]; closed?: boolean; link?: string; pin?: Pin; stretch?: Stretch; fills?: Paint[]; fit?: Fit; transition?: Transition; overlay?: boolean; bind?: Bind; props?: Record<string, string | boolean>; runs?: TextRun[]; autoSize?: AutoSize; /** Stays where it is inside an auto layout, over the layers it places. */ absolute?: boolean; limits?: Limits }
 export type PinX = 'left' | 'right' | 'both' | 'center' | 'scale';
 export type PinY = 'top' | 'bottom' | 'both' | 'center' | 'scale';
 /** What a layer keeps when its frame is resized: see the top of this file. */
@@ -144,7 +144,9 @@ export interface Shadow { x: number; y: number; blur: number; spread: number; co
 export interface Gradient { angle: number; from: string; to: string }
 export type LayoutAlign = 'start' | 'center' | 'end';
 /** A frame's auto layout: see the top of this file. */
-export interface Layout { dir: 'row' | 'column'; gap: number; pad: number; align: LayoutAlign; hug?: boolean }
+export interface Layout { dir: 'row' | 'column'; gap: number; pad: number; align: LayoutAlign; hug?: boolean; /** A row that runs out of width goes on below, `gap` apart. */ wrap?: boolean }
+/** The sizes a layer keeps to when an auto layout stretches it. */
+export interface Limits { minW?: number; maxW?: number; minH?: number; maxH?: number }
 /** Where a component came from: another design (a library, by its path) and the component's id there. */
 export interface LibraryRef { design: string; id: string }
 /** A layout grid drawn over a frame (and snapped to): columns or rows with gutters and margins, or a square grid. */
@@ -189,6 +191,8 @@ function readNode(v: unknown, i: number, taken: Set<string>): DesignNode {
     ...(typeof o.link === 'string' && o.link ? { link: o.link.slice(0, 40), ...(TRANSITIONS.includes(o.transition as Transition) ? { transition: o.transition as Transition } : {}), ...(o.overlay === true && o.link !== 'back' ? { overlay: true } : {}) } : {}),
     ...readPin(o.pin),
     ...(STRETCH.includes(o.stretch as Stretch) ? { stretch: o.stretch as Stretch } : {}),
+    ...(o.absolute === true ? { absolute: true } : {}),
+    ...readLimits(o.limits),
     ...(type === 'image' && FITS.includes(o.fit as Fit) && o.fit !== 'cover' ? { fit: o.fit as Fit } : {}),
     ...(type === 'rect' || type === 'ellipse' || type === 'path' ? readFills(o.fills) : {}),
     ...(type === 'text' ? readType(o) : {}),
@@ -311,7 +315,7 @@ export function setType(n: DesignNode, doc: Pick<DesignDoc, 'textStyles'>, part:
 function readLayout(v: unknown): Layout | undefined {
   const o = obj(v);
   if (o.dir !== 'row' && o.dir !== 'column') return undefined;
-  return { dir: o.dir, gap: num(o.gap, 0, -10_000, 10_000), pad: num(o.pad, 0, 0, 10_000), align: o.align === 'center' || o.align === 'end' ? o.align : 'start', ...(o.hug === true ? { hug: true } : {}) };
+  return { dir: o.dir, gap: num(o.gap, 0, -10_000, 10_000), pad: num(o.pad, 0, 0, 10_000), align: o.align === 'center' || o.align === 'end' ? o.align : 'start', ...(o.hug === true ? { hug: true } : {}), ...(o.wrap === true && o.dir === 'row' ? { wrap: true } : {}) };
 }
 
 /**
@@ -355,6 +359,12 @@ function readGroups(v: unknown, children: DesignNode[]): DesignGroup[] {
 }
 
 const NAMES: Record<NodeType, string> = { path: 'Path', text: 'Text', ellipse: 'Ellipse', instance: 'Copy', rect: 'Rectangle', image: 'Image', line: 'Line' };
+
+function readLimits(v: unknown): { limits?: Limits } {
+  const o = obj(v), out: Limits = {};
+  for (const k of ['minW', 'maxW', 'minH', 'maxH'] as const) if (typeof o[k] === 'number' && Number.isFinite(o[k]) && (o[k] as number) >= 1) out[k] = Math.round(Math.min(100_000, o[k] as number));
+  return Object.keys(out).length ? { limits: out } : {};
+}
 
 function readBind(v: unknown, type: NodeType): { bind?: Bind } {
   const o = obj(v), b: Bind = {};
@@ -449,6 +459,8 @@ export function writeDesign(doc: DesignDoc): string {
     if (n.link) Object.assign(out, { link: n.link }, n.transition ? { transition: n.transition } : {}, n.overlay ? { overlay: true } : {});
     if (n.pin) out.pin = n.pin;
     if (n.stretch) out.stretch = n.stretch;
+    if (n.absolute) out.absolute = true;
+    if (n.limits && Object.keys(n.limits).length) out.limits = n.limits;
     if (n.fills?.length) out.fills = n.fills;
     if (n.fit && n.fit !== 'cover') out.fit = n.fit;
     if (n.rotate) out.rotate = n.rotate;
@@ -817,7 +829,7 @@ function itemsIn(f: DesignFrame, gid?: string): Item[] {
     const chain = groupChain(f, c.group);
     const at = gid ? chain.indexOf(gid) : chain.length;
     if (at < 0) continue;
-    if (at === 0) { items.push({ nodes: [c], ...(c.stretch ? { stretch: c.stretch } : {}) }); continue; }
+    if (at === 0) { if (!c.absolute) items.push({ nodes: [c], ...(c.stretch ? { stretch: c.stretch } : {}) }); continue; }
     const top = chain[at - 1]!;
     const had = byGroup.get(top);
     if (had) { had.nodes.push(c); continue; }
@@ -847,9 +859,10 @@ const sizable = (it: Item) => !it.group || !!it.group.layout;
 /** An item given a new size: a layer takes it; a group's layout places its layers in that size again (and its box takes it). */
 function sizeItem(f: DesignFrame, it: Item, w: number | undefined, h: number | undefined): void {
   if (!it.group) {
-    const n = it.nodes[0]!;
-    if (w !== undefined) n.w = Math.max(1, Math.round(w));
-    if (h !== undefined) n.h = Math.max(1, Math.round(h));
+    const n = it.nodes[0]!, lim = n.limits ?? {};
+    const keep = (v: number, min?: number, max?: number) => Math.max(1, Math.round(Math.min(max ?? Infinity, Math.max(min ?? 1, v))));
+    if (w !== undefined) n.w = keep(w, lim.minW, lim.maxW);
+    if (h !== undefined) n.h = keep(h, lim.minH, lim.maxH);
     return;
   }
   layoutGroup(f, it.group, { w, h });
@@ -867,6 +880,7 @@ function arrange(f: DesignFrame, items: Item[], l: Layout, area: Box, hug: { w: 
   const mainKey = row ? 'w' : 'h', crossKey = row ? 'h' : 'w';
   const hugMain = row ? hug.w : hug.h, hugCross = row ? hug.h : hug.w;
   const fills = (it: Item, key: 'w' | 'h') => sizable(it) && (it.stretch === 'both' || it.stretch === key);
+  if (l.wrap && row && !hug.w) return wrapRows(items, l, area);
   // Across first (so a stretched group lays itself out at its new width), then along.
   const crossRoom = hugCross
     ? items.filter((it) => !fills(it, crossKey)).reduce((m, it) => Math.max(m, boxAround(it.nodes)[crossKey]), 0)
@@ -895,6 +909,38 @@ function arrange(f: DesignFrame, items: Item[], l: Layout, area: Box, hug: { w: 
 }
 
 /**
+ * A row that wraps: items one after another, `gap` apart, onto a new line below when the next would pass the right
+ * padding. `align` lines each line up (left, middle or right) and its items in it (top, middle or bottom).
+ */
+function wrapRows(items: Item[], l: Layout, area: Box): { w: number; h: number } {
+  const room = area.w - l.pad * 2;
+  const boxes = items.map((it) => boxAround(it.nodes));
+  const lines: number[][] = [];
+  let width = 0;
+  boxes.forEach((b, i) => {
+    const line = lines[lines.length - 1];
+    if (line && width + l.gap + b.w <= room) { line.push(i); width += l.gap + b.w; }
+    else { lines.push([i]); width = b.w; }
+  });
+  let y = l.pad, widest = 0;
+  for (const line of lines) {
+    const lineW = line.reduce((t, i) => t + boxes[i]!.w, 0) + (line.length - 1) * l.gap;
+    const lineH = Math.max(...line.map((i) => boxes[i]!.h));
+    widest = Math.max(widest, lineW);
+    let x = l.pad + (l.align === 'center' ? (room - lineW) / 2 : l.align === 'end' ? room - lineW : 0);
+    for (const i of line) {
+      const b = boxes[i]!;
+      const down = l.align === 'center' ? (lineH - b.h) / 2 : l.align === 'end' ? lineH - b.h : 0;
+      const dx = Math.round(area.x + x) - b.x, dy = Math.round(area.y + y + down) - b.y;
+      if (dx || dy) for (const n of items[i]!.nodes) { n.x += dx; n.y += dy; }
+      x += b.w + l.gap;
+    }
+    y += lineH + l.gap;
+  }
+  return { w: Math.round(widest + l.pad * 2), h: Math.round(y - l.gap + l.pad) };
+}
+
+/**
  * Places a group's layers by its auto layout, groups inside it first. With a box, they sit inside it, `pad` in, and
  * it hugs them (with `hug`) or keeps its size. Without one, they are placed from where they start and hug. A size
  * given by the layout around it wins on that side.
@@ -908,7 +954,8 @@ function layoutGroup(f: DesignFrame, g: DesignGroup, given: { w?: number; h?: nu
   const box = g.box ? f.children.find((c) => c.id === g.box) : undefined;
   const around = boxAround(items.flatMap((it) => it.nodes));
   const area: Box = box ? { x: box.x, y: box.y, w: given.w ?? box.w, h: given.h ?? box.h } : { x: around.x - l.pad, y: around.y - l.pad, w: given.w ?? around.w + l.pad * 2, h: given.h ?? around.h + l.pad * 2 };
-  const hug = { w: given.w === undefined && (!box || l.hug === true), h: given.h === undefined && (!box || l.hug === true) };
+  // A row that wraps keeps its width (that is what it wraps in) and can only hug its height.
+  const hug = { w: given.w === undefined && (!box || l.hug === true) && !(l.wrap && box), h: given.h === undefined && (!box || l.hug === true) };
   const need = arrange(f, items, l, area, hug);
   if (!box || !need) return;
   box.w = Math.max(1, Math.round(hug.w ? need.w : area.w));
@@ -924,9 +971,9 @@ export function layoutFrame(f: DesignFrame): void {
   for (const g of f.groups ?? []) if (!g.parent) layoutGroup(f, g);
   const l = f.layout;
   if (!l) return;
-  const hug = l.hug === true;
-  const need = arrange(f, itemsIn(f), l, { x: 0, y: 0, w: f.w, h: f.h }, { w: hug, h: hug });
-  if (need && hug) { f.w = Math.max(1, need.w); f.h = Math.max(1, need.h); }
+  const hug = l.hug === true, wraps = !!l.wrap && l.dir === 'row';
+  const need = arrange(f, itemsIn(f), l, { x: 0, y: 0, w: f.w, h: f.h }, { w: hug && !wraps, h: hug });
+  if (need && hug) { if (!wraps) f.w = Math.max(1, need.w); f.h = Math.max(1, need.h); }
 }
 
 /**
