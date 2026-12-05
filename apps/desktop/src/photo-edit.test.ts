@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { gradePixel, hueOffset, zoneWeights, lookText as lookTextOf, averageAround, clipping, neutralBalance, GRID_SIDE, gridMask, skyMask, toGrid, mergeFaces, namesIn, readPeople, withMarks as marked, freshLookName, lookOf, lookText, parseLook, withLook, FILTER_ID, grainAt, hazeColour, boxBlur, curveAt, curvePixel, parseCurve, withCurve, straightCurve, bandWeights, mixPixel, parseMix, withBand, adjusts, fillMasks, keepMasked, fillLayer, fillFileName, FILL_MAX, copyEdits, pasteEdits, copiedWords, readKeywords, typedKeywords, MAX_KEYWORDS, withMarks, newPlaced, placedSize, placeableFile, brushMask, fromSource, heal, pickSource, toSource, unedited, adjustPixel, applyEdits, autoAmounts, blankAdjustment, coverScale, filterOf, histogram, parseEdits, plainGeometry, turnedSize, weightAt, withFilter, writeEdits, describePixels , type Adjustment } from './photo-edit';
+import { gradePixel, hueOffset, zoneWeights, lookText as lookTextOf, averageAround, clipping, neutralBalance, GRID_SIDE, gridMask, skyMask, toGrid, mergeFaces, namesIn, readPeople, withMarks as marked, freshLookName, lookOf, lookText, parseLook, withLook, FILTER_ID, grainAt, hazeColour, boxBlur, curveAt, curvePixel, parseCurve, withCurve, straightCurve, bandWeights, mixPixel, parseMix, withBand, adjusts, fillMasks, keepMasked, fillLayer, fillFileName, FILL_MAX, copyEdits, pasteEdits, copiedWords, readKeywords, typedKeywords, MAX_KEYWORDS, withMarks, newPlaced, placedSize, placeableFile, brushMask, fromSource, heal, pickSource, toSource, unedited, adjustPixel, applyEdits, autoAmounts, blankAdjustment, coverScale, filterOf, histogram, parseEdits, plainGeometry, turnedSize, weightAt, withFilter, writeEdits, describePixels, lensToPhoto, photoToLens, type Adjustment } from './photo-edit';
 
 describe('photo edits', () => {
   it('read and write adjustments, with defaults and limits', () => {
@@ -623,5 +623,21 @@ describe('lens corrections', () => {
     expect(parseEdits(writeEdits({ version: 1, adjustments: [], lens: plainLens() })).lens).toBeUndefined();
     expect(unedited(e)).toBe(false);
     expect(pasteEdits({ version: 1, adjustments: [] }, copyEdits(e, ['crop'])).lens).toEqual(e.lens);
+  });
+});
+
+describe('retouch spots on a lens-corrected photo', () => {
+  it('a place on the corrected picture goes to the photo and back', () => {
+    const lens = { distortion: 40, vignette: 0, midpoint: 50, vertical: 20, horizontal: -10 };
+    for (const [x, y] of [[0.5, 0.5], [0.1, 0.2], [0.85, 0.7]] as const) {
+      const [px, py] = lensToPhoto(lens, 3000, 2000, x, y);
+      const [bx, by] = photoToLens(lens, 3000, 2000, px, py);
+      expect(Math.abs(bx - x) + Math.abs(by - y)).toBeLessThan(1e-5);
+    }
+    // Off the middle, the correction moves it.
+    const [px] = lensToPhoto(lens, 3000, 2000, 0.1, 0.2);
+    expect(Math.abs(px - 0.1)).toBeGreaterThan(0.005);
+    // No lens, no change.
+    expect(lensToPhoto(undefined, 3000, 2000, 0.3, 0.4)).toEqual([0.3, 0.4]);
   });
 });
