@@ -4859,6 +4859,10 @@ impl Bridge {
                 (Some(w), Some(sh), Some(to)) => s.move_sheet(w, sh, to),
                 _ => Err("a sheet and a place are needed".to_owned()),
             },
+            "charts" => match (text(0), text(1), args.get(2).and_then(Value::as_array)) {
+                (Some(w), Some(sh), Some(asked)) => s.set_sheet_charts(w, sh, asked),
+                _ => Err("a sheet and its charts are needed".to_owned()),
+            },
             "removeSheet" => match (text(0), text(1)) {
                 (Some(w), Some(sh)) => s.remove_sheet(w, sh),
                 _ => Err("a sheet is needed".to_owned()),

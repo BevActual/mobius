@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cellName, changedCells, chartData, columnName, isNumeric, parseCsv, pasted, sheetContext } from './sheets-view';
+import { cellName, changedCells, chartData, columnName, isNumeric, nextError, parseCsv, pasted, sheetContext, withoutDuplicates } from './sheets-view';
 
 describe('sheets', () => {
   it('names columns and cells as spreadsheets do', () => {
@@ -32,5 +32,17 @@ describe('a chart on a sheet', () => {
     expect(chartData('A1:B1', values)).toBeNull();
     expect(chartData('nonsense', values)).toBeNull();
     expect(chartData('A1:B3', [['Month', 'Note'], ['Jan', 'quiet'], ['Feb', 'busy']])).toBeNull();
+  });
+  it('removes duplicate rows, keeping the first and closing the gaps, and finds the next error', () => {
+    const cells = [['Name', 'Pay'], ['Ann', '3'], ['Bo', '4'], ['Ann', '3'], ['Cy', '5']];
+    const got = withoutDuplicates(cells, cells, 1, 4);
+    expect(got.removed).toBe(1);
+    expect(got.changes).toEqual([{ row: 3, col: 0, text: 'Cy' }, { row: 3, col: 1, text: '5' }, { row: 4, col: 0, text: '' }, { row: 4, col: 1, text: '' }]);
+    expect(withoutDuplicates(cells, cells, 1, 2)).toEqual({ changes: [], removed: 0 });
+    const values = [['1', '#DIV/0!'], ['#REF!', '2']];
+    expect(nextError(values, { r: 0, c: 0 })).toEqual({ r: 0, c: 1 });
+    expect(nextError(values, { r: 0, c: 1 })).toEqual({ r: 1, c: 0 });
+    expect(nextError(values, { r: 1, c: 0 })).toEqual({ r: 0, c: 1 });
+    expect(nextError([['1']], { r: 0, c: 0 })).toBeNull();
   });
 });

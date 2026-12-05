@@ -277,6 +277,8 @@ export interface MailCounts { primary: number; transactions: number; updates: nu
 /** A sheet in the Sheets app: each cell as typed (`cells`, a formula starts with =) and as worked out (`values`). */
 /** A chart on a sheet, kept in the workbook's .charts.json: drawn from `range` (first row the series names, first column the categories), its corner at the cell `at`. */
 export interface SheetChart { sheet: string; kind: 'column' | 'line' | 'area'; range: string; at: string; title?: string }
+/** A chart to add or replace at the cell `at`, or take away there with `remove`. */
+export type ChartChange = { at: string; remove: true } | { at: string; kind: SheetChart['kind']; range: string; title?: string };
 export interface SheetData { workbook: string; sheet: string; sheets: string[]; cells: string[][]; values: string[][]; version: string; /** The sheet's charts (older cores send none). */ charts?: SheetChart[] }
 export interface WorkbookInfo { name: string; sheets: string[] }
 export interface SheetsChanged { workbook: string | null; by: 'person' | 'assistant' | 'another app' | 'undo' }
@@ -1329,6 +1331,8 @@ export interface MobiusBridge {
     duplicateSheet?(workbook: string, sheet: string): Promise<{ workbook: string; sheet: string } | NotesFailure>;
     /** Moves a tab to place `to`, counted from 0; answers the new order. */
     moveSheet?(workbook: string, sheet: string, to: number): Promise<{ workbook: string; sheet: string; sheets: string[] } | NotesFailure>;
+    /** The person's chart changes on a sheet: each placed at a cell (one already there is replaced), or `remove: true`. */
+    charts?(workbook: string, sheet: string, charts: ChartChange[]): Promise<SheetData | NotesFailure>;
     onChanged(listener: (change: SheetsChanged) => void): () => void;
   };
   /** The Code app: projects are folders in `code/`; the test command of each is the person's. Only the Tauri shell has it. */

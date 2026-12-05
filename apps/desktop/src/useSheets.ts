@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { isNotesFailure, type CellChange, type SheetData, type WorkbookInfo } from '@mobius/shared';
+import { isNotesFailure, type CellChange, type ChartChange, type SheetData, type WorkbookInfo } from '@mobius/shared';
 import { changedCells } from './sheets-view';
 
 const LAST_KEY = 'mobius.sheets.last';
@@ -141,6 +141,16 @@ export function useSheets(active = true) {
     return true;
   }), [api, inTurn, put]);
 
+  /** Adds, changes or removes charts on the open sheet (Insert › Chart and the Chart tab). */
+  const setCharts = useCallback(async (charts: ChartChange[]) => inTurn(async () => {
+    const d = live.current;
+    if (!api?.charts || !d) return false;
+    const got = await api.charts(d.workbook, d.sheet, charts);
+    if (isNotesFailure(got)) { setMessage(got.message); return false; }
+    put(got);
+    return true;
+  }), [api, inTurn, put]);
+
   const createWorkbook = useCallback(async (name: string) => {
     const made = await api?.createWorkbook(name);
     if (!made || isNotesFailure(made)) { if (made) setMessage(made.message); return null; }
@@ -203,7 +213,7 @@ export function useSheets(active = true) {
     void open(workbook, sheet);
   }, [open]);
 
-  return { available: api !== undefined, settled, openIfIdle, workbooks, data, message, fresh, open, set, shift, createWorkbook, addSheet, renameSheet, removeSheet, duplicateSheet, moveSheet, canDuplicate: Boolean(api?.duplicateSheet), canMove: Boolean(api?.moveSheet), refresh, reload };
+  return { available: api !== undefined, settled, openIfIdle, workbooks, data, message, fresh, open, set, shift, createWorkbook, addSheet, renameSheet, removeSheet, duplicateSheet, moveSheet, setCharts, canChart: Boolean(api?.charts), canDuplicate: Boolean(api?.duplicateSheet), canMove: Boolean(api?.moveSheet), refresh, reload };
 }
 
 export type SheetsState = ReturnType<typeof useSheets>;
