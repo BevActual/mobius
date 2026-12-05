@@ -50,44 +50,19 @@ impl Samples {
             .tracks
             .iter()
             .filter(|t| Song::is_audio(t))
-            .flat_map(|t| {
-                t.clips
-                    .iter()
-                    .filter_map(|c| c.audio.as_ref())
-                    .chain(t.slots.iter().flatten().filter_map(|c| c.audio.as_ref()))
-            })
+            .flat_map(|t| t.clips.iter().filter_map(|c| c.audio.as_ref()).chain(t.slots.iter().flatten().filter_map(|c| c.audio.as_ref())))
             .cloned()
             .collect();
         let clips = audios.iter().map(|a| a.file.clone());
         // And what its samplers and drum pads play.
         let samplers = song.tracks.iter().flat_map(|t| {
-            let pads = t
-                .pads
-                .values()
-                .filter(move |_| t.instrument == crate::song::Instrument::Drums)
-                .filter_map(|p| p.sample.as_ref());
-            Song::sampler_of(t)
-                .into_iter()
-                .chain(pads)
-                .map(|s| s.file.clone())
+            let pads = t.pads.values().filter(move |_| t.instrument == crate::song::Instrument::Drums).filter_map(|p| p.sample.as_ref());
+            Song::sampler_of(t).into_iter().chain(pads).map(|s| s.file.clone())
         });
         // And frozen tracks' files, their Session clips' included.
-        let frozen = song
-            .tracks
-            .iter()
-            .filter_map(|t| t.frozen.as_ref())
-            .flat_map(|f| {
-                std::iter::once(&f.file)
-                    .chain(f.slots.iter().flatten())
-                    .cloned()
-            });
+        let frozen = song.tracks.iter().filter_map(|t| t.frozen.as_ref()).flat_map(|f| std::iter::once(&f.file).chain(f.slots.iter().flatten()).cloned());
         // And wavetable tracks' own tables.
-        let tables = song
-            .tracks
-            .iter()
-            .filter(|t| t.instrument == crate::song::Instrument::Wavetable)
-            .filter_map(|t| t.user_table.as_ref())
-            .map(|u| u.file.clone());
+        let tables = song.tracks.iter().filter(|t| t.instrument == crate::song::Instrument::Wavetable).filter_map(|t| t.user_table.as_ref()).map(|u| u.file.clone());
         let files: Vec<String> = clips.chain(samplers).chain(frozen).chain(tables).collect();
         let mut kept = self.kept.lock().unwrap_or_else(PoisonError::into_inner);
         let mut used = Vec::new();
@@ -113,9 +88,7 @@ impl Samples {
             if key == a.file || song.sounds.contains_key(&key) {
                 continue;
             }
-            let Some(base) = song.sounds.get(&a.file).cloned() else {
-                continue;
-            };
+            let Some(base) = song.sounds.get(&a.file).cloned() else { continue };
             let sound = match tuned.get(&key) {
                 Some((was, sound)) if Arc::ptr_eq(was, &base) => sound.clone(),
                 _ => {
@@ -130,11 +103,7 @@ impl Samples {
         tuned.retain(|key, _| keys.contains(key));
         // A wavetable track's table, cut from its sound once and kept while the sound is.
         for t in &mut song.tracks {
-            t.user_frames = t
-                .user_table
-                .as_ref()
-                .and_then(|u| song.sounds.get(&u.file))
-                .and_then(crate::wavetable::user);
+            t.user_frames = t.user_table.as_ref().and_then(|u| song.sounds.get(&u.file)).and_then(crate::wavetable::user);
         }
         // Only the song's own sounds stay kept.
         kept.retain(|path, _| used.contains(path));
@@ -145,15 +114,10 @@ impl Samples {
 /// The file at `file` in `folder`, from what is kept when it has not changed.
 fn read(folder: &Path, file: &str, kept: &mut Kept) -> Result<(PathBuf, Arc<Sound>), String> {
     let relative = Path::new(file);
-    if file.is_empty()
-        || !relative
-            .components()
-            .all(|c| matches!(c, Component::Normal(_)))
-    {
+    if file.is_empty() || !relative.components().all(|c| matches!(c, Component::Normal(_))) {
         return Err("the file must be inside the song's folder".into());
     }
-    let path = std::fs::canonicalize(folder.join(relative))
-        .map_err(|_| "the file is not there".to_owned())?;
+    let path = std::fs::canonicalize(folder.join(relative)).map_err(|_| "the file is not there".to_owned())?;
     let root = std::fs::canonicalize(folder).map_err(|e| e.to_string())?;
     if !path.starts_with(&root) {
         return Err("the file must be inside the song's folder".into());
@@ -168,9 +132,7 @@ fn read(folder: &Path, file: &str, kept: &mut Kept) -> Result<(PathBuf, Arc<Soun
             return Ok((path, sound.clone()));
         }
     }
-    let sound = Arc::new(crate::wav::read(
-        &std::fs::read(&path).map_err(|e| e.to_string())?,
-    )?);
+    let sound = Arc::new(crate::wav::read(&std::fs::read(&path).map_err(|e| e.to_string())?)?);
     kept.insert(path.clone(), (changed, sound.clone()));
     Ok((path, sound))
 }
@@ -188,12 +150,8 @@ pub fn peaks(sound: &Sound, per: usize) -> (usize, Vec<[f32; 2]>) {
         .step_by(per)
         .map(|start| {
             let end = (start + per).min(frames);
-            let both = sound.left[start..end]
-                .iter()
-                .chain(&sound.right[start..end]);
-            both.fold([f32::INFINITY, f32::NEG_INFINITY], |[lo, hi], x| {
-                [lo.min(*x), hi.max(*x)]
-            })
+            let both = sound.left[start..end].iter().chain(&sound.right[start..end]);
+            both.fold([f32::INFINITY, f32::NEG_INFINITY], |[lo, hi], x| [lo.min(*x), hi.max(*x)])
         })
         .collect();
     (per, points)
@@ -218,11 +176,7 @@ struct Grains {
 
 impl Default for Grains {
     fn default() -> Grains {
-        Grains {
-            grain: i64::MIN,
-            starts: [0.0; 2],
-            speeds: [1.0; 2],
-        }
+        Grains { grain: i64::MIN, starts: [0.0; 2], speeds: [1.0; 2] }
     }
 }
 
@@ -230,22 +184,13 @@ impl Stretch {
     /// Ready to play `placed` at the song's `rate`: with a phase vocoder when it is warped in Complex or Complex Pro.
     #[must_use]
     pub fn for_clip(placed: &Placed, rate: f64) -> Stretch {
-        Stretch {
-            grains: Grains::default(),
-            vocoder: placed
-                .vocoder
-                .is_some()
-                .then(|| Box::new(crate::vocoder::Vocoder::new(rate))),
-        }
+        Stretch { grains: Grains::default(), vocoder: placed.vocoder.is_some().then(|| Box::new(crate::vocoder::Vocoder::new(rate))) }
     }
 
     /// Ready to play any clip at the song's `rate` (a track's Session slots, which share one).
     #[must_use]
     pub fn for_any(rate: f64) -> Stretch {
-        Stretch {
-            grains: Grains::default(),
-            vocoder: Some(Box::new(crate::vocoder::Vocoder::new(rate))),
-        }
+        Stretch { grains: Grains::default(), vocoder: Some(Box::new(crate::vocoder::Vocoder::new(rate))) }
     }
 }
 
@@ -281,18 +226,10 @@ impl Placed {
         let rate = sound.rate;
         let start = audio.offset.max(0.0) * rate;
         let per_beat = |bpm: f64| 60.0 / bpm * rate;
-        let mut markers: Vec<(f64, f64)> = audio
-            .markers
-            .iter()
-            .filter(|m| m.beat.is_finite() && m.sample.is_finite())
-            .map(|m| (m.beat, m.sample))
-            .collect();
+        let mut markers: Vec<(f64, f64)> = audio.markers.iter().filter(|m| m.beat.is_finite() && m.sample.is_finite()).map(|m| (m.beat, m.sample)).collect();
         markers.sort_by(|a, b| a.0.total_cmp(&b.0));
         markers.dedup_by(|a, b| (a.0 - b.0).abs() < 1e-9);
-        let bpm = audio
-            .bpm
-            .filter(|b| b.is_finite() && *b > 0.0)
-            .unwrap_or(tempo);
+        let bpm = audio.bpm.filter(|b| b.is_finite() && *b > 0.0).unwrap_or(tempo);
         let map = if !audio.warp {
             vec![(0.0, start), (1.0, start + per_beat(tempo))]
         } else if markers.len() >= 2 {
@@ -312,27 +249,13 @@ impl Placed {
             Some("texture") => Some(0.1 / seconds_per_beat),
             Some(_) => Some(0.06 / seconds_per_beat),
         };
-        let transpose = if audio.transpose.is_finite() {
-            audio.transpose.clamp(-MAX_TRANSPOSE, MAX_TRANSPOSE)
-        } else {
-            0.0
-        };
+        let transpose = if audio.transpose.is_finite() { audio.transpose.clamp(-MAX_TRANSPOSE, MAX_TRANSPOSE) } else { 0.0 };
         let vocoder = match audio.mode.as_deref().filter(|_| audio.warp) {
             Some("complex") => Some(false),
             Some("complexpro") => Some(true),
             _ => None,
         };
-        Placed {
-            sound,
-            gain: 10f64.powf(audio.gain_db.clamp(-70.0, 24.0) / 20.0) as f32,
-            map,
-            grain,
-            frames_per_beat: seconds_per_beat * rate,
-            transpose,
-            vocoder,
-            tempo,
-            warped: audio.warp,
-        }
+        Placed { sound, gain: 10f64.powf(audio.gain_db.clamp(-70.0, 24.0) / 20.0) as f32, map, grain, frames_per_beat: seconds_per_beat * rate, transpose, vocoder, tempo, warped: audio.warp }
     }
 
     /// Whether its beats follow the song's (warped), or it plays in time at its own speed whatever the tempo.
@@ -375,31 +298,16 @@ impl Placed {
     /// pitch reads each grain at the file's own speed in seconds, so a faster song plays the clip sooner without
     /// raising it; Re-Pitch reads it as its beats go, so it rises and falls with the tempo, as Live 12's does (9.3).
     pub fn at_tempo(&self, beat: f64, stretch: &mut Stretch, more: f64, tempo: f64) -> (f32, f32) {
-        let Some(grain) = self.grain else {
-            return self.at_frame(self.frame(beat));
-        };
+        let Some(grain) = self.grain else { return self.at_frame(self.frame(beat)) };
         let more = if more.is_finite() { more } else { 0.0 };
         // A beat lasts `pace` times as long as at the tempo it was placed at.
-        let pace = if tempo.is_finite() && tempo > 0.0 && (tempo - self.tempo).abs() > 1e-9 {
-            (self.tempo / tempo).clamp(0.1, 10.0)
-        } else {
-            1.0
-        };
-        let speed =
-            2f64.powf((self.transpose + more).clamp(-MAX_TRANSPOSE, MAX_TRANSPOSE) / 12.0) * pace;
+        let pace = if tempo.is_finite() && tempo > 0.0 && (tempo - self.tempo).abs() > 1e-9 { (self.tempo / tempo).clamp(0.1, 10.0) } else { 1.0 };
+        let speed = 2f64.powf((self.transpose + more).clamp(-MAX_TRANSPOSE, MAX_TRANSPOSE) / 12.0) * pace;
         // Complex and Complex Pro: the phase vocoder, reading the file at the speed the transposition asks (the tempo's
         // pace is in the warp already, as each frame is read where the warp puts its beat).
         if let (Some(pro), Some(vocoder)) = (self.vocoder, stretch.vocoder.as_mut()) {
             let per_beat = 60.0 / tempo.max(1e-9) * vocoder.rate();
-            return vocoder.next(
-                beat,
-                pro,
-                per_beat,
-                speed / pace,
-                self.sound.rate,
-                |b| self.frame(b),
-                |f| self.at_frame(f),
-            );
+            return vocoder.next(beat, pro, per_beat, speed / pace, self.sound.rate, |b| self.frame(b), |f| self.at_frame(f));
         }
         let stretch = &mut stretch.grains;
         // The two grains sounding at this beat, half a grain apart, each under a Hann window (the two windows always
@@ -411,32 +319,15 @@ impl Placed {
             // Where a grain starts reading: transposed, it reads faster or slower than the warp moves, so it starts
             // that much earlier or later for its middle (where its window is loudest) to land where the warp puts it,
             // and the clip's timing stays where it was.
-            let at = |k: i64, speed: f64| {
-                self.frame(k as f64 * half) - (speed - 1.0) * half * self.frames_per_beat
+            let at = |k: i64, speed: f64| self.frame(k as f64 * half) - (speed - 1.0) * half * self.frames_per_beat;
+            (stretch.starts, stretch.speeds) = if stretch.grain != i64::MIN && k == stretch.grain + 1 {
+                let (before, was) = (stretch.starts[1], stretch.speeds[1]);
+                // Transposed, it looks only 5 ms either way: further, a burst lines up with the wrong part of itself and moves.
+                let within = if (speed - 1.0).abs() > 1e-6 { 0.005 } else { 0.012 };
+                ([before, self.line_up(before + half * self.frames_per_beat * was, at(k, speed), within)], [was, speed])
+            } else {
+                ([at(k - 1, speed), at(k, speed)], [speed; 2])
             };
-            (stretch.starts, stretch.speeds) =
-                if stretch.grain != i64::MIN && k == stretch.grain + 1 {
-                    let (before, was) = (stretch.starts[1], stretch.speeds[1]);
-                    // Transposed, it looks only 5 ms either way: further, a burst lines up with the wrong part of itself and moves.
-                    let within = if (speed - 1.0).abs() > 1e-6 {
-                        0.005
-                    } else {
-                        0.012
-                    };
-                    (
-                        [
-                            before,
-                            self.line_up(
-                                before + half * self.frames_per_beat * was,
-                                at(k, speed),
-                                within,
-                            ),
-                        ],
-                        [was, speed],
-                    )
-                } else {
-                    ([at(k - 1, speed), at(k, speed)], [speed; 2])
-                };
             stretch.grain = k;
         }
         let (mut l, mut r) = (0.0, 0.0);
@@ -444,9 +335,7 @@ impl Placed {
             let start_beat = start as f64 * half;
             let u = (beat - start_beat) / grain;
             let w = (std::f64::consts::PI * u).sin().powi(2) as f32;
-            let (a, b) = self.at_frame(
-                stretch.starts[i] + (beat - start_beat) * self.frames_per_beat * stretch.speeds[i],
-            );
+            let (a, b) = self.at_frame(stretch.starts[i] + (beat - start_beat) * self.frames_per_beat * stretch.speeds[i]);
             l += a * w;
             r += b * w;
         }
@@ -469,13 +358,7 @@ impl Placed {
         // Nearest the warp first, so a tie (silence, or a steady sound) stays where the warp puts it, and only a sound
         // that carries on (a positive match) moves it.
         let (mut best, mut best_score) = (target, f32::NEG_INFINITY);
-        let lags = (0..=reach / 2).flat_map(|step| {
-            if step == 0 {
-                vec![0]
-            } else {
-                vec![-2 * step, 2 * step]
-            }
-        });
+        let lags = (0..=reach / 2).flat_map(|step| if step == 0 { vec![0] } else { vec![-2 * step, 2 * step] });
         for lag in lags {
             let p = centre + lag;
             if p < 0 || p as usize + span >= x.len() {
@@ -521,28 +404,15 @@ pub fn import(folder: &Path, name: &str, bytes: &[u8]) -> Result<String, String>
         return Err("That sound is too big.".into());
     }
     crate::wav::read(bytes).map_err(|why| format!("Music takes WAV files for now ({why})."))?;
-    let stem = name
-        .strip_suffix(".wav")
-        .or_else(|| name.strip_suffix(".WAV"))
-        .unwrap_or(name);
+    let stem = name.strip_suffix(".wav").or_else(|| name.strip_suffix(".WAV")).unwrap_or(name);
     let stem = crate::record::file_stem(stem, "Sample");
     let samples = folder.join("Samples");
-    std::fs::create_dir_all(&samples)
-        .map_err(|e| format!("The Samples folder could not be made: {e}"))?;
+    std::fs::create_dir_all(&samples).map_err(|e| format!("The Samples folder could not be made: {e}"))?;
     for n in 1u32.. {
-        let file = if n == 1 {
-            format!("{stem}.wav")
-        } else {
-            format!("{stem} {n}.wav")
-        };
-        match std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(samples.join(&file))
-        {
+        let file = if n == 1 { format!("{stem}.wav") } else { format!("{stem} {n}.wav") };
+        match std::fs::OpenOptions::new().write(true).create_new(true).open(samples.join(&file)) {
             Ok(mut out) => {
-                std::io::Write::write_all(&mut out, bytes)
-                    .map_err(|e| format!("The sound could not be saved: {e}"))?;
+                std::io::Write::write_all(&mut out, bytes).map_err(|e| format!("The sound could not be saved: {e}"))?;
                 return Ok(format!("Samples/{file}"));
             }
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
@@ -557,14 +427,10 @@ pub fn import(folder: &Path, name: &str, bytes: &[u8]) -> Result<String, String>
 #[must_use]
 pub fn list(folder: &Path) -> Vec<String> {
     fn walk(dir: &Path, relative: &str, depth: usize, out: &mut Vec<String>) {
-        let Ok(entries) = std::fs::read_dir(dir) else {
-            return;
-        };
+        let Ok(entries) = std::fs::read_dir(dir) else { return };
         for entry in entries.flatten() {
             let name = entry.file_name().to_string_lossy().into_owned();
-            let Ok(kind) = entry.file_type() else {
-                continue;
-            };
+            let Ok(kind) = entry.file_type() else { continue };
             if kind.is_dir() && depth < 3 {
                 walk(&entry.path(), &format!("{relative}/{name}"), depth + 1, out);
             } else if kind.is_file() && name.to_lowercase().ends_with(".wav") {
@@ -591,11 +457,7 @@ mod tests {
     /// A second of a ramp at 1 kHz: frame n is n / 1000.
     fn ramp() -> Arc<Sound> {
         let left: Vec<f32> = (0..1000).map(|n| n as f32 / 1000.0).collect();
-        Arc::new(Sound {
-            rate: 1000.0,
-            right: left.clone(),
-            left,
-        })
+        Arc::new(Sound { rate: 1000.0, right: left.clone(), left })
     }
 
     #[test]
@@ -613,44 +475,27 @@ mod tests {
     #[test]
     fn re_pitch_follows_the_song_tempo_and_gain_is_in_db() {
         // A 60 BPM file in a 120 BPM song: a beat of the clip is a second of the file, so it plays twice as fast.
-        let p = Placed::new(
-            &audio(r#"{"file":"a.wav","warp":true,"mode":"repitch","bpm":240,"gainDb":-6.0206}"#),
-            ramp(),
-            120.0,
-        );
+        let p = Placed::new(&audio(r#"{"file":"a.wav","warp":true,"mode":"repitch","bpm":240,"gainDb":-6.0206}"#), ramp(), 120.0);
         assert!((p.at(1.0, &mut Stretch::default()).0 - 0.25 * 0.5).abs() < 1e-4);
     }
 
     /// A second of a 440 Hz sine at 48 kHz and -12 dBFS.
     fn tone() -> Arc<Sound> {
         let rate = 48_000.0;
-        let left: Vec<f32> = (0..48_000)
-            .map(|n| (0.251 * (std::f64::consts::TAU * 440.0 * f64::from(n) / rate).sin()) as f32)
-            .collect();
-        Arc::new(Sound {
-            rate,
-            right: left.clone(),
-            left,
-        })
+        let left: Vec<f32> = (0..48_000).map(|n| (0.251 * (std::f64::consts::TAU * 440.0 * f64::from(n) / rate).sin()) as f32).collect();
+        Arc::new(Sound { rate, right: left.clone(), left })
     }
 
     /// `p` played for `seconds` of a 120 BPM song at 48 kHz, in order as the engine asks.
     fn play(p: &Placed, seconds: f64) -> Vec<f32> {
         let mut st = Stretch::default();
-        (0..(seconds * 48_000.0) as usize)
-            .map(|i| p.at(i as f64 / 24_000.0, &mut st).0)
-            .collect()
+        (0..(seconds * 48_000.0) as usize).map(|i| p.at(i as f64 / 24_000.0, &mut st).0).collect()
     }
 
     /// The pitch over the middle of `s`, from the time between its first and last upward zero crossings.
     fn pitch(s: &[f32]) -> f64 {
         let mid = &s[s.len() / 5..s.len() * 4 / 5];
-        let ups: Vec<usize> = mid
-            .windows(2)
-            .enumerate()
-            .filter(|(_, w)| w[0] < 0.0 && w[1] >= 0.0)
-            .map(|(i, _)| i)
-            .collect();
+        let ups: Vec<usize> = mid.windows(2).enumerate().filter(|(_, w)| w[0] < 0.0 && w[1] >= 0.0).map(|(i, _)| i).collect();
         (ups.len() - 1) as f64 * 48_000.0 / (ups[ups.len() - 1] - ups[0]) as f64
     }
 
@@ -659,42 +504,23 @@ mod tests {
         let cents = |hz: f64, want: f64| (1200.0 * (hz / want).log2()).abs();
         // Placed at 120 and played where the song has sped up to 180 or slowed to 80: the beats go by faster or slower.
         let heard = |mode: &str, bpm: f64| {
-            let p = Placed::new(
-                &audio(&format!(
-                    r#"{{"file":"a.wav","warp":true,"mode":"{mode}","bpm":120}}"#
-                )),
-                tone(),
-                120.0,
-            );
+            let p = Placed::new(&audio(&format!(r#"{{"file":"a.wav","warp":true,"mode":"{mode}","bpm":120}}"#)), tone(), 120.0);
             let mut st = Stretch::default();
             let per = bpm / 60.0 / 48_000.0;
-            let s: Vec<f32> = (0..24_000)
-                .map(|i| p.at_tempo(i as f64 * per, &mut st, 0.0, bpm).0)
-                .collect();
+            let s: Vec<f32> = (0..24_000).map(|i| p.at_tempo(i as f64 * per, &mut st, 0.0, bpm).0).collect();
             pitch(&s)
         };
         for mode in ["beats", "tones", "texture", "complex"] {
             for bpm in [180.0, 80.0] {
-                assert!(
-                    cents(heard(mode, bpm), 440.0) < 8.0,
-                    "{mode} at {bpm}: {} Hz",
-                    heard(mode, bpm)
-                );
+                assert!(cents(heard(mode, bpm), 440.0) < 8.0, "{mode} at {bpm}: {} Hz", heard(mode, bpm));
             }
         }
         // Re-Pitch plays faster and higher (9.3.4).
         assert!(cents(heard("repitch", 180.0), 660.0) < 2.0);
         // At the tempo it was placed at, the same as before, to the sample.
-        let p = Placed::new(
-            &audio(r#"{"file":"a.wav","warp":true,"mode":"complex","bpm":100}"#),
-            tone(),
-            120.0,
-        );
+        let p = Placed::new(&audio(r#"{"file":"a.wav","warp":true,"mode":"complex","bpm":100}"#), tone(), 120.0);
         let (mut a, mut b) = (Stretch::default(), Stretch::default());
-        assert!(
-            (0..20_000).all(|i| p.at_tempo(i as f64 / 24_000.0, &mut a, 0.0, 120.0)
-                == p.at(i as f64 / 24_000.0, &mut b))
-        );
+        assert!((0..20_000).all(|i| p.at_tempo(i as f64 / 24_000.0, &mut a, 0.0, 120.0) == p.at(i as f64 / 24_000.0, &mut b)));
         // Unwarped, it plays in time: a second in, a second of the file, at the tempo it was placed at.
         let u = Placed::new(&audio(r#"{"file":"a.wav"}"#), ramp(), 120.0);
         assert!(!u.warped() && (u.beat_in_time(1.0) - 2.0).abs() < 1e-12);
@@ -702,35 +528,16 @@ mod tests {
 
     #[test]
     fn transpose_changes_the_pitch_and_keeps_the_timing_but_not_in_re_pitch() {
-        let at = |mode: &str, transpose: f64| {
-            Placed::new(
-                &audio(&format!(
-                    r#"{{"file":"a.wav","warp":true,"mode":"{mode}","bpm":60,"transpose":{transpose}}}"#
-                )),
-                tone(),
-                120.0,
-            )
-        };
+        let at = |mode: &str, transpose: f64| Placed::new(&audio(&format!(r#"{{"file":"a.wav","warp":true,"mode":"{mode}","bpm":60,"transpose":{transpose}}}"#)), tone(), 120.0);
         let cents = |hz: f64, want: f64| (1200.0 * (hz / want).log2()).abs();
         for mode in ["beats", "tones", "texture", "complex"] {
             // An octave up, a fifth down, and a semitone and a half up as cents: still played in half the time.
-            for (st, want) in [
-                (12.0, 880.0),
-                (-7.0, 440.0 * 2f64.powf(-7.0 / 12.0)),
-                (1.5, 440.0 * 2f64.powf(1.5 / 12.0)),
-            ] {
+            for (st, want) in [(12.0, 880.0), (-7.0, 440.0 * 2f64.powf(-7.0 / 12.0)), (1.5, 440.0 * 2f64.powf(1.5 / 12.0))] {
                 let s = play(&at(mode, st), 0.5);
-                assert!(
-                    cents(pitch(&s), want) < 8.0,
-                    "{mode} {st}: {} Hz",
-                    pitch(&s)
-                );
+                assert!(cents(pitch(&s), want) < 8.0, "{mode} {st}: {} Hz", pitch(&s));
                 for w in s[4_800..19_200].chunks(480) {
                     let rms = (w.iter().map(|x| x * x).sum::<f32>() / w.len() as f32).sqrt();
-                    assert!(
-                        (20.0 * (rms / (0.251 / 2f32.sqrt())).log10()).abs() < 2.0,
-                        "{mode} {st}"
-                    );
+                    assert!((20.0 * (rms / (0.251 / 2f32.sqrt())).log10()).abs() < 2.0, "{mode} {st}");
                 }
             }
         }
@@ -739,60 +546,29 @@ mod tests {
         // An envelope's semitones add to the clip's own, and the sum stays within 48.
         let p = at("complex", 5.0);
         let mut st = Stretch::default();
-        let s: Vec<f32> = (0..24_000)
-            .map(|i| p.at_transposed(i as f64 / 24_000.0, &mut st, 7.0).0)
-            .collect();
+        let s: Vec<f32> = (0..24_000).map(|i| p.at_transposed(i as f64 / 24_000.0, &mut st, 7.0).0).collect();
         assert!(cents(pitch(&s), 880.0) < 8.0, "{}", pitch(&s));
-        assert!(
-            Placed::new(
-                &audio(r#"{"file":"a.wav","warp":true,"mode":"complex","transpose":90}"#),
-                tone(),
-                120.0
-            )
-            .transpose
-                == MAX_TRANSPOSE
-        );
+        assert!(Placed::new(&audio(r#"{"file":"a.wav","warp":true,"mode":"complex","transpose":90}"#), tone(), 120.0).transpose == MAX_TRANSPOSE);
     }
 
     #[test]
     fn complex_and_complex_pro_stretch_a_tone_with_a_phase_vocoder_keeping_pitch_level_and_sides() {
         // A 44.1 kHz tone on the left and silence on the right, made at 120 BPM, in a 90 BPM song at 48 kHz.
         let rate = 44_100.0;
-        let left: Vec<f32> = (0..88_200)
-            .map(|n| (0.25 * (std::f64::consts::TAU * 440.0 * f64::from(n) / rate).sin()) as f32)
-            .collect();
-        let sound = Arc::new(Sound {
-            rate,
-            right: vec![0.0; left.len()],
-            left,
-        });
+        let left: Vec<f32> = (0..88_200).map(|n| (0.25 * (std::f64::consts::TAU * 440.0 * f64::from(n) / rate).sin()) as f32).collect();
+        let sound = Arc::new(Sound { rate, right: vec![0.0; left.len()], left });
         let cents = |hz: f64, want: f64| (1200.0 * (hz / want).log2()).abs();
         for mode in ["complex", "complexpro"] {
             for (transpose, hz) in [(0.0, 440.0), (12.0, 880.0)] {
-                let p = Placed::new(
-                    &audio(&format!(
-                        r#"{{"file":"a.wav","warp":true,"mode":"{mode}","bpm":120,"transpose":{transpose}}}"#
-                    )),
-                    sound.clone(),
-                    90.0,
-                );
+                let p = Placed::new(&audio(&format!(r#"{{"file":"a.wav","warp":true,"mode":"{mode}","bpm":120,"transpose":{transpose}}}"#)), sound.clone(), 90.0);
                 let mut st = Stretch::for_clip(&p, 48_000.0);
                 let per = 90.0 / 60.0 / 48_000.0;
                 // From its second beat, as from a seek: there is sound before it.
-                let out: Vec<(f32, f32)> = (0..72_000)
-                    .map(|i| p.at_tempo(1.0 + i as f64 * per, &mut st, 0.0, 90.0))
-                    .collect();
+                let out: Vec<(f32, f32)> = (0..72_000).map(|i| p.at_tempo(1.0 + i as f64 * per, &mut st, 0.0, 90.0)).collect();
                 let l: Vec<f32> = out[4_800..52_800].iter().map(|s| s.0).collect();
-                assert!(
-                    cents(pitch(&l), hz) < 10.0,
-                    "{mode} {transpose}: {}",
-                    pitch(&l)
-                );
+                assert!(cents(pitch(&l), hz) < 10.0, "{mode} {transpose}: {}", pitch(&l));
                 let rms = (l.iter().map(|x| f64::from(x * x)).sum::<f64>() / l.len() as f64).sqrt();
-                assert!(
-                    (rms / (0.25 / 2f64.sqrt()) - 1.0).abs() < 0.1,
-                    "{mode} {transpose}: level {rms}"
-                );
+                assert!((rms / (0.25 / 2f64.sqrt()) - 1.0).abs() < 0.1, "{mode} {transpose}: level {rms}");
                 // The silent side stays silent, and it starts at once (no fade up).
                 assert!(out.iter().all(|s| s.1.abs() < 1e-3), "{mode}: the right");
                 let first = out[..480].iter().fold(0f32, |m, s| m.max(s.0.abs()));
@@ -800,11 +576,7 @@ mod tests {
             }
         }
         // Without a vocoder (a player made without one), Complex plays as grains.
-        let p = Placed::new(
-            &audio(r#"{"file":"a.wav","warp":true,"mode":"complex","bpm":120}"#),
-            sound,
-            90.0,
-        );
+        let p = Placed::new(&audio(r#"{"file":"a.wav","warp":true,"mode":"complex","bpm":120}"#), sound, 90.0);
         assert!(p.at_tempo(0.5, &mut Stretch::default(), 0.0, 90.0).0.abs() <= 0.3);
     }
 
@@ -812,55 +584,25 @@ mod tests {
     fn transposing_keeps_each_sound_where_it_was() {
         // A 20 ms burst of 440 Hz every quarter second, at the song's tempo.
         let rate = 48_000.0;
-        let left: Vec<f32> = (0..96_000)
-            .map(|n| {
-                if n % 12_000 < 960 {
-                    (0.5 * (std::f64::consts::TAU * 440.0 * f64::from(n) / rate).sin()) as f32
-                } else {
-                    0.0
-                }
-            })
-            .collect();
-        let bursts = Arc::new(Sound {
-            rate,
-            right: left.clone(),
-            left,
-        });
+        let left: Vec<f32> = (0..96_000).map(|n| if n % 12_000 < 960 { (0.5 * (std::f64::consts::TAU * 440.0 * f64::from(n) / rate).sin()) as f32 } else { 0.0 }).collect();
+        let bursts = Arc::new(Sound { rate, right: left.clone(), left });
         // Where each burst's sound is centred, in ms from where it starts, from its energy.
         let centres = |s: &[f32]| -> Vec<f64> {
             // From 60 ms before each burst to 80 ms after it, so the next burst's sound never counts.
-            (1..7)
-                .map(|k| {
-                    let from = k * 12_000 - 2_880;
-                    let (sum, at) = s[from..from + 6_720]
-                        .iter()
-                        .enumerate()
-                        .fold((0.0, 0.0), |(e, t), (i, x)| {
-                            (e + f64::from(x * x), t + i as f64 * f64::from(x * x))
-                        });
-                    at / sum / 48.0 - 60.0
-                })
-                .collect()
+            (1..7).map(|k| {
+                let from = k * 12_000 - 2_880;
+                let (sum, at) = s[from..from + 6_720].iter().enumerate().fold((0.0, 0.0), |(e, t), (i, x)| (e + f64::from(x * x), t + i as f64 * f64::from(x * x)));
+                at / sum / 48.0 - 60.0
+            }).collect()
         };
         for mode in ["beats", "tones", "texture", "complex"] {
-            let at = |transpose: f64| {
-                Placed::new(
-                    &audio(&format!(
-                        r#"{{"file":"a.wav","warp":true,"mode":"{mode}","bpm":120,"transpose":{transpose}}}"#
-                    )),
-                    bursts.clone(),
-                    120.0,
-                )
-            };
+            let at = |transpose: f64| Placed::new(&audio(&format!(r#"{{"file":"a.wav","warp":true,"mode":"{mode}","bpm":120,"transpose":{transpose}}}"#)), bursts.clone(), 120.0);
             let plain = centres(&play(&at(0.0), 1.75));
             for transpose in [7.0, -7.0, 12.0] {
                 let moved = centres(&play(&at(transpose), 1.75));
                 // Each burst's 20 ms centred 10 ms in, as the file has it: within 5 ms when transposed (grains repeat or skip a little of it).
                 for (a, b) in plain.iter().zip(&moved) {
-                    assert!(
-                        (a - 10.0).abs() < 0.5 && (b - 10.0).abs() < 5.0,
-                        "{mode} {transpose}: {plain:?} {moved:?}"
-                    );
+                    assert!((a - 10.0).abs() < 0.5 && (b - 10.0).abs() < 5.0, "{mode} {transpose}: {plain:?} {moved:?}");
                 }
             }
         }
@@ -869,29 +611,14 @@ mod tests {
     #[test]
     fn every_mode_that_keeps_pitch_keeps_it_and_its_level() {
         // A 60 BPM file in a 120 BPM song: played in half the time. Re-Pitch goes up an octave; the others stay at 440.
-        let at = |mode: &str| {
-            Placed::new(
-                &audio(&format!(
-                    r#"{{"file":"a.wav","warp":true,"mode":"{mode}","bpm":60}}"#
-                )),
-                tone(),
-                120.0,
-            )
-        };
+        let at = |mode: &str| Placed::new(&audio(&format!(r#"{{"file":"a.wav","warp":true,"mode":"{mode}","bpm":60}}"#)), tone(), 120.0);
         let turntable = play(&at("repitch"), 0.5);
-        assert!(
-            (pitch(&turntable) - 880.0).abs() < 1.0,
-            "{}",
-            pitch(&turntable)
-        );
+        assert!((pitch(&turntable) - 880.0).abs() < 1.0, "{}", pitch(&turntable));
         for mode in ["beats", "tones", "texture", "complex", "complexpro"] {
             let s = play(&at(mode), 0.5);
             let hz = pitch(&s);
             // Within 5 cents.
-            assert!(
-                (1200.0 * (hz / 440.0).log2()).abs() < 5.0,
-                "{mode}: {hz} Hz"
-            );
+            assert!((1200.0 * (hz / 440.0).log2()).abs() < 5.0, "{mode}: {hz} Hz");
             // No grains cancelling: every 10 ms of the middle is within 1.5 dB of the tone's level.
             for w in s[4_800..19_200].chunks(480) {
                 let rms = (w.iter().map(|x| x * x).sum::<f32>() / w.len() as f32).sqrt();
@@ -900,54 +627,22 @@ mod tests {
             }
         }
         // And at its own tempo it is the file as it is, near enough.
-        let same = Placed::new(
-            &audio(r#"{"file":"a.wav","warp":true,"mode":"texture","bpm":60}"#),
-            Arc::new(Sound {
-                rate: 1000.0,
-                left: vec![0.5; 2000],
-                right: vec![0.5; 2000],
-            }),
-            60.0,
-        );
+        let same = Placed::new(&audio(r#"{"file":"a.wav","warp":true,"mode":"texture","bpm":60}"#), Arc::new(Sound { rate: 1000.0, left: vec![0.5; 2000], right: vec![0.5; 2000] }), 60.0);
         assert!((same.at(0.7, &mut Stretch::default()).0 - 0.5).abs() < 1e-4);
     }
 
     #[test]
     fn peaks_give_each_stretch_its_lowest_and_highest() {
-        let sound = Sound {
-            rate: 1000.0,
-            left: vec![0.1, -0.5, 0.2, 0.9, 0.0],
-            right: vec![0.0, 0.0, -0.3, 0.0, 0.0],
-        };
-        assert_eq!(
-            peaks(&sound, 2),
-            (2, vec![[-0.5, 0.1], [-0.3, 0.9], [0.0, 0.0]])
-        );
-        let long = Sound {
-            rate: 1000.0,
-            left: vec![0.0; MAX_PEAKS * 3],
-            right: vec![0.0; MAX_PEAKS * 3],
-        };
+        let sound = Sound { rate: 1000.0, left: vec![0.1, -0.5, 0.2, 0.9, 0.0], right: vec![0.0, 0.0, -0.3, 0.0, 0.0] };
+        assert_eq!(peaks(&sound, 2), (2, vec![[-0.5, 0.1], [-0.3, 0.9], [0.0, 0.0]]));
+        let long = Sound { rate: 1000.0, left: vec![0.0; MAX_PEAKS * 3], right: vec![0.0; MAX_PEAKS * 3] };
         assert_eq!(peaks(&long, 1).0, 3);
     }
 
     #[test]
     fn warp_markers_pin_beats_to_frames() {
         let mut a = audio(r#"{"file":"a.wav","warp":true}"#);
-        a.markers = vec![
-            WarpMarker {
-                sample: 100.0,
-                beat: 0.0,
-            },
-            WarpMarker {
-                sample: 300.0,
-                beat: 1.0,
-            },
-            WarpMarker {
-                sample: 900.0,
-                beat: 2.0,
-            },
-        ];
+        a.markers = vec![WarpMarker { sample: 100.0, beat: 0.0 }, WarpMarker { sample: 300.0, beat: 1.0 }, WarpMarker { sample: 900.0, beat: 2.0 }];
         let p = Placed::new(&a, ramp(), 120.0);
         assert!((p.at(0.5, &mut Stretch::default()).0 - 0.2).abs() < 1e-6);
         assert!((p.at(1.5, &mut Stretch::default()).0 - 0.6).abs() < 1e-6);
@@ -983,9 +678,7 @@ mod tests {
     fn a_clip_with_notes_moved_plays_its_file_retuned_worked_out_once() {
         let dir = std::env::temp_dir().join(format!("mobius-tune-{}", std::process::id()));
         std::fs::create_dir_all(dir.join("Samples")).unwrap();
-        let tone: Vec<f32> = (0..24_000)
-            .map(|i| (2.0 * std::f32::consts::PI * 220.0 * i as f32 / 48_000.0).sin() * 0.3)
-            .collect();
+        let tone: Vec<f32> = (0..24_000).map(|i| (2.0 * std::f32::consts::PI * 220.0 * i as f32 / 48_000.0).sin() * 0.3).collect();
         let mut bytes = Vec::new();
         crate::wav::write(&mut bytes, &tone, &tone, 48_000).unwrap();
         std::fs::write(dir.join("Samples/vox.wav"), &bytes).unwrap();
@@ -999,11 +692,7 @@ mod tests {
         let key = "Samples/vox.wav#tune:0.0000,0.5000,3.000";
         assert_eq!(song.sounds.len(), 2);
         let moved = crate::pitch::analyze(&song.sounds[key]);
-        assert!(
-            moved.notes.iter().all(|n| (n.pitch - 60.0).abs() < 0.2),
-            "{:?}",
-            moved.notes
-        );
+        assert!(moved.notes.iter().all(|n| (n.pitch - 60.0).abs() < 0.2), "{:?}", moved.notes);
         // Loaded again, the retuned sound is the one kept.
         let first = song.sounds[key].clone();
         samples.attach(&mut song, &dir);
@@ -1021,26 +710,12 @@ mod tests {
         w.finish().unwrap();
         let wav = wav.into_inner();
         assert_eq!(import(&dir, "Kick.wav", &wav).unwrap(), "Samples/Kick.wav");
-        assert_eq!(
-            import(&dir, "Kick.wav", &wav).unwrap(),
-            "Samples/Kick 2.wav"
-        );
-        assert_eq!(
-            import(&dir, "../up/Snare", &wav).unwrap(),
-            "Samples/up Snare.wav"
-        );
+        assert_eq!(import(&dir, "Kick.wav", &wav).unwrap(), "Samples/Kick 2.wav");
+        assert_eq!(import(&dir, "../up/Snare", &wav).unwrap(), "Samples/up Snare.wav");
         assert!(import(&dir, "notes.txt", b"hello").is_err());
         std::fs::create_dir_all(dir.join("Samples/Recorded")).unwrap();
         std::fs::write(dir.join("Samples/Recorded/Vocal 1.wav"), &wav).unwrap();
-        assert_eq!(
-            list(&dir),
-            [
-                "Samples/Kick 2.wav",
-                "Samples/Kick.wav",
-                "Samples/Recorded/Vocal 1.wav",
-                "Samples/up Snare.wav"
-            ]
-        );
+        assert_eq!(list(&dir), ["Samples/Kick 2.wav", "Samples/Kick.wav", "Samples/Recorded/Vocal 1.wav", "Samples/up Snare.wav"]);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

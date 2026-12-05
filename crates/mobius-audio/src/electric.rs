@@ -32,13 +32,7 @@ pub struct ElectricSound {
 
 impl Default for ElectricSound {
     fn default() -> ElectricSound {
-        ElectricSound {
-            fork: Fork::Tine,
-            decay: 4.0,
-            hardness: 0.5,
-            bell: 0.4,
-            drive: 0.35,
-        }
+        ElectricSound { fork: Fork::Tine, decay: 4.0, hardness: 0.5, bell: 0.4, drive: 0.35 }
     }
 }
 
@@ -46,8 +40,7 @@ impl ElectricSound {
     /// The settings kept to their ranges.
     #[must_use]
     pub fn clamped(self) -> ElectricSound {
-        let fit =
-            |v: f64, lo: f64, hi: f64, or: f64| if v.is_finite() { v.clamp(lo, hi) } else { or };
+        let fit = |v: f64, lo: f64, hi: f64, or: f64| if v.is_finite() { v.clamp(lo, hi) } else { or };
         ElectricSound {
             fork: self.fork,
             decay: fit(self.decay, 0.2, 20.0, 4.0),
@@ -73,12 +66,7 @@ impl Mode {
         let r = 10f64.powf(-3.0 / (rate * t60.max(0.005)));
         let w = std::f64::consts::TAU * f / rate;
         // A sine from 0, at its peak a quarter cycle on: y[0] = 0, y[1] = amp·r·sin(w).
-        Mode {
-            a1: 2.0 * r * w.cos(),
-            a2: -r * r,
-            y1: amp * r * w.sin(),
-            y2: 0.0,
-        }
+        Mode { a1: 2.0 * r * w.cos(), a2: -r * r, y1: amp * r * w.sin(), y2: 0.0 }
     }
 
     fn sample(&mut self) -> f64 {
@@ -119,9 +107,7 @@ impl Tines {
         let level = velocity.clamp(0.0, 1.0);
         let hz = hz.clamp(20.0, rate * 0.45);
         // Higher notes die sooner; a reed sooner than a tine.
-        let t60 = s.decay
-            * (110.0 / hz).powf(0.3).clamp(0.3, 1.8)
-            * if s.fork == Fork::Reed { 0.6 } else { 1.0 };
+        let t60 = s.decay * (110.0 / hz).powf(0.3).clamp(0.3, 1.8) * if s.fork == Fork::Reed { 0.6 } else { 1.0 };
         // The hammer: a harder tip and a harder hit reach higher.
         let corner = hz * (2.0 + 22.0 * s.hardness * s.hardness) * (0.5 + 0.5 * level);
         let mut modes = [Mode::default(); 4];
@@ -136,12 +122,7 @@ impl Tines {
             }
             let strike = 1.0 / (1.0 + (f / corner).powi(2));
             // The bell is gone in a fraction of the note's own decay.
-            modes[count] = Mode::new(
-                f,
-                (t60 * 0.06 / (k as f64 + 1.0)).max(0.02),
-                level * s.bell * strike * 0.6 / (k as f64 + 1.0),
-                rate,
-            );
+            modes[count] = Mode::new(f, (t60 * 0.06 / (k as f64 + 1.0)).max(0.02), level * s.bell * strike * 0.6 / (k as f64 + 1.0), rate);
             count += 1;
         }
         Tines {
@@ -199,9 +180,7 @@ mod tests {
 
     fn render(sound: ElectricSound, hz: f64, velocity: f64, seconds: f64) -> Vec<f64> {
         let mut t = Tines::new(sound, hz, 48_000.0, velocity);
-        (0..(48_000.0 * seconds) as usize)
-            .map(|_| t.sample())
-            .collect()
+        (0..(48_000.0 * seconds) as usize).map(|_| t.sample()).collect()
     }
     fn rms(x: &[f64]) -> f64 {
         (x.iter().map(|v| v * v).sum::<f64>() / x.len() as f64).sqrt()
@@ -221,105 +200,42 @@ mod tests {
     fn it_sounds_its_note() {
         let x = render(ElectricSound::default(), 220.0, 0.7, 0.5);
         let w = &x[4_800..14_400];
-        assert!(
-            at(w, 220.0) > 10.0 * at(w, 290.0),
-            "{} {}",
-            at(w, 220.0),
-            at(w, 290.0)
-        );
+        assert!(at(w, 220.0) > 10.0 * at(w, 290.0), "{} {}", at(w, 220.0), at(w, 290.0));
     }
 
     #[test]
     fn a_hard_hit_barks_and_a_tine_barks_even_where_a_reed_barks_odd() {
         let bark = |fork: Fork, velocity: f64| {
-            let x = render(
-                ElectricSound {
-                    fork,
-                    drive: 1.0,
-                    bell: 0.0,
-                    ..ElectricSound::default()
-                },
-                110.0,
-                velocity,
-                0.3,
-            );
+            let x = render(ElectricSound { fork, drive: 1.0, bell: 0.0, ..ElectricSound::default() }, 110.0, velocity, 0.3);
             let w = &x[4_800..14_400];
             (at(w, 220.0) / at(w, 110.0), at(w, 330.0) / at(w, 110.0))
         };
         let (soft, hard) = (bark(Fork::Tine, 0.2), bark(Fork::Tine, 1.0));
         assert!(hard.0 > soft.0 * 2.0, "{soft:?} {hard:?}");
         let reed = bark(Fork::Reed, 1.0);
-        assert!(
-            hard.0 > reed.0 * 1.5 && reed.1 / reed.0 > hard.1 / hard.0,
-            "tine {hard:?} reed {reed:?}"
-        );
+        assert!(hard.0 > reed.0 * 1.5 && reed.1 / reed.0 > hard.1 / hard.0, "tine {hard:?} reed {reed:?}");
     }
 
     #[test]
     fn a_hard_hammer_rings_the_bell_which_dies_before_the_note() {
         let bell = |hardness: f64, from: usize| {
-            let x = render(
-                ElectricSound {
-                    hardness,
-                    bell: 1.0,
-                    drive: 0.0,
-                    ..ElectricSound::default()
-                },
-                220.0,
-                0.8,
-                1.0,
-            );
+            let x = render(ElectricSound { hardness, bell: 1.0, drive: 0.0, ..ElectricSound::default() }, 220.0, 0.8, 1.0);
             let w = &x[from..from + 2_400];
             at(w, 220.0 * 6.267) / at(w, 220.0)
         };
-        assert!(
-            bell(1.0, 0) > bell(0.0, 0) * 2.0,
-            "{} {}",
-            bell(1.0, 0),
-            bell(0.0, 0)
-        );
+        assert!(bell(1.0, 0) > bell(0.0, 0) * 2.0, "{} {}", bell(1.0, 0), bell(0.0, 0));
         assert!(bell(1.0, 38_400) < bell(1.0, 0) * 0.1);
     }
 
     #[test]
     fn it_dies_away_by_its_decay_and_never_runs_away() {
-        let short = render(
-            ElectricSound {
-                decay: 0.3,
-                ..ElectricSound::default()
-            },
-            110.0,
-            0.8,
-            1.5,
-        );
-        let long = render(
-            ElectricSound {
-                decay: 8.0,
-                ..ElectricSound::default()
-            },
-            110.0,
-            0.8,
-            1.5,
-        );
+        let short = render(ElectricSound { decay: 0.3, ..ElectricSound::default() }, 110.0, 0.8, 1.5);
+        let long = render(ElectricSound { decay: 8.0, ..ElectricSound::default() }, 110.0, 0.8, 1.5);
         assert!(rms(&short[60_000..72_000]) < rms(&long[60_000..72_000]) * 0.05);
         for fork in [Fork::Tine, Fork::Reed] {
             for hz in [27.5, 440.0, 4_186.0] {
-                let x = render(
-                    ElectricSound {
-                        fork,
-                        decay: 20.0,
-                        hardness: 1.0,
-                        bell: 1.0,
-                        drive: 1.0,
-                    },
-                    hz,
-                    1.0,
-                    0.3,
-                );
-                assert!(
-                    x.iter().all(|v| v.is_finite() && v.abs() < 2.0),
-                    "{fork:?} {hz}"
-                );
+                let x = render(ElectricSound { fork, decay: 20.0, hardness: 1.0, bell: 1.0, drive: 1.0 }, hz, 1.0, 0.3);
+                assert!(x.iter().all(|v| v.is_finite() && v.abs() < 2.0), "{fork:?} {hz}");
                 assert!(rms(&x) > 0.01, "{fork:?} {hz} {}", rms(&x));
             }
         }
@@ -327,19 +243,9 @@ mod tests {
 
     #[test]
     fn settings_out_of_range_are_kept_in_it() {
-        let s = ElectricSound {
-            fork: Fork::Reed,
-            decay: f64::NAN,
-            hardness: -1.0,
-            bell: 3.0,
-            drive: 0.5,
-        }
-        .clamped();
+        let s = ElectricSound { fork: Fork::Reed, decay: f64::NAN, hardness: -1.0, bell: 3.0, drive: 0.5 }.clamped();
         assert_eq!((s.decay, s.hardness, s.bell, s.drive), (4.0, 0.0, 1.0, 0.5));
         let parsed: ElectricSound = serde_json::from_str(r#"{"fork":"reed","bell":0.9}"#).unwrap();
-        assert_eq!(
-            (parsed.fork, parsed.bell, parsed.decay),
-            (Fork::Reed, 0.9, 4.0)
-        );
+        assert_eq!((parsed.fork, parsed.bell, parsed.decay), (Fork::Reed, 0.9, 4.0));
     }
 }

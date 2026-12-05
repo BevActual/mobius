@@ -37,12 +37,7 @@ struct Segment {
 }
 
 impl Segment {
-    fn new(
-        response: &[f32],
-        start: usize,
-        block: usize,
-        planner: &mut RealFftPlanner<f32>,
-    ) -> Option<Segment> {
+    fn new(response: &[f32], start: usize, block: usize, planner: &mut RealFftPlanner<f32>) -> Option<Segment> {
         let taps = response.get(start..)?;
         if taps.is_empty() {
             return None;
@@ -87,15 +82,7 @@ impl Segment {
         // The newest input spectrum, from the last two blocks.
         self.newest = (self.newest + 1) % self.history.len();
         self.time.copy_from_slice(&self.input);
-        if self
-            .forward
-            .process_with_scratch(
-                &mut self.time,
-                &mut self.history[self.newest],
-                &mut self.scratch,
-            )
-            .is_err()
-        {
+        if self.forward.process_with_scratch(&mut self.time, &mut self.history[self.newest], &mut self.scratch).is_err() {
             return;
         }
         self.input.copy_within(block.., 0);
@@ -115,11 +102,7 @@ impl Segment {
         if let Some(last) = self.sum.last_mut() {
             last.im = 0.0;
         }
-        if self
-            .inverse
-            .process_with_scratch(&mut self.sum, &mut self.time, &mut self.scratch)
-            .is_err()
-        {
+        if self.inverse.process_with_scratch(&mut self.sum, &mut self.time, &mut self.scratch).is_err() {
             return;
         }
         // The second half is this block's result (overlap-save), due `start` samples after the block began.
@@ -149,13 +132,7 @@ impl Convolver {
     pub fn new(response: &[f32]) -> Convolver {
         let mut planner = RealFftPlanner::new();
         let mid = response.get(..MID_END.min(response.len())).unwrap_or(&[]);
-        let segments: Vec<Segment> = [
-            Segment::new(mid, HEAD, MID_BLOCK, &mut planner),
-            Segment::new(response, MID_END, TAIL_BLOCK, &mut planner),
-        ]
-        .into_iter()
-        .flatten()
-        .collect();
+        let segments: Vec<Segment> = [Segment::new(mid, HEAD, MID_BLOCK, &mut planner), Segment::new(response, MID_END, TAIL_BLOCK, &mut planner)].into_iter().flatten().collect();
         Convolver {
             head: response.iter().take(HEAD).copied().collect(),
             recent: vec![0.0; HEAD],
@@ -192,9 +169,7 @@ mod tests {
     use super::*;
 
     fn direct(x: &[f32], h: &[f32]) -> Vec<f32> {
-        (0..x.len())
-            .map(|n| (0..h.len().min(n + 1)).map(|k| h[k] * x[n - k]).sum())
-            .collect()
+        (0..x.len()).map(|n| (0..h.len().min(n + 1)).map(|k| h[k] * x[n - k]).sum()).collect()
     }
 
     #[test]
@@ -205,17 +180,11 @@ mod tests {
             (seed >> 8) as f32 / (1u32 << 24) as f32 - 0.5
         };
         let h: Vec<f32> = (0..9000).map(|_| rand()).collect();
-        let x: Vec<f32> = (0..12_000)
-            .map(|i| if i % 997 == 0 { 1.0 } else { rand() * 0.1 })
-            .collect();
+        let x: Vec<f32> = (0..12_000).map(|i| if i % 997 == 0 { 1.0 } else { rand() * 0.1 }).collect();
         let want = direct(&x, &h);
         let mut c = Convolver::new(&h);
         let got: Vec<f32> = x.iter().map(|s| c.process(*s)).collect();
-        let worst = want
-            .iter()
-            .zip(&got)
-            .map(|(a, b)| (a - b).abs())
-            .fold(0.0f32, f32::max);
+        let worst = want.iter().zip(&got).map(|(a, b)| (a - b).abs()).fold(0.0f32, f32::max);
         assert!(worst < 1e-3, "{worst}");
     }
 

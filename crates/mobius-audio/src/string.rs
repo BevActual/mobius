@@ -33,13 +33,7 @@ pub struct StringSound {
 
 impl Default for StringSound {
     fn default() -> StringSound {
-        StringSound {
-            exciter: Exciter::Pluck,
-            decay: 3.0,
-            damping: 0.4,
-            position: 0.2,
-            tone: 0.6,
-        }
+        StringSound { exciter: Exciter::Pluck, decay: 3.0, damping: 0.4, position: 0.2, tone: 0.6 }
     }
 }
 
@@ -49,26 +43,10 @@ impl StringSound {
     pub fn clamped(self) -> StringSound {
         StringSound {
             exciter: self.exciter,
-            decay: if self.decay.is_finite() {
-                self.decay.clamp(0.05, 30.0)
-            } else {
-                3.0
-            },
-            damping: if self.damping.is_finite() {
-                self.damping.clamp(0.0, 1.0)
-            } else {
-                0.4
-            },
-            position: if self.position.is_finite() {
-                self.position.clamp(0.02, 0.5)
-            } else {
-                0.2
-            },
-            tone: if self.tone.is_finite() {
-                self.tone.clamp(0.0, 1.0)
-            } else {
-                0.6
-            },
+            decay: if self.decay.is_finite() { self.decay.clamp(0.05, 30.0) } else { 3.0 },
+            damping: if self.damping.is_finite() { self.damping.clamp(0.0, 1.0) } else { 0.4 },
+            position: if self.position.is_finite() { self.position.clamp(0.02, 0.5) } else { 0.2 },
+            tone: if self.tone.is_finite() { self.tone.clamp(0.0, 1.0) } else { 0.6 },
         }
     }
 }
@@ -113,21 +91,7 @@ impl Strand {
         let t60 = s.decay * (110.0 / hz).powf(0.25).clamp(0.4, 1.6);
         // Each sample of the line goes round once a period, losing this much each time.
         let keep = 10f64.powf(-3.0 / (hz * t60));
-        let mut strand = Strand {
-            line: vec![0.0; len],
-            at: 0,
-            smooth,
-            last: 0.0,
-            keep,
-            ap,
-            ap_x: 0.0,
-            ap_y: 0.0,
-            bow: 0.0,
-            bow_lp: 0.0,
-            bow_tone: 0.0,
-            touch: ((len as f64) * s.position) as usize,
-            seed: seed | 1,
-        };
+        let mut strand = Strand { line: vec![0.0; len], at: 0, smooth, last: 0.0, keep, ap, ap_x: 0.0, ap_y: 0.0, bow: 0.0, bow_lp: 0.0, bow_tone: 0.0, touch: ((len as f64) * s.position) as usize, seed: seed | 1 };
         let level = velocity.clamp(0.0, 1.0);
         // Harder notes are brighter, as a harder pluck or strike is.
         let bright = (0.15 + 0.85 * s.tone) * (0.6 + 0.4 * level);
@@ -237,17 +201,10 @@ mod tests {
     /// The period, in samples, the signal repeats at most closely (autocorrelation over a window).
     fn period(x: &[f64], lo: usize, hi: usize) -> usize {
         let w = &x[2_000..6_000];
-        (lo..hi)
-            .max_by(|&a, &b| {
-                let c = |p: usize| {
-                    w.iter()
-                        .zip(&x[2_000 + p..6_000 + p])
-                        .map(|(u, v)| u * v)
-                        .sum::<f64>()
-                };
-                c(a).total_cmp(&c(b))
-            })
-            .unwrap()
+        (lo..hi).max_by(|&a, &b| {
+            let c = |p: usize| w.iter().zip(&x[2_000 + p..6_000 + p]).map(|(u, v)| u * v).sum::<f64>();
+            c(a).total_cmp(&c(b))
+        }).unwrap()
     }
 
     #[test]
@@ -263,106 +220,36 @@ mod tests {
     #[test]
     fn it_dies_away_by_its_decay_and_damping_darkens_it() {
         let rms = |x: &[f64]| (x.iter().map(|v| v * v).sum::<f64>() / x.len() as f64).sqrt();
-        let short = render(
-            StringSound {
-                decay: 0.5,
-                ..StringSound::default()
-            },
-            110.0,
-            1.5,
-        );
-        let long = render(
-            StringSound {
-                decay: 6.0,
-                ..StringSound::default()
-            },
-            110.0,
-            1.5,
-        );
+        let short = render(StringSound { decay: 0.5, ..StringSound::default() }, 110.0, 1.5);
+        let long = render(StringSound { decay: 6.0, ..StringSound::default() }, 110.0, 1.5);
         let tail = |x: &[f64]| rms(&x[60_000..72_000]);
-        assert!(
-            tail(&short) < tail(&long) * 0.05,
-            "{} vs {}",
-            tail(&short),
-            tail(&long)
-        );
+        assert!(tail(&short) < tail(&long) * 0.05, "{} vs {}", tail(&short), tail(&long));
         // Darker: less of the change from one sample to the next (the top).
-        let edge = |x: &[f64]| {
-            rms(&x.windows(2).map(|w| w[1] - w[0]).collect::<Vec<_>>()[10_000..20_000])
-                / rms(&x[10_000..20_000])
-        };
-        let bright = render(
-            StringSound {
-                damping: 0.0,
-                ..StringSound::default()
-            },
-            220.0,
-            0.5,
-        );
-        let dark = render(
-            StringSound {
-                damping: 1.0,
-                ..StringSound::default()
-            },
-            220.0,
-            0.5,
-        );
+        let edge = |x: &[f64]| rms(&x.windows(2).map(|w| w[1] - w[0]).collect::<Vec<_>>()[10_000..20_000]) / rms(&x[10_000..20_000]);
+        let bright = render(StringSound { damping: 0.0, ..StringSound::default() }, 220.0, 0.5);
+        let dark = render(StringSound { damping: 1.0, ..StringSound::default() }, 220.0, 0.5);
         assert!(edge(&dark) < edge(&bright) * 0.7);
     }
 
     #[test]
     fn a_bow_keeps_it_going_until_it_is_lifted_and_a_hammer_rings() {
         let rms = |x: &[f64]| (x.iter().map(|v| v * v).sum::<f64>() / x.len() as f64).sqrt();
-        let mut s = Strand::new(
-            StringSound {
-                exciter: Exciter::Bow,
-                decay: 0.3,
-                ..StringSound::default()
-            },
-            110.0,
-            48_000.0,
-            0.9,
-            3,
-        );
+        let mut s = Strand::new(StringSound { exciter: Exciter::Bow, decay: 0.3, ..StringSound::default() }, 110.0, 48_000.0, 0.9, 3);
         let held: Vec<f64> = (0..96_000).map(|_| s.sample()).collect();
-        assert!(
-            rms(&held[84_000..96_000]) > 0.01,
-            "bowed {}",
-            rms(&held[84_000..96_000])
-        );
+        assert!(rms(&held[84_000..96_000]) > 0.01, "bowed {}", rms(&held[84_000..96_000]));
         s.lift();
         let after: Vec<f64> = (0..48_000).map(|_| s.sample()).collect();
         assert!(rms(&after[36_000..]) < rms(&held[84_000..96_000]) * 0.01);
-        let hit = render(
-            StringSound {
-                exciter: Exciter::Hammer,
-                ..StringSound::default()
-            },
-            220.0,
-            0.5,
-        );
+        let hit = render(StringSound { exciter: Exciter::Hammer, ..StringSound::default() }, 220.0, 0.5);
         assert!(rms(&hit[4_000..8_000]) > 0.01);
         assert!(hit.iter().all(|v| v.is_finite() && v.abs() < 4.0));
     }
 
     #[test]
     fn settings_out_of_range_are_kept_in_it() {
-        let s = StringSound {
-            exciter: Exciter::Pluck,
-            decay: f64::NAN,
-            damping: 4.0,
-            position: -1.0,
-            tone: 2.0,
-        }
-        .clamped();
-        assert_eq!(
-            (s.decay, s.damping, s.position, s.tone),
-            (3.0, 1.0, 0.02, 1.0)
-        );
+        let s = StringSound { exciter: Exciter::Pluck, decay: f64::NAN, damping: 4.0, position: -1.0, tone: 2.0 }.clamped();
+        assert_eq!((s.decay, s.damping, s.position, s.tone), (3.0, 1.0, 0.02, 1.0));
         let parsed: StringSound = serde_json::from_str(r#"{"exciter":"bow","decay":2}"#).unwrap();
-        assert_eq!(
-            (parsed.exciter, parsed.decay, parsed.damping),
-            (Exciter::Bow, 2.0, 0.4)
-        );
+        assert_eq!((parsed.exciter, parsed.decay, parsed.damping), (Exciter::Bow, 2.0, 0.4));
     }
 }

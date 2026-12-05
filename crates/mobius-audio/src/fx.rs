@@ -22,11 +22,7 @@ const MAX_REPEAT: usize = 768_000;
 fn soft_limit(v: f64) -> f64 {
     let x = v.clamp(-1.0, 1.0);
     let a = x.abs();
-    let y = if a <= 0.8 {
-        a
-    } else {
-        0.8 + 0.2 * ((a - 0.8) / 0.2).tanh()
-    };
+    let y = if a <= 0.8 { a } else { 0.8 + 0.2 * ((a - 0.8) / 0.2).tanh() };
     y.copysign(x)
 }
 
@@ -62,11 +58,7 @@ pub(crate) fn biquad(kind: FilterType, freq: f64, q: f64, gain_db: f64, rate: f6
     let (b0, b1, b2, a0, a1, a2) = match kind {
         FilterType::LowPass | FilterType::HighPass => {
             let alpha = sin / (2.0 * 10f64.powf(q.min(770.0) / 20.0));
-            let s = if kind == FilterType::LowPass {
-                1.0 - cos
-            } else {
-                1.0 + cos
-            };
+            let s = if kind == FilterType::LowPass { 1.0 - cos } else { 1.0 + cos };
             let b1 = if kind == FilterType::LowPass { s } else { -s };
             (s / 2.0, b1, s / 2.0, 1.0 + alpha, -2.0 * cos, 1.0 - alpha)
         }
@@ -80,47 +72,19 @@ pub(crate) fn biquad(kind: FilterType, freq: f64, q: f64, gain_db: f64, rate: f6
         }
         FilterType::AllPass => {
             let alpha = sin / (2.0 * q);
-            (
-                1.0 - alpha,
-                -2.0 * cos,
-                1.0 + alpha,
-                1.0 + alpha,
-                -2.0 * cos,
-                1.0 - alpha,
-            )
+            (1.0 - alpha, -2.0 * cos, 1.0 + alpha, 1.0 + alpha, -2.0 * cos, 1.0 - alpha)
         }
         FilterType::Peaking => {
             let alpha = sin / (2.0 * q);
-            (
-                1.0 + alpha * a,
-                -2.0 * cos,
-                1.0 - alpha * a,
-                1.0 + alpha / a,
-                -2.0 * cos,
-                1.0 - alpha / a,
-            )
+            (1.0 + alpha * a, -2.0 * cos, 1.0 - alpha * a, 1.0 + alpha / a, -2.0 * cos, 1.0 - alpha / a)
         }
         FilterType::LowShelf | FilterType::HighShelf => {
             let alpha = sin / 2.0 * 2f64.sqrt();
             let k = 2.0 * a.sqrt() * alpha;
             if kind == FilterType::LowShelf {
-                (
-                    a * ((a + 1.0) - (a - 1.0) * cos + k),
-                    2.0 * a * ((a - 1.0) - (a + 1.0) * cos),
-                    a * ((a + 1.0) - (a - 1.0) * cos - k),
-                    (a + 1.0) + (a - 1.0) * cos + k,
-                    -2.0 * ((a - 1.0) + (a + 1.0) * cos),
-                    (a + 1.0) + (a - 1.0) * cos - k,
-                )
+                (a * ((a + 1.0) - (a - 1.0) * cos + k), 2.0 * a * ((a - 1.0) - (a + 1.0) * cos), a * ((a + 1.0) - (a - 1.0) * cos - k), (a + 1.0) + (a - 1.0) * cos + k, -2.0 * ((a - 1.0) + (a + 1.0) * cos), (a + 1.0) + (a - 1.0) * cos - k)
             } else {
-                (
-                    a * ((a + 1.0) + (a - 1.0) * cos + k),
-                    -2.0 * a * ((a - 1.0) + (a + 1.0) * cos),
-                    a * ((a + 1.0) + (a - 1.0) * cos - k),
-                    (a + 1.0) - (a - 1.0) * cos + k,
-                    2.0 * ((a - 1.0) - (a + 1.0) * cos),
-                    (a + 1.0) - (a - 1.0) * cos - k,
-                )
+                (a * ((a + 1.0) + (a - 1.0) * cos + k), -2.0 * a * ((a - 1.0) + (a + 1.0) * cos), a * ((a + 1.0) + (a - 1.0) * cos - k), (a + 1.0) - (a - 1.0) * cos + k, 2.0 * ((a - 1.0) - (a + 1.0) * cos), (a + 1.0) - (a - 1.0) * cos - k)
             }
         }
     };
@@ -179,11 +143,7 @@ fn room(rate: f64, size: f64, damp: f64, seed: &mut u32) -> [Vec<f32>; 2] {
     // A convolver turns its response to a set loudness (Web Audio's `normalize`, as browsers work it out).
     let energy: f64 = both.iter().flatten().map(|x| f64::from(*x).powi(2)).sum();
     let power = (energy / (2.0 * length as f64)).sqrt();
-    let power = if power.is_finite() && power >= 0.000_125 {
-        power
-    } else {
-        0.000_125
-    };
+    let power = if power.is_finite() && power >= 0.000_125 { power } else { 0.000_125 };
     let scale = (1.0 / power * 10f64.powf(-58.0 * 0.05) * 44_100.0 / rate) as f32;
     for x in both.iter_mut().flatten() {
         *x *= scale;
@@ -264,23 +224,10 @@ fn linear(d: f64) -> f64 {
 const DIVISION: usize = 32;
 
 impl Compressor {
-    fn new(
-        threshold_db: f64,
-        knee: f64,
-        ratio: f64,
-        attack: f64,
-        release: f64,
-        rate: f64,
-    ) -> Compressor {
+    fn new(threshold_db: f64, knee: f64, ratio: f64, attack: f64, release: f64, rate: f64) -> Compressor {
         let threshold = linear(threshold_db);
         let slope = 1.0 / ratio.max(1.0);
-        let knee_curve = |x: f64, k: f64| {
-            if x < threshold {
-                x
-            } else {
-                threshold + (1.0 - (-k * (x - threshold)).exp()) / k
-            }
-        };
+        let knee_curve = |x: f64, k: f64| if x < threshold { x } else { threshold + (1.0 - (-k * (x - threshold)).exp()) / k };
         // The knee's sharpness: the one whose slope (in dB) at the knee's top is 1 / ratio.
         let top = linear(threshold_db + knee);
         let slope_at = |k: f64| {
@@ -300,21 +247,11 @@ impl Compressor {
         let frames = release.max(0.0) * rate;
         let [y1, y2, y3, y4] = [0.09, 0.16, 0.42, 0.98].map(|z| frames * z);
         let release = [
-            0.999_999_999_999_999_8 * y1 + 1.843_221_968_432_392_3e-16 * y2
-                - 1.937_339_435_167_642_3e-16 * y3
-                + 8.824_516_011_816_245e-18 * y4,
-            -1.578_832_035_284_588_8 * y1 + 2.330_583_703_207_428_6 * y2
-                - 0.914_119_420_484_042_9 * y3
-                + 0.162_367_752_561_203_2 * y4,
-            0.533_414_286_910_642_4 * y1 - 1.272_736_789_213_631 * y2
-                + 0.925_885_604_220_751_2 * y3
-                - 0.186_563_101_917_762_26 * y4,
-            0.087_834_631_382_072_34 * y1 - 0.169_416_296_792_562_2 * y2
-                + 0.085_880_579_515_952_72 * y3
-                - 0.004_298_914_105_462_83 * y4,
-            -0.042_416_883_008_123_074 * y1 + 0.111_569_382_798_760_2 * y2
-                - 0.097_646_763_252_658_72 * y3
-                + 0.028_494_263_462_021_576 * y4,
+            0.999_999_999_999_999_8 * y1 + 1.843_221_968_432_392_3e-16 * y2 - 1.937_339_435_167_642_3e-16 * y3 + 8.824_516_011_816_245e-18 * y4,
+            -1.578_832_035_284_588_8 * y1 + 2.330_583_703_207_428_6 * y2 - 0.914_119_420_484_042_9 * y3 + 0.162_367_752_561_203_2 * y4,
+            0.533_414_286_910_642_4 * y1 - 1.272_736_789_213_631 * y2 + 0.925_885_604_220_751_2 * y3 - 0.186_563_101_917_762_26 * y4,
+            0.087_834_631_382_072_34 * y1 - 0.169_416_296_792_562_2 * y2 + 0.085_880_579_515_952_72 * y3 - 0.004_298_914_105_462_83 * y4,
+            -0.042_416_883_008_123_074 * y1 + 0.111_569_382_798_760_2 * y2 - 0.097_646_763_252_658_72 * y3 + 0.028_494_263_462_021_576 * y4,
         ];
         let mut c = Compressor {
             trigger: Trigger::default(),
@@ -392,17 +329,9 @@ impl Compressor {
         }
         self.division = (self.division + 1) % DIVISION;
         let level = self.trigger.level(l, r, key);
-        let attenuation = if level <= 0.0001 {
-            1.0
-        } else {
-            self.curve(level) / level
-        };
+        let attenuation = if level <= 0.0001 { 1.0 } else { self.curve(level) / level };
         let sat_release = linear((-db(attenuation)).max(2.0) / self.sat_release_frames) - 1.0;
-        let step = if attenuation > self.detector {
-            sat_release
-        } else {
-            1.0
-        };
+        let step = if attenuation > self.detector { sat_release } else { 1.0 };
         self.detector = (self.detector + (attenuation - self.detector) * step).min(1.0);
         if !self.detector.is_finite() {
             self.detector = 1.0;
@@ -436,15 +365,7 @@ struct Gate {
 }
 
 impl Gate {
-    fn new(
-        threshold_db: f64,
-        return_db: f64,
-        attack: f64,
-        hold: f64,
-        release: f64,
-        floor_db: f64,
-        rate: f64,
-    ) -> Gate {
+    fn new(threshold_db: f64, return_db: f64, attack: f64, hold: f64, release: f64, floor_db: f64, rate: f64) -> Gate {
         let step = |seconds: f64| 1.0 / (seconds.max(0.0001) * rate);
         Gate {
             open_at: linear(threshold_db),
@@ -452,11 +373,7 @@ impl Gate {
             rise: step(attack),
             fall: step(release),
             hold: (hold.max(0.0) * rate) as usize,
-            floor: if floor_db <= -90.0 {
-                0.0
-            } else {
-                linear(floor_db.min(0.0))
-            },
+            floor: if floor_db <= -90.0 { 0.0 } else { linear(floor_db.min(0.0)) },
             trigger: Trigger::default(),
             open: false,
             held: 0,
@@ -481,11 +398,7 @@ impl Gate {
                 self.open = false;
             }
         }
-        self.gain = if self.open {
-            (self.gain + self.rise).min(1.0)
-        } else {
-            (self.gain - self.fall).max(0.0)
-        };
+        self.gain = if self.open { (self.gain + self.rise).min(1.0) } else { (self.gain - self.fall).max(0.0) };
         let g = (self.floor + (1.0 - self.floor) * self.gain) as f32;
         (l * g, r * g)
     }
@@ -516,11 +429,7 @@ impl Limiter {
 
     fn process(&mut self, l: f32, r: f32) -> (f32, f32) {
         let peak = f64::from(l.abs().max(r.abs()));
-        let wanted = if peak > self.ceiling {
-            self.ceiling / peak
-        } else {
-            1.0
-        };
+        let wanted = if peak > self.ceiling { self.ceiling / peak } else { 1.0 };
         if wanted < self.gain {
             self.gain = wanted;
             self.held = self.ahead.len();
@@ -541,36 +450,17 @@ enum Kind {
     Input,
     Output,
     Gain,
-    Filter {
-        kind: FilterType,
-        state: [[f64; 4]; 2],
-        cached: Option<([f64; 3], Coefficients)>,
-    },
+    Filter { kind: FilterType, state: [[f64; 4]; 2], cached: Option<([f64; 3], Coefficients)> },
     /// `synced` when its time is in beats (it follows the tempo), not in `seconds`.
-    Delay {
-        ring: Vec<(f32, f32)>,
-        at: usize,
-        feedback: bool,
-        synced: bool,
-    },
-    Lfo {
-        rate: f64,
-        wave: Wave,
-        phase: f64,
-    },
-    Drive {
-        amount: f64,
-    },
+    Delay { ring: Vec<(f32, f32)>, at: usize, feedback: bool, synced: bool },
+    Lfo { rate: f64, wave: Wave, phase: f64 },
+    Drive { amount: f64 },
     Compressor(Box<Compressor>),
     Gate(Box<Gate>),
     Limiter(Box<Limiter>),
     Reverb(Box<[Convolver; 2]>),
-    Pan {
-        stereo_in: bool,
-    },
-    Mix {
-        amount: f64,
-    },
+    Pan { stereo_in: bool },
+    Mix { amount: f64 },
     /// Beat Repeat (Live 12 manual, 29.5); its chance, decay and volume rest in `rest`.
     Repeat(Box<Repeat>),
     /// Auto Pan-Tremolo (29.3); its amount, rate and shape rest in `rest`.
@@ -624,11 +514,7 @@ impl Repeat {
         let Some((at, per)) = at.filter(|(a, p)| a.is_finite() && *p > 0.0) else {
             self.playing = None;
             self.round = i64::MIN;
-            return if self.mix == RepeatMix::Gate {
-                (0.0, 0.0)
-            } else {
-                x
-            };
+            return if self.mix == RepeatMix::Gate { (0.0, 0.0) } else { x };
         };
         let since = at - self.offset;
         let round = (since / self.interval).floor() as i64;
@@ -647,11 +533,7 @@ impl Repeat {
             }
         }
         let Some((e, grid, gate)) = self.playing else {
-            return if self.mix == RepeatMix::Gate {
-                (0.0, 0.0)
-            } else {
-                x
-            };
+            return if self.mix == RepeatMix::Gate { (0.0, 0.0) } else { x };
         };
         let (r, i) = (e / grid, e % grid);
         if r == 0 {
@@ -659,11 +541,7 @@ impl Repeat {
         }
         self.playing = (e + 1 < gate).then_some((e + 1, grid, gate));
         if r == 0 {
-            return if self.mix == RepeatMix::Gate {
-                (0.0, 0.0)
-            } else {
-                x
-            };
+            return if self.mix == RepeatMix::Gate { (0.0, 0.0) } else { x };
         }
         let fade = REPEAT_FADE.min(grid / 4).max(1) as f64;
         // Each repeat fades in and out at the grid's ends, so it never clicks against the next one.
@@ -675,22 +553,14 @@ impl Repeat {
             RepeatMix::Mix | RepeatMix::Gate => {
                 let level = (level * ((gate - e) as f64 / fade).min(1.0)) as f32;
                 let (a, b) = (a * level, b * level);
-                if self.mix == RepeatMix::Mix {
-                    (x.0 + a, x.1 + b)
-                } else {
-                    (a, b)
-                }
+                if self.mix == RepeatMix::Mix { (x.0 + a, x.1 + b) } else { (a, b) }
             }
             // Insert cuts the live sound for the repeats and back: a crossfade at both ends, not a cut, or a tone that
             // isn't at a zero crossing jumps (the grid's own fade only hid that when it was). The first repeat's start
             // needs no fade of its own, since it carries on from the same sound the grid took.
             RepeatMix::Insert => {
                 let into = (e + 1 - grid) as f64 / fade;
-                let level = if r == 1 {
-                    volume * ((grid - i) as f64 / fade).min(1.0)
-                } else {
-                    level
-                };
+                let level = if r == 1 { volume * ((grid - i) as f64 / fade).min(1.0) } else { level };
                 let wet = into.min((gate - e - 1) as f64 / fade).clamp(0.0, 1.0);
                 let (a, b) = (a * level as f32, b * level as f32);
                 let wet = wet as f32;
@@ -724,33 +594,15 @@ impl PanWave {
     fn at(self, p: f64) -> f64 {
         match self {
             PanWave::Sine => (TAU * p).sin(),
-            PanWave::Triangle => {
-                if p < 0.25 {
-                    4.0 * p
-                } else if p < 0.75 {
-                    2.0 - 4.0 * p
-                } else {
-                    4.0 * p - 4.0
-                }
-            }
+            PanWave::Triangle => if p < 0.25 { 4.0 * p } else if p < 0.75 { 2.0 - 4.0 * p } else { 4.0 * p - 4.0 },
             // A rise that slows into its top, then a fall that slows into its bottom: a fin each way.
             PanWave::Shark => {
                 let charge = |t: f64| 1.0 - (1.0 - t).powi(2);
-                if p < 0.5 {
-                    2.0 * charge(2.0 * p) - 1.0
-                } else {
-                    1.0 - 2.0 * charge(2.0 * p - 1.0)
-                }
+                if p < 0.5 { 2.0 * charge(2.0 * p) - 1.0 } else { 1.0 - 2.0 * charge(2.0 * p - 1.0) }
             }
             PanWave::SawUp => 2.0 * p - 1.0,
             PanWave::SawDown => 1.0 - 2.0 * p,
-            PanWave::Square => {
-                if p < 0.5 {
-                    1.0
-                } else {
-                    -1.0
-                }
-            }
+            PanWave::Square => if p < 0.5 { 1.0 } else { -1.0 },
             PanWave::Random | PanWave::Wander | PanWave::Hold => 0.0,
         }
     }
@@ -803,17 +655,9 @@ impl AutoPan {
             _ => PanWave::Sine,
         };
         let tremolo = p.get("mode").and_then(Value::as_str) == Some("tremolo");
-        let sync = p
-            .get("sync")
-            .and_then(Value::as_f64)
-            .filter(|s| s.is_finite() && *s > 0.0)
-            .map(|s| s.clamp(0.25, 512.0));
+        let sync = p.get("sync").and_then(Value::as_f64).filter(|s| s.is_finite() && *s > 0.0).map(|s| s.clamp(0.25, 512.0));
         // Spin isn't there for the random waves (29.3), so they keep Phase.
-        let spin = if wave.random() {
-            0.0
-        } else {
-            num(p, "spin", 0.0).clamp(0.0, 1.0)
-        };
+        let spin = if wave.random() { 0.0 } else { num(p, "spin", 0.0).clamp(0.0, 1.0) };
         AutoPan {
             tremolo,
             wave,
@@ -860,9 +704,7 @@ impl AutoPan {
             let cycles = beat * 4.0 / sync + self.offset;
             return [cycles, cycles * speeds[1]];
         }
-        let hz = self
-            .sync
-            .map_or(hz, |s| 1.0 / (s / 4.0 * self.seconds_per_beat));
+        let hz = self.sync.map_or(hz, |s| 1.0 / (s / 4.0 * self.seconds_per_beat));
         for (s, speed) in speeds.iter().enumerate() {
             self.at[s] += hz * speed / rate;
             if self.at[s] >= 1.0 {
@@ -871,27 +713,14 @@ impl AutoPan {
                 self.cycles[s] += whole as i64;
             }
         }
-        [
-            self.cycles[0] as f64 + self.at[0],
-            self.cycles[1] as f64 + self.at[1],
-        ]
+        [self.cycles[0] as f64 + self.at[0], self.cycles[1] as f64 + self.at[1]]
     }
 
     /// What it sends on for one sample: `x` coming in, `clock` the beat now and the beats a sample (None when the song
     /// isn't playing), and its amount (0 to 1), rate (Hz) and shape (-1 to 1).
-    fn process(
-        &mut self,
-        x: (f32, f32),
-        clock: Option<(f64, f64)>,
-        settings: [f64; 3],
-        rate: f64,
-    ) -> (f32, f32) {
+    fn process(&mut self, x: (f32, f32), clock: Option<(f64, f64)>, settings: [f64; 3], rate: f64) -> (f32, f32) {
         let [amount, hz, bend] = settings;
-        let (amount, hz, bend) = (
-            amount.clamp(0.0, 1.0),
-            hz.clamp(0.005, 40.0),
-            bend.clamp(-1.0, 1.0),
-        );
+        let (amount, hz, bend) = (amount.clamp(0.0, 1.0), hz.clamp(0.005, 40.0), bend.clamp(-1.0, 1.0));
         let place = self.place(clock, hz, rate);
         let mut y = [0.0; 2];
         if self.wave.random() {
@@ -915,10 +744,7 @@ impl AutoPan {
             y[1] = y[0] + (y[1] - y[0]) * width;
         } else {
             let lead = if self.spin > 0.0 { 0.0 } else { self.phase };
-            y = [
-                self.wave.at(place[0].rem_euclid(1.0)),
-                self.wave.at((place[1] + lead).rem_euclid(1.0)),
-            ];
+            y = [self.wave.at(place[0].rem_euclid(1.0)), self.wave.at((place[1] + lead).rem_euclid(1.0))];
         }
         // Shape: above 0 pushes the wave toward its limits, below 0 sharpens its peaks. Invert turns it over.
         let e = 4f64.powf(-bend);
@@ -1004,9 +830,7 @@ struct Device {
 /// An effect's id as a number the audio thread can compare without its text (FNV-1a).
 #[must_use]
 pub fn fx_key(id: &str) -> u64 {
-    id.bytes().fold(0xcbf2_9ce4_8422_2325, |h, b| {
-        (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
-    })
+    id.bytes().fold(0xcbf2_9ce4_8422_2325, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3))
 }
 
 /// The ids of an effect's parts, in the order [`Chain::levels`] numbers them (a built-in effect's are the ones
@@ -1030,11 +854,7 @@ pub fn part_ids(e: &Value) -> Vec<String> {
 /// A level in dB from a sum of squares over `n` samples: their RMS, with silence at -90 (studio-audio.ts `rmsDb`).
 fn rms_db(energy: f64, n: usize) -> f64 {
     let rms = (energy / n.max(1) as f64).sqrt();
-    if rms > 0.0 {
-        (20.0 * rms.log10()).max(-90.0)
-    } else {
-        -90.0
-    }
+    if rms > 0.0 { (20.0 * rms.log10()).max(-90.0) } else { -90.0 }
 }
 
 /// A filter's `type`, low-pass when it has none.
@@ -1057,22 +877,12 @@ pub(crate) fn filter_named(name: &str) -> FilterType {
 }
 
 fn num(o: &Value, key: &str, fallback: f64) -> f64 {
-    o.get(key)
-        .and_then(Value::as_f64)
-        .filter(|v| v.is_finite())
-        .unwrap_or(fallback)
+    o.get(key).and_then(Value::as_f64).filter(|v| v.is_finite()).unwrap_or(fallback)
 }
 
 impl Device {
     /// A device from its definition (device-format.ts `Device`), or None when it can't be played.
-    fn new(
-        def: &Value,
-        rate: f64,
-        seconds_per_beat: f64,
-        limit: bool,
-        stereo_in: bool,
-        seed: &mut u32,
-    ) -> Option<Device> {
+    fn new(def: &Value, rate: f64, seconds_per_beat: f64, limit: bool, stereo_in: bool, seed: &mut u32) -> Option<Device> {
         let list = def.get("parts")?.as_array()?;
         let mut ids: Vec<&str> = Vec::new();
         let mut parts = Vec::new();
@@ -1091,35 +901,14 @@ impl Device {
                     let kind = filter_type(p);
                     // A shelf has no resonance in Web Audio, so it rests at the node's own 1.
                     let shelf = matches!(kind, FilterType::LowShelf | FilterType::HighShelf);
-                    rest = [
-                        num(p, "cutoff", 1000.0),
-                        if shelf { 1.0 } else { num(p, "resonance", 1.0) },
-                        num(p, "gain", 0.0),
-                    ];
-                    Kind::Filter {
-                        kind,
-                        state: [[0.0; 4]; 2],
-                        cached: None,
-                    }
+                    rest = [num(p, "cutoff", 1000.0), if shelf { 1.0 } else { num(p, "resonance", 1.0) }, num(p, "gain", 0.0)];
+                    Kind::Filter { kind, state: [[0.0; 4]; 2], cached: None }
                 }
                 "delay" => {
                     // In beats, or in `seconds` when it has them (a chorus's few milliseconds, whatever the tempo).
-                    rest[0] = p
-                        .get("seconds")
-                        .and_then(Value::as_f64)
-                        .filter(|s| s.is_finite())
-                        .unwrap_or_else(|| num(p, "time", 0.75) * seconds_per_beat)
-                        .clamp(0.0, MAX_DELAY);
-                    let synced = !p
-                        .get("seconds")
-                        .and_then(Value::as_f64)
-                        .is_some_and(f64::is_finite);
-                    Kind::Delay {
-                        ring: vec![(0.0, 0.0); (MAX_DELAY * rate) as usize + 2 * QUANTUM + 2],
-                        at: 0,
-                        feedback: false,
-                        synced,
-                    }
+                    rest[0] = p.get("seconds").and_then(Value::as_f64).filter(|s| s.is_finite()).unwrap_or_else(|| num(p, "time", 0.75) * seconds_per_beat).clamp(0.0, MAX_DELAY);
+                    let synced = !p.get("seconds").and_then(Value::as_f64).is_some_and(f64::is_finite);
+                    Kind::Delay { ring: vec![(0.0, 0.0); (MAX_DELAY * rate) as usize + 2 * QUANTUM + 2], at: 0, feedback: false, synced }
                 }
                 "lfo" => {
                     let wave = match p.get("shape").and_then(Value::as_str).unwrap_or("sine") {
@@ -1129,59 +918,23 @@ impl Device {
                         _ => Wave::Sine,
                     };
                     rest[0] = num(p, "depth", 0.0);
-                    Kind::Lfo {
-                        rate: num(p, "rate", 1.0).clamp(0.0, 40.0),
-                        wave,
-                        phase: num(p, "phase", 0.0).rem_euclid(1.0),
-                    }
+                    Kind::Lfo { rate: num(p, "rate", 1.0).clamp(0.0, 40.0), wave, phase: num(p, "phase", 0.0).rem_euclid(1.0) }
                 }
-                "gate" => Kind::Gate(Box::new(Gate::new(
-                    num(p, "threshold", -40.0),
-                    num(p, "return", 3.0),
-                    num(p, "attack", 0.001),
-                    num(p, "hold", 0.01),
-                    num(p, "release", 0.1),
-                    num(p, "floor", -90.0),
-                    rate,
-                ))),
-                "limiter" => Kind::Limiter(Box::new(Limiter::new(
-                    num(p, "ceiling", -0.3),
-                    num(p, "release", 0.05),
-                    rate,
-                ))),
-                "drive" => Kind::Drive {
-                    amount: num(p, "amount", 0.3).clamp(0.0, 1.0),
-                },
-                "compressor" => Kind::Compressor(Box::new(Compressor::new(
-                    num(p, "threshold", -18.0),
-                    num(p, "knee", 6.0),
-                    num(p, "ratio", 4.0),
-                    num(p, "attack", 0.01),
-                    num(p, "release", 0.2),
-                    rate,
-                ))),
+                "gate" => Kind::Gate(Box::new(Gate::new(num(p, "threshold", -40.0), num(p, "return", 3.0), num(p, "attack", 0.001), num(p, "hold", 0.01), num(p, "release", 0.1), num(p, "floor", -90.0), rate))),
+                "limiter" => Kind::Limiter(Box::new(Limiter::new(num(p, "ceiling", -0.3), num(p, "release", 0.05), rate))),
+                "drive" => Kind::Drive { amount: num(p, "amount", 0.3).clamp(0.0, 1.0) },
+                "compressor" => Kind::Compressor(Box::new(Compressor::new(num(p, "threshold", -18.0), num(p, "knee", 6.0), num(p, "ratio", 4.0), num(p, "attack", 0.01), num(p, "release", 0.2), rate))),
                 "reverb" => {
-                    let [l, r] = room(
-                        rate,
-                        num(p, "size", 2.0).clamp(0.01, 8.0),
-                        num(p, "damp", 0.4).clamp(0.0, 1.0),
-                        seed,
-                    );
+                    let [l, r] = room(rate, num(p, "size", 2.0).clamp(0.01, 8.0), num(p, "damp", 0.4).clamp(0.0, 1.0), seed);
                     Kind::Reverb(Box::new([Convolver::new(&l), Convolver::new(&r)]))
                 }
                 "pan" => {
                     rest[0] = num(p, "pan", 0.0);
                     Kind::Pan { stereo_in: false }
                 }
-                "mix" => Kind::Mix {
-                    amount: num(p, "amount", 0.25),
-                },
+                "mix" => Kind::Mix { amount: num(p, "amount", 0.25) },
                 "repeat" => {
-                    rest = [
-                        num(p, "chance", 1.0).clamp(0.0, 1.0),
-                        num(p, "decay", 0.0).clamp(0.0, 1.0),
-                        num(p, "volume", 1.0).clamp(0.0, 4.0),
-                    ];
+                    rest = [num(p, "chance", 1.0).clamp(0.0, 1.0), num(p, "decay", 0.0).clamp(0.0, 1.0), num(p, "volume", 1.0).clamp(0.0, 4.0)];
                     let mix = match p.get("mix").and_then(Value::as_str) {
                         Some("insert") => RepeatMix::Insert,
                         Some("gate") => RepeatMix::Gate,
@@ -1192,79 +945,33 @@ impl Device {
                     // Room for its longest grid at half the song's tempo.
                     let room = (grid / 4.0 * seconds_per_beat * rate * 2.0).ceil() as usize + 1;
                     *seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
-                    Kind::Repeat(Box::new(Repeat {
-                        interval,
-                        offset: num(p, "offset", 0.0).clamp(0.0, interval),
-                        gate: num(p, "gate", 8.0).clamp(0.5, 64.0),
-                        grid,
-                        mix,
-                        seed: *seed | 1,
-                        buffer: vec![(0.0, 0.0); room.min(MAX_REPEAT)],
-                        round: i64::MIN,
-                        playing: None,
-                    }))
+                    Kind::Repeat(Box::new(Repeat { interval, offset: num(p, "offset", 0.0).clamp(0.0, interval), gate: num(p, "gate", 8.0).clamp(0.5, 64.0), grid, mix, seed: *seed | 1, buffer: vec![(0.0, 0.0); room.min(MAX_REPEAT)], round: i64::MIN, playing: None }))
                 }
                 "autopan" => {
-                    rest = [
-                        num(p, "amount", 0.5).clamp(0.0, 1.0),
-                        num(p, "rate", 1.0).clamp(0.005, 40.0),
-                        num(p, "shape", 0.0).clamp(-1.0, 1.0),
-                    ];
+                    rest = [num(p, "amount", 0.5).clamp(0.0, 1.0), num(p, "rate", 1.0).clamp(0.005, 40.0), num(p, "shape", 0.0).clamp(-1.0, 1.0)];
                     *seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
                     Kind::AutoPan(Box::new(AutoPan::new(p, seconds_per_beat, rate, *seed)))
                 }
                 "buss" => {
-                    rest = [
-                        num(p, "drive", 0.2).clamp(0.0, 1.0),
-                        num(p, "transients", 0.0).clamp(-1.0, 1.0),
-                        num(p, "boom", 0.0).clamp(0.0, 1.0),
-                    ];
+                    rest = [num(p, "drive", 0.2).clamp(0.0, 1.0), num(p, "transients", 0.0).clamp(-1.0, 1.0), num(p, "boom", 0.0).clamp(0.0, 1.0)];
                     Kind::Buss(Box::new(crate::buss::Buss::new(p, rate)))
                 }
                 "echo" => {
-                    rest = [
-                        num(p, "feedback", 0.5).clamp(0.0, 1.0),
-                        num(p, "reverb", 0.0).clamp(0.0, 1.0),
-                        num(p, "modDelay", 0.0).clamp(0.0, 1.0),
-                    ];
+                    rest = [num(p, "feedback", 0.5).clamp(0.0, 1.0), num(p, "reverb", 0.0).clamp(0.0, 1.0), num(p, "modDelay", 0.0).clamp(0.0, 1.0)];
                     *seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
-                    Kind::Echo(Box::new(crate::echo::Echo::new(
-                        p,
-                        seconds_per_beat,
-                        rate,
-                        *seed,
-                    )))
+                    Kind::Echo(Box::new(crate::echo::Echo::new(p, seconds_per_beat, rate, *seed)))
                 }
                 _ => return None,
             };
             ids.push(id);
-            parts.push(Part {
-                kind,
-                rest,
-                out: [[0.0; QUANTUM]; 2],
-                ins: [[[0.0; QUANTUM]; 2]; 2],
-                moved: [[0.0; QUANTUM]; 3],
-                has_cable: [false; 3],
-                stereo: false,
-            });
+            parts.push(Part { kind, rest, out: [[0.0; QUANTUM]; 2], ins: [[[0.0; QUANTUM]; 2]; 2], moved: [[0.0; QUANTUM]; 3], has_cable: [false; 3], stereo: false });
         }
         let find = |id: &str| ids.iter().position(|i| *i == id);
         let input = parts.iter().position(|p| matches!(p.kind, Kind::Input))?;
         let out_part = parts.iter().position(|p| matches!(p.kind, Kind::Output))?;
         let mut cables = Vec::new();
-        for c in def
-            .get("cables")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-            .take(48)
-        {
-            let (Some(from), Some(to)) = (
-                c.get(0).and_then(Value::as_str),
-                c.get(1).and_then(Value::as_str),
-            ) else {
-                continue;
-            };
+        for c in def.get("cables").and_then(Value::as_array).into_iter().flatten().take(48) {
+            let (Some(from), Some(to)) = (c.get(0).and_then(Value::as_str), c.get(1).and_then(Value::as_str)) else { continue };
             let Some(from) = find(from) else { continue };
             let (to_id, port) = to.split_once('.').map_or((to, None), |(a, b)| (a, Some(b)));
             let Some(to) = find(to_id) else { continue };
@@ -1274,10 +981,7 @@ impl Device {
                 (Kind::Mix { .. }, Some("wet")) => End::Port(1),
                 (Kind::Mix { .. }, _) => continue,
                 (_, None) => End::Port(0),
-                (Kind::Gain, Some("gain"))
-                | (Kind::Delay { .. }, Some("time"))
-                | (Kind::Pan { .. }, Some("pan"))
-                | (Kind::Filter { .. }, Some("cutoff")) => End::Param(0),
+                (Kind::Gain, Some("gain")) | (Kind::Delay { .. }, Some("time")) | (Kind::Pan { .. }, Some("pan")) | (Kind::Filter { .. }, Some("cutoff")) => End::Param(0),
                 (Kind::Filter { .. }, Some("resonance")) => End::Param(1),
                 (Kind::Filter { .. }, Some("gain")) => End::Param(2),
                 _ => continue,
@@ -1292,13 +996,11 @@ impl Device {
         let mut done = vec![false; n];
         let mut order = Vec::with_capacity(n);
         while order.len() < n {
-            let ready =
-                (0..n).find(|&p| !done[p] && cables.iter().all(|&(f, t, _)| t != p || done[f]));
+            let ready = (0..n).find(|&p| !done[p] && cables.iter().all(|&(f, t, _)| t != p || done[f]));
             let next = match ready {
                 Some(p) => p,
                 None => {
-                    let p = (0..n)
-                        .find(|&p| !done[p] && matches!(parts[p].kind, Kind::Delay { .. }))?;
+                    let p = (0..n).find(|&p| !done[p] && matches!(parts[p].kind, Kind::Delay { .. }))?;
                     if let Kind::Delay { feedback, .. } = &mut parts[p].kind {
                         *feedback = true;
                     }
@@ -1315,34 +1017,19 @@ impl Device {
         parts[input].stereo = stereo_in;
         for _ in 0..n {
             for &(f, t, end) in &cables {
-                if matches!(end, End::Port(_))
-                    && parts[f].stereo
-                    && !matches!(parts[t].kind, Kind::Lfo { .. })
-                {
+                if matches!(end, End::Port(_)) && parts[f].stereo && !matches!(parts[t].kind, Kind::Lfo { .. }) {
                     parts[t].stereo = true;
                 }
             }
             for p in &mut parts {
                 // A compressor always sends two channels on, as browsers make it.
-                if matches!(
-                    p.kind,
-                    Kind::Reverb(_)
-                        | Kind::Pan { .. }
-                        | Kind::Compressor(_)
-                        | Kind::Gate(_)
-                        | Kind::Limiter(_)
-                        | Kind::AutoPan(_)
-                        | Kind::Buss(_)
-                        | Kind::Echo(_)
-                ) {
+                if matches!(p.kind, Kind::Reverb(_) | Kind::Pan { .. } | Kind::Compressor(_) | Kind::Gate(_) | Kind::Limiter(_) | Kind::AutoPan(_) | Kind::Buss(_) | Kind::Echo(_)) {
                     p.stereo = true;
                 }
             }
         }
         for t in 0..n {
-            let fed_stereo = cables
-                .iter()
-                .any(|&(f, to, end)| to == t && matches!(end, End::Port(_)) && parts[f].stereo);
+            let fed_stereo = cables.iter().any(|&(f, to, end)| to == t && matches!(end, End::Port(_)) && parts[f].stereo);
             if let Kind::Pan { stereo_in } = &mut parts[t].kind {
                 *stereo_in = fed_stereo;
             }
@@ -1369,39 +1056,17 @@ impl Device {
             })
             .collect();
         let energy = vec![0.0; parts.len()];
-        Some(Device {
-            parts,
-            cables,
-            late,
-            order,
-            input,
-            output: into_out.then_some(out_part),
-            limit,
-            key: 0,
-            side: None,
-            watched: false,
-            energy,
-            samples: 0,
-            seconds_per_beat,
-        })
+        Some(Device { parts, cables, late, order, input, output: into_out.then_some(out_part), limit, key: 0, side: None, watched: false, energy, samples: 0, seconds_per_beat })
     }
 
     fn stereo_out(&self) -> bool {
-        self.output
-            .map_or(self.parts[self.input].stereo, |o| self.parts[o].stereo)
+        self.output.map_or(self.parts[self.input].stereo, |o| self.parts[o].stereo)
     }
 
     /// Runs `l` and `r` (at most `QUANTUM` long) through the device, in place.
     /// `key` is the keying track's level, sample by sample (empty when it isn't keyed).
     /// `clock` is the beat at its first sample and the beats a sample, while the song plays.
-    fn process(
-        &mut self,
-        l: &mut [f32],
-        r: &mut [f32],
-        rate: f64,
-        key: &[f32],
-        clock: Option<(f64, f64)>,
-    ) {
+    fn process(&mut self, l: &mut [f32], r: &mut [f32], rate: f64, key: &[f32], clock: Option<(f64, f64)>) {
         let n = l.len().min(r.len()).min(QUANTUM);
         let input = self.input;
         let pace = pace(clock, rate, self.seconds_per_beat);
@@ -1433,11 +1098,7 @@ impl Device {
             for (part, sum) in self.parts.iter().zip(&mut self.energy) {
                 let [a, b] = &part.out;
                 *sum += if part.stereo {
-                    a[..n]
-                        .iter()
-                        .zip(&b[..n])
-                        .map(|(x, y)| f64::from((x + y) * 0.5).powi(2))
-                        .sum::<f64>()
+                    a[..n].iter().zip(&b[..n]).map(|(x, y)| f64::from((x + y) * 0.5).powi(2)).sum::<f64>()
                 } else {
                     a[..n].iter().map(|x| f64::from(*x).powi(2)).sum::<f64>()
                 };
@@ -1447,14 +1108,7 @@ impl Device {
         let from = self.output.unwrap_or(input);
         for i in 0..n {
             let (a, b) = (self.parts[from].out[0][i], self.parts[from].out[1][i]);
-            (l[i], r[i]) = if self.limit {
-                (
-                    soft_limit(f64::from(a)) as f32,
-                    soft_limit(f64::from(b)) as f32,
-                )
-            } else {
-                (a, b)
-            };
+            (l[i], r[i]) = if self.limit { (soft_limit(f64::from(a)) as f32, soft_limit(f64::from(b)) as f32) } else { (a, b) };
         }
     }
 
@@ -1513,11 +1167,7 @@ impl Device {
             if to != p || !matches!(end, End::Port(_)) {
                 continue;
             }
-            let into = if self.late[c] {
-                &mut round
-            } else {
-                &mut straight
-            };
+            let into = if self.late[c] { &mut round } else { &mut straight };
             for (sums, xs) in into.iter_mut().zip(&self.parts[from].out) {
                 for (sum, x) in sums[..n].iter_mut().zip(&xs[..n]) {
                     *sum += x;
@@ -1536,33 +1186,10 @@ impl Device {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn run(
-        &mut self,
-        p: usize,
-        n: usize,
-        rate: f64,
-        feedback_delay: bool,
-        key: &[f32],
-        clock: Option<(f64, f64)>,
-        pace: f64,
-    ) {
+    fn run(&mut self, p: usize, n: usize, rate: f64, feedback_delay: bool, key: &[f32], clock: Option<(f64, f64)>, pace: f64) {
         let part = &mut self.parts[p];
-        let Part {
-            kind,
-            ins,
-            out,
-            moved,
-            has_cable,
-            rest,
-            ..
-        } = part;
-        let param = |k: usize, i: usize| {
-            if has_cable[k] {
-                f64::from(moved[k][i])
-            } else {
-                rest[k]
-            }
-        };
+        let Part { kind, ins, out, moved, has_cable, rest, .. } = part;
+        let param = |k: usize, i: usize| if has_cable[k] { f64::from(moved[k][i]) } else { rest[k] };
         match kind {
             Kind::Input => {}
             Kind::Output => {
@@ -1576,11 +1203,7 @@ impl Device {
                     out[1][i] = ins[0][1][i] * g;
                 }
             }
-            Kind::Filter {
-                kind,
-                state,
-                cached,
-            } => {
+            Kind::Filter { kind, state, cached } => {
                 let moving = has_cable.iter().any(|c| *c);
                 for i in 0..n {
                     let settings = [param(0, i).clamp(0.0, rate / 2.0), param(1, i), param(2, i)];
@@ -1603,12 +1226,7 @@ impl Device {
                     }
                 }
             }
-            Kind::Delay {
-                ring,
-                at,
-                feedback,
-                synced,
-            } => {
+            Kind::Delay { ring, at, feedback, synced } => {
                 let len = ring.len();
                 let least = if *feedback { QUANTUM as f64 } else { 0.0 };
                 // A time in beats lasts as long as those beats take at the tempo now.
@@ -1630,39 +1248,15 @@ impl Device {
                     *at = (*at + n) % len;
                 }
             }
-            Kind::Lfo {
-                rate: hz,
-                wave,
-                phase,
-            } => {
+            Kind::Lfo { rate: hz, wave, phase } => {
                 let [left, right] = out;
                 for (l, r) in left[..n].iter_mut().zip(right[..n].iter_mut()) {
                     let p = *phase;
                     let y = match wave {
                         Wave::Sine => (TAU * p).sin(),
-                        Wave::Square => {
-                            if p < 0.5 {
-                                1.0
-                            } else {
-                                -1.0
-                            }
-                        }
-                        Wave::Saw => {
-                            if p < 0.5 {
-                                2.0 * p
-                            } else {
-                                2.0 * p - 2.0
-                            }
-                        }
-                        Wave::Triangle => {
-                            if p < 0.25 {
-                                4.0 * p
-                            } else if p < 0.75 {
-                                2.0 - 4.0 * p
-                            } else {
-                                4.0 * p - 4.0
-                            }
-                        }
+                        Wave::Square => if p < 0.5 { 1.0 } else { -1.0 },
+                        Wave::Saw => if p < 0.5 { 2.0 * p } else { 2.0 * p - 2.0 },
+                        Wave::Triangle => if p < 0.25 { 4.0 * p } else if p < 0.75 { 2.0 - 4.0 * p } else { 4.0 * p - 4.0 },
                     } * rest[0];
                     *phase = (p + *hz / rate).fract();
                     *l = y as f32;
@@ -1678,11 +1272,7 @@ impl Device {
             }
             Kind::Gate(g) => {
                 for i in 0..n {
-                    let (a, b) = g.process(
-                        ins[0][0][i],
-                        ins[0][1][i],
-                        key.get(i).copied().unwrap_or(0.0),
-                    );
+                    let (a, b) = g.process(ins[0][0][i], ins[0][1][i], key.get(i).copied().unwrap_or(0.0));
                     out[0][i] = a;
                     out[1][i] = b;
                 }
@@ -1696,11 +1286,7 @@ impl Device {
             }
             Kind::Compressor(c) => {
                 for i in 0..n {
-                    let (a, b) = c.process(
-                        ins[0][0][i],
-                        ins[0][1][i],
-                        key.get(i).copied().unwrap_or(0.0),
-                    );
+                    let (a, b) = c.process(ins[0][0][i], ins[0][1][i], key.get(i).copied().unwrap_or(0.0));
                     out[0][i] = a;
                     out[1][i] = b;
                 }
@@ -1714,12 +1300,7 @@ impl Device {
             }
             Kind::Pan { stereo_in } => {
                 for i in 0..n {
-                    let (a, b) = pan(
-                        f64::from(ins[0][0][i]),
-                        f64::from(ins[0][1][i]),
-                        param(0, i),
-                        *stereo_in,
-                    );
+                    let (a, b) = pan(f64::from(ins[0][0][i]), f64::from(ins[0][1][i]), param(0, i), *stereo_in);
                     out[0][i] = a as f32;
                     out[1][i] = b as f32;
                 }
@@ -1728,11 +1309,7 @@ impl Device {
                 for i in 0..n {
                     // In sixteenths.
                     let at = clock.map(|(beat, per)| ((beat + i as f64 * per) * 4.0, per * 4.0));
-                    let (a, b) = repeat.process(
-                        (ins[0][0][i], ins[0][1][i]),
-                        at,
-                        [param(0, i), param(1, i), param(2, i)],
-                    );
+                    let (a, b) = repeat.process((ins[0][0][i], ins[0][1][i]), at, [param(0, i), param(1, i), param(2, i)]);
                     out[0][i] = a;
                     out[1][i] = b;
                 }
@@ -1740,12 +1317,7 @@ impl Device {
             Kind::AutoPan(auto) => {
                 for i in 0..n {
                     let at = clock.map(|(beat, per)| (beat + i as f64 * per, per));
-                    let (a, b) = auto.process(
-                        (ins[0][0][i], ins[0][1][i]),
-                        at,
-                        [param(0, i), param(1, i), param(2, i)],
-                        rate,
-                    );
+                    let (a, b) = auto.process((ins[0][0][i], ins[0][1][i]), at, [param(0, i), param(1, i), param(2, i)], rate);
                     out[0][i] = a;
                     out[1][i] = b;
                 }
@@ -1753,21 +1325,14 @@ impl Device {
             Kind::Echo(echo) => {
                 echo.set_pace(pace);
                 for i in 0..n {
-                    let (a, b) = echo.process(
-                        (ins[0][0][i], ins[0][1][i]),
-                        [param(0, i), param(1, i), param(2, i)],
-                        rate,
-                    );
+                    let (a, b) = echo.process((ins[0][0][i], ins[0][1][i]), [param(0, i), param(1, i), param(2, i)], rate);
                     out[0][i] = a;
                     out[1][i] = b;
                 }
             }
             Kind::Buss(buss) => {
                 for i in 0..n {
-                    let (a, b) = buss.process(
-                        (ins[0][0][i], ins[0][1][i]),
-                        [param(0, i), param(1, i), param(2, i)],
-                    );
+                    let (a, b) = buss.process((ins[0][0][i], ins[0][1][i]), [param(0, i), param(1, i), param(2, i)]);
                     out[0][i] = a;
                     out[1][i] = b;
                 }
@@ -1798,43 +1363,18 @@ fn builtin(e: &Value) -> Option<Value> {
         "eq" => (
             vec![
                 part("in", "input", serde_json::json!({})),
-                part(
-                    "low",
-                    "filter",
-                    serde_json::json!({ "type": "lowshelf", "cutoff": n("lowFreq", 120.0), "gain": n("low", 0.0), "resonance": 0.7 }),
-                ),
-                part(
-                    "mid",
-                    "filter",
-                    serde_json::json!({ "type": "peaking", "cutoff": n("midFreq", 1000.0), "resonance": n("midQ", 1.0), "gain": n("mid", 0.0) }),
-                ),
-                part(
-                    "high",
-                    "filter",
-                    serde_json::json!({ "type": "highshelf", "cutoff": n("highFreq", 6000.0), "gain": n("high", 0.0), "resonance": 0.7 }),
-                ),
+                part("low", "filter", serde_json::json!({ "type": "lowshelf", "cutoff": n("lowFreq", 120.0), "gain": n("low", 0.0), "resonance": 0.7 })),
+                part("mid", "filter", serde_json::json!({ "type": "peaking", "cutoff": n("midFreq", 1000.0), "resonance": n("midQ", 1.0), "gain": n("mid", 0.0) })),
+                part("high", "filter", serde_json::json!({ "type": "highshelf", "cutoff": n("highFreq", 6000.0), "gain": n("high", 0.0), "resonance": 0.7 })),
                 part("out", "output", serde_json::json!({})),
             ],
-            vec![
-                ["in", "low"],
-                ["low", "mid"],
-                ["mid", "high"],
-                ["high", "out"],
-            ],
+            vec![["in", "low"], ["low", "mid"], ["mid", "high"], ["high", "out"]],
         ),
         "compressor" => (
             vec![
                 part("in", "input", serde_json::json!({})),
-                part(
-                    "comp",
-                    "compressor",
-                    serde_json::json!({ "threshold": n("threshold", -18.0), "ratio": n("ratio", 4.0), "attack": n("attack", 0.01), "release": n("release", 0.2), "knee": 6 }),
-                ),
-                part(
-                    "makeup",
-                    "gain",
-                    serde_json::json!({ "gain": 10f64.powf(n("makeup", 0.0) / 20.0) }),
-                ),
+                part("comp", "compressor", serde_json::json!({ "threshold": n("threshold", -18.0), "ratio": n("ratio", 4.0), "attack": n("attack", 0.01), "release": n("release", 0.2), "knee": 6 })),
+                part("makeup", "gain", serde_json::json!({ "gain": 10f64.powf(n("makeup", 0.0) / 20.0) })),
                 part("out", "output", serde_json::json!({})),
             ],
             vec![["in", "comp"], ["comp", "makeup"], ["makeup", "out"]],
@@ -1842,63 +1382,27 @@ fn builtin(e: &Value) -> Option<Value> {
         "delay" => (
             vec![
                 part("in", "input", serde_json::json!({})),
-                part(
-                    "echo",
-                    "delay",
-                    serde_json::json!({ "time": n("time", 0.75) }),
-                ),
-                part(
-                    "back",
-                    "gain",
-                    serde_json::json!({ "gain": n("feedback", 0.35) }),
-                ),
-                part(
-                    "mix",
-                    "mix",
-                    serde_json::json!({ "amount": n("mix", 0.25) }),
-                ),
+                part("echo", "delay", serde_json::json!({ "time": n("time", 0.75) })),
+                part("back", "gain", serde_json::json!({ "gain": n("feedback", 0.35) })),
+                part("mix", "mix", serde_json::json!({ "amount": n("mix", 0.25) })),
                 part("out", "output", serde_json::json!({})),
             ],
-            vec![
-                ["in", "mix.dry"],
-                ["in", "echo"],
-                ["echo", "back"],
-                ["back", "echo"],
-                ["echo", "mix.wet"],
-                ["mix", "out"],
-            ],
+            vec![["in", "mix.dry"], ["in", "echo"], ["echo", "back"], ["back", "echo"], ["echo", "mix.wet"], ["mix", "out"]],
         ),
         "reverb" => (
             vec![
                 part("in", "input", serde_json::json!({})),
-                part(
-                    "room",
-                    "reverb",
-                    serde_json::json!({ "size": n("size", 2.0), "damp": n("damp", 0.4) }),
-                ),
-                part(
-                    "mix",
-                    "mix",
-                    serde_json::json!({ "amount": n("mix", 0.25) }),
-                ),
+                part("room", "reverb", serde_json::json!({ "size": n("size", 2.0), "damp": n("damp", 0.4) })),
+                part("mix", "mix", serde_json::json!({ "amount": n("mix", 0.25) })),
                 part("out", "output", serde_json::json!({})),
             ],
-            vec![
-                ["in", "mix.dry"],
-                ["in", "room"],
-                ["room", "mix.wet"],
-                ["mix", "out"],
-            ],
+            vec![["in", "mix.dry"], ["in", "room"], ["room", "mix.wet"], ["mix", "out"]],
         ),
         // After Live 12's Gate, Limiter, Saturator, Auto Filter, Chorus and Phaser, as parts.
         "gate" => (
             vec![
                 part("in", "input", serde_json::json!({})),
-                part(
-                    "gate",
-                    "gate",
-                    serde_json::json!({ "threshold": n("threshold", -40.0), "return": n("return", 3.0), "attack": n("attack", 0.001), "hold": n("hold", 0.01), "release": n("release", 0.1), "floor": n("floor", -90.0) }),
-                ),
+                part("gate", "gate", serde_json::json!({ "threshold": n("threshold", -40.0), "return": n("return", 3.0), "attack": n("attack", 0.001), "hold": n("hold", 0.01), "release": n("release", 0.1), "floor": n("floor", -90.0) })),
                 part("out", "output", serde_json::json!({})),
             ],
             vec![["in", "gate"], ["gate", "out"]],
@@ -1906,16 +1410,8 @@ fn builtin(e: &Value) -> Option<Value> {
         "limiter" => (
             vec![
                 part("in", "input", serde_json::json!({})),
-                part(
-                    "gain",
-                    "gain",
-                    serde_json::json!({ "gain": 10f64.powf(n("gain", 0.0) / 20.0) }),
-                ),
-                part(
-                    "limit",
-                    "limiter",
-                    serde_json::json!({ "ceiling": n("ceiling", -0.3), "release": n("release", 0.05) }),
-                ),
+                part("gain", "gain", serde_json::json!({ "gain": 10f64.powf(n("gain", 0.0) / 20.0) })),
+                part("limit", "limiter", serde_json::json!({ "ceiling": n("ceiling", -0.3), "release": n("release", 0.05) })),
                 part("out", "output", serde_json::json!({})),
             ],
             vec![["in", "gain"], ["gain", "limit"], ["limit", "out"]],
@@ -1923,46 +1419,19 @@ fn builtin(e: &Value) -> Option<Value> {
         "saturator" => (
             vec![
                 part("in", "input", serde_json::json!({})),
-                part(
-                    "drive",
-                    "gain",
-                    serde_json::json!({ "gain": 10f64.powf(n("drive", 6.0) / 20.0) }),
-                ),
-                part(
-                    "shape",
-                    "drive",
-                    serde_json::json!({ "amount": n("shape", 0.0) }),
-                ),
-                part(
-                    "output",
-                    "gain",
-                    serde_json::json!({ "gain": 10f64.powf(n("output", 0.0) / 20.0) }),
-                ),
+                part("drive", "gain", serde_json::json!({ "gain": 10f64.powf(n("drive", 6.0) / 20.0) })),
+                part("shape", "drive", serde_json::json!({ "amount": n("shape", 0.0) })),
+                part("output", "gain", serde_json::json!({ "gain": 10f64.powf(n("output", 0.0) / 20.0) })),
                 part("mix", "mix", serde_json::json!({ "amount": n("mix", 1.0) })),
                 part("out", "output", serde_json::json!({})),
             ],
-            vec![
-                ["in", "mix.dry"],
-                ["in", "drive"],
-                ["drive", "shape"],
-                ["shape", "output"],
-                ["output", "mix.wet"],
-                ["mix", "out"],
-            ],
+            vec![["in", "mix.dry"], ["in", "drive"], ["drive", "shape"], ["shape", "output"], ["output", "mix.wet"], ["mix", "out"]],
         ),
         "autofilter" => (
             vec![
                 part("in", "input", serde_json::json!({})),
-                part(
-                    "f",
-                    "filter",
-                    serde_json::json!({ "type": e.get("filter").and_then(Value::as_str).unwrap_or("lowpass"), "cutoff": n("cutoff", 1000.0), "resonance": n("resonance", 3.0), "gain": 0 }),
-                ),
-                part(
-                    "lfo",
-                    "lfo",
-                    serde_json::json!({ "rate": n("rate", 1.0), "depth": n("depth", 0.0), "shape": e.get("shape").and_then(Value::as_str).unwrap_or("sine") }),
-                ),
+                part("f", "filter", serde_json::json!({ "type": e.get("filter").and_then(Value::as_str).unwrap_or("lowpass"), "cutoff": n("cutoff", 1000.0), "resonance": n("resonance", 3.0), "gain": 0 })),
+                part("lfo", "lfo", serde_json::json!({ "rate": n("rate", 1.0), "depth": n("depth", 0.0), "shape": e.get("shape").and_then(Value::as_str).unwrap_or("sine") })),
                 part("out", "output", serde_json::json!({})),
             ],
             vec![["in", "f"], ["lfo", "f.cutoff"], ["f", "out"]],
@@ -1972,29 +1441,12 @@ fn builtin(e: &Value) -> Option<Value> {
         "chorus" => {
             let vibrato = e.get("mode").and_then(Value::as_str) == Some("vibrato");
             let highpass = n("highpass", 0.0).clamp(0.0, 2000.0);
-            let feedback = n("feedback", 0.0).clamp(0.0, 0.95)
-                * if e.get("invert").and_then(Value::as_bool) == Some(true) {
-                    -1.0
-                } else {
-                    1.0
-                };
+            let feedback = n("feedback", 0.0).clamp(0.0, 0.95) * if e.get("invert").and_then(Value::as_bool) == Some(true) { -1.0 } else { 1.0 };
             let mut parts = vec![
                 part("in", "input", serde_json::json!({})),
-                part(
-                    "voice",
-                    "delay",
-                    serde_json::json!({ "seconds": n("delay", if vibrato { 0.005 } else { 0.012 }) }),
-                ),
-                part(
-                    "lfo",
-                    "lfo",
-                    serde_json::json!({ "rate": n("rate", if vibrato { 5.0 } else { 0.8 }), "depth": n("depth", if vibrato { 0.002 } else { 0.003 }) }),
-                ),
-                part(
-                    "mix",
-                    "mix",
-                    serde_json::json!({ "amount": if vibrato { 1.0 } else { n("mix", 0.5) } }),
-                ),
+                part("voice", "delay", serde_json::json!({ "seconds": n("delay", if vibrato { 0.005 } else { 0.012 }) })),
+                part("lfo", "lfo", serde_json::json!({ "rate": n("rate", if vibrato { 5.0 } else { 0.8 }), "depth": n("depth", if vibrato { 0.002 } else { 0.003 }) })),
+                part("mix", "mix", serde_json::json!({ "amount": if vibrato { 1.0 } else { n("mix", 0.5) } })),
                 part("out", "output", serde_json::json!({})),
             ];
             let mut cables = vec![["lfo", "voice.time"], ["voice", "mix.wet"], ["mix", "out"]];
@@ -2008,23 +1460,13 @@ fn builtin(e: &Value) -> Option<Value> {
                 cables.push(["in", "voice"]);
             }
             if feedback != 0.0 && !vibrato {
-                parts.push(part(
-                    "back",
-                    "gain",
-                    serde_json::json!({ "gain": feedback }),
-                ));
+                parts.push(part("back", "gain", serde_json::json!({ "gain": feedback })));
                 cables.extend([["voice", "back"], ["back", "voice"]]);
             }
             (parts, cables)
         }
         "phaser" => {
-            let stage = |id: &str| {
-                part(
-                    id,
-                    "filter",
-                    serde_json::json!({ "type": "allpass", "cutoff": n("center", 800.0), "resonance": 0.7, "gain": 0 }),
-                )
-            };
+            let stage = |id: &str| part(id, "filter", serde_json::json!({ "type": "allpass", "cutoff": n("center", 800.0), "resonance": 0.7, "gain": 0 }));
             (
                 vec![
                     part("in", "input", serde_json::json!({})),
@@ -2032,38 +1474,18 @@ fn builtin(e: &Value) -> Option<Value> {
                     stage("a2"),
                     stage("a3"),
                     stage("a4"),
-                    part(
-                        "lfo",
-                        "lfo",
-                        serde_json::json!({ "rate": n("rate", 0.5), "depth": n("depth", 600.0) }),
-                    ),
+                    part("lfo", "lfo", serde_json::json!({ "rate": n("rate", 0.5), "depth": n("depth", 600.0) })),
                     part("mix", "mix", serde_json::json!({ "amount": n("mix", 0.5) })),
                     part("out", "output", serde_json::json!({})),
                 ],
-                vec![
-                    ["in", "mix.dry"],
-                    ["in", "a1"],
-                    ["a1", "a2"],
-                    ["a2", "a3"],
-                    ["a3", "a4"],
-                    ["a4", "mix.wet"],
-                    ["lfo", "a1.cutoff"],
-                    ["lfo", "a2.cutoff"],
-                    ["lfo", "a3.cutoff"],
-                    ["lfo", "a4.cutoff"],
-                    ["mix", "out"],
-                ],
+                vec![["in", "mix.dry"], ["in", "a1"], ["a1", "a2"], ["a2", "a3"], ["a3", "a4"], ["a4", "mix.wet"], ["lfo", "a1.cutoff"], ["lfo", "a2.cutoff"], ["lfo", "a3.cutoff"], ["lfo", "a4.cutoff"], ["mix", "out"]],
             )
         }
         // Live 12's Beat Repeat (29.5): interval, offset, gate and grid in sixteenths; chance and decay 0 to 1; volume in dB.
         "beatrepeat" => (
             vec![
                 part("in", "input", serde_json::json!({})),
-                part(
-                    "repeat",
-                    "repeat",
-                    serde_json::json!({ "interval": n("interval", 16.0), "offset": n("offset", 0.0), "chance": n("chance", 1.0), "gate": n("gate", 8.0), "grid": n("grid", 2.0), "decay": n("decay", 0.0), "volume": 10f64.powf(n("volume", 0.0) / 20.0), "mix": e.get("mix").and_then(Value::as_str).unwrap_or("mix") }),
-                ),
+                part("repeat", "repeat", serde_json::json!({ "interval": n("interval", 16.0), "offset": n("offset", 0.0), "chance": n("chance", 1.0), "gate": n("gate", 8.0), "grid": n("grid", 2.0), "decay": n("decay", 0.0), "volume": 10f64.powf(n("volume", 0.0) / 20.0), "mix": e.get("mix").and_then(Value::as_str).unwrap_or("mix") })),
                 part("out", "output", serde_json::json!({})),
             ],
             vec![["in", "repeat"], ["repeat", "out"]],
@@ -2074,11 +1496,7 @@ fn builtin(e: &Value) -> Option<Value> {
         "autopan" => {
             let settings = e.clone();
             (
-                vec![
-                    part("in", "input", serde_json::json!({})),
-                    part("pan", "autopan", settings),
-                    part("out", "output", serde_json::json!({})),
-                ],
+                vec![part("in", "input", serde_json::json!({})), part("pan", "autopan", settings), part("out", "output", serde_json::json!({}))],
                 vec![["in", "pan"], ["pan", "out"]],
             )
         }
@@ -2092,28 +1510,13 @@ fn builtin(e: &Value) -> Option<Value> {
             (
                 vec![
                     part("in", "input", serde_json::json!({})),
-                    part(
-                        "input",
-                        "gain",
-                        serde_json::json!({ "gain": 10f64.powf(n("input", 0.0).clamp(-24.0, 12.0) / 20.0) }),
-                    ),
+                    part("input", "gain", serde_json::json!({ "gain": 10f64.powf(n("input", 0.0).clamp(-24.0, 12.0) / 20.0) })),
                     part("echo", "echo", settings),
-                    part(
-                        "output",
-                        "gain",
-                        serde_json::json!({ "gain": 10f64.powf(n("output", 0.0) / 20.0) }),
-                    ),
+                    part("output", "gain", serde_json::json!({ "gain": 10f64.powf(n("output", 0.0) / 20.0) })),
                     part("mix", "mix", serde_json::json!({ "amount": n("mix", 0.5) })),
                     part("out", "output", serde_json::json!({})),
                 ],
-                vec![
-                    ["in", "mix.dry"],
-                    ["in", "input"],
-                    ["input", "echo"],
-                    ["echo", "output"],
-                    ["output", "mix.wet"],
-                    ["mix", "out"],
-                ],
+                vec![["in", "mix.dry"], ["in", "input"], ["input", "echo"], ["echo", "output"], ["output", "mix.wet"], ["mix", "out"]],
             )
         }
         // Live 12's Drum Buss (29.12): Trim, the drum processing, Output, then Dry/Wet with what came in.
@@ -2126,28 +1529,13 @@ fn builtin(e: &Value) -> Option<Value> {
             (
                 vec![
                     part("in", "input", serde_json::json!({})),
-                    part(
-                        "trim",
-                        "gain",
-                        serde_json::json!({ "gain": 10f64.powf(n("trim", 0.0).clamp(-24.0, 0.0) / 20.0) }),
-                    ),
+                    part("trim", "gain", serde_json::json!({ "gain": 10f64.powf(n("trim", 0.0).clamp(-24.0, 0.0) / 20.0) })),
                     part("buss", "buss", settings),
-                    part(
-                        "output",
-                        "gain",
-                        serde_json::json!({ "gain": 10f64.powf(n("output", 0.0) / 20.0) }),
-                    ),
+                    part("output", "gain", serde_json::json!({ "gain": 10f64.powf(n("output", 0.0) / 20.0) })),
                     part("mix", "mix", serde_json::json!({ "amount": n("mix", 1.0) })),
                     part("out", "output", serde_json::json!({})),
                 ],
-                vec![
-                    ["in", "mix.dry"],
-                    ["in", "trim"],
-                    ["trim", "buss"],
-                    ["buss", "output"],
-                    ["output", "mix.wet"],
-                    ["mix", "out"],
-                ],
+                vec![["in", "mix.dry"], ["in", "trim"], ["trim", "buss"], ["buss", "output"], ["output", "mix.wet"], ["mix", "out"]],
             )
         }
         _ => return None,
@@ -2219,11 +1607,7 @@ impl Stack {
             .flatten()
             .take(MAX_STACK)
             .map(|c| {
-                let fx: Vec<Value> = c
-                    .get("fx")
-                    .and_then(Value::as_array)
-                    .cloned()
-                    .unwrap_or_default();
+                let fx: Vec<Value> = c.get("fx").and_then(Value::as_array).cloned().unwrap_or_default();
                 StackChain {
                     chain: Chain::build(&fx, rate, seconds_per_beat, stereo_in, true),
                     fx,
@@ -2247,32 +1631,14 @@ impl Stack {
                     .into_iter()
                     .flatten()
                     .filter_map(|map| {
-                        let (id, setting) = map
-                            .get("target")?
-                            .as_str()?
-                            .strip_prefix("fx:")?
-                            .split_once(':')?;
-                        let (c, aim) = chains.iter().enumerate().find_map(|(c, sc)| {
-                            Some((
-                                c,
-                                sc.chain
-                                    .as_ref()?
-                                    .aim(&sc.fx, id, setting, seconds_per_beat)?,
-                            ))
-                        })?;
+                        let (id, setting) = map.get("target")?.as_str()?.strip_prefix("fx:")?.split_once(':')?;
+                        let (c, aim) = chains.iter().enumerate().find_map(|(c, sc)| Some((c, sc.chain.as_ref()?.aim(&sc.fx, id, setting, seconds_per_beat)?)))?;
                         Some((c, aim, num(map, "min", 0.0), num(map, "max", 1.0)))
                     })
                     .collect(),
             })
             .collect();
-        let mut stack = Stack {
-            key: fx_key(e.get("id").and_then(Value::as_str).unwrap_or_default()),
-            chains,
-            macros,
-            dry: [[0.0; QUANTUM]; 2],
-            wet: [[0.0; QUANTUM]; 2],
-            sum: [[0.0; QUANTUM]; 2],
-        };
+        let mut stack = Stack { key: fx_key(e.get("id").and_then(Value::as_str).unwrap_or_default()), chains, macros, dry: [[0.0; QUANTUM]; 2], wet: [[0.0; QUANTUM]; 2], sum: [[0.0; QUANTUM]; 2] };
         for k in 0..stack.macros.len() {
             stack.set_macro(k, stack.macros[k].value);
         }
@@ -2281,9 +1647,7 @@ impl Stack {
 
     /// Puts macro `k` at `value` (0 to 1), and the settings it moves with it.
     fn set_macro(&mut self, k: usize, value: f64) {
-        let Some(m) = self.macros.get_mut(k) else {
-            return;
-        };
+        let Some(m) = self.macros.get_mut(k) else { return };
         m.value = value.clamp(0.0, 1.0);
         for &(c, aim, min, max) in &m.maps {
             if let Some(chain) = self.chains.get_mut(c).and_then(|c| c.chain.as_mut()) {
@@ -2295,13 +1659,7 @@ impl Stack {
     /// Runs `l` and `r` (at most `QUANTUM` long) through each chain and adds them up, in place.
     fn process(&mut self, l: &mut [f32], r: &mut [f32], rate: f64, clock: Option<(f64, f64)>) {
         let n = l.len().min(r.len()).min(QUANTUM);
-        let Stack {
-            chains,
-            dry,
-            wet,
-            sum,
-            ..
-        } = self;
+        let Stack { chains, dry, wet, sum, .. } = self;
         dry[0][..n].copy_from_slice(&l[..n]);
         dry[1][..n].copy_from_slice(&r[..n]);
         sum[0][..n].fill(0.0);
@@ -2335,13 +1693,7 @@ impl Chain {
     }
 
     /// As [`Chain::new`]; a chain inside a stack (`nested`) holds no stacks of its own.
-    fn build(
-        fx: &[Value],
-        sample_rate: u32,
-        seconds_per_beat: f64,
-        stereo_in: bool,
-        nested: bool,
-    ) -> Option<Chain> {
+    fn build(fx: &[Value], sample_rate: u32, seconds_per_beat: f64, stereo_in: bool, nested: bool) -> Option<Chain> {
         let rate = f64::from(sample_rate);
         let mut stacks = Vec::new();
         let mut order = Vec::new();
@@ -2356,10 +1708,7 @@ impl Chain {
             }
             // A plug-in effect, when its plug-in is running here; otherwise the sound passes straight on.
             if e.get("kind").and_then(Value::as_str) == Some("plugin") {
-                if let Some(unit) = crate::plugin::Unit::new(
-                    e,
-                    fx_key(e.get("id").and_then(Value::as_str).unwrap_or_default()),
-                ) {
+                if let Some(unit) = crate::plugin::Unit::new(e, fx_key(e.get("id").and_then(Value::as_str).unwrap_or_default())) {
                     order.push(Unit::Plugin(plugins.len()));
                     plugins.push(unit);
                     stereo = true;
@@ -2375,22 +1724,14 @@ impl Chain {
                 continue;
             }
             let device = match e.get("kind").and_then(Value::as_str) {
-                Some("device") => e
-                    .get("device")
-                    .and_then(|d| Device::new(d, rate, seconds_per_beat, true, stereo, &mut seed)),
-                _ => builtin(e).and_then(|d| {
-                    Device::new(&d, rate, seconds_per_beat, false, stereo, &mut seed)
-                }),
+                Some("device") => e.get("device").and_then(|d| Device::new(d, rate, seconds_per_beat, true, stereo, &mut seed)),
+                _ => builtin(e).and_then(|d| Device::new(&d, rate, seconds_per_beat, false, stereo, &mut seed)),
             };
             if let Some(mut d) = device {
                 d.key = fx_key(e.get("id").and_then(Value::as_str).unwrap_or_default());
                 // A sidechain from another track (29.9.1) keys every compressor in the effect.
                 let side = e.get("sidechain").filter(|s| s.is_object());
-                if let Some(track) = side
-                    .and_then(|s| s.get("track"))
-                    .and_then(Value::as_str)
-                    .filter(|t| !t.is_empty())
-                {
+                if let Some(track) = side.and_then(|s| s.get("track")).and_then(Value::as_str).filter(|t| !t.is_empty()) {
                     let side = side.unwrap_or(&Value::Null);
                     let (gain, mix) = (num(side, "gain", 0.0), num(side, "mix", 1.0));
                     let mut keyed = false;
@@ -2403,24 +1744,15 @@ impl Chain {
                         keyed = true;
                     }
                     if keyed {
-                        d.side =
-                            Some(sources.iter().position(|s| s == track).unwrap_or_else(|| {
-                                sources.push(track.to_owned());
-                                sources.len() - 1
-                            }));
+                        d.side = Some(sources.iter().position(|s| s == track).unwrap_or_else(|| {
+                            sources.push(track.to_owned());
+                            sources.len() - 1
+                        }));
                     }
                 }
                 // The sidechain EQ, with or without another track: only its band of what triggers them counts.
-                if let Some(eq) = side.and_then(|s| s.get("eq")).filter(|q| {
-                    q.is_object() && q.get("on").and_then(Value::as_bool) != Some(false)
-                }) {
-                    let c = biquad(
-                        filter_type(eq),
-                        num(eq, "freq", 100.0),
-                        num(eq, "q", 0.7),
-                        num(eq, "gain", 0.0),
-                        rate,
-                    );
+                if let Some(eq) = side.and_then(|s| s.get("eq")).filter(|q| q.is_object() && q.get("on").and_then(Value::as_bool) != Some(false)) {
+                    let c = biquad(filter_type(eq), num(eq, "freq", 100.0), num(eq, "q", 0.7), num(eq, "gain", 0.0), rate);
                     for part in &mut d.parts {
                         match &mut part.kind {
                             // Its automatic makeup is off, as with a key: what it hears is no longer what it turns down.
@@ -2439,17 +1771,7 @@ impl Chain {
             }
         }
         let taps = vec![0.0; order.len() + 1];
-        (!order.is_empty()).then_some(Chain {
-            devices,
-            stereo_out: stereo,
-            sources,
-            stacks,
-            plugins,
-            order,
-            clock: None,
-            metered: false,
-            taps,
-        })
+        (!order.is_empty()).then_some(Chain { devices, stereo_out: stereo, sources, stacks, plugins, order, clock: None, metered: false, taps })
     }
 
     /// Whether what comes out has two channels (so the track's pan moves it as a stereo sound).
@@ -2474,11 +1796,7 @@ impl Chain {
     /// [`part_ids`]: all but an LFO's (which sends no sound) and the output's (which is the effect's own sound).
     /// Nothing when nothing has played since.
     pub fn levels(&mut self, mut level: impl FnMut(usize, f64)) {
-        for d in self
-            .devices
-            .iter_mut()
-            .filter(|d| d.watched && d.samples > 0)
-        {
+        for d in self.devices.iter_mut().filter(|d| d.watched && d.samples > 0) {
             for (i, (part, sum)) in d.parts.iter().zip(&mut d.energy).enumerate() {
                 if !matches!(part.kind, Kind::Lfo { .. } | Kind::Output) {
                     level(i, rms_db(*sum, d.samples));
@@ -2531,8 +1849,7 @@ impl Chain {
     /// effects that follow the beat (Beat Repeat) do. Only for that block: one with no clock is one where the song
     /// isn't playing.
     pub fn set_clock(&mut self, beat: f64, beats_per_sample: f64) {
-        self.clock = (beat.is_finite() && beats_per_sample.is_finite() && beats_per_sample > 0.0)
-            .then_some((beat, beats_per_sample));
+        self.clock = (beat.is_finite() && beats_per_sample.is_finite() && beats_per_sample > 0.0).then_some((beat, beats_per_sample));
     }
 
     /// Runs a block through every effect, in place.
@@ -2542,13 +1859,7 @@ impl Chain {
 
     /// Runs a block through every effect, in place, with the level of each of its [`Chain::sources`] for each sample
     /// of the block; a source left out is silent.
-    pub fn process_keyed(
-        &mut self,
-        left: &mut [f32],
-        right: &mut [f32],
-        rate: f64,
-        keys: &[&[f32]],
-    ) {
+    pub fn process_keyed(&mut self, left: &mut [f32], right: &mut [f32], rate: f64, keys: &[&[f32]]) {
         const SILENT: [f32; QUANTUM] = [0.0; QUANTUM];
         let n = left.len().min(right.len());
         let clock = self.clock.take();
@@ -2556,11 +1867,9 @@ impl Chain {
         while done < n {
             let m = (n - done).min(QUANTUM);
             let at = clock.map(|(beat, per)| (beat + done as f64 * per, per));
-            let loudest =
-                |l: &[f32], r: &[f32]| l.iter().chain(r).fold(0.0f32, |p, x| p.max(x.abs()));
+            let loudest = |l: &[f32], r: &[f32]| l.iter().chain(r).fold(0.0f32, |p, x| p.max(x.abs()));
             if self.metered {
-                self.taps[0] =
-                    self.taps[0].max(loudest(&left[done..done + m], &right[done..done + m]));
+                self.taps[0] = self.taps[0].max(loudest(&left[done..done + m], &right[done..done + m]));
             }
             for (u, &unit) in self.order.iter().enumerate() {
                 let (l, r) = (&mut left[done..done + m], &mut right[done..done + m]);
@@ -2568,10 +1877,7 @@ impl Chain {
                     Unit::Device(i) => {
                         let d = &mut self.devices[i];
                         let key = match d.side {
-                            Some(k) => keys
-                                .get(k)
-                                .and_then(|k| k.get(done..done + m))
-                                .unwrap_or(&SILENT[..m]),
+                            Some(k) => keys.get(k).and_then(|k| k.get(done..done + m)).unwrap_or(&SILENT[..m]),
                             None => &[],
                         };
                         d.process(l, r, rate, key, at);
@@ -2633,45 +1939,20 @@ impl Chain {
         let key = fx_key(id);
         // A stack's macro ("macro1" to "macro16"), or a setting of an effect in one of its chains.
         if let Some(s) = self.stacks.iter().position(|s| s.key == key) {
-            let k = setting
-                .strip_prefix("macro")?
-                .parse::<usize>()
-                .ok()?
-                .checked_sub(1)?;
-            return (k < self.stacks[s].macros.len()).then_some(Aim {
-                stack: Some((s, 0)),
-                device: 0,
-                part: 0,
-                slot: Slot::Macro(k),
-                scale: Scale::Same,
-            });
+            let k = setting.strip_prefix("macro")?.parse::<usize>().ok()?.checked_sub(1)?;
+            return (k < self.stacks[s].macros.len()).then_some(Aim { stack: Some((s, 0)), device: 0, part: 0, slot: Slot::Macro(k), scale: Scale::Same });
         }
         // A plug-in's parameter: "p<param id>".
         if let Some(p) = self.plugins.iter().position(|u| u.key == key) {
             let k = self.plugins[p].param(setting.strip_prefix('p')?.parse().ok()?)?;
-            return Some(Aim {
-                stack: None,
-                device: p,
-                part: 0,
-                slot: Slot::Param(k),
-                scale: Scale::Same,
-            });
+            return Some(Aim { stack: None, device: p, part: 0, slot: Slot::Param(k), scale: Scale::Same });
         }
         let Some(device) = self.devices.iter().position(|d| d.key == key) else {
             return self.stacks.iter().enumerate().find_map(|(s, stack)| {
-                stack.chains.iter().enumerate().find_map(|(c, sc)| {
-                    Some(Aim {
-                        stack: Some((s, c)),
-                        ..sc.chain
-                            .as_ref()?
-                            .aim(&sc.fx, id, setting, seconds_per_beat)?
-                    })
-                })
+                stack.chains.iter().enumerate().find_map(|(c, sc)| Some(Aim { stack: Some((s, c)), ..sc.chain.as_ref()?.aim(&sc.fx, id, setting, seconds_per_beat)? }))
             });
         };
-        let e = fx
-            .iter()
-            .find(|e| e.get("id").and_then(Value::as_str) == Some(id))?;
+        let e = fx.iter().find(|e| e.get("id").and_then(Value::as_str) == Some(id))?;
         let (part_id, name, scale) = match e.get("kind").and_then(Value::as_str)? {
             "device" => {
                 let (part, name) = setting.split_once('.')?;
@@ -2686,16 +1967,10 @@ impl Chain {
                 ("compressor", "makeup") => ("makeup", "gain", Scale::Db),
                 ("delay", "time") => ("echo", "time", Scale::Same),
                 ("delay", "feedback") => ("back", "gain", Scale::Same),
-                ("delay" | "reverb" | "saturator" | "chorus" | "phaser", "mix") => {
-                    ("mix", "amount", Scale::Same)
-                }
+                ("delay" | "reverb" | "saturator" | "chorus" | "phaser", "mix") => ("mix", "amount", Scale::Same),
                 ("saturator", "drive") => ("drive", "gain", Scale::Db),
                 ("saturator", "shape") => ("shape", "amount", Scale::Same),
-                ("saturator", "output") | ("limiter", "gain") => (
-                    if kind == "limiter" { "gain" } else { "output" },
-                    "gain",
-                    Scale::Db,
-                ),
+                ("saturator", "output") | ("limiter", "gain") => (if kind == "limiter" { "gain" } else { "output" }, "gain", Scale::Db),
                 ("autofilter", "cutoff") => ("f", "cutoff", Scale::Same),
                 ("autofilter", "resonance") => ("f", "resonance", Scale::Same),
                 ("autofilter" | "chorus" | "phaser", "rate") => ("lfo", "rate", Scale::Same),
@@ -2713,16 +1988,8 @@ impl Chain {
         };
         let part = part_ids(e).iter().position(|p| p == part_id)?;
         let slot = match (&self.devices[device].parts.get(part)?.kind, name) {
-            (Kind::Gain, "gain")
-            | (Kind::Filter { .. }, "cutoff")
-            | (Kind::Pan { .. }, "pan")
-            | (Kind::Lfo { .. }, "depth")
-            | (Kind::Delay { .. }, "time") => Slot::Rest(0),
-            (Kind::Filter { kind, .. }, "resonance")
-                if !matches!(kind, FilterType::LowShelf | FilterType::HighShelf) =>
-            {
-                Slot::Rest(1)
-            }
+            (Kind::Gain, "gain") | (Kind::Filter { .. }, "cutoff") | (Kind::Pan { .. }, "pan") | (Kind::Lfo { .. }, "depth") | (Kind::Delay { .. }, "time") => Slot::Rest(0),
+            (Kind::Filter { kind, .. }, "resonance") if !matches!(kind, FilterType::LowShelf | FilterType::HighShelf) => Slot::Rest(1),
             (Kind::Filter { .. }, "gain") => Slot::Rest(2),
             (Kind::Drive { .. } | Kind::Mix { .. }, "amount") => Slot::Amount,
             (Kind::Lfo { .. }, "rate") => Slot::Rate,
@@ -2740,46 +2007,24 @@ impl Chain {
             (Kind::AutoPan(_), "shape") => Slot::Rest(2),
             _ => return None,
         };
-        let scale = if matches!(self.devices[device].parts[part].kind, Kind::Delay { .. }) {
-            Scale::Beats(seconds_per_beat)
-        } else {
-            scale
-        };
-        Some(Aim {
-            stack: None,
-            device,
-            part,
-            slot,
-            scale,
-        })
+        let scale = if matches!(self.devices[device].parts[part].kind, Kind::Delay { .. }) { Scale::Beats(seconds_per_beat) } else { scale };
+        Some(Aim { stack: None, device, part, slot, scale })
     }
 
     /// Where the setting `aim` names is now, as the song has it.
     #[must_use]
     pub fn get(&self, aim: Aim) -> f64 {
         if let Some((s, c)) = aim.stack {
-            let Some(stack) = self.stacks.get(s) else {
-                return 0.0;
-            };
+            let Some(stack) = self.stacks.get(s) else { return 0.0 };
             return match aim.slot {
                 Slot::Macro(k) => stack.macros.get(k).map_or(0.0, |m| m.value),
-                _ => stack
-                    .chains
-                    .get(c)
-                    .and_then(|c| c.chain.as_ref())
-                    .map_or(0.0, |chain| chain.get(Aim { stack: None, ..aim })),
+                _ => stack.chains.get(c).and_then(|c| c.chain.as_ref()).map_or(0.0, |chain| chain.get(Aim { stack: None, ..aim })),
             };
         }
         if let Slot::Param(k) = aim.slot {
             return self.plugins.get(aim.device).map_or(0.0, |u| u.get(k));
         }
-        let Some(part) = self
-            .devices
-            .get(aim.device)
-            .and_then(|d| d.parts.get(aim.part))
-        else {
-            return 0.0;
-        };
+        let Some(part) = self.devices.get(aim.device).and_then(|d| d.parts.get(aim.part)) else { return 0.0 };
         let value = match (aim.slot, &part.kind) {
             (Slot::Rest(k), _) => part.rest[k],
             (Slot::Amount, Kind::Drive { amount } | Kind::Mix { amount }) => *amount,
@@ -2796,9 +2041,7 @@ impl Chain {
     /// Puts the setting `aim` names at `value` (as the song has it), from the next sample on.
     pub fn set(&mut self, aim: Aim, value: f64) {
         if let Some((s, c)) = aim.stack {
-            let Some(stack) = self.stacks.get_mut(s) else {
-                return;
-            };
+            let Some(stack) = self.stacks.get_mut(s) else { return };
             match aim.slot {
                 Slot::Macro(k) => stack.set_macro(k, value),
                 _ => {
@@ -2815,13 +2058,7 @@ impl Chain {
             }
             return;
         }
-        let Some(part) = self
-            .devices
-            .get_mut(aim.device)
-            .and_then(|d| d.parts.get_mut(aim.part))
-        else {
-            return;
-        };
+        let Some(part) = self.devices.get_mut(aim.device).and_then(|d| d.parts.get_mut(aim.part)) else { return };
         let value = match aim.scale {
             Scale::Same => value,
             Scale::Db => linear(value),
@@ -2843,20 +2080,10 @@ impl Chain {
             self.set(aim, from.get(aim));
             return;
         }
-        let (Some(to), Some(from)) = (
-            self.devices
-                .get_mut(aim.device)
-                .and_then(|d| d.parts.get_mut(aim.part)),
-            from.devices
-                .get(aim.device)
-                .and_then(|d| d.parts.get(aim.part)),
-        ) else {
-            return;
-        };
+        let (Some(to), Some(from)) = (self.devices.get_mut(aim.device).and_then(|d| d.parts.get_mut(aim.part)), from.devices.get(aim.device).and_then(|d| d.parts.get(aim.part))) else { return };
         match (aim.slot, &mut to.kind, &from.kind) {
             (Slot::Rest(k), _, _) => to.rest[k] = from.rest[k],
-            (Slot::Amount, Kind::Drive { amount }, Kind::Drive { amount: was })
-            | (Slot::Amount, Kind::Mix { amount }, Kind::Mix { amount: was }) => *amount = *was,
+            (Slot::Amount, Kind::Drive { amount }, Kind::Drive { amount: was }) | (Slot::Amount, Kind::Mix { amount }, Kind::Mix { amount: was }) => *amount = *was,
             (Slot::Rate, Kind::Lfo { rate, .. }, Kind::Lfo { rate: was, .. }) => *rate = *was,
             _ => {}
         }
@@ -2886,19 +2113,9 @@ mod tests {
         let still = |mode: &str| json!({ "id": "c", "kind": "chorus", "mode": mode, "delay": 0.01, "depth": 0.0, "mix": 0.5 });
         // Chorus hears the dry sound and one echo 10 ms on; Vibrato only the echo.
         let chorus = run_fx(&still("chorus"), &click);
-        assert!(
-            (chorus[0] - 0.5).abs() < 1e-6 && (chorus[480] - 0.5).abs() < 1e-3,
-            "{} {}",
-            chorus[0],
-            chorus[480]
-        );
+        assert!((chorus[0] - 0.5).abs() < 1e-6 && (chorus[480] - 0.5).abs() < 1e-3, "{} {}", chorus[0], chorus[480]);
         let vibrato = run_fx(&still("vibrato"), &click);
-        assert!(
-            vibrato[0].abs() < 1e-6 && (vibrato[480] - 1.0).abs() < 1e-3,
-            "{} {}",
-            vibrato[0],
-            vibrato[480]
-        );
+        assert!(vibrato[0].abs() < 1e-6 && (vibrato[480] - 1.0).abs() < 1e-3, "{} {}", vibrato[0], vibrato[480]);
         // Feedback sends the echo round again, a little quieter each time (a piece later, as the window hears a loop),
         // and Invert turns it over.
         let mut fed = still("chorus");
@@ -2909,26 +2126,9 @@ mod tests {
         assert!((late - 0.375).abs() < 0.01, "{late}");
         fed["invert"] = json!(true);
         let inverted = run_fx(&fed, &click);
-        assert!(
-            echoes[600..2_000]
-                .iter()
-                .zip(&inverted[600..2_000])
-                .all(|(a, b)| (a + b).abs() < 1e-6 || (a - b).abs() < 1e-6)
-        );
-        let peaks: Vec<_> = echoes
-            .iter()
-            .zip(&inverted)
-            .enumerate()
-            .filter(|(_, (a, _))| a.abs() > 0.05)
-            .map(|(i, (a, b))| (i, *a, *b))
-            .collect();
-        assert!(
-            echoes[600..2_000]
-                .iter()
-                .zip(&inverted[600..2_000])
-                .any(|(a, b)| (a + b).abs() < 1e-6 && a.abs() > 0.1),
-            "{peaks:?}"
-        );
+        assert!(echoes[600..2_000].iter().zip(&inverted[600..2_000]).all(|(a, b)| (a + b).abs() < 1e-6 || (a - b).abs() < 1e-6));
+        let peaks: Vec<_> = echoes.iter().zip(&inverted).enumerate().filter(|(_, (a, _))| a.abs() > 0.05).map(|(i, (a, b))| (i, *a, *b)).collect();
+        assert!(echoes[600..2_000].iter().zip(&inverted[600..2_000]).any(|(a, b)| (a + b).abs() < 1e-6 && a.abs() > 0.1), "{peaks:?}");
         // The high-pass keeps a steady level out of the voice.
         let steady = vec![0.5f32; 48_000];
         let mut hp = still("vibrato");
@@ -2939,8 +2139,7 @@ mod tests {
     }
 
     #[test]
-    fn beat_repeat_passes_its_input_while_the_song_is_stopped_and_moves_its_chance_decay_and_volume()
-     {
+    fn beat_repeat_passes_its_input_while_the_song_is_stopped_and_moves_its_chance_decay_and_volume() {
         let fx = [json!({ "id": "r", "kind": "beatrepeat", "interval": 4, "grid": 1, "gate": 4 })];
         let mut chain = Chain::new(&fx, RATE, 0.5, false).unwrap();
         let (mut l, mut r) = (vec![0.25f32; 512], vec![0.5f32; 512]);
@@ -2963,13 +2162,9 @@ mod tests {
         // Tones whose sixteenths don't end on a zero crossing (a 220 Hz one does at 120, which hid the step): a repeat
         // that starts or stops at full level against the live sound clicks.
         for hz in [333.0, 441.0] {
-            for fx in [
-                json!({ "id": "r", "kind": "beatrepeat", "interval": 4, "grid": 1, "gate": 2, "mix": "insert" }),
-                json!({ "id": "r", "kind": "beatrepeat", "interval": 8, "grid": 1, "gate": 3, "mix": "insert", "decay": 0.3 }),
-            ] {
-                let tone: Vec<f32> = (0..96_000)
-                    .map(|i| ((TAU * hz * f64::from(i) / f64::from(RATE)).sin() * 0.5) as f32)
-                    .collect();
+            for fx in [json!({ "id": "r", "kind": "beatrepeat", "interval": 4, "grid": 1, "gate": 2, "mix": "insert" }),
+                json!({ "id": "r", "kind": "beatrepeat", "interval": 8, "grid": 1, "gate": 3, "mix": "insert", "decay": 0.3 })] {
+                let tone: Vec<f32> = (0..96_000).map(|i| ((TAU * hz * f64::from(i) / f64::from(RATE)).sin() * 0.5) as f32).collect();
                 let mut chain = Chain::new(std::slice::from_ref(&fx), RATE, 0.5, false).unwrap();
                 // At 120 a beat is 24 000 samples and a sixteenth 6 000.
                 chain.set_clock(0.0, 1.0 / (0.5 * f64::from(RATE)));
@@ -2977,17 +2172,11 @@ mod tests {
                 chain.process(&mut l, &mut r, f64::from(RATE));
                 // The tone itself moves at most 2π·f·0.5/48 000 a sample (0.029 at 441 Hz); the fix keeps every step
                 // near that, where the cut jumped 0.35 to 0.5.
-                let step = l
-                    .windows(2)
-                    .map(|w| (w[1] - w[0]).abs())
-                    .fold(0.0f32, f32::max);
+                let step = l.windows(2).map(|w| (w[1] - w[0]).abs()).fold(0.0f32, f32::max);
                 let most = (TAU * hz * 0.5 / f64::from(RATE)) as f32 * 1.5;
                 assert!(step < most, "{hz} Hz, {fx}: a step of {step}");
                 // It did repeat: in the middle of the first repeat the output is the first sixteenth, not the tone.
-                assert!(
-                    (l[9_000] - tone[3_000]).abs() < 1e-3 && (l[9_000] - tone[9_000]).abs() > 1e-2,
-                    "{hz} Hz, {fx}"
-                );
+                assert!((l[9_000] - tone[3_000]).abs() < 1e-3 && (l[9_000] - tone[9_000]).abs() > 1e-2, "{hz} Hz, {fx}");
             }
         }
     }
@@ -3006,39 +2195,23 @@ mod tests {
         // Panning, Phase 180: at a quarter of the cycle the left is whole and the right gone, at three quarters the
         // other way round (29.3).
         let (l, r) = steady(&json!({ "id": "a", "kind": "autopan", "rate": 1, "amount": 1 }));
-        assert!(
-            near(l[12_000], 1.0) && near(r[12_000], 0.0),
-            "{} {}",
-            l[12_000],
-            r[12_000]
-        );
+        assert!(near(l[12_000], 1.0) && near(r[12_000], 0.0), "{} {}", l[12_000], r[12_000]);
         assert!(near(l[36_000], 0.0) && near(r[36_000], 1.0));
         // Phase 0 moves both sides together.
-        let (l, r) =
-            steady(&json!({ "id": "a", "kind": "autopan", "rate": 1, "amount": 1, "phase": 0 }));
+        let (l, r) = steady(&json!({ "id": "a", "kind": "autopan", "rate": 1, "amount": 1, "phase": 0 }));
         assert!(l.iter().zip(&r).all(|(a, b)| a == b));
         // Tremolo: one LFO for both, down by the amount at its bottom.
-        let (l, r) = steady(
-            &json!({ "id": "a", "kind": "autopan", "mode": "tremolo", "rate": 1, "amount": 0.5 }),
-        );
+        let (l, r) = steady(&json!({ "id": "a", "kind": "autopan", "mode": "tremolo", "rate": 1, "amount": 0.5 }));
         assert!(l.iter().zip(&r).all(|(a, b)| a == b));
         assert!(near(l[12_000], 1.0) && near(l[36_000], 0.5));
         // Invert turns the wave over; Saw Up climbs through the cycle.
-        let (l, _) = steady(
-            &json!({ "id": "a", "kind": "autopan", "mode": "tremolo", "rate": 1, "amount": 1, "invert": true }),
-        );
+        let (l, _) = steady(&json!({ "id": "a", "kind": "autopan", "mode": "tremolo", "rate": 1, "amount": 1, "invert": true }));
         assert!(near(l[12_000], 0.0) && near(l[36_000], 1.0));
-        let (l, _) = steady(
-            &json!({ "id": "a", "kind": "autopan", "mode": "tremolo", "wave": "sawup", "rate": 1, "amount": 1 }),
-        );
+        let (l, _) = steady(&json!({ "id": "a", "kind": "autopan", "mode": "tremolo", "wave": "sawup", "rate": 1, "amount": 1 }));
         assert!(l[6_000] < l[24_000] && l[24_000] < l[42_000]);
         // Shape above 0 holds the wave nearer its limits.
-        let (soft, _) = steady(
-            &json!({ "id": "a", "kind": "autopan", "mode": "tremolo", "rate": 1, "amount": 1 }),
-        );
-        let (hard, _) = steady(
-            &json!({ "id": "a", "kind": "autopan", "mode": "tremolo", "rate": 1, "amount": 1, "shape": 1 }),
-        );
+        let (soft, _) = steady(&json!({ "id": "a", "kind": "autopan", "mode": "tremolo", "rate": 1, "amount": 1 }));
+        let (hard, _) = steady(&json!({ "id": "a", "kind": "autopan", "mode": "tremolo", "rate": 1, "amount": 1, "shape": 1 }));
         assert!(hard[4_000] > soft[4_000] + 0.05);
     }
 
@@ -3052,43 +2225,23 @@ mod tests {
             (f64::from(l[0]), f64::from(r[0]))
         };
         // A beat a cycle: a quarter beat in, the left is at its top whatever the free-running LFO did.
-        let (l, r) = at(
-            json!({ "id": "a", "kind": "autopan", "sync": 4, "amount": 1 }),
-            8.25,
-        );
+        let (l, r) = at(json!({ "id": "a", "kind": "autopan", "sync": 4, "amount": 1 }), 8.25);
         assert!((l - 1.0).abs() < 1e-3 && r.abs() < 1e-3, "{l} {r}");
         // 90 degrees of offset moves it on a quarter cycle, to the middle.
-        let (l, _) = at(
-            json!({ "id": "a", "kind": "autopan", "sync": 4, "offset": 90, "amount": 1 }),
-            8.25,
-        );
+        let (l, _) = at(json!({ "id": "a", "kind": "autopan", "sync": 4, "offset": 90, "amount": 1 }), 8.25);
         assert!((l - 0.5).abs() < 1e-3, "{l}");
     }
 
     #[test]
     fn auto_pan_random_waves_stay_in_range_and_sample_and_hold_holds_through_a_cycle() {
         for wave in ["random", "wander", "sh"] {
-            let (l, r) = steady(
-                &json!({ "id": "a", "kind": "autopan", "wave": wave, "rate": 4, "amount": 1 }),
-            );
-            assert!(
-                l.iter().chain(&r).all(|x| (0.0..=1.0).contains(x)),
-                "{wave}"
-            );
-            assert!(
-                l.iter().zip(&r).any(|(a, b)| (a - b).abs() > 1e-3),
-                "{wave}: Phase 180 spreads the sides"
-            );
-            let (l, r) = steady(
-                &json!({ "id": "a", "kind": "autopan", "wave": wave, "rate": 4, "amount": 1, "phase": 0 }),
-            );
-            assert!(
-                l.iter().zip(&r).all(|(a, b)| a == b),
-                "{wave}: Phase 0 is one stream"
-            );
+            let (l, r) = steady(&json!({ "id": "a", "kind": "autopan", "wave": wave, "rate": 4, "amount": 1 }));
+            assert!(l.iter().chain(&r).all(|x| (0.0..=1.0).contains(x)), "{wave}");
+            assert!(l.iter().zip(&r).any(|(a, b)| (a - b).abs() > 1e-3), "{wave}: Phase 180 spreads the sides");
+            let (l, r) = steady(&json!({ "id": "a", "kind": "autopan", "wave": wave, "rate": 4, "amount": 1, "phase": 0 }));
+            assert!(l.iter().zip(&r).all(|(a, b)| a == b), "{wave}: Phase 0 is one stream");
         }
-        let (l, _) =
-            steady(&json!({ "id": "a", "kind": "autopan", "wave": "sh", "rate": 4, "amount": 1 }));
+        let (l, _) = steady(&json!({ "id": "a", "kind": "autopan", "wave": "sh", "rate": 4, "amount": 1 }));
         assert!(l[1..11_999].iter().all(|x| *x == l[1]) && l[12_001] != l[1]);
     }
 
@@ -3096,9 +2249,7 @@ mod tests {
     fn auto_pan_harmonic_moves_lows_and_highs_against_each_other() {
         let level = |fx: Value, hz: f64, from: usize| {
             let mut chain = Chain::new(&[fx], RATE, 0.5, false).unwrap();
-            let mut l: Vec<f32> = (0..RATE as usize)
-                .map(|i| (TAU * hz * i as f64 / f64::from(RATE)).sin() as f32)
-                .collect();
+            let mut l: Vec<f32> = (0..RATE as usize).map(|i| (TAU * hz * i as f64 / f64::from(RATE)).sin() as f32).collect();
             let mut r = l.clone();
             chain.process(&mut l, &mut r, f64::from(RATE));
             (l[from..from + 2_400].iter().map(|x| x * x).sum::<f32>() / 2_400.0).sqrt()
@@ -3111,9 +2262,7 @@ mod tests {
 
     /// A setting moved to `value` on a chain made with it at `base` sounds as a chain made with it at `value` does.
     fn moves_like_set(base: Value, setting: &str, value: f64, json_value: f64) {
-        let input: Vec<f32> = (0..9_600)
-            .map(|i| ((i as f32) * 0.05).sin() * if i % 2_400 < 300 { 0.9 } else { 0.1 })
-            .collect();
+        let input: Vec<f32> = (0..9_600).map(|i| ((i as f32) * 0.05).sin() * if i % 2_400 < 300 { 0.9 } else { 0.1 }).collect();
         let id = base["id"].as_str().unwrap().to_owned();
         let mut wanted = base.clone();
         match setting.split_once('.') {
@@ -3141,48 +2290,24 @@ mod tests {
     #[test]
     fn automation_moves_each_setting_as_if_it_were_set_there() {
         let eq = json!({ "id": "e", "kind": "eq", "low": 0, "lowFreq": 120, "mid": 0, "midFreq": 1000, "midQ": 1, "high": 0, "highFreq": 6000 });
-        for (setting, value) in [
-            ("low", -12.0),
-            ("mid", 6.0),
-            ("high", 3.0),
-            ("lowFreq", 300.0),
-            ("midFreq", 2_000.0),
-            ("midQ", 4.0),
-            ("highFreq", 9_000.0),
-        ] {
+        for (setting, value) in [("low", -12.0), ("mid", 6.0), ("high", 3.0), ("lowFreq", 300.0), ("midFreq", 2_000.0), ("midQ", 4.0), ("highFreq", 9_000.0)] {
             moves_like_set(eq.clone(), setting, value, value);
         }
-        let delay =
-            json!({ "id": "d", "kind": "delay", "time": 0.75, "feedback": 0.35, "mix": 0.25 });
+        let delay = json!({ "id": "d", "kind": "delay", "time": 0.75, "feedback": 0.35, "mix": 0.25 });
         for (setting, value) in [("time", 0.5), ("feedback", 0.7), ("mix", 0.9)] {
             moves_like_set(delay.clone(), setting, value, value);
         }
-        moves_like_set(
-            json!({ "id": "c", "kind": "compressor", "threshold": -20, "ratio": 4, "attack": 0.01, "release": 0.2, "makeup": 0 }),
-            "makeup",
-            6.0,
-            6.0,
-        );
+        moves_like_set(json!({ "id": "c", "kind": "compressor", "threshold": -20, "ratio": 4, "attack": 0.01, "release": 0.2, "makeup": 0 }), "makeup", 6.0, 6.0);
         let auto = json!({ "id": "a", "kind": "autopan", "amount": 0.5, "rate": 1, "shape": 0 });
         for (setting, value) in [("amount", 0.9), ("rate", 3.0), ("shape", -0.5)] {
             moves_like_set(auto.clone(), setting, value, value);
         }
-        moves_like_set(
-            json!({ "id": "r", "kind": "reverb", "size": 1, "damp": 0.4, "mix": 0.25 }),
-            "mix",
-            0.6,
-            0.6,
-        );
+        moves_like_set(json!({ "id": "r", "kind": "reverb", "size": 1, "damp": 0.4, "mix": 0.25 }), "mix", 0.6, 0.6);
         let device = json!({ "id": "w", "kind": "device", "device": { "parts": [
             { "id": "in", "kind": "input" }, { "id": "f", "kind": "filter", "type": "lowpass", "cutoff": 800, "resonance": 0.7, "gain": 0 },
             { "id": "g", "kind": "gain", "gain": 1 }, { "id": "x", "kind": "drive", "amount": 0.2 }, { "id": "out", "kind": "output" }],
             "cables": [["in", "f"], ["f", "g"], ["g", "x"], ["x", "out"]] } });
-        for (setting, value) in [
-            ("f.cutoff", 2_000.0),
-            ("f.resonance", 3.0),
-            ("g.gain", 0.5),
-            ("x.amount", 0.8),
-        ] {
+        for (setting, value) in [("f.cutoff", 2_000.0), ("f.resonance", 3.0), ("g.gain", 0.5), ("x.amount", 0.8)] {
             moves_like_set(device.clone(), setting, value, value);
         }
         // What can't be moved while it plays, or isn't there, has no aim.
@@ -3195,16 +2320,12 @@ mod tests {
         let aim = moved.aim(&base, "r", "mix", 0.5).unwrap();
         moved.set(aim, 1.0);
         moved.copy_setting(&chain, aim);
-        assert!(
-            matches!(moved.devices[0].parts[aim.part].kind, Kind::Mix { amount } if (amount - 0.25).abs() < 1e-12)
-        );
+        assert!(matches!(moved.devices[0].parts[aim.part].kind, Kind::Mix { amount } if (amount - 0.25).abs() < 1e-12));
     }
 
     /// `fx` run over a test sound in one go.
     fn through(fx: &Value) -> (Vec<f32>, Vec<f32>) {
-        let input: Vec<f32> = (0..9_600)
-            .map(|i| ((i as f32) * 0.05).sin() * if i % 2_400 < 300 { 0.9 } else { 0.1 })
-            .collect();
+        let input: Vec<f32> = (0..9_600).map(|i| ((i as f32) * 0.05).sin() * if i % 2_400 < 300 { 0.9 } else { 0.1 }).collect();
         match Chain::new(fx.as_array().unwrap(), RATE, 0.5, false) {
             Some(mut chain) => {
                 let (mut l, mut r) = (input.clone(), input);
@@ -3227,38 +2348,27 @@ mod tests {
         let (eqd, _) = through(&json!([eq]));
         let (echo, _) = through(&json!([delay]));
         // Two empty chains at half volume: what comes in.
-        let halves = through(
-            &json!([{ "id": "s", "kind": "stack", "chains": [{ "fx": [], "volume": 0.5 }, { "fx": [], "volume": 0.5 }] }]),
-        );
+        let halves = through(&json!([{ "id": "s", "kind": "stack", "chains": [{ "fx": [], "volume": 0.5 }, { "fx": [], "volume": 0.5 }] }]));
         assert!(close(&halves.0, &dry));
         // An EQ'd chain and an echo chain side by side: the two added; a muted chain adds nothing.
-        let (both, _) = through(
-            &json!([{ "id": "s", "kind": "stack", "chains": [{ "fx": [eq] }, { "fx": [delay] }, { "fx": [], "muted": true }] }]),
-        );
+        let (both, _) = through(&json!([{ "id": "s", "kind": "stack", "chains": [{ "fx": [eq] }, { "fx": [delay] }, { "fx": [], "muted": true }] }]));
         let sum: Vec<f32> = eqd.iter().zip(&echo).map(|(a, b)| a + b).collect();
         assert!(close(&both, &sum));
         // A chain panned hard right is heard only on the right.
-        let (l, r) =
-            through(&json!([{ "id": "s", "kind": "stack", "chains": [{ "fx": [], "pan": 1 }] }]));
+        let (l, r) = through(&json!([{ "id": "s", "kind": "stack", "chains": [{ "fx": [], "pan": 1 }] }]));
         assert!(l.iter().all(|x| x.abs() < 1e-6) && r.iter().any(|x| x.abs() > 0.1));
         // A stack in a stack's chain is left out.
-        let nested = through(
-            &json!([{ "id": "s", "kind": "stack", "chains": [{ "fx": [{ "id": "t", "kind": "stack", "chains": [{ "fx": [], "volume": 0 }] }] }] }]),
-        );
+        let nested = through(&json!([{ "id": "s", "kind": "stack", "chains": [{ "fx": [{ "id": "t", "kind": "stack", "chains": [{ "fx": [], "volume": 0 }] }] }] }]));
         assert!(close(&nested.0, &dry));
     }
 
     #[test]
     fn a_macro_moves_its_settings_between_their_ends_and_can_be_aimed_at() {
-        let stack = |low: f64, value: f64| {
-            json!([{ "id": "s", "kind": "stack",
+        let stack = |low: f64, value: f64| json!([{ "id": "s", "kind": "stack",
             "chains": [{ "fx": [{ "id": "e", "kind": "eq", "low": low, "lowFreq": 300, "mid": 0, "midFreq": 1000, "midQ": 1, "high": 0, "highFreq": 6000 }] }],
-            "macros": [{ "value": value, "maps": [{ "target": "fx:e:low", "min": -20, "max": 0 }] }] }])
-        };
+            "macros": [{ "value": value, "maps": [{ "target": "fx:e:low", "min": -20, "max": 0 }] }] }]);
         // At 0.5 the macro puts the EQ's low at -10, whatever the EQ itself says.
-        let plain = through(
-            &json!([{ "id": "s", "kind": "stack", "chains": [{ "fx": [{ "id": "e", "kind": "eq", "low": -10, "lowFreq": 300, "mid": 0, "midFreq": 1000, "midQ": 1, "high": 0, "highFreq": 6000 }] }] }]),
-        );
+        let plain = through(&json!([{ "id": "s", "kind": "stack", "chains": [{ "fx": [{ "id": "e", "kind": "eq", "low": -10, "lowFreq": 300, "mid": 0, "midFreq": 1000, "midQ": 1, "high": 0, "highFreq": 6000 }] }] }]));
         assert!(close(&through(&stack(0.0, 0.5)).0, &plain.0));
         // Aimed at by automation as "macro1", and an effect inside by its own id.
         let fx = stack(0.0, 0.0);
@@ -3295,9 +2405,7 @@ mod tests {
     }
 
     fn sine(hz: f64, n: usize) -> Vec<f32> {
-        (0..n)
-            .map(|i| (TAU * hz * i as f64 / f64::from(RATE)).sin() as f32 * 0.5)
-            .collect()
+        (0..n).map(|i| (TAU * hz * i as f64 / f64::from(RATE)).sin() as f32 * 0.5).collect()
     }
 
     fn peak(s: &[f32]) -> f32 {
@@ -3307,26 +2415,15 @@ mod tests {
     #[test]
     fn a_gate_lets_through_only_what_is_loud_enough_or_what_its_key_opens() {
         // A loud second, then a quiet one: the gate at -20 dB passes the first and shuts on the second.
-        let input: Vec<f32> = sine(440.0, 96_000)
-            .iter()
-            .enumerate()
-            .map(|(i, x)| if i < 48_000 { *x } else { x * 0.01 })
-            .collect();
-        let (l, _) = run(
-            json!([{ "id": "g", "kind": "gate", "threshold": -20, "release": 0.01 }]),
-            &input,
-        );
+        let input: Vec<f32> = sine(440.0, 96_000).iter().enumerate().map(|(i, x)| if i < 48_000 { *x } else { x * 0.01 }).collect();
+        let (l, _) = run(json!([{ "id": "g", "kind": "gate", "threshold": -20, "release": 0.01 }]), &input);
         assert!((rms(&l[4_800..44_000]) / rms(&input[4_800..44_000]) - 1.0).abs() < 0.01);
         assert!(peak(&l[60_000..]) < 1e-6);
         // A floor lets some through when shut.
-        let (l, _) = run(
-            json!([{ "id": "g", "kind": "gate", "threshold": -20, "release": 0.01, "floor": -20 }]),
-            &input,
-        );
+        let (l, _) = run(json!([{ "id": "g", "kind": "gate", "threshold": -20, "release": 0.01, "floor": -20 }]), &input);
         assert!((rms(&l[60_000..]) / rms(&input[60_000..]) - 0.1).abs() < 0.01);
         // Keyed by a track that is silent, it stays shut however loud its own sound.
-        let fx =
-            json!([{ "id": "g", "kind": "gate", "threshold": -20, "sidechain": { "track": "k" } }]);
+        let fx = json!([{ "id": "g", "kind": "gate", "threshold": -20, "sidechain": { "track": "k" } }]);
         let mut chain = Chain::new(fx.as_array().unwrap(), RATE, 0.5, false).unwrap();
         assert_eq!(chain.sources(), ["k"]);
         let (mut a, mut b) = (input.clone(), input);
@@ -3339,21 +2436,12 @@ mod tests {
         let low = sine(60.0, 48_000);
         let shut = |l: &[f32]| peak(&l[24_000..]) < 1e-6;
         // Its own loud low tone opens the gate, but not through a high-pass sidechain EQ.
-        let (open, _) = run(
-            json!([{ "id": "g", "kind": "gate", "threshold": -20 }]),
-            &low,
-        );
+        let (open, _) = run(json!([{ "id": "g", "kind": "gate", "threshold": -20 }]), &low);
         assert!(!shut(&open));
-        let (l, _) = run(
-            json!([{ "id": "g", "kind": "gate", "threshold": -20, "sidechain": { "eq": { "type": "highpass", "freq": 4000 } } }]),
-            &low,
-        );
+        let (l, _) = run(json!([{ "id": "g", "kind": "gate", "threshold": -20, "sidechain": { "eq": { "type": "highpass", "freq": 4000 } } }]), &low);
         assert!(shut(&l));
         // Switched off, the EQ is not there.
-        let (l, _) = run(
-            json!([{ "id": "g", "kind": "gate", "threshold": -20, "sidechain": { "eq": { "type": "highpass", "freq": 4000, "on": false } } }]),
-            &low,
-        );
+        let (l, _) = run(json!([{ "id": "g", "kind": "gate", "threshold": -20, "sidechain": { "eq": { "type": "highpass", "freq": 4000, "on": false } } }]), &low);
         assert_eq!(l, open);
         // Keyed by a track's low tone: a low-pass EQ lets it open the gate; a high-pass one does not.
         let quiet: Vec<f32> = sine(1_000.0, 48_000).iter().map(|x| x * 0.01).collect();
@@ -3368,51 +2456,26 @@ mod tests {
         assert!(shut(&keyed(json!({ "type": "highpass", "freq": 4000 }))));
         // A compressor hears the same: a loud low tone is not turned down through a high-pass EQ.
         let loud: Vec<f32> = low.iter().map(|x| x * 0.9).collect();
-        let (squashed, _) = run(
-            json!([{ "id": "c", "kind": "compressor", "threshold": -30, "ratio": 8, "makeup": 0 }]),
-            &loud,
-        );
-        let (free, _) = run(
-            json!([{ "id": "c", "kind": "compressor", "threshold": -30, "ratio": 8, "makeup": 0, "sidechain": { "eq": { "type": "highpass", "freq": 4000 } } }]),
-            &loud,
-        );
+        let (squashed, _) = run(json!([{ "id": "c", "kind": "compressor", "threshold": -30, "ratio": 8, "makeup": 0 }]), &loud);
+        let (free, _) = run(json!([{ "id": "c", "kind": "compressor", "threshold": -30, "ratio": 8, "makeup": 0, "sidechain": { "eq": { "type": "highpass", "freq": 4000 } } }]), &loud);
         // Untouched and with no automatic makeup (as when keyed), it comes out as loud as it went in; without the EQ it
         // is turned down far more than its makeup brings back.
-        assert!(
-            (rms(&free[24_000..]) / rms(&loud[24_000..]) - 1.0).abs() < 0.01,
-            "{}",
-            rms(&free[24_000..]) / rms(&loud[24_000..])
-        );
-        assert!(
-            rms(&squashed[24_000..]) < 0.8 * rms(&loud[24_000..]),
-            "{}",
-            rms(&squashed[24_000..])
-        );
+        assert!((rms(&free[24_000..]) / rms(&loud[24_000..]) - 1.0).abs() < 0.01, "{}", rms(&free[24_000..]) / rms(&loud[24_000..]));
+        assert!(rms(&squashed[24_000..]) < 0.8 * rms(&loud[24_000..]), "{}", rms(&squashed[24_000..]));
     }
 
     #[test]
     fn a_limiter_keeps_everything_under_its_ceiling() {
         let loud: Vec<f32> = sine(220.0, 48_000).iter().map(|x| x * 4.0).collect();
-        let (l, r) = run(
-            json!([{ "id": "m", "kind": "limiter", "ceiling": -1 }]),
-            &loud,
-        );
+        let (l, r) = run(json!([{ "id": "m", "kind": "limiter", "ceiling": -1 }]), &loud);
         let ceiling = 10f32.powf(-1.0 / 20.0);
         assert!(peak(&l) <= ceiling + 1e-6 && peak(&r) <= ceiling + 1e-6);
         // Held near the ceiling once it has caught the level, not squashed far under it.
         assert!(peak(&l[24_000..]) > ceiling * 0.9);
         // Under its ceiling, it only delays.
         let quiet = sine(220.0, 4_800);
-        let (l, _) = run(
-            json!([{ "id": "m", "kind": "limiter", "ceiling": -1 }]),
-            &quiet,
-        );
-        assert!(
-            l[72..]
-                .iter()
-                .zip(&quiet)
-                .all(|(a, b)| (a - b).abs() < 1e-6)
-        );
+        let (l, _) = run(json!([{ "id": "m", "kind": "limiter", "ceiling": -1 }]), &quiet);
+        assert!(l[72..].iter().zip(&quiet).all(|(a, b)| (a - b).abs() < 1e-6));
     }
 
     #[test]
@@ -3420,60 +2483,26 @@ mod tests {
         let input = sine(330.0, 48_000);
         for kind in ["saturator", "chorus", "phaser"] {
             let (dry, _) = run(json!([{ "id": "x", "kind": kind, "mix": 0 }]), &input);
-            assert!(
-                dry.iter().zip(&input).all(|(a, b)| (a - b).abs() < 1e-6),
-                "{kind}"
-            );
+            assert!(dry.iter().zip(&input).all(|(a, b)| (a - b).abs() < 1e-6), "{kind}");
             let (wet, _) = run(json!([{ "id": "x", "kind": kind }]), &input);
-            assert!(
-                wet.iter().zip(&input).any(|(a, b)| (a - b).abs() > 1e-3),
-                "{kind}"
-            );
+            assert!(wet.iter().zip(&input).any(|(a, b)| (a - b).abs() > 1e-3), "{kind}");
             assert!(peak(&wet) < 2.0, "{kind}");
         }
         // The saturator rounds a loud sine off: its peaks come down relative to its body.
-        let (sat, _) = run(
-            json!([{ "id": "x", "kind": "saturator", "drive": 12, "output": -12, "mix": 1 }]),
-            &input,
-        );
+        let (sat, _) = run(json!([{ "id": "x", "kind": "saturator", "drive": 12, "output": -12, "mix": 1 }]), &input);
         assert!(f64::from(peak(&sat)) / rms(&sat) < f64::from(peak(&input)) / rms(&input));
         // The auto filter's LFO sweeps a low-pass over a 2 kHz tone: it comes and goes twice a second.
-        let (swept, _) = run(
-            json!([{ "id": "x", "kind": "autofilter", "cutoff": 1500, "depth": 1400, "rate": 2 }]),
-            &sine(2_000.0, 48_000),
-        );
-        let windows: Vec<f64> = (0..8)
-            .map(|k| rms(&swept[k * 6_000..(k + 1) * 6_000]))
-            .collect();
-        let (lo, hi) = windows
-            .iter()
-            .fold((f64::MAX, 0.0f64), |(a, b), x| (a.min(*x), b.max(*x)));
+        let (swept, _) = run(json!([{ "id": "x", "kind": "autofilter", "cutoff": 1500, "depth": 1400, "rate": 2 }]), &sine(2_000.0, 48_000));
+        let windows: Vec<f64> = (0..8).map(|k| rms(&swept[k * 6_000..(k + 1) * 6_000])).collect();
+        let (lo, hi) = windows.iter().fold((f64::MAX, 0.0f64), |(a, b), x| (a.min(*x), b.max(*x)));
         assert!(hi > 3.0 * lo, "{windows:?}");
         // With no depth it is a plain low-pass.
-        let (still, _) = run(
-            json!([{ "id": "x", "kind": "autofilter", "cutoff": 500, "depth": 0 }]),
-            &sine(4_000.0, 48_000),
-        );
+        let (still, _) = run(json!([{ "id": "x", "kind": "autofilter", "cutoff": 500, "depth": 0 }]), &sine(4_000.0, 48_000));
         assert!(rms(&still[4_800..]) < 0.1 * rms(&sine(4_000.0, 48_000)));
         // Their settings can be moved.
-        for (kind, setting) in [
-            ("saturator", "drive"),
-            ("saturator", "shape"),
-            ("saturator", "output"),
-            ("autofilter", "cutoff"),
-            ("autofilter", "depth"),
-            ("chorus", "rate"),
-            ("phaser", "mix"),
-            ("limiter", "gain"),
-        ] {
+        for (kind, setting) in [("saturator", "drive"), ("saturator", "shape"), ("saturator", "output"), ("autofilter", "cutoff"), ("autofilter", "depth"), ("chorus", "rate"), ("phaser", "mix"), ("limiter", "gain")] {
             let fx = [json!({ "id": "x", "kind": kind })];
-            assert!(
-                Chain::new(&fx, RATE, 0.5, false)
-                    .unwrap()
-                    .aim(&fx, "x", setting, 0.5)
-                    .is_some(),
-                "{kind} {setting}"
-            );
+            assert!(Chain::new(&fx, RATE, 0.5, false).unwrap().aim(&fx, "x", setting, 0.5).is_some(), "{kind} {setting}");
         }
     }
 
@@ -3488,99 +2517,53 @@ mod tests {
             chain.process(&mut l, &mut r, f64::from(RATE));
             (l, r)
         };
-        let peak_at = |x: &[f32], from: usize, to: usize| {
-            (from..to)
-                .max_by(|a, b| x[*a].abs().total_cmp(&x[*b].abs()))
-                .unwrap()
-        };
-        let (l, _) = echo(
-            json!({ "id": "e", "kind": "echo", "left": 2, "filter": false, "feedback": 0.5, "mix": 1 }),
-        );
+        let peak_at = |x: &[f32], from: usize, to: usize| (from..to).max_by(|a, b| x[*a].abs().total_cmp(&x[*b].abs())).unwrap();
+        let (l, _) = echo(json!({ "id": "e", "kind": "echo", "left": 2, "filter": false, "feedback": 0.5, "mix": 1 }));
         let first = peak_at(&l, 100, 18_000);
         assert!((first as i64 - 12_000).abs() < 50, "{first}");
         // The next repeat half as loud, again 0.25 s on.
         let second = peak_at(&l, 18_000, 30_000);
-        assert!(
-            (second as i64 - 24_000).abs() < 80 && l[second].abs() < l[first].abs() * 0.7,
-            "{second}"
-        );
+        assert!((second as i64 - 24_000).abs() < 80 && l[second].abs() < l[first].abs() * 0.7, "{second}");
         // Free time in milliseconds.
-        let (l, _) = echo(
-            json!({ "id": "e", "kind": "echo", "sync": false, "leftMs": 100, "filter": false, "mix": 1 }),
-        );
+        let (l, _) = echo(json!({ "id": "e", "kind": "echo", "sync": false, "leftMs": 100, "filter": false, "mix": 1 }));
         assert!((peak_at(&l, 100, 9_000) as i64 - 4_800).abs() < 50);
         // Ping Pong: the first echo on the left, the next on the right.
-        let (l, r) = echo(
-            json!({ "id": "e", "kind": "echo", "mode": "pingpong", "left": 2, "filter": false, "feedback": 0.8, "mix": 1 }),
-        );
+        let (l, r) = echo(json!({ "id": "e", "kind": "echo", "mode": "pingpong", "left": 2, "filter": false, "feedback": 0.8, "mix": 1 }));
         let a = 11_900..12_100;
         let b = 23_900..24_100;
-        let level =
-            |x: &[f32], w: std::ops::Range<usize>| x[w].iter().fold(0.0f32, |m, v| m.max(v.abs()));
+        let level = |x: &[f32], w: std::ops::Range<usize>| x[w].iter().fold(0.0f32, |m, v| m.max(v.abs()));
         assert!(level(&l, a.clone()) > 5.0 * level(&r, a.clone()));
         assert!(level(&r, b.clone()) > 5.0 * level(&l, b));
         assert!(l.iter().chain(&r).all(|v| v.is_finite()));
         // Full feedback with reverb, noise and wobble stays bounded.
-        let (l, _) = echo(
-            json!({ "id": "e", "kind": "echo", "feedback": 1, "reverb": 1, "reverbAt": "feedback", "noise": 1, "wobble": 1, "modDelay": 1, "x4": true, "mix": 1 }),
-        );
+        let (l, _) = echo(json!({ "id": "e", "kind": "echo", "feedback": 1, "reverb": 1, "reverbAt": "feedback", "noise": 1, "wobble": 1, "modDelay": 1, "x4": true, "mix": 1 }));
         assert!(l.iter().all(|v| v.is_finite() && v.abs() < 8.0));
         // Below full feedback the echoes die away, even ping-ponging through resonant filters with a room in the loop.
-        let tone: Vec<f32> = (0..48_000 * 6)
-            .map(|i| {
-                if i < 24_000 {
-                    ((TAU * 330.0 * f64::from(i) / f64::from(RATE)).sin() * 0.5) as f32
-                } else {
-                    0.0
-                }
-            })
-            .collect();
+        let tone: Vec<f32> = (0..48_000 * 6).map(|i| if i < 24_000 { ((TAU * 330.0 * f64::from(i) / f64::from(RATE)).sin() * 0.5) as f32 } else { 0.0 }).collect();
         let mut chain = Chain::new(&[json!({ "id": "e", "kind": "echo", "mode": "pingpong", "left": 3, "feedback": 0.6, "hp": 200, "lp": 5000, "hpRes": 0.5, "lpRes": 0.5, "reverb": 0.5, "reverbAt": "feedback", "mix": 1 })], RATE, 0.5, false).unwrap();
         let (mut l, mut r) = (tone.clone(), tone);
         chain.process(&mut l, &mut r, f64::from(RATE));
-        assert!(
-            rms(&l[48_000 * 5..]) < 0.25 * rms(&l[24_000..48_000]),
-            "{} {}",
-            rms(&l[48_000 * 5..]),
-            rms(&l[24_000..48_000])
-        );
+        assert!(rms(&l[48_000 * 5..]) < 0.25 * rms(&l[24_000..48_000]), "{} {}", rms(&l[48_000 * 5..]), rms(&l[24_000..48_000]));
         for setting in ["feedback", "reverb", "modDelay", "output", "mix"] {
             let fx = [json!({ "id": "e", "kind": "echo" })];
-            assert!(
-                Chain::new(&fx, RATE, 0.5, false)
-                    .unwrap()
-                    .aim(&fx, "e", setting, 0.5)
-                    .is_some(),
-                "{setting}"
-            );
+            assert!(Chain::new(&fx, RATE, 0.5, false).unwrap().aim(&fx, "e", setting, 0.5).is_some(), "{setting}");
         }
     }
 
     #[test]
     fn echo_ducks_under_its_input_and_its_gate_keeps_quiet_sound_out() {
-        let tone: Vec<f32> = (0..48_000)
-            .map(|i| ((TAU * 220.0 * f64::from(i) / f64::from(RATE)).sin() * 0.5) as f32)
-            .collect();
+        let tone: Vec<f32> = (0..48_000).map(|i| ((TAU * 220.0 * f64::from(i) / f64::from(RATE)).sin() * 0.5) as f32).collect();
         let run = |fx: Value, input: &[f32]| {
             let mut chain = Chain::new(std::slice::from_ref(&fx), RATE, 0.5, false).unwrap();
             let (mut l, mut r) = (input.to_vec(), input.to_vec());
             chain.process(&mut l, &mut r, f64::from(RATE));
             l
         };
-        let open = run(
-            json!({ "id": "e", "kind": "echo", "left": 2, "mix": 1 }),
-            &tone,
-        );
-        let ducked = run(
-            json!({ "id": "e", "kind": "echo", "left": 2, "mix": 1, "duck": true, "duckThreshold": -40 }),
-            &tone,
-        );
+        let open = run(json!({ "id": "e", "kind": "echo", "left": 2, "mix": 1 }), &tone);
+        let ducked = run(json!({ "id": "e", "kind": "echo", "left": 2, "mix": 1, "duck": true, "duckThreshold": -40 }), &tone);
         assert!(rms(&ducked[24_000..]) < 0.5 * rms(&open[24_000..]));
         let quiet: Vec<f32> = tone.iter().map(|v| v * 0.01).collect();
-        let gated = run(
-            json!({ "id": "e", "kind": "echo", "left": 2, "mix": 1, "gate": true, "gateThreshold": -20 }),
-            &quiet,
-        );
+        let gated = run(json!({ "id": "e", "kind": "echo", "left": 2, "mix": 1, "gate": true, "gateThreshold": -20 }), &quiet);
         assert!(rms(&gated[24_000..]) < 1e-4);
     }
 
@@ -3589,28 +2572,16 @@ mod tests {
         let input = sine(80.0, 48_000);
         let (dry, _) = run(json!([{ "id": "b", "kind": "drumbuss", "mix": 0 }]), &input);
         assert!(dry.iter().zip(&input).all(|(a, b)| (a - b).abs() < 1e-6));
-        let (wet, _) = run(
-            json!([{ "id": "b", "kind": "drumbuss", "drive": 0.8, "type": "hard", "boom": 0.5, "comp": true }]),
-            &input,
-        );
+        let (wet, _) = run(json!([{ "id": "b", "kind": "drumbuss", "drive": 0.8, "type": "hard", "boom": 0.5, "comp": true }]), &input);
         assert!(wet.iter().zip(&input).any(|(a, b)| (a - b).abs() > 1e-2));
         assert!(wet.iter().all(|x| x.is_finite()) && peak(&wet) < 4.0);
         // Trim and Output turn it down.
-        let (quiet, _) = run(
-            json!([{ "id": "b", "kind": "drumbuss", "output": -12 }]),
-            &input,
-        );
+        let (quiet, _) = run(json!([{ "id": "b", "kind": "drumbuss", "output": -12 }]), &input);
         let (loud, _) = run(json!([{ "id": "b", "kind": "drumbuss" }]), &input);
         assert!(rms(&quiet) < 0.4 * rms(&loud));
         for setting in ["drive", "transients", "boom", "output", "mix"] {
             let fx = [json!({ "id": "b", "kind": "drumbuss" })];
-            assert!(
-                Chain::new(&fx, RATE, 0.5, false)
-                    .unwrap()
-                    .aim(&fx, "b", setting, 0.5)
-                    .is_some(),
-                "{setting}"
-            );
+            assert!(Chain::new(&fx, RATE, 0.5, false).unwrap().aim(&fx, "b", setting, 0.5).is_some(), "{setting}");
         }
     }
 
@@ -3621,13 +2592,7 @@ mod tests {
         for kind in ["phaser", "autofilter"] {
             let (l, r) = run(json!([{ "id": "x", "kind": kind }]), &input);
             assert!(l.iter().chain(&r).all(|x| !x.is_subnormal()), "{kind}");
-            assert!(
-                l[48_000 * 7..]
-                    .iter()
-                    .chain(&r[48_000 * 7..])
-                    .all(|x| *x == 0.0),
-                "{kind}"
-            );
+            assert!(l[48_000 * 7..].iter().chain(&r[48_000 * 7..]).all(|x| *x == 0.0), "{kind}");
         }
     }
 
@@ -3662,28 +2627,19 @@ mod tests {
             while done < l.len() {
                 let m = (l.len() - done).min(1024);
                 chain.set_clock(done as f64 * per, per);
-                chain.process(
-                    &mut l[done..done + m],
-                    &mut r[done..done + m],
-                    f64::from(RATE),
-                );
+                chain.process(&mut l[done..done + m], &mut r[done..done + m], f64::from(RATE));
                 done += m;
             }
             l
         };
-        let peak = |x: &[f32], from: usize| {
-            (from..x.len())
-                .max_by(|a, b| x[*a].abs().total_cmp(&x[*b].abs()))
-                .unwrap()
-        };
+        let peak = |x: &[f32], from: usize| (from..x.len()).max_by(|a, b| x[*a].abs().total_cmp(&x[*b].abs())).unwrap();
         // A beat's delay: a second at 60, a quarter of one at 240; a delay in seconds stays where it is.
         let beat = json!({ "id": "d", "kind": "delay", "time": 1, "feedback": 0, "mix": 1 });
         assert_eq!(peak(&at_tempo(beat.clone(), 60.0), 100), 48_000);
         assert_eq!(peak(&at_tempo(beat.clone(), 240.0)[..30_000], 100), 12_000);
         assert_eq!(peak(&at_tempo(beat, 120.0)[..30_000], 100), 24_000);
         // A chorus's few milliseconds are in seconds: the same at any tempo.
-        let chorus =
-            json!({ "id": "c", "kind": "chorus", "mode": "vibrato", "depth": 0, "mix": 1 });
+        let chorus = json!({ "id": "c", "kind": "chorus", "mode": "vibrato", "depth": 0, "mix": 1 });
         assert_eq!(at_tempo(chorus.clone(), 240.0), at_tempo(chorus, 120.0));
         // Echo's synced eighth: 0.25 s at 120, 0.125 s at 240 (once it has glided there); free in ms, 0.1 s whatever the tempo.
         let eighth = json!({ "id": "e", "kind": "echo", "left": 2, "filter": false, "feedback": 0, "mix": 1 });
@@ -3702,8 +2658,7 @@ mod tests {
         let fx = json!([{ "id": "fx1", "kind": "eq", "on": true, "low": -18, "lowFreq": 200, "mid": 0, "midFreq": 1000, "midQ": 1, "high": 0, "highFreq": 6000 }]);
         let low = run(fx.clone(), &sine(60.0, 48_000)).0;
         let high = run(fx, &sine(4000.0, 48_000)).0;
-        let ratio_db =
-            |s: &[f32]| 20.0 * (rms(&s[24_000..]) / rms(&sine(60.0, 48_000)[24_000..])).log10();
+        let ratio_db = |s: &[f32]| 20.0 * (rms(&s[24_000..]) / rms(&sine(60.0, 48_000)[24_000..])).log10();
         assert!(ratio_db(&low) < -15.0, "{}", ratio_db(&low));
         assert!(ratio_db(&high).abs() < 1.0, "{}", ratio_db(&high));
     }
@@ -3714,12 +2669,7 @@ mod tests {
         let loud = sine(200.0, 48_000);
         let quiet: Vec<f32> = loud.iter().map(|x| x * 0.01).collect();
         let gain = |input: &[f32]| rms(&run(fx.clone(), input).0[24_000..]) / rms(&input[24_000..]);
-        assert!(
-            gain(&loud) < 0.5 * gain(&quiet),
-            "{} {}",
-            gain(&loud),
-            gain(&quiet)
-        );
+        assert!(gain(&loud) < 0.5 * gain(&quiet), "{} {}", gain(&loud), gain(&quiet));
     }
 
     #[test]
@@ -3743,9 +2693,7 @@ mod tests {
         let (l, _) = run(fx, &sine(1200.0, 48_000));
         // The cutoff swings 100 to 1500 Hz twice a second: the 1200 Hz tone comes and goes.
         let windows: Vec<f64> = (0..8).map(|k| rms(&l[k * 6000..(k + 1) * 6000])).collect();
-        let (lo, hi) = windows
-            .iter()
-            .fold((f64::MAX, 0.0f64), |(a, b), x| (a.min(*x), b.max(*x)));
+        let (lo, hi) = windows.iter().fold((f64::MAX, 0.0f64), |(a, b), x| (a.min(*x), b.max(*x)));
         assert!(hi > 3.0 * lo, "{windows:?}");
         assert!(l.iter().all(|x| x.abs() <= 1.0));
     }
@@ -3756,10 +2704,7 @@ mod tests {
         let (l, r) = balance(1.0, 1.0, 1.0);
         assert!(l.abs() < 1e-12 && (r - std::f64::consts::SQRT_2).abs() < 1e-12);
         let (l, r) = balance(1.0, 0.0, 1.0);
-        assert!(
-            l.abs() < 1e-12 && r.abs() < 1e-12,
-            "the far channel is not folded in"
-        );
+        assert!(l.abs() < 1e-12 && r.abs() < 1e-12, "the far channel is not folded in");
     }
 
     #[test]

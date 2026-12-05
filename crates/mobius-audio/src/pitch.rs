@@ -10,8 +10,8 @@
 //! Notes are the voiced runs of that line, split where the pitch moves to another note and stays there, or where the
 //! sound jumps louder (a new attack on the same pitch).
 
-use realfft::RealFftPlanner;
 use realfft::num_complex::Complex32;
+use realfft::RealFftPlanner;
 
 use crate::wav::Sound;
 
@@ -67,11 +67,7 @@ pub fn midi_of(hz: f64) -> f32 {
 fn mono_down(sound: &Sound) -> (Vec<f32>, f64) {
     let step = (sound.rate / RATE).floor().max(1.0) as usize;
     let frames = sound.left.len().min((MAX_SECONDS * sound.rate) as usize);
-    let right = if sound.right.len() >= frames {
-        &sound.right[..frames]
-    } else {
-        &sound.left[..frames]
-    };
+    let right = if sound.right.len() >= frames { &sound.right[..frames] } else { &sound.left[..frames] };
     let out = sound.left[..frames]
         .chunks(step)
         .zip(right.chunks(step))
@@ -114,11 +110,7 @@ pub fn track(sound: &Sound) -> (Vec<Option<f32>>, Vec<f32>) {
         let at = k * hop;
         let e0 = energy[at + window] - energy[at];
         let rms = (e0 / window as f64).sqrt();
-        let level = if rms > 0.0 {
-            (20.0 * rms.log10()) as f32
-        } else {
-            -120.0
-        };
+        let level = if rms > 0.0 { (20.0 * rms.log10()) as f32 } else { -120.0 };
         levels.push(level);
         if level < QUIET_DB {
             curve.push(None);
@@ -129,13 +121,7 @@ pub fn track(sound: &Sound) -> (Vec<Option<f32>>, Vec<f32>) {
         b.iter_mut().for_each(|v| *v = 0.0);
         a[..window].copy_from_slice(&x[at..at + window]);
         b[..span].copy_from_slice(&x[at..at + span]);
-        if forward
-            .process_with_scratch(&mut a, &mut fa, &mut scratch)
-            .is_err()
-            || forward
-                .process_with_scratch(&mut b, &mut fb, &mut scratch)
-                .is_err()
-        {
+        if forward.process_with_scratch(&mut a, &mut fa, &mut scratch).is_err() || forward.process_with_scratch(&mut b, &mut fb, &mut scratch).is_err() {
             curve.push(None);
             continue;
         }
@@ -148,10 +134,7 @@ pub fn track(sound: &Sound) -> (Vec<Option<f32>>, Vec<f32>) {
         if let Some(last) = fa.last_mut() {
             last.im = 0.0;
         }
-        if inverse
-            .process_with_scratch(&mut fa, &mut r, &mut iscratch)
-            .is_err()
-        {
+        if inverse.process_with_scratch(&mut fa, &mut r, &mut iscratch).is_err() {
             curve.push(None);
             continue;
         }
@@ -163,11 +146,7 @@ pub fn track(sound: &Sound) -> (Vec<Option<f32>>, Vec<f32>) {
             let et = energy[at + tau + window] - energy[at + tau];
             let diff = (e0 + et - 2.0 * f64::from(r[tau]) * scale).max(0.0);
             sum += diff;
-            *slot = if sum > 0.0 {
-                (diff * tau as f64 / sum) as f32
-            } else {
-                1.0
-            };
+            *slot = if sum > 0.0 { (diff * tau as f64 / sum) as f32 } else { 1.0 };
         }
         curve.push(period(&d, tau_min, tau_max).map(|tau| midi_of(rate / tau)));
     }
@@ -182,17 +161,9 @@ fn period(d: &[f32], tau_min: usize, tau_max: usize) -> Option<f64> {
             while tau + 1 < tau_max && d[tau + 1] < d[tau] {
                 tau += 1;
             }
-            let (a, b, c) = (
-                f64::from(d[tau - 1]),
-                f64::from(d[tau]),
-                f64::from(d[tau + 1]),
-            );
+            let (a, b, c) = (f64::from(d[tau - 1]), f64::from(d[tau]), f64::from(d[tau + 1]));
             let bend = a + c - 2.0 * b;
-            let shift = if bend.abs() > 1e-12 {
-                ((a - c) / (2.0 * bend)).clamp(-1.0, 1.0)
-            } else {
-                0.0
-            };
+            let shift = if bend.abs() > 1e-12 { ((a - c) / (2.0 * bend)).clamp(-1.0, 1.0) } else { 0.0 };
             return Some(tau as f64 + shift);
         }
         tau += 1;
@@ -205,11 +176,7 @@ fn smooth(curve: &[Option<f32>]) -> Vec<Option<f32>> {
     (0..curve.len())
         .map(|i| {
             let here = curve[i]?;
-            let mut near: Vec<f32> = curve[i.saturating_sub(2)..(i + 3).min(curve.len())]
-                .iter()
-                .flatten()
-                .copied()
-                .collect();
+            let mut near: Vec<f32> = curve[i.saturating_sub(2)..(i + 3).min(curve.len())].iter().flatten().copied().collect();
             if near.len() < 3 {
                 return Some(here);
             }
@@ -234,12 +201,7 @@ pub fn notes(curve: &[Option<f32>], levels: &[f32], hop: f64) -> Vec<PitchNote> 
         let readings: Vec<f32> = curve[from..to].iter().flatten().copied().collect();
         if (to - from) as f64 * hop >= MIN_NOTE && !readings.is_empty() {
             let level = levels[from..to].iter().copied().fold(f32::MIN, f32::max);
-            out.push(PitchNote {
-                start: from as f64 * hop,
-                end: to as f64 * hop,
-                pitch: median(readings),
-                level,
-            });
+            out.push(PitchNote { start: from as f64 * hop, end: to as f64 * hop, pitch: median(readings), level });
         }
     };
     for i in 0..=curve.len() {
@@ -255,12 +217,9 @@ pub fn notes(curve: &[Option<f32>], levels: &[f32], hop: f64) -> Vec<PitchNote> 
                 let own = median(curve[s..i].iter().flatten().copied().collect());
                 let moved = i + SPLIT_HOLD <= curve.len()
                     && i - s >= SPLIT_HOLD
-                    && curve[i..i + SPLIT_HOLD]
-                        .iter()
-                        .all(|p| p.is_some_and(|p| (p - own).abs() > SPLIT_SEMITONES))
+                    && curve[i..i + SPLIT_HOLD].iter().all(|p| p.is_some_and(|p| (p - own).abs() > SPLIT_SEMITONES))
                     && {
-                        let next =
-                            median(curve[i..i + SPLIT_HOLD].iter().flatten().copied().collect());
+                        let next = median(curve[i..i + SPLIT_HOLD].iter().flatten().copied().collect());
                         (next - own).abs() > SPLIT_SEMITONES
                     };
                 let attack = i >= 3 && i - s >= SPLIT_HOLD && levels[i] - levels[i - 3] > ATTACK_DB;
@@ -280,11 +239,7 @@ pub fn notes(curve: &[Option<f32>], levels: &[f32], hop: f64) -> Vec<PitchNote> 
 pub fn analyze(sound: &Sound) -> Analysis {
     let (curve, levels) = track(sound);
     let notes = notes(&curve, &levels, HOP_SECONDS);
-    Analysis {
-        hop: HOP_SECONDS,
-        curve,
-        notes,
-    }
+    Analysis { hop: HOP_SECONDS, curve, notes }
 }
 
 /// How long a move in pitch takes to come in and go out at a note's edges, in seconds (no click, no jump).
@@ -298,19 +253,12 @@ fn reading_at(t: f64) -> usize {
 /// How far (semitones) the sound is moved at `t` seconds: the stretch it is in moved by its shift, and by as much of its
 /// drift as is taken out (toward `centers`, each stretch's own pitch, from the pitch line `curve`), eased in and out
 /// at its edges.
-fn shift_at(
-    tune: &[crate::song::Tune],
-    centers: &[Option<f32>],
-    curve: &[Option<f32>],
-    t: f64,
-) -> f64 {
+fn shift_at(tune: &[crate::song::Tune], centers: &[Option<f32>], curve: &[Option<f32>], t: f64) -> f64 {
     tune.iter()
         .zip(centers)
         .filter(|(u, _)| u.moves())
         .map(|(u, center)| {
-            let into = ((t - u.start + RAMP) / RAMP)
-                .clamp(0.0, 1.0)
-                .min(((u.end + RAMP - t) / RAMP).clamp(0.0, 1.0));
+            let into = ((t - u.start + RAMP) / RAMP).clamp(0.0, 1.0).min(((u.end + RAMP - t) / RAMP).clamp(0.0, 1.0));
             if into == 0.0 {
                 return 0.0;
             }
@@ -330,12 +278,7 @@ fn shift_at(
 fn formant_at(tune: &[crate::song::Tune], t: f64) -> f64 {
     tune.iter()
         .filter(|u| u.end > u.start && u.formant != 0.0)
-        .map(|u| {
-            u.formant.clamp(-12.0, 12.0)
-                * ((t - u.start + RAMP) / RAMP)
-                    .clamp(0.0, 1.0)
-                    .min(((u.end + RAMP - t) / RAMP).clamp(0.0, 1.0))
-        })
+        .map(|u| u.formant.clamp(-12.0, 12.0) * ((t - u.start + RAMP) / RAMP).clamp(0.0, 1.0).min(((u.end + RAMP - t) / RAMP).clamp(0.0, 1.0)))
         .find(|v| *v != 0.0)
         .unwrap_or(0.0)
 }
@@ -346,21 +289,14 @@ fn formant_at(tune: &[crate::song::Tune], t: f64) -> f64 {
 /// move that would cross its neighbour, or run past either end, is left out.
 #[must_use]
 pub fn time_map(tune: &[crate::song::Tune], found: &[(f64, f64)], seconds: f64) -> Vec<(f64, f64)> {
-    let mut moved: Vec<&crate::song::Tune> = tune
-        .iter()
-        .filter(|u| u.end > u.start && u.time != 0.0)
-        .collect();
+    let mut moved: Vec<&crate::song::Tune> = tune.iter().filter(|u| u.end > u.start && u.time != 0.0).collect();
     moved.sort_by(|a, b| a.start.total_cmp(&b.start));
     let mut map = vec![(0.0, 0.0)];
     let mut kept: Vec<(f64, f64)> = Vec::new();
     for u in moved {
         let (heard, from) = *map.last().unwrap_or(&(0.0, 0.0));
         // At least a little room (10 ms) between anchors, so the sound between is never squeezed to nothing.
-        if u.start + u.time > heard + 0.01
-            && u.start > from + 0.01
-            && u.end + u.time < seconds - 0.01
-            && u.end < seconds
-        {
+        if u.start + u.time > heard + 0.01 && u.start > from + 0.01 && u.end + u.time < seconds - 0.01 && u.end < seconds {
             map.push((u.start + u.time, u.start));
             map.push((u.end + u.time, u.end));
             kept.push((u.start, u.end));
@@ -371,36 +307,17 @@ pub fn time_map(tune: &[crate::song::Tune], found: &[(f64, f64)], seconds: f64) 
     // and the start of the note after (its end, likewise), each kept only where it falls between its neighbours.
     let mut fixed: Vec<f64> = Vec::new();
     for &(start, end) in &kept {
-        let others = found
-            .iter()
-            .filter(|n| (n.0 - start).abs() > 0.02 || (n.1 - end).abs() > 0.02);
-        if let Some(before) = others
-            .clone()
-            .filter(|n| n.1 <= start + 0.02)
-            .max_by(|a, b| a.1.total_cmp(&b.1))
-        {
-            fixed.push(if start - before.1 > 0.03 {
-                before.1
-            } else {
-                before.0
-            });
+        let others = found.iter().filter(|n| (n.0 - start).abs() > 0.02 || (n.1 - end).abs() > 0.02);
+        if let Some(before) = others.clone().filter(|n| n.1 <= start + 0.02).max_by(|a, b| a.1.total_cmp(&b.1)) {
+            fixed.push(if start - before.1 > 0.03 { before.1 } else { before.0 });
         }
-        if let Some(after) = others
-            .filter(|n| n.0 >= end - 0.02)
-            .min_by(|a, b| a.0.total_cmp(&b.0))
-        {
-            fixed.push(if after.0 - end > 0.03 {
-                after.0
-            } else {
-                after.1
-            });
+        if let Some(after) = others.filter(|n| n.0 >= end - 0.02).min_by(|a, b| a.0.total_cmp(&b.0)) {
+            fixed.push(if after.0 - end > 0.03 { after.0 } else { after.1 });
         }
     }
     for f in fixed {
         let k = map.partition_point(|a| a.1 < f);
-        let (Some(a), Some(b)) = (k.checked_sub(1).and_then(|i| map.get(i)), map.get(k)) else {
-            continue;
-        };
+        let (Some(a), Some(b)) = (k.checked_sub(1).and_then(|i| map.get(i)), map.get(k)) else { continue };
         if f > a.1 + 0.01 && f > a.0 + 0.01 && f < b.1 - 0.01 && f < b.0 - 0.01 {
             map.insert(k, (f, f));
         }
@@ -443,19 +360,10 @@ pub fn retune(sound: &Sound, tune: &[crate::song::Tune]) -> Sound {
         .collect();
     // The period (frames) at each moment, where the voice has one.
     let period_at = |frame: usize| -> Option<f64> {
-        curve
-            .get(reading_at(frame as f64 / rate))
-            .copied()
-            .flatten()
-            .map(|m| rate / (440.0 * 2f64.powf((f64::from(m) - 69.0) / 12.0)))
+        curve.get(reading_at(frame as f64 / rate)).copied().flatten().map(|m| rate / (440.0 * 2f64.powf((f64::from(m) - 69.0) / 12.0)))
     };
     // Analysis marks: a period apart where voiced (each on the loudest point near where it falls), 5 ms apart elsewhere.
-    let mono: Vec<f32> = sound
-        .left
-        .iter()
-        .zip(&sound.right)
-        .map(|(l, r)| 0.5 * (l + r))
-        .collect();
+    let mono: Vec<f32> = sound.left.iter().zip(&sound.right).map(|(l, r)| 0.5 * (l + r)).collect();
     let still = (0.005 * rate).max(1.0);
     let mut marks: Vec<(usize, f64)> = Vec::new();
     let mut at = 0.0f64;
@@ -466,14 +374,8 @@ pub fn retune(sound: &Sound, tune: &[crate::song::Tune]) -> Sound {
                 let reach = (p * 0.2) as usize;
                 let (lo, hi) = (here.saturating_sub(reach), (here + reach).min(frames - 1));
                 // The highest point, always the same sign, so the marks don't jump half a period between peaks and troughs.
-                let peak = (lo..=hi)
-                    .max_by(|a, b| mono[*a].total_cmp(&mono[*b]))
-                    .unwrap_or(here);
-                let peak = if marks.last().is_some_and(|m| m.0 >= peak) {
-                    here
-                } else {
-                    peak
-                };
+                let peak = (lo..=hi).max_by(|a, b| mono[*a].total_cmp(&mono[*b])).unwrap_or(here);
+                let peak = if marks.last().is_some_and(|m| m.0 >= peak) { here } else { peak };
                 marks.push((peak, p));
                 at = peak as f64 + p;
             }
@@ -487,32 +389,17 @@ pub fn retune(sound: &Sound, tune: &[crate::song::Tune]) -> Sound {
     let mut right = vec![0.0f32; frames];
     let mut weight = vec![0.0f32; frames];
     // Where each moment heard comes from in the file (itself, unless notes are moved in time).
-    let found: Vec<(f64, f64)> = if tune.iter().any(|u| u.time != 0.0) {
-        notes(&curve, &levels, HOP_SECONDS)
-            .iter()
-            .map(|n| (n.start, n.end))
-            .collect()
-    } else {
-        Vec::new()
-    };
+    let found: Vec<(f64, f64)> = if tune.iter().any(|u| u.time != 0.0) { notes(&curve, &levels, HOP_SECONDS).iter().map(|n| (n.start, n.end)).collect() } else { Vec::new() };
     let map = time_map(tune, &found, frames as f64 / rate);
     let still_map = map.len() <= 2;
-    let from_at = |frame: f64| {
-        if still_map {
-            frame
-        } else {
-            source_at(&map, frame / rate) * rate
-        }
-    };
+    let from_at = |frame: f64| if still_map { frame } else { source_at(&map, frame / rate) * rate };
     // Synthesis: from the first mark, each grain laid down a period over the shift after the last; each taken from the
     // analysis mark nearest where the sound it lands on comes from, so timing is kept (or moved, as notes are moved).
     let mut ts = marks.first().map_or(0.0, |m| m.0 as f64);
     let mut m = 0usize;
     while (ts as usize) < frames && !marks.is_empty() {
         let want = from_at(ts);
-        while m + 1 < marks.len()
-            && (marks[m + 1].0 as f64 - want).abs() <= (marks[m].0 as f64 - want).abs()
-        {
+        while m + 1 < marks.len() && (marks[m + 1].0 as f64 - want).abs() <= (marks[m].0 as f64 - want).abs() {
             m += 1;
         }
         while m > 0 && (marks[m - 1].0 as f64 - want).abs() < (marks[m].0 as f64 - want).abs() {
@@ -520,20 +407,12 @@ pub fn retune(sound: &Sound, tune: &[crate::song::Tune]) -> Sound {
         }
         let (src, p) = marks[m];
         let voiced = period_at(src).is_some();
-        let ratio = if voiced {
-            2f64.powf(shift_at(tune, &centers, &curve, want / rate) / 12.0)
-        } else {
-            1.0
-        };
+        let ratio = if voiced { 2f64.powf(shift_at(tune, &centers, &curve, want / rate) / 12.0) } else { 1.0 };
         let half = p.round().max(1.0) as isize;
         let dst = ts.round() as isize;
         // Formants moved: each grain read faster (up) or slower (down) than it is laid down, which scales the shape of
         // its spectrum (the voice's character) while the grains' spacing keeps the note.
-        let squeeze = if voiced {
-            2f64.powf(formant_at(tune, want / rate) / 12.0)
-        } else {
-            1.0
-        };
+        let squeeze = if voiced { 2f64.powf(formant_at(tune, want / rate) / 12.0) } else { 1.0 };
         for j in -half..half {
             let to = dst + j;
             if to < 0 || to as usize >= frames {
@@ -545,28 +424,15 @@ pub fn retune(sound: &Sound, tune: &[crate::song::Tune]) -> Sound {
                     continue;
                 }
                 let from = from as usize;
-                (
-                    sound.left[from],
-                    sound.right.get(from).copied().unwrap_or(sound.left[from]),
-                )
+                (sound.left[from], sound.right.get(from).copied().unwrap_or(sound.left[from]))
             } else {
                 let at = src as f64 + j as f64 * squeeze;
                 if at < 0.0 || at >= (frames - 1) as f64 {
                     continue;
                 }
                 let (i, k) = (at as usize, (at - at.floor()) as f32);
-                let side = |v: &[f32]| {
-                    v.get(i).copied().unwrap_or(0.0) * (1.0 - k)
-                        + v.get(i + 1).copied().unwrap_or(0.0) * k
-                };
-                (
-                    side(&sound.left),
-                    if sound.right.is_empty() {
-                        side(&sound.left)
-                    } else {
-                        side(&sound.right)
-                    },
-                )
+                let side = |v: &[f32]| v.get(i).copied().unwrap_or(0.0) * (1.0 - k) + v.get(i + 1).copied().unwrap_or(0.0) * k;
+                (side(&sound.left), if sound.right.is_empty() { side(&sound.left) } else { side(&sound.right) })
             };
             let w = 0.5 + 0.5 * (std::f64::consts::PI * j as f64 / half as f64).cos();
             let w = w as f32;
@@ -583,16 +449,7 @@ pub fn retune(sound: &Sound, tune: &[crate::song::Tune]) -> Sound {
     // between grains laid far apart (a note moved well down) stay quiet rather than being raised.
     // Where nothing moves the division is exact, so the sound comes back as it was.
     for i in 0..frames {
-        let w = if weight[i] >= 0.5
-            || (weight[i] > 1e-6
-                && shift_at(tune, &centers, &curve, from_at(i as f64) / rate) == 0.0
-                && formant_at(tune, from_at(i as f64) / rate) == 0.0
-                && (still_map || (from_at(i as f64) - i as f64).abs() < 0.5))
-        {
-            weight[i]
-        } else {
-            0.5
-        };
+        let w = if weight[i] >= 0.5 || (weight[i] > 1e-6 && shift_at(tune, &centers, &curve, from_at(i as f64) / rate) == 0.0 && formant_at(tune, from_at(i as f64) / rate) == 0.0 && (still_map || (from_at(i as f64) - i as f64).abs() < 0.5)) { weight[i] } else { 0.5 };
         left[i] /= w;
         right[i] /= w;
     }
@@ -613,20 +470,12 @@ mod tests {
             for i in 0..n {
                 let t = i as f64 / rate;
                 let env = (i as f64 / 480.0).min(1.0) * ((n - i) as f64 / 480.0).min(1.0);
-                let v = (1..=4)
-                    .map(|h| {
-                        (2.0 * std::f64::consts::PI * hz * f64::from(h) * t).sin() / f64::from(h)
-                    })
-                    .sum::<f64>();
+                let v = (1..=4).map(|h| (2.0 * std::f64::consts::PI * hz * f64::from(h) * t).sin() / f64::from(h)).sum::<f64>();
                 left.push((0.3 * env * v) as f32);
             }
             left.extend(std::iter::repeat_n(0.0, (gap * rate) as usize));
         }
-        Sound {
-            rate,
-            right: left.clone(),
-            left,
-        }
+        Sound { rate, right: left.clone(), left }
     }
 
     #[test]
@@ -636,15 +485,8 @@ mod tests {
         assert_eq!(a.notes.len(), 4, "{:?}", a.notes);
         let mut at = 0.0;
         for (n, &(pitch, secs)) in a.notes.iter().zip(&tune) {
-            assert!(
-                (n.pitch - pitch as f32).abs() < 0.1,
-                "{n:?} should be {pitch}"
-            );
-            assert!(
-                (n.start - at).abs() < 0.05 && (n.end - (at + secs)).abs() < 0.06,
-                "{n:?} should be {at}..{}",
-                at + secs
-            );
+            assert!((n.pitch - pitch as f32).abs() < 0.1, "{n:?} should be {pitch}");
+            assert!((n.start - at).abs() < 0.05 && (n.end - (at + secs)).abs() < 0.06, "{n:?} should be {at}..{}", at + secs);
             at += secs + 0.1;
         }
     }
@@ -664,11 +506,7 @@ mod tests {
 
     #[test]
     fn silence_and_noise_hold_no_notes() {
-        let quiet = Sound {
-            rate: 44_100.0,
-            left: vec![0.0; 44_100],
-            right: vec![0.0; 44_100],
-        };
+        let quiet = Sound { rate: 44_100.0, left: vec![0.0; 44_100], right: vec![0.0; 44_100] };
         assert!(analyze(&quiet).notes.is_empty());
         let mut seed = 1u32;
         let noise: Vec<f32> = (0..44_100)
@@ -677,16 +515,8 @@ mod tests {
                 (seed >> 8) as f32 / (1u32 << 24) as f32 - 0.5
             })
             .collect();
-        let a = analyze(&Sound {
-            rate: 44_100.0,
-            left: noise.clone(),
-            right: noise,
-        });
-        assert!(
-            a.notes.iter().map(|n| n.end - n.start).sum::<f64>() < 0.2,
-            "{:?}",
-            a.notes
-        );
+        let a = analyze(&Sound { rate: 44_100.0, left: noise.clone(), right: noise });
+        assert!(a.notes.iter().map(|n| n.end - n.start).sum::<f64>() < 0.2, "{:?}", a.notes);
     }
 
     #[test]
@@ -696,46 +526,16 @@ mod tests {
         assert_eq!(before.notes.len(), 2);
         let first = &before.notes[0];
         // The first note up a major third (A3 to C#4), the second left alone.
-        let tune = [crate::song::Tune {
-            start: first.start,
-            end: first.end,
-            shift: 4.0,
-            drift: 0.0,
-            time: 0.0,
-            formant: 0.0,
-        }];
+        let tune = [crate::song::Tune { start: first.start, end: first.end, shift: 4.0, drift: 0.0, time: 0.0, formant: 0.0 }];
         let after = analyze(&retune(&s, &tune));
         assert_eq!(after.notes.len(), 2, "{:?}", after.notes);
-        assert!(
-            (after.notes[0].pitch - 61.0).abs() < 0.2,
-            "{:?}",
-            after.notes[0]
-        );
-        assert!(
-            (after.notes[1].pitch - 60.0).abs() < 0.15,
-            "{:?}",
-            after.notes[1]
-        );
-        assert!(
-            (after.notes[0].start - first.start).abs() < 0.04
-                && (after.notes[0].end - first.end).abs() < 0.05,
-            "{:?}",
-            after.notes[0]
-        );
+        assert!((after.notes[0].pitch - 61.0).abs() < 0.2, "{:?}", after.notes[0]);
+        assert!((after.notes[1].pitch - 60.0).abs() < 0.15, "{:?}", after.notes[1]);
+        assert!((after.notes[0].start - first.start).abs() < 0.04 && (after.notes[0].end - first.end).abs() < 0.05, "{:?}", after.notes[0]);
         // Nothing moved: the sound comes back as it was.
         assert_eq!(retune(&s, &[]), s);
         // Down an octave works too.
-        let down = analyze(&retune(
-            &s,
-            &[crate::song::Tune {
-                start: 0.0,
-                end: 2.0,
-                shift: -12.0,
-                drift: 0.0,
-                time: 0.0,
-                formant: 0.0,
-            }],
-        ));
+        let down = analyze(&retune(&s, &[crate::song::Tune { start: 0.0, end: 2.0, shift: -12.0, drift: 0.0, time: 0.0, formant: 0.0 }]));
         assert!((down.notes[0].pitch - 45.0).abs() < 0.3, "{:?}", down.notes);
     }
 
@@ -746,19 +546,10 @@ mod tests {
         (0..n)
             .map(|i| {
                 let t = i as f64 / rate;
-                let hz = 440.0
-                    * 2f64.powf(
-                        (pitch + 0.25 * (2.0 * std::f64::consts::PI * 5.5 * t).sin() - 69.0) / 12.0,
-                    );
+                let hz = 440.0 * 2f64.powf((pitch + 0.25 * (2.0 * std::f64::consts::PI * 5.5 * t).sin() - 69.0) / 12.0);
                 phase += 2.0 * std::f64::consts::PI * hz / rate;
                 let env = (i as f64 / 600.0).min(1.0).min((n - i) as f64 / 600.0);
-                (0.18
-                    * env
-                    * [1.0, 0.6, 0.45, 0.3, 0.2]
-                        .iter()
-                        .enumerate()
-                        .map(|(h, a)| a * (phase * (h + 1) as f64).sin())
-                        .sum::<f64>()) as f32
+                (0.18 * env * [1.0, 0.6, 0.45, 0.3, 0.2].iter().enumerate().map(|(h, a)| a * (phase * (h + 1) as f64).sin()).sum::<f64>()) as f32
             })
             .collect()
     }
@@ -768,60 +559,21 @@ mod tests {
         let mut left = sung(57.35, 0.6, 48_000.0);
         left.extend(std::iter::repeat_n(0.0, 4_800));
         left.extend(sung(59.6, 0.6, 48_000.0));
-        let s = Sound {
-            rate: 48_000.0,
-            right: left.clone(),
-            left,
-        };
+        let s = Sound { rate: 48_000.0, right: left.clone(), left };
         // A move far from the notes changes nothing, to the last bit.
-        let same = retune(
-            &s,
-            &[crate::song::Tune {
-                start: 3.0,
-                end: 3.5,
-                shift: 0.5,
-                drift: 0.0,
-                time: 0.0,
-                formant: 0.0,
-            }],
-        );
-        assert!(
-            same.left
-                .iter()
-                .zip(&s.left)
-                .all(|(a, b)| (a - b).abs() < 1e-6)
-        );
+        let same = retune(&s, &[crate::song::Tune { start: 3.0, end: 3.5, shift: 0.5, drift: 0.0, time: 0.0, formant: 0.0 }]);
+        assert!(same.left.iter().zip(&s.left).all(|(a, b)| (a - b).abs() < 1e-6));
         // Each note corrected stays one note, on its pitch, its vibrato kept.
         let found = analyze(&s).notes;
-        let tune: Vec<crate::song::Tune> = found
-            .iter()
-            .map(|n| crate::song::Tune {
-                start: n.start,
-                end: n.end,
-                shift: f64::from(n.pitch.round() - n.pitch),
-                drift: 0.0,
-                time: 0.0,
-                formant: 0.0,
-            })
-            .collect();
+        let tune: Vec<crate::song::Tune> = found.iter().map(|n| crate::song::Tune { start: n.start, end: n.end, shift: f64::from(n.pitch.round() - n.pitch), drift: 0.0, time: 0.0, formant: 0.0 }).collect();
         let after = analyze(&retune(&s, &tune)).notes;
         assert_eq!(after.len(), 2, "{after:?}");
-        assert!(
-            (after[0].pitch - 57.0).abs() < 0.1 && (after[1].pitch - 60.0).abs() < 0.1,
-            "{after:?}"
-        );
+        assert!((after[0].pitch - 57.0).abs() < 0.1 && (after[1].pitch - 60.0).abs() < 0.1, "{after:?}");
     }
 
     #[test]
     fn drift_taken_out_holds_a_note_steady_on_its_pitch() {
-        let s = {
-            let left = sung(60.3, 1.0, 48_000.0);
-            Sound {
-                rate: 48_000.0,
-                right: left.clone(),
-                left,
-            }
-        };
+        let s = { let left = sung(60.3, 1.0, 48_000.0); Sound { rate: 48_000.0, right: left.clone(), left } };
         let spread = |a: &Analysis| {
             let v: Vec<f32> = a.curve[20..80].iter().flatten().copied().collect();
             v.iter().copied().fold(f32::MIN, f32::max) - v.iter().copied().fold(f32::MAX, f32::min)
@@ -830,40 +582,12 @@ mod tests {
         // Sung with a vibrato half a semitone wide.
         assert!(spread(&before) > 0.35, "{}", spread(&before));
         let n = &before.notes[0];
-        let held = analyze(&retune(
-            &s,
-            &[crate::song::Tune {
-                start: n.start,
-                end: n.end,
-                shift: -0.3,
-                drift: 1.0,
-                time: 0.0,
-                formant: 0.0,
-            }],
-        ));
+        let held = analyze(&retune(&s, &[crate::song::Tune { start: n.start, end: n.end, shift: -0.3, drift: 1.0, time: 0.0, formant: 0.0 }]));
         assert!(spread(&held) < 0.15, "{}", spread(&held));
-        assert!(
-            (held.notes[0].pitch - 60.0).abs() < 0.08,
-            "{:?}",
-            held.notes
-        );
+        assert!((held.notes[0].pitch - 60.0).abs() < 0.08, "{:?}", held.notes);
         // Half the drift out: half the vibrato.
-        let half = analyze(&retune(
-            &s,
-            &[crate::song::Tune {
-                start: n.start,
-                end: n.end,
-                shift: 0.0,
-                drift: 0.5,
-                time: 0.0,
-                formant: 0.0,
-            }],
-        ));
-        assert!(
-            spread(&half) > 0.15 && spread(&half) < 0.35,
-            "{}",
-            spread(&half)
-        );
+        let half = analyze(&retune(&s, &[crate::song::Tune { start: n.start, end: n.end, shift: 0.0, drift: 0.5, time: 0.0, formant: 0.0 }]));
+        assert!(spread(&half) > 0.15 && spread(&half) < 0.35, "{}", spread(&half));
     }
 
     #[test]
@@ -873,63 +597,25 @@ mod tests {
         assert_eq!(before.len(), 3, "{before:?}");
         let n = &before[1];
         // The middle note 80 ms later; the gap before it stretched, the gap after squeezed.
-        let late = [crate::song::Tune {
-            start: n.start,
-            end: n.end,
-            shift: 0.0,
-            drift: 0.0,
-            time: 0.08,
-            formant: 0.0,
-        }];
+        let late = [crate::song::Tune { start: n.start, end: n.end, shift: 0.0, drift: 0.0, time: 0.08, formant: 0.0 }];
         let after = analyze(&retune(&s, &late)).notes;
         assert_eq!(after.len(), 3, "{after:?}");
-        assert!(
-            (after[1].start - (n.start + 0.08)).abs() < 0.03,
-            "{:?} from {n:?}",
-            after[1]
-        );
-        assert!(
-            ((after[1].end - after[1].start) - (n.end - n.start)).abs() < 0.04,
-            "{:?}",
-            after[1]
-        );
+        assert!((after[1].start - (n.start + 0.08)).abs() < 0.03, "{:?} from {n:?}", after[1]);
+        assert!(((after[1].end - after[1].start) - (n.end - n.start)).abs() < 0.04, "{:?}", after[1]);
         assert!((after[1].pitch - 60.0).abs() < 0.1, "{:?}", after[1]);
         // The notes either side stay where they were, on their pitches.
         for k in [0, 2] {
-            assert!(
-                (after[k].start - before[k].start).abs() < 0.03
-                    && (after[k].pitch - before[k].pitch).abs() < 0.1,
-                "{:?} from {:?}",
-                after[k],
-                before[k]
-            );
+            assert!((after[k].start - before[k].start).abs() < 0.03 && (after[k].pitch - before[k].pitch).abs() < 0.1, "{:?} from {:?}", after[k], before[k]);
         }
         // Moved and shifted at once: earlier and up a tone.
-        let both = [crate::song::Tune {
-            start: n.start,
-            end: n.end,
-            shift: 2.0,
-            drift: 0.0,
-            time: -0.1,
-            formant: 0.0,
-        }];
+        let both = [crate::song::Tune { start: n.start, end: n.end, shift: 2.0, drift: 0.0, time: -0.1, formant: 0.0 }];
         let after = analyze(&retune(&s, &both)).notes;
-        assert!(
-            (after[1].start - (n.start - 0.1)).abs() < 0.03 && (after[1].pitch - 62.0).abs() < 0.15,
-            "{after:?}"
-        );
+        assert!((after[1].start - (n.start - 0.1)).abs() < 0.03 && (after[1].pitch - 62.0).abs() < 0.15, "{after:?}");
     }
 
     #[test]
     fn a_time_map_keeps_moved_notes_whole_and_leaves_out_moves_that_cross() {
-        let u = |start: f64, end: f64, time: f64| crate::song::Tune {
-            start,
-            end,
-            shift: 0.0,
-            drift: 0.0,
-            time,
-            formant: 0.0,
-        };
+        let u = |start: f64, end: f64, time: f64| crate::song::Tune { start, end, shift: 0.0, drift: 0.0, time, formant: 0.0 };
         let map = time_map(&[u(1.0, 1.5, 0.2)], &[], 3.0);
         assert_eq!(map, vec![(0.0, 0.0), (1.2, 1.0), (1.7, 1.5), (3.0, 3.0)]);
         assert!((source_at(&map, 1.45) - 1.25).abs() < 1e-9);
@@ -937,22 +623,9 @@ mod tests {
         assert!((source_at(&map, 2.35) - 2.25).abs() < 1e-9);
         // With notes either side, only the gaps to them stretch; a note run into it (slurred) stretches itself.
         let found = [(0.2, 0.7), (1.0, 1.5), (1.5, 2.0), (2.4, 2.8)];
-        assert_eq!(
-            time_map(&[u(1.0, 1.5, 0.1)], &found, 3.0),
-            vec![
-                (0.0, 0.0),
-                (0.7, 0.7),
-                (1.1, 1.0),
-                (1.6, 1.5),
-                (2.0, 2.0),
-                (3.0, 3.0)
-            ]
-        );
+        assert_eq!(time_map(&[u(1.0, 1.5, 0.1)], &found, 3.0), vec![(0.0, 0.0), (0.7, 0.7), (1.1, 1.0), (1.6, 1.5), (2.0, 2.0), (3.0, 3.0)]);
         // A move past the one before, or off the end, is left out.
-        assert_eq!(
-            time_map(&[u(1.0, 1.5, 0.6), u(1.6, 2.0, -0.5)], &[], 3.0).len(),
-            4
-        );
+        assert_eq!(time_map(&[u(1.0, 1.5, 0.6), u(1.6, 2.0, -0.5)], &[], 3.0).len(), 4);
         assert_eq!(time_map(&[u(2.5, 2.9, 0.3)], &[], 3.0).len(), 2);
         // Nothing moved in time: the sound comes back as it was.
         let s = melody(&[(57.0, 0.3)], 0.1);
@@ -963,67 +636,32 @@ mod tests {
     fn brightness(v: &[f32], rate: f64) -> f64 {
         let mut planner = RealFftPlanner::<f32>::new();
         let fft = planner.plan_fft_forward(v.len());
-        let mut input: Vec<f32> = v
-            .iter()
-            .enumerate()
-            .map(|(i, x)| {
-                x * (0.5 - 0.5 * (2.0 * std::f32::consts::PI * i as f32 / v.len() as f32).cos())
-            })
-            .collect();
+        let mut input: Vec<f32> = v.iter().enumerate().map(|(i, x)| x * (0.5 - 0.5 * (2.0 * std::f32::consts::PI * i as f32 / v.len() as f32).cos())).collect();
         let mut out = fft.make_output_vec();
         if fft.process(&mut input, &mut out).is_err() {
             return 0.0;
         }
-        let (sum, weighted) = out
-            .iter()
-            .enumerate()
-            .fold((0.0f64, 0.0f64), |(s, w), (k, c)| {
-                let m = f64::from(c.norm());
-                (s + m, w + m * k as f64 * rate / v.len() as f64)
-            });
+        let (sum, weighted) = out.iter().enumerate().fold((0.0f64, 0.0f64), |(s, w), (k, c)| {
+            let m = f64::from(c.norm());
+            (s + m, w + m * k as f64 * rate / v.len() as f64)
+        });
         weighted / sum
     }
 
     #[test]
     fn formants_move_the_voice_brighter_or_darker_and_keep_its_note() {
-        let s = {
-            let left = sung(57.0, 0.8, 48_000.0);
-            Sound {
-                rate: 48_000.0,
-                right: left.clone(),
-                left,
-            }
-        };
+        let s = { let left = sung(57.0, 0.8, 48_000.0); Sound { rate: 48_000.0, right: left.clone(), left } };
         let n = analyze(&s).notes[0].clone();
         let mid = |x: &Sound| x.left[12_000..28_384].to_vec();
-        let at = |formant: f64| {
-            retune(
-                &s,
-                &[crate::song::Tune {
-                    start: n.start,
-                    end: n.end,
-                    shift: 0.0,
-                    drift: 0.0,
-                    time: 0.0,
-                    formant,
-                }],
-            )
-        };
+        let at = |formant: f64| retune(&s, &[crate::song::Tune { start: n.start, end: n.end, shift: 0.0, drift: 0.0, time: 0.0, formant }]);
         let (up, down) = (at(4.0), at(-4.0));
-        let (b0, bu, bd) = (
-            brightness(&mid(&s), 48_000.0),
-            brightness(&mid(&up), 48_000.0),
-            brightness(&mid(&down), 48_000.0),
-        );
+        let (b0, bu, bd) = (brightness(&mid(&s), 48_000.0), brightness(&mid(&up), 48_000.0), brightness(&mid(&down), 48_000.0));
         assert!(bu > b0 * 1.12 && bd < b0 * 0.9, "{bd} < {b0} < {bu}");
         // The note stays where it was sung.
         for x in [&up, &down] {
             let found = analyze(x).notes;
             assert_eq!(found.len(), 1, "{found:?}");
-            assert!(
-                (found[0].pitch - n.pitch).abs() < 0.1,
-                "{found:?} from {n:?}"
-            );
+            assert!((found[0].pitch - n.pitch).abs() < 0.1, "{found:?} from {n:?}");
         }
     }
 }

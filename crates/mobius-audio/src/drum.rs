@@ -16,15 +16,7 @@ enum Body {
     /// A sine, its frequency swept by a value.
     Sine { phase: f64 },
     /// Noise through a two-pole filter, the Web Audio way: high-pass (Q 1 in dB) or band-pass (Q 1).
-    Noise {
-        high: bool,
-        freq: f64,
-        seed: u32,
-        x1: f64,
-        x2: f64,
-        y1: f64,
-        y2: f64,
-    },
+    Noise { high: bool, freq: f64, seed: u32, x1: f64, x2: f64, y1: f64, y2: f64 },
     /// The pad's Drum Synth (ds.rs), in stereo.
     Synth(Box<crate::ds::Voice>),
 }
@@ -63,18 +55,7 @@ impl Hit {
         if let Some(synth) = &pad.synth {
             let voice = crate::ds::Voice::new(synth, velocity, tune, decay, seed);
             let end = voice.end;
-            return Hit {
-                body: Body::Synth(Box::new(voice)),
-                freq: Param::new(0.0),
-                gain: Param::new(1.0),
-                sides,
-                end,
-                time: 0.0,
-                wait: 0,
-                choke,
-                cut: None,
-                pitch,
-            };
+            return Hit { body: Body::Synth(Box::new(voice)), freq: Param::new(0.0), gain: Param::new(1.0), sides, end, time: 0.0, wait: 0, choke, cut: None, pitch };
         }
         // The kick and the toms (General MIDI's six, low to high): a sine falling in pitch.
         let tom = match pitch {
@@ -89,24 +70,9 @@ impl Hit {
         if pitch == 36 || tom.is_some() {
             let (high, low) = tom.map_or((140.0, 45.0), |f| (f, f * 90.0 / 220.0));
             let ring = 0.35 * decay;
-            let freq = Param::new(high * tune)
-                .set(high * tune, 0.0)
-                .exponential(low * tune, 0.15 * decay);
-            let gain = Param::new(velocity)
-                .set(velocity, 0.0)
-                .exponential(0.001, ring);
-            return Hit {
-                body: Body::Sine { phase: 0.0 },
-                freq,
-                gain,
-                sides,
-                end: ring + 0.05,
-                time: 0.0,
-                wait: 0,
-                choke,
-                cut: None,
-                pitch,
-            };
+            let freq = Param::new(high * tune).set(high * tune, 0.0).exponential(low * tune, 0.15 * decay);
+            let gain = Param::new(velocity).set(velocity, 0.0).exponential(0.001, ring);
+            return Hit { body: Body::Sine { phase: 0.0 }, freq, gain, sides, end: ring + 0.05, time: 0.0, wait: 0, choke, cut: None, pitch };
         }
         // The rest are noise: the hats, pedal hat, crash and ride through a high-pass; the snares, clap and rim through
         // a band-pass. The crash and ride ring on past the window's half second of noise.
@@ -126,32 +92,9 @@ impl Hit {
         let len = seconds * decay;
         let level = velocity * loud;
         let gain = Param::new(level).set(level, 0.0).exponential(0.001, len);
-        let body = Body::Noise {
-            high: hat,
-            freq: (base * tune * bright).min(16_000.0),
-            seed: seed | 1,
-            x1: 0.0,
-            x2: 0.0,
-            y1: 0.0,
-            y2: 0.0,
-        };
-        let most = if cymbal {
-            4.0 * decay.max(1.0)
-        } else {
-            NOISE_SECONDS
-        };
-        Hit {
-            body,
-            freq: Param::new(0.0),
-            gain,
-            sides,
-            end: (len + 0.05).min(most),
-            time: 0.0,
-            wait: 0,
-            choke,
-            cut: None,
-            pitch,
-        }
+        let body = Body::Noise { high: hat, freq: (base * tune * bright).min(16_000.0), seed: seed | 1, x1: 0.0, x2: 0.0, y1: 0.0, y2: 0.0 };
+        let most = if cymbal { 4.0 * decay.max(1.0) } else { NOISE_SECONDS };
+        Hit { body, freq: Param::new(0.0), gain, sides, end: (len + 0.05).min(most), time: 0.0, wait: 0, choke, cut: None, pitch }
     }
 
     /// The same hit, starting `samples` into the block it is next played in.
@@ -219,14 +162,7 @@ impl Hit {
                     *phase = (*phase + self.freq.at(self.time) * dt).fract();
                     (y, y)
                 }
-                Body::Noise {
-                    seed,
-                    x1,
-                    x2,
-                    y1,
-                    y2,
-                    ..
-                } => {
+                Body::Noise { seed, x1, x2, y1, y2, .. } => {
                     // xorshift: white noise from -1 to 1, as the window's random buffer is.
                     *seed ^= *seed << 13;
                     *seed ^= *seed >> 17;
@@ -238,9 +174,7 @@ impl Hit {
                     (y, y)
                 }
             };
-            let fade = self.cut.map_or(1.0, |c| {
-                (1.0 - (self.time - c) / CHOKE_FADE).clamp(0.0, 1.0)
-            });
+            let fade = self.cut.map_or(1.0, |c| (1.0 - (self.time - c) / CHOKE_FADE).clamp(0.0, 1.0));
             let g = self.gain.at(self.time) * fade;
             *l += (x * g * self.sides.0) as f32;
             *r += (xr * g * self.sides.1) as f32;
@@ -256,18 +190,8 @@ fn filter(high: bool, freq: f64, rate: f64) -> [f64; 5] {
     let q = if high { 10f64.powf(1.0 / 20.0) } else { 1.0 };
     let alpha = sin / (2.0 * q);
     let a0 = 1.0 + alpha;
-    let (b0, b1, b2) = if high {
-        ((1.0 + cos) / 2.0, -(1.0 + cos), (1.0 + cos) / 2.0)
-    } else {
-        (alpha, 0.0, -alpha)
-    };
-    [
-        b0 / a0,
-        b1 / a0,
-        b2 / a0,
-        -2.0 * cos / a0,
-        (1.0 - alpha) / a0,
-    ]
+    let (b0, b1, b2) = if high { ((1.0 + cos) / 2.0, -(1.0 + cos), (1.0 + cos) / 2.0) } else { (alpha, 0.0, -alpha) };
+    [b0 / a0, b1 / a0, b2 / a0, -2.0 * cos / a0, (1.0 - alpha) / a0]
 }
 
 #[cfg(test)]
@@ -293,10 +217,7 @@ mod tests {
         let peak = l.iter().fold(0.0f32, |m, x| m.max(x.abs()));
         assert!(peak > 0.9 && peak <= 1.0, "{peak}");
         assert!(rms(&l[..2400]) > 10.0 * rms(&l[16_000..16_800]));
-        assert!(
-            l[19_300..].iter().all(|x| *x == 0.0),
-            "silent after its ring"
-        );
+        assert!(l[19_300..].iter().all(|x| *x == 0.0), "silent after its ring");
     }
 
     #[test]
@@ -304,70 +225,32 @@ mod tests {
         let (l, _) = run(Hit::new(42, 1.0, Kit::default(), &Pad::default(), 7), 0.2);
         assert!(rms(&l[..1200]) > 0.01);
         assert!(l[4_900..].iter().all(|x| *x == 0.0));
-        let pad = Pad {
-            pan: -1.0,
-            ..Pad::default()
-        };
+        let pad = Pad { pan: -1.0, ..Pad::default() };
         let (l, r) = run(Hit::new(38, 1.0, Kit::default(), &pad, 7), 0.2);
         assert!(rms(&l) > 0.01 && rms(&r) < 1e-6);
     }
 
     #[test]
     fn a_pad_with_a_drum_synth_plays_it_and_a_choked_hit_fades_out_at_once() {
-        let pad = Pad {
-            synth: Some(crate::ds::DrumSynth::Clang(crate::ds::Clang::default())),
-            ..Pad::default()
-        };
+        let pad = Pad { synth: Some(crate::ds::DrumSynth::Clang(crate::ds::Clang::default())), ..Pad::default() };
         let (synth, _) = run(Hit::new(36, 1.0, Kit::default(), &pad, 5), 0.1);
         let (kick, _) = run(Hit::new(36, 1.0, Kit::default(), &Pad::default(), 5), 0.1);
         assert!(rms(&synth) > 0.01 && synth != kick);
-        let open = Pad {
-            choke: 1,
-            ..Pad::default()
-        };
+        let open = Pad { choke: 1, ..Pad::default() };
         let mut hat = Hit::new(46, 1.0, Kit::default(), &open, 7);
         assert_eq!(hat.choke_group(), 1);
         hat.choke_at(480, 48_000.0);
         let (l, _) = run(hat, 0.2);
         assert!(rms(&l[..400]) > 0.01);
-        assert!(
-            l[480 + 200..].iter().all(|x| *x == 0.0),
-            "silent once the fade is through"
-        );
+        assert!(l[480 + 200..].iter().all(|x| *x == 0.0), "silent once the fade is through");
     }
 
     #[test]
     fn a_longer_decay_rings_longer_and_level_scales_it() {
         let short = run(Hit::new(38, 1.0, Kit::default(), &Pad::default(), 3), 0.5).0;
-        let long = run(
-            Hit::new(
-                38,
-                1.0,
-                Kit {
-                    decay: 2.0,
-                    ..Kit::default()
-                },
-                &Pad::default(),
-                3,
-            ),
-            0.5,
-        )
-        .0;
+        let long = run(Hit::new(38, 1.0, Kit { decay: 2.0, ..Kit::default() }, &Pad::default(), 3), 0.5).0;
         assert!(rms(&long[9000..12_000]) > 3.0 * rms(&short[9000..12_000]));
-        let half = run(
-            Hit::new(
-                38,
-                1.0,
-                Kit::default(),
-                &Pad {
-                    level: 0.5,
-                    ..Pad::default()
-                },
-                3,
-            ),
-            0.1,
-        )
-        .0;
+        let half = run(Hit::new(38, 1.0, Kit::default(), &Pad { level: 0.5, ..Pad::default() }, 3), 0.1).0;
         let full = run(Hit::new(38, 1.0, Kit::default(), &Pad::default(), 3), 0.1).0;
         // The fall is to a fixed 0.001, as the window's, so half the level is a little more than half as loud.
         let ratio = rms(&half) / rms(&full);
@@ -376,11 +259,7 @@ mod tests {
 
     #[test]
     fn the_sixteen_pads_each_sound_the_toms_rise_and_the_cymbals_ring_longest() {
-        let kit = Kit {
-            tune: 0.0,
-            decay: 1.0,
-            tone: 0.5,
-        };
+        let kit = Kit { tune: 0.0, decay: 1.0, tone: 0.5 };
         let pad = Pad::default();
         let length = |pitch: u8| {
             let (l, _) = run(Hit::new(pitch, 1.0, kit, &pad, 7), 4.0);
@@ -393,18 +272,11 @@ mod tests {
         // Each tom is higher than the one below it: count zero crossings in its first 50 ms.
         let crossings = |pitch: u8| {
             let (l, _) = run(Hit::new(pitch, 1.0, kit, &pad, 7), 0.05);
-            l.windows(2)
-                .filter(|w| (w[0] < 0.0) != (w[1] < 0.0))
-                .count()
+            l.windows(2).filter(|w| (w[0] < 0.0) != (w[1] < 0.0)).count()
         };
         let toms = [41, 43, 45, 47, 48, 50].map(crossings);
         assert!(toms.windows(2).all(|w| w[1] > w[0]), "{toms:?}");
-        assert!(
-            length(49) > 1.0 && length(51) > 0.5,
-            "crash {} ride {}",
-            length(49),
-            length(51)
-        );
+        assert!(length(49) > 1.0 && length(51) > 0.5, "crash {} ride {}", length(49), length(51));
         assert!(length(44) < length(42) + 0.01 && length(42) < 0.1);
     }
 }

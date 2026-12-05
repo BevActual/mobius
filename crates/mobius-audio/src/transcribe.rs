@@ -46,21 +46,10 @@ type Rows = Vec<[f32; KEYS]>;
 fn model() -> Result<&'static (Plan, usize, usize), String> {
     static MADE: OnceLock<Result<(Plan, usize, usize), String>> = OnceLock::new();
     MADE.get_or_init(|| {
-        let model = tract_onnx::onnx()
-            .model_for_read(&mut std::io::Cursor::new(MODEL))
-            .map_err(|e| format!("the notes model could not be read: {e}"))?;
+        let model = tract_onnx::onnx().model_for_read(&mut std::io::Cursor::new(MODEL)).map_err(|e| format!("the notes model could not be read: {e}"))?;
         // The ONNX export names them: :1 the notes, :2 the onsets, :0 the contour (basic_pitch/inference.py).
-        let named = |want: &str| {
-            model
-                .output_outlets()
-                .ok()?
-                .iter()
-                .position(|o| model.node(o.node).name == want)
-        };
-        let (note, onset) = (
-            named("StatefulPartitionedCall:1").ok_or("the notes model has no notes output")?,
-            named("StatefulPartitionedCall:2").ok_or("the notes model has no onsets output")?,
-        );
+        let named = |want: &str| model.output_outlets().ok()?.iter().position(|o| model.node(o.node).name == want);
+        let (note, onset) = (named("StatefulPartitionedCall:1").ok_or("the notes model has no notes output")?, named("StatefulPartitionedCall:2").ok_or("the notes model has no onsets output")?);
         let plan = model
             .with_input_fact(0, f32::fact([1, WINDOW, 1]).into())
             .and_then(|m| m.into_optimized())
@@ -75,11 +64,7 @@ fn model() -> Result<&'static (Plan, usize, usize), String> {
 /// `left` and `right` (at `rate`) as the model hears them: mixed to mono, softened above 10 kHz so nothing folds
 /// back, and brought to 22,050 Hz.
 fn prepare(left: &[f32], right: &[f32], rate: f64) -> Vec<f32> {
-    let mono: Vec<f32> = left
-        .iter()
-        .zip(right.iter().chain(std::iter::repeat(&0.0)))
-        .map(|(l, r)| if right.is_empty() { *l } else { 0.5 * (l + r) })
-        .collect();
+    let mono: Vec<f32> = left.iter().zip(right.iter().chain(std::iter::repeat(&0.0))).map(|(l, r)| if right.is_empty() { *l } else { 0.5 * (l + r) }).collect();
     if (rate - RATE).abs() < 1.0 {
         return mono;
     }
@@ -88,24 +73,12 @@ fn prepare(left: &[f32], right: &[f32], rate: f64) -> Vec<f32> {
     let taps: Vec<f32> = (0..63)
         .map(|i| {
             let n = i as f64 - 31.0;
-            let sinc = if n == 0.0 {
-                2.0 * cut
-            } else {
-                (2.0 * std::f64::consts::PI * cut * n).sin() / (std::f64::consts::PI * n)
-            };
-            let w = 0.42 - 0.5 * (2.0 * std::f64::consts::PI * i as f64 / 62.0).cos()
-                + 0.08 * (4.0 * std::f64::consts::PI * i as f64 / 62.0).cos();
+            let sinc = if n == 0.0 { 2.0 * cut } else { (2.0 * std::f64::consts::PI * cut * n).sin() / (std::f64::consts::PI * n) };
+            let w = 0.42 - 0.5 * (2.0 * std::f64::consts::PI * i as f64 / 62.0).cos() + 0.08 * (4.0 * std::f64::consts::PI * i as f64 / 62.0).cos();
             (sinc * w) as f32
         })
         .collect();
-    let soft: Vec<f32> = (0..mono.len())
-        .map(|i| {
-            taps.iter()
-                .enumerate()
-                .map(|(k, t)| t * mono.get((i + k).wrapping_sub(31)).copied().unwrap_or(0.0))
-                .sum()
-        })
-        .collect();
+    let soft: Vec<f32> = (0..mono.len()).map(|i| taps.iter().enumerate().map(|(k, t)| t * mono.get((i + k).wrapping_sub(31)).copied().unwrap_or(0.0)).sum()).collect();
     let mut out = Vec::with_capacity((soft.len() as f64 * RATE / rate) as usize + 4);
     let mut r = crate::record::Resample::new(rate, RATE);
     for x in soft {
@@ -127,16 +100,10 @@ fn activations(audio: &[f32]) -> Result<(Rows, Rows), String> {
         let mut window = vec![0.0f32; WINDOW];
         let end = (at + WINDOW).min(padded.len());
         window[..end - at].copy_from_slice(&padded[at..end]);
-        let input: Tensor = tract_ndarray::Array3::from_shape_vec((1, WINDOW, 1), window)
-            .map_err(|e| e.to_string())?
-            .into();
-        let out = plan
-            .run(tvec!(input.into()))
-            .map_err(|e| format!("the notes model failed: {e}"))?;
+        let input: Tensor = tract_ndarray::Array3::from_shape_vec((1, WINDOW, 1), window).map_err(|e| e.to_string())?.into();
+        let out = plan.run(tvec!(input.into())).map_err(|e| format!("the notes model failed: {e}"))?;
         for (which, rows) in [(*note_out, &mut notes), (*onset_out, &mut onsets)] {
-            let view = out[which]
-                .to_plain_array_view::<f32>()
-                .map_err(|e| e.to_string())?;
+            let view = out[which].to_plain_array_view::<f32>().map_err(|e| e.to_string())?;
             for f in cut..FRAMES - cut {
                 let mut row = [0.0f32; KEYS];
                 for (k, v) in row.iter_mut().enumerate() {
@@ -161,9 +128,7 @@ fn infer_onsets(onsets: &mut [[f32; KEYS]], frames: &[[f32; KEYS]]) {
     let mut most = 0.0f32;
     for t in 2..n {
         for k in 0..KEYS {
-            let d = (frames[t][k] - frames[t - 1][k])
-                .min(frames[t][k] - frames[t - 2][k])
-                .max(0.0);
+            let d = (frames[t][k] - frames[t - 1][k]).min(frames[t][k] - frames[t - 2][k]).max(0.0);
             diff[t][k] = d;
             most = most.max(d);
         }
@@ -187,9 +152,7 @@ fn decode(frames: &[[f32; KEYS]], onsets: &[[f32; KEYS]]) -> Vec<(usize, usize, 
     infer_onsets(&mut onsets, frames);
     let mut left: Vec<[f32; KEYS]> = frames.to_vec();
     let mut found = Vec::new();
-    let mean = |from: usize, to: usize, k: usize| {
-        frames[from..to].iter().map(|r| r[k]).sum::<f32>() / (to - from).max(1) as f32
-    };
+    let mean = |from: usize, to: usize, k: usize| frames[from..to].iter().map(|r| r[k]).sum::<f32>() / (to - from).max(1) as f32;
     let clear = |left: &mut Vec<[f32; KEYS]>, t: usize, k: usize| {
         left[t][k] = 0.0;
         if k + 1 < KEYS {
@@ -215,11 +178,7 @@ fn decode(frames: &[[f32; KEYS]], onsets: &[[f32; KEYS]]) -> Vec<(usize, usize, 
         }
         let (mut i, mut quiet) = (start + 1, 0);
         while i < n - 1 && quiet < TOLERANCE {
-            if left[i][k] < FRAME {
-                quiet += 1
-            } else {
-                quiet = 0
-            }
+            if left[i][k] < FRAME { quiet += 1 } else { quiet = 0 }
             i += 1;
         }
         i -= quiet;
@@ -246,11 +205,7 @@ fn decode(frames: &[[f32; KEYS]], onsets: &[[f32; KEYS]]) -> Vec<(usize, usize, 
         left[mid][k] = 0.0;
         let (mut i, mut quiet) = (mid + 1, 0);
         while i < n - 1 && quiet < TOLERANCE {
-            if left[i][k] < FRAME {
-                quiet += 1
-            } else {
-                quiet = 0
-            }
+            if left[i][k] < FRAME { quiet += 1 } else { quiet = 0 }
             clear(&mut left, i, k);
             i += 1;
         }
@@ -258,11 +213,7 @@ fn decode(frames: &[[f32; KEYS]], onsets: &[[f32; KEYS]]) -> Vec<(usize, usize, 
         let (mut i, mut quiet) = (mid as isize - 1, 0);
         while i > 0 && quiet < TOLERANCE {
             let t = i as usize;
-            if left[t][k] < FRAME {
-                quiet += 1
-            } else {
-                quiet = 0
-            }
+            if left[t][k] < FRAME { quiet += 1 } else { quiet = 0 }
             clear(&mut left, t, k);
             i -= 1;
         }
@@ -296,12 +247,7 @@ pub fn transcribe(left: &[f32], right: &[f32], rate: f64) -> Result<Vec<Heard>, 
     let (frames, onsets) = activations(&audio)?;
     let mut heard: Vec<Heard> = decode(&frames, &onsets)
         .into_iter()
-        .map(|(s, e, k, a)| Heard {
-            start: time_of(s).max(0.0),
-            end: time_of(e),
-            pitch: LOWEST + k as u8,
-            velocity: f64::from(a).clamp(0.0, 1.0),
-        })
+        .map(|(s, e, k, a)| Heard { start: time_of(s).max(0.0), end: time_of(e), pitch: LOWEST + k as u8, velocity: f64::from(a).clamp(0.0, 1.0) })
         .filter(|h| h.end > h.start)
         .collect();
     heard.sort_by(|a, b| a.start.total_cmp(&b.start).then(a.pitch.cmp(&b.pitch)));
@@ -324,11 +270,7 @@ mod tests {
                 for i in 0..(len * rate) as usize {
                     let t = i as f64 / rate;
                     let env = (-t * 2.0).exp() * (t / 0.005).min(1.0);
-                    let x: f64 = (1..=4)
-                        .map(|h| {
-                            (std::f64::consts::TAU * hz * f64::from(h) * t).sin() / f64::from(h)
-                        })
-                        .sum();
+                    let x: f64 = (1..=4).map(|h| (std::f64::consts::TAU * hz * f64::from(h) * t).sin() / f64::from(h)).sum();
                     if let Some(s) = out.get_mut(from + i) {
                         *s += (0.2 * env * x) as f32;
                     }
@@ -340,46 +282,22 @@ mod tests {
 
     #[test]
     fn a_melody_comes_back_as_its_notes() {
-        let line = tones(
-            &[
-                (0.2, 0.5, &[60]),
-                (0.8, 0.5, &[64]),
-                (1.4, 0.5, &[67]),
-                (2.0, 0.8, &[72]),
-            ],
-            3.2,
-        );
+        let line = tones(&[(0.2, 0.5, &[60]), (0.8, 0.5, &[64]), (1.4, 0.5, &[67]), (2.0, 0.8, &[72])], 3.2);
         // Its strong harmonics come back too, but quietly: the notes played are the loud ones.
-        let heard: Vec<Heard> = transcribe(&line, &[], 44_100.0)
-            .unwrap()
-            .into_iter()
-            .filter(|h| h.velocity > 0.5)
-            .collect();
+        let heard: Vec<Heard> = transcribe(&line, &[], 44_100.0).unwrap().into_iter().filter(|h| h.velocity > 0.5).collect();
         let pitches: Vec<u8> = heard.iter().map(|h| h.pitch).collect();
         assert_eq!(pitches, vec![60, 64, 67, 72], "{heard:?}");
-        assert!(
-            (heard[0].start - 0.2).abs() < 0.06 && (heard[2].start - 1.4).abs() < 0.06,
-            "{heard:?}"
-        );
+        assert!((heard[0].start - 0.2).abs() < 0.06 && (heard[2].start - 1.4).abs() < 0.06, "{heard:?}");
     }
 
     #[test]
     fn a_chord_comes_back_as_its_three_notes_and_silence_as_none() {
         let chord = tones(&[(0.3, 1.2, &[57, 60, 64])], 2.0);
-        let mut pitches: Vec<u8> = transcribe(&chord, &chord, 44_100.0)
-            .unwrap()
-            .iter()
-            .filter(|h| h.velocity > 0.5)
-            .map(|h| h.pitch)
-            .collect();
+        let mut pitches: Vec<u8> = transcribe(&chord, &chord, 44_100.0).unwrap().iter().filter(|h| h.velocity > 0.5).map(|h| h.pitch).collect();
         pitches.sort_unstable();
         pitches.dedup();
         assert_eq!(pitches, vec![57, 60, 64]);
-        assert!(
-            transcribe(&vec![0.0; 44_100], &[], 44_100.0)
-                .unwrap()
-                .is_empty()
-        );
+        assert!(transcribe(&vec![0.0; 44_100], &[], 44_100.0).unwrap().is_empty());
         assert!(transcribe(&[0.0; 10], &[], 100.0).is_err());
     }
 }

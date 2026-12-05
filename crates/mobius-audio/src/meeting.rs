@@ -76,10 +76,7 @@ pub fn quiet_cut(samples: &[i16]) -> usize {
     let mut best = (len, u64::MAX);
     for k in 0..frames {
         let end = len - k * FRAME;
-        let energy: u64 = samples[end - FRAME..end]
-            .iter()
-            .map(|&v| (i64::from(v) * i64::from(v)) as u64)
-            .sum();
+        let energy: u64 = samples[end - FRAME..end].iter().map(|&v| (i64::from(v) * i64::from(v)) as u64).sum();
         if energy < best.1 {
             best = (end, energy);
         }
@@ -91,15 +88,7 @@ impl Parts {
     #[must_use]
     pub fn new(dir: &Path, part_seconds: u32, max_seconds: u32) -> Parts {
         let part = (part_seconds.max(1) * RATE) as usize;
-        Parts {
-            dir: dir.to_path_buf(),
-            part,
-            max: u64::from(max_seconds) * u64::from(RATE),
-            buffer: Vec::with_capacity(part),
-            index: 0,
-            total: 0,
-            written: 0,
-        }
+        Parts { dir: dir.to_path_buf(), part, max: u64::from(max_seconds) * u64::from(RATE), buffer: Vec::with_capacity(part), index: 0, total: 0, written: 0 }
     }
 
     /// The seconds heard so far.
@@ -121,11 +110,7 @@ impl Parts {
                 return;
             }
             let s = s.clamp(-1.0, 1.0);
-            self.buffer.push(if s < 0.0 {
-                (s * 32768.0) as i16
-            } else {
-                (s * 32767.0) as i16
-            });
+            self.buffer.push(if s < 0.0 { (s * 32768.0) as i16 } else { (s * 32767.0) as i16 });
             self.total += 1;
             if self.buffer.len() >= self.part {
                 let cut = quiet_cut(&self.buffer);
@@ -151,14 +136,8 @@ impl Parts {
         let file = self.dir.join(format!("part-{index}.wav"));
         let start = self.written as f64 / f64::from(RATE);
         self.written += samples.len() as u64;
-        std::fs::write(&file, wav16(&samples))
-            .map_err(|e| format!("Part of the meeting could not be kept to write it down: {e}"))?;
-        Ok(Part {
-            index,
-            start,
-            seconds: samples.len() as f64 / f64::from(RATE),
-            file,
-        })
+        std::fs::write(&file, wav16(&samples)).map_err(|e| format!("Part of the meeting could not be kept to write it down: {e}"))?;
+        Ok(Part { index, start, seconds: samples.len() as f64 / f64::from(RATE), file })
     }
 }
 
@@ -182,25 +161,14 @@ impl Downsample {
         let mut taps: Vec<f32> = (0..N)
             .map(|i| {
                 let m = i as f64 - (N - 1) as f64 / 2.0;
-                let sinc = if m == 0.0 {
-                    2.0 * cut
-                } else {
-                    (2.0 * std::f64::consts::PI * cut * m).sin() / (std::f64::consts::PI * m)
-                };
-                let w = 0.42 - 0.5 * (2.0 * std::f64::consts::PI * i as f64 / (N - 1) as f64).cos()
-                    + 0.08 * (4.0 * std::f64::consts::PI * i as f64 / (N - 1) as f64).cos();
+                let sinc = if m == 0.0 { 2.0 * cut } else { (2.0 * std::f64::consts::PI * cut * m).sin() / (std::f64::consts::PI * m) };
+                let w = 0.42 - 0.5 * (2.0 * std::f64::consts::PI * i as f64 / (N - 1) as f64).cos() + 0.08 * (4.0 * std::f64::consts::PI * i as f64 / (N - 1) as f64).cos();
                 (sinc * w) as f32
             })
             .collect();
         let sum: f32 = taps.iter().sum();
         taps.iter_mut().for_each(|t| *t /= sum);
-        Downsample {
-            history: vec![0.0; taps.len()],
-            taps,
-            at: 0,
-            resample: crate::record::Resample::new(f64::from(from), f64::from(RATE)),
-            filter,
-        }
+        Downsample { history: vec![0.0; taps.len()], taps, at: 0, resample: crate::record::Resample::new(f64::from(from), f64::from(RATE)), filter }
     }
 
     /// Takes samples at the device's rate, adding those at 16 kHz to `out`.
@@ -210,16 +178,11 @@ impl Downsample {
                 self.history[self.at] = s;
                 self.at = (self.at + 1) % self.history.len();
                 let n = self.history.len();
-                self.taps
-                    .iter()
-                    .enumerate()
-                    .map(|(i, t)| t * self.history[(self.at + i) % n])
-                    .sum()
+                self.taps.iter().enumerate().map(|(i, t)| t * self.history[(self.at + i) % n]).sum()
             } else {
                 s
             };
-            self.resample
-                .push((filtered, filtered), |(l, _)| out.push(l));
+            self.resample.push((filtered, filtered), |(l, _)| out.push(l));
         }
     }
 }
@@ -252,26 +215,13 @@ impl Capture {
     ///
     /// # Errors
     /// When there is no input, it can't be opened, or it sends no sound.
-    pub fn start(
-        source: Source,
-        dir: &Path,
-        part_seconds: u32,
-        max_seconds: u32,
-        mut on_part: OnPart,
-        on_end: OnEnd,
-    ) -> Result<(Capture, String), String> {
-        std::fs::create_dir_all(dir)
-            .map_err(|e| format!("Mobius could not make a folder for the meeting: {e}"))?;
+    pub fn start(source: Source, dir: &Path, part_seconds: u32, max_seconds: u32, mut on_part: OnPart, on_end: OnEnd) -> Result<(Capture, String), String> {
+        std::fs::create_dir_all(dir).map_err(|e| format!("Mobius could not make a folder for the meeting: {e}"))?;
         let stop = Arc::new(AtomicBool::new(false));
         let heard = Arc::new(AtomicU64::new(0));
         let level = Arc::new(AtomicU32::new(0));
         let (started_tx, started_rx) = std::sync::mpsc::channel::<Result<String, String>>();
-        let (s, h, l, dir) = (
-            Arc::clone(&stop),
-            Arc::clone(&heard),
-            Arc::clone(&level),
-            dir.to_path_buf(),
-        );
+        let (s, h, l, dir) = (Arc::clone(&stop), Arc::clone(&heard), Arc::clone(&level), dir.to_path_buf());
         let thread = std::thread::Builder::new()
             .name("mobius-meeting".into())
             .spawn(move || {
@@ -308,15 +258,7 @@ impl Capture {
             })
             .map_err(|_| "Mobius could not start hearing the meeting.".to_owned())?;
         match started_rx.recv() {
-            Ok(Ok(name)) => Ok((
-                Capture {
-                    stop,
-                    heard,
-                    level,
-                    thread: Some(thread),
-                },
-                name,
-            )),
+            Ok(Ok(name)) => Ok((Capture { stop, heard, level, thread: Some(thread) }, name)),
             Ok(Err(e)) => {
                 let _ = thread.join();
                 Err(e)
@@ -366,12 +308,7 @@ struct Input {
 impl Input {
     /// Moves what has come into `into`, or says why the input stopped.
     fn take(&mut self, into: &mut Vec<f32>) -> Option<String> {
-        if let Some(e) = self
-            .failed
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .take()
-        {
+        if let Some(e) = self.failed.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take() {
             return Some(e);
         }
         while let Ok(s) = self.queue.pop() {
@@ -414,9 +351,7 @@ fn open(source: Source) -> Result<Input, String> {
                         let due = (start.elapsed().as_secs_f64() * 48_000.0) as u64;
                         while made < due {
                             let t = made as f64 / 48_000.0;
-                            let _ = producer.push(
-                                (0.2 * (2.0 * std::f64::consts::PI * 440.0 * t).sin()) as f32,
-                            );
+                            let _ = producer.push((0.2 * (2.0 * std::f64::consts::PI * 440.0 * t).sin()) as f32);
                             made += 1;
                         }
                         std::thread::sleep(std::time::Duration::from_millis(10));
@@ -430,10 +365,7 @@ fn open(source: Source) -> Result<Input, String> {
                 failed,
                 #[cfg(any(windows, target_os = "macos"))]
                 _stream: None,
-                _test: Some(TestSound {
-                    stop,
-                    thread: Some(thread),
-                }),
+                _test: Some(TestSound { stop, thread: Some(thread) }),
             })
         }
         Source::Microphone => microphone(failed),
@@ -443,38 +375,19 @@ fn open(source: Source) -> Result<Input, String> {
 #[cfg(any(windows, target_os = "macos"))]
 fn microphone(failed: Arc<std::sync::Mutex<Option<String>>>) -> Result<Input, String> {
     use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
-    let device = cpal::default_host()
-        .default_input_device()
-        .ok_or("This computer has no microphone connected.")?;
+    let device = cpal::default_host().default_input_device().ok_or("This computer has no microphone connected.")?;
     let name = device.name().unwrap_or_else(|_| "Microphone".to_owned());
-    let config = device
-        .default_input_config()
-        .map_err(|e| format!("{name} could not be opened: {e}"))?;
-    let (rate, channels, format) = (
-        config.sample_rate().0,
-        usize::from(config.channels()).max(1),
-        config.sample_format(),
-    );
+    let config = device.default_input_config().map_err(|e| format!("{name} could not be opened: {e}"))?;
+    let (rate, channels, format) = (config.sample_rate().0, usize::from(config.channels()).max(1), config.sample_format());
     let config: cpal::StreamConfig = config.into();
     let (producer, queue) = rtrb::RingBuffer::<f32>::new(QUEUE.max(rate as usize));
     let frames = Arc::new(AtomicU64::new(0));
     let errors = {
         let failed = Arc::clone(&failed);
-        move |e: cpal::StreamError| {
-            *failed
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner) =
-                Some(format!("The microphone stopped: {e}"))
-        }
+        move |e: cpal::StreamError| *failed.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(format!("The microphone stopped: {e}"))
     };
     // Each frame's channels are averaged into one; the callback only copies, the meeting's thread does the rest.
-    fn into_queue<T: Copy>(
-        producer: &mut rtrb::Producer<f32>,
-        frames: &AtomicU64,
-        data: &[T],
-        channels: usize,
-        sample: impl Fn(T) -> f32,
-    ) {
+    fn into_queue<T: Copy>(producer: &mut rtrb::Producer<f32>, frames: &AtomicU64, data: &[T], channels: usize, sample: impl Fn(T) -> f32) {
         for frame in data.chunks_exact(channels) {
             let mono = frame.iter().map(|&s| sample(s)).sum::<f32>() / channels as f32;
             if producer.push(mono).is_err() {
@@ -487,62 +400,27 @@ fn microphone(failed: Arc<std::sync::Mutex<Option<String>>>) -> Result<Input, St
     let stream = match format {
         cpal::SampleFormat::F32 => {
             let mut producer = producer;
-            device.build_input_stream(
-                &config,
-                move |data: &[f32], _: &cpal::InputCallbackInfo| {
-                    into_queue(&mut producer, &count, data, channels, |s| s)
-                },
-                errors,
-                None,
-            )
+            device.build_input_stream(&config, move |data: &[f32], _: &cpal::InputCallbackInfo| into_queue(&mut producer, &count, data, channels, |s| s), errors, None)
         }
         cpal::SampleFormat::I16 => {
             let mut producer = producer;
-            device.build_input_stream(
-                &config,
-                move |data: &[i16], _: &cpal::InputCallbackInfo| {
-                    into_queue(&mut producer, &count, data, channels, |s| {
-                        f32::from(s) / 32768.0
-                    })
-                },
-                errors,
-                None,
-            )
+            device.build_input_stream(&config, move |data: &[i16], _: &cpal::InputCallbackInfo| into_queue(&mut producer, &count, data, channels, |s| f32::from(s) / 32768.0), errors, None)
         }
-        other => {
-            return Err(format!(
-                "{name} records in a format Mobius doesn't take ({other})."
-            ));
-        }
+        other => return Err(format!("{name} records in a format Mobius doesn't take ({other}).")),
     }
     .map_err(|e| format!("{name} could not be opened: {e}"))?;
-    stream
-        .play()
-        .map_err(|e| format!("{name} could not start: {e}"))?;
+    stream.play().map_err(|e| format!("{name} could not start: {e}"))?;
     // Wait (up to a second) for its first sound, so a microphone that opens but never starts says so now.
     for _ in 0..100 {
         if frames.load(Ordering::Relaxed) > 0 {
-            return Ok(Input {
-                name,
-                rate,
-                queue,
-                failed,
-                _stream: Some(stream),
-                _test: None,
-            });
+            return Ok(Input { name, rate, queue, failed, _stream: Some(stream), _test: None });
         }
-        if let Some(e) = failed
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .take()
-        {
+        if let Some(e) = failed.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take() {
             return Err(e);
         }
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
-    Err(format!(
-        "{name} opened but sent no sound. Check that Windows lets desktop apps use the microphone."
-    ))
+    Err(format!("{name} opened but sent no sound. Check that Windows lets desktop apps use the microphone."))
 }
 
 #[cfg(not(any(windows, target_os = "macos")))]
@@ -566,9 +444,7 @@ mod tests {
     fn collect() -> (Got, impl FnMut(Result<Part, String>)) {
         let got = Arc::new(std::sync::Mutex::new(Vec::new()));
         let g = Arc::clone(&got);
-        (got, move |p: Result<Part, String>| {
-            g.lock().unwrap().push(p.unwrap())
-        })
+        (got, move |p: Result<Part, String>| g.lock().unwrap().push(p.unwrap()))
     }
 
     #[test]
@@ -580,19 +456,11 @@ mod tests {
         parts.push(&vec![0.1; (4.1 * f64::from(RATE)) as usize], &mut out);
         parts.finish(&mut out);
         let got = got.lock().unwrap();
-        assert_eq!(
-            got.iter()
-                .map(|p| (p.index, p.start, p.seconds))
-                .collect::<Vec<_>>(),
-            vec![(0, 0.0, 2.0), (1, 2.0, 2.0)]
-        );
+        assert_eq!(got.iter().map(|p| (p.index, p.start, p.seconds)).collect::<Vec<_>>(), vec![(0, 0.0, 2.0), (1, 2.0, 2.0)]);
         let wav = std::fs::read(&got[1].file).unwrap();
         assert_eq!(wav.len(), 44 + 2 * 2 * RATE as usize);
         assert_eq!(&wav[0..4], b"RIFF");
-        assert_eq!(
-            u32::from_le_bytes([wav[24], wav[25], wav[26], wav[27]]),
-            RATE
-        );
+        assert_eq!(u32::from_le_bytes([wav[24], wav[25], wav[26], wav[27]]), RATE);
     }
 
     #[test]
@@ -610,16 +478,9 @@ mod tests {
         let got = got.lock().unwrap();
         assert_eq!(got.len(), 2);
         // The cut is inside the pause (9.0 to 9.2 s), not at 10 s in the middle of the word.
-        assert!(
-            got[0].seconds > 9.0 && got[0].seconds <= 9.2,
-            "{}",
-            got[0].seconds
-        );
+        assert!(got[0].seconds > 9.0 && got[0].seconds <= 9.2, "{}", got[0].seconds);
         assert!((got[1].start - got[0].seconds).abs() < 1e-9);
-        assert!(
-            (got[0].seconds + got[1].seconds - 12.0).abs() < 1e-9,
-            "nothing lost or doubled"
-        );
+        assert!((got[0].seconds + got[1].seconds - 12.0).abs() < 1e-9, "nothing lost or doubled");
     }
 
     #[test]
@@ -632,33 +493,20 @@ mod tests {
         assert!((parts.seconds() - 3.0).abs() < 1e-9);
         parts.finish(&mut out);
         let got = got.lock().unwrap();
-        assert_eq!(
-            got.iter().map(|p| (p.start, p.seconds)).collect::<Vec<_>>(),
-            vec![(0.0, 2.0), (2.0, 1.0)]
-        );
+        assert_eq!(got.iter().map(|p| (p.start, p.seconds)).collect::<Vec<_>>(), vec![(0.0, 2.0), (2.0, 1.0)]);
     }
 
     #[test]
     fn down_to_16_khz_keeps_speech_and_drops_what_would_fold_back() {
-        let tone = |hz: f64, rate: f64, n: usize| {
-            (0..n)
-                .map(|i| (2.0 * std::f64::consts::PI * hz * i as f64 / rate).sin() as f32)
-                .collect::<Vec<f32>>()
-        };
-        let rms = |s: &[f32]| {
-            (s.iter().skip(200).map(|v| v * v).sum::<f32>() / (s.len() - 200) as f32).sqrt()
-        };
+        let tone = |hz: f64, rate: f64, n: usize| (0..n).map(|i| (2.0 * std::f64::consts::PI * hz * i as f64 / rate).sin() as f32).collect::<Vec<f32>>();
+        let rms = |s: &[f32]| (s.iter().skip(200).map(|v| v * v).sum::<f32>() / (s.len() - 200) as f32).sqrt();
         let mut out = Vec::new();
         Downsample::new(48_000).push(&tone(1_000.0, 48_000.0, 48_000), &mut out);
         assert!((out.len() as i64 - 16_000).abs() <= 2, "{}", out.len());
         assert!(rms(&out) > 0.6, "a 1 kHz voice stays: {}", rms(&out));
         let mut out = Vec::new();
         Downsample::new(48_000).push(&tone(12_000.0, 48_000.0, 48_000), &mut out);
-        assert!(
-            rms(&out) < 0.05,
-            "12 kHz would fold back to 4 kHz: {}",
-            rms(&out)
-        );
+        assert!(rms(&out) < 0.05, "12 kHz would fold back to 4 kHz: {}", rms(&out));
     }
 
     #[test]
@@ -666,15 +514,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let (got, out) = collect();
         let (end_tx, end_rx) = std::sync::mpsc::channel();
-        let (mut capture, name) = Capture::start(
-            Source::Test,
-            dir.path(),
-            1,
-            60,
-            Box::new(out),
-            Box::new(move |r| end_tx.send(r).unwrap()),
-        )
-        .unwrap();
+        let (mut capture, name) = Capture::start(Source::Test, dir.path(), 1, 60, Box::new(out), Box::new(move |r| end_tx.send(r).unwrap())).unwrap();
         assert_eq!(name, "Test sound");
         std::thread::sleep(std::time::Duration::from_millis(1600));
         assert!(capture.seconds() > 1.0);

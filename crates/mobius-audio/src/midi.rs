@@ -40,10 +40,7 @@ pub fn message(bytes: &[u8]) -> Option<Message> {
                 0xA0 => Some(Message::KeyPressure(channel, a, f64::from(b) / 127.0)),
                 0xB0 => Some(Message::Control(channel, a, b)),
                 // 14 bits, low then high, 8192 at rest.
-                0xE0 => Some(Message::Bend(
-                    channel,
-                    ((f64::from((u16::from(b) << 7) | u16::from(a))) - 8192.0) / 8192.0,
-                )),
+                0xE0 => Some(Message::Bend(channel, ((f64::from((u16::from(b) << 7) | u16::from(a))) - 8192.0) / 8192.0)),
                 _ => None,
             }
         }
@@ -65,28 +62,19 @@ pub(crate) fn play(keys: &crate::engine::Keys, bytes: &[u8], at: std::time::Inst
         Some(Message::Control(channel, number, value)) => {
             keys.control(channel, number, value);
             if number == SLIDE {
-                keys.express(crate::engine::Moved::Slide(
-                    channel,
-                    f64::from(value) / 127.0,
-                ))
+                keys.express(crate::engine::Moved::Slide(channel, f64::from(value) / 127.0))
             } else {
                 Ok(())
             }
         }
-        Some(Message::Bend(channel, bend)) => {
-            keys.express(crate::engine::Moved::Bend(channel, bend))
-        }
-        Some(Message::Pressure(channel, pressure)) => {
-            keys.express(crate::engine::Moved::Pressure(channel, pressure))
-        }
-        Some(Message::KeyPressure(_, pitch, pressure)) => {
-            keys.express(crate::engine::Moved::KeyPressure(pitch, pressure))
-        }
+        Some(Message::Bend(channel, bend)) => keys.express(crate::engine::Moved::Bend(channel, bend)),
+        Some(Message::Pressure(channel, pressure)) => keys.express(crate::engine::Moved::Pressure(channel, pressure)),
+        Some(Message::KeyPressure(_, pitch, pressure)) => keys.express(crate::engine::Moved::KeyPressure(pitch, pressure)),
         None => Ok(()),
     };
 }
 
-pub use device::{Input, inputs};
+pub use device::{inputs, Input};
 
 #[cfg(any(windows, target_os = "macos"))]
 mod device {
@@ -95,13 +83,8 @@ mod device {
     /// The name of each MIDI keyboard (input) the computer has.
     #[must_use]
     pub fn inputs() -> Vec<String> {
-        let Ok(midi) = midir::MidiInput::new("Mobius") else {
-            return Vec::new();
-        };
-        midi.ports()
-            .iter()
-            .filter_map(|p| midi.port_name(p).ok())
-            .collect()
+        let Ok(midi) = midir::MidiInput::new("Mobius") else { return Vec::new() };
+        midi.ports().iter().filter_map(|p| midi.port_name(p).ok()).collect()
     }
 
     /// A keyboard being listened to, until this is dropped.
@@ -112,26 +95,13 @@ mod device {
 
     impl Input {
         pub(crate) fn open(name: &str, keys: Keys) -> Result<Input, String> {
-            let mut midi = midir::MidiInput::new("Mobius")
-                .map_err(|e| format!("MIDI could not start: {e}"))?;
+            let mut midi = midir::MidiInput::new("Mobius").map_err(|e| format!("MIDI could not start: {e}"))?;
             midi.ignore(midir::Ignore::All);
-            let port = midi
-                .ports()
-                .into_iter()
-                .find(|p| midi.port_name(p).is_ok_and(|n| n == name))
-                .ok_or_else(|| format!("No MIDI keyboard called \"{name}\"."))?;
+            let port = midi.ports().into_iter().find(|p| midi.port_name(p).is_ok_and(|n| n == name)).ok_or_else(|| format!("No MIDI keyboard called \"{name}\"."))?;
             let connection = midi
-                .connect(
-                    &port,
-                    "mobius-midi-in",
-                    move |_, bytes, ()| super::play(&keys, bytes, std::time::Instant::now()),
-                    (),
-                )
+                .connect(&port, "mobius-midi-in", move |_, bytes, ()| super::play(&keys, bytes, std::time::Instant::now()), ())
                 .map_err(|e| format!("{name} could not be opened: {e}"))?;
-            Ok(Input {
-                name: name.to_owned(),
-                _connection: connection,
-            })
+            Ok(Input { name: name.to_owned(), _connection: connection })
         }
 
         #[must_use]
@@ -157,9 +127,7 @@ mod device {
 
     impl Input {
         pub(crate) fn open(name: &str, _keys: Keys) -> Result<Input, String> {
-            Err(format!(
-                "MIDI keyboards are heard on Windows and macOS only for now ({name})."
-            ))
+            Err(format!("MIDI keyboards are heard on Windows and macOS only for now ({name})."))
         }
 
         #[must_use]
@@ -182,10 +150,7 @@ mod tests {
         assert_eq!(message(&[0x90, 60, 127]), Some(Message::Press(0, 60, 1.0)));
         assert_eq!(message(&[0x9F, 61, 0]), Some(Message::Lift(15, 61)));
         assert_eq!(message(&[0x83, 62, 40]), Some(Message::Lift(3, 62)));
-        assert_eq!(
-            message(&[0xB3, 74, 127]),
-            Some(Message::Control(3, 74, 127))
-        );
+        assert_eq!(message(&[0xB3, 74, 127]), Some(Message::Control(3, 74, 127)));
         assert_eq!(message(&[0x90, 60]), None);
         assert_eq!(message(&[0xC0, 5]), None);
     }
@@ -200,10 +165,7 @@ mod tests {
         };
         assert!((up - 1.0).abs() < 1e-3);
         assert_eq!(message(&[0xD4, 127]), Some(Message::Pressure(4, 1.0)));
-        assert_eq!(
-            message(&[0xA0, 60, 0]),
-            Some(Message::KeyPressure(0, 60, 0.0))
-        );
+        assert_eq!(message(&[0xA0, 60, 0]), Some(Message::KeyPressure(0, 60, 0.0)));
     }
 
     #[test]
@@ -211,9 +173,7 @@ mod tests {
         let engine = Engine::silent();
         let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
         let into = seen.clone();
-        engine.on_note(std::sync::Arc::new(move |p, v| {
-            into.lock().unwrap().push((p, v))
-        }));
+        engine.on_note(std::sync::Arc::new(move |p, v| into.lock().unwrap().push((p, v))));
         engine.keyboard(&[0x90, 60, 127]);
         engine.keyboard(&[0x80, 60, 0]);
         engine.keyboard(&[0xB0, 7, 1]);
@@ -225,9 +185,7 @@ mod tests {
         let engine = Engine::silent();
         let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
         let into = seen.clone();
-        engine.on_control(std::sync::Arc::new(move |c, n, v| {
-            into.lock().unwrap().push((c, n, v))
-        }));
+        engine.on_control(std::sync::Arc::new(move |c, n, v| into.lock().unwrap().push((c, n, v))));
         play(&engine.keys(), &[0xB1, 7, 100], Instant::now());
         engine.control(0, 74, 12);
         assert_eq!(*seen.lock().unwrap(), [(1, 7, 100), (0, 74, 12)]);
@@ -250,21 +208,18 @@ mod tests {
         play(&keys, &[0x91, 69, 127], block(0) - Duration::from_millis(3));
         let mut left = Vec::new();
         let mut buffer = vec![0f32; 480 * 2];
-        let mut run =
-            |audio: &mut crate::engine::AudioSide, from: u64, to: u64, left: &mut Vec<f32>| {
-                for i in from..to {
-                    audio.fill_at(&mut buffer, 2, block(i));
-                    left.extend(buffer.iter().step_by(2));
-                }
-            };
+        let mut run = |audio: &mut crate::engine::AudioSide, from: u64, to: u64, left: &mut Vec<f32>| {
+            for i in from..to {
+                audio.fill_at(&mut buffer, 2, block(i));
+                left.extend(buffer.iter().step_by(2));
+            }
+        };
         run(&mut audio, 0, 50, &mut left);
         // One block late: 7 ms into the first.
         let on = onset(&left, 1e-6).unwrap();
         assert!((334..=338).contains(&on), "{on}");
         // Held at full level until the key is lifted, half a second on, by a note on at velocity 0 halfway into a block.
-        let held = left[19_200..24_000]
-            .iter()
-            .fold(0f32, |m, s| m.max(s.abs()));
+        let held = left[19_200..24_000].iter().fold(0f32, |m, s| m.max(s.abs()));
         assert!(held > 0.3, "{held}");
         play(&keys, &[0x91, 69, 0], block(50) - Duration::from_millis(5));
         run(&mut audio, 50, 100, &mut left);
@@ -273,17 +228,10 @@ mod tests {
         let level = |at: usize| left[at..at + 200].iter().fold(0f32, |m, s| m.max(s.abs()));
         assert!(level(lift - 400) > 0.3);
         let quarter = level(lift + 2_400);
-        assert!(
-            (f64::from(quarter) - 0.35 / std::f64::consts::E).abs() < 0.04,
-            "{quarter}"
-        );
+        assert!((f64::from(quarter) - 0.35 / std::f64::consts::E).abs() < 0.04, "{quarter}");
         assert!(left[lift + 12_200..].iter().all(|s| *s == 0.0));
         // A second key, pressed and lifted inside one block, still sounds for that sliver and then rings out.
-        play(
-            &keys,
-            &[0x90, 60, 100],
-            block(100) - Duration::from_millis(9),
-        );
+        play(&keys, &[0x90, 60, 100], block(100) - Duration::from_millis(9));
         play(&keys, &[0x80, 60, 0], block(100) - Duration::from_millis(8));
         let before = left.len();
         run(&mut audio, 100, 150, &mut left);
@@ -294,10 +242,7 @@ mod tests {
 
     /// How many times a run of samples rises through zero.
     fn rises(samples: &[f32]) -> usize {
-        samples
-            .windows(2)
-            .filter(|w| w[0] <= 0.0 && w[1] > 0.0)
-            .count()
+        samples.windows(2).filter(|w| w[0] <= 0.0 && w[1] > 0.0).count()
     }
 
     #[test]
@@ -307,9 +252,7 @@ mod tests {
         engine.arm(Some(&song.tracks[0]), &song.sounds);
         let told = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
         let into = told.clone();
-        engine.on_expression(std::sync::Arc::new(move |p, b, s, v| {
-            into.lock().unwrap().push((p, b, s, v))
-        }));
+        engine.on_expression(std::sync::Arc::new(move |p, b, s, v| into.lock().unwrap().push((p, b, s, v))));
         let keys = engine.keys();
         let start = Instant::now() + Duration::from_secs(1);
         let block = |i: u64| start + Duration::from_millis(10 * i);
@@ -337,12 +280,7 @@ mod tests {
         play(&keys, &[0xD0, 0], block(65));
         let _ = run(&mut audio, 65, 70);
         let soft = run(&mut audio, 70, 80);
-        assert!(
-            (peak(&soft) / peak(&bent) - 0.3).abs() < 0.03,
-            "{} {}",
-            peak(&soft),
-            peak(&bent)
-        );
+        assert!((peak(&soft) / peak(&bent) - 0.3).abs() < 0.03, "{} {}", peak(&soft), peak(&bent));
         let told = told.lock().unwrap();
         assert_eq!(told.len(), 2);
         assert!((told[0].1 - 2.0).abs() < 1e-3 && told[0].3.is_none());
@@ -354,17 +292,8 @@ mod tests {
         let (engine, mut audio) = Engine::pair(48_000, "test".into());
         let mut song = Song::parse(r#"{"version":2,"tempo":120,"bars":1,"tracks":[{"id":"s","kind":"sampler","sampler":{"file":"sine.wav","loop":true},"sound":{"shape":0,"detune":0,"sub":0,"drive":0,"cutoff":12000,"resonance":0,"envAmount":0,"attack":0.001,"decay":0,"sustain":1,"release":0.05,"vibrato":0,"rate":5}}]}"#).unwrap();
         // A second of 440 Hz, played from its root (60).
-        let sine: Vec<f32> = (0..48_000)
-            .map(|n| (std::f64::consts::TAU * 440.0 * f64::from(n) / 48_000.0).sin() as f32)
-            .collect();
-        song.sounds.insert(
-            "sine.wav".into(),
-            std::sync::Arc::new(crate::wav::Sound {
-                rate: 48_000.0,
-                right: sine.clone(),
-                left: sine,
-            }),
-        );
+        let sine: Vec<f32> = (0..48_000).map(|n| (std::f64::consts::TAU * 440.0 * f64::from(n) / 48_000.0).sin() as f32).collect();
+        song.sounds.insert("sine.wav".into(), std::sync::Arc::new(crate::wav::Sound { rate: 48_000.0, right: sine.clone(), left: sine }));
         engine.arm(Some(&song.tracks[0]), &song.sounds);
         let keys = engine.keys();
         let start = Instant::now() + Duration::from_secs(1);

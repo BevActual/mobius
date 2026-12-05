@@ -8,7 +8,7 @@
 // The audio side is driven by the output device on Windows and macOS; elsewhere only the tests use it.
 #![cfg_attr(not(any(windows, target_os = "macos")), allow(dead_code))]
 
-use crate::render::{MAX_BLOCK, Oneshot, Oneshots, Playing, Renderer, SessionState};
+use crate::render::{Oneshot, Oneshots, Playing, Renderer, SessionState, MAX_BLOCK};
 use crate::song::Song;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -45,10 +45,7 @@ pub(crate) enum Command {
     /// Takes, one for each armed audio track: its channels are handed to its queue while the song plays. None ends them.
     Record(Vec<(Pick, rtrb::Producer<f32>)>),
     /// The song's Main level, which notes played apart from it go through as its own do, and its metronome's level.
-    Levels {
-        main: f32,
-        metronome: f32,
-    },
+    Levels { main: f32, metronome: f32 },
     /// The plug-in instrument keys and previews play, at its track's volume and pan (rare: the one before is let go
     /// here).
     Live(Option<Box<crate::plugin::Instrument>>, crate::render::Gains),
@@ -118,8 +115,7 @@ fn internal(pick: Pick) -> bool {
 
 /// The lane a pick records, when it records a track of the song.
 fn lane_picked(pick: Pick) -> Option<usize> {
-    pick.filter(|c| (FROM_TRACK..RESAMPLE).contains(c))
-        .map(|c| (c - FROM_TRACK) as usize)
+    pick.filter(|c| (FROM_TRACK..RESAMPLE).contains(c)).map(|c| (c - FROM_TRACK) as usize)
 }
 
 /// What a track of `song` records: its input's channels, Main with `resample`, or the track it takes audio from.
@@ -132,19 +128,8 @@ pub fn pick_of(song: &crate::song::Song, track: &crate::song::Track) -> Result<P
     }
     match track.audio_from.as_deref() {
         Some(id) => {
-            let name = song.tracks.iter().find(|t| t.id == id).map_or_else(
-                || "The track it records from".to_owned(),
-                |t| {
-                    t.name
-                        .clone()
-                        .unwrap_or_else(|| "The track it records from".to_owned())
-                },
-            );
-            let lane = crate::render::lane_index(song, id)
-                .filter(|_| id != track.id)
-                .ok_or_else(|| {
-                    format!("{name} isn't playing, so there is nothing to record from it.")
-                })?;
+            let name = song.tracks.iter().find(|t| t.id == id).map_or_else(|| "The track it records from".to_owned(), |t| t.name.clone().unwrap_or_else(|| "The track it records from".to_owned()));
+            let lane = crate::render::lane_index(song, id).filter(|_| id != track.id).ok_or_else(|| format!("{name} isn't playing, so there is nothing to record from it."))?;
             Ok(Some(FROM_TRACK + u32::try_from(lane).unwrap_or(0)))
         }
         None => Ok(track.input),
@@ -195,30 +180,16 @@ impl Shared {
             playing: AtomicBool::new(false),
             sounding: AtomicBool::new(false),
             beat: AtomicU64::new(0),
-            peaks: (0..=MAX_METERS)
-                .map(|_| (AtomicU32::new(0), AtomicU32::new(0)))
-                .collect(),
+            peaks: (0..=MAX_METERS).map(|_| (AtomicU32::new(0), AtomicU32::new(0))).collect(),
             tracks: AtomicU32::new(0),
             latency_us: AtomicU64::new(0),
-            session: (0..MAX_METERS)
-                .map(|_| {
-                    (
-                        AtomicI32::new(-1),
-                        AtomicU64::new(0),
-                        AtomicI32::new(NO_LAUNCH),
-                    )
-                })
-                .collect(),
+            session: (0..MAX_METERS).map(|_| (AtomicI32::new(-1), AtomicU64::new(0), AtomicI32::new(NO_LAUNCH))).collect(),
             watch_lane: AtomicI32::new(-1),
             watch_key: AtomicU64::new(0),
             watch_turn: AtomicU32::new(0),
-            parts: (0..MAX_PARTS)
-                .map(|_| AtomicU64::new(f64::NAN.to_bits()))
-                .collect(),
+            parts: (0..MAX_PARTS).map(|_| AtomicU64::new(f64::NAN.to_bits())).collect(),
             meter_lane: AtomicI32::new(-1),
-            taps: (0..MAX_TAPS)
-                .map(|_| (AtomicU64::new(0), AtomicU32::new(0)))
-                .collect(),
+            taps: (0..MAX_TAPS).map(|_| (AtomicU64::new(0), AtomicU32::new(0))).collect(),
             tap_count: AtomicU32::new(0),
             take_beat: AtomicU64::new(f64::NAN.to_bits()),
             take_lost: AtomicBool::new(false),
@@ -298,53 +269,16 @@ impl AudioSide {
                 Command::Played(shot, at) => {
                     let wait = place(at, now, frames, self.rate);
                     let shot = match shot {
-                        Oneshot::Press {
-                            key,
-                            voice,
-                            gains,
-                            layer,
-                            ..
-                        } => Oneshot::Press {
-                            key,
-                            voice,
-                            gains,
-                            wait,
-                            layer,
-                        },
+                        Oneshot::Press { key, voice, gains, layer, .. } => Oneshot::Press { key, voice, gains, wait, layer },
                         Oneshot::Lift { key, .. } => Oneshot::Lift { key, wait },
                         Oneshot::Hit(hit, gains) => Oneshot::Hit(hit.waiting(wait), gains),
-                        Oneshot::Sample {
-                            key,
-                            voice,
-                            gains,
-                            cuts,
-                            ..
-                        } => Oneshot::Sample {
-                            key,
-                            voice,
-                            gains,
-                            wait,
-                            cuts,
-                        },
-                        Oneshot::PluginNote {
-                            key,
-                            velocity,
-                            seconds,
-                            ..
-                        } => Oneshot::PluginNote {
-                            key,
-                            velocity,
-                            wait,
-                            seconds,
-                        },
+                        Oneshot::Sample { key, voice, gains, cuts, .. } => Oneshot::Sample { key, voice, gains, wait, cuts },
+                        Oneshot::PluginNote { key, velocity, seconds, .. } => Oneshot::PluginNote { key, velocity, wait, seconds },
                         other => other,
                     };
                     match shot {
                         // A key of the armed track's own sound goes through its effects; a plug-in's, to the plug-in.
-                        shot @ (Oneshot::Press { .. }
-                        | Oneshot::Hit(..)
-                        | Oneshot::Sample { .. }
-                        | Oneshot::Voice(..)) => self.played.start(shot, self.rate),
+                        shot @ (Oneshot::Press { .. } | Oneshot::Hit(..) | Oneshot::Sample { .. } | Oneshot::Voice(..)) => self.played.start(shot, self.rate),
                         Oneshot::Lift { key, wait } => {
                             self.played.start(Oneshot::Lift { key, wait }, self.rate);
                             self.route(Oneshot::Lift { key, wait });
@@ -390,11 +324,7 @@ impl AudioSide {
             self.played.start(Oneshot::Hush, self.rate);
         }
         let tail = (KEYS_TAIL * self.rate) as usize;
-        let keyed = self.played.busy()
-            || self
-                .keys
-                .as_ref()
-                .is_some_and(|k| k.chain.is_some() && k.quiet < tail);
+        let keyed = self.played.busy() || self.keys.as_ref().is_some_and(|k| k.chain.is_some() && k.quiet < tail);
         let monitoring = monitoring || keyed;
         if self.playing.is_none() && !self.oneshots.busy() && !monitoring {
             // Nothing to hear: what came in is let go, so it is not heard late when monitoring starts.
@@ -429,11 +359,7 @@ impl AudioSide {
             let n = frames.len() / channels;
             let (left, right) = (&mut self.left[..n], &mut self.right[..n]);
             // The beat this block starts on, while the song plays (a take keeps only what is played over).
-            let at = self
-                .playing
-                .as_ref()
-                .filter(|r| !r.past_end())
-                .map(|r| r.beat());
+            let at = self.playing.as_ref().filter(|r| !r.past_end()).map(|r| r.beat());
             let live = self.input.is_some();
             if live {
                 read_input(self.input.as_mut(), self.in_channels, &mut self.ins, n);
@@ -449,21 +375,15 @@ impl AudioSide {
                 if let Some(k) = self.keys.as_mut() {
                     k.left[..n].fill(0.0);
                     k.right[..n].fill(0.0);
-                    self.played
-                        .add_to(&mut k.left[..n], &mut k.right[..n], self.rate);
-                    k.quiet = if self.played.busy() {
-                        0
-                    } else {
-                        k.quiet.saturating_add(n)
-                    };
+                    self.played.add_to(&mut k.left[..n], &mut k.right[..n], self.rate);
+                    k.quiet = if self.played.busy() { 0 } else { k.quiet.saturating_add(n) };
                 }
             }
             match self.playing.as_mut() {
                 Some(renderer) => {
                     // Playing, each armed track hears its input in the song, through all it has there; and keys,
                     // the track they play.
-                    let mut feeds: [crate::render::Feed<'_>; MAX_FEEDS] =
-                        [(0, &[], &[]); MAX_FEEDS];
+                    let mut feeds: [crate::render::Feed<'_>; MAX_FEEDS] = [(0, &[], &[]); MAX_FEEDS];
                     let mut count = 0;
                     if let Some(k) = self.keys.as_ref().filter(|_| keyed) {
                         if let Some(lane) = renderer.lane_of(&k.track) {
@@ -520,9 +440,7 @@ impl AudioSide {
                 if let Some(beat) = at.filter(|_| !self.takes.is_empty()) {
                     if !self.take_started {
                         self.take_started = true;
-                        self.shared
-                            .take_beat
-                            .store(beat.to_bits(), Ordering::Release);
+                        self.shared.take_beat.store(beat.to_bits(), Ordering::Release);
                     }
                     for (pick, take) in self.takes.iter_mut().filter(|(p, _)| !internal(*p)) {
                         let (l, r) = picked(&self.ins, self.in_channels, *pick);
@@ -542,16 +460,12 @@ impl AudioSide {
             if let Some(beat) = at.filter(|_| self.takes.iter().any(|(p, _)| internal(*p))) {
                 if !self.take_started {
                     self.take_started = true;
-                    self.shared
-                        .take_beat
-                        .store(beat.to_bits(), Ordering::Release);
+                    self.shared.take_beat.store(beat.to_bits(), Ordering::Release);
                 }
                 let renderer = self.playing.as_deref();
                 for (pick, take) in self.takes.iter_mut().filter(|(p, _)| internal(*p)) {
                     let (l, r): (&[f32], &[f32]) = match lane_picked(*pick) {
-                        Some(lane) => renderer
-                            .and_then(|r| r.lane_stem(lane, n))
-                            .unwrap_or((&[], &[])),
+                        Some(lane) => renderer.and_then(|r| r.lane_stem(lane, n)).unwrap_or((&[], &[])),
                         None => (&left[..], &right[..]),
                     };
                     for i in 0..n {
@@ -578,9 +492,7 @@ impl AudioSide {
             }
         }
         // Monitoring an input sounds too, so its meters move while stopped.
-        self.shared
-            .sounding
-            .store(self.oneshots.busy() || monitoring, Ordering::Release);
+        self.shared.sounding.store(self.oneshots.busy() || monitoring, Ordering::Release);
         let Some(renderer) = self.playing.as_mut() else {
             // Stopped, with a preview or count-in sounding: no tracks, and the master is what is heard (not what was
             // held for the first track while the song played).
@@ -597,18 +509,11 @@ impl AudioSide {
         };
         let mut count = 0u32;
         for (i, peak) in renderer.peaks().enumerate().take(MAX_METERS + 1) {
-            hold_peak(
-                &mut self.held[i],
-                &self.shared.peaks[i],
-                peak,
-                data.len() as f64 / channels as f64 / self.rate,
-            );
+            hold_peak(&mut self.held[i], &self.shared.peaks[i], peak, data.len() as f64 / channels as f64 / self.rate);
             count += 1;
         }
         let shared = &self.shared;
-        shared
-            .tracks
-            .store(count.saturating_sub(1), Ordering::Relaxed);
+        shared.tracks.store(count.saturating_sub(1), Ordering::Relaxed);
         if let Some((lane, _)) = watch {
             renderer.part_levels(lane, |i, db| {
                 if let Some(slot) = shared.parts.get(i) {
@@ -625,43 +530,23 @@ impl AudioSide {
                     n += 1;
                 }
             });
-            shared
-                .tap_count
-                .store(u32::try_from(n).unwrap_or(0), Ordering::Release);
+            shared.tap_count.store(u32::try_from(n).unwrap_or(0), Ordering::Release);
         }
         for (slot, (_, state)) in shared.session.iter().zip(renderer.session()) {
             let as_i32 = |n: usize| i32::try_from(n).unwrap_or(i32::MAX);
-            slot.0.store(
-                state.playing.map_or(-1, |(s, _)| as_i32(s)),
-                Ordering::Relaxed,
-            );
-            slot.1.store(
-                state.playing.map_or(0.0, |(_, b)| b).to_bits(),
-                Ordering::Relaxed,
-            );
-            slot.2.store(
-                state.queued.map_or(NO_LAUNCH, |q| q.map_or(-1, as_i32)),
-                Ordering::Relaxed,
-            );
+            slot.0.store(state.playing.map_or(-1, |(s, _)| as_i32(s)), Ordering::Relaxed);
+            slot.1.store(state.playing.map_or(0.0, |(_, b)| b).to_bits(), Ordering::Relaxed);
+            slot.2.store(state.queued.map_or(NO_LAUNCH, |q| q.map_or(-1, as_i32)), Ordering::Relaxed);
         }
-        shared
-            .beat
-            .store(renderer.beat().to_bits(), Ordering::Release);
+        shared.beat.store(renderer.beat().to_bits(), Ordering::Release);
         // At the song's end it says it has stopped, while what is ringing rings out.
-        shared
-            .playing
-            .store(!renderer.past_end(), Ordering::Release);
+        shared.playing.store(!renderer.past_end(), Ordering::Release);
     }
 
     /// The effect to listen to: its lane and key. When it has changed, the levels of the last one are cleared.
     /// Puts the peak of a block of `frames` in meter `i`, held (see [`hold_peak`]).
     fn publish(&mut self, i: usize, peak: (f32, f32), frames: usize) {
-        hold_peak(
-            &mut self.held[i],
-            &self.shared.peaks[i],
-            peak,
-            frames as f64 / self.rate,
-        );
+        hold_peak(&mut self.held[i], &self.shared.peaks[i], peak, frames as f64 / self.rate);
     }
 
     fn watching(&mut self) -> Option<(usize, u64)> {
@@ -680,26 +565,7 @@ impl AudioSide {
     /// Starts `shot` apart from the song; a key on a plug-in instrument the song is playing goes to the song's.
     fn route(&mut self, shot: Oneshot) {
         let routed = match (&shot, self.playing.as_mut(), self.oneshots.live()) {
-            (
-                Oneshot::PluginNote {
-                    key,
-                    velocity,
-                    wait,
-                    seconds,
-                },
-                Some(r),
-                Some(live),
-            ) => r
-                .plugin_like(live)
-                .map(|p| {
-                    p.press(
-                        *key,
-                        *velocity,
-                        *wait,
-                        seconds.map(|s| (s * self.rate).max(1.0) as u64),
-                    )
-                })
-                .is_some(),
+            (Oneshot::PluginNote { key, velocity, wait, seconds }, Some(r), Some(live)) => r.plugin_like(live).map(|p| p.press(*key, *velocity, *wait, seconds.map(|s| (s * self.rate).max(1.0) as u64))).is_some(),
             (Oneshot::Lift { key, wait }, Some(r), Some(live)) => {
                 if let Some(p) = r.plugin_like(live) {
                     p.lift(*key, *wait);
@@ -721,12 +587,7 @@ impl AudioSide {
 
 /// The next `n` frames of each of the input's `channels` into `ins` (silence for any it has not given yet). When more
 /// has piled up than a block and a bit, the oldest is let go, so what is heard stays as late as a block and no later.
-fn read_input(
-    input: Option<&mut rtrb::Consumer<f32>>,
-    channels: usize,
-    ins: &mut [Vec<f32>],
-    n: usize,
-) {
+fn read_input(input: Option<&mut rtrb::Consumer<f32>>, channels: usize, ins: &mut [Vec<f32>], n: usize) {
     for channel in ins.iter_mut() {
         channel[..n].fill(0.0);
     }
@@ -770,43 +631,22 @@ enum Note {
     Hit(crate::drum::Hit, crate::render::Gains),
     /// Its instrument's note, or one for each chain of its stack that plays it (none when none does).
     Voices(Vec<(crate::voice::Voice, crate::render::Gains)>),
-    Sample(
-        crate::sampler::SampleVoice,
-        crate::render::Gains,
-        crate::render::Cuts,
-    ),
+    Sample(crate::sampler::SampleVoice, crate::render::Gains, crate::render::Cuts),
     /// A plug-in instrument's note, at the track's volume and pan.
     Plugin(crate::render::Gains, f64),
 }
 
-fn note_of(
-    track: &crate::song::Track,
-    samplers: &crate::sampler::Samplers,
-    pitch: u8,
-    velocity: f64,
-    seconds: f64,
-    bare: bool,
-) -> Note {
+fn note_of(track: &crate::song::Track, samplers: &crate::sampler::Samplers, pitch: u8, velocity: f64, seconds: f64, bare: bool) -> Note {
     // Heard at the track's volume and pan, as its notes are when it plays; `bare`, without them (a key played on the
     // armed track goes through its effects first, then its volume and pan: [`ArmedKeys`]).
-    let gains = if bare {
-        (1.0, 1.0)
-    } else {
-        crate::render::track_gains(track)
-    };
+    let gains = if bare { (1.0, 1.0) } else { crate::render::track_gains(track) };
     // A plug-in instrument plays its own note, never the track's own voices in its place.
     if crate::song::Song::plugin_of(track).is_some() {
         return Note::Plugin(gains, velocity);
     }
     let drums = track.instrument == crate::song::Instrument::Drums && samplers.track.is_none();
     let pad = track.pads.get(&pitch.to_string()).filter(|_| drums);
-    if let Some(voice) = samplers.note(
-        pitch,
-        velocity,
-        seconds,
-        track.kit.unwrap_or_default().tune,
-        pad,
-    ) {
+    if let Some(voice) = samplers.note(pitch, velocity, seconds, track.kit.unwrap_or_default().tune, pad) {
         let cuts = match (samplers.monophonic(pitch), drums) {
             (false, _) => crate::render::Cuts::None,
             (true, true) => crate::render::Cuts::SameKey,
@@ -816,24 +656,11 @@ fn note_of(
     }
     if drums {
         let pad = pad.cloned().unwrap_or_default();
-        Note::Hit(
-            crate::drum::Hit::new(
-                pitch,
-                velocity,
-                track.kit.unwrap_or_default(),
-                &pad,
-                u32::from(pitch).wrapping_mul(2_654_435_761),
-            ),
-            gains,
-        )
+        Note::Hit(crate::drum::Hit::new(pitch, velocity, track.kit.unwrap_or_default(), &pad, u32::from(pitch).wrapping_mul(2_654_435_761)), gains)
     } else if !track.chains().is_empty() {
         // Each chain's own volume and pan, then the track's: a panned chain is a stereo sound, so the track's pan is a
         // balance on it, as the lane mixes it.
-        let (pan, volume) = if bare {
-            ((1.0, 1.0), 1.0)
-        } else {
-            (crate::voice::pan_gains(track.pan), track.volume)
-        };
+        let (pan, volume) = if bare { ((1.0, 1.0), 1.0) } else { (crate::voice::pan_gains(track.pan), track.volume) };
         Note::Voices(
             track
                 .chains()
@@ -841,36 +668,12 @@ fn note_of(
                 .filter(|c| c.plays(pitch, velocity))
                 .map(|c| {
                     let (l, r) = crate::render::chain_gains(c);
-                    (
-                        crate::render::chain_voice(c, pitch, seconds, velocity),
-                        (
-                            (f64::from(l) * pan.0 * volume) as f32,
-                            (f64::from(r) * pan.1 * volume) as f32,
-                        ),
-                    )
+                    (crate::render::chain_voice(c, pitch, seconds, velocity), ((f64::from(l) * pan.0 * volume) as f32, (f64::from(r) * pan.1 * volume) as f32))
                 })
                 .collect(),
         )
     } else {
-        Note::Voices(vec![(
-            crate::voice::Voice::for_note(
-                track.instrument,
-                track.sound.as_ref(),
-                crate::voice::Models {
-                    string: track.string.as_ref(),
-                    mallet: track.mallet.as_ref(),
-                    electric: track.electric.as_ref(),
-                    wavetable: track.wavetable.as_ref(),
-                    user_table: track.user_frames.as_ref(),
-                    fm: track.fm.as_ref(),
-                    patch: track.patch.as_ref(),
-                },
-                pitch,
-                seconds,
-                velocity,
-            ),
-            gains,
-        )])
+        Note::Voices(vec![(crate::voice::Voice::for_note(track.instrument, track.sound.as_ref(), crate::voice::Models { string: track.string.as_ref(), mallet: track.mallet.as_ref(), electric: track.electric.as_ref(), wavetable: track.wavetable.as_ref(), user_table: track.user_frames.as_ref(), fm: track.fm.as_ref(), patch: track.patch.as_ref() }, pitch, seconds, velocity), gains)])
     }
 }
 
@@ -882,20 +685,12 @@ const _: fn() = || {
 
 /// The song's Main and metronome levels, for what sounds apart from the song.
 fn levels(song: &Song) -> Command {
-    Command::Levels {
-        main: song.main.volume.max(0.0) as f32,
-        metronome: song.metronome.volume.clamp(0.0, 1.0) as f32,
-    }
+    Command::Levels { main: song.main.volume.max(0.0) as f32, metronome: song.metronome.volume.clamp(0.0, 1.0) as f32 }
 }
 
 /// Puts a block's `peak` in a meter's `slot`, held at its highest for [`METER_HOLD`] (so a short hit is read whenever
 /// the position is), then following the sound again.
-fn hold_peak(
-    held: &mut (f32, f32, f64),
-    slot: &(AtomicU32, AtomicU32),
-    (l, r): (f32, f32),
-    seconds: f64,
-) {
+fn hold_peak(held: &mut (f32, f32, f64), slot: &(AtomicU32, AtomicU32), (l, r): (f32, f32), seconds: f64) {
     if (l >= held.0 || r >= held.1) && (l > 0.0 || r > 0.0) {
         *held = (l.max(held.0), r.max(held.1), METER_HOLD);
     } else {
@@ -981,13 +776,8 @@ impl Expressing {
         let &(channel, own) = self.keys.get(&pitch)?;
         let c = usize::from(channel & 0x0F);
         let member = channel != 0 && self.mpe();
-        let bend = self.bend[c] * if member { 48.0 } else { 2.0 }
-            + if member { self.bend[0] * 2.0 } else { 0.0 };
-        Some(crate::voice::LiveExpression {
-            bend,
-            slide: self.slide[c].unwrap_or(0.5),
-            pressure: own.or(self.pressure[c]),
-        })
+        let bend = self.bend[c] * if member { 48.0 } else { 2.0 } + if member { self.bend[0] * 2.0 } else { 0.0 };
+        Some(crate::voice::LiveExpression { bend, slide: self.slide[c].unwrap_or(0.5), pressure: own.or(self.pressure[c]) })
     }
 
     pub(crate) fn press(&mut self, channel: u8, pitch: u8) {
@@ -1015,21 +805,14 @@ impl Expressing {
                 c & 0x0F
             }
             Moved::KeyPressure(pitch, v) => {
-                let Some(key) = self.keys.get_mut(&pitch) else {
-                    return Vec::new();
-                };
+                let Some(key) = self.keys.get_mut(&pitch) else { return Vec::new() };
                 key.1 = Some(v.clamp(0.0, 1.0));
                 return vec![pitch];
             }
         };
         // The zone's own wheel bends every note of an MPE keyboard.
         let every = channel == 0 && matches!(moved, Moved::Bend(..)) && self.mpe();
-        let mut moved: Vec<u8> = self
-            .keys
-            .iter()
-            .filter(|(_, (c, _))| every || *c == channel)
-            .map(|(p, _)| *p)
-            .collect();
+        let mut moved: Vec<u8> = self.keys.iter().filter(|(_, (c, _))| every || *c == channel).map(|(p, _)| *p).collect();
         moved.sort_unstable();
         moved
     }
@@ -1067,9 +850,7 @@ impl Keys {
     }
 
     fn send(&self, command: Command) -> Result<(), String> {
-        lock(&self.commands)
-            .push(command)
-            .map_err(|_| "The sound engine is not answering.".to_owned())
+        lock(&self.commands).push(command).map_err(|_| "The sound engine is not answering.".to_owned())
     }
 
     /// What sounds `note` of `key` (held until lifted, or for `seconds`). A plug-in instrument's note plays the live
@@ -1077,35 +858,11 @@ impl Keys {
     fn shots(&self, key: u8, note: Note, seconds: Option<f64>) -> Result<Vec<Oneshot>, String> {
         Ok(match note {
             Note::Hit(hit, gains) => vec![Oneshot::Hit(hit, gains)],
-            Note::Voices(voices) if seconds.is_some() => voices
-                .into_iter()
-                .map(|(voice, gains)| Oneshot::Voice(voice, gains))
-                .collect(),
-            Note::Voices(voices) => voices
-                .into_iter()
-                .enumerate()
-                .map(|(k, (voice, gains))| Oneshot::Press {
-                    key,
-                    voice,
-                    gains,
-                    wait: 0,
-                    layer: k > 0,
-                })
-                .collect(),
+            Note::Voices(voices) if seconds.is_some() => voices.into_iter().map(|(voice, gains)| Oneshot::Voice(voice, gains)).collect(),
+            Note::Voices(voices) => voices.into_iter().enumerate().map(|(k, (voice, gains))| Oneshot::Press { key, voice, gains, wait: 0, layer: k > 0 }).collect(),
             // A preview's own length: no key lifts it.
-            Note::Sample(voice, gains, cuts) => vec![Oneshot::Sample {
-                key: if seconds.is_some() { u8::MAX } else { key },
-                voice,
-                gains,
-                wait: 0,
-                cuts,
-            }],
-            Note::Plugin(_, velocity) => vec![Oneshot::PluginNote {
-                key,
-                velocity,
-                wait: 0,
-                seconds,
-            }],
+            Note::Sample(voice, gains, cuts) => vec![Oneshot::Sample { key: if seconds.is_some() { u8::MAX } else { key }, voice, gains, wait: 0, cuts }],
+            Note::Plugin(_, velocity) => vec![Oneshot::PluginNote { key, velocity, wait: 0, seconds }],
         })
     }
 
@@ -1115,12 +872,7 @@ impl Keys {
             let key = crate::plugin::instrument_key(&t.id);
             let value = crate::song::Song::plugin_of(t)?;
             let slot = crate::plugin::slot(&key)?;
-            Some((
-                key,
-                Arc::as_ptr(&slot) as usize,
-                value.clone(),
-                crate::render::track_gains(t),
-            ))
+            Some((key, Arc::as_ptr(&slot) as usize, value.clone(), crate::render::track_gains(t)))
         });
         let mut live = lock(&self.live);
         match (&found, live.as_mut()) {
@@ -1136,9 +888,7 @@ impl Keys {
             (None, None) => return Ok(()),
             _ => {}
         }
-        let instrument = found.as_ref().and_then(|(key, _, value, _)| {
-            crate::plugin::Instrument::new(key, Some(value)).map(Box::new)
-        });
+        let instrument = found.as_ref().and_then(|(key, _, value, _)| crate::plugin::Instrument::new(key, Some(value)).map(Box::new));
         let gains = found.as_ref().map_or((1.0, 1.0), |f| f.3);
         *live = found.map(|(key, ptr, _, gains)| (key, ptr, gains));
         drop(live);
@@ -1146,17 +896,10 @@ impl Keys {
     }
 
     /// `pitch` pressed `at` on the armed track (nothing when none is armed).
-    pub(crate) fn press(
-        &self,
-        pitch: u8,
-        velocity: f64,
-        at: std::time::Instant,
-    ) -> Result<(), String> {
+    pub(crate) fn press(&self, pitch: u8, velocity: f64, at: std::time::Instant) -> Result<(), String> {
         let notes = {
             let armed = lock(&self.armed);
-            let Some((track, samplers)) = armed.as_ref() else {
-                return Ok(());
-            };
+            let Some((track, samplers)) = armed.as_ref() else { return Ok(()) };
             if crate::song::Song::plugin_of(track).is_some() {
                 self.play_on(Some(track))?;
             }
@@ -1167,11 +910,7 @@ impl Keys {
                 let before = &fx[..k];
                 let fed = {
                     let mut held = lock(&self.held);
-                    let fed = if before.is_empty() {
-                        vec![(pitch, velocity.clamp(0.0, 1.0))]
-                    } else {
-                        crate::midifx::live(before, pitch, velocity.clamp(0.0, 1.0), held.1)
-                    };
+                    let fed = if before.is_empty() { vec![(pitch, velocity.clamp(0.0, 1.0))] } else { crate::midifx::live(before, pitch, velocity.clamp(0.0, 1.0), held.1) };
                     held.1 += 1;
                     fed
                 };
@@ -1204,19 +943,11 @@ impl Keys {
             // Each voice made ready here for what the keyboard moves while it is held, so the audio thread makes nothing.
             keys.into_iter()
                 .map(|(p, v)| {
-                    let note =
-                        match note_of(track, samplers, p, v, crate::voice::HELD_SECONDS, true) {
-                            Note::Voices(voices) => Note::Voices(
-                                voices
-                                    .into_iter()
-                                    .map(|(voice, gains)| (voice.listening(), gains))
-                                    .collect(),
-                            ),
-                            Note::Sample(voice, gains, cuts) => {
-                                Note::Sample(voice.listening(), gains, cuts)
-                            }
-                            other => other,
-                        };
+                    let note = match note_of(track, samplers, p, v, crate::voice::HELD_SECONDS, true) {
+                        Note::Voices(voices) => Note::Voices(voices.into_iter().map(|(voice, gains)| (voice.listening(), gains)).collect()),
+                        Note::Sample(voice, gains, cuts) => Note::Sample(voice.listening(), gains, cuts),
+                        other => other,
+                    };
                     (p, note)
                 })
                 .collect::<Vec<_>>()
@@ -1235,13 +966,7 @@ impl Keys {
 
     /// `pitch` pressed on `channel` of a MIDI keyboard: its note follows what moves on that channel (see [`Expressing`]),
     /// from where it already is.
-    pub(crate) fn press_on(
-        &self,
-        channel: u8,
-        pitch: u8,
-        velocity: f64,
-        at: std::time::Instant,
-    ) -> Result<(), String> {
+    pub(crate) fn press_on(&self, channel: u8, pitch: u8, velocity: f64, at: std::time::Instant) -> Result<(), String> {
         let now = {
             let mut e = lock(&self.expressing);
             e.press(channel, pitch);
@@ -1259,9 +984,7 @@ impl Keys {
         let reached: Vec<(u8, crate::voice::LiveExpression)> = {
             let mut e = lock(&self.expressing);
             let keys = e.apply(moved);
-            keys.into_iter()
-                .filter_map(|p| Some((p, e.of(p)?)))
-                .collect()
+            keys.into_iter().filter_map(|p| Some((p, e.of(p)?))).collect()
         };
         for (pitch, e) in reached {
             self.express_key(pitch, e)?;
@@ -1271,11 +994,7 @@ impl Keys {
 
     /// `pitch`'s note (or the notes the track's MIDI effects made of it) moved to `e`, and whoever records it told.
     fn express_key(&self, pitch: u8, e: crate::voice::LiveExpression) -> Result<(), String> {
-        let keys = lock(&self.held)
-            .0
-            .get(&pitch)
-            .cloned()
-            .unwrap_or_else(|| vec![pitch]);
+        let keys = lock(&self.held).0.get(&pitch).cloned().unwrap_or_else(|| vec![pitch]);
         for key in keys {
             self.send(Command::Express(key, e))?;
         }
@@ -1290,10 +1009,7 @@ impl Keys {
     pub(crate) fn lift(&self, pitch: u8, at: std::time::Instant) -> Result<(), String> {
         lock(&self.expressing).lift(pitch);
         if let Some(fed) = lock(&self.arp_keys).remove(&pitch) {
-            let fx = lock(&self.armed)
-                .as_ref()
-                .map(|(t, _)| crate::midifx::read(&t.midi_fx))
-                .unwrap_or_default();
+            let fx = lock(&self.armed).as_ref().map(|(t, _)| crate::midifx::read(&t.midi_fx)).unwrap_or_default();
             if let Some((_, a)) = crate::midifx::arp_at(&fx) {
                 let now = at.saturating_duration_since(self.epoch).as_secs_f64();
                 let spb = self.seconds_per_beat();
@@ -1304,10 +1020,7 @@ impl Keys {
             }
             return Ok(());
         }
-        let keys = lock(&self.held)
-            .0
-            .remove(&pitch)
-            .unwrap_or_else(|| vec![pitch]);
+        let keys = lock(&self.held).0.remove(&pitch).unwrap_or_else(|| vec![pitch]);
         for key in keys {
             self.send(Command::Played(Oneshot::Lift { key, wait: 0 }, at))?;
         }
@@ -1316,11 +1029,7 @@ impl Keys {
 
     fn seconds_per_beat(&self) -> f64 {
         let tempo = f64::from_bits(self.tempo.load(Ordering::Relaxed));
-        60.0 / if tempo.is_finite() && tempo > 0.0 {
-            tempo.clamp(20.0, 999.0)
-        } else {
-            120.0
-        }
+        60.0 / if tempo.is_finite() && tempo > 0.0 { tempo.clamp(20.0, 999.0) } else { 120.0 }
     }
 
     /// Starts the Arpeggiator's clock, unless it is going: every couple of milliseconds it sounds the steps due, through
@@ -1330,64 +1039,44 @@ impl Keys {
             return;
         }
         let keys = self.clone();
-        let started = std::thread::Builder::new()
-            .name("mobius-arp".into())
-            .spawn(move || {
-                loop {
-                    std::thread::sleep(std::time::Duration::from_millis(2));
-                    let now = keys.epoch.elapsed().as_secs_f64();
-                    let (events, idle) = {
-                        let armed = lock(&keys.armed);
-                        let fx = armed
-                            .as_ref()
-                            .map(|(t, _)| crate::midifx::read(&t.midi_fx))
-                            .unwrap_or_default();
-                        let mut live = lock(&keys.arp);
-                        match crate::midifx::arp_at(&fx) {
-                            Some((_, a)) => {
-                                let events = live.due(a, now, keys.seconds_per_beat());
-                                (events, live.idle())
-                            }
-                            // Disarmed, or its Arpeggiator gone: what it played stops.
-                            None => (
-                                live.stop()
-                                    .into_iter()
-                                    .map(|p| (now, crate::midifx::ArpEvent::Off(p)))
-                                    .collect(),
-                                true,
-                            ),
-                        }
-                    };
-                    for (t, e) in events {
-                        let at = keys.epoch + std::time::Duration::from_secs_f64(t.max(0.0));
-                        let _ = keys.arp_sound(e, at);
+        let started = std::thread::Builder::new().name("mobius-arp".into()).spawn(move || loop {
+            std::thread::sleep(std::time::Duration::from_millis(2));
+            let now = keys.epoch.elapsed().as_secs_f64();
+            let (events, idle) = {
+                let armed = lock(&keys.armed);
+                let fx = armed.as_ref().map(|(t, _)| crate::midifx::read(&t.midi_fx)).unwrap_or_default();
+                let mut live = lock(&keys.arp);
+                match crate::midifx::arp_at(&fx) {
+                    Some((_, a)) => {
+                        let events = live.due(a, now, keys.seconds_per_beat());
+                        (events, live.idle())
                     }
-                    if idle {
-                        keys.arp_running.store(false, Ordering::Release);
-                        // A key pressed just as it stopped starts it again.
-                        if lock(&keys.arp).idle() || keys.arp_running.swap(true, Ordering::AcqRel) {
-                            return;
-                        }
-                    }
+                    // Disarmed, or its Arpeggiator gone: what it played stops.
+                    None => (live.stop().into_iter().map(|p| (now, crate::midifx::ArpEvent::Off(p))).collect(), true),
                 }
-            });
+            };
+            for (t, e) in events {
+                let at = keys.epoch + std::time::Duration::from_secs_f64(t.max(0.0));
+                let _ = keys.arp_sound(e, at);
+            }
+            if idle {
+                keys.arp_running.store(false, Ordering::Release);
+                // A key pressed just as it stopped starts it again.
+                if lock(&keys.arp).idle() || keys.arp_running.swap(true, Ordering::AcqRel) {
+                    return;
+                }
+            }
+        });
         if started.is_err() {
             self.arp_running.store(false, Ordering::Release);
         }
     }
 
     /// One of the Arpeggiator's steps sounded (through the effects after it) or lifted, `at`.
-    fn arp_sound(
-        &self,
-        event: crate::midifx::ArpEvent,
-        at: std::time::Instant,
-    ) -> Result<(), String> {
+    fn arp_sound(&self, event: crate::midifx::ArpEvent, at: std::time::Instant) -> Result<(), String> {
         match event {
             crate::midifx::ArpEvent::Off(p) => {
-                let keys = lock(&self.held)
-                    .0
-                    .remove(&(p | 0x80))
-                    .unwrap_or_else(|| vec![p]);
+                let keys = lock(&self.held).0.remove(&(p | 0x80)).unwrap_or_else(|| vec![p]);
                 for key in keys {
                     self.send(Command::Played(Oneshot::Lift { key, wait: 0 }, at))?;
                 }
@@ -1396,33 +1085,21 @@ impl Keys {
             crate::midifx::ArpEvent::On(p, v) => {
                 let notes = {
                     let armed = lock(&self.armed);
-                    let Some((track, samplers)) = armed.as_ref() else {
-                        return Ok(());
-                    };
+                    let Some((track, samplers)) = armed.as_ref() else { return Ok(()) };
                     if crate::song::Song::plugin_of(track).is_some() {
                         self.play_on(Some(track))?;
                     }
                     let fx = crate::midifx::read(&track.midi_fx);
                     let after = crate::midifx::arp_at(&fx).map_or(&fx[..0], |(k, _)| &fx[k + 1..]);
-                    let out = if after.is_empty() {
-                        vec![(p, v)]
-                    } else {
+                    let out = if after.is_empty() { vec![(p, v)] } else {
                         let mut held = lock(&self.held);
                         let out = crate::midifx::live(after, p, v, held.1);
                         held.1 += 1;
                         // What it sounds, kept apart from the keys (high bit set) so its Off lifts them.
-                        held.0
-                            .insert(p | 0x80, out.iter().map(|(q, _)| *q).collect());
+                        held.0.insert(p | 0x80, out.iter().map(|(q, _)| *q).collect());
                         out
                     };
-                    out.into_iter()
-                        .map(|(q, v)| {
-                            (
-                                q,
-                                note_of(track, samplers, q, v, crate::voice::HELD_SECONDS, true),
-                            )
-                        })
-                        .collect::<Vec<_>>()
+                    out.into_iter().map(|(q, v)| (q, note_of(track, samplers, q, v, crate::voice::HELD_SECONDS, true))).collect::<Vec<_>>()
                 };
                 for (key, note) in notes {
                     for shot in self.shots(key, note, None)? {
@@ -1537,61 +1214,9 @@ impl Engine {
         let (commands, consumer) = rtrb::RingBuffer::new(64);
         let (trash_in, trash) = rtrb::RingBuffer::new(64);
         let shared = Arc::new(Shared::new());
-        let audio = AudioSide {
-            commands: consumer,
-            trash: trash_in,
-            shared: Arc::clone(&shared),
-            playing: None,
-            oneshots: Oneshots::default(),
-            rate: f64::from(sample_rate),
-            watch_turn: 0,
-            left: vec![0.0; MAX_BLOCK],
-            right: vec![0.0; MAX_BLOCK],
-            input: None,
-            in_channels: 0,
-            ins: vec![vec![0.0; MAX_BLOCK]; MAX_INPUTS],
-            monitor: Vec::new(),
-            played: Oneshots::default(),
-            keys: None,
-            takes: Vec::new(),
-            take_started: false,
-            held: vec![(0.0, 0.0, 0.0); MAX_METERS + 1],
-        };
-        let keys = Keys {
-            commands: Arc::new(Mutex::new(commands)),
-            armed: Arc::new(Mutex::new(None)),
-            pressed: Arc::new(Mutex::new(None)),
-            controlled: Arc::new(Mutex::new(None)),
-            noted: Arc::new(Mutex::new(None)),
-            held: Arc::new(Mutex::new((std::collections::HashMap::new(), 0))),
-            arp: Arc::new(Mutex::new(crate::midifx::LiveArp::default())),
-            arp_keys: Arc::new(Mutex::new(std::collections::HashMap::new())),
-            arp_running: Arc::new(std::sync::atomic::AtomicBool::new(false)),
-            epoch: std::time::Instant::now(),
-            tempo: Arc::new(AtomicU64::new(120f64.to_bits())),
-            live: Arc::new(Mutex::new(None)),
-            expressing: Arc::new(Mutex::new(Expressing::default())),
-            expressed: Arc::new(Mutex::new(None)),
-        };
-        let engine = Engine {
-            keys,
-            midi: Mutex::new(None),
-            trash: Mutex::new(trash),
-            shared,
-            tracks: Mutex::new(Vec::new()),
-            session: Mutex::new(Vec::new()),
-            how: Mutex::new(Playing::default()),
-            watching: Mutex::new(None),
-            metering: Mutex::new(None),
-            heard: Mutex::new(None),
-            preview_pads: Mutex::new(String::new()),
-            sample_rate,
-            device,
-            _stream: None,
-            input: Mutex::new(None),
-            takes: Mutex::new(Vec::new()),
-            resampled: Mutex::new(Vec::new()),
-        };
+        let audio = AudioSide { commands: consumer, trash: trash_in, shared: Arc::clone(&shared), playing: None, oneshots: Oneshots::default(), rate: f64::from(sample_rate), watch_turn: 0, left: vec![0.0; MAX_BLOCK], right: vec![0.0; MAX_BLOCK], input: None, in_channels: 0, ins: vec![vec![0.0; MAX_BLOCK]; MAX_INPUTS], monitor: Vec::new(), played: Oneshots::default(), keys: None, takes: Vec::new(), take_started: false, held: vec![(0.0, 0.0, 0.0); MAX_METERS + 1] };
+        let keys = Keys { commands: Arc::new(Mutex::new(commands)), armed: Arc::new(Mutex::new(None)), pressed: Arc::new(Mutex::new(None)), controlled: Arc::new(Mutex::new(None)), noted: Arc::new(Mutex::new(None)), held: Arc::new(Mutex::new((std::collections::HashMap::new(), 0))), arp: Arc::new(Mutex::new(crate::midifx::LiveArp::default())), arp_keys: Arc::new(Mutex::new(std::collections::HashMap::new())), arp_running: Arc::new(std::sync::atomic::AtomicBool::new(false)), epoch: std::time::Instant::now(), tempo: Arc::new(AtomicU64::new(120f64.to_bits())), live: Arc::new(Mutex::new(None)), expressing: Arc::new(Mutex::new(Expressing::default())), expressed: Arc::new(Mutex::new(None)) };
+        let engine = Engine { keys, midi: Mutex::new(None), trash: Mutex::new(trash), shared, tracks: Mutex::new(Vec::new()), session: Mutex::new(Vec::new()), how: Mutex::new(Playing::default()), watching: Mutex::new(None), metering: Mutex::new(None), heard: Mutex::new(None), preview_pads: Mutex::new(String::new()), sample_rate, device, _stream: None, input: Mutex::new(None), takes: Mutex::new(Vec::new()), resampled: Mutex::new(Vec::new()) };
         (engine, audio)
     }
 
@@ -1619,27 +1244,22 @@ impl Engine {
         let (mut engine, mut audio) = Engine::pair(RATE, String::new());
         let (end_tx, end_rx) = std::sync::mpsc::channel::<()>();
         engine.shared.latency_us.store(10_000, Ordering::Relaxed);
-        let spawned = std::thread::Builder::new()
-            .name("mobius-audio-silent".into())
-            .spawn(move || {
-                let mut buffer = vec![0f32; BLOCK * 2];
-                let block =
-                    std::time::Duration::from_micros(BLOCK as u64 * 1_000_000 / u64::from(RATE));
-                let mut next = std::time::Instant::now();
-                loop {
-                    // Blocks as fast as they would be heard; a late wake catches up rather than slowing the song.
-                    while next <= std::time::Instant::now() {
-                        audio.fill(&mut buffer, 2);
-                        next += block;
-                    }
-                    match end_rx
-                        .recv_timeout(next.saturating_duration_since(std::time::Instant::now()))
-                    {
-                        Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
-                        _ => break,
-                    }
+        let spawned = std::thread::Builder::new().name("mobius-audio-silent".into()).spawn(move || {
+            let mut buffer = vec![0f32; BLOCK * 2];
+            let block = std::time::Duration::from_micros(BLOCK as u64 * 1_000_000 / u64::from(RATE));
+            let mut next = std::time::Instant::now();
+            loop {
+                // Blocks as fast as they would be heard; a late wake catches up rather than slowing the song.
+                while next <= std::time::Instant::now() {
+                    audio.fill(&mut buffer, 2);
+                    next += block;
                 }
-            });
+                match end_rx.recv_timeout(next.saturating_duration_since(std::time::Instant::now())) {
+                    Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
+                    _ => break,
+                }
+            }
+        });
         if spawned.is_ok() {
             engine._stream = Some(end_tx);
         }
@@ -1675,9 +1295,7 @@ impl Engine {
     /// # Errors
     /// When the audio thread has not taken the last commands (it has stopped running).
     pub fn play(&self, song: &Song, how: Playing) -> Result<(), String> {
-        self.keys
-            .tempo
-            .store(song.tempo.to_bits(), Ordering::Relaxed);
+        self.keys.tempo.store(song.tempo.to_bits(), Ordering::Relaxed);
         self.empty_trash();
         *lock(&self.how) = how;
         let renderer = Box::new(Renderer::playing(song, self.sample_rate, how));
@@ -1692,19 +1310,9 @@ impl Engine {
     ///
     /// # Errors
     /// As [`Engine::play`].
-    pub fn play_session(
-        &self,
-        song: &Song,
-        click: bool,
-        launches: &[(String, Option<usize>)],
-    ) -> Result<(), String> {
+    pub fn play_session(&self, song: &Song, click: bool, launches: &[(String, Option<usize>)]) -> Result<(), String> {
         self.empty_trash();
-        let how = Playing {
-            from: 0.0,
-            cycle: None,
-            click,
-            session: true,
-        };
+        let how = Playing { from: 0.0, cycle: None, click, session: true };
         *lock(&self.how) = how;
         let mut renderer = Box::new(Renderer::playing(song, self.sample_rate, how));
         let ids: Vec<String> = renderer.session().map(|(id, _)| id.to_owned()).collect();
@@ -1724,10 +1332,7 @@ impl Engine {
     /// # Errors
     /// When the track is not in the song playing, or as [`Engine::play`].
     pub fn launch(&self, track: &str, slot: Option<usize>) -> Result<(), String> {
-        let index = lock(&self.session)
-            .iter()
-            .position(|t| t == track)
-            .ok_or_else(|| format!("No track \"{track}\" is playing in Session."))?;
+        let index = lock(&self.session).iter().position(|t| t == track).ok_or_else(|| format!("No track \"{track}\" is playing in Session."))?;
         self.send(Command::Launch(index, slot))
     }
 
@@ -1737,14 +1342,7 @@ impl Engine {
     ///
     /// # Errors
     /// As [`Engine::play`].
-    pub fn preview(
-        &self,
-        track: &crate::song::Track,
-        sounds: &crate::song::Sounds,
-        pitch: u8,
-        velocity: f64,
-        seconds: f64,
-    ) -> Result<(), String> {
+    pub fn preview(&self, track: &crate::song::Track, sounds: &crate::song::Sounds, pitch: u8, velocity: f64, seconds: f64) -> Result<(), String> {
         if crate::song::Song::plugin_of(track).is_some() {
             self.keys.play_on(Some(track))?;
         }
@@ -1752,29 +1350,13 @@ impl Engine {
         let made = crate::render::key_pads_key(track);
         let mut pads = lock(&self.preview_pads);
         if *pads != made {
-            self.send(Command::Pads(
-                false,
-                crate::render::key_pads(track, self.sample_rate, self.keys.seconds_per_beat()),
-            ))?;
+            self.send(Command::Pads(false, crate::render::key_pads(track, self.sample_rate, self.keys.seconds_per_beat())))?;
             *pads = made;
         }
         drop(pads);
-        let shots = self.keys.shots(
-            pitch,
-            note_of(
-                track,
-                &crate::sampler::Samplers::of(track, sounds),
-                pitch,
-                velocity,
-                seconds,
-                false,
-            ),
-            Some(seconds),
-        )?;
+        let shots = self.keys.shots(pitch, note_of(track, &crate::sampler::Samplers::of(track, sounds), pitch, velocity, seconds, false), Some(seconds))?;
         *lock(&self.heard) = Some(track.id.clone()).filter(|id| id != "preview");
-        shots
-            .into_iter()
-            .try_for_each(|shot| self.send(Command::Oneshot(shot)))
+        shots.into_iter().try_for_each(|shot| self.send(Command::Oneshot(shot)))
     }
 
     /// `pressed` is called each time a key is pressed, from a MIDI keyboard or [`Engine::press`].
@@ -1804,8 +1386,7 @@ impl Engine {
 
     /// A control change as if the keyboard sent it: for the window's own controls and for tests.
     pub fn control(&self, channel: u8, number: u8, value: u8) {
-        self.keys
-            .control(channel & 0x0F, number & 0x7F, value & 0x7F);
+        self.keys.control(channel & 0x0F, number & 0x7F, value & 0x7F);
     }
 
     /// Opens the sound input called `device` (as [`inputs`] names them), or the computer's default, keeping its first
@@ -1827,11 +1408,7 @@ impl Engine {
                 return Err("There is no sound output to monitor through.".to_owned());
             }
             self.shared.input_frames.store(0, Ordering::Relaxed);
-            let (name, queue, channels, end) = device::open_input(
-                self.sample_rate,
-                device.map(str::to_owned),
-                Arc::clone(&self.shared),
-            )?;
+            let (name, queue, channels, end) = device::open_input(self.sample_rate, device.map(str::to_owned), Arc::clone(&self.shared))?;
             self.send(Command::Input(Some((queue, channels))))?;
             *input = Some((name.clone(), device.map(str::to_owned), channels, end));
             Ok(name)
@@ -1857,15 +1434,7 @@ impl Engine {
     /// When the open input does not have channel `pick` (counted from 0), why. Fine with none open.
     fn has_channel(&self, pick: Pick) -> Result<(), String> {
         match (lock(&self.input).as_ref(), pick) {
-            (Some((name, _, channels, _)), Some(c))
-                if !internal(Some(c)) && c as usize >= *channels =>
-            {
-                Err(format!(
-                    "{name} has {channels} input{}; input {} is not one of them.",
-                    if *channels == 1 { "" } else { "s" },
-                    c + 1
-                ))
-            }
+            (Some((name, _, channels, _)), Some(c)) if !internal(Some(c)) && c as usize >= *channels => Err(format!("{name} has {channels} input{}; input {} is not one of them.", if *channels == 1 { "" } else { "s" }, c + 1)),
             _ => Ok(()),
         }
     }
@@ -1906,9 +1475,7 @@ impl Engine {
     /// How many channels the open sound input gives (0 when none is open).
     #[must_use]
     pub fn input_channels(&self) -> usize {
-        lock(&self.input)
-            .as_ref()
-            .map_or(0, |(_, _, channels, _)| *channels)
+        lock(&self.input).as_ref().map_or(0, |(_, _, channels, _)| *channels)
     }
 
     /// Frames the sound input has given since it opened (0 when none is open, or it has not started).
@@ -1941,10 +1508,7 @@ impl Engine {
         for (pick, _) in takes {
             self.has_channel(*pick)?;
         }
-        let (mut recorders, mut queues) = (
-            Vec::with_capacity(takes.len()),
-            Vec::with_capacity(takes.len()),
-        );
+        let (mut recorders, mut queues) = (Vec::with_capacity(takes.len()), Vec::with_capacity(takes.len()));
         for (pick, file) in takes {
             match crate::record::Recorder::start(file, self.sample_rate) {
                 Ok((recorder, queue)) => {
@@ -1963,9 +1527,7 @@ impl Engine {
                 }
             }
         }
-        self.shared
-            .take_beat
-            .store(f64::NAN.to_bits(), Ordering::Release);
+        self.shared.take_beat.store(f64::NAN.to_bits(), Ordering::Release);
         self.shared.take_lost.store(false, Ordering::Relaxed);
         self.send(Command::Record(queues))?;
         *lock(&self.resampled) = takes.iter().map(|(p, _)| internal(*p)).collect();
@@ -1994,30 +1556,19 @@ impl Engine {
         }
         self.send(Command::Record(Vec::new()))?;
         let beat = f64::from_bits(self.shared.take_beat.load(Ordering::Acquire));
-        let latency = (self.shared.latency_us.load(Ordering::Relaxed)
-            + self.shared.input_latency_us.load(Ordering::Relaxed)) as f64
-            / 1e6;
+        let latency = (self.shared.latency_us.load(Ordering::Relaxed) + self.shared.input_latency_us.load(Ordering::Relaxed)) as f64 / 1e6;
         let lost = self.shared.take_lost.load(Ordering::Relaxed);
         let mut ended = Vec::with_capacity(recorders.len());
         let mut failed = None;
         let resampled = std::mem::take(&mut *lock(&self.resampled));
         for (k, recorder) in recorders.into_iter().enumerate() {
-            let offset = if resampled.get(k).copied().unwrap_or(false) {
-                0.0
-            } else {
-                latency
-            };
+            let offset = if resampled.get(k).copied().unwrap_or(false) { 0.0 } else { latency };
             match recorder.finish() {
                 Ok(written) if written.frames == 0 || beat.is_nan() => {
                     let _ = std::fs::remove_file(&written.file);
                     ended.push(None);
                 }
-                Ok(written) => ended.push(Some(Take {
-                    written,
-                    beat,
-                    offset,
-                    lost,
-                })),
+                Ok(written) => ended.push(Some(Take { written, beat, offset, lost })),
                 Err(e) => {
                     failed.get_or_insert(e);
                     ended.push(None);
@@ -2031,36 +1582,22 @@ impl Engine {
     /// and pan), or on none.
     pub fn arm(&self, track: Option<&crate::song::Track>, sounds: &crate::song::Sounds) {
         // Another track: the keys held on the last one, and what its Arpeggiator plays, are let go.
-        let other = lock(&self.keys.armed).as_ref().map(|(t, _)| t.id.clone())
-            != track.map(|t| t.id.clone());
+        let other = lock(&self.keys.armed).as_ref().map(|(t, _)| t.id.clone()) != track.map(|t| t.id.clone());
         if other {
             lock(&self.keys.arp_keys).clear();
             let lifted = lock(&self.keys.arp).stop();
             let now = std::time::Instant::now();
             for key in lifted {
-                let _ = self
-                    .keys
-                    .send(Command::Played(Oneshot::Lift { key, wait: 0 }, now));
+                let _ = self.keys.send(Command::Played(Oneshot::Lift { key, wait: 0 }, now));
             }
         }
-        *lock(&self.keys.armed) =
-            track.map(|t| (t.clone(), crate::sampler::Samplers::of(t, sounds)));
+        *lock(&self.keys.armed) = track.map(|t| (t.clone(), crate::sampler::Samplers::of(t, sounds)));
         // What its keys play goes through its effects, then its volume and pan.
         let keys = track.map(|t| {
             Box::new(ArmedKeys {
                 track: t.id.clone(),
                 gains: crate::render::track_gains(t),
-                chain: if t.frozen.is_some() {
-                    None
-                } else {
-                    crate::fx::Chain::new(
-                        &t.fx,
-                        self.sample_rate,
-                        self.keys.seconds_per_beat(),
-                        true,
-                    )
-                    .map(Box::new)
-                },
+                chain: if t.frozen.is_some() { None } else { crate::fx::Chain::new(&t.fx, self.sample_rate, self.keys.seconds_per_beat(), true).map(Box::new) },
                 left: vec![0.0; MAX_BLOCK],
                 right: vec![0.0; MAX_BLOCK],
                 quiet: usize::MAX,
@@ -2068,12 +1605,7 @@ impl Engine {
         });
         let _ = self.send(Command::Keys(keys));
         // A drum pad's hits go through its own effects first (Live 12 manual, 25.6).
-        let _ = self.send(Command::Pads(
-            true,
-            track
-                .map(|t| crate::render::key_pads(t, self.sample_rate, self.keys.seconds_per_beat()))
-                .unwrap_or_default(),
-        ));
+        let _ = self.send(Command::Pads(true, track.map(|t| crate::render::key_pads(t, self.sample_rate, self.keys.seconds_per_beat())).unwrap_or_default()));
         // Keys play this track's plug-in instrument, if it has one.
         let _ = self.keys.play_on(track);
         *lock(&self.heard) = track.map(|t| t.id.clone());
@@ -2130,10 +1662,7 @@ impl Engine {
     /// As [`Engine::play`].
     pub fn count_in(&self, tempo: f64, beats: Option<usize>) -> Result<(), String> {
         let shot = match beats {
-            Some(beats) if tempo > 0.0 => Oneshot::CountIn {
-                beats,
-                seconds_per_beat: 60.0 / tempo,
-            },
+            Some(beats) if tempo > 0.0 => Oneshot::CountIn { beats, seconds_per_beat: 60.0 / tempo },
             _ => Oneshot::Hush,
         };
         self.send(Command::Oneshot(shot))
@@ -2144,28 +1673,18 @@ impl Engine {
     /// # Errors
     /// As [`Engine::play`].
     pub fn update(&self, song: &Song) -> Result<(), String> {
-        self.keys
-            .tempo
-            .store(song.tempo.to_bits(), Ordering::Relaxed);
+        self.keys.tempo.store(song.tempo.to_bits(), Ordering::Relaxed);
         self.send(levels(song))?;
         let at = self.position();
-        let how = Playing {
-            from: at.beat,
-            ..*lock(&self.how)
-        };
-        if at.playing {
-            self.play(song, how)
-        } else {
-            Ok(())
-        }
+        let how = Playing { from: at.beat, ..*lock(&self.how) };
+        if at.playing { self.play(song, how) } else { Ok(()) }
     }
 
     /// Listens to the parts of one effect, `(track, fx)` by their ids in `song`, for the Workbench's cables: while it
     /// plays, [`Position::levels`] gives each part's level. `None` stops listening. It carries on through `play` and
     /// changes to the song.
     pub fn watch(&self, song: &Song, target: Option<(&str, &str)>) {
-        *lock(&self.watching) =
-            target.map(|(track, fx)| (track.to_owned(), fx.to_owned(), Vec::new()));
+        *lock(&self.watching) = target.map(|(track, fx)| (track.to_owned(), fx.to_owned(), Vec::new()));
         self.aim(Some(song));
     }
 
@@ -2183,11 +1702,7 @@ impl Engine {
         let mut watching = lock(&self.watching);
         let lane = watching.as_mut().and_then(|(track, fx, parts)| {
             if let Some(song) = song {
-                let e = song.tracks.iter().find(|t| t.id == *track).and_then(|t| {
-                    t.fx.iter().find(|e| {
-                        e.get("id").and_then(serde_json::Value::as_str) == Some(fx.as_str())
-                    })
-                });
+                let e = song.tracks.iter().find(|t| t.id == *track).and_then(|t| t.fx.iter().find(|e| e.get("id").and_then(serde_json::Value::as_str) == Some(fx.as_str())));
                 *parts = e.map(crate::fx::part_ids).unwrap_or_default();
             }
             let lane = lock(&self.tracks).iter().position(|t| t == track)?;
@@ -2198,21 +1713,11 @@ impl Engine {
         let meter_lane = metering.as_mut().and_then(|(track, ids)| {
             if let Some(song) = song {
                 let t = song.tracks.iter().find(|t| t.id == *track);
-                *ids = t
-                    .map(|t| {
-                        t.fx.iter()
-                            .filter_map(|e| e.get("id").and_then(serde_json::Value::as_str))
-                            .map(|id| (crate::fx::fx_key(id), id.to_owned()))
-                            .collect()
-                    })
-                    .unwrap_or_default();
+                *ids = t.map(|t| t.fx.iter().filter_map(|e| e.get("id").and_then(serde_json::Value::as_str)).map(|id| (crate::fx::fx_key(id), id.to_owned())).collect()).unwrap_or_default();
             }
             lock(&self.tracks).iter().position(|t| t == track)
         });
-        shared.meter_lane.store(
-            meter_lane.and_then(|l| i32::try_from(l).ok()).unwrap_or(-1),
-            Ordering::Release,
-        );
+        shared.meter_lane.store(meter_lane.and_then(|l| i32::try_from(l).ok()).unwrap_or(-1), Ordering::Release);
         shared.tap_count.store(0, Ordering::Release);
         drop(metering);
         let (lane, key) = lane.map_or((-1, 0), |(l, k)| (i32::try_from(l).unwrap_or(-1), k));
@@ -2239,23 +1744,9 @@ impl Engine {
         let sounding = shared.sounding.load(Ordering::Acquire);
         let beat = f64::from_bits(shared.beat.load(Ordering::Acquire));
         let tracks = lock(&self.tracks);
-        let count = (shared.tracks.load(Ordering::Relaxed) as usize)
-            .min(tracks.len())
-            .min(MAX_METERS);
-        let level = |i: usize| {
-            shared.peaks.get(i).map_or([-120.0; 2], |(l, r)| {
-                [
-                    db(f32::from_bits(l.load(Ordering::Relaxed))),
-                    db(f32::from_bits(r.load(Ordering::Relaxed))),
-                ]
-            })
-        };
-        let mut meters: Vec<(String, [f64; 2])> = tracks
-            .iter()
-            .take(count)
-            .enumerate()
-            .map(|(i, id)| (id.clone(), level(i)))
-            .collect();
+        let count = (shared.tracks.load(Ordering::Relaxed) as usize).min(tracks.len()).min(MAX_METERS);
+        let level = |i: usize| shared.peaks.get(i).map_or([-120.0; 2], |(l, r)| [db(f32::from_bits(l.load(Ordering::Relaxed))), db(f32::from_bits(r.load(Ordering::Relaxed)))]);
+        let mut meters: Vec<(String, [f64; 2])> = tracks.iter().take(count).enumerate().map(|(i, id)| (id.clone(), level(i))).collect();
         if playing || sounding {
             // Stopped, what sounds is one track's notes (a key played, a note put in): its meter moves too, as in Live.
             if !playing {
@@ -2272,9 +1763,7 @@ impl Engine {
                 let slot = slot.load(Ordering::Relaxed);
                 let queued = queued.load(Ordering::Relaxed);
                 let state = SessionState {
-                    playing: usize::try_from(slot)
-                        .ok()
-                        .map(|s| (s, f64::from_bits(start.load(Ordering::Relaxed)))),
+                    playing: usize::try_from(slot).ok().map(|s| (s, f64::from_bits(start.load(Ordering::Relaxed)))),
                     queued: (queued != NO_LAUNCH).then(|| usize::try_from(queued).ok()),
                 };
                 (id.clone(), state)
@@ -2300,30 +1789,14 @@ impl Engine {
                 let count = (shared.tap_count.load(Ordering::Acquire) as usize).min(MAX_TAPS);
                 for (k, p) in shared.taps.iter().take(count) {
                     let key = k.load(Ordering::Relaxed);
-                    let name = if key == TAP_IN {
-                        Some("@in")
-                    } else {
-                        ids.iter()
-                            .find(|(x, _)| *x == key)
-                            .map(|(_, id)| id.as_str())
-                    };
+                    let name = if key == TAP_IN { Some("@in") } else { ids.iter().find(|(x, _)| *x == key).map(|(_, id)| id.as_str()) };
                     if let Some(name) = name {
-                        levels.push((
-                            format!("{track}/@chain/{name}"),
-                            db(f32::from_bits(p.load(Ordering::Relaxed))),
-                        ));
+                        levels.push((format!("{track}/@chain/{name}"), db(f32::from_bits(p.load(Ordering::Relaxed)))));
                     }
                 }
             }
         }
-        Position {
-            playing,
-            sounding,
-            beat,
-            meters,
-            session,
-            levels,
-        }
+        Position { playing, sounding, beat, meters, session, levels }
     }
 
     fn send(&self, command: Command) -> Result<(), String> {
@@ -2365,29 +1838,17 @@ mod device {
                 drop(stream);
             })
             .map_err(|e| format!("The sound engine could not start: {e}"))?;
-        ready_rx
-            .recv()
-            .map_err(|_| "The sound engine could not start.".to_owned())?
+        ready_rx.recv().map_err(|_| "The sound engine could not start.".to_owned())?
     }
 
     /// What [`open_input`] gives: the input's name, the queue its sound comes through, how many channels are in it,
     /// and the end that closes it.
-    type Opened = (
-        String,
-        rtrb::Consumer<f32>,
-        usize,
-        std::sync::mpsc::Sender<()>,
-    );
+    type Opened = (String, rtrb::Consumer<f32>, usize, std::sync::mpsc::Sender<()>);
 
     /// The default input at `rate`, its stream kept on a thread of its own as the output's is, its first
     /// [`super::MAX_INPUTS`] channels put into a queue for the audio thread, interleaved.
-    pub(super) fn open_input(
-        rate: u32,
-        device: Option<String>,
-        shared: std::sync::Arc<super::Shared>,
-    ) -> Result<Opened, String> {
-        let (ready_tx, ready_rx) =
-            std::sync::mpsc::channel::<Result<(String, rtrb::Consumer<f32>, usize), String>>();
+    pub(super) fn open_input(rate: u32, device: Option<String>, shared: std::sync::Arc<super::Shared>) -> Result<Opened, String> {
+        let (ready_tx, ready_rx) = std::sync::mpsc::channel::<Result<(String, rtrb::Consumer<f32>, usize), String>>();
         let (end_tx, end_rx) = std::sync::mpsc::channel::<()>();
         std::thread::Builder::new()
             .name("mobius-audio-in".into())
@@ -2402,32 +1863,17 @@ mod device {
                 }
             })
             .map_err(|e| format!("The sound input could not start: {e}"))?;
-        let (name, queue, channels) = ready_rx
-            .recv()
-            .map_err(|_| "The sound input could not start.".to_owned())??;
+        let (name, queue, channels) = ready_rx.recv().map_err(|_| "The sound input could not start.".to_owned())??;
         Ok((name, queue, channels, end_tx))
     }
 
     /// The sound inputs, by name, and how many channels each has by default.
     pub(super) fn inputs() -> Vec<(String, u16)> {
-        let Ok(devices) = cpal::default_host().input_devices() else {
-            return Vec::new();
-        };
-        devices
-            .filter_map(|d| {
-                Some((
-                    d.name().ok()?,
-                    d.default_input_config().map_or(0, |c| c.channels()),
-                ))
-            })
-            .collect()
+        let Ok(devices) = cpal::default_host().input_devices() else { return Vec::new() };
+        devices.filter_map(|d| Some((d.name().ok()?, d.default_input_config().map_or(0, |c| c.channels())))).collect()
     }
 
-    fn start_input(
-        rate: u32,
-        wanted: Option<&str>,
-        shared: std::sync::Arc<super::Shared>,
-    ) -> Result<(String, rtrb::Consumer<f32>, usize, cpal::Stream), String> {
+    fn start_input(rate: u32, wanted: Option<&str>, shared: std::sync::Arc<super::Shared>) -> Result<(String, rtrb::Consumer<f32>, usize, cpal::Stream), String> {
         let host = cpal::default_host();
         let device = match wanted {
             Some(want) => host
@@ -2435,37 +1881,22 @@ mod device {
                 .map_err(|e| e.to_string())?
                 .find(|d| d.name().is_ok_and(|n| n == want))
                 .ok_or_else(|| format!("{want} is not connected."))?,
-            None => host
-                .default_input_device()
-                .ok_or("This computer has no sound input.")?,
+            None => host.default_input_device().ok_or("This computer has no sound input.")?,
         };
         let name = device.name().unwrap_or_else(|_| "Sound input".to_owned());
         // The engine's rate when the input has it; else the input's own (48 kHz on most computers), resampled.
-        let ranges: Vec<_> = device
-            .supported_input_configs()
-            .map_err(|e| format!("{name} could not be opened: {e}"))?
-            .filter(|c| c.sample_format() == cpal::SampleFormat::F32)
-            .collect();
-        let config: cpal::StreamConfig = match ranges
-            .iter()
-            .find(|c| c.min_sample_rate().0 <= rate && rate <= c.max_sample_rate().0)
-        {
+        let ranges: Vec<_> = device.supported_input_configs().map_err(|e| format!("{name} could not be opened: {e}"))?.filter(|c| c.sample_format() == cpal::SampleFormat::F32).collect();
+        let config: cpal::StreamConfig = match ranges.iter().find(|c| c.min_sample_rate().0 <= rate && rate <= c.max_sample_rate().0) {
             Some(range) => (*range).with_sample_rate(cpal::SampleRate(rate)).into(),
             None => match device.default_input_config() {
                 Ok(c) if c.sample_format() == cpal::SampleFormat::F32 => c.into(),
-                _ => ranges
-                    .first()
-                    .copied()
-                    .map(|r| r.with_max_sample_rate().into())
-                    .ok_or_else(|| format!("{name} does not record in a format Mobius takes."))?,
+                _ => ranges.first().copied().map(|r| r.with_max_sample_rate().into()).ok_or_else(|| format!("{name} does not record in a format Mobius takes."))?,
             },
         };
         let channels = usize::from(config.channels).max(1);
         let kept = channels.min(super::MAX_INPUTS);
         // Its channels resampled in pairs, in step: each pair gives as many frames out as the others.
-        let mut resample: Vec<_> = (0..kept.div_ceil(2))
-            .map(|_| crate::record::Resample::new(f64::from(config.sample_rate.0), f64::from(rate)))
-            .collect();
+        let mut resample: Vec<_> = (0..kept.div_ceil(2)).map(|_| crate::record::Resample::new(f64::from(config.sample_rate.0), f64::from(rate))).collect();
         let failed: std::sync::Arc<std::sync::Mutex<Option<String>>> = std::sync::Arc::default();
         let watch = std::sync::Arc::clone(&shared);
         // A quarter of a second of room: the audio thread takes it every block.
@@ -2478,14 +1909,9 @@ mod device {
                 &config,
                 move |data: &[f32], info: &cpal::InputCallbackInfo| {
                     let t = info.timestamp();
-                    let late = t
-                        .callback
-                        .duration_since(&t.capture)
-                        .map_or(0, |d| u64::try_from(d.as_micros()).unwrap_or(u64::MAX));
+                    let late = t.callback.duration_since(&t.capture).map_or(0, |d| u64::try_from(d.as_micros()).unwrap_or(u64::MAX));
                     shared.input_latency_us.store(late, Ordering::Relaxed);
-                    shared
-                        .input_frames
-                        .fetch_add((data.len() / channels) as u64, Ordering::Relaxed);
+                    shared.input_frames.fetch_add((data.len() / channels) as u64, Ordering::Relaxed);
                     for frame in data.chunks_exact(channels) {
                         if producer.slots() < kept {
                             break;
@@ -2519,18 +1945,13 @@ mod device {
                     let failed = std::sync::Arc::clone(&failed);
                     move |e| {
                         eprintln!("[mobius] sound input: {e}");
-                        *failed
-                            .lock()
-                            .unwrap_or_else(std::sync::PoisonError::into_inner) =
-                            Some(e.to_string());
+                        *failed.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(e.to_string());
                     }
                 },
                 None,
             )
             .map_err(|e| format!("{name} could not be opened: {e}"))?;
-        stream
-            .play()
-            .map_err(|e| format!("{name} could not start: {e}"))?;
+        stream.play().map_err(|e| format!("{name} could not start: {e}"))?;
         // Wait (up to a second) for its first sound, so an input that opens but never starts says so now rather
         // than recording silence.
         let shared = std::sync::Arc::clone(&watch);
@@ -2538,40 +1959,26 @@ mod device {
             if shared.input_frames.load(Ordering::Relaxed) > 0 {
                 return Ok((name, consumer, kept, stream));
             }
-            if let Some(e) = failed
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .take()
-            {
+            if let Some(e) = failed.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take() {
                 return Err(format!("{name} stopped: {e}"));
             }
             std::thread::sleep(std::time::Duration::from_millis(10));
         }
-        Err(format!(
-            "{name} opened but sent no sound. Check that Windows lets desktop apps use the microphone."
-        ))
+        Err(format!("{name} opened but sent no sound. Check that Windows lets desktop apps use the microphone."))
     }
 
     fn start(end: std::sync::mpsc::Sender<()>) -> Result<(Engine, cpal::Stream), String> {
         let host = cpal::default_host();
-        let device = host
-            .default_output_device()
-            .ok_or("This computer has no sound output.")?;
+        let device = host.default_output_device().ok_or("This computer has no sound output.")?;
         let name = device.name().unwrap_or_else(|_| "Sound output".to_owned());
-        let supported = device
-            .default_output_config()
-            .map_err(|e| format!("{name} could not be opened: {e}"))?;
+        let supported = device.default_output_config().map_err(|e| format!("{name} could not be opened: {e}"))?;
         if supported.sample_format() != cpal::SampleFormat::F32 {
-            return Err(format!(
-                "{name} does not take the sound format Mobius makes ({:?}).",
-                supported.sample_format()
-            ));
+            return Err(format!("{name} does not take the sound format Mobius makes ({:?}).", supported.sample_format()));
         }
         let config: cpal::StreamConfig = supported.into();
         let channels = usize::from(config.channels);
         let rate = config.sample_rate.0;
-        let (mut engine, mut audio): (Engine, AudioSide) =
-            Engine::pair(config.sample_rate.0, name.clone());
+        let (mut engine, mut audio): (Engine, AudioSide) = Engine::pair(config.sample_rate.0, name.clone());
         let shared = std::sync::Arc::clone(&engine.shared);
         let stream = device
             .build_output_stream(
@@ -2582,12 +1989,8 @@ mod device {
                     // How far ahead of the speakers this block is: what the device says, and at least the block itself
                     // (some devices give the same time for both).
                     let t = info.timestamp();
-                    let said = t
-                        .playback
-                        .duration_since(&t.callback)
-                        .map_or(0, |d| u64::try_from(d.as_micros()).unwrap_or(u64::MAX));
-                    let block =
-                        (data.len() / channels.max(1)) as u64 * 1_000_000 / u64::from(rate.max(1));
+                    let said = t.playback.duration_since(&t.callback).map_or(0, |d| u64::try_from(d.as_micros()).unwrap_or(u64::MAX));
+                    let block = (data.len() / channels.max(1)) as u64 * 1_000_000 / u64::from(rate.max(1));
                     shared.latency_us.store(said.max(block), Ordering::Relaxed);
                     audio.fill(data, channels);
                 },
@@ -2595,9 +1998,7 @@ mod device {
                 None,
             )
             .map_err(|e| format!("{name} could not be opened: {e}"))?;
-        stream
-            .play()
-            .map_err(|e| format!("{name} could not start: {e}"))?;
+        stream.play().map_err(|e| format!("{name} could not start: {e}"))?;
         // Wait (briefly) for the first block, so the latency asked for straight after opening is the real one.
         for _ in 0..50 {
             if engine.shared.latency_us.load(Ordering::Relaxed) > 0 {
@@ -2628,13 +2029,7 @@ mod tests {
         let at = engine.position();
         assert!(at.playing && (at.beat - 0.04).abs() < 1e-9, "{at:?}");
         assert!(buffer.iter().any(|s| s.abs() > 0.01));
-        assert_eq!(
-            at.meters
-                .iter()
-                .map(|(id, _)| id.as_str())
-                .collect::<Vec<_>>(),
-            ["keys", "master"]
-        );
+        assert_eq!(at.meters.iter().map(|(id, _)| id.as_str()).collect::<Vec<_>>(), ["keys", "master"]);
         assert!(at.meters[0].1[0] > -40.0);
 
         // A change to the song carries on from where it is; Stop goes quiet and gives the renderers back.
@@ -2658,10 +2053,7 @@ mod tests {
         let at = engine.position();
         // 300 ms at 120 bpm is 0.6 of a beat (a slow test machine may lag a little, never run ahead).
         assert!(at.playing && at.beat > 0.3 && at.beat < 0.7, "{at:?}");
-        assert!(
-            at.meters.iter().any(|(id, db)| id == "t" && db[0] > -60.0),
-            "{at:?}"
-        );
+        assert!(at.meters.iter().any(|(id, db)| id == "t" && db[0] > -60.0), "{at:?}");
         engine.stop().unwrap();
     }
 
@@ -2680,22 +2072,11 @@ mod tests {
     fn the_session_view_launches_through_the_audio_side_and_reports_each_track() {
         let (engine, mut audio) = Engine::pair(48_000, "test".into());
         let song = Song::parse(r#"{"version":2,"tempo":120,"bars":2,"tracks":[{"id":"a","instrument":"bass","slots":[{"bars":1,"notes":[{"pitch":45,"start":0,"length":1,"velocity":1}]},{"bars":1,"notes":[]}]},{"id":"b","instrument":"lead","slots":[]}]}"#).unwrap();
-        engine
-            .play_session(&song, false, &[("a".to_owned(), Some(0))])
-            .unwrap();
+        engine.play_session(&song, false, &[("a".to_owned(), Some(0))]).unwrap();
         let mut buffer = vec![0f32; 960 * 2];
         audio.fill(&mut buffer, 2);
         let at = engine.position();
-        assert_eq!(
-            at.session[0],
-            (
-                "a".to_owned(),
-                SessionState {
-                    playing: Some((0, 0.0)),
-                    queued: None
-                }
-            )
-        );
+        assert_eq!(at.session[0], ("a".to_owned(), SessionState { playing: Some((0, 0.0)), queued: None }));
         assert_eq!(at.session[1].1, SessionState::default());
         assert!(buffer.iter().any(|s| s.abs() > 0.01));
         engine.launch("a", Some(1)).unwrap();
@@ -2714,9 +2095,7 @@ mod tests {
                 engine.arm(Some(&song.tracks[0]), &song.sounds);
                 engine.press(pitch, 1.0).unwrap();
             } else {
-                engine
-                    .preview(&song.tracks[0], &song.sounds, pitch, 1.0, 0.35)
-                    .unwrap();
+                engine.preview(&song.tracks[0], &song.sounds, pitch, 1.0, 0.35).unwrap();
             }
             let mut out = vec![0f32; 24_000 * 2];
             for chunk in out.chunks_mut(480 * 2) {
@@ -2726,14 +2105,8 @@ mod tests {
         };
         for armed in [false, true] {
             let (kick, snare) = (heard(36, armed), heard(38, armed));
-            assert!(
-                kick.is_some_and(|k| k < 2_400),
-                "the kick at once ({armed}): {kick:?}"
-            );
-            assert!(
-                snare.is_some_and(|k| k > 5_000),
-                "the snare through its delay ({armed}): {snare:?}"
-            );
+            assert!(kick.is_some_and(|k| k < 2_400), "the kick at once ({armed}): {kick:?}");
+            assert!(snare.is_some_and(|k| k > 5_000), "the snare through its delay ({armed}): {snare:?}");
         }
     }
 
@@ -2742,26 +2115,14 @@ mod tests {
         let (engine, mut audio) = Engine::pair(48_000, "test".into());
         let song = Song::parse(r#"{"version":2,"tempo":120,"bars":1,"tracks":[{"id":"k","instrument":"piano"},{"id":"d","instrument":"drums"}]}"#).unwrap();
         let mut buffer = vec![0f32; 4_800 * 2];
-        engine
-            .preview(&song.tracks[0], &song.sounds, 60, 0.8, 0.35)
-            .unwrap();
+        engine.preview(&song.tracks[0], &song.sounds, 60, 0.8, 0.35).unwrap();
         audio.fill(&mut buffer, 2);
         assert!(buffer.iter().any(|s| s.abs() > 0.01) && !engine.position().playing);
         // While it sounds the position says so: the master's level, which is the previewed track's too.
         let at = engine.position();
         assert!(at.sounding);
-        assert_eq!(
-            at.meters
-                .iter()
-                .map(|(id, _)| id.as_str())
-                .collect::<Vec<_>>(),
-            ["k", "master"]
-        );
-        assert!(
-            at.meters[1].1[0] > -40.0 && at.meters[0].1 == at.meters[1].1,
-            "{:?}",
-            at.meters
-        );
+        assert_eq!(at.meters.iter().map(|(id, _)| id.as_str()).collect::<Vec<_>>(), ["k", "master"]);
+        assert!(at.meters[1].1[0] > -40.0 && at.meters[0].1 == at.meters[1].1, "{:?}", at.meters);
         // It rings out and goes quiet.
         for _ in 0..30 {
             audio.fill(&mut buffer, 2);
@@ -2769,9 +2130,7 @@ mod tests {
         assert!(buffer.iter().all(|s| *s == 0.0));
         let at = engine.position();
         assert!(!at.sounding && at.meters.is_empty(), "{:?}", at.meters);
-        engine
-            .preview(&song.tracks[1], &song.sounds, 36, 1.0, 0.35)
-            .unwrap();
+        engine.preview(&song.tracks[1], &song.sounds, 36, 1.0, 0.35).unwrap();
         audio.fill(&mut buffer, 2);
         assert!(buffer.iter().any(|s| s.abs() > 0.01));
         for _ in 0..30 {
@@ -2786,11 +2145,7 @@ mod tests {
         let left: Vec<f32> = out.iter().step_by(2).copied().collect();
         let onsets: Vec<usize> = (0..4).map(|i| 2_400 + i * 24_000).collect();
         for at in &onsets {
-            assert!(
-                left[at - 10..*at].iter().all(|s| *s == 0.0)
-                    && left[*at..at + 200].iter().any(|s| s.abs() > 0.05),
-                "{at}"
-            );
+            assert!(left[at - 10..*at].iter().all(|s| *s == 0.0) && left[*at..at + 200].iter().any(|s| s.abs() > 0.05), "{at}");
         }
         let peak = |at: usize| left[at..at + 200].iter().fold(0f32, |m, s| m.max(s.abs()));
         assert!(peak(onsets[0]) > peak(onsets[1]) * 1.5);
@@ -2841,10 +2196,7 @@ mod tests {
         engine.arm(Some(&song.tracks[0]), &song.sounds);
         // Pressed 4 ms before a 10 ms block is made: it starts 6 ms into it, whatever block it came in.
         let made = Instant::now() + Duration::from_secs(1);
-        engine
-            .keys
-            .press(69, 1.0, made - Duration::from_millis(4))
-            .unwrap();
+        engine.keys.press(69, 1.0, made - Duration::from_millis(4)).unwrap();
         let mut out = vec![0f32; 48_000 * 2];
         audio.fill_at(&mut out[..960], 2, made);
         let left: Vec<f32> = out[..960].iter().step_by(2).copied().collect();
@@ -2906,9 +2258,7 @@ mod tests {
         audio.fill(&mut block, 2);
 
         // A preview sounds for its length alone.
-        engine
-            .preview(&song.tracks[0], &song.sounds, 67, 1.0, 0.02)
-            .unwrap();
+        engine.preview(&song.tracks[0], &song.sounds, 67, 1.0, 0.02).unwrap();
         audio.fill(&mut block, 2);
         assert!(loud(&block) > 0.3, "a preview on the plug-in");
         for _ in 0..3 {
@@ -2930,12 +2280,7 @@ mod tests {
         for chunk in out.chunks_mut(960) {
             audio.fill(chunk, 2);
         }
-        let peak = |b: &[f32], c: usize| {
-            b.iter()
-                .skip(c)
-                .step_by(2)
-                .fold(0f32, |m, s| m.max(s.abs()))
-        };
+        let peak = |b: &[f32], c: usize| b.iter().skip(c).step_by(2).fold(0f32, |m, s| m.max(s.abs()));
         // Both chains in the key's zone sound, one on each side: the second did not let the first go.
         assert!(peak(&out[9_600..], 0) > 0.1 && peak(&out[9_600..], 1) > 0.1);
         engine.lift(69).unwrap();
@@ -2960,18 +2305,9 @@ mod tests {
         use std::time::{Duration, Instant};
         let now = Instant::now() + Duration::from_secs(1);
         assert_eq!(place(now, now, 480, 48_000.0), 479);
-        assert_eq!(
-            place(now - Duration::from_millis(5), now, 480, 48_000.0),
-            240
-        );
-        assert_eq!(
-            place(now - Duration::from_millis(50), now, 480, 48_000.0),
-            0
-        );
-        assert_eq!(
-            place(now + Duration::from_millis(5), now, 480, 48_000.0),
-            479
-        );
+        assert_eq!(place(now - Duration::from_millis(5), now, 480, 48_000.0), 240);
+        assert_eq!(place(now - Duration::from_millis(50), now, 480, 48_000.0), 0);
+        assert_eq!(place(now + Duration::from_millis(5), now, 480, 48_000.0), 479);
     }
 
     #[test]
@@ -2979,18 +2315,10 @@ mod tests {
         let song = Song::parse(r#"{"version":2,"tempo":120,"bars":1,"tracks":[{"id":"a","instrument":"piano","volume":1},{"id":"b","instrument":"piano","volume":0.1},{"id":"c","instrument":"piano","volume":1,"pan":-1},{"id":"d","instrument":"drums","volume":0.1}]}"#).unwrap();
         let peaks = |track: usize, pitch: u8| {
             let (engine, mut audio) = Engine::pair(48_000, "test".into());
-            engine
-                .preview(&song.tracks[track], &song.sounds, pitch, 0.8, 0.35)
-                .unwrap();
+            engine.preview(&song.tracks[track], &song.sounds, pitch, 0.8, 0.35).unwrap();
             let mut buffer = vec![0f32; 4_800 * 2];
             audio.fill(&mut buffer, 2);
-            let peak = |c: usize| {
-                buffer
-                    .iter()
-                    .skip(c)
-                    .step_by(2)
-                    .fold(0f32, |m, s| m.max(s.abs()))
-            };
+            let peak = |c: usize| buffer.iter().skip(c).step_by(2).fold(0f32, |m, s| m.max(s.abs()));
             (peak(0), peak(1))
         };
         let (full, _) = peaks(0, 60);
@@ -2999,17 +2327,7 @@ mod tests {
         let (left, right) = peaks(2, 60);
         assert!(left > 0.01 && right < 1e-6, "{left} {right}");
         let (drum, _) = peaks(3, 36);
-        let loud = {
-            let mut s = song.clone();
-            s.tracks[3].volume = 1.0;
-            let (engine, mut audio) = Engine::pair(48_000, "test".into());
-            engine
-                .preview(&s.tracks[3], &s.sounds, 36, 0.8, 0.35)
-                .unwrap();
-            let mut b = vec![0f32; 4_800 * 2];
-            audio.fill(&mut b, 2);
-            b.iter().step_by(2).fold(0f32, |m, x| m.max(x.abs()))
-        };
+        let loud = { let mut s = song.clone(); s.tracks[3].volume = 1.0; let (engine, mut audio) = Engine::pair(48_000, "test".into()); engine.preview(&s.tracks[3], &s.sounds, 36, 0.8, 0.35).unwrap(); let mut b = vec![0f32; 4_800 * 2]; audio.fill(&mut b, 2); b.iter().step_by(2).fold(0f32, |m, x| m.max(x.abs())) };
         assert!((drum / loud - 0.1).abs() < 0.01, "{drum} {loud}");
     }
 
@@ -3028,25 +2346,13 @@ mod tests {
         let levels = engine.position().levels;
         let names: Vec<&str> = levels.iter().map(|(n, _)| n.as_str()).collect();
         // Coming in, then after each device that runs (one switched off is passed by), on the shown track only.
-        assert_eq!(
-            names,
-            ["keys/@chain/@in", "keys/@chain/quiet", "keys/@chain/eq1"],
-            "{levels:?}"
-        );
+        assert_eq!(names, ["keys/@chain/@in", "keys/@chain/quiet", "keys/@chain/eq1"], "{levels:?}");
         let level = |name: &str| levels.iter().find(|(n, _)| n == name).unwrap().1;
         assert!(level("keys/@chain/@in") > -30.0, "{levels:?}");
-        assert!(
-            level("keys/@chain/quiet") < level("keys/@chain/@in") - 6.0,
-            "{levels:?}"
-        );
+        assert!(level("keys/@chain/quiet") < level("keys/@chain/@in") - 6.0, "{levels:?}");
         engine.meter_chain(&song, Some("bass"));
         audio.fill(&mut buffer, 2);
-        let names: Vec<String> = engine
-            .position()
-            .levels
-            .into_iter()
-            .map(|(n, _)| n)
-            .collect();
+        let names: Vec<String> = engine.position().levels.into_iter().map(|(n, _)| n).collect();
         assert_eq!(names, ["bass/@chain/@in", "bass/@chain/b1"]);
         engine.meter_chain(&song, None);
         audio.fill(&mut buffer, 2);
@@ -3072,42 +2378,18 @@ mod tests {
         let level = |name: &str| levels.iter().find(|(n, _)| n == name).unwrap().1;
         assert!(level("keys/verb/in") > -30.0, "{levels:?}");
         // The mix is all dry, so it is the input's level.
-        assert!(
-            (level("keys/verb/mix") - level("keys/verb/in")).abs() < 0.5,
-            "{levels:?}"
-        );
+        assert!((level("keys/verb/mix") - level("keys/verb/in")).abs() < 0.5, "{levels:?}");
         // Another effect, then none.
         engine.watch(&song, Some(("keys", "eq1")));
         audio.fill(&mut buffer, 2);
-        let names: Vec<String> = engine
-            .position()
-            .levels
-            .into_iter()
-            .map(|(n, _)| n)
-            .collect();
-        assert_eq!(
-            names,
-            [
-                "keys/eq1/in",
-                "keys/eq1/low",
-                "keys/eq1/mid",
-                "keys/eq1/high"
-            ]
-        );
+        let names: Vec<String> = engine.position().levels.into_iter().map(|(n, _)| n).collect();
+        assert_eq!(names, ["keys/eq1/in", "keys/eq1/low", "keys/eq1/mid", "keys/eq1/high"]);
         engine.watch(&song, None);
         audio.fill(&mut buffer, 2);
         assert!(engine.position().levels.is_empty());
         // It carries on through a new play, and an effect not in the song reports nothing.
         engine.watch(&song, Some(("keys", "verb")));
-        engine
-            .play(
-                &song,
-                Playing {
-                    from: 1.0,
-                    ..Playing::default()
-                },
-            )
-            .unwrap();
+        engine.play(&song, Playing { from: 1.0, ..Playing::default() }).unwrap();
         audio.fill(&mut buffer, 2);
         assert_eq!(engine.position().levels.len(), 3);
         engine.watch(&song, Some(("keys", "nope")));
@@ -3132,11 +2414,7 @@ mod tests {
         let mut buffer = vec![0f32; 480 * 2];
         give(480);
         audio.fill(&mut buffer, 2);
-        assert!(
-            (buffer[0] - 0.25).abs() < 1e-6 && (buffer[1] - 0.25).abs() < 1e-6,
-            "{:?}",
-            &buffer[..2]
-        );
+        assert!((buffer[0] - 0.25).abs() < 1e-6 && (buffer[1] - 0.25).abs() < 1e-6, "{:?}", &buffer[..2]);
         // Not playing, a take gets nothing and is removed.
         let dir = std::env::temp_dir().join(format!("mobius-engine-take-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
@@ -3156,15 +2434,7 @@ mod tests {
         assert!(!dir.join("empty.wav").exists());
         // Played from beat 1, a take gets what comes in from that beat.
         let song = Song::parse(r#"{"version":2,"tempo":120,"bars":2,"tracks":[]}"#).unwrap();
-        engine
-            .play(
-                &song,
-                Playing {
-                    from: 1.0,
-                    ..Playing::default()
-                },
-            )
-            .unwrap();
+        engine.play(&song, Playing { from: 1.0, ..Playing::default() }).unwrap();
         engine.start_take(&dir.join("take.wav")).unwrap();
         for _ in 0..10 {
             give(480);
@@ -3195,29 +2465,18 @@ mod tests {
         engine.send(Command::Input(Some((queue, 4)))).unwrap();
         // Two tracks heard: one on channel 3 alone, one on the first two.
         let armed = Song::parse(r#"{"version":2,"tempo":120,"bars":1,"tracks":[{"id":"a","kind":"audio","input":2,"volume":1,"pan":0},{"id":"b","kind":"audio","volume":1,"pan":0}]}"#).unwrap();
-        engine
-            .monitor(&[&armed.tracks[0], &armed.tracks[1]], 120.0)
-            .unwrap();
+        engine.monitor(&[&armed.tracks[0], &armed.tracks[1]], 120.0).unwrap();
         let mut buffer = vec![0f32; 480 * 2];
         give(480);
         audio.fill(&mut buffer, 2);
-        assert!(
-            (buffer[0] - 0.4).abs() < 1e-6 && (buffer[1] - 0.5).abs() < 1e-6,
-            "{:?}",
-            &buffer[..2]
-        );
+        assert!((buffer[0] - 0.4).abs() < 1e-6 && (buffer[1] - 0.5).abs() < 1e-6, "{:?}", &buffer[..2]);
         let dir = std::env::temp_dir().join(format!("mobius-engine-takes-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let song = Song::parse(r#"{"version":2,"tempo":120,"bars":2,"tracks":[]}"#).unwrap();
         engine.play(&song, Playing::default()).unwrap();
         let (a, b) = (dir.join("a.wav"), dir.join("b.wav"));
-        engine
-            .start_takes(&[(Some(3), a.as_path()), (None, b.as_path())])
-            .unwrap();
-        assert!(
-            engine.start_take(&dir.join("c.wav")).is_err(),
-            "one set of takes at a time"
-        );
+        engine.start_takes(&[(Some(3), a.as_path()), (None, b.as_path())]).unwrap();
+        assert!(engine.start_take(&dir.join("c.wav")).is_err(), "one set of takes at a time");
         for _ in 0..10 {
             give(480);
             audio.fill(&mut buffer, 2);
@@ -3231,26 +2490,11 @@ mod tests {
             ending.join().unwrap().unwrap()
         });
         assert_eq!(takes.len(), 2);
-        assert!(
-            takes.iter().all(|t| t
-                .as_ref()
-                .is_some_and(|t| t.beat == 0.0 && t.written.frames >= 4800)),
-            "{takes:?}"
-        );
+        assert!(takes.iter().all(|t| t.as_ref().is_some_and(|t| t.beat == 0.0 && t.written.frames >= 4800)), "{takes:?}");
         let a = crate::wav::read(&std::fs::read(&a).unwrap()).unwrap();
         let b = crate::wav::read(&std::fs::read(&b).unwrap()).unwrap();
-        assert!(
-            a.left[..4800]
-                .iter()
-                .chain(&a.right[..4800])
-                .all(|s| (s - 0.4).abs() < 1e-6),
-            "{}",
-            a.left[0]
-        );
-        assert!(
-            b.left[..4800].iter().all(|s| (s - 0.1).abs() < 1e-6)
-                && b.right[..4800].iter().all(|s| (s - 0.2).abs() < 1e-6)
-        );
+        assert!(a.left[..4800].iter().chain(&a.right[..4800]).all(|s| (s - 0.4).abs() < 1e-6), "{}", a.left[0]);
+        assert!(b.left[..4800].iter().all(|s| (s - 0.1).abs() < 1e-6) && b.right[..4800].iter().all(|s| (s - 0.2).abs() < 1e-6));
         assert_eq!(engine.end_takes().unwrap(), vec![]);
         std::fs::remove_dir_all(&dir).unwrap();
     }
@@ -3259,24 +2503,14 @@ mod tests {
     fn a_resampling_track_records_what_main_plays_with_no_input_open() {
         let (engine, mut audio) = Engine::pair(48_000, "test".into());
         let mut song = Song::parse(r#"{"version":2,"tempo":120,"bars":2,"main":{"volume":1},"tracks":[{"id":"s","kind":"audio","volume":1,"pan":0,"clips":[{"id":"c","start":0,"length":8,"notes":[],"audio":{"file":"a.wav"}}]},{"id":"r","kind":"audio","resample":true,"volume":1,"pan":0}]}"#).unwrap();
-        song.sounds.insert(
-            "a.wav".into(),
-            Arc::new(crate::wav::Sound {
-                rate: 48_000.0,
-                left: vec![0.5; 48_000],
-                right: vec![0.25; 48_000],
-            }),
-        );
+        song.sounds.insert("a.wav".into(), Arc::new(crate::wav::Sound { rate: 48_000.0, left: vec![0.5; 48_000], right: vec![0.25; 48_000] }));
         assert_eq!(pick_of(&song, &song.tracks[1]), Ok(Some(RESAMPLE)));
         assert_eq!(pick_of(&song, &song.tracks[0]), Ok(None));
-        let dir =
-            std::env::temp_dir().join(format!("mobius-engine-resample-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("mobius-engine-resample-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let file = dir.join("main.wav");
         engine.play(&song, Playing::default()).unwrap();
-        engine
-            .start_takes(&[(Some(RESAMPLE), file.as_path())])
-            .unwrap();
+        engine.start_takes(&[(Some(RESAMPLE), file.as_path())]).unwrap();
         let mut buffer = vec![0f32; 480 * 2];
         let mut heard = Vec::new();
         for _ in 0..10 {
@@ -3305,40 +2539,21 @@ mod tests {
     #[test]
     fn a_track_records_another_tracks_sound_and_not_the_rest_of_the_song() {
         let (engine, mut audio) = Engine::pair(48_000, "test".into());
-        let clip = |file: &str| {
-            format!(r#"[{{"id":"c","start":0,"length":8,"notes":[],"audio":{{"file":"{file}"}}}}]"#)
-        };
+        let clip = |file: &str| format!(r#"[{{"id":"c","start":0,"length":8,"notes":[],"audio":{{"file":"{file}"}}}}]"#);
         let mut song = Song::parse(&format!(r#"{{"version":2,"tempo":120,"bars":2,"main":{{"volume":1}},"tracks":[{{"id":"s","name":"Source","kind":"audio","volume":0.5,"pan":0,"clips":{}}},{{"id":"o","kind":"audio","volume":1,"pan":0,"clips":{}}},{{"id":"r","kind":"audio","audioFrom":"s","volume":1,"pan":0}}]}}"#, clip("a.wav"), clip("b.wav"))).unwrap();
-        song.sounds.insert(
-            "a.wav".into(),
-            Arc::new(crate::wav::Sound {
-                rate: 48_000.0,
-                left: vec![0.6; 48_000],
-                right: vec![0.6; 48_000],
-            }),
-        );
-        song.sounds.insert(
-            "b.wav".into(),
-            Arc::new(crate::wav::Sound {
-                rate: 48_000.0,
-                left: vec![0.2; 48_000],
-                right: vec![0.2; 48_000],
-            }),
-        );
+        song.sounds.insert("a.wav".into(), Arc::new(crate::wav::Sound { rate: 48_000.0, left: vec![0.6; 48_000], right: vec![0.6; 48_000] }));
+        song.sounds.insert("b.wav".into(), Arc::new(crate::wav::Sound { rate: 48_000.0, left: vec![0.2; 48_000], right: vec![0.2; 48_000] }));
         let pick = pick_of(&song, &song.tracks[2]);
         assert_eq!(pick, Ok(Some(FROM_TRACK)));
         // A track that isn't heard has nothing to record.
         let mut quiet = song.clone();
         quiet.tracks[0].muted = true;
         assert!(pick_of(&quiet, &quiet.tracks[2]).is_err_and(|e| e.contains("Source")));
-        let dir =
-            std::env::temp_dir().join(format!("mobius-engine-from-track-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("mobius-engine-from-track-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let file = dir.join("from.wav");
         engine.play(&song, Playing::default()).unwrap();
-        engine
-            .start_takes(&[(pick.unwrap(), file.as_path())])
-            .unwrap();
+        engine.start_takes(&[(pick.unwrap(), file.as_path())]).unwrap();
         let mut buffer = vec![0f32; 480 * 2];
         for _ in 0..10 {
             audio.fill(&mut buffer, 2);
@@ -3356,11 +2571,7 @@ mod tests {
         let sound = crate::wav::read(&std::fs::read(&file).unwrap()).unwrap();
         // Only the source, at its own volume (after a moment for its clip's fade in).
         let late = &sound.left[2_000..4_000];
-        assert!(
-            late.iter().all(|x| (x - 0.3).abs() < 0.02),
-            "{:?}",
-            &late[..4]
-        );
+        assert!(late.iter().all(|x| (x - 0.3).abs() < 0.02), "{:?}", &late[..4]);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
@@ -3381,39 +2592,21 @@ mod tests {
         let mut buffer = vec![0f32; 480 * 2];
         give(480);
         audio.fill(&mut buffer, 2);
-        assert!(
-            buffer.iter().all(|s| (s - 0.2).abs() < 1e-5),
-            "stopped: {:?}",
-            &buffer[..2]
-        );
+        assert!(buffer.iter().all(|s| (s - 0.2).abs() < 1e-5), "stopped: {:?}", &buffer[..2]);
         // Playing, it is heard in its track (one way, not twice), and its meter moves.
         engine.play(&song, Playing::default()).unwrap();
         for _ in 0..4 {
             give(480);
             audio.fill(&mut buffer, 2);
         }
-        assert!(
-            buffer.iter().all(|s| (s - 0.2).abs() < 1e-5),
-            "playing: {:?}",
-            &buffer[..2]
-        );
-        assert!(
-            engine
-                .position()
-                .meters
-                .iter()
-                .any(|(id, db)| id == "v" && db[0] > -20.0),
-            "{:?}",
-            engine.position().meters
-        );
+        assert!(buffer.iter().all(|s| (s - 0.2).abs() < 1e-5), "playing: {:?}", &buffer[..2]);
+        assert!(engine.position().meters.iter().any(|(id, db)| id == "v" && db[0] > -20.0), "{:?}", engine.position().meters);
     }
 
     #[test]
     fn keys_on_the_armed_track_are_heard_through_its_effects_stopped_and_playing() {
         let half = r#"{"kind":"device","id":"half","device":{"parts":[{"id":"in","kind":"input"},{"id":"g","kind":"gain","gain":0.5},{"id":"out","kind":"output"}],"cables":[["in","g"],["g","out"]]}}"#;
-        let song = |fx: &str| {
-            Song::parse(&format!(r#"{{"version":2,"tempo":120,"bars":4,"main":{{"volume":1}},"tracks":[{{"id":"k","instrument":"piano","volume":0.5,"pan":0,"fx":[{fx}]}}]}}"#)).unwrap()
-        };
+        let song = |fx: &str| Song::parse(&format!(r#"{{"version":2,"tempo":120,"bars":4,"main":{{"volume":1}},"tracks":[{{"id":"k","instrument":"piano","volume":0.5,"pan":0,"fx":[{fx}]}}]}}"#)).unwrap();
         // A key held for a tenth of a second, from an engine stopped or playing.
         let heard = |song: &Song, playing: bool| {
             let (engine, mut audio) = Engine::pair(48_000, "test".into());
@@ -3435,34 +2628,17 @@ mod tests {
         let dry = heard(&song(""), false);
         let wet = heard(&song(half), false);
         assert!(peak(&dry) > 0.01, "the key sounds");
-        assert!(
-            (peak(&wet) / peak(&dry) - 0.5).abs() < 0.01,
-            "stopped: {} of {}",
-            peak(&wet),
-            peak(&dry)
-        );
+        assert!((peak(&wet) / peak(&dry) - 0.5).abs() < 0.01, "stopped: {} of {}", peak(&wet), peak(&dry));
         // Playing, it goes through its track (its volume once, its effects) as stopped.
         let playing = heard(&song(half), true);
-        assert!(
-            (peak(&playing) / peak(&wet) - 1.0).abs() < 0.05,
-            "playing: {} against {}",
-            peak(&playing),
-            peak(&wet)
-        );
+        assert!((peak(&playing) / peak(&wet) - 1.0).abs() < 0.05, "playing: {} against {}", peak(&playing), peak(&wet));
     }
 
     #[test]
     fn a_key_on_a_sampler_track_plays_its_sound_until_lifted_and_a_pad_sample_rings_out() {
         let (engine, mut audio) = Engine::pair(48_000, "test".into());
         let mut song = Song::parse(r#"{"version":2,"tempo":120,"bars":1,"tracks":[{"id":"s","kind":"sampler","sampler":{"file":"a.wav","loop":true},"sound":{"shape":0,"detune":0,"sub":0,"drive":0,"cutoff":12000,"resonance":0,"envAmount":0,"attack":0.001,"decay":0,"sustain":1,"release":0.05,"vibrato":0,"rate":5}},{"id":"d","instrument":"drums","pads":{"36":{"tune":0,"decay":1,"level":1,"pan":0,"sample":{"file":"a.wav","mode":"oneshot","end":0.05}}}}]}"#).unwrap();
-        song.sounds.insert(
-            "a.wav".into(),
-            Arc::new(crate::wav::Sound {
-                rate: 48_000.0,
-                left: vec![0.5; 4_800],
-                right: vec![0.5; 4_800],
-            }),
-        );
+        song.sounds.insert("a.wav".into(), Arc::new(crate::wav::Sound { rate: 48_000.0, left: vec![0.5; 4_800], right: vec![0.5; 4_800] }));
         engine.arm(Some(&song.tracks[0]), &song.sounds);
         // Arming a track that is not audio hears no input, and its keys still move its meter while stopped.
         engine.monitor(&[], 120.0).unwrap();
@@ -3473,11 +2649,7 @@ mod tests {
             audio.fill(&mut block, 2);
         }
         assert!(block.iter().all(|s| (s - 0.5).abs() < 0.01), "{}", block[0]);
-        assert!(
-            engine.position().meters.iter().any(|(id, _)| id == "s"),
-            "{:?}",
-            engine.position().meters
-        );
+        assert!(engine.position().meters.iter().any(|(id, _)| id == "s"), "{:?}", engine.position().meters);
         engine.lift(60).unwrap();
         for _ in 0..10 {
             audio.fill(&mut block, 2);
@@ -3492,24 +2664,15 @@ mod tests {
         audio.fill(&mut block, 2);
         let mut out = vec![0f32; 4_800 * 2];
         audio.fill(&mut out, 2);
-        assert!(
-            (out[2_300 * 2] - 0.5).abs() < 0.01 && out[2_400 * 2..].iter().all(|s| *s == 0.0),
-            "{} {:?}",
-            out[2_300 * 2],
-            out.iter().rposition(|s| *s != 0.0)
-        );
+        assert!((out[2_300 * 2] - 0.5).abs() < 0.01 && out[2_400 * 2..].iter().all(|s| *s == 0.0), "{} {:?}", out[2_300 * 2], out.iter().rposition(|s| *s != 0.0));
         // And previewed, as a note put on the roll is.
-        engine
-            .preview(&song.tracks[1], &song.sounds, 36, 1.0, 0.1)
-            .unwrap();
+        engine.preview(&song.tracks[1], &song.sounds, 36, 1.0, 0.1).unwrap();
         audio.fill(&mut out, 2);
         assert!((out[1_000 * 2] - 0.5).abs() < 0.01);
         // Through the song's Main level, as its notes are when it plays.
         song.main.volume = 0.5;
         engine.update(&song).unwrap();
-        engine
-            .preview(&song.tracks[1], &song.sounds, 36, 1.0, 0.1)
-            .unwrap();
+        engine.preview(&song.tracks[1], &song.sounds, 36, 1.0, 0.1).unwrap();
         audio.fill(&mut out, 2);
         assert!((out[1_000 * 2] - 0.25).abs() < 0.01, "{}", out[1_000 * 2]);
     }
@@ -3535,28 +2698,14 @@ mod tests {
     fn a_meter_holds_a_short_hit_between_reports_and_falls_back() {
         let (engine, mut audio) = Engine::pair(48_000, "test".into());
         let mut song = Song::parse(r#"{"version":2,"tempo":120,"bars":1,"tracks":[{"id":"s","kind":"sampler","sampler":{"file":"a.wav","mode":"oneshot"}}]}"#).unwrap();
-        song.sounds.insert(
-            "a.wav".into(),
-            Arc::new(crate::wav::Sound {
-                rate: 48_000.0,
-                left: vec![0.5; 480],
-                right: vec![0.5; 480],
-            }),
-        );
-        engine
-            .preview(&song.tracks[0], &song.sounds, 60, 1.0, 0.01)
-            .unwrap();
+        song.sounds.insert("a.wav".into(), Arc::new(crate::wav::Sound { rate: 48_000.0, left: vec![0.5; 480], right: vec![0.5; 480] }));
+        engine.preview(&song.tracks[0], &song.sounds, 60, 1.0, 0.01).unwrap();
         // A 10 ms hit, then 30 ms of nothing in 10 ms blocks before the position is read.
         let mut block = vec![0f32; 480 * 2];
         for _ in 0..4 {
             audio.fill(&mut block, 2);
         }
-        let main = |p: &Position| {
-            p.meters
-                .iter()
-                .find(|(id, _)| id == "master")
-                .map(|(_, m)| m[0])
-        };
+        let main = |p: &Position| p.meters.iter().find(|(id, _)| id == "master").map(|(_, m)| m[0]);
         let read = main(&engine.position()).unwrap();
         // 0.5 is about -6 dB: still within a dB of it, though it ended 30 ms ago.
         assert!((read + 6.02).abs() < 1.0, "{read}");

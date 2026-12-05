@@ -146,103 +146,42 @@ pub struct Clang {
 
 impl Default for Kick {
     fn default() -> Kick {
-        Kick {
-            pitch: 50.0,
-            env: 0.5,
-            drive: 0.1,
-            ot: 0.0,
-            attack: 0.1,
-            click: true,
-            decay: 0.6,
-            volume: 0.8,
-        }
+        Kick { pitch: 50.0, env: 0.5, drive: 0.1, ot: 0.0, attack: 0.1, click: true, decay: 0.6, volume: 0.8 }
     }
 }
 impl Default for Snare {
     fn default() -> Snare {
-        Snare {
-            tune: 0.0,
-            color: 0.5,
-            tone: 0.6,
-            filter: NoiseFilter::High,
-            decay: 0.3,
-            volume: 0.8,
-        }
+        Snare { tune: 0.0, color: 0.5, tone: 0.6, filter: NoiseFilter::High, decay: 0.3, volume: 0.8 }
     }
 }
 impl Default for Clap {
     fn default() -> Clap {
-        Clap {
-            tune: 0.0,
-            sloppy: 0.4,
-            tail: 0.5,
-            spread: 0.3,
-            tone: 0.5,
-            decay: 0.3,
-            volume: 0.8,
-        }
+        Clap { tune: 0.0, sloppy: 0.4, tail: 0.5, spread: 0.3, tone: 0.5, decay: 0.3, volume: 0.8 }
     }
 }
 impl Default for Hat {
     fn default() -> Hat {
-        Hat {
-            pitch: 0.0,
-            tone: 0.5,
-            attack: 0.0,
-            pink: false,
-            decay: 0.12,
-            volume: 0.8,
-        }
+        Hat { pitch: 0.0, tone: 0.5, attack: 0.0, pink: false, decay: 0.12, volume: 0.8 }
     }
 }
 impl Default for Tom {
     fn default() -> Tom {
-        Tom {
-            pitch: 110.0,
-            color: 0.5,
-            tone: 0.4,
-            bend: 0.4,
-            decay: 0.5,
-            volume: 0.8,
-        }
+        Tom { pitch: 110.0, color: 0.5, tone: 0.4, bend: 0.4, decay: 0.5, volume: 0.8 }
     }
 }
 impl Default for Cymbal {
     fn default() -> Cymbal {
-        Cymbal {
-            pitch: 0.0,
-            tone: 0.5,
-            decay: 1.5,
-            volume: 0.8,
-        }
+        Cymbal { pitch: 0.0, tone: 0.5, decay: 1.5, volume: 0.8 }
     }
 }
 impl Default for Fm {
     fn default() -> Fm {
-        Fm {
-            pitch: 200.0,
-            tone: 0.7,
-            feedback: 0.2,
-            amount: 0.5,
-            blend: 0.3,
-            decay: 0.4,
-            volume: 0.8,
-        }
+        Fm { pitch: 200.0, tone: 0.7, feedback: 0.2, amount: 0.5, blend: 0.3, decay: 0.4, volume: 0.8 }
     }
 }
 impl Default for Clang {
     fn default() -> Clang {
-        Clang {
-            pitch: 560.0,
-            tone_a: 0.8,
-            tone_b: 0.6,
-            filter: 0.5,
-            noise: 0.1,
-            clave: false,
-            repeat: 0.0,
-            decay: 0.25,
-            volume: 0.8,
-        }
+        Clang { pitch: 560.0, tone_a: 0.8, tone_b: 0.6, filter: 0.5, noise: 0.1, clave: false, repeat: 0.0, decay: 0.25, volume: 0.8 }
     }
 }
 
@@ -260,96 +199,35 @@ impl DrumSynth {
         match self {
             DrumSynth::Kick(k) => {
                 let d = Kick::default();
-                DrumSynth::Kick(Kick {
-                    pitch: fit(k.pitch, 30.0, 150.0, d.pitch),
-                    env: u(k.env, d.env),
-                    drive: u(k.drive, d.drive),
-                    ot: u(k.ot, 0.0),
-                    attack: u(k.attack, d.attack),
-                    click: k.click,
-                    decay: fit(k.decay, 0.05, 3.0, d.decay),
-                    volume: u(k.volume, d.volume),
-                })
+                DrumSynth::Kick(Kick { pitch: fit(k.pitch, 30.0, 150.0, d.pitch), env: u(k.env, d.env), drive: u(k.drive, d.drive), ot: u(k.ot, 0.0), attack: u(k.attack, d.attack), click: k.click, decay: fit(k.decay, 0.05, 3.0, d.decay), volume: u(k.volume, d.volume) })
             }
             DrumSynth::Snare(s) => {
                 let d = Snare::default();
-                DrumSynth::Snare(Snare {
-                    tune: st(s.tune),
-                    color: u(s.color, d.color),
-                    tone: u(s.tone, d.tone),
-                    filter: s.filter,
-                    decay: fit(s.decay, 0.05, 2.0, d.decay),
-                    volume: u(s.volume, d.volume),
-                })
+                DrumSynth::Snare(Snare { tune: st(s.tune), color: u(s.color, d.color), tone: u(s.tone, d.tone), filter: s.filter, decay: fit(s.decay, 0.05, 2.0, d.decay), volume: u(s.volume, d.volume) })
             }
             DrumSynth::Clap(c) => {
                 let d = Clap::default();
-                DrumSynth::Clap(Clap {
-                    tune: st(c.tune),
-                    sloppy: u(c.sloppy, d.sloppy),
-                    tail: u(c.tail, d.tail),
-                    spread: u(c.spread, d.spread),
-                    tone: u(c.tone, d.tone),
-                    decay: fit(c.decay, 0.05, 2.0, d.decay),
-                    volume: u(c.volume, d.volume),
-                })
+                DrumSynth::Clap(Clap { tune: st(c.tune), sloppy: u(c.sloppy, d.sloppy), tail: u(c.tail, d.tail), spread: u(c.spread, d.spread), tone: u(c.tone, d.tone), decay: fit(c.decay, 0.05, 2.0, d.decay), volume: u(c.volume, d.volume) })
             }
             DrumSynth::Hat(h) => {
                 let d = Hat::default();
-                DrumSynth::Hat(Hat {
-                    pitch: st(h.pitch),
-                    tone: u(h.tone, d.tone),
-                    attack: u(h.attack, 0.0),
-                    pink: h.pink,
-                    decay: fit(h.decay, 0.02, 2.0, d.decay),
-                    volume: u(h.volume, d.volume),
-                })
+                DrumSynth::Hat(Hat { pitch: st(h.pitch), tone: u(h.tone, d.tone), attack: u(h.attack, 0.0), pink: h.pink, decay: fit(h.decay, 0.02, 2.0, d.decay), volume: u(h.volume, d.volume) })
             }
             DrumSynth::Tom(t) => {
                 let d = Tom::default();
-                DrumSynth::Tom(Tom {
-                    pitch: fit(t.pitch, 50.0, 400.0, d.pitch),
-                    color: u(t.color, d.color),
-                    tone: u(t.tone, d.tone),
-                    bend: u(t.bend, d.bend),
-                    decay: fit(t.decay, 0.05, 3.0, d.decay),
-                    volume: u(t.volume, d.volume),
-                })
+                DrumSynth::Tom(Tom { pitch: fit(t.pitch, 50.0, 400.0, d.pitch), color: u(t.color, d.color), tone: u(t.tone, d.tone), bend: u(t.bend, d.bend), decay: fit(t.decay, 0.05, 3.0, d.decay), volume: u(t.volume, d.volume) })
             }
             DrumSynth::Cymbal(c) => {
                 let d = Cymbal::default();
-                DrumSynth::Cymbal(Cymbal {
-                    pitch: st(c.pitch),
-                    tone: u(c.tone, d.tone),
-                    decay: fit(c.decay, 0.1, 6.0, d.decay),
-                    volume: u(c.volume, d.volume),
-                })
+                DrumSynth::Cymbal(Cymbal { pitch: st(c.pitch), tone: u(c.tone, d.tone), decay: fit(c.decay, 0.1, 6.0, d.decay), volume: u(c.volume, d.volume) })
             }
             DrumSynth::Fm(f) => {
                 let d = Fm::default();
-                DrumSynth::Fm(Fm {
-                    pitch: fit(f.pitch, 30.0, 2000.0, d.pitch),
-                    tone: u(f.tone, d.tone),
-                    feedback: u(f.feedback, d.feedback),
-                    amount: u(f.amount, d.amount),
-                    blend: u(f.blend, d.blend),
-                    decay: fit(f.decay, 0.02, 3.0, d.decay),
-                    volume: u(f.volume, d.volume),
-                })
+                DrumSynth::Fm(Fm { pitch: fit(f.pitch, 30.0, 2000.0, d.pitch), tone: u(f.tone, d.tone), feedback: u(f.feedback, d.feedback), amount: u(f.amount, d.amount), blend: u(f.blend, d.blend), decay: fit(f.decay, 0.02, 3.0, d.decay), volume: u(f.volume, d.volume) })
             }
             DrumSynth::Clang(c) => {
                 let d = Clang::default();
-                DrumSynth::Clang(Clang {
-                    pitch: fit(c.pitch, 200.0, 2000.0, d.pitch),
-                    tone_a: u(c.tone_a, d.tone_a),
-                    tone_b: u(c.tone_b, d.tone_b),
-                    filter: u(c.filter, d.filter),
-                    noise: u(c.noise, d.noise),
-                    clave: c.clave,
-                    repeat: u(c.repeat, 0.0),
-                    decay: fit(c.decay, 0.02, 2.0, d.decay),
-                    volume: u(c.volume, d.volume),
-                })
+                DrumSynth::Clang(Clang { pitch: fit(c.pitch, 200.0, 2000.0, d.pitch), tone_a: u(c.tone_a, d.tone_a), tone_b: u(c.tone_b, d.tone_b), filter: u(c.filter, d.filter), noise: u(c.noise, d.noise), clave: c.clave, repeat: u(c.repeat, 0.0), decay: fit(c.decay, 0.02, 2.0, d.decay), volume: u(c.volume, d.volume) })
             }
         }
     }
@@ -409,16 +287,7 @@ impl Biquad {
             Pass::High => ((1.0 + cos) / 2.0, -(1.0 + cos), (1.0 + cos) / 2.0),
             Pass::Band => (alpha, 0.0, -alpha),
         };
-        Biquad {
-            c: [
-                b0 / a0,
-                b1 / a0,
-                b2 / a0,
-                -2.0 * cos / a0,
-                (1.0 - alpha) / a0,
-            ],
-            ..Biquad::default()
-        }
+        Biquad { c: [b0 / a0, b1 / a0, b2 / a0, -2.0 * cos / a0, (1.0 - alpha) / a0], ..Biquad::default() }
     }
 
     fn run(&mut self, x: f64) -> f64 {
@@ -468,20 +337,7 @@ impl Voice {
             _ => decay,
         } + 0.01;
         let level = velocity.clamp(0.0, 1.0) * synth.volume();
-        Voice {
-            synth,
-            tune,
-            decay,
-            level,
-            time: 0.0,
-            rate: 0.0,
-            seed: seed | 1,
-            pink: [0.0; 3],
-            phases: [0.0; 6],
-            feedback: 0.0,
-            filters: [Biquad::default(); 3],
-            end,
-        }
+        Voice { synth, tune, decay, level, time: 0.0, rate: 0.0, seed: seed | 1, pink: [0.0; 3], phases: [0.0; 6], feedback: 0.0, filters: [Biquad::default(); 3], end }
     }
 
     /// Sets the filters for `rate` the first time it plays.
@@ -492,73 +348,29 @@ impl Voice {
         self.rate = rate;
         let t = self.tune;
         self.filters = match &self.synth {
-            DrumSynth::Kick(_) => [
-                Biquad::new(Pass::High, 1500.0, 0.7, rate),
-                Biquad::default(),
-                Biquad::default(),
-            ],
+            DrumSynth::Kick(_) => [Biquad::new(Pass::High, 1500.0, 0.7, rate), Biquad::default(), Biquad::default()],
             DrumSynth::Snare(s) => {
                 let f = match s.filter {
-                    NoiseFilter::Low => {
-                        Biquad::new(Pass::Low, 5000.0 * t * 2f64.powf(s.tune / 12.0), 0.7, rate)
-                    }
-                    NoiseFilter::High => {
-                        Biquad::new(Pass::High, 2000.0 * t * 2f64.powf(s.tune / 12.0), 0.7, rate)
-                    }
-                    NoiseFilter::Band => {
-                        Biquad::new(Pass::Band, 3500.0 * t * 2f64.powf(s.tune / 12.0), 0.8, rate)
-                    }
+                    NoiseFilter::Low => Biquad::new(Pass::Low, 5000.0 * t * 2f64.powf(s.tune / 12.0), 0.7, rate),
+                    NoiseFilter::High => Biquad::new(Pass::High, 2000.0 * t * 2f64.powf(s.tune / 12.0), 0.7, rate),
+                    NoiseFilter::Band => Biquad::new(Pass::Band, 3500.0 * t * 2f64.powf(s.tune / 12.0), 0.8, rate),
                 };
                 [f, Biquad::default(), Biquad::default()]
             }
-            DrumSynth::Clap(c) => [
-                Biquad::new(
-                    Pass::Band,
-                    900.0 * 2f64.powf(c.tone * 2.0 + c.tune / 12.0) * t,
-                    1.5,
-                    rate,
-                ),
-                Biquad::new(
-                    Pass::Band,
-                    900.0 * 2f64.powf(c.tone * 2.0 + c.tune / 12.0) * t,
-                    1.5,
-                    rate,
-                ),
-                Biquad::default(),
-            ],
+            DrumSynth::Clap(c) => [Biquad::new(Pass::Band, 900.0 * 2f64.powf(c.tone * 2.0 + c.tune / 12.0) * t, 1.5, rate), Biquad::new(Pass::Band, 900.0 * 2f64.powf(c.tone * 2.0 + c.tune / 12.0) * t, 1.5, rate), Biquad::default()],
             DrumSynth::Hat(h) => {
                 let hp = 3000.0 * 2f64.powf(h.tone * 2.1);
-                [
-                    Biquad::new(Pass::High, hp, 0.7, rate),
-                    Biquad::new(Pass::High, 7000.0, 2.0, rate),
-                    Biquad::new(Pass::High, 7000.0, 2.0, rate),
-                ]
+                [Biquad::new(Pass::High, hp, 0.7, rate), Biquad::new(Pass::High, 7000.0, 2.0, rate), Biquad::new(Pass::High, 7000.0, 2.0, rate)]
             }
             DrumSynth::Tom(m) => {
                 let f = m.pitch * t;
-                [
-                    Biquad::new(Pass::Band, f * 1.59, 8.0, rate),
-                    Biquad::new(Pass::Band, f * 2.14, 8.0, rate),
-                    Biquad::new(Pass::Low, 800.0 * 2f64.powf(m.color * 4.0), 0.7, rate),
-                ]
+                [Biquad::new(Pass::Band, f * 1.59, 8.0, rate), Biquad::new(Pass::Band, f * 2.14, 8.0, rate), Biquad::new(Pass::Low, 800.0 * 2f64.powf(m.color * 4.0), 0.7, rate)]
             }
-            DrumSynth::Cymbal(c) => [
-                Biquad::new(Pass::High, 4000.0 * 2f64.powf(c.tone * 1.5), 0.7, rate),
-                Biquad::new(Pass::Band, 9000.0, 0.5, rate),
-                Biquad::default(),
-            ],
-            DrumSynth::Fm(f) => [
-                Biquad::new(Pass::Low, 200.0 * 2f64.powf(f.tone * 6.5), 0.7, rate),
-                Biquad::default(),
-                Biquad::default(),
-            ],
+            DrumSynth::Cymbal(c) => [Biquad::new(Pass::High, 4000.0 * 2f64.powf(c.tone * 1.5), 0.7, rate), Biquad::new(Pass::Band, 9000.0, 0.5, rate), Biquad::default()],
+            DrumSynth::Fm(f) => [Biquad::new(Pass::Low, 200.0 * 2f64.powf(f.tone * 6.5), 0.7, rate), Biquad::default(), Biquad::default()],
             DrumSynth::Clang(c) => {
                 let f = 400.0 * 2f64.powf(c.filter * 4.5);
-                [
-                    Biquad::new(Pass::Band, f, 1.2, rate),
-                    Biquad::new(Pass::High, f * 0.5, 0.7, rate),
-                    Biquad::default(),
-                ]
+                [Biquad::new(Pass::Band, f, 1.2, rate), Biquad::new(Pass::High, f * 0.5, 0.7, rate), Biquad::default()]
             }
         };
     }
@@ -612,17 +424,12 @@ impl Voice {
             DrumSynth::Kick(k) => {
                 let f = k.pitch * tune * (1.0 + k.env * 7.0 * (-t / 0.025).exp());
                 let ph = self.phases[0];
-                let mut y = (TAU * ph).sin()
-                    + k.ot * (0.5 * (2.0 * TAU * ph).sin() + 0.3 * (3.0 * TAU * ph).sin());
+                let mut y = (TAU * ph).sin() + k.ot * (0.5 * (2.0 * TAU * ph).sin() + 0.3 * (3.0 * TAU * ph).sin());
                 self.phases[0] = (ph + f * dt).fract();
                 let drive = 1.0 + k.drive * 10.0;
                 y = (y * drive).tanh() / drive.tanh();
                 let attack = k.attack * 0.01;
-                let rise = if attack > 0.0 {
-                    (t / attack).min(1.0)
-                } else {
-                    1.0
-                };
+                let rise = if attack > 0.0 { (t / attack).min(1.0) } else { 1.0 };
                 y *= rise * Self::fall(t, decay);
                 if k.click {
                     let n = self.white();
@@ -632,14 +439,12 @@ impl Voice {
             }
             DrumSynth::Snare(s) => {
                 let f = 180.0 * tune * 2f64.powf(s.tune / 12.0) * (1.0 + 0.5 * (-t / 0.01).exp());
-                let body = (TAU * self.phases[0]).sin() * (1.0 - s.color * 0.5)
-                    + (TAU * self.phases[1]).sin() * s.color * 0.6;
+                let body = (TAU * self.phases[0]).sin() * (1.0 - s.color * 0.5) + (TAU * self.phases[1]).sin() * s.color * 0.6;
                 self.phases[0] = (self.phases[0] + f * dt).fract();
                 self.phases[1] = (self.phases[1] + f * 1.47 * dt).fract();
                 let n = self.white();
                 let noise = self.filters[0].run(n);
-                let y = body * Self::fall(t, decay * 0.6) * (1.0 - 0.5 * s.tone)
-                    + noise * s.tone * 1.2 * Self::fall(t, decay);
+                let y = body * Self::fall(t, decay * 0.6) * (1.0 - 0.5 * s.tone) + noise * s.tone * 1.2 * Self::fall(t, decay);
                 (y, y)
             }
             DrumSynth::Clap(c) => {
@@ -666,21 +471,13 @@ impl Voice {
                 (l, r)
             }
             DrumSynth::Hat(h) => {
-                let n = if h.pink {
-                    self.pink() * 2.0
-                } else {
-                    self.white()
-                };
+                let n = if h.pink { self.pink() * 2.0 } else { self.white() };
                 let m = self.metal(tune * 2f64.powf(h.pitch / 12.0) * 2.0, dt);
                 let m = self.filters[1].run(m);
                 let m = self.filters[2].run(m);
                 let y = self.filters[0].run(n * 0.7 + m * 1.2);
                 let attack = h.attack * 0.03;
-                let rise = if attack > 0.0 {
-                    (t / attack).min(1.0)
-                } else {
-                    1.0
-                };
+                let rise = if attack > 0.0 { (t / attack).min(1.0) } else { 1.0 };
                 let y = y * rise * Self::fall(t, decay) * 0.8;
                 (y, y)
             }
@@ -691,8 +488,7 @@ impl Voice {
                 let n = self.white() * (-t / 0.05).exp();
                 let skin = self.filters[0].run(n) + self.filters[1].run(n);
                 let hit = self.white() * (-t / 0.002).exp() * 0.5;
-                let y =
-                    self.filters[2].run(body + skin * m.tone * 6.0 + hit) * (1.0 + m.color * 0.5);
+                let y = self.filters[2].run(body + skin * m.tone * 6.0 + hit) * (1.0 + m.color * 0.5);
                 let y = y * Self::fall(t, decay);
                 (y, y)
             }
@@ -725,9 +521,7 @@ impl Voice {
                     for k in 0..=repeats {
                         let at = f64::from(k) * REPEAT_GAP;
                         if t >= at {
-                            y += (TAU * pitch * 4.0 * (t - at)).sin()
-                                * Self::fall(t - at, decay * 0.3)
-                                * 0.6f64.powi(k);
+                            y += (TAU * pitch * 4.0 * (t - at)).sin() * Self::fall(t - at, decay * 0.3) * 0.6f64.powi(k);
                         }
                     }
                     y + self.filters[0].run(n) * Self::fall(t, decay * 0.3)
@@ -761,9 +555,7 @@ mod tests {
 
     fn run(synth: &DrumSynth, seconds: f64) -> (Vec<f64>, Vec<f64>) {
         let mut v = Voice::new(synth, 1.0, 1.0, 1.0, 9);
-        (0..(seconds * 48_000.0) as usize)
-            .map(|_| v.next(48_000.0))
-            .unzip()
+        (0..(seconds * 48_000.0) as usize).map(|_| v.next(48_000.0)).unzip()
     }
 
     fn rms(s: &[f64]) -> f64 {
@@ -780,11 +572,7 @@ mod tests {
             DrumSynth::Cymbal(Cymbal::default()),
             DrumSynth::Fm(Fm::default()),
             DrumSynth::Clang(Clang::default()),
-            DrumSynth::Clang(Clang {
-                clave: true,
-                repeat: 1.0,
-                ..Clang::default()
-            }),
+            DrumSynth::Clang(Clang { clave: true, repeat: 1.0, ..Clang::default() }),
         ]
     }
 
@@ -794,68 +582,26 @@ mod tests {
             let v = Voice::new(&s, 1.0, 1.0, 1.0, 1);
             let (l, r) = run(&s, v.end);
             let peak = l.iter().chain(&r).fold(0.0f64, |m, x| m.max(x.abs()));
-            assert!(
-                peak > 0.05 && peak < 2.0 && peak.is_finite(),
-                "{s:?}: {peak}"
-            );
+            assert!(peak > 0.05 && peak < 2.0 && peak.is_finite(), "{s:?}: {peak}");
             let n = l.len();
-            assert!(
-                rms(&l[..n / 10]) > 20.0 * rms(&l[n - n / 20..]),
-                "{s:?} dies away"
-            );
+            assert!(rms(&l[..n / 10]) > 20.0 * rms(&l[n - n / 20..]), "{s:?} dies away");
         }
     }
 
     #[test]
     fn decay_and_pitch_do_what_they_say() {
-        let short = run(
-            &DrumSynth::Tom(Tom {
-                decay: 0.2,
-                ..Tom::default()
-            }),
-            0.3,
-        )
-        .0;
-        let long = run(
-            &DrumSynth::Tom(Tom {
-                decay: 1.0,
-                ..Tom::default()
-            }),
-            0.3,
-        )
-        .0;
+        let short = run(&DrumSynth::Tom(Tom { decay: 0.2, ..Tom::default() }), 0.3).0;
+        let long = run(&DrumSynth::Tom(Tom { decay: 1.0, ..Tom::default() }), 0.3).0;
         assert!(rms(&long[9600..12_000]) > 5.0 * rms(&short[9600..12_000]));
         // A kick with no sweep crosses zero at twice its pitch a second.
-        let flat = run(
-            &DrumSynth::Kick(Kick {
-                env: 0.0,
-                click: false,
-                drive: 0.0,
-                attack: 0.0,
-                pitch: 100.0,
-                ..Kick::default()
-            }),
-            0.2,
-        )
-        .0;
-        let crossings = flat
-            .windows(2)
-            .filter(|w| w[0] <= 0.0 && w[1] > 0.0)
-            .count();
+        let flat = run(&DrumSynth::Kick(Kick { env: 0.0, click: false, drive: 0.0, attack: 0.0, pitch: 100.0, ..Kick::default() }), 0.2).0;
+        let crossings = flat.windows(2).filter(|w| w[0] <= 0.0 && w[1] > 0.0).count();
         assert!((19..=21).contains(&crossings), "{crossings}");
     }
 
     #[test]
     fn a_spread_clap_leans_each_burst_its_own_way() {
-        let (l, r) = run(
-            &DrumSynth::Clap(Clap {
-                spread: 1.0,
-                tail: 0.0,
-                sloppy: 1.0,
-                ..Clap::default()
-            }),
-            0.06,
-        );
+        let (l, r) = run(&DrumSynth::Clap(Clap { spread: 1.0, tail: 0.0, sloppy: 1.0, ..Clap::default() }), 0.06);
         // The first burst is all left, the second all right.
         assert!(rms(&l[..150]) > 0.01 && rms(&r[..150]) < 1e-9);
         let second = (clap_gap(1.0) * 48_000.0) as usize;
@@ -865,33 +611,11 @@ mod tests {
     #[test]
     fn reads_a_song_files_synth_and_keeps_it_in_range() {
         let s: DrumSynth = serde_json::from_str(r#"{"type":"fm","pitch":9000,"mod":0.5}"#).unwrap();
-        assert_eq!(
-            s.clamped(),
-            DrumSynth::Fm(Fm {
-                pitch: 2000.0,
-                blend: 0.5,
-                ..Fm::default()
-            })
-        );
-        let s: DrumSynth =
-            serde_json::from_str(r#"{"type":"snare","filter":"band","toneA":3}"#).unwrap();
-        assert_eq!(
-            s,
-            DrumSynth::Snare(Snare {
-                filter: NoiseFilter::Band,
-                ..Snare::default()
-            })
-        );
-        let s: DrumSynth =
-            serde_json::from_str(r#"{"type":"clang","toneA":0.2,"clave":true}"#).unwrap();
-        assert_eq!(
-            s,
-            DrumSynth::Clang(Clang {
-                tone_a: 0.2,
-                clave: true,
-                ..Clang::default()
-            })
-        );
+        assert_eq!(s.clamped(), DrumSynth::Fm(Fm { pitch: 2000.0, blend: 0.5, ..Fm::default() }));
+        let s: DrumSynth = serde_json::from_str(r#"{"type":"snare","filter":"band","toneA":3}"#).unwrap();
+        assert_eq!(s, DrumSynth::Snare(Snare { filter: NoiseFilter::Band, ..Snare::default() }));
+        let s: DrumSynth = serde_json::from_str(r#"{"type":"clang","toneA":0.2,"clave":true}"#).unwrap();
+        assert_eq!(s, DrumSynth::Clang(Clang { tone_a: 0.2, clave: true, ..Clang::default() }));
         assert!(serde_json::from_str::<DrumSynth>(r#"{"type":"cowbell"}"#).is_err());
     }
 }

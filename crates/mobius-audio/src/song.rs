@@ -66,12 +66,7 @@ pub struct Main {
 
 impl Default for Main {
     fn default() -> Main {
-        Main {
-            volume: main_volume(),
-            fx: Vec::new(),
-            auto: std::collections::BTreeMap::new(),
-            auto_off: Vec::new(),
-        }
+        Main { volume: main_volume(), fx: Vec::new(), auto: std::collections::BTreeMap::new(), auto_off: Vec::new() }
     }
 }
 
@@ -85,9 +80,7 @@ pub struct Metronome {
 
 impl Default for Metronome {
     fn default() -> Metronome {
-        Metronome {
-            volume: main_volume(),
-        }
+        Metronome { volume: main_volume() }
     }
 }
 
@@ -337,12 +330,7 @@ impl InstrumentChain {
     #[must_use]
     pub fn plays(&self, pitch: u8, velocity: f64) -> bool {
         let v = (velocity.clamp(0.0, 1.0) * 127.0).round().max(1.0) as u8;
-        !self.muted
-            && self.instrument != Instrument::Drums
-            && self.keys.is_none_or(|z| (z.low..=z.high).contains(&pitch))
-            && self
-                .velocities
-                .is_none_or(|z| (z.low..=z.high).contains(&v))
+        !self.muted && self.instrument != Instrument::Drums && self.keys.is_none_or(|z| (z.low..=z.high).contains(&pitch)) && self.velocities.is_none_or(|z| (z.low..=z.high).contains(&v))
     }
 }
 
@@ -353,9 +341,7 @@ impl Track {
     /// Its instrument stack's chains that play, if it has any (no more than [`MAX_CHAINS`]).
     #[must_use]
     pub fn chains(&self) -> &[InstrumentChain] {
-        self.stack
-            .as_ref()
-            .map_or(&[], |s| &s.chains[..s.chains.len().min(MAX_CHAINS)])
+        self.stack.as_ref().map_or(&[], |s| &s.chains[..s.chains.len().min(MAX_CHAINS)])
     }
 }
 
@@ -379,11 +365,7 @@ pub struct Kit {
 
 impl Default for Kit {
     fn default() -> Kit {
-        Kit {
-            tune: 0.0,
-            decay: 1.0,
-            tone: 0.5,
-        }
+        Kit { tune: 0.0, decay: 1.0, tone: 0.5 }
     }
 }
 
@@ -411,16 +393,7 @@ pub struct Pad {
 
 impl Default for Pad {
     fn default() -> Pad {
-        Pad {
-            tune: 0.0,
-            decay: 1.0,
-            level: 1.0,
-            pan: 0.0,
-            sample: None,
-            synth: None,
-            choke: 0,
-            fx: Vec::new(),
-        }
+        Pad { tune: 0.0, decay: 1.0, level: 1.0, pan: 0.0, sample: None, synth: None, choke: 0, fx: Vec::new() }
     }
 }
 
@@ -447,21 +420,12 @@ pub struct AutoPoint {
 #[must_use]
 pub fn bend(t: f64, curve: f64) -> f64 {
     let c = curve.clamp(-1.0, 1.0);
-    if c.abs() < 1e-9 {
-        t
-    } else {
-        t.clamp(0.0, 1.0).powf(4f64.powf(-c))
-    }
+    if c.abs() < 1e-9 { t } else { t.clamp(0.0, 1.0).powf(4f64.powf(-c)) }
 }
 
 /// An automation line's value at each sample of a block: `beat_of(i)` is sample `i`'s beat (rising), and `out` is
 /// filled from where the last call left `at` (a place in `points`), so a block costs a step per sample, not a search.
-pub fn fill_auto(
-    points: &[AutoPoint],
-    beat_of: impl Fn(usize) -> f64,
-    out: &mut [f32],
-    empty: f64,
-) {
+pub fn fill_auto(points: &[AutoPoint], beat_of: impl Fn(usize) -> f64, out: &mut [f32], empty: f64) {
     if points.is_empty() {
         out.fill(empty as f32);
         return;
@@ -497,11 +461,7 @@ pub fn auto_value_at(points: &[AutoPoint], beat: f64, empty: f64) -> f64 {
     for pair in points.windows(2) {
         let (a, b) = (pair[0], pair[1]);
         if beat <= b.beat {
-            return if b.beat == a.beat {
-                b.value
-            } else {
-                a.value + bend((beat - a.beat) / (b.beat - a.beat), a.curve) * (b.value - a.value)
-            };
+            return if b.beat == a.beat { b.value } else { a.value + bend((beat - a.beat) / (b.beat - a.beat), a.curve) * (b.value - a.value) };
         }
     }
     last.value
@@ -632,14 +592,7 @@ pub struct Follow {
 
 impl Default for Follow {
     fn default() -> Follow {
-        Follow {
-            a: FollowAction::Next,
-            b: FollowAction::None,
-            chance: 1.0,
-            time: None,
-            times: 1.0,
-            jump: None,
-        }
+        Follow { a: FollowAction::Next, b: FollowAction::None, chance: 1.0, time: None, times: 1.0, jump: None }
     }
 }
 
@@ -649,17 +602,9 @@ impl Follow {
     pub fn after(&self, length: f64) -> Option<f64> {
         let beats = match self.time {
             Some(t) if t.is_finite() => t,
-            _ => {
-                length
-                    * if self.times.is_finite() {
-                        self.times.clamp(1.0, 64.0)
-                    } else {
-                        1.0
-                    }
-            }
+            _ => length * if self.times.is_finite() { self.times.clamp(1.0, 64.0) } else { 1.0 },
         };
-        (beats > 1e-9 && (self.a != FollowAction::None || self.b != FollowAction::None))
-            .then_some(beats)
+        (beats > 1e-9 && (self.a != FollowAction::None || self.b != FollowAction::None)).then_some(beats)
     }
 }
 
@@ -692,8 +637,7 @@ pub struct Clip {
     pub unlinked: std::collections::BTreeMap<String, Span>,
     /// The groove in the Groove Pool it plays with (14: the Clip Groove chooser); none plays it as written.
     #[serde(default)]
-    pub groove: Option<String>,
-    /// An audio clip's fade in and fade out, in beats from its start and to its end (Live 12, 22 "Audio Clip Fades");
+    pub groove: Option<String>,    /// An audio clip's fade in and fade out, in beats from its start and to its end (Live 12, 22 "Audio Clip Fades");
     /// where two clips meet, they crossfade over the longer of the two (see the renderer).
     #[serde(default, rename = "fadeIn")]
     pub fade_in: f64,
@@ -760,8 +704,7 @@ impl Tune {
     /// Whether it changes anything.
     #[must_use]
     pub fn moves(&self) -> bool {
-        self.end > self.start
-            && (self.shift != 0.0 || self.drift > 0.0 || self.time != 0.0 || self.formant != 0.0)
+        self.end > self.start && (self.shift != 0.0 || self.drift > 0.0 || self.time != 0.0 || self.formant != 0.0)
     }
 }
 
@@ -847,9 +790,7 @@ impl Expression {
 }
 
 /// Up to 64 points, sorted by beat; none when there are none.
-fn shared_points<'de, D: serde::Deserializer<'de>>(
-    d: D,
-) -> Result<Option<std::sync::Arc<[AutoPoint]>>, D::Error> {
+fn shared_points<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<std::sync::Arc<[AutoPoint]>>, D::Error> {
     let mut points: Vec<AutoPoint> = Vec::deserialize(d)?;
     points.retain(|p| p.beat.is_finite() && p.value.is_finite());
     points.truncate(64);
@@ -865,19 +806,7 @@ impl Note {
     pub fn repeats(&self) -> impl Iterator<Item = Note> + '_ {
         let times = self.repeat.clamp(1, MAX_REPEAT);
         let part = self.length / f64::from(times);
-        (0..times).map(move |k| {
-            if times == 1 {
-                self.clone()
-            } else {
-                Note {
-                    start: self.start + part * f64::from(k),
-                    length: part,
-                    repeat: 1,
-                    from: Some(self.from.unwrap_or(self.start)),
-                    ..self.clone()
-                }
-            }
-        })
+        (0..times).map(move |k| if times == 1 { self.clone() } else { Note { start: self.start + part * f64::from(k), length: part, repeat: 1, from: Some(self.from.unwrap_or(self.start)), ..self.clone() } })
     }
 
     /// Whether it plays when it comes round at `beat` on the track whose dice are `dice`: always at full chance, else
@@ -892,9 +821,7 @@ impl Note {
         }
         // The roll is where the note it came from falls, so a note's repeats play or rest together.
         let at = beat - self.start + self.from.unwrap_or(self.start);
-        let mut x = dice
-            ^ u64::from(self.pitch).wrapping_mul(0x9E37_79B9_7F4A_7C15)
-            ^ ((at * 960.0).round() as i64 as u64).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        let mut x = dice ^ u64::from(self.pitch).wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ ((at * 960.0).round() as i64 as u64).wrapping_mul(0xBF58_476D_1CE4_E5B9);
         x ^= x >> 30;
         x = x.wrapping_mul(0xBF58_476D_1CE4_E5B9);
         x ^= x >> 27;
@@ -907,9 +834,7 @@ impl Note {
 /// A track's dice for its notes' chances: from its id, so each track rolls its own.
 #[must_use]
 pub fn dice_of(id: &str) -> u64 {
-    id.bytes().fold(0xCBF2_9CE4_8422_2325, |h, b| {
-        (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01B3)
-    })
+    id.bytes().fold(0xCBF2_9CE4_8422_2325, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01B3))
 }
 
 /// A track's own sound (song-format.ts `Sound`): oscillator, filter, envelope and vibrato.
@@ -935,33 +860,13 @@ impl Sound {
     /// What each instrument starts as (song-format.ts `SOUND_DEFAULTS`). Drums have a kit instead.
     #[must_use]
     pub fn default_for(instrument: Instrument) -> Option<Sound> {
-        let s = |shape, detune, cutoff, resonance, decay, sustain, attack, release| Sound {
-            shape,
-            detune,
-            sub: 0.0,
-            drive: 0.0,
-            cutoff,
-            resonance,
-            env_amount: 0.0,
-            attack,
-            decay,
-            sustain,
-            release,
-            vibrato: 0.0,
-            rate: 5.0,
-        };
+        let s = |shape, detune, cutoff, resonance, decay, sustain, attack, release| Sound { shape, detune, sub: 0.0, drive: 0.0, cutoff, resonance, env_amount: 0.0, attack, decay, sustain, release, vibrato: 0.0, rate: 5.0 };
         match instrument {
             Instrument::Piano => Some(s(0.2, 0.0, 5000.0, 0.0, 0.8, 0.3, 0.005, 0.3)),
             Instrument::Bass => Some(s(1.0, 0.0, 700.0, 0.1, 0.3, 1.0, 0.005, 0.08)),
             Instrument::Pad => Some(s(1.0, 14.0, 1800.0, 0.1, 0.3, 1.0, 0.25, 0.5)),
             Instrument::Lead => Some(s(0.7, 0.0, 5000.0, 0.1, 0.3, 1.0, 0.005, 0.08)),
-            Instrument::Drums
-            | Instrument::String
-            | Instrument::Mallet
-            | Instrument::Electric
-            | Instrument::Wavetable
-            | Instrument::Fm
-            | Instrument::Device => None,
+            Instrument::Drums | Instrument::String | Instrument::Mallet | Instrument::Electric | Instrument::Wavetable | Instrument::Fm | Instrument::Device => None,
         }
     }
 }
@@ -972,8 +877,7 @@ impl Song {
     /// # Errors
     /// When the text is not a song.
     pub fn parse(text: &str) -> Result<Song, String> {
-        let mut song: Song = serde_json::from_str(text)
-            .map_err(|e| format!("That is not a song Music can play: {e}"))?;
+        let mut song: Song = serde_json::from_str(text).map_err(|e| format!("That is not a song Music can play: {e}"))?;
         if !(song.tempo.is_finite() && (20.0..=400.0).contains(&song.tempo)) {
             return Err("The song's tempo is out of range.".to_owned());
         }
@@ -982,11 +886,7 @@ impl Song {
         for track in &mut song.tracks {
             track.mods = crate::control::expand(std::mem::take(&mut track.mods));
             if track.instrument == Instrument::Device {
-                track.patch = track
-                    .device
-                    .as_ref()
-                    .and_then(crate::patch::PatchSynth::read)
-                    .map(std::sync::Arc::new);
+                track.patch = track.device.as_ref().and_then(crate::patch::PatchSynth::read).map(std::sync::Arc::new);
             }
         }
         Ok(song)
@@ -1004,14 +904,7 @@ impl Song {
                 continue;
             }
             for clip in &mut track.clips {
-                clip.notes = crate::midifx::apply(
-                    &fx,
-                    &clip.notes,
-                    spb,
-                    clip.cycle
-                        .as_ref()
-                        .map_or(clip.length + clip.offset, |c| c.end),
-                );
+                clip.notes = crate::midifx::apply(&fx, &clip.notes, spb, clip.cycle.as_ref().map_or(clip.length + clip.offset, |c| c.end));
             }
             for slot in track.slots.iter_mut().flatten() {
                 slot.notes = crate::midifx::apply(&fx, &slot.notes, spb, slot.bars * bar);
@@ -1028,22 +921,13 @@ impl Song {
         let solo = self.tracks.iter().any(|t| t.solo) || self.groups().any(|g| g.solo);
         self.tracks.iter().filter(move |t| {
             let mut up = self.groups_up(t.group.as_deref());
-            if solo {
-                t.solo || up.any(|g| g.solo)
-            } else {
-                !t.muted && !up.any(|g| g.muted)
-            }
+            if solo { t.solo || up.any(|g| g.solo) } else { !t.muted && !up.any(|g| g.muted) }
         })
     }
 
     /// The groups the engine plays: the first [`MAX_GROUPS`], each id once.
     pub fn groups(&self) -> impl Iterator<Item = &Group> {
-        self.groups
-            .iter()
-            .take(MAX_GROUPS)
-            .enumerate()
-            .filter(|(i, g)| !self.groups[..*i].iter().any(|h| h.id == g.id))
-            .map(|(_, g)| g)
+        self.groups.iter().take(MAX_GROUPS).enumerate().filter(|(i, g)| !self.groups[..*i].iter().any(|h| h.id == g.id)).map(|(_, g)| g)
     }
 
     /// The group with this id, and the groups it is in, innermost first; a group named twice in the chain (a loop)
@@ -1067,12 +951,7 @@ impl Song {
     /// round a clip's loop), or a version 1 track's notes as they are.
     #[must_use]
     pub fn notes_of(track: &Track) -> Vec<Note> {
-        let mut out: Vec<Note> = track
-            .notes
-            .iter()
-            .filter(|n| n.length > 0.0)
-            .cloned()
-            .collect();
+        let mut out: Vec<Note> = track.notes.iter().filter(|n| n.length > 0.0).cloned().collect();
         for clip in track.clips.iter().filter(|c| !c.muted && c.length > 0.0) {
             let (from, to) = match clip.cycle {
                 Some(c) if c.end > c.start => (c.start, c.end),
@@ -1091,11 +970,7 @@ impl Song {
                     }
                     let at = clip.start + played + (n.start - own);
                     let length = n.length.min(clip.start + played + span - at);
-                    out.push(Note {
-                        start: at,
-                        length,
-                        ..n.clone()
-                    });
+                    out.push(Note { start: at, length, ..n.clone() });
                 }
                 played += span;
                 own = if looped { from } else { own + span };
@@ -1122,11 +997,7 @@ impl Song {
     /// The automation of `track`'s setting `name`, in beat order, unless it has none or it is overridden.
     #[must_use]
     pub fn auto_of(track: &Track, name: &str) -> Vec<AutoPoint> {
-        let fallback = if name == "volume" {
-            track.volume_auto.as_slice()
-        } else {
-            &[]
-        };
+        let fallback = if name == "volume" { track.volume_auto.as_slice() } else { &[] };
         points_of(&track.auto, &track.auto_off, name, fallback)
     }
 
@@ -1139,19 +1010,13 @@ impl Song {
     /// The plug-in instrument a track plays its notes on, if it is a plug-in track.
     #[must_use]
     pub fn plugin_of(track: &Track) -> Option<&serde_json::Value> {
-        track
-            .plugin
-            .as_ref()
-            .filter(|_| track.kind.as_deref() == Some("plugin"))
+        track.plugin.as_ref().filter(|_| track.kind.as_deref() == Some("plugin"))
     }
 
     /// The sampler a track plays its notes on, if it is a sampler track.
     #[must_use]
     pub fn sampler_of(track: &Track) -> Option<&crate::sampler::SamplerSound> {
-        track
-            .sampler
-            .as_ref()
-            .filter(|_| track.kind.as_deref() == Some("sampler"))
+        track.sampler.as_ref().filter(|_| track.kind.as_deref() == Some("sampler"))
     }
 
     /// The song as one track heard alone for freezing `id`: its instrument, clips and effects at full volume, in the
@@ -1172,15 +1037,7 @@ impl Song {
         track.auto.retain(|name, _| kept(name));
         track.mods.retain(|m| kept(&m.target));
         track.sends.clear();
-        Some(Song {
-            tracks: vec![track],
-            returns: Vec::new(),
-            main: Main {
-                volume: 1.0,
-                ..Main::default()
-            },
-            ..self.clone()
-        })
+        Some(Song { tracks: vec![track], returns: Vec::new(), main: Main { volume: 1.0, ..Main::default() }, ..self.clone() })
     }
 
     /// The song's length in beats.
@@ -1213,18 +1070,11 @@ impl Song {
 }
 
 /// The points of `name` in `auto` (or `fallback` when it has none), finite and in beat order; none when it is overridden.
-pub(crate) fn points_of(
-    auto: &std::collections::BTreeMap<String, Vec<AutoPoint>>,
-    off: &[String],
-    name: &str,
-    fallback: &[AutoPoint],
-) -> Vec<AutoPoint> {
+pub(crate) fn points_of(auto: &std::collections::BTreeMap<String, Vec<AutoPoint>>, off: &[String], name: &str, fallback: &[AutoPoint]) -> Vec<AutoPoint> {
     if off.iter().any(|n| n == name) {
         return Vec::new();
     }
-    let mut points = auto
-        .get(name)
-        .map_or_else(|| fallback.to_vec(), Clone::clone);
+    let mut points = auto.get(name).map_or_else(|| fallback.to_vec(), Clone::clone);
     points.retain(|p| p.beat.is_finite() && p.value.is_finite());
     points.sort_by(|a, b| a.beat.total_cmp(&b.beat));
     points
@@ -1242,10 +1092,7 @@ mod tests {
             {"id":"t2","name":"Bass","instrument":"bass","volume":0.7,"pan":-0.2,"muted":true,"solo":false,"color":"amber","notes":[]}]}"#)
         .unwrap();
         assert_eq!(song.beats(), 8.0);
-        assert_eq!(
-            song.audible().map(|t| t.id.as_str()).collect::<Vec<_>>(),
-            ["t1"]
-        );
+        assert_eq!(song.audible().map(|t| t.id.as_str()).collect::<Vec<_>>(), ["t1"]);
         assert!(Song::parse(r#"{"tempo":0,"bars":1}"#).is_err());
     }
 
@@ -1255,23 +1102,10 @@ mod tests {
             {"id":"c1","start":4,"length":5,"loop":{"start":0,"end":2},"notes":[{"pitch":40,"start":0,"length":1,"velocity":1},{"pitch":43,"start":1.5,"length":1,"velocity":1}]},
             {"id":"c2","start":10,"length":2,"offset":1,"notes":[{"pitch":50,"start":0,"length":1,"velocity":1},{"pitch":52,"start":2,"length":4,"velocity":1}]},
             {"id":"c3","start":12,"length":2,"muted":true,"notes":[{"pitch":60,"start":0,"length":1,"velocity":1}]}]}]}"#).unwrap();
-        let notes: Vec<(u8, f64, f64)> = Song::notes_of(&song.tracks[0])
-            .iter()
-            .map(|n| (n.pitch, n.start, n.length))
-            .collect();
+        let notes: Vec<(u8, f64, f64)> = Song::notes_of(&song.tracks[0]).iter().map(|n| (n.pitch, n.start, n.length)).collect();
         // c1 goes round its two beats: 40 at 4, 6, 8; 43 at 5.5 and 7.5 cut to the loop's end. c2 starts a beat in, so
         // 50 is left out and 52 plays at 11, cut at the clip's end. c3 is muted.
-        assert_eq!(
-            notes,
-            [
-                (40, 4.0, 1.0),
-                (43, 5.5, 0.5),
-                (40, 6.0, 1.0),
-                (43, 7.5, 0.5),
-                (40, 8.0, 1.0),
-                (52, 11.0, 1.0)
-            ]
-        );
+        assert_eq!(notes, [(40, 4.0, 1.0), (43, 5.5, 0.5), (40, 6.0, 1.0), (43, 7.5, 0.5), (40, 8.0, 1.0), (52, 11.0, 1.0)]);
     }
 }
 

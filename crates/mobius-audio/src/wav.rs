@@ -8,15 +8,9 @@ use std::io::Write;
 ///
 /// # Errors
 /// When writing fails.
-pub fn write(
-    out: &mut impl Write,
-    left: &[f32],
-    right: &[f32],
-    sample_rate: u32,
-) -> std::io::Result<()> {
+pub fn write(out: &mut impl Write, left: &[f32], right: &[f32], sample_rate: u32) -> std::io::Result<()> {
     let frames = left.len().min(right.len());
-    let data = u32::try_from(frames * 8)
-        .map_err(|_| std::io::Error::other("The render is too long for a WAV file."))?;
+    let data = u32::try_from(frames * 8).map_err(|_| std::io::Error::other("The render is too long for a WAV file."))?;
     out.write_all(b"RIFF")?;
     out.write_all(&(36 + data).to_le_bytes())?;
     out.write_all(b"WAVEfmt ")?;
@@ -68,9 +62,7 @@ impl<W: Write + std::io::Seek> Writer<W> {
     pub fn write(&mut self, interleaved: &[f32]) -> std::io::Result<()> {
         let frames = (interleaved.len() / 2) as u64;
         if 44 + (self.frames + frames) * 8 > u64::from(u32::MAX) {
-            return Err(std::io::Error::other(
-                "The recording is too long for a WAV file.",
-            ));
+            return Err(std::io::Error::other("The recording is too long for a WAV file."));
         }
         let mut bytes = Vec::with_capacity(interleaved.len() * 4);
         for s in &interleaved[..frames as usize * 2] {
@@ -116,10 +108,7 @@ pub fn read(bytes: &[u8]) -> Result<Sound, String> {
         return Err("that is not a WAV file".into());
     }
     let u16_at = |b: &[u8], i: usize| b.get(i..i + 2).map(|s| u16::from_le_bytes([s[0], s[1]]));
-    let u32_at = |b: &[u8], i: usize| {
-        b.get(i..i + 4)
-            .map(|s| u32::from_le_bytes([s[0], s[1], s[2], s[3]]))
-    };
+    let u32_at = |b: &[u8], i: usize| b.get(i..i + 4).map(|s| u32::from_le_bytes([s[0], s[1], s[2], s[3]]));
     let (mut format, mut data) = (None, None);
     let mut at = 12;
     while at + 8 <= bytes.len() {
@@ -132,10 +121,7 @@ pub fn read(bytes: &[u8]) -> Result<Sound, String> {
             _ => {}
         }
         // Chunks are padded to an even length.
-        at = at
-            .saturating_add(8)
-            .saturating_add(size)
-            .saturating_add(size & 1);
+        at = at.saturating_add(8).saturating_add(size).saturating_add(size & 1);
     }
     let (Some(fmt), Some(data)) = (format, data) else {
         return Err("the WAV file has no sound in it".into());
@@ -145,11 +131,7 @@ pub fn read(bytes: &[u8]) -> Result<Sound, String> {
     let rate = u32_at(fmt, 4).unwrap_or(0);
     let bits = u16_at(fmt, 14).unwrap_or(0);
     // WAVE_FORMAT_EXTENSIBLE keeps the real format in the first two bytes of its sub-format.
-    let tag = if tag == 0xFFFE {
-        u16_at(fmt, 24).unwrap_or(0)
-    } else {
-        tag
-    };
+    let tag = if tag == 0xFFFE { u16_at(fmt, 24).unwrap_or(0) } else { tag };
     if channels == 0 || !(1000..=768_000).contains(&rate) {
         return Err("the WAV file's channels or rate are out of range".into());
     }
@@ -158,11 +140,7 @@ pub fn read(bytes: &[u8]) -> Result<Sound, String> {
         (1, 16) => 2,
         (1, 24) => 3,
         (1 | 3, 32) => 4,
-        _ => {
-            return Err(format!(
-                "Music reads 8, 16, 24 or 32-bit PCM and 32-bit float WAV, not format {tag} at {bits} bits"
-            ));
-        }
+        _ => return Err(format!("Music reads 8, 16, 24 or 32-bit PCM and 32-bit float WAV, not format {tag} at {bits} bits")),
     };
     let float = tag == 3;
     let frame = width * channels;
@@ -180,17 +158,9 @@ pub fn read(bytes: &[u8]) -> Result<Sound, String> {
     for f in data.chunks_exact(frame) {
         let l = sample(&f[..width]);
         left.push(l);
-        right.push(if channels > 1 {
-            sample(&f[width..2 * width])
-        } else {
-            l
-        });
+        right.push(if channels > 1 { sample(&f[width..2 * width]) } else { l });
     }
-    Ok(Sound {
-        rate: f64::from(rate),
-        left,
-        right,
-    })
+    Ok(Sound { rate: f64::from(rate), left, right })
 }
 
 #[cfg(test)]

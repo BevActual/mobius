@@ -53,15 +53,9 @@ impl Vocoder {
     #[must_use]
     pub fn new(rate: f64) -> Vocoder {
         let mut planner = RealFftPlanner::<f32>::new();
-        let plan = |n: usize, planner: &mut RealFftPlanner<f32>| {
-            (planner.plan_fft_forward(n), planner.plan_fft_inverse(n))
-        };
+        let plan = |n: usize, planner: &mut RealFftPlanner<f32>| (planner.plan_fft_forward(n), planner.plan_fft_inverse(n));
         let plans = [plan(MOST / 2, &mut planner), plan(MOST, &mut planner)];
-        let scratch = plans
-            .iter()
-            .map(|(f, i)| f.get_scratch_len().max(i.get_scratch_len()))
-            .max()
-            .unwrap_or(0);
+        let scratch = plans.iter().map(|(f, i)| f.get_scratch_len().max(i.get_scratch_len())).max().unwrap_or(0);
         let bins = MOST / 2 + 1;
         Vocoder {
             rate,
@@ -101,46 +95,24 @@ impl Vocoder {
     /// - `speed` reads the file faster (above 1) or slower, for a transposed clip;
     /// - `frame` gives the file's frame at a beat of the clip, and `read` the sound at a frame of the file.
     #[allow(clippy::too_many_arguments)]
-    pub fn next(
-        &mut self,
-        beat: f64,
-        pro: bool,
-        per_beat: f64,
-        speed: f64,
-        file_rate: f64,
-        frame: impl Fn(f64) -> f64,
-        read: impl Fn(f64) -> (f32, f32),
-    ) -> (f32, f32) {
+    pub fn next(&mut self, beat: f64, pro: bool, per_beat: f64, speed: f64, file_rate: f64, frame: impl Fn(f64) -> f64, read: impl Fn(f64) -> (f32, f32)) -> (f32, f32) {
         let n = if pro { MOST } else { MOST / 2 };
         let step = 1.0 / per_beat.max(1e-9);
         // A jump (a seek, round a loop, or a change of size) starts it afresh, its frames before laid in first so it
         // comes in at once rather than fading up.
-        let jumped =
-            self.beat.is_nan() || n != self.n || (beat - (self.beat + step)).abs() > 64.0 * step;
+        let jumped = self.beat.is_nan() || n != self.n || (beat - (self.beat + step)).abs() > 64.0 * step;
         self.beat = beat;
         if jumped {
             self.n = n;
             for (i, w) in self.window.iter_mut().enumerate() {
-                *w = if i < n {
-                    (PI * i as f32 / n as f32).sin().powi(2)
-                } else {
-                    0.0
-                };
+                *w = if i < n { (PI * i as f32 / n as f32).sin().powi(2) } else { 0.0 };
             }
             for out in &mut self.out {
                 out.fill(0.0);
             }
             self.fresh = true;
             for back in (1..n / HOP).rev() {
-                self.frame(
-                    beat,
-                    -((back * HOP) as isize),
-                    step,
-                    speed,
-                    file_rate,
-                    &frame,
-                    &read,
-                );
+                self.frame(beat, -((back * HOP) as isize), step, speed, file_rate, &frame, &read);
             }
             self.frame(beat, 0, step, speed, file_rate, &frame, &read);
             self.at = 0;
@@ -159,16 +131,7 @@ impl Vocoder {
 
     /// Adds a frame starting `offset` samples from the next one, read where the warp puts the clip's beat at its middle.
     #[allow(clippy::too_many_arguments)]
-    fn frame(
-        &mut self,
-        beat: f64,
-        offset: isize,
-        step: f64,
-        speed: f64,
-        file_rate: f64,
-        frame: &impl Fn(f64) -> f64,
-        read: &impl Fn(f64) -> (f32, f32),
-    ) {
+    fn frame(&mut self, beat: f64, offset: isize, step: f64, speed: f64, file_rate: f64, frame: &impl Fn(f64) -> f64, read: &impl Fn(f64) -> (f32, f32)) {
         let n = self.n;
         let half = (n / 2) as f64;
         // The file's frames in one of the song's samples, read at `speed`.
@@ -178,60 +141,23 @@ impl Vocoder {
         let (forward, inverse) = self.plans[usize::from(n == MOST)].clone();
         let bins = n / 2 + 1;
         // The two sides now, and their sum a hop before (as far as the file turns in a hop of what is played).
-        let spectrum = |from: f64,
-                        side: usize,
-                        out: &mut Vec<Complex32>,
-                        input: &mut Vec<f32>,
-                        window: &[f32],
-                        scratch: &mut Vec<Complex32>| {
+        let spectrum = |from: f64, side: usize, out: &mut Vec<Complex32>, input: &mut Vec<f32>, window: &[f32], scratch: &mut Vec<Complex32>| {
             for (i, x) in input[..n].iter_mut().enumerate() {
                 let (l, r) = read(from + i as f64 * pace);
-                *x = window[i]
-                    * if side == 0 {
-                        l
-                    } else if side == 1 {
-                        r
-                    } else {
-                        l + r
-                    };
+                *x = window[i] * if side == 0 { l } else if side == 1 { r } else { l + r };
             }
             let _ = forward.process_with_scratch(&mut input[..n], &mut out[..bins], scratch);
         };
-        spectrum(
-            start,
-            0,
-            &mut self.left,
-            &mut self.input,
-            &self.window,
-            &mut self.scratch,
-        );
-        spectrum(
-            start,
-            1,
-            &mut self.right,
-            &mut self.input,
-            &self.window,
-            &mut self.scratch,
-        );
-        spectrum(
-            start - HOP as f64 * pace,
-            2,
-            &mut self.before,
-            &mut self.input,
-            &self.window,
-            &mut self.scratch,
-        );
+        spectrum(start, 0, &mut self.left, &mut self.input, &self.window, &mut self.scratch);
+        spectrum(start, 1, &mut self.right, &mut self.input, &self.window, &mut self.scratch);
+        spectrum(start - HOP as f64 * pace, 2, &mut self.before, &mut self.input, &self.window, &mut self.scratch);
         for k in 0..bins {
             self.mid[k] = self.left[k] + self.right[k];
         }
         // Each frequency's phase carried on by as far as it turned in the file over a hop.
         for k in 0..bins {
             let now = self.mid[k].arg();
-            self.phase[k] = if self.fresh {
-                now
-            } else {
-                wrap(self.phase[k] + now - self.before[k].arg())
-            };
+            self.phase[k] = if self.fresh { now } else { wrap(self.phase[k] + now - self.before[k].arg()) };
         }
         self.fresh = false;
         // The peaks, and each bin locked to the nearest one: it keeps its own phase difference from it.
@@ -239,10 +165,7 @@ impl Vocoder {
         let level = |k: usize| self.mid[k].norm_sqr();
         for k in 0..bins {
             let l = level(k);
-            if l > 1e-12
-                && (k < 2 || l > level(k - 1).max(level(k - 2)))
-                && (k + 2 >= bins || l >= level(k + 1).max(level(k + 2)))
-            {
+            if l > 1e-12 && (k < 2 || l > level(k - 1).max(level(k - 2))) && (k + 2 >= bins || l >= level(k + 1).max(level(k + 2))) {
                 self.peaks.push(k);
             }
         }
@@ -271,24 +194,13 @@ impl Vocoder {
         for (side, out) in self.out.iter_mut().enumerate() {
             let source = if side == 0 { &self.left } else { &self.right };
             // (The sum a hop before is done with: its room takes the side's spectrum to turn back into sound.)
-            for (k, (to, from)) in self.before[..bins]
-                .iter_mut()
-                .zip(source.iter())
-                .enumerate()
-            {
-                *to = Complex32::from_polar(
-                    from.norm(),
-                    self.locked[k] + from.arg() - self.mid[k].arg(),
-                );
+            for (k, (to, from)) in self.before[..bins].iter_mut().zip(source.iter()).enumerate() {
+                *to = Complex32::from_polar(from.norm(), self.locked[k] + from.arg() - self.mid[k].arg());
             }
             // The lowest and highest bins are real only.
             self.before[0].im = 0.0;
             self.before[bins - 1].im = 0.0;
-            let _ = inverse.process_with_scratch(
-                &mut self.before[..bins],
-                &mut self.input[..n],
-                &mut self.scratch,
-            );
+            let _ = inverse.process_with_scratch(&mut self.before[..bins], &mut self.input[..n], &mut self.scratch);
             for i in 0..n {
                 let to = offset + i as isize;
                 if to >= 0 && (to as usize) < n {

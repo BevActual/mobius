@@ -22,9 +22,7 @@ use std::sync::OnceLock;
 use tables::*;
 
 /// The bitrates Layer III allows, in kbps.
-pub const BITRATES: [u32; 14] = [
-    32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320,
-];
+pub const BITRATES: [u32; 14] = [32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320];
 /// The sample rates MPEG-1 allows.
 pub const RATES: [u32; 3] = [44_100, 48_000, 32_000];
 
@@ -47,11 +45,7 @@ pub fn decode(bytes: &[u8]) -> Result<crate::wav::Sound, String> {
     if left.is_empty() {
         return Err("That MP3 file has no sound in it that could be read.".into());
     }
-    Ok(crate::wav::Sound {
-        rate: f64::from(rate),
-        left,
-        right,
-    })
+    Ok(crate::wav::Sound { rate: f64::from(rate), left, right })
 }
 
 /// Encodes a whole sound (`left` and `right` the same length, -1 to 1; give the same channel twice for mono at
@@ -61,9 +55,7 @@ pub fn decode(bytes: &[u8]) -> Result<crate::wav::Sound, String> {
 /// When the rate or bitrate is not one MPEG-1 Layer III allows.
 pub fn encode(left: &[f32], right: &[f32], rate: u32, kbps: u32) -> Result<Vec<u8>, String> {
     let mut enc = Encoder::new(rate, 2, kbps)?;
-    let mut out = Vec::with_capacity(
-        (left.len() as u64 * u64::from(kbps) * 1000 / 8 / u64::from(rate.max(1))) as usize + 4096,
-    );
+    let mut out = Vec::with_capacity((left.len() as u64 * u64::from(kbps) * 1000 / 8 / u64::from(rate.max(1))) as usize + 4096);
     for (l, r) in left.chunks(1152 * 8).zip(right.chunks(1152 * 8)) {
         enc.push(&[l, r], &mut out);
     }
@@ -83,11 +75,7 @@ struct Bits<'a> {
 impl<'a> Bits<'a> {
     fn new(buf: &'a mut [u8]) -> Bits<'a> {
         buf.fill(0);
-        Bits {
-            buf,
-            byte: 0,
-            bit: 0,
-        }
+        Bits { buf, byte: 0, bit: 0 }
     }
 
     /// The low `n` bits of `val` (n up to 32).
@@ -137,10 +125,7 @@ fn transforms() -> &'static Transforms {
     static T: OnceLock<Box<Transforms>> = OnceLock::new();
     T.get_or_init(|| {
         let pi = std::f32::consts::PI;
-        let mut t = Box::new(Transforms {
-            matrix: [[0.0; 64]; 32],
-            mdct: [[0.0; 36]; 18],
-        });
+        let mut t = Box::new(Transforms { matrix: [[0.0; 64]; 32], mdct: [[0.0; 36]; 18] });
         for k in 0..32 {
             for i in 0..64 {
                 t.matrix[k][i] = (pi * (2 * k + 1) as f32 * (16 - i as i32) as f32 / 64.0).cos();
@@ -166,10 +151,7 @@ struct Filter {
 
 impl Filter {
     fn new() -> Filter {
-        Filter {
-            buf: [0.0; 512],
-            off: 0,
-        }
+        Filter { buf: [0.0; 512], off: 0 }
     }
 
     fn process(&mut self, pcm: &[f32], out: &mut [f32; 32]) {
@@ -200,8 +182,7 @@ fn mdct_granule(prev: &[[f32; 18]; 32], cur: &[[f32; 18]; 32], out: &mut [f32; 5
         input[..18].copy_from_slice(&prev[band]);
         input[18..].copy_from_slice(&cur[band]);
         for k in 0..18 {
-            out[band * 18 + k] =
-                t[k].iter().zip(&input).map(|(c, v)| c * v).sum::<f32>() * (1.0 / 9.0);
+            out[band * 18 + k] = t[k].iter().zip(&input).map(|(c, v)| c * v).sum::<f32>() * (1.0 / 9.0);
         }
     }
     for band in 1..32 {
@@ -218,9 +199,7 @@ fn mdct_granule(prev: &[[f32; 18]; 32], cur: &[[f32; 18]; 32], out: &mut [f32; 5
 
 fn ath_db(freq: f32) -> f32 {
     let fk = freq.max(10.0) * 0.001;
-    (3.64 * fk.powf(-0.8) - 6.5 * (-0.6 * (fk - 3.3) * (fk - 3.3)).exp()
-        + 0.001 * fk * fk * fk * fk)
-        .max(-20.0)
+    (3.64 * fk.powf(-0.8) - 6.5 * (-0.6 * (fk - 3.3) * (fk - 3.3)).exp() + 0.001 * fk * fk * fk * fk).max(-20.0)
 }
 
 fn hz_to_bark(f: f32) -> f32 {
@@ -246,15 +225,7 @@ struct Psy {
 
 impl Psy {
     fn new(sfb: &[u8], rate: u32) -> Psy {
-        let mut p = Psy {
-            xmin: [0.0; SFB_MAX],
-            pe: 0.0,
-            prev_mask: [[0.0; SFB_MAX]; 2],
-            nb_1: [[0.0; SFB_MAX]; 2],
-            nb_2: [[0.0; SFB_MAX]; 2],
-            ath_energy: [0.0; SFB_MAX],
-            bark: [0.0; SFB_MAX],
-        };
+        let mut p = Psy { xmin: [0.0; SFB_MAX], pe: 0.0, prev_mask: [[0.0; SFB_MAX]; 2], nb_1: [[0.0; SFB_MAX]; 2], nb_2: [[0.0; SFB_MAX]; 2], ath_energy: [0.0; SFB_MAX], bark: [0.0; SFB_MAX] };
         let per_line = rate as f32 / (2.0 * 576.0);
         let mut pos = 0usize;
         for s in 0..SFB_MAX {
@@ -264,9 +235,7 @@ impl Psy {
                 continue;
             }
             p.bark[s] = hz_to_bark((pos as f32 + width as f32 * 0.5) * per_line);
-            let low = (0..width)
-                .map(|j| ath_db(((pos + j) as f32 + 0.5) * per_line))
-                .fold(200.0f32, f32::min);
+            let low = (0..width).map(|j| ath_db(((pos + j) as f32 + 0.5) * per_line)).fold(200.0f32, f32::min);
             p.ath_energy[s] = 10f32.powf((low - 120.0) * 0.1) * width as f32;
             pos += width;
         }
@@ -299,16 +268,10 @@ impl Psy {
                 }
                 arith += p;
             }
-            tonality[s] = if active < 2 {
-                0.0
-            } else {
-                ((log_sum / active as f32 - (arith / active as f32).ln()) / -4.605).clamp(0.0, 1.0)
-            };
+            tonality[s] = if active < 2 { 0.0 } else { ((log_sum / active as f32 - (arith / active as f32).ln()) / -4.605).clamp(0.0, 1.0) };
             pos += width;
         }
-        let offset: [f32; SFB_MAX] = std::array::from_fn(|s| {
-            10f32.powf(-(tonality[s] * 13.0 + (1.0 - tonality[s]) * 4.5) * 0.1)
-        });
+        let offset: [f32; SFB_MAX] = std::array::from_fn(|s| 10f32.powf(-(tonality[s] * 13.0 + (1.0 - tonality[s]) * 4.5) * 0.1));
         let mut spread = [0.0f32; SFB_MAX];
         for j in 0..SFB_MAX {
             let mut sum = 0.0;
@@ -346,10 +309,7 @@ impl Psy {
             }
             self.prev_mask[ch][s] = spread[s];
         }
-        self.pe = (0..SFB_MAX)
-            .filter(|&s| energy[s] > self.xmin[s] && self.xmin[s] > 1e-20)
-            .map(|s| f32::from(sfb[s]) * (energy[s] / self.xmin[s]).ln())
-            .sum();
+        self.pe = (0..SFB_MAX).filter(|&s| energy[s] > self.xmin[s] && self.xmin[s] > 1e-20).map(|s| f32::from(sfb[s]) * (energy[s] / self.xmin[s]).ln()).sum();
     }
 }
 
@@ -395,9 +355,7 @@ fn pair_bits(table: i32, x: i32, y: i32) -> i32 {
     let (ax, ay) = (x.abs(), y.abs());
     let (cx, cy) = (ax.min(15) as usize, ay.min(15) as usize);
     let lb = i32::from(LINBITS[table as usize]);
-    let Some((_, lens, width)) = pair_table(table) else {
-        return 9999;
-    };
+    let Some((_, lens, width)) = pair_table(table) else { return 9999 };
     if cx >= width || cy >= width {
         return 9999;
     }
@@ -405,10 +363,7 @@ fn pair_bits(table: i32, x: i32, y: i32) -> i32 {
     if hlen == 0 && (cx > 0 || cy > 0) {
         return 9999;
     }
-    hlen + if ax >= 15 { lb } else { 0 }
-        + if ay >= 15 { lb } else { 0 }
-        + i32::from(ax > 0)
-        + i32::from(ay > 0)
+    hlen + if ax >= 15 { lb } else { 0 } + if ay >= 15 { lb } else { 0 } + i32::from(ax > 0) + i32::from(ay > 0)
 }
 
 fn write_pair(bs: &mut Bits, table: i32, x: i32, y: i32) {
@@ -418,13 +373,8 @@ fn write_pair(bs: &mut Bits, table: i32, x: i32, y: i32) {
     let (ax, ay) = (x.abs(), y.abs());
     let (cx, cy) = (ax.min(15) as usize, ay.min(15) as usize);
     let lb = u32::from(LINBITS[table as usize]);
-    let Some((codes, lens, width)) = pair_table(table) else {
-        return;
-    };
-    bs.put(
-        u32::from(codes[cy * width + cx]),
-        u32::from(lens[cy * width + cx]),
-    );
+    let Some((codes, lens, width)) = pair_table(table) else { return };
+    bs.put(u32::from(codes[cy * width + cx]), u32::from(lens[cy * width + cx]));
     if cx == 15 && lb > 0 {
         bs.put((ax - 15) as u32, lb);
     }
@@ -440,11 +390,7 @@ fn write_pair(bs: &mut Bits, table: i32, x: i32, y: i32) {
 }
 
 fn write_count1(bs: &mut Bits, ix: &[i32; 576], start: usize, count: usize, table_b: bool) {
-    let (codes, lens) = if table_b {
-        (&COUNT1B_CODE, &COUNT1B_LEN)
-    } else {
-        (&COUNT1A_CODE, &COUNT1A_LEN)
-    };
+    let (codes, lens) = if table_b { (&COUNT1B_CODE, &COUNT1B_LEN) } else { (&COUNT1A_CODE, &COUNT1A_LEN) };
     for q in 0..count {
         let i = start + q * 4;
         let v = &ix[i..i + 4];
@@ -463,17 +409,11 @@ fn choose_table(ix: &[i32; 576], start: usize, count: usize) -> i32 {
     if count == 0 {
         return 0;
     }
-    let maxval = ix[start..start + count * 2]
-        .iter()
-        .map(|v| v.abs())
-        .max()
-        .unwrap_or(0);
+    let maxval = ix[start..start + count * 2].iter().map(|v| v.abs()).max().unwrap_or(0);
     if maxval == 0 {
         return 0;
     }
-    const LINBIT_TABLES: [i32; 16] = [
-        16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31,
-    ];
+    const LINBIT_TABLES: [i32; 16] = [16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31];
     let cands: &[i32] = match maxval {
         1 => &[1],
         2 => &[2, 3],
@@ -489,9 +429,7 @@ fn choose_table(ix: &[i32; 576], start: usize, count: usize) -> i32 {
         if maxval > 15 && lb > 0 && maxval > 15 + (1 << lb) - 1 {
             continue;
         }
-        let total: i32 = (0..count)
-            .map(|p| pair_bits(t, ix[start + p * 2], ix[start + p * 2 + 1]))
-            .sum();
+        let total: i32 = (0..count).map(|p| pair_bits(t, ix[start + p * 2], ix[start + p * 2 + 1])).sum();
         if total < best_bits {
             best_bits = total;
             best_table = t;
@@ -502,45 +440,22 @@ fn choose_table(ix: &[i32; 576], start: usize, count: usize) -> i32 {
 
 /* -------------------------------------------------------------------------------------------------- Quantization */
 
-fn quantize_sfb(
-    xr: &[f32; 576],
-    ix: &mut [i32; 576],
-    gain: i32,
-    scalefac: Option<&[i32; 21]>,
-    scale: i32,
-    preflag: i32,
-    sfb: &[u8],
-) {
+fn quantize_sfb(xr: &[f32; 576], ix: &mut [i32; 576], gain: i32, scalefac: Option<&[i32; 21]>, scale: i32, preflag: i32, sfb: &[u8]) {
     let istep = 2f32.powf(-0.1875 * (gain - 210) as f32);
     let ss = if scale != 0 { 1.0 } else { 0.5 };
     let mut pos = 0;
     let mut s = 0;
     while pos < 576 && sfb[s] != 0 {
         let width = usize::from(sfb[s]);
-        let sf = scalefac.map_or(0, |f| {
-            f.get(s).copied().unwrap_or(0)
-                + if preflag != 0 {
-                    i32::from(PRETAB[s])
-                } else {
-                    0
-                }
-        });
-        let amp = if sf > 0 {
-            2f32.powf(ss * sf as f32)
-        } else {
-            1.0
-        };
+        let sf = scalefac.map_or(0, |f| f.get(s).copied().unwrap_or(0) + if preflag != 0 { i32::from(PRETAB[s]) } else { 0 });
+        let amp = if sf > 0 { 2f32.powf(ss * sf as f32) } else { 1.0 };
         for _ in 0..width {
             if pos >= 576 {
                 break;
             }
             let a = xr[pos].abs() * amp;
             let val = (a * a.sqrt()).sqrt() * istep;
-            let q = if val > 8191.0 {
-                8191
-            } else {
-                (val + 0.36) as i32
-            };
+            let q = if val > 8191.0 { 8191 } else { (val + 0.36) as i32 };
             ix[pos] = if xr[pos] >= 0.0 { q } else { -q };
             pos += 1;
         }
@@ -554,11 +469,7 @@ fn quantize(xr: &[f32; 576], ix: &mut [i32; 576], gain: i32) {
     for i in 0..576 {
         let a = xr[i].abs();
         let val = (a * a.sqrt()).sqrt() * istep;
-        let q = if val > 8191.0 {
-            8191
-        } else {
-            (val + 0.36) as i32
-        };
+        let q = if val > 8191.0 { 8191 } else { (val + 0.36) as i32 };
         ix[i] = if xr[i] >= 0.0 { q } else { -q };
     }
 }
@@ -570,28 +481,15 @@ fn calc_noise(xr: &[f32; 576], ix: &[i32; 576], gi: &Granule, sfb: &[u8], noise:
     let mut s = 0;
     while pos < 576 && sfb[s] != 0 {
         let width = usize::from(sfb[s]);
-        let sf = gi.scalefac_l.get(s).copied().unwrap_or(0)
-            + if gi.preflag != 0 {
-                i32::from(PRETAB[s])
-            } else {
-                0
-            };
-        let gain = if sf > 0 {
-            2f32.powf(-ss * sf as f32)
-        } else {
-            1.0
-        };
+        let sf = gi.scalefac_l.get(s).copied().unwrap_or(0) + if gi.preflag != 0 { i32::from(PRETAB[s]) } else { 0 };
+        let gain = if sf > 0 { 2f32.powf(-ss * sf as f32) } else { 1.0 };
         let mut n = 0.0;
         for _ in 0..width {
             if pos >= 576 {
                 break;
             }
             let a = ix[pos].abs();
-            let mut deq = if a > 0 {
-                (a as f32).powf(4.0 / 3.0) * step * gain
-            } else {
-                0.0
-            };
+            let mut deq = if a > 0 { (a as f32).powf(4.0 / 3.0) * step * gain } else { 0.0 };
             if ix[pos] < 0 {
                 deq = -deq;
             }
@@ -689,13 +587,8 @@ const BAND_START: [usize; 4] = [0, 6, 11, 16];
 const BAND_END: [usize; 4] = [6, 11, 16, 21];
 
 fn part2_length(gi: &Granule) -> i32 {
-    let (s1, s2) = (
-        i32::from(SLEN[0][gi.scalefac_compress as usize]),
-        i32::from(SLEN[1][gi.scalefac_compress as usize]),
-    );
-    (0..4)
-        .map(|b| (BAND_END[b] - BAND_START[b]) as i32 * if b < 2 { s1 } else { s2 })
-        .sum()
+    let (s1, s2) = (i32::from(SLEN[0][gi.scalefac_compress as usize]), i32::from(SLEN[1][gi.scalefac_compress as usize]));
+    (0..4).map(|b| (BAND_END[b] - BAND_START[b]) as i32 * if b < 2 { s1 } else { s2 }).sum()
 }
 
 fn best_scalefac_compress(sf: &[i32; 21]) -> i32 {
@@ -717,15 +610,7 @@ fn best_scalefac_compress(sf: &[i32; 21]) -> i32 {
 }
 
 /// The smallest global gain whose Huffman bits fit `available` (ISO's inner loop).
-fn inner_loop(
-    xr: &[f32; 576],
-    ix: &mut [i32; 576],
-    gi: &mut Granule,
-    available: i32,
-    sfb: &[u8],
-    scaled: bool,
-    hint: Option<i32>,
-) -> i32 {
+fn inner_loop(xr: &[f32; 576], ix: &mut [i32; 576], gi: &mut Granule, available: i32, sfb: &[u8], scaled: bool, hint: Option<i32>) -> i32 {
     let use_sf = scaled && gi.scalefac_compress != 0;
     let scalefac = gi.scalefac_l;
     let (scale, preflag) = (gi.scalefac_scale, gi.preflag);
@@ -741,12 +626,7 @@ fn inner_loop(
         count_bits(ix, gi, sfb)
     };
     let mut best_gain = 210;
-    let search = |lo: i32,
-                  hi: i32,
-                  try_gain: &mut dyn FnMut(i32, &mut [i32; 576], &mut Granule) -> i32,
-                  ix: &mut [i32; 576],
-                  gi: &mut Granule,
-                  best: &mut i32| {
+    let search = |lo: i32, hi: i32, try_gain: &mut dyn FnMut(i32, &mut [i32; 576], &mut Granule) -> i32, ix: &mut [i32; 576], gi: &mut Granule, best: &mut i32| {
         let (mut lo, mut hi) = (lo, hi);
         while lo <= hi {
             let mid = (lo + hi) / 2;
@@ -799,13 +679,7 @@ fn inner_loop(
 
 /// Scalefactors moved until the noise in each band is under what the ear allows, or the bits run out (ISO's outer
 /// loop, compared GPSYCHO's way: clean beats dirty, then the lowest peak, then the lowest average, then the fewest).
-fn outer_loop(
-    xr: &[f32; 576],
-    ix: &mut [i32; 576],
-    xmin: &[f32; SFB_MAX],
-    available: i32,
-    sfb: &[u8],
-) -> Granule {
+fn outer_loop(xr: &[f32; 576], ix: &mut [i32; 576], xmin: &[f32; SFB_MAX], available: i32, sfb: &[u8]) -> Granule {
     let mut gi = Granule::default();
     gi.part2_3_length = inner_loop(xr, ix, &mut gi, available, sfb, false, None);
     if !xmin.iter().any(|x| *x > 0.0) {
@@ -837,11 +711,7 @@ fn outer_loop(
             } else if max_db < best_max_db + 0.5 {
                 let avg = tot_db / over as f32;
                 let best_avg = best_tot_db / best_over as f32;
-                if avg < best_avg - 0.3 {
-                    true
-                } else {
-                    avg < best_avg + 0.3 && over < best_over
-                }
+                if avg < best_avg - 0.3 { true } else { avg < best_avg + 0.3 && over < best_over }
             } else {
                 false
             }
@@ -869,12 +739,7 @@ fn outer_loop(
         if !changed {
             break;
         }
-        if gi.preflag == 0
-            && (11..21)
-                .filter(|&s| gi.scalefac_l[s] >= 2 && PRETAB[s] > 0)
-                .count()
-                >= 3
-        {
+        if gi.preflag == 0 && (11..21).filter(|&s| gi.scalefac_l[s] >= 2 && PRETAB[s] > 0).count() >= 3 {
             gi.preflag = 1;
             for s in 0..21 {
                 gi.scalefac_l[s] = (gi.scalefac_l[s] - i32::from(PRETAB[s])).max(0);
@@ -931,10 +796,7 @@ impl Encoder {
     /// # Errors
     /// When the rate, channel count or bitrate is not one MPEG-1 Layer III allows.
     pub fn new(rate: u32, channels: usize, kbps: u32) -> Result<Encoder, String> {
-        let sr = RATES
-            .iter()
-            .position(|r| *r == rate)
-            .ok_or_else(|| format!("MP3 is made at 32, 44.1 or 48 kHz, not {rate} Hz"))?;
+        let sr = RATES.iter().position(|r| *r == rate).ok_or_else(|| format!("MP3 is made at 32, 44.1 or 48 kHz, not {rate} Hz"))?;
         if !BITRATES.contains(&kbps) {
             return Err(format!("{kbps} kbps is not an MP3 bitrate"));
         }
@@ -942,28 +804,10 @@ impl Encoder {
             return Err("MP3 is mono or stereo".into());
         }
         const LOWPASS: [(u32, f32); 17] = [
-            (8, 2000.0),
-            (16, 3700.0),
-            (24, 3900.0),
-            (32, 5500.0),
-            (40, 7000.0),
-            (48, 7500.0),
-            (56, 10000.0),
-            (64, 11000.0),
-            (80, 13500.0),
-            (96, 15100.0),
-            (112, 15600.0),
-            (128, 17000.0),
-            (160, 17500.0),
-            (192, 18600.0),
-            (224, 19400.0),
-            (256, 19700.0),
-            (320, 20500.0),
+            (8, 2000.0), (16, 3700.0), (24, 3900.0), (32, 5500.0), (40, 7000.0), (48, 7500.0), (56, 10000.0), (64, 11000.0), (80, 13500.0),
+            (96, 15100.0), (112, 15600.0), (128, 17000.0), (160, 17500.0), (192, 18600.0), (224, 19400.0), (256, 19700.0), (320, 20500.0),
         ];
-        let cutoff = LOWPASS
-            .iter()
-            .min_by_key(|(k, _)| k.abs_diff(kbps))
-            .map_or(20500.0, |(_, hz)| *hz);
+        let cutoff = LOWPASS.iter().min_by_key(|(k, _)| k.abs_diff(kbps)).map_or(20500.0, |(_, hz)| *hz);
         let sfb: &'static [u8] = &SFB_LONG[sr];
         Ok(Encoder {
             rate,
@@ -989,11 +833,7 @@ impl Encoder {
         while at < n {
             let take = (1152 - self.pcm[0].len()).min(n - at);
             for ch in 0..self.channels {
-                let src = channels
-                    .get(ch)
-                    .or(channels.first())
-                    .copied()
-                    .unwrap_or(&[]);
+                let src = channels.get(ch).or(channels.first()).copied().unwrap_or(&[]);
                 self.pcm[ch].extend((0..take).map(|i| src.get(at + i).copied().unwrap_or(0.0)));
             }
             at += take;
@@ -1038,14 +878,7 @@ impl Encoder {
         let frame_bytes = (144 * self.kbps * 1000 / self.rate) as usize + padding;
         let side_bytes = if nch == 1 { 17 } else { 32 };
         let main_bits = ((frame_bytes - 4 - side_bytes) * 8) as i32;
-        let resv_bytes = if self.pending.is_empty() {
-            0
-        } else {
-            self.pending
-                .len()
-                .saturating_sub(self.pending_md_end)
-                .min(511)
-        };
+        let resv_bytes = if self.pending.is_empty() { 0 } else { self.pending.len().saturating_sub(self.pending_md_end).min(511) };
         let total_md_bits = main_bits + resv_bytes as i32 * 8;
         let sfb = self.sfb;
 
@@ -1060,11 +893,7 @@ impl Encoder {
                     let start = gr * 576 + slot * 32;
                     self.filter[ch].process(&self.pcm[ch][start..start + 32], &mut sb_out);
                     for sb in 0..32 {
-                        self.sb_cur[ch][sb][slot] = if slot & 1 == 1 && sb & 1 == 1 {
-                            -sb_out[sb]
-                        } else {
-                            sb_out[sb]
-                        };
+                        self.sb_cur[ch][sb][slot] = if slot & 1 == 1 && sb & 1 == 1 { -sb_out[sb] } else { sb_out[sb] };
                     }
                 }
                 mdct_granule(&self.sb_prev[ch], &self.sb_cur[ch], &mut mdct[gr][ch]);
@@ -1114,9 +943,7 @@ impl Encoder {
         let mut gi = [[Granule::default(); 2]; 2];
         let (mut used, mut carry) = (0, 0);
         for gr in 0..2 {
-            let max_bits = (budget[gr] + carry)
-                .min(total_md_bits - used)
-                .min(4095 * nch as i32);
+            let max_bits = (budget[gr] + carry).min(total_md_bits - used).min(4095 * nch as i32);
             let per_ch = max_bits / nch as i32;
             let mut gr_used = 0;
             for ch in 0..nch {
@@ -1131,27 +958,10 @@ impl Encoder {
         let mut frame = vec![0u8; frame_bytes];
         let head_bytes = {
             let mut bs = Bits::new(&mut frame);
-            let bitrate_index = BITRATES
-                .iter()
-                .position(|b| *b == self.kbps)
-                .map_or(0, |i| i + 1) as u32;
+            let bitrate_index = BITRATES.iter().position(|b| *b == self.kbps).map_or(0, |i| i + 1) as u32;
             let sr_index = RATES.iter().position(|r| *r == self.rate).unwrap_or(0) as u32;
             let mode = if nch == 1 { 3 } else { 1 };
-            for (v, n) in [
-                (0xFFF, 12),
-                (1, 1),
-                (1, 2),
-                (1, 1),
-                (bitrate_index, 4),
-                (sr_index, 2),
-                (padding as u32, 1),
-                (0, 1),
-                (mode, 2),
-                (if use_ms { 2 } else { 0 }, 2),
-                (0, 1),
-                (1, 1),
-                (0, 2),
-            ] {
+            for (v, n) in [(0xFFF, 12), (1, 1), (1, 2), (1, 1), (bitrate_index, 4), (sr_index, 2), (padding as u32, 1), (0, 1), (mode, 2), (if use_ms { 2 } else { 0 }, 2), (0, 1), (1, 1), (0, 2)] {
                 bs.put(v, n);
             }
             bs.put(resv_bytes as u32, 9);
@@ -1186,49 +996,25 @@ impl Encoder {
             for gr in 0..2 {
                 for ch in 0..nch {
                     let g = &gi[gr][ch];
-                    let (s1, s2) = (
-                        u32::from(SLEN[0][g.scalefac_compress as usize]),
-                        u32::from(SLEN[1][g.scalefac_compress as usize]),
-                    );
+                    let (s1, s2) = (u32::from(SLEN[0][g.scalefac_compress as usize]), u32::from(SLEN[1][g.scalefac_compress as usize]));
                     for b in 0..4 {
                         for s in BAND_START[b]..BAND_END[b] {
                             bs.put(g.scalefac_l[s] as u32, if b < 2 { s1 } else { s2 });
                         }
                     }
                     let bv = g.big_values as usize * 2;
-                    let acc = |n: usize| {
-                        sfb[..=n]
-                            .iter()
-                            .map(|w| usize::from(*w))
-                            .sum::<usize>()
-                            .min(bv)
-                    };
-                    let ends = [
-                        acc(g.region0_count as usize),
-                        acc((g.region0_count + g.region1_count + 1) as usize),
-                        bv,
-                    ];
+                    let acc = |n: usize| sfb[..=n].iter().map(|w| usize::from(*w)).sum::<usize>().min(bv);
+                    let ends = [acc(g.region0_count as usize), acc((g.region0_count + g.region1_count + 1) as usize), bv];
                     let mut prev = 0;
                     for (r, &end) in ends.iter().enumerate() {
                         for p in 0..end.saturating_sub(prev) / 2 {
                             let i = prev + p * 2;
-                            write_pair(
-                                &mut bs,
-                                g.table_select[r],
-                                ix[gr][ch][i],
-                                ix[gr][ch][i + 1],
-                            );
+                            write_pair(&mut bs, g.table_select[r], ix[gr][ch][i], ix[gr][ch][i + 1]);
                         }
                         prev = end;
                     }
                     let nz_end = 576 - count_rzero(&ix[gr][ch]) * 2;
-                    write_count1(
-                        &mut bs,
-                        &ix[gr][ch],
-                        bv,
-                        nz_end.saturating_sub(bv) / 4,
-                        g.count1table_select != 0,
-                    );
+                    write_count1(&mut bs, &ix[gr][ch], bv, nz_end.saturating_sub(bv) / 4, g.count1table_select != 0);
                 }
             }
             bs.total_bits().div_ceil(8)
@@ -1244,11 +1030,8 @@ impl Encoder {
             self.pending[from..from + overflow].copy_from_slice(&scratch[..overflow]);
             out.append(&mut self.pending);
         }
-        let in_frame = md_bytes
-            .saturating_sub(resv_bytes)
-            .min(frame_bytes - head_bytes);
-        frame[head_bytes..head_bytes + in_frame]
-            .copy_from_slice(&scratch[resv_bytes..resv_bytes + in_frame]);
+        let in_frame = md_bytes.saturating_sub(resv_bytes).min(frame_bytes - head_bytes);
+        frame[head_bytes..head_bytes + in_frame].copy_from_slice(&scratch[resv_bytes..resv_bytes + in_frame]);
         self.pending = frame;
         self.pending_md_end = head_bytes + in_frame;
     }
@@ -1261,19 +1044,13 @@ mod tests {
 
     #[test]
     fn frames_have_mpeg1_layer3_headers_at_the_right_spacing() {
-        let tone: Vec<f32> = (0..44_100)
-            .map(|i| (i as f32 * 2.0 * std::f32::consts::PI * 440.0 / 44_100.0).sin() * 0.5)
-            .collect();
+        let tone: Vec<f32> = (0..44_100).map(|i| (i as f32 * 2.0 * std::f32::consts::PI * 440.0 / 44_100.0).sin() * 0.5).collect();
         let mp3 = encode(&tone, &tone, 44_100, 128).unwrap();
         // 39 frames for a second (38.3, rounded up), each 417 or 418 bytes at 128 kbps.
         let mut at = 0;
         let mut frames = 0;
         while at + 4 <= mp3.len() {
-            assert_eq!(
-                (mp3[at], mp3[at + 1] & 0xFE),
-                (0xFF, 0xFA),
-                "a frame starts at {at}"
-            );
+            assert_eq!((mp3[at], mp3[at + 1] & 0xFE), (0xFF, 0xFA), "a frame starts at {at}");
             let padding = usize::from((mp3[at + 2] >> 1) & 1);
             at += 417 + padding;
             frames += 1;
@@ -1293,47 +1070,27 @@ mod tests {
             l.extend_from_slice(&f.samples[0][..f.num_samples]);
             r.extend_from_slice(&f.samples[1][..f.num_samples]);
         }
-        assert!(
-            l.len() >= left.len(),
-            "{} decoded of {}",
-            l.len(),
-            left.len()
-        );
+        assert!(l.len() >= left.len(), "{} decoded of {}", l.len(), left.len());
         // The delay is where the decoded sound best matches, within the first two frames; the middle is compared.
         let span = left.len() / 4..left.len() * 3 / 4;
         let snr = |d: usize, x: &[f32], y: &[f32]| {
             let (mut sig, mut err) = (0.0f64, 0.0f64);
             for i in span.clone() {
-                let (a, b) = (
-                    f64::from(x[i]),
-                    f64::from(y.get(i + d).copied().unwrap_or(0.0)),
-                );
+                let (a, b) = (f64::from(x[i]), f64::from(y.get(i + d).copied().unwrap_or(0.0)));
                 sig += a * a;
                 err += (a - b) * (a - b);
             }
             10.0 * (sig / err.max(1e-30)).log10()
         };
-        let delay = (0..2304)
-            .max_by(|a, b| snr(*a, left, &l).total_cmp(&snr(*b, left, &l)))
-            .unwrap();
+        let delay = (0..2304).max_by(|a, b| snr(*a, left, &l).total_cmp(&snr(*b, left, &l))).unwrap();
         (snr(delay, left, &l), snr(delay, right, &r), delay)
     }
 
     fn chord(rate: u32, seconds: f32, hz: &[f32], pan: f32) -> (Vec<f32>, Vec<f32>) {
         let n = (rate as f32 * seconds) as usize;
         let tau = 2.0 * std::f32::consts::PI;
-        let mono: Vec<f32> = (0..n)
-            .map(|i| {
-                hz.iter()
-                    .map(|f| (tau * f * i as f32 / rate as f32).sin())
-                    .sum::<f32>()
-                    * 0.25
-            })
-            .collect();
-        (
-            mono.iter().map(|v| v * (1.0 - pan)).collect(),
-            mono.iter().map(|v| v * (1.0 + pan)).collect(),
-        )
+        let mono: Vec<f32> = (0..n).map(|i| hz.iter().map(|f| (tau * f * i as f32 / rate as f32).sin()).sum::<f32>() * 0.25).collect();
+        (mono.iter().map(|v| v * (1.0 - pan)).collect(), mono.iter().map(|v| v * (1.0 + pan)).collect())
     }
 
     #[test]
@@ -1341,23 +1098,11 @@ mod tests {
         // Two chords, panned, at each rate, from a low bitrate to the highest: each channel comes back well over 40 dB
         // clean, after the codec's own delay of 1,057 samples. (320 kbps keeps the bit reservoir honest: there the
         // held-back frame's tail is longer than main_data_begin can reach.)
-        for (rate, kbps) in [
-            (44_100, 128),
-            (44_100, 320),
-            (48_000, 192),
-            (48_000, 320),
-            (32_000, 128),
-        ] {
-            for (hz, pan) in [
-                (&[110.0, 440.0, 3000.0][..], -0.3),
-                (&[220.0, 277.18, 329.63, 1760.0][..], 0.2),
-            ] {
+        for (rate, kbps) in [(44_100, 128), (44_100, 320), (48_000, 192), (48_000, 320), (32_000, 128)] {
+            for (hz, pan) in [(&[110.0, 440.0, 3000.0][..], -0.3), (&[220.0, 277.18, 329.63, 1760.0][..], 0.2)] {
                 let (l, r) = chord(rate, 1.0, hz, pan);
                 let (sl, sr, delay) = round_trip(&l, &r, rate, kbps);
-                assert!(
-                    sl > 40.0 && sr > 40.0,
-                    "{rate} Hz, {kbps} kbps: SNR {sl:.1} / {sr:.1} dB at delay {delay}"
-                );
+                assert!(sl > 40.0 && sr > 40.0, "{rate} Hz, {kbps} kbps: SNR {sl:.1} / {sr:.1} dB at delay {delay}");
                 assert_eq!(delay, 1057);
             }
         }
@@ -1376,10 +1121,7 @@ mod tests {
     fn silence_stays_silent() {
         let quiet = vec![0.0f32; 44_100];
         let mp3 = encode(&quiet, &quiet, 44_100, 128).unwrap();
-        let peak = puremp3::Mp3Decoder::new(&mp3[..])
-            .frames()
-            .flat_map(|f| f.samples[0][..f.num_samples].to_vec())
-            .fold(0.0f32, |m, v| m.max(v.abs()));
+        let peak = puremp3::Mp3Decoder::new(&mp3[..]).frames().flat_map(|f| f.samples[0][..f.num_samples].to_vec()).fold(0.0f32, |m, v| m.max(v.abs()));
         assert!(peak < 1e-4, "{peak}");
     }
 

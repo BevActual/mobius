@@ -57,13 +57,7 @@ pub struct MalletSound {
 
 impl Default for MalletSound {
     fn default() -> MalletSound {
-        MalletSound {
-            resonator: Resonator::Marimba,
-            decay: 1.2,
-            material: 0.6,
-            hardness: 0.5,
-            position: 0.2,
-        }
+        MalletSound { resonator: Resonator::Marimba, decay: 1.2, material: 0.6, hardness: 0.5, position: 0.2 }
     }
 }
 
@@ -71,8 +65,7 @@ impl MalletSound {
     /// The settings kept to their ranges.
     #[must_use]
     pub fn clamped(self) -> MalletSound {
-        let fit =
-            |v: f64, lo: f64, hi: f64, or: f64| if v.is_finite() { v.clamp(lo, hi) } else { or };
+        let fit = |v: f64, lo: f64, hi: f64, or: f64| if v.is_finite() { v.clamp(lo, hi) } else { or };
         MalletSound {
             resonator: self.resonator,
             decay: fit(self.decay, 0.05, 20.0, 1.2),
@@ -122,19 +115,11 @@ impl Modes {
             let r = 10f64.powf(-3.0 / (rate * t60.max(0.005)));
             let w = std::f64::consts::TAU * f / rate;
             // A node where it is struck: the partial is barely set going there.
-            let node = (std::f64::consts::PI * (k as f64 + 1.0) * s.position)
-                .sin()
-                .abs()
-                .max(0.05);
+            let node = (std::f64::consts::PI * (k as f64 + 1.0) * s.position).sin().abs().max(0.05);
             let strike = 1.0 / (1.0 + (f / corner).powi(2));
             let amp = level * node * strike / (k as f64 + 1.0).sqrt();
             // Starts as a sine at its peak a quarter cycle on: y[0] = 0, y[1] = amp·r·sin(w).
-            modes[count] = Mode {
-                a1: 2.0 * r * w.cos(),
-                a2: -r * r,
-                y1: amp * r * w.sin(),
-                y2: 0.0,
-            };
+            modes[count] = Mode { a1: 2.0 * r * w.cos(), a2: -r * r, y1: amp * r * w.sin(), y2: 0.0 };
             count += 1;
         }
         Modes { modes, count }
@@ -160,9 +145,7 @@ mod tests {
 
     fn render(sound: MalletSound, hz: f64, seconds: f64) -> Vec<f64> {
         let mut m = Modes::new(sound, hz, 48_000.0, 0.9);
-        (0..(48_000.0 * seconds) as usize)
-            .map(|_| m.sample())
-            .collect()
+        (0..(48_000.0 * seconds) as usize).map(|_| m.sample()).collect()
     }
     fn rms(x: &[f64]) -> f64 {
         (x.iter().map(|v| v * v).sum::<f64>() / x.len() as f64).sqrt()
@@ -180,94 +163,29 @@ mod tests {
 
     #[test]
     fn a_marimba_bar_rings_at_its_note_and_its_tuned_partial() {
-        let x = render(
-            MalletSound {
-                hardness: 1.0,
-                material: 0.0,
-                ..MalletSound::default()
-            },
-            220.0,
-            0.5,
-        );
+        let x = render(MalletSound { hardness: 1.0, material: 0.0, ..MalletSound::default() }, 220.0, 0.5);
         let w = &x[0..12_000];
-        assert!(
-            at(w, 220.0) > 10.0 * at(w, 300.0),
-            "{} {}",
-            at(w, 220.0),
-            at(w, 300.0)
-        );
+        assert!(at(w, 220.0) > 10.0 * at(w, 300.0), "{} {}", at(w, 220.0), at(w, 300.0));
         assert!(at(w, 220.0 * 3.99) > 10.0 * at(w, 700.0));
     }
 
     #[test]
     fn wood_loses_its_high_partials_sooner_and_a_soft_mallet_hits_them_less() {
-        let tail = |s: MalletSound| {
-            let x = render(s, 220.0, 0.6);
-            at(&x[19_200..28_800], 220.0 * 3.99) / at(&x[19_200..28_800], 220.0)
-        };
-        let metal = tail(MalletSound {
-            material: 0.0,
-            hardness: 1.0,
-            ..MalletSound::default()
-        });
-        let wood = tail(MalletSound {
-            material: 1.0,
-            hardness: 1.0,
-            ..MalletSound::default()
-        });
+        let tail = |s: MalletSound| { let x = render(s, 220.0, 0.6); at(&x[19_200..28_800], 220.0 * 3.99) / at(&x[19_200..28_800], 220.0) };
+        let metal = tail(MalletSound { material: 0.0, hardness: 1.0, ..MalletSound::default() });
+        let wood = tail(MalletSound { material: 1.0, hardness: 1.0, ..MalletSound::default() });
         assert!(wood < metal * 0.2, "{wood} {metal}");
-        let start = |h: f64| {
-            let x = render(
-                MalletSound {
-                    hardness: h,
-                    ..MalletSound::default()
-                },
-                220.0,
-                0.1,
-            );
-            at(&x[..4_800], 220.0 * 3.99) / at(&x[..4_800], 220.0)
-        };
+        let start = |h: f64| { let x = render(MalletSound { hardness: h, ..MalletSound::default() }, 220.0, 0.1); at(&x[..4_800], 220.0 * 3.99) / at(&x[..4_800], 220.0) };
         assert!(start(0.0) < start(1.0) * 0.5);
     }
 
     #[test]
     fn it_dies_away_by_its_decay_and_never_runs_away() {
-        let short = render(
-            MalletSound {
-                decay: 0.2,
-                ..MalletSound::default()
-            },
-            110.0,
-            1.0,
-        );
-        let long = render(
-            MalletSound {
-                decay: 4.0,
-                ..MalletSound::default()
-            },
-            110.0,
-            1.0,
-        );
+        let short = render(MalletSound { decay: 0.2, ..MalletSound::default() }, 110.0, 1.0);
+        let long = render(MalletSound { decay: 4.0, ..MalletSound::default() }, 110.0, 1.0);
         assert!(rms(&short[38_400..48_000]) < rms(&long[38_400..48_000]) * 0.01);
-        for r in [
-            Resonator::Marimba,
-            Resonator::Beam,
-            Resonator::Membrane,
-            Resonator::Plate,
-            Resonator::Pipe,
-            Resonator::Bell,
-        ] {
-            let x = render(
-                MalletSound {
-                    resonator: r,
-                    decay: 20.0,
-                    material: 0.0,
-                    hardness: 1.0,
-                    ..MalletSound::default()
-                },
-                2_000.0,
-                0.5,
-            );
+        for r in [Resonator::Marimba, Resonator::Beam, Resonator::Membrane, Resonator::Plate, Resonator::Pipe, Resonator::Bell] {
+            let x = render(MalletSound { resonator: r, decay: 20.0, material: 0.0, hardness: 1.0, ..MalletSound::default() }, 2_000.0, 0.5);
             assert!(x.iter().all(|v| v.is_finite() && v.abs() < 4.0), "{r:?}");
             assert!(rms(&x) > 0.01, "{r:?}");
         }
@@ -275,34 +193,12 @@ mod tests {
 
     #[test]
     fn a_partial_above_the_top_is_left_out_and_settings_are_kept_in_range() {
-        let m = Modes::new(
-            MalletSound {
-                resonator: Resonator::Pipe,
-                ..MalletSound::default()
-            },
-            4_000.0,
-            48_000.0,
-            1.0,
-        );
+        let m = Modes::new(MalletSound { resonator: Resonator::Pipe, ..MalletSound::default() }, 4_000.0, 48_000.0, 1.0);
         // 4, 12 and 20 kHz are under 0.45 of the rate; 28 kHz is not.
         assert_eq!(m.count, 3);
-        let s = MalletSound {
-            resonator: Resonator::Bell,
-            decay: f64::INFINITY,
-            material: -1.0,
-            hardness: 3.0,
-            position: 0.9,
-        }
-        .clamped();
-        assert_eq!(
-            (s.decay, s.material, s.hardness, s.position),
-            (1.2, 0.0, 1.0, 0.5)
-        );
-        let parsed: MalletSound =
-            serde_json::from_str(r#"{"resonator":"membrane","decay":0.5}"#).unwrap();
-        assert_eq!(
-            (parsed.resonator, parsed.decay, parsed.material),
-            (Resonator::Membrane, 0.5, 0.6)
-        );
+        let s = MalletSound { resonator: Resonator::Bell, decay: f64::INFINITY, material: -1.0, hardness: 3.0, position: 0.9 }.clamped();
+        assert_eq!((s.decay, s.material, s.hardness, s.position), (1.2, 0.0, 1.0, 0.5));
+        let parsed: MalletSound = serde_json::from_str(r#"{"resonator":"membrane","decay":0.5}"#).unwrap();
+        assert_eq!((parsed.resonator, parsed.decay, parsed.material), (Resonator::Membrane, 0.5, 0.6));
     }
 }
