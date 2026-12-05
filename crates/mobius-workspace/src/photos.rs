@@ -772,6 +772,52 @@ fn move_with_edits(from: &Path, to: &Path) -> Res<()> {
     Ok(())
 }
 
+/// Rewrites the edits at `edits` (moved from `from` into `to`): each picture they place by `file` (a layer, or another
+/// photo of the old album) is copied into `to`'s layers folder, once (`brought` keeps what was), and named there.
+fn bring_layers(edits: &Path, from: &Path, to: &Path, brought: &mut std::collections::HashMap<String, String>) -> Res<()> {
+    let Ok(text) = fs::read_to_string(edits) else { return Ok(()) };
+    let Ok(mut v) = serde_json::from_str::<Value>(&text) else { return Ok(()) };
+    let mut changed = false;
+    fn walk(v: &mut Value, from: &Path, to: &Path, brought: &mut std::collections::HashMap<String, String>, changed: &mut bool) -> Res<()> {
+        match v {
+            Value::Array(a) => a.iter_mut().try_for_each(|x| walk(x, from, to, brought, changed)),
+            Value::Object(o) => {
+                if let Some(Value::String(file)) = o.get("file") {
+                    let name = file.strip_prefix(&format!("{LAYERS}/")).unwrap_or(file);
+                    let safe = !name.is_empty() && !name.starts_with('.') && !name.contains(['/', '\\']) && media_type(name).is_some();
+                    let source = from.join(file.as_str());
+                    if safe && source.is_file() && !fs::symlink_metadata(&source).is_ok_and(|m| m.file_type().is_symlink()) {
+                        let placed = match brought.get(file.as_str()) {
+                            Some(p) => p.clone(),
+                            None => {
+                                let layers = to.join(LAYERS);
+                                if fs::symlink_metadata(&layers).is_ok_and(|m| m.file_type().is_symlink()) {
+                                    return Err("that album's layers folder is a link, which Photo does not follow".into());
+                                }
+                                fs::create_dir_all(&layers).map_err(|e| e.to_string())?;
+                                let chosen = free_name(&layers, name);
+                                fs::copy(&source, layers.join(&chosen)).map_err(|e| e.to_string())?;
+                                let placed = format!("{LAYERS}/{chosen}");
+                                brought.insert(file.clone(), placed.clone());
+                                placed
+                            }
+                        };
+                        o.insert("file".into(), Value::String(placed));
+                        *changed = true;
+                    }
+                }
+                o.values_mut().try_for_each(|x| walk(x, from, to, brought, changed))
+            }
+            _ => Ok(()),
+        }
+    }
+    walk(&mut v, from, to, brought, &mut changed)?;
+    if changed {
+        fs::write(edits, serde_json::to_string_pretty(&v).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
 /// Refuses a copy where only a photo will do (renaming and moving: a copy goes with its photo).
 fn not_a_copy(name: &str, doing: &str) -> Res<()> {
     match split_copy(name).1 {
@@ -836,6 +882,16 @@ impl Photos {
         let dir = self.album_dir(album)?;
         let chosen = free_name(&dir, name);
         move_with_edits(&file, &dir.join(&chosen))?;
+        // The pictures its edits place over it (a fill, a logo) are in the album it came from: copies of them come
+        // along into this album's layers, so it looks the same here (another photo there may still use them).
+        let from_dir = self.root.join(from);
+        let mut brought = std::collections::HashMap::new();
+        for f in fs::read_dir(&dir).map_err(|e| e.to_string())?.flatten() {
+            let n = f.file_name().to_string_lossy().into_owned();
+            if n.strip_suffix(EDITS_SUFFIX).is_some_and(|b| split_copy(b).0 == chosen) {
+                bring_layers(&f.path(), &from_dir, &dir, &mut brought)?;
+            }
+        }
         Ok(json!({ "path": format!("{album}/{chosen}"), "from": path }))
     }
 
@@ -1146,6 +1202,33 @@ mod tests {
         let line = adjustment_line("m1", &json!({ "name": "Deep sky", "mix": { "blue": { "s": 30, "l": -20, "h": 0 }, "teal": { "s": 5 }, "red": { "h": 400 }, "green": { "s": 0 } } })).unwrap();
         assert_eq!(line, json!({ "id": "m1", "name": "Deep sky", "mix": { "red": { "h": 100.0 }, "blue": { "s": 30.0, "l": -20.0 } } }));
         assert!(adjustment_line("m1", &json!({ "name": "Plain", "mix": { "blue": {} } })).unwrap().get("mix").is_none());
+    }
+
+    #[test]
+    fn a_moved_photo_brings_the_pictures_its_edits_place_over_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = Photos::new(dir.path());
+        p.create_album("Lisbon").unwrap();
+        p.create_album("Porto").unwrap();
+        p.add("Lisbon", "coast.png", &base64_encode(b"photo")).unwrap();
+        p.add("Lisbon", "logo.png", &base64_encode(b"logo")).unwrap();
+        p.add_layer("Lisbon", "coast fill.png", &base64_encode(b"fill")).unwrap();
+        let album = dir.path().join("photos/Lisbon");
+        let edits = r#"{"version":1,"images":[{"id":"i1","file":".layers/coast fill.png"},{"id":"i2","file":"logo.png"}],"snapshots":[{"name":"A","look":{"images":[{"id":"i1","file":".layers/coast fill.png"}]}}]}"#;
+        fs::write(album.join("coast.png.edits.json"), edits).unwrap();
+        fs::write(album.join("coast.png~2.edits.json"), r#"{"version":1,"images":[{"id":"i9","file":"../escape.png"}]}"#).unwrap();
+        p.move_to("Lisbon/coast.png", "Porto").unwrap();
+        let porto = dir.path().join("photos/Porto");
+        let moved: Value = serde_json::from_str(&fs::read_to_string(porto.join("coast.png.edits.json")).unwrap()).unwrap();
+        assert_eq!(moved["images"][0]["file"], ".layers/coast fill.png");
+        assert_eq!(moved["images"][1]["file"], ".layers/logo.png");
+        assert_eq!(moved["snapshots"][0]["look"]["images"][0]["file"], ".layers/coast fill.png");
+        assert_eq!(fs::read(porto.join(".layers/coast fill.png")).unwrap(), b"fill");
+        assert_eq!(fs::read(porto.join(".layers/logo.png")).unwrap(), b"logo");
+        // The old album keeps its own (another photo may use them), and nothing outside an album is followed.
+        assert!(album.join(".layers/coast fill.png").is_file() && album.join("logo.png").is_file());
+        let copy = fs::read_to_string(porto.join("coast.png~2.edits.json")).unwrap();
+        assert!(copy.contains("../escape.png"));
     }
 
     #[test]
