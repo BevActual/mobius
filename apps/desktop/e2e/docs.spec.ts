@@ -62,7 +62,7 @@ test('a new document is written on the page with formatting and kept as Markdown
   // The outline is the right dock's Outline panel (from the window's ⋯), never a column beside the page; it lists the
   // headings (not the Documents list), and the line under the title counts its words.
   await expect(editor().getByRole('navigation', { name: 'Outline' })).toHaveCount(0);
-  await shell().getByRole('menubar', { name: 'Menus' }).getByRole('menuitem', { name: 'Docs', exact: true }).click();
+  await shell().getByRole('menubar', { name: 'App menu' }).getByRole('menuitem', { name: 'Docs', exact: true }).click();
   await shell().getByRole('menu', { name: 'Docs' }).getByRole('menuitem', { name: 'Show the outline' }).click();
   await expect(shell().getByRole('complementary', { name: 'Inspector' }).getByRole('navigation', { name: 'Outline' }).getByRole('button', { name: 'Plan', exact: true })).toHaveCount(1);
   await expect(shell().getByRole('complementary', { name: 'Documents' }).getByRole('button', { name: 'Plan', exact: true })).toHaveCount(0);
@@ -77,7 +77,7 @@ test('a document starts from a template in the Templates folder, and any documen
   fs.writeFileSync(file('Templates/Weekly update.md'), '# Weekly update, {{date}}\n\n## Done\n\n## Next\n');
   await start();
   const docsMenu = async (item: string) => {
-    await shell().getByRole('menubar', { name: 'Menus' }).getByRole('menuitem', { name: 'Docs', exact: true }).click();
+    await shell().getByRole('menubar', { name: 'App menu' }).getByRole('menuitem', { name: 'Docs', exact: true }).click();
     await shell().getByRole('menu', { name: 'Docs' }).getByRole('menuitem', { name: item }).click();
   };
   await docsMenu('New from Weekly update');
@@ -147,7 +147,7 @@ test('a writing tool asks Mobius, and its changes are marked in the page, each k
   await shell().getByRole('complementary', { name: 'Documents' }).getByRole('region', { name: 'Work' }).getByRole('button', { name: 'Offsite brief', exact: true }).click();
   await expect(page()).toContainText('We have been talking');
   // Mobius's writing tools are at the top of the window's one ⋯, on the whole document when nothing is chosen.
-  await shell().getByRole('menubar', { name: 'Menus' }).getByRole('menuitem', { name: 'Docs', exact: true }).click();
+  await shell().getByRole('menubar', { name: 'App menu' }).getByRole('menuitem', { name: 'Docs', exact: true }).click();
   await shell().getByRole('menu', { name: 'Docs' }).getByRole('menuitem', { name: 'Make it shorter' }).click();
   // The Mobius panel is just Mobius: the document's Outline waits, hidden, in the inspector, never as a tab beside it.
   await expect(shell().getByRole('tab', { name: 'Mobius' })).toHaveCount(0);
@@ -222,7 +222,7 @@ test('a comment on chosen words, a link to another document, and Share all work 
   await shell().keyboard.press('End');
   await shell().keyboard.type(', see ');
   // Link is in the toolbar when there is room, and in the window's ⋯ always (the test window is narrow beside Mobius).
-  await shell().getByRole('menubar', { name: 'Menus' }).getByRole('menuitem', { name: 'Docs', exact: true }).click();
+  await shell().getByRole('menubar', { name: 'App menu' }).getByRole('menuitem', { name: 'Docs', exact: true }).click();
   await shell().getByRole('menu', { name: 'Docs' }).getByRole('menuitem', { name: 'Add a link…' }).click();
   await shell().getByRole('combobox', { name: 'Link to' }).fill('venu');
   await expect(shell().getByRole('option', { name: /Venues/ })).toBeVisible();
@@ -322,7 +322,7 @@ test('Suggesting keeps typing and deleting as suggestions in the file, each acce
   await expect(page().locator('del.doc-suggest-del')).toHaveCount(0);
   await expect.poll(() => fs.readFileSync(file('Work/Offsite brief.md'), 'utf8'), { timeout: 5000 }).toContain('- Arrive on the 12th\n');
   // Accept all keeps the addition as ordinary text.
-  await shell().getByRole('menubar', { name: 'Menus' }).getByRole('menuitem', { name: 'Docs', exact: true }).click();
+  await shell().getByRole('menubar', { name: 'App menu' }).getByRole('menuitem', { name: 'Docs', exact: true }).click();
   await shell().getByRole('menu', { name: 'Docs' }).getByRole('menuitem', { name: 'Accept all suggestions (1)' }).click();
   await expect(page().locator('ins.doc-suggest-add')).toHaveCount(0);
   await expect.poll(() => fs.readFileSync(file('Work/Offsite brief.md'), 'utf8'), { timeout: 5000 }).toContain('- Plan on the 13th or 14th\n');
@@ -340,7 +340,7 @@ test('Page setup sets the paper and margins the page is as wide as and prints on
   await start();
   await shell().getByRole('complementary', { name: 'Documents' }).getByRole('region', { name: 'Work' }).getByRole('button', { name: 'Offsite brief', exact: true }).click();
   await expect(page()).toContainText('We have been talking');
-  await shell().getByRole('menubar', { name: 'Menus' }).getByRole('menuitem', { name: 'Docs', exact: true }).click();
+  await shell().getByRole('menubar', { name: 'App menu' }).getByRole('menuitem', { name: 'Docs', exact: true }).click();
   await shell().getByRole('menu', { name: 'Docs' }).getByRole('menuitem', { name: 'Page setup…' }).click();
   const sheet = shell().getByRole('dialog', { name: 'Page setup' });
   await sheet.getByRole('radiogroup', { name: 'Paper' }).getByRole('radio', { name: 'A4' }).click();
@@ -393,4 +393,42 @@ test('asked to, Mobius shows a document beside the work, and it stays as the per
   await expect(piece.getByText('Arrive on the 12th')).toBeVisible();
   await expect(shell().getByRole('log', { name: 'Conversation' }).locator('.msg.assistant')).toHaveText('The brief is beside you now.', { timeout: 15_000 });
   await expect(piece).not.toHaveAttribute('data-mobius', /.*/);
+});
+
+test('the top bar’s tabs: View swaps the tools, a table brings the Table tab, and leaving the table goes back', async () => {
+  await start();
+  await shell().getByRole('complementary', { name: 'Documents' }).getByRole('button', { name: 'New document', exact: true }).click();
+  await expect(page()).toBeVisible();
+  const tabs = shell().getByRole('tablist', { name: 'Toolbar' });
+  const format = shell().getByRole('toolbar', { name: 'Format' });
+  // Home first, then View; Undo and Redo are pinned at the tools' start in every tab.
+  await expect(tabs.getByRole('tab').locator('.bar-tab-label')).toHaveText(['Home', 'View']);
+  await expect(tabs.getByRole('tab', { name: 'Home' })).toHaveAttribute('aria-selected', 'true');
+  await expect(shell().getByRole('group', { name: 'History' }).getByRole('button', { name: 'Undo' })).toBeVisible();
+  await expect(format.getByRole('button', { name: 'Bold' })).toBeVisible();
+  // View: the panels, Zoom and Window; Docs' own tools step aside but stay where they were.
+  await tabs.getByRole('tab', { name: 'View' }).click();
+  await expect(format).toBeHidden();
+  await expect(shell().getByRole('group', { name: 'Zoom' })).toBeVisible();
+  await expect(shell().getByRole('group', { name: 'History' }).getByRole('button', { name: 'Undo' })).toBeVisible();
+  // Alt and the tab's letter choose it; the tab is remembered when Docs is opened again.
+  await shell().keyboard.press('Alt+h');
+  await expect(tabs.getByRole('tab', { name: 'Home' })).toHaveAttribute('aria-selected', 'true');
+  await expect(format.getByRole('button', { name: 'Bold' })).toBeVisible();
+  // A table: the Table tab comes after a divider and is chosen, with its rows and columns as buttons.
+  await page().click();
+  await shell().keyboard.press('Control+End');
+  await shell().keyboard.type('Before the table');
+  await format.getByRole('button', { name: 'Table' }).click();
+  await expect(page().locator('table')).toHaveCount(1);
+  const table = tabs.getByRole('tab', { name: 'Table' });
+  await expect(table).toHaveAttribute('aria-selected', 'true');
+  await expect(table).toHaveAttribute('data-contextual', 'true');
+  await shell().getByRole('toolbar', { name: 'Table' }).getByRole('button', { name: 'Row below' }).click();
+  await expect(page().locator('table tr')).toHaveCount(4);
+  // Out of the table, the Table tab goes and Home is back.
+  await page().getByText('Before the table').click();
+  await expect(table).toHaveCount(0);
+  await expect(tabs.getByRole('tab', { name: 'Home' })).toHaveAttribute('aria-selected', 'true');
+  await expect(format.getByRole('button', { name: 'Bold' })).toBeVisible();
 });

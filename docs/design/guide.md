@@ -64,8 +64,8 @@ Panels on the frame turns the gaps off for more room.
 
 ```
 +------------------------------------------------------------------+
-| [icon •] File Edit View Go Mail Window Help   Inbox · 3 unread    |   title row
-|                  app tools, centred                  Comments  M  |   tool row
+| [icon •] File ⌄  Home  View │ Table      Work › Q3 plan · Saved  ◌ Mobius · drafting in Mail |   title row
+| ↶ ↷   the chosen tab's tools, centred              [suggestion] Comments  M |   tool row
 +---------+------------------------------------------+------+--------+
 | left    | content (the current view)               | right| Mobius |
 | panels  +------------------------------------------+ panel| (when  |
@@ -73,12 +73,24 @@ Panels on the frame turns the gaps off for more room.
 +---------+------------------------------------------+------+--------+
 ```
 
-- **Title row:** the Go icon (the open app's icon, a dot while something waits anywhere; it opens the command
-  window), the menus (File, Edit, View, Go, the app's own, Window, Help), and what is open, centred, with its grey
-  subline. On macOS the menus are in the system menu bar and a Panels button takes their place.
-- **Tool row:** only tools, **centred**. At the trailing end: Comments and Share where they apply, ⋯ only when a tool
-  did not fit, then the Mobius icon, ink, and in colour while Mobius works. An app with no tools (Home, Settings) has only the title
-  row, with that trailing end at its right.
+The top bar is two rows, always, in every app and on every system, so the frame never moves between apps.
+
+- **Title row:** the app icon (the open app's icon, a dot while something waits anywhere; it opens the command
+  window and is not a menu), **File ⌄**, the app's **tabs**, **View**, and a **contextual tab** after a divider while
+  something is selected. What is open sits in the middle with its folder in grey ("Work › Q3 plan") and its grey
+  save state; the app's name is not repeated there, the icon shows it. The title is a button where the app gives it
+  one: rename in place, Move to…, Versions, Duplicate, and a grey line with where it lives. At the right, only while
+  Mobius works somewhere other than what is open, a line with a small turning colour ring says what and where
+  ("Mobius · drafting 2 replies in Mail") and goes there; it is still with reduced motion. Everything else in the row
+  is empty and drags the window.
+- **Tool row:** the chosen tab's tools, **centred**, with **Undo and Redo pinned at their start** in every tab and app.
+  At the trailing end one group, always last: the app's mode where it has one (Docs' "Suggesting", only while it is
+  on), Comments and Share where they apply, ⋯ only when a tool did not fit, then the Mobius button. Just before that
+  group sits Mobius's suggestion when it has one it is sure of: a dashed Mobius edge, taken with a click or Ctrl Enter,
+  × to dismiss.
+- **macOS:** the overlay title bar puts the traffic lights at the start of the title row. The system menu bar holds
+  Mobius, File, Edit, View, the app's own menu, Window and Help, so the window drops File ⌄ and its own window
+  buttons. The rest is the same.
 - **Content:** the current view. It is the app's.
 - **Docks:** left, right of the content, and bottom. They hold the app's panels. A dock with nothing shown takes no
   space. The bottom dock runs under the content only.
@@ -100,6 +112,9 @@ tooltip that says so.
 | Under 1200px with Mobius open | An app's left panel starts hidden so the page keeps a readable column; Home keeps its Chats |
 | 720 to 979px | The left dock becomes an overlay; Mobius slides over the content and closes when the content is clicked |
 | Under 720px | One thing at a time: content, or one panel full width |
+
+The top bar gives way in this order: the left panel hides, the title moves aside and trims (its folder first), then
+tools fold into ⋯. The tabs never fold.
 
 Folding for width never changes the saved layout.
 
@@ -270,11 +285,30 @@ and the person can change it.
 - **Focus** is a 2px ink ring with a 1px paper gap, in every theme, on the control's own shape.
 - Where content scrolls under a bar, fade it with the scroll-edge mask rather than a hard line.
 
-## Toolbars and menus
+## Toolbars and tabs
 
-- One tool row, centred. Don't add a second action row inside the content.
+The top bar works as Word's ribbon does, kept to two rows: **tabs** in the title row, the chosen tab's **tools** in
+the row below. Usability beats the old one-row rules (Andrew, 2026-12-05).
+
+- **Tabs.** An app with no tabs of its own has **Home**. An app's round gives it its own tabs from the tab plan
+  (`docs/design/toolbar`): Docs has Home, Insert, Layout, Review; Sheets adds Formulas and Data. **View** is the
+  shell's, the same in every app: its Panels (each panel by its own name, ticked when shown, then Reset layout),
+  Zoom, Window (split view, Little Mobius, Today beside the work) and Bar (group names, hide tools) groups. An app may
+  add a View group of its own.
+- **Contextual tabs.** While something is selected that has tools of its own (a table, a picture, a chart), its tab
+  appears after a divider with a soft tint and a 2px blue underline, and is chosen; the tools cross-fade. When the
+  selection ends, the person goes back to the tab they were on. Reduced motion swaps them at once.
+- **Where the old menus went.** File is the one menu in the window (on macOS, the system menu bar keeps them all).
+  Undo and Redo are pinned; Cut, Copy, Paste and Select all are on their keys and the right-click menu; Find is in
+  Home. View is a tab. Go is the app icon (Ctrl K). Window is View's Window group; Help and Keyboard shortcuts are at
+  the foot of File. The app's own menu becomes its tabs; until its round, its items are a menu at the end of Home.
+- **Keys.** Holding Alt shows a letter on each tab, and Alt with that letter chooses it; F10 puts the keyboard on the
+  tabs, and the arrows move between them. Each app remembers its last tab. Double-clicking a tab hides the tool row;
+  the end group then moves up into the title row.
+- **Group names.** Every group of tools has a name. It shows as a small tag on hover, or under every group with View
+  › Group names on (the tool row is then 54px instead of 44px).
 - The tools are for what is open: Aa and Insert in an editor; Day, Week, Month and Today in Calendar; back, forward,
-  reload and the address in the Browser; transport in Music.
+  reload and the address in the Browser; transport in Music. Don't add a second action row inside the content.
 - Group related icons with a gap between groups. Every icon has a tooltip with its name and key, and an accessible
   name. Don't mix text and icons in one group.
 - At most one primary (filled) action per view.

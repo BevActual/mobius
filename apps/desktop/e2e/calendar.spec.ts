@@ -550,8 +550,9 @@ test('today beside the work is a piece in other apps: its events, the next day, 
   fs.writeFileSync(file('Work'), `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Other//EN\r\nBEGIN:VEVENT\r\nUID:budget\r\nDTSTART:${ics(today())}T110000\r\nDTEND:${ics(today())}T120000\r\nSUMMARY:Budget review\r\nLOCATION:Room 4\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n`);
   await start();
   // Window › Today beside the work; then another app.
-  await shell().getByRole('menubar', { name: 'Menus' }).getByRole('menuitem', { name: 'Window', exact: true }).click();
-  await shell().getByRole('menuitemcheckbox', { name: 'Today beside the work' }).click();
+  await shell().getByRole('tab', { name: 'View', exact: true }).click();
+  await shell().getByRole('button', { name: 'Today beside the work' }).click();
+  await shell().getByRole('tab', { name: 'Home', exact: true }).click();
   await shell().keyboard.press('Control+k');
   await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Notes');
   await shell().keyboard.press('Enter');
@@ -573,8 +574,9 @@ test('today beside the work is a piece in other apps: its events, the next day, 
   await expect(shell().getByRole('dialog', { name: 'Edit event' }).getByRole('textbox', { name: 'Title' })).toHaveValue('Budget review');
   await shell().keyboard.press('Escape');
   // The menu item puts it away again.
-  await shell().getByRole('menubar', { name: 'Menus' }).getByRole('menuitem', { name: 'Window', exact: true }).click();
-  await shell().getByRole('menuitemcheckbox', { name: 'Today beside the work' }).click();
+  await shell().getByRole('tab', { name: 'View', exact: true }).click();
+  await shell().getByRole('button', { name: 'Today beside the work' }).click();
+  await shell().getByRole('tab', { name: 'Home', exact: true }).click();
   await expect(piece).toHaveCount(0);
 });
 

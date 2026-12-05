@@ -1,45 +1,62 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { Fragment, createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { PanelRegistryContext, type PanelsOfApp } from './PanelLayout';
 import { PanelTabsProvider } from './PanelTabs';
 import { AppMenuProvider, useAppMenuHost, type AppMenuState } from './AppMenu';
 import { createPortal } from 'react-dom';
-import type { MenuEntry } from './Menu';
+import { Menu, type MenuEntry } from './Menu';
 import { WindowButtons, useWindowTitle } from './WindowButtons';
 import { fitToolbar, menuRowsOf, type ToolbarPriority } from './toolbarFit';
+import { HOME, VIEW, allTabs, arrive, leave, loadBar, loadTab, saveBar, saveTab, shownTab, tabForLetter, tabLetters, type BarPrefs, type ContextualTab, type TabChoice, type ToolbarTab } from './toolbarTabs';
 
 /**
- * The frame every app sits in (docs/design/panel-layouts.md): the top bar, the content, and Mobius at the right edge.
- * There is no rail: the Go button at the top bar's start opens the launcher, which is how to get to another app.
+ * The frame every app sits in (docs/design/panel-layouts.md, docs/design/guide.md › Toolbars and tabs): two rows at the
+ * top, the content, and Mobius at the right edge.
  *
- * The shell owns the frame; an app fills its parts from its own files with `ToolbarControls` (its controls in the
- * top bar's middle), `ViewSwitch` (when it has more than one view) and `PanelLayout` (its panels, in its own docks).
+ * The title row holds the app icon (it opens the launcher), File, the app's tabs, View, and a contextual tab while
+ * something is selected; what is open sits in its middle. The tool row below shows the chosen tab's tools, with Undo and
+ * Redo pinned at its start and one group at its end: the app's mode, Comments and Mobius.
+ *
+ * The shell owns the frame; an app fills it from its own files: `ToolbarControls` (its tools, by tab), `useToolbarTabs`
+ * (its tabs, when it has more than Home), `useContextualTab`, `useToolbarUndo`, `ToolbarMode`, `ViewSwitch` and
+ * `PanelLayout` (its panels, in its own docks).
  */
 export interface ToolbarParts {
-  /** At the top bar's start: the Go button, then the button that shows and hides the app's list. */
+  /** Which app is open: each app remembers the tab it was left on. */
+  app?: string;
+  /** At the title row's start: the app icon, which opens the launcher. */
   lead?: ReactNode;
-  /** What is open ("Q3 plan"), never the app's name alone unless nothing is open. */
+  /** The File menu, after the app icon. Left out on macOS, whose File menu is in the system menu bar. */
+  file?: ReactNode;
+  /** What is open ("Quarterly review"), never the app's name alone unless nothing is open. */
   title?: ReactNode;
-  /** One grey line under the title: how many unread, the save state. */
+  /** The folder what is open lives in ("Work"): shown before the title, "Work › Quarterly review". */
+  folder?: string;
+  /** The title as a button: what clicking it offers (rename, Move to…, Versions, Duplicate). Left out, it is plain. */
+  titleMenu?: MenuEntry[];
+  /** One grey line after the title: how many unread, the save state. */
   sub?: ReactNode;
+  /** Mobius at work somewhere other than what is open: a line at the title row's end ("Mobius · drafting in Mail"). */
+  working?: ReactNode;
   /** False while something covers the app (Settings): the app's own controls stay mounted but are not shown. */
   appControls?: boolean;
-  /** Controls the shell places in the middle, before the app's own (`ToolbarControls`). */
+  /** Controls the shell places in the tool row, before the app's own (`ToolbarControls`). */
   middle?: ReactNode;
-  /** Status that stands on its own between the middle and the end (the core's state, an update). */
+  /** Status that stands on its own at the title row's end (the core's state, an update). */
   status?: ReactNode;
-  /** The trailing end, the same in every app: comments, ⋯ and the Mobius button, always last. Given the open app's
-   *  own menu (`AppMenu`), which goes first in the one ⋯. */
-  trail?: ReactNode | ((appMenu: AppMenuState | null) => ReactNode);
-  /** Changes how the title row lays out (the browser's address takes the room). */
-  wideMiddle?: boolean;
-  /** The Panels menu, at the end of the middle: given the open app's own panels (none when it has none). Only where
-   *  there is no title row (`menus`): there the View menu lists the panels. */
-  panels?: (app: PanelsOfApp | null) => ReactNode;
-  /** The menus (File, Edit, the app's own, View …). Given, the frame has a title row above the tools, as a desktop
-   *  app's window has: the Go icon, these menus, then what is open in the middle. They are given the open app's own
-   *  commands (`AppMenu`) and its panels, which the View menu lists; the ⋯ at the end of the tools then holds only
-   *  the tools that did not fit. An app with no tools has the one row: its trailing end moves up into the title row. */
-  menus?: (appMenu: AppMenuState | null, panels: PanelsOfApp | null) => ReactNode;
+  /** The tool row's end, the same in every app: Comments, ⋯ and the Mobius button, always last. Given the ⋯'s rows
+   *  (the tools that did not fit). With the tool row hidden it moves up into the title row. */
+  trail?: ReactNode | ((more: AppMenuState | null) => ReactNode);
+  /** The View tab's tools, the same in every app (Panels, Zoom, Window), given the open app's panels. The shell adds
+   *  its Bar group (group names) after them. */
+  view?: (panels: PanelsOfApp | null, appMenu: AppMenuState | null) => ReactNode;
+  /** The Home tab's end: the app's own menu (until the app's own round gives it tabs), given its `AppMenu`. */
+  home?: (appMenu: AppMenuState | null) => ReactNode;
+  /** Undo and Redo, pinned at the tool row's start, for an app that gives none of its own (`useToolbarUndo`). */
+  edit?: (command: 'undo' | 'redo') => void;
+  /** What Mobius would do next, in a dashed slot before the end group: taken with a click or Ctrl+Enter. */
+  suggestion?: { label: string; take: () => void; dismiss: () => void } | null;
+  /** Alt shows a letter on each tab and Alt with that letter chooses it (not on macOS, where Option types letters). */
+  altKeys?: boolean;
 }
 
 interface FrameProps {
@@ -56,83 +73,310 @@ interface FrameProps {
   mobiusAsked?: string | number;
 }
 
+/** An app's own Undo and Redo, which the pinned buttons press. */
+export interface ToolbarUndo {
+  undo: () => void;
+  redo: () => void;
+  canUndo?: boolean;
+  canRedo?: boolean;
+  /** What Undo would undo ("Blur"), for its tooltip. */
+  undoLabel?: string;
+}
+
+interface Bar {
+  /** The tab showing. */
+  active: string;
+  /** The app's first tab: `ToolbarControls` without a tab belong to it. */
+  first: string;
+  setOwn: (tabs: ToolbarTab[] | null) => void;
+  arrive: (tab: ContextualTab) => void;
+  leave: (id: string) => void;
+  setUndo: (undo: ToolbarUndo | null) => void;
+}
+
 const ToolbarSlot = createContext<HTMLElement | null>(null);
+const ModeSlot = createContext<HTMLElement | null>(null);
+const BarContext = createContext<Bar | null>(null);
+
+const UNDO_ICON = <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7.5 6 4 9.5 7.5 13M4.5 9.5H12a4 4 0 0 1 0 8h-2" /></svg>;
+const REDO_ICON = <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12.5 6 16 9.5 12.5 13M15.5 9.5H8a4 4 0 0 0 0 8h2" /></svg>;
+const keep = (e: { preventDefault: () => void }) => e.preventDefault();
+const isMac = () => typeof navigator !== 'undefined' && /Mac/.test(navigator.platform);
 
 export function AppFrame({ toolbar, children, style, data, openRight, mobiusAsked }: FrameProps) {
   const [slot, setSlot] = useState<HTMLDivElement | null>(null);
+  const [modeSlot, setModeSlot] = useState<HTMLSpanElement | null>(null);
   const [panels, setPanels] = useState<PanelsOfApp | null>(null);
   const [appMenu, setAppMenu] = useAppMenuHost();
   const dropped = useToolbarFit(slot);
-  const titled = toolbar.menus !== undefined;
-  // Controls that did not fit come first in the one ⋯, above the app's own commands, with a line after them. With a
-  // title row the app's commands are in its menu there, so the ⋯ holds only what did not fit.
-  const menu = useMemo<AppMenuState | null>(() => {
-    if (titled) return dropped.length ? { label: 'More', entries: dropped } : null;
-    if (dropped.length === 0) return appMenu;
-    const own = appMenu?.entries ?? [];
-    return { label: appMenu?.label ?? 'View', entries: [...dropped, ...own.map((e, i) => (i === 0 ? { ...e, separated: true } : e))] };
-  }, [appMenu, dropped, titled]);
+  // The ⋯ at the tool row's end holds only the tools that did not fit: the app's own commands are in its Home menu.
+  const menu = useMemo<AppMenuState | null>(() => (dropped.length ? { label: 'More', entries: dropped } : null), [dropped]);
   useWindowTitle(typeof toolbar.title === 'string' ? toolbar.title : undefined);
+
+  // ---- Tabs: the app's own (or Home), View, and a contextual tab while something is selected.
+  const appKey = toolbar.app ?? 'app';
+  const [own, setOwnTabs] = useState<ToolbarTab[]>([]);
+  const [contextual, setContextual] = useState<ContextualTab[]>([]);
+  const [choice, setChoice] = useState<TabChoice>(() => ({ chosen: loadTab(appKey), back: null }));
+  const shownApp = useRef(appKey);
+  useEffect(() => {
+    if (shownApp.current === appKey) return;
+    shownApp.current = appKey;
+    setChoice({ chosen: loadTab(appKey), back: null });
+  }, [appKey]);
+  const tabs = useMemo(() => allTabs(own, contextual), [own, contextual]);
+  const active = shownTab(tabs, choice.chosen);
+  const first = tabs[0]!.id;
+  const letters = useMemo(() => tabLetters(tabs), [tabs]);
+  const choose = useCallback((id: string) => {
+    setChoice({ chosen: id, back: null });
+    if (!contextual.some((t) => t.id === id)) saveTab(appKey, id);
+  }, [appKey, contextual]);
+  const [undo, setUndo] = useState<ToolbarUndo | null>(null);
+  // Stable, so a contextual tab is not taken away and brought back each time the shown tab changes.
+  const setOwn = useCallback((next: ToolbarTab[] | null) => setOwnTabs((now) => (sameTabs(now, next ?? []) ? now : next ?? [])), []);
+  const arriveTab = useCallback((tab: ContextualTab) => {
+    setContextual((now) => (now.some((t) => t.id === tab.id) ? now : [...now, tab]));
+    setChoice((now) => arrive(now, tab.id));
+  }, []);
+  const leaveTab = useCallback((id: string) => {
+    setContextual((now) => now.filter((t) => t.id !== id));
+    setChoice((now) => leave(now, id));
+  }, []);
+  const bar = useMemo<Bar>(() => ({ active, first, setOwn, arrive: arriveTab, leave: leaveTab, setUndo }), [active, first, setOwn, arriveTab, leaveTab]);
+
+  // ---- The bar's own switches: group names, and the tool row hidden (a double-click on a tab).
+  const [prefs, setPrefs] = useState<BarPrefs>(loadBar);
+  const setPref = (change: Partial<BarPrefs>) => setPrefs((now) => { const next = { ...now, ...change }; saveBar(next); return next; });
+
+  // ---- Keys: Alt shows the tabs' letters and Alt with a letter chooses a tab; F10 puts the keyboard on the tabs.
+  const tablist = useRef<HTMLDivElement>(null);
+  const [showLetters, setShowLetters] = useState(false);
+  const altKeys = toolbar.altKeys ?? !isMac();
+  const keysNow = useRef({ tabs, choose, altKeys });
+  keysNow.current = { tabs, choose, altKeys };
+  useEffect(() => {
+    const down = (e: KeyboardEvent) => {
+      const k = keysNow.current;
+      if (e.key === 'F10' && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+        e.preventDefault();
+        tablist.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus();
+        return;
+      }
+      if (!k.altKeys) return;
+      if (e.key === 'Alt') { if (!e.ctrlKey && !e.metaKey && !e.shiftKey) setShowLetters(true); return; }
+      if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && /^(Key[A-Z]|Digit[0-9])$/.test(e.code)) {
+        const id = tabForLetter(k.tabs, e.code.slice(-1));
+        if (id) { e.preventDefault(); k.choose(id); setShowLetters(false); }
+      }
+    };
+    const up = (e: KeyboardEvent) => { if (e.key === 'Alt') setShowLetters(false); };
+    const away = () => setShowLetters(false);
+    window.addEventListener('keydown', down);
+    window.addEventListener('keyup', up);
+    window.addEventListener('blur', away);
+    return () => { window.removeEventListener('keydown', down); window.removeEventListener('keyup', up); window.removeEventListener('blur', away); };
+  }, []);
+  const onTabKey = (e: ReactKeyboardEvent<HTMLButtonElement>, at: number) => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight' && e.key !== 'Home' && e.key !== 'End') return;
+    e.preventDefault();
+    const n = tabs.length;
+    const to = e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : (at + (e.key === 'ArrowRight' ? 1 : n - 1)) % n;
+    choose(tabs[to]!.id);
+    tablist.current?.querySelectorAll<HTMLElement>('[role="tab"]')[to]?.focus();
+  };
+
+  // ---- Mobius's suggestion: taken with Ctrl+Enter while it shows.
+  const suggestion = toolbar.suggestion ?? null;
+  useEffect(() => {
+    if (!suggestion) return undefined;
+    const onKey = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && !e.defaultPrevented) { e.preventDefault(); suggestion.take(); } };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [suggestion]);
+
   const trail = typeof toolbar.trail === 'function' ? toolbar.trail(menu) : toolbar.trail;
+  const viewing = active === VIEW.id;
+  const press = (command: 'undo' | 'redo') => (undo ? (command === 'undo' ? undo.undo() : undo.redo()) : toolbar.edit?.(command));
+  const mod = isMac() ? '⌘' : 'Ctrl+';
+  // What is open: its folder in grey (outside the heading, so the heading stays the name alone), then its name.
+  const title = toolbar.title && <span className="title-name">{toolbar.title}</span>;
+  const end = <>
+    {suggestion && (
+      <span className="mobius-suggest" role="group" aria-label="Mobius suggests">
+        <button type="button" className="mobius-suggest-take" title={`${suggestion.label} (${mod}Enter)`} onClick={suggestion.take}>{suggestion.label}</button>
+        <button type="button" className="mobius-suggest-x" aria-label="Dismiss the suggestion" title="Dismiss" onClick={suggestion.dismiss}>×</button>
+      </span>
+    )}
+    <span ref={setModeSlot} className="bar-mode" />
+    {trail}
+  </>;
+
   return (
     <AppMenuProvider value={setAppMenu}>
     <PanelRegistryContext.Provider value={setPanels}>
     <ToolbarSlot.Provider value={slot}>
+    <ModeSlot.Provider value={modeSlot}>
+    <BarContext.Provider value={bar}>
     <PanelTabsProvider open={openRight} mobiusAsked={mobiusAsked}>
-      <div className="app" style={style} {...data}>
-        {titled ? <>
-          {/* The title row: the Go icon and the menus at the start, what is open in the middle; the window's own buttons
-              are the system's, above. The tool row below is always there, in every app, so the frame never moves between apps. */}
-          <div className="title-row" data-tauri-drag-region>
-            <div className="title-start" data-tauri-drag-region>
-              <div className="strip-left" role="group" aria-label="Window">{toolbar.lead}</div>
-              {toolbar.menus!(appMenu, panels)}
-            </div>
-            <div className="toolbar-place" data-tauri-drag-region>
-              {toolbar.title && <h1 className="strip-title" data-tauri-drag-region title={typeof toolbar.title === 'string' ? toolbar.title : undefined}>{toolbar.title}</h1>}
-              {toolbar.sub && <span className="toolbar-sub">{toolbar.sub}</span>}
-            </div>
-            <div className="title-end" data-tauri-drag-region>
-              {toolbar.status}
-              <WindowButtons />
+      <div className="app" style={style} {...data} data-bar-names={prefs.names || undefined} data-bar-collapsed={prefs.collapsed || undefined} data-bar-letters={showLetters || undefined}>
+        {/* The title row is the window's title bar: everything not a control in it drags the window. */}
+        <div className="title-row" data-tauri-drag-region>
+          <div className="title-start" data-tauri-drag-region>
+            <div className="strip-left" role="group" aria-label="Window">{toolbar.lead}</div>
+            {toolbar.file}
+            <div ref={tablist} className="bar-tabs" role="tablist" aria-label="Toolbar">
+              {tabs.map((t, i) => {
+                const isContextual = contextual.some((c) => c.id === t.id);
+                const icon = isContextual ? (contextual.find((c) => c.id === t.id)?.icon as ReactNode) : null;
+                return (
+                  <Fragment key={t.id}>
+                    {isContextual && (i === 0 || !contextual.some((c) => c.id === tabs[i - 1]!.id)) && <span className="bar-tabs-sep" aria-hidden="true" />}
+                    <button type="button" role="tab" className="bar-tab" aria-selected={t.id === active} tabIndex={t.id === active ? 0 : -1}
+                      data-contextual={isContextual || undefined} data-tab={t.id}
+                      title={prefs.collapsed ? `${t.label} (double-click to show the tools)` : undefined}
+                      onClick={() => { choose(t.id); if (prefs.collapsed && t.id !== active) setPref({ collapsed: false }); }}
+                      onDoubleClick={() => setPref({ collapsed: !prefs.collapsed })}
+                      onKeyDown={(e) => onTabKey(e, i)}>
+                      {icon}<span className="bar-tab-label">{t.label}</span>
+                      {letters.get(t.id) && <span className="bar-tab-key" aria-hidden="true">{letters.get(t.id)}</span>}
+                    </button>
+                  </Fragment>
+                );
+              })}
             </div>
           </div>
-          <header className="context-strip" data-titled>
-            {toolbar.middle}
-            <div ref={setSlot} className="ui-toolbar-slot" data-covered={toolbar.appControls === false || undefined} />
-            <div className="strip-right" role="group" aria-label="Applications">{trail}</div>
-          </header>
-        </> : (
-        <header className="context-strip" data-tauri-drag-region>
-          <div className="strip-left" role="group" aria-label="Window">{toolbar.lead}</div>
-          <div className="toolbar-place" data-browser={toolbar.wideMiddle || undefined}>
-            {toolbar.title && <h1 className="strip-title" title={typeof toolbar.title === 'string' ? toolbar.title : undefined}>{toolbar.title}</h1>}
+          <div className="toolbar-place" data-tauri-drag-region>
+            {title && toolbar.folder && <span className="title-folder">{toolbar.folder}<span className="title-sep" aria-hidden="true">›</span></span>}
+            {title && (
+              <h1 className="strip-title" data-tauri-drag-region title={typeof toolbar.title === 'string' ? [toolbar.folder, toolbar.title].filter(Boolean).join(' › ') : undefined}>
+                {toolbar.titleMenu?.length
+                  ? <Menu label="What is open" align="center" entries={toolbar.titleMenu} trigger={<button type="button" className="title-btn">{title}</button>} />
+                  : title}
+              </h1>
+            )}
             {toolbar.sub && <span className="toolbar-sub">{toolbar.sub}</span>}
           </div>
+          <div className="title-end" data-tauri-drag-region>
+            {toolbar.working}
+            {toolbar.status}
+            {prefs.collapsed && <div className="strip-right" role="group" aria-label="Applications">{end}</div>}
+            <WindowButtons />
+          </div>
+        </div>
+        <header className="context-strip" data-titled hidden={prefs.collapsed || undefined}>
           {toolbar.middle}
-          <div ref={setSlot} className="ui-toolbar-slot" data-covered={toolbar.appControls === false || undefined} />
-          {toolbar.panels?.(panels)}
-          {toolbar.status}
-          <div className="strip-right" role="group" aria-label="Applications">{trail}</div>
+          <div ref={setSlot} className="ui-toolbar-slot" data-covered={toolbar.appControls === false || viewing || undefined} data-view={viewing || undefined} />
+          {!prefs.collapsed && <div className="strip-right" role="group" aria-label="Applications">{end}</div>}
         </header>
+        {/* Undo and Redo, pinned at the start of the tools in every tab. */}
+        {slot && createPortal(
+          <div className="ui-toolbar-group bar-pinned" role="group" aria-label="History" data-pinned data-name="History">
+            <ToolbarItem priority="keep">
+              <button type="button" className="strip-btn" aria-label="Undo" title={`Undo${undo?.undoLabel ? ` ${undo.undoLabel}` : ''} (${mod}Z)`} disabled={undo?.canUndo === false} onMouseDown={keep} onClick={() => press('undo')}>{UNDO_ICON}</button>
+              <button type="button" className="strip-btn" aria-label="Redo" title={`Redo (${mod}${isMac() ? '⇧Z' : 'Shift+Z'})`} disabled={undo?.canRedo === false} onMouseDown={keep} onClick={() => press('redo')}>{REDO_ICON}</button>
+            </ToolbarItem>
+          </div>,
+          slot,
         )}
+        {/* The View tab: the same in every app, the bar's own switches last. */}
+        {slot && viewing && createPortal(
+          <div className="ui-toolbar-group bar-view" role="group" aria-label="View" data-view data-name="View">
+            {toolbar.view?.(panels, appMenu)}
+            <div className="bar-view-group" role="group" aria-label="Bar" data-name="Bar" data-priority="keep">
+              <button type="button" className="strip-btn bar-text-btn" aria-pressed={prefs.names} title="Show each group's name under its tools" onClick={() => setPref({ names: !prefs.names })}>Group names</button>
+              <button type="button" className="strip-btn bar-text-btn" aria-pressed={prefs.collapsed} title="Hide the tools; double-clicking a tab does the same" onClick={() => setPref({ collapsed: !prefs.collapsed })}>Hide tools</button>
+            </div>
+          </div>,
+          slot,
+        )}
+        {toolbar.home && <ToolbarControls label="Menu" tab="home">{toolbar.home(appMenu)}</ToolbarControls>}
         {children}
       </div>
     </PanelTabsProvider>
+    </BarContext.Provider>
+    </ModeSlot.Provider>
     </ToolbarSlot.Provider>
     </PanelRegistryContext.Provider>
     </AppMenuProvider>
   );
 }
 
+const sameTabs = (a: readonly ToolbarTab[], b: readonly ToolbarTab[]) =>
+  a.length === b.length && a.every((t, i) => t.id === b[i]!.id && t.label === b[i]!.label && t.key === b[i]!.key);
+
+/** An app's own tabs, in place of Home (docs/design/toolbar tab plan). Its `ToolbarControls` say which tab they are on. */
+export function useToolbarTabs(tabs: readonly ToolbarTab[]): void {
+  const bar = useContext(BarContext);
+  const set = bar?.setOwn;
+  const key = JSON.stringify(tabs);
+  useEffect(() => {
+    if (!set) return undefined;
+    set(JSON.parse(key) as ToolbarTab[]);
+    return () => set(null);
+  }, [set, key]);
+}
+
 /**
- * An app's own controls in the toolbar's middle (zone 3), written in the app's own file. They show only while the
- * app is on screen, and go when it goes. Keep to what is used often; the rest goes in the app's menu (⋯).
+ * A tab that comes while something is selected (a table, a picture): when `when` turns true it appears and is chosen;
+ * when it turns false the person goes back to the tab they were on. Its tools are `ToolbarControls` with its `id`.
  */
-export function ToolbarControls({ label, children, above }: { label: string; children: ReactNode; /** Drawn over the app, as Settings is: shown while the app's own tools are covered. */ above?: boolean }) {
-  const slot = useContext(ToolbarSlot);
+export function useContextualTab({ id, label, icon, key, when }: { id: string; label: string; icon?: ReactNode; key?: string; when: boolean }): void {
+  const bar = useContext(BarContext);
+  const arriveTab = bar?.arrive;
+  const leaveTab = bar?.leave;
+  const tab = useRef<ContextualTab>({ id, label, icon, ...(key ? { key } : {}) });
+  tab.current = { id, label, icon, ...(key ? { key } : {}) };
+  useEffect(() => {
+    if (!when || !arriveTab || !leaveTab) return undefined;
+    arriveTab(tab.current);
+    return () => leaveTab(id);
+  }, [when, id, arriveTab, leaveTab]);
+}
+
+/** The app's own Undo and Redo, for the buttons pinned at the tool row's start (and its menus). */
+export function useToolbarUndo(undo: ToolbarUndo | null): void {
+  const bar = useContext(BarContext);
+  const set = bar?.setUndo;
+  const latest = useRef(undo);
+  latest.current = undo;
+  const on = undo !== null;
+  // The buttons read the newest handlers through a stable object, so a new closure each draw does not churn the frame.
+  const stable = useMemo<ToolbarUndo>(() => ({
+    undo: () => latest.current?.undo(),
+    redo: () => latest.current?.redo(),
+  }), []);
+  useEffect(() => {
+    if (!set || !on) return undefined;
+    return () => set(null);
+  }, [set, on]);
+  const canUndo = undo?.canUndo;
+  const canRedo = undo?.canRedo;
+  const undoLabel = undo?.undoLabel;
+  useEffect(() => {
+    if (!set || !on) return;
+    set({ ...stable, ...(canUndo !== undefined ? { canUndo } : {}), ...(canRedo !== undefined ? { canRedo } : {}), ...(undoLabel ? { undoLabel } : {}) });
+  }, [set, on, stable, canUndo, canRedo, undoLabel]);
+}
+
+/** The app's mode, at the tool row's end before Comments (Docs: "Suggesting", only while it is on). */
+export function ToolbarMode({ children }: { children: ReactNode }) {
+  const slot = useContext(ModeSlot);
   if (!slot) return null;
-  return createPortal(<div className="ui-toolbar-group" role="group" aria-label={label} data-above={above || undefined}>{children}</div>, slot);
+  return createPortal(children, slot);
+}
+
+/**
+ * An app's own tools in the tool row, written in the app's own file, on one tab (Home when left out). They show only
+ * while the app is on screen and their tab is chosen, and stay mounted while another tab shows. `label` names the group:
+ * a small tag on hover, or under every group with View › Group names on.
+ */
+export function ToolbarControls({ label, children, above, tab = HOME.id }: { label: string; children: ReactNode; /** Drawn over the app, as Settings is: shown while the app's own tools are covered. */ above?: boolean; /** The tab these tools are on. */ tab?: string }) {
+  const slot = useContext(ToolbarSlot);
+  const bar = useContext(BarContext);
+  if (!slot) return null;
+  const shown = above || !bar || tab === bar.active || (tab === HOME.id && bar.active === bar.first);
+  return createPortal(<div className="ui-toolbar-group" role="group" aria-label={label} data-name={label} data-tab={tab} data-above={above || undefined} hidden={!shown || undefined}>{children}</div>, slot);
 }
 
 /** Menu rows a ToolbarItem gives for itself when it drops into the ⋯ menu, by its element. */
@@ -196,3 +440,9 @@ function useToolbarFit(slot: HTMLElement | null): MenuEntry[] {
 }
 
 const WATCH: MutationObserverInit = { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['aria-pressed', 'aria-checked', 'disabled', 'hidden', 'class'] };
+
+/** `useToolbarUndo` as an element, for an app whose undo is known only where its tools are drawn. */
+export function ToolbarUndoFrom(props: ToolbarUndo): null {
+  useToolbarUndo(props);
+  return null;
+}

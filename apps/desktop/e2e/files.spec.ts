@@ -71,8 +71,10 @@ test('Files shows the workspace as a drive, folder by folder, and a file opens i
   await plan.click();
   await expect(plan).toContainText('Note');
   // Info, on the right, says what the picked file is and where it lives.
-  await shell().getByRole('menubar', { name: 'Menus' }).getByRole('menuitem', { name: 'View', exact: true }).click();
+  await shell().getByRole('tab', { name: 'View', exact: true }).click();
+  await shell().getByRole('menubar', { name: 'Panels' }).getByRole('menuitem', { name: 'Panels', exact: true }).click();
   await shell().getByRole('menuitemcheckbox', { name: 'Info' }).click();
+  await shell().getByRole('tab', { name: 'Home', exact: true }).click();
   const info = shell().getByLabel('About Plan.md');
   await expect(info).toContainText('Note');
   await expect(info).toContainText('notes/Work');

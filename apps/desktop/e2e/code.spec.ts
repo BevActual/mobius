@@ -175,8 +175,10 @@ test('a project that is a git repository is committed from Code, and Mobius comm
 test('the console runs the person\'s commands in the project, and Mobius runs one only when asked each time', async () => {
   await start([callsTool('code-run', { project: 'offsite-planner', command: 'node --version' }), says(['Node is installed.'])]);
   // Console is a bottom panel beside Tests, shown from the Panels menu.
-  await shell().getByRole('menubar', { name: 'Menus' }).getByRole('menuitem', { name: 'View', exact: true }).click();
+  await shell().getByRole('tab', { name: 'View', exact: true }).click();
+  await shell().getByRole('menubar', { name: 'Panels' }).getByRole('menuitem', { name: 'Panels', exact: true }).click();
   await shell().getByRole('menuitemcheckbox', { name: 'Console', exact: true }).click();
+  await shell().getByRole('tab', { name: 'Home', exact: true }).click();
   const console_ = shell().getByRole('region', { name: 'Console', exact: true });
   await console_.getByRole('textbox', { name: 'Command' }).fill('node -e "console.log(require(\'fs\').readdirSync(\'src\').join())"');
   await console_.getByRole('button', { name: 'Run' }).click();
@@ -200,8 +202,10 @@ test('a command can keep running, its output shows as it comes, and it stops whe
     says(['The server printed serving; I stopped it.']),
   ]);
   // Console is a bottom panel beside Tests, shown from the Panels menu.
-  await shell().getByRole('menubar', { name: 'Menus' }).getByRole('menuitem', { name: 'View', exact: true }).click();
+  await shell().getByRole('tab', { name: 'View', exact: true }).click();
+  await shell().getByRole('menubar', { name: 'Panels' }).getByRole('menuitem', { name: 'Panels', exact: true }).click();
   await shell().getByRole('menuitemcheckbox', { name: 'Console', exact: true }).click();
+  await shell().getByRole('tab', { name: 'Home', exact: true }).click();
   const console_ = shell().getByRole('region', { name: 'Console', exact: true });
   await console_.getByRole('checkbox', { name: 'Keep running' }).check();
   await console_.getByRole('textbox', { name: 'Command' }).fill('node -e "setInterval(() => console.log(\'tick\'), 200)"');
@@ -268,8 +272,10 @@ test('files open as tabs that keep what was typed; quick open, find and comment 
 
 test('Outline, on the right, lists what the open file defines and goes to its line', async () => {
   await start();
-  await shell().getByRole('menubar', { name: 'Menus' }).getByRole('menuitem', { name: 'View', exact: true }).click();
+  await shell().getByRole('tab', { name: 'View', exact: true }).click();
+  await shell().getByRole('menubar', { name: 'Panels' }).getByRole('menuitem', { name: 'Panels', exact: true }).click();
   await shell().getByRole('menuitemcheckbox', { name: 'Outline' }).click();
+  await shell().getByRole('tab', { name: 'Home', exact: true }).click();
   const outline = shell().getByRole('list', { name: 'What this file defines' });
   await outline.getByRole('button', { name: /splitTotal/ }).click();
   await expect(shell().getByText('Ln 2, Col 1')).toBeVisible();
@@ -1074,8 +1080,10 @@ test('a task starts its branch; branches switch from Changes, History shows the 
   // A commit on it shows in History, and opens to its message and files; a file there opens in the editor.
   fs.writeFileSync(path.join(project, 'src', 'budget.js'), BUDGET.replace(OLD_LINE, NEW_LINE));
   git('commit', '-q', '-am', 'Split cents exactly');
-  await shell().getByRole('menubar', { name: 'Menus' }).getByRole('menuitem', { name: 'View', exact: true }).click();
+  await shell().getByRole('tab', { name: 'View', exact: true }).click();
+  await shell().getByRole('menubar', { name: 'Panels' }).getByRole('menuitem', { name: 'Panels', exact: true }).click();
   await shell().getByRole('menuitemcheckbox', { name: 'History', exact: true }).click();
+  await shell().getByRole('tab', { name: 'Home', exact: true }).click();
   const history = shell().getByRole('region', { name: 'History' });
   const commits = history.getByRole('list', { name: 'Commits' });
   await expect(commits.locator(':scope > li')).toHaveCount(2);
@@ -1265,8 +1273,10 @@ test('a JavaScript program is debugged in Node: it stops in another file\'s brea
 test('Language tools: a language server the person adds for a file ending brings its smarts, and can be taken away', async () => {
   fs.writeFileSync(path.join(project, 'build.lua'), 'local total = 1\n-- TODO tidy\n');
   await start();
-  await shell().getByRole('menubar', { name: 'Menus' }).getByRole('menuitem', { name: 'View', exact: true }).click();
+  await shell().getByRole('tab', { name: 'View', exact: true }).click();
+  await shell().getByRole('menubar', { name: 'Panels' }).getByRole('menuitem', { name: 'Panels', exact: true }).click();
   await shell().getByRole('menuitemcheckbox', { name: 'Language tools' }).click();
+  await shell().getByRole('tab', { name: 'Home', exact: true }).click();
   const tools = shell().getByRole('region', { name: 'Language tools' });
   // What Code uses for the languages it knows, found on this computer or not.
   await expect(tools.getByRole('list', { name: 'Language servers' })).toContainText('TypeScript and JavaScript');
@@ -1297,8 +1307,10 @@ test('Extensions: snippets and colours from an Open VSX extension, for a languag
   const registry = await startOpenVsx();
   try {
     await start([], { MOBIUS_OPENVSX_URL: registry.url });
-    await shell().getByRole('menubar', { name: 'Menus' }).getByRole('menuitem', { name: 'View', exact: true }).click();
+    await shell().getByRole('tab', { name: 'View', exact: true }).click();
+    await shell().getByRole('menubar', { name: 'Panels' }).getByRole('menuitem', { name: 'Panels', exact: true }).click();
     await shell().getByRole('menuitemcheckbox', { name: 'Language tools' }).click();
+    await shell().getByRole('tab', { name: 'Home', exact: true }).click();
     const tools = shell().getByRole('region', { name: 'Language tools' });
     await tools.getByRole('searchbox', { name: 'Search Open VSX' }).fill('lua');
     await tools.getByRole('button', { name: 'Search', exact: true }).click();
@@ -1524,7 +1536,7 @@ test('Ctrl+Shift+B runs one of the project\'s tasks in the Console, and places i
   await shell().keyboard.press('Enter');
   await expect(consoleOut).toContainText('typed-here', { timeout: 15_000 });
   // One that keeps running starts beside, with Stop; the Code menu opens the list too.
-  await shell().getByRole('menubar', { name: 'Menus' }).getByRole('menuitem', { name: 'Code', exact: true }).click();
+  await shell().getByRole('menubar', { name: 'App menu' }).getByRole('menuitem', { name: 'Code', exact: true }).click();
   await shell().getByRole('menuitem', { name: /Run task…/ }).click();
   await picker.getByRole('option', { name: /npm run dev/ }).click();
   const running = shell().getByRole('list', { name: 'Running' });
@@ -1848,8 +1860,12 @@ test('Checkpoints: Mobius’s turns that changed the project are listed, and goi
   await expect(log.locator('.msg.assistant').last()).toContainText('Added extra.js.');
   await expect.poll(() => fs.existsSync(path.join(project, 'src', 'extra.js'))).toBe(true);
 
-  await shell().getByRole('menubar', { name: 'Menus' }).getByRole('menuitem', { name: 'View', exact: true }).click();
+  await shell().getByRole('tab', { name: 'View', exact: true }).click();
+
+  await shell().getByRole('menubar', { name: 'Panels' }).getByRole('menuitem', { name: 'Panels', exact: true }).click();
   await shell().getByRole('menuitemcheckbox', { name: 'Checkpoints' }).click();
+
+  await shell().getByRole('tab', { name: 'Home', exact: true }).click();
   const list = shell().getByRole('list', { name: 'Checkpoints' });
   await expect(list.getByRole('listitem')).toHaveCount(2);
   const first = list.getByRole('listitem', { name: 'Split the cents exactly' });
@@ -1862,7 +1878,7 @@ test('Checkpoints: Mobius’s turns that changed the project are listed, and goi
   await expect.poll(budget).toBe(BUDGET);
   await expect.poll(() => fs.existsSync(path.join(project, 'src', 'extra.js'))).toBe(false);
   // Undo brings both back.
-  await shell().getByRole('button', { name: 'Undo', exact: true }).click();
+  await shell().locator('.ui-undo').getByRole('button', { name: 'Undo' }).click();
   await expect.poll(budget).toBe(BUDGET.replace(OLD_LINE, NEW_LINE));
   // Read again until it is there: Undo writes the files in turn.
   await expect.poll(() => { try { return fs.readFileSync(path.join(project, 'src', 'extra.js'), 'utf8'); } catch { return null; } }).toBe('export const extra = 1\n');
@@ -1881,8 +1897,10 @@ test('Local history: each save of a file is kept, what one differs by shows, and
   await shell().keyboard.type('export const total = 5420\n');
   await shell().keyboard.press('Control+s');
   await expect.poll(budget).toContain('total = 5420');
-  await shell().getByRole('menubar', { name: 'Menus' }).getByRole('menuitem', { name: 'View', exact: true }).click();
+  await shell().getByRole('tab', { name: 'View', exact: true }).click();
+  await shell().getByRole('menubar', { name: 'Panels' }).getByRole('menuitem', { name: 'Panels', exact: true }).click();
   await shell().getByRole('menuitemcheckbox', { name: 'Local history' }).click();
+  await shell().getByRole('tab', { name: 'Home', exact: true }).click();
   const saved = shell().getByRole('list', { name: 'Saved versions' });
   // The file as it was before its first save here, and each save.
   await expect(saved.getByRole('listitem')).toHaveCount(3);
@@ -1907,8 +1925,12 @@ test('.editorconfig sets indents and tidies saves, and a shortcut the person cha
   // Indented four, the trailing spaces trimmed and a newline at the end, as the project asks.
   await expect.poll(budget).toBe(`${BUDGET}function f() {\n    return 1\n}\n`);
 
-  await shell().getByRole('menubar', { name: 'Menus' }).getByRole('menuitem', { name: 'View', exact: true }).click();
+  await shell().getByRole('tab', { name: 'View', exact: true }).click();
+
+  await shell().getByRole('menubar', { name: 'Panels' }).getByRole('menuitem', { name: 'Panels', exact: true }).click();
   await shell().getByRole('menuitemcheckbox', { name: 'Keyboard shortcuts' }).click();
+
+  await shell().getByRole('tab', { name: 'Home', exact: true }).click();
   const keys = shell().getByRole('list', { name: 'Keyboard shortcuts' });
   await keys.getByRole('button', { name: /^Delete the line: Ctrl\+Shift\+K/ }).click();
   await shell().keyboard.press('Control+e');
@@ -1933,8 +1955,10 @@ test('Pull requests: an open one shows its changes, line comments and conversati
   git('commit', '-q', '-m', 'Start');
   const posts = path.join(userData, 'gh-posts.jsonl');
   await start([], { MOBIUS_GH: path.resolve(import.meta.dirname, 'fixtures', 'fake-gh.js'), FAKE_GH_POSTS: posts });
-  await shell().getByRole('menubar', { name: 'Menus' }).getByRole('menuitem', { name: 'View', exact: true }).click();
+  await shell().getByRole('tab', { name: 'View', exact: true }).click();
+  await shell().getByRole('menubar', { name: 'Panels' }).getByRole('menuitem', { name: 'Panels', exact: true }).click();
   await shell().getByRole('menuitemcheckbox', { name: 'Pull requests' }).click();
+  await shell().getByRole('tab', { name: 'Home', exact: true }).click();
   await shell().getByRole('list', { name: 'Pull requests' }).getByRole('button', { name: /Split cents exactly/ }).click();
   const pr = shell().getByRole('region', { name: 'Pull request 7' });
   await expect(pr.getByText('Shares now add back to the')).toBeVisible();

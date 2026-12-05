@@ -412,9 +412,11 @@ test('a list shown beside stays as a piece in other apps: tick and add there, op
   await expect(piece.getByRole('checkbox', { name: 'Post the parcel' })).toHaveCount(0);
   await expect.poll(() => fs.readFileSync(file('Errands'), 'utf8')).toBe(`# Errands\n\n- [x] Post the parcel (done ${isoToday()})\n- [ ] Buy stamps\n`);
   // It is listed in the View menu with the app's panels, and kept across a restart of the window's layout.
-  await shell().getByRole('menubar', { name: 'Menus' }).getByRole('menuitem', { name: 'View', exact: true }).click();
-  await expect(shell().getByRole('menu', { name: 'View' }).getByRole('menuitemcheckbox', { name: 'Errands' })).toBeChecked();
+  await shell().getByRole('tab', { name: 'View', exact: true }).click();
+  await shell().getByRole('menubar', { name: 'Panels' }).getByRole('menuitem', { name: 'Panels', exact: true }).click();
+  await expect(shell().getByRole('menu', { name: 'Panels' }).getByRole('menuitemcheckbox', { name: 'Errands' })).toBeChecked();
   await shell().keyboard.press('Escape');
+  await shell().getByRole('tab', { name: 'Home', exact: true }).click();
   // Open in Tasks goes to the list; Put away takes the piece off every app.
   await piece.getByRole('button', { name: 'Open in Tasks' }).click();
   await expect(shell().locator('.toolbar-sub')).toHaveText('Errands');

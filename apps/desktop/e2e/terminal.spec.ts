@@ -76,8 +76,10 @@ test('the terminal is a bottom panel in Code too, with its places beside it, and
   await shell.keyboard.press('Control+k');
   await shell.getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Code');
   await shell.keyboard.press('Enter');
-  await shell.getByRole('menubar', { name: 'Menus' }).getByRole('menuitem', { name: 'View', exact: true }).click();
+  await shell.getByRole('tab', { name: 'View', exact: true }).click();
+  await shell.getByRole('menubar', { name: 'Panels' }).getByRole('menuitem', { name: 'Panels', exact: true }).click();
   await shell.getByRole('menuitemcheckbox', { name: 'Terminal' }).click();
+  await shell.getByRole('tab', { name: 'Home', exact: true }).click();
   const panel = shell.getByRole('region', { name: 'Terminal' }).filter({ has: shell.getByRole('log', { name: 'Terminal output' }) }).first();
   const line = panel.getByRole('textbox', { name: 'Command' });
   await line.fill('cd code/site');

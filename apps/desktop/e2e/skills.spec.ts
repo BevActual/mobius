@@ -155,7 +155,7 @@ test('Store is a place of Mobius’s own: apps as cards with their own pages, sk
   await expect.poll(async () => (await shell().evaluate(() => window.mobius.preferences.get())).installedApps).not.toContain('sheets');
   await expect(apps.getByRole('button', { name: 'Open Sheets' })).toHaveCount(0);
   await expect(shell().getByRole('status').filter({ hasText: 'Removed Sheets' })).toBeVisible();
-  await shell().getByRole('button', { name: 'Undo' }).click();
+  await shell().locator('.ui-undo').getByRole('button', { name: 'Undo' }).click();
   await expect.poll(async () => (await shell().evaluate(() => window.mobius.preferences.get())).installedApps).toContain('sheets');
   // An app not added has Add on its card, in place of Open.
   await apps.getByRole('button', { name: 'More for Sheets' }).click();

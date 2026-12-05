@@ -36,7 +36,7 @@ function rightOf(el: Element): number {
 
 /** The controls of the slot that can drop: the children of each group, dividers aside. */
 function controlsOf(slot: HTMLElement): HTMLElement[] {
-  return [...slot.querySelectorAll<HTMLElement>(':scope > .ui-toolbar-group > *')].filter((el) => !isDivider(el));
+  return [...slot.querySelectorAll<HTMLElement>(':scope > .ui-toolbar-group:not([hidden]) > *')].filter((el) => !isDivider(el));
 }
 
 const nameOf = (el: Element): string =>
@@ -75,7 +75,7 @@ export function menuRowsOf(el: HTMLElement, given?: MenuEntry[]): MenuEntry[] {
 export function fitToolbar(slot: HTMLElement, strip: HTMLElement | null = slot.parentElement): HTMLElement[] {
   // The shell's own low-priority buttons at the toolbar's end (Comments) drop before any of the app's.
   const trail = strip ? [...strip.querySelectorAll<HTMLElement>(':scope > .strip-right > [data-priority="low"]')] : [];
-  [...trail, ...slot.querySelectorAll<HTMLElement>(':scope > .ui-toolbar-group > *')].forEach((el) => el.removeAttribute('data-dropped'));
+  [...trail, ...slot.querySelectorAll<HTMLElement>(':scope > .ui-toolbar-group:not([hidden]) > *')].forEach((el) => el.removeAttribute('data-dropped'));
   const controls = controlsOf(slot);
   // Measured by where the controls end, not by scroll width: an open popover inside a control is not a control.
   const end = strip?.querySelector<HTMLElement>(':scope > .strip-right');

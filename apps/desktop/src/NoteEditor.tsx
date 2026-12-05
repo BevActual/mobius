@@ -5,7 +5,7 @@ import { KEPT_EVENT, keepTurn, keptTurns, turnId } from './ReviewStrip';
 import { readBefore } from './readBefore';
 import { useContext, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { ListenButton, Menu, PanelTab, ToolbarControls, UndoToast, useInspector } from './ui';
+import { ListenButton, Menu, PanelTab, ToolbarControls, ToolbarUndoFrom, UndoToast, useInspector } from './ui';
 import { publishOutline, toHeading } from './docs-outline';
 import { DocOutlinePanel } from './DocOutlinePanel';
 import { settleGone, settleIn, settleKept } from './settle';
@@ -246,14 +246,8 @@ function FormatButtons({ editor, onLink, onAttach, table }: { editor: Editor; on
   const mod = MOD();
   return (
     <>
-      <span className="note-tool-group" role="group" aria-label="History">
-        <button type="button" className="doc-tool" aria-label="Undo" title={`Undo (${mod}+Z)`} disabled={!state.undo} onPointerDown={keep} onClick={run((c) => c.undo())}>
-          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7.5 6 4 9.5 7.5 13M4.5 9.5H12a4 4 0 0 1 0 8h-2" /></svg>
-        </button>
-        <button type="button" className="doc-tool" aria-label="Redo" title={`Redo (${mod}+Shift+Z)`} disabled={!state.redo} onPointerDown={keep} onClick={run((c) => c.redo())}>
-          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12.5 6 16 9.5 12.5 13M15.5 9.5H8a4 4 0 0 0 0 8h2" /></svg>
-        </button>
-      </span>
+      {/* Undo and Redo are the shell's, pinned at the tool row's start: they press the note's own. */}
+      <ToolbarUndoFrom undo={run((c) => c.undo())} redo={run((c) => c.redo())} canUndo={state.undo} canRedo={state.redo} />
       <Menu label="Text style" entries={[
         ...STYLES_SHOWN.map((st) => ({ label: STYLE_NAMES[st.id]!, checked: state.style === st.id, run: setStyle(st.id) })),
         { label: 'Mono', checked: state.style === 'mono', run: setStyle('mono') },

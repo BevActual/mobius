@@ -14,7 +14,7 @@ import type { SheetsState } from './useSheets';
 import { ReviewActions, WhyThis } from './ReviewBar';
 import { SideNew, type Start } from './SideNew';
 import { FromMobius } from './FromMobius';
-import { Chart, Menu, PanelTab, PointMenu, ToolbarControls, type MenuEntry } from './ui';
+import { Chart, Menu, PanelTab, PointMenu, ToolbarControls, ToolbarUndoFrom, type MenuEntry } from './ui';
 import { AppGlance, useGlanceSlot } from './PanelSlots';
 import { afterPaint } from './ui/frame';
 
@@ -720,10 +720,8 @@ export function SheetGrid({ sheets, review, working = false }: { sheets: SheetsS
     <section className="sheet-page" aria-label={`Sheet: ${data.sheet}`}>
       <ToolbarControls label="Sheet">
         <span className="sheet-tools">
-          <span className="sheet-tools-group">
-            <button type="button" className="strip-btn" aria-label="Undo" title="Undo (Ctrl+Z)" disabled={steps.undo.length === 0} onMouseDown={keep} onClick={() => void undo()}><Icon d={ICONS.undo} /></button>
-            <button type="button" className="strip-btn" aria-label="Redo" title="Redo (Ctrl+Y)" disabled={steps.redo.length === 0} onMouseDown={keep} onClick={() => void redo()}><Icon d={ICONS.redo} /></button>
-          </span>
+          {/* Undo and Redo are the shell's, pinned at the tool row's start: they press the sheet's own. */}
+          <ToolbarUndoFrom undo={() => void undo()} redo={() => void redo()} canUndo={steps.undo.length > 0} canRedo={steps.redo.length > 0} />
           <span className="sheet-tools-group">
             <Menu label="Quick formula" entries={sumEntries} trigger={<button type="button" className="strip-btn" aria-label="Quick formula" title="Quick formula" onMouseDown={keep}><Icon d={ICONS.sum} /></button>} />
             <Menu label="Number format" entries={formatEntries(sel.c0, sel.c1)} trigger={<button type="button" className="strip-btn" aria-label="Number format" title="Number format" onMouseDown={keep}><Icon d={ICONS.format} /></button>} />

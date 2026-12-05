@@ -655,8 +655,10 @@ test('Assets places a copy of a component and puts a colour style on what is pic
   await inspector().getByRole('button', { name: 'Create component' }).click();
   await expect.poll(() => saved().frames[0]!.children.map((c) => c.type)).toEqual(['instance']);
   // Assets is a left panel, shown from the Panels menu.
-  await shell().getByRole('menubar', { name: 'Menus' }).getByRole('menuitem', { name: 'View', exact: true }).click();
+  await shell().getByRole('tab', { name: 'View', exact: true }).click();
+  await shell().getByRole('menubar', { name: 'Panels' }).getByRole('menuitem', { name: 'Panels', exact: true }).click();
   await shell().getByRole('menuitemcheckbox', { name: 'Assets' }).click();
+  await shell().getByRole('tab', { name: 'Home', exact: true }).click();
   const assets = shell().getByRole('region', { name: 'Assets', exact: true });
   await assets.getByRole('button', { name: 'Place Card' }).click();
   await expect.poll(() => saved().frames[0]!.children.map((c) => c.type)).toEqual(['instance', 'instance']);
@@ -675,8 +677,10 @@ test('a design shared as a library offers its components to another, which takes
   ] });
   fs.writeFileSync(lib, kit(8));
   await start();
-  await shell().getByRole('menubar', { name: 'Menus' }).getByRole('menuitem', { name: 'View', exact: true }).click();
+  await shell().getByRole('tab', { name: 'View', exact: true }).click();
+  await shell().getByRole('menubar', { name: 'Panels' }).getByRole('menuitem', { name: 'Panels', exact: true }).click();
   await shell().getByRole('menuitemcheckbox', { name: 'Assets' }).click();
+  await shell().getByRole('tab', { name: 'Home', exact: true }).click();
   const assets = shell().getByRole('region', { name: 'Assets', exact: true });
   // Kit is a library, so its Button is offered here; placing it brings the component in on a Library page.
   await assets.getByRole('button', { name: 'Place Button from Kit' }).click();

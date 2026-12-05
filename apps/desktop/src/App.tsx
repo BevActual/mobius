@@ -1,7 +1,7 @@
 import { shellStandsDown } from './ui/keyboardClaim';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { MenuBar } from './MenuBar';
-import { buildMenus, type Menu, type MenuContext, type MenuItem, findItem, menusAsData } from './menus';
+import { buildFileMenu, buildHomeMenu, buildMenus, nextZoom, ZOOM_STEPS, type Menu, type MenuContext, type MenuItem, findItem, menusAsData } from './menus';
 import { sendCommand } from './commands';
 import { isNotesFailure, MAIN_BOT_ID, parseLaunchChoice, withSteps, conversationIdFor, MAX_CONTEXT_ITEM_CHARS, MAX_FAVOURITES, type Favourite, actionForPress, describeCombo, FIXED_KEYS, settleBindings, botOfConversation, type ContextItem, type KeyPress, type MailContent, type NoteComment, type CalendarEvent } from '@mobius/shared';
 import { MEETINGS_NOTEBOOK, meetingNote } from './note-insert';
@@ -121,7 +121,7 @@ import { PanelsListed, ShellPanelsContext, pressIs } from './ui/PanelLayout';
 import { calendarDay, meetingKey, meetingStarting, OFFER_SHOWN_MS } from './meeting-start';
 import { alertDue, alertSaid } from './calendar-alerts';
 import { stopReading } from './useSpeech';
-import { OPEN_SPEAKING_SETTINGS, UndoToast, AppFrame, InspectorDock, PanelLayout, PanelsMenu, TooltipLayer, usePanelEntries, type PanelsOfApp, type ShellPanel, type MenuEntry, useAnyMenuOpen, type AppMenuState, type PanelSpec } from './ui';
+import { OPEN_SPEAKING_SETTINGS, UndoToast, AppFrame, InspectorDock, PanelLayout, TooltipLayer, usePanelEntries, type PanelsOfApp, type ShellPanel, type MenuEntry, useAnyMenuOpen, type AppMenuState, type PanelSpec } from './ui';
 import { SideHeadMenu } from './SideHeadMenu';
 import { AppHub, type HubAction } from './AppHub';
 import { SERVICE_NAMES, catchUpAsk, channelLabel, chatItem, isSpaceAccount } from './messages-view';
@@ -269,13 +269,34 @@ function withAppMenu(base: Menu[], own: AppMenuState | null): Menu[] {
 }
 
 /**
- * The title row's menus (docs/design/panel-layouts.md): every menu as a title, the app's own commands in its menu, and
- * View ending with the panels, each with a tick when shown and its key, then Reset layout (there is no Panels button).
+ * The View tab's tools, the same in every app (docs/design/guide.md, Toolbars and tabs): the panels (each with a tick
+ * when shown and its key, then Reset layout), Zoom, the Window group and the previews. The shell adds the Bar group.
  */
-function TitleMenus({ menus, own, panels, shell, onOpenChange }: { menus: Menu[]; own: AppMenuState | null; panels: PanelsOfApp | null; shell: ShellPanel[]; onOpenChange: (open: boolean) => void }) {
-  const rows = usePanelEntries({ app: panels, shell });
-  const all = withAppMenu(menus, own).map((m) => (m.id === 'view' ? { ...m, items: [...m.items, { kind: 'separator' as const }, ...entryItems(rows, 'panel')] } : m));
-  return <MenuBar menus={all} compact={false} onOpenChange={onOpenChange} />;
+function ViewTools({ panels, shell, c, onOpenChange }: { panels: PanelsOfApp | null; shell: ShellPanel[]; c: MenuContext; onOpenChange: (open: boolean) => void }) {
+  const rows = usePanelEntries({ app: panels, shell, describeKeys: (keys) => describeCombo(keys, window.mobius.platform) });
+  const { state: s, do: d } = c;
+  const toggle = (label: string, on: boolean, run: () => void, title?: string) => (
+    <button type="button" className="strip-btn bar-text-btn" aria-pressed={on} onClick={run} {...(title ? { title } : {})}>{label}</button>
+  );
+  return <>
+    <div className="bar-view-group" role="group" aria-label="Panels" data-name="Panels" data-priority="keep">
+      <MenuBar menus={[{ id: 'panels', label: 'Panels', items: entryItems(rows, 'panel') }]} compact={false} label="Panels" onOpenChange={onOpenChange} />
+    </div>
+    <div className="bar-view-group" role="group" aria-label="Zoom" data-name="Zoom" data-priority="keep">
+      <button type="button" className="strip-btn" aria-label="Zoom out" title="Zoom out" disabled={s.zoom <= ZOOM_STEPS[0]} onClick={() => d.zoom(nextZoom(s.zoom, -1))}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 10h10" /></svg></button>
+      <button type="button" className="strip-btn bar-zoom" aria-label="Actual size" title="Actual size" disabled={s.zoom === 1} onClick={() => d.zoom(1)}>{Math.round(s.zoom * 100)}%</button>
+      <button type="button" className="strip-btn" aria-label="Zoom in" title="Zoom in" disabled={s.zoom >= ZOOM_STEPS.at(-1)!} onClick={() => d.zoom(nextZoom(s.zoom, 1))}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 10h10M10 5v10" /></svg></button>
+    </div>
+    <div className="bar-view-group" role="group" aria-label="Window" data-name="Window" data-priority="keep">
+      {toggle('Split view', s.split, d.toggleSplit, c.keys.splitView ? `Split view (${describeCombo(c.keys.splitView, window.mobius.platform)})` : undefined)}
+      {toggle('Little Mobius', s.miniOpen, d.toggleMini)}
+      {toggle('Today beside the work', s.todayBeside, d.toggleTodayBeside)}
+    </div>
+    <div className="bar-view-group" role="group" aria-label="Preview" data-name="Preview" data-priority="keep">
+      {toggle('Living trefoil', s.trefoil, d.toggleTrefoil, 'The living trefoil while Mobius works (preview)')}
+      {toggle('Glow and shimmer', s.glow, d.toggleGlow, 'The glow round the app Mobius works in (preview)')}
+    </div>
+  </>;
 }
 
 export function App() {
@@ -842,8 +863,8 @@ export function App() {
   const mobiusHere: 'working' | 'needs' | 'review' | undefined = look !== 'glow' ? undefined
     : onScreen(busyIn) ? (activity?.needsYou ? 'needs' : 'working')
       : reviewIn ? 'review' : undefined;
-  // Working in an app that is not on screen: a small chip beside the app button says where, and goes there.
-  const mobiusElsewhere = look === 'glow' && busyIn && !onScreen(busyIn) ? busyIn : null;
+  // Working in an app that is not on screen: a line at the title row's end says what and where, and goes there.
+  const workingElsewhere = busyIn && !onScreen(busyIn) ? busyIn : null;
   const sheetOwn = useRef<AppMenuState | null>(null);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -1998,6 +2019,8 @@ export function App() {
     },
   };
   const menus = buildMenus(menuContext);
+  const fileMenu = buildFileMenu(menuContext);
+  const homeMenu = buildHomeMenu(menuContext);
   // The launcher finds every menu command by name. Going to apps is already there, and editing needs the place you
   // were typing in, so those are left out.
   const launcherCommands = menus.flatMap((m) => m.items.flatMap((i) => (i.kind === 'item' && !i.disabled && !i.id.startsWith('go-') && !['undo', 'redo', 'cut', 'copy', 'paste', 'select-all', 'launcher', 'all-apps'].includes(i.id)
@@ -2559,13 +2582,6 @@ export function App() {
       onRead={() => { if (inReader) { openApp('browser'); return; } if (!active) return; void saveToReader(reading, active.url).then((done) => { if (!done.ok) { setToast(done.message); return; } openApp('reader'); void reading.open(done.path, active.title); }); }}
     />
   );
-  // The menus, as one ⋯ button at the toolbar's trailing end, just before Mobius.
-  // The one ⋯: the shell's menus, with the open app's own commands (AppMenu) in its menu, which the ⋯ opens on. On
-  // macOS the shell's menus are in the system menu bar, so the ⋯ holds only the app's own.
-  const menuBar = (own: AppMenuState | null) => {
-    const withOwn = withAppMenu(nativeMenus ? [] : menus, own);
-    return withOwn.length ? <MenuBar menus={withOwn} compact onOpenChange={setMenuOpen} /> : null;
-  };
   // Mobius, the one panel the shell owns: in the View menu (or the Panels button on macOS).
   const shellPanels: ShellPanel[] = hasRight ? [{ name: 'Mobius', shown: chatOpen, toggle: () => setChatOpen((open) => !open) }] : [];
   // Try another, from any review bar: Mobius is told its change was put back and asked to do it differently.
@@ -2597,18 +2613,21 @@ export function App() {
       mobiusAsked={`${focusToken}:${incoming?.token ?? 0}:${lastWaiting.current}`}
       data={{ 'data-keys-ready': keysReady || undefined, 'data-platform': window.mobius.platform, 'data-app': app, 'data-density': COMPACT_APPS.has(app) && !settingsOpen ? 'compact' : undefined, 'data-settings': settingsOpen || undefined, 'data-chat': rightOpen ? 'open' : 'closed' }}
       toolbar={{
-        // Settings: over the Browser, Settings shows its page title, not the hidden address bar.
-        wideMiddle: inBrowser && !settingsOpen,
+        app: settingsOpen ? 'settings' : app,
         appControls: !settingsOpen,
+        altKeys: window.mobius.platform !== 'darwin',
+        // File, in the title row (macOS: in the system menu bar with the rest).
+        ...(nativeMenus ? {} : { file: <MenuBar menus={[fileMenu]} compact={false} onOpenChange={setMenuOpen} /> }),
+        // Mobius at work somewhere other than what is open: a line at the title row's end that goes there.
+        working: workingElsewhere && activity ? (
+          <button type="button" className="mobius-working" data-needs-you={activity.needsYou || undefined} onClick={() => openApp(workingElsewhere)} title={`Go to ${appName(workingElsewhere)}, where Mobius is working`}>
+            <span className="mobius-ring" aria-hidden="true" />
+            <span>Mobius · {activity.needsYou ? `needs you in ${appName(workingElsewhere)}` : `${activity.label.charAt(0).toLowerCase()}${activity.label.slice(1)} in ${appName(workingElsewhere)}`}</span>
+          </button>
+        ) : undefined,
         lead: <>
           {/* The Go button (docs/design/panel-layouts.md): where you are, and the way to anywhere else (the launcher). */}
           <GoButton app={settingsOpen ? 'settings' : app === 'reader' ? 'browser' : app} {...(!settingsOpen && app === 'agent' ? { name: inAgents ? 'Agents' : 'Home' } : {})} waiting={waitingTotal} {...(keysReady && bindings.launcher ? { keys: describeCombo(bindings.launcher, window.mobius.platform) } : {})} open={launcherOpen} onOpen={openLauncher} />
-          {mobiusElsewhere && (
-            <button type="button" className="mobius-elsewhere" data-needs-you={activity?.needsYou || undefined} onClick={() => openApp(mobiusElsewhere)} title={`Go to ${appName(mobiusElsewhere)}, where Mobius is working`}>
-              <svg viewBox="0 0 20 20" data-app={mobiusElsewhere} aria-hidden="true">{APP_ICONS[mobiusElsewhere]}</svg>
-              <span>{activity?.needsYou ? `Mobius needs you in ${appName(mobiusElsewhere)}` : `Mobius in ${appName(mobiusElsewhere)}`}</span>
-            </button>
-          )}
         </>,
         // The open document's name, or the app's when nothing is open, so the title bar is never blank: the Go button shows
         // only the app's icon (Andrew, 21 November 2026), so the title names Home, Messages and Research too.
@@ -2640,25 +2659,22 @@ export function App() {
         </>,
         // Words and icons never share a capsule: the update notice stands on its own, before the icons.
         status: <><span className="core-status" role="status" data-state={coreStatus}>{CORE_LABEL[coreStatus]}</span><div className="strip-texts"><UpdateNotice /></div></>,
-        // The Panels menu: the sidebar, the open app's own panels, Mobius, and Reset layout.
-        // Settings too: its Sections panel and Mobius, as in every app.
-        // The title row's menus, everywhere but macOS, whose menus are in the system menu bar.
-        ...(nativeMenus ? {} : { menus: (own: AppMenuState | null, panels: PanelsOfApp | null) => <TitleMenus menus={menus} own={own} panels={panels} shell={shellPanels} onOpenChange={setMenuOpen} /> }),
-        panels: (own) => (
-          <PanelsMenu
-            app={own}
-            shell={shellPanels}
-            describeKeys={(keys) => describeCombo(keys, window.mobius.platform)}
-            onReset={() => {}}
-          />
-        ),
+        // The View tab: the panels, Zoom, Window and the previews (the shell adds the Bar group).
+        view: (panels) => <ViewTools panels={panels} shell={shellPanels} c={menuContext} onOpenChange={setMenuOpen} />,
+        // The Home tab's end: the app's own menu, with its own commands (AppMenu), until the app has tabs of its own.
+        home: (own) => {
+          const home = withAppMenu(homeMenu ? [homeMenu] : [], own);
+          return home.length ? <MenuBar menus={home} compact={false} label="App menu" onOpenChange={setMenuOpen} /> : null;
+        },
+        edit: (command) => menuContext.do.edit(command),
         trail: (appMenu) => { sheetOwn.current = appMenu; return <>
           <CommentButton on={commenting} count={openComments.length} suggestions={openSuggestions} onToggle={() => setCommenting((on) => !on)} />
           {/* Agents app (marked): Run now, the one filled button, before the More menu. */}
           {shownAgent && agentView?.kind !== 'new' && !(agentView?.kind === 'show' && agentView.editing) && (shownAgent.id === MAIN_BOT_ID
             ? <button type="button" className="btn primary agent-run" onClick={() => { conversation.startFresh(MAIN_BOT_ID); setAgentView(null); setSideMode('sessions'); }}>New session</button>
             : <button type="button" className="btn primary agent-run" onClick={() => { setAgentRun({ bot: shownAgent.id, text: shownAgent.instructions.trim() || shownAgent.name }); conversation.startFresh(shownAgent.id); setAgentView(null); setSideMode('sessions'); }}>Run now</button>)}
-          {nativeMenus ? menuBar(appMenu) : appMenu && <MenuBar menus={[{ id: 'more', label: 'More', items: entryItems(appMenu.entries, 'more') }]} compact label="More" onOpenChange={setMenuOpen} />}
+          {/* The ⋯: only the tools that did not fit. */}
+          {appMenu && <MenuBar menus={[{ id: 'more', label: 'More', items: entryItems(appMenu.entries, 'more') }]} compact label="More" onOpenChange={setMenuOpen} />}
           {/* Mobius at work with its panel closed: what it is doing, with Stop; a press shows it. */}
           {hasRight && !rightOpen && activity && <WorkingPill activity={bringing ? { ...activity, label: bringing } : activity} onOpen={() => { openRight(); setFocusToken((n) => n + 1); }} onStop={conversation.stop} onPause={conversation.takeOver} onResume={() => handBack()} />}
           {hasRight && <MobiusButton open={rightOpen} toggle={toggleMobius} />}

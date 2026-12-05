@@ -869,7 +869,7 @@ test('Snapshots keep a look by name, kept in the edits, and a click puts it back
   await start();
   const saved = () => JSON.parse(fs.readFileSync(editsFile(), 'utf8'));
   // Take a snapshot from the Photo menu: the Snapshots tab comes forward and asks for its name.
-  await shell().getByRole('menubar', { name: 'Menus' }).getByRole('menuitem', { name: 'Photo', exact: true }).click();
+  await shell().getByRole('menubar', { name: 'App menu' }).getByRole('menuitem', { name: 'Photo', exact: true }).click();
   await shell().getByRole('menuitem', { name: 'Take a snapshot' }).click();
   await shell().getByRole('textbox', { name: 'Snapshot name' }).fill('Warm hills');
   await shell().keyboard.press('Enter');
@@ -1090,7 +1090,7 @@ test('Merge to HDR fuses the bracket taken together into a new photo that keeps 
   const grid = shell().getByRole('list', { name: 'Photos in Lisbon' });
   await expect(grid.getByRole('button', { name: /^dusk-/ })).toHaveCount(3);
   await grid.getByRole('button', { name: 'dusk-1.png' }).focus();
-  await shell().getByRole('menubar', { name: 'Menus' }).getByRole('menuitem', { name: 'Photo', exact: true }).click();
+  await shell().getByRole('menubar', { name: 'App menu' }).getByRole('menuitem', { name: 'Photo', exact: true }).click();
   await shell().getByRole('menuitem', { name: 'Merge to HDR…' }).click();
   const sheet = shell().getByRole('dialog', { name: 'Merge to HDR' });
   await expect(sheet).toBeVisible();
@@ -1142,7 +1142,7 @@ test('Merge to Panorama joins overlapping shots of a wide view into one wider ph
   const grid = shell().getByRole('list', { name: 'Photos in Lisbon' });
   await expect(grid.getByRole('button', { name: /^pier-/ })).toHaveCount(3);
   await grid.getByRole('button', { name: 'pier-1.png' }).focus();
-  await shell().getByRole('menubar', { name: 'Menus' }).getByRole('menuitem', { name: 'Photo', exact: true }).click();
+  await shell().getByRole('menubar', { name: 'App menu' }).getByRole('menuitem', { name: 'Photo', exact: true }).click();
   await shell().getByRole('menuitem', { name: 'Merge to Panorama…' }).click();
   const sheet = shell().getByRole('dialog', { name: 'Merge to Panorama' });
   await expect(sheet).toBeVisible();

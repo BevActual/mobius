@@ -13,7 +13,7 @@ import { emptyHistory, recorded, redone, undone, type History } from './photo-vi
 import { dropIndex, duplicateShot, filmstrip, insertClip, moveShot, nextEdit, parseTimecode, removeShot, rulerLabel, rulerMarks, splitAt, trimShot } from './video-view';
 import { exportFormat, exportName, renderCut, toBase64 } from './video-export';
 import { isNotesFailure } from '@mobius/shared';
-import { AppSidebar, PanelLayout, PanelTab, SidebarRow, SidebarSearch, SidebarSection, ToolbarControls, ToolbarItem, useShowPanelTab, type PanelSpec } from './ui';
+import { AppSidebar, PanelLayout, PanelTab, SidebarRow, SidebarSearch, SidebarSection, ToolbarControls, ToolbarItem, ToolbarUndoFrom, useShowPanelTab, type PanelSpec } from './ui';
 import './video.css';
 import { afterPaint } from './ui/frame';
 
@@ -546,17 +546,10 @@ export function VideoEditor({ video, review, listPanels = [] }: { video: VideoSt
   return (
     <section ref={page} className="video-page" aria-label="Video" onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
       <ToolbarControls label="Edit">
-        {/* Each group on its own, so a short toolbar moves them into the ⋯ menu: zoom first, then undo and redo, then the
+        {/* Each group on its own, so a short toolbar moves them into the ⋯ menu: zoom first, then the
             cut's tools. Export always stays. */}
-        <ToolbarItem priority="low" menu={[
-          { label: 'Undo', keys: `${MOD()}Z`, disabled: history.current.past.length === 0, run: undo },
-          { label: 'Redo', keys: `${MOD()}Y`, disabled: history.current.future.length === 0, run: redo },
-        ]}>
-        <div className="ui-toolbar-group video-history">
-          <button type="button" className="strip-btn" aria-label="Undo" title={`Undo (${MOD()}Z)`} disabled={history.current.past.length === 0} onClick={undo}><Icon d="M7.5 6 4 9.5 7.5 13M4.5 9.5H12a4 4 0 0 1 0 8h-2" /></button>
-          <button type="button" className="strip-btn" aria-label="Redo" title={`Redo (${MOD()}Y)`} disabled={history.current.future.length === 0} onClick={redo}><Icon d="M12.5 6 16 9.5 12.5 13M15.5 9.5H8a4 4 0 0 0 0 8h2" /></button>
-        </div>
-        </ToolbarItem>
+        {/* Undo and Redo are the shell's, pinned at the tool row's start: they press the cut's own. */}
+        <ToolbarUndoFrom undo={undo} redo={redo} canUndo={history.current.past.length > 0} canRedo={history.current.future.length > 0} />
         <ToolbarItem menu={[
           { label: 'Split at the playhead', keys: 'S', disabled: !canSplit, run: split },
           { label: 'Duplicate shot', keys: `${MOD()}D`, disabled: !sel, run: () => { if (sel) duplicate(sel.id); } },

@@ -37,7 +37,7 @@ import { DocFind, findKeyOf } from './DocFind';
 import { linkTo, pageOfLink, pagesMatching } from './note-links';
 import { acceptGroup, placeChanges, COUNT_ORDER, countLabel, docStats, headingInView, type CountShown } from './docs-view';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
-import { AppMenu, Button, Dialog, ListenButton, Menu, PanelTab, Segmented, ToolbarControls, ToolbarItem, UndoToast, useInspector, type MenuEntry } from './ui';
+import { AppMenu, Button, Dialog, ListenButton, Menu, PanelTab, Segmented, ToolbarControls, ToolbarItem, ToolbarUndoFrom, UndoToast, useContextualTab, useInspector, type MenuEntry } from './ui';
 import { APP_ICONS } from './Rail';
 import { timeLabel } from './dates';
 import { relativeTime } from './relative-time';
@@ -258,6 +258,8 @@ function Toolbar({ editor, onTool, busy, extras, trailing, inFrame, flush = fals
     { label: 'Delete the column', run: run((c) => c.deleteColumn()) },
     { label: 'Delete the table', run: run((c) => c.deleteTable()), danger: true },
   ];
+  // While the caret is in a table, the Table tab comes and is chosen; leaving the table goes back to the tab before.
+  useContextualTab({ id: 'table', label: 'Table', icon: tableIcon, key: 'T', when: inFrame && state.table });
   if (inFrame) {
     // The timeless toolbar (Docs on the frame): the style, B I U, then lists, table and link, then Share. What is used
     // less often is at the top of the window's one ⋯ (AppMenu): the other lists and marks, Insert, Mobius's writing tools
@@ -301,14 +303,12 @@ function Toolbar({ editor, onTool, busy, extras, trailing, inFrame, flush = fals
         ? { label: 'Use the sans-serif font', run: () => extras.onFont('sans') }
         : { label: 'Use a serif font', run: () => extras.onFont('serif') },
     ];
-    return (
+    return (<>
       <ToolbarControls label="Docs">
         <div className="doc-toolbar doc-bar" data-frame data-flush={flush || undefined} data-mode={extras.mode} role="toolbar" aria-label="Format">
           {!viewing && <>
-          <span className="doc-bar-group">
-            {btn('Undo', `Undo (${mod}Z)`, undefined, run((c) => c.undo()), <Icon d="M7.5 6 4 9.5 7.5 13M4.5 9.5H12a4 4 0 0 1 0 8h-2" />)}
-            {btn('Redo', `Redo (${mod}Shift+Z)`, undefined, run((c) => c.redo()), <Icon d="M12.5 6 16 9.5 12.5 13M15.5 9.5H8a4 4 0 0 0 0 8h2" />)}
-          </span>
+          {/* Undo and Redo are the shell's, pinned at the tool row's start: they press the document's own. */}
+          <ToolbarUndoFrom undo={run((c) => c.undo())} redo={run((c) => c.redo())} />
           <span className="doc-bar-group">
             <Menu label="Paragraph style" entries={STYLES_SHOWN.map((s) => ({ label: s.label, checked: state.style === s.id, keys: `${mod}Alt+${s.key}`, run: () => setStyle(s.id) }))}
               trigger={<button type="button" className="doc-bar-style" aria-label={`Paragraph style: ${styleName}`} title="Paragraph style"><span>{styleName}</span><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3.5 5 6 7.5 8.5 5" /></svg></button>} />
@@ -356,7 +356,24 @@ function Toolbar({ editor, onTool, busy, extras, trailing, inFrame, flush = fals
           <AppMenu label="Docs" entries={more} />
         </div>
       </ToolbarControls>
-    );
+      {/* The Table tab, while the caret is in a table: its rows and columns as buttons. */}
+      {state.table && (
+        <ToolbarControls label="Table" tab="table">
+          <div className="doc-toolbar doc-bar" data-frame role="toolbar" aria-label="Table">
+            <span className="doc-bar-group" role="group" aria-label="Rows and columns">
+              {(['Row above', 'Row below', 'Column before', 'Column after'] as const).map((label, i) => (
+                <button key={label} type="button" className="strip-btn bar-text-btn" title={tableRows[i]!.label} onMouseDown={(e) => e.preventDefault()} onClick={tableRows[i]!.run}>{label}</button>
+              ))}
+            </span>
+            <span className="doc-bar-group" role="group" aria-label="Delete">
+              {(['Delete row', 'Delete column', 'Delete table'] as const).map((label, i) => (
+                <button key={label} type="button" className="strip-btn bar-text-btn" data-danger={i === 2 || undefined} title={tableRows[4 + i]!.label} onMouseDown={(e) => e.preventDefault()} onClick={tableRows[4 + i]!.run}>{label}</button>
+              ))}
+            </span>
+          </div>
+        </ToolbarControls>
+      )}
+    </>);
   }
   const bar = (
     <div className="doc-toolbar" data-frame={inFrame || undefined} role="toolbar" aria-label="Format">

@@ -728,16 +728,23 @@ html[data-density='compact'] .dl-item { padding: 3px 8px; }
   animation: glow-hue var(--dur-hue-mark) linear infinite;
 }
 @keyframes glow-hue { to { --glow-hue: 625deg; } }
-/* Mobius at work in an app that is not on screen: a chip beside the app button, its ring travelling, that goes there. */
-.mobius-elsewhere {
-  display: inline-flex; align-items: center; gap: var(--sp-2); height: 26px; padding: 0 var(--sp-3) 0 var(--sp-2); margin-left: var(--sp-2);
-  border: 1.5px solid transparent; border-radius: var(--radius-pill); font-size: var(--fs-sm); color: var(--ink); white-space: nowrap; cursor: pointer;
-  background: linear-gradient(var(--raised), var(--raised)) padding-box,
-    conic-gradient(from var(--edge-turn), oklch(var(--mobius-l) calc(var(--mobius-c) + 0.04) 265deg), oklch(var(--mobius-l) calc(var(--mobius-c) + 0.04) 25deg), oklch(var(--mobius-l) calc(var(--mobius-c) + 0.04) 145deg), oklch(var(--mobius-l) calc(var(--mobius-c) + 0.04) 265deg)) border-box;
-  animation: edge-turn var(--dur-edge) linear infinite, edge-in var(--dur-slow) var(--ease);
+/* Mobius at work somewhere other than what is open: a line at the title row's end, a small turning colour ring, then
+   what it does and where ("Mobius · drafting 2 replies in Mail"). It goes there; it goes when the work ends. */
+.mobius-working {
+  display: inline-flex; align-items: center; gap: var(--sp-2); height: 24px; min-width: 0; max-width: 34ch; padding: 0 var(--sp-2);
+  border: 0; border-radius: var(--radius-control); background: none; font-size: var(--fs-sm); color: var(--muted); white-space: nowrap; cursor: pointer;
+  animation: edge-in var(--dur-slow) var(--ease); -webkit-app-region: no-drag;
 }
-.mobius-elsewhere svg { width: 15px; height: 15px; }
-.mobius-elsewhere[data-needs-you] { background: linear-gradient(var(--raised), var(--raised)) padding-box, linear-gradient(var(--warning), var(--warning)) border-box; animation: edge-in var(--dur-slow) var(--ease); }
+.mobius-working > span:last-child { overflow: hidden; text-overflow: ellipsis; }
+.mobius-working:hover { background: var(--sel); color: var(--ink); }
+.mobius-ring {
+  flex: none; width: 12px; height: 12px; border-radius: 50%;
+  background: conic-gradient(from var(--edge-turn), oklch(var(--mobius-l) calc(var(--mobius-c) + 0.04) 265deg), oklch(var(--mobius-l) calc(var(--mobius-c) + 0.04) 25deg), oklch(var(--mobius-l) calc(var(--mobius-c) + 0.04) 145deg), oklch(var(--mobius-l) calc(var(--mobius-c) + 0.04) 265deg));
+  -webkit-mask: radial-gradient(circle, transparent 3.5px, #000 4px); mask: radial-gradient(circle, transparent 3.5px, #000 4px);
+  animation: edge-turn var(--dur-edge) linear infinite;
+}
+.mobius-working[data-needs-you] { color: var(--ink); }
+.mobius-working[data-needs-you] .mobius-ring { background: var(--warning); animation: none; }
 @keyframes edge-in { from { opacity: 0; } }
 :root[data-working-look="glow"] .composer[data-working="agent"] .working-label,
 :root[data-working-look="glow"] .work-now-word,
@@ -749,7 +756,7 @@ html[data-density='compact'] .dl-item { padding: 3px 8px; }
 }
 @keyframes caption-shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
 @media (prefers-reduced-motion: reduce) {
-  .stage[data-mobius-here]::after, .stage[data-mobius-here]::before, .mobius-elsewhere { animation: none; --edge-turn: 200deg; }
+  .stage[data-mobius-here]::after, .stage[data-mobius-here]::before, .mobius-working, .mobius-ring { animation: none; --edge-turn: 200deg; }
   .stage[data-mobius-here="review"]::before { display: none; }
   :root[data-working-look="glow"][data-mobius-working] :is(.note-row, .list-row, .task, .code-file)[data-proposed] { animation: none; }
   :root[data-working-look="glow"] .composer[data-working="agent"] .working-label,
@@ -2468,8 +2475,72 @@ html :is(.launcher, .hub, .popmenu-list, .convo-menu, .menu-panel, .selection-me
 .window-btn:hover { background: var(--sel); }
 .window-btn[data-window="close"]:hover { background: var(--danger); color: white; }
 .title-row:has(.window-buttons) .title-end { gap: var(--sp-2); align-self: stretch; }
-/* macOS: the system's traffic lights sit over the top bar's start, so it starts after them. */
-.app[data-platform="darwin"] > .context-strip { padding-left: 78px; }
+/* ---- The tabbed top bar (docs/design/guide.md, Toolbars and tabs) ---------------------------------------------------
+   Title row: the app icon, File, the app's tabs, View, a contextual tab after a divider; what is open in the middle.
+   Tool row: the chosen tab's tools, Undo and Redo pinned at their start, one group at the end. */
+.bar-tabs { display: flex; align-items: center; gap: 1px; margin-left: var(--sp-1); -webkit-app-region: no-drag; }
+.bar-tab { position: relative; display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 9px; border: 0; border-radius: var(--radius-control); background: none; color: var(--muted); font: inherit; font-size: var(--fs-sm); white-space: nowrap; cursor: pointer; }
+.bar-tab:hover { background: var(--field); color: var(--ink); }
+.bar-tab[aria-selected="true"] { background: var(--sel); color: var(--ink); font-weight: var(--fw-medium); }
+.bar-tab:focus-visible { outline: 2px solid var(--focus, var(--c-blue)); outline-offset: -2px; }
+.bar-tab svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.5; }
+/* A contextual tab (Table while in a table): a soft tint and a blue underline; it slides in as it comes. */
+.bar-tab[data-contextual] { color: var(--c-blue); background: color-mix(in srgb, var(--c-blue) 8%, transparent); animation: bar-tab-in var(--dur-med) var(--ease); }
+.bar-tab[data-contextual]::after { content: ""; position: absolute; left: 8px; right: 8px; bottom: 1px; height: 2px; border-radius: 1px; background: var(--c-blue); }
+.bar-tab[data-contextual][aria-selected="true"] { background: color-mix(in srgb, var(--c-blue) 14%, transparent); }
+@keyframes bar-tab-in { from { opacity: 0; transform: translateX(-6px); } }
+.bar-tabs-sep { width: var(--hairline-w); height: 16px; margin: 0 var(--sp-1); background: var(--line); }
+/* Holding Alt: each tab's letter, in a small cap; Alt with the letter chooses the tab. */
+.bar-tab-key { display: none; position: absolute; top: -3px; right: -2px; min-width: 14px; height: 14px; padding: 0 3px; border-radius: 4px; background: var(--ink); color: var(--bg); font-size: 10px; font-weight: var(--fw-semibold); line-height: 14px; text-align: center; }
+.app[data-bar-letters] .bar-tab-key { display: block; }
+/* What is open, centred: its folder in grey, then its name; as a button it takes a fill on hover. */
+.title-btn { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-width: 0; height: 26px; padding: 0 var(--sp-2); border: 0; border-radius: var(--radius-control); background: none; color: inherit; font: inherit; cursor: pointer; -webkit-app-region: no-drag; }
+.title-btn:hover, .title-btn[data-popup-open] { background: var(--field); }
+.title-row .title-folder { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-size: var(--fs-md); white-space: nowrap; }
+.title-row .title-sep { margin: 0 0 0 6px; color: var(--muted); }
+.strip-title .title-name { overflow: hidden; text-overflow: ellipsis; }
+/* The tool row: tools swap with a short cross-fade when the tab changes. */
+.context-strip[data-titled] > .ui-toolbar-slot > .ui-toolbar-group:not([hidden]) { animation: bar-tools-in var(--dur-med) var(--ease); }
+@keyframes bar-tools-in { from { opacity: 0; } }
+.ui-toolbar-slot > .bar-pinned { order: -1; }
+.ui-toolbar-slot[data-covered] > .bar-pinned { display: flex; }
+.ui-toolbar-slot[data-view] > :not([data-view], .bar-pinned) { display: none; }
+.ui-toolbar-slot[data-view] > [data-view] { display: flex; }
+.bar-view-group { display: flex; align-items: center; gap: 2px; }
+.bar-view-group + .bar-view-group { position: relative; margin-left: var(--sp-2); padding-left: var(--sp-2); }
+.bar-view-group + .bar-view-group::before { content: ""; position: absolute; left: 0; top: 6px; bottom: 6px; width: var(--hairline-w); background: var(--line); }
+.bar-text-btn { width: auto; padding: 0 var(--sp-2); font-size: var(--fs-sm); white-space: nowrap; }
+.bar-text-btn[aria-pressed="true"] { background: var(--sel); color: var(--ink); }
+.bar-zoom { width: auto; min-width: 46px; padding: 0 var(--sp-1); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+.bar-mode:empty { display: none; }
+.bar-mode { display: inline-flex; align-items: center; color: var(--muted); font-size: var(--fs-sm); }
+/* Mobius's suggestion, before the end group: a dashed Mobius edge; taken with a click or Ctrl+Enter, × dismisses. */
+.mobius-suggest { display: inline-flex; align-items: center; height: 28px; border: 1px dashed var(--mobius); border-radius: var(--radius-control); color: var(--mobius); font-size: var(--fs-sm); }
+.mobius-suggest-take { height: 100%; padding: 0 var(--sp-2); border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.mobius-suggest-x { width: 22px; height: 100%; border: 0; background: none; color: var(--muted); cursor: pointer; }
+.mobius-suggest :is(button):hover { background: color-mix(in srgb, var(--mobius) 8%, transparent); }
+/* Group names: a small tag under a group on hover, or under every group with View › Group names on (54px row). */
+.context-strip .ui-toolbar-group[data-name], .context-strip .bar-view-group[data-name] { position: relative; }
+.context-strip .ui-toolbar-group[data-name]:not(.bar-view):hover::after, .context-strip .bar-view-group[data-name]:hover::after {
+  content: attr(data-name); position: absolute; left: 50%; top: calc(100% + 2px); z-index: 5; transform: translateX(-50%); padding: 1px 6px; border-radius: 4px;
+  background: var(--raised); box-shadow: 0 0 0 var(--hairline-w) var(--line); color: var(--muted); font-size: 10px; line-height: 14px; white-space: nowrap; pointer-events: none;
+}
+.app[data-bar-names] { --context: 54px; }
+.app[data-bar-names] .context-strip .ui-toolbar-group[data-name]:not(.bar-view), .app[data-bar-names] .context-strip .bar-view-group[data-name] { padding-bottom: 14px; }
+.app[data-bar-names] .context-strip .ui-toolbar-group[data-name]:not(.bar-view)::after, .app[data-bar-names] .context-strip .bar-view-group[data-name]::after {
+  content: attr(data-name); position: absolute; left: 50%; bottom: 0; top: auto; transform: translateX(-50%); padding: 0; background: none; box-shadow: none; color: var(--muted); font-size: 10px; line-height: 14px; white-space: nowrap; pointer-events: none;
+}
+/* The tool row hidden (a double-click on a tab): the end group moves up into the title row. */
+.app[data-bar-collapsed]:has(> .title-row) { grid-template-rows: auto 0 minmax(0, 1fr); }
+.title-end > .strip-right { display: flex; align-items: center; gap: var(--sp-1); -webkit-app-region: no-drag; }
+/* Narrow windows: the title trims and moves aside before any tool folds; the tabs never fold. */
+.title-row .bar-tabs { flex: none; }
+@media (max-width: 900px) { .title-row .title-folder { display: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .bar-tab[data-contextual], .context-strip[data-titled] > .ui-toolbar-slot > .ui-toolbar-group:not([hidden]) { animation: none; }
+}
+/* macOS: the window's own traffic lights sit at the title row's start (the overlay title bar). */
+.app[data-platform="darwin"] > .title-row { padding-left: 78px; }
 .app:has(> .title-row) { grid-template-rows: auto var(--context) minmax(0, 1fr); }
 .menu-panel[data-compact]:not(:has(.menu-names)) { min-width: 200px; }
 .context-strip .cap-group { height: auto; padding: 0; background: none; box-shadow: none; border-radius: 0; gap: 2px; }
@@ -2794,7 +2865,7 @@ body { font-variant-numeric: tabular-nums; }
 /* A value wraps to a second line rather than being cut off mid-word in a narrow panel. */
 .glance-value { margin: 2px 0 0; font-weight: var(--fw-semibold); font-variant-numeric: tabular-nums; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .glance-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); min-height: 20px; }
-.glance-title { margin: 0; font-size: var(--fs-xs); font-weight: var(--fw-regular, 400); color: var(--muted); }
+.glance-title { margin: 0; font-size: var(--fs-xs); font-weight: var(--fw-regular); color: var(--muted); }
 .glance-action { margin: -6px -6px -6px auto; }
 .messages > .glance-slot, .messages > .result-slot { align-self: stretch; margin: 4px 4px 8px; }
 .chat.full .messages > :is(.glance-slot, .result-slot) { width: 100%; max-width: 760px; margin-left: auto; margin-right: auto; box-sizing: border-box; }
@@ -2948,6 +3019,8 @@ html:not([data-density="compact"]) .app[data-density="compact"] .chat:not(.full)
 /* Tools that fill the row (Calendar's, a browser's address, Sheets' formula bar, an editor's format bar) take all the
    room before the trailing icons rather than a centred column, which a container-sized child would shrink to nothing. */
 .context-strip[data-titled] > .ui-toolbar-slot:has(.photo-tabs, .sheet-tools, .design-tools) { grid-column: 1 / 3; justify-content: flex-start; }
+/* Their columns too: the centred column and its twin at the end would otherwise cap them at half the row. */
+.context-strip[data-titled]:has(> .ui-toolbar-slot .photo-tabs, > .ui-toolbar-slot .sheet-tools, > .ui-toolbar-slot .design-tools) { grid-template-columns: minmax(0, 1fr) 0 auto; }
 /* Notes and Docs (marked, panel look): their tool rows are centred on the window like Calendar's. */
 
 /* The Mobius button, in every look: a Mobius-coloured trefoil, the one Mobius's colour in the bars. At rest it has no tint, so open and
