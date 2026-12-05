@@ -22,7 +22,7 @@ describe('SVG and PDF export', () => {
     expect(svg).toContain('text-anchor="middle"');
     expect(svg).toContain('fill="#1d1d1f" fill-opacity="0.502"');
     expect(svg).toContain('transform="rotate(45 25 65)"');
-    expect(svg).toContain('<feDropShadow dx="0" dy="2"');
+    expect(svg).toContain('<feOffset in="SourceAlpha" dx="0" dy="2" result="o0"/><feGaussianBlur in="o0" stdDeviation="6"');
     expect(svg).toContain('stroke-width="2"');
     expect(svg).toContain('marker-end="url(#');
   });

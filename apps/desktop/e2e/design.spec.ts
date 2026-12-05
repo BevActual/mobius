@@ -892,6 +892,27 @@ test('a row of tags wraps onto a second line, and a badge set to ignore auto lay
   await expect.poll(places).toEqual([['One', 10, 10], ['Two', 110, 10], ['Three', 10, 50], ['Badge', 190, 4]]);
 });
 
+test('a card gets a drop shadow and an inner one, a blend, and frosted glass over what is behind it', async () => {
+  await start();
+  const tree = shell().getByRole('tree', { name: 'Frames and layers' });
+  await tree.getByRole('button', { name: 'Card', exact: true }).click();
+  await inspector().getByRole('button', { name: 'Add drop shadow' }).click();
+  await inspector().getByRole('button', { name: 'Add another shadow' }).click();
+  await inspector().getByRole('combobox', { name: 'Drop shadow 2 kind' }).selectOption('inner');
+  await expect.poll(() => { const c = saved().frames[0]!.children[1] as { shadow?: { y: number }; shadows?: { inner?: boolean }[] }; return [c.shadow?.y, c.shadows?.[0]?.inner]; }).toEqual([4, true]);
+  await inspector().getByRole('combobox', { name: 'Blend' }).selectOption('multiply');
+  await inspector().getByRole('textbox', { name: 'Background blur' }).fill('20');
+  await inspector().getByRole('textbox', { name: 'Background blur' }).press('Enter');
+  await expect.poll(() => { const c = saved().frames[0]!.children[1] as { blend?: string; backdrop?: number }; return [c.blend, c.backdrop]; }).toEqual(['multiply', 20]);
+  const card = canvas().getByLabel('Rectangle Card');
+  await expect(card).toHaveCSS('box-shadow', /inset/);
+  await expect(card).toHaveCSS('mix-blend-mode', 'multiply');
+  await expect(card).toHaveCSS('backdrop-filter', 'blur(20px)');
+  // Removing the first leaves the inner one.
+  await inspector().getByRole('button', { name: 'Remove drop shadow 1' }).click();
+  await expect.poll(() => (saved().frames[0]!.children[1] as { shadow?: { inner?: boolean }; shadows?: unknown }).shadow?.inner).toBe(true);
+});
+
 test('with no designs at all, the empty page starts one itself: New design is right there', async () => {
   fs.rmSync(path.join(userData, 'workspace', 'designs'), { recursive: true, force: true });
   model = await startModel([]);
