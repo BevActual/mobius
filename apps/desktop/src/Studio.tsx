@@ -46,7 +46,7 @@ import { runTransform, type ArpStyle, type TransformId, type TransformSettings }
 import { StudioTransform, loadTransformSettings } from './StudioTransform';
 import { makeClipOf, putPart, putRework, type MakeArrange } from './studio-make';
 import { StudioWorkbench } from './StudioBench';
-import { effectName, recordOver, duplicateClip as duplicateArrange, followScroll, moveClip, resizeClip, toggleClipLoop, setClipLoop, scaleClipLoop, GRIDS, deviceSettingText, notesDiffer, soundChanges, recordedNote, joinNotes, splitNotes, keyboardDrum, keyboardPitch, nudgeKeyVelocity, spellIn, scaleRows, stepOctave, addNote, clipsOf, setStep, stepCells, effectText, eqBands, eqFromBand, type EqEffect, cycleOf, duplicateNotes, nudgeVelocity, isBlack, moveNotes, notesIn, pasteNotes, position, removeNotes, setVelocity, setChance, setWord, setStepExtra, setRowStep, setRowStepExtra, setRowLength, ROW_LENGTH_MIN, stepsPerBar, stepMark, stepNotes, snap, soundText, kitText, panText, stretchNotes, type Cycle, type Picked } from './studio-view';
+import { effectName, recordOver, setClipFades, duplicateClip as duplicateArrange, followScroll, moveClip, resizeClip, toggleClipLoop, setClipLoop, scaleClipLoop, GRIDS, deviceSettingText, notesDiffer, soundChanges, recordedNote, joinNotes, splitNotes, keyboardDrum, keyboardPitch, nudgeKeyVelocity, spellIn, scaleRows, stepOctave, addNote, clipsOf, setStep, stepCells, effectText, eqBands, eqFromBand, type EqEffect, cycleOf, duplicateNotes, nudgeVelocity, isBlack, moveNotes, notesIn, pasteNotes, position, removeNotes, setVelocity, setChance, setWord, setStepExtra, setRowStep, setRowStepExtra, setRowLength, ROW_LENGTH_MIN, stepsPerBar, stepMark, stepNotes, snap, soundText, kitText, panText, stretchNotes, type Cycle, type Picked } from './studio-view';
 import { secondsAt, setTempoLine, tempoAt, tempoChanges, tempoLine, TEMPO_MAX, TEMPO_MIN } from './studio-tempo';
 import { type AutoChoice, stackTargets, autoChoices, envelopeChoices, fromLane, laneEmpty, override, overrideEffect, reEnable, setAuto, setEnvelope, setUnlinked, toLane, movedSettings } from './studio-auto';
 import { effectHelp, PAD_HELP, TRACK_HELP } from './studio-help';
@@ -309,7 +309,7 @@ function TakeLane({ track, take, bw, beats, tempo, songPath, hearing, onHear, on
 const isClip = (t: HTMLElement) => t.closest('.studio-clip, .studio-clip-body') !== null;
 
 /** What a clip in Arrange can be asked to do: moved or stretched by dragging, and the rest from its menu or keys. */
-interface ClipActions { onMove: (id: string, start: number) => void; onResize: (id: string, length: number) => void; onMenu: (id: string, x: number, y: number) => void; onKey: (id: string, key: 'delete' | 'duplicate' | 'mute' | 'double' | 'halve' | 'take-up' | 'take-down') => void }
+interface ClipActions { onMove: (id: string, start: number) => void; onResize: (id: string, length: number) => void; onFades: (id: string, to: { fadeIn?: number; fadeOut?: number }) => void; onMenu: (id: string, x: number, y: number) => void; onKey: (id: string, key: 'delete' | 'duplicate' | 'mute' | 'double' | 'halve' | 'take-up' | 'take-down') => void }
 
 /**
  * A track's clips: solid blocks in the track's colour with the notes drawn small inside, dashed and unfilled while
@@ -337,6 +337,28 @@ function Clips({ track, proposed, bw, onOpen, actions, songPath, tempo, perBar =
     const step = e.altKey ? 1 : perBar;
     const from = drag.size ? drag.length : drag.start;
     setDrag({ ...drag, now: Math.max(drag.size ? step : 0, from + Math.round((e.clientX - drag.x) / bw / step) * step) });
+  };
+  // A fade handle being dragged (Live 12, 22 "Audio Clip Fades"): which clip, which fade, where it began, and its
+  // length now in beats. Fades move freely, a sixty-fourth of a beat at a time.
+  const [fading, setFading] = useState<{ id: string; out: boolean; x: number; was: number; now: number } | null>(null);
+  const grabFade = (e: React.PointerEvent, c: ArrangeClip, out: boolean) => {
+    if (e.button !== 0 || still) return;
+    e.stopPropagation();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    const was = (out ? c.fadeOut : c.fadeIn) ?? 0;
+    setFading({ id: c.id, out, x: e.clientX, was, now: was });
+  };
+  const followFade = (e: React.PointerEvent, c: ArrangeClip) => {
+    if (!fading) return;
+    e.stopPropagation();
+    const moved = ((e.clientX - fading.x) / bw) * (fading.out ? -1 : 1);
+    const room = c.length - ((fading.out ? c.fadeIn : c.fadeOut) ?? 0);
+    setFading({ ...fading, now: Math.max(0, Math.min(room, Math.round((fading.was + moved) * 64) / 64)) });
+  };
+  const dropFade = (e: React.PointerEvent) => {
+    e.stopPropagation();
+    if (fading && fading.now !== fading.was) actions.onFades(fading.id, fading.out ? { fadeOut: fading.now } : { fadeIn: fading.now });
+    setFading(null);
   };
   const drop = () => {
     if (!drag) return;
@@ -398,6 +420,34 @@ function Clips({ track, proposed, bw, onOpen, actions, songPath, tempo, perBar =
             {turns.map((at) => <span key={at} className="studio-clip-turn" aria-hidden="true" style={{ left: at * bw }} />)}
             <span className="studio-clip-name">{c.name ?? (c.audio ? fileName(c.audio.file) : track.name)}</span>
             {c.take && (track.takes?.length ?? 0) > 1 && <span className="studio-clip-take">{track.takes?.find((k) => k.id === c.take)?.name}</span>}
+            {c.audio && (() => {
+              // Its fades: what each takes away shaded above its curve, and a handle at the top to drag it (Live's
+              // fade handles). Double-clicking a handle takes its fade away.
+              const fadeIn = fading?.id === c.id && !fading.out ? fading.now : c.fadeIn ?? 0;
+              const fadeOut = fading?.id === c.id && fading.out ? fading.now : c.fadeOut ?? 0;
+              const w = Math.max(1, length * bw - 3);
+              const curve = (from: number, to: number) => Array.from({ length: 9 }, (_, i) => `${from + ((to - from) * i) / 8},${100 - 100 * Math.sin((Math.PI / 2) * (i / 8)) ** 2}`).join(' ');
+              const handle = (out: boolean, at: number) => !still && (
+                <span className="studio-clip-fade" data-out={out || undefined} data-on={at > 0 || undefined} aria-hidden="true"
+                  style={out ? { right: Math.min(w - 6, at * bw) } : { left: Math.min(w - 6, at * bw) }}
+                  {...(clipTipWanted() ? { title: `Drag to fade ${out ? 'out' : 'in'}; double-click to take the fade away`, 'data-tip-at': 'pointer' } : {})}
+                  onPointerDown={(e) => grabFade(e, c, out)} onPointerMove={(e) => followFade(e, c)} onPointerUp={dropFade}
+                  onPointerCancel={() => setFading(null)}
+                  onDoubleClick={(e) => { e.stopPropagation(); actions.onFades(c.id, out ? { fadeOut: 0 } : { fadeIn: 0 }); }} />
+              );
+              return (
+                <>
+                  {(fadeIn > 0 || fadeOut > 0) && (
+                    <svg className="studio-clip-fades" aria-hidden="true" viewBox={`0 0 ${w} 100`} preserveAspectRatio="none" style={{ width: w }}>
+                      {fadeIn > 0 && <polygon points={`0,0 ${curve(0, fadeIn * bw)}`} />}
+                      {fadeOut > 0 && <polygon points={`${w},0 ${curve(w, w - fadeOut * bw)}`} />}
+                    </svg>
+                  )}
+                  {handle(false, fadeIn)}
+                  {handle(true, fadeOut)}
+                </>
+              );
+            })()}
             {!still && <span className="studio-clip-edge" aria-hidden="true" onPointerDown={(e) => grab(e, c.id, true)} />}
           </button>
         );
@@ -2684,6 +2734,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
   const clipActions = (trackId: string): ClipActions => ({
     onMove: (id, start) => editClips(trackId, (cs, beats) => moveClip(cs, id, start, beats), ''),
     onResize: (id, length) => editClips(trackId, (cs, beats) => resizeClip(cs, id, length, beats), ''),
+    onFades: (id, to) => editClips(trackId, (cs) => setClipFades(cs, id, to), ''),
     onKey: (id, key) => { if (key === 'take-up' || key === 'take-down') swapTake(trackId, id, key === 'take-up' ? -1 : 1); else arrangeClip(trackId, id, key); },
     onMenu: (id, x, y) => {
       const c = song.tracks.find((t) => t.id === trackId)?.clips.find((k) => k.id === id);
