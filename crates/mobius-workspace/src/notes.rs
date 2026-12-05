@@ -16,6 +16,8 @@ mod moves;
 
 pub const FOLDER: &str = "notes";
 pub const MAX_PAGE: usize = 1024 * 1024;
+/// The most a JSON file kept this way (a design, a song) may hold.
+pub const MAX_FILE: usize = 16 * 1024 * 1024;
 const MAX_NAME: usize = 80;
 const MAX_PAGES: usize = 2000;
 const MAX_HITS: usize = 100;
@@ -466,7 +468,8 @@ impl Notes {
     /// Save what the person typed. Refused if the page changed on disk since `base` (its `modified` when read), so an
     /// edit the assistant made meanwhile is never overwritten silently.
     pub fn save(&self, path: &str, content: &str, base: Option<u64>) -> Res<Value> {
-        if content.len() > MAX_PAGE {
+        // Designs, songs and boards are JSON and grow bigger than any page of writing: a big design holds thousands of layers.
+        if content.len() > if self.ext == "md" { MAX_PAGE } else { MAX_FILE } {
             return Err("that page is too long".into());
         }
         let file = self.page(path)?;
@@ -1352,6 +1355,18 @@ mod tests {
         assert_eq!(list[0]["pages"].as_array().unwrap().len(), 1);
         assert_eq!(list[0]["pages"][0]["title"], "Home");
         assert!(designs.read("Trip app/notes.md").is_err());
+    }
+
+    #[test]
+    fn a_design_may_be_bigger_than_a_page_of_writing() {
+        let dir = TempDir::new().unwrap();
+        let designs = Notes::in_folder(dir.path().join("work"), dir.path().join("store"), "designs").of_files("json", design_starter);
+        designs.create_notebook("App").unwrap();
+        let path = designs.create_page("App", "Big").unwrap()["path"].as_str().unwrap().to_owned();
+        let big = format!("{{\"pad\":\"{}\"}}", "x".repeat(MAX_PAGE * 3));
+        designs.save(&path, &big, None).unwrap();
+        assert_eq!(designs.read(&path).unwrap()["content"].as_str().unwrap().len(), big.len());
+        assert!(designs.save(&path, &"x".repeat(MAX_FILE + 1), None).is_err());
     }
 
     #[test]

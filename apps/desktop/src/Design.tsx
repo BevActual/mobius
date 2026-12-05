@@ -20,6 +20,7 @@ import { placeSvg, readSvg } from './design-svg-import';
 import { EXPORT_ALBUM, exportFrame, exportLayer, exportPdf, exportSvg, exportTokens, loadPictures, measurer, wrapText } from './design-export';
 import { frameReact, layerCss } from './design-react';
 import { reactToFrame } from './design-react-import';
+import { frameSvg } from './design-svg';
 import { pictureFromUrl } from './picture';
 import { fitText, pieces, rangeHas, shiftRuns, styleRange } from './design-text';
 import { BOOL_NAME, BOOL_OPS, boundsOf, fitPath, movePathPoint, outlined, pathPoints, placedSegs, pointSegs, segsD, shapeSegs, type BoolOp, type PathPoint } from './design-path';
@@ -52,6 +53,16 @@ async function readPicture(file: Blob): Promise<{ base64: string; dataUrl: strin
 
 let measureCache: ((text: string, font: string) => number) | null | undefined;
 /** Text widths as the canvas measures them, or null where there is no canvas to ask. */
+/** Whether a text layer reads and sets the same as before an edit, so its box need not be fitted to its words again. */
+/** From this many frames on a page, frames far outside the view are drawn without their layers. */
+const CULL_FROM = 12;
+/** Below this zoom, on such a page, frames are drawn as a picture each. */
+const THUMB_BELOW = 0.3;
+const TYPE_KEYS = ['text', 'size', 'weight', 'font', 'letter', 'lineHeight', 'case', 'autoSize', 'w', 'h', 'textStyle'] as const;
+function sameType(a: DesignNode, b: DesignNode): boolean {
+  return TYPE_KEYS.every((k) => a[k] === b[k]) && JSON.stringify(a.runs) === JSON.stringify(b.runs);
+}
+
 function textMeasure(): ((text: string, font: string) => number) | null {
   if (measureCache === undefined) { try { measureCache = measurer(); } catch { measureCache = null; } }
   return measureCache;
@@ -312,7 +323,9 @@ function textCss(n: DesignNode, doc: DesignDoc): CSSProperties {
  * inspector, copied and duplicated, text typed on the canvas, and Mobius's changes dashed to keep or discard.
  */
 export function DesignEditor({ designs, review, listPanels = [], onOpenInCode, onAskMobius }: { /** Asks Mobius about the open design, with pictures for it to look at (a screenshot to rebuild as layers). */ onAskMobius?: (label: string, prompt: string, images: string[]) => void; designs: NotesState; review?: { conversation: string } | null; /** The app's list, from the frame: its left panel. */ listPanels?: readonly PanelSpec[]; /** Open as React in Code: a frame's component file, put in the open Code project (or a new one) and opened there; says what went wrong, or null. */ onOpenInCode?: (file: string, text: string, design: string) => Promise<string | null> }) {
-  const parsed = useMemo(() => (designs.page ? parseDesign(designs.text) : null), [designs.page, designs.text]);
+  /** The design an edit here just made, with its text: read back without parsing it again (a big design takes long). */
+  const made = useRef<{ text: string; doc: DesignDoc } | null>(null);
+  const parsed = useMemo(() => (designs.page ? (made.current?.text === designs.text ? { doc: made.current.doc } : parseDesign(designs.text)) : null), [designs.page, designs.text]);
   const doc = parsed && 'doc' in parsed ? parsed.doc : null;
   const [selected, setSelected] = useState<string[]>([]);
   const [tool, setTool] = useState<Tool>('move');
@@ -354,6 +367,29 @@ export function DesignEditor({ designs, review, listPanels = [], onOpenInCode, o
   const [moving, setMoving] = useState<{ id: string; target?: string; place?: 'above' | 'below' } | null>(null);
   const copied = useRef<{ frame: string; nodes: DesignNode[] } | null>(null);
   const view = useRef<HTMLDivElement>(null);
+  /** On a page of many frames, the layer list shows a frame's layers only when it is opened (or something in it is picked). */
+  const [frameOpen, setFrameOpen] = useState<Record<string, boolean>>({});
+  /** Pictures of frames, for a big page seen from far out: one picture each in place of its layers, made again only when the frame changes. */
+  const thumbs = useRef(new Map<string, { key: string; src: string }>());
+  const thumbOf = (f: DesignFrame): string => {
+    const key = `${JSON.stringify(f)}|${JSON.stringify(doc?.styles)}|${JSON.stringify(doc?.textStyles ?? [])}|${Object.keys(pictures).length}`;
+    const had = thumbs.current.get(f.id);
+    if (had?.key === key) return had.src;
+    const measure = textMeasure() ?? ((t: string, font: string) => t.length * (Number(/(\d+)px/.exec(font)?.[1]) || 16) * 0.55);
+    const src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(frameSvg(doc!, f, pictures, measure))}`;
+    thumbs.current.set(f.id, { key, src });
+    return src;
+  };
+  const listOpen = (f: DesignFrame): boolean => frameOpen[f.id] ?? (shownFrames.length <= CULL_FROM || f.children.some((c) => selected.includes(c.id)));
+  /** The canvas's size on screen, so frames far outside it are drawn without their layers (a big design stays quick). */
+  const [viewSize, setViewSize] = useState({ w: 0, h: 0 });
+  useEffect(() => {
+    const el = view.current;
+    if (!el || typeof ResizeObserver === 'undefined') return undefined;
+    const watch = new ResizeObserver(() => setViewSize({ w: el.clientWidth, h: el.clientHeight }));
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, [designs.page?.path]);
   const file = designs.page ? `designs/${designs.page.path}` : null;
   const { before, keep, discard } = useDesignReview(review, file, designs.page?.base);
   const changed = useMemo(() => (doc && before !== undefined ? changedIds(before, doc) : new Set<string>()), [doc, before]);
@@ -403,28 +439,34 @@ export function DesignEditor({ designs, review, listPanels = [], onOpenInCode, o
     const first = pagesOf(next)[0]!.id;
     if (page !== first) for (const f of next.frames) if (!doc.frames.some((x) => x.id === f.id) && !f.page) f.page = page;
     // A frame resized: its layers keep what their constraints say (those moved in the same change stay where they went).
+    const before = new Map(doc.frames.map((f) => [f.id, f]));
+    const layersBefore = (f: DesignFrame | undefined) => new Map((f?.children ?? []).map((c) => [c.id, c]));
     for (const f of next.frames) {
-      const was = doc.frames.find((x) => x.id === f.id);
+      const was = before.get(f.id);
       if (!was || f.layout || (was.w === f.w && was.h === f.h)) continue;
+      const olds = layersBefore(was);
       for (const c of f.children) {
-        const old = was.children.find((x) => x.id === c.id);
+        const old = olds.get(c.id);
         if (c.pin && old && old.x === c.x && old.y === c.y && old.w === c.w && old.h === c.h) Object.assign(c, pinned(c, was, f));
       }
     }
     // Text: its parts set apart follow what was typed, and a box that follows its words is fitted to them. Sizing it by
     // hand ends that: a wider auto-width box wraps (auto height), a taller one keeps its size.
     const measure = textMeasure();
+    // Only text that changed is measured again: a big design has thousands of text layers.
+    const stylesSame = JSON.stringify(doc.textStyles ?? []) === JSON.stringify(next.textStyles ?? []);
     for (const f of next.frames) {
-      const was = doc.frames.find((x) => x.id === f.id);
+      const was = before.get(f.id);
+      const olds = layersBefore(was);
       for (const c of f.children) {
         if (c.type !== 'text') continue;
-        const old = was?.children.find((x) => x.id === c.id);
+        const old = olds.get(c.id);
         if (old && old.text !== c.text && JSON.stringify(old.runs) === JSON.stringify(c.runs)) { const runs = shiftRuns(old.text, c.text, c.runs); if (runs) c.runs = runs; else delete c.runs; }
         if (old && c.autoSize && old.autoSize === c.autoSize) {
           if (c.h !== old.h) delete c.autoSize;
           else if (c.w !== old.w && c.autoSize === 'width') c.autoSize = 'height';
         }
-        if (c.autoSize && measure) {
+        if (c.autoSize && measure && !(stylesSame && old && sameType(old, c))) {
           const t = typeOf(c, next);
           const font = `${t.weight} ${t.size}px ${fontStack(t.font)}`;
           const m = (x: string) => measure(x, font) + t.letter * x.length;
@@ -439,6 +481,7 @@ export function DesignEditor({ designs, review, listPanels = [], onOpenInCode, o
       layoutFrame(f);
     }
     const text = writeDesign(next);
+    made.current = { text, doc: next };
     history.record(designs.text, text);
     designs.edit(text);
   }, [doc, designs, history, page]);
@@ -1163,7 +1206,6 @@ export function DesignEditor({ designs, review, listPanels = [], onOpenInCode, o
   const copySvg = async (id: string) => {
     const f = doc.frames.find((x) => x.id === id);
     if (!f) return;
-    const { frameSvg } = await import('./design-svg');
     await navigator.clipboard.writeText(frameSvg(doc, f, pictures, measurer())).then(() => setNotice(`Copied ${f.name} as SVG`), () => setNotice('The SVG could not be copied.'));
   };
   /** A frame as a React component: copied, or opened in Code. */
@@ -1670,15 +1712,18 @@ export function DesignEditor({ designs, review, listPanels = [], onOpenInCode, o
       )}
       <ul role="tree" aria-label="Frames and layers" aria-multiselectable>
         {shownFrames.map((f) => (
-          <li key={f.id} role="treeitem" aria-selected={isPicked(f.id)} aria-expanded data-drop={moving?.target === f.id || undefined} onDragOver={(e) => { if (!moving) return; e.preventDefault(); if (moving.target !== f.id) setMoving({ id: moving.id, target: f.id, place: 'above' }); }} onDrop={(e) => { e.preventDefault(); dropLayer(); }}>
+          <li key={f.id} role="treeitem" aria-selected={isPicked(f.id)} aria-expanded={listOpen(f)} data-drop={moving?.target === f.id || undefined} onDragOver={(e) => { if (!moving) return; e.preventDefault(); if (moving.target !== f.id) setMoving({ id: moving.id, target: f.id, place: 'above' }); }} onDrop={(e) => { e.preventDefault(); dropLayer(); }}>
             {renaming === f.id ? <RenameField name={f.name} onDone={(name) => { setRenaming(null); if (name && name !== f.name) change((d) => { const x = d.frames.find((y) => y.id === f.id); if (x) x.name = name; }); }} /> : (
               <button type="button" className="design-layer" data-frame aria-current={isPicked(f.id) || undefined} data-changed={changed.has(f.id) || undefined} onClick={(e) => pick(f.id, e.shiftKey)} onDoubleClick={() => setRenaming(f.id)} onContextMenu={(e) => openMenu(e, f.id)}>
                 <span className="design-layer-kind" aria-hidden="true" data-component={f.component || undefined}><Icon d={f.component ? ICON.component : ICON.frame} /></span>{f.name}
+                {shownFrames.length > CULL_FROM && <span role="button" tabIndex={-1} className="design-layer-twist" aria-label={`${listOpen(f) ? 'Hide' : 'Show'} the layers of ${f.name}`} data-open={listOpen(f) || undefined} onClick={(e) => { e.stopPropagation(); setFrameOpen((o) => ({ ...o, [f.id]: !listOpen(f) })); }}><Icon d="M8 6l4 4-4 4" /></span>}
               </button>
             )}
-            <ul role="group">
-              {layerRows(f).map((row) => rowOf(f, row))}
-            </ul>
+            {listOpen(f) && (
+              <ul role="group">
+                {layerRows(f).map((row) => rowOf(f, row))}
+              </ul>
+            )}
           </li>
         ))}
       </ul>
@@ -1744,6 +1789,11 @@ export function DesignEditor({ designs, review, listPanels = [], onOpenInCode, o
           <div className="design-world" style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`, ['--z' as string]: zoom }}>
             {shownFrames.map((f) => {
               const p = live(f);
+              // Far outside the view (half a view's margin all round), a frame is drawn without its layers, unless something in it is being worked on.
+              const away = viewSize.w > 0 && shownFrames.length > CULL_FROM && !isPicked(f.id) && at?.frame.id !== f.id && !(editing && f.children.some((c) => c.id === editing)) && !changed.has(f.id)
+                && (p.x + p.w < (-pan.x - viewSize.w / 2) / zoom || p.y + p.h < (-pan.y - viewSize.h / 2) / zoom || p.x > (-pan.x + viewSize.w * 1.5) / zoom || p.y > (-pan.y + viewSize.h * 1.5) / zoom);
+              // Seen from far out on a big page, a frame is one picture of itself until something in it is picked or it is zoomed into.
+              const far = !away && zoom < THUMB_BELOW && shownFrames.length > CULL_FROM && !isPicked(f.id) && at?.frame.id !== f.id && !(editing && f.children.some((c) => c.id === editing)) && !changed.has(f.id);
               // Its colour styles as its mode shows them.
               const fd = inMode(doc, f.mode);
               const inThis = one !== null && at?.frame.id === f.id;
@@ -1755,9 +1805,10 @@ export function DesignEditor({ designs, review, listPanels = [], onOpenInCode, o
                       <button type="button" className="review-btn" onClick={() => dropTake(f.id)}>Discard</button>
                     </div>
                   )}
-                  <span className="design-frame-name" style={{ fontSize: 12 / zoom, top: -18 / zoom }} onPointerDown={(e) => startMove(e, f.id, null)} onDoubleClick={() => setRenaming(f.id)} onContextMenu={(e) => openMenu(e, f.id)}>{f.name}</span>
-                  <div className="design-clip" style={{ borderRadius: f.radius }}>
-                    {f.children.filter((n) => !n.hidden).map((n) => {
+                  <span className="design-frame-name" style={{ fontSize: 12 / zoom, top: -18 / zoom, maxWidth: p.w, ...(p.w * zoom < 24 ? { visibility: 'hidden' as const } : {}) }} onPointerDown={(e) => startMove(e, f.id, null)} onDoubleClick={() => setRenaming(f.id)} onContextMenu={(e) => openMenu(e, f.id)}>{f.name}</span>
+                  <div className="design-clip" style={{ borderRadius: f.radius }} data-away={away || undefined}>
+                    {far && !away && <img className="design-thumb" src={thumbOf(f)} alt="" draggable={false} />}
+                    {(away || far ? [] : f.children).filter((n) => !n.hidden).map((n) => {
                       const bool = n.group ? f.groups?.find((g) => g.id === n.group && g.op) : undefined;
                       const inBool = !!bool && outlined(n.type);
                       return [
