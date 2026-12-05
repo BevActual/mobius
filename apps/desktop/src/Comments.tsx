@@ -162,7 +162,8 @@ export interface CommentLayerProps {
   threads: CommentThread[];
   save: (threads: CommentThread[]) => Promise<void>;
   /** Ask Mobius in the open conversation; resolves with that conversation's id, or null when it could not. */
-  onSend: (text: string, context: ContextItem[]) => Promise<boolean>;
+  /** Asks Mobius; answers the chat the question went to, or false when it could not be asked. */
+  onSend: (text: string, context: ContextItem[]) => Promise<string | false>;
   /** The conversation a comment sent now goes to. */
   conversation: string;
   /** Which thread to open, from the sidebar's Comments group. */
@@ -220,16 +221,25 @@ export function CommentLayer({ app, doc, on, onOff, threads, save, onSend, conve
   }, [on, onOff, draft]);
 
   // A reply from Mobius comes back into the thread it was asked from.
-  useEffect(() => window.mobius.agent.onNotification((n) => {
-    if (n.method !== 'agent.event' || !['done', 'failed'].includes(n.params.event.kind)) return;
-    const waiting = latest.current.filter((t) => t.state === 'sent' && t.conversation === n.params.conversation && !t.reply);
+  // Chats whose turn ended, and how: a thread learns its chat only once the question is taken, and a quick turn can
+  // end before that.
+  const ended = useRef(new Map<string, { kind: 'done' | 'failed'; at: number }>());
+  const takeReply = useCallback((chat: string, kind: 'done' | 'failed') => {
+    const waiting = latest.current.filter((t) => t.state === 'sent' && t.conversation === chat && !t.reply);
     if (waiting.length === 0) return;
-    void window.mobius.agent.history(n.params.conversation).then((history: Message[]) => {
+    void window.mobius.agent.history(chat).then((history: Message[]) => {
       const last = history.findLast((m) => m.role === 'assistant' && m.text.trim() !== '');
-      const reply = last && last.role === 'assistant' ? last.text : n.params.event.kind === 'failed' ? 'Mobius could not finish.' : 'Done.';
+      const reply = last && last.role === 'assistant' ? last.text : kind === 'failed' ? 'Mobius could not finish.' : 'Done.';
       void save(latest.current.map((t) => (waiting.some((w) => w.id === t.id) ? { ...t, reply } : t)));
     }).catch(() => undefined);
-  }), [save]);
+  }, [save]);
+  useEffect(() => window.mobius.agent.onNotification((n) => {
+    if (n.method !== 'agent.event') return;
+    const kind = n.params.event.kind;
+    if (kind !== 'done' && kind !== 'failed') { ended.current.delete(n.params.conversation); return; }
+    ended.current.set(n.params.conversation, { kind, at: performance.now() });
+    takeReply(n.params.conversation, kind);
+  }), [takeReply]);
   // Keeping the change Mobius made for a thread resolves it.
   useEffect(() => {
     const kept = (event: Event) => {
@@ -248,9 +258,19 @@ export function CommentLayer({ app, doc, on, onOff, threads, save, onSend, conve
     const about: ContextItem = { kind: 'note', title: t.anchor.label || 'What the comment is on', source: `${app}: ${t.doc}`, text: t.context || t.anchor.label };
     // Marked as sent before asking, so a quick reply finds the thread waiting for it.
     const before = threads;
+    const askedAt = performance.now();
     await save(threads.map((x) => (x.id === t.id ? { ...x, state: 'sent', conversation } : x)));
     const asked = await onSend(`About ${t.anchor.label ? `“${t.anchor.label}”` : 'this'} in ${t.doc}: ${t.text}`, [about]);
-    if (!asked) void save(before);
+    if (asked === false) { void save(before); return; }
+    // The question can go to another chat than the one open when it was marked (an item's own chat opening just then):
+    // the thread waits on that one, and takes its reply now if the turn already ended.
+    if (asked !== conversation) {
+      const next = latest.current.map((x) => (x.id === t.id ? { ...x, conversation: asked } : x));
+      latest.current = next;
+      await save(next);
+      const end = ended.current.get(asked);
+      if (end && end.at >= askedAt) takeReply(asked, end.kind);
+    }
   };
 
   return (
