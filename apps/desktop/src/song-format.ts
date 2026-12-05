@@ -806,7 +806,7 @@ export function autoValueAt(points: readonly AutoPoint[], beat: number, empty: n
  * `offset` (its start marker) in its own time; with a `loop` it goes round from `loop.start` to `loop.end` until
  * `length` runs out, so stretching a looped clip repeats it. The engine plays it the same way (song.rs `notes_of`).
  */
-export interface ArrangeClip { id: string; start: number; length: number; name?: string; muted?: boolean; loop?: { start: number; end: number }; offset?: number; notes: SongNote[]; /** The groove in the Groove Pool it plays with (Live 12, 14); left out, as written. */ groove?: string; /** On an audio track: the sound it plays. */ audio?: ClipAudio; /** Its clip envelopes (Live 12, 27), in its own beats, going round its loop: see `readEnvelopes`. */ envelopes?: Automation; /** Envelopes with a loop of their own: see `readEnvelopes`. */ unlinked?: Unlinked; /** In a track's main lane: the take lane (by id) it was comped from (studio-takes.ts). */ take?: string }
+export interface ArrangeClip { id: string; start: number; length: number; name?: string; muted?: boolean; loop?: { start: number; end: number }; offset?: number; notes: SongNote[]; /** The groove in the Groove Pool it plays with (Live 12, 14); left out, as written. */ groove?: string; /** On an audio track: the sound it plays. */ audio?: ClipAudio; /** Its clip envelopes (Live 12, 27), in its own beats, going round its loop: see `readEnvelopes`. */ envelopes?: Automation; /** Envelopes with a loop of their own: see `readEnvelopes`. */ unlinked?: Unlinked; /** In a track's main lane: the take lane (by id) it was comped from (studio-takes.ts). */ take?: string; /** An audio clip's fade in and fade out (Live 12, 22.x "Audio Clip Fades"), in beats from its start and to its end; together never longer than the clip. Where two clips meet, the engine crossfades them over the longer of the two (or 10 ms when neither has one). */ fadeIn?: number; fadeOut?: number }
 
 /** A take lane (Live 12's take lanes, for comping): one recorded pass, or a lane made by hand, under its track in Arrange. Only the track's main lane (`clips`) plays. */
 export interface Take { id: string; name: string; clips: ArrangeClip[] }
@@ -1561,6 +1561,7 @@ function readClips(list: unknown, beats: number, perBar = BEATS_PER_BAR): Arrang
     if (unlinked) clip.unlinked = unlinked;
     if (typeof c.groove === 'string' && c.groove) clip.groove = c.groove.slice(0, 40);
     if (typeof c.take === 'string' && c.take) clip.take = c.take.slice(0, 40);
+    if (audio) Object.assign(clip, fitFades(c.fadeIn, c.fadeOut, length));
     return [clip];
   }).sort((a, b) => a.start - b.start);
   return read.flatMap((c, i): ArrangeClip[] => {
@@ -1568,8 +1569,27 @@ function readClips(list: unknown, beats: number, perBar = BEATS_PER_BAR): Arrang
     if (!next || c.start + c.length <= next.start) return [c];
     const length = round(next.start - c.start);
     // Cut short by the next clip: a looped or offset clip keeps all its notes (Live keeps a clip's contents when it's shortened).
-    return length > 0 ? [{ ...c, length, notes: c.loop || c.offset ? c.notes : c.notes.filter((n) => n.start < length) }] : [];
+    return length > 0 ? [withFades({ ...c, length, notes: c.loop || c.offset ? c.notes : c.notes.filter((n) => n.start < length) })] : [];
   });
+}
+
+/**
+ * An audio clip's fades as the song keeps them: each a number of beats above 0 (else left out), the two together no
+ * longer than the clip (both shortened alike when they would be).
+ */
+export function fitFades(fadeIn: unknown, fadeOut: unknown, length: number): { fadeIn?: number; fadeOut?: number } {
+  const beats = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0);
+  let a = beats(fadeIn), b = beats(fadeOut);
+  if (a + b > length) { const k = length / (a + b); a *= k; b *= k; }
+  a = Math.floor(a * 1e4) / 1e4; b = Math.floor(b * 1e4) / 1e4;
+  return { ...(a > 0 ? { fadeIn: a } : {}), ...(b > 0 ? { fadeOut: b } : {}) };
+}
+
+/** `c` with its fades fitted to its length (see `fitFades`). */
+export function withFades<C extends ArrangeClip>(c: C): C {
+  if (c.fadeIn === undefined && c.fadeOut === undefined) return c;
+  const { fadeIn, fadeOut, ...rest } = c;
+  return { ...rest, ...fitFades(fadeIn, fadeOut, c.length) } as C;
 }
 
 /** The furthest a clip's own time reaches (a loop or start marker can be far into it). */
@@ -1657,6 +1677,14 @@ export function putNotes(clips: readonly ArrangeClip[], notes: readonly SongNote
     const home = kept.find((c) => n.start >= c.start - 1e-9 && n.start < c.start + c.length - 1e-9);
     // In a looped clip's repeats, a note goes into the loop, so it is heard on every pass (as editing a loop in Live).
     if (home) home.notes.push({ ...n, start: ownAt(home, n.start - home.start) }); else rest.push(n);
+    // A note held past the end of a plain clip it starts in (a chord held over the bar line as it was recorded) grows
+    // the clip to the bar it ends in, as recording in Live's Arrangement does, up to the next clip or the song's end;
+    // else it would be cut where the clip ends.
+    if (home && !home.loop && !home.offset && n.start + n.length > home.start + home.length + 1e-9) {
+      const next = Math.min(bars * perBar, ...kept.filter((c) => c.start > home.start + 1e-9).map((c) => c.start));
+      const want = Math.ceil((n.start + n.length) / perBar - 1e-9) * perBar;
+      home.length = round(Math.max(home.length, Math.min(next, want) - home.start));
+    }
   }
   for (const c of kept) c.notes.sort(byStart);
   const made: ArrangeClip[] = [];
