@@ -54,6 +54,10 @@
  * Prototype: a layer with `"link": "<frame id>"` goes to that frame when clicked in Present, and `"link": "back"`
  * goes back to the frame before.
  *
+ * Prototype, further: a link can have `"transition": "instant" | "slide" | "slide-up"` (a fade when left out) and
+ * `"overlay": true` (its frame shows over this one, which stays dimmed behind it); a frame with `"screen": 852` scrolls,
+ * in Present, in a screen that tall.
+ *
  * Grids and guides: a frame's `"grids": [{ "type": "columns" | "rows", "count": 4, "gutter": 16, "margin": 16 } |
  * { "type": "grid", "size": 8 }]` are drawn over it and snapped to, as are its `"guides": [{ "axis": "x" | "y", "at": 120 }]`.
  *
@@ -96,13 +100,16 @@ export interface Type { font: string; size: number; weight: number; lineHeight: 
 /** Fonts every Mobius has (Inter and JetBrains Mono come with it) or nearly every computer does; any other name works where it is installed. */
 export const FONTS = ['Inter', 'JetBrains Mono', 'System UI', 'Arial', 'Helvetica', 'Georgia', 'Times New Roman', 'Verdana', 'Trebuchet MS', 'Courier New'] as const;
 export const DEFAULT_FONT = 'Inter';
-export interface DesignNode { id: string; type: NodeType; name: string; x: number; y: number; w: number; h: number; fill: string; radius: number; opacity: number; text: string; size: number; weight: number; color: string; align: Align; stroke: string; strokeWidth: number; hidden?: boolean; locked?: boolean; of?: string; overrides?: Record<string, Override>; src?: string; flip?: boolean; dash?: boolean; ends?: LineEnds; group?: string; font?: string; lineHeight?: number; letter?: number; decoration?: Decoration; case?: TextCase; textStyle?: string; rotate?: number; shadow?: Shadow; blur?: number; gradient?: Gradient; points?: PathPoint[]; closed?: boolean; link?: string; pin?: Pin; stretch?: Stretch; fills?: Paint[]; fit?: Fit }
+export interface DesignNode { id: string; type: NodeType; name: string; x: number; y: number; w: number; h: number; fill: string; radius: number; opacity: number; text: string; size: number; weight: number; color: string; align: Align; stroke: string; strokeWidth: number; hidden?: boolean; locked?: boolean; of?: string; overrides?: Record<string, Override>; src?: string; flip?: boolean; dash?: boolean; ends?: LineEnds; group?: string; font?: string; lineHeight?: number; letter?: number; decoration?: Decoration; case?: TextCase; textStyle?: string; rotate?: number; shadow?: Shadow; blur?: number; gradient?: Gradient; points?: PathPoint[]; closed?: boolean; link?: string; pin?: Pin; stretch?: Stretch; fills?: Paint[]; fit?: Fit; transition?: Transition; overlay?: boolean }
 export type PinX = 'left' | 'right' | 'both' | 'center' | 'scale';
 export type PinY = 'top' | 'bottom' | 'both' | 'center' | 'scale';
 /** What a layer keeps when its frame is resized: see the top of this file. */
 export interface Pin { x?: PinX; y?: PinY }
 /** A component that is one version of a set: the set's name and its own values for the set's properties. */
 export interface Variant { set: string; props: Record<string, string> }
+/** How a link's frame comes in, in Present: fading in (when left out), at once, or sliding in from the right or from below. */
+export type Transition = 'instant' | 'slide' | 'slide-up';
+export const TRANSITIONS: readonly Transition[] = ['instant', 'slide', 'slide-up'];
 /** A fill drawn over a shape's own: a colour or a gradient. */
 export type Paint = { color: string } | { gradient: Gradient };
 /** How a picture fills its box: all of the box, cropped (cover); all of the picture, with room left (contain); or squeezed to it (stretch). */
@@ -130,7 +137,7 @@ export interface LibraryRef { design: string; id: string }
 export type LayoutGrid = { type: 'columns' | 'rows'; count: number; gutter: number; margin: number } | { type: 'grid'; size: number };
 /** A guide line across a frame, dragged from a ruler: vertical at `at` px from its left (x), or horizontal from its top (y). */
 export interface FrameGuide { axis: 'x' | 'y'; at: number }
-export interface DesignFrame { grids?: LayoutGrid[]; guides?: FrameGuide[]; /** The mode its colour styles show in (the first when left out). */ mode?: string; from?: LibraryRef; id: string; name: string; x: number; y: number; w: number; h: number; fill: string; radius: number; stroke: string; strokeWidth: number; component?: boolean; groups?: DesignGroup[]; layout?: Layout; shadow?: Shadow; gradient?: Gradient; page?: string; variant?: Variant; children: DesignNode[] }
+export interface DesignFrame { /** In Present, the height of the screen it scrolls in, when it is taller. */ screen?: number; grids?: LayoutGrid[]; guides?: FrameGuide[]; /** The mode its colour styles show in (the first when left out). */ mode?: string; from?: LibraryRef; id: string; name: string; x: number; y: number; w: number; h: number; fill: string; radius: number; stroke: string; strokeWidth: number; component?: boolean; groups?: DesignGroup[]; layout?: Layout; shadow?: Shadow; gradient?: Gradient; page?: string; variant?: Variant; children: DesignNode[] }
 export interface DesignPage { id: string; name: string }
 export interface DesignDoc { version: 1; /** The modes its colour styles have, such as Light and Dark: the first is `color`. */ modes?: string[]; /** Shared with other designs: its components and styles show in their Assets. */ library?: boolean; styles: DesignStyle[]; textStyles?: TextStyle[]; pages?: DesignPage[]; frames: DesignFrame[] }
 
@@ -164,7 +171,7 @@ function readNode(v: unknown, i: number, taken: Set<string>): DesignNode {
     ...(type === 'path' ? { points, ...(o.closed === true ? { closed: true } : {}) } : {}),
     ...(type === 'line' ? { ...(o.flip === true ? { flip: true } : {}), ...(o.dash === true ? { dash: true } : {}), ...(o.ends === 'end' || o.ends === 'both' ? { ends: o.ends } : {}) } : {}),
     ...(typeof o.group === 'string' && o.group ? { group: o.group.slice(0, 40) } : {}),
-    ...(typeof o.link === 'string' && o.link ? { link: o.link.slice(0, 40) } : {}),
+    ...(typeof o.link === 'string' && o.link ? { link: o.link.slice(0, 40), ...(TRANSITIONS.includes(o.transition as Transition) ? { transition: o.transition as Transition } : {}), ...(o.overlay === true && o.link !== 'back' ? { overlay: true } : {}) } : {}),
     ...readPin(o.pin),
     ...(STRETCH.includes(o.stretch as Stretch) ? { stretch: o.stretch as Stretch } : {}),
     ...(type === 'image' && FITS.includes(o.fit as Fit) && o.fit !== 'cover' ? { fit: o.fit as Fit } : {}),
@@ -357,6 +364,7 @@ export function parseDesign(text: string): { doc: DesignDoc } | { error: string 
       ...readEffects(fo, true),
       ...(typeof fo.page === 'string' && fo.page ? { page: fo.page.slice(0, 40) } : {}),
       ...readGrids(fo),
+      ...(typeof fo.screen === 'number' && fo.screen >= 1 ? { screen: num(fo.screen, 1, 1, 100_000) } : {}),
       ...(typeof fo.mode === 'string' && modeNames.length > 1 && modeNames.indexOf(fo.mode) > 0 ? { mode: fo.mode } : {}),
       ...(fo.component === true ? readVariant(fo.variant) : {}),
       ...(fo.component === true && typeof obj(fo.from).design === 'string' && typeof obj(fo.from).id === 'string' ? { from: { design: str(obj(fo.from).design, '', 500), id: str(obj(fo.from).id, '', 40) } } : {}),
@@ -394,7 +402,7 @@ export function writeDesign(doc: DesignDoc): string {
     if (n.hidden) out.hidden = true;
     if (n.locked) out.locked = true;
     if (n.group) out.group = n.group;
-    if (n.link) out.link = n.link;
+    if (n.link) Object.assign(out, { link: n.link }, n.transition ? { transition: n.transition } : {}, n.overlay ? { overlay: true } : {});
     if (n.pin) out.pin = n.pin;
     if (n.stretch) out.stretch = n.stretch;
     if (n.fills?.length) out.fills = n.fills;
@@ -405,7 +413,7 @@ export function writeDesign(doc: DesignDoc): string {
     if (n.gradient) out.gradient = n.gradient;
     return out;
   };
-  const frames = doc.frames.map((f) => ({ id: f.id, ...(f.page ? { page: f.page } : {}), ...(f.mode ? { mode: f.mode } : {}), ...(f.grids?.length ? { grids: f.grids } : {}), ...(f.guides?.length ? { guides: f.guides } : {}), name: f.name, x: f.x, y: f.y, w: f.w, h: f.h, fill: f.fill, radius: f.radius, ...(f.strokeWidth > 0 && f.stroke !== 'transparent' ? { stroke: f.stroke, strokeWidth: f.strokeWidth } : {}), ...(f.component ? { component: true } : {}), ...(f.variant ? { variant: f.variant } : {}), ...(f.from ? { from: f.from } : {}), ...(f.groups?.length ? { groups: f.groups } : {}), ...(f.layout ? { layout: f.layout } : {}), ...(f.shadow ? { shadow: f.shadow } : {}), ...(f.gradient ? { gradient: f.gradient } : {}), children: f.children.map(node) }));
+  const frames = doc.frames.map((f) => ({ id: f.id, ...(f.page ? { page: f.page } : {}), ...(f.mode ? { mode: f.mode } : {}), ...(f.screen ? { screen: f.screen } : {}), ...(f.grids?.length ? { grids: f.grids } : {}), ...(f.guides?.length ? { guides: f.guides } : {}), name: f.name, x: f.x, y: f.y, w: f.w, h: f.h, fill: f.fill, radius: f.radius, ...(f.strokeWidth > 0 && f.stroke !== 'transparent' ? { stroke: f.stroke, strokeWidth: f.strokeWidth } : {}), ...(f.component ? { component: true } : {}), ...(f.variant ? { variant: f.variant } : {}), ...(f.from ? { from: f.from } : {}), ...(f.groups?.length ? { groups: f.groups } : {}), ...(f.layout ? { layout: f.layout } : {}), ...(f.shadow ? { shadow: f.shadow } : {}), ...(f.gradient ? { gradient: f.gradient } : {}), children: f.children.map(node) }));
   // One layer per line: readable, and a change shows as the lines of the layers it touched.
   const lines = ['{', '  "version": 1,', ...(doc.library ? ['  "library": true,'] : []), ...(doc.modes && doc.modes.length > 1 ? [`  "modes": ${JSON.stringify(doc.modes)},`] : []), `  "styles": [${doc.styles.length ? `\n${doc.styles.map((s) => `    ${JSON.stringify(s)}`).join(',\n')}\n  ` : ''}],`, ...(doc.textStyles?.length ? [`  "textStyles": [\n${doc.textStyles.map((t) => `    ${JSON.stringify(t)}`).join(',\n')}\n  ],`] : []), ...(doc.pages?.length ? [`  "pages": ${JSON.stringify(doc.pages)},`] : []), '  "frames": ['];
   frames.forEach((f, i) => {

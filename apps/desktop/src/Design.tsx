@@ -8,7 +8,7 @@ import { EmptyState } from './EmptyState';
 import { KEPT_EVENT, keepTurn, keptTurns, turnId } from './ReviewStrip';
 import { readBefore } from './readBefore';
 import { bringAllStyles, bringIn, outOfDate, shared, takeUpdates } from './design-library';
-import { addMode, colourIn, inMode, isMask, masksOf, removeMode, renameMode, FITS, type Fit, type LayoutGrid, type Paint } from './design-format';
+import { addMode, colourIn, inMode, isMask, masksOf, removeMode, renameMode, FITS, type Fit, type LayoutGrid, type Paint, type Transition } from './design-format';
 import { addVariant, pickVariant, pinned, swapVariant, variantProps, variantsOf, type Pin, type PinX, type PinY, addPage, deletePage, moveToPage, pageOf, pagesOf, changedIds, componentOf, contrast, copyOf, detach, fontStack, gradientCss, gradientLine, type Gradient, type Shadow, FONTS, freshId, setType, typeOf, type TextStyle, groupLayers, groupChain, layoutFrame, membersOf, orderByPlace, placedBy, stackLayers, tidyGroups, ungroup, withGroup, type DesignGroup, type Stretch, lineEnds, lineFrom, makeComponent, moveLayer, nextFramePlace, withOverride, parseDesign, resolveColor, writeDesign, type Align, type DesignDoc, type DesignFrame, type DesignNode, type Layout, type LineEnds, type NodeType } from './design-format';
 import type { NotesState } from './useNotes';
 import { onCommand } from './commands';
@@ -1258,6 +1258,10 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
               <FillSection fill={at.frame.fill} gradient={at.frame.gradient} doc={doc} onFill={(c) => setFrame((f) => { f.fill = c; })} onGradient={(g) => setFrame((f) => { if (g) f.gradient = g; else delete f.gradient; })} />
               <EffectsSection item={at.frame} doc={doc} onShadow={(sh) => setFrame((f) => { if (sh) f.shadow = sh; else delete f.shadow; })} />
               <LayoutSection layout={at.frame.layout} onChange={(l) => setFrame((f) => { if (l) f.layout = l; else delete f.layout; })} />
+              <Section title="Present">
+                <Checkbox label="Scrolls in a shorter screen" checked={at.frame.screen !== undefined} onChange={(on) => setFrame((f) => { if (on) f.screen = Math.min(f.h, 852); else delete f.screen; })} />
+                {at.frame.screen !== undefined && <div className="design-grid"><Field label="Screen" value={at.frame.screen} min={1} onChange={(v) => setFrame((f) => { f.screen = Math.max(1, v); })} /></div>}
+              </Section>
               <GridSection grids={at.frame.grids ?? []} shown={showGrids} onShow={() => setShowGrids(true)} onChange={(list) => setFrame((f) => { if (list.length) f.grids = list; else delete f.grids; })} />
               <BorderSection item={at.frame} doc={doc} onChange={(stroke, width) => setFrame((f) => { f.stroke = stroke; f.strokeWidth = width; })} />
               <Section title="Component">
@@ -1354,12 +1358,22 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
               {at.node.type !== 'line' && (
                 <Section title="Prototype">
                   <label className="design-text"><span>On click</span>
-                    <select aria-label="On click" value={at.node.link ?? ''} onChange={(e) => setNode((n) => { if (e.target.value) n.link = e.target.value; else delete n.link; })}>
+                    <select aria-label="On click" value={at.node.link ?? ''} onChange={(e) => setNode((n) => { if (e.target.value) n.link = e.target.value; else { delete n.link; delete n.transition; delete n.overlay; } if (n.link === 'back') delete n.overlay; })}>
                       <option value="">Nothing</option>
                       <option value="back">Go back</option>
                       {doc.frames.filter((f) => !f.component && f.id !== at.frame.id).map((f) => <option key={f.id} value={f.id}>Go to {f.name}</option>)}
                     </select>
                   </label>
+                  {at.node.link && at.node.link !== 'back' && (
+                    <>
+                      <label className="design-text"><span>Comes in</span>
+                        <select aria-label="Comes in" value={at.node.transition ?? 'dissolve'} onChange={(e) => setNode((n) => { if (e.target.value === 'dissolve') delete n.transition; else n.transition = e.target.value as Transition; })}>
+                          <option value="dissolve">Fade</option><option value="instant">At once</option><option value="slide">Slide from the right</option><option value="slide-up">Slide up</option>
+                        </select>
+                      </label>
+                      <Checkbox label="Open over this frame" checked={at.node.overlay === true} onChange={(on) => setNode((n) => { if (on) n.overlay = true; else delete n.overlay; })} />
+                    </>
+                  )}
                 </Section>
               )}
               <Section title="Arrange">

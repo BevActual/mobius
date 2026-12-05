@@ -226,14 +226,26 @@
 .design-present-btn { padding: var(--sp-1) var(--sp-3); border: 0; border-radius: var(--radius-control); background: color-mix(in srgb, white 12%, transparent); color: inherit; font: inherit; }
 .design-present-btn:hover:not(:disabled) { background: color-mix(in srgb, white 20%, transparent); }
 .design-present-btn:disabled { opacity: 0.4; }
-.design-present-stage { flex: 1; display: grid; place-items: center; min-height: 0; }
+.design-present-stage { position: relative; flex: 1; display: grid; place-items: center; min-height: 0; overflow: hidden; }
 .design-present-frame { position: relative; overflow: hidden; background: white; animation: design-present-in var(--dur-fast) var(--ease); }
+.design-present-frame[data-enter="instant"] { animation: none; }
+.design-present-frame[data-enter="slide"] { animation: design-present-slide var(--dur-med) var(--ease); }
+.design-present-frame[data-enter="slide"][data-back] { animation: design-present-slide-back var(--dur-med) var(--ease); }
+.design-present-frame[data-enter="slide-up"] { animation: design-present-slide-up var(--dur-med) var(--ease); }
+.design-present-frame[data-enter="slide-up"][data-back] { animation: design-present-in var(--dur-fast) var(--ease); }
+.design-present-frame[data-overlay] { box-shadow: 0 1.5em 4em color-mix(in srgb, black 45%, transparent); }
+.design-present-frame[data-scrolls] { overflow-y: auto; overscroll-behavior: contain; }
+.design-present-scroll { position: relative; }
+.design-present-overlay { position: absolute; inset: 0; display: grid; place-items: center; background: color-mix(in srgb, black 45%, transparent); animation: design-present-in var(--dur-fast) var(--ease); }
 .design-present-art { transform-origin: 0 0; }
 .design-present-art svg { display: block; width: 100%; height: 100%; fill: black; stroke: none; }
 .design-present-spot { position: absolute; padding: 0; border: 0; background: none; cursor: pointer; }
 .design-present-spot[data-hint] { background: color-mix(in srgb, var(--accent) 25%, transparent); box-shadow: inset 0 0 0 calc(var(--hairline-w) * 2) var(--accent); }
 @keyframes design-present-in { from { opacity: 0; } to { opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .design-present-frame { animation: none; } }
+@keyframes design-present-slide { from { transform: translateX(40%); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes design-present-slide-back { from { transform: translateX(-40%); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes design-present-slide-up { from { transform: translateY(40%); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .design-present-frame, .design-present-overlay { animation: none; } }
 
 /* Canvas: layout grids, guides from the rulers, and Alt's distances (red, as Figma's). */
 .design-grids { position: absolute; inset: 0; z-index: 3; overflow: hidden; pointer-events: none; }
