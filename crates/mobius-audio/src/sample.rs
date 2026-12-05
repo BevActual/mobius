@@ -219,6 +219,13 @@ pub struct Placed {
 }
 
 impl Placed {
+    /// Whether this sound at its beat `at` and `next` at its beat `then` are the same file at the same frame, so a
+    /// clip cut in two there plays on as one sound (and crossfades keeping its amplitude, not its power).
+    #[must_use]
+    pub fn continues_into(&self, at: f64, next: &Placed, then: f64) -> bool {
+        Arc::ptr_eq(&self.sound, &next.sound) && (self.gain - next.gain).abs() < 1e-6 && (self.frame(at) - next.frame(then)).abs() < 2.0
+    }
+
     /// `audio` at a song's `tempo`. Unwarped, a beat of the clip is a beat of the song's time; warped, the file's own
     /// tempo (the song's when it says none) or its warp markers pin its beats.
     #[must_use]

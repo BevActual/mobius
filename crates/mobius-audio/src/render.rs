@@ -544,6 +544,10 @@ struct AudioClip {
     fade_out: f64,
     head: f64,
     tail: f64,
+    /// A crossfade into (or out of) a different sound keeps its power (sine and cosine: two takes that don't match
+    /// add up to the same loudness), not its amplitude (two halves of one sound add up to it exactly).
+    power_in: bool,
+    power_out: bool,
     /// Its transposition envelope (27.2.2), in semitones added to its own.
     transpose: Env,
 }
@@ -574,17 +578,17 @@ impl AudioClip {
         } else {
             1.0
         };
-        // Raised cosine: a fade in and the fade out it crosses add up to one all the way.
-        let curve = |t: f64| {
-            (std::f64::consts::FRAC_PI_2 * t.clamp(0.0, 1.0))
-                .sin()
-                .powi(2)
+        // Raised cosine: a fade in and the fade out it crosses add up to one all the way; its square root where they
+        // keep their power.
+        let curve = |t: f64, power: bool| {
+            let s = (std::f64::consts::FRAC_PI_2 * t.clamp(0.0, 1.0)).sin();
+            if power { s } else { s * s }
         };
         if self.fade_in > 0.0 {
-            fade *= curve(into / self.fade_in);
+            fade *= curve(into / self.fade_in, self.power_in);
         }
         if self.fade_out > 0.0 {
-            fade *= curve(left / self.fade_out);
+            fade *= curve(left / self.fade_out, self.power_out);
         }
         Some((
             match self.cycle {
@@ -623,6 +627,10 @@ impl AudioClip {
             before.tail = x / 2.0;
             after.fade_in = x;
             after.head = x / 2.0;
+            // Cut from one sound, it plays on as that sound; a comp from another take keeps its power through the join.
+            let same = before.cycle.is_none() && after.cycle.is_none() && before.placed.continues_into(before.offset + before.length, &after.placed, after.offset);
+            before.power_out = !same;
+            after.power_in = !same;
         }
     }
 
@@ -1503,6 +1511,8 @@ impl Renderer {
                     fade_out: 0.0,
                     head: 0.0,
                     tail: 0.0,
+                    power_in: false,
+                    power_out: false,
                     transpose: Env::default(),
                 });
                 let is_frozen = frozen.is_some() || how.session && frozen_slots(t).is_some();
@@ -1533,6 +1543,8 @@ impl Renderer {
                                 fade_out: c.fade_out.max(0.0).min(c.length),
                                 head: 0.0,
                                 tail: 0.0,
+                                power_in: false,
+                                power_out: false,
                                 transpose: Env::of(&c.envelopes, &c.unlinked, "transpose"),
                             })
                         })
@@ -3570,6 +3582,36 @@ mod tests {
         assert!((left[24_096] - 0.25).abs() < 1e-3);
         assert!((left[72_000 - 96] - 0.25).abs() < 1e-2);
         assert_eq!(left[72_000], 0.0);
+    }
+
+    #[test]
+    fn a_comp_from_another_take_keeps_its_loudness_through_the_join() {
+        // Two takes of unrelated noise, comped at beat 1 with a long crossfade: through it the two keep their power,
+        // where an equal-gain crossfade would dip 3 dB in the middle.
+        let mut song = audio_song(
+            r#"{"start":0,"length":1,"fadeOut":0.5,"audio":{"file":"a.wav","gainDb":0}},{"start":1,"length":1,"fadeIn":0.5,"audio":{"file":"b.wav","gainDb":0,"offset":0.5}}"#,
+            "",
+        );
+        let noise = |seed: u32| {
+            let mut x = seed;
+            (0..48_000)
+                .map(|_| {
+                    x ^= x << 13;
+                    x ^= x >> 17;
+                    x ^= x << 5;
+                    (f64::from(x) / f64::from(u32::MAX) - 0.5) as f32
+                })
+                .collect::<Vec<f32>>()
+        };
+        for (name, seed) in [("a.wav", 7), ("b.wav", 99)] {
+            let n = noise(seed);
+            song.sounds.insert(name.into(), std::sync::Arc::new(crate::wav::Sound { rate: 48_000.0, right: n.clone(), left: n }));
+        }
+        let (left, _) = render_song(&song, 48_000);
+        let rms = |r: std::ops::Range<usize>| (left[r.clone()].iter().map(|x| f64::from(*x).powi(2)).sum::<f64>() / r.len() as f64).sqrt();
+        let before = rms(4_000..8_000);
+        let middle = rms(22_000..26_000);
+        assert!((20.0 * (middle / before).log10()).abs() < 0.7, "{:.2} dB", 20.0 * (middle / before).log10());
     }
 
     #[test]

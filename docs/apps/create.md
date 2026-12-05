@@ -470,7 +470,7 @@ A small studio for writing songs as notes.
 - **Fades** (Live 12, 22 "Audio Clip Fades"): hover an audio clip in Arrange and drag the small handle at its top-left
   or top-right corner to fade it in or out; the shading shows what the fade takes away, and a double-click on a handle
   takes the fade away. Where two audio clips meet, as a comp or a cut leaves them, they crossfade over the longer of
-  the two fades there (10 ms when neither has one), so a comped part joins the take beside it with no click or dip.
+  the two fades there (10 ms when neither has one), so a comped part joins the take beside it with no click or dip: two takes crossfade keeping their loudness, and the two halves of one clip cut apart play on as one sound.
 - **Expression** (the Expression button over the notes editor, Live 12's Note Expression): each note's own pitch bend,
   slide and pressure, drawn under the roll for the picked note, and recorded from a MIDI keyboard's wheel, slide and
   pressure (an MPE keyboard's per note). Synths and sampler tracks play it: on a sampler, bend changes how fast the
