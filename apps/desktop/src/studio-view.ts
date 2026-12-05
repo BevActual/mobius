@@ -1,6 +1,6 @@
 import type { EqBand } from './ui';
 import { PART_KINDS, type Device, type PartSetting } from './device-format';
-import { BEATS_PER_BAR, noteWord, EFFECT_NAMES, EFFECT_PARAMS, KIT_DEFAULTS, kitOf, soundOf, type Effect, type EffectKind, type KitSound, type SongNote, type Sound, type Track, trackNotes, type ArrangeClip } from './song-format';
+import { BEATS_PER_BAR, noteWord, EFFECT_NAMES, EFFECT_PARAMS, KIT_DEFAULTS, kitOf, soundOf, type Effect, type EffectKind, type KitSound, type SongNote, type Sound, type Track, trackNotes, type ArrangeClip, fitFades, withFades } from './song-format';
 
 /**
  * The piano roll's editing, kept apart from the screen so it can be tested: notes picked by their place in the track,
@@ -626,7 +626,23 @@ export function resizeClip(clips: readonly ArrangeClip[], id: string, length: nu
   const { hi } = roomFor(clips, id, songBeats);
   const to = cleanBeat(Math.max(Math.min(1, hi - c.start), Math.min(hi - c.start, length)));
   // A looped clip keeps its notes (stretching it shows more passes); a plain one loses what falls past its new end.
-  return clips.map((x) => (x.id === id ? { ...x, length: to, notes: x.loop || x.offset ? x.notes : x.notes.filter((n) => n.start < to) } : x));
+  return clips.map((x) => (x.id === id ? withFades({ ...x, length: to, notes: x.loop || x.offset ? x.notes : x.notes.filter((n) => n.start < to) }) : x));
+}
+
+/**
+ * Sets an audio clip's fade in or fade out (beats; 0 takes it away), as dragging its fade handles in Arrange does
+ * (Live 12, 22 "Audio Clip Fades"). The other fade stays, and the two together never pass the clip's length: a fade
+ * dragged past the other stops where it begins.
+ */
+export function setClipFades(clips: readonly ArrangeClip[], id: string, to: { fadeIn?: number; fadeOut?: number }): ArrangeClip[] {
+  return clips.map((c) => {
+    if (c.id !== id || !c.audio) return c;
+    const other = (v: number | undefined) => Math.min(v ?? 0, c.length);
+    const fadeIn = to.fadeIn === undefined ? c.fadeIn : Math.min(Math.max(0, to.fadeIn), c.length - other(to.fadeOut ?? c.fadeOut));
+    const fadeOut = to.fadeOut === undefined ? c.fadeOut : Math.min(Math.max(0, to.fadeOut), c.length - other(fadeIn));
+    const { fadeIn: _in, fadeOut: _out, ...rest } = c;
+    return { ...rest, ...fitFades(fadeIn, fadeOut, c.length) };
+  });
 }
 
 const beat4 = (v: number) => Math.round(v * 1e4) / 1e4;
@@ -692,7 +708,9 @@ export function recordOver(clips: readonly ArrangeClip[], from: number, to: numb
   const out: ArrangeClip[] = [];
   const later = (c: ArrangeClip, cut: number, id: string): ArrangeClip => {
     const by = cut - c.start;
-    const next: ArrangeClip = { ...c, id, start: beat4(cut), length: beat4(c.start + c.length - cut), notes: c.notes.map((n) => ({ ...n })) };
+    // Cut here, it starts with no fade in: where it meets what is before it, the engine crossfades the two.
+    const { fadeIn: _in, ...rest } = c;
+    const next: ArrangeClip = withFades({ ...rest, id, start: beat4(cut), length: beat4(c.start + c.length - cut), notes: c.notes.map((n) => ({ ...n })) });
     if (c.audio) {
       const secs = (by * 60) / (c.audio.warp && c.audio.bpm ? c.audio.bpm : tempo);
       next.audio = { ...c.audio, offset: Math.round(((c.audio.offset ?? 0) + secs) * 1e6) / 1e6 };
@@ -701,7 +719,8 @@ export function recordOver(clips: readonly ArrangeClip[], from: number, to: numb
   };
   const earlier = (c: ArrangeClip, cut: number): ArrangeClip => {
     const length = beat4(cut - c.start);
-    return { ...c, length, notes: c.loop || c.offset ? c.notes : c.notes.filter((n) => n.start < length) };
+    const { fadeOut: _out, ...rest } = c;
+    return withFades({ ...rest, length, notes: c.loop || c.offset ? c.notes : c.notes.filter((n) => n.start < length) });
   };
   for (const c of clips) {
     const end = c.start + c.length;
