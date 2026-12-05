@@ -3,7 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { MenuBar } from './MenuBar';
 import { buildMenus, type Menu, type MenuContext, type MenuItem, findItem, menusAsData } from './menus';
 import { sendCommand } from './commands';
-import { MAIN_BOT_ID, parseLaunchChoice, withSteps, conversationIdFor, MAX_CONTEXT_ITEM_CHARS, MAX_FAVOURITES, type Favourite, actionForPress, describeCombo, FIXED_KEYS, settleBindings, botOfConversation, type ContextItem, type KeyPress, type MailContent, type NoteComment, type CalendarEvent } from '@mobius/shared';
+import { isNotesFailure, MAIN_BOT_ID, parseLaunchChoice, withSteps, conversationIdFor, MAX_CONTEXT_ITEM_CHARS, MAX_FAVOURITES, type Favourite, actionForPress, describeCombo, FIXED_KEYS, settleBindings, botOfConversation, type ContextItem, type KeyPress, type MailContent, type NoteComment, type CalendarEvent } from '@mobius/shared';
 import { MEETINGS_NOTEBOOK, meetingNote } from './note-insert';
 import { citeWhenOpen, listForSource, noteForSource, pageForSource } from './note-sources';
 import { ClaimSources } from './RichText';
@@ -637,6 +637,28 @@ export function App() {
     if (isAvailable(id)) { setApp(id); setSettingsOpen(false); }
     else if (findApp(id)?.available) { setExtPlace('apps'); openStoreItem(id); setApp('skills'); setSettingsOpen(false); }
   }, []);
+  /**
+   * Design's Open as React in Code: the component file goes in the open Code project (a new one named after the design
+   * when none is open), under src/design/, never over a file that is there, and opens in Code.
+   */
+  const openDesignInCode = async (file: string, text: string, design: string): Promise<string | null> => {
+    const api = window.mobius.code;
+    if (!api) return 'Code is not available.';
+    const project = code.project ?? (await code.createProject(design));
+    if (!project) return 'A Code project could not be made for it.';
+    const stem = file.replace(/\.tsx$/, '');
+    let path = `src/design/${file}`;
+    for (let k = 2; k < 100; k++) {
+      const there = await api.read(project, path);
+      if (isNotesFailure(there)) break;
+      path = `src/design/${stem}${k}.tsx`;
+    }
+    const done = await api.save(project, path, text, null);
+    if (isNotesFailure(done)) return done.message;
+    if (code.project === project) { await code.reload(); await code.openFile(path, project); } else await code.openProject(project, path);
+    openApp('code');
+    return null;
+  };
   // However an app was opened (the sidebar, the hub, a shortcut, a pinned item), it goes to the top of Recent.
   useEffect(() => noteOpened(app), [app]);
   const needsYou = conversation.list.reduce((sum, c) => sum + c.waiting, 0);
@@ -2285,7 +2307,7 @@ export function App() {
       case 'paint':
         return <PaintEditor paint={paint} listPanels={listFor('paint')} />;
       case 'design':
-        return <DesignEditor designs={designs} listPanels={listFor('design')} review={designs.page && liveMarks.designs.has(designs.page.path) ? { conversation: conversation.state.conversation } : null} />;
+        return <DesignEditor designs={designs} listPanels={listFor('design')} onOpenInCode={openDesignInCode} review={designs.page && liveMarks.designs.has(designs.page.path) ? { conversation: conversation.state.conversation } : null} />;
       case 'files':
         return <FilesPage files={files} onOpenFile={openChangedFile} onAsk={startWithMobius} />;
       case 'terminal':

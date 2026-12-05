@@ -89,6 +89,10 @@ Frames on a canvas, as in Sketch and Figma.
   folder: the SVG keeps text as text and shapes as paths, for other design tools; the PDF has a page per picked frame,
   drawn at twice its size. **Export page as PDF** (right-click the empty canvas) puts every frame on the page in one
   PDF, and **Copy as SVG** copies a frame to paste into another app.
+- **Open as React in Code** (a frame's right-click menu) writes the frame as a React component, `src/design/<Frame>.tsx`,
+  into the project open in Code (or a new one named after the design) and opens it there; **Copy as React** copies the
+  same code. Colour styles become CSS custom properties on the outer box, a frame with auto layout uses flexbox, each
+  component placed becomes a component of its own, and shapes, paths and boolean groups are inline SVG.
 - **Prototype**: a layer's **On click** (in its inspector) goes to another frame, or back; the picked layer shows its
   link as a line to the frame. **Present** (the play button, Ctrl+Alt+Enter) plays the design from the picked frame:
   clicking a linked layer follows it, a click elsewhere shows where the links are, the arrow keys step through the
@@ -124,7 +128,9 @@ Frames on a canvas, as in Sketch and Figma.
   Assets under its name. Placing one brings the component in, on a page called Library, with the styles it uses.
   When the library changes, its section offers **Take updates**: the brought-in components become as the library's
   are now, and their copies follow, keeping their own text and colours. **Add styles** adds all of its styles.
-- Mobius's changes are dashed to keep or discard. It can also make pictures with your
+- Mobius's changes are dashed to keep or discard. **Draft a screen…** (in Mobius beside a design) adds a new frame for
+  the screen you describe, built from the design's own styles and components; **Name the layers** gives every layer a
+  name that says what it is. It can also make pictures with your
   [Images model](../guide/models-and-gateways.md#a-model-for-each-job).
 
 **Kept in:** `workspace/designs/`, each design a JSON file, with its pictures in a `<design> files` folder beside it.

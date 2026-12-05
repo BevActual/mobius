@@ -222,7 +222,7 @@ function textCss(n: DesignNode, doc: DesignDoc): CSSProperties {
  * toolbar, picked with a click, Shift-click or a box, moved with smart guides, sized from any edge, lined up from the
  * inspector, copied and duplicated, text typed on the canvas, and Mobius's changes dashed to keep or discard.
  */
-export function DesignEditor({ designs, review, listPanels = [] }: { designs: NotesState; review?: { conversation: string } | null; /** The app's list, from the frame: its left panel. */ listPanels?: readonly PanelSpec[] }) {
+export function DesignEditor({ designs, review, listPanels = [], onOpenInCode }: { designs: NotesState; review?: { conversation: string } | null; /** The app's list, from the frame: its left panel. */ listPanels?: readonly PanelSpec[]; /** Open as React in Code: a frame's component file, put in the open Code project (or a new one) and opened there; says what went wrong, or null. */ onOpenInCode?: (file: string, text: string, design: string) => Promise<string | null> }) {
   const parsed = useMemo(() => (designs.page ? parseDesign(designs.text) : null), [designs.page, designs.text]);
   const doc = parsed && 'doc' in parsed ? parsed.doc : null;
   const [selected, setSelected] = useState<string[]>([]);
@@ -1007,6 +1007,16 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
     const { frameSvg } = await import('./design-svg');
     await navigator.clipboard.writeText(frameSvg(doc, f, pictures, measurer())).then(() => setNotice(`Copied ${f.name} as SVG`), () => setNotice('The SVG could not be copied.'));
   };
+  /** A frame as a React component: copied, or opened in Code. */
+  const asReact = async (id: string, to: 'copy' | 'code') => {
+    const f = doc.frames.find((x) => x.id === id);
+    if (!f) return;
+    const { frameReact } = await import('./design-react');
+    const made = frameReact(doc, f);
+    if (to === 'copy') { await navigator.clipboard.writeText(made.text).then(() => setNotice(`Copied ${f.name} as React`), () => setNotice('The code could not be copied.')); return; }
+    const wrong = onOpenInCode ? await onOpenInCode(made.file, made.text, (designs.page?.path.split('/').pop() ?? 'Design').replace(/\.json$/i, '')) : 'Code is not available.';
+    if (wrong) setNotice(wrong);
+  };
   /** Where Present starts: the frame picked (or the one a picked layer is in), else the page's first. */
   const presentStart = (): string | null => findNode(doc, selected[0] ?? null)?.frame.id ?? shownFrames.find((f) => !f.component)?.id ?? shownFrames[0]?.id ?? null;
   const present = () => { const s = presentStart(); if (s) setPresenting(s); };
@@ -1063,6 +1073,8 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
         { label: 'Export as SVG', disabled: !one, run: () => { if (one) void exportAs('svg', [one]); } },
         { label: selected.length > 1 ? 'Export as PDF (a page each)' : 'Export as PDF', run: () => void exportAs('pdf', selected) },
         { label: 'Copy as SVG', disabled: !one, run: () => { if (one) void copySvg(one); } },
+        { label: 'Copy as React', separated: true, disabled: !one, run: () => { if (one) void asReact(one, 'copy'); } },
+        { label: 'Open as React in Code', disabled: !one || !onOpenInCode, run: () => { if (one) void asReact(one, 'code'); } },
       ];
       const frame = one ? doc.frames.find((f) => f.id === one) : null;
       const asComponent: ContextMenuItem = frame?.component

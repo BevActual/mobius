@@ -804,6 +804,22 @@ test('SVG pasted as text, or picked as a file, comes in as path layers in a grou
   expect(fs.existsSync(path.join(userData, 'workspace', 'designs', 'Trip app', 'Home files', 'arrow.svg'))).toBe(false);
 });
 
+test('a frame opens as a React component in Code, in a project made for it', async () => {
+  await start();
+  await canvas().getByLabel('Frame Home').locator('.design-frame-name').click({ button: 'right' });
+  await shell().getByRole('menu', { name: 'Home' }).getByRole('menuitem', { name: 'Open as React in Code' }).click();
+  // With no project open, one is made for the design, and the component opens in it.
+  const code = shell().getByRole('region', { name: 'Code' });
+  await expect(code).toBeVisible();
+  const found = () => { const hits: string[] = []; const walk = (d: string) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (p.endsWith(path.join('src', 'design', 'Home.tsx'))) hits.push(p); } }; walk(path.join(userData, 'workspace')); return hits; };
+  await expect.poll(() => found().length).toBe(1);
+  const text = fs.readFileSync(found()[0]!, 'utf8');
+  expect(text).toContain('export default function Home(');
+  expect(text).toContain("'--ink': '#1d1d1f'");
+  expect(text).toContain('{"Lisbon offsite"}');
+  await expect(code.getByText('Home.tsx').first()).toBeVisible();
+});
+
 test('with no designs at all, the empty page starts one itself: New design is right there', async () => {
   fs.rmSync(path.join(userData, 'workspace', 'designs'), { recursive: true, force: true });
   model = await startModel([]);

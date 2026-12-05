@@ -253,7 +253,9 @@ export function suggestionsFor(state: SurfaceState): Suggestion[] {
     case 'design':
       return state.note
         ? [
+            { label: 'Draft a screen…', box: 'Draft a screen for ', prompt: 'Add a new frame to this design, to the right of the others and the size of the first, for the screen described below. Use the colour styles, text styles and components already in the design where they fit (copies of components, not new layers that look like them), with auto layout where it helps, and clear layer names. Give everything new ids. In your reply, describe the screen in words a designer uses: no ids, coordinates or colour codes. The screen: ', attach: 'note' },
             { label: 'Make a dark version', prompt: 'Add a new frame to this design, to the right of the others, that is a dark mode version of the first frame. Use the colour styles already in the design where they fit, add any new colours as styles, and check that text contrast passes AA. Keep the ids of what you leave alone; give new layers new ids. In your reply, describe the new frame in words a designer uses: no ids, coordinates or colour codes.', attach: 'note' },
+            { label: 'Name the layers', prompt: 'Give every layer and group in this design a short name that says what it is to a designer (Title, Price, Avatar, Book button), in place of names like Rectangle 3 or Path. Change only names; keep every id. Say in one line how many you renamed.', attach: 'note' },
             { label: 'Check contrast', prompt: 'Check the contrast of every text layer in this design against what is behind it, and list any below AA (4.5:1) with a colour that would pass. Change nothing yet.', attach: 'note' },
             { label: 'Tidy the spacing', prompt: 'Line up the layers in this design on an 8-point grid with even spacing, changing only x, y, w and h. Keep every id.', attach: 'note' },
           ]
