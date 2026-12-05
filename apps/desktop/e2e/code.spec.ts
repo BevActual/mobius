@@ -1878,7 +1878,7 @@ test('Checkpoints: Mobius’s turns that changed the project are listed, and goi
   await expect.poll(budget).toBe(BUDGET);
   await expect.poll(() => fs.existsSync(path.join(project, 'src', 'extra.js'))).toBe(false);
   // Undo brings both back.
-  await shell().getByRole('button', { name: 'Undo', exact: true }).click();
+  await shell().locator('.ui-undo').getByRole('button', { name: 'Undo' }).click();
   await expect.poll(budget).toBe(BUDGET.replace(OLD_LINE, NEW_LINE));
   // Read again until it is there: Undo writes the files in turn.
   await expect.poll(() => { try { return fs.readFileSync(path.join(project, 'src', 'extra.js'), 'utf8'); } catch { return null; } }).toBe('export const extra = 1\n');

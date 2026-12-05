@@ -402,7 +402,7 @@ test('the top bar’s tabs: View swaps the tools, a table brings the Table tab, 
   const tabs = shell().getByRole('tablist', { name: 'Toolbar' });
   const format = shell().getByRole('toolbar', { name: 'Format' });
   // Home first, then View; Undo and Redo are pinned at the tools' start in every tab.
-  await expect(tabs.getByRole('tab')).toHaveText(['Home', 'View']);
+  await expect(tabs.getByRole('tab').locator('.bar-tab-label')).toHaveText(['Home', 'View']);
   await expect(tabs.getByRole('tab', { name: 'Home' })).toHaveAttribute('aria-selected', 'true');
   await expect(shell().getByRole('group', { name: 'History' }).getByRole('button', { name: 'Undo' })).toBeVisible();
   await expect(format.getByRole('button', { name: 'Bold' })).toBeVisible();
@@ -410,7 +410,7 @@ test('the top bar’s tabs: View swaps the tools, a table brings the Table tab, 
   await tabs.getByRole('tab', { name: 'View' }).click();
   await expect(format).toBeHidden();
   await expect(shell().getByRole('group', { name: 'Zoom' })).toBeVisible();
-  await expect(shell().getByRole('button', { name: 'Undo' })).toBeVisible();
+  await expect(shell().getByRole('group', { name: 'History' }).getByRole('button', { name: 'Undo' })).toBeVisible();
   // Alt and the tab's letter choose it; the tab is remembered when Docs is opened again.
   await shell().keyboard.press('Alt+h');
   await expect(tabs.getByRole('tab', { name: 'Home' })).toHaveAttribute('aria-selected', 'true');

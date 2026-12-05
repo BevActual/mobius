@@ -366,7 +366,8 @@ test('the centred tool row sets the text style and bold, and undo takes it back'
   await shell().keyboard.press('Escape');
   await expect(format().getByRole('button', { name: 'Text style: Heading' })).toBeVisible();
   await expect.poll(() => onDisk('Ideas', 'Untitled.md')).toBe('# Garden\n\n## Beds\n');
-  await format().getByRole('button', { name: 'Undo' }).click();
+  // Undo is the bar's own, pinned at the start of the tools.
+  await shell().getByRole('group', { name: 'History' }).getByRole('button', { name: 'Undo' }).click();
   await expect(format().getByRole('button', { name: 'Text style: Heading' })).toHaveCount(0);
   await expect.poll(() => onDisk('Ideas', 'Untitled.md')).not.toContain('## ');
 });
