@@ -276,6 +276,30 @@ test('layers are grouped and picked as one, and a frame with auto layout places 
   await expect.poll(() => 'layout' in saved().frames[0]!).toBe(false);
 });
 
+test('Shift+A on picked layers stacks them in a card that hugs them, and a layer in it can fill its width', async () => {
+  await start();
+  const tree = shell().getByRole('tree', { name: 'Frames and layers' });
+  await tree.getByRole('button', { name: 'Title', exact: true }).click();
+  await tree.getByRole('button', { name: 'Card', exact: true }).click({ modifiers: ['Shift'] });
+  await canvas().focus();
+  await shell().keyboard.press('Shift+A');
+  // A box behind them, 16 around, and the two one under the other, 16 apart.
+  await expect.poll(() => saved().frames[0]!.children.map((c) => [c.name, c.x, c.y, c.w, c.h])).toEqual([['Background', 8, 80, 377, 268], ['Title', 24, 96, 345, 40], ['Card', 24, 152, 345, 180]]);
+  const group = (saved().frames[0] as { groups?: { layout?: unknown; box?: string }[] }).groups![0]!;
+  expect(group).toMatchObject({ layout: { dir: 'column', gap: 16, pad: 16, align: 'start', hug: true }, box: saved().frames[0]!.children[0]!.id });
+  await expect(tree.getByRole('button', { name: /^Group \d$/ })).toBeVisible();
+  // Its padding changes from the inspector; the box follows.
+  const pad = inspector().getByRole('textbox', { name: 'Padding' });
+  await pad.fill('8');
+  await pad.press('Enter');
+  await expect.poll(() => saved().frames[0]!.children[0]!.h).toBe(8 + 40 + 16 + 180 + 8);
+  // One layer of it: no constraints (the card places it), but it can fill the card's width.
+  await tree.getByRole('button', { name: 'Title', exact: true }).click();
+  await expect(inspector().getByRole('combobox', { name: 'Horizontal constraint' })).toHaveCount(0);
+  await inspector().getByRole('checkbox', { name: 'Fill width' }).click();
+  await expect.poll(() => (saved().frames[0]!.children[1] as { stretch?: string }).stretch).toBe('w');
+});
+
 test('a text layer takes a font, line height, letter spacing, case, and a text style made from it', async () => {
   await start();
   const tree = shell().getByRole('tree', { name: 'Frames and layers' });

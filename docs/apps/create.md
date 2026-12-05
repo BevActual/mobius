@@ -60,6 +60,11 @@ Frames on a canvas, as in Sketch and Figma.
 - **Auto layout** (Shift+A on a frame, or **Add auto layout** in its inspector) places the frame's layers one under
   another or side by side, with a gap between them and padding around them, lined up to one side or the middle. A
   group counts as one. Drag a layer to a new place and the rest make room; **Hug contents** sizes the frame around them.
+- **Nested auto layout**: Shift+A on picked layers stacks them in a card of their own, a **Background** box behind
+  them that hugs them, inside the frame (and the frame's own auto layout places the card as one). Cards go inside
+  cards: group a card with other layers (Ctrl+G) and give that group auto layout too. A layer or card in an auto
+  layout can **Fill width** or **Fill height** (Resizing in its inspector): it takes the room the layout has left for
+  it, so a row's label grows while its icon keeps its size.
 - **Text**: a text layer's inspector sets its **Font** (Inter and JetBrains Mono come with Mobius; Arial, Georgia and
   the other common ones are on nearly every computer), size, weight, **Line height** (in %), **Letter** spacing,
   underline or strikethrough, and case. **+** beside **Style** makes a **text style** from it; other text can use the
