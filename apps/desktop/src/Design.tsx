@@ -9,7 +9,7 @@ import { KEPT_EVENT, keepTurn, keptTurns, turnId } from './ReviewStrip';
 import { readBefore } from './readBefore';
 import { bringAllStyles, bringIn, outOfDate, shared, takeUpdates } from './design-library';
 import { addMode, colourIn, inMode, isMask, masksOf, removeMode, renameMode, FITS, type Fit, type LayoutGrid, type Paint, type Transition } from './design-format';
-import { bindProp, freshPropName, propsOf, renameProp, type PropKind, addVariant, pickVariant, pinned, swapVariant, variantProps, variantsOf, type Pin, type PinX, type PinY, addPage, deletePage, moveToPage, pageOf, pagesOf, changedIds, componentOf, contrast, copyOf, detach, fontStack, gradientCss, gradientLine, type Gradient, type Shadow, FONTS, freshId, setType, typeOf, type TextStyle, groupLayers, groupChain, layoutFrame, membersOf, orderByPlace, placedBy, stackLayers, tidyGroups, ungroup, withGroup, type DesignGroup, type Stretch, lineEnds, lineFrom, makeComponent, moveLayer, nextFramePlace, withOverride, parseDesign, resolveColor, writeDesign, type Align, type DesignDoc, type DesignFrame, type DesignNode, type Layout, type LineEnds, type NodeType } from './design-format';
+import { bindProp, freshPropName, propsOf, renameProp, type PropKind, addVariant, pickVariant, pinned, swapVariant, variantProps, variantsOf, type Pin, type PinX, type PinY, addPage, deletePage, moveToPage, pageOf, pagesOf, changedIds, componentOf, contrast, copyOf, detach, fontStack, gradientCss, gradientLine, type Gradient, type Shadow, FONTS, freshId, setType, typeOf, type TextStyle, groupLayers, groupChain, layoutFrame, membersOf, orderByPlace, placedBy, stackLayers, tidyGroups, ungroup, withGroup, type DesignGroup, type Stretch, lineEnds, lineFrom, makeComponent, moveLayer, nextFramePlace, withOverride, parseDesign, resolveColor, writeDesign, type Align, type DesignDoc, type DesignFrame, type DesignNode, type Layout, type LineEnds, type NodeType, type TextRun, type Decoration } from './design-format';
 import type { NotesState } from './useNotes';
 import { onCommand } from './commands';
 import { useUndo } from './useUndo';
@@ -17,7 +17,8 @@ import { ReviewActions, WhyThis } from './ReviewBar';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
 import { distances, gridBoxes, rulerStep, turnedResize, unturn, alignBoxes, around, boxFrom, boxesTouching, distributeBoxes, HANDLES, resizeBox, snapBox, zoomOnto, type AlignHow, type Guide, type Handle } from './design-view';
 import { placeSvg, readSvg } from './design-svg-import';
-import { EXPORT_ALBUM, exportFrame, exportPdf, exportSvg, loadPictures, measurer } from './design-export';
+import { EXPORT_ALBUM, exportFrame, exportPdf, exportSvg, loadPictures, measurer, wrapText } from './design-export';
+import { fitText, pieces, rangeHas, shiftRuns, styleRange } from './design-text';
 import { BOOL_NAME, BOOL_OPS, boundsOf, fitPath, movePathPoint, outlined, pathPoints, placedSegs, pointSegs, segsD, shapeSegs, type BoolOp, type PathPoint } from './design-path';
 
 /** A path's points where they are in its frame, in px. */
@@ -43,6 +44,60 @@ async function readPicture(file: Blob): Promise<{ base64: string; dataUrl: strin
   const dataUrl = await new Promise<string>((done, fail) => { const r = new FileReader(); r.onload = () => done(String(r.result)); r.onerror = () => fail(new Error('That picture could not be read.')); r.readAsDataURL(file); });
   const size = await new Promise<{ w: number; h: number }>((done) => { const img = new Image(); img.onload = () => done({ w: img.naturalWidth || 200, h: img.naturalHeight || 200 }); img.onerror = () => done({ w: 200, h: 200 }); img.src = dataUrl; });
   return { base64: dataUrl.slice(dataUrl.indexOf(',') + 1), dataUrl, ...size };
+}
+
+let measureCache: ((text: string, font: string) => number) | null | undefined;
+/** Text widths as the canvas measures them, or null where there is no canvas to ask. */
+function textMeasure(): ((text: string, font: string) => number) | null {
+  if (measureCache === undefined) { try { measureCache = measurer(); } catch { measureCache = null; } }
+  return measureCache;
+}
+
+/** A text layer's words: with parts set apart, each in a span of its look. */
+function TextBody({ node, doc }: { node: DesignNode; doc: DesignDoc }) {
+  if (!node.runs?.length) return <>{node.text}</>;
+  return <>{pieces(node.text, node.runs).map((p) => <span key={p.from} style={{ ...(p.weight ? { fontWeight: p.weight } : {}), ...(p.italic ? { fontStyle: 'italic' } : {}), ...(p.color ? { color: resolveColor(p.color, doc.styles) } : {}), ...(p.decoration ? { textDecoration: p.decoration === 'strike' ? 'line-through' : 'underline' } : {}) }}>{p.text}</span>)}</>;
+}
+
+/**
+ * A text layer's words, and the look of the part picked in them: bold, italic, underlined or coloured (Ctrl+B, Ctrl+I,
+ * Ctrl+U), over the layer's own.
+ */
+function RichTextFields({ node, doc, onText, onRuns }: { node: DesignNode; doc: DesignDoc; onText: (text: string) => void; onRuns: (runs: TextRun[]) => void }) {
+  const [range, setRange] = useState<[number, number]>([0, 0]);
+  const area = useRef<HTMLTextAreaElement>(null);
+  const [from, to] = range[1] > range[0] ? range : [0, 0];
+  const picked = to > from;
+  const toggle = (key: 'weight' | 'italic' | 'decoration', on: number | boolean | Decoration) => {
+    if (!picked) return;
+    const has = rangeHas(node.text, node.runs, from, to, key, on);
+    onRuns(styleRange(node.text, node.runs, from, to, { [key]: has ? null : on }));
+    requestAnimationFrame(() => area.current?.setSelectionRange(from, to));
+  };
+  const keep = () => { const a = area.current; if (a) setRange([a.selectionStart, a.selectionEnd]); };
+  const colour = pieces(node.text, node.runs).find((p) => p.from <= from && p.from + p.text.length > from)?.color ?? node.color;
+  return (
+    <>
+      <label className="design-text"><span>Text</span>
+        <textarea ref={area} aria-label="Text" value={node.text} rows={3} maxLength={2000} onSelect={keep} onKeyUp={keep} onMouseUp={keep}
+          onChange={(e) => onText(e.target.value)}
+          onKeyDown={(e) => {
+            if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
+            const k = e.key.toLowerCase();
+            if (k === 'b') { e.preventDefault(); toggle('weight', 700); }
+            else if (k === 'i') { e.preventDefault(); toggle('italic', true); }
+            else if (k === 'u') { e.preventDefault(); toggle('decoration', 'underline'); }
+          }} />
+      </label>
+      <div className="design-row" role="group" aria-label="Picked words">
+        <button type="button" className="btn" disabled={!picked} aria-pressed={picked && rangeHas(node.text, node.runs, from, to, 'weight', 700)} aria-label="Bold" title="Bold the picked words (Ctrl+B)" onClick={() => toggle('weight', 700)}><b>B</b></button>
+        <button type="button" className="btn" disabled={!picked} aria-pressed={picked && rangeHas(node.text, node.runs, from, to, 'italic', true)} aria-label="Italic" title="Italic (Ctrl+I)" onClick={() => toggle('italic', true)}><i>I</i></button>
+        <button type="button" className="btn" disabled={!picked} aria-pressed={picked && rangeHas(node.text, node.runs, from, to, 'decoration', 'underline')} aria-label="Underline" title="Underline (Ctrl+U)" onClick={() => toggle('decoration', 'underline')}><u>U</u></button>
+        {node.runs?.length ? <button type="button" className="btn" title="Set all the words in the layer's own look" onClick={() => onRuns([])}>Clear</button> : null}
+      </div>
+      {picked && <ColorField label="Picked words" value={colour} doc={doc} onChange={(c) => onRuns(styleRange(node.text, node.runs, from, to, { color: c === node.color ? null : c }))} />}
+    </>
+  );
 }
 
 /** A layer that a click or a box on the canvas can pick: not hidden, not locked. */
@@ -317,6 +372,27 @@ export function DesignEditor({ designs, review, listPanels = [], onOpenInCode }:
       for (const c of f.children) {
         const old = was.children.find((x) => x.id === c.id);
         if (c.pin && old && old.x === c.x && old.y === c.y && old.w === c.w && old.h === c.h) Object.assign(c, pinned(c, was, f));
+      }
+    }
+    // Text: its parts set apart follow what was typed, and a box that follows its words is fitted to them. Sizing it by
+    // hand ends that: a wider auto-width box wraps (auto height), a taller one keeps its size.
+    const measure = textMeasure();
+    for (const f of next.frames) {
+      const was = doc.frames.find((x) => x.id === f.id);
+      for (const c of f.children) {
+        if (c.type !== 'text') continue;
+        const old = was?.children.find((x) => x.id === c.id);
+        if (old && old.text !== c.text && JSON.stringify(old.runs) === JSON.stringify(c.runs)) { const runs = shiftRuns(old.text, c.text, c.runs); if (runs) c.runs = runs; else delete c.runs; }
+        if (old && c.autoSize && old.autoSize === c.autoSize) {
+          if (c.h !== old.h) delete c.autoSize;
+          else if (c.w !== old.w && c.autoSize === 'width') c.autoSize = 'height';
+        }
+        if (c.autoSize && measure) {
+          const t = typeOf(c, next);
+          const font = `${t.weight} ${t.size}px ${fontStack(t.font)}`;
+          const m = (x: string) => measure(x, font) + t.letter * x.length;
+          fitText(c, next, m, (x, w) => wrapText(x, w, m));
+        }
       }
     }
     // Auto layout frames place their layers again after any change.
@@ -1352,7 +1428,12 @@ export function DesignEditor({ designs, review, listPanels = [], onOpenInCode }:
               {at.node.type === 'instance' && <CopySection copy={at.node} main={componentOf(doc, at.node)} doc={doc} onVariant={(prop, value) => setNode((n) => { const from = componentOf(doc, n); if (!from) return; const to = pickVariant(variantsOf(doc, from), from, prop, value); if (to && to.id !== from.id) swapVariant(n, from, to); })} onOverride={(id, o) => setNode((n) => { const next = { ...(n.overrides ?? {}) }; if (o) next[id] = { ...next[id], ...o }; else delete next[id]; n.overrides = next; })} onProp={(name, value) => setNode((n) => { const next = { ...(n.props ?? {}) }; if (value === null) delete next[name]; else next[name] = value; if (Object.keys(next).length) n.props = next; else delete n.props; })} onReset={() => setNode((n) => { n.overrides = {}; delete n.props; })} onGo={() => goToComponent(at.node!.id)} onDetach={() => detachCopy(at.node!.id)} />}
               {at.node.type === 'text' && (
                 <Section title="Text">
-                  <label className="design-text"><span>Text</span><textarea aria-label="Text" value={at.node.text} rows={3} maxLength={2000} onChange={(e) => setNode((n) => { n.text = e.target.value; })} /></label>
+                  <RichTextFields node={at.node} doc={doc} onText={(text) => setNode((n) => { n.text = text; })} onRuns={(runs) => setNode((n) => { if (runs.length) n.runs = runs; else delete n.runs; })} />
+                  <div className="design-segment" role="radiogroup" aria-label="Text box">
+                    {([['width', 'Auto width', 'The box is as wide as its longest line'], ['height', 'Auto height', 'The box keeps its width and grows down with its lines'], [undefined, 'Fixed', 'The box keeps the size you give it']] as const).map(([v, label, hint]) => (
+                      <button key={label} type="button" role="radio" title={hint} aria-checked={at.node!.autoSize === v} onClick={() => setNode((n) => { if (v) n.autoSize = v; else delete n.autoSize; })}>{label}</button>
+                    ))}
+                  </div>
                   <TypeFields node={at.node} doc={doc} onType={(part) => setNode((n) => setType(n, doc, part))} onNode={setNode}
                     onStyle={(name) => setNode((n) => { if (name) n.textStyle = name; else { const t = typeOf(n, doc); delete n.textStyle; setType(n, doc, t); } })}
                     onNewStyle={() => { const t = typeOf(at.node!, doc); let k = (doc.textStyles?.length ?? 0) + 1; while (doc.textStyles?.some((x) => x.name === `Text ${k}`)) k++; const name = `Text ${k}`; change((d) => { d.textStyles = [...(d.textStyles ?? []), { name, ...t }]; const n = findNode(d, one)?.node; if (n) n.textStyle = name; }); }} />
@@ -1582,7 +1663,7 @@ export function DesignEditor({ designs, review, listPanels = [], onOpenInCode }:
                       return [
                       inBool && f.children.find((c) => c.group === bool.id && !c.hidden && outlined(c.type)) === n && <BoolShape key={`bool-${bool.id}`} frame={{ ...f, children: f.children.map((c) => ({ ...c, ...live(c) })) }} group={bool.id} op={bool.op!} doc={fd} clip={maskClip(f, { ...n, x: 0, y: 0, w: f.w, h: f.h, rotate: 0 }, (m) => ({ ...m, ...live(m) }))} />,
                       <div key={n.id} className="design-node" data-type={n.type} data-in-bool={inBool || undefined} data-mask={isMask(f, n) || undefined} data-locked={n.locked || undefined} data-selected={isPicked(n.id) || undefined} data-proposed={changed.has(n.id) || undefined} data-editing={editing === n.id || undefined} aria-label={`${KIND[n.type]} ${n.name}`} style={{ ...(inBool || isMask(f, n) ? { ...nodeStyle(n, fd), background: undefined, backgroundImage: undefined, boxShadow: undefined, filter: undefined, outline: undefined } : nodeStyle(n, fd)), ...maskClip(f, { ...n, ...live(n) }, (m) => ({ ...m, ...live(m) })) }} onPointerDown={(e) => startMove(e, n.id, f.id)} onContextMenu={(e) => openMenu(e, n.id)} onDoubleClick={() => { if (n.type === 'text' && editing !== n.id) setEditing(n.id); if (n.type === 'path') { setSelected([n.id]); setPointsOf(n.id); } }}>
-                        {n.type === 'text' && editing !== n.id ? n.text : null}
+                        {n.type === 'text' && editing !== n.id ? <TextBody node={n} doc={fd} /> : null}
                         {n.type === 'instance' && <CopyView copy={n} main={componentOf(doc, n)} styleOf={(x) => nodeStyle(x, fd)} doc={fd} pictures={pictures} />}
                         {(n.type === 'image' || n.type === 'line') && <NodeArt node={{ ...n, ...live(n) }} doc={fd} pictures={pictures} hit={12 / zoom} />}
                         {n.type === 'path' && !inBool && !isMask(f, n) && <PathArt node={{ ...n, ...live(n) }} doc={fd} />}
@@ -1867,7 +1948,7 @@ function CopyView({ copy, main, styleOf, doc, pictures, depth = 0 }: { copy: Des
         const shown = withOverride(c, copy);
         if (shown.hidden || isMask(main, c)) return null;
         if (shown.type === 'instance') return <div key={c.id} className="design-node" data-type="instance" style={{ left: c.x, top: c.y, width: c.w, height: c.h }}><CopyView copy={shown} main={componentOf(doc, shown)} styleOf={styleOf} doc={doc} pictures={pictures} depth={depth + 1} /></div>;
-        return <div key={c.id} className="design-node" data-type={c.type} style={{ ...styleOf(shown), left: c.x, top: c.y, width: c.w, height: c.h, ...maskClip(main, c) }}>{c.type === 'text' ? shown.text : null}{(c.type === 'image' || c.type === 'line') && <NodeArt node={shown} doc={doc} pictures={pictures} />}{c.type === 'path' && <PathArt node={shown} doc={doc} />}</div>;
+        return <div key={c.id} className="design-node" data-type={c.type} style={{ ...styleOf(shown), left: c.x, top: c.y, width: c.w, height: c.h, ...maskClip(main, c) }}>{c.type === 'text' ? <TextBody node={shown} doc={doc} /> : null}{(c.type === 'image' || c.type === 'line') && <NodeArt node={shown} doc={doc} pictures={pictures} />}{c.type === 'path' && <PathArt node={shown} doc={doc} />}</div>;
       })}
     </div>
   );

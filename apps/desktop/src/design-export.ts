@@ -1,3 +1,4 @@
+import { linePieces, pieces, placeLines, type Piece } from './design-text';
 import { isNotesFailure } from '@mobius/shared';
 import { containBox, isMask, masksOf, inMode, componentOf, coverCrop, DEFAULT_FONT, fontStack, gradientLine, type Gradient, lineEnds, resolveColor, typeOf, withOverride, type DesignDoc, type DesignFrame, type DesignGroup, type DesignNode } from './design-format';
 import { boundsOf, outlined, placedSegs, segsD, shapeSegs, type BoolOp } from './design-path';
@@ -221,7 +222,31 @@ function drawLayers(ctx: CanvasRenderingContext2D, doc: DesignDoc, layers: reado
       shape(ctx, { ...n, radius: 0 });
       ctx.clip();
       const text = n.case === 'upper' ? n.text.toUpperCase() : n.case === 'lower' ? n.text.toLowerCase() : n.text;
-      wrapText(text, n.w, (s) => ctx.measureText(s).width).forEach((line, i) => {
+      const lines = wrapText(text, n.w, (s) => ctx.measureText(s).width);
+      if (n.runs?.length) {
+        // Parts set apart: each piece drawn in its own look, one after another along the line.
+        const all = pieces(text, n.runs), base = ctx.font, baseFill = ctx.fillStyle;
+        const fontOf = (p: Piece) => (p.weight || p.italic ? `${p.italic ? 'italic ' : ''}${p.weight ?? t.weight} ${base.replace(/^\S+\s/, '')}` : base);
+        ctx.textAlign = 'left';
+        placeLines(text, lines).forEach((line, i) => {
+          const y = n.y + lineHeight * i + lineHeight / 2;
+          const parts = linePieces(all, line);
+          const widths = parts.map((p) => { ctx.font = fontOf(p); return ctx.measureText(p.text).width; });
+          const total = widths.reduce((a, b) => a + b, 0);
+          let at = n.align === 'center' ? n.x + (n.w - total) / 2 : n.align === 'right' ? n.x + n.w - total : n.x;
+          parts.forEach((p, k) => {
+            ctx.font = fontOf(p);
+            ctx.fillStyle = p.color ? resolveColor(p.color, doc.styles) : baseFill;
+            ctx.fillText(p.text, at, y);
+            const deco = p.decoration ?? n.decoration;
+            if (deco) ctx.fillRect(at, deco === 'underline' ? y + t.size * 0.42 : y + t.size * 0.05, widths[k]!, Math.max(1, t.size / 14));
+            at += widths[k]!;
+          });
+        });
+        ctx.restore();
+        continue;
+      }
+      lines.forEach((line, i) => {
         const y = n.y + lineHeight * i + lineHeight / 2;
         ctx.fillText(line, x, y);
         if (n.decoration) {
