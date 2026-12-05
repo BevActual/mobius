@@ -1,4 +1,4 @@
-import { componentOf, DEFAULT_FONT, fontStack, gradientLine, lineEnds, resolveColor, typeOf, withOverride, type DesignDoc, type DesignFrame, type DesignGroup, type DesignNode, type Gradient } from './design-format';
+import { inMode, componentOf, DEFAULT_FONT, fontStack, gradientLine, lineEnds, resolveColor, typeOf, withOverride, type DesignDoc, type DesignFrame, type DesignGroup, type DesignNode, type Gradient } from './design-format';
 import { boundsOf, outlined, placedSegs, segsD, shapeSegs, type BoolOp } from './design-path';
 import { wrapText } from './design-export';
 
@@ -9,6 +9,7 @@ import { wrapText } from './design-export';
  * canvas does.
  */
 export function frameSvg(doc: DesignDoc, frame: DesignFrame, pictures: Readonly<Record<string, string>>, measure: (text: string, font: string) => number): string {
+  doc = inMode(doc, frame.mode);
   const defs: string[] = [];
   let next = 0;
   const uid = (kind: string) => `${kind}${++next}`;

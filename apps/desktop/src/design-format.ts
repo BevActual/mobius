@@ -54,6 +54,9 @@
  * Prototype: a layer with `"link": "<frame id>"` goes to that frame when clicked in Present, and `"link": "back"`
  * goes back to the frame before.
  *
+ * Modes: `"modes": ["Light", "Dark"]` gives each colour style a colour per mode, `"modes": { "Dark": "#1c1c1e" }` beside
+ * its `color` (the first mode's); a frame with `"mode": "Dark"` shows style colours in that mode.
+ *
  * Libraries: a design with `"library": true` shares its components and styles; one brought in from it keeps
  * `"from": { "design", "id" }` (see design-library.ts).
  *
@@ -75,7 +78,8 @@ export type LineEnds = 'none' | 'end' | 'both';
 /** What a copy of a component changes in one of the component's layers. */
 export interface Override { text?: string; fill?: string; color?: string }
 export type Align = 'left' | 'center' | 'right';
-export interface DesignStyle { name: string; color: string }
+/** A named colour; with modes, `modes` holds its colour in each mode after the first (the first's is `color`). */
+export interface DesignStyle { name: string; color: string; modes?: Record<string, string> }
 export type Decoration = 'underline' | 'strike';
 export type TextCase = 'upper' | 'lower';
 /** A text style: the type a text layer takes when it uses it. */
@@ -110,9 +114,9 @@ export type LayoutAlign = 'start' | 'center' | 'end';
 export interface Layout { dir: 'row' | 'column'; gap: number; pad: number; align: LayoutAlign; hug?: boolean }
 /** Where a component came from: another design (a library, by its path) and the component's id there. */
 export interface LibraryRef { design: string; id: string }
-export interface DesignFrame { from?: LibraryRef; id: string; name: string; x: number; y: number; w: number; h: number; fill: string; radius: number; stroke: string; strokeWidth: number; component?: boolean; groups?: DesignGroup[]; layout?: Layout; shadow?: Shadow; gradient?: Gradient; page?: string; variant?: Variant; children: DesignNode[] }
+export interface DesignFrame { /** The mode its colour styles show in (the first when left out). */ mode?: string; from?: LibraryRef; id: string; name: string; x: number; y: number; w: number; h: number; fill: string; radius: number; stroke: string; strokeWidth: number; component?: boolean; groups?: DesignGroup[]; layout?: Layout; shadow?: Shadow; gradient?: Gradient; page?: string; variant?: Variant; children: DesignNode[] }
 export interface DesignPage { id: string; name: string }
-export interface DesignDoc { version: 1; /** Shared with other designs: its components and styles show in their Assets. */ library?: boolean; styles: DesignStyle[]; textStyles?: TextStyle[]; pages?: DesignPage[]; frames: DesignFrame[] }
+export interface DesignDoc { version: 1; /** The modes its colour styles have, such as Light and Dark: the first is `color`. */ modes?: string[]; /** Shared with other designs: its components and styles show in their Assets. */ library?: boolean; styles: DesignStyle[]; textStyles?: TextStyle[]; pages?: DesignPage[]; frames: DesignFrame[] }
 
 import type { BoolOp, PathPoint } from './design-path';
 import { BOOL_OPS } from './design-path';
@@ -297,7 +301,11 @@ export function parseDesign(text: string): { doc: DesignDoc } | { error: string 
   try { raw = JSON.parse(text || '{}'); } catch (e) { return { error: e instanceof Error ? e.message : 'not JSON' }; }
   const o = obj(raw);
   const taken = new Set<string>();
-  const styles = (Array.isArray(o.styles) ? o.styles : []).map((s) => obj(s)).filter((s) => typeof s.name === 'string' && s.name).slice(0, 100).map((s) => ({ name: str(s.name, '', 60), color: color(s.color, '#000000') }));
+  const styles = (Array.isArray(o.styles) ? o.styles : []).map((s) => obj(s)).filter((s) => typeof s.name === 'string' && s.name).slice(0, 100).map((s): DesignStyle => {
+    const modes = Object.entries(obj(s.modes)).slice(0, 10).filter(([, v]) => typeof v === 'string' && COLOR.test(v.trim()) && !v.startsWith('style:')).map(([k, v]) => [k.slice(0, 40), (v as string).trim()] as const);
+    return { name: str(s.name, '', 60), color: color(s.color, '#000000'), ...(modes.length ? { modes: Object.fromEntries(modes) } : {}) };
+  });
+  const modeNames = [...new Set((Array.isArray(o.modes) ? o.modes : []).filter((m): m is string => typeof m === 'string' && m.trim() !== '').map((m) => m.trim().slice(0, 40)))].slice(0, 10);
   const textStyles = (Array.isArray(o.textStyles) ? o.textStyles : []).slice(0, 100).map(readTextStyle).filter((t): t is TextStyle => t !== null);
   const frames = (Array.isArray(o.frames) ? o.frames : []).slice(0, 200).map((f, i): DesignFrame => {
     const fo = obj(f);
@@ -310,6 +318,7 @@ export function parseDesign(text: string): { doc: DesignDoc } | { error: string 
       ...(fo.component === true ? { component: true } : {}),
       ...readEffects(fo, true),
       ...(typeof fo.page === 'string' && fo.page ? { page: fo.page.slice(0, 40) } : {}),
+      ...(typeof fo.mode === 'string' && modeNames.length > 1 && modeNames.indexOf(fo.mode) > 0 ? { mode: fo.mode } : {}),
       ...(fo.component === true ? readVariant(fo.variant) : {}),
       ...(fo.component === true && typeof obj(fo.from).design === 'string' && typeof obj(fo.from).id === 'string' ? { from: { design: str(obj(fo.from).design, '', 500), id: str(obj(fo.from).id, '', 40) } } : {}),
       children: (Array.isArray(fo.children) ? fo.children : []).slice(0, 2000).map((n, j) => readNode(n, j, taken)),
@@ -325,7 +334,7 @@ export function parseDesign(text: string): { doc: DesignDoc } | { error: string 
   }
   const seen = new Set<string>();
   const pages = (Array.isArray(o.pages) ? o.pages : []).slice(0, 100).map((p) => obj(p)).filter((p) => typeof p.id === 'string' && p.id && !seen.has(p.id) && seen.add(p.id)).map((p, i) => ({ id: str(p.id, '', 40), name: str(p.name, '', 80) || `Page ${i + 1}` }));
-  const doc: DesignDoc = { version: 1, ...(o.library === true ? { library: true } : {}), styles, ...(textStyles.length ? { textStyles } : {}), ...(pages.length ? { pages } : {}), frames };
+  const doc: DesignDoc = { version: 1, ...(o.library === true ? { library: true } : {}), ...(modeNames.length > 1 ? { modes: modeNames } : {}), styles, ...(textStyles.length ? { textStyles } : {}), ...(pages.length ? { pages } : {}), frames };
   tidyPages(doc);
   return { doc };
 }
@@ -355,9 +364,9 @@ export function writeDesign(doc: DesignDoc): string {
     if (n.gradient) out.gradient = n.gradient;
     return out;
   };
-  const frames = doc.frames.map((f) => ({ id: f.id, ...(f.page ? { page: f.page } : {}), name: f.name, x: f.x, y: f.y, w: f.w, h: f.h, fill: f.fill, radius: f.radius, ...(f.strokeWidth > 0 && f.stroke !== 'transparent' ? { stroke: f.stroke, strokeWidth: f.strokeWidth } : {}), ...(f.component ? { component: true } : {}), ...(f.variant ? { variant: f.variant } : {}), ...(f.from ? { from: f.from } : {}), ...(f.groups?.length ? { groups: f.groups } : {}), ...(f.layout ? { layout: f.layout } : {}), ...(f.shadow ? { shadow: f.shadow } : {}), ...(f.gradient ? { gradient: f.gradient } : {}), children: f.children.map(node) }));
+  const frames = doc.frames.map((f) => ({ id: f.id, ...(f.page ? { page: f.page } : {}), ...(f.mode ? { mode: f.mode } : {}), name: f.name, x: f.x, y: f.y, w: f.w, h: f.h, fill: f.fill, radius: f.radius, ...(f.strokeWidth > 0 && f.stroke !== 'transparent' ? { stroke: f.stroke, strokeWidth: f.strokeWidth } : {}), ...(f.component ? { component: true } : {}), ...(f.variant ? { variant: f.variant } : {}), ...(f.from ? { from: f.from } : {}), ...(f.groups?.length ? { groups: f.groups } : {}), ...(f.layout ? { layout: f.layout } : {}), ...(f.shadow ? { shadow: f.shadow } : {}), ...(f.gradient ? { gradient: f.gradient } : {}), children: f.children.map(node) }));
   // One layer per line: readable, and a change shows as the lines of the layers it touched.
-  const lines = ['{', '  "version": 1,', ...(doc.library ? ['  "library": true,'] : []), `  "styles": [${doc.styles.length ? `\n${doc.styles.map((s) => `    ${JSON.stringify(s)}`).join(',\n')}\n  ` : ''}],`, ...(doc.textStyles?.length ? [`  "textStyles": [\n${doc.textStyles.map((t) => `    ${JSON.stringify(t)}`).join(',\n')}\n  ],`] : []), ...(doc.pages?.length ? [`  "pages": ${JSON.stringify(doc.pages)},`] : []), '  "frames": ['];
+  const lines = ['{', '  "version": 1,', ...(doc.library ? ['  "library": true,'] : []), ...(doc.modes && doc.modes.length > 1 ? [`  "modes": ${JSON.stringify(doc.modes)},`] : []), `  "styles": [${doc.styles.length ? `\n${doc.styles.map((s) => `    ${JSON.stringify(s)}`).join(',\n')}\n  ` : ''}],`, ...(doc.textStyles?.length ? [`  "textStyles": [\n${doc.textStyles.map((t) => `    ${JSON.stringify(t)}`).join(',\n')}\n  ],`] : []), ...(doc.pages?.length ? [`  "pages": ${JSON.stringify(doc.pages)},`] : []), '  "frames": ['];
   frames.forEach((f, i) => {
     const { children, ...head } = f;
     const headText = JSON.stringify(head).slice(0, -1);
@@ -372,6 +381,51 @@ export function writeDesign(doc: DesignDoc): string {
 }
 
 /** A colour as CSS: a style's colour, or the colour itself. */
+const modeDocs = new WeakMap<DesignDoc, Map<string, DesignDoc>>();
+/**
+ * The design as a frame in `mode` shows it: its colour styles take that mode's colours. The design itself when the mode
+ * is the first (or there are none). The same object each time for the same design, so it can be compared.
+ */
+export function inMode(doc: DesignDoc, mode: string | undefined): DesignDoc {
+  if (!mode || !doc.modes || doc.modes.indexOf(mode) <= 0) return doc;
+  let byMode = modeDocs.get(doc);
+  if (!byMode) { byMode = new Map(); modeDocs.set(doc, byMode); }
+  let out = byMode.get(mode);
+  if (!out) { out = { ...doc, styles: doc.styles.map((s) => ({ name: s.name, color: s.modes?.[mode] ?? s.color })) }; byMode.set(mode, out); }
+  return out;
+}
+
+/** Another mode for the colour styles (Dark first, as a design starts Light), each style starting with its colour as it is. Returns its name. */
+export function addMode(doc: DesignDoc): string {
+  const modes = doc.modes && doc.modes.length > 1 ? doc.modes : ['Light'];
+  let name = modes.includes('Dark') ? '' : 'Dark';
+  for (let n = modes.length + 1; !name; n++) if (!modes.includes(`Mode ${n}`)) name = `Mode ${n}`;
+  doc.modes = [...modes, name];
+  return name;
+}
+
+/** A mode taken away: its colours go, and frames shown in it show in the first. With one left, there are no modes. */
+export function removeMode(doc: DesignDoc, name: string): void {
+  if (!doc.modes || doc.modes.indexOf(name) <= 0) return;
+  doc.modes = doc.modes.filter((m) => m !== name);
+  for (const s of doc.styles) if (s.modes) { delete s.modes[name]; if (Object.keys(s.modes).length === 0) delete s.modes; }
+  for (const f of doc.frames) if (f.mode === name) delete f.mode;
+  if (doc.modes.length < 2) { delete doc.modes; for (const s of doc.styles) delete s.modes; }
+}
+
+/** A mode renamed, everywhere it is named. Returns false when the name is taken or empty. */
+export function renameMode(doc: DesignDoc, from: string, to: string): boolean {
+  const name = to.trim().slice(0, 40);
+  if (!doc.modes?.includes(from) || !name || doc.modes.includes(name)) return false;
+  doc.modes = doc.modes.map((m) => (m === from ? name : m));
+  for (const s of doc.styles) if (s.modes && from in s.modes) { s.modes[name] = s.modes[from]!; delete s.modes[from]; }
+  for (const f of doc.frames) if (f.mode === from) f.mode = name;
+  return true;
+}
+
+/** A style's colour in a mode. */
+export const colourIn = (s: DesignStyle, doc: Pick<DesignDoc, 'modes'>, mode: string): string => (doc.modes?.indexOf(mode) ?? 0) > 0 ? s.modes?.[mode] ?? s.color : s.color;
+
 export function resolveColor(c: string, styles: readonly DesignStyle[]): string {
   if (c.startsWith('style:')) return styles.find((s) => s.name === c.slice(6))?.color ?? '#ff00ff';
   return c;

@@ -1,5 +1,5 @@
 import { isNotesFailure } from '@mobius/shared';
-import { componentOf, coverCrop, DEFAULT_FONT, fontStack, gradientLine, type Gradient, lineEnds, resolveColor, typeOf, withOverride, type DesignDoc, type DesignFrame, type DesignGroup, type DesignNode } from './design-format';
+import { inMode, componentOf, coverCrop, DEFAULT_FONT, fontStack, gradientLine, type Gradient, lineEnds, resolveColor, typeOf, withOverride, type DesignDoc, type DesignFrame, type DesignGroup, type DesignNode } from './design-format';
 import { boundsOf, outlined, placedSegs, segsD, shapeSegs, type BoolOp } from './design-path';
 
 /** The design's pictures, loaded, by the `src` each image layer keeps. */
@@ -261,6 +261,7 @@ function drawLine(ctx: CanvasRenderingContext2D, n: DesignNode, doc: DesignDoc) 
 
 /** Draws one frame, at `scale` times its size, as it shows on the canvas: its fill, its layers in order, and borders. */
 export function drawFrame(doc: DesignDoc, frame: DesignFrame, scale: number, font: string, pictures: Pictures = new Map()): HTMLCanvasElement {
+  doc = inMode(doc, frame.mode);
   const canvas = document.createElement('canvas');
   canvas.width = Math.max(1, Math.round(frame.w * scale));
   canvas.height = Math.max(1, Math.round(frame.h * scale));

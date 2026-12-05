@@ -8,6 +8,7 @@ import { EmptyState } from './EmptyState';
 import { KEPT_EVENT, keepTurn, keptTurns, turnId } from './ReviewStrip';
 import { readBefore } from './readBefore';
 import { bringAllStyles, bringIn, outOfDate, shared, takeUpdates } from './design-library';
+import { addMode, colourIn, inMode, removeMode, renameMode } from './design-format';
 import { addVariant, pickVariant, pinned, swapVariant, variantProps, variantsOf, type Pin, type PinX, type PinY, addPage, deletePage, moveToPage, pageOf, pagesOf, changedIds, componentOf, contrast, copyOf, detach, fontStack, gradientCss, gradientLine, type Gradient, type Shadow, FONTS, freshId, setType, typeOf, type TextStyle, groupLayers, groupChain, layoutFrame, membersOf, orderByPlace, placedBy, stackLayers, tidyGroups, ungroup, withGroup, type DesignGroup, type Stretch, lineEnds, lineFrom, makeComponent, moveLayer, nextFramePlace, withOverride, parseDesign, resolveColor, writeDesign, type Align, type DesignDoc, type DesignFrame, type DesignNode, type Layout, type LineEnds, type NodeType } from './design-format';
 import type { NotesState } from './useNotes';
 import { onCommand } from './commands';
@@ -788,7 +789,8 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
     }
     return { x: t.x, y: t.y, w: t.w, h: t.h };
   };
-  const nodeStyle = (n: DesignNode): CSSProperties => {
+  const docNow = doc;
+  const nodeStyle = (n: DesignNode, doc: DesignDoc = docNow): CSSProperties => {
     const p = live(n);
     return {
       left: p.x, top: p.y, width: p.w, height: p.h, opacity: n.opacity,
@@ -1076,15 +1078,31 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
             <>
               <div className="design-panel-title">Colour styles</div>
               {doc.styles.length === 0 && <p className="design-hint">None yet. A style is a named colour layers can use, so changing it changes them all.</p>}
-              <ul className="design-styles" aria-label="Colour styles">
+              {doc.modes && doc.modes.length > 1 && (
+                <div className="design-modes" role="group" aria-label="Modes">
+                  {doc.modes.map((m, mi) => (
+                    <span key={m} className="design-mode">
+                      <input aria-label={`Mode ${mi + 1} name`} defaultValue={m} maxLength={40} onBlur={(e) => { const to = e.target.value; if (to !== m) change((d) => { if (!renameMode(d, m, to)) e.target.value = m; }); }} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
+                      {mi > 0 && <button type="button" className="design-mode-remove" aria-label={`Remove ${m} mode`} title={`Remove ${m}: its colours go`} onClick={() => change((d) => { removeMode(d, m); })}><Icon d="M5 5l10 10M15 5L5 15" /></button>}
+                    </span>
+                  ))}
+                </div>
+              )}
+              <ul className="design-styles" aria-label="Colour styles" data-modes={doc.modes && doc.modes.length > 1 ? doc.modes.length : undefined}>
                 {doc.styles.map((s, i) => (
                   <li key={i}>
-                    <input type="color" aria-label={`${s.name} colour`} value={/^#[0-9a-f]{6}/i.test(s.color) ? s.color.slice(0, 7) : '#000000'} onChange={(e) => change((d) => { d.styles[i]!.color = e.target.value; })} />
+                    {(doc.modes && doc.modes.length > 1 ? doc.modes : [null]).map((m, mi) => {
+                      const c = m ? colourIn(s, doc, m) : s.color;
+                      return <input key={m ?? 'one'} type="color" aria-label={m && mi > 0 ? `${s.name} colour in ${m}` : `${s.name} colour`} value={/^#[0-9a-f]{6}/i.test(c) ? c.slice(0, 7) : '#000000'}
+                        onChange={(e) => { const v = e.target.value; change((d) => { const st = d.styles[i]!; if (!m || mi === 0) st.color = v; else st.modes = { ...st.modes, [m]: v }; }); }} />;
+                    })}
                     <span>{s.name}</span>
                     <code>{s.color}</code>
                   </li>
                 ))}
               </ul>
+              {!(doc.modes && doc.modes.length > 1) && doc.styles.length > 0 && <button type="button" className="btn" title="Give each colour style a second colour, and frames a mode to show them in" onClick={() => change((d) => { addMode(d); })}>Add dark mode</button>}
+              {doc.modes && doc.modes.length > 1 && <button type="button" className="btn" onClick={() => change((d) => { addMode(d); })}>Add mode</button>}
               <button type="button" className="side-new-row design-add-style" onClick={() => change((d) => { let n = d.styles.length + 1; while (d.styles.some((s) => s.name === `Colour ${n}`)) n++; d.styles.push({ name: `Colour ${n}`, color: '#5856d6' }); })}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" /></svg>Add style</button>
             </>
           )}
@@ -1140,6 +1158,13 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
                   ))}
                 </div>
               </Section>
+              {doc.modes && doc.modes.length > 1 && (
+                <label className="design-text"><span>Mode</span>
+                  <select aria-label="Mode" value={at.frame.mode ?? doc.modes[0]} onChange={(e) => setFrame((f) => { if (e.target.value === doc.modes![0]) delete f.mode; else f.mode = e.target.value; })}>
+                    {doc.modes.map((m) => <option key={m} value={m}>{m}</option>)}
+                  </select>
+                </label>
+              )}
               <FillSection fill={at.frame.fill} gradient={at.frame.gradient} doc={doc} onFill={(c) => setFrame((f) => { f.fill = c; })} onGradient={(g) => setFrame((f) => { if (g) f.gradient = g; else delete f.gradient; })} />
               <EffectsSection item={at.frame} doc={doc} onShadow={(sh) => setFrame((f) => { if (sh) f.shadow = sh; else delete f.shadow; })} />
               <LayoutSection layout={at.frame.layout} onChange={(l) => setFrame((f) => { if (l) f.layout = l; else delete f.layout; })} />
@@ -1379,9 +1404,11 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
           <div className="design-world" style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`, ['--z' as string]: zoom }}>
             {shownFrames.map((f) => {
               const p = live(f);
+              // Its colour styles as its mode shows them.
+              const fd = inMode(doc, f.mode);
               const inThis = one !== null && at?.frame.id === f.id;
               return (
-                <div key={f.id} className="design-frame" data-selected={isPicked(f.id) || undefined} data-proposed={changed.has(f.id) || undefined} aria-label={`Frame ${f.name}`} style={{ left: p.x, top: p.y, width: p.w, height: p.h, background: f.gradient ? gradientCss(f.gradient, doc.styles) : resolveColor(f.fill, doc.styles), borderRadius: f.radius, ...effectCss(f, doc) }}>
+                <div key={f.id} className="design-frame" data-selected={isPicked(f.id) || undefined} data-proposed={changed.has(f.id) || undefined} aria-label={`Frame ${f.name}`} style={{ left: p.x, top: p.y, width: p.w, height: p.h, background: f.gradient ? gradientCss(f.gradient, fd.styles) : resolveColor(f.fill, fd.styles), borderRadius: f.radius, ...effectCss(f, fd) }}>
                   {takes.length > 1 && takes.includes(f.id) && (
                     <div className="design-take" role="group" aria-label={`Take ${f.name}`} style={{ top: `calc(100% + ${8 / zoom}px)`, transform: `scale(${1 / zoom})` }} onPointerDown={(e) => e.stopPropagation()}>
                       <button type="button" className="review-btn" data-kind="keep" onClick={() => keepTake(f.id)}>Keep this one</button>
@@ -1394,12 +1421,12 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
                       const bool = n.group ? f.groups?.find((g) => g.id === n.group && g.op) : undefined;
                       const inBool = !!bool && outlined(n.type);
                       return [
-                      inBool && f.children.find((c) => c.group === bool.id && !c.hidden && outlined(c.type)) === n && <BoolShape key={`bool-${bool.id}`} frame={{ ...f, children: f.children.map((c) => ({ ...c, ...live(c) })) }} group={bool.id} op={bool.op!} doc={doc} />,
-                      <div key={n.id} className="design-node" data-type={n.type} data-in-bool={inBool || undefined} data-locked={n.locked || undefined} data-selected={isPicked(n.id) || undefined} data-proposed={changed.has(n.id) || undefined} data-editing={editing === n.id || undefined} aria-label={`${KIND[n.type]} ${n.name}`} style={inBool ? { ...nodeStyle(n), background: undefined, boxShadow: undefined, filter: undefined } : nodeStyle(n)} onPointerDown={(e) => startMove(e, n.id, f.id)} onContextMenu={(e) => openMenu(e, n.id)} onDoubleClick={() => { if (n.type === 'text' && editing !== n.id) setEditing(n.id); if (n.type === 'path') { setSelected([n.id]); setPointsOf(n.id); } }}>
+                      inBool && f.children.find((c) => c.group === bool.id && !c.hidden && outlined(c.type)) === n && <BoolShape key={`bool-${bool.id}`} frame={{ ...f, children: f.children.map((c) => ({ ...c, ...live(c) })) }} group={bool.id} op={bool.op!} doc={fd} />,
+                      <div key={n.id} className="design-node" data-type={n.type} data-in-bool={inBool || undefined} data-locked={n.locked || undefined} data-selected={isPicked(n.id) || undefined} data-proposed={changed.has(n.id) || undefined} data-editing={editing === n.id || undefined} aria-label={`${KIND[n.type]} ${n.name}`} style={inBool ? { ...nodeStyle(n, fd), background: undefined, boxShadow: undefined, filter: undefined } : nodeStyle(n, fd)} onPointerDown={(e) => startMove(e, n.id, f.id)} onContextMenu={(e) => openMenu(e, n.id)} onDoubleClick={() => { if (n.type === 'text' && editing !== n.id) setEditing(n.id); if (n.type === 'path') { setSelected([n.id]); setPointsOf(n.id); } }}>
                         {n.type === 'text' && editing !== n.id ? n.text : null}
-                        {n.type === 'instance' && <CopyView copy={n} main={componentOf(doc, n)} styleOf={nodeStyle} doc={doc} pictures={pictures} />}
-                        {(n.type === 'image' || n.type === 'line') && <NodeArt node={{ ...n, ...live(n) }} doc={doc} pictures={pictures} hit={12 / zoom} />}
-                        {n.type === 'path' && !inBool && <PathArt node={{ ...n, ...live(n) }} doc={doc} />}
+                        {n.type === 'instance' && <CopyView copy={n} main={componentOf(doc, n)} styleOf={(x) => nodeStyle(x, fd)} doc={fd} pictures={pictures} />}
+                        {(n.type === 'image' || n.type === 'line') && <NodeArt node={{ ...n, ...live(n) }} doc={fd} pictures={pictures} hit={12 / zoom} />}
+                        {n.type === 'path' && !inBool && <PathArt node={{ ...n, ...live(n) }} doc={fd} />}
                       </div>,
                       ];
                     })}
@@ -1407,7 +1434,7 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
                       <TextOnCanvas key={editingNode.node.id} node={editingNode.node} style={nodeStyle(editingNode.node)} onDone={(text) => { const id = editing; setEditing(null); if (text !== null && id) change((d) => { const n = findNode(d, id)?.node; if (n) n.text = text; }); }} />
                     )}
                   </div>
-                  {f.strokeWidth > 0 && f.stroke !== 'transparent' && <div className="design-frame-stroke" aria-hidden="true" style={{ borderRadius: f.radius, ...strokeStyle(f, doc) }} />}
+                  {f.strokeWidth > 0 && f.stroke !== 'transparent' && <div className="design-frame-stroke" aria-hidden="true" style={{ borderRadius: f.radius, ...strokeStyle(f, fd) }} />}
                   {drag?.kind === 'move' && drag.frame === f.id && drag.guides.map((g, i) => <span key={i} className="design-guide" data-axis={g.axis} style={g.axis === 'x' ? { left: g.at, top: g.from, height: g.to - g.from } : { top: g.at, left: g.from, width: g.to - g.from }} />)}
                   {selected.filter((id) => f.children.some((c) => c.id === id)).length > 1 && f.children.filter((c) => isPicked(c.id)).map((c) => <div key={c.id} className="design-handles" data-many style={handleBox(c, true)} />)}
                   {pointsOf && inThis && at?.node?.id === pointsOf && at.node.type === 'path' && (() => {
