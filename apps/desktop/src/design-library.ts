@@ -67,15 +67,23 @@ function fill(target: DesignFrame, src: DesignFrame, localOf: (libId: string) =>
   else delete target.groups;
 }
 
+/** The library's modes, added to the design's, so the styles' colours in them show. */
+function takeModes(doc: DesignDoc, lib: DesignDoc): void {
+  if (!lib.modes || lib.modes.length < 2) return;
+  const mine = doc.modes && doc.modes.length > 1 ? doc.modes : [lib.modes[0]!];
+  doc.modes = [...mine, ...lib.modes.filter((m) => !mine.includes(m))];
+}
+
 /** The styles brought-in components use, taken from the library: added where missing, and (with `replace`) made the same where they differ. */
 function bringStyles(doc: DesignDoc, lib: DesignDoc, frames: readonly DesignFrame[], replace: boolean): void {
+  if (frames.length) takeModes(doc, lib);
   for (const f of frames) {
     const { colours, texts } = stylesUsed(f);
     for (const name of colours) {
       const s = lib.styles.find((x) => x.name === name);
       if (!s) continue;
       const mine = doc.styles.find((x) => x.name === name);
-      if (!mine) doc.styles.push({ ...s }); else if (replace) mine.color = s.color;
+      if (!mine) doc.styles.push(structuredClone(s)); else if (replace) { mine.color = s.color; if (s.modes) mine.modes = { ...s.modes }; else delete mine.modes; }
     }
     for (const name of texts) {
       const t = lib.textStyles?.find((x) => x.name === name);
@@ -126,7 +134,7 @@ export function outOfDate(doc: DesignDoc, lib: DesignDoc, libPath: string): stri
     fill(fresh, src, local);
     if (JSON.stringify(fresh) !== JSON.stringify(f)) { out.push(f.id); continue; }
     const { colours, texts } = stylesUsed(f);
-    if ([...colours].some((name) => { const a = lib.styles.find((s) => s.name === name), b = doc.styles.find((s) => s.name === name); return a && b && a.color !== b.color; })
+    if ([...colours].some((name) => { const a = lib.styles.find((s) => s.name === name), b = doc.styles.find((s) => s.name === name); return a && b && (a.color !== b.color || JSON.stringify(a.modes ?? {}) !== JSON.stringify(b.modes ?? {})); })
       || [...texts].some((name) => { const a = lib.textStyles?.find((s) => s.name === name), b = doc.textStyles?.find((s) => s.name === name); return a && b && JSON.stringify(a) !== JSON.stringify(b); })) out.push(f.id);
   }
   return out;
@@ -145,7 +153,8 @@ export function takeUpdates(doc: DesignDoc, lib: DesignDoc, libPath: string): nu
 /** A library's colour and text styles added to the design, where it has none of the same name. */
 export function bringAllStyles(doc: DesignDoc, lib: DesignDoc): number {
   let n = 0;
-  for (const s of lib.styles) if (!doc.styles.some((x) => x.name === s.name)) { doc.styles.push({ ...s }); n++; }
+  takeModes(doc, lib);
+  for (const s of lib.styles) if (!doc.styles.some((x) => x.name === s.name)) { doc.styles.push(structuredClone(s)); n++; }
   for (const t of lib.textStyles ?? []) if (!doc.textStyles?.some((x) => x.name === t.name)) { (doc.textStyles ??= []).push({ ...t }); n++; }
   return n;
 }

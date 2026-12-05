@@ -666,6 +666,23 @@ test('a design shared as a library offers its components to another, which takes
   await expect.poll(() => (saved() as { library?: boolean }).library).toBe(true);
 });
 
+test('colour styles get a dark mode, and a frame shown in it takes their dark colours', async () => {
+  await start();
+  // With nothing picked the inspector lists the styles: Add dark mode gives each a second colour.
+  await canvas().focus();
+  await shell().keyboard.press('Escape');
+  await inspector().getByRole('button', { name: 'Add dark mode' }).click();
+  await expect.poll(() => (saved() as { modes?: string[] }).modes).toEqual(['Light', 'Dark']);
+  await inspector().getByLabel('Ink colour in Dark').fill('#f5f5f7');
+  await expect.poll(() => (saved().styles[0] as { modes?: Record<string, string> }).modes).toEqual({ Dark: '#f5f5f7' });
+  // The frame shown in Dark: its title (in Ink) turns light; the file says which mode.
+  const tree = shell().getByRole('tree', { name: 'Frames and layers' });
+  await tree.getByRole('button', { name: 'Home', exact: true }).click();
+  await inspector().getByRole('combobox', { name: 'Mode' }).selectOption('Dark');
+  await expect.poll(() => (saved().frames[0] as { mode?: string }).mode).toBe('Dark');
+  await expect(canvas().getByLabel('Text Title')).toHaveCSS('color', 'rgb(245, 245, 247)');
+});
+
 test('with no designs at all, the empty page starts one itself: New design is right there', async () => {
   fs.rmSync(path.join(userData, 'workspace', 'designs'), { recursive: true, force: true });
   model = await startModel([]);
