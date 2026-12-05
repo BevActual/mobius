@@ -2456,6 +2456,38 @@ test('the notes editor shows another track’s notes beside the chosen one’s, 
   await expect(shell().getByRole('group', { name: 'Tracks shown' })).toHaveCount(0);
 });
 
+test('an audio clip fades in and out by its handles, and a double-click takes a fade away (Live 12, 22)', async () => {
+  const take = { id: 'a1', start: 0, length: 8, name: 'Take', notes: [], audio: { file: 'Samples/take.wav' } };
+  const VOX = { id: 't2', name: 'Vox', kind: 'audio', instrument: 'piano', volume: 0.8, pan: 0, muted: false, solo: false, color: 'teal', clips: [take] };
+  fs.writeFileSync(file(), JSON.stringify({ ...SONG, bars: 8, tracks: [...SONG.tracks, VOX] }));
+  await start();
+  await resizeWindow(mobius!.app, 1440, 900);
+  const clip = tracks().getByRole('listitem', { name: 'Vox' }).getByRole('button', { name: /^Take, .*audio/ });
+  await clip.hover();
+  const fadeIn = clip.locator('.studio-clip-fade:not([data-out])');
+  const fadeOut = clip.locator('.studio-clip-fade[data-out]');
+  const drag = async (handle: Locator, by: number) => {
+    const box = (await handle.boundingBox())!;
+    await shell().mouse.move(box.x + 3, box.y + 3);
+    await shell().mouse.down();
+    await shell().mouse.move(box.x + 3 + by / 2, box.y + 3, { steps: 4 });
+    await shell().mouse.move(box.x + 3 + by, box.y + 3, { steps: 4 });
+    await shell().mouse.up();
+  };
+  const clipBox = (await clip.boundingBox())!;
+  const beat = clipBox.width / 8;
+  await drag(fadeIn, beat * 2);
+  await drag(fadeOut, -beat);
+  const fades = () => (saved().tracks[1] as { clips: { fadeIn?: number; fadeOut?: number }[] }).clips[0]!;
+  await expect.poll(() => Math.round((fades().fadeIn ?? 0) * 4) / 4).toBe(2);
+  await expect.poll(() => Math.round((fades().fadeOut ?? 0) * 4) / 4).toBe(1);
+  await expect(clip.locator('.studio-clip-fades polygon')).toHaveCount(2);
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'clip-fades.png') });
+  await fadeOut.dblclick();
+  await expect.poll(() => fades().fadeOut).toBeUndefined();
+  expect(Math.round((fades().fadeIn ?? 0) * 4) / 4).toBe(2);
+});
+
 test('an audio clip in the Detail panel: Warp, its mode, and a Pitch heard only in a mode that keeps pitch', async () => {
   const take = { id: 'a1', start: 0, length: 4, name: 'Take', notes: [], audio: { file: 'Samples/take.wav' } };
   const VOX = { id: 't2', name: 'Vox', kind: 'audio', instrument: 'piano', volume: 0.8, pan: 0, muted: false, solo: false, color: 'teal', clips: [take] };

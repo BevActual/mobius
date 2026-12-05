@@ -199,6 +199,26 @@ fn filter(high: bool, freq: f64, rate: f64) -> [f64; 5] {
 mod tests {
     use super::*;
 
+    #[test]
+    fn a_drum_synth_sits_where_the_kit_drum_it_replaces_did() {
+        use crate::ds::{Clap, Cymbal, DrumSynth, Hat, Kick, Snare, Tom};
+        let db = |x: f64| 20.0 * x.max(1e-9).log10();
+        // Peak, and loudness over the first 100 ms, of a full-velocity hit.
+        let measure = |h: Hit| {
+            let (l, _) = run(h, 0.6);
+            let peak = l.iter().fold(0f64, |a, x| a.max(f64::from(x.abs())));
+            let rms = (l[..4800].iter().map(|x| f64::from(*x).powi(2)).sum::<f64>() / 4800.0).sqrt();
+            (db(peak), db(rms))
+        };
+        let pairs = [(36, DrumSynth::Kick(Kick::default())), (38, DrumSynth::Snare(Snare::default())), (39, DrumSynth::Clap(Clap::default())), (42, DrumSynth::Hat(Hat::default())), (45, DrumSynth::Tom(Tom::default())), (49, DrumSynth::Cymbal(Cymbal::default()))];
+        for (pitch, synth) in pairs {
+            let (_, old) = measure(Hit::new(pitch, 1.0, Kit::default(), &Pad::default(), 7));
+            let (peak, new) = measure(Hit::new(pitch, 1.0, Kit::default(), &Pad { synth: Some(synth.clone()), ..Pad::default() }, 7));
+            assert!(peak < -1.0, "{synth:?} peaks at {peak:.1} dBFS");
+            assert!((new - old).abs() < 2.0, "{synth:?} is {:.1} dB from the kit drum", new - old);
+        }
+    }
+
     fn run(mut hit: Hit, seconds: f64) -> (Vec<f32>, Vec<f32>) {
         let n = (seconds * 48_000.0) as usize;
         let (mut l, mut r) = (vec![0.0; n], vec![0.0; n]);
