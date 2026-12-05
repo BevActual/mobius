@@ -8,7 +8,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type DragE
 import { KEPT_EVENT, keepTurn, keptTurns, turnId } from './ReviewStrip';
 import { readBefore } from './readBefore';
 import {
-  LENS_SLIDERS, correctLens, isPlainLens, plainLens, type Lens, MAX_SNAPSHOTS, changeSnapshot, sameLook, takeSnapshot, withSnapshot, AMOUNT_GROUPS, AMOUNT_NAMES, ONE_WAY, FILTERS, FILTER_ID, MAX_SPOTS, applyEdits, averageAround, clipping, neutralBalance, autoAmounts, blankAdjustment, coverScale, describePixels, editsPathFor, filterOf, lookOf, withLook, fromSource, heal, histogram, isPlain, parseEdits, pickSource, plainGeometry, toSource, turnedSize, unedited, withFilter,
+  LENS_SLIDERS, correctLens, isPlainLens, lensToPhoto, photoToLens, plainLens, type Lens, MAX_SNAPSHOTS, changeSnapshot, sameLook, takeSnapshot, withSnapshot, AMOUNT_GROUPS, AMOUNT_NAMES, ONE_WAY, FILTERS, FILTER_ID, MAX_SPOTS, applyEdits, averageAround, clipping, neutralBalance, autoAmounts, blankAdjustment, coverScale, describePixels, editsPathFor, filterOf, lookOf, withLook, fromSource, heal, histogram, isPlain, parseEdits, pickSource, plainGeometry, toSource, turnedSize, unedited, withFilter,
   MAX_KEYWORDS, MAX_NAME, cleanName, mergeFaces, namesIn, type Face, typedKeywords, withMarks, COPY_PARTS, copyEdits, copiedWords, type CopiedEdits, type CopyPart,
   type Adjustment, type AreaKind, type Stroke, BLENDS, BLEND_NAMES, MAX_IMAGES, newPlaced, placeableFile, placedSize, type Blend, type Placed, BANDS, BAND_NAMES, withBand, type Band, CHANNELS, CHANNEL_NAMES, MAX_CURVE_POINTS, curveAt, straightCurve, withCurve, ZONES, ZONE_NAMES, type Zone, type ZoneTint, type Channel, type CurvePoints, MAX_POINTS, MAX_STROKES, brushMask, gridMask, isFound, toGrid, skyMask, base64ToBytes, type MaskGrid, FILL_MAX, fillFileName, fillLayer, fillMasks, keepMasked, type FilterId, type Geometry, type PhotoEdits, type Spot,
 } from './photo-edit';
@@ -1725,7 +1725,9 @@ function PhotoView({ photos, review, working, onDrop, onEditInPaint }: { photos:
   const spots = edits.retouch ?? [];
   const addSpot = (u: number, v: number) => {
     if (!img || spots.length >= MAX_SPOTS) return;
-    const [x, y] = toSource(geometry, img.naturalWidth, img.naturalHeight, u, v);
+    // Clicked on the picture as corrected for its lens; kept on the photo as it came, where it is cleaned.
+    const [cx, cy] = toSource(geometry, img.naturalWidth, img.naturalHeight, u, v);
+    const [x, y] = lensToPhoto(edits.lens, img.naturalWidth, img.naturalHeight, cx, cy);
     if (x < 0 || y < 0 || x > 1 || y > 1) return;
     // The patch is found on a copy no bigger than the preview, with the spots so far already filled.
     const k = Math.min(1, PREVIEW_MAX / Math.max(img.naturalWidth, img.naturalHeight));
@@ -1743,8 +1745,9 @@ function PhotoView({ photos, review, working, onDrop, onEditInPaint }: { photos:
   const setSpots = (next: Spot[]) => { const { retouch: _gone, ...rest } = edits; photos.change(next.length > 0 ? { ...rest, retouch: next } : rest); };
   // Where each spot and its patch are on the picture as it is shown, as shares of its width and height.
   const shownSpots = img ? spots.map((p) => {
-    const [u, v] = fromSource(geometry, img.naturalWidth, img.naturalHeight, p.x, p.y);
-    const [su, sv] = fromSource(geometry, img.naturalWidth, img.naturalHeight, p.sx, p.sy);
+    const shown = (x: number, y: number) => fromSource(geometry, img.naturalWidth, img.naturalHeight, ...photoToLens(edits.lens, img.naturalWidth, img.naturalHeight, x, y));
+    const [u, v] = shown(p.x, p.y);
+    const [su, sv] = shown(p.sx, p.sy);
     const [fw, fh] = turnedSize(img.naturalWidth, img.naturalHeight, geometry.turns);
     const long = Math.max(img.naturalWidth, img.naturalHeight) * p.r * coverScale(fw, fh, geometry.straighten);
     return { u, v, su, sv, rw: long / (fw * geometry.crop.w), rh: long / (fh * geometry.crop.h) };

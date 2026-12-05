@@ -150,6 +150,28 @@ export function lensMap(l: Lens, w: number, h: number): (x: number, y: number) =
   const z = lo;
   return (px, py) => { const [x, y] = at((px + 0.5) / hw - 1, (py + 0.5) / hh - 1, z); return [(x + 1) * hw - 0.5, (y + 1) * hh - 0.5]; };
 }
+/**
+ * A place on the lens-corrected picture (shares of its width and height, 0 to 1) as a place on the photo as it came,
+ * and back: retouch spots are kept on the photo (they are cleaned before the lens is corrected), but clicked and shown
+ * on the corrected picture. `w` and `h` are the photo's size (only its shape matters).
+ */
+export function lensToPhoto(l: Lens | undefined, w: number, h: number, x: number, y: number): [number, number] {
+  if (!l || (l.distortion === 0 && l.vertical === 0 && l.horizontal === 0)) return [x, y];
+  const [px, py] = lensMap(l, w, h)(x * w - 0.5, y * h - 0.5);
+  return [(px + 0.5) / w, (py + 0.5) / h];
+}
+export function photoToLens(l: Lens | undefined, w: number, h: number, x: number, y: number): [number, number] {
+  if (!l || (l.distortion === 0 && l.vertical === 0 && l.horizontal === 0)) return [x, y];
+  // The map is smooth and close to a zoom, so stepping by what is still off finds where it came from.
+  let u = x, v = y;
+  for (let i = 0; i < 40; i++) {
+    const [px, py] = lensToPhoto(l, w, h, u, v);
+    const dx = x - px, dy = y - py;
+    u += dx; v += dy;
+    if (Math.abs(dx) + Math.abs(dy) < 1e-7) break;
+  }
+  return [u, v];
+}
 /** The vignetting correction's gain at `r`, the distance from the middle over that to a corner (0 to 1). */
 export function lensGain(l: Lens, r: number): number {
   if (l.vignette === 0) return 1;
