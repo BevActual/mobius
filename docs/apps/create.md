@@ -95,8 +95,12 @@ Frames on a canvas, as in Sketch and Figma.
   **Variant set** with properties (Variant, and more from **Add property**). A copy of any version switches between
   them from its inspector, keeping its own text and colours on the layers of the same name.
 - **Assets** (from the **Panels** menu, on the left) shows the design's components, colour styles and text styles. Choose a
-  component to place a copy in the first frame, or a colour style to put it on what is picked: a shape's or frame's
-  fill, or text's colour.
+  component to place a copy in the picked frame (or the page's first), or a colour style to put it on what is picked:
+  a shape's or frame's fill, or text's colour.
+- **Libraries**: tick **Share as a library** in Assets, and that design's components show in every other design's
+  Assets under its name. Placing one brings the component in, on a page called Library, with the styles it uses.
+  When the library changes, its section offers **Take updates**: the brought-in components become as the library's
+  are now, and their copies follow, keeping their own text and colours. **Add styles** adds all of its styles.
 - Mobius's changes are dashed to keep or discard. It can also make pictures with your
   [Images model](../guide/models-and-gateways.md#a-model-for-each-job).
 

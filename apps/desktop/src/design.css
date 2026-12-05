@@ -162,6 +162,9 @@
 /* Assets panel: components to place, colour styles to use. */
 .design-assets { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-3); }
 .design-asset-list { list-style: none; margin: 0 0 var(--sp-2); padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.design-library { display: flex; flex-direction: column; gap: var(--sp-1); }
+.design-library-head { display: flex; align-items: center; gap: var(--sp-1); flex-wrap: wrap; }
+.design-library-head .design-asset-name { flex: 1; min-width: 0; font-weight: 600; }
 .design-asset { display: flex; align-items: center; gap: var(--sp-2); width: 100%; min-height: var(--control-h); padding: 0 var(--sp-2); border: 0; border-radius: var(--radius-control); background: transparent; color: inherit; font: inherit; font-size: var(--fs-md); text-align: left; cursor: pointer; }
 .design-asset-row { display: flex; align-items: center; gap: var(--sp-1); }
 .design-asset-row .design-asset { flex: 1; min-width: 0; }
