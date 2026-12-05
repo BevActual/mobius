@@ -54,6 +54,9 @@
  * Prototype: a layer with `"link": "<frame id>"` goes to that frame when clicked in Present, and `"link": "back"`
  * goes back to the frame before.
  *
+ * Grids and guides: a frame's `"grids": [{ "type": "columns" | "rows", "count": 4, "gutter": 16, "margin": 16 } |
+ * { "type": "grid", "size": 8 }]` are drawn over it and snapped to, as are its `"guides": [{ "axis": "x" | "y", "at": 120 }]`.
+ *
  * Masks and fills: a group with `"mask": true` is clipped by its back-most own shape (not drawn); a shape's
  * `"fills": [{ "color" } | { "gradient" }]` paint over its own fill; an image's `"fit"` is `contain` or `stretch`
  * (cropped to fill when left out).
@@ -123,7 +126,11 @@ export type LayoutAlign = 'start' | 'center' | 'end';
 export interface Layout { dir: 'row' | 'column'; gap: number; pad: number; align: LayoutAlign; hug?: boolean }
 /** Where a component came from: another design (a library, by its path) and the component's id there. */
 export interface LibraryRef { design: string; id: string }
-export interface DesignFrame { /** The mode its colour styles show in (the first when left out). */ mode?: string; from?: LibraryRef; id: string; name: string; x: number; y: number; w: number; h: number; fill: string; radius: number; stroke: string; strokeWidth: number; component?: boolean; groups?: DesignGroup[]; layout?: Layout; shadow?: Shadow; gradient?: Gradient; page?: string; variant?: Variant; children: DesignNode[] }
+/** A layout grid drawn over a frame (and snapped to): columns or rows with gutters and margins, or a square grid. */
+export type LayoutGrid = { type: 'columns' | 'rows'; count: number; gutter: number; margin: number } | { type: 'grid'; size: number };
+/** A guide line across a frame, dragged from a ruler: vertical at `at` px from its left (x), or horizontal from its top (y). */
+export interface FrameGuide { axis: 'x' | 'y'; at: number }
+export interface DesignFrame { grids?: LayoutGrid[]; guides?: FrameGuide[]; /** The mode its colour styles show in (the first when left out). */ mode?: string; from?: LibraryRef; id: string; name: string; x: number; y: number; w: number; h: number; fill: string; radius: number; stroke: string; strokeWidth: number; component?: boolean; groups?: DesignGroup[]; layout?: Layout; shadow?: Shadow; gradient?: Gradient; page?: string; variant?: Variant; children: DesignNode[] }
 export interface DesignPage { id: string; name: string }
 export interface DesignDoc { version: 1; /** The modes its colour styles have, such as Light and Dark: the first is `color`. */ modes?: string[]; /** Shared with other designs: its components and styles show in their Assets. */ library?: boolean; styles: DesignStyle[]; textStyles?: TextStyle[]; pages?: DesignPage[]; frames: DesignFrame[] }
 
@@ -201,6 +208,17 @@ function readEffects(o: Record<string, unknown>, filled: boolean): { shadow?: Sh
   const g = obj(o.gradient);
   if (filled && Object.keys(g).length) out.gradient = { angle: num(g.angle, 180, -360, 360), from: color(g.from, '#ffffff'), to: color(g.to, '#000000') };
   return out;
+}
+
+/** A frame's layout grids and guides, where it has them. */
+function readGrids(o: Record<string, unknown>): { grids?: LayoutGrid[]; guides?: FrameGuide[] } {
+  const grids = (Array.isArray(o.grids) ? o.grids : []).slice(0, 8).map((g) => obj(g)).map((g): LayoutGrid | null => {
+    if (g.type === 'grid') return { type: 'grid', size: num(g.size, 8, 1, 1000) };
+    if (g.type === 'columns' || g.type === 'rows') return { type: g.type, count: Math.round(num(g.count, 4, 1, 100)), gutter: num(g.gutter, 16, 0, 1000), margin: num(g.margin, 0, 0, 1000) };
+    return null;
+  }).filter((g): g is LayoutGrid => g !== null);
+  const guides = (Array.isArray(o.guides) ? o.guides : []).slice(0, 100).map((g) => obj(g)).filter((g) => (g.axis === 'x' || g.axis === 'y') && typeof g.at === 'number').map((g): FrameGuide => ({ axis: g.axis as 'x' | 'y', at: num(g.at, 0) }));
+  return { ...(grids.length ? { grids } : {}), ...(guides.length ? { guides } : {}) };
 }
 
 /** Fills over a shape's own, at most eight. */
@@ -338,6 +356,7 @@ export function parseDesign(text: string): { doc: DesignDoc } | { error: string 
       ...(fo.component === true ? { component: true } : {}),
       ...readEffects(fo, true),
       ...(typeof fo.page === 'string' && fo.page ? { page: fo.page.slice(0, 40) } : {}),
+      ...readGrids(fo),
       ...(typeof fo.mode === 'string' && modeNames.length > 1 && modeNames.indexOf(fo.mode) > 0 ? { mode: fo.mode } : {}),
       ...(fo.component === true ? readVariant(fo.variant) : {}),
       ...(fo.component === true && typeof obj(fo.from).design === 'string' && typeof obj(fo.from).id === 'string' ? { from: { design: str(obj(fo.from).design, '', 500), id: str(obj(fo.from).id, '', 40) } } : {}),
@@ -386,7 +405,7 @@ export function writeDesign(doc: DesignDoc): string {
     if (n.gradient) out.gradient = n.gradient;
     return out;
   };
-  const frames = doc.frames.map((f) => ({ id: f.id, ...(f.page ? { page: f.page } : {}), ...(f.mode ? { mode: f.mode } : {}), name: f.name, x: f.x, y: f.y, w: f.w, h: f.h, fill: f.fill, radius: f.radius, ...(f.strokeWidth > 0 && f.stroke !== 'transparent' ? { stroke: f.stroke, strokeWidth: f.strokeWidth } : {}), ...(f.component ? { component: true } : {}), ...(f.variant ? { variant: f.variant } : {}), ...(f.from ? { from: f.from } : {}), ...(f.groups?.length ? { groups: f.groups } : {}), ...(f.layout ? { layout: f.layout } : {}), ...(f.shadow ? { shadow: f.shadow } : {}), ...(f.gradient ? { gradient: f.gradient } : {}), children: f.children.map(node) }));
+  const frames = doc.frames.map((f) => ({ id: f.id, ...(f.page ? { page: f.page } : {}), ...(f.mode ? { mode: f.mode } : {}), ...(f.grids?.length ? { grids: f.grids } : {}), ...(f.guides?.length ? { guides: f.guides } : {}), name: f.name, x: f.x, y: f.y, w: f.w, h: f.h, fill: f.fill, radius: f.radius, ...(f.strokeWidth > 0 && f.stroke !== 'transparent' ? { stroke: f.stroke, strokeWidth: f.strokeWidth } : {}), ...(f.component ? { component: true } : {}), ...(f.variant ? { variant: f.variant } : {}), ...(f.from ? { from: f.from } : {}), ...(f.groups?.length ? { groups: f.groups } : {}), ...(f.layout ? { layout: f.layout } : {}), ...(f.shadow ? { shadow: f.shadow } : {}), ...(f.gradient ? { gradient: f.gradient } : {}), children: f.children.map(node) }));
   // One layer per line: readable, and a change shows as the lines of the layers it touched.
   const lines = ['{', '  "version": 1,', ...(doc.library ? ['  "library": true,'] : []), ...(doc.modes && doc.modes.length > 1 ? [`  "modes": ${JSON.stringify(doc.modes)},`] : []), `  "styles": [${doc.styles.length ? `\n${doc.styles.map((s) => `    ${JSON.stringify(s)}`).join(',\n')}\n  ` : ''}],`, ...(doc.textStyles?.length ? [`  "textStyles": [\n${doc.textStyles.map((t) => `    ${JSON.stringify(t)}`).join(',\n')}\n  ],`] : []), ...(doc.pages?.length ? [`  "pages": ${JSON.stringify(doc.pages)},`] : []), '  "frames": ['];
   frames.forEach((f, i) => {

@@ -8,14 +8,14 @@ import { EmptyState } from './EmptyState';
 import { KEPT_EVENT, keepTurn, keptTurns, turnId } from './ReviewStrip';
 import { readBefore } from './readBefore';
 import { bringAllStyles, bringIn, outOfDate, shared, takeUpdates } from './design-library';
-import { addMode, colourIn, inMode, isMask, masksOf, removeMode, renameMode, FITS, type Fit, type Paint } from './design-format';
+import { addMode, colourIn, inMode, isMask, masksOf, removeMode, renameMode, FITS, type Fit, type LayoutGrid, type Paint } from './design-format';
 import { addVariant, pickVariant, pinned, swapVariant, variantProps, variantsOf, type Pin, type PinX, type PinY, addPage, deletePage, moveToPage, pageOf, pagesOf, changedIds, componentOf, contrast, copyOf, detach, fontStack, gradientCss, gradientLine, type Gradient, type Shadow, FONTS, freshId, setType, typeOf, type TextStyle, groupLayers, groupChain, layoutFrame, membersOf, orderByPlace, placedBy, stackLayers, tidyGroups, ungroup, withGroup, type DesignGroup, type Stretch, lineEnds, lineFrom, makeComponent, moveLayer, nextFramePlace, withOverride, parseDesign, resolveColor, writeDesign, type Align, type DesignDoc, type DesignFrame, type DesignNode, type Layout, type LineEnds, type NodeType } from './design-format';
 import type { NotesState } from './useNotes';
 import { onCommand } from './commands';
 import { useUndo } from './useUndo';
 import { ReviewActions, WhyThis } from './ReviewBar';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
-import { turnedResize, unturn, alignBoxes, around, boxFrom, boxesTouching, distributeBoxes, HANDLES, resizeBox, snapBox, zoomOnto, type AlignHow, type Guide, type Handle } from './design-view';
+import { distances, gridBoxes, rulerStep, turnedResize, unturn, alignBoxes, around, boxFrom, boxesTouching, distributeBoxes, HANDLES, resizeBox, snapBox, zoomOnto, type AlignHow, type Guide, type Handle } from './design-view';
 import { EXPORT_ALBUM, exportFrame, exportPdf, exportSvg, loadPictures, measurer } from './design-export';
 import { BOOL_NAME, BOOL_OPS, boundsOf, fitPath, movePathPoint, outlined, pathPoints, placedSegs, pointSegs, segsD, shapeSegs, type BoolOp, type PathPoint } from './design-path';
 
@@ -130,6 +130,7 @@ type Drag =
   | { kind: 'pan'; startX: number; startY: number; panX: number; panY: number }
   | { kind: 'move'; ids: string[]; startX: number; startY: number; dx: number; dy: number; guides: Guide[]; frame: string | null; moved: boolean }
   | { kind: 'resize'; id: string; handle: Handle; startX: number; startY: number; dx: number; dy: number; keep: boolean }
+  | { kind: 'guide'; axis: 'x' | 'y'; frame: string | null; index: number | null; x: number; y: number }
   | { kind: 'draw'; tool: Exclude<Tool, 'move' | 'pen'>; frame: string | null; x0: number; y0: number; x1: number; y1: number; snap?: boolean }
   | { kind: 'pen'; x0: number; y0: number }
   | { kind: 'point'; id: string; i: number; part: 0 | 1 | 2; startX: number; startY: number; dx: number; dy: number }
@@ -232,6 +233,15 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
   }, [designs.page, newest?.path]); // eslint-disable-line react-hooks/exhaustive-deps
   const [zoom, setZoom] = useState(0.5);
   const [pan, setPan] = useState({ x: 40, y: 40 });
+  // Layout grids show (Ctrl+Shift+4); rulers (Shift+R) are off until asked for. Alt over a layer shows its distances.
+  const [showGrids, setShowGrids] = useState(true);
+  const [rulers, setRulers] = useState(false);
+  const [measureTo, setMeasureTo] = useState<{ frame: string; box: { x: number; y: number; w: number; h: number } } | null>(null);
+  useEffect(() => {
+    const up = (e: KeyboardEvent) => { if (e.key === 'Alt') setMeasureTo(null); };
+    window.addEventListener('keyup', up);
+    return () => window.removeEventListener('keyup', up);
+  }, []);
   const [drag, setDrag] = useState<Drag | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
   /** The path being drawn with the pen: its frame and its points so far, where they are on the canvas. */
@@ -370,6 +380,16 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
     const r = view.current?.getBoundingClientRect();
     return { x: (clientX - (r?.left ?? 0) - pan.x) / zoom, y: (clientY - (r?.top ?? 0) - pan.y) / zoom };
   };
+  /** Alt held over the canvas with one layer picked: the distances from it to the layer (or frame edge) under the pointer. */
+  const measureAt = (e: { altKey: boolean; clientX: number; clientY: number }) => {
+    const a = doc && one ? findNode(doc, one) : null;
+    if (!e.altKey || drag || !a?.node) { if (measureTo) setMeasureTo(null); return; }
+    const p = toWorld(e.clientX, e.clientY), f = a.frame, x = p.x - f.x, y = p.y - f.y;
+    if (x < 0 || y < 0 || x > f.w || y > f.h) { if (measureTo) setMeasureTo(null); return; }
+    const under = [...f.children].reverse().find((c) => c.id !== one && !c.hidden && x >= c.x && x <= c.x + c.w && y >= c.y && y <= c.y + c.h);
+    const box = under ? { x: under.x, y: under.y, w: under.w, h: under.h } : { x: 0, y: 0, w: f.w, h: f.h };
+    if (measureTo?.frame !== f.id || measureTo.box.x !== box.x || measureTo.box.y !== box.y || measureTo.box.w !== box.w || measureTo.box.h !== box.h) setMeasureTo({ frame: f.id, box });
+  };
   const frameAt = (d: DesignDoc, x: number, y: number) => [...d.frames].reverse().find((f) => pageOf(d, f) === page && x >= f.x && x <= f.x + f.w && y >= f.y && y <= f.y + f.h) ?? null;
 
   // Pointer moves are followed live and written once, when the pointer is let go.
@@ -383,8 +403,10 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
         const moving = drag.ids.map((id) => findNode(doc, id)).filter((a): a is { frame: DesignFrame; node: DesignNode | null } => a !== null);
         const box = around(moving.map((a) => a.node ?? a.frame));
         if (box && !e.altKey) {
+          const fr = moving[0]!.frame;
+          // Inside a frame: its edges, its other layers, its guides, and its grid's columns and rows when they show.
           const others = drag.frame
-            ? [{ x: 0, y: 0, w: moving[0]!.frame.w, h: moving[0]!.frame.h }, ...moving[0]!.frame.children.filter((c) => !drag.ids.includes(c.id))]
+            ? [{ x: 0, y: 0, w: fr.w, h: fr.h }, ...fr.children.filter((c) => !drag.ids.includes(c.id)), ...(fr.guides ?? []).map((g) => (g.axis === 'x' ? { x: g.at, y: 0, w: 0, h: fr.h } : { x: 0, y: g.at, w: fr.w, h: 0 })), ...(showGrids ? (fr.grids ?? []).flatMap((g) => gridBoxes(g, fr.w, fr.h)) : [])]
             : shownFrames.filter((f) => !drag.ids.includes(f.id));
           const snap = snapBox({ ...box, x: box.x + dx, y: box.y + dy }, others, 6 / zoom);
           dx += Math.round(snap.dx); dy += Math.round(snap.dy); guides = snap.guides;
@@ -395,6 +417,7 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
       if (drag.kind === 'resize') { setDrag({ ...drag, dx: Math.round((e.clientX - drag.startX) / zoom), dy: Math.round((e.clientY - drag.startY) / zoom), keep: e.shiftKey }); return; }
       if (drag.kind === 'point') { setDrag({ ...drag, dx: Math.round((e.clientX - drag.startX) / zoom), dy: Math.round((e.clientY - drag.startY) / zoom) }); return; }
       const p = toWorld(e.clientX, e.clientY);
+      if (drag.kind === 'guide') { setDrag({ ...drag, x: Math.round(p.x), y: Math.round(p.y) }); return; }
       if (drag.kind === 'pen') {
         // Dragging out from a new point makes it smooth: its handles follow the pointer, the other one opposite.
         setPen((was) => {
@@ -411,6 +434,15 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
     };
     const up = () => {
       setDrag(null);
+      if (drag.kind === 'guide') {
+        // A guide lands on the frame under the pointer; one dragged off every frame is gone.
+        change((d) => {
+          if (drag.frame && drag.index !== null) { const was = d.frames.find((f) => f.id === drag.frame); if (was?.guides) { was.guides.splice(drag.index, 1); if (was.guides.length === 0) delete was.guides; } }
+          const f = frameAt(d, drag.x, drag.y);
+          if (f) (f.guides ??= []).push({ axis: drag.axis, at: drag.axis === 'x' ? drag.x - f.x : drag.y - f.y });
+        });
+        return;
+      }
       if (drag.kind === 'move' && drag.moved && (drag.dx || drag.dy)) {
         change((d) => {
           for (const id of drag.ids) { const a = findNode(d, id); const t = a?.node ?? a?.frame; if (t) { t.x += drag.dx; t.y += drag.dy; } }
@@ -771,6 +803,8 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
       if (mod && key === 'd') { e.preventDefault(); duplicate(); return; }
       if (mod && key === 'g') { e.preventDefault(); if (e.shiftKey) ungroupPicked(); else groupPicked(); return; }
       if (!mod && e.shiftKey && key === 'a') { e.preventDefault(); toggleLayout(); return; }
+      if (!mod && e.shiftKey && !e.altKey && key === 'r') { e.preventDefault(); setRulers((r) => !r); return; }
+      if (mod && e.shiftKey && e.code === 'Digit4') { e.preventDefault(); setShowGrids((g) => !g); return; }
       if (mod && e.altKey && key === 'm') { e.preventDefault(); maskPicked(); return; }
       if (mod && e.altKey && (key === 'u' || key === 's' || key === 'i' || key === 'x')) { e.preventDefault(); boolPicked(({ u: 'union', s: 'subtract', i: 'intersect', x: 'exclude' } as const)[key]); return; }
       if (pen && (e.key === 'Enter' || e.key === 'Escape')) { e.preventDefault(); finishPen(false); return; }
@@ -985,7 +1019,11 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
   };
   const menuItems = (): ContextMenuItem[] => {
     const paste: ContextMenuItem = { action: 'paste', keys: 'Ctrl+V', disabled: !copied.current, run: () => { if (copied.current) pasteNodes(copied.current, 16); } };
-    if (selected.length === 0) return [paste, { label: 'Zoom to fit', keys: 'Shift+1', separated: true, run: fit }, { label: 'Export page as PDF', separated: true, disabled: shownFrames.length === 0, run: () => void exportAs('pdf', shownFrames.map((f) => f.id), pages.find((p) => p.id === page)?.name) }];
+    const viewItems: ContextMenuItem[] = [
+      { label: rulers ? 'Hide rulers' : 'Show rulers', keys: 'Shift+R', separated: true, run: () => setRulers((r) => !r) },
+      { label: showGrids ? 'Hide layout grids' : 'Show layout grids', keys: 'Ctrl+Shift+4', run: () => setShowGrids((g) => !g) },
+    ];
+    if (selected.length === 0) return [paste, ...viewItems, { label: 'Zoom to fit', keys: 'Shift+1', separated: true, run: fit }, { label: 'Export page as PDF', separated: true, disabled: shownFrames.length === 0, run: () => void exportAs('pdf', shownFrames.map((f) => f.id), pages.find((p) => p.id === page)?.name) }];
     const zoomIn: ContextMenuItem = { label: 'Zoom to selection', keys: 'Shift+2', separated: true, run: zoomToSelection };
     const rename: ContextMenuItem = { action: 'rename', label: 'Rename…', keys: 'F2', disabled: !one, run: () => { if (one) setRenaming(one); } };
     if (picked.length === 0) {
@@ -1220,6 +1258,7 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
               <FillSection fill={at.frame.fill} gradient={at.frame.gradient} doc={doc} onFill={(c) => setFrame((f) => { f.fill = c; })} onGradient={(g) => setFrame((f) => { if (g) f.gradient = g; else delete f.gradient; })} />
               <EffectsSection item={at.frame} doc={doc} onShadow={(sh) => setFrame((f) => { if (sh) f.shadow = sh; else delete f.shadow; })} />
               <LayoutSection layout={at.frame.layout} onChange={(l) => setFrame((f) => { if (l) f.layout = l; else delete f.layout; })} />
+              <GridSection grids={at.frame.grids ?? []} shown={showGrids} onShow={() => setShowGrids(true)} onChange={(list) => setFrame((f) => { if (list.length) f.grids = list; else delete f.grids; })} />
               <BorderSection item={at.frame} doc={doc} onChange={(stroke, width) => setFrame((f) => { f.stroke = stroke; f.strokeWidth = width; })} />
               <Section title="Component">
                 {at.frame.component ? (
@@ -1446,7 +1485,7 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
           tabIndex={0}
           data-tool={tool}
           data-panning={space || drag?.kind === 'pan' || undefined}
-          onPointerDown={onCanvasDown} onPointerMove={(e) => { if (pen && !drag) setPen({ ...pen, hover: toWorld(e.clientX, e.clientY) }); }}
+          onPointerDown={onCanvasDown} onPointerMove={(e) => { if (pen && !drag) setPen({ ...pen, hover: toWorld(e.clientX, e.clientY) }); measureAt(e); }} onPointerLeave={() => setMeasureTo(null)}
           onContextMenu={(e) => { const p = toWorld(e.clientX, e.clientY); openMenu(e, frameAt(doc, p.x, p.y)?.id ?? null); }}
           onDragOver={(e) => { if ([...e.dataTransfer.types].includes('Files')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } }}
           onDrop={(e) => { const files = [...e.dataTransfer.files]; if (files.length === 0) return; e.preventDefault(); void placePictures(files, toWorld(e.clientX, e.clientY)); }}
@@ -1497,6 +1536,22 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
                     )}
                   </div>
                   {f.strokeWidth > 0 && f.stroke !== 'transparent' && <div className="design-frame-stroke" aria-hidden="true" style={{ borderRadius: f.radius, ...strokeStyle(f, fd) }} />}
+                  {showGrids && f.grids?.length ? (
+                    <div className="design-grids" aria-hidden="true" style={{ borderRadius: f.radius }}>
+                      {f.grids.map((g, gi) => g.type === 'grid'
+                        ? <div key={gi} className="design-grid-squares" style={{ backgroundSize: `${g.size}px ${g.size}px` }} />
+                        : gridBoxes(g, f.w, f.h).map((b, bi) => <div key={`${gi}-${bi}`} className="design-grid-band" style={{ left: b.x, top: b.y, width: b.w, height: b.h }} />))}
+                    </div>
+                  ) : null}
+                  {f.guides?.map((g, gi) => (drag?.kind === 'guide' && drag.frame === f.id && drag.index === gi ? null : (
+                    <span key={gi} className="design-ruler-guide" data-axis={g.axis} role="separator" aria-orientation={g.axis === 'x' ? 'vertical' : 'horizontal'} aria-label={`Guide at ${g.at}`} style={g.axis === 'x' ? { left: g.at } : { top: g.at }}
+                      onPointerDown={(e) => { if (e.button !== 0) return; e.stopPropagation(); const p = toWorld(e.clientX, e.clientY); setDrag({ kind: 'guide', axis: g.axis, frame: f.id, index: gi, x: Math.round(p.x), y: Math.round(p.y) }); }} />
+                  )))}
+                  {measureTo?.frame === f.id && inThis && at?.node && distances(at.node, measureTo.box).map((m, mi) => (
+                    <span key={mi} className="design-measure" data-axis={m.axis} style={m.axis === 'x' ? { left: m.from, top: m.at, width: m.to - m.from } : { top: m.from, left: m.at, height: m.to - m.from }}>
+                      <span className="design-measure-label" style={{ fontSize: 11 / zoom }}>{Math.round(m.to - m.from)}</span>
+                    </span>
+                  ))}
                   {drag?.kind === 'move' && drag.frame === f.id && drag.guides.map((g, i) => <span key={i} className="design-guide" data-axis={g.axis} style={g.axis === 'x' ? { left: g.at, top: g.from, height: g.to - g.from } : { top: g.at, left: g.from, width: g.to - g.from }} />)}
                   {selected.filter((id) => f.children.some((c) => c.id === id)).length > 1 && f.children.filter((c) => isPicked(c.id)).map((c) => <div key={c.id} className="design-handles" data-many style={handleBox(c, true)} />)}
                   {pointsOf && inThis && at?.node?.id === pointsOf && at.node.type === 'path' && (() => {
@@ -1534,6 +1589,7 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
                 </div>
               );
             })}
+            {drag?.kind === 'guide' && <span className="design-ruler-guide" data-axis={drag.axis} data-draft style={drag.axis === 'x' ? { left: drag.x, top: -100000, height: 200000 } : { top: drag.y, left: -100000, width: 200000 }} />}
             {drag?.kind === 'move' && drag.frame === null && drag.guides.map((g, i) => <span key={i} className="design-guide" data-axis={g.axis} style={g.axis === 'x' ? { left: g.at, top: g.from, height: g.to - g.from } : { top: g.at, left: g.from, width: g.to - g.from }} />)}
             {pickBox && !(drag?.kind === 'draw' && drag.tool === 'line') && <div className="design-pick" data-draw={drag?.kind === 'draw' ? drag.tool : undefined} style={{ left: pickBox.x, top: pickBox.y, width: pickBox.w, height: pickBox.h }} />}
             {at?.node?.link && at.node.link !== 'back' && (() => {
@@ -1560,6 +1616,7 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
             })()}
             {drag?.kind === 'draw' && drag.tool === 'line' && (() => { const l = lineFrom(drag.x0, drag.y0, drag.x1, drag.y1, drag.snap); const e = lineEnds(l); return <svg className="design-line design-line-draft" aria-hidden="true" style={{ left: l.x, top: l.y }} width={Math.max(1, l.w)} height={Math.max(1, l.h)}><line x1={e.x1} y1={e.y1} x2={e.x2} y2={e.y2} strokeWidth={2} /></svg>; })()}
           </div>
+          {rulers && <Rulers pan={pan} zoom={zoom} onGuide={(axis, e) => { e.stopPropagation(); const p = toWorld(e.clientX, e.clientY); setDrag({ kind: 'guide', axis, frame: null, index: null, x: Math.round(p.x), y: Math.round(p.y) }); }} />}
           {showReview && (
             <div className="design-review" role="group" aria-label="Mobius's change" onPointerDown={(e) => e.stopPropagation()}>
               <span className="review-dot" aria-hidden="true" />
@@ -1573,6 +1630,27 @@ export function DesignEditor({ designs, review, listPanels = [] }: { designs: No
       {presenting && <Present doc={doc} start={presenting} order={shownFrames.filter((f) => !f.component).map((f) => f.id)} pictures={pictures} onClose={() => setPresenting(null)} />}
       {menu && createPortal(<ContextMenu x={menu.x} y={menu.y} label={one && at ? (at.node?.name ?? at.frame.name) : selected.length ? `${selected.length} selected` : 'Canvas'} items={menuItems()} onClose={() => setMenu(null)} />, document.body)}
     </section>
+  );
+}
+
+/** Rulers along the canvas's top and left, in canvas px at the zoom; dragging from one makes a guide (top: across, left: down). */
+function Rulers({ pan, zoom, onGuide }: { pan: { x: number; y: number }; zoom: number; onGuide: (axis: 'x' | 'y', e: ReactPointerEvent) => void }) {
+  const step = rulerStep(zoom);
+  const marks = (offset: number, length: number) => {
+    const out: number[] = [];
+    for (let v = Math.ceil(-offset / zoom / step) * step; v * zoom + offset < length && out.length < 200; v += step) out.push(v);
+    return out;
+  };
+  const span = 4000;
+  return (
+    <>
+      <div className="design-ruler" data-axis="x" role="presentation" title="Drag down onto a frame for a guide" onPointerDown={(e) => { if (e.button === 0) onGuide('y', e); }}>
+        {marks(pan.x, span).map((v) => <span key={v} style={{ left: pan.x + v * zoom }}>{v}</span>)}
+      </div>
+      <div className="design-ruler" data-axis="y" role="presentation" title="Drag across onto a frame for a guide" onPointerDown={(e) => { if (e.button === 0) onGuide('x', e); }}>
+        {marks(pan.y, span).map((v) => <span key={v} style={{ top: pan.y + v * zoom }}>{v}</span>)}
+      </div>
+    </>
   );
 }
 
@@ -1887,6 +1965,38 @@ function EffectsSection({ item, doc, onShadow, onBlur }: { item: { shadow?: Shad
         </>
       ) : <button type="button" className="btn" onClick={() => onShadow({ x: 0, y: 4, blur: 12, spread: 0, color: '#00000040' })}>Add drop shadow</button>}
       {onBlur && <div className="design-grid"><Field label="Layer blur" value={item.blur ?? 0} min={0} onChange={(v) => onBlur(Math.min(500, v))} wide /></div>}
+    </Section>
+  );
+}
+
+/** A frame's layout grids: columns, rows or squares, each with its count, gutter and margin (or size), added and taken off. */
+function GridSection({ grids, shown, onShow, onChange }: { grids: readonly LayoutGrid[]; shown: boolean; onShow: () => void; onChange: (list: LayoutGrid[]) => void }) {
+  const set = (i: number, g: LayoutGrid) => onChange(grids.map((x, j) => (j === i ? g : x)));
+  return (
+    <Section title="Layout grid">
+      {grids.map((g, i) => (
+        <div key={i} className="design-grid-row">
+          <div className="design-row">
+            <select aria-label={`Grid ${i + 1} kind`} value={g.type} onChange={(e) => { const t = e.target.value as LayoutGrid['type']; set(i, t === 'grid' ? { type: 'grid', size: 8 } : { type: t, count: g.type === 'grid' ? 4 : g.count, gutter: g.type === 'grid' ? 16 : g.gutter, margin: g.type === 'grid' ? 16 : g.margin }); }}>
+              <option value="columns">Columns</option><option value="rows">Rows</option><option value="grid">Squares</option>
+            </select>
+            <button type="button" className="strip-btn" aria-label={`Remove grid ${i + 1}`} title="Remove this grid" onClick={() => onChange(grids.filter((_, j) => j !== i))}><Icon d="M5 10h10" /></button>
+          </div>
+          <div className="design-grid">
+            {g.type === 'grid'
+              ? <Field label="Size" value={g.size} min={1} onChange={(v) => set(i, { ...g, size: Math.max(1, v) })} />
+              : (
+                <>
+                  <Field label="Count" value={g.count} min={1} onChange={(v) => set(i, { ...g, count: Math.max(1, Math.round(v)) })} />
+                  <Field label="Gutter" value={g.gutter} min={0} onChange={(v) => set(i, { ...g, gutter: Math.max(0, v) })} />
+                  <Field label="Margin" value={g.margin} min={0} onChange={(v) => set(i, { ...g, margin: Math.max(0, v) })} />
+                </>
+              )}
+          </div>
+        </div>
+      ))}
+      {!shown && grids.length > 0 && <p className="design-hint">Grids are hidden. <button type="button" className="link-btn" onClick={onShow}>Show them</button> (Ctrl+Shift+4).</p>}
+      <button type="button" className="btn" title="Columns to line layers up on, snapped to as they move" onClick={() => onChange([...grids, { type: 'columns', count: 4, gutter: 16, margin: 16 }])}>Add layout grid</button>
     </Section>
   );
 }

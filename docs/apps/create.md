@@ -97,6 +97,11 @@ Frames on a canvas, as in Sketch and Figma.
 - **Assets** (from the **Panels** menu, on the left) shows the design's components, colour styles and text styles. Choose a
   component to place a copy in the picked frame (or the page's first), or a colour style to put it on what is picked:
   a shape's or frame's fill, or text's colour.
+- **Layout grids**: **Add layout grid** in a frame's inspector lays columns over it (or rows, or squares), with a count,
+  gutter and margin; layers snap to them as they move. **Ctrl+Shift+4** hides or shows every grid.
+- **Rulers and guides**: **Shift+R** shows rulers along the canvas. Drag from one onto a frame for a guide across or
+  down it; layers snap to guides. Drag a guide to move it, or off the frame to take it away.
+- **Distances**: with a layer picked, hold **Alt** over another layer (or the frame) to see the gaps between them.
 - **Masks**: pick a shape and the layers over it and choose **Use as mask** (Ctrl+Alt+M): the back-most shape (a
   rectangle, ellipse or path) clips the rest and is not drawn itself, as a round avatar crops its photo. Again on the
   mask group takes the mask off.
