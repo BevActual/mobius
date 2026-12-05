@@ -1745,6 +1745,8 @@ export function App() {
   // Triage from Mail's panel action: the composer switches to Triage too, so the next turns stay in it until changed.
   // Code's Glance: Find the cause sends the failing test, with the open file and its output, to Mobius.
   const debugTest = () => { if (!shows('agent')) setChatOpen(true); void conversation.send(withSteps('Find the cause of the failing test', DEBUG_TEST), surface.code ? [sheetItem(surface.code)] : []); };
+  // Design: a question about the open design with pictures for Mobius to look at (a screenshot to rebuild as layers).
+  const askAboutDesign = (label: string, prompt: string, images: string[]) => { if (!shows('agent')) setChatOpen(true); void conversation.send(withSteps(label, prompt), surface.note ? [noteContext(surface.note)] : [], images.length ? { images } : undefined); };
   const triageMail = (prompt: string) => { if (!shows('agent')) setChatOpen(true); setChatMode('triage'); void conversation.send(prompt, [], { mode: 'triage' }); };
   /** Mobius's starts for the open app: the suggestions that need nothing attached. */
   const startsFor = (id: AppId) => suggestionsFor({ ...surface, settings: false, app: id }).filter((s) => !s.attach).slice(0, 2);
@@ -2307,7 +2309,7 @@ export function App() {
       case 'paint':
         return <PaintEditor paint={paint} listPanels={listFor('paint')} />;
       case 'design':
-        return <DesignEditor designs={designs} listPanels={listFor('design')} onOpenInCode={openDesignInCode} review={designs.page && liveMarks.designs.has(designs.page.path) ? { conversation: conversation.state.conversation } : null} />;
+        return <DesignEditor designs={designs} listPanels={listFor('design')} onOpenInCode={openDesignInCode} onAskMobius={askAboutDesign} review={designs.page && liveMarks.designs.has(designs.page.path) ? { conversation: conversation.state.conversation } : null} />;
       case 'files':
         return <FilesPage files={files} onOpenFile={openChangedFile} onAsk={startWithMobius} />;
       case 'terminal':

@@ -19,6 +19,8 @@ import { distances, gridBoxes, rulerStep, turnedResize, unturn, alignBoxes, arou
 import { placeSvg, readSvg } from './design-svg-import';
 import { EXPORT_ALBUM, exportFrame, exportLayer, exportPdf, exportSvg, exportTokens, loadPictures, measurer, wrapText } from './design-export';
 import { frameReact, layerCss } from './design-react';
+import { reactToFrame } from './design-react-import';
+import { pictureFromUrl } from './picture';
 import { fitText, pieces, rangeHas, shiftRuns, styleRange } from './design-text';
 import { BOOL_NAME, BOOL_OPS, boundsOf, fitPath, movePathPoint, outlined, pathPoints, placedSegs, pointSegs, segsD, shapeSegs, type BoolOp, type PathPoint } from './design-path';
 
@@ -309,7 +311,7 @@ function textCss(n: DesignNode, doc: DesignDoc): CSSProperties {
  * toolbar, picked with a click, Shift-click or a box, moved with smart guides, sized from any edge, lined up from the
  * inspector, copied and duplicated, text typed on the canvas, and Mobius's changes dashed to keep or discard.
  */
-export function DesignEditor({ designs, review, listPanels = [], onOpenInCode }: { designs: NotesState; review?: { conversation: string } | null; /** The app's list, from the frame: its left panel. */ listPanels?: readonly PanelSpec[]; /** Open as React in Code: a frame's component file, put in the open Code project (or a new one) and opened there; says what went wrong, or null. */ onOpenInCode?: (file: string, text: string, design: string) => Promise<string | null> }) {
+export function DesignEditor({ designs, review, listPanels = [], onOpenInCode, onAskMobius }: { /** Asks Mobius about the open design, with pictures for it to look at (a screenshot to rebuild as layers). */ onAskMobius?: (label: string, prompt: string, images: string[]) => void; designs: NotesState; review?: { conversation: string } | null; /** The app's list, from the frame: its left panel. */ listPanels?: readonly PanelSpec[]; /** Open as React in Code: a frame's component file, put in the open Code project (or a new one) and opened there; says what went wrong, or null. */ onOpenInCode?: (file: string, text: string, design: string) => Promise<string | null> }) {
   const parsed = useMemo(() => (designs.page ? parseDesign(designs.text) : null), [designs.page, designs.text]);
   const doc = parsed && 'doc' in parsed ? parsed.doc : null;
   const [selected, setSelected] = useState<string[]>([]);
@@ -703,8 +705,34 @@ export function DesignEditor({ designs, review, listPanels = [], onOpenInCode }:
     });
     return ids;
   };
+  /** A React component's code made into a new frame of layers beside the others on this page. */
+  const importReact = (text: string, name?: string): boolean => {
+    if (!doc) return false;
+    let made: ReturnType<typeof reactToFrame> | null = null;
+    const measure = textMeasure() ?? ((s: string, font: string) => s.length * (Number(/(\d+)px/.exec(font)?.[1]) || 16) * 0.55);
+    change((d) => { made = reactToFrame(d, text, nextFramePlace({ ...d, frames: d.frames.filter((x) => pageOf(d, x) === page) }), measure, name); });
+    const got = made as ReturnType<typeof reactToFrame> | null;
+    if (!got || 'error' in got) { setNotice(got?.error ?? 'That code could not be read.'); return false; }
+    setSelected([got.frame]);
+    setTool('move');
+    setNotice(got.skipped ? `Made a frame from the component. ${got.skipped === 1 ? 'One part' : `${got.skipped} parts`} worked out as the code runs (a condition, a list or a prop) could not be read and ${got.skipped === 1 ? 'was' : 'were'} left out.` : 'Made a frame from the component.');
+    return true;
+  };
+  const reactFile = useRef<HTMLInputElement>(null);
+  /** A picture layer (a screenshot) sent to Mobius to be rebuilt as layers over it. */
+  const rebuildPicture = async (id: string) => {
+    const found = doc ? findNode(doc, id) : null;
+    const node = found?.node;
+    if (!found || !node || node.type !== 'image' || !onAskMobius) return;
+    const src = node.src ? pictures[node.src] : undefined;
+    const picture = src ? await pictureFromUrl(src) : null;
+    if (!picture) { setNotice('That picture could not be read.'); return; }
+    onAskMobius('Rebuild the picture as layers', `The attached picture is the picture layer "${node.name}" (id ${node.id}) in the frame "${found.frame.name}" of this design, at x ${node.x}, y ${node.y}, ${node.w} by ${node.h}. It is most likely a screenshot of an app or web page. Rebuild what it shows as editable layers in that frame, over the picture, each at the same place and size as in the picture scaled to the layer's box: text as text layers with matching size, weight, colour and alignment; boxes, cards, buttons and fields as rectangles with their fill, corner radius and border; round things as ellipses; icons as simple paths or shapes. Use the design's colour and text styles where they match, add colours used more than once as styles, group each card or row with a clear name, and give everything new ids. Then hide the picture layer (hidden: true) and keep every other layer as it is. In your reply, say in one line what you rebuilt, in words a designer uses: no ids, coordinates or colour codes.`, [picture]);
+  };
   const placeRef = useRef(placePictures);
   const svgRef = useRef(placeSvgText);
+  const reactRef = useRef(importReact);
+  reactRef.current = importReact;
   svgRef.current = placeSvgText;
   placeRef.current = placePictures;
   // A picture pasted from another app. Layers copied here are pasted by Ctrl+V itself, until the window is left.
@@ -717,6 +745,8 @@ export function DesignEditor({ designs, review, listPanels = [], onOpenInCode }:
       if (files.length === 0) {
         // SVG copied as text (from a code editor, or an icon site's Copy SVG) comes in as layers.
         const text = e.clipboardData?.getData('text/plain') ?? '';
+        // A React component's code comes in as a frame of layers.
+        if (!/^\s*<svg[\s>]/i.test(text) && /(return|=>)\s*\(?\s*<[A-Za-z]/.test(text) && /function\s+[A-Z]|const\s+[A-Z]\w*\s*=/.test(text)) { e.preventDefault(); reactRef.current(text); return; }
         if (!/<svg[\s>]/i.test(text)) return;
         e.preventDefault();
         const ids = svgRef.current(text);
@@ -1026,6 +1056,8 @@ export function DesignEditor({ designs, review, listPanels = [], onOpenInCode }:
       borderRadius: n.type === 'ellipse' ? '50%' : n.type === 'path' ? 0 : n.radius,
       ...(n.type !== 'text' && n.type !== 'line' && n.type !== 'path' ? strokeStyle(n, doc) : {}),
       ...(n.type === 'text' ? textCss(n, doc) : {}),
+      // Auto width never wraps: its box is as wide as its longest line.
+      ...(n.type === 'text' && n.autoSize === 'width' ? { whiteSpace: 'pre' as const } : {}),
     };
   };
   const pick = (id: string, shift: boolean) => setSelected((was) => (shift ? (was.includes(id) ? was.filter((x) => x !== id) : [...was.filter((x) => findNode(doc, x)?.node != null === (findNode(doc, id)?.node != null)), id]) : [id]));
@@ -1190,7 +1222,7 @@ export function DesignEditor({ designs, review, listPanels = [], onOpenInCode }:
       { label: rulers ? 'Hide rulers' : 'Show rulers', keys: 'Shift+R', separated: true, run: () => setRulers((r) => !r) },
       { label: showGrids ? 'Hide layout grids' : 'Show layout grids', keys: 'Ctrl+Shift+4', run: () => setShowGrids((g) => !g) },
     ];
-    if (selected.length === 0) return [paste, ...viewItems, { label: 'Zoom to fit', keys: 'Shift+1', separated: true, run: fit }, { label: 'Export page as PDF', separated: true, disabled: shownFrames.length === 0, run: () => void exportAs('pdf', shownFrames.map((f) => f.id), pages.find((p) => p.id === page)?.name) }];
+    if (selected.length === 0) return [paste, { label: 'Import React component…', run: () => reactFile.current?.click() }, ...viewItems, { label: 'Zoom to fit', keys: 'Shift+1', separated: true, run: fit }, { label: 'Export page as PDF', separated: true, disabled: shownFrames.length === 0, run: () => void exportAs('pdf', shownFrames.map((f) => f.id), pages.find((p) => p.id === page)?.name) }];
     const zoomIn: ContextMenuItem = { label: 'Zoom to selection', keys: 'Shift+2', separated: true, run: zoomToSelection };
     const rename: ContextMenuItem = { action: 'rename', label: 'Rename…', keys: 'F2', disabled: !one, run: () => { if (one) setRenaming(one); } };
     if (picked.length === 0) {
@@ -1226,6 +1258,7 @@ export function DesignEditor({ designs, review, listPanels = [], onOpenInCode }:
         ? { label: 'Go to main component', separated: true, disabled: !componentOf(doc, at.node), run: () => goToComponent(one) }
         : { label: 'Create component', keys: 'Ctrl+Alt+K', separated: true, disabled: !picked.some((a) => a.node.type !== 'instance'), run: createComponent },
       ...(one && at?.node?.type === 'instance' ? [{ label: 'Detach', disabled: !componentOf(doc, at.node), run: () => detachCopy(one) }] : []),
+      ...(one && at?.node?.type === 'image' && onAskMobius ? [{ label: 'Rebuild as layers with Mobius', separated: true, run: () => void rebuildPicture(one) }] : []),
       { label: allHidden ? 'Show' : 'Hide', keys: 'Ctrl+Shift+H', separated: true, run: () => toggle('hidden') },
       { label: allLocked ? 'Unlock' : 'Lock', keys: 'Ctrl+Shift+L', run: () => toggle('locked') },
       zoomIn,
@@ -1498,6 +1531,7 @@ export function DesignEditor({ designs, review, listPanels = [], onOpenInCode }:
                     fills={at.node.fills ?? []} onFills={(list) => setNode((n) => { if (list.length) n.fills = list; else delete n.fills; })} />)}
               {at.node.type === 'image' && (
                 <Section title="Picture">
+                  {onAskMobius && <button type="button" className="btn" title="Mobius looks at the picture (a screenshot) and rebuilds it as layers you can change, over it" onClick={() => void rebuildPicture(at.node!.id)}>Rebuild as layers</button>}
                   <label className="design-text"><span>Fit</span>
                     <select aria-label="Fit" value={at.node.fit ?? 'cover'} onChange={(e) => setNode((n) => { if (e.target.value === 'cover') delete n.fit; else n.fit = e.target.value as Fit; })}>
                       {FITS.map((f) => <option key={f} value={f}>{({ cover: 'Fill, cropped', contain: 'Fit, all of it', stretch: 'Stretch' } as const)[f]}</option>)}
@@ -1665,6 +1699,7 @@ export function DesignEditor({ designs, review, listPanels = [], onOpenInCode }:
             <button type="button" className="strip-btn design-tool" aria-pressed={tool === 'pen'} aria-label="Pen" title="Pen (P): click to add points, drag for curves" disabled={doc.frames.length === 0} onClick={() => setTool('pen')}><Icon d={ICON.pen} /></button>
             <button type="button" className="strip-btn design-tool" aria-pressed={tool === 'text'} aria-label="Text" title="Text (T): click to add one, or press T and drag" disabled={doc.frames.length === 0} onClick={() => add('text')}><Icon d={ICON.text} /></button>
             <button type="button" className="strip-btn design-tool" aria-label="Image" title="Image (Ctrl+Shift+K): pick a picture, or paste or drop one on a frame" disabled={doc.frames.length === 0} onClick={() => pickFile.current?.click()}><Icon d={ICON.image} /></button>
+            <input ref={reactFile} type="file" accept=".tsx,.jsx,.js,.ts" hidden aria-hidden="true" tabIndex={-1} data-testid="react-file" onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ''; if (file) void file.text().then((t) => importReact(t, file.name.replace(/\.[jt]sx?$/i, ''))); }} />
             <input ref={pickFile} type="file" accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml" multiple hidden aria-hidden="true" tabIndex={-1} onChange={(e) => { const files = [...(e.target.files ?? [])]; e.target.value = ''; if (files.length) void placePictures(files); }} />
           </span>
           <span className="design-tools-group design-zoombox">
