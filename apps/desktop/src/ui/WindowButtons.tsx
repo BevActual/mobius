@@ -13,7 +13,7 @@ interface WindowCalls {
 const calls = (): WindowCalls | undefined => (typeof window === 'undefined' ? undefined : (window.mobius?.window as WindowCalls | undefined));
 
 /** Whether the title row is the window's title bar: the host draws none and gives the buttons' calls (not on macOS). */
-export const ownsTitleBar = (): boolean => window.mobius?.platform !== 'darwin' && typeof calls()?.minimize === 'function';
+export const ownsTitleBar = (): boolean => typeof window !== 'undefined' && window.mobius?.platform !== 'darwin' && typeof calls()?.minimize === 'function';
 
 /** Tells the taskbar and Alt+Tab what is open ("Mobius" when nothing is). */
 export function useWindowTitle(title: string | undefined): void {

@@ -158,6 +158,48 @@ export function buildMenus(c: MenuContext): Menu[] {
   return [file, edit, view, go, ...(own ? [own] : []), window, help];
 }
 
+/**
+ * The File menu in the window's title row (Windows and Linux; macOS has the whole menu bar): making and closing things,
+ * the places that are not apps, then Keyboard shortcuts and Help at its foot. Edit's commands are on their keys, the
+ * right-click menu and the pinned Undo and Redo; View is a tab; Go is the app icon; Window is in View.
+ */
+export function buildFileMenu(c: MenuContext): Menu {
+  const { state: s, do: d, keys } = c;
+  return { id: 'file', label: 'File', items: [
+    item('new-conversation', 'New conversation', d.create.conversation),
+    item('new-tab', 'New tab', d.create.tab, { keys: keys.newTab }),
+    item('new-note', 'New note', d.create.note),
+    item('new-task', 'New task', d.create.task),
+    separator,
+    item('launcher', 'Open…', d.launcher, { keys: keys.launcher }),
+    item('all-apps', 'All apps…', d.allApps),
+    item('close-tab', 'Close tab', d.closeTab, { keys: keys.closeTab, disabled: c.app !== 'browser' || !s.browser.hasPage }),
+    separator,
+    item('go-store', 'Store…', () => d.open('skills')),
+    item('profiles', 'Profiles…', d.profiles),
+    item('settings', 'Settings…', d.settings, { keys: keys.settings }),
+    separator,
+    item('shortcut-sheet', 'Keyboard shortcuts', d.shortcutSheet),
+    item('shortcuts', 'Change keyboard shortcuts…', d.shortcuts),
+    item('learn', 'Help', d.learn),
+    item('about', 'About Mobius', d.about),
+  ] };
+}
+
+/**
+ * The app's own menu, in its Home tab until the app's round gives it tabs of its own: what was the app's menu in the
+ * title row, with the Notes sort order (once in View) and the Browser's Find.
+ */
+export function buildHomeMenu(c: MenuContext): Menu | null {
+  if (c.place) return null;
+  const own = appMenu(c);
+  if (!own) return null;
+  const { state: s, do: d } = c;
+  if (c.app === 'notes') return { ...own, items: [...own.items, separator, ...NOTE_SORTS.map((o) => item(`sort-${o.id}`, `Sort notes by ${o.label.toLowerCase()}`, () => d.notes.sortBy(o.id), { checked: s.notes.sort === o.id }))] };
+  if (c.app === 'browser' || c.app === 'reader') return { ...own, items: [...own.items, separator, item('find', 'Find on page…', d.find, { keys: c.keys.find, disabled: !s.browser.hasPage })] };
+  return own;
+}
+
 /** The open app's own menu: what that app does, all in one place. */
 function appMenu(c: MenuContext): Menu | null {
   const { state: s, do: d, keys } = c;

@@ -8,7 +8,7 @@ import { isNotesFailure } from '@mobius/shared';
 import { ContextMenu } from './ContextMenu';
 import { EmptyState } from './EmptyState';
 import { SideNew } from './SideNew';
-import { AppMenu, AppSidebar, Button, Checkbox, Dialog, Menu, PanelLayout, Segmented, Select, SidebarSearch, Slider, TextField, ToolbarControls, ToolbarItem, type MenuEntry, type PanelSpec } from './ui';
+import { AppMenu, AppSidebar, Button, Checkbox, Dialog, Menu, PanelLayout, Segmented, Select, SidebarSearch, Slider, TextField, ToolbarControls, ToolbarItem, ToolbarUndoFrom, type MenuEntry, type PanelSpec } from './ui';
 import { BLENDS, BRUSH_SIZES, MAX_LAYERS, MAX_SIDE, SIZES, brushById, pixelSquare, clampZoom, clipRect, dabsAlong, fitZoom, hexOf, hexToRgb, readBrush, stabilise, withRecent, zoomStep, zoomWords, type BrushSettings, type Dab } from './paint-doc';
 import { loadBrush, stampDabs, widthAt, type LoadedBrush } from './paint-brush';
 import { BrushPicker, ColorPicker } from './PaintPickers';
@@ -1375,10 +1375,8 @@ function PaintCanvas({ paint, onNew, onOpen }: { paint: PaintState; onNew: () =>
         <ToolbarItem priority="low" menu={[{ label: 'Zoom to fit', keys: 'Ctrl+0', run: fit }, { label: 'Actual size', keys: 'Ctrl+1', run: () => zoomTo(1) }]}>
           <button type="button" className="strip-btn paint-zoom" aria-label="Zoom to fit" title="Zoom to fit (Ctrl+0). Ctrl+1 is actual size." onClick={fit}>{zoomWords(view.zoom)}</button>
         </ToolbarItem>
-        <ToolbarItem priority="low" menu={[{ label: paint.undoLabel ? `Undo ${paint.undoLabel}` : 'Undo', keys: 'Ctrl+Z', disabled: !paint.canUndo, run: paint.undo }, { label: 'Redo', keys: 'Ctrl+Shift+Z', disabled: !paint.canRedo, run: paint.redo }]}>
-          <button type="button" className="strip-btn" aria-label="Undo" title={`Undo${paint.undoLabel ? ` ${paint.undoLabel}` : ''} (Ctrl+Z)`} disabled={!paint.canUndo} onClick={paint.undo}><Icon d="M7 5L3.5 8.5 7 12M4 8.5h7.5a4 4 0 0 1 0 8H9" /></button>
-          <button type="button" className="strip-btn" aria-label="Redo" title="Redo (Ctrl+Shift+Z)" disabled={!paint.canRedo} onClick={paint.redo}><Icon d="M13 5l3.5 3.5L13 12M16 8.5H8.5a4 4 0 0 0 0 8H11" /></button>
-        </ToolbarItem>
+        {/* Undo and Redo are the shell's, pinned at the tool row's start: they press the picture's own. */}
+        <ToolbarUndoFrom undo={paint.undo} redo={paint.redo} canUndo={paint.canUndo} canRedo={paint.canRedo} {...(paint.undoLabel ? { undoLabel: paint.undoLabel } : {})} />
       </ToolbarControls>
       <AppMenu label="Paint" entries={[
         ...fileEntries(paint, onNew, onOpen),

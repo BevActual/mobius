@@ -72,8 +72,10 @@ test('a link is kept as just its words, read with Mobius, and archived when done
   await article.getByRole('toolbar', { name: 'Selected text' }).getByRole('button', { name: /Highlight/ }).click();
   await expect(article.locator('mark')).toHaveText('Breakfast included.');
   // Highlights collect in their own panel in the inspector, shown from the Panels menu.
-  await shell.getByRole('menubar', { name: 'Menus' }).getByRole('menuitem', { name: 'View', exact: true }).click();
+  await shell.getByRole('tab', { name: 'View', exact: true }).click();
+  await shell.getByRole('menubar', { name: 'Panels' }).getByRole('menuitem', { name: 'Panels', exact: true }).click();
   await shell.getByRole('menuitemcheckbox', { name: 'Highlights' }).click();
+  await shell.getByRole('tab', { name: 'Home', exact: true }).click();
   await expect(shell.getByRole('region', { name: 'Highlights' })).toContainText('Breakfast included.');
   await expect.poll(() => fs.readFileSync(file, 'utf8')).toContain('==Breakfast included.==');
 
