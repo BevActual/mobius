@@ -301,9 +301,14 @@ test('Suggesting keeps typing and deleting as suggestions in the file, each acce
   await shell().getByRole('complementary', { name: 'Documents' }).getByRole('region', { name: 'Work' }).getByRole('button', { name: 'Offsite brief', exact: true }).click();
   await expect(page()).toContainText('We have been talking');
   const bar = () => shell().getByRole('toolbar', { name: 'Format' });
-  await bar().getByRole('button', { name: 'Document mode: Editing' }).click();
+  // The document's mode is on the Review tab; while Suggesting is on, its name shows by Comments on every tab.
+  const tabs = shell().getByRole('tablist', { name: 'Toolbar' });
+  const review = () => shell().getByRole('group', { name: /^(Mode|Suggestions)$/ });
+  await tabs.getByRole('tab', { name: 'Review', exact: true }).click();
+  await review().getByRole('button', { name: 'Document mode: Editing' }).click();
   await shell().getByRole('menu', { name: 'Document mode' }).getByRole('menuitemcheckbox', { name: 'Suggesting' }).click();
-  await expect(bar().getByRole('button', { name: 'Document mode: Suggesting' })).toBeVisible();
+  await expect(review().getByRole('button', { name: 'Document mode: Suggesting' })).toBeVisible();
+  await expect(shell().locator('.bar-mode')).toHaveText('Suggesting');
   // Typed words are an added suggestion, kept in the file as CriticMarkup.
   await page().getByText('Plan on the 13th').click();
   await shell().keyboard.press('End');
@@ -321,15 +326,16 @@ test('Suggesting keeps typing and deleting as suggestions in the file, each acce
   await shell().getByRole('menu', { name: 'Edit' }).getByRole('menuitem', { name: 'Reject the removal' }).click();
   await expect(page().locator('del.doc-suggest-del')).toHaveCount(0);
   await expect.poll(() => fs.readFileSync(file('Work/Offsite brief.md'), 'utf8'), { timeout: 5000 }).toContain('- Arrive on the 12th\n');
-  // Accept all keeps the addition as ordinary text.
-  await shell().getByRole('menubar', { name: 'App menu' }).getByRole('menuitem', { name: 'Docs', exact: true }).click();
-  await shell().getByRole('menu', { name: 'Docs' }).getByRole('menuitem', { name: 'Accept all suggestions (1)' }).click();
+  // Accept all (Review) keeps the addition as ordinary text.
+  await review().getByRole('button', { name: 'Accept all (1)' }).click();
   await expect(page().locator('ins.doc-suggest-add')).toHaveCount(0);
   await expect.poll(() => fs.readFileSync(file('Work/Offsite brief.md'), 'utf8'), { timeout: 5000 }).toContain('- Plan on the 13th or 14th\n');
   // Viewing: the page only reads, and the writing tools leave the tool row.
-  await bar().getByRole('button', { name: 'Document mode: Suggesting' }).click();
+  await review().getByRole('button', { name: 'Document mode: Suggesting' }).click();
   await shell().getByRole('menu', { name: 'Document mode' }).getByRole('menuitemcheckbox', { name: 'Viewing' }).click();
   await expect(page()).toHaveAttribute('contenteditable', 'false');
+  await expect(shell().locator('.bar-mode')).toBeEmpty();
+  await tabs.getByRole('tab', { name: 'Home', exact: true }).click();
   await expect(bar().getByRole('button', { name: 'Bold' })).toHaveCount(0);
   await expect(bar().getByRole('button', { name: 'Share' })).toBeVisible();
 });
@@ -402,12 +408,12 @@ test('the top bar’s tabs: View swaps the tools, a table brings the Table tab, 
   const tabs = shell().getByRole('tablist', { name: 'Toolbar' });
   const format = shell().getByRole('toolbar', { name: 'Format' });
   // Home first, then View; Undo and Redo are pinned at the tools' start in every tab.
-  await expect(tabs.getByRole('tab').locator('.bar-tab-label')).toHaveText(['Home', 'View']);
+  await expect(tabs.getByRole('tab').locator('.bar-tab-label')).toHaveText(['Home', 'Insert', 'Layout', 'Review', 'View']);
   await expect(tabs.getByRole('tab', { name: 'Home' })).toHaveAttribute('aria-selected', 'true');
   await expect(shell().getByRole('group', { name: 'History' }).getByRole('button', { name: 'Undo' })).toBeVisible();
   await expect(format.getByRole('button', { name: 'Bold' })).toBeVisible();
   // View: the panels, Zoom and Window; Docs' own tools step aside but stay where they were.
-  await tabs.getByRole('tab', { name: 'View' }).click();
+  await tabs.getByRole('tab', { name: 'View', exact: true }).click();
   await expect(format).toBeHidden();
   await expect(shell().getByRole('group', { name: 'Zoom' })).toBeVisible();
   await expect(shell().getByRole('group', { name: 'History' }).getByRole('button', { name: 'Undo' })).toBeVisible();
@@ -431,4 +437,16 @@ test('the top bar’s tabs: View swaps the tools, a table brings the Table tab, 
   await expect(table).toHaveCount(0);
   await expect(tabs.getByRole('tab', { name: 'Home' })).toHaveAttribute('aria-selected', 'true');
   await expect(format.getByRole('button', { name: 'Bold' })).toBeVisible();
+  // Insert and Layout have their own tools.
+  await tabs.getByRole('tab', { name: 'Insert', exact: true }).click();
+  await expect(shell().getByRole('group', { name: 'Blocks' }).getByRole('button', { name: 'Divider' })).toBeVisible();
+  await tabs.getByRole('tab', { name: 'Layout', exact: true }).click();
+  await expect(shell().getByRole('group', { name: 'Page' }).getByRole('button', { name: 'Page setup…' })).toBeVisible();
+  if (process.env.MOBIUS_SCREENS) {
+    for (const t of ['Home', 'Insert', 'Layout', 'Review']) {
+      await tabs.getByRole('tab', { name: t, exact: true }).click();
+      await shell().waitForTimeout(400);
+      await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, `docs-${t.toLowerCase()}.png`) });
+    }
+  }
 });
