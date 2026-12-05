@@ -1,4 +1,4 @@
-import { componentOf, fontStack, inMode, isMask, lineEnds, masksOf, typeOf, withOverride, type DesignDoc, type DesignFrame, type DesignGroup, type DesignNode, type Gradient } from './design-format';
+import { shadowsOf, componentOf, fontStack, inMode, isMask, lineEnds, masksOf, typeOf, withOverride, type DesignDoc, type DesignFrame, type DesignGroup, type DesignNode, type Gradient } from './design-format';
 import { placedSegs, segsD, shapeSegs } from './design-path';
 import { pieces } from './design-text';
 
@@ -44,18 +44,21 @@ export function frameReact(source: DesignDoc, frame: DesignFrame): { name: strin
   const nameFor = (base: string) => { let n = base, k = 2; while (taken.has(n)) n = `${base}${k++}`; taken.add(n); return n; };
   const main = nameFor(componentName(frame.name));
 
-  const effects = (n: { type?: string; rotate?: number; opacity?: number; shadow?: DesignNode['shadow']; blur?: number }, svg = false): Style => {
+  const effects = (n: { type?: string; rotate?: number; opacity?: number; shadow?: DesignNode['shadow']; shadows?: DesignNode['shadows']; blur?: number; blend?: DesignNode['blend']; backdrop?: number }, svg = false): Style => {
     const s: Style = {};
     if (n.rotate) s.transform = `rotate(${n.rotate}deg)`;
     if (n.opacity !== undefined && n.opacity !== 1) s.opacity = n.opacity;
-    const filters: string[] = [];
-    if (n.shadow) {
-      const c = colour(n.shadow.color);
-      if (svg || n.type === 'text') filters.push(`drop-shadow(${n.shadow.x}px ${n.shadow.y}px ${r2(n.shadow.blur / 2)}px ${c})`);
-      else s.boxShadow = `${n.shadow.x}px ${n.shadow.y}px ${n.shadow.blur}px ${n.shadow.spread}px ${c}`;
+    const filters: string[] = [], boxes: string[] = [];
+    for (const sh of shadowsOf(n)) {
+      const c = colour(sh.color);
+      if (svg || n.type === 'text') { if (!sh.inner) filters.push(`drop-shadow(${sh.x}px ${sh.y}px ${r2(sh.blur / 2)}px ${c})`); }
+      else boxes.push(`${sh.inner ? 'inset ' : ''}${sh.x}px ${sh.y}px ${sh.blur}px ${sh.spread}px ${c}`);
     }
+    if (boxes.length) s.boxShadow = boxes.join(', ');
     if (n.blur) filters.push(`blur(${n.blur}px)`);
     if (filters.length) s.filter = filters.join(' ');
+    if (n.blend) s.mixBlendMode = n.blend;
+    if (n.backdrop) s.backdropFilter = `blur(${n.backdrop}px)`;
     return s;
   };
   const box = (n: { x: number; y: number; w: number; h: number }, flow: boolean): Style => (flow ? { width: n.w, height: n.h, flexShrink: 0 } : { position: 'absolute', left: n.x, top: n.y, width: n.w, height: n.h });

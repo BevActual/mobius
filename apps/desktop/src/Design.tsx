@@ -9,7 +9,7 @@ import { KEPT_EVENT, keepTurn, keptTurns, turnId } from './ReviewStrip';
 import { readBefore } from './readBefore';
 import { bringAllStyles, bringIn, outOfDate, shared, takeUpdates } from './design-library';
 import { addMode, colourIn, inMode, isMask, masksOf, removeMode, renameMode, FITS, type Fit, type LayoutGrid, type Paint, type Transition } from './design-format';
-import { bindProp, freshPropName, propsOf, renameProp, type PropKind, addVariant, pickVariant, pinned, swapVariant, variantProps, variantsOf, type Pin, type PinX, type PinY, addPage, deletePage, moveToPage, pageOf, pagesOf, changedIds, componentOf, contrast, copyOf, detach, fontStack, gradientCss, gradientLine, type Gradient, type Shadow, FONTS, freshId, setType, typeOf, type TextStyle, groupLayers, groupChain, layoutFrame, membersOf, orderByPlace, placedBy, stackLayers, tidyGroups, ungroup, withGroup, type DesignGroup, type Stretch, lineEnds, lineFrom, makeComponent, moveLayer, nextFramePlace, withOverride, parseDesign, resolveColor, writeDesign, type Align, type DesignDoc, type DesignFrame, type DesignNode, type Layout, type LineEnds, type NodeType, type TextRun, type Decoration, type Limits } from './design-format';
+import { bindProp, freshPropName, propsOf, renameProp, type PropKind, addVariant, pickVariant, pinned, swapVariant, variantProps, variantsOf, type Pin, type PinX, type PinY, addPage, deletePage, moveToPage, pageOf, pagesOf, changedIds, componentOf, contrast, copyOf, detach, fontStack, gradientCss, gradientLine, type Gradient, type Shadow, FONTS, freshId, setType, typeOf, type TextStyle, groupLayers, groupChain, layoutFrame, membersOf, orderByPlace, placedBy, stackLayers, tidyGroups, ungroup, withGroup, type DesignGroup, type Stretch, lineEnds, lineFrom, makeComponent, moveLayer, nextFramePlace, withOverride, parseDesign, resolveColor, writeDesign, type Align, type DesignDoc, type DesignFrame, type DesignNode, type Layout, type LineEnds, type NodeType, type TextRun, type Decoration, type Limits, type Blend, BLENDS, shadowsOf } from './design-format';
 import type { NotesState } from './useNotes';
 import { onCommand } from './commands';
 import { useUndo } from './useUndo';
@@ -98,6 +98,12 @@ function RichTextFields({ node, doc, onText, onRuns }: { node: DesignNode; doc: 
       {picked && <ColorField label="Picked words" value={colour} doc={doc} onChange={(c) => onRuns(styleRange(node.text, node.runs, from, to, { color: c === node.color ? null : c }))} />}
     </>
   );
+}
+
+/** A layer's or frame's shadows set: the first as its shadow, the rest after it. */
+function setShadows(n: { shadow?: Shadow; shadows?: Shadow[] }, list: readonly Shadow[]): void {
+  if (list[0]) n.shadow = list[0]; else delete n.shadow;
+  if (list.length > 1) n.shadows = list.slice(1); else delete n.shadows;
 }
 
 /** A layer that a click or a box on the canvas can pick: not hidden, not locked. */
@@ -227,18 +233,22 @@ const KIND: Record<NodeType, string> = { path: 'Path', text: 'Text', ellipse: 'E
  * A layer's or frame's effects as CSS: turned about its middle, its drop shadow (a box shadow on a shape, so it can
  * spread; on text and lines, around what is drawn), and blurred.
  */
-function effectCss(n: { type?: NodeType; rotate?: number; shadow?: Shadow; blur?: number }, doc: DesignDoc): CSSProperties {
+function effectCss(n: { type?: NodeType; rotate?: number; shadow?: Shadow; shadows?: Shadow[]; blur?: number; blend?: Blend; backdrop?: number }, doc: DesignDoc): CSSProperties {
   const out: CSSProperties = {};
   if (n.rotate) out.transform = `rotate(${n.rotate}deg)`;
   const filters: string[] = [];
-  const sh = n.shadow;
-  if (sh) {
+  const boxes: string[] = [];
+  for (const sh of shadowsOf(n)) {
     const c = resolveColor(sh.color, doc.styles);
-    if (n.type === 'text' || n.type === 'line' || n.type === 'path') filters.push(`drop-shadow(${sh.x}px ${sh.y}px ${sh.blur / 2}px ${c})`);
-    else out.boxShadow = `${sh.x}px ${sh.y}px ${sh.blur}px ${sh.spread}px ${c}`;
+    // Text, lines and paths draw no box: their shadow follows what is drawn, and has no inside.
+    if (n.type === 'text' || n.type === 'line' || n.type === 'path') { if (!sh.inner) filters.push(`drop-shadow(${sh.x}px ${sh.y}px ${sh.blur / 2}px ${c})`); }
+    else boxes.push(`${sh.inner ? 'inset ' : ''}${sh.x}px ${sh.y}px ${sh.blur}px ${sh.spread}px ${c}`);
   }
+  if (boxes.length) out.boxShadow = boxes.join(', ');
   if (n.blur) filters.push(`blur(${n.blur}px)`);
   if (filters.length) out.filter = filters.join(' ');
+  if (n.blend) out.mixBlendMode = n.blend;
+  if (n.backdrop) out.backdropFilter = `blur(${n.backdrop}px)`;
   return out;
 }
 
@@ -1375,7 +1385,7 @@ export function DesignEditor({ designs, review, listPanels = [], onOpenInCode }:
                 </label>
               )}
               <FillSection fill={at.frame.fill} gradient={at.frame.gradient} doc={doc} onFill={(c) => setFrame((f) => { f.fill = c; })} onGradient={(g) => setFrame((f) => { if (g) f.gradient = g; else delete f.gradient; })} />
-              <EffectsSection item={at.frame} doc={doc} onShadow={(sh) => setFrame((f) => { if (sh) f.shadow = sh; else delete f.shadow; })} />
+              <EffectsSection item={at.frame} doc={doc} onShadows={(list) => setFrame((f) => setShadows(f, list))} />
               <LayoutSection layout={at.frame.layout} onChange={(l) => setFrame((f) => { if (l) f.layout = l; else delete f.layout; })} />
               <Section title="Present">
                 <Checkbox label="Scrolls in a shorter screen" checked={at.frame.screen !== undefined} onChange={(on) => setFrame((f) => { if (on) f.screen = Math.min(f.h, 852); else delete f.screen; })} />
@@ -1460,7 +1470,9 @@ export function DesignEditor({ designs, review, listPanels = [], onOpenInCode }:
                   <button type="button" className="btn" aria-pressed={pointsOf === at.node.id} title="Move its points and handles (Enter)" onClick={() => setPointsOf(pointsOf === at.node!.id ? null : at.node!.id)}>{pointsOf === at.node.id ? 'Done' : 'Edit points'}</button>
                 </Section>
               )}
-              <EffectsSection item={at.node} doc={doc} onShadow={(sh) => setNode((n) => { if (sh) n.shadow = sh; else delete n.shadow; })} onBlur={(b) => setNode((n) => { if (b > 0) n.blur = b; else delete n.blur; })} />
+              <EffectsSection item={at.node} doc={doc} onShadows={(list) => setNode((n) => setShadows(n, list))} onBlur={(b) => setNode((n) => { if (b > 0) n.blur = b; else delete n.blur; })}
+                onBlend={(b) => setNode((n) => { if (b) n.blend = b; else delete n.blend; })}
+                onBackdrop={at.node.type === 'rect' || at.node.type === 'ellipse' || at.node.type === 'path' ? (px) => setNode((n) => { if (px > 0) n.backdrop = px; else delete n.backdrop; }) : undefined} />
               {at.node.type !== 'text' && at.node.type !== 'instance' && <BorderSection item={at.node} doc={doc} onChange={(stroke, width) => setNode((n) => { n.stroke = stroke; n.strokeWidth = width; })}
                 line={at.node.type === 'line' ? { ends: at.node.ends ?? 'none', dash: at.node.dash === true, onEnds: (ends) => setNode((n) => { if (ends === 'none') delete n.ends; else n.ends = ends; }), onDash: (dash) => setNode((n) => { if (dash) n.dash = true; else delete n.dash; }) } : undefined} />}
               {placedBy(at.frame, { node: at.node }) && <StretchSection stretch={at.node.stretch} onChange={(st) => setNode((n) => { if (st) n.stretch = st; else delete n.stretch; })}
@@ -2132,23 +2144,54 @@ function FillSection({ fill, gradient, doc, onFill, onGradient, fills, onFills }
 }
 
 /** A drop shadow (offset, blur, spread, colour), added and taken off, and for a layer its own blur. */
-function EffectsSection({ item, doc, onShadow, onBlur }: { item: { shadow?: Shadow; blur?: number; type?: NodeType }; doc: DesignDoc; onShadow: (s: Shadow | null) => void; onBlur?: (px: number) => void }) {
-  const sh = item.shadow;
+const BLEND_NAME: Record<Blend, string> = { multiply: 'Multiply', screen: 'Screen', overlay: 'Overlay', darken: 'Darken', lighten: 'Lighten', 'color-dodge': 'Colour dodge', 'color-burn': 'Colour burn', 'soft-light': 'Soft light', 'hard-light': 'Hard light', difference: 'Difference', exclusion: 'Exclusion', hue: 'Hue', saturation: 'Saturation', color: 'Colour', luminosity: 'Luminosity' };
+
+/**
+ * A layer's or frame's effects: its shadows (drop or inner, as many as it needs), layer blur, background blur (frosted
+ * glass, for a shape over something) and how its colours blend with what is under it.
+ */
+function EffectsSection({ item, doc, onShadows, onBlur, onBlend, onBackdrop }: { item: { shadow?: Shadow; shadows?: Shadow[]; blur?: number; type?: NodeType; blend?: Blend; backdrop?: number }; doc: DesignDoc; onShadows: (list: Shadow[]) => void; onBlur?: (px: number) => void; onBlend?: (b: Blend | undefined) => void; onBackdrop?: (px: number) => void }) {
+  const list = shadowsOf(item);
+  const set = (i: number, sh: Shadow | null) => onShadows(sh ? list.map((x, j) => (j === i ? sh : x)) : list.filter((_, j) => j !== i));
+  const outlineOnly = item.type === 'text' || item.type === 'line' || item.type === 'path';
   return (
     <Section title="Effects">
-      {sh ? (
-        <>
-          <div className="design-row"><span className="design-hint">Drop shadow</span><button type="button" className="strip-btn" aria-label="Remove drop shadow" title="Remove drop shadow" onClick={() => onShadow(null)}><Icon d="M5 10h10" /></button></div>
-          <div className="design-grid">
-            <Field label="Offset X" value={sh.x} onChange={(v) => onShadow({ ...sh, x: v })} />
-            <Field label="Offset Y" value={sh.y} onChange={(v) => onShadow({ ...sh, y: v })} />
-            <Field label="Blur" value={sh.blur} min={0} onChange={(v) => onShadow({ ...sh, blur: v })} />
-            {item.type !== 'text' && item.type !== 'line' && <Field label="Spread" value={sh.spread} onChange={(v) => onShadow({ ...sh, spread: v })} />}
+      {list.map((sh, i) => {
+        const name = `${sh.inner ? 'Inner shadow' : 'Drop shadow'}${list.length > 1 ? ` ${i + 1}` : ''}`;
+        return (
+          <div key={i} className="design-grid-row" role="group" aria-label={name}>
+            <div className="design-row">
+              <select aria-label={`${name} kind`} value={sh.inner ? 'inner' : 'drop'} onChange={(e) => { const { inner: _i, ...rest } = sh; set(i, e.target.value === 'inner' ? { ...rest, inner: true } : rest); }}>
+                <option value="drop">Drop shadow</option>
+                {!outlineOnly && <option value="inner">Inner shadow</option>}
+              </select>
+              <button type="button" className="strip-btn" aria-label={`Remove ${name.toLowerCase()}`} title="Remove this shadow" onClick={() => set(i, null)}><Icon d="M5 10h10" /></button>
+            </div>
+            <div className="design-grid">
+              <Field label="Offset X" value={sh.x} onChange={(v) => set(i, { ...sh, x: v })} />
+              <Field label="Offset Y" value={sh.y} onChange={(v) => set(i, { ...sh, y: v })} />
+              <Field label="Blur" value={sh.blur} min={0} onChange={(v) => set(i, { ...sh, blur: v })} />
+              {!outlineOnly && <Field label="Spread" value={sh.spread} onChange={(v) => set(i, { ...sh, spread: v })} />}
+            </div>
+            <ColorField label="Shadow" value={sh.color} doc={doc} onChange={(c) => set(i, { ...sh, color: c })} />
           </div>
-          <ColorField label="Shadow" value={sh.color} doc={doc} onChange={(c) => onShadow({ ...sh, color: c })} />
-        </>
-      ) : <button type="button" className="btn" onClick={() => onShadow({ x: 0, y: 4, blur: 12, spread: 0, color: '#00000040' })}>Add drop shadow</button>}
-      {onBlur && <div className="design-grid"><Field label="Layer blur" value={item.blur ?? 0} min={0} onChange={(v) => onBlur(Math.min(500, v))} wide /></div>}
+        );
+      })}
+      {list.length < 8 && <button type="button" className="btn" onClick={() => onShadows([...list, { x: 0, y: list.length ? 1 : 4, blur: list.length ? 3 : 12, spread: 0, color: list.length ? '#0000001f' : '#00000040' }])}>{list.length ? 'Add another shadow' : 'Add drop shadow'}</button>}
+      {(onBlur || onBackdrop) && (
+        <div className="design-grid">
+          {onBlur && <Field label="Layer blur" value={item.blur ?? 0} min={0} onChange={(v) => onBlur(Math.min(500, v))} />}
+          {onBackdrop && <Field label="Background blur" value={item.backdrop ?? 0} min={0} onChange={(v) => onBackdrop(Math.min(200, v))} />}
+        </div>
+      )}
+      {onBlend && (
+        <label className="design-text"><span>Blend</span>
+          <select aria-label="Blend" value={item.blend ?? ''} onChange={(e) => onBlend((e.target.value || undefined) as Blend | undefined)}>
+            <option value="">Normal</option>
+            {BLENDS.map((b) => <option key={b} value={b}>{BLEND_NAME[b]}</option>)}
+          </select>
+        </label>
+      )}
     </Section>
   );
 }

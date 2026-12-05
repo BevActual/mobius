@@ -114,7 +114,7 @@ export interface Type { font: string; size: number; weight: number; lineHeight: 
 /** Fonts every Mobius has (Inter and JetBrains Mono come with it) or nearly every computer does; any other name works where it is installed. */
 export const FONTS = ['Inter', 'JetBrains Mono', 'System UI', 'Arial', 'Helvetica', 'Georgia', 'Times New Roman', 'Verdana', 'Trebuchet MS', 'Courier New'] as const;
 export const DEFAULT_FONT = 'Inter';
-export interface DesignNode { id: string; type: NodeType; name: string; x: number; y: number; w: number; h: number; fill: string; radius: number; opacity: number; text: string; size: number; weight: number; color: string; align: Align; stroke: string; strokeWidth: number; hidden?: boolean; locked?: boolean; of?: string; overrides?: Record<string, Override>; src?: string; flip?: boolean; dash?: boolean; ends?: LineEnds; group?: string; font?: string; lineHeight?: number; letter?: number; decoration?: Decoration; case?: TextCase; textStyle?: string; rotate?: number; shadow?: Shadow; blur?: number; gradient?: Gradient; points?: PathPoint[]; closed?: boolean; link?: string; pin?: Pin; stretch?: Stretch; fills?: Paint[]; fit?: Fit; transition?: Transition; overlay?: boolean; bind?: Bind; props?: Record<string, string | boolean>; runs?: TextRun[]; autoSize?: AutoSize; /** Stays where it is inside an auto layout, over the layers it places. */ absolute?: boolean; limits?: Limits }
+export interface DesignNode { id: string; type: NodeType; name: string; x: number; y: number; w: number; h: number; fill: string; radius: number; opacity: number; text: string; size: number; weight: number; color: string; align: Align; stroke: string; strokeWidth: number; hidden?: boolean; locked?: boolean; of?: string; overrides?: Record<string, Override>; src?: string; flip?: boolean; dash?: boolean; ends?: LineEnds; group?: string; font?: string; lineHeight?: number; letter?: number; decoration?: Decoration; case?: TextCase; textStyle?: string; rotate?: number; shadow?: Shadow; blur?: number; gradient?: Gradient; points?: PathPoint[]; closed?: boolean; link?: string; pin?: Pin; stretch?: Stretch; fills?: Paint[]; fit?: Fit; transition?: Transition; overlay?: boolean; bind?: Bind; props?: Record<string, string | boolean>; runs?: TextRun[]; autoSize?: AutoSize; /** Stays where it is inside an auto layout, over the layers it places. */ absolute?: boolean; limits?: Limits; shadows?: Shadow[]; blend?: Blend; /** Blurs what is behind the layer, by this many px (frosted glass). */ backdrop?: number }
 export type PinX = 'left' | 'right' | 'both' | 'center' | 'scale';
 export type PinY = 'top' | 'bottom' | 'both' | 'center' | 'scale';
 /** What a layer keeps when its frame is resized: see the top of this file. */
@@ -139,7 +139,12 @@ const STRETCH: readonly Stretch[] = ['w', 'h', 'both'];
  */
 export interface DesignGroup { id: string; name: string; op?: BoolOp; /** Its back-most shape clips the rest, and is not drawn. */ mask?: boolean; parent?: string; layout?: Layout; box?: string; stretch?: Stretch }
 /** A drop shadow: offset, blur and spread in px, and its colour (most often see-through). */
-export interface Shadow { x: number; y: number; blur: number; spread: number; color: string }
+export interface Shadow { x: number; y: number; blur: number; spread: number; color: string; /** Drawn inside the edge, as if the shape were pressed in. */ inner?: boolean }
+/** How a layer's colours mix with what is under it (CSS's mix-blend-mode). */
+export type Blend = 'multiply' | 'screen' | 'overlay' | 'darken' | 'lighten' | 'color-dodge' | 'color-burn' | 'soft-light' | 'hard-light' | 'difference' | 'exclusion' | 'hue' | 'saturation' | 'color' | 'luminosity';
+export const BLENDS: readonly Blend[] = ['multiply', 'screen', 'overlay', 'darken', 'lighten', 'color-dodge', 'color-burn', 'soft-light', 'hard-light', 'difference', 'exclusion', 'hue', 'saturation', 'color', 'luminosity'];
+/** Every shadow on a layer or frame, its first and the rest, in the order they are listed. */
+export const shadowsOf = (n: { shadow?: Shadow; shadows?: Shadow[] }): Shadow[] => [...(n.shadow ? [n.shadow] : []), ...(n.shadows ?? [])];
 /** A straight gradient across a fill, at `angle` degrees (CSS's: 90 runs left to right), between two colours. */
 export interface Gradient { angle: number; from: string; to: string }
 export type LayoutAlign = 'start' | 'center' | 'end';
@@ -153,7 +158,7 @@ export interface LibraryRef { design: string; id: string }
 export type LayoutGrid = { type: 'columns' | 'rows'; count: number; gutter: number; margin: number } | { type: 'grid'; size: number };
 /** A guide line across a frame, dragged from a ruler: vertical at `at` px from its left (x), or horizontal from its top (y). */
 export interface FrameGuide { axis: 'x' | 'y'; at: number }
-export interface DesignFrame { /** In Present, the height of the screen it scrolls in, when it is taller. */ screen?: number; grids?: LayoutGrid[]; guides?: FrameGuide[]; /** The mode its colour styles show in (the first when left out). */ mode?: string; from?: LibraryRef; id: string; name: string; x: number; y: number; w: number; h: number; fill: string; radius: number; stroke: string; strokeWidth: number; component?: boolean; groups?: DesignGroup[]; layout?: Layout; shadow?: Shadow; gradient?: Gradient; page?: string; variant?: Variant; children: DesignNode[] }
+export interface DesignFrame { shadows?: Shadow[]; /** In Present, the height of the screen it scrolls in, when it is taller. */ screen?: number; grids?: LayoutGrid[]; guides?: FrameGuide[]; /** The mode its colour styles show in (the first when left out). */ mode?: string; from?: LibraryRef; id: string; name: string; x: number; y: number; w: number; h: number; fill: string; radius: number; stroke: string; strokeWidth: number; component?: boolean; groups?: DesignGroup[]; layout?: Layout; shadow?: Shadow; gradient?: Gradient; page?: string; variant?: Variant; children: DesignNode[] }
 export interface DesignPage { id: string; name: string }
 export interface DesignDoc { version: 1; /** The modes its colour styles have, such as Light and Dark: the first is `color`. */ modes?: string[]; /** Shared with other designs: its components and styles show in their Assets. */ library?: boolean; styles: DesignStyle[]; textStyles?: TextStyle[]; pages?: DesignPage[]; frames: DesignFrame[] }
 
@@ -199,6 +204,8 @@ function readNode(v: unknown, i: number, taken: Set<string>): DesignNode {
     ...readEffects(o, type !== 'line' && type !== 'text' && type !== 'instance' && type !== 'image'),
     ...(typeof o.rotate === 'number' && Number.isFinite(o.rotate) && o.rotate % 360 !== 0 ? { rotate: num(((o.rotate % 360) + 540) % 360 - 180, 0, -180, 180) } : {}),
     ...(typeof o.blur === 'number' && o.blur > 0 ? { blur: num(o.blur, 0, 0, 500) } : {}),
+    ...(BLENDS.includes(o.blend as Blend) ? { blend: o.blend as Blend } : {}),
+    ...((type === 'rect' || type === 'ellipse' || type === 'path') && typeof o.backdrop === 'number' && o.backdrop > 0 ? { backdrop: num(o.backdrop, 0, 0, 200) } : {}),
   };
 }
 
@@ -227,10 +234,17 @@ function readPoints(v: unknown): PathPoint[] {
 }
 
 /** A shadow, and a gradient where the thing has a fill to put one in. */
-function readEffects(o: Record<string, unknown>, filled: boolean): { shadow?: Shadow; gradient?: Gradient } {
-  const out: { shadow?: Shadow; gradient?: Gradient } = {};
-  const sh = obj(o.shadow);
-  if (Object.keys(sh).length) out.shadow = { x: num(sh.x, 0), y: num(sh.y, 4), blur: num(sh.blur, 12, 0, 1000), spread: num(sh.spread, 0, -1000, 1000), color: color(sh.color, '#00000040') };
+function readShadow(v: unknown): Shadow | undefined {
+  const sh = obj(v);
+  if (!Object.keys(sh).length) return undefined;
+  return { x: num(sh.x, 0), y: num(sh.y, 4), blur: num(sh.blur, 12, 0, 1000), spread: num(sh.spread, 0, -1000, 1000), color: color(sh.color, '#00000040'), ...(sh.inner === true ? { inner: true } : {}) };
+}
+
+function readEffects(o: Record<string, unknown>, filled: boolean): { shadow?: Shadow; shadows?: Shadow[]; gradient?: Gradient } {
+  const out: { shadow?: Shadow; shadows?: Shadow[]; gradient?: Gradient } = {};
+  const all = [readShadow(o.shadow), ...(Array.isArray(o.shadows) ? o.shadows.slice(0, 8).map(readShadow) : [])].filter((x): x is Shadow => !!x);
+  if (all.length) out.shadow = all[0];
+  if (all.length > 1) out.shadows = all.slice(1);
   const g = obj(o.gradient);
   if (filled && Object.keys(g).length) out.gradient = { angle: num(g.angle, 180, -360, 360), from: color(g.from, '#ffffff'), to: color(g.to, '#000000') };
   return out;
@@ -465,11 +479,14 @@ export function writeDesign(doc: DesignDoc): string {
     if (n.fit && n.fit !== 'cover') out.fit = n.fit;
     if (n.rotate) out.rotate = n.rotate;
     if (n.shadow) out.shadow = n.shadow;
+    if (n.shadows?.length) out.shadows = n.shadows;
+    if (n.blend) out.blend = n.blend;
+    if (n.backdrop) out.backdrop = n.backdrop;
     if (n.blur) out.blur = n.blur;
     if (n.gradient) out.gradient = n.gradient;
     return out;
   };
-  const frames = doc.frames.map((f) => ({ id: f.id, ...(f.page ? { page: f.page } : {}), ...(f.mode ? { mode: f.mode } : {}), ...(f.screen ? { screen: f.screen } : {}), ...(f.grids?.length ? { grids: f.grids } : {}), ...(f.guides?.length ? { guides: f.guides } : {}), name: f.name, x: f.x, y: f.y, w: f.w, h: f.h, fill: f.fill, radius: f.radius, ...(f.strokeWidth > 0 && f.stroke !== 'transparent' ? { stroke: f.stroke, strokeWidth: f.strokeWidth } : {}), ...(f.component ? { component: true } : {}), ...(f.variant ? { variant: f.variant } : {}), ...(f.from ? { from: f.from } : {}), ...(f.groups?.length ? { groups: f.groups } : {}), ...(f.layout ? { layout: f.layout } : {}), ...(f.shadow ? { shadow: f.shadow } : {}), ...(f.gradient ? { gradient: f.gradient } : {}), children: f.children.map(node) }));
+  const frames = doc.frames.map((f) => ({ id: f.id, ...(f.page ? { page: f.page } : {}), ...(f.mode ? { mode: f.mode } : {}), ...(f.screen ? { screen: f.screen } : {}), ...(f.grids?.length ? { grids: f.grids } : {}), ...(f.guides?.length ? { guides: f.guides } : {}), name: f.name, x: f.x, y: f.y, w: f.w, h: f.h, fill: f.fill, radius: f.radius, ...(f.strokeWidth > 0 && f.stroke !== 'transparent' ? { stroke: f.stroke, strokeWidth: f.strokeWidth } : {}), ...(f.component ? { component: true } : {}), ...(f.variant ? { variant: f.variant } : {}), ...(f.from ? { from: f.from } : {}), ...(f.groups?.length ? { groups: f.groups } : {}), ...(f.layout ? { layout: f.layout } : {}), ...(f.shadow ? { shadow: f.shadow } : {}), ...(f.shadows?.length ? { shadows: f.shadows } : {}), ...(f.gradient ? { gradient: f.gradient } : {}), children: f.children.map(node) }));
   // One layer per line: readable, and a change shows as the lines of the layers it touched.
   const lines = ['{', '  "version": 1,', ...(doc.library ? ['  "library": true,'] : []), ...(doc.modes && doc.modes.length > 1 ? [`  "modes": ${JSON.stringify(doc.modes)},`] : []), `  "styles": [${doc.styles.length ? `\n${doc.styles.map((s) => `    ${JSON.stringify(s)}`).join(',\n')}\n  ` : ''}],`, ...(doc.textStyles?.length ? [`  "textStyles": [\n${doc.textStyles.map((t) => `    ${JSON.stringify(t)}`).join(',\n')}\n  ],`] : []), ...(doc.pages?.length ? [`  "pages": ${JSON.stringify(doc.pages)},`] : []), '  "frames": ['];
   frames.forEach((f, i) => {

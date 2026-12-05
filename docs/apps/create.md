@@ -82,6 +82,9 @@ Frames on a canvas, as in Sketch and Figma.
 - **Rotation** (in Position) turns a layer about its middle. **Fill** can be **Solid** or a **Gradient** (from, to and
   angle) on frames and shapes. **Effects** adds a **drop shadow** (offset, blur, spread, colour) to a frame or layer, and
   **Layer blur** softens a layer. PNG export draws all of them.
+- **More effects**: **Add another shadow** stacks shadows, and each can be a **Drop shadow** or an **Inner shadow**
+  (inside the edge). **Blend** mixes a layer with what is under it (Multiply, Screen, Overlay and the rest), and
+  **Background blur** on a shape blurs what is behind it, for frosted glass.
 - The **Pen** (P) draws a path: click to add corners, drag to pull out a curve, click the first point to close it
   (filled) or press Enter to leave it open (a stroke). Double-click a path, or press Enter on it, to move its points
   and handles; **Closed** in its inspector opens or closes it.

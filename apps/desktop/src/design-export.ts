@@ -1,6 +1,6 @@
 import { linePieces, pieces, placeLines, type Piece } from './design-text';
 import { isNotesFailure } from '@mobius/shared';
-import { containBox, isMask, masksOf, inMode, componentOf, coverCrop, DEFAULT_FONT, fontStack, gradientLine, type Gradient, lineEnds, resolveColor, typeOf, withOverride, type DesignDoc, type DesignFrame, type DesignGroup, type DesignNode } from './design-format';
+import { shadowsOf, containBox, isMask, masksOf, inMode, componentOf, coverCrop, DEFAULT_FONT, fontStack, gradientLine, type Gradient, lineEnds, resolveColor, typeOf, withOverride, type DesignDoc, type DesignFrame, type DesignGroup, type DesignNode } from './design-format';
 import { boundsOf, outlined, placedSegs, segsD, shapeSegs, type BoolOp } from './design-path';
 
 /** The design's pictures, loaded, by the `src` each image layer keeps. */
@@ -71,13 +71,68 @@ function effects(ctx: CanvasRenderingContext2D, n: DesignNode, doc: DesignDoc) {
     ctx.rotate((n.rotate * Math.PI) / 180);
     ctx.translate(-cx, -cy);
   }
-  if (n.shadow) {
-    ctx.shadowColor = resolveColor(n.shadow.color, doc.styles);
-    ctx.shadowBlur = n.shadow.blur;
-    ctx.shadowOffsetX = n.shadow.x;
-    ctx.shadowOffsetY = n.shadow.y;
+  // Boxes draw their shadows themselves (as many as they have, inside or out); the rest cast their first one.
+  const sh = BOXED.has(n.type) ? undefined : shadowsOf(n).find((x) => !x.inner);
+  if (sh) {
+    ctx.shadowColor = resolveColor(sh.color, doc.styles);
+    ctx.shadowBlur = sh.blur;
+    ctx.shadowOffsetX = sh.x;
+    ctx.shadowOffsetY = sh.y;
   }
+  if (n.blend) ctx.globalCompositeOperation = n.blend;
   if (n.blur) ctx.filter = `blur(${n.blur}px)`;
+}
+
+/** Layers whose shadows are drawn as boxes: spread, inside or out, any number. */
+const BOXED = new Set<DesignNode['type']>(['rect', 'ellipse', 'image']);
+
+/**
+ * What a box draws under itself: what is behind it blurred inside its shape (background blur), and its drop shadows,
+ * each its shape grown by the spread, moved and blurred.
+ */
+function underBox(ctx: CanvasRenderingContext2D, n: DesignNode, doc: DesignDoc) {
+  if (n.backdrop) {
+    ctx.save();
+    shape(ctx, n);
+    ctx.clip();
+    const scale = Math.hypot(ctx.getTransform().a, ctx.getTransform().b) || 1;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.filter = `blur(${n.backdrop * scale}px)`;
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.drawImage(ctx.canvas, 0, 0);
+    ctx.restore();
+  }
+  for (const sh of shadowsOf(n).filter((x) => !x.inner)) {
+    ctx.save();
+    ctx.shadowColor = 'transparent';
+    ctx.filter = sh.blur ? `blur(${sh.blur / 2}px)` : 'none';
+    ctx.translate(sh.x, sh.y);
+    ctx.fillStyle = resolveColor(sh.color, doc.styles);
+    shape(ctx, n, -sh.spread);
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
+/** A box's inner shadows: inside its shape, cast by an edge moved and pulled in by the spread. */
+function innerShadows(ctx: CanvasRenderingContext2D, n: DesignNode, doc: DesignDoc) {
+  for (const sh of shadowsOf(n).filter((x) => x.inner)) {
+    ctx.save();
+    shape(ctx, n);
+    ctx.clip();
+    ctx.shadowColor = 'transparent';
+    ctx.filter = sh.blur ? `blur(${sh.blur / 2}px)` : 'none';
+    ctx.fillStyle = resolveColor(sh.color, doc.styles);
+    const pad = sh.blur + Math.abs(sh.x) + Math.abs(sh.y) + Math.abs(sh.spread) + 10;
+    ctx.beginPath();
+    ctx.rect(n.x - pad, n.y - pad, n.w + pad * 2, n.h + pad * 2);
+    const hole = { ...n, x: n.x + sh.x, y: n.y + sh.y };
+    const inset = sh.spread, x = hole.x + inset, y = hole.y + inset, w = Math.max(0, n.w - inset * 2), h = Math.max(0, n.h - inset * 2);
+    if (n.type === 'ellipse') { ctx.moveTo(x + w, y + h / 2); ctx.ellipse(x + w / 2, y + h / 2, w / 2, h / 2, 0, 0, Math.PI * 2); }
+    else ctx.roundRect(x, y, w, h, Math.max(0, Math.min(n.radius - inset, w / 2, h / 2)));
+    ctx.fill('evenodd');
+    ctx.restore();
+  }
 }
 
 /**
@@ -191,6 +246,7 @@ function drawLayers(ctx: CanvasRenderingContext2D, doc: DesignDoc, layers: reado
       ctx.restore();
       continue;
     }
+    if (BOXED.has(n.type)) underBox(ctx, n, doc);
     if (n.gradient && n.type !== 'text') { ctx.fillStyle = gradientFill(ctx, n.gradient, n, doc); shape(ctx, n); ctx.fill(); }
     else if (n.fill !== 'transparent') { ctx.fillStyle = resolveColor(n.fill, doc.styles); shape(ctx, n); ctx.fill(); }
     // The shadow is cast once, by the fill (or, with none, by what is drawn next).
@@ -257,6 +313,7 @@ function drawLayers(ctx: CanvasRenderingContext2D, doc: DesignDoc, layers: reado
         }
       });
     } else border(ctx, n, doc);
+    if (BOXED.has(n.type)) innerShadows(ctx, n, doc);
     ctx.restore();
   }
 }

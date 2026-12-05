@@ -1,5 +1,5 @@
 import { linePieces, pieces, placeLines } from './design-text';
-import { inMode, isMask, masksOf, componentOf, DEFAULT_FONT, fontStack, gradientLine, lineEnds, resolveColor, typeOf, withOverride, type DesignDoc, type DesignFrame, type DesignGroup, type DesignNode, type Gradient } from './design-format';
+import { shadowsOf, inMode, isMask, masksOf, componentOf, DEFAULT_FONT, fontStack, gradientLine, lineEnds, resolveColor, typeOf, withOverride, type DesignDoc, type DesignFrame, type DesignGroup, type DesignNode, type Gradient } from './design-format';
 import { boundsOf, outlined, placedSegs, segsD, shapeSegs, type BoolOp } from './design-path';
 import { wrapText } from './design-export';
 
@@ -31,15 +31,28 @@ export function frameSvg(doc: DesignDoc, frame: DesignFrame, pictures: Readonly<
     return `fill="url(#${id})"`;
   };
   /** A layer's drop shadow and blur as a filter, and its turn, around what it draws. */
-  const effects = (n: { x: number; y: number; w: number; h: number; rotate?: number; shadow?: DesignNode['shadow']; blur?: number; opacity?: number }, body: string): string => {
+  const effects = (n: { x: number; y: number; w: number; h: number; rotate?: number; shadow?: DesignNode['shadow']; shadows?: DesignNode['shadows']; blur?: number; opacity?: number; blend?: DesignNode['blend'] }, body: string): string => {
     const attrs: string[] = [];
     if (n.rotate) attrs.push(`transform="rotate(${n.rotate} ${r2(n.x + n.w / 2)} ${r2(n.y + n.h / 2)})"`);
     if (n.opacity !== undefined && n.opacity !== 1) attrs.push(`opacity="${n.opacity}"`);
-    if (n.shadow || n.blur) {
+    if (n.blend) attrs.push(`style="mix-blend-mode:${n.blend}"`);
+    const all = shadowsOf(n);
+    if (all.length || n.blur) {
       const id = uid('fx');
-      const sh = n.shadow ? `<feDropShadow dx="${n.shadow.x}" dy="${n.shadow.y}" stdDeviation="${r2(n.shadow.blur / 2)}" ${paint(n.shadow.color, 'flood')}/>` : '';
-      const bl = n.blur ? `<feGaussianBlur stdDeviation="${n.blur}"/>` : '';
-      defs.push(`<filter id="${id}" x="-50%" y="-50%" width="200%" height="200%">${bl}${sh}</filter>`);
+      const parts: string[] = [];
+      const under: string[] = [], over: string[] = [];
+      all.forEach((sh, k) => {
+        const spread = sh.spread ? `<feMorphology in="${sh.inner ? 'inv' : 'SourceAlpha'}" operator="${sh.spread > 0 ? 'dilate' : 'erode'}" radius="${Math.abs(sh.spread)}" result="m${k}"/>` : '';
+        const from = sh.spread ? `m${k}` : sh.inner ? 'inv' : 'SourceAlpha';
+        const shade = `${spread}<feOffset in="${from}" dx="${sh.x}" dy="${sh.y}" result="o${k}"/><feGaussianBlur in="o${k}" stdDeviation="${r2(sh.blur / 2)}" result="b${k}"/><feFlood ${paint(sh.color, 'flood')}/><feComposite in2="b${k}" operator="in" result="s${k}"/>`;
+        if (sh.inner) { parts.push(`${shade}<feComposite in="s${k}" in2="SourceAlpha" operator="in" result="i${k}"/>`); over.push(`i${k}`); }
+        else { parts.push(shade); under.push(`s${k}`); }
+      });
+      // Inner shadows start from the outside of the shape: its alpha turned inside out.
+      const inv = over.length ? '<feComponentTransfer in="SourceAlpha" result="inv"><feFuncA type="table" tableValues="1 0"/></feComponentTransfer>' : '';
+      const src = n.blur ? `<feGaussianBlur in="SourceGraphic" stdDeviation="${n.blur}" result="src"/>` : '';
+      const merge = all.length ? `<feMerge>${[...under, n.blur ? 'src' : 'SourceGraphic', ...over].map((x) => `<feMergeNode in="${x}"/>`).join('')}</feMerge>` : '';
+      defs.push(`<filter id="${id}" x="-50%" y="-50%" width="200%" height="200%">${inv}${src}${parts.join('')}${merge}</filter>`);
       attrs.push(`filter="url(#${id})"`);
     }
     return attrs.length ? `<g ${attrs.join(' ')}>${body}</g>` : body;
