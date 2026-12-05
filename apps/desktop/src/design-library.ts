@@ -60,7 +60,7 @@ function fill(target: DesignFrame, src: DesignFrame, localOf: (libId: string) =>
     n.id = id(c.id);
     if (n.group) n.group = id(n.group);
     if (n.type === 'instance' && n.of) n.of = localOf(n.of) ?? n.of;
-    if (n.link) delete n.link;
+    if (n.link) { delete n.link; delete n.transition; delete n.overlay; }
     return n;
   });
   if (src.groups?.length) target.groups = src.groups.map((g) => ({ ...structuredClone(g), id: id(g.id), ...(g.parent ? { parent: id(g.parent) } : {}), ...(g.box ? { box: id(g.box) } : {}) }));

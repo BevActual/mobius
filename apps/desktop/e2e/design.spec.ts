@@ -744,6 +744,42 @@ test('a frame gets a column grid, a guide dragged from the ruler, and Alt shows 
   await expect(canvas().locator('.design-measure-label')).toHaveCount(0);
 });
 
+test('Present: a link opens its frame over this one and Esc closes it; a tall frame scrolls in its screen; a link slides in', async () => {
+  fs.writeFileSync(file(), JSON.stringify({ ...HOME, frames: [
+    { ...HOME.frames[0], h: 1600, children: [...HOME.frames[0]!.children, { id: 'n9', type: 'rect', name: 'Next', x: 24, y: 1500, w: 100, h: 40, link: 'f3', transition: 'slide' }] },
+    { id: 'f2', name: 'Menu', x: 473, y: 0, w: 300, h: 200, fill: '#ffffff', children: [] },
+    { id: 'f3', name: 'Detail', x: 853, y: 0, w: 393, h: 852, fill: '#ffffff', children: [] },
+  ] }));
+  await start();
+  const tree = shell().getByRole('tree', { name: 'Frames and layers' });
+  // The card opens Menu over Home.
+  await tree.getByRole('button', { name: 'Card', exact: true }).click();
+  await inspector().getByRole('combobox', { name: 'On click' }).selectOption({ label: 'Go to Menu' });
+  await inspector().getByRole('checkbox', { name: 'Open over this frame' }).click();
+  await expect.poll(() => saved().frames[0]!.children[1]).toMatchObject({ link: 'f2', overlay: true });
+  // Home is a long page: it scrolls in a phone's screen.
+  await tree.getByRole('button', { name: 'Home', exact: true }).click();
+  await inspector().getByRole('checkbox', { name: 'Scrolls in a shorter screen' }).click();
+  await expect.poll(() => (saved().frames[0] as { screen?: number }).screen).toBe(852);
+  await shell().getByRole('button', { name: 'Present', exact: true }).click();
+  const show = shell().getByRole('dialog', { name: 'Present' });
+  const home = show.getByLabel('Frame Home');
+  await expect.poll(() => home.evaluate((el) => el.scrollHeight > el.clientHeight * 1.5)).toBe(true);
+  await show.getByRole('button', { name: 'Card: open Menu' }).click();
+  await expect(show.getByLabel('Frame Menu')).toBeVisible();
+  await expect(home).toBeVisible();
+  // Esc closes the overlay first, then Present.
+  await shell().keyboard.press('Escape');
+  await expect(show.getByLabel('Frame Menu')).toHaveCount(0);
+  await expect(home).toBeVisible();
+  // The button at the bottom of the page slides Detail in.
+  await show.getByRole('button', { name: 'Next: go to Detail' }).scrollIntoViewIfNeeded();
+  await show.getByRole('button', { name: 'Next: go to Detail' }).click();
+  await expect(show.getByLabel('Frame Detail')).toHaveAttribute('data-enter', 'slide');
+  await shell().keyboard.press('Escape');
+  await expect(show).toHaveCount(0);
+});
+
 test('with no designs at all, the empty page starts one itself: New design is right there', async () => {
   fs.rmSync(path.join(userData, 'workspace', 'designs'), { recursive: true, force: true });
   model = await startModel([]);
