@@ -689,3 +689,46 @@ test('#tags in a task’s words: drawn as tags, gathered under Tags, and choosin
   await page().locator('.tasks-searching').getByRole('button', { name: 'Clear' }).click();
   await expect(page().locator('.tasks-searching')).toHaveCount(0);
 });
+
+test('headings make sections in a list: add one, add a task under it, drag a task onto it, rename and remove it', async () => {
+  fs.mkdirSync(path.dirname(file('Trip')), { recursive: true });
+  fs.writeFileSync(file('Trip'), '# Trip\n\n- [ ] Book flights\n- [ ] Passport\n\n## Day one\n- [ ] Museum\n');
+  await start();
+  await lists().getByRole('button', { name: /^Trip/ }).click();
+  const section = (name: string) => page().getByRole('region', { name, exact: true });
+  await expect(section('Day one').getByRole('checkbox', { name: 'Museum' })).toBeVisible();
+  await expect(page().getByRole('list', { name: 'To do', exact: true }).getByRole('checkbox')).toHaveCount(2);
+
+  // A new heading from the bar, named in place, goes at the end of the file.
+  await shell().getByRole('button', { name: 'New heading', exact: true }).click();
+  await page().getByRole('textbox', { name: 'Heading name' }).fill('Packing');
+  await page().getByRole('textbox', { name: 'Heading name' }).press('Enter');
+  await expect.poll(() => fs.readFileSync(file('Trip'), 'utf8')).toBe('# Trip\n\n- [ ] Book flights\n- [ ] Passport\n\n## Day one\n- [ ] Museum\n\n## Packing\n');
+
+  // Its + makes the box above add under it.
+  await section('Packing').getByRole('heading').hover();
+  await section('Packing').getByRole('button', { name: 'Add a task under Packing' }).click();
+  const field = page().getByRole('textbox', { name: 'New task', exact: true });
+  await expect(field).toBeFocused();
+  await field.fill('Charger');
+  await field.press('Enter');
+  await expect.poll(() => fs.readFileSync(file('Trip'), 'utf8')).toBe('# Trip\n\n- [ ] Book flights\n- [ ] Passport\n\n## Day one\n- [ ] Museum\n\n## Packing\n- [ ] Charger\n');
+  await expect(section('Packing').getByRole('checkbox', { name: 'Charger' })).toBeVisible();
+
+  // A task dragged onto a heading goes to the end of its section.
+  await page().getByRole('button', { name: 'Passport', exact: true }).dragTo(section('Packing').getByRole('heading'));
+  await expect.poll(() => fs.readFileSync(file('Trip'), 'utf8')).toBe('# Trip\n\n- [ ] Book flights\n\n## Day one\n- [ ] Museum\n\n## Packing\n- [ ] Charger\n- [ ] Passport\n');
+  await expect(section('Packing').getByRole('checkbox')).toHaveCount(2);
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'tasks-headings.png') }); }
+
+  // Renamed from its menu; removed, its tasks stay in the section above.
+  await section('Day one').getByRole('heading').click({ button: 'right' });
+  await shell().getByRole('menuitem', { name: 'Rename heading' }).click();
+  await page().getByRole('textbox', { name: 'New name for Day one' }).fill('Day 1');
+  await page().getByRole('textbox', { name: 'New name for Day one' }).press('Enter');
+  await expect.poll(() => fs.readFileSync(file('Trip'), 'utf8')).toContain('\n## Day 1\n');
+  await section('Day 1').getByRole('heading').click({ button: 'right' });
+  await shell().getByRole('menuitem', { name: 'Remove heading' }).click();
+  await expect.poll(() => fs.readFileSync(file('Trip'), 'utf8')).toBe('# Trip\n\n- [ ] Book flights\n\n- [ ] Museum\n\n## Packing\n- [ ] Charger\n- [ ] Passport\n');
+  await expect(page().getByRole('list', { name: 'To do', exact: true }).getByRole('checkbox')).toHaveCount(2);
+});

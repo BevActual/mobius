@@ -4655,7 +4655,15 @@ impl Bridge {
                     // A time on the due date and a repeat ride with the options too.
                     let opt = |k: &str| opts.and_then(|o| o.get(k)).and_then(Value::as_str).filter(|v| !v.is_empty());
                     let when = mobius_workspace::tasks::When { due: text(2).filter(|d| !d.is_empty()), time: opt("time"), repeat: opt("repeat"), start: opt("when") };
-                    tasks.add_task(list, words, when, flagged, under)
+                    // Or the heading whose section it goes at the end of ({ line, expect }).
+                    let heading = opts.and_then(|o| o.get("heading")).and_then(|h| {
+                        let at = h.get("line").and_then(Value::as_u64).and_then(|n| usize::try_from(n).ok())?;
+                        Some((at, h.get("expect").and_then(Value::as_str)?))
+                    });
+                    match heading {
+                        Some(h) if under.is_none() => tasks.add_in_section(list, words, when, flagged, h),
+                        _ => tasks.add_task(list, words, when, flagged, under),
+                    }
                 }
                 _ => Err("a list and some words are needed".to_owned()),
             },
@@ -4705,6 +4713,26 @@ impl Bridge {
                 (Some(list), Some(at), Some(expect), Some(to)) => {
                     let before = args.get(4).and_then(|b| Some((b.get("line").and_then(Value::as_u64).and_then(|n| usize::try_from(n).ok())?, b.get("expect").and_then(Value::as_str)?)));
                     tasks.move_task(list, at, expect, to, before)
+                }
+                _ => Err("that cannot be moved".to_owned()),
+            },
+            // Headings in a list (`## Packing`): each one's tasks are its section.
+            "addHeading" => match (text(0), text(1)) {
+                (Some(list), Some(words)) => tasks.add_heading(list, words),
+                _ => Err("a list and some words are needed".to_owned()),
+            },
+            "renameHeading" => match (text(0), line(1), text(2), text(3)) {
+                (Some(list), Some(at), Some(expect), Some(to)) => tasks.rename_heading(list, at, expect, to),
+                _ => Err("that heading cannot be renamed".to_owned()),
+            },
+            "removeHeading" => match (text(0), line(1), text(2)) {
+                (Some(list), Some(at), Some(expect)) => tasks.remove_heading(list, at, expect),
+                _ => Err("that heading cannot be removed".to_owned()),
+            },
+            "moveInto" => match (text(0), line(1), text(2)) {
+                (Some(list), Some(at), Some(expect)) => {
+                    let heading = args.get(3).and_then(|b| Some((b.get("line").and_then(Value::as_u64).and_then(|n| usize::try_from(n).ok())?, b.get("expect").and_then(Value::as_str)?)));
+                    tasks.move_into(list, at, expect, heading)
                 }
                 _ => Err("that cannot be moved".to_owned()),
             },
