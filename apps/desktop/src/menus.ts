@@ -34,7 +34,7 @@ export interface MenuContext {
     glow: boolean;
     zoom: number;
     browser: { hasPage: boolean; canBack: boolean; canForward: boolean; bookmarked: boolean; pinned: boolean };
-    notes: { hasPage: boolean; pinned: boolean; changed: boolean; checkedLast: boolean; sort: NoteSort; isTemplate: boolean; templates: readonly { name: string }[] };
+    notes: { hasPage: boolean; locked: 'locked' | 'open' | null; anyOpenLocked: boolean; pinned: boolean; changed: boolean; checkedLast: boolean; sort: NoteSort; isTemplate: boolean; templates: readonly { name: string }[] };
     docs: { hasPage: boolean; isTemplate: boolean; templates: readonly { path: string; title: string }[] };
     tasks: { inList: boolean; done: number };
     calendar: { mode: 'day' | 'week' | 'month' | 'year' };
@@ -63,7 +63,7 @@ export interface MenuContext {
     allApps: () => void;
     launcher: () => void;
     browser: { back: () => void; forward: () => void; reload: () => void; address: () => void; bookmark: () => void; pin: () => void; reopen: () => void; nextSpace: () => void; previousSpace: () => void; selection: () => void; saveToReader: () => void };
-    notes: { open: () => void; newNotebook: () => void; today: () => void; pin: () => void; duplicate: () => void; changes: () => void; history: () => void; clip: () => void; markdown: () => void; checkedLast: () => void; sortBy: (by: NoteSort) => void; fromTemplate: (name: string) => void; saveAsTemplate: () => void; editTemplates: () => void };
+    notes: { open: () => void; newNotebook: () => void; today: () => void; pin: () => void; duplicate: () => void; changes: () => void; history: () => void; attachments: () => void; lock: () => void; removeLock: () => void; lockNow: () => void; clip: () => void; markdown: () => void; checkedLast: () => void; sortBy: (by: NoteSort) => void; fromTemplate: (name: string) => void; saveAsTemplate: () => void; editTemplates: () => void };
     tasks: { newList: () => void; clearDone: () => void; today: () => void; scheduled: () => void };
     docs: { newDocument: () => void; newFolder: () => void; fromTemplate: (path: string, title: string) => void; saveAsTemplate: () => void };
     video: { newProject: () => void; showFolder: () => void };
@@ -239,6 +239,10 @@ function appMenu(c: MenuContext): Menu | null {
         item('duplicate-note', 'Duplicate', d.notes.duplicate, { disabled: !s.notes.hasPage }),
         separator,
         item('history', 'Version history…', d.notes.history, { disabled: !s.notes.hasPage }),
+        item('note-attachments', 'View attachments…', d.notes.attachments),
+        // A note locked with a password (note-lock.ts), as Apple Notes locks one.
+        s.notes.locked ? item('remove-lock', 'Remove lock', d.notes.removeLock, { disabled: s.notes.locked !== 'open' }) : item('lock-note', 'Lock note…', d.notes.lock, { disabled: !s.notes.hasPage }),
+        item('lock-now', 'Lock now', d.notes.lockNow, { disabled: !s.notes.anyOpenLocked }),
         item('clip-page', 'Clip a web page…', d.notes.clip, { disabled: !s.notes.hasPage }),
         item('show-markdown', 'Show Markdown', d.notes.markdown, { disabled: !s.notes.hasPage }),
         separator,
