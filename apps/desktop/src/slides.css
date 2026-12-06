@@ -176,3 +176,25 @@
 
 /* Play tab: how long the deck runs, beside its buttons. */
 .slides-play-facts { align-self: center; padding: 0 var(--sp-2); color: var(--muted); font-size: var(--fs-sm); white-space: nowrap; }
+
+/* Free boxes: text boxes and shapes over the layout, placed in percent of the slide (slides-format.ts). */
+.slide-face { position: relative; }
+.slide-face .slide-boxes { position: absolute; inset: 0; pointer-events: none; }
+.slide-face .slide-box { position: absolute; box-sizing: border-box; display: flex; align-items: center; justify-content: center; padding: 0.3em 0.5em; line-height: 1.25; text-align: center; overflow-wrap: break-word; }
+.slide-face .slide-box[data-kind="text"] { justify-content: flex-start; align-items: flex-start; text-align: left; padding: 0.1em 0.2em; }
+.slide-face .slide-box[data-kind="rect"] { border-radius: 0.3em; background: color-mix(in srgb, currentColor 16%, transparent); }
+.slide-face .slide-box[data-kind="ellipse"] { border-radius: 50%; background: color-mix(in srgb, currentColor 16%, transparent); }
+.slide-face .slide-box[data-kind="line"] { padding: 0; border-top: 0.15em solid currentColor; transform-origin: 0 0; }
+.slide-face .slide-box-text { white-space: pre-wrap; min-width: 0; }
+/* In the editor: a box can be picked, moved and sized; the picked one has a ring and a corner handle. */
+.slides-canvas .slide-boxes[data-editing] .slide-box { pointer-events: auto; cursor: move; outline: none; touch-action: none; }
+.slides-canvas .slide-boxes[data-editing] .slide-box[data-kind="line"] { padding: 0.4em 0 0; margin-top: -0.4em; background-clip: content-box; }
+.slides-canvas .slide-boxes[data-editing] .slide-box:hover:not([data-picked]) { box-shadow: 0 0 0 1px color-mix(in srgb, var(--sel, #0a84ff) 70%, transparent); }
+.slides-canvas .slide-boxes[data-editing] .slide-box[data-picked] { box-shadow: 0 0 0 2px var(--sel, #0a84ff); }
+.slides-canvas .slide-boxes[data-editing] .slide-box:focus-visible { box-shadow: 0 0 0 2px var(--sel, #0a84ff), 0 0 0 4px color-mix(in srgb, var(--sel, #0a84ff) 30%, transparent); }
+.slides-canvas .slide-box-handle { position: absolute; right: -5px; bottom: -5px; width: 10px; height: 10px; border-radius: 2px; background: #fff; box-shadow: 0 0 0 1.5px var(--sel, #0a84ff); cursor: nwse-resize; }
+.slides-canvas .slide-box[data-kind="line"] .slide-box-handle { bottom: auto; top: -5px; right: -5px; }
+.slides-canvas textarea.slide-box-text { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: inherit; font: inherit; line-height: inherit; text-align: inherit; cursor: text; }
+.strip-btn.slides-swatch, .strip-btn.slides-swatch:hover, .strip-btn.slides-swatch[aria-pressed="true"] { background: var(--swatch); }
+.slides-swatch { width: calc(var(--control-h) - 8px); height: calc(var(--control-h) - 8px); border-radius: 50%; background: var(--swatch); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 20%, transparent); }
+.slides-swatch[aria-pressed="true"] { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 20%, transparent), 0 0 0 2px var(--bg), 0 0 0 4px var(--ink); }

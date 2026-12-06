@@ -189,3 +189,46 @@ test('the top bar’s tabs: layouts in Insert, style and transition in Design, P
   await expect(shell().getByRole('dialog', { name: /^Playing slide 1 of 3/ })).toBeVisible();
   await shell().keyboard.press('Escape');
 });
+
+test('a text box and a shape are put on a slide, typed in, moved, coloured and kept in the file', async () => {
+  await start();
+  const tabs = shell().getByRole('tablist', { name: 'Toolbar' });
+  const tab = (name: string) => tabs.getByRole('tab', { name, exact: true });
+  const canvas = page().locator('.slides-canvas');
+  // Insert, Text box: the box is placed and its words are typed at once.
+  await tab('Insert').click();
+  await shell().getByRole('group', { name: 'Boxes' }).getByRole('button', { name: 'Text box' }).click();
+  await expect(tab('Text box')).toHaveAttribute('aria-selected', 'true');
+  await canvas.getByRole('textbox', { name: 'Text box words' }).fill('Doors at 9');
+  await shell().keyboard.press('Escape');
+  await expect.poll(() => fs.readFileSync(file(), 'utf8')).toContain('<!-- box: {"kind":"text","x":30,"y":42,"w":40,"h":14,"text":"Doors at 9"} -->');
+  // A rectangle, dragged right and down, then coloured from its Shape tab.
+  await tab('Insert').click();
+  await shell().getByRole('group', { name: 'Boxes' }).getByRole('button', { name: 'Rectangle' }).click();
+  const rect = canvas.getByRole('button', { name: 'Rectangle', exact: true });
+  await expect(rect).toHaveAttribute('aria-pressed', 'true');
+  const face = (await canvas.locator('.slide-face').boundingBox())!;
+  const box = (await rect.boundingBox())!;
+  await shell().mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await shell().mouse.down();
+  await shell().mouse.move(box.x + box.width / 2 + face.width * 0.1, box.y + box.height / 2 + face.height * 0.1, { steps: 6 });
+  await shell().mouse.up();
+  await expect.poll(() => fs.readFileSync(file(), 'utf8')).toMatch(/"kind":"rect","x":4[78](\.\d)?,"y":(39\.\d|40(\.\d)?)/);
+  await expect(tab('Shape')).toHaveAttribute('aria-selected', 'true');
+  await shell().getByRole('group', { name: 'Fill' }).getByRole('button', { name: 'Yellow' }).click();
+  await expect.poll(() => fs.readFileSync(file(), 'utf8')).toContain('"fill":"#ffcc00"');
+  if (process.env.MOBIUS_SCREENS) {
+    await shell().waitForTimeout(400);
+    await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'slides-boxes.png') });
+  }
+  // Send backward puts it behind the text box; the navigator's picture of the slide shows both.
+  await shell().getByRole('group', { name: 'Arrange' }).getByRole('button', { name: 'Send backward' }).click();
+  await expect.poll(() => fs.readFileSync(file(), 'utf8')).toMatch(/"kind":"rect"[^\n]*\n<!-- box: \{"kind":"text"/);
+  await expect(nav().locator('.slides-thumb[aria-current="true"] .slide-box')).toHaveCount(2);
+  // Delete takes the picked box away; Undo puts it back.
+  await rect.focus();
+  await shell().keyboard.press('Delete');
+  await expect.poll(() => fs.readFileSync(file(), 'utf8')).not.toContain('"kind":"rect"');
+  await shell().keyboard.press('Control+z');
+  await expect.poll(() => fs.readFileSync(file(), 'utf8')).toContain('"kind":"rect"');
+});

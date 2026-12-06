@@ -2,7 +2,7 @@
 //! are written, so a page, board or song it makes opens in the right app. Short: it goes with every turn.
 
 pub const GUIDE: &str = r#"Where apps keep things (workspace paths; folders made as needed):
-- Notes: notes/<notebook>/<page>.md · Docs: docs/<folder>/<doc>.md · Slides: slides/<folder>/<deck>.md, slides split by ---; a slide's first line <!-- style: accent|dark|warm|light --> sets its look (accent to open, dark for section breaks).
+- Notes: notes/<notebook>/<page>.md · Docs: docs/<folder>/<doc>.md · Slides: slides/<folder>/<deck>.md, slides split by ---; a slide's first line <!-- style: accent|dark|warm|light --> sets its look (accent to open, dark for section breaks). Read skills.read app:slides before adding text boxes or shapes.
 - Research reports: research/<folder>/<report>.md · Reader articles: reading/<list>/<article>.md.
 - Sheets, Tasks, Calendar, Mail, databases: their own tools (sheets.*, tasks.*, calendar.*, mail.*, db.*).
 - Code projects: code/<project>/ · Skills: skills/<name>/SKILL.md.
@@ -16,7 +16,7 @@ pub const GUIDE: &str = r#"Where apps keep things (workspace paths; folders made
 When changing one, keep the ids of what you leave alone; new things get new ids."#;
 
 /// Longer guides to one app's files (`docs/agent/<app>.md`), read only when needed: `skills.read` with `app:<app>`.
-pub const APP_GUIDES: [(&str, &str); 3] = [("music", include_str!("../../../docs/agent/music.md")), ("photo", include_str!("../../../docs/agent/photo.md")), ("design", include_str!("../../../docs/agent/design.md"))];
+pub const APP_GUIDES: [(&str, &str); 4] = [("music", include_str!("../../../docs/agent/music.md")), ("photo", include_str!("../../../docs/agent/photo.md")), ("design", include_str!("../../../docs/agent/design.md")), ("slides", include_str!("../../../docs/agent/slides.md"))];
 
 /// The guide `skills.read` asked for by `app:<name>`, if that is what it asked for.
 #[must_use]
@@ -37,6 +37,7 @@ mod tests {
         assert!(super::app_guide("app:music").is_some_and(|t| t.contains("studio/")));
         assert!(super::app_guide("app:photo").is_some_and(|t| t.contains("edits.json")));
         assert!(super::app_guide("app:design").is_some_and(|t| t.contains("designs/")));
+        assert!(super::app_guide("app:slides").is_some_and(|t| t.contains("<!-- box:")));
         assert!(super::app_guide("music").is_none(), "a skill of that name is the person's own");
         assert!(super::app_guide("app:nope").is_none());
     }
