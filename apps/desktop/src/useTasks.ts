@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { isNotesFailure, type NotesFailure, type TaskAt, type TaskChange, type TaskItem, type TaskList, type TaskListInfo, type TaskRepeat } from '@mobius/shared';
+import { isNotesFailure, type NotesFailure, type TaskAt, type TaskChange, type TaskHeading, type TaskItem, type TaskList, type TaskListInfo, type TaskRepeat } from '@mobius/shared';
 import { SMART_VIEWS, type SmartView } from './tasks-view';
 
 import { renamePieceItem } from './pieces';
@@ -34,6 +34,8 @@ export function useTasks() {
   const api = window.mobius.tasks;
   const [lists, setLists] = useState<TaskListInfo[]>([]);
   const [all, setAll] = useState<Record<string, TaskItem[]>>({});
+  // Each list's headings (`## Packing`), in file order: their tasks are their sections.
+  const [headings, setHeadings] = useState<Record<string, TaskHeading[]>>({});
   const [view, setViewState] = useState<TasksView>(rememberedView);
   useEffect(() => { try { window.localStorage.setItem(VIEW_KEY, JSON.stringify(view)); } catch { /* Not kept. */ } }, [view]);
   const [message, setMessage] = useState('');
@@ -83,15 +85,18 @@ export function useTasks() {
     }
     retried.current = false;
     const next: Record<string, TaskItem[]> = {};
+    const heads: Record<string, TaskHeading[]> = {};
     await Promise.all(got.map(async (l) => {
       const one = await api!.read(l.name).catch((e: unknown) => ({ ok: false, message: String(e) }) as NotesFailure);
       if (isNotesFailure(one)) console.warn(`[mobius] tasks: ${l.name} could not be read: ${one.message}`);
       next[l.name] = isNotesFailure(one) ? [] : one.tasks;
+      heads[l.name] = isNotesFailure(one) ? [] : one.headings ?? [];
     }));
     for (const l of Object.keys(next)) next[l] = withPending(l, next[l]!);
     if (mine !== reads.current) return next;
     setLists(got);
     setAll(next);
+    setHeadings(heads);
     setLoaded(true);
     return next;
   }, [api, withPending]);
@@ -144,12 +149,13 @@ export function useTasks() {
     }
     setMessage('');
     setAll((cur) => ({ ...cur, [result.list]: withPending(result.list, result.tasks) }));
+    setHeadings((cur) => ({ ...cur, [result.list]: result.headings ?? [] }));
     const open = result.tasks.filter((t) => !t.done).length;
     setLists((cur) => cur.map((l) => (l.name === result.list ? { ...l, open, done: result.tasks.length - open } : l)));
     return true;
   }, [refresh, withPending]);
 
-  const add = useCallback(async (list: string, text: string, due: string | null, options?: { flagged?: boolean; under?: TaskAt; time?: string; repeat?: TaskRepeat; when?: string }) => {
+  const add = useCallback(async (list: string, text: string, due: string | null, options?: { flagged?: boolean; under?: TaskAt; heading?: TaskAt; time?: string; repeat?: TaskRepeat; when?: string }) => {
     if (!(list in live.current)) await refresh();
     return settle(await api?.add(list, text, due, options));
   }, [api, settle, refresh]);
@@ -211,6 +217,15 @@ export function useTasks() {
     return ok;
   }, [api, settle, refresh]);
 
+  /** Headings in a list: a new one at the end, new words, or gone (its tasks stay, in the section above). */
+  const addHeading = useCallback(async (list: string, text: string) => (api?.addHeading ? settle(await api.addHeading(list, text)) : false), [api, settle]);
+  const renameHeading = useCallback(async (list: string, h: TaskHeading, to: string) => (api?.renameHeading ? settle(await api.renameHeading(list, h.line, h.text, to)) : false), [api, settle]);
+  const removeHeading = useCallback(async (list: string, h: TaskHeading) => (api?.removeHeading ? settle(await api.removeHeading(list, h.line, h.text)) : false), [api, settle]);
+  /** A task to the end of a heading's section, or (`null`) to the part above the first heading. */
+  const moveInto = useCallback(async (list: string, task: TaskItem, h: TaskHeading | null) => (
+    api?.moveInto ? settle(await api.moveInto(list, task.line, task.text, h ? { line: h.line, expect: h.text } : undefined)) : false
+  ), [api, settle]);
+
   const clearDone = useCallback(async (list: string) => settle(await api?.clearDone(list)), [api, settle]);
 
   const createList = useCallback(async (name: string) => {
@@ -246,12 +261,12 @@ export function useTasks() {
   const pickedTask = picked ? (all[picked.list] ?? []).find((t) => t.text === picked.text) ?? null : null;
 
   return {
-    available: api !== undefined, loaded: loaded || api === undefined, lists, all, view, setView, message, query, setQuery, picked: pickedTask ? { list: picked!.list, task: pickedTask } : null, pick: setPicked,
+    available: api !== undefined, loaded: loaded || api === undefined, lists, all, headings, view, setView, message, query, setQuery, picked: pickedTask ? { list: picked!.list, task: pickedTask } : null, pick: setPicked,
     deleted, undoDelete, dismissDeleted: () => setDeleted(null), ask,
     finished, undoComplete, dismissFinished: () => setFinished(null),
     /** Undo for whatever was last done that offers it: a delete or a tick. */
     undoLast: () => (deleted ? undoDelete() : finished ? undoComplete() : Promise.resolve(false)),
-    add, change, complete, remove, move, clearDone, createList, renameList, deleteList, isFresh, refresh,
+    add, change, complete, remove, move, clearDone, addHeading, renameHeading, removeHeading, moveInto, createList, renameList, deleteList, isFresh, refresh,
   };
 }
 

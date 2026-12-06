@@ -2,7 +2,7 @@ import { assignEntries, taskAssignment } from './assign';
 import { startBranch } from './code-branch';
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type DragEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { onCommand } from './commands';
-import type { TaskItem, TaskRepeat } from '@mobius/shared';
+import type { TaskAt, TaskHeading, TaskItem, TaskRepeat } from '@mobius/shared';
 import { arrange, byDay, byDone, byList, DEFAULT_LIST_NAME, planDay, SOMEDAY, upcomingDay, whenLabel, TASK_FILTERS, TASK_SORTS, type TaskFilter, type TaskSort, dueLabel, isoDay, listColor, nest, parseWhenAndTime, REPEATS, repeatName, searchTasks, SMART_VIEWS, smartName, smartView, splitDone, tasksGlance, timeWords, type Located, type SmartView } from './tasks-view';
 import type { TasksState } from './useTasks';
 import { ChangeBar, ReviewActions, WhyThis } from './ReviewBar';
@@ -609,7 +609,7 @@ const saidWords = (said: { due: string; time?: string }, now: Date) => [dueLabel
 
 /** The add field: a date said at the end ("tomorrow", "by fri") becomes the deadline, shown as a chip to take back.
  *  `defaultWhen`: what a task typed here is planned for (today in Today, the day under a day in Upcoming, Someday). */
-function NewTask({ tasks, placeholder, target, defaultWhen, focusToken }: { tasks: TasksState; placeholder: string; target: string; defaultWhen: string | null; focusToken: number }) {
+function NewTask({ tasks, placeholder, target, defaultWhen, focusToken, heading }: { tasks: TasksState; placeholder: string; target: string; defaultWhen: string | null; focusToken: number; heading?: TaskAt }) {
   const [text, setText] = useState('');
   const [due, setDue] = useState('');
   const [literal, setLiteral] = useState(false);
@@ -628,7 +628,7 @@ function NewTask({ tasks, placeholder, target, defaultWhen, focusToken }: { task
     const typed = { text, due, literal };
     setText(''); setDue(''); setLiteral(false);
     input.current?.focus();
-    const options = { ...(said?.time && date === said.due ? { time: said.time } : {}), ...(defaultWhen ? { when: defaultWhen } : {}) };
+    const options = { ...(said?.time && date === said.due ? { time: said.time } : {}), ...(defaultWhen ? { when: defaultWhen } : {}), ...(heading ? { heading } : {}) };
     const added = await tasks.add(target, words, date, Object.keys(options).length ? options : undefined);
     if (!added && typing.current === '') { setText(typed.text); setDue(typed.due); setLiteral(typed.literal); }
   };
@@ -698,10 +698,16 @@ export function TasksPage({ tasks, focusToken = 0, review = null, working = fals
   // A task typed in Today is due today; anything typed outside a list lands in the Inbox.
   const target = view.kind === 'list' ? view.name : DEFAULT_LIST_NAME;
   // A group's + (a list in Anytime, a day in Upcoming): the box above adds there until the view changes.
-  const [addTo, setAddTo] = useState<{ list?: string; when?: string; label: string; token: number } | null>(null);
+  const [addTo, setAddTo] = useState<{ list?: string; when?: string; heading?: TaskAt; label: string; token: number } | null>(null);
   useEffect(() => { setAddTo(null); }, [view]);
-  const addHere = (to: { list?: string; when?: string; label: string }) => setAddTo((cur) => ({ ...to, token: (cur?.token ?? 0) + 1 }));
-  const groupAdd = (to: { list?: string; when?: string; label: string }) => (
+  const addHere = (to: { list?: string; when?: string; heading?: TaskAt; label: string }) => setAddTo((cur) => ({ ...to, token: (cur?.token ?? 0) + 1 }));
+  // Headings in a list (Things): a new one is named in a field at the end of the list; one is renamed in place.
+  const [naming, setNaming] = useState(false);
+  const [renamingHeading, setRenamingHeading] = useState<number | null>(null);
+  const [headingMenu, setHeadingMenu] = useState<{ line: number; x: number; y: number } | null>(null);
+  const [dropOnHeading, setDropOnHeading] = useState<number | null>(null);
+  useEffect(() => { setNaming(false); setRenamingHeading(null); }, [view]);
+  const groupAdd = (to: { list?: string; when?: string; heading?: TaskAt; label: string }) => (
     <button type="button" className="tasks-group-add" aria-label={`Add a task ${to.label}`} title={`Add a task ${to.label}`} onClick={() => addHere(to)}>
       <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3.5v9M3.5 8h9" /></svg>
     </button>
@@ -744,20 +750,69 @@ export function TasksPage({ tasks, focusToken = 0, review = null, working = fals
     const changed = review ? open.filter((task) => proposal.isNew(task.text)) : [];
     const lastNew = changed[changed.length - 1];
     changeShown = lastNew !== undefined;
+    const listName = view.name;
+    const heads = tasks.headings[listName] ?? [];
+    const rowsOf = (items: TaskItem[]) => items.map((task) => [
+      row({ list: listName, task }, { showList: false, reorder: sort === 'manual' && filter === 'all', subtasks: subsOf(task) }),
+      task === lastNew && review && !working && (
+        <li key="mobius-change" className="task-change">
+          <ChangeBar floating who={changed.length > 1 ? `Mobius changed ${changed.length} tasks` : 'Mobius changed this'} why={<WhyThis conversation={review.conversation} />}
+            onKeep={proposal.keep} onDiscard={proposal.discard} problem={proposal.problem}
+            discardTitle="Put this list back as it was before that turn" keepTitle="Keep what Mobius changed in that turn" />
+        </li>
+      ),
+    ]);
+    const dropInto = (h: TaskHeading, at: number) => ({
+      onDragOver: (e: DragEvent) => { if (isTaskDrag(e)) { e.preventDefault(); setDropOnHeading(at); } },
+      onDragLeave: () => setDropOnHeading((d) => (d === at ? null : d)),
+      onDrop: (e: DragEvent) => {
+        setDropOnHeading(null);
+        const d = dragged(e);
+        const t = d && findTask(tasks, d);
+        if (d && t && d.list === listName) { e.preventDefault(); void tasks.moveInto(listName, t, h); }
+      },
+    });
     body = (
       <>
-        <ul className="task-items" role="list" aria-label="To do">
-          {open.map((task) => [
-            row({ list: view.name, task }, { showList: false, reorder: sort === 'manual' && filter === 'all', subtasks: subsOf(task) }),
-            task === lastNew && review && !working && (
-              <li key="mobius-change" className="task-change">
-                <ChangeBar floating who={changed.length > 1 ? `Mobius changed ${changed.length} tasks` : 'Mobius changed this'} why={<WhyThis conversation={review.conversation} />}
-                  onKeep={proposal.keep} onDiscard={proposal.discard} problem={proposal.problem}
-                  discardTitle="Put this list back as it was before that turn" keepTitle="Keep what Mobius changed in that turn" />
-              </li>
-            ),
-          ])}
-        </ul>
+        <ul className="task-items" role="list" aria-label="To do">{rowsOf(open.filter((t) => t.heading == null))}</ul>
+        {heads.map((h) => {
+          const mine = open.filter((t) => t.heading === h.line);
+          return (
+            <section key={`${h.line}:${h.text}`} className="tasks-group task-section" aria-label={h.text}>
+              {renamingHeading === h.line ? (
+                <form className="task-heading-name" onSubmit={(e) => { e.preventDefault(); const to = String(new FormData(e.currentTarget).get('name') ?? '').trim(); if (to && to !== h.text) void tasks.renameHeading(listName, h, to); setRenamingHeading(null); }}>
+                  <input autoFocus name="name" data-bare aria-label={`New name for ${h.text}`} defaultValue={h.text} maxLength={120} onFocus={(e) => e.currentTarget.select()}
+                    onBlur={(e) => e.currentTarget.form?.requestSubmit()} onKeyDown={(e) => { if (e.key === 'Escape') setRenamingHeading(null); }} />
+                </form>
+              ) : (
+                <h2 className="tasks-group-head task-heading" data-drop={dropOnHeading === h.line || undefined} {...dropInto(h, h.line)}
+                  onContextMenu={(e) => { e.preventDefault(); setHeadingMenu({ line: h.line, x: e.clientX, y: e.clientY }); }}>
+                  <button type="button" className="task-heading-text" title="Double-click to rename" onDoubleClick={() => setRenamingHeading(h.line)}>{h.text}</button>
+                  <span className="tasks-group-count">{mine.length || ''}</span>
+                  {groupAdd({ list: listName, heading: { line: h.line, expect: h.text }, label: `under ${h.text}` })}
+                  <button type="button" className="tasks-group-add" aria-label={`More for ${h.text}`} aria-haspopup="menu" title="More"
+                    onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setHeadingMenu({ line: h.line, x: r.left, y: r.bottom + 4 }); }}>
+                    <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="5" cy="10" r="1.2" /><circle cx="10" cy="10" r="1.2" /><circle cx="15" cy="10" r="1.2" /></svg>
+                  </button>
+                  {headingMenu?.line === h.line && (
+                    <PointMenu x={headingMenu.x} y={headingMenu.y} label={h.text} onClose={() => setHeadingMenu(null)} entries={[
+                      { label: 'Add a task here', run: () => addHere({ list: listName, heading: { line: h.line, expect: h.text }, label: `under ${h.text}` }) },
+                      { label: 'Rename heading', run: () => setRenamingHeading(h.line) },
+                      { label: 'Remove heading', separated: true, run: () => void tasks.removeHeading(listName, h) },
+                    ]} />
+                  )}
+                </h2>
+              )}
+              <ul className="task-items" role="list" aria-label={`To do under ${h.text}`}>{rowsOf(mine)}</ul>
+            </section>
+          );
+        })}
+        {naming && (
+          <form className="task-heading-name" onSubmit={(e) => { e.preventDefault(); const name = String(new FormData(e.currentTarget).get('name') ?? '').trim(); setNaming(false); if (name) void tasks.addHeading(listName, name); }}>
+            <input autoFocus name="name" data-bare aria-label="Heading name" placeholder="Heading name" maxLength={120}
+              onBlur={(e) => e.currentTarget.form?.requestSubmit()} onKeyDown={(e) => { if (e.key === 'Escape') setNaming(false); }} />
+          </form>
+        )}
         <div className="task-drop-end" data-drop={dropEnd || undefined}
           onDragOver={(e) => { if (isTaskDrag(e)) { e.preventDefault(); setDropEnd(true); } }} onDragLeave={() => setDropEnd(false)}
           onDrop={(e) => { setDropEnd(false); const d = dragged(e); const t = d && findTask(tasks, d); if (d && t) { e.preventDefault(); void tasks.move(d.list, t, view.name); } }} />
@@ -781,8 +836,8 @@ export function TasksPage({ tasks, focusToken = 0, review = null, working = fals
       </>
     );
     if (open.length === 0 && split.open.length > 0) empty = 'No tasks match this filter.';
-    else if (open.length === 0 && done.length === 0) empty = 'Type above to add a task, or ask Mobius to plan it with you.';
-    else if (open.length === 0) empty = 'All done.';
+    else if (open.length === 0 && done.length === 0 && heads.length === 0) empty = 'Type above to add a task, or ask Mobius to plan it with you.';
+    else if (open.length === 0 && heads.length === 0) empty = 'All done.';
   } else {
     const rows = smartView(view.id, tasks.all, now);
     if (view.id === 'all' || view.id === 'someday') {
@@ -836,6 +891,11 @@ export function TasksPage({ tasks, focusToken = 0, review = null, working = fals
           <button type="button" className="strip-btn" aria-label="New task" title="New task (N)" onClick={() => setNewToken((n) => n + 1)}>
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 5v10M5 10h10" /></svg>
           </button>
+          {view.kind === 'list' && !query && (
+            <button type="button" className="strip-btn" aria-label="New heading" title="New heading: a section in this list" onClick={() => setNaming(true)}>
+              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 5v10M12 5v10M4 10h8M15 9.5h2.5M16.2 8.3v2.4" /></svg>
+            </button>
+          )}
           <Menu label="Filter" entries={TASK_FILTERS.map((f) => ({ label: f.name, checked: filter === f.id, run: () => choose<TaskFilter>(FILTER_KEY, setFilter)(f.id) }))}
             trigger={<button type="button" className="strip-btn" aria-label="Filter" title="Filter" aria-pressed={filter !== 'all'}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 6h12M6.5 10h7M9 14h2" /></svg></button>} />
           <Menu label="Sort" entries={TASK_SORTS.map((o) => ({ label: o.name, checked: sort === o.id, run: () => choose<TaskSort>(SORT_KEY, setSort)(o.id) }))}
@@ -868,7 +928,7 @@ export function TasksPage({ tasks, focusToken = 0, review = null, working = fals
           )}
           {query && <p className="tasks-searching">Results for “{query}” <button type="button" className="btn" onClick={() => tasks.setQuery('')}>Clear</button></p>}
           {!query && view.kind === 'smart' && view.id === 'completed' ? null : !query && (
-            <NewTask tasks={tasks} target={addTo?.list ?? target} focusToken={focusToken + newToken + (addTo?.token ?? 0)}
+            <NewTask tasks={tasks} target={addTo?.list ?? target} heading={addTo?.heading} focusToken={focusToken + newToken + (addTo?.token ?? 0)}
               defaultWhen={addTo?.when ?? (view.kind === 'smart' ? (view.id === 'today' ? isoDay(now) : view.id === 'someday' ? SOMEDAY : null) : null)}
               placeholder={addTo ? `Add a task ${addTo.label}` : view.kind === 'list' ? `Add to ${view.name}` : view.id === 'today' ? 'Add something for today' : view.id === 'someday' ? 'Add something for someday' : `Add to ${DEFAULT_LIST_NAME}`} />
           )}

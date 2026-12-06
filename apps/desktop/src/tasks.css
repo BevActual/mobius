@@ -249,3 +249,12 @@ html[data-density='compact'] .task-line:has(.task-note) { height: var(--row-list
 .task[data-picked] > .task-line > .task-meta :is(.task-flagged, .task-due) { display: none; }
 .task-tools .task-tool-date { width: auto; padding: 0 var(--sp-1); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
 .task-tools .task-tool-date .task-due { display: inline; }
+
+/* Headings in a list (Things): a section's name over a hairline, its tasks under it. */
+.task-section { margin-top: var(--sp-4); }
+.task-heading { border-bottom: 1px solid var(--line); }
+.task-heading .task-heading-text:hover { text-decoration: none; }
+.task-heading[data-drop] { background: var(--sel); border-radius: var(--radius-control); }
+.task-heading .tasks-group-add circle { fill: currentColor; stroke: none; }
+.task-heading-name { display: flex; height: var(--row-list); margin-top: var(--sp-4); padding: 0 var(--sp-2) 0 var(--row-pad); border-bottom: 1px solid var(--accent); }
+.task-heading-name input { flex: 1; min-width: 0; font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--ink); background: none; border: 0; outline: none; }
