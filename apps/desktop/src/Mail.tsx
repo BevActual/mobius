@@ -4,7 +4,7 @@ import { openWebLink } from './web-link';
 import { useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { EmptyState as AppEmptyState } from './EmptyState';
-import { AppMenu, AppSidebar, Button, EmptyState, IconButton, KeyHintBar, ListenButton, Menu, PointMenu, SidebarRow, SidebarSearch, SidebarSection, TOOL_ICONS, ToolbarControls, ToolbarItem, ToolGroup, UndoToast, useContextualTab, useToolbarTabs } from './ui';
+import { AppMenu, AppSidebar, Button, Confirm, EmptyState, IconButton, KeyHintBar, ListenButton, Menu, PointMenu, SidebarRow, SidebarSearch, SidebarSection, TOOL_ICONS, ToolbarControls, ToolbarItem, ToolGroup, UndoToast, useContextualTab, useToolbarTabs } from './ui';
 import { useAddressSuggestions, useMeetingsWith } from './ContactPanel';
 import { isNotesFailure, type MailCategory, type MailContent, type MailDraft, type MailFollowUp, type MailMessage } from '@mobius/shared';
 import { backAt, IMPORTANT, type MailBox, type MailState, type MailView } from './useMail';
@@ -101,6 +101,7 @@ const MAIL_ICONS = {
   replyAll: <><path d="M10 5 5.5 9.5 10 14M5.5 9.5h5.5a5.5 5.5 0 0 1 5.5 5.5v.5" /><path d="M6 5 1.5 9.5 6 14" /></>,
   forward: <path d="M12 5l4.5 4.5L12 14M16.5 9.5h-7a6 6 0 0 0-6 6v.5" />,
   archive: <><rect x="3" y="4" width="14" height="3.5" rx="1" /><path d="M4.5 7.5v7A1.5 1.5 0 0 0 6 16h8a1.5 1.5 0 0 0 1.5-1.5v-7M8.5 10.5h3" /></>,
+  trash: <path d="M4 6h12M8 6V4.5h4V6M6 6l.8 10h6.4L14 6M8.7 9v4.5M11.3 9v4.5" />,
   unarchive: <><rect x="3" y="4" width="14" height="3.5" rx="1" /><path d="M4.5 7.5v7A1.5 1.5 0 0 0 6 16h8a1.5 1.5 0 0 0 1.5-1.5v-7M10 14v-4.5M8 11.5l2-2 2 2" /></>,
   flag: <path d="M5 17V3.5M5 4h9l-2 3.5 2 3.5H5" />,
   unread: <><rect x="3" y="5" width="14" height="10.5" rx="2" /><path d="m3.5 6 6.5 5 6.5-5" /><circle cx="16" cy="5" r="2.6" data-dot /></>,
@@ -113,7 +114,7 @@ function Glyph({ name, filled = false }: { name: keyof typeof MAIL_ICONS; filled
 
 
 /** Where a mailbox's list comes from, as the sidebar names it. */
-export const BOX_NAMES: Record<MailBox, string> = { inbox: 'Inbox', sent: 'Sent', flagged: 'Flagged', later: 'Later', archive: 'Done' };
+export const BOX_NAMES: Record<MailBox, string> = { inbox: 'Inbox', sent: 'Sent', flagged: 'Flagged', later: 'Later', archive: 'Done', trash: 'Trash' };
 
 const initials = (name: string, email: string) => (name || email).split(/[\s@.]+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join('');
 const shownName = (p: { name: string; email: string }) => p.name || p.email;
@@ -131,7 +132,7 @@ export function mailPlace(v: MailState['view']): string {
 
 /** A folder's mark in the Mailboxes panel, drawn like Tasks' smart lists. */
 function FolderIcon({ of }: { of: MailBox | 'drafts' | 'label' }) {
-  const glyph = of === 'label' ? <><path d="M3.5 4.5v5l7 7 6-6-7-7z" /><circle cx="7" cy="8" r="1" /></> : of === 'later' ? MAIL_ICONS.later : of === 'flagged' ? MAIL_ICONS.flag : of === 'archive' ? MAIL_ICONS.archive : of === 'sent' ? MAIL_ICONS.sent : of === 'drafts' ? MAIL_ICONS.drafts : MAIL_ICONS.inbox;
+  const glyph = of === 'label' ? <><path d="M3.5 4.5v5l7 7 6-6-7-7z" /><circle cx="7" cy="8" r="1" /></> : of === 'later' ? MAIL_ICONS.later : of === 'flagged' ? MAIL_ICONS.flag : of === 'archive' ? MAIL_ICONS.archive : of === 'trash' ? MAIL_ICONS.trash : of === 'sent' ? MAIL_ICONS.sent : of === 'drafts' ? MAIL_ICONS.drafts : MAIL_ICONS.inbox;
   return <span className="mail-folder-icon" aria-hidden="true"><svg viewBox="0 0 20 20">{glyph}</svg></span>;
 }
 
@@ -146,6 +147,8 @@ export function MailSidebar({ mail, pin }: { mail: MailState; pin?: ReactNode; s
     <AppSidebar label="Mailboxes">
       <SideNew item="message" onNew={mail.compose} disabled={mail.accounts.length === 0} title={mail.accounts.length === 0 ? 'Add a mail account first' : 'New message'} />
       <SidebarSearch label="Search mail" value={mail.query} onChange={mail.setQuery} />
+      {/* Searching: the operators it also takes, until one is used. */}
+      {mail.query.trim() && !mail.query.includes(':') && <p className="side-empty mail-search-hint">Also: from:, to:, subject:, has:attachment, is:unread, before:2026-12-01</p>}
       <SidebarSection title="Folders" action={<>
         {pin}
         <button type="button" className="strip-btn" aria-label="Get mail" title="Get mail now" disabled={mail.syncing || mail.accounts.length === 0} onClick={() => void mail.sync()}>
@@ -158,6 +161,7 @@ export function MailSidebar({ mail, pin }: { mail: MailState; pin?: ReactNode; s
         {box('sent')}
         {box('flagged')}
         {box('archive')}
+        {box('trash')}
       </SidebarSection>
       {/* Mobius sorts the Inbox into these; a message moves to another from its toolbar or right-click menu. */}
       <SidebarSection title="Labels">
@@ -277,6 +281,17 @@ function RemindNoReply({ at, onPick }: { at: number | null | undefined; onPick: 
 }
 
 /** Writing a message. `inline`: a reply in the box under the message it answers, as Gmail and Superhuman open one. */
+/** A file's bytes as base64, to hand to the host. */
+async function fileBase64(f: File): Promise<string> {
+  const bytes = new Uint8Array(await f.arrayBuffer());
+  let out = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) out += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(out);
+}
+
+/** "12 KB", "3.4 MB". */
+export const fileSize = (n: number): string => (n < 1024 ? `${n} B` : n < 1024 * 1024 ? `${Math.round(n / 1024)} KB` : `${(n / (1024 * 1024)).toFixed(1)} MB`);
+
 function DraftEditor({ mail, draft, inline = false }: { mail: MailState; draft: MailDraft; inline?: boolean }) {
   const [d, setD] = useState(draft);
   const [problem, setProblem] = useState<string | null>(null);
@@ -302,6 +317,31 @@ function DraftEditor({ mail, draft, inline = false }: { mail: MailState; draft: 
     setProblem(await mail.send({ ...d, by: 'you' }));
     setSending(false);
   };
+  // Attach: files picked or dropped go with the draft (kept first, so they have a draft to belong to).
+  const picker = useRef<HTMLInputElement>(null);
+  const [attaching, setAttaching] = useState(0);
+  const [dropping, setDropping] = useState(false);
+  const attach = async (files: readonly File[]) => {
+    const api = window.mobius.mail;
+    if (!api?.attach || files.length === 0) return;
+    let id = d.id || savedAs.current?.id;
+    if (!id) { await keep(d); id = savedAs.current?.id; }
+    if (!id) return;
+    setAttaching((n) => n + files.length);
+    for (const f of files) {
+      const got = f.size > 25 * 1024 * 1024
+        ? { ok: false as const, message: `${f.name} is more than 25 MB, more than most mail servers take. Share a link to it instead.` }
+        : await api.attach(id, f.name, await fileBase64(f));
+      setAttaching((n) => n - 1);
+      if (isNotesFailure(got)) { setProblem(got.message); continue; }
+      setProblem(null);
+      setD((cur) => ({ ...cur, id: got.id, files: got.files ?? [] }));
+    }
+  };
+  const detach = async (name: string) => {
+    const got = d.id ? await window.mobius.mail?.detach?.(d.id, name) : undefined;
+    if (got && !isNotesFailure(got)) setD((cur) => ({ ...cur, files: got.files ?? [] }));
+  };
   // Esc closes an empty message; one with words in it asks first: Discard, or Keep as draft.
   const [leaving, setLeaving] = useState(false);
   const close = () => { void keep(d); mail.setEditing(null); };
@@ -318,7 +358,10 @@ function DraftEditor({ mail, draft, inline = false }: { mail: MailState; draft: 
     <ToolbarControls label="Draft" tab="draft">
       {mailText(d.id ? 'Delete draft' : 'Discard', 'Throw this message away', discard, { danger: true })}
     </ToolbarControls>
-    <form className="mail-compose" data-inline={inline || undefined} aria-label={d.replyTo ? 'Reply' : 'New message'} onSubmit={(e) => { e.preventDefault(); void send(); }}
+    <form className="mail-compose" data-inline={inline || undefined} data-drop={dropping || undefined} aria-label={d.replyTo ? 'Reply' : 'New message'} onSubmit={(e) => { e.preventDefault(); void send(); }}
+      onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setDropping(true); } }}
+      onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropping(false); }}
+      onDrop={(e) => { if (e.dataTransfer.files.length) { e.preventDefault(); setDropping(false); void attach([...e.dataTransfer.files]); } }}
       onKeyDown={(e) => {
         if (e.key !== 'Escape' || e.defaultPrevented || (e.target as HTMLElement).closest('.mail-later-menu')) return;
         e.preventDefault();
@@ -335,6 +378,17 @@ function DraftEditor({ mail, draft, inline = false }: { mail: MailState; draft: 
       <label className="mail-field"><span>Subject</span><input aria-label="Subject" value={d.subject} onChange={(e) => setD({ ...d, subject: e.target.value })} onBlur={() => void keep(d)} /></label>
       {/* A reply or forward starts above the quoted message, ready to type; a new message starts at To. */}
       <textarea ref={body} aria-label="Message" value={d.body} onChange={(e) => setD({ ...d, body: e.target.value })} onBlur={() => void keep(d)} />
+      {((d.files?.length ?? 0) > 0 || attaching > 0) && (
+        <ul className="mail-attached" aria-label="Attached">
+          {(d.files ?? []).map((f) => (
+            <li key={f.name}>
+              <span className="mail-attached-name">{f.name}</span><span className="mail-attached-size">{fileSize(f.size)}</span>
+              <button type="button" className="icon-btn" aria-label={`Remove ${f.name}`} title="Remove" onClick={() => void detach(f.name)}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7" /></svg></button>
+            </li>
+          ))}
+          {attaching > 0 && <li className="mail-attached-busy" role="status">Attaching…</li>}
+        </ul>
+      )}
       {problem && <p className="tasks-message" role="alert">{problem}</p>}
       {/* One bar at the foot of the pane, the same for a new message and a reply: Send first, then Close. */}
       {leaving ? (
@@ -349,6 +403,12 @@ function DraftEditor({ mail, draft, inline = false }: { mail: MailState; draft: 
           <button type="submit" className="btn primary" disabled={sending || !d.to.trim()}>{sending ? 'Sending…' : 'Send'}</button>
           {/* Close sits next to Send: Send later appears once the draft is saved, and must not move Close under the pointer. */}
           <button type="button" className="btn" title="Close (Esc)" onClick={close}>Close</button>
+          {window.mobius.mail?.attach && <>
+            <button type="button" className="btn mail-attach" aria-label="Attach files" title="Attach files (or drop them here)" onClick={() => picker.current?.click()}>
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10.5 5 6 9.5a1.2 1.2 0 0 0 1.7 1.7l4.6-4.6a2.6 2.6 0 0 0-3.7-3.7L4 7.5a4 4 0 0 0 5.7 5.7L13 9.9" /></svg>
+            </button>
+            <input ref={picker} type="file" multiple hidden aria-label="Files to attach" onChange={(e) => { const files = [...(e.target.files ?? [])]; e.target.value = ''; void attach(files); }} />
+          </>}
           {d.id && d.by === 'you' && <SendLater mail={mail} draft={d} onScheduled={(at) => setD((cur) => ({ ...cur, sendAtMs: at }))} />}
           <RemindNoReply at={d.remindMs} onPick={(at) => { const next = { ...d, remindMs: at }; setD(next); void keep(next); }} />
           <span className="spacer" />
@@ -478,6 +538,7 @@ function MessageTools({ mail, content, onLater }: { mail: MailState; content: Ma
   const row = mail.messages.find((m) => m.id === content.id);
   const flagged = row?.flagged ?? false;
   const archived = row?.archived ?? (mail.view.kind === 'box' && mail.view.box === 'archive');
+  const trashed = row?.trashed ?? (mail.view.kind === 'box' && mail.view.box === 'trash');
   const follow = useFollowUps(row?.box === 'sent');
   const waiting = follow.of(content.id);
   // Icons for the familiar actions, from the shared set; the tooltip names each and its key ("Done (E)").
@@ -492,8 +553,11 @@ function MessageTools({ mail, content, onLater }: { mail: MailState; content: Ma
         <ListenButton id={`mail:${content.id}`} className="ui-icon-button" text={() => `${content.subject || ''}.\n\n${content.text}`} />
       </ToolGroup>
       <ToolGroup label="Triage">
-        {archived ? <IconButton label="Move to Inbox" icon={TOOL_ICONS.done} onClick={() => void mail.archive(content.id, false)} /> : <IconButton label="Done" keys="E" icon={TOOL_ICONS.done} onClick={() => void outOfList(content.id, () => mail.archive(content.id))} />}
-        {!archived && row?.box !== 'sent' && <IconButton label="Later" keys="H" icon={TOOL_ICONS.later} onClick={() => onLater(content.id)} />}
+        {trashed
+          ? <IconButton label="Move to Inbox" icon={TOOL_ICONS.done} onClick={() => void outOfList(content.id, () => mail.trash(content.id, false))} />
+          : archived ? <IconButton label="Move to Inbox" icon={TOOL_ICONS.done} onClick={() => void mail.archive(content.id, false)} /> : <IconButton label="Done" keys="E" icon={TOOL_ICONS.done} onClick={() => void outOfList(content.id, () => mail.archive(content.id))} />}
+        {!trashed && <IconButton label="Delete" keys="#" icon={TOOL_ICONS.trash} onClick={() => void outOfList(content.id, () => mail.trash(content.id))} />}
+        {!archived && !trashed && row?.box !== 'sent' && <IconButton label="Later" keys="H" icon={TOOL_ICONS.later} onClick={() => onLater(content.id)} />}
         <IconButton label={flagged ? 'Unflag' : 'Flag'} pressed={flagged} icon={TOOL_ICONS.flag} onClick={() => void mail.flag(content.id, 'flagged', !flagged)} />
         {row?.box === 'sent' && follow.available && (
           <Menu label="Remind if no reply" entries={[
@@ -639,6 +703,38 @@ function Files({ content }: { content: MailContent }) {
   );
 }
 
+/**
+ * Unsubscribe, for mail from a list that says how (as Gmail shows it beside the sender). Asked once; with a one-click
+ * address it is done at once, else the sender's page opens, or a message to them is ready to send.
+ */
+function Unsubscribe({ mail, content }: { mail: MailState; content: MailContent }) {
+  const [asking, setAsking] = useState(false);
+  const [state, setState] = useState<'idle' | 'working' | 'done'>('idle');
+  const [problem, setProblem] = useState<string | null>(null);
+  const sender = content.from.name || content.from.email;
+  useEffect(() => { setState('idle'); setProblem(null); }, [content.id]);
+  const go = async () => {
+    setAsking(false);
+    setState('working');
+    const got = await window.mobius.mail?.unsubscribe?.(content.id);
+    if (!got || isNotesFailure(got)) { setState('idle'); setProblem(got ? got.message : 'Not available.'); return; }
+    if ('done' in got) { setState('done'); return; }
+    setState('idle');
+    if ('web' in got) { void window.mobius.browser.open(got.web); return; }
+    mail.setOpen(null);
+    mail.setEditing({ id: '', account: '', to: got.mail, cc: '', subject: got.subject, body: '', replyTo: null, by: 'you', why: '', updatedMs: 0 });
+  };
+  return (
+    <>
+      {state === 'done'
+        ? <span className="mail-unsubscribed" role="status">Unsubscribed</span>
+        : <button type="button" className="btn mail-unsubscribe" disabled={state === 'working'} title={content.unsubscribe?.oneClick ? `Stop mail from ${sender}` : `Stop mail from ${sender}: opens how they ask you to`} onClick={() => setAsking(true)}>{state === 'working' ? 'Unsubscribing…' : 'Unsubscribe'}</button>}
+      {problem && <span className="mail-unsubscribe-problem" role="alert">{problem}</span>}
+      <Confirm open={asking} title={`Unsubscribe from ${sender}?`} description={content.unsubscribe?.oneClick ? 'Mobius tells them now. Mail already here stays.' : content.unsubscribe?.web ? 'Their page opens to finish it. Mail already here stays.' : 'A message to them is ready for you to send. Mail already here stays.'} action="Unsubscribe" onConfirm={() => void go()} onCancel={() => setAsking(false)} />
+    </>
+  );
+}
+
 function Reader({ mail, content, replying, onDraftReply }: { mail: MailState; content: MailContent; replying: MailDraft | null; onDraftReply?: (m: MailContent) => void }) {
   const suggestions = mail.drafts.filter((d) => d.by === 'mobius' && d.replyTo === content.id);
   const kept = mail.drafts.filter((d) => d.by === 'you' && d.replyTo === content.id);
@@ -658,6 +754,7 @@ function Reader({ mail, content, replying, onDraftReply }: { mail: MailState; co
           <div className="mail-when">{content.dateMs ? sendTime(content.dateMs) : ''}</div>
           <Facts mail={mail} content={content} />
         </div>
+        {content.unsubscribe && window.mobius.mail?.unsubscribe && <Unsubscribe mail={mail} content={content} />}
         {content.html && <button type="button" className="btn mail-format" aria-pressed={!showHtml} onClick={() => setShowHtml((s) => !s)}>{showHtml ? 'Plain text' : 'Formatted'}</button>}
       </header>
       {content.html && showHtml ? <HtmlBody html={content.html} /> : <pre className="mail-text">{content.text}</pre>}
@@ -694,22 +791,27 @@ function WaitingList({ mail, waiting, onStop }: { mail: MailState; waiting: read
  * One conversation in the list: its latest message, how many there are, unread or flagged if any is. On hover, Done
  * and Later sit at its end, as in Superhuman; the keyboard has E and H, and the row's menu has both.
  */
-function Row({ t, on, onOpen, onMenu, onDone, onLater }: { t: Thread; on: boolean; onOpen: () => void; onMenu: (x: number, y: number) => void; onDone?: (() => void) | undefined; onLater?: (() => void) | undefined }) {
+function Row({ t, on, onOpen, onMenu, onDone, onLater, chosen = false, onChoose, onDelete }: { t: Thread; on: boolean; onOpen: () => void; onMenu: (x: number, y: number) => void; onDone?: (() => void) | undefined; onLater?: (() => void) | undefined; /** Chosen for an action on many (Ctrl+click, Shift+click or X). */ chosen?: boolean; onChoose?: (range: boolean) => void; onDelete?: (() => void) | undefined }) {
   const m = t.latest;
   const n = t.messages.length;
   const who = m.box === 'sent' ? `To ${m.to.map(shownName).join(', ')}` : shownName(m.from);
   const act = (run: () => void) => (e: ReactMouseEvent) => { e.stopPropagation(); e.preventDefault(); run(); };
   return (
-    <button ref={comingBack(m.id)} type="button" role="option" aria-selected={on} className="mail-row" aria-keyshortcuts={onDone || onLater ? [onDone && 'E', onLater && 'H'].filter(Boolean).join(' ') : undefined} data-unread={t.unread || undefined} data-flagged={t.flagged || undefined} data-id={m.id} data-count={n > 1 ? n : undefined} onClick={onOpen}
+    <button ref={comingBack(m.id)} type="button" role="option" aria-selected={on} className="mail-row" aria-keyshortcuts={onDone || onLater ? [onDone && 'E', onLater && 'H'].filter(Boolean).join(' ') : undefined} data-unread={t.unread || undefined} data-flagged={t.flagged || undefined} data-id={m.id} data-count={n > 1 ? n : undefined} data-chosen={chosen || undefined} aria-checked={onChoose ? chosen : undefined}
+      onClick={(e) => { if (onChoose && (e.ctrlKey || e.metaKey || e.shiftKey)) { e.preventDefault(); onChoose(e.shiftKey); } else onOpen(); }}
       onContextMenu={(e) => { e.preventDefault(); onMenu(e.clientX, e.clientY); }}
       onKeyDown={(e) => {
         if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) { e.preventDefault(); const r = e.currentTarget.getBoundingClientRect(); onMenu(r.left + 16, r.bottom); return; }
+        // # or Delete deletes the row the keyboard is on.
+        if ((e.key === '#' || e.key === 'Delete') && onDelete && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); e.stopPropagation(); onDelete(); return; }
         // E and H act on the row the keyboard is on, as its Done and Later buttons do, whichever message is open.
         if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
         const key = e.key.toLowerCase();
         if (key === 'e' && onDone) { e.preventDefault(); onDone(); }
         else if (key === 'h' && onLater) { e.preventDefault(); onLater(); }
+        else if (key === 'x' && onChoose) { e.preventDefault(); onChoose(false); }
       }}>
+      {onChoose && <span className="mail-row-check" aria-hidden="true">{chosen && <svg viewBox="0 0 16 16"><path d="m3.5 8.5 3 3 6-7" /></svg>}</span>}
       <span className="mail-row-who">{who}{n > 1 && <span className="mail-row-count"><span aria-hidden="true">{n}</span><span className="sr-only">, {n} messages, </span></span>}</span>
       <span className="mail-row-what"><span className="mail-row-subject">{m.subject || '(no subject)'}</span>{m.needsReply && <span className="mail-needs-reply"> · Reply</span>}<span className="mail-row-preview">{m.preview}</span></span>
       <span className="mail-row-end">
@@ -738,8 +840,9 @@ function rowItems(mail: MailState, m: MailMessage, onLater: (id: string) => void
     { label: 'Show beside', run: () => showPiece('mail.thread', m.id, 'you', m.subject || '(no subject)') },
     { label: m.seen ? 'Mark as Unread' : 'Mark as Read', keys: 'U', separated: true, run: () => void mail.flag(m.id, 'seen', !m.seen) },
     { label: m.flagged ? 'Unflag' : 'Flag', run: () => void mail.flag(m.id, 'flagged', !m.flagged) },
-    m.archived ? { label: 'Move to Inbox', run: () => void mail.archive(m.id, false) } : { label: 'Done', keys: 'E', run: () => void outOfList(m.id, () => mail.archive(m.id)) },
-    ...(m.box === 'inbox' && !m.archived ? [(m.laterMs ?? 0) > Date.now() ? { label: 'Back to Inbox Now', run: () => void mail.later(m.id, null) } : { label: 'Later…', keys: 'H', run: () => onLater(m.id) }] : []),
+    m.trashed ? { label: 'Move to Inbox', run: () => void outOfList(m.id, () => mail.trash(m.id, false)) } : m.archived ? { label: 'Move to Inbox', run: () => void mail.archive(m.id, false) } : { label: 'Done', keys: 'E', run: () => void outOfList(m.id, () => mail.archive(m.id)) },
+    ...(m.trashed ? [] : [{ label: 'Delete', keys: '#', run: () => void outOfList(m.id, () => mail.trash(m.id)) }]),
+    ...(m.box === 'inbox' && !m.archived && !m.trashed ? [(m.laterMs ?? 0) > Date.now() ? { label: 'Back to Inbox Now', run: () => void mail.later(m.id, null) } : { label: 'Later…', keys: 'H', run: () => onLater(m.id) }] : []),
     ...(m.box === 'inbox' ? moveItems(mail, m.id, m.category, reopen) : []),
     // Shell: Assign to Mobius (assign.ts) prepares what it needs in the background, sending nothing.
     ...(m.box === 'inbox' ? assignEntries(() => mailAssignment(m), () => rowFor(m.id)) : []),
@@ -775,6 +878,7 @@ export function listEndLine(v: MailState['view'], count: number, query: string):
   if (v.box === 'later') return 'Nothing put off. Press H on a message to bring it back later.';
   if (v.box === 'archive') return 'Nothing done yet. Press E on a message when you’re done with it.';
   if (v.box === 'sent') return 'Nothing sent yet.';
+  if (v.box === 'trash') return 'Trash is empty. Press # on a message to delete it.';
   return 'Your inbox is empty.';
 }
 
@@ -848,6 +952,33 @@ export function MailPage({ mail, onDraftReply }: { mail: MailState; onDraftReply
   const [rowMenu, setRowMenu] = useState<{ m: MailMessage; x: number; y: number } | null>(null);
   const [waitMenu, setWaitMenu] = useState<{ f: MailFollowUp; x: number; y: number } | null>(null);
   const [laterFor, setLaterFor] = useState<string | null>(null);
+  // Conversations chosen for one action on all of them, by their key; the last one chosen anchors Shift.
+  const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
+  const anchor = useRef<string | null>(null);
+  useEffect(() => { setChosen(new Set()); anchor.current = null; }, [v.kind, v.kind === 'box' ? v.box : '', v.kind === 'box' ? v.category : '', mail.query]); // eslint-disable-line react-hooks/exhaustive-deps
+  const choose = (key: string, range: boolean) => {
+    const keys = mail.rows.map((t) => t.key);
+    setChosen((cur) => {
+      const next = new Set(cur);
+      if (range && anchor.current && keys.includes(anchor.current)) {
+        const [a, b] = [keys.indexOf(anchor.current), keys.indexOf(key)].sort((x, y) => x - y);
+        for (const k of keys.slice(a!, b! + 1)) next.add(k);
+      } else if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+    anchor.current = key;
+  };
+  const chosenIds = mail.rows.filter((t) => chosen.has(t.key)).map((t) => t.latest.id);
+  const onMany = (action: Parameters<MailState['many']>[0]) => { const ids = chosenIds; setChosen(new Set()); void mail.many(action, ids); };
+  // Esc chooses none, while some are chosen and nothing else wants Esc.
+  const anyChosen = chosen.size > 0;
+  useEffect(() => {
+    if (!anyChosen) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented && !(e.target as HTMLElement | null)?.closest('input, textarea, [role="dialog"], [role="menu"]')) { e.preventDefault(); setChosen(new Set()); } };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [anyChosen]);
   const follow = useFollowUps();
   const waiting = follow.list.filter((f) => f.status !== 'replied');
   const drafts = v.kind === 'drafts' && v.only ? mail.drafts.filter((d) => d.by === v.only) : mail.drafts;
@@ -899,6 +1030,7 @@ export function MailPage({ mail, onDraftReply }: { mail: MailState; onDraftReply
       if (!m.open) return;
       const key = e.key.toLowerCase();
       if (key === 'e') { e.preventDefault(); const id = m.open.id; void outOfList(id, () => m.archive(id)); }
+      else if (e.key === '#' || e.key === 'Delete') { e.preventDefault(); const id = m.open.id; if (!m.messages.find((x) => x.id === id)?.trashed) void outOfList(id, () => m.trash(id)); }
       else if (key === 'r') { e.preventDefault(); m.reply(m.open, e.shiftKey); }
       else if (key === 'f') { e.preventDefault(); m.forward(m.open); }
       else if (key === 'u') { e.preventDefault(); void m.flag(m.open.id, 'seen', false); m.setOpen(null); }
@@ -921,6 +1053,18 @@ export function MailPage({ mail, onDraftReply }: { mail: MailState; onDraftReply
   const count = v.kind === 'drafts' ? drafts.length : v.kind === 'waiting' ? waiting.length : mail.rows.length;
   const pickLater = (at: number) => { const id = laterFor; setLaterFor(null); if (id) void outOfList(id, () => mail.later(id, at)); };
   return (
+    <>
+    {chosenIds.length > 0 && (
+      <ToolbarControls label="Chosen">
+        <span className="mail-chosen-count" role="status">{chosenIds.length} chosen</span>
+        {mailText('Done', 'Done with all of them (E)', () => onMany('done'))}
+        {mailText('Delete', 'Delete all of them (#)', () => onMany('delete'))}
+        {mailText('Read', 'Mark all of them read', () => onMany('read'))}
+        {mailText('Unread', 'Mark all of them unread', () => onMany('unread'))}
+        {mailText('Flag', 'Flag all of them', () => onMany('flag'))}
+        {mailText('Clear', 'Choose none (Esc)', () => setChosen(new Set()))}
+      </ToolbarControls>
+    )}
     <section className="mail-page" aria-label="Mail" data-open={mail.open || mail.editing ? true : undefined}>
       <div className="mail-list-pane">
         <ListHead mail={mail} waiting={waiting.length} />
@@ -942,6 +1086,7 @@ export function MailPage({ mail, onDraftReply }: { mail: MailState; onDraftReply
               const m = t.latest;
               const inInbox = m.box === 'inbox' && !m.archived;
               return <Row key={t.key} t={t} on={Boolean(mail.open && t.messages.some((x) => x.id === mail.open!.id))} onOpen={() => void mail.read(m.id)} onMenu={(x, y) => setRowMenu({ m, x, y })}
+                chosen={chosen.has(t.key)} onChoose={(range) => choose(t.key, range)} onDelete={m.trashed ? undefined : () => void outOfList(m.id, () => mail.trash(m.id))}
                 onDone={inInbox ? () => void outOfList(m.id, () => mail.archive(m.id)) : undefined} onLater={inInbox && (m.laterMs ?? 0) <= Date.now() ? () => setLaterFor(m.id) : undefined} />;
             })}
           </div>
@@ -977,6 +1122,7 @@ export function MailPage({ mail, onDraftReply }: { mail: MailState; onDraftReply
       {mail.undo && (mail.undo.until ? <SendCountdown key={mail.undo.until} text={mail.undo.text} until={mail.undo.until} onUndo={() => void mail.undo?.run()} onDismiss={mail.clearUndo} /> : <UndoToast text={mail.undo.text} onUndo={() => undoing(mail.undo?.run, true, true)} onDismiss={mail.clearUndo} />)}
       <MailToolbar mail={mail} onLater={setLaterFor} />
     </section>
+    </>
   );
 }
 

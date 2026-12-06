@@ -449,7 +449,7 @@ pub mod tests {
                         let reply = if upper.starts_with("LOGIN") {
                             if rest.contains("\"app-pass\"") { format!("{tag} OK logged in\r\n") } else { format!("{tag} NO [AUTHENTICATIONFAILED] Invalid credentials\r\n") }
                         } else if upper.starts_with("LIST") {
-                            format!("* LIST (\\HasNoChildren) \"/\" \"INBOX\"\r\n* LIST (\\HasNoChildren \\Drafts) \"/\" \"Drafts\"\r\n* LIST (\\HasNoChildren \\Sent) \"/\" \"Sent Messages\"\r\n{tag} OK done\r\n")
+                            format!("* LIST (\\HasNoChildren) \"/\" \"INBOX\"\r\n* LIST (\\HasNoChildren \\Drafts) \"/\" \"Drafts\"\r\n* LIST (\\HasNoChildren \\Sent) \"/\" \"Sent Messages\"\r\n* LIST (\\HasNoChildren \\Trash) \"/\" \"Deleted Messages\"\r\n{tag} OK done\r\n")
                         } else if upper.starts_with("EXAMINE") || upper.starts_with("SELECT") {
                             format!("* {} EXISTS\r\n* OK [UIDVALIDITY 42] ok\r\n{tag} OK [READ-ONLY] done\r\n", messages.len())
                         } else if upper.starts_with("UID SEARCH") {
@@ -501,7 +501,7 @@ pub mod tests {
         assert!(imap.login("ana@example.com", "wrong").unwrap_err().contains("app password"));
         imap.login("ana@example.com", "app-pass").unwrap();
         let boxes = imap.list().unwrap();
-        assert_eq!(boxes.iter().map(|b| (b.shown.as_str(), b.special.as_deref())).collect::<Vec<_>>(), vec![("INBOX", None), ("Drafts", Some("\\Drafts")), ("Sent Messages", Some("\\Sent"))]);
+        assert_eq!(boxes.iter().map(|b| (b.shown.as_str(), b.special.as_deref())).collect::<Vec<_>>(), vec![("INBOX", None), ("Drafts", Some("\\Drafts")), ("Sent Messages", Some("\\Sent")), ("Deleted Messages", Some("\\Trash"))]);
         assert_eq!(imap.examine("INBOX").unwrap(), 42);
         assert_eq!(imap.search_since("1-Oct-2026").unwrap(), vec![7, 9]);
         let got = imap.fetch(&[7, 9]).unwrap();

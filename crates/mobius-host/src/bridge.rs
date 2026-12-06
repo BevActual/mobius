@@ -4859,6 +4859,21 @@ impl Bridge {
             "drafts" => Ok(m.drafts()),
             "saveDraft" => m.save_draft(args.first().unwrap_or(&Value::Null), "you"),
             "deleteDraft" => text(0).ok_or_else(|| "a draft is needed".to_owned()).and_then(|id| m.delete_draft(id)),
+            // A file the person picked or dropped on their draft, as base64 (the 25 MB cap is checked in the store).
+            "attach" => match (text(0), text(1), text(2)) {
+                (Some(id), Some(name), Some(data)) if data.len() <= 36 * 1024 * 1024 => {
+                    use base64::Engine;
+                    base64::engine::general_purpose::STANDARD.decode(data).map_err(|_| "That file could not be read.".to_owned()).and_then(|bytes| m.attach(id, name, &bytes))
+                }
+                (Some(_), Some(_), Some(_)) => Err("That's more than 25 MB, more than most mail servers take. Share a link to it instead.".to_owned()),
+                _ => Err("a draft and a file are needed".to_owned()),
+            },
+            // The person's own Unsubscribe, after they confirmed it: never the agent's.
+            "unsubscribe" => text(0).ok_or_else(|| "a message is needed".to_owned()).and_then(|id| m.unsubscribe(id)),
+            "detach" => match (text(0), text(1)) {
+                (Some(id), Some(name)) => m.detach(id, name),
+                _ => Err("a draft and a file are needed".to_owned()),
+            },
             "send" => text(0).ok_or_else(|| "a draft is needed".to_owned()).and_then(|id| m.send(id)),
             "plan" => Ok(m.plan()),
             "keepPlan" => m.keep_plan(args.first().unwrap_or(&Value::Null)).map(|kept| {
@@ -4882,6 +4897,11 @@ impl Bridge {
             }),
             "archive" => match (text(0), args.get(1).and_then(Value::as_bool)) {
                 (Some(id), Some(on)) => m.archive(id, on),
+                _ => Err("that cannot be done".to_owned()),
+            },
+            // The person's own Delete (or put back), never the agent's.
+            "trash" => match (text(0), args.get(1).and_then(Value::as_bool)) {
+                (Some(id), Some(on)) => m.trash(id, on),
                 _ => Err("that cannot be done".to_owned()),
             },
             "remind" => text(0).ok_or_else(|| "a message is needed".to_owned()).and_then(|id| m.remind(id, args.get(1).and_then(Value::as_i64))),

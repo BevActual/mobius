@@ -264,16 +264,16 @@ export interface WikiVersion { checkpoint: string; whenMs: number; content: stri
 /** Someone in an email's From, To or Cc. */
 export interface MailPerson { name: string; email: string }
 /** A message in the Mail app's list. `box` is inbox or sent; `category` is sorted on this computer. */
-export interface MailMessage { id: string; account: string; box: 'inbox' | 'sent'; uid: number; from: MailPerson; to: MailPerson[]; cc: MailPerson[]; subject: string; dateMs: number; seen: boolean; flagged: boolean; preview: string; category: MailCategory; attachments: string[]; /** A kept Get to zero plan said it needs a reply. */ needsReply?: boolean; laterMs?: number | null; archived?: boolean; /** Its Message-ID and the ones it replies to (References, In-Reply-To), for its conversation. */ messageId?: string; references?: string[] }
+export interface MailMessage { id: string; account: string; box: 'inbox' | 'sent'; uid: number; from: MailPerson; to: MailPerson[]; cc: MailPerson[]; subject: string; dateMs: number; seen: boolean; flagged: boolean; preview: string; category: MailCategory; attachments: string[]; /** A kept Get to zero plan said it needs a reply. */ needsReply?: boolean; laterMs?: number | null; archived?: boolean; /** Deleted: in Trash. */ trashed?: boolean; /** Its Message-ID and the ones it replies to (References, In-Reply-To), for its conversation. */ messageId?: string; references?: string[] }
 export type MailCategory = 'primary' | 'transactions' | 'updates';
 /** A whole message: its text, and its HTML (shown sandboxed, without loading anything from the web). */
-export interface MailContent { id: string; from: MailPerson; to: MailPerson[]; cc: MailPerson[]; subject: string; dateMs: number; text: string; html: string | null; attachments: string[]; category?: MailCategory; /** Each attachment's name and size in bytes, in order: `saveAttachment` takes its place here. */ files?: { name: string; size: number }[] }
+export interface MailContent { id: string; from: MailPerson; to: MailPerson[]; cc: MailPerson[]; subject: string; dateMs: number; text: string; html: string | null; attachments: string[]; category?: MailCategory; /** Each attachment's name and size in bytes, in order: `saveAttachment` takes its place here. */ files?: { name: string; size: number }[]; /** How the list it came from says to leave it (List-Unsubscribe). */ unsubscribe?: { web: string | null; mail: string | null; oneClick: boolean } | null }
 /** A draft: the person's, or one Mobius suggested (`by` mobius), which waits as a suggestion until opened. */
 export interface MailDraft {
   /** Send later: when it goes, as you scheduled it. */
   sendAtMs?: number | null;
   /** Remind if no reply: once sent, when to remind you unless someone it went to has answered (null: no reminder). */
-  remindMs?: number | null; id: string; account: string; to: string; cc: string; subject: string; body: string; replyTo: string | null; by: 'you' | 'mobius'; why: string; updatedMs: number }
+  remindMs?: number | null; id: string; account: string; to: string; cc: string; subject: string; body: string; replyTo: string | null; by: 'you' | 'mobius'; why: string; updatedMs: number; /** Files attached, sent with it. */ files?: { name: string; size: number }[] }
 /** A sent message waiting on an answer (Remind if no reply). `due`: its time came with no answer. */
 export interface MailFollowUp { messageId: string; /** Its copy in Sent here, once Sent has it. */ sentId: string | null; account: string; to: string[]; subject: string; sentMs: number; remindMs: number; replyId: string | null; repliedMs: number | null; status: 'waiting' | 'due' | 'replied' }
 export interface MailAccount { id: string; name: string; email: string; lastSyncMs: number; problem: string | null }
@@ -1315,7 +1315,8 @@ export interface MobiusBridge {
     connect(account: { preset: string; email: string; password: string; imapHost?: string; imapPort?: number; smtpHost?: string; smtpPort?: number }): Promise<{ id: string; email: string } | NotesFailure>;
     removeAccount(id: string): Promise<{ ok: true } | NotesFailure>;
     sync(id: string | null): Promise<MailAccount[] | NotesFailure>;
-    list(box: 'inbox' | 'sent' | 'all', category: MailCategory | 'all', query: string): Promise<MailMessage[] | NotesFailure>;
+    /** `trash` lists what was deleted; nothing else does. The query takes from:, to:, subject:, has:attachment, is:unread, is:flagged, before: and after:. */
+    list(box: 'inbox' | 'sent' | 'all' | 'trash', category: MailCategory | 'all', query: string): Promise<MailMessage[] | NotesFailure>;
     counts(): Promise<MailCounts | NotesFailure>;
     read(id: string): Promise<MailContent | NotesFailure>;
     /** Saves an attachment (its place in `files`) in the Downloads folder; programs are refused. */
@@ -1325,6 +1326,11 @@ export interface MobiusBridge {
     drafts(): Promise<MailDraft[] | NotesFailure>;
     saveDraft(draft: Partial<MailDraft>): Promise<MailDraft | NotesFailure>;
     deleteDraft(id: string): Promise<{ ok: true } | NotesFailure>;
+    /** Attaches a file (as base64) to a kept draft; answers the draft. At most 25 MB in all. */
+    attach?(id: string, name: string, base64: string): Promise<MailDraft | NotesFailure>;
+    detach?(id: string, name: string): Promise<MailDraft | NotesFailure>;
+    /** Leaves the list a message came from: done here with a one-click address, else where to go (a page, or a message to send). */
+    unsubscribe?(id: string): Promise<{ done: true } | { web: string } | { mail: string; subject: string } | NotesFailure>;
     send(id: string): Promise<{ ok: true } | NotesFailure>;
     /** Get to zero: what Mobius proposes for everything in the inbox. */
     plan?(): Promise<MailPlan | NotesFailure>;
@@ -1333,6 +1339,8 @@ export interface MobiusBridge {
     /** Undo all: put back everything the last kept plan did. */
     undoPlan?(): Promise<{ ok: true } | NotesFailure>;
     archive?(id: string, on: boolean): Promise<{ ok: true } | NotesFailure>;
+    /** Delete to Trash (the server's too), or put back in the inbox. */
+    trash?(id: string, on: boolean): Promise<{ ok: true } | NotesFailure>;
     /** Out of the inbox until then (null: back now). */
     remind?(id: string, atMs: number | null): Promise<{ ok: true } | NotesFailure>;
     /** Send later: when a kept draft of yours goes (null: unschedule). */

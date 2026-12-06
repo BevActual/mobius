@@ -12,7 +12,7 @@ export const UNDO_SEND_MS = 5000;
  * as Superhuman's split inbox does: Important (the Primary label), Other (the rest), and Waiting, sent mail that waits
  * on a reply.
  */
-export type MailBox = 'inbox' | 'sent' | 'flagged' | 'later' | 'archive';
+export type MailBox = 'inbox' | 'sent' | 'flagged' | 'later' | 'archive' | 'trash';
 export type MailView = { kind: 'box'; box: MailBox; category: MailCategory | 'all' | 'other' } | { kind: 'drafts'; only?: 'mobius' } | { kind: 'waiting' };
 
 /** Where Mail opens: the inbox's Important tab. */
@@ -20,6 +20,7 @@ export const IMPORTANT: MailView = { kind: 'box', box: 'inbox', category: 'prima
 
 /** What the list shows for a mailbox: Flagged, Later and Done are read from all mail and picked here. */
 export function inBox(box: MailBox, all: readonly MailMessage[], category: MailCategory | 'all' | 'other' = 'all', now = Date.now()): MailMessage[] {
+  if (box === 'trash') return [...all];
   if (box === 'flagged') return all.filter((m) => m.flagged);
   if (box === 'archive') return all.filter((m) => m.archived && m.box === 'inbox');
   if (box === 'later') return all.filter((m) => m.box === 'inbox' && !m.archived && (m.laterMs ?? 0) > now).sort((a, b) => (a.laterMs ?? 0) - (b.laterMs ?? 0));
@@ -111,7 +112,7 @@ export function useMail() {
     if (!api) return;
     const mine = ++reading.current;
     const v = live.current.view;
-    const [a, list, c, d] = await Promise.all([api.accounts(), v.kind === 'box' ? (v.box === 'inbox' || v.box === 'sent' ? api.list(v.box, v.category === 'other' ? 'all' : v.category, live.current.query) : api.list('all', 'all', live.current.query)) : Promise.resolve([] as MailMessage[]), api.counts(), api.drafts()]);
+    const [a, list, c, d] = await Promise.all([api.accounts(), v.kind === 'box' ? (v.box === 'inbox' || v.box === 'sent' ? api.list(v.box, v.category === 'other' ? 'all' : v.category, live.current.query) : api.list(v.box === 'trash' ? 'trash' : 'all', 'all', live.current.query)) : Promise.resolve([] as MailMessage[]), api.counts(), api.drafts()]);
     if (mine !== reading.current) return;
     if (!isNotesFailure(a)) setAccounts(a);
     if (!isNotesFailure(list)) setMessages(v.kind === 'box' ? inBox(v.box, list, v.category) : list);
@@ -245,6 +246,48 @@ export function useMail() {
    * E: the whole conversation out of the inbox (still in Archive and search), or back in it. The next one opens.
    * Undo puts back just what this took out.
    */
+  /**
+   * The same to several conversations at once (chosen in the list): Done, Delete, read or unread, flag. Done and
+   * Delete get one Undo for all of them.
+   */
+  const many = useCallback(async (action: 'done' | 'delete' | 'read' | 'unread' | 'flag' | 'unflag', ids: readonly string[]) => {
+    if (!api) return;
+    const all = [...new Set(ids.flatMap((id) => sameThread(id)))];
+    reading.current += 1;
+    const run = async (one: string, on: boolean) => {
+      const done = action === 'done' ? await api.archive?.(one, on)
+        : action === 'delete' ? await api.trash?.(one, on)
+          : action === 'read' || action === 'unread' ? await api.flag(one, 'seen', action === 'read' ? on : !on)
+            : await api.flag(one, 'flagged', action === 'flag' ? on : !on);
+      if (done && isNotesFailure(done)) setMessage(done.message);
+    };
+    for (const one of all) await run(one, true);
+    if (all.some((one) => live.current.open?.id === one) && (action === 'done' || action === 'delete')) setOpen(null);
+    const n = ids.length;
+    const what = `${n} conversation${n === 1 ? '' : 's'}`;
+    if (action === 'done' || action === 'delete') setUndo({ text: action === 'done' ? `Done: ${what}` : `Deleted ${what}`, run: async () => { setUndo(null); for (const one of all) await run(one, false); await refresh(); } });
+    await refresh();
+  }, [api, refresh, messages]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /**
+   * #: the whole conversation to Trash (the server's too), or back in the inbox. The next one opens; Undo puts back
+   * just what this deleted.
+   */
+  const trash = useCallback(async (id: string, on = true) => {
+    const ids = sameThread(id);
+    const open = live.current.open?.id;
+    const next = open && ids.includes(open) ? after(id) : null;
+    reading.current += 1;
+    for (const one of ids) {
+      const done = await api?.trash?.(one, on);
+      if (!done || isNotesFailure(done)) { if (done) setMessage(done.message); return; }
+    }
+    if (!next) setOpen((cur) => (cur && ids.includes(cur.id) ? null : cur));
+    setUndo({ text: on ? `Deleted “${subjectOf(id)}”` : `Moved “${subjectOf(id)}” to Inbox`, run: async () => { setUndo(null); for (const one of ids) await api?.trash?.(one, !on); await refresh(); } });
+    await refresh();
+    if (next) await read(next);
+  }, [api, refresh, read, messages, rows]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const archive = useCallback(async (id: string, on = true) => {
     const ids = sameThread(id);
     const open = live.current.open?.id;
@@ -303,7 +346,7 @@ export function useMail() {
 
   // A message waiting out its Undo seconds is not shown as a draft.
   const shownDrafts = useMemo(() => (holding.size === 0 ? drafts : drafts.filter((d) => !holding.has(d.id))), [drafts, holding]);
-  return { available: api !== undefined, loaded, accounts, view, setView, query, setQuery, messages, rows, counts, drafts: shownDrafts, open, setOpen, read, editing, setEditing, connect, sync, syncing, removeAccount, sort, flag, saveDraft, deleteDraft, send, reply, forward, compose, undo, clearUndo, message, refresh, archive, later, schedule };
+  return { available: api !== undefined, loaded, accounts, view, setView, query, setQuery, messages, rows, counts, drafts: shownDrafts, open, setOpen, read, editing, setEditing, connect, sync, syncing, removeAccount, sort, flag, saveDraft, deleteDraft, send, reply, forward, compose, undo, clearUndo, message, refresh, archive, trash, many, later, schedule };
 }
 
 export type MailState = ReturnType<typeof useMail>;

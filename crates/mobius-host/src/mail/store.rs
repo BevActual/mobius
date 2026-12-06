@@ -108,6 +108,9 @@ pub struct Message {
     /// Out of the inbox until then (Later, Remind me).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub later_ms: Option<i64>,
+    /// Deleted: in Trash, out of every other list and search, until it is put back.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub trashed: bool,
     /// A kept plan said it needs a reply.
     #[serde(default)]
     pub needs_reply: bool,
@@ -121,6 +124,7 @@ pub struct Message {
 pub enum Move {
     ToArchive,
     ToLater,
+    ToTrash,
     Back,
 }
 
@@ -148,6 +152,56 @@ pub struct Draft {
     /// Remind if no reply: once sent, the person is reminded then unless someone it went to has answered.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub remind_ms: Option<i64>,
+    /// Files attached, kept beside the draft (`drafts/<id>/<name>`) until it is sent or deleted.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub files: Vec<DraftFile>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct DraftFile {
+    pub name: String,
+    pub size: u64,
+}
+
+/// What one message may carry in attachments, as most mail servers take (Gmail and Outlook stop at 25 MB).
+pub const MAX_ATTACHED: u64 = 25 * 1024 * 1024;
+
+/// A file's name as given, made safe to keep: no folders, no leading dots, no characters Windows refuses.
+pub fn attachment_name(name: &str) -> Option<String> {
+    let base = name.rsplit(['/', '\\']).next().unwrap_or(name);
+    let clean: String = base.chars().filter(|c| !c.is_control() && !"<>:\"|?*".contains(*c)).collect();
+    let clean = clean.trim().trim_start_matches('.').trim().to_owned();
+    (!clean.is_empty() && clean.len() <= 200).then_some(clean)
+}
+
+/// A content type for an attached file, by its name's ending.
+fn content_type_of(name: &str) -> &'static str {
+    let ext = name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).unwrap_or_default();
+    match ext.as_str() {
+        "pdf" => "application/pdf",
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        "svg" => "image/svg+xml",
+        "txt" | "md" => "text/plain",
+        "csv" => "text/csv",
+        "html" | "htm" => "text/html",
+        "ics" => "text/calendar",
+        "zip" => "application/zip",
+        "json" => "application/json",
+        "doc" => "application/msword",
+        "docx" => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "xls" => "application/vnd.ms-excel",
+        "xlsx" => "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "ppt" => "application/vnd.ms-powerpoint",
+        "pptx" => "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        "mp3" => "audio/mpeg",
+        "wav" => "audio/wav",
+        "mp4" => "video/mp4",
+        "mov" => "video/quicktime",
+        _ => "application/octet-stream",
+    }
 }
 
 /// A sent message the person wants an answer to: "Remind if no reply".
@@ -249,8 +303,104 @@ struct PlanUndo {
 pub const TODO_LIST: &str = "From mail";
 
 /// Whether a message shows in the inbox now: not archived, and not put off until later.
+/// A search as typed: plain words (each found somewhere in the message) and the operators Gmail and Superhuman
+/// take: `from:`, `to:`, `subject:`, `has:attachment`, `is:unread`/`is:read`/`is:flagged`, `before:`/`after:` a day
+/// (YYYY-MM-DD). Quotes keep words together (`subject:"budget review"`). An unknown operator is searched as words.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Search {
+    pub words: Vec<String>,
+    pub from: Vec<String>,
+    pub to: Vec<String>,
+    pub subject: Vec<String>,
+    pub attachment: bool,
+    pub unread: Option<bool>,
+    pub flagged: bool,
+    pub before_ms: Option<i64>,
+    pub after_ms: Option<i64>,
+}
+
+impl Search {
+    pub fn read(query: &str) -> Search {
+        let mut out = Search::default();
+        for term in search_terms(query) {
+            let lower = term.to_lowercase();
+            let (key, value) = lower.split_once(':').map_or(("", lower.as_str()), |(k, v)| (k, v));
+            let value = value.trim_matches('"').to_owned();
+            match (key, value.as_str()) {
+                ("from", v) if !v.is_empty() => out.from.push(v.to_owned()),
+                ("to", v) if !v.is_empty() => out.to.push(v.to_owned()),
+                ("subject", v) if !v.is_empty() => out.subject.push(v.to_owned()),
+                ("has", "attachment" | "attachments" | "file" | "files") => out.attachment = true,
+                ("is", "unread") => out.unread = Some(true),
+                ("is", "read") => out.unread = Some(false),
+                ("is", "flagged" | "starred") => out.flagged = true,
+                ("before", v) if day_ms(v).is_some() => out.before_ms = day_ms(v),
+                ("after", v) if day_ms(v).is_some() => out.after_ms = day_ms(v).map(|d| d + 86_400_000),
+                _ => out.words.push(lower.trim_matches('"').to_owned()),
+            }
+        }
+        out.words.retain(|w| !w.is_empty());
+        out
+    }
+
+    /// Whether a message meets the operators (the plain words are matched by the caller).
+    pub fn matches(&self, m: &Message) -> bool {
+        let person = |p: &Person, v: &str| p.name.to_lowercase().contains(v) || p.email.to_lowercase().contains(v);
+        self.from.iter().all(|v| person(&m.from, v))
+            && self.to.iter().all(|v| m.to.iter().chain(m.cc.iter()).any(|p| person(p, v)))
+            && self.subject.iter().all(|v| m.subject.to_lowercase().contains(v.as_str()))
+            && (!self.attachment || !m.attachments.is_empty())
+            && self.unread.is_none_or(|u| u != m.seen)
+            && (!self.flagged || m.flagged)
+            && self.before_ms.is_none_or(|t| m.date_ms < t)
+            && self.after_ms.is_none_or(|t| m.date_ms >= t)
+    }
+}
+
+/// A query cut into terms at spaces, keeping quoted words together (`subject:"a b"` is one term).
+fn search_terms(query: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut now = String::new();
+    let mut quoted = false;
+    for c in query.chars() {
+        match c {
+            '"' => {
+                quoted = !quoted;
+                now.push(c);
+            }
+            c if c.is_whitespace() && !quoted => {
+                if !now.is_empty() {
+                    out.push(std::mem::take(&mut now));
+                }
+            }
+            c => now.push(c),
+        }
+    }
+    if !now.is_empty() {
+        out.push(now);
+    }
+    out
+}
+
+/// The start of a day written YYYY-MM-DD (or YYYY/MM/DD), in UTC ms.
+fn day_ms(day: &str) -> Option<i64> {
+    let mut parts = day.split(['-', '/']).map(|p| p.parse::<i64>().ok());
+    let (y, m, d) = (parts.next()??, parts.next()??, parts.next()??);
+    if parts.next().is_some() || !(1..=12).contains(&m) || !(1..=31).contains(&d) {
+        return None;
+    }
+    // Days from 1970-01-01 (Howard Hinnant's days_from_civil).
+    let y = if m <= 2 { y - 1 } else { y };
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let mp = (m + 9) % 12;
+    let doy = (153 * mp + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    Some((era * 146_097 + doe - 719_468) * 86_400_000)
+}
+
 fn in_inbox(m: &Message, now: i64) -> bool {
-    m.mailbox == "inbox" && !m.archived && m.later_ms.is_none_or(|t| t <= now)
+    m.mailbox == "inbox" && !m.archived && !m.trashed && m.later_ms.is_none_or(|t| t <= now)
 }
 
 /// Words that mark a message as asking the person for something.
@@ -786,9 +936,32 @@ pub fn read_message(raw: &[u8]) -> Value {
         "subject": m.subject().unwrap_or(""), "dateMs": m.date().map_or(0, |d| d.to_timestamp() * 1000),
         "text": text, "html": html, "attachments": m.attachments().filter_map(|a| a.attachment_name()).map(str::to_owned).collect::<Vec<_>>(),
         "messageId": m.message_id().unwrap_or(""),
+        "unsubscribe": unsubscribe_of(m.header_raw("List-Unsubscribe"), m.header_raw("List-Unsubscribe-Post")),
         // Each attachment's name and size, for its chip; `saveAttachment` takes its place in this list.
         "files": m.attachments().map(|a| json!({ "name": a.attachment_name().unwrap_or("attachment"), "size": a.contents().len() })).collect::<Vec<_>>(),
     })
+}
+
+/// How a mailing list says to leave it (List-Unsubscribe, RFC 2369): a web address, a mail address, and whether
+/// the web address takes a one-click POST with nothing else to do (RFC 8058). Null when it says nothing usable.
+pub fn unsubscribe_of(header: Option<&str>, post: Option<&str>) -> Value {
+    let Some(header) = header else { return Value::Null };
+    let mut web: Option<String> = None;
+    let mut mail: Option<String> = None;
+    for part in header.split(',') {
+        let item = part.trim().trim_start_matches('<').trim_end_matches('>').trim();
+        let item: String = item.chars().filter(|c| !c.is_whitespace()).collect();
+        if web.is_none() && item.starts_with("https://") && item.len() < 2000 {
+            web = Some(item);
+        } else if mail.is_none() && item.to_ascii_lowercase().starts_with("mailto:") && item.len() < 1000 {
+            mail = Some(item[7..].to_owned());
+        }
+    }
+    if web.is_none() && mail.is_none() {
+        return Value::Null;
+    }
+    let one_click = web.is_some() && post.is_some_and(|p| p.replace(' ', "").eq_ignore_ascii_case("List-Unsubscribe=One-Click"));
+    json!({ "web": web, "mail": mail, "oneClick": one_click })
 }
 
 /// Kinds of file Mobius does not save from mail: programs and scripts that would run when opened.
@@ -1047,7 +1220,7 @@ impl Mail {
             None => (Person { name: String::new(), email: String::new() }, Vec::new(), Vec::new(), String::new(), 0, String::from_utf8_lossy(raw).into_owned(), Vec::new(), String::new(), Vec::new(), false),
         };
         let category = if mailbox == "sent" { "primary" } else { categorize(&subject, &from.email, list, &text) }.to_owned();
-        Message { id: format!("{account}/{mailbox}/{uid}"), account: account.to_owned(), mailbox: mailbox.to_owned(), uid, from, to, cc, subject, date_ms, seen: has("\\Seen") || mailbox == "sent", flagged: has("\\Flagged"), preview: preview_of(&text), category, attachments, message_id, references, list, archived: false, later_ms: None, needs_reply: false, server_box: None }
+        Message { id: format!("{account}/{mailbox}/{uid}"), account: account.to_owned(), mailbox: mailbox.to_owned(), uid, from, to, cc, subject, date_ms, seen: has("\\Seen") || mailbox == "sent", flagged: has("\\Flagged"), preview: preview_of(&text), category, attachments, message_id, references, list, archived: false, later_ms: None, trashed: false, needs_reply: false, server_box: None }
     }
 
     /// The unread messages in the inbox, newest first: what Triage sorts.
@@ -1174,19 +1347,22 @@ impl Mail {
 
     /// Messages, newest first: a mailbox (`inbox` or `sent`), a category (or `all`), and words to look for.
     pub fn list(&self, mailbox: &str, category: &str, query: &str, limit: usize) -> Value {
-        let words: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
+        let search = Search::read(query);
+        let words = &search.words;
         let saved = self.lock();
         let now = i64::try_from(now_ms()).unwrap_or(i64::MAX);
         let mut found: Vec<&Message> = saved
             .messages
             .iter()
-            .filter(|m| mailbox == "all" || m.mailbox == mailbox)
+            // Trash lists what was deleted, from every box; nothing else lists it.
+            .filter(|m| if mailbox == "trash" { m.trashed } else { !m.trashed && (mailbox == "all" || m.mailbox == mailbox) })
             .filter(|m| mailbox != "inbox" || in_inbox(m, now))
             .filter(|m| category == "all" || m.category == category)
             .filter(|m| {
                 let hay = format!("{} {} {} {} {}", m.subject, m.from.name, m.from.email, m.preview, m.to.iter().map(|p| format!("{} {}", p.name, p.email)).collect::<Vec<_>>().join(" ")).to_lowercase();
                 words.iter().all(|w| hay.contains(w))
             })
+            .filter(|m| search.matches(m))
             .collect();
         found.sort_by_key(|m| std::cmp::Reverse(m.date_ms));
         json!(found.into_iter().take(limit).collect::<Vec<_>>())
@@ -1213,6 +1389,34 @@ impl Mail {
             }
         }
         Ok(out)
+    }
+
+    /// Unsubscribe from the list a message came from, on the person's own word. With a one-click address (RFC 8058)
+    /// it is done here with one POST, and answers `{ done: true }`; otherwise it answers where to go: `{ web }` to
+    /// open, or `{ mail, subject }` for a message the person sends.
+    pub fn unsubscribe(&self, id: &str) -> Res<Value> {
+        let file = self.file_of(id).ok_or("That message is not known.")?;
+        let raw = std::fs::read(&file).map_err(|_| "That message is no longer here.".to_owned())?;
+        let how = read_message(&raw)["unsubscribe"].clone();
+        if how.is_null() {
+            return Err("This message doesn't say how to unsubscribe.".into());
+        }
+        if how["oneClick"] == true
+            && let Some(url) = how["web"].as_str()
+        {
+            let http: ureq::Agent = ureq::Agent::config_builder().http_status_as_error(false).timeout_global(Some(std::time::Duration::from_secs(20))).max_redirects(0).build().into();
+            return match http.post(url).header("Content-Type", "application/x-www-form-urlencoded").send("List-Unsubscribe=One-Click") {
+                Ok(r) if r.status().is_success() || r.status().is_redirection() => Ok(json!({ "done": true })),
+                Ok(r) => Err(format!("The sender's server said no ({}). Try their page instead.", r.status().as_u16())),
+                Err(e) => Err(format!("The sender's server could not be reached: {e}")),
+            };
+        }
+        if let Some(mail) = how["mail"].as_str() {
+            let (to, query) = mail.split_once('?').unwrap_or((mail, ""));
+            let subject = query.split('&').find_map(|kv| kv.strip_prefix("subject=")).map_or_else(|| "unsubscribe".to_owned(), |s| s.replace("%20", " ").replace('+', " "));
+            return Ok(json!({ "mail": to, "subject": subject }));
+        }
+        Ok(json!({ "web": how["web"] }))
     }
 
     fn set_flag(&self, m: &Message, flag: &str, on: bool) {
@@ -1382,6 +1586,7 @@ impl Mail {
                 let inbox = boxes.iter().find(|b| b.name.eq_ignore_ascii_case("INBOX")).map_or_else(|| "INBOX".to_owned(), |b| b.name.clone());
                 let archive = boxes.iter().find(|b| b.special.as_deref().is_some_and(|s| s.eq_ignore_ascii_case("\\Archive"))).or_else(|| boxes.iter().find(|b| b.special.as_deref().is_some_and(|s| s.eq_ignore_ascii_case("\\All")))).or_else(|| boxes.iter().find(|b| b.name.eq_ignore_ascii_case("Archive"))).map(|b| b.name.clone());
                 let later = boxes.iter().find(|b| b.name.eq_ignore_ascii_case("Later")).map(|b| b.name.clone());
+                let trash = boxes.iter().find(|b| b.special.as_deref().is_some_and(|s| s.eq_ignore_ascii_case("\\Trash"))).or_else(|| boxes.iter().find(|b| ["Trash", "Deleted Items", "Deleted Messages", "Bin"].iter().any(|n| b.name.eq_ignore_ascii_case(n)))).map(|b| b.name.clone());
                 let mut out = Vec::new();
                 for (m, mv) in messages.iter().filter(|(m, _)| m.account == account_id) {
                     let result = match mv {
@@ -1392,10 +1597,29 @@ impl Mail {
                             }
                             c.select(&inbox).and_then(|()| c.move_uid(m.uid, &name)).map(|()| Some(label.to_owned()))
                         }
+                        // Deleted: to the server's Trash, which it empties in its own time. A server with none
+                        // keeps it where it is; Mobius still shows it only in Trash.
+                        Move::ToTrash => match &trash {
+                            Some(name) => {
+                                let from = match m.server_box.as_deref() {
+                                    Some("archive") => archive.clone().unwrap_or_else(|| "Archive".to_owned()),
+                                    Some("later") => later.clone().unwrap_or_else(|| "Later".to_owned()),
+                                    _ => inbox.clone(),
+                                };
+                                let moved = if m.server_box.is_some() && !m.message_id.is_empty() {
+                                    c.select(&from).and_then(|()| c.search_message_id(&m.message_id)).and_then(|uids| uids.into_iter().try_for_each(|u| c.move_uid(u, name)))
+                                } else {
+                                    c.select(&from).and_then(|()| c.move_uid(m.uid, name))
+                                };
+                                moved.map(|()| Some("trash".to_owned()))
+                            }
+                            None => Ok(m.server_box.clone()),
+                        },
                         Move::Back => {
                             let from = match m.server_box.as_deref() {
                                 Some("archive") => Some(archive.clone().unwrap_or_else(|| "Archive".to_owned())),
                                 Some("later") => Some(later.clone().unwrap_or_else(|| "Later".to_owned())),
+                                Some("trash") => trash.clone(),
                                 _ => None,
                             };
                             match (from, m.message_id.is_empty()) {
@@ -1453,6 +1677,23 @@ impl Mail {
         self.save(&saved);
         drop(saved);
         self.server_moves(&[(id.to_owned(), if on { Move::ToArchive } else { Move::Back })]);
+        Ok(json!({ "ok": true }))
+    }
+
+    /// #: deletes a message to Trash, or puts it back in the inbox. Mail the person sent stays only in Mobius's
+    /// Trash (Sent on the server keeps it).
+    pub fn trash(&self, id: &str, on: bool) -> Res<Value> {
+        let mut saved = self.lock();
+        let m = saved.messages.iter_mut().find(|m| m.id == id).ok_or("That message is not known.")?;
+        m.trashed = on;
+        // Put back from Trash: into the inbox, as Gmail's Move to Inbox does.
+        if !on {
+            m.archived = false;
+            m.later_ms = None;
+        }
+        self.save(&saved);
+        drop(saved);
+        self.server_moves(&[(id.to_owned(), if on { Move::ToTrash } else { Move::Back })]);
         Ok(json!({ "ok": true }))
     }
 
@@ -1558,7 +1799,7 @@ impl Mail {
             Some(v) => v.as_i64(),
             None => existing.and_then(|i| saved.drafts[i].remind_ms),
         };
-        let draft = Draft { id: existing.map_or_else(new_id, |i| saved.drafts[i].id.clone()), account, to, cc: s("cc").unwrap_or_default(), subject, body, reply_to, by: by.to_owned(), why: s("why").unwrap_or_default(), updated_ms: now_ms(), send_at_ms: existing.and_then(|i| saved.drafts[i].send_at_ms), remind_ms };
+        let draft = Draft { id: existing.map_or_else(new_id, |i| saved.drafts[i].id.clone()), account, to, cc: s("cc").unwrap_or_default(), subject, body, reply_to, by: by.to_owned(), why: s("why").unwrap_or_default(), updated_ms: now_ms(), send_at_ms: existing.and_then(|i| saved.drafts[i].send_at_ms), remind_ms, files: existing.map(|i| saved.drafts[i].files.clone()).unwrap_or_default() };
         match existing {
             Some(i) => saved.drafts[i] = draft.clone(),
             None => {
@@ -1580,7 +1821,55 @@ impl Mail {
             return Err("That draft is gone.".into());
         }
         self.save(&saved);
+        self.drop_draft_files(id);
         Ok(json!({ "ok": true }))
+    }
+
+    /// Where a draft's attached files are kept.
+    fn draft_folder(&self, id: &str) -> Option<PathBuf> {
+        (!id.is_empty() && id.len() <= 64 && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')).then(|| self.dir.join("drafts").join(id))
+    }
+
+    fn drop_draft_files(&self, id: &str) {
+        if let Some(folder) = self.draft_folder(id) {
+            let _ = std::fs::remove_dir_all(folder);
+        }
+    }
+
+    /// Attaches a file to a draft (one already there by that name is replaced). Answers the draft.
+    pub fn attach(&self, id: &str, name: &str, bytes: &[u8]) -> Res<Value> {
+        let name = attachment_name(name).ok_or("That file's name can't be used.")?;
+        let folder = self.draft_folder(id).ok_or("That draft is gone.")?;
+        let mut saved = self.lock();
+        let d = saved.drafts.iter_mut().find(|d| d.id == id).ok_or("That draft is gone.")?;
+        let others: u64 = d.files.iter().filter(|f| f.name != name).map(|f| f.size).sum();
+        let size = bytes.len() as u64;
+        if others + size > MAX_ATTACHED {
+            return Err(format!("That's more than {} MB in all, more than most mail servers take. Share a link to it instead.", MAX_ATTACHED / (1024 * 1024)));
+        }
+        std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+        std::fs::write(folder.join(&name), bytes).map_err(|e| format!("The file could not be kept with the draft: {e}"))?;
+        d.files.retain(|f| f.name != name);
+        d.files.push(DraftFile { name, size });
+        d.updated_ms = now_ms();
+        let out = json!(d.clone());
+        self.save(&saved);
+        Ok(out)
+    }
+
+    /// Takes a file off a draft. Answers the draft.
+    pub fn detach(&self, id: &str, name: &str) -> Res<Value> {
+        let mut saved = self.lock();
+        let d = saved.drafts.iter_mut().find(|d| d.id == id).ok_or("That draft is gone.")?;
+        d.files.retain(|f| f.name != name);
+        d.updated_ms = now_ms();
+        let out = json!(d.clone());
+        self.save(&saved);
+        drop(saved);
+        if let (Some(folder), Some(name)) = (self.draft_folder(id), attachment_name(name)) {
+            let _ = std::fs::remove_file(folder.join(name));
+        }
+        Ok(out)
     }
 
     /// Sends a draft. Only the window calls this, when the person presses Send; the agent has no way to.
@@ -1617,7 +1906,19 @@ impl Mail {
             let id = format!("<{}>", o.message_id.trim_matches(['<', '>']));
             builder = builder.in_reply_to(id.clone()).references(o.references.iter().map(|r| format!("<{}>", r.trim_matches(['<', '>']))).chain([id]).collect::<Vec<_>>().join(" "));
         }
-        let message = builder.header(ContentType::TEXT_PLAIN).body(draft.body.clone()).map_err(|e| e.to_string())?;
+        let message = if draft.files.is_empty() {
+            builder.header(ContentType::TEXT_PLAIN).body(draft.body.clone()).map_err(|e| e.to_string())?
+        } else {
+            use lettre::message::{Attachment, MultiPart, SinglePart};
+            let folder = self.draft_folder(&draft.id).ok_or("That draft is gone.")?;
+            let mut parts = MultiPart::mixed().singlepart(SinglePart::plain(draft.body.clone()));
+            for f in &draft.files {
+                let bytes = std::fs::read(folder.join(&f.name)).map_err(|_| format!("{} is no longer with the draft. Attach it again.", f.name))?;
+                let kind = ContentType::parse(content_type_of(&f.name)).map_err(|e| e.to_string())?;
+                parts = parts.singlepart(Attachment::new(f.name.clone()).body(bytes, kind));
+            }
+            builder.multipart(parts).map_err(|e| e.to_string())?
+        };
         if account.is_local() {
             // Kept here, in Sent: nothing leaves this computer.
             let raw = message.formatted();
@@ -1631,6 +1932,8 @@ impl Mail {
             saved.drafts.retain(|d| d.id != id);
             Self::track(&mut saved, &draft, &account.id, &message_id);
             self.save(&saved);
+            drop(saved);
+            self.drop_draft_files(id);
             return Ok(json!({ "ok": true }));
         }
         let transport = if test_server(&account.smtp_host) {
@@ -1650,6 +1953,8 @@ impl Mail {
         saved.drafts.retain(|d| d.id != id);
         Self::track(&mut saved, &draft, &account.id, &message_id);
         self.save(&saved);
+        drop(saved);
+        self.drop_draft_files(id);
         Ok(json!({ "ok": true }))
     }
 
@@ -2099,6 +2404,66 @@ mod tests {
     }
 
     #[test]
+    fn delete_moves_to_the_servers_trash_and_put_back_brings_it_to_the_inbox() {
+        let (addr, log) = fake_server(vec![(10, "", ASK.to_vec()), (12, "", RUI.to_vec())]);
+        let dir = tempfile::tempdir().unwrap();
+        let mail = Mail::with_connector(dir.path(), Arc::new(MemorySecrets::new(true)), Mail::plain_connector());
+        let host = addr.ip().to_string();
+        mail.connect("other", "ana@example.com", "app-pass", Some((&host, addr.port())), Some((&host, 1))).unwrap();
+        let inbox = mail.list("inbox", "all", "", 50);
+        let rui = inbox.as_array().unwrap().iter().find(|m| m["uid"] == 12).unwrap()["id"].as_str().unwrap().to_owned();
+        mail.trash(&rui, true).unwrap();
+        assert_eq!(subjects(&mail.list("inbox", "all", "", 50)), ["Build week"]);
+        // (The fake server gives the same mail for Sent: only the inbox's copy was deleted.)
+        let found = mail.list("all", "all", "terrace", 50);
+        assert!(found.as_array().unwrap().iter().all(|m| m["box"] == "sent"), "deleted mail is out of search {found}");
+        assert_eq!(subjects(&mail.list("trash", "all", "", 50)), ["Terrace + lunch for the 13th"]);
+        assert!(log.lock().unwrap().iter().any(|c| c == "UID MOVE 12 \"Deleted Messages\""), "to the server's own Trash");
+        mail.trash(&rui, false).unwrap();
+        assert_eq!(subjects(&mail.list("trash", "all", "", 50)).len(), 0);
+        let said = log.lock().unwrap().clone();
+        assert!(said.iter().any(|c| c == "SELECT \"Deleted Messages\""), "put back from there {said:?}");
+    }
+
+    #[test]
+    fn files_attached_to_a_draft_go_with_it_and_are_cleared_after() {
+        let seed = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(seed.path().join("inbox")).unwrap();
+        std::fs::write(seed.path().join("account.json"), r#"{"name":"Ana Ruiz","email":"ana@northway.example"}"#).unwrap();
+        std::fs::write(seed.path().join("inbox/01-rui.eml"), RUI).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        Mail::import_local(dir.path(), seed.path()).unwrap();
+        let mail = Mail::with_connector(dir.path(), Arc::new(MemorySecrets::new(true)), Box::new(|_, _| Err("no network".into())));
+        let draft = mail.save_draft(&json!({ "to": "rui@example.com", "subject": "Menu", "body": "Attached." }), "you").unwrap();
+        let id = draft["id"].as_str().unwrap().to_owned();
+        let with = mail.attach(&id, "../../menu final.pdf", b"%PDF-1.4 menu").unwrap();
+        assert_eq!(with["files"], json!([{ "name": "menu final.pdf", "size": 13 }]), "no folders in the name");
+        mail.attach(&id, "notes.txt", b"bring wine").unwrap();
+        assert_eq!(mail.detach(&id, "notes.txt").unwrap()["files"].as_array().unwrap().len(), 1);
+        // Saving the words again keeps the files.
+        assert_eq!(mail.save_draft(&json!({ "id": id, "to": "rui@example.com", "subject": "Menu", "body": "Attached, see." }), "you").unwrap()["files"].as_array().unwrap().len(), 1);
+        assert!(mail.attach(&id, "huge.bin", &vec![0u8; usize::try_from(MAX_ATTACHED).unwrap()]).unwrap_err().contains("25 MB"));
+        assert!(mail.dir.join("drafts").join(&id).join("menu final.pdf").exists());
+        mail.send(&id).unwrap();
+        let sent = mail.lock().messages.iter().find(|m| m.mailbox == "sent").cloned().unwrap();
+        assert_eq!(sent.attachments, ["menu final.pdf"]);
+        assert!(!mail.dir.join("drafts").join(&id).exists(), "the kept files go once it is sent");
+        assert_eq!(attachment_name(".hidden"), Some("hidden".into()));
+        assert_eq!(attachment_name("a<b>:c.txt"), Some("abc.txt".into()));
+        assert_eq!(attachment_name("../"), None);
+    }
+
+    #[test]
+    fn a_list_says_how_to_unsubscribe() {
+        assert_eq!(unsubscribe_of(Some("<mailto:u@design.example?subject=stop>, <https://design.example/u/1>"), Some("List-Unsubscribe=One-Click")), json!({ "web": "https://design.example/u/1", "mail": "u@design.example?subject=stop", "oneClick": true }));
+        assert_eq!(unsubscribe_of(Some("<http://insecure.example/u>, <mailto:u@x.example>"), None), json!({ "web": null, "mail": "u@x.example", "oneClick": false }));
+        assert_eq!(unsubscribe_of(Some("<javascript:alert(1)>"), None), Value::Null);
+        assert_eq!(unsubscribe_of(None, None), Value::Null);
+        assert_eq!(read_message(NEWS)["unsubscribe"]["mail"], "u@design.example");
+        assert!(read_message(RUI)["unsubscribe"].is_null());
+    }
+
+    #[test]
     fn drafts_keep_the_words_of_marked_facts_without_the_marks() {
         assert_eq!(without_marks("We are [8 people](trust:yours \"Calendar\") arriving [around 12:30](trust:unsure). See [the site](https://x.example)."), "We are 8 people arriving around 12:30. See [the site](https://x.example).");
         assert_eq!(without_marks("a [b c"), "a [b c");
@@ -2190,6 +2555,24 @@ mod tests {
     }
     fn sorted(why: &str) -> Sorted {
         Sorted { group: "reply".into(), asks: true, urgent: false, why: why.into(), sure: true }
+    }
+
+    #[test]
+    fn search_reads_gmail_style_operators() {
+        let q = Search::read(r#"budget from:priya subject:"build week" has:attachment is:unread before:2026-11-10 after:2026/11/08 is:nonsense"#);
+        assert_eq!(q.words, ["budget", "is:nonsense"]);
+        assert_eq!((q.from.as_slice(), q.subject.as_slice(), q.attachment, q.unread), (&["priya".to_owned()][..], &["build week".to_owned()][..], true, Some(true)));
+        assert_eq!(q.before_ms, Some(1_794_268_800_000));
+        assert_eq!(q.after_ms, Some(1_794_096_000_000 + 86_400_000));
+        let mut m = message("Priya Nair", "priya@example.com", "Build week plan");
+        m.date_ms = 1_794_200_000_000;
+        m.attachments = vec!["plan.pdf".into()];
+        assert!(q.matches(&m));
+        m.seen = true;
+        assert!(!q.matches(&m));
+        assert!(Search::read("is:read from:example.com").matches(&m));
+        assert!(!Search::read("to:lee").matches(&m));
+        assert!(!Search::read("is:flagged").matches(&m));
     }
 
     #[test]
