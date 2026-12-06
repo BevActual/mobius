@@ -131,3 +131,12 @@ describe('theme colours', () => {
     expect(vars['--slide-body-font']).toBe('var(--font-mono)');
   });
 });
+
+describe('builds', () => {
+  it('a slide that builds keeps its line, and a slide that does not writes none', () => {
+    const deck = '<!-- build -->\n## Plan\n- One\n- Two\n\n---\n\n## Plain\n- Three\n';
+    const slides = parseDeck(deck);
+    expect(slides.map((s) => Boolean(s.build))).toEqual([true, false]);
+    expect(writeDeck(slides)).toBe(deck);
+  });
+});

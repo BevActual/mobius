@@ -218,3 +218,9 @@
 .slides-format .slides-accents { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
 .slides-format .slides-accent { width: 20px; height: 20px; border-radius: 50%; background: var(--swatch); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 20%, transparent); }
 .slides-format .slides-accent[aria-checked="true"] { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 20%, transparent), 0 0 0 2px var(--bg), 0 0 0 4px var(--ink); }
+
+/* Play, on a slide that builds: bullets not yet in keep their place unseen; the newest one fades up into it. */
+.slide-play .slide-bullets li[data-build="later"] { visibility: hidden; }
+.slide-play .slide-bullets li[data-build="arriving"] { animation: slide-bullet-in var(--dur-slow) var(--ease); }
+@keyframes slide-bullet-in { from { opacity: 0; transform: translateY(0.3em); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .slide-play .slide-bullets li[data-build="arriving"] { animation: none; } }

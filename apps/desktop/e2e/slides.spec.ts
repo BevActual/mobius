@@ -317,3 +317,34 @@ test('PowerPoint: the deck saves as a .pptx with its notes and chart, and a .ppt
   await expect(nav().getByRole('button')).toHaveCount(2);
   if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'slides-pptx-opened.png') }); }
 });
+
+test('bullets one at a time: Play brings each bullet in before the next slide, and back takes it away', async () => {
+  await start();
+  await nav().getByRole('button', { name: /^Slide 2: Plan next year/ }).click();
+  await format().getByRole('switch', { name: 'Bullets one at a time' }).click();
+  await expect.poll(() => fs.readFileSync(file(), 'utf8')).toContain('---\n\n<!-- build -->\n### Why');
+  await shell().getByRole('button', { name: 'Play', exact: true }).click();
+  const play = shell().getByRole('dialog', { name: /^Playing slide 2 of 2/ });
+  const bullet = (name: string) => play.getByRole('listitem').filter({ hasText: name });
+  await expect(bullet('Three days')).toBeHidden();
+  await expect(bullet('No laptops')).toBeHidden();
+  await shell().keyboard.press('ArrowRight');
+  await expect(bullet('Three days')).toBeVisible();
+  await expect(bullet('No laptops')).toBeHidden();
+  await shell().keyboard.press('ArrowRight');
+  await expect(bullet('No laptops')).toBeVisible();
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(700); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'slides-build.png') }); }
+  // All in: back takes the last one away; the first slide, come back to and left again, starts the build over.
+  await shell().keyboard.press('ArrowLeft');
+  await expect(bullet('No laptops')).toBeHidden();
+  await shell().keyboard.press('ArrowLeft');
+  await shell().keyboard.press('ArrowLeft');
+  await expect(shell().getByRole('dialog', { name: /^Playing slide 1 of 2/ })).toBeVisible();
+  await shell().keyboard.press('ArrowRight');
+  await expect(bullet('Three days')).toBeHidden();
+  // Jumping to the slide shows it whole.
+  await shell().keyboard.press('2');
+  await shell().keyboard.press('Enter');
+  await expect(bullet('No laptops')).toBeVisible();
+  await shell().keyboard.press('Escape');
+});
