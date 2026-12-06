@@ -95,7 +95,7 @@ import { editsPathFor } from './photo-edit';
 import { sheetContext } from './sheets-view';
 import { openOnChanges } from './open-on-changes';
 import { changeTarget, toolTarget } from './actions';
-import { eventsOn, isoDay, rangeLabel as calendarRange } from './calendar-view';
+import { calendarPrefs, eventsOn, isoDay, rangeLabel as calendarRange, setCalendarPrefs } from './calendar-view';
 import { Desk } from './Desk';
 import { readRuns, useBackgroundRuns } from './background';
 import { BRIEF_TITLE, BRIEF_TOOLS, useMorningBrief } from './brief';
@@ -1851,7 +1851,7 @@ export function App() {
       notes: { hasPage: notes.page !== null, locked: notes.lock && notes.page && notes.lock.path === notes.page.path ? notes.lock.state : null, anyOpenLocked: notes.lock?.state === 'open', pinned: notes.page !== null && pinnedNotes.has(notes.page.path), changed: notes.page !== null && turnMarks.notes.has(notes.page.path), checkedLast: checkedLastOn, sort: notesSort, isTemplate: isTemplate(notes.page?.path), templates: noteTemplates(notes.notebooks) },
       docs: { hasPage: docs.page !== null, isTemplate: isTemplate(docs.page?.path), templates: templatesIn(docs.notebooks) },
       tasks: { inList: tasks.view.kind === 'list', done: tasksDone },
-      calendar: { mode: calendar.mode },
+      calendar: { mode: calendar.mode, weekends: calendarPrefs().weekends, weekNumbers: calendarPrefs().weekNumbers },
       agent: { busy: conversation.state.busy },
     },
     do: {
@@ -2025,6 +2025,10 @@ export function App() {
         newCalendar: () => sendCommand('new-calendar'),
         today: () => calendar.setAnchor(new Date()),
         mode: (mode) => calendar.setMode(mode),
+        weekends: () => setCalendarPrefs({ weekends: !calendarPrefs().weekends }),
+        weekNumbers: () => setCalendarPrefs({ weekNumbers: !calendarPrefs().weekNumbers }),
+        viewSettings: () => sendCommand('calendar-view-settings'),
+        importIcs: () => sendCommand('calendar-import'),
       },
       agent: { stop: conversation.stop },
     },

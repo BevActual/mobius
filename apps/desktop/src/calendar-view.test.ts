@@ -1,13 +1,15 @@
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import type { CalendarEvent } from '@mobius/shared';
 import { setLocaleForTests } from './dates';
-import { answerWord, answeredAs, myInvite, inviteText, parseInvitees, sameInvitees, calendarGlance, dayLabel, parseDayText, parseTimeText, allDayOn, changedSince, clock, hourLabel, daysFor, dragged, draftEnd, movedByDays, eventsInFile, eventsOn, heading, meetingLink, rangeLabel, scoped, searchEvents, isoDay, isoWeek, localDate, parseEventWords, placeDay, snapMinutes, step, weekStart } from './calendar-view';
+import { answerWord, answeredAs, myInvite, inviteText, parseInvitees, sameInvitees, calendarGlance, dayLabel, parseDayText, parseTimeText, allDayOn, changedSince, clock, hourLabel, daysFor, dragged, draftEnd, movedByDays, eventsInFile, eventsOn, heading, meetingLink, rangeLabel, scoped, searchEvents, isoDay, isoWeek, localDate, parseEventWords, placeDay, snapMinutes, step, weekStart, setCalendarPrefs, readCalendarPrefs, weekColumns, zoneLead, zoneHours } from './calendar-view';
 import { parseWhen } from './tasks-view';
 
 const ev = (title: string, start: string, end: string, allDay = false): CalendarEvent => ({ id: title, calendar: 'Calendar', title, start, end, allDay, location: '', notes: '', repeats: false });
 const day = (text: string) => localDate(text);
 
 describe('the days on screen', () => {
+  // Monday first, as chosen in the view settings, whatever this computer's own week is.
+  beforeEach(() => setCalendarPrefs({ firstDay: 1, weekends: true, weekNumbers: false, zone: '' }));
   it('starts weeks on Monday and months on the Monday before the first', () => {
     expect(isoDay(weekStart(day('2026-11-08')))).toBe('2026-11-02');
     expect(isoDay(weekStart(day('2026-11-09')))).toBe('2026-11-09');
@@ -316,5 +318,42 @@ describe('answering an invitation (Going?)', () => {
       { name: 'Ana', email: 'Ana@Example.com', status: 'tentative' },
       { name: '', email: 'sam@example.com' },
     ]);
+  });
+});
+
+describe('Calendar view settings', () => {
+  beforeEach(() => setCalendarPrefs({ firstDay: 1, weekends: true, weekNumbers: false, zone: '' }));
+  it('starts the week on the chosen day, in Week, Month and the week heading', () => {
+    setCalendarPrefs({ firstDay: 0 });
+    expect(isoDay(weekStart(day('2026-11-12')))).toBe('2026-11-08');
+    expect(isoDay(daysFor('month', day('2026-11-20'))[0]!)).toBe('2026-11-01');
+    setCalendarPrefs({ firstDay: 6 });
+    expect(isoDay(weekStart(day('2026-11-12')))).toBe('2026-11-07');
+    expect(isoDay(weekStart(day('2026-11-12'), 1))).toBe('2026-11-09');
+  });
+  it('hides weekends from Week and Month, but not from the mini month or Year', () => {
+    setCalendarPrefs({ weekends: false });
+    expect(daysFor('week', day('2026-11-12')).map(isoDay)).toEqual(['2026-11-09', '2026-11-10', '2026-11-11', '2026-11-12', '2026-11-13']);
+    const month = daysFor('month', day('2026-11-20'));
+    expect(month.length % 5).toBe(0);
+    expect(month.some((d) => d.getDay() === 0 || d.getDay() === 6)).toBe(false);
+    expect(weekColumns()).toBe(5);
+    expect(daysFor('month', day('2026-11-20'), true).length % 7).toBe(0);
+    expect(heading('week', day('2026-11-12'), 'en-GB')).toBe('November 2026');
+  });
+  it('reads stored settings, keeping only what it understands', () => {
+    expect(readCalendarPrefs(null)).toEqual({ firstDay: null, weekends: true, weekNumbers: false, zone: '' });
+    expect(readCalendarPrefs('{"firstDay":3,"weekends":false,"weekNumbers":true,"zone":"Nowhere/Here"}')).toEqual({ firstDay: null, weekends: false, weekNumbers: true, zone: '' });
+    expect(readCalendarPrefs('{"firstDay":0,"zone":"Europe/London"}')).toMatchObject({ firstDay: 0, zone: 'Europe/London' });
+    expect(readCalendarPrefs('not json').weekends).toBe(true);
+  });
+  it('reads a second time zone against this computer, half hours included', () => {
+    const at = new Date(2026, 6, 1, 12);
+    expect(zoneLead('Asia/Kolkata', at) - zoneLead('UTC', at)).toBe(330);
+    expect(zoneLead('America/New_York', at) - zoneLead('UTC', at)).toBe(-240);
+    expect(zoneLead('America/New_York', new Date(2026, 0, 15, 12)) - zoneLead('UTC', new Date(2026, 0, 15, 12))).toBe(-300);
+    const kolkata = zoneHours('Asia/Kolkata', new Date(2026, 6, 1));
+    expect(kolkata).toHaveLength(24);
+    expect(kolkata.every((h) => /:30/.test(h))).toBe(true);
   });
 });

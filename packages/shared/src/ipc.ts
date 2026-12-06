@@ -242,7 +242,7 @@ export interface TasksChanged { list: string | null; by: 'person' | 'assistant' 
 export type CalendarAnswer = 'needs-action' | 'accepted' | 'declined' | 'tentative' | '';
 /** Someone on an event: an attendee or its organizer, by address. */
 export interface CalendarPerson { name: string; email: string; status: CalendarAnswer }
-export interface CalendarEvent { id: string; calendar: string; title: string; start: string; end: string; allDay: boolean; location: string; notes: string; repeats: boolean; repeat?: string; /** For a time of a repeating event, which time of the series it is (its start as the series has it). */ occurrence?: string; readOnly?: boolean; /** Who is invited, in the file's order. */ attendees?: CalendarPerson[]; /** Who sent the invitation. */ organizer?: CalendarPerson | null; /** The alert, as minutes before it starts (negative: after its start); null for none. */ alert?: number | null }
+export interface CalendarEvent { id: string; calendar: string; title: string; start: string; end: string; allDay: boolean; location: string; notes: string; repeats: boolean; repeat?: string; /** Its repeat as an iCalendar rule (`FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,WE`), for a custom one. */ rule?: string | null; /** For a time of a repeating event, which time of the series it is (its start as the series has it). */ occurrence?: string; readOnly?: boolean; /** Who is invited, in the file's order. */ attendees?: CalendarPerson[]; /** Who sent the invitation. */ organizer?: CalendarPerson | null; /** The alert, as minutes before it starts (negative: after its start); null for none. */ alert?: number | null }
 /** What Mobius remembers, sorted as How I work in the Wiki shows it: about you, preferences, projects, people, learned skills. */
 export type MemoryCategory = 'you' | 'prefs' | 'work' | 'people' | 'skills';
 export interface MemoryItem { text: string; category: MemoryCategory; source: string; /** Mobius noticed it and you have not kept it yet: shown dashed in How I work. */ learned?: boolean }
@@ -1183,6 +1183,10 @@ export interface MobiusBridge {
     /** One of the person's own calendars deleted, kept aside under `id` for `restoreCalendar`. */
     removeCalendar?(name: string): Promise<{ id: string; name: string; events: number } | NotesFailure>;
     restoreCalendar?(id: string): Promise<{ name: string } | NotesFailure>;
+    /** A calendar as the text of an iCalendar (.ics) file, to save a copy. */
+    exportIcs?(name: string): Promise<{ name: string; text: string; events: number; /** Where the copy was saved, inside the workspace (Exports/Name.ics). */ path?: string } | NotesFailure>;
+    /** An .ics file's events put into one of the person's own calendars; an event it already has (same UID) is replaced. */
+    importIcs?(calendar: string, text: string): Promise<{ calendar: string; added: number; updated: number } | NotesFailure>;
     add(calendar: string, draft: CalendarDraft): Promise<CalendarEvent | NotesFailure>;
     update(calendar: string, id: string, draft: CalendarDraft): Promise<CalendarEvent | NotesFailure>;
     /** A repeating event's one time (`occurrence`) or it and the times after it, with `scope`; otherwise all of it. */
