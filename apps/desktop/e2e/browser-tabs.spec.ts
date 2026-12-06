@@ -254,6 +254,8 @@ test('a page is saved as a PDF and as a picture from its tab menu, into Exports 
   await expect(notice).toHaveText('Saved to Exports/Second page.png', { timeout: 30_000 });
   // A blank tab has nothing to keep.
   await shell().getByTitle('New tab (Ctrl+T)').click();
-  await shell().locator('.tab').last().click({ button: 'right' });
-  await expect(shell().getByRole('menuitem', { name: 'Save as PDF' })).toBeDisabled();
+  await expect(titles()).toHaveCount(3);
+  // New tabs go to the top of Today, as in Arc: find it by its title, not its place.
+  await shell().locator('.tab', { has: shell().locator('.tab-title', { hasText: /^New tab$/ }) }).click({ button: 'right' });
+  await expect(shell().getByRole('menu', { name: 'New tab' }).getByRole('menuitem', { name: 'Save as PDF' })).toBeDisabled();
 });
