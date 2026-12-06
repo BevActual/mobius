@@ -1847,7 +1847,7 @@ export function App() {
       commenting, split, canSplit: !narrow, miniOpen, todayBeside: openPieces.some((p) => p.kind === 'calendar.day'), trefoil: look === 'trefoil', glow: look === 'glow',
       zoom: appearance.value.zoom,
       browser: { hasPage: active !== undefined && /^https?:/.test(active.url), canBack: active?.canGoBack ?? false, canForward: active?.canGoForward ?? false, bookmarked: saved, pinned: pagePinned },
-      notes: { hasPage: notes.page !== null, pinned: notes.page !== null && pinnedNotes.has(notes.page.path), changed: notes.page !== null && turnMarks.notes.has(notes.page.path), checkedLast: checkedLastOn, sort: notesSort, isTemplate: isTemplate(notes.page?.path), templates: noteTemplates(notes.notebooks) },
+      notes: { hasPage: notes.page !== null, locked: notes.lock && notes.page && notes.lock.path === notes.page.path ? notes.lock.state : null, anyOpenLocked: notes.lock?.state === 'open', pinned: notes.page !== null && pinnedNotes.has(notes.page.path), changed: notes.page !== null && turnMarks.notes.has(notes.page.path), checkedLast: checkedLastOn, sort: notesSort, isTemplate: isTemplate(notes.page?.path), templates: noteTemplates(notes.notebooks) },
       docs: { hasPage: docs.page !== null, isTemplate: isTemplate(docs.page?.path), templates: templatesIn(docs.notebooks) },
       tasks: { inList: tasks.view.kind === 'list', done: tasksDone },
       calendar: { mode: calendar.mode },
@@ -1905,6 +1905,9 @@ export function App() {
         changes: () => sendCommand('show-changes'),
         // Notes: the page's less-used controls live here, not in a second ⋯ in the toolbar.
         history: () => sendCommand('show-history'),
+        lock: () => sendCommand('lock-note'),
+        removeLock: () => sendCommand('remove-lock'),
+        lockNow: () => sendCommand('lock-now'),
         clip: () => sendCommand('clip-page'),
         markdown: () => sendCommand('show-markdown'),
         checkedLast: () => { setCheckedLast(!checkedLastOn); setCheckedLastOn(!checkedLastOn); },

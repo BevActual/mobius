@@ -231,8 +231,17 @@ pub fn tags_in(content: &str) -> Vec<String> {
     out
 }
 
+/// Whether a page is locked with a password: its words are sealed in a `<!-- mobius-locked: {...} -->` line under its
+/// title (`apps/desktop/src/note-lock.ts`), and only the window that knows the password reads them.
+pub fn is_locked(content: &str) -> bool {
+    content.lines().any(|l| l.trim_start().starts_with("<!-- mobius-locked:"))
+}
+
 /// The first line of a page's text under its title, without Markdown marks, for the list. Empty when there is none.
 pub fn preview_of(content: &str) -> String {
+    if is_locked(content) {
+        return "Locked".to_owned();
+    }
     let mut fenced = false;
     let mut titled = false;
     for line in content.lines().skip(front_matter_lines(content)) {
@@ -482,7 +491,12 @@ impl Notes {
         {
             return Err("changed elsewhere".into());
         }
-        if (self.ext == "md" || self.typed_versions)
+        // A locked page keeps no earlier versions: they would hold its words unsealed. Locking it takes them away.
+        if self.ext == "md" && is_locked(content) {
+            if let Some(folder) = self.versions_folder(path) {
+                let _ = fs::remove_dir_all(folder);
+            }
+        } else if (self.ext == "md" || self.typed_versions)
             && self.keeps_versions
             && let Ok(before) = fs::read_to_string(&file)
             && before != content
@@ -652,6 +666,10 @@ impl Notes {
     pub fn versions(&self, path: &str) -> Res<Value> {
         let file = self.page(path)?;
         let now = fs::read_to_string(&file).map_err(|_| "that page is not there".to_owned())?;
+        // A locked page shows no History: the versions from before it was locked are its words unsealed.
+        if is_locked(&now) {
+            return Ok(Value::Array(Vec::new()));
+        }
         let mut found: Vec<(u64, String, &str)> = Vec::new();
         let mut names = serde_json::Map::new();
         if let Some(folder) = self.versions_folder(path) {
@@ -1420,6 +1438,22 @@ mod tests {
         // The versions folder is not a notebook.
         let list = notes.list().unwrap();
         assert_eq!(list.as_array().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn locking_a_page_takes_its_earlier_versions_away_and_keeps_none_while_locked() {
+        let (_d, notes) = setup();
+        notes.create_notebook("Work").unwrap();
+        let path = notes.create_page("Work", "Diary").unwrap()["path"].as_str().unwrap().to_owned();
+        notes.save(&path, "# Diary\n\nsecret words\n", None).unwrap();
+        assert_eq!(notes.versions(&path).unwrap().as_array().unwrap().len(), 1);
+        let sealed = "# Diary\n\n<!-- mobius-locked: {\"v\":1,\"data\":\"abc\"} -->\n";
+        notes.save(&path, sealed, None).unwrap();
+        assert!(!notes.versions_folder(&path).unwrap().exists());
+        assert_eq!(notes.versions(&path).unwrap().as_array().unwrap().len(), 0);
+        notes.save(&path, &sealed.replace("abc", "abd"), None).unwrap();
+        assert!(!notes.versions_folder(&path).unwrap().exists());
+        assert_eq!(preview_of(sealed), "Locked");
     }
 
     #[test]
