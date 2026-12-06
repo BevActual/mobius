@@ -59,3 +59,19 @@ export function nearestPage<P extends { path: string }>(before: readonly { name:
   if (left.length) return left[Math.min(Math.max(was, 0), left.length - 1)] ?? null;
   return after.flatMap((nb) => nb.pages).find((pg) => pg.path !== gone) ?? null;
 }
+
+/** A copy's title: "Plan copy", then "Plan copy 2" and on while that is taken. */
+export function copyTitle(title: string, taken: readonly string[]): string {
+  const base = `${title.replace(/ copy( \d+)?$/, '')} copy`;
+  const used = new Set(taken.map((t) => t.toLocaleLowerCase()));
+  if (!used.has(base.toLocaleLowerCase())) return base;
+  for (let n = 2; ; n++) if (!used.has(`${base} ${n}`.toLocaleLowerCase())) return `${base} ${n}`;
+}
+
+/** A note's words for its copy: its first `# ` heading becomes the copy's title, or the title goes on top. */
+export function retitled(content: string, title: string): string {
+  const lines = content.split('\n');
+  const at = lines.findIndex((l) => /^#\s+\S/.test(l.trim()));
+  if (at >= 0) { lines[at] = `# ${title}`; return lines.join('\n'); }
+  return `# ${title}\n\n${content}`;
+}

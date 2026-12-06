@@ -304,6 +304,7 @@ export function NotesSidebar({ notes, pin, changed, pinned, onPin, words = NOTES
           // Assign to Mobius (marked; assign.ts): the note or document is worked on in a chat of its own, in the
           // background, and comes back to Home's Inbox.
           ...(notes.kind === 'notes' || notes.kind === 'docs' ? assignEntries(() => pageAssignment(notes.kind as 'notes' | 'docs', menu.page), () => menu.row) : []),
+          ...(notes.kind === 'notes' ? [{ action: 'duplicate', run: () => void notes.duplicate(menu.page.path) }] : []),
           ...(notes.move ? notes.notebooks.filter((nb) => nb.name !== menu.page.path.split('/')[0]).map((nb, i) => ({ action: 'move', label: `Move to ${nb.name}`, separated: i === 0, run: () => void notes.move?.(menu.page.path, nb.name) })) : []),
           notes.trash
             ? { action: 'delete', label: 'Move to Trash', danger: true, run: () => void notes.trash?.(menu.page.path) }

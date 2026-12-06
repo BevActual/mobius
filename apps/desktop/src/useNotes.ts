@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { isNotesFailure, type DeletedNote, type NoteHit, type Notebook } from '@mobius/shared';
-import { liveTitle, nearestPage, onPageChanged, type SaveStatus } from './notes-state';
+import { copyTitle, liveTitle, nearestPage, onPageChanged, retitled, type SaveStatus } from './notes-state';
 import { NOTE_ADDED_EVENT } from './pieces';
 import { saveBeforeQuit, saveTypedOnHandBack } from './saveBeforeQuit';
 import { isLockedNote, makeKey, rememberPassword, seal, sessionPassword, unseal, type NoteKey } from './note-lock';
@@ -449,9 +449,23 @@ export function useNotes(kind: NotesKind = 'notes', active = true) {
   }, [load]);
 
   /** What was typed, written now (Design names the design as it is: the file must hold it first). */
+  /** A copy of a page in its own notebook, titled "<title> copy", opened. Pictures it shows stay shared with it. */
+  const duplicate = useCallback(async (path: string): Promise<string | null> => {
+    if (!api) return null;
+    // A locked note is copied as it is kept, sealed: never from the open, readable text.
+    const open = live.current.page?.path === path && lock?.path !== path;
+    const got = open ? null : await api.read(path);
+    if (got && isNotesFailure(got)) { setMessage(got.message); return null; }
+    const content = open ? live.current.text : got!.content;
+    const notebook = path.split('/')[0]!;
+    const book = notebooks.find((n) => n.name === notebook);
+    const from = book?.pages.find((p) => p.path === path)?.title ?? liveTitle(content, 'Untitled');
+    const title = copyTitle(from, book?.pages.map((p) => p.title) ?? []);
+    return createPage(notebook, title, retitled(content, title));
+  }, [api, notebooks, createPage, lock]);
   const flush = useCallback((): Promise<boolean> => (live.current.status === 'unsaved' || live.current.status === 'error' ? save() : saving.current), [save]);
 
-  return { kind, openIfIdle, flush, available: api !== undefined, loaded, notebooks, page, text, status, message, reloads, open, edit, resolve, createNotebook, createPage, remove, search,
+  return { kind, openIfIdle, flush, available: api !== undefined, loaded, notebooks, page, text, status, message, reloads, open, edit, resolve, createNotebook, createPage, duplicate, remove, search,
     lock, unlock, lockPage, unlockPage, lockAll,
     // Notes' notebooks and Trash; absent (undefined) where the app's pages are not kept that way.
     trashed, justTrashed, clearJustTrashed: () => setJustTrashed(null), trash: api?.trash ? trash : undefined, trashNotebook: api?.trashNotebook ? trashNotebook : undefined,
