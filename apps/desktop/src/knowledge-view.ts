@@ -1,0 +1,127 @@
+import type { Notebook, NotePage } from '@mobius/shared';
+import { linkTo } from './note-links';
+
+/** Every page of the wiki with its folder. */
+const allPages = (notebooks: readonly Notebook[]) => notebooks.flatMap((nb) => nb.pages.map((pg) => ({ ...pg, notebook: nb.name })));
+
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * Where `title` is mentioned in `text` as a whole word, outside a link, a heading's #s and code: the index of the first
+ * such mention, or -1. Ignores case, as Obsidian's unlinked mentions do.
+ */
+export function firstMention(text: string, title: string): number {
+  const t = title.trim();
+  if (t.length < 3) return -1;
+  // Spans that do not count: links `[..](..)`, autolinks `<..>`, inline code and fenced blocks.
+  const skip: [number, number][] = [];
+  for (const re of [/\[[^\]]*\]\([^)]*\)/g, /<[^>\s]+>/g, /`[^`\n]*`/g, /```[\s\S]*?```/g]) for (const m of text.matchAll(re)) skip.push([m.index, m.index + m[0].length]);
+  const word = new RegExp(`(^|[^\\p{L}\\p{N}_])(${escapeRe(t)})(?=$|[^\\p{L}\\p{N}_])`, 'giu');
+  for (const m of text.matchAll(word)) {
+    const at = m.index + m[1]!.length;
+    if (!skip.some(([a, b]) => at >= a && at < b)) return at;
+  }
+  return -1;
+}
+
+/** The text with its first unlinked mention of the page made a link to it (kept as written), or null when there is none. */
+export function linkMention(text: string, title: string, from: string, to: string): string | null {
+  const at = firstMention(text, title);
+  if (at < 0) return null;
+  const said = text.slice(at, at + title.trim().length);
+  return `${text.slice(0, at)}[${said}](${linkTo(from, to)})${text.slice(at + said.length)}`;
+}
+
+/** Wikipedia's Recent changes: pages by when they last changed, newest first, under Today, Yesterday, then each day. */
+export function recentChanges(notebooks: readonly Notebook[], now: Date, max = 60): { day: string; pages: (NotePage & { notebook: string })[] }[] {
+  const pages = allPages(notebooks).sort((a, b) => b.modified - a.modified).slice(0, max);
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const label = (ms: number) => {
+    const d = new Date(ms);
+    const day = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+    if (day === today) return 'Today';
+    if (day === today - 86_400_000) return 'Yesterday';
+    return d.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric', ...(d.getFullYear() !== now.getFullYear() ? { year: 'numeric' } : {}) });
+  };
+  const out: { day: string; pages: (NotePage & { notebook: string })[] }[] = [];
+  for (const pg of pages) {
+    const day = label(pg.modified);
+    const last = out.at(-1);
+    if (last?.day === day) last.pages.push(pg); else out.push({ day, pages: [pg] });
+  }
+  return out;
+}
+
+/** A node of the graph: a page, where it sits (0 to 1 each way), and how many links it has. */
+export interface GraphNode { path: string; title: string; notebook: string; x: number; y: number; degree: number }
+export interface Graph { nodes: GraphNode[]; edges: [number, number][] }
+
+/**
+ * Obsidian's graph: every page a dot, every link a line. Laid out by a small force simulation (linked pages pull
+ * together, all push apart) that starts from a circle, so the same pages always give the same picture.
+ */
+export function pageGraph(notebooks: readonly Notebook[], steps = 300): Graph {
+  const pages = allPages(notebooks);
+  const index = new Map(pages.map((p, i) => [p.path, i]));
+  const seen = new Set<string>();
+  const edges: [number, number][] = [];
+  pages.forEach((p, i) => {
+    for (const to of p.links ?? []) {
+      const j = index.get(to);
+      if (j === undefined || j === i) continue;
+      const key = i < j ? `${i}:${j}` : `${j}:${i}`;
+      if (!seen.has(key)) { seen.add(key); edges.push([i, j]); }
+    }
+  });
+  const n = pages.length;
+  const pos = pages.map((_, i) => ({ x: 0.5 + 0.35 * Math.cos((2 * Math.PI * i) / Math.max(1, n)), y: 0.5 + 0.35 * Math.sin((2 * Math.PI * i) / Math.max(1, n)) }));
+  const k = Math.sqrt(1 / Math.max(1, n)) * 0.6;
+  for (let step = 0; step < steps && n > 1; step++) {
+    const heat = 0.08 * (1 - step / steps);
+    const move = pos.map(() => ({ x: 0, y: 0 }));
+    for (let a = 0; a < n; a++) for (let b = a + 1; b < n; b++) {
+      const dx = pos[a]!.x - pos[b]!.x, dy = pos[a]!.y - pos[b]!.y;
+      const d = Math.max(0.01, Math.hypot(dx, dy));
+      const f = (k * k) / d;
+      move[a]!.x += (dx / d) * f; move[a]!.y += (dy / d) * f;
+      move[b]!.x -= (dx / d) * f; move[b]!.y -= (dy / d) * f;
+    }
+    for (const [a, b] of edges) {
+      const dx = pos[a]!.x - pos[b]!.x, dy = pos[a]!.y - pos[b]!.y;
+      const d = Math.max(0.01, Math.hypot(dx, dy));
+      const f = (d * d) / k;
+      move[a]!.x -= (dx / d) * f; move[a]!.y -= (dy / d) * f;
+      move[b]!.x += (dx / d) * f; move[b]!.y += (dy / d) * f;
+    }
+    // A gentle pull to the middle keeps pages without links on the page.
+    pos.forEach((p, i) => {
+      const m = move[i]!;
+      m.x += (0.5 - p.x) * 0.05; m.y += (0.5 - p.y) * 0.05;
+      const len = Math.hypot(m.x, m.y);
+      if (len > 0) { p.x += (m.x / len) * Math.min(len, heat); p.y += (m.y / len) * Math.min(len, heat); }
+    });
+  }
+  // Fitted into the square with a margin.
+  const xs = pos.map((p) => p.x), ys = pos.map((p) => p.y);
+  const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  const fit = (v: number, lo: number, hi: number) => (hi - lo < 1e-6 ? 0.5 : 0.08 + ((v - lo) / (hi - lo)) * 0.84);
+  const degree = pages.map(() => 0);
+  for (const [a, b] of edges) { degree[a]!++; degree[b]!++; }
+  return { nodes: pages.map((p, i) => ({ path: p.path, title: p.title, notebook: p.notebook, x: fit(pos[i]!.x, x0, x1), y: fit(pos[i]!.y, y0, y1), degree: degree[i]! })), edges };
+}
+
+/** Starting pages, as Notion's wiki templates: what a new page of each kind holds. `{title}` is the page's title. */
+export const PAGE_TEMPLATES: readonly { id: string; name: string; body: string }[] = [
+  { id: 'blank', name: 'Blank', body: '' },
+  { id: 'person', name: 'Person', body: '# {title}\n\n**Role:** \n**Where:** \n**How we know each other:** \n\n## Notes\n\n- \n\n## Things to remember\n\n- \n' },
+  { id: 'meeting', name: 'Meeting notes', body: '# {title}\n\n**When:** {today}\n**Who:** \n\n## Agenda\n\n- \n\n## Notes\n\n- \n\n## Decisions\n\n- \n\n## Next steps\n\n- [ ] \n' },
+  { id: 'howto', name: 'How-to', body: '# {title}\n\nWhat this is for, in one line.\n\n## Before you start\n\n- \n\n## Steps\n\n1. \n2. \n3. \n\n## If it goes wrong\n\n- \n' },
+  { id: 'decision', name: 'Decision', body: '# {title}\n\n**Decided:** {today}\n**Status:** Proposed\n\n## The question\n\n\n## Options\n\n1. \n2. \n\n## What we chose, and why\n\n\n## What follows from it\n\n- \n' },
+];
+/** A template's text for a page: its title and today's day filled in. */
+export function templateText(id: string, title: string, now: Date): string {
+  const t = PAGE_TEMPLATES.find((x) => x.id === id);
+  if (!t || !t.body) return '';
+  const day = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  return t.body.replace(/\{title\}/g, title).replace(/\{today\}/g, day);
+}
