@@ -492,6 +492,32 @@ test('a pinned page is listed first, under Pinned, as well as in its notebook', 
   await expect(side().getByRole('region', { name: 'Pinned' })).toHaveCount(0);
 });
 
+test('a section folds under its heading and stays folded when the note is opened again; the file keeps every line', async () => {
+  fs.mkdirSync(file('Work'), { recursive: true });
+  const md = '# Trip\n\n## Pack\n\nPassports\n\n## Book\n\nHotel\n';
+  fs.writeFileSync(file('Work', 'Trip.md'), md);
+  fs.writeFileSync(file('Work', 'Other.md'), '# Other\n');
+  await start();
+  await side().getByRole('button', { name: 'Trip', exact: true }).click();
+  await text().getByRole('heading', { name: 'Pack' }).hover();
+  await text().getByRole('button', { name: 'Fold Pack' }).click();
+  await expect(text().getByText('Passports')).toBeHidden();
+  await expect(text().getByText('Hotel')).toBeVisible();
+  if (process.env.MOBIUS_SCREENS) {
+    await shell().waitForTimeout(300);
+    await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'notes-fold.png') });
+  }
+  // Another note and back: still folded. Nothing changed in the file.
+  await side().getByRole('button', { name: 'Other', exact: true }).click();
+  await expect(text().locator('h1')).toHaveText('Other');
+  await side().getByRole('button', { name: 'Trip', exact: true }).click();
+  await expect(text().getByRole('button', { name: 'Unfold Pack' })).toBeVisible();
+  await expect(text().getByText('Passports')).toBeHidden();
+  expect(onDisk('Work', 'Trip.md')).toBe(md);
+  await text().getByRole('button', { name: 'Unfold Pack' }).click();
+  await expect(text().getByText('Passports')).toBeVisible();
+});
+
 test('History shows what the page was, compared with now, and Restore puts it back (and Undo undoes that)', async () => {
   fs.mkdirSync(file('Work'), { recursive: true });
   fs.writeFileSync(file('Work', 'Plan.md'), '# Plan\n\nCall Sam.\n');
