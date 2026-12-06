@@ -126,9 +126,10 @@ test('the top bar’s tabs: a chosen shot brings a Shot tab that moves and title
   };
   await expect(tabs.getByRole('tab', { name: 'Shot', exact: true })).toHaveCount(0);
   await shot('edit');
-  // A chosen shot brings the Shot tab.
+  // A chosen shot brings the Shot tab forward, the cut's tools still on it.
   await timeline().getByRole('option', { name: /^Shot 2: terrace\.webm/ }).click();
-  await tabs.getByRole('tab', { name: 'Shot', exact: true }).click();
+  await expect(tabs.getByRole('tab', { name: 'Shot', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await expect(bar.getByRole('button', { name: 'Split at the playhead' })).toBeVisible();
   await expect(bar.getByRole('button', { name: 'Move later' })).toBeDisabled();
   await expect(bar.getByRole('button', { name: /^Export/ })).toBeVisible();
   await shot('shot');

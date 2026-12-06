@@ -554,6 +554,14 @@ export function VideoEditor({ video, review, listPanels = [] }: { video: VideoSt
       </div>
     </div>
   ) };
+  // Split, duplicate and remove: on Edit, and on Shot, which comes forward when a shot is chosen.
+  const cutTools = (
+    <div className="ui-toolbar-group video-cut-tools">
+      <button type="button" className="strip-btn" aria-label="Split at the playhead" title="Split at the playhead (S)" disabled={!canSplit} onClick={split}><Icon d="M10 3v14M6 6l-3 4 3 4M14 6l3 4-3 4" /></button>
+      <button type="button" className="strip-btn" aria-label="Duplicate shot" title={`Duplicate the chosen shot (${MOD()}D)`} disabled={!sel} onClick={() => sel && duplicate(sel.id)}><Icon d="M4 4h9v9H4zM7 7h9v9H7z" /></button>
+      <button type="button" className="strip-btn" aria-label="Remove shot" title="Remove the chosen shot (Delete)" disabled={!sel} onClick={() => sel && remove(sel.id)}><Icon d="M5 6h10M8 6V4.5h4V6M6.5 6l.7 9.5h5.6l.7-9.5" /></button>
+    </div>
+  );
   // Export stays on every tab.
   const exportButton = (
         <div className="ui-toolbar-group">
@@ -583,11 +591,7 @@ export function VideoEditor({ video, review, listPanels = [] }: { video: VideoSt
           { label: 'Duplicate shot', keys: `${MOD()}D`, disabled: !sel, run: () => { if (sel) duplicate(sel.id); } },
           { label: 'Remove shot', keys: 'Delete', disabled: !sel, run: () => { if (sel) remove(sel.id); } },
         ]}>
-        <div className="ui-toolbar-group video-cut-tools">
-          <button type="button" className="strip-btn" aria-label="Split at the playhead" title="Split at the playhead (S)" disabled={!canSplit} onClick={split}><Icon d="M10 3v14M6 6l-3 4 3 4M14 6l3 4-3 4" /></button>
-          <button type="button" className="strip-btn" aria-label="Duplicate shot" title={`Duplicate the chosen shot (${MOD()}D)`} disabled={!sel} onClick={() => sel && duplicate(sel.id)}><Icon d="M4 4h9v9H4zM7 7h9v9H7z" /></button>
-          <button type="button" className="strip-btn" aria-label="Remove shot" title="Remove the chosen shot (Delete)" disabled={!sel} onClick={() => sel && remove(sel.id)}><Icon d="M5 6h10M8 6V4.5h4V6M6.5 6l.7 9.5h5.6l.7-9.5" /></button>
-        </div>
+        {cutTools}
         </ToolbarItem>
         <ToolbarItem priority="low" menu={[
           { label: 'Zoom in', run: () => setZoom(Math.min(240, Math.round(pxPerSec * 1.5))) },
@@ -609,6 +613,7 @@ export function VideoEditor({ video, review, listPanels = [] }: { video: VideoSt
       {/* Shot, while one is chosen: trim it to the playhead, move it, title it. */}
       {sel && (
         <>
+          <ToolbarControls label="Cut" tab="shot">{cutTools}</ToolbarControls>
           <ToolbarControls label="Trim" tab="shot">
             {barText('Start at playhead', 'Start the shot at the playhead (I)', () => { const at = playheadIn(sel.id); if (at !== null) setShot(sel.id, 'in', (x) => { x.in = at; }); }, playheadIn(sel.id) === null)}
             {barText('End at playhead', 'End the shot at the playhead (O)', () => { const at = playheadIn(sel.id); if (at !== null) setShot(sel.id, 'out', (x) => { x.out = at; }); }, playheadIn(sel.id) === null)}
