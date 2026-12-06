@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { findTodayNote, JOURNAL, liveTitle, nearestPage, onPageChanged, statusText, todayNoteTitle } from './notes-state';
+import { copyTitle, findTodayNote, JOURNAL, liveTitle, nearestPage, onPageChanged, retitled, statusText, todayNoteTitle } from './notes-state';
 
 describe('a page changed on disk', () => {
   it('reloads an assistant change to the open page only when nothing is waiting to be saved', () => {
@@ -55,5 +55,17 @@ describe('the page opened when the open one has gone', () => {
   });
   it('works when the page was new and not yet listed before', () => {
     expect(nearestPage([], [{ name: 'Work', pages: [pg('Work/A.md')] }], 'Work/New.md')?.path).toBe('Work/A.md');
+  });
+});
+
+describe('a duplicated note', () => {
+  it('is called "<title> copy", then numbered while that is taken', () => {
+    expect(copyTitle('Plan', [])).toBe('Plan copy');
+    expect(copyTitle('Plan', ['Plan', 'Plan copy'])).toBe('Plan copy 2');
+    expect(copyTitle('Plan copy', ['Plan copy', 'plan copy 2'])).toBe('Plan copy 3');
+  });
+  it('takes the new title in its first heading, or on top when it has none', () => {
+    expect(retitled('# Plan\n\nBody\n', 'Plan copy')).toBe('# Plan copy\n\nBody\n');
+    expect(retitled('Body only\n', 'Plan copy')).toBe('# Plan copy\n\nBody only\n');
   });
 });

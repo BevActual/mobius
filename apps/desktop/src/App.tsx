@@ -1933,6 +1933,7 @@ export function App() {
           if (open?.path) await notes.open(open.path, open.title);
         })(); },
         // The open note copied into Templates (made if missing), where New from lists it.
+        duplicate: () => { if (notes.page) void notes.duplicate(notes.page.path); },
         saveAsTemplate: () => { const page = notes.page; if (!page || isTemplate(page.path)) return; void (async () => {
           const text = notes.text;
           const book = templatesNotebook(notes.notebooks) ?? (await notes.createNotebook(TEMPLATES_FOLDER));
