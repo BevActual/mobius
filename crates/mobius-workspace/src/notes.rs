@@ -1004,6 +1004,58 @@ impl Notes {
         Ok(json!({ "path": path, "title": title_of(&content, &title) }))
     }
 
+    /// A deck as a PowerPoint file in Exports. `deck` is the deck as the window draws it (pptx.rs says what it holds);
+    /// its pictures are read from the deck's own files folder.
+    pub fn export_pptx(&self, path: &str, deck: &str) -> Res<Value> {
+        let page = self.page(path)?;
+        if !page.is_file() {
+            return Err("that deck is not there".into());
+        }
+        if deck.len() > crate::pptx::MAX_PPTX {
+            return Err("that deck is too big to save".into());
+        }
+        let deck: Value = serde_json::from_str(deck).map_err(|_| "that deck could not be read".to_owned())?;
+        let stem = page.file_stem().and_then(|f| f.to_str()).unwrap_or("Deck").to_owned();
+        let picture = |link: &str| self.asset_bytes(path, link);
+        let bytes = crate::pptx::deck_to_pptx(&deck, &picture)?;
+        let folder = self.exports()?;
+        let name = write_fresh(&folder, &file_name_for(&stem), "pptx", &bytes)?;
+        Ok(json!({ "path": path, "saved": format!("{EXPORTS}/{name}"), "name": name }))
+    }
+
+    /// A PowerPoint file (base64) made into a new deck of `notebook`, named after the file, its pictures put in the
+    /// deck's files folder. Written whole, as a Word file is.
+    pub fn import_pptx(&self, notebook: &str, name: &str, base64: &str) -> Res<Value> {
+        if base64.len() > crate::pptx::MAX_PPTX / 3 * 4 + 4 {
+            return Err("that PowerPoint file is too big (100 MB at most)".into());
+        }
+        let bytes = from_base64(base64).ok_or("that file could not be read")?;
+        let leaf = name.rsplit(['/', '\\']).next().unwrap_or("");
+        let stem = leaf.rsplit_once('.').filter(|(_, ext)| ext.eq_ignore_ascii_case("pptx")).map_or(leaf, |(s, _)| s);
+        let title = if stem.trim().is_empty() { "Untitled".to_owned() } else { stem.trim().to_owned() };
+        if !notebook_ok(notebook) {
+            return Err("that folder is not there".into());
+        }
+        self.ensure()?;
+        if !self.root.join(notebook).is_dir() {
+            fs::create_dir_all(self.root.join(notebook)).map_err(|e| e.to_string())?;
+        }
+        let read = crate::pptx::pptx_to_deck(&bytes)?;
+        let made = self.create_page_with(notebook, &title, &|path, _| {
+            let folder = self.files_folder(path).ok_or("that is not a deck")?;
+            let dir = folder.file_name().and_then(|f| f.to_str()).unwrap_or_default().to_owned();
+            if !read.pictures.is_empty() {
+                fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+                for (picture, data) in &read.pictures {
+                    fs::write(folder.join(picture), data).map_err(|e| e.to_string())?;
+                }
+            }
+            Ok(crate::pptx::deck_markdown(&read.slides, &dir))
+        })?;
+        let path = made["path"].as_str().ok_or("the deck could not be made")?.to_owned();
+        Ok(json!({ "path": path, "title": title, "slides": read.slides.len() }))
+    }
+
     /// The workspace's `Exports` folder, made if needed (refused if it is a link).
     pub fn exports(&self) -> Res<PathBuf> {
         let folder = self.workspace.join(EXPORTS);

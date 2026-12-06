@@ -26,7 +26,7 @@ What to say on this slide.
   `mono` and colours all four styles; `heading` (kicker and title) and `body` are `sans`, `serif` or `mono`; `accent`
   (`#rrggbb`) replaces the Accent style's colour. Leave out what stays default; with nothing left, leave out the line.
 - **Style** `<!-- style: light|dark|warm|accent -->`, light when left out. Accent opens a deck, dark marks a section.
-- **Transition** `<!-- transition: none|dissolve|push|move-in -->`, dissolve when left out. `<!-- skip -->` leaves a slide out of Play.
+- **Transition** `<!-- transition: none|dissolve|push|move-in -->`, dissolve when left out. `<!-- skip -->` leaves a slide out of Play. `<!-- build -->` brings the slide's bullets in one at a time in Play: use it for a slide whose points are talked through in turn.
 - `### kicker` above the `##` title, `-` bullets, a picture `![](path)` on its own line (kept beside the deck), other lines body text.
 - **Boxes**: text boxes and shapes over the layout, one comment line each, back to front. `x`, `y`, `w`, `h` are percent
   of the slide's width and height (0–100). `kind` is `text`, `rect`, `ellipse` or `line` (a line runs from its box's top

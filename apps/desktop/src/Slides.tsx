@@ -1,12 +1,14 @@
 import { Fragment, createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent as ReactDragEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { pptxDeck } from './slides-pptx';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
 import { KEPT_EVENT, keepTurn, keptTurns, turnId } from './ReviewStrip';
 import { readBefore } from './readBefore';
 import { NotesSidebar, newItemIn, type SidebarWords } from './NotesSidebar';
 import { EmptyState } from './EmptyState';
 import { CHART_TYPES, PALETTES, SLIDE_FONTS, SLIDE_STYLES, TRANSITIONS, blankSlide, defaultTheme, parseTheme, type DeckTheme, chartTable, tableChart, type Box, type BoxKind, type ChartData, type ChartType, type Transition, changedSlides, parseDeck, writeDeck, type Slide, type SlideStyle } from './slides-format';
-import { LAYOUTS, clock, layoutOf, playOrder, dropIndex, jumpTarget, moveSlide, movedTo, talkMinutes, takeWantedSlide, onSlideWanted, type Layout } from './slides-view';
+import { LAYOUTS, snapBox, clock, layoutOf, playOrder, dropIndex, jumpTarget, moveSlide, movedTo, talkMinutes, takeWantedSlide, onSlideWanted, type Layout } from './slides-view';
 import type { NotesState } from './useNotes';
 import { ReviewActions, WhyThis } from './ReviewBar';
 import { onCommand } from './commands';
@@ -98,7 +100,7 @@ function usePicture(ref: string): string | null {
 const pictureFit = (s: Slide) => (!s.picture ? undefined : s.title.trim() || s.kicker.trim() || s.text.trim() || s.bullets.some((b) => b.trim()) ? 'side' : 'full');
 
 /** One slide drawn at any size: the same picture in the navigator, the editor and Play. */
-function SlideFace({ slide, children, boxes }: { slide: Slide; children?: ReactNode; /** The editor's own boxes, to pick and move; otherwise they are drawn as they are. */ boxes?: ReactNode }) {
+function SlideFace({ slide, children, boxes, upTo }: { slide: Slide; children?: ReactNode; /** The editor's own boxes, to pick and move; otherwise they are drawn as they are. */ boxes?: ReactNode; /** Play, on a slide that builds: how many bullets are in so far (the rest keep their place, unseen). */ upTo?: number }) {
   const src = usePicture(slide.picture);
   const theme = useContext(ThemeVars);
   return (
@@ -108,7 +110,7 @@ function SlideFace({ slide, children, boxes }: { slide: Slide; children?: ReactN
         <>
           {slide.kicker && <span className="slide-kicker">{slide.kicker}</span>}
           <span className="slide-title">{slide.title || ' '}</span>
-          {slide.bullets.length > 0 && <ul className="slide-bullets">{slide.bullets.map((b, i) => <li key={i}>{b}</li>)}</ul>}
+          {slide.bullets.length > 0 && <ul className="slide-bullets">{slide.bullets.map((b, i) => <li key={i} data-build={upTo === undefined ? undefined : i < upTo - 1 ? 'in' : i === upTo - 1 ? 'arriving' : 'later'}>{b}</li>)}</ul>}
           {slide.text && <p className="slide-text">{slide.text}</p>}
         </>
       )}
@@ -133,7 +135,7 @@ function BoxFace({ box }: { box: Box }) {
   return <div className="slide-box" data-kind={box.kind} style={boxStyle(box)}>{boxInside(box)}</div>;
 }
 
-type BoxDrag = { i: number; mode: 'move' | 'size'; from: { x: number; y: number }; start: Box; rect: DOMRect; now: Box };
+type BoxDrag = { i: number; mode: 'move' | 'size'; from: { x: number; y: number }; start: Box; rect: DOMRect; now: Box; guides: { x: number[]; y: number[] } };
 /**
  * The slide's boxes in the editor: a click picks one, a drag moves it, its corner handle sizes it, a double-click
  * types its words, the arrows nudge it (Shift by 5) and Delete takes it away.
@@ -149,15 +151,19 @@ function EditBoxes({ boxes, picked, onPick, editing, onEdit, commit }: { boxes: 
     const layer = e.currentTarget.closest('.slide-boxes');
     if (!layer) return;
     e.currentTarget.setPointerCapture(e.pointerId);
-    setDrag({ i, mode, from: { x: e.clientX, y: e.clientY }, start: boxes[i]!, rect: layer.getBoundingClientRect(), now: boxes[i]! });
+    setDrag({ i, mode, from: { x: e.clientX, y: e.clientY }, start: boxes[i]!, rect: layer.getBoundingClientRect(), now: boxes[i]!, guides: { x: [], y: [] } });
   };
   const move = (e: ReactPointerEvent<HTMLElement>) => {
     if (!drag) return;
     const dx = ((e.clientX - drag.from.x) / drag.rect.width) * 100, dy = ((e.clientY - drag.from.y) / drag.rect.height) * 100;
     const r = (n: number) => Math.round(n * 10) / 10;
     const s = drag.start;
-    const now = drag.mode === 'move' ? { ...s, x: r(s.x + dx), y: r(s.y + dy) } : { ...s, w: r(Math.max(s.kind === 'line' ? 0 : 2, s.w + dx)), h: r(Math.max(s.kind === 'line' ? 0 : 2, s.h + dy)) };
-    setDrag({ ...drag, now });
+    const raw = drag.mode === 'move' ? { ...s, x: r(s.x + dx), y: r(s.y + dy) } : { ...s, w: r(Math.max(s.kind === 'line' ? 0 : 2, s.w + dx)), h: r(Math.max(s.kind === 'line' ? 0 : 2, s.h + dy)) };
+    // It lines up with the slide's edges and middle and the other boxes as it goes; Alt holds it free.
+    if (e.altKey) { setDrag({ ...drag, now: raw, guides: { x: [], y: [] } }); return; }
+    const snapped = snapBox(raw, boxes.filter((_, j) => j !== drag.i), drag.mode === 'size');
+    const now = drag.mode === 'move' ? { ...raw, x: snapped.x, y: snapped.y } : { ...raw, w: Math.max(raw.kind === 'line' ? 0 : 2, snapped.w), h: Math.max(raw.kind === 'line' ? 0 : 2, snapped.h) };
+    setDrag({ ...drag, now, guides: snapped.guides });
   };
   const up = () => {
     if (!drag) return;
@@ -176,6 +182,8 @@ function EditBoxes({ boxes, picked, onPick, editing, onEdit, commit }: { boxes: 
   };
   return (
     <div className="slide-boxes" data-editing>
+      {drag?.guides.x.map((x) => <span key={`gx${x}`} className="slide-guide" data-along="x" style={{ left: `${x}%` }} aria-hidden="true" />)}
+      {drag?.guides.y.map((y) => <span key={`gy${y}`} className="slide-guide" data-along="y" style={{ top: `${y}%` }} aria-hidden="true" />)}
       {boxes.map((_, i) => {
         const b = shown(i);
         const words = b.text ? `: ${b.text.split('\n')[0]}` : '';
@@ -261,6 +269,45 @@ function SlideChart({ chart, w, h }: { chart: ChartData; w: number; h: number })
   );
 }
 
+/** A chart drawn as a picture (PNG, base64) `w` by `h` slide units, its words in `ink`: how it goes to PowerPoint. */
+function chartPicture(chart: ChartData, w: number, h: number, ink: string): Promise<string | null> {
+  const css = getComputedStyle(document.documentElement);
+  let svg = renderToStaticMarkup(<SlideChart chart={chart} w={w} h={h} />)
+    .replace(/var\((--chart-[\w-]+)\)/g, (_, name: string) => css.getPropertyValue(name).trim() || '#2a78d6');
+  const style = `<style>text{fill:${ink};font-family:Arial,sans-serif}.slide-chart-grid{stroke:${ink};stroke-opacity:.15;stroke-width:1.5}</style>`;
+  svg = svg.replace('<svg', `<svg xmlns="http://www.w3.org/2000/svg" width="${Math.max(40, w)}" height="${Math.max(40, h)}"`).replace(/(<svg[^>]*>)/, `$1${style}`);
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      const c = document.createElement('canvas');
+      c.width = img.width * 2; c.height = img.height * 2;
+      const g = c.getContext('2d');
+      if (!g) { resolve(null); return; }
+      g.drawImage(img, 0, 0, c.width, c.height);
+      const url = c.toDataURL('image/png');
+      resolve(url.slice(url.indexOf(',') + 1));
+    };
+    img.onerror = () => resolve(null);
+    img.src = `data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(svg)))}`;
+  });
+}
+
+/** A deck (its Markdown) as Export as PowerPoint sends it to the host: each slide as drawn, charts as pictures. */
+export async function deckForPowerPoint(markdown: string, title: string): Promise<string> {
+  const slides = parseDeck(markdown);
+  const theme = parseTheme(markdown);
+  const charts = new Map<string, string>();
+  for (const [i, s] of slides.entries()) {
+    for (const [j, b] of s.boxes.entries()) {
+      if (b.kind !== 'chart' || !b.chart) continue;
+      const look = PALETTE_LOOKS[theme.palette][s.style];
+      const png = await chartPicture(b.chart, b.w * 16, b.h * 9, b.color ?? look.ink);
+      if (png) charts.set(`${i}:${j}`, png);
+    }
+  }
+  return JSON.stringify(pptxDeck(slides, theme, title, charts));
+}
+
 /** A chart's numbers, typed or pasted as a table (from Sheets, or comma-separated). */
 function ChartDataDialog({ chart, onDone, onClose }: { chart: ChartData; onDone: (chart: ChartData) => void; onClose: () => void }) {
   const [text, setText] = useState(() => chartTable(chart));
@@ -300,7 +347,7 @@ function BoxTab({ kind }: { kind: BoxKind | null }) {
 /**
  * Play, as Keynote plays: the slide full screen, fading from one to the next. Arrows, Space and a click go on (a click
  * on the left third goes back), a number and Return jumps, B blacks the screen, P shows the presenter's view with the
- * next slide, the notes and the clock, and Esc stops.
+ * next slide, the notes and the clock, L turns the pointer into a laser dot, and Esc stops.
  */
 function Play({ slides, start, onClose }: { slides: Slide[]; start: number; onClose: () => void }) {
   // The slides that play, by their number in the deck: skipped ones are left out (all of them play if every one is skipped).
@@ -324,6 +371,9 @@ function Play({ slides, start, onClose }: { slides: Slide[]; start: number; onCl
   const [move, setMove] = useState<{ kind: Transition; back: boolean }>({ kind: 'none', back: false });
   const [presenter, setPresenter] = useState(false);
   const [black, setBlack] = useState(false);
+  // The laser: a bright dot where the pointer is, the pointer itself hidden.
+  const [laser, setLaser] = useState(false);
+  const [dot, setDot] = useState<{ x: number; y: number } | null>(null);
   const [typed, setTyped] = useState('');
   const [began] = useState(() => Date.now());
   const [now, setNow] = useState(() => Date.now());
@@ -331,10 +381,26 @@ function Play({ slides, start, onClose }: { slides: Slide[]; start: number; onCl
   const pos = Math.max(0, shown.indexOf(at));
   const first = shown[0] ?? 0;
   const last = shown[shown.length - 1] ?? 0;
+  // On a slide that builds, how many of its bullets are in: going on brings the next one before the next slide, going
+  // back takes the last one away; a slide come back to from after it shows them all.
+  const bulletsOf = useCallback((i: number) => (slides[i]?.build ? slides[i]!.bullets.filter((b) => b.trim()).length : 0), [slides]);
+  const [built, setBuiltRaw] = useState(0);
+  const builtNow = useRef(0);
+  const setBuilt = (n: number) => { builtNow.current = n; setBuiltRaw(n); };
   const go = useCallback((by: number) => {
     setBlack(false);
-    setAt((n) => { const i = shown.indexOf(n); return shown[Math.max(0, Math.min(shown.length - 1, (i < 0 ? 0 : i) + by))] ?? n; });
-  }, [shown, setAt]);
+    const n = atNow.current;
+    const all = bulletsOf(n);
+    if (by > 0 && builtNow.current < all) { setBuilt(builtNow.current + 1); return; }
+    if (by < 0 && all > 0 && builtNow.current > 0) { setBuilt(builtNow.current - 1); return; }
+    const i = shown.indexOf(n);
+    const to = shown[Math.max(0, Math.min(shown.length - 1, (i < 0 ? 0 : i) + by))] ?? n;
+    if (to === n) return;
+    setBuilt(by > 0 ? 0 : bulletsOf(to));
+    setAt(to);
+  }, [shown, setAt, bulletsOf]);
+  // Jumps (a number, Home, End) show a slide's bullets all in.
+  const jump = useCallback((to: number) => { setBuilt(bulletsOf(to)); setAt(to); }, [setAt, bulletsOf]);
   useEffect(() => { const id = window.setInterval(() => setNow(Date.now()), 1000); return () => window.clearInterval(id); }, []);
   // The hint and the pointer go after a moment without the mouse moving, as in Keynote.
   useEffect(() => {
@@ -347,28 +413,30 @@ function Play({ slides, start, onClose }: { slides: Slide[]; start: number; onCl
     const key = (e: KeyboardEvent) => {
       const k = e.key;
       if (/^\d$/.test(k)) { setTyped((t) => (t + k).slice(-3)); e.preventDefault(); return; }
-      if (k === 'Enter' && typed) { const to = jumpTarget(typed, slides.length); if (to !== null) { setBlack(false); setAt(to); } setTyped(''); e.preventDefault(); return; }
+      if (k === 'Enter' && typed) { const to = jumpTarget(typed, slides.length); if (to !== null) { setBlack(false); jump(to); } setTyped(''); e.preventDefault(); return; }
       setTyped('');
       if (['ArrowRight', 'ArrowDown', ' ', 'PageDown', 'Enter', 'n'].includes(k)) { go(1); e.preventDefault(); }
       else if (['ArrowLeft', 'ArrowUp', 'PageUp', 'Backspace'].includes(k)) { go(-1); e.preventDefault(); }
-      else if (k === 'Home') { setAt(first); e.preventDefault(); }
-      else if (k === 'End') { setAt(last); e.preventDefault(); }
+      else if (k === 'Home') { jump(first); e.preventDefault(); }
+      else if (k === 'End') { jump(last); e.preventDefault(); }
       else if (k === 'Escape') { onClose(); e.preventDefault(); }
       else if (k.toLowerCase() === 'b') { setBlack((v) => !v); e.preventDefault(); }
       else if (k.toLowerCase() === 'p') { setPresenter((v) => !v); e.preventDefault(); }
+      else if (k.toLowerCase() === 'l') { setLaser((v) => !v); e.preventDefault(); }
       e.stopPropagation();
     };
     window.addEventListener('keydown', key, true);
     return () => window.removeEventListener('keydown', key, true);
-  }, [slides.length, first, last, go, onClose, typed, setAt]);
+  }, [slides.length, first, last, go, onClose, typed, jump]);
   const slide = slides[at] ?? blankSlide();
   const next = slides[shown[pos + 1] ?? -1];
   return createPortal(
-    <div className="slide-play" role="dialog" aria-modal="true" aria-label={`Playing slide ${at + 1} of ${slides.length}`} data-idle={idle || undefined} data-presenter={presenter || undefined}
+    <div className="slide-play" role="dialog" aria-modal="true" aria-label={`Playing slide ${at + 1} of ${slides.length}`} data-idle={idle || undefined} data-presenter={presenter || undefined} data-laser={laser || undefined}
+      onPointerMove={(e) => { if (laser) setDot({ x: e.clientX, y: e.clientY }); }}
       onClick={(e) => { if (presenter) return; go(e.clientX < window.innerWidth / 3 ? -1 : 1); }}>
       {presenter ? (
         <div className="slide-presenter">
-          <div className="slide-presenter-now"><span className="slide-presenter-label">Now · {at + 1} of {slides.length}</span><div className="slide-play-stage"><SlideFace slide={slide} /></div></div>
+          <div className="slide-presenter-now"><span className="slide-presenter-label">Now · {at + 1} of {slides.length}</span><div className="slide-play-stage"><SlideFace slide={slide} upTo={slide.build ? built : undefined} /></div></div>
           <div className="slide-presenter-side">
             <span className="slide-presenter-clock" aria-label="Time presenting">{clock(now - began)}</span>
             <span className="slide-presenter-label">Next</span>
@@ -384,13 +452,14 @@ function Play({ slides, start, onClose }: { slides: Slide[]; start: number; onCl
       ) : (
         <div className="slide-play-frame">
           {leaving && <div className="slide-play-stage leaving" key={`out-${leaving.key}`} data-move={leaving.move} data-back={leaving.back || undefined} onAnimationEnd={() => setLeaving(null)}><SlideFace slide={leaving.slide} /></div>}
-          <div className="slide-play-stage" key={at} data-move={move.kind} data-back={move.back || undefined}><SlideFace slide={slide} /></div>
+          <div className="slide-play-stage" key={at} data-move={move.kind} data-back={move.back || undefined}><SlideFace slide={slide} upTo={slide.build ? built : undefined} /></div>
         </div>
       )}
       {black && <div className="slide-play-black" aria-label="Screen blacked out" />}
+      {laser && dot && <span className="slide-play-laser" role="img" aria-label="Laser pointer" style={{ left: dot.x, top: dot.y }} />}
       {typed && <span className="slide-play-typed" role="status">Go to slide {typed}</span>}
       <div className="slide-play-progress" aria-hidden="true"><span style={{ width: `${((pos + 1) / shown.length) * 100}%` }} /></div>
-      <span className="slide-play-hint">{pos + 1} / {shown.length} · arrows to move · P presenter view · B black · Esc to stop</span>
+      <span className="slide-play-hint">{pos + 1} / {shown.length} · arrows to move · P presenter view · L laser · B black · Esc to stop</span>
     </div>,
     document.body,
   );
@@ -490,6 +559,9 @@ function SlidesFormat({ slides, at, current, change, toggleSkip, adding, onRepla
               <select className="slides-popup" aria-label="Transition" value={current.transition} onChange={(e) => change({ transition: e.target.value as Transition })}>
                 {TRANSITIONS.map((t) => <option key={t} value={t}>{TRANSITION_NAMES[t]}</option>)}
               </select>
+            </label>
+            <label className="slides-row switch-line"><span>Bullets one at a time</span>
+              <input type="checkbox" role="switch" className="slides-switch" aria-label="Bullets one at a time" checked={Boolean(current.build)} disabled={current.bullets.length === 0 && !current.build} onChange={() => change({ build: !current.build })} />
             </label>
             <label className="slides-row switch-line"><span>Skip this slide</span>
               <input type="checkbox" role="switch" className="slides-switch" aria-label="Skip this slide" checked={current.skip} onChange={() => toggleSkip()} />
@@ -831,6 +903,9 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
       </ToolbarControls>
       <ToolbarControls label="Transition" tab="design">
         {TRANSITIONS.map((tr) => <ToolbarItem key={tr}>{barText(TRANSITION_NAMES[tr], `${TRANSITION_NAMES[tr]} into this slide in Play`, () => change({ transition: tr }), { pressed: current.transition === tr })}</ToolbarItem>)}
+      </ToolbarControls>
+      <ToolbarControls label="Build" tab="design">
+        {barText('Bullets one at a time', current.bullets.length ? 'In Play, bring this slide’s bullets in one at a time' : 'This slide has no bullets to bring in', () => change({ build: !current.build }), { pressed: Boolean(current.build), disabled: current.bullets.length === 0 && !current.build })}
       </ToolbarControls>
       {/* Play: from here or the start, and practice with Mobius. */}
       <ToolbarControls label="Present" tab="play">

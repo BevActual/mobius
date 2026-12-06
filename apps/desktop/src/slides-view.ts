@@ -98,3 +98,37 @@ export function takeWantedSlide(path: string, slides: readonly Slide[]): number 
   if (i !== null) wanted = null;
   return i;
 }
+
+/** Where a box being moved or sized lines up: the edges and middles of the slide and of the other boxes. */
+export interface Snapped { x: number; y: number; w: number; h: number; guides: { x: number[]; y: number[] } }
+/**
+ * A box being moved (or, `sizing`, its far corner dragged) pulled onto the nearest line within reach: the slide's edges
+ * and middle, and the other boxes' edges and middles, as Keynote and PowerPoint do. `reach` is in percent of the
+ * slide's width; heights reach as far on screen (16:9). The lines it sits on come back as guides to draw.
+ */
+export function snapBox(box: { x: number; y: number; w: number; h: number }, others: readonly { x: number; y: number; w: number; h: number }[], sizing: boolean, reach = 1): Snapped {
+  const lines = (along: 'x' | 'y') => {
+    const out = [0, 50, 100];
+    for (const o of others) { const at = along === 'x' ? o.x : o.y, len = along === 'x' ? o.w : o.h; out.push(at, at + len / 2, at + len); }
+    return out;
+  };
+  const pick = (edges: number[], targets: number[], within: number) => {
+    let best: { by: number; line: number } | null = null;
+    for (const e of edges) for (const t of targets) { const by = t - e; if (Math.abs(by) <= within && (!best || Math.abs(by) < Math.abs(best.by))) best = { by, line: t }; }
+    return best;
+  };
+  const r = (n: number) => Math.round(n * 10) / 10;
+  const out: Snapped = { ...box, guides: { x: [], y: [] } };
+  const reachY = (reach * 16) / 9;
+  if (sizing) {
+    const sx = pick([box.x + box.w], lines('x'), reach), sy = pick([box.y + box.h], lines('y'), reachY);
+    if (sx) { out.w = r(Math.max(0, box.w + sx.by)); out.guides.x.push(sx.line); }
+    if (sy) { out.h = r(Math.max(0, box.h + sy.by)); out.guides.y.push(sy.line); }
+    return out;
+  }
+  const sx = pick([box.x, box.x + box.w / 2, box.x + box.w], lines('x'), reach);
+  const sy = pick([box.y, box.y + box.h / 2, box.y + box.h], lines('y'), reachY);
+  if (sx) { out.x = r(box.x + sx.by); out.guides.x.push(sx.line); }
+  if (sy) { out.y = r(box.y + sy.by); out.guides.y.push(sy.line); }
+  return out;
+}

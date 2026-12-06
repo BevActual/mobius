@@ -3968,11 +3968,20 @@ impl Bridge {
                 (Some(notebook), Some(name), Some(data)) => notes.import_docx(notebook, name, data),
                 _ => Err("a notebook, the file's name and the file are needed".to_owned()),
             },
+            // Slides (Apps lead): a deck out as PowerPoint, and a PowerPoint file in as a new deck.
+            "exportPptx" => match (text(0), text(1)) {
+                (Some(page), Some(deck)) => notes.export_pptx(page, deck),
+                _ => Err("a deck is needed".to_owned()),
+            },
+            "importPptx" => match (text(0), text(1), text(2)) {
+                (Some(notebook), Some(name), Some(data)) => notes.import_pptx(notebook, name, data),
+                _ => Err("a folder, the file's name and the file are needed".to_owned()),
+            },
             _ => return json!({ "ok": false, "message": "unknown" }),
         };
         match result {
             Ok(value) => {
-                if matches!(method, "createNotebook" | "createPage" | "save" | "remove" | "attach" | "renameNotebook" | "move" | "trash" | "trashNotebook" | "restore" | "importDocx") {
+                if matches!(method, "createNotebook" | "createPage" | "save" | "remove" | "attach" | "renameNotebook" | "move" | "trash" | "trashNotebook" | "restore" | "importDocx" | "importPptx") {
                     let path = value.get("path").cloned().unwrap_or(Value::Null);
                     (self.emit)(event, json!({ "path": path, "by": "person" }));
                 }

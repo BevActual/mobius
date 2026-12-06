@@ -95,3 +95,16 @@ describe('slideWith', () => {
     expect(takeWantedSlide('a.md', deck)).toBeNull();
   });
 });
+
+describe('snapping boxes', () => {
+  it('pulls a moved box onto the slide’s middle and other boxes’ edges, and leaves it alone out of reach', async () => {
+    const { snapBox } = await import('./slides-view');
+    // Its left edge at 10.5 meets the other box's left at 10; nothing is near its top, middle or bottom.
+    expect(snapBox({ x: 10.5, y: 60, w: 30, h: 10 }, [{ x: 10, y: 5, w: 20, h: 10 }], false)).toMatchObject({ x: 10, y: 60, guides: { x: [10], y: [] } });
+    // Its middle on the slide's middle.
+    expect(snapBox({ x: 34.6, y: 44.5, w: 30, h: 10 }, [], false)).toMatchObject({ x: 35, y: 45, guides: { x: [50], y: [50] } });
+    expect(snapBox({ x: 23, y: 23, w: 10, h: 10 }, [], false).guides).toEqual({ x: [], y: [] });
+    // Sizing pulls the far corner.
+    expect(snapBox({ x: 10, y: 10, w: 89.4, h: 20 }, [], true)).toMatchObject({ w: 90, guides: { x: [100] } });
+  });
+});

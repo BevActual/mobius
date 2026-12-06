@@ -16,6 +16,7 @@ pub mod index;
 pub mod notes;
 pub mod paint;
 pub mod paint_tools;
+pub mod pptx;
 pub mod photos;
 pub mod raw;
 pub mod sheets;
