@@ -3,7 +3,10 @@ import type { CalendarAnswer, CalendarDraft, CalendarEvent, CalendarPerson, Repe
 import { lengthLabel } from './ui/dateText';
 
 /** What the Calendar app shows: one day, a week (Monday first), or a month as whole weeks. */
-export type CalendarMode = 'day' | 'week' | 'month' | 'year';
+/** `agenda`: the coming weeks as a list, day by day, as Google's Schedule and Fantastical's list. */
+export type CalendarMode = 'day' | 'week' | 'month' | 'year' | 'agenda';
+/** How many days the Agenda lists from the day it starts on. */
+export const AGENDA_DAYS = 30;
 
 const pad = (n: number) => String(n).padStart(2, '0');
 export const isoDay = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -25,6 +28,7 @@ export function weekStart(d: Date): Date {
 /** The days on screen for a view around `anchor`. A month is the whole weeks that hold it, Monday first; a year is every day of it. */
 export function daysFor(mode: CalendarMode, anchor: Date): Date[] {
   if (mode === 'day') return [addDays(anchor, 0)];
+  if (mode === 'agenda') return Array.from({ length: AGENDA_DAYS }, (_, i) => addDays(anchor, i));
   if (mode === 'year') {
     const year: Date[] = [];
     for (let d = new Date(anchor.getFullYear(), 0, 1); d.getFullYear() === anchor.getFullYear(); d = addDays(d, 1)) year.push(d);
@@ -42,6 +46,7 @@ export function daysFor(mode: CalendarMode, anchor: Date): Date[] {
 export function step(mode: CalendarMode, anchor: Date, by: 1 | -1): Date {
   if (mode === 'day') return addDays(anchor, by);
   if (mode === 'week') return addDays(anchor, 7 * by);
+  if (mode === 'agenda') return addDays(anchor, AGENDA_DAYS * by);
   // The 31st into a month without one lands on its last day, and 29 February into a year without one on the 28th.
   const target = new Date(anchor.getFullYear() + (mode === 'year' ? by : 0), anchor.getMonth() + (mode === 'year' ? 0 : by), 1);
   const lastDay = new Date(target.getFullYear(), target.getMonth() + 1, 0).getDate();
@@ -54,6 +59,7 @@ export function heading(mode: CalendarMode, anchor: Date, locale?: string): stri
   const say = (d: Date, o: Intl.DateTimeFormatOptions) => (locale ? d.toLocaleDateString(locale, o) : formatWith(d, o));
   if (mode === 'day') return say(anchor, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   if (mode === 'year') return say(anchor, { year: 'numeric' });
+  if (mode === 'agenda') return rangeLabel('agenda', anchor, locale);
   const month = (d: Date) => say(d, { month: 'long', year: 'numeric' });
   if (mode === 'week') {
     const days = daysFor('week', anchor);
@@ -73,8 +79,8 @@ export function rangeLabel(mode: CalendarMode, anchor: Date, locale?: string): s
   if (mode === 'day') return say(anchor, { weekday: 'short', day: 'numeric', month: 'short' });
   if (mode === 'month') return say(anchor, { month: 'long', year: 'numeric' });
   if (mode === 'year') return say(anchor, { year: 'numeric' });
-  const days = daysFor('week', anchor);
-  const [a, b] = [days[0]!, days[6]!];
+  const days = daysFor(mode === 'agenda' ? 'agenda' : 'week', anchor);
+  const [a, b] = [days[0]!, days[days.length - 1]!];
   const md = (d: Date) => say(d, { month: 'short', day: 'numeric' });
   const tail = a.getMonth() === b.getMonth() ? say(b, { day: 'numeric' }) : md(b);
   return `${md(a)} – ${tail}${a.getFullYear() === new Date().getFullYear() && b.getFullYear() === a.getFullYear() ? '' : `, ${say(b, { year: 'numeric' })}`}`;

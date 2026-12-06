@@ -64,7 +64,7 @@ const GUTTER = 68;
 const CELL_ROWS = 4;
 /** How many all-day events and tasks a day shows above the hours before "+N more". */
 const ALL_DAY_ROWS = 3;
-const MODES: { id: CalendarMode; name: string; keys: string }[] = [{ id: 'day', name: 'Day', keys: 'D' }, { id: 'week', name: 'Week', keys: 'W' }, { id: 'month', name: 'Month', keys: 'M' }, { id: 'year', name: 'Year', keys: 'Y' }];
+const MODES: { id: CalendarMode; name: string; keys: string }[] = [{ id: 'day', name: 'Day', keys: 'D' }, { id: 'week', name: 'Week', keys: 'W' }, { id: 'month', name: 'Month', keys: 'M' }, { id: 'year', name: 'Year', keys: 'Y' }, { id: 'agenda', name: 'Agenda', keys: 'A' }];
 
 /** A calendar in the sidebar: a checkbox in its colour, its name; pressed, it is hidden from the grid and pressed again, shown. */
 function CalendarRow({ calendar, name, proposed = false, onMenu }: { calendar: CalendarState; name: string; proposed?: boolean; /** A calendar of the person's own: its menu (Rename, Delete), at a place. */ onMenu?: (x: number, y: number) => void }) {
@@ -663,6 +663,49 @@ function spanOn(e: Shown, day: Date, rowStart: boolean, timed = false): { from: 
   if (!(last.getTime() > first.getTime())) return undefined;
   const from = sameDay(day, first);
   return { from, to: sameDay(day, last), quiet: !from && !rowStart };
+}
+
+/**
+ * Agenda: the coming weeks as a list, day by day, only the days with something on them (Google's Schedule, Fantastical's
+ * list). Each event in its calendar's colour with its time and place; today is marked, and an empty stretch says so.
+ */
+function AgendaList({ calendar, days, onOpen, picking }: { calendar: CalendarState; days: Date[]; onOpen: (e: Shown, at?: DOMRect) => void; picking: Picking }) {
+  const shown = onScreen(calendar);
+  const today = new Date();
+  const filled = days.map((d) => ({ d, events: eventsOn(shown, d) as Shown[], tasks: tasksOn(calendar.due, d) })).filter((x) => x.events.length + x.tasks.length > 0);
+  return (
+    <div className="cal-agenda" role="list" aria-label="Agenda">
+      {filled.length === 0 && <p className="cal-agenda-empty">Nothing in the {days.length} days from {formatWith(days[0]!, { day: 'numeric', month: 'long' })}.</p>}
+      {filled.map(({ d, events, tasks }) => (
+        <section key={isoDay(d)} className="cal-agenda-day" role="listitem" aria-label={formatWith(d, { weekday: 'long', day: 'numeric', month: 'long' })} data-today={sameDay(d, today) || undefined}>
+          <button type="button" className="cal-agenda-date" title="Open this day" onClick={() => { calendar.setAnchor(d); calendar.setMode('day'); }}>
+            <span className="cal-agenda-num">{d.getDate()}</span>
+            <span className="cal-agenda-wd">{formatWith(d, { weekday: 'short' })}{d.getDate() === 1 || d === days[0] || sameDay(d, filled[0]!.d) ? ` · ${formatWith(d, { month: 'short' })}` : ''}</span>
+          </button>
+          <ul className="cal-agenda-items">
+            {events.map((e) => {
+              const span = spanOn(e, d, false, true);
+              const when = e.allDay ? 'All day' : span && !span.from && !span.to ? 'All day' : span && !span.from ? `Until ${clock(e.end)}` : span && !span.to ? `From ${clock(e.start)}` : `${clock(e.start)} – ${clock(e.end)}`;
+              return (
+                <li key={keyOf(e)}>
+                  <button type="button" className="cal-agenda-event" aria-label={`${e.title || 'Untitled event'}, ${when}`} data-picked={picking.selected === keyOf(e) || undefined}
+                    data-proposed={e.suggestion || picking.proposed.has(e.id) ? true : undefined} style={{ ['--event' as string]: calendarColor(calendar.calendars, e.calendar) }}
+                    onClick={(ev) => onOpen(e, ev.currentTarget.getBoundingClientRect())}
+                    onContextMenu={(ev) => { ev.preventDefault(); picking.onMenu(e, ev.clientX, ev.clientY); }}>
+                    <span className="cal-agenda-dot" aria-hidden="true" />
+                    <span className="cal-agenda-when">{when}</span>
+                    <span className="cal-agenda-title">{e.title || 'Untitled event'}</span>
+                    {e.location && <span className="cal-agenda-where">{e.location}</span>}
+                  </button>
+                </li>
+              );
+            })}
+            {tasks.map((t) => <li key={`${t.list}:${t.task.line}`} className="cal-agenda-task"><TaskChip calendar={calendar} item={t} /></li>)}
+          </ul>
+        </section>
+      ))}
+    </div>
+  );
 }
 
 function MonthGrid({ calendar, days, onNew, onOpen, onMove, picking, onSlotMenu, onEmpty }: {
@@ -1304,7 +1347,7 @@ export function CalendarPage({ calendar, newToken = 0, review = null, working = 
     lastView.current = { mode: calendar.mode, from: firstDay };
     if (was.mode === calendar.mode && was.from === firstDay) return;
     // Another view (Day, Week, Month, Year) crossfades in its place; the same view moved on in time slides.
-    slideIn(page.current?.querySelector<HTMLElement>(':scope > .cal-time, :scope > .cal-month, :scope > .cal-year') ?? null, was.mode !== calendar.mode ? null : firstDay > was.from);
+    slideIn(page.current?.querySelector<HTMLElement>(':scope > .cal-time, :scope > .cal-month, :scope > .cal-year, :scope > .cal-agenda') ?? null, was.mode !== calendar.mode ? null : firstDay > was.from);
   }, [calendar.mode, firstDay]); // eslint-disable-line react-hooks/exhaustive-deps
   const create = () => setEditing({ start: newStart(calendar.anchor), allDay: false });
   useEffect(() => { if (newToken) create(); }, [newToken]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -1428,6 +1471,7 @@ export function CalendarPage({ calendar, newToken = 0, review = null, working = 
       else if (k === 'w') c.setMode('week');
       else if (k === 'm') c.setMode('month');
       else if (k === 'y') c.setMode('year');
+      else if (k === 'a') c.setMode('agenda');
       else if (k === 'n') make();
       else if (k === 'q') setQuick(true);
       else return;
@@ -1480,6 +1524,8 @@ export function CalendarPage({ calendar, newToken = 0, review = null, working = 
       {calendar.message && !editing && <p className="tasks-message" role="alert">{calendar.message}</p>}
       {calendar.mode === 'year'
         ? <YearGrid calendar={calendar} />
+        : calendar.mode === 'agenda'
+        ? <AgendaList calendar={calendar} days={days} onOpen={open} picking={picking} />
         : calendar.mode === 'month'
         ? <MonthGrid calendar={calendar} days={days} onNew={setEditing} onOpen={open} onMove={move} picking={picking} onSlotMenu={slotMenu} onEmpty={() => setSelected(null)} />
         : <TimeGrid calendar={calendar} days={days} onNew={setEditing} onOpen={open} onMove={move} picking={picking} pending={pending} onSlotMenu={slotMenu} onEmpty={() => setSelected(null)}

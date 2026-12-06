@@ -674,3 +674,26 @@ test('a calendar’s colour is chosen from its menu, and its events and its row 
   await side().getByRole('button', { name: 'Calendar options for Calendar' }).click();
   await expect(shell().getByRole('menu', { name: 'Calendar' }).getByRole('menuitemcheckbox', { name: 'Green' })).toHaveAttribute('aria-checked', 'true');
 });
+
+test('Agenda lists the coming weeks day by day, and pressing an event opens it', async () => {
+  const later = new Date(); later.setDate(later.getDate() + 3);
+  fs.mkdirSync(path.dirname(file('Calendar')), { recursive: true });
+  fs.writeFileSync(file('Calendar'), `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Other//EN\r\nBEGIN:VEVENT\r\nUID:lunch\r\nDTSTART:${ics(today())}T120000\r\nDTEND:${ics(today())}T130000\r\nSUMMARY:Lunch\r\nLOCATION:Cafe\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:trip\r\nDTSTART;VALUE=DATE:${ics(day(later))}\r\nDTEND;VALUE=DATE:${ics(day(new Date(later.getTime() + 86_400_000)))}\r\nSUMMARY:Trip\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n`);
+  await start();
+  await shell().evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await shell().keyboard.press('a');
+  await expect(tools().getByRole('radio', { name: 'Agenda' })).toHaveAttribute('aria-checked', 'true');
+  const agenda = page().getByRole('list', { name: 'Agenda' });
+  // Only days with something on them, in order; today is marked.
+  await expect(agenda.locator('.cal-agenda-day')).toHaveCount(2);
+  await expect(agenda.locator('.cal-agenda-day').first()).toHaveAttribute('data-today', 'true');
+  await expect(agenda.getByRole('button', { name: new RegExp(`^Lunch, ${at('12:00')} – ${at('13:00')}$`) })).toContainText('Cafe');
+  await expect(agenda.locator('.cal-agenda-day').nth(1).getByRole('button', { name: 'Trip, All day' })).toBeVisible();
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'calendar-agenda.png') }); }
+  await agenda.getByRole('button', { name: /^Lunch, / }).click();
+  await expect(shell().getByRole('dialog', { name: 'Edit event' }).getByRole('textbox', { name: 'Title' })).toHaveValue('Lunch');
+  await shell().keyboard.press('Escape');
+  // The day's date opens that day.
+  await agenda.locator('.cal-agenda-day').nth(1).getByTitle('Open this day').click();
+  await expect(tools().getByRole('radio', { name: 'Day' })).toHaveAttribute('aria-checked', 'true');
+});
