@@ -52,7 +52,7 @@ export function SidebarSection({ title, action, children, foldable = false, open
 /** What a row needs to take a drop: the drag handlers, and `data-drop` while something hovers over it. */
 export type SidebarRowDrop<T extends Element = HTMLButtonElement> = Pick<DOMAttributes<T>, 'onDragOver' | 'onDragLeave' | 'onDrop'> & { 'data-drop'?: true | undefined };
 
-export function SidebarRow({ icon, label, sub, count, current = false, proposed = false, onSelect, onContextMenu, title, tipAt, trail, drop }: {
+export function SidebarRow({ icon, label, sub, count, current = false, proposed = false, quiet = false, onSelect, onContextMenu, title, tipAt, trail, drop }: {
   icon?: ReactNode;
   label: string;
   /** A second, quieter line under the name (a note's first words, a date). */
@@ -62,6 +62,8 @@ export function SidebarRow({ icon, label, sub, count, current = false, proposed 
   current?: boolean;
   /** Mobius made or changed it and the person has not kept it yet: a dashed mark until they decide. */
   proposed?: boolean;
+  /** Messages: a muted conversation, drawn fainter. */
+  quiet?: boolean;
   onSelect: () => void;
   onContextMenu?: (event: MouseEvent<HTMLButtonElement>) => void;
   title?: string;
@@ -80,6 +82,7 @@ export function SidebarRow({ icon, label, sub, count, current = false, proposed 
         className="list-row"
         aria-current={current ? 'page' : undefined}
         data-proposed={proposed || undefined}
+        data-quiet={quiet || undefined}
         title={title}
         data-tip-at={tipAt}
         // With a sub line, the row is still named by its label alone; the sub line describes it.

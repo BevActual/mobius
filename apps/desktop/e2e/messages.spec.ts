@@ -180,3 +180,106 @@ test('a chat message cannot make Mobius forward anything, even with approvals of
     await matrix.close();
   }
 });
+
+test('rich text, find, @ and : suggestions, pin and mute, drafts kept, earlier messages, and the person’s own message changed and deleted', async () => {
+  await start();
+  await shell().evaluate(() => {
+    const t = (n: number) => new Date(2026, 10, 18, 9, 0).getTime() + n * 60_000;
+    const calls: string[] = [];
+    (window as unknown as { chatCalls: string[] }).chatCalls = calls;
+    const older = Array.from({ length: 30 }, (_, i) => ({ id: `o${i}`, channel: 'general', author: { id: 'sam', name: 'Sam Ortiz' }, text: `Old note ${i}`, at: t(-500 + i) }));
+    const filler = Array.from({ length: 196 }, (_, i) => ({ id: `f${i}`, channel: 'general', author: { id: 'sam', name: 'Sam Ortiz' }, text: `Earlier ${i}`, at: t(-300 + i) }));
+    let history = [
+      ...filler,
+      { id: 'm1', channel: 'general', author: { id: 'priya', name: 'Priya Nair' }, text: 'The *build* is red, see https://ci.example.com/run/42.', at: t(1) },
+      { id: 'm2', channel: 'general', author: { id: 'lee', name: 'Lee Park' }, text: 'Run `npm test` again?\n> the build passed locally', at: t(2) },
+      { id: 'm3', channel: 'general', author: { id: 'me', name: 'Me', me: true }, text: 'Looking at the build now', at: t(3) },
+      { id: 'm4', channel: 'general', author: { id: 'priya', name: 'Priya Nair' }, text: 'Thanks', at: t(4) },
+    ];
+    window.mobius.messages = {
+      accounts: async () => [{ id: 'w', service: 'slack', name: 'Northway', status: 'ready' }],
+      channels: async () => [{ id: 'general', account: 'w', name: 'general', kind: 'channel', unread: 0, mentions: 0, last: t(4) }, { id: 'random', account: 'w', name: 'random', kind: 'channel', unread: 3, mentions: 0, last: t(0) }],
+      history: async (_a, c, options) => (c !== 'general' ? [] : options?.before ? older : history),
+      send: async (_a, _c, text) => ({ id: 'sx', channel: 'general', author: { id: 'me', name: 'Me', me: true }, text, at: t(5) }),
+      markRead: async () => undefined,
+      edit: async (_a, _c, m, text) => { calls.push(`edit ${m} ${text}`); history = history.map((x) => (x.id === m ? { ...x, text, edited: true } : x)); return { ok: true as const }; },
+      deleteMessage: async (_a, _c, m) => { calls.push(`delete ${m}`); history = history.filter((x) => x.id !== m); return { ok: true as const }; },
+      onChanged: () => () => undefined,
+    };
+  });
+  await openMessages();
+  const side = shell().getByRole('complementary', { name: 'Conversations' });
+  await side.getByRole('button', { name: /^general/ }).click();
+  const log = shell().getByRole('log', { name: '#general', exact: true });
+  // Rich text: bold, a link without the sentence's full stop, code and a quote.
+  await expect(log.locator('strong', { hasText: 'build' })).toBeVisible();
+  await expect(log.getByRole('link', { name: 'https://ci.example.com/run/42' })).toHaveAttribute('href', 'https://ci.example.com/run/42');
+  await expect(log.locator('code.messages-code', { hasText: 'npm test' })).toBeVisible();
+  await expect(log.locator('blockquote', { hasText: 'the build passed locally' })).toBeVisible();
+  const shots = process.env.MOBIUS_SCREENS;
+  if (shots) await shell().screenshot({ path: path.join(shots, 'messages-rich-text.png') });
+
+  // Find in conversation: Ctrl+F, how many, older and newer.
+  await log.click({ position: { x: 20, y: 20 } });
+  await shell().keyboard.press('Control+f');
+  const find = shell().getByRole('searchbox', { name: 'Find in conversation' });
+  await expect(find).toBeFocused();
+  await find.fill('build');
+  await expect(shell().locator('.messages-find-count')).toHaveText('3 of 3');
+  await find.press('Enter');
+  await expect(shell().locator('.messages-find-count')).toHaveText('2 of 3');
+  await expect(log.locator('.messages-one[data-found] mark')).toHaveText(['build']);
+  if (shots) await shell().screenshot({ path: path.join(shots, 'messages-find.png') });
+  await find.press('Escape');
+  await expect(find).toHaveCount(0);
+
+  // @ offers the people here, : offers emoji; Enter or Tab takes one.
+  const box = shell().getByRole('textbox', { name: 'Message #general' });
+  await box.click();
+  await box.pressSequentially('Thanks @pr');
+  const people = shell().getByRole('listbox', { name: 'People' });
+  await expect(people.getByRole('option')).toHaveCount(1);
+  await expect(people.getByRole('option', { name: 'Priya Nair' })).toBeVisible();
+  if (shots) await shell().screenshot({ path: path.join(shots, 'messages-suggest.png') });
+  await box.press('Enter');
+  await box.pressSequentially('nice :tad');
+  await expect(shell().getByRole('listbox', { name: 'Emoji' }).getByRole('option').first()).toHaveAccessibleName(':tada:');
+  await box.press('Tab');
+  await expect(box).toHaveValue('Thanks @Priya Nair nice 🎉 ');
+
+  // The draft stays with #general while another conversation is open, and its row says so.
+  await side.getByRole('button', { name: /^random/ }).click();
+  await expect(side.getByRole('button', { name: /^general/ })).toContainText('Draft');
+  await side.getByRole('button', { name: /^general/ }).click();
+  await expect(box).toHaveValue('Thanks @Priya Nair nice 🎉 ');
+  await box.fill('');
+
+  // Pin to the top; mute hides the count.
+  await side.getByRole('button', { name: /^random/ }).click({ button: 'right' });
+  await shell().getByRole('menuitem', { name: 'Mute' }).click();
+  await expect(side.getByRole('button', { name: /^random/ })).toHaveAttribute('title', /Muted/);
+  await expect(side.getByRole('button', { name: /^random/ })).not.toContainText('3');
+  await shell().getByRole('button', { name: 'Pin conversation' }).click();
+  await expect(side.getByRole('region', { name: 'Pinned' }).getByRole('button', { name: /^general/ })).toBeVisible();
+  if (shots) await shell().screenshot({ path: path.join(shots, 'messages-pinned.png') });
+
+  // Earlier messages come in above, at the top.
+  await log.getByRole('button', { name: 'Show earlier messages' }).click();
+  await expect(log).toContainText('Old note 0');
+
+  // Up in the empty box changes the person's last message; Enter saves it, marked edited.
+  await box.click();
+  await box.press('ArrowUp');
+  const change = shell().getByRole('textbox', { name: 'Change message' });
+  await expect(change).toHaveValue('Looking at the build now');
+  await change.fill('Fixed the build');
+  await change.press('Enter');
+  await expect(log).toContainText('Fixed the build (edited)');
+  // Delete asks first; only then is it gone, for everyone.
+  await log.getByText('Fixed the build').hover();
+  await log.locator('.messages-one', { hasText: 'Fixed the build' }).getByRole('button', { name: 'More for this message' }).click();
+  await shell().getByRole('menuitem', { name: 'Delete message…' }).click();
+  await shell().getByRole('alertdialog').getByRole('button', { name: 'Delete message' }).click();
+  await expect(log).not.toContainText('Fixed the build');
+  expect(await shell().evaluate(() => (window as unknown as { chatCalls: string[] }).chatCalls)).toEqual(['edit m3 Fixed the build', 'delete m3']);
+});

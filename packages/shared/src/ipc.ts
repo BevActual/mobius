@@ -1114,6 +1114,10 @@ export interface MobiusBridge {
     markUnread?(account: string, channel: string, message: string): Promise<{ ok: true } | NotesFailure>;
     /** A link to one message (Slack, Matrix). */
     permalink?(account: string, channel: string, message: string): Promise<{ url: string } | NotesFailure>;
+    /** Changes the words of one of the person's own messages (Slack, Matrix). */
+    edit?(account: string, channel: string, message: string, text: string): Promise<{ ok: true } | NotesFailure>;
+    /** Deletes one of the person's own messages for everyone (Slack, Matrix). */
+    deleteMessage?(account: string, channel: string, message: string): Promise<{ ok: true } | NotesFailure>;
     /** The person's own reaction, added (`on`) or taken back. Slack only, once its app asks for reactions:write. */
     react?(account: string, channel: string, message: string, emoji: string, on: boolean): Promise<{ ok: true } | NotesFailure>;
     onChanged(listener: (change: ChatChanged) => void): () => void;

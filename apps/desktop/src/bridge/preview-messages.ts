@@ -84,5 +84,13 @@ export const PREVIEW_MESSAGES: Record<string, (...args: never[]) => unknown> = {
     for (const key of Object.keys(HISTORY)) HISTORY[key] = HISTORY[key]!.map((m) => (m.id === message && m.channel === channel ? { ...m, reactions: toggled(m.reactions ?? [], emoji, on) } : m));
     return { ok: true };
   }) as never,
+  'messages.edit': ((_account: string, _channel: string, message: string, text: string) => {
+    for (const key of Object.keys(HISTORY)) HISTORY[key] = HISTORY[key]!.map((m) => (m.id === message ? { ...m, text, edited: true } : m));
+    return { ok: true };
+  }) as never,
+  'messages.deleteMessage': ((_account: string, _channel: string, message: string) => {
+    for (const key of Object.keys(HISTORY)) HISTORY[key] = HISTORY[key]!.filter((m) => m.id !== message);
+    return { ok: true };
+  }) as never,
   'messages.onChanged': ((listener: (change: ChatChanged) => void) => { listeners.push(listener); return () => { listeners = listeners.filter((l) => l !== listener); }; }) as never,
 };
