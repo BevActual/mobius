@@ -10,7 +10,7 @@ import { slideIn } from './app-motion';
 import { formatWith } from './dates';
 import { settleBy, settleGone } from './settle';
 import { ContactPanel, useAddressSuggestions } from './ContactPanel';
-import { addDays, weekStart, allDayOn, atMinutes, calendarColor, calendarGlance, clock, hourLabel, daysFor, draftEnd, dragged, eventsOn, isoDay, isoTime, localDate, meetingLink, movedByDays, parseEventWithPlace, placeDay, REPEAT_OPTIONS, SCOPE_CHOICES, scoped, sameDay, searchEvents, answerWord, answeredAs, GOING, myInvite, inviteText, parseInvitees, sameInvitees, snapMinutes, step, type CalendarMode } from './calendar-view';
+import { addDays, weekStart, allDayOn, atMinutes, calendarColor, PALETTE, PALETTE_NAMES, setCalendarColor, calendarGlance, clock, hourLabel, daysFor, draftEnd, dragged, eventsOn, isoDay, isoTime, localDate, meetingLink, movedByDays, parseEventWithPlace, placeDay, REPEAT_OPTIONS, SCOPE_CHOICES, scoped, sameDay, searchEvents, answerWord, answeredAs, GOING, myInvite, inviteText, parseInvitees, sameInvitees, snapMinutes, step, type CalendarMode } from './calendar-view';
 import { parseWhen } from './tasks-view';
 import type { CalendarState, DueTask } from './useCalendar';
 import './calendar.css';
@@ -43,7 +43,7 @@ import { ChangeBar, ReviewActions, WhyThis } from './ReviewBar';
 import { useCalendarReview, type CalendarReview } from './useCalendarReview';
 import type { Start } from './SideNew';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
-import { AppSidebar, Button, DateField, Dialog, Menu, PanelTab, Select, useShowPanelTab, SidebarRow, SidebarSearch, SidebarSection, Switch, TimeField, ToolbarControls, UndoToast, useToolbarTabs, ViewSwitch } from './ui';
+import { AppSidebar, Button, DateField, Dialog, Menu, PanelTab, PointMenu, Select, useShowPanelTab, SidebarRow, SidebarSearch, SidebarSection, Switch, TimeField, ToolbarControls, UndoToast, useToolbarTabs, ViewSwitch } from './ui';
 import { isMeeting } from './meeting-start';
 
 /** An hour's height: 64 in the comfortable density (a working day shows whole), 48 in the compact one. */
@@ -126,7 +126,7 @@ export function CalendarSidebar({ calendar, pin, changed, review = null }: { cal
         <button type="submit" className="btn">Rename</button>
       </form>
     </li>
-  ) : <CalendarRow key={c} calendar={calendar} name={c} proposed={changed?.has(c) ?? false} {...(calendar.ownCalendar(c) ? { onMenu: (x: number, y: number) => setMenu({ x, y, name: c }) } : {})} />;
+  ) : <CalendarRow key={c} calendar={calendar} name={c} proposed={changed?.has(c) ?? false} onMenu={(x: number, y: number) => setMenu({ x, y, name: c })} />;
   // What waits for the person: events Mobius suggested without asking, and those its last turn added or changed.
   const { changed: added } = useCalendarReview(review, calendar.events);
   const waiting = [...calendar.suggestions, ...added].sort((a, b) => a.start.localeCompare(b.start));
@@ -170,9 +170,14 @@ export function CalendarSidebar({ calendar, pin, changed, review = null }: { cal
           </SidebarSection>
         </div>
       )}
-      {menu && createPortal(<ContextMenu x={menu.x} y={menu.y} label={menu.name} onClose={() => setMenu(null)} items={[
-        { action: 'rename', label: 'Rename', run: () => setRenaming({ from: menu.name, to: menu.name }) },
-        { action: 'delete', label: 'Delete calendar', danger: true, run: () => void remove(menu.name) },
+      {/* Every calendar's colour can be chosen (kept on this computer); one of the person's own can also be renamed or deleted. */}
+      {menu && createPortal(<PointMenu key={menu.name} x={menu.x} y={menu.y} label={menu.name} onClose={() => setMenu(null)} entries={[
+        ...PALETTE.map((hex, i) => ({ label: PALETTE_NAMES[i]!, checked: calendarColor(calendar.calendars, menu.name) === hex,
+          icon: <span className="cal-swatch" aria-hidden="true" style={{ ['--swatch' as string]: hex }} />, run: () => { setCalendarColor(menu.name, hex); setMenu(null); } })),
+        ...(calendar.ownCalendar(menu.name) ? [
+          { label: 'Rename', separated: true, run: () => setRenaming({ from: menu.name, to: menu.name }) },
+          { label: 'Delete calendar', danger: true, run: () => void remove(menu.name) },
+        ] : []),
       ]} />, document.body)}
       {gone && <UndoToast text={gone.text} onUndo={() => { const id = gone.id; setGone(null); void calendar.restoreCalendar(id); }} onDismiss={() => setGone(null)} />}
     </AppSidebar>

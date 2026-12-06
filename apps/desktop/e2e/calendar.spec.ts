@@ -519,12 +519,17 @@ test('an event’s alert is kept as a VALARM, changed in its details, and when i
   await expect.poll(() => fs.readFileSync(file('Work'), 'utf8')).not.toContain('VALARM');
 });
 
-test('a calendar of one’s own is renamed in place from its menu, and deleted with Undo; the default one has no menu', async () => {
+test('a calendar of one’s own is renamed in place from its menu, and deleted with Undo; the default one only has colours', async () => {
   fs.mkdirSync(path.dirname(file('Work')), { recursive: true });
   fs.writeFileSync(file('Work'), `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Other//EN\r\nX-WR-CALNAME:Work\r\nBEGIN:VEVENT\r\nUID:budget\r\nDTSTART:${ics(today())}T110000\r\nDTEND:${ics(today())}T120000\r\nSUMMARY:Budget review\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n`);
   await start();
   const side = () => shell().getByRole('complementary', { name: 'Calendars' });
-  await expect(side().getByRole('button', { name: 'Calendar options for Calendar' })).toHaveCount(0);
+  // The default calendar's menu has its colour, and no Rename or Delete.
+  await side().getByRole('button', { name: 'Calendar options for Calendar' }).click();
+  await expect(shell().getByRole('menu', { name: 'Calendar' }).getByRole('menuitemcheckbox', { name: 'Blue' })).toHaveAttribute('aria-checked', 'true');
+  await expect(shell().getByRole('menu', { name: 'Calendar' }).getByRole('menuitem', { name: 'Rename' })).toHaveCount(0);
+  await shell().keyboard.press('Escape');
+  await expect(shell().getByRole('menu', { name: 'Calendar' })).toHaveCount(0);
   // Rename, from the row's right-click menu: typed in place; the file and the name inside it follow.
   await side().getByRole('button', { name: 'Work', exact: true }).click({ button: 'right' });
   await shell().getByRole('menu', { name: 'Work' }).getByRole('menuitem', { name: 'Rename' }).click();
@@ -650,4 +655,22 @@ test('a custom repeat: every 2 weeks on chosen days, ending after a number of ti
   const which = shell().getByRole('dialog', { name: 'Change repeating event' });
   if (await which.isVisible().catch(() => false)) { await which.getByRole('radio', { name: 'All events' }).check(); await which.getByRole('button', { name: 'Save' }).click(); }
   await expect.poll(() => fs.readFileSync(file('Calendar'), 'utf8')).toMatch(/RRULE:FREQ=WEEKLY\r?\n/);
+});
+
+test('a calendar’s colour is chosen from its menu, and its events and its row take it', async () => {
+  fs.mkdirSync(path.dirname(file('Calendar')), { recursive: true });
+  fs.writeFileSync(file('Calendar'), `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Other//EN\r\nBEGIN:VEVENT\r\nUID:lunch\r\nDTSTART:${ics(today())}T120000\r\nDTEND:${ics(today())}T130000\r\nSUMMARY:Lunch\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n`);
+  await start();
+  const side = () => shell().getByRole('complementary', { name: 'Calendars' });
+  const lunch = () => page().getByRole('button', { name: /^Lunch, / }).first();
+  const colour = () => lunch().evaluate((el) => getComputedStyle(el).getPropertyValue('--event').trim().toLowerCase());
+  await expect.poll(colour).toBe('#0a84ff');
+  await side().getByRole('button', { name: 'Calendar', exact: true }).click({ button: 'right' });
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'calendar-colour.png') }); }
+  await shell().getByRole('menu', { name: 'Calendar' }).getByRole('menuitemcheckbox', { name: 'Green' }).click();
+  await expect.poll(colour).toBe('#34c759');
+  // The row's own mark takes it too, and the menu says which is chosen.
+  await expect.poll(() => side().locator('.cal-dot').first().evaluate((el) => getComputedStyle(el).getPropertyValue('--swatch').trim().toLowerCase())).toBe('#34c759');
+  await side().getByRole('button', { name: 'Calendar options for Calendar' }).click();
+  await expect(shell().getByRole('menu', { name: 'Calendar' }).getByRole('menuitemcheckbox', { name: 'Green' })).toHaveAttribute('aria-checked', 'true');
 });

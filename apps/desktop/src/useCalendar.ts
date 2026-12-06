@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { isNotesFailure, type CalendarAccount, type CalendarDraft, type CalendarEvent, type CalendarSource, type CalendarSuggestion, type NotesFailure, type RepeatScope, type TaskItem } from '@mobius/shared';
-import { CALENDAR_ACCOUNTS_EVENT, daysFor, hiddenCalendars, isoDay, keepHidden, type CalendarMode } from './calendar-view';
+import { CALENDAR_ACCOUNTS_EVENT, daysFor, hiddenCalendars, isoDay, keepHidden, onCalendarColors, setCalendarColor, type CalendarMode } from './calendar-view';
 
 const MODE_KEY = 'mobius.calendar.mode';
 /** Whether tasks with a due date are shown on their days, per device; shown unless turned off. */
@@ -31,6 +31,9 @@ export function useCalendar() {
   const [anchor, setAnchor] = useState(() => new Date());
   const [events, setEvents] = useState<CalendarEvent[]>([]);
   const [hidden, setHidden] = useState<Set<string>>(hiddenCalendars);
+  // A colour chosen in the calendar's menu draws everything again in it.
+  const [colors, setColors] = useState(0);
+  useEffect(() => onCalendarColors(() => setColors((n) => n + 1)), []);
   const [message, setMessage] = useState('');
   // Events the agent just added or changed, marked for a moment so its work is visible without moving focus.
   const [fresh, setFresh] = useState<Set<string>>(new Set());
@@ -128,6 +131,7 @@ export function useCalendar() {
   const renameCalendar = useCallback(async (from: string, to: string) => {
     const done = await settle(await api?.rename?.(from, to));
     // A hidden calendar stays hidden under its new name.
+    if (done) setCalendarColor(from, null, done.name);
     if (done) setHidden((cur) => { if (!cur.has(from)) return cur; const next = new Set(cur); next.delete(from); next.add(done.name); keepHidden(next); return next; });
     return done !== null;
   }, [api, settle]);
@@ -162,7 +166,7 @@ export function useCalendar() {
   const readOnly = useCallback((name: string) => sources.some((s) => s.name === name && s.readOnly), [sources]);
 
   const shown = events.filter((e) => !hidden.has(e.calendar));
-  return { available: api !== undefined, calendars, sources, accounts, suggestions, accept, decline, addAccount, removeAccount, sync, syncing, readOnly, mode, setMode, showDay, anchor, setAnchor, events: shown, hidden, toggle, message, add, update, remove, createCalendar, ownCalendar, renameCalendar, deleteCalendar, restoreCalendar, fresh, refresh, showTasks, toggleTasks, due: showTasks ? due : [], tickTask };
+  return { available: api !== undefined, calendars, sources, accounts, suggestions, accept, decline, addAccount, removeAccount, sync, syncing, readOnly, mode, setMode, showDay, anchor, setAnchor, events: shown, hidden, colors, toggle, message, add, update, remove, createCalendar, ownCalendar, renameCalendar, deleteCalendar, restoreCalendar, fresh, refresh, showTasks, toggleTasks, due: showTasks ? due : [], tickTask };
 }
 
 export type CalendarState = ReturnType<typeof useCalendar>;
