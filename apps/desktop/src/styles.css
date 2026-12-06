@@ -1433,10 +1433,12 @@ li:hover > .list-pin, .list-pin:focus-visible { opacity: 1; }
 .slides-canvas { width: min(100%, 960px); }
 .slides-canvas .slide-face { font-size: clamp(6px, 1.5cqi, 15px); border-radius: 10px; box-shadow: var(--shadow-2); }
 .slides-canvas[data-proposed] .slide-face { outline: 2px dashed color-mix(in srgb, var(--mobius) 70%, var(--bg)); outline-offset: 3px; }
-.slide-face { aspect-ratio: 16 / 9; width: 100%; display: flex; flex-direction: column; justify-content: center; gap: 0.6em; padding: 6% 8%; box-sizing: border-box; overflow: hidden; background: #fff8f0; color: #1d1a2e; font-family: var(--font); }
-.slide-face[data-style="dark"] { background: #1d1a2e; color: #fff; }
-.slide-face[data-style="warm"] { background: linear-gradient(160deg, #f2c29a, #8a6e8e); color: #fff; }
-.slide-face[data-style="accent"] { background: linear-gradient(160deg, #5856d6, #2c2a6e); color: #fff; }
+.slide-face { aspect-ratio: 16 / 9; width: 100%; display: flex; flex-direction: column; justify-content: center; gap: 0.6em; padding: 6% 8%; box-sizing: border-box; overflow: hidden; background: var(--slide-light-bg, #fff8f0); color: var(--slide-light-ink, #1d1a2e); font-family: var(--slide-body-font, var(--font)); }
+/* A deck's theme sets these variables (slides-theme.ts); the fallbacks are the Classic palette. */
+.slide-face[data-style="dark"] { background: var(--slide-dark-bg, #1d1a2e); color: var(--slide-dark-ink, #fff); }
+.slide-face[data-style="warm"] { background: var(--slide-warm-bg, linear-gradient(160deg, #f2c29a, #8a6e8e)); color: var(--slide-warm-ink, #fff); }
+.slide-face[data-style="accent"] { background: var(--slide-accent-bg, linear-gradient(160deg, #5856d6, #2c2a6e)); color: var(--slide-accent-ink, #fff); }
+.slide-face :is(.slide-kicker, .slide-title) { font-family: var(--slide-heading-font, inherit); }
 .slide-kicker { font-size: 1.2em; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; opacity: 0.75; }
 .slide-title { font-size: 3.2em; font-weight: 700; line-height: 1.1; letter-spacing: -0.01em; }
 .slide-bullets { margin: 0.4em 0 0; padding-left: 1.1em; font-size: 1.7em; line-height: 1.45; }

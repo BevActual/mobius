@@ -5,13 +5,14 @@ import { KEPT_EVENT, keepTurn, keptTurns, turnId } from './ReviewStrip';
 import { readBefore } from './readBefore';
 import { NotesSidebar, newItemIn, type SidebarWords } from './NotesSidebar';
 import { EmptyState } from './EmptyState';
-import { CHART_TYPES, SLIDE_STYLES, TRANSITIONS, blankSlide, chartTable, tableChart, type Box, type BoxKind, type ChartData, type ChartType, type Transition, changedSlides, parseDeck, writeDeck, type Slide, type SlideStyle } from './slides-format';
+import { CHART_TYPES, PALETTES, SLIDE_FONTS, SLIDE_STYLES, TRANSITIONS, blankSlide, defaultTheme, parseTheme, type DeckTheme, chartTable, tableChart, type Box, type BoxKind, type ChartData, type ChartType, type Transition, changedSlides, parseDeck, writeDeck, type Slide, type SlideStyle } from './slides-format';
 import { LAYOUTS, clock, layoutOf, playOrder, dropIndex, jumpTarget, moveSlide, movedTo, talkMinutes, takeWantedSlide, onSlideWanted, type Layout } from './slides-view';
 import type { NotesState } from './useNotes';
 import { ReviewActions, WhyThis } from './ReviewBar';
 import { onCommand } from './commands';
 import { Button, Dialog, Menu, PanelLayout, PanelTab, ToolbarControls, ToolbarItem, useContextualTab, useToolbarTabs, type MenuEntry, type PanelSpec } from './ui';
 import { CHART_ORDER, chartTicks } from './ui/Chart';
+import { ACCENT_COLOURS, FONT_NAMES, PALETTE_LOOKS, PALETTE_NAMES, themeVars } from './slides-theme';
 import './slides.css';
 
 export const SLIDES_WORDS: SidebarWords = { app: 'Slides', group: 'folder', groups: 'Folders', item: 'deck', items: 'decks', about: 'Decks are kept as Markdown files in your workspace, a slide between each line of ---, so other apps and the agent can open them too.', defaultGroup: 'Presentations' };
@@ -65,6 +66,8 @@ const barText = (label: string, title: string, onClick: () => void, extra: { pre
 
 /** The open deck's path, so a slide's picture is read from the files kept beside it. */
 const DeckPath = createContext<string | null>(null);
+/** The open deck's theme as CSS variables, so every slide face (thumbnails, editor, Play, previews) draws it. */
+const ThemeVars = createContext<CSSProperties>(themeVars(defaultTheme()));
 /** Pictures read once per deck and link, so drawing a slide again (or its thumbnail) does not read them again. */
 const pictures = new Map<string, Promise<string | null>>();
 function slidePicture(deck: string, ref: string): Promise<string | null> {
@@ -97,8 +100,9 @@ const pictureFit = (s: Slide) => (!s.picture ? undefined : s.title.trim() || s.k
 /** One slide drawn at any size: the same picture in the navigator, the editor and Play. */
 function SlideFace({ slide, children, boxes }: { slide: Slide; children?: ReactNode; /** The editor's own boxes, to pick and move; otherwise they are drawn as they are. */ boxes?: ReactNode }) {
   const src = usePicture(slide.picture);
+  const theme = useContext(ThemeVars);
   return (
-    <div className="slide-face" data-style={slide.style} data-picture={pictureFit(slide)}>
+    <div className="slide-face" data-style={slide.style} data-picture={pictureFit(slide)} style={theme}>
       {slide.picture && (src ? <img className="slide-picture" src={src} alt="" draggable={false} /> : <span className="slide-picture missing" aria-hidden="true" />)}
       {children ?? (
         <>
@@ -392,14 +396,54 @@ function Play({ slides, start, onClose }: { slides: Slide[]; start: number; onCl
   );
 }
 
+/** The deck's theme in the Format panel's Deck pane: a palette (each drawn as its four styles), fonts and an accent. */
+function ThemeSection({ theme, setTheme }: { theme: DeckTheme; setTheme: (patch: Partial<DeckTheme>) => void }) {
+  return (
+    <section className="slides-section" aria-label="Theme">
+      <div className="slides-section-title">Theme</div>
+      <div className="slides-palettes" role="radiogroup" aria-label="Palette">
+        {PALETTES.map((p) => (
+          <button key={p} type="button" role="radio" aria-checked={theme.palette === p} aria-label={PALETTE_NAMES[p]} className="slides-palette" onClick={() => setTheme({ palette: p })}>
+            <span className="slides-palette-face" aria-hidden="true">
+              {SLIDE_STYLES.map((st) => <span key={st} style={{ background: st === 'accent' && theme.palette === p && theme.accent ? theme.accent : PALETTE_LOOKS[p][st].bg, color: PALETTE_LOOKS[p][st].ink }}>{st === 'light' ? 'Aa' : ''}</span>)}
+            </span>
+            <span>{PALETTE_NAMES[p]}</span>
+          </button>
+        ))}
+      </div>
+      <label className="slides-row"><span>Headings</span>
+        <select className="slides-popup" aria-label="Heading font" value={theme.heading} onChange={(e) => setTheme({ heading: e.target.value as DeckTheme['heading'] })}>
+          {SLIDE_FONTS.map((f) => <option key={f} value={f}>{FONT_NAMES[f]}</option>)}
+        </select>
+      </label>
+      <label className="slides-row"><span>Body</span>
+        <select className="slides-popup" aria-label="Body font" value={theme.body} onChange={(e) => setTheme({ body: e.target.value as DeckTheme['body'] })}>
+          {SLIDE_FONTS.map((f) => <option key={f} value={f}>{FONT_NAMES[f]}</option>)}
+        </select>
+      </label>
+      <div className="slides-row"><span>Accent</span></div>
+      <div className="slides-accents" role="radiogroup" aria-label="Accent colour">
+        <button type="button" role="radio" aria-checked={!theme.accent} className="slides-accent slides-accent-own" title="The palette's own" aria-label="The palette's own" onClick={() => setTheme({ accent: undefined })}
+          style={{ '--swatch': PALETTE_LOOKS[theme.palette].accent.bg } as CSSProperties} />
+        {ACCENT_COLOURS.map((c) => (
+          <button key={c.value} type="button" role="radio" aria-checked={theme.accent === c.value} className="slides-accent" title={c.name} aria-label={c.name} onClick={() => setTheme({ accent: c.value })}
+            style={{ '--swatch': c.value } as CSSProperties} />
+        ))}
+      </div>
+    </section>
+  );
+}
+
 /**
  * The Format inspector, as Keynote's: one segmented control at the top (Slide | Deck), and only what belongs to that
  * choice below it. It is a tab in the right panel, before Mobius.
  */
-function SlidesFormat({ slides, at, current, change, toggleSkip, adding, onReplace, onPlay, onTool, busy }: {
+function SlidesFormat({ slides, at, current, change, toggleSkip, adding, onReplace, onPlay, onTool, busy, deckTheme, setTheme }: {
   slides: readonly Slide[]; at: number; current: Slide; change: (patch: Partial<Slide>) => void; toggleSkip: () => void;
+  deckTheme: DeckTheme; setTheme: (patch: Partial<DeckTheme>) => void;
   adding: boolean; onReplace: () => void; onPlay: (from: number) => void; onTool?: ((tool: SlidesTool, slide: number) => void) | undefined; busy: boolean;
 }) {
+  const theme = useContext(ThemeVars);
   const [pane, setPane] = useState<Pane>(() => { try { return localStorage.getItem(PANE_KEY) === 'deck' ? 'deck' : 'slide'; } catch { return 'slide'; } });
   useEffect(() => { try { localStorage.setItem(PANE_KEY, pane); } catch { /* the choice is only for this session */ } }, [pane]);
   return (
@@ -414,7 +458,7 @@ function SlidesFormat({ slides, at, current, change, toggleSkip, adding, onRepla
             <div className="slides-swatches" role="radiogroup" aria-label="Slide style">
               {SLIDE_STYLES.map((s) => (
                 <button key={s} type="button" role="radio" aria-checked={current.style === s} aria-label={STYLE_NAMES[s]} className="slides-swatch" onClick={() => change({ style: s })}>
-                  <span className="slide-face" data-style={s}><span className="slide-title">Aa</span></span>
+                  <span className="slide-face" data-style={s} style={theme}><span className="slide-title">Aa</span></span>
                   <span className="slides-swatch-name">{STYLE_NAMES[s]}</span>
                 </button>
               ))}
@@ -454,6 +498,7 @@ function SlidesFormat({ slides, at, current, change, toggleSkip, adding, onRepla
         </>
       ) : (
         <>
+          <ThemeSection theme={deckTheme} setTheme={setTheme} />
           <section className="slides-section">
             <div className="slides-section-title">Length</div>
             <p className="slides-deck-facts">{slides.length === 1 ? '1 slide' : `${slides.length} slides`} · about {talkMinutes(slides)} min</p>
@@ -482,6 +527,8 @@ const NO_LIST: readonly PanelSpec[] = [];
 export function SlidesEditor({ slides: deck, review, onTool, busy = false, listPanels = NO_LIST }: { slides: NotesState; review?: { conversation: string } | null; onTool?: (tool: SlidesTool, slide: number) => void; busy?: boolean; /** The app's list, from the frame: its left panel. */ listPanels?: readonly PanelSpec[] }) {
   const path = deck.page?.path ?? null;
   const slides = useMemo(() => parseDeck(deck.text), [deck.text]);
+  const deckTheme = useMemo(() => parseTheme(deck.text), [deck.text]);
+  const vars = useMemo(() => themeVars(deckTheme), [deckTheme]);
   // The slide shown. If the deck is briefly shorter (read again from disk mid-edit), the choice is kept, not moved.
   const [chosen, setAt] = useState(0);
   const at = Math.max(0, Math.min(chosen, slides.length - 1));
@@ -517,8 +564,8 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
     if (!s) { s = { undo: [], redo: [], tag: '', when: 0 }; history.current.set(key, s); }
     return s;
   };
-  const save = (next: Slide[], tag = '') => {
-    const text = writeDeck(next);
+  const save = (next: Slide[], tag = '', theme: DeckTheme = deckTheme) => {
+    const text = writeDeck(next, theme);
     if (text === deck.text) return;
     const s = steps();
     const now = Date.now();
@@ -563,13 +610,18 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
     setBoxes(next);
     setBoxAt({ slide: at, i: to, editing: null });
   };
+  const setTheme = (patch: Partial<DeckTheme>) => {
+    const next = { ...deckTheme, ...patch };
+    if (patch.accent === undefined && 'accent' in patch) delete next.accent;
+    save(slides, '', next);
+  };
   const insertAt = (i: number, slide: Slide) => { save([...slides.slice(0, i), slide, ...slides.slice(i)]); setAt(i); };
   const insert = (slide: Slide) => insertAt(at + 1, slide);
   const duplicate = (i = at) => insertAt(i + 1, { ...slides[i]! });
   const remove = (i = at) => { if (slides.length > 1) { save(slides.filter((_, j) => j !== i)); setAt(Math.max(0, Math.min(at > i ? at - 1 : at, slides.length - 2))); } };
   const moveTo = (from: number, to: number) => {
     const next = moveSlide(slides, from, to);
-    if (writeDeck(next) === deck.text) return;
+    if (writeDeck(next, deckTheme) === deck.text) return;
     save(next);
     setAt(movedTo(from, to));
   };
@@ -599,6 +651,11 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
   };
   const toggleSkip = (i = at) => { if (i === at) change({ skip: !current.skip }); else save(slides.map((s, j) => (j === i ? { ...s, skip: !s.skip } : s))); };
   const pickLayout = (l: Layout) => { insert(l.make()); window.setTimeout(() => titleRef.current?.select(), 0); };
+  const themeEntries: MenuEntry[] = [
+    ...PALETTES.map((p) => ({ label: PALETTE_NAMES[p], checked: deckTheme.palette === p, run: () => setTheme({ palette: p }) })),
+    ...SLIDE_FONTS.map((f, i) => ({ label: `${FONT_NAMES[f]} headings`, checked: deckTheme.heading === f, separated: i === 0, run: () => setTheme({ heading: f }) })),
+    ...SLIDE_FONTS.map((f, i) => ({ label: `${FONT_NAMES[f]} body`, checked: deckTheme.body === f, separated: i === 0, run: () => setTheme({ body: f }) })),
+  ];
   const layoutEntries: MenuEntry[] = LAYOUTS.map((l) => ({ label: l.name, icon: <span className="slides-layout-icon" aria-hidden="true"><SlideFace slide={l.make()} /></span>, run: () => pickLayout(l) }));
 
   // What the agent's last turn changed, dashed in the navigator until kept or discarded.
@@ -716,6 +773,7 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
 
   return (
     <DeckPath.Provider value={path}>
+    <ThemeVars.Provider value={vars}>
     <section ref={pageRef} className="slides-page" aria-label={`Deck: ${deck.page.title}`} onKeyDown={onPageKey}>
       {deck.status === 'conflict' && (
         <div className="note-conflict" role="alert">
@@ -760,7 +818,13 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
       <ToolbarControls label="Layouts" tab="insert">
         {LAYOUTS.map((l) => <ToolbarItem key={l.id}>{barText(l.name, `Add a ${l.name} slide after this one`, () => pickLayout(l))}</ToolbarItem>)}
       </ToolbarControls>
-      {/* Design: the slide's style, the same for every slide, and how it comes in. */}
+      {/* Design: the deck's theme, the slide's style, the same for every slide, and how it comes in. */}
+      <ToolbarControls label="Theme" tab="design">
+        <ToolbarItem priority="keep" menu={themeEntries}>
+          <Menu label="Theme" entries={themeEntries}
+            trigger={<button type="button" className="strip-btn bar-text-btn" title="The deck's colours and fonts">Theme: {PALETTE_NAMES[deckTheme.palette]}</button>} />
+        </ToolbarItem>
+      </ToolbarControls>
       <ToolbarControls label="Style" tab="design">
         {SLIDE_STYLES.map((st) => <ToolbarItem key={st}>{barText(STYLE_NAMES[st], `The ${STYLE_NAMES[st]} style for this slide`, () => change({ style: st }), { pressed: current.style === st })}</ToolbarItem>)}
         <ToolbarItem priority="low">{barText('Use on every slide', `Give every slide the ${STYLE_NAMES[current.style]} style`, () => save(slides.map((x) => ({ ...x, style: current.style }))), { disabled: slides.every((x) => x.style === current.style) })}</ToolbarItem>
@@ -884,7 +948,7 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
         </main>
         </div>
         </PanelLayout>
-        <PanelTab id="format" name="Format"><SlidesFormat slides={slides} at={at} current={current} change={change} toggleSkip={toggleSkip} adding={adding} onReplace={() => picker.current?.click()} onPlay={setPlaying} onTool={onTool} busy={busy} /></PanelTab>
+        <PanelTab id="format" name="Format"><SlidesFormat slides={slides} at={at} current={current} change={change} toggleSkip={toggleSkip} adding={adding} onReplace={() => picker.current?.click()} onPlay={setPlaying} onTool={onTool} busy={busy} deckTheme={deckTheme} setTheme={setTheme} /></PanelTab>
       </div>
       {menu && createPortal(<ContextMenu x={menu.x} y={menu.y} label={`Slide ${menu.i + 1}`} items={menuFor(menu.i)} onClose={() => setMenu(null)} />, document.body)}
       {chartEditing !== null && current.boxes[chartEditing]?.chart && (
@@ -893,6 +957,7 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
       )}
       {playing !== null && <Play slides={slides} start={Math.min(playing, slides.length - 1)} onClose={() => setPlaying(null)} />}
     </section>
+    </ThemeVars.Provider>
     </DeckPath.Provider>
   );
 }

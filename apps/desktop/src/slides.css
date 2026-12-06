@@ -204,3 +204,16 @@
 .slide-face .slide-chart text { fill: currentColor; font-family: inherit; }
 .slide-face .slide-chart .slide-chart-grid { stroke: currentColor; stroke-opacity: 0.15; stroke-width: 1.5; }
 .slides-chart-table { width: 100%; min-height: 12em; box-sizing: border-box; padding: var(--sp-2); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-control); background: var(--field); color: var(--ink); font: var(--fs-sm) var(--font-mono); tab-size: 12; resize: vertical; }
+
+/* Theme, in the Format panel's Deck pane: palettes three up, each drawn as its four styles side by side. */
+.slides-format .slides-palettes { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--sp-2); }
+.slides-format .slides-palette { display: flex; flex-direction: column; align-items: stretch; gap: var(--sp-1); padding: 3px; border-radius: var(--radius-control); font-size: var(--fs-sm); color: var(--muted); text-align: center; }
+.slides-format .slides-palette-face { display: grid; grid-template-columns: 2fr 1fr; grid-template-rows: 1fr 1fr 1fr; aspect-ratio: 16 / 9; border-radius: var(--radius-small); overflow: hidden; box-shadow: 0 0 0 var(--hairline-w) var(--line); }
+.slides-format .slides-palette-face > span:first-child { grid-row: 1 / span 3; display: flex; align-items: center; justify-content: center; font-size: var(--fs-sm); font-weight: var(--fw-semibold); }
+.slides-format .slides-palette:hover { color: var(--ink); }
+.slides-format .slides-palette:hover .slides-palette-face { box-shadow: 0 0 0 2px var(--line-strong); }
+.slides-format .slides-palette[aria-checked="true"] { color: var(--ink); font-weight: var(--fw-semibold); }
+.slides-format .slides-palette[aria-checked="true"] .slides-palette-face { box-shadow: 0 0 0 2px var(--ink); }
+.slides-format .slides-accents { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.slides-format .slides-accent { width: 20px; height: 20px; border-radius: 50%; background: var(--swatch); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 20%, transparent); }
+.slides-format .slides-accent[aria-checked="true"] { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 20%, transparent), 0 0 0 2px var(--bg), 0 0 0 4px var(--ink); }

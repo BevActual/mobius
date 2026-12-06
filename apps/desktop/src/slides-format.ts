@@ -27,6 +27,13 @@
  *
  * A chart is a box too: `{"kind":"chart",...,"chart":{"type":"column","labels":["Q1","Q2"],"series":[{"name":"Sales",
  * "values":[12,18]}]}}`, its type column, line or pie (a pie draws the first series only).
+ *
+ * The deck's theme, its colours and fonts, is one comment line before the first slide (left out for the default):
+ *
+ *     <!-- theme: {"palette":"ocean","heading":"serif","body":"sans","accent":"#0a84ff"} -->
+ *
+ * `palette` sets the colours of all four slide styles; `heading` (kicker and title) and `body` are sans, serif or mono;
+ * `accent` (`#rrggbb`, optional) replaces the palette's Accent style colour.
  */
 export type SlideStyle = 'light' | 'dark' | 'warm' | 'accent';
 export const SLIDE_STYLES: SlideStyle[] = ['light', 'dark', 'warm', 'accent'];
@@ -78,6 +85,43 @@ export interface Slide { style: SlideStyle; kicker: string; title: string; bulle
 export const blankSlide = (): Slide => ({ style: 'light', kicker: '', title: '', bullets: [], text: '', notes: '', picture: '', skip: false, transition: 'dissolve', boxes: [] });
 
 const COLOUR = /^#[0-9a-f]{6}$/i;
+
+export type Palette = 'classic' | 'paper' | 'ocean' | 'forest' | 'ember' | 'mono';
+export const PALETTES: Palette[] = ['classic', 'paper', 'ocean', 'forest', 'ember', 'mono'];
+export type SlideFont = 'sans' | 'serif' | 'mono';
+export const SLIDE_FONTS: SlideFont[] = ['sans', 'serif', 'mono'];
+/** The deck's look: one palette for its slide styles, a font for headings and one for the rest, and maybe its own accent. */
+export interface DeckTheme { palette: Palette; heading: SlideFont; body: SlideFont; accent?: string }
+export const defaultTheme = (): DeckTheme => ({ palette: 'classic', heading: 'sans', body: 'sans' });
+const THEME_LINE = /^<!--\s*theme:\s*(\{.*\})\s*-->$/;
+/** The deck's theme from its theme line (the first one, anywhere), made safe; the default when there is none. */
+export function parseTheme(markdown: string): DeckTheme {
+  const theme = defaultTheme();
+  for (const line of markdown.replace(/\r\n?/g, '\n').split('\n')) {
+    const m = THEME_LINE.exec(line.trim());
+    if (!m) continue;
+    let raw: unknown;
+    try { raw = JSON.parse(m[1]!); } catch { return theme; }
+    if (!raw || typeof raw !== 'object') return theme;
+    const r = raw as Record<string, unknown>;
+    if ((PALETTES as unknown[]).includes(r.palette)) theme.palette = r.palette as Palette;
+    if ((SLIDE_FONTS as unknown[]).includes(r.heading)) theme.heading = r.heading as SlideFont;
+    if ((SLIDE_FONTS as unknown[]).includes(r.body)) theme.body = r.body as SlideFont;
+    if (typeof r.accent === 'string' && COLOUR.test(r.accent)) theme.accent = r.accent.toLowerCase();
+    return theme;
+  }
+  return theme;
+}
+/** The theme's line, or '' for the default theme (so a plain deck stays plain). */
+export function writeTheme(theme: DeckTheme | undefined): string {
+  if (!theme) return '';
+  const out: Record<string, string> = {};
+  if (theme.palette !== 'classic') out.palette = theme.palette;
+  if (theme.heading !== 'sans') out.heading = theme.heading;
+  if (theme.body !== 'sans') out.body = theme.body;
+  if (theme.accent && COLOUR.test(theme.accent)) out.accent = theme.accent.toLowerCase();
+  return Object.keys(out).length > 0 ? `<!-- theme: ${JSON.stringify(out)} -->` : '';
+}
 const clampPct = (n: unknown, lo: number, hi: number, at: number) => (typeof n === 'number' && Number.isFinite(n) ? Math.round(Math.min(hi, Math.max(lo, n)) * 100) / 100 : at);
 /** A box from its comment's JSON, made safe: unknown kinds and fields are dropped, numbers kept on the slide. */
 export function readBox(json: string): Box | null {
@@ -108,6 +152,8 @@ export function parseSlide(chunk: string): Slide {
     if (inNotes) { notes.push(line); continue; }
     // An empty slide is written as this, so it is not lost between two lines of ---.
     if (/^<!--\s*slide\s*-->$/.test(line.trim())) continue;
+    // The deck's theme line sits before the first slide; parseTheme reads it.
+    if (THEME_LINE.test(line.trim())) continue;
     const style = /^<!--\s*style:\s*(\w+)\s*-->$/.exec(line.trim());
     if (style) { if ((SLIDE_STYLES as string[]).includes(style[1]!)) slide.style = style[1] as SlideStyle; continue; }
     if (/^<!--\s*skip\s*-->$/.test(line.trim())) { slide.skip = true; continue; }
@@ -137,7 +183,7 @@ export function parseSlide(chunk: string): Slide {
 
 export function parseDeck(markdown: string): Slide[] {
   const chunks = markdown.replace(/\r\n?/g, '\n').split(/\n---[ \t]*\n|^---[ \t]*\n|\n---[ \t]*$/);
-  const slides = chunks.map((c) => c.trim()).filter((c) => c.length > 0).map(parseSlide);
+  const slides = chunks.map((c) => c.trim()).filter((c) => c.length > 0 && !THEME_LINE.test(c)).map(parseSlide);
   return slides.length > 0 ? slides : [blankSlide()];
 }
 
@@ -156,7 +202,11 @@ export function writeSlide(slide: Slide): string {
   return lines.length > 0 ? lines.join('\n') : '<!-- slide -->';
 }
 
-export const writeDeck = (slides: readonly Slide[]) => `${slides.map(writeSlide).join('\n\n---\n\n')}\n`;
+/** The deck as Markdown, its theme line (when not the default) first. */
+export const writeDeck = (slides: readonly Slide[], theme?: DeckTheme) => {
+  const head = writeTheme(theme);
+  return `${head ? `${head}\n\n` : ''}${slides.map(writeSlide).join('\n\n---\n\n')}\n`;
+};
 
 /** Which slides of `after` are new or different from `before`, by position after lining up what is the same. */
 export function changedSlides(before: readonly Slide[], after: readonly Slide[]): Set<number> {
