@@ -5,7 +5,7 @@ use serde_json::{Map, Value, json};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Notice {
-    /// `needs-you`, `finished` or `download`.
+    /// `needs-you`, `finished`, `download` or `reminder`.
     pub kind: &'static str,
     pub title: String,
     pub body: String,

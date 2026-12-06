@@ -120,6 +120,7 @@ import { PieceResults } from './PieceResult';
 import { PanelsListed, ShellPanelsContext, pressIs } from './ui/PanelLayout';
 import { calendarDay, meetingKey, meetingStarting, OFFER_SHOWN_MS } from './meeting-start';
 import { alertDue, alertSaid } from './calendar-alerts';
+import { reminderDue, reminderSaid, type TaskReminder } from './task-reminders';
 import { stopReading } from './useSpeech';
 import { OPEN_SPEAKING_SETTINGS, UndoToast, AppFrame, InspectorDock, PanelLayout, TooltipLayer, usePanelEntries, type PanelsOfApp, type ShellPanel, type MenuEntry, useAnyMenuOpen, type AppMenuState, type PanelSpec } from './ui';
 import { SideHeadMenu } from './SideHeadMenu';
@@ -2272,7 +2273,13 @@ export function App() {
       const next = meetingStarting(got.filter((e) => e.start.slice(0, 10) === calendarDay(now)), now, offered.current);
       if (next) { offered.current.add(meetingKey(next)); setStarting(next); }
       const due = alertDue(got, now, alerted.current);
-      if (due) { alerted.current.add(meetingKey(due)); setAlerting({ event: due, said: alertSaid(due, now) }); }
+      if (due) {
+        alerted.current.add(meetingKey(due));
+        const said = alertSaid(due, now);
+        setAlerting({ event: due, said });
+        // In the background, the system says it too (the pill is for when the window is in front).
+        void window.mobius.notices?.remind(said, due.location?.trim() || 'Calendar').catch(() => undefined);
+      }
     };
     void look();
     const timer = window.setInterval(() => void look(), 30_000);
@@ -2283,6 +2290,30 @@ export function App() {
     const timer = window.setTimeout(() => setStarting(null), OFFER_SHOWN_MS);
     return () => window.clearTimeout(timer);
   }, [starting]);
+  // A task's reminder at its time (task-reminders.ts): the same pill, with Open, and the system's notice in the background.
+  const [reminding, setReminding] = useState<TaskReminder | null>(null);
+  const reminded = useRef(new Set<string>());
+  const allTasks = useRef(tasks.all);
+  allTasks.current = tasks.all;
+  // Looked at every 30 seconds, and again whenever the tasks change (one set for now reminds at once).
+  useEffect(() => {
+    const look = () => {
+      const due = reminderDue(allTasks.current, new Date(), reminded.current);
+      if (!due) return;
+      reminded.current.add(due.key);
+      setReminding(due);
+      const said = reminderSaid(due);
+      void window.mobius.notices?.remind(said.title, said.body).catch(() => undefined);
+    };
+    look();
+    const timer = window.setInterval(look, 30_000);
+    return () => window.clearInterval(timer);
+  }, [tasks.all]);
+  useEffect(() => {
+    if (!reminding) return;
+    const timer = window.setTimeout(() => setReminding(null), OFFER_SHOWN_MS);
+    return () => window.clearTimeout(timer);
+  }, [reminding]);
   useEffect(() => {
     if (!alerting) return;
     const timer = window.setTimeout(() => setAlerting(null), OFFER_SHOWN_MS);
@@ -2746,6 +2777,7 @@ export function App() {
             {...(!askHere.picked.cells && askHere.range && askHere.back instanceof HTMLElement && askHere.back.isContentEditable ? { onReplace: (text: string) => closeAskHere(text) } : {})}
             onContinue={(id) => { setAskHere(null); conversation.select(id); openRight(); setFocusToken((n) => n + 1); }} />}
           {/* An alert, unless the meeting's own nudge is already saying it is starting. */}
+          {reminding && !alerting && <UndoToast text={`${reminderSaid(reminding).title}, due now`} undoLabel="Open" onUndo={() => { const r = reminding; setReminding(null); closeSettings(); openApp('tasks'); tasks.setView({ kind: 'list', name: r.list }); tasks.pick({ list: r.list, text: r.task.text }); }} onDismiss={() => setReminding(null)} />}
           {alerting && !(starting && meetingKey(starting) === meetingKey(alerting.event)) && <UndoToast text={alerting.said} undoLabel="Open" onUndo={() => { const day = new Date(`${alerting.event.start.slice(0, 10)}T12:00:00`); setAlerting(null); closeSettings(); openApp('calendar'); if (!Number.isNaN(day.getTime())) calendar.setAnchor(day); }} onDismiss={() => setAlerting(null)} />}
           {starting && <UndoToast text={`${starting.title.trim() || 'A meeting'} is starting`} undoLabel="Record" onUndo={() => { const event = starting; setStarting(null); void recordMeeting(event); }} onDismiss={() => setStarting(null)} />}
         </main>

@@ -84,25 +84,86 @@ fn from_day_number(n: i64) -> (i32, u32, u32) {
     (y, m, d)
 }
 
+/// The days of the week as a custom repeat names them, Monday first.
+pub const WEEKDAYS: [&str; 7] = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
+
+/// How a task repeats, read from what follows `(every `: one of [`REPEATS`]; `N days|weeks|months|years` (N 2-99);
+/// chosen days of the week (`mon, wed, fri`); any but chosen days may end ` after done`, counting from the day it is
+/// ticked off rather than from its date, as Things' "after completion".
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Repeat {
+    /// 'd', 'w', 'm' or 'y'; or 'k' for chosen days of the week (`days`, Monday = bit 0).
+    pub unit: char,
+    pub n: u32,
+    pub days: u8,
+    pub after_done: bool,
+}
+
+pub fn parse_repeat(s: &str) -> Option<Repeat> {
+    let (body, after_done) = match s.strip_suffix(" after done") { Some(b) => (b, true), None => (s, false) };
+    let plain = |unit: char| Some(Repeat { unit, n: 1, days: 0, after_done });
+    match body {
+        "day" => return plain('d'),
+        "week" => return plain('w'),
+        "month" => return plain('m'),
+        "year" => return plain('y'),
+        "weekday" if !after_done => return Some(Repeat { unit: 'k', n: 1, days: 0b1_1111, after_done }),
+        _ => {}
+    }
+    if let Some((said, unit)) = body.split_once(' ')
+        && let Ok(n) = said.parse::<u32>()
+        && (2..=99).contains(&n)
+        && said == n.to_string()
+    {
+        let unit = match unit { "days" => 'd', "weeks" => 'w', "months" => 'm', "years" => 'y', _ => return None };
+        return Some(Repeat { unit, n, days: 0, after_done });
+    }
+    if after_done {
+        return None;
+    }
+    // Chosen days, in week order, each once: `mon, wed, fri`.
+    let mut days = 0u8;
+    let mut last = None;
+    for word in body.split(", ") {
+        let at = WEEKDAYS.iter().position(|d| *d == word)?;
+        if last.is_some_and(|l| at <= l) {
+            return None;
+        }
+        last = Some(at);
+        days |= 1 << at;
+    }
+    (days != 0).then_some(Repeat { unit: 'k', n: 1, days, after_done })
+}
+
+/// Whether `s` is a repeat a task can carry (see [`parse_repeat`]).
+pub fn is_repeat(s: &str) -> bool {
+    parse_repeat(s).is_some()
+}
+
 /// The day after `due` that a task repeating `every` falls on. A monthly or yearly one keeps its day of the month,
 /// or the month's last day when that month is shorter (31 January, then 28 February, then 31 March).
 pub fn next_due(due: &str, every: &str) -> Option<String> {
     if !is_date(due) {
         return None;
     }
+    let r = parse_repeat(every)?;
     let (y, m, d): (i32, u32, u32) = (due[..4].parse().ok()?, due[5..7].parse().ok()?, due[8..10].parse().ok()?);
     let n = day_number(y, m, d);
-    let (y2, m2, d2) = match every {
-        "day" => from_day_number(n + 1),
-        "week" => from_day_number(n + 7),
-        // 1970-01-01 was a Thursday: (n + 3) mod 7 is 0 on Monday.
-        "weekday" => from_day_number(n + match (n + 3).rem_euclid(7) { 4 => 3, 5 => 2, _ => 1 }),
-        "month" => {
-            let (ny, nm) = if m == 12 { (y + 1, 1) } else { (y, m + 1) };
-            (ny, nm, d.min(days_in(ny, nm)))
+    let months = |k: u32| {
+        let total = i64::from(y) * 12 + i64::from(m - 1) + i64::from(k);
+        let (ny, nm) = (i32::try_from(total.div_euclid(12)).unwrap_or(y), u32::try_from(total.rem_euclid(12)).unwrap_or(0) + 1);
+        (ny, nm, d.min(days_in(ny, nm)))
+    };
+    let (y2, m2, d2) = match r.unit {
+        'd' => from_day_number(n + i64::from(r.n)),
+        'w' => from_day_number(n + 7 * i64::from(r.n)),
+        'm' => months(r.n),
+        'y' => months(12 * r.n),
+        // The next chosen day of the week after this one. 1970-01-01 was a Thursday: (n + 3) mod 7 is 0 on Monday.
+        _ => {
+            let step = (1..=7).find(|k| r.days & (1 << (n + k + 3).rem_euclid(7)) != 0)?;
+            from_day_number(n + step)
         }
-        "year" => (y + 1, m, d.min(days_in(y + 1, m))),
-        _ => return None,
     };
     Some(format!("{y2:04}-{m2:02}-{d2:02}"))
 }
@@ -174,7 +235,7 @@ pub fn parse_line(line: &str) -> Option<Task> {
             continue;
         }
         if repeat.is_none()
-            && let Some((b, r)) = body.strip_suffix(')').and_then(|b| b.rsplit_once(" (every ")).filter(|(_, r)| REPEATS.contains(r))
+            && let Some((b, r)) = body.strip_suffix(')').and_then(|b| b.rsplit_once(" (every ")).filter(|(_, r)| is_repeat(r))
         {
             body = b.trim_end();
             repeat = Some(r.to_owned());
@@ -335,6 +396,57 @@ pub fn mirror_text(name: &str, tasks: &[(String, RemoteTask)]) -> String {
 }
 
 /// How far a line is indented (a tab counts as four spaces).
+/// A heading in a list (`## Errands`), as Things has headings: the tasks under it, up to the next one, are its
+/// section. Only at the start of a line; `# Title` (the list's own name) is not one.
+pub fn heading_of(line: &str) -> Option<&str> {
+    let rest = line.strip_prefix("##")?.trim_start_matches('#');
+    let words = rest.strip_prefix(' ')?.trim();
+    (!words.is_empty()).then_some(words)
+}
+
+/// Where new tasks of a section go: after its last line that is not blank, before the next heading (or the end).
+/// `None` is the part above the first heading.
+fn section_end(lines: &[String], heading: Option<usize>) -> usize {
+    let start = match heading {
+        Some(at) => at + 1,
+        None => usize::from(lines.first().is_some_and(|l| l.starts_with("# "))),
+    };
+    let next = (start..lines.len()).find(|&i| heading_of(&lines[i]).is_some()).unwrap_or(lines.len());
+    let mut end = next;
+    while end > start && lines[end - 1].trim().is_empty() {
+        end -= 1;
+    }
+    end
+}
+
+/// Put `block` in at `at`, keeping a blank line between it and a heading after it.
+fn insert_before_heading(lines: &mut Vec<String>, at: usize, block: Vec<String>) {
+    let n = block.len();
+    lines.splice(at..at, block);
+    if lines.get(at + n).is_some_and(|l| heading_of(l).is_some()) {
+        lines.insert(at + n, String::new());
+    }
+}
+
+fn clean_heading(text: &str) -> Res<String> {
+    let one: String = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let one = one.trim_start_matches('#').trim().to_owned();
+    if one.is_empty() {
+        return Err("a heading needs some words".into());
+    }
+    if one.chars().count() > 120 {
+        return Err("that heading is too long".into());
+    }
+    Ok(one)
+}
+
+fn heading_at(lines: &[String], at: usize, expect: &str) -> Res<()> {
+    match lines.get(at).and_then(|l| heading_of(l)) {
+        Some(h) if h == expect => Ok(()),
+        _ => Err("changed elsewhere".into()),
+    }
+}
+
 fn indent(line: &str) -> usize {
     line.chars().take_while(|c| c.is_whitespace()).map(|c| if c == '\t' { 4 } else { 1 }).sum()
 }
@@ -417,9 +529,9 @@ fn tool_list() -> Vec<Value> {
         json!({ "name": "tasks.list", "description": "Read the person's task lists in the Tasks app: every list with its tasks (done or not, and due dates), or one list.", "capability": "tasks.read",
             "input_schema": { "type": "object", "properties": { "list": { "type": "string", "description": "One list to read. Leave out to read them all." } } } }),
         json!({ "name": "tasks.add", "description": "Add a task to one of the person's lists in the Tasks app. Creates the list if it is not there yet.", "capability": "tasks.write", "resource_arg": "list",
-            "input_schema": { "type": "object", "properties": { "list": list, "text": { "type": "string", "description": "What to do, in a few words." }, "due": { "type": "string", "description": "A due date as YYYY-MM-DD, if there is one." }, "time": { "type": "string", "description": "A time on the due date as HH:MM (24-hour), if it has one. Needs a due date." }, "repeat": { "type": "string", "enum": REPEATS, "description": "How it repeats, if it does: ticking it off moves it to its next day." }, "flagged": { "type": "boolean", "description": "Flag it as important." }, "when": { "type": "string", "description": "The day the person plans to do it, as YYYY-MM-DD, or someday. Apart from due, which is its deadline." } }, "required": ["list", "text"] } }),
+            "input_schema": { "type": "object", "properties": { "list": list, "text": { "type": "string", "description": "What to do, in a few words." }, "due": { "type": "string", "description": "A due date as YYYY-MM-DD, if there is one." }, "time": { "type": "string", "description": "A time on the due date as HH:MM (24-hour), if it has one. Needs a due date." }, "repeat": { "type": "string", "description": "How it repeats, if it does: ticking it off moves it to its next day. day, weekday, week, month or year; '2 weeks' (2-99 days, weeks, months or years); chosen days 'mon, wed, fri'; add ' after done' to count from when it is ticked off ('3 days after done')." }, "flagged": { "type": "boolean", "description": "Flag it as important." }, "when": { "type": "string", "description": "The day the person plans to do it, as YYYY-MM-DD, or someday. Apart from due, which is its deadline." } }, "required": ["list", "text"] } }),
         json!({ "name": "tasks.update", "description": "Change a task in the Tasks app: tick it off (a repeating task moves to its next day instead), untick it, reword it, set or clear its due date, time or repeat, flag or unflag it, or replace its notes. The task is found by its exact words and must be in the list only once.", "capability": "tasks.write", "resource_arg": "list",
-            "input_schema": { "type": "object", "properties": { "list": list, "task": { "type": "string", "description": "The task's exact words now." }, "done": { "type": "boolean" }, "text": { "type": "string", "description": "New words for it." }, "due": { "type": "string", "description": "A new due date as YYYY-MM-DD, or an empty text to clear it (and its time)." }, "time": { "type": "string", "description": "A time on the due date as HH:MM (24-hour), or an empty text to clear it." }, "repeat": { "type": "string", "description": "day, weekday, week, month or year; an empty text stops it repeating." }, "flagged": { "type": "boolean" }, "notes": { "type": "string", "description": "The task's notes, replacing what is there; an empty text clears them." }, "when": { "type": "string", "description": "The day the person plans to do it as YYYY-MM-DD, or someday; an empty text clears it." } }, "required": ["list", "task"] } }),
+            "input_schema": { "type": "object", "properties": { "list": list, "task": { "type": "string", "description": "The task's exact words now." }, "done": { "type": "boolean" }, "text": { "type": "string", "description": "New words for it." }, "due": { "type": "string", "description": "A new due date as YYYY-MM-DD, or an empty text to clear it (and its time)." }, "time": { "type": "string", "description": "A time on the due date as HH:MM (24-hour), or an empty text to clear it." }, "repeat": { "type": "string", "description": "day, weekday, week, month or year; '2 weeks' (2-99 days, weeks, months or years); chosen days 'mon, wed, fri'; ' after done' at the end counts from when it is ticked off; an empty text stops it repeating." }, "flagged": { "type": "boolean" }, "notes": { "type": "string", "description": "The task's notes, replacing what is there; an empty text clears them." }, "when": { "type": "string", "description": "The day the person plans to do it as YYYY-MM-DD, or someday; an empty text clears it." } }, "required": ["list", "task"] } }),
     ]
 }
 
@@ -558,7 +670,7 @@ impl Tasks {
     /// a line) if it is a subtask; and the whole file's text as `version` so a change can say what it expected.
     pub fn read(&self, list: &str) -> Res<Value> {
         let (_, content) = self.load(list)?;
-        Ok(json!({ "list": list, "tasks": tasks_of(&content), "version": version_of(&content) }))
+        Ok(json!({ "list": list, "tasks": tasks_of(&content), "headings": headings_of(&content), "version": version_of(&content) }))
     }
 
     pub fn create_list(&self, name: &str) -> Res<Value> {
@@ -647,6 +759,10 @@ impl Tasks {
 
     /// Like [`Tasks::add_with`], with a time on the due date and a repeat.
     pub fn add_task(&self, list: &str, text: &str, when: When<'_>, flagged: bool, under: Option<(usize, &str)>) -> Res<Value> {
+        self.add_placed(list, text, when, flagged, under, None)
+    }
+
+    fn add_placed(&self, list: &str, text: &str, when: When<'_>, flagged: bool, under: Option<(usize, &str)>, heading: Option<(usize, &str)>) -> Res<Value> {
         let text = clean_text(text)?;
         let When { due, time, repeat, start } = when;
         if let Some(d) = due
@@ -666,14 +782,100 @@ impl Tasks {
         }
         let mut lines: Vec<String> = content.lines().map(str::to_owned).collect();
         let task = format_line(&Task { text, done: false, due: due.map(str::to_owned), time: time.map(str::to_owned), repeat: repeat.map(str::to_owned), flagged, start: start.map(str::to_owned), done_on: None, id: None });
+        if let Some((at, words)) = heading {
+            heading_at(&lines, at, words)?;
+        }
         match under {
+            _ if heading.is_some() && under.is_none() => {
+                let h = heading.map(|(at, _)| at);
+                let end = section_end(&lines, h);
+                let at = match h { Some(h) if end <= h => h + 1, _ => end };
+                insert_before_heading(&mut lines, at, vec![task]);
+            }
             Some((at, expect)) => {
                 found(&lines, at, expect)?;
                 let pad = " ".repeat(indent(&lines[at]) + 2);
                 lines.insert(block_end(&lines, at), format!("{pad}{task}"));
             }
+            // With headings, a task with no heading goes above the first one (as Things has it); else at the end.
+            None if lines.iter().any(|l| heading_of(l).is_some()) => {
+                let at = section_end(&lines, None);
+                insert_before_heading(&mut lines, at, vec![task]);
+            }
             None => lines.push(task),
         }
+        self.save(list, &file, &content, lines.join("\n") + "\n")?;
+        self.read(list)
+    }
+
+    /// Add a task at the end of the section under a heading (its line and words).
+    pub fn add_in_section(&self, list: &str, text: &str, when: When<'_>, flagged: bool, heading: (usize, &str)) -> Res<Value> {
+        self.add_placed(list, text, when, flagged, None, Some(heading))
+    }
+
+    /// A new heading at the end of a list.
+    pub fn add_heading(&self, list: &str, text: &str) -> Res<Value> {
+        self.kept_elsewhere(list)?;
+        let text = clean_heading(text)?;
+        let (file, content) = self.load(list)?;
+        let mut lines: Vec<String> = content.lines().map(str::to_owned).collect();
+        while lines.last().is_some_and(|l| l.trim().is_empty()) {
+            lines.pop();
+        }
+        lines.push(String::new());
+        lines.push(format!("## {text}"));
+        self.save(list, &file, &content, lines.join("\n") + "\n")?;
+        self.read(list)
+    }
+
+    /// Give the heading on `line` (which must still say `expect`) new words.
+    pub fn rename_heading(&self, list: &str, line: usize, expect: &str, to: &str) -> Res<Value> {
+        let text = clean_heading(to)?;
+        let (file, content) = self.load(list)?;
+        let mut lines: Vec<String> = content.lines().map(str::to_owned).collect();
+        heading_at(&lines, line, expect)?;
+        let marks: String = lines[line].chars().take_while(|c| *c == '#').collect();
+        lines[line] = format!("{marks} {text}");
+        self.save(list, &file, &content, lines.join("\n") + "\n")?;
+        self.read(list)
+    }
+
+    /// Take the heading on `line` away; its tasks stay, in the section above it.
+    pub fn remove_heading(&self, list: &str, line: usize, expect: &str) -> Res<Value> {
+        let (file, content) = self.load(list)?;
+        let mut lines: Vec<String> = content.lines().map(str::to_owned).collect();
+        heading_at(&lines, line, expect)?;
+        lines.remove(line);
+        // Its blank line goes too, when one stays above.
+        if line > 0 && line < lines.len() && lines[line].trim().is_empty() && lines[line - 1].trim().is_empty() {
+            lines.remove(line);
+        }
+        self.save(list, &file, &content, lines.join("\n") + "\n")?;
+        self.read(list)
+    }
+
+    /// Move the task on `line` (with its notes and subtasks) to the end of a section of the same list: under a heading
+    /// (its line and words), or `None` for the part above the first heading. A moved subtask becomes a task of its own.
+    pub fn move_into(&self, list: &str, line: usize, expect: &str, heading: Option<(usize, &str)>) -> Res<Value> {
+        let (file, content) = self.load(list)?;
+        let mut lines: Vec<String> = content.lines().map(str::to_owned).collect();
+        found(&lines, line, expect)?;
+        if let Some((at, words)) = heading {
+            heading_at(&lines, at, words)?;
+        }
+        let end = block_end(&lines, line);
+        let own = indent(&lines[line]);
+        let block: Vec<String> = lines.drain(line..end).map(|l| dedent(&l, own)).collect();
+        let heading = heading.map(|(at, _)| if at > line { at - (end - line) } else { at });
+        // A task taken from between blank lines leaves one blank line, not two.
+        if line > 0 && line < lines.len() && lines[line].trim().is_empty() && lines[line - 1].trim().is_empty() {
+            lines.remove(line);
+        }
+        let heading = heading.map(|at| if line < at && lines.get(at).is_none_or(|l| heading_of(l).is_none()) { at - 1 } else { at });
+        let at = section_end(&lines, heading);
+        // Under a heading with nothing yet, right after it.
+        let at = match heading { Some(h) if at <= h => h + 1, _ => at };
+        insert_before_heading(&mut lines, at, block);
         self.save(list, &file, &content, lines.join("\n") + "\n")?;
         self.read(list)
     }
@@ -717,10 +919,14 @@ impl Tasks {
         if let Some(done) = change.done {
             // One planned for a day but with no deadline moves its When instead.
             match (&task.repeat, done && !task.done) {
+                // One that repeats after done counts from today, the day it is ticked off.
                 (Some(every), true) => match (&task.due, task.start.as_deref().filter(|w| is_date(w))) {
-                    (None, Some(planned)) => task.start = next_due(planned, every),
+                    (None, Some(planned)) => {
+                        let from = if every.ends_with(" after done") { today() } else { planned.to_owned() };
+                        task.start = next_due(&from, every).or(task.start.clone());
+                    }
                     _ => {
-                        let from = task.due.clone().unwrap_or_else(today);
+                        let from = if every.ends_with(" after done") { today() } else { task.due.clone().unwrap_or_else(today) };
                         task.due = next_due(&from, every);
                     }
                 },
@@ -954,9 +1160,9 @@ fn check_time_and_repeat(due: Option<&str>, time: Option<&str>, repeat: Option<&
         }
     }
     if let Some(r) = repeat
-        && !REPEATS.contains(&r)
+        && !is_repeat(r)
     {
-        return Err("a task repeats every day, weekday, week, month or year".into());
+        return Err("a task repeats every day, weekday, week, month or year; every 2-99 days, weeks, months or years; or on chosen days (mon, wed, fri); add ' after done' to count from when it is ticked off".into());
     }
     Ok(())
 }
@@ -972,9 +1178,14 @@ fn tasks_of(content: &str) -> Vec<Value> {
     // The task a line may belong to, and the top-level task above it, each with its indent.
     let mut current: Option<(usize, usize)> = None;
     let mut top: Option<(usize, usize)> = None;
+    let mut section: Option<usize> = None;
     for (i, line) in content.lines().enumerate() {
         if line.trim().is_empty() {
             (current, top) = (None, None);
+            continue;
+        }
+        if heading_of(line).is_some() {
+            (current, top, section) = (None, None, Some(i));
             continue;
         }
         let own = indent(line);
@@ -991,6 +1202,9 @@ fn tasks_of(content: &str) -> Vec<Value> {
             };
             current = Some((own, out.len()));
             out.push(json!({ "line": i, "text": t.text, "done": t.done, "due": t.due, "time": t.time, "repeat": t.repeat, "flagged": t.flagged, "when": t.start, "doneOn": t.done_on, "notes": "", "parent": parent }));
+            if let Some(h) = section {
+                out.last_mut().expect("just pushed")["heading"] = json!(h);
+            }
             continue;
         }
         let owner = match (current, top) {
@@ -1008,6 +1222,11 @@ fn tasks_of(content: &str) -> Vec<Value> {
         }
     }
     out
+}
+
+/// Every heading in a list's text, in order: its line and words.
+fn headings_of(content: &str) -> Vec<Value> {
+    content.lines().enumerate().filter_map(|(i, l)| heading_of(l).map(|h| json!({ "line": i, "text": h }))).take(MAX_TASKS).collect()
 }
 
 /// A short fingerprint of a list's text (FNV-1a), enough to tell the window its copy is stale.
@@ -1484,4 +1703,71 @@ mod tests {
         let add = described.iter().find(|d| d["name"] == "tasks.add").unwrap();
         assert!(add["input_schema"]["properties"]["more"]["items"]["properties"].get("list").is_none());
     }
+
+    #[test]
+    fn headings_make_sections_new_tasks_go_in_them_and_tasks_move_between_them() {
+        let (dir, tasks) = setup();
+        let file = dir.path().join("work/tasks/Trip.md");
+        let text = || fs::read_to_string(&file).unwrap();
+        tasks.add("Trip", "Book flights", None).unwrap();
+        tasks.add_heading("Trip", "Packing").unwrap();
+        let read = tasks.add_heading("Trip", "## Day one ").unwrap();
+        assert_eq!(read["headings"], json!([{ "line": 4, "text": "Packing" }, { "line": 6, "text": "Day one" }]));
+        assert_eq!(text(), "# Trip\n\n- [ ] Book flights\n\n## Packing\n\n## Day one\n");
+        // Into an empty section: right under its heading, a blank line kept before the next.
+        tasks.add_in_section("Trip", "Passport", When::default(), false, (4, "Packing")).unwrap();
+        assert_eq!(text(), "# Trip\n\n- [ ] Book flights\n\n## Packing\n- [ ] Passport\n\n## Day one\n");
+        tasks.add_in_section("Trip", "Charger", When::default(), false, (4, "Packing")).unwrap();
+        // With headings, a task with none goes above the first heading.
+        let read = tasks.add("Trip", "Get euros", None).unwrap();
+        assert_eq!(text(), "# Trip\n\n- [ ] Book flights\n- [ ] Get euros\n\n## Packing\n- [ ] Passport\n- [ ] Charger\n\n## Day one\n");
+        let under: Vec<(String, Value)> = read["tasks"].as_array().unwrap().iter().map(|t| (t["text"].as_str().unwrap().to_owned(), t.get("heading").cloned().unwrap_or(Value::Null))).collect();
+        assert_eq!(under, vec![("Book flights".into(), Value::Null), ("Get euros".into(), Value::Null), ("Passport".into(), json!(5)), ("Charger".into(), json!(5))]);
+        // A heading that is not there any more is a conflict.
+        assert_eq!(tasks.add_in_section("Trip", "X", When::default(), false, (4, "Packing")).unwrap_err(), "changed elsewhere");
+        // Down into a later section, and back up to the top part.
+        tasks.move_into("Trip", 3, "Get euros", Some((9, "Day one"))).unwrap();
+        assert_eq!(text(), "# Trip\n\n- [ ] Book flights\n\n## Packing\n- [ ] Passport\n- [ ] Charger\n\n## Day one\n- [ ] Get euros\n");
+        tasks.move_into("Trip", 5, "Passport", None).unwrap();
+        assert_eq!(text(), "# Trip\n\n- [ ] Book flights\n- [ ] Passport\n\n## Packing\n- [ ] Charger\n\n## Day one\n- [ ] Get euros\n");
+        tasks.rename_heading("Trip", 5, "Packing", "Bags").unwrap();
+        // Taking a heading away keeps its tasks, in the section above.
+        tasks.remove_heading("Trip", 5, "Bags").unwrap();
+        assert_eq!(text(), "# Trip\n\n- [ ] Book flights\n- [ ] Passport\n\n- [ ] Charger\n\n## Day one\n- [ ] Get euros\n");
+        assert_eq!(heading_of("# Trip"), None);
+        assert_eq!(heading_of("##nope"), None);
+        assert_eq!(heading_of("### Deep"), Some("Deep"));
+    }
+
+    #[test]
+    fn custom_repeats_every_n_chosen_days_and_after_done() {
+        for ok in ["day", "weekday", "2 weeks", "99 days", "3 months", "2 years", "mon, wed, fri", "sun", "week after done", "10 days after done"] {
+            assert!(is_repeat(ok), "{ok}");
+        }
+        for bad in ["1 weeks", "100 days", "02 weeks", "2 fortnights", "wed, mon", "mon, mon", "mon,wed", "mon after done", "weekday after done", ""] {
+            assert!(!is_repeat(bad), "{bad}");
+        }
+        // 2026-11-16 is a Monday.
+        assert_eq!(next_due("2026-11-16", "2 weeks").as_deref(), Some("2026-11-30"));
+        assert_eq!(next_due("2026-11-16", "mon, wed, fri").as_deref(), Some("2026-11-18"));
+        assert_eq!(next_due("2026-11-20", "mon, wed, fri").as_deref(), Some("2026-11-23"));
+        assert_eq!(next_due("2026-11-16", "mon").as_deref(), Some("2026-11-23"));
+        assert_eq!(next_due("2026-01-31", "3 months").as_deref(), Some("2026-04-30"));
+        assert_eq!(next_due("2026-11-30", "2 months").as_deref(), Some("2027-01-30"));
+        assert_eq!(next_due("2024-02-29", "2 years").as_deref(), Some("2026-02-28"));
+        let t = parse_line("- [ ] Water plants (due 2026-11-16) (every 3 days after done)").unwrap();
+        assert_eq!(t.repeat.as_deref(), Some("3 days after done"));
+        assert_eq!(format_line(&t), "- [ ] Water plants (due 2026-11-16) (every 3 days after done)");
+        // Ticked off, one after done counts from today; one on chosen days goes to the next of them.
+        let (dir, tasks) = setup();
+        let file = dir.path().join("work/tasks/Home.md");
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(&file, "# Home\n\n- [ ] Water plants (due 2020-01-01) (every 3 days after done)\n- [ ] Gym (due 2026-11-16) (every mon, thu)\n").unwrap();
+        tasks.update("Home", 2, "Water plants", Change { done: Some(true), ..Change::default() }).unwrap();
+        tasks.update("Home", 3, "Gym", Change { done: Some(true), ..Change::default() }).unwrap();
+        let today = chrono::Local::now().date_naive();
+        let in3 = (today + chrono::Days::new(3)).format("%Y-%m-%d").to_string();
+        assert_eq!(fs::read_to_string(&file).unwrap(), format!("# Home\n\n- [ ] Water plants (due {in3}) (every 3 days after done)\n- [ ] Gym (due 2026-11-19) (every mon, thu)\n"));
+    }
+
 }

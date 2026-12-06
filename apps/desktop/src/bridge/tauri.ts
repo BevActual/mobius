@@ -427,6 +427,10 @@ export function createTauriBridge(): MobiusBridge {
       remove: (list, line, expect) => call('tasks', 'remove', [list, line, expect], () => ({ ok: false as const, message: 'Tasks is not available.' })),
       restore: (list, line, text) => call('tasks', 'restore', [list, line, text], () => ({ ok: false as const, message: 'Tasks is not available.' })),
       move: (list, line, expect, to, before) => call('tasks', 'move', before ? [list, line, expect, to, before] : [list, line, expect, to], () => ({ ok: false as const, message: 'Tasks is not available.' })),
+      addHeading: (list, text) => call('tasks', 'addHeading', [list, text], () => ({ ok: false as const, message: 'Tasks is not available.' })),
+      renameHeading: (list, line, expect, to) => call('tasks', 'renameHeading', [list, line, expect, to], () => ({ ok: false as const, message: 'Tasks is not available.' })),
+      removeHeading: (list, line, expect) => call('tasks', 'removeHeading', [list, line, expect], () => ({ ok: false as const, message: 'Tasks is not available.' })),
+      moveInto: (list, line, expect, heading) => call('tasks', 'moveInto', heading ? [list, line, expect, heading] : [list, line, expect], () => ({ ok: false as const, message: 'Tasks is not available.' })),
       renameList: (list, to) => call('tasks', 'renameList', [list, to], () => ({ ok: false as const, message: 'Tasks is not available.' })),
       deleteList: (list) => call('tasks', 'deleteList', [list], () => ({ ok: false as const, message: 'Tasks is not available.' })),
       restoreList: (list, text) => call('tasks', 'restoreList', [list, text], () => ({ ok: false as const, message: 'Tasks is not available.' })),
@@ -632,6 +636,9 @@ export function createTauriBridge(): MobiusBridge {
       connect: (account) => call('contacts', 'connect', [account], () => ({ ok: false as const, message: 'Contacts are not available.' })),
       removeAccount: (id) => call('contacts', 'removeAccount', [id], () => ({ ok: false as const, message: 'Contacts are not available.' })),
       onChanged: (listener) => on<ContactsChanged>('mobius:contacts-changed', listener),
+    },
+    notices: {
+      remind: (title, body) => call('notices', 'remind', [title, body], () => ({ ok: true as const, shown: false })),
     },
     calendar: {
       calendars: () => call('calendar', 'calendars', [], () => []),
