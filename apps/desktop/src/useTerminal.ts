@@ -111,6 +111,12 @@ export function useTerminal() {
     await api?.stop(e.proc);
   }, [api]);
 
-  return { available: api !== undefined, cwd, entries, history, places, processes, run, interrupt, go: async (t: string) => { const r = await go(t); if (r === true) await loadPlaces(); return r; }, stop, clear: () => setEntries([]) };
+  /** Tab completion from the folder on the prompt: the names that fit, or none when it cannot tell. */
+  const complete = useCallback(async (partial: string): Promise<string[]> => {
+    const got = await api?.complete?.(live.current, partial).catch(() => null);
+    return got && !isNotesFailure(got) ? got.names : [];
+  }, [api]);
+
+  return { available: api !== undefined, cwd, entries, history, places, processes, run, interrupt, complete, go: async (t: string) => { const r = await go(t); if (r === true) await loadPlaces(); return r; }, stop, clear: () => setEntries([]) };
 }
 export type TerminalState = ReturnType<typeof useTerminal>;

@@ -93,3 +93,76 @@ test('the terminal is a bottom panel in Code too, with its places beside it, and
   await expect(shell.locator('.term-panel')).toHaveCount(0);
   await expect(shell.getByRole('region', { name: 'Terminal' }).locator('.term-input .term-prompt')).toHaveText('~/code/site $');
 });
+
+test('output shows its colours and progress lines; Tab completes names, → takes an earlier command, Ctrl+R finds one, Ctrl+F finds in the output, and a block folds', async () => {
+  model = await startModel([]);
+  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  const shell = mobius.shell;
+  await expect(shell.getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
+  await shell.keyboard.press('Control+k');
+  await shell.getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Terminal');
+  await shell.keyboard.press('Enter');
+  const page = shell.getByRole('region', { name: 'Terminal' });
+  const screen = page.getByRole('log', { name: 'Terminal output' });
+  const line = page.getByRole('textbox', { name: 'Command' });
+  const type = async (command: string) => { await expect(line).not.toHaveAttribute('readonly'); await line.fill(command); await line.press('Enter'); };
+  const shot = async (name: string) => { if (process.env.MOBIUS_SCREENS) { await shell.waitForTimeout(300); await shell.screenshot({ path: path.join(process.env.MOBIUS_SCREENS, `terminal-${name}.png`) }); } };
+
+  await type('cd code/site');
+  // Tab completes the file name, and a space follows it.
+  await expect(line).not.toHaveAttribute('readonly');
+  await line.fill('cat hel');
+  await line.press('Tab');
+  await expect(line).toHaveValue('cat hello.txt ');
+  await line.fill('');
+  // A folder completes with a / and no space, to go on into it.
+  await type('cd ~');
+  await expect(page.locator('.term-input .term-prompt')).toHaveText('~ $');
+  await line.fill('cd co');
+  await line.press('Tab');
+  await expect(line).toHaveValue('cd code/');
+  await line.press('Enter');
+  await type('cd site');
+  await expect(page.locator('.term-input .term-prompt')).toHaveText('~/code/site $');
+
+  // Colours from escape codes show as colours, and a progress line ends as its last state.
+  await type('node -e "const e=String.fromCharCode(27);console.log(e+\'[31mred\'+e+\'[0m plain\');process.stdout.write(\'10%\'+String.fromCharCode(13)+\'100%\')"');
+  const out = screen.locator('.term-out').last();
+  await expect(out).toHaveText('red plain\n100%');
+  await expect(out.locator('span', { hasText: 'red' })).toHaveCSS('color', 'rgb(197, 15, 31)');
+
+  // The rest of an earlier command shows after what is typed; → takes it.
+  await line.fill('cd s');
+  await expect(page.locator('.term-ghost')).toHaveText('cd site');
+  await line.press('ArrowRight');
+  await expect(line).toHaveValue('cd site');
+  await line.fill('');
+
+  // Ctrl+R finds an earlier command by any part of it.
+  await line.press('Control+r');
+  const search = page.getByRole('dialog', { name: 'Search history' });
+  await search.getByRole('textbox', { name: 'Search history' }).fill('code/');
+  await expect(search.getByRole('list', { name: 'Commands found' }).getByRole('button')).toHaveText(['cd code/', 'cd code/site']);
+  await shot('history');
+  await search.getByRole('textbox', { name: 'Search history' }).press('Enter');
+  await expect(line).toHaveValue('cd code/');
+  await line.fill('');
+
+  // Ctrl+F finds in what was printed.
+  await line.press('Control+f');
+  const find = page.getByRole('textbox', { name: 'Find in output' });
+  await find.fill('plain');
+  await expect(page.locator('.term-findcount')).toHaveText('1 of 1');
+  await expect(screen.locator('mark.term-find[data-current]')).toHaveText('plain');
+  await shot('find');
+  await find.press('Escape');
+  await expect(find).toBeHidden();
+
+  // A block's output folds away and comes back.
+  const block = screen.locator('.term-entry').last();
+  await block.hover();
+  await block.getByRole('button', { name: 'Fold output' }).click();
+  await expect(block).toContainText('2 lines folded');
+  await block.getByRole('button', { name: 'Show output' }).click();
+  await expect(block.locator('.term-out')).toHaveText('red plain\n100%');
+});

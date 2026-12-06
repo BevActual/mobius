@@ -5627,6 +5627,7 @@ impl Bridge {
         let one_line = |c: &str| { let c = c.trim(); (!c.is_empty() && c.len() <= 2000 && !c.contains(['\n', '\r', '\0'])).then(|| c.to_owned()) };
         match method {
             "places" => json!(crate::terminal::places(&root)),
+            "complete" => crate::terminal::complete(&root, text(0), text(1)).map(|names| json!({ "ok": true, "names": names })).unwrap_or_else(failed),
             "resolve" => crate::terminal::resolve(&root, text(0), text(1)).map(|cwd| json!({ "ok": true, "cwd": cwd })).unwrap_or_else(failed),
             "run" => match (crate::terminal::resolve(&root, text(0), ""), one_line(text(1))) {
                 (Ok(cwd), Some(command)) => {
