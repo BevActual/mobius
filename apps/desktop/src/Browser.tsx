@@ -141,7 +141,7 @@ function useTabDrag(tabs: readonly BrowserTabState[]): TabDrag {
  * A tab's right-click menu, the shared one. It is kept inside the sidebar, since the page is drawn over everything beside
  * it, so it opens from a point that leaves room for it there.
  */
-function TabMenu({ tab, x, y, tabs, spaces: sp, pinnedPages, onPinPage, onNewFolder, onClose }: { tab: BrowserTabState; x: number; y: number; tabs: readonly BrowserTabState[]; spaces: SpacesState; pinnedPages: ReadonlySet<string>; onPinPage: (tab: BrowserTabState) => void; onNewFolder: (tab: BrowserTabState) => void; onClose: () => void }) {
+function TabMenu({ tab, x, y, tabs, spaces: sp, pinnedPages, onPinPage, onNewFolder, onSay, onClose }: { tab: BrowserTabState; x: number; y: number; tabs: readonly BrowserTabState[]; spaces: SpacesState; pinnedPages: ReadonlySet<string>; onPinPage: (tab: BrowserTabState) => void; onNewFolder: (tab: BrowserTabState) => void; onSay: (notice: string) => void; onClose: () => void }) {
   const side = document.querySelector('.side')?.getBoundingClientRect();
   const left = side ? Math.max(side.left + 4, Math.min(x, side.right - TAB_MENU_W - 4)) : x;
   const others = tabs.filter((t) => t.id !== tab.id && !t.pinned);
@@ -161,6 +161,9 @@ function TabMenu({ tab, x, y, tabs, spaces: sp, pinnedPages, onPinPage, onNewFol
     { label: 'Bookmark…', keys: tab.active ? 'Ctrl+D' : undefined, run: () => { api.activate(tab.id); void window.mobius.bookmarks.toggle(); }, disabled: !web || !tab.active },
     // Kept with the page's other ways to keep it, rather than as a second pin beside the address.
     { label: pinnedPages.has(tab.url) ? 'Unpin page' : 'Pin page', run: () => onPinPage(tab), disabled: !web },
+    ...(api.print ? [{ label: 'Print…', keys: tab.active ? 'Ctrl+P' : undefined, run: () => pageOutput('print', tab, onSay), disabled: !web, separated: true }] : []),
+    ...(api.savePdf ? [{ label: 'Save as PDF', run: () => pageOutput('pdf', tab, onSay), disabled: !web }] : []),
+    ...(api.capture ? [{ label: 'Save a picture of the page', run: () => pageOutput('picture', tab, onSay), disabled: !web }] : []),
     // Favourites, kept across spaces, as Arc's: a tile above Pinned.
     { label: isFavourite(sp, tab.url) ? 'Remove from favourites' : 'Add to favourites', run: () => setSpaces((s) => toggleFavourite(s, { url: tab.url, title: tab.title })), disabled: !web || (!isFavourite(sp, tab.url) && sp.favourites.length >= MAX_FAVOURITES) },
     ...sp.spaces.filter((s) => s.id !== (sp.tabSpace[tab.id] ?? sp.current)).map((s, i) => ({ label: `Move to ${s.name}`, separated: i === 0, run: () => { setSpaces((st) => moveTab(st, tab.id, s.id)); } })),
@@ -368,10 +371,12 @@ function FolderRow({ folder, tabs, row, renaming, onRenamed, onMenu }: { folder:
   );
 }
 
-export function BrowserSidebar({ tabs, onNewTab, onAsk, downloads, pinnedPages, onPinPage, onOpenBookmark, readLater = [], reading = null, onRead, onShowTab, split = null }: {
+export function BrowserSidebar({ tabs, onNewTab, onAsk, downloads, pinnedPages, onPinPage, onOpenBookmark, readLater = [], reading = null, onRead, onShowTab, split = null, onSay }: {
   tabs: readonly BrowserTabState[]; pin?: ReactNode; onNewTab: () => void; onAsk?: () => void; downloads: DownloadEntry[]; pinnedPages: ReadonlySet<string>; onPinPage: (tab: BrowserTabState) => void; onOpenBookmark: (url: string) => void;
   /** Read later (Safari's Reading List): articles kept in reader mode, newest first. */
   readLater?: readonly ReadLater[];
+  /** Says how something from a tab's menu went (a PDF saved, and where). */
+  onSay?: (notice: string) => void;
   /** The article open in reader mode, if any: it shows as the current row, and no tab does. */
   reading?: string | null;
   onRead?: (item: ReadLater) => void;
@@ -604,7 +609,7 @@ export function BrowserSidebar({ tabs, onNewTab, onAsk, downloads, pinnedPages, 
             <DownloadsButton entries={downloads} />
           </div>
         </div>
-        {menu && menuTab && <TabMenu tab={menuTab} x={menu.x} y={menu.y} tabs={mine} spaces={sp} pinnedPages={pinnedPages} onPinPage={onPinPage} onNewFolder={newFolder} onClose={closeMenu} />}
+        {menu && menuTab && <TabMenu tab={menuTab} x={menu.x} y={menu.y} tabs={mine} spaces={sp} pinnedPages={pinnedPages} onPinPage={onPinPage} onNewFolder={newFolder} onSay={onSay ?? (() => {})} onClose={closeMenu} />}
         {folderMenu && createPortal(
           <ContextMenu x={folderMenu.x} y={folderMenu.y} label="Folder" onClose={() => setFolderMenu(null)} items={[
             { label: 'Rename folder…', run: () => setRenamingFolder(folderMenu.id) },
@@ -772,6 +777,27 @@ export interface BrowserChromeProps {
   shownUrl?: string | null;
 }
 
+/** Whether a tab holds a web page that can be printed, saved or pictured (not a blank tab or Mobius's own page). */
+export const isWebPage = (tab: BrowserTabState | undefined): tab is BrowserTabState => !!tab && /^https?:/.test(tab.url);
+
+/**
+ * Print, Save as PDF and a picture of the page, as every browser's File menu has them. The PDF and the picture go to
+ * Exports in the workspace, named after the page, and `say` tells where (or why not).
+ */
+export function pageOutput(kind: 'print' | 'pdf' | 'picture', tab: BrowserTabState | undefined, say: (notice: string) => void): void {
+  const api = window.mobius.browser;
+  if (!isWebPage(tab)) { say('Open a web page first'); return; }
+  if (kind === 'print') {
+    if (!api.print) { say('Printing is not available here'); return; }
+    void api.print(tab.id).then((ok) => { if (!ok) say('This page could not be printed'); }).catch(() => say('This page could not be printed'));
+    return;
+  }
+  const keep = kind === 'pdf' ? api.savePdf : api.capture;
+  if (!keep) { say(kind === 'pdf' ? 'Saving as PDF is not available here' : 'Pictures of pages are not available here'); return; }
+  say(kind === 'pdf' ? 'Saving as PDF…' : 'Taking a picture…');
+  void keep(tab.id).then((done) => say(done.ok ? `Saved to ${done.path}` : done.error)).catch(() => say('That did not work'));
+}
+
 /**
  * The Browser's own keys, as in every browser: Alt+Left and Alt+Right go back and forward, Ctrl+R reloads (instead of
  * reloading Mobius itself), Ctrl+Shift+T reopens the tab closed last, Ctrl+D bookmarks the page and Ctrl+Tab (or
@@ -811,6 +837,11 @@ function useBrowserKeys(active: BrowserTabState | undefined, say: (notice: strin
         const z = e.code === 'Equal' || e.code === 'NumpadAdd' ? stepZoom(active.zoom ?? zoomFor(active.url), 1) : e.code === 'Minus' || e.code === 'NumpadSubtract' ? stepZoom(active.zoom ?? zoomFor(active.url), -1) : 1;
         setSiteZoom(active.url, z);
         say(`Zoom ${Math.round(z * 100)}%`);
+      } else if (mod && !e.altKey && e.code === 'KeyP' && !e.shiftKey) {
+        // Ctrl+P prints the page, as in every browser (instead of nothing at all).
+        if (!isWebPage(active)) return;
+        e.preventDefault();
+        pageOutput('print', active, say);
       } else if (mod && e.shiftKey && !e.altKey && e.code === 'KeyT') {
         e.preventDefault();
         void api.reopenClosed?.();

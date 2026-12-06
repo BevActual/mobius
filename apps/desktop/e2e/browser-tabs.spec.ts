@@ -241,3 +241,21 @@ test('a link to another site in a pinned tab opens in a peek, and the tab itself
   await new Promise((resolve) => setTimeout(resolve, 1000));
   expect(fixture.hits.filter((h) => h.includes('peeked')).length).toBeLessThanOrEqual(1);
 });
+
+test('a page is saved as a PDF and as a picture from its tab menu, into Exports under its title', { tag: '@shell', annotation: { type: 'needs the shell', description: 'the PDF and the picture come from the page engine' } }, async () => {
+  await openIn('/second');
+  await expect(titles()).toHaveText(['Fixture home', 'Second page']);
+  const notice = shell().locator('.browser-chrome .notice');
+  await shell().locator('.tab', { hasText: 'Second page' }).click({ button: 'right' });
+  await shell().getByRole('menu', { name: 'Second page' }).getByRole('menuitem', { name: 'Save as PDF' }).click();
+  await expect(notice).toHaveText('Saved to Exports/Second page.pdf', { timeout: 30_000 });
+  await shell().locator('.tab', { hasText: 'Second page' }).click({ button: 'right' });
+  await shell().getByRole('menuitem', { name: 'Save a picture of the page' }).click();
+  await expect(notice).toHaveText('Saved to Exports/Second page.png', { timeout: 30_000 });
+  // A blank tab has nothing to keep.
+  await shell().getByTitle('New tab (Ctrl+T)').click();
+  await expect(titles()).toHaveCount(3);
+  // New tabs go to the top of Today, as in Arc: find it by its title, not its place.
+  await shell().locator('.tab', { has: shell().locator('.tab-title', { hasText: /^New tab$/ }) }).click({ button: 'right' });
+  await expect(shell().getByRole('menu', { name: 'New tab' }).getByRole('menuitem', { name: 'Save as PDF' })).toBeDisabled();
+});

@@ -62,7 +62,7 @@ export interface MenuContext {
     open: (app: AppId) => void;
     allApps: () => void;
     launcher: () => void;
-    browser: { back: () => void; forward: () => void; reload: () => void; address: () => void; bookmark: () => void; pin: () => void; reopen: () => void; nextSpace: () => void; previousSpace: () => void; selection: () => void; saveToReader: () => void };
+    browser: { back: () => void; forward: () => void; reload: () => void; address: () => void; bookmark: () => void; pin: () => void; reopen: () => void; nextSpace: () => void; previousSpace: () => void; selection: () => void; saveToReader: () => void; print: () => void; savePdf: () => void; capture: () => void };
     notes: { open: () => void; newNotebook: () => void; today: () => void; pin: () => void; duplicate: () => void; changes: () => void; history: () => void; attachments: () => void; lock: () => void; removeLock: () => void; lockNow: () => void; clip: () => void; markdown: () => void; checkedLast: () => void; sortBy: (by: NoteSort) => void; fromTemplate: (name: string) => void; saveAsTemplate: () => void; editTemplates: () => void };
     tasks: { newList: () => void; clearDone: () => void; today: () => void; scheduled: () => void };
     docs: { newDocument: () => void; newFolder: () => void; fromTemplate: (path: string, title: string) => void; saveAsTemplate: () => void };
@@ -220,6 +220,9 @@ function appMenu(c: MenuContext): Menu | null {
         separator,
         item('selection', 'Selected text…', d.browser.selection, { disabled: !s.browser.hasPage }),
         item('save-to-reader', 'Save page to Read later', d.browser.saveToReader, { disabled: !s.browser.hasPage }),
+        item('print', 'Print…', d.browser.print, { keys: 'mod+p', disabled: !s.browser.hasPage }),
+        item('save-pdf', 'Save as PDF', d.browser.savePdf, { disabled: !s.browser.hasPage }),
+        item('capture-page', 'Save a picture of the page', d.browser.capture, { disabled: !s.browser.hasPage }),
         item('new-list', 'New reading list', d.reader.newList),
       ] };
     case 'notes':

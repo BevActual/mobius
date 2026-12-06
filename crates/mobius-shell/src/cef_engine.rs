@@ -868,6 +868,18 @@ impl Engine for CefEngine {
         base64::engine::general_purpose::STANDARD.decode(shot.get("data")?.as_str()?).ok()
     }
 
+    fn print(&self, tab: &str) -> bool {
+        self.cdp(tab, "Runtime.evaluate", json!({ "expression": crate::engine::PRINT_LATER })).is_ok()
+    }
+
+    fn pdf(&self, tab: &str) -> Option<Vec<u8>> {
+        crate::engine::decoded(self.cdp(tab, "Page.printToPDF", json!({ "printBackground": true, "preferCSSPageSize": true })).ok()?)
+    }
+
+    fn capture(&self, tab: &str) -> Option<Vec<u8>> {
+        crate::engine::decoded(self.cdp(tab, "Page.captureScreenshot", json!({ "format": "png" })).ok()?)
+    }
+
     fn find(&self, tab: &str, text: &str, forward: bool, again: bool) {
         use cef::ImplBrowserHost;
         let Some(browser) = chromium::with_browser(&self.shared, tab, Clone::clone) else { return };

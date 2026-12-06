@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } 
 import { onCommand, sendCommand } from './commands';
 import { RichText } from './RichText';
 import { useFileReview } from './useFileReview';
-import { ARCHIVE, READING_LIST, addHighlight, articleFile, articleTitle, highlightsOf, keepLook, keepPlace, parseArticle, readLook, readPlace, neighbour, removeHighlight, savedWhen, stepSize, timeLeft, type ReadingLook, type ReadingTheme } from './reader-format';
+import { ARCHIVE, READING_LIST, addHighlight, articleFile, articleTitle, highlightsOf, keepLook, keepPlace, notesOf, parseArticle, setNote, readLook, readPlace, neighbour, removeHighlight, savedWhen, stepSize, timeLeft, type ReadingLook, type ReadingTheme } from './reader-format';
 import { clipToNotes } from './clip';
 import type { NotesState } from './useNotes';
 import { ReviewActions, WhyThis } from './ReviewBar';
@@ -210,7 +210,18 @@ export function ReaderPage({ reading, review, tab, onAsk }: { reading: NotesStat
   const [notice, setNotice] = useState('');
   useEffect(() => { setPicked(null); setMarked(null); setNotice(''); setAdding(false); }, [page?.path]);
   const highlights = useMemo(() => highlightsOf(reading.text), [reading.text]);
-  const place = (rect: DOMRect) => { const box = body.current?.getBoundingClientRect(); return box ? { top: rect.top - box.top - 40, left: Math.max(0, rect.left - box.left + rect.width / 2) } : { top: 0, left: 0 }; };
+  const notes = useMemo(() => notesOf(reading.text), [reading.text]);
+  // The highlight whose note is being written, in the bar over it or in the Highlights panel.
+  const [noting, setNoting] = useState<{ on: string; where: 'bar' | 'panel' } | null>(null);
+  useEffect(() => { setNoting(null); }, [page?.path]);
+  const saveNote = (on: string, text: string) => { reading.edit(setNote(reading.text, on, text)); setNoting(null); };
+  // Over the passage's middle, but kept inside the article so a bar over a passage at a line's start is not cut off.
+  const place = (rect: DOMRect) => {
+    const box = body.current?.getBoundingClientRect();
+    if (!box) return { top: 0, left: 0 };
+    const half = Math.min(BAR_HALF, box.width / 2);
+    return { top: rect.top - box.top - 40, left: Math.min(box.width - half, Math.max(half, rect.left - box.left + rect.width / 2)) };
+  };
   const readSelection = () => {
     const sel = window.getSelection();
     const text = sel?.toString().trim() ?? '';
@@ -229,7 +240,7 @@ export function ReaderPage({ reading, review, tab, onAsk }: { reading: NotesStat
   };
   const unmark = (text: string) => { reading.edit(removeHighlight(reading.text, text)); setMarked(null); };
   const toNotes = async () => {
-    const done = await clipToNotes({ kind: 'page', title: article.title || page?.title || 'Article', source: article.url ?? `reading/${page?.path ?? ''}`, text: highlights.join('\n\n') });
+    const done = await clipToNotes({ kind: 'page', title: article.title || page?.title || 'Article', source: article.url ?? `reading/${page?.path ?? ''}`, text: highlights.map((h) => (notes[h] ? `${h}\n\n**Note:** ${notes[h]}` : h)).join('\n\n') });
     setNotice(done.ok ? `Highlights copied to Notes (${done.path.replace(/\.md$/, '')}).` : done.error);
   };
   /** Ask Mobius about a passage: the message starts with it quoted, and the article goes with it. */
@@ -299,7 +310,18 @@ export function ReaderPage({ reading, review, tab, onAsk }: { reading: NotesStat
           {highlights.length === 0
             ? <p className="reader-notes-empty">Select a passage and press Highlight (H). Your highlights collect here.</p>
             : <>
-              <ul>{highlights.map((h, i) => <li key={i}><span>{h}</span>{onAsk && <button type="button" className="btn link" onClick={() => ask(h)}>Ask Mobius</button>}</li>)}</ul>
+              <ul>{highlights.map((h, i) => (
+                <li key={i}>
+                  <span>{h}</span>
+                  {noting?.on === h && noting.where === 'panel'
+                    ? <HighlightNote text={notes[h] ?? ''} onSave={(t) => saveNote(h, t)} onCancel={() => setNoting(null)} />
+                    : notes[h] && <p className="reader-hl-note">{notes[h]}</p>}
+                  <span className="reader-hl-actions">
+                    {!(noting?.on === h && noting.where === 'panel') && <button type="button" className="btn link" onClick={() => setNoting({ on: h, where: 'panel' })}>{notes[h] ? 'Edit note' : 'Add note'}</button>}
+                    {onAsk && <button type="button" className="btn link" onClick={() => ask(h)}>Ask Mobius</button>}
+                  </span>
+                </li>
+              ))}</ul>
               <button type="button" className="btn" onClick={() => void toNotes()}>Copy to Notes</button>
             </>}
         </div>
@@ -321,13 +343,15 @@ export function ReaderPage({ reading, review, tab, onAsk }: { reading: NotesStat
             <div
               className="reader-body"
               ref={body}
-              onMouseUp={() => window.setTimeout(readSelection, 0)}
-              onKeyUp={readSelection}
-              onClick={(e) => { const m = (e.target as HTMLElement).closest('mark'); if (m && !window.getSelection()?.toString()) setMarked({ text: m.textContent ?? '', ...place(m.getBoundingClientRect()) }); else if (!m) setMarked(null); }}
+              onMouseUp={(e) => { if (!(e.target as HTMLElement).closest('.reader-mark-note')) window.setTimeout(readSelection, 0); }}
+              onKeyUp={(e) => { if (!(e.target as HTMLElement).closest('.reader-mark-note')) readSelection(); }}
+              onClick={(e) => { if ((e.target as HTMLElement).closest('.reader-mark-note, .reader-mark-bar')) return; const m = (e.target as HTMLElement).closest('mark'); if (m && !window.getSelection()?.toString()) setMarked({ text: m.textContent ?? '', ...place(m.getBoundingClientRect()) }); else if (!m) setMarked(null); }}
             >
               <RichText text={article.body} />
               {picked && <div className="selection-bar reader-mark-bar" role="toolbar" aria-label="Selected text" style={{ top: picked.top, left: picked.left }}><button type="button" className="selection-btn" onPointerDown={(e) => e.preventDefault()} onClick={() => highlight()}>Highlight <KeyCaps keys="H" /></button>{onAsk && <button type="button" className="selection-btn" onPointerDown={(e) => e.preventDefault()} onClick={() => ask(picked.text)}>Ask Mobius</button>}</div>}
-              {marked && <div className="selection-bar reader-mark-bar" role="toolbar" aria-label="Highlight" style={{ top: marked.top, left: marked.left }}><button type="button" className="selection-btn" onClick={() => unmark(marked.text)}>Remove highlight</button>{onAsk && <button type="button" className="selection-btn" onClick={() => ask(marked.text)}>Ask Mobius</button>}</div>}
+              {marked && (noting?.on === marked.text && noting.where === 'bar'
+                ? <div className="reader-mark-note" style={{ top: marked.top + 72, left: marked.left }}><HighlightNote text={notes[marked.text] ?? ''} onSave={(t) => { saveNote(marked.text, t); setMarked(null); }} onCancel={() => setNoting(null)} /></div>
+                : <div className="selection-bar reader-mark-bar" role="toolbar" aria-label="Highlight" style={{ top: marked.top, left: marked.left }}><button type="button" className="selection-btn" onClick={() => setNoting({ on: marked.text, where: 'bar' })}>{notes[marked.text] ? 'Edit note' : 'Add note'}</button><button type="button" className="selection-btn" onClick={() => unmark(marked.text)}>Remove highlight</button>{onAsk && <button type="button" className="selection-btn" onClick={() => ask(marked.text)}>Ask Mobius</button>}</div>)}
             </div>
           </article>
         </div>
@@ -339,3 +363,24 @@ export function ReaderPage({ reading, review, tab, onAsk }: { reading: NotesStat
 
 const LinkGlyph = () => <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8.5 11.5a3 3 0 0 0 4.2 0l2.6-2.6a3 3 0 0 0-4.2-4.2l-.9.9" /><path d="M11.5 8.5a3 3 0 0 0-4.2 0l-2.6 2.6a3 3 0 0 0 4.2 4.2l.9-.9" /></svg>;
 const ArchiveGlyph = () => <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="4" width="14" height="4" rx="1" /><path d="M4.5 8v7a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1V8M8 11h4" /></svg>;
+
+/** About half the widest bar over a passage (Add note, Remove highlight, Ask Mobius). */
+const BAR_HALF = 170;
+
+/** A note on a highlight: Enter keeps it (Shift+Enter starts a new line), Escape leaves it as it was; empty takes it off. */
+function HighlightNote({ text, onSave, onCancel }: { text: string; onSave: (text: string) => void; onCancel: () => void }) {
+  const [draft, setDraft] = useState(text);
+  return (
+    <form className="reader-note-form" onSubmit={(e) => { e.preventDefault(); onSave(draft); }}>
+      <textarea aria-label="Note on this highlight" placeholder="Why it matters…" autoFocus rows={3} maxLength={2000} value={draft} onChange={(e) => setDraft(e.target.value)}
+        onKeyDown={(e) => {
+          e.stopPropagation();
+          if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); onSave(draft); } else if (e.key === 'Escape') { e.preventDefault(); onCancel(); }
+        }} />
+      <span className="reader-note-buttons">
+        <button type="button" className="btn" onClick={onCancel}>Cancel</button>
+        <button type="submit" className="btn primary">Save note</button>
+      </span>
+    </form>
+  );
+}
