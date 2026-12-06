@@ -13,7 +13,8 @@
  * Slides are split by a line `---`. In each: an optional style comment, a `###` kicker above the title, the `#` or `##`
  * title, `-` bullets, other lines as text, and after `Notes:` the presenter notes. A picture is a Markdown image
  * `![](Deck files/photo.png)` on its own line; `<!-- skip -->` leaves the slide out of Play, and
- * `<!-- transition: push -->` names how Play moves on from it (Dissolve when there is none).
+ * `<!-- transition: push -->` names how Play moves on from it (Dissolve when there is none), and `<!-- build -->`
+ * brings its bullets in one at a time when played.
  *
  * Free boxes (text boxes and shapes) sit over the layout, one comment line each, in order from back to front:
  *
@@ -80,7 +81,7 @@ export function tableChart(text: string, type: ChartType): ChartData | null {
 }
 /** A free box over the slide's layout: where it is (percent of the slide), what kind, and its words and colours. */
 export interface Box { kind: BoxKind; x: number; y: number; w: number; h: number; text?: string; size?: number; fill?: string; color?: string; flip?: boolean; chart?: ChartData }
-export interface Slide { style: SlideStyle; kicker: string; title: string; bullets: string[]; text: string; notes: string; picture: string; skip: boolean; transition: Transition; boxes: Box[] }
+export interface Slide { style: SlideStyle; kicker: string; title: string; bullets: string[]; text: string; notes: string; picture: string; skip: boolean; transition: Transition; boxes: Box[]; /** Play brings the bullets in one at a time. */ build?: boolean }
 
 export const blankSlide = (): Slide => ({ style: 'light', kicker: '', title: '', bullets: [], text: '', notes: '', picture: '', skip: false, transition: 'dissolve', boxes: [] });
 
@@ -157,6 +158,7 @@ export function parseSlide(chunk: string): Slide {
     const style = /^<!--\s*style:\s*(\w+)\s*-->$/.exec(line.trim());
     if (style) { if ((SLIDE_STYLES as string[]).includes(style[1]!)) slide.style = style[1] as SlideStyle; continue; }
     if (/^<!--\s*skip\s*-->$/.test(line.trim())) { slide.skip = true; continue; }
+    if (/^<!--\s*build\s*-->$/.test(line.trim())) { slide.build = true; continue; }
     const move = /^<!--\s*transition:\s*([\w-]+)\s*-->$/.exec(line.trim());
     if (move) { if ((TRANSITIONS as string[]).includes(move[1]!)) slide.transition = move[1] as Transition; continue; }
     const box = /^<!--\s*box:\s*(\{.*\})\s*-->$/.exec(line.trim());
@@ -192,6 +194,7 @@ export function writeSlide(slide: Slide): string {
   if (slide.style !== 'light') lines.push(`<!-- style: ${slide.style} -->`);
   if (slide.skip) lines.push('<!-- skip -->');
   if (slide.transition !== 'dissolve') lines.push(`<!-- transition: ${slide.transition} -->`);
+  if (slide.build) lines.push('<!-- build -->');
   if (slide.kicker.trim()) lines.push(`### ${slide.kicker.trim()}`);
   if (slide.title.trim()) lines.push(`## ${slide.title.trim()}`);
   for (const b of slide.bullets) if (b.trim()) lines.push(`- ${b.trim()}`);

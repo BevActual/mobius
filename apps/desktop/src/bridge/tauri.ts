@@ -824,6 +824,8 @@ export function createTauriBridge(): MobiusBridge {
       search: (query) => call('slides', 'search', [query], () => []),
       attach: (path, name, base64) => call('slides', 'attach', [path, name, base64], () => ({ ok: false as const, message: 'Slides is not available.' })),
       asset: (path, reference) => call('slides', 'asset', [path, reference], () => ({ ok: false as const, message: 'Slides is not available.' })),
+      exportPptx: (path, deck) => call('slides', 'exportPptx', [path, deck], () => ({ ok: false as const, message: 'Slides is not available.' })),
+      importPptx: (notebook, name, base64) => call('slides', 'importPptx', [notebook, name, base64], () => ({ ok: false as const, message: 'Slides is not available.' })),
       onChanged: (listener) => on<NotesChange>('mobius:slides-changed', listener),
     },
     designs: {
