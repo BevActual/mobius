@@ -65,7 +65,7 @@ export interface MenuContext {
     browser: { back: () => void; forward: () => void; reload: () => void; address: () => void; bookmark: () => void; pin: () => void; reopen: () => void; nextSpace: () => void; previousSpace: () => void; selection: () => void; saveToReader: () => void; print: () => void; savePdf: () => void; capture: () => void };
     notes: { open: () => void; newNotebook: () => void; today: () => void; pin: () => void; duplicate: () => void; changes: () => void; history: () => void; attachments: () => void; lock: () => void; removeLock: () => void; lockNow: () => void; clip: () => void; markdown: () => void; checkedLast: () => void; sortBy: (by: NoteSort) => void; fromTemplate: (name: string) => void; saveAsTemplate: () => void; editTemplates: () => void };
     tasks: { newList: () => void; clearDone: () => void; today: () => void; scheduled: () => void };
-    docs: { newDocument: () => void; newFolder: () => void; fromTemplate: (path: string, title: string) => void; saveAsTemplate: () => void };
+    docs: { newDocument: () => void; newFolder: () => void; fromTemplate: (path: string, title: string) => void; saveAsTemplate: () => void; openWord?: () => void };
     video: { newProject: () => void; showFolder: () => void };
     studio: { newSong: () => void; play: () => void };
     photo: { newAlbum: () => void; export: () => void };
@@ -335,6 +335,7 @@ function appMenu(c: MenuContext): Menu | null {
       return { id: 'app', label: 'Docs', items: [
         item('new-document', 'New document', d.docs.newDocument),
         item('new-folder', 'New folder', d.docs.newFolder),
+        ...(d.docs.openWord ? [item('open-word', 'Open a Word file…', d.docs.openWord)] : []),
         // Apps lead: templates are the documents in the Templates folder.
         ...(s.docs.templates.length ? [separator, ...s.docs.templates.slice(0, 12).map((t) => item(`template-${t.path}`, `New from ${templateName(t.title)}`, () => d.docs.fromTemplate(t.path, t.title)))] : []),
         separator,

@@ -19,6 +19,8 @@ flate2 = "1"
 kamadak-exif = "0.6"
 # Paint keeps pictures as OpenRaster files, which are zips. MIT.
 zip = { version = "2", default-features = false, features = ["deflate"] }
+pulldown-cmark = { version = "0.13", default-features = false }
+quick-xml = "0.38"
 
 # Photo reads raw camera files with Windows' own codecs (WIC) where they are installed. MIT or Apache-2.0.
 [target.'cfg(windows)'.dependencies]

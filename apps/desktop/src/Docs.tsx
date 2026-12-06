@@ -35,7 +35,7 @@ import { copyFormatted, copyText, pageAsHtml } from './note-share';
 import { FindMarks } from './doc-find';
 import { DocFind, findKeyOf } from './DocFind';
 import { linkTo, pageOfLink, pagesMatching } from './note-links';
-import { acceptGroup, placeChanges, COUNT_ORDER, countLabel, docStats, headingInView, type CountShown } from './docs-view';
+import { acceptGroup, placeChanges, COUNT_ORDER, countLabel, docStats, headingInView, headingSlug, tocMarkdown, type CountShown } from './docs-view';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
 import { AppMenu, Button, Dialog, ListenButton, Menu, PanelTab, Segmented, ToolbarControls, ToolbarItem, ToolbarMode, ToolbarUndoFrom, UndoToast, useContextualTab, useInspector, useToolbarTabs, type MenuEntry } from './ui';
 import { APP_ICONS } from './Rail';
@@ -286,6 +286,12 @@ function Toolbar({ editor, onTool, busy, extras, trailing, inFrame, flush = fals
       return extra.gives ? <ToolbarItem priority="low">{b}</ToolbarItem> : b;
     };
     const viewing = extras.mode === 'viewing';
+    // A table of contents at the caret, made from the headings now; inserted again, it is up to date.
+    const insertToc = () => {
+      const toc = tocMarkdown(headingsOf(editor));
+      if (!toc) { editor.commands.focus(); return; }
+      editor.chain().focus().insertContent(toc, { contentType: 'markdown' }).run();
+    };
     const formats: MenuEntry[] = viewing ? [] : [
       { label: 'Numbered list', checked: state.ordered, keys: `${mod}Shift+7`, run: run((c) => c.toggleOrderedList()) },
       { label: 'Checklist', checked: state.task, keys: `${mod}Shift+9`, run: run((c) => c.toggleTaskList()) },
@@ -299,6 +305,7 @@ function Toolbar({ editor, onTool, busy, extras, trailing, inFrame, flush = fals
       ...(extras.onFile ? [{ label: 'Insert a picture or file…', run: extras.onFile }] : []),
       { label: 'Insert a divider', run: run((c) => c.setHorizontalRule()) },
       { label: 'Insert a code block', keys: `${mod}Alt+C`, run: run((c) => c.toggleCodeBlock()) },
+      { label: 'Insert a table of contents', run: insertToc, disabled: headingsOf(editor).length < 2 },
     ];
     const more: MenuEntry[] = [
       ...formats,
@@ -329,6 +336,7 @@ function Toolbar({ editor, onTool, busy, extras, trailing, inFrame, flush = fals
           { label: 'Copy as Markdown', run: () => onShare('markdown') },
           { label: 'Export as web page', run: () => onShare('html'), separated: true },
           { label: 'Export as Markdown', run: () => onShare('md') },
+          { label: 'Export as Word (.docx)', run: () => onShare('docx') },
           { label: 'Print or save as PDF…', run: () => onShare('print'), separated: true },
         ]} trigger={<button type="button" className="strip-btn doc-bar-btn" aria-label="Share" title="Copy, export or print this document"><Icon d="M10 3.5v9M6.5 7 10 3.5 13.5 7M5.5 10.5v5h9v-5" /></button>} />
       );
@@ -386,6 +394,7 @@ function Toolbar({ editor, onTool, busy, extras, trailing, inFrame, flush = fals
           {text('Code block', `A block of code (${mod}Alt+C)`, run((c) => c.toggleCodeBlock()), { pressed: state.style === 'code' })}
           {text('Quote', 'A quoted passage', run((c) => c.toggleBlockquote()), { pressed: state.quote })}
           {text('Checklist', 'A list to tick off', run((c) => c.toggleTaskList()), { pressed: state.task })}
+          {text('Table of contents', 'A list of the headings, each a link to its place', insertToc)}
         </ToolbarControls>
       </>}
       <ToolbarControls label="Page" tab="layout">
@@ -540,6 +549,7 @@ function Toolbar({ editor, onTool, busy, extras, trailing, inFrame, flush = fals
             { label: 'Copy as Markdown', run: () => share('markdown') },
             { label: 'Export as web page', run: () => share('html'), separated: true },
             { label: 'Export as Markdown', run: () => share('md') },
+            { label: 'Export as Word (.docx)', run: () => share('docx') },
             { label: 'Print or save as PDF…', run: () => share('print'), separated: true },
           ]} trigger={<button type="button" className="doc-tool" aria-label="Share" title="Copy, export or print this document"><Icon d="M10 3.5v9M6.5 7 10 3.5 13.5 7M5.5 10.5v5h9v-5" /></button>} />
         );
@@ -566,7 +576,7 @@ function Toolbar({ editor, onTool, busy, extras, trailing, inFrame, flush = fals
   return bar;
 }
 
-type ShareHow = 'markdown' | 'formatted' | 'html' | 'md' | 'print';
+type ShareHow = 'markdown' | 'formatted' | 'html' | 'md' | 'docx' | 'print';
 
 /**
  * The open document: a page you write on (headings, lists, checklists, tables, pictures, links to other documents),
@@ -690,6 +700,27 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
           event.preventDefault();
           // In its open tab or a new one (never twice), without leaving the document.
           openWebLink(href, true);
+          return true;
+        }
+        // A link to a heading of this document (a table of contents' entry) goes there.
+        if (href.startsWith('#') && href.length > 1) {
+          const wanted = decodeURIComponent(href.slice(1));
+          const seen = new Map<string, number>();
+          let at: number | null = null;
+          _view.state.doc.descendants((node, pos) => {
+            if (at !== null) return false;
+            if (node.type.name !== 'heading') return true;
+            const base = headingSlug(node.textContent);
+            const n = seen.get(base) ?? 0;
+            seen.set(base, n + 1);
+            if ((n ? `${base}-${n}` : base) === wanted) at = pos;
+            return false;
+          });
+          if (at === null) return false;
+          event.preventDefault();
+          const to = at as number;
+          _view.dispatch(_view.state.tr.setSelection(TextSelection.near(_view.state.doc.resolve(to + 1))).scrollIntoView());
+          (_view.domAtPos(to + 1).node as HTMLElement | null)?.parentElement?.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
           return true;
         }
         const page = a && pathNow.current ? pageOfLink(href, pathNow.current) : null;

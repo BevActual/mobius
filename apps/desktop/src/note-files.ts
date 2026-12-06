@@ -87,3 +87,15 @@ export function noteImage(page: () => string | undefined, kind: 'notes' | 'docs'
     },
   }).configure({ inline: false, allowBase64: false });
 }
+
+/** Ask for one file from the computer (the system's own picker), then hand it on. Nothing happens if none is chosen. */
+export function pickFile(accept: string, then: (file: File) => void): void {
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.accept = accept;
+  input.hidden = true;
+  input.setAttribute('aria-label', 'File to open');
+  input.addEventListener('change', () => { const file = input.files?.[0]; input.remove(); if (file) then(file); }, { once: true });
+  document.body.append(input);
+  input.click();
+}

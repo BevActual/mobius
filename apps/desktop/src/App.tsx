@@ -69,6 +69,7 @@ import { TerminalPage, TerminalPanel, TerminalSidebar } from './Terminal';
 import { useTerminal } from './useTerminal';
 import { ReviewPage, ReviewSidebar, useReview } from './Review';
 import { BrowserChrome, BrowserPage, BrowserSidebar, ownTab, pageOutput, stepSpace } from './Browser';
+import { pickFile, readFile } from './note-files';
 import { hostOf } from './browser-view';
 import { PhotoEditor, PhotoSidebar } from './Photo';
 import { StudioEditor, StudioSidebar, StudioSub } from './Studio';
@@ -2004,6 +2005,18 @@ export function App() {
       docs: {
         newDocument: () => createActions.find((a) => a.id === 'doc')!.run(),
         newFolder: () => sendCommand('new-folder'),
+        // Apps lead: a Word file opens as a new document, in the folder open now, its pictures kept with it.
+        ...(window.mobius.docs?.importDocx ? { openWord: () => pickFile('.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document', (file) => { closeSettings(); openApp('docs'); void (async () => {
+          const importDocx = window.mobius.docs?.importDocx;
+          if (!importDocx) return;
+          const here = docs.page && !isTemplate(docs.page.path) ? docs.page.path.split('/')[0] : undefined;
+          const folder = here ?? docs.notebooks.find((n) => !isTemplate(`${n.name}/`))?.name ?? DEFAULT_FOLDER;
+          const data = (await readFile(file).catch(() => '')).replace(/^data:[^,]*,/, '');
+          const made = data ? await importDocx(folder, file.name, data).catch(() => null) : null;
+          if (!made || 'ok' in made) { setToast(made && 'message' in made ? `${file.name} could not be opened: ${made.message}.` : `${file.name} could not be opened.`); return; }
+          await docs.open(made.path, made.title);
+          setToast(`Opened ${file.name} as a document.`);
+        })(); }) } : {}),
         // Apps lead: a new document starts as a copy of the template, in the folder open now (never Templates itself).
         fromTemplate: (path, title) => { closeSettings(); openApp('docs'); void (async () => {
           const read = await window.mobius.docs?.read(path).catch(() => null);

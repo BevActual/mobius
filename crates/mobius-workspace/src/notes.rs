@@ -906,6 +906,13 @@ impl Notes {
         let title = file_name_for(&title_of(&content, &stem));
         let folder = self.workspace.join(EXPORTS);
         fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+        if kind == "docx" {
+            // A Word copy holds its pictures inside, read from the page's own files folder.
+            let picture = |link: &str| self.asset_bytes(path, link);
+            let bytes = crate::docx::markdown_to_docx(&content, &title_of(&content, &stem), &picture)?;
+            let name = write_fresh(&folder, &title, "docx", &bytes)?;
+            return Ok(json!({ "path": path, "saved": format!("{EXPORTS}/{name}"), "name": name }));
+        }
         let (body, ext) = match kind {
             "html" => (html.filter(|h| h.len() <= MAX_PAGE * 30).ok_or("there is nothing to export")?.to_owned(), "html"),
             "md" => (content, "md"),
@@ -939,6 +946,60 @@ impl Notes {
             }
         }
         Ok(json!({ "path": path, "saved": format!("{EXPORTS}/{name}"), "name": name }))
+    }
+
+    /// The bytes of one of a page's own files, by the link written in the page; none for anything outside its folder.
+    fn asset_bytes(&self, path: &str, reference: &str) -> Option<Vec<u8>> {
+        let folder = self.files_folder(path)?;
+        let dir = folder.file_name().and_then(|f| f.to_str())?.to_owned();
+        let decoded = unescape(reference)?;
+        let leaf = decoded.strip_prefix(&format!("{dir}/"))?;
+        if leaf.is_empty() || leaf.starts_with('.') || leaf.contains(['/', '\\', ':']) || leaf.contains("..") {
+            return None;
+        }
+        let file = folder.join(leaf);
+        (fs::metadata(&file).ok()?.len() <= MAX_ATTACHMENT as u64).then(|| fs::read(file).ok()).flatten()
+    }
+
+    /// A Word file (base64) made into a new page of `notebook`, named after the file, its pictures put in the page's
+    /// files folder. The page is new; nothing is replaced.
+    pub fn import_docx(&self, notebook: &str, name: &str, base64: &str) -> Res<Value> {
+        if base64.len() > crate::docx::MAX_DOCX / 3 * 4 + 4 {
+            return Err("that Word file is too big (50 MB at most)".into());
+        }
+        let bytes = from_base64(base64).ok_or("that file could not be read")?;
+        let leaf = name.rsplit(['/', '\\']).next().unwrap_or("");
+        let stem = leaf.strip_suffix(".docx").or_else(|| leaf.strip_suffix(".DOCX")).unwrap_or(leaf);
+        let title = if stem.trim().is_empty() { "Untitled".to_owned() } else { stem.trim().to_owned() };
+        if !notebook_ok(notebook) {
+            return Err("that notebook is not there".into());
+        }
+        self.ensure()?;
+        if !self.root.join(notebook).is_dir() {
+            fs::create_dir_all(self.root.join(notebook)).map_err(|e| e.to_string())?;
+        }
+        let made = self.create_page(notebook, &title)?;
+        let path = made["path"].as_str().ok_or("the page could not be made")?.to_owned();
+        let folder = self.files_folder(&path).ok_or("that is not a page")?;
+        let dir = folder.file_name().and_then(|f| f.to_str()).unwrap_or_default().to_owned();
+        let read = match crate::docx::docx_to_markdown(&bytes, &dir) {
+            Ok(read) => read,
+            Err(e) => {
+                let _ = fs::remove_file(self.root.join(&path));
+                return Err(e);
+            }
+        };
+        if !read.pictures.is_empty() {
+            fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+            for (picture, data) in &read.pictures {
+                fs::write(folder.join(picture), data).map_err(|e| e.to_string())?;
+            }
+        }
+        // The page's title is its first heading: a Word file that starts with none gets its file name.
+        let starts_titled = read.markdown.lines().find(|l| !l.trim().is_empty()).is_some_and(|l| l.starts_with("# "));
+        let content = if starts_titled { read.markdown } else { format!("# {title}\n\n{}", read.markdown) };
+        fs::write(self.root.join(&path), &content).map_err(|e| e.to_string())?;
+        Ok(json!({ "path": path, "title": title_of(&content, &title) }))
     }
 
     /// The workspace's `Exports` folder, made if needed (refused if it is a link).
@@ -1652,6 +1713,29 @@ mod tests {
         assert_eq!(fs::read(out.join("Battery pack 2 files/cell.png")).unwrap(), b"mine");
         assert!(notes.export(&path, "exe", None).is_err());
         assert!(notes.export(&path, "html", None).is_err());
+    }
+
+    #[test]
+    fn a_page_goes_out_as_a_word_file_with_its_picture_and_a_word_file_comes_in_as_a_new_page() {
+        let (dir, notes) = setup();
+        notes.create_notebook("Work").unwrap();
+        let path = notes.create_page("Work", "Battery").unwrap()["path"].as_str().unwrap().to_owned();
+        let png: Vec<u8> = [&b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR"[..], &[0, 0, 0, 4, 0, 0, 0, 2, 8, 6, 0, 0, 0]].concat();
+        let pic = notes.attach(&path, "cell.png", &to_base64(&png)).unwrap()["ref"].as_str().unwrap().to_owned();
+        notes.save(&path, &format!("# Battery pack\n\nThe **cells**:\n\n![cell]({pic})\n\n![away](../../secret.png)\n"), None).unwrap();
+        let made = notes.export(&path, "docx", None).unwrap();
+        assert_eq!(made["saved"], "Exports/Battery pack.docx");
+        let bytes = fs::read(dir.path().join("work/Exports/Battery pack.docx")).unwrap();
+
+        let back = notes.import_docx("Imported", "C:\\Users\\me\\Pack notes.docx", &to_base64(&bytes)).unwrap();
+        assert_eq!((back["path"].as_str().unwrap(), back["title"].as_str().unwrap()), ("Imported/Pack notes.md", "Battery pack"));
+        let page = fs::read_to_string(dir.path().join("work/notes/Imported/Pack notes.md")).unwrap();
+        assert_eq!(page, "# Battery pack\n\nThe **cells**:\n\n![](Pack%20notes%20files/picture-1.png)\n\n\\[away\\]\n");
+        assert_eq!(fs::read(dir.path().join("work/notes/Imported/Pack notes files/picture-1.png")).unwrap(), png);
+        // Again: a new page beside it. Not a Word file: refused, and no page is left behind.
+        assert_eq!(notes.import_docx("Imported", "Pack notes.docx", &to_base64(&bytes)).unwrap()["path"], "Imported/Pack notes 2.md");
+        assert!(notes.import_docx("Imported", "junk.docx", &to_base64(b"junk")).is_err());
+        assert!(!dir.path().join("work/notes/Imported/junk.md").exists());
     }
 
 }
