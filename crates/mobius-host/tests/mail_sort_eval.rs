@@ -158,6 +158,7 @@ fn message(k: usize, (from, subject, text, list, _, _): &Sample) -> store::Messa
         references: Vec::new(),
         list: *list,
         archived: false,
+        trashed: false,
         later_ms: None,
         needs_reply: false,
         server_box: None,
