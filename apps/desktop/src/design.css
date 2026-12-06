@@ -167,6 +167,25 @@
 .design-history-hint { max-width: 36ch; font-size: var(--fs-sm); }
 @media (prefers-reduced-motion: reduce) { .design-history { animation: none; } }
 
+/* Comments: pins over the canvas that keep their size at any zoom, a card for each, and the inspector's list. */
+.design-comments { position: absolute; inset: 0; z-index: 2; pointer-events: none; overflow: hidden; }
+.design-comment { position: absolute; pointer-events: auto; }
+.design-view .design-comment .design-comment-pin { position: absolute; left: 0; bottom: 0; min-width: var(--control-h); height: var(--control-h); display: grid; place-items: center; padding: 0 var(--sp-1); border: 0; border-radius: var(--radius-panel) var(--radius-panel) var(--radius-panel) 0; background: var(--accent); color: var(--paper, var(--bg)); font: inherit; font-size: var(--fs-sm); font-weight: var(--fw-semibold); box-shadow: var(--shadow-2); cursor: pointer; }
+.design-view .design-comment[data-mobius] .design-comment-pin { background: var(--paper, var(--bg)); color: var(--ink); outline: var(--hairline-w) dashed var(--mobius); }
+.design-view .design-comment[data-done] .design-comment-pin { background: var(--soft); color: var(--muted); }
+.design-comment-card { position: absolute; left: calc(var(--control-h) + var(--sp-2)); bottom: 0; width: calc(var(--sp-6) * 10); display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-2); border-radius: var(--radius-panel); background: var(--paper, var(--bg)); box-shadow: var(--shadow-2), 0 0 0 var(--hairline-w) var(--line); font-size: var(--fs-sm); }
+.design-comment-card textarea { padding: var(--sp-1) var(--sp-2); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-control); background: var(--field); color: var(--ink); font: inherit; resize: vertical; }
+.design-comment-by { color: var(--muted); font-size: var(--fs-xs); }
+.design-comment-actions { display: flex; justify-content: flex-end; gap: var(--sp-2); }
+.design-comments-panel { display: flex; flex-direction: column; gap: var(--sp-2); }
+.design-comment-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-1); }
+.design-comment-list button { width: 100%; display: flex; align-items: flex-start; gap: var(--sp-2); padding: var(--sp-1) var(--sp-2); border: 0; border-radius: var(--radius-control); background: none; color: var(--ink); font: inherit; font-size: var(--fs-sm); text-align: left; cursor: pointer; }
+.design-comment-list button:hover { background: var(--soft); }
+.design-comment-list button[data-done] { color: var(--muted); }
+.design-comment-num { flex-shrink: 0; min-width: var(--sp-4); height: var(--sp-4); display: grid; place-items: center; border-radius: 50%; background: var(--accent); color: var(--paper, var(--bg)); font-size: var(--fs-xs); }
+.design-comment-num[data-mobius] { background: none; color: var(--ink); outline: var(--hairline-w) dashed var(--mobius); }
+.design-comment-text { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+
 /* Canvas: the person's design, its handles and guides. Its sizes follow the zoom, so they are its own. Selection is
    an ink line with a paper edge each side, so it reads on light and dark frames in every theme. */
 .design-view { position: relative; overflow: hidden; cursor: default; touch-action: none; outline: none; background-color: var(--paper, var(--bg)); background-image: radial-gradient(var(--line) 1px, transparent 1px); background-size: 20px 20px; }
@@ -311,3 +330,9 @@
 .design-ruler span { position: absolute; }
 .design-ruler[data-axis="x"] span { top: 2px; padding-left: 3px; border-left: 1px solid currentColor; height: 16px; margin-left: -20px; }
 .design-ruler[data-axis="y"] span { left: 2px; padding-top: 3px; border-top: 1px solid currentColor; width: 16px; margin-top: -20px; writing-mode: vertical-rl; transform: rotate(180deg); }
+/* A rectangle's corners: the "Each corner" switch, then a radius per corner. */
+.design-corners { display: flex; flex-direction: column; gap: var(--sp-2); }
+.design-corners-toggle { align-self: flex-start; display: inline-flex; align-items: center; gap: var(--sp-1); height: var(--control-h); padding: 0 var(--sp-2); border: 0; border-radius: var(--radius-control); background: none; color: var(--muted); font: inherit; font-size: var(--fs-sm); }
+.design-corners-toggle:hover { color: var(--ink); background: var(--soft); }
+.design-corners-toggle[aria-pressed='true'] { color: var(--ink); background: var(--field); }
+.design-corners-toggle svg { width: var(--sp-4); height: var(--sp-4); fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
