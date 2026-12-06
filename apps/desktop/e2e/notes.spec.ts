@@ -798,3 +798,29 @@ test('asked to, Mobius shows a page of notes beside the work, and it stays as th
   await expect(shell().getByRole('log', { name: 'Conversation' }).locator('.msg.assistant')).toHaveText('Groceries is beside you now.', { timeout: 15_000 });
   await expect(piece).not.toHaveAttribute('data-mobius', /.*/);
 });
+
+test('the top bar’s tabs: Home formats, Insert adds a checklist and a table', async () => {
+  await start();
+  await newNotebook('Work');
+  await expect(text()).toBeFocused();
+  await shell().keyboard.press('End');
+  await shell().keyboard.press('Enter');
+  const tabs = shell().getByRole('tablist', { name: 'Toolbar' });
+  await expect(tabs.locator('.bar-tab-label')).toHaveText(['Home', 'Insert', 'View']);
+  const bar = shell().locator('.context-strip');
+  await tabs.getByRole('tab', { name: 'Insert', exact: true }).click();
+  await expect(format()).toBeHidden();
+  await bar.getByRole('group', { name: 'Add' }).getByRole('button', { name: 'Checklist' }).click();
+  await shell().keyboard.type('Book the room');
+  await expect.poll(() => onDisk('Work', 'Untitled.md')).toContain('- [ ] Book the room');
+  if (process.env.MOBIUS_SCREENS) {
+    await shell().waitForTimeout(400);
+    await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'notes-insert.png') });
+  }
+  await shell().keyboard.press('Enter');
+  await shell().keyboard.press('Enter');
+  await bar.getByRole('group', { name: 'Add' }).getByRole('button', { name: 'Table' }).click();
+  await expect(text().locator('table')).toBeVisible();
+  await tabs.getByRole('tab', { name: 'Home', exact: true }).click();
+  await expect(format().getByRole('button', { name: 'Bold' })).toBeVisible();
+});

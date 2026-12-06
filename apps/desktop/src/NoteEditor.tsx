@@ -5,7 +5,7 @@ import { KEPT_EVENT, keepTurn, keptTurns, turnId } from './ReviewStrip';
 import { readBefore } from './readBefore';
 import { useContext, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { ListenButton, Menu, PanelTab, ToolbarControls, ToolbarUndoFrom, UndoToast, useInspector } from './ui';
+import { ListenButton, Menu, PanelTab, ToolbarControls, ToolbarUndoFrom, UndoToast, useInspector, useToolbarTabs } from './ui';
 import { publishOutline, toHeading } from './docs-outline';
 import { DocOutlinePanel } from './DocOutlinePanel';
 import { settleGone, settleIn, settleKept } from './settle';
@@ -224,6 +224,15 @@ const ATTACH_ICON = <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m15.5 9
 const MOD = () => (window.mobius.platform === 'darwin' ? 'Cmd' : 'Ctrl');
 /** What the style menu's button says: the style the cursor is in. */
 const STYLE_NAMES: Record<string, string> = { h1: 'Title', h2: 'Heading', h3: 'Subheading', p: 'Body', mono: 'Mono' };
+
+const NOTE_TABS = [{ id: 'home', label: 'Home', key: 'H' }, { id: 'insert', label: 'Insert', key: 'N' }] as const;
+function NoteTabs() {
+  useToolbarTabs(NOTE_TABS);
+  return null;
+}
+const barText = (label: string, title: string, onClick: () => void, disabled = false) => (
+  <button type="button" className="strip-btn bar-text-btn" title={title} disabled={disabled} onMouseDown={(e) => e.preventDefault()} onClick={onClick}>{label}</button>
+);
 
 function FormatButtons({ editor, onLink, onAttach, table }: { editor: Editor; onLink: () => void; onAttach: (() => void) | null; table: () => void }) {
   const state = useEditorState({
@@ -915,6 +924,22 @@ export function NoteEditor({ notes, autoFocus = true, onSelection, onAsk, record
       { label: 'Clip a web page…', run: () => setClipping(''), separated: true },
     ]} trigger={<button type="button" className="doc-tool" aria-label="Insert" title="Dictate, record a meeting or clip a page"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12" /></svg></button>} />
   );
+  // While Mobius listens, the way to stop it stays in sight, on Home and Insert alike.
+  const stops = (
+    <>
+      {/* While Mobius listens, the way to stop it stays in sight. */}
+      {recording.state !== 'idle' && (
+        <button type="button" className="note-insert-btn" data-recording={recording.state === 'recording' || undefined} disabled={recording.state === 'transcribing'} title="Stop and keep the words in this page" onPointerDown={keep} onClick={dictate}>
+          {recording.state === 'recording' ? `Stop · ${Math.floor(recording.seconds / 60)}:${String(recording.seconds % 60).padStart(2, '0')}` : 'Writing it down…'}
+        </button>
+      )}
+      {meeting.state !== 'idle' && (
+        <button type="button" className="note-insert-btn" data-recording={meeting.state === 'recording' || undefined} disabled={meeting.state === 'finishing'} title="End the meeting and put what was said in this page" onPointerDown={keep} onClick={meeting.stop}>
+          {meeting.state === 'recording' ? `End meeting · ${Math.floor(meeting.seconds / 60)}:${String(meeting.seconds % 60).padStart(2, '0')}` : 'Writing it down…'}
+        </button>
+      )}
+    </>
+  );
   // Editing the Markdown itself, the same line sits over the text.
   const metaLine = (
     <p className="note-meta">
@@ -955,17 +980,7 @@ export function NoteEditor({ notes, autoFocus = true, onSelection, onAsk, record
           {editor && !source && <FormatButtons editor={editor} onLink={() => setLinking('')} onAttach={attach} table={insertTable} />}
           {source && <button type="button" className="doc-tool text" onPointerDown={keep} onClick={() => put(CHECKLIST)}>Checklist</button>}
           {insertMenu}
-          {/* While Mobius listens, the way to stop it stays in sight. */}
-          {recording.state !== 'idle' && (
-            <button type="button" className="note-insert-btn" data-recording={recording.state === 'recording' || undefined} disabled={recording.state === 'transcribing'} title="Stop and keep the words in this page" onPointerDown={keep} onClick={dictate}>
-              {recording.state === 'recording' ? `Stop · ${Math.floor(recording.seconds / 60)}:${String(recording.seconds % 60).padStart(2, '0')}` : 'Writing it down…'}
-            </button>
-          )}
-          {meeting.state !== 'idle' && (
-            <button type="button" className="note-insert-btn" data-recording={meeting.state === 'recording' || undefined} disabled={meeting.state === 'finishing'} title="End the meeting and put what was said in this page" onPointerDown={keep} onClick={meeting.stop}>
-              {meeting.state === 'recording' ? `End meeting · ${Math.floor(meeting.seconds / 60)}:${String(meeting.seconds % 60).padStart(2, '0')}` : 'Writing it down…'}
-            </button>
-          )}
+          {stops}
           {window.mobius.notes?.attach && <input ref={picker} type="file" multiple hidden aria-label="Choose files to add" onChange={(e) => { const files = [...(e.target.files ?? [])]; e.target.value = ''; void addFiles(files); }} />}
           <ListenButton id={`note:${path ?? ''}`} text={() => notes.text} />
           <Menu label="Share" align="end" entries={[
@@ -984,6 +999,23 @@ export function NoteEditor({ notes, autoFocus = true, onSelection, onAsk, record
           {source && <button type="button" className="doc-tool text note-source" aria-pressed title="Show formatted" onClick={toggleSource}>Markdown</button>}
         </div>
         </ToolbarControls>
+      )}
+      {diff === null && !history && (
+        <>
+        <NoteTabs />
+        <ToolbarControls label="Add" tab="insert">
+          {barText('Table', 'A table', insertTable)}
+          {!source && editor && barText('Link', `Link (${MOD()}+K)`, () => setLinking(''))}
+          {barText('Checklist', 'A checklist', () => { if (source || !editor) put(CHECKLIST); else editor.chain().focus().toggleTaskList().run(); })}
+          {window.mobius.notes?.attach && barText(adding > 0 ? 'Adding…' : 'Picture or file…', 'Attach a picture or file', () => picker.current?.click(), adding > 0)}
+          {barText('Clip a web page…', 'The words of a web page, kept in this note', () => setClipping(''))}
+        </ToolbarControls>
+        <ToolbarControls label="Listen" tab="insert">
+          {barText('Dictate', 'Say it; Mobius writes it down here', dictate, recording.state !== 'idle' || meeting.state !== 'idle')}
+          {barText('Record a meeting', 'Mobius listens and writes up the meeting in this note', startMeeting, recording.state !== 'idle' || meeting.state !== 'idle')}
+          {stops}
+        </ToolbarControls>
+        </>
       )}
       {diff === null && !history && (clipping !== null || (linking !== null && !linkAt) || meetingDone || (insertProblem ?? recording.problem ?? meeting.problem)) && (
         <div className="note-forms">
