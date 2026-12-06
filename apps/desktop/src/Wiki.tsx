@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { MemoryCategory, MemoryItem, WikiChange, WikiVersion } from '@mobius/shared';
+import { isNotesFailure, type MemoryCategory, type MemoryItem, type NoteHit, type WikiChange, type WikiVersion } from '@mobius/shared';
 import type { NotesState } from './useNotes';
 import type { Item } from './conversation';
 import { createPortal } from 'react-dom';
@@ -14,6 +14,7 @@ import { DocEditor } from './Docs';
 import { dayLabel, nearDayLabel, timeLabel } from './dates';
 import { diffCounts, diffLines } from './line-diff';
 import { readable } from './knowledge-lines';
+import { PAGE_TEMPLATES, firstMention, linkMention, pageGraph, recentChanges, templateText } from './knowledge-view';
 import './knowledge.css';
 
 /** The kinds of things Mobius remembers. */
@@ -29,7 +30,7 @@ export const MEMORY_KINDS: { id: MemoryCategory; name: string }[] = [
 const kindOf = (m: MemoryItem): MemoryCategory => (MEMORY_KINDS.some((k) => k.id === m.category) ? m.category : 'you');
 
 /** Where the Wiki is: your own How I work page, the changes waiting for this wiki, or one of its pages. */
-export type WikiPlace = { kind: 'mine' } | { kind: 'shared' } | { kind: 'page' };
+export type WikiPlace = { kind: 'mine' } | { kind: 'shared' } | { kind: 'page' } | { kind: 'recent' } | { kind: 'graph' };
 
 /** The changes offered to the wiki, kept here so the sidebar can count them and the page can act on them. */
 export function useWikiIncoming() {
@@ -64,6 +65,15 @@ export function WikiSidebar({ wiki, place, onPlace, incoming, pin }: { wiki: Not
   const [naming, setNaming] = useState(false);
   const [title, setTitle] = useState('');
   const [query, setQuery] = useState('');
+  const [template, setTemplate] = useState('blank');
+  // Search reads inside the pages too (as Obsidian and Notion do): what the titles don't match, the text may.
+  const [hits, setHits] = useState<NoteHit[] | null>(null);
+  useEffect(() => {
+    if (!query.trim()) { setHits(null); return undefined; }
+    let live = true;
+    const t = window.setTimeout(() => void wiki.search(query).then((h) => { if (live) setHits(h); }), 150);
+    return () => { live = false; window.clearTimeout(t); };
+  }, [query, wiki.search, wiki.notebooks]);
   // A page's menu (right-click, or Shift+F10 on its row): open it, move it to another folder, or move it to the Trash.
   const [menu, setMenu] = useState<{ x: number; y: number; path: string; title: string } | null>(null);
   const [trashMenu, setTrashMenu] = useState<{ x: number; y: number; id: string; title: string } | null>(null);
@@ -82,8 +92,9 @@ export function WikiSidebar({ wiki, place, onPlace, incoming, pin }: { wiki: Not
   const create = async () => {
     const name = title.trim() || 'New page';
     if (!wiki.notebooks.some((n) => n.name === 'Pages')) await wiki.createNotebook('Pages');
-    await wiki.createPage('Pages', name);
-    setNaming(false); setTitle(''); onPlace({ kind: 'page' });
+    const body = templateText(template, name, new Date());
+    await wiki.createPage('Pages', name, body || undefined);
+    setNaming(false); setTitle(''); setTemplate('blank'); onPlace({ kind: 'page' });
   };
   const row = (label: string, current: boolean, onClick: () => void, count?: number) => (
     <li>
@@ -105,12 +116,20 @@ export function WikiSidebar({ wiki, place, onPlace, incoming, pin }: { wiki: Not
       {naming && (
         <form className="notes-name" onSubmit={(e) => { e.preventDefault(); void create(); }}>
           <input autoFocus aria-label="Page title" placeholder="Page title" value={title} onChange={(e) => setTitle(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') setNaming(false); }} />
+          {/* What the page starts with, as Notion's templates: Blank, or a page already laid out for a person, a meeting, a how-to or a decision. */}
+          <div className="kn-templates" role="radiogroup" aria-label="Start from">
+            {PAGE_TEMPLATES.map((t) => (
+              <button key={t.id} type="button" role="radio" aria-checked={template === t.id} className="kn-template" onClick={() => setTemplate(t.id)}>{t.name}</button>
+            ))}
+          </div>
         </form>
       )}
       <nav className="task-lists" aria-label="Knowledge">
         <ul role="list">
           {row('How I work', place.kind === 'mine', () => onPlace({ kind: 'mine' }))}
           {row('Suggested changes', place.kind === 'shared', () => onPlace({ kind: 'shared' }), incoming.waiting.length)}
+          {row('Recent changes', place.kind === 'recent', () => onPlace({ kind: 'recent' }))}
+          {row('Graph', place.kind === 'graph', () => onPlace({ kind: 'graph' }))}
         </ul>
       </nav>
       <nav className="task-lists wiki-pages" aria-label="Pages" ref={nav}>
@@ -133,6 +152,29 @@ export function WikiSidebar({ wiki, place, onPlace, incoming, pin }: { wiki: Not
             </ul>
           </section>
         ))}
+        {hits !== null && (() => {
+          // Pages whose title already matched are listed above; here is only where the words are in the text.
+          const titled = new Set(sections(wiki.notebooks, query).flatMap((nb) => nb.pages.map((pg) => pg.path)));
+          const inText = hits.filter((h) => !titled.has(h.path));
+          const none = titled.size === 0 && inText.length === 0;
+          if (inText.length === 0 && !none) return null;
+          return (
+            <section className="kn-side-section" aria-label="In the text">
+              <h2 className="kn-side-heading">In the text</h2>
+              <ul role="list">
+                {none && <li className="side-empty">No page mentions “{query.trim()}”.</li>}
+                {inText.map((h) => (
+                  <li key={h.path}>
+                    <button type="button" className="list-row kn-hit" data-path={h.path} aria-current={place.kind === 'page' && wiki.page?.path === h.path ? 'page' : undefined} onClick={() => { void wiki.open(h.path, h.title); onPlace({ kind: 'page' }); }}>
+                      <span className="list-name">{h.title}</span>
+                      {h.line && <span className="kn-hit-line">{marked(h.line, query)}</span>}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          );
+        })()}
         {/* The Trash, as in Notes: pages deleted here wait 30 days, to put back or delete for good. */}
         {wiki.trashed.length > 0 && (
           <section className="kn-side-section" aria-label="Trash">
@@ -454,6 +496,19 @@ function sections(notebooks: NotesState['notebooks'], query = ''): NotesState['n
     .sort((a, b) => rank(a.name) - rank(b.name) || a.name.localeCompare(b.name));
 }
 
+/** A Markdown line as it reads: links as their words, no list marks, emphasis or code ticks. */
+const plainLine = (line: string) => line.replace(/^[#>\-*+\s]+/, '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*_`]/g, '');
+
+/** A found line with the words searched for marked, as search results everywhere show them. */
+function marked(line: string, query: string): ReactNode {
+  const q = query.trim().toLowerCase();
+  const at = q ? line.toLowerCase().indexOf(q) : -1;
+  if (at < 0) return line;
+  // A long line is cut to show the match, not its start.
+  const from = Math.max(0, at - 24);
+  return <>{from > 0 ? '…' : ''}{line.slice(from, at)}<mark>{line.slice(at, at + q.length)}</mark>{line.slice(at + q.length)}</>;
+}
+
 const pageName = (path: string) => path.split('/').pop()?.replace(/\.md$/, '') ?? path;
 
 /**
@@ -474,7 +529,7 @@ export function WikiPage({ wiki, autoFocus, busy }: { wiki: NotesState; autoFocu
   ) : null;
   return (
     <div className="wiki-doc">
-      <DocEditor docs={wiki} autoFocus={autoFocus} busy={busy} toolbarEnd={button} inFrame flush afterPage={<LinkedFrom wiki={wiki} path={path} />} />
+      <DocEditor docs={wiki} autoFocus={autoFocus} busy={busy} toolbarEnd={button} inFrame flush afterPage={<><LinkedFrom wiki={wiki} path={path} /><UnlinkedMentions wiki={wiki} path={path} /></>} />
       {putBack && !open && (
         <UndoToast text={`Put back the version from ${putBack.label}.`} onUndo={() => { wiki.edit(putBack.was); setPutBack(null); }} onDismiss={() => setPutBack(null)} />
       )}
@@ -498,6 +553,73 @@ function LinkedFrom({ wiki, path }: { wiki: NotesState; path: string | null }) {
               <span className="note-link-title">{pg.title}</span>
               <span className="note-link-book">{pg.notebook}{pg.preview ? ` · ${pg.preview}` : ''}</span>
             </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/**
+ * Unlinked mentions, under Linked from as in Obsidian: other pages that name this page without linking to it. Link makes
+ * the first mention on that page a link here, kept as it was written; Undo puts that page back.
+ */
+function UnlinkedMentions({ wiki, path }: { wiki: NotesState; path: string | null }) {
+  const api = window.mobius.wiki;
+  const title = wiki.page?.title ?? '';
+  const [found, setFound] = useState<{ path: string; title: string; notebook: string; line: string }[]>([]);
+  const [undo, setUndo] = useState<{ path: string; was: string; title: string } | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const look = useCallback(async () => {
+    if (!api || !path || title.trim().length < 3) { setFound([]); return; }
+    const hits = (await wiki.search(title)).filter((h) => h.path !== path).slice(0, 20);
+    const linked = new Set(linkedFrom(wiki.notebooks, path).map((pg) => pg.path));
+    const out: typeof found = [];
+    for (const h of hits) {
+      if (linked.has(h.path)) continue;
+      const got = await api.read(h.path).catch(() => null);
+      if (!got || isNotesFailure(got)) continue;
+      const at = firstMention(got.content, title);
+      if (at < 0) continue;
+      const start = got.content.lastIndexOf('\n', at) + 1;
+      const end = got.content.indexOf('\n', at);
+      out.push({ path: h.path, title: h.title, notebook: h.notebook, line: plainLine(got.content.slice(start, end < 0 ? undefined : end)) });
+    }
+    setFound(out);
+  }, [api, path, title, wiki.search, wiki.notebooks]);
+  useEffect(() => { setUndo(null); setProblem(null); }, [path]);
+  useEffect(() => { const t = window.setTimeout(() => void look(), 300); return () => window.clearTimeout(t); }, [look]);
+  if (!api || !path) return null;
+  const link = async (from: string, name: string) => {
+    const got = await api.read(from).catch(() => null);
+    if (!got || isNotesFailure(got)) { setProblem(`${name} could not be read.`); return; }
+    const next = linkMention(got.content, title, from, path);
+    if (next === null) { await look(); return; }
+    const saved = await api.save(from, next, got.modified).catch(() => null);
+    if (!saved || isNotesFailure(saved)) { setProblem(`${name} changed meanwhile. Try again.`); await look(); return; }
+    setProblem(null); setUndo({ path: from, was: got.content, title: name });
+    setFound((f) => f.filter((x) => x.path !== from));
+  };
+  const undoLink = async () => {
+    if (!undo) return;
+    const got = await api.read(undo.path).catch(() => null);
+    await api.save(undo.path, undo.was, got && !isNotesFailure(got) ? got.modified : null).catch(() => null);
+    setUndo(null); await look();
+  };
+  if (found.length === 0 && !undo && !problem) return null;
+  return (
+    <section className="note-backlinks kn-mentions" aria-label="Unlinked mentions">
+      <h2>Unlinked mentions</h2>
+      {problem && <p className="field-error" role="alert">{problem}</p>}
+      {undo && <UndoToast text={`Linked “${title}” on ${undo.title}.`} onUndo={() => void undoLink()} onDismiss={() => setUndo(null)} />}
+      <ul>
+        {found.map((m) => (
+          <li key={m.path} className="kn-mention">
+            <button type="button" onClick={() => void wiki.open(m.path, m.title)}>
+              <span className="note-link-title">{m.title}</span>
+              <span className="note-link-book">{marked(m.line, title)}</span>
+            </button>
+            <button type="button" className="review-btn kn-mention-link" aria-label={`Link the mention on ${m.title}`} onClick={() => void link(m.path, m.title)}>Link</button>
           </li>
         ))}
       </ul>
@@ -610,4 +732,88 @@ function summary({ added, removed }: { added: number; removed: number }): string
 /** Who offered a change, in today's words: lines shared before Knowledge was renamed say they came from "your wiki". */
 function fromName(from: string): string {
   return from === 'your wiki' ? 'your knowledge' : from;
+}
+
+/** Recent changes, as Wikipedia's: every page by when it last changed, newest first, under its day. A click opens one. */
+export function RecentChanges({ wiki, onOpen }: { wiki: NotesState; onOpen: (path: string, title: string) => void }) {
+  const days = useMemo(() => recentChanges(wiki.notebooks, new Date()), [wiki.notebooks]);
+  return (
+    <section className="skills-page wiki-page" aria-label="Recent changes">
+      <header className="kn-head"><h1>Recent changes</h1></header>
+      {!wiki.loaded && <LoadingRows label="Recent changes" />}
+      {wiki.loaded && days.length === 0 && <EmptyState app="wiki" title="No pages yet" line="Pages show here, newest first, each time one changes." label="No pages yet" />}
+      {days.map((d) => (
+        <section key={d.day} className="kn-group" aria-label={d.day}>
+          <h2 className="kn-group-head">{d.day} <span className="kn-badge">{d.pages.length}</span></h2>
+          <ul className="wiki-lines" role="list" aria-label={d.day}>
+            {d.pages.map((pg) => (
+              <li key={pg.path} className="wiki-line kn-recent">
+                <button type="button" className="wiki-line-body kn-recent-open" onClick={() => onOpen(pg.path, pg.title)}>
+                  <span className="wiki-line-text">{pg.title}</span>
+                  <span className="wiki-from-line">{pg.notebook} · {timeLabel(pg.modified)}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+    </section>
+  );
+}
+
+/**
+ * The graph, as Obsidian's: each page a dot sized by its links, each link a line. Pointing at a page lights it and its
+ * neighbours; a click opens it. Arrow keys move between pages in reading order; Enter opens one.
+ */
+export function PageGraph({ wiki, onOpen }: { wiki: NotesState; onOpen: (path: string, title: string) => void }) {
+  const graph = useMemo(() => pageGraph(wiki.notebooks), [wiki.notebooks]);
+  const [hot, setHot] = useState<number | null>(null);
+  const near = useMemo(() => {
+    const set = new Set<number>();
+    if (hot === null) return set;
+    set.add(hot);
+    for (const [a, b] of graph.edges) { if (a === hot) set.add(b); if (b === hot) set.add(a); }
+    return set;
+  }, [graph, hot]);
+  const order = useMemo(() => graph.nodes.map((_, i) => i).sort((a, b) => graph.nodes[a]!.title.localeCompare(graph.nodes[b]!.title)), [graph]);
+  const svg = useRef<SVGSVGElement>(null);
+  const focusNode = (i: number) => svg.current?.querySelector<SVGGElement>(`g[data-node="${i}"]`)?.focus();
+  const W = 1000, H = 700;
+  const r = (deg: number) => 5 + Math.min(10, Math.sqrt(deg) * 3);
+  return (
+    <section className="skills-page wiki-page kn-graph-page" aria-label="Graph">
+      <header className="kn-head">
+        <h1>Graph</h1>
+        <span className="kn-graph-sum">{graph.nodes.length} {graph.nodes.length === 1 ? 'page' : 'pages'}, {graph.edges.length} {graph.edges.length === 1 ? 'link' : 'links'}</span>
+      </header>
+      {wiki.loaded && graph.nodes.length === 0 && <EmptyState app="wiki" title="No pages yet" line="Each page shows as a dot, each link as a line between two." label="No pages yet" />}
+      {graph.nodes.length > 0 && (
+        <svg ref={svg} className="kn-graph" viewBox={`0 0 ${W} ${H}`} role="group" aria-label="Pages and their links" data-hot={hot !== null || undefined}>
+          {graph.edges.map(([a, b]) => {
+            const A = graph.nodes[a]!, B = graph.nodes[b]!;
+            return <line key={`${a}:${b}`} className="kn-graph-edge" data-near={(hot !== null && (a === hot || b === hot)) || undefined} x1={A.x * W} y1={A.y * H} x2={B.x * W} y2={B.y * H} />;
+          })}
+          {graph.nodes.map((n, i) => (
+            <g key={n.path} data-node={i} className="kn-graph-node" data-near={near.has(i) || undefined} data-current={wiki.page?.path === n.path || undefined}
+              role="button" tabIndex={order[0] === i ? 0 : -1} aria-label={`${n.title}, ${n.degree} ${n.degree === 1 ? 'link' : 'links'}`}
+              transform={`translate(${n.x * W} ${n.y * H})`}
+              onPointerEnter={() => setHot(i)} onPointerLeave={() => setHot(null)} onFocus={() => setHot(i)} onBlur={() => setHot(null)}
+              onClick={() => onOpen(n.path, n.title)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen(n.path, n.title); return; }
+                const step = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
+                if (!step) return;
+                e.preventDefault();
+                const at = order.indexOf(i);
+                const to = order[(at + step + order.length) % order.length]!;
+                focusNode(to);
+              }}>
+              <circle r={r(n.degree)} />
+              <text y={r(n.degree) + 14}>{n.title}</text>
+            </g>
+          ))}
+        </svg>
+      )}
+    </section>
+  );
 }

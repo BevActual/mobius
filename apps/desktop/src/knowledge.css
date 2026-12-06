@@ -144,3 +144,47 @@
 /* The Trash in the Knowledge panel: its heading carries Empty Trash; each row says how long it waits. */
 .kn-trash-head { display: flex; align-items: center; justify-content: space-between; }
 .kn-trashed .list-name { color: var(--muted); }
+
+/* Search: pages that match in their text, the found line under the title with the words marked. */
+.wiki-side .kn-hit { height: auto; min-height: var(--row-list); flex-direction: column; align-items: stretch; justify-content: center; gap: 0; padding-block: var(--sp-1); }
+.wiki-side .kn-hit .list-name { line-height: var(--lh-tight); }
+.kn-hit-line { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: var(--fs-xs); line-height: var(--lh-tight); }
+.kn-hit-line mark, .kn-mentions mark { background: color-mix(in srgb, var(--accent) 22%, transparent); color: inherit; border-radius: 2px; }
+
+/* New page: what it starts from, small chips under the title. */
+.kn-templates { display: flex; flex-wrap: wrap; gap: var(--sp-1); margin-top: var(--sp-1); }
+.kn-template { height: 22px; padding: 0 var(--sp-2); border: var(--hairline-w) solid var(--hairline); border-radius: 11px; background: none; color: var(--muted); font-size: var(--fs-xs); transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease); }
+.kn-template:hover { background: var(--soft); color: var(--ink); }
+.kn-template[aria-checked='true'] { border-color: transparent; background: var(--sel); color: var(--ink); }
+.kn-template:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
+
+/* Unlinked mentions: rows as Linked from's, with Link at the right. */
+.kn-mentions .kn-mention { display: flex; align-items: center; gap: var(--sp-2); }
+.kn-mentions .kn-mention > button:first-child { flex: 1; min-width: 0; }
+.kn-mentions .kn-mention-link { flex: none; width: auto; height: auto; margin: 0; }
+.kn-mentions > .ui-undo { margin-bottom: var(--sp-2); }
+
+/* Recent changes: each page a row that opens it. */
+.kn-recent-open { width: 100%; height: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.wiki-page .kn-recent:hover { background: var(--soft); }
+.kn-recent-open:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; border-radius: var(--radius-control); }
+
+/* Graph: quiet grey dots and lines; the page under the pointer and its neighbours come forward, the rest step back. */
+.kn-graph-page.skills-page > .kn-graph { max-width: none; }
+.kn-graph-sum { margin-left: auto; color: var(--muted); font-size: var(--fs-sm); }
+.kn-graph { width: 100%; height: auto; max-height: calc(100vh - 220px); border: var(--hairline-w) solid var(--hairline); border-radius: var(--radius-panel); background: var(--field); }
+.kn-graph-edge { stroke: color-mix(in srgb, var(--muted) 45%, transparent); stroke-width: 1.2; transition: opacity var(--dur-fast) var(--ease), stroke var(--dur-fast) var(--ease); }
+.kn-graph-node { cursor: pointer; outline: none; transition: opacity var(--dur-fast) var(--ease); }
+.kn-graph-node circle { fill: var(--muted); stroke: var(--field); stroke-width: 2; transition: fill var(--dur-fast) var(--ease); }
+.kn-graph-node text { fill: var(--muted); font-size: 13px; text-anchor: middle; pointer-events: none; }
+.kn-graph-node[data-current] circle { fill: var(--accent); }
+.kn-graph[data-hot] .kn-graph-node:not([data-near]), .kn-graph[data-hot] .kn-graph-edge:not([data-near]) { opacity: 0.25; }
+.kn-graph .kn-graph-edge[data-near] { stroke: var(--accent); }
+.kn-graph-node[data-near] circle { fill: var(--accent); }
+.kn-graph-node[data-near] text { fill: var(--ink); }
+.kn-graph-node:focus-visible circle { stroke: var(--ink); }
+.wiki-side .notes-name { flex-direction: column; gap: 0; }
+.wiki-side .notes-name input { flex: none; }
+.kn-mentions .kn-mention-link { height: 26px; padding: 0 var(--sp-2); border: var(--hairline-w) solid var(--hairline); border-radius: var(--radius-control); }
+.kn-mentions .kn-mention-link:hover { background: var(--soft); }
+.kn-graph-node text { font-size: 15px; }

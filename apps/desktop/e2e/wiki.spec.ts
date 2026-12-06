@@ -263,3 +263,74 @@ test('a Knowledge page can move to another folder and to the Trash, with Undo, P
   await expect(trash).toHaveCount(0);
   expect(fs.existsSync(path.join(pages, 'Old plan.md'))).toBe(false);
 });
+
+test('Knowledge finds words inside pages, links unlinked mentions, shows Recent changes and the Graph, and starts pages from a template', async () => {
+  const dir = path.join(userData, 'workspace', 'wiki', 'Pages');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'Team rules.md'), '# Team rules\n\nBuilds start on Mondays. Ask Priya Shah before a release.\n');
+  fs.writeFileSync(path.join(dir, 'Onboarding.md'), '# Onboarding\n\nRead the [Team rules](Team%20rules.md) first, then meet Priya Shah.\n');
+  fs.writeFileSync(path.join(dir, 'Priya Shah.md'), '# Priya Shah\n\nRuns releases.\n');
+  fs.writeFileSync(path.join(dir, 'Garden.md'), '# Garden\n\nTomatoes in May.\n');
+  await start();
+  await openWiki();
+  const shot = async (name: string) => {
+    if (!process.env.MOBIUS_SCREENS) return;
+    await shell().waitForTimeout(400);
+    await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, `knowledge-${name}.png`) });
+  };
+  const side = shell().getByRole('navigation', { name: 'Pages' });
+
+  // 1. Search reads the text: "Mondays" is in no title, so the page shows under In the text with its line.
+  await shell().getByRole('searchbox', { name: 'Search knowledge' }).fill('mondays');
+  const inText = side.getByRole('region', { name: 'In the text' });
+  await expect(inText.getByRole('button', { name: /Team rules/ })).toContainText('Builds start on Mondays');
+  await expect(inText.locator('mark')).toHaveText('Mondays');
+  await shot('search');
+  await inText.getByRole('button', { name: /Team rules/ }).click();
+  await expect(shell().getByRole('textbox', { name: 'Document text' })).toContainText('Builds start');
+  await shell().getByRole('searchbox', { name: 'Search knowledge' }).fill('');
+
+  // 2. Unlinked mentions: Team rules and Onboarding name Priya Shah without a link; Link makes one, Undo takes it back.
+  await side.getByRole('button', { name: /^Priya Shah$/ }).click();
+  const mentions = shell().getByRole('region', { name: 'Unlinked mentions' });
+  await expect(mentions.getByRole('button', { name: /^Team rules/ })).toBeVisible();
+  await expect(mentions.getByRole('button', { name: /^Onboarding/ })).toBeVisible();
+  await shot('mentions');
+  await mentions.getByRole('button', { name: 'Link the mention on Team rules' }).click();
+  await expect.poll(() => fs.readFileSync(path.join(dir, 'Team rules.md'), 'utf8')).toContain('Ask [Priya Shah](Priya%20Shah.md) before');
+  await expect(mentions.getByRole('button', { name: /^Team rules/ })).toHaveCount(0);
+  await expect(shell().getByRole('region', { name: 'Linked from' })).toContainText('Team rules');
+  await mentions.getByRole('status').getByRole('button', { name: 'Undo' }).click();
+  await expect.poll(() => fs.readFileSync(path.join(dir, 'Team rules.md'), 'utf8')).toContain('Ask Priya Shah before');
+  await expect(mentions.getByRole('button', { name: /^Team rules/ })).toBeVisible();
+
+  // 3. Recent changes: the pages, newest first, under Today; a click opens one.
+  const places = shell().getByRole('navigation', { name: 'Knowledge' });
+  await places.getByRole('button', { name: 'Recent changes' }).click();
+  const recent = shell().getByRole('region', { name: 'Recent changes' });
+  await expect(recent.getByRole('list', { name: 'Today' })).toContainText('Garden');
+  await shot('recent');
+  await recent.getByRole('button', { name: /Garden/ }).click();
+  await expect(shell().getByRole('textbox', { name: 'Document text' })).toContainText('Tomatoes');
+
+  // 4. Graph: a dot per page, a line per link; Enter on a dot opens its page.
+  await places.getByRole('button', { name: 'Graph' }).click();
+  const graph = shell().getByRole('group', { name: 'Pages and their links' });
+  await expect(graph.getByRole('button')).toHaveCount(4);
+  await expect(graph.locator('line')).toHaveCount(1);
+  await expect(graph.getByRole('button', { name: 'Onboarding, 1 link' })).toBeVisible();
+  await graph.getByRole('button', { name: 'Onboarding, 1 link' }).locator('circle').hover();
+  await shot('graph');
+  await graph.getByRole('button', { name: 'Onboarding, 1 link' }).focus();
+  await shell().keyboard.press('Enter');
+  await expect(shell().getByRole('textbox', { name: 'Document text' })).toContainText('Read the');
+
+  // 5. New page from a template: Meeting notes lays out the page with today's date.
+  await shell().getByRole('button', { name: 'New page' }).click();
+  await shell().getByRole('textbox', { name: 'Page title' }).fill('Planning');
+  await shell().getByRole('radiogroup', { name: 'Start from' }).getByRole('radio', { name: 'Meeting notes' }).click();
+  await shot('templates');
+  await shell().getByRole('textbox', { name: 'Page title' }).press('Enter');
+  await expect.poll(() => fs.existsSync(path.join(dir, 'Planning.md')) ? fs.readFileSync(path.join(dir, 'Planning.md'), 'utf8') : '').toContain('## Agenda');
+  await expect(shell().getByRole('textbox', { name: 'Document text' })).toContainText('Decisions');
+});
