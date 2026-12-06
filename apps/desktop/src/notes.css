@@ -284,3 +284,13 @@
 .note-piece-add input { width: 100%; height: 30px; border: 0; outline: none; background: transparent; font: inherit; color: inherit; }
 .note-piece-add input::placeholder { color: var(--faint); }
 .note-piece .field-error { margin: 0 var(--sp-3) var(--sp-2); }
+
+/* Folding a section (note-fold.ts): a chevron in the margin before each heading, shown on hover or while folded. */
+.note-page :is(h2, h3, h4, h5, h6, h1) { position: relative; }
+.note-page .note-fold { position: absolute; left: -26px; top: 50%; width: 20px; height: 20px; margin-top: -10px; display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--radius-control); background: transparent; color: var(--muted); opacity: 0; cursor: pointer; transition: opacity var(--dur-fast, 120ms) ease; }
+.note-page .note-fold svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; transform: rotate(90deg); transition: transform var(--dur-fast, 120ms) ease; }
+.note-page .note-fold[aria-expanded="false"] svg { transform: none; }
+.note-page :is(h1, h2, h3, h4, h5, h6):hover > .note-fold, .note-page .note-fold:focus-visible, .note-page .note-fold[aria-expanded="false"] { opacity: 1; }
+.note-page .note-fold:hover { background: color-mix(in srgb, var(--ink) 8%, transparent); color: var(--ink); }
+.note-page .note-folded { display: none; }
+.note-page .note-folded-head::after { content: ' …'; color: var(--muted); }

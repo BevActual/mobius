@@ -40,6 +40,7 @@ import { citedLines, takeCite } from './note-sources';
 import { countWords } from './Docs';
 import { relativeTime } from './relative-time';
 import { timeLabel } from './dates';
+import { NoteFold } from './note-fold';
 import { NoteHistory, dayOf } from './NoteHistory';
 import './notes.css';
 import { CommentComposer, CommentList, useNoteComments } from './NoteComments';
@@ -398,6 +399,7 @@ export function NoteEditor({ notes, autoFocus = true, onSelection, onAsk, record
       metaMark,
       FindMarks,
       NoteCited,
+      NoteFold(() => pathNow.current ?? null),
     ],
     content: firstText.current,
     contentType: 'markdown',
