@@ -10,13 +10,14 @@ import { slideIn } from './app-motion';
 import { formatWith } from './dates';
 import { settleBy, settleGone } from './settle';
 import { ContactPanel, useAddressSuggestions } from './ContactPanel';
-import { addDays, weekStart, allDayOn, atMinutes, calendarColor, PALETTE, PALETTE_NAMES, setCalendarColor, calendarGlance, clock, hourLabel, daysFor, draftEnd, dragged, eventsOn, isoDay, isoTime, localDate, meetingLink, movedByDays, parseEventWithPlace, placeDay, REPEAT_OPTIONS, SCOPE_CHOICES, scoped, sameDay, searchEvents, answerWord, answeredAs, GOING, myInvite, inviteText, parseInvitees, sameInvitees, snapMinutes, step, type CalendarMode } from './calendar-view';
+import { addDays, weekStart, allDayOn, calendarPrefs, zoneHours, zoneShort, isoWeek, weekColumns, atMinutes, calendarColor, PALETTE, PALETTE_NAMES, setCalendarColor, calendarGlance, clock, hourLabel, daysFor, draftEnd, dragged, eventsOn, isoDay, isoTime, localDate, meetingLink, movedByDays, parseEventWithPlace, placeDay, REPEAT_OPTIONS, SCOPE_CHOICES, scoped, sameDay, searchEvents, answerWord, answeredAs, GOING, myInvite, inviteText, parseInvitees, sameInvitees, snapMinutes, step, type CalendarMode } from './calendar-view';
 import { parseWhen } from './tasks-view';
 import type { CalendarState, DueTask } from './useCalendar';
 import './calendar.css';
 import { AppGlance, useGlanceSlot } from './PanelSlots';
 import { MobiusMark } from './MobiusMark';
 import { CalendarRepeatDialog } from './CalendarRepeatDialog';
+import { CalendarViewDialog } from './CalendarViewDialog';
 import { isRule, ruleWords } from './calendar-rule';
 
 /** The Repeat menu's last choice: opens the custom repeat sheet. */
@@ -60,6 +61,10 @@ function useHourPx(): number {
 }
 /** The hours' margin: wide enough for "10:20 AM" on the 12-hour clock. */
 const GUTTER = 68;
+/** Room for a second time zone's hours, left of this computer's, as Google and Outlook draw it. */
+const ZONE_GUTTER = 60;
+/** A week's number, ISO style, read from its Monday so a week starting Sunday or Saturday keeps the number of most of its days. */
+const weekNo = (from: Date) => isoWeek(addDays(from, (8 - from.getDay()) % 7));
 /** How many events and tasks a month cell lists before "more". */
 const CELL_ROWS = 4;
 /** How many all-day events and tasks a day shows above the hours before "+N more". */
@@ -318,7 +323,7 @@ export function MiniMonth({ calendar, today = new Date() }: { calendar: Pick<Cal
   const [shown, setShown] = useState(() => new Date(year, month, 1));
   // It follows the calendar when the calendar moves to another month.
   useEffect(() => { setShown(new Date(year, month, 1)); }, [year, month]);
-  const days = daysFor('month', shown);
+  const days = daysFor('month', shown, true);
   const onScreen = new Set(calendar.mode === 'day' || calendar.mode === 'week' ? daysFor(calendar.mode, calendar.anchor).map(isoDay) : []);
   const title = formatWith(shown, { month: 'long', year: 'numeric' });
   const move = (by: number) => setShown((d) => new Date(d.getFullYear(), d.getMonth() + by, 1));
@@ -518,7 +523,11 @@ function TimeGrid({ calendar, days, onNew, onOpen, onMove, picking, pending, onS
   };
   const open = (event: Shown, at?: DOMRect) => { if (!dragged_.current) onOpen(event, at); };
 
-  const columns = { gridTemplateColumns: `${GUTTER}px repeat(${days.length}, minmax(0, 1fr))` };
+  const prefs = calendarPrefs();
+  const zone = prefs.zone;
+  const gutter = GUTTER + (zone ? ZONE_GUTTER : 0);
+  const zoneLabels = zone ? zoneHours(zone, days[0]!) : null;
+  const columns = { gridTemplateColumns: `${gutter}px repeat(${days.length}, minmax(0, 1fr))` };
   const allDay = days.map((d) => allDayOn(shown, d));
   const [allDayOpen, setAllDayOpen] = useState(false);
   // Tasks with a time sit at their hour; the rest wait in the all-day row.
@@ -544,7 +553,10 @@ function TimeGrid({ calendar, days, onNew, onOpen, onMove, picking, pending, onS
   return (
     <div className="cal-time">
       <div className="cal-days" style={columns}>
-        <span />
+        <span className="cal-corner">
+          {prefs.weekNumbers && <span className="cal-week-no" title="Week number">W{weekNo(days[0]!)}</span>}
+          {zone && <span className="cal-zones" aria-label={`Times in ${zone.replace(/_/g, ' ')} and here`}><span title={zone.replace(/_/g, ' ')}>{zoneShort(zone, days[0]!)}</span><span title="This computer's time zone">{zoneShort(undefined, days[0]!)}</span></span>}
+        </span>
         {days.map((d) => (
           <button key={isoDay(d)} type="button" className="cal-day-head" data-today={sameDay(d, now) || undefined} data-weekend={[0, 6].includes(d.getDay()) || undefined} title="Open this day" onClick={() => { calendar.setAnchor(d); calendar.setMode('day'); }} disabled={days.length === 1}>
             <span className="cal-wd">{formatWith(d, { weekday: 'short' })}</span><span className="cal-wd-one" aria-hidden="true">{formatWith(d, { weekday: 'narrow' })}</span> <b>{d.getDate()}</b>
@@ -578,10 +590,11 @@ function TimeGrid({ calendar, days, onNew, onOpen, onMove, picking, pending, onS
           <div className="cal-hours">
             {/* The hour the current time sits on gives its place to the time itself, in red, as in Calendar. */}
             {Array.from({ length: 24 }, (_, h) => <span key={h} className="cal-hour" style={{ top: h * HOUR_PX, visibility: todayShown && Math.abs(nowMinutes - h * 60) < 14 ? 'hidden' : undefined }}>{h === 0 ? '' : hourLabel(h)}</span>)}
+            {zoneLabels?.map((label, h) => <span key={`z${h}`} className="cal-hour cal-hour-zone" style={{ top: h * HOUR_PX, right: GUTTER - 2 }}>{h === 0 ? '' : label}</span>)}
             {todayShown && <span className="cal-now-time" style={{ top: nowMinutes / 60 * HOUR_PX }} aria-hidden="true">{clock(isoTime(now))}</span>}
           </div>
           {/* The current time runs faintly across every day on screen, and strongly across today. */}
-          {todayShown && days.length > 1 && <span className="cal-now-across" style={{ left: GUTTER, top: nowMinutes / 60 * HOUR_PX }} aria-hidden="true" />}
+          {todayShown && days.length > 1 && <span className="cal-now-across" style={{ left: gutter, top: nowMinutes / 60 * HOUR_PX }} aria-hidden="true" />}
           {days.map((d, i) => (
             <div
               key={isoDay(d)}
@@ -716,12 +729,14 @@ function MonthGrid({ calendar, days, onNew, onOpen, onMove, picking, onSlotMenu,
   const today = new Date();
   const month = calendar.anchor.getMonth();
   const drop = useDrop(onMove);
+  const cols = weekColumns();
+  const weekNumbers = calendarPrefs().weekNumbers;
   return (
     <div className="cal-month">
-      <div className="cal-month-head">
-        {days.slice(0, 7).map((d) => <span key={isoDay(d)}>{formatWith(d, { weekday: 'short' })}</span>)}
+      <div className="cal-month-head" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
+        {days.slice(0, cols).map((d) => <span key={isoDay(d)}>{formatWith(d, { weekday: 'short' })}</span>)}
       </div>
-      <div className="cal-month-grid" style={{ gridTemplateRows: `repeat(${days.length / 7}, minmax(0, 1fr))` }}>
+      <div className="cal-month-grid" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${days.length / cols}, minmax(0, 1fr))` }}>
         {days.map((d, i) => {
           // Events of several days go first, earliest first, so each keeps the same row across the days it joins.
           const many = (e: Shown) => (spanOn(e, d, false, true) ? 1 : 0);
@@ -733,8 +748,9 @@ function MonthGrid({ calendar, days, onNew, onOpen, onMove, picking, onSlotMenu,
           const hidden = on.length + tasks.length - shownEvents.length - shownTasks.length;
           return (
             <div key={isoDay(d)} className="cal-month-cell" role="group" aria-label={formatWith(d, { weekday: 'long', day: 'numeric', month: 'long' })} data-outside={d.getMonth() !== month || undefined} data-today={sameDay(d, today) || undefined} data-weekend={[0, 6].includes(d.getDay()) || undefined} onDoubleClick={(e) => { if (e.target === e.currentTarget) onNew({ start: `${isoDay(d)}T09:00`, allDay: false, at: e.currentTarget.getBoundingClientRect() }); }} onPointerDown={(e) => { if (e.target === e.currentTarget) onEmpty(); }} onContextMenu={(e) => { if (e.target !== e.currentTarget) return; e.preventDefault(); onSlotMenu({ day: d, minutes: null, rect: e.currentTarget.getBoundingClientRect() }, e.clientX, e.clientY); }} {...drop(d)}>
+              {weekNumbers && i % cols === 0 && <span className="cal-week-no" title="Week number">W{weekNo(d)}</span>}
               <button type="button" className="cal-month-day" title="Open this day" onClick={() => { calendar.setAnchor(d); calendar.setMode('day'); }}>{d.getDate() === 1 ? formatWith(d, { day: 'numeric', month: 'short' }) : d.getDate()}</button>
-              {shownEvents.map((e) => <EventBlock key={keyOf(e)} calendar={calendar} event={e} onOpen={onOpen} picking={picking} compact from={d} span={spanOn(e, d, i % 7 === 0, true)} />)}
+              {shownEvents.map((e) => <EventBlock key={keyOf(e)} calendar={calendar} event={e} onOpen={onOpen} picking={picking} compact from={d} span={spanOn(e, d, i % cols === 0, true)} />)}
               {shownTasks.map((t) => <TaskChip key={`${t.list}:${t.task.line}`} calendar={calendar} item={t} />)}
               {hidden > 0 && <button type="button" className="cal-more" onClick={() => { calendar.setAnchor(d); calendar.setMode('day'); }}>{hidden} more</button>}
             </div>
@@ -754,7 +770,7 @@ function YearGrid({ calendar }: { calendar: CalendarState }) {
   const today = new Date();
   const year = calendar.anchor.getFullYear();
   const months = Array.from({ length: 12 }, (_, i) => new Date(year, i, 1));
-  const weekdays = daysFor('week', months[0]!).map((d) => formatWith(d, { weekday: 'narrow' }));
+  const weekdays = daysFor('week', months[0]!, true).map((d) => formatWith(d, { weekday: 'narrow' }));
   const go = (d: Date, mode: CalendarMode) => { calendar.setAnchor(d); calendar.setMode(mode); };
   // The year fits one screen; when the window is too short, it scrolls just enough to show the month in hand, January
   // still starting at the top.
@@ -766,7 +782,7 @@ function YearGrid({ calendar }: { calendar: CalendarState }) {
     <div className="cal-year">
     <div className="cal-year-months" role="list" aria-label={String(year)} ref={box}>
       {months.map((first) => {
-        const days = daysFor('month', first);
+        const days = daysFor('month', first, true);
         const name = formatWith(first, { month: 'long' });
         return (
           <section key={first.getMonth()} className="cal-year-month" role="listitem" aria-label={name}>
@@ -1448,6 +1464,8 @@ export function CalendarPage({ calendar, newToken = 0, review = null, working = 
   const [quick, setQuick] = useState(false);
   const closeQuick = useCallback(() => setQuick(false), []);
   useEffect(() => onCommand('quick-event', () => setQuick(true)), []);
+  const [viewSettings, setViewSettings] = useState(false);
+  useEffect(() => onCommand('calendar-view-settings', () => setViewSettings(true)), []);
   const keys = useRef({ calendar, editing, create, selected, find, open, rectOf, removeEvent, duplicate, menu });
   keys.current = { calendar, editing, create, selected, find, open, rectOf, removeEvent, duplicate, menu };
   useEffect(() => {
@@ -1503,6 +1521,7 @@ export function CalendarPage({ calendar, newToken = 0, review = null, working = 
         </div>
       </ToolbarControls>
       <CalendarTabs />
+      {viewSettings && <CalendarViewDialog onClose={() => setViewSettings(false)} />}
       {/* The event picked out: its everyday actions beside the calendar's own, so moving through time stays in reach. */}
       {pickedEvent && !pickedEvent.suggestion && (
         <ToolbarControls label="Event">

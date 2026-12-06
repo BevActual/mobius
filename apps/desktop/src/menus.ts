@@ -37,7 +37,7 @@ export interface MenuContext {
     notes: { hasPage: boolean; pinned: boolean; changed: boolean; checkedLast: boolean; sort: NoteSort; isTemplate: boolean; templates: readonly { name: string }[] };
     docs: { hasPage: boolean; isTemplate: boolean; templates: readonly { path: string; title: string }[] };
     tasks: { inList: boolean; done: number };
-    calendar: { mode: 'day' | 'week' | 'month' | 'year' | 'agenda' };
+    calendar: { mode: 'day' | 'week' | 'month' | 'year' | 'agenda'; weekends?: boolean; weekNumbers?: boolean };
     agent: { busy: boolean };
   };
   do: {
@@ -80,7 +80,7 @@ export interface MenuContext {
     sheets: { newWorkbook: () => void; newSheet: () => void; insertRow: () => void };
     mail: { newMessage: () => void; getMail: () => void };
     slides: { newDeck: () => void };
-    calendar: { newEvent: () => void; quickEvent: () => void; newCalendar: () => void; today: () => void; mode: (mode: 'day' | 'week' | 'month' | 'year' | 'agenda') => void };
+    calendar: { newEvent: () => void; quickEvent: () => void; newCalendar: () => void; today: () => void; mode: (mode: 'day' | 'week' | 'month' | 'year' | 'agenda') => void; weekends?: () => void; weekNumbers?: () => void; viewSettings?: () => void };
     agent: { stop: () => void };
   };
 }
@@ -346,6 +346,12 @@ function appMenu(c: MenuContext): Menu | null {
         item('month', 'Month', () => d.calendar.mode('month'), { keys: 'm', checked: s.calendar.mode === 'month' }),
         item('year', 'Year', () => d.calendar.mode('year'), { keys: 'y', checked: s.calendar.mode === 'year' }),
         item('agenda', 'Agenda', () => d.calendar.mode('agenda'), { keys: 'a', checked: s.calendar.mode === 'agenda' }),
+        ...(d.calendar.weekends && d.calendar.weekNumbers && d.calendar.viewSettings ? [
+          separator,
+          item('show-weekends', 'Show weekends', d.calendar.weekends, { checked: s.calendar.weekends !== false }),
+          item('week-numbers', 'Week numbers', d.calendar.weekNumbers, { checked: s.calendar.weekNumbers === true }),
+          item('calendar-view-settings', 'Week and time zone…', d.calendar.viewSettings),
+        ] : []),
       ] };
     case 'agent':
       return { id: 'app', label: 'Conversation', items: [

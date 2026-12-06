@@ -405,3 +405,17 @@ form.cal-editor textarea { field-sizing: content; resize: none; min-height: calc
 .calendar-page .cal-agenda-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--fw-medium); }
 .calendar-page .cal-agenda-where { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 220px; }
 .calendar-page .cal-agenda-task { padding-left: 8px; }
+
+/* View settings: week numbers and a second time zone. */
+.calendar-page .cal-corner { display: flex; flex-direction: column; justify-content: flex-end; align-items: stretch; gap: 2px; padding: 0 0 6px; min-width: 0; }
+.calendar-page .cal-corner .cal-week-no { padding-right: 6px; }
+.calendar-page .cal-week-no { font-size: var(--fs-xs); color: var(--muted); font-variant-numeric: tabular-nums; }
+.calendar-page .cal-corner .cal-week-no { text-align: right; }
+.calendar-page .cal-zones { display: flex; justify-content: flex-end; gap: 0; font-size: 10px; color: var(--muted); letter-spacing: 0.02em; }
+.calendar-page .cal-zones span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; }
+.calendar-page .cal-zones span:first-child { flex: 1; padding-right: 4px; }
+.calendar-page .cal-zones span:last-child { flex: none; width: 66px; padding-right: 6px; color: var(--ink); }
+.calendar-page .cal-hour-zone { color: color-mix(in srgb, var(--muted) 70%, transparent); }
+.calendar-page .cal-month-cell { position: relative; }
+.calendar-page .cal-month-cell > .cal-week-no { position: absolute; top: 8px; left: 8px; pointer-events: none; }
+.cal-view-settings { display: flex; flex-direction: column; gap: var(--sp-3); min-width: 340px; }

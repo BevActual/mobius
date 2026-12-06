@@ -1,4 +1,4 @@
-import { formatWith, timeLabel as timeOf } from './dates';
+import { formatWith, timeLabel as timeOf, weekStart as computerWeekStart } from './dates';
 import type { CalendarAnswer, CalendarDraft, CalendarEvent, CalendarPerson, RepeatScope } from '@mobius/shared';
 import { lengthLabel } from './ui/dateText';
 
@@ -21,12 +21,14 @@ export const isoTime = (d: Date) => `${isoDay(d)}T${pad(d.getHours())}:${pad(d.g
 export const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
 export const sameDay = (a: Date, b: Date) => isoDay(a) === isoDay(b);
 
-export function weekStart(d: Date): Date {
-  return addDays(d, -((d.getDay() + 6) % 7));
+/** The week around `d` starts on `first` (0 Sunday, 1 Monday, 6 Saturday): the day chosen in Calendar's view settings, else the computer's. */
+export function weekStart(d: Date, first = firstWeekday()): Date {
+  return addDays(d, -((d.getDay() - first + 7) % 7));
 }
+const weekend = (d: Date) => d.getDay() === 0 || d.getDay() === 6;
 
 /** The days on screen for a view around `anchor`. A month is the whole weeks that hold it, Monday first; a year is every day of it. */
-export function daysFor(mode: CalendarMode, anchor: Date): Date[] {
+export function daysFor(mode: CalendarMode, anchor: Date, everyDay = false): Date[] {
   if (mode === 'day') return [addDays(anchor, 0)];
   if (mode === 'agenda') return Array.from({ length: AGENDA_DAYS }, (_, i) => addDays(anchor, i));
   if (mode === 'year') {
@@ -34,12 +36,87 @@ export function daysFor(mode: CalendarMode, anchor: Date): Date[] {
     for (let d = new Date(anchor.getFullYear(), 0, 1); d.getFullYear() === anchor.getFullYear(); d = addDays(d, 1)) year.push(d);
     return year;
   }
-  if (mode === 'week') return Array.from({ length: 7 }, (_, i) => addDays(weekStart(anchor), i));
+  // Hiding weekends drops Saturday and Sunday from Week and Month, as Google and Outlook do; Day still shows any day.
+  const kept = (days: Date[]) => (everyDay || calendarPrefs().weekends ? days : days.filter((d) => !weekend(d)));
+  if (mode === 'week') return kept(Array.from({ length: 7 }, (_, i) => addDays(weekStart(anchor), i)));
   const first = weekStart(new Date(anchor.getFullYear(), anchor.getMonth(), 1));
   const last = new Date(anchor.getFullYear(), anchor.getMonth() + 1, 0);
   const days: Date[] = [];
   for (let d = first; d <= last || days.length % 7 !== 0; d = addDays(d, 1)) days.push(d);
-  return days;
+  return kept(days);
+}
+
+/** Columns a week takes in Week and Month: 7, or 5 with weekends hidden. */
+export const weekColumns = () => (calendarPrefs().weekends ? 7 : 5);
+
+/** How Calendar lays out weeks and hours, kept on this computer: the first day of the week (null: the computer's),
+ *  whether weekends show, week numbers, and a second time zone down the hours (an IANA name, '' for none). */
+export interface CalendarPrefs { firstDay: 0 | 1 | 6 | null; weekends: boolean; weekNumbers: boolean; zone: string }
+const PREFS_KEY = 'mobius.calendar.view';
+const PREFS_EVENT = 'mobius:calendar-view';
+const PREFS_DEFAULT: CalendarPrefs = { firstDay: null, weekends: true, weekNumbers: false, zone: '' };
+let prefsNow: CalendarPrefs | null = null;
+/** Reads stored settings, keeping only values Calendar understands. */
+export function readCalendarPrefs(text: string | null): CalendarPrefs {
+  try {
+    const v = JSON.parse(text ?? '{}') as Record<string, unknown>;
+    return {
+      firstDay: v.firstDay === 0 || v.firstDay === 1 || v.firstDay === 6 ? v.firstDay : null,
+      weekends: v.weekends !== false,
+      weekNumbers: v.weekNumbers === true,
+      zone: typeof v.zone === 'string' && knownZone(v.zone) ? v.zone : '',
+    };
+  } catch { return { ...PREFS_DEFAULT }; }
+}
+export function calendarPrefs(): CalendarPrefs {
+  if (prefsNow) return prefsNow;
+  try { prefsNow = readCalendarPrefs(typeof window === 'undefined' ? null : window.localStorage.getItem(PREFS_KEY)); } catch { prefsNow = { ...PREFS_DEFAULT }; }
+  return prefsNow;
+}
+export function setCalendarPrefs(change: Partial<CalendarPrefs>): void {
+  prefsNow = { ...calendarPrefs(), ...change };
+  if (typeof window === 'undefined') return;
+  try { window.localStorage.setItem(PREFS_KEY, JSON.stringify(prefsNow)); } catch { /* Not kept. */ }
+  window.dispatchEvent(new Event(PREFS_EVENT));
+}
+export const onCalendarPrefs = (listener: () => void): (() => void) => { window.addEventListener(PREFS_EVENT, listener); return () => window.removeEventListener(PREFS_EVENT, listener); };
+/** The first day of the week Calendar uses: 0 Sunday, 1 Monday, 6 Saturday. */
+export const firstWeekday = (): number => calendarPrefs().firstDay ?? computerWeekStart();
+
+/** True for a time zone this computer knows, such as "Europe/London". */
+export function knownZone(zone: string): boolean {
+  if (!zone) return false;
+  try { new Intl.DateTimeFormat('en', { timeZone: zone }); return true; } catch { return false; }
+}
+/** Minutes `zone` is ahead of this computer's clock at `at` (negative when behind). */
+export function zoneLead(zone: string, at: Date): number {
+  const parts = new Intl.DateTimeFormat('en-US', { timeZone: zone, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric' }).formatToParts(at);
+  const n = (t: string) => Number(parts.find((p) => p.type === t)?.value ?? 0);
+  const there = Date.UTC(n('year'), n('month') - 1, n('day'), n('hour') % 24, n('minute'));
+  const here = Date.UTC(at.getFullYear(), at.getMonth(), at.getDate(), at.getHours(), at.getMinutes());
+  return Math.round((there - here) / 60_000);
+}
+/** A zone's short name on a day: "GMT", "PST", or "GMT+5:30" where it has no letters. */
+export function zoneShort(zone: string | undefined, at: Date): string {
+  const part = new Intl.DateTimeFormat(undefined, { timeZone: zone, timeZoneName: 'short' }).formatToParts(at).find((p) => p.type === 'timeZoneName');
+  return part?.value ?? zone ?? '';
+}
+/** Each hour of `day` on this computer's clock as it reads in `zone`: "9 AM" on the hour, "9:30 AM" where the zone is half an hour off. */
+export function zoneHours(zone: string, day: Date): string[] {
+  return Array.from({ length: 24 }, (_, h) => {
+    const at = new Date(day.getFullYear(), day.getMonth(), day.getDate(), h);
+    const there = new Date(at.getTime() + zoneLead(zone, at) * 60_000);
+    return there.getMinutes() === 0 ? hourLabel(there.getHours()) : timeOf(there);
+  });
+}
+/** The zones to choose from, by their city: "London · Europe". */
+export function zoneChoices(): { value: string; label: string }[] {
+  const all = (Intl as unknown as { supportedValuesOf?: (k: string) => string[] }).supportedValuesOf?.('timeZone') ?? ['UTC', 'America/New_York', 'America/Chicago', 'America/Denver', 'America/Los_Angeles', 'Europe/London', 'Europe/Paris', 'Europe/Berlin', 'Asia/Kolkata', 'Asia/Shanghai', 'Asia/Tokyo', 'Australia/Sydney'];
+  return all.map((z) => {
+    const parts = z.split('/');
+    const city = parts[parts.length - 1]!.replace(/_/g, ' ');
+    return { value: z, label: parts.length > 1 ? `${city} · ${parts[0]}` : city };
+  }).sort((a, b) => a.label.localeCompare(b.label));
 }
 
 /** Back or forward by one day, week, month or year. */
@@ -63,7 +140,7 @@ export function heading(mode: CalendarMode, anchor: Date, locale?: string): stri
   const month = (d: Date) => say(d, { month: 'long', year: 'numeric' });
   if (mode === 'week') {
     const days = daysFor('week', anchor);
-    const [a, b] = [days[0]!, days[6]!];
+    const [a, b] = [days[0]!, days[days.length - 1]!];
     if (a.getMonth() === b.getMonth()) return month(a);
     if (a.getFullYear() === b.getFullYear()) return `${say(a, { month: 'short' })} – ${say(b, { month: 'short', year: 'numeric' })}`;
     return `${say(a, { month: 'short', year: 'numeric' })} – ${say(b, { month: 'short', year: 'numeric' })}`;

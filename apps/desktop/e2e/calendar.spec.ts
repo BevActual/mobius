@@ -697,3 +697,40 @@ test('Agenda lists the coming weeks day by day, and pressing an event opens it',
   await agenda.locator('.cal-agenda-day').nth(1).getByTitle('Open this day').click();
   await expect(tools().getByRole('radio', { name: 'Day' })).toHaveAttribute('aria-checked', 'true');
 });
+
+test('week and time zone settings: the week starts on the chosen day, weekends hide, weeks are numbered, and a second zone runs down the hours', async () => {
+  await start();
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Week and time zone');
+  await shell().keyboard.press('Enter');
+  const sheet = shell().getByRole('dialog', { name: 'Week and time zone' });
+  await expect(sheet).toBeVisible();
+  await sheet.getByRole('combobox', { name: 'Week starts on' }).click();
+  await shell().getByRole('option', { name: 'Sunday', exact: true }).click();
+  await sheet.getByRole('switch', { name: 'Show week numbers' }).click();
+  await sheet.getByRole('combobox', { name: 'Second time zone' }).click();
+  await shell().getByRole('option', { name: /^(Kolkata|Calcutta) · Asia/ }).click();
+  await sheet.getByRole('button', { name: 'Done' }).click();
+  await expect(sheet).toHaveCount(0);
+  await tools().getByRole('radio', { name: 'Week' }).click();
+  // Sunday first, the week's number in the corner, and Kolkata's half-hour-off times beside this computer's.
+  await expect(page().locator('.cal-column').first()).toHaveAttribute('aria-label', /^Sunday/);
+  await expect(page().locator('.cal-days .cal-week-no')).toHaveText(/^W\d+$/);
+  await expect(page().locator('.cal-hour-zone')).toHaveCount(24);
+  await expect(page().locator('.cal-hour-zone').nth(9)).toHaveText(/:30/);
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'calendar-week-settings.png') }); }
+
+  // Weekends off: Week and Month show Monday to Friday.
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Week and time zone');
+  await shell().keyboard.press('Enter');
+  await sheet.getByRole('switch', { name: 'Show weekends' }).click();
+  await sheet.getByRole('button', { name: 'Done' }).click();
+  await expect(sheet).toHaveCount(0);
+  await expect(page().locator('.cal-column')).toHaveCount(5);
+  await expect(page().locator('.cal-column').first()).toHaveAttribute('aria-label', /^Monday/);
+  await tools().getByRole('radio', { name: 'Month' }).click();
+  await expect(page().locator('.cal-month-head span')).toHaveCount(5);
+  await expect(page().locator('.cal-month-cell > .cal-week-no').first()).toHaveText(/^W\d+$/);
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'calendar-no-weekends.png') }); }
+});
