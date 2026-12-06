@@ -63,7 +63,7 @@ export interface MenuContext {
     allApps: () => void;
     launcher: () => void;
     browser: { back: () => void; forward: () => void; reload: () => void; address: () => void; bookmark: () => void; pin: () => void; reopen: () => void; nextSpace: () => void; previousSpace: () => void; selection: () => void; saveToReader: () => void };
-    notes: { open: () => void; newNotebook: () => void; today: () => void; pin: () => void; changes: () => void; history: () => void; clip: () => void; markdown: () => void; checkedLast: () => void; sortBy: (by: NoteSort) => void; fromTemplate: (name: string) => void; saveAsTemplate: () => void; editTemplates: () => void };
+    notes: { open: () => void; newNotebook: () => void; today: () => void; pin: () => void; changes: () => void; history: () => void; attachments: () => void; clip: () => void; markdown: () => void; checkedLast: () => void; sortBy: (by: NoteSort) => void; fromTemplate: (name: string) => void; saveAsTemplate: () => void; editTemplates: () => void };
     tasks: { newList: () => void; clearDone: () => void; today: () => void; scheduled: () => void };
     docs: { newDocument: () => void; newFolder: () => void; fromTemplate: (path: string, title: string) => void; saveAsTemplate: () => void };
     video: { newProject: () => void; showFolder: () => void };
@@ -238,6 +238,7 @@ function appMenu(c: MenuContext): Menu | null {
         item('pin-note', s.notes.pinned ? 'Unpin' : 'Pin', d.notes.pin, { disabled: !s.notes.hasPage }),
         separator,
         item('history', 'Version history…', d.notes.history, { disabled: !s.notes.hasPage }),
+        item('note-attachments', 'View attachments…', d.notes.attachments),
         item('clip-page', 'Clip a web page…', d.notes.clip, { disabled: !s.notes.hasPage }),
         item('show-markdown', 'Show Markdown', d.notes.markdown, { disabled: !s.notes.hasPage }),
         separator,

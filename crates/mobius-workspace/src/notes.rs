@@ -291,6 +291,16 @@ fn strip_inline_marks(s: &str) -> String {
     let mut i = 0;
     while i < chars.len() {
         let c = chars[i];
+        // A picture says nothing in a line of words: it is left out, alt text and all.
+        if c == '!' && chars.get(i + 1) == Some(&'[') && let Some(close) = chars[i..].iter().position(|&x| x == ']').map(|p| p + i) && chars.get(close + 1) == Some(&'(') && let Some(end) = chars[close..].iter().position(|&x| x == ')').map(|p| p + close) {
+            i = end + 1;
+            continue;
+        }
+        // ==highlight== and ++underline++ marks, where they hug words (a lone `a == b` stays).
+        if matches!(c, '=' | '+') && chars.get(i + 1) == Some(&c) && (chars.get(i + 2).is_some_and(|n| !n.is_whitespace() && *n != c) || (i > 0 && !chars[i - 1].is_whitespace())) {
+            i += 2;
+            continue;
+        }
         if c == '[' && let Some(close) = chars[i..].iter().position(|&x| x == ']').map(|p| p + i) && chars.get(close + 1) == Some(&'(') && let Some(end) = chars[close..].iter().position(|&x| x == ')').map(|p| p + close) {
             out.extend(&chars[i + 1..close]);
             i = end + 1;
@@ -1205,6 +1215,7 @@ mod tests {
         assert_eq!(preview_of("# Plan\n\n## Week one\n"), "Week one");
         assert_eq!(preview_of("# Plan\n\n1. First `step`\n"), "First step");
         assert_eq!(preview_of("# Plan\n"), "");
+        assert_eq!(preview_of("# Battery\n\n![cell](Battery%20files/cell.png)\n\nThe ==cell== is ++cold++, a == b\n"), "The cell is cold, a == b");
         assert_eq!(preview_of("No title, just words\n"), "No title, just words");
     }
 

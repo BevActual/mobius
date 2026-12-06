@@ -12,6 +12,7 @@ import { ContextMenu, type ContextMenuItem } from './ContextMenu';
 import { showPiece } from './pieces';
 import { assignEntries, pageAssignment } from './assign';
 import { AppSidebar, SidebarRow, SidebarSection, SidebarSearch } from './ui';
+import { NoteAttachments } from './NoteAttachments';
 
 /** Notebooks and their pages, newest first, with search. Creating asks for a name inline, never in a dialog. */
 /** `changed`: pages the agent's last turn changed, marked until it is undone or another turn ends. */
@@ -74,6 +75,9 @@ export function NotesSidebar({ notes, pin, changed, pinned, onPin, words = NOTES
   const [query, setQuery] = useState('');
   const [tag, setTag] = useState<string | null>(null);
   useEffect(() => (withTags ? onShowTag((t) => { setQuery(''); setTag(t); }) : undefined), [withTags]);
+  // Every note's pictures and files in one place (Notes menu, View attachments).
+  const [attachments, setAttachments] = useState(false);
+  useEffect(() => (notes.kind === 'notes' ? onCommand('show-attachments', () => setAttachments(true)) : undefined), [notes.kind]);
   const allPages = useMemo(() => notes.notebooks.flatMap((nb) => nb.pages.map((pg) => ({ ...pg, notebook: nb.name }))), [notes.notebooks]);
   // A page Mobius changed in its last turn opens when none is, once, so a visit after asking lands on it.
   const offered = useRef(false);
@@ -318,6 +322,7 @@ export function NotesSidebar({ notes, pin, changed, pinned, onPin, words = NOTES
           { action: 'delete', label: 'Delete forever', danger: true, run: () => void notes.forget(trashMenu.item.id) },
         ] as ContextMenuItem[])} />
       )}
+      {notes.kind === 'notes' && <NoteAttachments open={attachments} notebooks={notes.notebooks} onClose={() => setAttachments(false)} onOpen={(path, title) => void notes.open(path, title)} />}
     </AppSidebar>
   );
 }
