@@ -1538,6 +1538,27 @@ li:hover > .list-pin, .list-pin:focus-visible { opacity: 1; }
 .term-entry[data-failed] .term-command { color: #ffb4ae; }
 .term-input { display: flex; align-items: center; gap: 8px; padding: 8px 16px 12px; border-top: 1px solid rgba(255, 255, 255, 0.08); }
 .term-input input[aria-label="Command"] { flex: 1; min-width: 0; border: 0; background: none; color: #fff; font: inherit; outline: none; }
+.term-field { position: relative; flex: 1; min-width: 0; display: flex; }
+.term-field input { position: relative; z-index: 1; }
+/* The rest of an earlier command, faint after what is typed (as fish and Warp): → takes it. */
+.term-ghost { position: absolute; inset: 0; color: #6e6e73; white-space: pre; overflow: hidden; pointer-events: none; }
+.term-ghost > span { color: transparent; }
+.term-out mark.term-find { background: rgba(255, 214, 10, 0.35); color: inherit; border-radius: 2px; }
+.term-out mark.term-find[data-current] { background: #ffd60a; color: #1c1c1e; }
+.term-findbar { display: flex; align-items: center; gap: 4px; padding: 6px 12px; border-bottom: 1px solid rgba(255, 255, 255, 0.08); font: var(--fs-xs) / 1.4 system-ui, sans-serif; }
+.term-findbar input { flex: 0 1 240px; min-width: 0; padding: 3px 8px; border: 1px solid rgba(255, 255, 255, 0.16); border-radius: 6px; background: rgba(255, 255, 255, 0.06); color: #fff; font: 12px/1.4 var(--font-mono); outline: none; }
+.term-findbar input:focus { border-color: #7d7aff; }
+.term-findcount { min-width: 64px; color: #98989f; }
+.term-findbar button { width: 24px; height: 22px; display: grid; place-items: center; border-radius: 6px; color: #c7c7cc; }
+.term-findbar button:hover:not(:disabled) { background: rgba(255, 255, 255, 0.1); color: #fff; }
+.term-choices { list-style: none; margin: 0; padding: 6px 16px 0; display: flex; flex-wrap: wrap; gap: 4px 12px; border-top: 1px solid rgba(255, 255, 255, 0.08); }
+.term-choices button { padding: 1px 4px; border-radius: 4px; color: #d1d1d6; font: inherit; }
+.term-choices button:hover { background: rgba(255, 255, 255, 0.1); color: #fff; }
+.term-history { display: flex; flex-direction: column; gap: 4px; padding: 8px 16px; border-top: 1px solid rgba(255, 255, 255, 0.08); }
+.term-history input { padding: 3px 8px; border: 1px solid #7d7aff; border-radius: 6px; background: rgba(255, 255, 255, 0.06); color: #fff; font: inherit; outline: none; }
+.term-history ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column-reverse; }
+.term-history button { width: 100%; padding: 1px 8px; border-radius: 4px; color: #d1d1d6; font: inherit; text-align: left; white-space: pre; overflow: hidden; text-overflow: ellipsis; }
+.term-history button[aria-current] { background: rgba(125, 122, 255, 0.25); color: #fff; }
 .term-keep { display: inline-flex; align-items: center; gap: 4px; color: #98989f; font: var(--fs-xs) / 1 system-ui, sans-serif; white-space: nowrap; }
 .term-places, .term-procs { list-style: none; margin: 0; padding: 0 var(--sp-2); display: flex; flex-direction: column; gap: 1px; }
 .term-place { height: 28px; color: inherit; font-size: var(--fs-sm); }

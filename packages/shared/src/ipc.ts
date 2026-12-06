@@ -1835,6 +1835,8 @@ export interface MobiusBridge {
     places(): Promise<{ cwd: string; name: string; within?: string }[]>;
     /** Where `cd target` leads from `cwd`. */
     resolve(cwd: string, target: string): Promise<{ ok: true; cwd: string } | NotesFailure>;
+    /** Tab completion: names in the folder a partly typed path points into, starting with its last part; folders end in `/`. */
+    complete?(cwd: string, partial: string): Promise<{ ok: true; names: string[] } | NotesFailure>;
     run(cwd: string, command: string): Promise<(CodeTestRun & { cwd: string }) | NotesFailure>;
     start(cwd: string, command: string): Promise<{ id: number } | NotesFailure>;
     /** Starts a command typed at the prompt; what it prints comes from `output` as it runs, and `stop` stops it. */
