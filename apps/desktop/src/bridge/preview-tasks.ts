@@ -1,4 +1,5 @@
 import type { TaskAt, TaskChange, TaskItem, TaskRepeat } from '@mobius/shared';
+import { nextRepeat } from '../task-repeat';
 
 /**
  * The preview's Tasks: lists kept in memory for as long as the preview is open, so the app can be used and looked
@@ -13,20 +14,8 @@ const day = (offset: number): string => {
 };
 const row = (text: string, due: string | null, extra: Partial<Row> = {}): Row => ({ text, done: false, due, time: null, repeat: null, flagged: false, notes: '', under: null, ...extra });
 
-/** The day after `due` a task repeating `every` falls on (as the Rust side does). */
-function nextDue(due: string, every: TaskRepeat): string {
-  const [y, m, d] = due.split('-').map(Number) as [number, number, number];
-  const at = new Date(y, m - 1, d);
-  if (every === 'day') at.setDate(d + 1);
-  else if (every === 'week') at.setDate(d + 7);
-  else if (every === 'weekday') at.setDate(d + (at.getDay() === 5 ? 3 : at.getDay() === 6 ? 2 : 1));
-  else {
-    const months = every === 'month' ? 1 : 12;
-    const last = new Date(y, m - 1 + months + 1, 0).getDate();
-    at.setFullYear(y, m - 1 + months, Math.min(d, last));
-  }
-  return `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, '0')}-${String(at.getDate()).padStart(2, '0')}`;
-}
+/** The day after `due` a task repeating `every` falls on (as the Rust side does); one after done counts from today. */
+const nextDue = (due: string, every: TaskRepeat): string => nextRepeat(every.endsWith(' after done') ? day(0) : due, every) ?? due;
 
 function sample(): Record<string, Row[]> {
   const sled = row('Book the sled for Friday', day(2), { flagged: true, notes: 'Dana has the yard code. Ask for the long trailer.' });

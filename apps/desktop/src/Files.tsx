@@ -1,6 +1,6 @@
 import { forgetLink, linkOf, moveLink } from './drive-links';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { FileEntry, FilePeek, FilesActionResult, TrashEntry } from '@mobius/shared';
+import type { FileEntry, FilePeek, FilesActionResult, FoundEntry, TrashEntry } from '@mobius/shared';
 import { RichText } from './RichText';
 import { describeChange, KEPT_EVENT, keepTurn, keptTurns, turnId, undoAt } from './ReviewStrip';
 import { ReviewActions, WhyThis } from './ReviewBar';
@@ -21,7 +21,7 @@ import { conflictStem, pairFor } from './sync-view';
 import './files.css';
 
 /** Where Files is looking: a folder of the workspace, what Mobius made, or the Trash. */
-export type FilesPlace = { kind: 'folder'; path: string } | { kind: 'made' } | { kind: 'trash' } | DrivePlace;
+export type FilesPlace = { kind: 'folder'; path: string } | { kind: 'made' } | { kind: 'trash' } | { kind: 'recent' } | DrivePlace;
 
 const samePlace = (a: FilesPlace, b: FilesPlace) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -80,6 +80,8 @@ export function useFiles(conversation: string, busy: boolean) {
   const reveal = (path: string) => {
     const folderOf = parentOf(path);
     const name = path.slice(path.lastIndexOf('/') + 1);
+    // Found by Search everywhere, it is shown in its own folder.
+    setEverywhere(false);
     if (place.kind === 'folder' && place.path === folderOf) setQuery(name);
     else { nextQuery.current = name; setPlace({ kind: 'folder', path: folderOf }); }
   };
@@ -198,9 +200,11 @@ export function useFiles(conversation: string, busy: boolean) {
     // A file from a drive is copied into the workspace folder; one of the workspace's own moves.
     const fromDrive = drives.dragging && !drives.dragging.folder && drives.canCopy ? drives.dragging : null;
     return {
-      'data-drop': ((dragging !== null || fromDrive !== null) && over === into) || undefined,
+      'data-drop': over === into || undefined,
       onDragOver: (e) => {
         if (fromDrive) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; if (over !== into) setOver(into); return; }
+        // Files from this computer (Explorer, Finder, the desktop) are copied in.
+        if (!dragging && !drives.dragging && e.dataTransfer.types.includes('Files')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; if (over !== into) setOver(into); return; }
         if (!dragging || !canMoveInto(dragging, into)) return;
         e.preventDefault(); e.dataTransfer.dropEffect = 'move';
         if (over !== into) setOver(into);
@@ -211,6 +215,7 @@ export function useFiles(conversation: string, busy: boolean) {
         const path = dragging;
         setDragging(null); setOver(null);
         if (fromDrive) { drives.setDragging(null); void drives.download(fromDrive.drive, fromDrive.path, into).then((to) => { if (to) { void list(); void listRoots(); } }); return; }
+        if (!path && e.dataTransfer.files.length > 0) { void addFiles(Array.from(e.dataTransfer.files), into); return; }
         if (path && canMoveInto(path, into)) void moveAll(draggingAll.current, into);
       },
     };
@@ -265,7 +270,61 @@ export function useFiles(conversation: string, busy: boolean) {
     });
   }, [place, seenKey]);
   const show = (path: string) => void window.mobius.files?.show?.(path);
-  const can = { change: typeof window.mobius.files?.rename === 'function', move: typeof window.mobius.files?.move === 'function', copy: typeof window.mobius.files?.copy === 'function', show: typeof window.mobius.files?.show === 'function', trash: typeof window.mobius.files?.trashList === 'function' };
+  // Favourites: folders pinned to the sidebar, as Finder's Favorites and Explorer's Quick access; kept on this computer.
+  const [favourites, setFavourites] = useState<string[]>(readFavourites);
+  const toggleFavourite = useCallback((path: string) => setFavourites((cur) => {
+    const next = cur.includes(path) ? cur.filter((p) => p !== path) : [...cur, path];
+    try { localStorage.setItem(FAVOURITES_KEY, JSON.stringify(next)); } catch { /* kept until Mobius closes */ }
+    return next;
+  }), []);
+  // Recents, and Search everywhere: files from anywhere in the workspace, each with where it is.
+  const [everywhere, setEverywhere] = useState(false);
+  const [found, setFound] = useState<FoundEntry[] | null>(null);
+  const [foundMore, setFoundMore] = useState(false);
+  const searching = everywhere && query.trim() !== '' && place.kind === 'folder';
+  const loadFound = useCallback(async () => {
+    if (place.kind === 'recent') {
+      const got = await window.mobius.files?.recent?.(100).catch(() => null);
+      setFound(got && 'entries' in got ? got.entries : []); setFoundMore(false);
+    }
+  }, [place.kind]);
+  useEffect(() => { if (place.kind === 'recent') { setFound(null); void loadFound(); } }, [place.kind, loadFound]);
+  useEffect(() => { if (searching) setFound(null); }, [searching]);
+  useEffect(() => {
+    if (!searching) return undefined;
+    let live = true;
+    // Read as the person types, a moment after the last key.
+    const t = window.setTimeout(() => {
+      void window.mobius.files?.find?.(query.trim(), 200).then((got) => {
+        if (!live) return;
+        setFound('entries' in got ? got.entries : []); setFoundMore('truncated' in got && got.truncated);
+      }).catch(() => { if (live) setFound([]); });
+    }, 180);
+    return () => { live = false; window.clearTimeout(t); };
+  }, [searching, query]);
+  // Files from this computer, dropped on a folder or chosen with Add Files: copied in, with Undo.
+  const [added, setAdded] = useState<{ paths: string[]; to: string } | null>(null);
+  const addFiles = async (list: readonly File[], into: string): Promise<string[]> => {
+    const made: string[] = [];
+    for (const file of list) {
+      const data = await readBase64(file).catch(() => null);
+      if (data === null) { setNotice(`“${file.name}” could not be read.`); continue; }
+      const path = await after(window.mobius.files?.addFile?.(into, file.name, data));
+      if (path) made.push(path);
+    }
+    if (made.length > 0) setAdded({ paths: made, to: into });
+    return made;
+  };
+  const undoAdd = async () => {
+    if (!added) return;
+    for (const path of added.paths) await window.mobius.files?.trash?.(path)?.catch(() => null);
+    setAdded(null);
+    void list(); void listRoots();
+  };
+  // A .zip made from what is picked, beside it, and a .zip unpacked into a folder of its name.
+  const compress = async (paths: string[], into: string): Promise<string | null> => after(window.mobius.files?.compress?.(paths, into));
+  const extract = async (path: string): Promise<string | null> => after(window.mobius.files?.extract?.(path));
+  const can = { recent: typeof window.mobius.files?.recent === 'function', find: typeof window.mobius.files?.find === 'function', add: typeof window.mobius.files?.addFile === 'function', zip: typeof window.mobius.files?.compress === 'function', change: typeof window.mobius.files?.rename === 'function', move: typeof window.mobius.files?.move === 'function', copy: typeof window.mobius.files?.copy === 'function', show: typeof window.mobius.files?.show === 'function', trash: typeof window.mobius.files?.trashList === 'function' };
   return {
     /** Mobius's turn is still running: its changes show, and Keep and Discard wait for the end. */
     working: busy,
@@ -273,9 +332,21 @@ export function useFiles(conversation: string, busy: boolean) {
     entries, roots, problem, made, conversation, keep, discard, sort, setSort, query, setQuery,
     drives, sync, syncDialog, setSyncDialog, compare, reveal,
     newFolder, rename, trash, putBack, show, trashed, moved, moveTo, moveAll, undoMove, dismissMoved: () => setMoved(null), copied, copyAll, undoCopy, dismissCopied: () => setCopied(null), drag, drop, dragging, clip, setClip, paste, trashItems, putBackItem, emptyTrash, seen, loading, dismissTrashed: () => setTrashed(null), notice, dismissNotice: () => setNotice(null), can,
+    favourites, toggleFavourite, everywhere, setEverywhere, searching, found, foundMore, loadFound, added, addFiles, undoAdd, dismissAdded: () => setAdded(null), compress, extract,
     available: window.mobius.files !== undefined,
   };
 }
+const FAVOURITES_KEY = 'mobius.files.favourites';
+const readFavourites = (): string[] => {
+  try { const v: unknown = JSON.parse(localStorage.getItem(FAVOURITES_KEY) ?? '[]'); return Array.isArray(v) ? v.filter((p): p is string => typeof p === 'string') : []; } catch { return []; }
+};
+/** A file's bytes as base64, for the host. */
+const readBase64 = (file: File): Promise<string> => new Promise((resolve, reject) => {
+  const reader = new FileReader();
+  reader.onload = () => { const url = String(reader.result ?? ''); resolve(url.slice(url.indexOf(',') + 1)); };
+  reader.onerror = () => reject(reader.error);
+  reader.readAsDataURL(file);
+});
 export type FilesState = ReturnType<typeof useFiles>;
 
 /** Things acted on, in a toast: “Plan.md” for one, “3 items” for more. */
@@ -293,6 +364,7 @@ const folderName = (name: string) => { const app = appOf(name); return app && !n
 export function filesTitle(files: FilesState): string {
   if (files.place.kind === 'made') return 'Made by Mobius';
   if (files.place.kind === 'trash') return 'Trash';
+  if (files.place.kind === 'recent') return 'Recents';
   if (files.place.kind === 'add-drive') return 'Add a drive';
   if (files.place.kind === 'drive') return files.place.path ? files.place.path.slice(files.place.path.lastIndexOf('/') + 1) : files.drives.account?.name ?? 'Drive';
   const parts = files.place.path ? files.place.path.split('/') : [];
@@ -343,9 +415,23 @@ export function FilesSidebar({ files, pin }: { files: FilesState; pin?: ReactNod
   // things. The list itself marks the folder with Mobius's dot, so the dot is not shown twice.
   const held = new Map<string, number>();
   for (const f of files.made.files) { const r = f.split('/')[0]!; if (!files.seen.has(r)) held.set(r, (held.get(r) ?? 0) + 1); }
+  const [favMenu, setFavMenu] = useState<{ path: string; x: number; y: number } | null>(null);
   return (
     <AppSidebar label="Places">
-      <SidebarSearch label={files.place.kind === 'made' ? 'Search Made by Mobius' : files.place.kind === 'trash' ? 'Search the Trash' : 'Search this folder'} value={files.query} onChange={files.setQuery} />
+      <SidebarSearch label={files.place.kind === 'made' ? 'Search Made by Mobius' : files.place.kind === 'trash' ? 'Search the Trash' : files.place.kind === 'recent' ? 'Search Recents' : files.everywhere ? 'Search everywhere' : 'Search this folder'} value={files.query} onChange={files.setQuery} />
+      {/* Recents, and the folders the person pinned, first, as Finder's Favorites and Explorer's Quick access. */}
+      <SidebarSection title="Favourites">
+        {files.can.recent && <SidebarRow icon={placeIcon('recent')} label="Recents" current={files.place.kind === 'recent'} onSelect={() => files.setPlace({ kind: 'recent' })} />}
+        {files.favourites.map((f) => (
+          <SidebarRow key={f} icon={<FileIcon path={f} type="folder" size="side" />} label={placeName(f)} title={f} current={here === f}
+            onSelect={() => files.setPlace({ kind: 'folder', path: f })} drop={files.can.move ? files.drop(f) : undefined}
+            onContextMenu={(e) => { e.preventDefault(); setFavMenu({ path: f, x: e.clientX, y: e.clientY }); }} />
+        ))}
+      </SidebarSection>
+      {favMenu && <PointMenu x={favMenu.x} y={favMenu.y} label={placeName(favMenu.path)} onClose={() => setFavMenu(null)} entries={[
+        { label: 'Open', run: () => files.setPlace({ kind: 'folder', path: favMenu.path }) },
+        { label: 'Remove from Favourites', run: () => files.toggleFavourite(favMenu.path) },
+      ]} />}
       {/* Adding a place is a + on its group's header, so the lists show only places (the panel look). */}
       <SidebarSection title="This computer" {...(pin || files.drives.canAddPlace ? { action: <>{pin}{files.drives.canAddPlace && <AddPlace label="Add a folder…" title="Show a folder on this computer in Files" onAdd={() => void files.drives.addPlace()} />}</> } : {})}>
         <SidebarRow icon={placeIcon('workspace')} label="Workspace" current={here === ''} onSelect={() => files.setPlace({ kind: 'folder', path: '' })} drop={files.can.move ? files.drop('') : undefined} />
@@ -570,6 +656,17 @@ function FilesTabs() {
 /** The right-click menu's entries that also sit in the bar while one thing is picked. */
 const BAR_ACTIONS = /^(Open|Rename|Duplicate|Copy path|Show in Finder|Show in Explorer|Move to Trash)$/;
 
+/** Where a search looks, as Finder's "Search: This Mac | folder": the folder open, or the whole workspace. */
+function SearchScope({ files }: { files: FilesState }) {
+  return (
+    <div className="files-scope" role="radiogroup" aria-label="Search in">
+      <span className="files-scope-label">Search</span>
+      <button type="button" role="radio" className="files-scope-btn" aria-checked={!files.everywhere} onClick={() => files.setEverywhere(false)}>{files.place.kind === 'folder' ? placeName(files.place.path) : 'This folder'}</button>
+      <button type="button" role="radio" className="files-scope-btn" aria-checked={files.everywhere} onClick={() => files.setEverywhere(true)}>Everywhere</button>
+    </div>
+  );
+}
+
 /** Back, Forward and (in a folder) New folder, in the toolbar: Files has no bar of its own above the list. */
 function FilesTools({ files, onNewFolder, children }: { files: FilesState; onNewFolder?: (() => void) | undefined; children?: ReactNode }) {
   return (
@@ -597,6 +694,8 @@ export function FilesPage({ files, onOpenFile, onAsk }: { files: FilesState; onO
   const setSelected = (path: string | null) => { setOne(path); setPicked(path ? new Set([path]) : new Set()); anchor.current = path; };
   const [menu, setMenu] = useState<{ path: string; type: FileEntry['type']; x: number; y: number } | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
+  const [foundAt, setFoundAt] = useState<{ entry: FoundEntry; x: number; y: number } | null>(null);
+  const adding = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const here = files.place.kind === 'folder' ? files.place.path : '';
   useEffect(() => { setSelected(null); setRenaming(null); }, [files.place]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -606,7 +705,7 @@ export function FilesPage({ files, onOpenFile, onAsk }: { files: FilesState; onO
       if (e.ctrlKey && e.shiftKey && (e.key === 'N' || e.key === 'n') && files.place.kind === 'folder' && files.can.change) { e.preventDefault(); void startNewFolder(); return; }
       // Ctrl+F searches the folder, as in Explorer: the panel's Search box.
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && (e.key === 'f' || e.key === 'F') && !e.defaultPrevented) {
-        const box = document.querySelector<HTMLInputElement>('input[aria-label="Search this folder"], input[aria-label="Search Made by Mobius"], input[aria-label="Search the Trash"]');
+        const box = document.querySelector<HTMLInputElement>('input[aria-label="Search this folder"], input[aria-label="Search everywhere"], input[aria-label="Search Recents"], input[aria-label="Search Made by Mobius"], input[aria-label="Search the Trash"]');
         if (box) { e.preventDefault(); box.focus(); box.select(); return; }
       }
       const t = e.target as HTMLElement | null;
@@ -681,6 +780,9 @@ export function FilesPage({ files, onOpenFile, onAsk }: { files: FilesState; onO
     ...(all.some(movable) ? [{ label: many ? `Cut ${all.length} Items` : 'Cut', keys: 'Ctrl+X', run: () => cutAll(all) }] : []),
     ...(files.can.copy ? [{ label: many ? `Copy ${all.length} Items` : 'Copy', keys: 'Ctrl+C', run: () => copyAll(all) }] : []),
     ...(files.can.copy ? [{ label: 'Duplicate', keys: 'Ctrl+D', run: () => duplicate(all) }] : []),
+    ...(files.can.zip && files.place.kind === 'folder' ? [{ label: many ? `Compress ${all.length} Items` : 'Compress', run: () => void files.compress(all, here).then((made) => { if (made) pickMade([made]); }) }] : []),
+    ...(!many && files.can.zip && type === 'file' && /\.zip$/i.test(path) ? [{ label: 'Extract', run: () => void files.extract(path).then((made) => { if (made) pickMade([made]); }) }] : []),
+    ...(!many && type === 'folder' ? [{ label: files.favourites.includes(path) ? 'Remove from Favourites' : 'Add to Favourites', run: () => files.toggleFavourite(path) }] : []),
     ...(!many && type === 'folder' && files.clip && files.clip.paths.some((c) => files.clip!.mode === 'copy' || canMoveInto(c, path)) ? [{ label: `${files.clip.mode === 'cut' ? 'Move' : 'Paste'} ${clipName} Here`, run: () => void files.paste(path) }] : []),
     ...(many ? [] : [{ label: 'Copy path', keys: 'Ctrl+Shift+C', run: () => copyPath(path) }]),
     ...(!many && type === 'file' && files.place.kind === 'folder' && window.mobius.files?.peek ? [{ label: 'Show beside', run: () => showPiece('files.file', path) }] : []),
@@ -729,6 +831,7 @@ export function FilesPage({ files, onOpenFile, onAsk }: { files: FilesState; onO
       {files.notice && <p className="field-error files-notice" role="alert">{files.notice} <button type="button" className="review-btn" onClick={files.dismissNotice}>OK</button></p>}
       {files.moved && <UndoToast text={`Moved ${itemsName(files.moved.items.map((i) => i.path))} to ${placeName(files.moved.to)}`} onUndo={() => void files.undoMove()} onDismiss={files.dismissMoved} />}
       {files.copied && <UndoToast text={`Copied ${itemsName(files.copied.paths)} to ${placeName(files.copied.to)}`} onUndo={() => void files.undoCopy()} onDismiss={files.dismissCopied} />}
+      {files.added && <UndoToast text={`Added ${itemsName(files.added.paths)} to ${placeName(files.added.to)}`} onUndo={() => void files.undoAdd()} onDismiss={files.dismissAdded} />}
       {files.trashed && <UndoToast text={`Moved ${itemsName(files.trashed.map((t) => t.path))} to the Trash`} onUndo={() => void files.putBack()} onDismiss={files.dismissTrashed} />}
       <DriveBars drives={files.drives} />
       {files.sync.notice && <p className="field-error files-notice" role="alert">{files.sync.notice} <button type="button" className="review-btn" onClick={files.sync.dismissNotice}>OK</button></p>}
@@ -786,6 +889,64 @@ export function FilesPage({ files, onOpenFile, onAsk }: { files: FilesState; onO
           </>
         )}
         {fileMenu}
+      </section>
+    );
+  }
+
+  // Recents, and Search everywhere: files from anywhere, each saying where it is. Opening goes to it; Show in
+  // Folder goes to its folder with it picked.
+  if (files.place.kind === 'recent' || files.searching) {
+    const q = files.place.kind === 'recent' ? files.query.trim().toLowerCase() : '';
+    const list = (files.found ?? []).filter((e) => !q || e.name.toLowerCase().includes(q));
+    const label = files.place.kind === 'recent' ? 'Recents' : 'Found everywhere';
+    const foundMenu = (e: FoundEntry): MenuEntry[] => [
+      { label: 'Open', keys: 'Enter', run: () => open(e.path, e.type) },
+      { label: 'Show in Folder', run: () => files.reveal(e.path) },
+      { label: 'Copy path', run: () => copyPath(e.path) },
+      ...(files.can.show ? [{ label: SHOW_IN, run: () => files.show(e.path) }] : []),
+    ];
+    const step = (by: number) => {
+      const at = list.findIndex((e) => e.path === selected);
+      const next = list[Math.max(0, Math.min(list.length - 1, at < 0 ? 0 : at + by))];
+      if (!next) return;
+      setSelected(next.path);
+      listRef.current?.querySelector<HTMLElement>(`[data-path="${CSS.escape(next.path)}"]`)?.focus();
+    };
+    return (
+      <section className="skills-page files-page" aria-label={label}>
+        <FilesTools files={files} />
+        <FilesTabs />
+        {files.searching && <SearchScope files={files} />}
+        {bars}
+        {files.found === null ? (
+          <div className="files-loading" role="status" aria-label="Loading">{['46%', '32%', '58%'].map((w) => <span key={w} style={{ '--w': w } as React.CSSProperties} />)}</div>
+        ) : list.length === 0 ? (
+          files.place.kind === 'recent'
+            ? <EmptyState icon={GLYPH.recent} title="Nothing yet" line="Files you change show here, newest first." />
+            : <p className="note-empty files-none">Nothing in the workspace is called “{files.query}”.</p>
+        ) : (
+          <div className="files-table files-found" role="grid" aria-label={label}>
+            <div className="files-head" role="row"><span role="columnheader" className="files-col">Name</span><span role="columnheader" className="files-col">Modified</span><span role="columnheader" className="files-col">Where</span><span role="columnheader" className="files-col">Size</span></div>
+            <div ref={listRef} role="rowgroup" onKeyDown={(ev) => {
+              if (ev.key === 'ArrowDown') { ev.preventDefault(); step(1); }
+              else if (ev.key === 'ArrowUp') { ev.preventDefault(); step(-1); }
+              else if (ev.key === 'Enter') { const e = list.find((x) => x.path === selected); if (e) { ev.preventDefault(); open(e.path, e.type); } }
+            }}>
+              {list.map((e, i) => (
+                <div key={e.path} role="row" tabIndex={selected === e.path || (!selected && i === 0) ? 0 : -1} data-path={e.path} aria-selected={selected === e.path} className="files-row" aria-label={e.name}
+                  title={e.path} onClick={() => setSelected(e.path)} onDoubleClick={() => open(e.path, e.type)}
+                  onContextMenu={(ev) => { ev.preventDefault(); setSelected(e.path); setFoundAt({ entry: e, x: ev.clientX, y: ev.clientY }); }}>
+                  <span role="gridcell" className="files-cell files-name"><FileIcon path={e.path} type={e.type} /><span className="files-label">{e.name}</span></span>
+                  <span role="gridcell" className="files-cell files-date">{e.modified ? relativeTime(e.modified, Date.now()) : '—'}</span>
+                  <span role="gridcell" className="files-cell files-where"><button type="button" className="files-where-link" title="Show in its folder" onClick={(ev) => { ev.stopPropagation(); files.reveal(e.path); }}>{placeName(parentOf(e.path))}</button></span>
+                  <span role="gridcell" className="files-cell files-size">{e.type === 'folder' ? '—' : size(e.bytes)}</span>
+                </div>
+              ))}
+              {files.foundMore && <p className="note-empty files-none">Showing the first {list.length}. Type more to narrow it.</p>}
+            </div>
+          </div>
+        )}
+        {foundAt && <PointMenu x={foundAt.x} y={foundAt.y} label={foundAt.entry.name} entries={foundMenu(foundAt.entry)} onClose={() => setFoundAt(null)} />}
       </section>
     );
   }
@@ -865,19 +1026,22 @@ export function FilesPage({ files, onOpenFile, onAsk }: { files: FilesState; onO
     else if (e.key.length === 1 && e.key !== ' ' && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); jumpTo(e.key); }
   };
   return (
-    <section className="skills-page files-page" aria-label="Files">
+    <section className="skills-page files-page" aria-label="Files" {...(files.can.add && files.can.change ? files.drop(here) : {})}>
       <FilesTools files={files} onNewFolder={files.can.change ? () => void startNewFolder() : undefined}>
         {/* List or grid, as Finder and Drive switch: one two-way control. */}
         <span className="seg files-view" role="radiogroup" aria-label="View">
           <button type="button" role="radio" className="seg-btn" aria-checked={view === 'list'} title="As a list" aria-label="List" onClick={() => changeView('list')}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 6h12M4 10h12M4 14h12" /></svg></button>
           <button type="button" role="radio" className="seg-btn" aria-checked={view === 'grid'} title="As a grid" aria-label="Grid" onClick={() => changeView('grid')}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 4h5v5H4zM11 4h5v5h-5zM4 11h5v5H4zM11 11h5v5h-5z" /></svg></button>
         </span>
+        {files.can.add && files.can.change && <IconButton label="Add files" title="Add files from this computer" icon={<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 13.5V4.5M6.5 8 10 4.5 13.5 8M4.5 12.5v2a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-2" /></svg>} onClick={() => adding.current?.click()} />}
         {herePair && <>
           <IconButton label={herePair.paused ? 'Resume syncing' : 'Pause syncing'} icon={<svg viewBox="0 0 20 20" aria-hidden="true">{herePair.paused ? <path d="M7 5.5v9l7.5-4.5z" /> : <path d="M7.5 5.5v9M12.5 5.5v9" />}</svg>} onClick={() => void files.sync.pause(herePair, !herePair.paused)} />
           <Button kind="quiet" disabled={herePair.paused} onClick={() => void files.sync.syncNow(herePair)}>Sync now</Button>
         </>}
       </FilesTools>
       <FilesTabs />
+      <input ref={adding} type="file" multiple hidden aria-label="Files to add" onChange={(e) => { const list = Array.from(e.target.files ?? []); e.target.value = ''; if (list.length) void files.addFiles(list, here).then(pickMade); }} />
+      {files.query.trim() && files.can.find && <SearchScope files={files} />}
       {/* What is picked: its everyday actions, the same as its right-click menu's, beside Back and Forward. */}
       {pickedRow && (
         <ToolbarControls label="Selection">

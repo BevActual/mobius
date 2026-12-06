@@ -219,10 +219,14 @@ export const isNotesFailure = (value: unknown): value is NotesFailure =>
  * One task in a list of the Tasks app: a checkbox line in `tasks/<list>.md`. `line` is where it is in the file.
  * `notes` are the lines indented under it; `parent` is the line of the task it sits under, when it is a subtask.
  */
-export interface TaskItem { line: number; text: string; done: boolean; due: string | null; /** HH:MM on the due date. */ time?: string | null; repeat?: TaskRepeat | null; flagged?: boolean; notes?: string; parent?: number | null; /** When it is planned for, as Things has it: a day (YYYY-MM-DD) or 'someday'. `due` is its deadline. */ when?: string | null; /** The day it was ticked off, for the Logbook. */ doneOn?: string | null }
-/** How a task comes back once ticked off: its due date moves to the next one and it stays open. */
-export type TaskRepeat = 'day' | 'weekday' | 'week' | 'month' | 'year';
-export interface TaskList { list: string; tasks: TaskItem[]; version: string }
+export interface TaskItem { line: number; text: string; done: boolean; due: string | null; /** HH:MM on the due date. */ time?: string | null; /** The line of the heading it is under, when it is under one. */ heading?: number; repeat?: TaskRepeat | null; flagged?: boolean; notes?: string; parent?: number | null; /** When it is planned for, as Things has it: a day (YYYY-MM-DD) or 'someday'. `due` is its deadline. */ when?: string | null; /** The day it was ticked off, for the Logbook. */ doneOn?: string | null }
+/** How a task comes back once ticked off: its due date moves to the next one and it stays open. 'day', 'weekday',
+ *  'week', 'month' or 'year'; '2 weeks' (2-99 days, weeks, months or years); chosen days 'mon, wed, fri'; any but
+ *  chosen days may end ' after done' (counted from when it is ticked off). See apps/desktop/src/task-repeat.ts. */
+export type TaskRepeat = string;
+/** A heading in a list (`## Packing`): the tasks after it, up to the next one, are its section. */
+export interface TaskHeading { line: number; text: string }
+export interface TaskList { list: string; tasks: TaskItem[]; /** In file order; absent from an older host. */ headings?: TaskHeading[]; version: string }
 export interface TaskListInfo { name: string; open: number; done: number; /** The CalDAV account a list is kept on (its changes go there first); absent for the person's own lists. */ account?: string }
 export interface TaskChange { text?: string; done?: boolean; due?: string | null; time?: string | null; repeat?: TaskRepeat | null; flagged?: boolean; notes?: string; /** A day, 'someday', or null to clear it. */ when?: string | null }
 /** Where a task points: its line and its words, which must still match. */
@@ -238,7 +242,7 @@ export interface TasksChanged { list: string | null; by: 'person' | 'assistant' 
 export type CalendarAnswer = 'needs-action' | 'accepted' | 'declined' | 'tentative' | '';
 /** Someone on an event: an attendee or its organizer, by address. */
 export interface CalendarPerson { name: string; email: string; status: CalendarAnswer }
-export interface CalendarEvent { id: string; calendar: string; title: string; start: string; end: string; allDay: boolean; location: string; notes: string; repeats: boolean; repeat?: string; /** For a time of a repeating event, which time of the series it is (its start as the series has it). */ occurrence?: string; readOnly?: boolean; /** Who is invited, in the file's order. */ attendees?: CalendarPerson[]; /** Who sent the invitation. */ organizer?: CalendarPerson | null; /** The alert, as minutes before it starts (negative: after its start); null for none. */ alert?: number | null }
+export interface CalendarEvent { id: string; calendar: string; title: string; start: string; end: string; allDay: boolean; location: string; notes: string; repeats: boolean; repeat?: string; /** Its repeat as an iCalendar rule (`FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,WE`), for a custom one. */ rule?: string | null; /** For a time of a repeating event, which time of the series it is (its start as the series has it). */ occurrence?: string; readOnly?: boolean; /** Who is invited, in the file's order. */ attendees?: CalendarPerson[]; /** Who sent the invitation. */ organizer?: CalendarPerson | null; /** The alert, as minutes before it starts (negative: after its start); null for none. */ alert?: number | null }
 /** What Mobius remembers, sorted as How I work in the Wiki shows it: about you, preferences, projects, people, learned skills. */
 export type MemoryCategory = 'you' | 'prefs' | 'work' | 'people' | 'skills';
 export interface MemoryItem { text: string; category: MemoryCategory; source: string; /** Mobius noticed it and you have not kept it yet: shown dashed in How I work. */ learned?: boolean }
@@ -1037,6 +1041,16 @@ export interface MobiusBridge {
     show?(path: string): Promise<void>;
     /** Space in Files: the start of a text file, or a picture as a data URL, or why there is no preview. Read only. */
     peek?(path: string): Promise<FilePeek>;
+    /** Files changed most lately anywhere in the workspace, newest first (Recents). */
+    recent?(most?: number): Promise<{ entries: FoundEntry[] } | { error: string }>;
+    /** Files and folders anywhere in the workspace whose name holds every word of `query`, folders first. */
+    find?(query: string, most?: number): Promise<{ entries: FoundEntry[]; truncated: boolean } | { error: string }>;
+    /** A file from this computer (its bytes as base64) added to `folder`; a taken name gets a number. */
+    addFile?(folder: string, name: string, base64: string): Promise<FilesActionResult>;
+    /** Files and folders packed into one .zip in `folder`: "Name.zip" for one, "Archive.zip" for several. */
+    compress?(paths: string[], folder: string): Promise<FilesActionResult>;
+    /** A .zip unpacked beside itself, into a folder of its name. */
+    extract?(path: string): Promise<FilesActionResult>;
   };
   /** Only the desktop app: what extends Mobius. */
   extensions?: {
@@ -1066,7 +1080,14 @@ export interface MobiusBridge {
     read(list: string): Promise<TaskList | NotesFailure>;
     createList(name: string): Promise<{ name: string } | NotesFailure>;
     /** `under`: the task it goes under, as a subtask. */
-    add(list: string, text: string, due: string | null, options?: { flagged?: boolean; under?: TaskAt; time?: string; repeat?: TaskRepeat; when?: string }): Promise<TaskList | NotesFailure>;
+    /** `heading`: the heading whose section it goes at the end of. With headings and neither, it goes above the first. */
+    add(list: string, text: string, due: string | null, options?: { flagged?: boolean; under?: TaskAt; heading?: TaskAt; time?: string; repeat?: TaskRepeat; when?: string }): Promise<TaskList | NotesFailure>;
+    addHeading?(list: string, text: string): Promise<TaskList | NotesFailure>;
+    renameHeading?(list: string, line: number, expect: string, to: string): Promise<TaskList | NotesFailure>;
+    /** Its tasks stay, in the section above. */
+    removeHeading?(list: string, line: number, expect: string): Promise<TaskList | NotesFailure>;
+    /** To the end of a section of the same list: under `heading`, or above the first heading when it is absent. */
+    moveInto?(list: string, line: number, expect: string, heading?: TaskAt): Promise<TaskList | NotesFailure>;
     update(list: string, line: number, expect: string, change: TaskChange): Promise<TaskList | NotesFailure>;
     /** Takes its notes and subtasks too; `removed` is what went, for `restore`. */
     remove(list: string, line: number, expect: string): Promise<(TaskList & { removed?: { line: number; text: string } }) | NotesFailure>;
@@ -1154,6 +1175,8 @@ export interface MobiusBridge {
     matrixVerify?(account: string, step: 'start' | 'check' | 'match' | 'differ' | 'cancel'): Promise<MatrixVerification | NotesFailure>;
   };
   /** The Calendar app. Only the Tauri shell has it. */
+  /** A reminder the person set (a task's time, an event's alert), told by the system while Mobius is in the background. */
+  notices?: { remind(title: string, body: string): Promise<{ ok: true; shown: boolean } | NotesFailure> };
   calendar?: {
     calendars(): Promise<string[] | NotesFailure>;
     /** Between two days, both included. */
@@ -1164,6 +1187,10 @@ export interface MobiusBridge {
     /** One of the person's own calendars deleted, kept aside under `id` for `restoreCalendar`. */
     removeCalendar?(name: string): Promise<{ id: string; name: string; events: number } | NotesFailure>;
     restoreCalendar?(id: string): Promise<{ name: string } | NotesFailure>;
+    /** A calendar as the text of an iCalendar (.ics) file, to save a copy. */
+    exportIcs?(name: string): Promise<{ name: string; text: string; events: number; /** Where the copy was saved, inside the workspace (Exports/Name.ics). */ path?: string } | NotesFailure>;
+    /** An .ics file's events put into one of the person's own calendars; an event it already has (same UID) is replaced. */
+    importIcs?(calendar: string, text: string): Promise<{ calendar: string; added: number; updated: number } | NotesFailure>;
     add(calendar: string, draft: CalendarDraft): Promise<CalendarEvent | NotesFailure>;
     update(calendar: string, id: string, draft: CalendarDraft): Promise<CalendarEvent | NotesFailure>;
     /** A repeating event's one time (`occurrence`) or it and the times after it, with `scope`; otherwise all of it. */
@@ -2261,6 +2288,8 @@ export interface ModelCatalog { current: string; groups: ModelGroup[] }
 
 /** Settings > Advanced > Other apps. */
 export interface FileEntry { name: string; type: 'file' | 'folder'; bytes?: number; /** When it last changed, ms since 1970 (Files only). */ modified?: number; /** A folder: how many things it holds (Files only). */ items?: number }
+/** Something found anywhere in the workspace (Recents, Search everywhere): a FileEntry with its whole path. */
+export interface FoundEntry extends FileEntry { path: string }
 export type FilesActionResult = { ok: true; path: string } | { ok: false; error: string };
 /** Something in Files' Trash: `held` is where it is kept, `from` where it was (empty when not known). */
 export interface TrashEntry { held: string; name: string; from: string; trashed: number; type: 'file' | 'folder'; bytes?: number }

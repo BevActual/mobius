@@ -981,6 +981,21 @@ impl Bridge {
             ("googleDrive", _) => Ok(self.google_drive_call(method, args)),
             ("accounts", _) => Ok(self.accounts_call(method, args)),
             ("providers", _) => Ok(self.providers_call(method, args)),
+            // A reminder the person set (a task's time, an event's alert): told by the system while Mobius is in the
+            // background; the window shows its own pill while it has the focus.
+            ("notices", "remind") => {
+                let words = |i: usize, most: usize| arg(i).as_str().unwrap_or("").trim().chars().take(most).collect::<String>();
+                let (title, body) = (words(0, 120), words(1, 200));
+                if title.is_empty() {
+                    return Ok(failed("a reminder needs words"));
+                }
+                if self.focused() {
+                    return Ok(json!({ "ok": true, "shown": false }));
+                }
+                let silent = lock(&self.preferences).get().get("muteSounds").and_then(Value::as_bool).unwrap_or(false);
+                self.tell(&Notice { kind: "reminder", title, body, conversation: None, silent });
+                Ok(json!({ "ok": true, "shown": true }))
+            }
             ("share", "status") => Ok(self.mcp_server.status()),
             ("share", "token") => Ok(self.mcp_server.reveal_token().map_or(Value::Null, Value::String)),
             ("share", "renewToken") => Ok(self.mcp_server.renew_token()),
@@ -1143,6 +1158,34 @@ impl Bridge {
                 if let (Ok(path), "rename" | "move") = (&done, method) {
                     let _ = lock(&self.google_drive).moved(&text(0), path);
                 }
+                Ok(match done {
+                    Ok(path) => json!({ "ok": true, "path": path }),
+                    Err(error) => json!({ "ok": false, "error": error }),
+                })
+            }
+            // Recents and Search everywhere: across the whole workspace, newest first or by name.
+            ("files", "recent") => Ok(self.workspace.recent(arg(0).as_u64().map_or(100, |n| n as usize)).unwrap_or_else(|error| json!({ "error": error }))),
+            ("files", "find") => Ok(self.workspace.find_named(arg(0).as_str().unwrap_or(""), arg(1).as_u64().map_or(200, |n| n as usize)).unwrap_or_else(|error| json!({ "error": error }))),
+            // The person's own: files from this computer added to a folder, and .zip archives made and unpacked.
+            ("files", "addFile" | "compress" | "extract") => {
+                let text = |i: usize| arg(i).as_str().unwrap_or("").to_owned();
+                let done = match method {
+                    "addFile" => {
+                        let data = arg(2).as_str().unwrap_or("");
+                        if data.len() > 280 * 1024 * 1024 {
+                            Err("that file is too big to add here (limit 200 MB)".to_owned())
+                        } else {
+                            base64::Engine::decode(&base64::engine::general_purpose::STANDARD, data)
+                                .map_err(|_| "that file could not be read".to_owned())
+                                .and_then(|bytes| self.workspace.add_file(&text(0), &text(1), &bytes))
+                        }
+                    }
+                    "compress" => {
+                        let paths: Vec<String> = arg(0).as_array().map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_owned)).collect()).unwrap_or_default();
+                        self.workspace.compress(&paths, &text(1))
+                    }
+                    _ => self.workspace.extract(&text(0)),
+                };
                 Ok(match done {
                     Ok(path) => json!({ "ok": true, "path": path }),
                     Err(error) => json!({ "ok": false, "error": error }),
@@ -4640,7 +4683,15 @@ impl Bridge {
                     // A time on the due date and a repeat ride with the options too.
                     let opt = |k: &str| opts.and_then(|o| o.get(k)).and_then(Value::as_str).filter(|v| !v.is_empty());
                     let when = mobius_workspace::tasks::When { due: text(2).filter(|d| !d.is_empty()), time: opt("time"), repeat: opt("repeat"), start: opt("when") };
-                    tasks.add_task(list, words, when, flagged, under)
+                    // Or the heading whose section it goes at the end of ({ line, expect }).
+                    let heading = opts.and_then(|o| o.get("heading")).and_then(|h| {
+                        let at = h.get("line").and_then(Value::as_u64).and_then(|n| usize::try_from(n).ok())?;
+                        Some((at, h.get("expect").and_then(Value::as_str)?))
+                    });
+                    match heading {
+                        Some(h) if under.is_none() => tasks.add_in_section(list, words, when, flagged, h),
+                        _ => tasks.add_task(list, words, when, flagged, under),
+                    }
                 }
                 _ => Err("a list and some words are needed".to_owned()),
             },
@@ -4690,6 +4741,26 @@ impl Bridge {
                 (Some(list), Some(at), Some(expect), Some(to)) => {
                     let before = args.get(4).and_then(|b| Some((b.get("line").and_then(Value::as_u64).and_then(|n| usize::try_from(n).ok())?, b.get("expect").and_then(Value::as_str)?)));
                     tasks.move_task(list, at, expect, to, before)
+                }
+                _ => Err("that cannot be moved".to_owned()),
+            },
+            // Headings in a list (`## Packing`): each one's tasks are its section.
+            "addHeading" => match (text(0), text(1)) {
+                (Some(list), Some(words)) => tasks.add_heading(list, words),
+                _ => Err("a list and some words are needed".to_owned()),
+            },
+            "renameHeading" => match (text(0), line(1), text(2), text(3)) {
+                (Some(list), Some(at), Some(expect), Some(to)) => tasks.rename_heading(list, at, expect, to),
+                _ => Err("that heading cannot be renamed".to_owned()),
+            },
+            "removeHeading" => match (text(0), line(1), text(2)) {
+                (Some(list), Some(at), Some(expect)) => tasks.remove_heading(list, at, expect),
+                _ => Err("that heading cannot be removed".to_owned()),
+            },
+            "moveInto" => match (text(0), line(1), text(2)) {
+                (Some(list), Some(at), Some(expect)) => {
+                    let heading = args.get(3).and_then(|b| Some((b.get("line").and_then(Value::as_u64).and_then(|n| usize::try_from(n).ok())?, b.get("expect").and_then(Value::as_str)?)));
+                    tasks.move_into(list, at, expect, heading)
                 }
                 _ => Err("that cannot be moved".to_owned()),
             },
@@ -5259,6 +5330,19 @@ impl Bridge {
             },
             "removeCalendar" => text(0).ok_or_else(|| "a calendar is needed".to_owned()).and_then(|n| cal.remove_calendar(n)),
             "restoreCalendar" => text(0).ok_or_else(|| "a deleted calendar is needed".to_owned()).and_then(|id| cal.restore_calendar(id)),
+            // A calendar as an .ics file's text, and an .ics file's events put into one of the person's own calendars.
+            // Saved into Exports in the workspace, as Usage's CSV is, so it shows in Files to send or open elsewhere.
+            "exportIcs" => text(0).ok_or_else(|| "a calendar is needed".to_owned()).and_then(|n| cal.export(n)).and_then(|mut got| {
+                let name = got["name"].as_str().unwrap_or("Calendar").to_owned();
+                let body = got["text"].as_str().unwrap_or("").to_owned();
+                let path = save_export(&self.data_dir.join("workspace"), &name, "ics", &body)?;
+                got["path"] = json!(path);
+                Ok(got)
+            }),
+            "importIcs" => match (text(0), text(1)) {
+                (Some(c), Some(t)) => cal.import(c, t),
+                _ => Err("a calendar and the file's text are needed".to_owned()),
+            },
             "add" => text(0).ok_or_else(|| "a calendar is needed".to_owned()).and_then(|c| cal.add(c, &draft())),
             "update" => match (text(0), args.get(1).and_then(|d| d.get("id")).and_then(Value::as_str)) {
                 (Some(c), Some(id)) => cal.update(c, id, &draft()),
@@ -6338,4 +6422,30 @@ pub fn first_preferences(on_device: bool) -> Value {
         start["speakWith"] = json!("device");
     }
     start
+}
+
+/// Writes `body` to `Exports/<name>.<ext>` in the workspace, numbering the name when one is already there; returns
+/// the path inside the workspace.
+fn save_export(workspace: &std::path::Path, name: &str, ext: &str, body: &str) -> Result<String, String> {
+    let clean: String = name.chars().map(|c| if matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|') || c.is_control() { '-' } else { c }).collect();
+    let clean = clean.trim().trim_matches('.');
+    let clean = if clean.is_empty() { "Export" } else { clean };
+    let folder = workspace.join("Exports");
+    std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+    for n in 1..1000 {
+        let file = if n < 2 { format!("{clean}.{ext}") } else { format!("{clean} {n}.{ext}") };
+        match std::fs::OpenOptions::new().write(true).create_new(true).open(folder.join(&file)) {
+            Ok(mut f) => {
+                if let Err(e) = std::io::Write::write_all(&mut f, body.as_bytes()) {
+                    drop(f);
+                    std::fs::remove_file(folder.join(&file)).ok();
+                    return Err(e.to_string());
+                }
+                return Ok(format!("Exports/{file}"));
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(e) => return Err(e.to_string()),
+        }
+    }
+    Err("Exports has too many files with that name.".into())
 }
