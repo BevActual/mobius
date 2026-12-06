@@ -1,4 +1,5 @@
 import type { TaskItem, TaskRepeat } from '@mobius/shared';
+import { repeatWords } from './task-repeat';
 import { dayLabel, formatWith, timeLabel, weekdayLabel } from './dates';
 import { hasTag, tagCounts, tagsIn } from './note-tags';
 
@@ -9,7 +10,7 @@ export const DEFAULT_LIST_NAME = 'Inbox';
 export function tasksIn(markdown: string): ReadonlySet<string> {
   const found = new Set<string>();
   for (const line of markdown.split(/\r?\n/)) {
-    const m = /^\s*[-*] \[[ xX]\] (.*?)(?:\s+\((?:due \d{4}-\d{2}-\d{2}(?: \d{2}:\d{2})?|when (?:\d{4}-\d{2}-\d{2}|someday)|done \d{4}-\d{2}-\d{2}|every (?:day|weekday|week|month|year)|flagged)\))*\s*$/.exec(line);
+    const m = /^\s*[-*] \[[ xX]\] (.*?)(?:\s+\((?:due \d{4}-\d{2}-\d{2}(?: \d{2}:\d{2})?|when (?:\d{4}-\d{2}-\d{2}|someday)|done \d{4}-\d{2}-\d{2}|every [^)]+|flagged)\))*\s*$/.exec(line);
     if (m && m[1]) found.add(m[1]);
   }
   return found;
@@ -289,7 +290,8 @@ export const REPEATS: readonly { id: TaskRepeat; name: string }[] = [
   { id: 'month', name: 'Every Month' },
   { id: 'year', name: 'Every Year' },
 ];
-export const repeatName = (r: TaskRepeat): string => REPEATS.find((x) => x.id === r)?.name ?? '';
+/** In words: one of REPEATS, or a custom one ("Every 2 weeks", "Every Mon, Thu"). */
+export const repeatName = (r: TaskRepeat): string => REPEATS.find((x) => x.id === r)?.name ?? repeatWords(r);
 
 /** A time said at the end ("at 3pm", "9:30", "15:00", "at 9", "7am"): the words before it and the time as HH:MM. */
 const TIME = /(?:^|\s)(?:at\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)?|(\d{1,2}):(\d{2})\s*(am|pm)?|(\d{1,2})\s*(am|pm))\s*$/i;

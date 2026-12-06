@@ -19,37 +19,51 @@ pub struct Todo {
     pub order: (Option<i64>, String),
 }
 
-fn repeat_of(rule: &str) -> Option<&'static str> {
-    let mut freq = "";
-    let mut by_day = "";
+const ICAL_DAYS: [&str; 7] = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"];
+
+/// A task's repeat from an RRULE: every N days, weeks, months or years, or chosen days of the week. Anything else
+/// (COUNT, UNTIL, other BY parts) is not one Mobius can show.
+fn repeat_of(rule: &str) -> Option<String> {
+    let (mut freq, mut by_day, mut n) = (String::new(), String::new(), 1u32);
     for part in rule.split(';') {
-        match part.split_once('=').map(|(k, v)| (k.to_ascii_uppercase(), v)) {
+        match part.split_once('=').map(|(k, v)| (k.to_ascii_uppercase(), v.to_ascii_uppercase())) {
             Some((k, v)) if k == "FREQ" => freq = v,
-            Some((k, v)) if k == "INTERVAL" && v != "1" => return None,
+            Some((k, v)) if k == "INTERVAL" => n = v.parse().ok().filter(|n| (1..=99).contains(n))?,
             Some((k, v)) if k == "BYDAY" => by_day = v,
             Some((k, _)) if k == "COUNT" || k == "UNTIL" || k.starts_with("BY") => return None,
             _ => {}
         }
     }
-    match (freq.to_ascii_uppercase().as_str(), by_day.to_ascii_uppercase().as_str()) {
-        ("DAILY", "") => Some("day"),
-        ("WEEKLY", "MO,TU,WE,TH,FR") => Some("weekday"),
-        ("WEEKLY", "") => Some("week"),
-        ("MONTHLY", "") => Some("month"),
-        ("YEARLY", "") => Some("year"),
+    let every = |one: &str, many: &str| Some(if n == 1 { one.to_owned() } else { format!("{n} {many}") });
+    match (freq.as_str(), by_day.as_str()) {
+        ("DAILY", "") => every("day", "days"),
+        ("WEEKLY", "MO,TU,WE,TH,FR") if n == 1 => Some("weekday".into()),
+        ("WEEKLY", "") => every("week", "weeks"),
+        ("WEEKLY", days) if n == 1 => {
+            let mut chosen: Vec<usize> = days.split(',').map(|d| ICAL_DAYS.iter().position(|x| *x == d)).collect::<Option<_>>()?;
+            chosen.sort_unstable();
+            chosen.dedup();
+            Some(chosen.iter().map(|&i| crate::tasks::WEEKDAYS[i]).collect::<Vec<_>>().join(", "))
+        }
+        ("MONTHLY", "") => every("month", "months"),
+        ("YEARLY", "") => every("year", "years"),
         _ => None,
     }
 }
 
-fn rule_of(repeat: &str) -> Option<&'static str> {
-    match repeat {
-        "day" => Some("FREQ=DAILY"),
-        "weekday" => Some("FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR"),
-        "week" => Some("FREQ=WEEKLY"),
-        "month" => Some("FREQ=MONTHLY"),
-        "year" => Some("FREQ=YEARLY"),
-        _ => None,
+/// The RRULE for a task's repeat. One counted from when it is done has none (iCalendar cannot say it).
+fn rule_of(repeat: &str) -> Option<String> {
+    let r = crate::tasks::parse_repeat(repeat).filter(|r| !r.after_done)?;
+    let freq = match r.unit { 'd' => "DAILY", 'w' | 'k' => "WEEKLY", 'm' => "MONTHLY", _ => "YEARLY" };
+    let mut rule = format!("FREQ={freq}");
+    if r.n > 1 {
+        rule.push_str(&format!(";INTERVAL={}", r.n));
     }
+    if r.unit == 'k' {
+        let days: Vec<&str> = (0..7).filter(|i| r.days & (1 << i) != 0).map(|i| ICAL_DAYS[i]).collect();
+        rule.push_str(&format!(";BYDAY={}", days.join(",")));
+    }
+    Some(rule)
 }
 
 /// Is this `RELATED-TO` the task's parent (the default relation)?
@@ -113,7 +127,7 @@ pub fn todos(text: &str) -> Vec<Todo> {
                 }
                 None => {}
             },
-            "RRULE" => t.task.repeat = repeat_of(&value).map(str::to_owned),
+            "RRULE" => t.task.repeat = repeat_of(&value),
             "PRIORITY" => t.task.flagged = value.trim().parse::<u8>().is_ok_and(|p| (1..=4).contains(&p)),
             "DESCRIPTION" => t.notes = unescape(&value).trim().to_owned(),
             "RELATED-TO" if is_parent(&params) => t.parent = Some(value.trim().to_owned()).filter(|p| !p.is_empty()),
@@ -264,7 +278,13 @@ mod tests {
         assert_eq!(sub[0].task.parent.as_deref(), Some("ABC-1"));
         assert_eq!((sub[0].task.task.time.as_deref(), sub[0].task.task.repeat.as_deref()), (Some("09:30"), Some("weekday")));
         assert!(!sub[0].task.task.done, "a repeating task stays open");
-        assert_eq!(repeat_of("FREQ=WEEKLY;INTERVAL=2"), None);
+        assert_eq!(repeat_of("FREQ=WEEKLY;INTERVAL=2").as_deref(), Some("2 weeks"));
+        assert_eq!(repeat_of("FREQ=WEEKLY;BYDAY=FR,MO").as_deref(), Some("mon, fri"));
+        assert_eq!(repeat_of("FREQ=WEEKLY;COUNT=3"), None);
+        assert_eq!(rule_of("mon, fri").as_deref(), Some("FREQ=WEEKLY;BYDAY=MO,FR"));
+        assert_eq!(rule_of("3 months").as_deref(), Some("FREQ=MONTHLY;INTERVAL=3"));
+        assert_eq!(rule_of("weekday").as_deref(), Some("FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR"));
+        assert_eq!(rule_of("2 days after done"), None);
     }
 
     #[test]

@@ -200,7 +200,7 @@ html[data-density='compact'] .task-line:has(.task-note) { height: var(--row-list
 .inspector-chips { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
 .inspector-chips .chip { height: var(--control-h); padding: 0 var(--sp-3); border: 0; border-radius: var(--radius-pill); background: var(--sel); font-size: var(--fs-sm); }
 .inspector-chips .chip:hover { background: color-mix(in srgb, var(--ink) 12%, var(--sel)); }
-.inspector-chips .chip[aria-pressed="true"] { background: var(--ink); color: var(--on-ink); }
+.inspector-chips .chip[aria-pressed="true"], .task-repeat-days .chip[aria-pressed="true"] { background: var(--ink); color: var(--on-ink); }
 .inspector-heading { margin: 0; font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--muted); }
 .inspector-subtasks { list-style: none; margin: 0; padding: 0; display: grid; }
 .inspector-subtasks li { display: flex; align-items: center; gap: var(--sp-3); min-height: var(--row-side); border-bottom: var(--hairline-w) solid var(--line-soft); font-size: var(--fs-md); }
@@ -261,3 +261,9 @@ html[data-density='compact'] .task-line:has(.task-note) { height: var(--row-list
 .task-heading .tasks-group-add circle { fill: currentColor; stroke: none; }
 .task-heading-name { display: flex; height: var(--row-list); margin-top: var(--sp-4); padding: 0 var(--sp-2) 0 var(--row-pad); border-bottom: 1px solid var(--accent); }
 .task-heading-name input { flex: 1; min-width: 0; font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--ink); background: none; border: 0; outline: none; }
+
+/* Custom repeat: a count and a unit side by side; the days as a row of chips. */
+.task-repeat-dialog .ui-dialog-body { display: grid; gap: var(--sp-4); }
+.task-repeat-every { display: grid; grid-template-columns: 72px 1fr; gap: var(--sp-2); align-items: start; }
+.task-repeat-days { display: flex; gap: var(--sp-1); }
+.task-repeat-days .chip { flex: 1; justify-content: center; }
