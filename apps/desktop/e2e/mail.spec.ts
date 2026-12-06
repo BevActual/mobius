@@ -410,3 +410,63 @@ test('the top bar’s tabs: Organise moves and marks the open message, and writi
   await expect(page().getByRole('form', { name: 'New message' })).toHaveCount(0);
   await expect(tab('Draft')).toHaveCount(0);
 });
+
+test('search operators, Delete to Trash and back, choosing many, attaching a file, and Unsubscribe', async () => {
+  held.push({ uid: 9, flags: '', raw: 'From: Design Weekly <hello@design.example>\r\nTo: Ana <ana@example.com>\r\nSubject: Issue 212\r\nList-Unsubscribe: <mailto:u@design.example?subject=stop>\r\nDate: Mon, 09 Nov 2026 07:00:00 +0000\r\n\r\nThis week: glass.\r\n' });
+  await start();
+  const shots = process.env.MOBIUS_SCREENS;
+  const list = page().getByRole('listbox', { name: 'Messages' });
+  const boxes = shell().getByRole('region', { name: 'Folders' });
+  // Search takes operators: from: narrows to one sender; plain words say what else it takes.
+  const search = shell().getByLabel('Search mail');
+  await search.fill('terrace');
+  await expect(shell().locator('.mail-search-hint')).toContainText('has:attachment');
+  await search.fill('from:rui');
+  await expect(list.getByRole('option')).toHaveCount(1);
+  await expect(list.getByRole('option').first()).toContainText('Terrace');
+  await search.fill('');
+
+  // Delete (#) puts it in Trash, out of the inbox; Move to Inbox brings it back.
+  await list.getByRole('option', { name: /Terrace/ }).click();
+  await shell().keyboard.press('Delete');
+  await expect(list.getByRole('option', { name: /Terrace/ })).toHaveCount(0);
+  await boxes.getByRole('button', { name: /^Trash/ }).click();
+  await list.getByRole('option', { name: /Terrace/ }).click();
+  await shell().getByRole('toolbar', { name: 'Message' }).getByRole('button', { name: 'Move to Inbox' }).click();
+  await expect(list.getByRole('option', { name: /Terrace/ })).toHaveCount(0);
+  await boxes.getByRole('button', { name: /^Inbox/ }).click();
+  await page().getByRole('tab', { name: /^Other/ }).click();
+
+  // Unsubscribe from a list: asked first, then a message to them is ready to send.
+  await list.getByRole('option', { name: /Issue 212/ }).click();
+  const reader = page().getByRole('article', { name: 'Issue 212' });
+  await reader.getByRole('button', { name: 'Unsubscribe' }).click();
+  if (shots) await shell().screenshot({ path: path.join(shots, 'mail-unsubscribe.png') });
+  await shell().getByRole('alertdialog').getByRole('button', { name: 'Unsubscribe' }).click();
+  const draft = page().getByRole('form', { name: 'New message' });
+  await expect(draft.getByRole('combobox', { name: 'To' })).toHaveValue('u@design.example');
+  await expect(draft.getByRole('textbox', { name: 'Subject' })).toHaveValue('stop');
+
+  // A file picked goes with the draft, and is sent as an attachment.
+  await draft.getByRole('combobox', { name: 'To' }).fill('lee@example.com');
+  await draft.getByRole('textbox', { name: 'Subject' }).fill('Menu');
+  await draft.getByLabel('Files to attach').setInputFiles({ name: 'menu.txt', mimeType: 'text/plain', buffer: Buffer.from('soup, bread') });
+  await expect(draft.getByRole('list', { name: 'Attached' })).toContainText('menu.txt');
+  if (shots) await shell().screenshot({ path: path.join(shots, 'mail-attached.png') });
+  await draft.getByRole('button', { name: 'Send', exact: true }).click();
+  await expect.poll(() => servers.sent.join('\n'), { timeout: 15_000 }).toContain('filename="menu.txt"');
+
+  // Choosing many: Ctrl+click two conversations, then one action on both.
+  await boxes.getByRole('button', { name: /^Inbox/ }).click();
+  await page().getByRole('tab', { name: /^Other/ }).click();
+  const rows = list.getByRole('option');
+  // Other holds the newsletter and the booking.
+  await expect(rows).toHaveCount(2);
+  await rows.nth(0).click({ modifiers: ['Control'] });
+  await rows.nth(1).click({ modifiers: ['Control'] });
+  await expect(shell().locator('.mail-chosen-count')).toHaveText('2 chosen');
+  if (shots) await shell().screenshot({ path: path.join(shots, 'mail-chosen.png') });
+  await shell().getByTitle('Done with all of them (E)').click();
+  await expect(shell().locator('.mail-chosen-count')).toHaveCount(0);
+  await expect(rows).toHaveCount(0);
+});
