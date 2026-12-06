@@ -1,0 +1,867 @@
+//! PowerPoint decks (.pptx) to and from Slides' own decks (Markdown, slides-format.ts in the window), so a deck goes
+//! to someone on PowerPoint or Keynote and a PowerPoint file opens in Slides.
+//!
+//! Out: the window sends each slide as drawn (its colours worked out from the deck's theme, its charts as pictures),
+//! and every slide becomes one PowerPoint slide: its words in one text box, its picture, its boxes and shapes, its
+//! presenter notes, whether it is skipped and how it moves on.
+//!
+//! In: each slide's title, its body text as bullets, other text boxes as Slides boxes (kept where they were), its first
+//! picture, its notes and whether it is hidden. Animations, tables, SmartArt, charts and masters are left behind.
+use std::collections::HashMap;
+use std::io::{Cursor, Write};
+
+use quick_xml::events::Event as XmlEvent;
+use quick_xml::reader::Reader;
+use serde_json::Value;
+
+use crate::docx::{attr, esc, local, part, picture_size};
+
+pub const MAX_PPTX: usize = 100 * 1024 * 1024;
+const MAX_UNPACKED: u64 = 400 * 1024 * 1024;
+const MAX_SLIDES: usize = 500;
+/// 16:9 at 13.333 by 7.5 inches, PowerPoint's own widescreen, in EMU.
+const SLIDE_W: i64 = 12_192_000;
+const SLIDE_H: i64 = 6_858_000;
+/// The slide's body text size: 1.5% of its width, as slides.css draws it (14.4 pt on a 13.333 inch slide).
+const EM_PT: f64 = 14.4;
+
+fn hex(v: &Value) -> Option<String> {
+    let s = v.as_str()?.trim();
+    let h = s.strip_prefix('#')?;
+    (h.len() == 6 && h.chars().all(|c| c.is_ascii_hexdigit())).then(|| h.to_uppercase())
+}
+fn text_of(v: &Value, key: &str) -> String {
+    v.get(key).and_then(Value::as_str).unwrap_or_default().to_owned()
+}
+fn num(v: &Value, key: &str, or: f64) -> f64 {
+    v.get(key).and_then(Value::as_f64).filter(|n| n.is_finite()).unwrap_or(or)
+}
+/// Percent of the slide's width or height, in EMU.
+fn emu_x(pct: f64) -> i64 {
+    (pct / 100.0 * SLIDE_W as f64).round() as i64
+}
+fn emu_y(pct: f64) -> i64 {
+    (pct / 100.0 * SLIDE_H as f64).round() as i64
+}
+fn pt100(pt: f64) -> i64 {
+    (pt * 100.0).round().clamp(100.0, 400_000.0) as i64
+}
+
+/// A run of words in the slide's look: size in points, its colour (`RRGGBB`), and how much of it shows.
+fn run(words: &str, pt: f64, bold: bool, colour: &str, font: &str, alpha: Option<u32>) -> String {
+    let fill = match alpha {
+        Some(a) => format!("<a:solidFill><a:srgbClr val=\"{colour}\"><a:alpha val=\"{a}\"/></a:srgbClr></a:solidFill>"),
+        None => format!("<a:solidFill><a:srgbClr val=\"{colour}\"/></a:solidFill>"),
+    };
+    let font = esc(font);
+    format!(
+        "<a:r><a:rPr lang=\"en-US\" sz=\"{}\" b=\"{}\" dirty=\"0\">{fill}<a:latin typeface=\"{font}\"/><a:cs typeface=\"{font}\"/></a:rPr><a:t>{}</a:t></a:r>",
+        pt100(pt),
+        u8::from(bold),
+        esc(words)
+    )
+}
+
+struct Shapes {
+    xml: String,
+    next_id: u32,
+}
+impl Shapes {
+    fn id(&mut self) -> u32 {
+        self.next_id += 1;
+        self.next_id
+    }
+}
+
+/// One text box at (x, y, w, h) EMU with these paragraphs, its words in the middle of it top to bottom when `middle`.
+fn text_shape(s: &mut Shapes, name: &str, (x, y, w, h): (i64, i64, i64, i64), paragraphs: &str, middle: bool, geometry: Option<(&str, &str)>) {
+    placeholder_shape(s, name, (x, y, w, h), paragraphs, middle, geometry, "");
+}
+
+/// `text_shape`, as one of PowerPoint's placeholders when `ph` is one (`<p:ph type="title"/>`), so the title shows in
+/// PowerPoint's outline and is read out as the slide's title.
+fn placeholder_shape(s: &mut Shapes, name: &str, (x, y, w, h): (i64, i64, i64, i64), paragraphs: &str, middle: bool, geometry: Option<(&str, &str)>, ph: &str) {
+    let id = s.id();
+    let (prst, fill) = geometry.unwrap_or(("rect", "<a:noFill/>"));
+    let anchor = if middle { "ctr" } else { "t" };
+    s.xml.push_str(&format!(
+        "<p:sp><p:nvSpPr><p:cNvPr id=\"{id}\" name=\"{} {id}\"/><p:cNvSpPr txBox=\"{}\"/><p:nvPr>{ph}</p:nvPr></p:nvSpPr><p:spPr><a:xfrm><a:off x=\"{x}\" y=\"{y}\"/><a:ext cx=\"{}\" cy=\"{}\"/></a:xfrm><a:prstGeom prst=\"{prst}\"><a:avLst/></a:prstGeom>{fill}<a:ln><a:noFill/></a:ln></p:spPr><p:txBody><a:bodyPr wrap=\"square\" lIns=\"45720\" tIns=\"22860\" rIns=\"45720\" bIns=\"22860\" anchor=\"{anchor}\"><a:normAutofit/></a:bodyPr><a:lstStyle/>{paragraphs}</p:txBody></p:sp>",
+        esc(name),
+        u8::from(geometry.is_none() && ph.is_empty()),
+        w.max(1),
+        h.max(1)
+    ));
+}
+
+/// A picture, `rel` its relationship, covering (x, y, w, h) EMU: cropped to fill it, as `object-fit: cover` does.
+fn picture_shape(s: &mut Shapes, rel: &str, (x, y, w, h): (i64, i64, i64, i64), size: Option<(u32, u32)>, cover: bool) {
+    let id = s.id();
+    let crop = match (size, cover) {
+        (Some((pw, ph)), true) if pw > 0 && ph > 0 && w > 0 && h > 0 => {
+            let (pic, frame) = (pw as f64 / ph as f64, w as f64 / h as f64);
+            if pic > frame {
+                let cut = ((1.0 - frame / pic) / 2.0 * 100_000.0).round() as i64;
+                format!("<a:srcRect l=\"{cut}\" r=\"{cut}\"/>")
+            } else {
+                let cut = ((1.0 - pic / frame) / 2.0 * 100_000.0).round() as i64;
+                format!("<a:srcRect t=\"{cut}\" b=\"{cut}\"/>")
+            }
+        }
+        _ => String::new(),
+    };
+    s.xml.push_str(&format!(
+        "<p:pic><p:nvPicPr><p:cNvPr id=\"{id}\" name=\"Picture {id}\"/><p:cNvPicPr><a:picLocks noChangeAspect=\"1\"/></p:cNvPicPr><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed=\"{rel}\"/>{crop}<a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr><a:xfrm><a:off x=\"{x}\" y=\"{y}\"/><a:ext cx=\"{}\" cy=\"{}\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></p:spPr></p:pic>",
+        w.max(1),
+        h.max(1)
+    ));
+}
+
+fn media_ext(bytes: &[u8]) -> Option<&'static str> {
+    if bytes.starts_with(b"\x89PNG") {
+        Some("png")
+    } else if bytes.starts_with(&[0xff, 0xd8]) {
+        Some("jpeg")
+    } else if bytes.starts_with(b"GIF8") {
+        Some("gif")
+    } else {
+        None
+    }
+}
+
+const NS: &str = "xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:p=\"http://schemas.openxmlformats.org/presentationml/2006/main\"";
+const XML_HEAD: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>";
+const REL_NS: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+
+fn theme_xml() -> String {
+    let fills = "<a:solidFill><a:schemeClr val=\"phClr\"/></a:solidFill>";
+    let line = "<a:ln w=\"12700\"><a:solidFill><a:schemeClr val=\"phClr\"/></a:solidFill></a:ln>";
+    format!(
+        "{XML_HEAD}<a:theme xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" name=\"Mobius\"><a:themeElements><a:clrScheme name=\"Mobius\"><a:dk1><a:srgbClr val=\"1D1A2E\"/></a:dk1><a:lt1><a:srgbClr val=\"FFFFFF\"/></a:lt1><a:dk2><a:srgbClr val=\"2C2A6E\"/></a:dk2><a:lt2><a:srgbClr val=\"FFF8F0\"/></a:lt2><a:accent1><a:srgbClr val=\"5856D6\"/></a:accent1><a:accent2><a:srgbClr val=\"0A84FF\"/></a:accent2><a:accent3><a:srgbClr val=\"30A46C\"/></a:accent3><a:accent4><a:srgbClr val=\"F76B15\"/></a:accent4><a:accent5><a:srgbClr val=\"E5484D\"/></a:accent5><a:accent6><a:srgbClr val=\"12A594\"/></a:accent6><a:hlink><a:srgbClr val=\"0A84FF\"/></a:hlink><a:folHlink><a:srgbClr val=\"AF52DE\"/></a:folHlink></a:clrScheme><a:fontScheme name=\"Mobius\"><a:majorFont><a:latin typeface=\"Arial\"/><a:ea typeface=\"\"/><a:cs typeface=\"\"/></a:majorFont><a:minorFont><a:latin typeface=\"Arial\"/><a:ea typeface=\"\"/><a:cs typeface=\"\"/></a:minorFont></a:fontScheme><a:fmtScheme name=\"Mobius\"><a:fillStyleLst>{fills}{fills}{fills}</a:fillStyleLst><a:lnStyleLst>{line}{line}{line}</a:lnStyleLst><a:effectStyleLst><a:effectStyle><a:effectLst/></a:effectStyle><a:effectStyle><a:effectLst/></a:effectStyle><a:effectStyle><a:effectLst/></a:effectStyle></a:effectStyleLst><a:bgFillStyleLst>{fills}{fills}{fills}</a:bgFillStyleLst></a:fmtScheme></a:themeElements><a:objectDefaults/><a:extraClrSchemeLst/></a:theme>"
+    )
+}
+
+/// A deck as a PowerPoint file. `deck` is what the window sends: `{ title, slides: [{ bg: { from, to, angle }, ink,
+/// heading, body, kicker, title, bullets, text, notes, picture, fit, skip, transition, boxes }] }`, and `picture`
+/// gives a picture's bytes from its link in the deck.
+pub fn deck_to_pptx(deck: &Value, picture: &dyn Fn(&str) -> Option<Vec<u8>>) -> Result<Vec<u8>, String> {
+    let slides = deck.get("slides").and_then(Value::as_array).ok_or("there are no slides to save")?;
+    if slides.is_empty() || slides.len() > MAX_SLIDES {
+        return Err("there are no slides to save".into());
+    }
+    let title = text_of(deck, "title");
+    let mut media: Vec<(String, Vec<u8>)> = Vec::new();
+    let mut parts: Vec<(String, String)> = Vec::new();
+    for (i, slide) in slides.iter().enumerate() {
+        let n = i + 1;
+        let ink = slide.get("ink").and_then(hex).unwrap_or_else(|| "1D1A2E".into());
+        let heading = slide.get("heading").and_then(Value::as_str).unwrap_or("Arial").to_owned();
+        let body_font = slide.get("body").and_then(Value::as_str).unwrap_or("Arial").to_owned();
+        let mut rels: Vec<String> = vec![format!("<Relationship Id=\"rId1\" Type=\"{REL_NS}/slideLayout\" Target=\"../slideLayouts/slideLayout1.xml\"/>")];
+        let mut add_media = |bytes: Vec<u8>, rels: &mut Vec<String>| -> Option<String> {
+            let ext = media_ext(&bytes)?;
+            let name = format!("image{}.{ext}", media.len() + 1);
+            let rel = format!("rId{}", rels.len() + 1);
+            rels.push(format!("<Relationship Id=\"{rel}\" Type=\"{REL_NS}/image\" Target=\"../media/{name}\"/>"));
+            media.push((name, bytes));
+            Some(rel)
+        };
+        let mut shapes = Shapes { xml: String::new(), next_id: 1 };
+
+        // The background: a colour, or two blended along the slide's angle (CSS degrees from the top, turned to
+        // DrawingML's from the left).
+        let bg = slide.get("bg").cloned().unwrap_or(Value::Null);
+        let from = bg.get("from").and_then(hex).unwrap_or_else(|| "FFF8F0".into());
+        let background = match bg.get("to").and_then(hex) {
+            Some(to) => {
+                let angle = ((num(&bg, "angle", 160.0) - 90.0).rem_euclid(360.0) * 60_000.0).round() as i64;
+                format!("<p:bg><p:bgPr><a:gradFill rotWithShape=\"1\"><a:gsLst><a:gs pos=\"0\"><a:srgbClr val=\"{from}\"/></a:gs><a:gs pos=\"100000\"><a:srgbClr val=\"{to}\"/></a:gs></a:gsLst><a:lin ang=\"{angle}\" scaled=\"0\"/></a:gradFill><a:effectLst/></p:bgPr></p:bg>")
+            }
+            None => format!("<p:bg><p:bgPr><a:solidFill><a:srgbClr val=\"{from}\"/></a:solidFill><a:effectLst/></p:bgPr></p:bg>"),
+        };
+
+        let fit = text_of(slide, "fit");
+        let picture_link = text_of(slide, "picture");
+        if !picture_link.is_empty() {
+            if let Some(bytes) = picture(&picture_link) {
+                let size = picture_size(&bytes);
+                if let Some(rel) = add_media(bytes, &mut rels) {
+                    // Beside the words: the right column, 4:3; filling a slide with no words: all of it.
+                    let frame = if fit == "full" {
+                        (0, 0, SLIDE_W, SLIDE_H)
+                    } else {
+                        let w = emu_x(40.0);
+                        let h = w * 3 / 4;
+                        (emu_x(52.0), (SLIDE_H - h) / 2, w, h)
+                    };
+                    picture_shape(&mut shapes, &rel, frame, size, true);
+                }
+            }
+        }
+
+        // The words of the layout, stacked down the middle as the slide draws them: the kicker, the title (PowerPoint's
+        // title placeholder) and the bullets and text (its body placeholder, text without bullets). Each block's height
+        // is guessed from its words, so the stack can be centred.
+        let kicker = text_of(slide, "kicker");
+        let heading_text = text_of(slide, "title");
+        let bullets: Vec<&str> = slide.get("bullets").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).filter(|b| !b.trim().is_empty()).collect();
+        let text = text_of(slide, "text");
+        let side = fit == "side";
+        let (left, width) = (emu_x(8.0), emu_x(if side { 40.0 } else { 84.0 }));
+        let width_pt = width as f64 / 12_700.0;
+        // Lines a paragraph of `words` takes at `pt`, an average letter being about half its size wide.
+        let lines = |words: &str, pt: f64, indent: f64| ((words.chars().count() as f64 * pt * 0.52) / (width_pt - indent).max(20.0)).ceil().max(1.0);
+        let mut blocks: Vec<(&str, String, f64, &str)> = Vec::new();
+        if !kicker.trim().is_empty() {
+            let pt = 1.2 * EM_PT;
+            blocks.push(("Kicker", format!("<a:p>{}</a:p>", run(&kicker, pt, true, &ink, &heading, Some(75_000)).replacen("<a:rPr ", "<a:rPr cap=\"all\" ", 1)), lines(&kicker, pt, 0.0) * pt * 1.2, ""));
+        }
+        if !heading_text.trim().is_empty() {
+            let pt = 3.2 * EM_PT;
+            blocks.push(("Title", format!("<a:p><a:pPr><a:lnSpc><a:spcPct val=\"100000\"/></a:lnSpc></a:pPr>{}</a:p>", run(&heading_text, pt, true, &ink, &heading, None)), lines(&heading_text, pt, 0.0) * pt * 1.15, "<p:ph type=\"title\"/>"));
+        }
+        let mut body = String::new();
+        let mut body_h = 0.0;
+        for bullet in &bullets {
+            let pt = 1.7 * EM_PT;
+            body.push_str(&format!("<a:p><a:pPr marL=\"342900\" indent=\"-342900\"><a:lnSpc><a:spcPct val=\"120000\"/></a:lnSpc><a:buFont typeface=\"Arial\"/><a:buChar char=\"•\"/></a:pPr>{}</a:p>", run(bullet, pt, false, &ink, &body_font, None)));
+            body_h += lines(bullet, pt, 27.0) * pt * 1.45;
+        }
+        for line in text.trim().lines() {
+            let pt = 1.5 * EM_PT;
+            if line.trim().is_empty() {
+                body.push_str(&format!("<a:p><a:pPr marL=\"0\" indent=\"0\"><a:buNone/></a:pPr><a:endParaRPr lang=\"en-US\" sz=\"{}\"/></a:p>", pt100(pt)));
+            } else {
+                body.push_str(&format!("<a:p><a:pPr marL=\"0\" indent=\"0\"><a:lnSpc><a:spcPct val=\"120000\"/></a:lnSpc><a:buNone/></a:pPr>{}</a:p>", run(line, pt, false, &ink, &body_font, None)));
+            }
+            body_h += lines(line, pt, 0.0) * pt * 1.45;
+        }
+        if !body.is_empty() {
+            blocks.push(("Body", body, body_h, "<p:ph type=\"body\" idx=\"1\"/>"));
+        }
+        if !blocks.is_empty() {
+            let gap = 0.6 * EM_PT;
+            // Text boxes carry a little padding; heights get some room so PowerPoint's own line heights still fit.
+            let heights: Vec<f64> = blocks.iter().map(|b| b.2 * 1.08 + 4.0).collect();
+            let total_pt = heights.iter().sum::<f64>() + gap * (blocks.len() - 1) as f64;
+            let area = (emu_y(6.0) as f64 / 12_700.0, emu_y(88.0) as f64 / 12_700.0);
+            let mut top = area.0 + ((area.1 - total_pt) / 2.0).max(0.0);
+            for (block, h) in blocks.iter().zip(heights) {
+                let frame = (left, (top * 12_700.0).round() as i64, width, (h * 12_700.0).round() as i64);
+                placeholder_shape(&mut shapes, block.0, frame, &block.1, false, None, block.3);
+                top += h + gap;
+            }
+        }
+
+        // Boxes, back to front.
+        for b in slide.get("boxes").and_then(Value::as_array).into_iter().flatten() {
+            let kind = text_of(b, "kind");
+            let (x, y, w, h) = (num(b, "x", 10.0), num(b, "y", 10.0), num(b, "w", 30.0), num(b, "h", 15.0));
+            let frame = (emu_x(x), emu_y(y), emu_x(w), emu_y(h));
+            let colour = b.get("color").and_then(hex).unwrap_or_else(|| ink.clone());
+            let size = num(b, "size", 1.0).clamp(0.3, 12.0);
+            let words: String = text_of(b, "text")
+                .lines()
+                .map(|l| {
+                    let algn = if kind == "text" { "l" } else { "ctr" };
+                    if l.is_empty() {
+                        format!("<a:p><a:pPr algn=\"{algn}\"/><a:endParaRPr lang=\"en-US\" sz=\"{}\"/></a:p>", pt100(1.5 * EM_PT * size))
+                    } else {
+                        format!("<a:p><a:pPr algn=\"{algn}\"/>{}</a:p>", run(l, 1.5 * EM_PT * size, false, &colour, &body_font, None))
+                    }
+                })
+                .collect();
+            let words = if words.is_empty() { "<a:p><a:endParaRPr lang=\"en-US\"/></a:p>".to_owned() } else { words };
+            match kind.as_str() {
+                "text" => text_shape(&mut shapes, "Text box", frame, &words, false, None),
+                "rect" | "ellipse" => {
+                    let fill = match b.get("fill").and_then(hex) {
+                        Some(f) => format!("<a:solidFill><a:srgbClr val=\"{f}\"/></a:solidFill>"),
+                        None => format!("<a:solidFill><a:srgbClr val=\"{ink}\"><a:alpha val=\"16000\"/></a:srgbClr></a:solidFill>"),
+                    };
+                    let prst = if kind == "rect" { "roundRect" } else { "ellipse" };
+                    text_shape(&mut shapes, if kind == "rect" { "Rectangle" } else { "Ellipse" }, frame, &words, true, Some((prst, &fill)));
+                }
+                "line" => {
+                    let id = shapes.id();
+                    let stroke = b.get("fill").and_then(hex).unwrap_or_else(|| ink.clone());
+                    let flip = if b.get("flip").and_then(Value::as_bool).unwrap_or(false) { " flipV=\"1\"" } else { "" };
+                    shapes.xml.push_str(&format!(
+                        "<p:cxnSp><p:nvCxnSpPr><p:cNvPr id=\"{id}\" name=\"Line {id}\"/><p:cNvCxnSpPr/><p:nvPr/></p:nvCxnSpPr><p:spPr><a:xfrm{flip}><a:off x=\"{}\" y=\"{}\"/><a:ext cx=\"{}\" cy=\"{}\"/></a:xfrm><a:prstGeom prst=\"line\"><a:avLst/></a:prstGeom><a:ln w=\"{}\"><a:solidFill><a:srgbClr val=\"{stroke}\"/></a:solidFill></a:ln></p:spPr></p:cxnSp>",
+                        frame.0,
+                        frame.1,
+                        frame.2.max(0),
+                        frame.3.max(0),
+                        (0.15 * EM_PT * 12_700.0).round() as i64
+                    ));
+                }
+                "chart" => {
+                    // A chart goes as the picture the window drew of it.
+                    let png = b.get("png").and_then(Value::as_str).and_then(crate::notes::from_base64);
+                    if let Some(rel) = png.and_then(|bytes| add_media(bytes, &mut rels)) {
+                        picture_shape(&mut shapes, &rel, frame, None, false);
+                    }
+                }
+                _ => {}
+            }
+        }
+
+        let transition = match text_of(slide, "transition").as_str() {
+            "none" => "",
+            "push" => "<p:transition spd=\"med\"><p:push dir=\"u\"/></p:transition>",
+            "move-in" => "<p:transition spd=\"med\"><p:cover dir=\"l\"/></p:transition>",
+            _ => "<p:transition spd=\"med\"><p:fade/></p:transition>",
+        };
+        let show = if slide.get("skip").and_then(Value::as_bool).unwrap_or(false) { " show=\"0\"" } else { "" };
+        parts.push((
+            format!("ppt/slides/slide{n}.xml"),
+            format!(
+                "{XML_HEAD}<p:sld {NS}{show}><p:cSld>{background}<p:spTree><p:nvGrpSpPr><p:cNvPr id=\"1\" name=\"\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"0\" cy=\"0\"/><a:chOff x=\"0\" y=\"0\"/><a:chExt cx=\"0\" cy=\"0\"/></a:xfrm></p:grpSpPr>{}</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>{transition}</p:sld>",
+                shapes.xml
+            ),
+        ));
+
+        // Presenter notes, as the notes page under the slide.
+        let notes = text_of(slide, "notes");
+        if !notes.trim().is_empty() {
+            rels.push(format!("<Relationship Id=\"rId{}\" Type=\"{REL_NS}/notesSlide\" Target=\"../notesSlides/notesSlide{n}.xml\"/>", rels.len() + 1));
+            let paras: String = notes.lines().map(|l| if l.is_empty() { "<a:p><a:endParaRPr lang=\"en-US\"/></a:p>".to_owned() } else { format!("<a:p><a:r><a:rPr lang=\"en-US\" dirty=\"0\"/><a:t>{}</a:t></a:r></a:p>", esc(l)) }).collect();
+            parts.push((
+                format!("ppt/notesSlides/notesSlide{n}.xml"),
+                format!(
+                    "{XML_HEAD}<p:notes {NS}><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id=\"1\" name=\"\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/><p:sp><p:nvSpPr><p:cNvPr id=\"2\" name=\"Slide Image\"/><p:cNvSpPr><a:spLocks noGrp=\"1\" noRot=\"1\" noChangeAspect=\"1\"/></p:cNvSpPr><p:nvPr><p:ph type=\"sldImg\"/></p:nvPr></p:nvSpPr><p:spPr/></p:sp><p:sp><p:nvSpPr><p:cNvPr id=\"3\" name=\"Notes\"/><p:cNvSpPr><a:spLocks noGrp=\"1\"/></p:cNvSpPr><p:nvPr><p:ph type=\"body\" idx=\"1\"/></p:nvPr></p:nvSpPr><p:spPr/><p:txBody><a:bodyPr/><a:lstStyle/>{paras}</p:txBody></p:sp></p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:notes>"
+                ),
+            ));
+            parts.push((
+                format!("ppt/notesSlides/_rels/notesSlide{n}.xml.rels"),
+                format!("{XML_HEAD}<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"{REL_NS}/notesMaster\" Target=\"../notesMasters/notesMaster1.xml\"/><Relationship Id=\"rId2\" Type=\"{REL_NS}/slide\" Target=\"../slides/slide{n}.xml\"/></Relationships>"),
+            ));
+        }
+        parts.push((format!("ppt/slides/_rels/slide{n}.xml.rels"), format!("{XML_HEAD}<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">{}</Relationships>", rels.concat())));
+    }
+    let has_notes = parts.iter().any(|(n, _)| n.starts_with("ppt/notesSlides/notesSlide"));
+
+    let count = slides.len();
+    let empty_tree = "<p:spTree><p:nvGrpSpPr><p:cNvPr id=\"1\" name=\"\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/></p:spTree>";
+    let clr_map = "bg1=\"lt1\" tx1=\"dk1\" bg2=\"lt2\" tx2=\"dk2\" accent1=\"accent1\" accent2=\"accent2\" accent3=\"accent3\" accent4=\"accent4\" accent5=\"accent5\" accent6=\"accent6\" hlink=\"hlink\" folHlink=\"folHlink\"";
+    let mut presentation = format!("{XML_HEAD}<p:presentation {NS} saveSubsetFonts=\"1\"><p:sldMasterIdLst><p:sldMasterId id=\"2147483648\" r:id=\"rId1\"/></p:sldMasterIdLst>");
+    if has_notes {
+        presentation.push_str(&format!("<p:notesMasterIdLst><p:notesMasterId r:id=\"rId{}\"/></p:notesMasterIdLst>", count + 3));
+    }
+    presentation.push_str("<p:sldIdLst>");
+    let mut pres_rels = format!("{XML_HEAD}<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"{REL_NS}/slideMaster\" Target=\"slideMasters/slideMaster1.xml\"/>");
+    for i in 0..count {
+        presentation.push_str(&format!("<p:sldId id=\"{}\" r:id=\"rId{}\"/>", 256 + i, i + 2));
+        pres_rels.push_str(&format!("<Relationship Id=\"rId{}\" Type=\"{REL_NS}/slide\" Target=\"slides/slide{}.xml\"/>", i + 2, i + 1));
+    }
+    pres_rels.push_str(&format!("<Relationship Id=\"rId{}\" Type=\"{REL_NS}/theme\" Target=\"theme/theme1.xml\"/>", count + 2));
+    if has_notes {
+        pres_rels.push_str(&format!("<Relationship Id=\"rId{}\" Type=\"{REL_NS}/notesMaster\" Target=\"notesMasters/notesMaster1.xml\"/>", count + 3));
+    }
+    pres_rels.push_str("</Relationships>");
+    presentation.push_str(&format!("</p:sldIdLst><p:sldSz cx=\"{SLIDE_W}\" cy=\"{SLIDE_H}\"/><p:notesSz cx=\"6858000\" cy=\"9144000\"/><p:defaultTextStyle/></p:presentation>"));
+
+    let master = format!("{XML_HEAD}<p:sldMaster {NS}><p:cSld><p:bg><p:bgRef idx=\"1001\"><a:schemeClr val=\"bg1\"/></p:bgRef></p:bg>{empty_tree}</p:cSld><p:clrMap {clr_map}/><p:sldLayoutIdLst><p:sldLayoutId id=\"2147483649\" r:id=\"rId1\"/></p:sldLayoutIdLst><p:txStyles><p:titleStyle/><p:bodyStyle/><p:otherStyle/></p:txStyles></p:sldMaster>");
+    let master_rels = format!("{XML_HEAD}<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"{REL_NS}/slideLayout\" Target=\"../slideLayouts/slideLayout1.xml\"/><Relationship Id=\"rId2\" Type=\"{REL_NS}/theme\" Target=\"../theme/theme1.xml\"/></Relationships>");
+    let layout = format!("{XML_HEAD}<p:sldLayout {NS} type=\"blank\" preserve=\"1\"><p:cSld name=\"Blank\">{empty_tree}</p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sldLayout>");
+    let layout_rels = format!("{XML_HEAD}<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"{REL_NS}/slideMaster\" Target=\"../slideMasters/slideMaster1.xml\"/></Relationships>");
+    let notes_master = format!("{XML_HEAD}<p:notesMaster {NS}><p:cSld><p:bg><p:bgRef idx=\"1001\"><a:schemeClr val=\"bg1\"/></p:bgRef></p:bg>{empty_tree}</p:cSld><p:clrMap {clr_map}/></p:notesMaster>");
+    let notes_master_rels = format!("{XML_HEAD}<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"{REL_NS}/theme\" Target=\"../theme/theme2.xml\"/></Relationships>");
+
+    let mut types = format!("{XML_HEAD}<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/><Default Extension=\"png\" ContentType=\"image/png\"/><Default Extension=\"jpeg\" ContentType=\"image/jpeg\"/><Default Extension=\"gif\" ContentType=\"image/gif\"/><Override PartName=\"/ppt/presentation.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml\"/><Override PartName=\"/ppt/slideMasters/slideMaster1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.presentationml.slideMaster+xml\"/><Override PartName=\"/ppt/slideLayouts/slideLayout1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.presentationml.slideLayout+xml\"/><Override PartName=\"/ppt/theme/theme1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.theme+xml\"/><Override PartName=\"/docProps/core.xml\" ContentType=\"application/vnd.openxmlformats-package.core-properties+xml\"/>");
+    if has_notes {
+        types.push_str("<Override PartName=\"/ppt/notesMasters/notesMaster1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.presentationml.notesMaster+xml\"/><Override PartName=\"/ppt/theme/theme2.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.theme+xml\"/>");
+    }
+    for (name, _) in &parts {
+        if name.ends_with(".rels") {
+            continue;
+        }
+        let kind = if name.starts_with("ppt/slides/") { "slide" } else { "notesSlide" };
+        types.push_str(&format!("<Override PartName=\"/{name}\" ContentType=\"application/vnd.openxmlformats-officedocument.presentationml.{kind}+xml\"/>"));
+    }
+    types.push_str("</Types>");
+    let root_rels = format!("{XML_HEAD}<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"{REL_NS}/officeDocument\" Target=\"ppt/presentation.xml\"/><Relationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties\" Target=\"docProps/core.xml\"/></Relationships>");
+    let core = format!("{XML_HEAD}<cp:coreProperties xmlns:cp=\"http://schemas.openxmlformats.org/package/2006/metadata/core-properties\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\"><dc:title>{}</dc:title><dc:creator>Mobius</dc:creator></cp:coreProperties>", esc(&title));
+
+    let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
+    let opts = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+    let mut put = |name: &str, bytes: &[u8]| -> Result<(), String> {
+        zip.start_file(name, opts).map_err(|e| e.to_string())?;
+        zip.write_all(bytes).map_err(|e| e.to_string())
+    };
+    put("[Content_Types].xml", types.as_bytes())?;
+    put("_rels/.rels", root_rels.as_bytes())?;
+    put("docProps/core.xml", core.as_bytes())?;
+    put("ppt/presentation.xml", presentation.as_bytes())?;
+    put("ppt/_rels/presentation.xml.rels", pres_rels.as_bytes())?;
+    put("ppt/slideMasters/slideMaster1.xml", master.as_bytes())?;
+    put("ppt/slideMasters/_rels/slideMaster1.xml.rels", master_rels.as_bytes())?;
+    put("ppt/slideLayouts/slideLayout1.xml", layout.as_bytes())?;
+    put("ppt/slideLayouts/_rels/slideLayout1.xml.rels", layout_rels.as_bytes())?;
+    put("ppt/theme/theme1.xml", theme_xml().as_bytes())?;
+    if has_notes {
+        put("ppt/notesMasters/notesMaster1.xml", notes_master.as_bytes())?;
+        put("ppt/notesMasters/_rels/notesMaster1.xml.rels", notes_master_rels.as_bytes())?;
+        put("ppt/theme/theme2.xml", theme_xml().as_bytes())?;
+    }
+    for (name, xml) in &parts {
+        put(name, xml.as_bytes())?;
+    }
+    for (name, bytes) in &media {
+        put(&format!("ppt/media/{name}"), bytes)?;
+    }
+    Ok(zip.finish().map_err(|e| e.to_string())?.into_inner())
+}
+
+// ---- in ---------------------------------------------------------------------------------------------------------
+
+/// A slide read from a PowerPoint file, in Slides' terms.
+#[derive(Default, Debug, PartialEq)]
+pub struct SlideIn {
+    pub kicker: String,
+    pub title: String,
+    pub bullets: Vec<String>,
+    pub text: String,
+    pub notes: String,
+    pub skip: bool,
+    /// The first picture: its name in the page's files folder.
+    pub picture: Option<String>,
+    /// Text boxes as Slides' box lines' JSON.
+    pub boxes: Vec<Value>,
+}
+
+/// A PowerPoint file read: its slides, and the pictures to put in the page's files folder by name.
+pub struct DeckIn {
+    pub slides: Vec<SlideIn>,
+    pub pictures: Vec<(String, Vec<u8>)>,
+}
+
+fn rels_of(archive: &mut zip::ZipArchive<Cursor<&[u8]>>, part_name: &str, budget: &mut u64) -> HashMap<String, (String, String)> {
+    // `ppt/slides/slide1.xml` keeps its relationships in `ppt/slides/_rels/slide1.xml.rels`, targets relative to it.
+    let (dir, file) = part_name.rsplit_once('/').unwrap_or(("", part_name));
+    let Some(xml) = part(archive, &format!("{dir}/_rels/{file}.rels"), budget) else { return HashMap::new() };
+    let mut out = HashMap::new();
+    let mut reader = Reader::from_reader(xml.as_slice());
+    let mut buf = Vec::new();
+    loop {
+        match reader.read_event_into(&mut buf) {
+            Ok(XmlEvent::Start(e) | XmlEvent::Empty(e)) if local(e.name()) == "Relationship" => {
+                if let (Some(id), Some(target), Some(kind)) = (attr(&e, "Id"), attr(&e, "Target"), attr(&e, "Type")) {
+                    out.insert(id, (resolve(dir, &target), kind.rsplit('/').next().unwrap_or_default().to_owned()));
+                }
+            }
+            Ok(XmlEvent::Eof) | Err(_) => break,
+            _ => {}
+        }
+        buf.clear();
+    }
+    out
+}
+
+/// `../media/image1.png` from `ppt/slides` is `ppt/media/image1.png`.
+fn resolve(dir: &str, target: &str) -> String {
+    if let Some(abs) = target.strip_prefix('/') {
+        return abs.to_owned();
+    }
+    let mut parts: Vec<&str> = dir.split('/').filter(|p| !p.is_empty()).collect();
+    for piece in target.split('/') {
+        match piece {
+            ".." => {
+                parts.pop();
+            }
+            "." | "" => {}
+            p => parts.push(p),
+        }
+    }
+    parts.join("/")
+}
+
+#[derive(Default)]
+struct ShapeIn {
+    name: String,
+    placeholder: Option<String>,
+    paragraphs: Vec<String>,
+    /// Paragraphs marked as having no bullet (`<a:buNone/>`), by index.
+    plain: Vec<bool>,
+    at: Option<(i64, i64, i64, i64)>,
+    picture: Option<String>,
+}
+
+/// The shapes of a slide or notes part, in order, each with its words by paragraph.
+fn shapes_of(xml: &[u8]) -> Vec<ShapeIn> {
+    let mut out = Vec::new();
+    let mut reader = Reader::from_reader(xml);
+    let mut buf = Vec::new();
+    let mut shape: Option<ShapeIn> = None;
+    let mut para: Option<String> = None;
+    let mut para_plain = false;
+    let (mut in_t, mut depth, mut show) = (false, 0usize, true);
+    let mut in_xfrm = false;
+    let mut off = (0i64, 0i64);
+    loop {
+        match reader.read_event_into(&mut buf) {
+            Ok(XmlEvent::Start(e)) => {
+                let name = local(e.name());
+                match name.as_str() {
+                    "sp" | "pic" if shape.is_none() => {
+                        shape = Some(ShapeIn::default());
+                        depth = 0;
+                    }
+                    "xfrm" if shape.is_some() && depth == 0 => in_xfrm = true,
+                    "p" if shape.is_some() => {
+                        para = Some(String::new());
+                        para_plain = false;
+                    }
+                    "cNvPr" => {
+                        if let Some(s) = shape.as_mut().filter(|s| s.name.is_empty()) {
+                            s.name = attr(&e, "name").unwrap_or_default();
+                        }
+                    }
+                    "t" if para.is_some() => in_t = true,
+                    "grpSp" | "graphicFrame" => {
+                        // Groups, tables and charts: their words are not read as slide text.
+                        if shape.is_none() {
+                            show = false;
+                        }
+                    }
+                    _ => {}
+                }
+                if shape.is_some() && matches!(name.as_str(), "grpSp") {
+                    depth += 1;
+                }
+            }
+            Ok(XmlEvent::Empty(e)) => match local(e.name()).as_str() {
+                "cNvPr" => {
+                    if let Some(s) = shape.as_mut().filter(|s| s.name.is_empty()) {
+                        s.name = attr(&e, "name").unwrap_or_default();
+                    }
+                }
+                "buNone" if para.is_some() => para_plain = true,
+                "ph" => {
+                    if let Some(s) = shape.as_mut() {
+                        s.placeholder = Some(attr(&e, "type").unwrap_or_else(|| "body".into()));
+                    }
+                }
+                "off" if in_xfrm => {
+                    off = (attr(&e, "x").and_then(|v| v.parse().ok()).unwrap_or(0), attr(&e, "y").and_then(|v| v.parse().ok()).unwrap_or(0));
+                }
+                "ext" if in_xfrm => {
+                    if let Some(s) = shape.as_mut() {
+                        s.at = Some((off.0, off.1, attr(&e, "cx").and_then(|v| v.parse().ok()).unwrap_or(0), attr(&e, "cy").and_then(|v| v.parse().ok()).unwrap_or(0)));
+                    }
+                }
+                "blip" => {
+                    if let Some(s) = shape.as_mut() {
+                        s.picture = attr(&e, "r:embed");
+                    }
+                }
+                "br" => {
+                    if let Some(p) = para.as_mut() {
+                        p.push('\n');
+                    }
+                }
+                _ => {}
+            },
+            Ok(XmlEvent::Text(t)) if in_t && show => {
+                if let Some(p) = para.as_mut() {
+                    p.push_str(&t.decode().unwrap_or_default());
+                }
+            }
+            Ok(XmlEvent::GeneralRef(r)) if in_t && show => {
+                if let Some(p) = para.as_mut() {
+                    let text = match r.resolve_char_ref() {
+                        Ok(Some(c)) => c.to_string(),
+                        _ => match r.decode().unwrap_or_default().as_ref() {
+                            "amp" => "&".into(),
+                            "lt" => "<".into(),
+                            "gt" => ">".into(),
+                            "quot" => "\"".into(),
+                            "apos" => "'".into(),
+                            _ => String::new(),
+                        },
+                    };
+                    p.push_str(&text);
+                }
+            }
+            Ok(XmlEvent::End(e)) => match local(e.name()).as_str() {
+                "t" => in_t = false,
+                "xfrm" => in_xfrm = false,
+                "p" => {
+                    if let (Some(s), Some(p)) = (shape.as_mut(), para.take()) {
+                        s.paragraphs.push(p);
+                        s.plain.push(para_plain);
+                    }
+                }
+                "sp" | "pic" if depth == 0 => {
+                    if let Some(s) = shape.take() {
+                        out.push(s);
+                    }
+                }
+                "grpSp" => {
+                    if shape.is_some() {
+                        depth = depth.saturating_sub(1);
+                    } else {
+                        show = true;
+                    }
+                }
+                "graphicFrame" if shape.is_none() => show = true,
+                _ => {}
+            },
+            Ok(XmlEvent::Eof) | Err(_) => break,
+            _ => {}
+        }
+        buf.clear();
+    }
+    out
+}
+
+/// A PowerPoint file's slides. Pictures are named for the page's files folder `files` (as `<files>/<name>` links).
+pub fn pptx_to_deck(bytes: &[u8]) -> Result<DeckIn, String> {
+    if bytes.len() > MAX_PPTX {
+        return Err("that PowerPoint file is too big (100 MB at most)".into());
+    }
+    let not_pptx = || "that is not a PowerPoint file (.pptx)".to_owned();
+    let mut archive = zip::ZipArchive::new(Cursor::new(bytes)).map_err(|_| not_pptx())?;
+    let mut budget = MAX_UNPACKED;
+    let presentation = part(&mut archive, "ppt/presentation.xml", &mut budget).ok_or_else(not_pptx)?;
+    let rels = rels_of(&mut archive, "ppt/presentation.xml", &mut budget);
+    let (mut size_w, mut size_h) = (SLIDE_W, SLIDE_H);
+    let mut order: Vec<String> = Vec::new();
+    let mut reader = Reader::from_reader(presentation.as_slice());
+    let mut buf = Vec::new();
+    loop {
+        match reader.read_event_into(&mut buf) {
+            Ok(XmlEvent::Start(e) | XmlEvent::Empty(e)) => match local(e.name()).as_str() {
+                "sldId" => {
+                    if let Some((target, _)) = attr(&e, "r:id").and_then(|id| rels.get(&id)) {
+                        order.push(target.clone());
+                    }
+                }
+                "sldSz" => {
+                    size_w = attr(&e, "cx").and_then(|v| v.parse().ok()).filter(|v: &i64| *v > 0).unwrap_or(SLIDE_W);
+                    size_h = attr(&e, "cy").and_then(|v| v.parse().ok()).filter(|v: &i64| *v > 0).unwrap_or(SLIDE_H);
+                }
+                _ => {}
+            },
+            Ok(XmlEvent::Eof) | Err(_) => break,
+            _ => {}
+        }
+        buf.clear();
+    }
+    if order.is_empty() {
+        return Err("that PowerPoint file has no slides".into());
+    }
+    let pct = |v: i64, of: i64| (v as f64 / of as f64 * 10_000.0).round() / 100.0;
+    let mut slides = Vec::new();
+    let mut pictures: Vec<(String, Vec<u8>)> = Vec::new();
+    let mut taken: HashMap<String, String> = HashMap::new();
+    for path in order.into_iter().take(MAX_SLIDES) {
+        let Some(xml) = part(&mut archive, &path, &mut budget) else { continue };
+        let slide_rels = rels_of(&mut archive, &path, &mut budget);
+        let mut slide = SlideIn { skip: String::from_utf8_lossy(&xml[..xml.len().min(2000)]).contains(" show=\"0\""), ..SlideIn::default() };
+        for shape in shapes_of(&xml) {
+            let words: Vec<String> = shape.paragraphs.iter().map(|p| p.trim().to_owned()).collect();
+            let has_words = words.iter().any(|w| !w.is_empty());
+            match shape.placeholder.as_deref() {
+                Some("title" | "ctrTitle") if slide.title.is_empty() && has_words => slide.title = words.iter().filter(|w| !w.is_empty()).cloned().collect::<Vec<_>>().join(" "),
+                Some("body" | "subTitle" | "obj") if has_words => {
+                    // Paragraphs without a bullet are the slide's text; the rest its bullets.
+                    for (w, plain) in words.into_iter().zip(shape.plain.iter().copied().chain(std::iter::repeat(false))) {
+                        if w.is_empty() {
+                            continue;
+                        }
+                        if plain {
+                            if !slide.text.is_empty() {
+                                slide.text.push('\n');
+                            }
+                            slide.text.push_str(&w);
+                        } else {
+                            slide.bullets.push(w.replace('\n', " "));
+                        }
+                    }
+                }
+                // The kicker over a title, as Slides saves it.
+                None if shape.name.starts_with("Kicker") && slide.kicker.is_empty() && has_words => slide.kicker = words.join(" ").trim().to_owned(),
+                Some("sldNum" | "dt" | "ftr" | "hdr") => {}
+                _ if shape.picture.is_some() => {
+                    if slide.picture.is_some() {
+                        continue;
+                    }
+                    let Some((target, _)) = shape.picture.as_ref().and_then(|id| slide_rels.get(id)) else { continue };
+                    if let Some(name) = taken.get(target) {
+                        slide.picture = Some(name.clone());
+                        continue;
+                    }
+                    let Some(bytes) = part(&mut archive, target, &mut budget) else { continue };
+                    let Some(ext) = media_ext(&bytes) else { continue };
+                    let name = format!("slide picture {}.{}", pictures.len() + 1, if ext == "jpeg" { "jpg" } else { ext });
+                    taken.insert(target.clone(), name.clone());
+                    pictures.push((name.clone(), bytes));
+                    slide.picture = Some(name);
+                }
+                _ if has_words => match shape.at {
+                    // A text box keeps its place on the slide, as a Slides text box.
+                    Some((x, y, w, h)) if w > 0 && h > 0 => {
+                        slide.boxes.push(serde_json::json!({ "kind": "text", "x": pct(x, size_w), "y": pct(y, size_h), "w": pct(w, size_w), "h": pct(h, size_h), "text": words.join("\n").chars().take(2000).collect::<String>() }));
+                    }
+                    _ => {
+                        if !slide.text.is_empty() {
+                            slide.text.push('\n');
+                        }
+                        slide.text.push_str(&words.join("\n"));
+                    }
+                },
+                _ => {}
+            }
+        }
+        if let Some(notes_path) = slide_rels.values().find(|(_, kind)| kind == "notesSlide").map(|(t, _)| t.clone()) {
+            if let Some(notes_xml) = part(&mut archive, &notes_path, &mut budget) {
+                let notes: Vec<String> = shapes_of(&notes_xml).into_iter().filter(|s| s.placeholder.as_deref() == Some("body")).flat_map(|s| s.paragraphs).collect();
+                slide.notes = notes.join("\n").trim().to_owned();
+            }
+        }
+        slides.push(slide);
+    }
+    if slides.is_empty() {
+        return Err("that PowerPoint file has no slides".into());
+    }
+    Ok(DeckIn { slides, pictures })
+}
+
+/// Slides read from PowerPoint as a deck's Markdown (slides-format.ts), pictures linked in `files`.
+pub fn deck_markdown(slides: &[SlideIn], files: &str) -> String {
+    let link = |name: &str| format!("{}/{}", files, name).replace(' ', "%20");
+    let one_line = |s: &str| s.replace('\n', " ").trim().to_owned();
+    let chunks: Vec<String> = slides
+        .iter()
+        .map(|s| {
+            let mut lines: Vec<String> = Vec::new();
+            if s.skip {
+                lines.push("<!-- skip -->".into());
+            }
+            if !s.kicker.trim().is_empty() {
+                lines.push(format!("### {}", one_line(&s.kicker)));
+            }
+            if !s.title.trim().is_empty() {
+                lines.push(format!("## {}", one_line(&s.title)));
+            }
+            for b in &s.bullets {
+                lines.push(format!("- {}", one_line(b)));
+            }
+            if let Some(p) = &s.picture {
+                lines.push(String::new());
+                lines.push(format!("![]({})", link(p)));
+            }
+            let text: Vec<String> = s
+                .text
+                .lines()
+                .map(|l| {
+                    let t = l.trim_end();
+                    let risky = t.trim() == "---" || t.trim_start().starts_with('#') || t.trim_start().starts_with("<!--") || t.trim_start().to_lowercase().starts_with("notes:") || t.trim_start().starts_with("![") || t.trim_start().starts_with("- ");
+                    // A zero-width space in front keeps such a line as words, not a deck line (split, notes, bullet).
+                    if risky { format!("\u{200b}{}", t.trim_start()) } else { t.to_owned() }
+                })
+                .collect();
+            let text = text.join("\n").trim().to_owned();
+            if !text.is_empty() {
+                lines.push(String::new());
+                lines.push(text);
+            }
+            if !s.boxes.is_empty() {
+                lines.push(String::new());
+                for b in &s.boxes {
+                    lines.push(format!("<!-- box: {} -->", b.to_string().replace("--", "-\\u002d")));
+                }
+            }
+            if !s.notes.trim().is_empty() {
+                lines.push(String::new());
+                lines.push("Notes:".into());
+                lines.push(s.notes.trim().to_owned());
+            }
+            if lines.is_empty() { "<!-- slide -->".to_owned() } else { lines.join("\n") }
+        })
+        .collect();
+    format!("{}\n", chunks.join("\n\n---\n\n"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn tiny_png() -> Vec<u8> {
+        // A 4x3 PNG header is all picture_size and the media check read.
+        let mut b = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR".to_vec();
+        b.extend_from_slice(&4u32.to_be_bytes());
+        b.extend_from_slice(&3u32.to_be_bytes());
+        b.extend_from_slice(&[8, 6, 0, 0, 0]);
+        b
+    }
+
+    #[test]
+    fn a_deck_goes_to_powerpoint_and_back() {
+        let deck = json!({ "title": "Offsite", "slides": [
+            { "bg": { "from": "#5856d6", "to": "#2c2a6e", "angle": 160 }, "ink": "#ffffff", "heading": "Georgia", "body": "Arial", "kicker": "Offsite 2027", "title": "Lisbon, together", "bullets": [], "text": "", "notes": "Welcome everyone.\nThirty seconds.", "picture": "", "fit": "", "skip": false, "transition": "push", "boxes": [] },
+            { "bg": { "from": "#fff8f0" }, "ink": "#1d1a2e", "heading": "Arial", "body": "Arial", "kicker": "", "title": "Plan & budget", "bullets": ["Three days", "Eight <people>"], "text": "Doors at 9", "notes": "", "picture": "Deck files/photo.png", "fit": "side", "skip": true, "transition": "dissolve",
+              "boxes": [ { "kind": "text", "x": 10, "y": 70, "w": 40, "h": 12, "text": "Bring shoes", "size": 2 }, { "kind": "rect", "x": 60, "y": 20, "w": 30, "h": 30, "fill": "#ffcc00" }, { "kind": "line", "x": 5, "y": 5, "w": 20, "h": 0, "flip": true } ] },
+        ] });
+        let png = tiny_png();
+        let bytes = deck_to_pptx(&deck, &|link| (link == "Deck files/photo.png").then(|| png.clone())).expect("written");
+        let mut archive = zip::ZipArchive::new(Cursor::new(bytes.as_slice())).expect("a zip");
+        let mut second = String::new();
+        std::io::Read::read_to_string(&mut archive.by_name("ppt/slides/slide2.xml").expect("slide 2"), &mut second).expect("text");
+        assert!(second.contains(" show=\"0\""), "a skipped slide is hidden");
+        assert!(second.contains("Plan &amp; budget") && second.contains("Eight &lt;people&gt;"));
+        assert!(second.contains("prst=\"roundRect\"") && second.contains("FFCC00"));
+        assert!(second.contains("<a:srcRect"), "the picture is cropped to fill its 4:3 frame");
+        assert!(archive.by_name("ppt/media/image1.png").is_ok());
+        assert!(archive.by_name("ppt/notesSlides/notesSlide1.xml").is_ok());
+        assert!(archive.by_name("ppt/notesSlides/notesSlide2.xml").is_err(), "no notes, no notes page");
+
+        let back = pptx_to_deck(&bytes).expect("read back");
+        assert_eq!(back.slides.len(), 2);
+        assert_eq!(back.slides[0].notes, "Welcome everyone.\nThirty seconds.");
+        assert!(!back.slides[0].skip && back.slides[1].skip);
+        assert_eq!(back.pictures.len(), 1);
+        assert_eq!(back.slides[1].picture.as_deref(), Some("slide picture 1.png"));
+        // The layout's words come back as the kicker, title, bullets and text; the box keeps its place.
+        assert_eq!((back.slides[0].kicker.as_str(), back.slides[0].title.as_str()), ("Offsite 2027", "Lisbon, together"));
+        let second = &back.slides[1];
+        assert_eq!((second.title.as_str(), second.bullets.clone(), second.text.as_str()), ("Plan & budget", vec!["Three days".to_owned(), "Eight <people>".to_owned()], "Doors at 9"));
+        assert_eq!(second.boxes.len(), 1);
+        assert_eq!((second.boxes[0]["x"].as_f64(), second.boxes[0]["y"].as_f64(), second.boxes[0]["text"].as_str()), (Some(10.0), Some(70.0), Some("Bring shoes")));
+        assert!(deck_markdown(&back.slides, "Deck files").starts_with("### Offsite 2027\n## Lisbon, together\n\nNotes:\nWelcome everyone.\nThirty seconds.\n\n---\n\n<!-- skip -->\n## Plan & budget\n- Three days\n- Eight <people>\n\n![](Deck%20files/slide%20picture%201.png)\n\nDoors at 9\n\n<!-- box: "));
+    }
+
+    #[test]
+    fn powerpoint_placeholders_read_as_title_bullets_and_notes() {
+        let ns = "xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:p=\"http://schemas.openxmlformats.org/presentationml/2006/main\"";
+        let pres = format!("<p:presentation {ns}><p:sldIdLst><p:sldId id=\"256\" r:id=\"rId9\"/></p:sldIdLst><p:sldSz cx=\"9144000\" cy=\"6858000\"/></p:presentation>");
+        let pres_rels = "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId9\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide\" Target=\"slides/first.xml\"/></Relationships>";
+        let slide = format!("<p:sld {ns}><p:cSld><p:spTree>
+            <p:sp><p:nvSpPr><p:cNvPr id=\"2\" name=\"Title\"/><p:cNvSpPr/><p:nvPr><p:ph type=\"title\"/></p:nvPr></p:nvSpPr><p:txBody><a:p><a:r><a:t>Q3 &amp; Q4</a:t></a:r></a:p></p:txBody></p:sp>
+            <p:sp><p:nvSpPr><p:cNvPr id=\"3\" name=\"Body\"/><p:cNvSpPr/><p:nvPr><p:ph idx=\"1\"/></p:nvPr></p:nvSpPr><p:txBody><a:p><a:r><a:t>Grow </a:t></a:r><a:r><a:rPr b=\"1\"/><a:t>sales</a:t></a:r></a:p><a:p><a:r><a:t>---</a:t></a:r></a:p></p:txBody></p:sp>
+            <p:sp><p:nvSpPr><p:cNvPr id=\"4\" name=\"Number\"/><p:cNvSpPr/><p:nvPr><p:ph type=\"sldNum\"/></p:nvPr></p:nvSpPr><p:txBody><a:p><a:r><a:t>7</a:t></a:r></a:p></p:txBody></p:sp>
+            <p:grpSp><p:sp><p:txBody><a:p><a:r><a:t>in a group</a:t></a:r></a:p></p:txBody></p:sp></p:grpSp>
+        </p:spTree></p:cSld></p:sld>");
+        let slide_rels = "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/notesSlide\" Target=\"../notesSlides/n1.xml\"/></Relationships>";
+        let notes = format!("<p:notes {ns}><p:cSld><p:spTree><p:sp><p:nvSpPr><p:nvPr><p:ph type=\"body\" idx=\"1\"/></p:nvPr></p:nvSpPr><p:txBody><a:p><a:r><a:t>Say the number.</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld></p:notes>");
+        let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
+        for (name, text) in [("ppt/presentation.xml", pres.as_str()), ("ppt/_rels/presentation.xml.rels", pres_rels), ("ppt/slides/first.xml", slide.as_str()), ("ppt/slides/_rels/first.xml.rels", slide_rels), ("ppt/notesSlides/n1.xml", notes.as_str())] {
+            zip.start_file(name, zip::write::SimpleFileOptions::default()).expect("start");
+            zip.write_all(text.as_bytes()).expect("write");
+        }
+        let bytes = zip.finish().expect("zip").into_inner();
+        let deck = pptx_to_deck(&bytes).expect("read");
+        assert_eq!(deck.slides, vec![SlideIn { title: "Q3 & Q4".into(), bullets: vec!["Grow sales".into(), "---".into()], notes: "Say the number.".into(), ..SlideIn::default() }]);
+        let md = deck_markdown(&deck.slides, "Deck files");
+        assert_eq!(md, "## Q3 & Q4\n- Grow sales\n- ---\n\nNotes:\nSay the number.\n");
+        assert!(pptx_to_deck(b"nope").is_err());
+    }
+
+    #[test]
+    fn paths_resolve_from_their_part() {
+        assert_eq!(resolve("ppt/slides", "../media/image1.png"), "ppt/media/image1.png");
+        assert_eq!(resolve("ppt", "slides/slide1.xml"), "ppt/slides/slide1.xml");
+        assert_eq!(resolve("ppt/slides", "/ppt/media/x.png"), "ppt/media/x.png");
+    }
+}

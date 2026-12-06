@@ -79,7 +79,7 @@ export interface MenuContext {
     code: { newProject: () => void; newFile: () => void; save: () => void; runTests: () => void; runTask: () => void };
     sheets: { newWorkbook: () => void; newSheet: () => void; insertRow: () => void; openExcel?: () => void; exportExcel?: () => void };
     mail: { newMessage: () => void; getMail: () => void };
-    slides: { newDeck: () => void };
+    slides: { newDeck: () => void; openPowerPoint?: () => void; exportPowerPoint?: () => void };
     calendar: { newEvent: () => void; quickEvent: () => void; newCalendar: () => void; today: () => void; mode: (mode: 'day' | 'week' | 'month' | 'year' | 'agenda') => void; weekends?: () => void; weekNumbers?: () => void; viewSettings?: () => void; importIcs?: () => void };
     agent: { stop: () => void };
   };
@@ -265,6 +265,9 @@ function appMenu(c: MenuContext): Menu | null {
     case 'slides':
       return { id: 'app', label: 'Slides', items: [
         item('new-deck', 'New deck', d.slides.newDeck),
+        // Apps lead: PowerPoint decks in and out.
+        ...(d.slides.openPowerPoint ? [separator, item('open-pptx', 'Open a PowerPoint file…', d.slides.openPowerPoint)] : []),
+        ...(d.slides.exportPowerPoint ? [item('export-pptx', 'Export as PowerPoint (.pptx)', d.slides.exportPowerPoint)] : []),
       ] };
     case 'mail':
       return { id: 'app', label: 'Mail', items: [

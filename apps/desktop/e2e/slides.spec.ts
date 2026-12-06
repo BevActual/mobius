@@ -287,3 +287,33 @@ test('a deck’s theme sets every slide’s colours and fonts, and a plain deck 
   await format().getByRole('radiogroup', { name: 'Accent colour' }).getByRole('radio', { name: "The palette's own" }).click();
   await expect.poll(() => fs.readFileSync(file(), 'utf8')).not.toContain('theme:');
 });
+
+test('PowerPoint: the deck saves as a .pptx with its notes and chart, and a .pptx opens again as a new deck', async () => {
+  fs.writeFileSync(file(), DECK.replace('- No laptops on day two\n', '- No laptops on day two\n\n<!-- box: {"kind":"chart","x":55,"y":20,"w":40,"h":50,"chart":{"type":"column","labels":["Q1","Q2"],"series":[{"name":"Sales","values":[12,18]}]}} -->\n'));
+  await start();
+  const appMenu = () => shell().getByRole('menubar', { name: 'App menu' }).getByRole('menuitem', { name: 'Slides', exact: true });
+  await appMenu().click();
+  await shell().getByRole('menu', { name: 'Slides' }).getByRole('menuitem', { name: 'Export as PowerPoint (.pptx)' }).click();
+  await expect(shell().getByRole('status').filter({ hasText: 'Saved to Exports/Offsite kickoff.pptx' })).toBeVisible();
+  const pptx = fs.readFileSync(path.join(userData, 'workspace', 'Exports', 'Offsite kickoff.pptx'));
+  expect(pptx.subarray(0, 2).toString()).toBe('PK');
+  // The chart went as a picture, and the first slide's notes as its notes page.
+  const names = pptx.toString('latin1');
+  expect(names).toContain('ppt/media/image1.png');
+  expect(names).toContain('ppt/notesSlides/notesSlide1.xml');
+
+  await appMenu().click();
+  const chooser = shell().waitForEvent('filechooser');
+  await shell().getByRole('menu', { name: 'Slides' }).getByRole('menuitem', { name: 'Open a PowerPoint file…' }).click();
+  await (await chooser).setFiles({ name: 'Kickoff from PowerPoint.pptx', mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', buffer: pptx });
+  const opened = path.join(userData, 'workspace', 'slides', 'Presentations', 'Kickoff from PowerPoint.md');
+  await expect.poll(() => (fs.existsSync(opened) ? fs.readFileSync(opened, 'utf8') : '')).toContain('Notes:\nWelcome everyone.');
+  const md = fs.readFileSync(opened, 'utf8');
+  expect(md.split('\n---\n')).toHaveLength(2);
+  expect(md).toContain('Plan next year in one place');
+  // The chart came back as a picture in the deck's files folder.
+  expect(md).toContain('![](Kickoff%20from%20PowerPoint%20files/slide%20picture%201.png)');
+  await expect(shell().getByRole('status').filter({ hasText: 'Opened Kickoff from PowerPoint.pptx as a deck of 2 slides.' })).toBeVisible();
+  await expect(nav().getByRole('button')).toHaveCount(2);
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'slides-pptx-opened.png') }); }
+});

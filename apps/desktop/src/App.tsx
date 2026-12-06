@@ -50,7 +50,7 @@ import { SheetGrid, SheetsGlance, SheetsSidebar } from './Sheets';
 import { MailPage, MailSidebar, MailThreadPiece, mailPlace } from './Mail';
 import { MessagesPage, MessagesSidebar, useRailChoice } from './Messages';
 import { useMessages } from './useMessages';
-import { SlidesEditor, SlidesSidebar, type SlidesTool } from './Slides';
+import { SlidesEditor, SlidesSidebar, deckForPowerPoint, type SlidesTool } from './Slides';
 import { useMail } from './useMail';
 import { useSheets } from './useSheets';
 import { useCode } from './useCode';
@@ -1960,6 +1960,23 @@ export function App() {
       },
       slides: {
         newDeck: () => createActions.find((a) => a.id === 'deck')!.run(),
+        // Apps lead: a PowerPoint file opens as a new deck, in the folder open now; the open deck saves as one to Exports.
+        ...(window.mobius.slides?.importPptx ? { openPowerPoint: () => pickFile('.pptx,application/vnd.openxmlformats-officedocument.presentationml.presentation', (file) => { closeSettings(); openApp('slides'); void (async () => {
+          const importPptx = window.mobius.slides?.importPptx;
+          if (!importPptx) return;
+          const folder = slides.page?.path.split('/')[0] ?? slides.notebooks[0]?.name ?? 'Presentations';
+          const data = (await readFile(file).catch(() => '')).replace(/^data:[^,]*,/, '');
+          const made = data ? await importPptx(folder, file.name, data).catch(() => null) : null;
+          if (!made || 'ok' in made) { setToast(made && 'message' in made ? `${file.name} could not be opened: ${made.message}.` : `${file.name} could not be opened.`); return; }
+          await slides.open(made.path, made.title);
+          setToast(`Opened ${file.name} as a deck of ${made.slides} slide${made.slides === 1 ? '' : 's'}.`);
+        })(); }) } : {}),
+        ...(window.mobius.slides?.exportPptx && slides.page ? { exportPowerPoint: () => { const page = slides.page; if (!page) return; void (async () => {
+          await slides.flush?.();
+          const deck = await deckForPowerPoint(slides.text, page.title);
+          const saved = await window.mobius.slides?.exportPptx?.(page.path, deck).catch(() => null);
+          setToast(saved && !('ok' in saved) ? `Saved to Exports/${saved.name}` : `${page.title} could not be exported${saved && 'message' in saved ? `: ${saved.message}` : ''}.`);
+        })(); } } : {}),
       },
       video: {
         newProject: () => void video.createProject('Project'),

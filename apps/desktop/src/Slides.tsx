@@ -1,5 +1,7 @@
 import { Fragment, createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent as ReactDragEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { pptxDeck } from './slides-pptx';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
 import { KEPT_EVENT, keepTurn, keptTurns, turnId } from './ReviewStrip';
 import { readBefore } from './readBefore';
@@ -259,6 +261,45 @@ function SlideChart({ chart, w, h }: { chart: ChartData; w: number; h: number })
       {legendRow}
     </svg>
   );
+}
+
+/** A chart drawn as a picture (PNG, base64) `w` by `h` slide units, its words in `ink`: how it goes to PowerPoint. */
+function chartPicture(chart: ChartData, w: number, h: number, ink: string): Promise<string | null> {
+  const css = getComputedStyle(document.documentElement);
+  let svg = renderToStaticMarkup(<SlideChart chart={chart} w={w} h={h} />)
+    .replace(/var\((--chart-[\w-]+)\)/g, (_, name: string) => css.getPropertyValue(name).trim() || '#2a78d6');
+  const style = `<style>text{fill:${ink};font-family:Arial,sans-serif}.slide-chart-grid{stroke:${ink};stroke-opacity:.15;stroke-width:1.5}</style>`;
+  svg = svg.replace('<svg', `<svg xmlns="http://www.w3.org/2000/svg" width="${Math.max(40, w)}" height="${Math.max(40, h)}"`).replace(/(<svg[^>]*>)/, `$1${style}`);
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      const c = document.createElement('canvas');
+      c.width = img.width * 2; c.height = img.height * 2;
+      const g = c.getContext('2d');
+      if (!g) { resolve(null); return; }
+      g.drawImage(img, 0, 0, c.width, c.height);
+      const url = c.toDataURL('image/png');
+      resolve(url.slice(url.indexOf(',') + 1));
+    };
+    img.onerror = () => resolve(null);
+    img.src = `data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(svg)))}`;
+  });
+}
+
+/** A deck (its Markdown) as Export as PowerPoint sends it to the host: each slide as drawn, charts as pictures. */
+export async function deckForPowerPoint(markdown: string, title: string): Promise<string> {
+  const slides = parseDeck(markdown);
+  const theme = parseTheme(markdown);
+  const charts = new Map<string, string>();
+  for (const [i, s] of slides.entries()) {
+    for (const [j, b] of s.boxes.entries()) {
+      if (b.kind !== 'chart' || !b.chart) continue;
+      const look = PALETTE_LOOKS[theme.palette][s.style];
+      const png = await chartPicture(b.chart, b.w * 16, b.h * 9, b.color ?? look.ink);
+      if (png) charts.set(`${i}:${j}`, png);
+    }
+  }
+  return JSON.stringify(pptxDeck(slides, theme, title, charts));
 }
 
 /** A chart's numbers, typed or pasted as a table (from Sheets, or comma-separated). */
