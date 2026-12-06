@@ -5250,6 +5250,19 @@ impl Bridge {
             },
             "removeCalendar" => text(0).ok_or_else(|| "a calendar is needed".to_owned()).and_then(|n| cal.remove_calendar(n)),
             "restoreCalendar" => text(0).ok_or_else(|| "a deleted calendar is needed".to_owned()).and_then(|id| cal.restore_calendar(id)),
+            // A calendar as an .ics file's text, and an .ics file's events put into one of the person's own calendars.
+            // Saved into Exports in the workspace, as Usage's CSV is, so it shows in Files to send or open elsewhere.
+            "exportIcs" => text(0).ok_or_else(|| "a calendar is needed".to_owned()).and_then(|n| cal.export(n)).and_then(|mut got| {
+                let name = got["name"].as_str().unwrap_or("Calendar").to_owned();
+                let body = got["text"].as_str().unwrap_or("").to_owned();
+                let path = save_export(&self.data_dir.join("workspace"), &name, "ics", &body)?;
+                got["path"] = json!(path);
+                Ok(got)
+            }),
+            "importIcs" => match (text(0), text(1)) {
+                (Some(c), Some(t)) => cal.import(c, t),
+                _ => Err("a calendar and the file's text are needed".to_owned()),
+            },
             "add" => text(0).ok_or_else(|| "a calendar is needed".to_owned()).and_then(|c| cal.add(c, &draft())),
             "update" => match (text(0), args.get(1).and_then(|d| d.get("id")).and_then(Value::as_str)) {
                 (Some(c), Some(id)) => cal.update(c, id, &draft()),
@@ -6329,4 +6342,30 @@ pub fn first_preferences(on_device: bool) -> Value {
         start["speakWith"] = json!("device");
     }
     start
+}
+
+/// Writes `body` to `Exports/<name>.<ext>` in the workspace, numbering the name when one is already there; returns
+/// the path inside the workspace.
+fn save_export(workspace: &std::path::Path, name: &str, ext: &str, body: &str) -> Result<String, String> {
+    let clean: String = name.chars().map(|c| if matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|') || c.is_control() { '-' } else { c }).collect();
+    let clean = clean.trim().trim_matches('.');
+    let clean = if clean.is_empty() { "Export" } else { clean };
+    let folder = workspace.join("Exports");
+    std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+    for n in 1..1000 {
+        let file = if n < 2 { format!("{clean}.{ext}") } else { format!("{clean} {n}.{ext}") };
+        match std::fs::OpenOptions::new().write(true).create_new(true).open(folder.join(&file)) {
+            Ok(mut f) => {
+                if let Err(e) = std::io::Write::write_all(&mut f, body.as_bytes()) {
+                    drop(f);
+                    std::fs::remove_file(folder.join(&file)).ok();
+                    return Err(e.to_string());
+                }
+                return Ok(format!("Exports/{file}"));
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(e) => return Err(e.to_string()),
+        }
+    }
+    Err("Exports has too many files with that name.".into())
 }

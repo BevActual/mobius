@@ -2023,6 +2023,7 @@ export function App() {
         weekends: () => setCalendarPrefs({ weekends: !calendarPrefs().weekends }),
         weekNumbers: () => setCalendarPrefs({ weekNumbers: !calendarPrefs().weekNumbers }),
         viewSettings: () => sendCommand('calendar-view-settings'),
+        importIcs: () => sendCommand('calendar-import'),
       },
       agent: { stop: conversation.stop },
     },

@@ -1325,6 +1325,43 @@ impl Calendar {
         Ok((title, start, end, location, notes))
     }
 
+    /// A whole calendar as the text of an iCalendar file, to save a copy elsewhere or open in another calendar app.
+    pub fn export(&self, calendar: &str) -> Res<Value> {
+        if !self.calendars().iter().any(|c| c == calendar) {
+            return Err("that calendar is not there".into());
+        }
+        let (events, other) = self.load(calendar)?;
+        Ok(json!({ "name": calendar, "text": write(calendar, &events, &other), "events": events.len() }))
+    }
+
+    /// The events of an iCalendar file (another app's export, an invitation) put into one of the person's own
+    /// calendars. An event the calendar already has, by its UID, is replaced with the file's, changed times and all, so
+    /// importing the same file twice adds nothing twice.
+    pub fn import(&self, calendar: &str, text: &str) -> Res<Value> {
+        if text.len() > MAX_FILE {
+            return Err("that file is too big to import".into());
+        }
+        if self.mirror(calendar).is_some() {
+            return Err("events are imported into one of your own calendars, not an account's".into());
+        }
+        if !self.local_calendars().iter().any(|c| c == calendar) {
+            return Err("that calendar is not there".into());
+        }
+        let (found, _) = parse(text);
+        if found.is_empty() {
+            return Err("there are no events in that file".into());
+        }
+        let (mut events, other) = self.load(calendar)?;
+        let uids: std::collections::HashSet<&str> = found.iter().map(|e| e.uid.as_str()).collect();
+        let had: std::collections::HashSet<String> = events.iter().filter(|e| uids.contains(e.uid.as_str())).map(|e| e.uid.clone()).collect();
+        events.retain(|e| !uids.contains(e.uid.as_str()));
+        let added = uids.iter().filter(|u| !had.contains(**u)).count();
+        let updated = had.len();
+        events.extend(found);
+        self.store(calendar, &events, &other)?;
+        Ok(json!({ "calendar": calendar, "added": added, "updated": updated }))
+    }
+
     pub fn add(&self, calendar: &str, draft: &Draft) -> Res<Value> {
         let (title, start, end, location, notes) = Self::checked(draft, None)?;
         let repeat = repeat_named(draft.repeat.as_deref().unwrap_or(""))?;
@@ -1616,6 +1653,27 @@ mod tests {
     }
     fn draft(title: &str, start: &str, end: Option<&str>) -> Draft {
         Draft { title: Some(title.into()), start: Some(start.into()), end: end.map(str::to_owned), ..Draft::default() }
+    }
+
+    #[test]
+    fn a_file_is_imported_into_a_calendar_once_and_a_calendar_exports_whole() {
+        let (_dir, c) = store();
+        c.create("Trips").unwrap();
+        let file = "BEGIN:VCALENDAR\r\nPRODID:-//Other//EN\r\nBEGIN:VEVENT\r\nUID:flight\r\nSUMMARY:Flight\r\nDTSTART:20261210T080000\r\nDTEND:20261210T110000\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:hotel\r\nSUMMARY:Hotel\r\nDTSTART;VALUE=DATE:20261210\r\nDTEND;VALUE=DATE:20261213\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+        let done = c.import("Trips", file).unwrap();
+        assert_eq!((done["added"].as_u64(), done["updated"].as_u64()), (Some(2), Some(0)));
+        let again = c.import("Trips", &file.replace("SUMMARY:Flight", "SUMMARY:Flight BA117")).unwrap();
+        assert_eq!((again["added"].as_u64(), again["updated"].as_u64()), (Some(0), Some(2)));
+        let shown = c.events("2026-12-10", "2026-12-10").unwrap();
+        let titles: Vec<&str> = shown.as_array().unwrap().iter().filter_map(|e| e["title"].as_str()).collect();
+        assert_eq!(titles, vec!["Hotel", "Flight BA117"]);
+        let out = c.export("Trips").unwrap();
+        let text = out["text"].as_str().unwrap();
+        assert!(text.contains("SUMMARY:Flight BA117") && text.contains("UID:hotel"));
+        assert_eq!(out["events"].as_u64(), Some(2));
+        assert!(c.import("Trips", "BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n").is_err());
+        assert!(c.import("Nowhere", file).is_err());
+        assert!(c.export("Nowhere").is_err());
     }
 
     #[test]

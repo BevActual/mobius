@@ -140,6 +140,10 @@ export function useCalendar() {
   }, [api, settle]);
   const deleteCalendar = useCallback(async (name: string) => settle(await api?.removeCalendar?.(name)), [api, settle]);
   const restoreCalendar = useCallback(async (id: string) => settle(await api?.restoreCalendar?.(id)), [api, settle]);
+  /** An .ics file's events into one of the person's own calendars; says how many came in. */
+  const importIcs = useCallback(async (calendar: string, text: string) => settle(await api?.importIcs?.(calendar, text)), [api, settle]);
+  /** A calendar as .ics text, or null (with the reason in `message`). */
+  const exportIcs = useCallback(async (name: string) => { const got = await api?.exportIcs?.(name); if (!got) return null; if (isNotesFailure(got)) { setMessage(got.message); return null; } return got; }, [api]);
   const toggle = useCallback((name: string) => setHidden((cur) => {
     const next = new Set(cur);
     if (next.has(name)) next.delete(name); else next.add(name);
@@ -169,7 +173,7 @@ export function useCalendar() {
   const readOnly = useCallback((name: string) => sources.some((s) => s.name === name && s.readOnly), [sources]);
 
   const shown = events.filter((e) => !hidden.has(e.calendar));
-  return { available: api !== undefined, calendars, sources, accounts, suggestions, accept, decline, addAccount, removeAccount, sync, syncing, readOnly, mode, setMode, showDay, anchor, setAnchor, events: shown, hidden, colors, view, toggle, message, add, update, remove, createCalendar, ownCalendar, renameCalendar, deleteCalendar, restoreCalendar, fresh, refresh, showTasks, toggleTasks, due: showTasks ? due : [], tickTask };
+  return { available: api !== undefined, calendars, sources, accounts, suggestions, accept, decline, addAccount, removeAccount, sync, syncing, readOnly, mode, setMode, showDay, anchor, setAnchor, events: shown, hidden, colors, view, toggle, message, add, update, remove, createCalendar, ownCalendar, renameCalendar, deleteCalendar, restoreCalendar, importIcs, exportIcs, fresh, refresh, showTasks, toggleTasks, due: showTasks ? due : [], tickTask };
 }
 
 export type CalendarState = ReturnType<typeof useCalendar>;

@@ -1160,6 +1160,10 @@ export interface MobiusBridge {
     /** One of the person's own calendars deleted, kept aside under `id` for `restoreCalendar`. */
     removeCalendar?(name: string): Promise<{ id: string; name: string; events: number } | NotesFailure>;
     restoreCalendar?(id: string): Promise<{ name: string } | NotesFailure>;
+    /** A calendar as the text of an iCalendar (.ics) file, to save a copy. */
+    exportIcs?(name: string): Promise<{ name: string; text: string; events: number; /** Where the copy was saved, inside the workspace (Exports/Name.ics). */ path?: string } | NotesFailure>;
+    /** An .ics file's events put into one of the person's own calendars; an event it already has (same UID) is replaced. */
+    importIcs?(calendar: string, text: string): Promise<{ calendar: string; added: number; updated: number } | NotesFailure>;
     add(calendar: string, draft: CalendarDraft): Promise<CalendarEvent | NotesFailure>;
     update(calendar: string, id: string, draft: CalendarDraft): Promise<CalendarEvent | NotesFailure>;
     /** A repeating event's one time (`occurrence`) or it and the times after it, with `scope`; otherwise all of it. */

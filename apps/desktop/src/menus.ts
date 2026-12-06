@@ -80,7 +80,7 @@ export interface MenuContext {
     sheets: { newWorkbook: () => void; newSheet: () => void; insertRow: () => void };
     mail: { newMessage: () => void; getMail: () => void };
     slides: { newDeck: () => void };
-    calendar: { newEvent: () => void; quickEvent: () => void; newCalendar: () => void; today: () => void; mode: (mode: 'day' | 'week' | 'month' | 'year' | 'agenda') => void; weekends?: () => void; weekNumbers?: () => void; viewSettings?: () => void };
+    calendar: { newEvent: () => void; quickEvent: () => void; newCalendar: () => void; today: () => void; mode: (mode: 'day' | 'week' | 'month' | 'year' | 'agenda') => void; weekends?: () => void; weekNumbers?: () => void; viewSettings?: () => void; importIcs?: () => void };
     agent: { stop: () => void };
   };
 }
@@ -338,6 +338,7 @@ function appMenu(c: MenuContext): Menu | null {
         item('new-event', 'New event', d.calendar.newEvent, { keys: 'mod+n' }),
         item('quick-event', 'Quick event…', d.calendar.quickEvent, { keys: 'q' }),
         item('new-calendar', 'New calendar', d.calendar.newCalendar),
+        ...(d.calendar.importIcs ? [item('import-ics', 'Import .ics file…', d.calendar.importIcs)] : []),
         separator,
         item('show-today', 'Go to today', d.calendar.today, { keys: 't' }),
         separator,

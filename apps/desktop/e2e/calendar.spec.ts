@@ -734,3 +734,34 @@ test('week and time zone settings: the week starts on the chosen day, weekends h
   await expect(page().locator('.cal-month-cell > .cal-week-no').first()).toHaveText(/^W\d+$/);
   if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'calendar-no-weekends.png') }); }
 });
+
+test('an .ics file is imported into a calendar from its menu, once, and a calendar is exported whole into Files', async () => {
+  await start();
+  const side = () => shell().getByRole('complementary', { name: 'Calendars' });
+  const trip = (title: string) => `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Other//EN\r\nBEGIN:VEVENT\r\nUID:flight-1\r\nDTSTART:${ics(today())}T150000\r\nDTEND:${ics(today())}T170000\r\nSUMMARY:${title}\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:hotel-1\r\nDTSTART;VALUE=DATE:${ics(today())}\r\nDTEND;VALUE=DATE:${ics(day(new Date(Date.now() + 86_400_000)))}\r\nSUMMARY:Hotel\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n`;
+  const importFile = async (text: string) => {
+    await side().getByRole('button', { name: 'Calendar', exact: true }).click({ button: 'right' });
+    const chooser = shell().waitForEvent('filechooser');
+    await shell().getByRole('menu', { name: 'Calendar' }).getByRole('menuitem', { name: 'Import .ics file…' }).click();
+    await (await chooser).setFiles({ name: 'trip.ics', mimeType: 'text/calendar', buffer: Buffer.from(text) });
+  };
+  await importFile(trip('Flight'));
+  await expect(shell().locator('.ui-undo-text')).toHaveText('Imported 2 events into “Calendar”');
+  await tools().getByRole('radio', { name: 'Day' }).click();
+  await expect(page().getByRole('button', { name: /^Flight, / })).toBeVisible();
+  await expect(page().getByRole('button', { name: /^Hotel, All day/ })).toBeVisible();
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'calendar-import.png') }); }
+  // The same file again, changed: nothing is added twice, the events it already had are brought up to date.
+  await importFile(trip('Flight BA117'));
+  await expect(shell().locator('.ui-undo-text')).toHaveText('Imported 0 events into “Calendar”, and updated 2 events it already had');
+  await expect(page().getByRole('button', { name: /^Flight BA117, / })).toBeVisible();
+  await expect.poll(() => (fs.readFileSync(file('Calendar'), 'utf8').match(/UID:flight-1/g) ?? []).length).toBe(1);
+
+  // Export: the whole calendar, saved into Exports in the workspace, where Files shows it.
+  await side().getByRole('button', { name: 'Calendar', exact: true }).click({ button: 'right' });
+  await shell().getByRole('menu', { name: 'Calendar' }).getByRole('menuitem', { name: 'Export as .ics file' }).click();
+  await expect(shell().locator('.ui-undo-text')).toHaveText('Saved “Calendar” to Files, Exports › Calendar.ics');
+  const saved = fs.readFileSync(path.join(userData, 'workspace', 'Exports', 'Calendar.ics'), 'utf8');
+  expect(saved).toContain('SUMMARY:Flight BA117');
+  expect(saved).toContain('UID:hotel-1');
+});

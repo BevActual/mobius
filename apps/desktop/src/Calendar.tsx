@@ -114,6 +114,31 @@ export function CalendarSidebar({ calendar, pin, changed, review = null }: { cal
   const [renaming, setRenaming] = useState<{ from: string; to: string } | null>(null);
   const [gone, setGone] = useState<{ id: string; text: string } | null>(null);
   useEffect(() => { if (!gone) return undefined; const t = window.setTimeout(() => setGone(null), 10_000); return () => window.clearTimeout(t); }, [gone]);
+  // Import and export as .ics files, as every calendar app does: a file's events into one of the person's own
+  // calendars, and a calendar saved whole into Exports in Files. What happened shows in a line at the foot.
+  const [told, setTold] = useState<string | null>(null);
+  useEffect(() => { if (!told) return undefined; const t = window.setTimeout(() => setTold(null), 8_000); return () => window.clearTimeout(t); }, [told]);
+  const picker = useRef<HTMLInputElement>(null);
+  const importInto = useRef('Calendar');
+  const chooseFile = (into: string) => { importInto.current = into; picker.current?.click(); };
+  useEffect(() => onCommand('calendar-import', () => chooseFile(local.find((c) => !calendar.hidden.has(c)) ?? 'Calendar')));
+  const importFile = async (file: File) => {
+    const into = importInto.current;
+    const done = await calendar.importIcs(into, await file.text());
+    if (!done) return;
+    const n = (k: number) => (k === 1 ? '1 event' : `${k} events`);
+    setTold(done.updated > 0 ? `Imported ${n(done.added)} into “${into}”, and updated ${n(done.updated)} it already had` : `Imported ${n(done.added)} into “${into}”`);
+  };
+  const exportCalendar = async (name: string) => {
+    const got = await calendar.exportIcs(name);
+    if (!got) return;
+    if (got.path) { setTold(`Saved “${name}” to Files, ${got.path.replace('/', ' › ')}`); return; }
+    const url = URL.createObjectURL(new Blob([got.text], { type: 'text/calendar' }));
+    const a = Object.assign(document.createElement('a'), { href: url, download: `${name}.ics` });
+    document.body.append(a); a.click(); a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    setTold(`Downloaded ${name}.ics`);
+  };
   const rename = async (event: FormEvent) => {
     event.preventDefault();
     if (!renaming) return;
@@ -183,7 +208,11 @@ export function CalendarSidebar({ calendar, pin, changed, review = null }: { cal
           { label: 'Rename', separated: true, run: () => setRenaming({ from: menu.name, to: menu.name }) },
           { label: 'Delete calendar', danger: true, run: () => void remove(menu.name) },
         ] : []),
+        ...(local.includes(menu.name) ? [{ label: 'Import .ics file…', separated: true, run: () => { setMenu(null); chooseFile(menu.name); } }] : []),
+        { label: 'Export as .ics file', separated: !local.includes(menu.name), run: () => { setMenu(null); void exportCalendar(menu.name); } },
       ]} />, document.body)}
+      <input ref={picker} type="file" accept=".ics,text/calendar" hidden aria-label="Calendar file" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void importFile(f); }} />
+      {told && !gone && <UndoToast text={told} onDismiss={() => setTold(null)} />}
       {gone && <UndoToast text={gone.text} onUndo={() => { const id = gone.id; setGone(null); void calendar.restoreCalendar(id); }} onDismiss={() => setGone(null)} />}
     </AppSidebar>
   );
