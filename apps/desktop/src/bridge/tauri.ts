@@ -830,6 +830,8 @@ export function createTauriBridge(): MobiusBridge {
       createPage: (notebook, title) => call('boards', 'createPage', [notebook, title], () => ({ ok: false as const, message: 'Canvas is not available.' })),
       remove: (path) => call('boards', 'remove', [path], () => ({ ok: false as const, message: 'Canvas is not available.' })),
       search: (query) => call('boards', 'search', [query], () => []),
+      attach: (path, name, base64) => call('boards', 'attach', [path, name, base64], () => ({ ok: false as const, message: 'Canvas is not available.' })),
+      asset: (path, reference) => call('boards', 'asset', [path, reference], () => ({ ok: false as const, message: 'Canvas is not available.' })),
       onChanged: (listener) => on<NotesChange>('mobius:boards-changed', listener),
     },
     views: {
