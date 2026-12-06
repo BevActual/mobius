@@ -10,15 +10,13 @@
 }
 
 /* The toolbar: Slides' tools in groups split by a hairline; Play is the one filled button, last. */
-.ui-toolbar-group[aria-label="Slides"] { display: flex; align-items: center; gap: var(--sp-2); }
-.slides-tools-group { display: inline-flex; align-items: center; gap: 2px; }
-.slides-tools-group + .slides-tools-group { padding-left: var(--sp-2); border-left: var(--hairline-w) solid var(--line); }
-.slides-tools-group .strip-btn { border-radius: var(--radius-control); color: var(--body); }
-.slides-tools-group .strip-btn:hover:not(:disabled) { background: var(--soft); color: var(--ink); }
-.slides-tools-group .strip-btn:disabled { opacity: 0.35; }
-.slides-tools-group .strip-btn svg { width: var(--sp-4); height: var(--sp-4); fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
-.slides-tools-group .slides-more { min-width: var(--sp-4); padding: 0 2px; margin-left: -2px; }
-.slides-tools-group .slides-more svg { width: var(--sp-3); height: var(--sp-3); }
+.ui-toolbar-group[aria-label="Slides"] { gap: 2px; }
+.ui-toolbar-group[aria-label="Slides"] .strip-btn { border-radius: var(--radius-control); color: var(--body); }
+.ui-toolbar-group[aria-label="Slides"] .strip-btn:hover:not(:disabled) { background: var(--soft); color: var(--ink); }
+.ui-toolbar-group[aria-label="Slides"] .strip-btn:disabled { opacity: 0.35; }
+.ui-toolbar-group[aria-label="Slides"] .strip-btn svg { width: var(--sp-4); height: var(--sp-4); fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.ui-toolbar-group[aria-label="Slides"] .slides-more { min-width: var(--sp-4); padding: 0 2px; margin-left: -2px; }
+.ui-toolbar-group[aria-label="Slides"] .slides-more svg { width: var(--sp-3); height: var(--sp-3); }
 .slides-play-btn { height: var(--control-h); display: inline-flex; align-items: center; gap: var(--sp-1); margin-left: var(--sp-2); padding: 0 var(--sp-3) 0 var(--sp-2); border-radius: var(--radius-control); background: var(--accent); color: var(--on-accent); font-size: var(--fs-sm); font-weight: var(--fw-semibold); }
 .slides-play-btn svg { width: var(--sp-3); height: var(--sp-3); fill: currentColor; stroke: none; }
 .slides-play-btn:hover { filter: brightness(1.06); }
@@ -175,3 +173,6 @@
   .slide-play-stage, .slide-play-stage[data-move] { animation: none; }
   .slide-play-progress span { transition: none; }
 }
+
+/* Play tab: how long the deck runs, beside its buttons. */
+.slides-play-facts { align-self: center; padding: 0 var(--sp-2); color: var(--muted); font-size: var(--fs-sm); white-space: nowrap; }

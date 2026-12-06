@@ -157,3 +157,35 @@ test('a picture is kept beside the deck, a skipped slide is left out of Play, an
   await expect(shell().getByRole('dialog', { name: /^Playing slide 2 of 2/ })).toContainText('Plan next year');
   await shell().keyboard.press('Escape');
 });
+
+test('the top bar’s tabs: layouts in Insert, style and transition in Design, Play from the start in Play', async () => {
+  await start();
+  const tabs = shell().getByRole('tablist', { name: 'Toolbar' });
+  const tab = (name: string) => tabs.getByRole('tab', { name, exact: true });
+  await expect(tabs.locator('.bar-tab-label')).toHaveText(['Home', 'Insert', 'Design', 'Play', 'View']);
+  const shot = async (name: string) => {
+    if (!process.env.MOBIUS_SCREENS) return;
+    await shell().waitForTimeout(400);
+    await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, `slides-${name}.png`) });
+  };
+  await shot('home');
+  // Home's tools are only on Home.
+  await tab('Design').click();
+  await expect(shell().getByRole('button', { name: 'Add slide' })).toBeHidden();
+  await nav().getByRole('button', { name: /^Slide 2: Plan next year/ }).click();
+  const style = shell().getByRole('group', { name: 'Style' });
+  await style.getByRole('button', { name: 'Dark', exact: true }).click();
+  await shell().getByRole('group', { name: 'Transition' }).getByRole('button', { name: 'Push' }).click();
+  await expect.poll(() => fs.readFileSync(file(), 'utf8')).toMatch(/<!-- style: dark -->[\s\S]*<!-- transition: push -->[\s\S]*## Plan next year/);
+  await style.getByRole('button', { name: 'Use on every slide' }).click();
+  await expect.poll(() => fs.readFileSync(file(), 'utf8')).not.toContain('style: warm');
+  await shot('design');
+  await tab('Insert').click();
+  await shell().getByRole('group', { name: 'Layouts' }).getByRole('button', { name: 'Section' }).click();
+  await expect(nav().getByRole('button', { name: /^Slide 3: Section title/ })).toBeVisible();
+  await tab('Play').click();
+  await shot('play');
+  await shell().getByRole('group', { name: 'Present' }).getByRole('button', { name: 'From the start' }).click();
+  await expect(shell().getByRole('dialog', { name: /^Playing slide 1 of 3/ })).toBeVisible();
+  await shell().keyboard.press('Escape');
+});
