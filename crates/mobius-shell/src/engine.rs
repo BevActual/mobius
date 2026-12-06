@@ -4,7 +4,6 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, Weak};
 use std::time::Duration;
 
-#[cfg(not(target_os = "linux"))]
 use base64::Engine as _;
 use mobius_browser::engine::{Bounds, Engine};
 use mobius_browser::tabs::Browser;
