@@ -15,6 +15,11 @@ pub const MAX_WRITE: usize = 1024 * 1024;
 /// Beside the Trash: one small file per trashed item, holding the path it came from.
 const TRASH_WHERE: &str = ".trash/.where";
 const MAX_LIST: usize = 500;
+/// How many entries Recents and Search everywhere look through.
+const MAX_WALK: usize = 50_000;
+/// The most a .zip may hold, packed or unpacked, and how many entries.
+const MAX_ZIP: u64 = 4 * 1024 * 1024 * 1024;
+const MAX_ZIP_ENTRIES: usize = 20_000;
 /// The most moves in one `files.move`.
 pub const MAX_MOVES: usize = 500;
 const MAX_MATCHES: usize = 50;
@@ -544,6 +549,187 @@ impl Workspace {
         Ok(relative.to_owned())
     }
 
+    /// Every file and folder under the workspace (hidden ones left out), at most `most` of them, as
+    /// `(path, is_folder, bytes, modified ms)`, and whether there were more.
+    fn walk(&self, most: usize) -> Res<(Vec<(String, bool, u64, u64)>, bool)> {
+        let root = self.real_root()?;
+        let mut out = Vec::new();
+        let mut stack = vec![(root.clone(), String::new())];
+        while let Some((dir, rel)) = stack.pop() {
+            let Ok(read) = fs::read_dir(&dir) else { continue };
+            for e in read.filter_map(Result::ok) {
+                let name = e.file_name().to_string_lossy().into_owned();
+                if name.starts_with('.') {
+                    continue;
+                }
+                let Ok(meta) = e.metadata() else { continue };
+                let path = if rel.is_empty() { name.clone() } else { format!("{rel}/{name}") };
+                let modified = meta.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_millis() as u64);
+                if out.len() >= most {
+                    return Ok((out, true));
+                }
+                out.push((path.clone(), meta.is_dir(), meta.len(), modified));
+                if meta.is_dir() && !e.file_type().is_ok_and(|t| t.is_symlink()) {
+                    stack.push((e.path(), path));
+                }
+            }
+        }
+        Ok((out, false))
+    }
+
+    fn walked_json((path, dir, bytes, modified): &(String, bool, u64, u64)) -> Value {
+        let name = path.rsplit('/').next().unwrap_or(path);
+        if *dir { json!({ "path": path, "name": name, "type": "folder", "modified": modified }) } else { json!({ "path": path, "name": name, "type": "file", "bytes": bytes, "modified": modified }) }
+    }
+
+    /// Files changed most lately anywhere in the workspace, newest first, as Finder's Recents and Explorer's Recent.
+    pub fn recent(&self, most: usize) -> Res<Value> {
+        let (mut all, _) = self.walk(MAX_WALK)?;
+        all.retain(|e| !e.1);
+        all.sort_by(|a, b| b.3.cmp(&a.3).then_with(|| a.0.cmp(&b.0)));
+        Ok(json!({ "entries": all.iter().take(most.min(MAX_LIST)).map(Self::walked_json).collect::<Vec<_>>() }))
+    }
+
+    /// Files and folders anywhere in the workspace whose name holds every word of `query` (any case), folders first.
+    pub fn find_named(&self, query: &str, most: usize) -> Res<Value> {
+        let words: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
+        if words.is_empty() {
+            return Ok(json!({ "entries": [], "truncated": false }));
+        }
+        let (all, _) = self.walk(MAX_WALK)?;
+        let mut found: Vec<&(String, bool, u64, u64)> = all.iter().filter(|e| {
+            let name = e.0.rsplit('/').next().unwrap_or(&e.0).to_lowercase();
+            words.iter().all(|w| name.contains(w.as_str()))
+        }).collect();
+        found.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.to_lowercase().cmp(&b.0.to_lowercase())));
+        let most = most.min(MAX_LIST);
+        Ok(json!({ "entries": found.iter().take(most).map(|e| Self::walked_json(e)).collect::<Vec<_>>(), "truncated": found.len() > most }))
+    }
+
+    /// A name free in `folder` for `name`: itself, else "name 2.ext", "name 3.ext", as Finder numbers them.
+    fn free_name(&self, folder: &str, name: &str, is_dir: bool) -> Res<String> {
+        let (stem, ext) = match name.rfind('.') {
+            Some(dot) if dot > 0 && !is_dir => (&name[..dot], &name[dot..]),
+            _ => (name, ""),
+        };
+        for n in 1..1000 {
+            let candidate = if n == 1 { name.to_owned() } else { format!("{stem} {n}{ext}") };
+            let relative = if folder.is_empty() { candidate } else { format!("{folder}/{candidate}") };
+            if !self.inside(&relative)?.exists() {
+                return Ok(relative);
+            }
+        }
+        Err(format!("there are too many called {name} here"))
+    }
+
+    /// Files and folders packed into one .zip in `folder`, as Finder's Compress: "Name.zip" for one, "Archive.zip" for
+    /// several. Returns its path.
+    pub fn compress(&self, paths: &[String], folder: &str) -> Res<String> {
+        use std::io::Write;
+        if paths.is_empty() {
+            return Err("pick something to compress".into());
+        }
+        let first = paths[0].rsplit('/').next().unwrap_or(&paths[0]).to_owned();
+        let name = if paths.len() == 1 { format!("{first}.zip") } else { "Archive.zip".to_owned() };
+        let relative = self.free_name(folder, &name, false)?;
+        let target = self.inside(&relative)?;
+        let temp = target.with_extension("mobius-zipping");
+        let file = fs::File::create(&temp).map_err(|e| e.to_string())?;
+        let mut zip = zip::ZipWriter::new(file);
+        let options = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated).large_file(true);
+        let mut total: u64 = 0;
+        let result = (|| -> Res<()> {
+            for path in paths {
+                let from = self.inside(path)?;
+                let base = path.rsplit('/').next().unwrap_or(path).to_owned();
+                let mut stack = vec![(from, base)];
+                while let Some((at, inner)) = stack.pop() {
+                    let meta = fs::symlink_metadata(&at).map_err(|_| format!("{inner} is not there any more"))?;
+                    if meta.file_type().is_symlink() {
+                        continue;
+                    }
+                    if meta.is_dir() {
+                        zip.add_directory(format!("{inner}/"), options).map_err(|e| e.to_string())?;
+                        for e in fs::read_dir(&at).map_err(|e| e.to_string())?.filter_map(Result::ok) {
+                            let n = e.file_name().to_string_lossy().into_owned();
+                            if !n.starts_with('.') {
+                                stack.push((e.path(), format!("{inner}/{n}")));
+                            }
+                        }
+                    } else {
+                        total += meta.len();
+                        if total > MAX_ZIP {
+                            return Err("that is too much to compress at once".into());
+                        }
+                        zip.start_file(inner.as_str(), options).map_err(|e| e.to_string())?;
+                        let mut f = fs::File::open(&at).map_err(|e| e.to_string())?;
+                        std::io::copy(&mut f, &mut zip).map_err(|e| e.to_string())?;
+                    }
+                }
+            }
+            zip.flush().map_err(|e| e.to_string())?;
+            Ok(())
+        })();
+        let finished = result.and_then(|()| zip.finish().map(|_| ()).map_err(|e| e.to_string()));
+        if let Err(e) = finished {
+            let _ = fs::remove_file(&temp);
+            return Err(e);
+        }
+        fs::rename(&temp, &target).map_err(|e| {
+            let _ = fs::remove_file(&temp);
+            e.to_string()
+        })?;
+        Ok(relative)
+    }
+
+    /// A .zip unpacked beside itself into a folder of its name ("Photos.zip" into "Photos", or "Photos 2" when that is
+    /// taken), as Finder and Explorer do. Paths that would lead outside the folder are skipped. Returns the folder.
+    pub fn extract(&self, relative: &str) -> Res<String> {
+        let from = self.inside(relative)?;
+        let file = fs::File::open(&from).map_err(|_| "that is not there any more".to_owned())?;
+        let mut zip = zip::ZipArchive::new(file).map_err(|_| "that is not a .zip file Files can open".to_owned())?;
+        if zip.len() > MAX_ZIP_ENTRIES {
+            return Err("that archive holds too many files".into());
+        }
+        let name = relative.rsplit('/').next().unwrap_or(relative);
+        let stem = name.strip_suffix(".zip").or_else(|| name.strip_suffix(".ZIP")).unwrap_or(name);
+        let stem = if stem.is_empty() || stem.starts_with('.') { "Archive" } else { stem };
+        let parent = relative.rsplit_once('/').map_or("", |(p, _)| p);
+        let folder = self.free_name(parent, stem, true)?;
+        let into = self.inside(&folder)?;
+        fs::create_dir_all(&into).map_err(|e| e.to_string())?;
+        let mut total: u64 = 0;
+        let result = (|| -> Res<()> {
+            for i in 0..zip.len() {
+                let mut entry = zip.by_index(i).map_err(|e| e.to_string())?;
+                let Some(inner) = entry.enclosed_name() else { continue };
+                if inner.components().any(|c| c.as_os_str().to_string_lossy().starts_with('.')) || entry.is_symlink() {
+                    continue;
+                }
+                let out = into.join(&inner);
+                if entry.is_dir() {
+                    fs::create_dir_all(&out).map_err(|e| e.to_string())?;
+                    continue;
+                }
+                total += entry.size();
+                if total > MAX_ZIP {
+                    return Err("that archive is too big to unpack here".into());
+                }
+                if let Some(p) = out.parent() {
+                    fs::create_dir_all(p).map_err(|e| e.to_string())?;
+                }
+                let mut f = fs::File::create(&out).map_err(|e| e.to_string())?;
+                std::io::copy(&mut std::io::Read::take(&mut entry, MAX_ZIP), &mut f).map_err(|e| e.to_string())?;
+            }
+            Ok(())
+        })();
+        if let Err(e) = result {
+            let _ = fs::remove_dir_all(&into);
+            return Err(e);
+        }
+        Ok(folder)
+    }
+
     /// Where a workspace path really is on this computer, for showing it in Explorer or Finder.
     pub fn locate(&self, relative: &str) -> Res<PathBuf> {
         let target = self.inside(relative)?;
@@ -983,6 +1169,65 @@ mod tests {
     }
     fn call(ws: &Workspace, name: &str, args: Value) -> Res<Value> {
         ws.run(name, &args).map(|s| serde_json::from_str(&s).unwrap())
+    }
+
+    #[test]
+    fn recents_and_search_everywhere_look_through_every_folder() {
+        let (dir, ws) = setup();
+        let work = dir.path().join("work");
+        fs::create_dir_all(work.join("Trips/2026")).unwrap();
+        fs::create_dir_all(work.join(".trash")).unwrap();
+        fs::write(work.join("Trips/2026/Lisbon plan.md"), "a").unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        fs::write(work.join("Budget.csv"), "b").unwrap();
+        fs::write(work.join(".trash/Lisbon old.md"), "c").unwrap();
+        let recent = ws.recent(10).unwrap();
+        let paths: Vec<&str> = recent["entries"].as_array().unwrap().iter().filter_map(|e| e["path"].as_str()).collect();
+        assert_eq!(paths, vec!["Budget.csv", "Trips/2026/Lisbon plan.md"], "newest first, files only, the Trash left out");
+        let found = ws.find_named("lisbon PLAN", 10).unwrap();
+        assert_eq!(found["entries"][0]["path"], "Trips/2026/Lisbon plan.md");
+        assert_eq!(found["entries"].as_array().unwrap().len(), 1);
+        let folders = ws.find_named("trip", 10).unwrap();
+        assert_eq!(folders["entries"][0]["type"], "folder");
+        assert_eq!(ws.find_named("  ", 10).unwrap()["entries"].as_array().unwrap().len(), 0);
+    }
+
+    #[test]
+    fn compress_packs_into_a_zip_and_extract_unpacks_beside_it() {
+        let (dir, ws) = setup();
+        let work = dir.path().join("work");
+        fs::create_dir_all(work.join("Photos/raw")).unwrap();
+        fs::write(work.join("Photos/a.txt"), "alpha").unwrap();
+        fs::write(work.join("Photos/raw/b.txt"), "beta").unwrap();
+        fs::write(work.join("Photos/.hidden"), "x").unwrap();
+        fs::write(work.join("notes.md"), "n").unwrap();
+        assert_eq!(ws.compress(&["Photos".into()], "").unwrap(), "Photos.zip");
+        assert_eq!(ws.compress(&["Photos".into(), "notes.md".into()], "").unwrap(), "Archive.zip");
+        assert_eq!(ws.compress(&["Photos".into()], "").unwrap(), "Photos 2.zip");
+        // Unpacked beside it: "Photos" is taken, so "Photos 2".
+        let out = ws.extract("Photos.zip").unwrap();
+        assert_eq!(out, "Photos 2");
+        assert_eq!(fs::read_to_string(work.join("Photos 2/Photos/raw/b.txt")).unwrap(), "beta");
+        assert!(!work.join("Photos 2/Photos/.hidden").exists());
+        let both = ws.extract("Archive.zip").unwrap();
+        assert_eq!(fs::read_to_string(work.join(format!("{both}/notes.md"))).unwrap(), "n");
+        // A path leading out of the folder is skipped.
+        let evil = work.join("evil.zip");
+        {
+            let mut z = zip::ZipWriter::new(fs::File::create(&evil).unwrap());
+            let o = zip::write::SimpleFileOptions::default();
+            z.start_file("../outside.txt", o).unwrap();
+            std::io::Write::write_all(&mut z, b"no").unwrap();
+            z.start_file("inside.txt", o).unwrap();
+            std::io::Write::write_all(&mut z, b"yes").unwrap();
+            z.finish().unwrap();
+        }
+        let e = ws.extract("evil.zip").unwrap();
+        assert!(!work.join("outside.txt").exists());
+        assert_eq!(fs::read_to_string(work.join(format!("{e}/inside.txt"))).unwrap(), "yes");
+        fs::write(work.join("fake.zip"), "not a zip").unwrap();
+        assert!(ws.extract("fake.zip").is_err());
+        assert!(ws.compress(&[], "").is_err());
     }
 
     #[test]

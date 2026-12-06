@@ -1037,6 +1037,16 @@ export interface MobiusBridge {
     show?(path: string): Promise<void>;
     /** Space in Files: the start of a text file, or a picture as a data URL, or why there is no preview. Read only. */
     peek?(path: string): Promise<FilePeek>;
+    /** Files changed most lately anywhere in the workspace, newest first (Recents). */
+    recent?(most?: number): Promise<{ entries: FoundEntry[] } | { error: string }>;
+    /** Files and folders anywhere in the workspace whose name holds every word of `query`, folders first. */
+    find?(query: string, most?: number): Promise<{ entries: FoundEntry[]; truncated: boolean } | { error: string }>;
+    /** A file from this computer (its bytes as base64) added to `folder`; a taken name gets a number. */
+    addFile?(folder: string, name: string, base64: string): Promise<FilesActionResult>;
+    /** Files and folders packed into one .zip in `folder`: "Name.zip" for one, "Archive.zip" for several. */
+    compress?(paths: string[], folder: string): Promise<FilesActionResult>;
+    /** A .zip unpacked beside itself, into a folder of its name. */
+    extract?(path: string): Promise<FilesActionResult>;
   };
   /** Only the desktop app: what extends Mobius. */
   extensions?: {
@@ -2257,6 +2267,8 @@ export interface ModelCatalog { current: string; groups: ModelGroup[] }
 
 /** Settings > Advanced > Other apps. */
 export interface FileEntry { name: string; type: 'file' | 'folder'; bytes?: number; /** When it last changed, ms since 1970 (Files only). */ modified?: number; /** A folder: how many things it holds (Files only). */ items?: number }
+/** Something found anywhere in the workspace (Recents, Search everywhere): a FileEntry with its whole path. */
+export interface FoundEntry extends FileEntry { path: string }
 export type FilesActionResult = { ok: true; path: string } | { ok: false; error: string };
 /** Something in Files' Trash: `held` is where it is kept, `from` where it was (empty when not known). */
 export interface TrashEntry { held: string; name: string; from: string; trashed: number; type: 'file' | 'folder'; bytes?: number }

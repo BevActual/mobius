@@ -1148,6 +1148,34 @@ impl Bridge {
                     Err(error) => json!({ "ok": false, "error": error }),
                 })
             }
+            // Recents and Search everywhere: across the whole workspace, newest first or by name.
+            ("files", "recent") => Ok(self.workspace.recent(arg(0).as_u64().map_or(100, |n| n as usize)).unwrap_or_else(|error| json!({ "error": error }))),
+            ("files", "find") => Ok(self.workspace.find_named(arg(0).as_str().unwrap_or(""), arg(1).as_u64().map_or(200, |n| n as usize)).unwrap_or_else(|error| json!({ "error": error }))),
+            // The person's own: files from this computer added to a folder, and .zip archives made and unpacked.
+            ("files", "addFile" | "compress" | "extract") => {
+                let text = |i: usize| arg(i).as_str().unwrap_or("").to_owned();
+                let done = match method {
+                    "addFile" => {
+                        let data = arg(2).as_str().unwrap_or("");
+                        if data.len() > 280 * 1024 * 1024 {
+                            Err("that file is too big to add here (limit 200 MB)".to_owned())
+                        } else {
+                            base64::Engine::decode(&base64::engine::general_purpose::STANDARD, data)
+                                .map_err(|_| "that file could not be read".to_owned())
+                                .and_then(|bytes| self.workspace.add_file(&text(0), &text(1), &bytes))
+                        }
+                    }
+                    "compress" => {
+                        let paths: Vec<String> = arg(0).as_array().map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_owned)).collect()).unwrap_or_default();
+                        self.workspace.compress(&paths, &text(1))
+                    }
+                    _ => self.workspace.extract(&text(0)),
+                };
+                Ok(match done {
+                    Ok(path) => json!({ "ok": true, "path": path }),
+                    Err(error) => json!({ "ok": false, "error": error }),
+                })
+            }
             ("files", "trashList") => Ok(self.workspace.trash_list().unwrap_or_else(|error| json!({ "error": error }))),
             // Deleting for good: only ever from the person's own Empty Trash or Delete Immediately, after they confirm.
             ("files", "emptyTrash") => Ok(match self.workspace.empty_trash(arg(0).as_str().unwrap_or("")) {
