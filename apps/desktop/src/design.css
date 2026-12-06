@@ -8,20 +8,15 @@
 .design-page > .ui-panels { flex: 1; min-height: 0; height: auto; }
 
 /* Toolbar: bare icons in groups split by a hairline, as in Mail. The zoom level is a readout. */
-/* The tools start the top bar after the title, as Notes' and Sheets' do. */
-.ui-toolbar-slot:has(.design-tools) { flex: 1 1 auto; min-width: 0; }
-.ui-toolbar-group:has(> .design-tools) { flex: 1; }
-.design-tools { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--sp-2); }
-.design-tools-group { display: inline-flex; align-items: center; gap: var(--sp-1); }
-.design-tools-group + .design-tools-group { padding-left: var(--sp-2); border-left: var(--hairline-w) solid var(--line); }
-.design-tools .strip-btn { border-radius: var(--radius-control); color: var(--body, var(--ink)); }
-.design-tools .strip-btn:hover:not(:disabled) { background: var(--soft); color: var(--ink); }
-.design-tools .strip-btn svg { width: var(--sp-4); height: var(--sp-4); fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.design-tool { border-radius: var(--radius-control); color: var(--body, var(--ink)); }
+.design-tool:hover:not(:disabled) { background: var(--soft); color: var(--ink); }
+.design-tool svg { width: var(--sp-4); height: var(--sp-4); fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 /* The active tool is ink, inverted (rules.md, Controls). */
-.design-tools .design-tool[aria-pressed="true"] { background: var(--ink); color: var(--on-ink); }
-.design-tools .design-tool:disabled { opacity: 0.35; }
-.design-tools .design-zoom { min-width: calc(var(--control-h) * 1.75); height: var(--control-h); padding: 0 var(--sp-1); border: 0; border-radius: var(--radius-control); background: none; font: var(--fs-sm) var(--font-mono); color: var(--body, var(--ink)); font-variant-numeric: tabular-nums; }
-.design-tools .design-zoom:hover { background: var(--soft); color: var(--ink); }
+.design-tool[aria-pressed="true"] { background: var(--ink); color: var(--on-ink); }
+.design-tool:disabled { opacity: 0.35; }
+.design-zoom { min-width: calc(var(--control-h) * 1.75); height: var(--control-h); padding: 0 var(--sp-1); border: 0; border-radius: var(--radius-control); background: none; font: var(--fs-sm) var(--font-mono); color: var(--body, var(--ink)); font-variant-numeric: tabular-nums; }
+.design-zoom:hover { background: var(--soft); color: var(--ink); }
+.design-tab-note { align-self: center; padding: 0 var(--sp-2); color: var(--muted); font-size: var(--fs-sm); white-space: nowrap; }
 
 /* The content: the layer list, then the canvas. */
 /* The layer list is 0.8 of a sidebar: at 1440 with the Inspector and Mobius open, the canvas needs the room more. */
