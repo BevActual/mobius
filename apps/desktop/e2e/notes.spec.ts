@@ -446,6 +446,22 @@ test('a pinned page is listed first, under Pinned, as well as in its notebook', 
   await expect(side().getByRole('region', { name: 'Pinned' })).toHaveCount(0);
 });
 
+test('Duplicate makes a copy of a note beside it, titled as a copy, from the list or the Notes menu', async () => {
+  fs.mkdirSync(file('Work'), { recursive: true });
+  fs.writeFileSync(file('Work', 'Plan.md'), '# Plan\n\n- [ ] Call Sam\n');
+  await start();
+  await side().getByRole('button', { name: 'Plan', exact: true }).click({ button: 'right' });
+  await shell().getByRole('menu', { name: 'Plan' }).getByRole('menuitem', { name: 'Duplicate' }).click();
+  await expect(text().locator('h1')).toHaveText('Plan copy');
+  await expect.poll(() => fs.readdirSync(file('Work')).sort()).toEqual(['Plan copy.md', 'Plan.md']);
+  expect(onDisk('Work', 'Plan copy.md')).toBe('# Plan copy\n\n- [ ] Call Sam\n');
+  expect(onDisk('Work', 'Plan.md')).toBe('# Plan\n\n- [ ] Call Sam\n');
+  // Again from the open copy, by the Notes menu: the next one is numbered.
+  await notesMenu('Duplicate');
+  await expect(text().locator('h1')).toHaveText('Plan copy 2');
+  await expect.poll(() => fs.readdirSync(file('Work')).length).toBe(3);
+});
+
 test('History shows what the page was, compared with now, and Restore puts it back (and Undo undoes that)', async () => {
   fs.mkdirSync(file('Work'), { recursive: true });
   fs.writeFileSync(file('Work', 'Plan.md'), '# Plan\n\nCall Sam.\n');
