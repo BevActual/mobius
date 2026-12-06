@@ -372,6 +372,52 @@ test('the centred tool row sets the text style and bold, and undo takes it back'
   await expect.poll(() => onDisk('Ideas', 'Untitled.md')).not.toContain('## ');
 });
 
+test('/ on an empty line opens the insert menu, and words can be highlighted and underlined', async () => {
+  await start();
+  await newNotebook('Ideas');
+  await retitle('Trip');
+  await shell().keyboard.press('End');
+  await shell().keyboard.press('Enter');
+  // / on an empty line: a menu of what the line can become; a checklist is chosen.
+  await shell().keyboard.type('/');
+  const insert = shell().getByRole('menu', { name: 'Insert' });
+  await insert.getByRole('menuitem', { name: 'Checklist', exact: true }).click();
+  await shell().keyboard.type('Passports');
+  await expect.poll(() => onDisk('Ideas', 'Untitled.md')).toBe('# Trip\n\n- [ ] Passports\n');
+  // Closed without a choice, the / stays as typed.
+  await shell().keyboard.press('Enter');
+  await shell().keyboard.press('Enter');
+  await shell().keyboard.type('/');
+  await expect(insert).toBeVisible();
+  await shell().keyboard.press('Escape');
+  await expect(insert).toBeHidden();
+  await shell().keyboard.type('r/travel');
+  await expect.poll(() => onDisk('Ideas', 'Untitled.md')).toContain('\n/r/travel\n');
+  // A divider from the menu.
+  await shell().keyboard.press('Enter');
+  await shell().keyboard.type('/');
+  await insert.getByRole('menuitem', { name: 'Divider', exact: true }).click();
+  await expect(text().locator('hr')).toHaveCount(1);
+  // Highlight and underline on chosen words, kept as ==words== and ++words++.
+  await shell().keyboard.type('Book early');
+  await shell().keyboard.press('Shift+Home');
+  await format().getByRole('button', { name: 'Highlight' }).click();
+  await expect(text().locator('mark')).toHaveText('Book early');
+  await format().getByRole('button', { name: 'Underline' }).click();
+  await expect.poll(() => onDisk('Ideas', 'Untitled.md')).toMatch(/(==\+\+Book early\+\+==|\+\+==Book early==\+\+)\n$/);
+  if (process.env.MOBIUS_SCREENS) {
+    // Off the chosen words first (the editor reads the moved caret a moment after the key).
+    await shell().keyboard.press('ArrowRight');
+    await shell().waitForTimeout(150);
+    await shell().keyboard.press('Enter');
+    await shell().keyboard.type('/');
+    await expect(insert).toBeVisible();
+    await shell().waitForTimeout(400);
+    await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'notes-slash.png') });
+    await shell().keyboard.press('Escape');
+  }
+});
+
 test('typing "[ ] " at the start of a bullet makes that bullet a checklist item, as in other notes apps', async () => {
   await start();
   await newNotebook('Home');

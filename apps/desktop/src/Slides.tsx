@@ -857,7 +857,7 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
             )}
             {b.kind !== 'chart' && <ToolbarControls label={b.kind === 'text' ? 'Text colour' : b.kind === 'line' ? 'Line colour' : 'Fill'} tab={boxTab(b.kind)}>
               {BOX_COLOURS.map((c) => (
-                <button key={c.value} type="button" className="strip-btn slides-swatch" aria-label={c.name} title={c.name} aria-pressed={colourOf === c.value} style={{ '--swatch': c.value } as CSSProperties}
+                <button key={c.value} type="button" className="strip-btn slides-colour" aria-label={c.name} title={c.name} aria-pressed={colourOf === c.value} style={{ '--swatch': c.value } as CSSProperties}
                   onMouseDown={(e) => e.preventDefault()} onClick={() => changeBox(b.kind === 'text' ? { color: c.value } : { fill: c.value })} />
               ))}
               {barText('Automatic', 'The colour the slide\'s style gives it', () => { const { fill: _f, color: _c, ...rest } = b; setBoxes(current.boxes.map((x, j) => (j === pickedBox ? rest : x))); }, { pressed: colourOf === undefined })}

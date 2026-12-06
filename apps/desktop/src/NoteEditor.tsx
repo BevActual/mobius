@@ -5,7 +5,7 @@ import { KEPT_EVENT, keepTurn, keptTurns, turnId } from './ReviewStrip';
 import { readBefore } from './readBefore';
 import { useContext, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { ListenButton, Menu, PanelTab, ToolbarControls, ToolbarUndoFrom, UndoToast, useInspector, useToolbarTabs } from './ui';
+import { ListenButton, Menu, PanelTab, PointMenu, type MenuEntry, ToolbarControls, ToolbarUndoFrom, UndoToast, useInspector, useToolbarTabs } from './ui';
 import { publishOutline, toHeading } from './docs-outline';
 import { DocOutlinePanel } from './DocOutlinePanel';
 import { settleGone, settleIn, settleKept } from './settle';
@@ -39,7 +39,8 @@ import { showTag, tagRanges, tagsIn } from './note-tags';
 import { citedLines, takeCite } from './note-sources';
 import { countWords } from './Docs';
 import { relativeTime } from './relative-time';
-import { timeLabel } from './dates';
+import { longDateLabel, timeLabel } from './dates';
+import { Highlight } from './note-highlight';
 import { NoteHistory, dayOf } from './NoteHistory';
 import './notes.css';
 import { CommentComposer, CommentList, useNoteComments } from './NoteComments';
@@ -239,7 +240,7 @@ function FormatButtons({ editor, onLink, onAttach, table }: { editor: Editor; on
     editor,
     selector: ({ editor: e }) => ({
       style: e.isActive('heading', { level: 1 }) ? 'h1' : e.isActive('heading', { level: 2 }) ? 'h2' : e.isActive('heading', { level: 3 }) ? 'h3' : e.isActive('codeBlock') ? 'mono' : 'p',
-      bold: e.isActive('bold'), italic: e.isActive('italic'), strike: e.isActive('strike'), code: e.isActive('code'), link: e.isActive('link'),
+      bold: e.isActive('bold'), italic: e.isActive('italic'), underline: e.isActive('underline'), highlight: e.isActive('highlight'), strike: e.isActive('strike'), code: e.isActive('code'), link: e.isActive('link'),
       bullet: e.isActive('bulletList'), ordered: e.isActive('orderedList'), task: e.isActive('taskList'), quote: e.isActive('blockquote'), table: e.isActive('table'),
       undo: e.can().undo(), redo: e.can().redo(),
     }),
@@ -273,6 +274,10 @@ function FormatButtons({ editor, onLink, onAttach, table }: { editor: Editor; on
       <span className="note-tool-group" role="group" aria-label="Marks">
         <button type="button" className="doc-tool" aria-label="Bold" aria-pressed={state.bold} title={`Bold (${mod}+B)`} onPointerDown={keep} onClick={run((c) => c.toggleBold())}><b>B</b></button>
         <button type="button" className="doc-tool" aria-label="Italic" aria-pressed={state.italic} title={`Italic (${mod}+I)`} onPointerDown={keep} onClick={run((c) => c.toggleItalic())}><i>I</i></button>
+        <button type="button" className="doc-tool" aria-label="Underline" aria-pressed={state.underline} title={`Underline (${mod}+U)`} onPointerDown={keep} onClick={run((c) => c.toggleUnderline())}><u>U</u></button>
+        <button type="button" className="doc-tool" aria-label="Highlight" aria-pressed={state.highlight} title={`Highlight (${mod}+Shift+H)`} onPointerDown={keep} onClick={run((c) => c.toggleHighlight())}>
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m11.5 4.5 4 4-6.5 6.5H5v-4z" /><path d="M3.5 17.5h13" /></svg>
+        </button>
       </span>
       <span className="note-tool-group" role="group" aria-label="Blocks">
         <button type="button" className="doc-tool" aria-label="Checklist" aria-pressed={state.task} title={`Checklist (${mod}+Shift+9)`} onPointerDown={keep} onClick={run((c) => c.toggleTaskList())}>
@@ -350,6 +355,8 @@ export function NoteEditor({ notes, autoFocus = true, onSelection, onAsk, record
   // A link to another note opens it; typing [[ asks which note to link.
   const openPage = useRef<(page: string) => void>(() => undefined);
   const askForPage = useRef<() => void>(() => undefined);
+  // Typing / at the start of an empty line opens the insert menu there.
+  const askToInsert = useRef<(at: number) => void>(() => undefined);
   const image = useMemo(() => noteImage(() => pathNow.current), []);
   // Comments on the page, kept beside it; the words they are about are marked in the page.
   const commentState = useNoteComments(path);
@@ -391,6 +398,7 @@ export function NoteEditor({ notes, autoFocus = true, onSelection, onAsk, record
       // The hints are for a page still to be written: an empty title, and the first line under it. A page with words
       // in it shows none, so the empty line kept at its end does not read as a prompt.
       Placeholder.configure({ placeholder: ({ editor: e, node, pos }) => (node.type.name === 'heading' ? (pos === 0 ? 'Title' : '') : e.state.doc.childCount <= 2 ? 'Start writing, or type # for a tag' : '') }),
+      Highlight,
       NoteTags,
       image,
       commentMarks,
@@ -418,6 +426,15 @@ export function NoteEditor({ notes, autoFocus = true, onSelection, onAsk, record
         return true;
       },
       handleTextInput: (view, from, to, text) => {
+        if (text === '/' && from === to) {
+          const { $from } = view.state.selection;
+          if ($from.parent.type.name === 'paragraph' && $from.parent.content.size === 0) {
+            // The / is typed as usual; choosing a row takes it away again, and Esc leaves it.
+            view.dispatch(view.state.tr.replaceWith(from, to, view.state.schema.text('/')));
+            askToInsert.current(from);
+            return true;
+          }
+        }
         if (text !== '[' || from < 1 || view.state.doc.textBetween(from - 1, from) !== '[') return false;
         view.dispatch(view.state.tr.delete(from - 1, to));
         askForPage.current();
@@ -568,6 +585,9 @@ export function NoteEditor({ notes, autoFocus = true, onSelection, onAsk, record
   const [linking, setLinking] = useState<string | null>(null);
   // Where [[ was typed (in the window), for the note picker to open there rather than above the page.
   const [linkAt, setLinkAt] = useState<{ left: number; top: number } | null>(null);
+  // Where / was typed (in the window, and in the note), while its insert menu is open.
+  const [slashAt, setSlashAt] = useState<{ x: number; y: number; pos: number } | null>(null);
+  useEffect(() => { setSlashAt(null); }, [path]);
   useEffect(() => { if (linking === null) setLinkAt(null); }, [linking]);
   // A click anywhere else closes it, as it would a menu.
   useEffect(() => {
@@ -692,6 +712,10 @@ export function NoteEditor({ notes, autoFocus = true, onSelection, onAsk, record
     else chain.extendMarkRange('link').setLink({ href }).run();
   };
   openPage.current = (page) => { const found = notes.notebooks.flatMap((nb) => nb.pages).find((pg) => pg.path === page); void notes.open(page, found?.title ?? ''); };
+  askToInsert.current = (pos) => {
+    const at = editor?.view.coordsAtPos(pos);
+    if (at) setSlashAt({ x: at.left, y: at.bottom + 4, pos });
+  };
   askForPage.current = () => {
     const at = editor?.view.coordsAtPos(editor.state.selection.from);
     setLinkAt(at ? { left: Math.max(8, Math.min(at.left, window.innerWidth - 340)), top: at.bottom + 6 } : null);
@@ -909,6 +933,30 @@ export function NoteEditor({ notes, autoFocus = true, onSelection, onAsk, record
   }
   const title = liveTitle(notes.text, notes.page.title || path?.split('/')[1]?.replace(/\.md$/, '') || '');
   const keep = (e: { preventDefault: () => void }) => e.preventDefault();
+  /** The / menu: what a new line can become, in the order people reach for them. */
+  const slashEntries = (e: Editor): MenuEntry[] => {
+    const at = slashAt?.pos ?? -1;
+    // The / that opened the menu goes, then the row's own step.
+    const pick = (f: () => void) => () => {
+      if (at >= 0 && e.state.doc.textBetween(at, Math.min(at + 1, e.state.doc.content.size)) === '/') e.chain().focus().deleteRange({ from: at, to: at + 1 }).run();
+      f();
+    };
+    const chain = () => e.chain().focus();
+    return [
+      { label: 'Heading', keys: `${MOD()}+Alt+2`, run: pick(() => chain().setHeading({ level: 2 }).run()) },
+      { label: 'Subheading', keys: `${MOD()}+Alt+3`, run: pick(() => chain().setHeading({ level: 3 }).run()) },
+      { label: 'Checklist', run: pick(() => chain().toggleTaskList().run()) },
+      { label: 'Bulleted list', run: pick(() => chain().toggleBulletList().run()) },
+      { label: 'Numbered list', run: pick(() => chain().toggleOrderedList().run()) },
+      { label: 'Quote', run: pick(() => chain().toggleBlockquote().run()) },
+      { label: 'Mono', run: pick(() => chain().setCodeBlock().run()) },
+      { label: 'Table', run: pick(insertTable), separated: true },
+      { label: 'Divider', run: pick(() => chain().setHorizontalRule().run()) },
+      ...(window.mobius.notes?.attach ? [{ label: 'Picture or file…', run: pick(() => picker.current?.click()) }] : []),
+      { label: 'Link to a note…', run: pick(() => askForPage.current()) },
+      { label: "Today's date", run: pick(() => chain().insertContent(longDateLabel(Date.now(), { year: true })).run()) },
+    ];
+  };
   const insertTable = () => { if (source || !editor) put(TABLE); else editor.chain().focus().insertTable({ rows: 3, cols: 2, withHeaderRow: true }).run(); };
   const attach = window.mobius.notes?.attach && adding === 0 ? () => picker.current?.click() : null;
   // More (+): what else goes into the page. Words said aloud, a meeting, a clipped web page; in Markdown also a table
@@ -1006,6 +1054,7 @@ export function NoteEditor({ notes, autoFocus = true, onSelection, onAsk, record
         <ToolbarControls label="Add" tab="insert">
           {barText('Table', 'A table', insertTable)}
           {!source && editor && barText('Link', `Link (${MOD()}+K)`, () => setLinking(''))}
+          {!source && editor && barText('Divider', 'A line across the note', () => editor.chain().focus().setHorizontalRule().run())}
           {barText('Checklist', 'A checklist', () => { if (source || !editor) put(CHECKLIST); else editor.chain().focus().toggleTaskList().run(); })}
           {window.mobius.notes?.attach && barText(adding > 0 ? 'Adding…' : 'Picture or file…', 'Attach a picture or file', () => picker.current?.click(), adding > 0)}
           {barText('Clip a web page…', 'The words of a web page, kept in this note', () => setClipping(''))}
@@ -1070,6 +1119,10 @@ export function NoteEditor({ notes, autoFocus = true, onSelection, onAsk, record
         </ol>
       )}
       {linkAt && linkForm && diff === null && !history && createPortal(linkForm, document.body)}
+      {slashAt && editor && (
+        <PointMenu x={slashAt.x} y={slashAt.y} label="Insert" entries={slashEntries(editor)}
+          onClose={() => setSlashAt(null)} />
+      )}
       <div ref={setScroller} className="note-scroll" hidden={diff !== null || history} data-entering={entering || undefined}
         // Comments follow the words at the normal gap, so the room left over is below them: a click there writes on.
         onMouseDown={(e) => { if (e.target !== e.currentTarget || !editor || source) return; e.preventDefault(); editor.commands.focus('end'); }}
