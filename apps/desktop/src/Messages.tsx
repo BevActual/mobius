@@ -1,14 +1,17 @@
-import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react';
-import { AppSidebar, Avatar, Menu, PanelLayout, Popover, SidebarRow, SidebarSearch, SidebarSection, type MenuEntry, type PanelSpec } from './ui';
+import { Fragment, createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react';
+import { AppSidebar, Avatar, Confirm, Menu, PanelLayout, PointMenu, Popover, SidebarRow, SidebarSearch, SidebarSection, ToolbarControls, type MenuEntry, type PanelSpec } from './ui';
 import { EmptyState } from './EmptyState';
 import type { MessagesState } from './useMessages';
 import { SERVICE_NAMES, accountsFor, channelGroups, isSpaceAccount, railEntries, spaceSizeText, spaceStatusText, type RailEntry, channelLabel, firstUnread, lastReplyLabel, mentionParts, myName, runs, unreadLabel } from './messages-view';
 import { dayLabel, nearDayLabel, timeLabel } from './dates';
-import { isNotesFailure, type ChatMessage, type SpaceStatus } from '@mobius/shared';
+import { isNotesFailure, type ChatChannel, type ChatMessage, type SpaceStatus } from '@mobius/shared';
+import { conversationKey, hasDraft, setDraft as keepDraft, setMuted, setPinned, useMessagesPrefs, messagesPrefs, type MessagesPrefs } from './messages-prefs';
 import { MobiusMark } from './MobiusMark';
 import { siteHue } from './browser-spaces';
 import { useSpace } from './useSpace';
 import { ContactPanel } from './ContactPanel';
+import { messagePieces, plainText, type TextPiece } from './messages-text';
+import { complete, completingAt, emojiFor, peopleFor } from './messages-complete';
 import './messages.css';
 
 /** A conversation's leading slot: a # for a channel, the person's initials for a direct message or group. */
@@ -59,6 +62,8 @@ function SpaceStatusRow({ status, onRetry, className = 'msg-space-status' }: { s
  */
 export function MessagesSidebar({ messages, pin }: { messages: MessagesState; pin?: ReactNode }) {
   const [query, setQuery] = useState('');
+  const [menu, setMenu] = useState<{ channel: ChatChannel; x: number; y: number } | null>(null);
+  const prefs = useMessagesPrefs();
   const rail = useRailChoice();
   const space = useSpace();
   const entries = railEntries(messages.accounts);
@@ -69,6 +74,25 @@ export function MessagesSidebar({ messages, pin }: { messages: MessagesState; pi
   const q = query.trim().toLowerCase();
   const groups = channelGroups(accountsFor(chosen, messages.accounts), messages.channels);
   const spaceWaiting = chosen === 'space' && (space.status.state !== 'running' || groups.length === 0);
+  const isPinned = (c: ChatChannel) => prefs.pinned.includes(conversationKey(c.account, c.id));
+  const matches = (c: ChatChannel) => !q || c.name.toLowerCase().includes(q);
+  // Pinned conversations from every account shown, in the order they were pinned.
+  const pinned = prefs.pinned.flatMap((k) => groups.flatMap((g) => g.channels).filter((c) => conversationKey(c.account, c.id) === k && matches(c)));
+  const row = (c: ChatChannel, service?: string) => {
+    const key = conversationKey(c.account, c.id);
+    const muted = prefs.muted.includes(key);
+    const count = muted ? 0 : c.mentions || c.unread;
+    const draft = hasDraft(prefs, key) && !(messages.open?.account === c.account && messages.open.channel === c.id);
+    const sub = draft ? <span className="msg-draft-mark">Draft</span> : (c.bridge ?? service);
+    return (
+      <SidebarRow key={key} icon={<ConversationLead name={c.name} kind={c.kind} />} label={c.name.replace(/^#/, '')} {...(count ? { count } : {})} {...(sub ? { sub } : {})} quiet={muted}
+        title={[unreadLabel(c) || channelLabel(c), muted ? 'Muted' : '', draft ? 'Draft not sent' : ''].filter(Boolean).join(' · ')}
+        current={messages.open?.account === c.account && messages.open.channel === c.id}
+        onSelect={() => messages.choose({ account: c.account, channel: c.id })}
+        onContextMenu={(e) => { e.preventDefault(); setMenu({ channel: c, x: e.clientX, y: e.clientY }); }} />
+    );
+  };
+  const serviceOf = (c: ChatChannel) => { const a = messages.accounts.find((x) => x.id === c.account); return a ? SERVICE_NAMES[a.service] : undefined; };
   return (
     <AppSidebar label="Conversations" className="messages-side">
       <div className="msg-rail-wrap">
@@ -84,33 +108,89 @@ export function MessagesSidebar({ messages, pin }: { messages: MessagesState; pi
           {chosen === 'space' && !space.available && <p className="side-empty">Your Mobius space runs in the desktop app.</p>}
           {chosen === 'space' && space.available && spaceWaiting && <p className="side-empty">Channels appear here once it’s ready.</p>}
           {chosen !== 'space' && groups.length === 0 && <p className="side-empty">{messages.available ? 'No accounts yet.' : 'Accounts are not set up yet.'}</p>}
+          {pinned.length > 0 && (
+            <SidebarSection title="Pinned" {...(pin ? { action: pin } : {})}>
+              {pinned.map((c) => row(c, groups.length > 1 ? serviceOf(c) : undefined))}
+            </SidebarSection>
+          )}
           {groups.map(({ account, channels }, i) => {
-            const shown = channels.filter((c) => !q || c.name.toLowerCase().includes(q));
+            const shown = channels.filter((c) => matches(c) && !isPinned(c));
             if (q && shown.length === 0) return null;
             return (
-              <SidebarSection key={account.id} title={`${account.name} · ${SERVICE_NAMES[account.service]}`} {...(i === 0 && pin ? { action: pin } : {})}>
+              <SidebarSection key={account.id} title={`${account.name} · ${SERVICE_NAMES[account.service]}`} {...(i === 0 && pin && pinned.length === 0 ? { action: pin } : {})}>
                 {account.status !== 'ready' && <li className="side-empty">{account.message ?? (account.status === 'signed-out' ? 'Signed out. Sign in again in Settings.' : 'This account cannot be reached.')}</li>}
-                {shown.map((c) => {
-                  const count = c.mentions || c.unread;
-                  return (
-                    <SidebarRow key={c.id} icon={<ConversationLead name={c.name} kind={c.kind} />} label={c.name.replace(/^#/, '')} {...(count ? { count } : {})} {...(c.bridge ? { sub: c.bridge } : {})} title={unreadLabel(c) || channelLabel(c)}
-                      current={messages.open?.account === account.id && messages.open.channel === c.id}
-                      onSelect={() => messages.choose({ account: account.id, channel: c.id })} />
-                  );
-                })}
+                {shown.map((c) => row(c))}
               </SidebarSection>
             );
           })}
         </div>
       </div>
+      {menu && <PointMenu x={menu.x} y={menu.y} label={channelLabel(menu.channel)} onClose={() => setMenu(null)} entries={conversationMenu(messages, menu.channel, prefs)} />}
     </AppSidebar>
   );
 }
 
-/** The text of a message, with each mention of the person as a chip. */
-function MessageText({ text, me }: { text: string; me: string | null }) {
+/** What can be done to a conversation from its row or the toolbar: pin, mute, mark read. */
+export function conversationMenu(messages: MessagesState, c: ChatChannel, prefs: MessagesPrefs): MenuEntry[] {
+  const key = conversationKey(c.account, c.id);
+  const pinned = prefs.pinned.includes(key);
+  const muted = prefs.muted.includes(key);
+  const unreadHere = messages.channels.filter((x) => x.account === c.account && x.unread > 0 && !x.encrypted);
+  return [
+    { label: pinned ? 'Unpin' : 'Pin to top', run: () => setPinned(key, !pinned) },
+    { label: muted ? 'Unmute' : 'Mute', run: () => setMuted(key, !muted) },
+    { label: 'Mark as read', disabled: c.unread === 0, run: () => void messages.markRead([c]) },
+    { label: 'Mark all in this account as read', disabled: unreadHere.length === 0, run: () => void messages.markRead(unreadHere) },
+  ];
+}
+
+/** What Find in conversation looks for, so each place it is found is marked. */
+const FindText = createContext('');
+
+/** Words with each place Find found marked. */
+function Found({ text }: { text: string }) {
+  const q = useContext(FindText);
+  if (!q) return <>{text}</>;
+  const lower = text.toLowerCase();
+  const out: ReactNode[] = [];
+  let at = 0;
+  for (let i = lower.indexOf(q); i >= 0; i = lower.indexOf(q, i + q.length)) {
+    if (i > at) out.push(text.slice(at, i));
+    out.push(<mark key={i} className="messages-found">{text.slice(i, i + q.length)}</mark>);
+    at = i + q.length;
+  }
+  if (at < text.length) out.push(text.slice(at));
+  return <>{out}</>;
+}
+
+/** Words with each mention of the person as a chip. */
+function Mentions({ text, me }: { text: string; me: string | null }) {
   const { parts } = mentionParts(text, me);
-  return <>{parts.map((p, i) => (p.me ? <span key={i} className="messages-mention">{p.text}</span> : <Fragment key={i}>{p.text}</Fragment>))}</>;
+  return <>{parts.map((p, i) => (p.me ? <span key={i} className="messages-mention"><Found text={p.text} /></span> : <Found key={i} text={p.text} />))}</>;
+}
+
+/** Opens a link from a message in Mobius's browser. */
+const openLink = (url: string) => { void window.mobius.browser.open(url); };
+
+function Pieces({ list, me }: { list: readonly TextPiece[]; me: string | null }) {
+  return <>{list.map((p, i) => {
+    switch (p.kind) {
+      case 'text': return <Mentions key={i} text={p.text} me={me} />;
+      case 'bold': return <strong key={i}><Pieces list={p.pieces} me={me} /></strong>;
+      case 'italic': return <em key={i}><Pieces list={p.pieces} me={me} /></em>;
+      case 'strike': return <s key={i}><Pieces list={p.pieces} me={me} /></s>;
+      case 'code': return <code key={i} className="messages-code"><Found text={p.text} /></code>;
+      case 'block': return <pre key={i} className="messages-block"><code><Found text={p.text} /></code></pre>;
+      case 'quote': return <blockquote key={i} className="messages-quote"><Pieces list={p.pieces} me={me} /></blockquote>;
+      case 'link': return <a key={i} className="messages-link" href={p.url} title={p.url} onClick={(e) => { e.preventDefault(); openLink(p.url); }}><Found text={p.text} /></a>;
+    }
+  })}</>;
+}
+
+/** The text of a message: links, bold, italic, struck-out, code and quotes, each mention of the person as a chip. */
+function MessageText({ text, me }: { text: string; me: string | null }) {
+  const pieces = useMemo(() => messagePieces(text), [text]);
+  return <Pieces list={pieces} me={me} />;
 }
 
 /** A thread under a message: who replied (their initials), how many replies, and when the last came. Opens it beside. */
@@ -131,6 +211,9 @@ export interface MessageActions {
   react?: (m: ChatMessage, emoji: string) => void;
   link?: (m: ChatMessage) => Promise<string | null>;
   unread?: (m: ChatMessage) => void;
+  /** The person's own messages only. */
+  edit?: (m: ChatMessage) => void;
+  remove?: (m: ChatMessage) => void;
 }
 
 /** The quick reactions offered on a message. */
@@ -149,6 +232,8 @@ function MessageTools({ m, onThread, actions }: { m: ChatMessage; onThread?: (id
   const more: MenuEntry[] = [
     ...(actions?.link ? [{ label: copied === 'link' ? 'Link copied' : 'Copy link', run: () => { void copyLink(); } }] : []),
     ...(actions?.unread ? [{ label: 'Mark unread', run: () => actions.unread!(m) }] : []),
+    ...(m.author.me && actions?.edit ? [{ label: 'Edit message', run: () => actions.edit!(m) }] : []),
+    ...(m.author.me && actions?.remove ? [{ label: 'Delete message…', run: () => actions.remove!(m) }] : []),
   ];
   return (
     <span className="messages-tools" role="toolbar" aria-label="Message" data-open={picking || undefined}>
@@ -183,13 +268,38 @@ function MessageTools({ m, onThread, actions }: { m: ChatMessage; onThread?: (id
  * Messages by sender, oldest first, stacked against the box to write in and kept scrolled to the newest; `onThread`
  * opens a message's replies. `newFrom` is the first message not read when the conversation opened, under a "New" line.
  */
-function MessageLog({ label, list, onThread, onPerson, newFrom = null, actions }: { label: string; list: readonly ChatMessage[]; onThread?: (id: string) => void; actions?: MessageActions; /** Shows who wrote a run in the Person panel. */ onPerson?: (author: ChatMessage['author']) => void; newFrom?: string | null }) {
+function MessageLog({ label, list, onThread, onPerson, newFrom = null, actions, found = null, earlier }: { label: string; list: readonly ChatMessage[]; onThread?: (id: string) => void; actions?: MessageActions; /** Shows who wrote a run in the Person panel. */ onPerson?: (author: ChatMessage['author']) => void; newFrom?: string | null; /** The message Find is on, brought into view. */ found?: string | null; /** Older messages: read when the log is scrolled to its top. */ earlier?: { more: boolean; reading: boolean; read: () => void } }) {
   const log = useRef<HTMLDivElement>(null);
   const grouped = useMemo(() => runs(list), [list]);
   const me = useMemo(() => myName(list), [list]);
-  useEffect(() => { const el = log.current; if (el) el.scrollTop = el.scrollHeight; }, [list]);
+  // A new message at the end scrolls to it; older ones put above keep what was in view where it was.
+  const shape = useRef<{ first?: string; last?: string; height: number }>({ height: 0 });
+  useLayoutEffect(() => {
+    const el = log.current;
+    if (!el) return;
+    const was = shape.current;
+    const first = list[0]?.id;
+    const last = list[list.length - 1]?.id;
+    if (was.last === last && was.first !== first && was.first !== undefined) el.scrollTop += el.scrollHeight - was.height;
+    else el.scrollTop = el.scrollHeight;
+    shape.current = { first, last, height: el.scrollHeight };
+  }, [list]);
+  const onScroll = () => {
+    const el = log.current;
+    if (el && earlier?.more && !earlier.reading && el.scrollTop < 80) earlier.read();
+  };
+  useEffect(() => {
+    if (!found) return;
+    const el = log.current?.querySelector<HTMLElement>(`[data-id="${CSS.escape(found)}"]`);
+    el?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }, [found]);
   return (
-    <div ref={log} className="messages-log" role="log" aria-label={label}>
+    <div ref={log} className="messages-log" role="log" aria-label={label} onScroll={earlier ? onScroll : undefined}>
+      {earlier?.more && (
+        <div className="messages-earlier">
+          <button type="button" className="btn" disabled={earlier.reading} onClick={earlier.read}>{earlier.reading ? 'Reading earlier messages…' : 'Show earlier messages'}</button>
+        </div>
+      )}
       {grouped.length === 0 && <p className="messages-none">No messages here yet.</p>}
       {grouped.map((run, i) => {
         const isNew = newFrom !== null && run.messages.some((m) => m.id === newFrom);
@@ -205,8 +315,8 @@ function MessageLog({ label, list, onThread, onPerson, newFrom = null, actions }
           {run.messages.map((m, j) => (
             <Fragment key={m.id}>
             {isNew && j > 0 && m.id === newFrom && <div className="messages-new" role="separator" aria-label="New messages"><span>New</span></div>}
-            <div className="messages-one">
-              <p><MessageText text={m.text} me={m.author.me ? null : me} />{m.edited && <span className="messages-edited"> (edited)</span>}</p>
+            <div className="messages-one" data-id={m.id} data-found={found === m.id || undefined}>
+              <div className="messages-text"><MessageText text={m.text} me={m.author.me ? null : me} />{m.edited && <span className="messages-edited"> (edited)</span>}</div>
               {(m.reactions?.length ?? 0) > 0 && (
                 <ul className="messages-reactions" aria-label="Reactions">{m.reactions!.map((r) => (
                   <li key={r.emoji} data-mine={r.mine || undefined}>
@@ -257,43 +367,134 @@ function ChatPerson({ author, service }: { author: ChatMessage['author']; servic
   );
 }
 
-/** What was written and not sent, by channel (or thread), kept while Mobius is open: going to look at another channel loses nothing. */
-const DRAFTS = new Map<string, string>();
 
 /**
  * A box to write in; Enter sends, Shift+Enter starts a new line. Only the person sends. Opening a channel from the list
  * puts the keyboard here, as in Slack, unless something else (Mobius's box, a search) has it.
  */
-function Compose({ label, reset, onSend }: { label: string; reset: string; onSend: (text: string) => Promise<boolean> }) {
-  const [draft, setDraftNow] = useState(() => DRAFTS.get(reset) ?? '');
+function Compose({ label, reset, onSend, people = [], editing = null, onSave, onCancelEdit, onEditLast }: {
+  label: string; reset: string; onSend: (text: string) => Promise<boolean>;
+  /** Names offered after @, most recent writers first. */
+  people?: readonly string[];
+  /** One of the person's own messages being changed: the box holds its words until saved or Esc. */
+  editing?: ChatMessage | null; onSave?: (m: ChatMessage, text: string) => Promise<boolean>; onCancelEdit?: () => void;
+  /** Up in an empty box changes the person's last message, as in Slack. */
+  onEditLast?: () => void;
+}) {
+  // What was written and not sent stays with its conversation (or thread), on this computer, until it is sent.
+  const [draft, setDraftNow] = useState(() => messagesPrefs().drafts[reset] ?? '');
+  const [changed, setChanged] = useState('');
   const [sending, setSending] = useState(false);
+  const [caret, setCaret] = useState(0);
+  const [pick, setPick] = useState(0);
+  const [dismissed, setDismissed] = useState<string | null>(null);
   const box = useRef<HTMLTextAreaElement>(null);
-  const setDraft = (text: string) => { setDraftNow(text); if (text) DRAFTS.set(reset, text); else DRAFTS.delete(reset); };
+  const value = editing ? changed : draft;
+  const setDraft = (text: string) => { setDraftNow(text); keepDraft(reset, text); };
+  const setValue = (text: string) => { if (editing) setChanged(text); else setDraft(text); };
   useEffect(() => {
-    setDraftNow(DRAFTS.get(reset) ?? '');
+    setDraftNow(messagesPrefs().drafts[reset] ?? '');
     const on = document.activeElement;
     if (!on || on === document.body || on.matches('main.stage') || on.closest('.app-side, .messages-log')) box.current?.focus({ preventScroll: true });
   }, [reset]);
+  useEffect(() => {
+    if (!editing) return;
+    setChanged(editing.text);
+    const el = box.current;
+    if (el) { el.focus({ preventScroll: true }); requestAnimationFrame(() => el.setSelectionRange(editing.text.length, editing.text.length)); }
+  }, [editing]);
+  // @people and :emoji: suggestions for what is just before the caret.
+  const at = completingAt(value, caret);
+  const choices = !at || dismissed === value ? [] : at.kind === 'person'
+    ? peopleFor(at.query, people).map((p) => ({ key: p, label: p, put: `@${p}`, lead: <Avatar name={p} size="chip" /> }))
+    : emojiFor(at.query).map((e) => ({ key: e.name, label: `:${e.name}:`, put: e.emoji, lead: <span className="messages-suggest-emoji" aria-hidden="true">{e.emoji}</span> }));
+  const chosen = Math.min(pick, Math.max(0, choices.length - 1));
+  useEffect(() => setPick(0), [at?.kind, at?.query]);
+  const take = (put: string) => {
+    if (!at) return;
+    const next = complete(value, at, caret, put);
+    setValue(next.text);
+    setCaret(next.caret);
+    requestAnimationFrame(() => { box.current?.focus(); box.current?.setSelectionRange(next.caret, next.caret); });
+  };
   const send = async (e: FormEvent) => {
     e.preventDefault();
-    if (sending || !draft.trim()) return;
+    if (sending || !value.trim()) return;
     setSending(true);
+    if (editing) {
+      const ok = value.trim() === editing.text.trim() ? true : await (onSave?.(editing, value) ?? Promise.resolve(false));
+      setSending(false);
+      if (ok) onCancelEdit?.();
+      return;
+    }
     const ok = await onSend(draft);
     setSending(false);
     if (ok) setDraft('');
   };
+  const listId = `${reset}-suggest`;
   return (
-    <form className="messages-compose" onSubmit={(e) => void send(e)}>
+    <form className="messages-compose" onSubmit={(e) => void send(e)} data-editing={editing ? true : undefined}>
+      {editing && <p className="messages-editing" role="status">Changing your message <span>Enter saves, Esc cancels</span></p>}
+      {choices.length > 0 && (
+        <ul className="messages-suggest" role="listbox" id={listId} aria-label={at?.kind === 'person' ? 'People' : 'Emoji'}>
+          {choices.map((c, i) => (
+            <li key={c.key} id={`${listId}-${i}`} role="option" aria-label={c.label} aria-selected={i === chosen} onMouseDown={(e) => { e.preventDefault(); take(c.put); }} onMouseEnter={() => setPick(i)}>
+              {c.lead}<span>{c.label}</span>
+            </li>
+          ))}
+        </ul>
+      )}
       <div className="messages-box">
-        <textarea ref={box} aria-label={label} placeholder={label} rows={1} value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); e.currentTarget.form?.requestSubmit(); } }} />
-        <button type="submit" className="messages-send" aria-label="Send" title="Send (Enter)" disabled={sending || !draft.trim()}>
-          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 13V3.5M3.5 8 8 3.5 12.5 8" /></svg>
+        <textarea ref={box} aria-label={editing ? 'Change message' : label} placeholder={label} rows={1} value={value}
+          aria-controls={choices.length ? listId : undefined} aria-autocomplete="list"
+          aria-activedescendant={choices.length ? `${listId}-${chosen}` : undefined}
+          onChange={(e) => { setValue(e.target.value); setCaret(e.target.selectionStart); }}
+          onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
+          onKeyDown={(e) => {
+            if (choices.length > 0) {
+              if (e.key === 'ArrowDown') { e.preventDefault(); setPick((chosen + 1) % choices.length); return; }
+              if (e.key === 'ArrowUp') { e.preventDefault(); setPick((chosen - 1 + choices.length) % choices.length); return; }
+              if ((e.key === 'Enter' && !e.shiftKey) || e.key === 'Tab') { e.preventDefault(); take(choices[chosen]!.put); return; }
+              if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setDismissed(value); return; }
+            }
+            if (e.key === 'Escape' && editing) { e.preventDefault(); e.stopPropagation(); onCancelEdit?.(); return; }
+            if (e.key === 'ArrowUp' && !value && !editing && onEditLast) { e.preventDefault(); onEditLast(); return; }
+            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); e.currentTarget.form?.requestSubmit(); }
+          }} />
+        <button type="submit" className="messages-send" aria-label={editing ? 'Save' : 'Send'} title={editing ? 'Save (Enter)' : 'Send (Enter)'} disabled={sending || !value.trim()}>
+          {editing
+            ? <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5 6.5 11.5 12.5 4.5" /></svg>
+            : <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 13V3.5M3.5 8 8 3.5 12.5 8" /></svg>}
         </button>
       </div>
-      {!draft && <p className="messages-hint" aria-hidden="true">Enter sends, Shift+Enter new line</p>}
+      {!value && <p className="messages-hint" aria-hidden="true">Enter sends, Shift+Enter new line, @ for people, : for emoji</p>}
     </form>
+  );
+}
+
+/** The ids of the messages whose words hold `q` (case ignored), oldest first. */
+export function findIn(list: readonly ChatMessage[], q: string): string[] {
+  const want = q.trim().toLowerCase();
+  if (!want) return [];
+  return list.filter((m) => plainText(messagePieces(m.text)).toLowerCase().includes(want)).map((m) => m.id);
+}
+
+/** Find in conversation (Ctrl+F): a box over the messages, how many it found, and older/newer. Esc closes it. */
+function FindBar({ text, onText, at, count, onMove, onClose }: { text: string; onText: (t: string) => void; at: number; count: number; onMove: (by: 1 | -1) => void; onClose: () => void }) {
+  const box = useRef<HTMLInputElement>(null);
+  useEffect(() => { box.current?.focus(); box.current?.select(); }, []);
+  return (
+    <div className="messages-find" role="search">
+      <input ref={box} type="search" aria-label="Find in conversation" placeholder="Find in conversation" value={text} onChange={(e) => onText(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') { e.preventDefault(); onClose(); }
+          else if (e.key === 'Enter') { e.preventDefault(); onMove(e.shiftKey ? 1 : -1); }
+        }} />
+      <span className="messages-find-count" aria-live="polite">{text.trim() ? (count ? `${at + 1} of ${count}` : 'Not found') : ''}</span>
+      <button type="button" className="icon-btn" aria-label="Older match" title="Older match (Enter)" disabled={count < 2} onClick={() => onMove(-1)}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 10l4-4 4 4" /></svg></button>
+      <button type="button" className="icon-btn" aria-label="Newer match" title="Newer match (Shift+Enter)" disabled={count < 2} onClick={() => onMove(1)}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" /></svg></button>
+      <button type="button" className="icon-btn" aria-label="Close find" title="Close (Esc)" onClick={onClose}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7" /></svg></button>
+    </div>
   );
 }
 
@@ -320,6 +521,33 @@ export function MessagesPage({ messages, onAddAccount, listPanels = [] }: { mess
   // Person (right, while someone is picked): who wrote a message, from the address book when they are in it.
   const [person, setPerson] = useState<ChatMessage['author'] | null>(null);
   useEffect(() => setPerson(null), [open?.account, open?.channel]);
+  // Find in conversation: what is looked for, and which of the places found is shown (newest first).
+  const prefs = useMessagesPrefs();
+  const [finding, setFinding] = useState(false);
+  const [findText, setFindText] = useState('');
+  const [findAt, setFindAt] = useState(0);
+  const found = useMemo(() => (finding ? findIn(messages.messages, findText) : []), [finding, findText, messages.messages]);
+  useEffect(() => { setFindAt(found.length - 1); }, [findText]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setFinding(false); setFindText(''); }, [open?.account, open?.channel]);
+  const foundAt = found.length ? Math.min(Math.max(findAt, 0), found.length - 1) : -1;
+  const moveFind = (by: 1 | -1) => { if (found.length) setFindAt((foundAt + by + found.length) % found.length); };
+  const hasConversation = !!account && !!channel && !channel.encrypted;
+  // Changing one of the person's own messages (in the box), and the one they asked to delete, waiting on Confirm.
+  const [editing, setEditing] = useState<{ m: ChatMessage; inThread: boolean } | null>(null);
+  const [deleting, setDeleting] = useState<ChatMessage | null>(null);
+  useEffect(() => { setEditing(null); setDeleting(null); }, [open?.account, open?.channel]);
+  useEffect(() => {
+    if (!hasConversation) return;
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'f' && !e.defaultPrevented) {
+        e.preventDefault();
+        if (finding) document.querySelector<HTMLInputElement>('input[aria-label="Find in conversation"]')?.select();
+        else setFinding(true);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [hasConversation, finding]);
   // Show conversations brings the list back when it is hidden; while it shows, the line points at it instead.
   const [reveal, setReveal] = useState(0);
   const lists = useMemo(() => (reveal ? listPanels.map((p) => (p.dock === 'left' ? { ...p, reveal } : p)) : listPanels), [listPanels, reveal]);
@@ -355,31 +583,66 @@ export function MessagesPage({ messages, onAddAccount, listPanels = [] }: { mess
     ...(messages.can.react ? { react: (m: ChatMessage, e: string) => { void messages.react(m, e); } } : {}),
     ...(messages.can.link ? { link: messages.permalink } : {}),
     ...(messages.can.markUnread ? { unread: (m: ChatMessage) => { void messages.markUnread(m); } } : {}),
+    ...(messages.can.edit ? { edit: (m: ChatMessage) => setEditing({ m, inThread: false }) } : {}),
+    ...(messages.can.remove ? { remove: (m: ChatMessage) => setDeleting(m) } : {}),
   };
+  const threadActions: MessageActions = { ...actions, ...(actions.edit ? { edit: (m: ChatMessage) => setEditing({ m, inThread: true }) } : {}) };
+  // Who has written here, newest first, for @ in the box.
+  const people = [...new Set([...messages.messages, ...messages.replies].filter((m) => !m.author.me).sort((a, b) => b.at - a.at).map((m) => m.author.name))];
+  const lastMine = (list: readonly ChatMessage[]) => [...list].reverse().find((m) => m.author.me);
+  const editProps = (inThread: boolean) => ({
+    people,
+    editing: editing && editing.inThread === inThread ? editing.m : null,
+    onSave: messages.edit,
+    onCancelEdit: () => setEditing(null),
+    ...(messages.can.edit ? { onEditLast: () => { const m = lastMine(inThread ? messages.replies : messages.messages); if (m) setEditing({ m, inThread }); } } : {}),
+  });
   const where = `${open?.account}/${open?.channel}`;
   const from = thread ? messages.messages.find((m) => m.id === thread) : undefined;
   // Thread (right dock, while one is open): the message it hangs from, its replies, and a box to reply in.
   const threadPanel: PanelSpec | null = thread ? { id: 'thread', name: 'Thread', dock: 'right', group: 'side', shown: true, onHide: () => messages.openThread(null), render: () => (
     <div className="messages-thread-panel">
-      <MessageLog label={`Thread in ${name}`} list={from ? [from, ...messages.replies.filter((r) => r.id !== from.id)] : messages.replies} actions={actions} />
-      <Compose label="Reply in thread" reset={`${where}/${thread}`} onSend={(text) => messages.send(text, true)} />
+      <MessageLog label={`Thread in ${name}`} list={from ? [from, ...messages.replies.filter((r) => r.id !== from.id)] : messages.replies} actions={threadActions} />
+      <Compose label="Reply in thread" reset={`${where}/${thread}`} onSend={(text) => messages.send(text, true)} {...editProps(true)} />
     </div>
   ) } : null;
   const personPanel: PanelSpec | null = person ? { id: 'person', name: 'Person', dock: 'right', group: 'side', shown: true, onHide: () => setPerson(null), render: () => <ChatPerson author={person} service={SERVICE_NAMES[account.service] ?? account.service} /> } : null;
   const panels = [...lists, ...(threadPanel ? [threadPanel] : []), ...(personPanel ? [personPanel] : [])];
+  const key = conversationKey(account.id, channel.id);
+  const pinned = prefs.pinned.includes(key);
+  const muted = prefs.muted.includes(key);
   return (
     <PanelLayout app="messages" panels={panels}>
+    <ToolbarControls label="Conversation">
+      <button type="button" className="strip-btn" aria-label="Find in conversation" title="Find in conversation (Ctrl+F)" aria-pressed={finding} disabled={channel.encrypted} onClick={() => setFinding((f) => !f)}>
+        <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="9" cy="9" r="4.5" /><path d="M12.5 12.5 16 16" /></svg>
+      </button>
+      <button type="button" className="strip-btn" aria-label={pinned ? 'Unpin conversation' : 'Pin conversation'} title={pinned ? 'Unpin from the top of the list' : 'Pin to the top of the list'} aria-pressed={pinned} onClick={() => setPinned(key, !pinned)}>
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8 3.5h4l-.5 5 2.5 2.5H6L8.5 8.5 8 3.5ZM10 11v5.5" /></svg>
+      </button>
+      <button type="button" className="strip-btn" aria-label={muted ? 'Unmute conversation' : 'Mute conversation'} title={muted ? 'Unmute: show its unread count again' : 'Mute: no unread count, never opens by itself'} aria-pressed={muted} onClick={() => setMuted(key, !muted)}>
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 13.5h8l-1.2-2V8.5a2.8 2.8 0 0 0-5.6 0v3L6 13.5ZM9 15.5h2" />{muted && <path d="M4.5 4.5l11 11" />}</svg>
+      </button>
+      <Menu label="Mark read" entries={conversationMenu(messages, channel, prefs).slice(2)}
+        trigger={<button type="button" className="strip-btn" aria-label="Mark read" title="Mark read"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 10.5 6.5 13.5 12 7M9.5 13.5 16.5 6.5" /></svg></button>} />
+    </ToolbarControls>
     <section className="messages-page" aria-label={`Messages: ${name}`}>
+      {finding && !channel.encrypted && <FindBar text={findText} onText={setFindText} at={foundAt} count={found.length} onMove={moveFind} onClose={() => { setFinding(false); setFindText(''); }} />}
       {channel.encrypted
         // A Matrix room this device can't read yet: one line, not a placeholder for each message.
         ? <p className="messages-encrypted" role="status">Encrypted: verify this device in Settings &gt; Messages to read</p>
         : (
           <>
-            <MessageLog label={name} list={messages.messages} onThread={messages.openThread} onPerson={setPerson} newFrom={firstUnread(messages.messages, messages.unreadAtOpen)} actions={actions} />
+            <FindText.Provider value={finding ? findText.trim().toLowerCase() : ''}>
+              <MessageLog label={name} list={messages.messages} onThread={messages.openThread} onPerson={setPerson} newFrom={firstUnread(messages.messages, messages.unreadAtOpen)} actions={actions} found={foundAt >= 0 ? found[foundAt] : null} earlier={{ more: messages.more, reading: messages.reading, read: () => void messages.earlier() }} />
+            </FindText.Provider>
             {messages.message && <p className="tasks-message" role="alert">{messages.message}</p>}
-            <Compose label={`Message ${name}`} reset={where} onSend={(text) => messages.send(text)} />
+            <Compose label={`Message ${name}`} reset={where} onSend={(text) => messages.send(text)} {...editProps(false)} />
           </>
         )}
+      <Confirm open={!!deleting} title="Delete this message?" description={`It is deleted on ${SERVICE_NAMES[account.service] ?? account.service} for everyone in ${name}.`} action="Delete message" permanent
+        onConfirm={() => { const m = deleting; setDeleting(null); if (m) void messages.remove(m).then((ok) => { if (ok && editing?.m.id === m.id) setEditing(null); }); }}
+        onCancel={() => setDeleting(null)} />
     </section>
     </PanelLayout>
   );

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { channelGroups, toggled } from './messages-view';
+import { conversationKey, messagesPrefs } from './messages-prefs';
 import { isNotesFailure, type ChatAccount, type ChatChannel, type ChatMessage } from '@mobius/shared';
 
 export interface OpenChannel { account: string; channel: string; thread?: string }
@@ -37,6 +38,9 @@ export function useMessages(active = true) {
   // How many messages were unread when the conversation was opened: reading it marks them read at once, but the
   // "New" line and Catch me up still need to know where the unread ones began.
   const [unreadAtOpen, setUnreadAtOpen] = useState(0);
+  // Whether there may be older messages than those read, and whether they are being read now.
+  const [more, setMore] = useState(false);
+  const [reading, setReading] = useState(false);
   const counted = useRef('');
 
   const refresh = useCallback(async () => {
@@ -56,11 +60,17 @@ export function useMessages(active = true) {
     if (!now || now.account !== to.account || now.channel !== to.channel || now.thread !== to.thread) return;
     if (isNotesFailure(got)) { setMessage(got.message); return; }
     setMessage(null);
-    setMessages(got);
+    // Read again after a change: older messages already shown stay, the newest page is put in place of its own.
+    setMessages((had) => {
+      const first = got[0];
+      const older = first && had.length > 0 && had[0]!.channel === first.channel ? had.filter((m) => m.at < first.at && !got.some((g) => g.id === m.id)) : [];
+      return older.length ? [...older, ...got] : got;
+    });
     const key = `${to.account}/${to.channel}`;
     if (counted.current !== key) {
       counted.current = key;
       setUnreadAtOpen(channelsNow.current.find((c) => c.account === to.account && c.id === to.channel)?.unread ?? 0);
+      setMore(got.length >= 200);
     }
     const last = got[got.length - 1];
     if (last && !to.thread) {
@@ -85,7 +95,8 @@ export function useMessages(active = true) {
   useEffect(() => {
     if (!active || !loaded || restored.current || openNow.current) return;
     restored.current = true;
-    const unread = channelGroups(accounts, channels).flatMap((g) => g.channels).find((c) => c.unread > 0 && !c.encrypted);
+    const muted = messagesPrefs().muted;
+    const unread = channelGroups(accounts, channels).flatMap((g) => g.channels).find((c) => c.unread > 0 && !c.encrypted && !muted.includes(conversationKey(c.account, c.id)));
     const last = readLast();
     if (unread) setOpen({ account: unread.account, channel: unread.id });
     else if (last && channels.some((c) => c.account === last.account && c.id === last.channel)) setOpen(last);
@@ -101,7 +112,7 @@ export function useMessages(active = true) {
   /** Opens a channel; with `thread`, that thread opens beside it. */
   const choose = useCallback((to: OpenChannel | null) => {
     const same = to && openNow.current && to.account === openNow.current.account && to.channel === openNow.current.channel;
-    if (!same) { setMessages([]); setUnreadAtOpen(0); counted.current = ''; setOpen(to ? { account: to.account, channel: to.channel } : null); }
+    if (!same) { setMessages([]); setMore(false); setUnreadAtOpen(0); counted.current = ''; setOpen(to ? { account: to.account, channel: to.channel } : null); }
     restored.current = true;
     keepLast(to);
     setReplies([]);
@@ -122,6 +133,44 @@ export function useMessages(active = true) {
       setReplies(add);
       setMessages((list) => list.map((m) => (m.id === id ? { ...m, replies: (m.replies ?? 0) + 1 } : m)));
     } else setMessages(add);
+    return true;
+  }, [api]);
+
+  /** Reads the page of messages before the oldest shown, and puts it above them. */
+  const earlier = useCallback(async () => {
+    const to = openNow.current;
+    const first = messagesNow.current[0];
+    if (!api || !to || !first || reading) return;
+    setReading(true);
+    const got = await api.history(to.account, to.channel, { limit: 100, before: first.id });
+    setReading(false);
+    const now = openNow.current;
+    if (!now || now.account !== to.account || now.channel !== to.channel) return;
+    if (isNotesFailure(got)) { setMessage(got.message); return; }
+    setMore(got.length >= 100);
+    setMessages((list) => [...got.filter((m) => !list.some((x) => x.id === m.id) && m.at <= first.at), ...list]);
+  }, [api, reading]);
+
+  /** Changes the words of one of the person's own messages. Only ever called from their own Save. */
+  const edit = useCallback(async (m: ChatMessage, text: string): Promise<boolean> => {
+    const to = openNow.current;
+    if (!api?.edit || !to || !text.trim()) return false;
+    const done = await api.edit(to.account, to.channel, m.id, text.trim());
+    if (isNotesFailure(done)) { setMessage(done.message); return false; }
+    const put = (list: ChatMessage[]) => list.map((x) => (x.id === m.id ? { ...x, text: text.trim(), edited: true } : x));
+    setMessages(put); setReplies(put);
+    return true;
+  }, [api]);
+
+  /** Deletes one of the person's own messages, on the service, for everyone. Only from their own Delete. */
+  const remove = useCallback(async (m: ChatMessage): Promise<boolean> => {
+    const to = openNow.current;
+    if (!api?.deleteMessage || !to) return false;
+    const done = await api.deleteMessage(to.account, to.channel, m.id);
+    if (isNotesFailure(done)) { setMessage(done.message); return false; }
+    const drop = (list: ChatMessage[]) => list.filter((x) => x.id !== m.id);
+    setMessages(drop); setReplies(drop);
+    if (threadNow.current === m.id) setThread(null);
     return true;
   }, [api]);
 
@@ -157,6 +206,25 @@ export function useMessages(active = true) {
     setMessages([]); setUnreadAtOpen(0); counted.current = ''; setReplies([]); setThread(null); setOpen(null);
   }, [api]);
 
+  /**
+   * Marks conversations read up to their newest message, on the service too: one, an account's, or every one.
+   * Answers how many were marked.
+   */
+  const markRead = useCallback(async (which: readonly { account: string; id: string }[]): Promise<number> => {
+    if (!api) return 0;
+    const unread = channelsNow.current.filter((c) => c.unread > 0 && !c.encrypted && which.some((w) => w.account === c.account && w.id === c.id));
+    let marked = 0;
+    await Promise.all(unread.map(async (c) => {
+      const got = await api.history(c.account, c.id, { limit: 1 });
+      const last = isNotesFailure(got) ? undefined : got[got.length - 1];
+      if (!last) return;
+      await api.markRead(c.account, c.id, last.id);
+      marked += 1;
+      setChannels((list) => list.map((x) => (x.account === c.account && x.id === c.id ? { ...x, unread: 0, mentions: 0 } : x)));
+    }));
+    return marked;
+  }, [api]);
+
   const account = accounts.find((a) => a.id === open?.account) ?? null;
   const channel = channels.find((c) => c.account === open?.account && c.id === open?.channel) ?? null;
   // Reacting and marking unread are Slack's; a link to a message, Slack's and Matrix's.
@@ -164,8 +232,11 @@ export function useMessages(active = true) {
     react: api?.react !== undefined && account?.service === 'slack',
     markUnread: api?.markUnread !== undefined && account?.service === 'slack',
     link: api?.permalink !== undefined && (account?.service === 'slack' || account?.service === 'matrix'),
+    // Changing and deleting the person's own messages: Slack's and Matrix's.
+    edit: api?.edit !== undefined && (account?.service === 'slack' || account?.service === 'matrix'),
+    remove: api?.deleteMessage !== undefined && (account?.service === 'slack' || account?.service === 'matrix'),
   };
-  return { available: api !== undefined, loaded, accounts, channels, open, account, channel, messages, message, unreadAtOpen, choose, send, refresh, thread, replies, openThread, react, permalink, markUnread, can };
+  return { available: api !== undefined, loaded, accounts, channels, open, account, channel, messages, message, unreadAtOpen, choose, send, refresh, thread, replies, openThread, react, permalink, markUnread, markRead, earlier, more, reading, edit, remove, can };
 }
 
 export type MessagesState = ReturnType<typeof useMessages>;
