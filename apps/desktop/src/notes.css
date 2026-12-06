@@ -284,3 +284,6 @@
 .note-piece-add input { width: 100%; height: 30px; border: 0; outline: none; background: transparent; font: inherit; color: inherit; }
 .note-piece-add input::placeholder { color: var(--faint); }
 .note-piece .field-error { margin: 0 var(--sp-3) var(--sp-2); }
+
+/* A highlighter over words (==words== in the file), and underlined words (++words++). */
+.note-page mark.note-highlight { background: color-mix(in srgb, #ffd60a 50%, transparent); color: inherit; border-radius: 2px; padding: 0 1px; }
