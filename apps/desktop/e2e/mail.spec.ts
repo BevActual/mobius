@@ -378,3 +378,35 @@ test('Ctrl+K › Show here brings a conversation beside the open app without lea
   await expect(piece).toContainText('hold the terrace for eight');
   await expect(shell().getByRole('complementary', { name: 'Notebooks' })).toBeVisible();
 });
+
+test('the top bar’s tabs: Organise moves and marks the open message, and writing brings the Draft tab', async () => {
+  await start();
+  const tabs = shell().getByRole('tablist', { name: 'Toolbar' });
+  const tab = (name: string) => tabs.getByRole('tab', { name, exact: true });
+  await expect(tabs.locator('.bar-tab-label')).toHaveText(['Home', 'Organise', 'View']);
+  const shot = async (name: string) => {
+    if (!process.env.MOBIUS_SCREENS) return;
+    await shell().waitForTimeout(400);
+    await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, `mail-${name}.png`) });
+  };
+  await page().getByRole('listbox', { name: 'Messages' }).getByRole('option').first().click();
+  await expect(shell().getByRole('toolbar', { name: 'Message' })).toBeVisible();
+  await shot('home');
+  // Organise: the open message moves to Updates, and the button says where it is.
+  await tab('Organise').click();
+  await expect(shell().getByRole('toolbar', { name: 'Message' })).toBeHidden();
+  await expect(shell().getByRole('group', { name: 'Mark' }).getByRole('button', { name: 'Mark as unread' })).toBeVisible();
+  const move = shell().getByRole('group', { name: 'Move' });
+  await move.getByRole('button', { name: 'Updates' }).click();
+  await expect(move.getByRole('button', { name: 'Updates' })).toHaveAttribute('aria-pressed', 'true');
+  await shot('organise');
+  // Compose brings the Draft tab, chosen; Discard takes the message and the tab away.
+  await tab('Home').click();
+  await shell().getByRole('group', { name: 'New' }).getByRole('button', { name: 'Compose' }).click();
+  await expect(page().getByRole('form', { name: 'New message' })).toBeVisible();
+  await expect(tab('Draft')).toHaveAttribute('aria-selected', 'true');
+  await shot('draft');
+  await shell().getByRole('group', { name: 'Draft' }).getByRole('button', { name: 'Discard' }).click();
+  await expect(page().getByRole('form', { name: 'New message' })).toHaveCount(0);
+  await expect(tab('Draft')).toHaveCount(0);
+});

@@ -4,7 +4,7 @@ import { openWebLink } from './web-link';
 import { useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { EmptyState as AppEmptyState } from './EmptyState';
-import { AppMenu, AppSidebar, Button, EmptyState, IconButton, KeyHintBar, ListenButton, Menu, PointMenu, SidebarRow, SidebarSearch, SidebarSection, TOOL_ICONS, ToolbarControls, ToolGroup, UndoToast } from './ui';
+import { AppMenu, AppSidebar, Button, EmptyState, IconButton, KeyHintBar, ListenButton, Menu, PointMenu, SidebarRow, SidebarSearch, SidebarSection, TOOL_ICONS, ToolbarControls, ToolbarItem, ToolGroup, UndoToast, useContextualTab, useToolbarTabs } from './ui';
 import { useAddressSuggestions, useMeetingsWith } from './ContactPanel';
 import { isNotesFailure, type MailCategory, type MailContent, type MailDraft, type MailFollowUp, type MailMessage } from '@mobius/shared';
 import { backAt, IMPORTANT, type MailBox, type MailState, type MailView } from './useMail';
@@ -309,6 +309,15 @@ function DraftEditor({ mail, draft, inline = false }: { mail: MailState; draft: 
   const answering = d.replyTo ? mail.messages.find((m) => m.id === d.replyTo) : undefined;
   const heading = d.replyTo ? `Reply to ${answering ? answering.from.name || answering.from.email : d.to || 'message'}` : 'New message';
   return (
+    <>
+    <DraftTab />
+    <ToolbarControls label="Send" tab="draft">
+      {mailText(sending ? 'Sending…' : 'Send', 'Send it now (Ctrl+Enter)', () => void send(), { disabled: sending || !d.to.trim() })}
+      {mailText('Close', 'Close and keep it as a draft (Esc)', close)}
+    </ToolbarControls>
+    <ToolbarControls label="Draft" tab="draft">
+      {mailText(d.id ? 'Delete draft' : 'Discard', 'Throw this message away', discard, { danger: true })}
+    </ToolbarControls>
     <form className="mail-compose" data-inline={inline || undefined} aria-label={d.replyTo ? 'Reply' : 'New message'} onSubmit={(e) => { e.preventDefault(); void send(); }}
       onKeyDown={(e) => {
         if (e.key !== 'Escape' || e.defaultPrevented || (e.target as HTMLElement).closest('.mail-later-menu')) return;
@@ -353,6 +362,7 @@ function DraftEditor({ mail, draft, inline = false }: { mail: MailState; draft: 
         </p>
       ) : null}
     </form>
+    </>
   );
 }
 
@@ -417,8 +427,51 @@ const moveItems = (mail: MailState, id: string, now: MailCategory | undefined, t
  * reply, reply all, forward | archive, flag, unread | remind me, move to.
  */
 function MailToolbar({ mail, onLater }: { mail: MailState; onLater: (id: string) => void }) {
-  if (!mail.open || mail.editing) return null;
-  return <ToolbarControls label="Mail"><MessageTools mail={mail} content={mail.open} onLater={onLater} /></ToolbarControls>;
+  useToolbarTabs(MAIL_TABS);
+  const none = mail.accounts.length === 0;
+  const open = mail.open && !mail.editing ? mail.open : null;
+  return (
+    <>
+      {/* Home: writing and getting mail, then the open message's own actions. */}
+      <ToolbarControls label="New">
+        {mailText('Compose', none ? 'Add a mail account first' : 'Write a new message (C)', () => mail.compose(), { disabled: none })}
+        <ToolbarItem priority="low">{mailText(mail.syncing ? 'Checking…' : 'Check for mail', 'Get new mail now', () => void mail.sync(), { disabled: none || mail.syncing })}</ToolbarItem>
+      </ToolbarControls>
+      {open && <ToolbarControls label="Mail"><MessageTools mail={mail} content={open} onLater={onLater} /></ToolbarControls>}
+      {/* Organise: where the open message goes, read or unread, beside the work. */}
+      {open && (
+        <>
+          <ToolbarControls label="Move" tab="organise">
+            {CATEGORIES.filter((c) => c.id !== 'all').map((c) => (
+              <ToolbarItem key={c.id}>{mailText(c.label, `Move to ${c.label}`, () => void mail.sort(open.id, c.id as MailCategory).then(() => void mail.read(open.id)), { pressed: (open.category ?? 'primary') === c.id })}</ToolbarItem>
+            ))}
+          </ToolbarControls>
+          <ToolbarControls label="Mark" tab="organise">
+            {mailText('Mark as unread', 'Mark as unread and close it (U)', () => { void mail.flag(open.id, 'seen', false); mail.setOpen(null); })}
+            <ToolbarItem priority="low">{mailText('Show beside', 'Keep this thread beside other apps', () => showPiece('mail.thread', open.id, 'you', open.subject || '(no subject)'))}</ToolbarItem>
+          </ToolbarControls>
+        </>
+      )}
+      {!open && (
+        <ToolbarControls label="Organise" tab="organise">
+          <span className="mail-tab-note">Open a message to move or mark it.</span>
+        </ToolbarControls>
+      )}
+    </>
+  );
+}
+
+/** Mail's own tabs in the top bar (View is the shell's): Home and Organise; Draft comes while writing. */
+const MAIL_TABS = [{ id: 'home', label: 'Home', key: 'H' }, { id: 'organise', label: 'Organise', key: 'O' }] as const;
+const mailText = (label: string, title: string, onClick: () => void, extra: { pressed?: boolean; disabled?: boolean; danger?: boolean } = {}) => (
+  <button type="button" className="strip-btn bar-text-btn" title={title} disabled={extra.disabled} data-danger={extra.danger || undefined}
+    {...(extra.pressed === undefined ? {} : { 'aria-pressed': extra.pressed })} onClick={onClick}>{label}</button>
+);
+const draftIcon = <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m4.5 15.5 1-3.5 7.8-7.8a1.6 1.6 0 0 1 2.3 2.3l-7.8 7.8zM12 5.5 14.5 8" /></svg>;
+/** The Draft tab, while a message is being written. */
+function DraftTab() {
+  useContextualTab({ id: 'draft', label: 'Draft', icon: draftIcon, key: 'J', when: true });
+  return null;
 }
 
 function MessageTools({ mail, content, onLater }: { mail: MailState; content: MailContent; onLater: (id: string) => void }) {
