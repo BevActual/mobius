@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { blankSlide, changedSlides, chartTable, parseDeck, tableChart, writeDeck } from './slides-format';
+import { blankSlide, changedSlides, chartTable, defaultTheme, parseDeck, parseTheme, tableChart, writeDeck } from './slides-format';
+import { inkOn, themeVars } from './slides-theme';
 
 const DECK = `<!-- style: warm -->
 ### Offsite 2027
@@ -90,5 +91,43 @@ describe('charts', () => {
     expect(tableChart(chartTable(chart), 'line')).toEqual(chart);
     expect(tableChart('Month,Visits\nJan,40\nFeb,55', 'column')!.series[0]).toEqual({ name: 'Visits', values: [40, 55] });
     expect(tableChart('just words', 'column')).toBeNull();
+  });
+});
+
+describe('deck theme', () => {
+  it('is left out for the default, so a plain deck stays plain', () => {
+    const deck = writeDeck([{ ...blankSlide(), title: 'One' }], defaultTheme());
+    expect(deck).toBe('## One\n');
+    expect(parseTheme(deck)).toEqual(defaultTheme());
+  });
+  it('is written before the first slide and read back, without becoming a slide or its text', () => {
+    const theme = { palette: 'ocean' as const, heading: 'serif' as const, body: 'sans' as const, accent: '#0a84ff' };
+    const deck = writeDeck([{ ...blankSlide(), title: 'One' }, { ...blankSlide(), title: 'Two' }], theme);
+    expect(deck.split('\n')[0]).toBe('<!-- theme: {"palette":"ocean","heading":"serif","accent":"#0a84ff"} -->');
+    expect(parseTheme(deck)).toEqual(theme);
+    const slides = parseDeck(deck);
+    expect(slides.map((s) => s.title)).toEqual(['One', 'Two']);
+    expect(slides[0]!.text).toBe('');
+  });
+  it('drops what it does not know and keeps the rest', () => {
+    expect(parseTheme('<!-- theme: {"palette":"neon","heading":"mono","accent":"red"} -->\n# A')).toEqual({ palette: 'classic', heading: 'mono', body: 'sans' });
+    expect(parseTheme('<!-- theme: {nope} -->')).toEqual(defaultTheme());
+  });
+  it('alone before a --- makes no empty slide', () => {
+    expect(parseDeck('<!-- theme: {"palette":"mono"} -->\n---\n# A\n').length).toBe(1);
+  });
+});
+
+describe('theme colours', () => {
+  it('puts dark words on a light accent and white on a dark one', () => {
+    expect(inkOn('#ffcc00')).toBe('#111111');
+    expect(inkOn('#5856d6')).toBe('#ffffff');
+  });
+  it('sets every style and both fonts as variables', () => {
+    const vars = themeVars({ palette: 'paper', heading: 'serif', body: 'mono', accent: '#30a46c' }) as Record<string, string>;
+    expect(vars['--slide-light-bg']).toBe('#ffffff');
+    expect(vars['--slide-accent-bg']).toContain('#30a46c');
+    expect(vars['--slide-heading-font']).toContain('serif');
+    expect(vars['--slide-body-font']).toBe('var(--font-mono)');
   });
 });

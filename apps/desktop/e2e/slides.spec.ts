@@ -256,3 +256,34 @@ test('a chart is put on a slide, its numbers typed as a table, and shown as a pi
     await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'slides-chart.png') });
   }
 });
+
+test('a deck’s theme sets every slide’s colours and fonts, and a plain deck stays plain', async () => {
+  await start();
+  await format().getByRole('radiogroup', { name: 'Show' }).getByRole('radio', { name: 'Deck' }).click();
+  await format().getByRole('radiogroup', { name: 'Palette' }).getByRole('radio', { name: 'Ocean' }).click();
+  await format().getByRole('combobox', { name: 'Heading font' }).selectOption('serif');
+  await format().getByRole('radiogroup', { name: 'Accent colour' }).getByRole('radio', { name: 'Orange' }).click();
+  await expect.poll(() => fs.readFileSync(file(), 'utf8').split('\n')[0]).toBe('<!-- theme: {"palette":"ocean","heading":"serif","accent":"#f76b15"} -->');
+  // The slides are still the same two, and the canvas draws the theme: Ocean's warm style, a serif title.
+  await expect(nav().getByRole('button')).toHaveCount(2);
+  const face = page().locator('.slides-canvas .slide-face');
+  await expect.poll(() => face.evaluate((el) => getComputedStyle(el).backgroundImage)).toContain('rgb(127, 209, 199)');
+  await expect.poll(() => face.locator('.slide-title').evaluate((el) => getComputedStyle(el).fontFamily)).toContain('Georgia');
+  if (process.env.MOBIUS_SCREENS) {
+    await nav().getByRole('button', { name: /^Slide 2: Plan next year/ }).click();
+    await shell().waitForTimeout(400);
+    await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'slides-theme.png') });
+  }
+  // The Design tab has the same palettes and fonts in its Theme menu.
+  await shell().getByRole('tablist', { name: 'Toolbar' }).getByRole('tab', { name: 'Design', exact: true }).click();
+  await shell().getByRole('group', { name: 'Theme' }).getByRole('button', { name: /^Theme: Ocean/ }).click();
+  await shell().getByRole('menu', { name: 'Theme' }).getByRole('menuitemcheckbox', { name: 'Mono', exact: true }).click();
+  await expect.poll(() => fs.readFileSync(file(), 'utf8')).toContain('"palette":"mono"');
+  // The menu stays open, so palettes can be tried one after another.
+  await shell().keyboard.press('Escape');
+  // Back to Classic, Sans and the palette's own accent: the theme line goes, and the deck is as it was.
+  await format().getByRole('radiogroup', { name: 'Palette' }).getByRole('radio', { name: 'Classic' }).click();
+  await format().getByRole('combobox', { name: 'Heading font' }).selectOption('sans');
+  await format().getByRole('radiogroup', { name: 'Accent colour' }).getByRole('radio', { name: "The palette's own" }).click();
+  await expect.poll(() => fs.readFileSync(file(), 'utf8')).not.toContain('theme:');
+});

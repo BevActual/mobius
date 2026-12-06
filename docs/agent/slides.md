@@ -21,6 +21,10 @@ Notes:
 What to say on this slide.
 ```
 
+- **Theme** (the whole deck): one line before the first slide, `<!-- theme: {"palette":"ocean","heading":"serif",
+  "body":"sans","accent":"#0a84ff"} -->`. `palette` is `classic` (the default), `paper`, `ocean`, `forest`, `ember` or
+  `mono` and colours all four styles; `heading` (kicker and title) and `body` are `sans`, `serif` or `mono`; `accent`
+  (`#rrggbb`) replaces the Accent style's colour. Leave out what stays default; with nothing left, leave out the line.
 - **Style** `<!-- style: light|dark|warm|accent -->`, light when left out. Accent opens a deck, dark marks a section.
 - **Transition** `<!-- transition: none|dissolve|push|move-in -->`, dissolve when left out. `<!-- skip -->` leaves a slide out of Play.
 - `### kicker` above the `##` title, `-` bullets, a picture `![](path)` on its own line (kept beside the deck), other lines body text.
