@@ -12,6 +12,7 @@ export const TOOL_ICONS = {
   reply: <Svg d="M7 4 3 8l4 4M3 8h6a4 4 0 0 1 4 4" />,
   replyAll: <Svg d="M8 4 4 8l4 4M11 4 7 8l4 4M7 8h3a4 4 0 0 1 4 4" />,
   forward: <Svg d="m9 4 4 4-4 4M13 8H7a4 4 0 0 0-4 4" />,
+  trash: <Svg d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.7 8.5h5.6l.7-8.5" />,
   done: <Svg d="M2 3h12v3H2zM3 6v7h10V6M6 9h4" />,
   later: <Svg d="M8 2a6 6 0 1 0 0 12A6 6 0 0 0 8 2zM8 5v3l2 2" />,
   flag: <Svg d="M4 14V2h8l-2 3 2 3H4" />,
