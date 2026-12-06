@@ -1876,7 +1876,9 @@ export interface MobiusBridge {
     comments?(path: string): Promise<NoteComment[] | NotesFailure>;
     setComments?(path: string, comments: NoteComment[]): Promise<{ path: string; comments: NoteComment[] } | NotesFailure>;
     /** A copy of the page in the workspace's Exports folder: `html` is made by the window, `md` takes the page's files along. */
-    export?(path: string, kind: 'html' | 'md', html?: string): Promise<{ path: string; saved: string; name: string } | NotesFailure>;
+    export?(path: string, kind: 'html' | 'md' | 'docx', html?: string): Promise<{ path: string; saved: string; name: string } | NotesFailure>;
+    /** A Word file (base64) made into a new page of `notebook`, its pictures in the page's files folder. */
+    importDocx?(notebook: string, name: string, base64: string): Promise<{ path: string; title: string } | NotesFailure>;
     onChanged(listener: (change: NotesChange) => void): () => void;
   };
   history: {

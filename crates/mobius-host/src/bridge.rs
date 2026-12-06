@@ -3963,11 +3963,16 @@ impl Bridge {
                 (Some(page), Some(kind)) => notes.export(page, kind, text(2)),
                 _ => Err("a page and a kind are needed".to_owned()),
             },
+            // A Word file (base64) made into a new page of a notebook.
+            "importDocx" => match (text(0), text(1), text(2)) {
+                (Some(notebook), Some(name), Some(data)) => notes.import_docx(notebook, name, data),
+                _ => Err("a notebook, the file's name and the file are needed".to_owned()),
+            },
             _ => return json!({ "ok": false, "message": "unknown" }),
         };
         match result {
             Ok(value) => {
-                if matches!(method, "createNotebook" | "createPage" | "save" | "remove" | "attach" | "renameNotebook" | "move" | "trash" | "trashNotebook" | "restore") {
+                if matches!(method, "createNotebook" | "createPage" | "save" | "remove" | "attach" | "renameNotebook" | "move" | "trash" | "trashNotebook" | "restore" | "importDocx") {
                     let path = value.get("path").cloned().unwrap_or(Value::Null);
                     (self.emit)(event, json!({ "path": path, "by": "person" }));
                 }

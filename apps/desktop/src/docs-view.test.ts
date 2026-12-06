@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { acceptGroup, countLabel, docStats, fillTemplate, headingInView, isTemplate, placeChanges, readableText, templateName, templatesIn } from './docs-view';
+import { acceptGroup, countLabel, docStats, fillTemplate, headingInView, headingSlug, isTemplate, placeChanges, readableText, templateName, templatesIn, tocMarkdown } from './docs-view';
 import { changeGroups, diffLines } from './line-diff';
 
 describe('what a document counts', () => {
@@ -95,5 +95,14 @@ describe('templateName', () => {
     expect(templateName('Weekly update, {{date}}')).toBe('Weekly update');
     expect(templateName('{{date}} – Standup')).toBe('Standup');
     expect(templateName('Meeting notes')).toBe('Meeting notes');
+  });
+});
+
+describe('table of contents', () => {
+  it('lists the headings under the title as links, the smaller ones indented, a repeated one numbered', () => {
+    const toc = tocMarkdown([{ level: 1, text: 'Plan' }, { level: 2, text: 'Why we go' }, { level: 3, text: 'Costs & time' }, { level: 2, text: 'Agenda [draft]' }, { level: 2, text: 'Why we go' }]);
+    expect(toc).toBe('- [Why we go](#why-we-go)\n  - [Costs & time](#costs-time)\n- [Agenda \\[draft\\]](#agenda-draft)\n- [Why we go](#why-we-go-1)');
+    expect(tocMarkdown([{ level: 1, text: 'Only a title' }])).toBe('');
+    expect(headingSlug('  Café: 2026! ')).toBe('café-2026');
   });
 });

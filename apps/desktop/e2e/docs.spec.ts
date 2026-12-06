@@ -450,3 +450,43 @@ test('the top bar’s tabs: View swaps the tools, a table brings the Table tab, 
     }
   }
 });
+
+test('a document goes out as a Word file, and a Word file opens as a new document with its words and lists', async () => {
+  fs.mkdirSync(path.dirname(file('Work/Offsite brief.md')), { recursive: true });
+  fs.writeFileSync(file('Work/Offsite brief.md'), BRIEF);
+  await start();
+  await shell().getByRole('complementary', { name: 'Documents' }).getByRole('region', { name: 'Work' }).getByRole('button', { name: 'Offsite brief', exact: true }).click();
+  await expect(page()).toContainText('We have been talking');
+  await shell().getByRole('toolbar', { name: 'Format' }).getByRole('button', { name: 'Share' }).click();
+  await shell().getByRole('menuitem', { name: 'Export as Word (.docx)' }).click();
+  await expect(shell().getByRole('status').filter({ hasText: 'Saved to Exports/Offsite brief.docx' })).toBeVisible();
+  const word = fs.readFileSync(path.join(userData, 'workspace', 'Exports', 'Offsite brief.docx'));
+  expect(word.subarray(0, 2).toString()).toBe('PK');
+
+  // Opened again from Word: a new document in the folder open now, named after the file.
+  await shell().getByRole('menubar', { name: 'App menu' }).getByRole('menuitem', { name: 'Docs', exact: true }).click();
+  const chooser = shell().waitForEvent('filechooser');
+  await shell().getByRole('menu', { name: 'Docs' }).getByRole('menuitem', { name: 'Open a Word file…' }).click();
+  await (await chooser).setFiles({ name: 'Brief from Word.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer: word });
+  await expect.poll(() => fs.existsSync(file('Work/Brief from Word.md'))).toBe(true);
+  expect(fs.readFileSync(file('Work/Brief from Word.md'), 'utf8')).toBe(BRIEF);
+  await expect(page()).toContainText('Plan on the 13th');
+  await expect(page().locator('h2')).toHaveText(['Why we are going', 'Agenda']);
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'docs-word-opened.png') }); }
+});
+
+test('a table of contents lists the headings as links, and a click on one goes to its heading', async () => {
+  fs.mkdirSync(path.dirname(file('Work/Offsite brief.md')), { recursive: true });
+  fs.writeFileSync(file('Work/Offsite brief.md'), BRIEF.replace('## Why we are going', 'Contents below.\n\n## Why we are going'));
+  await start();
+  await shell().getByRole('complementary', { name: 'Documents' }).getByRole('region', { name: 'Work' }).getByRole('button', { name: 'Offsite brief', exact: true }).click();
+  await page().getByText('Contents below.').click();
+  await shell().keyboard.press('End');
+  await shell().keyboard.press('Enter');
+  await shell().getByRole('tab', { name: 'Insert', exact: true }).click();
+  await shell().getByRole('group', { name: 'Blocks' }).getByRole('button', { name: 'Table of contents' }).click();
+  await expect.poll(() => fs.readFileSync(file('Work/Offsite brief.md'), 'utf8'), { timeout: 5000 }).toContain('- [Why we are going](#why-we-are-going)\n- [Agenda](#agenda)');
+  await page().getByRole('link', { name: 'Agenda' }).click();
+  await expect.poll(() => page().evaluate(() => window.getSelection()?.anchorNode?.parentElement?.closest('h2')?.textContent ?? null)).toBe('Agenda');
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'docs-toc.png') }); }
+});

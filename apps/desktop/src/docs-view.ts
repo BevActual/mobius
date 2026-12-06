@@ -119,3 +119,26 @@ export function acceptGroup(lines: readonly { kind: 'same' | 'added' | 'removed'
 export function templateName(title: string): string {
   return title.replace(/\{\{\s*\w+\s*\}\}/g, '').replace(/[\s,;:–—-]+$/, '').replace(/^[\s,;:–—-]+/, '').trim() || title;
 }
+
+/** A heading's anchor, as GitHub and most Markdown tools make it: lower case, spaces as dashes, no punctuation. */
+export function headingSlug(text: string): string {
+  return text.trim().toLowerCase().replace(/[^\p{L}\p{N}\s-]/gu, '').replace(/\s+/g, '-');
+}
+
+/**
+ * A table of contents for a document, as Google Docs and Word insert one: a list of its headings (not the title), each a
+ * link to its heading, the smaller ones under the larger. Empty when there are no headings to list.
+ */
+export function tocMarkdown(headings: readonly { level: number; text: string }[]): string {
+  const listed = headings.slice(headings[0]?.level === 1 ? 1 : 0).filter((h) => h.text.trim() && h.level <= 4);
+  if (listed.length === 0) return '';
+  const top = Math.min(...listed.map((h) => h.level));
+  const seen = new Map<string, number>();
+  return listed.map((h) => {
+    const base = headingSlug(h.text);
+    const n = seen.get(base) ?? 0;
+    seen.set(base, n + 1);
+    const label = h.text.trim().replace(/([[\]\\])/g, '\\$1');
+    return `${'  '.repeat(h.level - top)}- [${label}](#${n ? `${base}-${n}` : base})`;
+  }).join('\n');
+}
