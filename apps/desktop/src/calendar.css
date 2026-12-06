@@ -377,3 +377,11 @@ form.cal-editor textarea { field-sizing: content; resize: none; min-height: calc
 .cal-piece-when { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
 .cal-piece-answer { display: flex; gap: var(--sp-2); padding-bottom: var(--sp-1); }
 .cal-piece-empty { margin: var(--sp-6) 0 0; color: var(--muted); text-align: center; font-size: var(--fs-md); }
+
+/* Custom repeat: Every [n] [unit], the week's days as chips, then when it ends. */
+.cal-repeat-dialog .ui-dialog-body { display: grid; gap: var(--sp-4); }
+.cal-repeat-every { display: grid; grid-template-columns: auto 72px 1fr; gap: var(--sp-2); align-items: start; }
+.cal-repeat-every > span { line-height: var(--control-h, 32px); color: var(--muted); font-size: var(--fs-sm); }
+.cal-repeat-days { display: flex; gap: var(--sp-1); }
+.cal-repeat-days .chip { flex: 1; justify-content: center; }
+.cal-repeat-days .chip[aria-pressed="true"] { background: var(--ink); color: var(--on-ink); }

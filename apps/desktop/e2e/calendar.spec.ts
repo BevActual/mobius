@@ -612,3 +612,42 @@ test('the top bar’s tabs: a picked event brings its actions beside Today and t
   await event.getByRole('button', { name: 'Duplicate' }).click();
   await expect.poll(() => (fs.readFileSync(file('Work'), 'utf8').match(/SUMMARY:Budget review/g) ?? []).length).toBe(2);
 });
+
+test('a custom repeat: every 2 weeks on chosen days, ending after a number of times, kept as the rule and shown in words', async () => {
+  await start();
+  await shell().evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await shell().keyboard.press('q');
+  const quick = tools().getByRole('textbox', { name: 'Quick add an event' });
+  await quick.fill('Standup tomorrow 9am for 15m');
+  await quick.press('Enter');
+  const standup = page().getByRole('button', { name: /^Standup, / }).first();
+  await expect(standup).toBeVisible();
+  await standup.click();
+  const editor = shell().getByRole('dialog', { name: 'Edit event' });
+  await choose(editor, 'Repeat', 'Custom…');
+  const sheet = shell().getByRole('dialog', { name: 'Custom repeat' });
+  await sheet.getByRole('textbox', { name: 'How many' }).fill('2');
+  for (const d of ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']) {
+    const chip = sheet.getByRole('button', { name: d, exact: true });
+    const want = d === 'Monday' || d === 'Wednesday';
+    if (((await chip.getAttribute('aria-pressed')) === 'true') !== want) await chip.click();
+  }
+  await sheet.getByRole('radio', { name: 'After' }).click();
+  await sheet.getByRole('textbox', { name: 'Times' }).fill('6');
+  await expect(sheet).toContainText('Every 2 weeks on Mon, Wed, 6 times.');
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'calendar-custom-repeat.png') }); }
+  await sheet.getByRole('button', { name: 'Set repeat' }).click();
+  await expect(editor.getByRole('combobox', { name: 'Repeat', exact: true })).toContainText('Every 2 weeks on Mon, Wed, 6 times');
+  await editor.getByRole('textbox', { name: 'Title' }).press('Enter');
+  await expect(editor).toHaveCount(0);
+  await expect.poll(() => fs.readFileSync(file('Calendar'), 'utf8')).toContain('RRULE:FREQ=WEEKLY;INTERVAL=2;COUNT=6;BYDAY=MO,WE');
+
+  // Opened again, it says the same, and Every week puts it back to a plain repeat.
+  await page().getByRole('button', { name: /^Standup, / }).first().click();
+  await expect(editor.getByRole('combobox', { name: 'Repeat', exact: true })).toContainText('Every 2 weeks on Mon, Wed, 6 times');
+  await choose(editor, 'Repeat', 'Every week');
+  await editor.getByRole('textbox', { name: 'Title' }).press('Enter');
+  const which = shell().getByRole('dialog', { name: 'Change repeating event' });
+  if (await which.isVisible().catch(() => false)) { await which.getByRole('radio', { name: 'All events' }).check(); await which.getByRole('button', { name: 'Save' }).click(); }
+  await expect.poll(() => fs.readFileSync(file('Calendar'), 'utf8')).toMatch(/RRULE:FREQ=WEEKLY\r?\n/);
+});
