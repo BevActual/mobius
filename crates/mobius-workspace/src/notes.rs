@@ -1222,7 +1222,7 @@ fn to_base64(bytes: &[u8]) -> String {
 }
 
 /// Plain or `data:…;base64,` text back to bytes; `None` if it is not base64.
-fn from_base64(text: &str) -> Option<Vec<u8>> {
+pub(crate) fn from_base64(text: &str) -> Option<Vec<u8>> {
     let body = text.split_once(";base64,").map_or(text, |(_, b)| b);
     let mut out = Vec::with_capacity(body.len() / 4 * 3);
     let (mut acc, mut bits) = (0u32, 0u32);

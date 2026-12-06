@@ -171,13 +171,23 @@ export function selectionGlance(stats: ReturnType<typeof selectionStats>): { lab
 }
 
 /** How a column shows its numbers. Automatic shows them as worked out or typed; the file keeps them plain either way. */
-export type NumberFormat = 'auto' | 'number' | 'currency' | 'percent';
+export type NumberFormat = 'auto' | 'number' | 'currency' | 'percent' | 'date';
 export const NUMBER_FORMATS: readonly { id: NumberFormat; label: string; example: string }[] = [
   { id: 'auto', label: 'Automatic', example: '1234.5' },
   { id: 'number', label: 'Number', example: '1,234.50' },
   { id: 'currency', label: 'Currency', example: '$1,234.50' },
   { id: 'percent', label: 'Percentage', example: '12%' },
+  { id: 'date', label: 'Date', example: '6 Dec 2026' },
 ];
+
+/** A date serial (days since 30 Dec 1899, as every spreadsheet counts) in the computer's own short date style. */
+export function serialDate(n: number, locale: string | undefined = systemLocale()): string {
+  const day = new Date(Math.round((Math.floor(n) - 25_569) * 86_400_000));
+  try { return day.toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }); } catch { return day.toISOString().slice(0, 10); }
+}
+
+/** Whether a formula gives a date (=TODAY(), =DATE(…), =EDATE(…)+7), so an Automatic column shows it as one. */
+export const makesDate = (formula: string) => /^=\s*(TODAY|DATE|EDATE|NOW)\(/i.test(formula);
 
 /** The currency of the computer's region, for the Currency format; dollars where the region is not known. */
 export function localCurrency(locale: string | undefined): string {
@@ -193,6 +203,7 @@ export function formatted(shown: string, format: NumberFormat | undefined, local
   const n = numberIn(shown);
   if (n === null) return shown;
   try {
+    if (format === 'date') return n > 0 && n < 2_958_466 ? serialDate(n, locale) : shown;
     if (format === 'percent') return n.toLocaleString(locale, { style: 'percent', maximumFractionDigits: 2 });
     if (format === 'currency') return n.toLocaleString(locale, { style: 'currency', currency: localCurrency(locale) });
     return n.toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -331,6 +342,74 @@ export const FUNCTIONS: readonly { name: string; args: string; about: string }[]
   { name: 'TRIM', args: 'text', about: 'Takes extra spaces out.' },
   { name: 'UPPER', args: 'text', about: 'In capitals.' },
   { name: 'LOWER', args: 'text', about: 'In small letters.' },
+  { name: 'AND', args: 'tests…', about: 'True when every test holds.' },
+  { name: 'SUMIF', args: 'range, test, [sum range]', about: 'Adds the cells that pass a test.' },
+  { name: 'IFERROR', args: 'value, if error', about: 'The value, or another when it is an error.' },
+  { name: 'IFNA', args: 'value, if not found', about: 'The value, or another when it is #N/A.' },
+  { name: 'IFS', args: 'test, value, …', about: 'The value for the first test that holds.' },
+  { name: 'SWITCH', args: 'value, case, result, …, [else]', about: 'The result for the case the value matches.' },
+  { name: 'XOR', args: 'tests…', about: 'True when an odd number of tests hold.' },
+  { name: 'ISBLANK', args: 'value', about: 'True when the cell is empty.' },
+  { name: 'ISNUMBER', args: 'value', about: 'True when it is a number.' },
+  { name: 'ISTEXT', args: 'value', about: 'True when it is text.' },
+  { name: 'ISERROR', args: 'value', about: 'True when it is an error.' },
+  { name: 'SUMIFS', args: 'sum range, range, test, …', about: 'Adds the cells whose rows pass every test.' },
+  { name: 'COUNTIFS', args: 'range, test, …', about: 'How many rows pass every test.' },
+  { name: 'AVERAGEIF', args: 'range, test, [average range]', about: 'The average of the cells that pass a test.' },
+  { name: 'AVERAGEIFS', args: 'average range, range, test, …', about: 'The average of the cells whose rows pass every test.' },
+  { name: 'COUNTBLANK', args: 'range', about: 'How many cells are empty.' },
+  { name: 'SUMPRODUCT', args: 'ranges…', about: 'Multiplies the ranges cell by cell and adds it up.' },
+  { name: 'MEDIAN', args: 'numbers…', about: 'The middle number.' },
+  { name: 'STDEV', args: 'numbers…', about: 'Standard deviation of a sample.' },
+  { name: 'STDEVP', args: 'numbers…', about: 'Standard deviation of the whole population.' },
+  { name: 'VAR', args: 'numbers…', about: 'Variance of a sample.' },
+  { name: 'VARP', args: 'numbers…', about: 'Variance of the whole population.' },
+  { name: 'PRODUCT', args: 'numbers…', about: 'Multiplies the numbers.' },
+  { name: 'LARGE', args: 'range, k', about: 'The k-th largest number.' },
+  { name: 'SMALL', args: 'range, k', about: 'The k-th smallest number.' },
+  { name: 'SQRT', args: 'number', about: 'The square root.' },
+  { name: 'POWER', args: 'number, power', about: 'The number raised to a power.' },
+  { name: 'MOD', args: 'number, divisor', about: 'What is left after dividing.' },
+  { name: 'INT', args: 'number', about: 'Rounds down to a whole number.' },
+  { name: 'CEILING', args: 'number, [step]', about: 'Rounds up to a multiple of the step.' },
+  { name: 'FLOOR', args: 'number, [step]', about: 'Rounds down to a multiple of the step.' },
+  { name: 'PI', args: '', about: 'The number π.' },
+  { name: 'SIGN', args: 'number', about: '1, 0 or -1 for its sign.' },
+  { name: 'LEFT', args: 'text, [count]', about: 'The first characters.' },
+  { name: 'RIGHT', args: 'text, [count]', about: 'The last characters.' },
+  { name: 'MID', args: 'text, start, count', about: 'Characters from the middle.' },
+  { name: 'FIND', args: 'find, in text, [start]', about: 'Where text appears, minding capitals.' },
+  { name: 'SEARCH', args: 'find, in text, [start]', about: 'Where text appears, not minding capitals.' },
+  { name: 'SUBSTITUTE', args: 'text, old, new, [which]', about: 'Puts new text in place of old.' },
+  { name: 'PROPER', args: 'text', about: 'Capitals At The Start Of Each Word.' },
+  { name: 'REPT', args: 'text, times', about: 'The text repeated.' },
+  { name: 'TEXTJOIN', args: 'between, skip empty, texts…', about: 'Joins text with something between.' },
+  { name: 'VALUE', args: 'text', about: 'Text as a number.' },
+  { name: 'EXACT', args: 'text, text', about: 'True when the two are the same, capitals too.' },
+  { name: 'VLOOKUP', args: 'find, table, column, [nearest]', about: 'Finds a row by its first cell and gives one of its cells.' },
+  { name: 'HLOOKUP', args: 'find, table, row, [nearest]', about: 'Finds a column by its top cell and gives one of its cells.' },
+  { name: 'XLOOKUP', args: 'find, in, give, [if not found]', about: 'Finds a value in one range and gives the matching cell of another.' },
+  { name: 'MATCH', args: 'find, range, [kind]', about: 'Where a value is in a range.' },
+  { name: 'INDEX', args: 'range, row, [column]', about: 'The cell at a row and column of a range.' },
+  { name: 'TODAY', args: '', about: "Today's date." },
+  { name: 'NOW', args: '', about: 'The date and time now.' },
+  { name: 'DATE', args: 'year, month, day', about: 'A date from its parts.' },
+  { name: 'YEAR', args: 'date', about: 'The year of a date.' },
+  { name: 'MONTH', args: 'date', about: 'The month of a date.' },
+  { name: 'DAY', args: 'date', about: 'The day of the month.' },
+  { name: 'WEEKDAY', args: 'date, [type]', about: 'The day of the week, Sunday 1 (type 2: Monday 1).' },
+  { name: 'DAYS', args: 'end, start', about: 'Days between two dates.' },
+  { name: 'EDATE', args: 'date, months', about: 'The date so many months later.' },
+];
+
+/** The Formulas tab's function library, by kind, as Excel's ribbon has it. Every function is in one group. */
+export const FUNCTION_GROUPS: readonly { label: string; names: readonly string[] }[] = [
+  { label: 'Logical', names: ['IF', 'IFS', 'IFERROR', 'IFNA', 'SWITCH', 'AND', 'OR', 'NOT', 'XOR', 'ISBLANK', 'ISNUMBER', 'ISTEXT', 'ISERROR'] },
+  { label: 'Text', names: ['CONCATENATE', 'TEXTJOIN', 'LEFT', 'RIGHT', 'MID', 'LEN', 'FIND', 'SEARCH', 'SUBSTITUTE', 'TRIM', 'UPPER', 'LOWER', 'PROPER', 'REPT', 'VALUE', 'EXACT'] },
+  { label: 'Date', names: ['TODAY', 'NOW', 'DATE', 'YEAR', 'MONTH', 'DAY', 'WEEKDAY', 'DAYS', 'EDATE'] },
+  { label: 'Lookup', names: ['XLOOKUP', 'VLOOKUP', 'HLOOKUP', 'INDEX', 'MATCH'] },
+  { label: 'Maths', names: ['SUM', 'SUMIF', 'SUMIFS', 'SUMPRODUCT', 'PRODUCT', 'ROUND', 'ROUNDUP', 'ROUNDDOWN', 'INT', 'CEILING', 'FLOOR', 'MOD', 'ABS', 'SIGN', 'SQRT', 'POWER', 'PI'] },
+  { label: 'Statistics', names: ['AVERAGE', 'AVERAGEIF', 'AVERAGEIFS', 'MEDIAN', 'MIN', 'MAX', 'LARGE', 'SMALL', 'COUNT', 'COUNTA', 'COUNTBLANK', 'COUNTIF', 'COUNTIFS', 'STDEV', 'STDEVP', 'VAR', 'VARP'] },
 ];
 
 /** The function name being typed just before the caret in a formula, if any ("=SU" gives "SU"). */

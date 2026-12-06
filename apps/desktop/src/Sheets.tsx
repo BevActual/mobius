@@ -7,7 +7,7 @@ import type { CellChange, SheetChart } from '@mobius/shared';
 import { onCommand } from './commands';
 import { KEPT_EVENT, keepTurn, keptTurns, turnId } from './ReviewStrip';
 import { AppSidebar, SidebarSearch } from './ui/AppSidebar';
-import { cellName, changedCells, chartData, closeFormula, hasFooter, columnName, FUNCTIONS, fillSeries, filterChoices, findCells, formatted, hiddenRows, nextError, parseRange, nextShownRow, replaceIn, grouped, groupsThousands, inRange, NUMBER_FORMATS, shiftFormats, type NumberFormat, isError, isNumeric, jump, numberIn, parseCsv, pasted, quickTarget, rangeName, rangeOf, rangeSize, refsIn, selectionGlance, selectionStats, shiftFormula, sortedRows, statNumber, withoutDuplicates, toTsv, typingFunction, wantsRef, type Range } from './sheets-view';
+import { cellName, changedCells, chartData, closeFormula, hasFooter, columnName, FUNCTIONS, FUNCTION_GROUPS, fillSeries, filterChoices, findCells, formatted, makesDate, hiddenRows, nextError, parseRange, nextShownRow, replaceIn, grouped, groupsThousands, inRange, NUMBER_FORMATS, shiftFormats, type NumberFormat, isError, isNumeric, jump, numberIn, parseCsv, pasted, quickTarget, rangeName, rangeOf, rangeSize, refsIn, selectionGlance, selectionStats, shiftFormula, sortedRows, statNumber, withoutDuplicates, toTsv, typingFunction, wantsRef, type Range } from './sheets-view';
 import { readBefore } from './readBefore';
 import './sheets.css';
 import type { SheetsState } from './useSheets';
@@ -319,7 +319,10 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
   // What a cell shows in its column's number format; copying and sums still use the plain value.
   // Automatic columns group their thousands (48,000), except a column of years.
   const groupedCols = new Set(Array.from({ length: data?.values[0]?.length ?? 0 }, (_, c) => c).filter((c) => (formats[c] ?? 'auto') === 'auto' && groupsThousands(data?.values ?? [], c)));
-  const display = (r: number, c: number) => (groupedCols.has(c) ? grouped(shown(r, c)) : formatted(shown(r, c), formats[c]));
+  const display = (r: number, c: number) => {
+    if ((formats[c] ?? 'auto') === 'auto' && makesDate(raw(r, c))) return formatted(shown(r, c), 'date');
+    return groupedCols.has(c) ? grouped(shown(r, c)) : formatted(shown(r, c), formats[c]);
+  };
   const sel = rangeOf(anchor, focus);
   const select = (a: Pos, b: Pos = a) => { setAnchor(a); setFocus(b); };
   useEffect(() => { select({ r: 0, c: 0 }); setEdit(null); setPick(null); setFinding((f) => (f ? { ...f, at: 0 } : f)); }, [data?.workbook, data?.sheet]);
@@ -777,7 +780,8 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
 
   const deleteRows = back(() => void (async () => { for (let r = sel.r1; r >= sel.r0; r--) await shiftAt('row', r, false); })());
   const deleteCols = back(() => void (async () => { for (let c = sel.c1; c >= sel.c0; c--) await shiftAt('column', c, false); })());
-  const functionEntries: MenuEntry[] = FUNCTIONS.map((f) => ({ label: f.name, detail: f.about, run: () => { grid.current?.focus(); setAnchor(focus); setEdit({ at: focus, text: `=${f.name}(`, where: 'cell', caret: f.name.length + 2 }); setPick(null); setSuggest(0); } }));
+  const functionEntry = (f: (typeof FUNCTIONS)[number]): MenuEntry => ({ label: f.name, detail: f.about, run: () => { grid.current?.focus(); setAnchor(focus); setEdit({ at: focus, text: `=${f.name}(`, where: 'cell', caret: f.name.length + 2 }); setPick(null); setSuggest(0); } });
+  const functionGroups = FUNCTION_GROUPS.map((g) => ({ label: g.label, entries: g.names.flatMap((n) => FUNCTIONS.filter((f) => f.name === n)).map(functionEntry) }));
   const errorCount = data.values.reduce((n, row) => n + row.filter(isError).length, 0);
   const goError = () => { const p = nextError(data.values, focus); if (p) { grid.current?.focus(); select(p); } };
   const removeDuplicates = () => {
@@ -851,9 +855,11 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
         </ToolbarItem>
       </ToolbarControls>
       <ToolbarControls label="Library" tab="formulas">
-        <ToolbarItem priority="keep" menu={functionEntries}>
-          <Menu label="Functions" entries={functionEntries} trigger={<button type="button" className="strip-btn bar-text-btn" title="Start a formula with a function in the chosen cell" onMouseDown={keep}>Functions</button>} />
-        </ToolbarItem>
+        {functionGroups.map((g) => (
+          <ToolbarItem key={g.label} priority={g.label === 'Logical' ? 'keep' : undefined} menu={g.entries}>
+            <Menu label={`${g.label} functions`} entries={g.entries} trigger={<button type="button" className="strip-btn bar-text-btn" title={`Start a formula with a ${g.label.toLowerCase()} function in the chosen cell`} onMouseDown={keep}>{g.label}</button>} />
+          </ToolbarItem>
+        ))}
       </ToolbarControls>
       <ToolbarControls label="Check" tab="formulas">
         {toolText(errorCount ? `Next error (${errorCount})` : 'No errors', errorCount ? 'Go to the next cell whose formula gives an error' : 'No formula gives an error', goError, { disabled: errorCount === 0 })}

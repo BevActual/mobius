@@ -23,3 +23,4 @@ pub mod skills;
 pub mod tasks;
 pub mod tasks_ical;
 pub mod video;
+pub mod xlsx;

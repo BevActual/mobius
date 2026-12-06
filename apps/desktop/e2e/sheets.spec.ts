@@ -378,3 +378,48 @@ test('the top bar’s tabs: AutoSum and Next error in Formulas, Remove duplicate
   await expect(shell().getByRole('group', { name: 'Charts' })).toHaveCount(0);
   await expect(tab('Chart')).toHaveCount(0);
 });
+
+test('Excel: the workbook saves as an .xlsx and opens again as a new workbook; lookups and dates work out, and the library groups functions by kind', async () => {
+  const book = path.join(userData, 'workspace', 'sheets', 'Offsite budget');
+  fs.writeFileSync(path.join(book, 'Budget.csv'), 'Item,Qty,Unit,Total,Due\nHotel,14,320,=B2*C2,"=DATE(2026,12,6)"\nLunch,=People!B1,40,=B3*C3,"=EDATE(E2,1)"\nTotal,,,=SUM(D2:D3),\nLunch costs,,,"=XLOOKUP(""lunch"",A2:A3,D2:D3)","=IFERROR(1/0,""none"")"\n');
+  await start();
+  await expect(cell('D5')).toHaveText('320');
+  await expect(cell('E5')).toHaveText('none');
+  // A date formula shows as a date in an Automatic column; the file keeps the formula.
+  await expect(cell('E2')).toHaveText(/6 Dec 2026|Dec 6, 2026|12\/6\/2026/);
+  await expect(cell('E3')).toHaveText(/6 Jan 2027|Jan 6, 2027|1\/6\/2027/);
+
+  // Formulas › the library, by kind as in Excel.
+  await tab('Formulas').click();
+  const library = shell().getByRole('group', { name: 'Library' });
+  await expect(library.getByRole('button')).toHaveText(['Logical', 'Text', 'Date', 'Lookup', 'Maths', 'Statistics']);
+  await library.getByRole('button', { name: 'Lookup' }).click();
+  await expect(shell().getByRole('menu', { name: 'Lookup functions' }).getByRole('menuitem').first()).toContainText('XLOOKUP');
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'sheets-function-library.png') }); }
+  await shell().keyboard.press('Escape');
+
+  // Sheets › Export as Excel: a real .xlsx in Exports.
+  // The Sheets menu sits at the end of the Home tab.
+  await tab('Home').click();
+  const appMenu = () => shell().getByRole('menubar', { name: 'App menu' }).getByRole('menuitem', { name: 'Sheets', exact: true });
+  await appMenu().click();
+  await shell().getByRole('menu', { name: 'Sheets' }).getByRole('menuitem', { name: 'Export as Excel (.xlsx)' }).click();
+  await expect(shell().getByRole('status').filter({ hasText: 'Saved to Exports/Offsite budget.xlsx' })).toBeVisible();
+  const excel = fs.readFileSync(path.join(userData, 'workspace', 'Exports', 'Offsite budget.xlsx'));
+  expect(excel.subarray(0, 2).toString()).toBe('PK');
+
+  // Sheets › Open an Excel file: a new workbook named after the file, every sheet and formula kept.
+  await appMenu().click();
+  const chooser = shell().waitForEvent('filechooser');
+  await shell().getByRole('menu', { name: 'Sheets' }).getByRole('menuitem', { name: 'Open an Excel file…' }).click();
+  await (await chooser).setFiles({ name: 'Budget from Excel.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: excel });
+  const opened = path.join(userData, 'workspace', 'sheets', 'Budget from Excel');
+  await expect.poll(() => fs.existsSync(path.join(opened, 'Budget.csv'))).toBe(true);
+  expect(fs.readFileSync(path.join(opened, 'Budget.csv'), 'utf8')).toBe(fs.readFileSync(path.join(book, 'Budget.csv'), 'utf8').replace(',\n', '\n'));
+  expect(fs.readFileSync(path.join(opened, 'People.csv'), 'utf8')).toBe('People,8\n');
+  expect(fs.existsSync(path.join(opened, 'Sheet 1.csv'))).toBe(false);
+  await expect(shell().getByRole('status').filter({ hasText: 'Opened Budget from Excel.xlsx as a workbook.' })).toBeVisible();
+  await expect(shell().getByRole('tablist', { name: 'Sheets' }).getByRole('tab')).toHaveText(['Budget', 'People']);
+  await expect(cell('D4')).toHaveText('4,800');
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'sheets-excel-opened.png') }); }
+});

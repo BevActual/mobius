@@ -122,7 +122,7 @@ pub fn tool_descriptions() -> Vec<Value> {
             "input_schema": { "type": "object", "properties": {
                 "workbook": { "type": "string" }, "sheet": { "type": "string", "description": "Leave out for the first sheet." } }, "required": ["workbook"] } }),
         json!({ "name": "sheets.write", "capability": "sheets.write", "resource_arg": "workbook",
-            "description": "Set cells, and add or change charts, in a sheet of the Sheets app, making the workbook or sheet if it is not there. A value starting with = is a formula (SUM, AVERAGE, MIN, MAX, COUNT, COUNTA, ROUND, ABS, IF, AND, OR, NOT, SUMIF, COUNTIF, CONCAT, LEN, UPPER, LOWER, TRIM; other sheets as Sheet!A1 or 'My sheet'!A1). Prefer a formula to a typed number when a value depends on other cells, so it stays right when they change. An empty value clears a cell.",
+            "description": "Set cells, and add or change charts, in a sheet of the Sheets app, making the workbook or sheet if it is not there. A value starting with = is a formula (Excel's usual functions: SUM, AVERAGE, COUNT, ROUND, IF, IFS, IFERROR, AND, OR, SUMIF(S), COUNTIF(S), AVERAGEIF(S), SUMPRODUCT, MEDIAN, STDEV, VLOOKUP, HLOOKUP, XLOOKUP, INDEX, MATCH, LEFT, MID, FIND, SUBSTITUTE, TEXTJOIN, DATE, TODAY, YEAR, MONTH, DAY, WEEKDAY, EDATE, DAYS and more; dates are serial numbers; other sheets as Sheet!A1 or 'My sheet'!A1). Prefer a formula to a typed number when a value depends on other cells, so it stays right when they change. An empty value clears a cell.",
             "input_schema": { "type": "object", "properties": {
                 "workbook": { "type": "string" }, "sheet": { "type": "string", "description": "Leave out for the first sheet (or Sheet 1 in a new workbook)." },
                 "cells": { "type": "object", "description": "Address to value, such as {\"E1\": \"Per person\", \"E2\": \"=D2/People!B1\"}.", "additionalProperties": { "type": "string" } },
@@ -349,6 +349,69 @@ impl Sheets {
         self.store(&chosen, "Sheet 1", &[])?;
         self.set_order(&chosen, &["Sheet 1".to_owned()])?;
         Ok(json!({ "name": chosen, "sheet": "Sheet 1" }))
+    }
+
+    /// An Excel file (base64) as a new workbook named after it, each of its sheets a sheet. Sheets past Sheets' own
+    /// limits (10,000 rows, 200 columns) keep what fits, and `cut` says so.
+    pub fn import_xlsx(&self, name: &str, base64: &str) -> Res<Value> {
+        if base64.len() > crate::xlsx::MAX_XLSX / 3 * 4 + 4 {
+            return Err("that Excel file is too big (50 MB at most)".into());
+        }
+        let bytes = crate::notes::from_base64(base64).ok_or("that file could not be read")?;
+        let opened = crate::xlsx::xlsx_to_sheets(&bytes)?;
+        let leaf = name.rsplit(['/', '\\']).next().unwrap_or("");
+        let stem = leaf.rsplit_once('.').filter(|(_, ext)| ext.eq_ignore_ascii_case("xlsx") || ext.eq_ignore_ascii_case("xlsm")).map_or(leaf, |(s, _)| s);
+        let made = self.create_workbook(if stem.trim().is_empty() { "Workbook" } else { stem })?;
+        let workbook = made["name"].as_str().ok_or("the workbook could not be made")?.to_owned();
+        let mut cut = opened.cut_short;
+        let mut order: Vec<String> = Vec::new();
+        for (sheet, mut rows) in opened.sheets {
+            let base = file_name_for(sheet.trim());
+            let mut chosen = base.clone();
+            let mut n = 2;
+            while order.iter().any(|s| s.eq_ignore_ascii_case(&chosen)) {
+                chosen = format!("{base} {n}");
+                n += 1;
+            }
+            if rows.len() > MAX_ROWS {
+                rows.truncate(MAX_ROWS);
+                cut = true;
+            }
+            for row in &mut rows {
+                if row.len() > MAX_COLS {
+                    row.truncate(MAX_COLS);
+                    cut = true;
+                }
+                for cell in row.iter_mut().filter(|c| c.chars().count() > MAX_CELL) {
+                    *cell = cell.chars().take(MAX_CELL).collect();
+                    cut = true;
+                }
+            }
+            while write_csv(&rows).len() > MAX_FILE && !rows.is_empty() {
+                rows.truncate(rows.len() * 9 / 10);
+                cut = true;
+            }
+            self.store(&workbook, &chosen, &rows)?;
+            order.push(chosen);
+        }
+        // The empty first sheet a new workbook starts with goes, unless the file had a sheet by that name.
+        if !order.iter().any(|s| s == "Sheet 1") {
+            let _ = fs::remove_file(self.file(&workbook, "Sheet 1")?);
+        }
+        self.set_order(&workbook, &order)?;
+        Ok(json!({ "name": workbook, "sheet": order.first().cloned().unwrap_or_default(), "sheets": order, "cut": cut }))
+    }
+
+    /// A workbook as an Excel file in the workspace's Exports folder, every sheet with its formulas and their values.
+    pub fn export_xlsx(&self, workbook: &str) -> Res<Value> {
+        let book = self.book(workbook)?;
+        let map: Book = book.iter().map(|(n, r)| (n.as_str(), r.as_slice())).collect();
+        let sheets: Vec<crate::xlsx::Sheet> = book.iter().map(|(n, rows)| crate::xlsx::Sheet { name: n.clone(), cells: rows.clone(), values: compute(&map, n) }).collect();
+        let bytes = crate::xlsx::sheets_to_xlsx(&sheets, workbook)?;
+        let folder = self.workspace.join(crate::notes::EXPORTS);
+        fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+        let name = crate::notes::write_fresh(&folder, &file_name_for(workbook), "xlsx", &bytes)?;
+        Ok(json!({ "workbook": workbook, "saved": format!("{}/{name}", crate::notes::EXPORTS), "name": name }))
     }
 
     pub fn add_sheet(&self, workbook: &str, name: &str) -> Res<Value> {
