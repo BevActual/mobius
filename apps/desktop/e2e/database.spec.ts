@@ -207,3 +207,110 @@ test('Analyse… in the Mobius panel switches to Analyse mode and starts the que
   await expect(shell.getByRole('button', { name: /^Mode: / })).toContainText('Analyse');
   expect(model.requests).toHaveLength(0);
 });
+
+test('a table is shaped without code: columns, conditions, sums, a board, export, a new table and a tile in Views', async () => {
+  model = await startModel([]);
+  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  await resizeWindow(mobius.app, 1440, 900);
+  const shell = mobius.shell;
+  const shot = async (name: string) => {
+    if (!process.env.MOBIUS_SCREENS) return;
+    await shell.waitForTimeout(400);
+    await shell.screenshot({ path: path.join(process.env.MOBIUS_SCREENS, `database-${name}.png`) });
+  };
+  await expect(shell.getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
+  await shell.keyboard.press('Control+k');
+  await shell.getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Database');
+  await shell.keyboard.press('Enter');
+  const csv = 'Name,Status,Rooms,Price\nCasa Amora,Booked,9,180.5\nLX Hotel,Maybe,40,120\nMemmo,Booked,41,260\nPestana,Maybe,90,210\n';
+  await shell.getByRole('complementary', { name: 'Tables' }).locator('input[type="file"]').setInputFiles({ name: 'hotels.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
+  const page = shell.getByRole('region', { name: 'Database' });
+  const grid = page.getByLabel('Rows', { exact: true });
+  await expect(grid.getByRole('row')).toHaveCount(5);
+
+  // Columns: added from the toolbar with a kind, renamed and deleted from a heading's menu.
+  await shell.getByRole('button', { name: 'Add column' }).click();
+  await grid.getByRole('textbox', { name: 'Column name' }).fill('Stars');
+  await grid.getByRole('combobox', { name: 'Column kind' }).selectOption('INTEGER');
+  await grid.getByRole('button', { name: 'Add column' }).click();
+  await expect(grid.getByRole('columnheader')).toHaveText(['Name', 'Status', 'Rooms', 'Price', 'Stars']);
+  await grid.getByRole('columnheader', { name: 'Stars' }).click({ button: 'right' });
+  await shell.getByRole('menuitem', { name: 'Rename column…' }).click();
+  const rename = grid.getByRole('textbox', { name: 'New name for Stars' });
+  await rename.fill('Rating');
+  await rename.press('Enter');
+  await expect(grid.getByRole('columnheader')).toHaveText(['Name', 'Status', 'Rooms', 'Price', 'Rating']);
+  await grid.getByRole('columnheader', { name: 'Rating' }).click({ button: 'right' });
+  await shell.getByRole('menuitem', { name: 'Delete column…' }).click();
+  await page.getByRole('alertdialog', { name: 'Delete the column “Rating”?' }).getByRole('button', { name: 'Delete' }).click();
+  await expect(grid.getByRole('columnheader')).toHaveText(['Name', 'Status', 'Rooms', 'Price']);
+
+  // Conditions: only rows that meet them show, and a column's summary counts every row they keep.
+  await shell.getByRole('button', { name: 'Conditions' }).click();
+  const conds = shell.getByRole('dialog', { name: 'Conditions' });
+  await conds.getByRole('button', { name: 'Add condition' }).click();
+  await conds.getByRole('combobox', { name: 'Column' }).selectOption('Rooms');
+  await conds.getByRole('combobox', { name: 'Test' }).selectOption('gt');
+  await conds.getByRole('textbox', { name: 'Value' }).fill('30');
+  await expect(grid.getByRole('row')).toHaveCount(4);
+  await expect(shell.getByRole('button', { name: 'Conditions, 1 on' })).toBeVisible();
+  await shot('conditions');
+  await shell.keyboard.press('Escape');
+  await grid.getByRole('columnheader', { name: 'Price' }).click({ button: 'right' });
+  await shell.getByRole('menuitem', { name: 'Summarise…' }).click();
+  await shell.getByRole('menuitem', { name: 'Sum' }).click();
+  await expect(grid.getByRole('button', { name: /^Price: Sum 590$/ })).toBeVisible();
+  await shot('summary');
+
+  // Board: the rows as cards in a lane for each Status; moving a card changes its Status.
+  await shell.getByRole('radio', { name: 'Board' }).click();
+  const board = page.getByLabel('Board', { exact: true });
+  await expect(board.getByRole('region')).toHaveCount(2);
+  await expect(board.getByRole('region', { name: 'Booked, 1' })).toBeVisible();
+  await expect(board.getByRole('region', { name: 'Maybe, 2' })).toBeVisible();
+  await board.getByRole('button', { name: 'Memmo' }).click({ button: 'right' });
+  await shell.getByRole('menuitem', { name: 'Move to Maybe' }).click();
+  await expect(board.getByRole('region', { name: 'Maybe, 3' })).toBeVisible();
+  // Booked keeps its lane though the condition hides its other card.
+  await expect(board.getByRole('region', { name: 'Booked, 0' })).toBeVisible();
+  await shot('board');
+  await shell.getByRole('radio', { name: 'Data' }).click();
+  await expect(grid.getByRole('row', { name: /Memmo/ })).toContainText('Maybe');
+
+  // Export: the whole table (not only the rows shown) to Exports, as CSV or Excel.
+  await shell.getByRole('complementary', { name: 'Tables' }).getByRole('button', { name: 'More for hotels' }).click();
+  await shell.getByRole('menuitem', { name: 'Export as CSV' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Saved to Exports/hotels.csv' })).toBeVisible();
+  const exported = fs.readFileSync(path.join(userData, 'workspace', 'Exports', 'hotels.csv'), 'utf8');
+  expect(exported.split('\r\n')[0]).toBe('Name,Status,Rooms,Price');
+  expect(exported).toContain('Casa Amora,Booked,9,180.5');
+  await shell.getByRole('complementary', { name: 'Tables' }).getByRole('button', { name: 'More for hotels' }).click();
+  await shell.getByRole('menuitem', { name: 'Export as Excel (.xlsx)' }).click();
+  await expect.poll(() => fs.existsSync(path.join(userData, 'workspace', 'Exports', 'hotels.xlsx'))).toBe(true);
+
+  // A new table without code: a key, a Name and Notes, ready for rows.
+  await shell.getByRole('complementary', { name: 'Tables' }).getByRole('button', { name: 'More for Data' }).click();
+  await shell.getByRole('menuitem', { name: 'New table…' }).click();
+  const naming = shell.getByRole('textbox', { name: 'New table name' });
+  await naming.fill('Trips');
+  await naming.press('Enter');
+  await expect(grid.getByRole('columnheader')).toHaveText(['id', 'Name', 'Notes']);
+  await page.locator('.db-empty').getByRole('button', { name: 'Add row' }).click();
+  const cell = grid.getByRole('textbox', { name: 'Cell value' });
+  await cell.fill('Lisbon');
+  await cell.press('Enter');
+  await expect(grid.getByRole('row', { name: /Lisbon/ })).toHaveCount(1);
+
+  // Views: a Table tile shows a table's rows and how many, live, and opens the table.
+  await shell.getByRole('complementary', { name: 'Tables' }).getByRole('button', { name: 'New view' }).first().click();
+  await shell.getByRole('toolbar', { name: 'View' }).getByRole('button', { name: 'Add tile' }).click();
+  await shell.getByRole('menuitem', { name: 'Table' }).click();
+  const tile = shell.getByRole('listitem', { name: /^Trips: 1 row$/ });
+  await expect(tile).toContainText('Lisbon');
+  await tile.getByRole('button', { name: 'More for Trips' }).click();
+  await shell.getByRole('menuitem', { name: 'Show Data › hotels' }).click();
+  await expect(shell.getByRole('listitem', { name: /^hotels: 4 rows$/ })).toContainText('Casa Amora');
+  await shot('views-tile');
+  await shell.getByRole('listitem', { name: /^hotels: 4 rows$/ }).getByRole('button', { name: 'hotels', exact: true }).click();
+  await expect(grid.getByRole('columnheader')).toHaveText(['Name', 'Status', 'Rooms', 'Price']);
+});

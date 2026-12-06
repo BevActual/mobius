@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { ConversationInfo, MailMessage } from '@mobius/shared';
 import { setLocaleForTests } from './dates';
 import { calendarColor } from './calendar-view';
-import { tileContent, tileSummary, type ViewSources } from './views-data';
+import { tileContent, tileQueries, tileQueryKey, tileSummary, type ViewSources } from './views-data';
+import { parseView, tileTitle } from './views-format';
 
 const now = new Date(2026, 10, 12, 10, 30);
 const convo = (id: string, title: string, activity: string, waiting = 0) => ({ id, title, activity, waiting, updated_ms: now.getTime(), messages: 2 }) as unknown as ConversationInfo;
@@ -88,5 +89,28 @@ describe('tiles', () => {
     setLocaleForTests(null);
     expect(t.rows.map((r) => `${r.text} ${r.detail}`)).toEqual(['Morning brief Tomorrow at 8:00']);
     expect(tileSummary('Next', tileContent({ id: 's', kind: 'next', size: 'small' }, src, now))).toBe('Next: Nothing scheduled. Add a schedule in Settings.');
+  });
+
+  it('Table shows a table’s rows and how many, or a query’s, and leads to the table', () => {
+    const tile = { id: 'd', kind: 'database' as const, size: 'small' as const, database: 'Trips', table: 'hotels' };
+    expect(tileQueries(tile)).toEqual({ rows: 'SELECT * FROM (SELECT * FROM "hotels") LIMIT 6', count: 'SELECT count(*) FROM (SELECT * FROM "hotels")' });
+    const rows = { ok: true as const, columns: ['id', 'Name', 'Rooms'], rows: [[1, 'Casa Amora', 9], [2, 'LX Hotel', 1200]], changed: 0, truncated: false, ms: 1 };
+    const count = { ok: true as const, columns: ['count(*)'], rows: [[12]], changed: 0, truncated: false, ms: 1 };
+    const t = tileContent(tile, { ...src, tables: { [tileQueryKey(tile)]: { rows, count } } }, now);
+    expect(t.count).toEqual({ value: 12, label: 'rows' });
+    expect(t.rows.map((r) => [r.text, r.detail])).toEqual([['Casa Amora', '9'], ['LX Hotel', (1200).toLocaleString()]]);
+    expect(t.more).toBe(10);
+    expect(t.target).toEqual({ kind: 'table', database: 'Trips', table: 'hotels' });
+    // While it is read, nothing; a query that fails says why; a tile with no table asks for one.
+    expect(tileContent(tile, src, now).rows).toEqual([]);
+    expect(tileContent(tile, { ...src, tables: { [tileQueryKey(tile)]: { rows: { ok: false, message: 'no such table' }, count } } }, now).empty).toContain('no such table');
+    expect(tileContent({ id: 'e', kind: 'database', size: 'small' }, src, now).empty).toBe('Pick a table from this tile’s menu.');
+    const query = { ...tile, sql: 'SELECT Name FROM hotels WHERE Rooms > 10;' };
+    expect(tileQueries(query)?.count).toBe('SELECT count(*) FROM (SELECT Name FROM hotels WHERE Rooms > 10)');
+    expect(tileContent(query, src, now).target).toEqual({ kind: 'table', database: 'Trips' });
+    expect(tileTitle(tile)).toBe('hotels');
+    expect(tileTitle(query)).toBe('Query · Trips');
+    const read = parseView('{"tiles":[{"id":"x","kind":"database","database":"Trips","table":"hotels","sql":"SELECT 1"}]}');
+    expect('view' in read && read.view.tiles[0]).toEqual({ id: 'x', kind: 'database', size: 'small', database: 'Trips', table: 'hotels', sql: 'SELECT 1' });
   });
 });

@@ -1,4 +1,4 @@
-import type { CalendarEvent, ConversationInfo, MailMessage, Notebook, ScheduleInfo, TaskItem } from '@mobius/shared';
+import type { CalendarEvent, ConversationInfo, DbCell, DbResult, MailMessage, Notebook, ScheduleInfo, TaskItem } from '@mobius/shared';
 import type { AppId } from './apps';
 import { calendarColor, eventsOn, localDate } from './calendar-view';
 import { upcoming, whenLabel } from './desk-view';
@@ -17,14 +17,31 @@ export interface ViewSources {
   notes: readonly Notebook[];
   conversations: readonly ConversationInfo[];
   schedules: readonly ScheduleInfo[];
+  /** What each database tile's statements gave, by tileQueries' key; missing while they are read. */
+  tables?: Readonly<Record<string, { rows: DbResult; count: DbResult }>>;
 }
+
+/** A database tile's statement: its query, or its table's rows. Null when it names neither. */
+export function tileStatement(tile: Tile): string | null {
+  if (tile.kind !== 'database' || !tile.database) return null;
+  if (tile.sql?.trim()) return tile.sql.trim().replace(/;\s*$/, '');
+  return tile.table ? `SELECT * FROM "${tile.table.replace(/"/g, '""')}"` : null;
+}
+export const tileQueryKey = (tile: Tile): string => `${tile.database ?? ''}\u0000${tileStatement(tile) ?? ''}`;
+/** The two statements a database tile runs: its first rows, and how many there are. */
+export function tileQueries(tile: Tile): { rows: string; count: string } | null {
+  const s = tileStatement(tile);
+  return s ? { rows: `SELECT * FROM (${s}) LIMIT ${ROWS.wide}`, count: `SELECT count(*) FROM (${s})` } : null;
+}
+const cellText = (v: DbCell | undefined): string => (v === null || v === undefined ? '' : typeof v === 'number' ? v.toLocaleString() : v);
 
 /** Where a row of a tile leads when it is clicked. */
 export type TileTarget =
   | { kind: 'app'; app: AppId }
   | { kind: 'note'; path: string; title: string }
   | { kind: 'conversation'; id: string }
-  | { kind: 'schedules' };
+  | { kind: 'schedules' }
+  | { kind: 'table'; database: string; table?: string };
 
 export interface TileRow { key: string; text: string; detail?: string; tone?: 'mobius' | 'late'; /** Content colour, as a dot: an event's calendar. */ color?: string; target: TileTarget }
 export interface TileContent {
@@ -126,6 +143,24 @@ export function tileContent(tile: Tile, src: ViewSources, now: Date): TileConten
         count: waiting.length > 0 ? { value: waiting.length, label: 'waiting for you' } : null,
         rows: shown.map(({ c, needs }) => ({ key: c.id, text: c.title.trim() || 'New conversation', detail: needs ? 'Needs your answer' : 'Working', ...(needs ? { tone: 'mobius' as const } : {}), target: { kind: 'conversation' as const, id: c.id } })),
         empty: working.length === 0 && waiting.length === 0 ? 'All quiet. Nothing is waiting for you.' : '',
+      };
+    }
+    case 'database': {
+      const target: TileTarget = tile.database ? { kind: 'table', database: tile.database, ...(tile.table && !tile.sql ? { table: tile.table } : {}) } : { kind: 'app', app: 'database' };
+      const got = src.tables?.[tileQueryKey(tile)];
+      if (!tileStatement(tile)) return { app, more: 0, count: null, rows: [], target, empty: 'Pick a table from this tile’s menu.' };
+      if (!got) return { app, more: 0, count: null, rows: [], target, empty: '' };
+      if (!got.rows.ok) return { app, more: 0, count: null, rows: [], target, empty: `It could not be read: ${got.rows.message}` };
+      const total = got.count.ok && typeof got.count.rows[0]?.[0] === 'number' ? got.count.rows[0][0] : got.rows.rows.length;
+      // A row reads as its first column that is not a bare id, with the next one beside it.
+      const cols = got.rows.columns;
+      const first = Math.max(0, cols.findIndex((c) => !/^(id|rowid)$/i.test(c)));
+      const { shown } = take(got.rows.rows, tile);
+      return {
+        app, target, more: Math.max(0, total - shown.length),
+        count: { value: total, label: total === 1 ? 'row' : 'rows' },
+        rows: shown.map((r, i) => ({ key: `${i}`, text: cellText(r[first]) || '(empty)', ...(cols.length > first + 1 ? { detail: cellText(r[first + 1]) } : {}), target })),
+        empty: 'No rows.',
       };
     }
     case 'next': {

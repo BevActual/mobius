@@ -62,23 +62,60 @@ export function rememberQuery(db: string, sql: string): string[] {
 /** Text as an SQL string: in single quotes, any inside doubled. */
 export const sqlString = (text: string): string => `'${text.replace(/'/g, "''")}'`;
 
-/** How the Data view shows a table: sorted by a column or not, filtered by words in any column, and which page. */
-export interface Browse { sort: { column: string; desc: boolean } | null; filter: string; page: number }
+/** A condition on one column, as Airtable's filters have them; all of a view's conditions must hold. */
+export type CondOp = 'contains' | 'lacks' | 'is' | 'isNot' | 'gt' | 'lt' | 'empty' | 'filled';
+export interface Cond { column: string; op: CondOp; value: string }
+export const COND_OPS: readonly { op: CondOp; name: string; needsValue: boolean }[] = [
+  { op: 'contains', name: 'contains', needsValue: true },
+  { op: 'lacks', name: 'does not contain', needsValue: true },
+  { op: 'is', name: 'is', needsValue: true },
+  { op: 'isNot', name: 'is not', needsValue: true },
+  { op: 'gt', name: 'is more than', needsValue: true },
+  { op: 'lt', name: 'is less than', needsValue: true },
+  { op: 'empty', name: 'is empty', needsValue: false },
+  { op: 'filled', name: 'is not empty', needsValue: false },
+];
+/** A value typed into a condition, as SQL: a number when it reads as one, so 9 < 40 compares as numbers. */
+const condValue = (v: string): string => { const t = v.trim(); return t !== '' && Number.isFinite(Number(t)) ? String(Number(t)) : sqlString(v); };
+/** One condition as SQL; a condition still being typed (no value yet) holds for every row. */
+export function condSql(c: Cond): string | null {
+  const col = quoteIdent(c.column);
+  const text = `lower(CAST(${col} AS TEXT))`;
+  const needs = COND_OPS.find((o) => o.op === c.op)?.needsValue ?? true;
+  if (needs && c.value.trim() === '') return null;
+  switch (c.op) {
+    case 'contains': return `instr(${text}, ${sqlString(c.value.trim().toLowerCase())}) > 0`;
+    case 'lacks': return `(${col} IS NULL OR instr(${text}, ${sqlString(c.value.trim().toLowerCase())}) = 0)`;
+    case 'is': return `(${col} = ${condValue(c.value)} OR ${text} = ${sqlString(c.value.trim().toLowerCase())})`;
+    case 'isNot': return `(${col} IS NULL OR NOT (${col} = ${condValue(c.value)} OR ${text} = ${sqlString(c.value.trim().toLowerCase())}))`;
+    case 'gt': return `${col} > ${condValue(c.value)}`;
+    case 'lt': return `${col} < ${condValue(c.value)}`;
+    case 'empty': return `(${col} IS NULL OR CAST(${col} AS TEXT) = '')`;
+    case 'filled': return `(${col} IS NOT NULL AND CAST(${col} AS TEXT) <> '')`;
+  }
+  return null;
+}
+
+/** How the Data view shows a table: sorted by a column or not, filtered by words in any column and by conditions, and which page. */
+export interface Browse { sort: { column: string; desc: boolean } | null; filter: string; page: number; where?: readonly Cond[] }
 export const FIRST_BROWSE: Browse = { sort: null, filter: '', page: 0 };
 /** Rows on each page of the Data view. */
 export const PAGE_ROWS = 100;
 
-/** The rows where any column holds the words, ignoring case; nothing when there are no words. */
-function whereFilter(columns: readonly string[], filter: string): string {
+/** The rows where any column holds the words, ignoring case, and every condition holds; nothing when neither asks anything. */
+function whereFilter(columns: readonly string[], filter: string, where: readonly Cond[] = []): string {
   const words = filter.trim().toLowerCase();
-  if (!words || columns.length === 0) return '';
-  return ` WHERE ${columns.map((c) => `instr(lower(CAST(${quoteIdent(c)} AS TEXT)), ${sqlString(words)}) > 0`).join(' OR ')}`;
+  const any = words && columns.length > 0 ? columns.map((c) => `instr(lower(CAST(${quoteIdent(c)} AS TEXT)), ${sqlString(words)}) > 0`).join(' OR ') : '';
+  // A condition on a column the table no longer has (renamed or deleted) is left out.
+  const conds = where.filter((c) => columns.length === 0 || columns.includes(c.column)).map(condSql).filter((x): x is string => x !== null);
+  if (conds.length === 0) return any ? ` WHERE ${any}` : '';
+  return ` WHERE ${[...(any ? [`(${any})`] : []), ...conds].join(' AND ')}`;
 }
 
 /** The statement for one page of the Data view. */
 export function browseQuery(table: string, columns: readonly string[], b: Browse, withRowid = false): string {
   const order = b.sort ? ` ORDER BY ${quoteIdent(b.sort.column)} ${b.sort.desc ? 'DESC' : 'ASC'}` : '';
-  return `SELECT ${withRowid ? `rowid AS ${quoteIdent(ROWID)}, ` : ''}* FROM ${quoteIdent(table)}${whereFilter(columns, b.filter)}${order} LIMIT ${PAGE_ROWS} OFFSET ${b.page * PAGE_ROWS}`;
+  return `SELECT ${withRowid ? `rowid AS ${quoteIdent(ROWID)}, ` : ''}* FROM ${quoteIdent(table)}${whereFilter(columns, b.filter, b.where)}${order} LIMIT ${PAGE_ROWS} OFFSET ${b.page * PAGE_ROWS}`;
 }
 
 /** The hidden first column of the Data view's rows when they can be changed: each row's rowid, to say which row. */
@@ -112,7 +149,37 @@ export const restoreRowSql = (table: string, rowid: number, columns: readonly st
   `INSERT INTO ${quoteIdent(table)} (rowid, ${columns.map(quoteIdent).join(', ')}) VALUES (${rowid}, ${values.map(sqlLiteral).join(', ')})`;
 
 /** How many rows the Data view's filter keeps. */
-export const countQuery = (table: string, columns: readonly string[], filter: string): string => `SELECT count(*) FROM ${quoteIdent(table)}${whereFilter(columns, filter)}`;
+export const countQuery = (table: string, columns: readonly string[], filter: string, where: readonly Cond[] = []): string => `SELECT count(*) FROM ${quoteIdent(table)}${whereFilter(columns, filter, where)}`;
+
+/** What a column's summary shows, under the grid: over every row the filter keeps, not only this page. */
+export type Summary = 'none' | 'count' | 'filled' | 'unique' | 'sum' | 'average' | 'min' | 'max';
+export const SUMMARIES: readonly { id: Summary; name: string; numbers?: boolean }[] = [
+  { id: 'none', name: 'None' },
+  { id: 'filled', name: 'Filled' },
+  { id: 'unique', name: 'Unique' },
+  { id: 'sum', name: 'Sum', numbers: true },
+  { id: 'average', name: 'Average', numbers: true },
+  { id: 'min', name: 'Smallest', numbers: true },
+  { id: 'max', name: 'Largest', numbers: true },
+];
+const summarySql = (column: string, s: Summary): string => {
+  const c = quoteIdent(column);
+  switch (s) {
+    case 'filled': return `count(NULLIF(CAST(${c} AS TEXT), ''))`;
+    case 'unique': return `count(DISTINCT ${c})`;
+    case 'sum': return `total(${c})`;
+    case 'average': return `avg(${c})`;
+    case 'min': return `min(${c})`;
+    case 'max': return `max(${c})`;
+    default: return 'NULL';
+  }
+};
+/** One row: each picked column's summary, in the order given, over the rows the Data view's filter keeps. */
+export function summaryQuery(table: string, columns: readonly string[], b: Browse, picks: readonly { column: string; summary: Summary }[]): string | null {
+  const shown = picks.filter((p) => p.summary !== 'none');
+  if (shown.length === 0) return null;
+  return `SELECT ${shown.map((p) => summarySql(p.column, p.summary)).join(', ')} FROM ${quoteIdent(table)}${whereFilter(columns, b.filter, b.where)}`;
+}
 
 /** A click on a column's heading: sort up by it, then down, then not at all. */
 export function nextSort(now: Browse['sort'], column: string): Browse['sort'] {
@@ -152,4 +219,81 @@ export function columnDecimals(rows: readonly DbCell[][], col: number): number {
 export function showCellIn(v: DbCell, decimals: number): string {
   if (typeof v === 'number' && decimals > 0) return v.toLocaleString(undefined, { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
   return showCell(v);
+}
+
+/** The kinds of column the app offers, as SQLite types: what the person picks when adding one. */
+export const COLUMN_TYPES: readonly { type: string; name: string }[] = [
+  { type: 'TEXT', name: 'Text' },
+  { type: 'INTEGER', name: 'Whole number' },
+  { type: 'REAL', name: 'Number' },
+  { type: 'DATE', name: 'Date' },
+];
+/** A column or table name as typed: no quotes or control characters, at most 60 letters. */
+export const cleanName = (typed: string): string => [...typed.trim()].filter((c) => c !== '"' && !/\p{Cc}/u.test(c)).join('').slice(0, 60).trim();
+export const addColumnSql = (table: string, column: string, type: string): string => `ALTER TABLE ${quoteIdent(table)} ADD COLUMN ${quoteIdent(column)} ${COLUMN_TYPES.some((t) => t.type === type) ? type : 'TEXT'}`;
+export const renameColumnSql = (table: string, from: string, to: string): string => `ALTER TABLE ${quoteIdent(table)} RENAME COLUMN ${quoteIdent(from)} TO ${quoteIdent(to)}`;
+export const dropColumnSql = (table: string, column: string): string => `ALTER TABLE ${quoteIdent(table)} DROP COLUMN ${quoteIdent(column)}`;
+/** A new table as Airtable starts one: a key the person never types, a Name and Notes. */
+export const newTableSql = (table: string): string => `CREATE TABLE ${quoteIdent(table)} (id INTEGER PRIMARY KEY, Name TEXT, Notes TEXT)`;
+/** A name not yet taken (ignoring case): the name, else "name 2", "name 3"… */
+export function freeName(base: string, taken: readonly string[]): string {
+  const lower = new Set(taken.map((t) => t.toLowerCase()));
+  if (!lower.has(base.toLowerCase())) return base;
+  for (let n = 2; ; n++) if (!lower.has(`${base} ${n}`.toLowerCase())) return `${base} ${n}`;
+}
+
+/** What the person set up for a table on this device: its conditions, its column summaries, and how its board groups. */
+export interface TablePrefs { where: Cond[]; summary: Record<string, Summary>; group: string | null }
+const prefsKey = (db: string, table: string) => `mobius.database.table.${db}/${table}`;
+const OPS = new Set(COND_OPS.map((o) => o.op));
+const SUMMARY_IDS = new Set(SUMMARIES.map((x) => x.id));
+export function tablePrefs(db: string, table: string): TablePrefs {
+  try {
+    const v = JSON.parse(window.localStorage.getItem(prefsKey(db, table)) ?? '{}') as Partial<TablePrefs>;
+    const where = Array.isArray(v.where) ? v.where.filter((c): c is Cond => typeof c?.column === 'string' && OPS.has(c.op) && typeof c.value === 'string').slice(0, 20) : [];
+    const summary: Record<string, Summary> = {};
+    if (v.summary && typeof v.summary === 'object') for (const [k, x] of Object.entries(v.summary)) if (SUMMARY_IDS.has(x)) summary[k] = x;
+    return { where, summary, group: typeof v.group === 'string' ? v.group : null };
+  } catch { return { where: [], summary: {}, group: null }; }
+}
+export function keepTablePrefs(db: string, table: string, prefs: TablePrefs): void {
+  try { window.localStorage.setItem(prefsKey(db, table), JSON.stringify(prefs)); } catch { /* Not kept. */ }
+}
+
+/** Rows the board shows: every row the filter and conditions keep (up to a thousand), each with its rowid first. */
+export const BOARD_ROWS = 1000;
+export function boardQuery(table: string, columns: readonly string[], b: Browse): string {
+  return `SELECT rowid AS ${quoteIdent(ROWID)}, * FROM ${quoteIdent(table)}${whereFilter(columns, b.filter, b.where)} LIMIT ${BOARD_ROWS}`;
+}
+
+/** Each value a column holds anywhere in the table (at most 50): a board's lanes. */
+export const laneValuesQuery = (table: string, column: string): string =>
+  `SELECT DISTINCT ${quoteIdent(column)} FROM ${quoteIdent(table)} WHERE ${quoteIdent(column)} IS NOT NULL AND CAST(${quoteIdent(column)} AS TEXT) <> '' LIMIT 50`;
+
+/** The column a board groups by when none was picked: the first text column with a few repeated values. */
+export function boardGroupFor(columns: readonly { name: string; type: string }[], rows: readonly DbCell[][]): string | null {
+  const textCols = columns.map((c, i) => ({ ...c, i })).filter((c) => !/int|real|floa|doub|num|dec/i.test(c.type) && !/^id$/i.test(c.name));
+  for (const c of textCols) {
+    const seen = new Set(rows.map((r) => r[c.i]).filter((v) => v !== null && v !== ''));
+    if (seen.size > 0 && seen.size <= 12 && seen.size < rows.length) return c.name;
+  }
+  return textCols[0]?.name ?? columns[0]?.name ?? null;
+}
+
+/** A board's lanes: each value the group column holds, in order of name (numbers as numbers), with empty values last. */
+export function boardLanes(rows: readonly DbCell[][], col: number, known: readonly DbCell[] = []): { value: DbCell; rows: number[] }[] {
+  const lanes = new Map<string, { value: DbCell; rows: number[] }>();
+  // Values the column holds in rows the filter hides still get a lane, so a card can be moved there.
+  for (const v of known) if (v !== null && v !== '') lanes.set(`${typeof v}:${v}`, { value: v, rows: [] });
+  rows.forEach((r, i) => {
+    const v = r[col] ?? null;
+    const key = v === null || v === '' ? '\u0000' : `${typeof v}:${v}`;
+    const lane = lanes.get(key) ?? { value: v === '' ? null : v, rows: [] };
+    lane.rows.push(i);
+    lanes.set(key, lane);
+  });
+  const empty = lanes.get('\u0000');
+  lanes.delete('\u0000');
+  const named = [...lanes.values()].sort((a, b) => String(a.value).localeCompare(String(b.value), undefined, { numeric: true }));
+  return empty ? [...named, empty] : named;
 }

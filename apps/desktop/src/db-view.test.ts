@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addRowSql, deleteRowSql, editText, restoreRowSql, sqlLiteral, typedValue, updateCellSql, browseQuery, columnDecimals, showCellIn, countQuery, FIRST_BROWSE, nextSort, pageLine, renameTableSql, sqlString, sheetToCsv, databaseNameFor, isReading, quoteIdent, showCell, tableNameFor, tableQuery, toCsv } from './db-view';
+import { addColumnSql, boardGroupFor, boardLanes, boardQuery, cleanName, condSql, dropColumnSql, freeName, newTableSql, renameColumnSql, summaryQuery, addRowSql, deleteRowSql, editText, restoreRowSql, sqlLiteral, typedValue, updateCellSql, browseQuery, columnDecimals, showCellIn, countQuery, FIRST_BROWSE, nextSort, pageLine, renameTableSql, sqlString, sheetToCsv, databaseNameFor, isReading, quoteIdent, showCell, tableNameFor, tableQuery, toCsv } from './db-view';
 
 describe('database view', () => {
   it('quotes names and opens a table with its first rows', () => {
@@ -69,5 +69,42 @@ describe('database view', () => {
     expect(deleteRowSql('t', 3)).toBe('DELETE FROM "t" WHERE rowid = 3');
     expect(addRowSql('t')).toBe('INSERT INTO "t" DEFAULT VALUES');
     expect(restoreRowSql('t', 3, ['a', 'b'], [null, 'x'])).toBe('INSERT INTO "t" (rowid, "a", "b") VALUES (3, NULL, \'x\')');
+  });
+
+  it('changes columns and makes tables without code', () => {
+    expect(addColumnSql('hotels', 'Stars', 'INTEGER')).toBe('ALTER TABLE "hotels" ADD COLUMN "Stars" INTEGER');
+    expect(addColumnSql('hotels', 'x', 'BLOB; DROP')).toBe('ALTER TABLE "hotels" ADD COLUMN "x" TEXT');
+    expect(renameColumnSql('hotels', 'Stars', 'Rating')).toBe('ALTER TABLE "hotels" RENAME COLUMN "Stars" TO "Rating"');
+    expect(dropColumnSql('hotels', 'Rating')).toBe('ALTER TABLE "hotels" DROP COLUMN "Rating"');
+    expect(newTableSql('Trips')).toBe('CREATE TABLE "Trips" (id INTEGER PRIMARY KEY, Name TEXT, Notes TEXT)');
+    expect(cleanName('  "Due"\n date ')).toBe('Due date');
+    expect(freeName('Notes', ['id', 'notes', 'Notes 2'])).toBe('Notes 3');
+    expect(freeName('Stars', ['Name'])).toBe('Stars');
+  });
+
+  it('keeps rows that meet every condition, along with the words filter', () => {
+    expect(condSql({ column: 'Rooms', op: 'gt', value: '10' })).toBe('"Rooms" > 10');
+    expect(condSql({ column: 'Name', op: 'contains', value: ' Casa ' })).toBe('instr(lower(CAST("Name" AS TEXT)), \'casa\') > 0');
+    expect(condSql({ column: 'Name', op: 'is', value: '' })).toBeNull();
+    expect(condSql({ column: 'Notes', op: 'empty', value: '' })).toBe('("Notes" IS NULL OR CAST("Notes" AS TEXT) = \'\')');
+    const b = { sort: null, filter: 'lx', page: 0, where: [{ column: 'Rooms', op: 'lt' as const, value: '50' }, { column: 'Gone', op: 'gt' as const, value: '1' }] };
+    expect(browseQuery('hotels', ['Name', 'Rooms'], b)).toBe(
+      'SELECT * FROM "hotels" WHERE (instr(lower(CAST("Name" AS TEXT)), \'lx\') > 0 OR instr(lower(CAST("Rooms" AS TEXT)), \'lx\') > 0) AND "Rooms" < 50 LIMIT 100 OFFSET 0');
+    expect(countQuery('hotels', ['Name', 'Rooms'], '', b.where)).toBe('SELECT count(*) FROM "hotels" WHERE "Rooms" < 50');
+    expect(boardQuery('hotels', ['Name', 'Rooms'], { ...b, filter: '' })).toBe('SELECT rowid AS "__mobius_rowid", * FROM "hotels" WHERE "Rooms" < 50 LIMIT 1000');
+  });
+
+  it('sums columns over every row the filter keeps', () => {
+    expect(summaryQuery('hotels', ['Name', 'Rooms'], FIRST_BROWSE, [{ column: 'Name', summary: 'none' }, { column: 'Rooms', summary: 'sum' }])).toBe('SELECT total("Rooms") FROM "hotels"');
+    expect(summaryQuery('hotels', ['Name'], FIRST_BROWSE, [{ column: 'Name', summary: 'none' }])).toBeNull();
+    expect(summaryQuery('hotels', ['Name'], { ...FIRST_BROWSE, filter: 'a' }, [{ column: 'Name', summary: 'unique' }])).toBe('SELECT count(DISTINCT "Name") FROM "hotels" WHERE instr(lower(CAST("Name" AS TEXT)), \'a\') > 0');
+  });
+
+  it('puts a board’s cards in lanes by a column with a few repeated values', () => {
+    const cols = [{ name: 'id', type: 'INTEGER' }, { name: 'Name', type: 'TEXT' }, { name: 'Status', type: 'TEXT' }];
+    const rows = [[1, 'A', 'Done'], [2, 'B', 'To do'], [3, 'C', 'Done'], [4, 'D', null]];
+    expect(boardGroupFor(cols, rows)).toBe('Status');
+    expect(boardLanes(rows, 2)).toEqual([{ value: 'Done', rows: [0, 2] }, { value: 'To do', rows: [1] }, { value: null, rows: [3] }]);
+    expect(boardLanes(rows.slice(0, 1), 2, ['Done', 'Waiting', null])).toEqual([{ value: 'Done', rows: [0] }, { value: 'Waiting', rows: [] }]);
   });
 });

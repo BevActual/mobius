@@ -5647,6 +5647,14 @@ impl Bridge {
             "create" => self.databases.create(text(0)).inspect(|_| changed(text(0).trim())).unwrap_or_else(failed),
             "remove" => self.databases.remove(text(0)).inspect(|_| changed(text(0))).unwrap_or_else(failed),
             "importCsv" => self.databases.import_csv(text(0), text(1), text(2)).inspect(|_| changed(text(0))).unwrap_or_else(failed),
+            // A view's tile reads with this: whatever its statement says, nothing changes.
+            "read" => self.databases.query(text(0), text(1), false, crate::database::PERSON_ROWS, std::time::Duration::from_secs(5)).unwrap_or_else(failed),
+            "export" => self
+                .databases
+                .export(text(0), text(1), text(2))
+                .and_then(|(bytes, ext)| save_export(&self.data_dir.join("workspace"), text(1), ext, &bytes))
+                .map(|saved| json!({ "ok": true, "saved": saved }))
+                .unwrap_or_else(failed),
             "query" => {
                 let result = crate::database::person_query(&self.databases, text(0), text(1));
                 if result["ok"] == true && (result["changed"].as_u64().unwrap_or(0) > 0 || result["columns"].as_array().is_some_and(Vec::is_empty)) {

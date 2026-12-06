@@ -33,7 +33,7 @@ function context(app: MenuContext['app'], over: Partial<MenuContext['state']> = 
       canvas: { newBoard: noop, newFolder: noop, newSticky: noop },
       research: { newResearch: noop, newFolder: noop },
       reader: { newList: noop },
-      database: { newDatabase: noop, importCsv: noop },
+      database: { newDatabase: noop, importCsv: noop, newTable: noop, exportCsv: noop, exportXlsx: noop },
       terminal: { clear: noop },
       code: { newProject: noop, newFile: noop, save: noop, runTests: noop, runTask: noop },
       sheets: { newWorkbook: noop, newSheet: noop, insertRow: noop },

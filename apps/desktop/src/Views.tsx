@@ -7,7 +7,8 @@ import { ReviewActions, WhyThis } from './ReviewBar';
 import { APP_ICONS } from './Rail';
 import type { NotesState } from './useNotes';
 import { useFileReview } from './useFileReview';
-import { tileContent, tileSummary, type TileTarget, type ViewSources } from './views-data';
+import type { DbInfo, DbResult } from '@mobius/shared';
+import { tileContent, tileQueries, tileQueryKey, tileSummary, type TileTarget, type ViewSources } from './views-data';
 import {
   CALENDAR_SHOW, TASKS_SHOW, TILE_KINDS, addTile, changeTile, changedTiles, moveTile, parseView, removeTile, removedTiles, starterView, tileKind,
   tileTitle, writeView, type Tile, type TileKind, type View,
@@ -84,6 +85,31 @@ function useSchedules(): ViewSources['schedules'] {
   return list;
 }
 
+/** What the database tiles' statements give, read now, whenever a database changes, and each minute. */
+function useTileTables(tiles: readonly Tile[]): ViewSources['tables'] {
+  const [got, setGot] = useState<Record<string, { rows: DbResult; count: DbResult }>>({});
+  const wanted = tiles.filter((t) => t.kind === 'database' && t.database && tileQueries(t));
+  const key = wanted.map(tileQueryKey).join('\u0001');
+  useEffect(() => {
+    const api = window.mobius.databases;
+    if (!api?.read || wanted.length === 0) return undefined;
+    let live = true;
+    const load = () => {
+      for (const tile of wanted) {
+        const q = tileQueries(tile)!;
+        void Promise.all([api.read!(tile.database!, q.rows), api.read!(tile.database!, q.count)]).then(([rows, count]) => {
+          if (live) setGot((g) => ({ ...g, [tileQueryKey(tile)]: { rows, count } }));
+        }).catch(() => undefined);
+      }
+    };
+    load();
+    const id = window.setInterval(load, 60_000);
+    const off = api.onChanged(load);
+    return () => { live = false; window.clearInterval(id); off(); };
+  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  return got;
+}
+
 interface Props {
   views: NotesState;
   /** The other apps' state, as the window has it; the schedules are read here. */
@@ -91,15 +117,18 @@ interface Props {
   review?: { conversation: string } | null;
   onOpen: (target: TileTarget) => void;
   now?: Date;
+  /** The databases and their tables, for a Table tile to pick from. */
+  databases?: readonly DbInfo[];
 }
 
 /** One view: its tiles in a grid, each live from its app. Edit rearranges them; Mobius's changes come dashed. */
-export function ViewPage({ views, apps, review, onOpen, now: fixedNow }: Props) {
+export function ViewPage({ views, apps, review, onOpen, now: fixedNow, databases = [] }: Props) {
   const schedules = useSchedules();
   const pinned = usePinnedView();
-  const sources: ViewSources = { ...apps, schedules };
   const parsed = useMemo(() => (views.page ? parseView(views.text) : null), [views.page, views.text]);
   const view = parsed && 'view' in parsed ? parsed.view : null;
+  const tables = useTileTables(view?.tiles ?? []);
+  const sources: ViewSources = { ...apps, schedules, tables };
   const [editing, setEditing] = useState(false);
   const [adding, setAdding] = useState(false);
   const [menu, setMenu] = useState<{ x: number; y: number; tile: Tile } | null>(null);
@@ -141,7 +170,9 @@ export function ViewPage({ views, apps, review, onOpen, now: fixedNow }: Props) 
   }
 
   const save = (next: View) => views.edit(writeView(next));
-  const add = (kind: TileKind) => { save(addTile(view, kind)); setAdding(false); };
+  // A Table tile starts on the first table there is; its menu picks another.
+  const firstTable = databases.flatMap((d) => d.tables.map((t) => ({ database: d.name, table: t.name })))[0];
+  const add = (kind: TileKind) => { save(addTile(view, kind, kind === 'database' && firstTable ? firstTable : {})); setAdding(false); };
   const remove = (tile: Tile) => { save(removeTile(view, tile.id)); setRemoved({ tile, at: view.tiles.findIndex((t) => t.id === tile.id), path: views.page!.path }); };
   const undoRemove = () => {
     if (!removed || removed.path !== views.page?.path || view.tiles.some((t) => t.id === removed.tile.id)) { setRemoved(null); return; }
@@ -155,11 +186,16 @@ export function ViewPage({ views, apps, review, onOpen, now: fixedNow }: Props) 
   const menuItems = (tile: Tile): ContextMenuItem[] => {
     const at = view.tiles.findIndex((t) => t.id === tile.id);
     const items: ContextMenuItem[] = [
-      { label: `Open in ${tileKind(tile.kind).name === 'Next' ? 'Settings' : tileKind(tile.kind).name}`, keys: 'Enter', run: () => onOpen(tileContent(tile, sources, now).target) },
+      { label: `Open in ${tile.kind === 'next' ? 'Settings' : tile.kind === 'database' ? 'Database' : tileKind(tile.kind).name}`, keys: 'Enter', run: () => onOpen(tileContent(tile, sources, now).target) },
       { label: tile.size === 'wide' ? 'Make small' : 'Make wide', run: () => save(changeTile(view, tile.id, { size: tile.size === 'wide' ? 'small' : 'wide' })), separated: true },
     ];
     if (tile.kind === 'tasks') for (const s of TASKS_SHOW) items.push({ label: `Show ${s.name}`, disabled: (tile.show ?? 'today') === s.id, run: () => save(changeTile(view, tile.id, { show: s.id })) });
     if (tile.kind === 'calendar') for (const s of CALENDAR_SHOW) items.push({ label: `Show ${s.name}`, disabled: (tile.show ?? 'today') === s.id, run: () => save(changeTile(view, tile.id, { show: s.id })) });
+    if (tile.kind === 'database') {
+      for (const d of databases) for (const t of d.tables.slice(0, 12)) {
+        items.push({ label: `Show ${d.name} › ${t.name}`, disabled: !tile.sql && tile.database === d.name && tile.table === t.name, run: () => save(changeTile(view, tile.id, { database: d.name, table: t.name, sql: undefined })) });
+      }
+    }
     items.push(
       { label: 'Move earlier', keys: 'Alt+←', disabled: at <= 0, run: () => move(tile, -1), separated: true },
       { label: 'Move later', keys: 'Alt+→', disabled: at >= view.tiles.length - 1, run: () => move(tile, 1) },
@@ -225,7 +261,7 @@ export function ViewPage({ views, apps, review, onOpen, now: fixedNow }: Props) 
                 }}
               >
                 <header className="view-tile-head">
-                  <button type="button" className="view-tile-name" onClick={() => onOpen(content.target)} title={`Open ${tileKind(tile.kind).name === 'Next' ? 'Settings › Schedules' : tileKind(tile.kind).name} (Enter)`}>
+                  <button type="button" className="view-tile-name" onClick={() => onOpen(content.target)} title={`Open ${tile.kind === 'next' ? 'Settings › Schedules' : tile.kind === 'database' ? 'Database' : tileKind(tile.kind).name} (Enter)`}>
                     <AppIcon app={content.app} />
                     <span>{title}</span>
                   </button>
@@ -298,9 +334,10 @@ export function PinnedView({ path, apps, onOpen, onOpenView, now: fixedNow }: { 
     const id = window.setInterval(load, 60_000);
     return () => { live = false; window.clearInterval(id); };
   }, [path]);
+  const tables = useTileTables(view?.tiles ?? []);
   if (!view || view.tiles.length === 0) return null;
   const now = fixedNow ?? new Date();
-  const sources: ViewSources = { ...apps, schedules };
+  const sources: ViewSources = { ...apps, schedules, tables };
   const title = path.split('/').pop()!.replace(/\.json$/, '');
   return (
     <div className="desk-group home-view" role="group" aria-label={`Pinned view: ${title}`}>
