@@ -1,4 +1,5 @@
 import { linePieces, pieces, placeLines } from './design-text';
+import { insetRadii } from './design-shapes';
 import { shadowsOf, inMode, isMask, masksOf, componentOf, DEFAULT_FONT, fontStack, gradientLine, lineEnds, resolveColor, typeOf, withOverride, type DesignDoc, type DesignFrame, type DesignGroup, type DesignNode, type Gradient } from './design-format';
 import { boundsOf, outlined, placedSegs, segsD, shapeSegs, type BoolOp } from './design-path';
 import { wrapText } from './design-export';
@@ -62,7 +63,7 @@ export function frameSvg(doc: DesignDoc, frame: DesignFrame, pictures: Readonly<
   const border = (n: DesignNode): string => {
     if (n.strokeWidth <= 0 || n.stroke === 'transparent') return '';
     const i = n.strokeWidth / 2;
-    const inner = { ...n, w: Math.max(0, n.w - n.strokeWidth), h: Math.max(0, n.h - n.strokeWidth), radius: Math.max(0, n.radius - i) };
+    const inner = { ...n, w: Math.max(0, n.w - n.strokeWidth), h: Math.max(0, n.h - n.strokeWidth), radius: Math.max(0, n.radius - i), ...(n.corners ? { corners: insetRadii(n, i) } : {}) };
     return `<path d="${segsD(shapeSegs(inner))}"${at(n.x + i, n.y + i)} fill="none" ${paint(n.stroke, 'stroke')} stroke-width="${n.strokeWidth}"/>`;
   };
   // The path is moved into place, so its gradient is laid out in its own box.

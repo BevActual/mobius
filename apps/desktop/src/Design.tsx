@@ -1,3 +1,4 @@
+import { cornersCss, polyPoints, STAR_INNER, MIN_SIDES, MAX_SIDES, type Corners } from './design-shapes';
 import { createPortal } from 'react-dom';
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { isNotesFailure } from '@mobius/shared';
@@ -29,6 +30,8 @@ import { BOOL_NAME, BOOL_OPS, boundsOf, fitPath, movePathPoint, outlined, pathPo
 const placedPoints = (n: DesignNode): PathPoint[] => pathPoints(n).map((q) => q.map((v, i) => v + (i % 2 === 0 ? n.x : n.y)) as PathPoint);
 import { Present } from './design-present';
 import { DesignHistory } from './design-history';
+import { lookOf, matchingLayers, pasteLook, type Look } from './design-look';
+import { CommentList, CommentPins, commentAt, freshCommentId, type CommentDraft } from './design-comments';
 import './design.css';
 
 /** Another design shared as a library: where it is, its name, and what it holds. */
@@ -189,15 +192,53 @@ function useDesignReview(review: { conversation: string } | null | undefined, fi
   return { before, keep, discard };
 }
 
-function Field({ label, value, onChange, min, step = 1, wide }: { label: string; value: number; onChange: (n: number) => void; min?: number; step?: number; wide?: boolean }) {
+function Field({ label, value, onChange, min, step = 1, wide, short }: { label: string; value: number; onChange: (n: number) => void; min?: number; step?: number; wide?: boolean; /** Shown in place of the label where room is short; the label stays its name. */ short?: string }) {
   const [text, setText] = useState(String(value));
   useEffect(() => setText(String(value)), [value]);
   const done = () => { const n = Number(text); if (Number.isFinite(n) && text.trim() !== '') onChange(min !== undefined ? Math.max(min, n) : n); else setText(String(value)); };
   return (
-    <label className="design-field" data-wide={wide || undefined}>
-      <span>{label}</span>
+    <label className="design-field" data-wide={wide || undefined} title={short ? label : undefined}>
+      <span>{short ?? label}</span>
       <input aria-label={label} inputMode="decimal" value={text} step={step} onChange={(e) => setText(e.target.value)} onBlur={done} onKeyDown={(e) => { if (e.key === 'Enter') { done(); (e.target as HTMLInputElement).blur(); } }} />
     </label>
+  );
+}
+
+/** A polygon or star layer: a closed path that keeps its sides, so they can be changed later. */
+function polyNode(id: string, kind: 'polygon' | 'star', box: { x: number; y: number; w: number; h: number }): DesignNode {
+  const shape = kind === 'star' ? { sides: 5, inner: STAR_INNER } : { sides: 3 };
+  return { id, type: 'path', name: kind === 'star' ? 'Star' : 'Polygon', ...box, fill: '#d9d9de', radius: 0, opacity: 1, text: '', size: 16, weight: 400, color: '#1d1d1f', align: 'left', stroke: 'transparent', strokeWidth: 0, points: polyPoints(shape), closed: true, shape };
+}
+
+const CORNER_NAMES = ['Top left', 'Top right', 'Bottom right', 'Bottom left'] as const;
+const CORNER_SHORT = ['TL', 'TR', 'BR', 'BL'] as const;
+/** A rectangle's corners: one radius, or each on its own once "Each corner" is on (as Figma's independent corners). */
+function CornerFields({ node, onCorners }: { node: DesignNode; onCorners: (c: Corners | null) => void }) {
+  const c = node.corners;
+  return (
+    <div className="design-corners">
+      <button type="button" className="design-corners-toggle" aria-pressed={!!c} title={c ? 'One radius for every corner' : 'Round each corner on its own'} onClick={() => onCorners(c ? null : [node.radius, node.radius, node.radius, node.radius])}>
+        <Icon d="M4 9V6a2 2 0 0 1 2-2h3M11 4h3a2 2 0 0 1 2 2v3M16 11v3a2 2 0 0 1-2 2h-3M9 16H6a2 2 0 0 1-2-2v-3" />Each corner
+      </button>
+      {c && (
+        <div className="design-grid" role="group" aria-label="Corners">
+          {CORNER_NAMES.map((name, i) => <Field key={name} label={name} short={CORNER_SHORT[i]} value={c[i]!} min={0} onChange={(v) => { const next = [...c] as Corners; next[i] = v; onCorners(next); }} />)}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** A polygon's sides, or a star's points and how far in its inner points sit. */
+function ShapeFields({ shape, onShape }: { shape: { sides: number; inner?: number }; onShape: (s: { sides: number; inner?: number }) => void }) {
+  const star = shape.inner !== undefined;
+  return (
+    <Section title={star ? 'Star' : 'Polygon'}>
+      <div className="design-grid">
+        <Field label={star ? 'Points' : 'Sides'} value={shape.sides} min={MIN_SIDES} onChange={(v) => onShape({ ...shape, sides: Math.min(MAX_SIDES, Math.round(v)) })} />
+        {star && <Field label="Inner %" value={Math.round(shape.inner! * 100)} min={5} onChange={(v) => onShape({ ...shape, inner: Math.min(100, v) / 100 })} />}
+      </div>
+    </Section>
   );
 }
 
@@ -216,9 +257,9 @@ function ColorField({ label, value, doc, onChange, bare }: { label: string; valu
   );
 }
 
-type Tool = 'move' | 'frame' | 'rect' | 'ellipse' | 'line' | 'text' | 'pen';
-const TOOL_KEYS: Record<string, Tool> = { v: 'move', f: 'frame', a: 'frame', r: 'rect', o: 'ellipse', l: 'line', t: 'text', p: 'pen' };
-const TOOL_NAME: Record<Exclude<Tool, 'move' | 'pen'>, string> = { frame: 'a frame', rect: 'a rectangle', ellipse: 'an ellipse', line: 'a line (Shift keeps it to 45°)', text: 'a text box' };
+type Tool = 'move' | 'frame' | 'rect' | 'ellipse' | 'polygon' | 'star' | 'line' | 'text' | 'pen' | 'comment';
+const TOOL_KEYS: Record<string, Tool> = { v: 'move', f: 'frame', a: 'frame', r: 'rect', o: 'ellipse', l: 'line', t: 'text', p: 'pen', c: 'comment' };
+const TOOL_NAME: Record<Exclude<Tool, 'move' | 'pen' | 'comment'>, string> = { frame: 'a frame', rect: 'a rectangle', ellipse: 'an ellipse', polygon: 'a polygon (Shift keeps it even)', star: 'a star (Shift keeps it even)', line: 'a line (Shift keeps it to 45°)', text: 'a text box' };
 /** The pictures a design can take: what a browser can show. */
 const IMAGE_TYPES = /^image\/(png|jpeg|gif|webp|svg\+xml)$/;
 
@@ -227,7 +268,7 @@ type Drag =
   | { kind: 'move'; ids: string[]; startX: number; startY: number; dx: number; dy: number; guides: Guide[]; frame: string | null; moved: boolean }
   | { kind: 'resize'; id: string; handle: Handle; startX: number; startY: number; dx: number; dy: number; keep: boolean }
   | { kind: 'guide'; axis: 'x' | 'y'; frame: string | null; index: number | null; x: number; y: number }
-  | { kind: 'draw'; tool: Exclude<Tool, 'move' | 'pen'>; frame: string | null; x0: number; y0: number; x1: number; y1: number; snap?: boolean }
+  | { kind: 'draw'; tool: Exclude<Tool, 'move' | 'pen' | 'comment'>; frame: string | null; x0: number; y0: number; x1: number; y1: number; snap?: boolean }
   | { kind: 'pen'; x0: number; y0: number }
   | { kind: 'point'; id: string; i: number; part: 0 | 1 | 2; startX: number; startY: number; dx: number; dy: number }
   | { kind: 'pick'; frame: string | null; x0: number; y0: number; x1: number; y1: number; add: string[]; moved: boolean };
@@ -248,6 +289,9 @@ const ICON = {
   frame: 'M6 3v14M14 3v14M3 6h14M3 14h14',
   rect: 'M4 5h12v10H4z',
   ellipse: 'M10 4.5c3.6 0 6.5 2.5 6.5 5.5s-2.9 5.5-6.5 5.5S3.5 13 3.5 10 6.4 4.5 10 4.5z',
+  polygon: 'M10 3.5l6.5 12h-13z',
+  comment: 'M4 15.5V6a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H7.5z',
+  star: 'M10 3l2.1 4.5 4.9.6-3.6 3.4.9 4.9L10 14l-4.3 2.4.9-4.9L3 8.1l4.9-.6z',
   text: 'M5 5h10M10 5v11M8 16h4',
   line: 'M4 16 16 4',
   path: 'M4 15c2-8 5-10 8-10M12 5l4 4M16 9c-3 0-5 3-5 7',
@@ -339,6 +383,10 @@ export function DesignEditor({ designs, review, listPanels = [], onOpenInCode, o
   const doc = parsed && 'doc' in parsed ? parsed.doc : null;
   const [selected, setSelected] = useState<string[]>([]);
   const [tool, setTool] = useState<Tool>('move');
+  const [commentOpen, setCommentOpen] = useState<string | null>(null);
+  const [commentDraft, setCommentDraft] = useState<CommentDraft | null>(null);
+  const [showResolved, setShowResolved] = useState(false);
+  useEffect(() => { if (tool !== 'comment') setCommentDraft(null); }, [tool]);
   // With nothing open (a first visit, or the open design deleted), the newest design opens.
   const newest = newestPage(designs.notebooks.flatMap((n) => n.pages));
   useEffect(() => {
@@ -657,6 +705,12 @@ export function DesignEditor({ designs, review, listPanels = [], onOpenInCode, o
         setSelected([id]);
         return;
       }
+      if (d.tool === 'polygon' || d.tool === 'star') {
+        const side = tiny ? 100 : d.snap ? Math.max(box.w, box.h) : 0;
+        f.children.push(polyNode(id, d.tool, { x: Math.round(box.x - f.x), y: Math.round(box.y - f.y), w: Math.round(side || box.w), h: Math.round(side || box.h) }));
+        setSelected([id]);
+        return;
+      }
       const w = tiny ? (d.tool === 'text' ? 200 : 100) : box.w, h = tiny ? (d.tool === 'text' ? 32 : 100) : box.h;
       const node: DesignNode = { id, type: d.tool, name: KIND[d.tool], x: Math.round(box.x - f.x), y: Math.round(box.y - f.y), w: Math.round(w), h: Math.round(h), fill: d.tool === 'text' ? 'transparent' : '#d9d9de', radius: 0, opacity: 1, text: d.tool === 'text' ? 'Text' : '', size: 20, weight: 400, color: '#1d1d1f', align: 'left', stroke: 'transparent', strokeWidth: 0 };
       f.children.push(node);
@@ -667,7 +721,7 @@ export function DesignEditor({ designs, review, listPanels = [], onOpenInCode, o
   };
 
   /** From the toolbar: put one in the middle of the frame picked (or the first), as before. */
-  const add = (type: NodeType | 'frame') => change((d) => {
+  const add = (type: NodeType | 'frame' | 'polygon' | 'star') => change((d) => {
     if (type === 'frame') {
       const id = freshId(d, 'f');
       d.frames.push({ id, name: `Frame ${d.frames.length + 1}`, ...nextFramePlace({ ...d, frames: d.frames.filter((x) => pageOf(d, x) === page) }), w: 393, h: 852, fill: '#ffffff', radius: 0, stroke: 'transparent', strokeWidth: 0, children: [] });
@@ -678,6 +732,7 @@ export function DesignEditor({ designs, review, listPanels = [], onOpenInCode, o
     const at = findNode(d, one) ?? (d.frames[0] ? { frame: d.frames[0], node: null } : null);
     if (!at) return;
     const id = freshId(d, 'n');
+    if (type === 'polygon' || type === 'star') { at.frame.children.push(polyNode(id, type, { x: Math.round((at.frame.w - 120) / 2), y: Math.round((at.frame.h - 120) / 2), w: 120, h: 120 })); setSelected([id]); return; }
     if (type === 'line') { at.frame.children.push(lineNode(id, { x: Math.round((at.frame.w - 120) / 2), y: Math.round(at.frame.h / 2), w: 120, h: 0 })); setSelected([id]); return; }
     const w = type === 'text' ? 200 : 120, h = type === 'text' ? 32 : 120;
     at.frame.children.push({ id, type, name: KIND[type], x: Math.round((at.frame.w - w) / 2), y: Math.round((at.frame.h - h) / 2), w, h, fill: type === 'text' ? 'transparent' : '#d9d9de', radius: 0, opacity: 1, text: type === 'text' ? 'Text' : '', size: 20, weight: 400, color: '#1d1d1f', align: 'left', stroke: 'transparent', strokeWidth: 0 });
@@ -864,6 +919,25 @@ export function DesignEditor({ designs, review, listPanels = [], onOpenInCode, o
       list.splice(to, 0, a.node);
     }
   });
+  /** Copy properties: the look of the one layer picked, kept for Paste properties. */
+  const look = useRef<Look | null>(null);
+  const copyLook = () => {
+    const n = doc && one ? findNode(doc, one)?.node : null;
+    if (!n || n.type === 'instance') { setNotice('Pick one layer to copy its look from.'); return; }
+    look.current = lookOf(n);
+    setNotice(`Copied the look of ${n.name}. Ctrl+Alt+V puts it on other layers.`);
+  };
+  const pasteLookPicked = () => {
+    const l = look.current;
+    if (!l || selected.length === 0) return;
+    change((d) => { for (const a of pickedNodes(d)) pasteLook(a.node, l); });
+  };
+  /** Select matching layers: every layer on this page that looks like the one picked. */
+  const selectMatching = () => {
+    const n = doc && one ? findNode(doc, one)?.node : null;
+    if (!n) return;
+    setSelected(matchingLayers(n, shownFrames.flatMap((f) => f.children)));
+  };
   const copyPicked = () => {
     const nodes = doc ? pickedNodes(doc) : [];
     if (nodes.length) copied.current = { frame: nodes[0]!.frame.id, nodes: structuredClone(nodes.map((a) => a.node)) };
@@ -995,6 +1069,8 @@ export function DesignEditor({ designs, review, listPanels = [], onOpenInCode, o
   const movePoint = (d: Extract<Drag, { kind: 'point' }>) => change((doc2) => {
     const n = findNode(doc2, d.id)?.node;
     if (!n || n.type !== 'path' || !n.points) return;
+    // A point moved by hand makes it a plain path: its sides can no longer be redrawn from a count.
+    delete n.shape;
     const [dx, dy] = unturn(n.rotate, d.dx, d.dy);
     const next = fitPath(movePathPoint(placedPoints(n), d.i, d.part, dx, dy));
     // A turned path keeps its turn about its old middle: the new box is placed so nothing else moves on the canvas.
@@ -1020,6 +1096,9 @@ export function DesignEditor({ designs, review, listPanels = [], onOpenInCode, o
       const mod = e.metaKey || e.ctrlKey;
       const key = e.key.toLowerCase();
       if (mod && (key === 'z' || key === 'y')) { e.preventDefault(); if (key === 'y' || e.shiftKey) history.redo(); else history.undo(); return; }
+      if (mod && e.altKey && key === 'a') { e.preventDefault(); selectMatching(); return; }
+      if (mod && e.altKey && key === 'c') { e.preventDefault(); copyLook(); return; }
+      if (mod && e.altKey && key === 'v') { e.preventDefault(); pasteLookPicked(); return; }
       if (mod && key === 'a' && doc) { e.preventDefault(); const f = findNode(doc, selected[0] ?? null)?.frame ?? shownFrames[0]; setSelected(f ? f.children.filter(canPick).map((c) => c.id) : []); return; }
       if (mod && e.altKey && key === 'k') { e.preventDefault(); createComponent(); return; }
       if (mod && e.altKey && e.key === 'Enter') { e.preventDefault(); present(); return; }
@@ -1106,7 +1185,7 @@ export function DesignEditor({ designs, review, listPanels = [], onOpenInCode, o
         backgroundImage: [...[...n.fills].reverse().map((p) => ('gradient' in p ? gradientCss(p.gradient, doc.styles) : `linear-gradient(${resolveColor(p.color, doc.styles)}, ${resolveColor(p.color, doc.styles)})`)), ...(n.gradient ? [gradientCss(n.gradient, doc.styles)] : [])].join(', '),
       } : { background: n.gradient ? gradientCss(n.gradient, doc.styles) : n.fill === 'transparent' ? undefined : resolveColor(n.fill, doc.styles) }),
       ...effectCss(n, doc),
-      borderRadius: n.type === 'ellipse' ? '50%' : n.type === 'path' ? 0 : n.radius,
+      borderRadius: n.type === 'ellipse' ? '50%' : n.type === 'path' ? 0 : cornersCss(n),
       ...(n.type !== 'text' && n.type !== 'line' && n.type !== 'path' ? strokeStyle(n, doc) : {}),
       ...(n.type === 'text' ? textCss(n, doc) : {}),
       // Auto width never wraps: its box is as wide as its longest line.
@@ -1143,6 +1222,12 @@ export function DesignEditor({ designs, review, listPanels = [], onOpenInCode, o
     if (e.button !== 0) return;
     const p = toWorld(e.clientX, e.clientY);
     const f = frameAt(doc, p.x, p.y);
+    if (tool === 'comment') {
+      e.preventDefault();
+      setCommentOpen(null);
+      setCommentDraft(f ? { frame: f.id, x: Math.round(p.x - f.x), y: Math.round(p.y - f.y) } : { x: Math.round(p.x), y: Math.round(p.y) });
+      return;
+    }
     if (tool === 'pen') {
       const first = pen?.points[0];
       if (pen && first && pen.points.length > 2 && Math.hypot(p.x - first[0], p.y - first[1]) * zoom < 8) { finishPen(true); return; }
@@ -1301,6 +1386,9 @@ export function DesignEditor({ designs, review, listPanels = [], onOpenInCode, o
       paste,
       { action: 'duplicate', keys: 'Ctrl+D', run: duplicate },
       rename,
+      { label: 'Copy properties', keys: 'Ctrl+Alt+C', separated: true, disabled: !one || at?.node?.type === 'instance', run: copyLook },
+      { label: 'Paste properties', keys: 'Ctrl+Alt+V', disabled: !look.current, run: pasteLookPicked },
+      { label: 'Select matching layers', keys: 'Ctrl+Alt+A', disabled: !one, run: selectMatching },
       pickedGroup(doc) ? { label: 'Ungroup', keys: 'Ctrl+Shift+G', separated: true, run: ungroupPicked } : { label: 'Group selection', keys: 'Ctrl+G', separated: true, run: groupPicked },
       { label: (() => { const g = pickedGroup(doc); return g && picked[0]!.frame.groups?.find((x) => x.id === g)?.layout; })() ? 'Remove auto layout' : 'Add auto layout', keys: 'Shift+A', run: toggleLayout },
       { label: (() => { const g = pickedGroup(doc); return g && picked[0]!.frame.groups?.find((x) => x.id === g)?.mask; })() ? 'Remove mask' : 'Use as mask', keys: 'Ctrl+Alt+M', disabled: picked.length < 2 && !pickedGroup(doc), run: maskPicked },
@@ -1420,6 +1508,19 @@ export function DesignEditor({ designs, review, listPanels = [], onOpenInCode, o
     <div className="design-inspector">
           {selected.length === 0 && (
             <>
+              {((doc.comments?.length ?? 0) > 0 || tool === 'comment') && (
+                <section className="design-comments-panel" aria-label="Comments list">
+                  <div className="design-panel-title">Comments</div>
+                  <CommentList doc={doc} resolved={showResolved} onResolved={setShowResolved} onOpen={(id) => {
+                    const c = doc.comments?.find((x) => x.id === id);
+                    if (!c) return;
+                    if (c.done) setShowResolved(true);
+                    const w = commentAt(doc, c);
+                    if (viewSize.w > 0) setPan({ x: Math.round(viewSize.w / 2 - w.x * zoom), y: Math.round(viewSize.h / 2 - w.y * zoom) });
+                    setCommentOpen(id);
+                  }} />
+                </section>
+              )}
               <div className="design-panel-title">Colour styles</div>
               {doc.styles.length === 0 && <p className="design-hint">None yet. A style is a named colour layers can use, so changing it changes them all.</p>}
               {doc.modes && doc.modes.length > 1 && (
@@ -1514,6 +1615,17 @@ export function DesignEditor({ designs, review, listPanels = [], onOpenInCode, o
               <EffectsSection item={at.frame} doc={doc} onShadows={(list) => setFrame((f) => setShadows(f, list))} />
               <LayoutSection layout={at.frame.layout} onChange={(l) => setFrame((f) => { if (l) f.layout = l; else delete f.layout; })} />
               <Section title="Present">
+                <Checkbox label="Goes on by itself" checked={at.frame.after !== undefined} onChange={(on) => setFrame((f) => { const to = doc.frames.find((x) => !x.component && x.id !== f.id); if (on && to) f.after = { ms: 2000, to: to.id }; else delete f.after; })} />
+                {at.frame.after && (
+                  <div className="design-grid">
+                    <Field label="After ms" value={at.frame.after.ms} min={0} onChange={(v) => setFrame((f) => { if (f.after) f.after.ms = Math.min(600_000, Math.round(v)); })} />
+                    <label className="design-field"><span>To</span>
+                      <select aria-label="Goes on to" value={at.frame.after.to} onChange={(e) => setFrame((f) => { if (f.after) f.after.to = e.target.value; })}>
+                        {doc.frames.filter((f) => !f.component && f.id !== at.frame.id).map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
+                      </select>
+                    </label>
+                  </div>
+                )}
                 <Checkbox label="Scrolls in a shorter screen" checked={at.frame.screen !== undefined} onChange={(on) => setFrame((f) => { if (on) f.screen = Math.min(f.h, 852); else delete f.screen; })} />
                 {at.frame.screen !== undefined && <div className="design-grid"><Field label="Screen" value={at.frame.screen} min={1} onChange={(v) => setFrame((f) => { f.screen = Math.max(1, v); })} /></div>}
               </Section>
@@ -1546,7 +1658,7 @@ export function DesignEditor({ designs, review, listPanels = [], onOpenInCode, o
           )}
           {one && at?.node && (
             <>
-              <div className="design-panel-title">{at.node.type === 'instance' ? `Copy of ${componentOf(doc, at.node)?.name ?? 'a missing component'}` : KIND[at.node.type]}</div>
+              <div className="design-panel-title">{at.node.type === 'instance' ? `Copy of ${componentOf(doc, at.node)?.name ?? 'a missing component'}` : at.node.shape ? (at.node.shape.inner !== undefined ? 'Star' : 'Polygon') : KIND[at.node.type]}</div>
               <AlignBar onAlign={line} />
               <label className="design-text"><span>Name</span><input aria-label="Name" value={at.node.name} maxLength={80} onChange={(e) => setNode((n) => { n.name = e.target.value; })} /></label>
               <Section title="Position">
@@ -1555,10 +1667,12 @@ export function DesignEditor({ designs, review, listPanels = [], onOpenInCode, o
                   <Field label="Y" value={at.node.y} onChange={(v) => setNode((n) => { n.y = v; })} />
                   <Field label="W" value={at.node.w} min={1} onChange={(v) => setNode((n) => { n.w = v; })} />
                   <Field label="H" value={at.node.h} min={1} onChange={(v) => setNode((n) => { n.h = v; })} />
-                  {(at.node.type === 'rect' || at.node.type === 'image') && <Field label="Radius" value={at.node.radius} min={0} onChange={(v) => setNode((n) => { n.radius = v; })} />}
+                  {(at.node.type === 'image' || (at.node.type === 'rect' && !at.node.corners)) && <Field label="Radius" value={at.node.radius} min={0} onChange={(v) => setNode((n) => { n.radius = v; })} />}
                   <Field label="Opacity" value={Math.round(at.node.opacity * 100)} min={0} onChange={(v) => setNode((n) => { n.opacity = Math.min(100, v) / 100; })} />
                   <Field label="Rotation" value={at.node.rotate ?? 0} onChange={(v) => setNode((n) => { const r = Math.round(((((v % 360) + 540) % 360) - 180) * 100) / 100; if (r) n.rotate = r; else delete n.rotate; })} />
                 </div>
+                {at.node.type === 'rect' && <CornerFields node={at.node} onCorners={(c) => setNode((n) => { if (c) { n.corners = c; n.radius = c[0]; } else { if (n.corners) n.radius = Math.max(...n.corners); delete n.corners; } })} />}
+                {at.node.type === 'path' && at.node.shape && <ShapeFields shape={at.node.shape} onShape={(sh) => setNode((n) => { n.shape = sh; n.points = polyPoints(sh); })} />}
               </Section>
               {at.frame.component && <PropSection node={at.node} main={at.frame} onBind={(kind, name) => change((d) => { bindProp(d, at.frame.id, at.node!.id, kind, name); })} onRename={(from, to) => change((d) => renameProp(d, at.frame.id, from, to))} />}
               {at.node.type === 'instance' && <CopySection copy={at.node} main={componentOf(doc, at.node)} doc={doc} onVariant={(prop, value) => setNode((n) => { const from = componentOf(doc, n); if (!from) return; const to = pickVariant(variantsOf(doc, from), from, prop, value); if (to && to.id !== from.id) swapVariant(n, from, to); })} onOverride={(id, o) => setNode((n) => { const next = { ...(n.overrides ?? {}) }; if (o) next[id] = { ...next[id], ...o }; else delete next[id]; n.overrides = next; })} onProp={(name, value) => setNode((n) => { const next = { ...(n.props ?? {}) }; if (value === null) delete next[name]; else next[name] = value; if (Object.keys(next).length) n.props = next; else delete n.props; })} onReset={() => setNode((n) => { n.overrides = {}; delete n.props; })} onGo={() => goToComponent(at.node!.id)} onDetach={() => detachCopy(at.node!.id)} />}
@@ -1633,12 +1747,19 @@ export function DesignEditor({ designs, review, listPanels = [], onOpenInCode, o
               {at.node.type !== 'line' && (
                 <Section title="Prototype">
                   <label className="design-text"><span>On click</span>
-                    <select aria-label="On click" value={at.node.link ?? ''} onChange={(e) => setNode((n) => { if (e.target.value) n.link = e.target.value; else { delete n.link; delete n.transition; delete n.overlay; } if (n.link === 'back') delete n.overlay; })}>
+                    <select aria-label="On click" value={at.node.link ?? ''} onChange={(e) => setNode((n) => { if (e.target.value) n.link = e.target.value; else { delete n.link; delete n.transition; delete n.overlay; delete n.trigger; } if (n.link === 'back') delete n.overlay; })}>
                       <option value="">Nothing</option>
                       <option value="back">Go back</option>
                       {doc.frames.filter((f) => !f.component && f.id !== at.frame.id).map((f) => <option key={f.id} value={f.id}>Go to {f.name}</option>)}
                     </select>
                   </label>
+                  {at.node.link && (
+                    <label className="design-text"><span>Starts</span>
+                      <select aria-label="Starts" value={at.node.trigger ?? 'click'} onChange={(e) => setNode((n) => { if (e.target.value === 'hover') n.trigger = 'hover'; else delete n.trigger; })}>
+                        <option value="click">On click</option><option value="hover">On hover</option>
+                      </select>
+                    </label>
+                  )}
                   {at.node.link && at.node.link !== 'back' && (
                     <>
                       <label className="design-text"><span>Comes in</span>
@@ -1751,9 +1872,12 @@ export function DesignEditor({ designs, review, listPanels = [], onOpenInCode, o
         <button type="button" className="strip-btn design-tool" aria-pressed={tool === 'frame'} aria-label="Frame" title="Frame (F): click to add one, or press F and drag on the canvas" onClick={() => add('frame')}><Icon d={ICON.frame} /></button>
         <button type="button" className="strip-btn design-tool" aria-pressed={tool === 'rect'} aria-label="Rectangle" title="Rectangle (R): click to add one, or press R and drag" disabled={doc.frames.length === 0} onClick={() => add('rect')}><Icon d={ICON.rect} /></button>
         <button type="button" className="strip-btn design-tool" aria-pressed={tool === 'ellipse'} aria-label="Ellipse" title="Ellipse (O): click to add one, or press O and drag" disabled={doc.frames.length === 0} onClick={() => add('ellipse')}><Icon d={ICON.ellipse} /></button>
+        <button type="button" className="strip-btn design-tool" aria-pressed={tool === 'polygon'} aria-label="Polygon" title="Polygon: click or drag on a frame (Shift keeps it even); set its sides on the right" disabled={doc.frames.length === 0} onClick={() => setTool('polygon')}><Icon d={ICON.polygon} /></button>
+        <button type="button" className="strip-btn design-tool" aria-pressed={tool === 'star'} aria-label="Star" title="Star: click or drag on a frame (Shift keeps it even); set its points on the right" disabled={doc.frames.length === 0} onClick={() => setTool('star')}><Icon d={ICON.star} /></button>
         <button type="button" className="strip-btn design-tool" aria-pressed={tool === 'line'} aria-label="Line" title="Line (L): click to add one, or press L and drag; Shift keeps it to 45°" disabled={doc.frames.length === 0} onClick={() => add('line')}><Icon d={ICON.line} /></button>
         <button type="button" className="strip-btn design-tool" aria-pressed={tool === 'pen'} aria-label="Pen" title="Pen (P): click to add points, drag for curves" disabled={doc.frames.length === 0} onClick={() => setTool('pen')}><Icon d={ICON.pen} /></button>
         <button type="button" className="strip-btn design-tool" aria-pressed={tool === 'text'} aria-label="Text" title="Text (T): click to add one, or press T and drag" disabled={doc.frames.length === 0} onClick={() => add('text')}><Icon d={ICON.text} /></button>
+        <button type="button" className="strip-btn design-tool" aria-pressed={tool === 'comment'} aria-label="Comment" title="Comment (C): click where it should go" onClick={() => setTool(tool === 'comment' ? 'move' : 'comment')}><Icon d={ICON.comment} /></button>
         <button type="button" className="strip-btn design-tool" aria-label="Image" title="Image (Ctrl+Shift+K): pick a picture, or paste or drop one on a frame" disabled={doc.frames.length === 0} onClick={() => pickFile.current?.click()}><Icon d={ICON.image} /></button>
         <input ref={reactFile} type="file" accept=".tsx,.jsx,.js,.ts" hidden aria-hidden="true" tabIndex={-1} data-testid="react-file" onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ''; if (file) void file.text().then((t) => importReact(t, file.name.replace(/\.[jt]sx?$/i, ''))); }} />
         <input ref={pickFile} type="file" accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml" multiple hidden aria-hidden="true" tabIndex={-1} onChange={(e) => { const files = [...(e.target.files ?? [])]; e.target.value = ''; if (files.length) void placePictures(files); }} />
@@ -1823,7 +1947,8 @@ export function DesignEditor({ designs, review, listPanels = [], onOpenInCode, o
         >
           {notice && tool === 'move' && <span className="design-tool-hint" role="status" data-bad>{notice}</span>}
           {tool === 'pen' && <span className="design-tool-hint" role="status">{pen ? 'Click to add points, drag for a curve · click the first point to close · Enter to finish' : 'Click on a frame to start a path, drag for a curve'}</span>}
-          {tool !== 'move' && tool !== 'pen' && <span className="design-tool-hint" role="status">Drag on {tool === 'frame' ? 'the canvas' : 'a frame'} to draw {TOOL_NAME[tool]} · Esc to stop</span>}
+          {tool === 'comment' && !commentDraft && <span className="design-tool-hint" role="status">Click where the comment should go · Esc to stop</span>}
+          {tool !== 'move' && tool !== 'pen' && tool !== 'comment' && <span className="design-tool-hint" role="status">Drag on {tool === 'frame' ? 'the canvas' : 'a frame'} to draw {TOOL_NAME[tool]} · Esc to stop</span>}
           <div className="design-world" style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`, ['--z' as string]: zoom }}>
             {shownFrames.map((f) => {
               const p = live(f);
@@ -1944,6 +2069,12 @@ export function DesignEditor({ designs, review, listPanels = [], onOpenInCode, o
             })()}
             {drag?.kind === 'draw' && drag.tool === 'line' && (() => { const l = lineFrom(drag.x0, drag.y0, drag.x1, drag.y1, drag.snap); const e = lineEnds(l); return <svg className="design-line design-line-draft" aria-hidden="true" style={{ left: l.x, top: l.y }} width={Math.max(1, l.w)} height={Math.max(1, l.h)}><line x1={e.x1} y1={e.y1} x2={e.x2} y2={e.y2} strokeWidth={2} /></svg>; })()}
           </div>
+          <CommentPins doc={doc} pan={pan} zoom={zoom} resolved={showResolved} open={commentOpen} draft={commentDraft} onOpen={setCommentOpen}
+            onPost={(text) => { const d0 = commentDraft; if (!d0) return; change((d) => { const id = freshCommentId(d); (d.comments ??= []).push({ id, ...d0, text, at: new Date().toISOString() }); }); setCommentDraft(null); setTool('move'); }}
+            onCancelDraft={() => setCommentDraft(null)}
+            onEdit={(id, text) => change((d) => { const c = d.comments?.find((x) => x.id === id); if (c) c.text = text; })}
+            onResolve={(id, done) => { change((d) => { const c = d.comments?.find((x) => x.id === id); if (c) { if (done) c.done = true; else delete c.done; } }); if (done && !showResolved) setCommentOpen(null); }}
+            onDelete={(id) => { change((d) => { d.comments = (d.comments ?? []).filter((x) => x.id !== id); if (!d.comments.length) delete d.comments; }); setCommentOpen(null); }} />
           {rulers && <Rulers pan={pan} zoom={zoom} onGuide={(axis, e) => { e.stopPropagation(); const p = toWorld(e.clientX, e.clientY); setDrag({ kind: 'guide', axis, frame: null, index: null, x: Math.round(p.x), y: Math.round(p.y) }); }} />}
           {showReview && (
             <div className="design-review" role="group" aria-label="Mobius's change" onPointerDown={(e) => e.stopPropagation()}>

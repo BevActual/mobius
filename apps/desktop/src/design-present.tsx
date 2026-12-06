@@ -41,6 +41,13 @@ export function Present({ doc, start, order, pictures, onClose }: { doc: DesignD
     const to = order[at + by];
     if (to) setTrail((t) => [...t.slice(0, baseAt + 1), { id: to, n: fresh() }]);
   };
+  // A frame that goes on by itself does, after its delay, while it is the screen on top.
+  const after = frameOf(top.id)?.after;
+  useEffect(() => {
+    if (!after || !doc.frames.some((f) => f.id === after.to)) return undefined;
+    const t = window.setTimeout(() => go(after.to), after.ms);
+    return () => window.clearTimeout(t);
+  }, [top.n]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const onResize = () => setSize({ w: window.innerWidth, h: window.innerHeight });
     window.addEventListener('resize', onResize);
@@ -111,6 +118,8 @@ function PresentFrame({ doc, frame, scale, shown, pictures, measure, hint, enter
           <button key={n.id} type="button" className="design-present-spot" data-hint={hint || undefined}
             aria-label={n.link === 'back' ? `${n.name}: back` : `${n.name}: ${n.overlay ? 'open' : 'go to'} ${doc.frames.find((f) => f.id === n.link)?.name ?? ''}`}
             style={{ left: n.x * scale, top: n.y * scale, width: n.w * scale, height: n.h * scale, borderRadius: n.type === 'ellipse' ? '50%' : n.radius * scale }}
+            data-trigger={n.trigger}
+            onPointerEnter={n.trigger === 'hover' ? () => onLink(n.link!, { ...(n.transition ? { transition: n.transition } : {}), ...(n.overlay ? { overlay: true } : {}) }) : undefined}
             onClick={(e) => { e.stopPropagation(); onLink(n.link!, { ...(n.transition ? { transition: n.transition } : {}), ...(n.overlay ? { overlay: true } : {}) }); }} />
         ))}
       </div>

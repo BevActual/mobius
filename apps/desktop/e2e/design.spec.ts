@@ -1086,3 +1086,91 @@ test('the top bar’s tabs: Draw groups the picked layers, Prototype plays the d
   await expect(exports.getByRole('button', { name: 'PNG' })).toBeEnabled();
   await shot('handoff');
 });
+test('stars and polygons, corners one by one, a layer’s look copied, comments on the canvas, and hover links and frames that go on by themselves', async () => {
+  fs.writeFileSync(file(), JSON.stringify({ ...HOME, frames: [...HOME.frames, { id: 'f2', name: 'Next', x: 473, y: 0, w: 393, h: 852, fill: '#ffffff', children: [] }] }));
+  await start();
+  const shot = async (name: string) => {
+    if (!process.env.MOBIUS_SCREENS) return;
+    await shell().waitForTimeout(400);
+    await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, `design-${name}.png`) });
+  };
+  const tools = shell().getByRole('group', { name: 'Tools', exact: true });
+  const tree = shell().getByRole('tree', { name: 'Frames and layers' });
+  const home = await canvas().getByLabel('Frame Home').boundingBox();
+  const at = (fx: number, fy: number) => ({ x: home!.x + home!.width * fx, y: home!.y + home!.height * fy });
+  type Saved = typeof HOME & { comments?: { frame?: string; text: string; done?: boolean }[] };
+  const layers = () => saved().frames[0]!.children as unknown as { id: string; type: string; name: string; fill: string; shape?: unknown; points?: unknown[]; corners?: number[]; link?: string; trigger?: string }[];
+
+  // A star drawn with a click; its points can be changed after.
+  await tools.getByRole('button', { name: 'Star' }).click();
+  const p = at(0.3, 0.7);
+  await shell().mouse.click(p.x, p.y);
+  await expect.poll(() => layers().at(-1)).toMatchObject({ type: 'path', name: 'Star', shape: { sides: 5, inner: 0.38 } });
+  await inspector().getByRole('textbox', { name: 'Points', exact: true }).fill('6');
+  await inspector().getByRole('textbox', { name: 'Points', exact: true }).press('Enter');
+  await expect.poll(() => layers().at(-1)?.points?.length).toBe(12);
+  await tools.getByRole('button', { name: 'Polygon' }).click();
+  const q = at(0.7, 0.7);
+  await shell().mouse.click(q.x, q.y);
+  await expect.poll(() => layers().at(-1)).toMatchObject({ name: 'Polygon', shape: { sides: 3 } });
+
+  // Corners one by one on the card.
+  await tree.getByRole('button', { name: 'Card', exact: true }).click();
+  await inspector().getByRole('button', { name: 'Each corner' }).click();
+  await inspector().getByRole('textbox', { name: 'Top left', exact: true }).fill('0');
+  await inspector().getByRole('textbox', { name: 'Top left', exact: true }).press('Enter');
+  await expect.poll(() => layers().find((l) => l.id === 'n2')?.corners).toEqual([0, 20, 20, 20]);
+  await shot('corners');
+
+  // The card's look onto the star; then Select matching layers finds a copy of the card.
+  await shell().keyboard.press('Control+Alt+c');
+  await tree.getByRole('button', { name: 'Star', exact: true }).click();
+  await shell().keyboard.press('Control+Alt+v');
+  await expect.poll(() => layers().find((l) => l.name === 'Star')?.fill).toBe('#f2f2f7');
+  await tree.getByRole('button', { name: 'Card', exact: true }).click();
+  await shell().keyboard.press('Control+d');
+  await expect.poll(() => layers().filter((l) => l.type === 'rect')).toHaveLength(2);
+  await tree.getByRole('button', { name: 'Title', exact: true }).click();
+  await tree.getByRole('button', { name: 'Card', exact: true }).first().click();
+  await shell().keyboard.press('Control+Alt+a');
+  await expect(inspector().locator('.design-panel-title').first()).toHaveText('2 layers');
+
+  // A comment pinned on the frame, then resolved.
+  await shell().keyboard.press('Escape');
+  await tools.getByRole('button', { name: 'Comment' }).click();
+  const c = at(0.8, 0.12);
+  await shell().mouse.click(c.x, c.y);
+  await shell().getByRole('dialog', { name: 'New comment' }).getByRole('textbox', { name: 'Comment' }).fill('Bigger title?');
+  await shell().keyboard.press('Enter');
+  await expect.poll(() => (saved() as Saved).comments).toEqual([expect.objectContaining({ frame: 'f1', text: 'Bigger title?' })]);
+  const pin = canvas().getByRole('button', { name: 'Comment 1: Bigger title?' });
+  await expect(pin).toBeVisible();
+  await expect(inspector().getByRole('list', { name: 'Comments' })).toContainText('Bigger title?');
+  await pin.click();
+  await shot('comment');
+  await shell().getByRole('dialog', { name: 'Comment', exact: true }).getByRole('button', { name: 'Resolve' }).click();
+  await expect.poll(() => (saved() as Saved).comments?.[0]?.done).toBe(true);
+  await expect(pin).toBeHidden();
+  await expect(inspector().getByRole('button', { name: 'Show resolved (1)' })).toBeVisible();
+
+  // The card goes to Next on hover; Home goes on to Next by itself.
+  await tree.getByRole('button', { name: 'Card', exact: true }).first().click();
+  await inspector().getByRole('combobox', { name: 'On click' }).selectOption({ label: 'Go to Next' });
+  await inspector().getByRole('combobox', { name: 'Starts' }).selectOption('hover');
+  await expect.poll(() => layers().find((l) => l.link)).toMatchObject({ name: 'Card', link: 'f2', trigger: 'hover' });
+  await tree.getByRole('button', { name: 'Home', exact: true }).click();
+  await inspector().getByRole('checkbox', { name: 'Goes on by itself' }).check();
+  await inspector().getByRole('textbox', { name: 'After ms', exact: true }).fill('600');
+  await inspector().getByRole('textbox', { name: 'After ms', exact: true }).press('Enter');
+  await expect.poll(() => (saved().frames[0] as { after?: unknown }).after).toEqual({ ms: 600, to: 'f2' });
+  await shell().mouse.move(0, 0);
+  await shell().keyboard.press('Control+Alt+Enter');
+  const show = shell().getByRole('dialog', { name: 'Present' });
+  await expect(show.getByLabel('Frame Home')).toBeVisible();
+  await expect(show.getByLabel('Frame Next')).toBeVisible({ timeout: 5000 });
+  await shell().keyboard.press('r');
+  await expect(show.getByLabel('Frame Home')).toBeVisible();
+  await show.getByRole('button', { name: 'Card: go to Next' }).hover();
+  await expect(show.getByLabel('Frame Next')).toBeVisible();
+  await shell().keyboard.press('Escape');
+});

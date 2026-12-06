@@ -114,7 +114,7 @@ export interface Type { font: string; size: number; weight: number; lineHeight: 
 /** Fonts every Mobius has (Inter and JetBrains Mono come with it) or nearly every computer does; any other name works where it is installed. */
 export const FONTS = ['Inter', 'JetBrains Mono', 'System UI', 'Arial', 'Helvetica', 'Georgia', 'Times New Roman', 'Verdana', 'Trebuchet MS', 'Courier New'] as const;
 export const DEFAULT_FONT = 'Inter';
-export interface DesignNode { id: string; type: NodeType; name: string; x: number; y: number; w: number; h: number; fill: string; radius: number; opacity: number; text: string; size: number; weight: number; color: string; align: Align; stroke: string; strokeWidth: number; hidden?: boolean; locked?: boolean; of?: string; overrides?: Record<string, Override>; src?: string; flip?: boolean; dash?: boolean; ends?: LineEnds; group?: string; font?: string; lineHeight?: number; letter?: number; decoration?: Decoration; case?: TextCase; textStyle?: string; rotate?: number; shadow?: Shadow; blur?: number; gradient?: Gradient; points?: PathPoint[]; closed?: boolean; link?: string; pin?: Pin; stretch?: Stretch; fills?: Paint[]; fit?: Fit; transition?: Transition; overlay?: boolean; bind?: Bind; props?: Record<string, string | boolean>; runs?: TextRun[]; autoSize?: AutoSize; /** Stays where it is inside an auto layout, over the layers it places. */ absolute?: boolean; limits?: Limits; shadows?: Shadow[]; blend?: Blend; /** Blurs what is behind the layer, by this many px (frosted glass). */ backdrop?: number }
+export interface DesignNode { id: string; type: NodeType; name: string; x: number; y: number; w: number; h: number; fill: string; radius: number; opacity: number; text: string; size: number; weight: number; color: string; align: Align; stroke: string; strokeWidth: number; hidden?: boolean; locked?: boolean; of?: string; overrides?: Record<string, Override>; src?: string; flip?: boolean; dash?: boolean; ends?: LineEnds; group?: string; font?: string; lineHeight?: number; letter?: number; decoration?: Decoration; case?: TextCase; textStyle?: string; rotate?: number; shadow?: Shadow; blur?: number; gradient?: Gradient; points?: PathPoint[]; closed?: boolean; link?: string; pin?: Pin; stretch?: Stretch; fills?: Paint[]; fit?: Fit; transition?: Transition; overlay?: boolean; bind?: Bind; props?: Record<string, string | boolean>; runs?: TextRun[]; autoSize?: AutoSize; /** Stays where it is inside an auto layout, over the layers it places. */ absolute?: boolean; limits?: Limits; shadows?: Shadow[]; blend?: Blend; /** Blurs what is behind the layer, by this many px (frosted glass). */ backdrop?: number; /** A polygon or star path: its sides, and a star's inner reach. */ shape?: PolyShape; /** A rectangle's corners one by one: top left, top right, bottom right, bottom left. */ corners?: Corners; /** What starts its link in Present: a click (when left out) or the pointer coming over it. */ trigger?: 'hover' }
 export type PinX = 'left' | 'right' | 'both' | 'center' | 'scale';
 export type PinY = 'top' | 'bottom' | 'both' | 'center' | 'scale';
 /** What a layer keeps when its frame is resized: see the top of this file. */
@@ -158,12 +158,18 @@ export interface LibraryRef { design: string; id: string }
 export type LayoutGrid = { type: 'columns' | 'rows'; count: number; gutter: number; margin: number } | { type: 'grid'; size: number };
 /** A guide line across a frame, dragged from a ruler: vertical at `at` px from its left (x), or horizontal from its top (y). */
 export interface FrameGuide { axis: 'x' | 'y'; at: number }
-export interface DesignFrame { shadows?: Shadow[]; /** In Present, the height of the screen it scrolls in, when it is taller. */ screen?: number; grids?: LayoutGrid[]; guides?: FrameGuide[]; /** The mode its colour styles show in (the first when left out). */ mode?: string; from?: LibraryRef; id: string; name: string; x: number; y: number; w: number; h: number; fill: string; radius: number; stroke: string; strokeWidth: number; component?: boolean; groups?: DesignGroup[]; layout?: Layout; shadow?: Shadow; gradient?: Gradient; page?: string; variant?: Variant; children: DesignNode[] }
+export interface DesignFrame { shadows?: Shadow[]; /** In Present, the height of the screen it scrolls in, when it is taller. */ screen?: number; /** In Present, goes on to another frame by itself. */ after?: AfterDelay; grids?: LayoutGrid[]; guides?: FrameGuide[]; /** The mode its colour styles show in (the first when left out). */ mode?: string; from?: LibraryRef; id: string; name: string; x: number; y: number; w: number; h: number; fill: string; radius: number; stroke: string; strokeWidth: number; component?: boolean; groups?: DesignGroup[]; layout?: Layout; shadow?: Shadow; gradient?: Gradient; page?: string; variant?: Variant; children: DesignNode[] }
 export interface DesignPage { id: string; name: string }
-export interface DesignDoc { version: 1; /** The modes its colour styles have, such as Light and Dark: the first is `color`. */ modes?: string[]; /** Shared with other designs: its components and styles show in their Assets. */ library?: boolean; styles: DesignStyle[]; textStyles?: TextStyle[]; pages?: DesignPage[]; frames: DesignFrame[] }
+/** A note pinned on the canvas: on a frame (x, y inside it, so it moves with it) or, without one, on the canvas. */
+export interface DesignComment { id: string; frame?: string; x: number; y: number; text: string; /** Who wrote it: the person (when left out) or Mobius. */ by?: 'mobius'; done?: boolean; at?: string }
+/** A frame that goes on to another by itself in Present, after this many ms. */
+export interface AfterDelay { ms: number; to: string }
+export interface DesignDoc { version: 1; /** The modes its colour styles have, such as Light and Dark: the first is `color`. */ modes?: string[]; /** Shared with other designs: its components and styles show in their Assets. */ library?: boolean; styles: DesignStyle[]; textStyles?: TextStyle[]; pages?: DesignPage[]; frames: DesignFrame[]; comments?: DesignComment[] }
 
 import type { BoolOp, PathPoint } from './design-path';
 import { BOOL_OPS } from './design-path';
+import type { Corners, PolyShape } from './design-shapes';
+import { readCorners, readShape } from './design-shapes';
 
 const num = (v: unknown, fallback: number, min = -100_000, max = 100_000) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, Math.round(v * 100) / 100)) : fallback);
 const str = (v: unknown, fallback: string, max = 2000) => (typeof v === 'string' ? v.slice(0, max) : fallback);
@@ -190,10 +196,11 @@ function readNode(v: unknown, i: number, taken: Set<string>): DesignNode {
     ...(type === 'instance' ? { of: str(o.of, '', 40), overrides: readOverrides(o.overrides), ...readProps(o.props) } : {}),
     ...readBind(o.bind, type),
     ...(type === 'image' ? { src: str(o.src, '', 500) } : {}),
-    ...(type === 'path' ? { points, ...(o.closed === true ? { closed: true } : {}) } : {}),
+    ...(type === 'path' ? { points, ...(o.closed === true ? { closed: true } : {}), ...(o.closed === true && readShape(o.shape) ? { shape: readShape(o.shape)! } : {}) } : {}),
+    ...(type === 'rect' && readCorners(o.corners) ? { corners: readCorners(o.corners)! } : {}),
     ...(type === 'line' ? { ...(o.flip === true ? { flip: true } : {}), ...(o.dash === true ? { dash: true } : {}), ...(o.ends === 'end' || o.ends === 'both' ? { ends: o.ends } : {}) } : {}),
     ...(typeof o.group === 'string' && o.group ? { group: o.group.slice(0, 40) } : {}),
-    ...(typeof o.link === 'string' && o.link ? { link: o.link.slice(0, 40), ...(TRANSITIONS.includes(o.transition as Transition) ? { transition: o.transition as Transition } : {}), ...(o.overlay === true && o.link !== 'back' ? { overlay: true } : {}) } : {}),
+    ...(typeof o.link === 'string' && o.link ? { link: o.link.slice(0, 40), ...(TRANSITIONS.includes(o.transition as Transition) ? { transition: o.transition as Transition } : {}), ...(o.overlay === true && o.link !== 'back' ? { overlay: true } : {}), ...(o.trigger === 'hover' ? { trigger: 'hover' as const } : {}) } : {}),
     ...readPin(o.pin),
     ...(STRETCH.includes(o.stretch as Stretch) ? { stretch: o.stretch as Stretch } : {}),
     ...(o.absolute === true ? { absolute: true } : {}),
@@ -432,6 +439,7 @@ export function parseDesign(text: string): { doc: DesignDoc } | { error: string 
       ...(typeof fo.page === 'string' && fo.page ? { page: fo.page.slice(0, 40) } : {}),
       ...readGrids(fo),
       ...(typeof fo.screen === 'number' && fo.screen >= 1 ? { screen: num(fo.screen, 1, 1, 100_000) } : {}),
+      ...(typeof obj(fo.after).to === 'string' && obj(fo.after).to && typeof obj(fo.after).ms === 'number' ? { after: { ms: num(obj(fo.after).ms, 1000, 0, 600_000), to: str(obj(fo.after).to, '', 40) } } : {}),
       ...(typeof fo.mode === 'string' && modeNames.length > 1 && modeNames.indexOf(fo.mode) > 0 ? { mode: fo.mode } : {}),
       ...(fo.component === true ? readVariant(fo.variant) : {}),
       ...(fo.component === true && typeof obj(fo.from).design === 'string' && typeof obj(fo.from).id === 'string' ? { from: { design: str(obj(fo.from).design, '', 500), id: str(obj(fo.from).id, '', 40) } } : {}),
@@ -448,7 +456,8 @@ export function parseDesign(text: string): { doc: DesignDoc } | { error: string 
   }
   const seen = new Set<string>();
   const pages = (Array.isArray(o.pages) ? o.pages : []).slice(0, 100).map((p) => obj(p)).filter((p) => typeof p.id === 'string' && p.id && !seen.has(p.id) && seen.add(p.id)).map((p, i) => ({ id: str(p.id, '', 40), name: str(p.name, '', 80) || `Page ${i + 1}` }));
-  const doc: DesignDoc = { version: 1, ...(o.library === true ? { library: true } : {}), ...(modeNames.length > 1 ? { modes: modeNames } : {}), styles, ...(textStyles.length ? { textStyles } : {}), ...(pages.length ? { pages } : {}), frames };
+  const comments = readComments(o.comments, frames);
+  const doc: DesignDoc = { version: 1, ...(o.library === true ? { library: true } : {}), ...(modeNames.length > 1 ? { modes: modeNames } : {}), styles, ...(textStyles.length ? { textStyles } : {}), ...(pages.length ? { pages } : {}), frames, ...(comments.length ? { comments } : {}) };
   tidyPages(doc);
   return { doc };
 }
@@ -459,7 +468,8 @@ export function writeDesign(doc: DesignDoc): string {
     const out: Record<string, unknown> = { id: n.id, type: n.type, name: n.name, x: n.x, y: n.y, w: n.w, h: n.h };
     if (n.type === 'rect' || n.type === 'ellipse' || n.type === 'path' || n.fill !== 'transparent') out.fill = n.fill;
     if (n.type === 'image') out.src = n.src;
-    if (n.type === 'path') Object.assign(out, { points: n.points }, n.closed ? { closed: true } : {});
+    if (n.type === 'path') Object.assign(out, { points: n.points }, n.closed ? { closed: true } : {}, n.shape ? { shape: n.shape } : {});
+    if (n.corners) out.corners = n.corners;
     if (n.type === 'line') Object.assign(out, { stroke: n.stroke, strokeWidth: n.strokeWidth }, n.flip ? { flip: true } : {}, n.dash ? { dash: true } : {}, n.ends && n.ends !== 'none' ? { ends: n.ends } : {});
     if (n.type === 'instance') Object.assign(out, { of: n.of }, n.overrides && Object.keys(n.overrides).length ? { overrides: n.overrides } : {}, n.props && Object.keys(n.props).length ? { props: n.props } : {});
     if (n.bind && Object.keys(n.bind).length) out.bind = n.bind;
@@ -470,7 +480,7 @@ export function writeDesign(doc: DesignDoc): string {
     if (n.hidden) out.hidden = true;
     if (n.locked) out.locked = true;
     if (n.group) out.group = n.group;
-    if (n.link) Object.assign(out, { link: n.link }, n.transition ? { transition: n.transition } : {}, n.overlay ? { overlay: true } : {});
+    if (n.link) Object.assign(out, { link: n.link }, n.transition ? { transition: n.transition } : {}, n.overlay ? { overlay: true } : {}, n.trigger ? { trigger: n.trigger } : {});
     if (n.pin) out.pin = n.pin;
     if (n.stretch) out.stretch = n.stretch;
     if (n.absolute) out.absolute = true;
@@ -486,7 +496,7 @@ export function writeDesign(doc: DesignDoc): string {
     if (n.gradient) out.gradient = n.gradient;
     return out;
   };
-  const frames = doc.frames.map((f) => ({ id: f.id, ...(f.page ? { page: f.page } : {}), ...(f.mode ? { mode: f.mode } : {}), ...(f.screen ? { screen: f.screen } : {}), ...(f.grids?.length ? { grids: f.grids } : {}), ...(f.guides?.length ? { guides: f.guides } : {}), name: f.name, x: f.x, y: f.y, w: f.w, h: f.h, fill: f.fill, radius: f.radius, ...(f.strokeWidth > 0 && f.stroke !== 'transparent' ? { stroke: f.stroke, strokeWidth: f.strokeWidth } : {}), ...(f.component ? { component: true } : {}), ...(f.variant ? { variant: f.variant } : {}), ...(f.from ? { from: f.from } : {}), ...(f.groups?.length ? { groups: f.groups } : {}), ...(f.layout ? { layout: f.layout } : {}), ...(f.shadow ? { shadow: f.shadow } : {}), ...(f.shadows?.length ? { shadows: f.shadows } : {}), ...(f.gradient ? { gradient: f.gradient } : {}), children: f.children.map(node) }));
+  const frames = doc.frames.map((f) => ({ id: f.id, ...(f.page ? { page: f.page } : {}), ...(f.mode ? { mode: f.mode } : {}), ...(f.screen ? { screen: f.screen } : {}), ...(f.after ? { after: f.after } : {}), ...(f.grids?.length ? { grids: f.grids } : {}), ...(f.guides?.length ? { guides: f.guides } : {}), name: f.name, x: f.x, y: f.y, w: f.w, h: f.h, fill: f.fill, radius: f.radius, ...(f.strokeWidth > 0 && f.stroke !== 'transparent' ? { stroke: f.stroke, strokeWidth: f.strokeWidth } : {}), ...(f.component ? { component: true } : {}), ...(f.variant ? { variant: f.variant } : {}), ...(f.from ? { from: f.from } : {}), ...(f.groups?.length ? { groups: f.groups } : {}), ...(f.layout ? { layout: f.layout } : {}), ...(f.shadow ? { shadow: f.shadow } : {}), ...(f.shadows?.length ? { shadows: f.shadows } : {}), ...(f.gradient ? { gradient: f.gradient } : {}), children: f.children.map(node) }));
   // One layer per line: readable, and a change shows as the lines of the layers it touched.
   const lines = ['{', '  "version": 1,', ...(doc.library ? ['  "library": true,'] : []), ...(doc.modes && doc.modes.length > 1 ? [`  "modes": ${JSON.stringify(doc.modes)},`] : []), `  "styles": [${doc.styles.length ? `\n${doc.styles.map((s) => `    ${JSON.stringify(s)}`).join(',\n')}\n  ` : ''}],`, ...(doc.textStyles?.length ? [`  "textStyles": [\n${doc.textStyles.map((t) => `    ${JSON.stringify(t)}`).join(',\n')}\n  ],`] : []), ...(doc.pages?.length ? [`  "pages": ${JSON.stringify(doc.pages)},`] : []), '  "frames": ['];
   frames.forEach((f, i) => {
@@ -498,8 +508,22 @@ export function writeDesign(doc: DesignDoc): string {
       lines.push(`    ]}${i < frames.length - 1 ? ',' : ''}`);
     }
   });
-  lines.push('  ]', '}', '');
+  if (doc.comments?.length) lines.push('  ],', '  "comments": [', ...doc.comments.map((c, i) => `    ${JSON.stringify(c)}${i < doc.comments!.length - 1 ? ',' : ''}`), '  ]', '}', '');
+  else lines.push('  ]', '}', '');
   return lines.join('\n');
+}
+
+/** Comments read from a file: each needs words; one whose frame is gone stays, on the canvas where it was. */
+function readComments(v: unknown, frames: DesignFrame[]): DesignComment[] {
+  const ids = new Set(frames.map((f) => f.id));
+  const seen = new Set<string>();
+  return (Array.isArray(v) ? v : []).slice(0, 2000).map((c) => obj(c)).filter((c) => typeof c.text === 'string' && c.text.trim() !== '').map((c, i): DesignComment => {
+    let id = str(c.id, '', 40) || `c${i + 1}`;
+    while (seen.has(id)) id = `${id}-${i}`;
+    seen.add(id);
+    const frame = typeof c.frame === 'string' && ids.has(c.frame) ? c.frame : undefined;
+    return { id, ...(frame ? { frame } : {}), x: num(c.x, 0), y: num(c.y, 0), text: str(c.text, '', 4000), ...(c.by === 'mobius' ? { by: 'mobius' as const } : {}), ...(c.done === true ? { done: true } : {}), ...(typeof c.at === 'string' ? { at: c.at.slice(0, 40) } : {}) };
+  });
 }
 
 /** A colour as CSS: a style's colour, or the colour itself. */

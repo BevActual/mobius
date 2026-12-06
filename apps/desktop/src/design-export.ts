@@ -1,4 +1,6 @@
 import { linePieces, pieces, placeLines, type Piece } from './design-text';
+import { insetRadii } from './design-shapes';
+import type { Corners } from './design-shapes';
 import { isNotesFailure } from '@mobius/shared';
 import { shadowsOf, containBox, isMask, masksOf, inMode, componentOf, coverCrop, DEFAULT_FONT, fontStack, gradientLine, type Gradient, lineEnds, resolveColor, typeOf, withOverride, type DesignDoc, type DesignFrame, type DesignGroup, type DesignNode } from './design-format';
 import { boundsOf, outlined, placedSegs, segsD, shapeSegs, type BoolOp } from './design-path';
@@ -38,14 +40,14 @@ export function wrapText(text: string, width: number, measure: (s: string) => nu
   return out;
 }
 
-function shape(ctx: CanvasRenderingContext2D, n: { type?: DesignNode['type']; x: number; y: number; w: number; h: number; radius: number }, inset = 0) {
+function shape(ctx: CanvasRenderingContext2D, n: { type?: DesignNode['type']; x: number; y: number; w: number; h: number; radius: number; corners?: Corners }, inset = 0) {
   const x = n.x + inset, y = n.y + inset, w = Math.max(0, n.w - inset * 2), h = Math.max(0, n.h - inset * 2);
   ctx.beginPath();
   if (n.type === 'ellipse') ctx.ellipse(x + w / 2, y + h / 2, w / 2, h / 2, 0, 0, Math.PI * 2);
-  else ctx.roundRect(x, y, w, h, Math.max(0, Math.min(n.radius - inset, w / 2, h / 2)));
+  else ctx.roundRect(x, y, w, h, insetRadii(n, inset));
 }
 
-function border(ctx: CanvasRenderingContext2D, t: { type?: DesignNode['type']; x: number; y: number; w: number; h: number; radius: number; stroke: string; strokeWidth: number }, doc: DesignDoc) {
+function border(ctx: CanvasRenderingContext2D, t: { type?: DesignNode['type']; x: number; y: number; w: number; h: number; radius: number; corners?: Corners; stroke: string; strokeWidth: number }, doc: DesignDoc) {
   if (t.strokeWidth <= 0 || t.stroke === 'transparent') return;
   ctx.lineWidth = t.strokeWidth;
   ctx.strokeStyle = resolveColor(t.stroke, doc.styles);
@@ -129,7 +131,7 @@ function innerShadows(ctx: CanvasRenderingContext2D, n: DesignNode, doc: DesignD
     const hole = { ...n, x: n.x + sh.x, y: n.y + sh.y };
     const inset = sh.spread, x = hole.x + inset, y = hole.y + inset, w = Math.max(0, n.w - inset * 2), h = Math.max(0, n.h - inset * 2);
     if (n.type === 'ellipse') { ctx.moveTo(x + w, y + h / 2); ctx.ellipse(x + w / 2, y + h / 2, w / 2, h / 2, 0, 0, Math.PI * 2); }
-    else ctx.roundRect(x, y, w, h, Math.max(0, Math.min(n.radius - inset, w / 2, h / 2)));
+    else ctx.roundRect(x, y, w, h, insetRadii(n, inset));
     ctx.fill('evenodd');
     ctx.restore();
   }

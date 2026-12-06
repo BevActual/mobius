@@ -1,4 +1,5 @@
 import { shadowsOf, componentOf, fontStack, inMode, isMask, lineEnds, masksOf, typeOf, withOverride, type DesignDoc, type DesignFrame, type DesignGroup, type DesignNode, type Gradient } from './design-format';
+import { cornersCss } from './design-shapes';
 import { placedSegs, segsD, shapeSegs } from './design-path';
 import { pieces } from './design-text';
 
@@ -158,7 +159,7 @@ export function frameReact(source: DesignDoc, frame: DesignFrame, onStyle?: (id:
       }
       return `${pad}<div${label} style=${styleJsx(place)}>\n${frameBody(comp, depth + 1, (c) => withOverride(c, n), `${pad}  `)}\n${pad}</div>`;
     }
-    const shape: Style = { ...box(n, flow), ...fills(n), ...(n.type === 'ellipse' ? { borderRadius: '50%' } : n.radius ? { borderRadius: n.radius } : {}), ...border(n), ...effects(n), ...clip(f, n) };
+    const shape: Style = { ...box(n, flow), ...fills(n), ...(n.type === 'ellipse' ? { borderRadius: '50%' } : n.corners ? { borderRadius: cornersCss(n) } : n.radius ? { borderRadius: n.radius } : {}), ...border(n), ...effects(n), ...clip(f, n) };
     onStyle?.(n.id, shape);
     return `${pad}<div${label} style=${styleJsx(shape)} />`;
   };

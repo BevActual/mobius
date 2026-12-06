@@ -4,13 +4,14 @@
  * handles. Rectangles, ellipses and paths all become the same plain outline (move, line, curve, close), which SVG and
  * the canvas both draw, so a boolean group looks the same on the canvas and in an export.
  */
+import { cornerRadii } from './design-shapes';
 export type PathPoint = [number, number] | [number, number, number, number, number, number];
 export type BoolOp = 'union' | 'subtract' | 'intersect' | 'exclude';
 export const BOOL_OPS: readonly BoolOp[] = ['union', 'subtract', 'intersect', 'exclude'];
 export const BOOL_NAME: Record<BoolOp, string> = { union: 'Union', subtract: 'Subtract', intersect: 'Intersect', exclude: 'Exclude' };
 
 export interface Seg { c: 'M' | 'L' | 'C' | 'Z'; p: number[] }
-interface Outlined { type: string; x: number; y: number; w: number; h: number; radius: number; rotate?: number; points?: PathPoint[]; closed?: boolean }
+interface Outlined { type: string; x: number; y: number; w: number; h: number; radius: number; corners?: [number, number, number, number]; rotate?: number; points?: PathPoint[]; closed?: boolean }
 
 /** How far a cubic's handles sit to draw a quarter circle. */
 const K = 0.5523;
@@ -46,6 +47,15 @@ export function shapeSegs(n: Outlined): Seg[] {
       { c: 'C', p: [0, ry - ky, rx - kx, 0, rx, 0] },
       { c: 'C', p: [rx + kx, 0, w, ry - ky, w, ry] },
       { c: 'Z', p: [] },
+    ];
+  }
+  if (n.corners) {
+    const [a, b, c, d] = cornerRadii(n);
+    return [
+      { c: 'M', p: [a, 0] }, { c: 'L', p: [w - b, 0] }, { c: 'C', p: [w - b + b * K, 0, w, b - b * K, w, b] },
+      { c: 'L', p: [w, h - c] }, { c: 'C', p: [w, h - c + c * K, w - c + c * K, h, w - c, h] },
+      { c: 'L', p: [d, h] }, { c: 'C', p: [d - d * K, h, 0, h - d + d * K, 0, h - d] },
+      { c: 'L', p: [0, a] }, { c: 'C', p: [0, a - a * K, a - a * K, 0, a, 0] }, { c: 'Z', p: [] },
     ];
   }
   const r = Math.max(0, Math.min(n.radius, w / 2, h / 2)), k = r * K;
