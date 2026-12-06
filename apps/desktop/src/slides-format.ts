@@ -24,15 +24,55 @@
  * rect, ellipse or line (a line runs from its box's top left to bottom right; `flip` runs it bottom left to top right).
  * `text` is a box's words (shapes may hold words too), `size` their size in em of the slide's body text (1 when
  * left out), `fill` a shape's colour (`#rrggbb`), `color` the words' colour.
+ *
+ * A chart is a box too: `{"kind":"chart",...,"chart":{"type":"column","labels":["Q1","Q2"],"series":[{"name":"Sales",
+ * "values":[12,18]}]}}`, its type column, line or pie (a pie draws the first series only).
  */
 export type SlideStyle = 'light' | 'dark' | 'warm' | 'accent';
 export const SLIDE_STYLES: SlideStyle[] = ['light', 'dark', 'warm', 'accent'];
 export type Transition = 'dissolve' | 'none' | 'push' | 'move-in';
 export const TRANSITIONS: Transition[] = ['none', 'dissolve', 'push', 'move-in'];
-export type BoxKind = 'text' | 'rect' | 'ellipse' | 'line';
-export const BOX_KINDS: BoxKind[] = ['text', 'rect', 'ellipse', 'line'];
+export type BoxKind = 'text' | 'rect' | 'ellipse' | 'line' | 'chart';
+export const BOX_KINDS: BoxKind[] = ['text', 'rect', 'ellipse', 'line', 'chart'];
+export type ChartType = 'column' | 'line' | 'pie';
+export const CHART_TYPES: ChartType[] = ['column', 'line', 'pie'];
+/** A chart's numbers: one label per value, and one or more named series. */
+export interface ChartData { type: ChartType; labels: string[]; series: { name: string; values: (number | null)[] }[] }
+const MAX_LABELS = 60, MAX_SERIES = 8;
+/** A chart's numbers from its JSON, made safe: at most 60 labels and 8 series, values numbers or gaps. */
+export function readChart(raw: unknown): ChartData | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Record<string, unknown>;
+  const type = (CHART_TYPES as unknown[]).includes(r.type) ? r.type as ChartType : 'column';
+  const labels = Array.isArray(r.labels) ? r.labels.slice(0, MAX_LABELS).map((l) => String(l ?? '').slice(0, 80)) : [];
+  const series = (Array.isArray(r.series) ? r.series : []).slice(0, MAX_SERIES).flatMap((x) => {
+    if (!x || typeof x !== 'object') return [];
+    const o = x as Record<string, unknown>;
+    const values = (Array.isArray(o.values) ? o.values : []).slice(0, labels.length).map((v) => (typeof v === 'number' && Number.isFinite(v) ? v : null));
+    while (values.length < labels.length) values.push(null);
+    return [{ name: String(o.name ?? '').slice(0, 80), values }];
+  });
+  return labels.length > 0 && series.length > 0 ? { type, labels, series } : null;
+}
+/** A chart's numbers as a table to edit: a header row of series names, then a label and its values a row, tab-separated. */
+export function chartTable(chart: ChartData): string {
+  return [['', ...chart.series.map((s) => s.name)], ...chart.labels.map((l, i) => [l, ...chart.series.map((s) => (s.values[i] === null || s.values[i] === undefined ? '' : String(s.values[i])))])].map((row) => row.join('\t')).join('\n');
+}
+/** A table typed or pasted (from Sheets, or comma-separated) as a chart's numbers; null when it holds no numbers. */
+export function tableChart(text: string, type: ChartType): ChartData | null {
+  const rows = text.replace(/\r\n?/g, '\n').split('\n').map((l) => l.trimEnd()).filter((l) => l.trim() !== '');
+  if (rows.length < 2) return null;
+  const sep = rows[0]!.includes('\t') ? '\t' : ',';
+  const cells = rows.map((l) => l.split(sep).map((c) => c.trim()));
+  const names = cells[0]!.slice(1);
+  const width = Math.max(...cells.map((r) => r.length)) - 1;
+  if (width < 1) return null;
+  const num = (c: string | undefined) => { const n = Number((c ?? '').replace(/[,\s$€£%]/g, '')); return c && c.trim() !== '' && Number.isFinite(n) ? n : null; };
+  const body = cells.slice(1);
+  return readChart({ type, labels: body.map((r) => r[0] ?? ''), series: Array.from({ length: width }, (_, j) => ({ name: names[j] || `Series ${j + 1}`, values: body.map((r) => num(r[j + 1])) })) });
+}
 /** A free box over the slide's layout: where it is (percent of the slide), what kind, and its words and colours. */
-export interface Box { kind: BoxKind; x: number; y: number; w: number; h: number; text?: string; size?: number; fill?: string; color?: string; flip?: boolean }
+export interface Box { kind: BoxKind; x: number; y: number; w: number; h: number; text?: string; size?: number; fill?: string; color?: string; flip?: boolean; chart?: ChartData }
 export interface Slide { style: SlideStyle; kicker: string; title: string; bullets: string[]; text: string; notes: string; picture: string; skip: boolean; transition: Transition; boxes: Box[] }
 
 export const blankSlide = (): Slide => ({ style: 'light', kicker: '', title: '', bullets: [], text: '', notes: '', picture: '', skip: false, transition: 'dissolve', boxes: [] });
@@ -52,6 +92,7 @@ export function readBox(json: string): Box | null {
   if (typeof r.fill === 'string' && COLOUR.test(r.fill)) box.fill = r.fill.toLowerCase();
   if (typeof r.color === 'string' && COLOUR.test(r.color)) box.color = r.color.toLowerCase();
   if (r.flip === true && box.kind === 'line') box.flip = true;
+  if (box.kind === 'chart') { const chart = readChart(r.chart); if (!chart) return null; box.chart = chart; delete box.fill; }
   return box;
 }
 /** A box as its comment line; `-->` never appears inside, so the comment can't end early. */

@@ -1,16 +1,17 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent as ReactDragEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { Fragment, createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent as ReactDragEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
 import { KEPT_EVENT, keepTurn, keptTurns, turnId } from './ReviewStrip';
 import { readBefore } from './readBefore';
 import { NotesSidebar, newItemIn, type SidebarWords } from './NotesSidebar';
 import { EmptyState } from './EmptyState';
-import { SLIDE_STYLES, TRANSITIONS, blankSlide, type Box, type BoxKind, type Transition, changedSlides, parseDeck, writeDeck, type Slide, type SlideStyle } from './slides-format';
+import { CHART_TYPES, SLIDE_STYLES, TRANSITIONS, blankSlide, chartTable, tableChart, type Box, type BoxKind, type ChartData, type ChartType, type Transition, changedSlides, parseDeck, writeDeck, type Slide, type SlideStyle } from './slides-format';
 import { LAYOUTS, clock, layoutOf, playOrder, dropIndex, jumpTarget, moveSlide, movedTo, talkMinutes, takeWantedSlide, onSlideWanted, type Layout } from './slides-view';
 import type { NotesState } from './useNotes';
 import { ReviewActions, WhyThis } from './ReviewBar';
 import { onCommand } from './commands';
-import { Menu, PanelLayout, PanelTab, ToolbarControls, ToolbarItem, useContextualTab, useToolbarTabs, type MenuEntry, type PanelSpec } from './ui';
+import { Button, Dialog, Menu, PanelLayout, PanelTab, ToolbarControls, ToolbarItem, useContextualTab, useToolbarTabs, type MenuEntry, type PanelSpec } from './ui';
+import { CHART_ORDER, chartTicks } from './ui/Chart';
 import './slides.css';
 
 export const SLIDES_WORDS: SidebarWords = { app: 'Slides', group: 'folder', groups: 'Folders', item: 'deck', items: 'decks', about: 'Decks are kept as Markdown files in your workspace, a slide between each line of ---, so other apps and the agent can open them too.', defaultGroup: 'Presentations' };
@@ -112,7 +113,8 @@ function SlideFace({ slide, children, boxes }: { slide: Slide; children?: ReactN
   );
 }
 
-const BOX_NAMES: Record<BoxKind, string> = { text: 'Text box', rect: 'Rectangle', ellipse: 'Ellipse', line: 'Line' };
+const BOX_NAMES: Record<BoxKind, string> = { text: 'Text box', rect: 'Rectangle', ellipse: 'Ellipse', line: 'Line', chart: 'Chart' };
+const CHART_NAMES: Record<ChartType, string> = { column: 'Column', line: 'Line', pie: 'Pie' };
 /** Where a box sits on the slide, and its words' size and colour. A line is drawn turned, from one corner to the other. */
 function boxStyle(box: Box): CSSProperties {
   const at: CSSProperties = { left: `${box.x}%`, top: `${box.y}%`, width: `${box.w}%`, height: `${box.h}%`, fontSize: `${1.5 * (box.size ?? 1)}em`, ...(box.color ? { color: box.color } : {}) };
@@ -124,7 +126,7 @@ function boxStyle(box: Box): CSSProperties {
   return { ...at, ...(box.fill && box.kind !== 'text' ? { background: box.fill } : {}) };
 }
 function BoxFace({ box }: { box: Box }) {
-  return <div className="slide-box" data-kind={box.kind} style={boxStyle(box)}>{box.kind !== 'line' && box.text && <span className="slide-box-text">{box.text}</span>}</div>;
+  return <div className="slide-box" data-kind={box.kind} style={boxStyle(box)}>{boxInside(box)}</div>;
 }
 
 type BoxDrag = { i: number; mode: 'move' | 'size'; from: { x: number; y: number }; start: Box; rect: DOMRect; now: Box };
@@ -165,7 +167,7 @@ function EditBoxes({ boxes, picked, onPick, editing, onEdit, commit }: { boxes: 
     const nudge: Record<string, [number, number]> = { ArrowLeft: [-by, 0], ArrowRight: [by, 0], ArrowUp: [0, -by], ArrowDown: [0, by] };
     if (e.key in nudge) { e.preventDefault(); const [dx, dy] = nudge[e.key]!; const b = boxes[i]!; put(i, { ...b, x: b.x + dx, y: b.y + dy }, `nudge:${i}`); return; }
     if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); onPick(null); commit(boxes.filter((_, j) => j !== i)); return; }
-    if (e.key === 'Enter' && boxes[i]!.kind !== 'line') { e.preventDefault(); onEdit(i); return; }
+    if (e.key === 'Enter' && boxes[i]!.kind !== 'line' && boxes[i]!.kind !== 'chart') { e.preventDefault(); onEdit(i); return; }
     if (e.key === 'Escape') { e.preventDefault(); onPick(null); (e.currentTarget as HTMLElement).blur(); }
   };
   return (
@@ -177,12 +179,12 @@ function EditBoxes({ boxes, picked, onPick, editing, onEdit, commit }: { boxes: 
           <div key={i} className="slide-box" data-kind={b.kind} style={boxStyle(b)} role="button" tabIndex={0} aria-label={`${BOX_NAMES[b.kind]}${words}`} aria-pressed={picked === i}
             data-picked={picked === i || undefined} data-moving={drag?.i === i || undefined}
             onPointerDown={down(i, 'move')} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onKeyDown={key(i)}
-            onDoubleClick={() => { if (b.kind !== 'line') onEdit(i); }}>
+            onDoubleClick={() => { if (b.kind !== 'line' && b.kind !== 'chart') onEdit(i); }}>
             {editing === i ? (
               <textarea className="slide-box-text" aria-label={`${BOX_NAMES[b.kind]} words`} autoFocus value={b.text ?? ''} maxLength={2000}
                 onChange={(e) => { const text = e.target.value; const { text: _, ...rest } = b; put(i, text ? { ...rest, text } : rest, `text:${i}`); }}
                 onBlur={() => onEdit(null)} />
-            ) : b.kind !== 'line' && b.text ? <span className="slide-box-text">{b.text}</span> : null}
+            ) : boxInside(b)}
             {picked === i && editing !== i && <span className="slide-box-handle" aria-hidden="true" onPointerDown={down(i, 'size')} onPointerMove={move} onPointerUp={up} onPointerCancel={up} />}
           </div>
         );
@@ -190,7 +192,86 @@ function EditBoxes({ boxes, picked, onPick, editing, onEdit, commit }: { boxes: 
     </div>
   );
 }
+/** What a box holds: its words, or its chart. */
+function boxInside(box: Box): ReactNode {
+  if (box.kind === 'chart') return box.chart ? <SlideChart chart={box.chart} w={box.w * 16} h={box.h * 9} /> : null;
+  return box.kind !== 'line' && box.text ? <span className="slide-box-text">{box.text}</span> : null;
+}
+
+/**
+ * A chart on a slide, drawn in the slide's own units (a 1600 × 900 slide), so it scales with the slide in the
+ * navigator, the editor and Play. Its words take the slide's colour; its marks the chart colours, in Sheets' order.
+ */
+function SlideChart({ chart, w, h }: { chart: ChartData; w: number; h: number }) {
+  const colour = (i: number) => `var(--chart-${CHART_ORDER[i % CHART_ORDER.length]})`;
+  const text = 22;
+  const legend = chart.type === 'pie' || chart.series.length > 1;
+  const W = Math.max(40, w), H = Math.max(40, h);
+  const label = `${CHART_NAMES[chart.type]} chart of ${chart.series.map((s) => s.name).join(', ')}`;
+  const legendRow = legend && (
+    <g className="slide-chart-legend">
+      {(chart.type === 'pie' ? chart.labels : chart.series.map((s) => s.name)).map((name, i, all) => {
+        const x = (W / all.length) * i + 8;
+        return <g key={i}><rect x={x} y={H - text - 4} width={text * 0.7} height={text * 0.7} rx={3} fill={colour(i)} /><text x={x + text} y={H - 8} fontSize={text}>{name}</text></g>;
+      })}
+    </g>
+  );
+  if (chart.type === 'pie') {
+    const values = chart.series[0]!.values.map((v) => Math.max(0, v ?? 0));
+    const total = values.reduce((a, b) => a + b, 0) || 1;
+    const r = Math.max(4, Math.min(W, H - text * 2) / 2 - 6), cx = W / 2, cy = (H - text * 2) / 2 + 2;
+    let a0 = -Math.PI / 2;
+    return (
+      <svg className="slide-chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={label}>
+        {values.map((v, i) => {
+          const a1 = a0 + (v / total) * Math.PI * 2;
+          const d = v >= total ? `M ${cx} ${cy - r} A ${r} ${r} 0 1 1 ${cx - 0.01} ${cy - r} Z` : `M ${cx} ${cy} L ${cx + r * Math.cos(a0)} ${cy + r * Math.sin(a0)} A ${r} ${r} 0 ${a1 - a0 > Math.PI ? 1 : 0} 1 ${cx + r * Math.cos(a1)} ${cy + r * Math.sin(a1)} Z`;
+          a0 = a1;
+          return v > 0 ? <path key={i} d={d} fill={colour(i)} /> : null;
+        })}
+        {legendRow}
+      </svg>
+    );
+  }
+  const all = chart.series.flatMap((s) => s.values.filter((v): v is number => v !== null));
+  const ticks = chartTicks(all.length ? Math.min(...all) : 0, all.length ? Math.max(...all) : 1);
+  const lo = ticks[0]!, hi = ticks[ticks.length - 1]!;
+  const left = text * 3, top = 10, bottom = text * 1.6 + (legend ? text * 1.6 : 0);
+  const plotW = Math.max(1, W - left - 8), plotH = Math.max(1, H - top - bottom);
+  const y = (v: number) => top + plotH - ((v - lo) / (hi - lo || 1)) * plotH;
+  const n = chart.labels.length, band = plotW / Math.max(1, n);
+  const figure = (v: number) => (Math.abs(v) >= 1000 ? `${Math.round(v / 100) / 10}k` : String(Math.round(v * 100) / 100));
+  const barW = Math.max(2, (band * 0.7) / chart.series.length);
+  return (
+    <svg className="slide-chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={label}>
+      {ticks.map((t) => <g key={t}><line className="slide-chart-grid" x1={left} x2={W - 8} y1={y(t)} y2={y(t)} /><text x={left - 6} y={y(t) + text * 0.35} fontSize={text * 0.85} textAnchor="end">{figure(t)}</text></g>)}
+      {chart.labels.map((l, i) => <text key={i} x={left + band * (i + 0.5)} y={top + plotH + text * 1.2} fontSize={text * 0.85} textAnchor="middle">{l}</text>)}
+      {chart.type === 'column'
+        ? chart.series.map((s, j) => s.values.map((v, i) => (v === null ? null : <rect key={`${j}:${i}`} x={left + band * i + band * 0.15 + barW * j} width={barW - 2} y={Math.min(y(v), y(0))} height={Math.abs(y(0) - y(v))} rx={3} fill={colour(j)} />)))
+        : chart.series.map((s, j) => {
+          const pts = s.values.map((v, i) => (v === null ? null : `${left + band * (i + 0.5)},${y(v)}`)).filter(Boolean).join(' ');
+          return <g key={j}><polyline points={pts} fill="none" stroke={colour(j)} strokeWidth={4} strokeLinejoin="round" strokeLinecap="round" />{s.values.map((v, i) => (v === null ? null : <circle key={i} cx={left + band * (i + 0.5)} cy={y(v)} r={5} fill={colour(j)} />))}</g>;
+        })}
+      {legendRow}
+    </svg>
+  );
+}
+
+/** A chart's numbers, typed or pasted as a table (from Sheets, or comma-separated). */
+function ChartDataDialog({ chart, onDone, onClose }: { chart: ChartData; onDone: (chart: ChartData) => void; onClose: () => void }) {
+  const [text, setText] = useState(() => chartTable(chart));
+  const made = tableChart(text, chart.type);
+  return (
+    <Dialog open onOpenChange={(o) => { if (!o) onClose(); }} title="Chart data" description="A label and its values a row; the first row names the series. Paste cells from Sheets, or type with commas." wide
+      actions={<><Button onClick={onClose}>Cancel</Button><Button kind="primary" disabled={!made} onClick={() => { if (made) onDone(made); }}>Done</Button></>}>
+      <textarea className="slides-chart-table" aria-label="Chart data table" value={text} spellCheck={false} rows={10} onChange={(e) => setText(e.target.value.slice(0, 20_000))} />
+      {!made && <p className="field-error" role="alert">There are no numbers to chart yet.</p>}
+    </Dialog>
+  );
+}
+
 const NEW_BOX: Record<BoxKind, Box> = {
+  chart: { kind: 'chart', x: 20, y: 22, w: 60, h: 64, chart: { type: 'column', labels: ['Q1', 'Q2', 'Q3', 'Q4'], series: [{ name: 'Sales', values: [12, 18, 15, 22] }] } },
   text: { kind: 'text', x: 30, y: 42, w: 40, h: 14 },
   rect: { kind: 'rect', x: 38, y: 30, w: 24, h: 40 },
   ellipse: { kind: 'ellipse', x: 38, y: 30, w: 24, h: 40 },
@@ -203,10 +284,12 @@ const BOX_COLOURS: { name: string; value: string }[] = [
 ];
 const boxIcon = <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 4h12v12H4z" /></svg>;
 /** The picked box's tab: Text box for a text box, Shape for the others (each its own tab, so it comes forward on a change). */
-const boxTab = (kind: BoxKind) => (kind === 'text' ? 'textbox' : 'shape');
+const boxTab = (kind: BoxKind) => (kind === 'text' ? 'textbox' : kind === 'chart' ? 'chart' : 'shape');
+const chartIcon = <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 16V9M8 16V5M12 16v-6M16 16V7" /></svg>;
 function BoxTab({ kind }: { kind: BoxKind | null }) {
   useContextualTab({ id: 'textbox', label: 'Text box', icon: boxIcon, key: 'J', when: kind === 'text' });
-  useContextualTab({ id: 'shape', label: 'Shape', icon: boxIcon, key: 'J', when: kind !== null && kind !== 'text' });
+  useContextualTab({ id: 'shape', label: 'Shape', icon: boxIcon, key: 'J', when: kind !== null && kind !== 'text' && kind !== 'chart' });
+  useContextualTab({ id: 'chart', label: 'Chart', icon: chartIcon, key: 'J', when: kind === 'chart' });
   return null;
 }
 
@@ -469,6 +552,7 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
     setBoxes(next);
     setBoxAt({ slide: at, i: next.length - 1, editing: kind === 'text' ? next.length - 1 : null });
   };
+  const [chartEditing, setChartEditing] = useState<number | null>(null);
   const changeBox = (patch: Partial<Box>) => { if (pickedBox === null) return; setBoxes(current.boxes.map((b, j) => (j === pickedBox ? { ...b, ...patch } : b))); };
   const orderBox = (by: 1 | -1) => {
     if (pickedBox === null) return;
@@ -671,7 +755,7 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
         </ToolbarControls>
       )}
       <ToolbarControls label="Boxes" tab="insert">
-        {(['text', 'rect', 'ellipse', 'line'] as const).map((k) => <ToolbarItem key={k}>{barText(BOX_NAMES[k], `Put a ${BOX_NAMES[k].toLowerCase()} on this slide`, () => addBox(k))}</ToolbarItem>)}
+        {(['text', 'rect', 'ellipse', 'line', 'chart'] as const).map((k) => <ToolbarItem key={k}>{barText(BOX_NAMES[k], `Put a ${BOX_NAMES[k].toLowerCase()} on this slide`, () => addBox(k))}</ToolbarItem>)}
       </ToolbarControls>
       <ToolbarControls label="Layouts" tab="insert">
         {LAYOUTS.map((l) => <ToolbarItem key={l.id}>{barText(l.name, `Add a ${l.name} slide after this one`, () => pickLayout(l))}</ToolbarItem>)}
@@ -701,14 +785,20 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
         const colourOf = b.kind === 'text' ? b.color : b.fill;
         return (
           <>
-            <ToolbarControls label={b.kind === 'text' ? 'Text colour' : b.kind === 'line' ? 'Line colour' : 'Fill'} tab={boxTab(b.kind)}>
+            {b.kind === 'chart' && b.chart && (
+              <ToolbarControls label="Chart type" tab="chart">
+                {CHART_TYPES.map((t) => <Fragment key={t}>{barText(CHART_NAMES[t], `Show it as a ${CHART_NAMES[t].toLowerCase()} chart`, () => changeBox({ chart: { ...b.chart!, type: t } }), { pressed: b.chart!.type === t })}</Fragment>)}
+                {barText('Edit data…', 'Type or paste the numbers', () => setChartEditing(pickedBox))}
+              </ToolbarControls>
+            )}
+            {b.kind !== 'chart' && <ToolbarControls label={b.kind === 'text' ? 'Text colour' : b.kind === 'line' ? 'Line colour' : 'Fill'} tab={boxTab(b.kind)}>
               {BOX_COLOURS.map((c) => (
                 <button key={c.value} type="button" className="strip-btn slides-swatch" aria-label={c.name} title={c.name} aria-pressed={colourOf === c.value} style={{ '--swatch': c.value } as CSSProperties}
                   onMouseDown={(e) => e.preventDefault()} onClick={() => changeBox(b.kind === 'text' ? { color: c.value } : { fill: c.value })} />
               ))}
               {barText('Automatic', 'The colour the slide\'s style gives it', () => { const { fill: _f, color: _c, ...rest } = b; setBoxes(current.boxes.map((x, j) => (j === pickedBox ? rest : x))); }, { pressed: colourOf === undefined })}
-            </ToolbarControls>
-            {b.kind !== 'line' && (
+            </ToolbarControls>}
+            {b.kind !== 'line' && b.kind !== 'chart' && (
               <ToolbarControls label="Words" tab={boxTab(b.kind)}>
                 {barText('Smaller', 'Make the words smaller', () => changeBox({ size: Math.max(0.3, Math.round(((b.size ?? 1) / 1.25) * 100) / 100) }), { disabled: (b.size ?? 1) <= 0.3 })}
                 {barText('Bigger', 'Make the words bigger', () => changeBox({ size: Math.min(12, Math.round((b.size ?? 1) * 1.25 * 100) / 100) }), { disabled: (b.size ?? 1) >= 12 })}
@@ -797,6 +887,10 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
         <PanelTab id="format" name="Format"><SlidesFormat slides={slides} at={at} current={current} change={change} toggleSkip={toggleSkip} adding={adding} onReplace={() => picker.current?.click()} onPlay={setPlaying} onTool={onTool} busy={busy} /></PanelTab>
       </div>
       {menu && createPortal(<ContextMenu x={menu.x} y={menu.y} label={`Slide ${menu.i + 1}`} items={menuFor(menu.i)} onClose={() => setMenu(null)} />, document.body)}
+      {chartEditing !== null && current.boxes[chartEditing]?.chart && (
+        <ChartDataDialog chart={current.boxes[chartEditing]!.chart!} onClose={() => setChartEditing(null)}
+          onDone={(chart) => { const i = chartEditing; setChartEditing(null); setBoxes(current.boxes.map((x, j) => (j === i ? { ...x, chart } : x))); }} />
+      )}
       {playing !== null && <Play slides={slides} start={Math.min(playing, slides.length - 1)} onClose={() => setPlaying(null)} />}
     </section>
     </DeckPath.Provider>
