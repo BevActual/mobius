@@ -264,7 +264,7 @@ impl Accounts {
         }
         self.with(id, |slack, tokens| {
             let people = self.people(id, slack, tokens)?;
-            slack.send(&tokens.access, channel, text, thread, &tokens.user, &people)
+            slack.send(&tokens.access, channel, &crate::slack::with_mentions(text, &people), thread, &tokens.user, &people)
         })
     }
 
@@ -300,6 +300,38 @@ impl Accounts {
         self.with(id, |slack, tokens| slack.react(&tokens.access, channel, message, emoji, on)).map_err(|e| {
             if e.contains("didn't give Mobius that permission") { "Reacting needs a Slack permission Mobius doesn't ask for yet.".to_owned() } else { e }
         })
+    }
+
+    /// Changes the words of one of the person's own messages. Slack and Matrix; only from the person's own Save.
+    pub fn edit(&self, id: &str, channel: &str, message: &str, text: &str) -> Res<()> {
+        let text = text.trim();
+        if text.is_empty() {
+            return Err("A message can't be changed to nothing. Delete it instead.".into());
+        }
+        if text.chars().count() > 40_000 {
+            return Err("That message is too long.".into());
+        }
+        if self.is_matrix(id) {
+            return self.with_matrix(id, |m, s| m.edit(id, s, channel, message, text, self.crypto_for(id, s).as_deref()));
+        }
+        if !self.is_service(id, "slack") {
+            return Err(format!("Changing a message isn't available for {} yet.", self.service_name(id)));
+        }
+        self.with(id, |slack, tokens| {
+            let people = self.people(id, slack, tokens)?;
+            slack.edit(&tokens.access, channel, message, &crate::slack::with_mentions(text, &people))
+        })
+    }
+
+    /// Deletes one of the person's own messages for everyone. Slack and Matrix; only from the person's own Delete.
+    pub fn delete(&self, id: &str, channel: &str, message: &str) -> Res<()> {
+        if self.is_matrix(id) {
+            return self.with_matrix(id, |m, s| m.redact(s, channel, message));
+        }
+        if !self.is_service(id, "slack") {
+            return Err(format!("Deleting a message isn't available for {} yet.", self.service_name(id)));
+        }
+        self.with(id, |slack, tokens| slack.delete(&tokens.access, channel, message))
     }
 
     /// A link to the message on its service, to copy or open.

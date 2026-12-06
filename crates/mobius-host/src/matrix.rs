@@ -735,16 +735,23 @@ impl Matrix {
     /// In an encrypted room it is encrypted for every device of everyone in the room, which needs this device
     /// verified (`crypto`).
     pub fn send(&self, account: &str, s: &Session, room: &str, text: &str, thread: Option<&str>, crypto: Option<&Crypto>) -> Res<Value> {
-        let encrypted = lock(&self.synced).get(account).and_then(|x| x.rooms.get(room)).is_some_and(|r| r.encrypted);
-        let crypto = match crypto {
-            Some(c) if encrypted && c.verified() => Some(c),
-            _ if encrypted => return Err("This room is encrypted. Verify this computer in Settings, Messages to write in it.".into()),
-            _ => None,
-        };
+        let crypto = self.writing_crypto(account, room, crypto)?;
         let mut content = json!({ "msgtype": "m.text", "body": text });
         if let Some(root) = thread {
             content["m.relates_to"] = json!({ "rel_type": "m.thread", "event_id": root, "is_falling_back": true, "m.in_reply_to": { "event_id": root } });
         }
+        let answer = self.send_content(s, room, content, crypto)?;
+        let id = str_at(&answer, "/event_id").ok_or("The Matrix server did not say it was sent.")?;
+        let names = self.known_names(account, room);
+        let mut sent = json!({ "id": id, "channel": room, "author": { "id": s.user, "name": person(&s.user, &names), "me": true }, "text": text, "at": now() * 1000 });
+        if let Some(root) = thread {
+            sent["thread"] = json!(root);
+        }
+        Ok(sent)
+    }
+
+    /// Sends one room message's content, encrypted when `crypto` is given, and answers the server's reply.
+    fn send_content(&self, s: &Session, room: &str, content: Value, crypto: Option<&Crypto>) -> Res<Value> {
         let txn = random_text(12)?;
         let (kind, content) = match crypto {
             Some(c) => ("m.room.encrypted", self.encrypt_for_room(s, c, room, &content)?),
@@ -756,13 +763,37 @@ impl Matrix {
             // leaves it for the next message; what was written is already sent.
             let _ = self.back_up(s, c);
         }
-        let id = str_at(&answer, "/event_id").ok_or("The Matrix server did not say it was sent.")?;
-        let names = self.known_names(account, room);
-        let mut sent = json!({ "id": id, "channel": room, "author": { "id": s.user, "name": person(&s.user, &names), "me": true }, "text": text, "at": now() * 1000 });
-        if let Some(root) = thread {
-            sent["thread"] = json!(root);
+        Ok(answer)
+    }
+
+    /// The crypto to write with in a room: the machine when the room is encrypted and this device verified.
+    fn writing_crypto<'c>(&self, account: &str, room: &str, crypto: Option<&'c Crypto>) -> Res<Option<&'c Crypto>> {
+        let encrypted = lock(&self.synced).get(account).and_then(|x| x.rooms.get(room)).is_some_and(|r| r.encrypted);
+        match crypto {
+            Some(c) if encrypted && c.verified() => Ok(Some(c)),
+            _ if encrypted => Err("This room is encrypted. Verify this computer in Settings, Messages to write in it.".into()),
+            _ => Ok(None),
         }
-        Ok(sent)
+    }
+
+    /// Changes the words of one of the person's own messages: a replacement (`m.replace`) other apps show in its
+    /// place, marked edited. Only ever called from the person's own Save.
+    pub fn edit(&self, account: &str, s: &Session, room: &str, message: &str, text: &str, crypto: Option<&Crypto>) -> Res<()> {
+        let crypto = self.writing_crypto(account, room, crypto)?;
+        let content = json!({
+            "msgtype": "m.text",
+            "body": format!("* {text}"),
+            "m.new_content": { "msgtype": "m.text", "body": text },
+            "m.relates_to": { "rel_type": "m.replace", "event_id": message },
+        });
+        self.send_content(s, room, content, crypto).map(|_| ())
+    }
+
+    /// Deletes (redacts) one of the person's own messages for everyone in the room.
+    pub fn redact(&self, s: &Session, room: &str, message: &str) -> Res<()> {
+        let txn = random_text(12)?;
+        self.call("PUT", &self.api(s, &["v3", "rooms", room, "redact", message, &txn], &[])?, Some(&s.access), Some(&json!({})))?;
+        Ok(())
     }
 
     /// Marks the room read up to a message, on every device the person uses.
@@ -1132,6 +1163,7 @@ pub(crate) mod tests {
                     ("GET", "/_matrix/client/v1/rooms/!ops:x/relations/$a/m.thread") => (200, json!({ "chunk": [{ "type": "m.room.message", "event_id": "$r", "sender": "@ana:x", "origin_server_ts": 1500, "content": { "body": "Looking", "m.relates_to": { "rel_type": "m.thread", "event_id": "$a" } } }] })),
                     ("GET", "/_matrix/client/v3/rooms/!ops:x/event/$a") => (200, json!({ "type": "m.room.message", "event_id": "$a", "sender": "@sam:x", "origin_server_ts": 1000, "content": { "body": "The build is red" } })),
                     ("PUT", p) if p.starts_with("/_matrix/client/v3/rooms/!ops:x/send/m.room.message/") => (200, json!({ "event_id": "$sent" })),
+                    ("PUT", p) if p.starts_with("/_matrix/client/v3/rooms/!ops:x/redact/$sent/") => (200, json!({ "event_id": "$gone" })),
                     ("POST", "/_matrix/client/v3/rooms/!ops:x/read_markers") => (200, json!({})),
                     ("POST", "/_matrix/client/v3/logout") => (200, json!({})),
                     // The local space's members: an agent's direct room with the person, named, joined and listed.
@@ -1195,7 +1227,12 @@ pub(crate) mod tests {
         let sent = matrix.send("acc", &s, "!ops:x", "Fixed & green", Some("$a"), None).unwrap();
         assert_eq!((sent["id"].as_str(), sent["thread"].as_str(), sent["author"]["me"].as_bool()), (Some("$sent"), Some("$a"), Some(true)));
         matrix.mark_read("acc", &s, "!ops:x", "$b").unwrap();
+        // The person's own message changed (a replacement) and deleted (redacted).
+        matrix.edit("acc", &s, "!ops:x", "$sent", "Fixed, all green", None).unwrap();
+        matrix.redact(&s, "!ops:x", "$sent").unwrap();
         let log = log.lock().unwrap();
+        assert!(log.iter().any(|l| l.starts_with("PUT /_matrix/client/v3/rooms/!ops:x/send/m.room.message/") && l.contains("\"rel_type\":\"m.replace\"") && l.contains("\"event_id\":\"$sent\"") && l.contains("* Fixed, all green")));
+        assert!(log.iter().any(|l| l.starts_with("PUT /_matrix/client/v3/rooms/!ops:x/redact/$sent/")));
         assert!(log.iter().any(|l| l.starts_with("PUT /_matrix/client/v3/rooms/!ops:x/send/m.room.message/") && l.contains("\"rel_type\":\"m.thread\"") && l.contains("Fixed & green")));
         assert!(log.iter().any(|l| l.starts_with("POST /_matrix/client/v3/rooms/!ops:x/read_markers") && l.contains("\"m.fully_read\":\"$b\"")));
         assert!(log.iter().any(|l| l.starts_with("GET /_matrix/client/v3/rooms/!ops:x/context/$b")));
@@ -1208,6 +1245,7 @@ pub(crate) mod tests {
         let s = matrix.password_sign_in(&url, "ana", "pw").unwrap();
         matrix.channels("acc", &s, None).unwrap();
         assert!(matrix.send("acc", &s, "!dm:x", "hi", None, None).unwrap_err().starts_with("This room is encrypted."));
+        assert!(matrix.edit("acc", &s, "!dm:x", "$x", "hi", None).unwrap_err().starts_with("This room is encrypted."));
     }
 
     #[test]
