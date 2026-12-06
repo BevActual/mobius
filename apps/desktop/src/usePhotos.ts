@@ -356,6 +356,7 @@ export function usePhotos(active = true) {
       const next = { ...p };
       if (marks.rating !== undefined) { if (marks.rating > 0) next.rating = marks.rating; else delete next.rating; }
       if (marks.flag !== undefined) { if (marks.flag) next.flag = marks.flag; else delete next.flag; }
+      if (marks.label !== undefined) { if (marks.label) next.label = marks.label; else delete next.label; }
       if (marks.keywords !== undefined) { const k = readKeywords(marks.keywords); if (k.length) next.keywords = k; else delete next.keywords; }
       if (marks.people !== undefined) { const n = namesIn(marks.people ?? []); if (n.length) next.people = n; else delete next.people; }
       return next;

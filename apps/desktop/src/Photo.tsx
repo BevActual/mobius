@@ -8,7 +8,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type DragE
 import { KEPT_EVENT, keepTurn, keptTurns, turnId } from './ReviewStrip';
 import { readBefore } from './readBefore';
 import {
-  LENS_SLIDERS, correctLens, isPlainLens, lensToPhoto, photoToLens, plainLens, type Lens, MAX_SNAPSHOTS, changeSnapshot, sameLook, takeSnapshot, withSnapshot, AMOUNT_GROUPS, AMOUNT_NAMES, ONE_WAY, FILTERS, FILTER_ID, MAX_SPOTS, applyEdits, averageAround, clipping, neutralBalance, autoAmounts, blankAdjustment, coverScale, describePixels, editsPathFor, filterOf, lookOf, withLook, fromSource, heal, histogram, isPlain, parseEdits, pickSource, plainGeometry, toSource, turnedSize, unedited, withFilter,
+  LABELS, type Label, LENS_SLIDERS, correctLens, isPlainLens, lensToPhoto, photoToLens, plainLens, type Lens, MAX_SNAPSHOTS, changeSnapshot, sameLook, takeSnapshot, withSnapshot, AMOUNT_GROUPS, AMOUNT_NAMES, ONE_WAY, FILTERS, FILTER_ID, MAX_SPOTS, applyEdits, averageAround, clipping, neutralBalance, autoAmounts, blankAdjustment, coverScale, describePixels, editsPathFor, filterOf, lookOf, withLook, fromSource, heal, histogram, isPlain, parseEdits, pickSource, plainGeometry, toSource, turnedSize, unedited, withFilter,
   MAX_KEYWORDS, MAX_NAME, cleanName, mergeFaces, namesIn, type Face, typedKeywords, withMarks, COPY_PARTS, copyEdits, copiedWords, type CopiedEdits, type CopyPart,
   type Adjustment, type AreaKind, type Stroke, BLENDS, BLEND_NAMES, MAX_IMAGES, newPlaced, placeableFile, placedSize, type Blend, type Placed, BANDS, BAND_NAMES, withBand, type Band, CHANNELS, CHANNEL_NAMES, MAX_CURVE_POINTS, curveAt, straightCurve, withCurve, ZONES, ZONE_NAMES, type Zone, type ZoneTint, type Channel, type CurvePoints, MAX_POINTS, MAX_STROKES, brushMask, gridMask, isFound, toGrid, skyMask, base64ToBytes, type MaskGrid, FILL_MAX, fillFileName, fillLayer, fillMasks, keepMasked, type FilterId, type Geometry, type PhotoEdits, type Spot,
 } from './photo-edit';
@@ -23,6 +23,7 @@ import { AppMenu, AppSidebar, BeforeAfter, Button, Checkbox, Dialog, HoldButton,
 import { PrintSheet, type DrawPhoto } from './PhotoPrint';
 import { HdrSheet } from './PhotoHdr';
 import { PanoSheet } from './PhotoPano';
+import { DupesSheet } from './PhotoDupes';
 import './photo.css';
 
 /** Holding the backslash key also shows the original, as in Lightroom; M is Photos' key. */
@@ -36,16 +37,20 @@ const ZOOM_KEY = 'mobius.photos.zoom';
 const SHOW_KEY = 'mobius.photos.showing';
 const FLAG = 'M5.5 17V3.5h8l-1.5 3 1.5 3h-8';
 /** A photo's stars and flag in words, for its tile's name. */
-const markLabel = (p: { rating?: number; flag?: 'pick' | 'reject' }) => [p.flag === 'pick' ? 'Pick' : p.flag === 'reject' ? 'Rejected' : '', p.rating ? `${p.rating} ${p.rating === 1 ? 'star' : 'stars'}` : ''].filter(Boolean).join(', ');
+const markLabel = (p: { rating?: number; flag?: 'pick' | 'reject'; label?: Label }) => [p.flag === 'pick' ? 'Pick' : p.flag === 'reject' ? 'Rejected' : '', p.rating ? `${p.rating} ${p.rating === 1 ? 'star' : 'stars'}` : '', p.label ? `${LABELS.find((l) => l.id === p.label)?.name} label` : ''].filter(Boolean).join(', ');
 
 /** The open photo's stars and flag, at the foot of the content: click a star (again to take it off), or the flag. */
-function Marks({ rating, flag, onMark }: { rating: number; flag: 'pick' | 'reject' | undefined; onMark: (m: { rating?: number; flag?: 'pick' | 'reject' | null }) => void }) {
+function Marks({ rating, flag, label, onMark }: { rating: number; flag: 'pick' | 'reject' | undefined; label: Label | undefined; onMark: (m: { rating?: number; flag?: 'pick' | 'reject' | null; label?: Label | null }) => void }) {
   return (
     <span className="photo-marks" role="group" aria-label="Stars and flag">
       <button type="button" className="photo-mark-flag" aria-pressed={flag === 'pick'} aria-label="Pick" title="Pick (P); U takes the flag off" onClick={() => onMark({ flag: flag === 'pick' ? null : 'pick' })}><Icon d={FLAG} /></button>
       <button type="button" className="photo-mark-flag" data-reject aria-pressed={flag === 'reject'} aria-label="Reject" title="Reject (X)" onClick={() => onMark({ flag: flag === 'reject' ? null : 'reject' })}><Icon d="M6 6l8 8M14 6l-8 8" /></button>
       {[1, 2, 3, 4, 5].map((n) => (
         <button key={n} type="button" className="photo-star" aria-pressed={rating >= n} aria-label={`${n} ${n === 1 ? 'star' : 'stars'}`} title={`${n} ${n === 1 ? 'star' : 'stars'} (${n}); 0 takes them off`} onClick={() => onMark({ rating: rating === n ? 0 : n })}>★</button>
+      ))}
+      {/* Colour labels, as Lightroom's: 6 to 9, the same key again (or a click) takes it off. */}
+      {LABELS.map((l, i) => (
+        <button key={l.id} type="button" className="photo-label" data-first={i === 0 || undefined} data-label={l.id} aria-pressed={label === l.id} aria-label={`${l.name} label`} title={`${l.name} label${l.key ? ` (${l.key})` : ''}`} onClick={() => onMark({ label: label === l.id ? null : l.id })}><span /></button>
       ))}
     </span>
   );
@@ -827,6 +832,7 @@ function PhotoGrid({ photos, onDrop, changed }: { photos: PhotosState; onDrop: (
   // Merge to HDR, from the photo with the focus (or the first).
   const [hdr, setHdr] = useState<number | null>(null);
   const [pano, setPano] = useState<number | null>(null);
+  const [dupes, setDupes] = useState(false);
   // The tile last given the focus, as a menu takes it away from the grid.
   const lastTile = useRef(-1);
   const focusedAt = () => (document.activeElement instanceof HTMLElement && grid.current?.contains(document.activeElement) ? [...grid.current.querySelectorAll('.photo-tile')].indexOf(document.activeElement) : lastTile.current);
@@ -877,7 +883,7 @@ function PhotoGrid({ photos, onDrop, changed }: { photos: PhotosState; onDrop: (
     if (here && !bin && (e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'c') { e.preventDefault(); void copyFrom(here.path); return; }
     if (here && !bin && (e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'v') { e.preventDefault(); if (photos.copied) void photos.paste(here.path, photos.copied); return; }
     const marks = here && !bin && !e.ctrlKey && !e.metaKey && !e.altKey ? markKey(e.key) : null;
-    if (here && marks) { e.preventDefault(); void photos.mark(here.path, marks); return; }
+    if (here && marks) { e.preventDefault(); void photos.mark(here.path, marks.label && marks.label === here.label ? { label: null } : marks); return; }
     const to = e.key === 'ArrowRight' ? at + 1 : e.key === 'ArrowLeft' ? at - 1 : e.key === 'ArrowDown' ? at + cols : e.key === 'ArrowUp' ? at - cols : e.key === 'Home' ? 0 : e.key === 'End' ? tiles.length - 1 : null;
     if (to === null) return;
     e.preventDefault();
@@ -890,7 +896,7 @@ function PhotoGrid({ photos, onDrop, changed }: { photos: PhotosState; onDrop: (
       </section>
     );
   }
-  const albumOut: MenuEntry[] = [{ label: 'Play slideshow', keys: 'Ctrl+Enter', disabled: list.length === 0, run: playFrom }, { label: 'Print…', keys: 'Ctrl+P', disabled: list.length === 0, run: () => setPrinting(true) }, { label: 'Merge to HDR…', separated: true, disabled: list.length < 2, run: () => setHdr(Math.max(0, focusedAt())) }, { label: 'Merge to Panorama…', disabled: list.length < 2, run: () => setPano(Math.max(0, focusedAt())) }];
+  const albumOut: MenuEntry[] = [{ label: 'Play slideshow', keys: 'Ctrl+Enter', disabled: list.length === 0, run: playFrom }, { label: 'Print…', keys: 'Ctrl+P', disabled: list.length === 0, run: () => setPrinting(true) }, { label: 'Merge to HDR…', separated: true, disabled: list.length < 2, run: () => setHdr(Math.max(0, focusedAt())) }, { label: 'Merge to Panorama…', disabled: list.length < 2, run: () => setPano(Math.max(0, focusedAt())) }, { label: 'Find duplicates…', separated: true, disabled: list.length < 2, run: () => setDupes(true) }];
   return (
     <section className="photo-page photo-library" aria-label="Photo" onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
       <PhotoTabs first={LIBRARY_TAB} />
@@ -898,6 +904,7 @@ function PhotoGrid({ photos, onDrop, changed }: { photos: PhotosState; onDrop: (
       {!bin && <OutputTools entries={albumOut} exporting={album && list.length > 0 ? { label: list.length === 1 ? 'Export 1 photo' : `Export ${list.length} photos`, title: `Export the photos shown, with their edits: ${exportWords(exportSettings)}`, disabled: exporting, run: () => void exportShown() } : undefined} />}
       {hdr !== null && <HdrSheet photos={photos} list={list} at={hdr} onClose={() => setHdr(null)} />}
       {pano !== null && <PanoSheet photos={photos} list={list} at={pano} onClose={() => setPano(null)} />}
+      {dupes && <DupesSheet photos={photos} list={list} onOpen={(path) => { setDupes(false); void photos.openPhoto(path); }} onClose={() => setDupes(false)} />}
       {slides !== null && <Slideshow photos={photos} list={list} start={slides} onClose={() => setSlides(null)} />}
       {printing && <PrintSheet items={list} draw={draw} onClose={() => setPrinting(false)} />}
       {/* The album's own controls sit in the window's toolbar, after its name: how many photos, their size, and adding. */}
@@ -977,7 +984,7 @@ function PhotoGrid({ photos, onDrop, changed }: { photos: PhotosState; onDrop: (
               {byMonth && (i === 0 || monthOf(list[i - 1]!) !== month) && <li className="photo-grid-month" role="presentation"><h3>{month}</h3></li>}
               <li data-renaming={renaming === p.path || undefined}>
                 <button
-                  type="button" className="photo-tile" data-proposed={changed?.has(p.path) || undefined} data-rejected={p.flag === 'reject' || undefined} aria-label={`${p.name}${from}${!bin && (p.rating || p.flag) ? `, ${markLabel(p)}` : ''}`} aria-current={!bin && photos.open?.path === p.path ? 'true' : undefined} title={bin ? `${p.name}${from}. Right-click to put it back.` : [p.name, p.taken ? takenWords(p.taken) : '', p.keywords?.join(', ') ?? ''].filter(Boolean).join(' · ')}
+                  type="button" className="photo-tile" data-proposed={changed?.has(p.path) || undefined} data-rejected={p.flag === 'reject' || undefined} aria-label={`${p.name}${from}${!bin && (p.rating || p.flag || p.label) ? `, ${markLabel(p)}` : ''}`} aria-current={!bin && photos.open?.path === p.path ? 'true' : undefined} title={bin ? `${p.name}${from}. Right-click to put it back.` : [p.name, p.taken ? takenWords(p.taken) : '', p.keywords?.join(', ') ?? ''].filter(Boolean).join(' · ')}
                   draggable={!bin}
                   onDragStart={(e) => { e.dataTransfer.setData(DRAG_TYPE, p.path); e.dataTransfer.effectAllowed = 'move'; }}
                   onClick={() => { if (!bin) void photos.openPhoto(p.path); }}
@@ -986,9 +993,9 @@ function PhotoGrid({ photos, onDrop, changed }: { photos: PhotosState; onDrop: (
                   {src ? <img src={src} alt="" draggable={false} /> : <span className="photo-tile-wait" />}
                   {p.edited && <span className="photo-tile-badge glass-clear" title="Edited"><Icon d="M4 10.5l3.5 3.5L16 5.5" /></span>}
                   {p.copy && <span className="photo-tile-copy glass-clear" title={`Copy ${p.copy} of ${p.name.replace(/ \(copy \d+\)$/, '')}: the same picture with edits of its own`}>Copy {p.copy}</span>}
-                  {!bin && (p.rating || p.flag) && (
+                  {!bin && (p.rating || p.flag || p.label) && (
                     <span className="photo-tile-marks glass-clear" data-flag={p.flag} aria-label={markLabel(p)}>
-                      {p.flag === 'pick' && <Icon d={FLAG} />}{p.flag === 'reject' && <Icon d="M5 5l10 10M15 5L5 15" />}{p.rating ? '★'.repeat(p.rating) : ''}
+                      {p.label && <span className="photo-tile-label" data-label={p.label} />}{p.flag === 'pick' && <Icon d={FLAG} />}{p.flag === 'reject' && <Icon d="M5 5l10 10M15 5L5 15" />}{p.rating ? '★'.repeat(p.rating) : ''}
                     </span>
                   )}
                 </button>
@@ -1787,7 +1794,7 @@ function PhotoView({ photos, review, working, onDrop, onEditInPaint }: { photos:
   const copyNow = (parts: CopyPart[]) => { if (parts.length) photos.setCopied(copyEdits(edits, parts)); };
   const pasteNow = () => { if (open && photos.copied) void photos.paste(open.path, photos.copied); };
   // Revert takes off every edit; the photo's stars and flag stay, as they never changed the picture.
-  const revert = () => { photos.change(withMarks({ version: 1, adjustments: [], ...(edits.snapshots ? { snapshots: edits.snapshots } : {}) }, { rating: edits.rating, flag: edits.flag, keywords: edits.keywords, people: edits.people ?? null })); photos.setSelected(null); };
+  const revert = () => { photos.change(withMarks({ version: 1, adjustments: [], ...(edits.snapshots ? { snapshots: edits.snapshots } : {}) }, { rating: edits.rating, flag: edits.flag, label: edits.label ?? null, keywords: edits.keywords, people: edits.people ?? null })); photos.setSelected(null); };
   const [exportSettings, setExportSettings] = useExportSettings();
   const exportIt = async () => {
     if (!img) return;
@@ -1848,7 +1855,8 @@ function PhotoView({ photos, review, working, onDrop, onEditInPaint }: { photos:
     // While painting, [ and ] make the brush smaller and bigger, as in Lightroom and Photoshop.
     if ((painting || filling) && (e.key === '[' || e.key === ']')) { e.preventDefault(); setPaint((p) => ({ ...p, size: Math.min(200, Math.max(2, Math.round(p.size * (e.key === ']' ? 1.25 : 0.8)))) })); return; }
     const marks = markKey(e.key);
-    if (marks && open) { e.preventDefault(); void photos.mark(open.path, marks); return; }
+    // A label's key again takes it off, as in Lightroom.
+    if (marks && open) { e.preventDefault(); void photos.mark(open.path, marks.label && marks.label === edits.label ? { label: null } : marks); return; }
     if (e.key === 'ArrowLeft') { e.preventDefault(); go(-1); }
     else if (e.key === 'ArrowRight') { e.preventDefault(); go(1); }
     else if (e.key === 'z' || e.key === 'Z') setZoomed((z) => !z);
@@ -1978,7 +1986,7 @@ function PhotoView({ photos, review, working, onDrop, onEditInPaint }: { photos:
           <p className="photo-info" role="status">
             <span>{photoName(open.path)}{img ? ` · ${shownSize(img, geometry)}` : ''}</span>
             <PhotoInfoButton info={photos.info} size={img ? shownSize(img, geometry) : ''} />
-            <Marks rating={edits.rating ?? 0} flag={edits.flag} onMark={(m) => void photos.mark(open.path, m)} />
+            <Marks rating={edits.rating ?? 0} flag={edits.flag} label={edits.label} onMark={(m) => void photos.mark(open.path, m)} />
             <Keywords keywords={edits.keywords ?? []} known={libraryKeywords} onChange={(keywords) => void photos.mark(open.path, { keywords })} />
             <People img={img} faces={edits.people} known={libraryPeople} onFind={findPeople} onChange={(people) => void photos.mark(open.path, { people })} />
             <button type="button" className="photo-keywords-open" aria-pressed={comparing} aria-label="Compare before and after" title="Compare before and after (Y)" onClick={() => setComparing((c) => !c)}><Icon d="M10 3.5v13M4.5 5.5h11v9h-11z" /><span>Compare</span></button>
