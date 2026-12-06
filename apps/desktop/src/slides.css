@@ -224,3 +224,8 @@
 .slide-play .slide-bullets li[data-build="arriving"] { animation: slide-bullet-in var(--dur-slow) var(--ease); }
 @keyframes slide-bullet-in { from { opacity: 0; transform: translateY(0.3em); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .slide-play .slide-bullets li[data-build="arriving"] { animation: none; } }
+
+/* While a box is dragged: the lines it has snapped to, across the whole slide. */
+.slide-face .slide-guide { position: absolute; z-index: 2; pointer-events: none; background: #ff2d55; /* as Design's guides */ }
+.slide-face .slide-guide[data-along="x"] { top: 0; bottom: 0; width: 1px; margin-left: -0.5px; }
+.slide-face .slide-guide[data-along="y"] { left: 0; right: 0; height: 1px; margin-top: -0.5px; }

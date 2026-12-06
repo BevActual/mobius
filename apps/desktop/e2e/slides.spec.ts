@@ -348,3 +348,34 @@ test('bullets one at a time: Play brings each bullet in before the next slide, a
   await expect(bullet('No laptops')).toBeVisible();
   await shell().keyboard.press('Escape');
 });
+
+test('a box being moved snaps to the slide’s middle and shows the line it meets; Alt holds it free', async () => {
+  await start();
+  const tabs = shell().getByRole('tablist', { name: 'Toolbar' });
+  const canvas = page().locator('.slides-canvas');
+  await tabs.getByRole('tab', { name: 'Insert', exact: true }).click();
+  await shell().getByRole('group', { name: 'Boxes' }).getByRole('button', { name: 'Rectangle' }).click();
+  const rect = canvas.getByRole('button', { name: 'Rectangle', exact: true });
+  const face = (await canvas.locator('.slide-face').boundingBox())!;
+  const drag = async (dx: number, dy: number, alt: boolean) => {
+    const box = (await rect.boundingBox())!;
+    const from = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    await shell().mouse.move(from.x, from.y);
+    if (alt) await shell().keyboard.down('Alt');
+    await shell().mouse.down();
+    await shell().mouse.move(from.x + face.width * dx, from.y + face.height * dy, { steps: 8 });
+  };
+  // Its left edge comes to 49.6% and its middle to 50.6% down: it is pulled onto both middles of the slide.
+  await drag(0.116, 0.006, false);
+  await expect(canvas.locator('.slide-guide')).toHaveCount(2);
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'slides-snap.png') });
+  await shell().mouse.up();
+  await expect.poll(() => fs.readFileSync(file(), 'utf8')).toContain('"kind":"rect","x":50,"y":30,');
+  await expect(canvas.locator('.slide-guide')).toHaveCount(0);
+  // With Alt held it goes exactly where it is put.
+  await drag(-0.004, 0, true);
+  await expect(canvas.locator('.slide-guide')).toHaveCount(0);
+  await shell().mouse.up();
+  await shell().keyboard.up('Alt');
+  await expect.poll(() => fs.readFileSync(file(), 'utf8')).toMatch(/"kind":"rect","x":49\.[5-7],"y":30,/);
+});

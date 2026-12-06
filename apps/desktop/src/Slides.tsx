@@ -8,7 +8,7 @@ import { readBefore } from './readBefore';
 import { NotesSidebar, newItemIn, type SidebarWords } from './NotesSidebar';
 import { EmptyState } from './EmptyState';
 import { CHART_TYPES, PALETTES, SLIDE_FONTS, SLIDE_STYLES, TRANSITIONS, blankSlide, defaultTheme, parseTheme, type DeckTheme, chartTable, tableChart, type Box, type BoxKind, type ChartData, type ChartType, type Transition, changedSlides, parseDeck, writeDeck, type Slide, type SlideStyle } from './slides-format';
-import { LAYOUTS, clock, layoutOf, playOrder, dropIndex, jumpTarget, moveSlide, movedTo, talkMinutes, takeWantedSlide, onSlideWanted, type Layout } from './slides-view';
+import { LAYOUTS, snapBox, clock, layoutOf, playOrder, dropIndex, jumpTarget, moveSlide, movedTo, talkMinutes, takeWantedSlide, onSlideWanted, type Layout } from './slides-view';
 import type { NotesState } from './useNotes';
 import { ReviewActions, WhyThis } from './ReviewBar';
 import { onCommand } from './commands';
@@ -135,7 +135,7 @@ function BoxFace({ box }: { box: Box }) {
   return <div className="slide-box" data-kind={box.kind} style={boxStyle(box)}>{boxInside(box)}</div>;
 }
 
-type BoxDrag = { i: number; mode: 'move' | 'size'; from: { x: number; y: number }; start: Box; rect: DOMRect; now: Box };
+type BoxDrag = { i: number; mode: 'move' | 'size'; from: { x: number; y: number }; start: Box; rect: DOMRect; now: Box; guides: { x: number[]; y: number[] } };
 /**
  * The slide's boxes in the editor: a click picks one, a drag moves it, its corner handle sizes it, a double-click
  * types its words, the arrows nudge it (Shift by 5) and Delete takes it away.
@@ -151,15 +151,19 @@ function EditBoxes({ boxes, picked, onPick, editing, onEdit, commit }: { boxes: 
     const layer = e.currentTarget.closest('.slide-boxes');
     if (!layer) return;
     e.currentTarget.setPointerCapture(e.pointerId);
-    setDrag({ i, mode, from: { x: e.clientX, y: e.clientY }, start: boxes[i]!, rect: layer.getBoundingClientRect(), now: boxes[i]! });
+    setDrag({ i, mode, from: { x: e.clientX, y: e.clientY }, start: boxes[i]!, rect: layer.getBoundingClientRect(), now: boxes[i]!, guides: { x: [], y: [] } });
   };
   const move = (e: ReactPointerEvent<HTMLElement>) => {
     if (!drag) return;
     const dx = ((e.clientX - drag.from.x) / drag.rect.width) * 100, dy = ((e.clientY - drag.from.y) / drag.rect.height) * 100;
     const r = (n: number) => Math.round(n * 10) / 10;
     const s = drag.start;
-    const now = drag.mode === 'move' ? { ...s, x: r(s.x + dx), y: r(s.y + dy) } : { ...s, w: r(Math.max(s.kind === 'line' ? 0 : 2, s.w + dx)), h: r(Math.max(s.kind === 'line' ? 0 : 2, s.h + dy)) };
-    setDrag({ ...drag, now });
+    const raw = drag.mode === 'move' ? { ...s, x: r(s.x + dx), y: r(s.y + dy) } : { ...s, w: r(Math.max(s.kind === 'line' ? 0 : 2, s.w + dx)), h: r(Math.max(s.kind === 'line' ? 0 : 2, s.h + dy)) };
+    // It lines up with the slide's edges and middle and the other boxes as it goes; Alt holds it free.
+    if (e.altKey) { setDrag({ ...drag, now: raw, guides: { x: [], y: [] } }); return; }
+    const snapped = snapBox(raw, boxes.filter((_, j) => j !== drag.i), drag.mode === 'size');
+    const now = drag.mode === 'move' ? { ...raw, x: snapped.x, y: snapped.y } : { ...raw, w: Math.max(raw.kind === 'line' ? 0 : 2, snapped.w), h: Math.max(raw.kind === 'line' ? 0 : 2, snapped.h) };
+    setDrag({ ...drag, now, guides: snapped.guides });
   };
   const up = () => {
     if (!drag) return;
@@ -178,6 +182,8 @@ function EditBoxes({ boxes, picked, onPick, editing, onEdit, commit }: { boxes: 
   };
   return (
     <div className="slide-boxes" data-editing>
+      {drag?.guides.x.map((x) => <span key={`gx${x}`} className="slide-guide" data-along="x" style={{ left: `${x}%` }} aria-hidden="true" />)}
+      {drag?.guides.y.map((y) => <span key={`gy${y}`} className="slide-guide" data-along="y" style={{ top: `${y}%` }} aria-hidden="true" />)}
       {boxes.map((_, i) => {
         const b = shown(i);
         const words = b.text ? `: ${b.text.split('\n')[0]}` : '';
