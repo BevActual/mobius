@@ -309,3 +309,14 @@
 .note-attachments .note-attachments-file:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
 .note-attachments :is(.note-attachments-from, .note-attachments-name) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .note-attachments .note-attachments-file .note-attachments-from { color: var(--muted); }
+
+/* A locked note (note-lock.ts): its title, a lock, and the password to open it, in the middle of the page. */
+.note-editor.locked { display: grid; place-items: center; min-height: 100%; }
+.stage .note-editor.locked { display: grid; }
+.note-locked { display: flex; flex-direction: column; align-items: center; gap: var(--sp-3); width: min(320px, 100% - 2 * var(--sp-6)); text-align: center; }
+.note-locked .note-locked-icon { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--field); color: var(--muted); }
+.note-locked .note-locked-icon svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; }
+.note-locked .note-locked-title { margin: 0; font-size: var(--fs-xl); font-weight: var(--fw-semibold); }
+.note-locked .note-locked-line { margin: 0; color: var(--muted); font-size: var(--fs-md); }
+.note-locked .note-locked-field, .note-locked .btn { width: 100%; text-align: left; }
+.note-lock-form { display: flex; flex-direction: column; gap: var(--sp-3); }

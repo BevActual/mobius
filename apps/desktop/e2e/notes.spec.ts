@@ -539,6 +539,47 @@ test('View attachments shows every note’s pictures and files, and choosing one
   await expect(text().locator('h1')).toHaveText('Battery');
 });
 
+test('a note locked with a password is sealed on disk, opens with its password, and its lock can be taken off', async () => {
+  fs.mkdirSync(file('Work'), { recursive: true });
+  fs.writeFileSync(file('Work', 'Diary.md'), '# Diary\n\nThe safe code is 4471.\n');
+  await start();
+  await side().getByRole('button', { name: 'Diary', exact: true }).click();
+  await notesMenu('Lock note…');
+  const sheet = shell().getByRole('dialog', { name: 'Lock this note' });
+  await sheet.getByRole('textbox', { name: 'Password', exact: true }).fill('tulip-7');
+  await sheet.getByRole('textbox', { name: 'Password again' }).fill('tulip-7');
+  await sheet.getByRole('button', { name: 'Lock note' }).click();
+  await expect(sheet).toBeHidden();
+  await expect.poll(() => onDisk('Work', 'Diary.md')).toContain('<!-- mobius-locked: ');
+  expect(onDisk('Work', 'Diary.md')).not.toContain('4471');
+  expect(onDisk('Work', 'Diary.md').startsWith('# Diary\n')).toBe(true);
+  // Still open to read and write; what is typed is written sealed.
+  await text().getByText('The safe code is 4471.').click();
+  await shell().keyboard.press('End');
+  await shell().keyboard.type(' Spare key under the pot.');
+  await expect(status()).toHaveText('Saved');
+  expect(onDisk('Work', 'Diary.md')).not.toContain('Spare key');
+  await expect(side().getByRole('button', { name: 'Diary', exact: true })).toContainText('Locked');
+  // Lock now: the note shows its lock until its password is given.
+  await notesMenu('Lock now');
+  const locked = shell().getByRole('form', { name: 'Locked note' });
+  await expect(locked).toBeVisible();
+  await expect(shell().getByText('Spare key')).toHaveCount(0);
+  if (process.env.MOBIUS_SCREENS) {
+    await shell().waitForTimeout(300);
+    await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'notes-locked.png') });
+  }
+  await locked.getByRole('textbox', { name: 'Password' }).fill('wrong');
+  await locked.getByRole('button', { name: 'Open note' }).click();
+  await expect(locked).toContainText("That password isn't right.");
+  await locked.getByRole('textbox', { name: 'Password' }).fill('tulip-7');
+  await locked.getByRole('button', { name: 'Open note' }).click();
+  await expect(text()).toContainText('The safe code is 4471. Spare key under the pot.');
+  // Remove lock: written in the open again.
+  await notesMenu('Remove lock');
+  await expect.poll(() => onDisk('Work', 'Diary.md')).toBe('# Diary\n\nThe safe code is 4471. Spare key under the pot.\n');
+});
+
 test('History shows what the page was, compared with now, and Restore puts it back (and Undo undoes that)', async () => {
   fs.mkdirSync(file('Work'), { recursive: true });
   fs.writeFileSync(file('Work', 'Plan.md'), '# Plan\n\nCall Sam.\n');

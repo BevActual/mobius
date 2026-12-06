@@ -42,6 +42,7 @@ import { relativeTime } from './relative-time';
 import { longDateLabel, timeLabel } from './dates';
 import { Highlight } from './note-highlight';
 import { NoteFold } from './note-fold';
+import { LockDialog, LockedNote } from './NoteLock';
 import { NoteHistory, dayOf } from './NoteHistory';
 import './notes.css';
 import { CommentComposer, CommentList, useNoteComments } from './NoteComments';
@@ -857,6 +858,13 @@ export function NoteEditor({ notes, autoFocus = true, onSelection, onAsk, record
   useEffect(() => onCommand('clip-page', () => setClipping('')), []);
   useEffect(() => onCommand('show-history', () => { if (window.mobius.notes?.versions) setHistory(true); }), []);
   useEffect(() => onCommand('show-markdown', () => toggleLatest.current()), []);
+  // Lock note…, Remove lock and Lock now (Notes menu).
+  const [locking, setLocking] = useState(false);
+  useEffect(() => onCommand('lock-note', () => setLocking(true)), []);
+  const unlockPageNow = useRef(notes.unlockPage); unlockPageNow.current = notes.unlockPage;
+  const lockAllNow = useRef(notes.lockAll); lockAllNow.current = notes.lockAll;
+  useEffect(() => onCommand('remove-lock', () => void unlockPageNow.current()), []);
+  useEffect(() => onCommand('lock-now', () => void lockAllNow.current()), []);
   const undoChanges = async () => {
     if (!review || !path) return;
     const result = await window.mobius.changes.undoFile(review.conversation, `notes/${path}`).catch(() => ({ ok: false as const, error: 'That could not be undone.' }));
@@ -930,6 +938,14 @@ export function NoteEditor({ notes, autoFocus = true, onSelection, onAsk, record
         <EmptyState app="notes" label="No note open" title={notes.notebooks.some((n) => n.pages.length) ? 'No note open' : 'No notes yet'} line="Choose one on the left, or start a new one." action={{ label: 'New note', run: () => newItemIn(notes, null, 'Notes') }} />
         <EditorContent editor={editor} hidden />
         {notes.justTrashed && <UndoToast text={notes.justTrashed.text} onUndo={() => void notes.restore(notes.justTrashed!.id)} onDismiss={notes.clearJustTrashed} />}
+      </section>
+    );
+  }
+  if (notes.lock?.state === 'locked' && notes.lock.path === notes.page.path) {
+    return (
+      <section className="note-editor locked" aria-label="Note">
+        <LockedNote key={notes.page.path} title={notes.page.title} onUnlock={notes.unlock} />
+        <EditorContent editor={editor} hidden />
       </section>
     );
   }
@@ -1149,6 +1165,7 @@ export function NoteEditor({ notes, autoFocus = true, onSelection, onAsk, record
         ) : (
           <EditorContent editor={editor} className="note-paper" />
         )}
+        <LockDialog open={locking} onClose={() => setLocking(false)} onLock={notes.lockPage} />
         {/* Linked from (A5): one quiet line at the end of the page, opened to list the notes that link here. */}
         {backlinks.length > 0 && (
           <section className="note-backlinks" aria-label="Linked from" data-open={linkedOpen || undefined}>
