@@ -18,7 +18,7 @@ import type { CameraInfo } from '@mobius/shared';
 import { ReviewActions, WhyThis } from './ReviewBar';
 import { useTurnFileChanged } from './liveMarks';
 import { onCommand } from './commands';
-import { AppMenu, AppSidebar, BeforeAfter, Button, Checkbox, Dialog, HoldButton, Menu, PanelLayout, Popover, PopoverTitle, TextField, PanelTab, Select, SidebarSearch, SidebarSection, Slider as UiSlider, ToolbarControls, ToolbarItem, useHold, useShowPanelTab, type PanelSpec } from './ui';
+import { AppMenu, AppSidebar, BeforeAfter, Button, Checkbox, Dialog, HoldButton, Menu, PanelLayout, Popover, PopoverTitle, TextField, PanelTab, Select, SidebarSearch, SidebarSection, Slider as UiSlider, ToolbarControls, ToolbarItem, useHold, useShowPanelTab, useToolbarTabs, type MenuEntry, type PanelSpec } from './ui';
 
 import { PrintSheet, type DrawPhoto } from './PhotoPrint';
 import { HdrSheet } from './PhotoHdr';
@@ -890,9 +890,12 @@ function PhotoGrid({ photos, onDrop, changed }: { photos: PhotosState; onDrop: (
       </section>
     );
   }
+  const albumOut: MenuEntry[] = [{ label: 'Play slideshow', keys: 'Ctrl+Enter', disabled: list.length === 0, run: playFrom }, { label: 'Print…', keys: 'Ctrl+P', disabled: list.length === 0, run: () => setPrinting(true) }, { label: 'Merge to HDR…', separated: true, disabled: list.length < 2, run: () => setHdr(Math.max(0, focusedAt())) }, { label: 'Merge to Panorama…', disabled: list.length < 2, run: () => setPano(Math.max(0, focusedAt())) }];
   return (
     <section className="photo-page photo-library" aria-label="Photo" onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
-      {!bin && <AppMenu label="Photo" entries={[{ label: 'Play slideshow', keys: 'Ctrl+Enter', disabled: list.length === 0, run: playFrom }, { label: 'Print…', keys: 'Ctrl+P', disabled: list.length === 0, run: () => setPrinting(true) }, { label: 'Merge to HDR…', separated: true, disabled: list.length < 2, run: () => setHdr(Math.max(0, focusedAt())) }, { label: 'Merge to Panorama…', disabled: list.length < 2, run: () => setPano(Math.max(0, focusedAt())) }]} />}
+      <PhotoTabs first={LIBRARY_TAB} />
+      {!bin && <AppMenu label="Photo" entries={albumOut} />}
+      {!bin && <OutputTools entries={albumOut} exporting={album && list.length > 0 ? { label: list.length === 1 ? 'Export 1 photo' : `Export ${list.length} photos`, title: `Export the photos shown, with their edits: ${exportWords(exportSettings)}`, disabled: exporting, run: () => void exportShown() } : undefined} />}
       {hdr !== null && <HdrSheet photos={photos} list={list} at={hdr} onClose={() => setHdr(null)} />}
       {pano !== null && <PanoSheet photos={photos} list={list} at={pano} onClose={() => setPano(null)} />}
       {slides !== null && <Slideshow photos={photos} list={list} start={slides} onClose={() => setSlides(null)} />}
@@ -1176,6 +1179,35 @@ function Section({ name, open, changed, onToggle, onReset, children }: { name: s
 
 const AREA_NAMES: Record<AreaKind, string> = { all: 'All of the photo', subject: 'The subject', sky: 'The sky', below: 'Below a line', above: 'Above a line', ellipse: 'Inside an ellipse', brush: 'Where you paint' };
 type Tab = 'adjust' | 'filters' | 'crop' | 'retouch' | 'fill';
+/** Photo's tabs in the top bar (View is the shell's): Library over an album, Edit over a photo, and Export (making
+ * things from photos: a slideshow, a print, an HDR or a panorama) beside either. */
+const LIBRARY_TAB = { id: 'library', label: 'Library', key: 'L' } as const;
+const EDIT_TAB = { id: 'edit', label: 'Edit', key: 'E' } as const;
+const OUTPUT_TAB = { id: 'export', label: 'Export', key: 'X' } as const;
+function PhotoTabs({ first }: { first: typeof LIBRARY_TAB | typeof EDIT_TAB }) {
+  useToolbarTabs(useMemo(() => [first, OUTPUT_TAB], [first]));
+  return null;
+}
+/** The Export tab's tools: the same commands as the Photo menu, as buttons. */
+function OutputTools({ entries, exporting }: { entries: readonly MenuEntry[]; exporting?: { label: string; title: string; disabled: boolean; run: () => void } | undefined }) {
+  return (
+    <>
+    {exporting && (
+      <ToolbarControls label="Save a copy" tab={OUTPUT_TAB.id}>
+        <button type="button" className="strip-btn bar-text-btn" disabled={exporting.disabled} title={exporting.title} onClick={exporting.run}>{exporting.label}</button>
+      </ToolbarControls>
+    )}
+    <ToolbarControls label="Make" tab={OUTPUT_TAB.id}>
+      {entries.map((e) => (
+        <ToolbarItem key={e.label}>
+          <button type="button" className="strip-btn bar-text-btn" disabled={e.disabled} title={e.keys ? `${e.label} (${e.keys})` : e.label} onClick={() => e.run?.()}>{e.label}</button>
+        </ToolbarItem>
+      ))}
+    </ToolbarControls>
+    </>
+  );
+}
+
 const TABS: readonly { id: Tab; name: string }[] = [{ id: 'adjust', name: 'Adjust' }, { id: 'filters', name: 'Filters' }, { id: 'crop', name: 'Crop' }, { id: 'retouch', name: 'Retouch' }, { id: 'fill', name: 'Fill' }];
 const TAB_LABELS: Record<Tab, string> = { adjust: 'Adjustments', filters: 'Filters', crop: 'Crop', retouch: 'Retouch', fill: 'Fill' };
 
@@ -1893,10 +1925,13 @@ function PhotoView({ photos, review, working, onDrop, onEditInPaint }: { photos:
   const filter = filterOf(edits);
   const look = lookOf(edits, photos.looks);
   const c = geometry.crop;
+  const photoOut: MenuEntry[] = [{ label: 'Make a copy', keys: "Ctrl+'", run: () => void photos.duplicatePhoto(open.path) }, { label: 'Take a snapshot', disabled: (edits.snapshots?.length ?? 0) >= MAX_SNAPSHOTS, run: snapshot }, ...(onEditInPaint ? [{ label: 'Edit in Paint', keys: 'Ctrl+E', separated: true, run: () => void editInPaint() }] : []), { label: 'Play slideshow', keys: 'Ctrl+Enter', separated: true, disabled: at < 0, run: () => setSlides(Math.max(0, at)) }, { label: 'Print…', keys: 'Ctrl+P', run: () => setPrinting(true) }, { label: 'Merge to HDR…', disabled: slideList.length < 2 || at < 0, run: () => setHdr(true) }, { label: 'Merge to Panorama…', disabled: slideList.length < 2 || at < 0, run: () => setPano(true) }];
   return (
     <section className="photo-page photo-view" aria-label="Photo" onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
       {/* The photo's controls, in the window's toolbar after its name: where it sits, how it is edited, and what to do. */}
-      {open && <AppMenu label="Photo" entries={[{ label: 'Make a copy', keys: "Ctrl+'", run: () => void photos.duplicatePhoto(open.path) }, { label: 'Take a snapshot', disabled: (edits.snapshots?.length ?? 0) >= MAX_SNAPSHOTS, run: snapshot }, ...(onEditInPaint ? [{ label: 'Edit in Paint', keys: 'Ctrl+E', separated: true, run: () => void editInPaint() }] : []), { label: 'Play slideshow', keys: 'Ctrl+Enter', separated: true, disabled: at < 0, run: () => setSlides(Math.max(0, at)) }, { label: 'Print…', keys: 'Ctrl+P', run: () => setPrinting(true) }, { label: 'Merge to HDR…', disabled: slideList.length < 2 || at < 0, run: () => setHdr(true) }, { label: 'Merge to Panorama…', disabled: slideList.length < 2 || at < 0, run: () => setPano(true) }]} />}
+      <PhotoTabs first={EDIT_TAB} />
+      {open && <AppMenu label="Photo" entries={photoOut} />}
+      {open && <OutputTools entries={photoOut} exporting={{ label: 'Export a copy', title: `Export a copy with the edits: ${exportWords(exportSettings)}`, disabled: !img, run: () => void exportIt() }} />}
       {hdr && at >= 0 && <HdrSheet photos={photos} list={slideList} at={at} onClose={() => setHdr(false)} />}
       {pano && at >= 0 && <PanoSheet photos={photos} list={slideList} at={at} onClose={() => setPano(false)} />}
       {slides !== null && <Slideshow photos={photos} list={slideList} start={slides} onClose={() => setSlides(null)} />}

@@ -1192,3 +1192,33 @@ test('Edit in Paint opens the photo as a Paint picture, and Save back keeps it b
   await shell().waitForTimeout(1500);
   expect(fs.readdirSync(album()).filter((f) => f.startsWith('coastline-edit'))).toEqual(['coastline-edit.png']);
 });
+
+test('the top bar’s tabs: Edit over a photo and Library over an album, each with Export, which saves a copy and makes things', async () => {
+  await start();
+  const tabs = shell().getByRole('tablist', { name: 'Toolbar' });
+  const tab = (name: string) => tabs.getByRole('tab', { name, exact: true });
+  await expect(tabs.locator('.bar-tab-label')).toHaveText(['Edit', 'Export', 'View']);
+  const shot = async (name: string) => {
+    if (!process.env.MOBIUS_SCREENS) return;
+    await shell().waitForTimeout(400);
+    await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, `photo-${name}.png`) });
+  };
+  await shot('edit');
+  await tab('Export').click();
+  await expect(shell().getByRole('tablist', { name: 'Edit' })).toBeHidden();
+  const make = shell().getByRole('group', { name: 'Make' });
+  await expect(make.getByRole('button')).toHaveText(['Make a copy', 'Take a snapshot', 'Edit in Paint', 'Play slideshow', 'Print…', 'Merge to HDR…', 'Merge to Panorama…']);
+  await shot('export');
+  await shell().getByRole('group', { name: 'Save a copy' }).getByRole('button', { name: 'Export a copy' }).click();
+  await expect(shell().getByRole('status').filter({ hasText: 'Saved as coastline edited.jpg' })).toBeVisible();
+  // Back in the album the first tab is Library; Export stays chosen and offers the album's own.
+  await tab('Edit').click();
+  await shell().keyboard.press('Escape');
+  await expect(tabs.locator('.bar-tab-label')).toHaveText(['Library', 'Export', 'View']);
+  await tab('Export').click();
+  await expect(shell().getByRole('group', { name: 'Save a copy' }).getByRole('button', { name: 'Export 2 photos' })).toBeVisible();
+  await expect(shell().getByRole('group', { name: 'Make' }).getByRole('button', { name: 'Merge to HDR…' })).toBeEnabled();
+  await tab('Library').click();
+  await expect(shell().getByRole('group', { name: 'Album' }).getByRole('button', { name: 'Add photos' })).toBeVisible();
+  await shot('library');
+});
