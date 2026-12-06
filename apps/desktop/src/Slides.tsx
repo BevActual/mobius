@@ -347,7 +347,7 @@ function BoxTab({ kind }: { kind: BoxKind | null }) {
 /**
  * Play, as Keynote plays: the slide full screen, fading from one to the next. Arrows, Space and a click go on (a click
  * on the left third goes back), a number and Return jumps, B blacks the screen, P shows the presenter's view with the
- * next slide, the notes and the clock, and Esc stops.
+ * next slide, the notes and the clock, L turns the pointer into a laser dot, and Esc stops.
  */
 function Play({ slides, start, onClose }: { slides: Slide[]; start: number; onClose: () => void }) {
   // The slides that play, by their number in the deck: skipped ones are left out (all of them play if every one is skipped).
@@ -371,6 +371,9 @@ function Play({ slides, start, onClose }: { slides: Slide[]; start: number; onCl
   const [move, setMove] = useState<{ kind: Transition; back: boolean }>({ kind: 'none', back: false });
   const [presenter, setPresenter] = useState(false);
   const [black, setBlack] = useState(false);
+  // The laser: a bright dot where the pointer is, the pointer itself hidden.
+  const [laser, setLaser] = useState(false);
+  const [dot, setDot] = useState<{ x: number; y: number } | null>(null);
   const [typed, setTyped] = useState('');
   const [began] = useState(() => Date.now());
   const [now, setNow] = useState(() => Date.now());
@@ -419,6 +422,7 @@ function Play({ slides, start, onClose }: { slides: Slide[]; start: number; onCl
       else if (k === 'Escape') { onClose(); e.preventDefault(); }
       else if (k.toLowerCase() === 'b') { setBlack((v) => !v); e.preventDefault(); }
       else if (k.toLowerCase() === 'p') { setPresenter((v) => !v); e.preventDefault(); }
+      else if (k.toLowerCase() === 'l') { setLaser((v) => !v); e.preventDefault(); }
       e.stopPropagation();
     };
     window.addEventListener('keydown', key, true);
@@ -427,7 +431,8 @@ function Play({ slides, start, onClose }: { slides: Slide[]; start: number; onCl
   const slide = slides[at] ?? blankSlide();
   const next = slides[shown[pos + 1] ?? -1];
   return createPortal(
-    <div className="slide-play" role="dialog" aria-modal="true" aria-label={`Playing slide ${at + 1} of ${slides.length}`} data-idle={idle || undefined} data-presenter={presenter || undefined}
+    <div className="slide-play" role="dialog" aria-modal="true" aria-label={`Playing slide ${at + 1} of ${slides.length}`} data-idle={idle || undefined} data-presenter={presenter || undefined} data-laser={laser || undefined}
+      onPointerMove={(e) => { if (laser) setDot({ x: e.clientX, y: e.clientY }); }}
       onClick={(e) => { if (presenter) return; go(e.clientX < window.innerWidth / 3 ? -1 : 1); }}>
       {presenter ? (
         <div className="slide-presenter">
@@ -451,9 +456,10 @@ function Play({ slides, start, onClose }: { slides: Slide[]; start: number; onCl
         </div>
       )}
       {black && <div className="slide-play-black" aria-label="Screen blacked out" />}
+      {laser && dot && <span className="slide-play-laser" role="img" aria-label="Laser pointer" style={{ left: dot.x, top: dot.y }} />}
       {typed && <span className="slide-play-typed" role="status">Go to slide {typed}</span>}
       <div className="slide-play-progress" aria-hidden="true"><span style={{ width: `${((pos + 1) / shown.length) * 100}%` }} /></div>
-      <span className="slide-play-hint">{pos + 1} / {shown.length} · arrows to move · P presenter view · B black · Esc to stop</span>
+      <span className="slide-play-hint">{pos + 1} / {shown.length} · arrows to move · P presenter view · L laser · B black · Esc to stop</span>
     </div>,
     document.body,
   );

@@ -318,7 +318,7 @@ test('PowerPoint: the deck saves as a .pptx with its notes and chart, and a .ppt
   if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'slides-pptx-opened.png') }); }
 });
 
-test('bullets one at a time: Play brings each bullet in before the next slide, and back takes it away', async () => {
+test('bullets one at a time: Play brings each bullet in before the next slide, and back takes it away; L is a laser pointer', async () => {
   await start();
   await nav().getByRole('button', { name: /^Slide 2: Plan next year/ }).click();
   await format().getByRole('switch', { name: 'Bullets one at a time' }).click();
@@ -346,6 +346,15 @@ test('bullets one at a time: Play brings each bullet in before the next slide, a
   await shell().keyboard.press('2');
   await shell().keyboard.press('Enter');
   await expect(bullet('No laptops')).toBeVisible();
+  // L: the pointer becomes a laser dot that follows it; L again puts the pointer back.
+  await shell().keyboard.press('l');
+  await shell().mouse.move(400, 300);
+  await shell().mouse.move(420, 310);
+  const laser = shell().getByRole('img', { name: 'Laser pointer' });
+  await expect(laser).toBeVisible();
+  await expect.poll(async () => { const b = await laser.boundingBox(); return b ? Math.round(b.x + b.width / 2) : null; }).toBe(420);
+  await shell().keyboard.press('l');
+  await expect(laser).toHaveCount(0);
   await shell().keyboard.press('Escape');
 });
 

@@ -517,12 +517,8 @@ fn shapes_of(xml: &[u8]) -> Vec<ShapeIn> {
                         }
                     }
                     "t" if para.is_some() => in_t = true,
-                    "grpSp" | "graphicFrame" => {
-                        // Groups, tables and charts: their words are not read as slide text.
-                        if shape.is_none() {
-                            show = false;
-                        }
-                    }
+                    // Groups, tables and charts: their words are not read as slide text.
+                    "grpSp" | "graphicFrame" if shape.is_none() => show = false,
                     _ => {}
                 }
                 if shape.is_some() && matches!(name.as_str(), "grpSp") {
