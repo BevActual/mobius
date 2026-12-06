@@ -2001,6 +2001,17 @@ export function App() {
         newWorkbook: () => createActions.find((a) => a.id === 'workbook')!.run(),
         newSheet: () => { if (sheets.data) void sheets.addSheet(`Sheet ${sheets.data.sheets.length + 1}`); },
         insertRow: () => void sheets.shift('row', 0, true),
+        // Apps lead: an Excel file opens as a new workbook; the open workbook saves as one to Exports.
+        ...(window.mobius.sheets?.importXlsx ? { openExcel: () => pickFile('.xlsx,.xlsm,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', (file) => { closeSettings(); openApp('sheets'); void (async () => {
+          const data = (await readFile(file).catch(() => '')).replace(/^data:[^,]*,/, '');
+          const made = data ? await sheets.importXlsx(file.name, data) : 'it could not be read';
+          if (typeof made === 'string') { setToast(`${file.name} could not be opened: ${made}.`); return; }
+          setToast(made.cut ? `Opened ${file.name}. It was bigger than a workbook holds (10,000 rows, 200 columns a sheet), so only part came in.` : `Opened ${file.name} as a workbook.`);
+        })(); }) } : {}),
+        ...(window.mobius.sheets?.exportXlsx && sheets.data ? { exportExcel: () => { const workbook = sheets.data?.workbook; if (!workbook) return; void (async () => {
+          const saved = await window.mobius.sheets?.exportXlsx?.(workbook).catch(() => null);
+          setToast(saved && !('ok' in saved) ? `Saved to Exports/${saved.name}` : `${workbook} could not be exported${saved && 'message' in saved ? `: ${saved.message}` : ''}.`);
+        })(); } } : {}),
       },
       docs: {
         newDocument: () => createActions.find((a) => a.id === 'doc')!.run(),

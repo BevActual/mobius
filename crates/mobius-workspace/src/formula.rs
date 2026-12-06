@@ -690,6 +690,448 @@ impl<'a> Calc<'a> {
                 }
                 Val::Num(if name == "SUMIF" { sum } else { count })
             }
+            _ => return self.call_more(here, name, args),
+        })
+    }
+}
+
+/// Days from 1970-01-01 to a date, and back (Howard Hinnant's civil calendar), for the 1899-12-30 serial dates that
+/// spreadsheets use: 1 is 31 December 1899, 45658 is 1 January 2025.
+fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
+    let y = if m <= 2 { y - 1 } else { y };
+    let era = if y >= 0 { y } else { y - 399 } / 400;
+    let yoe = y - era * 400;
+    let mp = (m + 9) % 12;
+    let doy = (153 * mp + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era * 146_097 + doe - 719_468
+}
+fn civil_from_days(z: i64) -> (i64, i64, i64) {
+    let z = z + 719_468;
+    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let y = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    (if m <= 2 { y + 1 } else { y }, m, d)
+}
+/// 1970-01-01 as a spreadsheet date.
+const UNIX_SERIAL: i64 = 25_569;
+pub fn date_serial(y: i64, m: i64, d: i64) -> f64 {
+    // Months past 12 (or below 1) roll into the years around, as DATE does.
+    let (y, m) = (y + (m - 1).div_euclid(12), (m - 1).rem_euclid(12) + 1);
+    (days_from_civil(y, m, 1) + d - 1 + UNIX_SERIAL) as f64
+}
+/// A day count in spreadsheet serials as (year, month, day).
+pub fn civil_from_serial(days: i64) -> (i64, i64, i64) {
+    civil_from_days(days - UNIX_SERIAL)
+}
+fn date_of(serial: f64) -> (i64, i64, i64) {
+    civil_from_days(serial.floor() as i64 - UNIX_SERIAL)
+}
+/// A cell's value as a date serial: a number, or text like `2026-12-06` or `6/12/2026` (day first when it must be).
+fn as_date(v: &Val) -> Result<f64, &'static str> {
+    if let Val::Text(t) = v {
+        let t = t.trim();
+        let parts: Vec<i64> = t.split(['-', '/', '.']).map(|p| p.trim().parse::<i64>()).collect::<Result<_, _>>().map_err(|_| "#VALUE!")?;
+        return match parts.as_slice() {
+            [y, m, d] if *y > 31 => Ok(date_serial(*y, *m, *d)),
+            [a, b, y] if *a > 12 => Ok(date_serial(*y, *b, *a)),
+            [m, d, y] => Ok(date_serial(*y, *m, *d)),
+            _ => Err("#VALUE!"),
+        };
+    }
+    v.num()
+}
+
+impl Calc<'_> {
+    /// A range argument as rows of values, with its shape (`rows`, `cols`). A single value is a 1×1 grid.
+    fn grid(&mut self, here: &str, e: &Expr) -> Result<(Vec<Vec<Val>>, usize, usize), &'static str> {
+        let Expr::Range(sheet, from, to) = e else {
+            let v = self.eval_inner(here, e)?;
+            return Ok((vec![vec![v]], 1, 1));
+        };
+        let (rows, cols) = (to.0 - from.0 + 1, to.1 - from.1 + 1);
+        if rows * cols > MAX_RANGE {
+            return Err("#REF!");
+        }
+        let name = sheet.as_ref().map_or(here, String::as_str).to_owned();
+        let have = self.sheet_key(&name).map_or(0, |k| self.book[k].len());
+        let mut out = Vec::new();
+        // Rows past the sheet's end are empty: a whole-column range stays cheap.
+        for r in from.0..=to.0.min(have.saturating_sub(1).max(from.0)) {
+            out.push((from.1..=to.1).map(|c| self.cell(&name, r, c)).collect());
+        }
+        Ok((out, rows, cols))
+    }
+
+    fn arg(&mut self, here: &str, args: &[Expr], i: usize) -> Result<Val, &'static str> {
+        self.eval_inner(here, args.get(i).ok_or("#VALUE!")?)
+    }
+    fn num_arg(&mut self, here: &str, args: &[Expr], i: usize) -> Result<f64, &'static str> {
+        self.arg(here, args, i)?.num()
+    }
+    fn text_arg(&mut self, here: &str, args: &[Expr], i: usize) -> Result<String, &'static str> {
+        self.arg(here, args, i)?.text()
+    }
+
+    /// SUMIFS, COUNTIFS and AVERAGEIFS: the cells of `values` (if any) whose row passes every (range, test) pair.
+    fn passing(&mut self, here: &str, pairs: &[Expr]) -> Result<Vec<bool>, &'static str> {
+        if pairs.is_empty() || pairs.len() % 2 != 0 {
+            return Err("#VALUE!");
+        }
+        let mut pass: Option<Vec<bool>> = None;
+        for pair in pairs.chunks(2) {
+            let range = self.values(here, &pair[0])?;
+            let test = self.eval_inner(here, &pair[1])?;
+            let now: Vec<bool> = range.iter().map(|v| matches_criterion(v, &test)).collect();
+            pass = Some(match pass {
+                None => now,
+                Some(before) => before.iter().zip(now.iter().chain(std::iter::repeat(&false))).map(|(a, b)| *a && *b).collect(),
+            });
+        }
+        Ok(pass.unwrap_or_default())
+    }
+
+    /// Where `wanted` is in a list: exactly (case not minding), or with `approximate` the last one not above it in a
+    /// sorted list, as VLOOKUP's TRUE and MATCH's 1 do.
+    fn find_in(list: &[Val], wanted: &Val, approximate: bool) -> Option<usize> {
+        let same = |v: &Val| match (v, wanted) {
+            (Val::Text(a), Val::Text(b)) => a.eq_ignore_ascii_case(b),
+            (Val::Empty, _) => false,
+            (a, b) => match (a.num(), b.num()) {
+                (Ok(x), Ok(y)) if !matches!(a, Val::Text(_)) && !matches!(b, Val::Text(_)) => x == y,
+                _ => a.show().eq_ignore_ascii_case(&b.show()),
+            },
+        };
+        if !approximate {
+            return list.iter().position(same);
+        }
+        let mut best = None;
+        for (i, v) in list.iter().enumerate() {
+            let below = match (v, wanted) {
+                (Val::Text(a), Val::Text(b)) => a.to_lowercase() <= b.to_lowercase(),
+                (Val::Empty, _) => continue,
+                (a, b) => match (a.num(), b.num()) {
+                    (Ok(x), Ok(y)) => x <= y,
+                    _ => false,
+                },
+            };
+            if below { best = Some(i) } else { break }
+        }
+        best
+    }
+
+    fn call_more(&mut self, here: &str, name: &str, args: &[Expr]) -> Result<Val, &'static str> {
+        let n = args.len();
+        let between = |lo: usize, hi: usize| if (lo..=hi).contains(&n) { Ok(()) } else { Err("#VALUE!") };
+        Ok(match name {
+            // ---- logic ----
+            "IFERROR" | "IFNA" => {
+                between(2, 2)?;
+                match self.eval_inner(here, &args[0]) {
+                    Ok(Val::Err(e)) | Err(e) if name == "IFERROR" || e == "#N/A" => self.arg(here, args, 1)?,
+                    Ok(v) => v,
+                    Err(e) => return Err(e),
+                }
+            }
+            "IFS" => {
+                if n < 2 || n % 2 != 0 {
+                    return Err("#VALUE!");
+                }
+                for pair in args.chunks(2) {
+                    if self.eval_inner(here, &pair[0])?.truth()? {
+                        return self.eval_inner(here, &pair[1]);
+                    }
+                }
+                return Err("#N/A");
+            }
+            "SWITCH" => {
+                if n < 3 {
+                    return Err("#VALUE!");
+                }
+                let v = self.arg(here, args, 0)?;
+                let mut i = 1;
+                while i + 1 < n {
+                    let case = self.arg(here, args, i)?;
+                    if Self::find_in(&[case], &v, false).is_some() {
+                        return self.arg(here, args, i + 1);
+                    }
+                    i += 2;
+                }
+                if i < n { self.arg(here, args, i)? } else { return Err("#N/A") }
+            }
+            "XOR" => {
+                let mut odd = false;
+                for a in args {
+                    for v in self.values(here, a)? {
+                        if !matches!(v, Val::Empty) && v.truth()? {
+                            odd = !odd;
+                        }
+                    }
+                }
+                Val::Bool(odd)
+            }
+            "ISBLANK" => { between(1, 1)?; Val::Bool(matches!(self.eval(here, &args[0]), Val::Empty)) }
+            "ISNUMBER" => { between(1, 1)?; Val::Bool(matches!(self.eval(here, &args[0]), Val::Num(_))) }
+            "ISTEXT" => { between(1, 1)?; Val::Bool(matches!(self.eval(here, &args[0]), Val::Text(_))) }
+            "ISERROR" => { between(1, 1)?; Val::Bool(matches!(self.eval(here, &args[0]), Val::Err(_))) }
+            "NA" => return Err("#N/A"),
+            // ---- conditional sums ----
+            "AVERAGEIF" => {
+                between(2, 3)?;
+                let range = self.values(here, &args[0])?;
+                let test = self.arg(here, args, 1)?;
+                let averaged = match args.get(2) { Some(r) => self.values(here, r)?, None => range.clone() };
+                let picked: Vec<f64> = range.iter().enumerate().filter(|(_, v)| matches_criterion(v, &test)).filter_map(|(i, _)| match averaged.get(i) { Some(Val::Num(x)) => Some(*x), _ => None }).collect();
+                if picked.is_empty() { return Err("#DIV/0!") }
+                Val::Num(picked.iter().sum::<f64>() / picked.len() as f64)
+            }
+            "SUMIFS" | "AVERAGEIFS" => {
+                if n < 3 {
+                    return Err("#VALUE!");
+                }
+                let values = self.values(here, &args[0])?;
+                let pass = self.passing(here, &args[1..])?;
+                let picked: Vec<f64> = values.iter().zip(pass.iter()).filter(|(_, p)| **p).filter_map(|(v, _)| if let Val::Num(x) = v { Some(*x) } else { None }).collect();
+                if name == "SUMIFS" {
+                    Val::Num(picked.iter().sum())
+                } else if picked.is_empty() {
+                    return Err("#DIV/0!");
+                } else {
+                    Val::Num(picked.iter().sum::<f64>() / picked.len() as f64)
+                }
+            }
+            "COUNTIFS" => Val::Num(self.passing(here, args)?.iter().filter(|p| **p).count() as f64),
+            "COUNTBLANK" => {
+                between(1, 1)?;
+                Val::Num(self.values(here, &args[0])?.iter().filter(|v| matches!(v, Val::Empty) || matches!(v, Val::Text(t) if t.is_empty())).count() as f64)
+            }
+            "SUMPRODUCT" => {
+                if n == 0 {
+                    return Err("#VALUE!");
+                }
+                let mut lists = Vec::new();
+                for a in args {
+                    lists.push(self.values(here, a)?);
+                }
+                let len = lists[0].len();
+                if lists.iter().any(|l| l.len() != len) {
+                    return Err("#VALUE!");
+                }
+                Val::Num((0..len).map(|i| lists.iter().map(|l| if let Val::Num(x) = l[i] { x } else { 0.0 }).product::<f64>()).sum())
+            }
+            // ---- statistics ----
+            "MEDIAN" | "STDEV" | "VAR" | "STDEVP" | "VARP" | "PRODUCT" | "LARGE" | "SMALL" => {
+                let mut nums = if matches!(name, "LARGE" | "SMALL") { between(2, 2)?; self.numbers(here, &args[..1])? } else { self.numbers(here, args)? };
+                match name {
+                    "PRODUCT" => Val::Num(nums.iter().product()),
+                    "MEDIAN" => {
+                        if nums.is_empty() { return Err("#NUM!") }
+                        nums.sort_by(f64::total_cmp);
+                        let m = nums.len() / 2;
+                        Val::Num(if nums.len() % 2 == 0 { (nums[m - 1] + nums[m]) / 2.0 } else { nums[m] })
+                    }
+                    "LARGE" | "SMALL" => {
+                        let k = self.num_arg(here, args, 1)?.trunc() as usize;
+                        if k == 0 || k > nums.len() { return Err("#NUM!") }
+                        nums.sort_by(f64::total_cmp);
+                        Val::Num(if name == "SMALL" { nums[k - 1] } else { nums[nums.len() - k] })
+                    }
+                    _ => {
+                        let sample = !name.ends_with('P');
+                        let count = nums.len() as f64;
+                        if count < if sample { 2.0 } else { 1.0 } { return Err("#DIV/0!") }
+                        let mean = nums.iter().sum::<f64>() / count;
+                        let var = nums.iter().map(|x| (x - mean).powi(2)).sum::<f64>() / if sample { count - 1.0 } else { count };
+                        Val::Num(if name.starts_with("STDEV") { var.sqrt() } else { var })
+                    }
+                }
+            }
+            // ---- maths ----
+            "SQRT" => { between(1, 1)?; let x = self.num_arg(here, args, 0)?; if x < 0.0 { return Err("#NUM!") } Val::Num(x.sqrt()) }
+            "POWER" => { between(2, 2)?; Val::Num(self.num_arg(here, args, 0)?.powf(self.num_arg(here, args, 1)?)) }
+            "MOD" => {
+                between(2, 2)?;
+                let (a, b) = (self.num_arg(here, args, 0)?, self.num_arg(here, args, 1)?);
+                if b == 0.0 { return Err("#DIV/0!") }
+                Val::Num(a - b * (a / b).floor())
+            }
+            "INT" => { between(1, 1)?; Val::Num(self.num_arg(here, args, 0)?.floor()) }
+            "CEILING" | "FLOOR" => {
+                between(1, 2)?;
+                let x = self.num_arg(here, args, 0)?;
+                let step = if n == 2 { self.num_arg(here, args, 1)? } else { 1.0 };
+                if step == 0.0 { return Ok(Val::Num(0.0)) }
+                Val::Num(if name == "CEILING" { (x / step).ceil() * step } else { (x / step).floor() * step })
+            }
+            "PI" => { between(0, 0)?; Val::Num(std::f64::consts::PI) }
+            "SIGN" => { between(1, 1)?; let x = self.num_arg(here, args, 0)?; Val::Num(if x > 0.0 { 1.0 } else if x < 0.0 { -1.0 } else { 0.0 }) }
+            // ---- text ----
+            "LEFT" | "RIGHT" => {
+                between(1, 2)?;
+                let t: Vec<char> = self.text_arg(here, args, 0)?.chars().collect();
+                let k = if n == 2 { self.num_arg(here, args, 1)? } else { 1.0 };
+                if k < 0.0 { return Err("#VALUE!") }
+                let k = (k as usize).min(t.len());
+                Val::Text(if name == "LEFT" { t[..k].iter().collect() } else { t[t.len() - k..].iter().collect() })
+            }
+            "MID" => {
+                between(3, 3)?;
+                let t: Vec<char> = self.text_arg(here, args, 0)?.chars().collect();
+                let (start, len) = (self.num_arg(here, args, 1)?, self.num_arg(here, args, 2)?);
+                if start < 1.0 || len < 0.0 { return Err("#VALUE!") }
+                let from = (start as usize - 1).min(t.len());
+                Val::Text(t[from..(from + len as usize).min(t.len())].iter().collect())
+            }
+            "FIND" | "SEARCH" => {
+                between(2, 3)?;
+                let (needle, hay) = (self.text_arg(here, args, 0)?, self.text_arg(here, args, 1)?);
+                let start = if n == 3 { self.num_arg(here, args, 2)? as usize } else { 1 };
+                let (needle, hay) = if name == "SEARCH" { (needle.to_lowercase(), hay.to_lowercase()) } else { (needle, hay) };
+                let chars: Vec<char> = hay.chars().collect();
+                if start == 0 || start > chars.len() + 1 { return Err("#VALUE!") }
+                let rest: String = chars[start - 1..].iter().collect();
+                match rest.find(&needle) {
+                    Some(byte) => Val::Num((start + rest[..byte].chars().count()) as f64),
+                    None => return Err("#VALUE!"),
+                }
+            }
+            "SUBSTITUTE" => {
+                between(3, 4)?;
+                let (t, old, new) = (self.text_arg(here, args, 0)?, self.text_arg(here, args, 1)?, self.text_arg(here, args, 2)?);
+                if old.is_empty() { return Ok(Val::Text(t)) }
+                if n == 4 {
+                    let which = self.num_arg(here, args, 3)? as usize;
+                    match t.match_indices(&old).nth(which.saturating_sub(1)).filter(|_| which > 0) {
+                        Some((at, _)) => Val::Text(format!("{}{new}{}", &t[..at], &t[at + old.len()..])),
+                        None => Val::Text(t),
+                    }
+                } else {
+                    Val::Text(t.replace(&old, &new))
+                }
+            }
+            "PROPER" => {
+                between(1, 1)?;
+                let t = self.text_arg(here, args, 0)?;
+                let mut out = String::new();
+                let mut start = true;
+                for c in t.chars() {
+                    if c.is_alphabetic() { if start { out.extend(c.to_uppercase()) } else { out.extend(c.to_lowercase()) } start = false } else { out.push(c); start = true }
+                }
+                Val::Text(out)
+            }
+            "REPT" => {
+                between(2, 2)?;
+                let t = self.text_arg(here, args, 0)?;
+                let k = self.num_arg(here, args, 1)?;
+                if k < 0.0 || (t.len() as f64) * k > 32_767.0 { return Err("#VALUE!") }
+                Val::Text(t.repeat(k as usize))
+            }
+            "TEXTJOIN" => {
+                if n < 3 { return Err("#VALUE!") }
+                let sep = self.text_arg(here, args, 0)?;
+                let skip = self.arg(here, args, 1)?.truth()?;
+                let mut parts = Vec::new();
+                for a in &args[2..] {
+                    for v in self.values(here, a)? {
+                        let t = v.text()?;
+                        if !(skip && t.is_empty()) { parts.push(t) }
+                    }
+                }
+                Val::Text(parts.join(&sep))
+            }
+            "VALUE" => { between(1, 1)?; let v = self.arg(here, args, 0)?; Val::Num(match v { Val::Num(x) => x, other => number(&other.text()?).ok_or("#VALUE!")? }) }
+            "EXACT" => { between(2, 2)?; Val::Bool(self.text_arg(here, args, 0)? == self.text_arg(here, args, 1)?) }
+            // ---- lookups ----
+            "VLOOKUP" | "HLOOKUP" => {
+                between(3, 4)?;
+                let wanted = self.arg(here, args, 0)?;
+                let (grid, _, _) = self.grid(here, &args[1])?;
+                let index = self.num_arg(here, args, 2)?;
+                if index < 1.0 { return Err("#VALUE!") }
+                let index = index as usize - 1;
+                // TRUE (the default) finds the nearest below in a sorted first column; FALSE wants it exactly.
+                let approximate = if n == 4 { self.arg(here, args, 3)?.truth()? } else { true };
+                if name == "VLOOKUP" {
+                    let first: Vec<Val> = grid.iter().map(|r| r.first().cloned().unwrap_or(Val::Empty)).collect();
+                    let row = Self::find_in(&first, &wanted, approximate).ok_or("#N/A")?;
+                    grid[row].get(index).cloned().ok_or("#REF!")?
+                } else {
+                    let first = grid.first().cloned().unwrap_or_default();
+                    let col = Self::find_in(&first, &wanted, approximate).ok_or("#N/A")?;
+                    grid.get(index).and_then(|r| r.get(col)).cloned().unwrap_or(Val::Empty)
+                }
+            }
+            "MATCH" => {
+                between(2, 3)?;
+                let wanted = self.arg(here, args, 0)?;
+                let list = self.values(here, &args[1])?;
+                let kind = if n == 3 { self.num_arg(here, args, 2)? } else { 1.0 };
+                Val::Num(Self::find_in(&list, &wanted, kind != 0.0).ok_or("#N/A")? as f64 + 1.0)
+            }
+            "INDEX" => {
+                between(2, 3)?;
+                let (grid, rows, cols) = self.grid(here, &args[0])?;
+                let r = self.num_arg(here, args, 1)? as usize;
+                let c = if n == 3 { self.num_arg(here, args, 2)? as usize } else { 1 };
+                // A single row takes its one index as the column.
+                let (r, c) = if rows == 1 && n == 2 { (1, r) } else { (r, c) };
+                if r == 0 || c == 0 || r > rows || c > cols { return Err("#REF!") }
+                grid.get(r - 1).and_then(|row| row.get(c - 1)).cloned().unwrap_or(Val::Empty)
+            }
+            "XLOOKUP" => {
+                between(3, 4)?;
+                let wanted = self.arg(here, args, 0)?;
+                let list = self.values(here, &args[1])?;
+                let out = self.values(here, &args[2])?;
+                match Self::find_in(&list, &wanted, false) {
+                    Some(i) => out.get(i).cloned().unwrap_or(Val::Empty),
+                    None if n == 4 => self.arg(here, args, 3)?,
+                    None => return Err("#N/A"),
+                }
+            }
+            // ---- dates (serial numbers, as every spreadsheet keeps them) ----
+            "TODAY" | "NOW" => {
+                between(0, 0)?;
+                let now = chrono::Local::now().naive_local();
+                let days = now.and_utc().timestamp().div_euclid(86_400) as f64 + UNIX_SERIAL as f64;
+                Val::Num(if name == "TODAY" { days.floor() } else { days + f64::from(chrono::Timelike::num_seconds_from_midnight(&now)) / 86_400.0 })
+            }
+            "DATE" => {
+                between(3, 3)?;
+                let (y, m, d) = (self.num_arg(here, args, 0)? as i64, self.num_arg(here, args, 1)? as i64, self.num_arg(here, args, 2)? as i64);
+                let y = if (0..1900).contains(&y) { y + 1900 } else { y };
+                Val::Num(date_serial(y, m, d))
+            }
+            "YEAR" | "MONTH" | "DAY" | "WEEKDAY" => {
+                between(1, 2)?;
+                let serial = as_date(&self.arg(here, args, 0)?)?;
+                let (y, m, d) = date_of(serial);
+                Val::Num(match name {
+                    "YEAR" => y as f64,
+                    "MONTH" => m as f64,
+                    "DAY" => d as f64,
+                    // Sunday is 1, as by default in every spreadsheet; type 2 counts from Monday.
+                    _ => {
+                        let sunday_first = (serial.floor() as i64 - 1).rem_euclid(7) + 1;
+                        if n == 2 && self.num_arg(here, args, 1)? == 2.0 { ((sunday_first + 5) % 7 + 1) as f64 } else { sunday_first as f64 }
+                    }
+                })
+            }
+            "DAYS" => { between(2, 2)?; Val::Num((as_date(&self.arg(here, args, 0)?)? - as_date(&self.arg(here, args, 1)?)?).floor()) }
+            "EDATE" => {
+                between(2, 2)?;
+                let (y, m, d) = date_of(as_date(&self.arg(here, args, 0)?)?);
+                let add = self.num_arg(here, args, 1)? as i64;
+                let (ny, nm) = (y + (m - 1 + add).div_euclid(12), (m - 1 + add).rem_euclid(12) + 1);
+                // The same day, or the month's last when it has fewer.
+                let last = civil_from_days(days_from_civil(ny + nm / 12, nm % 12 + 1, 1) - 1).2;
+                Val::Num(date_serial(ny, nm, d.min(last)))
+            }
             _ => return Err("#NAME?"),
         })
     }
@@ -790,5 +1232,30 @@ mod tests {
         assert_eq!((out[4][0].as_str(), out[4][1].as_str(), out[4][2].as_str(), out[4][3].as_str(), out[4][4].as_str()), ("512", "4", "5", "TRUE", "0"));
         let missing: Book = [("S", sheet(&[&["=Other!A1"]]).leak() as &[Vec<String>])].into_iter().collect();
         assert_eq!(compute(&missing, "S")[0][0], "#REF!");
+    }
+
+    #[test]
+    fn lookups_conditions_text_and_dates() {
+        let s = sheet(&[
+            &["Fruit", "Price", "Kind", "Sold"],
+            &["Apple", "3", "tree", "10"],
+            &["Banana", "1", "plant", "40"],
+            &["Cherry", "6", "tree", "5"],
+            &["=VLOOKUP(\"banana\",A2:C4,2,FALSE)", "=VLOOKUP(4,B2:B4,1)", "=INDEX(A2:C4,3,1)", "=MATCH(\"Cherry\",A2:A4,0)", "=XLOOKUP(\"Kiwi\",A2:A4,B2:B4,\"none\")"],
+            &["=SUMIFS(D2:D4,C2:C4,\"tree\",B2:B4,\">4\")", "=COUNTIFS(C2:C4,\"tree\")", "=IFERROR(1/0,\"oops\")", "=AVERAGEIF(C2:C4,\"tree\",D2:D4)", "=SUMPRODUCT(B2:B4,D2:D4)"],
+            &["=LEFT(\"Mobius\",3)", "=MID(\"Mobius\",3,2)", "=FIND(\"b\",\"Mobius\")", "=SUBSTITUTE(\"a-b-c\",\"-\",\"+\",2)", "=TEXTJOIN(\", \",TRUE,A2:A4)"],
+            &["=DATE(2026,12,6)", "=YEAR(\"2026-12-06\")", "=WEEKDAY(DATE(2026,12,6))", "=DAY(EDATE(DATE(2026,1,31),1))", "=DAYS(\"2026-12-25\",\"2026-12-06\")"],
+            &["=MEDIAN(D2:D4)", "=ROUND(STDEV(2,4,4,4,5,5,7,9),3)", "=LARGE(D2:D4,2)", "=MOD(-3,5)", "=PROPER(\"hello wide world\")"],
+            &["=IFS(B2>5,\"dear\",B2>2,\"fair\")", "=SWITCH(C3,\"tree\",1,\"plant\",2,0)", "=ISBLANK(Z9)", "=HLOOKUP(\"Kind\",A1:D4,2,FALSE)", "=VLOOKUP(\"Kiwi\",A2:B4,2,FALSE)"],
+        ]);
+        let book: Book = [("S", s.as_slice())].into_iter().collect();
+        let out = compute(&book, "S");
+        let row = |r: usize| out[r].iter().map(String::as_str).collect::<Vec<_>>();
+        assert_eq!(row(4), ["1", "1", "Cherry", "3", "none"]);
+        assert_eq!(row(5), ["5", "2", "oops", "7.5", "100"]);
+        assert_eq!(row(6), ["Mob", "bi", "3", "a-b+c", "Apple, Banana, Cherry"]);
+        assert_eq!(row(7), ["46362", "2026", "1", "28", "19"]);
+        assert_eq!(row(8), ["10", "2.138", "10", "2", "Hello Wide World"]);
+        assert_eq!(row(9), ["fair", "2", "TRUE", "tree", "#N/A"]);
     }
 }

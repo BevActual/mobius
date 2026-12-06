@@ -77,7 +77,7 @@ export interface MenuContext {
     database: { newDatabase: () => void; importCsv: () => void };
     terminal: { clear: () => void };
     code: { newProject: () => void; newFile: () => void; save: () => void; runTests: () => void; runTask: () => void };
-    sheets: { newWorkbook: () => void; newSheet: () => void; insertRow: () => void };
+    sheets: { newWorkbook: () => void; newSheet: () => void; insertRow: () => void; openExcel?: () => void; exportExcel?: () => void };
     mail: { newMessage: () => void; getMail: () => void };
     slides: { newDeck: () => void };
     calendar: { newEvent: () => void; quickEvent: () => void; newCalendar: () => void; today: () => void; mode: (mode: 'day' | 'week' | 'month' | 'year' | 'agenda') => void; weekends?: () => void; weekNumbers?: () => void; viewSettings?: () => void; importIcs?: () => void };
@@ -330,6 +330,9 @@ function appMenu(c: MenuContext): Menu | null {
       return { id: 'app', label: 'Sheets', items: [
         item('new-workbook', 'New workbook', d.sheets.newWorkbook),
         item('new-sheet', 'New sheet', d.sheets.newSheet),
+        // Apps lead: Excel workbooks in and out.
+        ...(d.sheets.openExcel ? [separator, item('open-excel', 'Open an Excel file…', d.sheets.openExcel)] : []),
+        ...(d.sheets.exportExcel ? [item('export-excel', 'Export as Excel (.xlsx)', d.sheets.exportExcel)] : []),
       ] };
     case 'docs':
       return { id: 'app', label: 'Docs', items: [

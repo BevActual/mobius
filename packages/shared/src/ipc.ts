@@ -1368,6 +1368,10 @@ export interface MobiusBridge {
     removeSheet(workbook: string, sheet: string): Promise<{ workbook: string; removed: string } | NotesFailure>;
     /** Copies a sheet and its charts into a new tab just after it ("Budget copy"). */
     duplicateSheet?(workbook: string, sheet: string): Promise<{ workbook: string; sheet: string } | NotesFailure>;
+    /** An Excel file (base64) as a new workbook named after it; `cut` when part of it was past Sheets' limits. */
+    importXlsx?(name: string, base64: string): Promise<{ name: string; sheet: string; sheets: string[]; cut: boolean } | NotesFailure>;
+    /** The workbook as an Excel file in the workspace's Exports folder. */
+    exportXlsx?(workbook: string): Promise<{ workbook: string; saved: string; name: string } | NotesFailure>;
     /** Moves a tab to place `to`, counted from 0; answers the new order. */
     moveSheet?(workbook: string, sheet: string, to: number): Promise<{ workbook: string; sheet: string; sheets: string[] } | NotesFailure>;
     /** The person's chart changes on a sheet: each placed at a cell (one already there is replaced), or `remove: true`. */

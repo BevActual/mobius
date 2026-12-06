@@ -11,6 +11,8 @@ describe('number formats', () => {
     expect(formatted('#VALUE!', 'number', 'en-US')).toBe('#VALUE!');
     expect(formatted('48000', 'auto', 'en-US')).toBe('48000');
     expect(formatted('', 'currency', 'en-US')).toBe('');
+    expect(formatted('46362', 'date', 'en-GB')).toBe('6 Dec 2026');
+    expect(formatted('Soon', 'date', 'en-GB')).toBe('Soon');
   });
   it('uses the currency and grouping of the computer’s region', () => {
     expect(localCurrency('en-GB')).toBe('GBP');

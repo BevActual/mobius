@@ -197,6 +197,16 @@ export function useSheets(active = true) {
     await open(made.workbook, made.sheet);
   }, [api, refresh, open]);
 
+  /** An Excel file (base64) as a new workbook, opened at its first sheet; or why it could not be. */
+  const importXlsx = useCallback(async (name: string, base64: string) => {
+    if (!api?.importXlsx) return 'Sheets cannot open Excel files here';
+    const made = await api.importXlsx(name, base64).catch(() => null);
+    if (!made || isNotesFailure(made)) return made?.message ?? 'that file could not be read';
+    await refresh();
+    await open(made.name, made.sheet);
+    return made;
+  }, [api, refresh, open]);
+
   /** Moves a sheet's tab to `to` (from 0). */
   const moveSheet = useCallback(async (sheet: string, to: number) => {
     const d = live.current;
@@ -213,7 +223,7 @@ export function useSheets(active = true) {
     void open(workbook, sheet);
   }, [open]);
 
-  return { available: api !== undefined, settled, openIfIdle, workbooks, data, message, fresh, open, set, shift, createWorkbook, addSheet, renameSheet, removeSheet, duplicateSheet, moveSheet, setCharts, canChart: Boolean(api?.charts), canDuplicate: Boolean(api?.duplicateSheet), canMove: Boolean(api?.moveSheet), refresh, reload };
+  return { available: api !== undefined, settled, openIfIdle, workbooks, data, message, fresh, open, set, shift, createWorkbook, addSheet, renameSheet, removeSheet, duplicateSheet, moveSheet, importXlsx, setCharts, canChart: Boolean(api?.charts), canDuplicate: Boolean(api?.duplicateSheet), canMove: Boolean(api?.moveSheet), refresh, reload };
 }
 
 export type SheetsState = ReturnType<typeof useSheets>;

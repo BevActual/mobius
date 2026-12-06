@@ -17,7 +17,7 @@ const MAX_UNPACKED: u64 = 200 * 1024 * 1024;
 const MAX_PICTURE_EMU: u64 = 6 * 914_400;
 const EMU_PER_PIXEL: u64 = 9_525;
 
-fn esc(text: &str) -> String {
+pub(crate) fn esc(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for c in text.chars() {
         match c {
@@ -505,7 +505,7 @@ pub struct Imported {
     pub pictures: Vec<(String, Vec<u8>)>,
 }
 
-fn part(archive: &mut zip::ZipArchive<Cursor<&[u8]>>, name: &str, budget: &mut u64) -> Option<Vec<u8>> {
+pub(crate) fn part(archive: &mut zip::ZipArchive<Cursor<&[u8]>>, name: &str, budget: &mut u64) -> Option<Vec<u8>> {
     let file = archive.by_name(name).ok()?;
     let size = file.size();
     if size > *budget {
@@ -517,11 +517,11 @@ fn part(archive: &mut zip::ZipArchive<Cursor<&[u8]>>, name: &str, budget: &mut u
     Some(out)
 }
 
-fn local(name: QName<'_>) -> String {
+pub(crate) fn local(name: QName<'_>) -> String {
     String::from_utf8_lossy(name.local_name().as_ref()).into_owned()
 }
 
-fn attr(e: &quick_xml::events::BytesStart<'_>, wanted: &str) -> Option<String> {
+pub(crate) fn attr(e: &quick_xml::events::BytesStart<'_>, wanted: &str) -> Option<String> {
     // The prefix as written first (`w:val`), else the same local name under any prefix.
     let short = wanted.rsplit(':').next().unwrap_or(wanted).as_bytes();
     let all: Vec<_> = e.attributes().filter_map(Result::ok).collect();

@@ -46,3 +46,12 @@ describe('a chart on a sheet', () => {
     expect(nextError([['1']], { r: 0, c: 0 })).toBeNull();
   });
 });
+
+describe('the function library', () => {
+  it('puts every function in exactly one group, and names no function it lacks', async () => {
+    const { FUNCTIONS, FUNCTION_GROUPS } = await import('./sheets-view');
+    const grouped = FUNCTION_GROUPS.flatMap((g) => g.names);
+    expect([...grouped].sort()).toEqual(FUNCTIONS.map((f) => f.name).sort());
+    expect(new Set(grouped).size).toBe(grouped.length);
+  });
+});

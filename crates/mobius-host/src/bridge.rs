@@ -4974,6 +4974,11 @@ impl Bridge {
                 (Some(w), Some(sh), Some(asked)) => s.set_sheet_charts(w, sh, asked),
                 _ => Err("a sheet and its charts are needed".to_owned()),
             },
+            "importXlsx" => match (text(0), text(1)) {
+                (Some(name), Some(data)) => s.import_xlsx(name, data),
+                _ => Err("the file's name and the file are needed".to_owned()),
+            },
+            "exportXlsx" => text(0).ok_or_else(|| "a workbook is needed".to_owned()).and_then(|w| s.export_xlsx(w)),
             "removeSheet" => match (text(0), text(1)) {
                 (Some(w), Some(sh)) => s.remove_sheet(w, sh),
                 _ => Err("a sheet is needed".to_owned()),
@@ -4982,7 +4987,7 @@ impl Bridge {
         };
         match result {
             Ok(value) => {
-                if !matches!(method, "list" | "read") {
+                if !matches!(method, "list" | "read" | "exportXlsx") {
                     let workbook = value.get("workbook").or_else(|| value.get("name")).cloned().unwrap_or(Value::Null);
                     (self.emit)("mobius:sheets-changed", json!({ "workbook": workbook, "by": "person" }));
                 }

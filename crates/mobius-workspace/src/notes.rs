@@ -537,6 +537,12 @@ impl Notes {
 
     /// A new page titled `title` in `notebook`, never replacing one that exists.
     pub fn create_page(&self, notebook: &str, title: &str) -> Res<Value> {
+        self.create_page_with(notebook, title, &|_, starter| Ok(starter.to_owned()))
+    }
+
+    /// A new page whose words `fill` gives, from its path and the usual start, written whole in one go: the file is
+    /// never on disk half made (on Windows a watcher or indexer opening it at once can refuse a second write).
+    fn create_page_with(&self, notebook: &str, title: &str, fill: &dyn Fn(&str, &str) -> Res<String>) -> Res<Value> {
         if !notebook_ok(notebook) || !self.root.join(notebook).is_dir() {
             return Err("that notebook is not there".into());
         }
@@ -549,7 +555,7 @@ impl Notes {
             n += 1;
         }
         let shown = if title.trim().is_empty() { "Untitled" } else { title.trim() };
-        let content = (self.starter)(shown);
+        let content = fill(&path, &(self.starter)(shown))?;
         let file = self.page(&path)?;
         fs::OpenOptions::new().write(true).create_new(true).open(&file).and_then(|mut f| std::io::Write::write_all(&mut f, content.as_bytes())).map_err(|e| e.to_string())?;
         Ok(json!({ "path": path, "content": content, "modified": modified_ms(&file) }))
@@ -978,27 +984,23 @@ impl Notes {
         if !self.root.join(notebook).is_dir() {
             fs::create_dir_all(self.root.join(notebook)).map_err(|e| e.to_string())?;
         }
-        let made = self.create_page(notebook, &title)?;
+        // The page is written whole, its words and pictures read from the Word file before it exists.
+        let made = self.create_page_with(notebook, &title, &|path, _| {
+            let folder = self.files_folder(path).ok_or("that is not a page")?;
+            let dir = folder.file_name().and_then(|f| f.to_str()).unwrap_or_default().to_owned();
+            let read = crate::docx::docx_to_markdown(&bytes, &dir)?;
+            if !read.pictures.is_empty() {
+                fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+                for (picture, data) in &read.pictures {
+                    fs::write(folder.join(picture), data).map_err(|e| e.to_string())?;
+                }
+            }
+            // The page's title is its first heading: a Word file that starts with none gets its file name.
+            let starts_titled = read.markdown.lines().find(|l| !l.trim().is_empty()).is_some_and(|l| l.starts_with("# "));
+            Ok(if starts_titled { read.markdown } else { format!("# {title}\n\n{}", read.markdown) })
+        })?;
         let path = made["path"].as_str().ok_or("the page could not be made")?.to_owned();
-        let folder = self.files_folder(&path).ok_or("that is not a page")?;
-        let dir = folder.file_name().and_then(|f| f.to_str()).unwrap_or_default().to_owned();
-        let read = match crate::docx::docx_to_markdown(&bytes, &dir) {
-            Ok(read) => read,
-            Err(e) => {
-                let _ = fs::remove_file(self.root.join(&path));
-                return Err(e);
-            }
-        };
-        if !read.pictures.is_empty() {
-            fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
-            for (picture, data) in &read.pictures {
-                fs::write(folder.join(picture), data).map_err(|e| e.to_string())?;
-            }
-        }
-        // The page's title is its first heading: a Word file that starts with none gets its file name.
-        let starts_titled = read.markdown.lines().find(|l| !l.trim().is_empty()).is_some_and(|l| l.starts_with("# "));
-        let content = if starts_titled { read.markdown } else { format!("# {title}\n\n{}", read.markdown) };
-        fs::write(self.root.join(&path), &content).map_err(|e| e.to_string())?;
+        let content = made["content"].as_str().unwrap_or_default().to_owned();
         Ok(json!({ "path": path, "title": title_of(&content, &title) }))
     }
 
@@ -1222,7 +1224,7 @@ fn to_base64(bytes: &[u8]) -> String {
 }
 
 /// Plain or `data:…;base64,` text back to bytes; `None` if it is not base64.
-fn from_base64(text: &str) -> Option<Vec<u8>> {
+pub(crate) fn from_base64(text: &str) -> Option<Vec<u8>> {
     let body = text.split_once(";base64,").map_or(text, |(_, b)| b);
     let mut out = Vec::with_capacity(body.len() / 4 * 3);
     let (mut acc, mut bits) = (0u32, 0u32);
