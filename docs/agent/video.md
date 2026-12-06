@@ -1,0 +1,36 @@
+# Video: a project's cut
+
+A Video project is the folder `video/<project>/`: the clips (never change, rename or delete them), `cut.json` (the
+edit, the only file to change), and `Exports/` (films and still frames the person saved). Read `video.clips` first for
+the clips and their lengths in seconds.
+
+```json
+{
+  "version": 1,
+  "shots": [
+    {"id":"s1","clip":"terrace.mp4","in":2.5,"out":8,"title":"Day one","titleAt":"top","titleSize":"l","fadeIn":1},
+    {"id":"s2","clip":"sunset.mov","in":0,"out":6.2,"speed":0.5,"look":"warm"},
+    {"id":"s3","clip":"dance.mp4","in":1,"out":9,"speed":2,"volume":0,"adjust":{"brightness":110,"contrast":100,"saturation":130},"fadeOut":2}
+  ],
+  "music": {"clip":"song.mp3","volume":0.6,"fadeOut":2},
+  "shape": "9:16"
+}
+```
+
+Shots play in order, each the part of its clip from `in` to `out` seconds (within the clip's length, `out` after
+`in`). Keep the ids of shots you keep, and give new shots new ids. Leave out anything at its default.
+
+| Field | On | Values | Default |
+| --- | --- | --- | --- |
+| `title` | shot | text over the picture | none |
+| `titleAt` | shot | `top`, `middle`, `bottom` (lower third) | `bottom` |
+| `titleSize` | shot | `s`, `m`, `l` | `m` |
+| `speed` | shot | 0.25 to 4. At 2 the shot plays twice as fast and lasts half as long in the film | 1 |
+| `volume` | shot | 0 (muted) to 1 | 1 |
+| `look` | shot | `bw`, `warm`, `cool`, `vivid`, `faded` | none |
+| `adjust` | shot | `{brightness, contrast, saturation}`, each 0 to 200 percent | all 100 |
+| `fadeIn`, `fadeOut` | shot | seconds from or to black, 0 to 5 | none |
+| `music` | cut | `{clip, volume 0 to 1, fadeOut seconds}`: a sound clip that plays under the whole film, looping, and fades out at the end | none |
+| `shape` | cut | `16:9`, `9:16` (phones), `1:1` (square). Pictures of another shape sit inside it with black around | the first clip's own shape |
+
+A film's length is the sum of each shot's `(out - in) / speed`.

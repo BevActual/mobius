@@ -6,10 +6,34 @@
  *         { "id": "s2", "clip": "sunset.mov", "in": 0, "out": 6.2 } ] }
  *
  * Shots play in order, each the part of its clip from `in` to `out` seconds, with an optional title over it. The
- * clips are never changed.
+ * clips are never changed. Optional, and left out at their defaults:
+ *
+ * - a shot's `speed` (0.25 to 4; 2 plays twice as fast, so the shot is half as long) and `volume` (0 to 1; 0 is mute),
+ * - its picture `look` (bw, warm, cool, vivid, faded) and `adjust` {brightness, contrast, saturation} in percent (100 is as shot),
+ * - `fadeIn` / `fadeOut` from and to black, in seconds,
+ * - `titleAt` (top, middle, bottom) and `titleSize` (s, m, l),
+ * - the cut's `music` {clip, volume, fadeOut}: a sound clip under the whole film, and its `shape` (16:9, 9:16, 1:1;
+ *   left out, the first clip's own shape).
  */
-export interface Shot { id: string; clip: string; in: number; out: number; title: string }
-export interface Cut { version: 1; shots: Shot[] }
+export type Look = 'bw' | 'warm' | 'cool' | 'vivid' | 'faded';
+export interface Adjust { brightness: number; contrast: number; saturation: number }
+export type TitleAt = 'top' | 'middle' | 'bottom';
+export type TitleSize = 's' | 'm' | 'l';
+export interface Shot {
+  id: string; clip: string; in: number; out: number; title: string;
+  speed?: number; volume?: number; look?: Look; adjust?: Adjust; fadeIn?: number; fadeOut?: number; titleAt?: TitleAt; titleSize?: TitleSize;
+}
+export interface Music { clip: string; volume: number; fadeOut: number }
+export type Shape = '16:9' | '9:16' | '1:1';
+export interface Cut { version: 1; shots: Shot[]; music?: Music; shape?: Shape }
+
+export const LOOKS: readonly { id: Look | ''; name: string }[] = [
+  { id: '', name: 'None' }, { id: 'bw', name: 'Black & white' }, { id: 'warm', name: 'Warm' }, { id: 'cool', name: 'Cool' }, { id: 'vivid', name: 'Vivid' }, { id: 'faded', name: 'Faded' },
+];
+export const SPEEDS = [0.25, 0.5, 1, 1.5, 2, 4] as const;
+export const SHAPES: readonly { id: Shape | ''; name: string }[] = [{ id: '', name: 'As shot' }, { id: '16:9', name: 'Wide 16:9' }, { id: '9:16', name: 'Tall 9:16' }, { id: '1:1', name: 'Square 1:1' }];
+const LOOK_IDS: readonly string[] = ['bw', 'warm', 'cool', 'vivid', 'faded'];
+const clampNum = (v: unknown, lo: number, hi: number): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? Math.round(Math.min(hi, Math.max(lo, v)) * 100) / 100 : undefined);
 
 const obj = (v: unknown): Record<string, unknown> => (typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
 const secs = (v: unknown, fallback: number) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.round(v * 100) / 100 : fallback);
@@ -26,19 +50,95 @@ export function parseCut(text: string | null): Cut {
     taken.add(id);
     const start = secs(o.in, 0);
     const end = Math.max(start + 0.1, secs(o.out, start + 3));
-    return [{ id, clip: o.clip.slice(0, 200), in: start, out: Math.round(end * 100) / 100, title: typeof o.title === 'string' ? o.title.slice(0, 200) : '' }];
+    const shot: Shot = { id, clip: o.clip.slice(0, 200), in: start, out: Math.round(end * 100) / 100, title: typeof o.title === 'string' ? o.title.slice(0, 200) : '' };
+    const speed = clampNum(o.speed, 0.25, 4);
+    if (speed !== undefined && speed !== 1) shot.speed = speed;
+    const volume = clampNum(o.volume, 0, 1);
+    if (volume !== undefined && volume !== 1) shot.volume = volume;
+    if (typeof o.look === 'string' && LOOK_IDS.includes(o.look)) shot.look = o.look as Look;
+    const a = obj(o.adjust);
+    const adjust = { brightness: clampNum(a.brightness, 0, 200) ?? 100, contrast: clampNum(a.contrast, 0, 200) ?? 100, saturation: clampNum(a.saturation, 0, 200) ?? 100 };
+    if (adjust.brightness !== 100 || adjust.contrast !== 100 || adjust.saturation !== 100) shot.adjust = adjust;
+    const fadeIn = clampNum(o.fadeIn, 0, 5), fadeOut = clampNum(o.fadeOut, 0, 5);
+    if (fadeIn) shot.fadeIn = fadeIn;
+    if (fadeOut) shot.fadeOut = fadeOut;
+    if (o.titleAt === 'top' || o.titleAt === 'middle') shot.titleAt = o.titleAt;
+    if (o.titleSize === 's' || o.titleSize === 'l') shot.titleSize = o.titleSize;
+    return [shot];
   });
-  return { version: 1, shots };
+  const cut: Cut = { version: 1, shots };
+  const m = obj(obj(raw).music);
+  if (typeof m.clip === 'string' && m.clip) cut.music = { clip: m.clip.slice(0, 200), volume: clampNum(m.volume, 0, 1) ?? 0.6, fadeOut: clampNum(m.fadeOut, 0, 10) ?? 2 };
+  const shape = obj(raw).shape;
+  if (shape === '16:9' || shape === '9:16' || shape === '1:1') cut.shape = shape;
+  return cut;
 }
 
 /** One shot to a line. */
 export function writeCut(cut: Cut): string {
-  const line = (s: Shot) => JSON.stringify({ id: s.id, clip: s.clip, in: s.in, out: s.out, ...(s.title ? { title: s.title } : {}) });
+  const line = (s: Shot) => JSON.stringify({
+    id: s.id, clip: s.clip, in: s.in, out: s.out, ...(s.title ? { title: s.title } : {}),
+    ...(s.speed !== undefined && s.speed !== 1 ? { speed: s.speed } : {}), ...(s.volume !== undefined && s.volume !== 1 ? { volume: s.volume } : {}),
+    ...(s.look ? { look: s.look } : {}), ...(s.adjust && (s.adjust.brightness !== 100 || s.adjust.contrast !== 100 || s.adjust.saturation !== 100) ? { adjust: s.adjust } : {}),
+    ...(s.fadeIn ? { fadeIn: s.fadeIn } : {}), ...(s.fadeOut ? { fadeOut: s.fadeOut } : {}),
+    ...(s.title && s.titleAt && s.titleAt !== 'bottom' ? { titleAt: s.titleAt } : {}), ...(s.title && s.titleSize && s.titleSize !== 'm' ? { titleSize: s.titleSize } : {}),
+  });
   const body = cut.shots.map((s) => `    ${line(s)}`).join(',\n');
-  return `{\n  "version": 1,\n  "shots": [${body ? `\n${body}\n  ` : ''}]\n}\n`;
+  const extra = `${cut.music ? `,\n  "music": ${JSON.stringify(cut.music)}` : ''}${cut.shape ? `,\n  "shape": ${JSON.stringify(cut.shape)}` : ''}`;
+  return `{\n  "version": 1,\n  "shots": [${body ? `\n${body}\n  ` : ''}]${extra}\n}\n`;
 }
 
-export const shotLength = (s: Shot) => Math.max(0, s.out - s.in);
+/** How fast a shot plays: 1 unless set. */
+export const speedOf = (s: Shot) => s.speed ?? 1;
+/** How long a shot plays in the film: its part of the clip, faster or slower. */
+export const shotLength = (s: Shot) => Math.max(0, (s.out - s.in) / speedOf(s));
+/** The time in its clip `dt` seconds into a shot. */
+export const clipTimeAt = (s: Shot, dt: number) => Math.min(s.out, s.in + Math.max(0, dt) * speedOf(s));
+/** How far into the shot (film seconds) its clip is at `clipTime`. */
+export const shotTimeAt = (s: Shot, clipTime: number) => Math.max(0, (clipTime - s.in) / speedOf(s));
+
+const LOOK_FILTERS: Record<Look, string> = {
+  bw: 'grayscale(1) contrast(1.08)',
+  warm: 'sepia(0.22) saturate(1.12) hue-rotate(-8deg)',
+  cool: 'saturate(0.92) hue-rotate(12deg) brightness(1.02)',
+  vivid: 'saturate(1.45) contrast(1.1)',
+  faded: 'contrast(0.84) saturate(0.7) brightness(1.08)',
+};
+/** A shot's look as a CSS filter, the same for the viewer and the export's canvas; 'none' when it is as shot. */
+export function lookFilter(s: Shot): string {
+  const parts: string[] = [];
+  if (s.look) parts.push(LOOK_FILTERS[s.look]);
+  const a = s.adjust;
+  if (a && a.brightness !== 100) parts.push(`brightness(${a.brightness / 100})`);
+  if (a && a.contrast !== 100) parts.push(`contrast(${a.contrast / 100})`);
+  if (a && a.saturation !== 100) parts.push(`saturate(${a.saturation / 100})`);
+  return parts.length ? parts.join(' ') : 'none';
+}
+
+/** How dark the picture is `dt` seconds into a shot from its fades: 0 clear, 1 black. */
+export function fadeAt(s: Shot, dt: number): number {
+  const len = shotLength(s);
+  let dark = 0;
+  if (s.fadeIn && dt < s.fadeIn) dark = Math.max(dark, 1 - dt / s.fadeIn);
+  if (s.fadeOut && dt > len - s.fadeOut) dark = Math.max(dark, 1 - (len - dt) / s.fadeOut);
+  return Math.min(1, Math.max(0, dark));
+}
+
+/** How loud the music is at `t` in a film of `total` seconds: its volume, falling to nothing over its last seconds. */
+export function musicGain(music: Music, t: number, total: number): number {
+  const left = total - t;
+  return music.fadeOut > 0 && left < music.fadeOut ? music.volume * Math.max(0, left / music.fadeOut) : music.volume;
+}
+
+/** Where a title sits, as a share of the picture's height from the top, and its size as a share of the height. */
+export function titleBox(s: Shot): { y: number; size: number } {
+  const y = s.titleAt === 'top' ? 0.16 : s.titleAt === 'middle' ? 0.52 : 0.82;
+  const size = s.titleSize === 's' ? 0.05 : s.titleSize === 'l' ? 0.11 : 0.075;
+  return { y, size };
+}
+
+/** The film's shape as width over height, or null for the first clip's own. */
+export const shapeRatio = (shape: Shape | undefined): number | null => (shape === '16:9' ? 16 / 9 : shape === '9:16' ? 9 / 16 : shape === '1:1' ? 1 : null);
 export const cutLength = (cut: Cut) => cut.shots.reduce((sum, s) => sum + shotLength(s), 0);
 
 /** Where a moment of the cut falls: which shot, and the time in its clip. */
@@ -47,7 +147,7 @@ export function locate(cut: Cut, t: number): { index: number; clipTime: number }
   for (let i = 0; i < cut.shots.length; i++) {
     const s = cut.shots[i]!;
     const len = shotLength(s);
-    if (t < at + len || i === cut.shots.length - 1) return { index: i, clipTime: Math.min(s.out, s.in + Math.max(0, t - at)) };
+    if (t < at + len || i === cut.shots.length - 1) return { index: i, clipTime: clipTimeAt(s, t - at) };
     at += len;
   }
   return null;
