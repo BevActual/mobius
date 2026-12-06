@@ -199,7 +199,32 @@ export function calendarGlance(events: readonly CalendarEvent[], now: Date): { l
 /** A colour for each calendar, by its place in the list, the same everywhere it is drawn. */
 // Neighbours are far apart in hue, so the first calendars never look alike, and Mobius's colour, Mobius's own colour, comes last.
 export const PALETTE = ['#0a84ff', '#ff9f0a', '#34c759', '#af52de', '#ff3b30', '#00a3a3', '#a2845e', '#5856d6'];
-export const calendarColor = (calendars: readonly string[], name: string) => PALETTE[Math.max(0, calendars.indexOf(name)) % PALETTE.length]!;
+/** The palette's colours by name, for the calendar menu's Colour choices. */
+export const PALETTE_NAMES = ['Blue', 'Orange', 'Green', 'Purple', 'Red', 'Teal', 'Brown', 'Indigo'] as const;
+const COLORS_KEY = 'mobius.calendar.colors';
+const COLORS_EVENT = 'mobius:calendar-colors';
+let chosenColors: Record<string, string> | null = null;
+const colorsChosen = (): Record<string, string> => {
+  if (chosenColors) return chosenColors;
+  try {
+    const v: unknown = JSON.parse(window.localStorage.getItem(COLORS_KEY) ?? '{}');
+    chosenColors = v && typeof v === 'object' ? Object.fromEntries(Object.entries(v as Record<string, unknown>).filter((e): e is [string, string] => typeof e[1] === 'string' && PALETTE.includes(e[1]))) : {};
+  } catch { chosenColors = {}; }
+  return chosenColors;
+};
+/** A calendar's colour: the one the person chose for it (kept on this computer, as Apple Calendar does), else its place in the palette. */
+export const calendarColor = (calendars: readonly string[], name: string) => colorsChosen()[name] ?? PALETTE[Math.max(0, calendars.indexOf(name)) % PALETTE.length]!;
+/** Choose a calendar's colour (null: back to its own); `rename` moves a choice to a calendar's new name. */
+export function setCalendarColor(name: string, color: string | null, rename?: string): void {
+  const next = { ...colorsChosen() };
+  const kept = next[name];
+  delete next[name];
+  if (rename !== undefined) { if (kept) next[rename] = kept; } else if (color) next[name] = color;
+  chosenColors = next;
+  try { window.localStorage.setItem(COLORS_KEY, JSON.stringify(next)); } catch { /* Not kept. */ }
+  window.dispatchEvent(new Event(COLORS_EVENT));
+}
+export const onCalendarColors = (listener: () => void): (() => void) => { window.addEventListener(COLORS_EVENT, listener); return () => window.removeEventListener(COLORS_EVENT, listener); };
 
 /** Which calendars are hidden, per device. */
 const HIDDEN_KEY = 'mobius.calendar.hidden';
