@@ -977,3 +977,43 @@ test('the Pixel brush paints whole, solid pixels; the pixel grid shows close up'
   await expect(shell().getByRole('menuitemcheckbox', { name: 'Pixel grid' }).or(shell().getByRole('menuitem', { name: 'Pixel grid' }))).toBeVisible();
   await shell().keyboard.press('Escape');
 });
+
+test('the top bar’s tabs: Draw keeps the tools, Select works on the selection, Adjust starts a filter, Image shows the grid', async () => {
+  await start();
+  await shell().getByRole('button', { name: 'New picture' }).first().click();
+  const sheet = shell().getByRole('dialog', { name: 'New picture' });
+  await sheet.getByRole('textbox', { name: 'Name' }).fill('Tabs');
+  await sheet.getByRole('button', { name: 'Create' }).click();
+  const tabs = shell().getByRole('tablist', { name: 'Toolbar' });
+  await expect(tabs.locator('.bar-tab-label')).toHaveText(['Draw', 'Select', 'Adjust', 'Image', 'View']);
+  const bar = shell().locator('.context-strip');
+  const tab = (name: string) => tabs.getByRole('tab', { name, exact: true }).click();
+  const shot = async (name: string) => {
+    if (!process.env.MOBIUS_SCREENS) return;
+    await shell().waitForTimeout(400);
+    await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, `paint-${name}.png`) });
+  };
+  await expect(bar.getByRole('radiogroup', { name: 'Tool' })).toBeVisible();
+  await shot('draw');
+  // Select: Deselect waits for a selection; Select all makes one.
+  await tab('Select');
+  await expect(bar.getByRole('radiogroup', { name: 'Tool' })).toBeHidden();
+  await expect(bar.getByRole('button', { name: 'Deselect' })).toBeDisabled();
+  await bar.getByRole('button', { name: 'Select all' }).click();
+  await expect(bar.getByRole('button', { name: 'Deselect' })).toBeEnabled();
+  await shot('select');
+  await bar.getByRole('button', { name: 'Deselect' }).click();
+  // Adjust: Blur… opens the filter's bar.
+  await tab('Adjust');
+  await bar.getByRole('button', { name: 'Blur…' }).click();
+  await expect(shell().getByRole('toolbar', { name: 'Blur' })).toBeVisible();
+  await shot('adjust');
+  await shell().getByRole('toolbar', { name: 'Blur' }).getByRole('button', { name: 'Cancel' }).click();
+  // Image: Pixel grid is a switch, on to begin with.
+  await tab('Image');
+  const grid = bar.getByRole('button', { name: 'Pixel grid' });
+  await expect(grid).toHaveAttribute('aria-pressed', 'true');
+  await shot('image');
+  await grid.click();
+  await expect(grid).toHaveAttribute('aria-pressed', 'false');
+});

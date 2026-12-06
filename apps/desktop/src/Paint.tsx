@@ -3,12 +3,12 @@
  * panel lists them; the page is the picture, with the tools in the window's toolbar and the Layers panel at the right.
  */
 import { createPortal } from 'react-dom';
-import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { isNotesFailure } from '@mobius/shared';
 import { ContextMenu } from './ContextMenu';
 import { EmptyState } from './EmptyState';
 import { SideNew } from './SideNew';
-import { AppMenu, AppSidebar, Button, Checkbox, Dialog, Menu, PanelLayout, Segmented, Select, SidebarSearch, Slider, TextField, ToolbarControls, ToolbarItem, ToolbarUndoFrom, type MenuEntry, type PanelSpec } from './ui';
+import { AppMenu, AppSidebar, Button, Checkbox, Dialog, Menu, PanelLayout, Segmented, Select, SidebarSearch, Slider, TextField, ToolbarControls, ToolbarItem, ToolbarUndoFrom, useToolbarTabs, type MenuEntry, type PanelSpec } from './ui';
 import { BLENDS, BRUSH_SIZES, MAX_LAYERS, MAX_SIDE, SIZES, brushById, pixelSquare, clampZoom, clipRect, dabsAlong, fitZoom, hexOf, hexToRgb, readBrush, stabilise, withRecent, zoomStep, zoomWords, type BrushSettings, type Dab } from './paint-doc';
 import { loadBrush, stampDabs, widthAt, type LoadedBrush } from './paint-brush';
 import { BrushPicker, ColorPicker } from './PaintPickers';
@@ -122,6 +122,16 @@ function useBrush(): [BrushState, (b: Partial<BrushState>) => void] {
 }
 
 /** The pictures, newest first, each with a small picture of itself. */
+const PAINT_TABS = [{ id: 'home', label: 'Draw', key: 'D' }, { id: 'select', label: 'Select', key: 'S' }, { id: 'adjust', label: 'Adjust', key: 'A' }, { id: 'image', label: 'Image', key: 'I' }] as const;
+function PaintTabs() {
+  useToolbarTabs(PAINT_TABS);
+  return null;
+}
+const barText = (label: string, title: string, onClick: () => void, disabled = false, pressed?: boolean) => (
+  <button type="button" className="strip-btn bar-text-btn" title={title} disabled={disabled}
+    {...(pressed === undefined ? {} : { 'aria-pressed': pressed })} onMouseDown={(e) => e.preventDefault()} onClick={onClick}>{label}</button>
+);
+
 export function PaintSidebar({ paint }: { paint: PaintState }) {
   const [query, setQuery] = useState('');
   const [making, setMaking] = useState(false);
@@ -1377,6 +1387,45 @@ function PaintCanvas({ paint, onNew, onOpen }: { paint: PaintState; onNew: () =>
         </ToolbarItem>
         {/* Undo and Redo are the shell's, pinned at the tool row's start: they press the picture's own. */}
         <ToolbarUndoFrom undo={paint.undo} redo={paint.redo} canUndo={paint.canUndo} canRedo={paint.canRedo} {...(paint.undoLabel ? { undoLabel: paint.undoLabel } : {})} />
+      </ToolbarControls>
+      <PaintTabs />
+      {/* Select: what is picked, and what to do with it. */}
+      <ToolbarControls label="Selection" tab="select">
+        {barText('Select all', 'Select all (Ctrl+A)', selectCmd.all)}
+        {barText('Deselect', 'Deselect (Ctrl+D)', selectCmd.none, !sel)}
+        {barText('Reselect', 'Reselect (Ctrl+Shift+D)', selectCmd.again, !!sel || !lastSel.current)}
+        {barText('Invert', 'Invert selection (Ctrl+Shift+I)', selectCmd.invert)}
+      </ToolbarControls>
+      <ToolbarControls label="With the selection" tab="select">
+        {barText('Fill with colour', 'Fill with the brush colour (Alt+Backspace)', selectCmd.fill)}
+        {barText('Clear', 'Clear what is selected (Delete)', selectCmd.clear, !sel)}
+        {barText('Generative fill…', 'Fill the selection with what you describe, or remove what is there', () => { setFillMade(null); setFillAsk((a) => a ?? ''); }, !sel || fillBusy)}
+        {barText(sel ? 'Layer via copy' : 'Duplicate layer', sel ? 'Copy the selection to a new layer (Ctrl+J)' : 'Duplicate the layer (Ctrl+J)', selectCmd.copyToLayer)}
+        {barText('Crop to selection', 'Crop the picture to the selection', selectCmd.crop, !sel)}
+      </ToolbarControls>
+      {/* Adjust: filters on the layer, and adjustment layers. */}
+      <ToolbarControls label="Filters" tab="adjust">
+        {FILTERS.map((f) => <Fragment key={f.kind}>{barText(`${f.name}…`, `${f.name} the layer${sel ? ', inside the selection' : ''}`, () => startFilter(f.kind), !!filt || !layer || !!layer.adjust)}</Fragment>)}
+      </ToolbarControls>
+      <ToolbarControls label="Layers" tab="adjust">
+        {barText('Adjustment layer', 'A new adjustment layer: levels, colour and more, changeable later', selectCmd.adjust, paint.layers.length >= MAX_LAYERS)}
+        {barText(layer?.clip ? 'Release clip' : 'Clip to below', layer?.clip ? 'Release clipping mask (Ctrl+Alt+G)' : 'Clip to the layer below (Ctrl+Alt+G)', selectCmd.clip, !layer || paint.layers.indexOf(layer) >= paint.layers.length - 1)}
+      </ToolbarControls>
+      {/* Image: turn, flip and size the picture; grid and frames. */}
+      <ToolbarControls label="Transform" tab="image">
+        {barText(lifting ? 'Apply transform' : 'Free transform', lifting ? 'Apply transform (Enter)' : 'Free transform (Ctrl+T)', selectCmd.transform)}
+        {barText('Flip across', 'Flip horizontal', selectCmd.flipH)}
+        {barText('Flip down', 'Flip vertical', selectCmd.flipV)}
+        {barText('Rotate right', 'Rotate 90° clockwise', () => selectCmd.turn(1))}
+        {barText('Rotate left', 'Rotate 90° anticlockwise', () => selectCmd.turn(-1))}
+      </ToolbarControls>
+      <ToolbarControls label="Size" tab="image">
+        {barText('Canvas size…', 'Change the canvas around the picture', () => setSizing('canvas'))}
+        {barText('Image size…', 'Scale the whole picture', () => setSizing('image'))}
+      </ToolbarControls>
+      <ToolbarControls label="Show" tab="image">
+        {barText('Pixel grid', 'Show the pixel grid when zoomed in', () => setGrid(!grid), false, grid)}
+        {barText('Animation', 'Animation frames', () => { setPlaying(false); paint.setAnimation(anim ? null : ANIMATION); }, false, !!anim)}
       </ToolbarControls>
       <AppMenu label="Paint" entries={[
         ...fileEntries(paint, onNew, onOpen),
