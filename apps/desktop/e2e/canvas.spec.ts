@@ -50,7 +50,7 @@ const saved = () => JSON.parse(fs.readFileSync(file(), 'utf8')) as { items: Item
 const board = (): Locator => shell().getByRole('application', { name: 'Board' });
 const tools = (): Locator => shell().getByRole('toolbar', { name: 'Canvas tools' });
 
-async function start(replies: ModelReply[] = []): Promise<void> {
+async function start(replies: ModelReply[] = [], empty = false): Promise<void> {
   model = await startModel(replies);
   mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
   await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
@@ -58,7 +58,7 @@ async function start(replies: ModelReply[] = []): Promise<void> {
   await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Canvas');
   await shell().keyboard.press('Enter');
   await shell().getByRole('button', { name: 'Ideas', exact: true }).click();
-  await expect(board().getByLabel('Sticky: Walkable')).toBeVisible();
+  if (empty) await expect(board()).toBeVisible(); else await expect(board().getByLabel('Sticky: Walkable')).toBeVisible();
 }
 
 /** Drags with the mouse from the middle of one element to the middle of another (or by an offset). */
@@ -170,4 +170,71 @@ test('the Inspector shows the picked item and changes its text and size', async 
   await expect.poll(() => saved().items.find((x) => x.id === 's1')?.text).toBe('Walkable and quiet');
   await about.getByRole('spinbutton', { name: 'Width' }).fill('240');
   await expect.poll(() => saved().items.find((x) => x.id === 's1')?.w).toBe(240);
+});
+
+test('sections carry what is in them, items arrange and lock, arrows change style, pictures come in, and the board exports', async () => {
+  // A section around the two stickies: moving it moves them too.
+  fs.writeFileSync(file(), JSON.stringify({ version: 1, items: [{ id: 'f1', type: 'section', x: -40, y: -40, w: 500, h: 260, color: 'grey', text: 'Section' }, ...IDEAS.items, { id: 'a1', type: 'arrow', from: 's1', to: 'b1' }] }));
+  await start();
+  const item = (name: RegExp) => board().getByRole('button', { name });
+  const section = item(/^Section: Section$/);
+  await expect(section).toBeVisible();
+  const s = await section.boundingBox();
+  // Pressed in its margin, left of the first sticky.
+  await shell().mouse.move(s!.x + 12, s!.y + 12);
+  await shell().mouse.down();
+  await shell().mouse.move(s!.x + 72, s!.y + 72, { steps: 6 });
+  await shell().mouse.up();
+  await expect.poll(() => saved().items.find((x) => x.id === 's1')!.x).not.toBe(0);
+  expect(saved().items.find((x) => x.id === 'b1')!.x).toBe(110);
+
+  // Right-click: Bring to Front, then Lock; a locked sticky cannot be deleted.
+  await item(/^Sticky: Walkable/).click({ button: 'right' });
+  await shell().getByRole('menuitem', { name: 'Bring to Front' }).click();
+  await expect.poll(() => saved().items.filter((x) => x.type !== 'arrow').pop()!.id).toBe('s1');
+  await item(/^Sticky: Walkable/).click({ button: 'right' });
+  await shell().getByRole('menuitem', { name: 'Lock' }).click();
+  await expect.poll(() => (saved().items.find((x) => x.id === 's1') as { locked?: boolean }).locked).toBe(true);
+  await shell().keyboard.press('Delete');
+  await expect(item(/^Sticky: Walkable/)).toBeVisible();
+
+  // An arrow: dashed, with heads at both ends.
+  await board().locator('.canvas-arrow-label').first().click();
+  await tools().getByRole('combobox', { name: 'Line' }).selectOption('dashed');
+  await tools().getByRole('combobox', { name: 'Arrow heads' }).selectOption('both');
+  await expect.poll(() => saved().items.find((x) => x.id === 'a1') as Record<string, unknown>).toMatchObject({ line: 'dashed', heads: 'both' });
+
+  // A picture from this computer, kept beside the board.
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAFElEQVR4nGP8z8Dwn4GBgYmBgQEAHgMCAeQnS0QAAAAASUVORK5CYII=', 'base64');
+  const chooser = shell().waitForEvent('filechooser');
+  await tools().getByRole('button', { name: 'Add picture' }).click();
+  await (await chooser).setFiles({ name: 'map.png', mimeType: 'image/png', buffer: png });
+  await expect.poll(() => saved().items.find((x) => x.type === 'image') as Record<string, unknown> | undefined).toMatchObject({ src: 'Ideas%20files/map.png' });
+  expect(fs.existsSync(path.join(userData, 'workspace', 'boards', 'Offsite', 'Ideas files', 'map.png'))).toBe(true);
+  await expect(board().locator('img.canvas-picture')).toBeVisible();
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'canvas-round.png') }); }
+
+  // Export: an SVG drawing into Exports.
+  await tools().getByRole('button', { name: 'Export' }).click();
+  await shell().getByRole('menuitem', { name: 'SVG drawing' }).click();
+  await expect(shell().locator('.canvas-note')).toHaveText('Saved to Files, Exports › Ideas.svg');
+  const svg = fs.readFileSync(path.join(userData, 'workspace', 'Exports', 'Ideas.svg'), 'utf8');
+  expect(svg).toContain('Walkable');
+  expect(svg).toContain('data:image/png;base64');
+
+  // The Section tool adds a new one, behind everything (first in the file).
+  await tools().getByRole('radio', { name: 'Section' }).click();
+  const box = await board().boundingBox();
+  await board().click({ position: { x: box!.width - 120, y: box!.height - 80 } });
+  await expect.poll(() => saved().items.filter((x) => x.type === 'section')).toHaveLength(2);
+  expect(saved().items[0]!.type).toBe('section');
+});
+
+test('an empty board starts from a template', async () => {
+  fs.writeFileSync(file(), JSON.stringify({ version: 1, items: [] }));
+  await start([], true);
+  await board().getByRole('group', { name: 'Templates' }).getByRole('button', { name: 'Kanban' }).click();
+  await expect.poll(() => saved().items.filter((x) => x.type === 'section').map((x) => x.text)).toEqual(['To do', 'Doing', 'Done']);
+  await expect(board().getByRole('button', { name: /^Section: Doing$/ })).toBeVisible();
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'canvas-template.png') }); }
 });
