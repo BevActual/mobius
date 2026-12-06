@@ -1,10 +1,10 @@
 import { assignEntries, taskAssignment } from './assign';
 import { startBranch } from './code-branch';
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import { onCommand } from './commands';
 import type { TaskAt, TaskHeading, TaskItem, TaskRepeat } from '@mobius/shared';
 import { arrange, byDay, byDone, byList, DEFAULT_LIST_NAME, planDay, SOMEDAY, upcomingDay, whenLabel, TASK_FILTERS, TASK_SORTS, type TaskFilter, type TaskSort, dueLabel, isoDay, listColor, nest, parseWhenAndTime, REPEATS, repeatName, searchTasks, SMART_VIEWS, tagSearched, tasksTagged, withTags, smartName, smartView, splitDone, tasksGlance, timeWords, type Located, type SmartView } from './tasks-view';
-import type { TasksState } from './useTasks';
+import type { Chosen, TasksState } from './useTasks';
 import { ChangeBar, ReviewActions, WhyThis } from './ReviewBar';
 import { keepTurn, turnId } from './ReviewStrip';
 import { useTurnFileChanged } from './liveMarks';
@@ -48,14 +48,30 @@ const MOD = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator
 const DEADLINE_KEYS = MOD === '⌘' ? '⌘⇧D' : 'Ctrl+Shift+D';
 
 /** Moves the keyboard to the task row before or after this one on the page (or back to the add field from the first). */
-function stepRow(from: HTMLElement, by: 1 | -1) {
+function stepRow(from: HTMLElement, by: 1 | -1): HTMLElement | null {
   const page = from.closest('.tasks-main');
-  if (!page) return;
+  if (!page) return null;
   const rows = [...page.querySelectorAll<HTMLElement>('.task-line[tabindex]')];
   const at = rows.indexOf(from);
   const next = rows[at + by];
   if (next) { next.focus(); next.scrollIntoView({ block: 'nearest' }); }
   else if (by === -1) page.querySelector<HTMLInputElement>('.task-new input[aria-label="New task"]')?.focus();
+  return next ?? null;
+}
+
+/** The task a row stands for, from its `data-choose`. */
+function choiceOf(row: HTMLElement): Chosen | null {
+  try { return JSON.parse(row.dataset.choose ?? 'null') as Chosen | null; } catch { return null; }
+}
+/** Every task row on the page from the one for `anchor` to `to`, either way round (Shift-click). */
+function rowsBetween(to: HTMLElement, anchor: Chosen | undefined): Chosen[] {
+  const page = to.closest('.tasks-main');
+  if (!page || !anchor) return [];
+  const rows = [...page.querySelectorAll<HTMLElement>('.task-line[data-choose]')];
+  const end = rows.indexOf(to);
+  const start = rows.findIndex((r) => { const c = choiceOf(r); return c?.list === anchor.list && c.line === anchor.line; });
+  if (start < 0 || end < 0) return [];
+  return rows.slice(Math.min(start, end), Math.max(start, end) + 1).map(choiceOf).filter((c): c is Chosen => c !== null);
 }
 
 /**
@@ -334,6 +350,22 @@ function TaskRow({ tasks, list, task, subtasks = [], showList, now, proposed = f
     else setWords(task.text);
   };
   const isPicked = tasks.picked?.list === list && tasks.picked.task.line === task.line;
+  const chosen = tasks.isChosen(list, task);
+  const me = { list, line: task.line, text: task.text };
+  // Ctrl/⌘-click adds or takes away one task; Shift-click takes every row from the last one chosen (or the picked one)
+  // to this one, as in Things and Finder. A plain click does what it always did, and lets the others go.
+  const chooseClick = (e: ReactMouseEvent<HTMLDivElement>) => {
+    const mod = e.metaKey || e.ctrlKey;
+    if (!mod && !e.shiftKey) { if (tasks.chosen.length) tasks.setChosen([]); return; }
+    if ((e.target as HTMLElement).closest('.task-check, input, textarea')) return;
+    e.preventDefault();
+    e.stopPropagation();
+    window.getSelection()?.removeAllRanges();
+    const start = tasks.chosen.length === 0 && tasks.picked ? [{ list: tasks.picked.list, line: tasks.picked.task.line, text: tasks.picked.task.text }] : [];
+    if (mod) { tasks.setChosen(chosen ? tasks.chosen.filter((c) => !(c.list === list && c.line === task.line)) : [...start, ...tasks.chosen, me]); return; }
+    const anchor = tasks.chosen[tasks.chosen.length - 1] ?? start[0];
+    tasks.setChosen([...start, ...tasks.chosen, ...rowsBetween(e.currentTarget, anchor), me]);
+  };
   const tick = () => { if (task.done) void tasks.change(list, task, { done: false }); else completing.toggle(); };
   const details = () => tasks.pick(isPicked ? null : { list, text: task.text });
   const setDue = (due: string | null) => void tasks.change(list, task, { due });
@@ -353,7 +385,14 @@ function TaskRow({ tasks, list, task, subtasks = [], showList, now, proposed = f
   const onKey = (e: ReactKeyboardEvent<HTMLDivElement>) => {
     if (e.target !== e.currentTarget) return;
     const mod = e.metaKey || e.ctrlKey;
-    if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && !mod) { e.preventDefault(); stepRow(e.currentTarget, e.key === 'ArrowDown' ? 1 : -1); }
+    // Shift+arrows choose as they go: this task and the next.
+    if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && !mod && e.shiftKey) {
+      e.preventDefault();
+      const next = stepRow(e.currentTarget, e.key === 'ArrowDown' ? 1 : -1);
+      const theirs = next ? choiceOf(next) : null;
+      tasks.setChosen([...tasks.chosen, me, ...(theirs ? [theirs] : [])]);
+    }
+    else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && !mod) { e.preventDefault(); stepRow(e.currentTarget, e.key === 'ArrowDown' ? 1 : -1); }
     else if (e.key === ' ') { e.preventDefault(); tick(); }
     else if (e.key === 'Enter') { e.preventDefault(); setWords(task.text); setEditing(true); }
     else if (mod && e.key.toLowerCase() === 'i') { e.preventDefault(); details(); }
@@ -389,7 +428,7 @@ function TaskRow({ tasks, list, task, subtasks = [], showList, now, proposed = f
   const note = (task.notes ?? '').split('\n')[0] ?? '';
   const subsDone = subtasks.filter((s) => s.done).length;
   return (
-    <li ref={completing.row} className="task" data-done={task.done || completing.on || undefined} data-fresh={tasks.isFresh(list, task) || undefined} data-proposed={proposed || undefined} data-picked={isPicked || undefined}
+    <li ref={completing.row} className="task" data-chosen={chosen || undefined} data-done={task.done || completing.on || undefined} data-fresh={tasks.isFresh(list, task) || undefined} data-proposed={proposed || undefined} data-picked={isPicked || undefined}
       data-color={listColor(list)} data-sub={task.parent != null || undefined} data-drop={dropBefore || undefined}
       draggable={reorder && !editing && !dating}
       onDragStart={(e) => { e.dataTransfer.setData(DRAG, JSON.stringify({ list, line: task.line, text: task.text })); e.dataTransfer.effectAllowed = 'move'; }}
@@ -401,7 +440,8 @@ function TaskRow({ tasks, list, task, subtasks = [], showList, now, proposed = f
         const moving = d && findTask(tasks, d);
         if (d && moving) { e.preventDefault(); e.stopPropagation(); void tasks.move(d.list, moving, list, task); }
       } : undefined}>
-      <div ref={line} className="task-line" tabIndex={-1} aria-label={task.text} data-menu={menu ? true : undefined} data-tip-above={proposed || undefined} onKeyDown={onKey}
+      <div ref={line} className="task-line" tabIndex={-1} aria-label={task.text} aria-selected={chosen || undefined} data-menu={menu ? true : undefined} data-tip-above={proposed || undefined} onKeyDown={onKey}
+        data-choose={JSON.stringify({ list, line: task.line, text: task.text })} onClickCapture={chooseClick}
         onMouseDown={(e) => { if (e.target === e.currentTarget) e.currentTarget.focus(); }}
         onContextMenu={(e) => { if ((e.target as HTMLElement).closest('input, textarea')) return; e.preventDefault(); e.currentTarget.focus(); setMenu({ x: e.clientX, y: e.clientY }); }}>
         <button type="button" role="checkbox" aria-checked={task.done || completing.on} aria-label={task.text} className="task-check"
@@ -712,6 +752,15 @@ export function TasksPage({ tasks, focusToken = 0, review = null, working = fals
     return () => window.removeEventListener('keydown', onKey);
   }, [tasks]);
   useEffect(() => { setShowDone(false); }, [view]);
+  // Esc lets the chosen tasks go (outside a field or a menu).
+  const anyChosen = tasks.chosen.length > 0;
+  const { setChosen } = tasks;
+  useEffect(() => {
+    if (!anyChosen) return undefined;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented && !(e.target as HTMLElement | null)?.closest('input, textarea, [role="menu"], [role="dialog"]')) setChosen([]); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [anyChosen, setChosen]);
   const ask = onAsk ?? tasks.ask.current ?? undefined;
   // A task typed in Today is due today; anything typed outside a list lands in the Inbox.
   const target = view.kind === 'list' ? view.name : DEFAULT_LIST_NAME;
@@ -923,7 +972,22 @@ export function TasksPage({ tasks, focusToken = 0, review = null, working = fals
       </ToolbarControls>
       <TasksTabs />
       {/* The picked task: when it is due, its flag, done or gone, without going to Details. */}
-      {picked && (
+      {/* Many chosen (Ctrl/⌘- or Shift-click): one thing to all of them. */}
+      {tasks.chosen.length > 0 ? (
+        <ToolbarControls label="Selection">
+          <span className="tasks-chosen-count" role="status">{tasks.chosen.length} chosen</span>
+          {barText('Done', 'Tick them all off', () => void tasks.bulk({ change: { done: true } }))}
+          {barText('Today', 'Do them today', () => void tasks.bulk({ change: { when: isoDay(new Date()) } }))}
+          {barText('Someday', 'Put them off to someday', () => void tasks.bulk({ change: { when: SOMEDAY } }))}
+          {barText('Flag', 'Flag them all', () => void tasks.bulk({ change: { flagged: true } }))}
+          <Menu label="Move to" entries={tasks.lists.map((l) => ({ label: l.name, run: () => void tasks.bulk({ move: l.name }) }))}
+            trigger={<button type="button" className="strip-btn bar-text-btn" title="Move them to another list">Move to…</button>} />
+          {barText('Delete', 'Delete them all', () => void tasks.bulk({ remove: true }))}
+          <button type="button" className="strip-btn" aria-label="Clear the selection" title="Clear the selection (Esc)" onClick={() => tasks.setChosen([])}>
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 6l8 8M14 6l-8 8" /></svg>
+          </button>
+        </ToolbarControls>
+      ) : picked && (
         <ToolbarControls label="Task">
           {quickDays(new Date()).slice(0, 2).map((q) => <Fragment key={q.label}>{barText(q.label, `Do it ${q.label.toLowerCase()}`, () => void tasks.change(picked.list, picked.task, { when: q.day }), picked.task.when === q.day)}</Fragment>)}
           {barText('Someday', 'Put it off to someday', () => void tasks.change(picked.list, picked.task, { when: SOMEDAY }), picked.task.when === SOMEDAY)}
@@ -959,7 +1023,7 @@ export function TasksPage({ tasks, focusToken = 0, review = null, working = fals
           <UndoToast text={`Completed “${tasks.finished.text}”`} onUndo={() => void tasks.undoComplete()} onDismiss={tasks.dismissFinished} />
         )}
         {tasks.deleted && (
-          <UndoToast text={`${tasks.deleted.kind === 'list' ? 'Deleted the list' : 'Deleted'} “${tasks.deleted.kind === 'list' ? tasks.deleted.list : tasks.deleted.text}”`} onUndo={() => void tasks.undoDelete()} onDismiss={tasks.dismissDeleted} />
+          <UndoToast text={tasks.deleted.kind === 'tasks' ? `Deleted ${tasks.deleted.count} ${tasks.deleted.count === 1 ? 'task' : 'tasks'}` : `${tasks.deleted.kind === 'list' ? 'Deleted the list' : 'Deleted'} “${tasks.deleted.kind === 'list' ? tasks.deleted.list : tasks.deleted.text}”`} onUndo={() => void tasks.undoDelete()} onDismiss={tasks.dismissDeleted} />
         )}
       </section>
     </PanelLayout>

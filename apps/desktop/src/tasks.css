@@ -267,3 +267,7 @@ html[data-density='compact'] .task-line:has(.task-note) { height: var(--row-list
 .task-repeat-every { display: grid; grid-template-columns: 72px 1fr; gap: var(--sp-2); align-items: start; }
 .task-repeat-days { display: flex; gap: var(--sp-1); }
 .task-repeat-days .chip { flex: 1; justify-content: center; }
+
+/* Chosen with Ctrl/⌘- or Shift-click: the picked row's colour, so many read as one set. */
+.task[data-chosen] > .task-line { background: var(--sel); --tools-bg: var(--sel); }
+.tasks-chosen-count { padding: 0 var(--sp-2); font-size: var(--fs-sm); color: var(--muted); white-space: nowrap; }
