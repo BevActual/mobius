@@ -616,3 +616,23 @@ test('asked to, Mobius shows a list beside the work, and it stays as the person\
   await shell().waitForTimeout(1200);
   await expect(piece).toBeVisible();
 });
+
+test('the top bar’s tabs: a picked task’s When, flag and delete are in the bar', async () => {
+  fs.mkdirSync(path.dirname(file('Home')), { recursive: true });
+  fs.writeFileSync(file('Home'), '# Home\n\n- [ ] Sweep the yard\n- [ ] Learn the banjo\n');
+  await start();
+  await lists().getByRole('button', { name: /^Home/ }).click();
+  const task = shell().locator('.context-strip').getByRole('group', { name: 'Task', exact: true });
+  await expect(task).toHaveCount(0);
+  await page().getByRole('button', { name: 'Sweep the yard', exact: true }).hover();
+  await page().getByRole('button', { name: 'Details for Sweep the yard' }).click();
+  await task.getByRole('button', { name: 'Flag' }).click();
+  await expect.poll(() => fs.readFileSync(file('Home'), 'utf8')).toMatch(/- \[ \] Sweep the yard.*flag/i);
+  await expect(task.getByRole('button', { name: 'Flag' })).toHaveAttribute('aria-pressed', 'true');
+  if (process.env.MOBIUS_SCREENS) {
+    await shell().waitForTimeout(400);
+    await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'tasks-task.png') });
+  }
+  await task.getByRole('button', { name: 'Delete' }).click();
+  await expect.poll(() => fs.readFileSync(file('Home'), 'utf8')).not.toContain('Sweep the yard');
+});

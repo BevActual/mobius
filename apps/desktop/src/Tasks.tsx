@@ -1,6 +1,6 @@
 import { assignEntries, taskAssignment } from './assign';
 import { startBranch } from './code-branch';
-import { useEffect, useLayoutEffect, useRef, useState, type DragEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type DragEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { onCommand } from './commands';
 import type { TaskItem, TaskRepeat } from '@mobius/shared';
 import { arrange, byDay, byDone, byList, DEFAULT_LIST_NAME, planDay, SOMEDAY, upcomingDay, whenLabel, TASK_FILTERS, TASK_SORTS, type TaskFilter, type TaskSort, dueLabel, isoDay, listColor, nest, parseWhenAndTime, REPEATS, repeatName, searchTasks, SMART_VIEWS, smartName, smartView, splitDone, tasksGlance, timeWords, type Located, type SmartView } from './tasks-view';
@@ -11,7 +11,7 @@ import { useTurnFileChanged } from './liveMarks';
 import { tasksIn } from './tasks-view';
 import { SideNew, type Start } from './SideNew';
 import { FromMobius } from './FromMobius';
-import { AppSidebar, DateField, Menu, PointMenu, Select, SidebarRow, SidebarSearch, SidebarSection, Switch, TimeField, ToolbarControls, UndoToast, PanelLayout, type PanelSpec } from './ui';
+import { AppSidebar, DateField, Menu, PointMenu, Select, SidebarRow, SidebarSearch, SidebarSection, Switch, TimeField, ToolbarControls, UndoToast, PanelLayout, useToolbarTabs, type PanelSpec } from './ui';
 import './tasks.css';
 import { showPiece } from './pieces';
 import { foldWhile } from './app-motion';
@@ -19,6 +19,15 @@ import { FADE_MS, GROW_MS } from './motion';
 import { AppGlance, useGlanceSlot } from './PanelSlots';
 
 /** Tasks' Glance (Instrument, "The Mobius panel: slots"): across every list, what is overdue, due today and flagged. */
+const TASKS_TABS = [{ id: 'home', label: 'Home', key: 'H' }] as const;
+function TasksTabs() {
+  useToolbarTabs(TASKS_TABS);
+  return null;
+}
+const barText = (label: string, title: string, onClick: () => void, pressed?: boolean) => (
+  <button type="button" className="strip-btn bar-text-btn" title={title} {...(pressed === undefined ? {} : { 'aria-pressed': pressed })} onMouseDown={(e) => e.preventDefault()} onClick={onClick}>{label}</button>
+);
+
 export function TasksGlance({ tasks }: { tasks: TasksState }) {
   const slot = useGlanceSlot();
   if (!slot) return null;
@@ -833,6 +842,16 @@ export function TasksPage({ tasks, focusToken = 0, review = null, working = fals
             trigger={<button type="button" className="strip-btn" aria-label="Sort" title="Sort" aria-pressed={sort !== 'manual'}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 4v12M4.5 13.5 7 16l2.5-2.5M13 16V4M10.5 6.5 13 4l2.5 2.5" /></svg></button>} />
         </div>
       </ToolbarControls>
+      <TasksTabs />
+      {/* The picked task: when it is due, its flag, done or gone, without going to Details. */}
+      {picked && (
+        <ToolbarControls label="Task">
+          {quickDays(new Date()).slice(0, 2).map((q) => <Fragment key={q.label}>{barText(q.label, `Do it ${q.label.toLowerCase()}`, () => void tasks.change(picked.list, picked.task, { when: q.day }), picked.task.when === q.day)}</Fragment>)}
+          {barText('Someday', 'Put it off to someday', () => void tasks.change(picked.list, picked.task, { when: SOMEDAY }), picked.task.when === SOMEDAY)}
+          {barText('Flag', 'Flag the task', () => void tasks.change(picked.list, picked.task, { flagged: !picked.task.flagged }), picked.task.flagged ?? false)}
+          {barText('Delete', 'Delete the task', () => void tasks.remove(picked.list, picked.task))}
+        </ToolbarControls>
+      )}
       <section className="tasks-page" aria-label={query ? 'Search results' : title} data-inspecting={picked ? true : undefined}>
         <div className="tasks-main">
           {/* The list's name leads the page, as in Things, with how many are left beside it (subtasks not counted on their own, as in the top bar). */}
