@@ -610,3 +610,21 @@ test('Files pairs a folder with a drive, says how its sync stands, pauses, signs
     await dav.close();
   }
 });
+
+test('the top bar’s tabs: a picked file’s actions sit beside Back and Forward, and Rename names it in place', async () => {
+  await start();
+  await openFiles();
+  const page = shell().getByRole('region', { name: 'Files', exact: true });
+  await page.getByRole('row', { name: 'Notes', exact: true }).dblclick();
+  await page.getByRole('row', { name: 'Work', exact: true }).dblclick();
+  const picked = shell().locator('.context-strip').getByRole('group', { name: 'Selection' });
+  await expect(picked).toHaveCount(0);
+  await page.getByRole('row', { name: 'Plan.md', exact: true }).click();
+  await expect(picked.getByRole('button')).toContainText(['Open', 'Rename', 'Duplicate', 'Copy path']);
+  if (process.env.MOBIUS_SCREENS) {
+    await shell().waitForTimeout(400);
+    await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'files-selection.png') });
+  }
+  await picked.getByRole('button', { name: 'Rename' }).click();
+  await expect(page.getByRole('textbox', { name: 'New name for Plan.md' })).toBeVisible();
+});
