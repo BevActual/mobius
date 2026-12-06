@@ -5,12 +5,15 @@ import { EmptyState } from './EmptyState';
 import { useFileReview } from './useFileReview';
 import { useUndo } from './useUndo';
 import {
-  BOARD_COLORS, COLOR_NAMES, arrowEnds, boardBounds, boundsOf, changedItems, freshItemId, isBoxed, itemsIn, moveItem, parseBoard, placeNew, removeItems, removedItems, thinPoints, writeBoard,
+  BOARD_COLORS, COLOR_NAMES, alignItems, arrange, distributeItems, movingWith, type Align, type ArrowHeads, type ArrowLine, arrowEnds, boardBounds, boundsOf, changedItems, freshItemId, isBoxed, itemsIn, moveItem, parseBoard, placeNew, removeItems, removedItems, thinPoints, writeBoard,
   pasteItems, tidyItems, type Board, type BoardColor, type BoardItem, type Boxed, type Rect, type ShapeKind,
 } from './board-format';
 import type { NotesState } from './useNotes';
 import { ReviewActions, WhyThis } from './ReviewBar';
-import { PanelTab } from './ui';
+import { PanelTab, PointMenu, type MenuEntry } from './ui';
+import { CANVAS_TEMPLATES, addTemplate, type CanvasTemplate } from './canvas-templates';
+import { boardSvg } from './canvas-export';
+import { isNotesFailure } from '@mobius/shared';
 
 export const CANVAS_WORDS: SidebarWords = { app: 'Canvas', group: 'folder', groups: 'Folders', item: 'board', items: 'boards', about: 'Boards are kept as JSON files in your workspace, one item per line, so the agent can read and change them too.', defaultGroup: 'Boards' };
 
@@ -19,20 +22,57 @@ export function CanvasSidebar(props: { boards: NotesState; pin: ReactNode; chang
   return <NotesSidebar notes={boards} words={CANVAS_WORDS} {...rest} />;
 }
 
-export type Tool = 'select' | 'sticky' | 'shape' | 'text' | 'arrow' | 'pen';
+export type Tool = 'select' | 'sticky' | 'shape' | 'text' | 'section' | 'arrow' | 'pen';
 const TOOLS: { id: Tool; label: string; key: string; icon: ReactNode }[] = [
   { id: 'select', label: 'Select', key: 'v', icon: <path d="M5 3l10 6-4.5 1.2L13 15l-2 1-2.4-4.8L5 14z" /> },
   { id: 'sticky', label: 'Sticky note', key: 'n', icon: <><path d="M4 4h12v8l-4 4H4z" /><path d="M12 16v-4h4" /></> },
   { id: 'shape', label: 'Shape', key: 'r', icon: <rect x="3.5" y="5" width="13" height="10" rx="1.5" /> },
   { id: 'text', label: 'Text', key: 't', icon: <path d="M4 5V4h12v1M10 4v12M7.5 16h5" /> },
+  { id: 'section', label: 'Section', key: 'f', icon: <><rect x="3.5" y="5.5" width="13" height="11" rx="1.5" /><path d="M3.5 3.5h5" /></> },
   { id: 'arrow', label: 'Arrow', key: 'a', icon: <><path d="M4 16 15 5" /><path d="M9 5h6v6" /></> },
   { id: 'pen', label: 'Pen', key: 'p', icon: <><path d="M13.5 3.5l3 3L8 15H5v-3z" /><path d="M11.5 5.5l3 3" /></> },
 ];
 const SHAPES: { id: ShapeKind; label: string }[] = [{ id: 'rect', label: 'Box' }, { id: 'ellipse', label: 'Oval' }, { id: 'diamond', label: 'Diamond' }];
-const NAMES: Record<BoardItem['type'], string> = { sticky: 'Sticky', shape: 'Shape', text: 'Text', arrow: 'Arrow', ink: 'Drawing' };
+const NAMES: Record<BoardItem['type'], string> = { sticky: 'Sticky', shape: 'Shape', text: 'Text', arrow: 'Arrow', ink: 'Drawing', section: 'Section', image: 'Picture' };
 
 /** Items copied on a board, to paste on this one or another; kept while Mobius is open. */
 let clipboard: { items: BoardItem[]; pasted: number } | null = null;
+
+/** Pictures read once per board and file, as data: addresses. */
+const pictureCache = new Map<string, string>();
+async function loadPicture(board: string, src: string): Promise<string | null> {
+  const key = `${board}|${src}`;
+  const kept = pictureCache.get(key);
+  if (kept) return kept;
+  const got = await window.mobius.boards?.asset?.(board, src).catch(() => null);
+  if (!got || isNotesFailure(got)) return null;
+  pictureCache.set(key, got.dataUrl);
+  return got.dataUrl;
+}
+/** A picture on the board: read from the board's files folder, a grey box until it arrives. */
+function BoardPicture({ board, src, label }: { board: string; src: string; label: string }) {
+  const [url, setUrl] = useState<string | null>(() => pictureCache.get(`${board}|${src}`) ?? null);
+  useEffect(() => { let live = true; void loadPicture(board, src).then((u) => { if (live) setUrl(u); }); return () => { live = false; }; }, [board, src]);
+  return url ? <img className="canvas-picture" src={url} alt={label} draggable={false} /> : <span className="canvas-picture" data-missing aria-label={label} />;
+}
+/** An SVG drawing as a PNG (base64), at twice its size for sharp text. */
+function svgToPng(svg: string): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      const scale = Math.min(2, 8000 / Math.max(img.width, img.height, 1));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.width * scale); c.height = Math.round(img.height * scale);
+      const g = c.getContext('2d');
+      if (!g) { reject(new Error('no canvas')); return; }
+      g.drawImage(img, 0, 0, c.width, c.height);
+      const url = c.toDataURL('image/png');
+      resolve(url.slice(url.indexOf(',') + 1));
+    };
+    img.onerror = () => reject(new Error('svg'));
+    img.src = `data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(svg)))}`;
+  });
+}
 
 type Gesture =
   | { kind: 'move'; ids: string[]; startX: number; startY: number; dx: number; dy: number }
@@ -117,14 +157,15 @@ export function CanvasBoard({ boards, review }: { boards: NotesState; review?: {
     if (board && boards.page && fitted.current !== boards.page.path) { fitted.current = boards.page.path; setSelected([]); setEditing(null); fit(); }
   }, [board, boards.page, fit]);
 
-  const add = useCallback((type: 'sticky' | 'shape' | 'text', at: { x: number; y: number }) => {
+  const add = useCallback((type: 'sticky' | 'shape' | 'text' | 'section', at: { x: number; y: number }) => {
     if (!board) return;
-    const size = type === 'sticky' ? { w: 180, h: 180 } : type === 'shape' ? { w: 200, h: 120 } : { w: 320, h: 40 };
+    const size = type === 'sticky' ? { w: 180, h: 180 } : type === 'shape' ? { w: 200, h: 120 } : type === 'section' ? { w: 640, h: 420 } : { w: 320, h: 40 };
     const place = placeNew(board, at, size);
     const id = freshItemId(board, type);
     change((b) => {
       if (type === 'sticky') b.items.push({ id, type, ...place, ...size, color: paint === 'ink' ? 'yellow' : paint, text: '' });
       else if (type === 'shape') b.items.push({ id, type, shape, ...place, ...size, color: paint === 'yellow' ? 'white' : paint === 'ink' ? 'white' : paint, text: '' });
+      else if (type === 'section') b.items.unshift({ id, type, ...place, ...size, color: paint === 'yellow' || paint === 'ink' ? 'grey' : paint, text: 'Section' });
       else b.items.push({ id, type, ...place, ...size, text: 'Text', size: 20 });
     });
     setSelected([id]);
@@ -184,14 +225,16 @@ export function CanvasBoard({ boards, review }: { boards: NotesState; review?: {
     const ids = e.shiftKey ? (selected.includes(item.id) ? selected.filter((x) => x !== item.id) : [...selected, item.id]) : selected.includes(item.id) ? selected : [item.id];
     setSelected(ids);
     if (editing && editing !== item.id) setEditing(null);
-    setGesture({ kind: 'move', ids, startX: e.clientX, startY: e.clientY, dx: 0, dy: 0 });
+    // A section carries what is inside it; a locked item stays where it is.
+    const carried = board ? movingWith(board, ids) : ids;
+    if (carried.length) setGesture({ kind: 'move', ids: carried, startX: e.clientX, startY: e.clientY, dx: 0, dy: 0 });
   };
   const pressEmpty = (e: ReactPointerEvent) => {
     if (e.button === 1 || (e.button === 0 && e.altKey)) { e.preventDefault(); setGesture({ kind: 'pan', startX: e.clientX, startY: e.clientY, panX: pan.x, panY: pan.y }); return; }
     if (e.button !== 0) return;
     setEditing(null);
     const p = toBoard(e.clientX, e.clientY);
-    if (tool === 'sticky' || tool === 'shape' || tool === 'text') { add(tool, p); return; }
+    if (tool === 'sticky' || tool === 'shape' || tool === 'text' || tool === 'section') { add(tool, p); return; }
     if (tool === 'pen') { setSelected([]); setGesture({ kind: 'ink', points: [[p.x, p.y]] }); return; }
     setSelected([]);
     if (e.shiftKey) setGesture({ kind: 'marquee', x0: p.x, y0: p.y, x1: p.x, y1: p.y });
@@ -203,11 +246,15 @@ export function CanvasBoard({ boards, review }: { boards: NotesState; review?: {
   addLatest.current = () => add('sticky', centre());
   useEffect(() => onCommand('new-sticky', () => addLatest.current()), []);
 
-  const remove = useCallback(() => { const ids = new Set(selected); change((b) => removeItems(b, ids)); setSelected([]); }, [change, selected]);
-  const nudge = useCallback((dx: number, dy: number) => change((b) => { for (const it of b.items) if (selected.includes(it.id)) moveItem(it, dx, dy); }), [change, selected]);
+  const remove = useCallback(() => {
+    const ids = new Set(selected.filter((id) => !board?.items.find((x) => x.id === id)?.locked));
+    if (!ids.size) return;
+    change((b) => removeItems(b, ids)); setSelected([]);
+  }, [board, change, selected]);
+  const nudge = useCallback((dx: number, dy: number) => { if (!board) return; const ids = movingWith(board, selected); change((b) => { for (const it of b.items) if (ids.includes(it.id)) moveItem(it, dx, dy); }); }, [board, change, selected]);
   const recolour = (c: BoardColor) => {
     setPaint(c);
-    if (selected.length) change((b) => { for (const it of b.items) if (selected.includes(it.id) && (it.type === 'sticky' || it.type === 'shape' || it.type === 'ink')) it.color = c; });
+    if (selected.length) change((b) => { for (const it of b.items) if (selected.includes(it.id) && (it.type === 'sticky' || it.type === 'shape' || it.type === 'ink' || it.type === 'section')) it.color = c; });
   };
   const duplicate = useCallback(() => {
     if (!board || !selected.length) return;
@@ -242,6 +289,20 @@ export function CanvasBoard({ boards, review }: { boards: NotesState; review?: {
       }
       if (mod && e.key.toLowerCase() === 'a' && board) { e.preventDefault(); setSelected(board.items.map((x) => x.id)); return; }
       if (mod && e.key.toLowerCase() === 'd') { e.preventDefault(); duplicate(); return; }
+      if (mod && (e.key === ']' || e.key === '[' || e.key === '}' || e.key === '{') && selected.length) {
+        e.preventDefault();
+        const up = e.key === ']' || e.key === '}';
+        const ids = new Set(selected);
+        change((b) => arrange(b, ids, e.shiftKey ? (up ? 'front' : 'back') : (up ? 'forward' : 'backward')));
+        return;
+      }
+      if (mod && e.shiftKey && e.key.toLowerCase() === 'l' && selected.length && board) {
+        e.preventDefault();
+        const ids = new Set(selected);
+        const locked = board.items.some((x) => ids.has(x.id) && x.locked);
+        change((b) => { for (const it of b.items) if (ids.has(it.id)) { if (locked) delete it.locked; else it.locked = true; } });
+        return;
+      }
       if (mod && e.key.toLowerCase() === 'c' && selected.length) { e.preventDefault(); copy(); return; }
       if (mod && e.key.toLowerCase() === 'x' && selected.length) { e.preventDefault(); copy(); remove(); return; }
       if (mod && e.key.toLowerCase() === 'v' && clipboard) { e.preventDefault(); paste(); return; }
@@ -261,7 +322,93 @@ export function CanvasBoard({ boards, review }: { boards: NotesState; review?: {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [selected, remove, nudge, duplicate, copy, paste, board, history]);
+  }, [selected, remove, nudge, duplicate, copy, paste, board, history, change]);
+
+  // Arrange, align, lock: from the bar's Arrange menu and an item's right-click menu.
+  const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null);
+  const [exportAt, setExportAt] = useState<{ x: number; y: number } | null>(null);
+  const [templatesAt, setTemplatesAt] = useState<{ x: number; y: number } | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  useEffect(() => { if (!note) return undefined; const t = window.setTimeout(() => setNote(null), 6000); return () => window.clearTimeout(t); }, [note]);
+  const picker = useRef<HTMLInputElement>(null);
+  /** Pictures from this computer (chosen, dropped or pasted) kept beside the board and placed at `at`, side by side. */
+  const addPictures = useCallback(async (files: readonly File[], at: { x: number; y: number }) => {
+    const api = window.mobius.boards;
+    const path = boards.page?.path;
+    if (!api?.attach || !path || !board) return;
+    let x = at.x;
+    const made: { src: string; w: number; h: number }[] = [];
+    for (const f of files.filter((f) => f.type.startsWith('image/'))) {
+      const url = await new Promise<string>((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = () => rej(r.error); r.readAsDataURL(f); }).catch(() => '');
+      if (!url) continue;
+      const got = await api.attach(path, f.name || 'Picture.png', url.slice(url.indexOf(',') + 1));
+      if (isNotesFailure(got)) { setNote(got.message); continue; }
+      const size = await new Promise<{ w: number; h: number }>((res) => { const img = new Image(); img.onload = () => res({ w: img.naturalWidth, h: img.naturalHeight }); img.onerror = () => res({ w: 320, h: 240 }); img.src = url; });
+      const scale = Math.min(1, 480 / Math.max(size.w, size.h, 1));
+      pictureCache.set(`${path}|${got.ref}`, url);
+      made.push({ src: got.ref, w: Math.max(24, Math.round(size.w * scale)), h: Math.max(24, Math.round(size.h * scale)) });
+    }
+    if (!made.length) return;
+    const ids: string[] = [];
+    change((b) => {
+      for (const m of made) {
+        const id = freshItemId(b, 'image');
+        b.items.push({ id, type: 'image', x: Math.round(x - m.w / 2), y: Math.round(at.y - m.h / 2), w: m.w, h: m.h, src: m.src, text: '' });
+        ids.push(id);
+        x += m.w + 24;
+      }
+    });
+    setSelected(ids);
+    setTool('select');
+  }, [board, boards.page?.path, change]);
+  // Pasting a picture (a screenshot, an image copied from a page) puts it in the middle of the view.
+  const pasteLatest = useRef((_: File[]) => undefined as void);
+  pasteLatest.current = (files: File[]) => void addPictures(files, centre());
+  useEffect(() => {
+    const onPaste = (e: ClipboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (!t?.closest?.('.canvas-page') || t.tagName === 'TEXTAREA' || t.tagName === 'INPUT') return;
+      const files = Array.from(e.clipboardData?.files ?? []).filter((f) => f.type.startsWith('image/'));
+      if (files.length) { e.preventDefault(); pasteLatest.current(files); }
+    };
+    window.addEventListener('paste', onPaste);
+    return () => window.removeEventListener('paste', onPaste);
+  }, []);
+  /** The board saved as a picture (PNG) or drawing (SVG) into Exports, where Files shows it. */
+  const exportAs = useCallback(async (kind: 'png' | 'svg') => {
+    if (!board || !boards.page) return;
+    const path = boards.page.path;
+    const pictures = new Map<string, string>();
+    for (const it of board.items) {
+      if (it.type !== 'image' || pictures.has(it.src)) continue;
+      const got = await loadPicture(path, it.src);
+      if (got) pictures.set(it.src, got);
+    }
+    const svg = boardSvg(board, pictures);
+    if (!svg) { setNote('There is nothing on the board to export.'); return; }
+    let data: string;
+    if (kind === 'svg') data = btoa(unescape(encodeURIComponent(svg)));
+    else {
+      const png = await svgToPng(svg).catch(() => null);
+      if (!png) { setNote('The picture could not be made.'); return; }
+      data = png;
+    }
+    const files = window.mobius.files;
+    if (!files?.addFile) { setNote('Export is not available here.'); return; }
+    await files.newFolder?.('', 'Exports').catch(() => null);
+    const name = `${path.split('/').pop()!.replace(/\.json$/i, '')}.${kind}`;
+    const done = await files.addFile('Exports', name, data).catch(() => null);
+    setNote(done && done.ok ? `Saved to Files, ${done.path.replace('/', ' › ')}` : `It could not be saved${done && !done.ok ? `: ${done.error}` : ''}.`);
+  }, [board, boards.page]);
+  const insertTemplate = useCallback((id: CanvasTemplate) => {
+    let ids: string[] = [];
+    const empty = !board?.items.length;
+    change((b) => { ids = addTemplate(b, id, centre()); });
+    setSelected(ids);
+    if (empty) window.setTimeout(() => fitLatest.current(), 0);
+  }, [board, change, centre]);
+  const fitLatest = useRef(fit);
+  fitLatest.current = fit;
 
   if (!boards.page) return <section className="canvas-page empty" aria-label="Canvas"><EmptyState app="canvas" label="No board open" title={boards.notebooks.some((n) => n.pages.length) ? 'No board open' : 'No boards yet'} line="Choose one on the left, or start a new one." action={{ label: 'New board', run: () => newItemIn(boards, null, CANVAS_WORDS.defaultGroup) }} /></section>;
   if (!board) {
@@ -276,13 +423,31 @@ export function CanvasBoard({ boards, review }: { boards: NotesState; review?: {
   const setText = (id: string, text: string) => change((b) => { const it = b.items.find((x) => x.id === id); if (it && it.type !== 'ink') it.text = text; });
   const boxStyle = (item: Boxed): CSSProperties => {
     const r = moved(item);
-    const c = item.type === 'text' ? null : BOARD_COLORS[item.color];
+    const c = item.type === 'text' || item.type === 'image' ? null : BOARD_COLORS[item.color];
     return { left: r.x, top: r.y, width: r.w, height: r.h, ...(c ? { '--item-fill': c.fill, '--item-edge': c.edge } as CSSProperties : {}), ...(item.type === 'text' ? { fontSize: item.size } : {}) };
   };
   const marquee = gesture?.kind === 'marquee' ? { x: Math.min(gesture.x0, gesture.x1), y: Math.min(gesture.y0, gesture.y1), w: Math.abs(gesture.x1 - gesture.x0), h: Math.abs(gesture.y1 - gesture.y0) } : null;
   const linkFrom = gesture?.kind === 'link' ? board.items.find((x) => x.id === gesture.from) : null;
   const linkStart = linkFrom && isBoxed(linkFrom) ? { x: linkFrom.x + linkFrom.w / 2, y: linkFrom.y + linkFrom.h / 2 } : null;
   const count = board.items.filter((x) => x.type !== 'arrow').length;
+  const arrangeEntries = (): MenuEntry[] => {
+    const ids = new Set(selected);
+    const boxes = board.items.filter((x) => ids.has(x.id) && isBoxed(x)).length;
+    const locked = board.items.some((x) => ids.has(x.id) && x.locked);
+    const act = (fn: (b: Board) => void) => () => { setMenuAt(null); change(fn); };
+    const align = (how: Align, label: string) => ({ label, run: act((b) => alignItems(b, ids, how)) });
+    return [
+      { label: 'Bring to Front', keys: 'Ctrl+Shift+]', run: act((b) => arrange(b, ids, 'front')) },
+      { label: 'Bring Forward', keys: 'Ctrl+]', run: act((b) => arrange(b, ids, 'forward')) },
+      { label: 'Send Backward', keys: 'Ctrl+[', run: act((b) => arrange(b, ids, 'backward')) },
+      { label: 'Send to Back', keys: 'Ctrl+Shift+[', run: act((b) => arrange(b, ids, 'back')) },
+      ...(boxes > 1 ? [{ ...align('left', 'Align Left'), separated: true }, align('centre', 'Align Centres'), align('right', 'Align Right'), align('top', 'Align Tops'), align('middle', 'Align Middles'), align('bottom', 'Align Bottoms')] : []),
+      ...(boxes > 2 ? [{ label: 'Distribute Across', run: act((b) => distributeItems(b, ids, 'across')) }, { label: 'Distribute Down', run: act((b) => distributeItems(b, ids, 'down')) }] : []),
+      { label: 'Duplicate', keys: 'Ctrl+D', separated: true, run: () => { setMenuAt(null); duplicate(); } },
+      { label: locked ? 'Unlock' : 'Lock', keys: 'Ctrl+Shift+L', run: act((b) => { for (const it of b.items) if (ids.has(it.id)) { if (locked) delete it.locked; else it.locked = true; } }) },
+      ...(!locked ? [{ label: 'Delete', keys: 'Delete', danger: true, run: () => { setMenuAt(null); remove(); } }] : []),
+    ];
+  };
 
   return (
     <section className="canvas-page" aria-label="Canvas" data-tool={tool}>
@@ -305,6 +470,16 @@ export function CanvasBoard({ boards, review }: { boards: NotesState; review?: {
           ))}
         </div>
         {one?.type === 'arrow' && (
+          <>
+            <select className="canvas-shape" aria-label="Line" value={one.line ?? 'solid'} onChange={(e) => change((b) => { const it = b.items.find((x) => x.id === one.id); if (it?.type === 'arrow') { if (e.target.value === 'dashed') it.line = 'dashed'; else delete it.line; } })}>
+              {(['solid', 'dashed'] as ArrowLine[]).map((v) => <option key={v} value={v}>{v === 'solid' ? 'Solid' : 'Dashed'}</option>)}
+            </select>
+            <select className="canvas-shape" aria-label="Arrow heads" value={one.heads ?? 'end'} onChange={(e) => change((b) => { const it = b.items.find((x) => x.id === one.id); if (it?.type === 'arrow') { const v = e.target.value as ArrowHeads; if (v === 'end') delete it.heads; else it.heads = v; } })}>
+              {(['end', 'both', 'none'] as ArrowHeads[]).map((v) => <option key={v} value={v}>{v === 'end' ? 'Arrow at the end' : v === 'both' ? 'Arrows at both ends' : 'No arrows'}</option>)}
+            </select>
+          </>
+        )}
+        {one?.type === 'arrow' && (
           <input className="canvas-label" aria-label="Arrow label" placeholder="Label" value={one.text} maxLength={200} onChange={(e) => setText(one.id, e.target.value)} />
         )}
         {one?.type === 'shape' && (
@@ -320,7 +495,11 @@ export function CanvasBoard({ boards, review }: { boards: NotesState; review?: {
         <span className="canvas-bar-gap" />
         {selected.length > 0 && <span className="canvas-count" aria-live="polite">{selected.length} selected</span>}
         {board.items.filter((x) => selected.includes(x.id) && isBoxed(x)).length > 1 && <button type="button" className="btn" title="Line them up in a grid" onClick={() => change((b) => tidyItems(b, new Set(selected)))}>Tidy up</button>}
+        {selected.length > 0 && <button type="button" className="btn" aria-haspopup="menu" title="Arrange, align and lock" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMenuAt({ x: r.left, y: r.bottom + 4 }); }}>Arrange</button>}
         {selected.length > 0 && <button type="button" className="btn" onClick={remove}>Delete</button>}
+        <button type="button" className="strip-btn" aria-label="Add picture" title="Add a picture from this computer (or paste one)" onClick={() => picker.current?.click()}><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3.5" y="4.5" width="13" height="11" rx="1.5" /><path d="m3.5 13 4-4 3 3 2-2 4 4" /><circle cx="13" cy="7.5" r="1" /></svg></button>
+        <button type="button" className="strip-btn" aria-label="Templates" aria-haspopup="menu" title="Add a ready-made layout: Kanban, retro, mind map…" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setTemplatesAt({ x: r.left, y: r.bottom + 4 }); }}><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3.5" y="3.5" width="5.5" height="5.5" rx="1" /><rect x="11" y="3.5" width="5.5" height="5.5" rx="1" /><rect x="3.5" y="11" width="5.5" height="5.5" rx="1" /><rect x="11" y="11" width="5.5" height="5.5" rx="1" /></svg></button>
+        <button type="button" className="strip-btn" aria-label="Export" aria-haspopup="menu" title="Export the board as a picture (PNG) or drawing (SVG)" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setExportAt({ x: r.left, y: r.bottom + 4 }); }}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 12V3.5M6.5 7 10 3.5 13.5 7M4.5 11.5v3a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-3" /></svg></button>
         <button type="button" className="strip-btn" aria-label="Zoom out" onClick={() => setZoom((z) => Math.max(0.1, Math.round(z * 80) / 100))}>−</button>
         <span className="design-zoom" aria-label="Zoom">{Math.round(zoom * 100)}%</span>
         <button type="button" className="strip-btn" aria-label="Zoom in" onClick={() => setZoom((z) => Math.min(4, Math.round(z * 125) / 100))}>+</button>
@@ -334,6 +513,8 @@ export function CanvasBoard({ boards, review }: { boards: NotesState; review?: {
         aria-roledescription="whiteboard"
         tabIndex={0}
         onPointerDown={pressEmpty}
+        onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } }}
+        onDrop={(e) => { const files = Array.from(e.dataTransfer.files); if (files.length) { e.preventDefault(); void addPictures(files, toBoard(e.clientX, e.clientY)); } }}
         onDoubleClick={(e) => { if (e.target === e.currentTarget || (e.target as HTMLElement).classList.contains('canvas-world')) add('sticky', toBoard(e.clientX, e.clientY)); }}
         onWheel={(e) => {
           if (e.ctrlKey || e.metaKey) {
@@ -359,12 +540,13 @@ export function CanvasBoard({ boards, review }: { boards: NotesState; review?: {
               if (it.type !== 'arrow') return null;
               const ends = arrowEnds(board, it, moved);
               if (!ends) return null;
-              return <line key={it.id} className="canvas-arrow" {...ends} markerEnd="url(#canvas-head)" data-selected={selected.includes(it.id) || undefined} data-proposed={changed.has(it.id) || undefined} />;
+              const heads = it.heads ?? 'end';
+              return <line key={it.id} className="canvas-arrow" {...ends} markerEnd={heads === 'none' ? undefined : 'url(#canvas-head)'} markerStart={heads === 'both' ? 'url(#canvas-head)' : undefined} data-line={it.line} data-selected={selected.includes(it.id) || undefined} data-proposed={changed.has(it.id) || undefined} />;
             })}
             {gesture?.kind === 'ink' && <path className="canvas-ink" d={gesture.points.map((p, i) => `${i ? 'L' : 'M'}${p[0]} ${p[1]}`).join(' ')} stroke={BOARD_COLORS[paint].edge} />}
             {linkStart && gesture?.kind === 'link' && <line className="canvas-arrow" data-drawing x1={linkStart.x} y1={linkStart.y} x2={gesture.x} y2={gesture.y} markerEnd="url(#canvas-head)" />}
           </svg>
-          {board.items.map((it) => {
+          {[...board.items].sort((a, b) => (a.type === 'section' ? 0 : 1) - (b.type === 'section' ? 0 : 1)).map((it) => {
             if (it.type === 'ink') {
               const b = boundsOf(it)!;
               const off = gesture?.kind === 'move' && gesture.ids.includes(it.id) ? gesture : { dx: 0, dy: 0 };
@@ -388,6 +570,7 @@ export function CanvasBoard({ boards, review }: { boards: NotesState; review?: {
                 data-item={it.id}
                 data-type={it.type}
                 data-shape={it.type === 'shape' ? it.shape : undefined}
+                data-locked={it.locked || undefined}
                 data-selected={selected.includes(it.id) || undefined}
                 data-proposed={changed.has(it.id) || undefined}
                 role="button"
@@ -396,7 +579,10 @@ export function CanvasBoard({ boards, review }: { boards: NotesState; review?: {
                 style={boxStyle(it)}
                 onPointerDown={(e) => pressItem(e, it)}
                 onDoubleClick={(e) => { e.stopPropagation(); setSelected([it.id]); setEditing(it.id); }}
+                onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); if (!selected.includes(it.id)) setSelected([it.id]); setMenuAt({ x: e.clientX, y: e.clientY }); }}
               >
+                {it.type === 'image' && <BoardPicture board={boards.page!.path} src={it.src} label={it.text || 'Picture'} />}
+                {it.locked && <span className="canvas-lock" aria-label="Locked" title="Locked: unlock it from Arrange to move it" />}
                 {it.type === 'shape' && it.shape === 'diamond' && <svg className="canvas-diamond" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="M50 1 99 50 50 99 1 50z" vectorEffect="non-scaling-stroke" /></svg>}
                 {isEditing ? (
                   <textarea
@@ -411,19 +597,22 @@ export function CanvasBoard({ boards, review }: { boards: NotesState; review?: {
                       if (e.key === 'Escape' || (e.key === 'Enter' && (e.metaKey || e.ctrlKey))) { e.preventDefault(); e.currentTarget.blur(); view.current?.focus(); }
                     }}
                   />
-                ) : (
-                  <span className="canvas-text">{it.text}</span>
+                ) : it.type === 'image' ? (it.text ? <span className="canvas-caption">{it.text}</span> : null) : (
+                  <span className={it.type === 'section' ? 'canvas-section-title' : 'canvas-text'}>{it.text}</span>
                 )}
-                {one?.id === it.id && !isEditing && <span className="canvas-handle" aria-hidden="true" style={{ width: 10 / zoom, height: 10 / zoom, right: -6 / zoom, bottom: -6 / zoom }} onPointerDown={(e) => { e.stopPropagation(); setGesture({ kind: 'resize', id: it.id, startX: e.clientX, startY: e.clientY, dx: 0, dy: 0 }); }} />}
+                {one?.id === it.id && !isEditing && !it.locked && <span className="canvas-handle" aria-hidden="true" style={{ width: 10 / zoom, height: 10 / zoom, right: -6 / zoom, bottom: -6 / zoom }} onPointerDown={(e) => { e.stopPropagation(); setGesture({ kind: 'resize', id: it.id, startX: e.clientX, startY: e.clientY, dx: 0, dy: 0 }); }} />}
               </div>
             );
           })}
           {marquee && <div className="canvas-marquee" style={{ left: marquee.x, top: marquee.y, width: marquee.w, height: marquee.h }} />}
         </div>
         {count === 0 && tool === 'select' && (
-          <div className="canvas-empty" aria-hidden="true">
+          <div className="canvas-empty">
             <p>Double-click anywhere to add a sticky note.</p>
-            <p>Or ask Mobius to start the board for you.</p>
+            <p>Or ask Mobius to start the board for you, or start from a template:</p>
+            <div className="canvas-templates" role="group" aria-label="Templates" onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
+              {CANVAS_TEMPLATES.map((t) => <button key={t.id} type="button" className="btn" title={t.line} onClick={() => insertTemplate(t.id)}>{t.name}</button>)}
+            </div>
           </div>
         )}
         {(changed.size > 0 || removed.length > 0) && (
@@ -435,6 +624,14 @@ export function CanvasBoard({ boards, review }: { boards: NotesState; review?: {
         )}
         <div className="canvas-hint" aria-hidden="true">{tool === 'arrow' ? 'Drag from one item to another.' : tool === 'pen' ? 'Draw on the board.' : tool === 'select' ? 'Drag to move around · Shift-drag to select · Double-click to add' : 'Click to place.'}</div>
       </div>
+      <input ref={picker} type="file" accept="image/*" multiple hidden aria-label="Pictures to add" onChange={(e) => { const files = Array.from(e.target.files ?? []); e.target.value = ''; if (files.length) void addPictures(files, centre()); }} />
+      {menuAt && <PointMenu x={menuAt.x} y={menuAt.y} label="Arrange" onClose={() => setMenuAt(null)} entries={arrangeEntries()} />}
+      {templatesAt && <PointMenu x={templatesAt.x} y={templatesAt.y} label="Templates" onClose={() => setTemplatesAt(null)} entries={CANVAS_TEMPLATES.map((t) => ({ label: t.name, run: () => { setTemplatesAt(null); insertTemplate(t.id); } }))} />}
+      {exportAt && <PointMenu x={exportAt.x} y={exportAt.y} label="Export" onClose={() => setExportAt(null)} entries={[
+        { label: 'PNG picture', run: () => { setExportAt(null); void exportAs('png'); } },
+        { label: 'SVG drawing', run: () => { setExportAt(null); void exportAs('svg'); } },
+      ]} />}
+      {note && <div className="canvas-note ui-undo" role="status"><span className="ui-undo-text">{note}</span></div>}
       <PanelTab id="inspector" name="Inspector" shown={false}>
         <CanvasInspector board={board} selected={selected} onText={setText} onBox={(id, key, v) => change((b) => { const it = b.items.find((x) => x.id === id); if (it && isBoxed(it)) it[key] = key === 'w' || key === 'h' ? Math.max(16, v) : v; })} />
       </PanelTab>
@@ -491,7 +688,7 @@ export function CanvasInspector({ board, selected, onText, onBox }: {
           </>
         ) : (
           <>
-            {one.type !== 'text' && <div><dt>Colour</dt><dd>{one.color}</dd></div>}
+            {'color' in one && <div><dt>Colour</dt><dd>{one.color}</dd></div>}
             {one.type === 'ink' ? <div><dt>Points</dt><dd>{one.points.length}</dd></div> : <div><dt>Arrows</dt><dd>{links}</dd></div>}
           </>
         )}
