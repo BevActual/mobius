@@ -1,4 +1,4 @@
-import { cutLength, shotLength, shotStart, type Cut } from './cut-format';
+import { cutLength, fadeAt, lookFilter, musicGain, shapeRatio, shotLength, shotStart, shotTimeAt, speedOf, titleBox, type Cut, type Shot } from './cut-format';
 
 /**
  * Exporting the cut as a film: the shots are played through once, in order, onto a canvas with their titles drawn
@@ -25,8 +25,12 @@ export function exportFormat(supported: (mime: string) => boolean): ExportFormat
   return FORMATS.find((f) => { try { return supported(f.mime); } catch { return false; } }) ?? null;
 }
 
-/** The film's size: the first clip's shape, no bigger than 1920 × 1080, in even numbers (encoders want them). */
-export function exportSize(width: number, height: number): { width: number; height: number } {
+/**
+ * The film's size: the first clip's shape, no bigger than 1920 × 1080, in even numbers (encoders want them). With a
+ * shape chosen (width over height), the shape's usual size: 1920 × 1080, 1080 × 1920 or 1080 × 1080.
+ */
+export function exportSize(width: number, height: number, ratio: number | null = null): { width: number; height: number } {
+  if (ratio !== null && ratio > 0) return ratio >= 1 ? { width: Math.round((1080 * ratio) / 2) * 2, height: 1080 } : { width: 1080, height: Math.round(1080 / ratio / 2) * 2 };
   if (!(width > 0 && height > 0)) return { width: 1280, height: 720 };
   const scale = Math.min(1, 1920 / width, 1080 / height);
   const even = (v: number) => Math.max(2, Math.round((v * scale) / 2) * 2);
@@ -47,10 +51,30 @@ export function exportName(project: string, format: ExportFormat): string {
   return `${base}.${format.ext}`;
 }
 
-/** A title over the picture, as the viewer shows it: bold, white, centred, a little below the middle, with a soft shadow. */
-function drawTitle(g: CanvasRenderingContext2D, text: string, w: number, h: number): void {
+/**
+ * One frame of a shot as the film shows it: black, the picture fitted with its look, darkened by its fades, and its
+ * title over it. `dt` is how far into the shot (film seconds). Used by the export and by Save still frame.
+ */
+export function drawFrame(g: CanvasRenderingContext2D, el: HTMLVideoElement, shot: Shot, dt: number, w: number, h: number): void {
+  g.fillStyle = '#000';
+  g.fillRect(0, 0, w, h);
+  if (el.videoWidth > 0) {
+    const box = fitRect(el.videoWidth, el.videoHeight, w, h);
+    g.filter = lookFilter(shot);
+    g.drawImage(el, box.x, box.y, box.w, box.h);
+    g.filter = 'none';
+  }
+  const dark = fadeAt(shot, dt);
+  if (dark > 0) { g.fillStyle = `rgba(0, 0, 0, ${dark})`; g.fillRect(0, 0, w, h); }
+  drawTitle(g, shot, w, h, 1 - dark);
+}
+
+/** A title over the picture, as the viewer shows it: bold, white, centred, where and how large the shot says, with a soft shadow. */
+function drawTitle(g: CanvasRenderingContext2D, shot: Shot, w: number, h: number, alpha = 1): void {
+  const text = shot.title;
   if (!text) return;
-  const size = Math.round(Math.max(18, Math.min(h * 0.075, w * 0.06)));
+  const box = titleBox(shot);
+  const size = Math.round(Math.max(14, Math.min(h * box.size, w * box.size * 0.8)));
   g.save();
   g.font = `700 ${size}px -apple-system, "SF Pro Display", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif`;
   g.textAlign = 'center';
@@ -59,7 +83,8 @@ function drawTitle(g: CanvasRenderingContext2D, text: string, w: number, h: numb
   g.shadowColor = 'rgba(0, 0, 0, 0.6)';
   g.shadowBlur = size * 0.4;
   g.shadowOffsetY = size * 0.06;
-  g.fillText(text, w / 2, h * 0.82, w * 0.9);
+  g.globalAlpha = alpha;
+  g.fillText(text, w / 2, h * box.y, w * 0.9);
   g.restore();
 }
 
@@ -84,8 +109,8 @@ export async function renderCut(cut: Cut, source: (clip: string) => Promise<stri
   if (!g) throw new Error('This window cannot draw the film.');
   const audio = new AudioContext();
   const sound = audio.createMediaStreamDestination();
-  const players: HTMLVideoElement[] = [];
-  const load = async (clip: string): Promise<HTMLVideoElement> => {
+  const players: HTMLMediaElement[] = [];
+  const load = async (clip: string, volume = 1): Promise<HTMLVideoElement> => {
     const el = document.createElement('video');
     el.crossOrigin = 'anonymous';
     el.preload = 'auto';
@@ -93,14 +118,33 @@ export async function renderCut(cut: Cut, source: (clip: string) => Promise<stri
     const ready = once(el, 'loadeddata', signal);
     el.setAttribute('src', await source(clip));
     await ready;
-    audio.createMediaElementSource(el).connect(sound);
+    // Each shot has its own player, so its loudness is its own.
+    const gain = audio.createGain();
+    gain.gain.value = volume;
+    audio.createMediaElementSource(el).connect(gain).connect(sound);
     players.push(el);
     return el;
   };
+  let music: { el: HTMLAudioElement; gain: GainNode } | null = null;
   let recorder: MediaRecorder | null = null;
   try {
-    const first = await load(cut.shots[0]!.clip);
-    const size = exportSize(first.videoWidth, first.videoHeight);
+    // The music under the whole film: its own player, looped, louder or softer, fading out at the end.
+    if (cut.music) {
+      const el = document.createElement('audio');
+      el.crossOrigin = 'anonymous';
+      el.preload = 'auto';
+      el.loop = true;
+      const ready = once(el, 'loadeddata', signal);
+      el.setAttribute('src', await source(cut.music.clip));
+      await ready;
+      const gain = audio.createGain();
+      gain.gain.value = cut.music.volume;
+      audio.createMediaElementSource(el).connect(gain).connect(sound);
+      players.push(el);
+      music = { el, gain };
+    }
+    const first = await load(cut.shots[0]!.clip, cut.shots[0]!.volume ?? 1);
+    const size = exportSize(first.videoWidth, first.videoHeight, shapeRatio(cut.shape));
     canvas.width = size.width;
     canvas.height = size.height;
     g.fillStyle = '#000';
@@ -117,23 +161,19 @@ export async function renderCut(cut: Cut, source: (clip: string) => Promise<stri
     let next: Promise<HTMLVideoElement> | null = null;
     for (let i = 0; i < cut.shots.length; i++) {
       const shot = cut.shots[i]!;
-      const el = i === 0 ? first : await (next ?? load(shot.clip));
+      const el = i === 0 ? first : await (next ?? load(shot.clip, shot.volume ?? 1));
       // The next shot's clip is read while this one plays, so the film does not wait between shots.
-      next = i + 1 < cut.shots.length ? load(cut.shots[i + 1]!.clip) : null;
+      next = i + 1 < cut.shots.length ? load(cut.shots[i + 1]!.clip, cut.shots[i + 1]!.volume ?? 1) : null;
       next?.catch(() => undefined);
       const seeked = once(el, 'seeked', signal);
       el.currentTime = shot.in;
+      el.playbackRate = speedOf(shot);
       await seeked;
-      const box = fitRect(el.videoWidth, el.videoHeight, canvas.width, canvas.height);
-      const draw = () => {
-        g.fillStyle = '#000';
-        g.fillRect(0, 0, canvas.width, canvas.height);
-        if (el.videoWidth > 0) g.drawImage(el, box.x, box.y, box.w, box.h);
-        drawTitle(g, shot.title, canvas.width, canvas.height);
-      };
+      const draw = () => drawFrame(g, el, shot, shotTimeAt(shot, el.currentTime), canvas.width, canvas.height);
       draw();
       if (recorder.state === 'inactive') recorder.start(1000);
       else if (recorder.state === 'paused') recorder.resume();
+      if (music) void music.el.play().catch(() => undefined);
       // A window that will not play sound without a click plays the shot muted: the film is still made, silent.
       await el.play().catch(async (e: unknown) => {
         if (!(e instanceof DOMException && e.name === 'NotAllowedError')) throw e;
@@ -145,13 +185,16 @@ export async function renderCut(cut: Cut, source: (clip: string) => Promise<stri
         const tick = () => {
           if (signal.aborted) { reject(new DOMException('Stopped', 'AbortError')); return; }
           draw();
-          progress(Math.min(1, (start + Math.max(0, el.currentTime - shot.in)) / total));
+          const at = start + shotTimeAt(shot, el.currentTime);
+          if (music && cut.music) music.gain.gain.value = musicGain(cut.music, at, total);
+          progress(Math.min(1, at / total));
           if (el.currentTime >= shot.out - 0.02 || el.ended) { resolve(); return; }
           requestAnimationFrame(tick);
         };
         tick();
       });
       el.pause();
+      music?.el.pause();
       // Nothing is recorded while the next clip finds its first frame.
       if (i + 1 < cut.shots.length) recorder.pause();
       progress(Math.min(1, (start + shotLength(shot)) / total));

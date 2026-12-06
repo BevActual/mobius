@@ -4,14 +4,14 @@ import { SideNew } from './SideNew';
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type FormEvent, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
-import { changedShots, cutLength, locate, parseCut, shotLength, shotStart, timecode, type Cut, type Shot } from './cut-format';
+import { LOOKS, SHAPES, SPEEDS, changedShots, cutLength, fadeAt, locate, lookFilter, musicGain, parseCut, shapeRatio, shotLength, shotStart, shotTimeAt, speedOf, timecode, titleBox, type Adjust, type Cut, type Look, type Shape, type Shot, type TitleAt, type TitleSize } from './cut-format';
 import { useFileReview } from './useFileReview';
 import type { VideoState } from './useVideo';
 import { ReviewActions, WhyThis } from './ReviewBar';
 import { onCommand } from './commands';
 import { emptyHistory, recorded, redone, undone, type History } from './photo-view';
 import { dropIndex, duplicateShot, filmstrip, insertClip, moveShot, nextEdit, parseTimecode, removeShot, rulerLabel, rulerMarks, splitAt, trimShot } from './video-view';
-import { exportFormat, exportName, renderCut, toBase64 } from './video-export';
+import { drawFrame, exportFormat, exportName, exportSize, renderCut, toBase64 } from './video-export';
 import { isNotesFailure } from '@mobius/shared';
 import { AppSidebar, PanelLayout, PanelTab, SidebarRow, SidebarSearch, SidebarSection, ToolbarControls, ToolbarItem, ToolbarUndoFrom, useContextualTab, useShowPanelTab, useToolbarTabs, type PanelSpec } from './ui';
 import './video.css';
@@ -33,6 +33,9 @@ const FULL = 'M4 8V4h4M16 8V4h-4M4 12v4h4M16 12v4h-4';
 const EXIT_FULL = 'M8 4v4H4M12 4v4h4M8 16v-4H4M12 16v-4h4';
 /** Sound clips take a colour from the shared content palette, so they read as the person's material, not the frame. */
 const CLIP_COLOURS = ['var(--c-teal)', 'var(--c-blue)', 'var(--c-amber)', 'var(--c-green)', 'var(--c-pink)', 'var(--c-coral)'];
+
+/** The cut without its music. */
+const withoutMusic = (cut: Cut): Cut => { const { music: _music, ...rest } = cut; return rest; };
 
 /** A menu where it was asked for, over everything (a glass sidebar would otherwise clip it). */
 type MenuAt = { x: number; y: number; label: string; items: ContextMenuItem[] };
@@ -138,6 +141,7 @@ export function VideoSidebar({ video, pin, changed }: { video: VideoState; pin?:
     e.preventDefault();
     setMenu({ x: e.clientX, y: e.clientY, label: clip, items: [
       { label: 'Add to the end of the cut', run: () => addShot(clip) },
+      { label: video.cut.music?.clip === clip ? 'Stop using as music' : 'Use as music', run: () => video.change(video.cut.music?.clip === clip ? withoutMusic(video.cut) : { ...video.cut, music: { clip, volume: video.cut.music?.volume ?? 0.6, fadeOut: video.cut.music?.fadeOut ?? 2 } }) },
       { action: 'reveal', label: 'Show in folder', run: () => void video.showFolder(), separated: true },
     ] });
   };
@@ -229,7 +233,7 @@ function ShotBlock({ shot, index, width, selected, playing, proposed, frame, onS
         {times.map((t, i) => { const src = frame(shot.clip, t); return <span key={i} className="video-shot-frame">{src ? <img src={src} alt="" draggable={false} /> : null}</span>; })}
       </span>
       {shot.title && <span className="video-shot-title" aria-hidden="true">{shot.title}</span>}
-      <span className="video-shot-label" aria-hidden="true"><span className="video-shot-num">{index + 1}</span>{width > 70 ? shot.clip.replace(/\.[^.]+$/, '') : ''}</span>
+      <span className="video-shot-label" aria-hidden="true"><span className="video-shot-num">{index + 1}</span>{width > 70 ? shot.clip.replace(/\.[^.]+$/, '') : ''}{shot.speed && shot.speed !== 1 ? <span className="video-shot-speed">{`${shot.speed}×`}</span> : null}{shot.volume === 0 ? <span className="video-shot-speed">Muted</span> : null}</span>
       {selected && <>
         <span className="video-trim" data-edge="in" title="Drag to trim the start" onPointerDown={onTrim('in')} />
         <span className="video-trim" data-edge="out" title="Drag to trim the end" onPointerDown={onTrim('out')} />
@@ -241,6 +245,7 @@ function ShotBlock({ shot, index, width, selected, playing, proposed, frame, onS
 /** The cut: a viewer that plays its shots in order, the shots as a timeline to trim, split and arrange, and the chosen shot's details. */
 export function VideoEditor({ video, review, listPanels = [] }: { video: VideoState; review?: { conversation: string } | null; /** The app's list, from the frame: its left panel. */ listPanels?: readonly PanelSpec[] }) {
   const player = useRef<HTMLVideoElement>(null);
+  const musicPlayer = useRef<HTMLAudioElement>(null);
   const page = useRef<HTMLElement>(null);
   const strip = useRef<HTMLDivElement | null>(null);
   // The timeline is a panel that can be hidden and shown again: its width is watched on whichever element is there.
@@ -285,8 +290,8 @@ export function VideoEditor({ video, review, listPanels = [] }: { video: VideoSt
   };
   const undo = () => { const got = undone(history.current, live.current.cut); if (got) { history.current = got.history; setVersion((v) => v + 1); video.change(got.value); } };
   const redo = () => { const got = redone(history.current, live.current.cut); if (got) { history.current = got.history; setVersion((v) => v + 1); video.change(got.value); } };
-  const live = useRef({ cut, undo, redo });
-  live.current = { cut, undo, redo };
+  const live = useRef({ cut, undo, redo, index });
+  live.current = { cut, undo, redo, index };
 
   // Show a shot at a time in its clip.
   const cue = (i: number, clipTime: number, play: boolean) => {
@@ -295,7 +300,7 @@ export function VideoEditor({ video, review, listPanels = [] }: { video: VideoSt
     if (!el || !s) return;
     setIndex(i);
     void video.playable(s.clip).then((src) => {
-      const go = () => { el.currentTime = clipTime; if (play) void el.play().catch(() => setPlaying(false)); };
+      const go = () => { el.currentTime = clipTime; el.playbackRate = speedOf(s); el.volume = s.volume ?? 1; if (play) void el.play().catch(() => setPlaying(false)); };
       if (el.getAttribute('src') === src && el.readyState >= 1) { go(); return; }
       if (el.getAttribute('src') !== src) el.setAttribute('src', src);
       el.addEventListener('loadedmetadata', go, { once: true });
@@ -308,10 +313,32 @@ export function VideoEditor({ video, review, listPanels = [] }: { video: VideoSt
   }, [video.project]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (!playing && cut.shots.length > 0) { const at = locate(cut, Math.min(t, total)); if (at) cue(at.index, at.clipTime, false); } }, [cut]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // A shot's speed and loudness change as they are set, without waiting for the next cue.
+  useEffect(() => { const el = player.current; if (el && shot) { el.playbackRate = speedOf(shot); el.volume = shot.volume ?? 1; } }, [shot?.speed, shot?.volume, shot?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  // While playing, the time follows every frame (the player's own updates come four times a second), so fades are smooth.
+  useEffect(() => {
+    if (!playing) return undefined;
+    let raf = 0;
+    const step = () => { const el = player.current; const now = live.current; const s = now.cut.shots[now.index]; if (el && s) setT(shotStart(now.cut, now.index) + shotTimeAt(s, el.currentTime)); raf = requestAnimationFrame(step); };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [playing]);
+  // The music plays along with the film, at the film's time, softer at its end.
+  useEffect(() => {
+    const m = musicPlayer.current;
+    if (!m) return;
+    if (!cut.music || !playing) { m.pause(); return; }
+    const want = m.duration > 0 ? t % m.duration : t;
+    if (Math.abs(m.currentTime - want) > 0.3) m.currentTime = want;
+    m.volume = Math.max(0, Math.min(1, musicGain(cut.music, t, total)));
+    if (m.paused) void m.play().catch(() => undefined);
+  }, [playing, t, cut.music, total]);
+  const [musicSrc, setMusicSrc] = useState('');
+  useEffect(() => { if (cut.music) void video.playable(cut.music.clip).then(setMusicSrc); else setMusicSrc(''); }, [cut.music?.clip, video.project]); // eslint-disable-line react-hooks/exhaustive-deps
   const onTime = () => {
     const el = player.current;
     if (!el || !shot) return;
-    setT(shotStart(cut, index) + Math.max(0, el.currentTime - shot.in));
+    setT(shotStart(cut, index) + shotTimeAt(shot, el.currentTime));
     if (el.currentTime >= shot.out - 0.04) {
       if (index + 1 < cut.shots.length) cue(index + 1, cut.shots[index + 1]!.in, playing);
       else { el.pause(); setPlaying(false); }
@@ -350,6 +377,25 @@ export function VideoEditor({ video, review, listPanels = [] }: { video: VideoSt
     }
   };
   useEffect(() => () => stopExport.current?.abort(), []);
+  // Save still frame: the picture at the playhead as the film shows it (look, fade, title), as a PNG in Exports.
+  const saveStill = async () => {
+    const el = player.current;
+    if (!el || !shot || !video.project || el.videoWidth === 0) return;
+    setExported(null); setExportError('');
+    const size = exportSize(el.videoWidth, el.videoHeight, shapeRatio(cut.shape));
+    const canvas = document.createElement('canvas');
+    canvas.width = size.width; canvas.height = size.height;
+    const g = canvas.getContext('2d');
+    if (!g) return;
+    drawFrame(g, el, shot, t - shotStart(cut, index), size.width, size.height);
+    try {
+      const png = await new Promise<Blob>((ok, fail) => canvas.toBlob((b) => (b ? ok(b) : fail(new Error('The frame could not be drawn.'))), 'image/png'));
+      const saved = await video.saveExport(`${video.project} ${timecode(t).replace(':', '-')}.png`, await toBase64(png));
+      if (!saved) throw new Error('Video is not available here.');
+      if (isNotesFailure(saved)) throw new Error(saved.message);
+      setExported(saved.file);
+    } catch (e) { setExportError(e instanceof Error ? e.message : String(e)); }
+  };
   useEffect(() => { stopExport.current?.abort(); setExported(null); setExportError(''); }, [video.project]);
   const duplicate = (id: string) => { const got = duplicateShot(cut, id); if (got) { edit(got.cut); setSelected(got.id); } };
   const nameIt = (id: string) => { setSelected(id); afterPaint(() => titleField.current?.focus()); };
@@ -451,7 +497,7 @@ export function VideoEditor({ video, review, listPanels = [] }: { video: VideoSt
     if (!d) return;
     const s = d.start.shots.find((x) => x.id === d.id);
     if (!s) return;
-    edit(trimShot(d.start, d.id, d.edge, d.from + (e.clientX - d.x) / pxPerSec, video.lengthOf(s.clip)), d.tag);
+    edit(trimShot(d.start, d.id, d.edge, d.from + ((e.clientX - d.x) / pxPerSec) * speedOf(s), video.lengthOf(s.clip)), d.tag);
   };
   const trimUp = () => { trimming.current = null; };
 
@@ -506,9 +552,63 @@ export function VideoEditor({ video, review, listPanels = [] }: { video: VideoSt
             </div>
             <p className="video-note">{`${timecode(shotLength(sel))} of ${video.lengthOf(sel.clip) ? timecode(video.lengthOf(sel.clip)!) : 'the clip'}`}</p>
           </section>
+          <section className="video-group" aria-label="Speed and sound">
+            <h3>Speed and sound</h3>
+            <div className="video-fields">
+              <label className="video-field"><span>Speed</span>
+                <select aria-label="Speed" value={speedOf(sel)} onChange={(e) => setShot(sel.id, 'speed', (s) => { const v = Number(e.target.value); if (v === 1) delete s.speed; else s.speed = v; })}>
+                  {SPEEDS.map((v) => <option key={v} value={v}>{`${v}×`}</option>)}
+                </select>
+              </label>
+              <label className="video-field video-slider"><span>Volume</span>
+                <input type="range" aria-label="Volume" min={0} max={100} step={5} value={Math.round((sel.volume ?? 1) * 100)} onChange={(e) => setShot(sel.id, 'volume', (s) => { const v = Number(e.target.value) / 100; if (v === 1) delete s.volume; else s.volume = v; })} />
+                <output>{sel.volume === 0 ? 'Muted' : `${Math.round((sel.volume ?? 1) * 100)}%`}</output>
+              </label>
+            </div>
+          </section>
+          <section className="video-group" aria-label="Look">
+            <h3>Look</h3>
+            <div className="video-looks" role="radiogroup" aria-label="Look">
+              {LOOKS.map((l) => <button key={l.id} type="button" role="radio" aria-checked={(sel.look ?? '') === l.id} className="video-look" onClick={() => setShot(sel.id, 'look', (s) => { if (l.id) s.look = l.id as Look; else delete s.look; })}>{l.name}</button>)}
+            </div>
+            {(['brightness', 'contrast', 'saturation'] as (keyof Adjust)[]).map((k) => (
+              <label key={k} className="video-field video-slider"><span>{k[0]!.toUpperCase() + k.slice(1)}</span>
+                <input type="range" aria-label={k[0]!.toUpperCase() + k.slice(1)} min={0} max={200} step={5} value={sel.adjust?.[k] ?? 100}
+                  onChange={(e) => setShot(sel.id, `adjust-${k}`, (s) => { const a = { brightness: 100, contrast: 100, saturation: 100, ...s.adjust, [k]: Number(e.target.value) }; if (a.brightness === 100 && a.contrast === 100 && a.saturation === 100) delete s.adjust; else s.adjust = a; })} />
+                <output>{`${sel.adjust?.[k] ?? 100}%`}</output>
+              </label>
+            ))}
+            {(sel.look || sel.adjust) && <button type="button" className="video-link" onClick={() => setShot(sel.id, 'look-reset', (s) => { delete s.look; delete s.adjust; })}>Reset look</button>}
+          </section>
+          <section className="video-group" aria-label="Fades">
+            <h3>Fades</h3>
+            <div className="video-fields">
+              {(['fadeIn', 'fadeOut'] as const).map((k) => (
+                <label key={k} className="video-field"><span>{k === 'fadeIn' ? 'Fade in' : 'Fade out'}</span>
+                  <select aria-label={k === 'fadeIn' ? 'Fade in' : 'Fade out'} value={sel[k] ?? 0} onChange={(e) => setShot(sel.id, k, (s) => { const v = Number(e.target.value); if (v) s[k] = v; else delete s[k]; })}>
+                    {[0, 0.5, 1, 2].map((v) => <option key={v} value={v}>{v ? `${v} s` : 'None'}</option>)}
+                  </select>
+                </label>
+              ))}
+            </div>
+          </section>
           <section className="video-group" aria-label="Title">
             <h3>Title</h3>
             <input ref={titleField} className="video-text" aria-label="Title" value={sel.title} maxLength={200} placeholder="None" onChange={(e) => setShot(sel.id, 'title', (s) => { s.title = e.target.value; })} />
+            {sel.title && (
+              <div className="video-fields">
+                <label className="video-field"><span>Place</span>
+                  <select aria-label="Title place" value={sel.titleAt ?? 'bottom'} onChange={(e) => setShot(sel.id, 'titleAt', (s) => { const v = e.target.value as TitleAt; if (v === 'bottom') delete s.titleAt; else s.titleAt = v; })}>
+                    <option value="top">Top</option><option value="middle">Middle</option><option value="bottom">Lower third</option>
+                  </select>
+                </label>
+                <label className="video-field"><span>Size</span>
+                  <select aria-label="Title size" value={sel.titleSize ?? 'm'} onChange={(e) => setShot(sel.id, 'titleSize', (s) => { const v = e.target.value as TitleSize; if (v === 'm') delete s.titleSize; else s.titleSize = v; })}>
+                    <option value="s">Small</option><option value="m">Medium</option><option value="l">Large</option>
+                  </select>
+                </label>
+              </div>
+            )}
           </section>
           <section className="video-group" aria-label="Order">
             <h3>Order</h3>
@@ -520,7 +620,38 @@ export function VideoEditor({ video, review, listPanels = [] }: { video: VideoSt
           <button type="button" className="video-remove" onClick={() => remove(sel.id)}>Remove shot</button>
         </>
       ) : (
-        <p className="video-inspector-empty">No shot chosen.</p>
+        <>
+          <header className="video-inspector-head"><h2>Film</h2><span>{timecode(total)}</span></header>
+          <section className="video-group" aria-label="Music">
+            <h3>Music</h3>
+            <select className="video-text" aria-label="Music" value={cut.music?.clip ?? ''} onChange={(e) => { const clip = e.target.value; edit(clip ? { ...cut, music: { clip, volume: cut.music?.volume ?? 0.6, fadeOut: cut.music?.fadeOut ?? 2 } } : withoutMusic(cut)); }}>
+              <option value="">None</option>
+              {video.clips.filter((c) => c.kind === 'audio' || c.name === cut.music?.clip).map((c) => <option key={c.name} value={c.name}>{c.name}</option>)}
+            </select>
+            {cut.music && (
+              <div className="video-fields">
+                <label className="video-field video-slider"><span>Volume</span>
+                  <input type="range" aria-label="Music volume" min={0} max={100} step={5} value={Math.round(cut.music.volume * 100)} onChange={(e) => edit({ ...cut, music: { ...cut.music!, volume: Number(e.target.value) / 100 } }, 'music-volume')} />
+                  <output>{`${Math.round(cut.music.volume * 100)}%`}</output>
+                </label>
+                <label className="video-field"><span>Fade out</span>
+                  <select aria-label="Music fade out" value={cut.music.fadeOut} onChange={(e) => edit({ ...cut, music: { ...cut.music!, fadeOut: Number(e.target.value) } })}>
+                    {[0, 1, 2, 4].map((v) => <option key={v} value={v}>{v ? `${v} s` : 'None'}</option>)}
+                  </select>
+                </label>
+              </div>
+            )}
+            {!cut.music && video.clips.every((c) => c.kind !== 'audio') && <p className="video-note">Add a sound file to Footage to play it under the film.</p>}
+          </section>
+          <section className="video-group" aria-label="Shape">
+            <h3>Shape</h3>
+            <div className="video-looks" role="radiogroup" aria-label="Shape">
+              {SHAPES.map((sh) => <button key={sh.id} type="button" role="radio" aria-checked={(cut.shape ?? '') === sh.id} className="video-look" onClick={() => { if (sh.id) edit({ ...cut, shape: sh.id as Shape }); else { const { shape: _shape, ...rest } = cut; edit(rest); } }}>{sh.name}</button>)}
+            </div>
+            <p className="video-note">The viewer and the export use this shape; pictures of another shape sit inside it with black around.</p>
+          </section>
+          <p className="video-inspector-empty">Choose a shot to trim, speed up, colour or title it.</p>
+        </>
       )}
     </section>
   );
@@ -565,6 +696,7 @@ export function VideoEditor({ video, review, listPanels = [] }: { video: VideoSt
   // Export stays on every tab.
   const exportButton = (
         <div className="ui-toolbar-group">
+          {exporting === null && <button type="button" className="strip-btn" aria-label="Save still frame" title="Save the frame at the playhead as a picture" disabled={!shot || unplayable} onClick={() => void saveStill()}><Icon d="M3.5 6.5h3l1.5-2h4l1.5 2h3v9h-13zM10 13.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z" /></button>}
           {exporting === null ? (
             <button type="button" className="btn primary video-export" disabled={!format || cut.shots.length === 0} onClick={() => void exportFilm()}
               title={format ? 'Export the film to the project’s Exports folder' : 'This window cannot record video'}>
@@ -633,11 +765,14 @@ export function VideoEditor({ video, review, listPanels = [] }: { video: VideoSt
       <div ref={viewer} className="video-viewer" data-full={full || undefined}>
         <div className="video-screen">
           {/* The picture's own box, its clip's shape, as large as fits: the title sits on the picture, not the page. */}
-          <div className="video-frame" style={{ '--ar': aspect } as CSSProperties}>
+          <div className="video-frame" data-shape={cut.shape} style={{ '--ar': shapeRatio(cut.shape) ?? aspect } as CSSProperties}>
             <video ref={player} className="video-player" aria-label="Viewer" playsInline onTimeUpdate={onTime} onEnded={onTime} onError={() => setUnplayable(true)}
+              style={{ filter: shot ? lookFilter(shot) : undefined }}
               onLoadedMetadata={(e) => { setUnplayable(false); const v = e.currentTarget; if (v.videoWidth > 0 && v.videoHeight > 0) setAspect(v.videoWidth / v.videoHeight); }} onClick={toggle} />
-            {shot?.title && <div className="video-title">{shot.title}</div>}
+            {shot && fadeAt(shot, t - shotStart(cut, index)) > 0 && <div className="video-fade" aria-hidden="true" style={{ opacity: fadeAt(shot, t - shotStart(cut, index)) }} />}
+            {shot?.title && <div className="video-title" data-at={shot.titleAt ?? 'bottom'} style={{ top: `${titleBox(shot).y * 100}%`, fontSize: `${titleBox(shot).size * 100}cqh`, opacity: 1 - fadeAt(shot, t - shotStart(cut, index)) }}>{shot.title}</div>}
           </div>
+          <audio ref={musicPlayer} src={musicSrc || undefined} loop preload="auto" aria-hidden="true" />
           {cut.shots.length === 0 && <p className="video-empty">No shots yet. Drag a clip from Footage into the timeline.</p>}
           {unplayable && <p className="video-empty" role="status">This clip cannot be played in this window. Its file is untouched, and the cut still works.</p>}
         </div>
@@ -660,11 +795,11 @@ export function VideoEditor({ video, review, listPanels = [] }: { video: VideoSt
           <ReviewActions onKeep={keep} onDiscard={discard} />
         </div>
       )}
-      {exportError && <p className="tasks-message" role="alert">{`The film could not be exported: ${exportError}`}</p>}
+      {exportError && <p className="tasks-message" role="alert">{`That could not be saved: ${exportError}`}</p>}
       <footer className="video-status">
         {exported ? (
           <span className="video-done" role="status">
-            <span>{`Saved the film as ${exported}.`}</span>
+            <span>{exported.endsWith('.png') ? `Saved the frame as ${exported}.` : `Saved the film as ${exported}.`}</span>
             <button type="button" className="video-link" onClick={() => void video.showExports()}>Show in folder</button>
             <button type="button" className="video-link" onClick={() => setExported(null)}>Done</button>
           </span>

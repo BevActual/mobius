@@ -332,14 +332,16 @@ impl Video {
         Ok(dir)
     }
 
-    /// A film made from the cut, saved in `Exports` under a name not yet taken (MP4 or WebM only).
+    /// A film made from the cut (MP4 or WebM), or a still frame of it (PNG), saved in `Exports` under a name not yet taken.
     pub fn save_export(&self, project: &str, name: &str, base64: &str) -> Res<Value> {
         if base64.len() > MAX_EXPORT / 3 * 4 + 8 {
             return Err("that film is too big to save".into());
         }
         let name = file_name_for(name);
-        if !matches!(media_type(&name), Some("video/mp4" | "video/webm")) {
-            return Err("a film is saved as MP4 or WebM".into());
+        // A film (MP4 or WebM), or a still frame from it (PNG).
+        let still = name.to_lowercase().ends_with(".png");
+        if !still && !matches!(media_type(&name), Some("video/mp4" | "video/webm")) {
+            return Err("a film is saved as MP4 or WebM, a frame as PNG".into());
         }
         let dir = self.exports(project)?;
         let bytes = base64_decode(base64)?;
@@ -372,6 +374,7 @@ mod export_tests {
         assert_eq!(b["file"], "Exports/Trip 2.webm");
         assert_eq!(fs::read(tmp.join("video/Trip/Exports/Trip.webm")).unwrap(), vec![0, 1, 2]);
         assert!(v.save_export(&p, "Trip.mov", "AAEC").is_err());
+        assert_eq!(v.save_export(&p, "Trip 0-05.0.png", "AAEC").unwrap()["file"], "Exports/Trip 0-05.0.png");
         assert!(v.save_export("Nope", "Trip.webm", "AAEC").is_err());
         assert_eq!(v.projects().unwrap()[0]["clips"].as_array().unwrap().len(), 0);
         let _ = fs::remove_dir_all(&tmp);

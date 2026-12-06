@@ -1,4 +1,4 @@
-import { freshShotId, shotLength, shotStart, type Cut, type Shot } from './cut-format';
+import { freshShotId, shotLength, shotStart, speedOf, type Cut, type Shot } from './cut-format';
 
 /**
  * The Video app's arithmetic, kept apart from the screen so it can be tested: changing the cut (adding, splitting,
@@ -28,10 +28,12 @@ export function splitAt(cut: Cut, t: number): { cut: Cut; id: string } | null {
     const s = cut.shots[i]!;
     const len = shotLength(s);
     if (t > start + MIN_SHOT - 1e-9 && t < start + len - MIN_SHOT + 1e-9) {
-      const at = round(s.in + (t - start));
+      const at = round(s.in + (t - start) * speedOf(s));
       const id = freshShotId(cut);
       const shots = [...cut.shots];
-      shots.splice(i, 1, { ...s, out: at }, { ...s, id, in: at, title: '' });
+      // The fade in stays with the first part, the fade out goes with the second.
+      const { fadeIn, fadeOut, ...rest } = s;
+      shots.splice(i, 1, { ...rest, ...(fadeIn ? { fadeIn } : {}), out: at }, { ...rest, ...(fadeOut ? { fadeOut } : {}), id, in: at, title: '' });
       return { cut: { ...cut, shots }, id };
     }
     start += len;
@@ -104,7 +106,7 @@ export function rulerLabel(t: number): string {
 /** The times in a clip to show as a shot's filmstrip: one frame for every `frameWidth` pixels, in the middle of each. */
 export function filmstrip(shot: Shot, widthPx: number, frameWidth: number): number[] {
   const n = Math.max(1, Math.ceil(widthPx / frameWidth));
-  const len = shotLength(shot);
+  const len = shot.out - shot.in;
   // Rounded to a quarter second, so neighbouring shots of the same clip share frames.
   return Array.from({ length: n }, (_, i) => Math.round((shot.in + ((i + 0.5) / n) * len) * 4) / 4);
 }

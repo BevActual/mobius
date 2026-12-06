@@ -139,3 +139,54 @@ test('the top bar’s tabs: a chosen shot brings a Shot tab that moves and title
   await bar.getByRole('button', { name: 'Add title' }).click();
   await expect(shell().getByRole('region', { name: 'Shot' }).getByRole('textbox', { name: 'Title' })).toBeFocused();
 });
+
+test('a shot gets a speed, a volume, a look, fades and a placed title; the film gets music and a shape', async () => {
+  fs.writeFileSync(cutFile(), JSON.stringify(ROUGH));
+  fs.writeFileSync(path.join(project(), 'song.wav'), Buffer.alloc(64));
+  await start();
+  const shot = async (name: string) => {
+    if (!process.env.MOBIUS_SCREENS) return;
+    await shell().waitForTimeout(400);
+    await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, `video-${name}.png`) });
+  };
+  type Saved = { shots: Record<string, unknown>[]; music?: unknown; shape?: string };
+  const file = () => JSON.parse(fs.readFileSync(cutFile(), 'utf8')) as Saved;
+  await timeline().getByRole('option', { name: /^Shot 1: sunset\.webm/ }).click();
+  const panel = shell().getByRole('region', { name: 'Shot' });
+
+  // Speed: twice as fast, so the 2-second shot lasts 1 second and the film 3.
+  await panel.getByRole('combobox', { name: 'Speed' }).selectOption('2');
+  await expect.poll(() => file().shots[0]!.speed).toBe(2);
+  await expect(shell().getByLabel('Length', { exact: true })).toHaveText('0:03.0');
+  await panel.getByRole('slider', { name: 'Volume' }).fill('0');
+  await expect(panel.getByRole('region', { name: 'Speed and sound' })).toContainText('Muted');
+  await expect.poll(() => file().shots[0]!.volume).toBe(0);
+
+  // Look: a preset and a slider, one filter on the viewer.
+  await panel.getByRole('radiogroup', { name: 'Look' }).getByRole('radio', { name: 'Warm' }).click();
+  await panel.getByRole('slider', { name: 'Saturation' }).fill('140');
+  await expect.poll(() => [file().shots[0]!.look, (file().shots[0]!.adjust as { saturation: number } | undefined)?.saturation]).toEqual(['warm', 140]);
+  await expect(shell().getByLabel('Viewer')).toHaveCSS('filter', /sepia/);
+
+  // Fades and the title's place and size.
+  await panel.getByRole('combobox', { name: 'Fade in' }).selectOption('1');
+  await panel.getByRole('combobox', { name: 'Title place' }).selectOption('top');
+  await panel.getByRole('combobox', { name: 'Title size' }).selectOption('l');
+  await expect.poll(() => [file().shots[0]!.fadeIn, file().shots[0]!.titleAt, file().shots[0]!.titleSize]).toEqual([1, 'top', 'l']);
+  await shot('shot-look');
+
+  // With no shot chosen, the panel is the film's: music under it, and its shape.
+  await shell().evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await shell().keyboard.press('Escape');
+  await expect(panel.getByRole('heading', { name: 'Film' })).toBeVisible();
+  await panel.getByRole('combobox', { name: 'Music' }).selectOption('song.wav');
+  await panel.getByRole('slider', { name: 'Music volume' }).fill('40');
+  await panel.getByRole('radiogroup', { name: 'Shape' }).getByRole('radio', { name: 'Tall 9:16' }).click();
+  await expect.poll(() => [file().music, file().shape]).toEqual([{ clip: 'song.wav', volume: 0.4, fadeOut: 2 }, '9:16']);
+  await expect(shell().locator('.video-frame')).toHaveAttribute('data-shape', '9:16');
+  await shot('film');
+
+  // Undo takes back the shape, and the file follows.
+  await shell().keyboard.press('Control+z');
+  await expect.poll(() => file().shape).toBeUndefined();
+});
