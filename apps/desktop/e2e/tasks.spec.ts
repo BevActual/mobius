@@ -2,7 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { launch, resizeWindow, startFixture, type Fixture, type Launched, removeTestData } from './harness';
+import { launch, recordedNotices, resizeWindow, startFixture, type Fixture, type Launched, removeTestData } from './harness';
 import { callsTool, says, startModel, type ModelFixture, type ModelReply } from './model-fixture';
 
 let fixture: Fixture;
@@ -635,4 +635,190 @@ test('the top bar’s tabs: a picked task’s When, flag and delete are in the b
   }
   await task.getByRole('button', { name: 'Delete' }).click();
   await expect.poll(() => fs.readFileSync(file('Home'), 'utf8')).not.toContain('Sweep the yard');
+});
+
+test('a task with a time reminds at that time: a pill with Open, and the system’s notice while Mobius is in the background', async () => {
+  const now = new Date();
+  const hm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+  // The reminder comes for two minutes after its time, so a start near the end of a minute still sees it.
+  fs.mkdirSync(path.dirname(file('Home')), { recursive: true });
+  fs.writeFileSync(file('Home'), `# Home\n\n- [ ] Call the plumber (due ${isoToday()} ${hm})\n- [ ] Fix the tap\n`);
+  await start();
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Notes');
+  await shell().keyboard.press('Enter');
+  const pill = shell().locator('.ui-undo', { hasText: 'Call the plumber, due now' });
+  await expect(pill).toBeVisible({ timeout: 40_000 });
+  await expect(shell().getByRole('combobox', { name: 'Find apps, pages and commands' })).toBeHidden();
+  await shell().waitForTimeout(400);
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'reminder-pill.png') });
+  // The test window never has the focus, so the system's notice is recorded instead of shown.
+  await expect.poll(async () => (await recordedNotices<{ kind: string; title: string; body: string }>(mobius!.app)).filter((n) => n.kind === 'reminder').map((n) => `${n.title} | ${n.body.split(' · ')[1]}`)).toEqual(['Call the plumber | Home']);
+  // Open goes to the task, picked, in its list.
+  await pill.getByRole('button', { name: 'Open' }).click();
+  await expect(page()).toBeVisible();
+  await expect(shell().locator('.toolbar-sub')).toHaveText('Home');
+  await expect(details()).toBeVisible();
+  await expect(details().getByRole('textbox', { name: 'Task', exact: true })).toHaveValue('Call the plumber');
+  // Once given, it does not come again.
+  await shell().waitForTimeout(500);
+  expect((await recordedNotices<{ kind: string }>(mobius!.app)).filter((n) => n.kind === 'reminder')).toHaveLength(1);
+});
+
+test('#tags in a task’s words: drawn as tags, gathered under Tags, and choosing one lists its open tasks from every list', async () => {
+  fs.mkdirSync(path.dirname(file('Home')), { recursive: true });
+  fs.writeFileSync(file('Home'), '# Home\n\n- [ ] Buy milk #errands\n- [ ] Fix the tap\n- [x] Old errand #errands (done 2026-12-01)\n');
+  fs.writeFileSync(file('Work'), '# Work\n\n- [ ] Post the parcel #errands\n- [ ] Call Sam #calls\n');
+  await start();
+  const tags = lists().getByRole('button', { name: /^#/ });
+  await expect(tags).toHaveText(['#calls1', '#errands2']);
+  // A tag typed with a new task is kept in its words and counted at once.
+  await lists().getByRole('button', { name: /^Home/ }).click();
+  const field = page().getByRole('textbox', { name: 'New task', exact: true });
+  await field.fill('Return the books #errands');
+  await field.press('Enter');
+  await expect.poll(() => fs.readFileSync(file('Home'), 'utf8')).toContain('- [ ] Return the books #errands\n');
+  await expect(lists().getByRole('button', { name: /^#errands/ })).toContainText('3');
+  await expect(todo().locator('.task-tag', { hasText: '#errands' })).toHaveCount(2);
+
+  await lists().getByRole('button', { name: /^#errands/ }).click();
+  await expect(page().locator('.tasks-searching')).toContainText('Tagged #errands');
+  await expect(lists().getByRole('button', { name: /^#errands/ })).toHaveAttribute('aria-current', 'page');
+  await expect(page().locator('.task-text')).toHaveText(['Buy milk #errands', 'Return the books #errands', 'Post the parcel #errands']);
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'tasks-tagged.png') }); }
+  await page().locator('.tasks-searching').getByRole('button', { name: 'Clear' }).click();
+  await expect(page().locator('.tasks-searching')).toHaveCount(0);
+});
+
+test('headings make sections in a list: add one, add a task under it, drag a task onto it, rename and remove it', async () => {
+  fs.mkdirSync(path.dirname(file('Trip')), { recursive: true });
+  fs.writeFileSync(file('Trip'), '# Trip\n\n- [ ] Book flights\n- [ ] Passport\n\n## Day one\n- [ ] Museum\n');
+  await start();
+  await lists().getByRole('button', { name: /^Trip/ }).click();
+  const section = (name: string) => page().getByRole('region', { name, exact: true });
+  await expect(section('Day one').getByRole('checkbox', { name: 'Museum' })).toBeVisible();
+  await expect(page().getByRole('list', { name: 'To do', exact: true }).getByRole('checkbox')).toHaveCount(2);
+
+  // A new heading from the bar, named in place, goes at the end of the file.
+  await shell().getByRole('button', { name: 'New heading', exact: true }).click();
+  await page().getByRole('textbox', { name: 'Heading name' }).fill('Packing');
+  await page().getByRole('textbox', { name: 'Heading name' }).press('Enter');
+  await expect.poll(() => fs.readFileSync(file('Trip'), 'utf8')).toBe('# Trip\n\n- [ ] Book flights\n- [ ] Passport\n\n## Day one\n- [ ] Museum\n\n## Packing\n');
+
+  // Its + makes the box above add under it.
+  await section('Packing').getByRole('heading').hover();
+  await section('Packing').getByRole('button', { name: 'Add a task under Packing' }).click();
+  const field = page().getByRole('textbox', { name: 'New task', exact: true });
+  await expect(field).toBeFocused();
+  await field.fill('Charger');
+  await field.press('Enter');
+  await expect.poll(() => fs.readFileSync(file('Trip'), 'utf8')).toBe('# Trip\n\n- [ ] Book flights\n- [ ] Passport\n\n## Day one\n- [ ] Museum\n\n## Packing\n- [ ] Charger\n');
+  await expect(section('Packing').getByRole('checkbox', { name: 'Charger' })).toBeVisible();
+
+  // A task dragged onto a heading goes to the end of its section.
+  await page().getByRole('button', { name: 'Passport', exact: true }).dragTo(section('Packing').getByRole('heading'));
+  await expect.poll(() => fs.readFileSync(file('Trip'), 'utf8')).toBe('# Trip\n\n- [ ] Book flights\n\n## Day one\n- [ ] Museum\n\n## Packing\n- [ ] Charger\n- [ ] Passport\n');
+  await expect(section('Packing').getByRole('checkbox')).toHaveCount(2);
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'tasks-headings.png') }); }
+
+  // Renamed from its menu; removed, its tasks stay in the section above.
+  await section('Day one').getByRole('heading').click({ button: 'right' });
+  await shell().getByRole('menuitem', { name: 'Rename heading' }).click();
+  await page().getByRole('textbox', { name: 'New name for Day one' }).fill('Day 1');
+  await page().getByRole('textbox', { name: 'New name for Day one' }).press('Enter');
+  await expect.poll(() => fs.readFileSync(file('Trip'), 'utf8')).toContain('\n## Day 1\n');
+  await section('Day 1').getByRole('heading').click({ button: 'right' });
+  await shell().getByRole('menuitem', { name: 'Remove heading' }).click();
+  await expect.poll(() => fs.readFileSync(file('Trip'), 'utf8')).toBe('# Trip\n\n- [ ] Book flights\n\n- [ ] Museum\n\n## Packing\n- [ ] Charger\n- [ ] Passport\n');
+  await expect(page().getByRole('list', { name: 'To do', exact: true }).getByRole('checkbox')).toHaveCount(2);
+});
+
+test('a custom repeat: every 2 weeks or chosen days from Details, said on the row, and ticking it off moves it on', async () => {
+  // 2026-11-16 is a Monday.
+  fs.mkdirSync(path.dirname(file('Home')), { recursive: true });
+  fs.writeFileSync(file('Home'), '# Home\n\n- [ ] Gym (due 2030-11-18)\n- [ ] Water the ferns (due 2030-11-18)\n');
+  await start();
+  await lists().getByRole('button', { name: /^Home/ }).click();
+  await page().getByRole('button', { name: 'Gym', exact: true }).hover();
+  await page().getByRole('button', { name: 'Details for Gym' }).click();
+
+  // Custom…: on chosen days.
+  await choose(details(), 'Repeat', 'Custom…');
+  const sheet = shell().getByRole('dialog', { name: 'Custom repeat' });
+  await sheet.getByRole('radio', { name: 'On days' }).click();
+  for (const d of ['Monday', 'Thursday']) {
+    const chip = sheet.getByRole('button', { name: d, exact: true });
+    if ((await chip.getAttribute('aria-pressed')) !== 'true') await chip.click();
+  }
+  for (const d of ['Tuesday', 'Wednesday', 'Friday', 'Saturday', 'Sunday']) {
+    const chip = sheet.getByRole('button', { name: d, exact: true });
+    if ((await chip.getAttribute('aria-pressed')) === 'true') await chip.click();
+  }
+  await expect(sheet).toContainText('Every Mon, Thu.');
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'repeat-days.png') }); }
+  await sheet.getByRole('button', { name: 'Set repeat' }).click();
+  await expect.poll(() => fs.readFileSync(file('Home'), 'utf8')).toContain('- [ ] Gym (due 2030-11-18) (every mon, thu)\n');
+  await expect(details().getByRole('combobox', { name: 'Repeat', exact: true })).toContainText('Every Mon, Thu');
+  // 2030-11-18 is a Monday: ticked off, it moves to Thursday.
+  await todo().getByRole('checkbox', { name: 'Gym' }).click();
+  await expect.poll(() => fs.readFileSync(file('Home'), 'utf8')).toContain('- [ ] Gym (due 2030-11-21) (every mon, thu)\n');
+
+  // Every 3 days, counted from when it is done.
+  await page().getByRole('button', { name: 'Water the ferns', exact: true }).hover();
+  await page().getByRole('button', { name: 'Details for Water the ferns' }).click();
+  await choose(details(), 'Repeat', 'Custom…');
+  await sheet.getByRole('textbox', { name: 'How many' }).fill('3');
+  await sheet.getByRole('combobox', { name: 'Unit' }).click();
+  await shell().getByRole('option', { name: 'days', exact: true }).click();
+  await sheet.getByRole('checkbox', { name: 'Count from when it’s done' }).click();
+  await expect(sheet).toContainText('Every 3 days after done.');
+  await sheet.getByRole('button', { name: 'Set repeat' }).click();
+  await expect.poll(() => fs.readFileSync(file('Home'), 'utf8')).toContain('- [ ] Water the ferns (due 2030-11-18) (every 3 days after done)\n');
+  await todo().getByRole('checkbox', { name: 'Water the ferns' }).click();
+  const in3 = (() => { const d = new Date(); d.setDate(d.getDate() + 3); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; })();
+  await expect.poll(() => fs.readFileSync(file('Home'), 'utf8')).toContain(`- [ ] Water the ferns (due ${in3}) (every 3 days after done)\n`);
+});
+
+test('choose many tasks with Ctrl- and Shift-click, then do one thing to all of them, and Undo puts a delete back', async () => {
+  fs.mkdirSync(path.dirname(file('Home')), { recursive: true });
+  fs.writeFileSync(file('Home'), '# Home\n\n- [ ] One\n- [ ] Two\n- [ ] Three\n- [ ] Four\n- [ ] Five\n');
+  fs.writeFileSync(file('Work'), '# Work\n\n- [ ] Report\n');
+  await start();
+  await lists().getByRole('button', { name: /^Home/ }).click();
+  const rowOf = (name: string) => page().locator('.task-line', { has: shell().getByRole('button', { name, exact: true }) });
+
+  // Ctrl-click two, then Shift-click extends from the last to Four.
+  await rowOf('One').getByRole('button', { name: 'One', exact: true }).click({ modifiers: ['ControlOrMeta'] });
+  await rowOf('Two').getByRole('button', { name: 'Two', exact: true }).click({ modifiers: ['ControlOrMeta'] });
+  await rowOf('Four').getByRole('button', { name: 'Four', exact: true }).click({ modifiers: ['Shift'] });
+  await expect(page().locator('.task[data-chosen]')).toHaveCount(4);
+  await expect(shell().getByText('4 chosen')).toBeVisible();
+  // Ctrl-click again takes one away.
+  await rowOf('One').getByRole('button', { name: 'One', exact: true }).click({ modifiers: ['ControlOrMeta'] });
+  await expect(shell().getByText('3 chosen')).toBeVisible();
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'tasks-chosen.png') }); }
+
+  await shell().getByRole('button', { name: 'Flag', exact: true }).click();
+  await expect.poll(() => fs.readFileSync(file('Home'), 'utf8')).toBe('# Home\n\n- [ ] One\n- [ ] Two (flagged)\n- [ ] Three (flagged)\n- [ ] Four (flagged)\n- [ ] Five\n');
+  await expect(page().locator('.task[data-chosen]')).toHaveCount(0);
+
+  // Move two to Work.
+  await rowOf('Three').getByRole('button', { name: 'Three', exact: true }).click({ modifiers: ['ControlOrMeta'] });
+  await rowOf('Five').getByRole('button', { name: 'Five', exact: true }).click({ modifiers: ['ControlOrMeta'] });
+  await shell().getByRole('button', { name: 'Move to…' }).click();
+  await shell().getByRole('menuitem', { name: 'Work', exact: true }).click();
+  await expect.poll(() => fs.readFileSync(file('Work'), 'utf8')).toContain('- [ ] Report\n');
+  await expect.poll(() => fs.readFileSync(file('Home'), 'utf8')).toBe('# Home\n\n- [ ] One\n- [ ] Two (flagged)\n- [ ] Four (flagged)\n');
+  expect(fs.readFileSync(file('Work'), 'utf8')).toMatch(/- \[ \] Five\n[\s\S]*- \[ \] Three \(flagged\)\n|- \[ \] Three \(flagged\)\n[\s\S]*- \[ \] Five\n/);
+
+  // Delete three at once; one Undo puts them all back where they were. Esc lets a choice go.
+  await rowOf('One').getByRole('button', { name: 'One', exact: true }).click({ modifiers: ['ControlOrMeta'] });
+  await shell().keyboard.press('Escape');
+  await expect(page().locator('.task[data-chosen]')).toHaveCount(0);
+  await rowOf('One').getByRole('button', { name: 'One', exact: true }).click({ modifiers: ['ControlOrMeta'] });
+  await rowOf('Four').getByRole('button', { name: 'Four', exact: true }).click({ modifiers: ['Shift'] });
+  await shell().getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect.poll(() => fs.readFileSync(file('Home'), 'utf8')).toBe('# Home\n\n');
+  await shell().locator('.ui-undo', { hasText: 'Deleted 3 tasks' }).getByRole('button', { name: 'Undo' }).click();
+  await expect.poll(() => fs.readFileSync(file('Home'), 'utf8')).toBe('# Home\n\n- [ ] One\n- [ ] Two (flagged)\n- [ ] Four (flagged)\n');
 });

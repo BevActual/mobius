@@ -29,14 +29,22 @@ export type BoardColor = keyof typeof BOARD_COLORS;
 export const COLOR_NAMES = Object.keys(BOARD_COLORS) as BoardColor[];
 export type ShapeKind = 'rect' | 'ellipse' | 'diamond';
 
-interface Base { id: string }
+/** `locked`: kept where it is, as FigJam's Lock: it cannot be moved, resized or deleted until unlocked. */
+interface Base { id: string; locked?: boolean }
 export interface Sticky extends Base { type: 'sticky'; x: number; y: number; w: number; h: number; color: BoardColor; text: string }
 export interface Shape extends Base { type: 'shape'; shape: ShapeKind; x: number; y: number; w: number; h: number; color: BoardColor; text: string }
 export interface TextItem extends Base { type: 'text'; x: number; y: number; w: number; h: number; text: string; size: number }
-export interface Arrow extends Base { type: 'arrow'; from: string; to: string; text: string }
+/** A line between two items: solid or dashed, with a head at the end (default), both ends, or none. */
+export type ArrowLine = 'solid' | 'dashed';
+export type ArrowHeads = 'end' | 'both' | 'none';
+export interface Arrow extends Base { type: 'arrow'; from: string; to: string; text: string; line?: ArrowLine; heads?: ArrowHeads }
 export interface Ink extends Base { type: 'ink'; color: BoardColor; points: [number, number][] }
-export type BoardItem = Sticky | Shape | TextItem | Arrow | Ink;
-export type Boxed = Sticky | Shape | TextItem;
+/** A section: a titled area, drawn behind everything, that carries what sits inside it when it moves (FigJam's sections, Miro's frames). */
+export interface Section extends Base { type: 'section'; x: number; y: number; w: number; h: number; color: BoardColor; text: string }
+/** A picture: a file in the workspace (`src`, a workspace path), with an optional caption as its text. */
+export interface Picture extends Base { type: 'image'; x: number; y: number; w: number; h: number; src: string; text: string }
+export type BoardItem = Sticky | Shape | TextItem | Arrow | Ink | Section | Picture;
+export type Boxed = Sticky | Shape | TextItem | Section | Picture;
 export interface Board { version: 1; items: BoardItem[] }
 
 const num = (v: unknown, fallback: number, min = -1_000_000, max = 1_000_000) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, Math.round(v))) : fallback);
@@ -44,7 +52,7 @@ const str = (v: unknown, fallback: string, max = 4000) => (typeof v === 'string'
 const color = (v: unknown, fallback: BoardColor): BoardColor => (typeof v === 'string' && v in BOARD_COLORS ? (v as BoardColor) : fallback);
 const obj = (v: unknown): Record<string, unknown> => (typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
 
-export const isBoxed = (item: BoardItem): item is Boxed => item.type === 'sticky' || item.type === 'shape' || item.type === 'text';
+export const isBoxed = (item: BoardItem): item is Boxed => item.type === 'sticky' || item.type === 'shape' || item.type === 'text' || item.type === 'section' || item.type === 'image';
 
 function readItem(v: unknown, i: number, taken: Set<string>): BoardItem | null {
   const o = obj(v);
@@ -56,11 +64,18 @@ function readItem(v: unknown, i: number, taken: Set<string>): BoardItem | null {
   if (type === 'sticky' || type === undefined) item = { id, type: 'sticky', ...box(180, 180), color: color(o.color, 'yellow'), text: str(o.text, '') };
   else if (type === 'shape') item = { id, type: 'shape', shape: o.shape === 'ellipse' || o.shape === 'diamond' ? o.shape : 'rect', ...box(200, 120), color: color(o.color, 'white'), text: str(o.text, '') };
   else if (type === 'text') item = { id, type: 'text', ...box(320, 40), text: str(o.text, 'Text'), size: num(o.size, 20, 8, 200) };
-  else if (type === 'arrow' && typeof o.from === 'string' && typeof o.to === 'string') item = { id, type: 'arrow', from: o.from, to: o.to, text: str(o.text, '', 200) };
+  else if (type === 'arrow' && typeof o.from === 'string' && typeof o.to === 'string') {
+    item = { id, type: 'arrow', from: o.from, to: o.to, text: str(o.text, '', 200) };
+    if (o.line === 'dashed') item.line = 'dashed';
+    if (o.heads === 'both' || o.heads === 'none') item.heads = o.heads;
+  }
+  else if (type === 'section') item = { id, type: 'section', ...box(640, 420), color: color(o.color, 'grey'), text: str(o.text, 'Section', 200) };
+  else if (type === 'image' && typeof o.src === 'string' && o.src.trim() && !o.src.includes('..')) item = { id, type: 'image', ...box(320, 240), src: str(o.src, '', 500), text: str(o.text, '', 200) };
   else if (type === 'ink' && Array.isArray(o.points)) {
     const points = o.points.slice(0, 5000).filter((p): p is [number, number] => Array.isArray(p) && typeof p[0] === 'number' && typeof p[1] === 'number').map((p): [number, number] => [num(p[0], 0), num(p[1], 0)]);
     if (points.length >= 2) item = { id, type: 'ink', color: color(o.color, 'ink'), points };
   }
+  if (item && o.locked === true) item.locked = true;
   if (item) taken.add(id);
   return item;
 }
@@ -83,11 +98,14 @@ export function writeBoard(board: Board): string {
       case 'sticky': return { id: x.id, type: x.type, x: x.x, y: x.y, w: x.w, h: x.h, color: x.color, text: x.text };
       case 'shape': return { id: x.id, type: x.type, shape: x.shape, x: x.x, y: x.y, w: x.w, h: x.h, color: x.color, ...(x.text ? { text: x.text } : {}) };
       case 'text': return { id: x.id, type: x.type, x: x.x, y: x.y, w: x.w, h: x.h, text: x.text, ...(x.size !== 20 ? { size: x.size } : {}) };
-      case 'arrow': return { id: x.id, type: x.type, from: x.from, to: x.to, ...(x.text ? { text: x.text } : {}) };
+      case 'arrow': return { id: x.id, type: x.type, from: x.from, to: x.to, ...(x.text ? { text: x.text } : {}), ...(x.line === 'dashed' ? { line: x.line } : {}), ...(x.heads && x.heads !== 'end' ? { heads: x.heads } : {}) };
       case 'ink': return { id: x.id, type: x.type, color: x.color, points: x.points };
+      case 'section': return { id: x.id, type: x.type, x: x.x, y: x.y, w: x.w, h: x.h, color: x.color, text: x.text };
+      case 'image': return { id: x.id, type: x.type, x: x.x, y: x.y, w: x.w, h: x.h, src: x.src, ...(x.text ? { text: x.text } : {}) };
     }
   };
-  const body = board.items.map((x, i) => `    ${JSON.stringify(line(x))}${i < board.items.length - 1 ? ',' : ''}`);
+  const lineOf = (x: BoardItem) => ({ ...line(x), ...(x.locked ? { locked: true } : {}) });
+  const body = board.items.map((x, i) => `    ${JSON.stringify(lineOf(x))}${i < board.items.length - 1 ? ',' : ''}`);
   return ['{', '  "version": 1,', `  "items": [${body.length ? '' : ']'}`, ...(body.length ? [...body, '  ]'] : []), '}', ''].join('\n');
 }
 
@@ -150,7 +168,7 @@ export function removedItems(before: Board | null, after: Board): string[] {
 
 /** An id not used on the board yet, starting with the kind's letter. */
 export function freshItemId(board: Board, type: BoardItem['type']): string {
-  const prefix = { sticky: 's', shape: 'b', text: 't', arrow: 'a', ink: 'i' }[type];
+  const prefix = { sticky: 's', shape: 'b', text: 't', arrow: 'a', ink: 'i', section: 'f', image: 'p' }[type];
   const used = new Set(board.items.map((x) => x.id));
   let n = board.items.filter((x) => x.type === type).length + 1;
   while (used.has(`${prefix}${n}`)) n++;
@@ -216,6 +234,74 @@ export function tidyItems(board: Board, ids: ReadonlySet<string>, gap = 24): voi
   items.forEach((item, n) => { item.x = x0 + (n % cols) * cellW; item.y = y0 + Math.floor(n / cols) * cellH; });
 }
 
+/** Everything a section holds: the items whose whole box (or line) lies inside it, sections inside it included. */
+export function insideSection(board: Board, section: Section): string[] {
+  const inner = (b: Rect) => b.x >= section.x && b.y >= section.y && b.x + b.w <= section.x + section.w && b.y + b.h <= section.y + section.h;
+  return board.items.filter((x) => x.id !== section.id).filter((x) => { const b = boundsOf(x); return b !== null && inner(b); }).map((x) => x.id);
+}
+
+/** What moving `ids` takes along: the items themselves, and everything inside any section among them. Locked ones stay. */
+export function movingWith(board: Board, ids: readonly string[]): string[] {
+  const out = new Set<string>();
+  for (const id of ids) {
+    const it = board.items.find((x) => x.id === id);
+    if (!it || it.locked) continue;
+    out.add(id);
+    if (it.type === 'section') for (const inner of insideSection(board, it)) if (!board.items.find((x) => x.id === inner)?.locked) out.add(inner);
+  }
+  return [...out];
+}
+
+/** Front or back, as every drawing app's Arrange: the chosen items to the end of the list (drawn last, on top) or the start. */
+export function arrange(board: Board, ids: ReadonlySet<string>, where: 'front' | 'back' | 'forward' | 'backward'): void {
+  const picked = board.items.filter((x) => ids.has(x.id));
+  if (!picked.length) return;
+  if (where === 'front' || where === 'back') {
+    const rest = board.items.filter((x) => !ids.has(x.id));
+    board.items = where === 'front' ? [...rest, ...picked] : [...picked, ...rest];
+    return;
+  }
+  const items = [...board.items];
+  const order = where === 'forward' ? [...items.keys()].reverse() : [...items.keys()];
+  for (const i of order) {
+    if (!ids.has(items[i]!.id)) continue;
+    const j = where === 'forward' ? i + 1 : i - 1;
+    if (j < 0 || j >= items.length || ids.has(items[j]!.id)) continue;
+    [items[i], items[j]] = [items[j]!, items[i]!];
+  }
+  board.items = items;
+}
+
+export type Align = 'left' | 'centre' | 'right' | 'top' | 'middle' | 'bottom';
+/** Lines the chosen boxes up on one edge or centre of the box around them all. Locked ones stay. */
+export function alignItems(board: Board, ids: ReadonlySet<string>, how: Align): void {
+  const items = board.items.filter((x): x is Boxed => isBoxed(x) && ids.has(x.id) && !x.locked);
+  if (items.length < 2) return;
+  const x0 = Math.min(...items.map((i) => i.x)), x1 = Math.max(...items.map((i) => i.x + i.w));
+  const y0 = Math.min(...items.map((i) => i.y)), y1 = Math.max(...items.map((i) => i.y + i.h));
+  for (const i of items) {
+    if (how === 'left') i.x = x0;
+    else if (how === 'right') i.x = x1 - i.w;
+    else if (how === 'centre') i.x = Math.round((x0 + x1) / 2 - i.w / 2);
+    else if (how === 'top') i.y = y0;
+    else if (how === 'bottom') i.y = y1 - i.h;
+    else i.y = Math.round((y0 + y1) / 2 - i.h / 2);
+  }
+}
+
+/** Spaces three or more chosen boxes evenly across (or down), the first and last staying where they are. */
+export function distributeItems(board: Board, ids: ReadonlySet<string>, axis: 'across' | 'down'): void {
+  const items = board.items.filter((x): x is Boxed => isBoxed(x) && ids.has(x.id) && !x.locked);
+  if (items.length < 3) return;
+  const pos = axis === 'across' ? 'x' : 'y', size = axis === 'across' ? 'w' : 'h';
+  items.sort((a, b) => a[pos] - b[pos]);
+  const first = items[0]!, last = items[items.length - 1]!;
+  const span = last[pos] + last[size] - first[pos];
+  const gap = (span - items.reduce((n, i) => n + i[size], 0)) / (items.length - 1);
+  let at = first[pos];
+  for (const i of items) { i[pos] = Math.round(at); at += i[size] + gap; }
+}
+
 /** Removes items and the arrows that joined them. */
 export function removeItems(board: Board, ids: ReadonlySet<string>): void {
   board.items = board.items.filter((x) => !ids.has(x.id) && !(x.type === 'arrow' && (ids.has(x.from) || ids.has(x.to))));
@@ -247,6 +333,8 @@ export function boardOutline(board: Board): string {
     else if (x.type === 'sticky') lines.push(`- [${x.color} sticky] ${x.text.replace(/\n/g, ' ')}`);
     else if (x.type === 'shape') lines.push(`- [${x.shape}] ${x.text.replace(/\n/g, ' ')}`);
     else if (x.type === 'arrow') lines.push(`- ${named.get(x.from)} → ${named.get(x.to)}${x.text ? ` (${x.text})` : ''}`);
+    else if (x.type === 'section') lines.push(`## ${x.text}`);
+    else if (x.type === 'image') lines.push(`- [picture ${x.src}]${x.text ? ` ${x.text}` : ''}`);
   }
   return lines.join('\n');
 }

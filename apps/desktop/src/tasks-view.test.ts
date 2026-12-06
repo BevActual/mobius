@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { setLocaleForTests } from './dates';
 import type { TaskItem } from '@mobius/shared';
-import { arrange, byDay, byDone, byList, upcomingDay, whenLabel, dueLabel, LIST_COLORS, listColor, nest, parseWhen, parseWhenAndTime, searchTasks, smartView, splitDone, tasksGlance, tasksIn, timeWords } from './tasks-view';
+import { arrange, byDay, byDone, byList, upcomingDay, whenLabel, dueLabel, LIST_COLORS, listColor, nest, parseWhen, parseWhenAndTime, searchTasks, smartView, splitDone, tasksGlance, tasksIn, timeWords, tagSearched, tasksTagged, withTags } from './tasks-view';
 
 const t = (text: string, due: string | null = null, done = false, line = 0): TaskItem => ({ line, text, done, due });
 const today = new Date(2026, 10, 6, 15, 0); // 6 November 2026, afternoon
@@ -197,5 +197,25 @@ describe('arrange', () => {
     expect(names(arrange(rows, 'manual', 'flagged', now))).toEqual(['buy milk']);
     expect(names(arrange(rows, 'manual', 'dated', now))).toEqual(['Pay rent', 'Call Sam', 'Book sled']);
     expect(names(arrange(rows, 'due', 'week', now))).toEqual(['Call Sam', 'Book sled']);
+  });
+});
+
+describe('#tags in tasks', () => {
+  const t = (text: string, done = false): TaskItem => ({ line: 0, text, done, due: null });
+  it('counts the tags on open tasks, one spelling each, by name', () => {
+    const lists = { Home: [t('Buy milk #errands'), t('Fix the tap #Home #errands'), t('Old #gone', true)], Work: [t('Call Sam #work/calls')] };
+    expect(tasksTagged(lists)).toEqual([{ tag: 'errands', count: 2 }, { tag: 'Home', count: 1 }, { tag: 'work/calls', count: 1 }]);
+  });
+  it('a #tag search matches the tag and the ones under it, not words that only start the same', () => {
+    const lists = { Home: [t('Pay #bills'), t('Plan #billsplit'), t('Call #work/calls'), t('Email about #work')] };
+    expect(searchTasks('#bills', lists).map((r) => r.task.text)).toEqual(['Pay #bills']);
+    expect(searchTasks('#work', lists).map((r) => r.task.text)).toEqual(['Call #work/calls', 'Email about #work']);
+    expect(searchTasks('#work email', lists).map((r) => r.task.text)).toEqual(['Email about #work']);
+    expect(tagSearched(' #work/calls ')).toBe('work/calls');
+    expect(tagSearched('#work email')).toBeNull();
+  });
+  it('cuts the words where the tags are; a # inside a word or a number is not a tag', () => {
+    expect(withTags('Buy milk #errands, then #home-')).toEqual([{ text: 'Buy milk ' }, { text: '#errands', tag: 'errands' }, { text: ', then ' }, { text: '#home', tag: 'home' }, { text: '-' }]);
+    expect(withTags('Issue #42 on page#top')).toEqual([{ text: 'Issue #42 on page#top' }]);
   });
 });

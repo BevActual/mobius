@@ -1,5 +1,7 @@
 import type { TaskItem, TaskRepeat } from '@mobius/shared';
+import { repeatWords } from './task-repeat';
 import { dayLabel, formatWith, timeLabel, weekdayLabel } from './dates';
+import { hasTag, tagCounts, tagsIn } from './note-tags';
 
 /** The list every task lands in when no list is named (matches the Rust side). */
 export const DEFAULT_LIST_NAME = 'Inbox';
@@ -8,7 +10,7 @@ export const DEFAULT_LIST_NAME = 'Inbox';
 export function tasksIn(markdown: string): ReadonlySet<string> {
   const found = new Set<string>();
   for (const line of markdown.split(/\r?\n/)) {
-    const m = /^\s*[-*] \[[ xX]\] (.*?)(?:\s+\((?:due \d{4}-\d{2}-\d{2}(?: \d{2}:\d{2})?|when (?:\d{4}-\d{2}-\d{2}|someday)|done \d{4}-\d{2}-\d{2}|every (?:day|weekday|week|month|year)|flagged)\))*\s*$/.exec(line);
+    const m = /^\s*[-*] \[[ xX]\] (.*?)(?:\s+\((?:due \d{4}-\d{2}-\d{2}(?: \d{2}:\d{2})?|when (?:\d{4}-\d{2}-\d{2}|someday)|done \d{4}-\d{2}-\d{2}|every [^)]+|flagged)\))*\s*$/.exec(line);
     if (m && m[1]) found.add(m[1]);
   }
   return found;
@@ -105,13 +107,49 @@ export function tasksGlance(lists: Record<string, TaskItem[]>, now: Date): { lab
   ];
 }
 
-/** Tasks whose words or notes have every word of `query` in them, from every list. */
+/** Tasks whose words or notes have every word of `query` in them, from every list. A `#tag` word matches the tag
+ *  (or one under it, `#work` holds `#work/calls`), not words that only start the same. */
 export function searchTasks(query: string, lists: Record<string, TaskItem[]>): Located[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   if (words.length === 0) return [];
   return Object.entries(lists).flatMap(([list, tasks]) => tasks
-    .filter((t) => { const hay = `${t.text}\n${t.notes ?? ''}`.toLowerCase(); return words.every((w) => hay.includes(w)); })
+    .filter((t) => {
+      const hay = `${t.text}\n${t.notes ?? ''}`;
+      const tags = words.some((w) => isTagWord(w)) ? tagsIn(hay) : [];
+      return words.every((w) => (isTagWord(w) ? hasTag(tags, w.slice(1)) : hay.toLowerCase().includes(w)));
+    })
     .map((task) => ({ list, task })));
+}
+
+const isTagWord = (w: string) => /^#\p{L}/u.test(w);
+
+/** `#tags` in a task's words, as Notes reads them (`#home`, `#work/calls`); the words keep them, nothing else does. */
+export const taskTags = (t: TaskItem): string[] => tagsIn(t.text);
+
+/** Every tag on an open task, with how many open tasks carry it, by name: the Tags section of the lists. */
+export function tasksTagged(lists: Readonly<Record<string, readonly TaskItem[]>>): { tag: string; count: number }[] {
+  return tagCounts(Object.values(lists).flat().filter((t) => !t.done).map((t) => ({ tags: taskTags(t) })));
+}
+
+/** The one tag a search is for (`#home`), when it is nothing else: the page then says "Tagged #home". */
+export const tagSearched = (query: string): string | null => {
+  const m = /^#(\p{L}[\p{L}\p{N}_/-]*)$/u.exec(query.trim());
+  return m ? m[1]! : null;
+};
+
+/** A task's words cut where its tags are, so the row can draw them as tags. */
+export function withTags(text: string): { text: string; tag?: string }[] {
+  const out: { text: string; tag?: string }[] = [];
+  let at = 0;
+  for (const m of text.matchAll(/(^|[\s(])#(\p{L}[\p{L}\p{N}_/-]*)/gu)) {
+    const start = m.index! + m[1]!.length;
+    const tag = m[2]!.replace(/[-/]+$/, '');
+    if (start > at) out.push({ text: text.slice(at, start) });
+    out.push({ text: `#${tag}`, tag });
+    at = start + 1 + tag.length;
+  }
+  if (at < text.length) out.push({ text: text.slice(at) });
+  return out;
 }
 
 /** Rows grouped under the list they are in, keeping the lists' order. */
@@ -252,7 +290,8 @@ export const REPEATS: readonly { id: TaskRepeat; name: string }[] = [
   { id: 'month', name: 'Every Month' },
   { id: 'year', name: 'Every Year' },
 ];
-export const repeatName = (r: TaskRepeat): string => REPEATS.find((x) => x.id === r)?.name ?? '';
+/** In words: one of REPEATS, or a custom one ("Every 2 weeks", "Every Mon, Thu"). */
+export const repeatName = (r: TaskRepeat): string => REPEATS.find((x) => x.id === r)?.name ?? repeatWords(r);
 
 /** A time said at the end ("at 3pm", "9:30", "15:00", "at 9", "7am"): the words before it and the time as HH:MM. */
 const TIME = /(?:^|\s)(?:at\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)?|(\d{1,2}):(\d{2})\s*(am|pm)?|(\d{1,2})\s*(am|pm))\s*$/i;

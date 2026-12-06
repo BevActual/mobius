@@ -519,12 +519,17 @@ test('an event’s alert is kept as a VALARM, changed in its details, and when i
   await expect.poll(() => fs.readFileSync(file('Work'), 'utf8')).not.toContain('VALARM');
 });
 
-test('a calendar of one’s own is renamed in place from its menu, and deleted with Undo; the default one has no menu', async () => {
+test('a calendar of one’s own is renamed in place from its menu, and deleted with Undo; the default one only has colours', async () => {
   fs.mkdirSync(path.dirname(file('Work')), { recursive: true });
   fs.writeFileSync(file('Work'), `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Other//EN\r\nX-WR-CALNAME:Work\r\nBEGIN:VEVENT\r\nUID:budget\r\nDTSTART:${ics(today())}T110000\r\nDTEND:${ics(today())}T120000\r\nSUMMARY:Budget review\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n`);
   await start();
   const side = () => shell().getByRole('complementary', { name: 'Calendars' });
-  await expect(side().getByRole('button', { name: 'Calendar options for Calendar' })).toHaveCount(0);
+  // The default calendar's menu has its colour, and no Rename or Delete.
+  await side().getByRole('button', { name: 'Calendar options for Calendar' }).click();
+  await expect(shell().getByRole('menu', { name: 'Calendar' }).getByRole('menuitemcheckbox', { name: 'Blue' })).toHaveAttribute('aria-checked', 'true');
+  await expect(shell().getByRole('menu', { name: 'Calendar' }).getByRole('menuitem', { name: 'Rename' })).toHaveCount(0);
+  await shell().keyboard.press('Escape');
+  await expect(shell().getByRole('menu', { name: 'Calendar' })).toHaveCount(0);
   // Rename, from the row's right-click menu: typed in place; the file and the name inside it follow.
   await side().getByRole('button', { name: 'Work', exact: true }).click({ button: 'right' });
   await shell().getByRole('menu', { name: 'Work' }).getByRole('menuitem', { name: 'Rename' }).click();
@@ -611,4 +616,152 @@ test('the top bar’s tabs: a picked event brings its actions beside Today and t
   }
   await event.getByRole('button', { name: 'Duplicate' }).click();
   await expect.poll(() => (fs.readFileSync(file('Work'), 'utf8').match(/SUMMARY:Budget review/g) ?? []).length).toBe(2);
+});
+
+test('a custom repeat: every 2 weeks on chosen days, ending after a number of times, kept as the rule and shown in words', async () => {
+  await start();
+  await shell().evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await shell().keyboard.press('q');
+  const quick = tools().getByRole('textbox', { name: 'Quick add an event' });
+  await quick.fill('Standup tomorrow 9am for 15m');
+  await quick.press('Enter');
+  const standup = page().getByRole('button', { name: /^Standup, / }).first();
+  await expect(standup).toBeVisible();
+  await standup.click();
+  const editor = shell().getByRole('dialog', { name: 'Edit event' });
+  await choose(editor, 'Repeat', 'Custom…');
+  const sheet = shell().getByRole('dialog', { name: 'Custom repeat' });
+  await sheet.getByRole('textbox', { name: 'How many' }).fill('2');
+  for (const d of ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']) {
+    const chip = sheet.getByRole('button', { name: d, exact: true });
+    const want = d === 'Monday' || d === 'Wednesday';
+    if (((await chip.getAttribute('aria-pressed')) === 'true') !== want) await chip.click();
+  }
+  await sheet.getByRole('radio', { name: 'After' }).click();
+  await sheet.getByRole('textbox', { name: 'Times' }).fill('6');
+  await expect(sheet).toContainText('Every 2 weeks on Mon, Wed, 6 times.');
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'calendar-custom-repeat.png') }); }
+  await sheet.getByRole('button', { name: 'Set repeat' }).click();
+  await expect(editor.getByRole('combobox', { name: 'Repeat', exact: true })).toContainText('Every 2 weeks on Mon, Wed, 6 times');
+  await editor.getByRole('textbox', { name: 'Title' }).press('Enter');
+  await expect(editor).toHaveCount(0);
+  await expect.poll(() => fs.readFileSync(file('Calendar'), 'utf8')).toContain('RRULE:FREQ=WEEKLY;INTERVAL=2;COUNT=6;BYDAY=MO,WE');
+
+  // Opened again, it says the same, and Every week puts it back to a plain repeat.
+  await page().getByRole('button', { name: /^Standup, / }).first().click();
+  await expect(editor.getByRole('combobox', { name: 'Repeat', exact: true })).toContainText('Every 2 weeks on Mon, Wed, 6 times');
+  await choose(editor, 'Repeat', 'Every week');
+  await editor.getByRole('textbox', { name: 'Title' }).press('Enter');
+  const which = shell().getByRole('dialog', { name: 'Change repeating event' });
+  if (await which.isVisible().catch(() => false)) { await which.getByRole('radio', { name: 'All events' }).check(); await which.getByRole('button', { name: 'Save' }).click(); }
+  await expect.poll(() => fs.readFileSync(file('Calendar'), 'utf8')).toMatch(/RRULE:FREQ=WEEKLY\r?\n/);
+});
+
+test('a calendar’s colour is chosen from its menu, and its events and its row take it', async () => {
+  fs.mkdirSync(path.dirname(file('Calendar')), { recursive: true });
+  fs.writeFileSync(file('Calendar'), `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Other//EN\r\nBEGIN:VEVENT\r\nUID:lunch\r\nDTSTART:${ics(today())}T120000\r\nDTEND:${ics(today())}T130000\r\nSUMMARY:Lunch\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n`);
+  await start();
+  const side = () => shell().getByRole('complementary', { name: 'Calendars' });
+  const lunch = () => page().getByRole('button', { name: /^Lunch, / }).first();
+  const colour = () => lunch().evaluate((el) => getComputedStyle(el).getPropertyValue('--event').trim().toLowerCase());
+  await expect.poll(colour).toBe('#0a84ff');
+  await side().getByRole('button', { name: 'Calendar', exact: true }).click({ button: 'right' });
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'calendar-colour.png') }); }
+  await shell().getByRole('menu', { name: 'Calendar' }).getByRole('menuitemcheckbox', { name: 'Green' }).click();
+  await expect.poll(colour).toBe('#34c759');
+  // The row's own mark takes it too, and the menu says which is chosen.
+  await expect.poll(() => side().locator('.cal-dot').first().evaluate((el) => getComputedStyle(el).getPropertyValue('--swatch').trim().toLowerCase())).toBe('#34c759');
+  await side().getByRole('button', { name: 'Calendar options for Calendar' }).click();
+  await expect(shell().getByRole('menu', { name: 'Calendar' }).getByRole('menuitemcheckbox', { name: 'Green' })).toHaveAttribute('aria-checked', 'true');
+});
+
+test('Agenda lists the coming weeks day by day, and pressing an event opens it', async () => {
+  const later = new Date(); later.setDate(later.getDate() + 3);
+  fs.mkdirSync(path.dirname(file('Calendar')), { recursive: true });
+  fs.writeFileSync(file('Calendar'), `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Other//EN\r\nBEGIN:VEVENT\r\nUID:lunch\r\nDTSTART:${ics(today())}T120000\r\nDTEND:${ics(today())}T130000\r\nSUMMARY:Lunch\r\nLOCATION:Cafe\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:trip\r\nDTSTART;VALUE=DATE:${ics(day(later))}\r\nDTEND;VALUE=DATE:${ics(day(new Date(later.getTime() + 86_400_000)))}\r\nSUMMARY:Trip\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n`);
+  await start();
+  await shell().evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await shell().keyboard.press('a');
+  await expect(tools().getByRole('radio', { name: 'Agenda' })).toHaveAttribute('aria-checked', 'true');
+  const agenda = page().getByRole('list', { name: 'Agenda' });
+  // Only days with something on them, in order; today is marked.
+  await expect(agenda.locator('.cal-agenda-day')).toHaveCount(2);
+  await expect(agenda.locator('.cal-agenda-day').first()).toHaveAttribute('data-today', 'true');
+  await expect(agenda.getByRole('button', { name: new RegExp(`^Lunch, ${at('12:00')} – ${at('13:00')}$`) })).toContainText('Cafe');
+  await expect(agenda.locator('.cal-agenda-day').nth(1).getByRole('button', { name: 'Trip, All day' })).toBeVisible();
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'calendar-agenda.png') }); }
+  await agenda.getByRole('button', { name: /^Lunch, / }).click();
+  await expect(shell().getByRole('dialog', { name: 'Edit event' }).getByRole('textbox', { name: 'Title' })).toHaveValue('Lunch');
+  await shell().keyboard.press('Escape');
+  // The day's date opens that day.
+  await agenda.locator('.cal-agenda-day').nth(1).getByTitle('Open this day').click();
+  await expect(tools().getByRole('radio', { name: 'Day' })).toHaveAttribute('aria-checked', 'true');
+});
+
+test('week and time zone settings: the week starts on the chosen day, weekends hide, weeks are numbered, and a second zone runs down the hours', async () => {
+  await start();
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Week and time zone');
+  await shell().keyboard.press('Enter');
+  const sheet = shell().getByRole('dialog', { name: 'Week and time zone' });
+  await expect(sheet).toBeVisible();
+  await sheet.getByRole('combobox', { name: 'Week starts on' }).click();
+  await shell().getByRole('option', { name: 'Sunday', exact: true }).click();
+  await sheet.getByRole('switch', { name: 'Show week numbers' }).click();
+  await sheet.getByRole('combobox', { name: 'Second time zone' }).click();
+  await shell().getByRole('option', { name: /^(Kolkata|Calcutta) · Asia/ }).click();
+  await sheet.getByRole('button', { name: 'Done' }).click();
+  await expect(sheet).toHaveCount(0);
+  await tools().getByRole('radio', { name: 'Week' }).click();
+  // Sunday first, the week's number in the corner, and Kolkata's half-hour-off times beside this computer's.
+  await expect(page().locator('.cal-column').first()).toHaveAttribute('aria-label', /^Sunday/);
+  await expect(page().locator('.cal-days .cal-week-no')).toHaveText(/^W\d+$/);
+  await expect(page().locator('.cal-hour-zone')).toHaveCount(24);
+  await expect(page().locator('.cal-hour-zone').nth(9)).toHaveText(/:30/);
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'calendar-week-settings.png') }); }
+
+  // Weekends off: Week and Month show Monday to Friday.
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Week and time zone');
+  await shell().keyboard.press('Enter');
+  await sheet.getByRole('switch', { name: 'Show weekends' }).click();
+  await sheet.getByRole('button', { name: 'Done' }).click();
+  await expect(sheet).toHaveCount(0);
+  await expect(page().locator('.cal-column')).toHaveCount(5);
+  await expect(page().locator('.cal-column').first()).toHaveAttribute('aria-label', /^Monday/);
+  await tools().getByRole('radio', { name: 'Month' }).click();
+  await expect(page().locator('.cal-month-head span')).toHaveCount(5);
+  await expect(page().locator('.cal-month-cell > .cal-week-no').first()).toHaveText(/^W\d+$/);
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'calendar-no-weekends.png') }); }
+});
+
+test('an .ics file is imported into a calendar from its menu, once, and a calendar is exported whole into Files', async () => {
+  await start();
+  const side = () => shell().getByRole('complementary', { name: 'Calendars' });
+  const trip = (title: string) => `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Other//EN\r\nBEGIN:VEVENT\r\nUID:flight-1\r\nDTSTART:${ics(today())}T150000\r\nDTEND:${ics(today())}T170000\r\nSUMMARY:${title}\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:hotel-1\r\nDTSTART;VALUE=DATE:${ics(today())}\r\nDTEND;VALUE=DATE:${ics(day(new Date(Date.now() + 86_400_000)))}\r\nSUMMARY:Hotel\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n`;
+  const importFile = async (text: string) => {
+    await side().getByRole('button', { name: 'Calendar', exact: true }).click({ button: 'right' });
+    const chooser = shell().waitForEvent('filechooser');
+    await shell().getByRole('menu', { name: 'Calendar' }).getByRole('menuitem', { name: 'Import .ics file…' }).click();
+    await (await chooser).setFiles({ name: 'trip.ics', mimeType: 'text/calendar', buffer: Buffer.from(text) });
+  };
+  await importFile(trip('Flight'));
+  await expect(shell().locator('.ui-undo-text')).toHaveText('Imported 2 events into “Calendar”');
+  await tools().getByRole('radio', { name: 'Day' }).click();
+  await expect(page().getByRole('button', { name: /^Flight, / })).toBeVisible();
+  await expect(page().getByRole('button', { name: /^Hotel, All day/ })).toBeVisible();
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'calendar-import.png') }); }
+  // The same file again, changed: nothing is added twice, the events it already had are brought up to date.
+  await importFile(trip('Flight BA117'));
+  await expect(shell().locator('.ui-undo-text')).toHaveText('Imported 0 events into “Calendar”, and updated 2 events it already had');
+  await expect(page().getByRole('button', { name: /^Flight BA117, / })).toBeVisible();
+  await expect.poll(() => (fs.readFileSync(file('Calendar'), 'utf8').match(/UID:flight-1/g) ?? []).length).toBe(1);
+
+  // Export: the whole calendar, saved into Exports in the workspace, where Files shows it.
+  await side().getByRole('button', { name: 'Calendar', exact: true }).click({ button: 'right' });
+  await shell().getByRole('menu', { name: 'Calendar' }).getByRole('menuitem', { name: 'Export as .ics file' }).click();
+  await expect(shell().locator('.ui-undo-text')).toHaveText('Saved “Calendar” to Files, Exports › Calendar.ics');
+  const saved = fs.readFileSync(path.join(userData, 'workspace', 'Exports', 'Calendar.ics'), 'utf8');
+  expect(saved).toContain('SUMMARY:Flight BA117');
+  expect(saved).toContain('UID:hotel-1');
 });

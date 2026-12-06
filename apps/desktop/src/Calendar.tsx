@@ -10,12 +10,18 @@ import { slideIn } from './app-motion';
 import { formatWith } from './dates';
 import { settleBy, settleGone } from './settle';
 import { ContactPanel, useAddressSuggestions } from './ContactPanel';
-import { addDays, weekStart, allDayOn, atMinutes, calendarColor, calendarGlance, clock, hourLabel, daysFor, draftEnd, dragged, eventsOn, isoDay, isoTime, localDate, meetingLink, movedByDays, parseEventWithPlace, placeDay, REPEAT_OPTIONS, SCOPE_CHOICES, scoped, sameDay, searchEvents, answerWord, answeredAs, GOING, myInvite, inviteText, parseInvitees, sameInvitees, snapMinutes, step, type CalendarMode } from './calendar-view';
+import { addDays, weekStart, allDayOn, calendarPrefs, zoneHours, zoneShort, isoWeek, weekColumns, atMinutes, calendarColor, PALETTE, PALETTE_NAMES, setCalendarColor, calendarGlance, clock, hourLabel, daysFor, draftEnd, dragged, eventsOn, isoDay, isoTime, localDate, meetingLink, movedByDays, parseEventWithPlace, placeDay, REPEAT_OPTIONS, SCOPE_CHOICES, scoped, sameDay, searchEvents, answerWord, answeredAs, GOING, myInvite, inviteText, parseInvitees, sameInvitees, snapMinutes, step, type CalendarMode } from './calendar-view';
 import { parseWhen } from './tasks-view';
 import type { CalendarState, DueTask } from './useCalendar';
 import './calendar.css';
 import { AppGlance, useGlanceSlot } from './PanelSlots';
 import { MobiusMark } from './MobiusMark';
+import { CalendarRepeatDialog } from './CalendarRepeatDialog';
+import { CalendarViewDialog } from './CalendarViewDialog';
+import { isRule, ruleWords } from './calendar-rule';
+
+/** The Repeat menu's last choice: opens the custom repeat sheet. */
+const CUSTOM_REPEAT = '__custom';
 
 /** Calendar's Glance (Instrument, "The Mobius panel: slots"): the rest of today, whatever day the grid shows. It reads
  * today's events itself, again when the calendar changes and each minute, and leaves out hidden calendars. */
@@ -38,7 +44,7 @@ import { ChangeBar, ReviewActions, WhyThis } from './ReviewBar';
 import { useCalendarReview, type CalendarReview } from './useCalendarReview';
 import type { Start } from './SideNew';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
-import { AppSidebar, Button, DateField, Dialog, Menu, PanelTab, Select, useShowPanelTab, SidebarRow, SidebarSearch, SidebarSection, Switch, TimeField, ToolbarControls, UndoToast, useToolbarTabs, ViewSwitch } from './ui';
+import { AppSidebar, Button, DateField, Dialog, Menu, PanelTab, PointMenu, Select, useShowPanelTab, SidebarRow, SidebarSearch, SidebarSection, Switch, TimeField, ToolbarControls, UndoToast, useToolbarTabs, ViewSwitch } from './ui';
 import { isMeeting } from './meeting-start';
 
 /** An hour's height: 64 in the comfortable density (a working day shows whole), 48 in the compact one. */
@@ -55,11 +61,15 @@ function useHourPx(): number {
 }
 /** The hours' margin: wide enough for "10:20 AM" on the 12-hour clock. */
 const GUTTER = 68;
+/** Room for a second time zone's hours, left of this computer's, as Google and Outlook draw it. */
+const ZONE_GUTTER = 60;
+/** A week's number, ISO style, read from its Monday so a week starting Sunday or Saturday keeps the number of most of its days. */
+const weekNo = (from: Date) => isoWeek(addDays(from, (8 - from.getDay()) % 7));
 /** How many events and tasks a month cell lists before "more". */
 const CELL_ROWS = 4;
 /** How many all-day events and tasks a day shows above the hours before "+N more". */
 const ALL_DAY_ROWS = 3;
-const MODES: { id: CalendarMode; name: string; keys: string }[] = [{ id: 'day', name: 'Day', keys: 'D' }, { id: 'week', name: 'Week', keys: 'W' }, { id: 'month', name: 'Month', keys: 'M' }, { id: 'year', name: 'Year', keys: 'Y' }];
+const MODES: { id: CalendarMode; name: string; keys: string }[] = [{ id: 'day', name: 'Day', keys: 'D' }, { id: 'week', name: 'Week', keys: 'W' }, { id: 'month', name: 'Month', keys: 'M' }, { id: 'year', name: 'Year', keys: 'Y' }, { id: 'agenda', name: 'Agenda', keys: 'A' }];
 
 /** A calendar in the sidebar: a checkbox in its colour, its name; pressed, it is hidden from the grid and pressed again, shown. */
 function CalendarRow({ calendar, name, proposed = false, onMenu }: { calendar: CalendarState; name: string; proposed?: boolean; /** A calendar of the person's own: its menu (Rename, Delete), at a place. */ onMenu?: (x: number, y: number) => void }) {
@@ -104,6 +114,31 @@ export function CalendarSidebar({ calendar, pin, changed, review = null }: { cal
   const [renaming, setRenaming] = useState<{ from: string; to: string } | null>(null);
   const [gone, setGone] = useState<{ id: string; text: string } | null>(null);
   useEffect(() => { if (!gone) return undefined; const t = window.setTimeout(() => setGone(null), 10_000); return () => window.clearTimeout(t); }, [gone]);
+  // Import and export as .ics files, as every calendar app does: a file's events into one of the person's own
+  // calendars, and a calendar saved whole into Exports in Files. What happened shows in a line at the foot.
+  const [told, setTold] = useState<string | null>(null);
+  useEffect(() => { if (!told) return undefined; const t = window.setTimeout(() => setTold(null), 8_000); return () => window.clearTimeout(t); }, [told]);
+  const picker = useRef<HTMLInputElement>(null);
+  const importInto = useRef('Calendar');
+  const chooseFile = (into: string) => { importInto.current = into; picker.current?.click(); };
+  useEffect(() => onCommand('calendar-import', () => chooseFile(local.find((c) => !calendar.hidden.has(c)) ?? 'Calendar')));
+  const importFile = async (file: File) => {
+    const into = importInto.current;
+    const done = await calendar.importIcs(into, await file.text());
+    if (!done) return;
+    const n = (k: number) => (k === 1 ? '1 event' : `${k} events`);
+    setTold(done.updated > 0 ? `Imported ${n(done.added)} into “${into}”, and updated ${n(done.updated)} it already had` : `Imported ${n(done.added)} into “${into}”`);
+  };
+  const exportCalendar = async (name: string) => {
+    const got = await calendar.exportIcs(name);
+    if (!got) return;
+    if (got.path) { setTold(`Saved “${name}” to Files, ${got.path.replace('/', ' › ')}`); return; }
+    const url = URL.createObjectURL(new Blob([got.text], { type: 'text/calendar' }));
+    const a = Object.assign(document.createElement('a'), { href: url, download: `${name}.ics` });
+    document.body.append(a); a.click(); a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    setTold(`Downloaded ${name}.ics`);
+  };
   const rename = async (event: FormEvent) => {
     event.preventDefault();
     if (!renaming) return;
@@ -121,7 +156,7 @@ export function CalendarSidebar({ calendar, pin, changed, review = null }: { cal
         <button type="submit" className="btn">Rename</button>
       </form>
     </li>
-  ) : <CalendarRow key={c} calendar={calendar} name={c} proposed={changed?.has(c) ?? false} {...(calendar.ownCalendar(c) ? { onMenu: (x: number, y: number) => setMenu({ x, y, name: c }) } : {})} />;
+  ) : <CalendarRow key={c} calendar={calendar} name={c} proposed={changed?.has(c) ?? false} onMenu={(x: number, y: number) => setMenu({ x, y, name: c })} />;
   // What waits for the person: events Mobius suggested without asking, and those its last turn added or changed.
   const { changed: added } = useCalendarReview(review, calendar.events);
   const waiting = [...calendar.suggestions, ...added].sort((a, b) => a.start.localeCompare(b.start));
@@ -165,10 +200,19 @@ export function CalendarSidebar({ calendar, pin, changed, review = null }: { cal
           </SidebarSection>
         </div>
       )}
-      {menu && createPortal(<ContextMenu x={menu.x} y={menu.y} label={menu.name} onClose={() => setMenu(null)} items={[
-        { action: 'rename', label: 'Rename', run: () => setRenaming({ from: menu.name, to: menu.name }) },
-        { action: 'delete', label: 'Delete calendar', danger: true, run: () => void remove(menu.name) },
+      {/* Every calendar's colour can be chosen (kept on this computer); one of the person's own can also be renamed or deleted. */}
+      {menu && createPortal(<PointMenu key={menu.name} x={menu.x} y={menu.y} label={menu.name} onClose={() => setMenu(null)} entries={[
+        ...PALETTE.map((hex, i) => ({ label: PALETTE_NAMES[i]!, checked: calendarColor(calendar.calendars, menu.name) === hex,
+          icon: <span className="cal-swatch" aria-hidden="true" style={{ ['--swatch' as string]: hex }} />, run: () => { setCalendarColor(menu.name, hex); setMenu(null); } })),
+        ...(calendar.ownCalendar(menu.name) ? [
+          { label: 'Rename', separated: true, run: () => setRenaming({ from: menu.name, to: menu.name }) },
+          { label: 'Delete calendar', danger: true, run: () => void remove(menu.name) },
+        ] : []),
+        ...(local.includes(menu.name) ? [{ label: 'Import .ics file…', separated: true, run: () => { setMenu(null); chooseFile(menu.name); } }] : []),
+        { label: 'Export as .ics file', separated: !local.includes(menu.name), run: () => { setMenu(null); void exportCalendar(menu.name); } },
       ]} />, document.body)}
+      <input ref={picker} type="file" accept=".ics,text/calendar" hidden aria-label="Calendar file" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void importFile(f); }} />
+      {told && !gone && <UndoToast text={told} onDismiss={() => setTold(null)} />}
       {gone && <UndoToast text={gone.text} onUndo={() => { const id = gone.id; setGone(null); void calendar.restoreCalendar(id); }} onDismiss={() => setGone(null)} />}
     </AppSidebar>
   );
@@ -308,7 +352,7 @@ export function MiniMonth({ calendar, today = new Date() }: { calendar: Pick<Cal
   const [shown, setShown] = useState(() => new Date(year, month, 1));
   // It follows the calendar when the calendar moves to another month.
   useEffect(() => { setShown(new Date(year, month, 1)); }, [year, month]);
-  const days = daysFor('month', shown);
+  const days = daysFor('month', shown, true);
   const onScreen = new Set(calendar.mode === 'day' || calendar.mode === 'week' ? daysFor(calendar.mode, calendar.anchor).map(isoDay) : []);
   const title = formatWith(shown, { month: 'long', year: 'numeric' });
   const move = (by: number) => setShown((d) => new Date(d.getFullYear(), d.getMonth() + by, 1));
@@ -508,7 +552,11 @@ function TimeGrid({ calendar, days, onNew, onOpen, onMove, picking, pending, onS
   };
   const open = (event: Shown, at?: DOMRect) => { if (!dragged_.current) onOpen(event, at); };
 
-  const columns = { gridTemplateColumns: `${GUTTER}px repeat(${days.length}, minmax(0, 1fr))` };
+  const prefs = calendarPrefs();
+  const zone = prefs.zone;
+  const gutter = GUTTER + (zone ? ZONE_GUTTER : 0);
+  const zoneLabels = zone ? zoneHours(zone, days[0]!) : null;
+  const columns = { gridTemplateColumns: `${gutter}px repeat(${days.length}, minmax(0, 1fr))` };
   const allDay = days.map((d) => allDayOn(shown, d));
   const [allDayOpen, setAllDayOpen] = useState(false);
   // Tasks with a time sit at their hour; the rest wait in the all-day row.
@@ -534,7 +582,10 @@ function TimeGrid({ calendar, days, onNew, onOpen, onMove, picking, pending, onS
   return (
     <div className="cal-time">
       <div className="cal-days" style={columns}>
-        <span />
+        <span className="cal-corner">
+          {prefs.weekNumbers && <span className="cal-week-no" title="Week number">W{weekNo(days[0]!)}</span>}
+          {zone && <span className="cal-zones" aria-label={`Times in ${zone.replace(/_/g, ' ')} and here`}><span title={zone.replace(/_/g, ' ')}>{zoneShort(zone, days[0]!)}</span><span title="This computer's time zone">{zoneShort(undefined, days[0]!)}</span></span>}
+        </span>
         {days.map((d) => (
           <button key={isoDay(d)} type="button" className="cal-day-head" data-today={sameDay(d, now) || undefined} data-weekend={[0, 6].includes(d.getDay()) || undefined} title="Open this day" onClick={() => { calendar.setAnchor(d); calendar.setMode('day'); }} disabled={days.length === 1}>
             <span className="cal-wd">{formatWith(d, { weekday: 'short' })}</span><span className="cal-wd-one" aria-hidden="true">{formatWith(d, { weekday: 'narrow' })}</span> <b>{d.getDate()}</b>
@@ -568,10 +619,11 @@ function TimeGrid({ calendar, days, onNew, onOpen, onMove, picking, pending, onS
           <div className="cal-hours">
             {/* The hour the current time sits on gives its place to the time itself, in red, as in Calendar. */}
             {Array.from({ length: 24 }, (_, h) => <span key={h} className="cal-hour" style={{ top: h * HOUR_PX, visibility: todayShown && Math.abs(nowMinutes - h * 60) < 14 ? 'hidden' : undefined }}>{h === 0 ? '' : hourLabel(h)}</span>)}
+            {zoneLabels?.map((label, h) => <span key={`z${h}`} className="cal-hour cal-hour-zone" style={{ top: h * HOUR_PX, right: GUTTER - 2 }}>{h === 0 ? '' : label}</span>)}
             {todayShown && <span className="cal-now-time" style={{ top: nowMinutes / 60 * HOUR_PX }} aria-hidden="true">{clock(isoTime(now))}</span>}
           </div>
           {/* The current time runs faintly across every day on screen, and strongly across today. */}
-          {todayShown && days.length > 1 && <span className="cal-now-across" style={{ left: GUTTER, top: nowMinutes / 60 * HOUR_PX }} aria-hidden="true" />}
+          {todayShown && days.length > 1 && <span className="cal-now-across" style={{ left: gutter, top: nowMinutes / 60 * HOUR_PX }} aria-hidden="true" />}
           {days.map((d, i) => (
             <div
               key={isoDay(d)}
@@ -655,6 +707,49 @@ function spanOn(e: Shown, day: Date, rowStart: boolean, timed = false): { from: 
   return { from, to: sameDay(day, last), quiet: !from && !rowStart };
 }
 
+/**
+ * Agenda: the coming weeks as a list, day by day, only the days with something on them (Google's Schedule, Fantastical's
+ * list). Each event in its calendar's colour with its time and place; today is marked, and an empty stretch says so.
+ */
+function AgendaList({ calendar, days, onOpen, picking }: { calendar: CalendarState; days: Date[]; onOpen: (e: Shown, at?: DOMRect) => void; picking: Picking }) {
+  const shown = onScreen(calendar);
+  const today = new Date();
+  const filled = days.map((d) => ({ d, events: eventsOn(shown, d) as Shown[], tasks: tasksOn(calendar.due, d) })).filter((x) => x.events.length + x.tasks.length > 0);
+  return (
+    <div className="cal-agenda" role="list" aria-label="Agenda">
+      {filled.length === 0 && <p className="cal-agenda-empty">Nothing in the {days.length} days from {formatWith(days[0]!, { day: 'numeric', month: 'long' })}.</p>}
+      {filled.map(({ d, events, tasks }) => (
+        <section key={isoDay(d)} className="cal-agenda-day" role="listitem" aria-label={formatWith(d, { weekday: 'long', day: 'numeric', month: 'long' })} data-today={sameDay(d, today) || undefined}>
+          <button type="button" className="cal-agenda-date" title="Open this day" onClick={() => { calendar.setAnchor(d); calendar.setMode('day'); }}>
+            <span className="cal-agenda-num">{d.getDate()}</span>
+            <span className="cal-agenda-wd">{formatWith(d, { weekday: 'short' })}{d.getDate() === 1 || d === days[0] || sameDay(d, filled[0]!.d) ? ` · ${formatWith(d, { month: 'short' })}` : ''}</span>
+          </button>
+          <ul className="cal-agenda-items">
+            {events.map((e) => {
+              const span = spanOn(e, d, false, true);
+              const when = e.allDay ? 'All day' : span && !span.from && !span.to ? 'All day' : span && !span.from ? `Until ${clock(e.end)}` : span && !span.to ? `From ${clock(e.start)}` : `${clock(e.start)} – ${clock(e.end)}`;
+              return (
+                <li key={keyOf(e)}>
+                  <button type="button" className="cal-agenda-event" aria-label={`${e.title || 'Untitled event'}, ${when}`} data-picked={picking.selected === keyOf(e) || undefined}
+                    data-proposed={e.suggestion || picking.proposed.has(e.id) ? true : undefined} style={{ ['--event' as string]: calendarColor(calendar.calendars, e.calendar) }}
+                    onClick={(ev) => onOpen(e, ev.currentTarget.getBoundingClientRect())}
+                    onContextMenu={(ev) => { ev.preventDefault(); picking.onMenu(e, ev.clientX, ev.clientY); }}>
+                    <span className="cal-agenda-dot" aria-hidden="true" />
+                    <span className="cal-agenda-when">{when}</span>
+                    <span className="cal-agenda-title">{e.title || 'Untitled event'}</span>
+                    {e.location && <span className="cal-agenda-where">{e.location}</span>}
+                  </button>
+                </li>
+              );
+            })}
+            {tasks.map((t) => <li key={`${t.list}:${t.task.line}`} className="cal-agenda-task"><TaskChip calendar={calendar} item={t} /></li>)}
+          </ul>
+        </section>
+      ))}
+    </div>
+  );
+}
+
 function MonthGrid({ calendar, days, onNew, onOpen, onMove, picking, onSlotMenu, onEmpty }: {
   calendar: CalendarState; days: Date[]; onNew: (e: Editing) => void; onOpen: (e: Shown, at?: DOMRect) => void; onMove: MoveEvent; picking: Picking;
   onSlotMenu: (at: { day: Date; minutes: number | null; rect: DOMRect }, x: number, y: number) => void; onEmpty: () => void;
@@ -663,12 +758,14 @@ function MonthGrid({ calendar, days, onNew, onOpen, onMove, picking, onSlotMenu,
   const today = new Date();
   const month = calendar.anchor.getMonth();
   const drop = useDrop(onMove);
+  const cols = weekColumns();
+  const weekNumbers = calendarPrefs().weekNumbers;
   return (
     <div className="cal-month">
-      <div className="cal-month-head">
-        {days.slice(0, 7).map((d) => <span key={isoDay(d)}>{formatWith(d, { weekday: 'short' })}</span>)}
+      <div className="cal-month-head" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
+        {days.slice(0, cols).map((d) => <span key={isoDay(d)}>{formatWith(d, { weekday: 'short' })}</span>)}
       </div>
-      <div className="cal-month-grid" style={{ gridTemplateRows: `repeat(${days.length / 7}, minmax(0, 1fr))` }}>
+      <div className="cal-month-grid" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${days.length / cols}, minmax(0, 1fr))` }}>
         {days.map((d, i) => {
           // Events of several days go first, earliest first, so each keeps the same row across the days it joins.
           const many = (e: Shown) => (spanOn(e, d, false, true) ? 1 : 0);
@@ -680,8 +777,9 @@ function MonthGrid({ calendar, days, onNew, onOpen, onMove, picking, onSlotMenu,
           const hidden = on.length + tasks.length - shownEvents.length - shownTasks.length;
           return (
             <div key={isoDay(d)} className="cal-month-cell" role="group" aria-label={formatWith(d, { weekday: 'long', day: 'numeric', month: 'long' })} data-outside={d.getMonth() !== month || undefined} data-today={sameDay(d, today) || undefined} data-weekend={[0, 6].includes(d.getDay()) || undefined} onDoubleClick={(e) => { if (e.target === e.currentTarget) onNew({ start: `${isoDay(d)}T09:00`, allDay: false, at: e.currentTarget.getBoundingClientRect() }); }} onPointerDown={(e) => { if (e.target === e.currentTarget) onEmpty(); }} onContextMenu={(e) => { if (e.target !== e.currentTarget) return; e.preventDefault(); onSlotMenu({ day: d, minutes: null, rect: e.currentTarget.getBoundingClientRect() }, e.clientX, e.clientY); }} {...drop(d)}>
+              {weekNumbers && i % cols === 0 && <span className="cal-week-no" title="Week number">W{weekNo(d)}</span>}
               <button type="button" className="cal-month-day" title="Open this day" onClick={() => { calendar.setAnchor(d); calendar.setMode('day'); }}>{d.getDate() === 1 ? formatWith(d, { day: 'numeric', month: 'short' }) : d.getDate()}</button>
-              {shownEvents.map((e) => <EventBlock key={keyOf(e)} calendar={calendar} event={e} onOpen={onOpen} picking={picking} compact from={d} span={spanOn(e, d, i % 7 === 0, true)} />)}
+              {shownEvents.map((e) => <EventBlock key={keyOf(e)} calendar={calendar} event={e} onOpen={onOpen} picking={picking} compact from={d} span={spanOn(e, d, i % cols === 0, true)} />)}
               {shownTasks.map((t) => <TaskChip key={`${t.list}:${t.task.line}`} calendar={calendar} item={t} />)}
               {hidden > 0 && <button type="button" className="cal-more" onClick={() => { calendar.setAnchor(d); calendar.setMode('day'); }}>{hidden} more</button>}
             </div>
@@ -701,7 +799,7 @@ function YearGrid({ calendar }: { calendar: CalendarState }) {
   const today = new Date();
   const year = calendar.anchor.getFullYear();
   const months = Array.from({ length: 12 }, (_, i) => new Date(year, i, 1));
-  const weekdays = daysFor('week', months[0]!).map((d) => formatWith(d, { weekday: 'narrow' }));
+  const weekdays = daysFor('week', months[0]!, true).map((d) => formatWith(d, { weekday: 'narrow' }));
   const go = (d: Date, mode: CalendarMode) => { calendar.setAnchor(d); calendar.setMode(mode); };
   // The year fits one screen; when the window is too short, it scrolls just enough to show the month in hand, January
   // still starting at the top.
@@ -713,7 +811,7 @@ function YearGrid({ calendar }: { calendar: CalendarState }) {
     <div className="cal-year">
     <div className="cal-year-months" role="list" aria-label={String(year)} ref={box}>
       {months.map((first) => {
-        const days = daysFor('month', first);
+        const days = daysFor('month', first, true);
         const name = formatWith(first, { month: 'long' });
         return (
           <section key={first.getMonth()} className="cal-year-month" role="listitem" aria-label={name}>
@@ -831,7 +929,9 @@ function EventEditor({ calendar, editing, onClose, onDeleted, onMeeting, onDock,
   // Who is invited: names from the address book as one is typed, as in Mail's To.
   const [invite, setInvite] = useState(inviteText(original?.attendees));
   const invitePeople = useAddressSuggestions(invite);
-  const initialRepeat = original?.repeat ?? (original?.repeats ? 'custom' : '');
+  // A custom repeat is kept as its rule (calendar-rule.ts), so it can be shown and changed here.
+  const initialRepeat = original?.repeat === 'custom' && isRule(original.rule) ? original.rule : original?.repeat ?? (original?.repeats ? 'custom' : '');
+  const [customRepeat, setCustomRepeat] = useState(false);
   const [repeat, setRepeat] = useState(initialRepeat);
   // The alert, as minutes before the start (null: none). A new event starts with none, as Google Calendar's own default.
   const initialAlert = original?.alert ?? null;
@@ -1046,9 +1146,13 @@ function EventEditor({ calendar, editing, onClose, onDeleted, onMeeting, onDock,
             }} />}
           </div>
           <div className="cal-editor-row"><span>Repeat</span>
-            <Select label="Repeat" hideLabel value={repeat} onChange={setRepeat}
-              choices={[...REPEAT_OPTIONS.map((r) => ({ value: r.id as string, label: r.name })), ...(initialRepeat === 'custom' ? [{ value: 'custom', label: 'Custom (set in another app)', disabled: true }] : [])]} />
+            <Select label="Repeat" hideLabel value={repeat} onChange={(v) => { if (v === CUSTOM_REPEAT) setCustomRepeat(true); else setRepeat(v); }}
+              choices={[...REPEAT_OPTIONS.map((r) => ({ value: r.id as string, label: r.name })),
+                ...(isRule(repeat) ? [{ value: repeat, label: ruleWords(repeat) }] : []),
+                ...(repeat === 'custom' ? [{ value: 'custom', label: 'Custom (set in another app)', disabled: true }] : []),
+                { value: CUSTOM_REPEAT, label: 'Custom…' }]} />
           </div>
+          {customRepeat && <CalendarRepeatDialog rule={isRule(repeat) ? repeat : null} start={startDay} onClose={() => setCustomRepeat(false)} onSet={setRepeat} />}
           <div className="cal-editor-row"><span>Alert</span>
             <Select label="Alert" hideLabel value={alert === null ? '' : String(alert)} onChange={(v) => setAlert(v === '' ? null : Number(v))}
               choices={[...(allDay ? DAY_ALERTS : TIMED_ALERTS).map((a) => ({ value: a.value === null ? '' : String(a.value), label: a.label })),
@@ -1251,7 +1355,7 @@ export function CalendarPage({ calendar, newToken = 0, review = null, working = 
     // One time of a series, or the times after it, can't be put back by adding an event: no undo is offered.
     if (e.repeats && scope !== 'all') return;
     const { calendar: into, title, start, location, notes } = e;
-    setUndoable({ text: `Deleted “${title}”.`, undo: () => calendar.add(into, { title, start, end: draftEnd(e), location, notes, ...(e.repeat && e.repeat !== 'custom' ? { repeat: e.repeat } : {}) }) });
+    setUndoable({ text: `Deleted “${title}”.`, undo: () => calendar.add(into, { title, start, end: draftEnd(e), location, notes, ...(e.repeat && e.repeat !== 'custom' ? { repeat: e.repeat } : e.repeat === 'custom' && isRule(e.rule) ? { repeat: e.rule } : {}) }) });
   };
   const move: MoveEvent = async (event, to) => {
     const scope = event.repeats ? await askScope('change', true, event.start) : 'all';
@@ -1288,7 +1392,7 @@ export function CalendarPage({ calendar, newToken = 0, review = null, working = 
     lastView.current = { mode: calendar.mode, from: firstDay };
     if (was.mode === calendar.mode && was.from === firstDay) return;
     // Another view (Day, Week, Month, Year) crossfades in its place; the same view moved on in time slides.
-    slideIn(page.current?.querySelector<HTMLElement>(':scope > .cal-time, :scope > .cal-month, :scope > .cal-year') ?? null, was.mode !== calendar.mode ? null : firstDay > was.from);
+    slideIn(page.current?.querySelector<HTMLElement>(':scope > .cal-time, :scope > .cal-month, :scope > .cal-year, :scope > .cal-agenda') ?? null, was.mode !== calendar.mode ? null : firstDay > was.from);
   }, [calendar.mode, firstDay]); // eslint-disable-line react-hooks/exhaustive-deps
   const create = () => setEditing({ start: newStart(calendar.anchor), allDay: false });
   useEffect(() => { if (newToken) create(); }, [newToken]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -1389,6 +1493,8 @@ export function CalendarPage({ calendar, newToken = 0, review = null, working = 
   const [quick, setQuick] = useState(false);
   const closeQuick = useCallback(() => setQuick(false), []);
   useEffect(() => onCommand('quick-event', () => setQuick(true)), []);
+  const [viewSettings, setViewSettings] = useState(false);
+  useEffect(() => onCommand('calendar-view-settings', () => setViewSettings(true)), []);
   const keys = useRef({ calendar, editing, create, selected, find, open, rectOf, removeEvent, duplicate, menu });
   keys.current = { calendar, editing, create, selected, find, open, rectOf, removeEvent, duplicate, menu };
   useEffect(() => {
@@ -1412,6 +1518,7 @@ export function CalendarPage({ calendar, newToken = 0, review = null, working = 
       else if (k === 'w') c.setMode('week');
       else if (k === 'm') c.setMode('month');
       else if (k === 'y') c.setMode('year');
+      else if (k === 'a') c.setMode('agenda');
       else if (k === 'n') make();
       else if (k === 'q') setQuick(true);
       else return;
@@ -1443,6 +1550,7 @@ export function CalendarPage({ calendar, newToken = 0, review = null, working = 
         </div>
       </ToolbarControls>
       <CalendarTabs />
+      {viewSettings && <CalendarViewDialog onClose={() => setViewSettings(false)} />}
       {/* The event picked out: its everyday actions beside the calendar's own, so moving through time stays in reach. */}
       {pickedEvent && !pickedEvent.suggestion && (
         <ToolbarControls label="Event">
@@ -1464,6 +1572,8 @@ export function CalendarPage({ calendar, newToken = 0, review = null, working = 
       {calendar.message && !editing && <p className="tasks-message" role="alert">{calendar.message}</p>}
       {calendar.mode === 'year'
         ? <YearGrid calendar={calendar} />
+        : calendar.mode === 'agenda'
+        ? <AgendaList calendar={calendar} days={days} onOpen={open} picking={picking} />
         : calendar.mode === 'month'
         ? <MonthGrid calendar={calendar} days={days} onNew={setEditing} onOpen={open} onMove={move} picking={picking} onSlotMenu={slotMenu} onEmpty={() => setSelected(null)} />
         : <TimeGrid calendar={calendar} days={days} onNew={setEditing} onOpen={open} onMove={move} picking={picking} pending={pending} onSlotMenu={slotMenu} onEmpty={() => setSelected(null)}
