@@ -492,6 +492,94 @@ test('a pinned page is listed first, under Pinned, as well as in its notebook', 
   await expect(side().getByRole('region', { name: 'Pinned' })).toHaveCount(0);
 });
 
+test('a section folds under its heading and stays folded when the note is opened again; the file keeps every line', async () => {
+  fs.mkdirSync(file('Work'), { recursive: true });
+  const md = '# Trip\n\n## Pack\n\nPassports\n\n## Book\n\nHotel\n';
+  fs.writeFileSync(file('Work', 'Trip.md'), md);
+  fs.writeFileSync(file('Work', 'Other.md'), '# Other\n');
+  await start();
+  await side().getByRole('button', { name: 'Trip', exact: true }).click();
+  await text().getByRole('heading', { name: 'Pack' }).hover();
+  await text().getByRole('button', { name: 'Fold Pack' }).click();
+  await expect(text().getByText('Passports')).toBeHidden();
+  await expect(text().getByText('Hotel')).toBeVisible();
+  if (process.env.MOBIUS_SCREENS) {
+    await shell().waitForTimeout(300);
+    await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'notes-fold.png') });
+  }
+  // Another note and back: still folded. Nothing changed in the file.
+  await side().getByRole('button', { name: 'Other', exact: true }).click();
+  await expect(text().locator('h1')).toHaveText('Other');
+  await side().getByRole('button', { name: 'Trip', exact: true }).click();
+  await expect(text().getByRole('button', { name: 'Unfold Pack' })).toBeVisible();
+  await expect(text().getByText('Passports')).toBeHidden();
+  expect(onDisk('Work', 'Trip.md')).toBe(md);
+  await text().getByRole('button', { name: 'Unfold Pack' }).click();
+  await expect(text().getByText('Passports')).toBeVisible();
+});
+
+test('View attachments shows every note’s pictures and files, and choosing one opens its note', async () => {
+  fs.mkdirSync(file('Work', 'Battery files'), { recursive: true });
+  fs.writeFileSync(file('Work', 'Battery files', 'cell.png'), DOT);
+  fs.writeFileSync(file('Work', 'Battery files', 'spec.pdf'), 'pdf');
+  fs.writeFileSync(file('Work', 'Battery.md'), '# Battery\n\n![cell](Battery%20files/cell.png)\n\n[spec.pdf](Battery%20files/spec.pdf)\n');
+  fs.writeFileSync(file('Work', 'Plain.md'), '# Plain\n\nNo files, a [link](https://example.com).\n');
+  await start();
+  await side().getByRole('button', { name: 'Plain', exact: true }).click();
+  await notesMenu('View attachments…');
+  const sheet = shell().getByRole('dialog', { name: 'Attachments' });
+  await expect(sheet).toContainText('1 picture and 1 file in your notes.');
+  await expect(sheet.getByRole('list', { name: 'Pictures' }).locator('img')).toHaveCount(1);
+  if (process.env.MOBIUS_SCREENS) {
+    await shell().waitForTimeout(300);
+    await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'notes-attachments.png') });
+  }
+  await sheet.getByRole('list', { name: 'Files' }).getByRole('button', { name: /spec\.pdf/ }).click();
+  await expect(sheet).toBeHidden();
+  await expect(text().locator('h1')).toHaveText('Battery');
+});
+
+test('a note locked with a password is sealed on disk, opens with its password, and its lock can be taken off', async () => {
+  fs.mkdirSync(file('Work'), { recursive: true });
+  fs.writeFileSync(file('Work', 'Diary.md'), '# Diary\n\nThe safe code is 4471.\n');
+  await start();
+  await side().getByRole('button', { name: 'Diary', exact: true }).click();
+  await notesMenu('Lock note…');
+  const sheet = shell().getByRole('dialog', { name: 'Lock this note' });
+  await sheet.getByRole('textbox', { name: 'Password', exact: true }).fill('tulip-7');
+  await sheet.getByRole('textbox', { name: 'Password again' }).fill('tulip-7');
+  await sheet.getByRole('button', { name: 'Lock note' }).click();
+  await expect(sheet).toBeHidden();
+  await expect.poll(() => onDisk('Work', 'Diary.md')).toContain('<!-- mobius-locked: ');
+  expect(onDisk('Work', 'Diary.md')).not.toContain('4471');
+  expect(onDisk('Work', 'Diary.md').startsWith('# Diary\n')).toBe(true);
+  // Still open to read and write; what is typed is written sealed.
+  await text().getByText('The safe code is 4471.').click();
+  await shell().keyboard.press('End');
+  await shell().keyboard.type(' Spare key under the pot.');
+  await expect(status()).toHaveText('Saved');
+  expect(onDisk('Work', 'Diary.md')).not.toContain('Spare key');
+  await expect(side().getByRole('button', { name: 'Diary', exact: true })).toContainText('Locked');
+  // Lock now: the note shows its lock until its password is given.
+  await notesMenu('Lock now');
+  const locked = shell().getByRole('form', { name: 'Locked note' });
+  await expect(locked).toBeVisible();
+  await expect(shell().getByText('Spare key')).toHaveCount(0);
+  if (process.env.MOBIUS_SCREENS) {
+    await shell().waitForTimeout(300);
+    await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'notes-locked.png') });
+  }
+  await locked.getByRole('textbox', { name: 'Password' }).fill('wrong');
+  await locked.getByRole('button', { name: 'Open note' }).click();
+  await expect(locked).toContainText("That password isn't right.");
+  await locked.getByRole('textbox', { name: 'Password' }).fill('tulip-7');
+  await locked.getByRole('button', { name: 'Open note' }).click();
+  await expect(text()).toContainText('The safe code is 4471. Spare key under the pot.');
+  // Remove lock: written in the open again.
+  await notesMenu('Remove lock');
+  await expect.poll(() => onDisk('Work', 'Diary.md')).toBe('# Diary\n\nThe safe code is 4471. Spare key under the pot.\n');
+});
+
 test('Duplicate makes a copy of a note beside it, titled as a copy, from the list or the Notes menu', async () => {
   fs.mkdirSync(file('Work'), { recursive: true });
   fs.writeFileSync(file('Work', 'Plan.md'), '# Plan\n\n- [ ] Call Sam\n');
