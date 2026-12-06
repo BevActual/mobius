@@ -636,3 +636,47 @@ test('the top bar’s tabs: a picked task’s When, flag and delete are in the b
   await task.getByRole('button', { name: 'Delete' }).click();
   await expect.poll(() => fs.readFileSync(file('Home'), 'utf8')).not.toContain('Sweep the yard');
 });
+
+test('choose many tasks with Ctrl- and Shift-click, then do one thing to all of them, and Undo puts a delete back', async () => {
+  fs.mkdirSync(path.dirname(file('Home')), { recursive: true });
+  fs.writeFileSync(file('Home'), '# Home\n\n- [ ] One\n- [ ] Two\n- [ ] Three\n- [ ] Four\n- [ ] Five\n');
+  fs.writeFileSync(file('Work'), '# Work\n\n- [ ] Report\n');
+  await start();
+  await lists().getByRole('button', { name: /^Home/ }).click();
+  const rowOf = (name: string) => page().locator('.task-line', { has: shell().getByRole('button', { name, exact: true }) });
+
+  // Ctrl-click two, then Shift-click extends from the last to Four.
+  await rowOf('One').getByRole('button', { name: 'One', exact: true }).click({ modifiers: ['ControlOrMeta'] });
+  await rowOf('Two').getByRole('button', { name: 'Two', exact: true }).click({ modifiers: ['ControlOrMeta'] });
+  await rowOf('Four').getByRole('button', { name: 'Four', exact: true }).click({ modifiers: ['Shift'] });
+  await expect(page().locator('.task[data-chosen]')).toHaveCount(4);
+  await expect(shell().getByText('4 chosen')).toBeVisible();
+  // Ctrl-click again takes one away.
+  await rowOf('One').getByRole('button', { name: 'One', exact: true }).click({ modifiers: ['ControlOrMeta'] });
+  await expect(shell().getByText('3 chosen')).toBeVisible();
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'tasks-chosen.png') }); }
+
+  await shell().getByRole('button', { name: 'Flag', exact: true }).click();
+  await expect.poll(() => fs.readFileSync(file('Home'), 'utf8')).toBe('# Home\n\n- [ ] One\n- [ ] Two (flagged)\n- [ ] Three (flagged)\n- [ ] Four (flagged)\n- [ ] Five\n');
+  await expect(page().locator('.task[data-chosen]')).toHaveCount(0);
+
+  // Move two to Work.
+  await rowOf('Three').getByRole('button', { name: 'Three', exact: true }).click({ modifiers: ['ControlOrMeta'] });
+  await rowOf('Five').getByRole('button', { name: 'Five', exact: true }).click({ modifiers: ['ControlOrMeta'] });
+  await shell().getByRole('button', { name: 'Move to…' }).click();
+  await shell().getByRole('menuitem', { name: 'Work', exact: true }).click();
+  await expect.poll(() => fs.readFileSync(file('Work'), 'utf8')).toContain('- [ ] Report\n');
+  await expect.poll(() => fs.readFileSync(file('Home'), 'utf8')).toBe('# Home\n\n- [ ] One\n- [ ] Two (flagged)\n- [ ] Four (flagged)\n');
+  expect(fs.readFileSync(file('Work'), 'utf8')).toMatch(/- \[ \] Five\n[\s\S]*- \[ \] Three \(flagged\)\n|- \[ \] Three \(flagged\)\n[\s\S]*- \[ \] Five\n/);
+
+  // Delete three at once; one Undo puts them all back where they were. Esc lets a choice go.
+  await rowOf('One').getByRole('button', { name: 'One', exact: true }).click({ modifiers: ['ControlOrMeta'] });
+  await shell().keyboard.press('Escape');
+  await expect(page().locator('.task[data-chosen]')).toHaveCount(0);
+  await rowOf('One').getByRole('button', { name: 'One', exact: true }).click({ modifiers: ['ControlOrMeta'] });
+  await rowOf('Four').getByRole('button', { name: 'Four', exact: true }).click({ modifiers: ['Shift'] });
+  await shell().getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect.poll(() => fs.readFileSync(file('Home'), 'utf8')).toBe('# Home\n\n');
+  await shell().locator('.ui-undo', { hasText: 'Deleted 3 tasks' }).getByRole('button', { name: 'Undo' }).click();
+  await expect.poll(() => fs.readFileSync(file('Home'), 'utf8')).toBe('# Home\n\n- [ ] One\n- [ ] Two (flagged)\n- [ ] Four (flagged)\n');
+});

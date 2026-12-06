@@ -249,3 +249,7 @@ html[data-density='compact'] .task-line:has(.task-note) { height: var(--row-list
 .task[data-picked] > .task-line > .task-meta :is(.task-flagged, .task-due) { display: none; }
 .task-tools .task-tool-date { width: auto; padding: 0 var(--sp-1); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
 .task-tools .task-tool-date .task-due { display: inline; }
+
+/* Chosen with Ctrl/⌘- or Shift-click: the picked row's colour, so many read as one set. */
+.task[data-chosen] > .task-line { background: var(--sel); --tools-bg: var(--sel); }
+.tasks-chosen-count { padding: 0 var(--sp-2); font-size: var(--fs-sm); color: var(--muted); white-space: nowrap; }
