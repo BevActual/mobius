@@ -981,6 +981,21 @@ impl Bridge {
             ("googleDrive", _) => Ok(self.google_drive_call(method, args)),
             ("accounts", _) => Ok(self.accounts_call(method, args)),
             ("providers", _) => Ok(self.providers_call(method, args)),
+            // A reminder the person set (a task's time, an event's alert): told by the system while Mobius is in the
+            // background; the window shows its own pill while it has the focus.
+            ("notices", "remind") => {
+                let words = |i: usize, most: usize| arg(i).as_str().unwrap_or("").trim().chars().take(most).collect::<String>();
+                let (title, body) = (words(0, 120), words(1, 200));
+                if title.is_empty() {
+                    return Ok(failed("a reminder needs words"));
+                }
+                if self.focused() {
+                    return Ok(json!({ "ok": true, "shown": false }));
+                }
+                let silent = lock(&self.preferences).get().get("muteSounds").and_then(Value::as_bool).unwrap_or(false);
+                self.tell(&Notice { kind: "reminder", title, body, conversation: None, silent });
+                Ok(json!({ "ok": true, "shown": true }))
+            }
             ("share", "status") => Ok(self.mcp_server.status()),
             ("share", "token") => Ok(self.mcp_server.reveal_token().map_or(Value::Null, Value::String)),
             ("share", "renewToken") => Ok(self.mcp_server.renew_token()),

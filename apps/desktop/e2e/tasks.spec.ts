@@ -2,7 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { launch, resizeWindow, startFixture, type Fixture, type Launched, removeTestData } from './harness';
+import { launch, recordedNotices, resizeWindow, startFixture, type Fixture, type Launched, removeTestData } from './harness';
 import { callsTool, says, startModel, type ModelFixture, type ModelReply } from './model-fixture';
 
 let fixture: Fixture;
@@ -635,4 +635,32 @@ test('the top bar’s tabs: a picked task’s When, flag and delete are in the b
   }
   await task.getByRole('button', { name: 'Delete' }).click();
   await expect.poll(() => fs.readFileSync(file('Home'), 'utf8')).not.toContain('Sweep the yard');
+});
+
+test('a task with a time reminds at that time: a pill with Open, and the system’s notice while Mobius is in the background', async () => {
+  const now = new Date();
+  const hm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+  // The reminder comes for two minutes after its time, so a start near the end of a minute still sees it.
+  fs.mkdirSync(path.dirname(file('Home')), { recursive: true });
+  fs.writeFileSync(file('Home'), `# Home\n\n- [ ] Call the plumber (due ${isoToday()} ${hm})\n- [ ] Fix the tap\n`);
+  await start();
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Notes');
+  await shell().keyboard.press('Enter');
+  const pill = shell().locator('.ui-undo', { hasText: 'Call the plumber, due now' });
+  await expect(pill).toBeVisible({ timeout: 40_000 });
+  await expect(shell().getByRole('combobox', { name: 'Find apps, pages and commands' })).toBeHidden();
+  await shell().waitForTimeout(400);
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'reminder-pill.png') });
+  // The test window never has the focus, so the system's notice is recorded instead of shown.
+  await expect.poll(async () => (await recordedNotices<{ kind: string; title: string; body: string }>(mobius!.app)).filter((n) => n.kind === 'reminder').map((n) => `${n.title} | ${n.body.split(' · ')[1]}`)).toEqual(['Call the plumber | Home']);
+  // Open goes to the task, picked, in its list.
+  await pill.getByRole('button', { name: 'Open' }).click();
+  await expect(page()).toBeVisible();
+  await expect(shell().locator('.toolbar-sub')).toHaveText('Home');
+  await expect(details()).toBeVisible();
+  await expect(details().getByRole('textbox', { name: 'Task', exact: true })).toHaveValue('Call the plumber');
+  // Once given, it does not come again.
+  await shell().waitForTimeout(500);
+  expect((await recordedNotices<{ kind: string }>(mobius!.app)).filter((n) => n.kind === 'reminder')).toHaveLength(1);
 });

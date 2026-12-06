@@ -1150,6 +1150,8 @@ export interface MobiusBridge {
     matrixVerify?(account: string, step: 'start' | 'check' | 'match' | 'differ' | 'cancel'): Promise<MatrixVerification | NotesFailure>;
   };
   /** The Calendar app. Only the Tauri shell has it. */
+  /** A reminder the person set (a task's time, an event's alert), told by the system while Mobius is in the background. */
+  notices?: { remind(title: string, body: string): Promise<{ ok: true; shown: boolean } | NotesFailure> };
   calendar?: {
     calendars(): Promise<string[] | NotesFailure>;
     /** Between two days, both included. */

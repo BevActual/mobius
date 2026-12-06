@@ -633,6 +633,9 @@ export function createTauriBridge(): MobiusBridge {
       removeAccount: (id) => call('contacts', 'removeAccount', [id], () => ({ ok: false as const, message: 'Contacts are not available.' })),
       onChanged: (listener) => on<ContactsChanged>('mobius:contacts-changed', listener),
     },
+    notices: {
+      remind: (title, body) => call('notices', 'remind', [title, body], () => ({ ok: true as const, shown: false })),
+    },
     calendar: {
       calendars: () => call('calendar', 'calendars', [], () => []),
       events: (from, to) => call('calendar', 'events', [from, to], () => []),
