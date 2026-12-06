@@ -1,5 +1,6 @@
 import type { TaskItem, TaskRepeat } from '@mobius/shared';
 import { dayLabel, formatWith, timeLabel, weekdayLabel } from './dates';
+import { hasTag, tagCounts, tagsIn } from './note-tags';
 
 /** The list every task lands in when no list is named (matches the Rust side). */
 export const DEFAULT_LIST_NAME = 'Inbox';
@@ -105,13 +106,49 @@ export function tasksGlance(lists: Record<string, TaskItem[]>, now: Date): { lab
   ];
 }
 
-/** Tasks whose words or notes have every word of `query` in them, from every list. */
+/** Tasks whose words or notes have every word of `query` in them, from every list. A `#tag` word matches the tag
+ *  (or one under it, `#work` holds `#work/calls`), not words that only start the same. */
 export function searchTasks(query: string, lists: Record<string, TaskItem[]>): Located[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   if (words.length === 0) return [];
   return Object.entries(lists).flatMap(([list, tasks]) => tasks
-    .filter((t) => { const hay = `${t.text}\n${t.notes ?? ''}`.toLowerCase(); return words.every((w) => hay.includes(w)); })
+    .filter((t) => {
+      const hay = `${t.text}\n${t.notes ?? ''}`;
+      const tags = words.some((w) => isTagWord(w)) ? tagsIn(hay) : [];
+      return words.every((w) => (isTagWord(w) ? hasTag(tags, w.slice(1)) : hay.toLowerCase().includes(w)));
+    })
     .map((task) => ({ list, task })));
+}
+
+const isTagWord = (w: string) => /^#\p{L}/u.test(w);
+
+/** `#tags` in a task's words, as Notes reads them (`#home`, `#work/calls`); the words keep them, nothing else does. */
+export const taskTags = (t: TaskItem): string[] => tagsIn(t.text);
+
+/** Every tag on an open task, with how many open tasks carry it, by name: the Tags section of the lists. */
+export function tasksTagged(lists: Readonly<Record<string, readonly TaskItem[]>>): { tag: string; count: number }[] {
+  return tagCounts(Object.values(lists).flat().filter((t) => !t.done).map((t) => ({ tags: taskTags(t) })));
+}
+
+/** The one tag a search is for (`#home`), when it is nothing else: the page then says "Tagged #home". */
+export const tagSearched = (query: string): string | null => {
+  const m = /^#(\p{L}[\p{L}\p{N}_/-]*)$/u.exec(query.trim());
+  return m ? m[1]! : null;
+};
+
+/** A task's words cut where its tags are, so the row can draw them as tags. */
+export function withTags(text: string): { text: string; tag?: string }[] {
+  const out: { text: string; tag?: string }[] = [];
+  let at = 0;
+  for (const m of text.matchAll(/(^|[\s(])#(\p{L}[\p{L}\p{N}_/-]*)/gu)) {
+    const start = m.index! + m[1]!.length;
+    const tag = m[2]!.replace(/[-/]+$/, '');
+    if (start > at) out.push({ text: text.slice(at, start) });
+    out.push({ text: `#${tag}`, tag });
+    at = start + 1 + tag.length;
+  }
+  if (at < text.length) out.push({ text: text.slice(at) });
+  return out;
 }
 
 /** Rows grouped under the list they are in, keeping the lists' order. */

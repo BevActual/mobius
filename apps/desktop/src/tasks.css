@@ -249,3 +249,6 @@ html[data-density='compact'] .task-line:has(.task-note) { height: var(--row-list
 .task[data-picked] > .task-line > .task-meta :is(.task-flagged, .task-due) { display: none; }
 .task-tools .task-tool-date { width: auto; padding: 0 var(--sp-1); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
 .task-tools .task-tool-date .task-due { display: inline; }
+
+/* A #tag in a task's words, drawn as Notes draws them: quieter than the words. */
+.task-tag { color: var(--muted); }

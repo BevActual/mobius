@@ -1,9 +1,9 @@
 import { assignEntries, taskAssignment } from './assign';
 import { startBranch } from './code-branch';
-import { Fragment, useEffect, useLayoutEffect, useRef, useState, type DragEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { onCommand } from './commands';
 import type { TaskItem, TaskRepeat } from '@mobius/shared';
-import { arrange, byDay, byDone, byList, DEFAULT_LIST_NAME, planDay, SOMEDAY, upcomingDay, whenLabel, TASK_FILTERS, TASK_SORTS, type TaskFilter, type TaskSort, dueLabel, isoDay, listColor, nest, parseWhenAndTime, REPEATS, repeatName, searchTasks, SMART_VIEWS, smartName, smartView, splitDone, tasksGlance, timeWords, type Located, type SmartView } from './tasks-view';
+import { arrange, byDay, byDone, byList, DEFAULT_LIST_NAME, planDay, SOMEDAY, upcomingDay, whenLabel, TASK_FILTERS, TASK_SORTS, type TaskFilter, type TaskSort, dueLabel, isoDay, listColor, nest, parseWhenAndTime, REPEATS, repeatName, searchTasks, SMART_VIEWS, tagSearched, tasksTagged, withTags, smartName, smartView, splitDone, tasksGlance, timeWords, type Located, type SmartView } from './tasks-view';
 import type { TasksState } from './useTasks';
 import { ChangeBar, ReviewActions, WhyThis } from './ReviewBar';
 import { keepTurn, turnId } from './ReviewStrip';
@@ -128,6 +128,8 @@ export function TasksSidebar({ tasks, pin, changed, pinned, onPin, starts, onSta
     },
   });
   const deletingInfo = tasks.lists.find((l) => l.name === deleting);
+  // #tags in the tasks' words (as Notes has them): each one lists its open tasks across every list.
+  const tagged = useMemo(() => tasksTagged(tasks.all), [tasks.all]);
   return (
     <AppSidebar label="Lists">
       <SidebarSearch label="Search tasks" value={tasks.query} onChange={tasks.setQuery} />
@@ -194,6 +196,14 @@ export function TasksSidebar({ tasks, pin, changed, pinned, onPin, starts, onSta
             </li>
           ))}
         </SidebarSection>
+        {tagged.length > 0 && (
+          <SidebarSection title="Tags">
+            {tagged.map((t) => (
+              <SidebarRow key={t.tag} label={`#${t.tag}`} count={t.count} title={t.count === 1 ? '1 open task' : `${t.count} open tasks`}
+                current={tagSearched(tasks.query)?.toLowerCase() === t.tag.toLowerCase()} onSelect={() => tasks.setQuery(`#${t.tag}`)} />
+            ))}
+          </SidebarSection>
+        )}
         <FromMobius items={tasks.lists.filter((l) => changed?.has(l.name)).map((l) => ({ key: l.name, name: l.name, current: current('list', l.name) === 'page', onOpen: () => tasks.setView({ kind: 'list', name: l.name }) }))} />
       </nav>
     </AppSidebar>
@@ -398,7 +408,7 @@ function TaskRow({ tasks, list, task, subtasks = [], showList, now, proposed = f
           {editing ? (
             <input ref={field} className="task-edit" aria-label={`Edit ${task.text}`} value={words} maxLength={500} onChange={(e) => setWords(e.target.value)} onBlur={() => finish(true)} onKeyDown={(e) => { if (e.key === 'Enter') finish(true); if (e.key === 'Escape') finish(false); }} />
           ) : (
-            <button type="button" className="task-text" title="Click to change" onClick={() => { setWords(task.text); setEditing(true); }}>{task.text}</button>
+            <button type="button" className="task-text" title="Click to change" onClick={() => { setWords(task.text); setEditing(true); }}>{withTags(task.text).map((part, i) => (part.tag ? <span key={i} className="task-tag">{part.text}</span> : part.text))}</button>
           )}
           {note && <TaskNote text={note} />}
         </div>
@@ -725,7 +735,8 @@ export function TasksPage({ tasks, focusToken = 0, review = null, working = fals
   let changeShown = false;
   let empty = '';
   if (query) {
-    const found = searchTasks(query, tasks.all);
+    // A tag (from Tags) lists its open tasks, as its count says; a search in words finds done ones too.
+    const found = searchTasks(query, tasks.all).filter((r) => !tagSearched(query) || !r.task.done);
     body = byList(found).map((g) => (
       <section key={g.list} className="tasks-group" data-color={listColor(g.list)} aria-label={g.list}>
         <h2 className="tasks-group-head"><span className="list-dot" data-color={listColor(g.list)} aria-hidden="true" />{g.list}<span className="tasks-group-count">{g.rows.length}</span></h2>
@@ -866,7 +877,7 @@ export function TasksPage({ tasks, focusToken = 0, review = null, working = fals
               {proposal.problem && <span className="review-problem" role="alert">{proposal.problem}</span>}
             </div>
           )}
-          {query && <p className="tasks-searching">Results for “{query}” <button type="button" className="btn" onClick={() => tasks.setQuery('')}>Clear</button></p>}
+          {query && <p className="tasks-searching">{tagSearched(query) ? `Tagged #${tagSearched(query)}` : `Results for “${query}”`} <button type="button" className="btn" onClick={() => tasks.setQuery('')}>Clear</button></p>}
           {!query && view.kind === 'smart' && view.id === 'completed' ? null : !query && (
             <NewTask tasks={tasks} target={addTo?.list ?? target} focusToken={focusToken + newToken + (addTo?.token ?? 0)}
               defaultWhen={addTo?.when ?? (view.kind === 'smart' ? (view.id === 'today' ? isoDay(now) : view.id === 'someday' ? SOMEDAY : null) : null)}
