@@ -518,6 +518,27 @@ test('a section folds under its heading and stays folded when the note is opened
   await expect(text().getByText('Passports')).toBeVisible();
 });
 
+test('View attachments shows every note’s pictures and files, and choosing one opens its note', async () => {
+  fs.mkdirSync(file('Work', 'Battery files'), { recursive: true });
+  fs.writeFileSync(file('Work', 'Battery files', 'cell.png'), DOT);
+  fs.writeFileSync(file('Work', 'Battery files', 'spec.pdf'), 'pdf');
+  fs.writeFileSync(file('Work', 'Battery.md'), '# Battery\n\n![cell](Battery%20files/cell.png)\n\n[spec.pdf](Battery%20files/spec.pdf)\n');
+  fs.writeFileSync(file('Work', 'Plain.md'), '# Plain\n\nNo files, a [link](https://example.com).\n');
+  await start();
+  await side().getByRole('button', { name: 'Plain', exact: true }).click();
+  await notesMenu('View attachments…');
+  const sheet = shell().getByRole('dialog', { name: 'Attachments' });
+  await expect(sheet).toContainText('1 picture and 1 file in your notes.');
+  await expect(sheet.getByRole('list', { name: 'Pictures' }).locator('img')).toHaveCount(1);
+  if (process.env.MOBIUS_SCREENS) {
+    await shell().waitForTimeout(300);
+    await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'notes-attachments.png') });
+  }
+  await sheet.getByRole('list', { name: 'Files' }).getByRole('button', { name: /spec\.pdf/ }).click();
+  await expect(sheet).toBeHidden();
+  await expect(text().locator('h1')).toHaveText('Battery');
+});
+
 test('History shows what the page was, compared with now, and Restore puts it back (and Undo undoes that)', async () => {
   fs.mkdirSync(file('Work'), { recursive: true });
   fs.writeFileSync(file('Work', 'Plan.md'), '# Plan\n\nCall Sam.\n');

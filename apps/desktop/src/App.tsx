@@ -1905,6 +1905,7 @@ export function App() {
         changes: () => sendCommand('show-changes'),
         // Notes: the page's less-used controls live here, not in a second ⋯ in the toolbar.
         history: () => sendCommand('show-history'),
+        attachments: () => sendCommand('show-attachments'),
         clip: () => sendCommand('clip-page'),
         markdown: () => sendCommand('show-markdown'),
         checkedLast: () => { setCheckedLast(!checkedLastOn); setCheckedLastOn(!checkedLastOn); },
