@@ -766,8 +766,35 @@ pub fn repeat_named(name: &str) -> Res<Option<Repeat>> {
         "biweekly" => plain("WEEKLY", 2, vec![]),
         "monthly" => plain("MONTHLY", 1, vec![]),
         "yearly" => plain("YEARLY", 1, vec![]),
-        _ => return Err(format!("repeat is one of {}, or empty", REPEATS.join(", "))),
+        // A custom repeat, as an iCalendar rule: every N days, weeks, months or years, on chosen days of the week,
+        // ending on a date or after a number of times (`FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,WE;UNTIL=20270301`).
+        rule if rule.starts_with("freq=") => Some(custom_rule(name.trim())?),
+        _ => return Err(format!("repeat is one of {}, a rule such as FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,WE;COUNT=10, or empty", REPEATS.join(", "))),
     })
+}
+
+/// A custom rule the window or the agent sends: only the parts Mobius repeats by, each with a sane value.
+fn custom_rule(text: &str) -> Res<Repeat> {
+    let bad = || format!("that repeat cannot be used: {text}");
+    for part in text.split(';') {
+        let (k, v) = part.split_once('=').ok_or_else(bad)?;
+        let ok = match k.to_ascii_uppercase().as_str() {
+            "FREQ" => true,
+            "INTERVAL" => v.parse::<u32>().is_ok_and(|n| (1..=99).contains(&n)),
+            "COUNT" => v.parse::<u32>().is_ok_and(|n| (1..=999).contains(&n)),
+            "UNTIL" => v.len() >= 8 && NaiveDate::parse_from_str(&v[..8], "%Y%m%d").is_ok(),
+            "BYDAY" => v.split(',').all(|d| ["MO", "TU", "WE", "TH", "FR", "SA", "SU"].contains(&d.to_ascii_uppercase().as_str())),
+            _ => false,
+        };
+        if !ok {
+            return Err(bad());
+        }
+    }
+    let r = parse_repeat(text).ok_or_else(bad)?;
+    if r.count.is_some() && r.until.is_some() || !r.by_day.is_empty() && r.freq != "WEEKLY" {
+        return Err(bad());
+    }
+    Ok(r)
 }
 
 /// The name of a repeat, or "custom" for one made elsewhere that has no name here.
@@ -898,7 +925,7 @@ fn tool_list() -> Vec<Value> {
                 "title": { "type": "string" }, "start": { "type": "string", "description": when },
                 "end": { "type": "string", "description": format!("{when} Leave out for an hour (or the one day).") },
                 "location": { "type": "string" }, "notes": { "type": "string" },
-                "repeat": { "type": "string", "enum": REPEATS, "description": "How it repeats, if it does." } }, "required": ["calendar", "title", "start"] } }),
+                "repeat": { "type": "string", "description": "How it repeats, if it does: daily, weekdays, weekly, biweekly, monthly or yearly; or a rule such as FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,WE;UNTIL=20270301 (FREQ, INTERVAL, BYDAY for weekly, and COUNT or UNTIL)." } }, "required": ["calendar", "title", "start"] } }),
         json!({ "name": "calendar.suggest", "capability": "calendar.suggest",
             "description": "Suggest an event for the person to add to their calendar or decline, with why. Use this, not calendar.add, for anything they did not ask for outright: a reminder before a deadline, time to prepare, a free hour for a task. It shows dashed in their calendar and nothing is added until they choose Add. Never suggest inviting anyone.",
             "input_schema": { "type": "object", "properties": {
@@ -922,7 +949,7 @@ fn tool_list() -> Vec<Value> {
                 "calendar": { "type": "string" }, "id": { "type": "string" }, "title": { "type": "string" },
                 "start": { "type": "string", "description": when }, "end": { "type": "string", "description": when },
                 "location": { "type": "string" }, "notes": { "type": "string" },
-                "repeat": { "type": "string", "description": format!("How it repeats: one of {}, or never.", REPEATS.join(", ")) },
+                "repeat": { "type": "string", "description": format!("How it repeats: one of {}; a rule such as FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,WE;COUNT=10; or never.", REPEATS.join(", ")) },
                 "occurrence": { "type": "string", "description": "For a repeating event, the start of the one time meant, as calendar.list gave it." },
                 "scope": { "type": "string", "enum": ["one", "following", "all"], "description": "For a repeating event: that time only, it and the times after it, or every time (the default)." } }, "required": ["calendar", "id"] } }),
     ]
@@ -970,7 +997,7 @@ fn event_json(calendar: &str, e: &Event, start: When, read_only: bool) -> Value 
     let end = e.end.shifted(shift);
     let all_day = matches!(e.start, When::Day(_));
     json!({ "id": e.uid, "calendar": calendar, "title": e.title, "start": start.show(), "end": end.show(), "allDay": all_day,
-        "location": e.location, "notes": e.notes, "repeats": e.repeat.is_some(), "repeat": e.repeat.as_ref().map_or("", repeat_name), "readOnly": read_only,
+        "location": e.location, "notes": e.notes, "repeats": e.repeat.is_some(), "repeat": e.repeat.as_ref().map_or("", repeat_name), "rule": e.repeat.as_ref().map(repeat_text), "readOnly": read_only,
         "attendees": e.attendees.iter().map(person_json).collect::<Vec<_>>(), "organizer": e.organizer.as_ref().map(person_json), "alert": alert_of(e) })
 }
 
@@ -1298,6 +1325,43 @@ impl Calendar {
         Ok((title, start, end, location, notes))
     }
 
+    /// A whole calendar as the text of an iCalendar file, to save a copy elsewhere or open in another calendar app.
+    pub fn export(&self, calendar: &str) -> Res<Value> {
+        if !self.calendars().iter().any(|c| c == calendar) {
+            return Err("that calendar is not there".into());
+        }
+        let (events, other) = self.load(calendar)?;
+        Ok(json!({ "name": calendar, "text": write(calendar, &events, &other), "events": events.len() }))
+    }
+
+    /// The events of an iCalendar file (another app's export, an invitation) put into one of the person's own
+    /// calendars. An event the calendar already has, by its UID, is replaced with the file's, changed times and all, so
+    /// importing the same file twice adds nothing twice.
+    pub fn import(&self, calendar: &str, text: &str) -> Res<Value> {
+        if text.len() > MAX_FILE {
+            return Err("that file is too big to import".into());
+        }
+        if self.mirror(calendar).is_some() {
+            return Err("events are imported into one of your own calendars, not an account's".into());
+        }
+        if !self.local_calendars().iter().any(|c| c == calendar) {
+            return Err("that calendar is not there".into());
+        }
+        let (found, _) = parse(text);
+        if found.is_empty() {
+            return Err("there are no events in that file".into());
+        }
+        let (mut events, other) = self.load(calendar)?;
+        let uids: std::collections::HashSet<&str> = found.iter().map(|e| e.uid.as_str()).collect();
+        let had: std::collections::HashSet<String> = events.iter().filter(|e| uids.contains(e.uid.as_str())).map(|e| e.uid.clone()).collect();
+        events.retain(|e| !uids.contains(e.uid.as_str()));
+        let added = uids.iter().filter(|u| !had.contains(**u)).count();
+        let updated = had.len();
+        events.extend(found);
+        self.store(calendar, &events, &other)?;
+        Ok(json!({ "calendar": calendar, "added": added, "updated": updated }))
+    }
+
     pub fn add(&self, calendar: &str, draft: &Draft) -> Res<Value> {
         let (title, start, end, location, notes) = Self::checked(draft, None)?;
         let repeat = repeat_named(draft.repeat.as_deref().unwrap_or(""))?;
@@ -1342,7 +1406,7 @@ impl Calendar {
         let mut changed = base.clone();
         (changed.title, changed.start, changed.end, changed.location, changed.notes) = (title, start, end, location, notes);
         (changed.attendees, changed.organizer) = (attendees, organizer);
-        if let Some(name) = &draft.repeat {
+        if let Some(name) = draft.repeat.as_ref().filter(|n| *n != "custom") {
             changed.repeat = repeat_named(name)?;
         }
         if let Some(alert) = alert_sent(draft)? {
@@ -1589,6 +1653,27 @@ mod tests {
     }
     fn draft(title: &str, start: &str, end: Option<&str>) -> Draft {
         Draft { title: Some(title.into()), start: Some(start.into()), end: end.map(str::to_owned), ..Draft::default() }
+    }
+
+    #[test]
+    fn a_file_is_imported_into_a_calendar_once_and_a_calendar_exports_whole() {
+        let (_dir, c) = store();
+        c.create("Trips").unwrap();
+        let file = "BEGIN:VCALENDAR\r\nPRODID:-//Other//EN\r\nBEGIN:VEVENT\r\nUID:flight\r\nSUMMARY:Flight\r\nDTSTART:20261210T080000\r\nDTEND:20261210T110000\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:hotel\r\nSUMMARY:Hotel\r\nDTSTART;VALUE=DATE:20261210\r\nDTEND;VALUE=DATE:20261213\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+        let done = c.import("Trips", file).unwrap();
+        assert_eq!((done["added"].as_u64(), done["updated"].as_u64()), (Some(2), Some(0)));
+        let again = c.import("Trips", &file.replace("SUMMARY:Flight", "SUMMARY:Flight BA117")).unwrap();
+        assert_eq!((again["added"].as_u64(), again["updated"].as_u64()), (Some(0), Some(2)));
+        let shown = c.events("2026-12-10", "2026-12-10").unwrap();
+        let titles: Vec<&str> = shown.as_array().unwrap().iter().filter_map(|e| e["title"].as_str()).collect();
+        assert_eq!(titles, vec!["Hotel", "Flight BA117"]);
+        let out = c.export("Trips").unwrap();
+        let text = out["text"].as_str().unwrap();
+        assert!(text.contains("SUMMARY:Flight BA117") && text.contains("UID:hotel"));
+        assert_eq!(out["events"].as_u64(), Some(2));
+        assert!(c.import("Trips", "BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n").is_err());
+        assert!(c.import("Nowhere", file).is_err());
+        assert!(c.export("Nowhere").is_err());
     }
 
     #[test]
@@ -2019,4 +2104,16 @@ mod tests {
         assert_eq!(c.events("2026-11-01", "2026-11-30").unwrap().as_array().unwrap().len(), 4);
         assert!(Scope::named(Some("some")).is_err());
     }
+
+    #[test]
+    fn a_custom_repeat_is_a_rule_with_only_the_parts_mobius_repeats_by() {
+        let r = repeat_named("FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,WE;UNTIL=20270301").unwrap().unwrap();
+        assert_eq!((r.interval, r.by_day.clone(), r.until.map(|u| u.to_string())), (2, vec![0, 2], Some("2027-03-01".into())));
+        assert_eq!(repeat_text(&r), "FREQ=WEEKLY;INTERVAL=2;UNTIL=20270301;BYDAY=MO,WE");
+        assert_eq!(repeat_named("FREQ=MONTHLY;COUNT=6").unwrap().unwrap().count, Some(6));
+        for bad in ["FREQ=HOURLY", "FREQ=WEEKLY;INTERVAL=0", "FREQ=WEEKLY;BYMONTHDAY=1", "FREQ=DAILY;BYDAY=MO", "FREQ=WEEKLY;COUNT=3;UNTIL=20270101", "FREQ=WEEKLY;BYDAY=XX"] {
+            assert!(repeat_named(bad).is_err(), "{bad}");
+        }
+    }
+
 }

@@ -37,7 +37,7 @@ export interface MenuContext {
     notes: { hasPage: boolean; locked: 'locked' | 'open' | null; anyOpenLocked: boolean; pinned: boolean; changed: boolean; checkedLast: boolean; sort: NoteSort; isTemplate: boolean; templates: readonly { name: string }[] };
     docs: { hasPage: boolean; isTemplate: boolean; templates: readonly { path: string; title: string }[] };
     tasks: { inList: boolean; done: number };
-    calendar: { mode: 'day' | 'week' | 'month' | 'year' };
+    calendar: { mode: 'day' | 'week' | 'month' | 'year' | 'agenda'; weekends?: boolean; weekNumbers?: boolean };
     agent: { busy: boolean };
   };
   do: {
@@ -80,7 +80,7 @@ export interface MenuContext {
     sheets: { newWorkbook: () => void; newSheet: () => void; insertRow: () => void };
     mail: { newMessage: () => void; getMail: () => void };
     slides: { newDeck: () => void };
-    calendar: { newEvent: () => void; quickEvent: () => void; newCalendar: () => void; today: () => void; mode: (mode: 'day' | 'week' | 'month' | 'year') => void };
+    calendar: { newEvent: () => void; quickEvent: () => void; newCalendar: () => void; today: () => void; mode: (mode: 'day' | 'week' | 'month' | 'year' | 'agenda') => void; weekends?: () => void; weekNumbers?: () => void; viewSettings?: () => void; importIcs?: () => void };
     agent: { stop: () => void };
   };
 }
@@ -342,6 +342,7 @@ function appMenu(c: MenuContext): Menu | null {
         item('new-event', 'New event', d.calendar.newEvent, { keys: 'mod+n' }),
         item('quick-event', 'Quick event…', d.calendar.quickEvent, { keys: 'q' }),
         item('new-calendar', 'New calendar', d.calendar.newCalendar),
+        ...(d.calendar.importIcs ? [item('import-ics', 'Import .ics file…', d.calendar.importIcs)] : []),
         separator,
         item('show-today', 'Go to today', d.calendar.today, { keys: 't' }),
         separator,
@@ -349,6 +350,13 @@ function appMenu(c: MenuContext): Menu | null {
         item('week', 'Week', () => d.calendar.mode('week'), { keys: 'w', checked: s.calendar.mode === 'week' }),
         item('month', 'Month', () => d.calendar.mode('month'), { keys: 'm', checked: s.calendar.mode === 'month' }),
         item('year', 'Year', () => d.calendar.mode('year'), { keys: 'y', checked: s.calendar.mode === 'year' }),
+        item('agenda', 'Agenda', () => d.calendar.mode('agenda'), { keys: 'a', checked: s.calendar.mode === 'agenda' }),
+        ...(d.calendar.weekends && d.calendar.weekNumbers && d.calendar.viewSettings ? [
+          separator,
+          item('show-weekends', 'Show weekends', d.calendar.weekends, { checked: s.calendar.weekends !== false }),
+          item('week-numbers', 'Week numbers', d.calendar.weekNumbers, { checked: s.calendar.weekNumbers === true }),
+          item('calendar-view-settings', 'Week and time zone…', d.calendar.viewSettings),
+        ] : []),
       ] };
     case 'agent':
       return { id: 'app', label: 'Conversation', items: [
