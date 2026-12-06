@@ -328,6 +328,24 @@ impl Slack {
         message_of(&sent, channel, me, people).ok_or_else(|| "Slack did not say what it sent.".to_owned())
     }
 
+    /// Changes the words of one of the person's own messages.
+    pub fn edit(&self, token: &str, channel: &str, ts: &str, text: &str) -> Res<()> {
+        self.call(token, "chat.update", &[("channel", channel), ("ts", ts), ("text", text)]).map(|_| ()).map_err(|e| {
+            if e.contains("cant_update_message") || e.contains("edit_window_closed") { "Slack no longer lets this message be changed.".to_owned() } else { e }
+        })
+    }
+
+    /// Deletes one of the person's own messages for everyone.
+    pub fn delete(&self, token: &str, channel: &str, ts: &str) -> Res<()> {
+        match self.call(token, "chat.delete", &[("channel", channel), ("ts", ts)]) {
+            Ok(_) => Ok(()),
+            // Already gone: what the person wanted is so.
+            Err(e) if e.contains("message_not_found") => Ok(()),
+            Err(e) if e.contains("cant_delete_message") => Err("Slack doesn't let this message be deleted.".to_owned()),
+            Err(e) => Err(e),
+        }
+    }
+
     pub fn mark_read(&self, token: &str, channel: &str, up_to: &str) -> Res<()> {
         self.call(token, "conversations.mark", &[("channel", channel), ("ts", up_to)]).map(|_| ())
     }
@@ -462,6 +480,39 @@ pub fn plain(text: &str, people: &HashMap<String, String>) -> String {
     }
     out.push_str(rest);
     out.replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
+}
+
+/// What the person wrote, with each `@Full Name` of someone in the workspace as Slack's mention (`<@U1>`), so it
+/// reaches them as one. Longer names first, so "@Ana Lima" is not taken as "@Ana"; a name must end at a word's end.
+pub fn with_mentions(text: &str, people: &HashMap<String, String>) -> String {
+    if !text.contains('@') {
+        return text.to_owned();
+    }
+    let mut names: Vec<(&String, &String)> = people.iter().filter(|(_, n)| !n.trim().is_empty()).map(|(id, n)| (n, id)).collect();
+    names.sort_by(|a, b| b.0.chars().count().cmp(&a.0.chars().count()).then(a.0.cmp(b.0)));
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    'scan: while let Some(at) = rest.find('@') {
+        let starts_word = at == 0 || rest[..at].chars().next_back().is_some_and(|c| c.is_whitespace() || "([{\"'".contains(c));
+        out.push_str(&rest[..at]);
+        let after = &rest[at + 1..];
+        if starts_word {
+            for (name, id) in &names {
+                if after.len() >= name.len() && after.is_char_boundary(name.len()) && after[..name.len()].eq_ignore_ascii_case(name) {
+                    let next = after[name.len()..].chars().next();
+                    if next.is_none_or(|c| !(c.is_alphanumeric() || c == '_' || c == '-')) {
+                        out.push_str(&format!("<@{id}>"));
+                        rest = &after[name.len()..];
+                        continue 'scan;
+                    }
+                }
+            }
+        }
+        out.push('@');
+        rest = after;
+    }
+    out.push_str(rest);
+    out
 }
 
 /// A few of Slack's reaction names as emoji; the rest are shown by name.
@@ -695,6 +746,10 @@ pub(crate) mod tests {
                         "chat.getPermalink" => json!({ "ok": true, "channel": arg("channel"), "permalink": format!("https://northway.slack.com/archives/{}/p{}", arg("channel"), arg("message_ts").replace('.', "")) }),
                         "reactions.add" if arg("name") == "eyes" => json!({ "ok": false, "error": "already_reacted" }),
                         "reactions.add" | "reactions.remove" => json!({ "ok": true }),
+                        "chat.update" => json!({ "ok": true, "channel": arg("channel"), "ts": arg("ts") }),
+                        "chat.delete" if arg("ts") == "1.000000" => json!({ "ok": false, "error": "message_not_found" }),
+                        "chat.delete" if arg("ts") == "2.000000" => json!({ "ok": false, "error": "cant_delete_message" }),
+                        "chat.delete" => json!({ "ok": true, "channel": arg("channel"), "ts": arg("ts") }),
                         _ => json!({ "ok": false, "error": "unknown_method" }),
                     }
                 };
@@ -726,6 +781,15 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn mentions_by_name_become_slack_mentions() {
+        let people: HashMap<String, String> = [("U1", "Ana"), ("U2", "Ana Lima"), ("U3", "Lee Park")].into_iter().map(|(a, b)| (a.to_owned(), b.to_owned())).collect();
+        assert_eq!(with_mentions("@Ana Lima and @ana, see @lee park.", &people), "<@U2> and <@U1>, see <@U3>.");
+        // Not inside an address, not a longer word, and unknown names stay as written.
+        assert_eq!(with_mentions("mail ana@x.io or @Anabel or @Sam", &people), "mail ana@x.io or @Anabel or @Sam");
+        assert_eq!(with_mentions("no one", &people), "no one");
+    }
+
+    #[test]
     fn signed_in_slack_lists_reads_sends_and_marks_read() {
         let (url, log) = server();
         let slack = pretend(&url);
@@ -753,7 +817,14 @@ pub(crate) mod tests {
         slack.react(&tokens.access, "C1", "1731920760.000300", ":partyparrot:", false).unwrap();
         slack.react(&tokens.access, "C1", "1731920760.000300", "👀", true).expect("already there is what was wanted");
         assert!(slack.react(&tokens.access, "C1", "1731920760.000300", "🦄", true).is_err());
+        // The person's own message changed, then deleted; one already gone is fine, one Slack keeps says so.
+        slack.edit(&tokens.access, "C1", "1731920900.000500", "Fixed & green").unwrap();
+        slack.delete(&tokens.access, "C1", "1731920900.000500").unwrap();
+        slack.delete(&tokens.access, "C1", "1.000000").expect("already gone is what was wanted");
+        assert_eq!(slack.delete(&tokens.access, "C1", "2.000000").unwrap_err(), "Slack doesn't let this message be deleted.");
         let log = log.lock().unwrap();
+        assert!(log.iter().any(|l| l.starts_with("chat.update ") && l.contains("ts=1731920900.000500") && l.contains("text=Fixed+%26+green")));
+        assert!(log.iter().any(|l| l.starts_with("chat.delete ") && l.contains("ts=1731920900.000500")));
         assert!(log.iter().any(|l| l.starts_with("conversations.mark ") && l.contains("ts=1731920760.000299")));
         assert!(log.iter().any(|l| l.starts_with("reactions.add ") && l.contains("name=%2B1") && l.contains("timestamp=1731920760.000300")));
         assert!(log.iter().any(|l| l.starts_with("reactions.remove ") && l.contains("name=partyparrot")));

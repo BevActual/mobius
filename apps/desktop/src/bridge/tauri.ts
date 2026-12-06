@@ -688,6 +688,8 @@ export function createTauriBridge(): MobiusBridge {
       markUnread: (account, channel, message) => call('messages', 'markUnread', [account, channel, message], () => ({ ok: false as const, message: 'Messages is not available.' })),
       permalink: (account, channel, message) => call('messages', 'permalink', [account, channel, message], () => ({ ok: false as const, message: 'Messages is not available.' })),
       react: (account, channel, message, emoji, on) => call('messages', 'react', [account, channel, message, emoji, on], () => ({ ok: false as const, message: 'Messages is not available.' })),
+      edit: (account, channel, message, text) => call('messages', 'edit', [account, channel, message, text], () => ({ ok: false as const, message: 'Messages is not available.' })),
+      deleteMessage: (account, channel, message) => call('messages', 'delete', [account, channel, message], () => ({ ok: false as const, message: 'Messages is not available.' })),
       onChanged: (listener) => on<ChatChanged>('mobius:messages-changed', listener),
       removeAccount: (id) => call('messages', 'removeAccount', [id], () => ({ ok: false as const, message: 'Messages is not available.' })),
       slackStatus: () => call('messages', 'slackStatus', [], () => ({ setUp: false, pending: null, hint: null })),

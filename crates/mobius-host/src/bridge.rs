@@ -5171,6 +5171,15 @@ impl Bridge {
                 (Some(a), Some(c), Some(m)) => accounts.permalink(a, c, m).map(|url| json!({ "url": url })),
                 _ => Err("a message is needed".to_owned()),
             },
+            // The person's own message changed or deleted, from its More menu: never the agent's.
+            "edit" => match (text(0), text(1), text(2), text(3)) {
+                (Some(a), Some(c), Some(m), Some(t)) => accounts.edit(a, c, m, t).map(|()| json!({ "ok": true })).inspect(|_| changed(a, Some(c))),
+                _ => Err("a message and its new words are needed".to_owned()),
+            },
+            "delete" => match (text(0), text(1), text(2)) {
+                (Some(a), Some(c), Some(m)) => accounts.delete(a, c, m).map(|()| json!({ "ok": true })).inspect(|_| changed(a, Some(c))),
+                _ => Err("a message is needed".to_owned()),
+            },
             // The person's own reaction, from the hover tools: never the agent's.
             "react" => match (text(0), text(1), text(2), text(3), args.get(4).and_then(Value::as_bool)) {
                 (Some(a), Some(c), Some(m), Some(e), Some(on)) => accounts.react(a, c, m, e, on).map(|()| json!({ "ok": true })).inspect(|_| changed(a, Some(c))),
