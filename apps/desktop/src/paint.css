@@ -85,7 +85,7 @@
 .paint-color-swatch:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
 
 /* Selections and transform (round 3). */
-.paint-stage[data-tool="select"] .paint-screen, .paint-stage[data-tool="wand"] .paint-screen, .paint-stage[data-tool="gradient"] .paint-screen { cursor: crosshair; }
+.paint-stage[data-tool="select"] .paint-screen, .paint-stage[data-tool="wand"] .paint-screen, .paint-stage[data-tool="bucket"] .paint-screen, .paint-stage[data-tool="gradient"] .paint-screen { cursor: crosshair; }
 .paint-stage[data-tool="move"] .paint-screen, .paint-stage[data-grab="move"] .paint-screen { cursor: move; }
 .paint-stage[data-grab="rotate"] .paint-screen { cursor: alias; }
 .paint-stage[data-grab="nwse-resize"] .paint-screen { cursor: nwse-resize; }
@@ -164,3 +164,5 @@
 .paint-frame-new { background: none; box-shadow: inset 0 0 0 var(--hairline-w) var(--line); }
 .paint-frame-new:disabled, .paint-play:disabled { opacity: 0.4; cursor: default; }
 .paint-frames .paint-slider { width: 140px; flex: none; }
+/* The canvas turned on screen (4, 6; 5 straightens): the picture and its overlays turn together. */
+.paint-turn { position: absolute; inset: 0; transform-origin: 50% 50%; transition: transform var(--dur-fast) var(--ease); }

@@ -16,6 +16,8 @@ import { FONTS, LINE_HEIGHT, TEXT_SIZES, fontOf, textBox, type TextAlign, type T
 import { alphaBounds, applyPlacement, clipTo, combine, cornersOf, degrees, dragHandle, floodMask, insidePolygon, isUnmoved, maskFrom, modeOf, placedBounds, placementOf, selectAll, selectionOf, shapeMask, turnTo, type Box, type Placement, type SelectMode, type SelectShape, type Selection } from './paint-select';
 import { healStroke } from './paint-heal';
 import { smudgeDab, type Carried } from './paint-smudge';
+import { bucketMask } from './paint-bucket';
+import { HOLD_MS, HOLD_SLOP, dragShape, quickShape, shapePath, type QuickShape } from './paint-quickshape';
 import { SYMMETRIES, SYMMETRY_WORDS, symmetric, symmetryGuides, type Symmetry } from './paint-symmetry';
 import { PERSPECTIVES, PERSPECTIVE_OFF, PERSPECTIVE_WORDS, PICK_AFTER, guidesOf, nearestGuide, onGuide, perspectiveGuides, pointsIn, readPerspective, withKind, type Guide, type Perspective, type PerspectiveKind } from './paint-perspective';
 import { SHADOW, STROKE_SIZE, type LayerStyle } from './paint-style';
@@ -32,7 +34,7 @@ import './paint.css';
 /** Smudge's dabs, a fraction of the brush's width apart: close, so the colour is pulled smoothly. */
 const SMUDGE_SPACING = 0.08;
 const SYM_KEY = 'mobius.paint.symmetry';
-type Tool = 'move' | 'select' | 'wand' | 'brush' | 'eraser' | 'smudge' | 'clone' | 'heal' | 'gradient' | 'text' | 'picker' | 'hand';
+type Tool = 'move' | 'select' | 'wand' | 'brush' | 'eraser' | 'smudge' | 'clone' | 'heal' | 'gradient' | 'bucket' | 'text' | 'picker' | 'hand';
 const TOOLS: readonly { id: Tool; name: string; key: string; icon: string }[] = [
   { id: 'move', name: 'Move', key: 'V', icon: 'M10 2.5v15M2.5 10h15M10 2.5 8 4.5M10 2.5l2 2M10 17.5l-2-2M10 17.5l2-2M2.5 10l2-2M2.5 10l2 2M17.5 10l-2-2M17.5 10l-2 2' },
   { id: 'select', name: 'Select', key: 'M', icon: 'M3.5 6V3.5H6M9 3.5h2M14 3.5h2.5V6M16.5 9v2M16.5 14v2.5H14M11 16.5H9M6 16.5H3.5V14M3.5 11V9' },
@@ -43,12 +45,14 @@ const TOOLS: readonly { id: Tool; name: string; key: string; icon: string }[] = 
   { id: 'clone', name: 'Clone stamp', key: 'S', icon: 'M7.5 9.5V7a2.5 2.5 0 0 1 5 0v2.5M5 9.5h10v3H5zM4 15.5h12' },
   { id: 'heal', name: 'Healing brush', key: 'J', icon: 'M6.2 13.8 13.8 6.2a2.4 2.4 0 0 1 3.4 3.4l-7.6 7.6a2.4 2.4 0 0 1-3.4-3.4zM2.8 10.4 10.4 2.8a2.4 2.4 0 0 1 3.4 3.4M9 10l1 1M11 8l1 1M8 12l1 1' },
   { id: 'gradient', name: 'Gradient', key: 'G', icon: 'M3.5 3.5h13v13h-13zM3.5 16.5l13-13M7.5 16.5l9-9M11.5 16.5l5-5' },
+  { id: 'bucket', name: 'Paint bucket', key: 'F', icon: 'M4 9.5 9.5 4l6 6-5.5 5.5a1.4 1.4 0 0 1-2 0l-4-4a1.4 1.4 0 0 1 0-2zM4 10h11.5M16.5 13s1.5 1.8 1.5 2.8a1.5 1.5 0 0 1-3 0c0-1 1.5-2.8 1.5-2.8z' },
   { id: 'text', name: 'Text', key: 'T', icon: 'M4.5 5.5V4h11v1.5M10 4v12M7.5 16h5' },
   { id: 'picker', name: 'Eyedropper', key: 'I', icon: 'M12.5 3.5l4 4M14.5 5.5l-8.8 8.8-2.2.5.5-2.2 8.8-8.8M11 7l2 2' },
   { id: 'hand', name: 'Hand', key: 'H', icon: 'M7 10V4.8a1.1 1.1 0 0 1 2.2 0V9M9.2 8.5V3.8a1.1 1.1 0 0 1 2.2 0v4.7M11.4 8.6V4.8a1.1 1.1 0 0 1 2.2 0v5M13.6 9.4V7.2a1.1 1.1 0 0 1 2.2 0V12c0 2.8-2 4.5-4.6 4.5H10c-1.6 0-2.6-.6-3.5-1.8L4 11.2a1.1 1.1 0 0 1 1.8-1.3L7 11.5' },
 ];
 const BRUSH_KEY = 'mobius.paint.brush';
 const GRID_KEY = 'mobius.paint.grid';
+const QUICKSHAPE_KEY = 'mobius.paint.quickshape';
 const PERSP_KEY = 'mobius.paint.perspective';
 /** How near, in screen pixels, a press must be to a vanishing point to drag it. */
 const HANDLE_REACH = 10;
@@ -369,6 +373,9 @@ function PaintCanvas({ paint, onNew, onOpen }: { paint: PaintState; onNew: () =>
   // The pixel grid shows from GRID_ZOOM up, unless turned off; remembered between pictures.
   const [grid, setGridState] = useState(() => { try { return window.localStorage.getItem(GRID_KEY) !== 'off'; } catch { return true; } });
   const setGrid = (on: boolean) => { setGridState(on); try { window.localStorage.setItem(GRID_KEY, on ? 'on' : 'off'); } catch { /* Not kept. */ } };
+  // QuickShape (Procreate's): hold the pen still at the end of a stroke and it becomes a straight line or an ellipse.
+  const [quick, setQuickState] = useState(() => { try { return window.localStorage.getItem(QUICKSHAPE_KEY) !== 'off'; } catch { return true; } });
+  const setQuick = (on: boolean) => { setQuickState(on); try { window.localStorage.setItem(QUICKSHAPE_KEY, on ? 'on' : 'off'); } catch { /* Not kept. */ } };
   const setSymmetry = (v: Symmetry) => { setSymmetryState(v); try { window.localStorage.setItem(SYM_KEY, v); } catch { /* Not kept. */ } };
   // Perspective guides for the brush and eraser: their points and whether strokes snap, remembered between pictures.
   const [persp, setPerspState] = useState<Perspective>(() => { try { return readPerspective(JSON.parse(window.localStorage.getItem(PERSP_KEY) ?? 'null')); } catch { return PERSPECTIVE_OFF; } });
@@ -379,11 +386,17 @@ function PaintCanvas({ paint, onNew, onOpen }: { paint: PaintState; onNew: () =>
     ...SYMMETRIES.map((x) => ({ label: x.label, checked: symmetry === x.value, run: () => setSymmetry(x.value) })),
     ...PERSPECTIVES.map((x, i) => ({ label: x.label, separated: i === 0, checked: persp.kind === x.value, run: () => setPersp(withKind(persp, x.value)) })),
     { label: 'Snap strokes to perspective', separated: true, disabled: persp.kind === 'off', checked: persp.snap, run: () => setPersp({ ...persp, snap: !persp.snap }) },
+    { label: 'QuickShape: hold at a stroke’s end', separated: true, checked: quick, run: () => setQuick(!quick) },
   ];
   /** A vanishing point being dragged. */
   const vpDrag = useRef<{ index: number; points: { x: number; y: number }[] } | null>(null);
   const [tool, setTool] = useState<Tool>('brush');
   const [view, setView] = useState({ zoom: 1, x: 0, y: 0 });
+  // The canvas turned on screen (degrees, the picture itself unchanged), as Procreate's rotate and Photoshop's R.
+  const [angle, setAngle] = useState(0);
+  const angleRef = useRef(0);
+  angleRef.current = angle;
+  const turnView = (by: number | null) => setAngle((a) => (by === null ? 0 : ((((a + by) % 360) + 540) % 360) - 180));
   const viewRef = useRef(view);
   viewRef.current = view;
   const host = useRef<HTMLDivElement>(null);
@@ -391,7 +404,10 @@ function PaintCanvas({ paint, onNew, onOpen }: { paint: PaintState; onNew: () =>
   const [box, setBox] = useState({ w: 0, h: 0 });
   // The whole picture drawn together, kept between frames; and the stroke being drawn, before it joins its layer.
   const flat = useRef<HTMLCanvasElement | null>(null);
-  const stroke = useRef<{ layer: PaintLayer; canvas: HTMLCanvasElement; last: Dab; carry: number; bounds: { x0: number; y0: number; x1: number; y1: number }; erase: boolean; brush: LoadedBrush; alpha: number; pen: boolean; size: number; raw: Dab; onMask: boolean; clone?: { from: HTMLCanvasElement; dx: number; dy: number }; heal?: boolean; sym?: Symmetry; persp?: { from: { x: number; y: number }; guides: Guide[]; guide: Guide | null }; smudge?: { data: ImageData; before: Uint8ClampedArray; carried: Carried | null; R: number; hardness: number; strength: number; inside: Uint8ClampedArray | null } } | null>(null);
+  const stroke = useRef<{ layer: PaintLayer; canvas: HTMLCanvasElement; last: Dab; carry: number; bounds: { x0: number; y0: number; x1: number; y1: number }; erase: boolean; brush: LoadedBrush; alpha: number; pen: boolean; size: number; raw: Dab; onMask: boolean; clone?: { from: HTMLCanvasElement; dx: number; dy: number }; heal?: boolean; sym?: Symmetry; persp?: { from: { x: number; y: number }; guides: Guide[]; guide: Guide | null }; smudge?: { data: ImageData; before: Uint8ClampedArray; carried: Carried | null; R: number; hardness: number; strength: number; inside: Uint8ClampedArray | null }; path?: { x: number; y: number }[]; shape?: QuickShape } | null>(null);
+  // QuickShape's wait: the timer, and where the pen was when it began waiting (screen pixels).
+  const holding = useRef<{ timer: number; sx: number; sy: number } | null>(null);
+  const stopHolding = () => { if (holding.current) window.clearTimeout(holding.current.timer); holding.current = null; };
   const pointer = useRef<{ x: number; y: number } | null>(null);
   const pan = useRef<{ x: number; y: number; vx: number; vy: number } | null>(null);
   const [space, setSpace] = useState(false);
@@ -403,6 +419,10 @@ function PaintCanvas({ paint, onNew, onOpen }: { paint: PaintState; onNew: () =>
   // Selections: the shape the Select tool draws, the wand's tolerance, the selection and the one before it.
   const [shape, setShape] = useState<SelectShape>('rect');
   const [tolerance, setTolerance] = useState(32);
+  // The paint bucket: whether it reads every layer (so line art on its own layer holds the colour in), and how far it
+  // tucks under the lines' soft edges.
+  const [bucketAll, setBucketAll] = useState(true);
+  const [bucketGap, setBucketGap] = useState(1);
   const [contiguous, setContiguous] = useState(true);
   // The selection is kept by usePaint, so the Layers panel can make a mask of it.
   const sel = paint.selection;
@@ -688,10 +708,37 @@ function PaintCanvas({ paint, onNew, onOpen }: { paint: PaintState; onNew: () =>
   useEffect(() => { draw(); }, [draw, view, paint.version]);
   useEffect(() => () => cancelAnimationFrame(frame.current), []);
 
+  /** A pointer's place on the canvas (`sx`, `sy`, before the view's turn) and in the picture (`x`, `y`). */
   const toPicture = (e: { clientX: number; clientY: number }) => {
-    const r = screen.current!.getBoundingClientRect();
+    const c = screen.current!;
+    const r = host.current!.getBoundingClientRect();
     const v = viewRef.current;
-    return { sx: e.clientX - r.left, sy: e.clientY - r.top, x: (e.clientX - r.left - v.x) / v.zoom, y: (e.clientY - r.top - v.y) / v.zoom };
+    const [dx, dy] = unturn(e.clientX - (r.left + r.width / 2), e.clientY - (r.top + r.height / 2));
+    const sx = c.offsetWidth / 2 + dx, sy = c.offsetHeight / 2 + dy;
+    return { sx, sy, x: (sx - v.x) / v.zoom, y: (sy - v.y) / v.zoom };
+  };
+  /** A screen movement as it is on the turned canvas. */
+  const unturn = (dx: number, dy: number): [number, number] => {
+    const a = (-angleRef.current * Math.PI) / 180;
+    return a === 0 ? [dx, dy] : [dx * Math.cos(a) - dy * Math.sin(a), dx * Math.sin(a) + dy * Math.cos(a)];
+  };
+  /** QuickShape: the stroke so far put back as the clean shape it was meant to be. */
+  const drawShape = (s: NonNullable<typeof stroke.current>) => {
+    if (!s.shape) return;
+    s.canvas.getContext('2d')!.clearRect(0, 0, open.width, open.height);
+    s.bounds = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
+    const width = s.raw.width, pressure = s.raw.pressure;
+    const pts = shapePath(s.shape, 2);
+    let last: Dab = { ...pts[0]!, width, pressure }, carry = 0;
+    stamp(s, dabsAlong(last, last, 0, s.brush.settings.spacing).dabs);
+    for (const q of pts.slice(1)) {
+      const to: Dab = { ...q, width, pressure };
+      const along = dabsAlong(last, to, carry, s.brush.settings.spacing);
+      stamp(s, along.dabs);
+      carry = along.carry; last = to;
+    }
+    s.last = last;
+    redraw();
   };
   const pick = (x: number, y: number) => {
     if (!flat.current || x < 0 || y < 0 || x >= open.width || y >= open.height) return;
@@ -882,6 +929,25 @@ function PaintCanvas({ paint, onNew, onOpen }: { paint: PaintState; onNew: () =>
     const data = layer.canvas.getContext('2d')!.getImageData(0, 0, W, H).data;
     select(combine(selRef.current, maskFrom(floodMask(data, W, H, x, y, tolerance, contiguous), W, H), mode));
   };
+  /** The paint bucket: the area like the pixel clicked filled with the brush colour, on the marked layer, inside any selection. */
+  const bucketAt = (x: number, y: number) => {
+    if (!usable(layer)) return;
+    if (onMask || layer.adjust) { paint.setMessage('The paint bucket fills a layer\'s own pixels: pick a picture layer.'); return; }
+    const W = open.width, H = open.height;
+    const from = bucketAll && flat.current ? flat.current : layer.canvas;
+    const data = from.getContext('2d', { willReadFrequently: true })!.getImageData(0, 0, W, H).data;
+    const got = bucketMask(data, W, H, x, y, tolerance, bucketGap);
+    if (!got) return;
+    const [r, g, b] = hexToRgb(brush.color) ?? [0, 0, 0];
+    const over = blankCanvas(W, H);
+    const og = over.getContext('2d')!;
+    const img = og.createImageData(W, H);
+    for (let i = 0; i < W * H; i++) if (got.mask[i]) { img.data[i * 4] = r; img.data[i * 4 + 1] = g; img.data[i * 4 + 2] = b; img.data[i * 4 + 3] = 255; }
+    og.putImageData(img, 0, 0);
+    if (selRef.current) clipTo(og, selRef.current);
+    setBrush({ recent: withRecent(brush.recent, brush.color) });
+    commitOver(layer, over, brush.opacity / 100, false, got.box, 'Fill');
+  };
   const fillGradient = (G: NonNullable<typeof grad.current>) => {
     const gg = G.canvas.getContext('2d')!;
     gg.clearRect(0, 0, open.width, open.height);
@@ -930,6 +996,7 @@ function PaintCanvas({ paint, onNew, onOpen }: { paint: PaintState; onNew: () =>
       return;
     }
     if (shownTool === 'wand') { wandAt(p.x, p.y, mode); return; }
+    if (shownTool === 'bucket') { bucketAt(p.x, p.y); return; }
     if (shownTool === 'text') {
       if (typingRef.current) { commitTyping(); return; }
       const hit = textAt(p.x, p.y);
@@ -999,6 +1066,7 @@ function PaintCanvas({ paint, onNew, onOpen }: { paint: PaintState; onNew: () =>
       Object.assign(s, { erase: false, alpha: 1, smudge: { data, before: data.data.slice(), carried: null, R: Math.ceil(widthAt(settings, size, 1, false) / 2), hardness: settings.hardness, strength: Math.min(0.95, settings.opacity / 100), inside } });
     }
     if ((shownTool === 'brush' || shownTool === 'eraser') && symmetry !== 'off') Object.assign(s, { sym: symmetry });
+    if ((shownTool === 'brush' || shownTool === 'eraser') && quick && !(persp.kind !== 'off' && persp.snap)) Object.assign(s, { path: [{ x: p.x, y: p.y }] });
     if ((shownTool === 'brush' || shownTool === 'eraser') && persp.kind !== 'off' && persp.snap) Object.assign(s, { persp: { from: { x: p.x, y: p.y }, guides: guidesOf(persp, open.width, open.height), guide: null } });
     stroke.current = s;
     const along0 = dabsAlong(first, first, 0, smudging ? Math.min(settings.spacing, SMUDGE_SPACING) : settings.spacing);
@@ -1011,7 +1079,8 @@ function PaintCanvas({ paint, onNew, onOpen }: { paint: PaintState; onNew: () =>
     pointer.current = { x: p.sx, y: p.sy };
     if (pan.current) {
       const start = pan.current;
-      setView((v) => ({ ...v, x: start.vx + e.clientX - start.x, y: start.vy + e.clientY - start.y }));
+      const [dx, dy] = unturn(e.clientX - start.x, e.clientY - start.y);
+      setView((v) => ({ ...v, x: start.vx + dx, y: start.vy + dy }));
       return;
     }
     const VP = vpDrag.current;
@@ -1052,9 +1121,26 @@ function PaintCanvas({ paint, onNew, onOpen }: { paint: PaintState; onNew: () =>
           if (!P.guide) continue;
           q = onGuide(P.guide, P.from, q);
         }
+        if (s.shape) { s.shape = dragShape(s.shape, q, e.shiftKey); continue; }
         const pressure = s.pen ? ev.pressure : 1;
         s.raw = { x: q.x, y: q.y, width: widthAt(s.brush.settings, s.size, pressure, s.pen), pressure };
+        s.path?.push({ x: q.x, y: q.y });
         lineTo(s, s.raw);
+      }
+      if (s.shape) drawShape(s);
+      else if (s.path) {
+        // The wait starts again each time the pen moves more than a little.
+        const H = holding.current;
+        if (!H || Math.hypot(p.sx - H.sx, p.sy - H.sy) > HOLD_SLOP) {
+          stopHolding();
+          holding.current = { sx: p.sx, sy: p.sy, timer: window.setTimeout(() => {
+            holding.current = null;
+            const now = stroke.current;
+            if (!now?.path || now.shape) return;
+            const shape = quickShape(now.path, 12 / viewRef.current.zoom);
+            if (shape) { now.shape = shape; drawShape(now); }
+          }, HOLD_MS) };
+        }
       }
     }
     redraw();
@@ -1082,8 +1168,9 @@ function PaintCanvas({ paint, onNew, onOpen }: { paint: PaintState; onNew: () =>
     }
     const s = stroke.current;
     if (!s) return;
-    // The stabilised line catches up with the pen where it was lifted.
-    if (s.brush.settings.stabiliser > 0) lineTo(s, s.raw, true);
+    stopHolding();
+    // The stabilised line catches up with the pen where it was lifted (a QuickShape is already where it should be).
+    if (s.brush.settings.stabiliser > 0 && !s.shape) lineTo(s, s.raw, true);
     stroke.current = null;
     if (s.clone) { commitOver(s.layer, cloned(s.canvas, s.clone), s.alpha, false, s.bounds, 'Clone'); return; }
     if (s.smudge) {
@@ -1272,9 +1359,9 @@ function PaintCanvas({ paint, onNew, onOpen }: { paint: PaintState; onNew: () =>
 
   const onWheel = useCallback((e: WheelEvent) => {
     e.preventDefault();
-    const r = screen.current!.getBoundingClientRect();
-    if (e.ctrlKey || e.metaKey) zoomTo(viewRef.current.zoom * Math.exp(-e.deltaY * 0.0025), e.clientX - r.left, e.clientY - r.top);
-    else setView((v) => ({ ...v, x: v.x - (e.shiftKey ? e.deltaY : e.deltaX), y: v.y - (e.shiftKey ? 0 : e.deltaY) }));
+    if (e.ctrlKey || e.metaKey) { const p = toPicture(e); zoomTo(viewRef.current.zoom * Math.exp(-e.deltaY * 0.0025), p.sx, p.sy); return; }
+    const [dx, dy] = unturn(e.shiftKey ? e.deltaY : e.deltaX, e.shiftKey ? 0 : e.deltaY);
+    setView((v) => ({ ...v, x: v.x - dx, y: v.y - dy }));
   }, [zoomTo]);
   useEffect(() => {
     const c = screen.current;
@@ -1321,6 +1408,9 @@ function PaintCanvas({ paint, onNew, onOpen }: { paint: PaintState; onNew: () =>
       if (mod || e.altKey) return;
       const t = TOOLS.find((x) => x.key.toLowerCase() === k);
       if (t) { e.preventDefault(); setTool(t.id); return; }
+      // Turning the canvas on screen, with Krita's keys: 4 and 6 by 15°, 5 straight again.
+      if (k === '4' || k === '6') { e.preventDefault(); turnView(k === '4' ? -15 : 15); return; }
+      if (k === '5') { e.preventDefault(); turnView(null); return; }
       if (k === '[' || k === ']') {
         e.preventDefault();
         const step = (v: number) => Math.round(Math.min(BRUSH_SIZES.max, Math.max(BRUSH_SIZES.min, k === ']' ? v * 1.2 + 1 : v / 1.2 - 1)));
@@ -1363,6 +1453,13 @@ function PaintCanvas({ paint, onNew, onOpen }: { paint: PaintState; onNew: () =>
             <Segmented label="Text alignment" choices={ALIGNS} value={typing?.spec.align ?? textStyle.align} onChange={(v) => setTextStyle({ align: v })} />
           </ToolbarItem>
         )}
+        {tool === 'bucket' && (
+          <ToolbarItem priority="normal">
+            <Slider className="paint-slider" label="Tolerance" min={0} max={255} value={tolerance} onChange={(v) => setTolerance(Math.round(v))} reset={32} />
+            <Slider className="paint-slider" label="Gap" min={0} max={4} value={bucketGap} format={(v) => `${Math.round(v)} px`} onChange={(v) => setBucketGap(Math.round(v))} reset={1} />
+            <Checkbox label="All layers" checked={bucketAll} onChange={setBucketAll} />
+          </ToolbarItem>
+        )}
         {tool === 'wand' && (
           <ToolbarItem priority="normal">
             <Slider className="paint-slider" label="Tolerance" min={0} max={255} value={tolerance} onChange={(v) => setTolerance(Math.round(v))} reset={32} />
@@ -1382,8 +1479,9 @@ function PaintCanvas({ paint, onNew, onOpen }: { paint: PaintState; onNew: () =>
           <Slider className="paint-slider" label="Opacity" min={1} max={100} value={brush.opacity} format={(v) => `${Math.round(v)}%`} onChange={(v) => setBrush({ opacity: Math.round(v) })} />
         </ToolbarItem>}
         <span className="paint-tb-spacer" aria-hidden="true" />
-        <ToolbarItem priority="low" menu={[{ label: 'Zoom to fit', keys: 'Ctrl+0', run: fit }, { label: 'Actual size', keys: 'Ctrl+1', run: () => zoomTo(1) }]}>
+        <ToolbarItem priority="low" menu={[{ label: 'Zoom to fit', keys: 'Ctrl+0', run: fit }, { label: 'Actual size', keys: 'Ctrl+1', run: () => zoomTo(1) }, { label: 'Turn canvas left', keys: '4', separated: true, run: () => turnView(-15) }, { label: 'Turn canvas right', keys: '6', run: () => turnView(15) }, { label: 'Straighten canvas', keys: '5', disabled: angle === 0, run: () => turnView(null) }]}>
           <button type="button" className="strip-btn paint-zoom" aria-label="Zoom to fit" title="Zoom to fit (Ctrl+0). Ctrl+1 is actual size." onClick={fit}>{zoomWords(view.zoom)}</button>
+          {angle !== 0 && <button type="button" className="strip-btn paint-zoom" aria-label={`Canvas turned ${angle}°: straighten`} title="Straighten the canvas (5). 4 and 6 turn it." onClick={() => turnView(null)}>{`${angle}°`}</button>}
         </ToolbarItem>
         {/* Undo and Redo are the shell's, pinned at the tool row's start: they press the picture's own. */}
         <ToolbarUndoFrom undo={paint.undo} redo={paint.redo} canUndo={paint.canUndo} canRedo={paint.canRedo} {...(paint.undoLabel ? { undoLabel: paint.undoLabel } : {})} />
@@ -1453,6 +1551,7 @@ function PaintCanvas({ paint, onNew, onOpen }: { paint: PaintState; onNew: () =>
         { label: 'Rotate 90° anticlockwise', run: () => selectCmd.turn(-1) },
       ]} />
       <div ref={host} className="paint-stage" data-tool={lifting ? 'transform' : shownTool} data-grab={lifting ? grabHint || undefined : undefined} data-panning={pan.current ? true : undefined}>
+        <div className="paint-turn" style={angle ? { transform: `rotate(${angle}deg)` } : undefined}>
         <canvas ref={screen} className="paint-screen" role="img" aria-label={`${open.name}, ${open.width} × ${open.height}`}
           onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}
           // The click that starts text mustn't then take focus from the box it opened.
@@ -1470,6 +1569,7 @@ function PaintCanvas({ paint, onNew, onOpen }: { paint: PaintState; onNew: () =>
             />
           );
         })()}
+        </div>
         {!lifting && (fillAsk !== null || fillMade) && (
           <div className="paint-transform-bar paint-fill-bar" role="toolbar" aria-label="Generative fill">
             {fillMade ? (

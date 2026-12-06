@@ -1017,3 +1017,72 @@ test('the top bar’s tabs: Draw keeps the tools, Select works on the selection,
   await grid.click();
   await expect(grid).toHaveAttribute('aria-pressed', 'false');
 });
+
+test('QuickShape straightens a held stroke; the canvas turns on screen; the paint bucket fills inside lines', async () => {
+  await start();
+  await shell().getByRole('button', { name: 'New picture' }).first().click();
+  const sheet = shell().getByRole('dialog', { name: 'New picture' });
+  await sheet.getByRole('textbox', { name: 'Name' }).fill('Shapes');
+  await sheet.getByRole('textbox', { name: 'Width' }).fill('400');
+  await sheet.getByRole('textbox', { name: 'Height' }).fill('300');
+  await sheet.getByRole('button', { name: 'Create' }).click();
+  const screen = shell().getByRole('img', { name: 'Shapes, 400 × 300' });
+  await expect(screen).toBeVisible();
+  const box = (await screen.boundingBox())!;
+  const cx = box.x + box.width / 2, cy = box.y + box.height / 2;
+  const white = (dx: number, dy: number) => screen.evaluate((c: HTMLCanvasElement, p: { x: number; y: number; cx: number; cy: number }) => {
+    // The canvas's own pixels, from its middle, so this reads the same whether or not it is turned on screen.
+    const s = c.width / c.offsetWidth;
+    const [red, g] = c.getContext('2d')!.getImageData(Math.round((c.offsetWidth / 2 + p.x) * s), Math.round((c.offsetHeight / 2 + p.y) * s), 1, 1).data;
+    return red! > 240 && g! > 240;
+  }, { x: dx, y: dy, cx, cy });
+  const drag = async (points: [number, number][], holdMs = 0) => {
+    await shell().mouse.move(cx + points[0]![0], cy + points[0]![1]);
+    await shell().mouse.down();
+    for (const [x, y] of points.slice(1)) await shell().mouse.move(cx + x, cy + y);
+    if (holdMs) await shell().waitForTimeout(holdMs);
+    await shell().mouse.up();
+  };
+  const bump = (y: number): [number, number][] => Array.from({ length: 13 }, (_, i) => [-120 + i * 20, y - Math.sin((i / 12) * Math.PI) * 40] as [number, number]);
+  const shot = async (name: string) => { if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, `paint-${name}.png`) }); };
+
+  // A curved stroke lifted at once stays curved; held still at its end, it becomes a straight line.
+  await drag(bump(-60));
+  await expect.poll(() => white(0, -100)).toBe(false);
+  await drag(bump(110), 900);
+  await expect.poll(() => white(0, 110)).toBe(false);
+  expect(await white(0, 70)).toBe(true);
+  await shot('quickshape');
+  await shell().keyboard.press('Control+z');
+  await shell().keyboard.press('Control+z');
+
+  // Turned a quarter (6 six times), a stroke across the screen lands down the picture; 5 straightens it.
+  for (let i = 0; i < 6; i++) await shell().keyboard.press('6');
+  await expect(shell().getByRole('button', { name: 'Canvas turned 90°: straighten' })).toBeVisible();
+  await shell().waitForTimeout(300);
+  await drag([[-70, 0], [-55, 0], [-40, 0], [-25, 0]]);
+  await expect.poll(() => white(0, 50)).toBe(false);
+  await shot('turned');
+  expect(await white(-50, 0)).toBe(true);
+  await shell().keyboard.press('5');
+  await expect(shell().getByRole('button', { name: /Canvas turned/ })).toHaveCount(0);
+  await shell().keyboard.press('Control+z');
+  await expect.poll(() => white(0, 50)).toBe(true);
+
+  // The paint bucket (F) fills inside a drawn square, not outside it, as one step to undo.
+  const side = (a: [number, number], b: [number, number]): [number, number][] => Array.from({ length: 9 }, (_, i) => [a[0] + ((b[0] - a[0]) * i) / 8, a[1] + ((b[1] - a[1]) * i) / 8] as [number, number]);
+  await drag(side([-50, -50], [50, -50]));
+  await drag(side([50, -50], [50, 50]));
+  await drag(side([50, 50], [-50, 50]));
+  await drag(side([-50, 50], [-50, -50]));
+  await shell().keyboard.press('f');
+  await expect(shell().getByRole('checkbox', { name: 'All layers' })).toBeVisible();
+  await shell().mouse.click(cx, cy);
+  await expect.poll(() => white(0, 0)).toBe(false);
+  expect(await white(20, 30)).toBe(false);
+  expect(await white(90, 0)).toBe(true);
+  await shot('bucket');
+  await shell().keyboard.press('Control+z');
+  await expect.poll(() => white(0, 0)).toBe(true);
+  expect(await white(-50, 0)).toBe(false);
+});
