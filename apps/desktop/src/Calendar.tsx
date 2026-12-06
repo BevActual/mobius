@@ -16,6 +16,11 @@ import type { CalendarState, DueTask } from './useCalendar';
 import './calendar.css';
 import { AppGlance, useGlanceSlot } from './PanelSlots';
 import { MobiusMark } from './MobiusMark';
+import { CalendarRepeatDialog } from './CalendarRepeatDialog';
+import { isRule, ruleWords } from './calendar-rule';
+
+/** The Repeat menu's last choice: opens the custom repeat sheet. */
+const CUSTOM_REPEAT = '__custom';
 
 /** Calendar's Glance (Instrument, "The Mobius panel: slots"): the rest of today, whatever day the grid shows. It reads
  * today's events itself, again when the calendar changes and each minute, and leaves out hidden calendars. */
@@ -831,7 +836,9 @@ function EventEditor({ calendar, editing, onClose, onDeleted, onMeeting, onDock,
   // Who is invited: names from the address book as one is typed, as in Mail's To.
   const [invite, setInvite] = useState(inviteText(original?.attendees));
   const invitePeople = useAddressSuggestions(invite);
-  const initialRepeat = original?.repeat ?? (original?.repeats ? 'custom' : '');
+  // A custom repeat is kept as its rule (calendar-rule.ts), so it can be shown and changed here.
+  const initialRepeat = original?.repeat === 'custom' && isRule(original.rule) ? original.rule : original?.repeat ?? (original?.repeats ? 'custom' : '');
+  const [customRepeat, setCustomRepeat] = useState(false);
   const [repeat, setRepeat] = useState(initialRepeat);
   // The alert, as minutes before the start (null: none). A new event starts with none, as Google Calendar's own default.
   const initialAlert = original?.alert ?? null;
@@ -1046,9 +1053,13 @@ function EventEditor({ calendar, editing, onClose, onDeleted, onMeeting, onDock,
             }} />}
           </div>
           <div className="cal-editor-row"><span>Repeat</span>
-            <Select label="Repeat" hideLabel value={repeat} onChange={setRepeat}
-              choices={[...REPEAT_OPTIONS.map((r) => ({ value: r.id as string, label: r.name })), ...(initialRepeat === 'custom' ? [{ value: 'custom', label: 'Custom (set in another app)', disabled: true }] : [])]} />
+            <Select label="Repeat" hideLabel value={repeat} onChange={(v) => { if (v === CUSTOM_REPEAT) setCustomRepeat(true); else setRepeat(v); }}
+              choices={[...REPEAT_OPTIONS.map((r) => ({ value: r.id as string, label: r.name })),
+                ...(isRule(repeat) ? [{ value: repeat, label: ruleWords(repeat) }] : []),
+                ...(repeat === 'custom' ? [{ value: 'custom', label: 'Custom (set in another app)', disabled: true }] : []),
+                { value: CUSTOM_REPEAT, label: 'Custom…' }]} />
           </div>
+          {customRepeat && <CalendarRepeatDialog rule={isRule(repeat) ? repeat : null} start={startDay} onClose={() => setCustomRepeat(false)} onSet={setRepeat} />}
           <div className="cal-editor-row"><span>Alert</span>
             <Select label="Alert" hideLabel value={alert === null ? '' : String(alert)} onChange={(v) => setAlert(v === '' ? null : Number(v))}
               choices={[...(allDay ? DAY_ALERTS : TIMED_ALERTS).map((a) => ({ value: a.value === null ? '' : String(a.value), label: a.label })),
@@ -1251,7 +1262,7 @@ export function CalendarPage({ calendar, newToken = 0, review = null, working = 
     // One time of a series, or the times after it, can't be put back by adding an event: no undo is offered.
     if (e.repeats && scope !== 'all') return;
     const { calendar: into, title, start, location, notes } = e;
-    setUndoable({ text: `Deleted “${title}”.`, undo: () => calendar.add(into, { title, start, end: draftEnd(e), location, notes, ...(e.repeat && e.repeat !== 'custom' ? { repeat: e.repeat } : {}) }) });
+    setUndoable({ text: `Deleted “${title}”.`, undo: () => calendar.add(into, { title, start, end: draftEnd(e), location, notes, ...(e.repeat && e.repeat !== 'custom' ? { repeat: e.repeat } : e.repeat === 'custom' && isRule(e.rule) ? { repeat: e.rule } : {}) }) });
   };
   const move: MoveEvent = async (event, to) => {
     const scope = event.repeats ? await askScope('change', true, event.start) : 'all';
