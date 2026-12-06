@@ -468,8 +468,8 @@ test('a document goes out as a Word file, and a Word file opens as a new documen
   const chooser = shell().waitForEvent('filechooser');
   await shell().getByRole('menu', { name: 'Docs' }).getByRole('menuitem', { name: 'Open a Word file…' }).click();
   await (await chooser).setFiles({ name: 'Brief from Word.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer: word });
-  await expect.poll(() => fs.existsSync(file('Work/Brief from Word.md'))).toBe(true);
-  expect(fs.readFileSync(file('Work/Brief from Word.md'), 'utf8')).toBe(BRIEF);
+  // The page is made with its title and filled just after: wait for the words, not only the file.
+  await expect.poll(() => (fs.existsSync(file('Work/Brief from Word.md')) ? fs.readFileSync(file('Work/Brief from Word.md'), 'utf8') : '')).toBe(BRIEF);
   await expect(page()).toContainText('Plan on the 13th');
   await expect(page().locator('h2')).toHaveText(['Why we are going', 'Agenda']);
   if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'docs-word-opened.png') }); }
