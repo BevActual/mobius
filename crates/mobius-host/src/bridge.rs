@@ -1800,6 +1800,21 @@ impl Bridge {
                 Value::Null
             }
             "snapshot" => b.picture().map_or(Value::Null, |p| json!(p)),
+            // The page in a tab printed, kept as a PDF, or kept as a picture. Kept into Exports in the workspace, as
+            // Calendar's .ics and Canvas's pictures are, so it shows in Files.
+            "print" => json!(tab().is_some_and(|t| b.print(t))),
+            "savePdf" | "capture" => {
+                let (got, ext, cannot) = if method == "savePdf" {
+                    (tab().and_then(|t| b.pdf(t)), "pdf", "This page could not be saved as a PDF here.")
+                } else {
+                    (tab().and_then(|t| b.capture(t)), "png", "A picture of this page could not be taken here.")
+                };
+                match got.map(|(name, bytes)| save_export(&self.data_dir.join("workspace"), &name, ext, &bytes)) {
+                    Some(Ok(path)) => json!({ "ok": true, "path": path }),
+                    Some(Err(error)) => json!({ "ok": false, "error": error }),
+                    None => json!({ "ok": false, "error": cannot }),
+                }
+            }
             // A workspace page (pages/…) opens in a tab at the address the shell serves it on.
             "openPage" => {
                 let url = self.pages.url(arg(0).as_str().unwrap_or("")).map_err(BridgeError::Invalid)?;
@@ -5326,7 +5341,7 @@ impl Bridge {
             "exportIcs" => text(0).ok_or_else(|| "a calendar is needed".to_owned()).and_then(|n| cal.export(n)).and_then(|mut got| {
                 let name = got["name"].as_str().unwrap_or("Calendar").to_owned();
                 let body = got["text"].as_str().unwrap_or("").to_owned();
-                let path = save_export(&self.data_dir.join("workspace"), &name, "ics", &body)?;
+                let path = save_export(&self.data_dir.join("workspace"), &name, "ics", body.as_bytes())?;
                 got["path"] = json!(path);
                 Ok(got)
             }),
@@ -6417,7 +6432,7 @@ pub fn first_preferences(on_device: bool) -> Value {
 
 /// Writes `body` to `Exports/<name>.<ext>` in the workspace, numbering the name when one is already there; returns
 /// the path inside the workspace.
-fn save_export(workspace: &std::path::Path, name: &str, ext: &str, body: &str) -> Result<String, String> {
+fn save_export(workspace: &std::path::Path, name: &str, ext: &str, body: &[u8]) -> Result<String, String> {
     let clean: String = name.chars().map(|c| if matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|') || c.is_control() { '-' } else { c }).collect();
     let clean = clean.trim().trim_matches('.');
     let clean = if clean.is_empty() { "Export" } else { clean };
@@ -6427,7 +6442,7 @@ fn save_export(workspace: &std::path::Path, name: &str, ext: &str, body: &str) -
         let file = if n < 2 { format!("{clean}.{ext}") } else { format!("{clean} {n}.{ext}") };
         match std::fs::OpenOptions::new().write(true).create_new(true).open(folder.join(&file)) {
             Ok(mut f) => {
-                if let Err(e) = std::io::Write::write_all(&mut f, body.as_bytes()) {
+                if let Err(e) = std::io::Write::write_all(&mut f, body) {
                     drop(f);
                     std::fs::remove_file(folder.join(&file)).ok();
                     return Err(e.to_string());

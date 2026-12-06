@@ -492,6 +492,31 @@ impl Browser {
         (!bytes.is_empty()).then(|| format!("data:image/jpeg;base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes)))
     }
 
+    /// The tab's title (or its address when it has none) and what the engine gives back for it, when the tab is there.
+    fn of_tab<T>(&self, id: &str, get: impl FnOnce(&str) -> Option<T>) -> Option<(String, T)> {
+        let name = {
+            let s = lock(&self.state);
+            let tab = s.tabs.iter().find(|t| t.id == id)?;
+            [&tab.title, &tab.url].into_iter().map(|t| t.trim()).find(|t| !t.is_empty()).unwrap_or("Page").to_owned()
+        };
+        get(id).map(|got| (name, got))
+    }
+
+    /// Open the print dialog for a tab's page. False when there is no such tab or the engine cannot print.
+    pub fn print(&self, id: &str) -> bool {
+        lock(&self.state).tabs.iter().any(|t| t.id == id) && self.engine.print(id)
+    }
+
+    /// A tab's page as PDF, with the name to keep it under.
+    pub fn pdf(&self, id: &str) -> Option<(String, Vec<u8>)> {
+        self.of_tab(id, |t| self.engine.pdf(t).filter(|b| !b.is_empty()))
+    }
+
+    /// A PNG picture of what a tab's page shows, with the name to keep it under.
+    pub fn capture(&self, id: &str) -> Option<(String, Vec<u8>)> {
+        self.of_tab(id, |t| self.engine.capture(t).filter(|b| !b.is_empty()))
+    }
+
     pub fn find(&self, id: &str, text: &str, forward: bool, again: bool) {
         if !text.is_empty() && lock(&self.state).tabs.iter().any(|t| t.id == id) {
             self.engine.find(id, text, forward, again);
@@ -833,6 +858,24 @@ mod tests {
 
     fn ids(b: &Browser) -> Vec<String> {
         b.state()["tabs"].as_array().unwrap().iter().map(|t| t["id"].as_str().unwrap().to_owned()).collect()
+    }
+
+    #[test]
+    fn a_page_prints_saves_as_pdf_and_is_captured_under_its_title_and_an_unknown_tab_is_not() {
+        let (b, engine, _, _) = browser();
+        let id = b.open(Some("example.com")).unwrap();
+        assert_eq!(b.pdf(&id).unwrap().0, "Page", "nothing known yet");
+        b.navigated(&id, "https://example.com/", false, false);
+        assert_eq!(b.pdf(&id).unwrap().0, "https://example.com/", "no title yet: the address");
+        b.titled(&id, "Example Domain");
+        let (name, bytes) = b.pdf(&id).unwrap();
+        assert_eq!((name.as_str(), &bytes[..4]), ("Example Domain", &b"%PDF"[..]));
+        let (_, png) = b.capture(&id).unwrap();
+        assert_eq!(&png[1..4], b"PNG");
+        assert!(b.print(&id));
+        assert!(b.pdf("tab-9").is_none() && b.capture("tab-9").is_none() && !b.print("tab-9"));
+        let calls = engine.calls();
+        assert!(calls.contains(&format!("print {id}")) && !calls.iter().any(|c| c.ends_with("tab-9")));
     }
 
     #[test]

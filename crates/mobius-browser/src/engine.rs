@@ -37,6 +37,18 @@ pub trait Engine: Send + Sync {
     /// The tab was pinned or unpinned. An engine that can catch a link click in the page before it sends anything
     /// tells the page here, and reports such clicks with `Browser::link_clicked`.
     fn set_pinned(&self, _tab: &str, _pinned: bool) {}
+    /// Open the system's print dialog for the page. False when the engine cannot.
+    fn print(&self, _tab: &str) -> bool {
+        false
+    }
+    /// The whole page laid out for paper, as PDF bytes; none when the engine cannot.
+    fn pdf(&self, _tab: &str) -> Option<Vec<u8>> {
+        None
+    }
+    /// A picture of what the page shows, as PNG bytes; none when the engine cannot.
+    fn capture(&self, _tab: &str) -> Option<Vec<u8>> {
+        None
+    }
 }
 
 #[cfg(any(test, feature = "fake"))]
@@ -123,6 +135,18 @@ pub mod fake {
         }
         fn set_pinned(&self, tab: &str, pinned: bool) {
             self.note(format!("pin {tab} {pinned}"));
+        }
+        fn print(&self, tab: &str) -> bool {
+            self.note(format!("print {tab}"));
+            true
+        }
+        fn pdf(&self, tab: &str) -> Option<Vec<u8>> {
+            self.note(format!("pdf {tab}"));
+            Some(b"%PDF-1.7 fake".to_vec())
+        }
+        fn capture(&self, tab: &str) -> Option<Vec<u8>> {
+            self.note(format!("capture {tab}"));
+            Some(vec![0x89, b'P', b'N', b'G'])
         }
     }
 }

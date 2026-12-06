@@ -1950,6 +1950,12 @@ export interface MobiusBridge {
     peek?(url: string | null): void;
     /** Keep the peek as a tab next to the active one, and make it active. Its id, or null with no peek. */
     keepPeek?(): Promise<string | null>;
+    /** Open the computer's print dialog for a tab's page. False when it cannot be printed here. */
+    print?(tabId: string): Promise<boolean>;
+    /** Keep a tab's page as a PDF in Exports in the workspace (named after its title): its path there. */
+    savePdf?(tabId: string): Promise<{ ok: true; path: string } | { ok: false; error: string }>;
+    /** Keep a picture of what a tab's page shows as a PNG in Exports: its path there. */
+    capture?(tabId: string): Promise<{ ok: true; path: string } | { ok: false; error: string }>;
   };
 }
 

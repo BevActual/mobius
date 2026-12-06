@@ -13,6 +13,15 @@ use tauri::webview::{NewWindowResponse, PageLoadEvent, WebviewBuilder};
 use tauri::{LogicalPosition, LogicalSize, Rect, Webview, WebviewUrl, Window, Wry};
 
 const CDP_TIMEOUT: Duration = Duration::from_secs(10);
+#[cfg(windows)]
+const SLOW_CDP_TIMEOUT: Duration = Duration::from_secs(60);
+/// Opens the page's print dialog once the call that asks for it has returned.
+pub(crate) const PRINT_LATER: &str = "setTimeout(() => window.print(), 0)";
+
+/// The bytes in a DevTools answer's `data` (a PDF or a picture), when there are any.
+pub(crate) fn decoded(answer: Value) -> Option<Vec<u8>> {
+    base64::engine::general_purpose::STANDARD.decode(answer.get("data")?.as_str()?).ok().filter(|b| !b.is_empty())
+}
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|p| p.into_inner())
@@ -110,6 +119,19 @@ impl WebViewEngine {
     #[cfg(not(windows))]
     fn cdp(&self, _tab: &str, _method: &str, _params: Value) -> Result<Value, String> {
         Err("pages cannot be read on this system yet".into())
+    }
+
+    /// As `cdp`, with time for work that can take a while on a long page (a PDF, a picture).
+    #[cfg(windows)]
+    fn cdp_slow(&self, tab: &str, method: &str, params: Value) -> Result<Value, String> {
+        let page = self.page(tab).ok_or("no such tab")?;
+        let text = crate::cdp::call(&page, method, &params.to_string(), SLOW_CDP_TIMEOUT)?;
+        serde_json::from_str(&text).map_err(|_| "the page answered with something unreadable".to_owned())
+    }
+
+    #[cfg(not(windows))]
+    fn cdp_slow(&self, tab: &str, method: &str, params: Value) -> Result<Value, String> {
+        self.cdp(tab, method, params)
     }
 }
 
@@ -534,6 +556,25 @@ impl Engine for WebViewEngine {
             let matches = result.get("matches").and_then(Value::as_u64).unwrap_or(0);
             browser.found(&id, active, matches);
         }
+    }
+
+    fn print(&self, tab: &str) -> bool {
+        // Later, so the call does not wait on the dialog.
+        self.page(tab).is_some() && self.cdp_fire(tab, PRINT_LATER).is_ok()
+    }
+
+    fn pdf(&self, tab: &str) -> Option<Vec<u8>> {
+        decoded(self.cdp_slow(tab, "Page.printToPDF", json!({ "printBackground": true, "preferCSSPageSize": true })).ok()?)
+    }
+
+    #[cfg(target_os = "linux")]
+    fn capture(&self, tab: &str) -> Option<Vec<u8>> {
+        crate::linux_page::picture(&self.page(tab)?)
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    fn capture(&self, tab: &str) -> Option<Vec<u8>> {
+        decoded(self.cdp_slow(tab, "Page.captureScreenshot", json!({ "format": "png" })).ok()?)
     }
 
     fn stop_find(&self, tab: &str) {

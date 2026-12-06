@@ -276,6 +276,25 @@ mod browser {
     }
 
     #[test]
+    fn a_page_is_printed_and_kept_as_a_pdf_and_a_picture_in_exports_under_its_title() {
+        let (b, engine, br, _e, dir) = with_browser(None);
+        br.open(Some("https://a.example/"));
+        br.navigated("tab-1", "https://a.example/", false, false);
+        br.titled("tab-1", "A: page / one");
+        assert_eq!(call(&b, "browser", "print", json!(["tab-1"])), json!(true));
+        assert_eq!(call(&b, "browser", "print", json!(["../x"])), json!(false));
+        assert!(engine.calls().contains(&"print tab-1".to_owned()));
+        let pdf = call(&b, "browser", "savePdf", json!(["tab-1"]));
+        assert_eq!(pdf, json!({ "ok": true, "path": "Exports/A- page - one.pdf" }));
+        assert_eq!(call(&b, "browser", "savePdf", json!(["tab-1"]))["path"], json!("Exports/A- page - one 2.pdf"), "a second keeps the first");
+        let shot = call(&b, "browser", "capture", json!(["tab-1"]));
+        assert_eq!(shot["path"], json!("Exports/A- page - one.png"));
+        let saved = std::fs::read(dir.path().join("workspace/Exports/A- page - one.pdf")).unwrap();
+        assert!(saved.starts_with(b"%PDF"));
+        assert_eq!(call(&b, "browser", "capture", json!(["tab-7"]))["ok"], json!(false));
+    }
+
+    #[test]
     fn pinning_duplicating_moving_and_reopening_go_through_the_bridge_with_checked_arguments() {
         let (b, _engine, br, _e, _d) = with_browser(None);
         br.open(Some("https://a.example/"));
