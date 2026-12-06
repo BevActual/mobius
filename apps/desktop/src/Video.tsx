@@ -13,7 +13,7 @@ import { emptyHistory, recorded, redone, undone, type History } from './photo-vi
 import { dropIndex, duplicateShot, filmstrip, insertClip, moveShot, nextEdit, parseTimecode, removeShot, rulerLabel, rulerMarks, splitAt, trimShot } from './video-view';
 import { exportFormat, exportName, renderCut, toBase64 } from './video-export';
 import { isNotesFailure } from '@mobius/shared';
-import { AppSidebar, PanelLayout, PanelTab, SidebarRow, SidebarSearch, SidebarSection, ToolbarControls, ToolbarItem, ToolbarUndoFrom, useShowPanelTab, type PanelSpec } from './ui';
+import { AppSidebar, PanelLayout, PanelTab, SidebarRow, SidebarSearch, SidebarSection, ToolbarControls, ToolbarItem, ToolbarUndoFrom, useContextualTab, useShowPanelTab, useToolbarTabs, type PanelSpec } from './ui';
 import './video.css';
 import { afterPaint } from './ui/frame';
 
@@ -116,6 +116,17 @@ function useFrames(video: VideoState): (clip: string, t: number) => string | und
 }
 
 /** Video projects, and the open project's footage: clips to add to the cut, or to drag into it. */
+const VIDEO_TABS = [{ id: 'home', label: 'Edit', key: 'E' }] as const;
+const shotIcon = <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 5.5h13v9h-13zM7 5.5v9M13 5.5v9" /></svg>;
+function VideoTabs({ shot }: { shot: boolean }) {
+  useToolbarTabs(VIDEO_TABS);
+  useContextualTab({ id: 'shot', label: 'Shot', icon: shotIcon, key: 'J', when: shot });
+  return null;
+}
+const barText = (label: string, title: string, onClick: () => void, disabled = false) => (
+  <button type="button" className="strip-btn bar-text-btn" title={title} disabled={disabled} onMouseDown={(e) => e.preventDefault()} onClick={onClick}>{label}</button>
+);
+
 export function VideoSidebar({ video, pin, changed }: { video: VideoState; pin?: ReactNode; changed?: ReadonlySet<string> }) {
   const [naming, setNaming] = useState(false);
   const [name, setName] = useState('');
@@ -543,6 +554,23 @@ export function VideoEditor({ video, review, listPanels = [] }: { video: VideoSt
       </div>
     </div>
   ) };
+  // Export stays on every tab.
+  const exportButton = (
+        <div className="ui-toolbar-group">
+          {exporting === null ? (
+            <button type="button" className="btn primary video-export" disabled={!format || cut.shots.length === 0} onClick={() => void exportFilm()}
+              title={format ? 'Export the film to the project’s Exports folder' : 'This window cannot record video'}>
+              Export…
+            </button>
+          ) : (
+            <span className="video-exporting" role="status" aria-label="Exporting">
+              <span className="video-progress" aria-hidden="true"><span style={{ width: `${Math.round(exporting * 100)}%` }} /></span>
+              <span>{`${Math.round(exporting * 100)}%`}</span>
+              <button type="button" className="btn" onClick={() => stopExport.current?.abort()}>Stop</button>
+            </span>
+          )}
+        </div>
+  );
   return (
     <section ref={page} className="video-page" aria-label="Video" onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
       <ToolbarControls label="Edit">
@@ -575,23 +603,26 @@ export function VideoEditor({ video, review, listPanels = [] }: { video: VideoSt
           <button type="button" className="btn" disabled={zoom === null} onClick={() => setZoom(null)} title="Fit the cut to the timeline">Fit</button>
         </div>
         </ToolbarItem>
-        <ToolbarItem priority="keep">
-        <div className="ui-toolbar-group">
-          {exporting === null ? (
-            <button type="button" className="btn primary video-export" disabled={!format || cut.shots.length === 0} onClick={() => void exportFilm()}
-              title={format ? 'Export the film to the project’s Exports folder' : 'This window cannot record video'}>
-              Export…
-            </button>
-          ) : (
-            <span className="video-exporting" role="status" aria-label="Exporting">
-              <span className="video-progress" aria-hidden="true"><span style={{ width: `${Math.round(exporting * 100)}%` }} /></span>
-              <span>{`${Math.round(exporting * 100)}%`}</span>
-              <button type="button" className="btn" onClick={() => stopExport.current?.abort()}>Stop</button>
-            </span>
-          )}
-        </div>
-        </ToolbarItem>
+        <ToolbarItem priority="keep">{exportButton}</ToolbarItem>
       </ToolbarControls>
+      <VideoTabs shot={sel !== null} />
+      {/* Shot, while one is chosen: trim it to the playhead, move it, title it. */}
+      {sel && (
+        <>
+          <ToolbarControls label="Trim" tab="shot">
+            {barText('Start at playhead', 'Start the shot at the playhead (I)', () => { const at = playheadIn(sel.id); if (at !== null) setShot(sel.id, 'in', (x) => { x.in = at; }); }, playheadIn(sel.id) === null)}
+            {barText('End at playhead', 'End the shot at the playhead (O)', () => { const at = playheadIn(sel.id); if (at !== null) setShot(sel.id, 'out', (x) => { x.out = at; }); }, playheadIn(sel.id) === null)}
+          </ToolbarControls>
+          <ToolbarControls label="Order" tab="shot">
+            {barText('Move earlier', 'Move the shot earlier', () => edit(moveShot(cut, sel.id, selIndex - 1)), selIndex <= 0)}
+            {barText('Move later', 'Move the shot later', () => edit(moveShot(cut, sel.id, selIndex + 1)), selIndex >= cut.shots.length - 1)}
+          </ToolbarControls>
+          <ToolbarControls label="Shot title" tab="shot">
+            {barText(sel.title ? 'Edit title' : 'Add title', 'A title over the shot', () => nameIt(sel.id))}
+          </ToolbarControls>
+          <ToolbarControls label="Export" tab="shot">{exportButton}</ToolbarControls>
+        </>
+      )}
       <PanelLayout app="video" panels={[...listPanels, timelinePanel]}>
       <div className="video-main">
       <div ref={viewer} className="video-viewer" data-full={full || undefined}>

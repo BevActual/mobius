@@ -113,3 +113,28 @@ test('the cut is exported as a film in the project’s Exports folder, never lis
   expect(fs.statSync(path.join(exports, films[0]!)).size).toBeGreaterThan(1000);
   await expect(footage().getByRole('listitem')).toHaveCount(2);
 });
+
+test('the top bar’s tabs: a chosen shot brings a Shot tab that moves and titles it, with Export still there', async () => {
+  fs.writeFileSync(cutFile(), JSON.stringify(ROUGH));
+  await start();
+  const tabs = shell().getByRole('tablist', { name: 'Toolbar' });
+  const bar = shell().locator('.context-strip');
+  const shot = async (name: string) => {
+    if (!process.env.MOBIUS_SCREENS) return;
+    await shell().waitForTimeout(400);
+    await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, `video-${name}.png`) });
+  };
+  await expect(tabs.getByRole('tab', { name: 'Shot', exact: true })).toHaveCount(0);
+  await shot('edit');
+  // A chosen shot brings the Shot tab.
+  await timeline().getByRole('option', { name: /^Shot 2: terrace\.webm/ }).click();
+  await tabs.getByRole('tab', { name: 'Shot', exact: true }).click();
+  await expect(bar.getByRole('button', { name: 'Move later' })).toBeDisabled();
+  await expect(bar.getByRole('button', { name: /^Export/ })).toBeVisible();
+  await shot('shot');
+  await bar.getByRole('button', { name: 'Move earlier' }).click();
+  await expect.poll(() => saved().shots.map((s) => s.clip)).toEqual(['terrace.webm', 'sunset.webm']);
+  // Add title puts the cursor in the shot's Title.
+  await bar.getByRole('button', { name: 'Add title' }).click();
+  await expect(shell().getByRole('region', { name: 'Shot' }).getByRole('textbox', { name: 'Title' })).toBeFocused();
+});
