@@ -55,3 +55,23 @@ describe('pictures, skipped slides and transitions', () => {
     expect(writeDeck([slide!])).toBe('## A\n');
   });
 });
+
+describe('free boxes', () => {
+  const deck = '## Doors\n\n<!-- box: {"kind":"text","x":10,"y":70,"w":40,"h":12,"text":"Doors at 9 -- sharp","size":2} -->\n<!-- box: {"kind":"rect","x":60,"y":20,"w":30,"h":30,"fill":"#ffcc00"} -->\n\nNotes:\nPoint at the box.\n';
+  it('reads text boxes and shapes in order, back to front, and writes them back the same', () => {
+    const [slide] = parseDeck(deck);
+    expect(slide!.boxes).toEqual([
+      { kind: 'text', x: 10, y: 70, w: 40, h: 12, text: 'Doors at 9 -- sharp', size: 2 },
+      { kind: 'rect', x: 60, y: 20, w: 30, h: 30, fill: '#ffcc00' },
+    ]);
+    expect(slide!.notes).toBe('Point at the box.');
+    const written = writeDeck(parseDeck(deck));
+    // "--" inside the words is escaped, so the comment cannot end early; it reads back the same.
+    expect(written).not.toContain('9 --');
+    expect(parseDeck(written)[0]!.boxes).toEqual(slide!.boxes);
+  });
+  it('drops boxes it cannot read and keeps numbers and colours sane', () => {
+    const [slide] = parseDeck('## A\n<!-- box: {"kind":"star","x":1} -->\n<!-- box: not json -->\n<!-- box: {"kind":"ellipse","x":"5","y":999,"w":-4,"h":10,"fill":"red","flip":true,"extra":1} -->');
+    expect(slide!.boxes).toEqual([{ kind: 'ellipse', x: 10, y: 150, w: 0, h: 10 }]);
+  });
+});

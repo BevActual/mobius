@@ -1,11 +1,11 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type DragEvent as ReactDragEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent as ReactDragEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
 import { KEPT_EVENT, keepTurn, keptTurns, turnId } from './ReviewStrip';
 import { readBefore } from './readBefore';
 import { NotesSidebar, newItemIn, type SidebarWords } from './NotesSidebar';
 import { EmptyState } from './EmptyState';
-import { SLIDE_STYLES, TRANSITIONS, blankSlide, type Transition, changedSlides, parseDeck, writeDeck, type Slide, type SlideStyle } from './slides-format';
+import { SLIDE_STYLES, TRANSITIONS, blankSlide, type Box, type BoxKind, type Transition, changedSlides, parseDeck, writeDeck, type Slide, type SlideStyle } from './slides-format';
 import { LAYOUTS, clock, layoutOf, playOrder, dropIndex, jumpTarget, moveSlide, movedTo, talkMinutes, takeWantedSlide, onSlideWanted, type Layout } from './slides-view';
 import type { NotesState } from './useNotes';
 import { ReviewActions, WhyThis } from './ReviewBar';
@@ -94,7 +94,7 @@ function usePicture(ref: string): string | null {
 const pictureFit = (s: Slide) => (!s.picture ? undefined : s.title.trim() || s.kicker.trim() || s.text.trim() || s.bullets.some((b) => b.trim()) ? 'side' : 'full');
 
 /** One slide drawn at any size: the same picture in the navigator, the editor and Play. */
-function SlideFace({ slide, children }: { slide: Slide; children?: ReactNode }) {
+function SlideFace({ slide, children, boxes }: { slide: Slide; children?: ReactNode; /** The editor's own boxes, to pick and move; otherwise they are drawn as they are. */ boxes?: ReactNode }) {
   const src = usePicture(slide.picture);
   return (
     <div className="slide-face" data-style={slide.style} data-picture={pictureFit(slide)}>
@@ -107,8 +107,107 @@ function SlideFace({ slide, children }: { slide: Slide; children?: ReactNode }) 
           {slide.text && <p className="slide-text">{slide.text}</p>}
         </>
       )}
+      {boxes ?? (slide.boxes.length > 0 && <div className="slide-boxes">{slide.boxes.map((b, i) => <BoxFace key={i} box={b} />)}</div>)}
     </div>
   );
+}
+
+const BOX_NAMES: Record<BoxKind, string> = { text: 'Text box', rect: 'Rectangle', ellipse: 'Ellipse', line: 'Line' };
+/** Where a box sits on the slide, and its words' size and colour. A line is drawn turned, from one corner to the other. */
+function boxStyle(box: Box): CSSProperties {
+  const at: CSSProperties = { left: `${box.x}%`, top: `${box.y}%`, width: `${box.w}%`, height: `${box.h}%`, fontSize: `${1.5 * (box.size ?? 1)}em`, ...(box.color ? { color: box.color } : {}) };
+  if (box.kind === 'line') {
+    // The slide is 16:9, so a height in percent is 9/16 of the same width in percent.
+    const dy = (box.h * 9) / 16;
+    return { ...at, top: `${box.flip ? box.y + box.h : box.y}%`, width: `${Math.hypot(box.w, dy)}%`, height: 0, transform: `rotate(${(Math.atan2(box.flip ? -dy : dy, box.w) * 180) / Math.PI}deg)`, ...(box.fill ? { borderColor: box.fill } : {}) };
+  }
+  return { ...at, ...(box.fill && box.kind !== 'text' ? { background: box.fill } : {}) };
+}
+function BoxFace({ box }: { box: Box }) {
+  return <div className="slide-box" data-kind={box.kind} style={boxStyle(box)}>{box.kind !== 'line' && box.text && <span className="slide-box-text">{box.text}</span>}</div>;
+}
+
+type BoxDrag = { i: number; mode: 'move' | 'size'; from: { x: number; y: number }; start: Box; rect: DOMRect; now: Box };
+/**
+ * The slide's boxes in the editor: a click picks one, a drag moves it, its corner handle sizes it, a double-click
+ * types its words, the arrows nudge it (Shift by 5) and Delete takes it away.
+ */
+function EditBoxes({ boxes, picked, onPick, editing, onEdit, commit }: { boxes: readonly Box[]; picked: number | null; onPick: (i: number | null) => void; editing: number | null; onEdit: (i: number | null) => void; commit: (boxes: Box[], tag?: string) => void }) {
+  const [drag, setDrag] = useState<BoxDrag | null>(null);
+  const shown = (i: number) => (drag && drag.i === i ? drag.now : boxes[i]!);
+  const put = (i: number, box: Box, tag?: string) => commit(boxes.map((b, j) => (j === i ? box : b)), tag);
+  const down = (i: number, mode: BoxDrag['mode']) => (e: ReactPointerEvent<HTMLElement>) => {
+    if (e.button !== 0 || editing === i) return;
+    e.stopPropagation();
+    onPick(i);
+    const layer = e.currentTarget.closest('.slide-boxes');
+    if (!layer) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    setDrag({ i, mode, from: { x: e.clientX, y: e.clientY }, start: boxes[i]!, rect: layer.getBoundingClientRect(), now: boxes[i]! });
+  };
+  const move = (e: ReactPointerEvent<HTMLElement>) => {
+    if (!drag) return;
+    const dx = ((e.clientX - drag.from.x) / drag.rect.width) * 100, dy = ((e.clientY - drag.from.y) / drag.rect.height) * 100;
+    const r = (n: number) => Math.round(n * 10) / 10;
+    const s = drag.start;
+    const now = drag.mode === 'move' ? { ...s, x: r(s.x + dx), y: r(s.y + dy) } : { ...s, w: r(Math.max(s.kind === 'line' ? 0 : 2, s.w + dx)), h: r(Math.max(s.kind === 'line' ? 0 : 2, s.h + dy)) };
+    setDrag({ ...drag, now });
+  };
+  const up = () => {
+    if (!drag) return;
+    const { i, now, start } = drag;
+    setDrag(null);
+    if (now.x !== start.x || now.y !== start.y || now.w !== start.w || now.h !== start.h) put(i, now);
+  };
+  const key = (i: number) => (e: ReactKeyboardEvent<HTMLElement>) => {
+    if (editing === i) { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onEdit(null); (e.currentTarget as HTMLElement).focus(); } return; }
+    const by = e.shiftKey ? 5 : 1;
+    const nudge: Record<string, [number, number]> = { ArrowLeft: [-by, 0], ArrowRight: [by, 0], ArrowUp: [0, -by], ArrowDown: [0, by] };
+    if (e.key in nudge) { e.preventDefault(); const [dx, dy] = nudge[e.key]!; const b = boxes[i]!; put(i, { ...b, x: b.x + dx, y: b.y + dy }, `nudge:${i}`); return; }
+    if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); onPick(null); commit(boxes.filter((_, j) => j !== i)); return; }
+    if (e.key === 'Enter' && boxes[i]!.kind !== 'line') { e.preventDefault(); onEdit(i); return; }
+    if (e.key === 'Escape') { e.preventDefault(); onPick(null); (e.currentTarget as HTMLElement).blur(); }
+  };
+  return (
+    <div className="slide-boxes" data-editing>
+      {boxes.map((_, i) => {
+        const b = shown(i);
+        const words = b.text ? `: ${b.text.split('\n')[0]}` : '';
+        return (
+          <div key={i} className="slide-box" data-kind={b.kind} style={boxStyle(b)} role="button" tabIndex={0} aria-label={`${BOX_NAMES[b.kind]}${words}`} aria-pressed={picked === i}
+            data-picked={picked === i || undefined} data-moving={drag?.i === i || undefined}
+            onPointerDown={down(i, 'move')} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onKeyDown={key(i)}
+            onDoubleClick={() => { if (b.kind !== 'line') onEdit(i); }}>
+            {editing === i ? (
+              <textarea className="slide-box-text" aria-label={`${BOX_NAMES[b.kind]} words`} autoFocus value={b.text ?? ''} maxLength={2000}
+                onChange={(e) => { const text = e.target.value; const { text: _, ...rest } = b; put(i, text ? { ...rest, text } : rest, `text:${i}`); }}
+                onBlur={() => onEdit(null)} />
+            ) : b.kind !== 'line' && b.text ? <span className="slide-box-text">{b.text}</span> : null}
+            {picked === i && editing !== i && <span className="slide-box-handle" aria-hidden="true" onPointerDown={down(i, 'size')} onPointerMove={move} onPointerUp={up} onPointerCancel={up} />}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+const NEW_BOX: Record<BoxKind, Box> = {
+  text: { kind: 'text', x: 30, y: 42, w: 40, h: 14 },
+  rect: { kind: 'rect', x: 38, y: 30, w: 24, h: 40 },
+  ellipse: { kind: 'ellipse', x: 38, y: 30, w: 24, h: 40 },
+  line: { kind: 'line', x: 30, y: 50, w: 40, h: 0 },
+};
+/** Colours a box can take: its fill, or a text box's words. */
+const BOX_COLOURS: { name: string; value: string }[] = [
+  { name: 'Ink', value: '#1d1a2e' }, { name: 'White', value: '#ffffff' }, { name: 'Indigo', value: '#5856d6' },
+  { name: 'Blue', value: '#0a84ff' }, { name: 'Green', value: '#30b158' }, { name: 'Yellow', value: '#ffcc00' }, { name: 'Red', value: '#ff453a' },
+];
+const boxIcon = <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 4h12v12H4z" /></svg>;
+/** The picked box's tab: Text box for a text box, Shape for the others (each its own tab, so it comes forward on a change). */
+const boxTab = (kind: BoxKind) => (kind === 'text' ? 'textbox' : 'shape');
+function BoxTab({ kind }: { kind: BoxKind | null }) {
+  useContextualTab({ id: 'textbox', label: 'Text box', icon: boxIcon, key: 'J', when: kind === 'text' });
+  useContextualTab({ id: 'shape', label: 'Shape', icon: boxIcon, key: 'J', when: kind !== null && kind !== 'text' });
+  return null;
 }
 
 /**
@@ -358,6 +457,28 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
     setDraft(next);
     save(slides.map((s, i) => (i === at ? next : s)), tag);
   };
+  // The box picked on this slide, and the one whose words are being typed; a new slide picks none.
+  const [boxAt, setBoxAt] = useState<{ slide: number; i: number | null; editing: number | null }>({ slide: -1, i: null, editing: null });
+  const pickedBox = boxAt.slide === at && boxAt.i !== null && boxAt.i < current.boxes.length ? boxAt.i : null;
+  const editingBox = boxAt.slide === at && boxAt.editing !== null && boxAt.editing < current.boxes.length ? boxAt.editing : null;
+  const pickBox = (i: number | null) => setBoxAt((b) => ({ slide: at, i, editing: b.slide === at && b.editing === i ? b.editing : null }));
+  const editBox = (i: number | null) => setBoxAt({ slide: at, i: i ?? pickedBox, editing: i });
+  const setBoxes = (boxes: Box[], tag = '') => change({ boxes }, tag);
+  const addBox = (kind: BoxKind) => {
+    const next = [...current.boxes, { ...NEW_BOX[kind] }];
+    setBoxes(next);
+    setBoxAt({ slide: at, i: next.length - 1, editing: kind === 'text' ? next.length - 1 : null });
+  };
+  const changeBox = (patch: Partial<Box>) => { if (pickedBox === null) return; setBoxes(current.boxes.map((b, j) => (j === pickedBox ? { ...b, ...patch } : b))); };
+  const orderBox = (by: 1 | -1) => {
+    if (pickedBox === null) return;
+    const to = pickedBox + by;
+    if (to < 0 || to >= current.boxes.length) return;
+    const next = [...current.boxes];
+    [next[pickedBox], next[to]] = [next[to]!, next[pickedBox]!];
+    setBoxes(next);
+    setBoxAt({ slide: at, i: to, editing: null });
+  };
   const insertAt = (i: number, slide: Slide) => { save([...slides.slice(0, i), slide, ...slides.slice(i)]); setAt(i); };
   const insert = (slide: Slide) => insertAt(at + 1, slide);
   const duplicate = (i = at) => insertAt(i + 1, { ...slides[i]! });
@@ -521,6 +642,7 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
       )}
       <SlideTabs />
       <PictureTab when={!!current.picture} />
+      <BoxTab kind={pickedBox !== null ? current.boxes[pickedBox]!.kind : null} />
       {/* Home: making, copying and taking out slides, and Play. */}
       <ToolbarControls label="Slides">
         <button type="button" className="strip-btn" aria-label="Add slide" title="Add slide" onClick={() => insert({ ...blankSlide(), style: current.style })}><Icon d={ICON.add} /></button>
@@ -548,6 +670,9 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
           {barText(adding ? 'Adding…' : 'Picture…', 'Put a picture on this slide', () => picker.current?.click(), { disabled: adding })}
         </ToolbarControls>
       )}
+      <ToolbarControls label="Boxes" tab="insert">
+        {(['text', 'rect', 'ellipse', 'line'] as const).map((k) => <ToolbarItem key={k}>{barText(BOX_NAMES[k], `Put a ${BOX_NAMES[k].toLowerCase()} on this slide`, () => addBox(k))}</ToolbarItem>)}
+      </ToolbarControls>
       <ToolbarControls label="Layouts" tab="insert">
         {LAYOUTS.map((l) => <ToolbarItem key={l.id}>{barText(l.name, `Add a ${l.name} slide after this one`, () => pickLayout(l))}</ToolbarItem>)}
       </ToolbarControls>
@@ -570,6 +695,39 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
           {TOOLS.filter((t) => t.id === 'notes' || t.id === 'rehearse').map((t) => <ToolbarItem key={t.id}>{barText(t.label, `Ask Mobius: ${t.label.toLowerCase()}`, () => onTool(t.id, at), { disabled: busy })}</ToolbarItem>)}
         </ToolbarControls>
       )}
+      {/* The Shape (or Text box) tab, while a box is picked: its colour, its words' size, its place in the stack. */}
+      {pickedBox !== null && (() => {
+        const b = current.boxes[pickedBox]!;
+        const colourOf = b.kind === 'text' ? b.color : b.fill;
+        return (
+          <>
+            <ToolbarControls label={b.kind === 'text' ? 'Text colour' : b.kind === 'line' ? 'Line colour' : 'Fill'} tab={boxTab(b.kind)}>
+              {BOX_COLOURS.map((c) => (
+                <button key={c.value} type="button" className="strip-btn slides-swatch" aria-label={c.name} title={c.name} aria-pressed={colourOf === c.value} style={{ '--swatch': c.value } as CSSProperties}
+                  onMouseDown={(e) => e.preventDefault()} onClick={() => changeBox(b.kind === 'text' ? { color: c.value } : { fill: c.value })} />
+              ))}
+              {barText('Automatic', 'The colour the slide\'s style gives it', () => { const { fill: _f, color: _c, ...rest } = b; setBoxes(current.boxes.map((x, j) => (j === pickedBox ? rest : x))); }, { pressed: colourOf === undefined })}
+            </ToolbarControls>
+            {b.kind !== 'line' && (
+              <ToolbarControls label="Words" tab={boxTab(b.kind)}>
+                {barText('Smaller', 'Make the words smaller', () => changeBox({ size: Math.max(0.3, Math.round(((b.size ?? 1) / 1.25) * 100) / 100) }), { disabled: (b.size ?? 1) <= 0.3 })}
+                {barText('Bigger', 'Make the words bigger', () => changeBox({ size: Math.min(12, Math.round((b.size ?? 1) * 1.25 * 100) / 100) }), { disabled: (b.size ?? 1) >= 12 })}
+                {barText('Edit words', 'Type in this box (Enter)', () => editBox(pickedBox))}
+              </ToolbarControls>
+            )}
+            {b.kind === 'line' && (
+              <ToolbarControls label="Direction" tab={boxTab(b.kind)}>
+                {barText('Turn the other way', 'Run the line between the other two corners', () => changeBox({ flip: !b.flip }), { pressed: !!b.flip })}
+              </ToolbarControls>
+            )}
+            <ToolbarControls label="Arrange" tab={boxTab(b.kind)}>
+              {barText('Bring forward', 'In front of the box above it', () => orderBox(1), { disabled: pickedBox >= current.boxes.length - 1 })}
+              {barText('Send backward', 'Behind the box below it', () => orderBox(-1), { disabled: pickedBox === 0 })}
+              {barText('Delete', 'Take this box off the slide (Delete)', () => { setBoxes(current.boxes.filter((_, j) => j !== pickedBox)); pickBox(null); }, { danger: true })}
+            </ToolbarControls>
+          </>
+        );
+      })()}
       {/* The Picture tab, while this slide has a picture. */}
       {current.picture && (
         <ToolbarControls label="Picture" tab="picture">
@@ -615,12 +773,13 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
         <main className="slides-main">
           <div className="slides-stage">
             <div className="slides-canvas" data-proposed={proposing && changed.has(at) ? true : undefined}
+              onPointerDown={(e) => { if (pickedBox !== null && !(e.target as Element).closest('.slide-box')) pickBox(null); }}
               data-dropping={dropPicture || undefined}
               onDragOver={(e) => { if (canPicture && dragFrom === null && [...e.dataTransfer.types].includes('Files')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; setDropPicture(true); } }}
               onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropPicture(false); }}
               onDrop={(e) => { const f = pictureIn(e.dataTransfer.files); setDropPicture(false); if (f) { e.preventDefault(); void addPicture(f); } }}
               onPaste={(e) => { const f = pictureIn(e.clipboardData?.items); if (f) { e.preventDefault(); void addPicture(f); } }} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDraft(null); }}>
-              <SlideFace slide={current}>
+              <SlideFace slide={current} boxes={<EditBoxes boxes={current.boxes} picked={pickedBox} onPick={pickBox} editing={editingBox} onEdit={editBox} commit={setBoxes} />}>
                 <input className="slide-kicker" aria-label="Kicker" placeholder="Kicker" value={current.kicker} onChange={(e) => change({ kicker: e.target.value }, 'kicker')} />
                 <textarea ref={titleRef} className="slide-title" aria-label="Title" placeholder="Title" rows={1} value={current.title} onChange={(e) => change({ title: e.target.value.replace(/\n/g, ' ') }, 'title')} />
                 {/* The field sits over a list of the same lines, so each bullet keeps its dot as it is typed, as on the slide. */}

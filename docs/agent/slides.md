@@ -1,0 +1,33 @@
+# Slides: a deck's file
+
+A deck is `slides/<folder>/<deck>.md`, plain Markdown. Slides are split by a line `---`. In each slide, in this order:
+
+```markdown
+<!-- style: dark -->
+<!-- transition: push -->
+### Offsite 2027
+## Lisbon, together
+- Three days, eight people
+- No laptops on day two
+
+![](Kickoff files/site.jpg)
+
+Body text, as plain lines.
+
+<!-- box: {"kind":"text","x":8,"y":72,"w":40,"h":12,"text":"Doors at 9","size":1.5} -->
+<!-- box: {"kind":"rect","x":62,"y":18,"w":28,"h":40,"fill":"#ffcc00","text":"New"} -->
+
+Notes:
+What to say on this slide.
+```
+
+- **Style** `<!-- style: light|dark|warm|accent -->`, light when left out. Accent opens a deck, dark marks a section.
+- **Transition** `<!-- transition: none|dissolve|push|move-in -->`, dissolve when left out. `<!-- skip -->` leaves a slide out of Play.
+- `### kicker` above the `##` title, `-` bullets, a picture `![](path)` on its own line (kept beside the deck), other lines body text.
+- **Boxes**: text boxes and shapes over the layout, one comment line each, back to front. `x`, `y`, `w`, `h` are percent
+  of the slide's width and height (0–100). `kind` is `text`, `rect`, `ellipse` or `line` (a line runs from its box's top
+  left to bottom right; `"flip": true` runs it bottom left to top right; `h: 0` is level). `text` is the words (shapes may
+  hold words too, centred), `size` their size against body text (1 when left out, 0.3–12), `fill` a shape's or line's
+  colour and `color` the words' colour, both `#rrggbb`. Leave both out to take the slide style's colour.
+- Keep boxes off the title and bullets unless the slide is built from boxes alone (an empty title is fine).
+- `Notes:` then the presenter notes, last.
