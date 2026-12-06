@@ -219,10 +219,14 @@ export const isNotesFailure = (value: unknown): value is NotesFailure =>
  * One task in a list of the Tasks app: a checkbox line in `tasks/<list>.md`. `line` is where it is in the file.
  * `notes` are the lines indented under it; `parent` is the line of the task it sits under, when it is a subtask.
  */
-export interface TaskItem { line: number; text: string; done: boolean; due: string | null; /** HH:MM on the due date. */ time?: string | null; repeat?: TaskRepeat | null; flagged?: boolean; notes?: string; parent?: number | null; /** When it is planned for, as Things has it: a day (YYYY-MM-DD) or 'someday'. `due` is its deadline. */ when?: string | null; /** The day it was ticked off, for the Logbook. */ doneOn?: string | null }
-/** How a task comes back once ticked off: its due date moves to the next one and it stays open. */
-export type TaskRepeat = 'day' | 'weekday' | 'week' | 'month' | 'year';
-export interface TaskList { list: string; tasks: TaskItem[]; version: string }
+export interface TaskItem { line: number; text: string; done: boolean; due: string | null; /** HH:MM on the due date. */ time?: string | null; /** The line of the heading it is under, when it is under one. */ heading?: number; repeat?: TaskRepeat | null; flagged?: boolean; notes?: string; parent?: number | null; /** When it is planned for, as Things has it: a day (YYYY-MM-DD) or 'someday'. `due` is its deadline. */ when?: string | null; /** The day it was ticked off, for the Logbook. */ doneOn?: string | null }
+/** How a task comes back once ticked off: its due date moves to the next one and it stays open. 'day', 'weekday',
+ *  'week', 'month' or 'year'; '2 weeks' (2-99 days, weeks, months or years); chosen days 'mon, wed, fri'; any but
+ *  chosen days may end ' after done' (counted from when it is ticked off). See apps/desktop/src/task-repeat.ts. */
+export type TaskRepeat = string;
+/** A heading in a list (`## Packing`): the tasks after it, up to the next one, are its section. */
+export interface TaskHeading { line: number; text: string }
+export interface TaskList { list: string; tasks: TaskItem[]; /** In file order; absent from an older host. */ headings?: TaskHeading[]; version: string }
 export interface TaskListInfo { name: string; open: number; done: number; /** The CalDAV account a list is kept on (its changes go there first); absent for the person's own lists. */ account?: string }
 export interface TaskChange { text?: string; done?: boolean; due?: string | null; time?: string | null; repeat?: TaskRepeat | null; flagged?: boolean; notes?: string; /** A day, 'someday', or null to clear it. */ when?: string | null }
 /** Where a task points: its line and its words, which must still match. */
@@ -1076,7 +1080,14 @@ export interface MobiusBridge {
     read(list: string): Promise<TaskList | NotesFailure>;
     createList(name: string): Promise<{ name: string } | NotesFailure>;
     /** `under`: the task it goes under, as a subtask. */
-    add(list: string, text: string, due: string | null, options?: { flagged?: boolean; under?: TaskAt; time?: string; repeat?: TaskRepeat; when?: string }): Promise<TaskList | NotesFailure>;
+    /** `heading`: the heading whose section it goes at the end of. With headings and neither, it goes above the first. */
+    add(list: string, text: string, due: string | null, options?: { flagged?: boolean; under?: TaskAt; heading?: TaskAt; time?: string; repeat?: TaskRepeat; when?: string }): Promise<TaskList | NotesFailure>;
+    addHeading?(list: string, text: string): Promise<TaskList | NotesFailure>;
+    renameHeading?(list: string, line: number, expect: string, to: string): Promise<TaskList | NotesFailure>;
+    /** Its tasks stay, in the section above. */
+    removeHeading?(list: string, line: number, expect: string): Promise<TaskList | NotesFailure>;
+    /** To the end of a section of the same list: under `heading`, or above the first heading when it is absent. */
+    moveInto?(list: string, line: number, expect: string, heading?: TaskAt): Promise<TaskList | NotesFailure>;
     update(list: string, line: number, expect: string, change: TaskChange): Promise<TaskList | NotesFailure>;
     /** Takes its notes and subtasks too; `removed` is what went, for `restore`. */
     remove(list: string, line: number, expect: string): Promise<(TaskList & { removed?: { line: number; text: string } }) | NotesFailure>;
@@ -1160,6 +1171,8 @@ export interface MobiusBridge {
     matrixVerify?(account: string, step: 'start' | 'check' | 'match' | 'differ' | 'cancel'): Promise<MatrixVerification | NotesFailure>;
   };
   /** The Calendar app. Only the Tauri shell has it. */
+  /** A reminder the person set (a task's time, an event's alert), told by the system while Mobius is in the background. */
+  notices?: { remind(title: string, body: string): Promise<{ ok: true; shown: boolean } | NotesFailure> };
   calendar?: {
     calendars(): Promise<string[] | NotesFailure>;
     /** Between two days, both included. */

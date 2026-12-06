@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { isNotesFailure, type NotesFailure, type TaskAt, type TaskChange, type TaskItem, type TaskList, type TaskListInfo, type TaskRepeat } from '@mobius/shared';
+import { isNotesFailure, type NotesFailure, type TaskAt, type TaskChange, type TaskHeading, type TaskItem, type TaskList, type TaskListInfo, type TaskRepeat } from '@mobius/shared';
 import { SMART_VIEWS, type SmartView } from './tasks-view';
 
 import { renamePieceItem } from './pieces';
@@ -27,13 +27,20 @@ function rememberedView(): TasksView {
 /** A task the person picked to look at in the inspector: found again by its words, since lines move. */
 export interface Picked { list: string; text: string }
 /** What was just deleted, for Undo: a task (with its notes and subtasks) or a whole list. */
-export type Deleted = { kind: 'task'; list: string; text: string; line: number; block: string } | { kind: 'list'; list: string; text: string };
+export type Deleted = { kind: 'task'; list: string; text: string; line: number; block: string } | { kind: 'list'; list: string; text: string }
+  /** Several chosen tasks at once: each list's blocks, put back in line order. */
+  | { kind: 'tasks'; count: number; blocks: { list: string; line: number; block: string }[] };
+/** A chosen task (many can be chosen with Ctrl/⌘- or Shift-click, as in Things), by its list, line and words. */
+export interface Chosen { list: string; line: number; text: string }
+const chosenKey = (c: Chosen) => `${c.list}\n${c.line}\n${c.text}`;
 
 /** The Tasks app's state: every list and its tasks, the view that is open, and changes that show at once. */
 export function useTasks() {
   const api = window.mobius.tasks;
   const [lists, setLists] = useState<TaskListInfo[]>([]);
   const [all, setAll] = useState<Record<string, TaskItem[]>>({});
+  // Each list's headings (`## Packing`), in file order: their tasks are their sections.
+  const [headings, setHeadings] = useState<Record<string, TaskHeading[]>>({});
   const [view, setViewState] = useState<TasksView>(rememberedView);
   useEffect(() => { try { window.localStorage.setItem(VIEW_KEY, JSON.stringify(view)); } catch { /* Not kept. */ } }, [view]);
   const [message, setMessage] = useState('');
@@ -42,6 +49,10 @@ export function useTasks() {
   const [query, setQuery] = useState('');
   const [picked, setPicked] = useState<Picked | null>(null);
   const [deleted, setDeleted] = useState<Deleted | null>(null);
+  // Many chosen at once, for doing one thing to all of them (the bar's Selection group).
+  const [chosen, setChosenState] = useState<Chosen[]>([]);
+  const setChosen = useCallback((next: Chosen[]) => { const seen = new Set<string>(); setChosenState(next.filter((c) => !seen.has(chosenKey(c)) && seen.add(chosenKey(c)))); }, []);
+  const isChosen = useCallback((list: string, task: TaskItem) => chosen.some((c) => c.list === list && c.line === task.line && c.text === task.text), [chosen]);
   // The task just ticked off, for Undo: it leaves the list, so the toast is the one way back short of Completed.
   const [finished, setFinished] = useState<Picked | null>(null);
   // Tasks the agent just added or changed, marked for a moment so its work is visible without moving focus.
@@ -64,7 +75,7 @@ export function useTasks() {
     return out;
   }, []);
 
-  const setView = useCallback((next: TasksView) => { setViewState(next); setQuery(''); setPicked(null); }, []);
+  const setView = useCallback((next: TasksView) => { setViewState(next); setQuery(''); setPicked(null); setChosenState([]); }, []);
 
   // Reads can overlap (start-up, a view opening, a change notice): only the newest one paints.
   const reads = useRef(0);
@@ -83,15 +94,18 @@ export function useTasks() {
     }
     retried.current = false;
     const next: Record<string, TaskItem[]> = {};
+    const heads: Record<string, TaskHeading[]> = {};
     await Promise.all(got.map(async (l) => {
       const one = await api!.read(l.name).catch((e: unknown) => ({ ok: false, message: String(e) }) as NotesFailure);
       if (isNotesFailure(one)) console.warn(`[mobius] tasks: ${l.name} could not be read: ${one.message}`);
       next[l.name] = isNotesFailure(one) ? [] : one.tasks;
+      heads[l.name] = isNotesFailure(one) ? [] : one.headings ?? [];
     }));
     for (const l of Object.keys(next)) next[l] = withPending(l, next[l]!);
     if (mine !== reads.current) return next;
     setLists(got);
     setAll(next);
+    setHeadings(heads);
     setLoaded(true);
     return next;
   }, [api, withPending]);
@@ -144,12 +158,13 @@ export function useTasks() {
     }
     setMessage('');
     setAll((cur) => ({ ...cur, [result.list]: withPending(result.list, result.tasks) }));
+    setHeadings((cur) => ({ ...cur, [result.list]: result.headings ?? [] }));
     const open = result.tasks.filter((t) => !t.done).length;
     setLists((cur) => cur.map((l) => (l.name === result.list ? { ...l, open, done: result.tasks.length - open } : l)));
     return true;
   }, [refresh, withPending]);
 
-  const add = useCallback(async (list: string, text: string, due: string | null, options?: { flagged?: boolean; under?: TaskAt; time?: string; repeat?: TaskRepeat; when?: string }) => {
+  const add = useCallback(async (list: string, text: string, due: string | null, options?: { flagged?: boolean; under?: TaskAt; heading?: TaskAt; time?: string; repeat?: TaskRepeat; when?: string }) => {
     if (!(list in live.current)) await refresh();
     return settle(await api?.add(list, text, due, options));
   }, [api, settle, refresh]);
@@ -193,6 +208,12 @@ export function useTasks() {
     if (!d) return false;
     setDeleted(null);
     if (d.kind === 'task') return api?.restore ? settle(await api.restore(d.list, d.line, d.block)) : false;
+    if (d.kind === 'tasks') {
+      // Back in line order, so each goes where it was.
+      let ok = true;
+      for (const b of [...d.blocks].sort((x, y) => x.list.localeCompare(y.list) || x.line - y.line)) ok = (api?.restore ? await settle(await api.restore(b.list, b.line, b.block)) : false) && ok;
+      return ok;
+    }
     const back = await api?.restoreList?.(d.list, d.text);
     if (!back || isNotesFailure(back)) { if (back) setMessage(back.message); return false; }
     await refresh();
@@ -210,6 +231,46 @@ export function useTasks() {
     }
     return ok;
   }, [api, settle, refresh]);
+
+  /** Headings in a list: a new one at the end, new words, or gone (its tasks stay, in the section above). */
+  const addHeading = useCallback(async (list: string, text: string) => (api?.addHeading ? settle(await api.addHeading(list, text)) : false), [api, settle]);
+  const renameHeading = useCallback(async (list: string, h: TaskHeading, to: string) => (api?.renameHeading ? settle(await api.renameHeading(list, h.line, h.text, to)) : false), [api, settle]);
+  const removeHeading = useCallback(async (list: string, h: TaskHeading) => (api?.removeHeading ? settle(await api.removeHeading(list, h.line, h.text)) : false), [api, settle]);
+  /** A task to the end of a heading's section, or (`null`) to the part above the first heading. */
+  const moveInto = useCallback(async (list: string, task: TaskItem, h: TaskHeading | null) => (
+    api?.moveInto ? settle(await api.moveInto(list, task.line, task.text, h ? { line: h.line, expect: h.text } : undefined)) : false
+  ), [api, settle]);
+
+  /**
+   * One thing done to every chosen task: a change, Delete (one Undo puts them all back), or Move to a list. Done from
+   * the last line up in each list, so a task taken out never moves the ones still to do.
+   */
+  const bulk = useCallback(async (what: { change: TaskChange } | { remove: true } | { move: string }) => {
+    const items = chosen.map((c) => ({ c, task: (live.current[c.list] ?? []).find((t) => t.line === c.line && t.text === c.text) }))
+      .filter((x): x is { c: Chosen; task: TaskItem } => x.task !== undefined)
+      // A subtask goes with its task when both are chosen.
+      .filter((x, _, all) => !('remove' in what || 'move' in what) || x.task.parent == null || !all.some((p) => p.c.list === x.c.list && p.task.line === x.task.parent))
+      .sort((a, b) => a.c.list.localeCompare(b.c.list) || b.task.line - a.task.line);
+    setChosenState([]);
+    setPicked(null);
+    if ('change' in what) {
+      for (const { c, task } of items) await change(c.list, task, what.change);
+      return true;
+    }
+    if ('move' in what) {
+      if (!api?.move) return false;
+      for (const { c, task } of items) if (c.list !== what.move) await settle(await api.move(c.list, task.line, task.text, what.move));
+      await refresh();
+      return true;
+    }
+    const blocks: { list: string; line: number; block: string }[] = [];
+    for (const { c, task } of items) {
+      const result = await api?.remove(c.list, task.line, task.text);
+      if (await settle(result) && result && !isNotesFailure(result) && result.removed) blocks.push({ list: c.list, line: result.removed.line, block: result.removed.text });
+    }
+    if (blocks.length) { setFinished(null); setDeleted({ kind: 'tasks', count: blocks.length, blocks }); }
+    return true;
+  }, [api, change, chosen, refresh, settle]);
 
   const clearDone = useCallback(async (list: string) => settle(await api?.clearDone(list)), [api, settle]);
 
@@ -246,12 +307,13 @@ export function useTasks() {
   const pickedTask = picked ? (all[picked.list] ?? []).find((t) => t.text === picked.text) ?? null : null;
 
   return {
-    available: api !== undefined, loaded: loaded || api === undefined, lists, all, view, setView, message, query, setQuery, picked: pickedTask ? { list: picked!.list, task: pickedTask } : null, pick: setPicked,
+    available: api !== undefined, loaded: loaded || api === undefined, lists, all, headings, view, setView, message, query, setQuery, picked: pickedTask ? { list: picked!.list, task: pickedTask } : null, pick: setPicked,
     deleted, undoDelete, dismissDeleted: () => setDeleted(null), ask,
+    chosen, setChosen, isChosen, bulk,
     finished, undoComplete, dismissFinished: () => setFinished(null),
     /** Undo for whatever was last done that offers it: a delete or a tick. */
     undoLast: () => (deleted ? undoDelete() : finished ? undoComplete() : Promise.resolve(false)),
-    add, change, complete, remove, move, clearDone, createList, renameList, deleteList, isFresh, refresh,
+    add, change, complete, remove, move, clearDone, addHeading, renameHeading, removeHeading, moveInto, createList, renameList, deleteList, isFresh, refresh,
   };
 }
 

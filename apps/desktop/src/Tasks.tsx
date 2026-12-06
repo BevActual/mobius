@@ -1,10 +1,10 @@
 import { assignEntries, taskAssignment } from './assign';
 import { startBranch } from './code-branch';
-import { Fragment, useEffect, useLayoutEffect, useRef, useState, type DragEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import { onCommand } from './commands';
-import type { TaskItem, TaskRepeat } from '@mobius/shared';
-import { arrange, byDay, byDone, byList, DEFAULT_LIST_NAME, planDay, SOMEDAY, upcomingDay, whenLabel, TASK_FILTERS, TASK_SORTS, type TaskFilter, type TaskSort, dueLabel, isoDay, listColor, nest, parseWhenAndTime, REPEATS, repeatName, searchTasks, SMART_VIEWS, smartName, smartView, splitDone, tasksGlance, timeWords, type Located, type SmartView } from './tasks-view';
-import type { TasksState } from './useTasks';
+import type { TaskAt, TaskHeading, TaskItem, TaskRepeat } from '@mobius/shared';
+import { arrange, byDay, byDone, byList, DEFAULT_LIST_NAME, planDay, SOMEDAY, upcomingDay, whenLabel, TASK_FILTERS, TASK_SORTS, type TaskFilter, type TaskSort, dueLabel, isoDay, listColor, nest, parseWhenAndTime, REPEATS, repeatName, searchTasks, SMART_VIEWS, tagSearched, tasksTagged, withTags, smartName, smartView, splitDone, tasksGlance, timeWords, type Located, type SmartView } from './tasks-view';
+import type { Chosen, TasksState } from './useTasks';
 import { ChangeBar, ReviewActions, WhyThis } from './ReviewBar';
 import { keepTurn, turnId } from './ReviewStrip';
 import { useTurnFileChanged } from './liveMarks';
@@ -17,6 +17,10 @@ import { showPiece } from './pieces';
 import { foldWhile } from './app-motion';
 import { FADE_MS, GROW_MS } from './motion';
 import { AppGlance, useGlanceSlot } from './PanelSlots';
+import { TaskRepeatDialog } from './TaskRepeatDialog';
+
+/** The Repeat menu's last choice: opens the custom repeat sheet. */
+const CUSTOM = '__custom';
 
 /** Tasks' Glance (Instrument, "The Mobius panel: slots"): across every list, what is overdue, due today and flagged. */
 const TASKS_TABS = [{ id: 'home', label: 'Home', key: 'H' }] as const;
@@ -44,14 +48,30 @@ const MOD = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator
 const DEADLINE_KEYS = MOD === '⌘' ? '⌘⇧D' : 'Ctrl+Shift+D';
 
 /** Moves the keyboard to the task row before or after this one on the page (or back to the add field from the first). */
-function stepRow(from: HTMLElement, by: 1 | -1) {
+function stepRow(from: HTMLElement, by: 1 | -1): HTMLElement | null {
   const page = from.closest('.tasks-main');
-  if (!page) return;
+  if (!page) return null;
   const rows = [...page.querySelectorAll<HTMLElement>('.task-line[tabindex]')];
   const at = rows.indexOf(from);
   const next = rows[at + by];
   if (next) { next.focus(); next.scrollIntoView({ block: 'nearest' }); }
   else if (by === -1) page.querySelector<HTMLInputElement>('.task-new input[aria-label="New task"]')?.focus();
+  return next ?? null;
+}
+
+/** The task a row stands for, from its `data-choose`. */
+function choiceOf(row: HTMLElement): Chosen | null {
+  try { return JSON.parse(row.dataset.choose ?? 'null') as Chosen | null; } catch { return null; }
+}
+/** Every task row on the page from the one for `anchor` to `to`, either way round (Shift-click). */
+function rowsBetween(to: HTMLElement, anchor: Chosen | undefined): Chosen[] {
+  const page = to.closest('.tasks-main');
+  if (!page || !anchor) return [];
+  const rows = [...page.querySelectorAll<HTMLElement>('.task-line[data-choose]')];
+  const end = rows.indexOf(to);
+  const start = rows.findIndex((r) => { const c = choiceOf(r); return c?.list === anchor.list && c.line === anchor.line; });
+  if (start < 0 || end < 0) return [];
+  return rows.slice(Math.min(start, end), Math.max(start, end) + 1).map(choiceOf).filter((c): c is Chosen => c !== null);
 }
 
 /**
@@ -128,6 +148,8 @@ export function TasksSidebar({ tasks, pin, changed, pinned, onPin, starts, onSta
     },
   });
   const deletingInfo = tasks.lists.find((l) => l.name === deleting);
+  // #tags in the tasks' words (as Notes has them): each one lists its open tasks across every list.
+  const tagged = useMemo(() => tasksTagged(tasks.all), [tasks.all]);
   return (
     <AppSidebar label="Lists">
       <SidebarSearch label="Search tasks" value={tasks.query} onChange={tasks.setQuery} />
@@ -194,6 +216,14 @@ export function TasksSidebar({ tasks, pin, changed, pinned, onPin, starts, onSta
             </li>
           ))}
         </SidebarSection>
+        {tagged.length > 0 && (
+          <SidebarSection title="Tags">
+            {tagged.map((t) => (
+              <SidebarRow key={t.tag} label={`#${t.tag}`} count={t.count} title={t.count === 1 ? '1 open task' : `${t.count} open tasks`}
+                current={tagSearched(tasks.query)?.toLowerCase() === t.tag.toLowerCase()} onSelect={() => tasks.setQuery(`#${t.tag}`)} />
+            ))}
+          </SidebarSection>
+        )}
         <FromMobius items={tasks.lists.filter((l) => changed?.has(l.name)).map((l) => ({ key: l.name, name: l.name, current: current('list', l.name) === 'page', onOpen: () => tasks.setView({ kind: 'list', name: l.name }) }))} />
       </nav>
     </AppSidebar>
@@ -320,6 +350,22 @@ function TaskRow({ tasks, list, task, subtasks = [], showList, now, proposed = f
     else setWords(task.text);
   };
   const isPicked = tasks.picked?.list === list && tasks.picked.task.line === task.line;
+  const chosen = tasks.isChosen(list, task);
+  const me = { list, line: task.line, text: task.text };
+  // Ctrl/⌘-click adds or takes away one task; Shift-click takes every row from the last one chosen (or the picked one)
+  // to this one, as in Things and Finder. A plain click does what it always did, and lets the others go.
+  const chooseClick = (e: ReactMouseEvent<HTMLDivElement>) => {
+    const mod = e.metaKey || e.ctrlKey;
+    if (!mod && !e.shiftKey) { if (tasks.chosen.length) tasks.setChosen([]); return; }
+    if ((e.target as HTMLElement).closest('.task-check, input, textarea')) return;
+    e.preventDefault();
+    e.stopPropagation();
+    window.getSelection()?.removeAllRanges();
+    const start = tasks.chosen.length === 0 && tasks.picked ? [{ list: tasks.picked.list, line: tasks.picked.task.line, text: tasks.picked.task.text }] : [];
+    if (mod) { tasks.setChosen(chosen ? tasks.chosen.filter((c) => !(c.list === list && c.line === task.line)) : [...start, ...tasks.chosen, me]); return; }
+    const anchor = tasks.chosen[tasks.chosen.length - 1] ?? start[0];
+    tasks.setChosen([...start, ...tasks.chosen, ...rowsBetween(e.currentTarget, anchor), me]);
+  };
   const tick = () => { if (task.done) void tasks.change(list, task, { done: false }); else completing.toggle(); };
   const details = () => tasks.pick(isPicked ? null : { list, text: task.text });
   const setDue = (due: string | null) => void tasks.change(list, task, { due });
@@ -339,7 +385,14 @@ function TaskRow({ tasks, list, task, subtasks = [], showList, now, proposed = f
   const onKey = (e: ReactKeyboardEvent<HTMLDivElement>) => {
     if (e.target !== e.currentTarget) return;
     const mod = e.metaKey || e.ctrlKey;
-    if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && !mod) { e.preventDefault(); stepRow(e.currentTarget, e.key === 'ArrowDown' ? 1 : -1); }
+    // Shift+arrows choose as they go: this task and the next.
+    if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && !mod && e.shiftKey) {
+      e.preventDefault();
+      const next = stepRow(e.currentTarget, e.key === 'ArrowDown' ? 1 : -1);
+      const theirs = next ? choiceOf(next) : null;
+      tasks.setChosen([...tasks.chosen, me, ...(theirs ? [theirs] : [])]);
+    }
+    else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && !mod) { e.preventDefault(); stepRow(e.currentTarget, e.key === 'ArrowDown' ? 1 : -1); }
     else if (e.key === ' ') { e.preventDefault(); tick(); }
     else if (e.key === 'Enter') { e.preventDefault(); setWords(task.text); setEditing(true); }
     else if (mod && e.key.toLowerCase() === 'i') { e.preventDefault(); details(); }
@@ -375,7 +428,7 @@ function TaskRow({ tasks, list, task, subtasks = [], showList, now, proposed = f
   const note = (task.notes ?? '').split('\n')[0] ?? '';
   const subsDone = subtasks.filter((s) => s.done).length;
   return (
-    <li ref={completing.row} className="task" data-done={task.done || completing.on || undefined} data-fresh={tasks.isFresh(list, task) || undefined} data-proposed={proposed || undefined} data-picked={isPicked || undefined}
+    <li ref={completing.row} className="task" data-chosen={chosen || undefined} data-done={task.done || completing.on || undefined} data-fresh={tasks.isFresh(list, task) || undefined} data-proposed={proposed || undefined} data-picked={isPicked || undefined}
       data-color={listColor(list)} data-sub={task.parent != null || undefined} data-drop={dropBefore || undefined}
       draggable={reorder && !editing && !dating}
       onDragStart={(e) => { e.dataTransfer.setData(DRAG, JSON.stringify({ list, line: task.line, text: task.text })); e.dataTransfer.effectAllowed = 'move'; }}
@@ -387,7 +440,8 @@ function TaskRow({ tasks, list, task, subtasks = [], showList, now, proposed = f
         const moving = d && findTask(tasks, d);
         if (d && moving) { e.preventDefault(); e.stopPropagation(); void tasks.move(d.list, moving, list, task); }
       } : undefined}>
-      <div ref={line} className="task-line" tabIndex={-1} aria-label={task.text} data-menu={menu ? true : undefined} data-tip-above={proposed || undefined} onKeyDown={onKey}
+      <div ref={line} className="task-line" tabIndex={-1} aria-label={task.text} aria-selected={chosen || undefined} data-menu={menu ? true : undefined} data-tip-above={proposed || undefined} onKeyDown={onKey}
+        data-choose={JSON.stringify({ list, line: task.line, text: task.text })} onClickCapture={chooseClick}
         onMouseDown={(e) => { if (e.target === e.currentTarget) e.currentTarget.focus(); }}
         onContextMenu={(e) => { if ((e.target as HTMLElement).closest('input, textarea')) return; e.preventDefault(); e.currentTarget.focus(); setMenu({ x: e.clientX, y: e.clientY }); }}>
         <button type="button" role="checkbox" aria-checked={task.done || completing.on} aria-label={task.text} className="task-check"
@@ -398,7 +452,7 @@ function TaskRow({ tasks, list, task, subtasks = [], showList, now, proposed = f
           {editing ? (
             <input ref={field} className="task-edit" aria-label={`Edit ${task.text}`} value={words} maxLength={500} onChange={(e) => setWords(e.target.value)} onBlur={() => finish(true)} onKeyDown={(e) => { if (e.key === 'Enter') finish(true); if (e.key === 'Escape') finish(false); }} />
           ) : (
-            <button type="button" className="task-text" title="Click to change" onClick={() => { setWords(task.text); setEditing(true); }}>{task.text}</button>
+            <button type="button" className="task-text" title="Click to change" onClick={() => { setWords(task.text); setEditing(true); }}>{withTags(task.text).map((part, i) => (part.tag ? <span key={i} className="task-tag">{part.text}</span> : part.text))}</button>
           )}
           {note && <TaskNote text={note} />}
         </div>
@@ -498,6 +552,7 @@ function TaskInspector({ tasks, list, task, onAsk }: { tasks: TasksState; list: 
   const [title, setTitle] = useState(task.text);
   const [notes, setNotes] = useState(task.notes ?? '');
   const [sub, setSub] = useState('');
+  const [customRepeat, setCustomRepeat] = useState(false);
   useEffect(() => { setTitle(task.text); }, [task.text]);
   useEffect(() => { setNotes(task.notes ?? ''); }, [task.notes, task.line]);
   useEffect(() => {
@@ -555,9 +610,12 @@ function TaskInspector({ tasks, list, task, onAsk }: { tasks: TasksState; list: 
         )}
         <div className="inspector-row">
           <span className="inspector-label"><span className="task-repeat"><RepeatGlyph /></span>Repeat</span>
-          <Select label="Repeat" hideLabel value={task.repeat ?? ''} onChange={(v) => void tasks.change(list, task, { repeat: (v || null) as TaskRepeat | null })}
-            choices={[{ value: '', label: 'Never' }, ...REPEATS.map((r) => ({ value: r.id as string, label: r.name }))]} />
+          <Select label="Repeat" hideLabel value={task.repeat ?? ''} onChange={(v) => { if (v === CUSTOM) setCustomRepeat(true); else void tasks.change(list, task, { repeat: (v || null) as TaskRepeat | null }); }}
+            choices={[{ value: '', label: 'Never' }, ...REPEATS.map((r) => ({ value: r.id as string, label: r.name })),
+              ...(task.repeat && !REPEATS.some((r) => r.id === task.repeat) ? [{ value: task.repeat, label: repeatName(task.repeat) }] : []),
+              { value: CUSTOM, label: 'Custom…' }]} />
         </div>
+        {customRepeat && <TaskRepeatDialog open repeat={task.repeat} onClose={() => setCustomRepeat(false)} onSet={(r) => void tasks.change(list, task, { repeat: r })} />}
         {task.repeat && <p className="inspector-hint">{!task.due && planDay(task) ? 'Ticking it off moves When to its next day.' : 'Ticking it off moves it to its next day.'}</p>}
         {task.due && <div className="inspector-chips"><button type="button" className="chip" onClick={() => void tasks.change(list, task, { due: null })}>No deadline</button></div>}
       </section>
@@ -609,7 +667,7 @@ const saidWords = (said: { due: string; time?: string }, now: Date) => [dueLabel
 
 /** The add field: a date said at the end ("tomorrow", "by fri") becomes the deadline, shown as a chip to take back.
  *  `defaultWhen`: what a task typed here is planned for (today in Today, the day under a day in Upcoming, Someday). */
-function NewTask({ tasks, placeholder, target, defaultWhen, focusToken }: { tasks: TasksState; placeholder: string; target: string; defaultWhen: string | null; focusToken: number }) {
+function NewTask({ tasks, placeholder, target, defaultWhen, focusToken, heading }: { tasks: TasksState; placeholder: string; target: string; defaultWhen: string | null; focusToken: number; heading?: TaskAt }) {
   const [text, setText] = useState('');
   const [due, setDue] = useState('');
   const [literal, setLiteral] = useState(false);
@@ -628,7 +686,7 @@ function NewTask({ tasks, placeholder, target, defaultWhen, focusToken }: { task
     const typed = { text, due, literal };
     setText(''); setDue(''); setLiteral(false);
     input.current?.focus();
-    const options = { ...(said?.time && date === said.due ? { time: said.time } : {}), ...(defaultWhen ? { when: defaultWhen } : {}) };
+    const options = { ...(said?.time && date === said.due ? { time: said.time } : {}), ...(defaultWhen ? { when: defaultWhen } : {}), ...(heading ? { heading } : {}) };
     const added = await tasks.add(target, words, date, Object.keys(options).length ? options : undefined);
     if (!added && typing.current === '') { setText(typed.text); setDue(typed.due); setLiteral(typed.literal); }
   };
@@ -694,14 +752,29 @@ export function TasksPage({ tasks, focusToken = 0, review = null, working = fals
     return () => window.removeEventListener('keydown', onKey);
   }, [tasks]);
   useEffect(() => { setShowDone(false); }, [view]);
+  // Esc lets the chosen tasks go (outside a field or a menu).
+  const anyChosen = tasks.chosen.length > 0;
+  const { setChosen } = tasks;
+  useEffect(() => {
+    if (!anyChosen) return undefined;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented && !(e.target as HTMLElement | null)?.closest('input, textarea, [role="menu"], [role="dialog"]')) setChosen([]); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [anyChosen, setChosen]);
   const ask = onAsk ?? tasks.ask.current ?? undefined;
   // A task typed in Today is due today; anything typed outside a list lands in the Inbox.
   const target = view.kind === 'list' ? view.name : DEFAULT_LIST_NAME;
   // A group's + (a list in Anytime, a day in Upcoming): the box above adds there until the view changes.
-  const [addTo, setAddTo] = useState<{ list?: string; when?: string; label: string; token: number } | null>(null);
+  const [addTo, setAddTo] = useState<{ list?: string; when?: string; heading?: TaskAt; label: string; token: number } | null>(null);
   useEffect(() => { setAddTo(null); }, [view]);
-  const addHere = (to: { list?: string; when?: string; label: string }) => setAddTo((cur) => ({ ...to, token: (cur?.token ?? 0) + 1 }));
-  const groupAdd = (to: { list?: string; when?: string; label: string }) => (
+  const addHere = (to: { list?: string; when?: string; heading?: TaskAt; label: string }) => setAddTo((cur) => ({ ...to, token: (cur?.token ?? 0) + 1 }));
+  // Headings in a list (Things): a new one is named in a field at the end of the list; one is renamed in place.
+  const [naming, setNaming] = useState(false);
+  const [renamingHeading, setRenamingHeading] = useState<number | null>(null);
+  const [headingMenu, setHeadingMenu] = useState<{ line: number; x: number; y: number } | null>(null);
+  const [dropOnHeading, setDropOnHeading] = useState<number | null>(null);
+  useEffect(() => { setNaming(false); setRenamingHeading(null); }, [view]);
+  const groupAdd = (to: { list?: string; when?: string; heading?: TaskAt; label: string }) => (
     <button type="button" className="tasks-group-add" aria-label={`Add a task ${to.label}`} title={`Add a task ${to.label}`} onClick={() => addHere(to)}>
       <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3.5v9M3.5 8h9" /></svg>
     </button>
@@ -725,8 +798,11 @@ export function TasksPage({ tasks, focusToken = 0, review = null, working = fals
   let changeShown = false;
   let empty = '';
   if (query) {
-    const found = searchTasks(query, tasks.all);
-    body = byList(found).map((g) => (
+    // A tag (from Tags) lists its open tasks, as its count says; a search in words finds done ones too.
+    const found = searchTasks(query, tasks.all).filter((r) => !tagSearched(query) || !r.task.done);
+    // In the lists' own order (reads land in any order).
+    const order = tasks.lists.map((l) => l.name);
+    body = byList(found).sort((a, b) => order.indexOf(a.list) - order.indexOf(b.list)).map((g) => (
       <section key={g.list} className="tasks-group" data-color={listColor(g.list)} aria-label={g.list}>
         <h2 className="tasks-group-head"><span className="list-dot" data-color={listColor(g.list)} aria-hidden="true" />{g.list}<span className="tasks-group-count">{g.rows.length}</span></h2>
         <ul className="task-items" role="list" aria-label="To do">{g.rows.map((r) => row(r, { showList: false }))}</ul>
@@ -744,20 +820,69 @@ export function TasksPage({ tasks, focusToken = 0, review = null, working = fals
     const changed = review ? open.filter((task) => proposal.isNew(task.text)) : [];
     const lastNew = changed[changed.length - 1];
     changeShown = lastNew !== undefined;
+    const listName = view.name;
+    const heads = tasks.headings[listName] ?? [];
+    const rowsOf = (items: TaskItem[]) => items.map((task) => [
+      row({ list: listName, task }, { showList: false, reorder: sort === 'manual' && filter === 'all', subtasks: subsOf(task) }),
+      task === lastNew && review && !working && (
+        <li key="mobius-change" className="task-change">
+          <ChangeBar floating who={changed.length > 1 ? `Mobius changed ${changed.length} tasks` : 'Mobius changed this'} why={<WhyThis conversation={review.conversation} />}
+            onKeep={proposal.keep} onDiscard={proposal.discard} problem={proposal.problem}
+            discardTitle="Put this list back as it was before that turn" keepTitle="Keep what Mobius changed in that turn" />
+        </li>
+      ),
+    ]);
+    const dropInto = (h: TaskHeading, at: number) => ({
+      onDragOver: (e: DragEvent) => { if (isTaskDrag(e)) { e.preventDefault(); setDropOnHeading(at); } },
+      onDragLeave: () => setDropOnHeading((d) => (d === at ? null : d)),
+      onDrop: (e: DragEvent) => {
+        setDropOnHeading(null);
+        const d = dragged(e);
+        const t = d && findTask(tasks, d);
+        if (d && t && d.list === listName) { e.preventDefault(); void tasks.moveInto(listName, t, h); }
+      },
+    });
     body = (
       <>
-        <ul className="task-items" role="list" aria-label="To do">
-          {open.map((task) => [
-            row({ list: view.name, task }, { showList: false, reorder: sort === 'manual' && filter === 'all', subtasks: subsOf(task) }),
-            task === lastNew && review && !working && (
-              <li key="mobius-change" className="task-change">
-                <ChangeBar floating who={changed.length > 1 ? `Mobius changed ${changed.length} tasks` : 'Mobius changed this'} why={<WhyThis conversation={review.conversation} />}
-                  onKeep={proposal.keep} onDiscard={proposal.discard} problem={proposal.problem}
-                  discardTitle="Put this list back as it was before that turn" keepTitle="Keep what Mobius changed in that turn" />
-              </li>
-            ),
-          ])}
-        </ul>
+        <ul className="task-items" role="list" aria-label="To do">{rowsOf(open.filter((t) => t.heading == null))}</ul>
+        {heads.map((h) => {
+          const mine = open.filter((t) => t.heading === h.line);
+          return (
+            <section key={`${h.line}:${h.text}`} className="tasks-group task-section" aria-label={h.text}>
+              {renamingHeading === h.line ? (
+                <form className="task-heading-name" onSubmit={(e) => { e.preventDefault(); const to = String(new FormData(e.currentTarget).get('name') ?? '').trim(); if (to && to !== h.text) void tasks.renameHeading(listName, h, to); setRenamingHeading(null); }}>
+                  <input autoFocus name="name" data-bare aria-label={`New name for ${h.text}`} defaultValue={h.text} maxLength={120} onFocus={(e) => e.currentTarget.select()}
+                    onBlur={(e) => e.currentTarget.form?.requestSubmit()} onKeyDown={(e) => { if (e.key === 'Escape') setRenamingHeading(null); }} />
+                </form>
+              ) : (
+                <h2 className="tasks-group-head task-heading" data-drop={dropOnHeading === h.line || undefined} {...dropInto(h, h.line)}
+                  onContextMenu={(e) => { e.preventDefault(); setHeadingMenu({ line: h.line, x: e.clientX, y: e.clientY }); }}>
+                  <button type="button" className="task-heading-text" title="Double-click to rename" onDoubleClick={() => setRenamingHeading(h.line)}>{h.text}</button>
+                  <span className="tasks-group-count">{mine.length || ''}</span>
+                  {groupAdd({ list: listName, heading: { line: h.line, expect: h.text }, label: `under ${h.text}` })}
+                  <button type="button" className="tasks-group-add" aria-label={`More for ${h.text}`} aria-haspopup="menu" title="More"
+                    onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setHeadingMenu({ line: h.line, x: r.left, y: r.bottom + 4 }); }}>
+                    <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="5" cy="10" r="1.2" /><circle cx="10" cy="10" r="1.2" /><circle cx="15" cy="10" r="1.2" /></svg>
+                  </button>
+                  {headingMenu?.line === h.line && (
+                    <PointMenu x={headingMenu.x} y={headingMenu.y} label={h.text} onClose={() => setHeadingMenu(null)} entries={[
+                      { label: 'Add a task here', run: () => addHere({ list: listName, heading: { line: h.line, expect: h.text }, label: `under ${h.text}` }) },
+                      { label: 'Rename heading', run: () => setRenamingHeading(h.line) },
+                      { label: 'Remove heading', separated: true, run: () => void tasks.removeHeading(listName, h) },
+                    ]} />
+                  )}
+                </h2>
+              )}
+              <ul className="task-items" role="list" aria-label={`To do under ${h.text}`}>{rowsOf(mine)}</ul>
+            </section>
+          );
+        })}
+        {naming && (
+          <form className="task-heading-name" onSubmit={(e) => { e.preventDefault(); const name = String(new FormData(e.currentTarget).get('name') ?? '').trim(); setNaming(false); if (name) void tasks.addHeading(listName, name); }}>
+            <input autoFocus name="name" data-bare aria-label="Heading name" placeholder="Heading name" maxLength={120}
+              onBlur={(e) => e.currentTarget.form?.requestSubmit()} onKeyDown={(e) => { if (e.key === 'Escape') setNaming(false); }} />
+          </form>
+        )}
         <div className="task-drop-end" data-drop={dropEnd || undefined}
           onDragOver={(e) => { if (isTaskDrag(e)) { e.preventDefault(); setDropEnd(true); } }} onDragLeave={() => setDropEnd(false)}
           onDrop={(e) => { setDropEnd(false); const d = dragged(e); const t = d && findTask(tasks, d); if (d && t) { e.preventDefault(); void tasks.move(d.list, t, view.name); } }} />
@@ -781,8 +906,8 @@ export function TasksPage({ tasks, focusToken = 0, review = null, working = fals
       </>
     );
     if (open.length === 0 && split.open.length > 0) empty = 'No tasks match this filter.';
-    else if (open.length === 0 && done.length === 0) empty = 'Type above to add a task, or ask Mobius to plan it with you.';
-    else if (open.length === 0) empty = 'All done.';
+    else if (open.length === 0 && done.length === 0 && heads.length === 0) empty = 'Type above to add a task, or ask Mobius to plan it with you.';
+    else if (open.length === 0 && heads.length === 0) empty = 'All done.';
   } else {
     const rows = smartView(view.id, tasks.all, now);
     if (view.id === 'all' || view.id === 'someday') {
@@ -836,6 +961,11 @@ export function TasksPage({ tasks, focusToken = 0, review = null, working = fals
           <button type="button" className="strip-btn" aria-label="New task" title="New task (N)" onClick={() => setNewToken((n) => n + 1)}>
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 5v10M5 10h10" /></svg>
           </button>
+          {view.kind === 'list' && !query && (
+            <button type="button" className="strip-btn" aria-label="New heading" title="New heading: a section in this list" onClick={() => setNaming(true)}>
+              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 5v10M12 5v10M4 10h8M15 9.5h2.5M16.2 8.3v2.4" /></svg>
+            </button>
+          )}
           <Menu label="Filter" entries={TASK_FILTERS.map((f) => ({ label: f.name, checked: filter === f.id, run: () => choose<TaskFilter>(FILTER_KEY, setFilter)(f.id) }))}
             trigger={<button type="button" className="strip-btn" aria-label="Filter" title="Filter" aria-pressed={filter !== 'all'}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 6h12M6.5 10h7M9 14h2" /></svg></button>} />
           <Menu label="Sort" entries={TASK_SORTS.map((o) => ({ label: o.name, checked: sort === o.id, run: () => choose<TaskSort>(SORT_KEY, setSort)(o.id) }))}
@@ -844,7 +974,22 @@ export function TasksPage({ tasks, focusToken = 0, review = null, working = fals
       </ToolbarControls>
       <TasksTabs />
       {/* The picked task: when it is due, its flag, done or gone, without going to Details. */}
-      {picked && (
+      {/* Many chosen (Ctrl/⌘- or Shift-click): one thing to all of them. */}
+      {tasks.chosen.length > 0 ? (
+        <ToolbarControls label="Selection">
+          <span className="tasks-chosen-count" role="status">{tasks.chosen.length} chosen</span>
+          {barText('Done', 'Tick them all off', () => void tasks.bulk({ change: { done: true } }))}
+          {barText('Today', 'Do them today', () => void tasks.bulk({ change: { when: isoDay(new Date()) } }))}
+          {barText('Someday', 'Put them off to someday', () => void tasks.bulk({ change: { when: SOMEDAY } }))}
+          {barText('Flag', 'Flag them all', () => void tasks.bulk({ change: { flagged: true } }))}
+          <Menu label="Move to" entries={tasks.lists.map((l) => ({ label: l.name, run: () => void tasks.bulk({ move: l.name }) }))}
+            trigger={<button type="button" className="strip-btn bar-text-btn" title="Move them to another list">Move to…</button>} />
+          {barText('Delete', 'Delete them all', () => void tasks.bulk({ remove: true }))}
+          <button type="button" className="strip-btn" aria-label="Clear the selection" title="Clear the selection (Esc)" onClick={() => tasks.setChosen([])}>
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 6l8 8M14 6l-8 8" /></svg>
+          </button>
+        </ToolbarControls>
+      ) : picked && (
         <ToolbarControls label="Task">
           {quickDays(new Date()).slice(0, 2).map((q) => <Fragment key={q.label}>{barText(q.label, `Do it ${q.label.toLowerCase()}`, () => void tasks.change(picked.list, picked.task, { when: q.day }), picked.task.when === q.day)}</Fragment>)}
           {barText('Someday', 'Put it off to someday', () => void tasks.change(picked.list, picked.task, { when: SOMEDAY }), picked.task.when === SOMEDAY)}
@@ -866,9 +1011,9 @@ export function TasksPage({ tasks, focusToken = 0, review = null, working = fals
               {proposal.problem && <span className="review-problem" role="alert">{proposal.problem}</span>}
             </div>
           )}
-          {query && <p className="tasks-searching">Results for “{query}” <button type="button" className="btn" onClick={() => tasks.setQuery('')}>Clear</button></p>}
+          {query && <p className="tasks-searching">{tagSearched(query) ? `Tagged #${tagSearched(query)}` : `Results for “${query}”`} <button type="button" className="btn" onClick={() => tasks.setQuery('')}>Clear</button></p>}
           {!query && view.kind === 'smart' && view.id === 'completed' ? null : !query && (
-            <NewTask tasks={tasks} target={addTo?.list ?? target} focusToken={focusToken + newToken + (addTo?.token ?? 0)}
+            <NewTask tasks={tasks} target={addTo?.list ?? target} heading={addTo?.heading} focusToken={focusToken + newToken + (addTo?.token ?? 0)}
               defaultWhen={addTo?.when ?? (view.kind === 'smart' ? (view.id === 'today' ? isoDay(now) : view.id === 'someday' ? SOMEDAY : null) : null)}
               placeholder={addTo ? `Add a task ${addTo.label}` : view.kind === 'list' ? `Add to ${view.name}` : view.id === 'today' ? 'Add something for today' : view.id === 'someday' ? 'Add something for someday' : `Add to ${DEFAULT_LIST_NAME}`} />
           )}
@@ -880,7 +1025,7 @@ export function TasksPage({ tasks, focusToken = 0, review = null, working = fals
           <UndoToast text={`Completed “${tasks.finished.text}”`} onUndo={() => void tasks.undoComplete()} onDismiss={tasks.dismissFinished} />
         )}
         {tasks.deleted && (
-          <UndoToast text={`${tasks.deleted.kind === 'list' ? 'Deleted the list' : 'Deleted'} “${tasks.deleted.kind === 'list' ? tasks.deleted.list : tasks.deleted.text}”`} onUndo={() => void tasks.undoDelete()} onDismiss={tasks.dismissDeleted} />
+          <UndoToast text={tasks.deleted.kind === 'tasks' ? `Deleted ${tasks.deleted.count} ${tasks.deleted.count === 1 ? 'task' : 'tasks'}` : `${tasks.deleted.kind === 'list' ? 'Deleted the list' : 'Deleted'} “${tasks.deleted.kind === 'list' ? tasks.deleted.list : tasks.deleted.text}”`} onUndo={() => void tasks.undoDelete()} onDismiss={tasks.dismissDeleted} />
         )}
       </section>
     </PanelLayout>

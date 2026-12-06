@@ -3,6 +3,7 @@ import { isNotesFailure, type DeletedNote, type NoteHit, type Notebook } from '@
 import { copyTitle, liveTitle, nearestPage, onPageChanged, retitled, type SaveStatus } from './notes-state';
 import { NOTE_ADDED_EVENT } from './pieces';
 import { saveBeforeQuit, saveTypedOnHandBack } from './saveBeforeQuit';
+import { isLockedNote, makeKey, rememberPassword, seal, sessionPassword, unseal, type NoteKey } from './note-lock';
 
 const SAVE_DELAY_MS = 500;
 /** Said when another page is asked for while the open one waits on Keep mine or Use their version. */
@@ -45,6 +46,16 @@ export function useNotes(kind: NotesKind = 'notes', active = true) {
   // How many times the open page was read again because Mobius (or an undo) changed it, so a review can be worked out
   // again from what is on screen now.
   const [reloads, setReloads] = useState(0);
+  // A note locked with a password (note-lock.ts): 'locked' until its password is given, then 'open' with the key it is
+  // sealed with again on every save. Only Notes locks notes.
+  const [lock, setLock] = useState<{ path: string; state: 'locked'; sealed: string } | { path: string; state: 'open'; key: NoteKey } | null>(null);
+  const lockNow = useRef(lock);
+  lockNow.current = lock;
+  /** What is written for the open page: its words, sealed when it is a locked note opened with its password. */
+  const written = useCallback(async (path: string, words: string): Promise<string> => {
+    const l = lockNow.current;
+    return l && l.path === path && l.state === 'open' ? seal(words, l.key) : words;
+  }, []);
   const live = useRef({ page, text, status });
   live.current = { page, text, status };
   // The list as last shown, so a page gone from disk can be followed by the one that was beside it.
@@ -71,7 +82,9 @@ export function useNotes(kind: NotesKind = 'notes', active = true) {
     const { page: p, text: sent } = live.current;
     if (!api || !p) return true;
     setStatus('saving');
-    const result = await api.save(p.path, sent, force ? null : p.base);
+    // A locked note open with its password is never left in the open on disk: what is written is sealed.
+    if (lockNow.current?.path === p.path && lockNow.current.state === 'locked') { setStatus('saved'); return true; }
+    const result = await api.save(p.path, await written(p.path, sent), force ? null : p.base);
     if (isNotesFailure(result)) {
       setStatus(result.conflict ? 'conflict' : 'error');
       setMessage(result.conflict ? '' : result.message);
@@ -99,7 +112,7 @@ export function useNotes(kind: NotesKind = 'notes', active = true) {
     if (s === 'unsaved' || s === 'error') { await save(); return; }
     if (s === 'conflict') {
       const made = await api.createPage(p.path.split('/')[0] ?? '', `${liveTitle(mine, p.title || 'Note')} (your version)`);
-      if (!isNotesFailure(made)) await api.save(made.path, mine, made.modified);
+      if (!isNotesFailure(made)) await api.save(made.path, await written(p.path, mine), made.modified);
       return;
     }
     await saving.current;
@@ -125,12 +138,66 @@ export function useNotes(kind: NotesKind = 'notes', active = true) {
     const before = live.current;
     if (before.page && before.page.path !== path && (before.status === 'unsaved' || before.status === 'saving') && !(await save())) return;
     if (ask !== asked.current) return;
+    // A locked note shows its words only with its password: the one given earlier this session opens it at once.
+    let words = got.content;
+    if (kind === 'notes' && isLockedNote(got.content)) {
+      const known = sessionPassword();
+      const opened = known ? await unseal(got.content, known) : null;
+      if (ask !== asked.current) return;
+      setLock(opened ? { path, state: 'open', key: opened.key } : { path, state: 'locked', sealed: got.content });
+      words = opened ? opened.markdown : '';
+    } else {
+      setLock(null);
+    }
     setPage({ path, title, base: got.modified });
-    setText(got.content);
+    setText(words);
     setStatus('saved');
     setMessage('');
     remember(path);
-  }, [api, remember, save]);
+  }, [api, remember, save, kind]);
+
+  /** The open locked note with its password; false when the password is wrong. */
+  const unlock = useCallback(async (password: string): Promise<boolean> => {
+    const l = lockNow.current;
+    if (!l || l.state !== 'locked') return true;
+    const opened = await unseal(l.sealed, password);
+    if (!opened || lockNow.current !== l) return false;
+    rememberPassword(password);
+    setLock({ path: l.path, state: 'open', key: opened.key });
+    setText(opened.markdown);
+    return true;
+  }, []);
+  /** Lock the open note with this password: it is written sealed at once, and its earlier versions go. */
+  const lockPage = useCallback(async (password: string) => {
+    const p = live.current.page;
+    if (!p || kind !== 'notes') return;
+    const key = await makeKey(password);
+    rememberPassword(password);
+    const next = { path: p.path, state: 'open' as const, key };
+    setLock(next);
+    lockNow.current = next;
+    await save(true);
+  }, [kind, save]);
+  /** The open note's lock taken off: written in the open again. */
+  const unlockPage = useCallback(async () => {
+    const p = live.current.page;
+    if (!p || lockNow.current?.path !== p.path || lockNow.current.state !== 'open') return;
+    setLock(null);
+    lockNow.current = null;
+    await save(true);
+  }, [save]);
+  /** Lock now: the password is forgotten, and the open locked note shows its lock again. */
+  const lockAll = useCallback(async () => {
+    rememberPassword(null);
+    const l = lockNow.current;
+    if (!l || l.state !== 'open') return;
+    if (live.current.status === 'unsaved') await save();
+    const got = await api?.read(l.path);
+    if (!got || isNotesFailure(got) || lockNow.current !== l) return;
+    setLock({ path: l.path, state: 'locked', sealed: got.content });
+    setText('');
+    setPage((cur) => (cur && cur.path === l.path ? { ...cur, base: got.modified } : cur));
+  }, [api, save]);
 
   /** Whether the open page can be left: what was typed is saved first. While the person has not yet chosen between
    *  their text and a version changed elsewhere, it cannot: leaving would drop their text without asking. */
@@ -385,7 +452,8 @@ export function useNotes(kind: NotesKind = 'notes', active = true) {
   /** A copy of a page in its own notebook, titled "<title> copy", opened. Pictures it shows stay shared with it. */
   const duplicate = useCallback(async (path: string): Promise<string | null> => {
     if (!api) return null;
-    const open = live.current.page?.path === path;
+    // A locked note is copied as it is kept, sealed: never from the open, readable text.
+    const open = live.current.page?.path === path && lock?.path !== path;
     const got = open ? null : await api.read(path);
     if (got && isNotesFailure(got)) { setMessage(got.message); return null; }
     const content = open ? live.current.text : got!.content;
@@ -394,10 +462,11 @@ export function useNotes(kind: NotesKind = 'notes', active = true) {
     const from = book?.pages.find((p) => p.path === path)?.title ?? liveTitle(content, 'Untitled');
     const title = copyTitle(from, book?.pages.map((p) => p.title) ?? []);
     return createPage(notebook, title, retitled(content, title));
-  }, [api, notebooks, createPage]);
+  }, [api, notebooks, createPage, lock]);
   const flush = useCallback((): Promise<boolean> => (live.current.status === 'unsaved' || live.current.status === 'error' ? save() : saving.current), [save]);
 
   return { kind, openIfIdle, flush, available: api !== undefined, loaded, notebooks, page, text, status, message, reloads, open, edit, resolve, createNotebook, createPage, duplicate, remove, search,
+    lock, unlock, lockPage, unlockPage, lockAll,
     // Notes' notebooks and Trash; absent (undefined) where the app's pages are not kept that way.
     trashed, justTrashed, clearJustTrashed: () => setJustTrashed(null), trash: api?.trash ? trash : undefined, trashNotebook: api?.trashNotebook ? trashNotebook : undefined,
     renameNotebook: api?.renameNotebook ? renameNotebook : undefined, move: api?.move ? move : undefined, restore, forget };
