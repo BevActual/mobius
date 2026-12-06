@@ -2791,8 +2791,7 @@ export function App() {
         onSend={async (text, context) => {
           if (!settings?.configured) return false;
           setChatOpen(true);
-          await conversation.send(text, context);
-          return true;
+          return conversation.send(text, context);
         }}
       />
       <Launcher open={launcherOpen} again={launcherAgain} onClose={closeLauncher} tabs={browser.tabs} onNewTab={newTab} onActivateTab={launch.activateTab} onOpenApp={launch.openApp}

@@ -20,7 +20,7 @@ export interface Conversation {
   id: string;
   list: ConversationInfo[];
   /** `plan` asks for a plan only: the agent proposes steps and nothing runs until they are started. */
-  send(text: string, context?: ContextItem[], options?: { plan?: boolean; ask?: boolean; quick?: boolean; mode?: string; model?: string; images?: string[]; reads?: readonly SuggestedRead[]; finish?: boolean; tools?: readonly string[]; effort?: 'none' | 'low' | 'medium' | 'high' }): Promise<void>;
+  send(text: string, context?: ContextItem[], options?: { plan?: boolean; ask?: boolean; quick?: boolean; mode?: string; model?: string; images?: string[]; reads?: readonly SuggestedRead[]; finish?: boolean; tools?: readonly string[]; effort?: 'none' | 'low' | 'medium' | 'high' }): Promise<string>;
   stop(): void;
   /** Take over the running task, and hand it back. Resolve with what went wrong, or null. */
   takeOver(): Promise<string | null>;
@@ -166,6 +166,8 @@ export function useConversation(coreStatus: CoreStatus, knownBots: readonly stri
       else if (stopWanted.current === id) void window.mobius.agent.cancel(id);
       stopWanted.current = null;
       void refresh();
+      // The chat it went to: the open one when it was sent, which may not be the one shown a moment before.
+      return id;
     },
     [refresh],
   );
