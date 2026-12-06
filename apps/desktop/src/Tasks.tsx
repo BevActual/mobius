@@ -800,7 +800,9 @@ export function TasksPage({ tasks, focusToken = 0, review = null, working = fals
   if (query) {
     // A tag (from Tags) lists its open tasks, as its count says; a search in words finds done ones too.
     const found = searchTasks(query, tasks.all).filter((r) => !tagSearched(query) || !r.task.done);
-    body = byList(found).map((g) => (
+    // In the lists' own order (reads land in any order).
+    const order = tasks.lists.map((l) => l.name);
+    body = byList(found).sort((a, b) => order.indexOf(a.list) - order.indexOf(b.list)).map((g) => (
       <section key={g.list} className="tasks-group" data-color={listColor(g.list)} aria-label={g.list}>
         <h2 className="tasks-group-head"><span className="list-dot" data-color={listColor(g.list)} aria-hidden="true" />{g.list}<span className="tasks-group-count">{g.rows.length}</span></h2>
         <ul className="task-items" role="list" aria-label="To do">{g.rows.map((r) => row(r, { showList: false }))}</ul>
