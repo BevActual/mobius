@@ -4,7 +4,7 @@ import type { FileEntry, FilePeek, FilesActionResult, TrashEntry } from '@mobius
 import { RichText } from './RichText';
 import { describeChange, KEPT_EVENT, keepTurn, keptTurns, turnId, undoAt } from './ReviewStrip';
 import { ReviewActions, WhyThis } from './ReviewBar';
-import { AppSidebar, Button, Confirm, IconButton, PanelTab, PointMenu, SidebarRow, SidebarSearch, SidebarSection, ToolbarControls, UndoToast, type MenuEntry, type SidebarRowDrop } from './ui';
+import { AppSidebar, Button, Confirm, IconButton, PanelTab, PointMenu, SidebarRow, SidebarSearch, SidebarSection, ToolbarControls, UndoToast, useToolbarTabs, type MenuEntry, type SidebarRowDrop } from './ui';
 import { APP_ICONS } from './Rail';
 import { appOf } from './review-view';
 import { TURN_FILES_EVENT, type TurnFiles } from './useTurnChanges';
@@ -562,6 +562,14 @@ const itemCount = (n: number | undefined) => (n === undefined ? '' : n === 1 ? '
 const SHOW_IN = typeof navigator !== 'undefined' && /Mac/i.test(navigator.platform) ? 'Show in Finder' : 'Show in Explorer';
 
 
+const FILES_TABS = [{ id: 'home', label: 'Home', key: 'H' }] as const;
+function FilesTabs() {
+  useToolbarTabs(FILES_TABS);
+  return null;
+}
+/** The right-click menu's entries that also sit in the bar while one thing is picked. */
+const BAR_ACTIONS = /^(Open|Rename|Duplicate|Copy path|Show in Finder|Show in Explorer|Move to Trash)$/;
+
 /** Back, Forward and (in a folder) New folder, in the toolbar: Files has no bar of its own above the list. */
 function FilesTools({ files, onNewFolder, children }: { files: FilesState; onNewFolder?: (() => void) | undefined; children?: ReactNode }) {
   return (
@@ -619,11 +627,14 @@ export function FilesPage({ files, onOpenFile, onAsk }: { files: FilesState; onO
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   });
+  // The picked row, for the bar's Selection group: none while several are picked or a name is being typed.
+  const pickedRowOf = () => (picked.size <= 1 && selected ? rows.find((r) => r.path === selected) ?? null : null);
   const rows = useMemo(() => {
     const q = files.query.trim().toLowerCase();
     const join = (name: string) => (here ? `${here}/${name}` : name);
     return sortEntries(files.entries.filter((e) => !q || e.name.toLowerCase().includes(q)), files.sort, here).map((e) => ({ ...e, path: join(e.name) }));
   }, [files.entries, files.query, files.sort, here]);
+  const pickedRow = pickedRowOf();
   // Opening Files, or going into or out of a folder, leaves the keyboard on the list (as in Explorer and Finder), so
   // the arrows, Enter and Backspace work at once; never taken from something else that has it.
   const cameFrom = useRef<string | null>(null);
@@ -866,6 +877,15 @@ export function FilesPage({ files, onOpenFile, onAsk }: { files: FilesState; onO
           <Button kind="quiet" disabled={herePair.paused} onClick={() => void files.sync.syncNow(herePair)}>Sync now</Button>
         </>}
       </FilesTools>
+      <FilesTabs />
+      {/* What is picked: its everyday actions, the same as its right-click menu's, beside Back and Forward. */}
+      {pickedRow && (
+        <ToolbarControls label="Selection">
+          {menuItems(pickedRow.path, pickedRow.type).filter((m) => BAR_ACTIONS.test(m.label ?? '')).map((m) => (
+            <button key={m.label} type="button" className="strip-btn bar-text-btn" title={m.keys ? `${m.label} (${m.keys})` : m.label} disabled={m.disabled} onMouseDown={(e) => e.preventDefault()} onClick={() => m.run?.()}>{m.label}</button>
+          ))}
+        </ToolbarControls>
+      )}
       {syncLayer}
       {bars}
       {files.problem && <p className="field-error" role="alert">{files.problem}</p>}
