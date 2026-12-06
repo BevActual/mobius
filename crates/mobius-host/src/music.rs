@@ -716,13 +716,15 @@ impl Music {
         let dir = songs.folder_of(path)?.join("Samples").join("Processed").join("Freeze");
         std::fs::create_dir_all(&dir).map_err(|e| format!("The Freeze folder could not be made: {e}"))?;
         let (left, right) = mobius_audio::render::render_song(&alone, RENDER_RATE);
+        let seconds = left.len() as f64 / f64::from(RENDER_RATE);
         let file = write_new(&dir, &format!("{name} Freeze"), &left, &right)?;
         let mut slots = Vec::new();
         for k in 0..track.slots.len() {
             let (left, right) = mobius_audio::render::render_slot(&alone, k, RENDER_RATE);
             slots.push(if left.is_empty() { Value::Null } else { Value::from(format!("Samples/Processed/Freeze/{}", write_new(&dir, &format!("{name} Freeze Clip {}", k + 1), &left, &right)?)) });
         }
-        Ok(json!({ "ok": true, "file": format!("Samples/Processed/Freeze/{file}"), "slots": slots }))
+        // Its length, so the window can flatten it to an audio clip of the right length.
+        Ok(json!({ "ok": true, "file": format!("Samples/Processed/Freeze/{file}"), "slots": slots, "seconds": (seconds * 1000.0).round() / 1000.0 }))
     }
 
     fn render(&self, value: &Value, path: &str, name: &str, format: mobius_audio::export::Format, songs: &mobius_workspace::notes::Notes) -> Result<Value, String> {
