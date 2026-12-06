@@ -590,3 +590,25 @@ test('an event\'s menu shows its day beside the work', async () => {
   await expect(piece).toHaveAttribute('aria-label', 'Today, from Calendar');
   await expect(piece.getByRole('button', { name: /^Budget review/ })).toBeVisible();
 });
+
+test('the top bar’s tabs: a picked event brings its actions beside Today and the views, and Duplicate copies it', async () => {
+  fs.mkdirSync(path.dirname(file('Work')), { recursive: true });
+  fs.writeFileSync(file('Work'), `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Other//EN\r\nBEGIN:VEVENT\r\nUID:review\r\nDTSTART:${ics(today())}T150000\r\nDURATION:PT1H\r\nSUMMARY:Budget review\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n`);
+  await start();
+  await tools().getByRole('radio', { name: 'Week' }).click();
+  const bar = shell().locator('.context-strip');
+  const event = bar.getByRole('group', { name: 'Event', exact: true });
+  await expect(event).toHaveCount(0);
+  // A click opens the event; once it is closed, the event stays picked and its actions are in the bar.
+  await page().getByRole('button', { name: /^Budget review/ }).first().click();
+  await shell().keyboard.press('Escape');
+  await expect(shell().getByRole('dialog', { name: 'Edit event' })).toHaveCount(0);
+  await expect(event.getByRole('button', { name: 'Duplicate' })).toBeVisible();
+  await expect(bar.getByRole('button', { name: 'Today', exact: true })).toBeVisible();
+  if (process.env.MOBIUS_SCREENS) {
+    await shell().waitForTimeout(400);
+    await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'calendar-event.png') });
+  }
+  await event.getByRole('button', { name: 'Duplicate' }).click();
+  await expect.poll(() => (fs.readFileSync(file('Work'), 'utf8').match(/SUMMARY:Budget review/g) ?? []).length).toBe(2);
+});

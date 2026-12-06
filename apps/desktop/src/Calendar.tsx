@@ -38,7 +38,7 @@ import { ChangeBar, ReviewActions, WhyThis } from './ReviewBar';
 import { useCalendarReview, type CalendarReview } from './useCalendarReview';
 import type { Start } from './SideNew';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
-import { AppSidebar, Button, DateField, Dialog, Menu, PanelTab, Select, useShowPanelTab, SidebarRow, SidebarSearch, SidebarSection, Switch, TimeField, ToolbarControls, UndoToast, ViewSwitch } from './ui';
+import { AppSidebar, Button, DateField, Dialog, Menu, PanelTab, Select, useShowPanelTab, SidebarRow, SidebarSearch, SidebarSection, Switch, TimeField, ToolbarControls, UndoToast, useToolbarTabs, ViewSwitch } from './ui';
 import { isMeeting } from './meeting-start';
 
 /** An hour's height: 64 in the comfortable density (a working day shows whole), 48 in the compact one. */
@@ -1226,6 +1226,15 @@ function changeSaid(changed: readonly CalendarEvent[], first: CalendarEvent): st
     : `Mobius changed ${changed.length} events in its last turn, from ${when}.`;
 }
 
+const CALENDAR_TABS = [{ id: 'home', label: 'Home', key: 'H' }] as const;
+function CalendarTabs() {
+  useToolbarTabs(CALENDAR_TABS);
+  return null;
+}
+const barText = (label: string, title: string, onClick: () => void) => (
+  <button type="button" className="strip-btn bar-text-btn" title={title} onMouseDown={(e) => e.preventDefault()} onClick={onClick}>{label}</button>
+);
+
 export function CalendarPage({ calendar, newToken = 0, review = null, working = false, onMeeting, show = null, me = [] }: { calendar: CalendarState; newToken?: number; /** An event to open, by its id and day (from the Inbox's Answer); n changes to open it again. */ show?: { id: string; date: string; n: number } | null; /** The person's own addresses, to answer invitations they are on. */ me?: readonly string[]; /** Record an event's meeting: a note for it, listening. */ onMeeting?: (event: CalendarEvent) => void; /** Mobius's last turn changed these calendars, and it waits to be kept. */ review?: CalendarReview | null; /** Mobius's turn is still running: its changes are drawn as they come, and Keep waits for the end. */ working?: boolean }) {
   const [editing, setEditing] = useState<Editing | null>(null);
   // Person (right, hidden until someone on an event is picked): who they are, and their coming meetings.
@@ -1412,6 +1421,7 @@ export function CalendarPage({ calendar, newToken = 0, review = null, working = 
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
+  const pickedEvent = editing ? undefined : find(selected);
   return (
     <section className="calendar-page" aria-label="Calendar" ref={page}>
       <ToolbarControls label="Calendar">
@@ -1432,6 +1442,16 @@ export function CalendarPage({ calendar, newToken = 0, review = null, working = 
           </div>
         </div>
       </ToolbarControls>
+      <CalendarTabs />
+      {/* The event picked out: its everyday actions beside the calendar's own, so moving through time stays in reach. */}
+      {pickedEvent && !pickedEvent.suggestion && (
+        <ToolbarControls label="Event">
+          {barText(movable(calendar, pickedEvent) ? 'Open' : 'Details', 'Open the event (Enter)', () => open(pickedEvent, rectOf(keyOf(pickedEvent))))}
+          {barText('Duplicate', 'Duplicate the event (Ctrl+D)', () => void duplicate(pickedEvent))}
+          {onMeeting && barText('Record meeting', 'A note for this meeting, listening', () => onMeeting(pickedEvent))}
+          {movable(calendar, pickedEvent) && barText('Delete', 'Delete the event (Delete)', () => void removeEvent(pickedEvent))}
+        </ToolbarControls>
+      )}
       {review && firstChange && !working && !changeOnGrid && (
         <div className="note-review cal-review" role="status">
           <span className="review-dot" aria-hidden="true" />
