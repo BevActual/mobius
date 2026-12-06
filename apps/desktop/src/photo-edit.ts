@@ -55,8 +55,8 @@
  * picture (0 to 1), `w` its width as a share of the picture's width (its height follows its own shape), `turn` degrees
  * clockwise, `opacity` 0 to 1, and `blend` how it mixes with what is under it.
  *
- * Optional `rating` (1 to 5 stars) and `flag` ("pick" or "reject") mark the photo in its album, as Lightroom's Library
- * does, and optional `keywords` (words or short phrases, in the order they were added) say what is in it, as Lightroom's
+ * Optional `rating` (1 to 5 stars), `flag` ("pick" or "reject") and `label` (red, yellow, green, blue or purple) mark
+ * the photo in its album, as Lightroom's Library does, and optional `keywords` (words or short phrases, in the order they were added) say what is in it, as Lightroom's
  * Keywording panel does. They are not edits: they never change the picture, and Revert leaves them.
  */
 export type AreaKind = 'all' | 'below' | 'above' | 'ellipse' | 'brush' | 'subject' | 'sky';
@@ -212,7 +212,13 @@ export interface Placed { id: string; name: string; file: string; x: number; y: 
 /** The most pictures one photo has placed over it. */
 export const MAX_IMAGES = 20;
 export type Flag = 'pick' | 'reject';
-export interface PhotoEdits { version: 1; adjustments: Adjustment[]; geometry?: Geometry; lens?: Lens; retouch?: Spot[]; images?: Placed[]; rating?: number; flag?: Flag; keywords?: string[]; people?: Face[]; snapshots?: Snapshot[] }
+/** A colour label (Lightroom's): a quick mark of the person's own meaning, such as "to print" or "for the client". */
+export type Label = 'red' | 'yellow' | 'green' | 'blue' | 'purple';
+export const LABELS: readonly { id: Label; name: string; key?: string }[] = [
+  { id: 'red', name: 'Red', key: '6' }, { id: 'yellow', name: 'Yellow', key: '7' }, { id: 'green', name: 'Green', key: '8' }, { id: 'blue', name: 'Blue', key: '9' }, { id: 'purple', name: 'Purple' },
+];
+export const isLabel = (v: unknown): v is Label => LABELS.some((l) => l.id === v);
+export interface PhotoEdits { version: 1; adjustments: Adjustment[]; geometry?: Geometry; lens?: Lens; retouch?: Spot[]; images?: Placed[]; rating?: number; flag?: Flag; label?: Label; keywords?: string[]; people?: Face[]; snapshots?: Snapshot[] }
 /**
  * A snapshot (Lightroom's Snapshots): the photo's look kept under a name, to come back to. `look` holds only what
  * changes the picture (adjustments, crop, spots and placed pictures), never the marks or other snapshots; `at` is when
@@ -263,15 +269,16 @@ export function changeSnapshot(e: PhotoEdits, i: number, name: string | null): P
  */
 export interface Face { name: string; x: number; y: number; w: number; h: number }
 /** What marks a photo in its album without changing it: stars, a flag and keywords. */
-export interface Marks { rating?: number; flag?: Flag | null; keywords?: readonly string[]; people?: readonly Face[] | null }
+export interface Marks { rating?: number; flag?: Flag | null; label?: Label | null; keywords?: readonly string[]; people?: readonly Face[] | null }
 /** The edits with the photo's stars, flag or keywords set (0 stars, a null flag or no keywords takes them off). */
 export function withMarks(e: PhotoEdits, marks: Marks): PhotoEdits {
-  const { rating: _r, flag: _f, keywords: _k, people: _p, ...rest } = e;
+  const { rating: _r, flag: _f, label: _l, keywords: _k, people: _p, ...rest } = e;
+  const label = marks.label === undefined ? e.label : marks.label ?? undefined;
   const rating = marks.rating === undefined ? e.rating : Math.round(clamp(marks.rating, 0, 5));
   const flag = marks.flag === undefined ? e.flag : marks.flag ?? undefined;
   const keywords = marks.keywords === undefined ? e.keywords : readKeywords(marks.keywords);
   const people = marks.people === undefined ? e.people : marks.people === null ? undefined : readPeople(marks.people);
-  return { ...rest, ...(rating ? { rating } : {}), ...(flag ? { flag } : {}), ...(keywords?.length ? { keywords } : {}), ...(people ? { people } : {}) };
+  return { ...rest, ...(rating ? { rating } : {}), ...(flag ? { flag } : {}), ...(label ? { label } : {}), ...(keywords?.length ? { keywords } : {}), ...(people ? { people } : {}) };
 }
 
 /** The names of the people in some faces, each once whatever its case, in order. */
@@ -622,6 +629,7 @@ export function parseEdits(text: string | null, depth = 0): PhotoEdits {
   const rating = typeof r === 'number' && Number.isFinite(r) ? Math.round(clamp(r, 0, 5)) : 0;
   const f = obj(raw).flag;
   const flag: Flag | undefined = f === 'pick' || f === 'reject' ? f : undefined;
+  const label = isLabel(obj(raw).label) ? (obj(raw).label as Label) : undefined;
   const keywords = readKeywords(obj(raw).keywords);
   const people = Array.isArray(obj(raw).people) ? readPeople(obj(raw).people) : undefined;
   // Each snapshot's look is read as edits are, with nothing in it but the look.
@@ -631,7 +639,7 @@ export function parseEdits(text: string | null, depth = 0): PhotoEdits {
     const at = typeof o.at === 'number' && Number.isFinite(o.at) ? o.at : 0;
     return [{ name: typeof o.name === 'string' && cleanName(o.name) ? cleanName(o.name) : `Snapshot ${i + 1}`, at, look: pictureOf(parseEdits(JSON.stringify(o.look), 1)) }];
   });
-  return { version: 1, adjustments, ...(geometry ? { geometry } : {}), ...(lens ? { lens } : {}), ...(spots.length > 0 ? { retouch: spots } : {}), ...(images.length > 0 ? { images } : {}), ...(rating ? { rating } : {}), ...(flag ? { flag } : {}), ...(keywords.length > 0 ? { keywords } : {}), ...(people ? { people } : {}), ...(snapshots.length ? { snapshots } : {}) };
+  return { version: 1, adjustments, ...(geometry ? { geometry } : {}), ...(lens ? { lens } : {}), ...(spots.length > 0 ? { retouch: spots } : {}), ...(images.length > 0 ? { images } : {}), ...(rating ? { rating } : {}), ...(flag ? { flag } : {}), ...(label ? { label } : {}), ...(keywords.length > 0 ? { keywords } : {}), ...(people ? { people } : {}), ...(snapshots.length ? { snapshots } : {}) };
 }
 
 /** Whether the photo has no edits at all. */
@@ -665,7 +673,7 @@ export function writeEdits(edits: PhotoEdits): string {
   const lensLine = edits.lens && !isPlainLens(edits.lens) ? `,\n  "lens": ${JSON.stringify(edits.lens)}` : '';
   const spots = edits.retouch?.length ? `,\n  "retouch": [\n${edits.retouch.map((p) => `    ${JSON.stringify({ x: p.x, y: p.y, r: p.r, sx: p.sx, sy: p.sy })}`).join(',\n')}\n  ]` : '';
   const placed = edits.images?.length ? `,\n  "images": [\n${edits.images.map((p) => `    ${JSON.stringify({ id: p.id, name: p.name, file: p.file, x: p.x, y: p.y, w: p.w, turn: p.turn, opacity: p.opacity, blend: p.blend, ...(p.hidden ? { hidden: true } : {}) })}`).join(',\n')}\n  ]` : '';
-  const marks = `${edits.rating ? `,\n  "rating": ${edits.rating}` : ''}${edits.flag ? `,\n  "flag": "${edits.flag}"` : ''}${edits.keywords?.length ? `,\n  "keywords": ${JSON.stringify(edits.keywords)}` : ''}${edits.people ? `,\n  "people": [${edits.people.map((f) => `\n    ${JSON.stringify({ name: f.name, x: f.x, y: f.y, w: f.w, h: f.h })}`).join(',')}${edits.people.length ? '\n  ' : ''}]` : ''}`;
+  const marks = `${edits.rating ? `,\n  "rating": ${edits.rating}` : ''}${edits.flag ? `,\n  "flag": "${edits.flag}"` : ''}${edits.label ? `,\n  "label": "${edits.label}"` : ''}${edits.keywords?.length ? `,\n  "keywords": ${JSON.stringify(edits.keywords)}` : ''}${edits.people ? `,\n  "people": [${edits.people.map((f) => `\n    ${JSON.stringify({ name: f.name, x: f.x, y: f.y, w: f.w, h: f.h })}`).join(',')}${edits.people.length ? '\n  ' : ''}]` : ''}`;
   // Each snapshot on its own line: its name, when, and its look written as edits are.
   const snaps = edits.snapshots?.length ? `,\n  "snapshots": [\n${edits.snapshots.map((s) => `    ${JSON.stringify({ name: s.name, at: s.at, look: JSON.parse(writeEdits(pictureOf(s.look))) })}`).join(',\n')}\n  ]` : '';
   return `{\n  "version": 1,\n  "adjustments": [${body ? `\n${body}\n  ` : ''}]${geo}${lensLine}${spots}${placed}${marks}${snaps}\n}\n`;

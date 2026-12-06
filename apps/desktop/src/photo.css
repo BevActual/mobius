@@ -458,3 +458,31 @@
 .photo-pano-kinds { display: flex; gap: var(--sp-1); }
 .photo-pano-kinds .btn[data-on] { background: var(--field); box-shadow: inset 0 0 0 1px var(--accent); }
 @media (max-width: 720px) { .photo-hdr-body { grid-template-columns: minmax(0, 1fr); } }
+
+/* Colour labels: five small dots after the stars, the chosen one ringed; on a tile, its dot before the stars. */
+.photo-page { --label-red: #e5484d; --label-yellow: #f5c518; --label-green: #30a46c; --label-blue: #3e7bfa; --label-purple: #8e4ec6; }
+.photo-page .photo-marks .photo-label[data-first] { margin-left: var(--sp-2); }
+.photo-page .photo-marks .photo-label span, .photo-page .photo-tile-label { display: block; width: 10px; height: 10px; border-radius: 50%; background: var(--dot); opacity: 0.45; transition: opacity var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease); }
+.photo-page .photo-marks .photo-label:hover span { opacity: 0.8; }
+.photo-page .photo-marks .photo-label[aria-pressed="true"] span { opacity: 1; box-shadow: 0 0 0 2px var(--bg), 0 0 0 3px var(--dot); }
+.photo-page .photo-tile-label { opacity: 1; }
+.photo-page [data-label="red"] { --dot: var(--label-red); }
+.photo-page [data-label="yellow"] { --dot: var(--label-yellow); }
+.photo-page [data-label="green"] { --dot: var(--label-green); }
+.photo-page [data-label="blue"] { --dot: var(--label-blue); }
+.photo-page [data-label="purple"] { --dot: var(--label-purple); }
+
+/* Duplicates: a row of look-alike photos to a group, each with its size and where it is, and a way to let it go. */
+.photo-dupes-sheet .photo-dupes { display: grid; gap: var(--sp-3); max-height: min(60vh, 560px); overflow: auto; margin: 0; padding: 0; list-style: none; }
+.photo-dupes-group { display: flex; gap: var(--sp-3); padding: var(--sp-3); border-radius: var(--radius-panel); background: var(--soft); overflow-x: auto; }
+.photo-dupe { display: grid; gap: var(--sp-1); width: 168px; flex: none; margin: 0; }
+.photo-dupe-pic { display: block; width: 168px; height: 112px; padding: 0; border: 0; border-radius: var(--radius-control); background: var(--field); overflow: hidden; cursor: pointer; }
+.photo-dupe-pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.photo-dupe-pic:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.photo-dupe figcaption { display: grid; gap: 2px; font-size: var(--fs-sm); }
+.photo-dupe-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.photo-dupe-meta { color: var(--muted); font-size: var(--fs-xs); }
+.photo-dupe .btn { justify-self: start; margin-top: var(--sp-1); }
+.photo-dupes-none { margin: 0; color: var(--muted); }
+.photo-page .photo-marks button.photo-label { width: 14px; }
+.photo-page .photo-marks .photo-label span { width: 8px; height: 8px; }

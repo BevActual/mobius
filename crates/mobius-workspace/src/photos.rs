@@ -282,7 +282,14 @@ fn with_adjustment(existing: Option<&str>, given: &Value) -> Res<String> {
     let people = raw.get("people").and_then(Value::as_array).map(|list| format!(",\n  \"people\": [{}]", list.iter().map(|p| format!("\n    {p}")).collect::<Vec<_>>().join(",") + if list.is_empty() { "" } else { "\n  " })).unwrap_or_default();
     let rating = raw.get("rating").and_then(Value::as_u64).filter(|r| (1..=5).contains(r)).map(|r| format!(",\n  \"rating\": {r}")).unwrap_or_default();
     let flag = raw.get("flag").and_then(Value::as_str).filter(|f| matches!(*f, "pick" | "reject")).map(|f| format!(",\n  \"flag\": \"{f}\"")).unwrap_or_default();
-    Ok(format!("{{\n  \"version\": 1,\n  \"adjustments\": [{lines}]{geometry}{lens}{retouch}{images}{rating}{flag}{keywords}{people}{snapshots}\n}}\n"))
+    let label = label_of(&raw).map(|l| format!(",\n  \"label\": \"{l}\"")).unwrap_or_default();
+    Ok(format!("{{\n  \"version\": 1,\n  \"adjustments\": [{lines}]{geometry}{lens}{retouch}{images}{rating}{flag}{label}{keywords}{people}{snapshots}\n}}\n"))
+}
+
+/// A photo's colour label (Lightroom's red, yellow, green, blue or purple), when its edits give a known one.
+fn label_of(raw: &Value) -> Option<&'static str> {
+    let given = raw.get("label").and_then(Value::as_str)?;
+    ["red", "yellow", "green", "blue", "purple"].into_iter().find(|l| *l == given)
 }
 
 /// From a photo's edits file: whether it changes the picture (adjustments, a crop or turn, spots, placed pictures), its
@@ -314,7 +321,9 @@ fn marks_of(text: Option<&str>) -> (bool, u64, Option<&'static str>, Vec<String>
 /// A photo as the album lists it: its marks and people read from its edits (`edits`, the file's text).
 fn listed(path: &str, name: &str, modified: u64, taken: Option<&str>, edits: Option<&str>) -> Value {
     let (edited, rating, flag, keywords) = marks_of(edits);
-    let people = edits.and_then(|t| serde_json::from_str::<Value>(t).ok()).map(|raw| people_of(&raw)).unwrap_or_default();
+    let raw = edits.and_then(|t| serde_json::from_str::<Value>(t).ok());
+    let people = raw.as_ref().map(people_of).unwrap_or_default();
+    let label = raw.as_ref().and_then(label_of);
     let mut photo = json!({ "path": path, "name": name, "modified": modified, "edited": edited });
     if let Some(taken) = taken {
         photo["taken"] = json!(taken);
@@ -324,6 +333,9 @@ fn listed(path: &str, name: &str, modified: u64, taken: Option<&str>, edits: Opt
     }
     if let Some(flag) = flag {
         photo["flag"] = json!(flag);
+    }
+    if let Some(label) = label {
+        photo["label"] = json!(label);
     }
     if !keywords.is_empty() {
         photo["keywords"] = json!(keywords);
@@ -1310,7 +1322,10 @@ mod tests {
         assert!(marks_of(Some(r#"{"version":1,"adjustments":[],"geometry":{"turns":1,"crop":{"x":0,"y":0,"w":1,"h":1}}}"#)).0);
         assert!(!marks_of(Some(r#"{"version":1,"adjustments":[],"geometry":{"turns":0,"flip":false,"straighten":0,"crop":{"x":0,"y":0,"w":1,"h":1}}}"#)).0);
         assert!(marks_of(Some("not json")).0, "a file that can't be read still shows as edited");
-        let out: Value = serde_json::from_str(&with_adjustment(Some(r#"{"version":1,"adjustments":[],"rating":3,"flag":"reject"}"#), &json!({ "name": "Warm" })).unwrap()).unwrap();
+        let out: Value = serde_json::from_str(&with_adjustment(Some(r#"{"version":1,"adjustments":[],"rating":3,"flag":"reject","label":"green"}"#), &json!({ "name": "Warm" })).unwrap()).unwrap();
+        assert_eq!(out["label"], "green");
+        assert_eq!(listed("A/x.jpg", "x.jpg", 0, None, Some(r#"{"version":1,"adjustments":[],"label":"blue"}"#))["label"], "blue");
+        assert!(listed("A/x.jpg", "x.jpg", 0, None, Some(r#"{"version":1,"adjustments":[],"label":"pink"}"#)).get("label").is_none());
         assert_eq!((out["rating"].as_u64(), out["flag"].as_str()), (Some(3), Some("reject")));
         let snap = r#"{"version":1,"adjustments":[],"snapshots":[{"name":"Before","at":1,"look":{"version":1,"adjustments":[]}}]}"#;
         let out: Value = serde_json::from_str(&with_adjustment(Some(snap), &json!({ "name": "Warm" })).unwrap()).unwrap();

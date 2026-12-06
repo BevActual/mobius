@@ -1222,3 +1222,48 @@ test('the top bar’s tabs: Edit over a photo and Library over an album, each wi
   await expect(shell().getByRole('group', { name: 'Album' }).getByRole('button', { name: 'Add photos' })).toBeVisible();
   await shot('library');
 });
+
+test('colour labels mark photos with keys 6 to 9 and filter the grid; Find duplicates offers look-alikes to let go', async () => {
+  fs.writeFileSync(path.join(album(), 'coastline copy.png'), PNG);
+  // A different picture, which is no one's duplicate.
+  fs.writeFileSync(path.join(album(), 'field.png'), greyPng(120, 80, (x, y) => (Math.sin(x / 9) * Math.cos(y / 7) + 1) / 2));
+  await start();
+  const shot = async (name: string) => {
+    if (!process.env.MOBIUS_SCREENS) return;
+    await shell().waitForTimeout(400);
+    await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, `photo-${name}.png`) });
+  };
+  // 7 gives the open photo a yellow label; it is kept with its edits, never as an edit.
+  await shell().getByRole('img', { name: 'The photo with edits' }).click();
+  const marks = shell().getByRole('group', { name: 'Stars and flag' });
+  const open = await shell().locator('.photo-info span').first().textContent();
+  await shell().keyboard.press('7');
+  await expect(marks.getByRole('button', { name: 'Yellow label' })).toHaveAttribute('aria-pressed', 'true');
+  const labelled = open?.startsWith('coastline copy') ? 'coastline copy.png' : 'coastline.png';
+  await expect.poll(() => { try { return JSON.parse(fs.readFileSync(path.join(album(), `${labelled}.edits.json`), 'utf8')).label; } catch { return null; } }).toBe('yellow');
+  await shot('label');
+  // The grid shows the label, and Show > Yellow label shows only that photo.
+  await shell().keyboard.press('Escape');
+  const grid = shell().getByRole('list', { name: 'Photos in Lisbon' });
+  await expect(grid.getByRole('button', { name: `${labelled}, Yellow label` })).toBeVisible();
+  await shell().getByRole('combobox', { name: 'Show' }).click();
+  await shell().getByRole('option', { name: 'Yellow label', exact: true }).click();
+  await expect(grid.getByRole('button', { name: /\.png/ })).toHaveCount(1);
+  await shell().getByRole('combobox', { name: 'Show' }).click();
+  await shell().getByRole('option', { name: 'All photos', exact: true }).click();
+  await expect(grid.getByRole('button', { name: /^coastline/ })).toHaveCount(2);
+
+  // Find duplicates: the two copies of the same picture are one group; moving one to Recently Deleted leaves none.
+  await shell().getByRole('menubar', { name: 'App menu' }).getByRole('menuitem', { name: 'Photo', exact: true }).click();
+  await shell().getByRole('menuitem', { name: 'Find duplicates…' }).click();
+  const sheet = shell().getByRole('dialog', { name: 'Duplicates' });
+  await expect(sheet.getByRole('listitem', { name: 'Group 1, 2 photos' })).toBeVisible();
+  await expect(sheet.getByRole('listitem', { name: /^Group/ })).toHaveCount(1);
+  await expect(sheet).not.toContainText('field.png');
+  await shot('duplicates');
+  await sheet.getByRole('button', { name: 'Move coastline copy.png to Recently Deleted' }).click();
+  await expect(sheet).toContainText('No two photos here look the same. 1 moved to Recently Deleted.');
+  expect(fs.existsSync(path.join(album(), 'coastline copy.png'))).toBe(false);
+  await sheet.getByRole('button', { name: 'Done' }).click();
+  await expect(grid.getByRole('button', { name: /^coastline/ })).toHaveCount(1);
+});

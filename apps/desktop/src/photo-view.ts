@@ -1,4 +1,4 @@
-import { wholeArea, type Adjustment, type Amount, type Crop } from './photo-edit';
+import { LABELS, wholeArea, type Adjustment, type Amount, type Crop, type Label } from './photo-edit';
 
 /**
  * The Photo app's arithmetic, kept apart from the screen so it can be tested: undo, stepping through an album,
@@ -132,21 +132,26 @@ export function resetGroup(a: Adjustment, section: Section): Adjustment {
 }
 
 /** What the album grid shows (Lightroom's Library Filter, by flag and stars). */
-export type Showing = 'all' | 'picks' | 'rejected' | 1 | 2 | 3 | 4 | 5;
+export type Showing = 'all' | 'picks' | 'rejected' | 1 | 2 | 3 | 4 | 5 | 'red' | 'yellow' | 'green' | 'blue' | 'purple';
 export const SHOWING: readonly { id: Showing; label: string }[] = [
   { id: 'all', label: 'All photos' }, { id: 'picks', label: 'Picks' }, { id: 'rejected', label: 'Rejected' },
   ...([1, 2, 3, 4, 5] as const).map((n) => ({ id: n, label: `${'★'.repeat(n)}${n < 5 ? ' and up' : ''}` })),
+  ...(['red', 'yellow', 'green', 'blue', 'purple'] as const).map((c) => ({ id: c, label: `${c[0]!.toUpperCase()}${c.slice(1)} label` })),
 ];
 /** Whether a photo with these marks shows when the grid shows `showing`. */
-export function shows(showing: Showing, p: { rating?: number; flag?: 'pick' | 'reject' }): boolean {
+export function shows(showing: Showing, p: { rating?: number; flag?: 'pick' | 'reject'; label?: string }): boolean {
   if (showing === 'all') return true;
+  if (typeof showing === 'string' && showing !== 'picks' && showing !== 'rejected') return p.label === showing;
   if (showing === 'picks') return p.flag === 'pick';
   if (showing === 'rejected') return p.flag === 'reject';
   return (p.rating ?? 0) >= showing && p.flag !== 'reject';
 }
 /** The marks a key sets, as in Lightroom: 0 to 5 stars, P pick, X reject, U neither; null for any other key. */
-export function markKey(key: string): { rating?: number; flag?: 'pick' | 'reject' | null } | null {
+export function markKey(key: string): { rating?: number; flag?: 'pick' | 'reject' | null; label?: Label | null } | null {
   if (/^[0-5]$/.test(key)) return { rating: Number(key) };
+  // Lightroom's keys for colour labels: 6 red, 7 yellow, 8 green, 9 blue.
+  const label = LABELS.find((l) => l.key === key);
+  if (label) return { label: label.id };
   const k = key.toLowerCase();
   return k === 'p' ? { flag: 'pick' } : k === 'x' ? { flag: 'reject' } : k === 'u' ? { flag: null } : null;
 }
@@ -284,13 +289,14 @@ export const PHOTO_ACCEPT = `image/jpeg,image/png,image/webp,image/gif,${RAW_EXT
  * up to date by themselves. Kept as `photos/.smart.json`, a list of `{ name, match: "all" | "any", rules }`, each rule
  * a field and a value (as text, so every rule is edited the same way).
  */
-export type SmartField = 'rating' | 'flag' | 'keyword' | 'person' | 'edited' | 'raw' | 'copy' | 'year' | 'recent' | 'album';
+export type SmartField = 'rating' | 'flag' | 'label' | 'keyword' | 'person' | 'edited' | 'raw' | 'copy' | 'year' | 'recent' | 'album';
 export interface SmartRule { field: SmartField; value: string }
 export interface SmartAlbum { name: string; match: 'all' | 'any'; rules: SmartRule[] }
 /** Each field: its words, and the values it offers (none: typed). */
 export const SMART_FIELDS: readonly { field: SmartField; name: string; values?: readonly { value: string; label: string }[]; placeholder?: string }[] = [
   { field: 'rating', name: 'Stars at least', values: [1, 2, 3, 4, 5].map((n) => ({ value: String(n), label: '★'.repeat(n) })) },
   { field: 'flag', name: 'Flag is', values: [{ value: 'pick', label: 'Picked' }, { value: 'reject', label: 'Rejected' }, { value: 'none', label: 'Not flagged' }] },
+  { field: 'label', name: 'Label is', values: [...LABELS.map((l) => ({ value: l.id as string, label: l.name })), { value: 'none', label: 'No label' }] },
   { field: 'keyword', name: 'Keyword is', placeholder: 'beach' },
   { field: 'person', name: 'Person is', placeholder: 'Name' },
   { field: 'edited', name: 'Edited', values: [{ value: 'yes', label: 'Yes' }, { value: 'no', label: 'No' }] },
@@ -323,7 +329,7 @@ export function parseSmartAlbums(text: string | null): SmartAlbum[] {
 export const writeSmartAlbums = (list: readonly SmartAlbum[]): string => `${JSON.stringify(list.map((s) => ({ name: s.name, match: s.match, rules: s.rules.map((r) => ({ field: r.field, value: r.value })) })), null, 2)}\n`;
 /** The value a new rule of `field` starts with. */
 export const smartDefault = (field: SmartField): string => SMART_FIELDS.find((f) => f.field === field)?.values?.[0]?.value ?? '';
-type Matchable = { path: string; name: string; modified: number; taken?: string; rating?: number; flag?: string; keywords?: string[]; people?: string[]; edited: boolean; copy?: number };
+type Matchable = { path: string; name: string; modified: number; taken?: string; rating?: number; flag?: string; label?: string; keywords?: string[]; people?: string[]; edited: boolean; copy?: number };
 /** Whether photo `p` matches one rule; a typed rule left empty matches every photo. `now` is in ms. */
 export function smartRuleMatches(p: Matchable, r: SmartRule, now: number): boolean {
   const v = r.value.trim().toLowerCase();
@@ -331,6 +337,7 @@ export function smartRuleMatches(p: Matchable, r: SmartRule, now: number): boole
   switch (r.field) {
     case 'rating': return (p.rating ?? 0) >= Number(v || 0);
     case 'flag': return v === 'none' ? !p.flag : p.flag === v;
+    case 'label': return v === 'none' ? !p.label : p.label === v;
     case 'keyword': return !v || (p.keywords ?? []).some((k) => k.toLowerCase() === v);
     case 'person': return !v || (p.people ?? []).some((n) => n.toLowerCase() === v);
     case 'edited': return p.edited === yes;

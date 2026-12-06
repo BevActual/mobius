@@ -103,7 +103,11 @@ describe('stars and flags in the album', () => {
     expect(markKey('P')).toEqual({ flag: 'pick' });
     expect(markKey('x')).toEqual({ flag: 'reject' });
     expect(markKey('u')).toEqual({ flag: null });
-    expect(markKey('6')).toBeNull();
+    // 6 to 9 are colour labels, as in Lightroom.
+    expect(markKey('6')).toEqual({ label: 'red' });
+    expect(markKey('9')).toEqual({ label: 'blue' });
+    expect(shows('green', { label: 'green' })).toBe(true);
+    expect(shows('green', { label: 'red' })).toBe(false);
     expect(markKey('z')).toBeNull();
   });
 });
