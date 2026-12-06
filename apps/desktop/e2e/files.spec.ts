@@ -628,3 +628,62 @@ test('the top bar’s tabs: a picked file’s actions sit beside Back and Forwar
   await picked.getByRole('button', { name: 'Rename' }).click();
   await expect(page.getByRole('textbox', { name: 'New name for Plan.md' })).toBeVisible();
 });
+
+test('Recents, search everywhere, favourites, adding files from the computer, and .zip archives', async () => {
+  const work = path.join(userData, 'workspace');
+  fs.mkdirSync(path.join(work, 'Trips', '2026'), { recursive: true });
+  fs.writeFileSync(path.join(work, 'Trips', '2026', 'Lisbon plan.txt'), 'Day one: Alfama');
+  fs.writeFileSync(path.join(work, 'Budget.csv'), 'a,b\n');
+  await start();
+  await openFiles();
+  const side = () => shell().getByRole('complementary', { name: 'Places' });
+  const page = shell().getByRole('region', { name: 'Files', exact: true });
+
+  // Recents: files from every folder, newest first, each saying where it is.
+  await side().getByRole('button', { name: 'Recents' }).click();
+  const recents = shell().getByRole('grid', { name: 'Recents' });
+  await expect(recents.getByRole('row', { name: 'Lisbon plan.txt' })).toContainText('2026');
+  await expect(recents.getByRole('row', { name: 'Budget.csv' })).toBeVisible();
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'files-recents.png') }); }
+
+  // Search everywhere: from the Workspace, a file two folders down; Show in Folder goes to it, picked.
+  await side().getByRole('button', { name: 'Workspace' }).click();
+  await shell().getByRole('searchbox', { name: 'Search this folder' }).fill('lisbon');
+  await shell().getByRole('radiogroup', { name: 'Search in' }).getByRole('radio', { name: 'Everywhere' }).click();
+  const found = shell().getByRole('grid', { name: 'Found everywhere' });
+  await expect(found.getByRole('row', { name: 'Lisbon plan.txt' })).toBeVisible();
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'files-search-everywhere.png') }); }
+  await found.getByRole('row', { name: 'Lisbon plan.txt' }).click({ button: 'right' });
+  await shell().getByRole('menuitem', { name: 'Show in Folder' }).click();
+  await expect(title()).toHaveText('2026');
+  await expect(page.getByRole('row', { name: 'Lisbon plan.txt' })).toBeVisible();
+  await shell().getByRole('searchbox', { name: 'Search this folder' }).fill('');
+  await shell().getByRole('radiogroup', { name: 'Search in' }).waitFor({ state: 'detached' });
+
+  // Favourites: a folder pinned to the sidebar from its menu, and taken off again.
+  await side().getByRole('button', { name: 'Workspace' }).click();
+  await page.getByRole('row', { name: 'Trips', exact: true }).click({ button: 'right' });
+  await shell().getByRole('menuitem', { name: 'Add to Favourites' }).click();
+  const favourites = side().getByRole('region', { name: 'Favourites' });
+  await expect(favourites.getByRole('button', { name: 'Trips' })).toBeVisible();
+  await favourites.getByRole('button', { name: 'Trips' }).click();
+  await expect(title()).toHaveText('Trips');
+
+  // Files from this computer: Add files copies them into the folder open, with Undo.
+  const chooser = shell().waitForEvent('filechooser');
+  await tools().getByRole('button', { name: 'Add files' }).click();
+  await (await chooser).setFiles([{ name: 'ticket.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 fake') }, { name: 'map.png', mimeType: 'image/png', buffer: Buffer.from([137, 80, 78, 71]) }]);
+  await expect(shell().locator('.ui-undo-text')).toHaveText('Added 2 items to Trips');
+  await expect(page.getByRole('row', { name: 'ticket.pdf' })).toBeVisible();
+  expect(fs.readFileSync(path.join(work, 'Trips', 'ticket.pdf'), 'utf8')).toBe('%PDF-1.4 fake');
+
+  // Compress makes Name.zip beside it; Extract unpacks into a folder of its name.
+  await page.getByRole('row', { name: '2026', exact: true }).click({ button: 'right' });
+  await shell().getByRole('menuitem', { name: 'Compress' }).click();
+  await expect(page.getByRole('row', { name: '2026.zip' })).toHaveAttribute('aria-selected', 'true');
+  await page.getByRole('row', { name: '2026.zip' }).click({ button: 'right' });
+  await shell().getByRole('menuitem', { name: 'Extract' }).click();
+  await expect(page.getByRole('row', { name: '2026 2', exact: true })).toBeVisible();
+  expect(fs.readFileSync(path.join(work, 'Trips', '2026 2', '2026', 'Lisbon plan.txt'), 'utf8')).toBe('Day one: Alfama');
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'files-zip.png') }); }
+});

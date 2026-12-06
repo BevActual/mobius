@@ -184,3 +184,16 @@
 .file-piece img { display: block; max-width: 100%; height: auto; margin: 0 auto; border-radius: var(--radius-small); }
 .file-piece .files-peek-md { font-size: var(--fs-md); line-height: 1.5; }
 .file-piece .files-peek-none { margin-top: var(--sp-2); }
+
+/* Recents and Search everywhere: where each file is, as a link to its folder. */
+.files-found .files-head, .files-found .files-row { grid-template-columns: minmax(0, 1fr) 110px minmax(0, 200px) 64px; }
+.files-where-link { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0; border: 0; background: none; font: inherit; color: var(--muted); cursor: pointer; text-align: left; }
+.files-where-link:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 2px; }
+/* Where a search looks: the folder open, or everywhere. */
+.files-scope { display: flex; align-items: center; gap: var(--sp-1); width: var(--files-col); margin: 0 auto var(--sp-2); font-size: var(--fs-sm); }
+.files-scope-label { color: var(--muted); margin-right: var(--sp-1); }
+.files-scope-btn { height: 24px; padding: 0 var(--sp-2); border: 1px solid var(--line); border-radius: 999px; background: transparent; font: inherit; color: var(--ink); cursor: pointer; transition: background var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease); }
+.files-scope-btn:hover { background: var(--wash); }
+.files-scope-btn[aria-checked="true"] { background: var(--sel, var(--wash)); border-color: var(--line-strong, var(--line)); font-weight: var(--fw-medium); }
+/* Files from this computer dragged over the folder open. */
+.files-page[data-drop] { outline: 2px dashed color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: -6px; border-radius: var(--radius-panel, 10px); }

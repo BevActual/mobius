@@ -18,6 +18,11 @@ export const GLYPH = {
   drive: <><rect x="3.5" y="6" width="13" height="8" rx="2" /><path d="M6.5 10h.01M9 10h4.5" /></>,
   add: <path d="M10 5v10M5 10h10" />,
   trash: <><path d="M4.5 6h11M8 6V4.5h4V6M6 6l.7 9.5h6.6L14 6" /><path d="M8.7 8.5v4.5M11.3 8.5v4.5" /></>,
+  // Recents: a clock face.
+  recent: <><circle cx="10" cy="10" r="6.5" /><path d="M10 6.5V10l2.5 1.5" /></>,
+  // A favourite: a star, as Finder's and Explorer's pinned places.
+  star: <path d="m10 3.8 1.9 3.9 4.3.6-3.1 3 .7 4.3L10 13.6l-3.8 2 .7-4.3-3.1-3 4.3-.6z" />,
+  zip: <><path d="M6 3.5h5.5l3 3v10H6z" /><path d="M9 4v1.5M10 5.5V7M9 7v1.5M10 8.5V10M8.8 10h1.4v2H8.8z" /></>,
 };
 
 /** A row's icon: the app that opens it, in its colour; a folder in Finder blue; anything else plain. */
@@ -35,7 +40,7 @@ export function FileIcon({ path, type, size = 'row' }: { path: string; type: Fil
   return <svg className="files-icon" data-size={size} data-glyph="file" viewBox="0 0 20 20" aria-hidden="true">{GLYPH.file}</svg>;
 }
 
-export const placeIcon = (glyph: 'workspace' | 'made' | 'trash' | 'drive' | 'add') => <svg className="files-icon" data-size="side" data-glyph={glyph === 'workspace' ? 'place' : glyph} viewBox="0 0 20 20" aria-hidden="true">{GLYPH[glyph]}</svg>;
+export const placeIcon = (glyph: 'workspace' | 'made' | 'trash' | 'drive' | 'add' | 'recent' | 'star') => <svg className="files-icon" data-size="side" data-glyph={glyph === 'workspace' ? 'place' : glyph} viewBox="0 0 20 20" aria-hidden="true">{GLYPH[glyph]}</svg>;
 
 /** A size as Finder says it. */
 export const size = (bytes: number | undefined) => (bytes === undefined ? '' : bytes < 1024 ? `${bytes} B` : bytes < 1024 * 1024 ? `${Math.round(bytes / 1024)} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`);

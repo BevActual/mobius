@@ -402,6 +402,11 @@ export function createTauriBridge(): MobiusBridge {
       emptyTrash: (held) => call('files', 'emptyTrash', [held], () => ({ ok: false as const, error: 'Not here.' })),
       show: (path) => call('files', 'show', [path], () => undefined),
       peek: (path) => call('files', 'peek', [path], () => ({ kind: 'none' as const, reason: 'Not available.' })),
+      recent: (most) => call('files', 'recent', [most ?? 100], () => ({ error: 'Not here.' })),
+      find: (query, most) => call('files', 'find', [query, most ?? 200], () => ({ error: 'Not here.' })),
+      addFile: (folder, name, base64) => call('files', 'addFile', [folder, name, base64], () => ({ ok: false as const, error: 'Not here.' })),
+      compress: (paths, folder) => call('files', 'compress', [paths, folder], () => ({ ok: false as const, error: 'Not here.' })),
+      extract: (path) => call('files', 'extract', [path], () => ({ ok: false as const, error: 'Not here.' })),
     },
     extensions: {
       connectors: () => call('extensions', 'connectors', [], () => ({ running: [], failed: [], problem: null })),
