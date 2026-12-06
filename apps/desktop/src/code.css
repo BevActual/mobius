@@ -719,3 +719,4 @@ code.code-tool-missing { font-family: var(--font-mono); }
 .code-pr-diff .code-line[data-kind="del"], .code-lh-diff .code-line[data-kind="del"] { background: var(--danger-wash, color-mix(in srgb, var(--danger, #c33) 12%, transparent)); }
 .code-pr-diff .code-line[data-kind="del"] .code-sign, .code-lh-diff .code-line[data-kind="del"] .code-sign { color: var(--danger, #c33); }
 .code-pr-bar a.btn { text-decoration: none; color: inherit; }
+.code-tab-note { align-self: center; padding: 0 var(--sp-2); color: var(--muted); font-size: var(--fs-sm); white-space: nowrap; }
