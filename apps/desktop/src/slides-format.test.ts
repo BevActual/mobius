@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blankSlide, changedSlides, parseDeck, writeDeck } from './slides-format';
+import { blankSlide, changedSlides, chartTable, parseDeck, tableChart, writeDeck } from './slides-format';
 
 const DECK = `<!-- style: warm -->
 ### Offsite 2027
@@ -73,5 +73,22 @@ describe('free boxes', () => {
   it('drops boxes it cannot read and keeps numbers and colours sane', () => {
     const [slide] = parseDeck('## A\n<!-- box: {"kind":"star","x":1} -->\n<!-- box: not json -->\n<!-- box: {"kind":"ellipse","x":"5","y":999,"w":-4,"h":10,"fill":"red","flip":true,"extra":1} -->');
     expect(slide!.boxes).toEqual([{ kind: 'ellipse', x: 10, y: 150, w: 0, h: 10 }]);
+  });
+});
+
+describe('charts', () => {
+  it('reads a chart box, keeps its numbers safe, and writes it back', () => {
+    const [slide] = parseDeck('## Sales\n<!-- box: {"kind":"chart","x":20,"y":20,"w":60,"h":60,"fill":"#ff0000","chart":{"type":"pie","labels":["A","B","C"],"series":[{"name":"Share","values":[1,"x",3,9]}]}} -->');
+    expect(slide!.boxes).toEqual([{ kind: 'chart', x: 20, y: 20, w: 60, h: 60, chart: { type: 'pie', labels: ['A', 'B', 'C'], series: [{ name: 'Share', values: [1, null, 3] }] } }]);
+    expect(parseDeck(writeDeck([slide!]))[0]!.boxes).toEqual(slide!.boxes);
+    // A chart with nothing to draw is no chart.
+    expect(parseDeck('<!-- box: {"kind":"chart","x":1,"y":1,"w":1,"h":1,"chart":{"labels":[],"series":[]}} -->')[0]!.boxes).toEqual([]);
+  });
+  it('turns a pasted table into numbers and back', () => {
+    const chart = tableChart('\tSales\tCosts\nQ1\t12\t$1,000\nQ2\t18\t\n', 'line')!;
+    expect(chart).toEqual({ type: 'line', labels: ['Q1', 'Q2'], series: [{ name: 'Sales', values: [12, 18] }, { name: 'Costs', values: [1000, null] }] });
+    expect(tableChart(chartTable(chart), 'line')).toEqual(chart);
+    expect(tableChart('Month,Visits\nJan,40\nFeb,55', 'column')!.series[0]).toEqual({ name: 'Visits', values: [40, 55] });
+    expect(tableChart('just words', 'column')).toBeNull();
   });
 });

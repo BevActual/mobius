@@ -232,3 +232,27 @@ test('a text box and a shape are put on a slide, typed in, moved, coloured and k
   await shell().keyboard.press('Control+z');
   await expect.poll(() => fs.readFileSync(file(), 'utf8')).toContain('"kind":"rect"');
 });
+
+test('a chart is put on a slide, its numbers typed as a table, and shown as a pie', async () => {
+  await start();
+  const tabs = shell().getByRole('tablist', { name: 'Toolbar' });
+  const tab = (name: string) => tabs.getByRole('tab', { name, exact: true });
+  await tab('Insert').click();
+  await shell().getByRole('group', { name: 'Boxes' }).getByRole('button', { name: 'Chart' }).click();
+  await expect(tab('Chart')).toHaveAttribute('aria-selected', 'true');
+  await expect(page().locator('.slides-canvas').getByRole('img', { name: 'Column chart of Sales' })).toBeVisible();
+  await expect.poll(() => fs.readFileSync(file(), 'utf8')).toContain('"chart":{"type":"column","labels":["Q1","Q2","Q3","Q4"]');
+  // Edit data: a table, pasted from Sheets or typed with commas.
+  await shell().getByRole('group', { name: 'Chart type' }).getByRole('button', { name: 'Edit data…' }).click();
+  const sheet = shell().getByRole('dialog', { name: 'Chart data' });
+  await sheet.getByRole('textbox', { name: 'Chart data table' }).fill('Team,People\nDesign,3\nBuild,4\nSales,1');
+  await sheet.getByRole('button', { name: 'Done' }).click();
+  await expect.poll(() => fs.readFileSync(file(), 'utf8')).toContain('"labels":["Design","Build","Sales"],"series":[{"name":"People","values":[3,4,1]}]');
+  await shell().getByRole('group', { name: 'Chart type' }).getByRole('button', { name: 'Pie' }).click();
+  await expect.poll(() => fs.readFileSync(file(), 'utf8')).toContain('"type":"pie"');
+  await expect(page().locator('.slides-canvas').getByRole('img', { name: 'Pie chart of People' })).toBeVisible();
+  if (process.env.MOBIUS_SCREENS) {
+    await shell().waitForTimeout(400);
+    await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'slides-chart.png') });
+  }
+});

@@ -29,5 +29,9 @@ What to say on this slide.
   left to bottom right; `"flip": true` runs it bottom left to top right; `h: 0` is level). `text` is the words (shapes may
   hold words too, centred), `size` their size against body text (1 when left out, 0.3–12), `fill` a shape's or line's
   colour and `color` the words' colour, both `#rrggbb`. Leave both out to take the slide style's colour.
+- **Charts** are boxes of `kind` `chart` with their numbers: `<!-- box: {"kind":"chart","x":20,"y":22,"w":60,"h":64,
+  "chart":{"type":"column","labels":["Q1","Q2","Q3"],"series":[{"name":"Sales","values":[12,18,15]}]}} -->`. `type` is
+  `column`, `line` or `pie` (a pie draws the first series only, one slice a label). One value a label in each series;
+  `null` leaves a gap. At most 60 labels and 8 series. Colours are the chart colours, so leave `fill` out.
 - Keep boxes off the title and bullets unless the slide is built from boxes alone (an empty title is fine).
 - `Notes:` then the presenter notes, last.
