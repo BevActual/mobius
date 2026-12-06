@@ -40,6 +40,69 @@ pub struct Project {
     /// Its updates, as Linear's project updates: how it is going (its health) and what to say, oldest first.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub updates: Vec<Update>,
+    /// The day work starts (YYYY-MM-DD), for the timeline.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start: Option<String>,
+    /// As Linear's project priority: `urgent`, `high`, `medium` or `low`. None: no priority.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub priority: Option<String>,
+    /// What the project is for, in a few lines of Markdown (Linear's project description).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub about: Option<String>,
+    /// Its milestones, in order: a name, a day, and whether it is reached.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub milestones: Vec<Milestone>,
+    /// Links it keeps at hand (a spec, a design, a site), as Linear's project resources.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub links: Vec<Link>,
+}
+
+/// A step on the way, as Linear's project milestones.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct Milestone {
+    pub id: String,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target: Option<String>,
+    #[serde(default)]
+    pub done: bool,
+}
+
+/// A link a project keeps: its title and an http(s) address.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct Link {
+    pub id: String,
+    pub title: String,
+    pub url: String,
+}
+
+/// A change to a milestone: an absent field stays; an empty target clears it.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct MilestoneChange {
+    pub name: Option<String>,
+    pub target: Option<String>,
+    pub done: Option<bool>,
+}
+
+pub const PRIORITIES: [&str; 4] = ["urgent", "high", "medium", "low"];
+const MAX_MILESTONES: usize = 30;
+const MAX_LINKS: usize = 30;
+const MAX_ABOUT_CHARS: usize = 20_000;
+
+fn fresh_id(prefix: char) -> String {
+    let mut bytes = [0u8; 4];
+    let _ = getrandom::fill(&mut bytes);
+    format!("{prefix}{}", bytes.iter().map(|b| format!("{b:02x}")).collect::<String>())
+}
+
+fn short_text(text: &str, most: usize, what: &str) -> Result<String, String> {
+    let t = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    if t.is_empty() || t.chars().count() > most {
+        return Err(format!("A {what} is a few words."));
+    }
+    Ok(t)
 }
 
 /// A project update: its health (`on_track`, `at_risk` or `off_track`), what was said, and where the project stood
@@ -98,12 +161,18 @@ fn checked(u: &UpdateText) -> Result<String, String> {
     Ok(text.to_owned())
 }
 
-/// A change to a project's status, target day or task list. An absent field stays; an empty one is cleared.
+/// A change to a project's status, days, task list, priority or description. An absent field stays; an empty one is cleared.
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct Details {
     pub status: Option<String>,
     pub target: Option<String>,
     pub list: Option<String>,
+    #[serde(default)]
+    pub start: Option<String>,
+    #[serde(default)]
+    pub priority: Option<String>,
+    #[serde(default)]
+    pub about: Option<String>,
 }
 
 pub const STATUSES: [&str; 6] = ["backlog", "planned", "started", "paused", "completed", "canceled"];
@@ -185,7 +254,7 @@ impl Projects {
             }
             let mut bytes = [0u8; 4];
             let _ = getrandom::fill(&mut bytes);
-            let project = Project { id: format!("p{}", bytes.iter().map(|b| format!("{b:02x}")).collect::<String>()), name, rules: BTreeMap::new(), threads: Vec::new(), sides: Vec::new(), status: None, target: None, list: None, updates: Vec::new() };
+            let project = Project { id: format!("p{}", bytes.iter().map(|b| format!("{b:02x}")).collect::<String>()), name, rules: BTreeMap::new(), threads: Vec::new(), sides: Vec::new(), status: None, target: None, list: None, updates: Vec::new(), start: None, priority: None, about: None, milestones: Vec::new(), links: Vec::new() };
             all.push(project.clone());
             Ok(project)
         })
@@ -239,10 +308,19 @@ impl Projects {
                 return Err("That is not a status.".into());
             }
         }
-        if let Some(t) = d.target.as_deref().filter(|t| !t.is_empty()) {
+        for t in [d.target.as_deref(), d.start.as_deref()].into_iter().flatten().filter(|t| !t.is_empty()) {
             if !is_day(t) {
-                return Err("A target is a day (YYYY-MM-DD).".into());
+                return Err("A target or start is a day (YYYY-MM-DD).".into());
             }
+        }
+        if let Some(p) = d.priority.as_deref().filter(|p| !p.is_empty()) {
+            if !PRIORITIES.contains(&p) {
+                return Err("That is not a priority.".into());
+            }
+        }
+        let about = d.about.as_deref().map(str::trim);
+        if about.is_some_and(|a| a.chars().count() > MAX_ABOUT_CHARS) {
+            return Err("That description is too long.".into());
         }
         let list = d.list.as_deref().map(|l| l.split_whitespace().collect::<Vec<_>>().join(" "));
         if list.as_deref().is_some_and(|l| l.chars().count() > 100 || l.contains(['/', '\\'])) {
@@ -254,6 +332,84 @@ impl Projects {
             if let Some(v) = set(d.status.as_deref()) { p.status = v; }
             if let Some(v) = set(d.target.as_deref()) { p.target = v; }
             if let Some(v) = set(list.as_deref()) { p.list = v; }
+            if let Some(v) = set(d.start.as_deref()) { p.start = v; }
+            if let Some(v) = set(d.priority.as_deref()) { p.priority = v; }
+            if let Some(v) = set(about) { p.about = v; }
+            Ok(p.clone())
+        })
+    }
+
+    /// A new milestone at the end, with a day or none.
+    pub fn add_milestone(&self, id: &str, name: &str, target: Option<&str>) -> Result<Project, String> {
+        let name = short_text(name, 80, "milestone's name")?;
+        let target = target.filter(|t| !t.is_empty()).map(str::to_owned);
+        if target.as_deref().is_some_and(|t| !is_day(t)) {
+            return Err("A milestone's day is YYYY-MM-DD.".into());
+        }
+        self.change(|all| {
+            let p = all.iter_mut().find(|p| p.id == id).ok_or("That project is not there.")?;
+            if p.milestones.len() >= MAX_MILESTONES {
+                return Err("That project has too many milestones.".into());
+            }
+            p.milestones.push(Milestone { id: fresh_id('m'), name, target, done: false });
+            Ok(p.clone())
+        })
+    }
+
+    /// A milestone renamed, given another day, or marked reached (or not).
+    pub fn edit_milestone(&self, id: &str, milestone: &str, c: &MilestoneChange) -> Result<Project, String> {
+        let name = c.name.as_deref().map(|n| short_text(n, 80, "milestone's name")).transpose()?;
+        if c.target.as_deref().is_some_and(|t| !t.is_empty() && !is_day(t)) {
+            return Err("A milestone's day is YYYY-MM-DD.".into());
+        }
+        self.change(|all| {
+            let p = all.iter_mut().find(|p| p.id == id).ok_or("That project is not there.")?;
+            let m = p.milestones.iter_mut().find(|m| m.id == milestone).ok_or("That milestone is not there.")?;
+            if let Some(n) = name { m.name = n; }
+            if let Some(t) = c.target.as_deref() { m.target = (!t.is_empty()).then(|| t.to_owned()); }
+            if let Some(d) = c.done { m.done = d; }
+            Ok(p.clone())
+        })
+    }
+
+    pub fn remove_milestone(&self, id: &str, milestone: &str) -> Result<Project, String> {
+        self.change(|all| {
+            let p = all.iter_mut().find(|p| p.id == id).ok_or("That project is not there.")?;
+            let before = p.milestones.len();
+            p.milestones.retain(|m| m.id != milestone);
+            if p.milestones.len() == before {
+                return Err("That milestone is not there.".into());
+            }
+            Ok(p.clone())
+        })
+    }
+
+    /// A link kept with the project: an http or https address, titled by its host when no title is given.
+    pub fn add_link(&self, id: &str, title: &str, url: &str) -> Result<Project, String> {
+        let url = url.trim();
+        let parsed = url::Url::parse(url).map_err(|_| "That is not a web address.".to_owned())?;
+        if !matches!(parsed.scheme(), "http" | "https") || parsed.host_str().is_none() || url.chars().count() > 2000 {
+            return Err("A link is a web address starting http:// or https://.".into());
+        }
+        let title = if title.trim().is_empty() { parsed.host_str().unwrap_or("Link").trim_start_matches("www.").to_owned() } else { short_text(title, 120, "link's title")? };
+        self.change(|all| {
+            let p = all.iter_mut().find(|p| p.id == id).ok_or("That project is not there.")?;
+            if p.links.len() >= MAX_LINKS {
+                return Err("That project has too many links.".into());
+            }
+            p.links.push(Link { id: fresh_id('l'), title, url: url.to_owned() });
+            Ok(p.clone())
+        })
+    }
+
+    pub fn remove_link(&self, id: &str, link: &str) -> Result<Project, String> {
+        self.change(|all| {
+            let p = all.iter_mut().find(|p| p.id == id).ok_or("That project is not there.")?;
+            let before = p.links.len();
+            p.links.retain(|l| l.id != link);
+            if p.links.len() == before {
+                return Err("That link is not there.".into());
+            }
             Ok(p.clone())
         })
     }
@@ -410,7 +566,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let p = Projects::new(dir.path().join("projects.json"));
         let id = p.create("Offsite").unwrap().id;
-        let d = |status: Option<&str>, target: Option<&str>, list: Option<&str>| Details { status: status.map(Into::into), target: target.map(Into::into), list: list.map(Into::into) };
+        let d = |status: Option<&str>, target: Option<&str>, list: Option<&str>| Details { status: status.map(Into::into), target: target.map(Into::into), list: list.map(Into::into), ..Details::default() };
         let got = p.set_details(&id, &d(Some("started"), Some("2026-12-04"), Some(" Offsite  plan "))).unwrap();
         assert_eq!((got.status.as_deref(), got.target.as_deref(), got.list.as_deref()), (Some("started"), Some("2026-12-04"), Some("Offsite plan")));
         let got = p.set_details(&id, &d(Some("paused"), None, None)).unwrap();
@@ -429,7 +585,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let p = Projects::new(dir.path().join("projects.json"));
         let id = p.create("Offsite").unwrap().id;
-        p.set_details(&id, &Details { status: Some("started".into()), target: Some("2026-12-04".into()), list: None }).unwrap();
+        p.set_details(&id, &Details { status: Some("started".into()), target: Some("2026-12-04".into()), ..Details::default() }).unwrap();
         let u = |health: &str, text: &str| UpdateText { health: health.into(), text: text.into(), done: Some(3), total: Some(8) };
         let got = p.add_update(&id, &u("on_track", "  Venue booked. ")).unwrap();
         let first = &got.updates[0];
@@ -521,5 +677,36 @@ mod tests {
         }
         writer.join().unwrap();
     }
-}
 
+    #[test]
+    fn a_project_keeps_its_start_priority_about_milestones_and_links() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = Projects::new(dir.path().join("projects.json"));
+        let id = p.create("Offsite").unwrap().id;
+        let got = p.set_details(&id, &Details { start: Some("2026-11-02".into()), priority: Some("high".into()), about: Some("  Two days in Sintra.\n\nBudget 8k. ".into()), ..Details::default() }).unwrap();
+        assert_eq!((got.start.as_deref(), got.priority.as_deref(), got.about.as_deref()), (Some("2026-11-02"), Some("high"), Some("Two days in Sintra.\n\nBudget 8k.")));
+        assert!(p.set_details(&id, &Details { priority: Some("critical".into()), ..Details::default() }).is_err());
+        assert!(p.set_details(&id, &Details { start: Some("soon".into()), ..Details::default() }).is_err());
+        let got = p.set_details(&id, &Details { priority: Some(String::new()), ..Details::default() }).unwrap();
+        assert_eq!(got.priority, None);
+
+        let got = p.add_milestone(&id, "  Venue   booked ", Some("2026-11-20")).unwrap();
+        let m = got.milestones[0].clone();
+        assert_eq!((m.name.as_str(), m.target.as_deref(), m.done), ("Venue booked", Some("2026-11-20"), false));
+        assert!(p.add_milestone(&id, " ", None).is_err());
+        assert!(p.add_milestone(&id, "x", Some("Nov 20")).is_err());
+        let got = p.edit_milestone(&id, &m.id, &MilestoneChange { done: Some(true), target: Some(String::new()), ..MilestoneChange::default() }).unwrap();
+        assert_eq!((got.milestones[0].done, got.milestones[0].target.as_deref()), (true, None));
+        p.add_milestone(&id, "Agenda sent", None).unwrap();
+        assert_eq!(p.remove_milestone(&id, &m.id).unwrap().milestones.len(), 1);
+        assert!(p.remove_milestone(&id, &m.id).is_err());
+
+        let got = p.add_link(&id, "", "https://www.example.com/plan").unwrap();
+        assert_eq!((got.links[0].title.as_str(), got.links[0].url.as_str()), ("example.com", "https://www.example.com/plan"));
+        assert!(p.add_link(&id, "x", "javascript:alert(1)").is_err());
+        assert!(p.add_link(&id, "x", "file:///etc/passwd").is_err());
+        let lid = got.links[0].id.clone();
+        assert!(p.remove_link(&id, &lid).unwrap().links.is_empty());
+        assert_eq!(p.list()[0].milestones[0].name, "Agenda sent", "kept on disk");
+    }
+}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ConversationInfo, ProjectInfo } from '@mobius/shared';
-import { groupByStatus, progressOf, projectSummary, projectThreads, ruleApps, statusName, targetLine, threadLine, changesSince, draftAsk, parseDraft, updateDue, UPDATE_EVERY_MS } from './projects-view';
+import { groupByStatus, progressOf, projectSummary, projectThreads, ruleApps, statusName, targetLine, threadLine, changesSince, draftAsk, parseDraft, updateDue, UPDATE_EVERY_MS, timelineOf, priorityName, milestoneLine, dayOf } from './projects-view';
 
 const NOW = Date.UTC(2026, 10, 12, 12, 0);
 const MIN = 60_000;
@@ -90,5 +90,40 @@ describe('project updates', () => {
     expect(ask).toContain('Status: In progress.');
     expect(ask).toContain('Since the last update: Status: Planned → In progress.');
     expect(ask).toContain('The last update (At risk): Catering late.');
+  });
+
+  it('lays projects out on a timeline of whole months, with milestones and today', () => {
+    const now = new Date(2026, 10, 12);
+    const p = (id: string, extra: Partial<ProjectInfo>): ProjectInfo => ({ id, name: id, rules: {}, threads: [], ...extra });
+    const t = timelineOf([
+      p('Offsite', { status: 'started', start: '2026-11-02', target: '2026-11-20', milestones: [{ id: 'm', name: 'Venue', target: '2026-11-10', done: true }, { id: 'n', name: 'No day', done: false }] }),
+      p('Site', { status: 'planned', target: '2027-01-15' }),
+      p('Late', { status: 'started', start: '2026-10-01', target: '2026-10-30' }),
+      p('Someday', {}),
+    ], now);
+    expect(t.first).toEqual(new Date(2026, 8, 1));
+    expect(t.months.map((m) => m.label)).toEqual(['Sep 2026', 'Oct', 'Nov', 'Dec', 'Jan 2027']);
+    expect(t.today).toBe(30 + 31 + 11);
+    expect(t.bars.map((b) => b.name)).toEqual(['Late', 'Offsite', 'Site']);
+    const off = t.bars.find((b) => b.name === 'Offsite')!;
+    expect([off.from, off.to, off.open, off.late]).toEqual([62, 81, false, false]);
+    expect(off.marks).toEqual([{ name: 'Venue', at: 70, done: true }]);
+    expect(t.bars.find((b) => b.name === 'Late')!.late).toBe(true);
+    const site = t.bars.find((b) => b.name === 'Site')!;
+    // Only a target: a week ending on it, open.
+    expect([site.to - site.from, site.open]).toEqual([7, true]);
+    expect(t.undated.map((x) => x.name)).toEqual(['Someday']);
+    // With nothing dated, three months from this one.
+    expect(timelineOf([p('A', {})], now).months.map((m) => m.label)).toEqual(['Nov 2026', 'Dec', 'Jan 2027']);
+  });
+
+  it('names priorities and says when a milestone is late', () => {
+    expect(priorityName('urgent')).toBe('Urgent');
+    expect(priorityName(undefined)).toBe('No priority');
+    const now = new Date(2026, 10, 12);
+    expect(milestoneLine({ target: '2026-11-10', done: false }, now)?.late).toBe(true);
+    expect(milestoneLine({ target: '2026-11-10', done: true }, now)?.late).toBe(false);
+    expect(dayOf('2026-02-30')?.getMonth()).toBe(2);
+    expect(dayOf('soon')).toBeNull();
   });
 });

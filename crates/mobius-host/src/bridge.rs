@@ -3783,6 +3783,26 @@ impl Bridge {
                 (Some(id), Some(details)) => p.set_details(id, &details).map(|project| json!(project)),
                 _ => Err("that cannot be set".to_owned()),
             },
+            "addMilestone" => match (text(0), text(1)) {
+                (Some(id), Some(name)) => p.add_milestone(id, name, text(2)).map(|project| json!(project)),
+                _ => Err("that milestone cannot be added".to_owned()),
+            },
+            "editMilestone" => match (text(0), text(1), args.get(2).cloned().and_then(|v| serde_json::from_value::<crate::projects::MilestoneChange>(v).ok())) {
+                (Some(id), Some(m), Some(c)) => p.edit_milestone(id, m, &c).map(|project| json!(project)),
+                _ => Err("that milestone cannot be changed".to_owned()),
+            },
+            "removeMilestone" => match (text(0), text(1)) {
+                (Some(id), Some(m)) => p.remove_milestone(id, m).map(|project| json!(project)),
+                _ => Err("that milestone cannot be deleted".to_owned()),
+            },
+            "addLink" => match (text(0), text(1), text(2)) {
+                (Some(id), Some(title), Some(url)) => p.add_link(id, title, url).map(|project| json!(project)),
+                _ => Err("that link cannot be added".to_owned()),
+            },
+            "removeLink" => match (text(0), text(1)) {
+                (Some(id), Some(link)) => p.remove_link(id, link).map(|project| json!(project)),
+                _ => Err("that link cannot be taken away".to_owned()),
+            },
             "addUpdate" => match (text(0), args.get(1).cloned().and_then(|v| serde_json::from_value::<crate::projects::UpdateText>(v).ok())) {
                 (Some(id), Some(u)) => p.add_update(id, &u).map(|project| json!(project)),
                 _ => Err("that update cannot be posted".to_owned()),

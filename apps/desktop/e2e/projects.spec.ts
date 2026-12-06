@@ -353,6 +353,8 @@ test('a project update says its health, Mobius can draft one, and the next says 
   await page.getByLabel('Target day').fill('2030-05-01');
   await updates.getByRole('button', { name: 'Write an update' }).click();
   await expect(updates.getByRole('list', { name: /changes since the last update/ })).toHaveText('Target day set to May 1, 2030');
+  // Writing starts in the words (focused on the next frame); then the health is chosen.
+  await expect(updates.getByRole('textbox', { name: 'Update' })).toBeFocused();
   // The health is one Tab stop, and the arrows choose (At risk was kept from the last update; Left goes to On track).
   await updates.getByRole('radio', { name: 'At risk' }).focus();
   await shell().keyboard.press('ArrowLeft');
@@ -411,4 +413,75 @@ test('a project keeps the pieces beside it, and opening it brings them back', as
   await shell().getByRole('navigation', { name: 'Projects' }).getByRole('button', { name: 'Harbour' }).click();
   await expect(shell().getByRole('region', { name: 'Harbour' })).toBeVisible();
   await expect(piece).toHaveCount(0);
+});
+
+test('a project has a start day, a priority, a description, milestones and links, and every project shows on a timeline', async () => {
+  await start();
+  await openProjects();
+  await newProject('Offsite');
+  const page = shell().getByRole('region', { name: 'Offsite' });
+  const saved = () => JSON.parse(fs.readFileSync(path.join(userData, 'projects.json'), 'utf8'))[0];
+  const shot = async (name: string) => {
+    if (!process.env.MOBIUS_SCREENS) return;
+    await shell().waitForTimeout(400);
+    await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, `projects-${name}.png`) });
+  };
+  const day = (offset: number) => { const d = new Date(); d.setDate(d.getDate() + offset); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+
+  // Priority and start day sit with the status and target, as Linear's properties.
+  await page.getByRole('button', { name: 'Priority: No priority' }).click();
+  await shell().getByRole('menuitemcheckbox', { name: 'High' }).click();
+  await expect(page.getByRole('button', { name: 'Priority: High' })).toBeVisible();
+  await expect.poll(() => saved().priority).toBe('high');
+  await page.getByRole('button', { name: 'Status: No status' }).click();
+  await shell().getByRole('menuitemcheckbox', { name: 'In progress' }).click();
+  await page.getByLabel('Start day').fill(day(-10));
+  await page.getByLabel('Target day').fill(day(20));
+  await expect.poll(() => [saved().start, saved().target]).toEqual([day(-10), day(20)]);
+
+  // A description, kept when the field is left.
+  const about = page.getByRole('textbox', { name: 'Description' });
+  await about.fill('Two days in Sintra for the whole team.\nBudget 8k.');
+  await about.blur();
+  await expect.poll(() => saved().about).toBe('Two days in Sintra for the whole team.\nBudget 8k.');
+
+  // Milestones: added with a day, ticked when reached, deleted from their menu.
+  const milestones = page.getByRole('region', { name: 'Milestones' });
+  await milestones.getByRole('button', { name: 'Add milestone' }).click();
+  await milestones.getByRole('textbox', { name: 'Milestone name' }).fill('Venue booked');
+  await milestones.getByLabel('Milestone day').fill(day(-2));
+  await milestones.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(milestones.getByRole('list', { name: 'Milestones' })).toContainText('Venue booked');
+  await expect(milestones.getByLabel(/^Day for Venue booked, .*, late$/)).toBeAttached();
+  await milestones.getByRole('button', { name: 'Add milestone' }).click();
+  await milestones.getByRole('textbox', { name: 'Milestone name' }).fill('Agenda sent');
+  await milestones.getByLabel('Milestone day').fill(day(12));
+  await milestones.getByRole('textbox', { name: 'Milestone name' }).press('Enter');
+  await milestones.getByRole('checkbox', { name: 'Venue booked reached' }).click();
+  await expect(milestones.getByRole('checkbox', { name: 'Venue booked reached' })).toBeChecked();
+  await expect(milestones.getByRole('heading')).toHaveText('Milestones · 1 of 2 reached');
+  await expect.poll(() => saved().milestones.map((m: { name: string; done: boolean }) => [m.name, m.done])).toEqual([['Venue booked', true], ['Agenda sent', false]]);
+
+  // Links: a bare address is taken as https and titled by its site.
+  const links = page.getByRole('region', { name: 'Links' });
+  await links.getByRole('button', { name: 'Add link' }).click();
+  await links.getByRole('textbox', { name: 'Address' }).fill('example.com/offsite-plan');
+  await links.getByRole('textbox', { name: 'Address' }).press('Enter');
+  await expect(links.getByRole('list', { name: 'Links' })).toContainText('example.com');
+  await expect.poll(() => saved().links[0].url).toBe('https://example.com/offsite-plan');
+  await shot('page');
+
+  // The timeline: each dated project as a bar from its start to its target, its milestones on it; a click opens it.
+  await newProject('Website');
+  await shell().getByRole('region', { name: 'Website' }).getByLabel('Target day').fill(day(40));
+  await newProject('Someday');
+  await shell().getByRole('navigation', { name: 'Projects' }).locator('xpath=..').getByRole('button', { name: 'Timeline' }).click();
+  const timeline = shell().getByRole('region', { name: 'Timeline' });
+  await expect(timeline.getByRole('list', { name: 'Projects by day' }).getByRole('listitem')).toHaveCount(2);
+  await expect(timeline.getByRole('listitem', { name: /^Offsite: / })).toBeVisible();
+  await expect(timeline.getByRole('img', { name: /^Milestone Agenda sent, / })).toBeAttached();
+  await expect(timeline.getByRole('region', { name: 'Without days' })).toContainText('Someday');
+  await shot('timeline');
+  await timeline.getByRole('listitem', { name: /^Website: / }).getByRole('button').click();
+  await expect(shell().getByRole('region', { name: 'Website' })).toBeVisible();
 });

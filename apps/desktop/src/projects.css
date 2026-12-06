@@ -129,3 +129,46 @@ button.proj-row:focus-visible { outline: 2px solid var(--ink); outline-offset: -
 .proj-update-bar { display: flex; align-items: center; gap: var(--sp-2); }
 .proj-write-mobius { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .proj-write-mobius svg { flex: none; }
+
+/* Apps lead, Projects round: priority, description, milestones, links and the timeline. */
+.proj-prop > svg.proj-priority-icon, .proj-priority-icon { width: 16px; height: 16px; flex: none; fill: none; stroke: var(--muted); stroke-width: 1.5; stroke-linecap: round; }
+.proj-priority-icon .fill { fill: var(--ink); stroke: none; }
+.proj-priority-icon .dim { fill: var(--line); stroke: none; }
+.proj-priority-icon[data-priority="urgent"] .fill { fill: var(--danger); }
+.proj-priority-icon .on-fill { stroke: var(--paper); stroke-width: 1.8; }
+
+.proj-about-field { width: 100%; min-height: 3em; padding: var(--sp-2) 0; border: 0; background: none; color: var(--ink); font: inherit; font-size: var(--fs-md); line-height: var(--lh-body, 1.5); resize: none; }
+.proj-about-field::placeholder { color: var(--faint); }
+.proj-about-field:focus-visible { outline: none; box-shadow: inset 0 -1px 0 var(--line); }
+
+.proj-milestone { display: flex; align-items: center; gap: var(--sp-2); min-height: var(--row-list); padding: 2px 0; border-bottom: var(--hairline-w) solid var(--line-soft); }
+.proj-milestone:last-child { border-bottom: 0; }
+.proj-milestone-check { flex: none; width: 15px; height: 15px; margin: 0 var(--sp-1); accent-color: var(--ink); }
+.proj-milestone-name { flex: 1; min-width: 0; font-size: var(--fs-md); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.proj-milestone[data-done] .proj-milestone-name { color: var(--muted); text-decoration: line-through; text-decoration-color: var(--faint); }
+.proj-milestone-name input { width: 100%; height: var(--control-h); padding: 0 var(--sp-2); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-control); background: var(--field); color: var(--ink); font: inherit; }
+.proj-add-row { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-2) 0; }
+.proj-add-row input { min-width: 0; height: var(--control-h); padding: 0 var(--sp-2); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-control); background: var(--field); color: var(--ink); font: inherit; font-size: var(--fs-sm); }
+.proj-add-row input:first-child { flex: 1; }
+.proj-link { display: flex; align-items: center; gap: var(--sp-1); }
+.proj-link > .proj-row { flex: 1; min-width: 0; }
+
+/* Timeline: months across the top, a row per project, its bar from start to target; today a thin line. */
+.proj-timeline-page { display: flex; flex-direction: column; gap: var(--sp-4); }
+.proj-timeline-head h1 { margin: 0; font-size: var(--fs-lg, 18px); font-weight: var(--fw-semibold); }
+.proj-timeline-head p { margin: 2px 0 0; }
+.proj-timeline-scroll { overflow-x: auto; border: var(--hairline-w) solid var(--line); border-radius: var(--radius-panel); background: var(--raised); }
+.proj-timeline { position: relative; min-width: max(100%, calc(var(--days) * 12px)); padding: 32px 0 var(--sp-3); }
+.proj-timeline-months { position: absolute; inset: 0 0 0 0; pointer-events: none; }
+.proj-timeline-months > span { position: absolute; top: 0; bottom: 0; padding: 8px var(--sp-2); border-left: var(--hairline-w) solid var(--line-soft); color: var(--muted); font-size: var(--fs-xs); white-space: nowrap; }
+.proj-timeline-today { position: absolute; top: 24px; bottom: 0; width: 0; border-left: 1.5px solid var(--danger); opacity: 0.7; pointer-events: none; }
+.proj-timeline-row { position: relative; height: 44px; }
+.proj-timeline-bar { position: absolute; top: 6px; height: 24px; min-width: 24px; display: flex; align-items: center; gap: 6px; padding: 0 var(--sp-2); border: var(--hairline-w) solid var(--line); border-radius: 12px; background: var(--soft); color: var(--ink); font: inherit; font-size: var(--fs-sm); white-space: nowrap; overflow: visible; cursor: default; transition: background var(--dur-fast) var(--ease); }
+.proj-timeline-bar:hover { background: var(--field); }
+.proj-timeline-bar[data-status="started"] { background: color-mix(in srgb, var(--ink) 10%, var(--raised)); }
+.proj-timeline-bar[data-status="completed"], .proj-timeline-bar[data-status="canceled"] { color: var(--muted); }
+.proj-timeline-bar[data-open] { border-style: dashed; background: none; }
+.proj-timeline-bar[data-late] { border-color: var(--danger); }
+.proj-timeline-bar > span { overflow: visible; }
+.proj-timeline-mark { position: absolute; top: 32px; width: 8px; height: 8px; margin-left: -4px; transform: rotate(45deg); border: 1.5px solid var(--ink); background: var(--raised); border-radius: 1.5px; }
+.proj-timeline-mark[data-done] { background: var(--ink); }

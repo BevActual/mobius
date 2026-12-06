@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { conversationIdFor, type Bot, type ConversationInfo, type Message, type ProjectDetails, type ProjectHealth, type ProjectInfo, type ProjectUpdate, type ProjectUpdateText, type ProjectLevel, type ProjectStatus, type TaskListInfo, type WikiChange } from '@mobius/shared';
+import { conversationIdFor, type Bot, type ConversationInfo, type Message, type ProjectDetails, type ProjectHealth, type ProjectInfo, type ProjectUpdate, type ProjectUpdateText, type ProjectLevel, type ProjectPriority, type ProjectStatus, type TaskListInfo, type WikiChange } from '@mobius/shared';
 import { appName, isInstalled, type AppId } from './apps';
 import { APP_ICONS } from './Rail';
 import { ActionIcon, ContextMenu } from './ContextMenu';
 import { assignEntries, projectAssignment } from './assign';
 import { AppMenu, AppSidebar, Menu, SidebarRow, SidebarSearch, SidebarSection, ToolbarControls } from './ui';
 import { SideNew } from './SideNew';
-import { changesSince, draftAsk, groupByStatus, healthName, latestUpdate, parseDraft, PROJECT_HEALTHS, PROJECT_STATUSES, progressOf, projectSummary, projectThreads, ruleApps, statusName, targetLine, threadLine, updateDue } from './projects-view';
+import { milestoneLine, PROJECT_PRIORITIES, priorityName, timelineOf, changesSince, draftAsk, groupByStatus, healthName, latestUpdate, parseDraft, PROJECT_HEALTHS, PROJECT_STATUSES, progressOf, projectSummary, projectThreads, ruleApps, statusName, targetLine, threadLine, updateDue } from './projects-view';
 import { askInline, type InlineAnswer } from './launcher-ask';
 import { ChangeBar, TryAnotherContext } from './ReviewBar';
 import { MobiusMark } from './MobiusMark';
@@ -80,6 +80,19 @@ export function useProjects() {
     await load();
     return why === null;
   };
+  /** A milestone or link changed: true when it was done. */
+  const settle = async (r: Promise<unknown> | undefined) => {
+    const got = await r?.catch(() => null);
+    const why = got ? failed(got) : 'That cannot be done here.';
+    setProblem(why);
+    await load();
+    return why === null;
+  };
+  const addMilestone = (id: string, name: string, target?: string) => settle(api?.addMilestone?.(id, name, target));
+  const editMilestone = (id: string, milestone: string, change: { name?: string; target?: string; done?: boolean }) => settle(api?.editMilestone?.(id, milestone, change));
+  const removeMilestone = (id: string, milestone: string) => settle(api?.removeMilestone?.(id, milestone));
+  const addLink = (id: string, title: string, url: string) => settle(api?.addLink?.(id, title, url));
+  const removeLink = (id: string, link: string) => settle(api?.removeLink?.(id, link));
   const removeUpdate = async (id: string, update: string) => { const r = await api?.removeUpdate?.(id, update).catch(() => null); setProblem(r ? failed(r) : 'Updates are not available here.'); await load(); };
   const setRule = async (id: string, app: AppId, level: ProjectLevel | 'follow') => { setProblem(failed(await api?.setRule(id, app, level).catch(() => null))); await load(); };
   const addThread = async (id: string, conversation: string) => { const r = await api?.addThread(id, conversation).catch(() => null); setProblem(failed(r)); await load(); return failed(r) === null; };
@@ -117,7 +130,10 @@ export function useProjects() {
   const [asking, setAsking] = useState<Asking | null>(null);
   const ask = (id: string, kind: Asking['kind']) => { setOpenId(id); setProblem(null); setAsking({ id, kind }); };
   const open = list.find((p) => p.id === openId) ?? list[0] ?? null;
-  return { available: api !== undefined, list, open, setOpenId, create, rename, setRule, setDetails, postUpdate, removeUpdate, addThread, removeThread, askBot, remove, problem, asking, ask, stopAsking: () => setAsking(null) };
+  // The timeline of every project, in place of one project's page.
+  const [timeline, setTimeline] = useState(false);
+  const choose = useCallback((id: string | null) => { setTimeline(false); setOpenId(id); }, []);
+  return { available: api !== undefined, list, open, setOpenId: choose, timeline, showTimeline: () => setTimeline(true), create, rename, setRule, setDetails, postUpdate, removeUpdate, addMilestone, editMilestone, removeMilestone, addLink, removeLink, addThread, removeThread, askBot, remove, problem, asking, ask, stopAsking: () => setAsking(null) };
 }
 export type ProjectsState = ReturnType<typeof useProjects>;
 
@@ -140,6 +156,17 @@ export function StatusIcon({ status }: { status: ProjectStatus | undefined }) {
       {status === 'paused' && <>{ring}<path d="M8.5 7.5v5M11.5 7.5v5" /></>}
       {status === 'completed' && <><circle className="fill" cx="10" cy="10" r="7" /><path className="on-fill" d="m7 10.2 2 2 4-4.4" /></>}
       {status === 'canceled' && <>{ring}<path d="m7.8 7.8 4.4 4.4m0-4.4-4.4 4.4" /></>}
+    </svg>
+  );
+}
+
+/** A priority as Linear draws it: a filled square with ! for Urgent, else three bars filled to its level; dashes for none. */
+export function PriorityIcon({ priority }: { priority: ProjectPriority | undefined }) {
+  if (priority === 'urgent') return <svg className="proj-priority-icon" data-priority="urgent" viewBox="0 0 20 20" aria-hidden="true"><rect className="fill" x="4" y="4" width="12" height="12" rx="3" /><path className="on-fill" d="M10 7v3.5M10 13h.01" /></svg>;
+  const level = priority === 'high' ? 3 : priority === 'medium' ? 2 : priority === 'low' ? 1 : 0;
+  return (
+    <svg className="proj-priority-icon" data-priority={priority ?? 'none'} viewBox="0 0 20 20" aria-hidden="true">
+      {level === 0 ? <path d="M4.5 10h2M9 10h2M13.5 10h2" /> : [0, 1, 2].map((i) => <rect key={i} className={i < level ? 'fill' : 'dim'} x={4.5 + i * 4} y={13 - i * 3} width="2.6" height={3 + i * 3} rx="0.8" />)}
     </svg>
   );
 }
@@ -170,6 +197,7 @@ const HealthDot = ({ health }: { health: ProjectHealth }) => <span className="pr
 function ProjectProps({ projects, project, lists, onOpenList }: { projects: ProjectsState; project: ProjectInfo; lists: TaskListInfo[] | null; onOpenList: (list: string) => void }) {
   const set = (details: ProjectDetails) => void projects.setDetails(project.id, details);
   const target = targetLine(project.target, project.status, new Date());
+  const start = targetLine(project.start, 'completed', new Date());
   const progress = projectProgress(project, lists);
   const dateField = useRef<HTMLInputElement>(null);
   const latest = latestUpdate(project);
@@ -177,6 +205,16 @@ function ProjectProps({ projects, project, lists, onOpenList }: { projects: Proj
     <div className="proj-props" role="group" aria-label="Project details">
       <Menu label="Status" entries={PROJECT_STATUSES.map((st) => ({ label: st.name, icon: <StatusIcon status={st.id} />, checked: project.status === st.id, run: () => set({ status: project.status === st.id ? '' : st.id }) }))}
         trigger={<button type="button" className="proj-prop" aria-label={`Status: ${statusName(project.status)}`}><StatusIcon status={project.status} /><span>{statusName(project.status)}</span></button>} />
+      <Menu label="Priority" entries={[
+        ...PROJECT_PRIORITIES.map((pr) => ({ label: pr.name, icon: <PriorityIcon priority={pr.id} />, checked: project.priority === pr.id, run: () => set({ priority: project.priority === pr.id ? '' : pr.id }) })),
+        ...(project.priority ? [{ label: 'No priority', separated: true, run: () => set({ priority: '' }) }] : []),
+      ]} trigger={<button type="button" className="proj-prop" aria-label={`Priority: ${priorityName(project.priority)}`}><PriorityIcon priority={project.priority} /><span>{project.priority ? priorityName(project.priority) : 'Priority'}</span></button>} />
+      <label className="proj-prop proj-target" title="Start day">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 4.5v11M5 5h8.5l-2 2.5 2 2.5H5" /></svg>
+        <span>{start ? start.text : 'Start day'}</span>
+        <input type="date" className="proj-target-field" aria-label={`Start day${start ? `, ${start.text}` : ''}`} value={project.start ?? ''} onChange={(e) => set({ start: e.target.value })} onClick={(e) => { try { e.currentTarget.showPicker(); } catch { /* the field itself takes the day */ } }} />
+      </label>
+      {project.start && <button type="button" className="proj-prop proj-clear" aria-label="Clear the start day" title="Clear the start day" onClick={() => set({ start: '' })}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m7 7 6 6m0-6-6 6" /></svg></button>}
       <label className="proj-prop proj-target" data-late={target?.late || undefined} title={target?.late ? 'The target day has passed' : 'Target day'}>
         <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 6.5h12v9H4zM4 9h12M7.5 4.5v3M12.5 4.5v3" /></svg>
         <span>{target ? target.text : 'Target day'}</span>
@@ -252,6 +290,9 @@ export function ProjectsSidebar({ projects, pin, conversations }: { projects: Pr
         </form>
       )}
       {naming && projects.problem && <p className="field-error" role="alert">{projects.problem}</p>}
+      {projects.list.length > 0 && (
+        <SidebarRow icon={<svg className="proj-side-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 5.5h7M6.5 10h9M4.5 14.5h6" /></svg>} label="Timeline" current={projects.timeline} onSelect={projects.showTimeline} />
+      )}
       <nav aria-label="Projects">
         {/* Grouped by status once any project has one, as Linear's projects list: open work first, done and canceled last. */}
         {/* No heading over nothing: with no projects yet, the page itself says how to start. */}
@@ -259,7 +300,7 @@ export function ProjectsSidebar({ projects, pin, conversations }: { projects: Pr
           <SidebarSection key={g.title} title={g.title} {...(pin && i === 0 ? { action: pin } : {})}>
             {g.projects.map((p) => (
               <SidebarRow key={p.id} icon={p.status ? <StatusIcon status={p.status} /> : <svg className="proj-side-icon" viewBox="0 0 20 20" aria-hidden="true">{APP_ICONS.projects}</svg>}
-                label={p.name} count={waiting(p)} current={projects.open?.id === p.id} onSelect={() => projects.setOpenId(p.id)}
+                label={p.name} count={waiting(p)} current={!projects.timeline && projects.open?.id === p.id} onSelect={() => projects.setOpenId(p.id)}
                 onContextMenu={(e) => { e.preventDefault(); setMenu({ x: e.clientX, y: e.clientY, project: p, row: e.currentTarget }); }} />
             ))}
           </SidebarSection>
@@ -545,6 +586,168 @@ const Loading = ({ label }: { label: string }) => (
   </div>
 );
 
+/** What the project is for, as Linear's project description: a few lines, typed in place and kept when the field is left. */
+function ProjectAbout({ projects, project }: { projects: ProjectsState; project: ProjectInfo }) {
+  const [text, setText] = useState(project.about ?? '');
+  useEffect(() => { setText(project.about ?? ''); }, [project.id, project.about]);
+  const keep = () => { if (text.trim() !== (project.about ?? '').trim()) void projects.setDetails(project.id, { about: text }); };
+  return (
+    <section className="proj-about" aria-label="About this project">
+      <textarea className="proj-about-field" aria-label="Description" rows={Math.min(10, Math.max(2, text.split('\n').length + 1))} maxLength={20000}
+        placeholder="What this project is for, and what done looks like" value={text} onChange={(e) => setText(e.target.value)} onBlur={keep}
+        onKeyDown={(e) => { if (e.key === 'Escape') { setText(project.about ?? ''); e.currentTarget.blur(); } }} />
+    </section>
+  );
+}
+
+/** Milestones, as Linear's: steps on the way, each with a day; ticking one marks it reached. */
+function ProjectMilestones({ projects, project }: { projects: ProjectsState; project: ProjectInfo }) {
+  const [adding, setAdding] = useState(false);
+  const [name, setName] = useState('');
+  const [day, setDay] = useState('');
+  const [menu, setMenu] = useState<{ x: number; y: number; id: string; name: string } | null>(null);
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const milestones = project.milestones ?? [];
+  const now = new Date();
+  const reached = milestones.filter((m) => m.done).length;
+  const add = (e: React.FormEvent) => {
+    e.preventDefault();
+    void projects.addMilestone(project.id, name, day || undefined).then((ok) => { if (ok) { setName(''); setDay(''); setAdding(false); } });
+  };
+  return (
+    <Group label="Milestones" heading={milestones.length ? `Milestones · ${reached} of ${milestones.length} reached` : 'Milestones'} link={{ label: 'Add milestone', run: () => setAdding(true), expanded: adding }}>
+      {milestones.length === 0 && !adding && <p className="proj-empty">No milestones yet. Add the steps on the way, each with a day.</p>}
+      {milestones.length > 0 && (
+        <ul className="proj-rows" role="list" aria-label="Milestones">
+          {milestones.map((m) => {
+            const when = milestoneLine(m, now);
+            return (
+              <li key={m.id} className="proj-milestone" data-done={m.done || undefined}
+                onContextMenu={(e) => { e.preventDefault(); setMenu({ x: e.clientX, y: e.clientY, id: m.id, name: m.name }); }}>
+                <input type="checkbox" className="proj-milestone-check" aria-label={`${m.name} reached`} checked={m.done} onChange={(e) => void projects.editMilestone(project.id, m.id, { done: e.target.checked })} />
+                {renaming === m.id ? (
+                  <form className="proj-milestone-name" onSubmit={(e) => { e.preventDefault(); const to = String(new FormData(e.currentTarget).get('name') ?? ''); void projects.editMilestone(project.id, m.id, { name: to }).then((ok) => { if (ok) setRenaming(null); }); }}>
+                    <input autoFocus name="name" aria-label={`New name for ${m.name}`} defaultValue={m.name} maxLength={80} onFocus={(e) => e.currentTarget.select()} onKeyDown={(e) => { if (e.key === 'Escape') setRenaming(null); }} />
+                  </form>
+                ) : <span className="proj-milestone-name" onDoubleClick={() => setRenaming(m.id)}>{m.name}</span>}
+                <label className="proj-prop proj-target" data-late={when?.late || undefined}>
+                  <span>{when ? when.text : 'No day'}</span>
+                  <input type="date" className="proj-target-field" aria-label={`Day for ${m.name}${when ? `, ${when.text}` : ''}${when?.late ? ', late' : ''}`} value={m.target ?? ''}
+                    onChange={(e) => void projects.editMilestone(project.id, m.id, { target: e.target.value })} onClick={(e) => { try { e.currentTarget.showPicker(); } catch { /* typed instead */ } }} />
+                </label>
+                <button type="button" className="proj-prop proj-more" aria-label={`More for ${m.name}`} onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMenu({ x: r.left, y: r.bottom + 4, id: m.id, name: m.name }); }}>
+                  <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 10h.01M10 10h.01M15 10h.01" /></svg>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {adding && (
+        <form className="proj-add-row" aria-label="New milestone" onSubmit={add}>
+          <input autoFocus aria-label="Milestone name" placeholder="Milestone name" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') setAdding(false); }} />
+          <input type="date" aria-label="Milestone day" value={day} onChange={(e) => setDay(e.target.value)} />
+          <button type="submit" className="btn primary" disabled={!name.trim()}>Add</button>
+          <button type="button" className="btn" onClick={() => setAdding(false)}>Cancel</button>
+        </form>
+      )}
+      {menu && createPortal(
+        <ContextMenu x={menu.x} y={menu.y} label={menu.name} onClose={() => setMenu(null)} items={[
+          { action: 'rename', label: 'Rename…', run: () => setRenaming(menu.id) },
+          { action: 'delete', label: 'Delete milestone', danger: true, separated: true, run: () => void projects.removeMilestone(project.id, menu.id) },
+        ]} />,
+        document.body,
+      )}
+    </Group>
+  );
+}
+
+/** Links the project keeps at hand, as Linear's resources: a spec, a design, a site. Each opens in Browser. */
+function ProjectLinks({ projects, project, onOpen }: { projects: ProjectsState; project: ProjectInfo; onOpen?: (url: string) => void }) {
+  const [adding, setAdding] = useState(false);
+  const [url, setUrl] = useState('');
+  const [title, setTitle] = useState('');
+  const links = project.links ?? [];
+  const add = (e: React.FormEvent) => {
+    e.preventDefault();
+    const typed = url.trim();
+    const address = /^[a-z][a-z0-9+.-]*:/i.test(typed) ? typed : `https://${typed}`;
+    void projects.addLink(project.id, title, address).then((ok) => { if (ok) { setUrl(''); setTitle(''); setAdding(false); } });
+  };
+  return (
+    <Group label="Links" heading="Links" link={{ label: 'Add link', run: () => setAdding(true), expanded: adding }}>
+      {links.length === 0 && !adding && <p className="proj-empty">No links yet. Keep the spec, the design or the site here.</p>}
+      {links.length > 0 && (
+        <ul className="proj-rows" role="list" aria-label="Links">
+          {links.map((l) => (
+            <li key={l.id} className="proj-link">
+              <button type="button" className="proj-row" title={l.url} onClick={() => (onOpen ? onOpen(l.url) : undefined)}>
+                <svg className="proj-glyph" viewBox="0 0 20 20" aria-hidden="true"><path d="M8.5 11.5a3 3 0 0 0 4.2 0l2.3-2.3a3 3 0 0 0-4.2-4.2l-.8.8M11.5 8.5a3 3 0 0 0-4.2 0L5 10.8A3 3 0 0 0 9.2 15l.8-.8" /></svg>
+                <span className="proj-row-text"><span className="proj-row-title">{l.title}</span><span className="proj-row-sub">{l.url.replace(/^https?:\/\/(www\.)?/, '')}</span></span>
+              </button>
+              <button type="button" className="proj-prop proj-clear" aria-label={`Remove ${l.title}`} title="Remove link" onClick={() => void projects.removeLink(project.id, l.id)}>
+                <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m7 7 6 6m0-6-6 6" /></svg>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {adding && (
+        <form className="proj-add-row" aria-label="New link" onSubmit={add}>
+          <input autoFocus aria-label="Address" placeholder="https://…" value={url} onChange={(e) => setUrl(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') setAdding(false); }} />
+          <input aria-label="Title" placeholder="Title (optional)" value={title} maxLength={120} onChange={(e) => setTitle(e.target.value)} />
+          <button type="submit" className="btn primary" disabled={!url.trim()}>Add</button>
+          <button type="button" className="btn" onClick={() => setAdding(false)}>Cancel</button>
+        </form>
+      )}
+    </Group>
+  );
+}
+
+/** Every project on one timeline, as Linear's and Asana's: a bar from its start to its target, milestones as diamonds, a line for today. */
+function ProjectsTimeline({ projects }: { projects: ProjectsState }) {
+  const t = timelineOf(projects.list, new Date());
+  const pct = (day: number) => `${(day / t.days) * 100}%`;
+  const today = useRef<HTMLDivElement>(null);
+  // Today is brought into view when the timeline opens.
+  useEffect(() => { today.current?.scrollIntoView({ inline: 'center', block: 'nearest' }); }, []);
+  const dayName = (at: number) => new Date(t.first.getFullYear(), t.first.getMonth(), t.first.getDate() + at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  return (
+    <section className="skills-page proj-timeline-page" aria-label="Timeline">
+      <header className="proj-timeline-head">
+        <h1>Timeline</h1>
+        <p className="proj-row-sub">{t.bars.length === 0 ? 'Give a project a start or target day to see it here.' : `${t.bars.length} ${t.bars.length === 1 ? 'project' : 'projects'} with days`}</p>
+      </header>
+      <div className="proj-timeline-scroll">
+        <div className="proj-timeline" role="list" aria-label="Projects by day" style={{ '--days': t.days } as React.CSSProperties}>
+          <div className="proj-timeline-months" aria-hidden="true">
+            {t.months.map((m) => <span key={m.at} style={{ left: pct(m.at), width: pct(m.days) }}>{m.label}</span>)}
+          </div>
+          <div ref={today} className="proj-timeline-today" style={{ left: pct(t.today + 0.5) }} aria-hidden="true" />
+          {t.bars.map((b) => (
+            <div key={b.id} className="proj-timeline-row" role="listitem" aria-label={`${b.name}: ${dayName(b.from)} to ${dayName(b.to - 1)}${b.late ? ', late' : ''}`}>
+              <button type="button" className="proj-timeline-bar" data-status={b.status ?? 'none'} data-open={b.open || undefined} data-late={b.late || undefined}
+                style={{ left: pct(b.from), width: pct(b.to - b.from) }} title={`${b.name} · ${statusName(b.status)}`} onClick={() => projects.setOpenId(b.id)}>
+                <StatusIcon status={b.status} /><span>{b.name}</span>
+              </button>
+              {b.marks.map((m) => <span key={`${m.name}${m.at}`} className="proj-timeline-mark" data-done={m.done || undefined} style={{ left: pct(m.at + 0.5) }} title={`${m.name} · ${dayName(m.at)}`} aria-label={`Milestone ${m.name}, ${dayName(m.at)}`} role="img" />)}
+            </div>
+          ))}
+        </div>
+      </div>
+      {t.undated.length > 0 && (
+        <Group label="Without days" heading="Without days">
+          <ul className="proj-rows" role="list">
+            {t.undated.map((p) => (
+              <li key={p.id}><button type="button" className="proj-row" onClick={() => projects.setOpenId(p.id)}><StatusIcon status={p.status} /><span className="proj-row-text"><span className="proj-row-title">{p.name}</span></span><Chevron /></button></li>
+            ))}
+          </ul>
+        </Group>
+      )}
+    </section>
+  );
+}
+
 /** A section of the page, as in Apple's grouped lists: a heading outside, with one link at its right, and a card. */
 function Group({ label, heading, link, children, tone, id }: { label: string; heading: string; link?: { label: string; run: () => void; expanded?: boolean }; children: ReactNode; tone?: 'attention'; id?: string }) {
   return (
@@ -679,8 +882,10 @@ function ProjectRules({ projects, project: p }: { projects: ProjectsState; proje
  * A project as a place: what waits on you, its threads and what they made first, then its memory (a Knowledge page)
  * and its rules (how much Mobius may do in each app there), folded into one line.
  */
-export function ProjectPage({ projects, conversations, incoming, onOpenThread, onNewThread, onOpenMemory, onOpenFiles, onOpenMade, onForget }: {
+export function ProjectPage({ projects, conversations, incoming, onOpenThread, onNewThread, onOpenMemory, onOpenFiles, onOpenMade, onForget, onOpenLink }: {
   projects: ProjectsState;
+  /** A project's link, opened in Browser. */
+  onOpenLink?: (url: string) => void;
   /** Delete a conversation Mobius was asked in for a draft, and drop it from the lists. */
   onForget?: (conversation: string) => void;
   incoming: WikiIncoming;
@@ -692,6 +897,7 @@ export function ProjectPage({ projects, conversations, incoming, onOpenThread, o
   onOpenMade: (path: string) => void;
 }) {
   const p = projects.open;
+  if (projects.available && projects.timeline && projects.list.length > 0) return <ProjectsTimeline projects={projects} />;
   if (!projects.available) return <section className="skills-page empty" aria-label="Projects"><p className="note-empty">Projects are not available here.</p></section>;
   if (!p) {
     const none = projects.list.length === 0;
@@ -703,10 +909,10 @@ export function ProjectPage({ projects, conversations, incoming, onOpenThread, o
       </section>
     );
   }
-  return <OpenProject key={p.id} {...{ projects, conversations, incoming, onOpenThread, onNewThread, onOpenMemory, onOpenFiles, onOpenMade, onForget }} project={p} />;
+  return <OpenProject key={p.id} {...{ projects, conversations, incoming, onOpenThread, onNewThread, onOpenMemory, onOpenFiles, onOpenMade, onForget, onOpenLink }} project={p} />;
 }
 
-function OpenProject({ projects, project: p, conversations, incoming, onOpenThread, onNewThread, onOpenMemory, onOpenFiles, onOpenMade, onForget }: Parameters<typeof ProjectPage>[0] & { project: ProjectInfo }) {
+function OpenProject({ projects, project: p, conversations, incoming, onOpenThread, onNewThread, onOpenMemory, onOpenFiles, onOpenMade, onForget, onOpenLink }: Parameters<typeof ProjectPage>[0] & { project: ProjectInfo }) {
   const made = useMade(p, conversations);
   const lists = useTaskLists();
   const now = Date.now();
@@ -735,6 +941,9 @@ function OpenProject({ projects, project: p, conversations, incoming, onOpenThre
           </ul>
         </Group>
       )}
+      <ProjectAbout projects={projects} project={p} />
+      <ProjectMilestones projects={projects} project={p} />
+      <ProjectLinks projects={projects} project={p} onOpen={onOpenLink} />
       <ProjectUpdates projects={projects} project={p} progress={projectProgress(p, lists)} threads={threads.map((t) => t.info?.title).filter((t): t is string => !!t)}
         onForget={onForget ?? ((c) => void window.mobius.agent.deleteConversation(c).catch(() => undefined))} />
       <Group label="Chat and threads" heading="Threads">
