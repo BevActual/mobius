@@ -195,9 +195,10 @@
 .slides-canvas .slide-box-handle { position: absolute; right: -5px; bottom: -5px; width: 10px; height: 10px; border-radius: 2px; background: #fff; box-shadow: 0 0 0 1.5px var(--sel, #0a84ff); cursor: nwse-resize; }
 .slides-canvas .slide-box[data-kind="line"] .slide-box-handle { bottom: auto; top: -5px; right: -5px; }
 .slides-canvas textarea.slide-box-text { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: inherit; font: inherit; line-height: inherit; text-align: inherit; cursor: text; }
-.strip-btn.slides-swatch, .strip-btn.slides-swatch:hover, .strip-btn.slides-swatch[aria-pressed="true"] { background: var(--swatch); }
-.slides-swatch { width: calc(var(--control-h) - 8px); height: calc(var(--control-h) - 8px); border-radius: 50%; background: var(--swatch); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 20%, transparent); }
-.slides-swatch[aria-pressed="true"] { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 20%, transparent), 0 0 0 2px var(--bg), 0 0 0 4px var(--ink); }
+/* (Named apart from the Format panel's Style swatches, which these rules would squash into circles.) */
+.strip-btn.slides-colour, .strip-btn.slides-colour:hover, .strip-btn.slides-colour[aria-pressed="true"] { background: var(--swatch); }
+.slides-colour { width: calc(var(--control-h) - 8px); height: calc(var(--control-h) - 8px); border-radius: 50%; background: var(--swatch); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 20%, transparent); }
+.slides-colour[aria-pressed="true"] { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 20%, transparent), 0 0 0 2px var(--bg), 0 0 0 4px var(--ink); }
 /* A chart box: drawn in the slide's own units, its words the slide's colour. */
 .slide-face .slide-box[data-kind="chart"] { padding: 0; }
 .slide-face .slide-chart { width: 100%; height: 100%; overflow: visible; }
