@@ -199,6 +199,15 @@ fn excel_name(name: &str, taken: &mut Vec<String>) -> String {
 /// A workbook as an Excel file. Formulas go with their last worked-out value, so Excel and viewers that do not work
 /// formulas out (previews, phones) show the same numbers.
 pub fn sheets_to_xlsx(sheets: &[Sheet], title: &str) -> Result<Vec<u8>, String> {
+    workbook_xlsx(sheets, title, false)
+}
+
+/// Rows of plain values (a database table, say) as a workbook: text that starts with `=` stays text, never a formula.
+pub fn values_to_xlsx(sheets: &[Sheet], title: &str) -> Result<Vec<u8>, String> {
+    workbook_xlsx(sheets, title, true)
+}
+
+fn workbook_xlsx(sheets: &[Sheet], title: &str, literal: bool) -> Result<Vec<u8>, String> {
     let mut taken = Vec::new();
     let names: Vec<String> = sheets.iter().map(|s| excel_name(&s.name, &mut taken)).collect();
     let mut parts: Vec<(String, String)> = Vec::new();
@@ -220,7 +229,7 @@ pub fn sheets_to_xlsx(sheets: &[Sheet], title: &str) -> Result<Vec<u8>, String> 
                 }
                 let at = cell_name(r, c);
                 let value = sheet.values.get(r).and_then(|v| v.get(c)).map_or("", String::as_str);
-                if typed.starts_with('=') && typed.len() > 1 {
+                if !literal && typed.starts_with('=') && typed.len() > 1 {
                     let f = esc(&formula_out(typed));
                     if value.starts_with('#') {
                         xml.push_str(&format!("<c r=\"{at}\" t=\"e\"><f>{f}</f><v>{}</v></c>", esc(value)));

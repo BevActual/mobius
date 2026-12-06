@@ -1844,6 +1844,10 @@ export interface MobiusBridge {
     importCsv(name: string, table: string, csv: string): Promise<{ ok: true; table: string; columns: string[]; rows: number } | NotesFailure>;
     /** One statement, which may change the database; at most 1000 rows come back. */
     query(name: string, sql: string): Promise<DbResult>;
+    /** Every row of a table to workspace/Exports as a .csv or .xlsx file; gives its path in the workspace. */
+    export?(name: string, table: string, format: 'csv' | 'xlsx'): Promise<{ ok: true; saved: string } | NotesFailure>;
+    /** One statement on a read-only connection (a view's tile): a statement that would change anything is refused. */
+    read?(name: string, sql: string): Promise<DbResult>;
     onChanged(listener: (change: DbChange) => void): () => void;
   };
   reading?: NonNullable<MobiusBridge['notes']> & { fetch(url: string): Promise<{ ok: true; url: string; title: string; text: string } | { ok: false; message: string }> };

@@ -1834,6 +1834,7 @@ export function App() {
     if (t.kind === 'app') openApp(t.app);
     else if (t.kind === 'note') openTarget({ app: 'notes', path: t.path, title: t.title });
     else if (t.kind === 'conversation') openTarget({ app: 'agent', conversation: t.id });
+    else if (t.kind === 'table') { openApp('database'); void databases.choose(t.database, t.table); }
     else openSettingsAt('schedules');
   };
   // A terminal block, beside the message box for a question about it.
@@ -1897,6 +1898,9 @@ export function App() {
       },
       database: {
         newDatabase: () => sendCommand('new-database'),
+        newTable: () => sendCommand('new-table'),
+        exportCsv: () => { if (databases.open && databases.table) void databases.exportTable(databases.open, databases.table, 'csv'); },
+        exportXlsx: () => { if (databases.open && databases.table) void databases.exportTable(databases.open, databases.table, 'xlsx'); },
         importCsv: () => (document.querySelector<HTMLInputElement>('.db-side input[type="file"]'))?.click(),
       },
       reader: {
@@ -2456,6 +2460,7 @@ export function App() {
           <ViewPage
             views={views}
             apps={viewApps}
+            databases={databases.list}
             review={views.page && viewMarks.has(views.page.path) ? { conversation: conversation.state.conversation } : null}
             onOpen={openViewTarget}
           />

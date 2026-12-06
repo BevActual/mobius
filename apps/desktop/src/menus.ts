@@ -74,7 +74,7 @@ export interface MenuContext {
     canvas: { newBoard: () => void; newFolder: () => void; newSticky: () => void };
     research: { newResearch: () => void; newFolder: () => void };
     reader: { newList: () => void };
-    database: { newDatabase: () => void; importCsv: () => void };
+    database: { newDatabase: () => void; importCsv: () => void; newTable: () => void; exportCsv: () => void; exportXlsx: () => void };
     terminal: { clear: () => void };
     code: { newProject: () => void; newFile: () => void; save: () => void; runTests: () => void; runTask: () => void };
     sheets: { newWorkbook: () => void; newSheet: () => void; insertRow: () => void; openExcel?: () => void; exportExcel?: () => void };
@@ -306,7 +306,11 @@ function appMenu(c: MenuContext): Menu | null {
     case 'database':
       return { id: 'app', label: 'Database', items: [
         item('new-database', 'New database', d.database.newDatabase),
+        item('new-table', 'New table', d.database.newTable),
+        separator,
         item('import-csv', 'Import a CSV file…', d.database.importCsv),
+        item('export-table-csv', 'Export table as CSV', d.database.exportCsv),
+        item('export-table-xlsx', 'Export table as Excel (.xlsx)', d.database.exportXlsx),
       ] };
     case 'research':
       return { id: 'app', label: 'Research', items: [

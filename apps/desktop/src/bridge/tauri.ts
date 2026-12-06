@@ -889,6 +889,8 @@ export function createTauriBridge(): MobiusBridge {
       create: (name) => call('databases', 'create', [name], () => ({ ok: false as const, message: 'Database is not available.' })),
       remove: (name) => call('databases', 'remove', [name], () => ({ ok: false as const, message: 'Database is not available.' })),
       importCsv: (name, table, csv) => call('databases', 'importCsv', [name, table, csv], () => ({ ok: false as const, message: 'Database is not available.' })),
+      read: (name, sql) => call('databases', 'read', [name, sql], () => ({ ok: false as const, message: 'Database is not available.' })),
+      export: (name, table, format) => call('databases', 'export', [name, table, format], () => ({ ok: false as const, message: 'Database is not available.' })),
       query: (name, sql) => call('databases', 'query', [name, sql], () => ({ ok: false as const, message: 'Database is not available.' })),
       onChanged: (listener) => on<DbChange>('mobius:databases-changed', listener),
     },

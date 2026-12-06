@@ -257,6 +257,40 @@ impl Databases {
         Ok(json!({ "ok": true, "table": table, "columns": names, "rows": body.len() }))
     }
 
+    /// Every row of a table (or view) as a file: `csv`, or `xlsx` with the columns' names as the first row. Gives the
+    /// file's bytes and its extension.
+    pub fn export(&self, name: &str, table: &str, format: &str) -> Result<(Vec<u8>, &'static str), String> {
+        let conn = self.open(name, false)?;
+        let mut stmt = conn.prepare(&format!("SELECT * FROM {}", quote(table))).map_err(|e| e.to_string())?;
+        let columns: Vec<String> = stmt.column_names().into_iter().map(str::to_owned).collect();
+        let mut found = stmt.query([]).map_err(|e| e.to_string())?;
+        let mut rows: Vec<Vec<String>> = vec![columns.clone()];
+        while let Some(row) = found.next().map_err(|e| e.to_string())? {
+            if rows.len() > MAX_IMPORT_ROWS {
+                return Err(format!("the table has more than {MAX_IMPORT_ROWS} rows"));
+            }
+            rows.push((0..columns.len()).map(|i| match row.get_ref(i) {
+                Ok(ValueRef::Integer(n)) => n.to_string(),
+                Ok(ValueRef::Real(f)) => f.to_string(),
+                Ok(ValueRef::Text(t)) => String::from_utf8_lossy(t).into_owned(),
+                Ok(ValueRef::Blob(b)) => format!("({} bytes)", b.len()),
+                _ => String::new(),
+            }).collect());
+        }
+        match format {
+            "xlsx" => {
+                let sheet = mobius_workspace::xlsx::Sheet { name: table.to_owned(), cells: rows.clone(), values: rows };
+                Ok((mobius_workspace::xlsx::values_to_xlsx(&[sheet], table)?, "xlsx"))
+            }
+            "csv" => {
+                let field = |v: &String| if v.contains([',', '"', '\n', '\r']) { format!("\"{}\"", v.replace('"', "\"\"")) } else { v.clone() };
+                let text: Vec<String> = rows.iter().map(|r| r.iter().map(field).collect::<Vec<_>>().join(",")).collect();
+                Ok((format!("{}\r\n", text.join("\r\n")).into_bytes(), "csv"))
+            }
+            _ => Err("export as csv or xlsx".into()),
+        }
+    }
+
     /// The agent's tools, as text for the model.
     pub fn run(&self, tool: &str, args: &Value) -> Result<String, String> {
         let text = |k: &str| args.get(k).and_then(Value::as_str).unwrap_or("");
@@ -326,6 +360,13 @@ mod tests {
         assert_eq!(person_query(&db, "Trips", "SELECT Rooms FROM hotels WHERE Name = 'Casa Amora'")["rows"], json!([[10]]));
         assert_eq!(person_query(&db, "Nope", "SELECT 1")["ok"], false);
         assert!(db.import_csv("Trips", "hotels", "a\n1").is_err());
+        let (csv, ext) = db.export("Trips", "hotels", "csv").unwrap();
+        assert_eq!(ext, "csv");
+        assert_eq!(String::from_utf8(csv).unwrap(), "Name,Rooms,Price,Notes\r\nCasa Amora,10,180.5,\"breakfast, terrace\"\r\nLX Hotel,40,120,\r\n");
+        let (xlsx, _) = db.export("Trips", "hotels", "xlsx").unwrap();
+        let back = mobius_workspace::xlsx::xlsx_to_sheets(&xlsx).unwrap();
+        assert_eq!(back.sheets[0].1[1], vec!["Casa Amora", "10", "180.5", "breakfast, terrace"]);
+        assert!(db.export("Trips", "hotels", "pdf").is_err());
         assert_eq!(db.list()[0]["name"], "Trips");
         db.remove("Trips").unwrap();
         assert_eq!(db.list(), json!([]));

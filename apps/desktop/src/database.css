@@ -106,3 +106,55 @@
 .db-record-field input[data-kind="number"] { font-family: var(--font-mono); }
 .db-record-field input:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
 .db-record-field input[readonly] { color: var(--muted); }
+
+/* Apps lead, Database round: columns changed without code, notices, the board, summaries and conditions. */
+.db-notice { margin: var(--sp-2) var(--sp-3); color: var(--muted); font-size: var(--fs-md); }
+.db-col-form { display: flex; align-items: center; gap: var(--sp-2); }
+.db-col-form input { min-width: 0; width: 100%; height: calc(var(--row-list) - var(--sp-2)); padding: 0 var(--sp-2); border: var(--hairline-w) solid var(--accent); border-radius: var(--radius-control); background: var(--field); color: var(--ink); font: inherit; }
+.db-col-actions { width: 1%; white-space: nowrap; text-align: right; }
+.db-col-actions .strip-btn svg, .db-head-add .strip-btn svg { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.db-add-col { display: flex; align-items: center; gap: var(--sp-2); max-width: var(--reading-w); margin-top: var(--sp-3); }
+.db-add-col input, .db-add-col select { height: var(--control-h); padding: 0 var(--sp-2); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-control); background: var(--field); color: var(--ink); font: inherit; font-size: var(--fs-md); }
+.db-add-col input { flex: 1; min-width: 0; }
+.db-add-col.compact { margin: 0; padding: 0 var(--sp-1); font-weight: var(--fw-regular); }
+.db-add-col.compact input { width: 9rem; flex: none; }
+.db-grid th.db-head-add { width: 1%; padding: 0 var(--sp-1); white-space: nowrap; }
+
+/* Conditions: a funnel in the toolbar with how many are on; rows of column, test and value in its popover. */
+.db-cond-btn { position: relative; }
+.db-cond-btn svg { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; }
+.db-cond-btn[data-on] { color: var(--ink); background: var(--soft); }
+.db-cond-count { position: absolute; top: 1px; right: 1px; min-width: 14px; height: 14px; padding: 0 3px; border-radius: 7px; background: var(--ink); color: var(--bg); font-size: 10px; line-height: 14px; font-variant-numeric: tabular-nums; }
+.db-conds { min-width: 30rem; padding: var(--sp-2); }
+.db-cond-none { margin: var(--sp-1) var(--sp-2) var(--sp-2); color: var(--muted); font-size: var(--fs-sm); }
+.db-cond { display: grid; grid-template-columns: 3.2rem minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.2fr) auto; align-items: center; gap: var(--sp-1); padding: var(--sp-1) var(--sp-1); }
+.db-cond-and { color: var(--muted); font-size: var(--fs-sm); text-align: right; padding-right: var(--sp-1); }
+.db-cond select, .db-cond input, .db-board-group select { min-width: 0; height: var(--control-h); padding: 0 var(--sp-2); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-control); background: var(--field); color: var(--ink); font: inherit; font-size: var(--fs-sm); }
+.db-cond .strip-btn svg { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
+.db-cond-foot { display: flex; gap: var(--sp-2); padding: var(--sp-2) var(--sp-1) var(--sp-1); }
+
+/* Summaries: a row stuck to the grid's foot; each cell a quiet button naming its summary. */
+.db-grid tfoot td { position: sticky; bottom: 0; z-index: 1; height: var(--row-list); padding: 0; background: var(--bg); border-top: var(--hairline-w) solid var(--line); border-bottom: 0; }
+.db-summary-btn { display: flex; align-items: center; justify-content: flex-end; gap: var(--sp-1); width: 100%; height: 100%; padding: 0 var(--sp-3); border-radius: 0; color: var(--muted); font: inherit; font-size: var(--fs-sm); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.db-summary-btn:hover { background: var(--soft); }
+.db-summary-pick { opacity: 0; transition: opacity var(--dur-fast) var(--ease); }
+.db-summary:hover .db-summary-pick, .db-summary-btn:focus-visible .db-summary-pick { opacity: 1; }
+.db-summary-value { color: var(--ink); font-weight: var(--fw-semibold); }
+
+/* Board: lanes side by side that scroll across; cards on the raised surface, dragged between lanes. */
+.db-board-group { display: inline-flex; align-items: center; gap: var(--sp-2); color: var(--muted); font-size: var(--fs-sm); }
+.db-board { flex: 1; min-height: 0; display: flex; align-items: flex-start; gap: var(--sp-3); padding: var(--sp-3) var(--sp-4); overflow: auto; border-top: var(--hairline-w) solid var(--line); }
+.db-lane { flex: none; width: calc(17 * var(--sp-4)); max-height: 100%; display: flex; flex-direction: column; border-radius: var(--radius-panel); background: var(--soft); transition: box-shadow var(--dur-fast) var(--ease); }
+.db-lane[data-over] { box-shadow: inset 0 0 0 var(--focus-w) var(--accent); }
+.db-lane-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); height: var(--row-list); padding: 0 var(--sp-3); font-size: var(--fs-md); font-weight: var(--fw-semibold); }
+.db-lane-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.db-lane-name[data-empty] { color: var(--muted); font-weight: var(--fw-regular); font-style: italic; }
+.db-cards { flex: 1; min-height: 0; margin: 0; padding: 0 var(--sp-2) var(--sp-1); list-style: none; overflow: auto; display: flex; flex-direction: column; gap: var(--sp-2); }
+.db-card { display: flex; flex-direction: column; align-items: stretch; gap: 2px; width: 100%; padding: var(--sp-2) var(--sp-3); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-control); background: var(--raised); box-shadow: var(--shadow-1); color: var(--ink); font: inherit; text-align: left; cursor: grab; }
+.db-card:hover { border-color: var(--line-strong); }
+.db-card:active { cursor: grabbing; }
+.db-card-title { font-size: var(--fs-md); font-weight: var(--fw-semibold); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.db-card-field { color: var(--muted); font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.db-card-field > span { color: var(--faint); }
+.db-lane-add { margin: var(--sp-1) var(--sp-2) var(--sp-2); height: var(--control-h); border-radius: var(--radius-control); color: var(--muted); font: inherit; font-size: var(--fs-sm); text-align: left; padding: 0 var(--sp-2); }
+.db-lane-add:hover { background: var(--raised); color: var(--ink); }

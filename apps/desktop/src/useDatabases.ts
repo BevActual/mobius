@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { isNotesFailure, type DbCell, type DbInfo, type DbResult } from '@mobius/shared';
-import { addRowSql, browseQuery, countQuery, PAGE_ROWS, deleteRowSql, restoreRowSql, structureQuery, updateCellSql, databaseNameFor, dropTableSql, FIRST_BROWSE, isReading, quoteIdent, queryHistory, rememberQuery, renameTableSql, tableNameFor, tableQuery, toCsv, type Browse } from './db-view';
+import { keepTablePrefs, summaryQuery, tablePrefs, type Cond, type Summary, type TablePrefs, addColumnSql, addRowSql, browseQuery, cleanName, dropColumnSql, freeName, newTableSql, renameColumnSql, countQuery, PAGE_ROWS, deleteRowSql, restoreRowSql, structureQuery, updateCellSql, databaseNameFor, dropTableSql, FIRST_BROWSE, isReading, quoteIdent, queryHistory, rememberQuery, renameTableSql, tableNameFor, tableQuery, toCsv, type Browse } from './db-view';
 
 const LAST_KEY = 'mobius.database.last';
 const remembered = (): string | null => { try { return window.localStorage.getItem(LAST_KEY); } catch { return null; } };
 const keep = (name: string | null) => { try { if (name) window.localStorage.setItem(LAST_KEY, name); else window.localStorage.removeItem(LAST_KEY); } catch { /* Not kept. */ } };
 
 /** What the page shows for the open database: a table's rows, its columns, or a statement of the person's own. */
-export type DbView = 'data' | 'structure' | 'sql';
+export type DbView = 'data' | 'board' | 'structure' | 'sql';
 
 /** The Database app's state: the databases, the open one and its table, the statement typed for it, and what it gave. */
 export function useDatabases(active = true) {
@@ -24,15 +24,21 @@ export function useDatabases(active = true) {
   const [editable, setEditable] = useState(false);
   /** The last change made in the Data view, and the statement that takes it back. */
   const [undo, setUndo] = useState<{ label: string; sql: string; db: string; table: string } | null>(null);
+  /** The open table's conditions, summaries and board grouping, kept per table on this device; and the summaries' values. */
+  const [prefs, setPrefs] = useState<TablePrefs>({ where: [], summary: {}, group: null });
+  const [summaryRow, setSummaryRow] = useState<DbCell[] | null>(null);
   const [sql, setSql] = useState('');
   const [result, setResult] = useState<DbResult | null>(null);
   const [running, setRunning] = useState(false);
   const [message, setMessage] = useState('');
+  /** A line that something went well, such as where an export was saved; it goes after a few seconds. */
+  const [notice, setNotice] = useState('');
+  useEffect(() => { if (!notice) return undefined; const t = window.setTimeout(() => setNotice(''), 5000); return () => window.clearTimeout(t); }, [notice]);
   const [history, setHistory] = useState<string[]>([]);
   /** The statement that gave `result`, run again when the database changes elsewhere. */
   const shown = useRef<string | null>(null);
-  const live = useRef({ open, sql, table, browse, list });
-  live.current = { open, sql, table, browse, list };
+  const live = useRef({ open, sql, table, browse, list, prefs });
+  live.current = { open, sql, table, browse, list, prefs };
 
   const refresh = useCallback(async () => {
     const got = await api?.list().catch(() => []);
@@ -44,7 +50,9 @@ export function useDatabases(active = true) {
   const look = useCallback(async (name = live.current.open, t = live.current.table, b = live.current.browse, known = live.current.list) => {
     if (!api || !name || !t) { setRows(null); setTotal(null); return; }
     const columns = known.find((d) => d.name === name)?.tables.find((x) => x.name === t)?.columns.map((c) => c.name) ?? [];
-    const [withId, count] = await Promise.all([api.query(name, browseQuery(t, columns, b, true)), api.query(name, countQuery(t, columns, b.filter))]);
+    const picks = columns.map((column) => ({ column, summary: live.current.prefs.summary[column] ?? 'none' as Summary }));
+    const sums = summaryQuery(t, columns, b, picks);
+    const [withId, count, summed] = await Promise.all([api.query(name, browseQuery(t, columns, b, true)), api.query(name, countQuery(t, columns, b.filter, b.where)), sums ? api.query(name, sums) : Promise.resolve(null)]);
     // A table without rowids (or a view) is shown as it is, and cannot be changed here.
     const page = withId.ok ? withId : await api.query(name, browseQuery(t, columns, b));
     // Only what is still open is shown: a slower answer for a table left behind is dropped.
@@ -52,6 +60,12 @@ export function useDatabases(active = true) {
     setEditable(withId.ok);
     setRows(page);
     setTotal(count.ok && typeof count.rows[0]?.[0] === 'number' ? count.rows[0][0] : null);
+    // Each picked summary's value, by column; the rest stay empty.
+    if (summed?.ok) {
+      const values = summed.rows[0] ?? [];
+      let k = 0;
+      setSummaryRow(picks.map((p) => (p.summary === 'none' ? null : values[k++] ?? null)));
+    } else setSummaryRow(null);
   }, [api]);
 
   const setBrowse = useCallback((change: Partial<Browse>) => {
@@ -85,19 +99,24 @@ export function useDatabases(active = true) {
     const info = known.find((d) => d.name === name);
     const first = which ?? info?.tables[0]?.name ?? null;
     setTable(first);
-    setView(first ? 'data' : 'sql');
-    setBrowseState(FIRST_BROWSE);
+    // Board stays Board from table to table; another table opens on its rows.
+    setView((v) => (first ? (v === 'board' ? 'board' : 'data') : 'sql'));
+    const kept = first ? tablePrefs(name, first) : { where: [], summary: {}, group: null };
+    const b = { ...FIRST_BROWSE, where: kept.where };
+    setPrefs(kept);
+    setSummaryRow(null);
+    setBrowseState(b);
     setSql(first ? tableQuery(first) : '');
     setResult(null);
     shown.current = null;
-    live.current = { ...live.current, open: name, table: first, browse: FIRST_BROWSE, list: known };
-    await look(name, first, FIRST_BROWSE, known);
+    live.current = { ...live.current, open: name, table: first, browse: b, list: known, prefs: kept };
+    await look(name, first, b, known);
   }, [refresh, look]);
 
   /** Show another view; the Data view reads its rows again, as SQL may have changed them. */
   const show = useCallback((next: DbView) => {
     setView(next);
-    if (next === 'data') void look();
+    if (next === 'data' || next === 'board') void look();
   }, [look]);
 
   useEffect(() => {
@@ -161,6 +180,66 @@ export function useDatabases(active = true) {
     if (live.current.open === name && live.current.table === t) await choose(name);
     else await refresh();
   }, [change, choose, refresh]);
+
+  /** A column added, renamed or deleted in the open table: the list and the page read again, a sort on it dropped. */
+  const alter = useCallback(async (statement: string, gone?: string) => {
+    const name = live.current.open, t = live.current.table;
+    if (!name || !t || !(await change(name, statement))) return false;
+    const known = await refresh();
+    let b = live.current.browse;
+    if (gone && b.sort?.column === gone) { b = { ...b, sort: null }; setBrowseState(b); live.current.browse = b; }
+    live.current.list = known;
+    await look(name, t, b, known);
+    return true;
+  }, [change, refresh, look]);
+  const columnsHere = () => live.current.list.find((d) => d.name === live.current.open)?.tables.find((x) => x.name === live.current.table)?.columns.map((c) => c.name) ?? [];
+  /** A new column at the end; a name already taken gets a number. */
+  const addColumn = useCallback((typed: string, type: string) => {
+    const t = live.current.table, col = cleanName(typed);
+    if (!t || !col) { setMessage('Give the column a name.'); return Promise.resolve(false); }
+    return alter(addColumnSql(t, freeName(col, columnsHere()), type));
+  }, [alter]); // eslint-disable-line react-hooks/exhaustive-deps
+  const renameColumn = useCallback((from: string, typed: string) => {
+    const t = live.current.table, to = cleanName(typed);
+    if (!t || !to || to === from) return Promise.resolve(true);
+    if (columnsHere().some((c) => c !== from && c.toLowerCase() === to.toLowerCase())) { setMessage(`There is already a column called ${to}.`); return Promise.resolve(false); }
+    return alter(renameColumnSql(t, from, to), from);
+  }, [alter]); // eslint-disable-line react-hooks/exhaustive-deps
+  const dropColumn = useCallback((column: string) => {
+    const t = live.current.table;
+    if (!t) return Promise.resolve(false);
+    if (columnsHere().length <= 1) { setMessage('A table needs at least one column.'); return Promise.resolve(false); }
+    return alter(dropColumnSql(t, column), column);
+  }, [alter]); // eslint-disable-line react-hooks/exhaustive-deps
+  /** A new empty table in a database, opened: a name already taken gets a number. */
+  const newTable = useCallback(async (name: string, typed: string) => {
+    const t = cleanName(typed);
+    if (!t) { setMessage('Give the table a name.'); return false; }
+    const taken = live.current.list.find((d) => d.name === name)?.tables.map((x) => x.name) ?? [];
+    const fresh = freeName(t, taken);
+    if (!(await change(name, newTableSql(fresh)))) return false;
+    await choose(name, fresh);
+    return true;
+  }, [change, choose]);
+
+  /** The open table's settings changed: kept, and the rows read again. */
+  const changePrefs = useCallback((change: Partial<TablePrefs>) => {
+    const name = live.current.open, t = live.current.table;
+    if (!name || !t) return;
+    const next = { ...live.current.prefs, ...change };
+    setPrefs(next);
+    live.current.prefs = next;
+    keepTablePrefs(name, t, next);
+    if (change.where) {
+      const b = { ...live.current.browse, page: 0, where: next.where };
+      setBrowseState(b);
+      live.current.browse = b;
+    }
+    void look();
+  }, [look]);
+  const setWhere = useCallback((where: Cond[]) => changePrefs({ where }), [changePrefs]);
+  const setSummary = useCallback((column: string, summary: Summary) => changePrefs({ summary: { ...live.current.prefs.summary, [column]: summary } }), [changePrefs]);
+  const setGroup = useCallback((group: string | null) => changePrefs({ group }), [changePrefs]);
 
   /** A change made in the Data view: run, then the page read again; the statement that undoes it is kept. */
   const edit = useCallback(async (statement: string, back: { label: string; sql: string } | null) => {
@@ -228,6 +307,14 @@ export function useDatabases(active = true) {
     return toCsv(columns, all);
   }, [api]);
 
+  /** Every row of a table to Exports, as CSV or Excel; the line says where it went. */
+  const exportTable = useCallback(async (name: string, t: string, format: 'csv' | 'xlsx') => {
+    const saved = await api?.export?.(name, t, format).catch(() => null);
+    if (saved?.ok) { setMessage(''); setNotice(`Saved to ${saved.saved}`); return saved.saved; }
+    setMessage(`${t} could not be exported${saved && !saved.ok ? `: ${saved.message}` : ''}.`);
+    return null;
+  }, [api]);
+
   /** A CSV file as a new table in the open database, or in a new one called Data when there is none. */
   const importFile = useCallback(async (file: File) => {
     if (!api) return;
@@ -249,6 +336,7 @@ export function useDatabases(active = true) {
   return {
     available: api !== undefined, list, open, table, view, show, browse, setBrowse, rows, total, sql, setSql, result, running, message, setMessage, history,
     editable, undo, setUndo, setCell, deleteRow, addRow, undoLast,
+    addColumn, renameColumn, dropColumn, newTable, exportTable, notice, prefs, setWhere, setSummary, setGroup, summaryRow,
     run, choose, create, remove, renameTable, dropTable, tableCsv, importFile, refresh,
   };
 }

@@ -6,7 +6,7 @@ import type { AppId } from './apps';
  * {"version":1,"tiles":[{"id":"t1","kind":"tasks","show":"today","size":"wide"}]}
  * A tile holds only what to show, never the things themselves: those stay in their own apps.
  */
-export type TileKind = 'mobius' | 'tasks' | 'calendar' | 'mail' | 'notes' | 'next';
+export type TileKind = 'mobius' | 'tasks' | 'calendar' | 'mail' | 'notes' | 'next' | 'database';
 export type TileSize = 'small' | 'wide';
 export type TasksShow = 'today' | 'scheduled' | 'flagged' | 'all';
 export type CalendarShow = 'today' | 'week';
@@ -21,6 +21,10 @@ export interface Tile {
   show?: TasksShow | CalendarShow;
   /** Notes: only this notebook. */
   notebook?: string;
+  /** Database: which database, and its table or a read-only query (the query wins when both are given). */
+  database?: string;
+  table?: string;
+  sql?: string;
 }
 
 export interface View { version: 1; tiles: Tile[] }
@@ -33,6 +37,7 @@ export const TILE_KINDS: readonly { kind: TileKind; name: string; app: AppId; ab
   { kind: 'mail', name: 'Mail', app: 'mail', about: 'Unread mail in your inbox', defaults: {} },
   { kind: 'notes', name: 'Notes', app: 'notes', about: 'The notes changed most recently', defaults: {} },
   { kind: 'next', name: 'Next', app: 'agent', about: 'What Mobius runs next on a schedule', defaults: {} },
+  { kind: 'database', name: 'Table', app: 'database', about: 'A table’s rows and how many, or what a query gives', defaults: {} },
 ];
 export const tileKind = (kind: TileKind) => TILE_KINDS.find((k) => k.kind === kind)!;
 
@@ -48,6 +53,7 @@ export function tileTitle(tile: Tile): string {
   if (tile.kind === 'tasks' && tile.show && tile.show !== 'today') return `${base} · ${TASKS_SHOW.find((s) => s.id === tile.show)?.name ?? ''}`;
   if (tile.kind === 'calendar' && tile.show === 'week') return `${base} · Next 7 days`;
   if (tile.kind === 'notes' && tile.notebook) return `${base} · ${tile.notebook}`;
+  if (tile.kind === 'database') return tile.sql ? `Query · ${tile.database ?? ''}` : tile.table ?? base;
   return base;
 }
 
@@ -75,6 +81,10 @@ function readTile(raw: unknown, index: number): Tile | null {
     if (fits) tile.show = o.show as TasksShow | CalendarShow;
   }
   if (tile.kind === 'notes' && typeof o.notebook === 'string' && o.notebook.trim()) tile.notebook = o.notebook.slice(0, 120);
+  if (tile.kind === 'database') {
+    for (const key of ['database', 'table'] as const) { const v = o[key]; if (typeof v === 'string' && v.trim()) tile[key] = v.slice(0, 120); }
+    if (typeof o.sql === 'string' && o.sql.trim()) tile.sql = o.sql.slice(0, 2000);
+  }
   return tile;
 }
 
@@ -108,8 +118,8 @@ export function freshTileId(view: View): string {
   return `t${n}`;
 }
 
-export function addTile(view: View, kind: TileKind): View {
-  const tile: Tile = { id: freshTileId(view), kind, size: 'small', ...tileKind(kind).defaults };
+export function addTile(view: View, kind: TileKind, fields: Partial<Omit<Tile, 'id' | 'kind'>> = {}): View {
+  const tile: Tile = { id: freshTileId(view), kind, size: 'small', ...tileKind(kind).defaults, ...fields };
   return { ...view, tiles: [...view.tiles, tile] };
 }
 
@@ -137,7 +147,7 @@ export function changeTile(view: View, id: string, patch: Partial<Omit<Tile, 'id
     tiles: view.tiles.map((t) => {
       if (t.id !== id) return t;
       const next: Tile = { ...t, ...patch };
-      for (const key of ['title', 'show', 'notebook'] as const) if (next[key] === undefined || next[key] === '') delete next[key];
+      for (const key of ['title', 'show', 'notebook', 'database', 'table', 'sql'] as const) if (next[key] === undefined || next[key] === '') delete next[key];
       return next;
     }),
   };
