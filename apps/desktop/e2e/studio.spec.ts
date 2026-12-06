@@ -34,6 +34,8 @@ test.afterEach(async () => {
 });
 
 const shell = () => mobius!.shell;
+/** Chooses one of Music's tabs in the top bar (Arrange, Mix, Record), where its tools are. */
+const musicTab = (name: string) => shell().getByRole('tablist', { name: 'Toolbar' }).getByRole('tab', { name, exact: true }).click();
 function file() { return path.join(userData, 'workspace', 'studio', 'Songs', 'Night Drive.json'); }
 type Note = { pitch: number; start: number; length: number; velocity: number };
 type SavedClip = { id: string; start: number; length: number; name?: string; muted?: boolean; notes: Note[] };
@@ -1557,6 +1559,7 @@ test('an audio track records its input into Session slots once armed there, neve
     return `nothing (slot 2: ${JSON.stringify(slot ?? null)})`;
   };
   await expect.poll(outcome, { timeout: 8000 }).toMatch(/^(recording|note: .+)$/);
+  await musicTab('Record');
   if ((await outcome()) === 'recording') await shell().getByRole('button', { name: 'Session Record' }).click();
   // Disarmed, the buttons go.
   await arm.click();
@@ -1568,6 +1571,7 @@ test('Recording into Session slots: a Clip Record button, its Launch button loop
   await start();
   await resizeWindow(mobius!.app, 1600, 900);
   await shell().getByRole('radio', { name: 'Session' }).click();
+  await musicTab('Record');
   const grid = shell().getByRole('grid', { name: 'Clips' });
   const slots = () => (saved().tracks[0] as { slots?: ({ bars: number; notes: { pitch: number; start: number }[] } | null)[] }).slots ?? [];
   // The chosen MIDI track is armed: its empty slots carry Clip Record buttons; another track's do not.
@@ -2131,6 +2135,7 @@ test('an empty song offers templates that fill eight bars from the starter clips
   // Your own: the song saved as a template (from the Export menu) is offered to an empty song, and can be deleted.
   await templates.getByRole('button', { name: 'Beat' }).click();
   await expect.poll(() => (saved() as unknown as Saved).tracks).toHaveLength(3);
+  await musicTab('Mix');
   await shell().getByRole('button', { name: 'Export' }).click();
   await shell().getByRole('menuitem', { name: 'Save Song as Template' }).click();
   await expect(shell().getByText('Saved “Night Drive” as a template. New songs offer it.')).toBeVisible();
@@ -2152,6 +2157,7 @@ test('an empty song offers templates that fill eight bars from the starter clips
 
 test('the Mixer opens beside the Detail with a strip per track: the fader and Mute change the track in the song', async () => {
   await start();
+  await musicTab('Mix');
   await shell().getByRole('button', { name: 'Mixer', exact: true }).click();
   const mixer = shell().getByRole('region', { name: 'Mixer' });
   await expect(mixer.getByRole('slider', { name: 'Keys volume' })).toBeVisible();
@@ -2173,6 +2179,7 @@ test('Devices and the Mixer are panels of their own; Browser items and devices d
   await device.getByRole('button', { name: 'Add effect' }).click();
   await shell().getByRole('menuitem', { name: 'Delay', exact: true }).click();
   // The Mixer opens beside the Devices, not as a tab behind them (18.1).
+  await musicTab('Mix');
   await shell().getByRole('button', { name: 'Mixer', exact: true }).click();
   await expect(shell().getByRole('region', { name: 'Mixer' })).toBeVisible();
   await expect(device).toBeVisible();
@@ -2215,6 +2222,7 @@ test('Devices and the Mixer are panels of their own; Browser items and devices d
 
 test('a return track gets a Send knob on every track, and Main has its own fader (Live\'s Mixer)', async () => {
   await start();
+  await musicTab('Mix');
   await shell().getByRole('button', { name: 'Mixer', exact: true }).click();
   const mixer = shell().getByRole('region', { name: 'Mixer' });
   await mixer.getByRole('button', { name: 'Add return' }).click();
@@ -2240,6 +2248,7 @@ test('Record plays from the playhead and writes what is played on the computer k
   const rec = shell().getByRole('button', { name: 'Record' });
   await rec.click();
   await expect(rec).toHaveAttribute('aria-pressed', 'true');
+  await musicTab('Record');
   await expect(shell().getByRole('button', { name: 'Computer keyboard' })).toHaveAttribute('aria-pressed', 'true');
   // A bar of ticks counts in first: the song is not playing yet, then it plays from the playhead.
   await expect(shell().getByRole('button', { name: 'Play', exact: true })).toBeVisible();
@@ -2385,9 +2394,11 @@ test('take lanes: a drag across a take uses that part of it in the track, a take
 test('Capture turns what was just played, without recording, into a clip: in Arrange at the playhead, in Session into a slot', async () => {
   await start();
   await resizeWindow(mobius!.app, 1600, 900);
+  await musicTab('Record');
   const capture = shell().getByRole('button', { name: 'Capture', exact: true });
   // Nothing played yet on the chosen track: nothing to capture.
   await expect(capture).toBeDisabled();
+  await musicTab('Record');
   await shell().getByRole('button', { name: 'Computer keyboard' }).click();
   await shell().locator('.studio-page').focus();
   // A plays C4 and H plays A4, a moment apart, with the song stopped.
@@ -3035,6 +3046,7 @@ test('the song tempo changes along a line on Main: the playhead reads it, and Cl
   await resizeWindow(mobius!.app, 1600, 900);
   type Main = { main?: { auto?: { tempo?: { beat: number; value: number }[] } } };
   const line = () => (saved() as Main).main?.auto?.tempo;
+  await musicTab('Arrange');
   await shell().getByRole('button', { name: 'Automation' }).click();
   const lane = tracks().getByRole('listitem', { name: 'Main' }).getByRole('group', { name: 'Song Tempo automation' });
   await expect(lane).toBeVisible();
@@ -3089,6 +3101,7 @@ test('Group Tracks puts tracks in a group with its own mute, fold and Mixer stri
   await group.getByRole('button', { name: 'Unfold Group' }).click();
   await expect(tracks().getByRole('listitem', { name: 'Keys' })).toBeVisible();
   // The Mixer has its strip, with its own fader.
+  await musicTab('Mix');
   await shell().getByRole('button', { name: 'Mixer', exact: true }).click();
   const mixer = shell().getByRole('region', { name: 'Mixer' });
   const fader = mixer.getByRole('slider', { name: 'Group volume' });
@@ -3117,6 +3130,7 @@ test('automation draws a volume or pan line under a track with points, kept in t
   await start();
   // Wide enough that the Automation button stays in the toolbar rather than the ⋯ menu.
   await resizeWindow(mobius!.app, 1600, 900);
+  await musicTab('Arrange');
   await shell().getByRole('button', { name: 'Automation' }).click();
   const lane = tracks().getByRole('listitem', { name: 'Keys' }).getByRole('group', { name: 'Volume automation' });
   await expect(lane).toBeVisible();
@@ -3238,6 +3252,7 @@ test('Export as WAV renders the song and saves it in the Exports folder', async 
   // Wide enough that Export stays in the toolbar rather than the ⋯ menu (it is the first control to drop).
   await resizeWindow(mobius!.app, 1600, 900);
   // Export is Live's Rendered Track: Main, or every track on its own.
+  await musicTab('Mix');
   await shell().getByRole('button', { name: 'Export' }).click();
   await shell().getByRole('menu', { name: 'Export' }).getByRole('menuitem', { name: /^Export Main as WAV/ }).click();
   await expect(shell().getByRole('status').filter({ hasText: 'Exported “Night Drive.wav” to Exports' })).toBeVisible({ timeout: 30_000 });
@@ -3259,8 +3274,10 @@ test('Export can write 16-bit WAV, FLAC or MP3 instead of 32-bit float, remember
   await start();
   await resizeWindow(mobius!.app, 1600, 900);
   const exportMenu = () => shell().getByRole('menu', { name: 'Export' });
+  await musicTab('Mix');
   await shell().getByRole('button', { name: 'Export' }).click();
   await exportMenu().getByRole('menuitemcheckbox', { name: 'FLAC, 16-bit' }).click();
+  await musicTab('Mix');
   await shell().getByRole('button', { name: 'Export' }).click();
   await exportMenu().getByRole('menuitem', { name: /^Export Main as FLAC/ }).click();
   await expect(shell().getByRole('status').filter({ hasText: 'Exported “Night Drive.flac” to Exports' })).toBeVisible({ timeout: 30_000 });
@@ -3268,6 +3285,7 @@ test('Export can write 16-bit WAV, FLAC or MP3 instead of 32-bit float, remember
   expect(flac.subarray(0, 4).toString('latin1')).toBe('fLaC');
   // 16-bit WAV: PCM, two bytes a sample, the same length as the float render.
   await shell().getByRole('status').filter({ hasText: 'Exported' }).getByRole('button', { name: 'Dismiss' }).click();
+  await musicTab('Mix');
   await shell().getByRole('button', { name: 'Export' }).click();
   await exportMenu().getByRole('menuitemcheckbox', { name: 'WAV, 16-bit' }).click();
   await shell().locator('.studio-page').focus();
@@ -3276,10 +3294,12 @@ test('Export can write 16-bit WAV, FLAC or MP3 instead of 32-bit float, remember
   const wav = fs.readFileSync(path.join(userData, 'workspace', 'Exports', 'Night Drive.wav'));
   expect([wav.readUInt16LE(20), wav.readUInt16LE(34)]).toEqual([1, 16]);
   expect(wav.length).toBe(44 + Math.ceil((16 * 60 / 112 + 2) * 44100) * 4);
+  await musicTab('Mix');
   await shell().getByRole('button', { name: 'Export' }).click();
   await expect(exportMenu().getByRole('menuitemcheckbox', { name: 'WAV, 16-bit' })).toBeChecked();
   // MP3 at 320 kbps, as Live makes it: MPEG-1 Layer III frames from the first byte.
   await exportMenu().getByRole('menuitemcheckbox', { name: 'MP3, 320 kbps' }).click();
+  await musicTab('Mix');
   await shell().getByRole('button', { name: 'Export' }).click();
   await exportMenu().getByRole('menuitem', { name: /^Export Main as MP3/ }).click();
   await expect(shell().getByRole('status').filter({ hasText: 'Exported “Night Drive.mp3” to Exports' })).toBeVisible({ timeout: 30_000 });
@@ -3292,6 +3312,7 @@ test('Export can write 16-bit WAV, FLAC or MP3 instead of 32-bit float, remember
 test('Export can render every track on its own, the same length, into a stems folder', async () => {
   await start();
   await resizeWindow(mobius!.app, 1600, 900);
+  await musicTab('Mix');
   await shell().getByRole('button', { name: 'Export' }).click();
   await shell().getByRole('menu', { name: 'Export' }).getByRole('menuitem', { name: /^Export All Tracks as WAVs/ }).click();
   await expect(shell().getByRole('status').filter({ hasText: /Exported \d+ tracks? to Exports\/Night Drive stems/ })).toBeVisible({ timeout: 30_000 });
@@ -3307,6 +3328,7 @@ test('the computer keyboard plays notes, an octave and velocity at a time, shown
   await start();
   // Wide enough that the Computer keyboard button stays in the toolbar rather than the ⋯ menu.
   await resizeWindow(mobius!.app, 1600, 900);
+  await musicTab('Record');
   const play = shell().getByRole('button', { name: 'Computer keyboard' });
   await play.click();
   await expect(play).toHaveAttribute('aria-pressed', 'true');
@@ -4032,4 +4054,25 @@ test('the Browser lists the plug-ins on this computer and puts one on the chosen
   await mobius!.close({ keepUserData: true });
   mobius = undefined;
   fs.rmSync(folder, { recursive: true, force: true });
+});
+
+test('the top bar’s tabs: the transport stays on Arrange, Mix and Record, and each tab has its own tools', async () => {
+  await start();
+  const tabs = shell().getByRole('tablist', { name: 'Toolbar' });
+  await expect(tabs.locator('.bar-tab-label')).toHaveText(['Arrange', 'Mix', 'Record', 'View']);
+  const shot = async (name: string) => {
+    if (!process.env.MOBIUS_SCREENS) return;
+    await shell().waitForTimeout(400);
+    await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, `music-${name}.png`) });
+  };
+  const transport = shell().getByRole('group', { name: 'Transport' });
+  for (const [tab, tool] of [['Arrange', 'Automation'], ['Mix', 'Mixer'], ['Record', 'Capture']] as const) {
+    await musicTab(tab);
+    await expect(transport.getByRole('button', { name: 'Play' })).toBeVisible();
+    await expect(transport.getByRole('spinbutton', { name: 'Tempo' })).toBeVisible();
+    await expect(shell().getByRole('group', { name: tab }).getByRole('button', { name: tool, exact: true })).toBeVisible();
+    await shot(tab.toLowerCase());
+  }
+  // A tool is only on its own tab.
+  await expect(shell().getByRole('button', { name: 'Mixer', exact: true })).toBeHidden();
 });

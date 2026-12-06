@@ -77,8 +77,8 @@ test('Ask from anywhere on chosen cells: the card sits by them and the question 
   const card = shell().getByRole('dialog', { name: 'Ask Mobius about the selection' });
   await expect(card).toContainText('A2:B4');
   // By the cells, not up at the name box.
-  const [box, cells] = await Promise.all([card.boundingBox(), cell('B4').boundingBox()]);
-  expect(Math.abs(box!.y - (cells!.y + cells!.height + 8))).toBeLessThan(4);
+  // Read once the card has finished coming in (it rises a few pixels as it appears).
+  await expect.poll(async () => { const [box, cells] = await Promise.all([card.boundingBox(), cell('B4').boundingBox()]); return Math.abs(box!.y - (cells!.y + cells!.height + 8)); }).toBeLessThan(4);
   const field = card.getByRole('textbox', { name: 'Ask about the selection' });
   await field.fill('Which costs most?');
   await field.press('Enter');

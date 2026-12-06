@@ -235,6 +235,8 @@ export function AppFrame({ toolbar, children, style, data, openRight, mobiusAske
                     <button type="button" role="tab" className="bar-tab" aria-selected={t.id === active} tabIndex={t.id === active ? 0 : -1}
                       data-contextual={isContextual || undefined} data-tab={t.id}
                       title={prefs.collapsed ? `${t.label} (double-click to show the tools)` : undefined}
+                      // A click keeps the keyboard where it was (typing in a document, playing notes), as Word's tabs do.
+                      onMouseDown={keep}
                       onClick={() => { choose(t.id); if (prefs.collapsed && t.id !== active) setPref({ collapsed: false }); }}
                       onDoubleClick={() => setPref({ collapsed: !prefs.collapsed })}
                       onKeyDown={(e) => onTabKey(e, i)}>
@@ -371,11 +373,11 @@ export function ToolbarMode({ children }: { children: ReactNode }) {
  * while the app is on screen and their tab is chosen, and stay mounted while another tab shows. `label` names the group:
  * a small tag on hover, or under every group with View › Group names on.
  */
-export function ToolbarControls({ label, children, above, tab = HOME.id }: { label: string; children: ReactNode; /** Drawn over the app, as Settings is: shown while the app's own tools are covered. */ above?: boolean; /** The tab these tools are on. */ tab?: string }) {
+export function ToolbarControls({ label, children, above, tab = HOME.id, every }: { label: string; children: ReactNode; /** Drawn over the app, as Settings is: shown while the app's own tools are covered. */ above?: boolean; /** The tab these tools are on. */ tab?: string; /** On every tab of the app (Music's transport), but not over Settings or View. */ every?: boolean }) {
   const slot = useContext(ToolbarSlot);
   const bar = useContext(BarContext);
   if (!slot) return null;
-  const shown = above || !bar || tab === bar.active || (tab === HOME.id && bar.active === bar.first);
+  const shown = above || every || !bar || tab === bar.active || (tab === HOME.id && bar.active === bar.first);
   return createPortal(<div className="ui-toolbar-group" role="group" aria-label={label} data-name={label} data-tab={tab} data-above={above || undefined} hidden={!shown || undefined}>{children}</div>, slot);
 }
 
