@@ -636,3 +636,49 @@ test('the top bar’s tabs: a picked task’s When, flag and delete are in the b
   await task.getByRole('button', { name: 'Delete' }).click();
   await expect.poll(() => fs.readFileSync(file('Home'), 'utf8')).not.toContain('Sweep the yard');
 });
+
+test('a custom repeat: every 2 weeks or chosen days from Details, said on the row, and ticking it off moves it on', async () => {
+  // 2026-11-16 is a Monday.
+  fs.mkdirSync(path.dirname(file('Home')), { recursive: true });
+  fs.writeFileSync(file('Home'), '# Home\n\n- [ ] Gym (due 2030-11-18)\n- [ ] Water the ferns (due 2030-11-18)\n');
+  await start();
+  await lists().getByRole('button', { name: /^Home/ }).click();
+  await page().getByRole('button', { name: 'Gym', exact: true }).hover();
+  await page().getByRole('button', { name: 'Details for Gym' }).click();
+
+  // Custom…: on chosen days.
+  await choose(details(), 'Repeat', 'Custom…');
+  const sheet = shell().getByRole('dialog', { name: 'Custom repeat' });
+  await sheet.getByRole('radio', { name: 'On days' }).click();
+  for (const d of ['Monday', 'Thursday']) {
+    const chip = sheet.getByRole('button', { name: d, exact: true });
+    if ((await chip.getAttribute('aria-pressed')) !== 'true') await chip.click();
+  }
+  for (const d of ['Tuesday', 'Wednesday', 'Friday', 'Saturday', 'Sunday']) {
+    const chip = sheet.getByRole('button', { name: d, exact: true });
+    if ((await chip.getAttribute('aria-pressed')) === 'true') await chip.click();
+  }
+  await expect(sheet).toContainText('Every Mon, Thu.');
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'repeat-days.png') }); }
+  await sheet.getByRole('button', { name: 'Set repeat' }).click();
+  await expect.poll(() => fs.readFileSync(file('Home'), 'utf8')).toContain('- [ ] Gym (due 2030-11-18) (every mon, thu)\n');
+  await expect(details().getByRole('combobox', { name: 'Repeat', exact: true })).toContainText('Every Mon, Thu');
+  // 2030-11-18 is a Monday: ticked off, it moves to Thursday.
+  await todo().getByRole('checkbox', { name: 'Gym' }).click();
+  await expect.poll(() => fs.readFileSync(file('Home'), 'utf8')).toContain('- [ ] Gym (due 2030-11-21) (every mon, thu)\n');
+
+  // Every 3 days, counted from when it is done.
+  await page().getByRole('button', { name: 'Water the ferns', exact: true }).hover();
+  await page().getByRole('button', { name: 'Details for Water the ferns' }).click();
+  await choose(details(), 'Repeat', 'Custom…');
+  await sheet.getByRole('textbox', { name: 'How many' }).fill('3');
+  await sheet.getByRole('combobox', { name: 'Unit' }).click();
+  await shell().getByRole('option', { name: 'days', exact: true }).click();
+  await sheet.getByRole('checkbox', { name: 'Count from when it’s done' }).click();
+  await expect(sheet).toContainText('Every 3 days after done.');
+  await sheet.getByRole('button', { name: 'Set repeat' }).click();
+  await expect.poll(() => fs.readFileSync(file('Home'), 'utf8')).toContain('- [ ] Water the ferns (due 2030-11-18) (every 3 days after done)\n');
+  await todo().getByRole('checkbox', { name: 'Water the ferns' }).click();
+  const in3 = (() => { const d = new Date(); d.setDate(d.getDate() + 3); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; })();
+  await expect.poll(() => fs.readFileSync(file('Home'), 'utf8')).toContain(`- [ ] Water the ferns (due ${in3}) (every 3 days after done)\n`);
+});

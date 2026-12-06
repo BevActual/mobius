@@ -220,8 +220,10 @@ export const isNotesFailure = (value: unknown): value is NotesFailure =>
  * `notes` are the lines indented under it; `parent` is the line of the task it sits under, when it is a subtask.
  */
 export interface TaskItem { line: number; text: string; done: boolean; due: string | null; /** HH:MM on the due date. */ time?: string | null; repeat?: TaskRepeat | null; flagged?: boolean; notes?: string; parent?: number | null; /** When it is planned for, as Things has it: a day (YYYY-MM-DD) or 'someday'. `due` is its deadline. */ when?: string | null; /** The day it was ticked off, for the Logbook. */ doneOn?: string | null }
-/** How a task comes back once ticked off: its due date moves to the next one and it stays open. */
-export type TaskRepeat = 'day' | 'weekday' | 'week' | 'month' | 'year';
+/** How a task comes back once ticked off: its due date moves to the next one and it stays open. 'day', 'weekday',
+ *  'week', 'month' or 'year'; '2 weeks' (2-99 days, weeks, months or years); chosen days 'mon, wed, fri'; any but
+ *  chosen days may end ' after done' (counted from when it is ticked off). See apps/desktop/src/task-repeat.ts. */
+export type TaskRepeat = string;
 export interface TaskList { list: string; tasks: TaskItem[]; version: string }
 export interface TaskListInfo { name: string; open: number; done: number; /** The CalDAV account a list is kept on (its changes go there first); absent for the person's own lists. */ account?: string }
 export interface TaskChange { text?: string; done?: boolean; due?: string | null; time?: string | null; repeat?: TaskRepeat | null; flagged?: boolean; notes?: string; /** A day, 'someday', or null to clear it. */ when?: string | null }

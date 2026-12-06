@@ -17,6 +17,10 @@ import { showPiece } from './pieces';
 import { foldWhile } from './app-motion';
 import { FADE_MS, GROW_MS } from './motion';
 import { AppGlance, useGlanceSlot } from './PanelSlots';
+import { TaskRepeatDialog } from './TaskRepeatDialog';
+
+/** The Repeat menu's last choice: opens the custom repeat sheet. */
+const CUSTOM = '__custom';
 
 /** Tasks' Glance (Instrument, "The Mobius panel: slots"): across every list, what is overdue, due today and flagged. */
 const TASKS_TABS = [{ id: 'home', label: 'Home', key: 'H' }] as const;
@@ -498,6 +502,7 @@ function TaskInspector({ tasks, list, task, onAsk }: { tasks: TasksState; list: 
   const [title, setTitle] = useState(task.text);
   const [notes, setNotes] = useState(task.notes ?? '');
   const [sub, setSub] = useState('');
+  const [customRepeat, setCustomRepeat] = useState(false);
   useEffect(() => { setTitle(task.text); }, [task.text]);
   useEffect(() => { setNotes(task.notes ?? ''); }, [task.notes, task.line]);
   useEffect(() => {
@@ -555,9 +560,12 @@ function TaskInspector({ tasks, list, task, onAsk }: { tasks: TasksState; list: 
         )}
         <div className="inspector-row">
           <span className="inspector-label"><span className="task-repeat"><RepeatGlyph /></span>Repeat</span>
-          <Select label="Repeat" hideLabel value={task.repeat ?? ''} onChange={(v) => void tasks.change(list, task, { repeat: (v || null) as TaskRepeat | null })}
-            choices={[{ value: '', label: 'Never' }, ...REPEATS.map((r) => ({ value: r.id as string, label: r.name }))]} />
+          <Select label="Repeat" hideLabel value={task.repeat ?? ''} onChange={(v) => { if (v === CUSTOM) setCustomRepeat(true); else void tasks.change(list, task, { repeat: (v || null) as TaskRepeat | null }); }}
+            choices={[{ value: '', label: 'Never' }, ...REPEATS.map((r) => ({ value: r.id as string, label: r.name })),
+              ...(task.repeat && !REPEATS.some((r) => r.id === task.repeat) ? [{ value: task.repeat, label: repeatName(task.repeat) }] : []),
+              { value: CUSTOM, label: 'Custom…' }]} />
         </div>
+        {customRepeat && <TaskRepeatDialog open repeat={task.repeat} onClose={() => setCustomRepeat(false)} onSet={(r) => void tasks.change(list, task, { repeat: r })} />}
         {task.repeat && <p className="inspector-hint">{!task.due && planDay(task) ? 'Ticking it off moves When to its next day.' : 'Ticking it off moves it to its next day.'}</p>}
         {task.due && <div className="inspector-chips"><button type="button" className="chip" onClick={() => void tasks.change(list, task, { due: null })}>No deadline</button></div>}
       </section>
