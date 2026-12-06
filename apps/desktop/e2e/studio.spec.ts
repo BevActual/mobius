@@ -4076,3 +4076,52 @@ test('the top bar’s tabs: the transport stays on Arrange, Mix and Record, and 
   // A tool is only on its own tab.
   await expect(shell().getByRole('button', { name: 'Mixer', exact: true })).toBeHidden();
 });
+
+test('Duplicate Loop copies a looped clip’s notes into a loop twice as long; Ctrl+E splits a clip at the playhead; Crop Clip keeps what it plays', async () => {
+  await start();
+  await resizeWindow(mobius!.app, 1440, 900);
+  const ruler = shell().getByRole('slider', { name: 'Playhead' });
+  await ruler.click({ button: 'right' });
+  await shell().getByRole('menu').getByRole('menuitem', { name: 'Add 4 Bars' }).click();
+  const clips = () => shell().getByRole('button', { name: /^Keys, bar/ });
+  const shot = async (name: string) => { if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, `music-${name}.png`) }); } };
+  await clips().first().click({ button: 'right' });
+  await shell().getByRole('menu').getByRole('menuitem', { name: 'Loop', exact: true }).click();
+  await expect.poll(() => (saved().tracks[0]!.clips?.[0] as { loop?: unknown } | undefined)?.loop).toEqual({ start: 0, end: 4 });
+  await clips().first().click({ button: 'right' });
+  await shell().getByRole('menu').getByRole('menuitem', { name: 'Duplicate Loop' }).click();
+  await expect.poll(() => (saved().tracks[0]!.clips?.[0] as { loop?: unknown } | undefined)?.loop).toEqual({ start: 0, end: 8 });
+  expect(saved().tracks[0]!.clips[0]!.notes.map((n) => n.start)).toEqual([0, 0, 4, 4]);
+  // Crop Clip: the loop starts at 0 already and holds every note, so there is nothing to take away.
+  await clips().first().click({ button: 'right' });
+  await expect(shell().getByRole('menu').getByRole('menuitem', { name: 'Crop Clip' })).toBeDisabled();
+  await shell().keyboard.press('Escape');
+
+  // The playhead half way into the clip; Ctrl+E cuts it there.
+  const r = (await ruler.boundingBox())!;
+  // 8 bars of 4 beats: the middle of beat 2 (a click exactly on a beat's edge can round down to the one before).
+  await ruler.click({ position: { x: (r.width * 2.5) / 32, y: r.height / 2 } });
+  await expect(ruler).toHaveAttribute('aria-valuenow', '2');
+  await expect(shell().getByRole('menu')).toHaveCount(0);
+  await clips().first().focus();
+  await shell().keyboard.press('Control+e');
+  await expect.poll(() => saved().tracks[0]!.clips.map((c) => [c.start, c.length])).toEqual([[0, 2], [2, 2]]);
+  await shot('split');
+  // Undo puts it back in one piece.
+  await shell().keyboard.press('Control+z');
+  await expect.poll(() => saved().tracks[0]!.clips).toHaveLength(1);
+});
+
+test('Flatten turns a frozen track into an audio track playing its freeze file', async () => {
+  fs.writeFileSync(file(), JSON.stringify({ ...SONG, tracks: [...SONG.tracks, { ...BASS, frozen: { file: 'Samples/Processed/Freeze/Bass Freeze.wav', seconds: 8.571 } }] }));
+  await start();
+  await tracks().getByRole('listitem', { name: 'Bass' }).getByRole('textbox', { name: 'Track name' }).click({ button: 'right' });
+  await shell().getByRole('menu', { name: 'Bass' }).getByRole('menuitem', { name: 'Flatten Track' }).click();
+  await expect.poll(() => (saved().tracks[1] as { kind?: string }).kind).toBe('audio');
+  const bass = saved().tracks[1] as unknown as { frozen?: unknown; clips: { start: number; length: number; audio?: { file: string; warp?: boolean } }[] };
+  expect(bass.frozen).toBeUndefined();
+  expect(bass.clips).toEqual([expect.objectContaining({ start: 0, audio: { file: 'Samples/Processed/Freeze/Bass Freeze.wav', warp: false } })]);
+  // 8.571 seconds at 112 beats a minute: 16 beats.
+  expect(bass.clips[0]!.length).toBeCloseTo(16, 2);
+  await expect(shell().getByRole('status').filter({ hasText: 'is an audio track now' })).toBeVisible();
+});

@@ -1,4 +1,6 @@
 import { createPortal } from 'react-dom';
+import { cropClip, duplicateLoop, flattenTrack, splitClip } from './studio-clip-edit';
+import { newClipId } from './song-format';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type DragEvent as ReactDragEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { newItemIn, type SidebarWords } from './NotesSidebar';
 import { EmptyState } from './EmptyState';
@@ -81,7 +83,7 @@ const fileName = (file: string) => file.split(/[\\/]/).pop()?.replace(/\.[^.]+$/
  *  Sampler track (36.8: its notes play a sample). */
 const askToAddTrack = (instrument: Instrument | 'audio' | 'sampler') => window.dispatchEvent(new CustomEvent<Instrument | 'audio' | 'sampler'>(ADD_TRACK, { detail: instrument }));
 /** The engine's Freeze, once it has one (music.freeze). */
-type FreezeTrack = (path: string, trackId: string, song?: unknown) => Promise<{ ok: true; file: string } | { ok: false; message: string }>;
+type FreezeTrack = (path: string, trackId: string, song?: unknown) => Promise<{ ok: true; file: string; /** The file's length (newer apps). */ seconds?: number } | { ok: false; message: string }>;
 /** The engine's stems export, once it has one (music.renderStems). */
 /** What an export is written as (mobius_audio::export): 32-bit float WAV as Music renders, or 24/16-bit WAV or FLAC,
  *  dithered once on the way down, or MP3 at 320 kbps as Live makes it (192 kbps for a smaller file). Kept per computer. */
@@ -316,7 +318,7 @@ function TakeLane({ track, take, bw, beats, tempo, songPath, hearing, onHear, on
 const isClip = (t: HTMLElement) => t.closest('.studio-clip, .studio-clip-body') !== null;
 
 /** What a clip in Arrange can be asked to do: moved or stretched by dragging, and the rest from its menu or keys. */
-interface ClipActions { onMove: (id: string, start: number) => void; onResize: (id: string, length: number) => void; onFades: (id: string, to: { fadeIn?: number; fadeOut?: number }) => void; onMenu: (id: string, x: number, y: number) => void; onKey: (id: string, key: 'delete' | 'duplicate' | 'mute' | 'double' | 'halve' | 'take-up' | 'take-down') => void }
+interface ClipActions { onMove: (id: string, start: number) => void; onResize: (id: string, length: number) => void; onFades: (id: string, to: { fadeIn?: number; fadeOut?: number }) => void; onMenu: (id: string, x: number, y: number) => void; onKey: (id: string, key: 'delete' | 'duplicate' | 'mute' | 'double' | 'halve' | 'take-up' | 'take-down' | 'split' | 'crop') => void }
 
 /**
  * A track's clips: solid blocks in the track's colour with the notes drawn small inside, dashed and unfilled while
@@ -411,6 +413,9 @@ function Clips({ track, proposed, bw, onOpen, actions, songPath, tempo, perBar =
               if (still) return;
               if ((e.key === 'Delete' || e.key === 'Backspace') && !mod) { e.preventDefault(); e.stopPropagation(); actions.onKey(c.id, 'delete'); }
               else if (mod && e.key.toLowerCase() === 'd') { e.preventDefault(); e.stopPropagation(); actions.onKey(c.id, 'duplicate'); }
+              // Live's Split (Ctrl+E) at the playhead, and Crop Clip (Ctrl+Shift+J).
+              else if (mod && !e.shiftKey && e.key.toLowerCase() === 'e') { e.preventDefault(); e.stopPropagation(); actions.onKey(c.id, 'split'); }
+              else if (mod && e.shiftKey && e.key.toLowerCase() === 'j') { e.preventDefault(); e.stopPropagation(); actions.onKey(c.id, 'crop'); }
               else if (e.key === '0' && !mod) { e.preventDefault(); e.stopPropagation(); actions.onKey(c.id, 'mute'); }
               // Live's Clip View: Ctrl+Up doubles the loop, Ctrl+Down halves it.
               else if (mod && c.loop && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { e.preventDefault(); e.stopPropagation(); actions.onKey(c.id, e.key === 'ArrowUp' ? 'double' : 'halve'); }
@@ -2733,8 +2738,18 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
     const t = s.tracks.find((x) => x.id === trackId);
     if (t) t.clips = fn(t.clips, s.bars * barBeats(s));
   }, tag);
-  const arrangeClip = (trackId: string, id: string, act: 'delete' | 'duplicate' | 'mute' | 'double' | 'halve') => {
-    if (act === 'double' || act === 'halve') editClips(trackId, (cs) => scaleClipLoop(cs, id, act === 'double' ? 2 : 0.5), '');
+  const arrangeClip = (trackId: string, id: string, act: 'delete' | 'duplicate' | 'mute' | 'double' | 'halve' | 'split' | 'crop' | 'duplicate-loop') => {
+    if (act === 'split') {
+      let done = false;
+      change((s) => {
+        const t = s.tracks.find((x) => x.id === trackId);
+        if (!t) return;
+        const cut = splitClip(t.clips, id, beat, s.tempo, newClipId([...t.clips, ...(t.takes ?? []).flatMap((k) => k.clips)]));
+        if (cut) { t.clips = cut; done = true; }
+      });
+      if (!done) setExported({ text: 'Put the playhead inside the clip to split it there.', kind: 'note' });
+    } else if (act === 'crop' || act === 'duplicate-loop') editClips(trackId, (cs) => cs.map((c) => (c.id === id ? (act === 'crop' ? cropClip(c) : duplicateLoop(c)) ?? c : c)), '');
+    else if (act === 'double' || act === 'halve') editClips(trackId, (cs) => scaleClipLoop(cs, id, act === 'double' ? 2 : 0.5), '');
     else if (act === 'delete') editClips(trackId, (cs) => cs.filter((c) => c.id !== id), '');
     else if (act === 'mute') editClips(trackId, (cs) => cs.map((c) => (c.id !== id ? c : c.muted ? (({ muted: _, ...rest }) => rest)(c) : { ...c, muted: true })), '');
     else editClips(trackId, (cs, beats) => duplicateArrange(cs, id, beats)?.clips ?? cs, '');
@@ -2755,12 +2770,18 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
       if (!c) return;
       setSelected(trackId);
       const frozenTrack = song.tracks.find((t) => t.id === trackId);
-      if (frozenTrack?.frozen) { setMenu({ x, y, label: c.name ?? 'Clip', items: [{ label: 'Unfreeze Track', run: () => unfreeze(trackId) }] }); return; }
+      if (frozenTrack?.frozen) { setMenu({ x, y, label: c.name ?? 'Clip', items: [{ label: 'Flatten Track', disabled: !frozenTrack.frozen.seconds, run: () => flatten(trackId) }, { label: 'Unfreeze Track', run: () => unfreeze(trackId) }] }); return; }
       setMenu({ x, y, label: c.name ?? 'Clip', items: [
         { label: 'Edit Notes', keys: 'Enter', run: () => openNotes(trackId, c.start) },
         { label: 'Duplicate', keys: 'Ctrl+D', separated: true, disabled: !duplicateArrange(song.tracks.find((t) => t.id === trackId)!.clips, id, song.bars * perBar), run: () => arrangeClip(trackId, id, 'duplicate') },
         { label: c.muted ? 'Unmute' : 'Mute', keys: '0', run: () => arrangeClip(trackId, id, 'mute') },
         { label: c.loop ? 'Stop Looping' : 'Loop', run: () => editClips(trackId, (cs) => toggleClipLoop(cs, id), '') },
+        // Live 12, 6.4: Split at the playhead; Crop Clip keeps only what a MIDI clip plays; Duplicate Loop doubles its loop.
+        { label: 'Split at Playhead', keys: 'Ctrl+E', separated: true, disabled: !(beat > c.start + 1e-6 && beat < c.start + c.length - 1e-6), run: () => arrangeClip(trackId, id, 'split') },
+        ...(!c.audio ? [
+          { label: 'Crop Clip', keys: 'Ctrl+Shift+J', disabled: !cropClip(c), run: () => arrangeClip(trackId, id, 'crop') },
+          { label: 'Duplicate Loop', disabled: !duplicateLoop(c), run: () => arrangeClip(trackId, id, 'duplicate-loop') },
+        ] : []),
         // Extract Groove (Live 12, 14.2.1): its timing and accents as a groove in the Groove Pool.
         { label: 'Extract Groove', disabled: !!c.audio || c.notes.length === 0, run: () => extract(c.name ?? frozenTrack?.name ?? 'Clip', c.notes, c.loop ? c.loop.end : ownLength(c)) },
         // Live 12 manual, ch. 22: its sound split into stems, each on a new audio track.
@@ -2939,13 +2960,19 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
     try {
       const done = await engine.freeze(songs.page.path, trackId, song);
       if (!done.ok) { setExported({ text: `Couldn’t freeze “${name}”: ${done.message}`, kind: 'note' }); return; }
-      setTrack(trackId, (t) => { t.frozen = { file: done.file }; });
+      setTrack(trackId, (t) => { t.frozen = { file: done.file, ...(done.seconds ? { seconds: done.seconds } : {}) }; });
       setExported(null);
     } catch (err) {
       setExported({ text: `Couldn’t freeze “${name}”: ${err instanceof Error ? err.message : String(err)}`, kind: 'note' });
     } finally { setFreezing(null); }
   };
   const unfreeze = (trackId: string) => setTrack(trackId, (t) => { delete t.frozen; });
+  /** Flatten (Live 12, 38.1.4): the frozen track becomes an audio track playing its freeze file; Undo brings it back. */
+  const flatten = (trackId: string) => {
+    let name = '';
+    change((s) => { const flat = flattenTrack(s, trackId); if (flat) name = flat.name; });
+    if (name) setExported({ text: `“${name}” is an audio track now. Undo (Ctrl+Z) brings back its instrument and clips.`, kind: 'note' });
+  };
   /** An audio track's Monitor choices (Live 12, 19.2): Auto hears its input while armed, In always and in place of
    *  its clips, Off never (armed, it still records). A track recording the song itself has no input to hear. */
   const monitorItems = (t: Track) => t.kind !== 'audio' || t.resample || t.audioFrom ? [] : (['in', undefined, 'off'] as const).map((m, n) => ({
@@ -2955,6 +2982,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
   const trackMenu = (t: Track, x: number, y: number) => setMenu({ x, y, label: t.name, items: [
     { label: 'Edit Notes', keys: 'Enter', disabled: !!t.frozen, run: () => openNotes(t.id) },
     // Freeze (Live 12, 38.1.4): renders the track and plays that, to spare the computer; its mix stays live.
+    ...(t.frozen ? [{ label: 'Flatten Track', disabled: !t.frozen.seconds, run: () => flatten(t.id) }] : []),
     t.frozen ? { label: 'Unfreeze Track', run: () => unfreeze(t.id) } : { label: 'Freeze Track', disabled: freezing !== null || (t.kind === 'audio' && t.clips.length === 0), run: () => void freeze(t.id) },
     { action: 'duplicate', keys: 'Ctrl+D', separated: true, run: () => duplicateTrack(t.id) },
     { label: chosenRows.size > 1 && chosenRows.has(t.id) ? 'Group Tracks' : 'Group Track', keys: 'Ctrl+G', run: groupChosen },

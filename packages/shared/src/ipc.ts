@@ -1726,7 +1726,7 @@ export interface MobiusBridge {
     render(path: string, name: string, song?: unknown, format?: string): Promise<{ path: string; saved: string; name: string; peakDb?: number; over?: number; clipped?: boolean } | NotesFailure>;
     /** Freezes a track (Live 12 manual, 38.1.4): renders its instrument, clips and effects into the song's
      *  Samples/Processed/Freeze folder; set the track's `frozen: { file }` to play that in their place. */
-    freeze?(path: string, trackId: string, song?: unknown): Promise<{ ok: true; file: string } | NotesFailure>;
+    freeze?(path: string, trackId: string, song?: unknown): Promise<{ ok: true; file: string; /** How long the file is, in seconds. */ seconds?: number } | NotesFailure>;
     /** Each heard track, each return and Main as its own 32-bit float WAV, the same length, in a new folder
      *  `Exports/<name> stems` (Live's All Individual Tracks). Silent tracks have no file. */
     /** Music's Make place: `takes` sounds made from words by the sound server (`soundUrl`), saved as WAVs in the song's
