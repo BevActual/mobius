@@ -664,3 +664,28 @@ test('a task with a time reminds at that time: a pill with Open, and the systemâ
   await shell().waitForTimeout(500);
   expect((await recordedNotices<{ kind: string }>(mobius!.app)).filter((n) => n.kind === 'reminder')).toHaveLength(1);
 });
+
+test('#tags in a taskâ€™s words: drawn as tags, gathered under Tags, and choosing one lists its open tasks from every list', async () => {
+  fs.mkdirSync(path.dirname(file('Home')), { recursive: true });
+  fs.writeFileSync(file('Home'), '# Home\n\n- [ ] Buy milk #errands\n- [ ] Fix the tap\n- [x] Old errand #errands (done 2026-12-01)\n');
+  fs.writeFileSync(file('Work'), '# Work\n\n- [ ] Post the parcel #errands\n- [ ] Call Sam #calls\n');
+  await start();
+  const tags = lists().getByRole('button', { name: /^#/ });
+  await expect(tags).toHaveText(['#calls1', '#errands2']);
+  // A tag typed with a new task is kept in its words and counted at once.
+  await lists().getByRole('button', { name: /^Home/ }).click();
+  const field = page().getByRole('textbox', { name: 'New task', exact: true });
+  await field.fill('Return the books #errands');
+  await field.press('Enter');
+  await expect.poll(() => fs.readFileSync(file('Home'), 'utf8')).toContain('- [ ] Return the books #errands\n');
+  await expect(lists().getByRole('button', { name: /^#errands/ })).toContainText('3');
+  await expect(todo().locator('.task-tag', { hasText: '#errands' })).toHaveCount(2);
+
+  await lists().getByRole('button', { name: /^#errands/ }).click();
+  await expect(page().locator('.tasks-searching')).toContainText('Tagged #errands');
+  await expect(lists().getByRole('button', { name: /^#errands/ })).toHaveAttribute('aria-current', 'page');
+  await expect(page().locator('.task-text')).toHaveText(['Buy milk #errands', 'Return the books #errands', 'Post the parcel #errands']);
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'tasks-tagged.png') }); }
+  await page().locator('.tasks-searching').getByRole('button', { name: 'Clear' }).click();
+  await expect(page().locator('.tasks-searching')).toHaveCount(0);
+});
