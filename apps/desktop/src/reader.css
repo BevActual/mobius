@@ -72,3 +72,10 @@
 .reader-body h3 { font-size: 1.08em; margin: 1.4em 0 0.4em; }
 .reader-body p { margin: 0 0 1em; }
 .reader-body blockquote { margin: 0 0 1em; padding-left: 1em; border-left: 3px solid var(--line); color: var(--muted); }
+/* A note on a highlight: in the bar over it, or under it in the Highlights panel. */
+.reader-hl-note { margin: 2px 0 0; color: var(--muted); font-size: var(--fs-sm); white-space: pre-wrap; }
+.reader-hl-actions { display: flex; gap: var(--sp-3); }
+.reader-mark-note { position: absolute; z-index: 3; transform: translateX(-50%); width: min(320px, 90%); padding: var(--sp-2); border: 1px solid var(--line); border-radius: var(--radius-small); background: var(--panel); box-shadow: var(--shadow-menu); font: var(--fs-md)/var(--lh-body) var(--font); }
+.reader-note-form { display: grid; gap: var(--sp-2); }
+.reader-note-form textarea { width: 100%; box-sizing: border-box; resize: vertical; padding: var(--sp-2); border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--field); color: var(--ink); font: inherit; font-size: var(--fs-sm); }
+.reader-note-buttons { display: flex; gap: var(--sp-2); justify-content: flex-end; }

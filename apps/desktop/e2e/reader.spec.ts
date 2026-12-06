@@ -79,6 +79,23 @@ test('a link is kept as just its words, read with Mobius, and archived when done
   await expect(shell.getByRole('region', { name: 'Highlights' })).toContainText('Breakfast included.');
   await expect.poll(() => fs.readFileSync(file, 'utf8')).toContain('==Breakfast included.==');
 
+  // A note on the highlight, from the bar over it: kept in the article's head, shown under it in Highlights, edited there.
+  await article.locator('mark').click();
+  await article.getByRole('toolbar', { name: 'Highlight' }).getByRole('button', { name: 'Add note' }).click();
+  await article.getByRole('textbox', { name: 'Note on this highlight' }).fill('Ask about late check-out');
+  if (process.env.MOBIUS_SCREENS) { await shell.waitForTimeout(300); await shell.screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'reader-note-bar.png') }); }
+  await article.getByRole('textbox', { name: 'Note on this highlight' }).press('Enter');
+  const highlightsPanel = shell.getByRole('region', { name: 'Highlights' });
+  await expect(highlightsPanel.locator('.reader-hl-note')).toHaveText('Ask about late check-out');
+  await expect.poll(() => fs.readFileSync(file, 'utf8')).toContain('<!-- note: {"on":"Breakfast included.","text":"Ask about late check-out"} -->');
+  await expect(article).not.toContainText('late check-out');
+  await highlightsPanel.getByRole('button', { name: 'Edit note' }).click();
+  await highlightsPanel.getByRole('textbox', { name: 'Note on this highlight' }).fill('Late check-out: 1 pm');
+  await highlightsPanel.getByRole('button', { name: 'Save note' }).click();
+  await expect(highlightsPanel.locator('.reader-hl-note')).toHaveText('Late check-out: 1 pm');
+  if (process.env.MOBIUS_SCREENS) await shell.screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'reader-note-panel.png') });
+  await expect.poll(() => fs.readFileSync(file, 'utf8')).toContain('"text":"Late check-out: 1 pm"');
+
   // Ask Mobius about a passage: the message starts with it quoted, ready to finish.
   const other = article.getByText('Nine rooms in Príncipe Real.');
   await other.selectText();

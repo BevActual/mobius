@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addHighlight, articleFile, articleTitle, highlightsOf, parseArticle, readingMinutes, removeHighlight, neighbour, savedWhen, stepSize, timeLeft } from './reader-format';
+import { addHighlight, articleFile, articleTitle, highlightsOf, notesOf, parseArticle, readingMinutes, removeHighlight, setNote, neighbour, savedWhen, stepSize, timeLeft } from './reader-format';
 import { setLocaleForTests } from './dates';
 
 describe('reader', () => {
@@ -17,6 +17,21 @@ describe('reader', () => {
     expect(addHighlight(page, 'not there')).toBeNull();
     expect(highlightsOf(marked!)).toEqual(['Take the train.']);
     expect(removeHighlight(marked!, 'Take the train.')).toBe(page);
+  });
+
+  it('keeps a note on a highlight in the head, never in the article, and drops it with the highlight', () => {
+    const page = '# Slow\n\n[x](https://x.example) · saved 2026-11-08 · 1 min read\n\n---\n\n==Take the train.== It is calmer.\n';
+    const noted = setNote(page, 'Take the train.', '  Try the night train --> Porto  ');
+    expect(noted).not.toContain('-->  Porto');
+    expect(notesOf(noted)).toEqual({ 'Take the train.': 'Try the night train --> Porto' });
+    expect(parseArticle(noted)).toMatchObject({ url: 'https://x.example', saved: '2026-11-08', body: '==Take the train.== It is calmer.' });
+    expect(noted.split('\n').filter((l) => l.startsWith('<!-- note:'))).toHaveLength(1);
+    const changed = setNote(noted, 'Take the train.', 'Sleeper');
+    expect(notesOf(changed)).toEqual({ 'Take the train.': 'Sleeper' });
+    expect(setNote(changed, 'Take the train.', ' ')).toBe(page);
+    expect(removeHighlight(changed, 'Take the train.')).toBe(page.replace('==Take the train.==', 'Take the train.'));
+    // A page written without a rule keeps the note out of its body too.
+    expect(parseArticle(setNote('# T\n\n==a b==', 'a b', 'n')).body).toBe('==a b==');
   });
 
   it('reads an article back, and a page written another way as all body', () => {

@@ -50,7 +50,7 @@ export function parseArticle(markdown: string): Article {
   const head = rule >= 0 ? lines.slice(titleAt + 1, rule).join('\n') : '';
   const link = /\[([^\]]*)\]\((https?:\/\/[^)\s]+)\)/.exec(head);
   const saved = /saved (\d{4}-\d{2}-\d{2})/.exec(head)?.[1] ?? null;
-  const body = (rule >= 0 ? lines.slice(rule + 1) : lines.filter((_, i) => i !== titleAt)).join('\n').trim();
+  const body = (rule >= 0 ? lines.slice(rule + 1) : lines.filter((_, i) => i !== titleAt)).filter((l) => !NOTE_LINE.test(l)).join('\n').trim();
   return { title, url: link?.[2] ?? null, site: link ? (link[1] || siteOf(link[2]!)) : null, saved, minutes: readingMinutes(body), body };
 }
 
@@ -134,10 +134,44 @@ export function addHighlight(markdown: string, passage: string): string | null {
   return `${markdown.slice(0, at)}==${words}==${markdown.slice(at + words.length)}`;
 }
 
-/** The article with one highlight taken off again. */
+/** The article with one highlight taken off again, and its note with it. */
 export function removeHighlight(markdown: string, passage: string): string {
   const at = markdown.indexOf(`==${passage}==`);
-  return at < 0 ? markdown : `${markdown.slice(0, at)}${passage}${markdown.slice(at + passage.length + 4)}`;
+  return at < 0 ? markdown : setNote(`${markdown.slice(0, at)}${passage}${markdown.slice(at + passage.length + 4)}`, passage, '');
+}
+
+/**
+ * Notes on highlights, as Readwise Reader's: one line each in the article's head (above its rule, so never read as part
+ * of the article), `<!-- note: {"on": passage, "text": note} -->`, with `--` written \u002d so the comment cannot end early.
+ */
+const NOTE_LINE = /^<!-- note: (\{.*\}) -->$/;
+const MAX_NOTE = 2000;
+const noteOf = (line: string): { on: string; text: string } | null => {
+  const m = NOTE_LINE.exec(line);
+  if (!m) return null;
+  try {
+    const v = JSON.parse(m[1]!) as { on?: unknown; text?: unknown };
+    return typeof v.on === 'string' && typeof v.text === 'string' && v.text.trim() ? { on: v.on, text: v.text } : null;
+  } catch { return null; }
+};
+
+/** Each highlight's note, by its passage. */
+export function notesOf(markdown: string): Record<string, string> {
+  const notes: Record<string, string> = {};
+  for (const line of markdown.split('\n')) { const n = noteOf(line); if (n) notes[n.on] = n.text; }
+  return notes;
+}
+
+/** The article with a highlight's note set (or, empty, taken off). The note goes just above the article's rule. */
+export function setNote(markdown: string, passage: string, text: string): string {
+  const lines = markdown.split('\n').filter((l) => noteOf(l)?.on !== passage);
+  const clean = text.replace(/\r/g, '').trim().slice(0, MAX_NOTE);
+  if (!clean) return lines.join('\n');
+  const line = `<!-- note: ${JSON.stringify({ on: passage, text: clean }).replace(/-/g, (d, i, all: string) => (all[i - 1] === '-' || all[i + 1] === '-' ? '\\u002d' : d))} -->`;
+  const titleAt = lines.findIndex((l) => /^#\s/.test(l));
+  const rule = lines.findIndex((l, i) => i > titleAt && /^(-{3,}|\*{3,})\s*$/.test(l.trim()));
+  const at = rule >= 0 ? rule : titleAt + 1;
+  return [...lines.slice(0, at), line, ...lines.slice(at)].join('\n');
 }
 
 /** The highlights in an article, in order. */
