@@ -2,10 +2,10 @@ import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 're
 import { NotesSidebar, type SidebarWords } from './NotesSidebar';
 import { Citations, RichText } from './RichText';
 import { useFileReview } from './useFileReview';
-import { DEPTHS, citeOf, claimCounts, followUpPrompt, isWaiting, nextQuestions, researchPrompt, sourcesOf, startingPage, titleFor, type Depth, type ResearchStep } from './research-format';
+import { DEPTHS, SCOPES, asDocument, citeOf, claimCounts, dayWords, followUpPrompt, isWaiting, nextQuestions, ownSourcesOf, researchPrompt, sourcePrompt, sourcesOf, startingPage, titleFor, updatePrompt, type Depth, type ResearchStep, type Scope } from './research-format';
 import type { NotesState } from './useNotes';
 import { ReviewActions, WhyThis } from './ReviewBar';
-import { DotMatrix, PanelLayout, ToolbarControls, type PanelSpec } from './ui';
+import { DotMatrix, PanelLayout, Select, ToolbarControls, type PanelSpec } from './ui';
 
 export const RESEARCH_WORDS: SidebarWords = { app: 'Research', group: 'folder', groups: 'Folders', item: 'report', items: 'reports', about: 'Reports are kept as Markdown files in your workspace, with their sources, so Docs and the agent can open them too.', defaultGroup: 'Research' };
 export const RESEARCH_FOLDER = 'Research';
@@ -23,6 +23,9 @@ const EXAMPLES = [
   'What changed in the EU AI Act this year for small companies?',
   'Compare the three most popular home espresso machines under $700.',
 ];
+
+/** The report's title as it reads now: its first heading, else the page's name. */
+const liveTitleOf = (text: string, fallback: string) => /^#\s+(.+)$/m.exec(text)?.[1]?.trim() || fallback || 'Research';
 
 const ARROW = <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 10h10M11 6l4 4-4 4" /></svg>;
 
@@ -43,7 +46,13 @@ function StepRow({ step, current }: { step: ResearchStep; current: boolean }) {
  * Research: ask a question, and Mobius searches the web from several angles, reads the best pages and writes a report
  * with its sources. The report is a page like any other; follow-ups add to it.
  */
-export function ResearchPage({ research, review, busy, asking, onAsk, onAskDone, steps = [], listPanels = [] }: {
+const DEPTH_KEY = 'mobius.research.depth';
+const SCOPE_KEY = 'mobius.research.scope';
+const remembered = <T extends string>(key: string, ok: readonly { id: T }[], fallback: T): T => {
+  try { const v = localStorage.getItem(key); return ok.find((x) => x.id === v)?.id ?? fallback; } catch { return fallback; }
+};
+
+export function ResearchPage({ research, review, busy, asking, onAsk, onAskDone, onToDocs, steps = [], listPanels = [] }: {
   research: NotesState;
   /** The searches and reads of the turn that wrote (or is writing) the open report. */
   steps?: readonly ResearchStep[];
@@ -55,11 +64,18 @@ export function ResearchPage({ research, review, busy, asking, onAsk, onAskDone,
   /** Sends a request to the agent, with the open report attached when `attach` is set. */
   onAsk: (prompt: string, attach: boolean) => void;
   onAskDone: () => void;
+  /** Puts the report in Docs as an ordinary document (links instead of marks) and opens it there. */
+  onToDocs?: (title: string, markdown: string) => void;
   /** The app's list, from the frame: its left panel. */
   listPanels?: readonly PanelSpec[];
 }) {
   const [question, setQuestion] = useState('');
-  const [depth, setDepth] = useState<Depth>('quick');
+  // How deep and where are remembered, as a person who wants papers wants them next time too.
+  const [depth, setDepthNow] = useState<Depth>(() => remembered(DEPTH_KEY, DEPTHS, 'quick'));
+  const [scope, setScopeNow] = useState<Scope>(() => remembered(SCOPE_KEY, SCOPES, 'web'));
+  const setDepth = (d: Depth) => { setDepthNow(d); try { localStorage.setItem(DEPTH_KEY, d); } catch { /* private window */ } };
+  const setScope = (v: Scope) => { setScopeNow(v); try { localStorage.setItem(SCOPE_KEY, v); } catch { /* private window */ } };
+  const [copied, setCopied] = useState(false);
   const [followUp, setFollowUp] = useState('');
   const [editing, setEditing] = useState(false);
   const page = research.page;
@@ -67,9 +83,11 @@ export function ResearchPage({ research, review, busy, asking, onAsk, onAskDone,
   const { before, keep, discard } = useFileReview(review, file, page?.base);
   const sources = useMemo(() => sourcesOf(research.text), [research.text]);
   const claims = useMemo(() => claimCounts(research.text), [research.text]);
+  const own = useMemo(() => ownSourcesOf(research.text), [research.text]);
   const { body, questions } = useMemo(() => nextQuestions(research.text), [research.text]);
   const cite = useMemo(() => (source: string) => { const c = citeOf(source, sources); return c ? { n: c.n, title: c.source.title, site: c.source.site, url: c.source.url } : null; }, [sources]);
-  useEffect(() => setEditing(false), [page?.path]);
+  useEffect(() => { setEditing(false); setCopied(false); }, [page?.path]);
+  useEffect(() => { if (!copied) return; const t = window.setTimeout(() => setCopied(false), 2000); return () => window.clearTimeout(t); }, [copied]);
 
   const showForm = asking || !page || isBlank(research.text);
   const start = async (event: FormEvent) => {
@@ -85,7 +103,7 @@ export function ResearchPage({ research, review, busy, asking, onAsk, onAskDone,
     if (!path) return;
     setQuestion('');
     onAskDone();
-    onAsk(researchPrompt(q, depth, `research/${path}`), false);
+    onAsk(researchPrompt(q, depth, `research/${path}`, 'report', scope), false);
   };
 
   if (showForm) {
@@ -120,6 +138,10 @@ export function ResearchPage({ research, review, busy, asking, onAsk, onAskDone,
               </label>
             ))}
           </div>
+          <div className="research-scope">
+            <Select<Scope> inline label="Look in" value={scope} onChange={setScope} choices={SCOPES.map((x) => ({ value: x.id, label: x.label }))} />
+            <span className="research-depth-detail">{SCOPES.find((x) => x.id === scope)?.detail}</span>
+          </div>
           {asking && page && <div className="research-actions"><button type="button" className="btn" onClick={onAskDone}>Cancel</button></div>}
           {!question && (
             <section className="research-try" aria-label="Examples">
@@ -141,18 +163,31 @@ export function ResearchPage({ research, review, busy, asking, onAsk, onAskDone,
   // Sources (right dock, as Perplexity keeps them beside the answer): a panel of Research's own.
   const sourcesPanel: PanelSpec = { id: 'sources', name: 'Sources', dock: 'right', shown: true, render: () => (
     <aside className="research-sources" aria-label="Sources">
-      {sources.length === 0 && <p className="design-hint">{waiting ? 'The pages Mobius reads are listed here.' : 'This report lists no sources.'}</p>}
+      {sources.length === 0 && own.length === 0 && <p className="design-hint">{waiting ? 'The pages Mobius reads are listed here.' : 'This report lists no sources.'}</p>}
       <ol>
         {sources.map((s) => (
-          <li key={s.url}>
+          <li key={s.url} aria-label={s.title}>
             <a href={s.url} title={s.url} onClick={(e) => { e.preventDefault(); void window.mobius.browser.open(s.url); }}>
               <span className="research-source-site">{s.site}</span>
               <span className="research-source-title">{s.title}</span>
               {s.note && <span className="research-source-note">{s.note}</span>}
             </a>
+            {/* As Perplexity lets a source be dropped and Elicit lets one be read closely: Mobius does either in the report. */}
+            {!waiting && file && (
+              <span className="research-source-acts">
+                <button type="button" className="btn small" disabled={busy} title="Mobius reads this source closely and adds what the report is missing" onClick={() => onAsk(sourcePrompt('dig', s, file), true)}>Dig into</button>
+                <button type="button" className="btn small" disabled={busy} title="Mobius takes this source out, and every fact that rests on it alone" onClick={() => onAsk(sourcePrompt('leave', s, file), true)}>Leave out</button>
+              </span>
+            )}
           </li>
         ))}
       </ol>
+      {own.length > 0 && (
+        <section className="research-own" aria-label="From your work">
+          <h2 className="research-try-title">From your work</h2>
+          <ul>{own.map((o) => <li key={o}>{o}</li>)}</ul>
+        </section>
+      )}
     </aside>
   ) };
   return (
@@ -161,6 +196,9 @@ export function ResearchPage({ research, review, busy, asking, onAsk, onAskDone,
       <ToolbarControls label="Report">
         {!waiting && <span className="research-meta">{sources.length === 1 ? '1 source' : `${sources.length} sources`}{claims.web ? ` · ${claims.web} ${claims.web === 1 ? 'fact' : 'facts'} marked from the web` : ''}</span>}
         <span className="spacer" />
+        {!waiting && file && <button type="button" className="btn" disabled={busy} title="Search again for anything newer and fold it in" onClick={() => onAsk(updatePrompt(file, dayWords(new Date())), true)}>Update</button>}
+        {!waiting && <button type="button" className="btn" title="Copy the report as Markdown, with links to its sources" onClick={() => { void navigator.clipboard.writeText(asDocument(research.text)).then(() => setCopied(true)); }}>{copied ? 'Copied' : 'Copy'}</button>}
+        {!waiting && onToDocs && <button type="button" className="btn" title="Put the report in Docs as a document you can shape" onClick={() => onToDocs(liveTitleOf(research.text, page!.title), asDocument(research.text))}>Open in Docs</button>}
         <button type="button" className="btn" aria-pressed={editing} onClick={() => setEditing((e) => !e)}>{editing ? 'Done' : 'Edit'}</button>
       </ToolbarControls>
       <PanelLayout app="research" panels={[...listPanels, sourcesPanel]}>

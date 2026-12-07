@@ -988,6 +988,13 @@ export function App() {
     setChatMode('agent');
     void conversation.send(researchPrompt(question, 'thorough', `docs/${path}`, 'doc'), items, Object.keys(options).length > 0 ? options : undefined);
   };
+  // Research's Open in Docs: the report as an ordinary document in Docs' Research folder, where it can be shaped.
+  const researchToDocs = async (title: string, markdown: string) => {
+    const book = docs.notebooks.find((n) => n.name === RESEARCH_FOLDER)?.name ?? (await docs.createNotebook(RESEARCH_FOLDER));
+    const path = book ? await docs.createPage(book, title, markdown) : null;
+    if (!path) { setToast('Mobius could not make the document.'); return; }
+    openApp('docs');
+  };
   const sendAsked = (text: string, items: ContextItem[], options?: SendOptions) => {
     const { background: away, research: researching, ...rest } = options ?? {};
     if (researching && text.trim()) { void startResearch(text.trim(), items, rest); return; }
@@ -2458,7 +2465,7 @@ export function App() {
       case 'reader':
         return <ReaderPage reading={reading} onAsk={startWithMobius} tab={active ? { url: active.url, title: active.title } : null} review={reading.page && liveMarks.reading.has(reading.page.path) ? { conversation: conversation.state.conversation } : null} />;
       case 'research':
-        return <ResearchPage research={research} listPanels={listFor('research')} steps={research.page ? researchSteps(conversation.state.items, `research/${research.page.path}`) : []} busy={conversation.state.busy} asking={askingResearch} onAskDone={() => setAskingResearch(false)} onAsk={onResearch} review={research.page && liveMarks.research.has(research.page.path) ? { conversation: conversation.state.conversation } : null} />;
+        return <ResearchPage research={research} listPanels={listFor('research')} steps={research.page ? researchSteps(conversation.state.items, `research/${research.page.path}`) : []} busy={conversation.state.busy} asking={askingResearch} onAskDone={() => setAskingResearch(false)} onAsk={onResearch} onToDocs={(title, markdown) => void researchToDocs(title, markdown)} review={research.page && liveMarks.research.has(research.page.path) ? { conversation: conversation.state.conversation } : null} />;
       case 'views':
         return (
           <ViewPage

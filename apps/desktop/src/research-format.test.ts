@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { citeOf, claimCounts, followUpPrompt, isWaiting, nextQuestions, researchPrompt, researchSteps, sourcesOf, startingPage, titleFor } from './research-format';
+import { asDocument, citeOf, claimCounts, dayWords, followUpPrompt, isWaiting, nextQuestions, ownSourcesOf, researchPrompt, researchSteps, sourcePrompt, sourcesOf, startingPage, titleFor, updatePrompt } from './research-format';
 
 const REPORT = `# Lisbon venues for twelve
 
@@ -87,5 +87,42 @@ describe('research as it goes', () => {
     const same = sourcesOf('## Sources\n- [Intro](https://webassembly.org/docs/intro) — a\n- [Spec](https://webassembly.org/specs/) — b\n');
     expect(citeOf('https://webassembly.org/specs', same)?.n).toBe(2);
     expect(citeOf('https://www.webassembly.org/docs/intro#why', same)?.n).toBe(1);
+  });
+
+  it('asks for more depth and a narrower place to look when chosen', () => {
+    const deep = researchPrompt('Heat pumps in cold climates?', 'deep', 'research/R/Heat.md');
+    expect(deep).toContain('at least eight searches');
+    expect(deep).toContain('at least 20');
+    expect(researchPrompt('q', 'quick', 'f.md')).not.toContain('search.everything');
+    expect(researchPrompt('q', 'quick', 'f.md', 'report', 'mine')).toContain('search.everything');
+    expect(researchPrompt('q', 'quick', 'f.md', 'report', 'mine')).toContain('trust:yours');
+    expect(researchPrompt('q', 'quick', 'f.md', 'report', 'papers')).toContain('authors and year');
+    expect(researchPrompt('q', 'quick', 'f.md', 'report', 'news')).toContain('date in Sources');
+    expect(researchPrompt('q', 'quick', 'f.md', 'report', 'forums')).toContain('Reddit');
+  });
+
+  it('asks to update a report, dig into a source or leave one out', () => {
+    const day = dayWords(new Date(2026, 11, 7));
+    expect(day).toBe('7 December 2026');
+    const up = updatePrompt('research/R/a.md', day);
+    expect(up).toContain('today is 7 December 2026');
+    expect(up).toContain('_Updated 7 December 2026:');
+    const src = { title: 'Venue prices', url: 'https://www.venue.example/prices' };
+    expect(sourcePrompt('dig', src, 'research/R/a.md')).toContain('dig into one source: "Venue prices" (https://www.venue.example/prices)');
+    expect(sourcePrompt('leave', src, 'research/R/a.md')).toContain('Take it out of ## Sources');
+  });
+
+  it('turns a report into an ordinary document with links instead of marks', () => {
+    const report = `${REPORT}\nMy budget is [$400](trust:yours "Notes · Trip") and [maybe more](trust:unsure "a guess").\n\n## Next questions\n\n- Parking?\n`;
+    const doc = asDocument(report);
+    expect(doc).toContain('[up to 40 people](https://lxfactory.com/spaces)');
+    expect(doc).toContain('[about $380](https://www.venue.example/prices)');
+    expect(doc).toContain('My budget is $400 and maybe more.');
+    expect(doc).not.toContain('trust:');
+    expect(doc).not.toContain('Next questions');
+    // A fact whose source is not among the report's keeps only its words.
+    expect(asDocument('[a fact](trust:web "nowhere.example")\n')).toBe('a fact\n');
+    expect(ownSourcesOf(report)).toEqual(['Notes · Trip']);
+    expect(ownSourcesOf('[a](trust:yours "Docs · Plan") [b](trust:yours "Docs · Plan")')).toEqual(['Docs · Plan']);
   });
 });

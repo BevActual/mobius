@@ -1626,7 +1626,9 @@ li:hover > .list-pin, .list-pin:focus-visible { opacity: 1; }
 .research-form textarea { field-sizing: content; min-height: calc(2lh + 2 * var(--sp-2)); max-height: 40vh; padding: var(--sp-2) var(--sp-3); border-radius: var(--radius-control); border: var(--hairline-w) solid var(--line); background: var(--paper); color: var(--ink); font: inherit; font-size: var(--fs-md); line-height: var(--lh-body, 1.5); resize: none; outline: none; }
 .research-form textarea::placeholder { color: var(--faint); }
 .research-form textarea:focus { border-color: var(--ink); }
-.research-depth { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-2); }
+.research-depth { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--sp-2); }
+/* Where Mobius looks: the web, one kind of page, or the person's own work too. */
+.research-scope { display: flex; align-items: center; gap: var(--sp-3); flex-wrap: wrap; }
 .research-depth-option { display: grid; grid-template-columns: auto 1fr; gap: 2px 8px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); cursor: pointer; }
 .research-depth-option[data-on] { border-color: var(--ink); background: none; }
 /* The question box with its start arrow inside, at the bottom right, as Message Mobius has it. */
@@ -1674,10 +1676,18 @@ li:hover > .list-pin, .list-pin:focus-visible { opacity: 1; }
 .research-sources li { counter-increment: source; }
 .research-sources a { display: grid; grid-template-columns: 20px 1fr; gap: 1px 6px; padding: 8px; border-radius: 8px; color: inherit; text-decoration: none; }
 .research-sources a::before { content: counter(source); grid-row: span 3; color: var(--muted); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; padding-top: 1px; }
-.research-sources a:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
+.research-sources li { border-radius: 8px; }
+.research-sources li:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
 .research-source-site { color: var(--muted); font-size: var(--fs-xs); }
 .research-source-title { font-size: var(--fs-sm); font-weight: 600; color: var(--accent); }
 .research-source-note { color: var(--muted); font-size: var(--fs-xs); }
+/* A source's two asks, quiet until the row is pointed at or reached by keyboard. */
+.research-source-acts { display: flex; gap: 4px; padding: 0 8px 6px 34px; opacity: 0; transition: opacity var(--dur-fast) var(--ease); }
+.research-sources li:hover .research-source-acts, .research-sources li:focus-within .research-source-acts { opacity: 1; }
+.research-source-acts .btn { height: 22px; padding: 0 8px; font-size: var(--fs-xs); }
+@media (hover: none) { .research-source-acts { opacity: 1; } }
+.research-own { margin-top: var(--sp-3); padding: 0 8px; }
+.research-own ul { margin: 0; padding: 0 0 0 16px; color: var(--body, var(--ink)); font-size: var(--fs-sm); display: flex; flex-direction: column; gap: 4px; }
 
 /* Canvas: a whiteboard of stickies, shapes, text, arrows and pen lines on a dotted ground; Mobius's changes dashed. */
 .stage .canvas-page { position: absolute; z-index: 1; inset: 0; display: flex; flex-direction: column; background: var(--bg); }

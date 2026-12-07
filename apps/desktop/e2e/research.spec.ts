@@ -153,3 +153,81 @@ test('Research mode, from anywhere, turns the question into a Doc that Mobius fi
   await shell.keyboard.press('Enter');
   await expect(shell.locator('.doc-editor').getByRole('textbox', { name: 'Document text' })).toContainText('Casa Amora is the closest fit');
 });
+
+test('a report can look in papers or your work, be brought up to date, drop or dig into a source, and go to Docs', async () => {
+  model = await startModel([
+    says(['Looking at papers.']),
+    says(['Took out the blog and the fact that rested on it.']),
+    says(['Checked again: nothing new.']),
+  ]);
+  const dir = path.join(userData, 'workspace', 'research', 'Research');
+  fs.mkdirSync(dir, { recursive: true });
+  const FILE2 = 'research/Research/Heat pumps in cold climates.md';
+  fs.writeFileSync(path.join(userData, 'workspace', ...FILE2.split('/')), `# Heat pumps in cold climates
+
+They work [down to -25 °C](trust:web "${fixture.origin}/cold") and your budget is [£9,000](trust:yours "Notes · House").
+
+## Sources
+
+- [Cold-climate trial](${fixture.origin}/cold) — field results
+- [A blog](${fixture.origin}/blog) — one owner's winter
+
+## Next questions
+
+- What about noise?
+`);
+  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model', MOBIUS_WEB_SEARCH_URL: `${fixture.origin}/search/` } });
+  const shell = mobius.shell;
+  await expect(shell.getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
+  await shell.keyboard.press('Control+k');
+  await shell.getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('New research');
+  await shell.keyboard.press('Enter');
+
+  // Deep, and only papers: both go into what Mobius is asked, and are remembered for next time.
+  const page = shell.locator('section.research-page');
+  await page.getByRole('radio', { name: /Deep/ }).check();
+  await page.getByRole('combobox', { name: 'Look in' }).click();
+  await shell.getByRole('option', { name: 'Papers' }).click();
+  await expect(page).toContainText('Studies and preprints');
+  if (process.env.MOBIUS_SCREENS) await shell.screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'research-look-in.png') });
+  await page.getByRole('textbox', { name: 'Research question' }).fill('Do heat pumps work in Scottish winters?');
+  await page.getByRole('button', { name: 'Start research' }).click();
+  await expect.poll(() => model!.requests.length).toBe(1);
+  const asked = JSON.stringify(model.requests[0]!.messages);
+  expect(asked).toContain('at least eight searches');
+  expect(asked).toContain('authors and year');
+
+  // The written report: its sources, and the item of your own work it cites.
+  await shell.getByRole('button', { name: 'Heat pumps in cold climates', exact: true }).click();
+  const report = page.getByRole('article', { name: 'Report' });
+  await expect(report.getByRole('heading', { name: 'Heat pumps in cold climates' })).toBeVisible();
+  const sources = page.getByRole('complementary', { name: 'Sources' });
+  await expect(sources.getByRole('region', { name: 'From your work' })).toContainText('Notes · House');
+  if (process.env.MOBIUS_SCREENS) { await sources.getByRole('listitem', { name: 'A blog' }).hover(); await shell.screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'research-report.png') }); }
+
+  // Leave out a source: Mobius is asked to take it and what rests on it out of the report.
+  await sources.getByRole('listitem', { name: 'A blog' }).getByRole('button', { name: 'Leave out' }).click();
+  await expect.poll(() => model!.requests.length).toBe(2);
+  const leave = JSON.stringify(model.requests[1]!.messages);
+  expect(leave).toContain('leave out one source: \\"A blog\\"');
+  expect(leave).toContain(`${fixture.origin}/blog`);
+  expect(leave).toContain('They work [down to -25 °C]');
+  await expect(shell.getByRole('log', { name: 'Conversation' }).locator('.msg.assistant').last()).toContainText('Took out the blog');
+
+  // Update: search again for anything newer, dated today.
+  const bar = shell.getByRole('group', { name: 'Report' });
+  await bar.getByRole('button', { name: 'Update' }).click();
+  await expect.poll(() => model!.requests.length).toBe(3);
+  expect(JSON.stringify(model.requests[2]!.messages)).toContain('Bring the attached research report');
+
+  // Open in Docs: an ordinary document, with links to the pages instead of Research's marks.
+  await expect(shell.getByRole('log', { name: 'Conversation' }).locator('.msg.assistant').last()).toContainText('nothing new');
+  await bar.getByRole('button', { name: 'Open in Docs' }).click();
+  const doc = path.join(userData, 'workspace', 'docs', 'Research', 'Heat pumps in cold climates.md');
+  await expect.poll(() => fs.existsSync(doc) && fs.readFileSync(doc, 'utf8')).toContain(`[down to -25 °C](${fixture.origin}/cold)`);
+  const written = fs.readFileSync(doc, 'utf8');
+  expect(written).toContain('your budget is £9,000.');
+  expect(written).not.toContain('trust:');
+  expect(written).not.toContain('Next questions');
+  await expect(shell.locator('.doc-editor').getByRole('textbox', { name: 'Document text' })).toContainText('They work');
+});

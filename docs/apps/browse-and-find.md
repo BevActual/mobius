@@ -94,6 +94,14 @@ keep.
 - **Each fact from the web** has a small number after it, the same as its place in Sources. Hover the number for the
   page's title and site, or click it to open the page.
 - **Ask next** under the report suggests three follow-up questions. Choose one, or type your own below it.
+- **How deep and where to look** are chosen with the question: Quick, Thorough or Deep (rounds of searching, twenty or
+  more sources), and **Look in** the web, the web and your own work (notes, docs and files, cited as yours and listed
+  under **From your work** in Sources), papers, news or discussions. Both are remembered for the next question.
+- **Update** has Mobius search again for anything newer and fold it in, with a dated line under the answer.
+- **Dig into** and **Leave out**, on a source when you point at it, have Mobius read that page closely and add what
+  the report is missing, or take the source out along with every fact that rests on it alone.
+- **Copy** copies the report as Markdown with ordinary links to its pages, and **Open in Docs** puts it in Docs'
+  Research folder as a document you can shape.
 
 **Kept in:** `workspace/research/`, each report a Markdown file.
 
