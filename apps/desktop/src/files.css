@@ -197,3 +197,26 @@
 .files-scope-btn[aria-checked="true"] { background: var(--sel, var(--wash)); border-color: var(--line-strong, var(--line)); font-weight: var(--fw-medium); }
 /* Files from this computer dragged over the folder open. */
 .files-page[data-drop] { outline: 2px dashed color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: -6px; border-radius: var(--radius-panel, 10px); }
+/* Colour tags after a name, as Finder draws them: small dots overlapping, each ringed in the row's colour. */
+.files-tags { flex: none; display: inline-flex; align-items: center; margin-left: var(--sp-1); }
+.files-tags .ui-dot { --dot-size: 8px; box-shadow: 0 0 0 1.5px var(--paper); }
+.files-tags .ui-dot + .ui-dot { margin-left: -3px; }
+.files-table[data-view="grid"] .files-tags { justify-content: center; margin: 2px 0 0; }
+
+/* Column view, as Finder's: a column for each folder on the way down, the open folder's own list, and the chosen
+   folder's contents after it. Off, the wrapper takes no room. */
+.files-columns:not([data-on]) { display: contents; }
+.files-columns[data-on] { display: flex; align-items: stretch; flex: 1 1 auto; min-height: 0; width: var(--files-col); margin-inline: auto; overflow-x: auto; border: var(--hairline-w, 1px) solid var(--hairline); border-radius: var(--radius-panel); }
+.files-columns[data-on] > .files-column,
+.files-columns[data-on] > .files-table { flex: none; width: 240px; margin: 0; padding: var(--sp-1); overflow-y: auto; border-right: var(--hairline-w, 1px) solid var(--hairline); }
+.files-column { display: flex; flex-direction: column; gap: 1px; }
+.files-column-row { display: flex; align-items: center; gap: var(--sp-2); width: 100%; text-align: left; }
+.files-column-row .files-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.files-column-row[aria-current="true"] { background: var(--side-select, var(--wash)); }
+.files-column-more { flex: none; margin-left: auto; color: var(--muted); }
+.files-table[data-view="columns"] .files-head { display: none; }
+.files-table[data-view="columns"] .files-row { grid-template-columns: minmax(0, 1fr); }
+.files-table[data-view="columns"] :is(.files-date, .files-kind, .files-size) { display: none; }
+/* A tag's dot in the sidebar sits centred where the other rows have a 16px icon. */
+.files-tag-icon { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; }
+.files-tag-icon .ui-dot { --dot-size: 9px; }

@@ -687,3 +687,78 @@ test('Recents, search everywhere, favourites, adding files from the computer, an
   expect(fs.readFileSync(path.join(work, 'Trips', '2026 2', '2026', 'Lisbon plan.txt'), 'utf8')).toBe('Day one: Alfama');
   if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'files-zip.png') }); }
 });
+
+test('colour tags: put on from the right-click menu, shown as dots, listed under Tags, and kept through a rename and the Trash', async () => {
+  fs.writeFileSync(path.join(userData, 'workspace', 'notes', 'Work', 'Budget.md'), '# Budget\n');
+  await start();
+  await openFiles();
+  const page = shell().getByRole('region', { name: 'Files', exact: true });
+  await page.getByRole('row', { name: 'Notes', exact: true }).dblclick();
+  await page.getByRole('row', { name: 'Work', exact: true }).dblclick();
+  const plan = page.getByRole('row', { name: 'Plan.md', exact: true });
+  await plan.click({ button: 'right' });
+  await shell().getByRole('menu').getByRole('menuitemcheckbox', { name: 'Red' }).click();
+  await shell().keyboard.press('Escape');
+  await plan.click({ button: 'right' });
+  await expect(shell().getByRole('menu').getByRole('menuitemcheckbox', { name: 'Red' })).toBeChecked();
+  await shell().getByRole('menu').getByRole('menuitemcheckbox', { name: 'Blue' }).click();
+  await shell().keyboard.press('Escape');
+  await expect(plan.getByRole('img', { name: 'Tags: Red, Blue' })).toBeVisible();
+
+  // Under Tags in the sidebar: each colour is a place listing what wears it, wherever it is.
+  const side = shell().getByRole('complementary', { name: 'Places' });
+  await side.getByRole('button', { name: /^Red/ }).click();
+  const tagged = shell().getByRole('grid', { name: 'Tagged Red' });
+  await expect(tagged.getByRole('row', { name: 'Plan.md' })).toBeVisible();
+  await expect(tagged.getByRole('row')).toHaveCount(2); // the header and Plan.md
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'files-tags.png') }); }
+
+  // Renamed, it keeps its tags; trashed, they go; Undo brings them back.
+  await tagged.getByRole('row', { name: 'Plan.md' }).getByRole('button', { name: 'Work' }).click();
+  await plan.click();
+  await plan.press('F2');
+  await page.getByRole('textbox', { name: 'New name for Plan.md' }).fill('Build plan.md');
+  await page.getByRole('textbox', { name: 'New name for Plan.md' }).press('Enter');
+  const renamed = page.getByRole('row', { name: 'Build plan.md', exact: true });
+  await expect(renamed.getByRole('img', { name: 'Tags: Red, Blue' })).toBeVisible();
+  await renamed.click();
+  await renamed.press('Delete');
+  await page.getByRole('status').getByRole('button', { name: 'Undo' }).click();
+  await expect(renamed.getByRole('img', { name: 'Tags: Red, Blue' })).toBeVisible();
+  await renamed.click();
+  await renamed.press('Delete');
+  await expect(renamed).toHaveCount(0);
+  await side.getByRole('button', { name: /^Blue/ }).click();
+  await expect(shell().getByRole('region', { name: 'Tagged Blue' }).getByText('Nothing tagged Blue')).toBeVisible();
+  // The file itself never changed.
+  expect(fs.existsSync(path.join(userData, 'workspace', 'notes', 'Work', 'Budget.md'))).toBe(true);
+});
+
+test('column view: a column for each folder on the way down, the chosen folder’s contents after it, and the arrows move across', async () => {
+  fs.writeFileSync(path.join(userData, 'workspace', 'notes', 'Work', 'Budget.md'), '# Budget\n');
+  await start();
+  await openFiles();
+  const page = shell().getByRole('region', { name: 'Files', exact: true });
+  await tools().getByRole('radio', { name: 'Columns' }).click();
+  await page.getByRole('row', { name: 'Notes', exact: true }).click();
+  // The chosen folder's contents show in the next column.
+  const next = page.getByRole('list', { name: 'Notes' });
+  await expect(next.getByRole('listitem', { name: 'Work' })).toBeVisible();
+  // → goes into it: the workspace becomes the column before, Notes marked in it.
+  await page.getByRole('row', { name: 'Notes', exact: true }).press('ArrowRight');
+  await expect(title()).toHaveText('Notes');
+  await expect(page.getByRole('list', { name: 'Workspace' }).getByRole('listitem', { name: 'Notes' })).toHaveAttribute('aria-current', 'true');
+  await page.getByRole('row', { name: 'Work', exact: true }).press('ArrowRight');
+  await expect(page.getByRole('row', { name: 'Plan.md', exact: true })).toBeVisible();
+  await page.getByRole('row', { name: 'Plan.md', exact: true }).click();
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'files-columns.png') }); }
+  // ← goes back a column with the folder it came from chosen.
+  await page.getByRole('row', { name: 'Plan.md', exact: true }).press('ArrowLeft');
+  await expect(page.getByRole('row', { name: 'Work', exact: true })).toHaveAttribute('aria-selected', 'true');
+  // A row in an earlier column: its folder opens with it chosen.
+  await page.getByRole('list', { name: 'Workspace' }).getByRole('listitem', { name: 'Notes' }).click();
+  await expect(title()).toHaveText('Workspace');
+  await expect(page.getByRole('row', { name: 'Notes', exact: true })).toHaveAttribute('aria-selected', 'true');
+  // The view is remembered.
+  await expect(tools().getByRole('radio', { name: 'Columns' })).toHaveAttribute('aria-checked', 'true');
+});
