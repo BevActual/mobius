@@ -9,6 +9,10 @@
 // The release workflow builds in two stages so it can sign the core and mobius-inert-mcp between them; the bundler
 // signs the shell itself (MOBIUS_SIGN_WINDOWS, below), and the installer is signed after.
 //
+// On Windows the shell carries Chromium (CEF) for the Browser's tabs. Its build puts the CEF files beside the shell in
+// target/release; the build stage copies the ones that ship into target/cef-bundle (where the release workflow signs the
+// DLLs that are not already signed), and the bundle stage installs them beside the shell.
+//
 // The updater only accepts what is signed with the key whose public half is in crates/mobius-shell/tauri.conf.json:
 // set TAURI_SIGNING_PRIVATE_KEY (the key itself, or the path to its file) and TAURI_SIGNING_PRIVATE_KEY_PASSWORD
 // (empty if it has none). Without it the installer is still built, but not the files the updater reads.
@@ -74,10 +78,45 @@ fs.mkdirSync(path.dirname(overridesFile), { recursive: true });
 fs.writeFileSync(overridesFile, JSON.stringify(overrides));
 const configs = ['--config', path.join(shell, 'tauri.release.conf.json'), '--config', overridesFile];
 const bundles = process.platform === 'win32' ? ['--bundles', 'nsis'] : process.platform === 'darwin' ? ['--bundles', 'app,dmg'] : ['--bundles', 'appimage,deb'];
-if (stage === 'all') run('npx', ['tauri', 'build', ...configs, ...bundles], shell, env);
+
+// Chromium's files, as they ship: its libraries, data and resource packs, and the locale packs. Not the link libraries,
+// CMake files or the sandbox bootstrap programs CEF's archive also holds.
+const release = path.join(root, 'target', 'release');
+const cefBundle = path.join(root, 'target', 'cef-bundle');
+const ships = (name) => /\.(dll|pak|dat|bin)$/i.test(name) || name === 'vk_swiftshader_icd.json';
+const stageChromium = () => {
+  if (process.platform !== 'win32') return;
+  if (!fs.existsSync(path.join(release, 'libcef.dll'))) throw new Error('libcef.dll is not in target/release: the shell was built without Chromium (the cef feature).');
+  fs.rmSync(cefBundle, { recursive: true, force: true });
+  fs.mkdirSync(path.join(cefBundle, 'locales'), { recursive: true });
+  const files = fs.readdirSync(release).filter((name) => ships(name) && fs.statSync(path.join(release, name)).isFile());
+  for (const name of files) fs.copyFileSync(path.join(release, name), path.join(cefBundle, name));
+  for (const name of fs.readdirSync(path.join(release, 'locales')).filter((n) => n.endsWith('.pak'))) {
+    fs.copyFileSync(path.join(release, 'locales', name), path.join(cefBundle, 'locales', name));
+  }
+  console.log(`› Chromium's files for the installer: ${files.join(', ')} and locales/`);
+};
+// The bundle stage installs them beside the shell (Windows: the install folder is where resources go).
+const chromiumResources = () => {
+  if (process.platform !== 'win32') return [];
+  if (!fs.existsSync(path.join(cefBundle, 'libcef.dll'))) throw new Error('target/cef-bundle has no libcef.dll: run the build stage first.');
+  const rel = (p) => path.relative(shell, p).split(path.sep).join('/');
+  const resources = {};
+  for (const name of fs.readdirSync(cefBundle)) {
+    if (fs.statSync(path.join(cefBundle, name)).isFile()) resources[rel(path.join(cefBundle, name))] = name;
+  }
+  for (const name of fs.readdirSync(path.join(cefBundle, 'locales'))) resources[rel(path.join(cefBundle, 'locales', name))] = `locales/${name}`;
+  const file = path.join(root, 'target', 'package-chromium.json');
+  fs.writeFileSync(file, JSON.stringify({ bundle: { resources } }));
+  return ['--config', file];
+};
+
 // The shell's program alone; the core, mobius-inert-mcp and mobius-plugins are already in binaries/, where the bundler takes them from.
-if (stage === 'build') run('npx', ['tauri', 'build', '--no-bundle', ...configs], shell, env);
-if (stage === 'bundle') run('npx', ['tauri', 'bundle', ...configs, ...bundles], shell, env);
+if (stage === 'build' || stage === 'all') {
+  run('npx', ['tauri', 'build', '--no-bundle', ...configs], shell, env);
+  stageChromium();
+}
+if (stage === 'bundle' || stage === 'all') run('npx', ['tauri', 'bundle', ...configs, ...chromiumResources(), ...bundles], shell, env);
 
 const out = path.join(root, 'target', 'release', 'bundle');
 console.log(`› done: ${out}`);

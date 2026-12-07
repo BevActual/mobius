@@ -86,6 +86,26 @@ jobs:
           cache: npm
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
+      # Chromium (CEF) for the Browser's tabs: its wrapper builds with CMake and Ninja (both ship with Visual Studio, off
+      # PATH), and its files (about 1 GB unpacked) download once per CEF version into a cached folder (CEF_PATH).
+      - name: Chromium's build tools and files
+        id: cef
+        shell: pwsh
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
+          $ext = Join-Path $vs 'Common7\IDE\CommonExtensions\Microsoft\CMake'
+          foreach ($dir in (Join-Path $ext 'CMake\bin'), (Join-Path $ext 'Ninja')) {
+            if (-not (Test-Path $dir)) { throw "Not found: $dir" }
+            $dir >> $env:GITHUB_PATH
+          }
+          $version = (Select-String -Path Cargo.lock -Pattern '^name = "cef-dll-sys"' -Context 0,1).Context.PostContext[0] -replace '^version = "(.+)"$', '$1'
+          if (-not $version) { throw 'No cef-dll-sys in Cargo.lock' }
+          "version=$version" >> $env:GITHUB_OUTPUT
+          "CEF_PATH=$(Join-Path $env:RUNNER_TEMP 'cef')" >> $env:GITHUB_ENV
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}\cef
+          key: cef-windows-${{ steps.cef.outputs.version }}
       - run: npm ci
       # First: the shell builds the interface's files into itself when it is compiled.
       - name: Build the interface
