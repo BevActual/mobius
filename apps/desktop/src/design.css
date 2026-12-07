@@ -82,6 +82,9 @@
 .design-color { display: flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-md); }
 .design-color-label { min-width: calc(var(--sp-8) + var(--sp-3)); color: var(--muted); font-size: var(--fs-sm); }
 .design-color input[type="color"], .design-styles input[type="color"] { width: var(--control-h); height: var(--control-h); padding: 0; border: var(--hairline-w) solid var(--line); border-radius: var(--radius-control); background: none; }
+.design-eyedrop { display: grid; place-items: center; flex: none; width: var(--control-h); height: var(--control-h); padding: 0; border: var(--hairline-w) solid var(--line); border-radius: var(--radius-control); background: none; color: var(--muted); }
+.design-eyedrop:hover { color: var(--ink); background: var(--hover, color-mix(in srgb, var(--ink) 6%, transparent)); }
+.design-eyedrop svg { width: var(--sp-4); height: var(--sp-4); fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; }
 .design-color select { flex: 1; min-width: 0; height: var(--control-h); padding: 0 var(--sp-6) 0 var(--sp-2); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-control); background: var(--paper, var(--bg)) var(--chevron) no-repeat right var(--sp-2) center / var(--sp-3); appearance: none; font: inherit; font-size: var(--fs-md); color: inherit; }
 .design-styles { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-1); }
 .design-styles li { display: flex; align-items: center; gap: var(--sp-2); min-height: var(--control-h); font-size: var(--fs-md); }
@@ -294,6 +297,7 @@
 .design-present-stage { position: relative; flex: 1; display: grid; place-items: center; min-height: 0; overflow: hidden; }
 .design-present-frame { position: relative; overflow: hidden; background: white; animation: design-present-in var(--dur-fast) var(--ease); }
 .design-present-frame[data-enter="instant"] { animation: none; }
+.design-present-frame[data-enter="smart"]:not([data-overlay]) { animation: none; }
 .design-present-frame[data-enter="slide"] { animation: design-present-slide var(--dur-med) var(--ease); }
 .design-present-frame[data-enter="slide"][data-back] { animation: design-present-slide-back var(--dur-med) var(--ease); }
 .design-present-frame[data-enter="slide-up"] { animation: design-present-slide-up var(--dur-med) var(--ease); }

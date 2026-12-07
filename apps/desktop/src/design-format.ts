@@ -121,9 +121,12 @@ export type PinY = 'top' | 'bottom' | 'both' | 'center' | 'scale';
 export interface Pin { x?: PinX; y?: PinY }
 /** A component that is one version of a set: the set's name and its own values for the set's properties. */
 export interface Variant { set: string; props: Record<string, string> }
-/** How a link's frame comes in, in Present: fading in (when left out), at once, or sliding in from the right or from below. */
-export type Transition = 'instant' | 'slide' | 'slide-up';
-export const TRANSITIONS: readonly Transition[] = ['instant', 'slide', 'slide-up'];
+/**
+ * How a link's frame comes in, in Present: fading in (when left out), at once, sliding in from the right or from below,
+ * or smart: each top-level layer that has the same name in both frames moves and resizes from where it was to where it is.
+ */
+export type Transition = 'instant' | 'slide' | 'slide-up' | 'smart';
+export const TRANSITIONS: readonly Transition[] = ['instant', 'slide', 'slide-up', 'smart'];
 /** A fill drawn over a shape's own: a colour or a gradient. */
 export type Paint = { color: string } | { gradient: Gradient };
 /** How a picture fills its box: all of the box, cropped (cover); all of the picture, with room left (contain); or squeezed to it (stretch). */

@@ -242,6 +242,21 @@ function ShapeFields({ shape, onShape }: { shape: { sides: number; inner?: numbe
   );
 }
 
+/** The screen's eyedropper, where the system has one (Chromium and WebView2 do; WebKit does not). */
+type EyeDropperLike = { open: () => Promise<{ sRGBHex: string }> };
+const eyeDropper = (): (new () => EyeDropperLike) | null => (window as unknown as { EyeDropper?: new () => EyeDropperLike }).EyeDropper ?? null;
+/** A colour picked from anywhere on screen as #rrggbb, or null when the eyedropper was closed (Esc) or there is none. */
+async function pickFromScreen(): Promise<string | null> {
+  const Dropper = eyeDropper();
+  if (!Dropper) return null;
+  try {
+    const hex = (await new Dropper().open()).sRGBHex;
+    // Some systems give rgb(…) rather than hex.
+    const rgb = /^rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(hex);
+    return rgb ? `#${[rgb[1], rgb[2], rgb[3]].map((v) => Number(v).toString(16).padStart(2, '0')).join('')}` : hex.toLowerCase();
+  } catch { return null; }
+}
+
 function ColorField({ label, value, doc, onChange, bare }: { label: string; value: string; doc: DesignDoc; onChange: (c: string) => void; bare?: boolean }) {
   const shown = resolveColor(value, doc.styles);
   const plain = /^#[0-9a-f]{6}/i.test(shown) ? shown.slice(0, 7) : '#000000';
@@ -249,6 +264,10 @@ function ColorField({ label, value, doc, onChange, bare }: { label: string; valu
     <div className="design-color">
       {!bare && <span className="design-color-label">{label}</span>}
       <input type="color" aria-label={`${label} colour`} value={plain} onChange={(e) => onChange(e.target.value)} />
+      {eyeDropper() && (
+        <button type="button" className="design-eyedrop" aria-label={`Pick ${label.toLowerCase()} from the screen`} title="Pick a colour from anywhere on the screen (I)"
+          onClick={() => { void pickFromScreen().then((c) => { if (c) onChange(c); }); }}><Icon d={ICON.eyedrop} /></button>
+      )}
       <select aria-label={`${label} style`} value={value.startsWith('style:') ? value : ''} onChange={(e) => onChange(e.target.value || plain)}>
         <option value="">{value === 'transparent' ? 'None' : value.startsWith('style:') ? plain : value}</option>
         {doc.styles.map((s) => <option key={s.name} value={`style:${s.name}`}>{s.name}</option>)}
@@ -285,6 +304,7 @@ const barText = (label: string, title: string, onClick: () => void, disabled = f
 
 const ICON = {
   history: 'M10 3.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 1 0 0-13zM10 6.5V10l2.5 1.5',
+  eyedrop: 'M13.5 3.5l3 3-2 2-3-3zM11.5 5.5l3 3L7 16H4v-3z',
   move: 'M5 3l10 6.5-4.5 1L13 16l-2 1-2.5-5.5L5 15z',
   frame: 'M6 3v14M14 3v14M3 6h14M3 14h14',
   rect: 'M4 5h12v10H4z',
@@ -1124,6 +1144,7 @@ export function DesignEditor({ designs, review, listPanels = [], onOpenInCode, o
       if (e.shiftKey && e.code === 'Digit2') { e.preventDefault(); zoomToSelection(); return; }
       if (e.shiftKey && e.code === 'Digit0') { e.preventDefault(); zoomTo(1); return; }
       if (e.key === ' ' && !e.repeat) { setSpace(true); e.preventDefault(); return; }
+      if (!mod && !e.altKey && !e.shiftKey && key === 'i' && selected.length > 0 && eyeDropper()) { e.preventDefault(); dropColour(); return; }
       if (!mod && !e.altKey && TOOL_KEYS[key] && !e.shiftKey) { e.preventDefault(); if (pen) finishPen(false); setTool(TOOL_KEYS[key]!); return; }
       if (e.key === 'Escape') { if (tool !== 'move') setTool('move'); else setSelected([]); return; }
       if (selected.length === 0) return;
@@ -1158,6 +1179,13 @@ export function DesignEditor({ designs, review, listPanels = [], onOpenInCode, o
 
   const at = findNode(doc, one);
   const picked = pickedNodes(doc);
+  /** I: the chosen layers take a colour picked from the screen, a text's as its colour and any other's as its fill. */
+  const dropColour = () => {
+    const ids = [...selected];
+    void pickFromScreen().then((c) => {
+      if (c) change((d) => { for (const id of ids) { const n = findNode(d, id)?.node; if (n) { if (n.type === 'text') n.color = c; else n.fill = c; } } });
+    });
+  };
   const setNode = (fn: (n: DesignNode) => void) => change((d) => { const n = findNode(d, one)?.node; if (n) fn(n); });
   const setFrame = (fn: (f: DesignFrame) => void) => change((d) => { const f = findNode(d, one)?.frame; if (f) fn(f); });
   const textContrast = at?.node?.type === 'text' ? contrast(resolveColor(at.node.color, doc.styles), resolveColor(at.frame.fill, doc.styles)) : null;
@@ -1764,7 +1792,7 @@ export function DesignEditor({ designs, review, listPanels = [], onOpenInCode, o
                     <>
                       <label className="design-text"><span>Comes in</span>
                         <select aria-label="Comes in" value={at.node.transition ?? 'dissolve'} onChange={(e) => setNode((n) => { if (e.target.value === 'dissolve') delete n.transition; else n.transition = e.target.value as Transition; })}>
-                          <option value="dissolve">Fade</option><option value="instant">At once</option><option value="slide">Slide from the right</option><option value="slide-up">Slide up</option>
+                          <option value="dissolve">Fade</option><option value="instant">At once</option><option value="slide">Slide from the right</option><option value="slide-up">Slide up</option><option value="smart">Smart animate</option>
                         </select>
                       </label>
                       <Checkbox label="Open over this frame" checked={at.node.overlay === true} onChange={(on) => setNode((n) => { if (on) n.overlay = true; else delete n.overlay; })} />

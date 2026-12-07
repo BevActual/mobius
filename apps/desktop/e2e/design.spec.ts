@@ -1174,3 +1174,58 @@ test('stars and polygons, corners one by one, a layer’s look copied, comments 
   await expect(show.getByLabel('Frame Next')).toBeVisible();
   await shell().keyboard.press('Escape');
 });
+
+test('smart animate moves a layer of the same name from one frame to the next; the eyedropper picks a fill and, with I, a text colour', async () => {
+  const shot = async (name: string) => {
+    if (!process.env.MOBIUS_SCREENS) return;
+    await shell().waitForTimeout(400);
+    await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, `design-${name}.png`) });
+  };
+  fs.writeFileSync(file(), JSON.stringify({ ...HOME, frames: [
+    HOME.frames[0],
+    { id: 'f2', name: 'Next', x: 473, y: 0, w: 393, h: 852, fill: '#ffffff', radius: 30, children: [
+      { id: 'm1', type: 'text', name: 'Title', x: 24, y: 40, w: 345, h: 40, text: 'Lisbon offsite', size: 24, weight: 700, color: 'style:Ink' },
+      { id: 'm2', type: 'rect', name: 'Card', x: 0, y: 100, w: 393, h: 500, fill: '#f2f2f7', radius: 0 },
+      { id: 'm3', type: 'text', name: 'Details', x: 24, y: 620, w: 345, h: 30, text: 'Three days by the river', size: 16, weight: 400, color: 'style:Ink' },
+    ] },
+  ] }));
+  await start();
+  // The screen's eyedropper is the system's: here it gives a set colour.
+  await shell().evaluate(() => {
+    (window as unknown as { picks: string[] }).picks = ['#ff3366', '#00aa55'];
+    (window as unknown as { EyeDropper: unknown }).EyeDropper = class { open() { return Promise.resolve({ sRGBHex: (window as unknown as { picks: string[] }).picks.shift()! }); } };
+  });
+  const tree = shell().getByRole('tree', { name: 'Frames and layers' });
+  await tree.getByRole('button', { name: 'Card', exact: true }).first().click();
+  await inspector().getByRole('combobox', { name: 'On click' }).selectOption({ label: 'Go to Next' });
+  await inspector().getByRole('combobox', { name: 'Comes in' }).selectOption({ label: 'Smart animate' });
+  await expect.poll(() => saved().frames[0]!.children[1]).toMatchObject({ link: 'f2', transition: 'smart' });
+  await shot('smart-animate-inspector');
+
+  await shell().keyboard.press('Control+Alt+Enter');
+  const show = shell().getByRole('dialog', { name: 'Present' });
+  await show.getByRole('button', { name: 'Card: go to Next' }).click();
+  const next = show.getByLabel('Frame Next');
+  // Part-way through: the card is growing from where it was.
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'design-smart-animate-moving.png') });
+  await expect(next).toHaveAttribute('data-enter', 'smart');
+  // Title and Card move from where they were; Details is new and fades in.
+  await expect(next.locator('.design-present-art')).toHaveAttribute('data-moved', '2');
+  await expect(next.locator('g[data-layer]')).toHaveCount(3);
+  // Back plays it the other way.
+  await shell().keyboard.press('Backspace');
+  await expect(show.getByLabel('Frame Home').locator('.design-present-art')).toHaveAttribute('data-moved', '2');
+  await shell().keyboard.press('Escape');
+  await expect(show).toHaveCount(0);
+
+  // The fill's eyedropper picks a colour from the screen.
+  await tree.getByRole('button', { name: 'Card', exact: true }).first().click();
+  await inspector().getByRole('button', { name: 'Pick fill from the screen' }).click();
+  await expect.poll(() => saved().frames[0]!.children[1]!.fill).toBe('#ff3366');
+  await shot('eyedropper');
+  // I gives the chosen text its colour from the screen.
+  await tree.getByRole('button', { name: 'Title', exact: true }).first().click();
+  await canvas().focus();
+  await shell().keyboard.press('i');
+  await expect.poll(() => saved().frames[0]!.children[0]!.color).toBe('#00aa55');
+});

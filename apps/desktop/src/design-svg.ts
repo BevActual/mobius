@@ -10,7 +10,8 @@ import { wrapText } from './design-export';
  * design's pictures as `data:` addresses; `measure` gives a run of text's width in a font, to break lines where the
  * canvas does.
  */
-export function frameSvg(doc: DesignDoc, frame: DesignFrame, pictures: Readonly<Record<string, string>>, measure: (text: string, font: string) => number): string {
+/** `tag` marks each top-level layer with its id (data-layer), so Present can move it smartly between frames. */
+export function frameSvg(doc: DesignDoc, frame: DesignFrame, pictures: Readonly<Record<string, string>>, measure: (text: string, font: string) => number, opts: { tag?: boolean } = {}): string {
   doc = inMode(doc, frame.mode);
   const defs: string[] = [];
   let next = 0;
@@ -170,7 +171,10 @@ export function frameSvg(doc: DesignDoc, frame: DesignFrame, pictures: Readonly<
         const d = segsD(shapeSegs(n));
         body = `<path d="${d}"${at(n.x, n.y)} ${fillOf(n)}/>${fillsOf(n, d, at(n.x, n.y))}${border(n)}`;
       }
-      if (body) out.push(masked(n, effects(n, body)));
+      if (body) {
+        const drawnBody = masked(n, effects(n, body));
+        out.push(opts.tag && depth === 0 ? `<g data-layer="${esc(n.id)}">${drawnBody}</g>` : drawnBody);
+      }
     }
     return out.join('\n');
   };
