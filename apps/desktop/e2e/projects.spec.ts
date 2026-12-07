@@ -485,3 +485,39 @@ test('a project has a start day, a priority, a description, milestones and links
   await timeline.getByRole('listitem', { name: /^Website: / }).getByRole('button').click();
   await expect(shell().getByRole('region', { name: 'Website' })).toBeVisible();
 });
+
+test('a milestone counts the tasks under the heading of its name in the project’s list, and the list’s headings can become milestones', async () => {
+  fs.mkdirSync(path.join(userData, 'workspace', 'tasks'), { recursive: true });
+  fs.writeFileSync(path.join(userData, 'workspace', 'tasks', 'Offsite.md'), '## Venue booked\n- [x] Shortlist three\n- [x] Visit them\n- [ ] Sign the contract\n\n## Agenda\n- [ ] Draft it\n\n## Travel\n- [ ] Book trains\n');
+  await start();
+  await openProjects();
+  await newProject('Offsite');
+  const page = shell().getByRole('region', { name: 'Offsite' });
+  const saved = () => JSON.parse(fs.readFileSync(path.join(userData, 'projects.json'), 'utf8'))[0];
+  await page.getByRole('button', { name: 'Link a task list' }).click();
+  await shell().getByRole('menuitem', { name: 'Offsite' }).click();
+  await expect.poll(() => saved().list).toBe('Offsite');
+
+  // One milestone by hand, named as a heading: it counts the tasks under it.
+  const group = page.getByRole('region', { name: 'Milestones' });
+  await group.getByRole('button', { name: 'Add milestone' }).click();
+  await group.getByRole('textbox', { name: 'Milestone name' }).fill('Venue booked');
+  await group.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(group.getByRole('meter', { name: 'Tasks for Venue booked' })).toHaveAttribute('aria-valuetext', '2 of 3 tasks done under Venue booked in Offsite');
+  await expect(group.getByRole('listitem').filter({ hasText: 'Venue booked' })).toContainText('2/3');
+
+  // The other headings, in one go, in the list's order.
+  await group.getByRole('button', { name: 'Add 2 headings from Offsite as milestones' }).click();
+  await expect.poll(() => saved().milestones.map((m: { name: string }) => m.name)).toEqual(['Venue booked', 'Agenda', 'Travel']);
+  await expect(group.getByRole('button', { name: /headings from Offsite/ })).toHaveCount(0);
+  await expect(group.getByRole('meter', { name: 'Tasks for Agenda' })).toHaveAttribute('aria-valuetext', '0 of 1 tasks done under Agenda in Offsite');
+
+  // A task ticked in Tasks moves the count.
+  await shell().evaluate(async () => {
+    const tasks = (window as unknown as { mobius: { tasks: { read(l: string): Promise<{ tasks: { line: number; text: string }[] }>; update(l: string, line: number, expect: string, change: { done: boolean }): Promise<unknown> } } }).mobius.tasks;
+    const t = (await tasks.read('Offsite')).tasks.find((x) => x.text === 'Sign the contract')!;
+    await tasks.update('Offsite', t.line, t.text, { done: true });
+  });
+  await expect(group.getByRole('listitem').filter({ hasText: 'Venue booked' })).toContainText('3/3', { timeout: 10_000 });
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'projects-milestone-tasks.png') }); }
+});
