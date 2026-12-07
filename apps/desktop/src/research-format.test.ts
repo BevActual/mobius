@@ -88,4 +88,18 @@ describe('research as it goes', () => {
     expect(citeOf('https://webassembly.org/specs', same)?.n).toBe(2);
     expect(citeOf('https://www.webassembly.org/docs/intro#why', same)?.n).toBe(1);
   });
+
+  it('asks for more depth and a narrower place to look when chosen', () => {
+    const deep = researchPrompt('Heat pumps in cold climates?', 'deep', 'research/R/Heat.md');
+    expect(deep).toContain('at least eight searches');
+    expect(deep).toContain('at least 20');
+    expect(researchPrompt('q', 'quick', 'f.md')).not.toContain('search.everything');
+    expect(researchPrompt('q', 'quick', 'f.md', 'report', 'mine')).toContain('search.everything');
+    expect(researchPrompt('q', 'quick', 'f.md', 'report', 'mine')).toContain('trust:yours');
+    expect(researchPrompt('q', 'quick', 'docs/f.md', 'doc', 'mine')).toContain('(from <the item');
+    expect(researchPrompt('q', 'quick', 'docs/f.md', 'doc', 'mine')).not.toContain('trust:');
+    expect(researchPrompt('q', 'quick', 'f.md', 'report', 'papers')).toContain('authors and year');
+    expect(researchPrompt('q', 'quick', 'f.md', 'report', 'news')).toContain('date in Sources');
+    expect(researchPrompt('q', 'quick', 'f.md', 'report', 'forums')).toContain('Reddit');
+  });
 });

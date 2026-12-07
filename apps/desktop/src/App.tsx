@@ -61,7 +61,7 @@ import { CanvasBoard, CanvasSidebar } from './Canvas';
 import { PinnedView, ViewPage, newView, usePinnedView } from './Views';
 import type { TileTarget } from './views-data';
 import { RESEARCH_FOLDER, ResearchPage, ResearchSidebar } from './Research';
-import { researchPrompt, researchSteps, startingPage, titleFor } from './research-format';
+import { researchChoices, researchPrompt, researchSteps, startingPage, titleFor } from './research-format';
 import { ReaderPage, readerSub, saveToReader } from './Reader';
 import { parseArticle, READING_LIST } from './reader-format';
 import { DatabasePage, DatabaseSidebar, databasePlace, databaseSub } from './Database';
@@ -986,7 +986,8 @@ export function App() {
     setChatOpen(true);
     // One report per question: the next message goes back to Agent (Research is chosen again for another).
     setChatMode('agent');
-    void conversation.send(researchPrompt(question, 'thorough', `docs/${path}`, 'doc'), items, Object.keys(options).length > 0 ? options : undefined);
+    const { depth, scope } = researchChoices();
+    void conversation.send(researchPrompt(question, depth, `docs/${path}`, 'doc', scope), items, Object.keys(options).length > 0 ? options : undefined);
   };
   const sendAsked = (text: string, items: ContextItem[], options?: SendOptions) => {
     const { background: away, research: researching, ...rest } = options ?? {};
