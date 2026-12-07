@@ -42,6 +42,8 @@ pub struct Look {
     pub fill: Option<String>,
     pub ink: Option<String>,
     pub align: Option<String>,
+    /// Sides with a thin line, in the order t, r, b, l (such as "tb").
+    pub border: Option<String>,
 }
 
 /// Sheets' colours as Excel's: each tone's full colour (for text), and the light wash Sheets shows as a fill (28% of
@@ -82,6 +84,7 @@ fn nearest_tone(argb: &str, fill: bool) -> Option<String> {
 fn styles_xml(looks: &[Look]) -> String {
     let mut fonts: Vec<(bool, bool, bool, Option<String>)> = vec![(false, false, false, None)];
     let mut fills: Vec<Option<String>> = vec![None, None];
+    let mut borders: Vec<String> = vec![String::new()];
     let mut xfs = String::from("<xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\"/>");
     for l in looks {
         let f = (l.b, l.i, l.u, l.ink.clone());
@@ -102,10 +105,18 @@ fn styles_xml(looks: &[Look]) -> String {
             },
             None => 0,
         };
-        let apply = format!("{}{}", if font > 0 { " applyFont=\"1\"" } else { "" }, if fill > 0 { " applyFill=\"1\"" } else { "" });
+        let sides = l.border.clone().unwrap_or_default();
+        let border = match borders.iter().position(|x| *x == sides) {
+            Some(i) => i,
+            None => {
+                borders.push(sides);
+                borders.len() - 1
+            }
+        };
+        let apply = format!("{}{}{}", if font > 0 { " applyFont=\"1\"" } else { "" }, if fill > 0 { " applyFill=\"1\"" } else { "" }, if border > 0 { " applyBorder=\"1\"" } else { "" });
         match l.align.as_deref() {
-            Some(a) => xfs.push_str(&format!("<xf numFmtId=\"0\" fontId=\"{font}\" fillId=\"{fill}\" borderId=\"0\" xfId=\"0\"{apply} applyAlignment=\"1\"><alignment horizontal=\"{a}\"/></xf>")),
-            None => xfs.push_str(&format!("<xf numFmtId=\"0\" fontId=\"{font}\" fillId=\"{fill}\" borderId=\"0\" xfId=\"0\"{apply}/>")),
+            Some(a) => xfs.push_str(&format!("<xf numFmtId=\"0\" fontId=\"{font}\" fillId=\"{fill}\" borderId=\"{border}\" xfId=\"0\"{apply} applyAlignment=\"1\"><alignment horizontal=\"{a}\"/></xf>")),
+            None => xfs.push_str(&format!("<xf numFmtId=\"0\" fontId=\"{font}\" fillId=\"{fill}\" borderId=\"{border}\" xfId=\"0\"{apply}/>")),
         }
     }
     let font_xml: String = fonts
@@ -124,10 +135,19 @@ fn styles_xml(looks: &[Look]) -> String {
             _ => "<fill><patternFill patternType=\"none\"/></fill>".to_owned(),
         })
         .collect();
+    // Excel's order inside a border: left, right, top, bottom, diagonal.
+    let border_xml: String = borders
+        .iter()
+        .map(|sides| {
+            let side = |tag: &str, c: char| if sides.contains(c) { format!("<{tag} style=\"thin\"><color rgb=\"FF1A1A1A\"/></{tag}>") } else { format!("<{tag}/>") };
+            format!("<border>{}{}{}{}<diagonal/></border>", side("left", 'l'), side("right", 'r'), side("top", 't'), side("bottom", 'b'))
+        })
+        .collect();
     format!(
-        "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><styleSheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><fonts count=\"{}\">{font_xml}</fonts><fills count=\"{}\">{fill_xml}</fills><borders count=\"1\"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\"/></cellStyleXfs><cellXfs count=\"{}\">{xfs}</cellXfs><cellStyles count=\"1\"><cellStyle name=\"Normal\" xfId=\"0\" builtinId=\"0\"/></cellStyles></styleSheet>",
+        "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><styleSheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><fonts count=\"{}\">{font_xml}</fonts><fills count=\"{}\">{fill_xml}</fills><borders count=\"{}\">{border_xml}</borders><cellStyleXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\"/></cellStyleXfs><cellXfs count=\"{}\">{xfs}</cellXfs><cellStyles count=\"1\"><cellStyle name=\"Normal\" xfId=\"0\" builtinId=\"0\"/></cellStyles></styleSheet>",
         fonts.len(),
         fills.len(),
+        borders.len(),
         looks.len() + 1
     )
 }
@@ -137,10 +157,11 @@ fn styles_xml(looks: &[Look]) -> String {
 fn xf_looks(xml: &[u8]) -> Vec<Option<Look>> {
     let mut fonts: Vec<Look> = Vec::new();
     let mut fills: Vec<Option<String>> = Vec::new();
+    let mut borders: Vec<String> = Vec::new();
     let mut out: Vec<Look> = Vec::new();
     let mut reader = Reader::from_reader(xml);
     let mut buf = Vec::new();
-    let (mut in_fonts, mut in_fills, mut in_xfs, mut in_xf) = (false, false, false, false);
+    let (mut in_fonts, mut in_fills, mut in_xfs, mut in_xf, mut in_borders) = (false, false, false, false, false);
     loop {
         let event = reader.read_event_into(&mut buf);
         let opened = matches!(event, Ok(XmlEvent::Start(_)));
@@ -151,6 +172,15 @@ fn xf_looks(xml: &[u8]) -> Vec<Option<Look>> {
                     "fonts" => in_fonts = opened,
                     "fills" => in_fills = opened,
                     "cellXfs" => in_xfs = opened,
+                    "borders" => in_borders = opened,
+                    "border" if in_borders => borders.push(String::new()),
+                    "left" | "right" | "top" | "bottom" if in_borders => {
+                        if attr(&e, "style").is_some_and(|s| s != "none") {
+                            if let Some(b) = borders.last_mut() {
+                                b.push(match name.as_str() { "left" => 'l', "right" => 'r', "top" => 't', _ => 'b' });
+                            }
+                        }
+                    }
                     "font" if in_fonts => fonts.push(Look::default()),
                     "b" | "i" | "u" if in_fonts => {
                         let on = attr(&e, "val").is_none_or(|v| v != "0" && v != "false" && v != "none");
@@ -176,7 +206,8 @@ fn xf_looks(xml: &[u8]) -> Vec<Option<Look>> {
                     "xf" if in_xfs => {
                         let font = attr(&e, "fontId").and_then(|v| v.parse::<usize>().ok()).and_then(|i| fonts.get(i)).cloned().unwrap_or_default();
                         let fill = attr(&e, "fillId").and_then(|v| v.parse::<usize>().ok()).and_then(|i| fills.get(i)).cloned().flatten();
-                        out.push(Look { fill, ..font });
+                        let border = attr(&e, "borderId").and_then(|v| v.parse::<usize>().ok()).and_then(|i| borders.get(i)).map(|b| "trbl".chars().filter(|c| b.contains(*c)).collect::<String>()).filter(|b| !b.is_empty());
+                        out.push(Look { fill, border, ..font });
                         in_xf = opened;
                     }
                     "alignment" if in_xf => {
@@ -191,6 +222,7 @@ fn xf_looks(xml: &[u8]) -> Vec<Option<Look>> {
                 "fonts" => in_fonts = false,
                 "fills" => in_fills = false,
                 "cellXfs" => in_xfs = false,
+                "borders" => in_borders = false,
                 "xf" => in_xf = false,
                 _ => {}
             },
@@ -829,7 +861,7 @@ mod tests {
     #[test]
     fn cell_looks_go_to_excel_and_back() {
         let bold = Look { b: true, fill: Some("yellow".into()), ..Look::default() };
-        let quiet = Look { i: true, u: true, ink: Some("blue".into()), align: Some("right".into()), ..Look::default() };
+        let quiet = Look { i: true, u: true, ink: Some("blue".into()), align: Some("right".into()), border: Some("tb".into()), ..Look::default() };
         let cells = rows(&[&["Item", "Cost"], &["Hotel", "320"]]);
         let sheet = Sheet { name: "Styled".into(), cells: cells.clone(), values: cells, looks: vec![((0, 0), bold.clone()), ((0, 1), bold.clone()), ((1, 1), quiet.clone()), ((3, 2), quiet.clone())] };
         let xlsx = sheets_to_xlsx(&[sheet], "Styled").unwrap();

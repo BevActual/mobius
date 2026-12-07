@@ -62,17 +62,32 @@ fn clean_style(want: &Value) -> Res<serde_json::Map<String, Value>> {
                 }
                 out.insert(k.clone(), json!(t));
             }
-            other => return Err(format!("{other} is not a cell style; use b, i, u, fill, ink or align")),
+            "border" => {
+                let t = v.as_str().ok_or("border is the sides that have a line: t, r, b, l, such as \"tb\" or \"trbl\"")?;
+                if let Some(bad) = t.chars().find(|c| !"trbl".contains(*c)) {
+                    return Err(format!("{bad} is not a side; border uses t, r, b and l"));
+                }
+                let sides = border_sides(t);
+                if !sides.is_empty() {
+                    out.insert(k.clone(), json!(sides));
+                }
+            }
+            other => return Err(format!("{other} is not a cell style; use b, i, u, fill, ink, align or border")),
         }
     }
     Ok(out)
+}
+
+/// A cell's bordered sides in one order (top, right, bottom, left), each once.
+fn border_sides(t: &str) -> String {
+    "trbl".chars().filter(|c| t.contains(*c)).collect()
 }
 
 /// A kept cell style as an Excel cell's look.
 fn look_of(style: &Value) -> crate::xlsx::Look {
     let on = |k: &str| style.get(k).and_then(Value::as_bool).unwrap_or(false);
     let text = |k: &str| style.get(k).and_then(Value::as_str).map(str::to_owned);
-    crate::xlsx::Look { b: on("b"), i: on("i"), u: on("u"), fill: text("fill"), ink: text("ink"), align: text("align").filter(|a| STYLE_ALIGNS.contains(&a.as_str())) }
+    crate::xlsx::Look { b: on("b"), i: on("i"), u: on("u"), fill: text("fill"), ink: text("ink"), align: text("align").filter(|a| STYLE_ALIGNS.contains(&a.as_str())), border: text("border").map(|b| border_sides(&b)).filter(|b| !b.is_empty()) }
 }
 
 /// An Excel cell's look as a kept cell style (only what is set).
@@ -83,7 +98,7 @@ fn style_of(look: &crate::xlsx::Look) -> Value {
             out.insert(k.into(), json!(true));
         }
     }
-    for (k, v) in [("fill", &look.fill), ("ink", &look.ink), ("align", &look.align)] {
+    for (k, v) in [("fill", &look.fill), ("ink", &look.ink), ("align", &look.align), ("border", &look.border)] {
         if let Some(v) = v {
             out.insert(k.into(), json!(v));
         }
@@ -202,10 +217,10 @@ pub fn tool_descriptions() -> Vec<Value> {
                         "when": { "type": "string", "enum": ["gt", "lt", "between", "eq", "neq", "contains", "blank", "notBlank", "scale"] },
                         "value": { "type": "string" }, "value2": { "type": "string" },
                         "fill": { "type": "string" }, "ink": { "type": "string" }, "remove": { "type": "boolean" } } } },
-                "styles": { "type": "object", "description": "Cell styles, by cell or range (such as {\"A1:D1\": {\"b\": true, \"fill\": \"yellow\"}, \"D2:D9\": {\"align\": \"right\"}}): b, i, u (true or false), fill and ink (red, amber, yellow, green, teal, blue, violet, pink, stone, ink; an empty string takes it away), align (left, center, right; an empty string takes it away). What is left out stays as it was; plain: true clears a cell's style first. Use them sparingly, as a person would: a bold header row, a total, a highlight.",
+                "styles": { "type": "object", "description": "Cell styles, by cell or range (such as {\"A1:D1\": {\"b\": true, \"fill\": \"yellow\"}, \"D2:D9\": {\"align\": \"right\"}}): b, i, u (true or false), fill and ink (red, amber, yellow, green, teal, blue, violet, pink, stone, ink; an empty string takes it away), align (left, center, right; an empty string takes it away), border (the sides with a thin line: t, r, b, l, such as \"b\" under a header or \"trbl\" all round; an empty string takes it away). What is left out stays as it was; plain: true clears a cell's style first. Use them sparingly, as a person would: a bold header row, a total, a highlight.",
                     "additionalProperties": { "type": "object", "properties": {
                         "b": { "type": "boolean" }, "i": { "type": "boolean" }, "u": { "type": "boolean" },
-                        "fill": { "type": "string" }, "ink": { "type": "string" }, "align": { "type": "string" }, "plain": { "type": "boolean" } } } } },
+                        "fill": { "type": "string" }, "ink": { "type": "string" }, "align": { "type": "string" }, "border": { "type": "string" }, "plain": { "type": "boolean" } } } } },
                 "required": ["workbook"] } }),
     ]
 }
@@ -392,8 +407,8 @@ impl Sheets {
             let set = clean_style(&Value::Object(set))?;
             let gone: Vec<&String> = want.iter().filter(|(k, v)| *k != "plain" && (v.is_null() || **v == json!(false) || **v == json!(""))).map(|(k, _)| k).collect();
             for k in &gone {
-                if !["b", "i", "u", "fill", "ink", "align"].contains(&k.as_str()) {
-                    return Err(format!("{k} is not a cell style; use b, i, u, fill, ink or align"));
+                if !["b", "i", "u", "fill", "ink", "align", "border"].contains(&k.as_str()) {
+                    return Err(format!("{k} is not a cell style; use b, i, u, fill, ink, align or border"));
                 }
             }
             for r in r1..=r2 {
@@ -952,14 +967,14 @@ mod tests {
         let (_d, s) = store();
         s.run("sheets.write", &json!({ "workbook": "Trip", "cells": { "A1": "Month", "B1": "Spend", "A2": "Jan", "B2": "10" } })).unwrap();
         s.set_sheet_styles("Trip", "Sheet 1", &json!({ "A1": { "fill": "yellow" }, "B2": { "ink": "red", "i": true } })).unwrap();
-        let wrote: Value = serde_json::from_str(&s.run("sheets.write", &json!({ "workbook": "Trip", "styles": { "a1:b1": { "b": true }, "B2": { "ink": "", "align": "right" } } })).unwrap()).unwrap();
-        let want = json!({ "A1": { "b": true, "fill": "yellow" }, "B1": { "b": true }, "B2": { "i": true, "align": "right" } });
+        let wrote: Value = serde_json::from_str(&s.run("sheets.write", &json!({ "workbook": "Trip", "styles": { "a1:b1": { "b": true, "border": "lbb" }, "B2": { "ink": "", "align": "right" } } })).unwrap()).unwrap();
+        let want = json!({ "A1": { "b": true, "fill": "yellow", "border": "bl" }, "B1": { "b": true, "border": "bl" }, "B2": { "i": true, "align": "right" } });
         assert_eq!(wrote["styles"], want);
         assert_eq!(s.read("Trip", "Sheet 1").unwrap()["styles"], want);
-        s.run("sheets.write", &json!({ "workbook": "Trip", "styles": { "A1": { "plain": true, "u": true }, "B1": { "b": false } } })).unwrap();
+        s.run("sheets.write", &json!({ "workbook": "Trip", "styles": { "A1": { "plain": true, "u": true }, "B1": { "b": false, "border": "" } } })).unwrap();
         assert_eq!(s.read("Trip", "Sheet 1").unwrap()["styles"], json!({ "A1": { "u": true }, "B2": { "i": true, "align": "right" } }));
         // A wrong entry anywhere changes nothing.
-        for bad in [json!({ "A1": { "fill": "plaid" } }), json!({ "B2:A1": { "b": true } }), json!({ "A1": { "font": null } }), json!({ "A1:A20000": { "b": true } }), json!({ "A1": "bold" }), json!({ "A1": { "plain": "yes" } })] {
+        for bad in [json!({ "A1": { "fill": "plaid" } }), json!({ "B2:A1": { "b": true } }), json!({ "A1": { "font": null } }), json!({ "A1:A20000": { "b": true } }), json!({ "A1": "bold" }), json!({ "A1": { "plain": "yes" } }), json!({ "A1": { "border": "x" } })] {
             assert!(s.run("sheets.write", &json!({ "workbook": "Trip", "styles": bad.clone(), "cells": { "C1": "x" } })).is_err(), "{bad}");
         }
         assert_eq!(s.read("Trip", "Sheet 1").unwrap()["styles"], json!({ "A1": { "u": true }, "B2": { "i": true, "align": "right" } }));
@@ -970,7 +985,7 @@ mod tests {
     fn cell_styles_go_out_to_excel_and_come_back_in() {
         let (d, s) = store();
         s.run("sheets.write", &json!({ "workbook": "Trip", "cells": { "A1": "Month", "B1": "Spend", "A2": "Jan", "B2": "10" } })).unwrap();
-        let looks = json!({ "A1": { "b": true, "fill": "yellow" }, "B2": { "align": "right", "ink": "red", "i": true }, "D5": { "fill": "teal" } });
+        let looks = json!({ "A1": { "b": true, "fill": "yellow" }, "B2": { "align": "right", "ink": "red", "i": true }, "D5": { "fill": "teal", "border": "trbl" } });
         s.set_sheet_styles("Trip", "Sheet 1", &looks).unwrap();
         let saved = s.export_xlsx("Trip").unwrap();
         let bytes = fs::read(d.path().join("workspace").join(saved["saved"].as_str().unwrap())).unwrap();
