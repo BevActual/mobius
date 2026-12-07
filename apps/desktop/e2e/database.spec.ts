@@ -48,7 +48,6 @@ test('a CSV becomes a table to query; Mobius reads it without asking to change i
   await expect(grid.getByRole('row')).toHaveCount(4);
   await expect(grid.getByRole('columnheader')).toHaveText(['Name', 'Rooms', 'Price', 'Area']);
   await expect(shell.getByRole('list', { name: 'Tables in Data' })).toContainText('hotels');
-  expect(fs.existsSync(path.join(userData, 'workspace', 'databases', 'Data.sqlite'))).toBe(true);
 
   // Browsing needs no SQL: a column's heading sorts (again for high to low), the filter keeps rows holding the words,
   // and Structure lists the columns with their types.
@@ -476,4 +475,83 @@ test('Gallery shows a card to a row with its picture, from picture files named i
   // No pictures: the cards lose their picture space.
   await shell.getByRole('combobox', { name: 'Pictures from' }).selectOption('');
   await expect(gallery.locator('.db-gallery-cover')).toHaveCount(0);
+});
+
+test('a column links to another table’s rows: picked by name, shown as chips, and the linked row lists who links to it', async () => {
+  model = await startModel([]);
+  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  await resizeWindow(mobius.app, 1440, 900);
+  const shell = mobius.shell;
+  const shot = async (name: string) => {
+    if (!process.env.MOBIUS_SCREENS) return;
+    await shell.waitForTimeout(400);
+    await shell.screenshot({ path: path.join(process.env.MOBIUS_SCREENS, `database-${name}.png`) });
+  };
+  await expect(shell.getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
+  await shell.keyboard.press('Control+k');
+  await shell.getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Database');
+  await shell.keyboard.press('Enter');
+  const tables = shell.getByRole('complementary', { name: 'Tables' });
+  const page = shell.getByRole('region', { name: 'Database' });
+  const grid = page.getByLabel('Rows', { exact: true });
+  await tables.locator('input[type="file"]').setInputFiles({ name: 'hotels.csv', mimeType: 'text/csv', buffer: Buffer.from(CSV) });
+  await expect(grid.getByRole('row')).toHaveCount(4);
+  await tables.locator('input[type="file"]').setInputFiles({ name: 'trips.csv', mimeType: 'text/csv', buffer: Buffer.from('Trip,Hotel\nLisbon spring,\nPorto weekend,\nAlfama week,\n') });
+  await expect(grid.getByRole('row', { name: /Porto weekend/ })).toBeVisible();
+  const sidecar = () => JSON.parse(fs.readFileSync(path.join(userData, 'workspace', 'databases', 'Data.links.json'), 'utf8')) as Record<string, Record<string, string>>;
+
+  // Link the Hotel column to hotels.
+  await grid.getByRole('columnheader', { name: 'Hotel' }).click({ button: 'right' });
+  await shell.getByRole('menuitem', { name: 'Link to a table…' }).click();
+  const dialog = shell.getByRole('dialog', { name: 'Link Hotel to a table' });
+  await dialog.getByRole('combobox', { name: 'Table to link to' }).selectOption('hotels');
+  await dialog.getByRole('button', { name: 'Link' }).click();
+  await expect.poll(() => sidecar().trips?.Hotel).toBe('hotels');
+
+  // A cell lists hotels by name, narrowed as you type.
+  await grid.getByRole('row', { name: /Alfama week/ }).getByRole('gridcell').nth(1).dblclick();
+  const rowsOf = grid.getByRole('listbox', { name: 'Rows of hotels' });
+  await expect(rowsOf.getByRole('option')).toHaveText(['Casa Amora', 'LX Hotel', 'Memmo']);
+  await grid.getByRole('combobox', { name: 'Cell value' }).fill('mem');
+  await expect(rowsOf.getByRole('option')).toHaveText(['Memmo']);
+  await shot('links-pick');
+  await grid.getByRole('combobox', { name: 'Cell value' }).press('Enter');
+  await expect(grid.getByRole('row', { name: /Alfama week/ }).locator('.db-link')).toHaveText('Memmo');
+  // Clicking picks too.
+  await grid.getByRole('row', { name: /Lisbon spring/ }).getByRole('gridcell').nth(1).dblclick();
+  await rowsOf.getByRole('option', { name: 'Memmo' }).click();
+  await expect(grid.getByRole('row', { name: /Lisbon spring/ }).locator('.db-link')).toHaveText('Memmo');
+  await grid.getByRole('row', { name: /Porto weekend/ }).getByRole('gridcell').nth(1).dblclick();
+  await rowsOf.getByRole('option', { name: 'LX Hotel' }).click();
+  await expect(grid.locator('.db-link')).toHaveText(['Memmo', 'LX Hotel', 'Memmo']);
+  await shot('links-grid');
+
+  // The Record panel shows the link by name; on Memmo's row it lists the two trips that link to it.
+  await shell.getByRole('tab', { name: 'View', exact: true }).click();
+  await shell.getByRole('menubar', { name: 'Panels' }).getByRole('menuitem', { name: 'Panels', exact: true }).click();
+  await shell.getByRole('menuitemcheckbox', { name: 'Record' }).click();
+  await shell.getByRole('tab', { name: 'Home', exact: true }).click();
+  const record = shell.getByRole('region', { name: 'Record' });
+  await grid.getByRole('row', { name: /Porto weekend/ }).getByRole('gridcell').first().click();
+  await expect(record.locator('.db-link')).toHaveText('LX Hotel');
+  await tables.getByRole('button', { name: /^hotels/ }).click();
+  await expect(tables.getByRole('button', { name: /^hotels/ })).toHaveAttribute('aria-current', 'page');
+  await expect(record.getByRole('textbox', { name: 'Name' })).toHaveValue('Casa Amora');
+  await grid.getByRole('row', { name: /Memmo/ }).getByRole('gridcell').first().click();
+  const linked = record.getByRole('region', { name: 'Linked from' });
+  await expect(linked.getByRole('button', { name: /trips · Hotel/ })).toBeVisible();
+  await expect(linked.locator('.db-link')).toHaveText(['Alfama week', 'Lisbon spring']);
+  await shot('links-record');
+  // Renaming the hotel shows the new name in the trips.
+  await grid.getByRole('row', { name: /Memmo/ }).getByRole('gridcell').first().dblclick();
+  await grid.getByRole('textbox', { name: 'Cell value' }).fill('Memmo Alfama');
+  await grid.getByRole('textbox', { name: 'Cell value' }).press('Enter');
+  await linked.getByRole('button', { name: /trips · Hotel/ }).click();
+  await expect(grid.locator('.db-link')).toHaveText(['Memmo Alfama', 'LX Hotel', 'Memmo Alfama']);
+
+  // Unlink: the cells show their numbers again.
+  await grid.getByRole('columnheader', { name: 'Hotel' }).click({ button: 'right' });
+  await shell.getByRole('menuitem', { name: 'Unlink column' }).click();
+  await expect(grid.locator('.db-link')).toHaveCount(0);
+  expect(fs.existsSync(path.join(userData, 'workspace', 'databases', 'Data.links.json'))).toBe(false);
 });

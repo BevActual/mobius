@@ -20,6 +20,8 @@ const MAX_SQL: usize = 20_000;
 const MAX_IMPORT_ROWS: usize = 200_000;
 /// Choices a column may have, and the colours they may take (as the window's tag colours).
 const MAX_CHOICES: usize = 50;
+/// Rows a link search, a name lookup or Linked from gives at most.
+const MAX_LINK_ROWS: usize = 200;
 pub const CHOICE_COLOURS: [&str; 10] = ["stone", "red", "amber", "yellow", "green", "teal", "blue", "violet", "pink", "coral"];
 
 pub fn is_db_tool(name: &str) -> bool {
@@ -29,7 +31,7 @@ pub fn is_db_tool(name: &str) -> bool {
 pub fn tool_descriptions() -> Vec<Value> {
     vec![
         json!({ "name": "db.list", "capability": "db.read",
-            "description": "List the person's SQLite databases (in the Database app, kept in databases/ in the workspace) with their tables, columns and row counts. A column with `choices` is a pick list: write one of its choices' names into it, exactly as written.",
+            "description": "List the person's SQLite databases (in the Database app, kept in databases/ in the workspace) with their tables, columns and row counts. A column with `choices` is a pick list: write one of its choices' names into it, exactly as written. A column with `link` points at a row of that table: it holds that row's rowid (join on it to read the row).",
             "input_schema": { "type": "object", "properties": {} } }),
         json!({ "name": "db.query", "capability": "db.read", "resource_arg": "database",
             "description": "Run one read-only SQL query (SQLite) on one of the person's databases and get up to 200 rows. Use db.list first to see the tables. It cannot change anything.",
@@ -60,6 +62,22 @@ fn column_name(raw: &str, i: usize, taken: &mut Vec<String>) -> String {
     }
     taken.push(name.clone());
     name
+}
+
+fn names_has(names: &[String], name: &str) -> bool {
+    names.iter().any(|n| n == name)
+}
+
+/// A row's name as a link shows it: its text, a number as written, and "(no name)" for nothing.
+fn label_text(v: ValueRef<'_>) -> String {
+    let text = match v {
+        ValueRef::Null => String::new(),
+        ValueRef::Integer(i) => i.to_string(),
+        ValueRef::Real(f) => f.to_string(),
+        ValueRef::Text(t) => String::from_utf8_lossy(t).chars().take(200).collect(),
+        ValueRef::Blob(_) => String::new(),
+    };
+    if text.trim().is_empty() { "(no name)".to_owned() } else { text }
 }
 
 fn quote(ident: &str) -> String {
@@ -177,7 +195,9 @@ impl Databases {
         let conn = self.open(name, false)?;
         let mut stmt = conn.prepare("SELECT name FROM sqlite_schema WHERE type IN ('table', 'view') AND name NOT LIKE 'sqlite_%' ORDER BY name").map_err(|e| e.to_string())?;
         let names: Vec<String> = stmt.query_map([], |r| r.get(0)).map_err(|e| e.to_string())?.flatten().collect();
+        let names_now = names.clone();
         let choices = self.choices(name);
+        let links = self.links(name);
         let mut out = Vec::new();
         for table in names {
             let mut cols = conn.prepare(&format!("PRAGMA table_info({})", quote(&table))).map_err(|e| e.to_string())?;
@@ -185,6 +205,9 @@ impl Databases {
             for c in &mut columns {
                 if let Some(list) = choices.get(&table).and_then(|t| t.get(c["name"].as_str().unwrap_or_default())).filter(|l| l.as_array().is_some_and(|a| !a.is_empty())) {
                     c["choices"] = list.clone();
+                }
+                if let Some(to) = links.get(&table).and_then(|t| t.get(c["name"].as_str().unwrap_or_default())).and_then(Value::as_str).filter(|to| names_has(&names_now, to)) {
+                    c["link"] = json!(to);
                 }
             }
             let rows: i64 = conn.query_row(&format!("SELECT count(*) FROM {}", quote(&table)), [], |r| r.get(0)).unwrap_or(-1);
@@ -209,6 +232,7 @@ impl Databases {
         let path = self.path(name)?;
         std::fs::remove_file(&path).map_err(|e| e.to_string())?;
         let _ = std::fs::remove_file(self.choices_path(name));
+        let _ = std::fs::remove_file(self.links_path(name));
         for extra in ["-journal", "-wal", "-shm"] {
             let _ = std::fs::remove_file(self.dir.join(format!("{name}.{EXT}{extra}")));
         }
@@ -262,6 +286,105 @@ impl Databases {
             std::fs::write(&path, serde_json::to_string_pretty(&Value::Object(all)).unwrap_or_default()).map_err(|e| e.to_string())?;
         }
         Ok(json!({ "ok": true }))
+    }
+
+    /// The database's link columns, kept beside it in `<name>.links.json`: `{table: {column: other table}}`. A link
+    /// column holds the rowid of a row in the other table.
+    fn links_path(&self, name: &str) -> PathBuf {
+        self.dir.join(format!("{name}.links.json"))
+    }
+    fn links(&self, name: &str) -> serde_json::Map<String, Value> {
+        std::fs::read_to_string(self.links_path(name)).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()).and_then(|v| v.as_object().cloned()).unwrap_or_default()
+    }
+
+    /// Makes a column link to the rows of another table (`to`), or a plain column again with none.
+    pub fn set_link(&self, name: &str, table: &str, column: &str, to: Option<&str>) -> Result<Value, String> {
+        self.path(name)?;
+        let known = self.tables(name)?;
+        let has = known.iter().any(|t| t["name"] == table && t["columns"].as_array().is_some_and(|cs| cs.iter().any(|c| c["name"] == column)));
+        let to = to.map(str::trim).filter(|t| !t.is_empty());
+        if let Some(to) = to {
+            if !has {
+                return Err(format!("{table} has no column called {column}"));
+            }
+            if !known.iter().any(|t| t["name"] == to) {
+                return Err(format!("there is no table called {to}"));
+            }
+        }
+        let mut all = self.links(name);
+        let tbl = all.entry(table.to_owned()).or_insert_with(|| json!({}));
+        if let Some(t) = tbl.as_object_mut() {
+            match to {
+                Some(to) => {
+                    t.insert(column.to_owned(), json!(to));
+                }
+                None => {
+                    t.remove(column);
+                }
+            }
+        }
+        all.retain(|_, t| t.as_object().is_some_and(|o| !o.is_empty()));
+        let path = self.links_path(name);
+        if all.is_empty() {
+            let _ = std::fs::remove_file(&path);
+        } else {
+            std::fs::write(&path, serde_json::to_string_pretty(&Value::Object(all)).unwrap_or_default()).map_err(|e| e.to_string())?;
+        }
+        Ok(json!({ "ok": true }))
+    }
+
+    /// The column that names a table's rows: its first text column, else its first column.
+    fn label_column(&self, name: &str, table: &str) -> Result<String, String> {
+        let known = self.tables(name)?;
+        let cols = known.iter().find(|t| t["name"] == table).and_then(|t| t["columns"].as_array().cloned()).ok_or_else(|| format!("there is no table called {table}"))?;
+        let text = cols.iter().find(|c| c["type"].as_str().is_some_and(|t| t.to_ascii_uppercase().contains("TEXT") || t.to_ascii_uppercase().contains("CHAR")));
+        text.or(cols.first()).and_then(|c| c["name"].as_str()).map(str::to_owned).ok_or_else(|| format!("{table} has no columns"))
+    }
+
+    /// Rows a link can point at: each row's rowid and its name (from its first text column), those whose name holds
+    /// `q` (any case) first in name order, at most MAX_LINK_ROWS.
+    pub fn link_rows(&self, name: &str, table: &str, q: &str) -> Result<Value, String> {
+        let label = self.label_column(name, table)?;
+        let conn = self.open(name, false)?;
+        let like = format!("%{}%", q.trim().replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_"));
+        let sql = format!("SELECT rowid, {l} FROM {t} WHERE CAST({l} AS TEXT) LIKE ?1 ESCAPE '\\' ORDER BY {l} COLLATE NOCASE LIMIT {MAX_LINK_ROWS}", l = quote(&label), t = quote(table));
+        let mut stmt = conn.prepare(&sql).map_err(|e| e.to_string())?;
+        let rows: Vec<Value> = stmt.query_map([like], |r| Ok(json!({ "rowid": r.get::<_, i64>(0)?, "label": label_text(r.get_ref(1)?) }))).map_err(|e| e.to_string())?.flatten().collect();
+        Ok(json!({ "ok": true, "rows": rows }))
+    }
+
+    /// The names of rows a link column shows, by rowid (at most MAX_LINK_ROWS asked).
+    pub fn link_labels(&self, name: &str, table: &str, rowids: &[i64]) -> Result<Value, String> {
+        let label = self.label_column(name, table)?;
+        let conn = self.open(name, false)?;
+        let mut stmt = conn.prepare(&format!("SELECT {} FROM {} WHERE rowid = ?1", quote(&label), quote(table))).map_err(|e| e.to_string())?;
+        let mut out = serde_json::Map::new();
+        for id in rowids.iter().take(MAX_LINK_ROWS) {
+            if let Ok(text) = stmt.query_row([id], |r| Ok(label_text(r.get_ref(0)?))) {
+                out.insert(id.to_string(), Value::String(text));
+            }
+        }
+        Ok(json!({ "ok": true, "labels": out }))
+    }
+
+    /// Rows of any table whose link column points at this row: each with its table, the column and its name.
+    pub fn linked_from(&self, name: &str, table: &str, rowid: i64) -> Result<Value, String> {
+        let known = self.tables(name)?;
+        let conn = self.open(name, false)?;
+        let mut out = Vec::new();
+        for t in &known {
+            let from = t["name"].as_str().unwrap_or_default();
+            for c in t["columns"].as_array().into_iter().flatten().filter(|c| c["link"] == table) {
+                let column = c["name"].as_str().unwrap_or_default();
+                let label = self.label_column(name, from)?;
+                let sql = format!("SELECT rowid, {l} FROM {} WHERE {} = ?1 ORDER BY {l} COLLATE NOCASE LIMIT {MAX_LINK_ROWS}", quote(from), quote(column), l = quote(&label));
+                let mut stmt = conn.prepare(&sql).map_err(|e| e.to_string())?;
+                let rows = stmt.query_map([rowid], |r| Ok(json!({ "table": from, "column": column, "rowid": r.get::<_, i64>(0)?, "label": label_text(r.get_ref(1)?) }))).map_err(|e| e.to_string())?;
+                out.extend(rows.flatten());
+            }
+        }
+        out.truncate(MAX_LINK_ROWS);
+        Ok(json!({ "ok": true, "rows": out }))
     }
 
     /// Pictures for a gallery's cards: for each row asked (by rowid, at most MAX_COVERS), the picture its column holds,
@@ -470,6 +593,39 @@ pub fn person_query(db: &Databases, name: &str, sql: &str) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_link_column_points_at_another_tables_rows_by_name_and_back() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = Databases::new(dir.path());
+        db.create("Trips").unwrap();
+        db.query("Trips", "CREATE TABLE hotels (rooms INTEGER, name TEXT)", true, 10, PERSON_TIME).unwrap();
+        db.query("Trips", "INSERT INTO hotels VALUES (9, 'Casa Amora'), (40, 'LX Hotel'), (3, '50% off_inn')", true, 10, PERSON_TIME).unwrap();
+        db.query("Trips", "CREATE TABLE stays (who TEXT, hotel INTEGER)", true, 10, PERSON_TIME).unwrap();
+        db.query("Trips", "INSERT INTO stays VALUES ('Ana', 1), ('Ben', 2), ('Cy', 1), ('Di', NULL)", true, 10, PERSON_TIME).unwrap();
+
+        assert!(db.set_link("Trips", "stays", "hotel", Some("nope")).is_err());
+        assert!(db.set_link("Trips", "stays", "nope", Some("hotels")).is_err());
+        db.set_link("Trips", "stays", "hotel", Some("hotels")).unwrap();
+        let tables = db.tables("Trips").unwrap();
+        let stays = tables.iter().find(|t| t["name"] == "stays").unwrap();
+        assert_eq!(stays["columns"][1]["link"], "hotels");
+        assert!(db.run("db.list", &json!({})).unwrap().contains("\"link\":\"hotels\""));
+
+        // The rows to pick from are named by the first text column, searched as typed (% and _ are only letters).
+        let all = db.link_rows("Trips", "hotels", "").unwrap();
+        assert_eq!(all["rows"], json!([{ "rowid": 3, "label": "50% off_inn" }, { "rowid": 1, "label": "Casa Amora" }, { "rowid": 2, "label": "LX Hotel" }]));
+        assert_eq!(db.link_rows("Trips", "hotels", "%").unwrap()["rows"].as_array().unwrap().len(), 1);
+        assert_eq!(db.link_rows("Trips", "hotels", "amora").unwrap()["rows"], json!([{ "rowid": 1, "label": "Casa Amora" }]));
+        assert_eq!(db.link_labels("Trips", "hotels", &[2, 1, 99]).unwrap()["labels"], json!({ "1": "Casa Amora", "2": "LX Hotel" }));
+        assert_eq!(db.linked_from("Trips", "hotels", 1).unwrap()["rows"], json!([{ "table": "stays", "column": "hotel", "rowid": 1, "label": "Ana" }, { "table": "stays", "column": "hotel", "rowid": 3, "label": "Cy" }]));
+
+        // A link to a table that has gone is not shown; none makes the column plain, and the file goes when empty.
+        db.query("Trips", "DROP TABLE hotels", true, 10, PERSON_TIME).unwrap();
+        assert!(db.tables("Trips").unwrap()[0]["columns"][1].get("link").is_none());
+        db.set_link("Trips", "stays", "hotel", None).unwrap();
+        assert!(!dir.path().join("databases/Trips.links.json").exists());
+    }
 
     #[test]
     fn a_gallery_gets_pictures_from_blobs_data_addresses_and_workspace_files_only() {
