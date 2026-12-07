@@ -11,6 +11,8 @@
  * - a shot's `speed` (0.25 to 4; 2 plays twice as fast, so the shot is half as long) and `volume` (0 to 1; 0 is mute),
  * - its picture `look` (bw, warm, cool, vivid, faded) and `adjust` {brightness, contrast, saturation} in percent (100 is as shot),
  * - `fadeIn` / `fadeOut` from and to black, in seconds,
+ * - `dissolve`: seconds over which it comes in through the shot before (a cross dissolve; that shot plays on past its
+ *   end meanwhile, where its clip has more, or holds its last frame),
  * - `titleAt` (top, middle, bottom) and `titleSize` (s, m, l),
  * - a title card in place of a clip: `{"id","card":"#101828","in":0,"out":3,"title":"Day one"}`, a plain colour for
  *   `out` seconds (0.5 to 30) under its title; speed, volume and looks don't apply to it,
@@ -26,7 +28,7 @@ export interface Shot {
   id: string; clip: string; in: number; out: number; title: string;
   /** A title card's colour (`#rrggbb`): the shot is that colour under its title, with no clip. */
   card?: string;
-  speed?: number; volume?: number; look?: Look; adjust?: Adjust; fadeIn?: number; fadeOut?: number; titleAt?: TitleAt; titleSize?: TitleSize;
+  speed?: number; volume?: number; look?: Look; adjust?: Adjust; fadeIn?: number; fadeOut?: number; dissolve?: number; titleAt?: TitleAt; titleSize?: TitleSize;
 }
 export interface Music { clip: string; volume: number; fadeOut: number }
 export type Shape = '16:9' | '9:16' | '1:1';
@@ -78,6 +80,8 @@ export function parseCut(text: string | null): Cut {
       const fi = clampNum(o.fadeIn, 0, 5), fo = clampNum(o.fadeOut, 0, 5);
       if (fi) card_.fadeIn = fi;
       if (fo) card_.fadeOut = fo;
+      const dv = clampNum(o.dissolve, 0, MAX_DISSOLVE);
+      if (dv) card_.dissolve = dv;
       if (o.titleAt === 'top' || o.titleAt === 'middle') card_.titleAt = o.titleAt;
       if (o.titleSize === 's' || o.titleSize === 'l') card_.titleSize = o.titleSize;
       return [card_];
@@ -93,6 +97,8 @@ export function parseCut(text: string | null): Cut {
     if (adjust.brightness !== 100 || adjust.contrast !== 100 || adjust.saturation !== 100) shot.adjust = adjust;
     const fadeIn = clampNum(o.fadeIn, 0, 5), fadeOut = clampNum(o.fadeOut, 0, 5);
     if (fadeIn) shot.fadeIn = fadeIn;
+    const dissolve = clampNum(o.dissolve, 0, MAX_DISSOLVE);
+    if (dissolve) shot.dissolve = dissolve;
     if (fadeOut) shot.fadeOut = fadeOut;
     if (o.titleAt === 'top' || o.titleAt === 'middle') shot.titleAt = o.titleAt;
     if (o.titleSize === 's' || o.titleSize === 'l') shot.titleSize = o.titleSize;
@@ -112,7 +118,7 @@ export function writeCut(cut: Cut): string {
     id: s.id, ...(isCard(s) ? { card: s.card } : { clip: s.clip }), in: s.in, out: s.out, ...(s.title ? { title: s.title } : {}),
     ...(s.speed !== undefined && s.speed !== 1 ? { speed: s.speed } : {}), ...(s.volume !== undefined && s.volume !== 1 ? { volume: s.volume } : {}),
     ...(s.look ? { look: s.look } : {}), ...(s.adjust && (s.adjust.brightness !== 100 || s.adjust.contrast !== 100 || s.adjust.saturation !== 100) ? { adjust: s.adjust } : {}),
-    ...(s.fadeIn ? { fadeIn: s.fadeIn } : {}), ...(s.fadeOut ? { fadeOut: s.fadeOut } : {}),
+    ...(s.fadeIn ? { fadeIn: s.fadeIn } : {}), ...(s.fadeOut ? { fadeOut: s.fadeOut } : {}), ...(s.dissolve ? { dissolve: s.dissolve } : {}),
     ...(s.title && s.titleAt && s.titleAt !== 'bottom' ? { titleAt: s.titleAt } : {}), ...(s.title && s.titleSize && s.titleSize !== 'm' ? { titleSize: s.titleSize } : {}),
   });
   const body = cut.shots.map((s) => `    ${line(s)}`).join(',\n');
@@ -148,6 +154,19 @@ export function lookFilter(s: Shot): string {
 }
 
 /** How dark the picture is `dt` seconds into a shot from its fades: 0 clear, 1 black. */
+/** The longest cross dissolve, in seconds. */
+export const MAX_DISSOLVE = 2;
+/**
+ * How much of the shot before still shows over shot `i` (of `cut`) at `dt` seconds into it: 1 at its start, nothing
+ * once its dissolve is over (and never for the first shot, or a dissolve longer than the shot).
+ */
+export function dissolveAt(cut: Cut, i: number, dt: number): number {
+  const s = cut.shots[i];
+  const d = s?.dissolve ? Math.min(s.dissolve, shotLength(s)) : 0;
+  if (!s || i === 0 || d <= 0 || dt >= d) return 0;
+  return Math.max(0, Math.min(1, 1 - dt / d));
+}
+
 export function fadeAt(s: Shot, dt: number): number {
   const len = shotLength(s);
   let dark = 0;

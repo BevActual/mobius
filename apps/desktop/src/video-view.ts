@@ -32,8 +32,9 @@ export function splitAt(cut: Cut, t: number): { cut: Cut; id: string } | null {
       const id = freshShotId(cut);
       const shots = [...cut.shots];
       // The fade in stays with the first part, the fade out goes with the second.
-      const { fadeIn, fadeOut, ...rest } = s;
-      shots.splice(i, 1, { ...rest, ...(fadeIn ? { fadeIn } : {}), out: at }, { ...rest, ...(fadeOut ? { fadeOut } : {}), id, in: at, title: '' });
+      // The first half keeps how the shot comes in (fade, dissolve), the second how it goes out.
+      const { fadeIn, fadeOut, dissolve, ...rest } = s;
+      shots.splice(i, 1, { ...rest, ...(fadeIn ? { fadeIn } : {}), ...(dissolve ? { dissolve } : {}), out: at }, { ...rest, ...(fadeOut ? { fadeOut } : {}), id, in: at, title: '' });
       return { cut: { ...cut, shots }, id };
     }
     start += len;

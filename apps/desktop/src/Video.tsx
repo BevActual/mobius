@@ -299,10 +299,27 @@ export function VideoEditor({ video, review, listPanels = [] }: { video: VideoSt
   // Show a shot at a time in its clip.
   // A title card has no clip to play: a clock runs it, from `from` seconds into it at `at` (performance time).
   const cardClock = useRef<{ at: number; from: number } | null>(null);
+  // A cross dissolve while playing: the last frame of the shot before, laid over the new one and fading away.
+  const dissolveLayer = useRef<HTMLCanvasElement>(null);
+  const dissolveFrom = (i: number) => {
+    const layer = dissolveLayer.current, el = player.current, was = cut.shots[i - 1], s = cut.shots[i];
+    if (!layer || !el || !was || !s?.dissolve) return;
+    const w = isCard(was) || !el.videoWidth ? 1280 : el.videoWidth, h = isCard(was) || !el.videoHeight ? Math.round(1280 / (shapeRatio(cut.shape) ?? aspect)) : el.videoHeight;
+    layer.width = w; layer.height = h;
+    const g = layer.getContext('2d');
+    if (!g) return;
+    try { drawFrame(g, isCard(was) ? null : el, was, shotLength(was), w, h); } catch { return; }
+    const d = Math.min(s.dissolve, shotLength(s));
+    layer.getAnimations().forEach((a) => a.cancel());
+    layer.animate([{ opacity: 1 }, { opacity: 0 }], { duration: d * 1000, easing: 'linear', fill: 'forwards' });
+  };
   const cue = (i: number, clipTime: number, play: boolean) => {
     const el = player.current;
     const s = cut.shots[i];
     if (!el || !s) return;
+    // Playing on into a shot that dissolves in: the shot before shows over it for a moment. Anything else ends one.
+    if (play && i === index + 1 && i > 0 && s.dissolve) dissolveFrom(i);
+    else dissolveLayer.current?.getAnimations().forEach((a) => a.finish());
     setIndex(i);
     if (isCard(s)) {
       el.pause();
@@ -643,6 +660,13 @@ export function VideoEditor({ video, review, listPanels = [] }: { video: VideoSt
                   </select>
                 </label>
               ))}
+              {selIndex > 0 && (
+                <label className="video-field" title="Blend from the end of the shot before"><span>Dissolve</span>
+                  <select aria-label="Dissolve from the shot before" value={sel.dissolve ?? 0} onChange={(e) => setShot(sel.id, 'dissolve', (s) => { const v = Number(e.target.value); if (v) s.dissolve = v; else delete s.dissolve; })}>
+                    {[0, 0.5, 1, 2].map((v) => <option key={v} value={v}>{v ? `${v} s` : 'None'}</option>)}
+                  </select>
+                </label>
+              )}
             </div>
           </section>
           <section className="video-group" aria-label="Title">
@@ -825,6 +849,7 @@ export function VideoEditor({ video, review, listPanels = [] }: { video: VideoSt
               style={{ filter: shot ? lookFilter(shot) : undefined }}
               onLoadedMetadata={(e) => { setUnplayable(false); const v = e.currentTarget; if (v.videoWidth > 0 && v.videoHeight > 0) setAspect(v.videoWidth / v.videoHeight); }} onClick={toggle} />
             {shot && isCard(shot) && <div className="video-card" aria-hidden="true" style={{ background: shot.card }} />}
+            <canvas ref={dissolveLayer} className="video-dissolve" aria-hidden="true" style={{ opacity: 0 }} />
             {shot && fadeAt(shot, t - shotStart(cut, index)) > 0 && <div className="video-fade" aria-hidden="true" style={{ opacity: fadeAt(shot, t - shotStart(cut, index)) }} />}
             {shot?.title && <div className="video-title" data-at={shot.titleAt ?? 'bottom'} data-card={isCard(shot) || undefined} style={{ ...(isCard(shot) ? { color: cardInk(shot.card!) } : {}), top: `${titleBox(shot).y * 100}%`, fontSize: `${titleBox(shot).size * 100}cqh`, opacity: 1 - fadeAt(shot, t - shotStart(cut, index)) }}>{shot.title}</div>}
           </div>

@@ -19,7 +19,8 @@
 /* The viewer: the picture as large as fits on the page, with plain transport under it. */
 .video-viewer { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-4) var(--sp-6) var(--sp-2); }
 .video-screen { position: relative; flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; container-type: size; }
-.video-frame { position: relative; width: min(100cqw, 100cqh * var(--ar)); height: min(100cqh, 100cqw / var(--ar)); background: var(--film-matte); }
+/* The frame is a container too, so a title sized in cqh is a share of the picture, as the exported film draws it. */
+.video-frame { position: relative; width: min(100cqw, 100cqh * var(--ar)); height: min(100cqh, 100cqw / var(--ar)); background: var(--film-matte); container-type: size; }
 .video-player { display: block; width: 100%; height: 100%; object-fit: contain; cursor: pointer; }
 /* Sized with the picture, as the export draws it (7.5% of its height). */
 .video-title { position: absolute; left: 0; right: 0; bottom: 18%; text-align: center; color: var(--film-text); font-size: 7.5cqh; font-weight: 700; letter-spacing: -0.01em; text-shadow: 0 var(--sp-1) var(--sp-3) var(--film-shadow); pointer-events: none; }
@@ -131,6 +132,7 @@
 
 /* Fades: black over the picture, the title fading with it. Titles sit where the shot says (their top edge near that line). */
 .video-fade { position: absolute; inset: 0; background: #000; pointer-events: none; }
+.video-dissolve { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .video-frame .video-title { bottom: auto; transform: translateY(-80%); }
 .video-frame .video-title[data-at='middle'] { transform: translateY(-50%); }
 .video-frame .video-title[data-at='top'] { transform: translateY(-20%); }
