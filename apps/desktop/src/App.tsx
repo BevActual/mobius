@@ -839,10 +839,15 @@ export function App() {
   const chatOpenNow = useRef(chatOpen);
   chatOpenNow.current = chatOpen;
   const firstApp = useRef(true);
+  const appBefore = useRef(app);
   useEffect(() => {
+    const from = appBefore.current;
+    appBefore.current = app;
     if (firstApp.current) { firstApp.current = false; return; }
-    // Browser and Store (a place, marked) open with Mobius closed; it comes back as it was on leaving.
-    if (app === 'browser' || app === 'reader' || app === 'skills') { if (chatBeforeBrowser.current === null) { chatBeforeBrowser.current = chatOpenNow.current; setChatOpen(false); } }
+    // Browser and Store (a place, marked) open with Mobius closed; it comes back as it was on leaving. Coming from the
+    // Agent app, where the conversation filled the window and the panel had no place, the panel is left as it was in
+    // the Browser before, so going back there restores it.
+    if (app === 'browser' || app === 'reader' || app === 'skills') { if (chatBeforeBrowser.current === null && from !== 'agent') { chatBeforeBrowser.current = chatOpenNow.current; setChatOpen(false); } }
     else if (chatBeforeBrowser.current !== null) { if (chatBeforeBrowser.current) setChatOpen(true); chatBeforeBrowser.current = null; }
   }, [app]);
   // Learn (shell/learn-view): lessons beside the page, in the slot Mobius uses when pinned beside. One at a time.
