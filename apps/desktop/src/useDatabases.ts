@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { isNotesFailure, type DbCell, type DbInfo, type DbResult } from '@mobius/shared';
-import { keepTablePrefs, summaryQuery, tablePrefs, type Cond, type Summary, type TablePrefs, addColumnSql, addRowSql, browseQuery, cleanName, dropColumnSql, freeName, newTableSql, renameColumnSql, countQuery, PAGE_ROWS, deleteRowSql, restoreRowSql, structureQuery, updateCellSql, databaseNameFor, dropTableSql, FIRST_BROWSE, isReading, quoteIdent, queryHistory, rememberQuery, renameTableSql, tableNameFor, tableQuery, toCsv, type Browse } from './db-view';
+import { isNotesFailure, type DbCell, type DbChoice, type DbInfo, type DbResult } from '@mobius/shared';
+import { keepTablePrefs, summaryQuery, tablePrefs, type Cond, type Summary, type TablePrefs, addColumnSql, addRowSql, browseQuery, cleanName, dropColumnSql, freeName, newTableSql, renameColumnSql, countQuery, PAGE_ROWS, renameChoiceSql, deleteRowSql, restoreRowSql, structureQuery, updateCellSql, databaseNameFor, dropTableSql, FIRST_BROWSE, isReading, quoteIdent, queryHistory, rememberQuery, renameTableSql, tableNameFor, tableQuery, toCsv, type Browse } from './db-view';
 
 const LAST_KEY = 'mobius.database.last';
 const remembered = (): string | null => { try { return window.localStorage.getItem(LAST_KEY); } catch { return null; } };
@@ -166,25 +166,38 @@ export function useDatabases(active = true) {
     return true;
   }, [api]);
 
+  /** A table's pick-list columns, by column. */
+  const choicesIn = (name: string, t: string): [string, DbChoice[]][] => (live.current.list.find((d) => d.name === name)?.tables.find((x) => x.name === t)?.columns ?? []).flatMap((c) => (c.choices?.length ? [[c.name, c.choices] as [string, DbChoice[]]] : []));
+  const putChoices = useCallback(async (name: string, t: string, column: string, choices: DbChoice[]) => {
+    if (!api?.setChoices) return false;
+    const got = await api.setChoices(name, t, column, choices);
+    if (isNotesFailure(got)) { setMessage(got.message); return false; }
+    return true;
+  }, [api]);
   const renameTable = useCallback(async (name: string, from: string, typed: string) => {
     const to = typed.trim();
     if (!to || to === from) return true;
+    const had = choicesIn(name, from);
     if (!(await change(name, renameTableSql(from, to)))) return false;
+    for (const [c, list] of had) { await putChoices(name, to, c, list); await putChoices(name, from, c, []); }
     if (live.current.open === name && live.current.table === from) await choose(name, to);
     else await refresh();
     return true;
   }, [change, choose, refresh]);
 
   const dropTable = useCallback(async (name: string, t: string) => {
+    const had = choicesIn(name, t);
     if (!(await change(name, dropTableSql(t)))) return;
+    for (const [c] of had) await putChoices(name, t, c, []);
     if (live.current.open === name && live.current.table === t) await choose(name);
     else await refresh();
   }, [change, choose, refresh]);
 
   /** A column added, renamed or deleted in the open table: the list and the page read again, a sort on it dropped. */
-  const alter = useCallback(async (statement: string, gone?: string) => {
+  const alter = useCallback(async (statement: string, gone?: string, after?: (name: string, t: string) => Promise<unknown>) => {
     const name = live.current.open, t = live.current.table;
     if (!name || !t || !(await change(name, statement))) return false;
+    if (after) await after(name, t);
     const known = await refresh();
     let b = live.current.browse;
     if (gone && b.sort?.column === gone) { b = { ...b, sort: null }; setBrowseState(b); live.current.browse = b; }
@@ -203,14 +216,32 @@ export function useDatabases(active = true) {
     const t = live.current.table, to = cleanName(typed);
     if (!t || !to || to === from) return Promise.resolve(true);
     if (columnsHere().some((c) => c !== from && c.toLowerCase() === to.toLowerCase())) { setMessage(`There is already a column called ${to}.`); return Promise.resolve(false); }
-    return alter(renameColumnSql(t, from, to), from);
-  }, [alter]); // eslint-disable-line react-hooks/exhaustive-deps
+    const had = choicesIn(live.current.open ?? '', t).find(([c]) => c === from)?.[1];
+    return alter(renameColumnSql(t, from, to), from, had ? async (name, table) => { await putChoices(name, table, to, had); await putChoices(name, table, from, []); } : undefined);
+  }, [alter, putChoices]); // eslint-disable-line react-hooks/exhaustive-deps
   const dropColumn = useCallback((column: string) => {
     const t = live.current.table;
     if (!t) return Promise.resolve(false);
     if (columnsHere().length <= 1) { setMessage('A table needs at least one column.'); return Promise.resolve(false); }
-    return alter(dropColumnSql(t, column), column);
-  }, [alter]); // eslint-disable-line react-hooks/exhaustive-deps
+    return alter(dropColumnSql(t, column), column, (name, table) => putChoices(name, table, column, []));
+  }, [alter, putChoices]); // eslint-disable-line react-hooks/exhaustive-deps
+  /** Makes a column of the open table a pick list with these choices, or a plain column with none. */
+  const setChoices = useCallback(async (column: string, choices: DbChoice[]) => {
+    const name = live.current.open, t = live.current.table;
+    if (!name || !t || !(await putChoices(name, t, column, choices))) return false;
+    live.current.list = await refresh();
+    return true;
+  }, [putChoices, refresh]);
+  /** A choice renamed: in every row that holds it too, then in the list. */
+  const renameChoice = useCallback(async (column: string, from: string, to: string, choices: DbChoice[]) => {
+    const name = live.current.open, t = live.current.table;
+    if (!name || !t) return false;
+    if (from !== to && !(await change(name, renameChoiceSql(t, column, from, to)))) return false;
+    if (!(await putChoices(name, t, column, choices))) return false;
+    live.current.list = await refresh();
+    await look();
+    return true;
+  }, [change, putChoices, refresh, look]);
   /** A new empty table in a database, opened: a name already taken gets a number. */
   const newTable = useCallback(async (name: string, typed: string) => {
     const t = cleanName(typed);
@@ -336,7 +367,7 @@ export function useDatabases(active = true) {
   return {
     available: api !== undefined, list, open, table, view, show, browse, setBrowse, rows, total, sql, setSql, result, running, message, setMessage, history,
     editable, undo, setUndo, setCell, deleteRow, addRow, undoLast,
-    addColumn, renameColumn, dropColumn, newTable, exportTable, notice, prefs, setWhere, setSummary, setGroup, summaryRow,
+    addColumn, renameColumn, dropColumn, setChoices, renameChoice, canChoose: Boolean(api?.setChoices), newTable, exportTable, notice, prefs, setWhere, setSummary, setGroup, summaryRow,
     run, choose, create, remove, renameTable, dropTable, tableCsv, importFile, refresh,
   };
 }

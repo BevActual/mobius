@@ -513,7 +513,7 @@ impl Bridge {
                 if let Some(article) = path.replace('\\', "/").strip_prefix("reading/") {
                     notes_emit("mobius:reading-changed", json!({ "path": article, "by": "another app" }));
                 }
-                if let Some(db) = path.replace('\\', "/").strip_prefix("databases/").and_then(|p| p.split(".sqlite").next().map(str::to_owned)) {
+                if let Some(db) = path.replace('\\', "/").strip_prefix("databases/").and_then(|p| p.split(".sqlite").next().map(|n| n.strip_suffix(".choices.json").unwrap_or(n).to_owned())) {
                     notes_emit("mobius:databases-changed", json!({ "name": db, "by": "another app" }));
                 }
                 if let Some(project) = path.replace('\\', "/").strip_prefix("video/").and_then(|p| p.split('/').next().map(str::to_owned)) {
@@ -5684,6 +5684,7 @@ impl Bridge {
             "create" => self.databases.create(text(0)).inspect(|_| changed(text(0).trim())).unwrap_or_else(failed),
             "remove" => self.databases.remove(text(0)).inspect(|_| changed(text(0))).unwrap_or_else(failed),
             "importCsv" => self.databases.import_csv(text(0), text(1), text(2)).inspect(|_| changed(text(0))).unwrap_or_else(failed),
+            "setChoices" => self.databases.set_choices(text(0), text(1), text(2), args.get(3).unwrap_or(&Value::Null)).inspect(|_| changed(text(0))).unwrap_or_else(failed),
             // A view's tile reads with this: whatever its statement says, nothing changes.
             "read" => self.databases.query(text(0), text(1), false, crate::database::PERSON_ROWS, std::time::Duration::from_secs(5)).unwrap_or_else(failed),
             "export" => self

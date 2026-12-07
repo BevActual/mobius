@@ -158,3 +158,18 @@
 .db-card-field > span { color: var(--faint); }
 .db-lane-add { margin: var(--sp-1) var(--sp-2) var(--sp-2); height: var(--control-h); border-radius: var(--radius-control); color: var(--muted); font: inherit; font-size: var(--fs-sm); text-align: left; padding: 0 var(--sp-2); }
 .db-lane-add:hover { background: var(--raised); color: var(--ink); }
+
+/* Pick-list columns: each choice a pill in its colour (Airtable's single select). */
+.db-choice { display: inline-flex; align-items: center; max-width: 100%; height: 20px; padding: 0 var(--sp-2); border-radius: 10px; background: color-mix(in srgb, var(--choice) 22%, transparent); box-shadow: inset 0 0 0 var(--hairline-w) color-mix(in srgb, var(--choice) 40%, transparent); color: var(--ink); font-size: var(--fs-sm); line-height: 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle; }
+.db-choose { position: relative; }
+.db-choose-list { position: absolute; z-index: 20; top: 100%; left: 0; min-width: 100%; max-height: 240px; overflow: auto; margin: 4px 0 0; padding: var(--sp-1); list-style: none; border-radius: var(--radius-control); background: var(--raised); box-shadow: var(--shadow-2); }
+.db-choose-list > li { display: flex; align-items: center; gap: var(--sp-2); height: var(--row-list); padding: 0 var(--sp-2); border-radius: var(--radius-small); color: var(--muted); font-size: var(--fs-sm); cursor: pointer; }
+.db-choose-list > li[data-on] { background: var(--soft); color: var(--ink); }
+.db-choose-clear { font-style: italic; }
+.db-choices-list { list-style: none; margin: 0 0 var(--sp-3); padding: 0; display: flex; flex-direction: column; gap: var(--sp-1); max-height: 50vh; overflow: auto; }
+.db-choices-row { display: flex; align-items: center; gap: var(--sp-2); }
+.db-choices-tones { display: flex; gap: 4px; flex: none; }
+.db-choices-tone { width: 16px; height: 16px; padding: 0; border: none; border-radius: 50%; cursor: pointer; transition: box-shadow var(--dur-fast) var(--ease); }
+.db-choices-tone[aria-checked="true"] { box-shadow: 0 0 0 2px var(--raised), 0 0 0 3.5px var(--ink); }
+.db-choices-name, .db-choices-add input { flex: 1; min-width: 0; height: var(--control-h); padding: 0 var(--sp-2); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-control); background: var(--bg); color: var(--ink); font: inherit; }
+.db-choices-add { display: flex; gap: var(--sp-2); }

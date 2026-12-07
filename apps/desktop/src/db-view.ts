@@ -1,4 +1,4 @@
-import type { DbCell } from '@mobius/shared';
+import type { DbCell, DbChoice } from '@mobius/shared';
 
 /** A table or column name as SQL: in double quotes, any inside doubled. */
 export const quoteIdent = (name: string): string => `"${name.replace(/"/g, '""')}"`;
@@ -281,7 +281,7 @@ export function boardGroupFor(columns: readonly { name: string; type: string }[]
 }
 
 /** A board's lanes: each value the group column holds, in order of name (numbers as numbers), with empty values last. */
-export function boardLanes(rows: readonly DbCell[][], col: number, known: readonly DbCell[] = []): { value: DbCell; rows: number[] }[] {
+export function boardLanes(rows: readonly DbCell[][], col: number, known: readonly DbCell[] = [], order?: readonly string[]): { value: DbCell; rows: number[] }[] {
   const lanes = new Map<string, { value: DbCell; rows: number[] }>();
   // Values the column holds in rows the filter hides still get a lane, so a card can be moved there.
   for (const v of known) if (v !== null && v !== '') lanes.set(`${typeof v}:${v}`, { value: v, rows: [] });
@@ -294,6 +294,28 @@ export function boardLanes(rows: readonly DbCell[][], col: number, known: readon
   });
   const empty = lanes.get('\u0000');
   lanes.delete('\u0000');
-  const named = [...lanes.values()].sort((a, b) => String(a.value).localeCompare(String(b.value), undefined, { numeric: true }));
+  // A pick-list column's lanes go in the order of its choices, any other values after them.
+  const rank = (v: DbCell) => { const i = order?.indexOf(String(v)) ?? -1; return i < 0 ? Number.MAX_SAFE_INTEGER : i; };
+  const named = [...lanes.values()].sort((a, b) => rank(a.value) - rank(b.value) || String(a.value).localeCompare(String(b.value), undefined, { numeric: true }));
   return empty ? [...named, empty] : named;
 }
+
+/** The colours a choice can take, in the order new choices get them (grey last, for "none of these"). */
+export const CHOICE_COLOURS: readonly DbChoice['colour'][] = ['blue', 'green', 'amber', 'violet', 'red', 'teal', 'pink', 'yellow', 'coral', 'stone'];
+export const MAX_CHOICES = 50;
+/** Choices for a column made a pick list: each different value it holds (at most 50, most used first, else as met), coloured in turn. */
+export function choicesFrom(values: readonly DbCell[]): DbChoice[] {
+  const count = new Map<string, number>();
+  for (const v of values) { const t = v === null ? '' : String(v).trim(); if (t) count.set(t, (count.get(t) ?? 0) + 1); }
+  return [...count.entries()].sort((a, b) => b[1] - a[1]).slice(0, MAX_CHOICES)
+    .map(([name], i) => ({ name, colour: CHOICE_COLOURS[i % CHOICE_COLOURS.length]! }));
+}
+/** The choice a cell holds, or null (empty, or a value that is not one of them). */
+export const choiceOf = (choices: readonly DbChoice[] | undefined, v: DbCell): DbChoice | null => (v === null || !choices ? null : choices.find((c) => c.name === String(v)) ?? null);
+/** A new choice's colour: the first not yet used, else in turn. */
+export const nextChoiceColour = (choices: readonly DbChoice[]): DbChoice['colour'] => CHOICE_COLOURS.find((c) => !choices.some((x) => x.colour === c)) ?? CHOICE_COLOURS[choices.length % CHOICE_COLOURS.length]!;
+/** A column's values, most used first, for making it a pick list. */
+export const choiceValuesQuery = (table: string, column: string): string =>
+  `SELECT ${quoteIdent(column)} FROM ${quoteIdent(table)} WHERE ${quoteIdent(column)} IS NOT NULL AND CAST(${quoteIdent(column)} AS TEXT) <> '' GROUP BY ${quoteIdent(column)} ORDER BY count(*) DESC, ${quoteIdent(column)} LIMIT ${MAX_CHOICES}`;
+/** Renaming a choice renames it in every row that holds it. */
+export const renameChoiceSql = (table: string, column: string, from: string, to: string): string => `UPDATE ${quoteIdent(table)} SET ${quoteIdent(column)} = ${sqlString(to)} WHERE ${quoteIdent(column)} = ${sqlString(from)}`;

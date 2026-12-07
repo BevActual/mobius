@@ -18,6 +18,9 @@ const PERSON_TIME: Duration = Duration::from_secs(15);
 const AGENT_TIME: Duration = Duration::from_secs(8);
 const MAX_SQL: usize = 20_000;
 const MAX_IMPORT_ROWS: usize = 200_000;
+/// Choices a column may have, and the colours they may take (as the window's tag colours).
+const MAX_CHOICES: usize = 50;
+pub const CHOICE_COLOURS: [&str; 10] = ["stone", "red", "amber", "yellow", "green", "teal", "blue", "violet", "pink", "coral"];
 
 pub fn is_db_tool(name: &str) -> bool {
     matches!(name, "db.list" | "db.query" | "db.execute")
@@ -26,7 +29,7 @@ pub fn is_db_tool(name: &str) -> bool {
 pub fn tool_descriptions() -> Vec<Value> {
     vec![
         json!({ "name": "db.list", "capability": "db.read",
-            "description": "List the person's SQLite databases (in the Database app, kept in databases/ in the workspace) with their tables, columns and row counts.",
+            "description": "List the person's SQLite databases (in the Database app, kept in databases/ in the workspace) with their tables, columns and row counts. A column with `choices` is a pick list: write one of its choices' names into it, exactly as written.",
             "input_schema": { "type": "object", "properties": {} } }),
         json!({ "name": "db.query", "capability": "db.read", "resource_arg": "database",
             "description": "Run one read-only SQL query (SQLite) on one of the person's databases and get up to 200 rows. Use db.list first to see the tables. It cannot change anything.",
@@ -130,10 +133,16 @@ impl Databases {
         let conn = self.open(name, false)?;
         let mut stmt = conn.prepare("SELECT name FROM sqlite_schema WHERE type IN ('table', 'view') AND name NOT LIKE 'sqlite_%' ORDER BY name").map_err(|e| e.to_string())?;
         let names: Vec<String> = stmt.query_map([], |r| r.get(0)).map_err(|e| e.to_string())?.flatten().collect();
+        let choices = self.choices(name);
         let mut out = Vec::new();
         for table in names {
             let mut cols = conn.prepare(&format!("PRAGMA table_info({})", quote(&table))).map_err(|e| e.to_string())?;
-            let columns: Vec<Value> = cols.query_map([], |r| Ok(json!({ "name": r.get::<_, String>(1)?, "type": r.get::<_, String>(2)? }))).map_err(|e| e.to_string())?.flatten().collect();
+            let mut columns: Vec<Value> = cols.query_map([], |r| Ok(json!({ "name": r.get::<_, String>(1)?, "type": r.get::<_, String>(2)? }))).map_err(|e| e.to_string())?.flatten().collect();
+            for c in &mut columns {
+                if let Some(list) = choices.get(&table).and_then(|t| t.get(c["name"].as_str().unwrap_or_default())).filter(|l| l.as_array().is_some_and(|a| !a.is_empty())) {
+                    c["choices"] = list.clone();
+                }
+            }
             let rows: i64 = conn.query_row(&format!("SELECT count(*) FROM {}", quote(&table)), [], |r| r.get(0)).unwrap_or(-1);
             out.push(json!({ "name": table, "columns": columns, "rows": rows }));
         }
@@ -155,8 +164,58 @@ impl Databases {
     pub fn remove(&self, name: &str) -> Result<Value, String> {
         let path = self.path(name)?;
         std::fs::remove_file(&path).map_err(|e| e.to_string())?;
+        let _ = std::fs::remove_file(self.choices_path(name));
         for extra in ["-journal", "-wal", "-shm"] {
             let _ = std::fs::remove_file(self.dir.join(format!("{name}.{EXT}{extra}")));
+        }
+        Ok(json!({ "ok": true }))
+    }
+
+    /// The database's pick-list columns, kept beside it in `<name>.choices.json`: `{table: {column: [{name, colour}]}}`.
+    fn choices_path(&self, name: &str) -> PathBuf {
+        self.dir.join(format!("{name}.choices.json"))
+    }
+    fn choices(&self, name: &str) -> serde_json::Map<String, Value> {
+        std::fs::read_to_string(self.choices_path(name)).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()).and_then(|v| v.as_object().cloned()).unwrap_or_default()
+    }
+
+    /// Makes a column a pick list with these choices (each `{name, colour}`), or a plain column again with none.
+    /// Names are trimmed, kept unique and at most 100 characters; an unknown colour is grey.
+    pub fn set_choices(&self, name: &str, table: &str, column: &str, asked: &Value) -> Result<Value, String> {
+        self.path(name)?;
+        let known = self.tables(name)?;
+        let has = known.iter().any(|t| t["name"] == table && t["columns"].as_array().is_some_and(|cs| cs.iter().any(|c| c["name"] == column)));
+        let mut list: Vec<Value> = Vec::new();
+        for c in asked.as_array().into_iter().flatten() {
+            let n: String = c.get("name").and_then(Value::as_str).unwrap_or_default().trim().chars().take(100).collect();
+            if n.is_empty() || list.iter().any(|x| x["name"] == n.as_str()) {
+                continue;
+            }
+            let colour = c.get("colour").and_then(Value::as_str).filter(|k| CHOICE_COLOURS.contains(k)).unwrap_or("stone");
+            list.push(json!({ "name": n, "colour": colour }));
+        }
+        // Choices only for a column there is; clearing works for one already renamed or deleted, too.
+        if !has && !list.is_empty() {
+            return Err(format!("{table} has no column called {column}"));
+        }
+        if list.len() > MAX_CHOICES {
+            return Err(format!("a column holds at most {MAX_CHOICES} choices"));
+        }
+        let mut all = self.choices(name);
+        let tbl = all.entry(table.to_owned()).or_insert_with(|| json!({}));
+        if let Some(t) = tbl.as_object_mut() {
+            if list.is_empty() {
+                t.remove(column);
+            } else {
+                t.insert(column.to_owned(), Value::Array(list));
+            }
+        }
+        all.retain(|_, t| t.as_object().is_some_and(|o| !o.is_empty()));
+        let path = self.choices_path(name);
+        if all.is_empty() {
+            let _ = std::fs::remove_file(&path);
+        } else {
+            std::fs::write(&path, serde_json::to_string_pretty(&Value::Object(all)).unwrap_or_default()).map_err(|e| e.to_string())?;
         }
         Ok(json!({ "ok": true }))
     }
@@ -367,9 +426,21 @@ mod tests {
         let back = mobius_workspace::xlsx::xlsx_to_sheets(&xlsx).unwrap();
         assert_eq!(back.sheets[0].1[1], vec!["Casa Amora", "10", "180.5", "breakfast, terrace"]);
         assert!(db.export("Trips", "hotels", "pdf").is_err());
+        // A pick-list column: its choices come with the column, kept beside the file; none makes it plain again.
+        db.set_choices("Trips", "hotels", "Notes", &json!([{ "name": " Booked ", "colour": "green" }, { "name": "Booked", "colour": "red" }, { "name": "Maybe", "colour": "purple" }, { "name": "" }])).unwrap();
+        assert_eq!(db.tables("Trips").unwrap()[0]["columns"][3]["choices"], json!([{ "name": "Booked", "colour": "green" }, { "name": "Maybe", "colour": "stone" }]));
+        assert!(db.run("db.list", &json!({})).unwrap().contains("\"choices\""));
+        assert!(db.set_choices("Trips", "hotels", "Nope", &json!([{ "name": "a" }])).is_err());
+        assert!(db.set_choices("Trips", "hotels", "Notes", &json!((0..51).map(|i| json!({ "name": format!("c{i}") })).collect::<Vec<_>>())).is_err());
+        assert!(dir.path().join("databases/Trips.choices.json").is_file());
+        db.set_choices("Trips", "hotels", "Notes", &json!([])).unwrap();
+        assert!(db.tables("Trips").unwrap()[0]["columns"][3].get("choices").is_none());
+        assert!(!dir.path().join("databases/Trips.choices.json").exists());
+        db.set_choices("Trips", "hotels", "Notes", &json!([{ "name": "Booked" }])).unwrap();
         assert_eq!(db.list()[0]["name"], "Trips");
         db.remove("Trips").unwrap();
         assert_eq!(db.list(), json!([]));
+        assert!(!dir.path().join("databases/Trips.choices.json").exists());
     }
 
     #[test]

@@ -108,3 +108,18 @@ describe('database view', () => {
     expect(boardLanes(rows.slice(0, 1), 2, ['Done', 'Waiting', null])).toEqual([{ value: 'Done', rows: [0] }, { value: 'Waiting', rows: [] }]);
   });
 });
+
+describe('pick-list columns', () => {
+  it('makes choices from the values a column holds, most used first, coloured in turn', async () => {
+    const { choicesFrom, choiceOf, nextChoiceColour, renameChoiceSql, boardLanes } = await import('./db-view');
+    const got = choicesFrom(['Doing', 'Done', ' Done ', null, '', 'Todo', 'Done', 3]);
+    expect(got).toEqual([{ name: 'Done', colour: 'blue' }, { name: 'Doing', colour: 'green' }, { name: 'Todo', colour: 'amber' }, { name: '3', colour: 'violet' }]);
+    expect(choiceOf(got, 3)).toEqual({ name: '3', colour: 'violet' });
+    expect(choiceOf(got, 'Nope')).toBeNull();
+    expect(nextChoiceColour(got)).toBe('red');
+    expect(renameChoiceSql('to do', 'Status', "Don't", 'Done')).toBe(`UPDATE "to do" SET "Status" = 'Done' WHERE "Status" = 'Don''t'`);
+    // Lanes follow the choices' order, other values after.
+    const lanes = boardLanes([['Done'], ['Zed'], ['Todo'], [null]], 0, ['Todo', 'Doing', 'Done'], ['Todo', 'Doing', 'Done']);
+    expect(lanes.map((l) => l.value)).toEqual(['Todo', 'Doing', 'Done', 'Zed', null]);
+  });
+});
