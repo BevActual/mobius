@@ -557,3 +557,33 @@ test('Home › Font: bold, a fill, a text colour and alignment on the chosen cel
   await expect(cell('A1')).not.toHaveAttribute('data-b', /./);
   await expect.poll(() => Object.keys(kept().Budget ?? {}).sort()).toEqual(['A2', 'B2', 'C2', 'D2', 'D6']);
 });
+
+test('Home › Font › Borders: a line under the header, a box round the table, kept beside the workbook; No border takes them off', async () => {
+  const book = path.join(userData, 'workspace', 'sheets', 'Offsite budget');
+  const kept = () => { try { return JSON.parse(fs.readFileSync(path.join(book, '.styles.json'), 'utf8')) as Record<string, Record<string, Record<string, unknown>>>; } catch { return {}; } };
+  await start();
+  const font = shell().getByRole('group', { name: 'Font' });
+  const borders = async (name: string) => { await font.getByRole('button', { name: 'Borders' }).click(); await shell().getByRole('menuitem', { name, exact: true }).click(); };
+  await cell('A1').click();
+  await cell('D1').click({ modifiers: ['Shift'] });
+  await borders('Bottom border');
+  await expect(cell('A1')).toHaveAttribute('data-border', 'b');
+  await expect(cell('D1')).toHaveAttribute('data-border', 'b');
+  await expect.poll(() => kept().Budget?.C1).toEqual({ border: 'b' });
+
+  await cell('A1').click();
+  await cell('D5').click({ modifiers: ['Shift'] });
+  await borders('Outside borders');
+  await expect(cell('A1')).toHaveAttribute('data-border', 'tbl');
+  await expect(cell('D5')).toHaveAttribute('data-border', 'rb');
+  await expect(cell('B3')).not.toHaveAttribute('data-border', /./);
+  if (process.env.MOBIUS_SCREENS) { await cell('F8').click(); await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'sheets-borders.png') }); }
+  // The line is drawn inside the cell, so the grid keeps its size.
+  await expect(cell('D5')).toHaveCSS('box-shadow', /inset/);
+
+  await cell('A1').click();
+  await cell('D5').click({ modifiers: ['Shift'] });
+  await borders('No border');
+  await expect(cell('A1')).not.toHaveAttribute('data-border', /./);
+  await expect.poll(() => kept().Budget ?? {}).toEqual({});
+});

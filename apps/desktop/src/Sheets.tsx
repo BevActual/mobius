@@ -203,6 +203,7 @@ const ICONS = {
   fill: 'M4 9.5 9.5 4l6 6-5.5 5.5a1.4 1.4 0 0 1-2 0l-4-4a1.4 1.4 0 0 1 0-2zM4 10h11.5M3.5 17.5h13',
   ink: 'M6 14.5 10 4l4 10.5M7.4 11h5.2M3.5 17.5h13',
   align: 'M4 5h12M4 8.5h8M4 12h12M4 15.5h8',
+  border: 'M3.5 3.5h13v13h-13zM10 3.5v13M3.5 10h13',
 };
 
 /** Sheets' own tabs in the top bar (View is the shell's): Home, Insert, Formulas and Data, as in Excel. */
@@ -807,6 +808,8 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
     { label: 'As the value suggests', separated: true, checked: !focusStyle?.align, run: back(() => void styleCells({ align: null })) },
     { label: 'Clear styles', separated: true, run: back(() => void styleCells({ clear: true })) },
   ];
+  const borderEntries: MenuEntry[] = ([['bottom', 'Bottom border'], ['top', 'Top border'], ['outside', 'Outside borders'], ['all', 'All borders'], ['none', 'No border']] as const)
+    .map(([kind, label], i) => ({ label, separated: i === 4, run: back(() => void styleCells({ border: kind })) }));
   const formatEntries = (c0: number, c1: number): MenuEntry[] => NUMBER_FORMATS.map((f) => ({
     label: `${f.label} (${f.example})`, icon: check((formats[c0] ?? 'auto') === f.id), run: back(() => setFormat(c0, c1, f.id)),
   }));
@@ -876,6 +879,9 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
           </ToolbarItem>
           <ToolbarItem priority="normal" menu={toneEntries('ink')}>
             <Menu label="Text colour" entries={toneEntries('ink')} trigger={<button type="button" className="strip-btn sheet-tone-btn" aria-label="Text colour" title="Text colour" onMouseDown={keep}><Icon d={ICONS.ink} /></button>} />
+          </ToolbarItem>
+          <ToolbarItem priority="normal" menu={borderEntries}>
+            <Menu label="Borders" entries={borderEntries} trigger={<button type="button" className="strip-btn" aria-label="Borders" title="Borders: lines along the chosen cells' edges" onMouseDown={keep}><Icon d={ICONS.border} /></button>} />
           </ToolbarItem>
           <ToolbarItem priority="low" menu={alignEntries}>
             <Menu label="Align" entries={alignEntries} trigger={<button type="button" className="strip-btn" aria-label="Align" title="Line up the text: left, centre or right" onMouseDown={keep}><Icon d={ICONS.align} /></button>} />
@@ -1122,6 +1128,7 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
                   const paint = paints.get(key);
                   const own = cellLook(data.styles?.[cellName(r, c)]);
                   const look: Record<string, string> = { ...own.vars, ...(paint ? paintStyle(paint) : {}) };
+                  shadows.push(...own.shadows);
                   if (shadows.length) look.boxShadow = shadows.join(', ');
                   return (
                     <td

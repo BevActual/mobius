@@ -22,6 +22,16 @@ describe('cell styles', () => {
     const look = cellLook({ b: true, fill: 'yellow', ink: 'red', align: 'right' });
     expect(look.attrs).toMatchObject({ 'data-b': true, 'data-fill': true, 'data-ink': true, 'data-align': 'right' });
     expect(look.vars['--cell-ink']).toBe('var(--red)');
-    expect(cellLook(undefined)).toEqual({ vars: {}, attrs: {} });
+    expect(cellLook(undefined)).toEqual({ vars: {}, attrs: {}, shadows: [] });
+  });
+  it('draws borders as Excel does: outside, all, top, bottom, and none', () => {
+    const g3 = { r0: 0, c0: 0, r1: 1, c1: 2 };
+    expect(restyle({}, g3, { border: 'outside' })).toEqual({ A1: { border: 'tl' }, B1: { border: 't' }, C1: { border: 'tr' }, A2: { border: 'bl' }, B2: { border: 'b' }, C2: { border: 'rb' } });
+    expect(restyle({}, g, { border: 'all' })).toEqual({ A1: { border: 'trbl' }, B1: { border: 'trbl' }, A2: { border: 'trbl' }, B2: { border: 'trbl' } });
+    // Lines add to what a cell has; None takes them all off and keeps the rest of the style.
+    const under = restyle({ A1: { b: true, border: 't' } }, { r0: 0, c0: 0, r1: 0, c1: 1 }, { border: 'bottom' })!;
+    expect(under).toEqual({ A1: { b: true, border: 'tb' }, B1: { border: 'b' } });
+    expect(restyle(under, { r0: 0, c0: 0, r1: 0, c1: 1 }, { border: 'none' })).toEqual({ A1: { b: true } });
+    expect(cellLook({ border: 'tb' }).shadows).toEqual(['inset 0 1px 0 var(--ink)', 'inset 0 -1px 0 var(--ink)']);
   });
 });

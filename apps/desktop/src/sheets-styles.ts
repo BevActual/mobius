@@ -6,7 +6,23 @@ import { toneColour } from './sheets-rules';
 export const MAX_STYLED = 20_000;
 
 type Range = { r0: number; c0: number; r1: number; c1: number };
-export type StyleChange = { toggle: 'b' | 'i' | 'u' } | { fill: RuleTone | null } | { ink: RuleTone | null } | { align: 'left' | 'center' | 'right' | null } | { clear: true };
+export type StyleChange = { toggle: 'b' | 'i' | 'u' } | { fill: RuleTone | null } | { ink: RuleTone | null } | { align: 'left' | 'center' | 'right' | null } | { border: BorderKind } | { clear: true };
+/** Excel's Borders menu: lines on every cell's sides, round the outside of the range, along its top or bottom, or none. */
+export type BorderKind = 'all' | 'outside' | 'top' | 'bottom' | 'none';
+
+/** Sides in one order (top, right, bottom, left), each once. */
+export function sidesOf(text: string): string {
+  return [...'trbl'].filter((s) => text.includes(s)).join('');
+}
+
+/** The sides a cell at (r, c) of a range gets from a Borders choice. */
+function borderFor(kind: BorderKind, g: Range, r: number, c: number): string {
+  if (kind === 'all') return 'trbl';
+  if (kind === 'top') return r === g.r0 ? 't' : '';
+  if (kind === 'bottom') return r === g.r1 ? 'b' : '';
+  if (kind === 'outside') return `${r === g.r0 ? 't' : ''}${c === g.c1 ? 'r' : ''}${r === g.r1 ? 'b' : ''}${c === g.c0 ? 'l' : ''}`;
+  return '';
+}
 
 /** Whether every cell of the range has bold (italic, underline) on: the button shows pressed, and pressing turns it off. */
 export function allHave(styles: SheetStyles | undefined, g: Range, key: 'b' | 'i' | 'u'): boolean {
@@ -31,6 +47,11 @@ export function restyle(styles: SheetStyles | undefined, g: Range, change: Style
       else if ('fill' in change) { if (change.fill) s.fill = change.fill; else delete s.fill; }
       else if ('ink' in change) { if (change.ink) s.ink = change.ink; else delete s.ink; }
       else if ('align' in change) { if (change.align) s.align = change.align; else delete s.align; }
+      else if ('border' in change) {
+        // None takes every line off; the others add their lines to what the cell has.
+        const sides = change.border === 'none' ? '' : sidesOf((s.border ?? '') + borderFor(change.border, g, r, c));
+        if (sides) s.border = sides; else delete s.border;
+      }
       if (Object.keys(s).length) next[k] = s; else delete next[k];
     }
   }
@@ -38,11 +59,15 @@ export function restyle(styles: SheetStyles | undefined, g: Range, change: Style
   return next;
 }
 
+const BORDER_SHADOW: Record<string, string> = { t: 'inset 0 1px 0 var(--ink)', r: 'inset -1px 0 0 var(--ink)', b: 'inset 0 -1px 0 var(--ink)', l: 'inset 1px 0 0 var(--ink)' };
+
 /** A styled cell's look: CSS variables and data attributes the grid's stylesheet reads. */
-export function cellLook(s: CellStyle | undefined): { vars: Record<string, string>; attrs: Record<string, string | true | undefined> } {
-  if (!s) return { vars: {}, attrs: {} };
+export function cellLook(s: CellStyle | undefined): { vars: Record<string, string>; attrs: Record<string, string | true | undefined>; shadows: string[] } {
+  if (!s) return { vars: {}, attrs: {}, shadows: [] };
   return {
+    // Borders are inset lines inside the cell, drawn under the selection's own edges.
+    shadows: [...(s.border ?? '')].map((side) => BORDER_SHADOW[side]).filter((x): x is string => !!x),
     vars: { ...(s.fill ? { '--cell-fill': `color-mix(in srgb, ${toneColour(s.fill)} 28%, transparent)` } : {}), ...(s.ink ? { '--cell-ink': toneColour(s.ink) } : {}) },
-    attrs: { 'data-b': s.b || undefined, 'data-i': s.i || undefined, 'data-u': s.u || undefined, 'data-fill': s.fill ? true : undefined, 'data-ink': s.ink ? true : undefined, 'data-align': s.align },
+    attrs: { 'data-b': s.b || undefined, 'data-i': s.i || undefined, 'data-u': s.u || undefined, 'data-fill': s.fill ? true : undefined, 'data-ink': s.ink ? true : undefined, 'data-align': s.align, 'data-border': s.border || undefined },
   };
 }
