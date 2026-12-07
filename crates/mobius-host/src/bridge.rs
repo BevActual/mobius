@@ -5007,6 +5007,10 @@ impl Bridge {
                 (Some(w), Some(sh), Some(asked)) => s.set_sheet_rules(w, sh, asked),
                 _ => Err("a sheet and its rules are needed".to_owned()),
             },
+            "styles" => match (text(0), text(1), args.get(2)) {
+                (Some(w), Some(sh), Some(asked)) => s.set_sheet_styles(w, sh, asked),
+                _ => Err("a sheet and its styles are needed".to_owned()),
+            },
             "importXlsx" => match (text(0), text(1)) {
                 (Some(name), Some(data)) => s.import_xlsx(name, data),
                 _ => Err("the file's name and the file are needed".to_owned()),

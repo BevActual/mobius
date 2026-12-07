@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { isNotesFailure, type CellChange, type ChartChange, type RuleChange, type SheetData, type WorkbookInfo } from '@mobius/shared';
+import { isNotesFailure, type CellChange, type ChartChange, type RuleChange, type SheetData, type WorkbookInfo, type SheetStyles } from '@mobius/shared';
 import { changedCells } from './sheets-view';
 
 const LAST_KEY = 'mobius.sheets.last';
@@ -161,6 +161,16 @@ export function useSheets(active = true) {
     return true;
   }), [api, inTurn, put]);
 
+  /** Every styled cell of the open sheet (Home › Font): what is left out is plain. */
+  const setStyles = useCallback(async (styles: SheetStyles) => inTurn(async () => {
+    const d = live.current;
+    if (!api?.styles || !d) return false;
+    const got = await api.styles(d.workbook, d.sheet, styles);
+    if (isNotesFailure(got)) { setMessage(got.message); return false; }
+    put(got);
+    return true;
+  }), [api, inTurn, put]);
+
   const createWorkbook = useCallback(async (name: string) => {
     const made = await api?.createWorkbook(name);
     if (!made || isNotesFailure(made)) { if (made) setMessage(made.message); return null; }
@@ -233,7 +243,7 @@ export function useSheets(active = true) {
     void open(workbook, sheet);
   }, [open]);
 
-  return { available: api !== undefined, settled, openIfIdle, workbooks, data, message, fresh, open, set, shift, createWorkbook, addSheet, renameSheet, removeSheet, duplicateSheet, moveSheet, importXlsx, setCharts, canChart: Boolean(api?.charts), setRules, canRule: Boolean(api?.rules), canDuplicate: Boolean(api?.duplicateSheet), canMove: Boolean(api?.moveSheet), refresh, reload };
+  return { available: api !== undefined, settled, openIfIdle, workbooks, data, message, fresh, open, set, shift, createWorkbook, addSheet, renameSheet, removeSheet, duplicateSheet, moveSheet, importXlsx, setCharts, canChart: Boolean(api?.charts), setRules, canRule: Boolean(api?.rules), setStyles, canStyle: Boolean(api?.styles), canDuplicate: Boolean(api?.duplicateSheet), canMove: Boolean(api?.moveSheet), refresh, reload };
 }
 
 export type SheetsState = ReturnType<typeof useSheets>;

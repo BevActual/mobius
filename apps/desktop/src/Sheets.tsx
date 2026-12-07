@@ -3,13 +3,14 @@ import { EmptyState } from './EmptyState';
 import { ContextMenu } from './ContextMenu';
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ClipboardEvent, type FormEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import type { CellChange, SheetChart } from '@mobius/shared';
+import type { CellChange, SheetChart, SheetStyles } from '@mobius/shared';
 import { onCommand } from './commands';
 import { KEPT_EVENT, keepTurn, keptTurns, turnId } from './ReviewStrip';
 import { AppSidebar, SidebarSearch } from './ui/AppSidebar';
 import { cellName, changedCells, chartData, closeFormula, hasFooter, columnName, FUNCTIONS, FUNCTION_GROUPS, fillSeries, filterChoices, findCells, formatted, makesDate, hiddenRows, nextError, parseRange, nextShownRow, replaceIn, grouped, groupsThousands, inRange, NUMBER_FORMATS, shiftFormats, type NumberFormat, isError, isNumeric, jump, numberIn, parseCsv, pasted, quickTarget, rangeName, rangeOf, rangeSize, refsIn, selectionGlance, selectionStats, shiftFormula, sortedRows, statNumber, withoutDuplicates, toTsv, typingFunction, wantsRef, type Range } from './sheets-view';
 import { readBefore } from './readBefore';
-import { paintCells, paintStyle } from './sheets-rules';
+import { paintCells, paintStyle, RULE_TONES, toneColour } from './sheets-rules';
+import { allHave, cellLook, MAX_STYLED, restyle, type StyleChange } from './sheets-styles';
 import { SheetRulesDialog } from './SheetRules';
 import { SheetPivotDialog } from './SheetPivot';
 import { tableAround } from './sheets-pivot';
@@ -105,7 +106,7 @@ export function SheetsSidebar({ sheets, pin, changed, starts, onStart }: { sheet
 type Pos = { r: number; c: number };
 type Change = CellChange;
 /** One step to undo: cells as they were and became, or a row or column put in or taken out (with what it held). */
-type Step = { kind: 'cells'; before: Change[]; after: Change[] } | { kind: 'shift'; what: 'row' | 'column'; at: number; insert: boolean; held: Change[] };
+type Step = { kind: 'cells'; before: Change[]; after: Change[] } | { kind: 'styles'; before: SheetStyles; after: SheetStyles } | { kind: 'shift'; what: 'row' | 'column'; at: number; insert: boolean; held: Change[] };
 /** A cell being typed in, in the cell itself or in the formula bar, and where the caret is. */
 type Edit = { at: Pos; text: string; where: 'cell' | 'bar'; caret: number };
 
@@ -199,6 +200,9 @@ const ICONS = {
   sort: 'M6 4v12M3.5 13.5 6 16l2.5-2.5M11 6h6M11 10h4.5M11 14h3',
   header: 'M3.5 4.5h13v11h-13zM3.5 8h13',
   format: 'M14.5 5.5l-9 9M6.5 5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zM13.5 12a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3z',
+  fill: 'M4 9.5 9.5 4l6 6-5.5 5.5a1.4 1.4 0 0 1-2 0l-4-4a1.4 1.4 0 0 1 0-2zM4 10h11.5M3.5 17.5h13',
+  ink: 'M6 14.5 10 4l4 10.5M7.4 11h5.2M3.5 17.5h13',
+  align: 'M4 5h12M4 8.5h8M4 12h12M4 15.5h8',
 };
 
 /** Sheets' own tabs in the top bar (View is the shell's): Home, Insert, Formulas and Data, as in Excel. */
@@ -214,8 +218,8 @@ function ChartTab({ when }: { when: boolean }) {
   return null;
 }
 const CHART_KINDS: { id: SheetChart['kind']; label: string }[] = [{ id: 'column', label: 'Column' }, { id: 'line', label: 'Line' }, { id: 'area', label: 'Area' }];
-const toolText = (label: string, title: string, onClick: () => void, extra: { pressed?: boolean; disabled?: boolean; danger?: boolean } = {}) => (
-  <button type="button" className="strip-btn bar-text-btn" title={title} disabled={extra.disabled} data-danger={extra.danger || undefined}
+const toolText = (label: string, title: string, onClick: () => void, extra: { pressed?: boolean; disabled?: boolean; danger?: boolean; className?: string } = {}) => (
+  <button type="button" className={`strip-btn bar-text-btn${extra.className ? ` ${extra.className}` : ''}`} title={title} disabled={extra.disabled} data-danger={extra.danger || undefined}
     {...(extra.pressed === undefined ? {} : { 'aria-pressed': extra.pressed })} onMouseDown={keep} onClick={onClick}>{label}</button>
 );
 
@@ -472,6 +476,7 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
   };
   const run = async (step: Step, back: boolean) => {
     if (step.kind === 'cells') { await sheets.set(back ? step.before : step.after); return; }
+    if (step.kind === 'styles') { await sheets.setStyles(back ? step.before : step.after); return; }
     const insert = back ? !step.insert : step.insert;
     await sheets.shift(step.what, step.at, insert);
     if (insert && step.held.length) await sheets.set(step.held);
@@ -490,6 +495,16 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
     setTick((t) => t + 1);
     await run(step, false);
   }
+
+  /** Home › Font on the chosen cells: one step to undo. */
+  const styleCells = async (change: StyleChange) => {
+    const before = data.styles ?? {};
+    const after = restyle(before, sel, change);
+    if (!after) { setNotice(`Styles go on at most ${MAX_STYLED.toLocaleString()} cells at once: choose fewer.`); return; }
+    if (JSON.stringify(after) === JSON.stringify(before)) return;
+    steps.undo.push({ kind: 'styles', before, after }); steps.redo = []; setTick((t) => t + 1);
+    await sheets.setStyles(after);
+  };
 
   // ---------- Typing ----------
   const startEdit = (text: string, where: 'cell' | 'bar' = 'cell') => {
@@ -716,6 +731,8 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
     if (mod && !e.altKey && !e.shiftKey && k.toLowerCase() === 'f') { openFind(); e.preventDefault(); e.stopPropagation(); return; }
     if (mod && !e.altKey && !e.shiftKey && k.toLowerCase() === 'h') { openFind(true); e.preventDefault(); e.stopPropagation(); return; }
     if (mod && e.shiftKey && !e.altKey && k.toLowerCase() === 'l') { toggleFilter(); e.preventDefault(); e.stopPropagation(); return; }
+    // Bold, italic and underline, as in Excel.
+    if (mod && !e.altKey && !e.shiftKey && sheets.canStyle && ['b', 'i', 'u'].includes(k.toLowerCase())) { void styleCells({ toggle: k.toLowerCase() as 'b' | 'i' | 'u' }); e.preventDefault(); e.stopPropagation(); return; }
     // Alt+Down on a header cell opens its filter, as in Excel.
     if (e.altKey && !mod && k === 'ArrowDown' && filters && headerOn && focus.r === 0 && focus.c < used.cols) {
       const b = grid.current?.querySelector<HTMLElement>(`[data-cell="0:${focus.c}"] .sheet-filter-btn`)?.getBoundingClientRect();
@@ -780,6 +797,16 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
     ...sortEntries.map((e, i) => (i === 0 ? { ...e, separated: true } : e)),
     ...tableEntries.map((e, i) => (i === 0 ? { ...e, separated: true } : e)),
   ];
+  const focusStyle = data.styles?.[cellName(focus.r, focus.c)];
+  const toneEntries = (key: 'fill' | 'ink'): MenuEntry[] => [
+    { label: key === 'fill' ? 'No fill' : 'Automatic', icon: check(!focusStyle?.[key]), run: back(() => void styleCells(key === 'fill' ? { fill: null } : { ink: null })) },
+    ...RULE_TONES.filter((t) => key === 'ink' || t.id !== 'ink').map((t, i) => ({ label: t.name, separated: i === 0, icon: <span className="sheet-tone-dot" style={{ background: toneColour(t.id) }} aria-hidden="true" />, checked: focusStyle?.[key] === t.id, run: back(() => void styleCells(key === 'fill' ? { fill: t.id } : { ink: t.id })) })),
+  ];
+  const alignEntries: MenuEntry[] = [
+    ...(['left', 'center', 'right'] as const).map((a) => ({ label: a === 'center' ? 'Centre' : a === 'left' ? 'Left' : 'Right', checked: focusStyle?.align === a, run: back(() => void styleCells({ align: a })) })),
+    { label: 'As the value suggests', separated: true, checked: !focusStyle?.align, run: back(() => void styleCells({ align: null })) },
+    { label: 'Clear styles', separated: true, run: back(() => void styleCells({ clear: true })) },
+  ];
   const formatEntries = (c0: number, c1: number): MenuEntry[] => NUMBER_FORMATS.map((f) => ({
     label: `${f.label} (${f.example})`, icon: check((formats[c0] ?? 'auto') === f.id), run: back(() => setFormat(c0, c1, f.id)),
   }));
@@ -839,6 +866,22 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
         {toolText('Copy', 'Copy the chosen cells (Ctrl+C)', back(() => document.execCommand('copy')))}
         {toolText('Paste', 'Paste into the chosen cells (Ctrl+V)', back(() => void navigator.clipboard?.readText().then((t) => { if (t) pasteText(t); }).catch(() => {})))}
       </ToolbarControls>
+      {sheets.canStyle && (
+        <ToolbarControls label="Font">
+          {toolText('B', 'Bold (Ctrl+B)', () => void styleCells({ toggle: 'b' }), { pressed: allHave(data.styles, sel, 'b'), className: 'sheet-font-b' })}
+          {toolText('I', 'Italic (Ctrl+I)', () => void styleCells({ toggle: 'i' }), { pressed: allHave(data.styles, sel, 'i'), className: 'sheet-font-i' })}
+          {toolText('U', 'Underline (Ctrl+U)', () => void styleCells({ toggle: 'u' }), { pressed: allHave(data.styles, sel, 'u'), className: 'sheet-font-u' })}
+          <ToolbarItem priority="normal" menu={toneEntries('fill')}>
+            <Menu label="Fill colour" entries={toneEntries('fill')} trigger={<button type="button" className="strip-btn sheet-tone-btn" aria-label="Fill colour" title="Fill colour" onMouseDown={keep}><Icon d={ICONS.fill} /></button>} />
+          </ToolbarItem>
+          <ToolbarItem priority="normal" menu={toneEntries('ink')}>
+            <Menu label="Text colour" entries={toneEntries('ink')} trigger={<button type="button" className="strip-btn sheet-tone-btn" aria-label="Text colour" title="Text colour" onMouseDown={keep}><Icon d={ICONS.ink} /></button>} />
+          </ToolbarItem>
+          <ToolbarItem priority="low" menu={alignEntries}>
+            <Menu label="Align" entries={alignEntries} trigger={<button type="button" className="strip-btn" aria-label="Align" title="Line up the text: left, centre or right" onMouseDown={keep}><Icon d={ICONS.align} /></button>} />
+          </ToolbarItem>
+        </ToolbarControls>
+      )}
       <ToolbarControls label="Number">
         <ToolbarItem priority="keep" menu={formatEntries(sel.c0, sel.c1)}>
           <Menu label="Number format" entries={formatEntries(sel.c0, sel.c1)} trigger={<button type="button" className="strip-btn" aria-label="Number format" title="Number format" onMouseDown={keep}><Icon d={ICONS.format} /></button>} />
@@ -1077,7 +1120,8 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
                   if (fillRange && inRange(fillRange, r, c)) shadows.push(...edges(fillRange, r, c, 'color-mix(in srgb, var(--ink) 55%, transparent)', 1.5));
                   const refAt = refs.findIndex((g) => inRange(g, r, c));
                   const paint = paints.get(key);
-                  const look: Record<string, string> = paint ? paintStyle(paint) : {};
+                  const own = cellLook(data.styles?.[cellName(r, c)]);
+                  const look: Record<string, string> = { ...own.vars, ...(paint ? paintStyle(paint) : {}) };
                   if (shadows.length) look.boxShadow = shadows.join(', ');
                   return (
                     <td
@@ -1097,7 +1141,8 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
                       data-fresh={sheets.fresh.has(key) || undefined}
                       data-match={matchKeys.has(key) || undefined}
                       data-rule={paint?.rule}
-                      style={shadows.length || paint ? look : undefined}
+                      {...own.attrs}
+                      style={shadows.length || Object.keys(look).length ? look : undefined}
                       onMouseDown={(e) => {
                         if (e.button !== 0) { if (!inSel && !edit) select({ r, c }); return; }
                         if (edit && canPick()) { e.preventDefault(); drag.current = 'ref'; putRef({ r, c }, { r, c }); return; }

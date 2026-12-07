@@ -30,7 +30,43 @@ const RULES: &str = ".rules.json";
 const MAX_RULES: usize = 50;
 const RULE_WHEN: [&str; 9] = ["gt", "lt", "between", "eq", "neq", "contains", "blank", "notBlank", "scale"];
 const RULE_TONES: [&str; 10] = ["red", "amber", "yellow", "green", "teal", "blue", "violet", "pink", "stone", "ink"];
+/// The workbook's cell styles, by sheet then cell (A1): bold, italic, underline, a fill and a text colour (the rules'
+/// colours), and how the text lines up.
+const STYLES: &str = ".styles.json";
+const MAX_STYLED: usize = 20_000;
+const STYLE_ALIGNS: [&str; 3] = ["left", "center", "right"];
 const CHART_KINDS: [&str; 3] = ["column", "line", "area"];
+
+/// One cell's style, checked: only the known fields, each of the right kind; plain values left out.
+fn clean_style(want: &Value) -> Res<serde_json::Map<String, Value>> {
+    let o = want.as_object().ok_or("a cell's style is an object, such as {\"b\": true}")?;
+    let mut out = serde_json::Map::new();
+    for (k, v) in o {
+        match k.as_str() {
+            "b" | "i" | "u" => {
+                if v.as_bool().ok_or_else(|| format!("{k} is true or false"))? {
+                    out.insert(k.clone(), json!(true));
+                }
+            }
+            "fill" | "ink" => {
+                let t = v.as_str().ok_or_else(|| format!("{k} is a colour name"))?;
+                if !RULE_TONES.contains(&t) {
+                    return Err(format!("{t} is not a colour; use {}", RULE_TONES.join(", ")));
+                }
+                out.insert(k.clone(), json!(t));
+            }
+            "align" => {
+                let t = v.as_str().ok_or("align is left, center or right")?;
+                if !STYLE_ALIGNS.contains(&t) {
+                    return Err(format!("{t} is not an alignment; use left, center or right"));
+                }
+                out.insert(k.clone(), json!(t));
+            }
+            other => return Err(format!("{other} is not a cell style; use b, i, u, fill, ink or align")),
+        }
+    }
+    Ok(out)
+}
 
 // ---- CSV ------------------------------------------------------------------------------------------------------------
 
@@ -241,7 +277,8 @@ impl Sheets {
         let values = compute(&map, sheet);
         let charts: Vec<Value> = self.charts(workbook).into_iter().filter(|c| c["sheet"] == sheet).collect();
         let rules: Vec<Value> = self.rules(workbook).into_iter().filter(|c| c["sheet"] == sheet).collect();
-        Ok(json!({ "workbook": workbook, "sheet": sheet, "sheets": book.iter().map(|(n, _)| n).collect::<Vec<_>>(), "cells": rows, "values": values, "version": version, "charts": charts, "rules": rules }))
+        let styles = self.styles(workbook).remove(sheet).unwrap_or_else(|| json!({}));
+        Ok(json!({ "workbook": workbook, "sheet": sheet, "sheets": book.iter().map(|(n, _)| n).collect::<Vec<_>>(), "cells": rows, "values": values, "version": version, "charts": charts, "rules": rules, "styles": styles }))
     }
 
     /// Every chart in a workbook, each with the sheet it is on.
@@ -255,6 +292,71 @@ impl Sheets {
             return match fs::remove_file(&file) { Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()), _ => Ok(()) };
         }
         fs::write(file, serde_json::to_string_pretty(charts).map_err(|e| e.to_string())?).map_err(|e| e.to_string())
+    }
+
+    /// Every sheet's cell styles in a workbook: sheet name → { "A1": { "b": true, "fill": "yellow", ... } }.
+    pub fn styles(&self, workbook: &str) -> serde_json::Map<String, Value> {
+        self.folder(workbook).ok().and_then(|d| fs::read_to_string(d.join(STYLES)).ok()).and_then(|t| serde_json::from_str::<serde_json::Map<String, Value>>(&t).ok()).unwrap_or_default()
+    }
+
+    fn set_styles(&self, workbook: &str, styles: &serde_json::Map<String, Value>) -> Res<()> {
+        let file = self.folder(workbook)?.join(STYLES);
+        let kept: serde_json::Map<String, Value> = styles.iter().filter(|(_, v)| v.as_object().is_some_and(|o| !o.is_empty())).map(|(k, v)| (k.clone(), v.clone())).collect();
+        if kept.is_empty() {
+            return match fs::remove_file(&file) { Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()), _ => Ok(()) };
+        }
+        fs::write(file, serde_json::to_string_pretty(&Value::Object(kept)).map_err(|e| e.to_string())?).map_err(|e| e.to_string())
+    }
+
+    /// The person's cell styles for one sheet from the Sheets window, all of them (what is left out is plain), each
+    /// checked before anything is kept; then the sheet as it is now.
+    pub fn set_sheet_styles(&self, workbook: &str, sheet: &str, asked: &Value) -> Res<Value> {
+        self.file(workbook, sheet)?;
+        let cells = asked.as_object().ok_or("styles are an object of cells, such as {\"A1\": {\"b\": true}}")?;
+        if cells.len() > MAX_STYLED {
+            return Err(format!("a sheet holds styles for at most {MAX_STYLED} cells"));
+        }
+        let mut out = serde_json::Map::new();
+        for (cell, want) in cells {
+            let (r, c) = parse_cell(cell).ok_or_else(|| format!("{cell} is not a cell address"))?;
+            if r >= MAX_ROWS || c >= MAX_COLS {
+                return Err(format!("{cell} is outside the sheet"));
+            }
+            let style = clean_style(want)?;
+            if !style.is_empty() {
+                out.insert(cell_name(r, c), Value::Object(style));
+            }
+        }
+        let mut all = self.styles(workbook);
+        all.insert(sheet.to_owned(), Value::Object(out));
+        self.set_styles(workbook, &all)?;
+        self.read(workbook, sheet)
+    }
+
+    /// A sheet's styles moved with a row or column put in or taken out: those past it move by one, those on a
+    /// taken-out line go with it.
+    fn shift_styles(&self, workbook: &str, sheet: &str, what: &str, at: usize, insert: bool) -> Res<()> {
+        let mut all = self.styles(workbook);
+        let Some(cells) = all.get(sheet).and_then(Value::as_object).cloned() else { return Ok(()) };
+        let mut out = serde_json::Map::new();
+        for (cell, v) in cells {
+            let Some((r, c)) = parse_cell(&cell) else { continue };
+            let n = if what == "row" { r } else { c };
+            let moved = match (n.cmp(&at), insert) {
+                (std::cmp::Ordering::Less, _) => Some(n),
+                (_, true) => Some(n + 1),
+                (std::cmp::Ordering::Equal, false) => None,
+                (std::cmp::Ordering::Greater, false) => Some(n - 1),
+            };
+            if let Some(m) = moved {
+                let (r2, c2) = if what == "row" { (m, c) } else { (r, m) };
+                if r2 < MAX_ROWS && c2 < MAX_COLS {
+                    out.insert(cell_name(r2, c2), v);
+                }
+            }
+        }
+        all.insert(sheet.to_owned(), Value::Object(out));
+        self.set_styles(workbook, &all)
     }
 
     /// Every conditional formatting rule in a workbook, each with the sheet it is on, in the order they apply.
@@ -434,6 +536,7 @@ impl Sheets {
         }
         trim(&mut rows);
         self.store(workbook, sheet, &rows)?;
+        self.shift_styles(workbook, sheet, what, at, insert)?;
         self.read(workbook, sheet)
     }
 
@@ -552,6 +655,11 @@ impl Sheets {
             }
             self.set_charts(workbook, &charts)?;
         }
+        let mut styles = self.styles(workbook);
+        if let Some(v) = styles.remove(sheet) {
+            styles.insert(name.clone(), v);
+            self.set_styles(workbook, &styles)?;
+        }
         let mut rules = self.rules(workbook);
         if rules.iter().any(|c| c["sheet"] == sheet) {
             for c in &mut rules {
@@ -625,6 +733,10 @@ impl Sheets {
         charts.retain(|c| c["sheet"] != sheet);
         if charts.len() != before {
             self.set_charts(workbook, &charts)?;
+        }
+        let mut styles = self.styles(workbook);
+        if styles.remove(sheet).is_some() {
+            self.set_styles(workbook, &styles)?;
         }
         let mut rules = self.rules(workbook);
         let before = rules.len();
@@ -729,6 +841,32 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let s = Sheets::new(dir.path().join("workspace"), dir.path().join("checkpoints"));
         (dir, s)
+    }
+
+    #[test]
+    fn cell_styles_are_kept_per_sheet_checked_whole_and_move_with_rows_columns_and_the_sheet() {
+        let (_d, s) = store();
+        s.run("sheets.write", &json!({ "workbook": "Trip", "cells": { "A1": "Month", "B1": "Spend", "A2": "Jan", "B2": "10" } })).unwrap();
+        let got = s.set_sheet_styles("Trip", "Sheet 1", &json!({ "a1": { "b": true, "fill": "yellow" }, "B2": { "i": false, "align": "right", "ink": "red" }, "C3": { "u": false } })).unwrap();
+        assert_eq!(got["styles"], json!({ "A1": { "b": true, "fill": "yellow" }, "B2": { "align": "right", "ink": "red" } }));
+        for bad in [json!({ "A1": { "b": "yes" } }), json!({ "A1": { "fill": "plaid" } }), json!({ "A1": { "align": "justify" } }), json!({ "A1": { "font": "Arial" } }), json!({ "nope": { "b": true } }), json!([1])] {
+            assert!(s.set_sheet_styles("Trip", "Sheet 1", &bad).is_err(), "{bad}");
+        }
+        assert_eq!(s.read("Trip", "Sheet 1").unwrap()["styles"]["A1"]["b"], true);
+        // A row put in above moves them down; a column taken out takes its styles with it.
+        let got = s.shift("Trip", "Sheet 1", "row", 0, true).unwrap();
+        assert_eq!(got["styles"], json!({ "A2": { "b": true, "fill": "yellow" }, "B3": { "align": "right", "ink": "red" } }));
+        let got = s.shift("Trip", "Sheet 1", "column", 0, false).unwrap();
+        assert_eq!(got["styles"], json!({ "A3": { "align": "right", "ink": "red" } }));
+        // Renamed with the sheet, and gone with it.
+        s.run("sheets.write", &json!({ "workbook": "Trip", "sheet": "Other", "cells": { "A1": "x" } })).unwrap();
+        s.rename_sheet("Trip", "Sheet 1", "Costs").unwrap();
+        assert_eq!(s.read("Trip", "Costs").unwrap()["styles"]["A3"]["ink"], "red");
+        s.remove_sheet("Trip", "Costs").unwrap();
+        assert!(s.styles("Trip").is_empty());
+        // Nothing styled leaves no file.
+        s.set_sheet_styles("Trip", "Other", &json!({})).unwrap();
+        assert!(!s.folder("Trip").unwrap().join(STYLES).exists());
     }
 
     #[test]
