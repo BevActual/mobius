@@ -18,6 +18,7 @@ import { isStarter, mailItem, noteContext, sheetItem, suggestionsFor, tasksItem,
 import { useStageSelection } from '../useStageSelection';
 import { useDictation } from './useDictation';
 import { holdsHere, isHoldToTalk } from './hold-to-talk';
+import { DEPTHS, SCOPES, researchChoices, saveResearchChoices } from '../research-format';
 import { APPLY_EVENT, CHAT_MODES, PERMISSIONS, modesFor, bestFitQuick, loadBestFit, saveBestFit, chatModeOf, loadApply, nextChatMode, permissionOf, saveApply, sendOptionsOf, useChatMode, type ChatMode, type PermissionInfo } from '../chat-mode';
 
 /** A press of the hold-to-talk key shorter than this is a tap: listening goes on until the next one. */
@@ -455,6 +456,9 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
   // What the Model pill shows, which its name holds too.
   const modelShown = `${bestFit ? 'Best fit' : pillName || 'Model'}${effort ? ` · ${effortLabel}` : ''}`;
   const permission = permissionOf(preferences.value.approvalMode, apply);
+  const [research, setResearch] = useState(researchChoices);
+  const scopeInfo = SCOPES.find((x) => x.id === research.scope) ?? SCOPES[0]!;
+  const depthInfo = DEPTHS.find((x) => x.id === research.depth) ?? DEPTHS[0]!;
   const choosePermission = (p: PermissionInfo) => { setApplyState(p.id === 'apply'); saveApply(p.id === 'apply'); void preferences.set({ approvalMode: p.approval }); };
   const modeInfo = chatModeOf(mode, surface?.app);
   // The row gives way in one order and never truncates: first the effort suffix, then Permission's words to their short form
@@ -666,6 +670,29 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
               trigger={<button type="button" className="pill pill-compact" aria-label={`Mode: ${modeInfo.name}`} disabled={busy} title={`Mode: ${modeInfo.name}. ${modeInfo.hint}. Shift+Tab in the message box changes it.`}><span className="pill-text">{modeInfo.name}</span><svg className="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5 6 7.5 9 4.5" /></svg></button>}
             />
           </span>
+          {/* Research mode: how deep and where Mobius looks, as Perplexity's focus (kept for the next question). */}
+          {modeInfo.id === 'research' && (
+            <>
+              <span className="popmenu">
+                <ChoiceMenu
+                  label="Look in"
+                  value={research.scope}
+                  onChange={(scope) => { saveResearchChoices({ scope }); setResearch((r) => ({ ...r, scope })); }}
+                  choices={SCOPES.map((option) => ({ value: option.id, label: option.label, meaning: option.detail }))}
+                  trigger={<button type="button" className="pill pill-compact" aria-label={`Look in: ${scopeInfo.label}`} disabled={busy} title={`Look in: ${scopeInfo.label}. ${scopeInfo.detail}`}><span className="pill-text">{scopeInfo.short}</span><svg className="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5 6 7.5 9 4.5" /></svg></button>}
+                />
+              </span>
+              <span className="popmenu">
+                <ChoiceMenu
+                  label="Depth"
+                  value={research.depth}
+                  onChange={(depth) => { saveResearchChoices({ depth }); setResearch((r) => ({ ...r, depth })); }}
+                  choices={DEPTHS.map((option) => ({ value: option.id, label: option.label, meaning: option.detail }))}
+                  trigger={<button type="button" className="pill pill-compact" aria-label={`Depth: ${depthInfo.label}`} disabled={busy} title={`Depth: ${depthInfo.label}. ${depthInfo.detail}`}><span className="pill-text">{depthInfo.label}</span><svg className="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5 6 7.5 9 4.5" /></svg></button>}
+                />
+              </span>
+            </>
+          )}
           <span className="popmenu">
             <ChoiceMenu
               label="Permission"
