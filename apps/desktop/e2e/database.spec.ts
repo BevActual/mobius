@@ -377,3 +377,58 @@ test('a column becomes a pick list: coloured choices in its cells, picked or add
   await expect(board.getByRole('region')).toHaveText([/Confirmed\s*4/, /Maybe\s*0/, /Waitlist\s*1/]);
   await shot('choices-board');
 });
+
+test('Calendar shows rows on their days and a card dragged to another day moves its date; Form adds a row', async () => {
+  model = await startModel([]);
+  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  await resizeWindow(mobius.app, 1440, 900);
+  const shell = mobius.shell;
+  const shot = async (name: string) => {
+    if (!process.env.MOBIUS_SCREENS) return;
+    await shell.waitForTimeout(400);
+    await shell.screenshot({ path: path.join(process.env.MOBIUS_SCREENS, `database-${name}.png`) });
+  };
+  await expect(shell.getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
+  await shell.keyboard.press('Control+k');
+  await shell.getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Database');
+  await shell.keyboard.press('Enter');
+  const csv = 'Name,Day,Seats\nLisbon,2027-01-05,4\nPorto,2027-01-05 09:30,2\nFaro,2027-01-20,3\nSintra,,1\n';
+  await shell.getByRole('complementary', { name: 'Tables' }).locator('input[type="file"]').setInputFiles({ name: 'trips.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
+  const page = shell.getByRole('region', { name: 'Database' });
+  const grid = page.getByLabel('Rows', { exact: true });
+  await expect(grid.getByRole('row')).toHaveCount(5);
+
+  // The calendar finds the column of dates and opens on the month that has them.
+  await shell.getByRole('radio', { name: 'Calendar' }).click();
+  const cal = page.getByRole('grid', { name: 'January 2027' });
+  await expect(cal).toBeVisible();
+  await expect(shell.getByRole('combobox', { name: 'Dates from' })).toHaveValue('Day');
+  await expect(cal.getByRole('gridcell', { name: '2027-01-05, 2 rows' })).toContainText('Lisbon');
+  await expect(cal.getByRole('gridcell', { name: '2027-01-05, 2 rows' })).toContainText('Porto');
+  await expect(page.getByText('1 row has no date in Day')).toBeVisible();
+  await shot('calendar');
+  // Porto dragged to the 7th keeps its time.
+  await cal.getByRole('button', { name: 'Porto' }).dragTo(cal.getByRole('gridcell', { name: /^2027-01-07,/ }));
+  await expect(cal.getByRole('gridcell', { name: '2027-01-07, 1 row' })).toContainText('Porto');
+  await expect(cal.getByRole('gridcell', { name: '2027-01-05, 1 row' })).toBeVisible();
+  // The move can be undone from the calendar.
+  await expect(page.getByRole('status').filter({ hasText: 'Changed Day' })).toBeVisible();
+  await page.getByRole('button', { name: 'Next month' }).click();
+  await expect(page.getByRole('grid', { name: 'February 2027' })).toBeVisible();
+
+  // Form: a new row from fields, one per column.
+  await shell.getByRole('radio', { name: 'Form' }).click();
+  const form = page.getByRole('form', { name: 'New row in trips' });
+  await form.getByRole('textbox', { name: 'Name' }).fill('Évora');
+  await form.getByRole('textbox', { name: 'Day' }).fill('2027-01-20');
+  await form.getByRole('textbox', { name: 'Seats' }).fill('5');
+  await shot('form');
+  await form.getByRole('button', { name: 'Add row' }).click();
+  await expect(form.getByText('Added 1 row.')).toBeVisible();
+  await expect(form.getByRole('status').filter({ hasText: 'Added a row' })).toBeVisible();
+  await expect(form.getByRole('textbox', { name: 'Name' })).toHaveValue('');
+  await shell.getByRole('radio', { name: 'Data' }).click();
+  await expect(grid.getByRole('row')).toHaveCount(6);
+  await expect(grid.getByRole('row', { name: /Porto/ })).toContainText('2027-01-07 09:30');
+  await expect(grid.getByRole('row', { name: /Évora/ })).toContainText('5');
+});

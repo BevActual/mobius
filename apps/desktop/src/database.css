@@ -173,3 +173,31 @@
 .db-choices-tone[aria-checked="true"] { box-shadow: 0 0 0 2px var(--raised), 0 0 0 3.5px var(--ink); }
 .db-choices-name, .db-choices-add input { flex: 1; min-width: 0; height: var(--control-h); padding: 0 var(--sp-2); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-control); background: var(--bg); color: var(--ink); font: inherit; }
 .db-choices-add { display: flex; gap: var(--sp-2); }
+/* Calendar: a month of rows by a date column, Monday first; cards drag to another day. */
+.db-calendar { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: var(--sp-3) var(--sp-4); gap: var(--sp-2); overflow: auto; border-top: var(--hairline-w) solid var(--line); }
+.db-cal-head { display: flex; align-items: center; gap: var(--sp-1); }
+.db-cal-month { margin: 0 var(--sp-3) 0 var(--sp-2); font-size: var(--fs-lg); font-weight: var(--fw-semibold); }
+.db-cal-today { height: var(--control-h); padding: 0 var(--sp-3); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-control); background: none; color: var(--ink); font: inherit; font-size: var(--fs-sm); }
+.db-cal-today:hover { background: var(--sel); }
+.db-cal-head .strip-btn svg { width: var(--sp-4); height: var(--sp-4); fill: none; stroke: currentColor; stroke-width: 1.5; }
+.db-cal-grid { flex: 1; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-template-rows: auto; grid-auto-rows: minmax(calc(6 * var(--sp-4)), 1fr); border-top: var(--hairline-w) solid var(--line); border-left: var(--hairline-w) solid var(--line); }
+.db-cal-weekday { padding: var(--sp-1) var(--sp-2); border-right: var(--hairline-w) solid var(--line); border-bottom: var(--hairline-w) solid var(--line); color: var(--muted); font-size: var(--fs-xs); }
+.db-cal-day { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: var(--sp-1); border-right: var(--hairline-w) solid var(--line); border-bottom: var(--hairline-w) solid var(--line); transition: background var(--dur-fast) var(--ease); }
+.db-cal-day[data-other] { background: var(--soft); }
+.db-cal-day[data-other] .db-cal-date { color: var(--muted); }
+.db-cal-day[data-over] { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.db-cal-date { display: flex; align-items: center; justify-content: space-between; font-size: var(--fs-sm); }
+.db-cal-day[data-today] .db-cal-date span { display: inline-grid; place-items: center; min-width: 22px; height: 22px; border-radius: 11px; background: var(--accent); color: var(--on-accent, white); }
+.db-cal-add { width: 22px; height: 22px; padding: 0; border: 0; border-radius: var(--radius-control); background: none; color: var(--muted); font: inherit; opacity: 0; }
+.db-cal-day:hover .db-cal-add, .db-cal-add:focus-visible { opacity: 1; }
+.db-cal-add:hover { background: var(--sel); color: var(--ink); }
+.db-cal-cards { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.db-cal-card { display: block; width: 100%; padding: 2px var(--sp-2); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-small); background: var(--raised); color: var(--ink); font: inherit; font-size: var(--fs-sm); text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: grab; }
+/* Form: one field to a column, down the middle. */
+.db-form { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: var(--sp-3); width: 100%; max-width: calc(36 * var(--sp-4)); margin: 0 auto; padding: var(--sp-5) var(--sp-4); }
+.db-form-title { margin: 0 0 var(--sp-2); font-size: var(--fs-lg); font-weight: var(--fw-semibold); }
+.db-form-field { display: flex; flex-direction: column; gap: var(--sp-1); font-size: var(--fs-sm); }
+.db-form-field > span { display: flex; align-items: baseline; gap: var(--sp-2); font-weight: var(--fw-medium); }
+.db-form-type { color: var(--muted); font-weight: var(--fw-regular); font-size: var(--fs-xs); }
+.db-form-field input, .db-form-field textarea, .db-form-field select { min-height: var(--control-h); padding: var(--sp-1) var(--sp-2); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-control); background: var(--paper, var(--bg)); color: var(--ink); font: inherit; font-size: var(--fs-md); resize: vertical; }
+.db-form-foot { display: flex; align-items: center; gap: var(--sp-3); }
