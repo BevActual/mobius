@@ -55,7 +55,17 @@
 .sheet-page .sheet-table td[aria-selected="true"] { outline: none; }
 /* Picking cells selects cells, not the words in them: dragging or Shift-clicking never paints page text. */
 .sheet-page .sheet-table td { user-select: none; -webkit-user-select: none; }
+/* A cell's own style (Home › Font); conditional formatting, after it, wins where both colour a cell. */
+.sheet-page .sheet-table td[data-b] { font-weight: var(--fw-semibold); }
+.sheet-page .sheet-table td[data-i] { font-style: italic; }
+.sheet-page .sheet-table td[data-u] { text-decoration: underline; text-underline-offset: 2px; }
+.sheet-page .sheet-table td[data-fill] { background: var(--cell-fill); }
+.sheet-page .sheet-table td[data-ink] { color: var(--cell-ink); }
+.sheet-page .sheet-table td[data-align='left'] { text-align: left; }
+.sheet-page .sheet-table td[data-align='center'] { text-align: center; }
+.sheet-page .sheet-table td[data-align='right'] { text-align: right; }
 .sheet-page .sheet-table td[data-rule] { background: var(--rule-fill); color: var(--rule-ink, var(--ink)); }
+.sheet-tone-dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; box-shadow: inset 0 0 0 var(--hairline-w) color-mix(in srgb, var(--ink) 20%, transparent); }
 .sheet-page .sheet-table td[data-in] { background: color-mix(in srgb, var(--sel) 60%, var(--bg)); }
 .sheet-page .sheet-table td[data-focus] { z-index: 1; }
 .sheet-page .sheet-table td[data-fresh] { animation: cal-fresh var(--dur-slow) var(--ease) 2; }
@@ -215,3 +225,7 @@ body:has(.ask-here) .sheet-selection { display: none; }
 .sheet-rule-tone[aria-checked="true"] { box-shadow: 0 0 0 2px var(--bg), 0 0 0 calc(2px + 1.5px) var(--ink); }
 .sheet-rule-add { grid-column: 1 / -1; display: flex; justify-content: flex-end; }
 .sheet-pivot-error { margin: 0; color: var(--danger, var(--red)); font-size: var(--fs-sm); }
+/* The Font group's B, I and U look like what they do. */
+.sheet-font-b { font-weight: 700; }
+.sheet-font-i { font-style: italic; font-family: Georgia, serif; }
+.sheet-font-u { text-decoration: underline; text-underline-offset: 2px; }

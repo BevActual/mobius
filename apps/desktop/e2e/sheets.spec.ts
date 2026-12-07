@@ -510,3 +510,50 @@ test('Insert › PivotTable sums a table by two of its columns on a new sheet, a
   await expect(cell('B5')).toHaveText('20');
   await expect(cell('D7')).toHaveText('33');
 });
+
+test('Home › Font: bold, a fill, a text colour and alignment on the chosen cells, kept beside the workbook; Ctrl+B toggles, Undo takes a style back, and styles move with an added row', async () => {
+  const book = path.join(userData, 'workspace', 'sheets', 'Offsite budget');
+  const kept = () => { try { return JSON.parse(fs.readFileSync(path.join(book, '.styles.json'), 'utf8')) as Record<string, Record<string, Record<string, unknown>>>; } catch { return {}; } };
+  await start();
+  const font = shell().getByRole('group', { name: 'Font' });
+  // The header row, bold and filled yellow.
+  await cell('A1').click();
+  await cell('D1').click({ modifiers: ['Shift'] });
+  await font.getByRole('button', { name: 'B', exact: true }).click();
+  await expect(cell('A1')).toHaveAttribute('data-b', 'true');
+  await expect(cell('D1')).toHaveAttribute('data-b', 'true');
+  await expect(font.getByRole('button', { name: 'B', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(cell('A1')).toHaveCSS('font-weight', /^(600|700)$/);
+  await font.getByRole('button', { name: 'Fill colour' }).click();
+  await shell().getByRole('menuitemcheckbox', { name: 'Yellow' }).click();
+  await expect(cell('B1')).toHaveAttribute('data-fill', 'true');
+  await expect.poll(() => kept().Budget?.A1).toEqual({ b: true, fill: 'yellow' });
+
+  // A total in red, on the right; Ctrl+I makes it italic.
+  await cell('D5').click();
+  await font.getByRole('button', { name: 'Text colour' }).click();
+  await shell().getByRole('menuitemcheckbox', { name: 'Red' }).click();
+  await font.getByRole('button', { name: 'Align' }).click();
+  await shell().getByRole('menuitemcheckbox', { name: 'Centre' }).click();
+  await cell('D5').click();
+  await shell().keyboard.press('Control+i');
+  await expect(cell('D5')).toHaveAttribute('data-i', 'true');
+  await expect(cell('D5')).toHaveAttribute('data-align', 'center');
+  await expect.poll(() => kept().Budget?.D5).toEqual({ ink: 'red', align: 'center', i: true });
+  if (process.env.MOBIUS_SCREENS) { await cell('F8').click(); await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'sheets-font.png') }); await cell('D5').click(); }
+
+  // Undo takes the italic back; Ctrl+B twice turns bold on and off again.
+  await shell().keyboard.press('Control+z');
+  await expect(cell('D5')).not.toHaveAttribute('data-i', /./);
+  await shell().keyboard.press('Control+b');
+  await expect(cell('D5')).toHaveAttribute('data-b', 'true');
+  await shell().keyboard.press('Control+b');
+  await expect(cell('D5')).not.toHaveAttribute('data-b', /./);
+
+  // A row put in above the header moves the styles down with their cells.
+  await cell('A1').click({ button: 'right' });
+  await shell().getByRole('menuitem', { name: /Add row above|Insert row above/ }).click();
+  await expect(cell('A2')).toHaveAttribute('data-b', 'true');
+  await expect(cell('A1')).not.toHaveAttribute('data-b', /./);
+  await expect.poll(() => Object.keys(kept().Budget ?? {}).sort()).toEqual(['A2', 'B2', 'C2', 'D2', 'D6']);
+});
