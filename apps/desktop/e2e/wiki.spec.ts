@@ -464,3 +464,38 @@ test('Knowledge links to pages not written yet: [[Name]] makes one, it shows red
   await expect.poll(() => fs.existsSync(path.join(dir, 'Veltro.md'))).toBe(true);
   await expect(places.getByRole('button', { name: /Wanted pages/ })).toHaveCount(0);
 });
+
+test('Knowledge facts carry numbered sources, and Check against sources has Mobius re-read them and date the check', async () => {
+  const dir = path.join(userData, 'workspace', 'wiki', 'Pages');
+  fs.mkdirSync(dir, { recursive: true });
+  const page = (role: string, extra = '') => `---\nkind: person\nfacts:\n  Role: ${role}\n${extra}---\n\n# Sam Okafor\n\nSam is the ${role.toLowerCase()} at Veltro.[^1] Prefers calls on Tuesdays.[^2]\n\n[^1]: Mail · "Cell quote" · 2026-11-28\n[^2]: Notes · Veltro call · 2026-11-30\n`;
+  fs.writeFileSync(path.join(dir, 'Sam Okafor.md'), page('Supplier contact'));
+  const FILE = 'wiki/Pages/Sam Okafor.md';
+  const today = (() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; })();
+  await start([
+    callsTool('files-write', { path: FILE, content: page('Head of supply', `checked: ${today}\n`).replace('Prefers calls on Tuesdays.[^2]', 'Prefers calls on Tuesdays.[^2] Moved to head of supply in December.[^3]').replace('\n[^2]: Notes', '\n[^3]: Mail · "New role" · 2026-12-01\n[^2]: Notes') }),
+    says(['Sam is now head of supply; I cited the mail that says so.']),
+  ]);
+  await openWiki();
+  await shell().getByRole('navigation', { name: 'Pages' }).getByRole('button', { name: 'Sam Okafor', exact: true }).click();
+  const text = shell().getByRole('textbox', { name: 'Document text' });
+  // Each source is a raised number in the text and a numbered line under it; a number goes to its line.
+  await expect(text.locator('sup[data-footnote="1"]')).toBeVisible();
+  await expect(text.locator('p[data-footnote="2"]')).toContainText('Notes · Veltro call');
+  await text.locator('sup[data-footnote="2"]').click();
+  await expect(text.locator('p[data-footnote="2"]')).toBeInViewport();
+  expect(fs.readFileSync(path.join(dir, 'Sam Okafor.md'), 'utf8')).toBe(page('Supplier contact'));
+
+  // Check against sources: Mobius gets the page and what to do; its fixes come back dashed, and the box says when.
+  await shell().getByRole('button', { name: 'Check against sources' }).click();
+  const log = shell().getByRole('log', { name: 'Conversation' });
+  await log.getByRole('group', { name: 'Approval needed: files.write' }).getByRole('button', { name: 'Allow once' }).click();
+  await expect(log.locator('.msg.assistant').last()).toContainText('head of supply');
+  expect(JSON.stringify(model!.requests[0]!.messages)).toContain(`Check the attached Knowledge page (${FILE})`);
+  expect(JSON.stringify(model!.requests[0]!.messages)).toContain('Prefers calls on Tuesdays.[^2]');
+  const box = shell().getByRole('complementary', { name: 'Info box' });
+  await expect(box).toContainText('Head of supply');
+  await expect(box).toContainText(/Checked \d+ \w{3}/);
+  await expect(text.locator('p[data-footnote="3"]')).toContainText('New role');
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'knowledge-sources.png') }); }
+});
