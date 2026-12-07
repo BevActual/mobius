@@ -4,7 +4,7 @@ import { EmptyState } from './EmptyState';
 import type { MessagesState } from './useMessages';
 import { SERVICE_NAMES, accountsFor, channelGroups, isSpaceAccount, railEntries, spaceSizeText, spaceStatusText, type RailEntry, channelLabel, firstUnread, lastReplyLabel, mentionParts, myName, runs, unreadLabel } from './messages-view';
 import { dayLabel, nearDayLabel, timeLabel } from './dates';
-import { isNotesFailure, type ChatChannel, type ChatMessage, type SpaceStatus } from '@mobius/shared';
+import { isNotesFailure, type ChatChannel, type ChatFile, type ChatMessage, type SpaceStatus } from '@mobius/shared';
 import { conversationKey, hasDraft, setDraft as keepDraft, setMuted, setPinned, useMessagesPrefs, messagesPrefs, type MessagesPrefs } from './messages-prefs';
 import { MobiusMark } from './MobiusMark';
 import { siteHue } from './browser-spaces';
@@ -268,6 +268,52 @@ function MessageTools({ m, onThread, actions }: { m: ChatMessage; onThread?: (id
  * Messages by sender, oldest first, stacked against the box to write in and kept scrolled to the newest; `onThread`
  * opens a message's replies. `newFrom` is the first message not read when the conversation opened, under a "New" line.
  */
+/** Opening and saving a message's attachment, where the conversation's service allows it (Matrix). */
+interface FileOps { data: (file: ChatFile) => Promise<string | null>; save: (file: ChatFile) => void }
+const Files = createContext<FileOps | null>(null);
+/** Pictures shown in the log are read once per address while Mobius is open. */
+const pictures = new Map<string, Promise<string | null>>();
+const PICTURE_MOST = 10 * 1024 * 1024;
+
+const sizeText = (n?: number) => (n === undefined ? '' : n < 1024 ? `${n} B` : n < 1024 * 1024 ? `${Math.round(n / 1024)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`);
+
+/** A picture, video, sound or file in a message: a picture shown in the log, anything else a card; Save puts it in Files' Downloads. */
+function MessageFile({ file }: { file: ChatFile }) {
+  const ops = useContext(Files);
+  const [src, setSrc] = useState<string | null>(null);
+  const picture = file.kind === 'picture' && (file.size ?? 0) <= PICTURE_MOST;
+  useEffect(() => {
+    if (!picture || !ops) return undefined;
+    let live = true;
+    let made = pictures.get(file.url);
+    if (!made) {
+      made = ops.data(file).then((data) => {
+        if (!data) { pictures.delete(file.url); return null; }
+        const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
+        return URL.createObjectURL(new Blob([bytes], { type: file.mime ?? 'image/png' }));
+      });
+      pictures.set(file.url, made);
+    }
+    void made.then((url) => { if (live) setSrc(url); });
+    return () => { live = false; };
+  }, [picture, ops, file]);
+  const save = ops ? <button type="button" className="btn quiet messages-file-save" onClick={() => ops.save(file)}>Save to Files</button> : null;
+  if (picture) return (
+    <figure className="messages-picture">
+      {src ? <img src={src} alt={file.name} /> : <span className="messages-picture-wait" role="img" aria-label={`${file.name}, loading`} />}
+      <figcaption><span>{file.name}</span>{save}</figcaption>
+    </figure>
+  );
+  return (
+    <div className="messages-file" role="group" aria-label={file.name}>
+      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.5 2.5h6l3 3v12h-9zM11.5 2.5v3h3" /></svg>
+      <span className="messages-file-name">{file.name}</span>
+      {file.size !== undefined && <span className="messages-file-size">{sizeText(file.size)}</span>}
+      {save}
+    </div>
+  );
+}
+
 function MessageLog({ label, list, onThread, onPerson, newFrom = null, actions, found = null, earlier }: { label: string; list: readonly ChatMessage[]; onThread?: (id: string) => void; actions?: MessageActions; /** Shows who wrote a run in the Person panel. */ onPerson?: (author: ChatMessage['author']) => void; newFrom?: string | null; /** The message Find is on, brought into view. */ found?: string | null; /** Older messages: read when the log is scrolled to its top. */ earlier?: { more: boolean; reading: boolean; read: () => void } }) {
   const log = useRef<HTMLDivElement>(null);
   const grouped = useMemo(() => runs(list), [list]);
@@ -316,7 +362,7 @@ function MessageLog({ label, list, onThread, onPerson, newFrom = null, actions, 
             <Fragment key={m.id}>
             {isNew && j > 0 && m.id === newFrom && <div className="messages-new" role="separator" aria-label="New messages"><span>New</span></div>}
             <div className="messages-one" data-id={m.id} data-found={found === m.id || undefined}>
-              <div className="messages-text"><MessageText text={m.text} me={m.author.me ? null : me} />{m.edited && <span className="messages-edited"> (edited)</span>}</div>
+              {m.file ? <MessageFile file={m.file} /> : <div className="messages-text"><MessageText text={m.text} me={m.author.me ? null : me} />{m.edited && <span className="messages-edited"> (edited)</span>}</div>}
               {(m.reactions?.length ?? 0) > 0 && (
                 <ul className="messages-reactions" aria-label="Reactions">{m.reactions!.map((r) => (
                   <li key={r.emoji} data-mine={r.mine || undefined}>
@@ -372,8 +418,10 @@ function ChatPerson({ author, service }: { author: ChatMessage['author']; servic
  * A box to write in; Enter sends, Shift+Enter starts a new line. Only the person sends. Opening a channel from the list
  * puts the keyboard here, as in Slack, unless something else (Mobius's box, a search) has it.
  */
-function Compose({ label, reset, onSend, people = [], editing = null, onSave, onCancelEdit, onEditLast }: {
+function Compose({ label, reset, onSend, onFiles, people = [], editing = null, onSave, onCancelEdit, onEditLast }: {
   label: string; reset: string; onSend: (text: string) => Promise<boolean>;
+  /** Files chosen, dropped or pasted, sent one by one; none where the service can't take them. */
+  onFiles?: (files: File[]) => Promise<void>;
   /** Names offered after @, most recent writers first. */
   people?: readonly string[];
   /** One of the person's own messages being changed: the box holds its words until saved or Esc. */
@@ -432,8 +480,21 @@ function Compose({ label, reset, onSend, people = [], editing = null, onSave, on
     if (ok) setDraft('');
   };
   const listId = `${reset}-suggest`;
+  const picker = useRef<HTMLInputElement>(null);
+  const [over, setOver] = useState(false);
+  const sendFiles = async (list: File[]) => {
+    if (!onFiles || list.length === 0 || editing) return;
+    setSending(true);
+    await onFiles(list);
+    setSending(false);
+  };
   return (
-    <form className="messages-compose" onSubmit={(e) => void send(e)} data-editing={editing ? true : undefined}>
+    <form className="messages-compose" onSubmit={(e) => void send(e)} data-editing={editing ? true : undefined} data-drop={over || undefined}
+      {...(onFiles ? {
+        onDragOver: (e: React.DragEvent) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; setOver(true); } },
+        onDragLeave: (e: React.DragEvent) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(false); },
+        onDrop: (e: React.DragEvent) => { setOver(false); if (e.dataTransfer.files.length) { e.preventDefault(); void sendFiles(Array.from(e.dataTransfer.files)); } },
+      } : {})}>
       {editing && <p className="messages-editing" role="status">Changing your message <span>Enter saves, Esc cancels</span></p>}
       {choices.length > 0 && (
         <ul className="messages-suggest" role="listbox" id={listId} aria-label={at?.kind === 'person' ? 'People' : 'Emoji'}>
@@ -445,11 +506,18 @@ function Compose({ label, reset, onSend, people = [], editing = null, onSave, on
         </ul>
       )}
       <div className="messages-box">
+        {onFiles && !editing && <>
+          <button type="button" className="messages-attach" aria-label="Send a file" title="Send a file or picture (or drop one here)" disabled={sending} onClick={() => picker.current?.click()}>
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10.5 4.5 5.8 9.2a1.4 1.4 0 0 0 2 2L12.6 6.4a2.8 2.8 0 0 0-4-4L3.6 7.4a4.2 4.2 0 0 0 6 6l4-4" /></svg>
+          </button>
+          <input ref={picker} type="file" multiple hidden aria-label="Files to send" onChange={(e) => { const list = Array.from(e.target.files ?? []); e.target.value = ''; void sendFiles(list); }} />
+        </>}
         <textarea ref={box} aria-label={editing ? 'Change message' : label} placeholder={label} rows={1} value={value}
           aria-controls={choices.length ? listId : undefined} aria-autocomplete="list"
           aria-activedescendant={choices.length ? `${listId}-${chosen}` : undefined}
           onChange={(e) => { setValue(e.target.value); setCaret(e.target.selectionStart); }}
           onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
+          onPaste={onFiles ? (e) => { const list = Array.from(e.clipboardData.files); if (list.length) { e.preventDefault(); void sendFiles(list); } } : undefined}
           onKeyDown={(e) => {
             if (choices.length > 0) {
               if (e.key === 'ArrowDown') { e.preventDefault(); setPick((chosen + 1) % choices.length); return; }
@@ -535,7 +603,8 @@ export function MessagesPage({ messages, onAddAccount, listPanels = [] }: { mess
   // Changing one of the person's own messages (in the box), and the one they asked to delete, waiting on Confirm.
   const [editing, setEditing] = useState<{ m: ChatMessage; inThread: boolean } | null>(null);
   const [deleting, setDeleting] = useState<ChatMessage | null>(null);
-  useEffect(() => { setEditing(null); setDeleting(null); }, [open?.account, open?.channel]);
+  const [saved, setSaved] = useState<string | null>(null);
+  useEffect(() => { setEditing(null); setDeleting(null); setSaved(null); }, [open?.account, open?.channel]);
   useEffect(() => {
     if (!hasConversation) return;
     const onKey = (e: KeyboardEvent) => {
@@ -586,6 +655,17 @@ export function MessagesPage({ messages, onAddAccount, listPanels = [] }: { mess
     ...(messages.can.edit ? { edit: (m: ChatMessage) => setEditing({ m, inThread: false }) } : {}),
     ...(messages.can.remove ? { remove: (m: ChatMessage) => setDeleting(m) } : {}),
   };
+  // Files: sent from the box, opened and saved from the log (Matrix rooms).
+  const fileOps: FileOps | null = messages.can.files ? { data: messages.fileData, save: (f) => void saveFile(f) } : null;
+  const saveFile = async (f: ChatFile) => {
+    const data = await messages.fileData(f);
+    const files = window.mobius.files;
+    if (!data || !files?.addFile) return;
+    if (files.newFolder) await files.newFolder('', 'Downloads').catch(() => null);
+    const done = await files.addFile('Downloads', f.name, data).catch(() => null);
+    setSaved(done && done.ok ? `Saved to ${done.path} in Files.` : `“${f.name}” could not be saved.`);
+  };
+  const sendFiles = messages.can.files ? (inThread: boolean) => async (list: File[]) => { for (const f of list) if (!(await messages.sendFile(f, inThread))) break; } : null;
   const threadActions: MessageActions = { ...actions, ...(actions.edit ? { edit: (m: ChatMessage) => setEditing({ m, inThread: true }) } : {}) };
   // Who has written here, newest first, for @ in the box.
   const people = [...new Set([...messages.messages, ...messages.replies].filter((m) => !m.author.me).sort((a, b) => b.at - a.at).map((m) => m.author.name))];
@@ -602,8 +682,8 @@ export function MessagesPage({ messages, onAddAccount, listPanels = [] }: { mess
   // Thread (right dock, while one is open): the message it hangs from, its replies, and a box to reply in.
   const threadPanel: PanelSpec | null = thread ? { id: 'thread', name: 'Thread', dock: 'right', group: 'side', shown: true, onHide: () => messages.openThread(null), render: () => (
     <div className="messages-thread-panel">
-      <MessageLog label={`Thread in ${name}`} list={from ? [from, ...messages.replies.filter((r) => r.id !== from.id)] : messages.replies} actions={threadActions} />
-      <Compose label="Reply in thread" reset={`${where}/${thread}`} onSend={(text) => messages.send(text, true)} {...editProps(true)} />
+      <Files.Provider value={fileOps}><MessageLog label={`Thread in ${name}`} list={from ? [from, ...messages.replies.filter((r) => r.id !== from.id)] : messages.replies} actions={threadActions} /></Files.Provider>
+      <Compose label="Reply in thread" reset={`${where}/${thread}`} onSend={(text) => messages.send(text, true)} {...(sendFiles ? { onFiles: sendFiles(true) } : {})} {...editProps(true)} />
     </div>
   ) } : null;
   const personPanel: PanelSpec | null = person ? { id: 'person', name: 'Person', dock: 'right', group: 'side', shown: true, onHide: () => setPerson(null), render: () => <ChatPerson author={person} service={SERVICE_NAMES[account.service] ?? account.service} /> } : null;
@@ -634,10 +714,13 @@ export function MessagesPage({ messages, onAddAccount, listPanels = [] }: { mess
         : (
           <>
             <FindText.Provider value={finding ? findText.trim().toLowerCase() : ''}>
+              <Files.Provider value={fileOps}>
               <MessageLog label={name} list={messages.messages} onThread={messages.openThread} onPerson={setPerson} newFrom={firstUnread(messages.messages, messages.unreadAtOpen)} actions={actions} found={foundAt >= 0 ? found[foundAt] : null} earlier={{ more: messages.more, reading: messages.reading, read: () => void messages.earlier() }} />
+              </Files.Provider>
             </FindText.Provider>
             {messages.message && <p className="tasks-message" role="alert">{messages.message}</p>}
-            <Compose label={`Message ${name}`} reset={where} onSend={(text) => messages.send(text)} {...editProps(false)} />
+            {saved && <p className="messages-saved" role="status">{saved} <button type="button" className="review-btn" onClick={() => setSaved(null)}>OK</button></p>}
+            <Compose label={`Message ${name}`} reset={where} onSend={(text) => messages.send(text)} {...(sendFiles ? { onFiles: sendFiles(false) } : {})} {...editProps(false)} />
           </>
         )}
       <Confirm open={!!deleting} title="Delete this message?" description={`It is deleted on ${SERVICE_NAMES[account.service] ?? account.service} for everyone in ${name}.`} action="Delete message" permanent

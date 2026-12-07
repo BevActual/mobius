@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { channelGroups, toggled } from './messages-view';
 import { conversationKey, messagesPrefs } from './messages-prefs';
-import { isNotesFailure, type ChatAccount, type ChatChannel, type ChatMessage } from '@mobius/shared';
+import { isNotesFailure, type ChatAccount, type ChatChannel, type ChatFile, type ChatMessage } from '@mobius/shared';
 
 export interface OpenChannel { account: string; channel: string; thread?: string }
 
@@ -136,6 +136,33 @@ export function useMessages(active = true) {
     return true;
   }, [api]);
 
+  /** Sends a file the person chose (Matrix rooms). Only ever called from their own choice of a file. */
+  const sendFile = useCallback(async (file: File, inThread = false): Promise<boolean> => {
+    const to = openNow.current;
+    const id = inThread ? threadNow.current : null;
+    if (!api?.sendFile || !to || (inThread && !id)) return false;
+    if (file.size > MAX_FILE) { setMessage(`“${file.name}” is too large to send (50 MB at most).`); return false; }
+    const data = await base64Of(file).catch(() => null);
+    if (data === null) { setMessage(`“${file.name}” could not be read.`); return false; }
+    const sent = await api.sendFile(to.account, to.channel, { name: file.name, mime: file.type, data, ...(id ? { thread: id } : {}) });
+    if (isNotesFailure(sent)) { setMessage(sent.message); return false; }
+    const add = (list: ChatMessage[]) => (list.some((m) => m.id === sent.id) ? list : [...list, sent]);
+    if (id) {
+      setReplies(add);
+      setMessages((list) => list.map((m) => (m.id === id ? { ...m, replies: (m.replies ?? 0) + 1 } : m)));
+    } else setMessages(add);
+    return true;
+  }, [api]);
+
+  /** An attachment's bytes (base64), or null with the reason shown. */
+  const fileData = useCallback(async (file: ChatFile): Promise<string | null> => {
+    const to = openNow.current;
+    if (!api?.file || !to) return null;
+    const got = await api.file(to.account, file);
+    if (isNotesFailure(got)) { setMessage(got.message); return null; }
+    return got.data;
+  }, [api]);
+
   /** Reads the page of messages before the oldest shown, and puts it above them. */
   const earlier = useCallback(async () => {
     const to = openNow.current;
@@ -235,8 +262,19 @@ export function useMessages(active = true) {
     // Changing and deleting the person's own messages: Slack's and Matrix's.
     edit: api?.edit !== undefined && (account?.service === 'slack' || account?.service === 'matrix'),
     remove: api?.deleteMessage !== undefined && (account?.service === 'slack' || account?.service === 'matrix'),
+    // Sending and opening files: Matrix's for now.
+    files: api?.sendFile !== undefined && account?.service === 'matrix',
   };
-  return { available: api !== undefined, loaded, accounts, channels, open, account, channel, messages, message, unreadAtOpen, choose, send, refresh, thread, replies, openThread, react, permalink, markUnread, markRead, earlier, more, reading, edit, remove, can };
+  return { available: api !== undefined, loaded, accounts, channels, open, account, channel, messages, message, unreadAtOpen, choose, send, sendFile, fileData, refresh, thread, replies, openThread, react, permalink, markUnread, markRead, earlier, more, reading, edit, remove, can };
 }
 
 export type MessagesState = ReturnType<typeof useMessages>;
+
+/** The largest file a room takes (as the host's MAX_FILE). */
+export const MAX_FILE = 50 * 1024 * 1024;
+const base64Of = (file: File): Promise<string> => new Promise((resolve, reject) => {
+  const reader = new FileReader();
+  reader.onload = () => { const url = String(reader.result ?? ''); resolve(url.slice(url.indexOf(',') + 1)); };
+  reader.onerror = () => reject(reader.error);
+  reader.readAsDataURL(file);
+});

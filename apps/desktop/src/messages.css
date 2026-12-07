@@ -151,3 +151,22 @@
 .messages-editing span { color: var(--muted); font-weight: normal; }
 .messages-compose[data-editing] .messages-box { box-shadow: inset 0 0 0 1.5px var(--accent); }
 .messages-earlier { display: flex; justify-content: center; padding: var(--sp-2) 0; }
+
+/* Files in a conversation (Matrix): the paperclip in the box, a drop on it, pictures in the log, other files as a card. */
+.messages-box:has(.messages-attach) { padding-left: 6px; }
+.messages-attach { flex: none; width: 28px; height: 28px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 999px; background: none; color: var(--muted); cursor: pointer; transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease); }
+.messages-attach:hover:not(:disabled) { background: var(--soft); color: var(--ink); }
+.messages-attach:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.messages-attach svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.messages-compose[data-drop] .messages-box { border-color: var(--ink); border-style: dashed; }
+.messages-picture { margin: 4px 0 0; display: inline-flex; flex-direction: column; gap: 4px; max-width: min(360px, 100%); }
+.messages-picture img, .messages-picture-wait { display: block; align-self: flex-start; max-width: 100%; max-height: 280px; border-radius: var(--radius-control); border: var(--hairline-w, 1px) solid var(--hairline); object-fit: contain; background: var(--soft); }
+.messages-picture-wait { width: 240px; height: 160px; }
+.messages-picture figcaption { display: flex; align-items: center; gap: var(--sp-2); color: var(--muted); font-size: var(--fs-sm); }
+.messages-picture figcaption > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.messages-file { margin-top: 4px; display: inline-flex; align-items: center; gap: var(--sp-2); max-width: min(420px, 100%); padding: 6px 6px 6px 10px; border: var(--hairline-w, 1px) solid var(--line); border-radius: var(--radius-control); background: var(--paper); }
+.messages-file svg { flex: none; width: 16px; height: 16px; fill: none; stroke: var(--muted); stroke-width: 1.4; stroke-linejoin: round; }
+.messages-file-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.messages-file-size { flex: none; color: var(--muted); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+.messages-file-save { flex: none; height: 24px; padding: 0 8px; font-size: var(--fs-sm); }
+.messages-saved { margin: 0; color: var(--muted); font-size: var(--fs-sm); }
