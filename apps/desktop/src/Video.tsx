@@ -4,14 +4,14 @@ import { SideNew } from './SideNew';
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type FormEvent, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
-import { LOOKS, SHAPES, SPEEDS, changedShots, cutLength, fadeAt, locate, lookFilter, musicGain, parseCut, shapeRatio, shotLength, shotStart, shotTimeAt, speedOf, timecode, titleBox, type Adjust, type Cut, type Look, type Shape, type Shot, type TitleAt, type TitleSize } from './cut-format';
+import { CARD_COLOURS, LOOKS, MAX_CARD, SHAPES, SPEEDS, cardInk, isCard, changedShots, cutLength, fadeAt, locate, lookFilter, musicGain, parseCut, shapeRatio, shotLength, shotStart, shotTimeAt, speedOf, timecode, titleBox, type Adjust, type Cut, type Look, type Shape, type Shot, type TitleAt, type TitleSize } from './cut-format';
 import { useFileReview } from './useFileReview';
 import type { VideoState } from './useVideo';
 import { ReviewActions, WhyThis } from './ReviewBar';
 import { onCommand } from './commands';
 import { emptyHistory, recorded, redone, undone, type History } from './photo-view';
-import { dropIndex, duplicateShot, filmstrip, insertClip, moveShot, nextEdit, parseTimecode, removeShot, rulerLabel, rulerMarks, splitAt, trimShot } from './video-view';
-import { drawFrame, exportFormat, exportName, exportSize, renderCut, toBase64 } from './video-export';
+import { dropIndex, duplicateShot, filmstrip, insertCard, insertClip, moveShot, nextEdit, parseTimecode, removeShot, rulerLabel, rulerMarks, splitAt, trimShot } from './video-view';
+import { cardSize, drawFrame, exportFormat, exportName, exportSize, renderCut, toBase64 } from './video-export';
 import { isNotesFailure } from '@mobius/shared';
 import { AppSidebar, PanelLayout, PanelTab, SidebarRow, SidebarSearch, SidebarSection, ToolbarControls, ToolbarItem, ToolbarUndoFrom, useContextualTab, useShowPanelTab, useToolbarTabs, type PanelSpec } from './ui';
 import './video.css';
@@ -213,14 +213,16 @@ function ShotBlock({ shot, index, width, selected, playing, proposed, frame, onS
   onSelect: () => void; onTrim: (edge: 'in' | 'out') => (e: ReactPointerEvent) => void; onDragStart: (e: DragEvent) => void;
   onMenu: (e: ReactMouseEvent) => void;
 }) {
-  const times = filmstrip(shot, width, FRAME_W);
+  const card = isCard(shot);
+  const times = card ? [] : filmstrip(shot, width, FRAME_W);
   return (
     <button
       type="button"
       role="option"
       aria-selected={selected}
-      aria-label={`Shot ${index + 1}: ${shot.clip}, ${timecode(shotLength(shot))}${shot.title ? `, titled ${shot.title}` : ''}`}
+      aria-label={`Shot ${index + 1}: ${card ? 'title card' : shot.clip}, ${timecode(shotLength(shot))}${shot.title ? `, titled ${shot.title}` : ''}`}
       className="video-shot"
+      data-card={card || undefined}
       data-proposed={proposed || undefined}
       data-playing={playing || undefined}
       style={{ width }}
@@ -229,11 +231,12 @@ function ShotBlock({ shot, index, width, selected, playing, proposed, frame, onS
       onClick={onSelect}
       onContextMenu={onMenu}
     >
-      <span className="video-shot-film" aria-hidden="true">
+      <span className="video-shot-film" aria-hidden="true" style={card ? { background: shot.card, color: cardInk(shot.card!) } : undefined}>
+        {card && <span className="video-shot-card">{shot.title || 'Title card'}</span>}
         {times.map((t, i) => { const src = frame(shot.clip, t); return <span key={i} className="video-shot-frame">{src ? <img src={src} alt="" draggable={false} /> : null}</span>; })}
       </span>
-      {shot.title && <span className="video-shot-title" aria-hidden="true">{shot.title}</span>}
-      <span className="video-shot-label" aria-hidden="true"><span className="video-shot-num">{index + 1}</span>{width > 70 ? shot.clip.replace(/\.[^.]+$/, '') : ''}{shot.speed && shot.speed !== 1 ? <span className="video-shot-speed">{`${shot.speed}×`}</span> : null}{shot.volume === 0 ? <span className="video-shot-speed">Muted</span> : null}</span>
+      {shot.title && !card && <span className="video-shot-title" aria-hidden="true">{shot.title}</span>}
+      <span className="video-shot-label" aria-hidden="true"><span className="video-shot-num">{index + 1}</span>{width > 70 ? (card ? 'Title card' : shot.clip.replace(/\.[^.]+$/, '')) : ''}{shot.speed && shot.speed !== 1 ? <span className="video-shot-speed">{`${shot.speed}×`}</span> : null}{shot.volume === 0 ? <span className="video-shot-speed">Muted</span> : null}</span>
       {selected && <>
         <span className="video-trim" data-edge="in" title="Drag to trim the start" onPointerDown={onTrim('in')} />
         <span className="video-trim" data-edge="out" title="Drag to trim the end" onPointerDown={onTrim('out')} />
@@ -290,15 +293,23 @@ export function VideoEditor({ video, review, listPanels = [] }: { video: VideoSt
   };
   const undo = () => { const got = undone(history.current, live.current.cut); if (got) { history.current = got.history; setVersion((v) => v + 1); video.change(got.value); } };
   const redo = () => { const got = redone(history.current, live.current.cut); if (got) { history.current = got.history; setVersion((v) => v + 1); video.change(got.value); } };
-  const live = useRef({ cut, undo, redo, index });
-  live.current = { cut, undo, redo, index };
+  const live = useRef({ cut, undo, redo, index, cue: (_i: number, _c: number, _p: boolean) => undefined as void });
+  live.current = { cut, undo, redo, index, cue: (i, c, p) => cue(i, c, p) };
 
   // Show a shot at a time in its clip.
+  // A title card has no clip to play: a clock runs it, from `from` seconds into it at `at` (performance time).
+  const cardClock = useRef<{ at: number; from: number } | null>(null);
   const cue = (i: number, clipTime: number, play: boolean) => {
     const el = player.current;
     const s = cut.shots[i];
     if (!el || !s) return;
     setIndex(i);
+    if (isCard(s)) {
+      el.pause();
+      cardClock.current = play ? { at: performance.now(), from: Math.max(0, clipTime - s.in) } : null;
+      return;
+    }
+    cardClock.current = null;
     void video.playable(s.clip).then((src) => {
       const go = () => { el.currentTime = clipTime; el.playbackRate = speedOf(s); el.volume = s.volume ?? 1; if (play) void el.play().catch(() => setPlaying(false)); };
       if (el.getAttribute('src') === src && el.readyState >= 1) { go(); return; }
@@ -319,7 +330,23 @@ export function VideoEditor({ video, review, listPanels = [] }: { video: VideoSt
   useEffect(() => {
     if (!playing) return undefined;
     let raf = 0;
-    const step = () => { const el = player.current; const now = live.current; const s = now.cut.shots[now.index]; if (el && s) setT(shotStart(now.cut, now.index) + shotTimeAt(s, el.currentTime)); raf = requestAnimationFrame(step); };
+    const step = () => {
+      const el = player.current; const now = live.current; const s = now.cut.shots[now.index];
+      if (s && isCard(s)) {
+        // A card's time is the clock's; at its end the next shot plays, or the film stops.
+        const clock = cardClock.current;
+        if (clock) {
+          const dt = clock.from + (performance.now() - clock.at) / 1000;
+          const len = shotLength(s);
+          setT(shotStart(now.cut, now.index) + Math.min(dt, len));
+          if (dt >= len) {
+            if (now.index + 1 < now.cut.shots.length) now.cue(now.index + 1, now.cut.shots[now.index + 1]!.in, true);
+            else { cardClock.current = null; setPlaying(false); }
+          }
+        }
+      } else if (el && s) setT(shotStart(now.cut, now.index) + shotTimeAt(s, el.currentTime));
+      raf = requestAnimationFrame(step);
+    };
     raf = requestAnimationFrame(step);
     return () => cancelAnimationFrame(raf);
   }, [playing]);
@@ -337,7 +364,7 @@ export function VideoEditor({ video, review, listPanels = [] }: { video: VideoSt
   useEffect(() => { if (cut.music) void video.playable(cut.music.clip).then(setMusicSrc); else setMusicSrc(''); }, [cut.music?.clip, video.project]); // eslint-disable-line react-hooks/exhaustive-deps
   const onTime = () => {
     const el = player.current;
-    if (!el || !shot) return;
+    if (!el || !shot || isCard(shot)) return;
     setT(shotStart(cut, index) + shotTimeAt(shot, el.currentTime));
     if (el.currentTime >= shot.out - 0.04) {
       if (index + 1 < cut.shots.length) cue(index + 1, cut.shots[index + 1]!.in, playing);
@@ -347,7 +374,7 @@ export function VideoEditor({ video, review, listPanels = [] }: { video: VideoSt
   const toggle = () => {
     const el = player.current;
     if (!el || !shot) return;
-    if (playing) { el.pause(); setPlaying(false); return; }
+    if (playing) { el.pause(); cardClock.current = null; setPlaying(false); return; }
     setPlaying(true);
     const at = t >= total - 0.05 ? { index: 0, clipTime: cut.shots[0]!.in } : locate(cut, t);
     if (at) cue(at.index, at.clipTime, true);
@@ -380,14 +407,14 @@ export function VideoEditor({ video, review, listPanels = [] }: { video: VideoSt
   // Save still frame: the picture at the playhead as the film shows it (look, fade, title), as a PNG in Exports.
   const saveStill = async () => {
     const el = player.current;
-    if (!el || !shot || !video.project || el.videoWidth === 0) return;
+    if (!el || !shot || !video.project || (el.videoWidth === 0 && !isCard(shot))) return;
     setExported(null); setExportError('');
-    const size = exportSize(el.videoWidth, el.videoHeight, shapeRatio(cut.shape));
+    const size = el.videoWidth > 0 ? exportSize(el.videoWidth, el.videoHeight, shapeRatio(cut.shape)) : cardSize(shapeRatio(cut.shape));
     const canvas = document.createElement('canvas');
     canvas.width = size.width; canvas.height = size.height;
     const g = canvas.getContext('2d');
     if (!g) return;
-    drawFrame(g, el, shot, t - shotStart(cut, index), size.width, size.height);
+    drawFrame(g, isCard(shot) ? null : el, shot, t - shotStart(cut, index), size.width, size.height);
     try {
       const png = await new Promise<Blob>((ok, fail) => canvas.toBlob((b) => (b ? ok(b) : fail(new Error('The frame could not be drawn.'))), 'image/png'));
       const saved = await video.saveExport(`${video.project} ${timecode(t).replace(':', '-')}.png`, await toBase64(png));
@@ -425,7 +452,19 @@ export function VideoEditor({ video, review, listPanels = [] }: { video: VideoSt
     ] });
   };
   const setShot = (id: string, tag: string, fn: (s: Shot) => void) => edit({ ...cut, shots: cut.shots.map((s) => { if (s.id !== id) return s; const n = { ...s }; fn(n); n.out = Math.max(n.in + 0.1, n.out); return n; }) }, `${tag}:${id}`);
-  const playheadIn = (id: string) => cut.shots[index]?.id === id && player.current ? Math.round(player.current.currentTime * 100) / 100 : null;
+  const playheadIn = (id: string) => cut.shots[index]?.id === id && player.current && !isCard(cut.shots[index]!) ? Math.round(player.current.currentTime * 100) / 100 : null;
+  /** A title card after the chosen shot, else at the end; chosen, its title ready to type. */
+  const addCard = () => {
+    const at = selected ? cut.shots.findIndex((x) => x.id === selected) + 1 : cut.shots.length;
+    const got = insertCard(cut, at > 0 ? at : cut.shots.length);
+    // The playhead goes to the card, so the viewer shows it (the cut's change cues it there).
+    if (playing) { player.current?.pause(); cardClock.current = null; setPlaying(false); }
+    setT(shotStart(got.cut, got.cut.shots.findIndex((x) => x.id === got.id)) + 0.01);
+    edit(got.cut);
+    setSelected(got.id);
+    showTab('shot');
+    afterPaint(() => { titleField.current?.focus(); titleField.current?.select(); });
+  };
 
   // Keys, as in other editors: Space plays, arrows step a frame (a second with Shift), Up and Down go between edits.
   const keys = useRef<(e: KeyboardEvent) => void>(() => undefined);
@@ -443,6 +482,7 @@ export function VideoEditor({ video, review, listPanels = [] }: { video: VideoSt
     else if (e.key === 'Home') { e.preventDefault(); seek(0); }
     else if (e.key === 'End') { e.preventDefault(); seek(total); }
     else if (e.key === 's' || e.key === 'S') { e.preventDefault(); split(); }
+    else if (e.key === 't' || e.key === 'T') { e.preventDefault(); addCard(); }
     else if (e.key === 'f' || e.key === 'F') { if (shot) { e.preventDefault(); fullScreen(); } }
     else if ((e.key === 'Delete' || e.key === 'Backspace') && sel) { e.preventDefault(); remove(sel.id); }
     else if ((e.key === 'i' || e.key === 'o') && sel) { const at = playheadIn(sel.id); if (at !== null) { e.preventDefault(); setShot(sel.id, e.key, (s) => { if (e.key === 'i') s.in = at; else s.out = at; }); } }
@@ -497,7 +537,7 @@ export function VideoEditor({ video, review, listPanels = [] }: { video: VideoSt
     if (!d) return;
     const s = d.start.shots.find((x) => x.id === d.id);
     if (!s) return;
-    edit(trimShot(d.start, d.id, d.edge, d.from + ((e.clientX - d.x) / pxPerSec) * speedOf(s), video.lengthOf(s.clip)), d.tag);
+    edit(trimShot(d.start, d.id, d.edge, d.from + ((e.clientX - d.x) / pxPerSec) * speedOf(s), isCard(s) ? s.in + MAX_CARD : video.lengthOf(s.clip)), d.tag);
   };
   const trimUp = () => { trimming.current = null; };
 
@@ -538,8 +578,20 @@ export function VideoEditor({ video, review, listPanels = [] }: { video: VideoSt
         <>
           <header className="video-inspector-head">
             <h2>{shotLabel(selIndex)}</h2>
-            <span title={sel.clip}>{sel.clip}</span>
+            <span title={sel.clip}>{isCard(sel) ? 'Title card' : sel.clip}</span>
           </header>
+          {isCard(sel) && (
+            <section className="video-group" aria-label="Card">
+              <h3>Card</h3>
+              <div className="video-card-colours" role="radiogroup" aria-label="Card colour">
+                {CARD_COLOURS.map((c) => <button key={c.value} type="button" role="radio" className="video-card-colour" aria-checked={sel.card === c.value} aria-label={c.name} title={c.name} style={{ background: c.value }} onClick={() => setShot(sel.id, 'card', (x) => { x.card = c.value; })} />)}
+              </div>
+              <div className="video-fields">
+                <TimeField key={`len-${sel.id}`} label="Length" value={sel.out - sel.in} title={`How long the card shows: 0:03.0, or seconds (up to ${MAX_CARD})`} onCommit={(v) => setShot(sel.id, 'length', (x) => { x.out = Math.round((x.in + Math.min(MAX_CARD, Math.max(0.5, v))) * 100) / 100; })} />
+              </div>
+            </section>
+          )}
+          {!isCard(sel) && <>
           <section className="video-group" aria-label="Trim">
             <h3>Trim</h3>
             <div className="video-fields">
@@ -580,6 +632,7 @@ export function VideoEditor({ video, review, listPanels = [] }: { video: VideoSt
             ))}
             {(sel.look || sel.adjust) && <button type="button" className="video-link" onClick={() => setShot(sel.id, 'look-reset', (s) => { delete s.look; delete s.adjust; })}>Reset look</button>}
           </section>
+          </>}
           <section className="video-group" aria-label="Fades">
             <h3>Fades</h3>
             <div className="video-fields">
@@ -661,7 +714,7 @@ export function VideoEditor({ video, review, listPanels = [] }: { video: VideoSt
   const status = exported
     ? null
     : sel
-      ? `${sel.clip} · in ${timecode(sel.in)} · out ${timecode(sel.out)} · ${timecode(shotLength(sel))}. Drag an edge to trim, S splits at the playhead.`
+      ? isCard(sel) ? `Title card · ${timecode(shotLength(sel))}. Drag its end to make it longer or shorter.` : `${sel.clip} · in ${timecode(sel.in)} · out ${timecode(sel.out)} · ${timecode(shotLength(sel))}. Drag an edge to trim, S splits at the playhead.`
       : `${cut.shots.length} ${cut.shots.length === 1 ? 'shot' : 'shots'} · ${timecode(total)}${video.saved ? '' : ' · Saving…'}`;
   // The timeline (bottom dock, as in every editor): the ruler, the shots as filmstrips, and the playhead.
   const timelinePanel: PanelSpec = { id: 'timeline', name: 'Timeline', dock: 'bottom', shown: true, size: 220, render: () => (
@@ -691,12 +744,13 @@ export function VideoEditor({ video, review, listPanels = [] }: { video: VideoSt
       <button type="button" className="strip-btn" aria-label="Split at the playhead" title="Split at the playhead (S)" disabled={!canSplit} onClick={split}><Icon d="M10 3v14M6 6l-3 4 3 4M14 6l3 4-3 4" /></button>
       <button type="button" className="strip-btn" aria-label="Duplicate shot" title={`Duplicate the chosen shot (${MOD()}D)`} disabled={!sel} onClick={() => sel && duplicate(sel.id)}><Icon d="M4 4h9v9H4zM7 7h9v9H7z" /></button>
       <button type="button" className="strip-btn" aria-label="Remove shot" title="Remove the chosen shot (Delete)" disabled={!sel} onClick={() => sel && remove(sel.id)}><Icon d="M5 6h10M8 6V4.5h4V6M6.5 6l.7 9.5h5.6l.7-9.5" /></button>
+      <button type="button" className="strip-btn" aria-label="Title card" title={sel ? 'Put a title card after the chosen shot (T)' : 'Put a title card at the end (T)'} onClick={addCard}><Icon d="M3.5 5h13v10h-13zM7 8.5h6M10 8.5v4" /></button>
     </div>
   );
   // Export stays on every tab.
   const exportButton = (
         <div className="ui-toolbar-group">
-          {exporting === null && <button type="button" className="strip-btn" aria-label="Save still frame" title="Save the frame at the playhead as a picture" disabled={!shot || unplayable} onClick={() => void saveStill()}><Icon d="M3.5 6.5h3l1.5-2h4l1.5 2h3v9h-13zM10 13.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z" /></button>}
+          {exporting === null && <button type="button" className="strip-btn" aria-label="Save still frame" title="Save the frame at the playhead as a picture" disabled={!shot || (unplayable && !isCard(shot))} onClick={() => void saveStill()}><Icon d="M3.5 6.5h3l1.5-2h4l1.5 2h3v9h-13zM10 13.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z" /></button>}
           {exporting === null ? (
             <button type="button" className="btn primary video-export" disabled={!format || cut.shots.length === 0} onClick={() => void exportFilm()}
               title={format ? 'Export the film to the project’s Exports folder' : 'This window cannot record video'}>
@@ -722,6 +776,7 @@ export function VideoEditor({ video, review, listPanels = [] }: { video: VideoSt
           { label: 'Split at the playhead', keys: 'S', disabled: !canSplit, run: split },
           { label: 'Duplicate shot', keys: `${MOD()}D`, disabled: !sel, run: () => { if (sel) duplicate(sel.id); } },
           { label: 'Remove shot', keys: 'Delete', disabled: !sel, run: () => { if (sel) remove(sel.id); } },
+          { label: 'Title card', keys: 'T', run: addCard },
         ]}>
         {cutTools}
         </ToolbarItem>
@@ -746,10 +801,10 @@ export function VideoEditor({ video, review, listPanels = [] }: { video: VideoSt
       {sel && (
         <>
           <ToolbarControls label="Cut" tab="shot">{cutTools}</ToolbarControls>
-          <ToolbarControls label="Trim" tab="shot">
+          {!isCard(sel) && <ToolbarControls label="Trim" tab="shot">
             {barText('Start at playhead', 'Start the shot at the playhead (I)', () => { const at = playheadIn(sel.id); if (at !== null) setShot(sel.id, 'in', (x) => { x.in = at; }); }, playheadIn(sel.id) === null)}
             {barText('End at playhead', 'End the shot at the playhead (O)', () => { const at = playheadIn(sel.id); if (at !== null) setShot(sel.id, 'out', (x) => { x.out = at; }); }, playheadIn(sel.id) === null)}
-          </ToolbarControls>
+          </ToolbarControls>}
           <ToolbarControls label="Order" tab="shot">
             {barText('Move earlier', 'Move the shot earlier', () => edit(moveShot(cut, sel.id, selIndex - 1)), selIndex <= 0)}
             {barText('Move later', 'Move the shot later', () => edit(moveShot(cut, sel.id, selIndex + 1)), selIndex >= cut.shots.length - 1)}
@@ -769,12 +824,13 @@ export function VideoEditor({ video, review, listPanels = [] }: { video: VideoSt
             <video ref={player} className="video-player" aria-label="Viewer" playsInline onTimeUpdate={onTime} onEnded={onTime} onError={() => setUnplayable(true)}
               style={{ filter: shot ? lookFilter(shot) : undefined }}
               onLoadedMetadata={(e) => { setUnplayable(false); const v = e.currentTarget; if (v.videoWidth > 0 && v.videoHeight > 0) setAspect(v.videoWidth / v.videoHeight); }} onClick={toggle} />
+            {shot && isCard(shot) && <div className="video-card" aria-hidden="true" style={{ background: shot.card }} />}
             {shot && fadeAt(shot, t - shotStart(cut, index)) > 0 && <div className="video-fade" aria-hidden="true" style={{ opacity: fadeAt(shot, t - shotStart(cut, index)) }} />}
-            {shot?.title && <div className="video-title" data-at={shot.titleAt ?? 'bottom'} style={{ top: `${titleBox(shot).y * 100}%`, fontSize: `${titleBox(shot).size * 100}cqh`, opacity: 1 - fadeAt(shot, t - shotStart(cut, index)) }}>{shot.title}</div>}
+            {shot?.title && <div className="video-title" data-at={shot.titleAt ?? 'bottom'} data-card={isCard(shot) || undefined} style={{ ...(isCard(shot) ? { color: cardInk(shot.card!) } : {}), top: `${titleBox(shot).y * 100}%`, fontSize: `${titleBox(shot).size * 100}cqh`, opacity: 1 - fadeAt(shot, t - shotStart(cut, index)) }}>{shot.title}</div>}
           </div>
           <audio ref={musicPlayer} src={musicSrc || undefined} loop preload="auto" aria-hidden="true" />
           {cut.shots.length === 0 && <p className="video-empty">No shots yet. Drag a clip from Footage into the timeline.</p>}
-          {unplayable && <p className="video-empty" role="status">This clip cannot be played in this window. Its file is untouched, and the cut still works.</p>}
+          {unplayable && !(shot && isCard(shot)) && <p className="video-empty" role="status">This clip cannot be played in this window. Its file is untouched, and the cut still works.</p>}
         </div>
         <div className="video-transport" role="toolbar" aria-label="Transport">
           <span className="video-time" aria-label="Time">{timecode(t)}</span>

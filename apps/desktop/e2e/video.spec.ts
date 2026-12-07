@@ -99,11 +99,12 @@ test('a rough cut from Mobius is shown dashed, and kept', async () => {
 });
 
 test('the cut is exported as a film in the project’s Exports folder, never listed as footage', { tag: '@shell', annotation: { type: 'needs the shell', description: "clips play through the shell's media address" } }, async () => {
-  fs.writeFileSync(cutFile(), JSON.stringify({ version: 1, shots: [{ id: 's1', clip: 'sunset.webm', in: 0, out: 1, title: 'Lisbon' }, { id: 's2', clip: 'terrace.webm', in: 1, out: 2 }] }));
+  // A title card between the shots is drawn by the clock while the next clip is read.
+  fs.writeFileSync(cutFile(), JSON.stringify({ version: 1, shots: [{ id: 's1', clip: 'sunset.webm', in: 0, out: 1, title: 'Lisbon' }, { id: 'c1', card: '#1d2b53', in: 0, out: 0.5, title: 'Day two' }, { id: 's2', clip: 'terrace.webm', in: 1, out: 2 }] }));
   await start();
-  await expect(timeline().getByRole('option')).toHaveCount(2);
+  await expect(timeline().getByRole('option')).toHaveCount(3);
   await shell().getByRole('group', { name: 'Edit' }).getByRole('button', { name: /^Export/ }).click();
-  // It plays through once (two seconds) while it is made.
+  // It plays through once (two and a half seconds) while it is made.
   const done = shell().getByRole('status').filter({ hasText: 'Saved the film as Exports/Offsite recap.' });
   await expect(done).toBeVisible({ timeout: 30_000 });
   const exports = path.join(project(), 'Exports');
@@ -189,4 +190,38 @@ test('a shot gets a speed, a volume, a look, fades and a placed title; the film 
   // Undo takes back the shape, and the file follows.
   await shell().keyboard.press('Control+z');
   await expect.poll(() => file().shape).toBeUndefined();
+});
+
+test('a title card: a colour and a title in place of a clip, put in after a shot, coloured and lengthened', async () => {
+  fs.writeFileSync(cutFile(), JSON.stringify(ROUGH));
+  await start();
+  const bar = shell().locator('.context-strip');
+  const inspector = shell().getByRole('region', { name: 'Shot' });
+  await timeline().getByRole('option', { name: /^Shot 1: sunset\.webm/ }).click();
+  await bar.getByRole('group', { name: 'Cut' }).getByRole('button', { name: 'Title card' }).click();
+  await expect(timeline().getByRole('option', { name: /^Shot 2: title card, 0:03\.0, titled Title/ })).toHaveAttribute('aria-selected', 'true');
+  const title = inspector.getByRole('textbox', { name: 'Title' });
+  await expect(title).toBeFocused();
+  await title.fill('Day two');
+  await inspector.getByRole('radiogroup', { name: 'Card colour' }).getByRole('radio', { name: 'Navy' }).click();
+  const length = inspector.getByRole('textbox', { name: 'Length' });
+  await length.fill('4');
+  await length.press('Enter');
+  await expect.poll(() => saved().shots.map((s) => s.id)).toEqual(['s1', 's3', 's2']);
+  await expect.poll(() => (saved().shots[1] as Record<string, unknown>)).toEqual({ id: 's3', card: '#1d2b53', in: 0, out: 4, title: 'Day two', titleAt: 'middle', titleSize: 'l' });
+  // The viewer shows the card's colour with its title over it.
+  await expect(shell().locator('.video-frame .video-card')).toHaveCSS('background-color', 'rgb(29, 43, 83)');
+  await expect(shell().locator('.video-frame .video-title')).toHaveText('Day two');
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'video-title-card.png') }); }
+});
+
+test('a film of title cards alone plays by the clock, from start to end', async () => {
+  fs.writeFileSync(cutFile(), JSON.stringify({ version: 1, shots: [{ id: 'c1', card: '#0b0b0f', in: 0, out: 0.6, title: 'One' }, { id: 'c2', card: '#ffffff', in: 0, out: 0.6, title: 'Two' }] }));
+  await start();
+  await expect(timeline().getByRole('option')).toHaveCount(2);
+  await expect(shell().locator('.video-frame .video-title')).toHaveText('One');
+  await shell().getByRole('toolbar', { name: 'Transport' }).getByRole('button', { name: 'Play' }).click();
+  await expect(shell().locator('.video-frame .video-title')).toHaveText('Two', { timeout: 3000 });
+  await expect(shell().getByRole('toolbar', { name: 'Transport' }).getByRole('button', { name: 'Play' })).toBeVisible({ timeout: 3000 });
+  await expect(shell().getByLabel('Time', { exact: true })).toHaveText('0:01.2');
 });

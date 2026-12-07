@@ -1,4 +1,4 @@
-import { cutLength, fadeAt, lookFilter, musicGain, shapeRatio, shotLength, shotStart, shotTimeAt, speedOf, titleBox, type Cut, type Shot } from './cut-format';
+import { cardInk, isCard, cutLength, fadeAt, lookFilter, musicGain, shapeRatio, shotLength, shotStart, shotTimeAt, speedOf, titleBox, type Cut, type Shot } from './cut-format';
 
 /**
  * Exporting the cut as a film: the shots are played through once, in order, onto a canvas with their titles drawn
@@ -55,10 +55,11 @@ export function exportName(project: string, format: ExportFormat): string {
  * One frame of a shot as the film shows it: black, the picture fitted with its look, darkened by its fades, and its
  * title over it. `dt` is how far into the shot (film seconds). Used by the export and by Save still frame.
  */
-export function drawFrame(g: CanvasRenderingContext2D, el: HTMLVideoElement, shot: Shot, dt: number, w: number, h: number): void {
-  g.fillStyle = '#000';
+export function drawFrame(g: CanvasRenderingContext2D, el: HTMLVideoElement | null, shot: Shot, dt: number, w: number, h: number): void {
+  // A title card is its colour, its words dark or light to suit it.
+  g.fillStyle = shot.card ?? '#000';
   g.fillRect(0, 0, w, h);
-  if (el.videoWidth > 0) {
+  if (el && !isCard(shot) && el.videoWidth > 0) {
     const box = fitRect(el.videoWidth, el.videoHeight, w, h);
     g.filter = lookFilter(shot);
     g.drawImage(el, box.x, box.y, box.w, box.h);
@@ -68,6 +69,9 @@ export function drawFrame(g: CanvasRenderingContext2D, el: HTMLVideoElement, sho
   if (dark > 0) { g.fillStyle = `rgba(0, 0, 0, ${dark})`; g.fillRect(0, 0, w, h); }
   drawTitle(g, shot, w, h, 1 - dark);
 }
+
+/** A film's size when no clip gives one (every shot a title card): 1920 wide, in the cut's shape. */
+export const cardSize = (ratio: number | null): { width: number; height: number } => exportSize(1920, 1080, ratio);
 
 /** A title over the picture, as the viewer shows it: bold, white, centred, where and how large the shot says, with a soft shadow. */
 function drawTitle(g: CanvasRenderingContext2D, shot: Shot, w: number, h: number, alpha = 1): void {
@@ -79,10 +83,13 @@ function drawTitle(g: CanvasRenderingContext2D, shot: Shot, w: number, h: number
   g.font = `700 ${size}px -apple-system, "SF Pro Display", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif`;
   g.textAlign = 'center';
   g.textBaseline = 'alphabetic';
-  g.fillStyle = '#fff';
-  g.shadowColor = 'rgba(0, 0, 0, 0.6)';
-  g.shadowBlur = size * 0.4;
-  g.shadowOffsetY = size * 0.06;
+  g.fillStyle = shot.card ? cardInk(shot.card) : '#fff';
+  // On a card the words sit on flat colour, so they need no shadow.
+  if (!shot.card) {
+    g.shadowColor = 'rgba(0, 0, 0, 0.6)';
+    g.shadowBlur = size * 0.4;
+    g.shadowOffsetY = size * 0.06;
+  }
   g.globalAlpha = alpha;
   g.fillText(text, w / 2, h * box.y, w * 0.9);
   g.restore();
@@ -143,8 +150,10 @@ export async function renderCut(cut: Cut, source: (clip: string) => Promise<stri
       players.push(el);
       music = { el, gain };
     }
-    const first = await load(cut.shots[0]!.clip, cut.shots[0]!.volume ?? 1);
-    const size = exportSize(first.videoWidth, first.videoHeight, shapeRatio(cut.shape));
+    // The film takes the first clip's shape (title cards have none of their own).
+    const firstClip = cut.shots.find((s) => !isCard(s));
+    const first = firstClip ? await load(firstClip.clip, firstClip.volume ?? 1) : null;
+    const size = first ? exportSize(first.videoWidth, first.videoHeight, shapeRatio(cut.shape)) : cardSize(shapeRatio(cut.shape));
     canvas.width = size.width;
     canvas.height = size.height;
     g.fillStyle = '#000';
@@ -159,11 +168,42 @@ export async function renderCut(cut: Cut, source: (clip: string) => Promise<stri
     await Promise.race([audio.resume(), new Promise((r) => window.setTimeout(r, 1000))]);
 
     let next: Promise<HTMLVideoElement> | null = null;
+    let firstUsed = false;
+    const clipAfter = (i: number) => { const s = cut.shots[i + 1]; return s && !isCard(s) ? load(s.clip, s.volume ?? 1) : null; };
     for (let i = 0; i < cut.shots.length; i++) {
       const shot = cut.shots[i]!;
-      const el = i === 0 ? first : await (next ?? load(shot.clip, shot.volume ?? 1));
+      const start = shotStart(cut, i);
+      if (isCard(shot)) {
+        // A title card is drawn for its length by the clock; the next clip is read meanwhile.
+        if (!next && first && !firstUsed && cut.shots[i + 1] === firstClip) { next = Promise.resolve(first); firstUsed = true; }
+        else if (!next) { next = clipAfter(i); next?.catch(() => undefined); }
+        if (recorder.state === 'inactive') recorder.start(1000);
+        else if (recorder.state === 'paused') recorder.resume();
+        if (music) void music.el.play().catch(() => undefined);
+        const len = shotLength(shot);
+        const began = performance.now();
+        await new Promise<void>((resolve, reject) => {
+          const tick = () => {
+            if (signal.aborted) { reject(new DOMException('Stopped', 'AbortError')); return; }
+            const dt = Math.min(len, (performance.now() - began) / 1000);
+            drawFrame(g, null, shot, dt, canvas.width, canvas.height);
+            if (music && cut.music) music.gain.gain.value = musicGain(cut.music, start + dt, total);
+            progress(Math.min(1, (start + dt) / total));
+            if (dt >= len) { resolve(); return; }
+            requestAnimationFrame(tick);
+          };
+          tick();
+        });
+        music?.el.pause();
+        if (i + 1 < cut.shots.length) recorder.pause();
+        progress(Math.min(1, (start + len) / total));
+        continue;
+      }
+      let el: HTMLVideoElement;
+      if (first && !firstUsed && shot === firstClip) { el = first; firstUsed = true; }
+      else el = await (next ?? load(shot.clip, shot.volume ?? 1));
       // The next shot's clip is read while this one plays, so the film does not wait between shots.
-      next = i + 1 < cut.shots.length ? load(cut.shots[i + 1]!.clip, cut.shots[i + 1]!.volume ?? 1) : null;
+      next = clipAfter(i);
       next?.catch(() => undefined);
       const seeked = once(el, 'seeked', signal);
       el.currentTime = shot.in;
@@ -180,7 +220,6 @@ export async function renderCut(cut: Cut, source: (clip: string) => Promise<stri
         el.muted = true;
         await el.play();
       });
-      const start = shotStart(cut, i);
       await new Promise<void>((resolve, reject) => {
         const tick = () => {
           if (signal.aborted) { reject(new DOMException('Stopped', 'AbortError')); return; }

@@ -1,4 +1,4 @@
-import { freshShotId, shotLength, shotStart, speedOf, type Cut, type Shot } from './cut-format';
+import { CARD_COLOURS, freshShotId, shotLength, shotStart, speedOf, type Cut, type Shot } from './cut-format';
 
 /**
  * The Video app's arithmetic, kept apart from the screen so it can be tested: changing the cut (adding, splitting,
@@ -131,4 +131,12 @@ export function parseTimecode(text: string): number | null {
   if (parts.slice(0, -1).some((p) => p.includes('.'))) return null;
   const secs = parts.reduce((sum, p) => sum * 60 + Number(p), 0);
   return Number.isFinite(secs) ? round(secs) : null;
+}
+
+/** The cut with a title card (3 seconds, near black, a title to type) put in at `index` (the end when past it), and its id. */
+export function insertCard(cut: Cut, index = cut.shots.length): { cut: Cut; id: string } {
+  const card: Shot = { id: freshShotId(cut), clip: '', in: 0, out: 3, title: 'Title', card: CARD_COLOURS[0]!.value, titleAt: 'middle', titleSize: 'l' };
+  const shots = [...cut.shots];
+  shots.splice(Math.max(0, Math.min(index, shots.length)), 0, card);
+  return { cut: { ...cut, shots }, id: card.id };
 }
