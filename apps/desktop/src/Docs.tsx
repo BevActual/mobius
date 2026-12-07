@@ -584,12 +584,14 @@ type ShareHow = 'markdown' | 'formatted' | 'html' | 'md' | 'docx' | 'print';
  * earlier version back; Share copies, exports or prints it. A document the agent changed shows those changes as
  * proposals to keep or discard.
  */
-export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onComments, busy = false, toolbarEnd, inFrame = false, afterPage, flush = false }: {
+export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onComments, busy = false, toolbarEnd, inFrame = false, afterPage, besidePage, flush = false }: {
   /** The format tools start right after the title in the top bar (Knowledge). */
   flush?: boolean;
   docs: NotesState;
   /** What goes under the page, in its scroll (Knowledge's Linked from). */
   afterPage?: ReactNode;
+  /** What goes beside the page's text, at its top right (Knowledge's info box). */
+  besidePage?: ReactNode;
   /** The format bar goes in the window's toolbar (Docs, on the frame); without it, it stays above the page (the wiki). */
   inFrame?: boolean;
   /** The folder's own controls, at the end of the format bar (Knowledge's versions), so the page keeps one bar. */
@@ -1182,6 +1184,7 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
             <div className="doc-sheet" data-new={wholeNew || undefined}>
               <EditorContent editor={editor} className="doc-paper" onMouseUp={() => { if (editor) window.setTimeout(() => placeSelection(editor), 0); }}
                 onContextMenu={(e) => { if (!editor) return; e.preventDefault(); setEditMenu({ x: e.clientX, y: e.clientY }); }} />
+              {besidePage}
               {margin && (
                 <aside className="doc-margin" aria-label="Comments on this document">
                   <CommentList state={commentState} text={editor?.state.doc.textContent ?? ''} onShow={showQuote} {...(askAbout ? { onAsk: askAbout } : {})} />

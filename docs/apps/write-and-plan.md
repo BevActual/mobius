@@ -289,5 +289,11 @@ Right-click a page in the panel (or press Shift+F10 on it) to open it, **Move to
 follow), or **Move to Trash** (Delete does the same). A project's memory page (in Projects) stays with its project and is not moved or deleted from here. Undo takes the delete back. Deleted pages wait in the panel's
 **Trash** for 30 days, where you can **Put back** a page or **Delete forever**, and Empty Trash clears them all.
 
+A page about one thing (a person, organisation, project, place, topic or thing) has an **info box** beside its
+text, as on Wikipedia: its kind, the facts at a glance, and the other names it goes by. Add one with the toolbar's
+**Add an info box** button, or start a page from the Person, Organisation, Place or Topic template. The pencil edits
+it, and its kind offers the usual facts to fill in. The box is kept as front matter at the top of the page's Markdown,
+which Obsidian reads as the page's properties. Under **By kind**, the panel lists your People, Organisations and the rest.
+
 
 ![The Knowledge app in Mobius](../readme/apps/knowledge.png)
