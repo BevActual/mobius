@@ -29,6 +29,9 @@
  * A chart is a box too: `{"kind":"chart",...,"chart":{"type":"column","labels":["Q1","Q2"],"series":[{"name":"Sales",
  * "values":[12,18]}]}}`, its type column, line or pie (a pie draws the first series only).
  *
+ * So is a table: `{"kind":"table",...,"table":{"rows":[["Day","Where"],["Mon","Lisbon"]],"header":true}}`, its rows of
+ * cells (at most 20 rows of 10), the first row a header unless `header` is false. `fill` tints the header row.
+ *
  * The deck's theme, its colours and fonts, is one comment line before the first slide (left out for the default):
  *
  *     <!-- theme: {"palette":"ocean","heading":"serif","body":"sans","accent":"#0a84ff"} -->
@@ -40,8 +43,39 @@ export type SlideStyle = 'light' | 'dark' | 'warm' | 'accent';
 export const SLIDE_STYLES: SlideStyle[] = ['light', 'dark', 'warm', 'accent'];
 export type Transition = 'dissolve' | 'none' | 'push' | 'move-in';
 export const TRANSITIONS: Transition[] = ['none', 'dissolve', 'push', 'move-in'];
-export type BoxKind = 'text' | 'rect' | 'ellipse' | 'line' | 'chart';
-export const BOX_KINDS: BoxKind[] = ['text', 'rect', 'ellipse', 'line', 'chart'];
+export type BoxKind = 'text' | 'rect' | 'ellipse' | 'line' | 'chart' | 'table';
+export const BOX_KINDS: BoxKind[] = ['text', 'rect', 'ellipse', 'line', 'chart', 'table'];
+/** A table's cells, row by row (every row as wide as the widest), and whether its first row is a header. */
+export interface TableData { rows: string[][]; header: boolean }
+export const MAX_TABLE_ROWS = 20, MAX_TABLE_COLS = 10;
+/** A table from its JSON, made safe: at most 20 rows of 10 cells, each cell text, rows padded to one width. */
+export function readTable(raw: unknown): TableData | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Record<string, unknown>;
+  const rows = (Array.isArray(r.rows) ? r.rows : []).slice(0, MAX_TABLE_ROWS).map((row) => (Array.isArray(row) ? row : []).slice(0, MAX_TABLE_COLS).map((c) => (c === null || c === undefined ? '' : String(c)).slice(0, 200)));
+  const width = Math.max(0, ...rows.map((row) => row.length));
+  if (rows.length === 0 || width === 0) return null;
+  return { rows: rows.map((row) => [...row, ...Array<string>(width - row.length).fill('')]), header: r.header !== false };
+}
+/** A table as text to edit: a row a line, cells tab-separated. */
+export const tableText = (t: TableData): string => t.rows.map((row) => row.map((c) => c.replace(/[\t\n]/g, ' ')).join('\t')).join('\n');
+/** Text typed or pasted (from Sheets, Excel, or comma-separated) as a table's cells; null when there are none. */
+export function textTable(text: string, header: boolean): TableData | null {
+  const lines = text.replace(/\r\n?/g, '\n').split('\n').filter((l) => l.trim() !== '');
+  if (lines.length === 0) return null;
+  const sep = lines.some((l) => l.includes('\t')) ? '\t' : ',';
+  return readTable({ rows: lines.map((l) => l.split(sep).map((c) => c.trim())), header });
+}
+/** The table with a row (`at`, before that row) or a column added or taken out; never below one row and one column. */
+export function reshapeTable(t: TableData, change: { add: 'row' | 'column'; at: number } | { remove: 'row' | 'column'; at: number }): TableData {
+  const width = t.rows[0]?.length ?? 1;
+  if ('add' in change) {
+    if (change.add === 'row') return t.rows.length >= MAX_TABLE_ROWS ? t : { ...t, rows: [...t.rows.slice(0, change.at), Array<string>(width).fill(''), ...t.rows.slice(change.at)] };
+    return width >= MAX_TABLE_COLS ? t : { ...t, rows: t.rows.map((row) => [...row.slice(0, change.at), '', ...row.slice(change.at)]) };
+  }
+  if (change.remove === 'row') return t.rows.length <= 1 ? t : { ...t, rows: t.rows.filter((_, i) => i !== change.at) };
+  return width <= 1 ? t : { ...t, rows: t.rows.map((row) => row.filter((_, j) => j !== change.at)) };
+}
 export type ChartType = 'column' | 'line' | 'pie';
 export const CHART_TYPES: ChartType[] = ['column', 'line', 'pie'];
 /** A chart's numbers: one label per value, and one or more named series. */
@@ -80,7 +114,7 @@ export function tableChart(text: string, type: ChartType): ChartData | null {
   return readChart({ type, labels: body.map((r) => r[0] ?? ''), series: Array.from({ length: width }, (_, j) => ({ name: names[j] || `Series ${j + 1}`, values: body.map((r) => num(r[j + 1])) })) });
 }
 /** A free box over the slide's layout: where it is (percent of the slide), what kind, and its words and colours. */
-export interface Box { kind: BoxKind; x: number; y: number; w: number; h: number; text?: string; size?: number; fill?: string; color?: string; flip?: boolean; chart?: ChartData }
+export interface Box { kind: BoxKind; x: number; y: number; w: number; h: number; text?: string; size?: number; fill?: string; color?: string; flip?: boolean; chart?: ChartData; table?: TableData }
 export interface Slide { style: SlideStyle; kicker: string; title: string; bullets: string[]; text: string; notes: string; picture: string; skip: boolean; transition: Transition; boxes: Box[]; /** Play brings the bullets in one at a time. */ build?: boolean }
 
 export const blankSlide = (): Slide => ({ style: 'light', kicker: '', title: '', bullets: [], text: '', notes: '', picture: '', skip: false, transition: 'dissolve', boxes: [] });
@@ -138,6 +172,7 @@ export function readBox(json: string): Box | null {
   if (typeof r.color === 'string' && COLOUR.test(r.color)) box.color = r.color.toLowerCase();
   if (r.flip === true && box.kind === 'line') box.flip = true;
   if (box.kind === 'chart') { const chart = readChart(r.chart); if (!chart) return null; box.chart = chart; delete box.fill; }
+  if (box.kind === 'table') { const table = readTable(r.table); if (!table) return null; box.table = table; delete box.text; }
   return box;
 }
 /** A box as its comment line; `-->` never appears inside, so the comment can't end early. */

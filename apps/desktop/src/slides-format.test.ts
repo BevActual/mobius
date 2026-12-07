@@ -140,3 +140,26 @@ describe('builds', () => {
     expect(writeDeck(slides)).toBe(deck);
   });
 });
+
+describe('tables', () => {
+  it('reads a table box safely and writes it back', async () => {
+    const { readBox, writeBox, readTable } = await import('./slides-format');
+    const box = readBox('{"kind":"table","x":10,"y":20,"w":60,"h":40,"text":"x","table":{"rows":[["Day","Where"],["Mon"]]}}');
+    expect(box).toEqual({ kind: 'table', x: 10, y: 20, w: 60, h: 40, table: { header: true, rows: [['Day', 'Where'], ['Mon', '']] } });
+    expect(readBox(writeBox(box!).slice('<!-- box: '.length, -' -->'.length))).toEqual(box);
+    expect(readBox('{"kind":"table","x":1,"y":1,"w":1,"h":1,"table":{"rows":[]}}')).toBeNull();
+    const big = readTable({ rows: Array.from({ length: 30 }, () => Array.from({ length: 14 }, () => 'a')), header: false })!;
+    expect([big.rows.length, big.rows[0]!.length, big.header]).toEqual([20, 10, false]);
+  });
+  it('pastes cells and adds or takes out rows and columns', async () => {
+    const { textTable, tableText, reshapeTable } = await import('./slides-format');
+    const t = textTable('Day\tWhere\nMon\tLisbon\n', true)!;
+    expect(t.rows).toEqual([['Day', 'Where'], ['Mon', 'Lisbon']]);
+    expect(tableText(t)).toBe('Day\tWhere\nMon\tLisbon');
+    expect(textTable('a, b\nc', false)!.rows).toEqual([['a', 'b'], ['c', '']]);
+    expect(reshapeTable(t, { add: 'row', at: 1 }).rows).toEqual([['Day', 'Where'], ['', ''], ['Mon', 'Lisbon']]);
+    expect(reshapeTable(t, { add: 'column', at: 2 }).rows[1]).toEqual(['Mon', 'Lisbon', '']);
+    expect(reshapeTable(t, { remove: 'column', at: 0 }).rows).toEqual([['Where'], ['Lisbon']]);
+    expect(reshapeTable({ rows: [['a']], header: true }, { remove: 'row', at: 0 }).rows).toEqual([['a']]);
+  });
+});

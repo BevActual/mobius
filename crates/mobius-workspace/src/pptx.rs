@@ -116,6 +116,56 @@ fn picture_shape(s: &mut Shapes, rel: &str, (x, y, w, h): (i64, i64, i64, i64), 
     ));
 }
 
+/// A Slides table as a PowerPoint table: its columns share the box's width, its rows its height; the header row
+/// (when it has one) bold on a tint of the box's fill or the words' colour, hairlines under each row.
+fn table_shape(s: &mut Shapes, (x, y, w, h): (i64, i64, i64, i64), b: &Value, ink: &str, font: &str, size: f64) {
+    let rows: Vec<Vec<String>> = b
+        .pointer("/table/rows")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .take(20)
+        .map(|r| r.as_array().into_iter().flatten().take(10).map(|c| c.as_str().unwrap_or_default().to_owned()).collect())
+        .collect();
+    let width = rows.iter().map(Vec::len).max().unwrap_or(0);
+    if width == 0 {
+        return;
+    }
+    let header = b.pointer("/table/header").and_then(Value::as_bool).unwrap_or(true);
+    let colour = b.get("color").and_then(hex).unwrap_or_else(|| ink.to_owned());
+    let tint = match b.get("fill").and_then(hex) {
+        Some(f) => format!("<a:solidFill><a:srgbClr val=\"{f}\"><a:alpha val=\"30000\"/></a:srgbClr></a:solidFill>"),
+        None => format!("<a:solidFill><a:srgbClr val=\"{colour}\"><a:alpha val=\"10000\"/></a:srgbClr></a:solidFill>"),
+    };
+    let pt = 0.9 * EM_PT * size;
+    let (col_w, row_h) = (w.max(1) / width as i64, h.max(1) / rows.len() as i64);
+    let id = s.id();
+    let mut xml = format!(
+        "<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"{id}\" name=\"Table {id}\"/><p:cNvGraphicFramePr><a:graphicFrameLocks noGrp=\"1\"/></p:cNvGraphicFramePr><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x=\"{x}\" y=\"{y}\"/><a:ext cx=\"{}\" cy=\"{}\"/></p:xfrm><a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/table\"><a:tbl><a:tblPr firstRow=\"{}\"/><a:tblGrid>",
+        col_w * width as i64,
+        row_h * rows.len() as i64,
+        u8::from(header)
+    );
+    for _ in 0..width {
+        xml.push_str(&format!("<a:gridCol w=\"{col_w}\"/>"));
+    }
+    xml.push_str("</a:tblGrid>");
+    for (r, row) in rows.iter().enumerate() {
+        let head = header && r == 0;
+        xml.push_str(&format!("<a:tr h=\"{row_h}\">"));
+        for c in 0..width {
+            let words = row.get(c).map(String::as_str).unwrap_or_default();
+            let para = if words.is_empty() { format!("<a:p><a:endParaRPr lang=\"en-US\" sz=\"{}\"/></a:p>", pt100(pt)) } else { format!("<a:p>{}</a:p>", run(words, pt, head, &colour, font, None)) };
+            let line = format!("<a:lnB w=\"{}\"><a:solidFill><a:srgbClr val=\"{colour}\"><a:alpha val=\"{}\"/></a:srgbClr></a:solidFill></a:lnB>", if head { 19_050 } else { 9_525 }, if head { 45_000 } else { 22_000 });
+            let fill = if head { tint.as_str() } else { "<a:noFill/>" };
+            xml.push_str(&format!("<a:tc><a:txBody><a:bodyPr/><a:lstStyle/>{para}</a:txBody><a:tcPr><a:lnL><a:noFill/></a:lnL><a:lnR><a:noFill/></a:lnR><a:lnT><a:noFill/></a:lnT>{line}{fill}</a:tcPr></a:tc>"));
+        }
+        xml.push_str("</a:tr>");
+    }
+    xml.push_str("</a:tbl></a:graphicData></a:graphic></p:graphicFrame>");
+    s.xml.push_str(&xml);
+}
+
 fn media_ext(bytes: &[u8]) -> Option<&'static str> {
     if bytes.starts_with(b"\x89PNG") {
         Some("png")
@@ -294,6 +344,7 @@ pub fn deck_to_pptx(deck: &Value, picture: &dyn Fn(&str) -> Option<Vec<u8>>) -> 
                         (0.15 * EM_PT * 12_700.0).round() as i64
                     ));
                 }
+                "table" => table_shape(&mut shapes, frame, b, &ink, &body_font, size),
                 "chart" => {
                     // A chart goes as the picture the window drew of it.
                     let png = b.get("png").and_then(Value::as_str).and_then(crate::notes::from_base64);
@@ -484,6 +535,8 @@ struct ShapeIn {
     plain: Vec<bool>,
     at: Option<(i64, i64, i64, i64)>,
     picture: Option<String>,
+    /// A table's cells, row by row, and whether its first row is a header.
+    table: Option<(Vec<Vec<String>>, bool)>,
 }
 
 /// The shapes of a slide or notes part, in order, each with its words by paragraph.
@@ -497,6 +550,8 @@ fn shapes_of(xml: &[u8]) -> Vec<ShapeIn> {
     let (mut in_t, mut depth, mut show) = (false, 0usize, true);
     let mut in_xfrm = false;
     let mut off = (0i64, 0i64);
+    // Inside a table: the cell being read, its paragraphs joined by new lines.
+    let mut cell: Option<String> = None;
     loop {
         match reader.read_event_into(&mut buf) {
             Ok(XmlEvent::Start(e)) => {
@@ -517,8 +572,28 @@ fn shapes_of(xml: &[u8]) -> Vec<ShapeIn> {
                         }
                     }
                     "t" if para.is_some() => in_t = true,
-                    // Groups, tables and charts: their words are not read as slide text.
-                    "grpSp" | "graphicFrame" if shape.is_none() => show = false,
+                    // A table is read as a table; groups and charts: their words are not read as slide text.
+                    "tbl" if shape.is_some() && show => {
+                        if let Some(s) = shape.as_mut() {
+                            s.table = Some((Vec::new(), true));
+                        }
+                    }
+                    "tr" => {
+                        if let Some((rows, _)) = shape.as_mut().and_then(|s| s.table.as_mut()) {
+                            rows.push(Vec::new());
+                        }
+                    }
+                    "tc" if shape.as_ref().is_some_and(|s| s.table.is_some()) => cell = Some(String::new()),
+                    "tblPr" => {
+                        if let Some((_, header)) = shape.as_mut().and_then(|s| s.table.as_mut()) {
+                            *header = attr(&e, "firstRow").is_some_and(|v| v == "1" || v == "true");
+                        }
+                    }
+                    "graphicFrame" if shape.is_none() => {
+                        shape = Some(ShapeIn::default());
+                        depth = 0;
+                    }
+                    "grpSp" if shape.is_none() => show = false,
                     _ => {}
                 }
                 if shape.is_some() && matches!(name.as_str(), "grpSp") {
@@ -532,6 +607,16 @@ fn shapes_of(xml: &[u8]) -> Vec<ShapeIn> {
                     }
                 }
                 "buNone" if para.is_some() => para_plain = true,
+                "tblPr" => {
+                    if let Some((_, header)) = shape.as_mut().and_then(|s| s.table.as_mut()) {
+                        *header = attr(&e, "firstRow").is_some_and(|v| v == "1" || v == "true");
+                    }
+                }
+                "tc" => {
+                    if let Some(row) = shape.as_mut().and_then(|s| s.table.as_mut()).and_then(|(rows, _)| rows.last_mut()) {
+                        row.push(String::new());
+                    }
+                }
                 "ph" => {
                     if let Some(s) = shape.as_mut() {
                         s.placeholder = Some(attr(&e, "type").unwrap_or_else(|| "body".into()));
@@ -582,12 +667,23 @@ fn shapes_of(xml: &[u8]) -> Vec<ShapeIn> {
                 "t" => in_t = false,
                 "xfrm" => in_xfrm = false,
                 "p" => {
-                    if let (Some(s), Some(p)) = (shape.as_mut(), para.take()) {
+                    if let (Some(c), Some(p)) = (cell.as_mut(), para.as_ref()) {
+                        if !c.is_empty() {
+                            c.push('\n');
+                        }
+                        c.push_str(p.trim());
+                        para = None;
+                    } else if let (Some(s), Some(p)) = (shape.as_mut(), para.take()) {
                         s.paragraphs.push(p);
                         s.plain.push(para_plain);
                     }
                 }
-                "sp" | "pic" if depth == 0 => {
+                "tc" => {
+                    if let (Some(c), Some(row)) = (cell.take(), shape.as_mut().and_then(|s| s.table.as_mut()).and_then(|(rows, _)| rows.last_mut())) {
+                        row.push(c);
+                    }
+                }
+                "sp" | "pic" | "graphicFrame" if depth == 0 => {
                     if let Some(s) = shape.take() {
                         out.push(s);
                     }
@@ -599,7 +695,6 @@ fn shapes_of(xml: &[u8]) -> Vec<ShapeIn> {
                         show = true;
                     }
                 }
-                "graphicFrame" if shape.is_none() => show = true,
                 _ => {}
             },
             Ok(XmlEvent::Eof) | Err(_) => break,
@@ -657,6 +752,14 @@ pub fn pptx_to_deck(bytes: &[u8]) -> Result<DeckIn, String> {
         for shape in shapes_of(&xml) {
             let words: Vec<String> = shape.paragraphs.iter().map(|p| p.trim().to_owned()).collect();
             let has_words = words.iter().any(|w| !w.is_empty());
+            if let Some((rows, header)) = &shape.table {
+                // A table keeps its place and its cells, as a Slides table (at most 20 rows of 10).
+                let rows: Vec<Vec<String>> = rows.iter().filter(|r| !r.is_empty()).take(20).map(|r| r.iter().take(10).map(|c| c.chars().take(200).collect()).collect()).collect();
+                if let (false, Some((x, y, w, h))) = (rows.is_empty(), shape.at) {
+                    slide.boxes.push(serde_json::json!({ "kind": "table", "x": pct(x, size_w), "y": pct(y, size_h), "w": pct(w, size_w), "h": pct(h, size_h), "table": { "rows": rows, "header": header } }));
+                }
+                continue;
+            }
             match shape.placeholder.as_deref() {
                 Some("title" | "ctrTitle") if slide.title.is_empty() && has_words => slide.title = words.iter().filter(|w| !w.is_empty()).cloned().collect::<Vec<_>>().join(" "),
                 Some("body" | "subTitle" | "obj") if has_words => {
@@ -798,7 +901,7 @@ mod tests {
         let deck = json!({ "title": "Offsite", "slides": [
             { "bg": { "from": "#5856d6", "to": "#2c2a6e", "angle": 160 }, "ink": "#ffffff", "heading": "Georgia", "body": "Arial", "kicker": "Offsite 2027", "title": "Lisbon, together", "bullets": [], "text": "", "notes": "Welcome everyone.\nThirty seconds.", "picture": "", "fit": "", "skip": false, "transition": "push", "boxes": [] },
             { "bg": { "from": "#fff8f0" }, "ink": "#1d1a2e", "heading": "Arial", "body": "Arial", "kicker": "", "title": "Plan & budget", "bullets": ["Three days", "Eight <people>"], "text": "Doors at 9", "notes": "", "picture": "Deck files/photo.png", "fit": "side", "skip": true, "transition": "dissolve",
-              "boxes": [ { "kind": "text", "x": 10, "y": 70, "w": 40, "h": 12, "text": "Bring shoes", "size": 2 }, { "kind": "rect", "x": 60, "y": 20, "w": 30, "h": 30, "fill": "#ffcc00" }, { "kind": "line", "x": 5, "y": 5, "w": 20, "h": 0, "flip": true } ] },
+              "boxes": [ { "kind": "text", "x": 10, "y": 70, "w": 40, "h": 12, "text": "Bring shoes", "size": 2 }, { "kind": "rect", "x": 60, "y": 20, "w": 30, "h": 30, "fill": "#ffcc00" }, { "kind": "line", "x": 5, "y": 5, "w": 20, "h": 0, "flip": true }, { "kind": "table", "x": 10, "y": 30, "w": 50, "h": 30, "fill": "#0a84ff", "table": { "header": true, "rows": [["Day", "Where"], ["Mon", "Lisbon & <Porto>"], ["", "Faro"]] } } ] },
         ] });
         let png = tiny_png();
         let bytes = deck_to_pptx(&deck, &|link| (link == "Deck files/photo.png").then(|| png.clone())).expect("written");
@@ -823,7 +926,11 @@ mod tests {
         assert_eq!((back.slides[0].kicker.as_str(), back.slides[0].title.as_str()), ("Offsite 2027", "Lisbon, together"));
         let second = &back.slides[1];
         assert_eq!((second.title.as_str(), second.bullets.clone(), second.text.as_str()), ("Plan & budget", vec!["Three days".to_owned(), "Eight <people>".to_owned()], "Doors at 9"));
-        assert_eq!(second.boxes.len(), 1);
+        assert_eq!(second.boxes.len(), 2);
+        // The table comes back as a table, its cells and header row kept.
+        assert_eq!(second.boxes[1]["kind"], "table");
+        assert_eq!(second.boxes[1]["table"], serde_json::json!({ "rows": [["Day", "Where"], ["Mon", "Lisbon & <Porto>"], ["", "Faro"]], "header": true }));
+        assert_eq!((second.boxes[1]["x"].as_f64(), second.boxes[1]["y"].as_f64()), (Some(10.0), Some(30.0)));
         assert_eq!((second.boxes[0]["x"].as_f64(), second.boxes[0]["y"].as_f64(), second.boxes[0]["text"].as_str()), (Some(10.0), Some(70.0), Some("Bring shoes")));
         assert!(deck_markdown(&back.slides, "Deck files").starts_with("### Offsite 2027\n## Lisbon, together\n\nNotes:\nWelcome everyone.\nThirty seconds.\n\n---\n\n<!-- skip -->\n## Plan & budget\n- Three days\n- Eight <people>\n\n![](Deck%20files/slide%20picture%201.png)\n\nDoors at 9\n\n<!-- box: "));
     }

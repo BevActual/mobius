@@ -201,6 +201,14 @@
 .slides-colour[aria-pressed="true"] { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 20%, transparent), 0 0 0 2px var(--bg), 0 0 0 4px var(--ink); }
 /* A chart box: drawn in the slide's own units, its words the slide's colour. */
 .slide-face .slide-box[data-kind="chart"] { padding: 0; }
+.slide-face .slide-box[data-kind="table"] { padding: 0; align-items: flex-start; }
+.slide-face .slide-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 0.6em; line-height: 1.3; text-align: left; }
+.slide-face .slide-table th, .slide-face .slide-table td { padding: 0.35em 0.6em; border-bottom: 0.06em solid color-mix(in srgb, currentColor 22%, transparent); overflow: hidden; overflow-wrap: break-word; vertical-align: top; }
+.slide-face .slide-table th { font-weight: 600; }
+.slide-face .slide-table[data-header] tr:first-child { background: color-mix(in srgb, currentColor 10%, transparent); }
+.slide-face .slide-table[data-header] tr:first-child th { border-bottom-width: 0.1em; border-bottom-color: color-mix(in srgb, currentColor 45%, transparent); }
+.slides-canvas .slide-table-input { width: 100%; min-width: 0; margin: 0; padding: 0; border: none; background: transparent; color: inherit; font: inherit; outline: none; cursor: text; }
+.slides-canvas .slide-table-input:focus { box-shadow: 0 0.08em 0 0 var(--sel, #0a84ff); }
 .slide-face .slide-chart { width: 100%; height: 100%; overflow: visible; }
 .slide-face .slide-chart text { fill: currentColor; font-family: inherit; }
 .slide-face .slide-chart .slide-chart-grid { stroke: currentColor; stroke-opacity: 0.15; stroke-width: 1.5; }
