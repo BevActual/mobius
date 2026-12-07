@@ -5,6 +5,7 @@ import { onCommand } from './commands';
 import { KEPT_EVENT, keepTurn, keptTurns, turnId } from './ReviewStrip';
 import { isNotesFailure, type DbCell, type DbChoice, type DbResult, type WorkbookInfo } from '@mobius/shared';
 import { ChoiceChip, ChoiceInput, ChoicesDialog, choiceColour } from './DbChoices';
+import { LinkChip, LinkDialog, LinkInput, linkId } from './DbLinks';
 import { calendarColumnFor, coverColumnFor, dayOf, formColumns, monthDays, monthOf, withDay, choiceOf, choicesFrom, choiceValuesQuery, laneValuesQuery, showCell, BOARD_ROWS, boardGroupFor, boardLanes, boardQuery, COLUMN_TYPES, COND_OPS, SUMMARIES, type Cond, type CondOp, type Summary, columnDecimals, createdQuery, editText, ROWID, typedValue, nextSort, PAGE_ROWS, pageLine, sheetToCsv, showCellIn, structureQuery, toCsv, type Browse } from './db-view';
 import type { DatabasesState, DbView } from './useDatabases';
 import { ReviewActions, WhyThis } from './ReviewBar';
@@ -273,6 +274,19 @@ interface GridEdit {
   onKey: (e: React.KeyboardEvent) => void;
   /** A choice typed into a pick-list cell that it did not have yet: added to its column. */
   addChoice?: (col: number, choice: DbChoice) => Promise<boolean>;
+  /** A value kept as it is (a linked row's number), not typed. */
+  saveValue?: (row: number, col: number, value: DbCell) => Promise<boolean>;
+}
+
+/** A link column as the grid shows it: the table it points at, and the names of the rows on the page. */
+type GridLink = { database: string; to: string; labels: Readonly<Record<string, string>> };
+
+/** A link cell: the linked row's name as a chip, or its number marked as gone when that row is no longer there. */
+function LinkCell({ link, v }: { link: GridLink; v: DbCell }) {
+  if (v === null || v === '') return null;
+  const id = linkId(v);
+  const label = id !== null ? link.labels[String(id)] : undefined;
+  return label !== undefined ? <LinkChip label={label} /> : <LinkChip label={`#${editText(v)}`} gone />;
 }
 
 /** One cell being typed into: Enter or leaving it keeps the text, Escape puts it back. */
@@ -296,7 +310,7 @@ interface GridHead {
   adding: ReactNode;
 }
 
-function Grid({ columns, rows, sort, onSort, edit, head, foot, choices = [] }: { columns: string[]; rows: DbCell[][]; sort?: Browse['sort']; onSort?: (column: string) => void; edit?: GridEdit; head?: GridHead; foot?: ReactNode; /** Each column's choices, for a pick-list column. */ choices?: readonly (readonly DbChoice[] | undefined)[] }) {
+function Grid({ columns, rows, sort, onSort, edit, head, foot, choices = [], links = [] }: { columns: string[]; rows: DbCell[][]; sort?: Browse['sort']; onSort?: (column: string) => void; edit?: GridEdit; head?: GridHead; foot?: ReactNode; /** Each column's choices, for a pick-list column. */ choices?: readonly (readonly DbChoice[] | undefined)[]; /** Each link column's table and row names. */ links?: readonly (GridLink | undefined)[] }) {
   const decimals = columns.map((_, j) => columnDecimals(rows, j));
   const table = useRef<HTMLTableElement>(null);
   // The active cell takes focus when it moves, and again when typing into it ends, if the grid had it.
@@ -340,7 +354,11 @@ function Grid({ columns, rows, sort, onSort, edit, head, foot, choices = [] }: {
                   onMouseDown={edit && !typing ? () => edit.setActive({ row: i, col: j }) : undefined}
                   onDoubleClick={edit && !typing ? () => edit.setEditing({ row: i, col: j }) : undefined}
                   onContextMenu={edit ? (e) => { edit.setActive({ row: i, col: j }); edit.menu(e, i, j); } : undefined}>
-                  {typing && choices[j] ? <ChoiceInput start={editText(v)} choices={choices[j]!} onDone={(text, byKey, added) => {
+                  {typing && links[j] ? <LinkInput database={links[j]!.database} to={links[j]!.to} start={linkId(v)} onDone={(id, byKey) => {
+                    edit.setEditing(null);
+                    if (byKey) afterPaint(() => table.current?.querySelector<HTMLElement>('td[tabindex="0"]')?.focus());
+                    if (id !== undefined && id !== linkId(v) && edit.saveValue) void edit.saveValue(i, j, id);
+                  }} /> : typing && choices[j] ? <ChoiceInput start={editText(v)} choices={choices[j]!} onDone={(text, byKey, added) => {
                     edit.setEditing(null);
                     if (byKey) afterPaint(() => table.current?.querySelector<HTMLElement>('td[tabindex="0"]')?.focus());
                     if (text === null) return;
@@ -350,7 +368,7 @@ function Grid({ columns, rows, sort, onSort, edit, head, foot, choices = [] }: {
                     // Finished from the keyboard, the cell keeps focus, so the keys go on working in the grid.
                     if (byKey) afterPaint(() => table.current?.querySelector<HTMLElement>('td[tabindex="0"]')?.focus());
                     if (text !== null) void edit.save(i, j, text);
-                  }} /> : (() => { const c = choiceOf(choices[j], v); return c ? <ChoiceChip choice={c} /> : showCellIn(v, decimals[j] ?? 0); })()}
+                  }} /> : links[j] ? <LinkCell link={links[j]!} v={v} /> : (() => { const c = choiceOf(choices[j], v); return c ? <ChoiceChip choice={c} /> : showCellIn(v, decimals[j] ?? 0); })()}
                 </td>
               );
             })}</tr>
@@ -376,7 +394,41 @@ function Loading() {
 
 
 /** The grid's active row, for the Record panel: each column and its value, and a way to change one. */
-type RecordRow = { key: string; at: number; columns: string[]; values: DbCell[]; save?: (col: number, text: string) => void };
+type RecordRow = {
+  key: string; at: number; columns: string[]; values: DbCell[]; save?: (col: number, text: string) => void;
+  /** Link columns, shown by the linked row's name. */
+  links?: readonly (GridLink | undefined)[];
+  /** Where the row is, to list the rows elsewhere that link to it; `open` goes to one of their tables. */
+  source?: { database: string; table: string; rowid: number; open: (table: string) => void };
+};
+
+type LinkedFrom = { table: string; column: string; rowid: number; label: string };
+
+/** The rows in other tables whose link columns point at this one, grouped by table and column. */
+function LinkedFromList({ source }: { source: NonNullable<RecordRow['source']> }) {
+  const [rows, setRows] = useState<LinkedFrom[] | null>(null);
+  useEffect(() => {
+    const api = window.mobius.databases;
+    if (!api?.linkedFrom) { setRows([]); return undefined; }
+    let live = true;
+    void api.linkedFrom(source.database, source.table, source.rowid).then((r) => { if (live) setRows(isNotesFailure(r) ? [] : r.rows); });
+    return () => { live = false; };
+  }, [source.database, source.table, source.rowid]);
+  if (!rows || rows.length === 0) return null;
+  const groups = new Map<string, LinkedFrom[]>();
+  for (const r of rows) { const k = `${r.table}\n${r.column}`; groups.set(k, [...(groups.get(k) ?? []), r]); }
+  return (
+    <section className="db-linked" aria-label="Linked from">
+      <h3 className="db-record-line">Linked from</h3>
+      {[...groups.values()].map((g) => (
+        <div key={`${g[0]!.table}:${g[0]!.column}`} className="db-linked-group">
+          <button type="button" className="db-linked-head" title={`Open ${g[0]!.table}`} onClick={() => source.open(g[0]!.table)}>{g[0]!.table} · {g[0]!.column}<span className="db-count">{g.length}</span></button>
+          <span className="db-linked-rows">{g.map((r) => <LinkChip key={r.rowid} label={r.label} />)}</span>
+        </div>
+      ))}
+    </section>
+  );
+}
 
 /** Record (right dock, hidden until asked for): the active row, one column to a line, each changed in place. */
 function RecordPanel({ row }: { row: RecordRow | null }) {
@@ -386,6 +438,13 @@ function RecordPanel({ row }: { row: RecordRow | null }) {
       <p className="db-record-line">Row {row.at + 1}</p>
       {row.columns.map((c, j) => {
         const v = row.values[j] ?? null;
+        const link = row.links?.[j];
+        if (link) return (
+          <div key={`${row.key}:${j}`} className="db-record-field">
+            <span>{c}</span>
+            <span className="db-record-link">{v === null || v === '' ? <span className="db-record-none">No {link.to} row</span> : <LinkCell link={link} v={v} />}</span>
+          </div>
+        );
         return (
           <label key={`${row.key}:${j}:${editText(v)}`} className="db-record-field">
             <span>{c}</span>
@@ -395,6 +454,7 @@ function RecordPanel({ row }: { row: RecordRow | null }) {
           </label>
         );
       })}
+      {row.source && <LinkedFromList source={row.source} />}
     </form>
   );
 }
@@ -424,6 +484,32 @@ function DataView({ db, onRecord }: { db: DatabasesState; onRecord?: (row: Recor
   const typeOf = (c: string) => types.find((t) => t.name === c)?.type ?? '';
   const choicesOf = (c: string) => types.find((t) => t.name === c)?.choices;
   const choices = columns.map(choicesOf);
+  // Link columns: the names of the rows this page points at, read once the page is here.
+  const linkTo = columns.map((c) => types.find((t) => t.name === c)?.link);
+  const [labels, setLabels] = useState<Record<string, Record<string, string>>>({});
+  const linkKey = linkTo.join('\n');
+  useEffect(() => {
+    const api = window.mobius.databases;
+    if (!api?.linkLabels || !db.open || !r?.ok) return undefined;
+    let live = true;
+    const name = db.open;
+    void Promise.all(linkTo.map(async (to, j) => {
+      if (!to) return null;
+      const ids = [...new Set(rows.map((x) => linkId(x[j] ?? null)).filter((id): id is number => id !== null))];
+      if (ids.length === 0) return [to, {}] as const;
+      const got = await api.linkLabels!(name, to, ids);
+      return [to, isNotesFailure(got) ? {} : got.labels] as const;
+    })).then((all) => {
+      if (!live) return;
+      const next: Record<string, Record<string, string>> = {};
+      for (const x of all) if (x) next[x[0]] = { ...next[x[0]], ...x[1] };
+      setLabels(next);
+    });
+    return () => { live = false; };
+  }, [r, linkKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const links: (GridLink | undefined)[] = linkTo.map((to) => (to && db.open ? { database: db.open, to, labels: labels[to] ?? {} } : undefined));
+  const [linking, setLinking] = useState<string | null>(null);
+  const otherTables = (db.list.find((d) => d.name === db.open)?.tables ?? []).map((t) => t.name);
   // A column's choices being edited, and making a column a pick list from the values it holds.
   const [choosing, setChoosing] = useState<string | null>(null);
   const makeChoices = async (column: string) => {
@@ -460,6 +546,7 @@ function DataView({ db, onRecord }: { db: DatabasesState; onRecord?: (row: Recor
   const edit: GridEdit | undefined = hasId ? {
     save, editing, setEditing, active, setActive, onKey,
     addChoice: (j, choice) => db.setChoices(columns[j]!, [...(choices[j] ?? []), choice]),
+    saveValue: (i, j, value) => db.setCell(rowid(i), columns[j]!, rows[i]![j] ?? null, value),
     menu: (e, row, col) => { e.preventDefault(); const at = 'clientX' in e ? { x: e.clientX, y: e.clientY } : (() => { const b = e.currentTarget.getBoundingClientRect(); return { x: b.left + 8, y: b.bottom }; })(); setMenu({ ...at, row, col }); },
   } : undefined;
   // Text only, with each item's keys: there is no standard icon for Set to NULL, so none of the items has one.
@@ -506,6 +593,9 @@ function DataView({ db, onRecord }: { db: DatabasesState; onRecord?: (row: Recor
     ...(db.canChoose ? (choicesOf(m.column)
       ? [{ label: 'Edit choices…', separated: true, run: () => setChoosing(m.column) }, { label: 'Make a plain column', run: () => void db.setChoices(m.column, []) }]
       : [{ label: 'Make a pick list', separated: true, run: () => void makeChoices(m.column) }]) : []),
+    ...(db.canLink && !choicesOf(m.column) ? (linkTo[columns.indexOf(m.column)]
+      ? [{ label: 'Unlink column', separated: !db.canChoose, run: () => void db.setLink(m.column, null) }]
+      : [{ label: 'Link to a table…', separated: !db.canChoose, run: () => setLinking(m.column) }]) : []),
     { label: 'Delete column…', danger: true, separated: true, disabled: columns.length <= 1, run: () => setDropping(m.column) },
   ];
   const undo = db.undo && db.undo.db === db.open && db.undo.table === db.table ? db.undo : null;
@@ -514,8 +604,12 @@ function DataView({ db, onRecord }: { db: DatabasesState; onRecord?: (row: Recor
   useEffect(() => {
     if (!onRecord) return;
     if (at < 0 || !rows[at]) { onRecord(null); return; }
-    onRecord({ key: `${db.table}:${hasId ? rowid(at) : at}`, at: db.browse.page * PAGE_ROWS + at, columns, values: rows[at]!, save: hasId ? (j, text) => void save(at, j, text) : undefined });
-  }, [r, at, db.table]); // eslint-disable-line react-hooks/exhaustive-deps
+    const name = db.open, table = db.table;
+    onRecord({
+      key: `${db.table}:${hasId ? rowid(at) : at}`, at: db.browse.page * PAGE_ROWS + at, columns, values: rows[at]!, save: hasId ? (j, text) => void save(at, j, text) : undefined,
+      links, source: hasId && name && table ? { database: name, table, rowid: rowid(at), open: (t) => void db.choose(name, t) } : undefined,
+    });
+  }, [r, at, db.table, labels]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => onRecord?.(null), []); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <>
@@ -552,7 +646,11 @@ function DataView({ db, onRecord }: { db: DatabasesState; onRecord?: (row: Recor
               })();
             }} />
         )}
-        {r?.ok && <Grid choices={choices} columns={columns} rows={rows} sort={db.browse.sort} onSort={(c) => db.setBrowse({ sort: nextSort(db.browse.sort, c) })} edit={edit} head={head}
+        {linking && (
+          <LinkDialog column={linking} tables={otherTables} onClose={() => setLinking(null)}
+            onDone={(to) => { const c = linking; setLinking(null); void db.setLink(c, to); }} />
+        )}
+        {r?.ok && <Grid choices={choices} links={links} columns={columns} rows={rows} sort={db.browse.sort} onSort={(c) => db.setBrowse({ sort: nextSort(db.browse.sort, c) })} edit={edit} head={head}
           foot={summarised && (shown > 0 || db.browse.page > 0) ? <SummaryRow db={db} columns={columns} numeric={numeric} /> : undefined} />}
         {r?.ok && shown === 0 && db.browse.page === 0 && (
           <div className="db-empty">

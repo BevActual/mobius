@@ -323,7 +323,9 @@ export interface CodeEntry { path: string; folder: boolean; depth: number }
 /** The Database app: SQLite files in `databases/`, their tables, and what a query gave. */
 /** A pick-list column's choice: its name, as written in the cells, and its colour. */
 export interface DbChoice { name: string; colour: 'stone' | 'red' | 'amber' | 'yellow' | 'green' | 'teal' | 'blue' | 'violet' | 'pink' | 'coral' }
-export interface DbColumn { name: string; type: string; /** A pick-list column's choices, kept beside the database (older cores send none). */ choices?: DbChoice[] }
+export interface DbColumn { name: string; type: string; /** A pick-list column's choices, kept beside the database (older cores send none). */ choices?: DbChoice[]; /** A link column: the table whose rows it points at by rowid (older cores send none). */ link?: string }
+/** A row another table can link to: its rowid and the text that names it. */
+export interface DbLinkRow { rowid: number; label: string }
 export interface DbTable { name: string; columns: DbColumn[]; rows: number }
 export interface DbInfo { name: string; modified: number; tables: DbTable[] }
 export type DbCell = string | number | null;
@@ -1883,6 +1885,14 @@ export interface MobiusBridge {
     setChoices?(name: string, table: string, column: string, choices: DbChoice[]): Promise<{ ok: true } | NotesFailure>;
     /** Pictures for a gallery: by rowid, the `data:` picture a column holds (a picture blob, a data: address, or a picture file's path in the workspace). */
     covers?(name: string, table: string, column: string, rowids: number[]): Promise<{ ok: true; covers: Record<string, string> } | NotesFailure>;
+    /** Make a column point at another table's rows ('' = plain column again). */
+    setLink?(name: string, table: string, column: string, to: string): Promise<{ ok: true } | NotesFailure>;
+    /** Rows of a table whose name matches q, for picking a link. */
+    linkRows?(name: string, table: string, q: string): Promise<{ ok: true; rows: DbLinkRow[] } | NotesFailure>;
+    /** The names of the given rows of a table. */
+    linkLabels?(name: string, table: string, rowids: number[]): Promise<{ ok: true; labels: Record<string, string> } | NotesFailure>;
+    /** Rows in other tables whose link columns point at this row. */
+    linkedFrom?(name: string, table: string, rowid: number): Promise<{ ok: true; rows: { table: string; column: string; rowid: number; label: string }[] } | NotesFailure>;
     onChanged(listener: (change: DbChange) => void): () => void;
   };
   reading?: NonNullable<MobiusBridge['notes']> & { fetch(url: string): Promise<{ ok: true; url: string; title: string; text: string } | { ok: false; message: string }> };

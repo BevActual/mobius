@@ -5698,6 +5698,13 @@ impl Bridge {
             "remove" => self.databases.remove(text(0)).inspect(|_| changed(text(0))).unwrap_or_else(failed),
             "importCsv" => self.databases.import_csv(text(0), text(1), text(2)).inspect(|_| changed(text(0))).unwrap_or_else(failed),
             "setChoices" => self.databases.set_choices(text(0), text(1), text(2), args.get(3).unwrap_or(&Value::Null)).inspect(|_| changed(text(0))).unwrap_or_else(failed),
+            "setLink" => self.databases.set_link(text(0), text(1), text(2), Some(text(3))).inspect(|_| changed(text(0))).unwrap_or_else(failed),
+            "linkRows" => self.databases.link_rows(text(0), text(1), text(2)).unwrap_or_else(failed),
+            "linkLabels" => {
+                let ids: Vec<i64> = args.get(2).and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_i64).collect()).unwrap_or_default();
+                self.databases.link_labels(text(0), text(1), &ids).unwrap_or_else(failed)
+            }
+            "linkedFrom" => self.databases.linked_from(text(0), text(1), args.get(2).and_then(Value::as_i64).unwrap_or(-1)).unwrap_or_else(failed),
             "covers" => {
                 let ids: Vec<i64> = args.get(3).and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_i64).collect()).unwrap_or_default();
                 self.databases.covers(text(0), text(1), text(2), &ids).unwrap_or_else(failed)

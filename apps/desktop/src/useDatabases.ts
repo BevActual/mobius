@@ -174,12 +174,28 @@ export function useDatabases(active = true) {
     if (isNotesFailure(got)) { setMessage(got.message); return false; }
     return true;
   }, [api]);
+  /** A database's link columns: which table, which column, and the table they point at. */
+  const linksIn = (name: string): { table: string; column: string; to: string }[] => (live.current.list.find((d) => d.name === name)?.tables ?? []).flatMap((x) => x.columns.flatMap((c) => (c.link ? [{ table: x.name, column: c.name, to: c.link }] : [])));
+  const putLink = useCallback(async (name: string, t: string, column: string, to: string) => {
+    if (!api?.setLink) return false;
+    const got = await api.setLink(name, t, column, to);
+    if (isNotesFailure(got)) { setMessage(got.message); return false; }
+    return true;
+  }, [api]);
   const renameTable = useCallback(async (name: string, from: string, typed: string) => {
     const to = typed.trim();
     if (!to || to === from) return true;
     const had = choicesIn(name, from);
+    const links = linksIn(name);
     if (!(await change(name, renameTableSql(from, to)))) return false;
     for (const [c, list] of had) { await putChoices(name, to, c, list); await putChoices(name, from, c, []); }
+    // Links follow the table, both its own link columns and other tables' links pointing at it.
+    for (const l of links) {
+      const table = l.table === from ? to : l.table, target = l.to === from ? to : l.to;
+      if (table === l.table && target === l.to) continue;
+      if (table !== l.table) await putLink(name, l.table, l.column, '');
+      await putLink(name, table, l.column, target);
+    }
     if (live.current.open === name && live.current.table === from) await choose(name, to);
     else await refresh();
     return true;
@@ -187,8 +203,10 @@ export function useDatabases(active = true) {
 
   const dropTable = useCallback(async (name: string, t: string) => {
     const had = choicesIn(name, t);
+    const links = linksIn(name).filter((l) => l.table === t || l.to === t);
     if (!(await change(name, dropTableSql(t)))) return;
     for (const [c] of had) await putChoices(name, t, c, []);
+    for (const l of links) await putLink(name, l.table, l.column, '');
     if (live.current.open === name && live.current.table === t) await choose(name);
     else await refresh();
   }, [change, choose, refresh]);
@@ -217,14 +235,18 @@ export function useDatabases(active = true) {
     if (!t || !to || to === from) return Promise.resolve(true);
     if (columnsHere().some((c) => c !== from && c.toLowerCase() === to.toLowerCase())) { setMessage(`There is already a column called ${to}.`); return Promise.resolve(false); }
     const had = choicesIn(live.current.open ?? '', t).find(([c]) => c === from)?.[1];
-    return alter(renameColumnSql(t, from, to), from, had ? async (name, table) => { await putChoices(name, table, to, had); await putChoices(name, table, from, []); } : undefined);
-  }, [alter, putChoices]); // eslint-disable-line react-hooks/exhaustive-deps
+    const link = linksIn(live.current.open ?? '').find((l) => l.table === t && l.column === from)?.to;
+    return alter(renameColumnSql(t, from, to), from, had || link ? async (name, table) => {
+      if (had) { await putChoices(name, table, to, had); await putChoices(name, table, from, []); }
+      if (link) { await putLink(name, table, from, ''); await putLink(name, table, to, link); }
+    } : undefined);
+  }, [alter, putChoices, putLink]); // eslint-disable-line react-hooks/exhaustive-deps
   const dropColumn = useCallback((column: string) => {
     const t = live.current.table;
     if (!t) return Promise.resolve(false);
     if (columnsHere().length <= 1) { setMessage('A table needs at least one column.'); return Promise.resolve(false); }
-    return alter(dropColumnSql(t, column), column, (name, table) => putChoices(name, table, column, []));
-  }, [alter, putChoices]); // eslint-disable-line react-hooks/exhaustive-deps
+    return alter(dropColumnSql(t, column), column, async (name, table) => { await putChoices(name, table, column, []); await putLink(name, table, column, ''); });
+  }, [alter, putChoices, putLink]); // eslint-disable-line react-hooks/exhaustive-deps
   /** Makes a column of the open table a pick list with these choices, or a plain column with none. */
   const setChoices = useCallback(async (column: string, choices: DbChoice[]) => {
     const name = live.current.open, t = live.current.table;
@@ -232,6 +254,14 @@ export function useDatabases(active = true) {
     live.current.list = await refresh();
     return true;
   }, [putChoices, refresh]);
+  /** Makes a column of the open table point at another table's rows, or a plain column again with null. */
+  const setLink = useCallback(async (column: string, to: string | null) => {
+    const name = live.current.open, t = live.current.table;
+    if (!name || !t || !(await putLink(name, t, column, to ?? ''))) return false;
+    live.current.list = await refresh();
+    await look();
+    return true;
+  }, [putLink, refresh, look]);
   /** A choice renamed: in every row that holds it too, then in the list. */
   const renameChoice = useCallback(async (column: string, from: string, to: string, choices: DbChoice[]) => {
     const name = live.current.open, t = live.current.table;
@@ -382,7 +412,7 @@ export function useDatabases(active = true) {
   return {
     available: api !== undefined, list, open, table, view, show, browse, setBrowse, rows, total, sql, setSql, result, running, message, setMessage, history,
     editable, undo, setUndo, setCell, deleteRow, addRow, insertRow, undoLast,
-    addColumn, renameColumn, dropColumn, setChoices, renameChoice, canChoose: Boolean(api?.setChoices), newTable, exportTable, notice, prefs, setWhere, setSummary, setGroup, setDateCol, setCover, summaryRow,
+    addColumn, renameColumn, dropColumn, setChoices, renameChoice, canChoose: Boolean(api?.setChoices), setLink, canLink: Boolean(api?.setLink), newTable, exportTable, notice, prefs, setWhere, setSummary, setGroup, setDateCol, setCover, summaryRow,
     run, choose, create, remove, renameTable, dropTable, tableCsv, importFile, refresh,
   };
 }
