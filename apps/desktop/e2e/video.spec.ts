@@ -225,3 +225,34 @@ test('a film of title cards alone plays by the clock, from start to end', async 
   await expect(shell().getByRole('toolbar', { name: 'Transport' }).getByRole('button', { name: 'Play' })).toBeVisible({ timeout: 3000 });
   await expect(shell().getByLabel('Time', { exact: true })).toHaveText('0:01.2');
 });
+
+test('a cross dissolve: set on a shot after the first, saved, and played as the shot before fading out over it', async () => {
+  fs.writeFileSync(cutFile(), JSON.stringify({ version: 1, shots: [{ id: 'c1', card: '#0b0b0f', in: 0, out: 0.8, title: 'One' }, { id: 'c2', card: '#ffffff', in: 0, out: 1.2, title: 'Two' }] }));
+  await start();
+  const inspector = shell().getByRole('region', { name: 'Shot' });
+  await timeline().getByRole('option', { name: /^Shot 1: title card/ }).click();
+  await expect(inspector.getByRole('combobox', { name: 'Fade in' })).toBeVisible();
+  // The first shot has nothing before it to dissolve from.
+  await expect(inspector.getByRole('combobox', { name: 'Dissolve from the shot before' })).toHaveCount(0);
+  await timeline().getByRole('option', { name: /^Shot 2: title card/ }).click();
+  await inspector.getByRole('combobox', { name: 'Dissolve from the shot before' }).selectOption('1');
+  await expect.poll(() => (saved().shots[1] as Record<string, unknown>).dissolve).toBe(1);
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'video-dissolve.png') }); }
+
+  // Played from the start, the last frame of shot 1 lies over shot 2 and fades away.
+  const layer = shell().locator('.video-frame .video-dissolve');
+  const transport = shell().getByRole('toolbar', { name: 'Transport' });
+  await transport.getByRole('button', { name: 'Previous edit' }).click();
+  await transport.getByRole('button', { name: 'Previous edit' }).click();
+  await expect(shell().getByLabel('Time', { exact: true })).toHaveText('0:00.0');
+  await expect(shell().locator('.video-frame .video-title')).toHaveText('One');
+  await transport.getByRole('button', { name: 'Play' }).click();
+  await expect(shell().locator('.video-frame .video-title')).toHaveText('Two', { timeout: 3000 });
+  await expect.poll(() => layer.evaluate((el) => el.getAnimations().length)).toBe(1);
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(250); await shell().locator('.video-frame').screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'video-dissolve-playing.png') }); }
+  await expect.poll(() => layer.evaluate((el) => getComputedStyle(el).opacity), { timeout: 3000 }).toBe('0');
+
+  // Undo takes the dissolve back out of the file.
+  await shell().keyboard.press('Control+z');
+  await expect.poll(() => (saved().shots[1] as Record<string, unknown>).dissolve).toBeUndefined();
+});

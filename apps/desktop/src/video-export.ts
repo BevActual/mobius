@@ -1,4 +1,4 @@
-import { cardInk, isCard, cutLength, fadeAt, lookFilter, musicGain, shapeRatio, shotLength, shotStart, shotTimeAt, speedOf, titleBox, type Cut, type Shot } from './cut-format';
+import { cardInk, dissolveAt, isCard, cutLength, fadeAt, lookFilter, musicGain, shapeRatio, shotLength, shotStart, shotTimeAt, speedOf, titleBox, type Cut, type Shot } from './cut-format';
 
 /**
  * Exporting the cut as a film: the shots are played through once, in order, onto a canvas with their titles drawn
@@ -90,7 +90,8 @@ function drawTitle(g: CanvasRenderingContext2D, shot: Shot, w: number, h: number
     g.shadowBlur = size * 0.4;
     g.shadowOffsetY = size * 0.06;
   }
-  g.globalAlpha = alpha;
+  // Under a dissolve the whole frame is already see-through: the title fades with it.
+  g.globalAlpha *= alpha;
   g.fillText(text, w / 2, h * box.y, w * 0.9);
   g.restore();
 }
@@ -169,6 +170,23 @@ export async function renderCut(cut: Cut, source: (clip: string) => Promise<stri
 
     let next: Promise<HTMLVideoElement> | null = null;
     let firstUsed = false;
+    // The shot before, while the one after dissolves in from it: it plays on (silent) past its end, or holds its last frame.
+    let prev: { shot: Shot; el: HTMLVideoElement | null } | null = null;
+    const over = (i: number, dt: number) => {
+      const a = prev ? dissolveAt(cut, i, dt) : 0;
+      if (!prev) return;
+      if (a <= 0) { prev.el?.pause(); prev = null; return; }
+      g.save();
+      g.globalAlpha = a;
+      drawFrame(g, prev.el, prev.shot, prev.el ? shotTimeAt(prev.shot, prev.el.currentTime) : shotLength(prev.shot), canvas.width, canvas.height);
+      g.restore();
+    };
+    /** At a shot's end: kept as the shot before when the next dissolves from it, else stopped. */
+    const handOn = (i: number, shot: Shot, el: HTMLVideoElement | null) => {
+      prev?.el?.pause();
+      if ((cut.shots[i + 1]?.dissolve ?? 0) > 0) { if (el) el.muted = true; prev = { shot, el }; }
+      else { el?.pause(); prev = null; }
+    };
     const clipAfter = (i: number) => { const s = cut.shots[i + 1]; return s && !isCard(s) ? load(s.clip, s.volume ?? 1) : null; };
     for (let i = 0; i < cut.shots.length; i++) {
       const shot = cut.shots[i]!;
@@ -187,6 +205,7 @@ export async function renderCut(cut: Cut, source: (clip: string) => Promise<stri
             if (signal.aborted) { reject(new DOMException('Stopped', 'AbortError')); return; }
             const dt = Math.min(len, (performance.now() - began) / 1000);
             drawFrame(g, null, shot, dt, canvas.width, canvas.height);
+            over(i, dt);
             if (music && cut.music) music.gain.gain.value = musicGain(cut.music, start + dt, total);
             progress(Math.min(1, (start + dt) / total));
             if (dt >= len) { resolve(); return; }
@@ -194,6 +213,7 @@ export async function renderCut(cut: Cut, source: (clip: string) => Promise<stri
           };
           tick();
         });
+        handOn(i, shot, null);
         music?.el.pause();
         if (i + 1 < cut.shots.length) recorder.pause();
         progress(Math.min(1, (start + len) / total));
@@ -209,7 +229,7 @@ export async function renderCut(cut: Cut, source: (clip: string) => Promise<stri
       el.currentTime = shot.in;
       el.playbackRate = speedOf(shot);
       await seeked;
-      const draw = () => drawFrame(g, el, shot, shotTimeAt(shot, el.currentTime), canvas.width, canvas.height);
+      const draw = () => { const dt = shotTimeAt(shot, el.currentTime); drawFrame(g, el, shot, dt, canvas.width, canvas.height); over(i, dt); };
       draw();
       if (recorder.state === 'inactive') recorder.start(1000);
       else if (recorder.state === 'paused') recorder.resume();
@@ -232,7 +252,7 @@ export async function renderCut(cut: Cut, source: (clip: string) => Promise<stri
         };
         tick();
       });
-      el.pause();
+      handOn(i, shot, el);
       music?.el.pause();
       // Nothing is recorded while the next clip finds its first frame.
       if (i + 1 < cut.shots.length) recorder.pause();

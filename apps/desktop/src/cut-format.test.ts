@@ -59,4 +59,24 @@ describe('title cards', () => {
     expect(got.cut.shots.map((s) => s.id)).toEqual(['s1', got.id, 's2']);
     expect(got.cut.shots[1]).toMatchObject({ card: '#0b0b0f', in: 0, out: 3, title: 'Title' });
   });
+  it('keeps a cross dissolve, capped at two seconds, and fades the shot before out over it', async () => {
+    const { parseCut, writeCut, dissolveAt } = await import('./cut-format');
+    const { splitAt } = await import('./video-view');
+    const cut = parseCut(JSON.stringify({ version: 1, shots: [
+      { id: 's1', clip: 'a.mp4', in: 0, out: 4, dissolve: 1 },
+      { id: 's2', clip: 'b.mp4', in: 0, out: 4, dissolve: 9 },
+      { id: 's3', clip: 'c.mp4', in: 0, out: 0.5, dissolve: 1 },
+    ] }));
+    expect(cut.shots.map((s) => s.dissolve)).toEqual([1, 2, 1]);
+    expect(writeCut(cut)).toContain('"dissolve":2');
+    expect(parseCut(writeCut(cut))).toEqual(cut);
+    expect(dissolveAt(cut, 0, 0)).toBe(0);
+    expect(dissolveAt(cut, 1, 0)).toBe(1);
+    expect(dissolveAt(cut, 1, 1)).toBeCloseTo(0.5);
+    expect(dissolveAt(cut, 1, 2)).toBe(0);
+    expect(dissolveAt(cut, 2, 0.25)).toBeCloseTo(0.5);
+    const split = splitAt(cut, 6)!;
+    const parts = split.cut.shots.filter((s) => s.clip === 'b.mp4');
+    expect(parts.map((s) => s.dissolve)).toEqual([2, undefined]);
+  });
 });
