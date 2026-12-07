@@ -18,6 +18,8 @@ const MAX_CELLS: usize = 2_000_000;
 const MAX_SHEETS: usize = 200;
 /// Excel's own limit on a sheet name's length.
 const MAX_SHEET_NAME: usize = 31;
+/// Styled cells read from one sheet at most (Sheets keeps fewer still).
+const MAX_LOOKS: usize = 20_000;
 
 /// Functions Excel files keep under `_xlfn.`, since they came after Excel 2007.
 const NEWER: [&str; 10] = ["IFS", "SWITCH", "TEXTJOIN", "XLOOKUP", "IFNA", "DAYS", "XOR", "CONCAT", "MAXIFS", "MINIFS"];
@@ -27,6 +29,177 @@ pub struct Sheet {
     pub name: String,
     pub cells: Vec<Vec<String>>,
     pub values: Vec<Vec<String>>,
+    /// Cells' own looks (row, column), as Sheets keeps them; none for a database table.
+    pub looks: Vec<((usize, usize), Look)>,
+}
+
+/// A cell's look as Sheets keeps it (bold, italic, underline, a fill and a text colour by tone name, alignment).
+#[derive(Clone, Default, PartialEq, Eq, Hash, Debug)]
+pub struct Look {
+    pub b: bool,
+    pub i: bool,
+    pub u: bool,
+    pub fill: Option<String>,
+    pub ink: Option<String>,
+    pub align: Option<String>,
+}
+
+/// Sheets' colours as Excel's: each tone's full colour (for text), and the light wash Sheets shows as a fill (28% of
+/// the tone over white).
+const TONES: [(&str, u32); 10] = [("red", 0xD9_3F3F), ("amber", 0xEE_8A2E), ("yellow", 0xE8_B90E), ("green", 0x3B_A55C), ("teal", 0x2B_A3A3), ("blue", 0x3A_7BD5), ("violet", 0x8B_5CF6), ("pink", 0xE8_5D9A), ("stone", 0x8E_8E8E), ("ink", 0x1A_1A1A)];
+
+fn wash(rgb: u32) -> u32 {
+    let mix = |shift: u32| ((rgb >> shift) & 0xFF) * 28 / 100 + 255 * 72 / 100;
+    (mix(16) << 16) | (mix(8) << 8) | mix(0)
+}
+
+fn tone_rgb(name: &str, fill: bool) -> Option<u32> {
+    TONES.iter().find(|(n, _)| *n == name).map(|(_, rgb)| if fill { wash(*rgb) } else { *rgb })
+}
+
+/// The Sheets tone nearest an Excel colour (`FFRRGGBB` or `RRGGBB`): a fill is matched against the washes and the
+/// full colours. White fills and black text are Sheets' plain look, so they give none.
+fn nearest_tone(argb: &str, fill: bool) -> Option<String> {
+    let hex = argb.trim();
+    let hex = if hex.len() == 8 { &hex[2..] } else { hex };
+    if hex.len() != 6 {
+        return None;
+    }
+    let rgb = u32::from_str_radix(hex, 16).ok()?;
+    let part = |v: u32, s: u32| i64::from((v >> s) & 0xFF);
+    let dist = |a: u32, b: u32| (0..3).map(|i| (part(a, i * 8) - part(b, i * 8)).pow(2)).sum::<i64>();
+    if (fill && dist(rgb, 0xFF_FFFF) < 300) || (!fill && dist(rgb, 0) < 3000) {
+        return None;
+    }
+    TONES
+        .iter()
+        .flat_map(|(n, c)| [(*n, *c), (*n, if fill { wash(*c) } else { *c })])
+        .min_by_key(|(_, c)| dist(rgb, *c))
+        .map(|(n, _)| n.to_owned())
+}
+
+/// The styles part of a workbook with these looks: one cellXfs entry for each, after the plain one (index 0).
+fn styles_xml(looks: &[Look]) -> String {
+    let mut fonts: Vec<(bool, bool, bool, Option<String>)> = vec![(false, false, false, None)];
+    let mut fills: Vec<Option<String>> = vec![None, None];
+    let mut xfs = String::from("<xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\"/>");
+    for l in looks {
+        let f = (l.b, l.i, l.u, l.ink.clone());
+        let font = match fonts.iter().position(|x| *x == f) {
+            Some(i) => i,
+            None => {
+                fonts.push(f);
+                fonts.len() - 1
+            }
+        };
+        let fill = match &l.fill {
+            Some(t) => match fills.iter().position(|x| x.as_deref() == Some(t.as_str())) {
+                Some(i) => i,
+                None => {
+                    fills.push(Some(t.clone()));
+                    fills.len() - 1
+                }
+            },
+            None => 0,
+        };
+        let apply = format!("{}{}", if font > 0 { " applyFont=\"1\"" } else { "" }, if fill > 0 { " applyFill=\"1\"" } else { "" });
+        match l.align.as_deref() {
+            Some(a) => xfs.push_str(&format!("<xf numFmtId=\"0\" fontId=\"{font}\" fillId=\"{fill}\" borderId=\"0\" xfId=\"0\"{apply} applyAlignment=\"1\"><alignment horizontal=\"{a}\"/></xf>")),
+            None => xfs.push_str(&format!("<xf numFmtId=\"0\" fontId=\"{font}\" fillId=\"{fill}\" borderId=\"0\" xfId=\"0\"{apply}/>")),
+        }
+    }
+    let font_xml: String = fonts
+        .iter()
+        .map(|(b, i, u, ink)| {
+            let colour = ink.as_deref().and_then(|t| tone_rgb(t, false)).map(|c| format!("<color rgb=\"FF{c:06X}\"/>")).unwrap_or_default();
+            format!("<font>{}{}{}<sz val=\"11\"/>{colour}<name val=\"Calibri\"/></font>", if *b { "<b/>" } else { "" }, if *i { "<i/>" } else { "" }, if *u { "<u/>" } else { "" })
+        })
+        .collect();
+    let fill_xml: String = fills
+        .iter()
+        .enumerate()
+        .map(|(i, t)| match (i, t.as_deref().and_then(|t| tone_rgb(t, true))) {
+            (1, _) => "<fill><patternFill patternType=\"gray125\"/></fill>".to_owned(),
+            (i, Some(c)) if i > 1 => format!("<fill><patternFill patternType=\"solid\"><fgColor rgb=\"FF{c:06X}\"/><bgColor indexed=\"64\"/></patternFill></fill>"),
+            _ => "<fill><patternFill patternType=\"none\"/></fill>".to_owned(),
+        })
+        .collect();
+    format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><styleSheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><fonts count=\"{}\">{font_xml}</fonts><fills count=\"{}\">{fill_xml}</fills><borders count=\"1\"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\"/></cellStyleXfs><cellXfs count=\"{}\">{xfs}</cellXfs><cellStyles count=\"1\"><cellStyle name=\"Normal\" xfId=\"0\" builtinId=\"0\"/></cellStyles></styleSheet>",
+        fonts.len(),
+        fills.len(),
+        looks.len() + 1
+    )
+}
+
+/// Each cellXfs entry's look, from an Excel file's styles part: its font (bold, italic, underline, colour), its solid
+/// fill and its horizontal alignment, colours mapped to Sheets' nearest tone. None for an entry that looks plain.
+fn xf_looks(xml: &[u8]) -> Vec<Option<Look>> {
+    let mut fonts: Vec<Look> = Vec::new();
+    let mut fills: Vec<Option<String>> = Vec::new();
+    let mut out: Vec<Look> = Vec::new();
+    let mut reader = Reader::from_reader(xml);
+    let mut buf = Vec::new();
+    let (mut in_fonts, mut in_fills, mut in_xfs, mut in_xf) = (false, false, false, false);
+    loop {
+        let event = reader.read_event_into(&mut buf);
+        let opened = matches!(event, Ok(XmlEvent::Start(_)));
+        match event {
+            Ok(XmlEvent::Start(e) | XmlEvent::Empty(e)) => {
+                let name = local(e.name());
+                match name.as_str() {
+                    "fonts" => in_fonts = opened,
+                    "fills" => in_fills = opened,
+                    "cellXfs" => in_xfs = opened,
+                    "font" if in_fonts => fonts.push(Look::default()),
+                    "b" | "i" | "u" if in_fonts => {
+                        let on = attr(&e, "val").is_none_or(|v| v != "0" && v != "false" && v != "none");
+                        if let Some(f) = fonts.last_mut() {
+                            match name.as_str() {
+                                "b" => f.b = on,
+                                "i" => f.i = on,
+                                _ => f.u = on,
+                            }
+                        }
+                    }
+                    "color" if in_fonts => {
+                        if let (Some(f), Some(rgb)) = (fonts.last_mut(), attr(&e, "rgb")) {
+                            f.ink = nearest_tone(&rgb, false);
+                        }
+                    }
+                    "fill" if in_fills => fills.push(None),
+                    "fgColor" if in_fills => {
+                        if let (Some(f), Some(rgb)) = (fills.last_mut(), attr(&e, "rgb")) {
+                            *f = nearest_tone(&rgb, true);
+                        }
+                    }
+                    "xf" if in_xfs => {
+                        let font = attr(&e, "fontId").and_then(|v| v.parse::<usize>().ok()).and_then(|i| fonts.get(i)).cloned().unwrap_or_default();
+                        let fill = attr(&e, "fillId").and_then(|v| v.parse::<usize>().ok()).and_then(|i| fills.get(i)).cloned().flatten();
+                        out.push(Look { fill, ..font });
+                        in_xf = opened;
+                    }
+                    "alignment" if in_xf => {
+                        if let (Some(l), Some(h)) = (out.last_mut(), attr(&e, "horizontal")) {
+                            l.align = ["left", "center", "right"].contains(&h.as_str()).then_some(h);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            Ok(XmlEvent::End(e)) => match local(e.name()).as_str() {
+                "fonts" => in_fonts = false,
+                "fills" => in_fills = false,
+                "cellXfs" => in_xfs = false,
+                "xf" => in_xf = false,
+                _ => {}
+            },
+            Ok(XmlEvent::Eof) | Err(_) => break,
+            _ => {}
+        }
+        buf.clear();
+    }
+    out.into_iter().map(|l| (l != Look::default()).then_some(l)).collect()
 }
 
 /// A plain number as Excel keeps one: no currency, grouping or percent sign (those stay text, as typed).
@@ -211,23 +384,45 @@ fn workbook_xlsx(sheets: &[Sheet], title: &str, literal: bool) -> Result<Vec<u8>
     let mut taken = Vec::new();
     let names: Vec<String> = sheets.iter().map(|s| excel_name(&s.name, &mut taken)).collect();
     let mut parts: Vec<(String, String)> = Vec::new();
+    // Every look in the workbook once, in first-seen order; a cell's style index is its place here plus one.
+    let mut unique: Vec<Look> = Vec::new();
+    for sheet in sheets {
+        for (_, l) in &sheet.looks {
+            if *l != Look::default() && !unique.contains(l) {
+                unique.push(l.clone());
+            }
+        }
+    }
     for (i, sheet) in sheets.iter().enumerate() {
+        let styled: HashMap<(usize, usize), usize> = sheet.looks.iter().filter_map(|(at, l)| unique.iter().position(|u| u == l).map(|i| (*at, i + 1))).collect();
+        let look_rows = sheet.looks.iter().map(|((r, _), _)| r + 1).max().unwrap_or(0);
         let mut xml = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\">");
         let width = sheet.cells.iter().map(Vec::len).max().unwrap_or(0);
         if width > 0 && !sheet.cells.is_empty() {
             xml.push_str(&format!("<dimension ref=\"A1:{}\"/>", cell_name(sheet.cells.len() - 1, width - 1)));
         }
         xml.push_str("<sheetData>");
-        for (r, row) in sheet.cells.iter().enumerate() {
-            if row.iter().all(String::is_empty) {
+        let none: Vec<String> = Vec::new();
+        for r in 0..sheet.cells.len().max(look_rows) {
+            let row = sheet.cells.get(r).unwrap_or(&none);
+            let mut cols: Vec<usize> = (0..row.len()).filter(|c| !row[*c].is_empty()).collect();
+            cols.extend(styled.keys().filter(|(lr, lc)| *lr == r && row.get(*lc).is_none_or(String::is_empty)).map(|(_, c)| *c));
+            if cols.is_empty() {
                 continue;
             }
+            cols.sort_unstable();
             xml.push_str(&format!("<row r=\"{}\">", r + 1));
-            for (c, typed) in row.iter().enumerate() {
+            for c in cols {
+                let typed = row.get(c).map_or("", String::as_str);
+                let at = cell_name(r, c);
+                let at = match styled.get(&(r, c)) {
+                    Some(s) => format!("{at}\" s=\"{s}"),
+                    None => at,
+                };
                 if typed.is_empty() {
+                    xml.push_str(&format!("<c r=\"{at}\"/>"));
                     continue;
                 }
-                let at = cell_name(r, c);
                 let value = sheet.values.get(r).and_then(|v| v.get(c)).map_or("", String::as_str);
                 if !literal && typed.starts_with('=') && typed.len() > 1 {
                     let f = esc(&formula_out(typed));
@@ -266,7 +461,7 @@ fn workbook_xlsx(sheets: &[Sheet], title: &str, literal: bool) -> Result<Vec<u8>
     rels.push_str(&format!("<Relationship Id=\"rId{}\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles\" Target=\"styles.xml\"/></Relationships>", names.len() + 1));
     types.push_str("</Types>");
     let root_rels = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"xl/workbook.xml\"/><Relationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties\" Target=\"docProps/core.xml\"/></Relationships>";
-    let styles = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><styleSheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><fonts count=\"1\"><font><sz val=\"11\"/><name val=\"Calibri\"/></font></fonts><fills count=\"2\"><fill><patternFill patternType=\"none\"/></fill><fill><patternFill patternType=\"gray125\"/></fill></fills><borders count=\"1\"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\"/></cellStyleXfs><cellXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\"/></cellXfs><cellStyles count=\"1\"><cellStyle name=\"Normal\" xfId=\"0\" builtinId=\"0\"/></cellStyles></styleSheet>";
+    let styles = styles_xml(&unique);
     let core = format!(
         "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><cp:coreProperties xmlns:cp=\"http://schemas.openxmlformats.org/package/2006/metadata/core-properties\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\"><dc:title>{}</dc:title><dc:creator>Mobius</dc:creator></cp:coreProperties>",
         esc(title)
@@ -293,6 +488,8 @@ fn workbook_xlsx(sheets: &[Sheet], title: &str, literal: bool) -> Result<Vec<u8>
 /// An Excel file's sheets, as typed cells, and whether some cells were left behind for size.
 pub struct Opened {
     pub sheets: Vec<(String, Vec<Vec<String>>)>,
+    /// Each sheet's styled cells (row, column) and their looks, in the same order as `sheets`.
+    pub looks: Vec<Vec<((usize, usize), Look)>>,
     pub cut_short: bool,
 }
 
@@ -400,7 +597,9 @@ pub fn xlsx_to_sheets(bytes: &[u8]) -> Result<Opened, String> {
     let workbook = part(&mut archive, "xl/workbook.xml", &mut budget).ok_or_else(not_excel)?;
     let rels = part(&mut archive, "xl/_rels/workbook.xml.rels", &mut budget).unwrap_or_default();
     let strings = part(&mut archive, "xl/sharedStrings.xml", &mut budget).map(|x| shared_strings(&x)).unwrap_or_default();
-    let dates = part(&mut archive, "xl/styles.xml", &mut budget).map(|x| date_styles(&x)).unwrap_or_default();
+    let style_part = part(&mut archive, "xl/styles.xml", &mut budget).unwrap_or_default();
+    let dates = date_styles(&style_part);
+    let xfs = xf_looks(&style_part);
 
     let mut targets: HashMap<String, String> = HashMap::new();
     let mut reader = Reader::from_reader(rels.as_slice());
@@ -442,6 +641,7 @@ pub fn xlsx_to_sheets(bytes: &[u8]) -> Result<Opened, String> {
     }
     let mut cut_short = listed.len() > MAX_SHEETS;
     let mut sheets = Vec::new();
+    let mut looks = Vec::new();
     let mut cells_left = MAX_CELLS;
     for (name, path) in listed.into_iter().take(MAX_SHEETS) {
         // A chart sheet or a missing part is not a grid: it is left out.
@@ -449,14 +649,15 @@ pub fn xlsx_to_sheets(bytes: &[u8]) -> Result<Opened, String> {
         if !path.contains("worksheets/") {
             continue;
         }
-        let (rows, short) = read_sheet(&xml, &strings, &dates, &mut cells_left);
+        let (rows, short, styled) = read_sheet(&xml, &strings, &dates, &mut cells_left);
         cut_short |= short;
         sheets.push((name, rows));
+        looks.push(styled.into_iter().filter_map(|(at, s)| xfs.get(s).cloned().flatten().map(|l| (at, l))).take(MAX_LOOKS).collect());
     }
     if sheets.is_empty() {
         return Err("that Excel file has no sheets with cells".into());
     }
-    Ok(Opened { sheets, cut_short })
+    Ok(Opened { sheets, looks, cut_short })
 }
 
 #[derive(Default)]
@@ -470,8 +671,10 @@ struct CellIn {
     inline: String,
 }
 
-fn read_sheet(xml: &[u8], strings: &[String], dates: &[bool], cells_left: &mut usize) -> (Vec<Vec<String>>, bool) {
+/// A sheet's typed cells, whether some were left behind, and the style index of each cell that has one.
+fn read_sheet(xml: &[u8], strings: &[String], dates: &[bool], cells_left: &mut usize) -> (Vec<Vec<String>>, bool, Vec<((usize, usize), usize)>) {
     let mut rows: Vec<Vec<String>> = Vec::new();
+    let mut styled: Vec<((usize, usize), usize)> = Vec::new();
     let mut cut_short = false;
     // Shared formulas: their first cell's formula and place, by `si`.
     let mut shared: HashMap<String, (String, usize, usize)> = HashMap::new();
@@ -523,12 +726,13 @@ fn read_sheet(xml: &[u8], strings: &[String], dates: &[bool], cells_left: &mut u
             },
             Ok(XmlEvent::Empty(e)) => match local(e.name()).as_str() {
                 "c" => {
-                    if let Some((r, c)) = attr(&e, "r").and_then(|r| parse_cell(&r)) {
-                        col_next = c + 1;
-                        row_at = r;
-                    } else {
-                        col_next += 1;
+                    let at = attr(&e, "r").and_then(|r| parse_cell(&r)).unwrap_or((row_at, col_next));
+                    if let Some(s) = attr(&e, "s").and_then(|v| v.parse::<usize>().ok()).filter(|s| *s > 0) {
+                        if styled.len() < MAX_LOOKS && at.0 < 1_048_576 && at.1 < 16_384 {
+                            styled.push((at, s));
+                        }
                     }
+                    (row_at, col_next) = (at.0, at.1 + 1);
                 }
                 "f" => {
                     if let (Some(c), Some(si)) = (cell.as_mut(), attr(&e, "si")) {
@@ -572,6 +776,9 @@ fn read_sheet(xml: &[u8], strings: &[String], dates: &[bool], cells_left: &mut u
                     let Some(c) = cell.take() else { continue };
                     let Some((r, col)) = c.at else { continue };
                     col_next = col + 1;
+                    if c.style > 0 && styled.len() < MAX_LOOKS {
+                        styled.push(((r, col), c.style));
+                    }
                     let formula = match (&c.shared, c.formula.as_deref()) {
                         (Some((si, _)), Some(f)) if !f.is_empty() => {
                             shared.insert(si.clone(), (f.to_owned(), r, col));
@@ -608,7 +815,7 @@ fn read_sheet(xml: &[u8], strings: &[String], dates: &[bool], cells_left: &mut u
         }
         buf.clear();
     }
-    (rows, cut_short)
+    (rows, cut_short, styled)
 }
 
 #[cfg(test)]
@@ -617,6 +824,33 @@ mod tests {
 
     fn rows(r: &[&[&str]]) -> Vec<Vec<String>> {
         r.iter().map(|row| row.iter().map(|c| (*c).to_owned()).collect()).collect()
+    }
+
+    #[test]
+    fn cell_looks_go_to_excel_and_back() {
+        let bold = Look { b: true, fill: Some("yellow".into()), ..Look::default() };
+        let quiet = Look { i: true, u: true, ink: Some("blue".into()), align: Some("right".into()), ..Look::default() };
+        let cells = rows(&[&["Item", "Cost"], &["Hotel", "320"]]);
+        let sheet = Sheet { name: "Styled".into(), cells: cells.clone(), values: cells, looks: vec![((0, 0), bold.clone()), ((0, 1), bold.clone()), ((1, 1), quiet.clone()), ((3, 2), quiet.clone())] };
+        let xlsx = sheets_to_xlsx(&[sheet], "Styled").unwrap();
+        let back = xlsx_to_sheets(&xlsx).unwrap();
+        let mut looks = back.looks[0].clone();
+        looks.sort_by_key(|(at, _)| *at);
+        assert_eq!(looks, vec![((0, 0), bold.clone()), ((0, 1), bold), ((1, 1), quiet.clone()), ((3, 2), quiet)]);
+        // A styled empty cell keeps its look without becoming a cell with text.
+        assert_eq!(back.sheets[0].1, rows(&[&["Item", "Cost"], &["Hotel", "320"]]));
+    }
+
+    #[test]
+    fn excel_colours_map_to_the_nearest_tone() {
+        assert_eq!(nearest_tone("FFFF0000", false).as_deref(), Some("red"));
+        assert_eq!(nearest_tone("FF000000", false), None);
+        assert_eq!(nearest_tone("FFFFFFFF", true), None);
+        assert_eq!(nearest_tone("FFFFFF00", true).as_deref(), Some("yellow"));
+        assert_eq!(nearest_tone("FF4472C4", false).as_deref(), Some("blue"));
+        assert_eq!(nearest_tone("theme", true), None);
+        // A plain style part gives no looks; xf 0 is plain.
+        assert_eq!(xf_looks(styles_xml(&[]).as_bytes()), vec![None]);
     }
 
     #[test]
@@ -631,8 +865,8 @@ mod tests {
         let values = rows(&[&["Item", "Cost", "Due"], &["Hotel <& co>", "320", "2026-12-06"], &["Lunch", "$40", ""], &["Total", "360", "40"], &[" padded ", "", "TRUE"]]);
         let people = rows(&[&["People", "8"], &["Each", "='Budget sheet'!B4/B1"]]);
         let book = [
-            Sheet { name: "Budget sheet".into(), cells: budget.clone(), values },
-            Sheet { name: "People".into(), cells: people.clone(), values: rows(&[&["People", "8"], &["Each", "45"]]) },
+            Sheet { name: "Budget sheet".into(), cells: budget.clone(), values, looks: Vec::new() },
+            Sheet { name: "People".into(), cells: people.clone(), values: rows(&[&["People", "8"], &["Each", "45"]]), looks: Vec::new() },
         ];
         let bytes = sheets_to_xlsx(&book, "Trip").expect("written");
         let mut archive = zip::ZipArchive::new(Cursor::new(bytes.as_slice())).expect("a zip");
