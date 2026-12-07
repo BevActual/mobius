@@ -5,12 +5,12 @@ import { onCommand } from './commands';
 import { KEPT_EVENT, keepTurn, keptTurns, turnId } from './ReviewStrip';
 import { isNotesFailure, type DbCell, type DbChoice, type DbResult, type WorkbookInfo } from '@mobius/shared';
 import { ChoiceChip, ChoiceInput, ChoicesDialog, choiceColour } from './DbChoices';
-import { choiceOf, choicesFrom, choiceValuesQuery, laneValuesQuery, showCell, BOARD_ROWS, boardGroupFor, boardLanes, boardQuery, COLUMN_TYPES, COND_OPS, SUMMARIES, type Cond, type CondOp, type Summary, columnDecimals, createdQuery, editText, ROWID, typedValue, nextSort, PAGE_ROWS, pageLine, sheetToCsv, showCellIn, structureQuery, toCsv, type Browse } from './db-view';
+import { calendarColumnFor, dayOf, formColumns, monthDays, monthOf, withDay, choiceOf, choicesFrom, choiceValuesQuery, laneValuesQuery, showCell, BOARD_ROWS, boardGroupFor, boardLanes, boardQuery, COLUMN_TYPES, COND_OPS, SUMMARIES, type Cond, type CondOp, type Summary, columnDecimals, createdQuery, editText, ROWID, typedValue, nextSort, PAGE_ROWS, pageLine, sheetToCsv, showCellIn, structureQuery, toCsv, type Browse } from './db-view';
 import type { DatabasesState, DbView } from './useDatabases';
 import { ReviewActions, WhyThis } from './ReviewBar';
 import { EmptyState } from './EmptyState';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
-import { PanelLayout, Popover, PopoverTitle, SidebarSearch, ToolbarControls, UndoToast, ViewSwitch, type PanelSpec } from './ui';
+import { Button, PanelLayout, Popover, PopoverTitle, SidebarSearch, ToolbarControls, UndoToast, ViewSwitch, type PanelSpec } from './ui';
 import { SideNew } from './SideNew';
 import './database.css';
 import { afterPaint } from './ui/frame';
@@ -909,7 +909,147 @@ function SqlView({ db, placeholder }: { db: DatabasesState; placeholder: string 
   );
 }
 
-const VIEWS: { id: DbView; name: string }[] = [{ id: 'data', name: 'Data' }, { id: 'board', name: 'Board' }, { id: 'structure', name: 'Structure' }, { id: 'sql', name: 'SQL' }];
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+/**
+ * Calendar: the table's rows on a month, by a column of dates, as Airtable's and Notion's calendar views. A card dragged
+ * to another day moves its date there (keeping its time); + on a day adds a row on it.
+ */
+function CalendarView({ db }: { db: DatabasesState }) {
+  const [got, setGot] = useState<DbResult | null>(null);
+  const [month, setMonth] = useState<{ year: number; month: number } | null>(null);
+  const [over, setOver] = useState<string | null>(null);
+  const undo = db.undo && db.undo.db === db.open && db.undo.table === db.table ? db.undo : null;
+  const types = db.list.find((d) => d.name === db.open)?.tables.find((t) => t.name === db.table)?.columns ?? [];
+  const names = types.map((t) => t.name);
+  useEffect(() => {
+    const api = window.mobius.databases;
+    if (!api || !db.open || !db.table) return undefined;
+    let live = true;
+    void api.query(db.open, boardQuery(db.table, names, db.browse)).then((r) => { if (live) setGot(r); });
+    return () => { live = false; };
+  }, [db.open, db.table, db.rows, db.browse.filter, JSON.stringify(db.browse.where)]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!got) return <><DbTools db={db}><Conditions db={db} columns={names} /></DbTools><Loading /></>;
+  if (!got.ok) return <><DbTools db={db} /><p className="db-error" role="alert">This table can’t be shown on a calendar: {got.message}</p></>;
+  const columns = got.columns.slice(1);
+  const rows = got.rows.map((r) => r.slice(1));
+  const rowid = (i: number) => Number(got.rows[i]?.[0]);
+  const dateCol = db.prefs.dateCol && columns.includes(db.prefs.dateCol) ? db.prefs.dateCol : calendarColumnFor(types, rows);
+  const d = dateCol ? columns.indexOf(dateCol) : -1;
+  const titleCol = columns.findIndex((c, j) => j !== d && !/^id$/i.test(c) && !/int|real|floa|doub|num|dec/i.test(types.find((t) => t.name === c)?.type ?? ''));
+  const title = (i: number) => (titleCol >= 0 ? showCell(rows[i]![titleCol] ?? null) : '') || 'Untitled';
+  const byDay = new Map<string, number[]>();
+  let undated = 0;
+  rows.forEach((r, i) => { const day = d >= 0 ? dayOf(r[d] ?? null)?.day : undefined; if (day) byDay.set(day, [...(byDay.get(day) ?? []), i]); else undated++; });
+  // The month shown: as chosen, else this month when it has rows (or nothing does), else the month of the first dated row.
+  const now = today();
+  const firstDay = [...byDay.keys()].sort()[0];
+  const shown = month ?? (firstDay && ![...byDay.keys()].some((k) => k.slice(0, 7) === now.slice(0, 7)) ? monthOf(firstDay) : monthOf(now));
+  const key = `${shown.year}-${String(shown.month + 1).padStart(2, '0')}`;
+  const days = monthDays(shown.year, shown.month);
+  const label = new Date(shown.year, shown.month, 1).toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+  const moveTo = (i: number, day: string) => { if (dateCol && rows[i]) { const was = rows[i]![d] ?? null; const to = withDay(was, day); if (to !== was) void db.setCell(rowid(i), dateCol, was, to); } };
+  const addOn = async (day: string) => { const id = await db.addRow(); if (id !== null && dateCol) await db.setCell(id, dateCol, null, day); };
+  return (
+    <>
+      <DbTools db={db}>
+        <Conditions db={db} columns={names} />
+        <label className="db-board-group">
+          <span>Dates from</span>
+          <select aria-label="Dates from" value={dateCol ?? ''} onChange={(e) => db.setDateCol(e.target.value || null)}>
+            {!dateCol && <option value="">None</option>}
+            {columns.map((c) => <option key={c} value={c}>{c}</option>)}
+          </select>
+        </label>
+      </DbTools>
+      <div className="db-calendar" aria-label="Calendar">
+        <header className="db-cal-head">
+          <button type="button" className="strip-btn" aria-label="Previous month" onClick={() => setMonth(monthOf(`${key}-01`, -1))}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12 5l-5 5 5 5" /></svg></button>
+          <button type="button" className="db-cal-today" onClick={() => setMonth(monthOf(now))}>Today</button>
+          <button type="button" className="strip-btn" aria-label="Next month" onClick={() => setMonth(monthOf(`${key}-01`, 1))}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8 5l5 5-5 5" /></svg></button>
+          <h2 className="db-cal-month">{label}</h2>
+          {undated > 0 && <span className="db-status">{undated === 1 ? '1 row has' : `${undated} rows have`} no date{dateCol ? ` in ${dateCol}` : ''}</span>}
+        </header>
+        {d < 0 ? <div className="db-empty"><p>Pick the column that holds dates.</p></div> : (
+          <div className="db-cal-grid" role="grid" aria-label={label}>
+            {WEEKDAYS.map((w) => <div key={w} className="db-cal-weekday" role="columnheader">{w}</div>)}
+            {days.map((day) => {
+              const here = byDay.get(day) ?? [];
+              const n = Number(day.slice(8));
+              return (
+                <div key={day} role="gridcell" aria-label={`${day}, ${here.length === 1 ? '1 row' : `${here.length} rows`}`} className="db-cal-day" data-other={day.slice(0, 7) !== key || undefined} data-today={day === now || undefined} data-over={over === day || undefined}
+                  onDragOver={(e) => { if (e.dataTransfer.types.includes('application/x-mobius-row')) { e.preventDefault(); setOver(day); } }}
+                  onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOver(null); }}
+                  onDrop={(e) => { e.preventDefault(); setOver(null); const i = Number(e.dataTransfer.getData('application/x-mobius-row')); if (Number.isInteger(i)) moveTo(i, day); }}>
+                  <div className="db-cal-date"><span>{n}</span>{db.editable && <button type="button" className="db-cal-add" aria-label={`Add a row on ${day}`} title="Add a row on this day" onClick={() => void addOn(day)}>+</button>}</div>
+                  <ul className="db-cal-cards">
+                    {here.map((i) => (
+                      <li key={rowid(i)}>
+                        <button type="button" className="db-cal-card" draggable title={title(i)}
+                          onDragStart={(e) => { e.dataTransfer.setData('application/x-mobius-row', String(i)); e.dataTransfer.effectAllowed = 'move'; }}>{title(i)}</button>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+      {undo && <UndoToast text={undo.label} onUndo={() => void db.undoLast()} onDismiss={() => db.setUndo(null)} />}
+      {got.rows.length >= BOARD_ROWS && <p className="db-status">The calendar shows the first {BOARD_ROWS.toLocaleString()} rows. Add a condition to see others.</p>}
+    </>
+  );
+}
+
+/** Form: a new row typed into a form, one field to a column, as Airtable's forms; Add row keeps it and clears the form. */
+function FormView({ db }: { db: DatabasesState }) {
+  const types = db.list.find((d) => d.name === db.open)?.tables.find((t) => t.name === db.table)?.columns ?? [];
+  const fields = formColumns(types);
+  const [values, setValues] = useState<Record<string, string>>({});
+  const [added, setAdded] = useState(0);
+  const undo = db.undo && db.undo.db === db.open && db.undo.table === db.table ? db.undo : null;
+  const filled = fields.filter((f) => (values[f.name] ?? '').trim() !== '');
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!db.editable || filled.length === 0) return;
+    const id = await db.insertRow(filled.map((f) => ({ column: f.name, value: typedValue(values[f.name]!, f.type) })));
+    if (id !== null) { setValues({}); setAdded((n) => n + 1); }
+  };
+  return (
+    <form className="db-form" aria-label={`New row in ${db.table}`} onSubmit={(e) => void submit(e)}>
+      <h2 className="db-form-title">New row in {db.table}</h2>
+      {fields.map((f) => (
+        <label key={f.name} className="db-form-field">
+          <span>{f.name}{f.type ? <span className="db-form-type">{f.type.toLowerCase()}</span> : null}</span>
+          {f.choices?.length ? (
+            <select aria-label={f.name} value={values[f.name] ?? ''} onChange={(e) => setValues((v) => ({ ...v, [f.name]: e.target.value }))}>
+              <option value="">None</option>
+              {f.choices.map((c) => <option key={c.name} value={c.name}>{c.name}</option>)}
+            </select>
+          ) : /date/i.test(f.type) ? (
+            <input type="date" aria-label={f.name} value={values[f.name] ?? ''} onChange={(e) => setValues((v) => ({ ...v, [f.name]: e.target.value }))} />
+          ) : /int|real|floa|doub|num|dec/i.test(f.type) ? (
+            <input type="text" inputMode="decimal" aria-label={f.name} value={values[f.name] ?? ''} onChange={(e) => setValues((v) => ({ ...v, [f.name]: e.target.value }))} />
+          ) : /note|desc|about|comment/i.test(f.name) ? (
+            <textarea aria-label={f.name} rows={3} value={values[f.name] ?? ''} onChange={(e) => setValues((v) => ({ ...v, [f.name]: e.target.value }))} />
+          ) : (
+            <input type="text" aria-label={f.name} value={values[f.name] ?? ''} onChange={(e) => setValues((v) => ({ ...v, [f.name]: e.target.value }))} />
+          )}
+        </label>
+      ))}
+      <div className="db-form-foot">
+        <Button type="submit" kind="primary" disabled={!db.editable || filled.length === 0}>Add row</Button>
+        {added > 0 && <span className="db-status" role="status">{added === 1 ? 'Added 1 row' : `Added ${added} rows`}.</span>}
+        {!db.editable && <span className="db-status">This database is read-only.</span>}
+      </div>
+      {undo && <UndoToast text={undo.label} onUndo={() => void db.undoLast()} onDismiss={() => db.setUndo(null)} />}
+    </form>
+  );
+}
+
+const VIEWS: { id: DbView; name: string }[] = [{ id: 'data', name: 'Data' }, { id: 'board', name: 'Board' }, { id: 'calendar', name: 'Calendar' }, { id: 'form', name: 'Form' }, { id: 'structure', name: 'Structure' }, { id: 'sql', name: 'SQL' }];
 
 /** The open table's controls in the toolbar's middle: the view's own tools, then Data, Structure and SQL, last so they stay put. */
 function DbTools({ db, children }: { db: DatabasesState; children?: ReactNode }) {
@@ -967,11 +1107,13 @@ export function DatabasePage({ db, review, listPanels = [] }: { db: DatabasesSta
         </div>
       )}
       {/* The table's name and its line are the toolbar's title (databasePlace); its views and tools sit in the toolbar's middle. */}
-      {table && view !== 'data' && view !== 'board' && <DbTools db={db} />}
+      {table && view !== 'data' && view !== 'board' && view !== 'calendar' && <DbTools db={db} />}
       {db.message && <p className="db-message" role="alert">{db.message}</p>}
       {db.notice && !db.message && <p className="db-notice" role="status">{db.notice}</p>}
       {view === 'data' && <DataView db={db} onRecord={setRecord} />}
       {view === 'board' && <BoardView db={db} />}
+      {view === 'calendar' && <CalendarView db={db} />}
+      {view === 'form' && <FormView db={db} />}
       {view === 'structure' && <StructureView db={db} />}
       {view === 'sql' && <SqlView db={db} placeholder={placeholder} />}
     </section>

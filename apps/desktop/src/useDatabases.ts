@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { isNotesFailure, type DbCell, type DbChoice, type DbInfo, type DbResult } from '@mobius/shared';
-import { keepTablePrefs, summaryQuery, tablePrefs, type Cond, type Summary, type TablePrefs, addColumnSql, addRowSql, browseQuery, cleanName, dropColumnSql, freeName, newTableSql, renameColumnSql, countQuery, PAGE_ROWS, renameChoiceSql, deleteRowSql, restoreRowSql, structureQuery, updateCellSql, databaseNameFor, dropTableSql, FIRST_BROWSE, isReading, quoteIdent, queryHistory, rememberQuery, renameTableSql, tableNameFor, tableQuery, toCsv, type Browse } from './db-view';
+import { insertRowSql, keepTablePrefs, summaryQuery, tablePrefs, type Cond, type Summary, type TablePrefs, addColumnSql, addRowSql, browseQuery, cleanName, dropColumnSql, freeName, newTableSql, renameColumnSql, countQuery, PAGE_ROWS, renameChoiceSql, deleteRowSql, restoreRowSql, structureQuery, updateCellSql, databaseNameFor, dropTableSql, FIRST_BROWSE, isReading, quoteIdent, queryHistory, rememberQuery, renameTableSql, tableNameFor, tableQuery, toCsv, type Browse } from './db-view';
 
 const LAST_KEY = 'mobius.database.last';
 const remembered = (): string | null => { try { return window.localStorage.getItem(LAST_KEY); } catch { return null; } };
 const keep = (name: string | null) => { try { if (name) window.localStorage.setItem(LAST_KEY, name); else window.localStorage.removeItem(LAST_KEY); } catch { /* Not kept. */ } };
 
 /** What the page shows for the open database: a table's rows, its columns, or a statement of the person's own. */
-export type DbView = 'data' | 'board' | 'structure' | 'sql';
+export type DbView = 'data' | 'board' | 'calendar' | 'form' | 'structure' | 'sql';
 
 /** The Database app's state: the databases, the open one and its table, the statement typed for it, and what it gave. */
 export function useDatabases(active = true) {
@@ -116,7 +116,7 @@ export function useDatabases(active = true) {
   /** Show another view; the Data view reads its rows again, as SQL may have changed them. */
   const show = useCallback((next: DbView) => {
     setView(next);
-    if (next === 'data' || next === 'board') void look();
+    if (next === 'data' || next === 'board' || next === 'calendar') void look();
   }, [look]);
 
   useEffect(() => {
@@ -271,6 +271,7 @@ export function useDatabases(active = true) {
   const setWhere = useCallback((where: Cond[]) => changePrefs({ where }), [changePrefs]);
   const setSummary = useCallback((column: string, summary: Summary) => changePrefs({ summary: { ...live.current.prefs.summary, [column]: summary } }), [changePrefs]);
   const setGroup = useCallback((group: string | null) => changePrefs({ group }), [changePrefs]);
+  const setDateCol = useCallback((dateCol: string | null) => changePrefs({ dateCol }), [changePrefs]);
 
   /** A change made in the Data view: run, then the page read again; the statement that undoes it is kept. */
   const edit = useCallback(async (statement: string, back: { label: string; sql: string } | null) => {
@@ -293,6 +294,19 @@ export function useDatabases(active = true) {
     if (!t) return Promise.resolve(false);
     return edit(deleteRowSql(t, rowid), { label: 'Deleted a row', sql: restoreRowSql(t, rowid, columns, values) });
   }, [edit]);
+
+  /** A new row with the values a form gave, as one step to undo; its rowid, or null when it was refused. */
+  const insertRow = useCallback(async (values: { column: string; value: DbCell }[]) => {
+    const name = live.current.open, t = live.current.table;
+    if (!api || !name || !t) return null;
+    if (!(await change(name, insertRowSql(t, values)))) return null;
+    const id = await api.query(name, `SELECT max(rowid) FROM ${quoteIdent(t)}`);
+    const rowid = id.ok && typeof id.rows[0]?.[0] === 'number' ? id.rows[0][0] : null;
+    setUndo(rowid === null ? null : { label: 'Added a row', sql: deleteRowSql(t, rowid), db: name, table: t });
+    const known = await refresh();
+    await look(name, t, undefined, known);
+    return rowid;
+  }, [api, change, refresh, look]);
 
   /** A new empty row, shown on the last page unless the rows are sorted. */
   const addRow = useCallback(async () => {
@@ -366,8 +380,8 @@ export function useDatabases(active = true) {
 
   return {
     available: api !== undefined, list, open, table, view, show, browse, setBrowse, rows, total, sql, setSql, result, running, message, setMessage, history,
-    editable, undo, setUndo, setCell, deleteRow, addRow, undoLast,
-    addColumn, renameColumn, dropColumn, setChoices, renameChoice, canChoose: Boolean(api?.setChoices), newTable, exportTable, notice, prefs, setWhere, setSummary, setGroup, summaryRow,
+    editable, undo, setUndo, setCell, deleteRow, addRow, insertRow, undoLast,
+    addColumn, renameColumn, dropColumn, setChoices, renameChoice, canChoose: Boolean(api?.setChoices), newTable, exportTable, notice, prefs, setWhere, setSummary, setGroup, setDateCol, summaryRow,
     run, choose, create, remove, renameTable, dropTable, tableCsv, importFile, refresh,
   };
 }

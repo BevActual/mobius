@@ -243,7 +243,7 @@ export function freeName(base: string, taken: readonly string[]): string {
 }
 
 /** What the person set up for a table on this device: its conditions, its column summaries, and how its board groups. */
-export interface TablePrefs { where: Cond[]; summary: Record<string, Summary>; group: string | null }
+export interface TablePrefs { where: Cond[]; summary: Record<string, Summary>; group: string | null; /** The column the calendar places rows by. */ dateCol?: string | null }
 const prefsKey = (db: string, table: string) => `mobius.database.table.${db}/${table}`;
 const OPS = new Set(COND_OPS.map((o) => o.op));
 const SUMMARY_IDS = new Set(SUMMARIES.map((x) => x.id));
@@ -253,7 +253,7 @@ export function tablePrefs(db: string, table: string): TablePrefs {
     const where = Array.isArray(v.where) ? v.where.filter((c): c is Cond => typeof c?.column === 'string' && OPS.has(c.op) && typeof c.value === 'string').slice(0, 20) : [];
     const summary: Record<string, Summary> = {};
     if (v.summary && typeof v.summary === 'object') for (const [k, x] of Object.entries(v.summary)) if (SUMMARY_IDS.has(x)) summary[k] = x;
-    return { where, summary, group: typeof v.group === 'string' ? v.group : null };
+    return { where, summary, group: typeof v.group === 'string' ? v.group : null, dateCol: typeof v.dateCol === 'string' ? v.dateCol : null };
   } catch { return { where: [], summary: {}, group: null }; }
 }
 export function keepTablePrefs(db: string, table: string, prefs: TablePrefs): void {
@@ -319,3 +319,59 @@ export const choiceValuesQuery = (table: string, column: string): string =>
   `SELECT ${quoteIdent(column)} FROM ${quoteIdent(table)} WHERE ${quoteIdent(column)} IS NOT NULL AND CAST(${quoteIdent(column)} AS TEXT) <> '' GROUP BY ${quoteIdent(column)} ORDER BY count(*) DESC, ${quoteIdent(column)} LIMIT ${MAX_CHOICES}`;
 /** Renaming a choice renames it in every row that holds it. */
 export const renameChoiceSql = (table: string, column: string, from: string, to: string): string => `UPDATE ${quoteIdent(table)} SET ${quoteIdent(column)} = ${sqlString(to)} WHERE ${quoteIdent(column)} = ${sqlString(from)}`;
+
+// Calendar view: rows placed on a month by a column of dates (ISO, as SQLite keeps them: 2026-12-07, or with a time).
+
+/** A cell's day (YYYY-MM-DD) and whatever follows it (a time), or null when it does not start with a date. */
+export function dayOf(v: DbCell): { day: string; rest: string } | null {
+  if (typeof v !== 'string') return null;
+  const m = /^(\d{4})-(\d{2})-(\d{2})(.*)$/.exec(v.trim());
+  if (!m) return null;
+  const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+  if (d.getUTCMonth() !== Number(m[2]) - 1 || d.getUTCDate() !== Number(m[3])) return null;
+  return { day: `${m[1]}-${m[2]}-${m[3]}`, rest: m[4]! };
+}
+/** A cell moved to `day`, keeping its time. */
+export const withDay = (v: DbCell, day: string): string => `${day}${dayOf(v)?.rest ?? ''}`;
+
+/** The column a calendar places rows by when none was picked: one typed as a date, else one whose values are dates. */
+export function calendarColumnFor(columns: readonly { name: string; type: string }[], rows: readonly DbCell[][]): string | null {
+  const typed = columns.find((c) => /date|time/i.test(c.type));
+  if (typed) return typed.name;
+  let best: { name: string; n: number } | null = null;
+  columns.forEach((c, i) => {
+    const n = rows.filter((r) => dayOf(r[i] ?? null) !== null).length;
+    if (n > 0 && (!best || n > best.n)) best = { name: c.name, n };
+  });
+  return (best as { name: string } | null)?.name ?? null;
+}
+
+const iso = (d: Date) => `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
+/** The month's weeks, Monday first, as days (YYYY-MM-DD) from the Monday on or before the 1st to the Sunday on or after its last day. */
+export function monthDays(year: number, month: number): string[] {
+  const first = new Date(Date.UTC(year, month, 1));
+  const start = new Date(first);
+  start.setUTCDate(1 - ((first.getUTCDay() + 6) % 7));
+  const last = new Date(Date.UTC(year, month + 1, 0));
+  const end = new Date(last);
+  end.setUTCDate(last.getUTCDate() + ((7 - last.getUTCDay()) % 7));
+  const out: string[] = [];
+  for (const d = new Date(start); d <= end; d.setUTCDate(d.getUTCDate() + 1)) out.push(iso(d));
+  return out;
+}
+/** The month (year, 0-11) a day falls in, and the one `by` months on. */
+export function monthOf(day: string, by = 0): { year: number; month: number } {
+  const d = new Date(Date.UTC(Number(day.slice(0, 4)), Number(day.slice(5, 7)) - 1 + by, 1));
+  return { year: d.getUTCFullYear(), month: d.getUTCMonth() };
+}
+
+// Form view: a new row from a form, as Airtable's forms.
+
+/** A new row with the given values (columns left out take their defaults). */
+export function insertRowSql(table: string, values: readonly { column: string; value: DbCell }[]): string {
+  if (values.length === 0) return `INSERT INTO ${quoteIdent(table)} DEFAULT VALUES`;
+  return `INSERT INTO ${quoteIdent(table)} (${values.map((v) => quoteIdent(v.column)).join(', ')}) VALUES (${values.map((v) => sqlLiteral(v.value)).join(', ')})`;
+}
+/** The columns a form asks for: every column but an integer key (SQLite fills it in). */
+export const formColumns = <T extends { name: string; type: string; pk?: boolean }>(columns: readonly T[]): T[] =>
+  columns.filter((c) => !(c.pk && /int/i.test(c.type)) && !(/^id$/i.test(c.name) && /^integer$/i.test(c.type.trim())));

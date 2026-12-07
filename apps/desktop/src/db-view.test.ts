@@ -123,3 +123,37 @@ describe('pick-list columns', () => {
     expect(lanes.map((l) => l.value)).toEqual(['Todo', 'Doing', 'Done', 'Zed', null]);
   });
 });
+
+describe('calendar and form views', () => {
+  it('read a cell’s day and keep its time when it moves', async () => {
+    const { dayOf, withDay } = await import('./db-view');
+    expect(dayOf('2026-12-07')).toEqual({ day: '2026-12-07', rest: '' });
+    expect(dayOf('2026-12-07 09:30')).toEqual({ day: '2026-12-07', rest: ' 09:30' });
+    expect(dayOf('2026-02-30')).toBeNull();
+    expect(dayOf(20261207)).toBeNull();
+    expect(dayOf('next week')).toBeNull();
+    expect(withDay('2026-12-07T09:30', '2026-12-09')).toBe('2026-12-09T09:30');
+    expect(withDay(null, '2026-12-09')).toBe('2026-12-09');
+  });
+
+  it('lays a month out in weeks from Monday, and finds the date column', async () => {
+    const { calendarColumnFor, monthDays, monthOf } = await import('./db-view');
+    const dec = monthDays(2026, 11);
+    expect(dec[0]).toBe('2026-11-30');
+    expect(dec[dec.length - 1]).toBe('2027-01-03');
+    expect(dec.length % 7).toBe(0);
+    expect(monthDays(2027, 1)).toHaveLength(28); // February 2027 starts on a Monday and ends on a Sunday.
+    expect(monthOf('2026-12-15', 1)).toEqual({ year: 2027, month: 0 });
+    expect(monthOf('2026-01-15', -1)).toEqual({ year: 2025, month: 11 });
+    expect(calendarColumnFor([{ name: 'Name', type: 'TEXT' }, { name: 'Due', type: 'DATE' }], [])).toBe('Due');
+    expect(calendarColumnFor([{ name: 'Name', type: 'TEXT' }, { name: 'When', type: 'TEXT' }], [['a', '2026-01-02'], ['b', 'soon']])).toBe('When');
+    expect(calendarColumnFor([{ name: 'Name', type: 'TEXT' }], [['a']])).toBeNull();
+  });
+
+  it('inserts a form’s values and leaves out an integer key', async () => {
+    const { formColumns, insertRowSql } = await import('./db-view');
+    expect(insertRowSql('Trips', [{ column: 'Name', value: "Bob's trip" }, { column: 'Days', value: 3 }])).toBe(`INSERT INTO "Trips" ("Name", "Days") VALUES ('Bob''s trip', 3)`);
+    expect(insertRowSql('Trips', [])).toBe('INSERT INTO "Trips" DEFAULT VALUES');
+    expect(formColumns([{ name: 'id', type: 'INTEGER' }, { name: 'Name', type: 'TEXT' }, { name: 'Count', type: 'INTEGER' }]).map((c) => c.name)).toEqual(['Name', 'Count']);
+  });
+});
