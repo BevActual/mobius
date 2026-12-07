@@ -16,6 +16,7 @@ import { FONTS, LINE_HEIGHT, TEXT_SIZES, fontOf, textBox, type TextAlign, type T
 import { alphaBounds, applyPlacement, clipTo, combine, cornersOf, degrees, dragHandle, floodMask, insidePolygon, isUnmoved, maskFrom, modeOf, placedBounds, placementOf, selectAll, selectionOf, shapeMask, turnTo, type Box, type Placement, type SelectMode, type SelectShape, type Selection } from './paint-select';
 import { healStroke } from './paint-heal';
 import { smudgeDab, type Carried } from './paint-smudge';
+import { LIQUIFY_MODES, liquifyDab, type LiquifyMode } from './paint-liquify';
 import { bucketMask } from './paint-bucket';
 import { groupSpan } from './paint-groups';
 import { HOLD_MS, HOLD_SLOP, dragShape, quickShape, shapePath, type QuickShape } from './paint-quickshape';
@@ -35,7 +36,10 @@ import './paint.css';
 /** Smudge's dabs, a fraction of the brush's width apart: close, so the colour is pulled smoothly. */
 const SMUDGE_SPACING = 0.08;
 const SYM_KEY = 'mobius.paint.symmetry';
-type Tool = 'move' | 'select' | 'wand' | 'brush' | 'eraser' | 'smudge' | 'clone' | 'heal' | 'gradient' | 'bucket' | 'text' | 'picker' | 'hand';
+const LIQUIFY_KEY = 'mobius.paint.liquify';
+/** Twirl, pinch and bloat keep working while the brush is held still, a dab this often (ms). */
+const LIQUIFY_REPEAT = 40;
+type Tool = 'move' | 'select' | 'wand' | 'brush' | 'eraser' | 'smudge' | 'liquify' | 'clone' | 'heal' | 'gradient' | 'bucket' | 'text' | 'picker' | 'hand';
 const TOOLS: readonly { id: Tool; name: string; key: string; icon: string }[] = [
   { id: 'move', name: 'Move', key: 'V', icon: 'M10 2.5v15M2.5 10h15M10 2.5 8 4.5M10 2.5l2 2M10 17.5l-2-2M10 17.5l2-2M2.5 10l2-2M2.5 10l2 2M17.5 10l-2-2M17.5 10l-2 2' },
   { id: 'select', name: 'Select', key: 'M', icon: 'M3.5 6V3.5H6M9 3.5h2M14 3.5h2.5V6M16.5 9v2M16.5 14v2.5H14M11 16.5H9M6 16.5H3.5V14M3.5 11V9' },
@@ -43,6 +47,7 @@ const TOOLS: readonly { id: Tool; name: string; key: string; icon: string }[] = 
   { id: 'brush', name: 'Brush', key: 'B', icon: 'M15.8 3.6a1.4 1.4 0 0 1 0 2l-6.3 6.3-2-2 6.3-6.3a1.4 1.4 0 0 1 2 0zM7.5 9.9c-1.6-.4-3 .7-3 2.4 0 1.5-.7 2.4-1.5 2.9 2.2.9 5.5.5 6.3-1.6.4-1 .1-2.1-.6-2.7' },
   { id: 'eraser', name: 'Eraser', key: 'E', icon: 'M8 16.5h8M3.8 12.2l7.4-7.4a1.5 1.5 0 0 1 2.1 0l2.9 2.9a1.5 1.5 0 0 1 0 2.1l-6.7 6.7H6.8zM8 8l5 5' },
   { id: 'smudge', name: 'Smudge', key: 'R', icon: 'M8.2 11V4.6a1.2 1.2 0 0 1 2.4 0V10M10.6 9.2V7.4a1.2 1.2 0 0 1 2.4 0v2M13 9.4a1.2 1.2 0 0 1 2.4 0v2.3c0 2.8-1.9 4.8-4.6 4.8-2 0-3.2-.9-4.2-2.6l-1.4-2.4a1.1 1.1 0 0 1 1.9-1.1l1.1 1.6M2.5 6.5c1.5-.6 2.8-.6 4 0' },
+  { id: 'liquify', name: 'Liquify', key: 'L', icon: 'M3 6.5c2.5-2 4.5 2 7 0s4.5-2 7 0M3 10.5c2.5-2 4.5 2 7 0s4.5-2 7 0M3 14.5c2.5-2 4.5 2 7 0s4.5-2 7 0' },
   { id: 'clone', name: 'Clone stamp', key: 'S', icon: 'M7.5 9.5V7a2.5 2.5 0 0 1 5 0v2.5M5 9.5h10v3H5zM4 15.5h12' },
   { id: 'heal', name: 'Healing brush', key: 'J', icon: 'M6.2 13.8 13.8 6.2a2.4 2.4 0 0 1 3.4 3.4l-7.6 7.6a2.4 2.4 0 0 1-3.4-3.4zM2.8 10.4 10.4 2.8a2.4 2.4 0 0 1 3.4 3.4M9 10l1 1M11 8l1 1M8 12l1 1' },
   { id: 'gradient', name: 'Gradient', key: 'G', icon: 'M3.5 3.5h13v13h-13zM3.5 16.5l13-13M7.5 16.5l9-9M11.5 16.5l5-5' },
@@ -380,6 +385,8 @@ function PaintCanvas({ paint, onNew, onOpen }: { paint: PaintState; onNew: () =>
   // QuickShape (Procreate's): hold the pen still at the end of a stroke and it becomes a straight line or an ellipse.
   const [quick, setQuickState] = useState(() => { try { return window.localStorage.getItem(QUICKSHAPE_KEY) !== 'off'; } catch { return true; } });
   const setQuick = (on: boolean) => { setQuickState(on); try { window.localStorage.setItem(QUICKSHAPE_KEY, on ? 'on' : 'off'); } catch { /* Not kept. */ } };
+  const [liquifyMode, setLiquifyModeState] = useState<LiquifyMode>(() => { try { const v = window.localStorage.getItem(LIQUIFY_KEY); return LIQUIFY_MODES.some((x) => x.id === v) ? (v as LiquifyMode) : 'push'; } catch { return 'push'; } });
+  const setLiquifyMode = (v: LiquifyMode) => { setLiquifyModeState(v); try { window.localStorage.setItem(LIQUIFY_KEY, v); } catch { /* Not kept. */ } };
   const setSymmetry = (v: Symmetry) => { setSymmetryState(v); try { window.localStorage.setItem(SYM_KEY, v); } catch { /* Not kept. */ } };
   // Perspective guides for the brush and eraser: their points and whether strokes snap, remembered between pictures.
   const [persp, setPerspState] = useState<Perspective>(() => { try { return readPerspective(JSON.parse(window.localStorage.getItem(PERSP_KEY) ?? 'null')); } catch { return PERSPECTIVE_OFF; } });
@@ -408,7 +415,7 @@ function PaintCanvas({ paint, onNew, onOpen }: { paint: PaintState; onNew: () =>
   const [box, setBox] = useState({ w: 0, h: 0 });
   // The whole picture drawn together, kept between frames; and the stroke being drawn, before it joins its layer.
   const flat = useRef<HTMLCanvasElement | null>(null);
-  const stroke = useRef<{ layer: PaintLayer; canvas: HTMLCanvasElement; last: Dab; carry: number; bounds: { x0: number; y0: number; x1: number; y1: number }; erase: boolean; brush: LoadedBrush; alpha: number; pen: boolean; size: number; raw: Dab; onMask: boolean; clone?: { from: HTMLCanvasElement; dx: number; dy: number }; heal?: boolean; sym?: Symmetry; persp?: { from: { x: number; y: number }; guides: Guide[]; guide: Guide | null }; smudge?: { data: ImageData; before: Uint8ClampedArray; carried: Carried | null; R: number; hardness: number; strength: number; inside: Uint8ClampedArray | null }; path?: { x: number; y: number }[]; shape?: QuickShape } | null>(null);
+  const stroke = useRef<{ layer: PaintLayer; canvas: HTMLCanvasElement; last: Dab; carry: number; bounds: { x0: number; y0: number; x1: number; y1: number }; erase: boolean; brush: LoadedBrush; alpha: number; pen: boolean; size: number; raw: Dab; onMask: boolean; clone?: { from: HTMLCanvasElement; dx: number; dy: number }; heal?: boolean; sym?: Symmetry; persp?: { from: { x: number; y: number }; guides: Guide[]; guide: Guide | null }; smudge?: { data: ImageData; before: Uint8ClampedArray; carried: Carried | null; R: number; hardness: number; strength: number; inside: Uint8ClampedArray | null; liquify?: { mode: LiquifyMode; from: { x: number; y: number } | null; reverse: boolean; timer: number } }; path?: { x: number; y: number }[]; shape?: QuickShape } | null>(null);
   // QuickShape's wait: the timer, and where the pen was when it began waiting (screen pixels).
   const holding = useRef<{ timer: number; sx: number; sy: number } | null>(null);
   const stopHolding = () => { if (holding.current) window.clearTimeout(holding.current.timer); holding.current = null; };
@@ -700,7 +707,7 @@ function PaintCanvas({ paint, onNew, onOpen }: { paint: PaintState; onNew: () =>
       g.lineWidth = 1;
       g.strokeStyle = 'rgba(0,0,0,0.6)'; g.strokeRect(Math.round(sx) - 0.5, Math.round(sy) - 0.5, side + 1, side + 1);
       g.strokeStyle = 'rgba(255,255,255,0.9)'; g.strokeRect(Math.round(sx) + 0.5, Math.round(sy) + 0.5, Math.max(0, side - 1), Math.max(0, side - 1));
-    } else if (p && (shownTool === 'brush' || shownTool === 'eraser' || shownTool === 'smudge' || shownTool === 'clone' || shownTool === 'heal')) {
+    } else if (p && (shownTool === 'brush' || shownTool === 'eraser' || shownTool === 'smudge' || shownTool === 'liquify' || shownTool === 'clone' || shownTool === 'heal')) {
       const r = Math.max(1.5, (size * v.zoom) / 2);
       g.lineWidth = 1;
       g.strokeStyle = 'rgba(0,0,0,0.55)'; g.beginPath(); g.arc(p.x, p.y, r + 0.5, 0, Math.PI * 2); g.stroke();
@@ -758,6 +765,14 @@ function PaintCanvas({ paint, onNew, onOpen }: { paint: PaintState; onNew: () =>
       // Smudge changes the layer as it goes: each dab drags what the brush carries on to the next.
       let box: { x0: number; y0: number; x1: number; y1: number } | null = null;
       for (const d of dabs) {
+        const L = S.liquify;
+        if (L) {
+          // Liquify moves the pixels under each dab: push by the way from the dab before, the rest about its centre.
+          const b = liquifyDab(S.data.data, S.data.width, S.data.height, L.mode, { x: d.x, y: d.y, r: d.width / 2 }, L.from, S.hardness, S.strength, S.inside, L.reverse);
+          L.from = { x: d.x, y: d.y };
+          if (b) box = box ? { x0: Math.min(box.x0, b.x0), y0: Math.min(box.y0, b.y0), x1: Math.max(box.x1, b.x1), y1: Math.max(box.y1, b.y1) } : b;
+          continue;
+        }
         const r = smudgeDab(S.data.data, S.data.width, S.data.height, S.carried, { x: d.x, y: d.y, r: d.width / 2 }, S.R, S.hardness, S.strength, S.inside);
         S.carried = r.carried;
         if (r.box) box = box ? { x0: Math.min(box.x0, r.box.x0), y0: Math.min(box.y0, r.box.y0), x1: Math.max(box.x1, r.box.x1), y1: Math.max(box.y1, r.box.y1) } : r.box;
@@ -1050,8 +1065,9 @@ function PaintCanvas({ paint, onNew, onOpen }: { paint: PaintState; onNew: () =>
     }
     const heal = shownTool === 'heal';
     if (heal && (onMask || layer.adjust)) { paint.setMessage('The healing brush works on a layer\'s own pixels: pick a picture layer.'); return; }
-    const smudging = shownTool === 'smudge';
-    if (smudging && (onMask || layer.adjust)) { paint.setMessage('Smudge works on a layer\'s own pixels: pick a picture layer.'); return; }
+    const liquifying = shownTool === 'liquify';
+    const smudging = shownTool === 'smudge' || liquifying;
+    if (smudging && (onMask || layer.adjust)) { paint.setMessage(`${liquifying ? 'Liquify' : 'Smudge'} works on a layer's own pixels: pick a picture layer.`); return; }
     e.currentTarget.setPointerCapture(e.pointerId);
     const pen = e.pointerType === 'pen';
     const eraser = shownTool === 'eraser';
@@ -1070,7 +1086,12 @@ function PaintCanvas({ paint, onNew, onOpen }: { paint: PaintState; onNew: () =>
       const sel = selRef.current;
       const inside = sel ? sel.mask.getContext('2d', { willReadFrequently: true })!.getImageData(0, 0, open.width, open.height).data : null;
       // Dabs close together, so the colour is pulled smoothly; the brush's opacity is how strongly it pulls.
-      Object.assign(s, { erase: false, alpha: 1, smudge: { data, before: data.data.slice(), carried: null, R: Math.ceil(widthAt(settings, size, 1, false) / 2), hardness: settings.hardness, strength: Math.min(0.95, settings.opacity / 100), inside } });
+      // Liquify's strength is the brush's opacity too; Alt turns a twirl the other way.
+      const L = liquifying ? { mode: liquifyMode, from: null as { x: number; y: number } | null, reverse: e.altKey, timer: 0 } : undefined;
+      Object.assign(s, { erase: false, alpha: 1, smudge: { data, before: data.data.slice(), carried: null, R: Math.ceil(widthAt(settings, size, 1, false) / 2), hardness: settings.hardness, strength: Math.min(L ? 1 : 0.95, settings.opacity / 100), inside, ...(L ? { liquify: L } : {}) } });
+      if (L) {
+        if (L.mode !== 'push') L.timer = window.setInterval(() => { const now = stroke.current; if (now?.smudge?.liquify === L) { stamp(now, [now.last]); redraw(); } }, LIQUIFY_REPEAT);
+      }
     }
     if ((shownTool === 'brush' || shownTool === 'eraser') && symmetry !== 'off') Object.assign(s, { sym: symmetry });
     if ((shownTool === 'brush' || shownTool === 'eraser') && quick && !(persp.kind !== 'off' && persp.snap)) Object.assign(s, { path: [{ x: p.x, y: p.y }] });
@@ -1176,6 +1197,7 @@ function PaintCanvas({ paint, onNew, onOpen }: { paint: PaintState; onNew: () =>
     const s = stroke.current;
     if (!s) return;
     stopHolding();
+    if (s.smudge?.liquify) window.clearInterval(s.smudge.liquify.timer);
     // The stabilised line catches up with the pen where it was lifted (a QuickShape is already where it should be).
     if (s.brush.settings.stabiliser > 0 && !s.shape) lineTo(s, s.raw, true);
     stroke.current = null;
@@ -1189,7 +1211,7 @@ function PaintCanvas({ paint, onNew, onOpen }: { paint: PaintState; onNew: () =>
         before.data.set(s.smudge.before.subarray(from, from + w * 4), y * w * 4);
         after.data.set(s.smudge.data.data.subarray(from, from + w * 4), y * w * 4);
       }
-      paint.recordPixels(s.layer, x0, y0, before, after, 'Smudge');
+      paint.recordPixels(s.layer, x0, y0, before, after, s.smudge.liquify ? 'Liquify' : 'Smudge');
       return;
     }
     if (s.heal) {
@@ -1481,12 +1503,15 @@ function PaintCanvas({ paint, onNew, onOpen }: { paint: PaintState; onNew: () =>
             <button type="button" className="paint-brush-trigger" aria-label={`Guides: ${guideWords}`} title="Symmetry and perspective guides" data-on={symmetry !== 'off' || persp.kind !== 'off' || undefined}>{guideWords}<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5 8 10l3.5-3.5" /></svg></button>
           } />
         </ToolbarItem>}
-        {(tool === 'brush' || tool === 'eraser' || tool === 'smudge' || tool === 'clone' || tool === 'heal') && <ToolbarItem priority="normal">
+        {tool === 'liquify' && <ToolbarItem priority="normal">
+          <Select label="Liquify" hideLabel value={liquifyMode} choices={LIQUIFY_MODES.map((m) => ({ value: m.id, label: m.name }))} onChange={(v: string) => setLiquifyMode(v as LiquifyMode)} />
+        </ToolbarItem>}
+        {(tool === 'brush' || tool === 'eraser' || tool === 'smudge' || tool === 'liquify' || tool === 'clone' || tool === 'heal') && <ToolbarItem priority="normal">
           <Slider className="paint-slider" label="Size" min={BRUSH_SIZES.min} max={BRUSH_SIZES.max} scale="log" value={size} format={(v) => `${Math.round(v)} px`}
             onChange={(v) => (tool === 'eraser' ? setBrush({ eraserSize: Math.round(v) }) : setBrush({ size: Math.round(v) }))} />
         </ToolbarItem>}
-        {(tool === 'brush' || tool === 'eraser' || tool === 'smudge' || tool === 'clone' || tool === 'heal' || tool === 'gradient') && <ToolbarItem priority="normal">
-          <Slider className="paint-slider" label="Opacity" min={1} max={100} value={brush.opacity} format={(v) => `${Math.round(v)}%`} onChange={(v) => setBrush({ opacity: Math.round(v) })} />
+        {(tool === 'brush' || tool === 'eraser' || tool === 'smudge' || tool === 'liquify' || tool === 'clone' || tool === 'heal' || tool === 'gradient') && <ToolbarItem priority="normal">
+          <Slider className="paint-slider" label={tool === 'liquify' ? 'Strength' : 'Opacity'} min={1} max={100} value={brush.opacity} format={(v) => `${Math.round(v)}%`} onChange={(v) => setBrush({ opacity: Math.round(v) })} />
         </ToolbarItem>}
         <span className="paint-tb-spacer" aria-hidden="true" />
         <ToolbarItem priority="low" menu={[{ label: 'Zoom to fit', keys: 'Ctrl+0', run: fit }, { label: 'Actual size', keys: 'Ctrl+1', run: () => zoomTo(1) }, { label: 'Turn canvas left', keys: '4', separated: true, run: () => turnView(-15) }, { label: 'Turn canvas right', keys: '6', run: () => turnView(15) }, { label: 'Straighten canvas', keys: '5', disabled: angle === 0, run: () => turnView(null) }]}>
