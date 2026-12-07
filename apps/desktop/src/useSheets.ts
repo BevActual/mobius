@@ -171,11 +171,11 @@ export function useSheets(active = true) {
 
   const addSheet = useCallback(async (name: string) => {
     const d = live.current;
-    if (!api || !d) return;
+    if (!api || !d) return false;
     const made = await api.addSheet(d.workbook, name);
-    if (isNotesFailure(made)) { setMessage(made.message); return; }
+    if (isNotesFailure(made)) { setMessage(made.message); return false; }
     await refresh();
-    await open(made.workbook, made.sheet);
+    return open(made.workbook, made.sheet);
   }, [api, refresh, open]);
 
   const renameSheet = useCallback(async (sheet: string, name: string) => {

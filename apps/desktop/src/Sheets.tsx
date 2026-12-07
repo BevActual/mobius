@@ -11,6 +11,8 @@ import { cellName, changedCells, chartData, closeFormula, hasFooter, columnName,
 import { readBefore } from './readBefore';
 import { paintCells, paintStyle } from './sheets-rules';
 import { SheetRulesDialog } from './SheetRules';
+import { SheetPivotDialog } from './SheetPivot';
+import { tableAround } from './sheets-pivot';
 import './sheets.css';
 import type { SheetsState } from './useSheets';
 import { ReviewActions, WhyThis } from './ReviewBar';
@@ -309,6 +311,15 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
   const [filterPop, setFilterPop] = useState<{ c: number; x: number; y: number } | null>(null);
   // Home › Conditional formatting: the sheet's rules and a form for a new one.
   const [rulesOpen, setRulesOpen] = useState(false);
+  // Insert › PivotTable: the dialog, and the new sheet it makes.
+  const [pivotOpen, setPivotOpen] = useState(false);
+  const makePivot = async (cells: string[][]) => {
+    const taken = new Set(data?.sheets.map((n) => n.toLowerCase()));
+    let name = 'Pivot';
+    for (let n = 2; taken.has(name.toLowerCase()); n++) name = `Pivot ${n}`;
+    if (!(await sheets.addSheet(name))) return false;
+    return sheets.set(cells.flatMap((row, r) => row.map((text, c) => ({ row: r, col: c, text }))).filter((c) => c.text !== ''));
+  };
   useEffect(() => {
     setFilters(readKept<Record<number, string[]>>(FILTERS_KEY)[place] ?? null);
     setFreeze(readKept<boolean>(FREEZE_KEY)[place] ?? false);
@@ -853,6 +864,9 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
         {toolText('Column before', 'Add a column before the chosen cells', back(() => void shiftAt('column', sel.c0, true)))}
         {toolText('Column after', 'Add a column after the chosen cells', back(() => void shiftAt('column', sel.c1 + 1, true)))}
       </ToolbarControls>
+      <ToolbarControls label="Tables" tab="insert">
+        {toolText('PivotTable', 'Sum, count or average a table by the values in its columns, on a new sheet', () => setPivotOpen(true))}
+      </ToolbarControls>
       {sheets.canChart && (
         <ToolbarControls label="Chart" tab="insert">
           {CHART_KINDS.map((k) => <ToolbarItem key={k.id}>{toolText(`${k.label} chart`, canChartSel ? `A ${k.label.toLowerCase()} chart of ${rangeName(sel)}` : 'Choose a block of cells first: names in the first row and column, numbers in the rest', () => addChart(k.id), { disabled: !canChartSel })}</ToolbarItem>)}
@@ -1122,6 +1136,7 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
           </tbody>
         </table>
       </div>
+      {pivotOpen && <SheetPivotDialog sheet={data.sheet} values={data.values} table={tableAround(data.cells, sel.r0, sel.c0)} onCreate={(_title, cells) => makePivot(cells)} onClose={() => { setPivotOpen(false); grid.current?.focus(); }} />}
       {rulesOpen && <SheetRulesDialog rules={data.rules ?? []} range={rangeName(sel)} onChange={sheets.setRules} onClose={() => { setRulesOpen(false); grid.current?.focus(); }} />}
       {filters && filterPop && createPortal(
         <FilterPop key={filterPop.c} x={filterPop.x} y={filterPop.y} label={shown(0, filterPop.c) || columnName(filterPop.c)}
