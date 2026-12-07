@@ -594,6 +594,8 @@ struct ShapeIn {
     plain: Vec<bool>,
     at: Option<(i64, i64, i64, i64)>,
     picture: Option<String>,
+    /// A clip's relationship: the embedded media (`p14:media`), else the linked video (`a:videoFile`).
+    video: Option<String>,
     /// A table's cells, row by row, and whether its first row is a header.
     table: Option<(Vec<Vec<String>>, bool)>,
 }
@@ -692,6 +694,16 @@ fn shapes_of(xml: &[u8]) -> Vec<ShapeIn> {
                 "blip" => {
                     if let Some(s) = shape.as_mut() {
                         s.picture = attr(&e, "r:embed");
+                    }
+                }
+                "media" => {
+                    if let (Some(s), Some(id)) = (shape.as_mut(), attr(&e, "r:embed")) {
+                        s.video = Some(id);
+                    }
+                }
+                "videoFile" => {
+                    if let Some(s) = shape.as_mut().filter(|s| s.video.is_none()) {
+                        s.video = attr(&e, "r:link");
                     }
                 }
                 "br" => {
@@ -840,6 +852,23 @@ pub fn pptx_to_deck(bytes: &[u8]) -> Result<DeckIn, String> {
                 // The kicker over a title, as Slides saves it.
                 None if shape.name.starts_with("Kicker") && slide.kicker.is_empty() && has_words => slide.kicker = words.join(" ").trim().to_owned(),
                 Some("sldNum" | "dt" | "ftr" | "hdr") => {}
+                // A clip in the file comes back as a Video box in its place; one linked outside the file is left out.
+                _ if shape.video.is_some() => {
+                    let Some((target, _)) = shape.video.as_ref().and_then(|id| slide_rels.get(id)) else { continue };
+                    let Some(ext) = target.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).filter(|e| matches!(e.as_str(), "mp4" | "m4v" | "mov" | "webm")) else { continue };
+                    let Some((x, y, w, h)) = shape.at.filter(|a| a.2 > 0 && a.3 > 0) else { continue };
+                    let name = match taken.get(target) {
+                        Some(name) => name.clone(),
+                        None => {
+                            let Some(bytes) = part(&mut archive, target, &mut budget) else { continue };
+                            let name = format!("slide video {}.{ext}", pictures.iter().filter(|(n, _)| n.starts_with("slide video")).count() + 1);
+                            taken.insert(target.clone(), name.clone());
+                            pictures.push((name.clone(), bytes));
+                            name
+                        }
+                    };
+                    slide.boxes.push(serde_json::json!({ "kind": "video", "x": pct(x, size_w), "y": pct(y, size_h), "w": pct(w, size_w), "h": pct(h, size_h), "src": name }));
+                }
                 _ if shape.picture.is_some() => {
                     if slide.picture.is_some() {
                         continue;
@@ -927,6 +956,13 @@ pub fn deck_markdown(slides: &[SlideIn], files: &str) -> String {
             if !s.boxes.is_empty() {
                 lines.push(String::new());
                 for b in &s.boxes {
+                    // A clip's box names its file; in the deck it links it in the files folder, as a picture is.
+                    let mut b = b.clone();
+                    if b["kind"] == "video" {
+                        if let Some(name) = b["src"].as_str().map(str::to_owned) {
+                            b["src"] = Value::String(link(&name));
+                        }
+                    }
                     lines.push(format!("<!-- box: {} -->", b.to_string().replace("--", "-\\u002d")));
                 }
             }
@@ -1025,6 +1061,14 @@ mod tests {
         assert!(archive.by_name("ppt/media/media2.mp4").is_ok());
         assert!(read(&mut archive, "[Content_Types].xml").contains("Extension=\"mp4\" ContentType=\"video/mp4\""));
         assert!(clip_timing(&[]).is_empty());
+
+        // Read back, the clip is a Video box in its place, its file named for the deck's files folder.
+        let back = pptx_to_deck(&bytes).expect("read back");
+        let videos: Vec<&Value> = back.slides[0].boxes.iter().filter(|b| b["kind"] == "video").collect();
+        assert_eq!(videos.len(), 1);
+        assert_eq!((videos[0]["x"].as_f64(), videos[0]["w"].as_f64(), videos[0]["src"].as_str()), (Some(10.0), Some(40.0), Some("slide video 1.mp4")));
+        assert!(back.pictures.iter().any(|(n, b)| n == "slide video 1.mp4" && *b == clip));
+        assert!(deck_markdown(&back.slides, "Deck files").contains("\"src\":\"Deck%20files/slide%20video%201.mp4\""));
     }
 
     #[test]
