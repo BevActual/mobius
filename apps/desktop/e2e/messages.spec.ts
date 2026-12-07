@@ -263,9 +263,13 @@ test('rich text, find, @ and : suggestions, pin and mute, drafts kept, earlier m
   await expect(side.getByRole('region', { name: 'Pinned' }).getByRole('button', { name: /^general/ })).toBeVisible();
   if (shots) await shell().screenshot({ path: path.join(shots, 'messages-pinned.png') });
 
-  // Earlier messages come in above, at the top.
-  await log.getByRole('button', { name: 'Show earlier messages' }).click();
+  // Earlier messages come in above when the log is scrolled to its top. (Not by clicking Show earlier messages: the
+  // click scrolls the button into view, which reads them already, and the button goes once there are no more, so the
+  // click raced the read and missed on Windows.)
+  await expect(log.getByRole('button', { name: 'Show earlier messages' })).toBeVisible();
+  await log.evaluate((el) => { el.scrollTop = 0; });
   await expect(log).toContainText('Old note 0');
+  await expect(log.getByRole('button', { name: /earlier messages/ })).toHaveCount(0);
 
   // Up in the empty box changes the person's last message; Enter saves it, marked edited.
   await box.click();
