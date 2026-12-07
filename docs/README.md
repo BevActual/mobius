@@ -36,7 +36,7 @@ you want to build or change Mobius, go to **Developers**.
 - [Assistant](apps/assistant.md): Home (the desk and your conversations), Agents, Activity, Store
 - [Browse and find](apps/browse-and-find.md): Browser, Mail, Search, Research, Reader, Files
 - [Write and plan](apps/write-and-plan.md): Notes, Docs, Tasks, Calendar, Sheets, Database, Projects, Knowledge
-- [Create](apps/create.md): Slides, Design, Photo, Music, Video, Code, Terminal, Canvas
+- [Create](apps/create.md): Slides, Design, Photo, Music, Video, Code, Terminal, Canvas, Board
 - [Review](apps/review.md): Views (dashboards) and comments on anything; Changes is in [Home](apps/assistant.md#changes)
 
 ## Developers

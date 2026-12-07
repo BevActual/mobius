@@ -304,7 +304,7 @@ function SizeDialog({ paint, kind, onClose }: { paint: PaintState; kind: 'canvas
 /** The open picture, with the Pictures and Layers panels. */
 export function PaintEditor({ paint, listPanels }: { paint: PaintState; listPanels: readonly PanelSpec[] }) {
   const layersPanel: PanelSpec = useMemo(() => ({ id: 'layers', name: 'Layers', dock: 'right', shown: true, size: 280, render: () => <LayersPanel paint={paint} /> }), [paint]);
-  return <PanelLayout app="paint" panels={[...listPanels, layersPanel]}><PaintPage paint={paint} /></PanelLayout>;
+  return <PanelLayout app="canvas" panels={[...listPanels, layersPanel]}><PaintPage paint={paint} /></PanelLayout>;
 }
 
 /** Opens a .psd (with its layers) or a PNG, JPEG or WebP (as one layer) as a new picture. */
@@ -349,12 +349,12 @@ function PaintPage({ paint }: { paint: PaintState }) {
     return () => { stopRedo(); };
   }, [paint]);
   return (
-    <section className="paint-page" aria-label="Paint">
-      {!paint.open && <AppMenu label="Paint" entries={fileEntries(paint, () => setMaking(true), onOpen)} />}
+    <section className="paint-page" aria-label="Canvas">
+      {!paint.open && <AppMenu label="Canvas" entries={fileEntries(paint, () => setMaking(true), onOpen)} />}
       <input ref={picker} type="file" hidden aria-label="Open PSD or image" accept=".psd,image/png,image/jpeg,image/webp"
         onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void openFile(paint, f); }} />
       {paint.open ? <PaintCanvas paint={paint} onNew={() => setMaking(true)} onOpen={onOpen} /> : (
-        <EmptyState app="paint" title={paint.list.length ? 'No picture open' : 'No pictures yet'} line={paint.list.length ? 'Open one from Pictures, or start a new one.' : 'Start a picture to paint on, in layers.'}
+        <EmptyState app="canvas" title={paint.list.length ? 'No picture open' : 'No pictures yet'} line={paint.list.length ? 'Open one from Pictures, or start a new one.' : 'Start a picture to paint on, in layers.'}
           action={{ label: 'New picture', run: () => setMaking(true) }} />
       )}
       {paint.message && <p className="paint-message" role="status">{paint.message}</p>}
@@ -363,11 +363,11 @@ function PaintPage({ paint }: { paint: PaintState }) {
   );
 }
 
-/** The Paint menu's picture rows: new, open, and export. */
+/** The Canvas menu's picture rows: new, open, and export. */
 const fileEntries = (paint: PaintState, onNew: () => void, onOpen: () => void): MenuEntry[] => [
   { label: 'New picture…', keys: 'Ctrl+N', run: onNew },
   { label: 'Open PSD or image…', keys: 'Ctrl+O', run: onOpen },
-  // Opened from Photo (Edit in Paint): kept beside that photo, over what was saved there before.
+  // Opened from Photo (Edit in Canvas): kept beside that photo, over what was saved there before.
   ...(paint.open?.source ? [{ label: 'Save back to Photo', keys: 'Ctrl+S', separated: true, run: () => void paint.saveBack() }] : []),
   { label: 'Export as PNG to Photo', disabled: !paint.open, separated: true, run: () => void paint.exportPicture('png') },
   { label: 'Export as JPEG to Photo', disabled: !paint.open, run: () => void paint.exportPicture('jpg') },
@@ -1560,7 +1560,7 @@ function PaintCanvas({ paint, onNew, onOpen }: { paint: PaintState; onNew: () =>
         {barText('Pixel grid', 'Show the pixel grid when zoomed in', () => setGrid(!grid), false, grid)}
         {barText('Animation', 'Animation frames', () => { setPlaying(false); paint.setAnimation(anim ? null : ANIMATION); }, false, !!anim)}
       </ToolbarControls>
-      <AppMenu label="Paint" entries={[
+      <AppMenu label="Canvas" entries={[
         ...fileEntries(paint, onNew, onOpen),
         { label: 'Select all', keys: 'Ctrl+A', separated: true, run: selectCmd.all },
         { label: 'Deselect', keys: 'Ctrl+D', disabled: !sel, run: selectCmd.none },

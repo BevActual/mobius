@@ -55,14 +55,14 @@ test('Changes, in Home beside Activity, lists what Mobius changed in every app, 
   await expect(page.getByRole('article').first()).toContainText('“Start a board”');
   await expect(page.getByRole('article').nth(1)).toContainText('“Say who is coming”');
 
-  // By app: only Canvas's change.
+  // By app: only Board's change.
   const side = shell.getByRole('complementary', { name: 'Changes' });
-  await side.getByRole('button', { name: /^Canvas/ }).click();
+  await side.getByRole('button', { name: /^Board/ }).click();
   await expect(page.getByRole('article')).toHaveCount(1);
   await expect(page).toContainText('Offsite / Ideas');
   await side.getByRole('button', { name: /^Everything Mobius changed/ }).click();
 
-  // The note is put back as it was before its turn; the board opens in Canvas.
+  // The note is put back as it was before its turn; the board opens in Board.
   await page.getByRole('button', { name: 'Put back Trip / Plan' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Put back' })).toBeVisible();
   await expect.poll(() => fs.readFileSync(path.join(userData, 'workspace', 'notes', 'Trip', 'Plan.md'), 'utf8')).toBe('# Plan\n\nLisbon in March.\n');

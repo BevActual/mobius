@@ -49,7 +49,7 @@ const APP_OF: Record<string, AppId> = {
   browser: 'browser', net: 'browser', mail: 'mail', calendar: 'calendar', events: 'calendar', code: 'code', db: 'database',
   files: 'files', fs: 'files', document: 'docs', docs: 'docs', comments: 'docs', notes: 'notes', tasks: 'tasks', sheets: 'sheets',
   slides: 'slides', memory: 'wiki', wiki: 'wiki', images: 'photo', photo: 'photo', terminal: 'terminal', shell: 'terminal',
-  research: 'research', reader: 'reader', design: 'design', canvas: 'canvas', studio: 'studio', video: 'video', skills: 'skills',
+  research: 'research', reader: 'reader', design: 'design', board: 'board', studio: 'studio', video: 'video', skills: 'skills',
   photos: 'photo',
 };
 
@@ -61,7 +61,7 @@ export function appOfCapability(capability: string | null): AppId | null {
 /** The workspace folder a file lives in, and the app it belongs to: a write to notes/… happened in Notes. */
 const APP_OF_FOLDER: Record<string, AppId> = {
   notes: 'notes', docs: 'docs', slides: 'slides', sheets: 'sheets', tasks: 'tasks', calendar: 'calendar', code: 'code',
-  designs: 'design', boards: 'canvas', research: 'research', reading: 'reader', databases: 'database', photos: 'photo',
+  designs: 'design', boards: 'board', research: 'research', reading: 'reader', databases: 'database', photos: 'photo',
   studio: 'studio', video: 'video', skills: 'skills',
 };
 
@@ -153,7 +153,7 @@ const DID: Record<string, (on: string) => string> = {
 const DID_TOOL: Record<string, (on: string) => string> = {
   'design.edit': (on) => (on ? `Changed the design ${on}` : 'Changed a design'),
   'photos.edit': () => 'Edited photos',
-  'paint.add_layers': () => 'Added layers to a picture',
+  'canvas.add_layers': () => 'Added layers to a picture',
 };
 
 /** What a question or an approval was about, as Mobius would ask it: "send email". */

@@ -48,14 +48,14 @@ const shell = () => mobius!.shell;
 function file() { return path.join(userData, 'workspace', 'boards', 'Offsite', 'Ideas.json'); }
 const saved = () => JSON.parse(fs.readFileSync(file(), 'utf8')) as { items: Item[] };
 const board = (): Locator => shell().getByRole('application', { name: 'Board' });
-const tools = (): Locator => shell().getByRole('toolbar', { name: 'Canvas tools' });
+const tools = (): Locator => shell().getByRole('toolbar', { name: 'Board tools' });
 
 async function start(replies: ModelReply[] = [], empty = false): Promise<void> {
   model = await startModel(replies);
   mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
   await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
   await shell().keyboard.press('Control+k');
-  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Canvas');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Board');
   await shell().keyboard.press('Enter');
   await shell().getByRole('button', { name: 'Ideas', exact: true }).click();
   if (empty) await expect(board()).toBeVisible(); else await expect(board().getByLabel('Sticky: Walkable')).toBeVisible();

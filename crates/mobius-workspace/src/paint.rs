@@ -1,4 +1,4 @@
-//! Paint (docs/design/paint.md): pictures made of layers, each kept as an OpenRaster file (`.ora`) in `paint/`, the
+//! Paint (docs/design/paint.md): pictures made of layers, each kept as an OpenRaster file (`.ora`) in `canvas/` (`paint/` before the app was renamed Canvas), the
 //! open format Krita, MyPaint and GIMP read. An OpenRaster file is a zip: `mimetype` first and stored, `stack.xml`
 //! naming the layers top first, a PNG per layer under `data/`, the picture flattened as `mergedimage.png` and a small
 //! `Thumbnails/thumbnail.png`. The window draws and encodes the PNGs; this side only packs and unpacks them.
@@ -15,7 +15,9 @@ use crate::photos::{base64_decode, base64_encode};
 
 type Res<T> = Result<T, String>;
 
-pub const FOLDER: &str = "paint";
+pub const FOLDER: &str = "canvas";
+/// Where pictures were kept before Paint was renamed Canvas (2026-12-07): moved to FOLDER the first time.
+const OLD_FOLDER: &str = "paint";
 const EXT: &str = "ora";
 const MIMETYPE: &str = "image/openraster";
 /// The largest picture, a side, in pixels; and the most layers one picture holds.
@@ -145,7 +147,12 @@ pub struct Paint {
 
 impl Paint {
     pub fn new(workspace: impl Into<PathBuf>) -> Paint {
-        Paint { root: workspace.into().join(FOLDER) }
+        let workspace = workspace.into();
+        let (old, root) = (workspace.join(OLD_FOLDER), workspace.join(FOLDER));
+        if old.is_dir() && !root.exists() {
+            let _ = fs::rename(&old, &root);
+        }
+        Paint { root }
     }
 
     /// `name`'s file, when `name` is a plain picture name.
@@ -206,7 +213,7 @@ impl Paint {
         let stack = String::from_utf8_lossy(&read_entry(&mut zip, "stack.xml", MAX_STACK)?).into_owned();
         let (w, h) = size_of(&stack).ok_or("this picture has no size")?;
         if w == 0 || h == 0 || w > MAX_SIDE || h > MAX_SIDE {
-            return Err("Paint opens pictures up to 8192 pixels a side".into());
+            return Err("Canvas opens pictures up to 8192 pixels a side".into());
         }
         let mut layers = Vec::new();
         let groups = layer_groups(&stack);
@@ -352,7 +359,7 @@ impl Paint {
         }
         let (Some(w), Some(h)) = (doc["width"].as_u64(), doc["height"].as_u64()) else { return Err("a picture needs its size".into()) };
         if w == 0 || h == 0 || w > MAX_SIDE || h > MAX_SIDE {
-            return Err("Paint keeps pictures up to 8192 pixels a side".into());
+            return Err("Canvas keeps pictures up to 8192 pixels a side".into());
         }
         let layers = doc["layers"].as_array().ok_or("a picture needs its layers")?;
         if layers.is_empty() || layers.len() > MAX_LAYERS {
@@ -478,7 +485,7 @@ impl Paint {
         Ok(json!({ "ok": true, "name": to }))
     }
 
-    /// Moves the picture to `paint/.deleted/`, where it waits; never deleted for good from here.
+    /// Moves the picture to `canvas/.deleted/`, where it waits; never deleted for good from here.
     pub fn delete(&self, name: &str) -> Res<Value> {
         let from = self.file(name)?;
         if !from.is_file() {
@@ -511,6 +518,19 @@ impl Paint {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn pictures_from_before_the_rename_move_from_paint_to_canvas() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::create_dir_all(dir.path().join("paint")).unwrap();
+        fs::write(dir.path().join("paint/Old.ora"), b"x").unwrap();
+        let _ = Paint::new(dir.path());
+        assert!(dir.path().join("canvas/Old.ora").exists() && !dir.path().join("paint").exists());
+        // Once there is a canvas folder, a paint folder made later is left alone.
+        fs::create_dir_all(dir.path().join("paint")).unwrap();
+        let _ = Paint::new(dir.path());
+        assert!(dir.path().join("paint").exists() && dir.path().join("canvas/Old.ora").exists());
+    }
+
     use super::*;
 
     const PNG: &[u8] = b"\x89PNG\r\n\x1a\n not really the rest of one";
@@ -531,7 +551,7 @@ mod tests {
         let name = paint.fresh_name("Sketch <1>");
         assert_eq!(name, "Sketch 1");
         let saved = paint.save(&name, &doc(&[("Ink & line", "multiply", true), ("Paper", "src-over", false)]), None).unwrap();
-        let file = dir.path().join("paint/Sketch 1.ora");
+        let file = dir.path().join("canvas/Sketch 1.ora");
         // OpenRaster: the mimetype first and stored, so other apps know the file by its first bytes.
         let bytes = fs::read(&file).unwrap();
         assert_eq!(&bytes[30..38], b"mimetype");
@@ -553,7 +573,7 @@ mod tests {
         // Renamed, deleted to the bin and put back.
         assert_eq!(paint.rename(&name, "Final").unwrap()["name"], "Final");
         paint.delete("Final").unwrap();
-        assert!(!dir.path().join("paint/Final.ora").exists());
+        assert!(!dir.path().join("canvas/Final.ora").exists());
         assert_eq!(paint.list().unwrap(), json!([]));
         assert_eq!(paint.recover("Final").unwrap()["name"], "Final");
         assert!(paint.read("Final").is_ok());

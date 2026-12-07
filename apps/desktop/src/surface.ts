@@ -58,7 +58,7 @@ export interface SurfaceState {
   tasks?: { title: string; text: string } | null;
   /** The sheet open in Sheets, as values with their formulas, if Sheets is open. */
   sheet?: { title: string; source: string; text: string } | null;
-  /** The picture open in Paint: its size and layers, for paint.read and paint.add_layers. */
+  /** The picture open in Canvas (the painting app): its size and layers, for canvas.read and canvas.add_layers. */
   picture?: { title: string; source: string; text: string } | null;
   /** The Video project open: its clips with their lengths, and its cut. */
   cut?: { title: string; source: string; text: string } | null;
@@ -213,7 +213,7 @@ export function suggestionsFor(state: SurfaceState): Suggestion[] {
             { label: 'What is missing?', prompt: 'Read this deck and tell me what an audience would still want to see.', attach: 'note' },
           ]
         : [{ label: 'Make a deck', prompt: 'Make a deck in my Slides about ' }];
-    case 'paint':
+    case 'canvas':
       return state.picture
         ? [
             { label: 'Block in the flats', prompt: 'Block in this picture\'s main areas as flat colour on new layers (an underpainting I can paint over): a sky, the ground and the main shapes, in a quiet, harmonious palette.', attach: 'picture' },
@@ -314,7 +314,7 @@ export function suggestionsFor(state: SurfaceState): Suggestion[] {
             { label: 'Turn into a doc', prompt: 'Write this report up as a short document for other people in my Docs (docs/Documents/<a short title>.md): the answer, the reasons, and the sources as links. Leave the report as it is.', attach: 'note' },
           ]
         : [{ label: 'Research…', box: 'Research ', prompt: 'Research on the web: search two or three times with web.search, read three or four of the best pages with web.read, and write a report in my Research app (research/Research/<a short title>.md) with the answer first and every fact linked to the page it came from. Cite only pages you read with web.read; a search result you did not read is not a source. The question: ' }];
-    case 'canvas':
+    case 'board':
       return state.note
         ? [
             { label: 'Sort into themes', prompt: 'Group the stickies on this board into a few themes: move each sticky under a text heading for its theme, laid out in columns, and colour each theme its own colour. Keep every id and every sticky\'s text; add headings as new text items.', attach: 'note' },
@@ -322,7 +322,7 @@ export function suggestionsFor(state: SurfaceState): Suggestion[] {
             { label: 'Summarise the board', prompt: 'Summarise this board in a few short paragraphs: the main themes, what was decided and what is still open. Change nothing on the board.', attach: 'note' },
             { label: 'Add ideas', prompt: 'Add six more stickies with new ideas to this board, near the others and in the same style. Keep everything already there as it is.', attach: 'note' },
           ]
-        : [{ label: 'Start a board', prompt: 'Make a board in my Canvas, with stickies laid out in columns, for ' }];
+        : [{ label: 'Start a board', prompt: 'Make a board in Board, with stickies laid out in columns, for ' }];
     case 'views':
       return state.note
         ? [
@@ -446,7 +446,7 @@ export function withSelection(item: ContextItem, selection: string | null): Cont
   return { ...item, text: `${line}\n\n${item.text}`.slice(0, MAX_CONTEXT_ITEM_CHARS) };
 }
 
-const WORD_APP: Record<string, string> = { notes: 'Notes', docs: 'Docs', slides: 'Slides', designs: 'Design', studio: 'Music', boards: 'Canvas', views: 'Views', research: 'Research', reading: 'Reader', databases: 'Database', terminal: 'Terminal', sheets: 'Sheets', photos: 'Photo', video: 'Video', code: 'Code' };
+const WORD_APP: Record<string, string> = { notes: 'Notes', docs: 'Docs', slides: 'Slides', designs: 'Design', studio: 'Music', boards: 'Board', views: 'Views', research: 'Research', reading: 'Reader', databases: 'Database', terminal: 'Terminal', sheets: 'Sheets', photos: 'Photo', video: 'Video', code: 'Code' };
 const WORD_KIND: Record<string, string> = { notes: 'Note', docs: 'Doc', slides: 'Deck', designs: 'Design', studio: 'Song', boards: 'Board', views: 'View', research: 'Report', reading: 'Article', databases: 'Database', terminal: 'Terminal', sheets: 'Sheet', photos: 'Photo', video: 'Cut', code: 'File' };
 
 /**

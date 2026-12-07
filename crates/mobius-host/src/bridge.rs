@@ -4159,7 +4159,7 @@ impl Bridge {
         }
     }
 
-    /// The Paint app (docs/design/paint.md): pictures made of layers, kept as OpenRaster files in `paint/`.
+    /// The Paint app (docs/design/paint.md): pictures made of layers, kept as OpenRaster files in `canvas/`.
     fn paint_call(&self, method: &str, args: &[Value]) -> Value {
         let text = |i: usize| args.get(i).and_then(Value::as_str);
         let p = &self.paint;
@@ -4178,11 +4178,11 @@ impl Bridge {
             },
             "delete" => text(0).ok_or_else(|| "a picture is needed".to_owned()).and_then(|n| p.delete(n)),
             "recover" => text(0).ok_or_else(|| "a picture is needed".to_owned()).and_then(|n| p.recover(n)),
-            // Export: the picture flattened, kept in Photo's "Paint" album, where it can be edited and shared further.
+            // Export: the picture flattened, kept in Photo's "Canvas" album, where it can be edited and shared further.
             "export" => match (text(0), text(1)) {
                 (Some(file), Some(data)) => {
-                    let known = self.photos.albums().ok().and_then(|a| a.as_array().map(|a| a.iter().any(|x| x["name"] == "Paint"))).unwrap_or(false);
-                    (if known { Ok(Value::Null) } else { self.photos.create_album("Paint") }).and_then(|_| self.photos.add("Paint", file, data)).inspect(|v| {
+                    let known = self.photos.albums().ok().and_then(|a| a.as_array().map(|a| a.iter().any(|x| x["name"] == "Canvas"))).unwrap_or(false);
+                    (if known { Ok(Value::Null) } else { self.photos.create_album("Canvas") }).and_then(|_| self.photos.add("Canvas", file, data)).inspect(|v| {
                         (self.emit)("mobius:photos-changed", json!({ "path": v.get("path"), "by": "person" }));
                     })
                 }

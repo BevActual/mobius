@@ -13,7 +13,7 @@ export type HubTarget =
   | { app: 'mail'; id: string }
   | { app: 'tasks'; list: string; /** The task's words, to focus it once the list shows. */ task?: string }
   | { app: 'design'; path: string; title: string }
-  | { app: 'canvas'; path: string; title: string }
+  | { app: 'board'; path: string; title: string }
   | { app: 'research'; path: string; title: string }
   | { app: 'reader'; path: string; title: string }
   | { app: 'database'; name: string }
@@ -134,7 +134,7 @@ export function hubResults(sources: HubSources, query: string, filter: HubFilter
   }
   if (want('made')) {
     const add = (r: HubResult, text: string) => { if (!searching || matches(text, ws)) out.push(r); };
-    for (const [app, label, folders] of [['design', 'Design', sources.designFolders], ['canvas', 'Canvas', sources.boardFolders], ['research', 'Research', sources.researchFolders], ['reader', 'Reader', sources.readingFolders], ['studio', 'Music', sources.songFolders]] as const) {
+    for (const [app, label, folders] of [['design', 'Design', sources.designFolders], ['board', 'Board', sources.boardFolders], ['research', 'Research', sources.researchFolders], ['reader', 'Reader', sources.readingFolders], ['studio', 'Music', sources.songFolders]] as const) {
       for (const nb of folders ?? []) for (const p of nb.pages) add({ key: `${app}:${p.path}`, kind: 'made', title: p.title, where: within(label, nb.name), when: p.modified, target: { app, path: p.path, title: p.title } }, `${p.title} ${nb.name}`);
     }
     for (const a of sources.albums ?? []) for (const p of a.photos) add({ key: `photo:${p.path}`, kind: 'made', title: p.name, where: `Photo › ${a.name}`, when: p.modified, target: { app: 'photo', path: p.path } }, `${p.name} ${a.name}`);
@@ -213,7 +213,7 @@ export function targetApp(target: HubTarget): AppId | null {
 export function targetLabel(target: HubTarget): string {
   const last = (path: string) => (path.split('/').pop() ?? path).replace(/\.[a-z0-9]+$/i, '');
   switch (target.app) {
-    case 'notes': case 'docs': case 'slides': case 'design': case 'canvas': case 'research': case 'reader': case 'studio': return target.title || last(target.path);
+    case 'notes': case 'docs': case 'slides': case 'design': case 'board': case 'research': case 'reader': case 'studio': return target.title || last(target.path);
     case 'sheets': return target.workbook;
     case 'tasks': return target.list;
     case 'database': return target.name;

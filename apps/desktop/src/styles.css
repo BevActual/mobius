@@ -138,13 +138,13 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 .launcher-icon svg[data-app="calendar"] { background: var(--app-calendar); }
 .launcher-icon svg[data-app="code"] { background: var(--app-code); }
 .launcher-icon svg[data-app="design"] { background: var(--app-design); }
-.launcher-icon svg[data-app="canvas"] { background: var(--app-canvas); }
+.launcher-icon svg[data-app="board"] { background: var(--app-board); }
 .launcher-icon svg[data-app="research"] { background: var(--app-research); }
 .launcher-icon svg[data-app="reader"] { background: var(--app-reader); }
 .launcher-icon svg[data-app="database"] { background: var(--app-database); }
 .launcher-icon svg[data-app="terminal"] { background: var(--app-terminal); }
 .launcher-icon svg[data-app="photo"] { background: var(--app-photo); }
-.launcher-icon svg[data-app="paint"] { background: var(--app-paint); }
+.launcher-icon svg[data-app="canvas"] { background: var(--app-canvas); }
 .launcher-icon svg[data-app="studio"] { background: var(--app-studio); }
 .launcher-icon svg[data-app="video"] { background: var(--app-video); }
 .launcher-icon svg[data-app="review"] { background: var(--app-review); }
@@ -803,7 +803,7 @@ html[data-density='compact'] .dl-item { padding: 3px 8px; }
 .hub-icon[data-app="code"] { background: var(--app-code); }
 .hub-icon[data-app="design"] { background: var(--app-design); }
 .hub-icon[data-app="photo"] { background: var(--app-photo); }
-.hub-icon[data-app="paint"] { background: var(--app-paint); }
+.hub-icon[data-app="canvas"] { background: var(--app-canvas); }
 .hub-icon[data-app="studio"] { background: var(--app-studio); }
 .hub-icon[data-app="video"] { background: var(--app-video); }
 .hub-icon[data-app="skills"] { background: var(--app-skills); }
@@ -819,7 +819,7 @@ html[data-density='compact'] .dl-item { padding: 3px 8px; }
 .rail-pin-open svg[data-app="slides"] { background: var(--app-slides); }
 .rail-pin-open svg[data-app="mail"] { background: var(--app-mail); }
 .rail-pin-open svg[data-app="sheets"] { background: var(--app-sheets); }
-.hub-icon[data-app="canvas"] { background: var(--app-canvas); }
+.hub-icon[data-app="board"] { background: var(--app-board); }
 .hub-more { margin: 4px 0 0 4px; padding: 4px 8px; border-radius: var(--radius-pill); color: var(--accent); font-size: var(--fs-sm); }
 .hub-more:hover { background: color-mix(in srgb, var(--accent) 10%, transparent); }
 .hub-icon[data-app="research"] { background: var(--app-research); }
@@ -948,9 +948,9 @@ html[data-density='compact'] .dl-item { padding: 3px 8px; }
 .access-app svg[data-app="code"] { background: var(--app-code); }
 .access-app svg[data-app="database"] { background: var(--app-database); }
 .access-app svg[data-app="design"] { background: var(--app-design); }
-.access-app svg[data-app="canvas"] { background: var(--app-canvas); }
+.access-app svg[data-app="board"] { background: var(--app-board); }
 .access-app svg[data-app="photo"] { background: var(--app-photo); }
-.access-app svg[data-app="paint"] { background: var(--app-paint); }
+.access-app svg[data-app="canvas"] { background: var(--app-canvas); }
 .access-app svg[data-app="studio"] { background: var(--app-studio); }
 .access-app svg[data-app="video"] { background: var(--app-video); }
 .access-app svg[data-app="skills"] { background: var(--app-skills); }
@@ -1504,12 +1504,12 @@ li:hover > .list-pin, .list-pin:focus-visible { opacity: 1; }
 .review-filter svg[data-app="calendar"], .review-file > svg[data-app="calendar"] { background: var(--app-calendar); }
 .review-filter svg[data-app="code"], .review-file > svg[data-app="code"] { background: var(--app-code); }
 .review-filter svg[data-app="design"], .review-file > svg[data-app="design"] { background: var(--app-design); }
-.review-filter svg[data-app="canvas"], .review-file > svg[data-app="canvas"] { background: var(--app-canvas); }
+.review-filter svg[data-app="board"], .review-file > svg[data-app="board"] { background: var(--app-board); }
 .review-filter svg[data-app="research"], .review-file > svg[data-app="research"] { background: var(--app-research); }
 .review-filter svg[data-app="reader"], .review-file > svg[data-app="reader"] { background: var(--app-reader); }
 .review-filter svg[data-app="database"], .review-file > svg[data-app="database"] { background: var(--app-database); }
 .review-filter svg[data-app="photo"], .review-file > svg[data-app="photo"] { background: var(--app-photo); }
-.review-filter svg[data-app="paint"], .review-file > svg[data-app="paint"] { background: var(--app-paint); }
+.review-filter svg[data-app="canvas"], .review-file > svg[data-app="canvas"] { background: var(--app-canvas); }
 .review-filter svg[data-app="studio"], .review-file > svg[data-app="studio"] { background: var(--app-studio); }
 .review-filter svg[data-app="video"], .review-file > svg[data-app="video"] { background: var(--app-video); }
 .review-filter svg[data-app="skills"], .review-file > svg[data-app="skills"] { background: var(--app-skills); }

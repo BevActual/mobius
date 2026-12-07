@@ -22,7 +22,7 @@ import { bringPiecesOf, forgetPiecesOf, keepPiecesWith, projectPieces, usePieces
 const NEW_PROJECT = 'mobius-projects-new';
 
 /** The apps a project can set a level for, as Settings lists them. Levels use the composer's Permission names. */
-const RULE_APPS: readonly AppId[] = ['notes', 'docs', 'sheets', 'slides', 'tasks', 'calendar', 'mail', 'browser', 'research', 'reader', 'code', 'database', 'design', 'canvas', 'photo', 'studio', 'video', 'skills'];
+const RULE_APPS: readonly AppId[] = ['notes', 'docs', 'sheets', 'slides', 'tasks', 'calendar', 'mail', 'browser', 'research', 'reader', 'code', 'database', 'design', 'board', 'photo', 'studio', 'video', 'skills'];
 const LEVELS: readonly { id: ProjectLevel | 'follow'; name: string }[] = [
   { id: 'follow', name: 'As in Settings' },
   { id: 'ask', name: 'Ask each time' },

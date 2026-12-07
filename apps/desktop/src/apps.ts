@@ -1,4 +1,4 @@
-export type AppId = 'browser' | 'agent' | 'code' | 'design' | 'photo' | 'paint' | 'studio' | 'video' | 'skills' | 'docs' | 'sheets' | 'slides' | 'mail' | 'notes' | 'canvas' | 'research' | 'reader' | 'database' | 'terminal' | 'tasks' | 'calendar' | 'files' | 'wiki' | 'projects' | 'views' | 'messages';
+export type AppId = 'browser' | 'agent' | 'code' | 'design' | 'photo' | 'canvas' | 'studio' | 'video' | 'skills' | 'docs' | 'sheets' | 'slides' | 'mail' | 'notes' | 'board' | 'research' | 'reader' | 'database' | 'terminal' | 'tasks' | 'calendar' | 'files' | 'wiki' | 'projects' | 'views' | 'messages';
 
 /** What an app is for. The hub groups apps this way, so however many there are, they read as a few clear groups. */
 export type AppGroup = 'Assistant' | 'Browse and find' | 'Write and plan' | 'Create' | 'Review';
@@ -26,12 +26,12 @@ export const APPS: readonly AppInfo[] = [
   { id: 'reader', name: 'Reader', available: true, group: 'Browse and find', modeOf: 'browser', also: 'Read later Reading list Articles' },
   { id: 'design', name: 'Design', available: true, group: 'Create' },
   { id: 'photo', name: 'Photo', available: true, group: 'Create' },
-  { id: 'paint', name: 'Paint', available: true, group: 'Create', also: 'Draw Drawing Painting Sketch Brushes Layers Pixels Retouch Photoshop Procreate' },
+  { id: 'canvas', name: 'Canvas', available: true, group: 'Create', also: 'Paint Draw Drawing Painting Sketch Brushes Layers Pixels Retouch Photoshop Procreate' },
   { id: 'studio', name: 'Music', available: true, group: 'Create', also: 'Studio songs' },
   { id: 'video', name: 'Video', available: true, group: 'Create' },
   { id: 'code', name: 'Code', available: true, group: 'Create' },
   { id: 'terminal', name: 'Terminal', available: true, group: 'Create', modeOf: 'code', also: 'Shell Command line Console' },
-  { id: 'canvas', name: 'Canvas', available: true, group: 'Create' },
+  { id: 'board', name: 'Board', available: true, group: 'Create', also: 'Whiteboard Boards Stickies Sticky notes Diagram Mind map' },
   { id: 'files', name: 'Files', available: true, group: 'Browse and find', also: 'Drive Made by Mobius Artifacts' },
   { id: 'views', name: 'Views', available: true, group: 'Browse and find', modeOf: 'database', also: 'Dashboard Dashboards Live view Overview Widgets Tiles' },
 ];
@@ -89,7 +89,7 @@ export function noteOpened(id: AppId): void {
 /** What the ask box in the title row offers to talk about, for the app that is open. */
 const ASK_ABOUT: Partial<Record<AppId, string>> = {
   browser: 'this page', notes: 'this note', tasks: 'your tasks', mail: 'your mail', calendar: 'your calendar', docs: 'this document',
-  sheets: 'this sheet', slides: 'these slides', reader: 'this article', research: 'this research', code: 'this code', canvas: 'this board',
+  sheets: 'this sheet', slides: 'these slides', reader: 'this article', research: 'this research', code: 'this code', board: 'this board',
   database: 'this database', design: 'this design', photo: 'this picture', video: 'this video', studio: 'this song', terminal: 'this terminal',
   files: 'your files', wiki: 'what Mobius knows', projects: 'your projects', views: 'this view',
 };
