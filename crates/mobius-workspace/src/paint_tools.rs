@@ -77,7 +77,8 @@ fn read(paint: &Paint, picture: Option<&str>) -> Res<String> {
     };
     let doc = paint.stack(picture)?;
     let mut out = format!("{} is {} × {} pixels, with {} layers, top first:", doc.name, doc.width, doc.height, doc.layers.len());
-    for l in &doc.layers {
+    let groups = crate::paint::layer_groups(&doc.stack);
+    for (i, l) in doc.layers.iter().enumerate() {
         let attr = |k: &str| l.iter().find(|(n, _)| n == k).map(|(_, v)| v.as_str());
         let mut line = format!("\n- {}", attr("name").unwrap_or("Layer"));
         if let Some(text) = attr("mobius:text") {
@@ -102,6 +103,13 @@ fn read(paint: &Paint, picture: Option<&str>) -> Res<String> {
         }
         if attr("mobius:clip") == Some("true") {
             line.push_str(", clipped to the layer below");
+        }
+        if attr("mobius:reference") == Some("true") {
+            line.push_str(", the reference layer (the paint bucket and magic wand read its lines)");
+        }
+        if let Some(Some((_, g))) = groups.get(i) {
+            let name = g.iter().find(|(n, _)| *n == "name").map_or("Group", |(_, v)| v.as_str());
+            line.push_str(&format!(", in group \"{name}\"{}", if g.iter().any(|(n, v)| *n == "visibility" && v == "hidden") { " (hidden)" } else { "" }));
         }
         if attr("mobius:proposed").is_some_and(|t| !t.is_empty()) {
             line.push_str(", added by Mobius and not kept yet");

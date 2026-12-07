@@ -1086,3 +1086,83 @@ test('QuickShape straightens a held stroke; the canvas turns on screen; the pain
   await expect.poll(() => white(0, 0)).toBe(true);
   expect(await white(-50, 0)).toBe(false);
 });
+
+test('layer groups fold, hide and are kept as OpenRaster groups; the bucket fills from the reference layer', async () => {
+  await start();
+  await shell().getByRole('button', { name: 'New picture' }).first().click();
+  const sheet = shell().getByRole('dialog', { name: 'New picture' });
+  await sheet.getByRole('textbox', { name: 'Name' }).fill('Inks');
+  await sheet.getByRole('textbox', { name: 'Width' }).fill('400');
+  await sheet.getByRole('textbox', { name: 'Height' }).fill('300');
+  await sheet.getByRole('button', { name: 'Create' }).click();
+  const screen = shell().getByRole('img', { name: 'Inks, 400 × 300' });
+  await expect(screen).toBeVisible();
+  const box = (await screen.boundingBox())!;
+  const cx = box.x + box.width / 2, cy = box.y + box.height / 2;
+  const white = (dx: number, dy: number) => screen.evaluate((c: HTMLCanvasElement, p: { x: number; y: number }) => {
+    const s = c.width / c.offsetWidth;
+    const [red, g] = c.getContext('2d')!.getImageData(Math.round((c.offsetWidth / 2 + p.x) * s), Math.round((c.offsetHeight / 2 + p.y) * s), 1, 1).data;
+    return red! > 240 && g! > 240;
+  }, { x: dx, y: dy });
+  const drag = async (points: [number, number][]) => {
+    await shell().mouse.move(cx + points[0]![0], cy + points[0]![1]);
+    await shell().mouse.down();
+    for (const [x, y] of points.slice(1)) await shell().mouse.move(cx + x, cy + y);
+    await shell().mouse.up();
+  };
+  const side = (a: [number, number], b: [number, number]): [number, number][] => Array.from({ length: 9 }, (_, i) => [a[0] + ((b[0] - a[0]) * i) / 8, a[1] + ((b[1] - a[1]) * i) / 8] as [number, number]);
+  const shot = async (name: string) => { if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, `paint-${name}.png`) }); } };
+  const list = shell().getByRole('listbox', { name: 'Layers' });
+  const row = (name: string) => list.getByRole('option').filter({ has: shell().getByText(name, { exact: true }) });
+  const file = path.join(paintDir(), 'Inks.ora');
+
+  // Lines on Layer 1, then a layer above it to colour on.
+  await drag(side([-50, -50], [50, -50]));
+  await drag(side([50, -50], [50, 50]));
+  await drag(side([50, 50], [-50, 50]));
+  await drag(side([-50, 50], [-50, -50]));
+  await shell().getByRole('button', { name: 'New layer' }).click();
+  await expect(row('Layer 2')).toHaveAttribute('aria-selected', 'true');
+
+  // Layer 1 becomes the reference layer, and is hidden: the bucket still keeps inside its lines.
+  await row('Layer 1').click({ button: 'right' });
+  await shell().getByRole('menuitem', { name: 'Use as reference layer' }).click();
+  await expect(row('Layer 1')).toContainText('Reference');
+  await shell().getByRole('button', { name: 'Hide Layer 1' }).click();
+  await row('Layer 2').click();
+  await shell().keyboard.press('f');
+  await expect(shell().getByText('Reads Layer 1')).toBeVisible();
+  await expect(shell().getByRole('checkbox', { name: 'All layers' })).toHaveCount(0);
+  await shell().mouse.click(cx, cy);
+  await expect.poll(() => white(0, 0)).toBe(false);
+  expect(await white(90, 0)).toBe(true);
+
+  // Ctrl+G puts Layer 2 in a group; Layer 1 steps up into it from below.
+  await shell().keyboard.press('Control+g');
+  const group = list.getByRole('option', { name: 'Group Group 1' });
+  await expect(group).toBeVisible();
+  await row('Layer 1').click();
+  await shell().getByRole('button', { name: 'Move layer up' }).click();
+  await expect(row('Layer 1')).toHaveAttribute('data-in-group', 'true');
+  await shot('groups');
+  // Kept as an OpenRaster group with both layers in it.
+  await expect.poll(() => entryText(file, 'stack.xml'), { timeout: 10_000 }).toMatch(/<stack name="Group 1"[^>]*>\s*<layer name="Layer 2"[^>]*\/>\s*<layer name="Layer 1"[^>]*mobius:reference="true"[^>]*\/>\s*<\/stack>/);
+
+  // Hiding the group hides the fill; folding it hides its rows.
+  await shell().getByRole('button', { name: 'Hide group Group 1' }).click();
+  await expect.poll(() => white(0, 0)).toBe(true);
+  await shell().getByRole('button', { name: 'Fold Group 1' }).click();
+  await expect(row('Layer 2')).toHaveCount(0);
+  await expect.poll(() => entryText(file, 'stack.xml'), { timeout: 10_000 }).toContain('visibility="hidden" isolation="auto" mobius:closed="true"');
+  // Undo unfolds and shows it again.
+  await shell().keyboard.press('Control+z');
+  await expect(row('Layer 2')).toBeVisible();
+  await shell().keyboard.press('Control+z');
+  await expect.poll(() => white(0, 0)).toBe(false);
+  // Picked, the group moves whole and takes an opacity; Ungroup lets its layers go.
+  await group.click();
+  await expect(shell().getByRole('group', { name: 'Group', exact: true }).getByRole('slider', { name: 'Group opacity' })).toBeVisible();
+  await shell().getByRole('button', { name: 'Ungroup' }).click();
+  await expect(group).toHaveCount(0);
+  await expect(row('Layer 1')).not.toHaveAttribute('data-in-group', 'true');
+});
