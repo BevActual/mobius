@@ -283,7 +283,14 @@ export interface MailCounts { primary: number; transactions: number; updates: nu
 export interface SheetChart { sheet: string; kind: 'column' | 'line' | 'area'; range: string; at: string; title?: string }
 /** A chart to add or replace at the cell `at`, or take away there with `remove`. */
 export type ChartChange = { at: string; remove: true } | { at: string; kind: SheetChart['kind']; range: string; title?: string };
-export interface SheetData { workbook: string; sheet: string; sheets: string[]; cells: string[][]; values: string[][]; version: string; /** The sheet's charts (older cores send none). */ charts?: SheetChart[] }
+/** Colours a conditional-formatting rule may paint with. */
+export type RuleTone = 'red' | 'amber' | 'yellow' | 'green' | 'teal' | 'blue' | 'violet' | 'pink' | 'stone' | 'ink';
+/** When a rule paints a cell: compared with `value` (and `value2` for between), empty or not, or `scale` (a colour scale, lightest to `fill` over the range's numbers). */
+export type RuleWhen = 'gt' | 'lt' | 'between' | 'eq' | 'neq' | 'contains' | 'blank' | 'notBlank' | 'scale';
+/** A conditional-formatting rule, kept in the workbook's .rules.json; earlier rules win over later ones. */
+export interface SheetRule { sheet?: string; id: string; range: string; when: RuleWhen; value?: string; value2?: string; fill: RuleTone; ink?: RuleTone }
+export type RuleChange = { id: string; remove: true } | (Omit<SheetRule, 'id' | 'sheet'> & { id?: string });
+export interface SheetData { workbook: string; sheet: string; sheets: string[]; cells: string[][]; values: string[][]; version: string; /** The sheet's charts (older cores send none). */ charts?: SheetChart[]; /** The sheet's conditional-formatting rules (older cores send none). */ rules?: SheetRule[] }
 export interface WorkbookInfo { name: string; sheets: string[] }
 export interface SheetsChanged { workbook: string | null; by: 'person' | 'assistant' | 'another app' | 'undo' }
 /** A Code project's file or folder, as a path inside the project, folders first. */
@@ -1389,6 +1396,8 @@ export interface MobiusBridge {
     moveSheet?(workbook: string, sheet: string, to: number): Promise<{ workbook: string; sheet: string; sheets: string[] } | NotesFailure>;
     /** The person's chart changes on a sheet: each placed at a cell (one already there is replaced), or `remove: true`. */
     charts?(workbook: string, sheet: string, charts: ChartChange[]): Promise<SheetData | NotesFailure>;
+    /** Adds, changes (by id) or removes conditional-formatting rules on one sheet. */
+    rules?(workbook: string, sheet: string, rules: RuleChange[]): Promise<SheetData | NotesFailure>;
     onChanged(listener: (change: SheetsChanged) => void): () => void;
   };
   /** The Code app: projects are folders in `code/`; the test command of each is the person's. Only the Tauri shell has it. */
