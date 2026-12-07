@@ -2,12 +2,13 @@ import { Fragment, createContext, useCallback, useContext, useEffect, useMemo, u
 import { createPortal } from 'react-dom';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { pptxDeck } from './slides-pptx';
+import { mediaUrl } from './cut-format';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
 import { KEPT_EVENT, keepTurn, keptTurns, turnId } from './ReviewStrip';
 import { readBefore } from './readBefore';
 import { NotesSidebar, newItemIn, type SidebarWords } from './NotesSidebar';
 import { EmptyState } from './EmptyState';
-import { CHART_TYPES, PALETTES, SLIDE_FONTS, SLIDE_STYLES, TRANSITIONS, blankSlide, defaultTheme, parseTheme, type DeckTheme, chartTable, tableChart, MAX_TABLE_COLS, MAX_TABLE_ROWS, reshapeTable, tableText, textTable, type TableData, type Box, type BoxKind, type ChartData, type ChartType, type Transition, changedSlides, parseDeck, writeDeck, type Slide, type SlideStyle } from './slides-format';
+import { CHART_TYPES, PALETTES, SLIDE_FONTS, SLIDE_STYLES, TRANSITIONS, blankSlide, defaultTheme, parseTheme, VIDEO_TYPES, type DeckTheme, chartTable, tableChart, MAX_TABLE_COLS, MAX_TABLE_ROWS, reshapeTable, tableText, textTable, type TableData, type Box, type BoxKind, type ChartData, type ChartType, type Transition, changedSlides, parseDeck, writeDeck, type Slide, type SlideStyle } from './slides-format';
 import { LAYOUTS, snapBox, clock, layoutOf, playOrder, dropIndex, jumpTarget, moveSlide, movedTo, talkMinutes, takeWantedSlide, onSlideWanted, type Layout } from './slides-view';
 import type { NotesState } from './useNotes';
 import { ReviewActions, WhyThis } from './ReviewBar';
@@ -68,6 +69,10 @@ const barText = (label: string, title: string, onClick: () => void, extra: { pre
 
 /** The open deck's path, so a slide's picture is read from the files kept beside it. */
 const DeckPath = createContext<string | null>(null);
+/** Whether the slides drawn are playing (Play and the presenter view): a clip there can be played. */
+const Playing = createContext(false);
+/** Where the window's player reads a slide's clip: the shell's media address, from the deck's own files. */
+const clipUrl = (deck: string, src: string) => mediaUrl('@slides', `${deck}\n${src}`, window.mobius.platform);
 /** The open deck's theme as CSS variables, so every slide face (thumbnails, editor, Play, previews) draws it. */
 const ThemeVars = createContext<CSSProperties>(themeVars(defaultTheme()));
 /** Pictures read once per deck and link, so drawing a slide again (or its thumbnail) does not read them again. */
@@ -119,7 +124,7 @@ function SlideFace({ slide, children, boxes, upTo }: { slide: Slide; children?: 
   );
 }
 
-const BOX_NAMES: Record<BoxKind, string> = { text: 'Text box', rect: 'Rectangle', ellipse: 'Ellipse', line: 'Line', chart: 'Chart', table: 'Table' };
+const BOX_NAMES: Record<BoxKind, string> = { text: 'Text box', rect: 'Rectangle', ellipse: 'Ellipse', line: 'Line', chart: 'Chart', table: 'Table', video: 'Video' };
 const CHART_NAMES: Record<ChartType, string> = { column: 'Column', line: 'Line', pie: 'Pie' };
 /** Where a box sits on the slide, and its words' size and colour. A line is drawn turned, from one corner to the other. */
 function boxStyle(box: Box): CSSProperties {
@@ -214,7 +219,67 @@ function EditBoxes({ boxes, picked, onPick, editing, onEdit, commit, onCell }: {
 function boxInside(box: Box): ReactNode {
   if (box.kind === 'chart') return box.chart ? <SlideChart chart={box.chart} w={box.w * 16} h={box.h * 9} /> : null;
   if (box.kind === 'table') return box.table ? <SlideTable table={box.table} fill={box.fill} /> : null;
+  if (box.kind === 'video') return box.src ? <SlideVideo box={box} /> : null;
   return box.kind !== 'line' && box.text ? <span className="slide-box-text">{box.text}</span> : null;
+}
+
+/**
+ * A clip on a slide. In the editor and the navigator it shows its first frame with a play mark; in Play it has its
+ * controls, and starts on its own (and plays round) when the box says so. Plays from the deck's files through the
+ * shell's media address.
+ */
+function SlideVideo({ box }: { box: Box }) {
+  const deck = useContext(DeckPath);
+  const playing = useContext(Playing);
+  const [failed, setFailed] = useState(false);
+  const src = deck && box.src ? clipUrl(deck, box.src) : '';
+  useEffect(() => setFailed(false), [src]);
+  if (!src || failed) return <span className="slide-video missing" role="img" aria-label="Video not found" />;
+  if (playing) {
+    return <video className="slide-video" src={src} controls autoPlay={box.autoplay} loop={box.loop} playsInline preload="auto" aria-label="Video" onError={() => setFailed(true)}
+      // Clicking the clip's own controls never turns the slide.
+      onClick={(e) => e.stopPropagation()} />;
+  }
+  return (
+    <span className="slide-video" data-still>
+      {/* #t=0.1 shows a frame rather than black; muted and never played here. */}
+      <video src={`${src}#t=0.1`} muted playsInline preload="metadata" aria-hidden="true" tabIndex={-1} onError={() => setFailed(true)} />
+      <span className="slide-video-mark" aria-hidden="true" />
+    </span>
+  );
+}
+
+/** A clip's first frame (PNG, base64) for PowerPoint's poster, or a dark frame with a play mark when it can't be read. */
+function videoPoster(deck: string, src: string, w: number, h: number): Promise<string> {
+  const c = document.createElement('canvas');
+  c.width = Math.max(64, Math.round(w)); c.height = Math.max(36, Math.round(h));
+  const g = c.getContext('2d');
+  const done = () => { const url = c.toDataURL('image/png'); return url.slice(url.indexOf(',') + 1); };
+  const plain = () => {
+    if (!g) return done();
+    g.fillStyle = '#1d1a2e'; g.fillRect(0, 0, c.width, c.height);
+    const r = Math.min(c.width, c.height) / 6, x = c.width / 2, y = c.height / 2;
+    g.fillStyle = 'rgba(255,255,255,0.9)'; g.beginPath(); g.moveTo(x - r * 0.6, y - r); g.lineTo(x + r, y); g.lineTo(x - r * 0.6, y + r); g.closePath(); g.fill();
+    return done();
+  };
+  return new Promise((resolve) => {
+    const v = document.createElement('video');
+    let settled = false;
+    const finish = (frame: boolean) => {
+      if (settled) return;
+      settled = true;
+      try {
+        if (frame && g) { g.drawImage(v, 0, 0, c.width, c.height); resolve(done()); } else resolve(plain());
+      } catch { resolve(plain()); }
+      v.removeAttribute('src'); v.load();
+    };
+    const timer = window.setTimeout(() => finish(false), 4000);
+    v.muted = true; v.preload = 'auto'; v.crossOrigin = 'anonymous';
+    v.onloadeddata = () => { v.currentTime = Math.min(0.1, v.duration || 0); };
+    v.onseeked = () => { window.clearTimeout(timer); finish(true); };
+    v.onerror = () => { window.clearTimeout(timer); finish(false); };
+    v.src = clipUrl(deck, src);
+  });
 }
 
 /**
@@ -334,12 +399,14 @@ function chartPicture(chart: ChartData, w: number, h: number, ink: string): Prom
 }
 
 /** A deck (its Markdown) as Export as PowerPoint sends it to the host: each slide as drawn, charts as pictures. */
-export async function deckForPowerPoint(markdown: string, title: string): Promise<string> {
+export async function deckForPowerPoint(markdown: string, title: string, deck?: string): Promise<string> {
   const slides = parseDeck(markdown);
   const theme = parseTheme(markdown);
   const charts = new Map<string, string>();
   for (const [i, s] of slides.entries()) {
     for (const [j, b] of s.boxes.entries()) {
+      // A clip goes with the frame it starts on, PowerPoint's poster.
+      if (b.kind === 'video' && b.src && deck) { charts.set(`${i}:${j}`, await videoPoster(deck, b.src, b.w * 16, b.h * 9)); continue; }
       if (b.kind !== 'chart' || !b.chart) continue;
       const look = PALETTE_LOOKS[theme.palette][s.style];
       const png = await chartPicture(b.chart, b.w * 16, b.h * 9, b.color ?? look.ink);
@@ -376,6 +443,8 @@ function ChartDataDialog({ chart, onDone, onClose }: { chart: ChartData; onDone:
 }
 
 const NEW_BOX: Record<BoxKind, Box> = {
+  // 48% by 48% of a 16:9 slide is a 16:9 frame.
+  video: { kind: 'video', x: 26, y: 26, w: 48, h: 48 },
   chart: { kind: 'chart', x: 20, y: 22, w: 60, h: 64, chart: { type: 'column', labels: ['Q1', 'Q2', 'Q3', 'Q4'], series: [{ name: 'Sales', values: [12, 18, 15, 22] }] } },
   text: { kind: 'text', x: 30, y: 42, w: 40, h: 14 },
   rect: { kind: 'rect', x: 38, y: 30, w: 24, h: 40 },
@@ -390,12 +459,14 @@ const BOX_COLOURS: { name: string; value: string }[] = [
 ];
 const boxIcon = <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 4h12v12H4z" /></svg>;
 /** The picked box's tab: Text box for a text box, Shape for the others (each its own tab, so it comes forward on a change). */
-const boxTab = (kind: BoxKind) => (kind === 'text' ? 'textbox' : kind === 'chart' ? 'chart' : kind === 'table' ? 'table' : 'shape');
+const boxTab = (kind: BoxKind) => (kind === 'text' ? 'textbox' : kind === 'chart' ? 'chart' : kind === 'table' ? 'table' : kind === 'video' ? 'video' : 'shape');
+const videoIcon = <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 5.5h13v9h-13zM8.5 8v4l3.5-2z" /></svg>;
 const tableIcon = <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 4.5h13v11h-13zM3.5 8.5h13M3.5 12h13M8 4.5v11M12.5 4.5v11" /></svg>;
 const chartIcon = <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 16V9M8 16V5M12 16v-6M16 16V7" /></svg>;
 function BoxTab({ kind }: { kind: BoxKind | null }) {
   useContextualTab({ id: 'textbox', label: 'Text box', icon: boxIcon, key: 'J', when: kind === 'text' });
-  useContextualTab({ id: 'shape', label: 'Shape', icon: boxIcon, key: 'J', when: kind !== null && kind !== 'text' && kind !== 'chart' && kind !== 'table' });
+  useContextualTab({ id: 'shape', label: 'Shape', icon: boxIcon, key: 'J', when: kind !== null && kind !== 'text' && kind !== 'chart' && kind !== 'table' && kind !== 'video' });
+  useContextualTab({ id: 'video', label: 'Video', icon: videoIcon, key: 'J', when: kind === 'video' });
   useContextualTab({ id: 'table', label: 'Table', icon: tableIcon, key: 'J', when: kind === 'table' });
   useContextualTab({ id: 'chart', label: 'Chart', icon: chartIcon, key: 'J', when: kind === 'chart' });
   return null;
@@ -497,7 +568,7 @@ function Play({ slides, start, onClose }: { slides: Slide[]; start: number; onCl
           <div className="slide-presenter-side">
             <span className="slide-presenter-clock" aria-label="Time presenting">{clock(now - began)}</span>
             <span className="slide-presenter-label">Next</span>
-            {next ? <div className="slide-presenter-next"><SlideFace slide={next} /></div> : <p className="slide-presenter-end">End of the deck</p>}
+            {next ? <div className="slide-presenter-next"><Playing.Provider value={false}><SlideFace slide={next} /></Playing.Provider></div> : <p className="slide-presenter-end">End of the deck</p>}
             <span className="slide-presenter-label">Notes</span>
             <p className="slide-presenter-notes">{slide.notes || 'No notes on this slide.'}</p>
             <div className="slide-presenter-go">
@@ -508,7 +579,7 @@ function Play({ slides, start, onClose }: { slides: Slide[]; start: number; onCl
         </div>
       ) : (
         <div className="slide-play-frame">
-          {leaving && <div className="slide-play-stage leaving" key={`out-${leaving.key}`} data-move={leaving.move} data-back={leaving.back || undefined} onAnimationEnd={() => setLeaving(null)}><SlideFace slide={leaving.slide} /></div>}
+          {leaving && <div className="slide-play-stage leaving" key={`out-${leaving.key}`} data-move={leaving.move} data-back={leaving.back || undefined} onAnimationEnd={() => setLeaving(null)}><Playing.Provider value={false}><SlideFace slide={leaving.slide} /></Playing.Provider></div>}
           <div className="slide-play-stage" key={at} data-move={move.kind} data-back={move.back || undefined}><SlideFace slide={slide} upTo={slide.build ? built : undefined} /></div>
         </div>
       )}
@@ -777,6 +848,30 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
     } catch { setPictureProblem(`${file.name} could not be read.`); }
     finally { setAdding(false); }
   };
+  // A clip added to the slide: kept beside the deck like a picture, in a Video box (or replacing the one in a box).
+  const videoPicker = useRef<HTMLInputElement>(null);
+  const videoFor = useRef<number | null>(null);
+  const [addingVideo, setAddingVideo] = useState(false);
+  const addVideo = async (file: File | undefined) => {
+    const attach = window.mobius.slides?.attach;
+    const into = videoFor.current;
+    videoFor.current = null;
+    if (!file || !path || !attach) return;
+    setPictureProblem(null);
+    if (!VIDEO_TYPES.includes(file.type) && !/\.(mp4|m4v|webm|mov)$/i.test(file.name)) { setPictureProblem(`${file.name} is not a video Slides can play (MP4, WebM or QuickTime).`); return; }
+    if (file.size > 20 * 1024 * 1024) { setPictureProblem(`${file.name} is too big to add (20 MB at most).`); return; }
+    setAddingVideo(true);
+    try {
+      const data = await new Promise<string>((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(String(r.result)); r.onerror = () => reject(r.error); r.readAsDataURL(file); });
+      const got = await attach(path, file.name || 'Clip.mp4', data);
+      if (!('ref' in got)) { setPictureProblem(`${file.name} could not be added: ${got.message}.`); return; }
+      if (into !== null && current.boxes[into]?.kind === 'video') { setBoxes(current.boxes.map((b, j) => (j === into ? { ...b, src: got.ref } : b))); return; }
+      const next = [...current.boxes, { ...NEW_BOX.video, src: got.ref }];
+      setBoxes(next);
+      setBoxAt({ slide: at, i: next.length - 1, editing: null });
+    } catch { setPictureProblem(`${file.name} could not be read.`); }
+    finally { setAddingVideo(false); }
+  };
   const pictureIn = (list: DataTransferItemList | FileList | null | undefined) => {
     const files = list instanceof FileList ? [...list] : [...(list ?? [])].filter((i) => i.kind === 'file').map((i) => i.getAsFile()).filter((f): f is File => !!f);
     return files.find((f) => f.type.startsWith('image/'));
@@ -946,6 +1041,7 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
       )}
       <ToolbarControls label="Boxes" tab="insert">
         {(['text', 'rect', 'ellipse', 'line', 'chart', 'table'] as const).map((k) => <ToolbarItem key={k}>{barText(BOX_NAMES[k], `Put a ${BOX_NAMES[k].toLowerCase()} on this slide`, () => addBox(k))}</ToolbarItem>)}
+        {canPicture && <ToolbarItem>{barText('Video', 'Put a clip on this slide (MP4, WebM or QuickTime, up to 20 MB)', () => { videoFor.current = null; videoPicker.current?.click(); }, { disabled: addingVideo })}</ToolbarItem>}
       </ToolbarControls>
       <ToolbarControls label="Layouts" tab="insert">
         {LAYOUTS.map((l) => <ToolbarItem key={l.id}>{barText(l.name, `Add a ${l.name} slide after this one`, () => pickLayout(l))}</ToolbarItem>)}
@@ -1013,7 +1109,14 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
                 {barText('Edit data…', 'Type or paste the numbers', () => setChartEditing(pickedBox))}
               </ToolbarControls>
             )}
-            {b.kind !== 'chart' && <ToolbarControls label={b.kind === 'text' ? 'Text colour' : b.kind === 'line' ? 'Line colour' : b.kind === 'table' ? 'Header colour' : 'Fill'} tab={boxTab(b.kind)}>
+            {b.kind === 'video' && (
+              <ToolbarControls label="Playback" tab="video">
+                {barText('Start on its own', 'In Play, the clip starts when its slide comes up', () => changeBox(b.autoplay ? { autoplay: undefined } : { autoplay: true }), { pressed: !!b.autoplay })}
+                {barText('Loop', 'In Play, the clip plays round until the slide changes', () => changeBox(b.loop ? { loop: undefined } : { loop: true }), { pressed: !!b.loop })}
+                {barText('Replace video…', 'Put another clip in this box', () => { videoFor.current = pickedBox; videoPicker.current?.click(); }, { disabled: addingVideo })}
+              </ToolbarControls>
+            )}
+            {b.kind !== 'chart' && b.kind !== 'video' && <ToolbarControls label={b.kind === 'text' ? 'Text colour' : b.kind === 'line' ? 'Line colour' : b.kind === 'table' ? 'Header colour' : 'Fill'} tab={boxTab(b.kind)}>
               {BOX_COLOURS.map((c) => (
                 <button key={c.value} type="button" className="strip-btn slides-colour" aria-label={c.name} title={c.name} aria-pressed={colourOf === c.value} style={{ '--swatch': c.value } as CSSProperties}
                   onMouseDown={(e) => e.preventDefault()} onClick={() => changeBox(b.kind === 'text' ? { color: c.value } : { fill: c.value })} />
@@ -1026,7 +1129,7 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
                 {barText('Bigger', 'Make the words bigger', () => changeBox({ size: Math.min(12, Math.round((b.size ?? 1) * 1.25 * 100) / 100) }), { disabled: (b.size ?? 1) >= 12 })}
               </ToolbarControls>
             )}
-            {b.kind !== 'line' && b.kind !== 'chart' && b.kind !== 'table' && (
+            {b.kind !== 'line' && b.kind !== 'chart' && b.kind !== 'table' && b.kind !== 'video' && (
               <ToolbarControls label="Words" tab={boxTab(b.kind)}>
                 {barText('Smaller', 'Make the words smaller', () => changeBox({ size: Math.max(0.3, Math.round(((b.size ?? 1) / 1.25) * 100) / 100) }), { disabled: (b.size ?? 1) <= 0.3 })}
                 {barText('Bigger', 'Make the words bigger', () => changeBox({ size: Math.min(12, Math.round((b.size ?? 1) * 1.25 * 100) / 100) }), { disabled: (b.size ?? 1) >= 12 })}
@@ -1054,6 +1157,7 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
         </ToolbarControls>
       )}
       <input ref={picker} type="file" accept="image/*" hidden onChange={(e) => { void addPicture(e.target.files?.[0]); e.target.value = ''; }} />
+      <input ref={videoPicker} type="file" accept="video/mp4,video/webm,video/quicktime,.mp4,.m4v,.webm,.mov" hidden aria-label="Video file" onChange={(e) => { void addVideo(e.target.files?.[0]); e.target.value = ''; }} />
       {pictureProblem && <p className="slides-problem" role="alert">{pictureProblem}<button type="button" className="slides-tool" onClick={() => setPictureProblem(null)}>OK</button></p>}
       {proposing && (
         <div className="note-review sheet-review" role="status">
@@ -1123,7 +1227,7 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
         <ChartDataDialog chart={current.boxes[chartEditing]!.chart!} onClose={() => setChartEditing(null)}
           onDone={(chart) => { const i = chartEditing; setChartEditing(null); setBoxes(current.boxes.map((x, j) => (j === i ? { ...x, chart } : x))); }} />
       )}
-      {playing !== null && <Play slides={slides} start={Math.min(playing, slides.length - 1)} onClose={() => setPlaying(null)} />}
+      {playing !== null && <Playing.Provider value><Play slides={slides} start={Math.min(playing, slides.length - 1)} onClose={() => setPlaying(null)} /></Playing.Provider>}
     </section>
     </ThemeVars.Provider>
     </DeckPath.Provider>

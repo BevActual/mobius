@@ -116,6 +116,41 @@ fn picture_shape(s: &mut Shapes, rel: &str, (x, y, w, h): (i64, i64, i64, i64), 
     ));
 }
 
+/// The file kind a clip goes into PowerPoint as, from its link: MP4 (and M4V, which is MP4) or QuickTime. WebM
+/// and others PowerPoint does not play everywhere, so they go as their picture.
+fn video_ext(link: &str) -> Option<&'static str> {
+    match link.rsplit_once('.')?.1.to_ascii_lowercase().as_str() {
+        "mp4" | "m4v" => Some("mp4"),
+        "mov" => Some("mov"),
+        _ => None,
+    }
+}
+
+/// A clip as PowerPoint keeps one: a picture (its poster frame) that links the video and embeds the media, playing
+/// when clicked. Gives the shape's id.
+fn video_shape(s: &mut Shapes, poster: &str, embed: &str, link: &str, (x, y, w, h): (i64, i64, i64, i64)) -> u32 {
+    let id = s.id();
+    s.xml.push_str(&format!(
+        "<p:pic><p:nvPicPr><p:cNvPr id=\"{id}\" name=\"Video {id}\"><a:hlinkClick r:id=\"\" action=\"ppaction://media\"/></p:cNvPr><p:cNvPicPr><a:picLocks noChangeAspect=\"1\"/></p:cNvPicPr><p:nvPr><a:videoFile r:link=\"{link}\"/><p:extLst><p:ext uri=\"{{DAA4B4D4-6D71-4841-9C94-3DE7FCFB9230}}\"><p14:media xmlns:p14=\"http://schemas.microsoft.com/office/powerpoint/2010/main\" r:embed=\"{embed}\"/></p:ext></p:extLst></p:nvPr></p:nvPicPr><p:blipFill><a:blip r:embed=\"{poster}\"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr><a:xfrm><a:off x=\"{x}\" y=\"{y}\"/><a:ext cx=\"{}\" cy=\"{}\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></p:spPr></p:pic>",
+        w.max(1),
+        h.max(1)
+    ));
+    id
+}
+
+/// A slide's timing for its clips: each one waits to be clicked, as PowerPoint sets a clip put in by hand.
+fn clip_timing(clips: &[u32]) -> String {
+    if clips.is_empty() {
+        return String::new();
+    }
+    let nodes: String = clips
+        .iter()
+        .enumerate()
+        .map(|(i, id)| format!("<p:video><p:cMediaNode vol=\"80000\"><p:cTn id=\"{}\" fill=\"hold\" display=\"0\"><p:stCondLst><p:cond delay=\"indefinite\"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid=\"{id}\"/></p:tgtEl></p:cMediaNode></p:video>", i + 2))
+        .collect();
+    format!("<p:timing><p:tnLst><p:par><p:cTn id=\"1\" dur=\"indefinite\" restart=\"never\" nodeType=\"tmRoot\"><p:childTnLst>{nodes}</p:childTnLst></p:cTn></p:par></p:tnLst></p:timing>")
+}
+
 /// A Slides table as a PowerPoint table: its columns share the box's width, its rows its height; the header row
 /// (when it has one) bold on a tint of the box's fill or the words' colour, hairlines under each row.
 fn table_shape(s: &mut Shapes, (x, y, w, h): (i64, i64, i64, i64), b: &Value, ink: &str, font: &str, size: f64) {
@@ -207,7 +242,7 @@ pub fn deck_to_pptx(deck: &Value, picture: &dyn Fn(&str) -> Option<Vec<u8>>) -> 
         let heading = slide.get("heading").and_then(Value::as_str).unwrap_or("Arial").to_owned();
         let body_font = slide.get("body").and_then(Value::as_str).unwrap_or("Arial").to_owned();
         let mut rels: Vec<String> = vec![format!("<Relationship Id=\"rId1\" Type=\"{REL_NS}/slideLayout\" Target=\"../slideLayouts/slideLayout1.xml\"/>")];
-        let mut add_media = |bytes: Vec<u8>, rels: &mut Vec<String>| -> Option<String> {
+        let add_media = |bytes: Vec<u8>, rels: &mut Vec<String>, media: &mut Vec<(String, Vec<u8>)>| -> Option<String> {
             let ext = media_ext(&bytes)?;
             let name = format!("image{}.{ext}", media.len() + 1);
             let rel = format!("rId{}", rels.len() + 1);
@@ -216,6 +251,8 @@ pub fn deck_to_pptx(deck: &Value, picture: &dyn Fn(&str) -> Option<Vec<u8>>) -> 
             Some(rel)
         };
         let mut shapes = Shapes { xml: String::new(), next_id: 1 };
+        // Clips on this slide, by their shape's id, for the slide's timing (each plays when clicked).
+        let mut clips: Vec<u32> = Vec::new();
 
         // The background: a colour, or two blended along the slide's angle (CSS degrees from the top, turned to
         // DrawingML's from the left).
@@ -234,7 +271,7 @@ pub fn deck_to_pptx(deck: &Value, picture: &dyn Fn(&str) -> Option<Vec<u8>>) -> 
         if !picture_link.is_empty() {
             if let Some(bytes) = picture(&picture_link) {
                 let size = picture_size(&bytes);
-                if let Some(rel) = add_media(bytes, &mut rels) {
+                if let Some(rel) = add_media(bytes, &mut rels, &mut media) {
                     // Beside the words: the right column, 4:3; filling a slide with no words: all of it.
                     let frame = if fit == "full" {
                         (0, 0, SLIDE_W, SLIDE_H)
@@ -345,10 +382,31 @@ pub fn deck_to_pptx(deck: &Value, picture: &dyn Fn(&str) -> Option<Vec<u8>>) -> 
                     ));
                 }
                 "table" => table_shape(&mut shapes, frame, b, &ink, &body_font, size),
+                "video" => {
+                    // A clip goes in whole (PowerPoint plays MP4 and QuickTime), shown by the frame the window drew.
+                    let link = text_of(b, "src");
+                    let kind = video_ext(&link);
+                    let clip = kind.and_then(|_| picture(&link));
+                    let png = b.get("png").and_then(Value::as_str).and_then(crate::notes::from_base64);
+                    let Some(poster) = png.and_then(|bytes| add_media(bytes, &mut rels, &mut media)) else { continue };
+                    match (kind, clip) {
+                        (Some(ext), Some(bytes)) => {
+                            let name = format!("media{}.{ext}", media.len() + 1);
+                            let embed = format!("rId{}", rels.len() + 1);
+                            rels.push(format!("<Relationship Id=\"{embed}\" Type=\"http://schemas.microsoft.com/office/2007/relationships/media\" Target=\"../media/{name}\"/>"));
+                            let link_rel = format!("rId{}", rels.len() + 1);
+                            rels.push(format!("<Relationship Id=\"{link_rel}\" Type=\"{REL_NS}/video\" Target=\"../media/{name}\"/>"));
+                            media.push((name, bytes));
+                            clips.push(video_shape(&mut shapes, &poster, &embed, &link_rel, frame));
+                        }
+                        // A clip PowerPoint can't play (or one that is gone) stays as its picture.
+                        _ => picture_shape(&mut shapes, &poster, frame, None, false),
+                    }
+                }
                 "chart" => {
                     // A chart goes as the picture the window drew of it.
                     let png = b.get("png").and_then(Value::as_str).and_then(crate::notes::from_base64);
-                    if let Some(rel) = png.and_then(|bytes| add_media(bytes, &mut rels)) {
+                    if let Some(rel) = png.and_then(|bytes| add_media(bytes, &mut rels, &mut media)) {
                         picture_shape(&mut shapes, &rel, frame, None, false);
                     }
                 }
@@ -366,8 +424,9 @@ pub fn deck_to_pptx(deck: &Value, picture: &dyn Fn(&str) -> Option<Vec<u8>>) -> 
         parts.push((
             format!("ppt/slides/slide{n}.xml"),
             format!(
-                "{XML_HEAD}<p:sld {NS}{show}><p:cSld>{background}<p:spTree><p:nvGrpSpPr><p:cNvPr id=\"1\" name=\"\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"0\" cy=\"0\"/><a:chOff x=\"0\" y=\"0\"/><a:chExt cx=\"0\" cy=\"0\"/></a:xfrm></p:grpSpPr>{}</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>{transition}</p:sld>",
-                shapes.xml
+                "{XML_HEAD}<p:sld {NS}{show}><p:cSld>{background}<p:spTree><p:nvGrpSpPr><p:cNvPr id=\"1\" name=\"\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"0\" cy=\"0\"/><a:chOff x=\"0\" y=\"0\"/><a:chExt cx=\"0\" cy=\"0\"/></a:xfrm></p:grpSpPr>{}</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>{transition}{}</p:sld>",
+                shapes.xml,
+                clip_timing(&clips)
             ),
         ));
 
@@ -418,7 +477,7 @@ pub fn deck_to_pptx(deck: &Value, picture: &dyn Fn(&str) -> Option<Vec<u8>>) -> 
     let notes_master = format!("{XML_HEAD}<p:notesMaster {NS}><p:cSld><p:bg><p:bgRef idx=\"1001\"><a:schemeClr val=\"bg1\"/></p:bgRef></p:bg>{empty_tree}</p:cSld><p:clrMap {clr_map}/></p:notesMaster>");
     let notes_master_rels = format!("{XML_HEAD}<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"{REL_NS}/theme\" Target=\"../theme/theme2.xml\"/></Relationships>");
 
-    let mut types = format!("{XML_HEAD}<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/><Default Extension=\"png\" ContentType=\"image/png\"/><Default Extension=\"jpeg\" ContentType=\"image/jpeg\"/><Default Extension=\"gif\" ContentType=\"image/gif\"/><Override PartName=\"/ppt/presentation.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml\"/><Override PartName=\"/ppt/slideMasters/slideMaster1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.presentationml.slideMaster+xml\"/><Override PartName=\"/ppt/slideLayouts/slideLayout1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.presentationml.slideLayout+xml\"/><Override PartName=\"/ppt/theme/theme1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.theme+xml\"/><Override PartName=\"/docProps/core.xml\" ContentType=\"application/vnd.openxmlformats-package.core-properties+xml\"/>");
+    let mut types = format!("{XML_HEAD}<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/><Default Extension=\"png\" ContentType=\"image/png\"/><Default Extension=\"jpeg\" ContentType=\"image/jpeg\"/><Default Extension=\"gif\" ContentType=\"image/gif\"/><Default Extension=\"mp4\" ContentType=\"video/mp4\"/><Default Extension=\"mov\" ContentType=\"video/quicktime\"/><Override PartName=\"/ppt/presentation.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml\"/><Override PartName=\"/ppt/slideMasters/slideMaster1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.presentationml.slideMaster+xml\"/><Override PartName=\"/ppt/slideLayouts/slideLayout1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.presentationml.slideLayout+xml\"/><Override PartName=\"/ppt/theme/theme1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.theme+xml\"/><Override PartName=\"/docProps/core.xml\" ContentType=\"application/vnd.openxmlformats-package.core-properties+xml\"/>");
     if has_notes {
         types.push_str("<Override PartName=\"/ppt/notesMasters/notesMaster1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.presentationml.notesMaster+xml\"/><Override PartName=\"/ppt/theme/theme2.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.theme+xml\"/>");
     }
@@ -933,6 +992,39 @@ mod tests {
         assert_eq!((second.boxes[1]["x"].as_f64(), second.boxes[1]["y"].as_f64()), (Some(10.0), Some(30.0)));
         assert_eq!((second.boxes[0]["x"].as_f64(), second.boxes[0]["y"].as_f64(), second.boxes[0]["text"].as_str()), (Some(10.0), Some(70.0), Some("Bring shoes")));
         assert!(deck_markdown(&back.slides, "Deck files").starts_with("### Offsite 2027\n## Lisbon, together\n\nNotes:\nWelcome everyone.\nThirty seconds.\n\n---\n\n<!-- skip -->\n## Plan & budget\n- Three days\n- Eight <people>\n\n![](Deck%20files/slide%20picture%201.png)\n\nDoors at 9\n\n<!-- box: "));
+    }
+
+    #[test]
+    fn a_clip_goes_in_whole_with_its_poster_and_plays_when_clicked() {
+        let poster = crate::photos::base64_encode(&tiny_png());
+        let deck = serde_json::json!({ "title": "Clips", "slides": [
+            { "title": "Watch", "boxes": [
+                { "kind": "video", "x": 10, "y": 10, "w": 40, "h": 40, "src": "Deck files/demo.mp4", "png": poster },
+                { "kind": "video", "x": 55, "y": 10, "w": 40, "h": 40, "src": "Deck files/web.webm", "png": poster },
+                { "kind": "video", "x": 10, "y": 55, "w": 40, "h": 40, "src": "Deck files/gone.mp4", "png": poster },
+                { "kind": "video", "x": 55, "y": 55, "w": 40, "h": 40, "src": "Deck files/demo.mp4" } ] } ] });
+        let clip = b"\0\0\0\x18ftypmp42".to_vec();
+        let bytes = deck_to_pptx(&deck, &|link| match link {
+            "Deck files/demo.mp4" | "Deck files/web.webm" => Some(clip.clone()),
+            _ => None,
+        })
+        .expect("written");
+        let mut archive = zip::ZipArchive::new(Cursor::new(bytes.as_slice())).expect("a zip");
+        let read = |archive: &mut zip::ZipArchive<Cursor<&[u8]>>, name: &str| {
+            let mut out = String::new();
+            std::io::Read::read_to_string(&mut archive.by_name(name).expect(name), &mut out).expect("text");
+            out
+        };
+        let slide = read(&mut archive, "ppt/slides/slide1.xml");
+        let rels = read(&mut archive, "ppt/slides/_rels/slide1.xml.rels");
+        // Only the MP4 that is there goes in as a clip; the WebM and the missing one stay as pictures; no poster, nothing.
+        assert_eq!(slide.matches("<a:videoFile").count(), 1);
+        assert_eq!(slide.matches("<p:pic>").count(), 3);
+        assert!(slide.contains("<p:timing>") && slide.contains("<p:cMediaNode"));
+        assert!(rels.contains("relationships/video\" Target=\"../media/media2.mp4\"") && rels.contains("2007/relationships/media\" Target=\"../media/media2.mp4\""));
+        assert!(archive.by_name("ppt/media/media2.mp4").is_ok());
+        assert!(read(&mut archive, "[Content_Types].xml").contains("Extension=\"mp4\" ContentType=\"video/mp4\""));
+        assert!(clip_timing(&[]).is_empty());
     }
 
     #[test]

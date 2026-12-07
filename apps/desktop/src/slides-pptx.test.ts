@@ -18,6 +18,11 @@ describe('a deck for PowerPoint', () => {
     const own = pptxDeck([{ ...blankSlide(), style: 'accent' }], { ...defaultTheme(), accent: '#ffcc00' }, 'x');
     expect(own.slides[0]).toMatchObject({ bg: { from: '#ffcc00', to: darker('#ffcc00', 0.55) }, ink: '#111111' });
   });
+  it('sends a clip with its poster frame, or without one when none was drawn', () => {
+    const v = { kind: 'video' as const, x: 1, y: 2, w: 3, h: 4, src: 'Deck files/a.mp4', loop: true };
+    const out = pptxDeck([{ ...blankSlide(), boxes: [v, { ...v, src: 'Deck files/b.mp4' }] }], defaultTheme(), 'x', new Map([['0:0', 'PNG']]));
+    expect(out.slides[0]!.boxes).toEqual([{ ...v, png: 'PNG' }, { ...v, src: 'Deck files/b.mp4' }]);
+  });
   it('reads colours and gradients', () => {
     expect(readBackground('linear-gradient(160deg, #F2C29A, #8a6e8e)')).toEqual({ from: '#f2c29a', to: '#8a6e8e', angle: 160 });
     expect(readBackground('#fafafa')).toEqual({ from: '#fafafa' });

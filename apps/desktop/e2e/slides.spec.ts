@@ -141,7 +141,7 @@ test('a picture is kept beside the deck, a skipped slide is left out of Play, an
   await nav().getByRole('button', { name: /^Slide 2: Plan next year/ }).click();
   // A picture added to the slide is saved in "<deck> files/" and written into the slide as an image line.
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
-  await page().locator('input[type="file"]').setInputFiles({ name: 'site.png', mimeType: 'image/png', buffer: png });
+  await page().locator('input[type="file"][accept="image/*"]').setInputFiles({ name: 'site.png', mimeType: 'image/png', buffer: png });
   await expect.poll(() => fs.readFileSync(file(), 'utf8')).toContain('![](Offsite%20kickoff%20files/site.png)');
   expect(fs.existsSync(path.join(userData, 'workspace', 'slides', 'Presentations', 'Offsite kickoff files', 'site.png'))).toBe(true);
   await expect(page().locator('.slides-canvas img.slide-picture')).toBeVisible();
@@ -432,4 +432,36 @@ test('a table is put on a slide, typed in cell by cell, grown a row and a column
     await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'slides-table.png') });
     await canvas.locator('.slide-face').first().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'slides-table-slide.png') });
   }
+});
+
+test('a video is put on a slide from a file, kept beside the deck, set to start on its own, and goes into PowerPoint whole', async () => {
+  // A one-second clip (MP4), as a camera or screen recorder would give.
+  const clip = fs.readFileSync(path.resolve(import.meta.dirname, 'fixtures', 'clip.mp4'));
+  await start();
+  const tabs = shell().getByRole('tablist', { name: 'Toolbar' });
+  const tab = (name: string) => tabs.getByRole('tab', { name, exact: true });
+  await nav().getByRole('button', { name: /^Slide 2: Plan next year/ }).click();
+  await tab('Insert').click();
+  const chooser = shell().waitForEvent('filechooser');
+  await shell().getByRole('group', { name: 'Boxes' }).getByRole('button', { name: 'Video', exact: true }).click();
+  await (await chooser).setFiles({ name: 'site walk.mp4', mimeType: 'video/mp4', buffer: clip });
+  await expect.poll(() => fs.readFileSync(file(), 'utf8')).toContain('<!-- box: {"kind":"video","x":26,"y":26,"w":48,"h":48,"src":"Offsite%20kickoff%20files/site%20walk.mp4"} -->');
+  expect(fs.existsSync(path.join(userData, 'workspace', 'slides', 'Presentations', 'Offsite kickoff files', 'site walk.mp4'))).toBe(true);
+  await expect(page().locator('.slides-canvas .slide-box[data-kind="video"]')).toBeVisible();
+
+  // The Video tab: it starts on its own in Play, and plays round.
+  await expect(tab('Video')).toHaveAttribute('aria-selected', 'true');
+  const playback = shell().getByRole('group', { name: 'Playback' });
+  await playback.getByRole('button', { name: 'Start on its own' }).click();
+  await playback.getByRole('button', { name: 'Loop' }).click();
+  await expect.poll(() => fs.readFileSync(file(), 'utf8')).toContain('"src":"Offsite%20kickoff%20files/site%20walk.mp4","autoplay":true,"loop":true}');
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(600); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'slides-video.png') }); }
+
+  // Export: the clip goes in whole, with a poster frame, and plays when clicked.
+  await tab('Home').click();
+  await shell().getByRole('menubar', { name: 'App menu' }).getByRole('menuitem', { name: 'Slides', exact: true }).click();
+  await shell().getByRole('menu', { name: 'Slides' }).getByRole('menuitem', { name: 'Export as PowerPoint (.pptx)' }).click();
+  await expect(shell().getByRole('status').filter({ hasText: 'Saved to Exports/Offsite kickoff.pptx' })).toBeVisible({ timeout: 15_000 });
+  const pptx = fs.readFileSync(path.join(userData, 'workspace', 'Exports', 'Offsite kickoff.pptx')).toString('latin1');
+  expect(pptx).toMatch(/ppt\/media\/media\d+\.mp4/);
 });

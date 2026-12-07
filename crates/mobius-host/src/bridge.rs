@@ -4014,7 +4014,16 @@ impl Bridge {
     /// A Video clip for the window's player (the shell serves it at its `media` address).
     /// The part of it the player asked for (`Range`), where that part starts, the file's length and its media type.
     pub fn media_part(&self, project: &str, clip: &str, range: Option<&str>) -> Result<(Vec<u8>, u64, u64, &'static str), String> {
-        let file = self.video.clip_path(project, clip)?;
+        // `@slides/<deck>\n<link>`: a clip on a slide, from the deck's own files.
+        let file = match (project, clip.split_once('\n')) {
+            ("@slides", Some((deck, link))) => {
+                if mobius_workspace::video::media_type(link).is_none() {
+                    return Err("that is not a clip".into());
+                }
+                self.slides.asset_file(deck, link).ok_or_else(|| "that clip is not there".to_owned())?
+            }
+            _ => self.video.clip_path(project, clip)?,
+        };
         let (bytes, start, len) = match range {
             Some(r) => mobius_workspace::video::read_range(&file, Some(r))?,
             None => mobius_workspace::video::read_whole(&file)?,

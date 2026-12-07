@@ -43,8 +43,12 @@ export type SlideStyle = 'light' | 'dark' | 'warm' | 'accent';
 export const SLIDE_STYLES: SlideStyle[] = ['light', 'dark', 'warm', 'accent'];
 export type Transition = 'dissolve' | 'none' | 'push' | 'move-in';
 export const TRANSITIONS: Transition[] = ['none', 'dissolve', 'push', 'move-in'];
-export type BoxKind = 'text' | 'rect' | 'ellipse' | 'line' | 'chart' | 'table';
-export const BOX_KINDS: BoxKind[] = ['text', 'rect', 'ellipse', 'line', 'chart', 'table'];
+export type BoxKind = 'text' | 'rect' | 'ellipse' | 'line' | 'chart' | 'table' | 'video';
+export const BOX_KINDS: BoxKind[] = ['text', 'rect', 'ellipse', 'line', 'chart', 'table', 'video'];
+/** Clips a slide plays: kept beside the deck, in its files folder (MP4, WebM or QuickTime). */
+export const VIDEO_TYPES = ['video/mp4', 'video/webm', 'video/quicktime'];
+/** A clip's link is one of the deck's own files: no address, no path from the top. */
+export const videoLinkOk = (src: unknown): src is string => typeof src === 'string' && src.length > 0 && src.length <= 500 && !/^[a-z][a-z0-9+.-]*:/i.test(src) && !src.startsWith('/') && !src.includes('..') && /\.(mp4|m4v|webm|mov)$/i.test(src);
 /** A table's cells, row by row (every row as wide as the widest), and whether its first row is a header. */
 export interface TableData { rows: string[][]; header: boolean }
 export const MAX_TABLE_ROWS = 20, MAX_TABLE_COLS = 10;
@@ -114,7 +118,7 @@ export function tableChart(text: string, type: ChartType): ChartData | null {
   return readChart({ type, labels: body.map((r) => r[0] ?? ''), series: Array.from({ length: width }, (_, j) => ({ name: names[j] || `Series ${j + 1}`, values: body.map((r) => num(r[j + 1])) })) });
 }
 /** A free box over the slide's layout: where it is (percent of the slide), what kind, and its words and colours. */
-export interface Box { kind: BoxKind; x: number; y: number; w: number; h: number; text?: string; size?: number; fill?: string; color?: string; flip?: boolean; chart?: ChartData; table?: TableData }
+export interface Box { kind: BoxKind; x: number; y: number; w: number; h: number; text?: string; size?: number; fill?: string; color?: string; flip?: boolean; chart?: ChartData; table?: TableData; /** A clip: its link in the deck's files, whether Play starts it on its own, and whether it plays round. */ src?: string; autoplay?: boolean; loop?: boolean }
 export interface Slide { style: SlideStyle; kicker: string; title: string; bullets: string[]; text: string; notes: string; picture: string; skip: boolean; transition: Transition; boxes: Box[]; /** Play brings the bullets in one at a time. */ build?: boolean }
 
 export const blankSlide = (): Slide => ({ style: 'light', kicker: '', title: '', bullets: [], text: '', notes: '', picture: '', skip: false, transition: 'dissolve', boxes: [] });
@@ -173,6 +177,13 @@ export function readBox(json: string): Box | null {
   if (r.flip === true && box.kind === 'line') box.flip = true;
   if (box.kind === 'chart') { const chart = readChart(r.chart); if (!chart) return null; box.chart = chart; delete box.fill; }
   if (box.kind === 'table') { const table = readTable(r.table); if (!table) return null; box.table = table; delete box.text; }
+  if (box.kind === 'video') {
+    if (!videoLinkOk(r.src)) return null;
+    box.src = r.src;
+    if (r.autoplay === true) box.autoplay = true;
+    if (r.loop === true) box.loop = true;
+    delete box.text; delete box.fill; delete box.size;
+  }
   return box;
 }
 /** A box as its comment line; `-->` never appears inside, so the comment can't end early. */
