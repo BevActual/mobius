@@ -581,6 +581,74 @@ test('generative fill puts what the image model made into the selection as a new
   }
 });
 
+test('liquify pushes the picture along with the brush, and bloat swells it while the brush is held; each is one step to undo', async () => {
+  await start();
+  await shell().getByRole('button', { name: 'New picture' }).first().click();
+  const sheet = shell().getByRole('dialog', { name: 'New picture' });
+  await sheet.getByRole('textbox', { name: 'Name' }).fill('Melt');
+  await sheet.getByRole('textbox', { name: 'Width' }).fill('400');
+  await sheet.getByRole('textbox', { name: 'Height' }).fill('300');
+  await sheet.getByRole('button', { name: 'Create' }).click();
+  const screen = shell().getByRole('img', { name: 'Melt, 400 × 300' });
+  await expect(screen).toBeVisible();
+  const box = (await screen.boundingBox())!;
+  const cx = box.x + box.width / 2, cy = box.y + box.height / 2;
+  const at = (dx: number, dy: number) => screen.evaluate((c: HTMLCanvasElement, p: { x: number; y: number }) => {
+    const r = c.getBoundingClientRect();
+    const s = c.width / r.width;
+    return [...c.getContext('2d')!.getImageData(Math.round((p.x - r.left) * s), Math.round((p.y - r.top) * s), 1, 1).data.slice(0, 3)];
+  }, { x: cx + dx, y: cy + dy });
+  const drag = async (from: [number, number], to: [number, number]) => {
+    await shell().mouse.move(cx + from[0], cy + from[1]);
+    await shell().mouse.down();
+    for (let i = 1; i <= 16; i++) await shell().mouse.move(cx + from[0] + ((to[0] - from[0]) * i) / 16, cy + from[1] + ((to[1] - from[1]) * i) / 16);
+    await shell().mouse.up();
+  };
+  // A red band across the middle, 20 px tall, on white.
+  await shell().getByRole('button', { name: 'Colour', exact: true }).click();
+  await shell().getByRole('textbox', { name: 'Hex' }).fill('#e01010');
+  await shell().getByRole('textbox', { name: 'Hex' }).press('Enter');
+  await shell().keyboard.press('Escape');
+  await shell().getByRole('radio', { name: 'Select' }).click();
+  await drag([-200, -10], [200, 10]);
+  await shell().keyboard.press('Alt+Backspace');
+  await shell().keyboard.press('Control+d');
+  await expect.poll(() => at(0, 0)).toEqual([224, 16, 16]);
+  expect(await at(0, 30)).toEqual([255, 255, 255]);
+
+  // Push: the band dragged down follows the brush.
+  await shell().keyboard.press('l');
+  await expect(shell().getByRole('radio', { name: 'Liquify' })).toHaveAttribute('aria-checked', 'true');
+  const mode = shell().getByRole('combobox', { name: 'Liquify' });
+  await expect(mode).toHaveText(/Push/);
+  // A big brush: ] grows it.
+  for (let i = 0; i < 12; i++) await shell().keyboard.press(']');
+  await shell().getByRole('slider', { name: 'Strength' }).fill('100');
+  await drag([0, 0], [0, 40]);
+  // The band under the brush has gone down with it; away from the brush it stays where it was.
+  await expect.poll(async () => (await at(0, 35))[1]!).toBeLessThan(128);
+  expect((await at(0, 0))[1]!).toBeGreaterThan(200);
+  expect(await at(150, 0)).toEqual([224, 16, 16]);
+  expect(await at(150, 35)).toEqual([255, 255, 255]);
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'paint-liquify.png') }); }
+  await shell().keyboard.press('Control+z');
+  await expect.poll(() => at(0, 35)).toEqual([255, 255, 255]);
+  await expect(shell().getByRole('button', { name: /^Undo/ }).first()).toBeVisible();
+
+  // Bloat, held still over the band: it swells, though the brush never moved.
+  await mode.click();
+  await shell().getByRole('option', { name: 'Bloat', exact: true }).click();
+  await expect(mode).toHaveText(/Bloat/);
+  await shell().mouse.move(cx - 100, cy);
+  await shell().mouse.down();
+  await shell().waitForTimeout(700);
+  await shell().mouse.up();
+  await expect.poll(async () => (await at(-100, 14))[1]!).toBeLessThan(128);
+  expect(await at(100, 14)).toEqual([255, 255, 255]);
+  await shell().keyboard.press('Control+z');
+  await expect.poll(() => at(-100, 14)).toEqual([255, 255, 255]);
+});
+
 test('smudge drags colour along the stroke; blur, sharpen and noise change the layer once applied', async () => {
   await start();
   await shell().getByRole('button', { name: 'New picture' }).first().click();
