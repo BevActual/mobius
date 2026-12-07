@@ -199,6 +199,8 @@ impl Index {
                     drop_passages.execute(params![path]).map_err(e)?;
                 }
                 let text = fs::read_to_string(self.root.join(path)).unwrap_or_default();
+                // A locked note's sealed line is not its words: only its title is indexed.
+                let text = crate::notes::searchable(&text);
                 let title = title_of(Path::new(path), &text);
                 for (line, body) in passages(&text) {
                     add_passage.execute(params![path, app, line as i64, title, body]).map_err(e)?;
@@ -325,6 +327,18 @@ mod tests {
         assert_eq!(results[0]["passages"][0]["line"], 1);
         assert_eq!(results[1]["source"], "Docs · Launch plan");
         assert!(results[1]["passages"][0]["text"].as_str().unwrap().contains("March"));
+    }
+
+    #[test]
+    fn a_locked_note_is_found_by_its_title_only() {
+        let (_dir, index) = index();
+        let root = index.root.clone();
+        write(&root, "notes/Home/Diary.md", "# Diary\n\n<!-- mobius-locked: {\"v\":1,\"data\":\"QmFzZTY0c2VjcmV0\"} -->\n");
+        assert_eq!(index.search("QmFzZTY0c2VjcmV0", 8, &[], None).unwrap()["results"].as_array().unwrap().len(), 0);
+        assert_eq!(index.search("locked", 8, &[], None).unwrap()["results"].as_array().unwrap().len(), 0);
+        let found = index.search("diary", 8, &[], None).unwrap();
+        assert_eq!(found["results"][0]["path"], "notes/Home/Diary.md", "{found}");
+        assert!(!found.to_string().contains("QmFz"), "{found}");
     }
 
     #[test]
