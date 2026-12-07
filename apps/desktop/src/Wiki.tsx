@@ -12,6 +12,7 @@ import { linkedFrom } from './note-links';
 import { relativeTime } from './relative-time';
 import { DocEditor } from './Docs';
 import { AddInfoBox, InfoBox } from './KnowledgeInfoBox';
+import { wantedPages } from './wiki-links';
 import { PAGE_KINDS, joinPage, kindInfo, newHead, splitPage, type PageHead } from './knowledge-page';
 import { dayLabel, nearDayLabel, timeLabel } from './dates';
 import { diffCounts, diffLines } from './line-diff';
@@ -32,7 +33,7 @@ export const MEMORY_KINDS: { id: MemoryCategory; name: string }[] = [
 const kindOf = (m: MemoryItem): MemoryCategory => (MEMORY_KINDS.some((k) => k.id === m.category) ? m.category : 'you');
 
 /** Where the Wiki is: your own How I work page, the changes waiting for this wiki, or one of its pages. */
-export type WikiPlace = { kind: 'mine' } | { kind: 'shared' } | { kind: 'page' } | { kind: 'recent' } | { kind: 'graph' } | { kind: 'of'; of: string };
+export type WikiPlace = { kind: 'mine' } | { kind: 'shared' } | { kind: 'page' } | { kind: 'recent' } | { kind: 'graph' } | { kind: 'of'; of: string } | { kind: 'wanted' };
 
 /** The changes offered to the wiki, kept here so the sidebar can count them and the page can act on them. */
 export function useWikiIncoming() {
@@ -98,6 +99,7 @@ export function WikiSidebar({ wiki, place, onPlace, incoming, pin }: { wiki: Not
     await wiki.createPage('Pages', name, body || undefined);
     setNaming(false); setTitle(''); setTemplate('blank'); onPlace({ kind: 'page' });
   };
+  const wanted = useMemo(() => wantedPages(wiki.notebooks).length, [wiki.notebooks]);
   const kinds = useMemo(() => PAGE_KINDS.map((k) => ({ ...k, count: wiki.notebooks.reduce((n, nb) => n + nb.pages.filter((pg) => pg.kind === k.id).length, 0) })).filter((k) => k.count > 0), [wiki.notebooks]);
   const row = (label: string, current: boolean, onClick: () => void, count?: number) => (
     <li>
@@ -133,6 +135,7 @@ export function WikiSidebar({ wiki, place, onPlace, incoming, pin }: { wiki: Not
           {row('Suggested changes', place.kind === 'shared', () => onPlace({ kind: 'shared' }), incoming.waiting.length)}
           {row('Recent changes', place.kind === 'recent', () => onPlace({ kind: 'recent' }))}
           {row('Graph', place.kind === 'graph', () => onPlace({ kind: 'graph' }))}
+          {wanted > 0 && row('Wanted pages', place.kind === 'wanted', () => onPlace({ kind: 'wanted' }), wanted)}
         </ul>
       </nav>
       {/* As Wikipedia's categories: the pages about people, organisations, projects…, once any page says what it is about. */}
@@ -778,6 +781,40 @@ export function RecentChanges({ wiki, onOpen }: { wiki: NotesState; onOpen: (pat
           </ul>
         </section>
       ))}
+    </section>
+  );
+}
+
+/**
+ * Wanted pages, as Wikipedia's: pages that other pages link to but nobody has written yet, most wanted first. Write
+ * makes the page, with its title, and opens it.
+ */
+export function WantedPages({ wiki, onOpen }: { wiki: NotesState; onOpen: (path: string, title: string) => void }) {
+  const wanted = useMemo(() => wantedPages(wiki.notebooks), [wiki.notebooks]);
+  const write = async (path: string, title: string) => {
+    const [book] = path.split('/');
+    if (!wiki.notebooks.some((nb) => nb.name === book)) await wiki.createNotebook(book!);
+    const made = await wiki.createPage(book!, title, `# ${title}\n\n`);
+    if (made) onOpen(made, title);
+  };
+  return (
+    <section className="skills-page wiki-page" aria-label="Wanted pages">
+      <header className="kn-head"><h1>Wanted pages</h1></header>
+      <p className="kn-lede">Pages your pages link to that are not written yet. Their links show red until they are.</p>
+      {wanted.length === 0 && <EmptyState app="wiki" title="Nothing wanted" line="Every page your pages link to is written." label="Nothing wanted" />}
+      {wanted.length > 0 && (
+        <ul className="wiki-lines" role="list" aria-label="Wanted pages">
+          {wanted.map((w) => (
+            <li key={w.path} className="wiki-line kn-recent" aria-label={w.title}>
+              <div className="wiki-line-body">
+                <span className="wiki-line-text kn-red">{w.title}</span>
+                <span className="wiki-from-line">Linked from {w.from.map((f) => f.title).join(', ')}</span>
+              </div>
+              <button type="button" className="btn" onClick={() => void write(w.path, w.title)}>Write it</button>
+            </li>
+          ))}
+        </ul>
+      )}
     </section>
   );
 }

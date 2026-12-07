@@ -227,3 +227,7 @@ ul.kn-infobox-facts { list-style: none; margin: 0; padding: 0; display: flex; fl
   .wiki-doc .doc-sheet { flex-direction: column; align-items: center; }
   .kn-infobox, .kn-infobox[data-editing] { flex: none; width: 100%; max-width: var(--reading-w); margin-top: var(--sp-3); }
 }
+
+/* Red links, as Wikipedia's: a link to a page not written yet. A click writes it. */
+.kn-red { color: var(--red); }
+.kn-lede { margin: 0 0 var(--sp-3); color: var(--muted); font-size: var(--fs-sm); }

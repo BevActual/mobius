@@ -295,5 +295,11 @@ text, as on Wikipedia: its kind, the facts at a glance, and the other names it g
 it, and its kind offers the usual facts to fill in. The box is kept as front matter at the top of the page's Markdown,
 which Obsidian reads as the page's properties. Under **By kind**, the panel lists your People, Organisations and the rest.
 
+Type `[[Name]]` in a page to link the page of that name. If no page has that name yet, the link shows **red**, as
+on Wikipedia, and clicking it writes the page. The link box (Ctrl+K in the text) also offers **New page** for a
+name no page has yet. **Wanted pages** in the panel lists every page your pages link to that is not written yet, with
+the pages that link to it, and **Write it** makes one. **Linked from** under a page and the **Links here** panel show
+what links to it.
+
 
 ![The Knowledge app in Mobius](../readme/apps/knowledge.png)
