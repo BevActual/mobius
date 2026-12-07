@@ -16,6 +16,8 @@ export interface PptxSlide {
   fit: '' | 'side' | 'full';
   skip: boolean;
   transition: string;
+  /** Its bullets come in one click at a time (PowerPoint: a fade on each paragraph of the body). */
+  build: boolean;
   boxes: Record<string, unknown>[];
 }
 
@@ -60,6 +62,7 @@ export function pptxDeck(slides: readonly Slide[], theme: DeckTheme, title: stri
         fit: fitOf(s),
         skip: s.skip,
         transition: s.transition,
+        build: Boolean(s.build) && s.bullets.some((b) => b.trim()),
         boxes: s.boxes.flatMap((b, j) => {
           // A clip takes its poster frame with it (PowerPoint shows it until the clip plays).
           if (b.kind === 'video') { const png = charts.get(`${i}:${j}`); return [png ? { ...b, png } : { ...b }]; }
