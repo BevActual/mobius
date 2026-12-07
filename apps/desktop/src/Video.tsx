@@ -4,7 +4,7 @@ import { SideNew } from './SideNew';
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type FormEvent, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
-import { CARD_COLOURS, LOOKS, MAX_CARD, SHAPES, SPEEDS, cardInk, isCard, changedShots, cutLength, fadeAt, locate, lookFilter, musicGain, parseCut, shapeRatio, shotLength, shotStart, shotTimeAt, speedOf, timecode, titleBox, type Adjust, type Cut, type Look, type Shape, type Shot, type TitleAt, type TitleSize } from './cut-format';
+import { CARD_COLOURS, LOOKS, MAX_CARD, MAX_SOUNDS, addSound, changeSound, removeSound, soundLength, soundTimeAt, type Sound, SHAPES, SPEEDS, cardInk, isCard, changedShots, cutLength, fadeAt, locate, lookFilter, musicGain, parseCut, shapeRatio, shotLength, shotStart, shotTimeAt, speedOf, timecode, titleBox, type Adjust, type Cut, type Look, type Shape, type Shot, type TitleAt, type TitleSize } from './cut-format';
 import { useFileReview } from './useFileReview';
 import type { VideoState } from './useVideo';
 import { ReviewActions, WhyThis } from './ReviewBar';
@@ -258,6 +258,9 @@ export function VideoEditor({ video, review, listPanels = [] }: { video: VideoSt
   const [t, setT] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
+  // A sound in the sounds lane, chosen to move, trim or make softer (a shot and a sound are not chosen at once).
+  const [soundSel, setSoundSel] = useState<string | null>(null);
+  useEffect(() => { if (selected) setSoundSel(null); }, [selected]);
   const [unplayable, setUnplayable] = useState(false);
   const [zoom, setZoom] = useState<number | null>(null);
   const [dropAt, setDropAt] = useState<number | null>(null);
@@ -335,7 +338,7 @@ export function VideoEditor({ video, review, listPanels = [] }: { video: VideoSt
     });
   };
   useEffect(() => {
-    setIndex(0); setT(0); setPlaying(false); setSelected(null); player.current?.pause();
+    setIndex(0); setT(0); setPlaying(false); setSelected(null); setSoundSel(null); player.current?.pause();
     history.current = emptyHistory();
     if (cut.shots[0]) cue(0, cut.shots[0].in, false);
   }, [video.project]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -377,6 +380,26 @@ export function VideoEditor({ video, review, listPanels = [] }: { video: VideoSt
     m.volume = Math.max(0, Math.min(1, musicGain(cut.music, t, total)));
     if (m.paused) void m.play().catch(() => undefined);
   }, [playing, t, cut.music, total]);
+  // Sounds placed in the film: each its own player, kept in step with the film's time while it plays.
+  const soundPlayers = useRef(new Map<string, HTMLAudioElement>());
+  const [soundSrc, setSoundSrc] = useState<Record<string, string>>({});
+  const soundClips = [...new Set((cut.sounds ?? []).map((a) => a.clip))].join('\n');
+  useEffect(() => {
+    let live = true;
+    void Promise.all(soundClips.split('\n').filter(Boolean).map(async (c) => [c, await video.playable(c)] as const)).then((got) => { if (live) setSoundSrc(Object.fromEntries(got)); });
+    return () => { live = false; };
+  }, [soundClips, video.project]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    for (const a of cut.sounds ?? []) {
+      const el = soundPlayers.current.get(a.id);
+      if (!el) continue;
+      const want = playing ? soundTimeAt(a, t) : null;
+      if (want === null) { if (!el.paused) el.pause(); continue; }
+      if (el.paused || Math.abs(el.currentTime - want) > 0.3) el.currentTime = want;
+      el.volume = a.volume;
+      if (el.paused) void el.play().catch(() => undefined);
+    }
+  }, [playing, t, cut.sounds]);
   const [musicSrc, setMusicSrc] = useState('');
   useEffect(() => { if (cut.music) void video.playable(cut.music.clip).then(setMusicSrc); else setMusicSrc(''); }, [cut.music?.clip, video.project]); // eslint-disable-line react-hooks/exhaustive-deps
   const onTime = () => {
@@ -502,8 +525,10 @@ export function VideoEditor({ video, review, listPanels = [] }: { video: VideoSt
     else if (e.key === 't' || e.key === 'T') { e.preventDefault(); addCard(); }
     else if (e.key === 'f' || e.key === 'F') { if (shot) { e.preventDefault(); fullScreen(); } }
     else if ((e.key === 'Delete' || e.key === 'Backspace') && sel) { e.preventDefault(); remove(sel.id); }
+    else if ((e.key === 'Delete' || e.key === 'Backspace') && soundSel) { e.preventDefault(); edit(removeSound(cut, soundSel)); setSoundSel(null); }
     else if ((e.key === 'i' || e.key === 'o') && sel) { const at = playheadIn(sel.id); if (at !== null) { e.preventDefault(); setShot(sel.id, e.key, (s) => { if (e.key === 'i') s.in = at; else s.out = at; }); } }
     else if (e.key === 'Escape' && sel) setSelected(null);
+    else if (e.key === 'Escape' && soundSel) setSoundSel(null);
   };
   useEffect(() => {
     const down = (e: KeyboardEvent) => keys.current(e);
@@ -558,6 +583,25 @@ export function VideoEditor({ video, review, listPanels = [] }: { video: VideoSt
   };
   const trimUp = () => { trimming.current = null; };
 
+  // Sounds: dragged along the lane to start earlier or later, or by an end to trim.
+  const soundDrag = useRef<{ id: string; edge: 'move' | 'in' | 'out'; x: number; start: Cut; from: Sound; tag: string } | null>(null);
+  const soundDown = (a: Sound, edge: 'move' | 'in' | 'out') => (e: ReactPointerEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    setSoundSel(a.id); setSelected(null);
+    soundDrag.current = { id: a.id, edge, x: e.clientX, start: cut, from: a, tag: `sound-${Date.now()}` };
+  };
+  const soundMove = (e: ReactPointerEvent) => {
+    const d = soundDrag.current;
+    if (!d) return;
+    const dt = (e.clientX - d.x) / pxPerSec;
+    if (Math.abs(e.clientX - d.x) < 2) return;
+    const patch = d.edge === 'move' ? { at: d.from.at + dt } : d.edge === 'in' ? { in: d.from.in + dt, at: d.from.at + Math.max(-d.from.in, Math.min(dt, soundLength(d.from) - 0.1)) } : { out: d.from.out + dt };
+    edit(changeSound(d.start, d.id, patch, video.lengthOf(d.from.clip)), d.tag);
+  };
+  const soundUp = () => { soundDrag.current = null; };
+
   // Dragging: shots to rearrange, clips from Footage to add, files from outside to bring in.
   const dragOver = (e: DragEvent) => {
     const types = [...e.dataTransfer.types];
@@ -588,6 +632,34 @@ export function VideoEditor({ video, review, listPanels = [] }: { video: VideoSt
   if (!video.project) return <PanelLayout app="video" panels={listPanels}><section className="video-page empty" aria-label="Video"><EmptyState app="video" label="No project open" title={video.projects.length ? 'No project open' : 'No projects yet'} line="A project is a folder of clips and its cut. The clips are never changed." action={{ label: 'New project', run: () => void video.createProject('Project') }} /></section></PanelLayout>;
   const sel = cut.shots.find((s) => s.id === selected) ?? null;
   const selIndex = sel ? cut.shots.indexOf(sel) : -1;
+  const selSound = !sel ? (cut.sounds ?? []).find((a) => a.id === soundSel) ?? null : null;
+  const audioClips = video.clips.filter((c) => c.kind === 'audio');
+  const putSound = (clip: string) => { const got = addSound(cut, clip, t, video.lengthOf(clip)); if (got) { edit(got.cut); setSelected(null); setSoundSel(got.id); } };
+  const soundDetails = selSound && (
+    <>
+      <header className="video-inspector-head"><h2>Sound</h2><span title={selSound.clip}>{selSound.clip}</span></header>
+      <section className="video-group" aria-label="Timing">
+        <h3>Timing</h3>
+        <div className="video-fields">
+          <label className="video-field"><span>Starts at</span>
+            <input type="number" className="video-text" aria-label="Starts at (seconds)" min={0} step={0.1} value={selSound.at} onChange={(e) => { const v = Number(e.target.value); if (Number.isFinite(v)) edit(changeSound(cut, selSound.id, { at: v }), 'sound-at'); }} />
+          </label>
+          <label className="video-field"><span>Plays for</span>
+            <input type="number" className="video-text" aria-label="Plays for (seconds)" min={0.1} step={0.1} value={Math.round(soundLength(selSound) * 100) / 100} onChange={(e) => { const v = Number(e.target.value); if (Number.isFinite(v)) edit(changeSound(cut, selSound.id, { out: selSound.in + v }, video.lengthOf(selSound.clip)), 'sound-length'); }} />
+          </label>
+        </div>
+        <button type="button" className="btn" title="Start the sound where the playhead is" onClick={() => edit(changeSound(cut, selSound.id, { at: t }))}>Start at the playhead</button>
+      </section>
+      <section className="video-group" aria-label="Sound volume">
+        <h3>Volume</h3>
+        <label className="video-field video-slider"><span>Volume</span>
+          <input type="range" aria-label="Sound volume" min={0} max={100} step={5} value={Math.round(selSound.volume * 100)} onChange={(e) => edit(changeSound(cut, selSound.id, { volume: Number(e.target.value) / 100 }), 'sound-volume')} />
+          <output>{`${Math.round(selSound.volume * 100)}%`}</output>
+        </label>
+      </section>
+      <button type="button" className="video-remove" onClick={() => { edit(removeSound(cut, selSound.id)); setSoundSel(null); }}>Remove sound</button>
+    </>
+  );
   const shotLabel = (i: number) => `Shot ${i + 1}`;
   const inspector = (
     <section className="video-inspector" aria-label="Shot">
@@ -696,7 +768,7 @@ export function VideoEditor({ video, review, listPanels = [] }: { video: VideoSt
           </section>
           <button type="button" className="video-remove" onClick={() => remove(sel.id)}>Remove shot</button>
         </>
-      ) : (
+      ) : selSound ? soundDetails : (
         <>
           <header className="video-inspector-head"><h2>Film</h2><span>{timecode(total)}</span></header>
           <section className="video-group" aria-label="Music">
@@ -719,6 +791,16 @@ export function VideoEditor({ video, review, listPanels = [] }: { video: VideoSt
               </div>
             )}
             {!cut.music && video.clips.every((c) => c.kind !== 'audio') && <p className="video-note">Add a sound file to Footage to play it under the film.</p>}
+          </section>
+          <section className="video-group" aria-label="Sounds">
+            <h3>Sounds</h3>
+            {audioClips.length > 0 ? (
+              <select className="video-text" aria-label="Add a sound at the playhead" value="" disabled={(cut.sounds?.length ?? 0) >= MAX_SOUNDS} onChange={(e) => { if (e.target.value) putSound(e.target.value); }}>
+                <option value="">Add a sound at {timecode(t)}…</option>
+                {audioClips.map((c) => <option key={c.name} value={c.name}>{c.name}</option>)}
+              </select>
+            ) : <p className="video-note">Add a sound file to Footage to place a voiceover or an effect in the film.</p>}
+            {(cut.sounds?.length ?? 0) > 0 && <p className="video-note">{cut.sounds!.length === 1 ? '1 sound' : `${cut.sounds!.length} sounds`} in the lane under the shots. Choose one to move, trim or make it softer.</p>}
           </section>
           <section className="video-group" aria-label="Shape">
             <h3>Shape</h3>
@@ -743,7 +825,7 @@ export function VideoEditor({ video, review, listPanels = [] }: { video: VideoSt
   // The timeline (bottom dock, as in every editor): the ruler, the shots as filmstrips, and the playhead.
   const timelinePanel: PanelSpec = { id: 'timeline', name: 'Timeline', dock: 'bottom', shown: true, size: 220, render: () => (
     <div ref={stripRef} className="video-timeline" onDragOver={dragOver} onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDropAt(null); }} onDrop={dropOnTimeline}
-      onPointerMove={(e) => { scrubMove(e); trimMove(e); }} onPointerUp={() => { scrubUp(); trimUp(); }} onPointerCancel={() => { scrubUp(); trimUp(); }}>
+      onPointerMove={(e) => { scrubMove(e); trimMove(e); soundMove(e); }} onPointerUp={() => { scrubUp(); trimUp(); soundUp(); }} onPointerCancel={() => { scrubUp(); trimUp(); soundUp(); }}>
       <div className="video-track-wrap" style={{ width: Math.max(total * pxPerSec, width - 32) + 1 }}>
         <div className="video-ruler" aria-hidden="true" onPointerDown={scrubDown}>
           {ruler.marks.map((m) => <span key={m} className="video-mark" style={{ left: m * pxPerSec }}>{rulerLabel(m)}</span>)}
@@ -758,6 +840,22 @@ export function VideoEditor({ video, review, listPanels = [] }: { video: VideoSt
           ))}
           {dropAt !== null && <span className="video-drop" style={{ left: shotStart(cut, dropAt) * pxPerSec }} aria-hidden="true" />}
         </div>
+        {(cut.sounds?.length ?? 0) > 0 && (
+          <div className="video-sounds" role="listbox" aria-label="Sounds" onClick={(e) => { if (e.target === e.currentTarget) setSoundSel(null); }}>
+            {cut.sounds!.map((a) => (
+              <div key={a.id} role="option" tabIndex={0} aria-selected={soundSel === a.id} className="video-sound" data-past={a.at >= total || undefined}
+                aria-label={`${a.clip} at ${timecode(a.at)}`} title={`${a.clip} · from ${timecode(a.at)} for ${timecode(soundLength(a))}. Drag to move it, or an end to trim it.`}
+                style={{ left: a.at * pxPerSec, width: Math.max(10, soundLength(a) * pxPerSec) }}
+                onPointerDown={soundDown(a, 'move')} onFocus={() => { setSoundSel(a.id); setSelected(null); }}>
+                <span className="video-sound-name">{a.clip}</span>
+                {soundSel === a.id && <>
+                  <span className="video-trim" data-edge="in" title="Drag to trim the start" onPointerDown={soundDown(a, 'in')} />
+                  <span className="video-trim" data-edge="out" title="Drag to trim the end" onPointerDown={soundDown(a, 'out')} />
+                </>}
+              </div>
+            ))}
+          </div>
+        )}
         <span className="video-playhead" style={{ left: t * pxPerSec }} aria-hidden="true" onPointerDown={scrubDown} />
       </div>
     </div>
@@ -854,6 +952,7 @@ export function VideoEditor({ video, review, listPanels = [] }: { video: VideoSt
             {shot?.title && <div className="video-title" data-at={shot.titleAt ?? 'bottom'} data-card={isCard(shot) || undefined} style={{ ...(isCard(shot) ? { color: cardInk(shot.card!) } : {}), top: `${titleBox(shot).y * 100}%`, fontSize: `${titleBox(shot).size * 100}cqh`, opacity: 1 - fadeAt(shot, t - shotStart(cut, index)) }}>{shot.title}</div>}
           </div>
           <audio ref={musicPlayer} src={musicSrc || undefined} loop preload="auto" aria-hidden="true" />
+          {(cut.sounds ?? []).map((a) => <audio key={a.id} ref={(el) => { if (el) soundPlayers.current.set(a.id, el); else soundPlayers.current.delete(a.id); }} src={soundSrc[a.clip] || undefined} preload="auto" aria-hidden="true" data-sound={a.id} />)}
           {cut.shots.length === 0 && <p className="video-empty">No shots yet. Drag a clip from Footage into the timeline.</p>}
           {unplayable && !(shot && isCard(shot)) && <p className="video-empty" role="status">This clip cannot be played in this window. Its file is untouched, and the cut still works.</p>}
         </div>
