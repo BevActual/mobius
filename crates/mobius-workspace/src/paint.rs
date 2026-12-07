@@ -76,6 +76,44 @@ fn attr<'a>(attrs: &'a [(&str, String)], name: &str) -> Option<&'a str> {
     attrs.iter().find(|(n, _)| *n == name).map(|(_, v)| v.as_str())
 }
 
+/// For each `<layer` of a stack.xml, in order: the group it is in, as the attributes of its outermost `<stack>` below
+/// the picture's own (OpenRaster's layer groups; a group inside a group counts as the outer one), and that group's
+/// number, counted from 1 in the order groups open.
+pub(crate) fn layer_groups<'a>(xml: &'a str) -> Vec<Option<(usize, Vec<(&'a str, String)>)>> {
+    let mut out = Vec::new();
+    // The stacks open now: the picture's own first.
+    let mut open: Vec<Option<(usize, Vec<(&'a str, String)>)>> = Vec::new();
+    let mut count = 0;
+    let mut at = 0;
+    while let Some(lt) = xml[at..].find('<') {
+        let from = at + lt;
+        let rest = &xml[from + 1..];
+        let end = rest.find('>').map_or(xml.len(), |e| from + 1 + e + 1);
+        let word = |w: &str| rest.starts_with(w) && rest[w.len()..].starts_with(|c: char| c.is_whitespace() || c == '/' || c == '>');
+        if word("/stack") {
+            open.pop();
+        } else if word("stack") {
+            let attrs = tags(&xml[from..end], "stack").into_iter().next().unwrap_or_default();
+            let closed = xml[..end].ends_with("/>");
+            if !closed {
+                let group = if open.is_empty() {
+                    None
+                } else if let Some(Some(outer)) = open.get(1) {
+                    Some(outer.clone())
+                } else {
+                    count += 1;
+                    Some((count, attrs))
+                };
+                open.push(group);
+            }
+        } else if word("layer") {
+            out.push(open.get(1).cloned().flatten());
+        }
+        at = end.max(from + 1);
+    }
+    out
+}
+
 /// The size a stack.xml gives its picture.
 fn size_of(stack: &str) -> Option<(u64, u64)> {
     let image = tags(stack, "image").into_iter().next()?;
@@ -171,7 +209,8 @@ impl Paint {
             return Err("Paint opens pictures up to 8192 pixels a side".into());
         }
         let mut layers = Vec::new();
-        for l in tags(&stack, "layer").into_iter().take(MAX_LAYERS) {
+        let groups = layer_groups(&stack);
+        for (i, l) in tags(&stack, "layer").into_iter().enumerate().take(MAX_LAYERS) {
             let Some(src) = attr(&l, "src") else { continue };
             let data = read_entry(&mut zip, src, MAX_FILE)?;
             let blend = attr(&l, "composite-op").map_or("src-over", |op| op.trim_start_matches("svg:"));
@@ -209,6 +248,21 @@ impl Paint {
             // Added by Mobius and not kept yet: Paint shows it dashed.
             if let Some(token) = attr(&l, "mobius:proposed").filter(|t| !t.is_empty() && t.len() <= 64) {
                 layer["proposed"] = json!(token);
+            }
+            // The reference layer: the paint bucket and magic wand read its lines (Mobius's own).
+            if attr(&l, "mobius:reference") == Some("true") {
+                layer["reference"] = json!(true);
+            }
+            // A layer group (OpenRaster's nested stack): its name, whether it shows, its opacity, and whether its
+            // layers are folded away in the list.
+            if let Some(Some((n, g))) = groups.get(i) {
+                layer["group"] = json!({
+                    "id": format!("g{n}"),
+                    "name": attr(g, "name").unwrap_or("Group").chars().take(120).collect::<String>(),
+                    "visible": attr(g, "visibility") != Some("hidden"),
+                    "opacity": attr(g, "opacity").and_then(|v| v.parse::<f64>().ok()).unwrap_or(1.0).clamp(0.0, 1.0),
+                    "closed": attr(g, "mobius:closed") == Some("true"),
+                });
             }
             if let Some(mask) = mask {
                 layer["mask"] = json!(mask);
@@ -318,7 +372,26 @@ impl Paint {
                 doc["source"].as_str().filter(|t| t.len() <= 1024).map(|t| format!(" mobius:source=\"{}\"", escape(t))).unwrap_or_default(),
                 doc["savedTo"].as_str().filter(|t| t.len() <= 1024).map(|t| format!(" mobius:saved-to=\"{}\"", escape(t))).unwrap_or_default(),
                 doc["animation"].as_str().filter(|t| t.len() <= 256).map(|t| format!(" mobius:animation=\"{}\"", escape(t))).unwrap_or_default());
+            // A run of layers with the same group id is written as one nested stack.
+            let mut in_group: Option<&str> = None;
             for (i, l) in layers.iter().enumerate() {
+                let group = l["group"]["id"].as_str().filter(|g| !g.is_empty());
+                if group != in_group {
+                    if in_group.is_some() {
+                        stack.push_str("  </stack>\n");
+                    }
+                    if group.is_some() {
+                        let g = &l["group"];
+                        stack.push_str(&format!(
+                            "  <stack name=\"{}\" opacity=\"{:.3}\" visibility=\"{}\" isolation=\"auto\"{}>\n",
+                            escape(&g["name"].as_str().unwrap_or("Group").chars().take(120).collect::<String>()),
+                            g["opacity"].as_f64().unwrap_or(1.0).clamp(0.0, 1.0),
+                            if g["visible"].as_bool() == Some(false) { "hidden" } else { "visible" },
+                            if g["closed"].as_bool() == Some(true) { " mobius:closed=\"true\"" } else { "" },
+                        ));
+                    }
+                    in_group = group;
+                }
                 let data = base64_decode(l["data"].as_str().ok_or("a layer has no picture")?)?;
                 if !data.starts_with(b"\x89PNG") {
                     return Err("a layer's picture is not a PNG".into());
@@ -353,6 +426,9 @@ impl Paint {
                 if let Some(token) = l["proposed"].as_str().filter(|t| !t.is_empty() && t.len() <= 64) {
                     mask.push_str(&format!(" mobius:proposed=\"{}\"", escape(token)));
                 }
+                if l["reference"].as_bool() == Some(true) {
+                    mask.push_str(" mobius:reference=\"true\"");
+                }
                 let blend = l["blend"].as_str().filter(|b| BLENDS.contains(b) || *b == "lighter").unwrap_or("src-over");
                 let op = if blend == "lighter" { "svg:plus".to_owned() } else { format!("svg:{blend}") };
                 stack.push_str(&format!(
@@ -364,6 +440,9 @@ impl Paint {
                     if l["visible"].as_bool() == Some(false) { "hidden" } else { "visible" },
                     if l["locked"].as_bool() == Some(true) { " edit-locked=\"true\"" } else { "" },
                 ));
+            }
+            if in_group.is_some() {
+                stack.push_str("  </stack>\n");
             }
             stack.push_str(" </stack>\n</image>\n");
             zip.start_file("stack.xml", deflated).map_err(z)?;
@@ -517,6 +596,36 @@ mod tests {
         assert_eq!(back["layers"][0]["clip"], true);
         d["layers"][0]["mask"] = json!(base64_encode(b"not a png"));
         assert!(paint.save("Masked", &d, None).is_err());
+    }
+
+    #[test]
+    fn layer_groups_are_nested_stacks_and_the_reference_layer_is_kept() {
+        let dir = tempfile::tempdir().unwrap();
+        let paint = Paint::new(dir.path());
+        let mut d = doc(&[("Eyes", "src-over", true), ("Face", "src-over", true), ("Lines", "src-over", true), ("Paper", "src-over", true)]);
+        let head = json!({ "id": "x7", "name": "Head & hair", "visible": false, "opacity": 0.5, "closed": true });
+        d["layers"][0]["group"] = head.clone();
+        d["layers"][1]["group"] = head;
+        d["layers"][2]["reference"] = json!(true);
+        paint.save("Grouped", &d, None).unwrap();
+        let back = paint.read("Grouped").unwrap();
+        let g = &back["layers"][0]["group"];
+        assert_eq!((g["id"].as_str(), g["name"].as_str(), g["visible"].as_bool(), g["opacity"].as_f64(), g["closed"].as_bool()), (Some("g1"), Some("Head & hair"), Some(false), Some(0.5), Some(true)));
+        assert_eq!(back["layers"][1]["group"], *g);
+        assert!(back["layers"][2].get("group").is_none());
+        assert_eq!(back["layers"][2]["reference"], true);
+        assert!(back["layers"][3].get("reference").is_none());
+        // Other apps see an OpenRaster group.
+        let xml = paint.stack("Grouped").unwrap().stack;
+        assert!(xml.contains("<stack name=\"Head &amp; hair\" opacity=\"0.500\" visibility=\"hidden\""), "{xml}");
+        assert_eq!(xml.matches("</stack>").count(), 2);
+    }
+
+    #[test]
+    fn groups_from_other_apps_are_read_with_inner_groups_folded_into_the_outer() {
+        let xml = r#"<image w="4" h="4"><stack><layer src="a"/><stack name="Outer"><layer src="b"/><stack name="Inner" visibility="hidden"><layer src="c"/></stack><layer src="d"/></stack><stack name="Empty"/><stack name="Next"><layer src="e"/></stack><layer src="f"/></stack></image>"#;
+        let names: Vec<Option<(usize, String)>> = layer_groups(xml).into_iter().map(|g| g.map(|(n, a)| (n, attr(&a, "name").unwrap_or("").to_owned()))).collect();
+        assert_eq!(names, vec![None, Some((1, "Outer".into())), Some((1, "Outer".into())), Some((1, "Outer".into())), Some((2, "Next".into())), None]);
     }
 
     #[test]

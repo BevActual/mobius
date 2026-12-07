@@ -57,6 +57,18 @@
 }
 .paint-layer-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .paint-layer-blend, .paint-layer-lock { color: var(--muted); font-size: var(--fs-xs); white-space: nowrap; }
+/* Layer groups: a folder row, its layers set in under it. */
+.paint-group { display: flex; align-items: center; gap: var(--sp-1); min-height: var(--row-h); padding: 0 var(--sp-2) 0 0; border-radius: var(--radius-control); cursor: default; user-select: none; font-weight: var(--fw-medium); }
+.paint-group:hover { background: color-mix(in srgb, var(--sel) 55%, transparent); }
+.paint-group[aria-selected="true"] { background: var(--sel); }
+.paint-group[data-hidden] .paint-layer-name, .paint-group[data-hidden] .paint-group-icon { opacity: 0.45; }
+.paint-group-fold { display: grid; place-items: center; width: 20px; height: 26px; flex: none; padding: 0; border: 0; background: none; color: var(--muted); }
+.paint-group-fold:hover { color: var(--ink); }
+.paint-group-fold svg, .paint-group-icon svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.paint-group-icon { display: grid; place-items: center; flex: none; color: var(--muted); }
+.paint-layer[data-in-group] { margin-left: var(--sp-5); box-shadow: inset var(--hairline-w) 0 0 var(--line); }
+.paint-layer[data-group-hidden] .paint-layer-name, .paint-layer[data-group-hidden] .paint-layer-thumb { opacity: 0.45; }
+.paint-reference-note { color: var(--muted); font-size: var(--fs-sm); white-space: nowrap; }
 .paint-layer-props { display: grid; gap: var(--sp-3); padding: var(--sp-3); border-top: var(--hairline-w) solid var(--line); }
 
 /* Brush and colour pickers (round 2). */
