@@ -201,7 +201,11 @@ pub fn tool_descriptions() -> Vec<Value> {
                         "id": { "type": "string", "description": "Leave out for a new rule." }, "range": { "type": "string", "description": "Such as B2:B20." },
                         "when": { "type": "string", "enum": ["gt", "lt", "between", "eq", "neq", "contains", "blank", "notBlank", "scale"] },
                         "value": { "type": "string" }, "value2": { "type": "string" },
-                        "fill": { "type": "string" }, "ink": { "type": "string" }, "remove": { "type": "boolean" } } } } },
+                        "fill": { "type": "string" }, "ink": { "type": "string" }, "remove": { "type": "boolean" } } } },
+                "styles": { "type": "object", "description": "Cell styles, by cell or range (such as {\"A1:D1\": {\"b\": true, \"fill\": \"yellow\"}, \"D2:D9\": {\"align\": \"right\"}}): b, i, u (true or false), fill and ink (red, amber, yellow, green, teal, blue, violet, pink, stone, ink; an empty string takes it away), align (left, center, right; an empty string takes it away). What is left out stays as it was; plain: true clears a cell's style first. Use them sparingly, as a person would: a bold header row, a total, a highlight.",
+                    "additionalProperties": { "type": "object", "properties": {
+                        "b": { "type": "boolean" }, "i": { "type": "boolean" }, "u": { "type": "boolean" },
+                        "fill": { "type": "string" }, "ink": { "type": "string" }, "align": { "type": "string" }, "plain": { "type": "boolean" } } } } },
                 "required": ["workbook"] } }),
     ]
 }
@@ -354,6 +358,66 @@ impl Sheets {
         all.insert(sheet.to_owned(), Value::Object(out));
         self.set_styles(workbook, &all)?;
         self.read(workbook, sheet)
+    }
+
+    /// The agent's style changes to a sheet, by cell or range: each field given is set (false, an empty string or null takes it away),
+    /// the rest of a cell's style stays; `plain` clears it first. All checked before anything is kept. Gives the
+    /// sheet's styles as they are now.
+    fn change_styles(&self, workbook: &str, sheet: &str, asked: &serde_json::Map<String, Value>) -> Res<serde_json::Map<String, Value>> {
+        self.file(workbook, sheet)?;
+        let mut all = self.styles(workbook);
+        let mut cells = all.get(sheet).and_then(Value::as_object).cloned().unwrap_or_default();
+        let mut touched = 0usize;
+        for (range, want) in asked {
+            let want = want.as_object().ok_or_else(|| format!("the style for {range} is an object, such as {{\"b\": true}}"))?;
+            let upper = range.trim().to_uppercase();
+            let (from, to) = upper.split_once(':').unwrap_or((&upper, &upper));
+            let ((r1, c1), (r2, c2)) = (parse_cell(from).ok_or_else(|| format!("{from} is not a cell address"))?, parse_cell(to).ok_or_else(|| format!("{to} is not a cell address"))?);
+            if r2 < r1 || c2 < c1 {
+                return Err(format!("{range} runs backwards; write it top left to bottom right"));
+            }
+            if r2 >= MAX_ROWS || c2 >= MAX_COLS {
+                return Err(format!("{range} reaches outside the sheet"));
+            }
+            touched += (r2 - r1 + 1) * (c2 - c1 + 1);
+            if touched > MAX_STYLED {
+                return Err(format!("styles reach at most {MAX_STYLED} cells at once"));
+            }
+            let plain = match want.get("plain") {
+                None => false,
+                Some(v) => v.as_bool().ok_or("plain is true or false")?,
+            };
+            // Fields set (checked as a person's are) and fields taken away (false or null).
+            let set: serde_json::Map<String, Value> = want.iter().filter(|(k, v)| *k != "plain" && !v.is_null() && **v != json!(false) && **v != json!("")).map(|(k, v)| (k.clone(), v.clone())).collect();
+            let set = clean_style(&Value::Object(set))?;
+            let gone: Vec<&String> = want.iter().filter(|(k, v)| *k != "plain" && (v.is_null() || **v == json!(false) || **v == json!(""))).map(|(k, _)| k).collect();
+            for k in &gone {
+                if !["b", "i", "u", "fill", "ink", "align"].contains(&k.as_str()) {
+                    return Err(format!("{k} is not a cell style; use b, i, u, fill, ink or align"));
+                }
+            }
+            for r in r1..=r2 {
+                for c in c1..=c2 {
+                    let at = cell_name(r, c);
+                    let mut style = if plain { serde_json::Map::new() } else { cells.get(&at).and_then(Value::as_object).cloned().unwrap_or_default() };
+                    for k in &gone {
+                        style.remove(k.as_str());
+                    }
+                    style.extend(set.clone());
+                    if style.is_empty() {
+                        cells.remove(&at);
+                    } else {
+                        cells.insert(at, Value::Object(style));
+                    }
+                }
+            }
+        }
+        if cells.len() > MAX_STYLED {
+            return Err(format!("a sheet holds styles for at most {MAX_STYLED} cells"));
+        }
+        all.insert(sheet.to_owned(), Value::Object(cells.clone()));
+        self.set_styles(workbook, &all)?;
+        Ok(cells)
     }
 
     /// A sheet's styles moved with a row or column put in or taken out: those past it move by one, those on a
@@ -815,9 +879,13 @@ impl Sheets {
                 let empty = serde_json::Map::new();
                 let charts = args.get("charts").and_then(Value::as_array);
                 let rules = args.get("rules").and_then(Value::as_array);
+                let styles = match args.get("styles") {
+                    Some(v) => Some(v.as_object().ok_or("styles is an object of cell or range to style, such as {\"A1:C1\": {\"b\": true}}")?),
+                    None => None,
+                };
                 let cells = match args.get("cells") {
                     Some(c) => c.as_object().ok_or("cells is an object of address to value")?,
-                    None if charts.is_some() || rules.is_some() => &empty,
+                    None if charts.is_some() || rules.is_some() || styles.is_some() => &empty,
                     None => return Err("cells is an object of address to value".into()),
                 };
                 let mut changes = Vec::new();
@@ -848,6 +916,9 @@ impl Sheets {
                 if let Some(rules) = rules {
                     out["rules"] = json!(self.change_rules(&workbook, &sheet, rules)?);
                 }
+                if let Some(styles) = styles {
+                    out["styles"] = Value::Object(self.change_styles(&workbook, &sheet, styles)?);
+                }
                 if !changes.is_empty() {
                     let after = self.set_cells(&workbook, &sheet, &changes, None)?;
                     // What the changed cells came to, so the agent can check its formulas.
@@ -874,6 +945,25 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let s = Sheets::new(dir.path().join("workspace"), dir.path().join("checkpoints"));
         (dir, s)
+    }
+
+    #[test]
+    fn the_agent_styles_cells_and_ranges_keeping_what_it_leaves_out() {
+        let (_d, s) = store();
+        s.run("sheets.write", &json!({ "workbook": "Trip", "cells": { "A1": "Month", "B1": "Spend", "A2": "Jan", "B2": "10" } })).unwrap();
+        s.set_sheet_styles("Trip", "Sheet 1", &json!({ "A1": { "fill": "yellow" }, "B2": { "ink": "red", "i": true } })).unwrap();
+        let wrote: Value = serde_json::from_str(&s.run("sheets.write", &json!({ "workbook": "Trip", "styles": { "a1:b1": { "b": true }, "B2": { "ink": "", "align": "right" } } })).unwrap()).unwrap();
+        let want = json!({ "A1": { "b": true, "fill": "yellow" }, "B1": { "b": true }, "B2": { "i": true, "align": "right" } });
+        assert_eq!(wrote["styles"], want);
+        assert_eq!(s.read("Trip", "Sheet 1").unwrap()["styles"], want);
+        s.run("sheets.write", &json!({ "workbook": "Trip", "styles": { "A1": { "plain": true, "u": true }, "B1": { "b": false } } })).unwrap();
+        assert_eq!(s.read("Trip", "Sheet 1").unwrap()["styles"], json!({ "A1": { "u": true }, "B2": { "i": true, "align": "right" } }));
+        // A wrong entry anywhere changes nothing.
+        for bad in [json!({ "A1": { "fill": "plaid" } }), json!({ "B2:A1": { "b": true } }), json!({ "A1": { "font": null } }), json!({ "A1:A20000": { "b": true } }), json!({ "A1": "bold" }), json!({ "A1": { "plain": "yes" } })] {
+            assert!(s.run("sheets.write", &json!({ "workbook": "Trip", "styles": bad.clone(), "cells": { "C1": "x" } })).is_err(), "{bad}");
+        }
+        assert_eq!(s.read("Trip", "Sheet 1").unwrap()["styles"], json!({ "A1": { "u": true }, "B2": { "i": true, "align": "right" } }));
+        assert_eq!(s.read("Trip", "Sheet 1").unwrap()["cells"][0].as_array().map(Vec::len), Some(2));
     }
 
     #[test]
