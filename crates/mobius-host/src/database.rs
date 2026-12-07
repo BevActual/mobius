@@ -421,7 +421,7 @@ impl Databases {
         }
         match format {
             "xlsx" => {
-                let sheet = mobius_workspace::xlsx::Sheet { name: table.to_owned(), cells: rows.clone(), values: rows };
+                let sheet = mobius_workspace::xlsx::Sheet { name: table.to_owned(), cells: rows.clone(), values: rows, looks: Vec::new() };
                 Ok((mobius_workspace::xlsx::values_to_xlsx(&[sheet], table)?, "xlsx"))
             }
             "csv" => {

@@ -68,6 +68,29 @@ fn clean_style(want: &Value) -> Res<serde_json::Map<String, Value>> {
     Ok(out)
 }
 
+/// A kept cell style as an Excel cell's look.
+fn look_of(style: &Value) -> crate::xlsx::Look {
+    let on = |k: &str| style.get(k).and_then(Value::as_bool).unwrap_or(false);
+    let text = |k: &str| style.get(k).and_then(Value::as_str).map(str::to_owned);
+    crate::xlsx::Look { b: on("b"), i: on("i"), u: on("u"), fill: text("fill"), ink: text("ink"), align: text("align").filter(|a| STYLE_ALIGNS.contains(&a.as_str())) }
+}
+
+/// An Excel cell's look as a kept cell style (only what is set).
+fn style_of(look: &crate::xlsx::Look) -> Value {
+    let mut out = serde_json::Map::new();
+    for (k, on) in [("b", look.b), ("i", look.i), ("u", look.u)] {
+        if on {
+            out.insert(k.into(), json!(true));
+        }
+    }
+    for (k, v) in [("fill", &look.fill), ("ink", &look.ink), ("align", &look.align)] {
+        if let Some(v) = v {
+            out.insert(k.into(), json!(v));
+        }
+    }
+    Value::Object(out)
+}
+
 // ---- CSV ------------------------------------------------------------------------------------------------------------
 
 /// RFC 4180: commas between cells, quotes around cells with commas, quotes or line breaks, doubled quotes inside.
@@ -569,7 +592,8 @@ impl Sheets {
         let workbook = made["name"].as_str().ok_or("the workbook could not be made")?.to_owned();
         let mut cut = opened.cut_short;
         let mut order: Vec<String> = Vec::new();
-        for (sheet, mut rows) in opened.sheets {
+        let mut styles = serde_json::Map::new();
+        for ((sheet, mut rows), looks) in opened.sheets.into_iter().zip(opened.looks) {
             let base = file_name_for(sheet.trim());
             let mut chosen = base.clone();
             let mut n = 2;
@@ -596,6 +620,10 @@ impl Sheets {
                 cut = true;
             }
             self.store(&workbook, &chosen, &rows)?;
+            let kept: serde_json::Map<String, Value> = looks.iter().filter(|((r, c), _)| *r < MAX_ROWS && *c < MAX_COLS).take(MAX_STYLED).map(|((r, c), l)| (cell_name(*r, *c), style_of(l))).collect();
+            if !kept.is_empty() {
+                styles.insert(chosen.clone(), Value::Object(kept));
+            }
             order.push(chosen);
         }
         // The empty first sheet a new workbook starts with goes, unless the file had a sheet by that name.
@@ -603,6 +631,7 @@ impl Sheets {
             let _ = fs::remove_file(self.file(&workbook, "Sheet 1")?);
         }
         self.set_order(&workbook, &order)?;
+        self.set_styles(&workbook, &styles)?;
         Ok(json!({ "name": workbook, "sheet": order.first().cloned().unwrap_or_default(), "sheets": order, "cut": cut }))
     }
 
@@ -610,7 +639,11 @@ impl Sheets {
     pub fn export_xlsx(&self, workbook: &str) -> Res<Value> {
         let book = self.book(workbook)?;
         let map: Book = book.iter().map(|(n, r)| (n.as_str(), r.as_slice())).collect();
-        let sheets: Vec<crate::xlsx::Sheet> = book.iter().map(|(n, rows)| crate::xlsx::Sheet { name: n.clone(), cells: rows.clone(), values: compute(&map, n) }).collect();
+        let styles = self.styles(workbook);
+        let looks_of = |n: &str| -> Vec<((usize, usize), crate::xlsx::Look)> {
+            styles.get(n).and_then(Value::as_object).map(|cells| cells.iter().filter_map(|(at, v)| Some((parse_cell(at)?, look_of(v)))).collect()).unwrap_or_default()
+        };
+        let sheets: Vec<crate::xlsx::Sheet> = book.iter().map(|(n, rows)| crate::xlsx::Sheet { name: n.clone(), cells: rows.clone(), values: compute(&map, n), looks: looks_of(n) }).collect();
         let bytes = crate::xlsx::sheets_to_xlsx(&sheets, workbook)?;
         let folder = self.workspace.join(crate::notes::EXPORTS);
         fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
@@ -841,6 +874,20 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let s = Sheets::new(dir.path().join("workspace"), dir.path().join("checkpoints"));
         (dir, s)
+    }
+
+    #[test]
+    fn cell_styles_go_out_to_excel_and_come_back_in() {
+        let (d, s) = store();
+        s.run("sheets.write", &json!({ "workbook": "Trip", "cells": { "A1": "Month", "B1": "Spend", "A2": "Jan", "B2": "10" } })).unwrap();
+        let looks = json!({ "A1": { "b": true, "fill": "yellow" }, "B2": { "align": "right", "ink": "red", "i": true }, "D5": { "fill": "teal" } });
+        s.set_sheet_styles("Trip", "Sheet 1", &looks).unwrap();
+        let saved = s.export_xlsx("Trip").unwrap();
+        let bytes = fs::read(d.path().join("workspace").join(saved["saved"].as_str().unwrap())).unwrap();
+        let made = s.import_xlsx("Trip copy.xlsx", &crate::photos::base64_encode(&bytes)).unwrap();
+        let name = made["name"].as_str().unwrap();
+        assert_eq!(s.styles(name).get("Sheet 1"), Some(&looks));
+        assert_eq!(s.read(name, "Sheet 1").unwrap()["styles"], looks);
     }
 
     #[test]
