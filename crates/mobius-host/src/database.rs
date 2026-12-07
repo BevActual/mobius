@@ -76,6 +76,50 @@ fn cell(v: ValueRef<'_>) -> Value {
     }
 }
 
+/// Rows a gallery asks pictures for at once, and the largest picture it is given.
+const MAX_COVERS: usize = 200;
+const MAX_COVER: usize = 2 * 1024 * 1024;
+
+/// A picture's bytes as a `data:` address, when they are a PNG, JPEG, GIF or WebP no larger than MAX_COVER.
+fn picture(b: &[u8]) -> Option<String> {
+    use base64::Engine as _;
+    if b.len() > MAX_COVER {
+        return None;
+    }
+    let kind = if b.starts_with(b"\x89PNG\r\n\x1a\n") {
+        "png"
+    } else if b.starts_with(&[0xff, 0xd8, 0xff]) {
+        "jpeg"
+    } else if b.starts_with(b"GIF8") {
+        "gif"
+    } else if b.len() > 12 && &b[0..4] == b"RIFF" && &b[8..12] == b"WEBP" {
+        "webp"
+    } else {
+        return None;
+    };
+    Some(format!("data:image/{kind};base64,{}", base64::engine::general_purpose::STANDARD.encode(b)))
+}
+
+/// A picture file named by a path inside the workspace (never outside it, never through a link).
+fn picture_file(workspace: &Path, path: &str) -> Option<String> {
+    if path.is_empty() || path.len() > 1000 || path.contains("..") || path.contains(':') || path.starts_with('/') || path.starts_with('\\') {
+        return None;
+    }
+    if !matches!(Path::new(path).extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase).as_deref(), Some("png" | "jpg" | "jpeg" | "gif" | "webp")) {
+        return None;
+    }
+    let full = workspace.join(path);
+    let (Ok(real), Ok(root)) = (full.canonicalize(), workspace.canonicalize()) else { return None };
+    if !real.starts_with(&root) {
+        return None;
+    }
+    let meta = std::fs::symlink_metadata(&full).ok()?;
+    if !meta.is_file() || meta.len() > MAX_COVER as u64 {
+        return None;
+    }
+    picture(&std::fs::read(&full).ok()?)
+}
+
 pub struct Databases {
     dir: PathBuf,
 }
@@ -218,6 +262,45 @@ impl Databases {
             std::fs::write(&path, serde_json::to_string_pretty(&Value::Object(all)).unwrap_or_default()).map_err(|e| e.to_string())?;
         }
         Ok(json!({ "ok": true }))
+    }
+
+    /// Pictures for a gallery's cards: for each row asked (by rowid, at most MAX_COVERS), the picture its column holds,
+    /// as a `data:` address the window can show. A column may hold the picture itself (a PNG, JPEG, GIF or WebP blob),
+    /// a `data:image/` address, or the path of a picture in the workspace. Anything else, or larger than MAX_COVER,
+    /// gives no picture.
+    pub fn covers(&self, name: &str, table: &str, column: &str, rowids: &[i64]) -> Result<Value, String> {
+        let known = self.tables(name)?;
+        let has = known.iter().any(|t| t["name"] == table && t["columns"].as_array().is_some_and(|cs| cs.iter().any(|c| c["name"] == column)));
+        if !has {
+            return Err(format!("{table} has no column called {column}"));
+        }
+        let conn = self.open(name, false)?;
+        let mut stmt = conn.prepare(&format!("SELECT {} FROM {} WHERE rowid = ?1", quote(column), quote(table))).map_err(|e| e.to_string())?;
+        let workspace = self.dir.parent().map(Path::to_path_buf);
+        let mut out = serde_json::Map::new();
+        for id in rowids.iter().take(MAX_COVERS) {
+            let got: Option<String> = stmt
+                .query_row([id], |row| {
+                    Ok(match row.get_ref(0)? {
+                        ValueRef::Blob(b) => picture(b),
+                        ValueRef::Text(t) => {
+                            let t = String::from_utf8_lossy(t);
+                            let t = t.trim();
+                            if t.starts_with("data:image/") && t.len() <= MAX_COVER * 4 / 3 + 64 && !t.starts_with("data:image/svg") {
+                                Some(t.to_owned())
+                            } else {
+                                workspace.as_deref().and_then(|w| picture_file(w, t))
+                            }
+                        }
+                        _ => None,
+                    })
+                })
+                .unwrap_or(None);
+            if let Some(url) = got {
+                out.insert(id.to_string(), Value::String(url));
+            }
+        }
+        Ok(json!({ "ok": true, "covers": out }))
     }
 
     /// One statement. `write` allows changes; a read-only connection refuses them whatever the statement says.
@@ -387,6 +470,27 @@ pub fn person_query(db: &Databases, name: &str, sql: &str) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_gallery_gets_pictures_from_blobs_data_addresses_and_workspace_files_only() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = Databases::new(dir.path());
+        db.create("Shop").unwrap();
+        let png: &[u8] = b"\x89PNG\r\n\x1a\nrest";
+        std::fs::create_dir_all(dir.path().join("pics")).unwrap();
+        std::fs::write(dir.path().join("pics/a.png"), png).unwrap();
+        std::fs::write(dir.path().join("pics/b.png"), b"not a picture").unwrap();
+        db.query("Shop", "CREATE TABLE items (name TEXT, pic)", true, 10, PERSON_TIME).unwrap();
+        db.query("Shop", "INSERT INTO items VALUES ('blob', X'89504E470D0A1A0A72657374'), ('url', 'data:image/png;base64,AAAA'), ('file', 'pics/a.png'), ('fake', 'pics/b.png'), ('out', '../x.png'), ('svg', 'data:image/svg+xml,<svg/>'), ('none', NULL)", true, 10, PERSON_TIME).unwrap();
+        let got = db.covers("Shop", "items", "pic", &[1, 2, 3, 4, 5, 6, 7, 99]).unwrap();
+        let covers = got["covers"].as_object().unwrap();
+        assert_eq!(covers.len(), 3);
+        assert_eq!(covers["1"], "data:image/png;base64,iVBORw0KGgpyZXN0");
+        assert_eq!(covers["2"], "data:image/png;base64,AAAA");
+        assert_eq!(covers["3"], covers["1"]);
+        assert!(db.covers("Shop", "items", "nope", &[1]).is_err());
+        assert!(db.covers("Shop", "nope", "pic", &[1]).is_err());
+    }
 
     #[test]
     fn a_csv_becomes_a_table_to_query_and_the_agent_only_reads_with_db_query() {

@@ -157,3 +157,21 @@ describe('calendar and form views', () => {
     expect(formColumns([{ name: 'id', type: 'INTEGER' }, { name: 'Name', type: 'TEXT' }, { name: 'Count', type: 'INTEGER' }]).map((c) => c.name)).toEqual(['Name', 'Count']);
   });
 });
+
+describe('gallery pictures', () => {
+  it('finds the column of pictures: blobs, data: pictures and picture paths inside the workspace', async () => {
+    const { coverColumnFor, looksLikePicture } = await import('./db-view');
+    expect(looksLikePicture('(1234 bytes)')).toBe(true);
+    expect(looksLikePicture('data:image/png;base64,AAAA')).toBe(true);
+    expect(looksLikePicture('pictures/a.JPG')).toBe(true);
+    expect(looksLikePicture('../a.png')).toBe(false);
+    expect(looksLikePicture('/etc/a.png')).toBe(false);
+    expect(looksLikePicture('https://x.org/a.png')).toBe(false);
+    expect(looksLikePicture(4)).toBe(false);
+    const cols = [{ name: 'Name', type: 'TEXT' }, { name: 'Pic', type: 'TEXT' }, { name: 'Raw', type: 'BLOB' }];
+    expect(coverColumnFor(cols, [['a', 'p/a.png', null], ['b', 'p/b.png', null]])).toBe('Pic');
+    expect(coverColumnFor(cols, [['a', null, null]])).toBe('Raw');
+    expect(coverColumnFor(cols.slice(0, 2), [['a', 'x']])).toBeNull();
+  });
+});
+

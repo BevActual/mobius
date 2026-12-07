@@ -1876,6 +1876,8 @@ export interface MobiusBridge {
     read?(name: string, sql: string): Promise<DbResult>;
     /** Makes a column a pick list with these choices, or a plain column again with none. */
     setChoices?(name: string, table: string, column: string, choices: DbChoice[]): Promise<{ ok: true } | NotesFailure>;
+    /** Pictures for a gallery: by rowid, the `data:` picture a column holds (a picture blob, a data: address, or a picture file's path in the workspace). */
+    covers?(name: string, table: string, column: string, rowids: number[]): Promise<{ ok: true; covers: Record<string, string> } | NotesFailure>;
     onChanged(listener: (change: DbChange) => void): () => void;
   };
   reading?: NonNullable<MobiusBridge['notes']> & { fetch(url: string): Promise<{ ok: true; url: string; title: string; text: string } | { ok: false; message: string }> };

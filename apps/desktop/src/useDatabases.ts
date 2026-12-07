@@ -7,7 +7,7 @@ const remembered = (): string | null => { try { return window.localStorage.getIt
 const keep = (name: string | null) => { try { if (name) window.localStorage.setItem(LAST_KEY, name); else window.localStorage.removeItem(LAST_KEY); } catch { /* Not kept. */ } };
 
 /** What the page shows for the open database: a table's rows, its columns, or a statement of the person's own. */
-export type DbView = 'data' | 'board' | 'calendar' | 'form' | 'structure' | 'sql';
+export type DbView = 'data' | 'board' | 'gallery' | 'calendar' | 'form' | 'structure' | 'sql';
 
 /** The Database app's state: the databases, the open one and its table, the statement typed for it, and what it gave. */
 export function useDatabases(active = true) {
@@ -272,6 +272,7 @@ export function useDatabases(active = true) {
   const setSummary = useCallback((column: string, summary: Summary) => changePrefs({ summary: { ...live.current.prefs.summary, [column]: summary } }), [changePrefs]);
   const setGroup = useCallback((group: string | null) => changePrefs({ group }), [changePrefs]);
   const setDateCol = useCallback((dateCol: string | null) => changePrefs({ dateCol }), [changePrefs]);
+  const setCover = useCallback((cover: string | null) => changePrefs({ cover }), [changePrefs]);
 
   /** A change made in the Data view: run, then the page read again; the statement that undoes it is kept. */
   const edit = useCallback(async (statement: string, back: { label: string; sql: string } | null) => {
@@ -381,7 +382,7 @@ export function useDatabases(active = true) {
   return {
     available: api !== undefined, list, open, table, view, show, browse, setBrowse, rows, total, sql, setSql, result, running, message, setMessage, history,
     editable, undo, setUndo, setCell, deleteRow, addRow, insertRow, undoLast,
-    addColumn, renameColumn, dropColumn, setChoices, renameChoice, canChoose: Boolean(api?.setChoices), newTable, exportTable, notice, prefs, setWhere, setSummary, setGroup, setDateCol, summaryRow,
+    addColumn, renameColumn, dropColumn, setChoices, renameChoice, canChoose: Boolean(api?.setChoices), newTable, exportTable, notice, prefs, setWhere, setSummary, setGroup, setDateCol, setCover, summaryRow,
     run, choose, create, remove, renameTable, dropTable, tableCsv, importFile, refresh,
   };
 }

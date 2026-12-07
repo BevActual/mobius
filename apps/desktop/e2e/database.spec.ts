@@ -432,3 +432,48 @@ test('Calendar shows rows on their days and a card dragged to another day moves 
   await expect(grid.getByRole('row', { name: /Porto/ })).toContainText('2027-01-07 09:30');
   await expect(grid.getByRole('row', { name: /Évora/ })).toContainText('5');
 });
+
+test('Gallery shows a card to a row with its picture, from picture files named in a column; a card opens its row to edit', async () => {
+  const pics = path.join(userData, 'workspace', 'pictures');
+  fs.mkdirSync(pics, { recursive: true });
+  fs.writeFileSync(path.join(pics, 'lisbon.png'), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAKCAIAAAAy3EnLAAAAFElEQVR4nGPQq11FEmIY1TA0NQAAt+/VITkXdOMAAAAASUVORK5CYII=', 'base64'));
+  fs.writeFileSync(path.join(pics, 'porto.png'), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAKCAIAAAAy3EnLAAAAFElEQVR4nGO4VmFDEmIY1TA0NQAAGz72QS9O3McAAAAASUVORK5CYII=', 'base64'));
+  model = await startModel([]);
+  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  await resizeWindow(mobius.app, 1440, 900);
+  const shell = mobius.shell;
+  await expect(shell.getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
+  await shell.keyboard.press('Control+k');
+  await shell.getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Database');
+  await shell.keyboard.press('Enter');
+  const csv = 'Name,Photo,Region,Nights\nLisbon,pictures/lisbon.png,Centre,4\nPorto,pictures/porto.png,North,2\nFaro,,South,3\nSecret,../outside.png,South,1\n';
+  await shell.getByRole('complementary', { name: 'Tables' }).locator('input[type="file"]').setInputFiles({ name: 'places.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
+  const page = shell.getByRole('region', { name: 'Database' });
+  await expect(page.getByLabel('Rows', { exact: true }).getByRole('row')).toHaveCount(5);
+
+  // The gallery finds the column of pictures; a path outside the workspace gives no picture.
+  await shell.getByRole('radio', { name: 'Gallery' }).click();
+  const gallery = page.getByLabel('Gallery', { exact: true });
+  await expect(shell.getByRole('combobox', { name: 'Pictures from' })).toHaveValue('Photo');
+  await expect(gallery.getByRole('button', { name: 'Lisbon' }).locator('img')).toHaveAttribute('src', /^data:image\/png;base64,/);
+  await expect(gallery.getByRole('button', { name: 'Porto' }).locator('img')).toHaveCount(1);
+  await expect(gallery.getByRole('button', { name: 'Faro' }).locator('img')).toHaveCount(0);
+  await expect(gallery.getByRole('button', { name: 'Secret' }).locator('img')).toHaveCount(0);
+  await expect(gallery.getByRole('button', { name: 'Lisbon' })).toContainText('Centre');
+  if (process.env.MOBIUS_SCREENS) { await shell.waitForTimeout(400); await shell.screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'database-gallery.png') }); }
+
+  // A card opens its row; a field changed there is saved, and the card shows it.
+  await gallery.getByRole('button', { name: 'Porto' }).click();
+  const dialog = shell.getByRole('dialog', { name: 'Porto' });
+  await expect(dialog.locator('img')).toHaveCount(1);
+  const nights = dialog.getByRole('textbox').nth(3);
+  await nights.fill('5');
+  await nights.press('Enter');
+  if (process.env.MOBIUS_SCREENS) { await shell.waitForTimeout(400); await shell.screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'database-gallery-card.png') }); }
+  await dialog.getByRole('button', { name: 'Done' }).click();
+  await expect(gallery.getByRole('button', { name: 'Porto' })).toContainText('5');
+
+  // No pictures: the cards lose their picture space.
+  await shell.getByRole('combobox', { name: 'Pictures from' }).selectOption('');
+  await expect(gallery.locator('.db-gallery-cover')).toHaveCount(0);
+});
