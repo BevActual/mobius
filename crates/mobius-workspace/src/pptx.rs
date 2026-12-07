@@ -80,7 +80,7 @@ fn text_shape(s: &mut Shapes, name: &str, (x, y, w, h): (i64, i64, i64, i64), pa
 
 /// `text_shape`, as one of PowerPoint's placeholders when `ph` is one (`<p:ph type="title"/>`), so the title shows in
 /// PowerPoint's outline and is read out as the slide's title.
-fn placeholder_shape(s: &mut Shapes, name: &str, (x, y, w, h): (i64, i64, i64, i64), paragraphs: &str, middle: bool, geometry: Option<(&str, &str)>, ph: &str) {
+fn placeholder_shape(s: &mut Shapes, name: &str, (x, y, w, h): (i64, i64, i64, i64), paragraphs: &str, middle: bool, geometry: Option<(&str, &str)>, ph: &str) -> u32 {
     let id = s.id();
     let (prst, fill) = geometry.unwrap_or(("rect", "<a:noFill/>"));
     let anchor = if middle { "ctr" } else { "t" };
@@ -91,6 +91,7 @@ fn placeholder_shape(s: &mut Shapes, name: &str, (x, y, w, h): (i64, i64, i64, i
         w.max(1),
         h.max(1)
     ));
+    id
 }
 
 /// A picture, `rel` its relationship, covering (x, y, w, h) EMU: cropped to fill it, as `object-fit: cover` does.
@@ -138,17 +139,38 @@ fn video_shape(s: &mut Shapes, poster: &str, embed: &str, link: &str, (x, y, w, 
     id
 }
 
-/// A slide's timing for its clips: each one waits to be clicked, as PowerPoint sets a clip put in by hand.
-fn clip_timing(clips: &[u32]) -> String {
-    if clips.is_empty() {
+/// A slide's timing: each clip waits to be clicked, as PowerPoint sets a clip put in by hand; and on a slide that
+/// builds, `build` (the body's shape id and how many bullets lead it) brings each bullet in with a fade on a click,
+/// as Slides' Play does, with the body in the build list so PowerPoint shows it as "By paragraph".
+fn slide_timing(clips: &[u32], build: Option<(u32, usize)>) -> String {
+    let build = build.filter(|b| b.1 > 0);
+    if clips.is_empty() && build.is_none() {
         return String::new();
     }
-    let nodes: String = clips
-        .iter()
-        .enumerate()
-        .map(|(i, id)| format!("<p:video><p:cMediaNode vol=\"80000\"><p:cTn id=\"{}\" fill=\"hold\" display=\"0\"><p:stCondLst><p:cond delay=\"indefinite\"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid=\"{id}\"/></p:tgtEl></p:cMediaNode></p:video>", i + 2))
-        .collect();
-    format!("<p:timing><p:tnLst><p:par><p:cTn id=\"1\" dur=\"indefinite\" restart=\"never\" nodeType=\"tmRoot\"><p:childTnLst>{nodes}</p:childTnLst></p:cTn></p:par></p:tnLst></p:timing>")
+    let mut next = 1u32;
+    let mut id = || {
+        next += 1;
+        next
+    };
+    let mut nodes = String::new();
+    if let Some((spid, count)) = build {
+        let seq = id();
+        let mut steps = String::new();
+        for k in 0..count {
+            let (a, b, c, d, e) = (id(), id(), id(), id(), id());
+            let target = format!("<p:tgtEl><p:spTgt spid=\"{spid}\"><p:txEl><p:pRg st=\"{k}\" end=\"{k}\"/></p:txEl></p:spTgt></p:tgtEl>");
+            steps.push_str(&format!(
+                "<p:par><p:cTn id=\"{a}\" fill=\"hold\"><p:stCondLst><p:cond delay=\"indefinite\"/></p:stCondLst><p:childTnLst><p:par><p:cTn id=\"{b}\" fill=\"hold\"><p:stCondLst><p:cond delay=\"0\"/></p:stCondLst><p:childTnLst><p:par><p:cTn id=\"{c}\" presetID=\"10\" presetClass=\"entr\" presetSubtype=\"0\" fill=\"hold\" grpId=\"0\" nodeType=\"clickEffect\"><p:stCondLst><p:cond delay=\"0\"/></p:stCondLst><p:childTnLst><p:set><p:cBhvr><p:cTn id=\"{d}\" dur=\"1\" fill=\"hold\"><p:stCondLst><p:cond delay=\"0\"/></p:stCondLst></p:cTn>{target}<p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val=\"visible\"/></p:to></p:set><p:animEffect transition=\"in\" filter=\"fade\"><p:cBhvr><p:cTn id=\"{e}\" dur=\"400\"/>{target}</p:cBhvr></p:animEffect></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>"
+            ));
+        }
+        nodes.push_str(&format!("<p:seq concurrent=\"1\" nextAc=\"seek\"><p:cTn id=\"{seq}\" dur=\"indefinite\" nodeType=\"mainSeq\"><p:childTnLst>{steps}</p:childTnLst></p:cTn><p:prevCondLst><p:cond evt=\"onPrev\" delay=\"0\"><p:tgtEl><p:sldTgt/></p:tgtEl></p:cond></p:prevCondLst><p:nextCondLst><p:cond evt=\"onNext\" delay=\"0\"><p:tgtEl><p:sldTgt/></p:tgtEl></p:cond></p:nextCondLst></p:seq>"));
+    }
+    for spid in clips {
+        let n = id();
+        nodes.push_str(&format!("<p:video><p:cMediaNode vol=\"80000\"><p:cTn id=\"{n}\" fill=\"hold\" display=\"0\"><p:stCondLst><p:cond delay=\"indefinite\"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid=\"{spid}\"/></p:tgtEl></p:cMediaNode></p:video>"));
+    }
+    let builds = build.map(|(spid, _)| format!("<p:bldLst><p:bldP spid=\"{spid}\" grpId=\"0\" build=\"p\"/></p:bldLst>")).unwrap_or_default();
+    format!("<p:timing><p:tnLst><p:par><p:cTn id=\"1\" dur=\"indefinite\" restart=\"never\" nodeType=\"tmRoot\"><p:childTnLst>{nodes}</p:childTnLst></p:cTn></p:par></p:tnLst>{builds}</p:timing>")
 }
 
 /// A Slides table as a PowerPoint table: its columns share the box's width, its rows its height; the header row
@@ -253,6 +275,8 @@ pub fn deck_to_pptx(deck: &Value, picture: &dyn Fn(&str) -> Option<Vec<u8>>) -> 
         let mut shapes = Shapes { xml: String::new(), next_id: 1 };
         // Clips on this slide, by their shape's id, for the slide's timing (each plays when clicked).
         let mut clips: Vec<u32> = Vec::new();
+        // On a slide that builds: the body's shape id and its bullets' count, for the timing.
+        let mut build: Option<(u32, usize)> = None;
 
         // The background: a colour, or two blended along the slide's angle (CSS degrees from the top, turned to
         // DrawingML's from the left).
@@ -332,9 +356,13 @@ pub fn deck_to_pptx(deck: &Value, picture: &dyn Fn(&str) -> Option<Vec<u8>>) -> 
             let total_pt = heights.iter().sum::<f64>() + gap * (blocks.len() - 1) as f64;
             let area = (emu_y(6.0) as f64 / 12_700.0, emu_y(88.0) as f64 / 12_700.0);
             let mut top = area.0 + ((area.1 - total_pt) / 2.0).max(0.0);
+            let builds = slide.get("build").and_then(Value::as_bool).unwrap_or(false);
             for (block, h) in blocks.iter().zip(heights) {
                 let frame = (left, (top * 12_700.0).round() as i64, width, (h * 12_700.0).round() as i64);
-                placeholder_shape(&mut shapes, block.0, frame, &block.1, false, None, block.3);
+                let id = placeholder_shape(&mut shapes, block.0, frame, &block.1, false, None, block.3);
+                if builds && block.0 == "Body" {
+                    build = Some((id, bullets.len()));
+                }
                 top += h + gap;
             }
         }
@@ -426,7 +454,7 @@ pub fn deck_to_pptx(deck: &Value, picture: &dyn Fn(&str) -> Option<Vec<u8>>) -> 
             format!(
                 "{XML_HEAD}<p:sld {NS}{show}><p:cSld>{background}<p:spTree><p:nvGrpSpPr><p:cNvPr id=\"1\" name=\"\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"0\" cy=\"0\"/><a:chOff x=\"0\" y=\"0\"/><a:chExt cx=\"0\" cy=\"0\"/></a:xfrm></p:grpSpPr>{}</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>{transition}{}</p:sld>",
                 shapes.xml,
-                clip_timing(&clips)
+                slide_timing(&clips, build)
             ),
         ));
 
@@ -533,6 +561,8 @@ pub struct SlideIn {
     pub text: String,
     pub notes: String,
     pub skip: bool,
+    /// Its bullets come in one at a time (the body is animated by paragraph).
+    pub build: bool,
     /// The first picture: its name in the page's files folder.
     pub picture: Option<String>,
     /// Text boxes as Slides' box lines' JSON.
@@ -587,6 +617,8 @@ fn resolve(dir: &str, target: &str) -> String {
 
 #[derive(Default)]
 struct ShapeIn {
+    /// Its id on the slide (`p:cNvPr id`), which the slide's timing names.
+    id: u32,
     name: String,
     placeholder: Option<String>,
     paragraphs: Vec<String>,
@@ -598,6 +630,26 @@ struct ShapeIn {
     video: Option<String>,
     /// A table's cells, row by row, and whether its first row is a header.
     table: Option<(Vec<Vec<String>>, bool)>,
+}
+
+/// The shapes a slide's animations bring in a paragraph at a time (`p:bldP build="p"`), by id.
+fn built_by_paragraph(xml: &[u8]) -> Vec<u32> {
+    let mut out = Vec::new();
+    let mut reader = Reader::from_reader(xml);
+    let mut buf = Vec::new();
+    loop {
+        match reader.read_event_into(&mut buf) {
+            Ok(XmlEvent::Start(e) | XmlEvent::Empty(e)) if local(e.name()) == "bldP" => {
+                if attr(&e, "build").as_deref() == Some("p") {
+                    out.extend(attr(&e, "spid").and_then(|v| v.parse::<u32>().ok()));
+                }
+            }
+            Ok(XmlEvent::Eof) | Err(_) => break,
+            _ => {}
+        }
+        buf.clear();
+    }
+    out
 }
 
 /// The shapes of a slide or notes part, in order, each with its words by paragraph.
@@ -630,6 +682,7 @@ fn shapes_of(xml: &[u8]) -> Vec<ShapeIn> {
                     "cNvPr" => {
                         if let Some(s) = shape.as_mut().filter(|s| s.name.is_empty()) {
                             s.name = attr(&e, "name").unwrap_or_default();
+                            s.id = attr(&e, "id").and_then(|v| v.parse().ok()).unwrap_or(0);
                         }
                     }
                     "t" if para.is_some() => in_t = true,
@@ -665,6 +718,7 @@ fn shapes_of(xml: &[u8]) -> Vec<ShapeIn> {
                 "cNvPr" => {
                     if let Some(s) = shape.as_mut().filter(|s| s.name.is_empty()) {
                         s.name = attr(&e, "name").unwrap_or_default();
+                        s.id = attr(&e, "id").and_then(|v| v.parse().ok()).unwrap_or(0);
                     }
                 }
                 "buNone" if para.is_some() => para_plain = true,
@@ -820,6 +874,7 @@ pub fn pptx_to_deck(bytes: &[u8]) -> Result<DeckIn, String> {
         let Some(xml) = part(&mut archive, &path, &mut budget) else { continue };
         let slide_rels = rels_of(&mut archive, &path, &mut budget);
         let mut slide = SlideIn { skip: String::from_utf8_lossy(&xml[..xml.len().min(2000)]).contains(" show=\"0\""), ..SlideIn::default() };
+        let built = built_by_paragraph(&xml);
         for shape in shapes_of(&xml) {
             let words: Vec<String> = shape.paragraphs.iter().map(|p| p.trim().to_owned()).collect();
             let has_words = words.iter().any(|w| !w.is_empty());
@@ -834,6 +889,7 @@ pub fn pptx_to_deck(bytes: &[u8]) -> Result<DeckIn, String> {
             match shape.placeholder.as_deref() {
                 Some("title" | "ctrTitle") if slide.title.is_empty() && has_words => slide.title = words.iter().filter(|w| !w.is_empty()).cloned().collect::<Vec<_>>().join(" "),
                 Some("body" | "subTitle" | "obj") if has_words => {
+                    let before = slide.bullets.len();
                     // Paragraphs without a bullet are the slide's text; the rest its bullets.
                     for (w, plain) in words.into_iter().zip(shape.plain.iter().copied().chain(std::iter::repeat(false))) {
                         if w.is_empty() {
@@ -847,6 +903,9 @@ pub fn pptx_to_deck(bytes: &[u8]) -> Result<DeckIn, String> {
                         } else {
                             slide.bullets.push(w.replace('\n', " "));
                         }
+                    }
+                    if slide.bullets.len() > before && built.contains(&shape.id) {
+                        slide.build = true;
                     }
                 }
                 // The kicker over a title, as Slides saves it.
@@ -924,6 +983,9 @@ pub fn deck_markdown(slides: &[SlideIn], files: &str) -> String {
             let mut lines: Vec<String> = Vec::new();
             if s.skip {
                 lines.push("<!-- skip -->".into());
+            }
+            if s.build && !s.bullets.is_empty() {
+                lines.push("<!-- build -->".into());
             }
             if !s.kicker.trim().is_empty() {
                 lines.push(format!("### {}", one_line(&s.kicker)));
@@ -1031,6 +1093,34 @@ mod tests {
     }
 
     #[test]
+    fn a_slide_that_builds_brings_its_bullets_in_one_click_at_a_time_and_back() {
+        let deck = json!({ "title": "Talk", "slides": [
+            { "bg": { "from": "#ffffff" }, "ink": "#1d1a2e", "title": "Three things", "bullets": ["One", "Two", "Three"], "text": "Then questions", "build": true, "boxes": [] },
+            { "bg": { "from": "#ffffff" }, "ink": "#1d1a2e", "title": "Still", "bullets": ["All at once"], "boxes": [] },
+        ] });
+        let bytes = deck_to_pptx(&deck, &|_| None).expect("written");
+        let mut archive = zip::ZipArchive::new(Cursor::new(bytes.as_slice())).expect("a zip");
+        let mut first = String::new();
+        std::io::Read::read_to_string(&mut archive.by_name("ppt/slides/slide1.xml").expect("slide 1"), &mut first).expect("text");
+        // One fade on a click for each bullet (not the text after them), the body animated by paragraph.
+        assert_eq!(first.matches("nodeType=\"clickEffect\"").count(), 3);
+        assert!(first.contains("<p:pRg st=\"0\" end=\"0\"/>") && first.contains("<p:pRg st=\"2\" end=\"2\"/>") && !first.contains("st=\"3\""));
+        assert!(first.contains("filter=\"fade\"") && first.contains("build=\"p\""));
+        let spid = first.split("<p:bldP spid=\"").nth(1).and_then(|r| r.split('"').next()).expect("a build");
+        assert!(first.contains(&format!("<p:cNvPr id=\"{spid}\" name=\"Body {spid}\"/>")), "the build names the body");
+        // Every timing node has its own id.
+        let ids: Vec<&str> = first.split("<p:cTn id=\"").skip(1).filter_map(|r| r.split('"').next()).collect();
+        assert_eq!(ids.len(), ids.iter().collect::<std::collections::HashSet<_>>().len());
+        let mut second = String::new();
+        std::io::Read::read_to_string(&mut archive.by_name("ppt/slides/slide2.xml").expect("slide 2"), &mut second).expect("text");
+        assert!(!second.contains("<p:timing>"));
+
+        let back = pptx_to_deck(&bytes).expect("read back");
+        assert!(back.slides[0].build && !back.slides[1].build);
+        assert!(deck_markdown(&back.slides, "Deck files").starts_with("<!-- build -->\n## Three things\n- One"));
+    }
+
+    #[test]
     fn a_clip_goes_in_whole_with_its_poster_and_plays_when_clicked() {
         let poster = crate::photos::base64_encode(&tiny_png());
         let deck = serde_json::json!({ "title": "Clips", "slides": [
@@ -1060,7 +1150,7 @@ mod tests {
         assert!(rels.contains("relationships/video\" Target=\"../media/media2.mp4\"") && rels.contains("2007/relationships/media\" Target=\"../media/media2.mp4\""));
         assert!(archive.by_name("ppt/media/media2.mp4").is_ok());
         assert!(read(&mut archive, "[Content_Types].xml").contains("Extension=\"mp4\" ContentType=\"video/mp4\""));
-        assert!(clip_timing(&[]).is_empty());
+        assert!(slide_timing(&[], None).is_empty());
 
         // Read back, the clip is a Video box in its place, its file named for the deck's files folder.
         let back = pptx_to_deck(&bytes).expect("read back");
