@@ -318,7 +318,9 @@ export interface SkillInfo { name: string; description: string; modified: number
 export interface SkillContent { name: string; text: string; modified: number; version: number; versions: { version: number; modified: number; description: string }[] }
 export interface CodeEntry { path: string; folder: boolean; depth: number }
 /** The Database app: SQLite files in `databases/`, their tables, and what a query gave. */
-export interface DbColumn { name: string; type: string }
+/** A pick-list column's choice: its name, as written in the cells, and its colour. */
+export interface DbChoice { name: string; colour: 'stone' | 'red' | 'amber' | 'yellow' | 'green' | 'teal' | 'blue' | 'violet' | 'pink' | 'coral' }
+export interface DbColumn { name: string; type: string; /** A pick-list column's choices, kept beside the database (older cores send none). */ choices?: DbChoice[] }
 export interface DbTable { name: string; columns: DbColumn[]; rows: number }
 export interface DbInfo { name: string; modified: number; tables: DbTable[] }
 export type DbCell = string | number | null;
@@ -1872,6 +1874,8 @@ export interface MobiusBridge {
     export?(name: string, table: string, format: 'csv' | 'xlsx'): Promise<{ ok: true; saved: string } | NotesFailure>;
     /** One statement on a read-only connection (a view's tile): a statement that would change anything is refused. */
     read?(name: string, sql: string): Promise<DbResult>;
+    /** Makes a column a pick list with these choices, or a plain column again with none. */
+    setChoices?(name: string, table: string, column: string, choices: DbChoice[]): Promise<{ ok: true } | NotesFailure>;
     onChanged(listener: (change: DbChange) => void): () => void;
   };
   reading?: NonNullable<MobiusBridge['notes']> & { fetch(url: string): Promise<{ ok: true; url: string; title: string; text: string } | { ok: false; message: string }> };

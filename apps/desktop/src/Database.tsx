@@ -3,8 +3,9 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'rea
 import { createPortal } from 'react-dom';
 import { onCommand } from './commands';
 import { KEPT_EVENT, keepTurn, keptTurns, turnId } from './ReviewStrip';
-import { isNotesFailure, type DbCell, type DbResult, type WorkbookInfo } from '@mobius/shared';
-import { laneValuesQuery, showCell, BOARD_ROWS, boardGroupFor, boardLanes, boardQuery, COLUMN_TYPES, COND_OPS, SUMMARIES, type Cond, type CondOp, type Summary, columnDecimals, createdQuery, editText, ROWID, typedValue, nextSort, PAGE_ROWS, pageLine, sheetToCsv, showCellIn, structureQuery, toCsv, type Browse } from './db-view';
+import { isNotesFailure, type DbCell, type DbChoice, type DbResult, type WorkbookInfo } from '@mobius/shared';
+import { ChoiceChip, ChoiceInput, ChoicesDialog, choiceColour } from './DbChoices';
+import { choiceOf, choicesFrom, choiceValuesQuery, laneValuesQuery, showCell, BOARD_ROWS, boardGroupFor, boardLanes, boardQuery, COLUMN_TYPES, COND_OPS, SUMMARIES, type Cond, type CondOp, type Summary, columnDecimals, createdQuery, editText, ROWID, typedValue, nextSort, PAGE_ROWS, pageLine, sheetToCsv, showCellIn, structureQuery, toCsv, type Browse } from './db-view';
 import type { DatabasesState, DbView } from './useDatabases';
 import { ReviewActions, WhyThis } from './ReviewBar';
 import { EmptyState } from './EmptyState';
@@ -270,6 +271,8 @@ interface GridEdit {
   /** The one cell the grid's Tab stop lands on; the arrow keys move it. */
   active: At; setActive: (at: At) => void;
   onKey: (e: React.KeyboardEvent) => void;
+  /** A choice typed into a pick-list cell that it did not have yet: added to its column. */
+  addChoice?: (col: number, choice: DbChoice) => Promise<boolean>;
 }
 
 /** One cell being typed into: Enter or leaving it keeps the text, Escape puts it back. */
@@ -293,7 +296,7 @@ interface GridHead {
   adding: ReactNode;
 }
 
-function Grid({ columns, rows, sort, onSort, edit, head, foot }: { columns: string[]; rows: DbCell[][]; sort?: Browse['sort']; onSort?: (column: string) => void; edit?: GridEdit; head?: GridHead; foot?: ReactNode }) {
+function Grid({ columns, rows, sort, onSort, edit, head, foot, choices = [] }: { columns: string[]; rows: DbCell[][]; sort?: Browse['sort']; onSort?: (column: string) => void; edit?: GridEdit; head?: GridHead; foot?: ReactNode; /** Each column's choices, for a pick-list column. */ choices?: readonly (readonly DbChoice[] | undefined)[] }) {
   const decimals = columns.map((_, j) => columnDecimals(rows, j));
   const table = useRef<HTMLTableElement>(null);
   // The active cell takes focus when it moves, and again when typing into it ends, if the grid had it.
@@ -337,12 +340,17 @@ function Grid({ columns, rows, sort, onSort, edit, head, foot }: { columns: stri
                   onMouseDown={edit && !typing ? () => edit.setActive({ row: i, col: j }) : undefined}
                   onDoubleClick={edit && !typing ? () => edit.setEditing({ row: i, col: j }) : undefined}
                   onContextMenu={edit ? (e) => { edit.setActive({ row: i, col: j }); edit.menu(e, i, j); } : undefined}>
-                  {typing ? <CellInput start={editText(v)} onDone={(text, byKey) => {
+                  {typing && choices[j] ? <ChoiceInput start={editText(v)} choices={choices[j]!} onDone={(text, byKey, added) => {
+                    edit.setEditing(null);
+                    if (byKey) afterPaint(() => table.current?.querySelector<HTMLElement>('td[tabindex="0"]')?.focus());
+                    if (text === null) return;
+                    void (added && edit.addChoice ? edit.addChoice(j, added) : Promise.resolve(true)).then(() => edit.save(i, j, text));
+                  }} /> : typing ? <CellInput start={editText(v)} onDone={(text, byKey) => {
                     edit.setEditing(null);
                     // Finished from the keyboard, the cell keeps focus, so the keys go on working in the grid.
                     if (byKey) afterPaint(() => table.current?.querySelector<HTMLElement>('td[tabindex="0"]')?.focus());
                     if (text !== null) void edit.save(i, j, text);
-                  }} /> : showCellIn(v, decimals[j] ?? 0)}
+                  }} /> : (() => { const c = choiceOf(choices[j], v); return c ? <ChoiceChip choice={c} /> : showCellIn(v, decimals[j] ?? 0); })()}
                 </td>
               );
             })}</tr>
@@ -414,6 +422,17 @@ function DataView({ db, onRecord }: { db: DatabasesState; onRecord?: (row: Recor
   const rowid = (i: number) => (r?.ok && hasId ? Number(r.rows[i]?.[0]) : NaN);
   const types = db.list.find((d) => d.name === db.open)?.tables.find((t) => t.name === db.table)?.columns ?? [];
   const typeOf = (c: string) => types.find((t) => t.name === c)?.type ?? '';
+  const choicesOf = (c: string) => types.find((t) => t.name === c)?.choices;
+  const choices = columns.map(choicesOf);
+  // A column's choices being edited, and making a column a pick list from the values it holds.
+  const [choosing, setChoosing] = useState<string | null>(null);
+  const makeChoices = async (column: string) => {
+    const api = window.mobius.databases;
+    if (!api || !db.open || !db.table) return;
+    const got = await api.query(db.open, choiceValuesQuery(db.table, column));
+    const list = got.ok ? choicesFrom(got.rows.map((r) => r[0] ?? null)) : [];
+    if (list.length > 0) await db.setChoices(column, list); else setChoosing(column);
+  };
   const save = (i: number, j: number, text: string) => db.setCell(rowid(i), columns[j]!, rows[i]![j] ?? null, typedValue(text, typeOf(columns[j]!)));
   const setNull = (i: number, j: number) => { if (rows[i]?.[j] !== null && rows[i]) void db.setCell(rowid(i), columns[j]!, rows[i]![j] ?? null, null); };
   const removeRow = (i: number) => { if (rows[i]) void db.deleteRow(rowid(i), columns, rows[i]!); };
@@ -440,6 +459,7 @@ function DataView({ db, onRecord }: { db: DatabasesState; onRecord?: (row: Recor
   };
   const edit: GridEdit | undefined = hasId ? {
     save, editing, setEditing, active, setActive, onKey,
+    addChoice: (j, choice) => db.setChoices(columns[j]!, [...(choices[j] ?? []), choice]),
     menu: (e, row, col) => { e.preventDefault(); const at = 'clientX' in e ? { x: e.clientX, y: e.clientY } : (() => { const b = e.currentTarget.getBoundingClientRect(); return { x: b.left + 8, y: b.bottom }; })(); setMenu({ ...at, row, col }); },
   } : undefined;
   // Text only, with each item's keys: there is no standard icon for Set to NULL, so none of the items has one.
@@ -483,6 +503,9 @@ function DataView({ db, onRecord }: { db: DatabasesState; onRecord?: (row: Recor
     { label: 'Rename column…', separated: true, run: () => { renamed.current = null; setColRenaming(m.column); } },
     { label: 'Add column…', run: () => setAdding(true) },
     { label: 'Summarise…', run: () => setSummaryFor({ x: m.x, y: m.y, column: m.column }) },
+    ...(db.canChoose ? (choicesOf(m.column)
+      ? [{ label: 'Edit choices…', separated: true, run: () => setChoosing(m.column) }, { label: 'Make a plain column', run: () => void db.setChoices(m.column, []) }]
+      : [{ label: 'Make a pick list', separated: true, run: () => void makeChoices(m.column) }]) : []),
     { label: 'Delete column…', danger: true, separated: true, disabled: columns.length <= 1, run: () => setDropping(m.column) },
   ];
   const undo = db.undo && db.undo.db === db.open && db.undo.table === db.table ? db.undo : null;
@@ -517,7 +540,19 @@ function DataView({ db, onRecord }: { db: DatabasesState; onRecord?: (row: Recor
           <Confirm label={`Delete the column “${dropping}”?`} line={`Its values in every row go too. This can’t be undone.`}
             onCancel={() => setDropping(null)} onConfirm={() => { const c = dropping; setDropping(null); void db.dropColumn(c); }} />
         )}
-        {r?.ok && <Grid columns={columns} rows={rows} sort={db.browse.sort} onSort={(c) => db.setBrowse({ sort: nextSort(db.browse.sort, c) })} edit={edit} head={head}
+        {choosing && (
+          <ChoicesDialog column={choosing} choices={choicesOf(choosing) ?? []} onClose={() => setChoosing(null)}
+            onDone={(list, renames) => {
+              const column = choosing;
+              setChoosing(null);
+              void (async () => {
+                // Each rename goes through the rows; the list is kept with the last one, or alone.
+                for (const [from, to] of renames) await db.renameChoice(column, from, to, list);
+                if (renames.length === 0) await db.setChoices(column, list);
+              })();
+            }} />
+        )}
+        {r?.ok && <Grid choices={choices} columns={columns} rows={rows} sort={db.browse.sort} onSort={(c) => db.setBrowse({ sort: nextSort(db.browse.sort, c) })} edit={edit} head={head}
           foot={summarised && (shown > 0 || db.browse.page > 0) ? <SummaryRow db={db} columns={columns} numeric={numeric} /> : undefined} />}
         {r?.ok && shown === 0 && db.browse.page === 0 && (
           <div className="db-empty">
@@ -672,7 +707,9 @@ function BoardView({ db }: { db: DatabasesState }) {
   }, [db.open, db.table, db.rows, db.browse.filter, JSON.stringify(db.browse.where)]); // eslint-disable-line react-hooks/exhaustive-deps
   // Every value the grouping column holds in the whole table, so each keeps its lane while conditions hide its cards.
   const [known, setKnown] = useState<{ group: string; values: DbCell[] } | null>(null);
-  const shownGroup = got?.ok ? (db.prefs.group && got.columns.includes(db.prefs.group) ? db.prefs.group : boardGroupFor(types, got.rows.map((r) => r.slice(1)))) : null;
+  // With no group picked, a pick-list column groups the board, as Airtable's Kanban does with a single select.
+  const pickList = types.find((t) => t.choices?.length)?.name ?? null;
+  const shownGroup = got?.ok ? (db.prefs.group && got.columns.includes(db.prefs.group) ? db.prefs.group : pickList ?? boardGroupFor(types, got.rows.map((r) => r.slice(1)))) : null;
   useEffect(() => {
     const api = window.mobius.databases;
     if (!api || !db.open || !db.table || !shownGroup) return undefined;
@@ -686,9 +723,10 @@ function BoardView({ db }: { db: DatabasesState }) {
   const columns = got.columns.slice(1);
   const rows = got.rows.map((r) => r.slice(1));
   const rowid = (i: number) => Number(got.rows[i]?.[0]);
-  const group = db.prefs.group && columns.includes(db.prefs.group) ? db.prefs.group : boardGroupFor(types, rows);
+  const group = db.prefs.group && columns.includes(db.prefs.group) ? db.prefs.group : pickList ?? boardGroupFor(types, rows);
   const g = group ? columns.indexOf(group) : -1;
-  const lanes = g >= 0 ? boardLanes(rows, g, known?.group === group ? known.values : []) : [];
+  const laneChoices = group ? types.find((t) => t.name === group)?.choices : undefined;
+  const lanes = g >= 0 ? boardLanes(rows, g, [...(laneChoices ?? []).map((c) => c.name), ...(known?.group === group ? known.values : [])], laneChoices?.map((c) => c.name)) : [];
   // A card's title is its first text column (not the key, not the grouping); a few more fields go under it.
   const titleCol = columns.findIndex((c, j) => j !== g && !/^id$/i.test(c) && !/int|real|floa|doub|num|dec/i.test(types.find((t) => t.name === c)?.type ?? ''));
   const extra = columns.map((_, j) => j).filter((j) => j !== g && j !== titleCol && !/^id$/i.test(columns[j]!)).slice(0, 3);
@@ -716,7 +754,7 @@ function BoardView({ db }: { db: DatabasesState }) {
             onDragOver={(e) => { if (e.dataTransfer.types.includes('application/x-mobius-row')) { e.preventDefault(); setOver(li); } }}
             onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOver(null); }}
             onDrop={(e) => { e.preventDefault(); setOver(null); const i = Number(e.dataTransfer.getData('application/x-mobius-row')); if (Number.isInteger(i)) move(i, lane.value); }}>
-            <header className="db-lane-head"><span className="db-lane-name" data-empty={lane.value === null || undefined}>{laneName(lane.value)}</span><span className="db-count">{lane.rows.length}</span></header>
+            <header className="db-lane-head">{(() => { const c = choiceOf(laneChoices, lane.value); return c ? <span className="db-lane-name"><ChoiceChip choice={c} /></span> : <span className="db-lane-name" data-empty={lane.value === null || undefined}>{laneName(lane.value)}</span>; })()}<span className="db-count">{lane.rows.length}</span></header>
             <ul className="db-cards">
               {lane.rows.map((i) => (
                 <li key={rowid(i)}>
@@ -726,7 +764,7 @@ function BoardView({ db }: { db: DatabasesState }) {
                     onKeyDown={(e) => { if ((e.shiftKey && e.key === 'F10') || e.key === 'ContextMenu') { e.preventDefault(); const b = e.currentTarget.getBoundingClientRect(); setMenu({ x: b.left + 8, y: b.bottom, row: i }); } }}>
                     <span className="db-card-title">{titleCol >= 0 ? showCell(rows[i]![titleCol] ?? null) || 'Untitled' : `Row ${i + 1}`}</span>
                     {extra.map((j) => (rows[i]![j] === null || rows[i]![j] === '' ? null : (
-                      <span key={j} className="db-card-field"><span>{columns[j]}</span> {showCell(rows[i]![j] ?? null)}</span>
+                      <span key={j} className="db-card-field"><span>{columns[j]}</span> {(() => { const c = choiceOf(types.find((t) => t.name === columns[j])?.choices, rows[i]![j] ?? null); return c ? <ChoiceChip choice={c} /> : showCell(rows[i]![j] ?? null); })()}</span>
                     )))}
                   </button>
                 </li>

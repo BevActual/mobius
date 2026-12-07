@@ -314,3 +314,66 @@ test('a table is shaped without code: columns, conditions, sums, a board, export
   await shell.getByRole('listitem', { name: /^hotels: 4 rows$/ }).getByRole('button', { name: 'hotels', exact: true }).click();
   await expect(grid.getByRole('columnheader')).toHaveText(['Name', 'Status', 'Rooms', 'Price']);
 });
+
+test('a column becomes a pick list: coloured choices in its cells, picked or added while typing, renamed in every row, and the board’s lanes', async () => {
+  model = await startModel([]);
+  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  await resizeWindow(mobius.app, 1440, 900);
+  const shell = mobius.shell;
+  const shot = async (name: string) => {
+    if (!process.env.MOBIUS_SCREENS) return;
+    await shell.waitForTimeout(400);
+    await shell.screenshot({ path: path.join(process.env.MOBIUS_SCREENS, `database-${name}.png`) });
+  };
+  await expect(shell.getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
+  await shell.keyboard.press('Control+k');
+  await shell.getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Database');
+  await shell.keyboard.press('Enter');
+  const csv = 'Name,Status,Rooms\nCasa Amora,Booked,9\nLX Hotel,Maybe,40\nMemmo,Booked,41\nPestana,Maybe,90\nTivoli,Booked,30\n';
+  await shell.getByRole('complementary', { name: 'Tables' }).locator('input[type="file"]').setInputFiles({ name: 'hotels.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
+  const page = shell.getByRole('region', { name: 'Database' });
+  const grid = page.getByLabel('Rows', { exact: true });
+  await expect(grid.getByRole('row')).toHaveCount(6);
+  const sidecar = () => JSON.parse(fs.readFileSync(path.join(userData, 'workspace', 'databases', 'Data.choices.json'), 'utf8')) as Record<string, Record<string, { name: string; colour: string }[]>>;
+
+  // Make a pick list: its choices are the values it holds, the most used first.
+  await grid.getByRole('columnheader', { name: 'Status' }).click({ button: 'right' });
+  await shell.getByRole('menuitem', { name: 'Make a pick list' }).click();
+  await expect(grid.locator('.db-choice').first()).toBeVisible();
+  await expect.poll(() => sidecar().hotels?.Status).toEqual([{ name: 'Booked', colour: 'blue' }, { name: 'Maybe', colour: 'green' }]);
+  await expect(grid.getByRole('row', { name: /LX Hotel/ }).locator('.db-choice')).toHaveText('Maybe');
+
+  // A cell picks from the list as you type; a new name is added as a choice.
+  await grid.getByRole('row', { name: /LX Hotel/ }).getByRole('gridcell').nth(1).dblclick();
+  await expect(grid.getByRole('listbox', { name: 'Choices' }).getByRole('option')).toHaveCount(3); // Booked, Maybe, Empty
+  await grid.getByRole('combobox', { name: 'Cell value' }).fill('Wait');
+  await expect(grid.getByRole('option', { name: 'Add Wait' })).toBeVisible();
+  await grid.getByRole('combobox', { name: 'Cell value' }).fill('Waitlist');
+  await shot('choices-pick');
+  await grid.getByRole('combobox', { name: 'Cell value' }).press('Enter');
+  await expect(grid.getByRole('row', { name: /LX Hotel/ }).locator('.db-choice')).toHaveText('Waitlist');
+  await expect.poll(() => sidecar().hotels?.Status?.map((c) => c.name)).toEqual(['Booked', 'Maybe', 'Waitlist']);
+  // Picking with the arrows: Booked is first.
+  await grid.getByRole('row', { name: /Pestana/ }).getByRole('gridcell').nth(1).dblclick();
+  await grid.getByRole('combobox', { name: 'Cell value' }).fill('boo');
+  await grid.getByRole('combobox', { name: 'Cell value' }).press('Enter');
+  await expect(grid.getByRole('row', { name: /Pestana/ }).locator('.db-choice')).toHaveText('Booked');
+
+  // Edit choices: renaming Booked renames it in every row; a colour changes.
+  await grid.getByRole('columnheader', { name: 'Status' }).click({ button: 'right' });
+  await shell.getByRole('menuitem', { name: 'Edit choices…' }).click();
+  const dialog = shell.getByRole('dialog', { name: 'Choices for Status' });
+  await dialog.getByRole('textbox', { name: 'Name of choice 1' }).fill('Confirmed');
+  await dialog.getByRole('radiogroup', { name: 'Colour of Maybe' }).getByRole('radio', { name: 'Red' }).click();
+  await dialog.getByRole('button', { name: 'Done' }).click();
+  await expect(grid.getByRole('row', { name: /Memmo/ }).locator('.db-choice')).toHaveText('Confirmed');
+  await expect(grid.locator('.db-choice', { hasText: 'Confirmed' })).toHaveCount(4);
+  await expect.poll(() => sidecar().hotels?.Status).toEqual([{ name: 'Confirmed', colour: 'blue' }, { name: 'Maybe', colour: 'red' }, { name: 'Waitlist', colour: 'amber' }]);
+  await shot('choices-grid');
+
+  // The board groups by the pick list, a lane for each choice in its order, Maybe kept though no card holds it.
+  await shell.getByRole('radio', { name: 'Board' }).click();
+  const board = page.getByLabel('Board', { exact: true });
+  await expect(board.getByRole('region')).toHaveText([/Confirmed\s*4/, /Maybe\s*0/, /Waitlist\s*1/]);
+  await shot('choices-board');
+});
