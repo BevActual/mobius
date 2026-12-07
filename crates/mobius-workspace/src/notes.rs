@@ -237,6 +237,15 @@ pub fn is_locked(content: &str) -> bool {
     content.lines().any(|l| l.trim_start().starts_with("<!-- mobius-locked:"))
 }
 
+/// A page's words as search sees them: a locked page's sealed line is left out, so its base64 never matches a word
+/// nor shows as a found line. Only its title is left to find.
+pub fn searchable(content: &str) -> std::borrow::Cow<'_, str> {
+    if !is_locked(content) {
+        return std::borrow::Cow::Borrowed(content);
+    }
+    std::borrow::Cow::Owned(content.lines().filter(|l| !l.trim_start().starts_with("<!-- mobius-locked:")).collect::<Vec<_>>().join("\n"))
+}
+
 /// The first line of a page's text under its title, without Markdown marks, for the list. Empty when there is none.
 pub fn preview_of(content: &str) -> String {
     if is_locked(content) {
@@ -592,6 +601,7 @@ impl Notes {
             for page in notebook["pages"].as_array().into_iter().flatten() {
                 let path = page["path"].as_str().unwrap_or("");
                 let Ok(text) = fs::read_to_string(self.root.join(path)) else { continue };
+                let text = searchable(&text);
                 let (lower, title) = (text.to_lowercase(), page["title"].as_str().unwrap_or("").to_lowercase());
                 if !words.iter().all(|w| lower.contains(w) || title.contains(w)) {
                     continue;
@@ -1564,6 +1574,19 @@ mod tests {
         // The versions folder is not a notebook.
         let list = notes.list().unwrap();
         assert_eq!(list.as_array().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn search_never_matches_a_locked_page_by_its_sealed_words() {
+        let (_d, notes) = setup();
+        notes.create_notebook("Work").unwrap();
+        let path = notes.create_page("Work", "Diary").unwrap()["path"].as_str().unwrap().to_owned();
+        notes.save(&path, "# Diary\n\n<!-- mobius-locked: {\"v\":1,\"data\":\"QmFzZTY0c2VjcmV0\"} -->\n", None).unwrap();
+        assert_eq!(notes.search("QmFzZTY0").unwrap(), json!([]));
+        assert_eq!(notes.search("mobius-locked").unwrap(), json!([]));
+        let hits = notes.search("diary").unwrap();
+        assert_eq!(hits[0]["path"], json!(path));
+        assert_eq!(hits[0]["line"], "# Diary");
     }
 
     #[test]
