@@ -127,3 +127,24 @@ describe('project updates', () => {
     expect(dayOf('soon')).toBeNull();
   });
 });
+
+describe('milestones from the task list', () => {
+  it('counts the tasks under the heading named as each milestone, and offers the headings not yet milestones', async () => {
+    const { milestoneTasks, headingsToAdd } = await import('./projects-view');
+    const list = { list: 'Offsite', version: 'v', headings: [{ line: 1, text: 'Venue booked' }, { line: 6, text: 'Agenda' }, { line: 9, text: 'agenda ' }], tasks: [
+      { line: 2, text: 'Shortlist', done: true, due: null, heading: 1 },
+      { line: 3, text: 'Visit', done: true, due: null, heading: 1 },
+      { line: 4, text: 'Sign', done: false, due: null, heading: 1, parent: 3 },
+      { line: 7, text: 'Draft', done: false, due: null, heading: 6 },
+      { line: 0, text: 'Loose', done: true, due: null },
+    ] };
+    const ms = [{ id: 'm1', name: 'venue  Booked', done: false }, { id: 'm2', name: 'Travel', done: false }];
+    const got = milestoneTasks(ms, list);
+    expect(got.get('m1')).toEqual({ done: 2, total: 3 });
+    expect(got.has('m2')).toBe(false);
+    expect(milestoneTasks(ms, null).size).toBe(0);
+    expect(headingsToAdd(ms, list)).toEqual(['Agenda']);
+    expect(headingsToAdd(ms, { ...list, headings: undefined })).toEqual([]);
+  });
+});
+

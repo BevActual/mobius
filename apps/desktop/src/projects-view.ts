@@ -1,4 +1,4 @@
-import type { ConversationInfo, ProjectHealth, ProjectInfo, ProjectPriority, ProjectStatus, ProjectUpdate } from '@mobius/shared';
+import type { ConversationInfo, ProjectHealth, ProjectInfo, ProjectMilestone, ProjectPriority, ProjectStatus, ProjectUpdate, TaskList } from '@mobius/shared';
 import { relativeTime } from './relative-time';
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -215,4 +215,32 @@ export function timelineOf(projects: readonly ProjectInfo[], now: Date): Timelin
     };
   }).sort((a, b) => order.indexOf(a.status) - order.indexOf(b.status) || a.from - b.from || a.name.localeCompare(b.name));
   return { first, days: daysBetween(first, end), today: daysBetween(first, today), months, bars, undated: projects.filter((p) => !dated.includes(p)) };
+}
+
+const sameName = (a: string, b: string) => a.trim().replace(/\s+/g, ' ').toLowerCase() === b.trim().replace(/\s+/g, ' ').toLowerCase();
+
+/**
+ * Each milestone's tasks, from the project's list: the tasks (subtasks too) under the heading named as the milestone,
+ * as Linear counts a milestone's issues. Milestones with no such heading are left out.
+ */
+export function milestoneTasks(milestones: readonly ProjectMilestone[], list: TaskList | null): Map<string, { done: number; total: number }> {
+  const out = new Map<string, { done: number; total: number }>();
+  if (!list?.headings?.length) return out;
+  for (const m of milestones) {
+    const h = list.headings.find((x) => sameName(x.text, m.name));
+    if (!h) continue;
+    const under = list.tasks.filter((t) => t.heading === h.line);
+    out.set(m.id, { done: under.filter((t) => t.done).length, total: under.length });
+  }
+  return out;
+}
+
+/** The list's headings that are not milestones yet, in the list's order, each name once. */
+export function headingsToAdd(milestones: readonly ProjectMilestone[], list: TaskList | null): string[] {
+  const out: string[] = [];
+  for (const h of list?.headings ?? []) {
+    const name = h.text.trim().replace(/\s+/g, ' ').slice(0, 80);
+    if (name && !milestones.some((m) => sameName(m.name, name)) && !out.some((x) => sameName(x, name))) out.push(name);
+  }
+  return out;
 }

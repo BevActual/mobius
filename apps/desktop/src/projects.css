@@ -172,3 +172,8 @@ button.proj-row:focus-visible { outline: 2px solid var(--ink); outline-offset: -
 .proj-timeline-bar > span { overflow: visible; }
 .proj-timeline-mark { position: absolute; top: 32px; width: 8px; height: 8px; margin-left: -4px; transform: rotate(45deg); border: 1.5px solid var(--ink); background: var(--raised); border-radius: 1.5px; }
 .proj-timeline-mark[data-done] { background: var(--ink); }
+/* A milestone's tasks: those under the heading of its name in the project's list. */
+.proj-milestone-tasks { flex: none; display: inline-flex; align-items: center; gap: var(--sp-2); color: var(--muted); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+.proj-milestone-tasks .proj-progress-bar { width: 48px; }
+.proj-milestone-tasks[data-all] { color: var(--ink); }
+.proj-from-headings { align-self: flex-start; margin-top: var(--sp-1); }

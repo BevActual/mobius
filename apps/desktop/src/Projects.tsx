@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { conversationIdFor, type Bot, type ConversationInfo, type Message, type ProjectDetails, type ProjectHealth, type ProjectInfo, type ProjectUpdate, type ProjectUpdateText, type ProjectLevel, type ProjectPriority, type ProjectStatus, type TaskListInfo, type WikiChange } from '@mobius/shared';
+import { conversationIdFor, isNotesFailure, type Bot, type ConversationInfo, type Message, type ProjectDetails, type ProjectHealth, type ProjectInfo, type ProjectUpdate, type ProjectUpdateText, type ProjectLevel, type ProjectPriority, type ProjectStatus, type TaskList, type TaskListInfo, type WikiChange } from '@mobius/shared';
 import { appName, isInstalled, type AppId } from './apps';
 import { APP_ICONS } from './Rail';
 import { ActionIcon, ContextMenu } from './ContextMenu';
 import { assignEntries, projectAssignment } from './assign';
 import { AppMenu, AppSidebar, Menu, SidebarRow, SidebarSearch, SidebarSection, ToolbarControls } from './ui';
 import { SideNew } from './SideNew';
-import { milestoneLine, PROJECT_PRIORITIES, priorityName, timelineOf, changesSince, draftAsk, groupByStatus, healthName, latestUpdate, parseDraft, PROJECT_HEALTHS, PROJECT_STATUSES, progressOf, projectSummary, projectThreads, ruleApps, statusName, targetLine, threadLine, updateDue } from './projects-view';
+import { headingsToAdd, milestoneTasks, milestoneLine, PROJECT_PRIORITIES, priorityName, timelineOf, changesSince, draftAsk, groupByStatus, healthName, latestUpdate, parseDraft, PROJECT_HEALTHS, PROJECT_STATUSES, progressOf, projectSummary, projectThreads, ruleApps, statusName, targetLine, threadLine, updateDue } from './projects-view';
 import { askInline, type InlineAnswer } from './launcher-ask';
 import { ChangeBar, TryAnotherContext } from './ReviewBar';
 import { MobiusMark } from './MobiusMark';
@@ -610,6 +610,25 @@ function ProjectMilestones({ projects, project }: { projects: ProjectsState; pro
   const milestones = project.milestones ?? [];
   const now = new Date();
   const reached = milestones.filter((m) => m.done).length;
+  // The project's list, for each milestone's tasks: those under the heading of the same name.
+  const [list, setList] = useState<TaskList | null>(null);
+  const [filling, setFilling] = useState(false);
+  useEffect(() => {
+    let live = true;
+    const name = project.list;
+    if (!name) { setList(null); return undefined; }
+    const load = () => void window.mobius.tasks?.read(name).then((got) => { if (live) setList(isNotesFailure(got) ? null : got); }).catch(() => undefined);
+    load();
+    const off = window.mobius.tasks?.onChanged?.(load);
+    return () => { live = false; off?.(); };
+  }, [project.list]);
+  const counts = milestoneTasks(milestones, list);
+  const fresh = headingsToAdd(milestones, list);
+  const addFromHeadings = async () => {
+    setFilling(true);
+    for (const h of fresh) if (!(await projects.addMilestone(project.id, h, undefined))) break;
+    setFilling(false);
+  };
   const add = (e: React.FormEvent) => {
     e.preventDefault();
     void projects.addMilestone(project.id, name, day || undefined).then((ok) => { if (ok) { setName(''); setDay(''); setAdding(false); } });
@@ -630,6 +649,17 @@ function ProjectMilestones({ projects, project }: { projects: ProjectsState; pro
                     <input autoFocus name="name" aria-label={`New name for ${m.name}`} defaultValue={m.name} maxLength={80} onFocus={(e) => e.currentTarget.select()} onKeyDown={(e) => { if (e.key === 'Escape') setRenaming(null); }} />
                   </form>
                 ) : <span className="proj-milestone-name" onDoubleClick={() => setRenaming(m.id)}>{m.name}</span>}
+                {(() => {
+                  const c = counts.get(m.id);
+                  if (!c || c.total === 0) return null;
+                  const words = `${c.done} of ${c.total} tasks done under ${m.name} in ${project.list}`;
+                  return (
+                    <span className="proj-milestone-tasks" title={words} data-all={c.done === c.total || undefined}>
+                      <span className="proj-progress-bar" role="meter" aria-label={`Tasks for ${m.name}`} aria-valuemin={0} aria-valuemax={c.total} aria-valuenow={c.done} aria-valuetext={words}><span style={{ width: `${Math.round((c.done / c.total) * 100)}%` }} /></span>
+                      <span className="proj-milestone-count">{`${c.done}/${c.total}`}</span>
+                    </span>
+                  );
+                })()}
                 <label className="proj-prop proj-target" data-late={when?.late || undefined}>
                   <span>{when ? when.text : 'No day'}</span>
                   <input type="date" className="proj-target-field" aria-label={`Day for ${m.name}${when ? `, ${when.text}` : ''}${when?.late ? ', late' : ''}`} value={m.target ?? ''}
@@ -642,6 +672,12 @@ function ProjectMilestones({ projects, project }: { projects: ProjectsState; pro
             );
           })}
         </ul>
+      )}
+      {!adding && fresh.length > 0 && (
+        <button type="button" className="btn link proj-from-headings" disabled={filling} onClick={() => void addFromHeadings()}
+          title={`Make a milestone of each heading in ${project.list}: ${fresh.join(', ')}`}>
+          {`Add ${fresh.length === 1 ? `“${fresh[0]}”` : `${fresh.length} headings`} from ${project.list} as milestones`}
+        </button>
       )}
       {adding && (
         <form className="proj-add-row" aria-label="New milestone" onSubmit={add}>
