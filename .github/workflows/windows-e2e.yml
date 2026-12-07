@@ -129,6 +129,13 @@ jobs:
           $secs = [math]::Round(((Get-Date) - $start).TotalSeconds, 1)
           Write-Host "debugging port up: $up after $secs s; shell exited: $($p.HasExited) (code $($p.ExitCode))"
           Get-Process msedgewebview2 -ErrorAction SilentlyContinue | Measure-Object | ForEach-Object { Write-Host "web view processes: $($_.Count)" }
+          # A shell that quits at once with 0xC0000135 could not find a DLL: say what is beside it and what it needs.
+          if ($p.HasExited -and $p.ExitCode -eq -1073741515) {
+            Write-Host "beside the shell: $((Get-ChildItem target\debug -Filter *.dll | ForEach-Object Name) -join ', ')"
+            $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
+            $dumpbin = Get-ChildItem (Join-Path $vs 'VC\Tools\MSVC') -Recurse -Filter dumpbin.exe | Where-Object FullName -like '*Hostx64\x64*' | Select-Object -First 1
+            if ($dumpbin) { & $dumpbin.FullName /nologo /dependents target\debug\mobius-shell.exe }
+          }
           Get-Content (Join-Path $env:RUNNER_TEMP 'probe-err.log') -ErrorAction SilentlyContinue | Select-Object -First 40
           $rt = Get-ItemProperty 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}' -ErrorAction SilentlyContinue
           Write-Host "WebView2 runtime: $($rt.pv)"
