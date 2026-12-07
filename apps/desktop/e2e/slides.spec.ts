@@ -388,3 +388,48 @@ test('a box being moved snaps to the slide’s middle and shows the line it meet
   await shell().keyboard.up('Alt');
   await expect.poll(() => fs.readFileSync(file(), 'utf8')).toMatch(/"kind":"rect","x":49\.[5-7],"y":30,/);
 });
+
+test('a table is put on a slide, typed in cell by cell, grown a row and a column, pasted into, and kept in the file', async () => {
+  await start();
+  const tabs = shell().getByRole('tablist', { name: 'Toolbar' });
+  const tab = (name: string) => tabs.getByRole('tab', { name, exact: true });
+  const canvas = page().locator('.slides-canvas');
+  await tab('Insert').click();
+  await shell().getByRole('group', { name: 'Boxes' }).getByRole('button', { name: 'Table', exact: true }).click();
+  await expect(tab('Table')).toHaveAttribute('aria-selected', 'true');
+  await expect.poll(() => fs.readFileSync(file(), 'utf8')).toContain('"table":{"header":true,"rows":[["Item","Owner","When"],["","",""],["","",""]]}');
+
+  // Enter types in the cells: Tab goes across, Enter goes down.
+  await canvas.getByRole('button', { name: 'Table' }).focus();
+  await shell().keyboard.press('Enter');
+  const cells = canvas.getByRole('table', { name: 'Table cells' });
+  await expect(cells.getByRole('textbox', { name: 'Row 1 column 1' })).toBeFocused();
+  await cells.getByRole('textbox', { name: 'Row 2 column 1' }).fill('Venue');
+  await shell().keyboard.press('Tab');
+  await shell().keyboard.type('Priya');
+  await shell().keyboard.press('Enter');
+  await expect(cells.getByRole('textbox', { name: 'Row 3 column 2' })).toBeFocused();
+  await shell().keyboard.type('Sam');
+  await expect.poll(() => fs.readFileSync(file(), 'utf8')).toContain('["Venue","Priya",""],["","Sam",""]');
+
+  // Row below and Column after go by the cell last typed in (row 3, column 2).
+  await shell().getByRole('group', { name: 'Rows and columns' }).getByRole('button', { name: 'Row below' }).click();
+  await shell().getByRole('group', { name: 'Rows and columns' }).getByRole('button', { name: 'Column after' }).click();
+  await expect.poll(() => fs.readFileSync(file(), 'utf8')).toContain('["Item","Owner","","When"],["Venue","Priya","",""],["","Sam","",""],["","","",""]');
+  await shell().getByRole('group', { name: 'Table', exact: true }).getByRole('button', { name: 'Header row' }).click();
+  await expect.poll(() => fs.readFileSync(file(), 'utf8')).toContain('"header":false');
+  await shell().getByRole('group', { name: 'Table', exact: true }).getByRole('button', { name: 'Header row' }).click();
+
+  // Paste cells: from Sheets (tabs) or typed with commas, they replace the table's.
+  await shell().getByRole('group', { name: 'Table', exact: true }).getByRole('button', { name: 'Paste cells…' }).click();
+  const dialog = shell().getByRole('dialog', { name: 'Table cells' });
+  await dialog.getByRole('textbox', { name: 'Table cells as text' }).fill('Day\tWhere\tWho\nMon\tLisbon\tEveryone\nTue\tSintra\tDesign\nWed\tHome\t');
+  await dialog.getByRole('button', { name: 'Done' }).click();
+  await expect.poll(() => fs.readFileSync(file(), 'utf8')).toContain('"rows":[["Day","Where","Who"],["Mon","Lisbon","Everyone"],["Tue","Sintra","Design"],["Wed","Home",""]]');
+  await expect(canvas.getByRole('table', { name: 'Table, 4 rows' }).getByRole('columnheader')).toHaveText(['Day', 'Where', 'Who']);
+  if (process.env.MOBIUS_SCREENS) {
+    await shell().waitForTimeout(400);
+    await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'slides-table.png') });
+    await canvas.locator('.slide-face').first().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'slides-table-slide.png') });
+  }
+});

@@ -37,5 +37,9 @@ What to say on this slide.
   "chart":{"type":"column","labels":["Q1","Q2","Q3"],"series":[{"name":"Sales","values":[12,18,15]}]}} -->`. `type` is
   `column`, `line` or `pie` (a pie draws the first series only, one slice a label). One value a label in each series;
   `null` leaves a gap. At most 60 labels and 8 series. Colours are the chart colours, so leave `fill` out.
+- **Tables** are boxes of `kind` `table` with their cells, row by row: `<!-- box: {"kind":"table","x":15,"y":28,"w":70,
+  "h":44,"table":{"rows":[["Day","Where"],["Mon","Lisbon"]],"header":true}} -->`. The first row is a bold header unless
+  `header` is false; `fill` tints the header row, `color` the words, `size` their size. At most 20 rows of 10 cells,
+  200 characters a cell; short rows are padded. Use a table for words in rows and columns, a chart for numbers to compare.
 - Keep boxes off the title and bullets unless the slide is built from boxes alone (an empty title is fine).
 - `Notes:` then the presenter notes, last.
