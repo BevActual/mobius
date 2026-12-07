@@ -289,8 +289,9 @@ function MessageFile({ file }: { file: ChatFile }) {
     if (!made) {
       made = ops.data(file).then((data) => {
         if (!data) { pictures.delete(file.url); return null; }
-        const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
-        return URL.createObjectURL(new Blob([bytes], { type: file.mime ?? 'image/png' }));
+        // A data: address: the shell's CSP lets pictures come from data: but not blob:.
+        const mime = /^image\/[\w.+-]+$/.test(file.mime ?? '') ? file.mime! : 'image/png';
+        return `data:${mime};base64,${data}`;
       });
       pictures.set(file.url, made);
     }
