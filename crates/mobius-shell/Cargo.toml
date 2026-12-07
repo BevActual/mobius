@@ -12,7 +12,7 @@ description = "The Mobius desktop shell (Tauri)."
 # The Chromium engine (CEF) behind the Browser's tabs, on Windows: the default since 2026-12-07. Building it needs CMake
 # and Ninja; `--no-default-features` builds the shell with the system web view (WebView2) only.
 default = ["cef"]
-cef = ["dep:cef"]
+cef = ["dep:cef", "dep:cef-dll-sys"]
 
 [dependencies]
 mobius-host = { path = "../mobius-host" }
@@ -35,6 +35,8 @@ getrandom = "0.3"
 
 [target.'cfg(windows)'.dependencies]
 cef = { version = "156.3", optional = true }
+# Only so the build script learns where CEF's files are (DEP_CEF_DLL_WRAPPER_CEF_DIR) and copies them beside the shell.
+cef-dll-sys = { version = "156.3", optional = true }
 webview2-com = "0.38"
 # Desktop notices on Windows go straight to notify-rust (the version the notification plugin uses): see src/toast.rs.
 notify-rust = "4.17"
