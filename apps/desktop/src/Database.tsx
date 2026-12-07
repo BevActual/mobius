@@ -5,12 +5,12 @@ import { onCommand } from './commands';
 import { KEPT_EVENT, keepTurn, keptTurns, turnId } from './ReviewStrip';
 import { isNotesFailure, type DbCell, type DbChoice, type DbResult, type WorkbookInfo } from '@mobius/shared';
 import { ChoiceChip, ChoiceInput, ChoicesDialog, choiceColour } from './DbChoices';
-import { calendarColumnFor, dayOf, formColumns, monthDays, monthOf, withDay, choiceOf, choicesFrom, choiceValuesQuery, laneValuesQuery, showCell, BOARD_ROWS, boardGroupFor, boardLanes, boardQuery, COLUMN_TYPES, COND_OPS, SUMMARIES, type Cond, type CondOp, type Summary, columnDecimals, createdQuery, editText, ROWID, typedValue, nextSort, PAGE_ROWS, pageLine, sheetToCsv, showCellIn, structureQuery, toCsv, type Browse } from './db-view';
+import { calendarColumnFor, coverColumnFor, dayOf, formColumns, monthDays, monthOf, withDay, choiceOf, choicesFrom, choiceValuesQuery, laneValuesQuery, showCell, BOARD_ROWS, boardGroupFor, boardLanes, boardQuery, COLUMN_TYPES, COND_OPS, SUMMARIES, type Cond, type CondOp, type Summary, columnDecimals, createdQuery, editText, ROWID, typedValue, nextSort, PAGE_ROWS, pageLine, sheetToCsv, showCellIn, structureQuery, toCsv, type Browse } from './db-view';
 import type { DatabasesState, DbView } from './useDatabases';
 import { ReviewActions, WhyThis } from './ReviewBar';
 import { EmptyState } from './EmptyState';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
-import { Button, PanelLayout, Popover, PopoverTitle, SidebarSearch, ToolbarControls, UndoToast, ViewSwitch, type PanelSpec } from './ui';
+import { Button, Dialog, PanelLayout, Popover, PopoverTitle, SidebarSearch, ToolbarControls, UndoToast, ViewSwitch, type PanelSpec } from './ui';
 import { SideNew } from './SideNew';
 import './database.css';
 import { afterPaint } from './ui/frame';
@@ -916,6 +916,93 @@ const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
  * Calendar: the table's rows on a month, by a column of dates, as Airtable's and Notion's calendar views. A card dragged
  * to another day moves its date there (keeping its time); + on a day adds a row on it.
  */
+/** Gallery: a card to a row, as Airtable's and Notion's galleries: its picture on top, its title and a few fields under it. */
+function GalleryView({ db }: { db: DatabasesState }) {
+  const [got, setGot] = useState<DbResult | null>(null);
+  const [covers, setCovers] = useState<{ key: string; urls: Record<string, string> }>({ key: '', urls: {} });
+  const [open, setOpen] = useState<number | null>(null);
+  const undo = db.undo && db.undo.db === db.open && db.undo.table === db.table ? db.undo : null;
+  const types = db.list.find((d) => d.name === db.open)?.tables.find((t) => t.name === db.table)?.columns ?? [];
+  const names = types.map((t) => t.name);
+  useEffect(() => {
+    const api = window.mobius.databases;
+    if (!api || !db.open || !db.table) return undefined;
+    let live = true;
+    void api.query(db.open, boardQuery(db.table, names, db.browse)).then((r) => { if (live) setGot(r); });
+    return () => { live = false; };
+  }, [db.open, db.table, db.rows, db.browse.filter, JSON.stringify(db.browse.where)]); // eslint-disable-line react-hooks/exhaustive-deps
+  const columns = got?.ok ? got.columns.slice(1) : [];
+  const rows = got?.ok ? got.rows.map((r) => r.slice(1)) : [];
+  const rowid = (i: number) => Number(got?.ok ? got.rows[i]?.[0] : NaN);
+  const cover = db.prefs.cover === '' ? null : db.prefs.cover && columns.includes(db.prefs.cover) ? db.prefs.cover : coverColumnFor(types, rows);
+  const coverKey = got?.ok && cover ? `${db.open}/${db.table}/${cover}/${got.rows.map((r) => r[0]).join(',')}` : '';
+  useEffect(() => {
+    const api = window.mobius.databases;
+    if (!api?.covers || !db.open || !db.table || !cover || !got?.ok) return undefined;
+    let live = true;
+    const key = coverKey;
+    const ids = got.rows.map((r) => Number(r[0])).filter(Number.isInteger).slice(0, 200);
+    void api.covers(db.open, db.table, cover, ids).then((r) => { if (live && !isNotesFailure(r)) setCovers({ key, urls: r.covers }); });
+    return () => { live = false; };
+  }, [coverKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!got) return <><DbTools db={db}><Conditions db={db} columns={names} /></DbTools><Loading /></>;
+  if (!got.ok) return <><DbTools db={db} /><p className="db-error" role="alert">This table can’t be shown as a gallery: {got.message}</p></>;
+  const c = cover ? columns.indexOf(cover) : -1;
+  const titleCol = columns.findIndex((x, j) => j !== c && !/^id$/i.test(x) && !/int|real|floa|doub|num|dec/i.test(types.find((t) => t.name === x)?.type ?? ''));
+  const extra = columns.map((_, j) => j).filter((j) => j !== c && j !== titleCol && !/^id$/i.test(columns[j]!)).slice(0, 4);
+  const title = (i: number) => (titleCol >= 0 ? showCell(rows[i]![titleCol] ?? null) : '') || 'Untitled';
+  const urls = covers.key === coverKey ? covers.urls : {};
+  const typeOf = (x: string) => types.find((t) => t.name === x)?.type ?? '';
+  const at = open === null ? -1 : rows.findIndex((_, i) => rowid(i) === open);
+  const shownRow: RecordRow | null = at >= 0 ? {
+    key: `${db.table}:${open}`, at, columns, values: rows[at]!,
+    save: db.editable ? (j, text) => void db.setCell(open!, columns[j]!, rows[at]![j] ?? null, typedValue(text, typeOf(columns[j]!))) : undefined,
+  } : null;
+  return (
+    <>
+      <DbTools db={db}>
+        <Conditions db={db} columns={names} />
+        <label className="db-board-group">
+          <span>Pictures from</span>
+          <select aria-label="Pictures from" value={cover ?? ''} onChange={(e) => db.setCover(e.target.value)}>
+            <option value="">None</option>
+            {columns.map((x) => <option key={x} value={x}>{x}</option>)}
+          </select>
+        </label>
+      </DbTools>
+      <div className="db-gallery" aria-label="Gallery">
+        {rows.length === 0 && <div className="db-empty"><p>No rows yet.</p></div>}
+        <ul className="db-gallery-cards">
+          {rows.map((r, i) => {
+            const url = urls[String(rowid(i))];
+            return (
+              <li key={rowid(i)}>
+                <button type="button" className="db-gallery-card" aria-label={title(i)} onClick={() => setOpen(rowid(i))}>
+                  {cover && <span className="db-gallery-cover" data-empty={!url || undefined}>{url ? <img src={url} alt="" draggable={false} /> : null}</span>}
+                  <span className="db-card-title">{title(i)}</span>
+                  {extra.map((j) => (r[j] === null || r[j] === '' ? null : (
+                    <span key={j} className="db-card-field"><span>{columns[j]}</span> {(() => { const ch = choiceOf(types.find((t) => t.name === columns[j])?.choices, r[j] ?? null); return ch ? <ChoiceChip choice={ch} /> : showCell(r[j] ?? null); })()}</span>
+                  )))}
+                </button>
+              </li>
+            );
+          })}
+          {db.editable && <li><button type="button" className="db-gallery-add" onClick={() => void db.addRow().then((id) => { if (id !== null) setOpen(id); })}>Add a row</button></li>}
+        </ul>
+      </div>
+      {shownRow && (
+        <Dialog open onOpenChange={(o) => { if (!o) setOpen(null); }} title={title(at)} className="db-gallery-record"
+          actions={<Button kind="primary" onClick={() => setOpen(null)}>Done</Button>}>
+          {urls[String(open)] && <img className="db-gallery-picture" src={urls[String(open)]} alt="" />}
+          <RecordPanel row={shownRow} />
+        </Dialog>
+      )}
+      {undo && <UndoToast text={undo.label} onUndo={() => void db.undoLast()} onDismiss={() => db.setUndo(null)} />}
+      {got.rows.length >= BOARD_ROWS && <p className="db-status">The gallery shows the first {BOARD_ROWS.toLocaleString()} rows. Add a condition to see others.</p>}
+    </>
+  );
+}
+
 function CalendarView({ db }: { db: DatabasesState }) {
   const [got, setGot] = useState<DbResult | null>(null);
   const [month, setMonth] = useState<{ year: number; month: number } | null>(null);
@@ -1049,7 +1136,7 @@ function FormView({ db }: { db: DatabasesState }) {
   );
 }
 
-const VIEWS: { id: DbView; name: string }[] = [{ id: 'data', name: 'Data' }, { id: 'board', name: 'Board' }, { id: 'calendar', name: 'Calendar' }, { id: 'form', name: 'Form' }, { id: 'structure', name: 'Structure' }, { id: 'sql', name: 'SQL' }];
+const VIEWS: { id: DbView; name: string }[] = [{ id: 'data', name: 'Data' }, { id: 'board', name: 'Board' }, { id: 'gallery', name: 'Gallery' }, { id: 'calendar', name: 'Calendar' }, { id: 'form', name: 'Form' }, { id: 'structure', name: 'Structure' }, { id: 'sql', name: 'SQL' }];
 
 /** The open table's controls in the toolbar's middle: the view's own tools, then Data, Structure and SQL, last so they stay put. */
 function DbTools({ db, children }: { db: DatabasesState; children?: ReactNode }) {
@@ -1107,11 +1194,12 @@ export function DatabasePage({ db, review, listPanels = [] }: { db: DatabasesSta
         </div>
       )}
       {/* The table's name and its line are the toolbar's title (databasePlace); its views and tools sit in the toolbar's middle. */}
-      {table && view !== 'data' && view !== 'board' && view !== 'calendar' && <DbTools db={db} />}
+      {table && view !== 'data' && view !== 'board' && view !== 'gallery' && view !== 'calendar' && <DbTools db={db} />}
       {db.message && <p className="db-message" role="alert">{db.message}</p>}
       {db.notice && !db.message && <p className="db-notice" role="status">{db.notice}</p>}
       {view === 'data' && <DataView db={db} onRecord={setRecord} />}
       {view === 'board' && <BoardView db={db} />}
+      {view === 'gallery' && <GalleryView db={db} />}
       {view === 'calendar' && <CalendarView db={db} />}
       {view === 'form' && <FormView db={db} />}
       {view === 'structure' && <StructureView db={db} />}

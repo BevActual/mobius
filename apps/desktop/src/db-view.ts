@@ -243,7 +243,7 @@ export function freeName(base: string, taken: readonly string[]): string {
 }
 
 /** What the person set up for a table on this device: its conditions, its column summaries, and how its board groups. */
-export interface TablePrefs { where: Cond[]; summary: Record<string, Summary>; group: string | null; /** The column the calendar places rows by. */ dateCol?: string | null }
+export interface TablePrefs { where: Cond[]; summary: Record<string, Summary>; group: string | null; /** The column the calendar places rows by. */ dateCol?: string | null; /** The column a gallery's card pictures come from; '' for none, null to guess. */ cover?: string | null }
 const prefsKey = (db: string, table: string) => `mobius.database.table.${db}/${table}`;
 const OPS = new Set(COND_OPS.map((o) => o.op));
 const SUMMARY_IDS = new Set(SUMMARIES.map((x) => x.id));
@@ -253,7 +253,7 @@ export function tablePrefs(db: string, table: string): TablePrefs {
     const where = Array.isArray(v.where) ? v.where.filter((c): c is Cond => typeof c?.column === 'string' && OPS.has(c.op) && typeof c.value === 'string').slice(0, 20) : [];
     const summary: Record<string, Summary> = {};
     if (v.summary && typeof v.summary === 'object') for (const [k, x] of Object.entries(v.summary)) if (SUMMARY_IDS.has(x)) summary[k] = x;
-    return { where, summary, group: typeof v.group === 'string' ? v.group : null, dateCol: typeof v.dateCol === 'string' ? v.dateCol : null };
+    return { where, summary, group: typeof v.group === 'string' ? v.group : null, dateCol: typeof v.dateCol === 'string' ? v.dateCol : null, cover: typeof v.cover === 'string' ? v.cover : null };
   } catch { return { where: [], summary: {}, group: null }; }
 }
 export function keepTablePrefs(db: string, table: string, prefs: TablePrefs): void {
@@ -375,3 +375,21 @@ export function insertRowSql(table: string, values: readonly { column: string; v
 /** The columns a form asks for: every column but an integer key (SQLite fills it in). */
 export const formColumns = <T extends { name: string; type: string; pk?: boolean }>(columns: readonly T[]): T[] =>
   columns.filter((c) => !(c.pk && /int/i.test(c.type)) && !(/^id$/i.test(c.name) && /^integer$/i.test(c.type.trim())));
+
+/** A cell that looks like a picture: a blob (shown as its size), a data: picture, or the path of a picture file. */
+export function looksLikePicture(v: DbCell): boolean {
+  if (typeof v !== 'string') return false;
+  const t = v.trim();
+  return /^\(\d+ bytes\)$/.test(t) || /^data:image\/(png|jpeg|gif|webp)/i.test(t) || (/\.(png|jpe?g|gif|webp)$/i.test(t) && !/^[a-z]+:|^[\\/]|\.\./i.test(t));
+}
+
+/** The column a gallery takes its pictures from: a BLOB column, else the one with the most picture-like values. */
+export function coverColumnFor(columns: readonly { name: string; type: string }[], rows: readonly DbCell[][]): string | null {
+  let best: { name: string; n: number } | null = null;
+  columns.forEach((c, i) => {
+    const n = rows.filter((r) => looksLikePicture(r[i] ?? null)).length;
+    if (n > 0 && (!best || n > best.n)) best = { name: c.name, n };
+  });
+  const found = (best as { name: string } | null)?.name;
+  return found ?? columns.find((c) => /blob/i.test(c.type))?.name ?? null;
+}

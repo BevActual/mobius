@@ -5685,6 +5685,10 @@ impl Bridge {
             "remove" => self.databases.remove(text(0)).inspect(|_| changed(text(0))).unwrap_or_else(failed),
             "importCsv" => self.databases.import_csv(text(0), text(1), text(2)).inspect(|_| changed(text(0))).unwrap_or_else(failed),
             "setChoices" => self.databases.set_choices(text(0), text(1), text(2), args.get(3).unwrap_or(&Value::Null)).inspect(|_| changed(text(0))).unwrap_or_else(failed),
+            "covers" => {
+                let ids: Vec<i64> = args.get(3).and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_i64).collect()).unwrap_or_default();
+                self.databases.covers(text(0), text(1), text(2), &ids).unwrap_or_else(failed)
+            }
             // A view's tile reads with this: whatever its statement says, nothing changes.
             "read" => self.databases.query(text(0), text(1), false, crate::database::PERSON_ROWS, std::time::Duration::from_secs(5)).unwrap_or_else(failed),
             "export" => self
