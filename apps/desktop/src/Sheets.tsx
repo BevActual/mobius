@@ -9,6 +9,8 @@ import { KEPT_EVENT, keepTurn, keptTurns, turnId } from './ReviewStrip';
 import { AppSidebar, SidebarSearch } from './ui/AppSidebar';
 import { cellName, changedCells, chartData, closeFormula, hasFooter, columnName, FUNCTIONS, FUNCTION_GROUPS, fillSeries, filterChoices, findCells, formatted, makesDate, hiddenRows, nextError, parseRange, nextShownRow, replaceIn, grouped, groupsThousands, inRange, NUMBER_FORMATS, shiftFormats, type NumberFormat, isError, isNumeric, jump, numberIn, parseCsv, pasted, quickTarget, rangeName, rangeOf, rangeSize, refsIn, selectionGlance, selectionStats, shiftFormula, sortedRows, statNumber, withoutDuplicates, toTsv, typingFunction, wantsRef, type Range } from './sheets-view';
 import { readBefore } from './readBefore';
+import { paintCells, paintStyle } from './sheets-rules';
+import { SheetRulesDialog } from './SheetRules';
 import './sheets.css';
 import type { SheetsState } from './useSheets';
 import { ReviewActions, WhyThis } from './ReviewBar';
@@ -305,6 +307,8 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
   const [filters, setFilters] = useState<Record<number, string[]> | null>(null);
   const [freeze, setFreeze] = useState(false);
   const [filterPop, setFilterPop] = useState<{ c: number; x: number; y: number } | null>(null);
+  // Home › Conditional formatting: the sheet's rules and a form for a new one.
+  const [rulesOpen, setRulesOpen] = useState(false);
   useEffect(() => {
     setFilters(readKept<Record<number, string[]>>(FILTERS_KEY)[place] ?? null);
     setFreeze(readKept<boolean>(FREEZE_KEY)[place] ?? false);
@@ -810,6 +814,8 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
   };
   const showBar = multi && !chosenChart && !edit && !finding && !menu && !colMenu && !filterPop && !fillTo;
 
+  // Cells the sheet's conditional-formatting rules colour, keyed r:c.
+  const paints = paintCells(data.rules, data.values);
   return (
     <section className="sheet-page" aria-label={`Sheet: ${data.sheet}`}>
       <SheetToolbarTabs />
@@ -831,6 +837,11 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
         {toolText('Find', 'Find in the sheet (Ctrl+F)', () => openFind())}
         {toolText('Replace', 'Find and replace (Ctrl+H)', () => openFind(true))}
       </ToolbarControls>
+      {sheets.canRule && (
+        <ToolbarControls label="Styles">
+          {toolText('Conditional formatting', 'Colour cells by what they hold: over a number, between two, containing a word, or a colour scale', () => setRulesOpen(true))}
+        </ToolbarControls>
+      )}
       <ToolbarControls label="Cells">
         <ToolbarItem priority="low">{toolText(`Delete ${rowsWord}`, `Take out the chosen ${rowsWord}`, deleteRows, { danger: true })}</ToolbarItem>
         <ToolbarItem priority="low">{toolText(`Delete ${colsWord}`, `Take out the chosen ${colsWord}`, deleteCols, { danger: true })}</ToolbarItem>
@@ -1051,6 +1062,9 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
                   refs.forEach((g, i) => { if (inRange(g, r, c)) shadows.push(...edges(g, r, c, REF_COLORS[i % REF_COLORS.length]!, 2)); });
                   if (fillRange && inRange(fillRange, r, c)) shadows.push(...edges(fillRange, r, c, 'color-mix(in srgb, var(--ink) 55%, transparent)', 1.5));
                   const refAt = refs.findIndex((g) => inRange(g, r, c));
+                  const paint = paints.get(key);
+                  const look: Record<string, string> = paint ? paintStyle(paint) : {};
+                  if (shadows.length) look.boxShadow = shadows.join(', ');
                   return (
                     <td
                       key={c}
@@ -1068,7 +1082,8 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
                       data-changed={showReview && changed.has(key) ? true : undefined}
                       data-fresh={sheets.fresh.has(key) || undefined}
                       data-match={matchKeys.has(key) || undefined}
-                      style={shadows.length ? { boxShadow: shadows.join(', ') } : undefined}
+                      data-rule={paint?.rule}
+                      style={shadows.length || paint ? look : undefined}
                       onMouseDown={(e) => {
                         if (e.button !== 0) { if (!inSel && !edit) select({ r, c }); return; }
                         if (edit && canPick()) { e.preventDefault(); drag.current = 'ref'; putRef({ r, c }, { r, c }); return; }
@@ -1107,6 +1122,7 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
           </tbody>
         </table>
       </div>
+      {rulesOpen && <SheetRulesDialog rules={data.rules ?? []} range={rangeName(sel)} onChange={sheets.setRules} onClose={() => { setRulesOpen(false); grid.current?.focus(); }} />}
       {filters && filterPop && createPortal(
         <FilterPop key={filterPop.c} x={filterPop.x} y={filterPop.y} label={shown(0, filterPop.c) || columnName(filterPop.c)}
           choices={filterChoices(data.values, filterPop.c, 1, filterTo)} hide={filters[filterPop.c] ?? []}

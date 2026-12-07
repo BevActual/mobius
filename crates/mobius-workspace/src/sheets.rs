@@ -1,7 +1,8 @@
 //! Sheets: each workbook is a folder in `<workspace>/sheets`, each of its sheets a CSV file (`Budget.csv`), so any
 //! spreadsheet app can open them and the agent can read them as text. A cell starting with `=` is a formula, worked out
 //! by [`crate::formula`]. The order of the sheets is kept in `.order` inside the folder, and the workbook's charts in
-//! `.charts.json`: each one on a sheet, drawn from a range of it, placed at a cell.
+//! `.charts.json`: each one on a sheet, drawn from a range of it, placed at a cell. Its conditional formatting is in
+//! `.rules.json`: each rule colours the cells of a range on a sheet that meet it (Excel's and Sheets' highlight rules).
 //!
 //! As with notes and tasks, a checkpoint is taken before the agent changes a workbook, so it can be put back.
 use std::fs;
@@ -24,6 +25,11 @@ const MAX_CELL: usize = 10_000;
 const MAX_WRITE: usize = 2_000;
 const CHARTS: &str = ".charts.json";
 const MAX_CHARTS: usize = 20;
+/// The workbook's conditional formatting: each rule on a sheet colours the cells of a range that meet it.
+const RULES: &str = ".rules.json";
+const MAX_RULES: usize = 50;
+const RULE_WHEN: [&str; 9] = ["gt", "lt", "between", "eq", "neq", "contains", "blank", "notBlank", "scale"];
+const RULE_TONES: [&str; 10] = ["red", "amber", "yellow", "green", "teal", "blue", "violet", "pink", "stone", "ink"];
 const CHART_KINDS: [&str; 3] = ["column", "line", "area"];
 
 // ---- CSV ------------------------------------------------------------------------------------------------------------
@@ -130,7 +136,13 @@ pub fn tool_descriptions() -> Vec<Value> {
                     "items": { "type": "object", "properties": {
                         "kind": { "type": "string", "enum": ["column", "line", "area"] }, "range": { "type": "string", "description": "Such as A1:C7." },
                         "title": { "type": "string" }, "at": { "type": "string", "description": "The cell its top left corner sits on, such as E2." },
-                        "remove": { "type": "boolean" } }, "required": ["at"] } } },
+                        "remove": { "type": "boolean" } }, "required": ["at"] } },
+                "rules": { "type": "array", "description": "Conditional formatting on this sheet: each rule colours the cells of its range that meet it (fill the cell, ink the text). when: gt, lt (value a number), between (value and value2), eq, neq, contains (value a word or number), blank, notBlank, or scale (a colour scale: the larger the number, the stronger the fill). Colours: red, amber, yellow, green, teal, blue, violet, pink, stone, ink. A rule with the id of one already there replaces it; remove: true takes it away. Later rules win where two colour a cell.",
+                    "items": { "type": "object", "properties": {
+                        "id": { "type": "string", "description": "Leave out for a new rule." }, "range": { "type": "string", "description": "Such as B2:B20." },
+                        "when": { "type": "string", "enum": ["gt", "lt", "between", "eq", "neq", "contains", "blank", "notBlank", "scale"] },
+                        "value": { "type": "string" }, "value2": { "type": "string" },
+                        "fill": { "type": "string" }, "ink": { "type": "string" }, "remove": { "type": "boolean" } } } } },
                 "required": ["workbook"] } }),
     ]
 }
@@ -228,7 +240,8 @@ impl Sheets {
         let map: Book = book.iter().map(|(n, r)| (n.as_str(), r.as_slice())).collect();
         let values = compute(&map, sheet);
         let charts: Vec<Value> = self.charts(workbook).into_iter().filter(|c| c["sheet"] == sheet).collect();
-        Ok(json!({ "workbook": workbook, "sheet": sheet, "sheets": book.iter().map(|(n, _)| n).collect::<Vec<_>>(), "cells": rows, "values": values, "version": version, "charts": charts }))
+        let rules: Vec<Value> = self.rules(workbook).into_iter().filter(|c| c["sheet"] == sheet).collect();
+        Ok(json!({ "workbook": workbook, "sheet": sheet, "sheets": book.iter().map(|(n, _)| n).collect::<Vec<_>>(), "cells": rows, "values": values, "version": version, "charts": charts, "rules": rules }))
     }
 
     /// Every chart in a workbook, each with the sheet it is on.
@@ -242,6 +255,94 @@ impl Sheets {
             return match fs::remove_file(&file) { Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()), _ => Ok(()) };
         }
         fs::write(file, serde_json::to_string_pretty(charts).map_err(|e| e.to_string())?).map_err(|e| e.to_string())
+    }
+
+    /// Every conditional formatting rule in a workbook, each with the sheet it is on, in the order they apply.
+    pub fn rules(&self, workbook: &str) -> Vec<Value> {
+        self.folder(workbook).ok().and_then(|d| fs::read_to_string(d.join(RULES)).ok()).and_then(|t| serde_json::from_str::<Vec<Value>>(&t).ok()).unwrap_or_default()
+    }
+
+    fn set_rules(&self, workbook: &str, rules: &[Value]) -> Res<()> {
+        let file = self.folder(workbook)?.join(RULES);
+        if rules.is_empty() {
+            return match fs::remove_file(&file) { Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()), _ => Ok(()) };
+        }
+        fs::write(file, serde_json::to_string_pretty(rules).map_err(|e| e.to_string())?).map_err(|e| e.to_string())
+    }
+
+    /// The person's own conditional formatting change from the Sheets window, then the sheet as it is now.
+    pub fn set_sheet_rules(&self, workbook: &str, sheet: &str, asked: &[Value]) -> Res<Value> {
+        self.change_rules(workbook, sheet, asked)?;
+        self.read(workbook, sheet)
+    }
+
+    /// Adds, replaces (by its id) or removes rules on one sheet, each checked before anything is kept. A rule without
+    /// an id is new and gets one.
+    fn change_rules(&self, workbook: &str, sheet: &str, asked: &[Value]) -> Res<Vec<Value>> {
+        let mut rules = self.rules(workbook);
+        for want in asked {
+            let text = |k: &str| want.get(k).and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty());
+            let id = match text("id") {
+                Some(id) if id.len() <= 20 && id.chars().all(|c| c.is_ascii_alphanumeric()) => id.to_owned(),
+                Some(id) => return Err(format!("{id} is not a rule id")),
+                None => (1..).map(|n| format!("r{n}")).find(|c| !rules.iter().any(|r| r["id"] == c.as_str())).unwrap_or_default(),
+            };
+            let at = rules.iter().position(|r| r["sheet"] == sheet && r["id"] == id.as_str());
+            if want.get("remove").and_then(Value::as_bool).unwrap_or(false) {
+                if let Some(i) = at {
+                    rules.remove(i);
+                }
+                continue;
+            }
+            let range = text("range").ok_or("each rule needs range, such as B2:B20")?.to_uppercase();
+            let (from, to) = range.split_once(':').unwrap_or((&range, &range));
+            let ((r1, c1), (r2, c2)) = (parse_cell(from).ok_or_else(|| format!("{from} is not a cell address"))?, parse_cell(to).ok_or_else(|| format!("{to} is not a cell address"))?);
+            if r2 < r1 || c2 < c1 {
+                return Err(format!("{range} runs backwards; write it top left to bottom right"));
+            }
+            let when = text("when").ok_or("each rule needs when: gt, lt, between, eq, neq, contains, blank, notBlank or scale")?;
+            if !RULE_WHEN.contains(&when) {
+                return Err(format!("{when} is not a rule; use gt, lt, between, eq, neq, contains, blank, notBlank or scale"));
+            }
+            let value = want.get("value").map(|v| match v { Value::String(s) => s.trim().to_owned(), other => other.to_string() }).filter(|v| !v.is_empty());
+            let value2 = want.get("value2").map(|v| match v { Value::String(s) => s.trim().to_owned(), other => other.to_string() }).filter(|v| !v.is_empty());
+            if matches!(when, "gt" | "lt" | "between") && value.as_deref().and_then(|v| v.parse::<f64>().ok()).is_none() {
+                return Err(format!("a {when} rule needs value, a number"));
+            }
+            if when == "between" && value2.as_deref().and_then(|v| v.parse::<f64>().ok()).is_none() {
+                return Err("a between rule needs value2, a number".into());
+            }
+            if matches!(when, "eq" | "neq" | "contains") && value.is_none() {
+                return Err(format!("a {when} rule needs value"));
+            }
+            let tone = |k: &str| -> Res<Option<String>> {
+                match text(k) {
+                    Some(t) if RULE_TONES.contains(&t) => Ok(Some(t.to_owned())),
+                    Some(t) => Err(format!("{t} is not a colour; use {}", RULE_TONES.join(", "))),
+                    None => Ok(None),
+                }
+            };
+            let (fill, ink) = (tone("fill")?, tone("ink")?);
+            let mut rule = json!({ "sheet": sheet, "id": id, "range": if from == to { from.to_owned() } else { range.clone() }, "when": when, "fill": fill.unwrap_or_else(|| if when == "scale" { "green".into() } else { "red".into() }) });
+            if let Some(v) = value.filter(|_| !matches!(when, "blank" | "notBlank" | "scale")) {
+                rule["value"] = json!(v.chars().take(200).collect::<String>());
+            }
+            if let Some(v) = value2.filter(|_| when == "between") {
+                rule["value2"] = json!(v);
+            }
+            if let Some(i) = ink.filter(|_| when != "scale") {
+                rule["ink"] = json!(i);
+            }
+            match at {
+                Some(i) => rules[i] = rule,
+                None => rules.push(rule),
+            }
+        }
+        if rules.len() > MAX_RULES {
+            return Err(format!("a workbook holds at most {MAX_RULES} rules"));
+        }
+        self.set_rules(workbook, &rules)?;
+        Ok(rules.into_iter().filter(|c| c["sheet"] == sheet).collect())
     }
 
     /// The person's own chart change from the Sheets window (Insert › Chart, the Chart tab): the same rules as
@@ -451,6 +552,15 @@ impl Sheets {
             }
             self.set_charts(workbook, &charts)?;
         }
+        let mut rules = self.rules(workbook);
+        if rules.iter().any(|c| c["sheet"] == sheet) {
+            for c in &mut rules {
+                if c["sheet"] == sheet {
+                    c["sheet"] = json!(name);
+                }
+            }
+            self.set_rules(workbook, &rules)?;
+        }
         Ok(json!({ "workbook": workbook, "sheet": name }))
     }
 
@@ -477,6 +587,15 @@ impl Sheets {
         if !copies.is_empty() {
             charts.extend(copies);
             self.set_charts(workbook, &charts)?;
+        }
+        let mut rules = self.rules(workbook);
+        let copies: Vec<Value> = rules.iter().filter(|c| c["sheet"] == sheet).cloned().map(|mut c| {
+            c["sheet"] = json!(chosen);
+            c
+        }).collect();
+        if !copies.is_empty() {
+            rules.extend(copies);
+            self.set_rules(workbook, &rules)?;
         }
         Ok(json!({ "workbook": workbook, "sheet": chosen }))
     }
@@ -506,6 +625,12 @@ impl Sheets {
         charts.retain(|c| c["sheet"] != sheet);
         if charts.len() != before {
             self.set_charts(workbook, &charts)?;
+        }
+        let mut rules = self.rules(workbook);
+        let before = rules.len();
+        rules.retain(|c| c["sheet"] != sheet);
+        if rules.len() != before {
+            self.set_rules(workbook, &rules)?;
         }
         Ok(json!({ "workbook": workbook, "removed": sheet }))
     }
@@ -544,9 +669,10 @@ impl Sheets {
                 let workbook = file_name_for(text("workbook").ok_or("which workbook?")?);
                 let empty = serde_json::Map::new();
                 let charts = args.get("charts").and_then(Value::as_array);
+                let rules = args.get("rules").and_then(Value::as_array);
                 let cells = match args.get("cells") {
                     Some(c) => c.as_object().ok_or("cells is an object of address to value")?,
-                    None if charts.is_some() => &empty,
+                    None if charts.is_some() || rules.is_some() => &empty,
                     None => return Err("cells is an object of address to value".into()),
                 };
                 let mut changes = Vec::new();
@@ -573,6 +699,9 @@ impl Sheets {
                 // Charts first: they are checked whole before anything is kept, so a wrong one changes nothing.
                 if let Some(charts) = charts {
                     out["charts"] = json!(self.change_charts(&workbook, &sheet, charts)?);
+                }
+                if let Some(rules) = rules {
+                    out["rules"] = json!(self.change_rules(&workbook, &sheet, rules)?);
                 }
                 if !changes.is_empty() {
                     let after = self.set_cells(&workbook, &sheet, &changes, None)?;
@@ -613,6 +742,19 @@ mod tests {
         s.run("sheets.write", &json!({ "workbook": "Trip", "charts": [{ "range": "A1:B3", "at": "D2" }] })).unwrap();
         let read = s.read("Trip", "Sheet 1").unwrap();
         assert_eq!(read["charts"], json!([{ "sheet": "Sheet 1", "kind": "column", "range": "A1:B3", "at": "D2" }]));
+        // Conditional formatting: added with an id, replaced by it, kept per sheet, checked whole.
+        let wrote: Value = serde_json::from_str(&s.run("sheets.write", &json!({ "workbook": "Trip", "rules": [
+            { "range": "b2:b3", "when": "gt", "value": 100, "fill": "red" },
+            { "range": "B2:B3", "when": "scale" } ] })).unwrap()).unwrap();
+        assert_eq!(wrote["rules"], json!([
+            { "sheet": "Sheet 1", "id": "r1", "range": "B2:B3", "when": "gt", "value": "100", "fill": "red" },
+            { "sheet": "Sheet 1", "id": "r2", "range": "B2:B3", "when": "scale", "fill": "green" } ]));
+        s.set_sheet_rules("Trip", "Sheet 1", &[json!({ "id": "r1", "range": "B2", "when": "contains", "value": "Hotel", "fill": "yellow", "ink": "ink" }), json!({ "id": "r2", "remove": true })]).unwrap();
+        assert_eq!(s.read("Trip", "Sheet 1").unwrap()["rules"], json!([{ "sheet": "Sheet 1", "id": "r1", "range": "B2", "when": "contains", "value": "Hotel", "fill": "yellow", "ink": "ink" }]));
+        for bad in [json!({ "range": "B2", "when": "gt" }), json!({ "range": "B2", "when": "soon" }), json!({ "range": "B2", "when": "blank", "fill": "plaid" }), json!({ "range": "C3:B2", "when": "blank" }), json!({ "range": "B2", "when": "between", "value": 1 })] {
+            assert!(s.set_sheet_rules("Trip", "Sheet 1", &[bad.clone()]).is_err(), "{bad}");
+        }
+        assert_eq!(s.rules("Trip").len(), 1);
         // A wrong chart changes nothing, cells included.
         for bad in [json!({ "range": "A1:B3" }), json!({ "kind": "pie", "range": "A1:B3", "at": "D9" }), json!({ "range": "A1:A3", "at": "D9" }), json!({ "range": "B3", "at": "D9" })] {
             assert!(s.run("sheets.write", &json!({ "workbook": "Trip", "cells": { "B2": "99" }, "charts": [bad] })).is_err());

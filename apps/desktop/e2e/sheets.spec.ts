@@ -423,3 +423,47 @@ test('Excel: the workbook saves as an .xlsx and opens again as a new workbook; l
   await expect(cell('D4')).toHaveText('4,800');
   if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'sheets-excel-opened.png') }); }
 });
+
+test('conditional formatting: rules from a workbook colour their cells, Home adds a rule for the chosen cells, and Remove takes it away', async () => {
+  const book = path.join(userData, 'workspace', 'sheets', 'Offsite budget');
+  // A colour scale over Total, kept as Mobius's sheets.write would keep it.
+  fs.writeFileSync(path.join(book, '.rules.json'), JSON.stringify([{ sheet: 'Budget', id: 'r1', range: 'D2:D4', when: 'scale', fill: 'green' }]));
+  await start();
+  await expect(cell('D2')).toHaveAttribute('data-rule', 'r1');
+  await expect(cell('D5')).not.toHaveAttribute('data-rule', /./);
+  // The largest total is shaded more strongly than the smallest.
+  const fill = (name: string) => cell(name).evaluate((el) => (el as HTMLElement).style.getPropertyValue('--rule-fill'));
+  expect(await fill('D2')).toContain('58%');
+  expect(await fill('D4')).toContain('8%');
+
+  // Home › Conditional formatting, with Qty chosen: over 5 in red.
+  await cell('B2').click();
+  await cell('B4').click({ modifiers: ['Shift'] });
+  await shell().getByRole('group', { name: 'Styles' }).getByRole('button', { name: 'Conditional formatting' }).click();
+  const dialog = shell().getByRole('dialog', { name: 'Conditional formatting' });
+  await expect(dialog.getByRole('list', { name: 'Rules on this sheet' }).getByRole('listitem')).toHaveText([/D2:D4 colour scale/]);
+  await expect(dialog.getByRole('textbox', { name: 'Cells' })).toHaveValue('B2:B4');
+  await dialog.getByRole('textbox', { name: 'Value' }).fill('5');
+  await dialog.getByRole('radiogroup', { name: 'Text colour' }).getByRole('radio', { name: 'Red' }).click();
+  await dialog.getByRole('button', { name: 'Add rule' }).click();
+  await expect(dialog.getByRole('listitem')).toHaveCount(2);
+  await expect(dialog.getByRole('listitem').nth(1)).toContainText('B2:B4 greater than 5');
+  const kept = () => JSON.parse(fs.readFileSync(path.join(book, '.rules.json'), 'utf8')) as { id: string; range: string; when: string; value?: string; fill: string; ink?: string }[];
+  expect(kept()[1]).toMatchObject({ id: 'r2', range: 'B2:B4', when: 'gt', value: '5', fill: 'red', ink: 'red' });
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'sheets-rules-dialog.png') }); }
+  await dialog.getByRole('button', { name: 'Done' }).click();
+  // Hotel's 14 is over 5 and Lunch's 8 too; the venue's 1 is not.
+  await expect(cell('B2')).toHaveAttribute('data-rule', 'r2');
+  await expect(cell('B4')).toHaveAttribute('data-rule', 'r2');
+  await expect(cell('B3')).not.toHaveAttribute('data-rule', /./);
+  await cell('F8').click();
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'sheets-rules.png') }); }
+
+  // Remove takes the scale away; its cells are plain again.
+  await shell().getByRole('group', { name: 'Styles' }).getByRole('button', { name: 'Conditional formatting' }).click();
+  await dialog.getByRole('button', { name: 'Remove D2:D4 colour scale' }).click();
+  await expect(dialog.getByRole('listitem')).toHaveCount(1);
+  await dialog.getByRole('button', { name: 'Done' }).click();
+  await expect(cell('D2')).not.toHaveAttribute('data-rule', /./);
+  expect(kept().map((r) => r.id)).toEqual(['r2']);
+});
