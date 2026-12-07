@@ -5213,6 +5213,18 @@ impl Bridge {
                 }),
                 _ => Err("a conversation and a message are needed".to_owned()),
             },
+            "sendFile" => match (text(0), text(1), option("name").and_then(Value::as_str), option("data").and_then(Value::as_str)) {
+                (Some(a), Some(c), Some(name), Some(data)) => {
+                    let mime = option("mime").and_then(Value::as_str).unwrap_or("");
+                    let thread = option("thread").and_then(Value::as_str).filter(|t| !t.is_empty());
+                    accounts.send_file(a, c, name, mime, data, thread).inspect(|_| changed(a, Some(c)))
+                }
+                _ => Err("a conversation and a file are needed".to_owned()),
+            },
+            "file" => match (text(0), args.get(1).filter(|f| f.is_object())) {
+                (Some(a), Some(f)) => accounts.file(a, f),
+                _ => Err("an attachment is needed".to_owned()),
+            },
             "markRead" => match (text(0), text(1), text(2)) {
                 (Some(a), Some(c), Some(ts)) => accounts.mark_read(a, c, ts).map(|()| json!({ "ok": true })),
                 _ => Err("a conversation is needed".to_owned()),

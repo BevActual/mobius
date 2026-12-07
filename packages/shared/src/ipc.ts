@@ -475,7 +475,9 @@ export interface MatrixVerification {
 }
 
 export interface ChatChannel { id: string; account: string; name: string; kind: 'channel' | 'direct' | 'group'; unread: number; mentions: number; /** When the last message came, in ms. */ last?: number; /** Matrix: end-to-end encrypted, so it can't be read until this device is verified. */ encrypted?: boolean; /** Matrix: the network a bridge carries it from, such as WhatsApp. */ bridge?: string }
-export interface ChatMessage { id: string; channel: string; author: { id: string; name: string; me?: boolean }; text: string; /** When it was sent, in ms. */ at: number; /** The message this one answers, in a thread. */ thread?: string; replies?: number; /** Who has replied in its thread, when the service says. */ repliers?: { id?: string; name: string }[]; /** When its thread was last replied to, in ms. */ lastReply?: number; reactions?: { emoji: string; count: number; mine?: boolean }[]; edited?: boolean }
+/** A picture, video, sound or file in a message (Matrix): `url` an `mxc://` address, `enc` its key in an encrypted room. */
+export interface ChatFile { name: string; kind: 'picture' | 'file' | 'video' | 'audio'; url: string; mime?: string; size?: number; enc?: Record<string, unknown> }
+export interface ChatMessage { /** What it carries, when it is a picture or file. */ file?: ChatFile; id: string; channel: string; author: { id: string; name: string; me?: boolean }; text: string; /** When it was sent, in ms. */ at: number; /** The message this one answers, in a thread. */ thread?: string; replies?: number; /** Who has replied in its thread, when the service says. */ repliers?: { id?: string; name: string }[]; /** When its thread was last replied to, in ms. */ lastReply?: number; reactions?: { emoji: string; count: number; mine?: boolean }[]; edited?: boolean }
 export interface ChatChanged { account: string; channel?: string | null }
 export type ChatSignIn = { ok: true; account: { id: string; service: ChatService; name: string } } | { ok: false; message: string };
 
@@ -1137,6 +1139,10 @@ export interface MobiusBridge {
     /** Newest last; `before` pages back, `thread` reads one thread's replies. */
     history(account: string, channel: string, options?: { before?: string; thread?: string; limit?: number }): Promise<ChatMessage[] | NotesFailure>;
     send(account: string, channel: string, text: string, thread?: string): Promise<ChatMessage | NotesFailure>;
+    /** Sends a file the person chose (`data` base64; Matrix rooms only for now). Only from the person's own Send. */
+    sendFile?(account: string, channel: string, file: { name: string; mime: string; data: string; thread?: string }): Promise<ChatMessage | NotesFailure>;
+    /** An attachment's bytes (base64), decrypted when it came from an encrypted room. */
+    file?(account: string, file: ChatFile): Promise<{ data: string } | NotesFailure>;
     markRead(account: string, channel: string, upTo: string): Promise<void>;
     /** Slack: unread from this message on. */
     markUnread?(account: string, channel: string, message: string): Promise<{ ok: true } | NotesFailure>;

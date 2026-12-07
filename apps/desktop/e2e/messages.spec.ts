@@ -283,3 +283,39 @@ test('rich text, find, @ and : suggestions, pin and mute, drafts kept, earlier m
   await expect(log).not.toContainText('Fixed the build');
   expect(await shell().evaluate(() => (window as unknown as { chatCalls: string[] }).chatCalls)).toEqual(['edit m3 Fixed the build', 'delete m3']);
 });
+
+test('a Matrix room: a file sent from the paperclip, a picture shown in the log, and a file saved to Files', async () => {
+  const matrix = await startMatrix([
+    { id: '$1', sender: '@sam:x', name: 'Sam', body: 'The board from today', at: 1_000 },
+    { id: '$2', sender: '@sam:x', name: 'Sam', body: 'whiteboard.png', at: 2_000, file: { kind: 'm.image', media: 'pic', mime: 'image/png', size: 70 } },
+    { id: '$3', sender: '@sam:x', name: 'Sam', body: 'minutes.txt', at: 3_000, file: { kind: 'm.file', media: 'doc', mime: 'text/plain', size: 15 } },
+  ]);
+  // A 1×1 PNG, and a text file.
+  matrix.media.set('pic', Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64'));
+  matrix.media.set('doc', Buffer.from('Minutes: ship.\n'));
+  try {
+    await start();
+    const signedIn = await shell().evaluate((server) => window.mobius.messages!.matrixSignIn!(server, 'ana', 'pw'), matrix.origin);
+    expect(signedIn).toMatchObject({ service: 'matrix' });
+    await openMessages();
+    await shell().getByRole('complementary', { name: 'Conversations' }).getByRole('button', { name: /^Ops/ }).click();
+    const log = shell().getByRole('log', { name: '#Ops' });
+    // The picture shows in the log, read from the server; the file is a card with its size.
+    await expect(log.getByRole('img', { name: 'whiteboard.png' })).toBeVisible();
+    await expect.poll(() => log.getByRole('img', { name: 'whiteboard.png' }).evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(1);
+    const card = log.getByRole('group', { name: 'minutes.txt' });
+    await expect(card).toContainText('15 B');
+    await card.getByRole('button', { name: 'Save to Files' }).click();
+    await expect(shell().getByRole('status').filter({ hasText: 'Saved to Downloads/minutes.txt in Files.' })).toBeVisible();
+    expect(fs.readFileSync(path.join(userData, 'workspace', 'Downloads', 'minutes.txt'), 'utf8')).toBe('Minutes: ship.\n');
+    // The paperclip sends a file the person chose: uploaded, then posted as a file.
+    await shell().getByRole('button', { name: 'Send a file' }).isVisible();
+    await shell().locator('input[aria-label="Files to send"]').setInputFiles({ name: 'plan.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF plan') });
+    await expect(log.getByRole('group', { name: 'plan.pdf' })).toBeVisible();
+    expect(matrix.sentContent.at(-1)).toMatchObject({ msgtype: 'm.file', body: 'plan.pdf', url: 'mxc://x/up1', info: { mimetype: 'application/pdf', size: 9 } });
+    expect(matrix.media.get('up1')?.toString()).toBe('%PDF plan');
+    if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'messages-files.png') }); }
+  } finally {
+    await matrix.close();
+  }
+});

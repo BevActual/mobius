@@ -33,6 +33,8 @@ const UNKNOWN_TOKEN: &str = "matrix:unknown-token";
 const PATH: &str = "/matrix";
 const MAX_WAIT: Duration = Duration::from_secs(15 * 60);
 const MAX_JSON: u64 = 8 * 1024 * 1024;
+/// The largest file sent or opened from a room: what most servers take (Synapse's default is 50 MB).
+pub const MAX_FILE: usize = 50 * 1024 * 1024;
 /// The first look at an account can be large: every room it is in.
 const MAX_SYNC: u64 = 64 * 1024 * 1024;
 pub const MAX_ROOMS: usize = 500;
@@ -300,6 +302,9 @@ pub fn message_of(e: &Value, room: &str, me: &str, names: &HashMap<String, Strin
         author["me"] = json!(true);
     }
     let mut out = json!({ "id": id, "channel": room, "author": author, "text": text, "at": e.get("origin_server_ts").and_then(Value::as_u64).unwrap_or(0) });
+    if let Some(file) = file_of(content) {
+        out["file"] = file;
+    }
     if relation == Some("m.thread")
         && let Some(p) = parent
     {
@@ -312,6 +317,47 @@ pub fn message_of(e: &Value, room: &str, me: &str, names: &HashMap<String, Strin
         out["edited"] = json!(true);
     }
     Some(out)
+}
+
+/// A picture's, file's, video's or sound's attachment as the app keeps it (`ChatFile`): its name, kind, size and where
+/// it is (`url`, an `mxc://` address), with the key to open it in an encrypted room (`enc`, as the event's `file`).
+pub fn file_of(content: &Value) -> Option<Value> {
+    let kind = match content.get("msgtype").and_then(Value::as_str)? {
+        "m.image" => "picture",
+        "m.file" => "file",
+        "m.video" => "video",
+        "m.audio" => "audio",
+        _ => return None,
+    };
+    let (url, enc) = match content.get("file") {
+        Some(f) => (str_at(f, "/url")?, Some(json!({ "v": f.get("v"), "key": f.get("key"), "iv": f.get("iv"), "hashes": f.get("hashes") }))),
+        None => (str_at(content, "/url")?, None),
+    };
+    if !url.starts_with("mxc://") {
+        return None;
+    }
+    let name = content.get("filename").and_then(Value::as_str).or_else(|| content.get("body").and_then(Value::as_str)).unwrap_or("file");
+    let mut out = json!({ "name": name, "kind": kind, "url": url });
+    if let Some(m) = str_at(content, "/info/mimetype") {
+        out["mime"] = json!(m);
+    }
+    if let Some(n) = content.pointer("/info/size").and_then(Value::as_u64) {
+        out["size"] = json!(n);
+    }
+    if let Some(e) = enc {
+        out["enc"] = e;
+    }
+    Some(out)
+}
+
+/// The message type for a file by its MIME type.
+fn msgtype_for(mime: &str) -> &'static str {
+    match mime.split('/').next().unwrap_or("") {
+        "image" => "m.image",
+        "video" => "m.video",
+        "audio" => "m.audio",
+        _ => "m.file",
+    }
 }
 
 impl Synced {
@@ -750,6 +796,97 @@ impl Matrix {
         Ok(sent)
     }
 
+    /// Sends a file the person chose, in the room or in a thread: uploaded to the server (encrypted first in an encrypted
+    /// room, as every Matrix app does it) and posted as a picture, video, sound or file. Only ever from their own Send.
+    #[allow(clippy::too_many_arguments)]
+    pub fn send_file(&self, account: &str, s: &Session, room: &str, name: &str, mime: &str, data: &[u8], thread: Option<&str>, crypto: Option<&Crypto>) -> Res<Value> {
+        if data.len() > MAX_FILE {
+            return Err("That file is too large to send (50 MB at most).".into());
+        }
+        let crypto = self.writing_crypto(account, room, crypto)?;
+        let mime = if mime.is_empty() { "application/octet-stream" } else { mime };
+        let msgtype = msgtype_for(mime);
+        let mut content = json!({ "msgtype": msgtype, "body": name, "filename": name, "info": { "mimetype": mime, "size": data.len() } });
+        if crypto.is_some() {
+            let mut reader = std::io::Cursor::new(data);
+            let mut encryptor = matrix_sdk_crypto::AttachmentEncryptor::new(&mut reader);
+            let mut sealed = Vec::with_capacity(data.len());
+            std::io::Read::read_to_end(&mut encryptor, &mut sealed).map_err(|e| format!("The file could not be encrypted: {e}"))?;
+            let info = serde_json::to_value(encryptor.finish()).map_err(|e| e.to_string())?;
+            let url = self.upload(s, name, "application/octet-stream", &sealed)?;
+            let mut file = info;
+            file["url"] = json!(url);
+            content["file"] = file;
+        } else {
+            content["url"] = json!(self.upload(s, name, mime, data)?);
+        }
+        if let Some(root) = thread {
+            content["m.relates_to"] = json!({ "rel_type": "m.thread", "event_id": root, "is_falling_back": true, "m.in_reply_to": { "event_id": root } });
+        }
+        let answer = self.send_content(s, room, content.clone(), crypto)?;
+        let id = str_at(&answer, "/event_id").ok_or("The Matrix server did not say it was sent.")?;
+        let names = self.known_names(account, room);
+        let e = json!({ "type": "m.room.message", "event_id": id, "sender": s.user, "origin_server_ts": now() * 1000, "content": content });
+        let mut sent = message_of(&e, room, &s.user, &names, thread).ok_or("The file was sent but could not be shown.")?;
+        if let Some(root) = thread {
+            sent["thread"] = json!(root);
+        }
+        Ok(sent)
+    }
+
+    /// Puts bytes on the server's media store; answers their `mxc://` address.
+    fn upload(&self, s: &Session, name: &str, mime: &str, data: &[u8]) -> Res<String> {
+        let url = endpoint(&s.homeserver, &["_matrix", "media", "v3", "upload"], &[("filename", name)])?;
+        let response = self.slow.post(&url).header("Authorization", &format!("Bearer {}", s.access)).header("Content-Type", mime).send(data);
+        let (status, answer) = Matrix::read(response, MAX_JSON)?;
+        if !(200..300).contains(&status) {
+            return Err(failed(status, &answer));
+        }
+        str_at(&answer, "/content_uri").filter(|u| u.starts_with("mxc://")).map(str::to_owned).ok_or_else(|| "The Matrix server did not say where it kept the file.".into())
+    }
+
+    /// A room's attachment (`ChatFile`), fetched and, from an encrypted room, decrypted and checked against its hash.
+    pub fn download(&self, s: &Session, file: &Value) -> Res<Vec<u8>> {
+        let url = str_at(file, "/url").ok_or("That attachment has no address.")?;
+        let (server, media) = url.strip_prefix("mxc://").and_then(|r| r.split_once('/')).filter(|(a, b)| !a.is_empty() && !b.is_empty() && !b.contains('/')).ok_or("That attachment's address is not one Matrix uses.")?;
+        // Authenticated media (Matrix 1.11) first; an older server only has the open address.
+        let mut data = self.fetch(s, &["_matrix", "client", "v1", "media", "download", server, media], true);
+        if matches!(&data, Err(e) if e.starts_with("404") || e.contains("M_UNRECOGNIZED") || e.contains("M_NOT_FOUND")) {
+            data = self.fetch(s, &["_matrix", "media", "v3", "download", server, media], false);
+        }
+        let data = data.map_err(|e| e.split_once(' ').map_or(e.clone(), |(_, rest)| rest.to_owned()))?;
+        let Some(enc) = file.get("enc") else { return Ok(data) };
+        let info: matrix_sdk_crypto::MediaEncryptionInfo = serde_json::from_value(enc.clone()).map_err(|_| "That attachment's key could not be read.")?;
+        let mut reader = std::io::Cursor::new(data);
+        let mut decryptor = matrix_sdk_crypto::AttachmentDecryptor::new(&mut reader, info).map_err(|e| format!("That attachment could not be opened: {e}"))?;
+        let mut open = Vec::new();
+        std::io::Read::read_to_end(&mut decryptor, &mut open).map_err(|_| "That attachment did not match what was sent, so it was not opened.")?;
+        Ok(open)
+    }
+
+    /// The bytes at a media address, up to MAX_FILE. A failure starts with its HTTP status.
+    fn fetch(&self, s: &Session, parts: &[&str], auth: bool) -> Res<Vec<u8>> {
+        let url = endpoint(&s.homeserver, parts, &[])?;
+        let r = self.slow.get(&url);
+        let response = if auth { r.header("Authorization", &format!("Bearer {}", s.access)).call() } else { r.call() };
+        let response = match response {
+            Ok(r) => r,
+            Err(ureq::Error::StatusCode(code)) => return Err(format!("{code} The Matrix server would not give the file ({code}).")),
+            Err(e) => return Err(format!("0 Could not reach the Matrix server: {e}")),
+        };
+        let status = response.status().as_u16();
+        let mut body = Vec::new();
+        std::io::Read::read_to_end(&mut std::io::Read::take(response.into_body().into_reader(), MAX_FILE as u64 + 1), &mut body).map_err(|e| format!("0 The file did not arrive whole: {e}"))?;
+        if !(200..300).contains(&status) {
+            let answer: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
+            return Err(format!("{status} {}", failed(status, &answer)));
+        }
+        if body.len() > MAX_FILE {
+            return Err("0 That file is too large to open here (50 MB at most).".into());
+        }
+        Ok(body)
+    }
+
     /// Sends one room message's content, encrypted when `crypto` is given, and answers the server's reply.
     fn send_content(&self, s: &Session, room: &str, content: Value, crypto: Option<&Crypto>) -> Res<Value> {
         let txn = random_text(12)?;
@@ -1071,6 +1208,8 @@ pub(crate) mod tests {
         let lg = log.clone();
         std::thread::spawn(move || {
             let mut minted = 0;
+            // The media store: what was uploaded, by its id; `old.png` is only at the unauthenticated address.
+            let mut media: HashMap<String, Vec<u8>> = HashMap::from([("old".to_owned(), b"old picture".to_vec())]);
             for stream in listener.incoming() {
                 let Ok(mut s) = stream else { break };
                 let mut data = Vec::new();
@@ -1103,6 +1242,25 @@ pub(crate) mod tests {
                 let json_body: Value = serde_json::from_str(&body).unwrap_or(Value::Null);
                 let arg = |k: &str| url::form_urlencoded::parse(body.as_bytes()).find(|(n, _)| n == k).map(|(_, v)| v.into_owned()).unwrap_or_default();
                 let signed = auth.starts_with("Bearer access-") && !auth.ends_with("expired");
+                // Media: raw bytes up and down (authenticated at /client/v1, open at the older /media/v3).
+                let raw: Option<(u16, Vec<u8>)> = match (method.as_str(), path.as_str()) {
+                    ("POST", "/_matrix/media/v3/upload") if signed => {
+                        let id = format!("m{}", media.len());
+                        media.insert(id.clone(), data[end + 4..].to_vec());
+                        Some((200, json!({ "content_uri": format!("mxc://x/{id}") }).to_string().into_bytes()))
+                    }
+                    ("GET", p) if signed && p.starts_with("/_matrix/client/v1/media/download/x/") => {
+                        let id = &p["/_matrix/client/v1/media/download/x/".len()..];
+                        media.get(id).filter(|_| id != "old").map(|b| (200, b.clone())).or(Some((404, json!({ "errcode": "M_NOT_FOUND", "error": "Not found" }).to_string().into_bytes())))
+                    }
+                    ("GET", p) if p.starts_with("/_matrix/media/v3/download/x/") => media.get(&p["/_matrix/media/v3/download/x/".len()..]).map(|b| (200, b.clone())),
+                    _ => None,
+                };
+                if let Some((status, bytes)) = raw {
+                    let _ = write!(s, "HTTP/1.1 {status} X\r\ncontent-type: application/octet-stream\r\ncontent-length: {}\r\nconnection: close\r\n\r\n", bytes.len());
+                    let _ = s.write_all(&bytes);
+                    continue;
+                }
                 let (status, answer) = match (method.as_str(), path.as_str()) {
                     ("GET", "/_matrix/client/versions") => (200, json!({ "versions": ["v1.11"] })),
                     ("GET", "/.well-known/matrix/client") => (404, json!({})),
@@ -1236,6 +1394,42 @@ pub(crate) mod tests {
         assert!(log.iter().any(|l| l.starts_with("PUT /_matrix/client/v3/rooms/!ops:x/send/m.room.message/") && l.contains("\"rel_type\":\"m.thread\"") && l.contains("Fixed & green")));
         assert!(log.iter().any(|l| l.starts_with("POST /_matrix/client/v3/rooms/!ops:x/read_markers") && l.contains("\"m.fully_read\":\"$b\"")));
         assert!(log.iter().any(|l| l.starts_with("GET /_matrix/client/v3/rooms/!ops:x/context/$b")));
+    }
+
+    #[test]
+    fn a_file_is_uploaded_sent_and_opened_and_an_encrypted_one_is_opened_only_whole() {
+        let (url, log) = server(false);
+        let matrix = Matrix::new();
+        let s = matrix.password_sign_in(&url, "ana", "pw").unwrap();
+        matrix.channels("acc", &s, None).unwrap();
+        let sent = matrix.send_file("acc", &s, "!ops:x", "plan.pdf", "application/pdf", b"%PDF plan", Some("$a"), None).unwrap();
+        assert_eq!(sent["file"], json!({ "name": "plan.pdf", "kind": "file", "url": "mxc://x/m1", "mime": "application/pdf", "size": 9 }));
+        assert_eq!((sent["text"].as_str(), sent["thread"].as_str()), (Some("(file) plan.pdf"), Some("$a")));
+        assert_eq!(matrix.download(&s, &sent["file"]).unwrap(), b"%PDF plan");
+        {
+            let log = log.lock().unwrap();
+            assert!(log.iter().any(|l| l.starts_with("PUT /_matrix/client/v3/rooms/!ops:x/send/m.room.message/") && l.contains("\"msgtype\":\"m.file\"") && l.contains("\"url\":\"mxc://x/m1\"")));
+        }
+        // A picture is sent as one; an older server's file is fetched at the open address.
+        let pic = matrix.send_file("acc", &s, "!ops:x", "cat.png", "image/png", b"png", None, None).unwrap();
+        assert_eq!(pic["file"]["kind"], "picture");
+        assert_eq!(matrix.download(&s, &json!({ "url": "mxc://x/old" })).unwrap(), b"old picture");
+        assert!(matrix.download(&s, &json!({ "url": "https://x/evil" })).is_err());
+        // An encrypted room's file: uploaded sealed, opened with its key, refused when the bytes were changed.
+        let mut reader = std::io::Cursor::new(b"secret minutes".to_vec());
+        let mut enc = matrix_sdk_crypto::AttachmentEncryptor::new(&mut reader);
+        let mut sealed = Vec::new();
+        std::io::Read::read_to_end(&mut enc, &mut sealed).unwrap();
+        let key = serde_json::to_value(enc.finish()).unwrap();
+        let url_sealed = matrix.upload(&s, "minutes.txt", "application/octet-stream", &sealed).unwrap();
+        let content = json!({ "msgtype": "m.file", "body": "minutes.txt", "file": { "url": url_sealed, "v": key["v"], "key": key["key"], "iv": key["iv"], "hashes": key["hashes"] } });
+        let file = file_of(&content).unwrap();
+        assert_eq!(matrix.download(&s, &file).unwrap(), b"secret minutes");
+        sealed[0] ^= 1;
+        let tampered = matrix.upload(&s, "minutes.txt", "application/octet-stream", &sealed).unwrap();
+        let mut bad = file.clone();
+        bad["url"] = json!(tampered);
+        assert!(matrix.download(&s, &bad).is_err());
     }
 
     #[test]

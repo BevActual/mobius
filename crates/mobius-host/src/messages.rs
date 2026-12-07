@@ -268,6 +268,31 @@ impl Accounts {
         })
     }
 
+    /// Sends a file the person chose (`data` as base64). Matrix rooms only for now; only from the person's own Send.
+    pub fn send_file(&self, id: &str, channel: &str, name: &str, mime: &str, data: &str, thread: Option<&str>) -> Res<Value> {
+        if !self.is_matrix(id) {
+            return Err("Sending files works in Matrix rooms for now.".into());
+        }
+        let name = name.trim();
+        if name.is_empty() || name.chars().count() > 255 || name.contains(['/', '\\']) {
+            return Err("That file's name can't be sent.".into());
+        }
+        if data.len() > matrix::MAX_FILE / 3 * 4 + 4 {
+            return Err("That file is too large to send (50 MB at most).".into());
+        }
+        let bytes = base64::Engine::decode(&base64::engine::general_purpose::STANDARD, data).map_err(|_| "That file could not be read.")?;
+        self.with_matrix(id, |m, s| m.send_file(id, s, channel, name, mime, &bytes, thread, self.crypto_for(id, s).as_deref()))
+    }
+
+    /// An attachment from a message (`ChatFile`), as base64, decrypted when it came from an encrypted room.
+    pub fn file(&self, id: &str, file: &Value) -> Res<Value> {
+        if !self.is_matrix(id) {
+            return Err("Opening files works in Matrix rooms for now.".into());
+        }
+        let bytes = self.with_matrix(id, |m, s| m.download(s, file))?;
+        Ok(json!({ "data": base64::Engine::encode(&base64::engine::general_purpose::STANDARD, &bytes) }))
+    }
+
     pub fn mark_read(&self, id: &str, channel: &str, up_to: &str) -> Res<()> {
         if self.is_service(id, "telegram") {
             return self.with_telegram(id, |t, kept, _| t.mark_read(id, kept, channel).map(|changed| ((), changed)));

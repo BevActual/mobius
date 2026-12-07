@@ -691,6 +691,8 @@ export function createTauriBridge(): MobiusBridge {
       channels: (account) => call('messages', 'channels', [account], () => []),
       history: (account, channel, options) => call('messages', 'history', [account, channel, options ?? {}], () => []),
       send: (account, channel, text, thread) => call('messages', 'send', [account, channel, text, thread ?? ''], () => ({ ok: false as const, message: 'Messages is not available.' })),
+      sendFile: (account, channel, file) => call('messages', 'sendFile', [account, channel, file], () => ({ ok: false as const, message: 'Messages is not available.' })),
+      file: (account, file) => call('messages', 'file', [account, file], () => ({ ok: false as const, message: 'Messages is not available.' })),
       markRead: async (account, channel, upTo) => { await call('messages', 'markRead', [account, channel, upTo], () => null); },
       markUnread: (account, channel, message) => call('messages', 'markUnread', [account, channel, message], () => ({ ok: false as const, message: 'Messages is not available.' })),
       permalink: (account, channel, message) => call('messages', 'permalink', [account, channel, message], () => ({ ok: false as const, message: 'Messages is not available.' })),

@@ -6,6 +6,10 @@ export interface MatrixFixture {
   origin: string;
   /** Every message sent into a room, as its body. */
   sent: string[];
+  /** Every message sent into a room, as its whole content. */
+  sentContent: Record<string, unknown>[];
+  /** What was uploaded, by its `mxc://x/<id>` id. */
+  media: Map<string, Buffer>;
   close(): Promise<void>;
 }
 
@@ -15,14 +19,20 @@ export interface FakeChatMessage {
   name: string;
   body: string;
   at: number;
+  /** A picture or file it carries, by its id in the media store. */
+  file?: { kind: 'm.image' | 'm.file'; media: string; mime: string; size: number };
 }
 
 export async function startMatrix(messages: FakeChatMessage[]): Promise<MatrixFixture> {
   const sent: string[] = [];
+  const sentContent: Record<string, unknown>[] = [];
+  const media = new Map<string, Buffer>();
   const server = http.createServer((req, res) => {
-    let body = '';
-    req.on('data', (chunk: Buffer) => (body += chunk.toString()));
+    const chunks: Buffer[] = [];
+    req.on('data', (chunk: Buffer) => chunks.push(chunk));
     req.on('end', () => {
+      const raw = Buffer.concat(chunks);
+      const body = raw.toString();
       const url = new URL(req.url ?? '/', 'http://x');
       const path = decodeURIComponent(url.pathname);
       const signed = (req.headers.authorization ?? '') === 'Bearer access-1';
@@ -55,12 +65,24 @@ export async function startMatrix(messages: FakeChatMessage[]): Promise<MatrixFi
       }
       if (key === 'GET /_matrix/client/v3/rooms/!ops:x/messages') {
         return answer(200, {
-          chunk: [...messages].reverse().map((m) => ({ type: 'm.room.message', event_id: m.id, sender: m.sender, origin_server_ts: m.at, content: { msgtype: 'm.text', body: m.body } })),
+          chunk: [...sentContent.map((content, i): Record<string, unknown> => ({ type: 'm.room.message', event_id: `$sent${i + 1}`, sender: '@ana:x', origin_server_ts: (messages.at(-1)?.at ?? 0) + i + 1, content }))].reverse().concat([...messages].reverse().map((m) => ({ type: 'm.room.message', event_id: m.id, sender: m.sender, origin_server_ts: m.at, content: m.file ? { msgtype: m.file.kind, body: m.body, url: `mxc://x/${m.file.media}`, info: { mimetype: m.file.mime, size: m.file.size } } : { msgtype: 'm.text', body: m.body } } as Record<string, unknown>))),
           state: messages.map((m) => ({ type: 'm.room.member', state_key: m.sender, content: { membership: 'join', displayname: m.name } })),
           start: 't0',
         });
       }
+      if (key === 'POST /_matrix/media/v3/upload') {
+        const id = `up${[...media.keys()].filter((k) => k.startsWith('up')).length + 1}`;
+        media.set(id, raw);
+        return answer(200, { content_uri: `mxc://x/${id}` });
+      }
+      if (req.method === 'GET' && path.startsWith('/_matrix/client/v1/media/download/x/')) {
+        const got = media.get(path.slice('/_matrix/client/v1/media/download/x/'.length));
+        if (!got) return answer(404, { errcode: 'M_NOT_FOUND', error: 'Not found' });
+        res.writeHead(200, { 'content-type': 'application/octet-stream' });
+        return res.end(got);
+      }
       if (req.method === 'PUT' && path.startsWith('/_matrix/client/v3/rooms/!ops:x/send/m.room.message/')) {
+        sentContent.push(JSON.parse(body || '{}') as Record<string, unknown>);
         sent.push((JSON.parse(body || '{}') as { body?: string }).body ?? '');
         return answer(200, { event_id: `$sent${sent.length}` });
       }
@@ -72,6 +94,8 @@ export async function startMatrix(messages: FakeChatMessage[]): Promise<MatrixFi
   return {
     origin: `http://127.0.0.1:${port}`,
     sent,
+    sentContent,
+    media,
     close: () => new Promise<void>((resolve) => server.close(() => resolve())),
   };
 }
