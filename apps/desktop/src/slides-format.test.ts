@@ -141,6 +141,18 @@ describe('builds', () => {
   });
 });
 
+describe('videos', () => {
+  it('keeps a clip box to one of the deck’s own files, with its playback choices', async () => {
+    const { readBox, writeBox } = await import('./slides-format');
+    const box = readBox('{"kind":"video","x":26,"y":26,"w":48,"h":48,"src":"Deck%20files/demo.mp4","autoplay":true,"loop":"yes","fill":"#ff0000","text":"x"}');
+    expect(box).toEqual({ kind: 'video', x: 26, y: 26, w: 48, h: 48, src: 'Deck%20files/demo.mp4', autoplay: true });
+    expect(readBox(writeBox(box!).slice('<!-- box: '.length, -' -->'.length))).toEqual(box);
+    for (const src of ['https://example.com/a.mp4', '/etc/a.mp4', 'Deck files/../../a.mp4', 'Deck files/a.exe', '', undefined]) {
+      expect(readBox(JSON.stringify({ kind: 'video', x: 1, y: 1, w: 1, h: 1, src }))).toBeNull();
+    }
+  });
+});
+
 describe('tables', () => {
   it('reads a table box safely and writes it back', async () => {
     const { readBox, writeBox, readTable } = await import('./slides-format');

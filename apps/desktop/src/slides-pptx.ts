@@ -61,6 +61,8 @@ export function pptxDeck(slides: readonly Slide[], theme: DeckTheme, title: stri
         skip: s.skip,
         transition: s.transition,
         boxes: s.boxes.flatMap((b, j) => {
+          // A clip takes its poster frame with it (PowerPoint shows it until the clip plays).
+          if (b.kind === 'video') { const png = charts.get(`${i}:${j}`); return [png ? { ...b, png } : { ...b }]; }
           if (b.kind !== 'chart') return [{ ...b }];
           const png = charts.get(`${i}:${j}`);
           if (!png) return [];

@@ -1978,7 +1978,7 @@ export function App() {
         })(); }) } : {}),
         ...(window.mobius.slides?.exportPptx && slides.page ? { exportPowerPoint: () => { const page = slides.page; if (!page) return; void (async () => {
           await slides.flush?.();
-          const deck = await deckForPowerPoint(slides.text, page.title);
+          const deck = await deckForPowerPoint(slides.text, page.title, page.path);
           const saved = await window.mobius.slides?.exportPptx?.(page.path, deck).catch(() => null);
           setToast(saved && !('ok' in saved) ? `Saved to Exports/${saved.name}` : `${page.title} could not be exported${saved && 'message' in saved ? `: ${saved.message}` : ''}.`);
         })(); } } : {}),

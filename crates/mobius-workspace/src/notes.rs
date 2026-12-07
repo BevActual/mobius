@@ -966,6 +966,13 @@ impl Notes {
 
     /// The bytes of one of a page's own files, by the link written in the page; none for anything outside its folder.
     fn asset_bytes(&self, path: &str, reference: &str) -> Option<Vec<u8>> {
+        let file = self.asset_file(path, reference)?;
+        (fs::metadata(&file).ok()?.len() <= MAX_ATTACHMENT as u64).then(|| fs::read(file).ok()).flatten()
+    }
+
+    /// Where one of a page's own files is (`<page> files/<leaf>`, as the page links it): never outside that folder,
+    /// never a link to elsewhere. A clip on a slide plays from here.
+    pub fn asset_file(&self, path: &str, reference: &str) -> Option<PathBuf> {
         let folder = self.files_folder(path)?;
         let dir = folder.file_name().and_then(|f| f.to_str())?.to_owned();
         let decoded = unescape(reference)?;
@@ -974,7 +981,7 @@ impl Notes {
             return None;
         }
         let file = folder.join(leaf);
-        (fs::metadata(&file).ok()?.len() <= MAX_ATTACHMENT as u64).then(|| fs::read(file).ok()).flatten()
+        (file.is_file() && !fs::symlink_metadata(&file).is_ok_and(|m| m.file_type().is_symlink())).then_some(file)
     }
 
     /// A Word file (base64) made into a new page of `notebook`, named after the file, its pictures put in the page's
