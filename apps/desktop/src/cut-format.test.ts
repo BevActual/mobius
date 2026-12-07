@@ -31,3 +31,32 @@ describe('cuts', () => {
     expect(mediaUrl('x', 'y.mp4', 'linux')).toBe('media://localhost/x/y.mp4');
   });
 });
+
+describe('title cards', () => {
+  it('reads a card without a clip, drops what does not apply to it, and writes it back', async () => {
+    const { parseCut, writeCut, isCard, cardInk, shotLength } = await import('./cut-format');
+    const cut = parseCut(JSON.stringify({ version: 1, shots: [
+      { id: 'c1', card: '#1D2B53', in: 0, out: 45, title: 'Day one', speed: 2, volume: 0, look: 'bw', fadeIn: 1, titleAt: 'middle' },
+      { id: 'c2', card: 'red', out: 3 },
+      { id: 's1', clip: 'a.mp4', in: 1, out: 4 },
+    ] }));
+    expect(cut.shots.map((s) => s.id)).toEqual(['c1', 's1']);
+    expect(cut.shots[0]).toEqual({ id: 'c1', clip: '', in: 0, out: 30, title: 'Day one', card: '#1d2b53', fadeIn: 1, titleAt: 'middle' });
+    expect(isCard(cut.shots[0]!)).toBe(true);
+    expect(isCard(cut.shots[1]!)).toBe(false);
+    expect(shotLength(cut.shots[0]!)).toBe(30);
+    const text = writeCut(cut);
+    expect(text).toContain('{"id":"c1","card":"#1d2b53","in":0,"out":30,"title":"Day one","fadeIn":1,"titleAt":"middle"}');
+    expect(parseCut(text)).toEqual(cut);
+    expect(cardInk('#ffffff')).toBe('#111111');
+    expect(cardInk('#0b0b0f')).toBe('#ffffff');
+  });
+  it('puts a card in after a shot', async () => {
+    const { parseCut } = await import('./cut-format');
+    const { insertCard } = await import('./video-view');
+    const cut = parseCut(JSON.stringify({ version: 1, shots: [{ id: 's1', clip: 'a.mp4', in: 0, out: 2 }, { id: 's2', clip: 'b.mp4', in: 0, out: 2 }] }));
+    const got = insertCard(cut, 1);
+    expect(got.cut.shots.map((s) => s.id)).toEqual(['s1', got.id, 's2']);
+    expect(got.cut.shots[1]).toMatchObject({ card: '#0b0b0f', in: 0, out: 3, title: 'Title' });
+  });
+});

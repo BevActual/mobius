@@ -12,6 +12,8 @@
  * - its picture `look` (bw, warm, cool, vivid, faded) and `adjust` {brightness, contrast, saturation} in percent (100 is as shot),
  * - `fadeIn` / `fadeOut` from and to black, in seconds,
  * - `titleAt` (top, middle, bottom) and `titleSize` (s, m, l),
+ * - a title card in place of a clip: `{"id","card":"#101828","in":0,"out":3,"title":"Day one"}`, a plain colour for
+ *   `out` seconds (0.5 to 30) under its title; speed, volume and looks don't apply to it,
  * - the cut's `music` {clip, volume, fadeOut}: a sound clip under the whole film, and its `shape` (16:9, 9:16, 1:1;
  *   left out, the first clip's own shape).
  */
@@ -20,7 +22,10 @@ export interface Adjust { brightness: number; contrast: number; saturation: numb
 export type TitleAt = 'top' | 'middle' | 'bottom';
 export type TitleSize = 's' | 'm' | 'l';
 export interface Shot {
+  /** The clip it plays; '' for a title card. */
   id: string; clip: string; in: number; out: number; title: string;
+  /** A title card's colour (`#rrggbb`): the shot is that colour under its title, with no clip. */
+  card?: string;
   speed?: number; volume?: number; look?: Look; adjust?: Adjust; fadeIn?: number; fadeOut?: number; titleAt?: TitleAt; titleSize?: TitleSize;
 }
 export interface Music { clip: string; volume: number; fadeOut: number }
@@ -33,6 +38,21 @@ export const LOOKS: readonly { id: Look | ''; name: string }[] = [
 export const SPEEDS = [0.25, 0.5, 1, 1.5, 2, 4] as const;
 export const SHAPES: readonly { id: Shape | ''; name: string }[] = [{ id: '', name: 'As shot' }, { id: '16:9', name: 'Wide 16:9' }, { id: '9:16', name: 'Tall 9:16' }, { id: '1:1', name: 'Square 1:1' }];
 const LOOK_IDS: readonly string[] = ['bw', 'warm', 'cool', 'vivid', 'faded'];
+/** Colours a title card can take: near black first, as most films use. */
+export const CARD_COLOURS: readonly { value: string; name: string }[] = [
+  { value: '#0b0b0f', name: 'Black' }, { value: '#ffffff', name: 'White' }, { value: '#1d2b53', name: 'Navy' }, { value: '#7a1f2b', name: 'Wine' },
+  { value: '#1f5130', name: 'Forest' }, { value: '#c2410c', name: 'Orange' }, { value: '#f5e6c8', name: 'Cream' },
+];
+export const MAX_CARD = 30;
+const HEX = /^#[0-9a-f]{6}$/i;
+/** Whether a shot is a title card rather than part of a clip. */
+export const isCard = (s: Shot): boolean => s.card !== undefined;
+/** The words' colour on a card: dark on a light card, white on a dark one. */
+export function cardInk(card: string): string {
+  const n = parseInt(card.slice(1), 16);
+  const lum = (0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
+  return lum > 0.6 ? '#111111' : '#ffffff';
+}
 const clampNum = (v: unknown, lo: number, hi: number): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? Math.round(Math.min(hi, Math.max(lo, v)) * 100) / 100 : undefined);
 
 const obj = (v: unknown): Record<string, unknown> => (typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
@@ -44,13 +64,25 @@ export function parseCut(text: string | null): Cut {
   const taken = new Set<string>();
   const shots = (Array.isArray(obj(raw).shots) ? (obj(raw).shots as unknown[]) : []).slice(0, 500).flatMap((v, i): Shot[] => {
     const o = obj(v);
-    if (typeof o.clip !== 'string' || !o.clip) return [];
+    const card = typeof o.card === 'string' && HEX.test(o.card) ? o.card.toLowerCase() : null;
+    if (!card && (typeof o.clip !== 'string' || !o.clip)) return [];
     let id = typeof o.id === 'string' && o.id ? o.id.slice(0, 40) : `s${i + 1}`;
     while (taken.has(id)) id = `${id}-${i}`;
     taken.add(id);
     const start = secs(o.in, 0);
     const end = Math.max(start + 0.1, secs(o.out, start + 3));
-    const shot: Shot = { id, clip: o.clip.slice(0, 200), in: start, out: Math.round(end * 100) / 100, title: typeof o.title === 'string' ? o.title.slice(0, 200) : '' };
+    const title = typeof o.title === 'string' ? o.title.slice(0, 200) : '';
+    if (card) {
+      // A card is a colour for a while: it starts at 0, plays at its own pace, and has no sound or look.
+      const card_: Shot = { id, clip: '', in: 0, out: Math.round(Math.min(MAX_CARD, Math.max(0.5, end - start)) * 100) / 100, title, card };
+      const fi = clampNum(o.fadeIn, 0, 5), fo = clampNum(o.fadeOut, 0, 5);
+      if (fi) card_.fadeIn = fi;
+      if (fo) card_.fadeOut = fo;
+      if (o.titleAt === 'top' || o.titleAt === 'middle') card_.titleAt = o.titleAt;
+      if (o.titleSize === 's' || o.titleSize === 'l') card_.titleSize = o.titleSize;
+      return [card_];
+    }
+    const shot: Shot = { id, clip: (o.clip as string).slice(0, 200), in: start, out: Math.round(end * 100) / 100, title };
     const speed = clampNum(o.speed, 0.25, 4);
     if (speed !== undefined && speed !== 1) shot.speed = speed;
     const volume = clampNum(o.volume, 0, 1);
@@ -77,7 +109,7 @@ export function parseCut(text: string | null): Cut {
 /** One shot to a line. */
 export function writeCut(cut: Cut): string {
   const line = (s: Shot) => JSON.stringify({
-    id: s.id, clip: s.clip, in: s.in, out: s.out, ...(s.title ? { title: s.title } : {}),
+    id: s.id, ...(isCard(s) ? { card: s.card } : { clip: s.clip }), in: s.in, out: s.out, ...(s.title ? { title: s.title } : {}),
     ...(s.speed !== undefined && s.speed !== 1 ? { speed: s.speed } : {}), ...(s.volume !== undefined && s.volume !== 1 ? { volume: s.volume } : {}),
     ...(s.look ? { look: s.look } : {}), ...(s.adjust && (s.adjust.brightness !== 100 || s.adjust.contrast !== 100 || s.adjust.saturation !== 100) ? { adjust: s.adjust } : {}),
     ...(s.fadeIn ? { fadeIn: s.fadeIn } : {}), ...(s.fadeOut ? { fadeOut: s.fadeOut } : {}),
