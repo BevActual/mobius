@@ -1,5 +1,5 @@
-//! Mobius's tools for Paint (docs/design/paint.md, round 5): `paint.read` tells the agent what a picture is made of,
-//! and `paint.add_layers` puts new layers on top of it: flat shapes of colour (an underpainting, flats to paint over),
+//! Mobius's tools for Paint (docs/design/paint.md, round 5): `canvas.read` tells the agent what a picture is made of,
+//! and `canvas.add_layers` puts new layers on top of it: flat shapes of colour (an underpainting, flats to paint over),
 //! text, or an adjustment. Each new layer is marked proposed (`mobius:proposed`, the same token for one call's layers),
 //! so Paint shows it dashed until the person keeps or discards it, and an open picture takes in only the new ones. The picture's other layers are copied as they are, never decoded.
 
@@ -25,11 +25,11 @@ pub fn tool_descriptions() -> Vec<Value> {
         "properties": { "text": { "type": "string" }, "x": { "type": "number" }, "y": { "type": "number" }, "size": { "type": "number" }, "color": { "type": "string" }, "font": { "type": "string" }, "bold": { "type": "boolean" }, "italic": { "type": "boolean" }, "align": { "type": "string" } }, "required": ["text"] });
     let adjust = json!({ "type": "object", "description": "An adjustment layer: it changes every layer below it. Any of exposure, contrast, highlights, shadows, warmth, tint, saturation, each -100 to 100." });
     vec![
-        json!({ "name": "paint.read", "capability": "files.read",
-            "description": "What a picture in the Paint app is made of: its size and its layers, top first, each with its kind (pixels, text with its words, or adjustment with its settings), opacity, blend mode, and whether it is hidden or still waiting for the person to keep it. Without a picture, the pictures there are.",
+        json!({ "name": "canvas.read", "capability": "files.read",
+            "description": "What a picture in the Canvas app (painting) is made of: its size and its layers, top first, each with its kind (pixels, text with its words, or adjustment with its settings), opacity, blend mode, and whether it is hidden or still waiting for the person to keep it. Without a picture, the pictures there are.",
             "input_schema": { "type": "object", "properties": { "picture": { "type": "string", "description": "The picture's name, as Paint lists it." } } } }),
-        json!({ "name": "paint.add_layers", "capability": "files.write",
-            "description": "Add new layers on top of a picture in the Paint app: flats (shapes of flat colour, such as an underpainting or blocked-in areas to paint over), text, or an adjustment that changes the layers below. Read the picture first (paint.read) for its size. The layers show dashed in Paint until the person keeps or discards them; nothing else in the picture changes.",
+        json!({ "name": "canvas.add_layers", "capability": "files.write",
+            "description": "Add new layers on top of a picture in the Canvas app (painting): flats (shapes of flat colour, such as an underpainting or blocked-in areas to paint over), text, or an adjustment that changes the layers below. Read the picture first (canvas.read) for its size. The layers show dashed in Paint until the person keeps or discards them; nothing else in the picture changes.",
             "input_schema": { "type": "object", "properties": {
                 "picture": { "type": "string", "description": "The picture's name." },
                 "layers": { "type": "array", "description": "The new layers, top first (1 to 8). Give each a name and one of shapes, text or adjust.", "items": { "type": "object", "properties": {
@@ -45,7 +45,7 @@ pub fn tool_descriptions() -> Vec<Value> {
 }
 
 pub fn is_paint_tool(name: &str) -> bool {
-    name == "paint.read" || name == "paint.add_layers"
+    name == "canvas.read" || name == "canvas.add_layers"
 }
 
 /// What a call did: the answer for the agent, and the picture it changed (for the window to read again).
@@ -59,8 +59,8 @@ pub struct Ran {
 pub fn run(paint: &Paint, tool: &str, args: &Value) -> Res<Ran> {
     let picture = args.get("picture").and_then(Value::as_str).map(str::trim).filter(|p| !p.is_empty());
     match tool {
-        "paint.read" => Ok(Ran { said: read(paint, picture)?, changed: None, token: None }),
-        "paint.add_layers" => {
+        "canvas.read" => Ok(Ran { said: read(paint, picture)?, changed: None, token: None }),
+        "canvas.add_layers" => {
             let picture = picture.ok_or("name the picture")?;
             let (said, token) = add_layers(paint, picture, args.get("layers").and_then(Value::as_array).ok_or("give the layers to add")?)?;
             Ok(Ran { said, changed: Some(picture.to_owned()), token: Some(token) })
@@ -73,7 +73,7 @@ fn read(paint: &Paint, picture: Option<&str>) -> Res<String> {
     let Some(picture) = picture else {
         let list = paint.list()?;
         let lines: Vec<String> = list.as_array().into_iter().flatten().map(|p| format!("- {} ({} × {})", p["name"].as_str().unwrap_or("?"), p["width"], p["height"])).collect();
-        return Ok(if lines.is_empty() { "There are no pictures in Paint yet.".into() } else { format!("Pictures in Paint:\n{}", lines.join("\n")) });
+        return Ok(if lines.is_empty() { "There are no pictures in Canvas yet.".into() } else { format!("Pictures in Canvas:\n{}", lines.join("\n")) });
     };
     let doc = paint.stack(picture)?;
     let mut out = format!("{} is {} × {} pixels, with {} layers, top first:", doc.name, doc.width, doc.height, doc.layers.len());
@@ -357,7 +357,7 @@ mod tests {
     fn adds_flats_text_and_adjustment_on_top_proposed_and_reads_them_back() {
         let dir = tempfile::tempdir().unwrap();
         let paint = picture(dir.path());
-        let said = run(&paint, "paint.add_layers", &json!({ "picture": "Field", "layers": [
+        let said = run(&paint, "canvas.add_layers", &json!({ "picture": "Field", "layers": [
             { "name": "Sky", "shapes": [{ "shape": "rect", "x": 0, "y": 0, "w": 200, "h": 50, "color": "#88aadd" }, { "shape": "ellipse", "x": 150, "y": 10, "w": 20, "h": 20, "color": "#ffeeaa" }] },
             { "name": "Title", "text": { "text": "Field", "x": 10, "y": 60, "size": 24 } },
             { "name": "Warmer", "adjust": { "warmth": 30, "nonsense": 5 }, "opacity": 0.5 }
@@ -376,11 +376,11 @@ mod tests {
         assert!(layers[2]["adjust"].as_str().unwrap().contains("\"warmth\":30"));
         assert!(!layers[2]["adjust"].as_str().unwrap().contains("nonsense"));
         assert!((layers[2]["opacity"].as_f64().unwrap() - 0.5).abs() < 1e-6);
-        // The picture's own layer is unchanged, and paint.read says what is there.
+        // The picture's own layer is unchanged, and canvas.read says what is there.
         assert_eq!(layers[3]["name"], "Paper");
-        let read = run(&paint, "paint.read", &json!({ "picture": "Field" })).unwrap().said;
+        let read = run(&paint, "canvas.read", &json!({ "picture": "Field" })).unwrap().said;
         assert!(read.contains("200 × 100") && read.contains("- Title: text \"Field\", added by Mobius and not kept yet") && read.contains("- Paper: pixels"), "{read}");
-        assert!(run(&paint, "paint.read", &json!({})).unwrap().said.contains("- Field (200 × 100)"));
+        assert!(run(&paint, "canvas.read", &json!({})).unwrap().said.contains("- Field (200 × 100)"));
         // Saved again by Paint, the layers stay proposed until kept.
         let mut again = doc.clone();
         again["layers"][0]["x"] = json!(0);
@@ -392,11 +392,11 @@ mod tests {
     fn a_bad_layer_changes_nothing() {
         let dir = tempfile::tempdir().unwrap();
         let paint = picture(dir.path());
-        let before = fs::read(dir.path().join("paint/Field.ora")).unwrap();
-        assert!(run(&paint, "paint.add_layers", &json!({ "picture": "Field", "layers": [{ "name": "Ok", "shapes": [{ "shape": "rect", "x": 0, "y": 0, "w": 5, "h": 5, "color": "#000000" }] }, { "name": "Bad", "shapes": [{ "shape": "rect", "x": 0, "y": 0, "w": 5, "h": 5, "color": "red" }] }] })).is_err());
-        assert!(run(&paint, "paint.add_layers", &json!({ "picture": "Field", "layers": [{ "name": "Off", "shapes": [{ "shape": "rect", "x": 500, "y": 500, "w": 5, "h": 5, "color": "#000000" }] }] })).is_err());
-        assert!(run(&paint, "paint.add_layers", &json!({ "picture": "Nowhere", "layers": [{ "name": "A", "adjust": {} }] })).is_err());
-        assert_eq!(fs::read(dir.path().join("paint/Field.ora")).unwrap(), before);
+        let before = fs::read(dir.path().join("canvas/Field.ora")).unwrap();
+        assert!(run(&paint, "canvas.add_layers", &json!({ "picture": "Field", "layers": [{ "name": "Ok", "shapes": [{ "shape": "rect", "x": 0, "y": 0, "w": 5, "h": 5, "color": "#000000" }] }, { "name": "Bad", "shapes": [{ "shape": "rect", "x": 0, "y": 0, "w": 5, "h": 5, "color": "red" }] }] })).is_err());
+        assert!(run(&paint, "canvas.add_layers", &json!({ "picture": "Field", "layers": [{ "name": "Off", "shapes": [{ "shape": "rect", "x": 500, "y": 500, "w": 5, "h": 5, "color": "#000000" }] }] })).is_err());
+        assert!(run(&paint, "canvas.add_layers", &json!({ "picture": "Nowhere", "layers": [{ "name": "A", "adjust": {} }] })).is_err());
+        assert_eq!(fs::read(dir.path().join("canvas/Field.ora")).unwrap(), before);
     }
 
     #[test]

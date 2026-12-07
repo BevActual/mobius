@@ -11,9 +11,9 @@ describe('review', () => {
     ]);
     const all = gatherTurns([{ id: 'c1', title: 'Trip' }, { id: 'c2', title: '' }], turns);
     expect(all.map((t) => [t.start, t.title])).toEqual([['c', 'Conversation'], ['a', 'Trip']]);
-    expect(filterTurns(all, 'canvas').map((t) => t.files)).toEqual([['boards/Offsite/Ideas.json']]);
+    expect(filterTurns(all, 'board').map((t) => t.files)).toEqual([['boards/Offsite/Ideas.json']]);
     expect(filterTurns(all, 'notes')).toHaveLength(2);
-    expect([...countByApp(all)]).toEqual([['canvas', 1], ['notes', 2]]);
+    expect([...countByApp(all)]).toEqual([['board', 1], ['notes', 2]]);
   });
 
   it('knows each file\'s app and names the day', () => {

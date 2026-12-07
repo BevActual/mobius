@@ -247,7 +247,7 @@ pub const APP_TOOLS: &[(&str, &[&str])] = &[
     ("database", &["db"]),
     ("photo", &["photos", "images"]),
     ("design", &["design", "images"]),
-    ("paint", &["paint", "images"]),
+    ("canvas", &["canvas", "images"]),
     ("video", &["video"]),
     ("code", &["code"]),
     ("terminal", &["code"]),

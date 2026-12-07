@@ -299,7 +299,7 @@ export interface SheetsChanged { workbook: string | null; by: 'person' | 'assist
 /** A Code project's file or folder, as a path inside the project, folders first. */
 /** A photo in an album: `path` is `album/name`; `edited` when it has edits beside it. */
 export interface PhotoInfo { path: string; name: string; modified: number; edited: boolean; /** Stars, 1 to 5, when it has any. */ rating?: number; flag?: 'pick' | 'reject'; /** Its colour label, when it has one. */ label?: 'red' | 'yellow' | 'green' | 'blue' | 'purple'; /** Its keywords, when it has any. */ keywords?: string[]; /** The names of the people in it, when any are named. */ people?: string[]; /** When it was taken, from its EXIF (`2025-07-14T18:22:05`, the camera's clock), when it says. */ taken?: string; /** A copy of a photo (`album/photo.jpg~1`): its number. Its name says so, as `photo.jpg (copy 1)`. */ copy?: number }
-/** A Paint picture in the list: its name (the file is `paint/<name>.ora`), size and when it last changed. */
+/** A Paint picture in the list: its name (the file is `canvas/<name>.ora`), size and when it last changed. */
 export interface PaintInfo { name: string; modified: number; width: number | null; height: number | null }
 /** One layer as kept: `data` is its PNG as base64. Blend modes are the canvas's own words (`src-over`, `multiply`, …). */
 export interface PaintLayerData { name: string; x: number; y: number; opacity: number; visible: boolean; locked?: boolean; blend: string; data: string; /** A layer mask: its alpha is how much of the layer shows (Mobius's own; other apps ignore it). */ mask?: string; maskOff?: boolean; /** A text layer's words and style, as JSON (Mobius's own). */ text?: string; /** An adjustment layer's settings, as JSON (Mobius's own). */ adjust?: string; /** Clipped to the layer below it (Mobius's own). */ clip?: boolean; /** Added by Mobius and not kept yet, shown dashed: the same token for the layers of one change (Mobius's own). */ proposed?: string; /** A drop shadow and outline, as JSON (Mobius's own). */ style?: string; /** The group it is in (an OpenRaster nested stack): layers next to each other with the same id are one group. */ group?: { id: string; name: string; visible: boolean; opacity: number; closed?: boolean }; /** The reference layer: the paint bucket and magic wand read its lines (Mobius's own). */ reference?: boolean }
@@ -1583,7 +1583,7 @@ export interface MobiusBridge {
     bringInRepo?(repo: string, ref: string, folder: string): Promise<{ name: string; text: string; modified: number } | NotesFailure>;
     onChanged(listener: (change: { name: string | null; by: string }) => void): () => void;
   };
-  /** The Paint app (docs/design/paint.md): pictures made of layers, kept as OpenRaster files in `paint/`. */
+  /** The Paint app (docs/design/paint.md): pictures made of layers, kept as OpenRaster files in `canvas/`. */
   paint?: {
     list(): Promise<PaintInfo[] | NotesFailure>;
     /** A name no picture has yet: `name`, or `name 2` and so on. */
@@ -1594,14 +1594,14 @@ export interface MobiusBridge {
     /** Refused with `conflict` when the file changed since `base` (null: a new picture). */
     save(name: string, doc: PaintDoc, base: number | null): Promise<{ name: string; modified: number } | NotesFailure>;
     rename(name: string, to: string): Promise<{ name: string } | NotesFailure>;
-    /** To the deleted pictures (`paint/.deleted/`); `recover` puts it back. */
+    /** To the deleted pictures (`canvas/.deleted/`); `recover` puts it back. */
     delete(name: string): Promise<{ ok: true } | NotesFailure>;
     recover(name: string): Promise<{ name: string } | NotesFailure>;
     /** The picture flattened (`file` is its name with the format's ending, `data` base64), kept in Photo's Paint album. */
     export(file: string, data: string): Promise<{ path: string } | NotesFailure>;
     /** Edit in Paint: the picture flattened (base64 PNG), kept beside photo `source` as `<name>-edit.png`, over `previous` (the one saved before) when that is still there. */
     saveBack(source: string, previous: string | null, data: string): Promise<{ path: string } | NotesFailure>;
-    /** A picture changed outside Paint: Mobius added layers to it (paint.add_layers). */
+    /** A picture changed outside Paint: Mobius added layers to it (canvas.add_layers). */
     onChanged?(listener: (change: { name: string; /** The token its new layers are marked with. */ token?: string | null; by: 'assistant' }) => void): () => void;
   };
   /** The Photo app: albums in `photos/`, each photo's edits beside it as `<photo>.edits.json`. Only the Tauri shell has it. */
@@ -2637,13 +2637,13 @@ export interface ScheduleInfo extends ScheduleDraft { id: string; lastRunMs: num
 /** Per app: follow the approval mode, always ask the person, or off. */
 export type AccessLevel = 'follow' | 'always' | 'off';
 /** `calendar` came later: a setting saved before it leaves it out, and it follows the mode. */
-export type AppAccess = Record<'browser' | 'notes' | 'tasks', AccessLevel> & { docs?: AccessLevel; sheets?: AccessLevel; slides?: AccessLevel; calendar?: AccessLevel; mail?: AccessLevel; research?: AccessLevel; reader?: AccessLevel; code?: AccessLevel; database?: AccessLevel; design?: AccessLevel; canvas?: AccessLevel; photo?: AccessLevel; studio?: AccessLevel; video?: AccessLevel; skills?: AccessLevel };
-export const DEFAULT_APP_ACCESS: AppAccess = { browser: 'follow', notes: 'follow', docs: 'follow', sheets: 'follow', slides: 'follow', tasks: 'follow', calendar: 'follow', mail: 'follow', research: 'follow', reader: 'follow', code: 'follow', database: 'follow', design: 'follow', canvas: 'follow', photo: 'follow', studio: 'follow', video: 'follow', skills: 'follow' };
+export type AppAccess = Record<'browser' | 'notes' | 'tasks', AccessLevel> & { docs?: AccessLevel; sheets?: AccessLevel; slides?: AccessLevel; calendar?: AccessLevel; mail?: AccessLevel; research?: AccessLevel; reader?: AccessLevel; code?: AccessLevel; database?: AccessLevel; design?: AccessLevel; board?: AccessLevel; photo?: AccessLevel; studio?: AccessLevel; video?: AccessLevel; skills?: AccessLevel };
+export const DEFAULT_APP_ACCESS: AppAccess = { browser: 'follow', notes: 'follow', docs: 'follow', sheets: 'follow', slides: 'follow', tasks: 'follow', calendar: 'follow', mail: 'follow', research: 'follow', reader: 'follow', code: 'follow', database: 'follow', design: 'follow', board: 'follow', photo: 'follow', studio: 'follow', video: 'follow', skills: 'follow' };
 const ACCESS_LEVELS: readonly string[] = ['follow', 'always', 'off'];
 export function isAppAccess(v: unknown): v is AppAccess {
   if (typeof v !== 'object' || v === null || Array.isArray(v)) return false;
   const o = v as Record<string, unknown>;
-  const apps = ['browser', 'notes', 'docs', 'sheets', 'slides', 'tasks', 'calendar', 'mail', 'research', 'reader', 'code', 'database', 'design', 'canvas', 'photo', 'studio', 'video', 'skills'];
+  const apps = ['browser', 'notes', 'docs', 'sheets', 'slides', 'tasks', 'calendar', 'mail', 'research', 'reader', 'code', 'database', 'design', 'board', 'photo', 'studio', 'video', 'skills'];
   return Object.keys(o).every((k) => apps.includes(k))
     && (['browser', 'notes', 'tasks'] as const).every((app) => ACCESS_LEVELS.includes(o[app] as string))
     && (['docs', 'sheets', 'slides', 'calendar', 'mail'] as const).every((app) => o[app] === undefined || ACCESS_LEVELS.includes(o[app] as string));

@@ -443,7 +443,7 @@ export function usePaint(active = true) {
     setLayers(next); setCurrent(now);
     record(label, () => { setLayers(before); setCurrent(was); }, () => { setLayers(next); setCurrent(now); });
   }, [current, record, setLayers]);
-  // Mobius's layers (paint.add_layers): an open picture takes in the new ones on top, as one step, and they stay
+  // Mobius's layers (canvas.add_layers): an open picture takes in the new ones on top, as one step, and they stay
   // dashed until kept or discarded. The file is read for them alone, so nothing painted meanwhile is lost.
   const changeRef = useRef(changeLayers);
   changeRef.current = changeLayers;

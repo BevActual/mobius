@@ -28,7 +28,7 @@ promises or dates. Changes to it land in pull requests like any other doc.
   keys for about twenty services plus Azure OpenAI and Amazon Bedrock; local servers, and one-step local models with
   llama.cpp; a model for each job (chat, second, quick, images, listen, speak), and Best fit.
 - Apps: Notes, Docs, Tasks, Calendar, Mail, Messages, Browser (with Reader as its reader mode), Files, Search, Research, Sheets, Database,
-  Slides, Design, Photo, Music, Video, Code, Terminal, Canvas, Projects, Knowledge, Review, Views, Agents, Activity
+  Slides, Design, Photo, Music, Video, Code, Terminal, Canvas, Board, Projects, Knowledge, Review, Views, Agents, Activity
   and Store. Meetings are recorded from Calendar and Notes, and contacts show inside Mail and Calendar.
 - Messages: Slack, Matrix (encrypted rooms and bridges), Teams chats and Telegram in one list, with a catch-up.
 - Comments on anything, sent to Mobius or kept for people.

@@ -1170,14 +1170,14 @@ test('Merge to Panorama joins overlapping shots of a wide view into one wider ph
   expect(size[1]).toBeLessThanOrEqual(166);
 });
 
-test('Edit in Paint opens the photo as a Paint picture, and Save back keeps it beside the photo', async () => {
+test('Edit in Canvas opens the photo as a Canvas picture, and Save back keeps it beside the photo', async () => {
   await start();
   await shell().getByRole('img', { name: 'The photo with edits' }).click();
   await shell().keyboard.press('Control+e');
   const screen = shell().getByRole('img', { name: 'coastline, 4 × 4' });
   await expect(screen).toBeVisible({ timeout: 10_000 });
   await expect(shell().getByText('From coastline.png')).toBeVisible();
-  const paintFile = path.join(userData, 'workspace', 'paint', 'coastline.ora');
+  const paintFile = path.join(userData, 'workspace', 'canvas', 'coastline.ora');
   await expect.poll(() => fs.existsSync(paintFile)).toBe(true);
   // Saved back: a PNG beside the photo, which never changes; saved again, the same file is written over.
   await shell().keyboard.press('Control+s');
@@ -1207,7 +1207,7 @@ test('the top bar’s tabs: Edit over a photo and Library over an album, each wi
   await tab('Export').click();
   await expect(shell().getByRole('tablist', { name: 'Edit' })).toBeHidden();
   const make = shell().getByRole('group', { name: 'Make' });
-  await expect(make.getByRole('button')).toHaveText(['Make a copy', 'Take a snapshot', 'Edit in Paint', 'Play slideshow', 'Print…', 'Merge to HDR…', 'Merge to Panorama…']);
+  await expect(make.getByRole('button')).toHaveText(['Make a copy', 'Take a snapshot', 'Edit in Canvas', 'Play slideshow', 'Print…', 'Merge to HDR…', 'Merge to Panorama…']);
   await shot('export');
   await shell().getByRole('group', { name: 'Save a copy' }).getByRole('button', { name: 'Export a copy' }).click();
   await expect(shell().getByRole('status').filter({ hasText: 'Saved as coastline edited.jpg' })).toBeVisible();

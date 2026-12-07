@@ -238,11 +238,11 @@ const NO_PANELS: readonly PanelSpec[] = [];
 const OWN_LIST: Partial<Record<AppId, string>> = {
   agent: 'Chats', mail: 'Mailboxes', messages: 'Conversations', calendar: 'Calendars', tasks: 'Lists', notes: 'Notebooks', docs: 'Documents', files: 'Places',
   reader: 'Library', research: 'Reports', wiki: 'Knowledge', projects: 'Projects', views: 'Dashboards',
-  skills: 'Store', sheets: 'Workbooks', database: 'Tables', code: 'Explorer', terminal: 'Sessions', canvas: 'Boards',
-  photo: 'Albums', paint: 'Pictures', studio: 'Songs', video: 'Videos', design: 'Designs', slides: 'Decks', browser: 'Tabs',
+  skills: 'Store', sheets: 'Workbooks', database: 'Tables', code: 'Explorer', terminal: 'Sessions', board: 'Boards',
+  photo: 'Albums', canvas: 'Pictures', studio: 'Songs', video: 'Videos', design: 'Designs', slides: 'Decks', browser: 'Tabs',
 };
 /** Apps that lay out panels of their own already: their list is handed to them, as one more of their panels. */
-const LIST_HANDED: readonly AppId[] = ['design', 'slides', 'research', 'tasks', 'video', 'code', 'studio', 'database', 'messages', 'photo', 'paint'];
+const LIST_HANDED: readonly AppId[] = ['design', 'slides', 'research', 'tasks', 'video', 'code', 'studio', 'database', 'messages', 'photo', 'canvas'];
 
 /** Whether the window is at least this wide, kept up to date as it is resized. */
 function useWideWindow(min: number): boolean {
@@ -332,7 +332,7 @@ export function App() {
   const used = (id: AppId) => opened.has(id) && isInstalled(id);
   const slides = useNotes('slides', used('slides'));
   const designs = useNotes('designs', used('design'));
-  const boards = useNotes('boards', used('canvas'));
+  const boards = useNotes('boards', used('board'));
   const views = useNotes('views', used('views') || used('database')); // Database's sidebar lists them too.
   const research = useNotes('research', used('research'));
   const reading = useNotes('reading', used('reader') || used('browser')); // The Browser's Read later lists it too.
@@ -356,7 +356,7 @@ export function App() {
   /** New research was chosen: the Research app shows its question form. */
   const [askingResearch, setAskingResearch] = useState(false);
   const photos = usePhotos(used('photo'));
-  const paint = usePaint(used('paint'));
+  const paint = usePaint(used('canvas'));
   const songs = useNotes('songs', used('studio'));
   const video = useVideo(used('video'));
   const skills = useSkills();
@@ -513,7 +513,7 @@ export function App() {
   const inMessages = app === 'messages';
   const inCode = app === 'code';
   const inDesign = app === 'design';
-  const inCanvas = app === 'canvas';
+  const inCanvas = app === 'board';
   const inViews = app === 'views';
   const inResearch = app === 'research';
   const inReader = app === 'reader';
@@ -523,7 +523,7 @@ export function App() {
   const inTerminal = app === 'terminal';
   const inFiles = app === 'files';
   const inPhoto = app === 'photo';
-  const inPaint = app === 'paint';
+  const inPaint = app === 'canvas';
   const inStudio = app === 'studio';
   const inVideo = app === 'video';
   const inSkills = app === 'skills';
@@ -601,8 +601,8 @@ export function App() {
     });
     const offBoards = window.mobius.boards?.onChanged((c) => {
       if (c.by === 'person' || c.by === 'undo') return;
-      if (c.by === 'assistant' && c.path && showBeside('canvas')) { void boardsNow.current.open(c.path); return; }
-      mark('canvas');
+      if (c.by === 'assistant' && c.path && showBeside('board')) { void boardsNow.current.open(c.path); return; }
+      mark('board');
     });
     const offViews = window.mobius.views?.onChanged((c) => {
       if (c.by === 'person' || c.by === 'undo') return;
@@ -713,7 +713,7 @@ export function App() {
     // Only a photo open in the editor goes along: the grid of an album attaches none, though one was open before.
     photo: inPhoto && photos.open && !photos.browsing ? { title: `Photo: ${photos.open.path}`, source: `photos/${editsPathFor(photos.open.path)}`, picture: photos.open.dataUrl, text: `The photo: ${photos.described}\nThe picture itself is attached when your model reads pictures. Change only its edits file, photos/${editsPathFor(photos.open.path)}, keeping the format below.\n\n${JSON.stringify(photos.edits, null, 1)}` } : null,
     code: inCode && code.open && code.project && code.open.text !== null ? { title: `${code.project} › ${code.open.path}`, source: `code/${code.project}/${code.open.path}`, text: `${code.draft}${code.tests.last && !code.tests.last.passed ? `\n\n--- Last test run (${code.tests.command ?? ''}) failed:\n${code.tests.last.output.slice(-4000)}` : ''}`, failing: code.tests.last !== null && !code.tests.last.passed } : null,
-    picture: inPaint && paint.open ? { title: `Picture: ${paint.open.name}`, source: `paint/${paint.open.name}.ora`, text: `The picture ${paint.open.name} in Paint, ${paint.open.width} × ${paint.open.height} pixels. Its layers, top first:\n${paint.layers.map((l) => `- ${l.name}${l.adjust ? ' (adjustment)' : l.text ? ` (text "${l.text.text.slice(0, 80)}")` : ''}${l.visible ? '' : ', hidden'}${l.proposed ? ', added by you and not kept yet' : ''}`).join('\n')}\nAdd to it with paint.add_layers (picture: "${paint.open.name}"); never write the .ora file itself.` } : null,
+    picture: inPaint && paint.open ? { title: `Picture: ${paint.open.name}`, source: `canvas/${paint.open.name}.ora`, text: `The picture ${paint.open.name} in Canvas, ${paint.open.width} × ${paint.open.height} pixels. Its layers, top first:\n${paint.layers.map((l) => `- ${l.name}${l.adjust ? ' (adjustment)' : l.text ? ` (text "${l.text.text.slice(0, 80)}")` : ''}${l.visible ? '' : ', hidden'}${l.proposed ? ', added by you and not kept yet' : ''}`).join('\n')}\nAdd to it with paint.add_layers (picture: "${paint.open.name}"); never write the .ora file itself.` } : null,
     sheet: inSheets && sheets.data ? { title: `${sheets.data.workbook} › ${sheets.data.sheet}`, source: `sheets/${sheets.data.workbook}/${sheets.data.sheet}.csv`, text: sheetContext(sheets.data) } : null,
   };
   // I'll Drive: a proposed plan's steps become a task list of their own, named after the conversation, shown beside it.
@@ -776,7 +776,7 @@ export function App() {
   useEffect(() => {
     const touched: AppId[] = [];
     const add = (id: AppId, set: ReadonlySet<string>) => { if (set.size > 0) touched.push(id); };
-    add('slides', turnMarks.slides); add('design', turnMarks.designs); add('canvas', turnMarks.boards); add('research', turnMarks.research);
+    add('slides', turnMarks.slides); add('design', turnMarks.designs); add('board', turnMarks.boards); add('research', turnMarks.research);
     add('reader', turnMarks.reading); add('database', turnMarks.databases); add('photo', turnMarks.photos); add('studio', turnMarks.songs);
     add('video', turnMarks.video); add('sheets', turnMarks.sheets); add('code', turnMarks.code); add('views', viewMarks);
     if (touched.length > 0) setOpened((was) => (touched.every((id) => was.has(id)) ? was : new Set([...was, ...touched])));
@@ -817,9 +817,9 @@ export function App() {
     skills: some(skills.list.length, 'skill'),
     studio: some(songs.notebooks.reduce((sum, nb) => sum + nb.pages.length, 0), 'song'),
     photo: some(photos.albums.reduce((sum, a) => sum + a.photos.length, 0), 'photo'),
-    paint: some(paint.list.length, 'picture'),
+    canvas: some(paint.list.length, 'picture'),
     design: some(designs.notebooks.reduce((sum, nb) => sum + nb.pages.length, 0), 'design'),
-    canvas: some(boards.notebooks.reduce((sum, nb) => sum + nb.pages.length, 0), 'board'),
+    board: some(boards.notebooks.reduce((sum, nb) => sum + nb.pages.length, 0), 'board'),
     views: some(views.notebooks.reduce((sum, nb) => sum + nb.pages.length, 0), 'view'),
     database: some(databases.list.length, 'database'),
     terminal: terminal.processes.some((p) => p.running) ? `${plural(terminal.processes.filter((p) => p.running).length, 'command')} running` : 'Your workspace',
@@ -1164,7 +1164,7 @@ export function App() {
     const title = (rest.at(-1) ?? '').replace(/\.(md|json|csv|sqlite)$/i, '');
     if (top === 'views') { openApp('views'); void views.open(inner, title); }
     else if (top === 'notes' || top === 'docs' || top === 'slides' || top === 'designs' || top === 'boards' || top === 'research' || top === 'reading' || top === 'studio') {
-      const app = ({ notes: 'notes', docs: 'docs', slides: 'slides', designs: 'design', boards: 'canvas', research: 'research', reading: 'reader', studio: 'studio' } as const)[top];
+      const app = ({ notes: 'notes', docs: 'docs', slides: 'slides', designs: 'design', boards: 'board', research: 'research', reading: 'reader', studio: 'studio' } as const)[top];
       openTarget({ app, path: inner, title });
     } else if (top === 'sheets') openTarget({ app: 'sheets', workbook: rest[0] ?? '', sheet: title });
     else if (top === 'tasks') openTarget({ app: 'tasks', list: title });
@@ -1190,7 +1190,7 @@ export function App() {
     else if (target.app === 'mail') { openApp('mail'); mail.setView({ kind: 'box', box: target.id.split('/')[1] === 'sent' ? 'sent' : 'inbox', category: 'all' }); void mail.read(target.id); }
     else if (target.app === 'tasks') { tasks.setView({ kind: 'list', name: target.list }); openApp('tasks'); if (target.task) focusTaskRow(target.task); }
     else if (target.app === 'design') { openApp('design'); void designs.open(target.path, target.title); }
-    else if (target.app === 'canvas') { openApp('canvas'); void boards.open(target.path, target.title); }
+    else if (target.app === 'board') { openApp('board'); void boards.open(target.path, target.title); }
     else if (target.app === 'database') { openApp('database'); void databases.choose(target.name); }
     else if (target.app === 'reader') { openApp('reader'); void reading.open(target.path, target.title); }
     else if (target.app === 'research') { setAskingResearch(false); openApp('research'); void research.open(target.path, target.title); }
@@ -1363,9 +1363,9 @@ export function App() {
     { id: 'message', label: 'New message', app: 'mail', run: () => { closeSettings(); openApp('mail'); mail.compose(); } },
     { id: 'deck', label: 'New deck', app: 'slides', run: () => { closeSettings(); openApp('slides'); void (async () => { const folder = slides.page?.path.split('/')[0] ?? slides.notebooks[0]?.name ?? (await slides.createNotebook('Presentations')); if (folder) await slides.createPage(folder, 'Untitled deck'); })(); } },
     { id: 'design', label: 'New design', app: 'design', run: () => { closeSettings(); openApp('design'); void (async () => { const folder = designs.page?.path.split('/')[0] ?? designs.notebooks[0]?.name ?? (await designs.createNotebook('Designs')); if (folder) await designs.createPage(folder, 'Untitled design'); })(); } },
-    { id: 'picture', label: 'New picture', app: 'paint', run: () => { closeSettings(); openApp('paint'); window.setTimeout(() => sendCommand('new-picture'), 0); } },
+    { id: 'picture', label: 'New picture', app: 'canvas', run: () => { closeSettings(); openApp('canvas'); window.setTimeout(() => sendCommand('new-picture'), 0); } },
     { id: 'view', label: 'New view', app: 'views', run: () => { closeSettings(); openApp('views'); newView(views); } },
-    { id: 'board', label: 'New board', app: 'canvas', run: () => { closeSettings(); openApp('canvas'); void (async () => { const folder = boards.page?.path.split('/')[0] ?? boards.notebooks[0]?.name ?? (await boards.createNotebook('Boards')); if (folder) await boards.createPage(folder, 'Untitled board'); })(); } },
+    { id: 'board', label: 'New board', app: 'board', run: () => { closeSettings(); openApp('board'); void (async () => { const folder = boards.page?.path.split('/')[0] ?? boards.notebooks[0]?.name ?? (await boards.createNotebook('Boards')); if (folder) await boards.createPage(folder, 'Untitled board'); })(); } },
     { id: 'command', label: 'New command', app: 'terminal', run: () => { closeSettings(); openApp('terminal'); setTerminalFocus((n) => n + 1); } },
     { id: 'database', label: 'New database', app: 'database', run: () => { closeSettings(); openApp('database'); window.setTimeout(() => sendCommand('new-database'), 0); } },
     { id: 'article', label: 'Save a link', app: 'reader', run: () => { closeSettings(); openApp('reader'); window.setTimeout(() => sendCommand('save-link'), 0); } },
@@ -1380,7 +1380,7 @@ export function App() {
   // rather than one that starts a conversation.
   const createFor = (id: AppId): HubAction | undefined => createActions.find((a) => a.app === id);
   // These apps' own sidebar lists start with their New row, so the head's New is left out.
-  const createInList: readonly AppId[] = ['notes', 'docs', 'slides', 'design', 'canvas', 'views', 'research', 'reader', 'studio', 'tasks', 'mail', 'sheets', 'browser', 'skills' /* Store: New skill is in the Skills page's header */, 'paint' /* Paint: + in its Pictures list */, 'calendar' /* Calendar: New event is in its tool row */];
+  const createInList: readonly AppId[] = ['notes', 'docs', 'slides', 'design', 'board', 'views', 'research', 'reader', 'studio', 'tasks', 'mail', 'sheets', 'browser', 'skills' /* Store: New skill is in the Skills page's header */, 'canvas' /* Paint: + in its Pictures list */, 'calendar' /* Calendar: New event is in its tool row */];
   // An app's own list (OWN_LIST): the same list as before, under the panel's header, with New and the pinned items.
   // Read later (Reader folded into the Browser): the Reading list's articles, newest first.
   // Finished ones (the Archive) are found by searching the panel.
@@ -1441,7 +1441,7 @@ export function App() {
           return <StudioSidebar songs={songs} pin={null} changed={liveMarks.songs} starts={startsFor('studio')} onStart={startWithMobius} />
         case 'photo':
           return <PhotoSidebar photos={photos} pin={null} changed={liveMarks.photos} />
-        case 'paint':
+        case 'canvas':
           return <PaintSidebar paint={paint} />
         case 'terminal':
           return <TerminalSidebar term={terminal} pin={null} />
@@ -1459,8 +1459,8 @@ export function App() {
           return browserSidebar;
         case 'research':
           return <ResearchSidebar research={research} pin={null} changed={liveMarks.research} starts={startsFor('research')} onStart={startWithMobius} />
-        case 'canvas':
-          return <CanvasSidebar boards={boards} pin={null} changed={liveMarks.boards} starts={startsFor('canvas')} onStart={startWithMobius} />
+        case 'board':
+          return <CanvasSidebar boards={boards} pin={null} changed={liveMarks.boards} starts={startsFor('board')} onStart={startWithMobius} />
         case 'code':
           return <CodeSidebar code={code} pin={null} changed={liveMarks.code} starts={startsFor('code')} onStart={startWithMobius} onReview={(prompt, item) => { if (!shows('agent')) setChatOpen(true); void conversation.send(prompt, [item], { ask: true }); }} />
         case 'sheets':
@@ -2422,9 +2422,9 @@ export function App() {
       case 'studio':
         return <StudioEditor songs={songs} listPanels={listFor('studio')} review={songs.page && liveMarks.songs.has(songs.page.path) ? { conversation: conversation.state.conversation } : null} working={conversation.state.busy} />;
       case 'photo':
-        return <PhotoEditor photos={photos} listPanels={listFor('photo')} onEditInPaint={async (pixels, source, name) => { if (await paint.createFrom(name, pixels, source)) openApp('paint'); }} review={photos.open && liveMarks.photos.has(photos.open.path) ? { conversation: conversation.state.conversation } : null} working={conversation.state.busy} changed={liveMarks.photos} />;
-      case 'paint':
-        return <PaintEditor paint={paint} listPanels={listFor('paint')} />;
+        return <PhotoEditor photos={photos} listPanels={listFor('photo')} onEditInPaint={async (pixels, source, name) => { if (await paint.createFrom(name, pixels, source)) openApp('canvas'); }} review={photos.open && liveMarks.photos.has(photos.open.path) ? { conversation: conversation.state.conversation } : null} working={conversation.state.busy} changed={liveMarks.photos} />;
+      case 'canvas':
+        return <PaintEditor paint={paint} listPanels={listFor('canvas')} />;
       case 'design':
         return <DesignEditor designs={designs} listPanels={listFor('design')} onOpenInCode={openDesignInCode} onAskMobius={askAboutDesign} review={designs.page && liveMarks.designs.has(designs.page.path) ? { conversation: conversation.state.conversation } : null} />;
       case 'files':
@@ -2469,7 +2469,7 @@ export function App() {
             onOpen={openViewTarget}
           />
         );
-      case 'canvas':
+      case 'board':
         return <CanvasBoard boards={boards} review={boards.page && liveMarks.boards.has(boards.page.path) ? { conversation: conversation.state.conversation } : null} />;
       case 'code':
         return <CodeEditor code={code} busy={conversation.state.busy} onAsk={(prompt) => { if (!shows('agent')) setChatOpen(true); void conversation.send(prompt, surface.code ? [sheetItem(surface.code)] : []); }} onDraft={startWithMobius} listPanels={listFor('code')} terminal={(t) => <TerminalPanel term={terminal} onAsk={askAboutTerminal} {...t} />} review={code.open && code.project && liveMarks.code.has(`${code.project}/${code.open.path}`) ? { conversation: conversation.state.conversation, settled: !conversation.state.busy } : null} />;

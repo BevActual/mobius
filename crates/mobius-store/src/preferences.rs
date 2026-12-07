@@ -15,9 +15,9 @@ pub fn is_model_name(v: &Value) -> bool {
 }
 
 /// The apps whose access the person can set, and the levels: off, ask (the usual), read without asking, act without asking.
-pub const APP_ACCESS_APPS: [&str; 18] = ["browser", "notes", "docs", "sheets", "slides", "tasks", "calendar", "mail", "research", "reader", "code", "database", "design", "canvas", "photo", "studio", "video", "skills"];
+pub const APP_ACCESS_APPS: [&str; 18] = ["browser", "notes", "docs", "sheets", "slides", "tasks", "calendar", "mail", "research", "reader", "code", "database", "design", "board", "photo", "studio", "video", "skills"];
 /// Apps added later: a setting saved before them may leave them out, and they follow the mode.
-const LATER_APPS: [&str; 15] = ["docs", "sheets", "slides", "calendar", "mail", "research", "reader", "code", "database", "design", "canvas", "photo", "studio", "video", "skills"];
+const LATER_APPS: [&str; 15] = ["docs", "sheets", "slides", "calendar", "mail", "research", "reader", "code", "database", "design", "board", "photo", "studio", "video", "skills"];
 /// Per app: `follow` the approval mode, `always` ask, or `off`. The four levels from before the three modes are still
 /// read (`ask`, `read` and `act` as follow, `off` as off) and written back in the new words.
 pub const APP_ACCESS_LEVELS: [&str; 3] = ["follow", "always", "off"];
@@ -30,7 +30,8 @@ pub fn app_access_default() -> Value {
 /// Exactly those apps, each at one of the levels.
 pub fn is_app_access(v: &Value) -> bool {
     v.as_object().is_some_and(|o| {
-        o.keys().all(|k| APP_ACCESS_APPS.contains(&k.as_str()))
+        // "canvas" is the whiteboard's id from before it was called Board (2026-12-07); renew_app_access moves it.
+        o.keys().all(|k| APP_ACCESS_APPS.contains(&k.as_str()) || k == "canvas")
             && APP_ACCESS_APPS.iter().all(|app| match o.get(*app) {
                 None => LATER_APPS.contains(app),
                 Some(level) => level.as_str().is_some_and(|l| APP_ACCESS_LEVELS.contains(&l) || OLD_ACCESS_LEVELS.contains(&l)),
@@ -74,7 +75,7 @@ fn is_signatures(v: &Value) -> bool {
     v.as_object().is_some_and(|m| m.len() <= 20 && m.iter().all(|(k, s)| !k.is_empty() && k.len() <= 200 && s.as_str().is_some_and(|s| s.chars().count() <= 2000 && !s.contains('\0'))))
 }
 
-static FIELDS: [Field; 33] = [
+static FIELDS: [Field; 34] = [
     Field { name: "notifyNeedsYou", default: || json!(true), check: is_flag },
     Field { name: "notifyFinished", default: || json!(true), check: is_flag },
     Field { name: "notifyDownloads", default: || json!(true), check: is_flag },
@@ -122,6 +123,9 @@ static FIELDS: [Field; 33] = [
     Field { name: "installedApps", default: || Value::Null, check: is_app_list },
     // Mail (marked): each account's signature, added under new messages, replies and forwards.
     Field { name: "mailSignatures", default: || json!({}), check: is_signatures },
+    // Set once the app ids from before 2026-12-07 are moved over: Canvas (the whiteboard) became Board ("board"), and
+    // Paint became Canvas ("canvas").
+    Field { name: "appIdsRenamed", default: || json!(false), check: is_flag },
 ];
 
 pub fn open(file: PathBuf) -> Settings {
@@ -133,6 +137,14 @@ pub fn open(file: PathBuf) -> Settings {
     let renewed = keys::renew(&bindings);
     if renewed != bindings {
         settings.set(&json!({ "keybindings": renewed }));
+    }
+    if settings.get()["appIdsRenamed"] != true {
+        let installed = settings.get()["installedApps"].clone();
+        if let Some(list) = installed.as_array() {
+            let moved: Vec<Value> = list.iter().map(|id| match id.as_str() { Some("canvas") => json!("board"), Some("paint") => json!("canvas"), _ => id.clone() }).collect();
+            settings.set(&json!({ "installedApps": moved }));
+        }
+        settings.set(&json!({ "appIdsRenamed": true }));
     }
     let access = settings.get()["appAccess"].clone();
     let renewed = renew_app_access(&access);
@@ -148,7 +160,9 @@ pub fn renew_app_access(access: &Value) -> Value {
         APP_ACCESS_APPS
             .iter()
             .map(|app| {
-                let level = access.get(*app).and_then(Value::as_str).filter(|l| matches!(*l, "follow" | "always" | "off")).unwrap_or("follow");
+                // A setting saved for "canvas" (the whiteboard, before it was Board) wins over the default filled in for "board".
+                let saved = if *app == "board" { access.get("canvas").or_else(|| access.get(*app)) } else { access.get(*app) };
+                let level = saved.and_then(Value::as_str).filter(|l| matches!(*l, "follow" | "always" | "off")).unwrap_or("follow");
                 ((*app).to_owned(), json!(level))
             })
             .collect(),
@@ -158,6 +172,19 @@ pub fn renew_app_access(access: &Value) -> Value {
 #[cfg(test)]
 mod access_tests {
     use super::*;
+
+    #[test]
+    fn app_ids_from_before_the_rename_carry_over_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("prefs.json");
+        std::fs::write(&file, r#"{"installedApps":["notes","canvas","paint"],"appAccess":{"browser":"follow","notes":"follow","tasks":"follow","canvas":"off"}}"#).unwrap();
+        let p = open(file.clone()).get();
+        assert_eq!(p["installedApps"], json!(["notes", "board", "canvas"]));
+        assert_eq!(p["appAccess"]["board"], "off");
+        assert!(p["appAccess"].get("canvas").is_none());
+        // Opened again, nothing moves twice.
+        assert_eq!(open(file).get()["installedApps"], json!(["notes", "board", "canvas"]));
+    }
 
     #[test]
     fn propose_is_the_default_and_a_saved_off_is_read_as_act() {

@@ -1806,10 +1806,10 @@ function PhotoView({ photos, review, working, onDrop, onEditInPaint }: { photos:
     setBusy(where ? `Saved as ${where.split('/').pop()}` : '');
   };
 
-  // Edit in Paint, as Lightroom's Edit in Photoshop: the photo as it shows, full size, as a new picture in Paint.
+  // Edit in Canvas, as Lightroom's Edit in Photoshop: the photo as it shows, full size, as a new picture in Canvas.
   const editInPaint = async () => {
     if (!img || !open || !onEditInPaint) return;
-    setBusy('Opening in Paint…');
+    setBusy('Opening in Canvas…');
     await new Promise((r) => setTimeout(r, 30));
     const c = render(img, PAINT_MAX, edits, false, await placedFor(edits, albumName, photos.read));
     await onEditInPaint(c, open.path, (open.path.split('/').pop() ?? 'Photo').replace(/~\d+$/, '').replace(/\.[^.]+$/, ''));
@@ -1917,7 +1917,7 @@ function PhotoView({ photos, review, working, onDrop, onEditInPaint }: { photos:
       if (slides !== null || printing) return;
       if (slideKey(e) && at >= 0) { e.preventDefault(); e.stopPropagation(); setSlides(at); }
       else if (printKey(e) && open) { e.preventDefault(); e.stopPropagation(); setPrinting(true); }
-      // Ctrl+E: Edit in Paint, Lightroom's key for Edit in Photoshop.
+      // Ctrl+E: Edit in Canvas, Lightroom's key for Edit in Photoshop.
       else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'e' && !typing(e.target) && onEditInPaint) { e.preventDefault(); e.stopPropagation(); void editInPaint(); }
     };
     window.addEventListener('keydown', onKey, true);
@@ -1933,7 +1933,7 @@ function PhotoView({ photos, review, working, onDrop, onEditInPaint }: { photos:
   const filter = filterOf(edits);
   const look = lookOf(edits, photos.looks);
   const c = geometry.crop;
-  const photoOut: MenuEntry[] = [{ label: 'Make a copy', keys: "Ctrl+'", run: () => void photos.duplicatePhoto(open.path) }, { label: 'Take a snapshot', disabled: (edits.snapshots?.length ?? 0) >= MAX_SNAPSHOTS, run: snapshot }, ...(onEditInPaint ? [{ label: 'Edit in Paint', keys: 'Ctrl+E', separated: true, run: () => void editInPaint() }] : []), { label: 'Play slideshow', keys: 'Ctrl+Enter', separated: true, disabled: at < 0, run: () => setSlides(Math.max(0, at)) }, { label: 'Print…', keys: 'Ctrl+P', run: () => setPrinting(true) }, { label: 'Merge to HDR…', disabled: slideList.length < 2 || at < 0, run: () => setHdr(true) }, { label: 'Merge to Panorama…', disabled: slideList.length < 2 || at < 0, run: () => setPano(true) }];
+  const photoOut: MenuEntry[] = [{ label: 'Make a copy', keys: "Ctrl+'", run: () => void photos.duplicatePhoto(open.path) }, { label: 'Take a snapshot', disabled: (edits.snapshots?.length ?? 0) >= MAX_SNAPSHOTS, run: snapshot }, ...(onEditInPaint ? [{ label: 'Edit in Canvas', keys: 'Ctrl+E', separated: true, run: () => void editInPaint() }] : []), { label: 'Play slideshow', keys: 'Ctrl+Enter', separated: true, disabled: at < 0, run: () => setSlides(Math.max(0, at)) }, { label: 'Print…', keys: 'Ctrl+P', run: () => setPrinting(true) }, { label: 'Merge to HDR…', disabled: slideList.length < 2 || at < 0, run: () => setHdr(true) }, { label: 'Merge to Panorama…', disabled: slideList.length < 2 || at < 0, run: () => setPano(true) }];
   return (
     <section className="photo-page photo-view" aria-label="Photo" onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
       {/* The photo's controls, in the window's toolbar after its name: where it sits, how it is edited, and what to do. */}

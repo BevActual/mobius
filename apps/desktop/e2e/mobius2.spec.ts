@@ -267,7 +267,7 @@ test('one Rewind to here puts six apps back at once: notes, docs, sheets, tasks,
   // Asked once, naming every app that will change.
   const question = first.getByRole('group', { name: 'Rewind' });
   await expect(question).toContainText('Rewind 1 later turn?');
-  for (const app of ['Notes', 'Docs', 'Sheets', 'Tasks', 'Calendar', 'Canvas']) await expect(question).toContainText(app);
+  for (const app of ['Notes', 'Docs', 'Sheets', 'Tasks', 'Calendar', 'Board']) await expect(question).toContainText(app);
   await first.getByRole('button', { name: 'Rewind', exact: true }).click();
   await expect(activity.getByRole('status').filter({ hasText: 'Rewound to' })).toBeVisible();
   for (const [file, text] of Object.entries(before)) await expect.poll(() => fs.readFileSync(workspace(file), 'utf8')).toBe(text);

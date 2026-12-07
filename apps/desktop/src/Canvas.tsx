@@ -15,7 +15,7 @@ import { CANVAS_TEMPLATES, addTemplate, type CanvasTemplate } from './canvas-tem
 import { boardSvg } from './canvas-export';
 import { isNotesFailure } from '@mobius/shared';
 
-export const CANVAS_WORDS: SidebarWords = { app: 'Canvas', group: 'folder', groups: 'Folders', item: 'board', items: 'boards', about: 'Boards are kept as JSON files in your workspace, one item per line, so the agent can read and change them too.', defaultGroup: 'Boards' };
+export const CANVAS_WORDS: SidebarWords = { app: 'Board', group: 'folder', groups: 'Folders', item: 'board', items: 'boards', about: 'Boards are kept as JSON files in your workspace, one item per line, so the agent can read and change them too.', defaultGroup: 'Boards' };
 
 export function CanvasSidebar(props: { boards: NotesState; pin: ReactNode; changed?: ReadonlySet<string>; starts?: readonly import('./SideNew').Start[]; onStart?: (prompt: string) => void }) {
   const { boards, ...rest } = props;
@@ -241,7 +241,7 @@ export function CanvasBoard({ boards, review }: { boards: NotesState; review?: {
     else setGesture({ kind: 'pan', startX: e.clientX, startY: e.clientY, panX: pan.x, panY: pan.y });
   };
 
-  // The Canvas menu's New sticky note puts one in the middle of the view.
+  // The Board menu's New sticky note puts one in the middle of the view.
   const addLatest = useRef(() => add('sticky', centre()));
   addLatest.current = () => add('sticky', centre());
   useEffect(() => onCommand('new-sticky', () => addLatest.current()), []);
@@ -410,10 +410,10 @@ export function CanvasBoard({ boards, review }: { boards: NotesState; review?: {
   const fitLatest = useRef(fit);
   fitLatest.current = fit;
 
-  if (!boards.page) return <section className="canvas-page empty" aria-label="Canvas"><EmptyState app="canvas" label="No board open" title={boards.notebooks.some((n) => n.pages.length) ? 'No board open' : 'No boards yet'} line="Choose one on the left, or start a new one." action={{ label: 'New board', run: () => newItemIn(boards, null, CANVAS_WORDS.defaultGroup) }} /></section>;
+  if (!boards.page) return <section className="canvas-page empty" aria-label="Board"><EmptyState app="board" label="No board open" title={boards.notebooks.some((n) => n.pages.length) ? 'No board open' : 'No boards yet'} line="Choose one on the left, or start a new one." action={{ label: 'New board', run: () => newItemIn(boards, null, CANVAS_WORDS.defaultGroup) }} /></section>;
   if (!board) {
     return (
-      <section className="canvas-page empty" aria-label="Canvas">
+      <section className="canvas-page empty" aria-label="Board">
         <p className="note-empty">This board could not be read ({parsed && 'error' in parsed ? parsed.error : 'unknown'}). Fix the file, or put back what Mobius changed.</p>
       </section>
     );
@@ -450,8 +450,8 @@ export function CanvasBoard({ boards, review }: { boards: NotesState; review?: {
   };
 
   return (
-    <section className="canvas-page" aria-label="Canvas" data-tool={tool}>
-      <div className="canvas-bar" role="toolbar" aria-label="Canvas tools">
+    <section className="canvas-page" aria-label="Board" data-tool={tool}>
+      <div className="canvas-bar" role="toolbar" aria-label="Board tools">
         <div className="canvas-tools" role="radiogroup" aria-label="Tool">
           {TOOLS.map((x) => (
             <button key={x.id} type="button" role="radio" aria-checked={tool === x.id} className="canvas-tool" aria-label={x.label} title={`${x.label} (${x.key.toUpperCase()})`} onClick={() => setTool(x.id)}>

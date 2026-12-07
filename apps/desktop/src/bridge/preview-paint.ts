@@ -41,6 +41,6 @@ export const PREVIEW_PAINT: Record<string, (...args: never[]) => unknown> = {
   'paint.rename': ((name: string, to: string) => { const p = PICTURES.get(name); if (!p) return { ok: false, message: 'that picture is not there' }; PICTURES.delete(name); PICTURES.set(to, p); return { name: to }; }) as never,
   'paint.delete': ((name: string) => { PICTURES.delete(name); return { ok: true }; }) as never,
   'paint.recover': ((name: string) => ({ ok: false, message: `${name} cannot come back in the preview` })) as never,
-  'paint.export': ((file: string) => ({ path: `Paint/${file}` })) as never,
+  'paint.export': ((file: string) => ({ path: `Canvas/${file}` })) as never,
   'paint.saveBack': ((source: string, previous: string | null) => ({ path: previous ?? source.replace(/(\.[^./]+)?$/, '-edit.png') })) as never,
 };

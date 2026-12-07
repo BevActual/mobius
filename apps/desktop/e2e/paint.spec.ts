@@ -27,7 +27,7 @@ test.afterEach(async () => {
 });
 
 const shell = () => mobius!.shell;
-const paintDir = () => path.join(userData, 'workspace', 'paint');
+const paintDir = () => path.join(userData, 'workspace', 'canvas');
 /** The files inside an OpenRaster zip, read from its central directory. */
 const entries = (file: string) => [...fs.readFileSync(file).toString('latin1').matchAll(/PK\x01\x02[\s\S]{42}/g)].map((m) => {
   const buf = fs.readFileSync(file);
@@ -56,7 +56,7 @@ async function start(replies: ModelReply[] = [], env: Record<string, string> = {
   await resizeWindow(mobius.app, 1440, 900);
   await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
   await shell().keyboard.press('Control+k');
-  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Paint');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Canvas');
   await shell().keyboard.press('Enter');
 }
 
@@ -128,9 +128,9 @@ test('a new picture is painted on in layers, kept as OpenRaster, undone and expo
 
   // Export: the picture flattened, kept in Photo's Paint album.
   await layers.getByRole('button', { name: 'Show Layer 1' }).click();
-  await shell().getByRole('menuitem', { name: 'Paint' }).click();
+  await shell().getByRole('menuitem', { name: 'Canvas', exact: true }).click();
   await shell().getByRole('menuitem', { name: 'Export as PNG to Photo' }).click();
-  const exported = path.join(userData, 'workspace', 'photos', 'Paint', 'Boats.png');
+  const exported = path.join(userData, 'workspace', 'photos', 'Canvas', 'Boats.png');
   await expect.poll(() => fs.existsSync(exported)).toBe(true);
   expect(fs.readFileSync(exported).subarray(1, 4).toString()).toBe('PNG');
 });
@@ -211,9 +211,9 @@ test('a selection keeps paint inside it, and moves, turns and transforms with th
   await shell().keyboard.press('Escape');
   await expect(bar).toBeHidden();
 
-  // A quarter turn from the Paint menu: the tall block lies down.
+  // A quarter turn from the Canvas menu: the tall block lies down.
   expect(await at(-80, 0)).toBe('white');
-  await shell().getByRole('menuitem', { name: 'Paint' }).click();
+  await shell().getByRole('menuitem', { name: 'Canvas', exact: true }).click();
   await shell().getByRole('menuitem', { name: 'Rotate 90° clockwise' }).click();
   await expect.poll(() => at(-80, 0)).toBe('red');
   expect(await at(-30, -50)).toBe('white');
@@ -272,12 +272,12 @@ test('a layer mask hides part of a layer and is kept; the canvas grows, shrinks 
   await expect.poll(() => entries(file), { timeout: 8000 }).toContain('data/mask0.png');
 
   // Crop to the selection, then undo; Canvas size makes more room.
-  await shell().getByRole('menuitem', { name: 'Paint' }).click();
+  await shell().getByRole('menuitem', { name: 'Canvas', exact: true }).click();
   await shell().getByRole('menuitem', { name: 'Crop to selection' }).click();
   await expect(screen).toHaveAccessibleName(/^Masked, (79|80|81) × (119|120|121|122)$/);
   await shell().keyboard.press('Control+z');
   await expect(screen).toHaveAccessibleName('Masked, 400 × 300');
-  await shell().getByRole('menuitem', { name: 'Paint' }).click();
+  await shell().getByRole('menuitem', { name: 'Canvas', exact: true }).click();
   await shell().getByRole('menuitem', { name: 'Canvas size…' }).click();
   const size = shell().getByRole('dialog', { name: 'Canvas size' });
   await size.getByRole('textbox', { name: 'Width' }).fill('600');
@@ -450,7 +450,7 @@ test('Mobius adds layers to the open picture, dashed until kept or discarded, an
     { name: 'Sky', shapes: [{ shape: 'rect', x: 0, y: 0, w: 400, h: 150, color: '#3060d0' }] },
     { name: 'Title', text: { text: 'Field', x: 20, y: 200, size: 40, color: '#e01010' } },
   ] };
-  await start([callsTool('paint-add_layers', flats), says(['Blocked in the sky, with a title.']), callsTool('paint-add_layers', flats), says(['Here it is again.'])]);
+  await start([callsTool('canvas-add_layers', flats), says(['Blocked in the sky, with a title.']), callsTool('canvas-add_layers', flats), says(['Here it is again.'])]);
   await shell().evaluate(() => window.mobius.preferences.set({ approvalMode: 'off' }));
   await shell().getByRole('button', { name: 'New picture' }).first().click();
   const sheet = shell().getByRole('dialog', { name: 'New picture' });
@@ -536,9 +536,9 @@ test('generative fill puts what the image model made into the selection as a new
       const [red, green, blue] = c.getContext('2d')!.getImageData(Math.round((p.x - r.left) * s), Math.round((p.y - r.top) * s), 1, 1).data;
       return red! > 200 && green! < 60 && blue! < 60 ? 'red' : red! > 240 && green! > 240 && blue! > 240 ? 'white' : `${red},${green},${blue}`;
     }, { x: cx + dx, y: cy + dy });
-    const menu = async (name: string) => { await shell().getByRole('menuitem', { name: 'Paint' }).click(); await shell().getByRole('menuitem', { name }).click(); };
+    const menu = async (name: string) => { await shell().getByRole('menuitem', { name: 'Canvas', exact: true }).click(); await shell().getByRole('menuitem', { name }).click(); };
     // With nothing selected there is nothing to fill.
-    await shell().getByRole('menuitem', { name: 'Paint' }).click();
+    await shell().getByRole('menuitem', { name: 'Canvas', exact: true }).click();
     await expect(shell().getByRole('menuitem', { name: 'Generative fill…' })).toBeDisabled();
     await shell().keyboard.press('Escape');
     await shell().getByRole('radio', { name: 'Select' }).click();
@@ -672,7 +672,7 @@ test('smudge drags colour along the stroke; blur, sharpen and noise change the l
     for (let i = 1; i <= 12; i++) await shell().mouse.move(cx + from[0] + ((to[0] - from[0]) * i) / 12, cy + from[1] + ((to[1] - from[1]) * i) / 12);
     await shell().mouse.up();
   };
-  const menu = async (name: string) => { await shell().getByRole('menuitem', { name: 'Paint' }).click(); await shell().getByRole('menuitem', { name }).click(); };
+  const menu = async (name: string) => { await shell().getByRole('menuitem', { name: 'Canvas', exact: true }).click(); await shell().getByRole('menuitem', { name }).click(); };
   // The left half of Layer 1 red, the right half left white.
   await shell().getByRole('button', { name: 'Colour', exact: true }).click();
   await shell().getByRole('textbox', { name: 'Hex' }).fill('#e01010');
@@ -937,7 +937,7 @@ test('animation frames: layers become frames with onion skin, play, and export a
   await sheet.getByRole('button', { name: 'Create' }).click();
   const file = path.join(paintDir(), 'Bounce.ora');
   await expect.poll(() => fs.existsSync(file)).toBe(true);
-  await shell().getByRole('menuitem', { name: 'Paint' }).click();
+  await shell().getByRole('menuitem', { name: 'Canvas', exact: true }).click();
   await shell().getByRole('menuitemcheckbox', { name: 'Animation frames' }).or(shell().getByRole('menuitem', { name: 'Animation frames' })).click();
   const strip = shell().getByRole('group', { name: 'Animation frames' });
   const frames = strip.getByRole('listbox', { name: 'Frames' });
@@ -979,9 +979,9 @@ test('animation frames: layers become frames with onion skin, play, and export a
   await strip.getByRole('button', { name: 'Pause' }).click();
 
   // Export: one animated PNG of both frames in Photo's Paint album.
-  await shell().getByRole('menuitem', { name: 'Paint' }).click();
+  await shell().getByRole('menuitem', { name: 'Canvas', exact: true }).click();
   await shell().getByRole('menuitem', { name: 'Export animation to Photo' }).click();
-  const exported = path.join(userData, 'workspace', 'photos', 'Paint', 'Bounce.png');
+  const exported = path.join(userData, 'workspace', 'photos', 'Canvas', 'Bounce.png');
   await expect.poll(() => fs.existsSync(exported)).toBe(true);
   const bytes = fs.readFileSync(exported);
   const actl = bytes.indexOf('acTL', 0, 'latin1');
@@ -1041,7 +1041,7 @@ test('the Pixel brush paints whole, solid pixels; the pixel grid shows close up'
   }, await saved());
   expect(Object.keys(alphas).sort()).toEqual(['0', '255']);
   expect(alphas[255]).toBeGreaterThan(10);
-  await shell().getByRole('menuitem', { name: 'Paint' }).click();
+  await shell().getByRole('menuitem', { name: 'Canvas', exact: true }).click();
   await expect(shell().getByRole('menuitemcheckbox', { name: 'Pixel grid' }).or(shell().getByRole('menuitem', { name: 'Pixel grid' }))).toBeVisible();
   await shell().keyboard.press('Escape');
 });

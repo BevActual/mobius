@@ -250,8 +250,8 @@ Your pictures, with edits you can always take back.
 - Edits are kept beside each photo in a small file, so every change can be put back. **Export** writes a new file next
   to the photo. The arrow beside it holds the export settings: format, size, quality, and a text **Watermark** (such as
   © Your name) with its place, size and opacity; leave the watermark empty for none.
-- **Photo › Edit in Paint** (**Ctrl+E**) opens the photo, as it shows with its edits, as a new picture in Paint for
-  layers, painting and retouching. There, **Paint › Save back to Photo** (**Ctrl+S**) keeps the result beside the photo
+- **Photo › Edit in Canvas** (**Ctrl+E**) opens the photo, as it shows with its edits, as a new picture in Canvas for
+  layers, painting and retouching. There, **Canvas › Save back to Photo** (**Ctrl+S**) keeps the result beside the photo
   as `<name>-edit.png`; saving again writes over that file. The photo itself never changes.
 - **Fill** changes part of a photo with your [Images model](../guide/models-and-gateways.md#a-model-for-each-job)
   (GPT Image, or a picture model through OpenRouter): paint over the part, say what goes there (or leave it empty to
@@ -263,9 +263,9 @@ Your pictures, with edits you can always take back.
 **Kept in:** `workspace/photos/<album>/`, your original files untouched, with edits beside each in `<photo>.edits.json`
 and fills in the album's hidden `.layers` folder.
 
-## Paint
+## Canvas
 
-Paint is for painting and drawing in layers, and later for Photoshop-style editing. Photo stays the place for your
+Canvas (called Paint before) is for painting and drawing in layers, and later for Photoshop-style editing. Photo stays the place for your
 library and for adjusting photos. The plan is in [docs/design/paint.md](../design/paint.md).
 
 - **Pictures** at the left lists your pictures, newest first. Each is an OpenRaster file (`.ora`) in
@@ -287,13 +287,13 @@ library and for adjusting photos. The plan is in [docs/design/paint.md](../desig
   (**W**) selects the colour you click on the marked layer, within its **Tolerance** (all of that colour when
   **Contiguous** is off). Hold Shift to add to the selection, Alt to take away, and both to keep only the overlap; a
   click without a drag lets go of it. While something is selected, painting, filling and the gradient keep inside it.
-  **Paint ›** has **Select all** (**Ctrl+A**), **Deselect** (**Ctrl+D**), **Reselect** (**Ctrl+Shift+D**), **Invert
+  **Canvas ›** has **Select all** (**Ctrl+A**), **Deselect** (**Ctrl+D**), **Reselect** (**Ctrl+Shift+D**), **Invert
   selection** (**Ctrl+Shift+I**), **Fill with colour** (**Alt+Backspace**), **Clear selection** (**Delete**) and
   **Layer via copy** (**Ctrl+J**).
 - **Move** (**V**) drags the selected pixels, or the whole layer when nothing is selected; the arrow keys nudge them a
   pixel (ten with Shift). **Free transform** (**Ctrl+T**) puts handles round them: drag a corner to scale (Shift to
   change the proportions), an edge to stretch, inside to move and outside to turn (Shift for 15° steps). **Enter** or
-  **Apply** puts them down; **Escape** or **Cancel** leaves them as they were. **Paint ›** also flips them and turns them
+  **Apply** puts them down; **Escape** or **Cancel** leaves them as they were. **Canvas ›** also flips them and turns them
   a quarter.
 - **Gradient** (**G**) fades the colour out along the line you drag.
 - **Text** (**T**): click on the picture and type; Ctrl+Enter or Escape (or a click elsewhere) keeps it as a text layer
@@ -311,16 +311,16 @@ library and for adjusting photos. The plan is in [docs/design/paint.md](../desig
   straight across or up, as with a ruler. Both are remembered for the next picture.
 - **Smudge** (**R**): drag through the paint to pull its colour along, as a finger through wet paint; it thins out the
   further it goes. The brush's size and hardness shape it, and its opacity is how strongly it pulls.
-- **Filters**: **Paint › Blur…**, **Sharpen…** and **Add noise…** change the marked layer (inside the selection, when
+- **Filters**: **Canvas › Blur…**, **Sharpen…** and **Add noise…** change the marked layer (inside the selection, when
   there is one). The bar under the picture sets how much, shown as you drag; **Apply** (Enter) keeps it as one step,
   **Cancel** (Esc) puts the layer back.
 - **Clone stamp** (**S**): Alt-click where to copy from, then paint: the brush paints a copy of the layer from there,
   keeping the same distance for later strokes until you Alt-click again.
-- **Generative fill**: select a part, then **Paint › Generative fill…** and say what goes there (or leave it empty to
+- **Generative fill**: select a part, then **Canvas › Generative fill…** and say what goes there (or leave it empty to
   remove what is there). The Images model you chose in Settings (as for Photo's Fill) makes it, and it comes in as a
   new layer, inside the selection only, named for what you asked. **Keep** it, **Discard** it, or **Try another**,
   which asks again and puts the new one in its place. Kept, it is an ordinary layer to mask, move or undo.
-- **Mobius in Paint**: ask Mobius (its panel opens beside the picture) to block in flats, add a title or warm the
+- **Mobius in Canvas**: ask Mobius (its panel opens beside the picture) to block in flats, add a title or warm the
   picture up. It reads what the picture is made of and adds new layers on top: shapes of flat colour to paint over,
   text, or an adjustment. They show dashed in Layers until you **Keep** or **Discard** them, from the bar under the
   picture; nothing else in the picture changes.
@@ -333,19 +333,19 @@ library and for adjusting photos. The plan is in [docs/design/paint.md](../desig
   the eraser shows it again (fill, clear and the gradient work on it too), and click the layer's own picture to paint on
   it again. Right-click to turn the mask off, apply it to the pixels, or delete it. Masks are kept in the `.ora` file
   beside their layer; other apps open the layer without it.
-- **Adjustment layers**: **New adjustment layer** in Layers (or the Paint menu) adds a layer that changes the layers
+- **Adjustment layers**: **New adjustment layer** in Layers (or the Canvas menu) adds a layer that changes the layers
   below it with Photo's sliders (Exposure, Contrast, Highlights, Shadows, Warmth, Tint, Saturation); they show in Layers
   when it is marked. It has no pixels of its own, only a mask (from the selection, when there is one): painting on it
   paints the mask, so the brush takes the change away there and the eraser brings it back. Its opacity sets how strong
   the change is. In the `.ora` file it is an empty layer with the settings beside it.
-- **Clipping masks**: **Clip to layer below** (**Ctrl+Alt+G**, the Paint menu or right-click a layer) shows a layer only
+- **Clipping masks**: **Clip to layer below** (**Ctrl+Alt+G**, the Canvas menu or right-click a layer) shows a layer only
   where the layer under it has pixels; an adjustment layer clipped this way changes only that layer. Clipped layers sit
   in from the left with a hooked arrow; the same keys release them.
-- **Paint › Crop to selection** cuts the picture to the selection's box. **Canvas size…** gives the picture more or
+- **Canvas › Crop to selection** cuts the picture to the selection's box. **Canvas size…** gives the picture more or
   less room, kept where the anchor says, and **Image size…** scales it (tick **Keep pixels sharp** to scale pixel art
   without blurring it). Each is one step to undo.
 - For pixel art, the **Pixel** brush paints whole, solid square pixels (the eraser follows it), and from 8× zoom a
-  pixel grid shows over the picture; **Paint › Pixel grid** turns it off or on again. A small picture opens zoomed in
+  pixel grid shows over the picture; **Canvas › Pixel grid** turns it off or on again. A small picture opens zoomed in
   by a whole step (2×, 3×, 4×… up to 32×), so its pixels stay square.
 - Scroll to move around the picture, and hold Ctrl while scrolling to zoom at the pointer. **Ctrl+0** fits the picture
   to the window, and **Ctrl+1** shows it at actual size. **Ctrl+Z** undoes a stroke or a layer change, and
@@ -354,18 +354,18 @@ library and for adjusting photos. The plan is in [docs/design/paint.md](../desig
   (**Ctrl+Shift+N**), duplicate, move up or down, or delete a layer. Hide one with its eye, and double-click it to
   rename it. Right-click a layer to lock it. Under the list are the marked layer's **Opacity** and **Blend** mode, such
   as Multiply or Screen.
-- **Animation frames**: **Paint › Animation frames** makes each layer a frame, bottom first, like flipbook pages. A
+- **Animation frames**: **Canvas › Animation frames** makes each layer a frame, bottom first, like flipbook pages. A
   strip along the foot shows the frames: click one to draw on it, or press **+** for a new frame after it. The frames
   either side show faint behind it (**onion skin**: earlier ones red, later ones green; up to 3 each way, or off).
   **Play** runs them at the **Speed** set (1 to 24 frames a second). The bottom layer stays under every frame as the
-  **Background** (untick it to make it a frame too), and hidden layers are left out. **Paint › Export animation to
+  **Background** (untick it to make it a frame too), and hidden layers are left out. **Canvas › Export animation to
   Photo** saves an animated PNG, which plays wherever pictures show.
-- **Paint › Open PSD or image…** (**Ctrl+O**) opens a Photoshop file as a new picture with its layers: their names,
+- **Canvas › Open PSD or image…** (**Ctrl+O**) opens a Photoshop file as a new picture with its layers: their names,
   opacity, blend modes, hidden layers, masks and clipping come across, and groups are flattened into their layers.
   Text, adjustment and smart-object layers come in as the pixels Photoshop saved for them. A PNG, JPEG or WebP opens
   as a picture with one layer.
-- The picture is saved by itself a moment after each change; the foot of the page says **Saved**. **Paint › Export as
-  PNG** (or JPEG) **to Photo** flattens the picture and puts it in Photo's **Paint** album.
+- The picture is saved by itself a moment after each change; the foot of the page says **Saved**. **Canvas › Export as
+  PNG** (or JPEG) **to Photo** flattens the picture and puts it in Photo's **Canvas** album.
 - A picture opened from Photo says so along the foot (**From** the photo's name), and **Save back to Photo**
   (**Ctrl+S**) keeps it beside that photo.
 
@@ -693,11 +693,11 @@ Run commands in a folder of your workspace.
   place it prints (`src/app.ts:12:5`) opens that line in the editor.
 - When Mobius wants to run a command, it asks every time.
 
-## Canvas
+## Board
 
-A whiteboard for thinking out loud.
+A whiteboard for thinking out loud. (It was called Canvas before.)
 
-![The Canvas app in Mobius](../readme/apps/canvas.png)
+![The Board app in Mobius](../readme/apps/canvas.png)
 
 - Stickies, shapes, text, arrows between them and pen lines, on a board you pan and zoom.
 - Copy items between boards.
