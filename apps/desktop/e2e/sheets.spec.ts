@@ -467,3 +467,46 @@ test('conditional formatting: rules from a workbook colour their cells, Home add
   await expect(cell('D2')).not.toHaveAttribute('data-rule', /./);
   expect(kept().map((r) => r.id)).toEqual(['r2']);
 });
+
+test('Insert › PivotTable sums a table by two of its columns on a new sheet, and follows changes to the data', async () => {
+  const book = path.join(userData, 'workspace', 'sheets', 'Offsite budget');
+  fs.writeFileSync(path.join(book, 'Sales.csv'), 'Region,Fruit,Sold\nNorth,Apple,10\nSouth,Pear,4\nNorth,Pear,6\nEast,Apple,3\n');
+  fs.writeFileSync(path.join(book, '.order'), '["Budget","People","Sales"]');
+  await start();
+  const sheetsTabs = shell().getByRole('tablist', { name: 'Sheets' });
+  await sheetsTabs.getByRole('tab', { name: 'Sales' }).click();
+  await cell('B3').click();
+  await tab('Insert').click();
+  await shell().getByRole('group', { name: 'Tables' }).getByRole('button', { name: 'PivotTable' }).click();
+  const dialog = shell().getByRole('dialog', { name: 'PivotTable' });
+  // The table around the chosen cell, words down the side and the numbers summed, to begin with.
+  await expect(dialog.getByRole('textbox', { name: 'Table' })).toHaveValue('A1:C5');
+  await expect(dialog.getByRole('combobox', { name: 'Rows' })).toContainText('Region');
+  await expect(dialog.getByRole('combobox', { name: 'Values' })).toContainText('Sold');
+  await expect(dialog.getByRole('combobox', { name: 'Summarise by' })).toContainText('Sum');
+  await dialog.getByRole('combobox', { name: 'Columns' }).click();
+  await shell().getByRole('option', { name: 'Fruit' }).click();
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'sheets-pivot-dialog.png') }); }
+  await dialog.getByRole('button', { name: 'Create' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(sheetsTabs.getByRole('tab', { name: 'Pivot' })).toHaveAttribute('aria-selected', 'true');
+  await expect(cell('A1')).toHaveText('Sum of Sold by Region and Fruit');
+  const row = async (r: number) => Promise.all(['A', 'B', 'C', 'D'].map((c) => cell(`${c}${r}`).innerText()));
+  await expect.poll(() => row(3)).toEqual(['Region', 'Apple', 'Pear', 'Total']);
+  await expect.poll(() => row(4)).toEqual(['East', '3', '0', '3']);
+  expect(await row(5)).toEqual(['North', '10', '6', '16']);
+  expect(await row(6)).toEqual(['South', '0', '4', '4']);
+  expect(await row(7)).toEqual(['Total', '13', '10', '23']);
+  await cell('B5').click();
+  await expect(shell().getByRole('textbox', { name: 'Cell contents' })).toHaveValue("=SUMIFS('Sales'!$C$2:$C$5,'Sales'!$A$2:$A$5,$A5,'Sales'!$B$2:$B$5,B$3)");
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'sheets-pivot.png') }); }
+
+  // North sells 10 more apples: the pivot follows.
+  await sheetsTabs.getByRole('tab', { name: 'Sales' }).click();
+  await cell('C2').click();
+  await shell().keyboard.type('20');
+  await shell().keyboard.press('Enter');
+  await sheetsTabs.getByRole('tab', { name: 'Pivot' }).click();
+  await expect(cell('B5')).toHaveText('20');
+  await expect(cell('D7')).toHaveText('33');
+});

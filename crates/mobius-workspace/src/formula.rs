@@ -54,11 +54,23 @@ pub fn show_number(n: f64) -> String {
     if !n.is_finite() {
         return "#NUM!".into();
     }
+    // Never "-0": an empty sum is -0.0 in Rust, and a tiny negative rounds to it.
+    let n = n + 0.0;
     if n == n.trunc() && n.abs() < 1e15 {
         return format!("{n:.0}");
     }
     let s = format!("{n:.10}");
-    s.trim_end_matches('0').trim_end_matches('.').to_owned()
+    let s = s.trim_end_matches('0').trim_end_matches('.');
+    if s == "-0" { "0".into() } else { s.to_owned() }
+}
+
+#[cfg(test)]
+#[test]
+fn no_negative_zero_is_shown() {
+    assert_eq!(show_number(-0.0), "0");
+    assert_eq!(show_number(std::iter::empty::<f64>().sum()), "0");
+    assert_eq!(show_number(-1e-12), "0");
+    assert_eq!(show_number(-2.5), "-2.5");
 }
 
 /// A number as people type one: `1,200.50`, `$40`, `12%`, `-3`. Text that is not a number is `None`.
@@ -778,7 +790,7 @@ impl Calc<'_> {
         self.arg(here, args, i)?.text()
     }
 
-    /// SUMIFS, COUNTIFS and AVERAGEIFS: the cells of `values` (if any) whose row passes every (range, test) pair.
+    /// SUMIFS, COUNTIFS, AVERAGEIFS, MAXIFS and MINIFS: the cells of `values` (if any) whose row passes every (range, test) pair.
     fn passing(&mut self, here: &str, pairs: &[Expr]) -> Result<Vec<bool>, &'static str> {
         if pairs.is_empty() || pairs.len() % 2 != 0 {
             return Err("#VALUE!");
@@ -890,7 +902,7 @@ impl Calc<'_> {
                 if picked.is_empty() { return Err("#DIV/0!") }
                 Val::Num(picked.iter().sum::<f64>() / picked.len() as f64)
             }
-            "SUMIFS" | "AVERAGEIFS" => {
+            "SUMIFS" | "AVERAGEIFS" | "MAXIFS" | "MINIFS" => {
                 if n < 3 {
                     return Err("#VALUE!");
                 }
@@ -899,6 +911,10 @@ impl Calc<'_> {
                 let picked: Vec<f64> = values.iter().zip(pass.iter()).filter(|(_, p)| **p).filter_map(|(v, _)| if let Val::Num(x) = v { Some(*x) } else { None }).collect();
                 if name == "SUMIFS" {
                     Val::Num(picked.iter().sum())
+                } else if name == "MAXIFS" || name == "MINIFS" {
+                    // As in Excel: 0 when no row passes.
+                    let most = if name == "MAXIFS" { picked.iter().copied().fold(f64::NEG_INFINITY, f64::max) } else { picked.iter().copied().fold(f64::INFINITY, f64::min) };
+                    Val::Num(if picked.is_empty() { 0.0 } else { most })
                 } else if picked.is_empty() {
                     return Err("#DIV/0!");
                 } else {
@@ -1247,6 +1263,7 @@ mod tests {
             &["=DATE(2026,12,6)", "=YEAR(\"2026-12-06\")", "=WEEKDAY(DATE(2026,12,6))", "=DAY(EDATE(DATE(2026,1,31),1))", "=DAYS(\"2026-12-25\",\"2026-12-06\")"],
             &["=MEDIAN(D2:D4)", "=ROUND(STDEV(2,4,4,4,5,5,7,9),3)", "=LARGE(D2:D4,2)", "=MOD(-3,5)", "=PROPER(\"hello wide world\")"],
             &["=IFS(B2>5,\"dear\",B2>2,\"fair\")", "=SWITCH(C3,\"tree\",1,\"plant\",2,0)", "=ISBLANK(Z9)", "=HLOOKUP(\"Kind\",A1:D4,2,FALSE)", "=VLOOKUP(\"Kiwi\",A2:B4,2,FALSE)"],
+            &["=MAXIFS(D2:D4,C2:C4,\"tree\")", "=MINIFS(D2:D4,C2:C4,\"tree\")", "=MAXIFS(D2:D4,C2:C4,\"rock\")", "=MINIFS(B2:B4,D2:D4,\">5\")", "=AVERAGEIFS(B2:B4,C2:C4,\"tree\")"],
         ]);
         let book: Book = [("S", s.as_slice())].into_iter().collect();
         let out = compute(&book, "S");
@@ -1257,5 +1274,6 @@ mod tests {
         assert_eq!(row(7), ["46362", "2026", "1", "28", "19"]);
         assert_eq!(row(8), ["10", "2.138", "10", "2", "Hello Wide World"]);
         assert_eq!(row(9), ["fair", "2", "TRUE", "tree", "#N/A"]);
+        assert_eq!(row(10), ["10", "5", "0", "1", "4.5"]);
     }
 }
