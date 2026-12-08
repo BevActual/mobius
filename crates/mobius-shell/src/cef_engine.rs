@@ -819,6 +819,25 @@ mod chromium {
         });
     }
 
+    /// Opens Chromium's own details page for an extension (its permissions, site access, and Remove) in an ordinary
+    /// window of its own, owned by the Mobius window. Chrome style, as the page is one of Chrome's; it is never a tab,
+    /// so Mobius's tools cannot reach it.
+    pub fn open_manager(shared: &Arc<Shared>, extension: &str) {
+        let start = lock(&shared.start).take();
+        if let Some(start) = start {
+            start();
+        }
+        let url = format!("chrome://extensions/?id={extension}");
+        let again = shared.clone();
+        again.ui(move || {
+            let scale = (shared.scale)();
+            let px = |v: i32| (f64::from(v) * scale).round() as i32;
+            let info = WindowInfo { runtime_style: RuntimeStyle::CHROME, ..Default::default() }.set_as_popup(sys::HWND(shared.window as *mut _), "Extension");
+            let info = WindowInfo { bounds: Rect { x: px(120), y: px(80), width: px(900), height: px(720) }, ..info };
+            browser_host_create_browser(Some(&info), None::<&mut Client>, Some(&CefString::from(url.as_str())), Some(&BrowserSettings::default()), None::<&mut DictionaryValue>, None::<&mut RequestContext>);
+        });
+    }
+
     pub fn with_browser<T>(shared: &Shared, tab: &str, f: impl FnOnce(&cef::Browser) -> T) -> Option<T> {
         lock(&shared.tabs).get(tab).and_then(|s| s.browser.as_ref()).map(f)
     }
@@ -1028,6 +1047,11 @@ impl Engine for CefEngine {
     fn open_extension(&self, _tab: &str, id: &str, at: Bounds) -> bool {
         let Some(popup) = self.extensions().into_iter().find(|e| e.id == id).and_then(|e| e.popup) else { return false };
         chromium::open_popup(&self.shared, id, &popup, at);
+        true
+    }
+
+    fn manage_extension(&self, id: &str) -> bool {
+        chromium::open_manager(&self.shared, id);
         true
     }
 

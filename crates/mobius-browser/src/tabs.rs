@@ -518,6 +518,12 @@ impl Browser {
         lock(&self.state).tabs.iter().any(|t| t.id == id) && self.engine.extensions().iter().any(|e| e.id == extension && e.popup.is_some()) && self.engine.open_extension(id, extension, at)
     }
 
+    /// Open the engine's own page for an installed extension, where it can be looked over or removed. False when no
+    /// such extension is installed or the engine cannot.
+    pub fn manage_extension(&self, extension: &str) -> bool {
+        self.engine.extensions().iter().any(|e| e.id == extension) && self.engine.manage_extension(extension)
+    }
+
     /// A tab's page as PDF, with the name to keep it under.
     pub fn pdf(&self, id: &str) -> Option<(String, Vec<u8>)> {
         self.of_tab(id, |t| self.engine.pdf(t).filter(|b| !b.is_empty()))

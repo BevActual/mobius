@@ -895,7 +895,7 @@ export function BrowserChrome({ onRead, reading = false, shownUrl = null, active
             </button>
           )}
         </div>
-        <ExtensionButtons active={active} />
+        <ExtensionButtons active={active} onMenu={onSuggesting} />
         {/* Selected text… is in ⋯ (the Browser menu); its menu drops from the end of the address. */}
         <div className="selection-menu-wrap">
           {selectionMenu && selectionReady && (
@@ -914,8 +914,12 @@ export function BrowserChrome({ onRead, reading = false, shownUrl = null, active
  * its popup below the button, for the page in the active tab. Asked again when the window comes back to the front, so
  * one just added from the Web Store shows up. Nothing shows on the system web view, which has no extensions.
  */
-function ExtensionButtons({ active }: { active: BrowserChromeProps['active'] }) {
+function ExtensionButtons({ active, onMenu }: { active: BrowserChromeProps['active']; onMenu: (open: boolean) => void }) {
   const [extensions, setExtensions] = useState<BrowserExtension[]>([]);
+  // A button's right-click menu, as Chrome's. The page is covered by a picture of it meanwhile, as the native page is
+  // drawn over everything below the toolbar.
+  const [menu, setMenu] = useState<{ extension: BrowserExtension; x: number; y: number } | null>(null);
+  const closeMenu = () => { setMenu(null); onMenu(false); };
   useEffect(() => {
     const api = window.mobius.browser;
     if (!api.extensions) return;
@@ -930,6 +934,12 @@ function ExtensionButtons({ active }: { active: BrowserChromeProps['active'] }) 
     <div className="cap-group browser-extensions" role="group" aria-label="Extensions">
       {extensions.map((e) => (
         <button key={e.id} type="button" className="strip-btn" aria-label={e.name} title={e.name} disabled={!active}
+          onContextMenu={(event) => {
+            event.preventDefault();
+            if (!window.mobius.browser.manageExtension) return;
+            onMenu(true);
+            setMenu({ extension: e, x: event.clientX, y: event.clientY });
+          }}
           onClick={(event) => {
             if (!active) return;
             const r = event.currentTarget.getBoundingClientRect();
@@ -938,6 +948,13 @@ function ExtensionButtons({ active }: { active: BrowserChromeProps['active'] }) 
           {e.icon ? <img src={e.icon} alt="" width={16} height={16} /> : <span className="browser-extension-letter" aria-hidden="true">{e.name.slice(0, 1)}</span>}
         </button>
       ))}
+      {menu && createPortal(
+        <ContextMenu x={menu.x} y={menu.y} label={menu.extension.name} onClose={closeMenu} items={[
+          // Chromium's own page for it: what it may read and change, on which sites, and Remove.
+          { label: 'Manage or remove…', run: () => void window.mobius.browser.manageExtension?.(menu.extension.id) },
+        ]} />,
+        document.body,
+      )}
     </div>
   );
 }

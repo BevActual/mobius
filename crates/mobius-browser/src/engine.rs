@@ -58,6 +58,11 @@ pub trait Engine: Send + Sync {
     fn open_extension(&self, _tab: &str, _id: &str, _at: Bounds) -> bool {
         false
     }
+    /// Open the engine's own page for an installed extension (Chrome's details page: its permissions, site access, and
+    /// Remove) in a window of its own. False when the engine cannot.
+    fn manage_extension(&self, _id: &str) -> bool {
+        false
+    }
 }
 
 #[cfg(any(test, feature = "fake"))]
