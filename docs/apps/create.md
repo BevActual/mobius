@@ -876,6 +876,13 @@ through a camera. A new scene starts as Blender's does, with a cube, a light and
   corner in Corners). Faces are the flat pieces a person sees, so a cube has six (an inset's ring and the face inside it stay faces of
   their own though they lie flat together). The Inspector shows the counts and
   the middle of what is chosen, to type a place. Tab goes back to objects.
+- **Sculpt Mode** (**Sculpt** in the toolbar, or the Scene menu) shapes the chosen shape with brushes, like clay, as
+  Blender's does. A shape with few corners is first cut finer (about 6,000 corners, its shape kept exactly);
+  **More detail** in the Inspector cuts it four times finer again. Drag on the shape to sculpt, and drag off it (or
+  Alt+drag) to turn the view. **Draw** (X) builds the surface up, **Smooth** (S) evens out bumps, **Grab** (G) pulls a
+  piece along with the pointer, **Inflate** (I) swells it out, and **Flatten** (T) presses it towards a plane. Ctrl
+  works the other way (digs in, shrinks), and Shift smooths with any brush. **[** and **]** size the brush, whose
+  circle follows the pointer. Each stroke is one undo. Tab goes back to objects.
 - **Modifiers** (the toolbar's **Modifier** menu, or **Add** under Modifiers in the Inspector) change a shape without
   changing its corners, top first, as Blender's modifier stack: **Mirror** copies it across its own x, y or z and
   joins the halves at the middle (model one half, see both); **Array** repeats it in a row, each copy an offset of its

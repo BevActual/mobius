@@ -18,10 +18,11 @@ import { DEFAULT_ANIMATION, FPS_CHOICES, MAX_FRAME, keyFrames, movedFrom, nextKe
 import { FOV, VIEWS, eyeOf, framing, rayAt, viewProj, type Camera, type ViewName } from './cad-view';
 import { PICTURE, SceneRenderer, cameraFrame, geometryCache, throughCamera, type EditOverlay, type Look } from './scene-view';
 import {
-  EDIT_MODES, chosenEdges, chosenFaces, deleteTriangles, extrude, hitTriangles, inset, mergeCorners, middleOf, moveCorners, pickAfter, seenFrom, toEditable, toSegment,
+  EDIT_MODES, chosenEdges, chosenFaces, deleteTriangles, extrude, hitTriangles, inset, invertAffine, mergeCorners, middleOf, moveCorners, pickAfter, seenFrom, toEditable, toSegment,
   topologyOf, trianglesOfFaces, trianglesToDelete, wayToWorld, worldCorners, type EditMode, type Topology,
 } from './scene-edit';
 import { turnAbout } from './scene-turn';
+import { BRUSHES, MAX_SCULPT_CORNERS, SCULPT_DETAIL, dab, densify, grab, neighboursOf, within, type Brush } from './scene-sculpt';
 import { GLTF_PICTURE, fromGltf, toGlb, type PictureBytes } from './scene-gltf';
 import './scene-app.css';
 
@@ -215,6 +216,13 @@ export function SceneView({ scene, onAsk }: { scene: NotesState; onAsk?: (prompt
   const [editing, setEditing] = useState<string | null>(null);
   const [editMode, setEditMode] = useState<EditMode>('corner');
   const [picked, setPicked] = useState<number[]>([]);
+  /** Sculpt Mode: the object being sculpted, the brush, its size on screen and how hard it pushes; `stroke` is a stroke's mesh as it goes. */
+  const [sculpting, setSculpting] = useState<string | null>(null);
+  const [brush, setBrush] = useState<Brush>('draw');
+  const [brushSize, setBrushSize] = useState(50);
+  const [strength, setStrength] = useState(0.5);
+  const [stroke, setStroke] = useState<{ id: string; positions: number[] } | null>(null);
+  const ring = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const picker = useRef<HTMLInputElement>(null);
   const wrap = useRef<HTMLDivElement>(null);
@@ -240,7 +248,7 @@ export function SceneView({ scene, onAsk }: { scene: NotesState; onAsk?: (prompt
     return null;
   }, [path]);
   const texPicker = useRef<HTMLInputElement>(null);
-  useEffect(() => { pictures.current.clear(); setChosen([]); setModal(null); setThrough(null); setEditing(null); setPicked([]); setPlaying(false); setFrameNo(saved?.animation?.start ?? DEFAULT_ANIMATION.start); }, [path]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { pictures.current.clear(); setChosen([]); setModal(null); setThrough(null); setEditing(null); setPicked([]); setSculpting(null); setStroke(null); setPlaying(false); setFrameNo(saved?.animation?.start ?? DEFAULT_ANIMATION.start); }, [path]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (!note) return undefined; const t = window.setTimeout(() => setNote(null), 4000); return () => window.clearTimeout(t); }, [note]);
 
   const history = useUndo(path, scene.text, scene.edit);
@@ -280,11 +288,12 @@ export function SceneView({ scene, onAsk }: { scene: NotesState; onAsk?: (prompt
 
   // What is drawn: the scene as saved, or as G, R or S leaves it for now.
   const shown = useMemo(() => {
+    if (doc && stroke) return { ...doc, objects: doc.objects.map((o) => (o.id === stroke.id && o.mesh ? { ...o, mesh: { ...o.mesh, positions: stroke.positions } } : o)) };
     if (!doc || !modal) return doc;
     const { w, h } = size();
     const moved = new Map(applyModal(modal, w, h, viewFov).map((o) => [o.id, o]));
     return { ...doc, objects: doc.objects.map((o) => moved.get(o.id) ?? o) };
-  }, [doc, modal]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [doc, modal, stroke]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---- Edit Mode: the edited object as a mesh, its faces and edges, and what is drawn over it. ----
   const baseObj = (editing && doc?.objects.find((o) => o.id === editing && !o.hidden)) || null;
@@ -297,8 +306,9 @@ export function SceneView({ scene, onAsk }: { scene: NotesState; onAsk?: (prompt
   const pickedSet = useMemo(() => new Set(picked), [picked]);
   useEffect(() => {
     if (editing && doc && !baseObj) { setEditing(null); setPicked([]); }
+    if (sculpting && doc && !doc.objects.some((o) => o.id === sculpting && !o.hidden && o.mesh)) setSculpting(null);
     else if (!modal && picked.some((i) => i >= world.length)) setPicked((p) => p.filter((i) => i < world.length));
-  }, [editing, doc, baseObj, world.length, picked, modal]);
+  }, [editing, sculpting, doc, baseObj, world.length, picked, modal]);
   const overlay = useMemo<EditOverlay | null>(() => {
     if (!editObj?.mesh || !topo || topo.faces.length * 3 !== editObj.mesh.indices.length) return null;
     const flat = (list: readonly number[]) => { const out = new Float32Array(list.length * 3); list.forEach((c, k) => { const p = world[c]; if (p) out.set(p, k * 3); }); return out; };
@@ -438,8 +448,125 @@ export function SceneView({ scene, onAsk }: { scene: NotesState; onAsk?: (prompt
     const o = doc?.objects.find((x) => x.id === chosen.at(-1));
     if (!o || o.kind === 'light' || o.kind === 'camera' || o.hidden) { setNote('Choose a shape first: Tab then edits its corners, edges and faces.'); return; }
     setChosen([o.id]);
+    setSculpting(null);
     setEditing(o.id);
     setPicked([]);
+  };
+  // ---- Sculpt Mode: brushes on a fine mesh, as Blender's. ----
+  const sculptObj = (sculpting && doc?.objects.find((o) => o.id === sculpting && o.mesh)) || null;
+  /** In or out of Sculpt Mode on the chosen shape; a shape not yet fine enough is cut finer first (in the same undo). */
+  const toggleSculpt = () => {
+    if (sculpting) { setSculpting(null); setStroke(null); if (ring.current) ring.current.hidden = true; return; }
+    const o = doc?.objects.find((x) => x.id === chosen.at(-1));
+    const e = o && !o.hidden ? toEditable(o) : null;
+    if (!o || !e?.mesh) { setNote('Choose a shape first: then Sculpt shapes it with brushes.'); return; }
+    if (modalNow.current) finishModal(false);
+    setEditing(null);
+    setPicked([]);
+    setChosen([o.id]);
+    if (o.kind !== 'mesh' || e.mesh.positions.length / 3 < SCULPT_DETAIL) {
+      const fine = densify(e.mesh);
+      change((d) => { d.objects = d.objects.map((x) => (x.id === o.id ? { ...e, mesh: fine } : x)); });
+    }
+    setSculpting(o.id);
+  };
+  /** More detail: every triangle cut in four, as far as a sculpt may go. */
+  const finerNow = () => {
+    if (!sculptObj?.mesh) return;
+    const n = sculptObj.mesh.positions.length / 3;
+    if (n * 4 > MAX_SCULPT_CORNERS) { setNote('It has as much detail as a sculpt here can take.'); return; }
+    const fine = densify(sculptObj.mesh, n + 1);
+    const id = sculptObj.id;
+    change((d) => { d.objects = d.objects.map((x) => (x.id === id ? { ...x, mesh: fine } : x)); });
+  };
+  /** The brush's radius in the world, at `depth` from the eye: its size on screen, there. */
+  const brushReach = (depth: number) => (brushSize * 2 * depth * Math.tan(viewFov / 2)) / (canvas.current?.clientHeight || 1);
+  /** A stroke: dabs along the way the pointer goes on the surface, kept in one undo when the button is let go. */
+  const startStroke = (e: ReactPointerEvent): boolean => {
+    const o = sculptObj;
+    if (!o?.mesh) return false;
+    const indices = o.mesh.indices;
+    const mm = matrixOf(o);
+    const inv = invertAffine(mm);
+    const toLocal = (p: Vec3): Vec3 => [inv[0]! * p[0] + inv[4]! * p[1] + inv[8]! * p[2] + inv[12]!, inv[1]! * p[0] + inv[5]! * p[1] + inv[9]! * p[2] + inv[13]!, inv[2]! * p[0] + inv[6]! * p[1] + inv[10]! * p[2] + inv[14]!];
+    const wayLocal = (v: Vec3): Vec3 => [inv[0]! * v[0] + inv[4]! * v[1] + inv[8]! * v[2], inv[1]! * v[0] + inv[5]! * v[1] + inv[9]! * v[2], inv[2]! * v[0] + inv[6]! * v[1] + inv[10]! * v[2]];
+    const scale = (Math.abs(o.scale[0]) + Math.abs(o.scale[1]) + Math.abs(o.scale[2])) / 3 || 1;
+    const positions = [...o.mesh.positions];
+    const hitAt = (clientX: number, clientY: number) => {
+      const ray = rayFor(clientX, clientY);
+      const world = worldCorners({ ...o, mesh: { positions, indices } });
+      const hit = hitTriangles(world, indices, ray);
+      if (!hit) return null;
+      const p: Vec3 = [ray.o[0] + ray.d[0] * hit.t, ray.o[1] + ray.d[1] * hit.t, ray.o[2] + ray.d[2] * hit.t];
+      return { world: p, local: toLocal(p), radius: brushReach(hit.t) / scale, depth: hit.t };
+    };
+    const first = hitAt(e.clientX, e.clientY);
+    if (!first) return false;
+    const smoothing = e.shiftKey && brush !== 'grab';
+    const kind: Brush = smoothing ? 'smooth' : brush;
+    const neighbours = kind === 'smooth' ? neighboursOf(o.mesh) : undefined;
+    let last = first.local, touched = false;
+    const touch = (at: Vec3, radius: number, invert: boolean) => {
+      if (kind === 'grab') return;
+      dab(positions, indices, { brush: kind, at, radius, strength, invert }, neighbours);
+      touched = true;
+    };
+    // Grab: what the brush caught at the start follows the pointer, across the plane facing the view where it began.
+    const start = kind === 'grab' ? [...positions] : null;
+    const caught = kind === 'grab' ? within(positions, first.local, first.radius) : [];
+    const eye = eyeOf(viewCam);
+    const facing = (() => { const f = sub3(first.world, eye); const l = Math.hypot(...f) || 1; return [f[0] / l, f[1] / l, f[2] / l] as Vec3; })();
+    touch(first.local, first.radius, e.ctrlKey || e.metaKey);
+    setStroke({ id: o.id, positions: [...positions] });
+    let frame = 0;
+    const show = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; setStroke({ id: o.id, positions: [...positions] }); }); };
+    const move = (ev: PointerEvent) => {
+      pointer.current = local(ev.clientX, ev.clientY);
+      placeRing(ev.clientX, ev.clientY);
+      if (start) {
+        const ray = rayFor(ev.clientX, ev.clientY);
+        const along = ((first.world[0] - ray.o[0]) * facing[0] + (first.world[1] - ray.o[1]) * facing[1] + (first.world[2] - ray.o[2]) * facing[2]) / ((ray.d[0] * facing[0] + ray.d[1] * facing[1] + ray.d[2] * facing[2]) || 1);
+        const to: Vec3 = [ray.o[0] + ray.d[0] * along, ray.o[1] + ray.d[1] * along, ray.o[2] + ray.d[2] * along];
+        grab(start, positions, caught, wayLocal(sub3(to, first.world)), Math.min(1, strength * 2));
+        touched = true;
+        show();
+        return;
+      }
+      const hit = hitAt(ev.clientX, ev.clientY);
+      if (!hit) return;
+      // A dab every fifth of the radius along the way, so a quick stroke is as even as a slow one.
+      const gap = Math.hypot(hit.local[0] - last[0], hit.local[1] - last[1], hit.local[2] - last[2]);
+      const spacing = Math.max(1e-6, hit.radius * 0.2);
+      if (gap < spacing) return;
+      const steps = Math.min(32, Math.floor(gap / spacing));
+      for (let k = 1; k <= steps; k++) {
+        const f = k / steps;
+        touch([last[0] + (hit.local[0] - last[0]) * f, last[1] + (hit.local[1] - last[1]) * f, last[2] + (hit.local[2] - last[2]) * f], hit.radius, ev.ctrlKey || ev.metaKey);
+      }
+      last = hit.local;
+      show();
+    };
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      if (frame) cancelAnimationFrame(frame);
+      setStroke(null);
+      if (!touched) return;
+      const id = o.id;
+      const kept = positions.map((v) => Math.round(v * 1e5) / 1e5);
+      change((d) => { d.objects = d.objects.map((x) => (x.id === id && x.mesh ? { ...x, mesh: { ...x.mesh, positions: kept } } : x)); });
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    return true;
+  };
+  /** The brush's circle, under the pointer while sculpting. */
+  const placeRing = (clientX: number, clientY: number) => {
+    const el = ring.current;
+    if (!el) return;
+    const r = canvas.current!.getBoundingClientRect();
+    el.hidden = false;
+    el.style.transform = `translate(${clientX - r.left - brushSize}px, ${clientY - r.top - brushSize}px)`;
   };
   /** E: the chosen faces pulled out on new walls, following the pointer along their normal. */
   const extrudeNow = () => {
@@ -512,6 +639,7 @@ export function SceneView({ scene, onAsk }: { scene: NotesState; onAsk?: (prompt
     if (modal) { finishModal(e.button === 0); return; }
     if (e.button === 1 || e.button === 2 || (e.button === 0 && e.shiftKey && e.altKey)) { setGesture({ kind: 'pan', x0: e.clientX, y0: e.clientY, cam: viewCam, moved: false }); return; }
     if (e.button !== 0) return;
+    if (sculpting && !e.altKey && startStroke(e)) return;
     if (editing && topo) {
       // In Edit Mode a click chooses a corner, edge or face; a drag still turns the view.
       const next = pickAfter(topo, pickedSet, editMode, elementAt(e.clientX, e.clientY), e.shiftKey || e.ctrlKey || e.metaKey);
@@ -582,6 +710,7 @@ export function SceneView({ scene, onAsk }: { scene: NotesState; onAsk?: (prompt
   }, [path]); // eslint-disable-line react-hooks/exhaustive-deps
   const hover = (e: ReactPointerEvent) => {
     pointer.current = local(e.clientX, e.clientY);
+    if (sculpting) placeRing(e.clientX, e.clientY);
     if (modal) setModal({ ...modal, x: pointer.current.x, y: pointer.current.y, snap: e.ctrlKey });
   };
 
@@ -718,8 +847,18 @@ export function SceneView({ scene, onAsk }: { scene: NotesState; onAsk?: (prompt
         if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); const right = e.key === 'ArrowRight'; goTo(e.shiftKey ? (right ? anim.end : anim.start) : frameNo + (right ? 1 : -1)); return; }
         if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); jumpKey(e.key === 'ArrowDown'); return; }
       }
-      if (!editing && e.altKey && !e.ctrlKey && !e.metaKey && k === 'i') { e.preventDefault(); unkey(chosen); return; }
-      if (!editing && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && k === 'i') { e.preventDefault(); keyHere(chosen); return; }
+      if (sculpting) {
+        // Sculpt Mode's keys: a letter picks a brush, [ and ] size it, Tab goes back to objects.
+        if (e.key === 'Tab' && !e.ctrlKey && !e.altKey && !e.metaKey) { e.preventDefault(); toggleSculpt(); return; }
+        if (e.ctrlKey || e.metaKey || e.altKey) return;
+        const b = BRUSHES.find((x) => x.key.toLowerCase() === k);
+        if (b && !e.shiftKey) { e.preventDefault(); setBrush(b.id); return; }
+        if (e.key === '[' || e.key === ']') { e.preventDefault(); setBrushSize((r) => Math.round(Math.min(400, Math.max(5, e.key === ']' ? r * 1.25 : r / 1.25)))); return; }
+        if (e.key === 'Escape') { e.preventDefault(); toggleSculpt(); return; }
+        if (k === 'h' || k === 'x' || e.key === 'Delete' || e.key === 'Backspace' || (e.shiftKey && (k === 'a' || k === 'd'))) { e.preventDefault(); return; }
+      }
+      if (!editing && !sculpting && e.altKey && !e.ctrlKey && !e.metaKey && k === 'i') { e.preventDefault(); unkey(chosen); return; }
+      if (!editing && !sculpting && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && k === 'i') { e.preventDefault(); keyHere(chosen); return; }
       if (e.key === 'Tab' && !e.ctrlKey && !e.altKey && !e.metaKey && t.closest('.scene-stage')) { e.preventDefault(); toggleEdit(); return; }
       if (editing) {
         // Edit Mode's own keys; the view's keys (Z, F, Home, 0, the number pad) fall through.
@@ -748,7 +887,7 @@ export function SceneView({ scene, onAsk }: { scene: NotesState; onAsk?: (prompt
       if (e.key === '0') { e.preventDefault(); lookThrough(); return; }
       const byKey = VIEW_BUTTONS.find((v) => v.key === e.key && v.id !== 'camera');
       if (byKey) { e.preventDefault(); turnTo(byKey.id as ViewName); return; }
-      if (!chosen.length) return;
+      if (!chosen.length || sculpting) return;
       if (k === 'g' || k === 'r' || k === 's') { e.preventDefault(); startModal(({ g: 'move', r: 'turn', s: 'scale' } as const)[k]); return; }
       if (k === 'x' || e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); remove(chosen); return; }
       if (k === 'h') { e.preventDefault(); edit(chosen, (o) => { o.hidden = true; }); setChosen([]); return; }
@@ -895,6 +1034,8 @@ export function SceneView({ scene, onAsk }: { scene: NotesState; onAsk?: (prompt
     { label: 'Bring in glTF…', run: () => picker.current?.click() },
     { label: 'Export glTF (.glb)', run: () => void exportGlb() },
     { label: editing ? 'Back to objects' : 'Edit corners, edges and faces', keys: 'Tab', disabled: !editing && !canEdit, run: toggleEdit },
+    { label: sculpting ? 'Stop sculpting' : 'Sculpt with brushes', disabled: !sculpting && !canEdit, run: toggleSculpt },
+    ...(sculpting ? [{ label: 'More detail', disabled: !sculptObj, run: finerNow }] : []),
     ...(editing ? [
       { label: 'Extrude faces', keys: 'E', run: extrudeNow },
       { label: 'Inset faces', keys: 'I', run: insetNow },
@@ -909,6 +1050,7 @@ export function SceneView({ scene, onAsk }: { scene: NotesState; onAsk?: (prompt
   ];
   const { w, h } = size();
   const status = modal ? modalWords(modal, modalChange(modal, w, h, viewFov)) : null;
+  const sculptWords = sculpting && sculptObj?.mesh ? `Sculpt Mode · ${BRUSHES.find((b) => b.id === brush)!.label} · ${brushSize} px · strength ${strength} · ${(sculptObj.mesh.positions.length / 3).toLocaleString('en')} corners` : null;
   const editWords = editing && topo ? (() => {
     const n = editMode === 'corner' ? picked.length : editMode === 'edge' ? chosenEdges(topo, pickedSet).length : chosenFaces(topo, pickedSet).length;
     const label = EDIT_MODES.find((m) => m.id === editMode)!.label.toLowerCase();
@@ -933,6 +1075,9 @@ export function SceneView({ scene, onAsk }: { scene: NotesState; onAsk?: (prompt
           <button type="button" className="strip-btn bar-text-btn" title="Draw the chosen faces in, with a ring round them (I)" onClick={insetNow}>Inset</button>
           <button type="button" className="strip-btn bar-text-btn" title="Make the chosen corners one, at their middle (M)" onClick={mergeNow}>Merge</button>
         </>}
+        <button type="button" className="strip-btn bar-text-btn" aria-pressed={!!sculpting} disabled={!sculpting && !canEdit} title={sculpting ? 'Stop sculpting (Tab)' : 'Shape the chosen shape with brushes, as clay'} onClick={toggleSculpt}>Sculpt</button>
+        {sculpting && <Menu label="Brush" entries={BRUSHES.map((b) => ({ label: b.label, detail: b.about, keys: b.key, run: () => setBrush(b.id) }))}
+          trigger={<button type="button" className="strip-btn bar-text-btn" title="The brush (X, S, G, I or T)">{BRUSHES.find((b) => b.id === brush)!.label} ▾</button>} />}
       </ToolbarControls>
       <ToolbarControls label="Modify">
         <Menu label="Add modifier" entries={MODIFIER_TYPES.map((t) => ({ label: MODIFIER_NAMES[t.type], detail: t.detail, keys: t.keys, disabled: !canModify, run: () => addModifier(t.type) }))}
@@ -982,11 +1127,14 @@ export function SceneView({ scene, onAsk }: { scene: NotesState; onAsk?: (prompt
             {filming ? <span className="scene-modal" aria-label="Filming">Filming{filming.project ? ` for ${filming.project}` : ''}: {Math.round(filming.done * 100)}% · Esc stops</span>
               : status ? <span className="scene-modal" aria-label="Changing">{status}{modal?.typed ? '' : ' · X, Y or Z for one axis · Ctrl snaps · click or Enter keeps, Esc puts back'}</span>
               : editWords ? <span>{editWords}</span>
+              : sculptWords ? <span>{sculptWords}</span>
               : <span>{camObject ? `Through ${camObject.name}` : look === 'lit' ? 'Lit' : 'Solid'} · {sel.length ? `${sel.length} chosen` : `${doc.objects.length} objects`}</span>}
           </div>
           <p className="scene-hint muted" aria-hidden="true">{editing
             ? 'Tab objects · 1 corners · 2 edges · 3 faces · G R S · E extrude · I inset · M merge · X delete'
+            : sculpting ? 'Drag on it to sculpt · Ctrl the other way · Shift smooths · drag off it to turn · X S G I T brushes · [ ] size · Tab objects'
             : 'Drag to turn · right‑drag to move the view · wheel to zoom · G move · R turn · S scale · Tab edit · Shift+A add'}</p>
+          {sculpting && <div ref={ring} className="scene-brush" hidden aria-hidden="true" style={{ width: brushSize * 2, height: brushSize * 2 }} />}
           {note && <div className="scene-note ui-undo" role="status"><span className="ui-undo-text">{note}</span></div>}
         </div>
         <Timeline anim={anim} frame={frameNo} playing={playing} keys={keyFrames(keyed())} canKey={sel.length > 0}
@@ -1000,6 +1148,8 @@ export function SceneView({ scene, onAsk }: { scene: NotesState; onAsk?: (prompt
         {editing && editObj && topo ? <EditInspector o={editObj} topo={topo} world={world} picked={picked} mode={editMode}
           onMiddle={(to) => { if (!baseEditable || !picked.length) return; const from = middleOf(picked.map((i) => world[i]!)); commitMesh(moveCorners(baseEditable, pickedSet, (p) => add3(p, sub3(to, from)))); }}
           onExtrude={extrudeNow} onInset={insetNow} onMerge={mergeNow} onDelete={deleteNow} onLeave={toggleEdit} />
+          : sculptObj ? <SculptInspector o={sculptObj} brush={brush} size={brushSize} strength={strength} onBrush={setBrush} onSize={setBrushSize} onStrength={setStrength}
+              onSmooth={(on) => edit([sculptObj.id], (x) => { if (on) x.smooth = true; else delete x.smooth; })} onFiner={finerNow} onLeave={toggleSculpt} />
           : active ? <ObjectInspector key={active.id} o={active} count={sel.length} isCamera={doc.camera === active.id} edit={(fn) => edit(chosen, fn)} editOne={(fn) => edit([active.id], fn)} onUseCamera={() => change((d) => { d.camera = active.id; })} onDelete={() => remove(chosen)} onApply={(i) => applyModifier(active.id, i)}
               frame={frameNo} onKey={() => keyHere(chosen)} onUnkey={() => unkey(chosen)} onPicture={() => texPicker.current?.click()} />
           : <WorldInspector doc={doc} onWorld={(world) => change((d) => { d.world = world; })} />}
@@ -1202,6 +1352,33 @@ function EditInspector({ o, topo, world, picked, mode, onMiddle, onExtrude, onIn
         <Button disabled={picked.length < 2} onClick={onMerge}>Merge</Button>
         <Button kind="quiet" disabled={!picked.length} onClick={onDelete}>Delete</Button>
       </div>
+      <Button kind="quiet" onClick={onLeave}>Back to objects (Tab)</Button>
+    </div>
+  );
+}
+
+function SculptInspector({ o, brush, size, strength, onBrush, onSize, onStrength, onSmooth, onFiner, onLeave }: {
+  o: SceneObject; brush: Brush; size: number; strength: number; onBrush: (b: Brush) => void; onSize: (px: number) => void; onStrength: (s: number) => void; onSmooth: (on: boolean) => void; onFiner: () => void; onLeave: () => void;
+}) {
+  const corners = (o.mesh?.positions.length ?? 0) / 3;
+  const about = BRUSHES.find((b) => b.id === brush)!;
+  return (
+    <div className="scene-inspector" aria-label={`Sculpting ${o.name}`}>
+      <strong>Sculpting {o.name}</strong>
+      <div className="scene-brushes" role="group" aria-label="Brushes">
+        {BRUSHES.map((b) => <Button key={b.id} kind="secondary" aria-pressed={b.id === brush} title={`${b.about} (${b.key})`} onClick={() => onBrush(b.id)}>{b.label}</Button>)}
+      </div>
+      <p className="muted">{about.about}. Shift smooths with any brush.</p>
+      <div className="scene-row">
+        <NumberField label="Brush radius in pixels" short="Radius px" value={size} min={5} max={400} step={5} onChange={(v) => onSize(Math.round(v))} />
+        <NumberField label="Brush strength" short="Strength" value={strength} min={0.05} max={1} step={0.05} onChange={onStrength} />
+      </div>
+      <Switch label="Shade smooth" checked={!!o.smooth} onChange={onSmooth} />
+      <dl className="scene-facts">
+        <div><dt>Corners</dt><dd>{corners.toLocaleString('en')}</dd></div>
+        <div><dt>Triangles</dt><dd>{((o.mesh?.indices.length ?? 0) / 3).toLocaleString('en')}</dd></div>
+      </dl>
+      <Button disabled={corners * 4 > MAX_SCULPT_CORNERS} onClick={onFiner}>More detail</Button>
       <Button kind="quiet" onClick={onLeave}>Back to objects (Tab)</Button>
     </div>
   );

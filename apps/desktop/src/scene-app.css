@@ -91,3 +91,7 @@
 /* A material's picture: its file name, and Change / Remove. */
 .scene-inspector .scene-picture { align-items: center; gap: 4px; }
 .scene-picture-name { flex: 1 1 100%; overflow: hidden; color: var(--muted); font-size: 11px; white-space: nowrap; text-overflow: ellipsis; }
+
+/* Sculpt Mode: the brush's circle under the pointer, and the brushes in the Inspector. */
+.scene-brush { position: absolute; left: 0; top: 0; border-radius: 50%; border: 1.5px solid var(--ink); opacity: 0.7; pointer-events: none; z-index: 3; box-shadow: 0 0 0 1px rgb(0 0 0 / 0.25); }
+.scene-brushes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }

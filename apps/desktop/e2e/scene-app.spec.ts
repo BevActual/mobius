@@ -232,6 +232,8 @@ test('Edit Mode (Tab): choose a face, extrude it with E, move corners with G, me
   const mesh = () => (object('Cube') as unknown as { kind: string; mesh?: { positions: number[]; indices: number[] } });
   await expect.poll(() => mesh().kind).toBe('mesh');
   const zs = () => mesh().mesh!.positions.filter((_, i) => i % 3 === 2);
+  // The lowest corner in the middle of the top (corners on the sides are left out).
+  const lowTop = () => { const p = mesh().mesh!.positions; let low = Infinity; for (let i = 0; i < p.length; i += 3) if (Math.abs(p[i]!) < 0.5 && Math.abs(p[i + 1]!) < 0.5 && p[i + 2]! > 0) low = Math.min(low, p[i + 2]!); return low; };
   expect(Math.max(...zs())).toBe(2);
   expect(mesh().mesh!.positions.length / 3).toBe(12);
   await expect(status()).toContainText('1 of 6 faces chosen');
@@ -504,4 +506,75 @@ test('Edit Mode inset (I): the top face drawn in on a ring, then pulled up with 
   await shell().mouse.up();
   await shot('17-inset.png');
   expect(new Set(mesh().mesh!.faces).size).toBe(14);
+});
+
+test('Sculpt Mode: the cube cut fine, Draw raises its top, Ctrl digs, Grab pulls, and each stroke is one undo', async () => {
+  await start();
+  await outliner().getByRole('button', { name: 'Cube, cube' }).click();
+  await shell().getByRole('button', { name: 'Sculpt', exact: true }).click();
+  type Mesh = { kind: string; smooth?: boolean; mesh?: { positions: number[] } };
+  const mesh = () => object('Cube') as unknown as Mesh;
+  await expect.poll(() => mesh().mesh?.positions.length ?? 0).toBeGreaterThanOrEqual(6000 * 3);
+  const status = () => view().locator('.scene-status');
+  await expect(status()).toContainText('Sculpt Mode · Draw');
+  await expect(shell().getByLabel('Sculpting Cube')).toBeVisible();
+  const zs = () => mesh().mesh!.positions.filter((_, i) => i % 3 === 2);
+  // The lowest corner in the middle of the top (corners on the sides are left out).
+  const lowTop = () => { const p = mesh().mesh!.positions; let low = Infinity; for (let i = 0; i < p.length; i += 3) if (Math.abs(p[i]!) < 0.5 && Math.abs(p[i + 1]!) < 0.5 && p[i + 2]! > 0) low = Math.min(low, p[i + 2]!); return low; };
+  await view().locator('.scene-stage').focus();
+  await shell().keyboard.press('7');
+  const box = (await canvas().boundingBox())!;
+  const cx = box.x + box.width / 2, cy = box.y + box.height / 2;
+  const stroke = async (dx: number, dy: number, mods: string[] = []) => {
+    for (const m of mods) await shell().keyboard.down(m);
+    await shell().mouse.move(cx - dx, cy - dy);
+    await shell().mouse.down();
+    await shell().mouse.move(cx + dx, cy + dy, { steps: 20 });
+    await shell().mouse.up();
+    for (const m of mods) await shell().keyboard.up(m);
+  };
+  // Draw across the top, twice: it rises above the cube's top at z = 1.
+  await stroke(60, 0);
+  await expect.poll(() => Math.max(...zs())).toBeGreaterThan(1.01);
+  const once = Math.max(...zs());
+  await stroke(60, 0);
+  await expect.poll(() => Math.max(...zs())).toBeGreaterThan(once);
+  const raised = Math.max(...zs());
+  // Ctrl digs a furrow the other way.
+  await stroke(0, 60, ['Control']);
+  await expect.poll(lowTop).toBeLessThan(0.99);
+  // Ctrl+Z puts back the one stroke.
+  await shell().keyboard.press('Control+z');
+  await expect.poll(lowTop).toBeGreaterThan(0.99);
+  expect(Math.max(...zs())).toBeCloseTo(raised, 4);
+  // G: Grab pulls a piece of the top sideways.
+  await shell().keyboard.press('g');
+  await expect(status()).toContainText('Grab');
+  const before = [...mesh().mesh!.positions];
+  // How far the furthest-moved corner went sideways.
+  const pulled = () => { const p = mesh().mesh!.positions; let most = 0; for (let i = 0; i < p.length; i += 3) most = Math.max(most, Math.hypot(p[i]! - before[i]!, p[i + 1]! - before[i + 1]!)); return most; };
+  await shell().mouse.move(cx + box.width * 0.04, cy);
+  await shell().mouse.down();
+  await shell().mouse.move(cx + box.width * 0.2, cy, { steps: 10 });
+  await shell().mouse.up();
+  await expect.poll(pulled).toBeGreaterThan(0.2);
+  // ] makes the brush bigger.
+  await shell().keyboard.press(']');
+  await expect(status()).toContainText('63 px');
+  await inspector().getByRole('switch', { name: 'Shade smooth' }).click();
+  await expect.poll(() => mesh().smooth).toBe(true);
+  await shell().keyboard.press('x');
+  await shell().keyboard.press('Home');
+  // Alt+drag turns the view even over the shape.
+  await shell().keyboard.down('Alt');
+  await shell().mouse.move(cx, cy + box.height * 0.3);
+  await shell().mouse.down();
+  await shell().mouse.move(cx - box.width * 0.05, cy + box.height * 0.1, { steps: 6 });
+  await shell().mouse.up();
+  await shell().keyboard.up('Alt');
+  await shell().mouse.move(cx + 40, cy - 30);
+  await shot('18-sculpt.png');
+  await view().locator('.scene-stage').focus();
+  await shell().keyboard.press('Tab');
+  await expect(shell().getByLabel('Sculpting Cube')).toHaveCount(0);
 });
