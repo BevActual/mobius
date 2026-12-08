@@ -12,7 +12,8 @@
  *
  * Stickies, shapes and text sit where their x and y say, first drawn first; an arrow joins two of them by id and
  * follows them when they move; ink is a pen line. Colours are names from `BOARD_COLORS`. Anything missing takes a
- * plain default, so a hand-written file still opens.
+ * plain default, so a hand-written file still opens. A sticky or shape may carry `"votes": 3`, the dots it got in a
+ * vote (FigJam's and Miro's dot voting), so whoever reads the file sees the result.
  */
 export const BOARD_COLORS = {
   yellow: { fill: '#fff3a3', edge: '#e0c53b' },
@@ -31,8 +32,8 @@ export type ShapeKind = 'rect' | 'ellipse' | 'diamond';
 
 /** `locked`: kept where it is, as FigJam's Lock: it cannot be moved, resized or deleted until unlocked. */
 interface Base { id: string; locked?: boolean }
-export interface Sticky extends Base { type: 'sticky'; x: number; y: number; w: number; h: number; color: BoardColor; text: string }
-export interface Shape extends Base { type: 'shape'; shape: ShapeKind; x: number; y: number; w: number; h: number; color: BoardColor; text: string }
+export interface Sticky extends Base { type: 'sticky'; x: number; y: number; w: number; h: number; color: BoardColor; text: string; votes?: number }
+export interface Shape extends Base { type: 'shape'; shape: ShapeKind; x: number; y: number; w: number; h: number; color: BoardColor; text: string; votes?: number }
 export interface TextItem extends Base { type: 'text'; x: number; y: number; w: number; h: number; text: string; size: number }
 /** A line between two items: solid or dashed, with a head at the end (default), both ends, or none. */
 export type ArrowLine = 'solid' | 'dashed';
@@ -46,6 +47,9 @@ export interface Picture extends Base { type: 'image'; x: number; y: number; w: 
 export type BoardItem = Sticky | Shape | TextItem | Arrow | Ink | Section | Picture;
 export type Boxed = Sticky | Shape | TextItem | Section | Picture;
 export interface Board { version: 1; items: BoardItem[] }
+
+/** The most dots one item can hold. */
+export const MAX_VOTES = 999;
 
 const num = (v: unknown, fallback: number, min = -1_000_000, max = 1_000_000) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, Math.round(v))) : fallback);
 const str = (v: unknown, fallback: string, max = 4000) => (typeof v === 'string' ? v.slice(0, max) : fallback);
@@ -76,6 +80,7 @@ function readItem(v: unknown, i: number, taken: Set<string>): BoardItem | null {
     if (points.length >= 2) item = { id, type: 'ink', color: color(o.color, 'ink'), points };
   }
   if (item && o.locked === true) item.locked = true;
+  if (item && (item.type === 'sticky' || item.type === 'shape')) { const v = num(o.votes, 0, 0, MAX_VOTES); if (v > 0) item.votes = v; }
   if (item) taken.add(id);
   return item;
 }
@@ -95,8 +100,8 @@ export function parseBoard(text: string): { board: Board } | { error: string } {
 export function writeBoard(board: Board): string {
   const line = (x: BoardItem) => {
     switch (x.type) {
-      case 'sticky': return { id: x.id, type: x.type, x: x.x, y: x.y, w: x.w, h: x.h, color: x.color, text: x.text };
-      case 'shape': return { id: x.id, type: x.type, shape: x.shape, x: x.x, y: x.y, w: x.w, h: x.h, color: x.color, ...(x.text ? { text: x.text } : {}) };
+      case 'sticky': return { id: x.id, type: x.type, x: x.x, y: x.y, w: x.w, h: x.h, color: x.color, text: x.text, ...(x.votes ? { votes: x.votes } : {}) };
+      case 'shape': return { id: x.id, type: x.type, shape: x.shape, x: x.x, y: x.y, w: x.w, h: x.h, color: x.color, ...(x.text ? { text: x.text } : {}), ...(x.votes ? { votes: x.votes } : {}) };
       case 'text': return { id: x.id, type: x.type, x: x.x, y: x.y, w: x.w, h: x.h, text: x.text, ...(x.size !== 20 ? { size: x.size } : {}) };
       case 'arrow': return { id: x.id, type: x.type, from: x.from, to: x.to, ...(x.text ? { text: x.text } : {}), ...(x.line === 'dashed' ? { line: x.line } : {}), ...(x.heads && x.heads !== 'end' ? { heads: x.heads } : {}) };
       case 'ink': return { id: x.id, type: x.type, color: x.color, points: x.points };
@@ -203,6 +208,8 @@ export function pasteItems(board: Board, items: readonly BoardItem[], dx: number
   for (const it of items.filter((x) => x.type !== 'arrow')) {
     const copy = structuredClone(it);
     copy.id = freshItemId(board, it.type);
+    // A copy is a new idea: it starts without the dots the original got.
+    if (votable(copy)) delete copy.votes;
     moveItem(copy, dx, dy);
     board.items.push(copy);
     ids.set(it.id, copy.id);
@@ -337,4 +344,39 @@ export function boardOutline(board: Board): string {
     else if (x.type === 'image') lines.push(`- [picture ${x.src}]${x.text ? ` ${x.text}` : ''}`);
   }
   return lines.join('\n');
+}
+
+/** Whether an item can be voted on: stickies and shapes, the ideas on a board. */
+export const votable = (item: BoardItem): item is Sticky | Shape => item.type === 'sticky' || item.type === 'shape';
+
+/** Adds `by` dots to an item (a negative `by` takes them away), kept between none and `MAX_VOTES`. */
+export function vote(board: Board, id: string, by: number): void {
+  const it = board.items.find((x) => x.id === id);
+  if (!it || !votable(it)) return;
+  const n = Math.max(0, Math.min(MAX_VOTES, (it.votes ?? 0) + by));
+  if (n) it.votes = n; else delete it.votes;
+}
+
+/** Takes every dot off the board. */
+export function clearVotes(board: Board): void {
+  for (const it of board.items) if (votable(it)) delete it.votes;
+}
+
+/** The items with dots, most first; ties keep board order. */
+export function voteResults(board: Board): (Sticky | Shape)[] {
+  return board.items.filter((x): x is Sticky | Shape => votable(x) && (x.votes ?? 0) > 0).sort((a, b) => (b.votes ?? 0) - (a.votes ?? 0));
+}
+
+/**
+ * The sections in the order a presentation walks them: top to bottom in rows, left to right within a row (a section
+ * starts a new row when its top is below the middle of the row's first section).
+ */
+export function sectionOrder(board: Board): Section[] {
+  const all = board.items.filter((x): x is Section => x.type === 'section').sort((a, b) => a.y - b.y || a.x - b.x);
+  const rows: Section[][] = [];
+  for (const s of all) {
+    const row = rows[rows.length - 1];
+    if (row && s.y < row[0]!.y + row[0]!.h / 2) row.push(s); else rows.push([s]);
+  }
+  return rows.flatMap((r) => r.sort((a, b) => a.x - b.x));
 }

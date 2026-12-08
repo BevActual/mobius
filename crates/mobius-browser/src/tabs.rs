@@ -507,6 +507,17 @@ impl Browser {
         lock(&self.state).tabs.iter().any(|t| t.id == id) && self.engine.print(id)
     }
 
+    /// The Chrome extensions the engine has installed, for the toolbar.
+    pub fn extensions(&self) -> Vec<crate::extensions::Extension> {
+        self.engine.extensions()
+    }
+
+    /// Open an extension's popup for a tab's page, below the button at `at`. False when there is no such tab or the
+    /// engine cannot.
+    pub fn open_extension(&self, id: &str, extension: &str, at: Bounds) -> bool {
+        lock(&self.state).tabs.iter().any(|t| t.id == id) && self.engine.extensions().iter().any(|e| e.id == extension && e.popup.is_some()) && self.engine.open_extension(id, extension, at)
+    }
+
     /// A tab's page as PDF, with the name to keep it under.
     pub fn pdf(&self, id: &str) -> Option<(String, Vec<u8>)> {
         self.of_tab(id, |t| self.engine.pdf(t).filter(|b| !b.is_empty()))
