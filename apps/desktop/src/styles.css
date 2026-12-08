@@ -980,16 +980,17 @@ html[data-density='compact'] .dl-item { padding: 3px 8px; }
 .stage[data-split] > .pane[data-focused] { border-top-color: var(--accent); }
 .pane-head { flex: none; display: flex; align-items: center; gap: 6px; height: 34px; padding: 0 6px 0 8px; background: var(--panel); border-bottom: 1px solid var(--hairline); container-type: inline-size; }
 /* A pane keeps its name and its buttons: unless it is wide enough for every app's button, the header shows only the
-   app it holds, and the sidebar still opens others in it. */
-@container (max-width: 620px) { .pane-app:not([aria-pressed="true"]) { display: none; } }
-.pane-apps { flex: none; }
+   app it holds, and the sidebar still opens others in it. Each new app adds a button, so past that the row scrolls
+   rather than squeeze the name out. */
+@container (max-width: 820px) { .pane-app:not([aria-pressed="true"]) { display: none; } }
+.pane-apps { flex: 0 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; }
 .pane:not([data-focused]) .pane-head { color: var(--muted); }
 .pane-apps { display: inline-flex; align-items: center; gap: 1px; padding: 2px; border-radius: var(--radius-pill); background: var(--field); }
 .pane-app { width: 26px; height: 22px; display: grid; place-items: center; border-radius: var(--radius-pill); color: var(--muted); }
 .pane-app svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: var(--icon-stroke); stroke-linecap: round; stroke-linejoin: round; }
 .pane-app:hover { color: var(--ink); }
 .pane-app[aria-pressed="true"] { background: var(--capsule); color: var(--ink); box-shadow: var(--shadow-1); }
-.pane-name { flex: 1; min-width: 0; font-size: var(--fs-sm); font-weight: var(--fw-semibold); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pane-name { flex: 1 0 auto; min-width: 0; font-size: var(--fs-sm); font-weight: var(--fw-semibold); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pane-btn { width: 24px; height: 24px; display: grid; place-items: center; border-radius: var(--radius-pill); color: var(--muted); }
 .pane-btn:hover { background: color-mix(in srgb, var(--ink) 8%, transparent); color: var(--ink); }
 .pane-btn svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: var(--icon-stroke); stroke-linecap: round; stroke-linejoin: round; }
