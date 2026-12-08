@@ -63,6 +63,7 @@ const LABELS: Record<string, string> = {
   'projects.update': 'Updating a project',
   'cad.check': 'Checking a part',
   'cad.export': 'Exporting a part',
+  'scene.check': 'Checking a scene',
   'calendar.list': 'Reading your calendar',
   'calendar.add': 'Adding an event',
   'calendar.update': 'Changing an event',

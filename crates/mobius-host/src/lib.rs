@@ -23,6 +23,7 @@ pub mod project_rules;
 pub mod projects;
 pub mod projects_tools;
 pub mod cad_tools;
+pub mod scene_tools;
 pub mod skills_found;
 pub mod skills_repo;
 pub mod code_preview;

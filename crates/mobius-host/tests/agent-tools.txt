@@ -80,3 +80,4 @@ projects.list
 projects.update
 cad.check
 cad.export
+scene.check

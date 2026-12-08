@@ -41,3 +41,6 @@ Write the whole file back with `files.write`; keep the `id` of every object you 
   `"animation": {"fps": 24, "start": 1, "end": 120}` sets the run. Cameras and lights can have keys too.
 - `mesh` objects were brought in from glTF (`mesh` {`positions`, `indices`}): move, turn, scale or recolour them, but
   leave their numbers as they are.
+- After writing or changing a scene, run `scene.check` on it: it says each object's size and height, which objects the
+  camera's picture takes in fully, partly or not at all, and what looks wrong (under the floor, broken meshes, no
+  camera or light). Fix what it finds.
