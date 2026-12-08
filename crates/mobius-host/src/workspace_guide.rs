@@ -9,9 +9,8 @@ pub const GUIDE: &str = r#"Where apps keep things (workspace paths; folders made
 - Code projects: code/<project>/ · Skills: skills/<name>/SKILL.md.
 - Design: designs/<folder>/<design>.json, frames of layers. Read skills.read app:design before writing one.
 - Board (whiteboards; the app was called Canvas before): boards/<folder>/<board>.json = {"version":1,"items":[...]}, items: {"id":"s1","type":"sticky","x","y","w":180,"h":180,"color","text"}, {"type":"shape","shape":"rect|ellipse|diamond",x,y,w,h,color,text}, {"type":"text",x,y,w,h,text,"size"}, {"type":"arrow","from":<id>,"to":<id>,"text","line":"dashed"?,"heads":"both|none"?}, {"type":"section",x,y,w,h,color,"text":<title>} (a titled area; put it first so it sits behind what is inside it), {"type":"image",x,y,w,h,"src":"<Board> files/<name>"}; "locked":true keeps an item in place; colours yellow, orange, pink, green, blue, purple, grey, white.
-- Publish (print layout): publish/<folder>/<name>.json, pages of frames in mm, words in Markdown stories. Read skills.read app:publish before writing one.
-- Motion (animation): motion/<folder>/<name>.json, layers with keyframed properties. Read skills.read app:motion before writing one.
-- Model (3D parts): cad/<folder>/<name>.json, shapes in mm that add, cut or keep. Read skills.read app:model before writing one.
+- Publish (print layout): publish/<folder>/<name>.json · Motion (animation): motion/<folder>/<name>.json. Read skills.read app:publish or app:motion before writing one.
+- Model (3D parts in mm): cad/<folder>/<name>.json · Scene (3D scenes in metres): scene/<folder>/<name>.json. Read skills.read app:model or app:scene before writing one.
 - Views (dashboards): views/<folder>/<view>.json = {"version":1,"tiles":[{"id","kind":"mobius|tasks|calendar|mail|notes|next|database","size":"small|wide","title","show" (tasks: today|scheduled|flagged|all; calendar: today|week),"notebook","database","table","sql" (database tiles: a table's rows, or a read-only SELECT's)}]}; tiles show live data, never copy it.
 - Music songs: studio/<folder>/<song>.json, tracks of clips of notes. Read skills.read app:music before writing one.
 - Video: video/<project>/cut.json = {"version":1,"shots":[{"id","clip","in","out","title"}]}; read skills.read app:video before speed, volume, looks, fades, music or shape; never change the clips. Exported films: <project>/Exports/.
@@ -20,7 +19,7 @@ pub const GUIDE: &str = r#"Where apps keep things (workspace paths; folders made
 When changing one, keep the ids of what you leave alone; new things get new ids."#;
 
 /// Longer guides to one app's files (`docs/agent/<app>.md`), read only when needed: `skills.read` with `app:<app>`.
-pub const APP_GUIDES: [(&str, &str); 8] = [("video", include_str!("../../../docs/agent/video.md")), ("music", include_str!("../../../docs/agent/music.md")), ("photo", include_str!("../../../docs/agent/photo.md")), ("design", include_str!("../../../docs/agent/design.md")), ("slides", include_str!("../../../docs/agent/slides.md")), ("publish", include_str!("../../../docs/agent/publish.md")), ("motion", include_str!("../../../docs/agent/motion.md")), ("model", include_str!("../../../docs/agent/model.md"))];
+pub const APP_GUIDES: [(&str, &str); 9] = [("video", include_str!("../../../docs/agent/video.md")), ("music", include_str!("../../../docs/agent/music.md")), ("photo", include_str!("../../../docs/agent/photo.md")), ("design", include_str!("../../../docs/agent/design.md")), ("slides", include_str!("../../../docs/agent/slides.md")), ("publish", include_str!("../../../docs/agent/publish.md")), ("motion", include_str!("../../../docs/agent/motion.md")), ("model", include_str!("../../../docs/agent/model.md")), ("scene", include_str!("../../../docs/agent/scene.md"))];
 
 /// The guide `skills.read` asked for by `app:<name>`, if that is what it asked for.
 #[must_use]
@@ -46,6 +45,7 @@ mod tests {
         assert!(super::app_guide("app:publish").is_some_and(|t| t.contains("\"stories\"")));
         assert!(super::app_guide("app:motion").is_some_and(|t| t.contains("\"layers\"")));
         assert!(super::app_guide("app:model").is_some_and(|t| t.contains("\"shapes\"")));
+        assert!(super::app_guide("app:scene").is_some_and(|t| t.contains("\"objects\"")));
         assert!(super::app_guide("music").is_none(), "a skill of that name is the person's own");
         assert!(super::app_guide("app:nope").is_none());
     }

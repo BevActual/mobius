@@ -1,0 +1,387 @@
+/**
+ * Scene's file (docs/design/cad-and-3d.md): a 3D scene as JSON in `scene/<folder>/<name>.json`. Metres, z up, as Blender.
+ * Objects are shapes made from a few numbers (cube, sphere, cylinder, cone, torus, plane), meshes brought in from glTF
+ * (their corners kept in the file), lights and cameras. Each has a place (`at`), a turn in degrees about x, y and z
+ * (applied x first, then y, then z, as Blender's XYZ) and a scale. The window draws it (scene-view.ts); glTF goes out
+ * and comes in through scene-gltf.ts.
+ */
+
+export type Vec3 = [number, number, number];
+export type ObjectKind = 'cube' | 'sphere' | 'cylinder' | 'cone' | 'torus' | 'plane' | 'mesh' | 'light' | 'camera';
+export type LightKind = 'sun' | 'point' | 'spot';
+
+export interface Material {
+  colour: string;
+  /** 0 (plastic, paint, wood) to 1 (metal). */
+  metal: number;
+  /** 0 (mirror) to 1 (chalk). */
+  rough: number;
+  /** Light it gives off, 0 to 10. */
+  emit?: number;
+}
+
+export interface SceneObject {
+  id: string;
+  name: string;
+  kind: ObjectKind;
+  at: Vec3;
+  turn: Vec3;
+  scale: Vec3;
+  material?: Material;
+  /** Shaded smooth (normals shared at corners) rather than flat. */
+  smooth?: boolean;
+  hidden?: boolean;
+  light?: { type: LightKind; power: number; colour: string };
+  camera?: { lens: number };
+  /** A mesh's own corners (x y z …) and triangles (corner numbers, three at a time). */
+  mesh?: { positions: number[]; indices: number[] };
+}
+
+export interface SceneDoc {
+  version: 1;
+  /** The light all round: its colour and how strong (0 to 2). */
+  world: { colour: string; strength: number };
+  objects: SceneObject[];
+  /** The camera a picture is taken through. */
+  camera?: string;
+}
+
+export const DEFAULT_MATERIAL: Material = { colour: '#c8c8c8', metal: 0, rough: 0.5 };
+export const KIND_NAMES: Record<ObjectKind, string> = { cube: 'Cube', sphere: 'Sphere', cylinder: 'Cylinder', cone: 'Cone', torus: 'Torus', plane: 'Plane', mesh: 'Mesh', light: 'Light', camera: 'Camera' };
+const KINDS = Object.keys(KIND_NAMES) as ObjectKind[];
+/** Most corners a brought-in mesh may have. */
+export const MAX_MESH_CORNERS = 300_000;
+
+const num = (v: unknown, d: number, lo = -1e6, hi = 1e6) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
+const vec = (v: unknown, d: Vec3): Vec3 => (Array.isArray(v) && v.length === 3 ? [num(v[0], d[0]), num(v[1], d[1]), num(v[2], d[2])] : [...d]);
+const colour = (v: unknown, d: string) => (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : d);
+
+let made = 0;
+/** An id no object in `objects` has. */
+export function freshId(objects: readonly { id: string }[]): string {
+  const taken = new Set(objects.map((o) => o.id));
+  let id = '';
+  do id = `o${(made += 1)}`; while (taken.has(id));
+  return id;
+}
+
+/** A name like `base`, or `base.001` and on as Blender numbers them, that no object has. */
+export function freshName(objects: readonly { name: string }[], base: string): string {
+  const taken = new Set(objects.map((o) => o.name));
+  if (!taken.has(base)) return base;
+  const stem = base.replace(/\.\d{3}$/, '');
+  for (let n = 1; ; n++) { const name = `${stem}.${String(n).padStart(3, '0')}`; if (!taken.has(name)) return name; }
+}
+
+function readObject(o: unknown, seen: Set<string>): SceneObject | null {
+  if (!o || typeof o !== 'object') return null;
+  const r = o as Record<string, unknown>;
+  const kind = KINDS.includes(r.kind as ObjectKind) ? (r.kind as ObjectKind) : null;
+  if (!kind) return null;
+  let id = typeof r.id === 'string' && r.id ? r.id : '';
+  if (!id || seen.has(id)) id = freshId([...seen].map((x) => ({ id: x })));
+  seen.add(id);
+  const out: SceneObject = {
+    id, kind,
+    name: typeof r.name === 'string' && r.name.trim() ? r.name.trim().slice(0, 80) : KIND_NAMES[kind],
+    at: vec(r.at, [0, 0, 0]), turn: vec(r.turn, [0, 0, 0]), scale: vec(r.scale, [1, 1, 1]),
+  };
+  if (kind === 'light') {
+    const l = (r.light ?? {}) as Record<string, unknown>;
+    const type: LightKind = l.type === 'point' || l.type === 'spot' ? l.type : 'sun';
+    out.light = { type, power: num(l.power, type === 'sun' ? 3 : 1000, 0, 1e6), colour: colour(l.colour, '#ffffff') };
+  } else if (kind === 'camera') {
+    const c = (r.camera ?? {}) as Record<string, unknown>;
+    out.camera = { lens: num(c.lens, 50, 1, 500) };
+  } else {
+    const m = (r.material ?? {}) as Record<string, unknown>;
+    out.material = { colour: colour(m.colour, DEFAULT_MATERIAL.colour), metal: num(m.metal, 0, 0, 1), rough: num(m.rough, 0.5, 0, 1), ...(num(m.emit, 0, 0, 10) > 0 ? { emit: num(m.emit, 0, 0, 10) } : {}) };
+    if (r.smooth === true) out.smooth = true;
+  }
+  if (kind === 'mesh') {
+    const m = (r.mesh ?? {}) as Record<string, unknown>;
+    const positions = Array.isArray(m.positions) ? m.positions.map((v) => num(v, 0)) : [];
+    const corners = Math.floor(positions.length / 3);
+    const indices = Array.isArray(m.indices) ? m.indices.map((v) => Math.floor(num(v, 0, 0, corners - 1))) : [];
+    if (corners === 0 || corners > MAX_MESH_CORNERS || indices.length < 3) return null;
+    out.mesh = { positions: positions.slice(0, corners * 3), indices: indices.slice(0, indices.length - (indices.length % 3)) };
+  }
+  if (r.hidden === true) out.hidden = true;
+  return out;
+}
+
+/** The scene in a file's text; anything it does not know is left out, missing numbers take their usual values. */
+export function parseScene(text: string): SceneDoc {
+  let raw: Record<string, unknown> = {};
+  try { const v = JSON.parse(text) as unknown; if (v && typeof v === 'object') raw = v as Record<string, unknown>; } catch { /* an empty scene */ }
+  const w = (raw.world ?? {}) as Record<string, unknown>;
+  const seen = new Set<string>();
+  const objects = (Array.isArray(raw.objects) ? raw.objects : []).map((o) => readObject(o, seen)).filter((o): o is SceneObject => o !== null);
+  const doc: SceneDoc = { version: 1, world: { colour: colour(w.colour, '#30343c'), strength: num(w.strength, 1, 0, 2) }, objects };
+  if (typeof raw.camera === 'string' && objects.some((o) => o.id === raw.camera && o.kind === 'camera')) doc.camera = raw.camera;
+  return doc;
+}
+
+const round = (v: number) => Math.round(v * 10000) / 10000;
+/** The file's text: one object a line, meshes' numbers rounded to a tenth of a millimetre. */
+export function writeScene(doc: SceneDoc): string {
+  const obj = (o: SceneObject) => {
+    const out: Record<string, unknown> = { id: o.id, name: o.name, kind: o.kind, at: o.at.map(round), turn: o.turn.map(round), scale: o.scale.map(round) };
+    if (o.material) out.material = o.material;
+    if (o.smooth) out.smooth = true;
+    if (o.light) out.light = o.light;
+    if (o.camera) out.camera = o.camera;
+    if (o.hidden) out.hidden = true;
+    if (o.mesh) out.mesh = { positions: o.mesh.positions.map(round), indices: o.mesh.indices };
+    return JSON.stringify(out);
+  };
+  const head = `{\n  "version": 1,\n  "world": ${JSON.stringify(doc.world)},${doc.camera ? `\n  "camera": ${JSON.stringify(doc.camera)},` : ''}\n  "objects": [`;
+  return `${head}${doc.objects.length ? `\n    ${doc.objects.map(obj).join(',\n    ')}\n  ` : ''}]\n}\n`;
+}
+
+/** A new object of `kind` at `at`, named and numbered as Blender does. */
+export function newObject(objects: readonly SceneObject[], kind: Exclude<ObjectKind, 'mesh'>, at: Vec3 = [0, 0, 0], light: LightKind = 'point'): SceneObject {
+  const base: SceneObject = { id: freshId(objects), name: freshName(objects, KIND_NAMES[kind]), kind, at, turn: [0, 0, 0], scale: [1, 1, 1] };
+  if (kind === 'light') return { ...base, at: light === 'sun' ? [at[0], at[1], Math.max(at[2], 5)] : at, turn: light === 'sun' ? [30, 0, 30] : [0, 0, 0], light: { type: light, power: light === 'sun' ? 3 : 1000, colour: '#ffffff' } };
+  if (kind === 'camera') return { ...base, camera: { lens: 50 } };
+  return { ...base, material: { ...DEFAULT_MATERIAL }, ...(kind === 'sphere' || kind === 'torus' ? { smooth: true } : {}) };
+}
+
+/** Blender's start: a cube (standing on the floor), a light, and a camera where Blender's is, looking at the cube. */
+export function starterScene(): SceneDoc {
+  return {
+    version: 1, world: { colour: '#30343c', strength: 1 }, camera: 'camera',
+    objects: [
+      { id: 'cube', name: 'Cube', kind: 'cube', at: [0, 0, 1], turn: [0, 0, 0], scale: [1, 1, 1], material: { ...DEFAULT_MATERIAL } },
+      { id: 'light', name: 'Light', kind: 'light', at: [4.1, 1, 5.9], turn: [0, 0, 0], scale: [1, 1, 1], light: { type: 'point', power: 1000, colour: '#ffffff' } },
+      { id: 'camera', name: 'Camera', kind: 'camera', at: [7.4, -6.9, 5.0], turn: [68.4, 0, 47], scale: [1, 1, 1], camera: { lens: 50 } },
+    ],
+  };
+}
+
+// ---- Geometry: each shape in its own space, before its place, turn and scale. ----
+
+export interface Geometry { positions: Float32Array; normals: Float32Array; indices: Uint32Array }
+
+const SEGMENTS = 32;
+
+function grid(rows: number, cols: number, at: (i: number, j: number) => { p: Vec3; n: Vec3 }): Geometry {
+  const positions: number[] = [], normals: number[] = [], indices: number[] = [];
+  for (let i = 0; i <= rows; i++) for (let j = 0; j <= cols; j++) { const v = at(i, j); positions.push(...v.p); normals.push(...v.n); }
+  for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) {
+    const a = i * (cols + 1) + j, b = a + cols + 1;
+    indices.push(a, b, a + 1, a + 1, b, b + 1);
+  }
+  return { positions: new Float32Array(positions), normals: new Float32Array(normals), indices: new Uint32Array(indices) };
+}
+
+function join(parts: Geometry[]): Geometry {
+  const n = parts.reduce((s, g) => s + g.positions.length, 0), k = parts.reduce((s, g) => s + g.indices.length, 0);
+  const out: Geometry = { positions: new Float32Array(n), normals: new Float32Array(n), indices: new Uint32Array(k) };
+  let pv = 0, pi = 0;
+  for (const g of parts) {
+    out.positions.set(g.positions, pv); out.normals.set(g.normals, pv);
+    for (let i = 0; i < g.indices.length; i++) out.indices[pi + i] = g.indices[i]! + pv / 3;
+    pv += g.positions.length; pi += g.indices.length;
+  }
+  return out;
+}
+
+/** A flat square face, 2 × 2, centred on `n` (one unit out) and facing it, spanned by `u` and `v`. */
+function face(n: Vec3, u: Vec3, v: Vec3): Geometry {
+  return grid(1, 1, (i, j) => {
+    const a = i * 2 - 1, b = j * 2 - 1;
+    return { p: [n[0] + u[0] * b + v[0] * a, n[1] + u[1] * b + v[1] * a, n[2] + u[2] * b + v[2] * a], n };
+  });
+}
+
+/** A disc of radius `r` at height `z`, facing up (`up`) or down. */
+function disc(r: number, z: number, up: boolean): Geometry {
+  const positions = [0, 0, z], normals = [0, 0, up ? 1 : -1], indices: number[] = [];
+  for (let s = 0; s <= SEGMENTS; s++) { const t = (s / SEGMENTS) * Math.PI * 2; positions.push(r * Math.cos(t), r * Math.sin(t), z); normals.push(0, 0, up ? 1 : -1); }
+  for (let s = 1; s <= SEGMENTS; s++) indices.push(...(up ? [0, s, s + 1] : [0, s + 1, s]));
+  return { positions: new Float32Array(positions), normals: new Float32Array(normals), indices: new Uint32Array(indices) };
+}
+
+/** The side of a cylinder or cone, radius `r1` at z -1 to `r2` at z 1. */
+function side(r1: number, r2: number): Geometry {
+  const slope = (r1 - r2) / 2;
+  return grid(1, SEGMENTS, (i, j) => {
+    const t = (j / SEGMENTS) * Math.PI * 2, r = i === 0 ? r1 : r2;
+    const l = Math.hypot(1, slope);
+    return { p: [r * Math.cos(t), r * Math.sin(t), i * 2 - 1], n: [Math.cos(t) / l, Math.sin(t) / l, slope / l] };
+  });
+}
+
+/** Normals of each triangle, the corners not shared: for flat shading. */
+export function flatten(g: Geometry): Geometry {
+  const positions = new Float32Array(g.indices.length * 3), normals = new Float32Array(g.indices.length * 3);
+  for (let t = 0; t < g.indices.length; t += 3) {
+    const [a, b, c] = [g.indices[t]!, g.indices[t + 1]!, g.indices[t + 2]!].map((i) => [g.positions[i * 3]!, g.positions[i * 3 + 1]!, g.positions[i * 3 + 2]!] as Vec3) as [Vec3, Vec3, Vec3];
+    const u: Vec3 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v: Vec3 = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+    const n: Vec3 = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    const l = Math.hypot(...n) || 1;
+    [a, b, c].forEach((p, k) => { positions.set(p, (t + k) * 3); normals.set([n[0] / l, n[1] / l, n[2] / l], (t + k) * 3); });
+  }
+  return { positions, normals, indices: Uint32Array.from({ length: g.indices.length }, (_, i) => i) };
+}
+
+/** Normals averaged over the triangles round each corner: for smooth shading of a brought-in mesh. */
+export function smoothNormals(positions: ArrayLike<number>, indices: ArrayLike<number>): Float32Array {
+  const n = new Float32Array(positions.length);
+  for (let t = 0; t + 2 < indices.length; t += 3) {
+    const ia = indices[t]! * 3, ib = indices[t + 1]! * 3, ic = indices[t + 2]! * 3;
+    const u = [positions[ib]! - positions[ia]!, positions[ib + 1]! - positions[ia + 1]!, positions[ib + 2]! - positions[ia + 2]!];
+    const v = [positions[ic]! - positions[ia]!, positions[ic + 1]! - positions[ia + 1]!, positions[ic + 2]! - positions[ia + 2]!];
+    const f = [u[1]! * v[2]! - u[2]! * v[1]!, u[2]! * v[0]! - u[0]! * v[2]!, u[0]! * v[1]! - u[1]! * v[0]!];
+    for (const i of [ia, ib, ic]) { n[i] = n[i]! + f[0]!; n[i + 1] = n[i + 1]! + f[1]!; n[i + 2] = n[i + 2]! + f[2]!; }
+  }
+  for (let i = 0; i < n.length; i += 3) { const l = Math.hypot(n[i]!, n[i + 1]!, n[i + 2]!) || 1; n[i] = n[i]! / l; n[i + 1] = n[i + 1]! / l; n[i + 2] = n[i + 2]! / l; }
+  return n;
+}
+
+/** The shape of an object, in its own space: a cube 2 m across, a sphere of radius 1, and so on, as Blender's. */
+export function geometryOf(o: SceneObject): Geometry | null {
+  let g: Geometry;
+  switch (o.kind) {
+    case 'cube':
+      g = join([face([0, 0, 1], [1, 0, 0], [0, 1, 0]), face([0, 0, -1], [0, 1, 0], [1, 0, 0]), face([1, 0, 0], [0, 1, 0], [0, 0, 1]), face([-1, 0, 0], [0, 0, 1], [0, 1, 0]), face([0, 1, 0], [0, 0, 1], [1, 0, 0]), face([0, -1, 0], [1, 0, 0], [0, 0, 1])]);
+      return g;
+    case 'plane': {
+      // The cube's top face, brought down to the floor of its own space.
+      const f = face([0, 0, 1], [1, 0, 0], [0, 1, 0]);
+      for (let i = 2; i < f.positions.length; i += 3) f.positions[i] = 0;
+      return f;
+    }
+    case 'sphere':
+      g = grid(SEGMENTS / 2, SEGMENTS, (i, j) => {
+        const a = (i / (SEGMENTS / 2)) * Math.PI, t = (j / SEGMENTS) * Math.PI * 2;
+        const n: Vec3 = [Math.sin(a) * Math.cos(t), Math.sin(a) * Math.sin(t), -Math.cos(a)];
+        return { p: n, n };
+      });
+      break;
+    case 'cylinder': g = join([side(1, 1), disc(1, 1, true), disc(1, -1, false)]); break;
+    case 'cone': g = join([side(1, 0.0001), disc(1, -1, false)]); break;
+    case 'torus':
+      g = grid(SEGMENTS, SEGMENTS * 1.5, (i, j) => {
+        const a = (i / SEGMENTS) * Math.PI * 2, t = (j / (SEGMENTS * 1.5)) * Math.PI * 2;
+        const n: Vec3 = [Math.cos(a) * Math.cos(t), Math.cos(a) * Math.sin(t), Math.sin(a)];
+        return { p: [(1 + 0.25 * Math.cos(a)) * Math.cos(t), (1 + 0.25 * Math.cos(a)) * Math.sin(t), 0.25 * Math.sin(a)], n };
+      });
+      break;
+    case 'mesh': {
+      if (!o.mesh) return null;
+      const positions = new Float32Array(o.mesh.positions);
+      g = { positions, normals: smoothNormals(positions, o.mesh.indices), indices: new Uint32Array(o.mesh.indices) };
+      break;
+    }
+    default: return null;
+  }
+  return o.smooth ? g : flatten(g);
+}
+
+// ---- Places: matrices, column-major as WebGL takes them. ----
+
+export type Mat4 = Float32Array;
+const rad = (d: number) => (d * Math.PI) / 180;
+
+/** The object's matrix: scale, then turn about x, y and z (Blender's XYZ), then move. */
+export function matrixOf(o: Pick<SceneObject, 'at' | 'turn' | 'scale'>): Mat4 {
+  const [x, y, z] = o.turn.map(rad) as Vec3;
+  const cx = Math.cos(x), sx = Math.sin(x), cy = Math.cos(y), sy = Math.sin(y), cz = Math.cos(z), sz = Math.sin(z);
+  // R = Rz · Ry · Rx
+  const r = [
+    cz * cy, sz * cy, -sy,
+    cz * sy * sx - sz * cx, sz * sy * sx + cz * cx, cy * sx,
+    cz * sy * cx + sz * sx, sz * sy * cx - cz * sx, cy * cx,
+  ];
+  const [a, b, c] = o.scale;
+  return new Float32Array([r[0]! * a, r[1]! * a, r[2]! * a, 0, r[3]! * b, r[4]! * b, r[5]! * b, 0, r[6]! * c, r[7]! * c, r[8]! * c, 0, o.at[0], o.at[1], o.at[2], 1]);
+}
+
+export function apply(m: Mat4, p: Vec3): Vec3 {
+  return [m[0]! * p[0] + m[4]! * p[1] + m[8]! * p[2] + m[12]!, m[1]! * p[0] + m[5]! * p[1] + m[9]! * p[2] + m[13]!, m[2]! * p[0] + m[6]! * p[1] + m[10]! * p[2] + m[14]!];
+}
+
+/** Which way an object points (its own -z, as Blender's lights and cameras look). */
+export function lookOf(o: Pick<SceneObject, 'turn'>): Vec3 {
+  const m = matrixOf({ at: [0, 0, 0], turn: o.turn, scale: [1, 1, 1] });
+  return [-m[8]!, -m[9]!, -m[10]!];
+}
+
+/** The corners of the object in the world, as its matrix puts them. */
+export function worldBox(o: SceneObject, g: Geometry | null): { min: Vec3; max: Vec3 } {
+  if (!g) return { min: [o.at[0] - 0.3, o.at[1] - 0.3, o.at[2] - 0.3], max: [o.at[0] + 0.3, o.at[1] + 0.3, o.at[2] + 0.3] };
+  const m = matrixOf(o);
+  const min: Vec3 = [Infinity, Infinity, Infinity], max: Vec3 = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < g.positions.length; i += 3) {
+    const p = apply(m, [g.positions[i]!, g.positions[i + 1]!, g.positions[i + 2]!]);
+    for (let k = 0; k < 3; k++) { min[k] = Math.min(min[k]!, p[k]!); max[k] = Math.max(max[k]!, p[k]!); }
+  }
+  return { min, max };
+}
+
+/** How far along the ray it first meets the object's triangles, or null. Lights and cameras are a small ball. */
+export function hitObject(o: SceneObject, g: Geometry | null, ray: { o: Vec3; d: Vec3 }): number | null {
+  if (!g) {
+    const v: Vec3 = [o.at[0] - ray.o[0], o.at[1] - ray.o[1], o.at[2] - ray.o[2]];
+    const t = v[0] * ray.d[0] + v[1] * ray.d[1] + v[2] * ray.d[2];
+    const d2 = v[0] ** 2 + v[1] ** 2 + v[2] ** 2 - t * t;
+    return t > 0 && d2 < 0.3 * 0.3 ? t : null;
+  }
+  const m = matrixOf(o);
+  let best: number | null = null;
+  const P = (i: number) => apply(m, [g.positions[i * 3]!, g.positions[i * 3 + 1]!, g.positions[i * 3 + 2]!]);
+  for (let t = 0; t + 2 < g.indices.length; t += 3) {
+    const a = P(g.indices[t]!), b = P(g.indices[t + 1]!), c = P(g.indices[t + 2]!);
+    const e1: Vec3 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], e2: Vec3 = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+    const p: Vec3 = [ray.d[1] * e2[2] - ray.d[2] * e2[1], ray.d[2] * e2[0] - ray.d[0] * e2[2], ray.d[0] * e2[1] - ray.d[1] * e2[0]];
+    const det = e1[0] * p[0] + e1[1] * p[1] + e1[2] * p[2];
+    if (Math.abs(det) < 1e-12) continue;
+    const inv = 1 / det;
+    const s: Vec3 = [ray.o[0] - a[0], ray.o[1] - a[1], ray.o[2] - a[2]];
+    const u = (s[0] * p[0] + s[1] * p[1] + s[2] * p[2]) * inv;
+    if (u < 0 || u > 1) continue;
+    const q: Vec3 = [s[1] * e1[2] - s[2] * e1[1], s[2] * e1[0] - s[0] * e1[2], s[0] * e1[1] - s[1] * e1[0]];
+    const v = (ray.d[0] * q[0] + ray.d[1] * q[1] + ray.d[2] * q[2]) * inv;
+    if (v < 0 || u + v > 1) continue;
+    const d = (e2[0] * q[0] + e2[1] * q[1] + e2[2] * q[2]) * inv;
+    if (d > 1e-6 && (best === null || d < best)) best = d;
+  }
+  return best;
+}
+
+/** The nearest shown object under the ray. */
+export function pickObject(objects: readonly SceneObject[], geometry: (o: SceneObject) => Geometry | null, ray: { o: Vec3; d: Vec3 }): SceneObject | null {
+  let best: { o: SceneObject; t: number } | null = null;
+  for (const o of objects) {
+    if (o.hidden) continue;
+    const t = hitObject(o, geometry(o), ray);
+    if (t !== null && (!best || t < best.t)) best = { o, t };
+  }
+  return best?.o ?? null;
+}
+
+/** How far above the floor an object of this kind stands at scale 1, so a new one sits on it. */
+export function restingHeight(kind: ObjectKind): number {
+  return kind === 'plane' ? 0 : kind === 'torus' ? 0.25 : kind === 'light' ? 3 : kind === 'camera' ? 1.6 : 1;
+}
+
+/** What Mobius is asked when the person says what to make or change in the scene. */
+export function scenePrompt(words: string, doc: SceneDoc, chosen: readonly SceneObject[]): string {
+  const names = doc.objects.map((o) => `${o.name} (${KIND_NAMES[o.kind].toLowerCase()}, id ${o.id})`).join(', ') || 'none yet';
+  return [
+    `Change this scene: "${words.trim()}".`,
+    `Its objects: ${names}.`,
+    chosen.length ? `Chosen: ${chosen.map((o) => `${o.name} (id ${o.id})`).join(', ')}.` : '',
+    'Read skills.read app:scene for the file format, then change the objects in the file. Metres, z up, the floor at z = 0; a cube is 2 m across at scale 1. Keep the ids of objects you leave alone, and everything not asked about as it is.',
+  ].filter(Boolean).join(' ');
+}
+
+/** Ready ideas for the With Mobius box. */
+export const SCENE_IDEAS = [
+  'A table with four legs and a bowl of fruit on it',
+  'Light it like a product shot: a key light, a fill and a rim',
+  'Make the cube brushed gold and the floor dark matte',
+  'A row of five columns getting taller to the right',
+];

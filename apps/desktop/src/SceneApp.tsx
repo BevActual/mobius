@@ -1,0 +1,655 @@
+import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { isNotesFailure } from '@mobius/shared';
+import { onCommand } from './commands';
+import { NotesSidebar, type SidebarWords } from './NotesSidebar';
+import { EmptyState } from './EmptyState';
+import { useUndo } from './useUndo';
+import type { NotesState } from './useNotes';
+import { AppMenu, Button, Dialog, Menu, PanelTab, PointMenu, Segmented, Switch, TextField, ToolbarControls, ToolbarUndoFrom, type MenuEntry } from './ui';
+import {
+  DEFAULT_MATERIAL, KIND_NAMES, SCENE_IDEAS, freshId, freshName, geometryOf, newObject, parseScene, restingHeight, scenePrompt, worldBox, pickObject, writeScene,
+  type LightKind, type ObjectKind, type SceneDoc, type SceneObject, type Vec3,
+} from './scene-format';
+import { FOV, VIEWS, eyeOf, framing, rayAt, viewProj, type Camera, type ViewName } from './cad-view';
+import { PICTURE, SceneRenderer, cameraFrame, geometryCache, throughCamera, type Look } from './scene-view';
+import { turnAbout } from './scene-turn';
+import './scene-app.css';
+
+export const SCENE_WORDS: SidebarWords = {
+  app: 'Scene', group: 'folder', groups: 'Folders', item: 'scene', items: 'scenes', defaultGroup: 'Scenes',
+  about: 'Scenes are kept as JSON files in your workspace: the objects, their materials, lights and cameras, in metres, so Mobius can read and change them too.',
+};
+
+export function SceneSidebar(props: { scene: NotesState; pin: ReactNode; changed?: ReadonlySet<string>; starts?: readonly import('./SideNew').Start[]; onStart?: (prompt: string) => void }) {
+  const { scene, ...rest } = props;
+  return <NotesSidebar notes={scene} words={SCENE_WORDS} {...rest} />;
+}
+
+const Icon = ({ children }: { children: ReactNode }) => <svg viewBox="0 0 20 20" aria-hidden="true">{children}</svg>;
+const KIND_ICON: Record<ObjectKind, ReactNode> = {
+  cube: <><path d="M10 3 16 6v7l-6 3-6-3V6z" /><path d="M4 6l6 3 6-3M10 9v7" /></>,
+  sphere: <><circle cx="10" cy="10" r="6.5" /><ellipse cx="10" cy="10" rx="6.5" ry="2.2" /></>,
+  cylinder: <><ellipse cx="10" cy="5.5" rx="5.5" ry="2" /><path d="M4.5 5.5v9c0 1.1 2.5 2 5.5 2s5.5-.9 5.5-2v-9" /></>,
+  cone: <><path d="M10 3 4.5 14.5M10 3l5.5 11.5" /><ellipse cx="10" cy="14.5" rx="5.5" ry="2" /></>,
+  torus: <><ellipse cx="10" cy="10" rx="7" ry="4" /><ellipse cx="10" cy="10" rx="2.8" ry="1.3" /></>,
+  plane: <path d="M2.5 13 8 7h9.5L12 13z" />,
+  mesh: <><path d="M4 14 8 4l8 5-4 8z" /><path d="M8 4l4 13M4 14l12-5" /></>,
+  light: <><circle cx="10" cy="8" r="4" /><path d="M8 14.5h4M8.5 17h3" /></>,
+  camera: <><rect x="2.5" y="6" width="10" height="8" rx="1.5" /><path d="m12.5 9 5-2.5v7l-5-2.5" /></>,
+};
+const ADD_SOLIDS: Exclude<ObjectKind, 'mesh' | 'light' | 'camera'>[] = ['cube', 'sphere', 'cylinder', 'cone', 'torus', 'plane'];
+const ADD_LIGHTS: { type: LightKind; label: string }[] = [{ type: 'point', label: 'Point light' }, { type: 'sun', label: 'Sun' }, { type: 'spot', label: 'Spot light' }];
+const VIEW_BUTTONS: { id: ViewName | 'camera'; label: string; key: string }[] = [
+  { id: 'front', label: 'Front', key: '1' }, { id: 'right', label: 'Right', key: '3' }, { id: 'top', label: 'Top', key: '7' }, { id: 'camera', label: 'Camera', key: '0' },
+];
+const AXES = ['X', 'Y', 'Z'] as const;
+const UNIT: Vec3[] = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+
+type Gesture = { kind: 'orbit' | 'pan'; x0: number; y0: number; cam: Camera; moved: boolean; pick?: { id: string | null; add: boolean } };
+/** G, R or S as Blender has them: the chosen objects follow the pointer until a click or Enter keeps it, Escape puts them back. */
+interface Modal { kind: 'move' | 'turn' | 'scale'; axis: 0 | 1 | 2 | null; x0: number; y0: number; x: number; y: number; snap: boolean; typed: string; start: SceneObject[]; pivot: Vec3; cam: Camera }
+
+const round = (v: number, step = 1e-4) => Math.round(v / step) * step;
+const add3 = (a: Vec3, b: Vec3): Vec3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+const sub3 = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const scale3 = (a: Vec3, k: number): Vec3 => [a[0] * k, a[1] * k, a[2] * k];
+
+/** Where a point of the world lands on the canvas, in CSS pixels from its top left. */
+function toScreen(p: Vec3, cam: Camera, w: number, h: number, fov: number): [number, number] {
+  const m = viewProj(cam, w / Math.max(1, h), fov);
+  const x = m[0]! * p[0] + m[4]! * p[1] + m[8]! * p[2] + m[12]!, y = m[1]! * p[0] + m[5]! * p[1] + m[9]! * p[2] + m[13]!, ww = m[3]! * p[0] + m[7]! * p[1] + m[11]! * p[2] + m[15]!;
+  const k = Math.abs(ww) < 1e-9 ? 1e-9 : ww;
+  return [((x / k + 1) / 2) * w, ((1 - y / k) / 2) * h];
+}
+
+/** The objects as the modal change leaves them, from where they started. */
+export function applyModal(m: Modal, w: number, h: number, fov: number): SceneObject[] {
+  const typed = m.typed !== '' && m.typed !== '-' && Number.isFinite(Number(m.typed)) ? Number(m.typed) : null;
+  const pivotAt = toScreen(m.pivot, m.cam, w, h, fov);
+  if (m.kind === 'move') {
+    let d: Vec3;
+    if (typed !== null) d = scale3(UNIT[m.axis ?? 0]!, typed);
+    else {
+      // The pointer's move, in the plane facing the eye through the pivot.
+      const eye = eyeOf(m.cam);
+      const depth = Math.hypot(...sub3(m.pivot, eye));
+      const per = (2 * depth * Math.tan(fov / 2)) / Math.max(1, h);
+      const { yaw, pitch } = m.cam;
+      const right: Vec3 = [-Math.sin(yaw), Math.cos(yaw), 0];
+      const up: Vec3 = [-Math.sin(pitch) * Math.cos(yaw), -Math.sin(pitch) * Math.sin(yaw), Math.cos(pitch)];
+      d = add3(scale3(right, (m.x - m.x0) * per), scale3(up, -(m.y - m.y0) * per));
+      if (m.axis !== null) {
+        // Along one axis: as far as the pointer goes along that axis's line on the screen.
+        const a = toScreen(add3(m.pivot, UNIT[m.axis]!), m.cam, w, h, fov);
+        const sx = a[0] - pivotAt[0], sy = a[1] - pivotAt[1];
+        const len2 = sx * sx + sy * sy;
+        const t = len2 < 1e-6 ? 0 : ((m.x - m.x0) * sx + (m.y - m.y0) * sy) / len2;
+        d = scale3(UNIT[m.axis]!, t);
+      }
+      if (m.snap) d = d.map((v) => Math.round(v * 10) / 10) as Vec3;
+    }
+    return m.start.map((o) => ({ ...o, at: add3(o.at, d).map((v) => round(v)) as Vec3 }));
+  }
+  if (m.kind === 'turn') {
+    const a0 = Math.atan2(m.y0 - pivotAt[1], m.x0 - pivotAt[0]), a1 = Math.atan2(m.y - pivotAt[1], m.x - pivotAt[0]);
+    let deg = typed ?? (-(a1 - a0) * 180) / Math.PI;
+    if (typed === null && m.snap) deg = Math.round(deg / 5) * 5;
+    const eye = eyeOf(m.cam);
+    const look = sub3(m.cam.target, eye);
+    const l = Math.hypot(...look) || 1;
+    // About the chosen axis, or about the line of sight (turning as the pointer goes round).
+    const axis: Vec3 = m.axis !== null ? UNIT[m.axis]! : scale3(look, -1 / l);
+    return m.start.map((o) => {
+      const off = sub3(o.at, m.pivot);
+      const rad = (deg * Math.PI) / 180, c = Math.cos(rad), s = Math.sin(rad);
+      const k = axis, dot = k[0] * off[0] + k[1] * off[1] + k[2] * off[2];
+      const cross: Vec3 = [k[1] * off[2] - k[2] * off[1], k[2] * off[0] - k[0] * off[2], k[0] * off[1] - k[1] * off[0]];
+      const turned = add3(add3(scale3(off, c), scale3(cross, s)), scale3(k, dot * (1 - c)));
+      return { ...o, at: add3(m.pivot, turned).map((v) => round(v)) as Vec3, turn: turnAbout(o.turn, axis, deg).map((v) => round(v, 0.001)) as Vec3 };
+    });
+  }
+  const r0 = Math.hypot(m.x0 - pivotAt[0], m.y0 - pivotAt[1]) || 1, r1 = Math.hypot(m.x - pivotAt[0], m.y - pivotAt[1]);
+  let k = typed ?? r1 / r0;
+  if (typed === null && m.snap) k = Math.round(k * 10) / 10;
+  const by: Vec3 = m.axis === null ? [k, k, k] : (UNIT[m.axis]!.map((u) => (u ? k : 1)) as Vec3);
+  return m.start.map((o) => ({
+    ...o,
+    at: add3(m.pivot, sub3(o.at, m.pivot).map((v, i) => v * by[i]!) as Vec3).map((v) => round(v)) as Vec3,
+    scale: o.scale.map((v, i) => round(v * by[i]!)) as Vec3,
+  }));
+}
+
+/** What the status line says while G, R or S is going on. */
+function modalWords(m: Modal, now: SceneObject[]): string {
+  const axis = m.axis === null ? '' : ` along ${AXES[m.axis]}`;
+  const first = now[0], before = m.start[0];
+  if (!first || !before) return '';
+  const r = (v: number) => Math.round(v * 1000) / 1000;
+  if (m.kind === 'move') return `Move${axis}: ${sub3(first.at, before.at).map(r).join(', ')} m`;
+  if (m.kind === 'turn') return `Turn${m.axis === null ? '' : ` about ${AXES[m.axis]}`}: ${m.typed || r(first.turn[m.axis ?? 2]! - before.turn[m.axis ?? 2]!)}°`;
+  return `Scale${axis}: ${r(first.scale[m.axis ?? 0]! / (before.scale[m.axis ?? 0]! || 1))}×`;
+}
+
+export function SceneView({ scene, onAsk }: { scene: NotesState; onAsk?: (prompt: string) => void }) {
+  const path = scene.page?.path ?? null;
+  const doc = useMemo(() => (scene.page ? parseScene(scene.text) : null), [scene.page, scene.text]);
+  /** Chosen objects, the active one last (as Blender's). */
+  const [chosen, setChosen] = useState<string[]>([]);
+  const [cam, setCam] = useState<Camera>(() => framing([-3, -3, 0], [3, 3, 2], VIEWS['3d'], 1.5, 1));
+  const [look, setLook] = useState<Look>('solid');
+  /** Looking through the scene's camera (0), until the view is turned. */
+  const [through, setThrough] = useState<string | null>(null);
+  const [gesture, setGesture] = useState<Gesture | null>(null);
+  const [modal, setModal] = useState<Modal | null>(null);
+  const [adding, setAdding] = useState<{ x: number; y: number } | null>(null);
+  const [asking, setAsking] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  const [glFailed, setGlFailed] = useState(false);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const wrap = useRef<HTMLDivElement>(null);
+  const view = useRef<SceneRenderer | null>(null);
+  const pointer = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const geometry = useMemo(() => geometryCache(geometryOf), []);
+  useEffect(() => { setChosen([]); setModal(null); setThrough(null); }, [path]);
+  useEffect(() => { if (!note) return undefined; const t = window.setTimeout(() => setNote(null), 4000); return () => window.clearTimeout(t); }, [note]);
+
+  const history = useUndo(path, scene.text, scene.edit);
+  const change = useCallback((fn: (d: SceneDoc) => void) => {
+    if (!doc) return;
+    const next = structuredClone(doc);
+    fn(next);
+    const text = writeScene(next);
+    history.record(scene.text, text);
+    scene.edit(text);
+  }, [doc, scene, history]);
+  const historyNow = useRef(history);
+  historyNow.current = history;
+  useEffect(() => {
+    const offUndo = onCommand('undo', () => { historyNow.current.undo(); });
+    const offRedo = onCommand('redo', () => { historyNow.current.redo(); });
+    return () => { offUndo(); offRedo(); };
+  }, []);
+
+  const size = () => { const el = canvas.current; return { w: el?.clientWidth || 1, h: el?.clientHeight || 1 }; };
+  const camObject = doc?.objects.find((o) => o.id === through && o.kind === 'camera') ?? null;
+  const viewCam = camObject ? throughCamera(camObject) : cam;
+  const camFrame = camObject ? cameraFrame(camObject.camera?.lens ?? 50, size().w, size().h) : null;
+  const viewFov = camFrame ? camFrame.fov : FOV;
+
+  // What is drawn: the scene as saved, or as G, R or S leaves it for now.
+  const shown = useMemo(() => {
+    if (!doc || !modal) return doc;
+    const { w, h } = size();
+    const moved = new Map(applyModal(modal, w, h, viewFov).map((o) => [o.id, o]));
+    return { ...doc, objects: doc.objects.map((o) => moved.get(o.id) ?? o) };
+  }, [doc, modal]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    const el = canvas.current;
+    if (!el) return undefined;
+    try { view.current = new SceneRenderer(el); } catch { setGlFailed(true); return undefined; }
+    return () => { view.current?.dispose(); view.current = null; };
+  }, [path]);
+  const draw = useCallback(() => {
+    const v = view.current;
+    if (!v || !shown) return;
+    const el = canvas.current!;
+    const rgb = (c: string) => (c.match(/\d+(\.\d+)?/g) ?? []).slice(0, 3).map((x) => Number(x) / 255);
+    const ink = rgb(getComputedStyle(el).color);
+    if (ink.length === 3) v.ink = ink as Vec3;
+    v.look = look;
+    v.chosen = chosen;
+    v.looking = camObject?.id ?? null;
+    v.draw(shown, geometry, viewCam, viewFov);
+  }, [shown, chosen, look, viewCam, viewFov, geometry, camObject]);
+  const drawNow = useRef(draw);
+  drawNow.current = draw;
+  useEffect(() => { const raf = requestAnimationFrame(draw); return () => cancelAnimationFrame(raf); }, [draw]);
+  useEffect(() => {
+    const el = canvas.current;
+    if (!el) return undefined;
+    const watch = new ResizeObserver(() => { if (following.current) { frameNow.current('3d', true); following.current = true; } else drawNow.current(); });
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, [path]);
+
+  const boxOf = (objects: readonly SceneObject[]): { min: Vec3; max: Vec3 } | null => {
+    if (!objects.length) return null;
+    const min: Vec3 = [Infinity, Infinity, Infinity], max: Vec3 = [-Infinity, -Infinity, -Infinity];
+    for (const o of objects) {
+      const b = worldBox(o, o.kind === 'light' || o.kind === 'camera' ? null : geometry(o));
+      for (let k = 0; k < 3; k++) { min[k] = Math.min(min[k]!, b.min[k]!); max[k] = Math.max(max[k]!, b.max[k]!); }
+    }
+    return { min, max };
+  };
+  /** The view turned to `name` (or kept), framing the chosen objects, or all of them. */
+  const frame = (name: ViewName | null = null, all = false) => {
+    if (!doc) return;
+    const { w, h } = size();
+    const pick = all || !chosen.length ? doc.objects.filter((o) => !o.hidden && o.kind !== 'camera' && o.kind !== 'light') : doc.objects.filter((o) => chosen.includes(o.id));
+    const box = boxOf(pick) ?? { min: [-3, -3, 0] as Vec3, max: [3, 3, 2] as Vec3 };
+    const from = name ? VIEWS[name] : { yaw: viewCam.yaw, pitch: viewCam.pitch };
+    setThrough(null);
+    following.current = false;
+    setCam(framing(box.min, box.max, from, w / h, 0.5));
+  };
+  const turnTo = (name: ViewName) => {
+    const from = VIEWS[name];
+    following.current = false;
+    setThrough(null);
+    setCam((c) => ({ ...c, yaw: from.yaw, pitch: from.pitch }));
+  };
+  const lookThrough = () => {
+    if (!doc) return;
+    const id = doc.camera ?? doc.objects.find((o) => o.kind === 'camera')?.id;
+    if (!id) { setNote('Add a camera first: Add › Camera.'); return; }
+    setThrough((t) => (t === id ? null : id));
+  };
+  // The first view of a scene frames it all, and keeps framing it as the view changes size until the person moves it.
+  const framed = useRef<string | null>(null);
+  const following = useRef(false);
+  useEffect(() => {
+    const el = canvas.current;
+    if (!doc || !path || framed.current === path || !el || el.clientWidth < 2 || el.clientHeight < 2) return;
+    framed.current = path;
+    frame('3d', true);
+    following.current = true;
+  }); // eslint-disable-line react-hooks/exhaustive-deps
+  const frameNow = useRef(frame);
+  frameNow.current = frame;
+
+  const rayFor = (clientX: number, clientY: number) => {
+    const r = canvas.current!.getBoundingClientRect();
+    return rayAt(viewCam, r.width / Math.max(1, r.height), ((clientX - r.left) / r.width) * 2 - 1, 1 - ((clientY - r.top) / r.height) * 2, viewFov);
+  };
+  const local = (clientX: number, clientY: number) => { const r = canvas.current!.getBoundingClientRect(); return { x: clientX - r.left, y: clientY - r.top }; };
+
+  const startModal = (kind: Modal['kind'], ids = chosen, base: SceneDoc | null = doc) => {
+    if (!base) return;
+    const start = base.objects.filter((o) => ids.includes(o.id));
+    if (!start.length) return;
+    const pivot = scale3(start.reduce<Vec3>((s, o) => add3(s, o.at), [0, 0, 0]), 1 / start.length);
+    const { x, y } = pointer.current;
+    setModal({ kind, axis: null, x0: x, y0: y, x, y, snap: false, typed: '', start: structuredClone(start), pivot, cam: viewCam });
+  };
+  const modalNow = useRef(modal);
+  modalNow.current = modal;
+  const finishModal = (keep: boolean) => {
+    const m = modalNow.current;
+    setModal(null);
+    if (!keep || !m) return;
+    const { w, h } = size();
+    const moved = new Map(applyModal(m, w, h, viewFov).map((o) => [o.id, o]));
+    change((d) => { d.objects = d.objects.map((o) => moved.get(o.id) ?? o); });
+  };
+
+  const press = (e: ReactPointerEvent) => {
+    if (!doc) return;
+    wrap.current?.focus({ preventScroll: true });
+    e.preventDefault();
+    pointer.current = local(e.clientX, e.clientY);
+    if (modal) { finishModal(e.button === 0); return; }
+    if (e.button === 1 || e.button === 2 || (e.button === 0 && e.shiftKey && e.altKey)) { setGesture({ kind: 'pan', x0: e.clientX, y0: e.clientY, cam: viewCam, moved: false }); return; }
+    if (e.button !== 0) return;
+    const hit = pickObject(doc.objects, geometry, rayFor(e.clientX, e.clientY));
+    // A click chooses (Shift or Ctrl adds or takes away); a drag turns the view.
+    setGesture({ kind: 'orbit', x0: e.clientX, y0: e.clientY, cam: viewCam, moved: false, pick: { id: hit?.id ?? null, add: e.shiftKey || e.ctrlKey || e.metaKey } });
+  };
+  const gestureNow = useRef(gesture);
+  gestureNow.current = gesture;
+  useEffect(() => {
+    if (!gesture) return undefined;
+    const move = (e: PointerEvent) => {
+      const g = gestureNow.current;
+      if (!g) return;
+      const dx = e.clientX - g.x0, dy = e.clientY - g.y0;
+      const moved = g.moved || Math.hypot(dx, dy) > 3;
+      if (!moved) return;
+      setThrough(null);
+      following.current = false;
+      if (g.kind === 'orbit') {
+        const pitch = Math.max(-Math.PI / 2 + 0.01, Math.min(Math.PI / 2 - 0.01, g.cam.pitch + dy * 0.008));
+        setCam({ ...g.cam, yaw: g.cam.yaw - dx * 0.008, pitch });
+      } else {
+        const h = canvas.current?.clientHeight || 1;
+        const per = (2 * g.cam.dist * Math.tan(FOV / 2)) / h;
+        const { yaw, pitch } = g.cam;
+        const s: Vec3 = [-Math.sin(yaw), Math.cos(yaw), 0];
+        const u: Vec3 = [-Math.sin(pitch) * Math.cos(yaw), -Math.sin(pitch) * Math.sin(yaw), Math.cos(pitch)];
+        const t = g.cam.target;
+        setCam({ ...g.cam, target: [t[0] + (u[0] * dy - s[0] * dx) * per, t[1] + (u[1] * dy - s[1] * dx) * per, t[2] + (u[2] * dy - s[2] * dx) * per] });
+      }
+      if (!g.moved) setGesture({ ...g, moved: true });
+    };
+    const up = () => {
+      const g = gestureNow.current;
+      setGesture(null);
+      if (g?.pick && !g.moved) {
+        const { id, add } = g.pick;
+        if (!id) { if (!add) setChosen([]); return; }
+        setChosen((c) => (add ? (c.at(-1) === id ? c.filter((x) => x !== id) : [...c.filter((x) => x !== id), id]) : [id]));
+      }
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up, { once: true });
+    return () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); };
+    // Started once per gesture; its moves are read from the ref.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gesture?.kind]);
+  const wheel = (e: WheelEvent) => {
+    e.preventDefault();
+    following.current = false;
+    if (throughNow.current) { setCam(viewCamNow.current); setThrough(null); }
+    setCam((c) => ({ ...c, dist: Math.max(0.2, Math.min(5000, c.dist * Math.exp(e.deltaY * 0.0012))) }));
+  };
+  const viewCamNow = useRef(viewCam);
+  viewCamNow.current = viewCam;
+  const throughNow = useRef(through);
+  throughNow.current = through;
+  useEffect(() => {
+    const el = canvas.current;
+    if (!el) return undefined;
+    el.addEventListener('wheel', wheel, { passive: false });
+    return () => el.removeEventListener('wheel', wheel);
+  }, [path]); // eslint-disable-line react-hooks/exhaustive-deps
+  const hover = (e: ReactPointerEvent) => {
+    pointer.current = local(e.clientX, e.clientY);
+    if (modal) setModal({ ...modal, x: pointer.current.x, y: pointer.current.y, snap: e.ctrlKey });
+  };
+
+  const addObject = (kind: Exclude<ObjectKind, 'mesh'>, light: LightKind = 'point') => {
+    if (!doc) return;
+    let made: SceneObject | null = null;
+    change((d) => {
+      const t = viewCam.target;
+      const o = newObject(d.objects, kind, [round(t[0], 0.01), round(t[1], 0.01), restingHeight(kind)], light);
+      if (kind === 'camera') { o.at = [round(eyeOf(viewCam)[0], 0.01), round(eyeOf(viewCam)[1], 0.01), round(eyeOf(viewCam)[2], 0.01)]; o.turn = [round(90 - (viewCam.pitch * 180) / Math.PI, 0.1), 0, round((viewCam.yaw * 180) / Math.PI + 90, 0.1)]; if (!d.camera) d.camera = o.id; }
+      d.objects.push(o);
+      made = o;
+    });
+    if (made) setChosen([(made as SceneObject).id]);
+  };
+  const edit = (ids: readonly string[], fn: (o: SceneObject) => void) => change((d) => { for (const o of d.objects) if (ids.includes(o.id)) fn(o); });
+  const remove = (ids: readonly string[]) => {
+    if (!ids.length) return;
+    change((d) => { d.objects = d.objects.filter((o) => !ids.includes(o.id)); if (d.camera && ids.includes(d.camera)) delete d.camera; });
+    setChosen([]);
+    if (through && ids.includes(through)) setThrough(null);
+    // Its row is gone: the keys stay with the view.
+    wrap.current?.focus({ preventScroll: true });
+  };
+  /** Copies of the chosen objects, chosen in their place and following the pointer at once (Shift+D). */
+  const duplicate = (ids: readonly string[], grab = true) => {
+    if (!doc || !ids.length) return;
+    const next = structuredClone(doc);
+    const made: string[] = [];
+    for (const id of ids) {
+      const o = next.objects.find((x) => x.id === id);
+      if (!o) continue;
+      const copy = { ...structuredClone(o), id: freshId(next.objects), name: freshName(next.objects, o.name) };
+      next.objects.push(copy);
+      made.push(copy.id);
+    }
+    const text = writeScene(next);
+    history.record(scene.text, text);
+    scene.edit(text);
+    setChosen(made);
+    if (grab) startModal('move', made, next);
+  };
+
+  // Blender's keys, inside the view, the outliner and the Inspector.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (!t?.closest?.('.scene-view, .scene-inspector')) return;
+      const typing = ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName) || t.isContentEditable;
+      if (e.key === 'Escape' && typing) { wrap.current?.focus(); return; }
+      if (typing || !doc) return;
+      const k = e.key.toLowerCase();
+      const m = modalNow.current;
+      if (m) {
+        e.preventDefault();
+        if (e.key === 'Escape') { finishModal(false); return; }
+        if (e.key === 'Enter') { finishModal(true); return; }
+        if (k === 'x' || k === 'y' || k === 'z') { const axis = ({ x: 0, y: 1, z: 2 } as const)[k]; setModal({ ...m, axis: m.axis === axis ? null : axis }); return; }
+        if (/^[0-9.]$/.test(e.key) || (e.key === '-' && m.typed === '')) { setModal({ ...m, typed: m.typed + e.key }); return; }
+        if (e.key === 'Backspace') { setModal({ ...m, typed: m.typed.slice(0, -1) }); return; }
+        if (k === 'g' || k === 'r' || k === 's') { const kind = ({ g: 'move', r: 'turn', s: 'scale' } as const)[k]; if (kind !== m.kind) { finishModal(false); window.setTimeout(() => startModal(kind), 0); } }
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && (k === 'z' || k === 'y')) {
+        e.preventDefault();
+        if (k === 'y' || e.shiftKey) historyNow.current.redo(); else historyNow.current.undo();
+        return;
+      }
+      if (e.key === 'F12') { e.preventDefault(); void savePicture(); return; }
+      if (e.shiftKey && k === 'a' && !e.ctrlKey && !e.altKey) { e.preventDefault(); const r = canvas.current!.getBoundingClientRect(); setAdding({ x: r.left + pointer.current.x, y: r.top + pointer.current.y }); return; }
+      if (e.shiftKey && k === 'd' && !e.ctrlKey && !e.altKey) { e.preventDefault(); duplicate(chosen); return; }
+      if (e.altKey && k === 'h') { e.preventDefault(); change((d) => { for (const o of d.objects) delete o.hidden; }); return; }
+      if (e.altKey && k === 'a') { e.preventDefault(); setChosen([]); return; }
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === 'Escape') { setChosen([]); return; }
+      if (k === 'a') { e.preventDefault(); setChosen((c) => (c.length === doc.objects.length ? [] : doc.objects.filter((o) => !o.hidden).map((o) => o.id))); return; }
+      if (k === 'z') { e.preventDefault(); setLook((l) => (l === 'solid' ? 'lit' : 'solid')); return; }
+      if (k === 'f' || e.key === '.') { e.preventDefault(); frame(); return; }
+      if (e.key === 'Home') { e.preventDefault(); frame(null, true); return; }
+      if (e.key === '0') { e.preventDefault(); lookThrough(); return; }
+      const byKey = VIEW_BUTTONS.find((v) => v.key === e.key && v.id !== 'camera');
+      if (byKey) { e.preventDefault(); turnTo(byKey.id as ViewName); return; }
+      if (!chosen.length) return;
+      if (k === 'g' || k === 'r' || k === 's') { e.preventDefault(); startModal(({ g: 'move', r: 'turn', s: 'scale' } as const)[k]); return; }
+      if (k === 'x' || e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); remove(chosen); return; }
+      if (k === 'h') { e.preventDefault(); edit(chosen, (o) => { o.hidden = true; }); setChosen([]); return; }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+
+  /** A picture through the scene's camera, in the Lit look, saved as a PNG with the scene's files (F12). */
+  const savePicture = async () => {
+    const api = window.mobius.scene;
+    const v = view.current;
+    if (!api?.attach || !path || !v || !doc || !scene.page) return;
+    const camId = doc.camera ?? doc.objects.find((o) => o.kind === 'camera')?.id;
+    const c = doc.objects.find((o) => o.id === camId);
+    v.look = 'lit'; v.clean = true;
+    v.draw(doc, geometry, c ? throughCamera(c) : viewCam, c ? cameraFrame(c.camera?.lens ?? 50, ...PICTURE).fov : FOV, PICTURE);
+    const url = canvas.current!.toDataURL('image/png');
+    v.clean = false;
+    drawNow.current();
+    const got = await api.attach(path, `${scene.page.title}.png`, url.slice(url.indexOf(',') + 1));
+    setNote(isNotesFailure(got) ? got.message : `Saved ${got.name} with this scene’s files${c ? '' : ' (from this view: the scene has no camera)'}.`);
+  };
+
+  if (!scene.page) {
+    return (
+      <section className="scene-view scene-empty-view" aria-label="Scene">
+        <EmptyState app="scene" label="No scene open" title={scene.notebooks.some((n) => n.pages.length) ? 'No scene open' : 'No scenes yet'} line="Make 3D scenes: objects with materials, lights and a camera, in metres." />
+      </section>
+    );
+  }
+  if (!doc || !shown) return null;
+  const sel = doc.objects.filter((o) => chosen.includes(o.id));
+  const active = doc.objects.find((o) => o.id === chosen.at(-1)) ?? null;
+  const addEntries: MenuEntry[] = [
+    ...ADD_SOLIDS.map((kind) => ({ label: KIND_NAMES[kind], icon: <Icon>{KIND_ICON[kind]}</Icon>, run: () => addObject(kind) })),
+    ...ADD_LIGHTS.map((l, i) => ({ label: l.label, icon: <Icon>{KIND_ICON.light}</Icon>, separated: i === 0, run: () => addObject('light', l.type) })),
+    { label: 'Camera', icon: <Icon>{KIND_ICON.camera}</Icon>, run: () => addObject('camera') },
+  ];
+  const menu: MenuEntry[] = [
+    ...(onAsk ? [{ label: 'Scene with Mobius…', run: () => setAsking(true) }] : []),
+    { label: 'Save a picture through the camera', keys: 'F12', run: () => void savePicture() },
+    { label: 'Duplicate', keys: 'Shift+D', disabled: !sel.length, run: () => duplicate(chosen, false) },
+    { label: 'Hide', keys: 'H', disabled: !sel.length, run: () => { edit(chosen, (o) => { o.hidden = true; }); setChosen([]); } },
+    { label: 'Show everything', keys: 'Alt+H', run: () => change((d) => { for (const o of d.objects) delete o.hidden; }) },
+    { label: 'Delete', keys: 'X', disabled: !sel.length, danger: true, run: () => remove(chosen) },
+  ];
+  const { w, h } = size();
+  const status = modal ? modalWords(modal, applyModal(modal, w, h, viewFov)) : null;
+  return (
+    <section className="scene-view" aria-label={`Scene: ${scene.page.title}`}>
+      <ToolbarUndoFrom undo={() => history.undo()} redo={() => history.redo()} />
+      <ToolbarControls label="Add">
+        <Menu label="Add" entries={addEntries} trigger={<button type="button" className="strip-btn bar-text-btn" title="Add an object (Shift+A)">Add ▾</button>} />
+        {(['cube', 'sphere', 'cylinder'] as const).map((kind) => (
+          <button key={kind} type="button" className="strip-btn doc-bar-btn" aria-label={`Add a ${kind}`} title={`Add a ${kind}`} onClick={() => addObject(kind)}><Icon>{KIND_ICON[kind]}</Icon></button>
+        ))}
+        <button type="button" className="strip-btn doc-bar-btn" aria-label="Add a light" title="Add a point light" onClick={() => addObject('light')}><Icon>{KIND_ICON.light}</Icon></button>
+      </ToolbarControls>
+      <ToolbarControls label="Look">
+        <Segmented<Look> label="Look" value={look} onChange={setLook} choices={[{ value: 'solid', label: 'Solid' }, { value: 'lit', label: 'Lit' }]} />
+      </ToolbarControls>
+      <ToolbarControls label="View">
+        {VIEW_BUTTONS.map((v) => (
+          <button key={v.id} type="button" className="strip-btn bar-text-btn" aria-pressed={v.id === 'camera' ? !!through : undefined} title={v.id === 'camera' ? 'Look through the scene’s camera (0)' : `${v.label} view (${v.key})`} onClick={() => (v.id === 'camera' ? lookThrough() : turnTo(v.id))}>{v.label}</button>
+        ))}
+        <button type="button" className="strip-btn bar-text-btn" title="Frame what is chosen (F), or everything (Home)" onClick={() => frame()}>Frame</button>
+      </ToolbarControls>
+      <ToolbarControls label="Picture">
+        <button type="button" className="strip-btn bar-text-btn" title="Save a picture through the camera, lit (F12)" onClick={() => void savePicture()}>Picture</button>
+        {onAsk && <button type="button" className="strip-btn bar-text-btn" title="Say what to make or change; Mobius changes the scene" onClick={() => setAsking(true)}>With Mobius…</button>}
+      </ToolbarControls>
+      <AppMenu label="Scene" entries={menu} />
+      <div className="scene-body">
+        <div className="scene-outliner" role="list" aria-label="Objects">
+          <div className="scene-outliner-head muted">Objects <span>{doc.objects.length}</span></div>
+          {doc.objects.map((o) => (
+            <div key={o.id} role="listitem" className="scene-row" data-chosen={chosen.includes(o.id) || undefined} data-active={o.id === active?.id || undefined} data-hidden={o.hidden || undefined}>
+              <button type="button" className="scene-row-name" aria-pressed={chosen.includes(o.id)} aria-label={`${o.name}, ${KIND_NAMES[o.kind].toLowerCase()}`}
+                onClick={(e) => setChosen((c) => (e.shiftKey || e.ctrlKey || e.metaKey ? (c.includes(o.id) ? c.filter((x) => x !== o.id) : [...c, o.id]) : [o.id]))}
+                onDoubleClick={() => { setChosen([o.id]); window.setTimeout(() => frame(), 0); }}>
+                <Icon>{KIND_ICON[o.kind]}</Icon>{o.name}{doc.camera === o.id && <span className="scene-badge muted" title="The scene’s camera">camera</span>}
+              </button>
+              <button type="button" className="scene-eye" aria-label={`${o.hidden ? 'Show' : 'Hide'} ${o.name}`} aria-pressed={!!o.hidden} title={o.hidden ? 'Show it' : 'Hide it (H)'} onClick={() => edit([o.id], (x) => { if (x.hidden) delete x.hidden; else x.hidden = true; })}>
+                <Icon>{o.hidden ? <path d="M3 10s2.5-5 7-5 7 5 7 5-2.5 5-7 5-7-5-7-5zM4 4l12 12" /> : <><path d="M3 10s2.5-5 7-5 7 5 7 5-2.5 5-7 5-7-5-7-5z" /><circle cx="10" cy="10" r="2" /></>}</Icon>
+              </button>
+            </div>
+          ))}
+          {!doc.objects.length && <p className="scene-empty muted">Add a cube, a light and a camera from Add (Shift+A) to start.</p>}
+        </div>
+        <div className="scene-stage" ref={wrap} tabIndex={-1} data-look={look} data-gesture={modal ? modal.kind : gesture?.moved ? gesture.kind : undefined}>
+          <canvas ref={canvas} className="scene-canvas" role="application" aria-label="3D view" onPointerDown={press} onPointerMove={hover} onContextMenu={(e) => e.preventDefault()} />
+          {glFailed && <p className="scene-problem" role="alert">This computer could not draw in 3D here (WebGL is off), but the scene can still be changed.</p>}
+          {camFrame && <div className="scene-through" aria-hidden="true" style={{ left: camFrame.frame.x, top: camFrame.frame.y, width: camFrame.frame.w, height: camFrame.frame.h }} />}
+          <div className="scene-status" aria-live="polite">
+            {status ? <span className="scene-modal" aria-label="Changing">{status}{modal?.typed ? '' : ' · X, Y or Z for one axis · Ctrl snaps · click or Enter keeps, Esc puts back'}</span>
+              : <span>{camObject ? `Through ${camObject.name}` : look === 'lit' ? 'Lit' : 'Solid'} · {sel.length ? `${sel.length} chosen` : `${doc.objects.length} objects`}</span>}
+          </div>
+          <p className="scene-hint muted" aria-hidden="true">Drag to turn · right‑drag to move the view · wheel to zoom · G move · R turn · S scale · Shift+A add</p>
+        </div>
+      </div>
+      {note && <div className="scene-note ui-undo" role="status"><span className="ui-undo-text">{note}</span></div>}
+      {adding && <PointMenu x={adding.x} y={adding.y} label="Add" entries={addEntries} onClose={() => setAdding(null)} />}
+      <PanelTab id="inspector" name="Inspector" shown>
+        {active ? <ObjectInspector key={active.id} o={active} count={sel.length} isCamera={doc.camera === active.id} edit={(fn) => edit(chosen, fn)} editOne={(fn) => edit([active.id], fn)} onUseCamera={() => change((d) => { d.camera = active.id; })} onDelete={() => remove(chosen)} />
+          : <WorldInspector doc={doc} onWorld={(world) => change((d) => { d.world = world; })} />}
+      </PanelTab>
+      {onAsk && <AskDialog open={asking} onOpenChange={setAsking} chosen={sel.map((o) => o.name).join(', ') || null} onAsk={(words) => { setAsking(false); onAsk(scenePrompt(words, doc, sel)); }} />}
+    </section>
+  );
+}
+
+function NumberField({ label, short, value, onChange, step = 0.1, min, max }: { label: string; short?: string; value: number; onChange: (v: number) => void; step?: number; min?: number; max?: number }) {
+  return (
+    <label className="scene-field">
+      <span aria-hidden={short ? true : undefined}>{short ?? label}</span>
+      <input type="number" aria-label={label} value={Math.round(value * 1000) / 1000} step={step} min={min} max={max}
+        onChange={(e) => { const v = Number(e.target.value); if (e.target.value !== '' && Number.isFinite(v)) onChange(Math.min(max ?? Infinity, Math.max(min ?? -Infinity, v))); }} />
+    </label>
+  );
+}
+function Triple({ legend, unit, value, onChange, step, min }: { legend: string; unit: string; value: Vec3; onChange: (v: Vec3) => void; step?: number; min?: number }) {
+  return (
+    <fieldset className="scene-triple">
+      <legend>{legend} <span className="muted">{unit}</span></legend>
+      {[0, 1, 2].map((i) => <NumberField key={i} label={`${legend} ${AXES[i]}`} short={AXES[i]} value={value[i]!} step={step} min={min} max={100000} onChange={(v) => { const n = [...value] as Vec3; n[i] = v; onChange(n); }} />)}
+    </fieldset>
+  );
+}
+
+function ObjectInspector({ o, count, isCamera, edit, editOne, onUseCamera, onDelete }: { o: SceneObject; count: number; isCamera: boolean; edit: (fn: (o: SceneObject) => void) => void; editOne: (fn: (o: SceneObject) => void) => void; onUseCamera: () => void; onDelete: () => void }) {
+  const mat = o.material ?? DEFAULT_MATERIAL;
+  return (
+    <div className="scene-inspector" aria-label={`About ${o.name}`}>
+      {count > 1 && <p className="muted scene-many">{count} chosen: material changes go to all of them; place, turn and scale to {o.name}.</p>}
+      <TextField label="Name" value={o.name} maxLength={80} onChange={(name) => editOne((x) => { x.name = name.slice(0, 80) || KIND_NAMES[x.kind]; })} />
+      <Triple legend="Place" unit="m" value={o.at} onChange={(v) => editOne((x) => { x.at = v; })} />
+      <Triple legend="Turn" unit="degrees" step={5} value={o.turn} onChange={(v) => editOne((x) => { x.turn = v; })} />
+      {o.kind !== 'light' && o.kind !== 'camera' && <Triple legend="Scale" unit="×" value={o.scale} min={0.001} onChange={(v) => editOne((x) => { x.scale = v; })} />}
+      {o.material && (
+        <div className="scene-group" role="group" aria-label="Material">
+          <strong>Material</strong>
+          <label className="scene-field scene-colour"><span>Colour</span><input type="color" aria-label="Colour" value={mat.colour} onChange={(e) => edit((x) => { if (x.material) x.material.colour = e.target.value; })} /></label>
+          <div className="scene-row">
+            <NumberField label="Metal" value={mat.metal} min={0} max={1} step={0.05} onChange={(v) => edit((x) => { if (x.material) x.material.metal = v; })} />
+            <NumberField label="Rough" value={mat.rough} min={0} max={1} step={0.05} onChange={(v) => edit((x) => { if (x.material) x.material.rough = v; })} />
+            <NumberField label="Glow" value={mat.emit ?? 0} min={0} max={10} step={0.5} onChange={(v) => edit((x) => { if (x.material) { if (v > 0) x.material.emit = v; else delete x.material.emit; } })} />
+          </div>
+          <Switch label="Shade smooth" checked={!!o.smooth} onChange={(on) => edit((x) => { if (on) x.smooth = true; else delete x.smooth; })} />
+        </div>
+      )}
+      {o.light && (
+        <div className="scene-group" role="group" aria-label="Light">
+          <strong>Light</strong>
+          <Segmented<LightKind> label="Kind of light" wide value={o.light.type} onChange={(type) => editOne((x) => { if (x.light) { x.light.type = type; x.light.power = type === 'sun' ? 3 : 1000; } })}
+            choices={[{ value: 'point', label: 'Point' }, { value: 'sun', label: 'Sun' }, { value: 'spot', label: 'Spot' }]} />
+          <div className="scene-row">
+            <NumberField label={o.light.type === 'sun' ? 'Strength' : 'Power (W)'} value={o.light.power} min={0} max={1e6} step={o.light.type === 'sun' ? 0.5 : 100} onChange={(v) => editOne((x) => { if (x.light) x.light.power = v; })} />
+            <label className="scene-field scene-colour"><span>Colour</span><input type="color" aria-label="Light colour" value={o.light.colour} onChange={(e) => editOne((x) => { if (x.light) x.light.colour = e.target.value; })} /></label>
+          </div>
+        </div>
+      )}
+      {o.camera && (
+        <div className="scene-group" role="group" aria-label="Camera">
+          <strong>Camera</strong>
+          <NumberField label="Lens (mm)" value={o.camera.lens} min={1} max={500} step={5} onChange={(v) => editOne((x) => { if (x.camera) x.camera.lens = v; })} />
+          {isCamera ? <p className="muted">Pictures are taken through this camera.</p> : <Button onClick={onUseCamera}>Take pictures through this camera</Button>}
+        </div>
+      )}
+      <div className="scene-row">
+        <Button kind="quiet" onClick={onDelete}>Delete</Button>
+      </div>
+    </div>
+  );
+}
+
+function WorldInspector({ doc, onWorld }: { doc: SceneDoc; onWorld: (w: SceneDoc['world']) => void }) {
+  const count = (k: ObjectKind[]) => doc.objects.filter((o) => k.includes(o.kind)).length;
+  return (
+    <div className="scene-inspector" aria-label="This scene">
+      <strong>This scene</strong>
+      <dl className="scene-facts">
+        <div><dt>Objects</dt><dd>{count(['cube', 'sphere', 'cylinder', 'cone', 'torus', 'plane', 'mesh'])}</dd></div>
+        <div><dt>Lights</dt><dd>{count(['light'])}</dd></div>
+        <div><dt>Cameras</dt><dd>{count(['camera'])}</dd></div>
+      </dl>
+      <div className="scene-group" role="group" aria-label="World">
+        <strong>World <span className="muted">the light all round</span></strong>
+        <div className="scene-row">
+          <label className="scene-field scene-colour"><span>Colour</span><input type="color" aria-label="World colour" value={doc.world.colour} onChange={(e) => onWorld({ ...doc.world, colour: e.target.value })} /></label>
+          <NumberField label="Strength" value={doc.world.strength} min={0} max={2} step={0.1} onChange={(v) => onWorld({ ...doc.world, strength: v })} />
+        </div>
+      </div>
+      <p className="muted">Click an object to choose it; Shift+click to choose more. G moves, R turns and S scales what is chosen: then X, Y or Z keeps to one axis, and a number sets how far. Lit shows the scene’s own lights and materials. Sizes are in metres.</p>
+    </div>
+  );
+}
+
+/** Scene with Mobius: say what to make or change, and the scene comes back to keep or discard. */
+function AskDialog({ open, onOpenChange, chosen, onAsk }: { open: boolean; onOpenChange: (o: boolean) => void; chosen: string | null; onAsk: (words: string) => void }) {
+  const [words, setWords] = useState('');
+  useEffect(() => { if (open) setWords(''); }, [open]);
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange} title="Scene with Mobius" description={chosen ? `Say what to make or change. Mobius starts from ${chosen}.` : 'Say what to make or change. Mobius changes the scene, and you keep or discard it.'}
+      actions={<><Button onClick={() => onOpenChange(false)}>Cancel</Button><Button kind="primary" disabled={!words.trim()} onClick={() => onAsk(words)}>Ask Mobius</Button></>}>
+      <label className="scene-words">
+        <span>What should it be?</span>
+        <textarea rows={3} value={words} maxLength={1000} placeholder="A desk lamp over a stack of books, warm light" onChange={(e) => setWords(e.target.value)}
+          onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && words.trim()) { e.preventDefault(); onAsk(words); } }} />
+      </label>
+      <div className="scene-ideas" role="group" aria-label="Ideas">
+        {SCENE_IDEAS.map((idea) => <Button key={idea} kind="quiet" onClick={() => setWords(idea)}>{idea}</Button>)}
+      </div>
+    </Dialog>
+  );
+}

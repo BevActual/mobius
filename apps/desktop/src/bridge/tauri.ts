@@ -887,6 +887,18 @@ export function createTauriBridge(): MobiusBridge {
       asset: (path, reference) => call('motion', 'asset', [path, reference], () => ({ ok: false as const, message: 'Motion is not available.' })),
       onChanged: (listener) => on<NotesChange>('mobius:motion-changed', listener),
     },
+    scene: {
+      list: () => call('scene', 'list', [], () => []),
+      read: (path) => call('scene', 'read', [path], () => ({ ok: false as const, message: 'Scene is not available.' })),
+      save: (path, content, base) => call('scene', 'save', [path, content, base], () => ({ ok: false as const, message: 'Scene is not available.' })),
+      createNotebook: (name) => call('scene', 'createNotebook', [name], () => ({ ok: false as const, message: 'Scene is not available.' })),
+      createPage: (notebook, title) => call('scene', 'createPage', [notebook, title], () => ({ ok: false as const, message: 'Scene is not available.' })),
+      remove: (path) => call('scene', 'remove', [path], () => ({ ok: false as const, message: 'Scene is not available.' })),
+      search: (query) => call('scene', 'search', [query], () => []),
+      attach: (path, name, base64) => call('scene', 'attach', [path, name, base64], () => ({ ok: false as const, message: 'Scene is not available.' })),
+      asset: (path, reference) => call('scene', 'asset', [path, reference], () => ({ ok: false as const, message: 'Scene is not available.' })),
+      onChanged: (listener) => on<NotesChange>('mobius:scene-changed', listener),
+    },
     cad: {
       mesh: (text, path) => call('cad', 'mesh', path ? [text, path] : [text], () => ({ ok: false as const, message: 'Model is not available.' })),
       export: (path, kind, text) => call('cad', 'export', [path, kind, text], () => ({ ok: false as const, message: 'Model is not available.' })),

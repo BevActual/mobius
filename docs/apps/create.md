@@ -823,3 +823,32 @@ format is described in `apps/desktop/src/motion-format.ts`.
 - **Export** STL or 3MF for a slicer, or OBJ for other 3D apps: saved in the part's `<part> files` folder.
 - Parts are `cad/<folder>/<name>.json`, so Mobius can read and write them (see the agent guide,
   [docs/agent/model.md](../agent/model.md)). The shapes are built with Manifold, the solid kernel OpenSCAD uses.
+
+## Scene
+
+3D scenes, as in Blender: objects with materials, lights and cameras, looked at plainly or lit, and pictures taken
+through a camera. A new scene starts as Blender's does, with a cube, a light and a camera. Sizes are in metres, z up.
+
+- **Add** (Shift+A, where the pointer is, or the toolbar): cube, sphere, cylinder, cone, torus, plane; a point light,
+  a sun or a spot light; a camera (placed where the view is, looking the same way). New objects stand on the floor.
+- **Objects** are listed on the left: click to choose one, Shift or Ctrl to choose more (the last one chosen is the
+  active one, drawn with a brighter edge), double-click to frame it, the eye to hide it.
+- **G, R, S** move, turn and scale what is chosen, following the pointer: then **X**, **Y** or **Z** keeps to one
+  axis, typing a number sets how far (G X 2 moves two metres along x), **Ctrl** snaps, a click or Enter keeps it and
+  Escape or a right-click puts it back. **Shift+D** copies and moves the copy, **H** hides, **Alt+H** shows all,
+  **X** or Delete deletes, **A** chooses all, Ctrl+Z and Ctrl+Y undo and redo.
+- **The view:** drag to turn it, right-drag to move it, the wheel to zoom. **Front**, **Right** and **Top** (1, 3, 7),
+  **Frame** what is chosen (F) or everything (Home), and **Camera** (0) to look through the scene's camera, with the
+  picture's 16:9 frame shown.
+- **Looks** (Z): **Solid** shows the shapes in a plain studio light; **Lit** shows the scene's own lights on its
+  materials, with the world's light all round.
+- **The Inspector** sets the chosen object's name, place, turn and scale; a material's colour, metal, roughness and
+  glow, and smooth shading; a light's kind, power and colour; a camera's lens. With nothing chosen it sets the
+  **world**, the light all round.
+- **Picture** (F12) takes a 1920 × 1080 picture through the scene's camera, lit, and keeps it as a PNG with the
+  scene's files.
+- **Scene with Mobius…** (**With Mobius…** in the toolbar): say what to make or change ("a table with a bowl of fruit
+  on it", "light it like a product shot") and Mobius changes the scene, to keep or discard.
+- Scenes are `scene/<folder>/<name>.json`, so Mobius can read and write them (see the agent guide,
+  [docs/agent/scene.md](../agent/scene.md)). The plan for the rest (glTF in and out, mesh editing, sculpting,
+  materials, animation, a path tracer) is in [cad-and-3d.md](../design/cad-and-3d.md).

@@ -8,7 +8,7 @@ import type { PartMesh, Vec3 } from './cad-format';
 export interface Camera { yaw: number; pitch: number; dist: number; target: Vec3 }
 export type ViewName = '3d' | 'front' | 'top' | 'right';
 
-const FOV = (35 * Math.PI) / 180;
+export const FOV = (35 * Math.PI) / 180;
 const deg = (d: number) => (d * Math.PI) / 180;
 export const VIEWS: Record<ViewName, { yaw: number; pitch: number }> = {
   '3d': { yaw: deg(-58), pitch: deg(28) },
@@ -32,10 +32,11 @@ function basis(c: Camera): { eye: Vec3; f: Vec3; s: Vec3; u: Vec3 } {
   const s = norm(cross(f, [0, 0, 1]));
   return { eye, f, s, u: cross(s, f) };
 }
-function viewProj(c: Camera, aspect: number): Float32Array {
+/** The camera's view and projection in one matrix; `fov` is the height of the view, in radians. */
+export function viewProj(c: Camera, aspect: number, fov = FOV): Float32Array {
   const { eye, f, s, u } = basis(c);
-  const near = Math.max(0.05, c.dist * 0.01), far = c.dist * 100 + 2000;
-  const t = 1 / Math.tan(FOV / 2);
+  const near = Math.max(0.01, c.dist * 0.01), far = c.dist * 100 + 2000;
+  const t = 1 / Math.tan(fov / 2);
   const p = [t / aspect, 0, 0, 0, 0, t, 0, 0, 0, 0, (far + near) / (near - far), -1, 0, 0, (2 * far * near) / (near - far), 0];
   const v = [s[0], u[0], -f[0], 0, s[1], u[1], -f[1], 0, s[2], u[2], -f[2], 0, -dot(s, eye), -dot(u, eye), dot(f, eye), 1];
   const out = new Float32Array(16);
@@ -47,15 +48,15 @@ function viewProj(c: Camera, aspect: number): Float32Array {
   return out;
 }
 /** The ray under a point of the view, `x` and `y` from -1 to 1 (y up). */
-export function rayAt(c: Camera, aspect: number, x: number, y: number): { o: Vec3; d: Vec3 } {
+export function rayAt(c: Camera, aspect: number, x: number, y: number, fov = FOV): { o: Vec3; d: Vec3 } {
   const { eye, f, s, u } = basis(c);
-  const t = Math.tan(FOV / 2);
+  const t = Math.tan(fov / 2);
   return { o: eye, d: norm([0, 1, 2].map((i) => f[i]! + s[i]! * x * t * aspect + u[i]! * y * t) as Vec3) };
 }
 /** A camera that shows a box from the given direction, with some room round it. */
-export function framing(min: Vec3, max: Vec3, view: { yaw: number; pitch: number }, aspect = 1.5): Camera {
+export function framing(min: Vec3, max: Vec3, view: { yaw: number; pitch: number }, aspect = 1.5, least = 5): Camera {
   const target: Vec3 = [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2];
-  const r = Math.max(5, Math.hypot(max[0] - min[0], max[1] - min[1], max[2] - min[2]) / 2);
+  const r = Math.max(least, Math.hypot(max[0] - min[0], max[1] - min[1], max[2] - min[2]) / 2);
   const half = Math.min(FOV / 2, Math.atan(Math.tan(FOV / 2) * aspect));
   return { ...view, target, dist: (r / Math.sin(half)) * 1.08 };
 }
@@ -72,7 +73,7 @@ void main() {
 const LINE_VS = `attribute vec3 p; uniform mat4 m; uniform float size; void main() { gl_Position = m * vec4(p, 1.0); gl_PointSize = size; }`;
 const LINE_FS = `precision mediump float; uniform vec4 c; void main() { gl_FragColor = c; }`;
 
-function program(gl: WebGLRenderingContext, vs: string, fs: string): WebGLProgram {
+export function program(gl: WebGLRenderingContext, vs: string, fs: string): WebGLProgram {
   const prog = gl.createProgram()!;
   for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]] as const) {
     const sh = gl.createShader(type)!;

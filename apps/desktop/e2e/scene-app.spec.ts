@@ -1,0 +1,172 @@
+import { expect, test, type Locator } from '@playwright/test';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { launch, startFixture, type Fixture, type Launched, removeTestData } from './harness';
+import { startModel, type ModelFixture, type ModelReply } from './model-fixture';
+
+type Obj = { id: string; name: string; kind: string; at: number[]; turn: number[]; scale: number[]; hidden?: boolean; material?: { colour: string; metal: number; rough: number }; light?: { type: string; power: number } };
+type Scene = { version: 1; camera?: string; objects: Obj[] };
+
+let fixture: Fixture;
+let mobius: Launched | undefined;
+let model: ModelFixture | undefined;
+let userData: string;
+const folder = () => path.join(userData, 'workspace', 'scene', 'Studio');
+const file = () => path.join(folder(), 'Still life.json');
+const STARTER = {
+  version: 1, world: { colour: '#30343c', strength: 1 }, camera: 'camera',
+  objects: [
+    { id: 'cube', name: 'Cube', kind: 'cube', at: [0, 0, 1], turn: [0, 0, 0], scale: [1, 1, 1], material: { colour: '#c8c8c8', metal: 0, rough: 0.5 } },
+    { id: 'light', name: 'Light', kind: 'light', at: [4.1, 1, 5.9], turn: [0, 0, 0], scale: [1, 1, 1], light: { type: 'point', power: 1000, colour: '#ffffff' } },
+    { id: 'camera', name: 'Camera', kind: 'camera', at: [7.4, -6.9, 5], turn: [68.4, 0, 47], scale: [1, 1, 1], camera: { lens: 50 } },
+  ],
+};
+test.beforeEach(async () => {
+  fixture = await startFixture();
+  userData = fs.mkdtempSync(path.join(os.tmpdir(), 'mobius-scene-'));
+  fs.mkdirSync(folder(), { recursive: true });
+  fs.writeFileSync(file(), JSON.stringify(STARTER));
+});
+test.afterEach(async () => {
+  await mobius?.close();
+  mobius = undefined;
+  await model?.close();
+  model = undefined;
+  await fixture.close();
+  removeTestData(userData);
+});
+
+const shell = () => mobius!.shell;
+const saved = () => JSON.parse(fs.readFileSync(file(), 'utf8')) as Scene;
+const object = (name: string) => saved().objects.find((o) => o.name === name);
+const view = (): Locator => shell().getByRole('region', { name: 'Scene: Still life' });
+const canvas = (): Locator => view().getByRole('application', { name: '3D view' });
+const outliner = (): Locator => view().getByRole('list', { name: 'Objects' });
+const inspector = (): Locator => shell().locator('.scene-inspector');
+const shot = async (name: string) => {
+  if (!process.env.MOBIUS_SCREENS) return;
+  await shell().waitForTimeout(400);
+  await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, name) });
+};
+
+async function start(replies: ModelReply[] = []): Promise<void> {
+  model = await startModel(replies);
+  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Scene');
+  await shell().keyboard.press('Enter');
+  await shell().getByRole('button', { name: 'Still life', exact: true }).click();
+  await expect(canvas()).toBeVisible();
+}
+
+test('a scene is objects, a light and a camera: choose one, then move, turn and scale it with G, R and S as in Blender', async () => {
+  await start();
+  await expect(outliner().getByRole('button', { name: /^(Cube|Light|Camera), / })).toHaveCount(3);
+  await expect(inspector()).toContainText('This scene');
+  await shot('01-starter.png');
+
+  // A click in the middle of the view chooses the cube (the view frames it when the scene opens).
+  const box = (await canvas().boundingBox())!;
+  await shell().mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(inspector().getByLabel('Name')).toHaveValue('Cube');
+  await expect(outliner().getByRole('button', { name: 'Cube, cube' })).toHaveAttribute('aria-pressed', 'true');
+  await shot('02-chosen.png');
+
+  // G, X, 2, Enter: two metres along x.
+  await shell().keyboard.press('g');
+  await expect(view().getByLabel('Changing')).toContainText('Move');
+  await shell().keyboard.press('x');
+  await shell().keyboard.type('2');
+  await expect(view().getByLabel('Changing')).toContainText('Move along X: 2, 0, 0 m');
+  await shell().keyboard.press('Enter');
+  await expect.poll(() => object('Cube')?.at).toEqual([2, 0, 1]);
+  // R, Z, 45: a turn about z; S, 0.5: half the size, staying where it is.
+  await shell().keyboard.press('r');
+  await shell().keyboard.press('z');
+  await shell().keyboard.type('45');
+  await shell().keyboard.press('Enter');
+  await expect.poll(() => object('Cube')?.turn).toEqual([0, 0, 45]);
+  await shell().keyboard.press('s');
+  await shell().keyboard.type('0.5');
+  await shell().keyboard.press('Enter');
+  await expect.poll(() => object('Cube')?.scale).toEqual([0.5, 0.5, 0.5]);
+  expect(object('Cube')?.at).toEqual([2, 0, 1]);
+  await shot('03-moved.png');
+  // Escape puts it back where it was.
+  await shell().keyboard.press('g');
+  await shell().keyboard.press('z');
+  await shell().keyboard.type('3');
+  await shell().keyboard.press('Escape');
+  await expect(view().getByLabel('Changing')).toHaveCount(0);
+  expect(object('Cube')?.at).toEqual([2, 0, 1]);
+  await expect(inspector().getByLabel('Place X')).toHaveValue('2');
+
+  // Ctrl+Z takes back the scale, then the turn.
+  await shell().keyboard.press('Control+z');
+  await expect.poll(() => object('Cube')?.scale).toEqual([1, 1, 1]);
+  await shell().keyboard.press('Control+z');
+  await expect.poll(() => object('Cube')?.turn).toEqual([0, 0, 0]);
+});
+
+test('Shift+A adds, Shift+D copies, H hides and X deletes; the Inspector sets materials and lights; Lit, the camera view and F12 picture', async () => {
+  await start();
+  await outliner().getByRole('button', { name: 'Cube, cube' }).click();
+
+  // Shift+A: the Add menu where the pointer is.
+  await shell().keyboard.press('Shift+A');
+  await shell().getByRole('menuitem', { name: 'Sphere' }).click();
+  await expect(outliner().getByRole('button', { name: 'Sphere, sphere' })).toBeVisible();
+  await expect.poll(() => object('Sphere')?.kind).toBe('sphere');
+  await expect(inspector().getByLabel('Name')).toHaveValue('Sphere');
+  // A shiny gold ball, standing beside the cube.
+  await inspector().getByLabel('Place X').fill('-2.5');
+  await inspector().getByLabel('Colour').fill('#d4a017');
+  await inspector().getByLabel('Metal').fill('1');
+  await inspector().getByLabel('Rough').fill('0.25');
+  await expect.poll(() => object('Sphere')?.material).toEqual({ colour: '#d4a017', metal: 1, rough: 0.25 });
+  expect(object('Sphere')?.at[0]).toBe(-2.5);
+
+  // Shift+D: a copy, named as Blender names it, following the pointer until Enter.
+  await view().locator('.scene-stage').focus();
+  await shell().keyboard.press('Shift+D');
+  await shell().keyboard.press('y');
+  await shell().keyboard.type('3');
+  await shell().keyboard.press('Enter');
+  await expect.poll(() => object('Sphere.001')?.at).toEqual([-2.5, 3, 1]);
+  // H hides it; X deletes it, and Ctrl+Z brings it back.
+  await shell().keyboard.press('h');
+  await expect.poll(() => object('Sphere.001')?.hidden).toBe(true);
+  await outliner().getByRole('button', { name: 'Show Sphere.001' }).click();
+  await expect.poll(() => object('Sphere.001')?.hidden).toBeUndefined();
+  await outliner().getByRole('button', { name: 'Sphere.001, sphere' }).click();
+  await shell().keyboard.press('x');
+  await expect.poll(() => object('Sphere.001')).toBeUndefined();
+  await shell().keyboard.press('Control+z');
+  await expect.poll(() => object('Sphere.001')?.kind).toBe('sphere');
+
+  // The light: stronger and warm.
+  await outliner().getByRole('button', { name: 'Light, light' }).click();
+  await inspector().getByLabel('Power (W)').fill('1500');
+  await expect.poll(() => object('Light')?.light?.power).toBe(1500);
+
+  // Lit (Z) shows the scene's own lights; 0 looks through the camera.
+  await view().locator('.scene-stage').focus();
+  await shell().keyboard.press('z');
+  await expect(shell().getByRole('radio', { name: 'Lit' })).toHaveAttribute('aria-checked', 'true');
+  await shot('04-lit.png');
+  await shell().keyboard.press('0');
+  await expect(view().locator('.scene-status')).toContainText('Through Camera');
+  await shot('05-through-camera.png');
+
+  // F12: a picture through the camera, saved with the scene's files.
+  await shell().keyboard.press('F12');
+  const picture = path.join(folder(), 'Still life files', 'Still life.png');
+  await expect.poll(() => fs.existsSync(picture)).toBe(true);
+  const png = fs.readFileSync(picture);
+  expect(png.subarray(1, 4).toString()).toBe('PNG');
+  expect(png.length).toBeGreaterThan(2000);
+  if (process.env.MOBIUS_SCREENS) fs.copyFileSync(picture, path.join(process.env.MOBIUS_SCREENS, '06-picture.png'));
+  await expect(shell().getByRole('status').filter({ hasText: 'Saved Still life.png' })).toBeVisible();
+});

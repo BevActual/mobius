@@ -66,6 +66,7 @@ const APP_PURPOSE: Partial<Record<AppId, string>> = {
   terminal: 'Run commands in a folder of your workspace.',
   board: 'A whiteboard of stickies, shapes, arrows and pen lines.',
   publish: 'Pages for print and PDF: flyers, brochures, zines and newsletters, with text that flows between frames.',
+  scene: '3D scenes: objects with materials, lights and cameras, looked at solid or lit, as in Blender.',
   model: '3D parts for printing and making: shapes that add, cut and keep, exported as STL, 3MF or OBJ.',
   motion: 'Animation on a keyframe timeline: titles, logo stings and explainers, eased and played back.',
   projects: 'Goals and projects, with their tasks and threads across apps.',
@@ -105,7 +106,7 @@ const LIBRARY = APPS.filter((a) => a.available && isListed(a) && !(CORE_APPS as 
 const STORE_GROUPS = ['Core', 'Add-ons', 'Pro'] as const;
 const STORE_GROUP: Partial<Record<AppId, (typeof STORE_GROUPS)[number]>> = {
   mail: 'Core', calendar: 'Core', tasks: 'Core', projects: 'Core', notes: 'Core', docs: 'Core', files: 'Core', browser: 'Core',
-  messages: 'Add-ons', sheets: 'Add-ons', slides: 'Add-ons', database: 'Add-ons', wiki: 'Add-ons', board: 'Add-ons', publish: 'Pro', motion: 'Pro', model: 'Pro', research: 'Add-ons',
+  messages: 'Add-ons', sheets: 'Add-ons', slides: 'Add-ons', database: 'Add-ons', wiki: 'Add-ons', board: 'Add-ons', publish: 'Pro', motion: 'Pro', model: 'Pro', scene: 'Pro', research: 'Add-ons',
   studio: 'Pro', photo: 'Pro', design: 'Pro', video: 'Pro', code: 'Pro', terminal: 'Pro',
 };
 /** Mobius's own apps that Store shows among the rest: always there, so never added or removed. */
