@@ -29,5 +29,10 @@ Write the whole file back with `files.write`; keep the `id` of every object you 
   its turn matters) or `spot` (watts, a 45° cone).
 - **camera**: `lens` in mm (50 normal, 24 wide, 85 close). The scene's `camera` is the id pictures are taken through.
 - **world** is the light all round: its colour and `strength` 0 to 2.
+- **modifiers** change a shape without changing its corners, top first, as Blender's: `{"type": "mirror", "axes":
+  [true, false, false], "merge": true}` (a copy across the object's own x through its middle; model one half),
+  `{"type": "array", "count": 5, "offset": [1.5, 0, 0]}` (copies, each 1.5 of its own size on), `{"type":
+  "subdivide", "levels": 2}` (rounder, 0 to 4; add `smooth: true`), `{"type": "solidify", "thickness": 0.02}` (gives
+  a plane a thickness in metres). `"on": false` leaves one out. A cube with `subdivide` 2 makes a soft rounded blob.
 - `mesh` objects were brought in from glTF (`mesh` {`positions`, `indices`}): move, turn, scale or recolour them, but
   leave their numbers as they are.

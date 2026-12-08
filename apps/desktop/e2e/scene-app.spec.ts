@@ -268,3 +268,58 @@ test('Edit Mode (Tab): choose a face, extrude it with E, move corners with G, me
   await shell().keyboard.press('Tab');
   await expect(status()).not.toContainText('Edit Mode');
 });
+
+test('modifiers: subdivision from the Scene menu, a mirror and an array go on the list, one can be left out, and Apply makes them part of the mesh', async () => {
+  await start();
+  await outliner().getByRole('button', { name: 'Cube, cube' }).click();
+  await view().locator('.scene-stage').focus();
+  type Mods = { modifiers?: Record<string, unknown>[]; kind: string; mesh?: { positions: number[] } };
+  const cube = () => object('Cube') as unknown as Mods;
+  // The Scene menu adds Subdivision surface at level 1; the Inspector takes it to 2.
+  await shell().getByRole('menubar', { name: 'App menu' }).getByRole('menuitem', { name: 'Scene', exact: true }).click();
+  await shell().getByRole('menuitem', { name: /^Add subdivision surface/ }).click();
+  await expect.poll(() => cube().modifiers).toEqual([{ type: 'subdivide', levels: 1 }]);
+  const mods = () => inspector().getByRole('group', { name: 'Modifiers' });
+  await expect(mods().getByRole('group', { name: 'Subdivision surface modifier' })).toBeVisible();
+  await mods().getByLabel('Levels').fill('2');
+  await expect.poll(() => cube().modifiers).toEqual([{ type: 'subdivide', levels: 2 }]);
+  await inspector().getByRole('switch', { name: 'Shade smooth' }).click();
+  await shot('10-subdivided.png');
+
+  // The toolbar's Modifier menu adds an array; its count goes up to 3.
+  await shell().getByRole('button', { name: 'Modifier ▾' }).click();
+  await shell().getByRole('menuitem', { name: /^Array/ }).click();
+  await expect.poll(() => cube().modifiers?.length).toBe(2);
+  const arrayCard = mods().getByRole('group', { name: 'Array modifier' });
+  await arrayCard.getByLabel('Count').fill('3');
+  await expect.poll(() => cube().modifiers?.[1]).toEqual({ type: 'array', count: 3, offset: [1, 0, 0] });
+  // Moved up, the copies are made first and then rounded together.
+  await arrayCard.getByRole('button', { name: 'Move Array up' }).click();
+  await expect.poll(() => cube().modifiers?.map((m) => m.type)).toEqual(['array', 'subdivide']);
+  await shell().keyboard.press('Home');
+  await shot('11-array.png');
+
+  // The Inspector's Add puts a mirror at the bottom, across y as well as x.
+  await mods().getByRole('button', { name: 'Add ▾' }).click();
+  await shell().getByRole('menuitem', { name: /^Mirror/ }).click();
+  const mirrorCard = mods().getByRole('group', { name: 'Mirror modifier' });
+  await mirrorCard.getByRole('button', { name: 'Mirror across Y' }).click();
+  await expect.poll(() => cube().modifiers?.[2]).toEqual({ type: 'mirror', axes: [true, true, false], merge: true });
+  // The eye leaves it out for now; then it is taken away.
+  await mirrorCard.getByRole('button', { name: 'Stop using Mirror' }).click();
+  await expect.poll(() => cube().modifiers?.[2]?.on).toBe(false);
+  await mirrorCard.getByRole('button', { name: 'Remove Mirror' }).click();
+  await expect.poll(() => cube().modifiers?.length).toBe(2);
+
+  // Apply on the array: three cubes' corners in the mesh, the subdivision still on the list.
+  await arrayCard.getByRole('button', { name: 'Apply' }).click();
+  await expect.poll(() => cube()?.kind).toBe('mesh');
+  expect(cube().mesh!.positions.length / 3).toBe(24);
+  expect(cube().modifiers).toEqual([{ type: 'subdivide', levels: 2 }]);
+  await shot('12-applied.png');
+  // Ctrl+Z takes the Apply back.
+  await view().locator('.scene-stage').focus();
+  await shell().keyboard.press('Control+z');
+  await expect.poll(() => cube()?.kind).toBe('cube');
+  expect(cube().modifiers?.map((m) => m.type)).toEqual(['array', 'subdivide']);
+});

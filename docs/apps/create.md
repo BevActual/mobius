@@ -873,6 +873,13 @@ through a camera. A new scene starts as Blender's does, with a cube, a light and
   **M** merges the chosen corners at their middle; **X** deletes (whole faces in Faces, anything touching a chosen
   corner in Corners). Faces are the flat pieces a person sees, so a cube has six. The Inspector shows the counts and
   the middle of what is chosen, to type a place. Tab goes back to objects.
+- **Modifiers** (the toolbar's **Modifier** menu, or **Add** under Modifiers in the Inspector) change a shape without
+  changing its corners, top first, as Blender's modifier stack: **Mirror** copies it across its own x, y or z and
+  joins the halves at the middle (model one half, see both); **Array** repeats it in a row, each copy an offset of its
+  own size on; **Subdivision surface** rounds it, each level cutting every face into four (0 to 4; Ctrl and a number
+  stays with opening pinned apps, so Blender's Ctrl+1 is not used); **Solidify** gives a thin surface a thickness. Each one
+  can be left out for now (the eye), moved up or taken away; **Apply** makes it, and those above it, part of the mesh.
+  Edit Mode shows the shape with its modifiers and the corners before them. glTF export takes the shapes as modified.
 - **Looks** (Z): **Solid** shows the shapes in a plain studio light; **Lit** shows the scene's own lights on its
   materials, with the world's light all round.
 - **The Inspector** sets the chosen object's name, place, turn and scale; a material's colour, metal, roughness and

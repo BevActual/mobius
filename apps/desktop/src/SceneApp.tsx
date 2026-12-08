@@ -25,7 +25,7 @@ import './scene-app.css';
 const MODIFIER_TYPES: { type: ModifierType; detail: string; keys?: string }[] = [
   { type: 'mirror', detail: 'A copy across its own x, joined at the middle' },
   { type: 'array', detail: 'Copies in a row' },
-  { type: 'subdivide', detail: 'Smooths it, each level four times the faces', keys: 'Ctrl+1' },
+  { type: 'subdivide', detail: 'Smooths it, each level four times the faces' },
   { type: 'solidify', detail: 'Gives a thin surface thickness' },
 ];
 
@@ -514,7 +514,10 @@ export function SceneView({ scene, onAsk }: { scene: NotesState; onAsk?: (prompt
   };
   const edit = (ids: readonly string[], fn: (o: SceneObject) => void) => change((d) => { for (const o of d.objects) if (ids.includes(o.id)) fn(o); });
   const shaped = (o: SceneObject) => o.kind !== 'light' && o.kind !== 'camera';
-  /** Ctrl+0 to Ctrl+4: the chosen shapes' subdivision set to `levels` (one added at the bottom when they have none). */
+  /**
+   * The chosen shapes' subdivision set to `levels` (one added at the bottom when they have none). Blender's Ctrl+1 to
+   * Ctrl+5 are not used: Ctrl and a number opens a pinned app everywhere in Mobius.
+   */
   const setSubdivide = (levels: number) => {
     const ids = (editing ? [editing] : chosen).filter((id) => doc?.objects.some((o) => o.id === id && shaped(o)));
     if (!ids.length) return;
@@ -591,8 +594,6 @@ export function SceneView({ scene, onAsk }: { scene: NotesState; onAsk?: (prompt
         return;
       }
       if (e.key === 'F12') { e.preventDefault(); void savePicture(); return; }
-      // Ctrl+0 to Ctrl+4: subdivision levels for what is chosen, as Blender's.
-      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && /^Digit[0-4]$/.test(e.code)) { e.preventDefault(); setSubdivide(Number(e.code.slice(5))); return; }
       if (e.key === 'Tab' && !e.ctrlKey && !e.altKey && !e.metaKey && t.closest('.scene-stage')) { e.preventDefault(); toggleEdit(); return; }
       if (editing) {
         // Edit Mode's own keys; the view's keys (Z, F, Home, 0, the number pad) fall through.
@@ -875,7 +876,7 @@ function Modifiers({ o, editOne, onApply }: { o: SceneObject; editOne: (fn: (o: 
         {mods.length < MAX_MODIFIERS && <Menu label="Add modifier" entries={MODIFIER_TYPES.map((t) => ({ label: MODIFIER_NAMES[t.type], detail: t.detail, run: () => add(t.type) }))}
           trigger={<Button kind="quiet" title="Add a modifier">Add ▾</Button>} />}
       </div>
-      {!mods.length && <p className="muted scene-empty-line">None. A modifier changes the shape and keeps its corners: mirror, array, subdivision (Ctrl+1), solidify.</p>}
+      {!mods.length && <p className="muted scene-empty-line">None. A modifier changes the shape and keeps its corners: mirror, array, subdivision, solidify.</p>}
       {mods.map((m, i) => (
         <div key={i} className="scene-mod" role="group" aria-label={`${MODIFIER_NAMES[m.type]} modifier`} data-off={m.on === false || undefined}>
           <div className="scene-mod-head">
